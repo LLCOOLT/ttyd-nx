@@ -90,14 +90,37 @@ private:
     u8 m_Reserved28[0x40 - 0x28];  // the depth bounds and reserved space, not mapped
 };
 
+namespace detail {
 template <class TTarget>
-class TDepthStencilState {
+class DeviceImpl;
+// The implementation class TDepthStencilState derives from in the SDK.
+template <class TTarget>
+class DepthStencilStateImpl {
 public:
-    TDepthStencilState();   // 0x7100205f10
-    ~TDepthStencilState();  // 0x7100205f20
+    DepthStencilStateImpl();   // 0x7100205f10
+    ~DepthStencilStateImpl();  // 0x7100205f20
 
-    void Initialize(TDevice<TTarget>* device, const DepthStencilStateInfo& info);  // 0x7100205f24
-    void Finalize(TDevice<TTarget>* device);  // 0x71002060c8
+    void Initialize(DeviceImpl<TTarget>* device, const DepthStencilStateInfo& info);  // 0x7100205f24
+    void Finalize(DeviceImpl<TTarget>* device);                                       // 0x71002060c8
+
+protected:
+    u8 m_Storage[0x1c];
+};
+}  // namespace detail
+
+template <class TTarget>
+class TDepthStencilState : public detail::DepthStencilStateImpl<TTarget> {
+    typedef detail::DepthStencilStateImpl<TTarget> Impl;
+
+public:
+    TDepthStencilState() {}
+
+    void Initialize(TDevice<TTarget>* device, const DepthStencilStateInfo& info) {
+        Impl::Initialize(reinterpret_cast<detail::DeviceImpl<TTarget>*>(device), info);
+    }
+    void Finalize(TDevice<TTarget>* device) {
+        Impl::Finalize(reinterpret_cast<detail::DeviceImpl<TTarget>*>(device));
+    }
 
     // The state's data (the SDK's ToData()): the NVN state, then the stencil masks and references
     // nn::gfx applies when the state is set.
@@ -108,11 +131,8 @@ public:
         u32 nvnStencilBackRef;       // 0x10
         u32 nvnStencilFrontRef;      // 0x14
     };
-    Data* ToData() { return reinterpret_cast<Data*>(m_Storage); }
-    ::NVNdepthStencilState* GetNvnDepthStencilState() { return reinterpret_cast<::NVNdepthStencilState*>(m_Storage); }
-
-private:
-    u8 m_Storage[0x1c];
+    Data* ToData() { return reinterpret_cast<Data*>(this->m_Storage); }
+    ::NVNdepthStencilState* GetNvnDepthStencilState() { return reinterpret_cast<::NVNdepthStencilState*>(this->m_Storage); }
 };
 
 typedef TDepthStencilState<DefaultApi> DepthStencilState;

@@ -3,6 +3,7 @@
 // gfx::DepthShadowObj (RTTI names): the cascaded depth shadow of the dynamic objects. Only the
 // members the decompiled code reads are mapped; their names are invented (NAME_PROVENANCE.md).
 
+#include <cfloat>
 #include <functional>
 #include <memory>
 #include <string>
@@ -75,6 +76,9 @@ public:
     s32 getBlurMapSize() const;
     // The side cascade `index`'s own maps are created with. Only inlined copies exist.
     s32 getCascadeMapSize(s32 index, s32 size, s32 blurSize) const;
+    // Writes the shadow's constants for the receivers into the renderer; the arguments are the
+    // automatic split's distances. Only an inlined copy exists (calc).
+    void updateReceiverParams(f32 split0, f32 split1, f32 split2);
     // Resizes everything that follows the map of cascade `index`. Only an inlined copy exists.
     void resizeCascade(s32 index);
     // Tells the renderer whether anything was drawn into the maps (slot 10, 0x71009197f0).
@@ -234,6 +238,19 @@ public:
         bool m_IsActive = false;     // 0xc4: set by calc
         bool m_SkipsNegativeLayers = false;  // 0xc5: m_SkipsNegativeLayers
         u8 pad_c6[0xd0 - 0xc6];
+
+        // Empties the box and every list (models::CalcViewArg::reset's order).
+        void reset() {
+            m_HasBox = false;
+            m_Boxes.clear();
+            m_BoxMtxs.clear();
+            m_Min._v = nn::util::neon::VectorSet(FLT_MAX, FLT_MAX, FLT_MAX, 0.0f);
+            m_Max._v = nn::util::neon::VectorSet(-FLT_MAX, -FLT_MAX, -FLT_MAX, 0.0f);
+            m_BoxShapes.clear();
+            m_BoxDarkness.clear();
+            m_BoxBlurs.clear();
+            m_BoxRadii.clear();
+        }
     };
     CasterVolume m_CasterVolume;    // 0xaa0
     // The object's switch beside Renderer::m_EnablesDepthShadow (provisional name).

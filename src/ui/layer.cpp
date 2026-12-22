@@ -794,38 +794,59 @@ void Layer::setText(const char* part, const char* node, const char* msgLabel, f3
     SetExpandedTextPartAt(this, part, node, msgLabel, values, x, y, text);
 }
 
-namespace {
-
-// FAKE: always_inline (docs/FAKES.md): main inlines the lookup into this setText overload.
-__attribute__((always_inline)) inline UI* FindTextUI(Layer* layer, const std::string& path) {
-    if (path.find("/") == std::string::npos) {
-        if (layer->m_Model == nullptr || layer->m_Root == nullptr) {
-            return nullptr;
-        }
-        return layer->findUI(layer->m_Model, path.c_str());
-    }
-    size_t slash = path.find("/");
-    std::string part = path.substr(0, slash);
-    std::string node = path.substr(slash + 1);
-    const char* partName = part.c_str();
-    const char* nodeName = node.c_str();
-    BindModel* model;
-    if (partName == nullptr) {
-        if (layer->m_Model == nullptr || layer->m_Root == nullptr) {
-            return nullptr;
-        }
-        model = layer->m_Model;
-    } else {
-        model = layer->findPartModel(partName);
-    }
-    return layer->findUI(model, nodeName);
-}
-
-}  // namespace
-
 // 0x71002ef348
 void Layer::setText(const std::string& node, const std::string& msgLabel) {
-    UI* ui = FindTextUI(this, node);
+    UI* ui;
+    if (node.find("/") == std::string::npos) {
+        if (m_Model == nullptr || m_Root == nullptr) {
+            return;
+        }
+        ui = findUI(m_Model, node.c_str());
+    } else {
+        size_t slash = node.find("/");
+        std::string part = node.substr(0, slash);
+        std::string name = node.substr(slash + 1);
+        const char* p = part.c_str();
+        const char* n = name.c_str();
+        // findUI(part, name) written out.
+        ui = [&]() -> UI* {
+            BindModel* model;
+            if (p == nullptr) {
+                if (m_Model == nullptr || m_Root == nullptr) {
+                    return nullptr;
+                }
+                model = m_Model;
+            } else {
+                model = findPartModel(p);
+            }
+            if (model == nullptr || m_Root == nullptr) {
+                return nullptr;
+            }
+            gfx::models::DefaultObj* obj = model->m_Obj;
+            UI* found = m_Root->m_UIs;
+            if (obj == nullptr) {
+                // FAKE: __builtin_expect_with_probability (docs/FAKES.md): main places this loop at the end of
+                // the function and searches with `ui` in the returned register.
+                if (__builtin_expect_with_probability(found == nullptr, 0, 0.95)) {
+                    return nullptr;
+                }
+                for (; found != nullptr; found = found->m_Next) {
+                    if (strcmp(found->m_Name, n) == 0) {
+                        return found;
+                    }
+                }
+            } else {
+                for (; found != nullptr; found = found->m_Next) {
+                    if (found->m_Owner == obj && strcmp(found->m_Name, n) == 0) {
+                        return found;
+                    }
+                }
+            }
+            return nullptr;
+        }();
+    }
+    // FAKE: FAKE_VALUE (docs/FAKES.md): both arms' results go through this one null test, as in main.
+    FAKE_VALUE(ui);
     if (ui == nullptr) {
         return;
     }
@@ -862,7 +883,7 @@ inline const UIModelData* FindUIModelData(const char* name) {
 
 // 0x71002e8a9c
 void Layer::finalize() {
-    auto detachAll = [this]() __attribute__((always_inline)) {
+    if (m_Model != nullptr) {
         while (!m_Attachments.empty()) {
             Layer* child = m_Attachments.front()->m_Child;
             if (child != nullptr) {
@@ -875,49 +896,48 @@ void Layer::finalize() {
                     }
                 }
             }
-            m_Attachments.clear();
+            std::list<std::unique_ptr<Attachment> >().swap(m_Attachments);
         }
-    };
-
-    if (m_Model != nullptr) {
-        detachAll();
         for (auto& entry : m_PartModels) {
             gfx::lct::Locator* locator = entry.first;
+            gfx::lct::Manager* manager = locator->m_Manager;
             if (--locator->m_RefCount <= 0) {
                 if (locator->nn::util::IntrusiveListNode::IsLinked()) {
-                    locator->m_Manager->m_Locators.erase(gfx::lct::LocatorList::iterator(
+                    manager->m_Locators.erase(gfx::lct::LocatorList::iterator(
                         static_cast<nn::util::IntrusiveListNode*>(locator)));
                 }
                 delete locator;
             }
-            BindModel* part = entry.second;
-            if (m_Root != nullptr) {
-                for (UI* ui = m_Root->m_UIs; ui != nullptr;) {
+            if (auto* root = m_Root) {
+                auto* owner = entry.second->m_Obj;
+                for (UI* ui = root->m_UIs; ui != nullptr;) {
                     UI* next = ui->m_Next;
-                    if (ui->m_Owner == part->m_Obj) {
-                        m_Root->removeUI(ui);
+                    if (ui->m_Owner == owner) {
+                        root->removeUI(ui);
                     }
                     ui = next;
                 }
             }
-            part->m_Obj->destroy();
+            entry.second->m_Obj->destroy();
         }
         m_PartModels.clear();
-        if (m_Root != nullptr) {
-            for (UI* ui = m_Root->m_UIs; ui != nullptr;) {
+        if (auto* root = m_Root) {
+            auto* owner = m_Model->m_Obj;
+            for (UI* ui = root->m_UIs; ui != nullptr;) {
                 UI* next = ui->m_Next;
-                if (ui->m_Owner == m_Model->m_Obj) {
-                    m_Root->removeUI(ui);
+                if (ui->m_Owner == owner) {
+                    root->removeUI(ui);
                 }
                 ui = next;
             }
         }
         m_Model->m_Obj->destroy();
         m_Parts.clear();
-        for (fs::File* file : m_Files) {
-            file->m_Manager->release(file);
+        for (auto it = m_Files.begin(); it != m_Files.end(); ++it) {
+            (*it)->m_Manager->release(*it);
         }
-        std::vector<fs::File*>().swap(m_Files);
+        m_Files.clear();
+        m_Files.shrink_to_fit();
         std::map<gfx::lct::Locator*, BindModel*>().swap(m_PartModels);
         m_Parts.shrink_to_fit();
         m_Model = nullptr;
@@ -935,9 +955,22 @@ void Layer::finalize() {
             m_ScissorBottom = nullptr;
         }
     } else {
-        detachAll();
-        for (fs::File* file : m_Files) {
-            file->m_Manager->release(file);
+        while (!m_Attachments.empty()) {
+            Layer* child = m_Attachments.front()->m_Child;
+            if (child != nullptr) {
+                child->m_IsAttached = false;
+                for (auto it = m_Attachments.begin(); it != m_Attachments.end(); ++it) {
+                    if ((*it)->m_Child == child) {
+                        it->reset();
+                        m_Attachments.remove(*it);
+                        break;
+                    }
+                }
+            }
+            std::list<std::unique_ptr<Attachment> >().swap(m_Attachments);
+        }
+        for (auto it = m_Files.begin(); it != m_Files.end(); ++it) {
+            (*it)->m_Manager->release(*it);
         }
         m_Files.clear();
         m_PartModels.clear();
@@ -1368,13 +1401,176 @@ void Layer::printText(const std::string& node, const std::string& text, math::Ve
                       s32 width, s32 height, const char* label) {
     UI* ui;
     if (node.find("/") == std::string::npos) {
-        ui = findUI((const char*)nullptr, node.c_str());
+        if (m_Model == nullptr || m_Root == nullptr) {
+            return;
+        }
+        ui = findUI(m_Model, node.c_str());
     } else {
         size_t slash = node.find("/");
         std::string part = node.substr(0, slash);
         std::string name = node.substr(slash + 1);
         const char* p = part.c_str();
         const char* n = name.c_str();
+        // findUI(part, name) written out, with findPartModel inlined.
+        // FAKE: __builtin_expect_with_probability (docs/FAKES.md): with every null test and the end of the part
+        // models unlikely, the search loops are hot enough that `ui` stays in the returned register and the
+        // `part` string's flag is spilled where it is computed, as in main.
+        ui = [&]() -> UI* {
+            BindModel* model = nullptr;
+            if (p == nullptr) {
+                if (__builtin_expect_with_probability(m_Model == nullptr, 0, 0.95) || m_Root == nullptr) {
+                    return nullptr;
+                }
+                model = m_Model;
+            } else {
+                for (auto it = m_PartModels.begin();
+                     __builtin_expect_with_probability(it != m_PartModels.end(), 1, 0.95); ++it) {
+                    if (strcmp(p, it->first->m_Name) == 0) {
+                        model = it->second;
+                        break;
+                    }
+                }
+            }
+            if (__builtin_expect_with_probability(model == nullptr, 0, 0.95) ||
+                __builtin_expect_with_probability(m_Root == nullptr, 0, 0.95)) {
+                return nullptr;
+            }
+            gfx::models::DefaultObj* obj = model->m_Obj;
+            UI* found = m_Root->m_UIs;
+            if (obj == nullptr) {
+                if (__builtin_expect_with_probability(found == nullptr, 0, 0.95)) {
+                    return nullptr;
+                }
+                for (; found != nullptr; found = found->m_Next) {
+                    if (strcmp(found->m_Name, n) == 0) {
+                        return found;
+                    }
+                }
+            } else {
+                if (__builtin_expect_with_probability(found == nullptr, 0, 0.95)) {
+                    return nullptr;
+                }
+                for (; found != nullptr; found = found->m_Next) {
+                    if (found->m_Owner == obj && strcmp(found->m_Name, n) == 0) {
+                        return found;
+                    }
+                }
+            }
+            return nullptr;
+        }();
+    }
+    // FAKE: FAKE_VALUE (docs/FAKES.md): both arms' results go through this one null test, as in main.
+    FAKE_VALUE(ui);
+    if (ui == nullptr) {
+        return;
+    }
+    msg::TextWriter* writer = GetWriter(ui);
+    writer->StartPrint();
+    writer->setOrigin(pos.get_x(), pos.get_y());
+    if (label != nullptr) {
+        msg::CalcLabelLinesWidth(writer, label, width, height, text.c_str(), "");
+    } else {
+        msg::CalcLabelLinesWidth(writer, text.c_str(), width, height, "", "");
+    }
+    writer->EndPrint();
+}
+
+// 0x71002efaac
+void Layer::setTextBox(const std::string& node, const std::string& msgLabel, math::Vec3 origin,
+                       s32 option0, s32 option1, const std::string& style) {
+    UI* ui;
+    if (node.find("/") == std::string::npos) {
+        if (m_Model == nullptr || m_Root == nullptr) {
+            return;
+        }
+        ui = findUI(m_Model, node.c_str());
+    } else {
+        size_t slash = node.find("/");
+        std::string part = node.substr(0, slash);
+        std::string name = node.substr(slash + 1);
+        const char* p = part.c_str();
+        const char* n = name.c_str();
+        // findUI(part, name) written out, with findPartModel inlined.
+        // FAKE: __builtin_expect_with_probability (docs/FAKES.md): with every null test and the end of the part
+        // models unlikely, the search loops are hot enough that `ui` stays in the returned register and the
+        // `part` string's flag is spilled where it is computed, as in main.
+        ui = [&]() -> UI* {
+            BindModel* model = nullptr;
+            if (p == nullptr) {
+                if (__builtin_expect_with_probability(m_Model == nullptr, 0, 0.95) || m_Root == nullptr) {
+                    return nullptr;
+                }
+                model = m_Model;
+            } else {
+                for (auto it = m_PartModels.begin();
+                     __builtin_expect_with_probability(it != m_PartModels.end(), 1, 0.95); ++it) {
+                    if (strcmp(p, it->first->m_Name) == 0) {
+                        model = it->second;
+                        break;
+                    }
+                }
+            }
+            if (__builtin_expect_with_probability(model == nullptr, 0, 0.95) ||
+                __builtin_expect_with_probability(m_Root == nullptr, 0, 0.95)) {
+                return nullptr;
+            }
+            gfx::models::DefaultObj* obj = model->m_Obj;
+            UI* found = m_Root->m_UIs;
+            if (obj == nullptr) {
+                if (__builtin_expect_with_probability(found == nullptr, 0, 0.95)) {
+                    return nullptr;
+                }
+                for (; found != nullptr; found = found->m_Next) {
+                    if (strcmp(found->m_Name, n) == 0) {
+                        return found;
+                    }
+                }
+            } else {
+                if (__builtin_expect_with_probability(found == nullptr, 0, 0.95)) {
+                    return nullptr;
+                }
+                for (; found != nullptr; found = found->m_Next) {
+                    if (found->m_Owner == obj && strcmp(found->m_Name, n) == 0) {
+                        return found;
+                    }
+                }
+            }
+            return nullptr;
+        }();
+    }
+    // FAKE: FAKE_VALUE (docs/FAKES.md): both arms' results go through this one null test, as in main.
+    FAKE_VALUE(ui);
+    if (ui == nullptr) {
+        return;
+    }
+    msg::TextWriter* writer = GetWriter(ui);
+    msg::SetTextStyle(writer, style.c_str());
+    writer->StartPrint();
+    writer->setOrigin(origin.get_x(), origin.get_y());
+    msg::pm2::InsertValues values;
+    char16_t text[0x200];
+    size_t length = msg::pm2::ExpandText(values, text, sizeof(text), msgLabel.c_str());
+    // The width is measured for nothing: neither result is used.
+    msg::CalcLinesWidth(writer, reinterpret_cast<const u16*>(text), length, option0, option1);
+    msg::CalcLabelWidth(writer, style.c_str());
+    writer->EndPrint();
+}
+
+// 0x71002eff70
+void Layer::setText(const std::string& node, const std::string& msgLabel, s32 value) {
+    UI* ui;
+    if (node.find("/") == std::string::npos) {
+        if (m_Model == nullptr || m_Root == nullptr) {
+            return;
+        }
+        ui = findUI(m_Model, node.c_str());
+    } else {
+        size_t slash = node.find("/");
+        std::string part = node.substr(0, slash);
+        std::string name = node.substr(slash + 1);
+        const char* p = part.c_str();
+        const char* n = name.c_str();
+        // findUI(part, name) written out.
         ui = [&]() -> UI* {
             BindModel* model;
             if (p == nullptr) {
@@ -1391,6 +1587,11 @@ void Layer::printText(const std::string& node, const std::string& text, math::Ve
             gfx::models::DefaultObj* obj = model->m_Obj;
             UI* found = m_Root->m_UIs;
             if (obj == nullptr) {
+                // FAKE: __builtin_expect_with_probability (docs/FAKES.md): main places this loop at the end of
+                // the function and searches with `ui` in the returned register.
+                if (__builtin_expect_with_probability(found == nullptr, 0, 0.95)) {
+                    return nullptr;
+                }
                 for (; found != nullptr; found = found->m_Next) {
                     if (strcmp(found->m_Name, n) == 0) {
                         return found;
@@ -1406,73 +1607,12 @@ void Layer::printText(const std::string& node, const std::string& text, math::Ve
             return nullptr;
         }();
     }
+    // FAKE: FAKE_VALUE (docs/FAKES.md): both arms' results go through this one null test, as in main.
+    FAKE_VALUE(ui);
     if (ui == nullptr) {
         return;
     }
     msg::TextWriter* writer = GetWriter(ui);
-    writer->StartPrint();
-    writer->setOrigin(pos.get_x(), pos.get_y());
-    if (label != nullptr) {
-        msg::CalcLabelLinesWidth(writer, label, width, height, text.c_str(), "");
-    } else {
-        msg::CalcLabelLinesWidth(writer, text.c_str(), width, height, "", "");
-    }
-    writer->EndPrint();
-}
-
-// The text writer of the node `path`: "part/node" for a node of the model on locator `part`, a
-// path without '/' for a node of the layout's own model. Null when there is none.
-__attribute__((always_inline)) inline msg::TextWriter* Layer::findTextWriter(const std::string& path) {
-    UI* ui;
-    if (path.find("/") == std::string::npos) {
-        if (m_Model == nullptr || m_Root == nullptr) {
-            return nullptr;
-        }
-        ui = findUI(m_Model, path.c_str());
-    } else {
-        size_t slash = path.find("/");
-        std::string part = path.substr(0, slash);
-        std::string node = path.substr(slash + 1);
-        // Both names are taken before the part's model is looked up.
-        const char* partName = part.c_str();
-        const char* nodeName = node.c_str();
-        BindModel* model = findPartModel(partName);
-        ui = model != nullptr ? findUI(model, nodeName) : nullptr;
-    }
-    const auto& mut_r25 = ui->m_TextPane.get()->m_Writer;
-    if (ui == nullptr) {
-        return nullptr;
-    }
-    return mut_r25.get();
-}
-
-// 0x71002efaac
-void Layer::setTextBox(const std::string& node, const std::string& msgLabel, math::Vec3 origin,
-                       s32 option0, s32 option1, const std::string& style) {
-    msg::TextWriter* writer = findTextWriter(node);
-    if (writer == nullptr) {
-        return;
-    }
-    msg::SetTextStyle(writer, style.c_str());
-    writer->StartPrint();
-    writer->SetCursor(origin.get_x(), origin.get_y());
-    writer->m_OriginX = origin.get_x();
-    writer->m_OriginY = origin.get_y();
-    char16_t text[0x200];
-    msg::pm2::InsertValues values;
-    size_t length = msg::pm2::ExpandText(values, text, sizeof(text), msgLabel.c_str());
-    // The width is measured for nothing: neither result is used.
-    msg::CalcLinesWidth(writer, reinterpret_cast<const u16*>(text), length, option0, option1);
-    msg::CalcLabelWidth(writer, style.c_str());
-    writer->EndPrint();
-}
-
-// 0x71002eff70
-void Layer::setText(const std::string& node, const std::string& msgLabel, s32 value) {
-    msg::TextWriter* writer = findTextWriter(node);
-    if (writer == nullptr) {
-        return;
-    }
     writer->StartPrint();
     writer->SetCursor(writer->m_OriginX, writer->m_OriginY);
     msg::pm2::InsertValues values;

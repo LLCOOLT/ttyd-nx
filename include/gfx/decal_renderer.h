@@ -48,6 +48,10 @@ struct DecalShader {
         return m_Variations[index];
     }
 
+    // The same, out of line (decal_shader.cpp): main's draws keep the vector of the option values,
+    // so it was opaque to them until the link.
+    const std::shared_ptr<Shader>& select(const std::vector<s32>& values) const;
+
     std::vector<std::shared_ptr<Shader>> m_Variations;  // 0x00
     std::vector<s32> m_OptionCounts;                    // 0x18
 };
@@ -227,9 +231,9 @@ public:
     SceneObj* m_Scene;  // 0x5b0: whose elements receive the decals
     Camera* m_Camera;   // 0x5b8: whose constants the decals are drawn with
     // "full_r8g8b8a8": the target of the shadow pass.
-    ColorBuffer* m_ShadowTarget;  // 0x5c0
+    ColorBuffer* m_ShadowTarget = nullptr;  // 0x5c0
     // A target and blend state OverWriteColor::draw sets around its drawEx (provisional names).
-    ColorBuffer* m_OverrideTarget;  // 0x5c8
+    ColorBuffer* m_OverrideTarget = nullptr;  // 0x5c8
     // Separate members, not arrays: main's destructor destroys them without an array's base
     // address (the same for the rasterizer, depth-stencil and receive-mask states below).
     nn::gfx::BlendState m_BaseBlend;              // 0x5d0: "base" and fake reflection decals
@@ -243,7 +247,7 @@ public:
     nn::gfx::BlendState m_UnusedBlend;            // 0x710: initialized, not read yet
     nn::gfx::BlendState m_EmissionBlend;          // 0x738: detail with emission
     nn::gfx::BlendState m_EmissionNormalBlend;    // 0x760: detail with emission and normal
-    const nn::gfx::BlendState* m_OverrideBlend;  // 0x788: see m_OverrideTarget
+    const nn::gfx::BlendState* m_OverrideBlend = nullptr;  // 0x788: see m_OverrideTarget
     nn::gfx::RasterizerState m_Rasterizer;          // 0x790: the default
     nn::gfx::RasterizerState m_CullBackRasterizer;  // 0x7c0
     nn::gfx::DepthStencilState m_StencilWrite;         // 0x7f0: writes the stencil reference 4
@@ -284,10 +288,10 @@ public:
     DecalShader m_DarkFlameShader;    // 0xf30
     // "fill", by paste type, screen quad (2) and for-forward (4) option.
     std::array<std::shared_ptr<Shader>, 8> m_FillShaders;  // 0xf60
-    // "fake_reflection", by paste type.
-    std::shared_ptr<Shader> m_FakeReflectionShaders[2];  // 0xfe0
-    // "pass": the stencil-only shader.
-    std::shared_ptr<Shader> m_PassShader;  // 0x1000
+    // "fake_reflection" by paste type, then "pass", the stencil-only shader. One array (provisional name): main's
+    // constructor does not keep the address of the last one, as it does for a member of its own.
+    static const s32 PASS_SHADER = 2;
+    std::array<std::shared_ptr<Shader>, 3> m_ScreenShaders;  // 0xfe0
     // The sampler of the G-buffer textures and of the depth texture (provisional name).
     util::Sampler m_GBufferSampler;  // 0x1010
     // Each decal's constants (UniformBlocks; bindTextures binds decal i's).

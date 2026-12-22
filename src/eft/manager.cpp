@@ -583,8 +583,8 @@ void Manager::initialize(sys::time::Manager* time) {
     m_System->RegisterTextureViewToDescriptorPool(RegisterTextureView, nullptr);
     m_System->RegisterSamplerToDescriptorPool(RegisterSampler, nullptr);
     m_System->SetEmitterCalcLodCallback(CheckEmitterCulling);
-    SetUpDrawPathCallbacks(m_System);
-    SetUpLightCallbacks(m_System);
+    SetUpDrawPathCallbacks(*m_System);
+    SetUpLightCallbacks(*m_System);
 
     DataTable* dataTable = new DataTable;
     dataTable->m_File = fs::g_Manager->open<fs::ElfFile>("contents:/data/data_effect.elf", &fs::g_Memory);

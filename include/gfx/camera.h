@@ -49,8 +49,10 @@ public:
     // A vector the camera's view takes: the state sets the target, input moves the offset, and
     // the value (target + offset + extra) goes back to the view.
     struct VectorBlend {
-        VectorBlend()
-            : m_Target(), m_Offset(), m_Extra(), m_Value(), m_Hold(false), m_Speed(nullptr), m_Blending(false) {}
+        explicit VectorBlend(const f32* speed)
+            : m_Target(), m_Offset(), m_Extra(), m_Value(), m_Speed(speed), m_Blending(false) {
+            m_Hold = false;
+        }
 
         // Takes `view` as the new target when the view moved on its own.
         void follow(const nn::util::Vector3f& view) {
@@ -95,7 +97,15 @@ public:
     // A number the camera's view or projection takes. Like VectorBlend, except the adjustment
     // is added to the target (m_Hold false) or multiplies it (m_Hold true).
     struct ScalarBlend {
-        ScalarBlend() : m_Target(0.0f), m_Adjust(0.0f), m_Value(0.0f), m_Hold(false), m_Speed(nullptr), m_Blending(false) {}
+        explicit ScalarBlend(const f32* speed)
+            : m_Target(0.0f), m_Adjust(0.0f), m_Value(0.0f), m_Hold(false), m_Speed(speed), m_Blending(false) {}
+        // Starts at `value`.
+        ScalarBlend(const f32* speed, f32 value, bool hold) : m_Speed(speed), m_Blending(false) {
+            m_Target = value;
+            m_Adjust = value;
+            m_Value = value;
+            m_Hold = hold;
+        }
 
         void follow(f32 view) {
             if (view != m_Value) {
@@ -128,20 +138,9 @@ public:
     // and distance, its rotation, and the projection's fovy, near and far. Their speeds point at
     // m_MoveSpeed, m_TurnSpeed and m_ZoomSpeed of the controller.
     struct Blend {
-        Blend(const f32* moveSpeed, const f32* turnSpeed, const f32* zoomSpeed) {
-            m_At.m_Speed = moveSpeed;
-            m_Aim.m_Speed = moveSpeed;
-            m_TargetRot.m_Speed = turnSpeed;
-            m_Distance.m_Target = 1.0f;
-            m_Distance.m_Adjust = 1.0f;
-            m_Distance.m_Value = 1.0f;
-            m_Distance.m_Hold = true;
-            m_Distance.m_Speed = zoomSpeed;
-            m_Rot.m_Speed = turnSpeed;
-            m_Fovy.m_Speed = moveSpeed;
-            m_Near.m_Speed = moveSpeed;
-            m_Far.m_Speed = moveSpeed;
-        }
+        Blend(const f32* moveSpeed, const f32* turnSpeed, const f32* zoomSpeed)
+            : m_At(moveSpeed), m_Aim(moveSpeed), m_TargetRot(turnSpeed), m_Distance(zoomSpeed, 1.0f, true),
+              m_Rot(turnSpeed), m_Fovy(moveSpeed), m_Near(moveSpeed, 0.0f, false), m_Far(moveSpeed, 0.0f, false) {}
 
         VectorBlend m_At;         // 0x00: View::m_At, moved by the input unless FLAG_AIM
         VectorBlend m_Aim;        // 0x60: View::m_At again, moved by the input with FLAG_AIM
@@ -209,18 +208,36 @@ public:
     // What the camera's uniform buffer holds (0x1f0 bytes; slot 2 of the scenes' shaders). The
     // layout is read off calc's stores; the member names are invented.
     struct Uniform {
-        // Stored transposed (MatrixStore of a MatrixRowMajor4x3fType), three rows of four.
+        // Stored transposed (MatrixStore of the row-major matrices).
         nn::util::FloatColumnMajor4x3 m_View;       // 0x000
         nn::util::FloatColumnMajor4x3 m_InvView;    // 0x030
         nn::util::FloatColumnMajor4x3 m_ShakeView;  // 0x060
-        nn::util::FloatRowMajor4x4 m_Proj;          // 0x090
-        nn::util::FloatRowMajor4x4 m_InvProj;       // 0x0d0: the projection's inverse
-        nn::util::FloatRowMajor4x4 m_ViewProj;      // 0x110: world to clip
-        nn::util::FloatRowMajor4x4 m_InvViewProj;   // 0x150: clip to world
-        nn::util::FloatRowMajor4x4 m_PrevViewProj;  // 0x190: last frame's (TAA)
+        nn::util::FloatColumnMajor4x4 m_Proj;                // 0x090
+        nn::util::FloatColumnMajor4x4 m_InvProj;             // 0x0d0: the projection's inverse
+        nn::util::FloatColumnMajor4x4 m_ViewProj;            // 0x110: world to clip
+        nn::util::FloatColumnMajor4x4 m_InvViewProj;         // 0x150: clip to world
+        nn::util::FloatColumnMajor4x4 m_PrevViewProj;        // 0x190: last frame's (TAA)
         nn::util::Float3 m_Eye;                     // 0x1d0: the camera's world position
         u8 pad_1dc[0x1e0 - 0x1dc];
         nn::util::Float4 m_Clip;                    // 0x1e0: near, far, 0, 0
+    };
+
+    // The camera's own clock under a sys::time timer (laid out like eft::EmitterTimer; the name is
+    // invented).
+    struct Clock {
+        Clock(const sys::time::Timer* parent, u32 stopFlags)
+            : m_StopFlags(stopFlags), m_PendingStopFlags(0), m_LastCounter(0), m_Speed(1.0f), m_Step(1.0f),
+              m_ParentTimer(parent) {}
+
+        // The sys::g_SystemFlags bits that stop the camera, and those that will once the camera is
+        // not stopped.
+        u32 m_StopFlags;         // 0x00: 0x60 (pause, debug pause)
+        u32 m_PendingStopFlags;  // 0x04
+        u32 m_LastCounter;       // 0x08: the sys::g_Counter of the last calc
+        f32 m_Speed;             // 0x0c
+        f32 m_Step;              // 0x10: the frames the last calc stepped
+        // The timer whose rate the step follows (the time manager's base timer).
+        const sys::time::Timer* m_ParentTimer;  // 0x18
     };
 
     Camera(Manager* manager, const InitArg& arg);  // 0x7100247c4c
@@ -242,15 +259,7 @@ public:
     CameraController* m_Controller;  // 0x2f8
     // The view-projection of the frame before (Uniform::m_PrevViewProj).
     math::Mtx44 m_PrevViewProj;  // 0x300
-    // The sys::g_SystemFlags bits that stop the camera, and those that will once the camera is
-    // not stopped.
-    u32 m_StopFlags;         // 0x340: 0x60 (pause, debug pause)
-    u32 m_PendingStopFlags;  // 0x344
-    u32 m_LastCounter;       // 0x348: the sys::g_Counter of the last calc
-    f32 m_Speed;             // 0x34c
-    f32 m_Step;              // 0x350: the frames the last calc stepped
-    // The timer whose rate the step follows (the time manager's base timer).
-    const sys::time::Timer* m_ParentTimer;  // 0x358
+    Clock m_Clock;  // 0x340
     bool m_Jitters;          // 0x360: the projection is jittered (8 sample positions)
     s32 m_JitterIndex;       // 0x364
     f32 m_JitterScale;       // 0x368

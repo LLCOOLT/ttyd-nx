@@ -48,6 +48,28 @@ public:
         nn::util::Float3 m_Eye;                    // 0x40
     };
 
+    // The monitors' camera (names invented). One sub-object: main reaches m_Fovy through its address.
+    struct CameraParam {
+        nn::util::Float3 m_Eye;              // 0x00
+        nn::util::Float3 m_At;               // 0x0c
+        nn::util::Float3 m_Up;               // 0x18
+        f32 m_Fovy = 0.0f;                   // 0x24: radians
+        f32 m_Aspect = 16.0f / 9.0f;         // 0x28
+        f32 m_Near = 1.0f;                   // 0x2c
+        f32 m_Far = 1000.0f;                 // 0x30
+        f32 m_OrthoLeft = -1.0f;             // 0x34
+        f32 m_OrthoTop = 1.0f;               // 0x38
+        f32 m_OrthoBottom = -1.0f;           // 0x3c
+        f32 m_OrthoRight = 1.0f;             // 0x40
+    };
+
+    // The box around the models, filled by the framing camera. One sub-object: main reaches m_Dir through its address.
+    struct BoundsParam {
+        nn::util::Vector3fType m_Min;  // 0x00
+        nn::util::Vector3fType m_Max;  // 0x10
+        nn::util::Vector3fType m_Dir;  // 0x20: zeroed by calc
+    };
+
     explicit VirtualScene(Manager& manager);  // 0x71009da8c0
     ~VirtualScene() override;                 // 0x71009dc8dc
     // Finalizes the monitors, the depth buffer and the constants, then the scene (0x71009db268).
@@ -73,26 +95,14 @@ public:
     // for the orthographic camera, the 2D layer's.
     SceneObj* m_SourceScene;                      // 0x8f0
     SceneObj* m_SourceOrthoScene;                 // 0x8f8
-    nn::util::Float3 m_Eye;                       // 0x900
-    nn::util::Float3 m_At;                        // 0x90c
-    nn::util::Float3 m_Up;                        // 0x918
-    f32 m_Fovy;                                   // 0x924: radians
-    f32 m_CameraAspect;                           // 0x928
-    f32 m_Near;                                   // 0x92c
-    f32 m_Far;                                    // 0x930
-    f32 m_OrthoLeft;                              // 0x934
-    f32 m_OrthoTop;                               // 0x938
-    f32 m_OrthoBottom;                            // 0x93c
-    f32 m_OrthoRight;                             // 0x940
+    CameraParam m_CameraParam;                    // 0x900
     u8 pad_944[0x950 - 0x944];
     nn::util::FloatRowMajor4x4 m_ViewProjMtx;     // 0x950
     UniformBuffer m_Constants;                    // 0x990: Constants
     bool m_IsResolutionChanged;                   // 0xa30
     u8 pad_a31[0xa40 - 0xa31];
     // The box around the models, from the components' bounds (camera kind 0).
-    nn::util::Vector3fType m_BoundsMin;           // 0xa40
-    nn::util::Vector3fType m_BoundsMax;           // 0xa50
-    nn::util::Vector3fType m_BoundsDir;           // 0xa60: zeroed by calc
+    BoundsParam m_Bounds;                         // 0xa40
     s32 m_CameraType;                             // 0xa70
     u8 pad_a74[0xa80 - 0xa74];
     nn::util::Vector3fType m_CaptureRangeScale;   // 0xa80
@@ -121,7 +131,7 @@ public:
 static_assert(offsetof(VirtualScene, m_BlurTexture) == 0x830, "VirtualScene layout");
 static_assert(offsetof(VirtualScene, m_MonitorDepth) == 0x8c8, "VirtualScene layout");
 static_assert(offsetof(VirtualScene, m_ResolutionType) == 0x8d0, "VirtualScene layout");
-static_assert(offsetof(VirtualScene, m_CameraAspect) == 0x928, "VirtualScene layout");
+static_assert(offsetof(VirtualScene, m_CameraParam) == 0x900, "VirtualScene layout");
 static_assert(offsetof(VirtualScene, m_IsResolutionChanged) == 0xa30, "VirtualScene layout");
 static_assert(offsetof(VirtualScene, m_CameraType) == 0xa70, "VirtualScene layout");
 static_assert(offsetof(VirtualScene, m_CameraPos) == 0xab0, "VirtualScene layout");

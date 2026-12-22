@@ -172,7 +172,8 @@ void Battle::UpdateState(s32 state) {
 }
 
 // 0x71007ea3e8
-void Battle::Update() {
+// FAKE: (docs/FAKES.md) noinline keeps the link from importing it into GogoS::Update's unit.
+__attribute__((noinline)) void Battle::Update() {
     UpdateState(m_State);
 
     if (g_Proxy->GetOutputMode() != 2) {

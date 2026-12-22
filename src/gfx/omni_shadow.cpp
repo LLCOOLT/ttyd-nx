@@ -479,20 +479,20 @@ OmniShadow::OmniShadow(Manager& manager)
     FrameBuffer::Info info;
     info.m_Width = 0x1c0;
     info.m_Height = 0x1c0;
-    for (nn::gfx::ImageFormat& format : info.m_ColorFormats) {
-        format = static_cast<nn::gfx::ImageFormat>(0);
-    }
-    info.m_ColorFormats[0] = static_cast<nn::gfx::ImageFormat>(0x1705);
-    info.m_DepthFormat = static_cast<nn::gfx::ImageFormat>(0x1407);
     info.m_HasColor = true;
     info.m_HasDepth = true;
+    info.m_ColorFormats[0] = static_cast<nn::gfx::ImageFormat>(0x1705);
+    for (s32 i = 1; i < FrameBuffer::COLOR_COUNT_MAX; i++) {
+        info.m_ColorFormats[i] = static_cast<nn::gfx::ImageFormat>(0);
+    }
+    info.m_DepthFormat = static_cast<nn::gfx::ImageFormat>(0x1407);
     info.m_ColorCount = 1;
     for (s32& count : info.m_MipCounts) {
         count = 0;
     }
     info.m_ViewKind = 4;
-    m_ShadowMap = std::make_unique<FrameBuffer>(m_Manager);
     info.m_MipCounts[0] = 1;
+    m_ShadowMap = std::make_unique<FrameBuffer>(m_Manager);
     m_ShadowMap->initialize(info, nullptr);
     std::fill(m_ShadowMap->m_ClearColor, m_ShadowMap->m_ClearColor + 4, 1.0f);
     info.m_ViewKind = 1;
@@ -514,9 +514,9 @@ OmniShadow::OmniShadow(Manager& manager)
     InitializeRasterizerState(
         &m_Rasterizer,
         [](nn::gfx::RasterizerStateInfo& info) {
-            info.SetFillMode(nn::gfx::FillMode_Solid);
             info.SetCullMode(nn::gfx::CullMode_Back);
             info.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
+            info.SetFillMode(nn::gfx::FillMode_Solid);
             info.SetDepthClipEnabled(false);
             info.SetScissorEnabled(true);
         },

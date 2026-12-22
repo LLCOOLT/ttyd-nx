@@ -142,7 +142,7 @@ void ActionSet::PlayVoice(const char* name, f32 fade) {
 }
 
 // 0x710008c824
-void ActionSet::PlayVoicePos(const char* name, f32 fade, const fnd::Vec3& pos) {
+void ActionSet::PlayVoicePos(const char* name, const fnd::Vec3& pos, f32 fade) {
     m_Voice = se::PlayPos("", name, pos, Fade(fade), 0.0f, 1.0f);
     m_VoiceAtPos = true;
 }

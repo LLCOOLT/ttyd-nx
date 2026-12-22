@@ -33,13 +33,20 @@ inline void MulRotate(SrtOrder* order, f32 degree) {
         nn::util::SinCosEst(&s, &c, degree * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180));
         float32x4x4_t r;
         if (Axis == 0) {
+            float32x2_t zc = {0.0f, c};
+            float32x2_t zns = {0.0f, -s};
+            float32x2_t s0 = {s, 0.0f};
+            float32x2_t c0 = {c, 0.0f};
             r.val[0] = nn::util::neon::VectorSet(1.0f, 0.0f, 0.0f);
-            r.val[1] = nn::util::neon::VectorSet(0.0f, c, s);
-            r.val[2] = nn::util::neon::VectorSet(0.0f, -s, c);
+            r.val[2] = vcombine_f32(zns, c0);
+            r.val[1] = vcombine_f32(zc, s0);
         } else if (Axis == 1) {
-            r.val[2] = nn::util::neon::VectorSet(s, 0.0f, c);
+            float32x2_t c0 = {c, 0.0f};
+            float32x2_t s0 = {s, 0.0f};
+            float32x2_t ns0 = {-s, 0.0f};
+            r.val[2] = vcombine_f32(s0, c0);
             r.val[1] = nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f);
-            r.val[0] = nn::util::neon::VectorSet(c, 0.0f, -s);
+            r.val[0] = vcombine_f32(c0, ns0);
         } else {
             r.val[0] = nn::util::neon::VectorSet(c, s, 0.0f);
             r.val[1] = nn::util::neon::VectorSet(-s, c, 0.0f);
@@ -191,13 +198,16 @@ SrtOrderRotateVec3* Srt::createSrtOrder_MulRotateVec3(s32 axisOrder, void* buffe
         // The rotation in degrees about each axis, in the order m_AxisOrder picks.
         // 0x710024dce8
         void apply() override {
+            float32x4_t vec;
             switch (m_AxisOrder) {
             case 0:
                 MulRotate<0>(this, m_Vec[0]);
-                if (m_Vec[1] != 0.0f) {
-                    MulRotate<1>(this, m_Vec[1]);
+                vec = m_Vec;
+                if (vec[1] != 0.0f) {
+                    MulRotate<1>(this, vec[1]);
                     // FAKE: keep case 0's MatrixMultiply4x3 epilogue separate from case 2's before rotate_z.
                     FAKE_CLOBBER();
+                    vec = m_Vec;
                 }
                 goto rotate_z;
             case 1:
@@ -207,14 +217,14 @@ SrtOrderRotateVec3* Srt::createSrtOrder_MulRotateVec3(s32 axisOrder, void* buffe
                 break;
             case 2:
                 MulRotate<1>(this, m_Vec[1]);
-                MulRotate<0>(this, m_Vec[0]);
-            rotate_z: {
-                // FAKE: keep ldr q0 + mov s0, v0.s[2] instead of scalar ldr s0, [x0, #0x48].
-                float32x4_t vec = m_Vec;
-                FAKE_VALUE_FP(vec);
+                vec = m_Vec;
+                if (vec[0] != 0.0f) {
+                    MulRotate<0>(this, vec[0]);
+                    vec = m_Vec;
+                }
+            rotate_z:
                 MulRotate<2>(this, vec[2]);
                 break;
-            }
             case 3:
                 MulRotate<2>(this, m_Vec[2]);
                 MulRotate<0>(this, m_Vec[0]);

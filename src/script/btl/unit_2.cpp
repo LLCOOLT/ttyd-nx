@@ -1141,7 +1141,6 @@ static T* GetObject(const util::Handle<T>& handle) {
 // One step of a bake fade of the battle data's "wld::btl::data::s_blendMMData" (0x28 bytes), as
 // btl::mobj::BlendMM reads it: at the model's animation frames `start` to `end` the material
 // `material` fades from texture `src` to `dst`; `anime` names the animation the step waits for.
-namespace {
 struct BlendMMStep {
     const char* anime;
     const char* material;
@@ -1164,7 +1163,6 @@ enum BlendMMState {
     BLEND_MM_STATE_FADE = 1,        // fades between the step's frames
     BLEND_MM_STATE_NEXT = 2,        // the step is done once its end frame has passed
 };
-}  // namespace
 
 // FAKE: the battle data module the blend tables are read from (0x7102573b08; as in
 // script/btl/mobj, not decompiled yet).
@@ -1180,22 +1178,15 @@ static inline f32 GetPartsAnimeFrame(UNITPARTS* p) {
 }
 
 // Applies step `step` of a bake fade to the part's model at the fade's `rate` (0 to 1).
-static inline void ApplyBlendMMStep(UNITPARTS* p, const BlendMMStep& step, f32 rate) {
-    if (Model* model = p->m_Model.get()) {
-        model->setBakeFadeSrcTexture(step.material, step.src);
-        if ((model = p->m_Model.get()) != nullptr) {
-            model->setBakeFadeDstTexture(step.material, step.dst);
-            if ((model = p->m_Model.get()) != nullptr) {
-                if (gfx::models::DefaultObj* obj = model->m_ModelLoads.m_Model->getCurrentObj()) {
-                    obj->setBakeFade(step.material, rate);
-                }
-            }
-        }
-    }
+// (Not static, like GetBlendMMRate: with internal linkage the step's fields are read before the call.)
+inline void ApplyBlendMMStep(UNITPARTS* p, const BlendMMStep& step, f32 rate) {
+    p->setBakeFadeSrcTexture(step.material, step.src);
+    p->setBakeFadeDstTexture(step.material, step.dst);
+    p->setBakeFade(step.material, rate);
 }
 
 // The rate of `step` at `frame`.
-static inline f32 GetBlendMMRate(const BlendMMStep& step, f32 frame) {
+inline f32 GetBlendMMRate(const BlendMMStep& step, f32 frame) {
     return IntplValue(0.0f, 1.0f, 0, static_cast<s32>(frame - step.start), static_cast<s32>(step.end - step.start),
                       false);
 }
@@ -1206,113 +1197,130 @@ static inline f32 GetBlendMMRate(const BlendMMStep& step, f32 frame) {
 // animation, the frame and the frames waited.
 // 0x71007b1430
 static void BlendMM(s32 id, s32 parts, const as::string& id_name) {
-    // TODO: every call gives the six work variables their types again (int, pointer, int,
-    // bool, float, float), keeping their values; Variable has no such setter yet.
     as::Context* context = as::Context::current();
-    UNITPARTS* p = GetParts(id, parts);
-    if (p == nullptr) {
-        as::Context::current()->done();
-        return;
-    }
-    if (as::Context::current()->isFirstCall()) {
-        // Finds the entry (the last one when none is called `id_name`).
-        const BlendMMData* data = static_cast<const BlendMMData*>(
-            g_BlendMMDataRes.getAs<wld::res::ResElf>()->getSymbol("wld::btl::data::s_blendMMData"));
-        const BlendMMData* found = data;
-        for (const BlendMMData* entry = data; entry->id != nullptr; entry++) {
-            found = entry;
-            if (std::strcmp(entry->id, id_name.c_str()) == 0) {
-                break;
+    s32& state = context->m_NativeWork.refInt();
+    void*& dataPtr = context->m_NativeWork2.refPointer();
+    s32& index = context->m_NativeWorks[0].refInt();
+    bool& noAnime = context->m_NativeWorks[1].refBool();
+    f32& frame = context->m_NativeWorks[2].refFloat();
+    f32& waited = context->m_NativeWorks[3].refFloat();
+
+    BTLUNIT* unit = GetUnit(context, id);
+    UNITPARTS* p = unit != nullptr ? unit->getParts(parts) : nullptr;
+    as::Context* current = as::Context::current();
+    // The null object's done() is written last, so it isn't tail-merged with the others.
+    if (p != nullptr) {
+        if (current->isFirstCall()) {
+            state = BLEND_MM_STATE_WAIT_ANIME;
+            const char* name = id_name.c_str();
+            // Finds the entry (the first one when none is called `id_name`).
+            const BlendMMData* data = static_cast<const BlendMMData*>(
+                g_BlendMMDataRes.getAs<wld::res::ResElf>()->getSymbol("wld::btl::data::s_blendMMData"));
+            const BlendMMData* found = data;
+            if (found->id != nullptr && std::strcmp(found->id, name) != 0) {
+                const BlendMMData* it = found;
+                while (it[1].id != nullptr) {
+                    bool match = std::strcmp(it[1].id, name) == 0;
+                    it++;
+                    if (match) {
+                        found = it;
+                        break;
+                    }
+                }
+            }
+            dataPtr = const_cast<BlendMMData*>(found);
+            index = 0;
+            frame = 0.0f;
+            noAnime = false;
+            waited = 0.0f;
+            // FAKE: __builtin_expect_with_probability, as in btl::mobj's RunBlendMM (docs/FAKES.md): 0.38
+            // against the default 0.375 keeps this done() apart.
+            if (__builtin_expect_with_probability(found->count == 0, 1, 0.38)) {
+                as::Context::current()->done();
+                return;
+            }
+            if (found->steps[0].anime == nullptr) {
+                noAnime = true;
             }
         }
-        context->m_NativeWork.setInt(BLEND_MM_STATE_WAIT_ANIME);
-        context->m_NativeWork2.setPointer(const_cast<BlendMMData*>(found));
-        context->m_NativeWorks[0].setInt(0);
-        context->m_NativeWorks[1].setBool(false);
-        context->m_NativeWorks[2].setFloat(0.0f);
-        context->m_NativeWorks[3].setFloat(0.0f);
-        if (found->count == 0) {
-            as::Context::current()->done();
-            return;
-        }
-        if (found->steps[0].anime == nullptr) {
-            context->m_NativeWorks[1].setBool(true);
-        }
-    }
-    const BlendMMData* data = static_cast<const BlendMMData*>(context->m_NativeWork2.getPointer());
-    while (true) {
-        s32 index = context->m_NativeWorks[0].getInt();
-        const BlendMMStep& step = data->steps[index];
-        s32 state = context->m_NativeWork.getInt();
-        if (context->m_NativeWorks[1].getBool()) {
-            // No animation: the steps run on the native's own clock.
-            f32 frame = context->m_NativeWorks[2].getFloat();
-            if (state == BLEND_MM_STATE_WAIT_ANIME) {
-                if (step.start == 0.0f && step.end == 0.0f) {
-                    ApplyBlendMMStep(p, step, 1.0f);
-                    state = BLEND_MM_STATE_NEXT;
-                } else {
+        while (true) {
+            const BlendMMData* data = static_cast<const BlendMMData*>(dataPtr);
+            const BlendMMStep& step = data->steps[index];
+            if (noAnime) {
+                // No animation: the steps run on the native's own clock.
+                f32 rate;
+                switch (state) {
+                case BLEND_MM_STATE_WAIT_ANIME:
+                    if (step.start == 0.0f && step.end == 0.0f) {
+                        rate = 1.0f;
+                        goto apply;
+                    }
                     state = BLEND_MM_STATE_FADE;
-                }
-            }
-            if (state == BLEND_MM_STATE_FADE) {
-                if (step.start <= frame) {
-                    ApplyBlendMMStep(p, step, GetBlendMMRate(step, frame));
-                }
-                state = BLEND_MM_STATE_NEXT;
-            }
-            if (step.end <= frame) {
-                context->m_NativeWorks[0].m_Value.i = index + 1;
-                if (index + 1 >= data->count) {
+                    [[fallthrough]];
+                case BLEND_MM_STATE_FADE:
+                    if (frame >= step.start) {
+                        rate = GetBlendMMRate(step, frame);
+                    apply:
+                        ApplyBlendMMStep(p, step, rate);
+                    }
+                    state = BLEND_MM_STATE_NEXT;
+                    [[fallthrough]];
+                case BLEND_MM_STATE_NEXT:
+                    if (frame >= step.end) {
+                        index++;
+                        if (index >= data->count) {
+                            as::Context::current()->done();
+                            return;
+                        }
+                        state = BLEND_MM_STATE_WAIT_ANIME;
+                        continue;
+                    }
+                    state = BLEND_MM_STATE_FADE;
                     break;
                 }
-                context->m_NativeWork.m_Value.i = BLEND_MM_STATE_WAIT_ANIME;
-                continue;
+                frame += pouch::g_PouchData->fieldTimeStep;
+                goto wait;
             }
-            context->m_NativeWork.m_Value.i = BLEND_MM_STATE_FADE;
-            context->m_NativeWorks[2].m_Value.f = frame + pouch::g_PouchData->fieldTimeStep;
-            as::Context::current()->wait();
-            return;
-        }
-        if (state == BLEND_MM_STATE_WAIT_ANIME) {
-            // Waits (ten frames at most) for the model to play the step's animation.
-            Model* model = p->m_Model.get();
-            const char* anime = model != nullptr ? model->m_ModelLoads.m_AnimeNames[0].c_str() : "";
-            if (std::strcmp(anime, step.anime) != 0) {
-                f32 waited = context->m_NativeWorks[3].getFloat() + pouch::g_PouchData->fieldTimeStep;
-                context->m_NativeWorks[3].m_Value.f = waited;
-                if (waited <= 10.0f) {
-                    as::Context::current()->wait();
+            if (state == BLEND_MM_STATE_WAIT_ANIME) {
+                // Waits (ten frames at most) for the model to play the step's animation.
+                Model* model = p->m_Model.get();
+                const char* anime = model != nullptr ? model->m_ModelLoads.m_AnimeNames[0].c_str() : "";
+                if (std::strcmp(anime, step.anime) != 0) {
+                    waited += pouch::g_PouchData->fieldTimeStep;
+                    if (waited > 10.0f) {
+                        as::Context::current()->done();
+                        return;
+                    }
+                    goto wait;
+                }
+                if (step.start != 0.0f || step.end != 0.0f) {
+                    state = BLEND_MM_STATE_FADE;
+                } else {
+                    ApplyBlendMMStep(p, step, 1.0f);
+                    as::Context::current()->done();
                     return;
                 }
-                break;
+            } else if (state != BLEND_MM_STATE_FADE) {
+                goto wait;
             }
-            if (step.start == 0.0f && step.end == 0.0f) {
-                p->setBakeFadeSrcTexture(step.material, step.src);
-                p->setBakeFadeDstTexture(step.material, step.dst);
-                p->setBakeFade(step.material, 1.0f);
-                break;
+            frame = GetPartsAnimeFrame(p);
+            if (frame >= step.start) {
+                ApplyBlendMMStep(p, step, GetBlendMMRate(step, frame));
             }
-            context->m_NativeWork.m_Value.i = BLEND_MM_STATE_FADE;
-        } else if (state != BLEND_MM_STATE_FADE) {
-            as::Context::current()->wait();
-            return;
+            if (!(frame >= step.end)) {
+                goto wait;
+            }
+            index++;
+            if (index >= data->count) {
+                as::Context::current()->done();
+                return;
+            }
         }
-        f32 frame = GetPartsAnimeFrame(p);
-        context->m_NativeWorks[2].m_Value.f = frame;
-        if (step.start <= frame) {
-            ApplyBlendMMStep(p, step, GetBlendMMRate(step, frame));
-        }
-        if (frame < step.end) {
-            as::Context::current()->wait();
-            return;
-        }
-        context->m_NativeWorks[0].m_Value.i = index + 1;
-        if (index + 1 >= data->count) {
-            break;
-        }
+    wait:
+        as::Context::running()->wait();
+        return;
     }
-    as::Context::current()->done();
+    current->done();
 }
 
 static void WaitSetupReady(s32 id, s32 parts) {

@@ -882,31 +882,6 @@ void Manager::SetSound3DEngine(target::Sound3DEngineNX* engine, s32 archive, s32
     target::g_Target->SetSound3DEngine(engine, archive, index);
 }
 
-// FAKE (docs/FAKES.md): this pool function is spelled out so that it can be noinline. Main keeps it
-// out of line (0x7100033d58) for PlayVoice's two calls; once PlayVoiceData builds its voices
-// inline (see FastAlloc::CreateInline), LTO would fold it into PlayVoice.
-template <>
-template <>
-__attribute__((noinline)) Voice* fnd::FastAlloc<Voice, 0>::Create(Manager* manager, Slot* slot, const char* name,
-                                                                  const char* flag_name, int flag_hash,
-                                                                  const char* sub_name, Actor* actor, PlayParam param,
-                                                                  VoiceBase* listener) {
-    nn::os::LockMutex(&m_List.m_Mutex);
-    nn::os::LockMutex(&m_List.m_Mutex);
-    u16 used = m_List.m_Used;
-    u16 capacity = m_List.m_Capacity;
-    nn::os::UnlockMutex(&m_List.m_Mutex);
-    if (used >= capacity) {
-        AbortFull(&m_List.m_Mutex);
-        nn::diag::detail::AbortImpl();
-    }
-    u16 index = m_List.m_Indices[m_List.m_Used];
-    m_List.m_Indices[m_List.m_Used++] = 0xffff;
-    Voice* item = reinterpret_cast<Voice*>(reinterpret_cast<u8*>(m_List.m_Buffer) + static_cast<size_t>(index) * sizeof(Voice));
-    nn::os::UnlockMutex(&m_List.m_Mutex);
-    return new (item) Voice(manager, slot, name, flag_name, flag_hash, sub_name, actor, param, listener);
-}
-
 // 0x7100033470
 VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char* flag_name, const char* sub_name,
                                const Handle& actor, const PlayParam& param, const Handle& listener) {
@@ -1354,14 +1329,32 @@ VoiceHandle Manager::PlayVoiceIndex(const Handle& owner, const char* name, u32 i
     }
 }
 
+namespace {
+// Create, or null when no slot is free.
+template <typename T, typename... Args>
+T* TryCreate(fnd::FastAlloc<T, 0>& pool, Args... args) {
+    if (!pool.HasFree()) {
+        return nullptr;
+    }
+    return pool.template CreateInline<Args&...>(args...);
+}
+
+// Holds the manager's mutex for its scope; unlocks through the global, read again.
+struct ManagerLock {
+    ManagerLock() { s_Created->m_Mutex.Lock(); }
+    ~ManagerLock() { s_Created->m_Mutex.Unlock(); }
+};
+}  // namespace
+
 // 0x71000360a4
 VoiceHandle Manager::PlayVoiceData(const Handle& owner, const char* name, const char* flag_name,
                                    const data::VoiceInfo* info, const Handle& actor, const PlayParam& param,
                                    const Handle& listener) {
     if (m_Finalized) {
-        return VoiceHandle();
+        VoiceHandle handle;
+        return handle;
     }
-    s_Created->m_Mutex.Lock();
+    ManagerLock lock;
     CheckVoicePools();
     const data::VoiceBuffer* buf = reinterpret_cast<const data::VoiceBuffer*>(flag_name);
     const data::VoiceData* voiceData = reinterpret_cast<const data::VoiceData*>(flag_name);
@@ -1369,16 +1362,16 @@ VoiceHandle Manager::PlayVoiceData(const Handle& owner, const char* name, const 
     Voice* voice = nullptr;
     if (id == static_cast<u32>(-1)) {
         if (buf->m_StreamType != 0) {
-            voice = m_VoicePool.CreateInline(this, const_cast<Handle&>(owner).Get<Slot>(), name, buf->m_SoundLabel,
+            voice = TryCreate(m_VoicePool, this, const_cast<Handle&>(owner).Get<Slot>(), name, buf->m_SoundLabel,
                                        static_cast<u32>(buf->m_PlayType), flag_name, const_cast<Handle&>(actor).Get<Actor>(), param,
                                        const_cast<Handle&>(listener).Get<VoiceBase>());
         } else {
-            voice = m_VoicePool.CreateInline(this, const_cast<Handle&>(owner).Get<Slot>(), name, voiceData, info,
+            voice = TryCreate(m_VoicePool, this, const_cast<Handle&>(owner).Get<Slot>(), name, voiceData, info,
                                        const_cast<Handle&>(actor).Get<Actor>(), param,
                                        const_cast<Handle&>(listener).Get<VoiceBase>());
         }
     } else if ((id & 0x02000000) != 0) {
-        data::SeqVoiceInfo* seqInfo = nullptr;
+        data::SeqVoiceInfo* seqInfo;
         const data::SeqVoiceData* seqData = data::GetSeqVoiceData(id, &seqInfo, false);
         if (buf->m_StreamType != 0) {
             voice = m_SeqVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, seqData, seqInfo, buf,
@@ -1390,7 +1383,7 @@ VoiceHandle Manager::PlayVoiceData(const Handle& owner, const char* name, const 
                                        const_cast<Handle&>(listener).Get<VoiceBase>());
         }
     } else if ((id & 0x08000000) != 0) {
-        data::VibrationInfo* vibInfo = nullptr;
+        data::VibrationInfo* vibInfo;
         const data::VibrationData* vibData = data::GetVibrationData(id, &vibInfo, false);
         voice = m_VibVoicePool.CreateInline(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, nullptr,
                                       flag_name, const_cast<Handle&>(actor).Get<Actor>(), param,
@@ -1400,10 +1393,9 @@ VoiceHandle Manager::PlayVoiceData(const Handle& owner, const char* name, const 
             const_cast<PlayParam&>(param).m_Count++;
             VoiceHandle handle =
                 PlayVoice(owner, name, buf->m_SoundLabel, buf->m_PlayType, flag_name, actor, param, listener);
-            s_Created->m_Mutex.Unlock();
             return handle;
         }
-        data::VibrationInfo* vibInfo = nullptr;
+        data::VibrationInfo* vibInfo;
         const data::VibrationData* vibData = data::FindVibrationData(buf->m_SoundLabel, &vibInfo);
         if (vibData != nullptr) {
             voice = m_VibVoicePool.New(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, nullptr,
@@ -1427,19 +1419,20 @@ VoiceHandle Manager::PlayVoiceData(const Handle& owner, const char* name, const 
             m_DefaultLength = voice->GetDistance();
             if (!voice->m_Invalid) {
                 voice->Release();
-                s_Created->m_Mutex.Unlock();
                 VoiceHandle handle;
                 return handle;
             }
         }
+        {
+            VoiceHandle handle;
+            handle.Set(voice);
+            return handle;
+        }
+    }
+    {
         VoiceHandle handle;
-        handle.Set(voice);
-        s_Created->m_Mutex.Unlock();
         return handle;
     }
-    s_Created->m_Mutex.Unlock();
-    VoiceHandle handle;
-    return handle;
 }
 
 // 0x710003697c

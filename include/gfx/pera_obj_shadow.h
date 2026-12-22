@@ -16,6 +16,7 @@
 #include "gfx/util/state.h"
 #include "gfx/util_mixin.h"
 #include "gfx/uniform_buffer.h"
+#include "mem/manager.h"
 #include "nn/g3d/g3d_Bounding.h"
 
 namespace gfx {
@@ -257,6 +258,9 @@ public:
 // layout's vertex state (and its memory).
 struct PeraObjShadow::Mesh {
     explicit Mesh(nn::gfx::Device* device) : m_Device(device) {}
+    // FAKE: the global operator new's body as a class one (see eft::Emitter::operator new): main keeps the counts'
+    // zero stores before it reads the manager's memory, so the new mesh is not known to be apart from the manager.
+    static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
     ~Mesh();  // inlined in the reset (src/gfx/pera_obj_shadow.cpp)
 
     nn::gfx::Device* m_Device;       // 0x00
@@ -265,9 +269,13 @@ struct PeraObjShadow::Mesh {
     nn::gfx::Buffer m_IndexBuffer;   // 0x50
     util::VertexLayout m_Layout;     // 0x98
     // The sizes of the buffers' contents (names invented; the constructor clears only the counts).
-    s32 m_VertexCount = 0;           // 0xd0
+    // A count is a struct of its own: main keeps its zeroing apart from the later store of the value.
+    struct Count {
+        s32 m_Value;
+    };
+    Count m_VertexCount = Count();   // 0xd0
     s32 m_VertexBufferSize;          // 0xd4
-    s32 m_IndexCount = 0;            // 0xd8
+    Count m_IndexCount = Count();    // 0xd8
     s32 m_IndexBufferSize;           // 0xdc
 };
 

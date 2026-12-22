@@ -96,6 +96,21 @@ public:
         return entry.serial == m_Serial ? static_cast<T*>(entry.ptr) : nullptr;
     }
 
+    // The same with the cast before the null test (as::Manager's script loaders). The pointer is then
+    // loaded as a T*; get() loads a HandlePtr* and casts it, one more copy for MachineSink, which then
+    // splits a block edge main does not split. The name is invented.
+    T* lookup() const {
+        if (m_Index == HandlePtr::INVALID_INDEX) {
+            return nullptr;
+        }
+        HandleEntry& entry = g_HandleTable[m_Index];
+        T* ptr = static_cast<T*>(entry.ptr);
+        if (ptr == nullptr) {
+            return nullptr;
+        }
+        return entry.serial == m_Serial ? ptr : nullptr;
+    }
+
     // The same without the tests of an empty handle, for a handle known to be set.
     T* operator->() const {
         HandleEntry& entry = g_HandleTable[m_Index];

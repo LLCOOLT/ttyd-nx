@@ -192,6 +192,10 @@ public:
     f32 m_CullDepth;  // 0x15c: EffectData::m_CullDepth
 };
 
+// A copy of the emitter's light `id`, or an empty light (inlined in its callers, the light
+// callbacks of emitter.cpp).
+EmitterLight FindLight(const Emitter* emitter, u64 id);
+
 class EffectEmitter : public Emitter {
 public:
     // Creates the emitter set `name` of vfx resource `resourceId` (0xff for none; the set

@@ -562,6 +562,9 @@ bool GrassDrawObj::drawShadowCaster(CommandBuffer& buffer, s32 shadowMap) {
 }
 
 // 0x710037a13c
+// FAKE: noinline keeps ThinLTO from importing the body (71 instructions before the link, limit 100). Its callers
+// would then know that the position does not escape, and HammerKaitenSwing::postCollision differs from main.
+__attribute__((noinline))
 void GrassDrawObj::addInfluencer(const nn::util::Float3& position, f32 radius, s32 frames) {
     if (m_Influencers.size() >= INFLUENCER_COUNT) {
         return;

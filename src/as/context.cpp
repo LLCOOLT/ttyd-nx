@@ -104,6 +104,10 @@ void Manager::setGlobalSearch(const ScriptHandle& script, bool global) {
     for (Script* other = m_Scripts; other != nullptr; other = other->m_Next) {
         other->m_SearchChanged = true;
     }
+    // FAKE: keeps the entry's reload one load after the loop, on both ways into it. Without the asm,
+    // GVN takes the caller's earlier value when the script list is empty (the inlined copies in the
+    // script loaders).
+    FAKE_BARRIER_VOLATILE();
     setGlobalSearch(script.get(), global);
 }
 
@@ -926,6 +930,14 @@ ContextHandle Manager::createContext(const char* name, const ScriptHandle& scrip
     return ContextHandle(handle.get());
 }
 
+// handle.operator->() with the handle's serial already read.
+// FAKE (docs/FAKES.md): only for runExitFunction, which reads the serial once for two lookups.
+static inline Context* GetWithSerial(const ContextHandle& handle, u64 serial) {
+    HandleEntry& entry = g_HandleTable[handle.m_Index];
+    Context* context = static_cast<Context*>(entry.ptr);
+    return entry.serial == serial ? context : nullptr;
+}
+
 // The exit function runs with the characters and the work of the context.
 static inline void InheritExitWork(ContextHandle& handle, Context* context) {
     Context* exit = handle.operator->();
@@ -939,13 +951,6 @@ static inline void InheritExitWork(ContextHandle& handle, Context* context) {
     exit->m_InheritWork[0].setVariable(context->m_InheritWork[0]);
     exit->m_InheritWork[1].setVariable(context->m_InheritWork[1]);
     exit->m_InheritData = context->m_InheritData;
-    // FAKE (docs/FAKES.md): 80 empty asm statements (no code) make post-link EarlyCSE's MemorySSA walk from
-    // the first local work lookup give up (memssa-check-limit 100), so the handle's slot is read again before
-    // the loop, as in main.
-#pragma clang loop unroll(full)
-    for (s32 k = 0; k < 80; k++) {
-        FAKE_BARRIER();
-    }
     for (s32 i = 0; i < LOCAL_WORK_COUNT; i++) {
         handle.getLW_Var(i).setVariable(context->m_LocalWork[i]);
     }
@@ -958,23 +963,24 @@ void Manager::runExitFunction(Context* context) {
     }
     ContextHandle handle = createContext("", context->m_Script, context->m_ExitFunc,
                                          context->m_Priority, 0x8000, 2);
+    // FAKE (docs/FAKES.md): a compare without effect (no code). It passes the handle's address to a function
+    // of another unit, so the compiler expects the setVariable calls to change the handle, as in main.
+    (void)(handle == handle);
     InheritExitWork(handle, context);
-    // FAKE (docs/FAKES.md): the serial is stored back through an empty asm (no code; the store is dead)
-    // so the code after the loop tests one serial loaded right after it, as in main.
-    u64 serial = handle.m_Serial;
-    FAKE_VALUE(serial);
-    handle.m_Serial = serial;
+    u64 serial = handle.m_Serial;  // FAKE: see GetWithSerial
     for (u32 i = 0; i < sizeof(context->m_ExitData); i++) {
-        handle->m_ExitData[i] = context->m_ExitData[i];
+        GetWithSerial(handle, serial)->m_ExitData[i] = context->m_ExitData[i];
     }
     if (context->m_ExitArg.m_Type == Variable::TYPE_ANY) {
-        handle->m_ScriptContext->SetArgObject(0, context->m_ExitArg.m_Value.any);
+        GetWithSerial(handle, serial)->m_ScriptContext->SetArgObject(0, context->m_ExitArg.m_Value.any);
     }
 
+    Context* exit;
     do {
         executeContext(handle.get(), true, std::function<void(Context*)>(), false);
-    } while (handle.get()->m_State != Context::STATE_ENDED);
-    destroyContext(handle.get());
+        exit = handle.get();
+    } while (exit->m_State != Context::STATE_ENDED);
+    destroyContext(exit);
 }
 
 // 0x71002fce80
@@ -1773,6 +1779,43 @@ end:
     return result;
 }
 
+// context->m_Script = ScriptHandle(owner), written out (constructor and operator=).
+// FAKE (docs/FAKES.md): as in createContext, the entry pointer and the serial's byte offset pass
+// through FAKE_VALUE, so the pointer is read at [entry, #8] and both serial reads share one `lsl`
+// offset off the table, as in main.
+static inline __attribute__((always_inline)) void SetScript(Context* context, Script* owner) {
+    Script* ptr = nullptr;
+    u32 slot;
+    HandleEntry* entry;
+    if (owner != nullptr) {
+        slot = owner->m_HandleIndex;
+        if (slot != HandlePtr::INVALID_INDEX) {
+            entry = g_HandleTable + slot;
+            FAKE_VALUE(entry);  // FAKE: see above
+            if (entry->ptr == owner) {
+                goto found;
+            }
+        }
+    }
+    context->m_Script.m_Serial = 0;
+    context->m_Script.m_Index = HandlePtr::INVALID_INDEX;
+    goto done;
+found: {
+    u64 offset = slot * sizeof(HandleEntry);
+    FAKE_VALUE(offset);  // FAKE: see above
+    const u64* serial =
+        reinterpret_cast<const u64*>(reinterpret_cast<const char*>(g_HandleTable) + offset);
+    u64 value = *serial;
+    context->m_Script.m_Serial = value;
+    context->m_Script.m_Index = slot;
+    if (entry->ptr != nullptr) {
+        ptr = *serial == value ? static_cast<Script*>(entry->ptr) : nullptr;
+    }
+}
+done:
+    context->m_Script.m_Ptr = ptr;
+}
+
 // The context in a free slot of the pool, named `name` and in list `priority`, for `owner`; null
 // when the script has no module. `serial` appends the context's address to the name.
 inline __attribute__((always_inline)) bool Manager::newContext(Context* context, const ContextHandle& handle,
@@ -1787,9 +1830,8 @@ inline __attribute__((always_inline)) bool Manager::newContext(Context* context,
     pushContext(handle.get());
     context->initialize(contextName, g_Engine->CreateContext(), priority);
     popContext();
-    auto mut_h4 = owner->m_Module;
-    context->m_Script = ScriptHandle(owner);
-    context->m_Module = mut_h4;
+    SetScript(context, owner);
+    context->m_Module = owner->m_Module;
     return context->m_Module != nullptr;
 }
 
@@ -1797,7 +1839,7 @@ inline __attribute__((always_inline)) bool Manager::newContext(Context* context,
 inline __attribute__((always_inline)) ContextHandle Manager::startContext(Context* context,
                                                                       const ContextHandle& handle,
                                                                       asIScriptFunction* func, void* object,
-                                                                      bool method, s32 runCtrl, u32 flags) {
+                                                                      bool method, s32 runCtrl, u64 flags) {
     pushContext(handle.get());
     context->m_Function = func;
     context->m_ScriptContext->Prepare(func);
@@ -1826,14 +1868,6 @@ inline __attribute__((always_inline)) ContextHandle Manager::startContext(Contex
     return ContextHandle(handle.get());
 }
 
-// The message of a function no script has: made and dropped at once.
-static inline void ReportMissingFunction(const char* name, Script* script, const char* decl) {
-    char text[0x80];
-    sprintf(text, "[%s:%s] %s 関数が見つかりません！", name, script == nullptr ? "null" : script->m_Name,
-            decl);
-    std::string message(text);
-}
-
 // 0x71002f9978
 ContextHandle Manager::createNamedContext(const char* name, const ScriptHandle& script,
                                           const char* decl, s32 priority, s32 runCtrl, u64 flags) {
@@ -1844,6 +1878,9 @@ ContextHandle Manager::createNamedContext(const char* name, const ScriptHandle& 
     asIScriptFunction* func = findFunction(owner, decl, nullptr, false);
     if (func == nullptr) {
         m_ScriptMutex.Lock();
+        // FAKE (docs/FAKES.md): empty asm (no code). Its slots make the priority's live range at
+        // least as long as the owner's, so the register allocator takes the priority first, as in main.
+        FAKE_USE_VOLATILE(decl);
         for (Script* other = m_Scripts; other != nullptr; other = other->m_Next) {
             if (other->m_GlobalSearch &&
                 (func = findFunction(other, decl, nullptr, false)) != nullptr) {
@@ -1853,7 +1890,13 @@ ContextHandle Manager::createNamedContext(const char* name, const ScriptHandle& 
             }
         }
         m_ScriptMutex.Unlock();
-        ReportMissingFunction(name, owner, decl);
+        {
+            // The message is gone before the empty handle is made.
+            char text[0x80];
+            sprintf(text, "[%s:%s] %s 関数が見つかりません！", name,
+                    owner == nullptr ? "null" : owner->m_Name, decl);
+            PrintError(std::string(text));
+        }
         return ContextHandle();
     }
 found_func:
@@ -1933,7 +1976,13 @@ ContextHandle Manager::createMethodContext(const char* name, const ScriptHandle&
             }
         }
         m_ScriptMutex.Unlock();
-        ReportMissingFunction(name, owner, decl);
+        {
+            // The message is gone before the empty handle is made.
+            char text[0x80];
+            sprintf(text, "[%s:%s] %s 関数が見つかりません！", name,
+                    owner == nullptr ? "null" : owner->m_Name, decl);
+            PrintError(std::string(text));
+        }
         return ContextHandle();
     }
 found:
@@ -1952,8 +2001,7 @@ ContextHandle Manager::createNamedMethodContext(const char* name, const ScriptHa
                                                 const char* decl, s32 priority, s32 runCtrl,
                                                 u64 flags) {
     Script* owner = script.get();
-    ContextHandle found = findContext(name);
-    if (found.get() != nullptr) {
+    if (findContext(name).get() != nullptr) {
         return ContextHandle();
     }
     asIScriptFunction* func = findMethod(owner, ns, type, decl);
@@ -1967,7 +2015,13 @@ ContextHandle Manager::createNamedMethodContext(const char* name, const ScriptHa
             }
         }
         m_ScriptMutex.Unlock();
-        ReportMissingFunction(name, owner, decl);
+        {
+            // The message is gone before the empty handle is made.
+            char text[0x80];
+            sprintf(text, "[%s:%s] %s 関数が見つかりません！", name,
+                    owner == nullptr ? "null" : owner->m_Name, decl);
+            PrintError(std::string(text));
+        }
         return ContextHandle();
     }
 found:
@@ -1980,60 +2034,36 @@ found:
     return startContext(context, handle, func, object, true, runCtrl, flags);
 }
 
-// The loaded script for `path` (named `name`), if there is one: looked up by name, then by
-// path. It gets one more use, and its imports one more with its first. False when there is
-// none; true with an empty handle when the name and the path name two different scripts.
-__attribute__((always_inline)) inline bool Manager::useLoadedScript(const char* name, const char* path,
-                                                                   bool globalSearch, ScriptHandle* result) {
-    ScriptHandle found = findScript(name);
-    if (found.get() != nullptr) {
-        if (strcmp(path, found.get()->m_Path) == 0) {
-            if (globalSearch) {
-                for (Script* other = m_Scripts; other != nullptr; other = other->m_Next) {
-                    other->m_SearchChanged = true;
-                }
-                setGlobalSearch(found.get(), true);
-            }
-            found.get()->m_BuildState++;
-            if (found.get()->m_BuildState == 1) {
-                for (s32 i = 0; i < found.get()->m_ImportCount; i++) {
-                    found.get()->m_Imports[i].get()->m_BuildState++;
-                }
-            }
-            *result = ScriptHandle(found.get());
-            return true;
+// One more use of a loaded script, and one more of its imports with its first.
+__attribute__((always_inline)) static inline void AddUse(const ScriptHandle& script) {
+    script.lookup()->m_BuildState++;
+    if (script.lookup()->m_BuildState == 1) {
+        for (s32 i = 0; i < script.lookup()->m_ImportCount; i++) {
+            script.lookup()->m_Imports[i].lookup()->m_BuildState++;
         }
-        *result = ScriptHandle();
-        return true;
     }
-    ScriptHandle byPath = findScriptByPath(path);
-    if (byPath.get() != nullptr) {
-        if ((name == nullptr && byPath.get()->m_Name[0] != '\0') || strcmp(name, byPath.get()->m_Name) != 0) {
-            // TODO: main goes on to a block not traced here.
-            *result = ScriptHandle();
-            return true;
-        }
-        if (globalSearch) {
-            setGlobalSearch(byPath, true);
-        }
-        byPath.get()->m_BuildState++;
-        if (byPath.get()->m_BuildState == 1) {
-            for (s32 i = 0; i < byPath.get()->m_ImportCount; i++) {
-                byPath.get()->m_Imports[i].get()->m_BuildState++;
-            }
-        }
-        *result = ScriptHandle(byPath.get());
-        return true;
-    }
-    return false;
 }
 
-// A new script named `name` for the file `path`, with its as::File (not loaded yet). The handle is
-// taken right after construction, as in all four loaders in main (the loaders return it).
-__attribute__((always_inline)) static inline ScriptHandle NewScript(Manager* manager, const char* name,
-                                                                  const char* path, bool persistent) {
-    Script* script = new (manager->m_ScriptAlloc.m_List.alloc()) Script(manager);
-    ScriptHandle handle(script);
+// Takes a free slot of the script pool: FastAlloc::List::alloc with the slot's address as an offset
+// from the buffer. alloc adds it up as an integer, which the other pools' users need; with that, the
+// allocator's load in NewScript moves up past the stores to the new script.
+static inline Script* AllocScript(FastAlloc<Script, 0>::List& list) {
+    nn::os::LockMutex(&list.m_Mutex);
+    s32 index = list.m_Indices[list.m_Used];
+    list.m_Indices[list.m_Used++] = -1;
+    nn::os::UnlockMutex(&list.m_Mutex);
+    return reinterpret_cast<Script*>(reinterpret_cast<u8*>(list.m_Buffer) + index * sizeof(Script));
+}
+
+// A new script in a slot of the pool.
+static inline Script* CreateScript(Manager* manager) {
+    return new (AllocScript(manager->m_ScriptAlloc.m_List)) Script(manager);
+}
+
+// Sets up the new script `script` named `name` for the file `path`, with its as::File (not loaded
+// yet).
+__attribute__((always_inline)) static inline void InitScript(Script* script, const char* name,
+                                                              const char* path, bool persistent) {
     if (name == nullptr) {
         script->m_Name[0] = '\0';
     } else {
@@ -2045,30 +2075,41 @@ __attribute__((always_inline)) static inline ScriptHandle NewScript(Manager* man
     script->m_Next = nullptr;
     script->m_Deferred = false;
     script->m_Bound = false;
+    script->m_Unk142 = false;
     script->m_ImportCount = 0;
     script->m_BuildState = 0;
     script->m_FromFile = false;
     script->m_Loaded = false;
     script->m_Built = false;
-    script->m_Compiling = false;
     script->m_Persistent = persistent;
     script->m_GlobalSearch = false;
     script->m_Precompiled = false;
     script->m_File = new (mem::g_Manager->Alloc(sizeof(File), 0x20, SCRIPT_HEAP)) File(path);
+}
+
+// CreateScript and InitScript, with the script's handle taken in between, as in all four loaders in
+// main (the loaders return it). loadPrecompiledScript writes the three steps out: main keeps the
+// handle's null test only there.
+__attribute__((always_inline)) static inline ScriptHandle NewScript(Manager* manager, const char* name,
+                                                                  const char* path, bool persistent) {
+    Script* script = CreateScript(manager);
+    ScriptHandle handle(script);
+    InitScript(script, name, path, persistent);
     return handle;
 }
 
 // Puts `script` at the end of the list, with its first use.
-__attribute__((always_inline)) inline void Manager::addScript(Script* script, bool globalSearch) {
-    script->m_GlobalSearch = globalSearch;
+__attribute__((always_inline)) static inline void AddScript(Manager* manager, Script* script) {
     script->m_BuildState++;
-    m_ScriptMutex.Lock();
-    Script** link = &m_Scripts;
+    manager->m_ScriptMutex.Lock();
+    // FAKE: the links are read as HandlePtr*. Read as Script*, LICM sinks the address of the last link
+    // out of the loop; main keeps it in a register there.
+    HandlePtr** link = reinterpret_cast<HandlePtr**>(&manager->m_Scripts);
     while (*link != nullptr) {
-        link = &(*link)->m_Next;
+        link = reinterpret_cast<HandlePtr**>(&static_cast<Script*>(*link)->m_Next);
     }
     *link = script;
-    m_ScriptMutex.Unlock();
+    manager->m_ScriptMutex.Unlock();
 }
 
 // Frees a script whose file did not load.
@@ -2089,54 +2130,108 @@ static inline const ScriptFileHeader* ReadScriptHeader(Manager* manager, Script*
     const u8* code = reinterpret_cast<const u8*>(header) + (header->codeOffset[3] << 24) +
                      (header->codeOffset[2] << 16) + (header->codeOffset[1] << 8) +
                      header->codeOffset[0];
-    script->m_Stream =
-        new (manager->m_StreamAlloc.m_List.alloc()) MemoryStream(code, header->codeSize);
+    s32 size = header->codeSize;
+    script->m_Stream = new (manager->m_StreamAlloc.m_List.alloc()) MemoryStream(code, size);
     return header;
 }
 
 // 0x71002f71ac
 ScriptHandle Manager::loadPrecompiledScript(const char* path, bool persistent, bool globalSearch) {
-    std::string name(GetScriptName(path).c_str());
-    ScriptHandle result;
-    if (useLoadedScript(name.c_str(), path, globalSearch, &result)) {
-        return result;
+    std::string fileName(GetScriptName(path).c_str());
+    const char* name = fileName.c_str();
+    ScriptHandle found = findScript(name);
+    if (found.lookup() != nullptr) {
+        if (strcmp(path, found.lookup()->m_Path) != 0) {
+            return ScriptHandle();
+        }
+        if (globalSearch) {
+            setGlobalSearch(found, true);
+        }
+        AddUse(found);
+        return ScriptHandle(found.lookup());
     }
-    ScriptHandle handle = NewScript(this, name.c_str(), path, persistent);
-    Script* script = handle.m_Ptr;
+    ScriptHandle byPath = findScriptByPath(path);
+    if (byPath.lookup() != nullptr) {
+        if ((name == nullptr && byPath.lookup()->m_Name[0] != '\0') ||
+            strcmp(name, byPath.lookup()->m_Name) != 0) {
+            return ScriptHandle();
+        }
+        if (globalSearch) {
+            setGlobalSearch(byPath, true);
+        }
+        AddUse(byPath);
+        return ScriptHandle(byPath.lookup());
+    }
+    Script* script = CreateScript(this);
+    ScriptHandle handle(script);
+    InitScript(script, name, path, persistent);
     script->m_File->loadAsync();
     if (script->m_File->getData() == nullptr) {
         freeScript(script);
         return ScriptHandle();
     }
     const ScriptFileHeader* header = ReadScriptHeader(this, script);
+    script->m_GlobalSearch = globalSearch;
     script->m_FromFile = true;
-    addScript(script, globalSearch);
+    AddScript(this, script);
     script->m_ImportCount = header->importCount;
     for (s32 i = 0; i < script->m_ImportCount; i++) {
         strcpy(script->m_ImportNames[i], header->importNames[i]);
-        char importPath[0x120];
+        char importPath[0x100];
         sprintf(importPath, "contents:/%s", script->m_ImportNames[i]);
-        script->m_Imports[i] =
+        ScriptHandle import =
             loadPrecompiledScript(importPath, script->m_Persistent, script->m_GlobalSearch);
+        ScriptHandle& slot = script->m_Imports[i];
+        slot.m_Serial = import.m_Serial;
+        slot.m_Index = import.m_Index;
+        slot.m_Ptr = slot.lookup();
     }
     script->m_Loaded = true;
-    return handle;
+    {
+        ScriptHandle result(handle.lookup());
+        // FAKE: the asm keeps the return slot's address, so the slot is not marked nocapture. The
+        // import loop's stores to the script then stay ahead of its next read of the handle it was
+        // given.
+        FAKE_USE_VOLATILE(&result);
+        return result;
+    }
 }
 
 // 0x71002f85c8
 ScriptHandle Manager::loadScriptFile(const char* path, bool persistent, bool globalSearch) {
-    std::string name(GetScriptName(path).c_str());
-    ScriptHandle result;
-    if (useLoadedScript(name.c_str(), path, globalSearch, &result)) {
-        return result;
+    std::string fileName(GetScriptName(path).c_str());
+    const char* name = fileName.c_str();
+    ScriptHandle found = findScript(name);
+    if (found.lookup() != nullptr) {
+        if (strcmp(path, found.lookup()->m_Path) != 0) {
+            return ScriptHandle();
+        }
+        if (globalSearch) {
+            setGlobalSearch(found, true);
+        }
+        AddUse(found);
+        return ScriptHandle(found.lookup());
     }
-    ScriptHandle handle = NewScript(this, name.c_str(), path, persistent);
+    ScriptHandle byPath = findScriptByPath(path);
+    if (byPath.lookup() != nullptr) {
+        if ((name == nullptr && byPath.lookup()->m_Name[0] != '\0') ||
+            strcmp(name, byPath.lookup()->m_Name) != 0) {
+            return ScriptHandle();
+        }
+        if (globalSearch) {
+            setGlobalSearch(byPath, true);
+        }
+        AddUse(byPath);
+        return ScriptHandle(byPath.lookup());
+    }
+    ScriptHandle handle = NewScript(this, name, path, persistent);
     Script* script = handle.m_Ptr;
     script->m_File->load();
+    script->m_GlobalSearch = globalSearch;
     script->m_Deferred = true;
     script->m_FromFile = true;
-    addScript(script, globalSearch);
-    return handle;
+    AddScript(this, script);
+    return ScriptHandle(handle.lookup());
 }
 
 // 0x71002f7f04
@@ -2144,18 +2239,39 @@ ScriptHandle Manager::openScript(const char* path, bool persistent, bool globalS
     if (strstr(path, ".bin") != nullptr) {
         return loadScriptFile(path, persistent, globalSearch);
     }
-    std::string name(GetScriptName(path).c_str());
-    ScriptHandle result;
-    if (useLoadedScript(name.c_str(), path, globalSearch, &result)) {
-        return result;
+    std::string fileName(GetScriptName(path).c_str());
+    const char* name = fileName.c_str();
+    ScriptHandle found = findScript(name);
+    if (found.lookup() != nullptr) {
+        if (strcmp(path, found.lookup()->m_Path) != 0) {
+            return ScriptHandle();
+        }
+        if (globalSearch) {
+            setGlobalSearch(found, true);
+        }
+        AddUse(found);
+        return ScriptHandle(found.lookup());
+    }
+    ScriptHandle byPath = findScriptByPath(path);
+    if (byPath.lookup() != nullptr) {
+        if ((name == nullptr && byPath.lookup()->m_Name[0] != '\0') ||
+            strcmp(name, byPath.lookup()->m_Name) != 0) {
+            return ScriptHandle();
+        }
+        if (globalSearch) {
+            setGlobalSearch(byPath, true);
+        }
+        AddUse(byPath);
+        return ScriptHandle(byPath.lookup());
     }
     // A source script.
-    ScriptHandle handle = NewScript(this, name.c_str(), path, persistent);
+    ScriptHandle handle = NewScript(this, name, path, persistent);
     Script* script = handle.m_Ptr;
     script->m_File->load();
+    script->m_GlobalSearch = globalSearch;
     script->m_Deferred = true;
-    addScript(script, globalSearch);
-    return handle;
+    AddScript(this, script);
+    return ScriptHandle(handle.lookup());
 }
 
 // 0x71002f6a70
@@ -2163,22 +2279,43 @@ ScriptHandle Manager::openScriptNow(const char* path, bool persistent, bool glob
     if (strstr(path, ".bin") != nullptr) {
         return loadPrecompiledScript(path, persistent, globalSearch);
     }
-    std::string name(GetScriptName(path).c_str());
-    ScriptHandle result;
-    if (useLoadedScript(name.c_str(), path, globalSearch, &result)) {
-        return result;
+    std::string fileName(GetScriptName(path).c_str());
+    const char* name = fileName.c_str();
+    ScriptHandle found = findScript(name);
+    if (found.lookup() != nullptr) {
+        if (strcmp(path, found.lookup()->m_Path) != 0) {
+            return ScriptHandle();
+        }
+        if (globalSearch) {
+            setGlobalSearch(found, true);
+        }
+        AddUse(found);
+        return ScriptHandle(found.lookup());
+    }
+    ScriptHandle byPath = findScriptByPath(path);
+    if (byPath.lookup() != nullptr) {
+        if ((name == nullptr && byPath.lookup()->m_Name[0] != '\0') ||
+            strcmp(name, byPath.lookup()->m_Name) != 0) {
+            return ScriptHandle();
+        }
+        if (globalSearch) {
+            setGlobalSearch(byPath, true);
+        }
+        AddUse(byPath);
+        return ScriptHandle(byPath.lookup());
     }
     // A source script, loaded at once.
-    ScriptHandle handle = NewScript(this, name.c_str(), path, persistent);
+    ScriptHandle handle = NewScript(this, name, path, persistent);
     Script* script = handle.m_Ptr;
     script->m_File->loadAsync();
     if (script->m_File->getData() == nullptr) {
         freeScript(script);
         return ScriptHandle();
     }
-    addScript(script, globalSearch);
+    script->m_GlobalSearch = globalSearch;
+    AddScript(this, script);
     script->m_Loaded = true;
-    return handle;
+    return ScriptHandle(handle.lookup());
 }
 
 int MemoryStream::Read(void* ptr, asUINT size) {

@@ -282,61 +282,82 @@ inline const char* CheckAttackItem(unit::BTLUNIT* unit) {
     SampleEnemyItemTargets(unit, itemName);
     if (g_WeaponTargetWork.m_TargetCount > 0) {
         const char* id = fld::data::GetItemData(itemName)->id;
-        if (strcmp(id, "ITEM_USE_POW_BLOCK") == 0 || strcmp(id, "ITEM_USE_YURAYURA_JISHIN") == 0) {
-            if (HasDownedKoops(unit)) {
-                return fld::data::GetItemData(itemName)->weapon;
+        if (!((strcmp(id, "ITEM_USE_POW_BLOCK") == 0 || strcmp(id, "ITEM_USE_YURAYURA_JISHIN") == 0) &&
+              HasDownedKoops(unit))) {
+            std::uniform_int_distribution<s32> dist(0, 99);
+            if (dist(math::g_RandomEngine) >= g_BattleWork->m_Turn * 20) {
+                return nullptr;
             }
         }
-        std::uniform_int_distribution<s32> dist(0, 99);
-        if (dist(math::g_RandomEngine) < g_BattleWork->m_Turn * 20) {
-            return fld::data::GetItemData(itemName)->weapon;
-        }
+        return fld::data::GetItemData(itemName)->weapon;
     }
     return nullptr;
+}
+
+// FAKE: LowWord (docs/FAKES.md): main tests only w0 of the pointer the HP and FP checks return.
+inline s32 LowWord(const char* weapon) {
+    return static_cast<s32>(reinterpret_cast<intptr_t>(weapon));
+}
+
+// The none event. The name is set first: with the kind first, clang merges the stores with the use event's.
+inline EnemyItemEvent NoItemEvent() {
+    EnemyItemEvent none;
+    none.m_Name = nullptr;
+    none.m_Kind = ENEMY_ITEM_EVENT_NONE;
+    return none;
 }
 
 // The event of the item `unit` holds if it uses it this turn, the none event otherwise.
 // 0x710046e890
 EnemyItemEvent BattleEnemyUseItemCheck(unit::BTLUNIT* unit) {
-    EnemyItemEvent none = {ENEMY_ITEM_EVENT_NONE, nullptr};
     const char* itemName = unit->m_PossessionItem.c_str();
     if (itemName == nullptr || strcmp(itemName, "ITEM_NULL") == 0) {
-        return none;
+        return NoItemEvent();
     }
     const char* weaponName = fld::data::GetItemData(itemName)->weapon;
     data::WEAPON* weapon = weaponName != nullptr ? data::GetWeapon(weaponName) : nullptr;
     if (weapon == nullptr) {
-        return none;
+        return NoItemEvent();
     }
     if ((unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT) && !(weapon->m_SpecialFlags & 0x10000)) {
-        return none;
+        return NoItemEvent();
     }
     const fld::item::ItemData* item = fld::data::GetItemData(itemName);
     const char* id = item->id;
-    bool use = true;
+    // The item is used whatever the check of its list gives; only the HP and FP checks at the end decide.
     if (IsAny(id, s_AttackItems, COUNT(s_AttackItems))) {
-        CheckAttackItem(unit);
+        if (CheckAttackItem(unit) != nullptr) {
+            return EnemyItemEvent(ENEMY_ITEM_EVENT_USE, weapon->m_Name);
+        }
     } else if (IsAny(id, s_StatusAttackItems, COUNT(s_StatusAttackItems))) {
-        _check_status_attack_item(unit);
+        if (_check_status_attack_item(unit) != nullptr) {
+            return EnemyItemEvent(ENEMY_ITEM_EVENT_USE, weapon->m_Name);
+        }
     } else if (IsAny(id, s_StatusSupportItems, COUNT(s_StatusSupportItems))) {
-        _check_status_support_item(unit);
+        if (_check_status_support_item(unit) != nullptr) {
+            return EnemyItemEvent(ENEMY_ITEM_EVENT_USE, weapon->m_Name);
+        }
     } else if (strcmp(id, "ITEM_USE_SUKKIRI_DRINK") == 0) {
-        _check_status_recover_item(unit);
+        if (_check_status_recover_item(unit) != nullptr) {
+            return EnemyItemEvent(ENEMY_ITEM_EVENT_USE, weapon->m_Name);
+        }
     } else if (strcmp(id, "ITEM_USE_JIWAJIWA_KINOKO") == 0) {
-        _check_hp_recover_item(unit);
+        if (_check_hp_recover_item(unit) != nullptr) {
+            return EnemyItemEvent(ENEMY_ITEM_EVENT_USE, weapon->m_Name);
+        }
     } else if (strcmp(id, "ITEM_USE_JIWAJIWA_SYRUP") == 0) {
-        _check_fp_recover_item(unit);
+        if (_check_fp_recover_item(unit) != nullptr) {
+            return EnemyItemEvent(ENEMY_ITEM_EVENT_USE, weapon->m_Name);
+        }
     } else if (strcmp(id, "ITEM_USE_NANIGA_OKORUKANA") == 0 || strcmp(id, "ITEM_USE_SHIKAESHINO_KONA") == 0) {
-        _check_other_attack_item(unit);
-    } else {
-        use = (item->hpGain != 0 && _check_hp_recover_item(unit) != nullptr) ||
-              (item->fpGain != 0 && _check_fp_recover_item(unit) != nullptr);
+        if (_check_other_attack_item(unit) != nullptr) {
+            return EnemyItemEvent(ENEMY_ITEM_EVENT_USE, weapon->m_Name);
+        }
+    } else if (!((item->hpGain != 0 && LowWord(_check_hp_recover_item(unit)) != 0) ||
+                 (item->fpGain != 0 && LowWord(_check_fp_recover_item(unit)) != 0))) {
+        return NoItemEvent();
     }
-    if (!use) {
-        return none;
-    }
-    EnemyItemEvent event = {ENEMY_ITEM_EVENT_USE, weapon->m_Name};
-    return event;
+    return EnemyItemEvent(ENEMY_ITEM_EVENT_USE, weapon->m_Name);
 }
 
 }  // namespace btl

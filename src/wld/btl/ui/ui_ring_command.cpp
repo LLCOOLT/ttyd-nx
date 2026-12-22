@@ -75,6 +75,18 @@ __attribute__((always_inline)) static inline void PlaceOnRing(UIRingCommand* rin
     button.m_Depth = (s_RingHeight + y) / (s_RingHeight + s_RingHeight);
 }
 
+// Same as PlaceOnRing with m_Depth stored before m_Position, matching updateOpen's exact
+// instruction schedule (leaving PlaceOnRing untouched so updateClose stays O).
+// FAKE: always_inline + separate copy with m_Depth before m_Position for updateOpen.
+__attribute__((always_inline)) static inline void PlaceOnRingOpen(UIRingCommand* ring, UIRingCommand::Button& button, f32 angle) {
+    ring->getRingCenter(&button.m_Position);
+    // FAKE: nodebug, so no DBG_VALUE of `x` ends the A57 FP balancing chain of the product (main's s4/s3).
+    __attribute__((nodebug)) f32 x = s_RingWidth * math::CosRad(4.712389f - angle);
+    f32 y = s_RingHeight * math::SinRad(4.712389f - angle);
+    button.m_Depth = (s_RingHeight + y) / (s_RingHeight + s_RingHeight);
+    button.m_Position = math::Vec3(button.m_Position.get_x() + x, button.m_Position.get_y() + y, y);
+}
+
 // Stops one of the HP balloons' loops.
 static inline void StopLoop(snd::Handle& handle) {
     if (handle.isValid()) {
@@ -541,7 +553,8 @@ void UIRingCommand::updateOpen() {
                 if (slot == 0) {
                     m_ButtonSlot[i] = cursor->m_Num - 1;
                 }
-                (m_Buttons[i].m_Layer->*&UILayer::changeAnime)(m_Items[i].m_Enable ? "Btn_Main_Enable" : "Btn_Main_Disable", 3, 0, 0.0f);
+                bool en = m_Items[i].m_Enable;
+                (m_Buttons[i].m_Layer->*&UILayer::changeAnime)(en ? "Btn_Main_Enable" : "Btn_Main_Disable", 3, 0, 0.0f);
                 SetDefault(m_Buttons[i]);
                 m_Buttons[i].m_Layer->show();
             }
@@ -558,7 +571,8 @@ void UIRingCommand::updateOpen() {
                 if (m_ButtonSlot[i] == cursor->m_Num) {
                     m_ButtonSlot[i] = 0;
                 }
-                (m_Buttons[i].m_Layer->*&UILayer::changeAnime)(m_Items[i].m_Enable ? "Btn_Main_Enable" : "Btn_Main_Disable", 3, 0, 0.0f);
+                bool en = m_Items[i].m_Enable;
+                (m_Buttons[i].m_Layer->*&UILayer::changeAnime)(en ? "Btn_Main_Enable" : "Btn_Main_Disable", 3, 0, 0.0f);
                 SetDefault(m_Buttons[i]);
                 m_Buttons[i].m_Layer->show();
             }
@@ -600,38 +614,57 @@ void UIRingCommand::updateOpen() {
             break;
         case RING_BUTTON_STATE_IN: {
             m_ButtonFlags[i] |= RING_BUTTON_FLAG_DRAW;
-            f32 target = GetSlotAngle(cursor->m_Num, m_ButtonSlot[i]);
+            f32 deg = s_RingAngles[cursor->m_Num - 3][m_ButtonSlot[i]];
             f32 angle = m_ButtonTimer[i] * (12.0f / (f32)pouch::g_PouchData->statusBlinkTime) + 0.0f;
+            f32 target = (deg * 3.1415927f) / 180.0f;
             if (angle >= target) {
                 angle = target;
             }
-            PlaceOnRing(this, m_Buttons[i], angle);
+            PlaceOnRingOpen(this, m_Buttons[i], angle);
             if (i == cursor->m_Index) {
                 m_ButtonFlags[i] |= RING_BUTTON_FLAG_FRONT;
             }
             // FAKE: branch weight to match main's MachineBlockPlacement.
-            if (__builtin_expect_with_probability(angle >= target, 0, 0.75) && m_ButtonTimer[i] >= (f32)GetStepFrames(6)) {
-                if (i == cursor->m_Index) {
-                    m_Buttons[i].m_Layer->changeAnime("Btn_Main_Select", 1, 1, 0.0f);
-                    m_Buttons[i].m_Layer->showLocator("Txt_Action");
-                } else {
-                    SetDefault(m_Buttons[i]);
+            if (__builtin_expect_with_probability(angle >= target, 0, 0.62)) {
+                FAKE_BARRIER();
+                if (m_ButtonTimer[i] >= (f32)GetStepFrames(6)) {
+                    if (i == cursor->m_Index) {
+                        m_Buttons[i].m_Layer->changeAnime("Btn_Main_Select", 1, 1, 0.0f);
+                        m_Buttons[i].m_Layer->showLocator("Txt_Action");
+                    } else {
+                        SetDefault(m_Buttons[i]);
+                    }
+                    m_ButtonState[i] = RING_BUTTON_STATE_PLACED;
+                    m_ButtonTimer[i] -= pouch::g_PouchData->fieldTimeStep;
                 }
-                m_ButtonState[i] = RING_BUTTON_STATE_PLACED;
-                m_ButtonTimer[i] -= pouch::g_PouchData->fieldTimeStep;
+                f32 step = pouch::g_PouchData->fieldTimeStep;
+                f32 t = m_ButtonTimer[i];
+                // FAKE: keep t loaded before t + step so main's +0x1114 tail block stands separately (shape 6 -> 2, diff 46 -> 42).
+                FAKE_VALUE_FP(t);
+                m_ButtonTimer[i] = t + step;
+            } else {
+                FAKE_BARRIER();
+                m_ButtonTimer[i] += pouch::g_PouchData->fieldTimeStep;
             }
-            m_ButtonTimer[i] += pouch::g_PouchData->fieldTimeStep;
             break;
         }
         case RING_BUTTON_STATE_PLACED:
-            PlaceOnRing(this, m_Buttons[i], GetSlotAngle(cursor->m_Num, m_ButtonSlot[i]));
+            PlaceOnRingOpen(this, m_Buttons[i], GetSlotAngle(cursor->m_Num, m_ButtonSlot[i]));
             if (i == cursor->m_Index) {
                 m_ButtonFlags[i] |= RING_BUTTON_FLAG_FRONT;
             }
             break;
         case RING_BUTTON_STATE_LEFT: {
-            f32 target = GetSlotAngleFull(cursor->m_Num, m_ButtonSlot[i]);
-            f32 angle = GetSlotAngle(cursor->m_Num, m_ButtonPrevSlot[i]) +
+            const f32* row = s_RingAngles[cursor->m_Num - 3];
+            // FAKE: keep row pointer and pi live across the zero check as in main (smaddl + sub #0x3c, single pi).
+            FAKE_VALUE(row);
+            f32 pi = 3.1415927f;
+            FAKE_VALUE_FP(pi);
+            s32 prev = m_ButtonPrevSlot[i];
+            f32 raw = row[m_ButtonSlot[i]];
+            // FAKE: branch weight so IN's b.ge block precedes LEFT's b.ne block as in main.
+            f32 target = __builtin_expect_with_probability(raw == 0.0f, 1, 0.65) ? 6.2831855f : (raw * pi) / 180.0f;
+            f32 angle = (row[prev] * pi) / 180.0f +
                         m_ButtonTimer[i] * (12.0f / (f32)pouch::g_PouchData->statusBlinkTime);
             if (angle >= target) {
                 Button& button = m_Buttons[i];
@@ -644,14 +677,17 @@ void UIRingCommand::updateOpen() {
                 }
                 angle = target;
             }
-            PlaceOnRing(this, m_Buttons[i], angle);
+            PlaceOnRingOpen(this, m_Buttons[i], angle);
             m_ButtonFlags[i] &= ~RING_BUTTON_FLAG_FRONT;
             m_ButtonTimer[i] += pouch::g_PouchData->fieldTimeStep;
             break;
         }
         case RING_BUTTON_STATE_RIGHT: {
-            f32 target = GetSlotAngle(cursor->m_Num, m_ButtonSlot[i]);
-            f32 angle = GetSlotAngleFull(cursor->m_Num, m_ButtonPrevSlot[i]) +
+            const f32* row = s_RingAngles[cursor->m_Num - 3];
+            f32 prevDeg = row[m_ButtonPrevSlot[i]];
+            f32 slotDeg = row[m_ButtonSlot[i]];
+            f32 target = (slotDeg * 3.1415927f) / 180.0f;
+            f32 angle = (prevDeg == 0.0f ? 6.2831855f : (prevDeg * 3.1415927f) / 180.0f) +
                         m_ButtonTimer[i] * (-12.0f / (f32)pouch::g_PouchData->statusBlinkTime);
             if (angle <= target) {
                 Button& button = m_Buttons[i];
@@ -664,7 +700,7 @@ void UIRingCommand::updateOpen() {
                 }
                 angle = target;
             }
-            PlaceOnRing(this, m_Buttons[i], angle);
+            PlaceOnRingOpen(this, m_Buttons[i], angle);
             m_ButtonFlags[i] &= ~RING_BUTTON_FLAG_FRONT;
             m_ButtonTimer[i] += pouch::g_PouchData->fieldTimeStep;
             break;
@@ -696,8 +732,8 @@ void UIRingCommand::updateOpen() {
         case RING_BUTTON_STATE_GROW: {
             m_ButtonFlags[i] = (m_ButtonFlags[i] & ~(RING_BUTTON_FLAG_DRAW | RING_BUTTON_FLAG_FRONT)) |
                                RING_BUTTON_FLAG_DRAW;
-            PlaceOnRing(this, m_Buttons[i], GetSlotAngle(cursor->m_Num, m_ButtonSlot[i]));
-            f32 scale = m_ButtonTimer[i] * 0.1f + 0.1f;
+            PlaceOnRingOpen(this, m_Buttons[i], GetSlotAngle(cursor->m_Num, m_ButtonSlot[i]));
+            f32 scale = m_ButtonTimer[i] * 0.1f + 0.0f;
             if (1.0f <= scale) {
                 scale = 1.0f;
                 m_ButtonState[i] = RING_BUTTON_STATE_PLACED;

@@ -27,6 +27,7 @@
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/util/util_MathEst.h"
 #include "wld/base/model.h"
+#include "wld/chr/slit_model_ctrl.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/color.h"
 #include "wld/chr/talk_anim.h"
@@ -63,6 +64,11 @@ ResTexture* GetAsTextureLocal(const ResHandle* h) {
 }  // namespace wld
 
 namespace wld {
+namespace base {
+// The name of the animation in slot `index` (src/wld/base/model.cpp; inlined at link time).
+const char* GetAnimeNameOf(Model* model, s32 index);
+}  // namespace base
+
 namespace chr {
 
 namespace {
@@ -310,7 +316,7 @@ void PeraCalculator_Hammer::calc(f32 camDir, f32 dir, f32, f32, f32 baseAngle, f
         m_PrevDir = dir;
     }
     f32 diff = WrapDeg(dir - camDir);
-    f32 margin = fld::player::g_Manager->m_HammerPeraMargin;
+    f32 margin = fld::player::g_Manager->m_DebugInfo.m_HammerPeraMargin;
     f32 angle = WrapDeg(diff);
     s32* sidePtr;
     s32 side30;
@@ -2719,8 +2725,7 @@ s32 ModelCtrl::changeAnime(const char* name, s32 index, bool force, u64 flags) {
         findAnime(m_MotionName, m_ModelStyle, m_AnimeNames[index], true);
     if (anime != nullptr && !anime->name.empty()) {
         selectObj(anime, index);
-        gfx::ModelAnim* playing = GetObjAnimSet(m_Model.get())->m_Anims[index].get();
-        const char* playingName = playing != nullptr ? playing->m_Name : "";
+        const char* playingName = base::GetAnimeNameOf(m_Model.get(), index);
         if (std::strcmp(playingName, anime->name.c_str()) == 0 &&
             m_ModelStyle != static_cast<u32>(anime->style)) {
             // The style changes along with the motion's animation (the odd styles).
@@ -2843,6 +2848,17 @@ void ModelCtrl::setFlat(bool flat) {
             }
         }
     }
+}
+
+// The index of the model called `name` in `data`, or -1. No copy in main: SlitModelCtrl::update
+// inlines it at the link (its own search loop is unswitched before that).
+s32 FindModelIndex(const ModelData* data, std::string_view name) {
+    for (u32 i = 0; i < static_cast<u32>(data->modelCount); i++) {
+        if (name.empty() ? data->models[i].name[0] == '\0' : SameName(data->models[i].name, name)) {
+            return static_cast<s32>(i);
+        }
+    }
+    return -1;
 }
 
 // Plays animation `name` of the render object `model` on channel `index`; 0 when

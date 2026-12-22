@@ -4,6 +4,7 @@
 
 #include <algorithm>
 
+#include "fake.h"
 #include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
 #include "gfx/param_archive.h"
@@ -198,61 +199,84 @@ void PreHUD::draw(CommandBuffer& buffer) {
 // 0x71003860c0
 void PreHUD::drawFilter(CommandBuffer& buffer) {
     if (m_ClearsBlur) {
-        buffer.current().ClearColor(m_BlurTextures[0].m_Texture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
-        buffer.current().ClearColor(m_BlurTextures[1].m_Texture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+        s32 current = buffer.m_Current;
+        ColorBuffer* target = m_BlurTextures[0].m_Texture.get();
+        buffer.m_Buffers[current].ClearColor(target->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+        current = buffer.m_Current;
+        target = m_BlurTextures[1].m_Texture.get();
+        buffer.m_Buffers[current].ClearColor(target->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
         m_ClearsBlur = false;
     }
     const int barrier = NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT;
-    s32 state = m_TransitionState;
-    if (!m_IsTransitioning || state < 2) {
+    // FAKE: the branch weights on the transition's state and on m_HasBrightness (docs/FAKES.md).
+    if (!m_IsTransitioning || __builtin_expect(m_TransitionState < 2, 1)) {
         // The correction of the frame.
         nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
         std::shared_ptr<FrameBuffer>(m_Manager->m_SceneFrameBuffer)->setRenderTargets(buffer);
         m_Manager->setSceneViewport(buffer);
         s32 variation;
-        if (Is4K(m_Manager)) {
+        // Both sizes are compared before the branch, as in onEvent.
+        bool isW4k = m_Manager->m_Width == 3840;
+        bool isH4k = m_Manager->m_Height == 2160;
+        if (isW4k & isH4k) {
             variation = 0;
         } else if (!m_UsesSharpFilterExMode) {
             variation = m_RoundColorLimit < 1.0f ? 3 : 1;
         } else {
             variation = 2;
         }
-        s32 gamma = m_UsesGamma ? (m_Brightness >= 1.0f ? 4 : 8) : 0;
-        m_CorrectShaders[gamma | variation]->load(buffer.current());
-        buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, m_ParamBuffer.gpuAddress(),
-                                           m_ParamBuffer.m_Size);
+        // The gamma type: 0 off, 1 brighter, 2 darker.
+        s32 gamma = 0;
+        if (m_UsesGamma) {
+            if (m_Brightness >= 1.0f) {
+                gamma = 1;
+            } else {
+                gamma = 2;
+            }
+        }
+        m_CorrectShaders[gamma * 4 + variation]->m_Program->Load(&buffer.current());
+        {
+            s32 current = buffer.m_Current;
+            const nn::gfx::GpuAddress& address = m_ParamBuffer.gpuAddress();
+            buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_ParamBuffer.m_Size);
+        }
         nn::gfx::DescriptorSlot frame =
-            std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_Colors[0]->getSlot();
+            std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->getColorSlot(0);
         buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, frame, m_Sampler.m_Slot);
         buffer.current().SetBlendState(&m_Blend);
         buffer.current().SetDepthStencilState(&m_DepthStencil);
         buffer.current().SetRasterizerState(&m_Rasterizer);
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
-        if (!m_IsTransitioning && !m_HasBrightness) {
+    }
+    // The frame is copied into "pre_hud" when only the brightness is set, and by the first frame of a
+    // transition.
+    s32 state = 1;
+    if (m_IsTransitioning) {
+        // FAKE: FAKE_CLOBBER (docs/FAKES.md): the state is read again when the correction was skipped.
+        FAKE_CLOBBER();
+        state = m_TransitionState;
+    } else if (__builtin_expect(!m_HasBrightness, 0)) {
+        return;
+    }
+    if (__builtin_expect_with_probability(state == 1, 1, 0.7)) {
+        nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
+        const nn::gfx::ColorTargetView* target = m_PreHudBuffer->m_Targets.get();
+        buffer.current().SetRenderTargets(1, &target, nullptr);
+        m_Manager->setSceneViewport(buffer);
+        m_SharpenShaders.copy()->m_Program->Load(&buffer.current());
+        nn::gfx::DescriptorSlot copy =
+            std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->getColorSlot(0);
+        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, copy, m_Sampler.m_Slot);
+        buffer.current().SetBlendState(&m_Blend);
+        buffer.current().SetDepthStencilState(&m_DepthStencil);
+        buffer.current().SetRasterizerState(&m_Rasterizer);
+        nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+        if (!m_IsTransitioning) {
             return;
         }
         state = m_TransitionState;
-        if (state == 1) {
-            // The first frame of a transition: copy the frame into "pre_hud".
-            nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
-            const nn::gfx::ColorTargetView* target = m_PreHudBuffer->m_Targets.get();
-            buffer.current().SetRenderTargets(1, &target, nullptr);
-            m_Manager->setSceneViewport(buffer);
-            m_SharpenShaders.copy()->load(buffer.current());
-            nn::gfx::DescriptorSlot copy =
-                std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_Colors[0]->getSlot();
-            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, copy, m_Sampler.m_Slot);
-            buffer.current().SetBlendState(&m_Blend);
-            buffer.current().SetDepthStencilState(&m_DepthStencil);
-            buffer.current().SetRasterizerState(&m_Rasterizer);
-            nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
-            if (!m_IsTransitioning) {
-                return;
-            }
-            state = m_TransitionState;
-        }
     }
-    if (state <= 1) {
+    if (__builtin_expect_with_probability(state < 2, 0, 0.75)) {
         return;
     }
 
@@ -261,29 +285,39 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
         f32 prevStep = m_PrevStep;
         f32 rate = m_StepRate;
         m_Manager->setSceneViewport(buffer);
-        m_Gauss13Shader->load(buffer.current());
+        m_Gauss13Shader->m_Program->Load(&buffer.current());
         buffer.current().SetBlendState(&m_Blend);
         buffer.current().SetDepthStencilState(&m_DepthStencil);
         buffer.current().SetRasterizerState(&m_Rasterizer);
-        for (s32 n = static_cast<s32>(m_Step) - static_cast<s32>(m_PrevStep); n > 0; n--) {
+        for (s32 i = 0, n = static_cast<s32>(m_Step) - static_cast<s32>(m_PrevStep); i < n; i++) {
             nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
-            const nn::gfx::ColorTargetView* target = m_BlurTextures[1].m_Texture->m_Targets.get();
-            buffer.current().SetRenderTargets(1, &target, nullptr);
-            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, m_HorizontalBuffer.gpuAddress(),
-                                               sizeof(BlurStep));
+            {
+                const nn::gfx::ColorTargetView* target = m_BlurTextures[1].m_Texture->m_Targets.get();
+                buffer.current().SetRenderTargets(1, &target, nullptr);
+            }
+            {
+                nn::gfx::GpuAddress horizontal;
+                m_HorizontalBuffer.getGpuAddress(&horizontal);
+                buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, horizontal, sizeof(BlurStep));
+            }
             // The first frame of the blur reads the copied frame, the later ones the last result.
             nn::gfx::DescriptorSlot source =
-                rate <= prevStep ? m_BlurTextures[0].m_TextureSlot : m_PreHudBuffer->getSlot();
+                prevStep < rate ? m_PreHudBuffer->getSlot() : m_BlurTextures[0].m_TextureSlot;
             buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source, m_Sampler.m_Slot);
             nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 
             nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
-            target = m_BlurTextures[0].m_Texture->m_Targets.get();
-            buffer.current().SetRenderTargets(1, &target, nullptr);
-            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, m_VerticalBuffer.gpuAddress(),
-                                               sizeof(BlurStep));
-            nn::gfx::DescriptorSlot blur1 = m_BlurTextures[1].m_TextureSlot;
-            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, blur1, m_Sampler.m_Slot);
+            {
+                const nn::gfx::ColorTargetView* target = m_BlurTextures[0].m_Texture->m_Targets.get();
+                buffer.current().SetRenderTargets(1, &target, nullptr);
+            }
+            {
+                nn::gfx::GpuAddress vertical;
+                m_VerticalBuffer.getGpuAddress(&vertical);
+                buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, vertical, sizeof(BlurStep));
+            }
+            source = m_BlurTextures[1].m_TextureSlot;
+            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source, m_Sampler.m_Slot);
             nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
         }
     }
@@ -292,19 +326,24 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
     std::shared_ptr<FrameBuffer>(m_Manager->m_SceneFrameBuffer)->setRenderTargets(buffer);
     m_Manager->setSceneViewport(buffer);
-    m_SharpenShaders.sharpen(0)->load(buffer.current());
+    m_SharpenShaders.sharpen(0)->m_Program->Load(&buffer.current());
     nn::gfx::DescriptorSlot blur0 = m_BlurTextures[0].m_TextureSlot;
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, blur0, m_Sampler.m_Slot);
-    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, m_ParamBuffer.gpuAddress(), m_ParamBuffer.m_Size);
+    {
+        s32 current = buffer.m_Current;
+        const nn::gfx::GpuAddress& address = m_ParamBuffer.gpuAddress();
+        buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_ParamBuffer.m_Size);
+    }
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetDepthStencilState(&m_DepthStencil);
     buffer.current().SetRasterizerState(&m_Rasterizer);
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     if (m_Fills) {
-        m_FillShader->load(buffer.current());
+        m_FillShader->m_Program->Load(&buffer.current());
         nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
-        buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, m_FillBuffer.gpuAddress(),
-                                           sizeof(nn::util::Float4));
+        nn::gfx::GpuAddress fill;
+        m_FillBuffer.getGpuAddress(&fill);
+        buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, fill, sizeof(nn::util::Float4));
         buffer.current().SetBlendState(&m_FillBlend);
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     }

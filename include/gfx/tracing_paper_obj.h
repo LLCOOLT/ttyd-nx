@@ -68,6 +68,12 @@ public:
         f32 m_LightPositions[SCENE_LIGHT_COUNT][4];  // 0x00: w is 1
     };
 
+    // Each layer's buffer sits in a struct of its own (as UniformBuffer::Slot): the constructor then
+    // takes a buffer's address again where it sets it up, apart from the member initialiser's.
+    struct LayerBuffer {
+        UniformBuffer m_Buffer;
+    };
+
     explicit TracingPaperObj(Manager& manager);  // 0x71009cef28
     ~TracingPaperObj() override;                 // 0x71009cfdc4
 
@@ -113,7 +119,7 @@ public:
     std::shared_ptr<Shader> m_LayerShader;               // 0x670: "layerd_tracing_paper"
     std::vector<ModelObj*> m_Models;                     // 0x680
     UniformBuffer m_SceneBuffer;                         // 0x698
-    UniformBuffer m_LayerBuffers[LAYER_COUNT];           // 0x738
+    LayerBuffer m_LayerBuffers[LAYER_COUNT];             // 0x738
     std::unique_ptr<element::Manager> m_ElementManager;  // 0xaf8
     nn::gfx::BlendState m_LayerBlend;                    // 0xb00
     nn::gfx::BlendState m_LightingBlend;                 // 0xb28

@@ -127,6 +127,21 @@ const PartyData* FindPartyData(const char* id) {
 
 namespace gmap {
 
+// The entry whose key is `name` (the id with its variant), or null: inlined in fld::Manager::enterMap
+// at the link only, which keeps the null result main tests for (no copy of its own in main).
+const MapData* FindMapDataByName(const char* name) {
+    const MapData* data = static_cast<const MapData*>(
+        g_Wld->m_MapIdData.getAs<res::ResElf>()->getSymbol("wld::fld::data::s_data"));
+    if (data != nullptr) {
+        for (; data->m_Name != nullptr; data++) {
+            if (strcmp(data->m_Name, name) == 0) {
+                return data;
+            }
+        }
+    }
+    return nullptr;
+}
+
 // "tofu" and "mofu" (the test maps) are one group; an empty group matches any.
 // 0x7100567a50
 const MapData* FindMapData(const char* mapId, const char* group) {

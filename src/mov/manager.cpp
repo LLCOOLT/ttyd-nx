@@ -126,13 +126,12 @@ bool Manager::isReadyPreloadAll() {
 
 // 0x7100848a2c
 void Manager::addRenderingTarget(wld::chr::ChrHandle handle, const char* texture) {
-    std::vector<RenderingTarget>::iterator it = std::find_if(
-        m_RenderingTargets.begin(), m_RenderingTargets.end(),
-        [handle, texture](const RenderingTarget& target) {
-            return target.m_Chr.get() == handle.get() && target.m_Texture.compare(texture) == 0;
-        });
-    if (it == m_RenderingTargets.end()) {
-        m_RenderingTargets.emplace_back(handle, texture);
+    if (std::find_if(m_RenderingTargets.begin(), m_RenderingTargets.end(),
+                     [handle, texture](const RenderingTarget& target) {
+                         return target.m_Chr.get() == handle.get() &&
+                                target.m_Texture.compare(texture) == 0;
+                     }) == m_RenderingTargets.end()) {
+        m_RenderingTargets.emplace_back(wld::chr::ChrHandle(handle), texture);
     }
     for (std::unique_ptr<Movie>& movie : m_Movies) {
         if (&movie->m_RenderingTargets != &m_RenderingTargets) {

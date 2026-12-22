@@ -276,7 +276,7 @@ const s32 WIN_STATE_TABS = 10;
 namespace {
 inline s32& TabState(WinTab& t) { return t.state; }
 inline s32& TabTimer(WinTab& t) { return t.timer; }
-inline s32& SheetStep(WinSheet& s) { return *reinterpret_cast<s32*>(s.pad_10); }
+inline s32& SheetStep(WinSheet& s) { return s.step; }
 inline s32 CountBadges() {
     s32 n = 0;
     const std::string* badges = pouch::g_PouchData->haveBadges;
@@ -1029,13 +1029,13 @@ void winSortBadgeListKind(WinWork* wp) {
 
 namespace {
 
-// Sorts a list of items and puts its cursor back at the top.
-inline void SortItemList(WinItemList& list, QQSortCompare compare) {
-    qqsort(list.ids, list.count, sizeof(list.ids[0]), compare);
-    list.cursor = 0;
-    list.scroll = 0.0f;
-    list.top = 0;
-    list.topPrev = 0;
+// Sorts the `count` items of a list and puts its cursor back at the top.
+inline void SortItemList(s16* ids, const s32& count, WinListView& view, QQSortCompare compare) {
+    qqsort(ids, count, sizeof(ids[0]), compare);
+    view.cursor = 0;
+    view.scroll = 0.0f;
+    view.top = 0;
+    view.topPrev = 0;
 }
 
 }  // namespace
@@ -1277,28 +1277,27 @@ void winSortBadgeListBp(WinWork* wp) {
 }
 
 void winSortLogBadgeBp(WinWork* wp) {
-    WinItemList& list = wp->logBadgeList;
     if (wp->sortDescending == 0) {
-        for (s32 i = 0; i < list.count - 1; i++) {
-            for (s32 j = i + 1; j < list.count; j++) {
-                if (IsBpAfter(list.ids[i], list.ids[j])) {
-                    std::swap(list.ids[i], list.ids[j]);
+        for (s32 i = 0; i < wp->logBadgeCount - 1; i++) {
+            for (s32 j = i + 1; j < wp->logBadgeCount; j++) {
+                if (IsBpAfter(wp->logBadgeIds[i], wp->logBadgeIds[j])) {
+                    std::swap(wp->logBadgeIds[i], wp->logBadgeIds[j]);
                 }
             }
         }
     } else {
-        for (s32 i = 0; i < list.count - 1; i++) {
-            for (s32 j = i + 1; j < list.count; j++) {
-                if (IsBpAfterReverse(list.ids[i], list.ids[j])) {
-                    std::swap(list.ids[i], list.ids[j]);
+        for (s32 i = 0; i < wp->logBadgeCount - 1; i++) {
+            for (s32 j = i + 1; j < wp->logBadgeCount; j++) {
+                if (IsBpAfterReverse(wp->logBadgeIds[i], wp->logBadgeIds[j])) {
+                    std::swap(wp->logBadgeIds[i], wp->logBadgeIds[j]);
                 }
             }
         }
     }
-    list.cursor = 0;
-    list.scroll = 0.0f;
-    list.top = 0;
-    list.topPrev = 0;
+    wp->logBadgeView.cursor = 0;
+    wp->logBadgeView.scroll = 0.0f;
+    wp->logBadgeView.top = 0;
+    wp->logBadgeView.topPrev = 0;
 }
 
 s32 winCompNameItem(const void* a, const void* b) {
@@ -1323,14 +1322,14 @@ void winSortLogBadgeAiueo(WinWork* wp) {
     // As winSortLogFoodAiueo. FAKE: IsSortTableLanguage as a bit test (docs/FAKES.md).
     u32 lang = sys::g_Language - 6;
     bool byTable = lang < 11 && ((0x623u >> lang) & 1) != 0;
-    s32 n = wp->logBadgeList.count;
+    s32 n = wp->logBadgeCount;
     QQSortCompare reverse = byTable ? msg::CompareItemSortIndexReverse : winCompNameItemReverse;
     QQSortCompare compare = byTable ? msg::CompareItemSortIndex : winCompNameItem;
-    qqsort(wp->logBadgeList.ids, n, sizeof(wp->logBadgeList.ids[0]), desc ? reverse : compare);
-    wp->logBadgeList.cursor = 0;
-    wp->logBadgeList.scroll = 0.0f;
-    wp->logBadgeList.top = 0;
-    wp->logBadgeList.topPrev = 0;
+    qqsort(wp->logBadgeIds, n, sizeof(wp->logBadgeIds[0]), desc ? reverse : compare);
+    wp->logBadgeView.cursor = 0;
+    wp->logBadgeView.scroll = 0.0f;
+    wp->logBadgeView.top = 0;
+    wp->logBadgeView.topPrev = 0;
 }
 
 // 0x71004a4510
@@ -1341,22 +1340,24 @@ void winSortLogFoodAiueo(WinWork* wp) {
     u32 lang = sys::g_Language - 6;
     bool byTable = lang < 11 && ((0x623u >> lang) & 1) != 0;
     // SortItemList written out: the count is read before the compare functions are picked, as in main.
-    s32 n = wp->logFoodList.count;
+    s32 n = wp->logFoodCount;
     QQSortCompare reverse = byTable ? msg::CompareItemSortIndexReverse : winCompNameItemReverse2;
     QQSortCompare compare = byTable ? msg::CompareItemSortIndex : winCompNameItem2;
-    qqsort(wp->logFoodList.ids, n, sizeof(wp->logFoodList.ids[0]), desc ? reverse : compare);
-    wp->logFoodList.cursor = 0;
-    wp->logFoodList.scroll = 0.0f;
-    wp->logFoodList.top = 0;
-    wp->logFoodList.topPrev = 0;
+    qqsort(wp->logFoodIds, n, sizeof(wp->logFoodIds[0]), desc ? reverse : compare);
+    wp->logFoodView.cursor = 0;
+    wp->logFoodView.scroll = 0.0f;
+    wp->logFoodView.top = 0;
+    wp->logFoodView.topPrev = 0;
 }
 
 void winSortLogBadgeKind(WinWork* wp) {
-    SortItemList(wp->logBadgeList, wp->sortDescending == 0 ? winCompKindItem : winCompKindItemReverse);
+    SortItemList(wp->logBadgeIds, wp->logBadgeCount, wp->logBadgeView,
+                 wp->sortDescending == 0 ? winCompKindItem : winCompKindItemReverse);
 }
 
 void winSortLogFoodKind(WinWork* wp) {
-    SortItemList(wp->logFoodList, wp->sortDescending == 0 ? winCompKindItem2 : winCompKindItemReverse2);
+    SortItemList(wp->logFoodIds, wp->logFoodCount, wp->logFoodView,
+                 wp->sortDescending == 0 ? winCompKindItem2 : winCompKindItemReverse2);
 }
 
 namespace {

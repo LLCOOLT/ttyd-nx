@@ -72,6 +72,8 @@ static_assert(offsetof(MapData, m_MapOption) == 0x74, "wld::fld::gmap::MapData l
 // The entry of the map `mapId` in the data table, among the entries of `group` ("" for any)
 // (0x7100567a50; provisional name).
 const MapData* FindMapData(const char* mapId, const char* group);
+// The entry whose key m_Name is `name`, or null (provisional name; inline in fld::Manager::enterMap).
+const MapData* FindMapDataByName(const char* name);
 
 class GmapStateManager;
 class Manager;

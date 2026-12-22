@@ -58,8 +58,8 @@ const s8 SOLDIER_IDLE = -1;
 const s32 ZAKO_NUM = 100;
 const s32 TOGE_NUM = 100;
 
-// The soldiers (0x710260fd30; the hooks allocate them). Hidden: they are in this file in main.
-extern __attribute__((visibility("hidden"))) Soldier* g_Soldiers;
+// The soldiers (0x710260fd30; the hooks allocate them).
+static Soldier* g_Soldiers;
 
 }  // namespace usu_00
 
@@ -110,55 +110,85 @@ static const wld::fld::nannpc::Entry s_CrowdEntries[] = {
 // each row starting three frames after the one before.
 // 0x7100a57e40
 void usu_00::prepareCrowd() {
+    wld::fld::nannpc::MassNpc* npcs = wld::fld::nannpc::GetMassWork().table.get();
     math::Vec3 basePos = s_BasePos;
     g_Soldiers = static_cast<Soldier*>(g_ScriptAllocator.Allocate(0x3200, 0x20));
-    wld::fld::nannpc::MassWork& mass = wld::fld::nannpc::GetMassWork();
     math::Vec3 base = basePos + math::Vec3(8.5f, 0.0f, 7.5f);
     f32 baseX = base.get_x();
     f32 baseZ = base.get_z();
-    for (s32 i = 0; i < wld::fld::nannpc::GetMassWork().num; i++) {
-        wld::fld::nannpc::MassNpc& npc = mass.table[i];
-        Soldier& soldier = g_Soldiers[i];
+    // FAKE: see docs/FAKES.md (prepareCrowd): `n` counts along with `i`.
+    s32 i = 0;
+    for (s64 n = 0; n < wld::fld::nannpc::GetMassWork().num; n++, i++, npcs++) {
+        wld::fld::nannpc::MassNpc& npc = *npcs;
         npc.flags |= 3;
         npc.mtx = math::Mtx43::Identity();
-        f32 range;
         if (i < ZAKO_NUM) {
             s32 row = static_cast<u8>(i) / 10;
             f32 col = static_cast<s32>(static_cast<u8>(i) % 10) - 5;
             npc.dir = 90.0f;
-            soldier.m_From = math::Vec3(baseX + 24.0f, 0.0f, baseZ + col + col);
+            Soldier& soldier = g_Soldiers[i];
             soldier.m_To = math::Vec3(baseX + (i / 10.0f) * 3.0f - 0.9f, 0.0f, baseZ + col * 5.0f);
+            soldier.m_From = math::Vec3(baseX + 24.0f, 0.0f, baseZ + col * 2.0f);
             npc.pos = soldier.m_From;
             soldier.m_Count = row * 3 + 1;
             soldier.m_StandLast = 5;
             soldier.m_RunFirst = 6;
             soldier.m_RunLast = 8;
-            range = 0.2f;
             soldier.m_StandFirst = 0;
+            soldier.m_Rate = 0.0f - math::Randf(0.2f);
+            soldier.m_Mode = SOLDIER_IDLE;
         } else {
             s32 k = i - ZAKO_NUM;
+            f32 col = k % 10;
             npc.dir = 270.0f;
-            soldier.m_From.set_x(baseX - 41.5f);
-            soldier.m_To = math::Vec3(baseX + (k / -10.0f) * 30.0f * 0.1f - 15.0f, 0.0f,
-                                      baseZ + (k % 10 - 5) * 50.0f * 0.1f);
-            soldier.m_From.set_z(baseZ + IntplValue(-1.0f, 8.0f, 0, k % 10, 9, false));
-            npc.pos = soldier.m_From;
-            soldier.m_Count = (k / 10) * 3 + 1;
-            // One of the three kinds of spiny.
-            static const u8 s_StandLast[3] = {0x0e, 0x17, 0x22};
-            static const u8 s_RunFirst[3] = {0x0f, 0x18, 0x23};
-            static const u8 s_RunLast[3] = {0x11, 0x1a, 0x25};
+            {
+                Soldier& soldier = g_Soldiers[i];
+                soldier.m_To = math::Vec3(baseX + (k / -10.0f) * 30.0f * 0.1f - 15.0f, 0.0f,
+                                          baseZ + (k % 10 - 5) * 50.0f * 0.1f);
+                soldier.m_From.set_x(baseX - 41.5f);
+                soldier.m_From.set_y(0.0f);
+            }
+            f32 z = IntplValue(-1.0f, 8.0f, 0, col, 9, false);
+            {
+                Soldier& soldier = g_Soldiers[i];
+                soldier.m_From.set_z(baseZ + z);
+                npc.pos = soldier.m_From;
+                soldier.m_Count = (k / 10) * 3 + 1;
+            }
+            // One of the three kinds of spiny: its entries of the stand and run motions.
             u32 kind = math::Randi(0, 2);
             if (kind < 3) {
-                soldier.m_StandFirst = kind * 9 + 9;
-                soldier.m_StandLast = s_StandLast[kind];
-                soldier.m_RunFirst = s_RunFirst[kind];
-                soldier.m_RunLast = s_RunLast[kind];
+                u8 standFirst, standLast, runFirst, runLast;
+                switch (kind) {
+                case 0:
+                    standFirst = 0x09;
+                    standLast = 0x0e;
+                    runFirst = 0x0f;
+                    runLast = 0x11;
+                    break;
+                case 1:
+                    standFirst = 0x12;
+                    standLast = 0x17;
+                    runFirst = 0x18;
+                    runLast = 0x1a;
+                    break;
+                case 2:
+                    standFirst = 0x1b;
+                    standLast = 0x22;
+                    runFirst = 0x23;
+                    runLast = 0x25;
+                    break;
+                }
+                Soldier& soldier = g_Soldiers[i];
+                soldier.m_StandFirst = standFirst;
+                soldier.m_StandLast = standLast;
+                soldier.m_RunFirst = runFirst;
+                soldier.m_RunLast = runLast;
             }
-            range = 0.35f;
+            Soldier& soldier = g_Soldiers[i];
+            soldier.m_Rate = 0.0f - math::Randf(0.35f);
+            soldier.m_Mode = SOLDIER_IDLE;
         }
-        soldier.m_Mode = SOLDIER_IDLE;
-        soldier.m_Rate = 0.0f - math::Randf(range);
         // The soldiers left out of the line-up.
         switch (i) {
         case 6:
@@ -201,11 +231,29 @@ void usu_00::updateCrowd() {
     }
     Soldier* soldiers = g_Soldiers;
     wld::fld::nannpc::MassNpc* table = wld::fld::nannpc::GetMassWork().table.get();
-    for (s32 i = 0; i < wld::fld::nannpc::GetMassWork().num; i++) {
-        wld::fld::nannpc::MassNpc& npc = table[i];
+    for (s32 i = 0; i < wld::fld::nannpc::GetMassWork().num; i++, table++) {
+        wld::fld::nannpc::MassNpc& npc = *table;
         Soldier& soldier = soldiers[i];
-        // FAKE: see docs/FAKES.md (updateCrowd).
-        if (__builtin_expect_with_probability(soldier.m_Mode == 1, 0, 0.6)) {
+        switch (soldier.m_Mode) {
+        case 0:
+            if (--soldier.m_Count == 0) {
+                // The motion's entries; each soldier is at its own point of the motion (the square of its index).
+                const u8& runFirst = soldier.m_RunFirst;
+                const u8& runLast = soldier.m_RunLast;
+                if (i < ZAKO_NUM) {
+                    s32 first = runFirst;
+                    s32 num = runLast + 1 - first;
+                    npc.texId = first + static_cast<u32>(pouch::g_PouchData->vCount + i * i) % (num * 6) / 6;
+                } else {
+                    s32 k = i - ZAKO_NUM;
+                    s32 first = runFirst;
+                    s32 num = runLast + 1 - first;
+                    npc.texId = first + static_cast<u32>(pouch::g_PouchData->vCount + k * k) % (num * 6) / 6;
+                }
+                soldier.m_Mode++;
+            }
+            break;
+        case 1: {
             f32 fromX = soldier.m_From.get_x();
             f32 rate = soldier.m_Rate;
             f32 x = (1.0f - rate) * fromX + rate * soldier.m_To.get_x();
@@ -217,33 +265,25 @@ void usu_00::updateCrowd() {
             if (soldier.m_Rate >= 1.0f) {
                 npc.pos.set_x(soldier.m_To.get_x());
                 npc.pos.set_z(soldier.m_To.get_z());
+                const u8& standFirst = soldier.m_StandFirst;
+                const u8& standLast = soldier.m_StandLast;
                 if (i < ZAKO_NUM) {
-                    u32 time = pouch::g_PouchData->vCount + i * i;
-                    u32 frames = (soldier.m_StandLast - soldier.m_StandFirst + 1) * 7;
-                    npc.texId = soldier.m_StandFirst + (time % frames) / 7;
+                    s32 first = standFirst;
+                    s32 num = standLast + 1 - first;
+                    npc.texId = first + static_cast<u32>(pouch::g_PouchData->vCount + i * i) % (num * 7) / 7;
                 } else {
-                    u32 time = pouch::g_PouchData->vCount + (i - ZAKO_NUM) * (i - ZAKO_NUM);
-                    u32 frames = (soldier.m_StandLast - soldier.m_StandFirst + 1) * 7;
-                    npc.texId = soldier.m_StandFirst + (time % frames) / 7;
+                    s32 k = i - ZAKO_NUM;
+                    s32 first = standFirst;
+                    s32 num = standLast + 1 - first;
+                    npc.texId = first + static_cast<u32>(pouch::g_PouchData->vCount + k * k) % (num * 7) / 7;
                 }
                 if (i == 140 || i == 130) {
                     npc.flags |= 1;
                 }
                 soldier.m_Mode = SOLDIER_ARRIVED;
             }
-        // FAKE: see docs/FAKES.md (updateCrowd).
-        } else if (__builtin_expect_with_probability(soldier.m_Mode == 0 && --soldier.m_Count == 0, 1, 0.6)) {
-            if (i < ZAKO_NUM) {
-                u32 time = pouch::g_PouchData->vCount + i * i;
-                u32 frames = (soldier.m_RunLast - soldier.m_RunFirst + 1) * 6;
-                npc.texId = (time % frames) / 6 + soldier.m_RunFirst;
-            } else {
-                s64 k = i - ZAKO_NUM;
-                u32 time = pouch::g_PouchData->vCount + k * k;
-                u32 frames = (soldier.m_RunLast - soldier.m_RunFirst + 1) * 6;
-                npc.texId = (time % frames) / 6 + soldier.m_RunFirst;
-            }
-            soldier.m_Mode++;
+            break;
+        }
         }
     }
 }

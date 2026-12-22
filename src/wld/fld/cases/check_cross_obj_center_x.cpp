@@ -21,33 +21,70 @@ namespace wld {
 namespace fld {
 namespace cases {
 
-// Which side of the centre plane of the box `locator` names the character of `point` is on:
+// A copy of a shape of the map's data.
+// FAKE: stands for CBShapeData::Shape's copy constructor (docs/FAKES.md): main copies every member
+// but the index, which the implicit copy does not do.
+struct ShapeCopy {
+    ShapeCopy(const CBShapeData::Shape& o)
+        : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute),
+          m_Group(o.m_Group), m_Name(o.m_Name) {}
+    CBShapeData::Aabb* m_Aabb;
+    CBShapeData::Obb* m_Obb;
+    ConvexHull* m_Hull;
+    u32 m_Index;
+    u8* m_Mark;
+    u64* m_Attribute;
+    u16* m_Group;
+    std::string m_Name;
+};
+static inline ShapeCopy GetObb(const CBShapeData& shapes, u64 i) {
+    const CBShapeData::Shape& s = shapes.GetObb(i);
+    return s;
+}
+
+// Whether `pos` is on the negative side of the plane through `center` across the X axis of the
+// box whose axes are `axes`.
+static inline bool IsNegativeX(const float32x4x4_t& axes, const math::Vec3& center, const math::Vec3& pos) {
+    math::Quat rot(nn::util::neon::QuaternionFromMatrix(axes));
+    math::Quat inv = math::Quat::Inverse(rot);
+    math::Vec3 local(nn::util::neon::VectorRotate((pos - center)._v, inv._v));
+    return local.get_x() < 0.0f;
+}
+
+// The same for a box of the map's data.
+static inline bool IsNegativeX(const CBShapeData::Obb& obb, const math::Vec3& pos) {
+    float32x4x4_t axes = {{obb.m_Axes[0]._v, obb.m_Axes[1]._v, obb.m_Axes[2]._v, obb.m_Translate._v}};
+    math::Quat rot(nn::util::neon::QuaternionFromMatrix(axes));
+    math::Quat inv = math::Quat::Inverse(rot);
+    math::Vec3 local(nn::util::neon::VectorRotate(vsubq_f32(pos._v, obb.m_Center._v), inv._v));
+    return local.get_x() < 0.0f;
+}
+
+// Whether the field map's object list has any entry.
+static inline int GmapCount(gmap::Manager* manager) {
+    int count = 0;
+    for (auto it = manager->m_ChrList.begin(); it != manager->m_ChrList.end(); ++it) {
+        count++;
+    }
+    return count;
+}
+
+// Which side of the centre plane of the box `locator` names `chr` is on:
 // true on the negative side of the box's X axis. The box is the map's OBB of that name, or else
 // the OBB shape of that name of the field map's object (whose bounds are then marked changed).
-static bool IsOnNegativeSide(const std::string& locator, const collision::hit::RelayPoint* point) {
-    chr::Chr* chr = reinterpret_cast<chr::Chr*>(point->m_Shape);
-    std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
-    if (tree != nullptr) {
+static bool IsOnNegativeSide(const char* locate, const chr::Chr* chr) {
+    std::string locator(locate);
+    if (std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree) {
         const CBShapeData& shapes = tree->m_MeshData->m_Scene->m_ShapeData;
         for (u64 i = 0; i < shapes.CountObbs(); i++) {
-            if (std::string(shapes.GetObb(i).m_Name) == locator) {
-                const CBShapeData::Obb& obb = *shapes.GetObb(i).m_Obb;
-                math::Vec3 a0(obb.m_Axes[0]._v);
-                math::Vec3 a1(obb.m_Axes[1]._v);
-                math::Vec3 a2(obb.m_Axes[2]._v);
-                math::Vec3 c(obb.m_Center._v);
-                math::Mtx44 mtx(math::Vec4(a0.get_x(), a0.get_y(), a0.get_z(), 0.0f),
-                                math::Vec4(a1.get_x(), a1.get_y(), a1.get_z(), 0.0f),
-                                math::Vec4(a2.get_x(), a2.get_y(), a2.get_z(), 0.0f),
-                                math::Vec4(c.get_x(), c.get_y(), c.get_z(), 1.0f));
-                mtx.Inverse();
-                math::Vec3 local = mtx.TransformCoord(chr->m_Position);
-                return local.get_x() < 0.0f;
+            if (GetObb(shapes, i).m_Name == locator) {
+                const CBShapeData::Obb& obb = *GetObb(shapes, i).m_Obb;
+                return IsNegativeX(obb, chr->m_Position);
             }
         }
     }
     gmap::Manager* manager = fld::g_Manager->m_GmapManager;
-    if (manager->m_ChrList.size() != 0) {
+    if (GmapCount(manager) != 0) {
         gmap::Gmap* gmap = manager->getGmap();
         if (gmap != nullptr && gmap->m_HitShape != nullptr) {
             collision::object::ObjRoot* obj = reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape);
@@ -55,17 +92,7 @@ static bool IsOnNegativeSide(const std::string& locator, const collision::hit::R
             if (shape->m_Active && shape->m_ShapeKind == collision::hit::SHAPE_KIND_OBB) {
                 shape->MarkChanged();
                 const collision::shape::OBB& box = shape->GetShape<collision::shape::OBB>();
-                math::Vec3 ax0(box.matrix._m.val[0]);
-                math::Vec3 ax1(box.matrix._m.val[1]);
-                math::Vec3 ax2(box.matrix._m.val[2]);
-                math::Vec3 c = box.GetCenter();
-                math::Mtx44 mtx(math::Vec4(ax0.get_x(), ax0.get_y(), ax0.get_z(), 0.0f),
-                                math::Vec4(ax1.get_x(), ax1.get_y(), ax1.get_z(), 0.0f),
-                                math::Vec4(ax2.get_x(), ax2.get_y(), ax2.get_z(), 0.0f),
-                                math::Vec4(c.get_x(), c.get_y(), c.get_z(), 1.0f));
-                mtx.Inverse();
-                math::Vec3 local = mtx.TransformCoord(chr->m_Position);
-                return local.get_x() < 0.0f;
+                return IsNegativeX(box.matrix._m, box.GetCenter(), chr->m_Position);
             }
         }
     }
@@ -85,13 +112,16 @@ bool Check_CrossObjCenterX::check(Obj* obj, chr::Chr* chr) {
         return false;
     }
     KeepContactChr(obj, point);
-    std::string locator(obj->m_Locate);
-    bool negative = IsOnNegativeSide(locator, point);
+    bool negative = IsOnNegativeSide(obj->m_Locate, chr);
     if (param->m_Left && param->m_Right == !negative) {
         param->m_Side = 1;
     }
     param->m_Left = true;
-    param->m_Right = negative;
+    if (negative) {
+        param->m_Right = true;
+    } else {
+        param->m_Right = false;
+    }
     return param->m_Side != 0;
 }
 

@@ -143,10 +143,10 @@ static_assert(sizeof(TileConstants) == 0xa0, "TileConstants layout");
 
 // 0x710037a6a0
 TileBasedObj::TileBasedObj(Manager& manager) : RenderObj(manager) {
-    m_Shaders[0].initialize("lighting", 8, "tile_based");
-    m_Shaders[1].initialize("lighting", 8, "tile_based_after_reflection");
-    m_Shaders[2].initialize("lighting", 8, "tile_based_darkflame");
-    m_Shaders[3].initialize("lighting", 8, "tile_based_darkflame_after_reflection");
+    m_Shader.initialize("lighting", 8, "tile_based");
+    m_AfterReflectionShader.initialize("lighting", 8, "tile_based_after_reflection");
+    m_DarkFlameShader.initialize("lighting", 8, "tile_based_darkflame");
+    m_DarkFlameAfterReflectionShader.initialize("lighting", 8, "tile_based_darkflame_after_reflection");
 
     GpuMemory* memory = m_Manager->m_BufferMemory;
     m_LightBuffer.initialize(memory, sizeof(TileConstants));
@@ -172,14 +172,16 @@ TileBasedObj::TileBasedObj(Manager& manager) : RenderObj(manager) {
     m_LightIndexBuffer.fill<OutLightIndices>(
         [](OutLightIndices* indices) { std::memset(indices, 0xff, LIGHT_INDEX_BYTES); });
 
-    // The per-frame state and the dark flame's defaults (no colour, no weights, full
+    // The per-frame state, then the dark flame's defaults (no colour, no weights, full
     // brightness); the third weight of each channel is never read and stays unset.
+    m_DrawsDepthFirst = false;
+    m_UsesTextureBasedLight = false;
+    m_HasReflection = false;
+    m_HasReflectionLight = false;
+    m_AppliesCaustics = false;
+    m_SkipsDraw = false;
+    m_HasAsymmetricFrustum = false;
     m_UsesLightPrimitive = true;
-    m_PrimitiveFlags[0] = true;
-    m_PrimitiveFlags[1] = false;
-    for (s32 i = 0; i < 3; i++) {
-        m_DarkFlameHSV[i] = 0.0f;
-    }
     for (s32 i = 0; i < 3; i++) {
         m_DarkFlameRGB[i] = 0.0f;
     }
@@ -195,17 +197,15 @@ TileBasedObj::TileBasedObj(Manager& manager) : RenderObj(manager) {
     m_WeightG[1] = 0;
     m_WeightB[0] = 0;
     m_WeightB[1] = 0;
-    m_DrawsDepthFirst = false;
-    m_UsesTextureBasedLight = false;
-    m_HasReflection = false;
-    m_HasReflectionLight = false;
-    m_AppliesCaustics = false;
-    m_SkipsDraw = false;
-    m_HasAsymmetricFrustum = false;
     m_BrightRGB[0] = 1.0f;
     m_BrightRGB[1] = 1.0f;
     m_BrightRGB[2] = 1.0f;
     m_BrightIntensity = 1.0f;
+    m_PrimitiveFlag0 = true;
+    m_PrimitiveFlag1 = false;
+    for (s32 i = 0; i < 3; i++) {
+        m_DarkFlameHSV[i] = 0.0f;
+    }
 
     m_CausticsSampler.initialize([](nn::gfx::SamplerInfo& info) {
         info.SetAddressU(nn::gfx::TextureAddressMode_Repeat);
@@ -217,6 +217,7 @@ TileBasedObj::TileBasedObj(Manager& manager) : RenderObj(manager) {
 }
 
 void TileBasedObj::_initializeLightPrimitive() {
+    nn::gfx::Device* device = &m_Manager->m_Device;
     m_PrimitiveCount = 0;
     m_Primitives.reset(new nn::gfx::util::ConeShape(nn::gfx::util::PrimitiveShapeFormat_Pos,
                                                     nn::gfx::PrimitiveTopology_TriangleList, 16));
@@ -230,11 +231,10 @@ void TileBasedObj::_initializeLightPrimitive() {
         100, 57, ImageFormat_R32_Uint, nullptr,
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint); });
 
-    nn::gfx::Device* device = &g_Manager->m_Device;
     {
         nn::gfx::BufferInfo bufferInfo = {};
         bufferInfo.SetDefault();
-        size_t size = m_Primitives->GetVertexBufferSize();
+        u32 size = m_Primitives->GetVertexBufferSize();
         bufferInfo.SetSize(size);
         bufferInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_VertexBuffer);
         size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, bufferInfo);
@@ -244,7 +244,7 @@ void TileBasedObj::_initializeLightPrimitive() {
     {
         nn::gfx::BufferInfo bufferInfo = {};
         bufferInfo.SetDefault();
-        size_t size = m_Primitives->GetIndexBufferSize();
+        u32 size = m_Primitives->GetIndexBufferSize();
         bufferInfo.SetSize(size);
         bufferInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_IndexBuffer);
         size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, bufferInfo);
@@ -288,13 +288,13 @@ void TileBasedObj::_initializeLightPrimitive() {
         rasterizerInfo.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
         rasterizerInfo.SetDepthClipEnabled(false);
         rasterizerInfo.SetScissorEnabled(true);
-        m_Rasterizer.Initialize(device, rasterizerInfo);
+        m_Rasterizer.Initialize(&g_Manager->m_Device, rasterizerInfo);
     }
 }
 
 void TileBasedObj::_initializeAfterReflection() {
-    nn::gfx::Device* device = &g_Manager->m_Device;
-    util::InitializeBlendState(&m_PrimitiveBlend, 0, 1, 0xf, false, &m_Finalizer);
+    // FAKE: the state is built inside the right operand, so the finalizer's address is taken after it.
+    m_Finalizer += (util::InitializeBlendState(&m_PrimitiveBlend, 0, 1, 0xf, false), &m_PrimitiveBlend);
     util::InitializeDepthStencilState(
         &m_PrimitiveDepthStencil,
         [](nn::gfx::DepthStencilStateInfo& info) {
@@ -314,6 +314,7 @@ void TileBasedObj::_initializeAfterReflection() {
         },
         &m_Finalizer);
     {
+        nn::gfx::RasterizerState* rasterizer = &m_PrimitiveRasterizer;
         nn::gfx::RasterizerStateInfo rasterizerInfo = {};
         rasterizerInfo.SetDefault();
         rasterizerInfo.SetFillMode(nn::gfx::FillMode_Solid);
@@ -321,8 +322,8 @@ void TileBasedObj::_initializeAfterReflection() {
         rasterizerInfo.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
         rasterizerInfo.SetDepthClipEnabled(false);
         rasterizerInfo.SetScissorEnabled(true);
-        m_PrimitiveRasterizer.Initialize(device, rasterizerInfo);
-        m_Finalizer += &m_PrimitiveRasterizer;
+        rasterizer->Initialize(&g_Manager->m_Device, rasterizerInfo);
+        m_Finalizer += rasterizer;
     }
     m_PointSampler.initialize(
         [](nn::gfx::SamplerInfo& info) {
@@ -765,16 +766,16 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
             nn::gfx::GpuAddress idxAddr;
             m_IndexBuffer.GetGpuAddress(&idxAddr);
 
-            if (m_PrimitiveFlags[0]) {
+            if (m_PrimitiveFlag0) {
                 pfnc_nvnCommandBufferSetConservativeRasterEnable(buffer.currentNvn(), 1);
-                if (!m_PrimitiveFlags[1]) {
+                if (!m_PrimitiveFlag1) {
                     pfnc_nvnCommandBufferSetConservativeRasterDilate(buffer.currentNvn(), 0.1f);
-                    m_PrimitiveFlags[1] = true;
+                    m_PrimitiveFlag1 = true;
                 }
             }
             buffer.current().DrawIndexed(m_Primitives->GetPrimitiveTopology(), m_Primitives->GetIndexFormat(),
                                          idxAddr, m_Primitives->GetIndexCount(), 0, m_PrimitiveCount, 0);
-            if (m_PrimitiveFlags[0]) {
+            if (m_PrimitiveFlag0) {
                 pfnc_nvnCommandBufferSetConservativeRasterEnable(buffer.currentNvn(), 0);
             }
         }
@@ -853,7 +854,7 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
                 {"apply_back_shading", 18, applyBackShading},
                 {"", 0, 0},
             };
-            shader = &m_Shaders[0].select(options, 11);
+            shader = &m_Shader.select(options, 11);
         } else {
             const ShaderSelector::OptionValue options[6] = {
                 {"use_light_primitive", 19, useLightPrim},
@@ -863,7 +864,7 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
                 {"apply_back_shading", 18, applyBackShading},
                 {"darkflame_with_point_light", 26, static_cast<s32>(darkflameWithPoint)},
             };
-            shader = &m_Shaders[2].select(options, 6);
+            shader = &m_DarkFlameShader.select(options, 6);
         }
     } else {
         if (!useDarkFlame) {
@@ -875,7 +876,7 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
                 {"apply_diffuse_ambient", 21, applyDiffuseAmbient},
                 {"apply_back_shading", 18, applyBackShading},
             };
-            shader = &m_Shaders[1].select(options, 6);
+            shader = &m_AfterReflectionShader.select(options, 6);
         } else {
             const ShaderSelector::OptionValue options[5] = {
                 {"point_light_type", 16, pointLightType},
@@ -884,7 +885,7 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
                 {"apply_back_shading", 18, applyBackShading},
                 {"darkflame_with_point_light", 26, static_cast<s32>(darkflameWithPoint)},
             };
-            shader = &m_Shaders[3].select(options, 5);
+            shader = &m_DarkFlameAfterReflectionShader.select(options, 5);
         }
     }
 

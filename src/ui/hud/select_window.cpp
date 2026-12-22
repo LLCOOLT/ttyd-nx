@@ -846,7 +846,7 @@ __attribute__((always_inline)) inline void SettingVibeApplyLevel(s32 level) {
     s32 index = level + 2;
     // FAKE: main does not know that the index is 0 to 3 here and keeps setStrength's index test.
     FAKE_VALUE(index);
-    hid::g_Manager->m_JoyVibration->setStrength(index - 2);
+    hid::JoyVibration::setStrengthIndex(hid::g_Manager->m_JoyVibration, index);
     SetGaugeFrame(g_WinModel.m_SettingVibe, static_cast<f32>(index));
 }
 
@@ -1567,14 +1567,11 @@ s32 winLogListCursorDown(s32 cursor, s32 count, bool wrap) {
 // Opens the sort window over the badge (`list` 0) or recipe (1) list (0x710099f660).
 // 0x710099f660
 void winLogListSortOpen(WinWork* wp, s32 list) {
-    WinItemList* items;
     s32 kind;
     if (list == 0) {
         kind = 4;
-        items = &wp->logBadgeList;
     } else if (list == 1) {
         kind = 5;
-        items = &wp->logFoodList;
     } else {
         return;
     }
@@ -1650,7 +1647,7 @@ bool IsCompleteCooking() {
 // Selects unit `row` of the log list (`list` 0 badges, 1 recipes), whose selected unit was
 // `*selected`.
 inline void LogListSelectUnit(s32 list, u32 row) {
-    s32& selected = list == 0 ? g_WinWork.logBadgeList.selected : g_WinWork.logFoodList.selected;
+    s32& selected = list == 0 ? g_WinWork.logBadgeView.selected : g_WinWork.logFoodView.selected;
     u32 prev = static_cast<u32>(selected);
     if (row >= WIN_LOG_LIST_UNIT_COUNT) {
         if (!(prev >= WIN_LOG_LIST_UNIT_COUNT)) {
@@ -1669,78 +1666,72 @@ inline void LogListSelectUnit(s32 list, u32 row) {
 void winLogBadgeListOpen(WinWork* wp) {
     wp->logState = 4;
     winLogListPreviewSet(wp, 0, 7);
-    LogListSelectUnit(0, wp->logBadgeList.cursor - wp->logBadgeList.top * 7 + 7);
-    winLogListPreviewShow(wp, wp->logBadgeList.ids[wp->logBadgeList.cursor]);
-    // FAKE: keeps the `ids[cursor]` address off the list's shared base (docs/FAKES.md).
-    asm("" : "+r"(wp));
-    winLogListUnitsUpdate(wp, 0, wp->logBadgeList.top, 7);
-    winLogListScrollBar(wp, wp->logBadgeList.topPrev, (wp->logBadgeList.count - 1) / 7 + 1, 3);
+    LogListSelectUnit(0, wp->logBadgeView.cursor - wp->logBadgeView.top * 7 + 7);
+    winLogListPreviewShow(wp, wp->logBadgeIds[wp->logBadgeView.cursor]);
+    winLogListUnitsUpdate(wp, 0, wp->logBadgeView.top, 7);
+    winLogListScrollBar(wp, wp->logBadgeView.topPrev, (wp->logBadgeCount - 1) / 7 + 1, 3);
 }
 
 // 0x71009a0260
 void winLogFoodListOpen(WinWork* wp) {
     wp->logState = 6;
     winLogListPreviewSet(wp, 1, 7);
-    LogListSelectUnit(1, wp->logFoodList.cursor - wp->logFoodList.top * 7 + 7);
-    winLogListPreviewShow(wp, wp->logFoodList.ids[wp->logFoodList.cursor]);
-    // FAKE: keeps the `ids[cursor]` address off the list's shared base (docs/FAKES.md).
-    asm("" : "+r"(wp));
-    winLogListUnitsUpdate(wp, 1, wp->logFoodList.top, 7);
-    winLogListScrollBar(wp, wp->logFoodList.topPrev, (wp->logFoodList.count - 1) / 7 + 1, 3);
+    LogListSelectUnit(1, wp->logFoodView.cursor - wp->logFoodView.top * 7 + 7);
+    winLogListPreviewShow(wp, wp->logFoodIds[wp->logFoodView.cursor]);
+    winLogListUnitsUpdate(wp, 1, wp->logFoodView.top, 7);
+    winLogListScrollBar(wp, wp->logFoodView.topPrev, (wp->logFoodCount - 1) / 7 + 1, 3);
 }
 
 // 0x71009a1240
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from winLogListUpdate.
 __attribute__((noinline)) void winLogBadgeListUpdate(WinWork* wp) {
-    winLogListUnitsUpdate(wp, 0, wp->logBadgeList.top, 7);
-    winLogListScrollBar(wp, wp->logBadgeList.top, (wp->logBadgeList.count - 1) / 7 + 1, 3);
+    winLogListUnitsUpdate(wp, 0, wp->logBadgeView.top, 7);
+    winLogListScrollBar(wp, wp->logBadgeView.top, (wp->logBadgeCount - 1) / 7 + 1, 3);
 }
 
 // 0x71009a12a0
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from winLogListUpdate.
 __attribute__((noinline)) void winLogFoodListUpdate(WinWork* wp) {
-    winLogListUnitsUpdate(wp, 1, wp->logFoodList.top, 7);
-    winLogListScrollBar(wp, wp->logFoodList.top, (wp->logFoodList.count - 1) / 7 + 1, 3);
-}
-
-// Sorts a log list by `compare` (qqsort's pointer sort, inlined).
-inline void SortLogList(WinItemList& list, QQSortCompare compare) {
-    qqsort(list.ids, list.count, sizeof(list.ids[0]), compare);
+    winLogListUnitsUpdate(wp, 1, wp->logFoodView.top, 7);
+    winLogListScrollBar(wp, wp->logFoodView.top, (wp->logFoodCount - 1) / 7 + 1, 3);
 }
 
 // 0x710099fc10
 bool winLogFoodEnabled(WinWork* wp) {
-    wp->logBadgeList.count = 0;
+    wp->logBadgeCount = 0;
     wp->sortTypes[4] = 2;
     wp->sortTypes[5] = 2;
-    wp->logFoodList.count = 0;
+    wp->logFoodCount = 0;
     bool anyRecipe = false;
     const wld::fld::item::ItemData* items = GetItemTable();
+    // The same loops as IsCompleteCooking: `last` is the index of the table's last entry; an empty table
+    // has none.
+    size_t last = -1;
+    bool more = false;
     if (items != nullptr && items[0].id != nullptr) {
-        s64 count = 1;
-        while (items[count].id != nullptr) {
-            count++;
-        }
-        for (s64 id = 0; id < count; id++) {
-            const wld::fld::item::ItemData* item = &GetItemTable()[id];
-            if (item == nullptr || item->kindOrder < 0) {
-                continue;
-            }
-            if (strcmp(item->id, "ITEM_BADGE_SUPER_EMBLEM_GOLD") == 0 && !IsItemCollected(item->id)) {
-                continue;
-            }
-            if (IsBadgeKind(item->kind)) {
-                wp->logBadgeList.ids[wp->logBadgeList.count++] = static_cast<s16>(id);
-            } else if (item->kind == ITEM_KIND_RECIPE) {
-                anyRecipe |= IsItemCollected(item->id);
-                wp->logFoodList.ids[wp->logFoodList.count++] = static_cast<s16>(id);
-            }
-        }
+        do {
+            last++;
+        } while (items[last + 1].id != nullptr);
+        more = true;
     }
-    SortLogList(wp->logBadgeList, winCompKindItem);
-    SortLogList(wp->logFoodList, winCompKindItem2);
-    std::memset(&wp->logBadgeList.cursor, 0, 0x14);
-    std::memset(&wp->logFoodList.cursor, 0, 0x14);
+    size_t id = 0;
+    while (more) {
+        const wld::fld::item::ItemData* item = &GetItemTable()[id];
+        if (item != nullptr && item->kindOrder >= 0 &&
+            !(strcmp(item->id, "ITEM_BADGE_SUPER_EMBLEM_GOLD") == 0 && !IsItemCollected(item->id))) {
+            if (IsBadgeKind(item->kind)) {
+                wp->logBadgeIds[wp->logBadgeCount++] = static_cast<s16>(id);
+            } else if (item->kind == ITEM_KIND_RECIPE) {
+                anyRecipe = IsItemCollected(item->id) || anyRecipe;
+                wp->logFoodIds[wp->logFoodCount++] = static_cast<s16>(id);
+            }
+        }
+        more = id++ < last;
+    }
+    qqsort(wp->logBadgeIds, wp->logBadgeCount, sizeof(wp->logBadgeIds[0]), winCompKindItem);
+    qqsort(wp->logFoodIds, wp->logFoodCount, sizeof(wp->logFoodIds[0]), winCompKindItem2);
+    std::memset(&wp->logBadgeView, 0, sizeof(wp->logBadgeView));
+    std::memset(&wp->logFoodView, 0, sizeof(wp->logFoodView));
     return anyRecipe;
 }
 
@@ -2385,6 +2376,19 @@ void winLogEnemyPageStart(WinWork* wp) {
     g_Manager->m_Explain->out(1);
 }
 
+// The empty text of the enemy's information, a temporary whose string is never destroyed (a no-op
+// for a short string).
+// FAKE: raw storage instead of the string: main has no destructor for it after setLayerText,
+// unlike the two other strings of the call (docs/FAKES.md).
+class UndestroyedEmptyText {
+public:
+    UndestroyedEmptyText() { new (m_Storage) std::string(""); }
+    const std::string& text() const { return *reinterpret_cast<const std::string*>(m_Storage); }
+
+private:
+    alignas(std::string) u8 m_Storage[sizeof(std::string)];
+};
+
 // 0x710099c470
 void winLogEnemyInfoUpdate(WinWork* wp) {
     const WinMonosiriEntry* entry = wp->logEnemies.at(wp->logEnemyCursor);
@@ -2400,7 +2404,7 @@ void winLogEnemyInfoUpdate(WinWork* wp) {
     }
     const wld::btl::data::UNITDATA* unitData = (*found)->m_Data;
 
-    char gswf[0x40];
+    char gswf[0x80];
     sprintf(gswf, "GSWF_BTL_MONOSIRI_UNITKIND_ENEMY_%s", entry->kind);
     Layer* layer = &g_WinModel.m_LogListEnemy;
     if (!pouch::g_Switch->getGswf(gswf)) {
@@ -2417,64 +2421,74 @@ void winLogEnemyInfoUpdate(WinWork* wp) {
 
     char unitName[0x40];
     sprintf(unitName, "btl_un_%s", unitData->m_UnitName);
+    // FAKE: CompareNo never reads its object and main passes none (docs/FAKES.md).
+    const pouch::GswEvent* gswEvent;
     bool isRampell = std::strcmp(entry->kind, "RAMPELL") == 0 &&
-                     static_cast<u32>(pouch::GswEvent().CompareNo(as::string("STG4_14").c_str())) < 2;
-    const char* nameLabel = isRampell ? "btl_un_rampell" : unitName;
+                     static_cast<u32>(gswEvent->CompareNo(as::string("STG4_14").c_str())) < 2;
     setLayerText(layer, std::string("Lct_Status/Txt_EnemyName"), std::string("MainMenuLog_List_Enemy07"),
-                 std::string(nameLabel));
+                 std::string(isRampell ? "btl_un_rampell" : unitName));
     setLayerText(layer, std::string("Lct_Status/Txt_EnemyName_Sdw"), std::string("MainMenuLog_List_Enemy07"),
-                 std::string(nameLabel));
+                 std::string(isRampell ? "btl_un_rampell" : unitName));
 
     std::string key = "UNITKIND_ENEMY_" + std::string(entry->kind);
     const MonosiriData* etc = GetMonosiriData(key.c_str());
-    const char* placeFmt =
-        (etc != nullptr && etc->placeEtc) ? "MainMenuLog_List_Enemy09_etc" : "MainMenuLog_List_Enemy09";
-    const MonosiriData* mono = GetMonosiriData(key.c_str());
-    const char* placeName = nullptr;
-    if (mono != nullptr && mono->placeFixed) {
+    const char* placeFmt;
+    if (etc != nullptr && etc->placeEtc) {
+        placeFmt = "MainMenuLog_List_Enemy09_etc";
+    } else {
+        placeFmt = "MainMenuLog_List_Enemy09";
+    }
+    const char* keyStr = key.c_str();
+    const MonosiriData* mono = GetMonosiriData(keyStr);
+    const char* placeName;
+    if (mono != nullptr &&
+        (mono->placeFixed || (mono->place != nullptr && std::strcmp(mono->place, "menu_monosiri_nara") == 0))) {
         placeName = mono->place;
-    } else if (mono == nullptr || (mono->place != nullptr && std::strcmp(mono->place, "menu_monosiri_nara") != 0)) {
-        s32 placeIdx = GetMonosiriPlaceIndex(key.c_str());
+    } else {
+        s32 placeIdx = GetMonosiriPlaceIndex(keyStr);
         if (placeIdx != 0) {
             placeName = g_MonosiriPlaces[placeIdx].label;
-        } else if (mono == nullptr || mono->place == nullptr) {
-            placeName = "menu_monosiri_nara";
         } else {
-            placeName = mono->place;
+            // FAKE: main tests the data again after the place index; without the opaque value the null
+            // path is jump-threaded through a second GetMonosiriPlaceIndex call (docs/FAKES.md).
+            FAKE_VALUE(mono);
+            if (mono != nullptr && mono->place != nullptr) {
+                placeName = mono->place;
+            } else {
+                placeName = "menu_monosiri_nara";
+            }
         }
-    } else {
-        placeName = mono->place;
     }
     setLayerText(layer, std::string("Lct_Status/Txt_EnemyPlace_Num"), std::string(placeFmt),
                  std::string(placeName));
     setLayerText(layer, std::string("Txt_Enemy_Info"), std::string(static_cast<const char*>(entry->logEntry)),
-                 std::string(""));
+                 UndestroyedEmptyText().text());
 
-    if (unitData->m_MaxHp == 0x378) {
-        setLayerText(layer, std::string("Lct_Status/Txt_HP_Num"), std::string("MainMenuLog_List_Enemy17"));
-    } else if (unitData->m_MaxHp == 0x3e7) {
+    if (unitData->m_MaxHp == 0x3e7) {
         setLayerText(layer, std::string("Lct_Status/Txt_HP_Num"), std::string("MainMenuLog_List_Enemy16"));
+    } else if (unitData->m_MaxHp == 0x378) {
+        setLayerText(layer, std::string("Lct_Status/Txt_HP_Num"), std::string("MainMenuLog_List_Enemy17"));
     } else {
         setLayerText(layer, std::string("Lct_Status/Txt_HP_Num"), std::string("MainMenuLog_List_Enemy05"),
                      unitData->m_MaxHp);
     }
 
-    s32 atk = *reinterpret_cast<const s32*>(entry->pad_4);
-    if (atk == 0x378) {
-        setLayerText(layer, std::string("Lct_Status/Txt_Attack_Num"), std::string("MainMenuLog_List_Enemy17"));
-    } else if (atk == 0x3e7) {
+    if (*reinterpret_cast<const s32*>(entry->pad_4) == 0x3e7) {
         setLayerText(layer, std::string("Lct_Status/Txt_Attack_Num"), std::string("MainMenuLog_List_Enemy16"));
+    } else if (*reinterpret_cast<const s32*>(entry->pad_4) == 0x378) {
+        setLayerText(layer, std::string("Lct_Status/Txt_Attack_Num"), std::string("MainMenuLog_List_Enemy17"));
     } else {
-        setLayerText(layer, std::string("Lct_Status/Txt_Attack_Num"), std::string("MainMenuLog_List_Enemy05"), atk);
+        setLayerText(layer, std::string("Lct_Status/Txt_Attack_Num"), std::string("MainMenuLog_List_Enemy05"),
+                     *reinterpret_cast<const s32*>(entry->pad_4));
     }
 
-    s32 def = *reinterpret_cast<const s32*>(entry->pad_4 + 4);
-    if (def == 0x378) {
-        setLayerText(layer, std::string("Lct_Status/Txt_Defense_Num"), std::string("MainMenuLog_List_Enemy17"));
-    } else if (def == 0x3e7) {
+    if (*reinterpret_cast<const s32*>(entry->pad_4 + 4) == 0x3e7) {
         setLayerText(layer, std::string("Lct_Status/Txt_Defense_Num"), std::string("MainMenuLog_List_Enemy16"));
+    } else if (*reinterpret_cast<const s32*>(entry->pad_4 + 4) == 0x378) {
+        setLayerText(layer, std::string("Lct_Status/Txt_Defense_Num"), std::string("MainMenuLog_List_Enemy17"));
     } else {
-        setLayerText(layer, std::string("Lct_Status/Txt_Defense_Num"), std::string("MainMenuLog_List_Enemy05"), def);
+        setLayerText(layer, std::string("Lct_Status/Txt_Defense_Num"), std::string("MainMenuLog_List_Enemy05"),
+                     *reinterpret_cast<const s32*>(entry->pad_4 + 4));
     }
 
     winLogEnemyThumbSet(wp, entry->no);
@@ -2736,8 +2750,9 @@ static void LogWindowOut() {
 }
 
 // The keys of the badge (`list` 0) or recipe (1) log list.
-inline __attribute__((always_inline)) s32 LogListMain(WinWork* wp, WinItemList& items, s32 list) {
-    s32 prev = items.cursor;
+inline __attribute__((always_inline)) s32 LogListMain(WinWork* wp, const s32& count, WinListView& view, const s16* ids,
+                                                        s32 list) {
+    s32 prev = view.cursor;
     u32 trigger = wp->trigger;
     if ((trigger & WIN_KEY_B) != 0) {
         g_WinWork.flags |= WIN_CLOSING;
@@ -2756,30 +2771,30 @@ inline __attribute__((always_inline)) s32 LogListMain(WinWork* wp, WinItemList& 
     } else {
         u32 stick = wp->stickRepeat;
         if ((stick & WIN_KEY_STICK_RIGHT) != 0) {
-            items.cursor = LogListCursorRight(prev, items.count, (wp->repeat & WIN_KEY_STICK_RIGHT) != 0);
+            view.cursor = LogListCursorRight(prev, count, (wp->repeat & WIN_KEY_STICK_RIGHT) != 0);
         } else if ((stick & WIN_KEY_STICK_LEFT) != 0) {
-            items.cursor = LogListCursorLeft(prev, items.count, (wp->repeat & WIN_KEY_STICK_LEFT) != 0);
+            view.cursor = LogListCursorLeft(prev, count, (wp->repeat & WIN_KEY_STICK_LEFT) != 0);
         } else if ((stick & WIN_KEY_STICK_UP) != 0) {
-            items.cursor = LogListCursorUp(prev, items.count, (wp->repeat & WIN_KEY_STICK_UP) != 0);
+            view.cursor = LogListCursorUp(prev, count, (wp->repeat & WIN_KEY_STICK_UP) != 0);
         } else if ((stick & WIN_KEY_STICK_DOWN) != 0) {
-            items.cursor = winLogListCursorDown(prev, items.count, (wp->repeat & WIN_KEY_STICK_DOWN) != 0);
+            view.cursor = winLogListCursorDown(prev, count, (wp->repeat & WIN_KEY_STICK_DOWN) != 0);
         } else if ((trigger & WIN_KEY_X) != 0) {
             winLogListSortOpen(wp, list);
         }
     }
-    if (items.cursor != prev) {
-        winLogListPreviewShow(wp, items.ids[items.cursor]);
-        s32 now = items.cursor;
-        bool jump = std::abs(items.top - items.topPrev) > 1;
-        u32 row = now - items.top * 7 + 7;
+    if (view.cursor != prev) {
+        winLogListPreviewShow(wp, ids[view.cursor]);
+        s32 now = view.cursor;
+        bool jump = std::abs(view.top - view.topPrev) > 1;
+        u32 row = now - view.top * 7 + 7;
         if (jump) {
             row = 0xffffffffu;
         }
         LogListSelectUnit(list, row);
     }
     // The first row shown follows the cursor, three rows at a time.
-    s32 cursor = items.cursor;
-    s32 top = items.topPrev;
+    s32 cursor = view.cursor;
+    s32 top = view.topPrev;
     // Main tests the scroll up first and skips the scroll down after it.
     if (top * 7 > cursor) {
         do {
@@ -2790,7 +2805,7 @@ inline __attribute__((always_inline)) s32 LogListMain(WinWork* wp, WinItemList& 
             top++;
         } while (top * 7 + 21 <= cursor);
     }
-    items.topPrev = top;
+    view.topPrev = top;
     s32 row = cursor - top * 7 + 7;
     // The finger points at the unit, placed by the list's rows.
     Layer& page = g_WinModel.m_LogList;
@@ -2816,10 +2831,14 @@ inline __attribute__((always_inline)) s32 LogListMain(WinWork* wp, WinItemList& 
 }
 
 // 0x71009a03a0
-s32 winLogBadgeListMain(WinWork* wp) { return LogListMain(wp, wp->logBadgeList, 0); }
+s32 winLogBadgeListMain(WinWork* wp) {
+    return LogListMain(wp, wp->logBadgeCount, wp->logBadgeView, wp->logBadgeIds, 0);
+}
 
 // 0x71009a0af0
-s32 winLogFoodListMain(WinWork* wp) { return LogListMain(wp, wp->logFoodList, 1); }
+s32 winLogFoodListMain(WinWork* wp) {
+    return LogListMain(wp, wp->logFoodCount, wp->logFoodView, wp->logFoodIds, 1);
+}
 
 PuniCounter::PuniCounter(Manager* manager) : Item(manager) {
     m_Node = g_SceneNodes->addNode("Info_Puni");
@@ -3462,6 +3481,17 @@ std::string SelectWindow::getAnimName(const char* name) {
     return std::string(data[index].animPrefix) + std::string(name);
 }
 
+// Declared in ui/hud/select_window.h.
+void ResetSelectWork(SelectWork* work) {
+    work->flags = 0;
+    work->kind.type = SELECT_VALUE_INT;
+    work->kind.value.i = 0;
+    std::memset(&work->closeRequests, 0, 0x990);
+    work->basePos = work->rowPos = math::Vec3Static::Zero();
+    work->rowHeight = 0.0f;
+    work->hasLayout = false;
+}
+
 // 0x71009a5dfc
 SelectWindow::SelectWindow(Manager* manager)
     : Item(manager),
@@ -3474,14 +3504,7 @@ SelectWindow::SelectWindow(Manager* manager)
       m_ShowLine(0),
       m_Arg(-1),
       m_BuildStep(0) {
-    // The work starts empty, its kind the integer 0.
-    m_WorkData.flags = 0;
-    m_WorkData.kind.type = SELECT_VALUE_INT;
-    m_WorkData.kind.value.i = 0;
-    std::memset(&m_WorkData.closeRequests, 0, 0x990);
-    m_WorkData.basePos = m_WorkData.rowPos = math::Vec3Static::Zero();
-    m_WorkData.rowHeight = 0.0f;
-    m_WorkData.hasLayout = false;
+    ResetSelectWork(&m_WorkData);
     m_WorkData.allowCancel = false;
     m_Node = g_SceneNodes->addNode("SelectWindow");
     build();

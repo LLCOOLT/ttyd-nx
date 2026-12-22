@@ -1863,7 +1863,6 @@ direct _ZN11util_native23IntplGetValueCompatibleEv
 direct _ZN3mri20g_PuniDispInfoFreezeE
 direct _ZN3mri15g_PuniGroupNameE
 direct _ZN6yuu_036g_RaceE
-direct _ZN6gon_0310g_SenkaronE
 direct _ZN6las_0510g_SenkaronE
 direct _ZN6muj_0012g_ActionModeE
 direct _ZN6muj_0011g_Dai3AnimeE
@@ -2081,8 +2080,6 @@ extern _ZNK11CBShapeData9CountObbsEv
 direct _ZN6hei_1014g_ChorobonWorkE
 # The crowd hooks of rsh_05, defined in its file (not decompiled yet).
 # The crowd hooks of rsh_06, defined in its file (not decompiled yet).
-# The crowd hooks of usu_00, defined in its file (not decompiled yet).
-direct _ZN6usu_0010g_SoldiersE
 direct _ZN6rsh_0012g_MoamoaWorkE
 extern _ZNK15CCollisionScene12GetShapeNameERKNS_8ShapeRefE
 # DepthShadowObj::_drawCommon: main drops its unused last bool argument (callers pass no w4).
@@ -2219,7 +2216,6 @@ direct _ZN3wld3fld5cases9g_ManagerE
 direct _ZN3wld3fld6sentai4puni9g_ManagerE
 direct _ZN4font18c_StyleFontAliasesE
 direct _ZN6bom_0113g_ScriptNodesE
-direct _ZN6gon_038g_KaronsE
 direct _ZN6jin_0010g_MoveTimeE
 direct _ZN6jin_0011g_UsedSlotsE
 direct _ZN6jin_0012g_FollowRateE

@@ -218,9 +218,10 @@ class GlowFilter : public ScreenSpaceObj, private UtilMixin {
 public:
     // The constant buffer of the glow shader (only the values the constructor writes are mapped).
     struct Params {
-        Params() : m_Values{3.5f, 1.0f, 3.5f, 1.0f, 0.2f, 1.0f} {}
+        Params() : m_Threshold{3.5f, 1.0f, 3.5f, 1.0f}, m_Blend{0.2f, 1.0f} {}
 
-        f32 m_Values[6];  // 0x00
+        nn::util::Float4 m_Threshold;  // 0x00: as gfx::post::Bloom's; calc writes the power (y)
+        nn::util::Float2 m_Blend;      // 0x10: the blend factor, 1
         u8 pad_18[0x28 - 0x18];
     };
     // The constant buffer of one blur pass: a 9-tap Gaussian (the outer weights first, the
@@ -251,8 +252,8 @@ public:
     UniformBuffer m_ParamBuffer;                 // 0x6f0: Params
     // BlurParams of each size, horizontal then vertical.
     std::array<std::array<UniformBuffer, 2>, 4> m_BlurBuffers;  // 0x790
-    ColorBuffer* m_HdrBuffer = nullptr;          // 0xc90: "full_r11g11b10"
-    ColorBuffer* m_LdrBuffer = nullptr;          // 0xc98: "full_r8g8b8a8"
+    ColorBuffer* m_HdrBuffer;                    // 0xc90: "full_r11g11b10"
+    ColorBuffer* m_LdrBuffer;                    // 0xc98: "full_r8g8b8a8"
     util::Sampler m_LinearSampler;               // 0xca0
     util::TextureSet m_BlurTargets[4];           // 0xd20: 800x450 down to 100x56
     util::TextureSet m_BlurWorkTargets[4];       // 0xf80: the same sizes

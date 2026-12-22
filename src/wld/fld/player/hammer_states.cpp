@@ -423,101 +423,120 @@ void Player::updateHammerDir(f32* angle, bool start) {
         f32 stickAngle;
     };
     HammerDir* out = reinterpret_cast<HammerDir*>(angle);
-    bool usePrevStick = m_SystemCtrl->hammerPrevStick || g_Manager->m_DebugInfo.m_HammerPrevStick;
-    bool hammerTurn = g_Manager->m_DebugInfo.m_HammerTurn;
-    bool hammerSide = g_Manager->m_DebugInfo.m_HammerSide;
+    Manager* mgr = g_Manager;
+    bool usePrevStick = m_SystemCtrl->hammerPrevStick || mgr->m_DebugInfo.m_HammerPrevStick;
+    bool hammerTurn = mgr->m_DebugInfo.m_HammerTurn;
+    bool hammerSide = mgr->m_DebugInfo.m_HammerSide;
     bool front = m_Direction.isFrontFace();
-    f32 camAngle = m_ModelLoads.m_Model->getCamAngle();
-    f32 dirAngle = m_Direction.m_TargetAngle;
-    f32 faceAngle = WrapAngle(camAngle + (dirAngle < 360.0f ? dirAngle : 720.0f - dirAngle));
-    bool stickOn = usePrevStick ? m_SystemCtrl->stickOnPrev : ((getKey().keys.hold & KEY_WALK) != 0);
     f32 stopTime = m_SystemCtrl->stopTime;
     f32 stickAngle = m_SystemCtrl->stickAngle;
+    f32 camAngle = m_ModelLoads.m_Model->getCamAngle();
+    f32 dirAngle = m_Direction.m_TargetAngle;
+    if (dirAngle >= 360.0f) {
+        dirAngle = 720.0f - dirAngle;
+    }
+    f32 faceAngle = WrapAngle(camAngle + dirAngle);
+    f32 relAngle = 0.0f;
+    bool stickOn = (getKey().keys.hold & KEY_WALK) != 0;
+    if (usePrevStick) {
+        stickOn = m_SystemCtrl->stickOnPrev;
+    }
     bool hasStopTime = stopTime > 0.0f;
-    bool raw = hasStopTime && !stickOn;
+    bool raw = !stickOn && hasStopTime;
+    s32 input = hasStopTime || stickOn;
+    FAKE_VALUE(input);  // FAKE: main keeps the word and tests it with cbnz
     f32 movePower = raw ? 0.0f : stopTime;
     f32 moveAngle = getMoveStickAngle(raw);
-
-    if (moveAngle < 0.0f || (!hasStopTime && !stickOn)) {
-        if (!m_LockHammerDir) {
-            out->changed = false;
-            f32 finalAngle = faceAngle;
-            if (hammerTurn && start && !front) {
-                f32 cam = m_ModelLoads.m_Model->getCamAngle();
-                f32 diff = WrapAngle(finalAngle - cam) + 0.0f;
-                finalAngle += (diff < 180.0f) ? -g_Manager->m_HammerTurnStep : g_Manager->m_HammerTurnStep;
-            }
-            out->angle = finalAngle;
-            out->stickPower = movePower;
-            out->stickAngle = stickAngle;
-            return;
-        }
-        raw = true;
-        movePower = 0.0f;
-        out->changed = true;
-    } else if (m_LockHammerDir) {
-        raw = true;
-        movePower = 0.0f;
-        out->changed = true;
-    } else {
-        out->changed = false;
-    }
-
-    f32 relAngle = 0.0f;
     f32 finalAngle;
 
-    f32 targetStick = m_LockHammerDir ? m_HammerDir : moveAngle;
-    f32 cam2 = m_ModelLoads.m_Model->getCamAngle();
-    f32 srcAngle = (!raw && usePrevStick) ? m_SystemCtrl->stickAnglePrev : targetStick;
-    relAngle = WrapAngle(srcAngle - cam2) + 0.0f;
-    if (start && !m_LockHammerDir) {
-        if (front) {
-            relAngle = std::fmin(std::fmax(relAngle, 90.0f), 270.0f);
-        } else if (relAngle > 180.0f) {
-            relAngle = std::fmax(relAngle, 270.0f);
-        } else {
-            relAngle = std::fmin(relAngle, 90.0f);
+    if (moveAngle < 0.0f && !m_LockHammerDir) {
+        out->changed = false;
+        goto face;
+    }
+    if (m_LockHammerDir) {
+        raw = true;
+        movePower = 0.0f;
+    } else {
+        out->changed = false;
+        // FAKE: an even weight, not the compiler's 3/8 for a test against zero; main's registers need it.
+        if (__builtin_expect_with_probability(input == 0, 1, 0.5)) {
+            goto face;
         }
     }
+    out->changed = true;
 
-    f32 cosRel = nn::util::CosEst(nn::util::DegreeToRadian(relAngle));
-    f32 cosMargin = nn::util::CosEst(nn::util::DegreeToRadian(g_Manager->m_HammerPeraMargin));
-    f32 snapAngle;
-    bool isFrontOrBack;
-    bool clampFlag;
-    if (cosRel < -cosMargin) {
-        snapAngle = WrapAngle(cam2 + 180.0f);
-        isFrontOrBack = true;
-        clampFlag = g_Manager->m_DebugInfo.m_HammerFrontClamp;
-    } else if (cosRel > cosMargin) {
-        snapAngle = WrapAngle(cam2);
-        isFrontOrBack = true;
-        clampFlag = g_Manager->m_DebugInfo.m_HammerFrontClamp;
-    } else {
-        snapAngle = WrapAngle(cam2 + (relAngle < 180.0f ? 90.0f : 270.0f));
-        isFrontOrBack = false;
-        clampFlag = g_Manager->m_DebugInfo.m_HammerSideClamp;
-    }
-
-    if ((!hammerSide || isFrontOrBack) && !clampFlag) {
-        finalAngle = 0.0f;
-    } else {
-        f32 snapRel = WrapAngle((snapAngle + 0.0f) - cam2) + 0.0f;
-        if (!clampFlag) {
-            f32 limit = g_Manager->m_HammerTurnLimit;
-            if (relAngle <= 180.0f) {
-                if (relAngle >= snapRel + limit) {
-                    relAngle = snapRel + limit;
-                }
-            } else {
-                if (snapRel - limit >= relAngle) {
-                    relAngle = snapRel - limit;
+    {
+        if (m_LockHammerDir) {
+            stickAngle = m_HammerDir;
+            FAKE_VALUE_FP(stickAngle);  // FAKE: a branch in main, not a select
+        } else {
+            stickAngle = moveAngle;
+        }
+        f32 cam2 = m_ModelLoads.m_Model->getCamAngle();
+        f32 srcAngle = (!raw && usePrevStick) ? m_SystemCtrl->stickAnglePrev : stickAngle;
+        relAngle = WrapAngle(srcAngle - cam2) + 0.0f;
+        if (start) {
+            FAKE_BARRIER();  // FAKE: keeps the two tests apart, for main's block order
+            if (!m_LockHammerDir) {
+                if (front) {
+                    relAngle = std::fmin(std::fmax(relAngle, 90.0f), 270.0f);
+                } else if (relAngle <= 180.0f) {
+                    relAngle = std::min(relAngle, 90.0f);
+                } else {
+                    relAngle = std::max(relAngle, 270.0f);
                 }
             }
         }
-        (void)WrapAngle(relAngle - snapRel);
-        finalAngle = WrapAngle(cam2 + relAngle) + 0.0f;
+
+        f32 cosRel = nn::util::CosEst(nn::util::DegreeToRadian(relAngle));
+        f32 cosMargin = nn::util::CosEst(nn::util::DegreeToRadian(mgr->m_DebugInfo.m_HammerPeraMargin));
+        s32 side = (cosRel < -cosMargin) - (cosRel > cosMargin);
+        f32 snapAngle;
+        bool isFrontOrBack;
+        s32 clampFlag;
+        f32 base = cam2;
+        if (side >= 0) {
+            if (side == 0) {
+                snapAngle = WrapAngle(cam2 + (relAngle < 180.0f ? 90.0f : 270.0f));
+                isFrontOrBack = false;
+                clampFlag = mgr->m_DebugInfo.m_HammerSideClamp;
+                goto snapped;
+            }
+            base = cam2 + 180.0f;
+        }
+        snapAngle = WrapAngle(base);
+        isFrontOrBack = true;
+        clampFlag = mgr->m_DebugInfo.m_HammerFrontClamp;
+    snapped:
+        s32 noTurn = !hammerSide || isFrontOrBack;
+        FAKE_VALUE2(noTurn, clampFlag);  // FAKE: main compares the word with 1, before the flag's load
+        if (noTurn == 1 && !clampFlag) {
+            finalAngle = 0.0f;
+        } else {
+            f32 limit = mgr->m_DebugInfo.m_HammerTurnLimit;
+            f32 snapRel = WrapAngle((snapAngle + 0.0f) - cam2) + 0.0f;
+            if (!clampFlag) {
+                if (relAngle > 180.0f) {
+                    relAngle = std::max(snapRel - limit, relAngle);
+                } else {
+                    relAngle = std::min(limit + snapRel, relAngle);
+                }
+            }
+            (void)WrapAngle(relAngle - snapRel);
+            finalAngle = WrapAngle(cam2 + relAngle) + 0.0f;
+        }
     }
+    goto done;
+
+face:
+    finalAngle = faceAngle + relAngle;
+    if (hammerTurn && start && !front) {
+        f32 step = mgr->m_DebugInfo.m_HammerTurnStep;
+        f32 cam = m_ModelLoads.m_Model->getCamAngle();
+        f32 diff = WrapAngle(finalAngle - cam) + 0.0f;
+        finalAngle += (diff < 180.0f) ? -step : step;
+    }
+done:
     out->angle = finalAngle;
     out->stickPower = movePower;
     out->stickAngle = stickAngle;

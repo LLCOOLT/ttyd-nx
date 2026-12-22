@@ -27,6 +27,11 @@
 
 using pouch::g_PouchData;
 
+namespace as {
+// FAKE (docs/FAKES.md): ContextHandle::get, inlined only at the link (src/as/handle/handle.cpp).
+Context* GetContextAtLink(const ContextHandle& handle);
+}  // namespace as
+
 // The koopa minigame's coins and score start at zero. Defined here, away from the pouch, so link
 // time inlines it into PouchData's constructor after that unit merged its other zero stores.
 pouch::PouchData::KoopaWork::KoopaWork() : coin(0), score(0) {}
@@ -41,23 +46,22 @@ inline collision::hit::ShapeObj* GetBodyShape(wld::chr::Chr* chr) {
 // Whether the spheres of two body shapes overlap.
 inline bool IsTouching(const collision::hit::ShapeObj* a, const collision::hit::ShapeObj* b) {
     // FIXME: m_HitDistance (0xc0) is read as the shape's radius here.
+    f32 distSq = (b->m_HitPos - a->m_HitPos).LengthSquared();
     f32 radius = a->m_HitDistance + b->m_HitDistance;
-    return (b->m_HitPos - a->m_HitPos).LengthSquared() < radius * radius;
+    return distSq < radius * radius;
 }
 
-// Starts the function `decl` of the map's script in the context `name` and runs it at once.
-// `setup` gives the context the broken map object and the character it belongs to.
-template <typename Setup>
-inline void RunReaction(const std::string& name, const as::ScriptHandle& script, const char* decl, Setup setup) {
-    as::Context* context = as::g_Manager->createNamedContext(name.c_str(), script, decl, 0, 0x10, 2).get();
-    if (context == nullptr) {
-        return;
+// The characters of `chrs` that are set up and not being removed.
+template <typename T, typename List>
+inline std::list<T*> GetLiveChrs(List& chrs) {
+    std::list<T*> list;
+    for (wld::chr::Chr& chr : chrs) {
+        bool active = chr.m_ExistState != wld::chr::EXIST_STATE_REMOVED && chr.m_StateReady;
+        if (active) {
+            list.push_back(wld::chr::DynamicCast<T>(&chr));
+        }
     }
-    setup(context);
-    if (context->m_State == as::Context::STATE_RUNNING) {
-        as::g_Manager->executeContext(context, false, std::function<void(as::Context*)>(), false);
-    }
-    as::g_Manager->executeInherited();
+    return list;
 }
 
 }  // namespace
@@ -106,56 +110,42 @@ static void SetScore(u32 num) {
 
 // 0x7100a23280
 // Every NPC and item whose body touches the body of the broken map object `break_mobj` runs the
-// map script's "MobjBreakReaction_npc_<func>" or "MobjBreakReaction_item_<func>" (the function
-// "void <func>(void)") at once, with the map object and itself as the context's own.
+// map script's function "void <func>(void)" at once, in a context "MobjBreakReaction_npc_<name>" or
+// "MobjBreakReaction_item_<name>" (its own name) that holds the map object and the character.
 static void MobjBreakReaction(wld::fld::mobj::MobjHandle break_mobj, as::string func) {
     collision::hit::ShapeObj* mobjShape = GetBodyShape(break_mobj.get());
     wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
     wld::res::ResScript* res = gmap->m_ScriptRes.getAs<wld::res::ResScript>();
-    as::ScriptHandle script;
-    if (res != nullptr) {
-        script = res->m_Script;
-    }
-    const char* name = func.c_str();
+    as::ScriptHandle script = res->getScript();
     char decl[256];
-    sprintf(decl, "void %s(void)", name);
+    sprintf(decl, "void %s(void)", func.c_str());
 
-    // The NPCs and items taking part, listed straight from the managers' characters (main has no
-    // getChrList call here).
-    std::list<wld::fld::npc::Npc*> npcs;
-    for (wld::chr::Chr& chr : wld::fld::g_Manager->m_NpcManager->m_ChrList) {
-        bool active = chr.m_ExistState != wld::chr::EXIST_STATE_REMOVED && chr.m_StateReady;
-        if (active) {
-            npcs.push_back(wld::chr::DynamicCast<wld::fld::npc::Npc>(&chr));
-        }
-    }
+    std::list<wld::fld::npc::Npc*> npcs = GetLiveChrs<wld::fld::npc::Npc>(wld::fld::g_Manager->m_NpcManager->m_ChrList);
     for (wld::fld::npc::Npc* npc : npcs) {
         if (npc->m_HitShape == nullptr || !IsTouching(mobjShape, GetBodyShape(npc))) {
             continue;
         }
-        std::string reaction = std::string("MobjBreakReaction_npc_") + name;
-        RunReaction(reaction, script, decl, [&](as::Context* context) {
-            context->m_Mobj = break_mobj;
-            context->m_Npc = util::Handle<wld::fld::npc::Npc>(npc);
-        });
-    }
-
-    std::list<wld::fld::item::Item*> items;
-    for (wld::chr::Chr& chr : wld::fld::g_Manager->m_ItemManager->m_ChrList) {
-        bool active = chr.m_ExistState != wld::chr::EXIST_STATE_REMOVED && chr.m_StateReady;
-        if (active) {
-            items.push_back(wld::chr::DynamicCast<wld::fld::item::Item>(&chr));
+        std::string reaction = std::string("MobjBreakReaction_npc_") + npc->m_Name;
+        as::ContextHandle ctx = as::g_Manager->createNamedContext(reaction.c_str(), script, decl, 0, 0x10, 2);
+        if (as::GetContextAtLink(ctx) != nullptr) {
+            as::GetContextAtLink(ctx)->m_Mobj = break_mobj;
+            as::GetContextAtLink(ctx)->m_Npc = wld::fld::npc::NpcHandle(npc);
+            as::g_Manager->executeContext(ctx);
         }
     }
+
+    std::list<wld::fld::item::Item*> items = GetLiveChrs<wld::fld::item::Item>(wld::fld::g_Manager->m_ItemManager->m_ChrList);
     for (wld::fld::item::Item* item : items) {
         if (item->m_HitShape == nullptr || !IsTouching(mobjShape, GetBodyShape(item))) {
             continue;
         }
-        std::string reaction = std::string("MobjBreakReaction_item_") + name;
-        RunReaction(reaction, script, decl, [&](as::Context* context) {
-            context->m_Mobj = break_mobj;
-            context->m_Item = wld::fld::item::ItemHandle(item);
-        });
+        std::string reaction = std::string("MobjBreakReaction_item_") + item->m_Name;
+        as::ContextHandle ctx = as::g_Manager->createNamedContext(reaction.c_str(), script, decl, 0, 0x10, 2);
+        if (as::GetContextAtLink(ctx) != nullptr) {
+            as::GetContextAtLink(ctx)->m_Mobj = break_mobj;
+            as::GetContextAtLink(ctx)->m_Item = wld::fld::item::ItemHandle(item);
+            as::g_Manager->executeContext(ctx);
+        }
     }
     as::Context::current()->done();
 }

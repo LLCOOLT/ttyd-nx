@@ -112,35 +112,38 @@ __attribute__((noinline)) void Obj::run() {
         }
         return as::string(buf);
     };
+    // The declaration of the function `func`, with or without the argument.
+    auto makeDecl = [&](const char* func) -> as::string {
+        return formatStr(m_Arg2 != nullptr ? "void %s(any@ arg)" : "void %s(void)", func);
+    };
     if (m_Arg != nullptr) {
         s32 typeId = m_Arg->GetTypeId();
         asITypeInfo* typeInfo = as::g_Engine->GetTypeInfoById(typeId);
         if (as::g_Manager->findMethod(m_Script, typeInfo->GetNamespace(), typeInfo->GetName(),
-                                      formatStr(m_Arg2 != nullptr ? "void %s(any@ arg)" : "void %s(void)", m_Func)
+                                      makeDecl(m_Func)
                                           .c_str()) != nullptr) {
             m_Running = as::g_Manager->createNamedMethodContext(
                 formatStr("%s_%s", m_Name, "cases").c_str(), m_Script, m_Arg->GetValueObject(),
                 typeInfo->GetNamespace(), typeInfo->GetName(),
-                formatStr(m_Arg2 != nullptr ? "void %s(any@ arg)" : "void %s(void)", m_Func).c_str(),
+                makeDecl(m_Func).c_str(),
                 m_Count, priority, 2);
         } else {
             m_Running = as::g_Manager->createNamedMethodContext(
                 formatStr("%s_%s", m_Name, "cases").c_str(), as::ScriptHandle(), m_Arg->GetValueObject(),
                 typeInfo->GetNamespace(), typeInfo->GetName(),
-                formatStr(m_Arg2 != nullptr ? "void %s(any@ arg)" : "void %s(void)", m_Func).c_str(),
+                makeDecl(m_Func).c_str(),
                 m_Count, priority, 2);
         }
     } else {
-        const char* declFmt = m_Arg2 != nullptr ? "void %s(any@ arg)" : "void %s(void)";
-        if (as::g_Manager->findFunction(m_Script, formatStr(declFmt, m_Func).c_str()) != nullptr) {
+        if (as::g_Manager->findFunction(m_Script, makeDecl(m_Func).c_str()) != nullptr) {
             m_Running = as::g_Manager->createNamedContext(
                 formatStr("%s_%s", m_Name, "cases").c_str(), m_Script,
-                formatStr(m_Arg2 != nullptr ? "void %s(any@ arg)" : "void %s(void)", m_Func).c_str(),
+                makeDecl(m_Func).c_str(),
                 m_Count, priority, 2);
         } else {
             m_Running = as::g_Manager->createNamedContext(
                 formatStr("%s_%s", m_Name, "cases").c_str(), as::ScriptHandle(),
-                formatStr(m_Arg2 != nullptr ? "void %s(any@ arg)" : "void %s(void)", m_Func).c_str(),
+                makeDecl(m_Func).c_str(),
                 m_Count, priority, 2);
         }
     }
@@ -153,15 +156,31 @@ __attribute__((noinline)) void Obj::run() {
     m_Callback(this);
     if (m_Running.get() != nullptr) {
         // The character the case met, as each kind; without one, the player it was set up with.
+        // FAKE: the last kind's handle is copied field by field and its object stored after the
+        // branches, where main has one store of a selected value to a selected address.
+        util::HandlePtr** slot;
+        util::HandlePtr* object;
         if (chr::Chr* chr = m_Chr.get()) {
             m_Running.get()->m_Player = player::PlayerHandle(chr::DynamicCast<player::Player>(chr));
             m_Running.get()->m_Npc = npc::NpcHandle(chr::DynamicCast<npc::Npc>(m_Chr.get()));
             m_Running.get()->m_Party = party::PartyHandle(chr::DynamicCast<party::Party>(m_Chr.get()));
             m_Running.get()->m_Mobj = mobj::MobjHandle(chr::DynamicCast<mobj::Mobj>(m_Chr.get()));
-            m_Running.get()->m_Item = item::ItemHandle(chr::DynamicCast<item::Item>(m_Chr.get()));
+            item::ItemHandle item(chr::DynamicCast<item::Item>(m_Chr.get()));
+            util::HandleBase& kept = m_Running.get()->m_Item;
+            kept.m_Serial = item.m_Serial;
+            kept.m_Index = item.m_Index;
+            kept.m_Type = item.m_Type;
+            slot = &kept.m_Object;
+            object = item.m_Object;
         } else {
-            m_Running.get()->m_Player = m_Player;
+            util::HandleBase& kept = m_Running.get()->m_Player;
+            kept.m_Serial = m_Player.m_Serial;
+            kept.m_Index = m_Player.m_Index;
+            kept.m_Type = m_Player.m_Type;
+            slot = &kept.m_Object;
+            object = m_Player.m_Object;
         }
+        *slot = object;
         as::g_Manager->executeContext(m_Running);
     }
     m_Flags &= ~FLAG_HIT;

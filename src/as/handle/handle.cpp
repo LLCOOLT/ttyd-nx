@@ -29,6 +29,18 @@ ScriptHandle ScriptHandle::Make(Script* script) {
     return ScriptHandle(script);
 }
 
+// FAKE (docs/FAKES.md): get() out of line (no symbol of its own in main) for MobjBreakReaction
+// (0x7100a23c70), where main inlines the context's lookup only at the link.
+Context* GetContextAtLink(const ContextHandle& handle) {
+    return handle.get();
+}
+
+// FAKE (docs/FAKES.md): the same for a script handle, for Npc::switchAll (0x710040ae14), where main
+// also inlines the script's lookups only at the link.
+Script* GetScriptAtLink(const ScriptHandle& handle) {
+    return handle.get();
+}
+
 // FAKE (docs/FAKES.md): the empty handle of FindScriptAtLink, written serial, pointer, index (the
 // index store of the constructor is dead and removed). With the pointer stored last, as by
 // ScriptHandle(), InstCombine merges it with the found path's pointer store (one store of a phi);

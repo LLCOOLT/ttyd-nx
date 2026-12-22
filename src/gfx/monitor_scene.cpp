@@ -58,6 +58,43 @@ bool DrawsDepthFirst(const MonitorScene* scene) {
     return scene->m_SubElementManager != nullptr && !scene->m_UsesSharedTarget && scene->m_ModelScene == nullptr;
 }
 
+// WorkerPool::run for the update objects, with WorkerPool::start written out.
+__attribute__((always_inline)) inline void RunUpdate(const std::vector<UpdateObj*>&, const WorkerFunction& function) {
+    std::atomic<int> counter(0);
+    std::atomic<int>* shared = &counter;
+    WorkerPool* pool = g_WorkerPool;
+    size_t count = pool->m_Workers.size();
+    if (count != 0) {
+        for (size_t i = 0; i < count; i++) {
+            Worker* worker = pool->m_Workers[i].get();
+            worker->m_Idle.wait();
+            worker->m_Function = &function;
+            worker->m_Counter = &counter;
+            worker->m_Idle.clear();
+            worker->m_Start.signal();
+        }
+    } else {
+        // FAKE: keeps the empty-pool path a block of its own after the loop, so the jump-threaded
+        // call block lands after the loop and falls into the call (FAKES.md, as in wld::base).
+        FAKE_VALUE(shared);
+    }
+    function(shared);
+    g_WorkerPool->waitIdle();
+}
+
+// WorkerPool::run for the models.
+__attribute__((always_inline)) inline void RunUpdate(const std::vector<ModelObj*>&, const WorkerFunction& function) {
+    WorkerPool::run(function);
+}
+
+// WorkerPool::run with the caller's counter.
+__attribute__((always_inline)) inline void RunWithCounter(const WorkerFunction& function, std::atomic<int>& counter) {
+    std::atomic_init(&counter, 0);
+    g_WorkerPool->start(&function, &counter);
+    function(&counter);
+    g_WorkerPool->waitIdle();
+}
+
 }  // namespace
 // 0x710095f9b8
 void MonitorScene::draw(CommandBuffer& buffer) {
@@ -172,45 +209,53 @@ void MonitorScene::update() {
     if (!m_Enable) {
         return;
     }
-    // 0x7100960194 (the update objects' copy of the worker lambda)
-    // 0x71009602fc (the models' copy)
-    auto update = [](auto& objs, bool inParallel) {
-        WorkerPool::run([&objs](std::atomic<int>* counter) {
-            s32 next = (*counter)++;
-            s32 index = 0;
-            for (auto* obj : objs) {
-                if (index == next) {
-                    obj->calc();
-                    next = (*counter)++;
+    bool usesMatrices;
+    element::Manager* sub;
+    // FAKE: this scope ends between the two managers' views, a block the optimiser copies into both
+    // of the view's branches. With two ends the world run's counter keeps a stack slot of its own.
+    {
+        std::atomic<int> worldCounter;
+        // 0x7100960194 (the update objects' copy of the worker lambda)
+        // 0x71009602fc (the models' copy)
+        auto update = [](auto& objs, bool inParallel) {
+            RunUpdate(objs, [&objs](std::atomic<int>* counter) {
+                s32 next = (*counter)++;
+                s32 index = 0;
+                for (auto* obj : objs) {
+                    if (index == next) {
+                        obj->calc();
+                        next = (*counter)++;
+                    }
+                    index++;
                 }
-                index++;
+            });
+        };
+        update(m_UpdateObjs, true);
+        update(m_Models, true);
+        if ((m_Manager->m_UpdateFlags & 8) == 0) {
+            for (ModelObj* model : m_Models) {
+                model->calcWorld();
             }
-        });
-    };
-    update(m_UpdateObjs, true);
-    update(m_Models, true);
-    if ((m_Manager->m_UpdateFlags & 8) == 0) {
-        for (ModelObj* model : m_Models) {
-            model->calcWorld();
+        } else {
+            // 0x7100960474
+            RunWithCounter([this](std::atomic<int>* counter) {
+                s32 next = (*counter)++;
+                s32 index = 0;
+                for (auto it = m_Models.begin(), end = m_Models.end(); it != end; ++it) {
+                    if (index == next) {
+                        (*it)->calcWorld();
+                        next = (*counter)++;
+                    }
+                    index++;
+                }
+            }, worldCounter);
         }
-    } else {
-        // 0x7100960474
-        WorkerPool::run([this](std::atomic<int>* counter) {
-            s32 next = (*counter)++;
-            s32 index = 0;
-            for (auto it = m_Models.begin(), end = m_Models.end(); it != end; ++it) {
-                if (index == next) {
-                    (*it)->calcWorld();
-                    next = (*counter)++;
-                }
-                index++;
-            }
-        });
+        usesMatrices = m_UsesSharedTarget;
+        SetElementView(m_ElementManager.get(), m_Camera, usesMatrices);
+        sub = m_SubElementManager.get();
     }
-    bool usesMatrices = m_UsesSharedTarget;
-    SetElementView(m_ElementManager.get(), m_Camera, usesMatrices);
-    if (m_SubElementManager != nullptr) {
-        SetElementView(m_SubElementManager.get(), m_Camera, usesMatrices);
+    if (sub != nullptr) {
+        SetElementView(sub, m_Camera, usesMatrices);
     }
 
     // The source scene's visible models show the texture in place of their albedo.

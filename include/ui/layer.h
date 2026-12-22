@@ -155,8 +155,6 @@ public:
     void setText(const std::string& node, const std::string& msgLabel, s32 value);
     void setTextBox(const std::string& node, const std::string& msgLabel, math::Vec3 origin,
                     s32 option0, s32 option1, const std::string& style);
-    // The text writer of the node `path` of setText's paths (inline in both).
-    msg::TextWriter* findTextWriter(const std::string& path);
     // Turns the model on locator `node` (null: the layout's own model) towards the field's
     // camera (0x71002f044c).
     void setBillboard(const char* node);

@@ -291,6 +291,8 @@ void SweepProbeFaces(f32 radius, HitFaceHitList* list, const math::Vec3& velocit
 // surrounded (m_Inside); `skipSideTest` leaves out the test of hits on both sides of `velocity`
 // (0x71008fef40).
 void SortFaceHits(HitFaceHitList* list, const math::Vec3& velocity, bool skipSideTest);
+// A sweep list with storage for its 0x900 hits (built where the sweeps are, inlined at the link).
+HitFaceHitList MakeHitList();
 // The segment from `start` to `end` against the walls of `obj`'s face list, in two legs: across
 // then down when it goes down, up then across otherwise; the legs that rise are not tested
 // (0x71008fe08c).
@@ -333,6 +335,15 @@ bool TestBoxTriangle(nn::util::Vector3fType center, nn::util::Vector3fType a, nn
                      nn::util::Vector3fType c, const math::Vec3& halfSize, f32* normal);
 // The slope of the face normal `normal` in degrees, 0 for a flat floor (0x7100907590).
 f32 GetSlopeAngle(const math::Vec3& normal);
+
+// Mesh `index` of the scene's model: the array's, then the extra ones.
+static inline const CMeshWiiU* GetModelMesh(const CCollisionScene* scene, u32 index) {
+    const CModel& model = scene->m_Model;
+    if (index < model.m_MeshCount) {
+        return &model.m_Meshes[index];
+    }
+    return model.m_ExtraMeshes[index - model.m_MeshCount];
+}
 
 }  // namespace chr
 }  // namespace wld

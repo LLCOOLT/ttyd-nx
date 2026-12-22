@@ -656,8 +656,9 @@ public:
 
     // Removes the render object called `name` (0x7100349ee4).
     void remove(const char* name);
-    // Whether `obj` at draw priority `priority` takes part in the draw (inlined into draw).
-    bool isDrawnAt(const RenderObj* obj, s32 priority) const;
+    // Whether the object of `entry` takes part in the draw at its priority (inlined into draw; a
+    // byte, not a bool: draw tests the value as an integer).
+    u8 isDrawnAt(const Entry& entry) const;
     // Puts back the defaults of the character and item settings (inlined into startup,
     // reloadRenderParams and, the character half, changeCharaParams).
     void resetCharaSettings() {
@@ -931,7 +932,9 @@ public:
     nn::gfx::Buffer m_ConstantBuffers[2];  // 0x2068
     // The sun shadow's constants, written by gfx::DepthShadowObj::calc (provisional names).
     nn::util::Float4 m_SunShadowColor;  // 0x20f8: the shadow light's colour (white or the event shadow light's), w 1
-    nn::util::FloatColumnMajor4x4 m_SunShadowViewProj[2];  // 0x2108: by cascade
+    // Of each cascade. Separate members: main addresses each from the renderer.
+    nn::util::FloatColumnMajor4x4 m_SunShadowViewProj0;  // 0x2108
+    nn::util::FloatColumnMajor4x4 m_SunShadowViewProj1;  // 0x2148
     u8 pad_2188[0x2248 - 0x2188];
     // The cascades' split distances: their nearer ends, then the fade-out band.
     nn::util::Float4 m_SunShadowSplits;  // 0x2248
@@ -956,8 +959,9 @@ public:
     f32 m_SunShadowStrength;  // 0x2404
     // The drop shadow's light, as gfx::OffScreenShadowObj::calc leaves it (provisional names).
     f32 m_DropShadowViewProj[4][4];    // 0x2408: the off-screen view and projection, by column
-    // The inverses of m_SunShadowViewProj (gfx::DepthShadowObj::calc; provisional name).
-    nn::util::FloatColumnMajor4x4 m_SunShadowInvViewProj[2];  // 0x2448
+    // The inverses of m_SunShadowViewProj0/1 (gfx::DepthShadowObj::calc; provisional names).
+    nn::util::FloatColumnMajor4x4 m_SunShadowInvViewProj0;  // 0x2448
+    nn::util::FloatColumnMajor4x4 m_SunShadowInvViewProj1;  // 0x2488
     f32 m_DropShadowLightDir[3];       // 0x24c8
     f32 m_DropShadowLightingBlendRate; // 0x24d4
     f32 m_DropShadowDarkness;          // 0x24d8

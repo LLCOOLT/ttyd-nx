@@ -173,6 +173,13 @@ void TextureSet::setRenderTarget(CommandBuffer& buffer, bool setViewport) {
     }
 }
 
+void TextureSet::bind(CommandBuffer& buffer, s32 slot) const {
+    s32 current = buffer.m_Current;
+    const nn::gfx::DescriptorSlot& texture = m_TextureSlot;
+    const nn::gfx::DescriptorSlot& sampler = m_SamplerSlot;
+    buffer.m_Buffers[current].SetTextureAndSampler(slot, nn::gfx::ShaderStage_Pixel, texture, sampler);
+}
+
 void TextureSet::resize(s32 width, s32 height) {
     m_Texture->resize(width, height);
     m_TextureSlot = m_Texture->getSlot();

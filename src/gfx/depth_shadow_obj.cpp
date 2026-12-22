@@ -46,7 +46,7 @@ static_assert(offsetof(DepthShadowObj, m_BlurMapSize) == 0x1608, "");
 static_assert(offsetof(Renderer, m_SunShadowSplits) == 0x2248, "");
 static_assert(offsetof(Renderer, m_SunShadowBias) == 0x2268, "");
 static_assert(offsetof(Renderer, m_SunShadowBorderBlendBand) == 0x23f8, "");
-static_assert(offsetof(Renderer, m_SunShadowInvViewProj) == 0x2448, "");
+static_assert(offsetof(Renderer, m_SunShadowInvViewProj0) == 0x2448, "");
 static_assert(offsetof(Renderer, m_SunShadowDepthCorrection) == 0x24f4, "");
 
 namespace {
@@ -97,6 +97,19 @@ void SetBlurParams(CommandBuffer& buffer, const UniformBuffer& params) {
         const nn::gfx::GpuAddress& address = params.gpuAddress();
         buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, address, params.m_Size);
     }
+}
+
+// The camera's position and direction, by value: calc copies them into its own local after the
+// call, as main does.
+struct EyeAndDir {
+    nn::util::Vector3fType m_Eye;
+    nn::util::Vector3fType m_Dir;
+};
+
+inline EyeAndDir GetEyeAndDir(const cam::View* view) {
+    EyeAndDir result;
+    view->getEyeAndDir(static_cast<math::Vec3*>(&result.m_Eye), static_cast<math::Vec3*>(&result.m_Dir));
+    return result;
 }
 
 }  // namespace
@@ -276,11 +289,73 @@ inline bool DepthShadowObj::isCascadeDrawn(s32 index) const {
     return m_Renderer->m_EnablesDepthShadow && m_IsEnabled && m_UseCascadeCount > index;
 }
 
+// Hands the receivers their constants through the renderer's constants. The inverses' single-use parts
+// sit after the colour's branch in main: InstCombine sinks them into the block that ends with this
+// function's return, before it is inlined into calc.
+inline void DepthShadowObj::updateReceiverParams(f32 split0, f32 split1, f32 split2) {
+    // One over each cascade's map side.
+    const s32* sizes = s_PresetMapSizes[getMapSizePreset()];
+    m_TexelSizes._v[0] = 1.0f / sizes[0];
+    m_TexelSizes._v[1] = 1.0f / sizes[1];
+    m_TexelSizes._v[2] = 1.0f / sizes[2];
+
+    // The split distances the receivers see: with the automatic split its middle and far, the
+    // third end and the fade-out band; else the "far" values as they are.
+    nn::util::Vector4fType splits = m_CascadeFar;
+    if (m_Params.m_AutoSplitsCascade) {
+        splits._v = nn::util::neon::VectorSet(split0, split1, split2, m_CascadeFar._v[3]);
+    }
+
+    // The inverses of the cascades' view-projections.
+    f32 determinant;
+    nn::util::MatrixRowMajor4x4fType inverses[CASCADE_COUNT];
+    inverses[0]._m = math::Mtx44::InverseNeon(&determinant, m_CascadeViewProj[0]._m);
+    inverses[1]._m = math::Mtx44::InverseNeon(&determinant, m_CascadeViewProj[1]._m);
+
+    // The shadow's colour: the event shadow light's (each channel 0 to 1), else m_ShadowColor.
+    Renderer* target = m_Renderer;
+    Renderer* renderer = m_Manager->m_Renderer;
+    nn::util::Vector4fType color;
+    if (renderer->m_EventShadowLightEnable) {
+        const nn::util::Vector3fType& light = renderer->m_EventShadowLight.m_Handle.m_Light->m_Color;
+        nn::util::VectorSet(&color, std::min(std::max(nn::util::VectorGetX(light), 0.0f), 1.0f),
+                            std::min(std::max(nn::util::VectorGetY(light), 0.0f), 1.0f),
+                            std::min(std::max(nn::util::VectorGetZ(light), 0.0f), 1.0f), 1.0f);
+    } else {
+        nn::util::VectorSet(&color, nn::util::VectorGetX(m_ShadowColor), nn::util::VectorGetY(m_ShadowColor),
+                            nn::util::VectorGetZ(m_ShadowColor), 1.0f);
+    }
+    nn::util::VectorStore(&target->m_SunShadowColor, color);
+    nn::util::MatrixStore(&target->m_SunShadowViewProj0, m_CascadeViewProj[0]);
+    nn::util::MatrixStore(&target->m_SunShadowViewProj1, m_CascadeViewProj[1]);
+    nn::util::VectorStore(&target->m_SunShadowSplits, splits);
+    nn::util::MatrixStore(&target->m_SunShadowInvViewProj0, inverses[0]);
+    nn::util::MatrixStore(&target->m_SunShadowInvViewProj1, inverses[1]);
+    for (s32 i = 0; i < 3; i++) {
+        target->m_SunShadowTexelSize[i] = m_TexelSizes._v[i];
+    }
+    for (s32 i = 0; i < 3; i++) {
+        target->m_SunShadowBias[i] = m_Bias._v[i];
+    }
+    for (s32 i = 0; i < 3; i++) {
+        target->m_SunShadowBorderBlendBand[i] = m_CascadeBorderBlendBand;
+    }
+    // The darkness thresholds: the minimum kept below the maximum, and not below 0.
+    f32 below = m_DepthDiffDarknessThresholdMax + -0.001f;
+    f32 thresholdMin = below < m_DepthDiffDarknessThresholdMin ? below : m_DepthDiffDarknessThresholdMin;
+    thresholdMin = std::max(thresholdMin, 0.0f);
+    m_DepthDiffDarknessThresholdMin = thresholdMin;
+    target->m_SunShadowDarknessThresholdMin = thresholdMin;
+    target->m_SunShadowDarknessThresholdMax = m_DepthDiffDarknessThresholdMax;
+    target->m_SunShadowExtNewMethod = m_UsesExtNewMethod ? 1.0f : 0.0f;
+    target->m_SunShadowExtBias = m_ExtShadowBias;
+    target->m_SunShadowCloseReceiverOffset = m_ShadowCloseReceiverOffset * 0.0005f;
+    target->m_SunShadowDepthCorrection = m_DepthDiffDarknessDepthCorrection;
+}
+
 // 0x7100917fd0
 // Fits both cascades to the camera and the casters, and hands the receivers their constants
-// through the renderer's constants. Written from the disassembly; main's two 4x4 inverses are
-// inlined cofactor code and the element managers' sort flags are not mapped, so the function
-// stays U.
+// (updateReceiverParams). Not matched yet: the schedule of the two inlined inverses.
 void DepthShadowObj::calc() {
     // Each cascade's casters are drawn with depth clipping only when m_Params.m_SplitsManually is
     // set (clamped to the map's depth range otherwise), viewed with the cascade's matrices.
@@ -297,18 +372,10 @@ void DepthShadowObj::calc() {
     // The box the cascades are fitted around: the map's (m_GetCastBox), the fixed one, or the
     // one the caster scene's visible models grow.
     CasterVolume& volume = m_CasterVolume;
-    volume.m_HasBox = false;
+    volume.reset();
     volume.m_ExtrudeDist = 0.0f;
-    volume.m_Boxes.clear();
-    volume.m_BoxRadii.clear();
-    volume.m_BoxMtxs.clear();
-    volume.m_BoxShapes.clear();
-    volume.m_BoxDarkness.clear();
-    volume.m_BoxBlurs.clear();
-    volume.m_SkipsNegativeLayers = m_SkipsNegativeLayers;
-    volume.m_Min._v = nn::util::neon::VectorSet(FLT_MAX, FLT_MAX, FLT_MAX, 0.0f);
     volume.m_IsActive = true;
-    volume.m_Max._v = nn::util::neon::VectorSet(-FLT_MAX, -FLT_MAX, -FLT_MAX, 0.0f);
+    volume.m_SkipsNegativeLayers = m_SkipsNegativeLayers;
     if (m_Params.m_UsesMapAabbForSceneAabb) {
         nn::util::Vector3f min;
         nn::util::Vector3f max;
@@ -346,20 +413,20 @@ void DepthShadowObj::calc() {
         f32 farDist = m_Params.m_CascadeAutoSplit.m_Far;
         f32 rate = m_Params.m_CascadeAutoSplitRate;
         f32 length = farDist - nearDist;
-        f32 even = 1.0f - rate;
         range[2] = farDist;
-        range[0] = nearDist * rate + even * (nearDist + length * 0.0f);
-        f32 log = powf(farDist / nearDist, 0.5f);
-        range[1] = even * (nearDist + length * 0.5f) + rate * (nearDist * log);
+        for (s32 i = 0; i < 2; i++) {
+            f32 t = i / 2.0f;
+            f32 log = nearDist * powf(farDist / nearDist, t);
+            f32 even = nearDist + length * t;
+            range[i] = (1.0f - rate) * even + rate * log;
+        }
     }
 
     // The camera's view, projection, eye and direction.
     const Camera* camera = m_Camera;
     nn::util::MatrixRowMajor4x3fType view = camera->m_ViewMtx;
     nn::util::MatrixRowMajor4x4fType projection = camera->m_ProjMtx;
-    // The eye followed by the direction (an unnamed struct here would shift the lambda numbers).
-    math::Vec3 eye[2];
-    camera->m_View->getEyeAndDir(&eye[0], &eye[1]);
+    EyeAndDir eye = GetEyeAndDir(camera->m_View);
 
     // The light: the custom direction, or the event shadow light's, the manual sun's or the
     // baked sun's.
@@ -380,73 +447,18 @@ void DepthShadowObj::calc() {
     // Both cascades. TODO: main passes the matrices and the eye through the Vector3fType
     // parameters of calcMatrices' mangled name; the casts stand for that.
     for (s32 i = 0; i < CASCADE_COUNT; i++) {
-        shadow::Shadow* cascade = m_Cascades[i].get();
-        cascade->m_IsUpdated = m_UsesExtNewMethod;
-        cascade->m_SecondValue._v =
+        shadow::Shadow& cascade = *m_Cascades[i];
+        cascade.m_IsUpdated = m_UsesExtNewMethod;
+        m_Cascades[i]->m_SecondValue._v =
             nn::util::neon::VectorSet(m_ExtShadowBias, m_ShadowCloseReceiverOffset, m_ReceiverParam, 0.0f);
-        cascade->calcMatrices(reinterpret_cast<const nn::util::Vector3fType&>(view),
+        m_Cascades[i]->calcMatrices(reinterpret_cast<const nn::util::Vector3fType&>(view),
                               reinterpret_cast<const nn::util::Vector3fType&>(projection),
                               reinterpret_cast<const nn::util::Vector3fType&>(eye), lightDir,
                               reinterpret_cast<const nn::util::Vector3fType&>(range[0]), &m_CascadeViewProj[i],
                               ((m_CascadeFlags >> i) & 1) != 0, &volume);
     }
 
-    // One over each cascade's map side.
-    const s32* sizes = s_PresetMapSizes[getMapSizePreset()];
-    m_TexelSizes._v[0] = 1.0f / sizes[0];
-    m_TexelSizes._v[1] = 1.0f / sizes[1];
-    m_TexelSizes._v[2] = 1.0f / sizes[2];
-
-    // The split distances the receivers see: with the automatic split its middle and far, the
-    // third end and the fade-out band; else the "far" values as they are.
-    nn::util::Vector4fType splits = m_CascadeFar;
-    if (m_Params.m_AutoSplitsCascade) {
-        splits._v = nn::util::neon::VectorSet(range[1], range[2], range[3], m_CascadeFar._v[3]);
-    }
-
-    // The inverses of the cascades' view-projections.
-    f32 determinant;
-    nn::util::MatrixRowMajor4x4fType inverses[CASCADE_COUNT];
-    inverses[0]._m = math::Mtx44::InverseNeon(&determinant, m_CascadeViewProj[0]._m);
-    inverses[1]._m = math::Mtx44::InverseNeon(&determinant, m_CascadeViewProj[1]._m);
-
-    // The shadow's colour: the event shadow light's (each channel 0 to 1), else m_ShadowColor.
-    Renderer* target = m_Renderer;
-    if (renderer->m_EventShadowLightEnable) {
-        const nn::util::Vector3fType& color = renderer->m_EventShadowLight.m_Handle.m_Light->m_Color;
-        target->m_SunShadowColor = {std::min(std::max(color._v[0], 0.0f), 1.0f),
-                                    std::min(std::max(color._v[1], 0.0f), 1.0f),
-                                    std::min(std::max(color._v[2], 0.0f), 1.0f), 1.0f};
-    } else {
-        target->m_SunShadowColor = {m_ShadowColor._v[0], m_ShadowColor._v[1], m_ShadowColor._v[2], 1.0f};
-    }
-    for (s32 i = 0; i < CASCADE_COUNT; i++) {
-        nn::util::MatrixStore(&target->m_SunShadowViewProj[i], m_CascadeViewProj[i]);
-    }
-    target->m_SunShadowSplits = {splits._v[0], splits._v[1], splits._v[2], splits._v[3]};
-    for (s32 i = 0; i < CASCADE_COUNT; i++) {
-        nn::util::MatrixStore(&target->m_SunShadowInvViewProj[i], inverses[i]);
-    }
-    for (s32 i = 0; i < 3; i++) {
-        target->m_SunShadowTexelSize[i] = m_TexelSizes._v[i];
-    }
-    for (s32 i = 0; i < 3; i++) {
-        target->m_SunShadowBias[i] = m_Bias._v[i];
-    }
-    for (s32 i = 0; i < 3; i++) {
-        target->m_SunShadowBorderBlendBand[i] = m_CascadeBorderBlendBand;
-    }
-    // The darkness thresholds: the minimum kept below the maximum, and not below 0.
-    f32 below = m_DepthDiffDarknessThresholdMax + -0.001f;
-    f32 thresholdMin = below < m_DepthDiffDarknessThresholdMin ? below : m_DepthDiffDarknessThresholdMin;
-    thresholdMin = std::max(thresholdMin, 0.0f);
-    m_DepthDiffDarknessThresholdMin = thresholdMin;
-    target->m_SunShadowDarknessThresholdMin = thresholdMin;
-    target->m_SunShadowDarknessThresholdMax = m_DepthDiffDarknessThresholdMax;
-    target->m_SunShadowExtNewMethod = m_UsesExtNewMethod ? 1.0f : 0.0f;
-    target->m_SunShadowExtBias = m_ExtShadowBias;
-    target->m_SunShadowCloseReceiverOffset = m_ShadowCloseReceiverOffset * 0.0005f;
-    target->m_SunShadowDepthCorrection = m_DepthDiffDarknessDepthCorrection;
+    updateReceiverParams(range[1], range[2], range[3]);
 
     // With the blur of bit 1 of m_MapFlags: the Gaussian weights of m_BlurSamplingCount taps,
     // m_BlurIntensity * e^-(m_BlurBias * tap)^2 normalized over both sides of the centre, and
@@ -475,7 +487,7 @@ void DepthShadowObj::calc() {
                 filter->m_Weights[i] = scale * filter->m_Weights[i];
             }
         }
-        filter->updateParams(static_cast<f32>(m_BlurMapSize), static_cast<f32>(m_BlurMapSize));
+        m_GaussianFilter->updateParams(static_cast<f32>(m_BlurMapSize), static_cast<f32>(m_BlurMapSize));
     }
 
     // The casters' shape count, for the statistics.

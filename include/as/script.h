@@ -58,7 +58,8 @@ public:
     bool m_Deferred;
     // Set once the imported functions are bound.
     bool m_Bound;
-    u8 pad_142[0x143 - 0x142];
+    // Only cleared, by the constructor and the script loaders.
+    bool m_Unk142;
     // Loaded to stay: stopScripts(false) leaves its contexts running.
     bool m_Persistent;
     // Whether the script's functions can be found from every other script.

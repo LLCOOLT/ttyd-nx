@@ -10,8 +10,10 @@
 #include <new>
 
 #include "eft/manager.h"
+#include "fake.h"
 #include "math/random.h"
 #include "nn/util/util_MathEst.h"
+#include "nn/util/util_VectorZeroW.h"
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
 #include "script/game.h"
@@ -580,6 +582,23 @@ void puniMoveMain(Puni* puni) {
     puniMapCheck(puni);
 }
 
+// Whether (`x`, `z`) is in the square of half-size `size` around (`cx`, `cz`).
+static inline bool IsInSquare(f32 size, f32 cx, f32 cz, f32 x, f32 z) {
+    bool inX1 = !(cx - size > x);
+    bool inX2 = !(cx + size < x);
+    bool inX = inX2 & inX1;
+    bool inZ1 = !(cz - size > z);
+    bool inZ2 = !(cz + size < z);
+    bool inZ = inZ2 & inZ1;
+    return inZ && inX;
+}
+
+// The rise of a stair step two units deep that starts at `low`: none on its upper half.
+static inline f32 StairRise(f32 low, f32 v) {
+    f32 t = (low + 2.0f - v) * 0.5f;
+    return t > 0.5f ? (t - 0.5f) * 2.0f : 0.0f;
+}
+
 // The floors of the current map that move the punis: GSWF_MRI_09_YUKA00, GSWF_MRI_12_YUKA00,
 // GSWF_MRI_17_YUKA00 and the turning cross of mri_?? (IsInCrossArea) (0x710083fcb0).
 // 0x710083fcb0
@@ -591,88 +610,72 @@ void puniMapCheck(Puni* puni) {
         return;
     }
 
-    auto stairStep = [](f32 delta) -> f32 {
-        f32 t = delta * 0.5f;
-        return t > 0.5f ? (t - 0.5f) * 2.0f : 0.0f;
-    };
-
+    const math::Vec3& pos = puni->m_Pos;  // read again at each use
     switch (g_PuniSystem->m_YMode) {
     case PUNI_YMODE_MRI_02: {
-        math::Vec3 pos = puni->m_Pos;
-        math::Vec3 floor = s_Position2 + math::Vec3(0.0f, 0.0f, -2.0f);
-        puni->m_Pos.set_y(floor.get_y());
-        if (pos.get_z() <= floor.get_z() + 4.9f && pos.get_z() >= floor.get_z() - 4.9f &&
-            pos.get_x() <= floor.get_x() + 4.9f && pos.get_x() >= floor.get_x() - 4.9f) {
-            puni->m_Pos.set_y(floor.get_y() - g_SwitchWork->m_Depth);
+        puni->m_Pos.set_y(s_Position2.get_y() + 0.0f);
+        if (IsInSquare(4.9f, s_Position2.get_x() + 0.0f, s_Position2.get_z() - 2.0f, pos.get_x(), pos.get_z())) {
+            puni->m_Pos.set_y(s_Position2.get_y() - g_SwitchWork->m_Depth);
         }
         break;
     }
     case PUNI_YMODE_MRI_09: {
-        math::Vec3 pos = puni->m_Pos;
-        if (pos.get_x() >= 42.0f && pos.get_x() < 47.0f) {
+        if (pos.get_x() < 42.0f) {
+            // The height stays.
+        } else if (pos.get_x() < 47.0f) {
             if (pos.get_z() < 4.25f) {
-                if (pos.get_y() <= -8.0f) {
-                    if (pos.get_y() > -9.0f) {
-                        puni->m_Pos.set_y(std::max(pos.get_y() - 1.0f, -10.0f));
-                    } else if (pos.get_y() >= -10.0f) {
-                        f32 t = (pos.get_x() - 45.0f) * 0.5f;
-                        if (t >= 0.5f) {
-                            puni->m_Pos.set_y(pos.get_y() + (t - 0.5f) * 2.0f);
-                        }
-                    }
+                if (pos.get_y() > -8.0f) {
+                    // The height stays.
+                } else if (pos.get_y() > -9.0f) {
+                    puni->m_Pos.set_y(std::fmax(pos.get_y() - 1.0f, -10.0f));
+                } else if (pos.get_y() >= -10.0f) {
+                    f32 t = (pos.get_x() - 45.0f) * 0.5f;
+                    puni->m_Pos.set_y(t < 0.5f ? -10.0f : (t - 0.5f) * 2.0f - 10.0f);
                 }
             } else if (pos.get_z() < 12.0f) {
-                puni->m_Pos.set_y(std::max(pos.get_y() - 1.0f, -10.0f));
+                puni->m_Pos.set_y(std::fmax(pos.get_y() - 1.0f, -10.0f));
             }
-        } else if (pos.get_x() >= 47.0f && pos.get_x() < 60.0f &&
-                   pos.get_y() >= -10.0f && pos.get_y() <= 0.0f) {
-            f32 z6 = s_Position6.get_z();
-            f32 y6 = s_Position6.get_y();
+        } else if (pos.get_x() < 60.0f && pos.get_y() >= -10.0f && pos.get_y() <= 0.0f) {
+            math::Vec3 base = s_Position6;
+            f32 z6 = base.get_z();
             f32 z = pos.get_z();
             if (z <= z6 - 5.5f) {
-                puni->m_Pos.set_y(y6 + 10.0f);
+                puni->m_Pos.set_y(base.get_y() + 10.0f);
             } else if (z <= z6 - 3.5f) {
-                puni->m_Pos.set_y(y6 + 9.0f + stairStep(z6 - 3.5f - z));
+                puni->m_Pos.set_y(base.get_y() + 9.0f + StairRise(z6 - 5.5f, z));
             } else if (z <= z6 - 1.5f) {
-                puni->m_Pos.set_y(y6 + 8.0f + stairStep(z6 - 1.5f - z));
+                puni->m_Pos.set_y(base.get_y() + 8.0f + StairRise(z6 - 3.5f, z));
             } else if (z <= z6 + 0.5f) {
-                puni->m_Pos.set_y(y6 + 7.0f + stairStep(z6 + 0.5f - z));
+                puni->m_Pos.set_y(base.get_y() + 7.0f + StairRise(z6 - 1.5f, z));
             } else if (z <= z6 + 2.5f) {
-                puni->m_Pos.set_y(y6 + 6.0f + stairStep(z6 + 2.5f - z));
+                puni->m_Pos.set_y(base.get_y() + 6.0f + StairRise(z6 + 0.5f, z));
             } else if (z <= z6 + 4.5f) {
-                puni->m_Pos.set_y(y6 + 5.0f + stairStep(z6 + 4.5f - z));
+                puni->m_Pos.set_y(base.get_y() + 5.0f + StairRise(z6 + 2.5f, z));
             } else if (z <= z6 + 6.5f) {
-                puni->m_Pos.set_y(y6 + 4.0f + stairStep(z6 + 6.5f - z));
+                puni->m_Pos.set_y(base.get_y() + 4.0f + StairRise(z6 + 4.5f, z));
             } else if (z <= z6 + 8.5f) {
-                puni->m_Pos.set_y(y6 + 3.0f + stairStep(z6 + 8.5f - z));
+                puni->m_Pos.set_y(base.get_y() + 3.0f + StairRise(z6 + 6.5f, z));
             } else if (z <= z6 + 10.5f) {
-                puni->m_Pos.set_y(y6 + 2.0f + stairStep(z6 + 10.5f - z));
+                puni->m_Pos.set_y(base.get_y() + 2.0f + StairRise(z6 + 8.5f, z));
             } else if (z <= z6 + 12.5f) {
-                puni->m_Pos.set_y(y6 + 1.0f + stairStep(z6 + 12.5f - z));
+                puni->m_Pos.set_y(base.get_y() + 1.0f + StairRise(z6 + 10.5f, z));
             } else if (z <= z6 + 14.5f) {
-                puni->m_Pos.set_y(y6 + stairStep(z6 + 14.5f - z));
+                puni->m_Pos.set_y(base.get_y() + 0.0f + StairRise(z6 + 12.5f, z));
             } else {
-                puni->m_Pos.set_y(y6);
+                puni->m_Pos.set_y(base.get_y() + 0.0f);
             }
         }
-        math::Vec3 cur = puni->m_Pos;
-        if (cur.get_x() >= -17.0f && cur.get_x() <= 17.0f &&
-            cur.get_z() >= -8.0f && cur.get_z() <= 14.0f) {
+        if (pos.get_x() >= -17.0f && pos.get_x() <= 17.0f &&
+            pos.get_z() >= -8.0f && pos.get_z() <= 14.0f) {
             puni->m_Pos.set_y(0.0f);
         }
         if (!pouch::g_Switch->getGswf("GSWF_MRI_09_YUKA00")) {
-            math::Vec3 base = s_Position6;
-            math::Vec3 c1 = base + math::Vec3(0.0f, 0.0f, 7.5f);
-            math::Vec3 p = puni->m_Pos;
-            if (p.get_z() <= c1.get_z() + 3.5f && p.get_z() >= c1.get_z() - 3.5f &&
-                p.get_x() <= c1.get_x() + 3.5f && p.get_x() >= c1.get_x() - 3.5f) {
-                puni->m_Pos.set_y(base.get_y() + 0.6f);
-            } else {
-                math::Vec3 c2 = base + math::Vec3(0.0f, 0.0f, 8.5f);
-                if (p.get_z() <= c2.get_z() + 4.5f && p.get_z() >= c2.get_z() - 4.5f &&
-                    p.get_x() <= c2.get_x() + 4.5f && p.get_x() >= c2.get_x() - 4.5f) {
-                    puni->m_Pos.set_y(base.get_y());
-                }
+            if (IsInSquare(3.5f, s_Position6.get_x() + 0.0f, s_Position6.get_z() + 7.5f, pos.get_x(),
+                           pos.get_z())) {
+                puni->m_Pos.set_y(s_Position6.get_y() + 0.6f);
+            } else if (IsInSquare(4.5f, s_Position6.get_x() + 0.0f, s_Position6.get_z() + 8.5f,
+                                  pos.get_x(), pos.get_z())) {
+                puni->m_Pos.set_y(s_Position6.get_y() + 0.0f);
             }
         }
         break;
@@ -680,82 +683,73 @@ void puniMapCheck(Puni* puni) {
     case PUNI_YMODE_MRI_12: {
         puni->m_Pos.set_y(0.0f);
         if (!pouch::g_Switch->getGswf("GSWF_MRI_12_YUKA00")) {
-            math::Vec3 c = s_Position7 + math::Vec3(-4.5f, 0.0f, -6.4f);
-            math::Vec3 p = puni->m_Pos;
-            if (p.get_z() <= c.get_z() + 3.5f && p.get_z() >= c.get_z() - 3.5f &&
-                p.get_x() <= c.get_x() + 3.5f && p.get_x() >= c.get_x() - 3.5f) {
+            if (IsInSquare(3.5f, s_Position7.get_x() - 4.5f, s_Position7.get_z() - 6.4f, pos.get_x(),
+                           pos.get_z())) {
                 puni->m_Pos.set_y(s_Position7.get_y() + 0.6f);
             }
         }
         break;
     }
     case PUNI_YMODE_MRI_14: {
-        math::Vec3 pos = puni->m_Pos;
         puni->m_Pos.set_y(0.0f);
-        f32 dx = pos.get_x() - 35.0f;
-        f32 dz = pos.get_z();
-        f32 rad = nn::util::DegreeToRadian(45.0f);
-        f32 s = sinf(rad);
-        f32 c = cosf(rad);
-        f32 rx = dx * c - dz * s + 35.0f;
-        f32 rz = dx * s + dz * c;
-        if (rz <= 9.9f && rz >= -9.9f && rx <= 44.9f && rx >= 25.1f &&
-            dz <= 9.9f && dz >= -9.9f && pos.get_x() <= 44.9f && pos.get_x() >= 25.1f) {
+        if (IsInCrossArea(9.9f, pos.get_x(), pos.get_z())) {
             puni->m_Pos.set_y(-0.4f - g_SwitchWork->m_Depth);
         } else if (IsInCrossArea(14.9f, pos.get_x(), pos.get_z())) {
             puni->m_Pos.set_y(-0.4f);
         } else if (IsInCrossArea(19.9f, pos.get_x(), pos.get_z())) {
             puni->m_Pos.set_y(-0.2f);
+        } else {
+            puni->m_Pos.set_y(0.0f);
         }
         break;
     }
     case PUNI_YMODE_MRI_16_00: {
         u32 oldFlags2 = puni->m_Flags2;
         puni->m_Flags2 &= ~PUNI_FLAG2_KAIDANHOSEI;
-        math::Vec3 pos = puni->m_Pos;
-        math::Vec3 base = s_Position9;
-        f32 x9 = base.get_x();
-        f32 y9 = base.get_y();
-        f32 z9 = base.get_z();
-        if (pos.get_y() <= y9 - 20.0f && pos.get_y() >= y9 - 40.0f) {
-            if (pos.get_x() <= x9 + 4.0f && pos.get_x() >= x9 - 21.0f &&
-                pos.get_z() >= z9 - 20.0f && pos.get_z() <= z9 - 7.646314f) {
+        if (pos.get_y() <= s_Position9.get_y() - 20.0f && pos.get_y() >= s_Position9.get_y() - 40.0f) {
+            if (pos.get_x() <= s_Position9.get_x() + 4.0f && pos.get_x() >= s_Position9.get_x() - 21.0f &&
+                pos.get_z() <= s_Position9.get_z() - 7.646314f && pos.get_z() >= s_Position9.get_z() - 20.0f) {
+                f32 x9 = s_Position9.get_x();
+                f32 y9 = s_Position9.get_y();
                 f32 x = pos.get_x();
                 f32 y;
                 if (x <= x9 - 19.0f) {
                     y = y9 - 32.0f;
                 } else if (x <= x9 - 17.0f) {
-                    y = y9 - 33.0f + stairStep(x9 - 17.0f - x);
+                    y = y9 - 33.0f + StairRise(x9 - 19.0f, x);
                 } else if (x <= x9 - 15.0f) {
-                    y = y9 - 34.0f + stairStep(x9 - 15.0f - x);
+                    y = y9 - 34.0f + StairRise(x9 - 17.0f, x);
                 } else if (x <= x9 - 13.0f) {
-                    y = y9 - 35.0f + stairStep(x9 - 13.0f - x);
+                    y = y9 - 35.0f + StairRise(x9 - 15.0f, x);
                 } else if (x <= x9 - 11.0f) {
-                    y = y9 - 36.0f + stairStep(x9 - 11.0f - x);
+                    y = y9 - 36.0f + StairRise(x9 - 13.0f, x);
                 } else if (x <= x9 - 9.0f) {
-                    y = y9 - 37.0f + stairStep(x9 - 9.0f - x);
+                    y = y9 - 37.0f + StairRise(x9 - 11.0f, x);
                 } else if (x <= x9 - 7.0f) {
-                    y = y9 - 38.0f + stairStep(x9 - 7.0f - x);
+                    y = y9 - 38.0f + StairRise(x9 - 9.0f, x);
                 } else if (x <= x9 - 5.0f) {
-                    y = y9 - 39.0f + stairStep(x9 - 5.0f - x);
+                    y = y9 - 39.0f + StairRise(x9 - 7.0f, x);
                 } else if (x <= x9 - 3.0f) {
-                    y = y9 - 40.0f + stairStep(x9 - 3.0f - x);
+                    y = y9 - 40.0f + StairRise(x9 - 5.0f, x);
                 } else {
                     y = y9 - 40.0f;
                 }
                 puni->m_Pos.set_y(y);
-                if (y < y9 - 32.0f && y > y9 - 40.0f) {
+                if (y < s_Position9.get_y() - 32.0f && y > s_Position9.get_y() - 40.0f) {
                     puni->m_Flags2 |= PUNI_FLAG2_KAIDANHOSEI;
                 }
-            } else if (pos.get_x() <= x9 + 4.0f && pos.get_x() >= x9 - 20.0f &&
-                       pos.get_z() > z9 - 7.646314f && pos.get_z() < z9 + 20.0f) {
-                puni->m_Pos.set_y(y9 - 40.0f);
+            }
+            if (pos.get_x() <= s_Position9.get_x() + 4.0f && pos.get_x() >= s_Position9.get_x() - 20.0f &&
+                pos.get_z() > s_Position9.get_z() - 7.646314f && pos.get_z() < s_Position9.get_z() + 20.0f) {
+                puni->m_Pos.set_y(s_Position9.get_y() - 40.0f);
             }
         }
         if (!(puni->m_Flags2 & (PUNI_FLAG2_ENEMY_HIT | PUNI_FLAG2_KAIDANHOSEI)) &&
             (oldFlags2 & PUNI_FLAG2_KAIDANHOSEI)) {
-            if (puni->m_Pos.get_z() > z9 - 7.646314f && puni->m_PrevPos.get_z() <= z9 - 7.646314f) {
-                puni->m_Pos.set_z(puni->m_PrevPos.get_z() - 2e-5f);
+            if (pos.get_z() > s_Position9.get_z() - 7.646314f &&
+                puni->m_PrevPos.get_z() <= s_Position9.get_z() - 7.646314f) {
+                puni->m_Pos = puni->m_PrevPos;
+                puni->m_Pos.set_z(pos.get_z() - 2e-5f);
             }
         }
         break;
@@ -763,54 +757,55 @@ void puniMapCheck(Puni* puni) {
     case PUNI_YMODE_MRI_16_01: {
         u32 oldFlags2 = puni->m_Flags2;
         puni->m_Flags2 &= ~PUNI_FLAG2_KAIDANHOSEI;
-        math::Vec3 pos = puni->m_Pos;
-        math::Vec3 base = s_Position9;
-        f32 x9 = base.get_x();
-        f32 y9 = base.get_y();
-        f32 z9 = base.get_z();
-        if (pos.get_y() <= y9 + 10.0f && pos.get_y() >= y9 - 0.001f) {
-            if (!(pos.get_x() <= x9 + 4.0f && pos.get_x() >= x9 - 20.0f &&
-                  pos.get_z() >= z9 - 20.0f && pos.get_z() < z9 + 20.0f)) {
-                puni->m_Pos.set_y(y9 - 20.0f);
+        if (pos.get_y() <= s_Position9.get_y() + 10.0f && pos.get_y() >= s_Position9.get_y() - 0.001f) {
+            if (pos.get_x() <= s_Position9.get_x() + 4.0f && pos.get_x() >= s_Position9.get_x() - 20.0f &&
+                pos.get_z() > s_Position9.get_z() - 20.0f && pos.get_z() < s_Position9.get_z() + 20.0f) {
+                puni->m_Pos.set_y(s_Position9.get_y() + 0.0f);
             }
-            if (pos.get_x() <= x9 + 4.0f && pos.get_x() >= x9 - 21.0f &&
-                pos.get_z() <= z9 + 6.000006f && pos.get_z() >= z9 - 1.000012f) {
+            if (pos.get_x() <= s_Position9.get_x() + 4.0f && pos.get_x() >= s_Position9.get_x() - 21.0f &&
+                pos.get_z() <= s_Position9.get_z() + 6.000006f && pos.get_z() >= s_Position9.get_z() - 1.000012f) {
+                f32 x9 = s_Position9.get_x();
+                f32 y9 = s_Position9.get_y();
                 f32 x = pos.get_x();
                 f32 y;
                 if (x <= x9 - 19.0f) {
                     y = y9 + 8.0f;
                 } else if (x <= x9 - 17.0f) {
-                    y = y9 + 7.0f + stairStep(x9 - 17.0f - x);
+                    y = y9 + 7.0f + StairRise(x9 - 19.0f, x);
                 } else if (x <= x9 - 15.0f) {
-                    y = y9 + 6.0f + stairStep(x9 - 15.0f - x);
+                    y = y9 + 6.0f + StairRise(x9 - 17.0f, x);
                 } else if (x <= x9 - 13.0f) {
-                    y = y9 + 5.0f + stairStep(x9 - 13.0f - x);
+                    y = y9 + 5.0f + StairRise(x9 - 15.0f, x);
                 } else if (x <= x9 - 11.0f) {
-                    y = y9 + 4.0f + stairStep(x9 - 11.0f - x);
+                    y = y9 + 4.0f + StairRise(x9 - 13.0f, x);
                 } else if (x <= x9 - 9.0f) {
-                    y = y9 + 3.0f + stairStep(x9 - 9.0f - x);
+                    y = y9 + 3.0f + StairRise(x9 - 11.0f, x);
                 } else if (x <= x9 - 7.0f) {
-                    y = y9 + 2.0f + stairStep(x9 - 7.0f - x);
+                    y = y9 + 2.0f + StairRise(x9 - 9.0f, x);
                 } else if (x <= x9 - 5.0f) {
-                    y = y9 + 1.0f + stairStep(x9 - 5.0f - x);
+                    y = y9 + 1.0f + StairRise(x9 - 7.0f, x);
                 } else if (x <= x9 - 3.0f) {
-                    y = y9 + stairStep(x9 - 3.0f - x);
+                    y = y9 + 0.0f + StairRise(x9 - 5.0f, x);
                 } else {
-                    y = y9;
+                    y = y9 + 0.0f;
                 }
                 puni->m_Pos.set_y(y);
-                if (y < y9 + 8.0f && y > y9 - 0.001f) {
+                if (y < s_Position9.get_y() + 8.0f && y > s_Position9.get_y() - 0.001f) {
                     puni->m_Flags2 |= PUNI_FLAG2_KAIDANHOSEI;
                 }
             }
         }
         if (!(puni->m_Flags2 & (PUNI_FLAG2_ENEMY_HIT | PUNI_FLAG2_KAIDANHOSEI)) &&
             (oldFlags2 & PUNI_FLAG2_KAIDANHOSEI)) {
-            if (puni->m_Pos.get_z() > z9 + 6.000006f && puni->m_PrevPos.get_z() <= z9 + 6.000006f) {
-                puni->m_Pos.set_z(puni->m_PrevPos.get_z() - 2e-5f);
+            if (pos.get_z() > s_Position9.get_z() + 6.000006f &&
+                puni->m_PrevPos.get_z() <= s_Position9.get_z() + 6.000006f) {
+                puni->m_Pos = puni->m_PrevPos;
+                puni->m_Pos.set_z(pos.get_z() - 2e-5f);
             }
-            if (puni->m_Pos.get_z() < z9 - 1.000012f && puni->m_PrevPos.get_z() >= z9 - 1.000012f) {
-                puni->m_Pos.set_z(puni->m_PrevPos.get_z() + 2e-5f);
+            if (pos.get_z() < s_Position9.get_z() - 1.000012f &&
+                puni->m_PrevPos.get_z() >= s_Position9.get_z() - 1.000012f) {
+                puni->m_Pos = puni->m_PrevPos;
+                puni->m_Pos.set_z(pos.get_z() + 2e-5f);
             }
         }
         break;
@@ -819,16 +814,13 @@ void puniMapCheck(Puni* puni) {
         if (pouch::g_Switch->getGswf("GSWF_MRI_17_YUKA00")) {
             puni->m_Pos.set_y(0.0f);
         } else {
-            math::Vec3 pos = puni->m_Pos;
             if (pos.get_y() == 0.0f) {
-                if (pos.get_z() <= 0.0f && pos.get_z() >= -7.0f &&
-                    pos.get_x() <= 17.5f && pos.get_x() >= 10.5f) {
+                if (IsInSquare(3.5f, 14.0f, -3.5f, pos.get_x(), pos.get_z())) {
                     puni->m_Pos.set_y(0.6f);
                 }
             } else {
-                if (pos.get_z() <= 0.1f && pos.get_z() >= -7.1f &&
-                    pos.get_x() <= 17.6f && pos.get_x() >= 10.4f) {
-                    puni->m_Pos.set_y(0.6f);
+                if (!IsInSquare(3.6f, 14.0f, -3.5f, pos.get_x(), pos.get_z())) {
+                    puni->m_Pos.set_y(0.0f);
                 }
             }
         }
@@ -841,14 +833,16 @@ void puniMapCheck(Puni* puni) {
     switch (g_PuniSystem->m_YMode) {
     case PUNI_YMODE_MRI_09:
     case PUNI_YMODE_MRI_12:
-    case PUNI_YMODE_MRI_17:
-        if (fabsf(puni->m_Pos.get_y() - puni->m_PrevPos.get_y()) > 1.1f) {
+    case PUNI_YMODE_MRI_17: {
+        math::Vec3 diff = puni->m_PrevPos - puni->m_Pos;
+        if (fabsf(diff.get_y()) > 1.1f) {
             puni->m_Pos.set_y(puni->m_PrevPos.get_y());
         }
         break;
+    }
     case PUNI_YMODE_MRI_16_00:
     case PUNI_YMODE_MRI_16_01:
-        if (fabsf(puni->m_PrevPos.get_y() - puni->m_Pos.get_y()) > 1.1f) {
+        if (fabsf(puni->m_PrevPos.get_y() - pos.get_y()) > 1.1f) {
             puni->m_Pos = puni->m_PrevPos;
         }
         break;
@@ -867,10 +861,11 @@ static inline void UpdatePuniTargets(Puni& cur) {
     cur.m_MassTargetDistance = PUNI_BATTLE_SEARCH_MAX;
     cur.m_AwayTarget = -1;
     cur.m_AwayTargetDistance = PUNI_BATTLE_SEARCH_MAX;
-    f32 bestAway = PUNI_BATTLE_SEARCH_MAX;
     f32 bestMass = PUNI_BATTLE_SEARCH_MAX;
-    for (s32 j = 0; j < PUNI_TAR_NUM; j++) {
-        const PuniTarget& target = g_PuniSystem->m_Targets[j];
+    f32 bestAway = PUNI_BATTLE_SEARCH_MAX;
+    const PuniTarget* targets = g_PuniSystem->m_Targets;
+    for (s32 j = 0; j < PUNI_TAR_NUM; j++, targets++) {
+        const PuniTarget& target = *targets;
         if (!(target.m_Flags & PUNI_TARFLAG_Active)) {
             continue;
         }
@@ -883,7 +878,7 @@ static inline void UpdatePuniTargets(Puni& cur) {
             if (isnan(distSq)) {
                 distSq = 0.0f;
             }
-            if (distSq < bestAway) {
+            if (bestAway > distSq) {
                 cur.m_AwayTarget = j;
                 cur.m_AwayTargetDistance = distSq;
                 bestAway = distSq;
@@ -894,7 +889,7 @@ static inline void UpdatePuniTargets(Puni& cur) {
             if (isnan(distSq)) {
                 distSq = 0.0f;
             }
-            if (distSq < bestMass) {
+            if (bestMass > distSq) {
                 cur.m_MassTarget = j;
                 cur.m_MassTargetDistance = distSq;
                 bestMass = distSq;
@@ -942,8 +937,8 @@ static inline f32 GetTerritoryScale(s32 count, bool allowRival) {
     if (count == 0) {
         if (allowRival && strcmp(pouch::g_PouchData->mapName.c_str(), "mri_01") == 0) {
             wld::fld::player::StopWait* stop = wld::fld::g_Manager->m_PlayerManager->find("mario")->m_StopWait.get();
-            if (stop->isStop() && strcmp(stop->name.c_str(), "rival_nakama") == 0) {
-                return 1.5f;
+            if (stop->isStop()) {
+                return strcmp(stop->name.c_str(), "rival_nakama") == 0 ? 1.5f : 1.0f;
             }
         }
         return 1.0f;
@@ -966,32 +961,73 @@ static inline f32 GetTerritoryScale(s32 count, bool allowRival) {
     return 1.0f;
 }
 
-// Computes unit XZ repulsion direction from `to` toward `from`, falling back to +X on overlap.
+// The way from `to` to `from` as a unit vector; two characters in one place part along +X, as if one
+// apart.
 static inline math::Vec3 CalcRepelDir(const math::Vec3& from, const math::Vec3& to, f32& dist) {
-    math::Vec3 dir = from - to;
+    math::Vec3 dir;
+    dir = from - to;
     if (SafeLength(dir) == 0.0f) {
         dir.set_x(1.0f);
         dist = 1.0f;
     }
-    dir.set_y(0.0f);
-    dir.Normalize();
-    return dir;
+    math::Vec3 unit;
+    unit = math::Vec3Static::Normalize(dir);
+    return unit;
 }
 
-// Rebuilds line links, applies pairwise territory separation, and clamps velocities.
-template <bool BattleArea, s32 Count>
+// The modes a character keeps the plain spacing in.
+static inline bool IsPlainTerritoryMode(s32 mode) {
+    switch (mode) {
+    case PUNI_MODE_HAGURE:
+    case PUNI_MODE_TRAP:
+    case PUNI_MODE_CUSTOM:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// Whether a character waits for the other frame: they take turns by their number's parity.
+static inline bool IsOtherTurn(u32 frame, s32 index) {
+    if ((frame & 1) && !(index & 1)) {
+        return true;
+    }
+    return !(frame & 1) && (index & 1);
+}
+
+// How far a character moves away in a frame from one at `dist` of the `range` it wants free.
+static inline f32 HanareSpeed(f32 range, f32 dist) {
+    return ((range - dist) / range) * PUNI_HANARE_SPEED * PUNI_HANARE_SPEEDDOWN_RATE +
+           PUNI_HANARE_SPEED * (1.0f - PUNI_HANARE_SPEEDDOWN_RATE);
+}
+
+// Ends a frame of UpdateTerritory for `cur`: whether it parted, and the speed limit.
+static inline void LimitTerritoryVelocity(Puni* cur) {
+    if ((cur->m_Flags & (PUNI_FLAG_Active | PUNI_FLAG_Option)) != (PUNI_FLAG_Active | PUNI_FLAG_Option)) {
+        return;
+    }
+    if (!(cur->m_Flags & PUNI_FLAG_OptHanareOff)) {
+        cur->m_Flags &= ~PUNI_FLAG_OptHanare;
+    }
+    if (SafeLength(cur->m_Velocity) >= PUNI_MAXMAX_SPEED) {
+        math::Vec3 dir = math::Vec3Static::Normalize(cur->m_Velocity);
+        dir._v = nn::util::neon::VectorZeroW(dir._v);
+        cur->m_Velocity = dir * PUNI_MAXMAX_SPEED;
+    }
+}
+
+// Rebuilds the lines and keeps the characters apart, outside the battle area (110 of them).
 static inline void UpdateTerritory() {
-    wld::fld::sentai::puni::g_Manager->buildLines();
+    wld::fld::g_Manager->m_PuniManager->buildLines();
     u32 frame = g_PuniFrame;
     s32 puniCount = *reinterpret_cast<s32*>(g_PuniSystem->pad_848);
     s32 maxNow = pouch::g_Switch->getGsw("GSW_MRI_PUNI_MAX_NOW");
-    f32 baseScale = GetTerritoryScale(puniCount, !BattleArea);
+    f32 scale = GetTerritoryScale(puniCount, true);
 
     s32 i = 0;
-    for (Puni* cur = g_Punis; cur <= &g_Punis[Count - 1]; cur++, i++) {
-        f32 scale = baseScale;
-        if (cur->m_Mode == PUNI_MODE_HAGURE || cur->m_Mode == PUNI_MODE_TRAP ||
-            cur->m_Mode == PUNI_MODE_CUSTOM) {
+    for (Puni* cur = g_Punis; cur <= &g_Punis[109]; cur++, i++) {
+        // Main keeps the scale of 1 for the characters after this one too.
+        if (IsPlainTerritoryMode(cur->m_Mode)) {
             scale = 1.0f;
         }
         cur->m_Flags &= ~PUNI_FLAG_OptHanareOff;
@@ -999,15 +1035,118 @@ static inline void UpdateTerritory() {
             (PUNI_FLAG_Active | PUNI_FLAG_Option)) {
             continue;
         }
-        Puni* rangeStart = g_Punis;
-        Puni* rangeEnd = &g_Punis[109];
-        if (BattleArea && cur >= &g_Punis[110]) {
+        if (cur->m_Mode != PUNI_MODE_MASS && maxNow <= 11 &&
+            cur != g_Punis->m_Follower && cur != g_Punis->m_Target) {
+            if (((frame & 1) && !(i & 1))) {
+                continue;
+            }
+            if ((!(frame & 1) && (i & 1))) {
+                continue;
+            }
+        }
+        if (cur->m_Mode == PUNI_MODE_ENTER || cur->m_Mode == PUNI_MODE_EXIT) {
+            scale = 1.0f;
+        }
+        s32 j = 0;
+        for (Puni* other = g_Punis; other <= &g_Punis[109]; other++, j++) {
+            // FAKE: (docs/FAKES.md) keeps the loop addressing the fields from other itself.
+            FAKE_VALUE(other);
+            if ((other->m_Flags & (PUNI_FLAG_Active | PUNI_FLAG_Option)) !=
+                    (PUNI_FLAG_Active | PUNI_FLAG_Option) ||
+                other == cur) {
+                continue;
+            }
+            if (other == cur->m_Leader || other->m_Leader == cur) {
+                continue;
+            }
+            if (maxNow >= 12) {
+                if (((frame & 1) && !(j & 1))) {
+                    continue;
+                }
+                if ((!(frame & 1) && (j & 1))) {
+                    continue;
+                }
+            }
+            f32 dist = ((cur->m_Pos + cur->m_Velocity) - (other->m_Pos + other->m_Velocity)).Length();
+            if (isnan(dist)) {
+                dist = 0.0f;
+            }
+            const f32 radius = cur->m_Radius + other->m_Radius;
+            f32 range = scale * radius;
+            math::Vec3 dir;
+            f32 speed;
+            if (other->m_Flags2 & PUNI_FLAG2_Dokan) {
+                if (!(dist < range)) {
+                    continue;
+                }
+                dir = CalcRepelDir(cur->m_Pos, other->m_Pos, dist);
+                dir.set_y(0.0f);
+                speed = range - dist;
+            } else {
+                range = cur->m_Weight + (cur->m_Height + scale * (cur->m_Radius + other->m_Radius));
+                if (!(dist <= range)) {
+                    continue;
+                }
+                if (dist < range - cur->m_Height) {
+                    cur->m_Flags |= PUNI_FLAG_OptHanareOff;
+                }
+                if (cur->m_Flags & PUNI_FLAG_OptHanare) {
+                    continue;
+                }
+                if (!(dist < scale * (cur->m_Radius + other->m_Radius))) {
+                    continue;
+                }
+                cur->m_Flags |= PUNI_FLAG_OptHanare;
+                cur->m_Rolling = false;
+                other->m_Rolling = false;
+                dir = CalcRepelDir(cur->m_Pos, other->m_Pos, dist);
+                dir.set_y(0.0f);
+                speed = HanareSpeed(range, dist);
+            }
+            math::Vec3 push;
+            push = dir * speed;
+            cur->m_Velocity = cur->m_Velocity + push;
+        }
+    }
+
+    for (Puni* cur = g_Punis; cur <= &g_Punis[109]; cur++) {
+        LimitTerritoryVelocity(cur);
+    }
+}
+
+// The same in the battle area: the punis (the first 110) and the jabbies part among themselves, both
+// of a pair moving.
+static inline void UpdateTerritoryBattle() {
+    wld::fld::g_Manager->m_PuniManager->buildLines();
+    u32 frame = g_PuniFrame;
+    s32 puniCount = *reinterpret_cast<s32*>(g_PuniSystem->pad_848);
+    s32 maxNow = pouch::g_Switch->getGsw("GSW_MRI_PUNI_MAX_NOW");
+    f32 scale = GetTerritoryScale(puniCount, false);
+
+    s32 i = 0;
+    for (Puni* cur = g_Punis; cur < &g_Punis[0xd3]; cur++, i++) {
+        if (IsPlainTerritoryMode(cur->m_Mode)) {
+            scale = 1.0f;
+        }
+        cur->m_Flags &= ~PUNI_FLAG_OptHanareOff;
+        if ((cur->m_Flags & (PUNI_FLAG_Active | PUNI_FLAG_Option)) !=
+            (PUNI_FLAG_Active | PUNI_FLAG_Option)) {
+            continue;
+        }
+        Puni* rangeStart;
+        Puni* rangeEnd;
+        if (cur < &g_Punis[110]) {
+            rangeStart = g_Punis;
+            rangeEnd = &g_Punis[109];
+        } else {
             rangeStart = &g_Punis[110];
             rangeEnd = &g_Punis[209];
         }
-        if (cur->m_Mode != PUNI_MODE_MASS && maxNow <= 11 &&
-            cur != rangeStart->m_Follower && cur != rangeStart->m_Target) {
-            if ((static_cast<u32>(i) & 1u) != (frame & 1u)) {
+        if (maxNow <= 11 && cur != rangeStart->m_Follower && cur != rangeStart->m_Target) {
+            if (((frame & 1) && !(i & 1))) {
+                continue;
+            }
+            if ((!(frame & 1) && (i & 1))) {
                 continue;
             }
         }
@@ -1021,64 +1160,63 @@ static inline void UpdateTerritory() {
                 other == cur) {
                 continue;
             }
-            if (cur->m_Follower == other || other->m_Follower == cur) {
+            if (other == cur->m_Leader || other->m_Leader == cur) {
                 continue;
             }
-            if (maxNow >= 12 && (static_cast<u32>(j) & 1u) != (frame & 1u)) {
-                continue;
+            if (maxNow >= 12) {
+                if (((frame & 1) && !(j & 1))) {
+                    continue;
+                }
+                if ((!(frame & 1) && (j & 1))) {
+                    continue;
+                }
             }
-            f32 dist = ((cur->m_Pos + cur->m_Velocity) - (other->m_Pos + other->m_Velocity)).Length();
+            f32 dist = (cur->m_Pos - other->m_Pos).Length();
             if (isnan(dist)) {
                 dist = 0.0f;
             }
-            f32 minDist = scale * (cur->m_Radius + other->m_Radius);
+            const f32 radius = cur->m_Radius + other->m_Radius;
+            f32 range = scale * radius;
             if (other->m_Flags2 & PUNI_FLAG2_Dokan) {
-                if (dist < minDist) {
+                if (dist < range) {
                     math::Vec3 dir = CalcRepelDir(cur->m_Pos, other->m_Pos, dist);
-                    cur->m_Velocity = cur->m_Velocity + dir * (minDist - dist);
+                    math::Vec3 push;
+                    push = dir * (range - dist);
+                    cur->m_Velocity = cur->m_Velocity + push;
                 }
-                continue;
-            }
-            f32 farDist = minDist + cur->m_Height + cur->m_Weight;
-            if (dist <= farDist) {
-                if (dist < farDist - cur->m_Height) {
-                    cur->m_Flags |= PUNI_FLAG_OptHanareOff;
-                }
-                if (!(cur->m_Flags & PUNI_FLAG_OptHanare) && dist < minDist) {
-                    cur->m_Flags |= PUNI_FLAG_OptHanare;
-                    if (!BattleArea || g_PuniSystem->m_Attack != 3) {
-                        cur->m_Rolling = false;
-                        other->m_Rolling = false;
+            } else {
+                range = cur->m_Weight + (cur->m_Height + scale * (cur->m_Radius + other->m_Radius));
+                if (dist <= range) {
+                    if (dist < range - cur->m_Height) {
+                        cur->m_Flags |= PUNI_FLAG_OptHanareOff;
                     }
-                    math::Vec3 dir = CalcRepelDir(cur->m_Pos, other->m_Pos, dist);
-                    f32 mag = ((minDist - dist) / minDist) * PUNI_HANARE_SPEED *
-                                  PUNI_HANARE_SPEEDDOWN_RATE +
-                              PUNI_HANARE_SPEED * (1.0f - PUNI_HANARE_SPEEDDOWN_RATE);
-                    if (BattleArea) {
-                        math::Vec3 push = dir * (mag * 0.5f);
+                    if (!(cur->m_Flags & PUNI_FLAG_OptHanare) &&
+                        dist < scale * (cur->m_Radius + other->m_Radius)) {
+                        cur->m_Flags |= PUNI_FLAG_OptHanare;
+                        if (g_PuniSystem->m_Attack != 3) {
+                            cur->m_Rolling = false;
+                            other->m_Rolling = false;
+                        }
+                        math::Vec3 dir = CalcRepelDir(cur->m_Pos, other->m_Pos, dist);
+                        dir.set_y(0.0f);
+                        math::Vec3 push;
+                        push = dir * (HanareSpeed(range, dist) * 0.5f);
                         cur->m_Velocity = cur->m_Velocity + push;
                         other->m_Velocity = other->m_Velocity - push;
-                    } else {
-                        cur->m_Velocity = cur->m_Velocity + dir * mag;
                     }
                 }
             }
         }
     }
 
-    for (Puni* cur = g_Punis; cur <= &g_Punis[Count - 1]; cur++) {
-        if ((cur->m_Flags & (PUNI_FLAG_Active | PUNI_FLAG_Option)) !=
-            (PUNI_FLAG_Active | PUNI_FLAG_Option)) {
-            continue;
-        }
-        if (!(cur->m_Flags & PUNI_FLAG_OptHanareOff)) {
-            cur->m_Flags &= ~PUNI_FLAG_OptHanare;
-        }
-        if (SafeLength(cur->m_Velocity) >= PUNI_MAXMAX_SPEED) {
-            cur->m_Velocity.Normalize();
-            cur->m_Velocity = cur->m_Velocity * PUNI_MAXMAX_SPEED;
-        }
+    for (Puni* cur = g_Punis; cur < &g_Punis[0xd3]; cur++) {
+        LimitTerritoryVelocity(cur);
     }
+}
+
+// FAKE: (docs/FAKES.md) main passes a 1.0 in s0 too, which GetCloudWindRate does not take.
+static inline f32 CloudWindRate(const math::Vec3& pos, f32 rate) {
+    return reinterpret_cast<f32 (*)(const math::Vec3&, f32)>(&GetCloudWindRate)(pos, rate);
 }
 
 // Steps movement and animations for active characters in [1, End).
@@ -1086,8 +1224,7 @@ template <s32 End>
 static inline void MoveAndAnimatePunis() {
     Puni* cur = &g_Punis[1];
     PuniScriptWork::Entry* entry = g_PuniScriptWork.m_Entries;
-    s32 count = End - 1;
-    do {
+    for (s32 i = 1; i < End; i++, cur++, entry++) {
         if (cur->m_Flags & PUNI_FLAG_Active) {
             if (!(cur->m_Flags & PUNI_FLAG_NoMove)) {
                 cur->m_PrevPos = cur->m_Pos;
@@ -1095,9 +1232,7 @@ static inline void MoveAndAnimatePunis() {
             }
             puniAnimation(cur, reinterpret_cast<PuniPose*>(entry));
         }
-        cur++;
-        entry++;
-    } while (--count != 0);
+    }
 }
 
 // The update callback CreatePunis gives every character (0x7100840b30).
@@ -1107,7 +1242,7 @@ void UpdatePuniCallback(Puni* puni) {
 
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     u32 posChangeCount = mario->m_PosChangeCount;
-    Puni* guide = g_PuniSystem->m_Guide;
+    Puni* first = static_cast<Puni*>(g_PuniSystem->m_KururinFloor);
     math::Vec3 marioPos = mario->m_Position;
     u32 prevPosChangeCount = s_MarioPosChangeCount;
     s_MarioPosChangeCount = posChangeCount;
@@ -1130,24 +1265,33 @@ void UpdatePuniCallback(Puni* puni) {
     g_PuniMoveAreaB = strcmp(mapName, "mri_17") == 0;
 
     wld::fld::player::StopWait* stopWait = wld::fld::player::g_Manager->find("mario")->m_StopWait.get();
-    g_PuniTurnWin = std::string_view(stopWait->name) == "time_bomb" && (stopWait->isStop() || stopWait->request);
+    if (std::string_view(stopWait->name) == "time_bomb" && (stopWait->isStop() || stopWait->request)) {
+        g_PuniTurnWin = true;
+    } else {
+        g_PuniTurnWin = false;
+    }
 
+    math::Vec3 floorPos;
+    floorPos._v = nn::util::neon::VectorZeroW(marioPos._v);
     // Both branches match the original binary (an identical counter step in each).
     if (posChangeCount == prevPosChangeCount) {
         AdvanceRetraceCounters();
+        first->m_Pos = floorPos;
     } else {
+        first->m_Pos = floorPos;
         AdvanceRetraceCountersMoved();
     }
 
-    guide->m_Pos = math::Vec3(marioPos.get_x(), marioPos.get_y(), marioPos.get_z());
-    math::Vec3 guidePos = g_PuniSystem->m_Guide->m_Pos;
+    first = static_cast<Puni*>(g_PuniSystem->m_KururinFloor);
+    math::Vec3 firstPos = first->m_Pos;
     mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     if (mario->m_Flags->action & 2) {
         *reinterpret_cast<f32*>(g_PuniSystem->pad_840) += pouch::g_PouchData->fieldTimeStep;
     } else {
         *reinterpret_cast<f32*>(g_PuniSystem->pad_840) = 0.0f;
     }
-    puniMapFindbuff(math::Vec3(g_PuniSystem->m_Guide->m_Pos));
+    // FAKE: (docs/FAKES.md) noescape, for puniSound's tail call at the end.
+    reinterpret_cast<void (*)(__attribute__((noescape)) const math::Vec3&)>(&puniMapFindbuff)(math::Vec3(first->m_Pos));
     if (g_PuniSystem->m_Attack == 2) {
         puniModeChangeAway();
     } else if (g_PuniSystem->m_Attack == 3) {
@@ -1165,6 +1309,8 @@ void UpdatePuniCallback(Puni* puni) {
         Puni* punis = &g_Punis[1];
         for (s32 i = 1; i < 0xd3; i++, punis++) {
             Puni& cur = *punis;
+            // FAKE: (docs/FAKES.md) keeps g_PouchData's address in a register across the function.
+            FAKE_USE_VOLATILE(&pouch::g_PouchData);
             math::Vec3 moved;
             moved = cur.m_Pos - cur.m_PrevPos;
             cur.m_MoveDistance = SafeLength(moved);
@@ -1200,7 +1346,8 @@ void UpdatePuniCallback(Puni* puni) {
     }
 
     if (!(g_PuniSystem->m_MapFlags & PUNIGP_FLAG_BATTLEAREA)) {
-        math::Vec3 hammerPos = mario->m_SystemCtrl->hammerHeadPos;
+        const math::Vec3& head = mario->m_SystemCtrl->hammerHeadPos;
+        math::Vec3 hammerPos(head.get_x(), head.get_y(), head.get_z());
         u32 action = mario->m_Flags->action;
         Puni* cur = &g_Punis[1];
         for (s32 i = 1; i < 110; i++, cur++) {
@@ -1209,7 +1356,7 @@ void UpdatePuniCallback(Puni* puni) {
             }
             cur->m_Wind = 0.0f;
             if (g_PuniSystem->m_WindDisp == 0) {
-                cur->m_Wind = GetCloudWindRate(cur->m_Pos);
+                cur->m_Wind = CloudWindRate(cur->m_Pos, 1.0f);
             }
             if (action & 2) {
                 f32 dist = (cur->m_Pos - hammerPos).Length();
@@ -1217,13 +1364,20 @@ void UpdatePuniCallback(Puni* puni) {
             } else {
                 cur->m_SearchDistance = 999.0f;
             }
-            UpdateMarioDistance(*cur, guidePos);
+            UpdateMarioDistance(*cur, firstPos);
             UpdatePuniTargets(*cur);
             puniModeMain(cur);
         }
-        UpdateTerritory<false, 110>();
+        UpdateTerritory();
     } else {
         bool attackPass = true;
+        // FAKE: (docs/FAKES.md) register allocation of the loop below.
+        FAKE_BARRIER();
+        FAKE_BARRIER();
+        FAKE_BARRIER();
+        FAKE_BARRIER();
+        FAKE_BARRIER();
+        FAKE_BARRIER();
         while (true) {
             Puni* cur = &g_Punis[1];
             for (s32 i = 1; i < 0xd3; i++, cur++) {
@@ -1246,11 +1400,14 @@ void UpdatePuniCallback(Puni* puni) {
                 if (cur->m_Flags2 & PUNI_FLAG2_DeadTrg) {
                     cur->m_Flags2 &= ~PUNI_FLAG2_DeadTrg;
                     cur->m_SubMode = 0;
-                    cur->m_Mode = PUNI_MODE_DEAD;
+                    s32 mode = PUNI_MODE_DEAD;
+                    // FAKE: (docs/FAKES.md) keeps the constant inside the loop.
+                    FAKE_VALUE(mode);
+                    cur->m_Mode = mode;
                 }
                 cur->m_Wind = 0.0f;
                 if (g_PuniSystem->m_WindDisp == 0) {
-                    cur->m_Wind = GetCloudWindRate(cur->m_Pos);
+                    cur->m_Wind = CloudWindRate(cur->m_Pos, 1.0f);
                 }
                 if (g_PuniSystem->m_Attack == 3 && cur->m_Random >= DUMMY_NUM &&
                     cur->m_Mode != PUNI_MODE_DAMAGE && cur->m_Mode != PUNI_MODE_DAMAGE_POSE &&
@@ -1262,26 +1419,26 @@ void UpdatePuniCallback(Puni* puni) {
                     }
                     if (angle < 0.0f) {
                         angle += 360.0f;
-                    } else if (angle >= 360.0f) {
-                        angle = 0.0f;
+                        if (angle >= 360.0f) {
+                            angle = 0.0f;
+                        }
                     }
-                    f32 s, c;
-                    nn::util::SinCosEst(&s, &c, (angle * 6.2831855f) / 360.0f);
-                    f32 tx = marioPos.get_x() + 3.5f * s;
-                    f32 tz = marioPos.get_z() - 3.5f * c;
+                    f32 rad = (angle * 6.2831855f) / 360.0f;
+                    f32 tx = firstPos.get_x() + 3.5f * nn::util::SinEst(rad);
+                    f32 tz = firstPos.get_z() + -3.5f * nn::util::CosEst(rad);
                     f32 dx = tx - cur->m_Pos.get_x();
                     f32 dz = tz - cur->m_Pos.get_z();
                     if (sqrtf(dx * dx + dz * dz) < 3.5f) {
                         cur->m_Mode = PUNI_MODE_PIYORI;
-                        cur->m_SubMode = 0;
                         cur->m_Roll = 0.0f;
                         cur->m_RollScale = 0.0f;
                         cur->m_RollSpeed = 0.0f;
                         cur->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
+                        cur->m_SubMode = 0;
                         *reinterpret_cast<f32*>(g_PuniSystem->pad_840) = -100.0f;
                     }
                 }
-                UpdateMarioDistance(*cur, guidePos);
+                UpdateMarioDistance(*cur, firstPos);
                 UpdatePuniTargets(*cur);
                 puniModeMain(cur);
             }
@@ -1290,7 +1447,7 @@ void UpdatePuniCallback(Puni* puni) {
             }
             attackPass = false;
         }
-        UpdateTerritory<true, PUNI_MAX>();
+        UpdateTerritoryBattle();
     }
 
     if (!(g_PuniSystem->m_MapFlags & PUNIGP_FLAG_BATTLEAREA)) {
@@ -1301,10 +1458,8 @@ void UpdatePuniCallback(Puni* puni) {
 
     if (g_PuniSystem->m_Attack == 2 && *reinterpret_cast<s32*>(g_PuniSystem->pad_764) == 2) {
         g_PuniSystem->m_Attack = 0;
-        *reinterpret_cast<s32*>(g_PuniSystem->pad_764) = 0;
-    } else {
-        *reinterpret_cast<s32*>(g_PuniSystem->pad_764) = g_PuniSystem->m_Attack;
     }
+    *reinterpret_cast<s32*>(g_PuniSystem->pad_764) = g_PuniSystem->m_Attack;
     puniSound();
 }
 
@@ -1509,9 +1664,10 @@ void DrawPuniCallback(Puni* /* puni */) {
 }
 
 // Whether (`x`, `z`) is in both the square of half-size `size` around (35, 0) and the same
-// square turned by 45 degrees (0x7100843430).
+// square turned by 45 degrees (0x7100843430). The callers test
+// the whole register, so the result is not a bool.
 // 0x7100843430
-bool IsInCrossArea(f32 size, f32 x, f32 z) {
+s32 IsInCrossArea(f32 size, f32 x, f32 z) {
     bool inX1 = !(35.0f - size > x);
     bool inX2 = !(size + 35.0f < x);
     bool inX = inX2 & inX1;
@@ -1522,8 +1678,10 @@ bool IsInCrossArea(f32 size, f32 x, f32 z) {
     f32 angle = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180 * 45.0f;
     f32 s = sinf(angle);
     f32 c = cosf(angle);
-    f32 rx = dx * c - s * z + 35.0f;
-    f32 rz = dx * s + c * z + 0.0f;
+    f32 rx = dx * c - s * z;
+    f32 rz = dx * s + c * z;
+    rx += 35.0f;
+    rz += 0.0f;
     bool inRotX1 = !(35.0f - size > rx);
     bool inRotX2 = !(size + 35.0f < rx);
     bool inRotX = inRotX2 & inRotX1;

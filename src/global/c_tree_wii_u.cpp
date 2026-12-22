@@ -316,49 +316,79 @@ CCollisionScene::FaceLists::List CCollisionScene::FaceLists::GetEntries(const ma
 
 // ---- the debug settings ------------------------------------------------------------------------
 
+// FAKE: nn::util::CosEst written out with `y` hidden from the debug info (docs/FAKES.md): its
+// DBG_VALUEs keep the A57 FP load balancing from choosing main's registers in the constructor.
+__attribute__((always_inline)) static inline f32 DebugCosEst(f32 radian) {
+    f32 sign;
+    f32 x = nn::util::detail::ReduceRadian(&sign, radian);
+    f32 x2 = x * x;
+    __attribute__((nodebug)) f32 y = nn::util::detail::CosCoefficients[0];
+    y = nn::util::detail::CosCoefficients[1] - y * x2;
+    y = x2 * y - nn::util::detail::CosCoefficients[2];
+    y = nn::util::detail::CosCoefficients[3] + x2 * y;
+    y = x2 * y - nn::util::detail::CosCoefficients[4];
+    y = x2 * y + 1.0f;
+    return sign * y;
+}
+
 // 0x710021ed30: the static initialiser constructs it.
+// The body writes many settings again with their default values, in two runs around the cosines.
+// The order comes from main's code: it sets the store merging, the schedule and the registers.
 collision::dbg::DebugFlag::DebugFlag() {
-    m_084 = nn::util::CosEst(nn::util::DegreeToRadian(m_1d4));
-    m_088 = nn::util::CosEst(nn::util::DegreeToRadian(m_0e0));
-    m_08c = nn::util::CosEst(nn::util::DegreeToRadian(m_0b8));
-    m_0b4 = true;
-    m_0b8 = 114.0f;
+    m_198 = 4.0f;
+    m_190 = 0.3f;
+    m_194 = 0.9f;
+    m_19c = 0.45f;
+    m_1d4 = 55.0f;
+    m_0d9 = true;
     m_0bc = true;
+    m_0ec = 3.0f;
+    m_0e8 = 1.5f;
+    m_121 = false;
+    m_122 = true;
+    m_HammerHeightScale = 0.5f;
+    m_1bc = true;
     m_0c8 = 60.0f;
-    m_0cc = false;
-    m_0cd = false;
-    m_0d0 = 0;
-    m_0d4 = 1.25f;
-    m_0d8 = false;
-    m_0da = true;
-    m_0db = true;
-    m_0dd = false;
     m_0e0 = 56.0f;
-    m_0e5 = false;
-    m_0e6 = false;
-    m_0f4 = 4;
-    m_0f8 = 3.0f;
-    m_11c = -1.0f;
-    m_123 = false;
+    m_1d0 = 125.0f;
+    m_0b8 = 114.0f;
+    m_084 = DebugCosEst(nn::util::DegreeToRadian(m_1d4));
+    m_088 = DebugCosEst(nn::util::DegreeToRadian(m_0e0));
+    m_08c = DebugCosEst(nn::util::DegreeToRadian(m_0b8));
+    m_090 = DebugCosEst(nn::util::DegreeToRadian(m_31c));
+    m_IceSpeedCurve = 0;
     m_124 = 0.01f;
-    m_128 = true;
-    m_12c = 0.4f;
+    m_18c = true;
+    m_1b8 = 40.0f;
     m_SlideInertia = 0.038f;
     m_138 = 1.0f;
-    m_160 = 0.05f;
-    m_165 = true;
     m_IceSpeedFrameScale = 6.0f;
+    m_188 = 0.25f;
+    m_123 = false;
     m_SlideFriction = 6.0f;
     m_SlideFrictionFast = 14.0f;
     m_174 = 3;
     m_SlideFastSpeed = 0.1f;
-    m_IceSpeedCurve = 0;
     m_MoveHistoryMax = 6;
     m_184 = 30.0f;
-    m_188 = 0.25f;
-    m_18c = true;
-    m_1b8 = 40.0f;
-    m_090 = nn::util::CosEst(nn::util::DegreeToRadian(m_31c));
+    m_12c = 0.4f;
+    m_160 = 0.05f;
+    m_128 = true;
+    m_165 = true;
+    m_11c = -1.0f;
+    m_0e5 = false;
+    m_0e6 = false;
+    m_0dd = false;
+    m_0da = true;
+    m_0db = true;
+    m_0d8 = false;
+    m_0b4 = true;
+    m_0cc = false;
+    m_0cd = false;
+    m_0d0 = 0;
+    m_0d4 = 1.25f;
+    m_0f4 = 4;
+    m_0f8 = 3.0f;
 }
 
 collision::dbg::DebugFlag collision::dbg::g_DebugFlag;

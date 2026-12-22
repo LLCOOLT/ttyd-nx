@@ -168,7 +168,7 @@ void winModelHide();
 // Hides the mail units that are shown (0x710048d70c).
 void winMailUnitsHide();
 // Opens the item window with the letter book over a thin black fade (0x710048c090).
-void winLugBookOpen();
+void winLugBookOpen(WinWork* wp);
 
 // Records `row` as the selected unit of the badge (`list` 0) or recipe (1) log list
 // (src/ui/hud/win_effect.cpp).
@@ -351,6 +351,11 @@ void winBadgeBpGauge(WinWork* wp, s32 on, s32 off);
 // when not `enabled` (0x7100489ea8).
 void winItemUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, Layer* unit, const char* node,
                     const char* label, bool enabled);
+// The name of the pouch's item in slot `slot`; inlined into the item menu at link time.
+const std::string& winHaveItemName(s32 slot);
+// Shows item `id` at `pos` on unit `index` of the item menu's list `list`; inlined into the item menu
+// at link time.
+void winItemListUnitSet(WinWork* wp, s32 list, s32 index, const math::Vec3& pos, s32 id);
 // Shows or hides the badge units of the badge menu and the badge window (0x710048a3e0).
 void winBadgeUnitsShow(WinWork* wp, bool show);
 // Shows badge `id` on badge unit `index` (0x710048b5d8).
@@ -358,7 +363,7 @@ void winBadgeUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, bool window
                      bool disabled, bool selected, bool isNew);
 // The mail list: its units set up (0x710048c398), their opened and new marks from mail `top`
 // (0x710048ca6c) and the item menu's count of unread letters (0x710048cbe4).
-void winMailUnitsSet();
+void winMailUnitsSet(WinWork* wp);
 void winMailStatesUpdate(WinWork* wp, s32 top);
 void winMailUnreadUpdate();
 // The open letter: opened (0x710048e824), closed (0x710048f758), scrolled (0x710048f7e8), and

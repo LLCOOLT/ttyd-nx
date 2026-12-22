@@ -53,7 +53,7 @@ inline s32 GenkiRandi(s32 max) {
 
 // Steps a shown total one toward its score, lighting its blink while it moves.
 inline void StepDisp(f32& disp, s32 score, f32& blink) {
-    if (static_cast<f32>(score) < disp) {
+    if (disp > static_cast<f32>(score)) {
         blink = 60.0f;
         disp -= 1.0f;
     }
@@ -89,16 +89,18 @@ static inline void ChangePoseAfterTable(unit::UNITPARTS* p, const char* pose, f3
     p->m_AnimeFlags = (p->m_AnimeFlags & ~0x69b) | flags;
 }
 
-// Step helpers are split as static inline functions so each helper's snd::Fade and Vec3 lifetimes
-// produce main's stack slot coloring (0x300 frame and separated Fade groups) when inlined into MainGenki.
-static inline void weapon_step(s32 i) {
+// The steps are split into helpers so each one's snd::Fade and Vec3 lifetimes give main's stack slots when they are
+// inlined into MainGenki.
+// FAKE: not static (docs/FAKES.md): inlined at the link instead of before it, the angle products keep main's operand
+// order. No copy of the helpers is left in the program.
+void weapon_step(s32 i) {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
     SacGenkiWeapon& weapon = ac->m_GenkiWeapons[i];
+    f32 angle = ac->m_GenkiArrowAngle;
     weapon.m_TrailPos[2] = weapon.m_TrailPos[1];
     weapon.m_TrailPos[1] = weapon.m_TrailPos[0];
     weapon.m_TrailPos[0] = weapon.m_Pos;
-    f32 angle = ac->m_GenkiArrowAngle;
 
     switch (weapon.m_State) {
     case 0:
@@ -183,8 +185,9 @@ static inline void weapon_step(s32 i) {
                 f32 scale = ui::g_DispScale;
                 math::Vec3 screenPos;
                 {
+                    math::Vec3 pos = obj.m_Pos * scale;
                     math::Vec3 screen(0.0f, 0.0f, 0.0f);
-                    if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, obj.m_Pos * scale)) {
+                    if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, pos)) {
                         screenPos = math::Vec3((screen.get_x() * 1920.0f) * 0.5f, (screen.get_y() * 1080.0f) * 0.5f, 0.0f);
                     } else {
                         screenPos = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -204,21 +207,16 @@ static inline void weapon_step(s32 i) {
                 if (minDistSq <= hitDistSq && screenPos.get_y() < maxScreenY) {
                     weapon.m_State = 3;
                     obj.m_State = 3;
-                    // FAKE: keep &ui::g_DispScale in x27 across the first effect::Entry call, and
-                    // reload &obj.m_Type into x27 before the second effect::Entry call (docs/FAKES.md).
+                    // FAKE: keep &ui::g_DispScale in x27 across the first effect::Entry call (docs/FAKES.md).
                     const f32* effScale = &ui::g_DispScale;
-                    const s32* typePtr = &obj.m_Type;
                     effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_MAR_BTL_Kirakira",
                                   obj.m_Pos * (*effScale), 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
                     FAKE_USE_VOLATILE(effScale);
                     effect::Entry(g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Hanyou",
                                   obj.m_Pos * ui::g_DispScale, 1.0f,
-                                  [&]() {
-                                      FAKE_USE_VOLATILE(typePtr);
-                                      return math::Vec3(0.0f, 0.0f, 0.0f);
-                                  }());
+                                  math::Vec3(0.0f, 0.0f, 0.0f));
                     math::Vec3 sePos = weapon.m_Pos * ui::g_DispScale;
-                    switch (*typePtr) {
+                    switch (obj.m_Type) {
                     case 0:
                         snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Get_HP", sePos.get_x(), sePos.get_y(), sePos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
                         ac->m_GenkiHp++;
@@ -308,9 +306,8 @@ static inline void weapon_step(s32 i) {
         model->m_Scale = math::Vec3(1.125f, 1.125f, 1.125f);
     }
     if (weapon.m_Se.isValid() && weapon.m_State == 2) {
-        f32 scale = ui::g_DispScale;
-        snd::se::SetPos(weapon.m_Se, weapon.m_Pos.get_x() * scale, weapon.m_Pos.get_y() * scale,
-                        weapon.m_Pos.get_z() * scale);
+        snd::se::SetPos(weapon.m_Se, weapon.m_Pos.get_x() * ui::g_DispScale, weapon.m_Pos.get_y() * ui::g_DispScale,
+                        ui::g_DispScale * weapon.m_Pos.get_z());
     }
     if (item::Item* trail = weapon.m_Trails[0].get(); trail != nullptr && trail->m_StateReady) {
         trail->m_Position = weapon.m_TrailPos[0] * ui::g_DispScale;
@@ -326,15 +323,15 @@ static inline void weapon_step(s32 i) {
     }
 }
 
-static inline void object_step(s32 i, std::mt19937& rng) {
+void object_step(s32 i, std::mt19937& rng) {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
     SacGenkiObject& obj = ac->m_GenkiObjects[i];
     switch (obj.m_State) {
     case 1:
-        obj.m_State = 2;
         {
             bool normal = ac->m_GenkiMode == 0;
+            obj.m_State = 2;
             obj.m_Frame = 0.0f;
             s32 maxTable = normal ? s_GenkiTableNum : s_SuperGenkiTableNum;
             if (ac->m_GenkiTableIndex < maxTable) {
@@ -384,8 +381,10 @@ static inline void object_step(s32 i, std::mt19937& rng) {
         }
         // fall through
     case 2:
-        obj.m_Pos.set_y(obj.m_Pos.get_y() -
-                        ((ac->m_GenkiMode == 0) ? 1.32f : 1.98f) * pouch::g_PouchData->fieldTimeStep);
+        {
+            f32 fall = pouch::g_PouchData->fieldTimeStep * ((ac->m_GenkiMode == 0) ? 1.32f : 1.98f);
+            obj.m_Pos.set_y(obj.m_Pos.get_y() - fall);
+        }
         if (obj.m_Pos.get_y() <= mario->m_Position.get_y() + 15.0f) {
             obj.m_State = 3;
             math::Vec3 pos = obj.m_Pos * ui::g_DispScale;
@@ -404,7 +403,7 @@ static inline void object_step(s32 i, std::mt19937& rng) {
     }
 }
 
-static inline void super_star_step() {
+void super_star_step() {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
     SacGenkiStar& star = ac->m_GenkiStars[0];
@@ -418,12 +417,12 @@ static inline void super_star_step() {
         star.m_Pos.set_z(mario->m_Position.get_z());
         {
             f32 height = mario->m_StatusMg * static_cast<f32>(mario->m_Height) + 37.0f;
-            star.m_Scale = math::Vec3(0.0f, 0.0f, 0.0f);
-            star.m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
             star.m_Pos.set_y(star.m_Pos.get_y() + height);
+            star.m_Scale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+            star.m_Rot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
         }
         star.m_Start = star.m_Pos;
-        star.m_End = math::Vec3(star.m_Pos.get_x() + 1.0f, star.m_Pos.get_y() + 50.0f, star.m_Pos.get_z() - 1.0f);
+        star.m_End = math::Vec3(star.m_Pos.get_x() + 0.0f, star.m_Pos.get_y() + 50.0f, star.m_Pos.get_z() - 1.0f);
         // fall through
     case 2:
         star.m_Frame += pouch::g_PouchData->fieldTimeStep;
@@ -441,7 +440,7 @@ static inline void super_star_step() {
             star.m_Scale._v = __builtin_shufflevector(zv, zv, 2, 2, 2, 3);
         } else {
             star.m_Pos = star.m_End;
-            star.m_Scale = math::Vec3(2.0f, 2.0f, 2.0f);
+            star.m_Scale = math::Vec4(2.0f, 2.0f, 2.0f, 0.0f);
         }
         star.m_Rot.set_y(IntplValue(0.0f, 2160.0f, 4, static_cast<s32>(star.m_Frame), 120, false));
         if (static_cast<s32>(star.m_Frame) >= 120) {
@@ -451,33 +450,38 @@ static inline void super_star_step() {
             s32 r = std::uniform_int_distribution<s32>(0, 0x7fff)(math::g_RandomEngine);
             star.m_End = math::Vec3((static_cast<f32>(r) * 200.0f) / 32767.0f, 180.0f, star.m_Start.get_z());
             star.m_Vel =
-                math::Vec3(0.0f, ((180.0f - star.m_Start.get_y()) * 2.0f - (0.2f * 60.0f) * 60.0f) / 120.0f, 0.0f);
+                math::Vec4(0.0f, ((180.0f - star.m_Start.get_y()) * 2.0f - (0.2f * 60.0f) * 60.0f) / 120.0f, 0.0f, 0.0f);
         }
         break;
     case 3:
-        for (f32 dt = pouch::g_PouchData->fieldTimeStep; dt > 0.0f;) {
-            f32 step = fminf(dt, 1.0f);
-            star.m_Frame += step;
-            star.m_Pos.set_x(
-                IntplValue(star.m_Start.get_x(), star.m_End.get_x(), 4, static_cast<s32>(star.m_Frame), 60, false));
-            dt -= step;
-            // FAKE: keep m_Vel as a q load/insert/store (docs/FAKES.md): VectorCombine narrows single-lane
-            // RMW to scalar ldr s/str s, whereas main keeps ldr q / mov v.s[1] / str q.
-            float32x4_t vel = star.m_Vel._v;
-            FAKE_VALUE_FP(vel);
-            star.m_Pos.set_y(star.m_Pos.get_y() + step * vgetq_lane_f32(vel, 1));
-            vel = vsetq_lane_f32(0.2f * step + vgetq_lane_f32(vel, 1), vel, 1);
-            star.m_Vel._v = vel;
+        if (f32 dt = pouch::g_PouchData->fieldTimeStep; dt > 0.0f) {
+            do {
+                f32 step = fminf(dt, 1.0f);
+                star.m_Frame += step;
+                f32 x = IntplValue(star.m_Start.get_x(), star.m_End.get_x(), 4, static_cast<s32>(star.m_Frame), 60, false);
+                float32x4_t pos = star.m_Pos._v;
+                dt -= step;
+                f32 dv = 0.2f * step;
+                float32x4_t vel = star.m_Vel._v;
+                pos = vsetq_lane_f32(x, pos, 0);
+                pos = vsetq_lane_f32(vgetq_lane_f32(pos, 1) + step * vgetq_lane_f32(vel, 1), pos, 1);
+                vel = vsetq_lane_f32(dv + vgetq_lane_f32(vel, 1), vel, 1);
+                // FAKE: keeps m_Vel a q load/insert/store (docs/FAKES.md): VectorCombine narrows a one-lane update to
+                // ldr s/str s when nothing may write between the load and the store. No code.
+                FAKE_CLOBBER();
+                star.m_Pos._v = pos;
+                star.m_Vel._v = vel;
+            } while (dt > 0.0f);
         }
         star.m_Rot.set_y(0.0f);
-        star.m_Scale = math::Vec3(2.0f, 2.0f, 2.0f);
+        star.m_Scale = math::Vec4(2.0f, 2.0f, 2.0f, 0.0f);
         if (static_cast<s32>(star.m_Frame) < 60) {
             break;
         }
         {
-            f32 scale = ui::g_DispScale;
-            star.m_Se = snd::se::PlayPos("", "SE_BTL_CMN_Sp_ChoGenki_Shine_lp", star.m_Pos.get_x() * scale, star.m_Pos.get_y() * scale, star.m_Pos.get_z() * scale, snd::Fade(0.0f), 0.0f, 1.0f);
+            star.m_Se = snd::se::PlayPos("", "SE_BTL_CMN_Sp_ChoGenki_Shine_lp", star.m_Pos.get_x() * ui::g_DispScale, star.m_Pos.get_y() * ui::g_DispScale, ui::g_DispScale * star.m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
             star.m_Active = 4;
+            star.m_Frame = 0.0f;
             if (std::uniform_int_distribution<s32>(0, 1)(math::g_RandomEngine) == 0) {
                 star.m_Vel.set_x(-2.0f);
             }
@@ -487,9 +491,9 @@ static inline void super_star_step() {
         break;
     case 4:
         {
-            // FAKE: keep m_Pos as a q load/insert/store (as m_Vel in case 3).
+            // FAKE: keeps m_Pos a q load/insert/store (docs/FAKES.md, as m_Vel in case 3).
             float32x4_t pos = star.m_Pos._v;
-            FAKE_VALUE_FP(pos);
+            FAKE_CLOBBER();
             pos = vsetq_lane_f32(vgetq_lane_f32(pos, 0) + star.m_Vel.get_x(), pos, 0);
             star.m_Pos._v = pos;
         }
@@ -499,7 +503,7 @@ static inline void super_star_step() {
         if (star.m_Pos.get_x() > 200.0f) {
             star.m_Vel.set_x(-3.0f);
         }
-        star.m_Vel.set_y(star.m_Vel.get_y() + 0.1f * pouch::g_PouchData->fieldTimeStep);
+        star.m_Vel.set_y(0.1f * pouch::g_PouchData->fieldTimeStep + star.m_Vel.get_y());
         if (star.m_Vel.get_y() >= 6.283184f) {
             star.m_Vel.set_y(star.m_Vel.get_y() - 6.283184f);
         }
@@ -527,109 +531,17 @@ static inline void super_star_step() {
     }
 }
 
-static inline void star_step(s32 i) {
+void star_step(s32 i) {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
     SacGenkiStar& star = ac->m_GenkiStars[i];
     switch (star.m_Active) {
-    case 1:
-        star.m_Active = 2;
-        star.m_Frame = 0.0f;
-        star.m_Model = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, i, false);
-        star.m_Pos.set_x(mario->m_Position.get_x());
-        star.m_Pos.set_y(mario->m_Position.get_y());
-        star.m_Pos.set_z(mario->m_Position.get_z());
-        {
-            f32 height = mario->m_StatusMg * static_cast<f32>(mario->m_Height) + 37.0f;
-            star.m_Scale = math::Vec3(0.0f, 0.0f, 0.0f);
-            star.m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
-            star.m_Radius = 0.0f;
-            star.m_Pos.set_y(star.m_Pos.get_y() + height);
-        }
-        star.m_Start = star.m_Pos;
-        star.m_End = star.m_Pos;
-        star.m_End.set_y(star.m_End.get_y() + 30.0f);
-        star.m_Phase = (static_cast<f32>(i) * 6.283184f) / 7.0f;
-        star.m_PhaseSpeed = 0.1f;
-        // fall through
-    case 2:
-        star.m_Frame += pouch::g_PouchData->fieldTimeStep;
-        if (static_cast<s32>(star.m_Frame) <= 100) {
-            star.m_Pos.set_y(
-                IntplValue(star.m_Start.get_y(), star.m_End.get_y(), 0, static_cast<s32>(star.m_Frame), 100,
-                           false));
-            math::Vec3 pos = mario->m_Position;
-            star.m_Radius = IntplValue(0.0f, 40.0f, 0, static_cast<s32>(star.m_Frame), 100, false);
-            star.m_Phase += star.m_PhaseSpeed * pouch::g_PouchData->fieldTimeStep;
-            f32 x = pos.get_x() + star.m_Radius * nn::util::CosEst(star.m_Phase);
-            f32 z = (pos.get_z() + star.m_Radius * nn::util::SinEst(star.m_Phase)) - 20.0f;
-            star.m_Pos.set_x(x);
-            star.m_Pos.set_z(z);
-            f32 sc = IntplValue(0.0f, 0.75f, 0, static_cast<s32>(star.m_Frame), 100, false);
-            // FAKE: lane shuffle (docs/FAKES.md, as MainStar): main broadcasts the scale out of the z lane
-            // of (0, 0, sc) (zip2/uzp1/ext), not with a dup.
-            float32x4_t zv = nn::util::neon::VectorSet(0.0f, 0.0f, sc);
-            star.m_Scale._v = __builtin_shufflevector(zv, zv, 2, 2, 2, 3);
-        } else {
-            star.m_Pos.set_y(star.m_End.get_y());
-            star.m_Phase += star.m_PhaseSpeed * pouch::g_PouchData->fieldTimeStep;
-            f32 x = mario->m_Position.get_x() + star.m_Radius * nn::util::CosEst(star.m_Phase);
-            f32 z = mario->m_Position.get_z() + star.m_Radius * nn::util::SinEst(star.m_Phase);
-            star.m_Pos.set_x(x);
-            star.m_Pos.set_z(z);
-            star.m_Scale = math::Vec3(0.75f, 0.75f, 0.75f);
-        }
-        star.m_Rot.set_y(IntplValue(0.0f, 2160.0f, 4, static_cast<s32>(star.m_Frame), 120, false));
-        if (static_cast<s32>(star.m_Frame) >= 120) {
-            star.m_Active = 3;
-            star.m_Frame = 0.0f;
-            star.m_Start = star.m_Pos;
-            s32 r = std::uniform_int_distribution<s32>(0, 0x7fff)(math::g_RandomEngine);
-            star.m_End = math::Vec3((static_cast<f32>(r) * 200.0f) / 32767.0f, 180.0f, star.m_Start.get_z());
-            f32 acc = 0.2f - static_cast<f32>(i) * 0.01f;
-            star.m_Vel = math::Vec3(
-                0.0f, ((180.0f - star.m_Start.get_y()) * 2.0f - (acc * 60.0f) * 60.0f) / 120.0f, 0.0f);
-        }
-        break;
-    case 3:
-        for (f32 dt = pouch::g_PouchData->fieldTimeStep; dt > 0.0f;) {
-            f32 step = fminf(dt, 1.0f);
-            star.m_Frame += step;
-            star.m_Pos.set_x(IntplValue(star.m_Start.get_x(), star.m_End.get_x(), 4,
-                                        static_cast<s32>(star.m_Frame), 60, false));
-            dt -= step;
-            f32 acc = 0.2f - static_cast<f32>(i) * 0.01f;
-            // FAKE: keep m_Vel as a q load/insert/store (docs/FAKES.md): VectorCombine narrows single-lane
-            // RMW to scalar ldr s/str s, whereas main keeps ldr q / mov v.s[1] / str q.
-            float32x4_t vel = star.m_Vel._v;
-            FAKE_VALUE_FP(vel);
-            star.m_Pos.set_y(star.m_Pos.get_y() + step * vgetq_lane_f32(vel, 1));
-            vel = vsetq_lane_f32(acc * step + vgetq_lane_f32(vel, 1), vel, 1);
-            star.m_Vel._v = vel;
-        }
-        star.m_Rot.set_y(0.0f);
-        star.m_Scale = math::Vec3(0.75f, 0.75f, 0.75f);
-        if (static_cast<s32>(star.m_Frame) < 60) {
-            break;
-        }
-        {
-            if (i == 0) {
-                star.m_Se = snd::se::Play("", "SE_BTL_CMN_Sp_Genki_Shine_lp", snd::Fade(0.0f), 0.0f, 1.0f);
-            }
-            star.m_Active = 4;
-            star.m_Frame = 0.0f;
-            if (std::uniform_int_distribution<s32>(0, 1)(math::g_RandomEngine) == 0) {
-                star.m_Vel.set_x(-2.0f - static_cast<f32>(i) * 0.05f);
-            }
-            star.m_Vel.set_x(2.0f + static_cast<f32>(i) * 0.05f);
-            star.m_Vel.set_y(0.0f);
-        }
-        break;
+    // The last state is written first: main hoists the sine table of case 4 after the cosine table of case 2.
     case 4:
         {
-            // FAKE: keep m_Pos as a q load/insert/store (as m_Vel in case 3).
+            // FAKE: keeps m_Pos a q load/insert/store (docs/FAKES.md, as super_star_step).
             float32x4_t pos = star.m_Pos._v;
-            FAKE_VALUE_FP(pos);
+            FAKE_CLOBBER();
             pos = vsetq_lane_f32(vgetq_lane_f32(pos, 0) + star.m_Vel.get_x(), pos, 0);
             star.m_Pos._v = pos;
         }
@@ -639,8 +551,8 @@ static inline void star_step(s32 i) {
         if (star.m_Pos.get_x() > 200.0f) {
             star.m_Vel.set_x(-3.0f - static_cast<f32>(i) * 0.05f);
         }
-        star.m_Vel.set_y(star.m_Vel.get_y() +
-                         (0.1f + static_cast<f32>(i) * 0.01f) * pouch::g_PouchData->fieldTimeStep);
+        star.m_Vel.set_y((0.1f + static_cast<f32>(i) * 0.01f) * pouch::g_PouchData->fieldTimeStep +
+                         star.m_Vel.get_y());
         if (star.m_Vel.get_y() >= 6.283184f) {
             star.m_Vel.set_y(star.m_Vel.get_y() - 6.283184f);
         }
@@ -654,6 +566,113 @@ static inline void star_step(s32 i) {
             star.m_Pos = math::Vec3(0.0f, -1000.0f, 0.0f);
         }
         break;
+    case 1:
+        star.m_Active = 2;
+        star.m_Frame = 0.0f;
+        star.m_Model = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, i, false);
+        star.m_Pos.set_x(mario->m_Position.get_x());
+        star.m_Pos.set_y(mario->m_Position.get_y());
+        star.m_Pos.set_z(mario->m_Position.get_z());
+        {
+            f32 height = mario->m_StatusMg * static_cast<f32>(mario->m_Height) + 37.0f;
+            star.m_Pos.set_y(star.m_Pos.get_y() + height);
+            star.m_Scale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+            star.m_Rot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+            star.m_Radius = 0.0f;
+        }
+        star.m_Start = star.m_Pos;
+        star.m_End = star.m_Pos;
+        star.m_End.set_y(star.m_End.get_y() + 30.0f);
+        star.m_Phase = (static_cast<f32>(i) * 6.283184f) / 7.0f;
+        star.m_PhaseSpeed = 0.1f;
+        // fall through
+    case 2:
+        star.m_Frame += pouch::g_PouchData->fieldTimeStep;
+        float32x4_t scale;
+        if (static_cast<s32>(star.m_Frame) <= 100) {
+            star.m_Pos.set_y(
+                IntplValue(star.m_Start.get_y(), star.m_End.get_y(), 0, static_cast<s32>(star.m_Frame), 100,
+                           false));
+            f32 px = mario->m_Position.get_x();
+            f32 pz = mario->m_Position.get_z();
+            star.m_Radius = IntplValue(0.0f, 40.0f, 0, static_cast<s32>(star.m_Frame), 100, false);
+            star.m_Phase += star.m_PhaseSpeed * pouch::g_PouchData->fieldTimeStep;
+            f32 x = px + star.m_Radius * nn::util::CosEst(star.m_Phase);
+            f32 z = (pz + star.m_Radius * nn::util::SinEst(star.m_Phase)) - 20.0f;
+            star.m_Pos.set_x(x);
+            star.m_Pos.set_z(z);
+            f32 sc = IntplValue(0.0f, 0.75f, 0, static_cast<s32>(star.m_Frame), 100, false);
+            // FAKE: lane shuffle (docs/FAKES.md, as MainStar): main broadcasts the scale out of the z lane
+            // of (0, 0, sc) (zip2/uzp1/ext), not with a dup.
+            float32x4_t zv = nn::util::neon::VectorSet(0.0f, 0.0f, sc);
+            scale = __builtin_shufflevector(zv, zv, 2, 2, 2, 3);
+        } else {
+            star.m_Pos.set_y(star.m_End.get_y());
+            f32 px = mario->m_Position.get_x();
+            f32 pz = mario->m_Position.get_z();
+            star.m_Phase += star.m_PhaseSpeed * pouch::g_PouchData->fieldTimeStep;
+            f32 x = px + star.m_Radius * nn::util::CosEst(star.m_Phase);
+            f32 z = pz + star.m_Radius * nn::util::SinEst(star.m_Phase);
+            star.m_Pos.set_x(x);
+            star.m_Pos.set_z(z);
+            scale = math::Vec4(0.75f, 0.75f, 0.75f, 0.0f)._v;
+        }
+        star.m_Scale._v = scale;
+        star.m_Rot.set_y(IntplValue(0.0f, 2160.0f, 4, static_cast<s32>(star.m_Frame), 120, false));
+        if (static_cast<s32>(star.m_Frame) >= 120) {
+            star.m_Active = 3;
+            star.m_Frame = 0.0f;
+            star.m_Start = star.m_Pos;
+            s32 r = std::uniform_int_distribution<s32>(0, 0x7fff)(math::g_RandomEngine);
+            star.m_End = math::Vec3((static_cast<f32>(r) * 200.0f) / 32767.0f, 180.0f, star.m_Start.get_z());
+            f32 acc = 0.2f - static_cast<f32>(i) * 0.01f;
+            star.m_Vel = math::Vec4(
+                0.0f, ((180.0f - star.m_Start.get_y()) * 2.0f - (acc * 60.0f) * 60.0f) / 120.0f, 0.0f, 0.0f);
+        }
+        break;
+    case 3:
+    {
+        f32 dt = pouch::g_PouchData->fieldTimeStep;
+        f32& frame = star.m_Frame;
+        math::Vec4& starVel = star.m_Vel;
+        f32 n = static_cast<f32>(i);
+        if (dt > 0.0f) {
+            do {
+                f32 step = fminf(dt, 1.0f);
+                frame += step;
+                f32 x = IntplValue(star.m_Start.get_x(), star.m_End.get_x(), 4, static_cast<s32>(frame), 60, false);
+                float32x4_t pos = star.m_Pos._v;
+                f32 dv = (0.2f - n * 0.01f) * step;
+                dt -= step;
+                float32x4_t vel = starVel._v;
+                pos = vsetq_lane_f32(x, pos, 0);
+                pos = vsetq_lane_f32(vgetq_lane_f32(pos, 1) + step * vgetq_lane_f32(vel, 1), pos, 1);
+                vel = vsetq_lane_f32(dv + vgetq_lane_f32(vel, 1), vel, 1);
+                // FAKE: keeps m_Vel a q load/insert/store (docs/FAKES.md, as super_star_step).
+                FAKE_CLOBBER();
+                star.m_Pos._v = pos;
+                starVel._v = vel;
+            } while (dt > 0.0f);
+        }
+        star.m_Rot.set_y(0.0f);
+        star.m_Scale = math::Vec4(0.75f, 0.75f, 0.75f, 0.0f);
+        if (static_cast<s32>(frame) < 60) {
+            break;
+        }
+        {
+            if (i == 0) {
+                star.m_Se = snd::se::Play("", "SE_BTL_CMN_Sp_Genki_Shine_lp", snd::Fade(0.0f), 0.0f, 1.0f);
+            }
+            star.m_Active = 4;
+            frame = 0.0f;
+            if (std::uniform_int_distribution<s32>(0, 1)(math::g_RandomEngine) == 0) {
+                starVel.set_x(-2.0f - n * 0.05f);
+            }
+            starVel.set_x(2.0f + n * 0.05f);
+            starVel.set_y(0.0f);
+        }
+        break;
+    }
     }
     if (item::Item* model = star.m_Model.get(); model != nullptr && model->m_StateReady) {
         model->m_Position = star.m_Pos * ui::g_DispScale;
@@ -678,6 +697,8 @@ static inline void main_weapon(ACWork* ac) {
 static inline void main_object() {
     ACWork* ac = g_BattleWork->m_AC;
     std::mt19937& rng = math::g_RandomEngine;
+    // FAKE: rolled (docs/FAKES.md), so the step helper is inlined once, as in main.
+#pragma clang loop unroll(disable)
     for (s32 i = 0; i < SAC_GENKI_OBJECT_MAX; i++) {
         object_step(i, rng);
     }
@@ -686,6 +707,8 @@ static inline void main_object() {
 static inline void main_star() {
     ACWork* ac = g_BattleWork->m_AC;
     if (ac->m_GenkiMode == 0) {
+        // FAKE: rolled (docs/FAKES.md), as in main_object.
+#pragma clang loop unroll(disable)
         for (s32 i = 0; i < SAC_GENKI_STAR_MAX; i++) {
             star_step(i);
         }
@@ -772,9 +795,9 @@ s32 MainGenki(bool first, s32 partyId, s32 mode) {
             star.m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
             star.m_Start = math::Vec3(0.0f, 0.0f, 0.0f);
             star.m_End = math::Vec3(0.0f, 0.0f, 0.0f);
-            star.m_Vel = math::Vec3(0.0f, 0.0f, 0.0f);
-            star.m_Scale = math::Vec3(0.0f, 0.0f, 0.0f);
-            star.m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
+            star.m_Vel = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+            star.m_Scale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+            star.m_Rot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
             star.m_Radius = 0.0f;
             star.m_Phase = 0.0f;
             star.m_PhaseSpeed = 0.0f;
@@ -1036,7 +1059,7 @@ s32 MainGenki(bool first, s32 partyId, s32 mode) {
         ac->m_GenkiPhase = 2;
         // fall through
     case 2:
-        ac->m_GenkiCursorRot += pouch::g_PouchData->fieldTimeStep;
+        ac->m_GenkiCursorRot = pouch::g_PouchData->fieldTimeStep + ac->m_GenkiCursorRot;
         if (ac->m_GenkiCursorRot >= 360.0f) {
             ac->m_GenkiCursorRot -= 360.0f;
         }

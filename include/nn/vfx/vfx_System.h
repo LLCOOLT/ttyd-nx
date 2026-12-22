@@ -115,8 +115,8 @@ typedef bool (*CustomFieldCalcCallback)(CustomFieldArg& arg);
 bool CallbackReturnsTrue(void* arg);  // 0x71001c01a0
 
 struct CallbackSet {
-    // All empty but slot 0, which is CallbackReturnsTrue.
-    CallbackSet() : m_Default(reinterpret_cast<void*>(CallbackReturnsTrue)), m_Slot1(nullptr), m_Slot2(nullptr),
+    // All empty; System::SetCallback fills slot 0.
+    CallbackSet() : m_Default(nullptr), m_Slot1(nullptr), m_Slot2(nullptr),
                     m_Slot3(nullptr), m_EmitterPostCalc(nullptr), m_Slot5(nullptr), m_Slot6(nullptr),
                     m_ParticleEmit(nullptr), m_ParticleRemove(nullptr), m_ParticleCalc(nullptr),
                     m_RenderStateSetOrCustomField(nullptr) {}
@@ -383,10 +383,11 @@ public:
         return false;
     }
 
-    // Sets the callbacks of slot `id`.
-    void SetCallback(CallbackId id, const CallbackSet& callbacks) {
-        m_CallbackSets[id] = callbacks;
+    // Sets the callbacks of slot `id`, with CallbackReturnsTrue as slot 0.
+    void SetCallback(CallbackId id, CallbackSet callbacks) {
         m_IsCallbackSet[id] = true;
+        m_CallbackSets[id] = callbacks;
+        m_CallbackSets[id].m_Default = reinterpret_cast<void*>(CallbackReturnsTrue);
     }
 
     // The layout between is not mapped: only these members are named.

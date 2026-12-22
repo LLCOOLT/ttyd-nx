@@ -299,14 +299,16 @@ static inline void AddFloor(wld::chr::ContactList<wld::chr::MapContact>& floors,
     if (floors.count == static_cast<u64>(static_cast<s64>(capacity))) {
         return;
     }
+    const u64& contactAttribute = contact.info.m_Attribute;
     s32 index = static_cast<s32>(floors.count++);
     wld::chr::MapContact& mc = floors.data[index];
-    u64 attribute = contact.info.m_Attribute;
+    u64& floorAttribute = mc.info.m_Attribute;
+    u64 attribute = contactAttribute;
     u64 word08 = contact.info.m_Word08;
     u64 word10 = contact.info.m_Word10;
     mc.info.m_Word08 = word08;
     mc.info.m_Word10 = word10;
-    mc.info.m_Attribute = attribute;
+    floorAttribute = attribute;
     mc.pos = contact.pos;
     mc.normal = contact.normal;
 }
@@ -364,31 +366,38 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
     chr->m_Position.set_y(hitObj->pos.get_y());
     chr->m_Position.set_z(hitObj->pos.get_z());
 
+    bool airborne = hitObj->m_Airborne;
+    bool rising = hitObj->m_Rising;
     // FAKE: the probability (docs/FAKES.md) keeps `results` on the stack from here to the floors' search.
-    if (__builtin_expect_with_probability(!(hitObj->m_Airborne | hitObj->m_Rising), 1, 0.6)) {
+    if (__builtin_expect_with_probability(!airborne && !rising, 1, 0.6)) {
         wld::chr::HitObj::Contact bestContact;
         CFaceHitQuery::FaceInfo& bestInfo = bestContact.info;
-        f32 targetY = chr->m_Position.get_y() + chr->m_HitOffsetPos.get_y();
+        f32 targetY = (chr->m_Position + chr->m_HitOffsetPos).get_y();
         bool foundContact = false;
         u32 i = 0;
         s32 bestIdx = 0;
         f32 bestDist = FLT_MAX;
         f32 dist;
-        while (i < static_cast<u32>(hitObj->contactCount)) {
-            if (static_cast<u8>(hitObj->contacts[static_cast<s32>(i)].part) == 0) {
-                i++;
-                continue;
-            }
-            dist = std::fabs(hitObj->contacts[static_cast<s32>(i)].pos.get_y() - targetY);
-            if (dist < bestDist) {
-                AddFloor(hitObj->floors, hitObj->contacts[static_cast<s32>(i)]);
-                foundContact = true;
-                bestDist = dist;
-                bestIdx = static_cast<s32>(i);
-                i++;
-                continue;
-            }
+        // FAKE: the search loop with its test at the bottom (docs/FAKES.md).
+        goto test;
+    body:
+        if (static_cast<u8>(hitObj->contacts[static_cast<s32>(i)].part) == 0) {
             i++;
+            goto test;
+        }
+        dist = std::fabs(hitObj->contacts[static_cast<s32>(i)].pos.get_y() - targetY);
+        if (!(dist < bestDist)) {
+            i++;
+            goto test;
+        }
+        AddFloor(hitObj->floors, hitObj->contacts[static_cast<s32>(i)]);
+        foundContact = true;
+        bestDist = dist;
+        bestIdx = static_cast<s32>(i);
+        i++;
+    test:
+        if (i < static_cast<u32>(hitObj->contactCount)) {
+            goto body;
         }
         if (foundContact) {
             bestContact = hitObj->contacts[bestIdx];

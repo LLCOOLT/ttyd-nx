@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <new>
 #include <random>
 
 #include "as/context.h"
@@ -22,6 +21,7 @@
 #include "math/vector.h"
 #include "nn/os/os_Tick.h"
 #include "nn/util/util_MathEst.h"
+#include "nn/util/util_VectorZeroW.h"
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
 #include "script/game.h"
@@ -169,7 +169,7 @@ struct Moamoa {
     s32 m_FrameHits;          // 0x9f4: the parts knocked away this frame
     snd::Handle m_Se;         // 0x9f8: the sound of the swarm leaving
     s32 m_Nearest;            // 0xa08: the part nearest to (5, 0) once both targets are off
-    u8 pad_a0c[0xa10 - 0xa0c];
+    s32 m_UnkA0c;             // 0xa0c: cleared by prepareCrowd
 };
 
 // m_Flags of Moamoa: target 0 or 1 is off (MoamoaTargetOff).
@@ -191,7 +191,7 @@ HIDDEN void updateCrowd();   // 0x7100a619f0
 }  // namespace rsh_05
 
 // The crowd (0x7100f02050).
-static const wld::fld::nannpc::Entry s_CrowdEntries[] = {
+static wld::fld::nannpc::Entry s_CrowdEntries[] = {
     {"モアモア", "N_WaitC1", 0.0f},
     {"モアモア", "N_WaitC1", 2.0f},
     {"モアモア", "N_WaitC1", 4.0f},
@@ -400,6 +400,28 @@ static void MoamoaKouraHitCheck() {
     }
 }
 
+// The first floor from (x, y, z) in the direction (dx, dy, dz): its position, if there is one.
+static inline bool HitCheckVec(f32 x, f32 y, f32 z, f32 dx, f32 dy, f32 dz, f32* hitX, f32* hitY,
+                               f32* hitZ) {
+    math::Vec3 start(x, y, z);
+    math::Vec3 dir(dx, dy, dz);
+    f32 length = math::Vec3Static::Distance(math::Vec3::Zero(), dir);
+    if (length * length == 0.0f) {
+        return false;
+    }
+    CollisionSegment segment;
+    CollisionResult result;
+    segment.m_Start._v = nn::util::neon::VectorZeroW(start._v);
+    segment.m_End = math::Vec3(nn::util::neon::VectorZeroW((start + dir * 1000000.0f)._v));
+    if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
+        return false;
+    }
+    *hitX = result.m_Hit.m_Pos.get_x();
+    *hitY = result.m_Hit.m_Pos.get_y();
+    *hitZ = result.m_Hit.m_Pos.get_z();
+    return true;
+}
+
 // Sets up the swarm: the conductor's and the waitress's places and three fixed ones, the
 // animations of the entries, and each part at its place (60, 60, 30, 60 and 30 parts, the rest
 // scattered), dropped onto the floor; the parts of a passenger already rescued are gone.
@@ -408,101 +430,116 @@ void rsh_05::prepareCrowd() {
     wld::fld::g_Manager->m_GmapManager->getGmap();
     g_Moamoa = static_cast<Moamoa*>(g_ScriptAllocator.Allocate(sizeof(Moamoa), 0x20));
     std::memset(g_Moamoa, 0, sizeof(Moamoa));
-    new (&g_Moamoa->m_Se) snd::Handle();
-    g_Moamoa->m_Places[0] =
+    // FAKE: main stores the index first (docs/FAKES.md).
+    g_Moamoa->m_Se.Invalidate();
+    math::Vec3 conductor =
         wld::fld::npc::GetHandle("車掌", wld::fld::npc::NpcHandle()).operator->()->m_Position;
-    Moamoa* moamoa = g_Moamoa;
+    g_Moamoa->m_Places[0] = conductor;
     math::Vec3 waitress =
         wld::fld::npc::GetHandle("ウェイトレス", wld::fld::npc::NpcHandle()).operator->()->m_Position;
-    moamoa->m_PlaceZero = math::Vec3Static::Zero();
-    moamoa->m_TargetCounts[0] = 0;
-    moamoa->m_TargetCounts[1] = 0;
+    Moamoa* moamoa = g_Moamoa;
     moamoa->m_Places[1] = waitress;
     moamoa->m_Places[2] = math::Vec3(-53.0f, 6.5f, 0.5f);
     moamoa->m_Places[3] = math::Vec3(-45.4f, 0.0f, -3.85f);
     moamoa->m_Places[4] = math::Vec3(-27.5f, 0.0f, 9.14f);
+    moamoa->m_PlaceZero = math::Vec3(0.0f, 0.0f, 0.0f);
+    moamoa->m_TargetCounts[0] = 0;
+    moamoa->m_TargetCounts[1] = 0;
     moamoa->m_PartCount = wld::fld::nannpc::GetMassWork().num;
-    moamoa->m_Parts = static_cast<MoamoaPart*>(g_ScriptAllocator.Allocate(moamoa->m_PartCount * sizeof(MoamoaPart), 0x20));
+    g_Moamoa->m_Parts = static_cast<MoamoaPart*>(g_ScriptAllocator.Allocate(moamoa->m_PartCount * sizeof(MoamoaPart), 0x20));
+    moamoa = g_Moamoa;
     std::memset(moamoa->m_Parts, 0, moamoa->m_PartCount * sizeof(MoamoaPart));
 
     // The animations: one per run of entries with the same character and animation.
-    char chr[32];
-    char anim[32];
-    chr[0] = '\0';
-    anim[0] = '\0';
-    moamoa->m_AnimNum = -1;
-    s32 first = 0;
-    s32 n = 1;
-    for (const wld::fld::nannpc::Entry* entry = s_CrowdEntries; entry->chr != nullptr; entry++, n++) {
-        if (std::strcmp(entry->chr, chr) != 0) {
-            std::strcpy(chr, entry->chr);
-            anim[0] = '\0';
-        }
-        if (std::strcmp(entry->anime, anim) != 0) {
-            first = n - 1;
-            std::strcpy(anim, entry->anime);
-            moamoa->m_AnimNum++;
-        }
-        MoamoaAnim* a = &moamoa->m_Anims[moamoa->m_AnimNum];
-        std::strcpy(a->m_Chr, chr);
-        std::strcpy(a->m_Anim, anim);
-        a->m_First = first;
-        a->m_Num = n - first;
-        a->m_Frames = entry->frame;
-        a->m_Loop = 1;
-        a->m_Loop = anim[0] != 'J';
+    {
+        char chr[32];
+        chr[0] = '\0';
+        char anim[32];
+        anim[0] = '\0';
+        moamoa->m_AnimNum = -1;
+        s32 first;
+        s32 i = 0;
+        const wld::fld::nannpc::Entry* entry = s_CrowdEntries;
+        do {
+            if (std::strcmp(entry->chr, chr) != 0) {
+                std::strcpy(chr, entry->chr);
+                anim[0] = '\0';
+            }
+            if (std::strcmp(entry->anime, anim) != 0) {
+                first = i;
+                std::strcpy(anim, entry->anime);
+                moamoa->m_AnimNum++;
+            }
+            std::strcpy(moamoa->m_Anims[moamoa->m_AnimNum].m_Chr, chr);
+            std::strcpy(moamoa->m_Anims[moamoa->m_AnimNum].m_Anim, anim);
+            moamoa->m_Anims[moamoa->m_AnimNum].m_First = first;
+            moamoa->m_Anims[moamoa->m_AnimNum].m_Num = i + 1 - first;
+            moamoa->m_Anims[moamoa->m_AnimNum].m_Frames = entry->frame;
+            moamoa->m_Anims[moamoa->m_AnimNum].m_Loop = 1;
+            moamoa->m_Anims[moamoa->m_AnimNum].m_Loop = anim[0] != 'J';
+            entry++;
+            i++;
+        } while (entry->chr != nullptr);
     }
     moamoa->m_AnimNum++;
 
-    MoamoaPart* part = moamoa->m_Parts;
-    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
-    for (u32 i = 0; static_cast<s32>(i) < g_Moamoa->m_PartCount; i++, part++, npc++) {
-        part->m_Flags = 0;
-        part->m_State = 0;
-        part->m_StateTimer = 0;
-        part->m_AnimChanged = true;
-        u16 group;
-        if (i < 60) {
-            group = 0;
-        } else if (i < 120) {
-            group = 1;
-        } else if (i < 150) {
-            group = 2;
-        } else if (i < 210) {
-            group = 3;
-        } else if (i < 240) {
-            group = 4;
-        } else {
-            group = 5;
-        }
-        part->m_Group = group;
-        if ((pouch::g_Switch->getGswf("GSWF_RSH_05_SYASYOU_RESCUE") && part->m_Group == 0) ||
-            (pouch::g_Switch->getGswf("GSWF_RSH_05_WAITRESS_RESCUE") && part->m_Group == 1)) {
-            part->m_State = MOAMOA_PART_STATE_GONE;
-            continue;
-        }
-        SetPartKindAnim(part, "N_WaitC1");
-        npc->flags |= 3;
-        npc->mtx = math::Mtx43::Identity();
-        f32 x, y, z;
-        if (part->m_Group < 5) {
-            x = g_Moamoa->m_Places[part->m_Group].get_x();
-            y = g_Moamoa->m_Places[part->m_Group].get_y();
-            z = g_Moamoa->m_Places[part->m_Group].get_z();
-        } else {
-            x = RandRange(-53.0f, 0.0f);
-            y = npc->pos.get_y();
-            z = RandRange(-3.0f, 15.0f);
-        }
-        npc->pos = math::Vec3(x, y, z);
-        // Drop it onto the floor below.
-        CollisionResult result;
-        CollisionSegment segment(math::Vec3(x, y + 10.0f, z), math::Vec3(x, y + 10.0f - 1000000.0f, z));
-        if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
-            npc->pos.set_y(result.m_Hit.m_Pos.get_y());
-        }
+    if (moamoa->m_PartCount > 0) {
+        wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
+        MoamoaPart* part = moamoa->m_Parts;
+        u32 i = 0;
+        do {
+            part->m_Flags = 0;
+            part->m_State = 0;
+            part->m_StateTimer = 0;
+            part->m_AnimChanged = true;
+            u16 group;
+            if (i < 60) {
+                group = 0;
+            } else if (i < 120) {
+                group = 1;
+            } else if (i < 150) {
+                group = 2;
+            } else if (i < 210) {
+                group = 3;
+            } else if (i < 240) {
+                group = 4;
+            } else {
+                group = 5;
+            }
+            part->m_Group = group;
+            if ((pouch::g_Switch->getGswf("GSWF_RSH_05_SYASYOU_RESCUE") && part->m_Group == 0) ||
+                (pouch::g_Switch->getGswf("GSWF_RSH_05_WAITRESS_RESCUE") && part->m_Group == 1)) {
+                part->m_State = MOAMOA_PART_STATE_GONE;
+            } else {
+                SetPartKindAnim(part, "N_WaitC1");
+                npc->flags |= 3;
+                npc->mtx = math::Mtx43::Identity();
+                f32 z;
+                if (part->m_Group < 5) {
+                    const math::Vec3* places = g_Moamoa->m_Places;
+                    npc->pos.set_x(places[part->m_Group].get_x());
+                    npc->pos.set_y(0.0f);
+                    z = places[part->m_Group].get_z();
+                } else {
+                    npc->pos.set_x(RandRange(-53.0f, 0.0f));
+                    npc->pos.set_y(0.0f);
+                    z = RandRange(-3.0f, 15.0f);
+                }
+                npc->pos.set_z(z);
+                // Drop it onto the floor below.
+                f32 floorX, floorY, floorZ;
+                if (HitCheckVec(npc->pos.get_x(), npc->pos.get_y() + 10.0f, npc->pos.get_z(), 0.0f, -1.0f, 0.0f,
+                                &floorX, &floorY, &floorZ)) {
+                    npc->pos.set_y(floorY);
+                }
+            }
+            i++;
+            npc++;
+            part++;
+        } while (static_cast<s32>(i) < g_Moamoa->m_PartCount);
     }
     g_Moamoa->m_Nearest = 0;
+    g_Moamoa->m_UnkA0c = 0;
 }
 
 // Sends `part` (crowd NPC `npc`) jumping to (x, y, z) at `speed` a frame (scaled to the

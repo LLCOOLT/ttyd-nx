@@ -37,6 +37,10 @@ s32 Irand(s32 max);
 // Copies this frame's buttons and sticks from the hid manager into the pouch's key state, with
 // the repeat counts (hid::Manager::main; 0x71003ff880).
 void MakeKey();
+// Sets the bits `dirMask` in `dir` when `key` has a button of `keyMask` (the menu's direction buttons
+// counted as stick directions; name invented). Main has no copy of its own: it is only seen inlined at the
+// link, in ui::hud::winMain.
+void SetKeyDir(u32& dir, u32 key, u32 keyMask, u32 dirMask);
 // The sequence number of the scene running now (SEQ_*; 0x71003ffb40).
 s32 GetSeq();
 // The direction the current scene's 3D camera looks in on the XZ plane, in degrees

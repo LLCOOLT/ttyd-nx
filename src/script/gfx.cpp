@@ -951,7 +951,7 @@ static void SetVirtualSceneCamera(const math::Vec3& cameraPos, f32 aspect) {
         scene->m_CameraPos._v = cameraPos._v;
         scene->m_UsesScreenAspect = true;
         if (aspect > 0.0f) {
-            scene->m_CameraAspect = aspect;
+            scene->m_CameraParam.m_Aspect = aspect;
             scene->m_UsesScreenAspect = false;
         }
         scene->m_CameraType = gfx::VirtualScene::CAMERA_PERSPECTIVE;

@@ -386,6 +386,79 @@ void GrassModel::calcWorld() {
     }
 }
 
+// The shape's parameter block, to both stages' constant buffer 3.
+static void BindShapeParams(CommandBuffer& buffer, models::ShapeDraw* draw) {
+    nn::gfx::GpuAddress params;
+    draw->m_ParamBuffer.getGpuAddress(&params);
+    buffer.current().SetConstantBuffer(3, nn::gfx::ShaderStage_Pixel, params, draw->m_ParamBuffer.m_Size);
+    buffer.current().SetConstantBuffer(3, nn::gfx::ShaderStage_Vertex, params, draw->m_ParamBuffer.m_Size);
+}
+
+// Draws `count` instances of shape `shapeIndex` in the colour pass, with the grass program its
+// material picks. Not static: main has only an inlined copy, taken in at the link (it widens the
+// index again for each use).
+void DrawGrassShape(GrassModel* model, CommandBuffer& buffer, s32 count, s32 shapeIndex) {
+    u32 kind = model->m_Shapes[shapeIndex]->m_DrawPass;
+    // Not the shapes of these kinds.
+    if ((kind >= 2 && kind <= 7) || kind == 9 || kind == 10 || kind == 11) {
+        return;
+    }
+    const nn::g3d::ResShape* res = model->m_G3dModel.GetShape(shapeIndex)->GetResource();
+    s32 materialIndex = res->GetMaterialIndex();
+    const models::ModelMaterial* material = model->m_Materials[materialIndex];
+    // The program's option bits.
+    u32 options = (material->m_UsesAltProgram ? -0x3ff : -0x400) + res->GetVtxSkinCount() * 0x400;
+    // Option bit 2 "albedo_pattern": the albedo is a texture array (the instance's variant
+    // picks its layer).
+    if (model->m_MaterialParams[materialIndex].m_Texture.IsValid()) {
+        options |= 2;
+    }
+    if (model->m_List68.size() != 0) {
+        options |= 0x40;
+    }
+    if (model->m_DetailLayers.size() != 0) {
+        options |= 4;
+    }
+    if (material->m_CullMode == 0) {  // two-sided
+        options += 8;
+    }
+    if (model->m_UsesOcclusionMap[materialIndex] != 0) {
+        options += 0x10;
+    }
+    if ((model->m_Behavior & 2) != 0) {
+        options += 0x20;
+    }
+    if ((model->m_Behavior & 8) != 0 && model->m_UsesNormalMap[materialIndex] != 0) {
+        options += 0x80;
+    }
+    if (model->m_UsesPatternMap[materialIndex] != 0) {
+        options += 0x100;
+    }
+    if (model->m_UsesEdgeAreaMap[materialIndex] != 0) {
+        options += 0x200;
+    }
+    if (model->m_FitShader == 0) {
+        model->m_Manager->m_GobjManager->m_GrassShaders[static_cast<s32>(options)]->m_Program->Load(&buffer.current());
+    } else if (model->m_FitShader == 1) {
+        model->m_Manager->m_GobjManager->m_FitShaders[static_cast<s32>(options)]->m_Program->Load(&buffer.current());
+    }
+    CollectType type = static_cast<CollectType>(9);
+    model->bindMaterial(buffer, type, shapeIndex);
+    model->bindTextures(buffer, type, shapeIndex);
+    BindShapeParams(buffer, model->m_ShapeDraws[shapeIndex].get());
+    Shape* shape = model->m_Shapes[shapeIndex];
+    nn::gfx::CommandBuffer& commands = buffer.current();
+    commands.SetVertexState(&shape->m_VertexState);
+    s32 vertexCount = shape->m_VertexBufferCount;
+    NVNcommandBuffer* nvn = commands.GetNvnCommandBuffer();
+    for (s32 j = 0; j < vertexCount; j++) {
+        nvnCommandBufferBindVertexBuffer(nvn, j, shape->m_VertexBufferAddresses[j],
+                                         shape->m_VertexBufferSizes[j]);
+    }
+    const nn::g3d::ResMesh* mesh = model->m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMesh(0);
+    mesh->Draw(&buffer.current(), 0, mesh->GetSubMeshCount(), count);
+}
+
 // 0x710038d6e8
 void GrassModel::drawShapes(CommandBuffer& buffer, s32 count) {
     nn::gfx::GpuAddress bones;
@@ -404,78 +477,25 @@ void GrassModel::drawShapes(CommandBuffer& buffer, s32 count) {
         // two-sided case has its own rasterizer here, every other mode is drawn back-culled.
         const models::ModelMaterial* cullMaterial =
             m_Materials[m_G3dModel.GetShape(i)->GetResource()->GetMaterialIndex()];
-        buffer.current().SetRasterizerState(cullMaterial->m_CullMode == 0 ? &m_NoCullRasterizer : &m_CullRasterizer);
+        bool isCulled = cullMaterial->m_CullMode != 0;
+        buffer.current().SetRasterizerState(isCulled ? &m_CullRasterizer : &m_NoCullRasterizer);
 
         if (pass == 0) {
-            u32 kind = m_Shapes[i]->m_DrawPass;
-            if (kind < 0xc && ((1u << kind) & 0xefc) != 0) {
-                continue;
-            }
-            const nn::g3d::ResShape* res = m_G3dModel.GetShape(i)->GetResource();
-            s32 materialIndex = res->GetMaterialIndex();
-            const models::ModelMaterial* material = m_Materials[materialIndex];
-            // The program's option bits.
-            u32 options = (material->m_UsesAltProgram ? -0x3ff : -0x400) + res->GetVtxSkinCount() * 0x400;
-            // Option bit 2 "albedo_pattern": the albedo is a texture array (the instance's variant
-            // picks its layer).
-            if (m_MaterialParams[materialIndex].m_Texture.IsValid()) {
-                options |= 2;
-            }
-            if (!m_List68.empty()) {
-                options |= 0x40;
-            }
-            if (!m_DetailLayers.empty()) {
-                options |= 4;
-            }
-            if (material->m_CullMode == 0) {  // two-sided
-                options += 8;
-            }
-            if (m_UsesOcclusionMap[materialIndex] != 0) {
-                options += 0x10;
-            }
-            if ((m_Behavior & 2) != 0) {
-                options += 0x20;
-            }
-            if ((m_Behavior & 8) != 0 && m_UsesNormalMap[materialIndex] != 0) {
-                options += 0x80;
-            }
-            if (m_UsesPatternMap[materialIndex] != 0) {
-                options += 0x100;
-            }
-            if (m_UsesEdgeAreaMap[materialIndex] != 0) {
-                options += 0x200;
-            }
-            if (m_FitShader == 1) {
-                gobj->m_FitShaders[static_cast<s32>(options)]->load(buffer.current());
-            } else if (m_FitShader == 0) {
-                gobj->m_GrassShaders[static_cast<s32>(options)]->load(buffer.current());
-            }
-            CollectType type = static_cast<CollectType>(9);
-            bindMaterial(buffer, type, i);
-            bindTextures(buffer, type, i);
-            models::ShapeDraw* draw = m_ShapeDraws[i].get();
-            nn::gfx::GpuAddress params;
-            draw->m_ParamBuffer.getGpuAddress(&params);
-            buffer.current().SetConstantBuffer(3, nn::gfx::ShaderStage_Pixel, params, draw->m_ParamBuffer.m_Size);
-            buffer.current().SetConstantBuffer(3, nn::gfx::ShaderStage_Vertex, params, draw->m_ParamBuffer.m_Size);
-            Shape* shape = m_Shapes[i];
-            nn::gfx::CommandBuffer& commands = buffer.current();
-            commands.SetVertexState(&shape->m_VertexState);
-            s32 vertexCount = shape->m_VertexBufferCount;
-            NVNcommandBuffer* nvn = commands.GetNvnCommandBuffer();
-            for (s32 j = 0; j < vertexCount; j++) {
-                nvnCommandBufferBindVertexBuffer(nvn, j, shape->m_VertexBufferAddresses[j],
-                                                 shape->m_VertexBufferSizes[j]);
-            }
+            DrawGrassShape(this, buffer, count, i);
         } else if (pass == 1) {
             // The shadow pass draws the shapes of kinds 1, 7, 8 and 9.
-            u32 kind = m_Shapes[i]->m_DrawPass;
-            if (kind > 9 || ((1u << kind) & 0x382) == 0) {
+            switch (m_Shapes[i]->m_DrawPass) {
+            case 1:
+            case 7:
+            case 8:
+            case 9:
+                break;
+            default:
                 continue;
             }
             s32 program =
-                ((m_Behavior & 2) != 0 ? -1 : -2) + m_G3dModel.GetShape(i)->GetResource()->GetVtxSkinCount() * 2;
-            gobj->m_ShadowShaders[program]->load(buffer.current());
+                m_G3dModel.GetShape(i)->GetResource()->GetVtxSkinCount() * 2 + ((m_Behavior & 2) != 0 ? -1 : -2);
+            m_Manager->m_GobjManager->m_ShadowShaders[program]->m_Program->Load(&buffer.current());
             Shape* shape = m_Shapes[i];
             nn::gfx::CommandBuffer& commands = buffer.current();
             commands.SetVertexState(&shape->m_VertexState);
@@ -485,13 +505,9 @@ void GrassModel::drawShapes(CommandBuffer& buffer, s32 count) {
                 nvnCommandBufferBindVertexBuffer(nvn, j, shape->m_VertexBufferAddresses[j],
                                                  shape->m_VertexBufferSizes[j]);
             }
-        } else {
-            continue;
+            const nn::g3d::ResMesh* mesh = m_G3dModel.GetShape(i)->GetResource()->GetMesh(0);
+            mesh->Draw(&buffer.current(), 0, mesh->GetSubMeshCount(), count);
         }
-        const nn::g3d::ResMesh* mesh = m_G3dModel.GetShape(i)->GetResource()->GetMesh(0);
-        // FAKE: FAKE_VALUE (docs/FAKES.md): main keeps the instance count apart from the loop's values.
-        FAKE_VALUE(count);
-        mesh->Draw(&buffer.current(), 0, mesh->GetSubMeshCount(), count);
     }
 }
 

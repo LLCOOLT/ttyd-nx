@@ -62,8 +62,6 @@ void SetupItemAfterReflection(Chr* chr);
 namespace fld {
 namespace item {
 
-extern const s32 s_KindTypes[20];
-
 namespace {
 
 // The bit of Chr::m_StatusFlags that keeps the player from touching the item (it has no
@@ -73,6 +71,64 @@ const u32 STATUS_NO_TOUCH = 0x10000;
 // The field's clock runs (the frame is not paused).
 inline bool IsFieldTimeRunning() {
     return sys::time::g_TimeManager->m_Timers[2].m_Rate > 0.0f;
+}
+
+// The way the model of `chr` turns (chr::PeraType_*).
+inline s32 GetPeraType(const chr::Chr* chr) {
+    return chr->m_Direction.m_PeraType;
+}
+
+// The type of the items of kind `kind` (the index of Manager::getAction), 0 for no kind.
+inline s32 GetKindType(s32 kind) {
+    switch (kind) {
+    case ITEM_KIND_KEY_NORMAL:
+    case ITEM_KIND_KEY_KEY:
+    case ITEM_KIND_KEY_STAGE:
+    case ITEM_KIND_KEY_STARSTONE:
+        return 4;
+    case ITEM_KIND_USE_NORMAL:
+    case ITEM_KIND_USE_ATTACK:
+    case ITEM_KIND_USE_DEFENCE:
+    case ITEM_KIND_USE_SUPPORT:
+    case ITEM_KIND_USE_RECOVERY:
+    case ITEM_KIND_USE_OTHER:
+    case ITEM_KIND_USE_COOK:
+        return 3;
+    case ITEM_KIND_TRASH:
+        return 6;
+    case ITEM_KIND_BADGE_JUMP:
+    case ITEM_KIND_BADGE_HAMMER:
+    case ITEM_KIND_BADGE_COMMAND:
+    case ITEM_KIND_BADGE_PARAM:
+    case ITEM_KIND_BADGE_STATUS:
+    case ITEM_KIND_BADGE_OTHER:
+        return 5;
+    case ITEM_KIND_IMMEDIATELY:
+        return 1;
+    case 20:
+        return 2;
+    default:
+        return 0;
+    }
+}
+
+// Whether the items of kind `kind` never vanish: the important things and the badges.
+inline bool IsKeptKind(s32 kind) {
+    switch (kind) {
+    case ITEM_KIND_KEY_NORMAL:
+    case ITEM_KIND_KEY_KEY:
+    case ITEM_KIND_KEY_STAGE:
+    case ITEM_KIND_KEY_STARSTONE:
+    case ITEM_KIND_BADGE_JUMP:
+    case ITEM_KIND_BADGE_HAMMER:
+    case ITEM_KIND_BADGE_COMMAND:
+    case ITEM_KIND_BADGE_PARAM:
+    case ITEM_KIND_BADGE_STATUS:
+    case ITEM_KIND_BADGE_OTHER:
+        return true;
+    default:
+        return false;
+    }
 }
 
 // The entry `name` of the character module's jump table, or null.
@@ -150,6 +206,22 @@ inline as::string ContextName(const char* name, const char* suffix) {
     char buf[256];
     std::sprintf(buf, "%s_%s", name, suffix);
     return as::string(buf);
+}
+
+// FAKE: the body of as::Manager::findScript, which main inlines into Item::setup; the manager's own
+// is kept out of line for its other callers (docs/FAKES.md).
+inline as::ScriptHandle FindScript(as::Manager* manager, const char* name) {
+    if (name != nullptr && name[0] != '\0') {
+        manager->m_ScriptMutex.Lock();
+        for (as::Script* script = manager->m_Scripts; script != nullptr; script = script->m_Next) {
+            if (script->m_BuildState >= 0 && strcmp(script->m_Name, name) == 0) {
+                manager->m_ScriptMutex.Unlock();
+                return as::ScriptHandle(script);
+            }
+        }
+        manager->m_ScriptMutex.Unlock();
+    }
+    return as::ScriptHandle();
 }
 
 inline std::string VoidFuncDecl(const char* name) {
@@ -324,10 +396,11 @@ void Item::setup(const SetupParam* param) {
     m_Direction.setPeraType(3);
     m_MoveSpeed = param->moveSpeed;
     m_JumpGravity = param->speed;
-    m_UnkF50 = param->unk_68;
+    std::memcpy(&m_UnkF50, &param->unk_68, sizeof(m_UnkF50));  // copied as a word: not a float in main
     if (m_GroundInfo == nullptr) {
-        m_GroundInfo = static_cast<chr::GroundInfo*>(mem::g_Manager->Alloc(0xa0, 0x10, 0));
-        std::memset(m_GroundInfo, 0, 0xa0);
+        auto* groundInfo = static_cast<chr::GroundInfo*>(mem::g_Manager->Alloc(0xa0, 0x10, 0));
+        std::memset(groundInfo, 0, 0xa0);
+        m_GroundInfo = groundInfo;
     }
     if (m_HitObj != nullptr) {
         mem::g_Manager->Free(m_HitObj);
@@ -349,7 +422,8 @@ void Item::setup(const SetupParam* param) {
     m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(modelData), true, nullptr, false,
                        nullptr);
     std::string modelName(m_Name);
-    m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), modelName.c_str(), 0);
+    const char* buildName = modelName.c_str();
+    m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), buildName, 0);
     gfx::models::DefaultObj* model = m_ModelLoads.m_Model->getCurrentObj();
 
     if (m_Data->icon != nullptr) {
@@ -361,21 +435,21 @@ void Item::setup(const SetupParam* param) {
             nn::g3d::TextureRef ref;
             ref.pTextureView = texture->GetTextureView();
             ref.descriptorSlot = texture->GetUserDescriptorSlot();
-            nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
-            for (s32 i = 0; i < g3dModel->GetMaterialCount(); i++) {
-                nn::g3d::MaterialObj* material = g3dModel->GetMaterial(i);
+            s32 count = static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetMaterialCount();
+            for (s32 i = 0; i < count; i++) {
+                nn::g3d::MaterialObj* material = static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetMaterial(i);
                 if (std::strcmp(material->GetResource()->GetName(), "Mt_Item") == 0) {
                     material->SetTexture(0, ref);
                     break;
                 }
             }
+            chr::SetupItemAfterReflection(this);
         }
     }
-    chr::SetupItemAfterReflection(this);
 
     const DisposData* dispos = static_cast<const DisposData*>(param->dispos);
     if (dispos == nullptr) {
-        if (model->m_StencilShadows.empty()) {
+        if (model->m_StencilShadows.size() == 0) {
             model->m_CastStencilShadow = false;
             model->m_CastShadow = true;
         } else {
@@ -389,41 +463,29 @@ void Item::setup(const SetupParam* param) {
             }
         }
     } else if (!dispos->noShadow) {
-        if (model->m_StencilShadows.empty()) {
+        if (model->m_StencilShadows.size() == 0) {
             model->m_CastStencilShadow = false;
             model->m_CastShadow = true;
         } else {
             model->m_CastShadow = false;
             model->m_CastStencilShadow = true;
             f32 len = dispos->stencilLength;
-            if (len == 0.0f) {
+            if (len != 0.0f) {
+                for (auto& shadow : model->m_StencilShadows) {
+                    shadow.m_Length = std::min(std::max(len, 0.5f), 1000.0f);
+                }
+            } else {
                 for (auto& shadow : model->m_StencilShadows) {
                     shadow.m_Length = 2.0f;
                 }
                 for (auto& shadow : model->m_StencilShadows) {
                     shadow.m_InvertsLength = true;
                 }
-            } else {
-                if (len <= 0.5f) {
-                    len = 0.5f;
-                }
-                if (len > 1000.0f) {
-                    len = 1000.0f;
-                }
-                for (auto& shadow : model->m_StencilShadows) {
-                    shadow.m_Length = len;
-                }
             }
             f32 darkness = dispos->stencilDarkness;
             if (darkness >= 0.0f) {
-                if (darkness <= 0.0f) {
-                    darkness = 0.0f;
-                }
-                if (darkness > 1.0f) {
-                    darkness = 1.0f;
-                }
                 for (auto& shadow : model->m_StencilShadows) {
-                    shadow.m_Darkness = darkness;
+                    shadow.m_Darkness = std::min(std::max(darkness, 0.0f), 1.0f);
                 }
             }
         }
@@ -446,21 +508,18 @@ void Item::setup(const SetupParam* param) {
         m_GetEventType = 1;
     }
 
-    u32 kindIndex = static_cast<u32>(m_Data->kind - 1);
-    m_Type = kindIndex < 20 ? s_KindTypes[kindIndex] : 0;
+    m_Type = GetKindType(m_Data->kind);
     m_TypeHandler = g_Manager->getAction(m_Type);
-    m_Dir = param->dir;
-    m_FirstDir = param->dir;
+    f32 dir = param->dir;
+    m_Dir = dir;
+    m_FirstDir = dir;
     m_EntryKind = param->entryKind;
-    m_VanishState =
-        (kindIndex < 18 && ((0x3f00fU >> (kindIndex & 0x1f)) & 1) != 0) ? 0 : param->vanishState;
+    m_VanishState = IsKeptKind(m_Data->kind) ? 0 : param->vanishState;
     m_GetItem = false;
-    if (m_Data->getEvent != nullptr) {
-        m_GetEventName.assign(m_Data->getEvent);
-    } else {
-        m_GetEventName.assign("");
-    }
-    if (m_Data->getEvent != nullptr) {
+    m_UnkFbd = false;
+    const char* getEvent = m_Data->getEvent;
+    m_GetEventName.assign(getEvent != nullptr ? getEvent : "");
+    if (getEvent != nullptr) {
         m_GetEventType = 1;
     }
     m_Dispos = param->dispos;
@@ -492,37 +551,38 @@ void Item::setup(const SetupParam* param) {
     m_HitObject->setupShape(m_HitShape, this);
     refreshHitShape();
 
-    for (auto* part : m_HitShape->parts) {
-        if (part->shape != nullptr) {
-            part->shape->dirty = true;
+    {
+        chr::HitShape* hitShape = m_HitShape;
+        for (auto* part : hitShape->parts) {
+            part->setGroup(0x10);
         }
-        part->group = 0x10;
+        hitShape->group = 0x10;
     }
-    m_HitShape->group = 0x10;
-    for (auto* part : m_HitShape->parts) {
-        if (part->shape != nullptr) {
-            part->shape->dirty = true;
+    {
+        chr::HitShape* hitShape = m_HitShape;
+        for (auto* part : hitShape->parts) {
+            part->setCollideMask(0x1021);
         }
-        part->collideMask = 0x1021;
+        hitShape->collideMask = 0x1021;
     }
-    m_HitShape->collideMask = 0x1021;
 
     m_Weight = static_cast<f32>(modelData->m_Weight);
     m_HitCorrect = modelData->m_HitCorrect;
     f32 hitWidth = modelData->m_HitWidth;
     f32 hitHeight = modelData->m_HitHeight;
+    f32 hitDepth = modelData->m_HitDepth;
     m_HitHeight = hitHeight;
     m_HitWidth = hitWidth;
-    m_HitDepth = modelData->m_HitDepth;
+    m_HitDepth = hitDepth;
     refreshHitShape();
-    m_StatusFlags = (m_StatusFlags & ~0x3fffu) | (m_StatusFlags & 0x1fffu) |
-                    (hitWidth * hitHeight == 0.0f ? 0x2000u : 0u);
+    const bool noHit = hitWidth * hitHeight == 0.0f;
+    m_StatusFlags = (m_StatusFlags & ~0x2000u) | (noHit ? 0x2000u : 0u);
 
     m_HitOffsetPos = math::Vec3(modelData->m_HitOffset.x, modelData->m_HitOffset.y,
                                 modelData->m_HitOffset.z);
     m_HitShapeKind = modelData->m_HitObjType;
     m_HitObject = reinterpret_cast<chr::HitObject*>(
-        (m_HitShapeKind != -1) ? g_Wld->m_ShapeObjManager->m_Ctrls[m_HitShapeKind]
+        (m_HitShapeKind != -1) ? g_Wld->m_ShapeObjManager->m_Ctrls[static_cast<u32>(m_HitShapeKind)]
                                : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
     m_HitObject->setupShape(m_HitShape, this);
     refreshHitShape();
@@ -532,40 +592,47 @@ void Item::setup(const SetupParam* param) {
     m_RenderDepth = modelData->m_RenderDepth;
     refreshHitShape();
 
-    m_HitShape->name = std::string_view(param->name);
+    {
+        chr::HitShape* hitShape = m_HitShape;
+        hitShape->name = std::string_view(param->name);
+    }
     reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape(".")->m_HitIndices[3] = 0;
 
     if (!modelData->m_HasAccess) {
-        reinterpret_cast<collision::object::ShapeList*>(&m_HitShape->parts)->RemoveShape("access");
+        collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+        if (root->m_Shapes.RemoveShape("access")) {
+            root->m_Changed = true;
+        }
     } else {
-        chr::AccessShape accessShape;
-        if (modelData->m_AccessSize[0] != 0 || modelData->m_AccessType != 0) {
-            accessShape.type = modelData->m_AccessType;
-            std::memcpy(accessShape.size, modelData->m_AccessSize, sizeof(accessShape.size));
-            std::memcpy(accessShape.offset, modelData->m_AccessOffset, sizeof(accessShape.offset));
-        } else {
-            f32 size = m_HitDepth <= m_HitWidth ? m_HitWidth : m_HitDepth;
+        const chr::AccessShape* access = reinterpret_cast<const chr::AccessShape*>(&modelData->m_AccessType);
+        if (static_cast<u8>(modelData->m_AccessType) == 0) {
+            chr::AccessShape accessShape;
+            f32 size = m_HitWidth < m_HitDepth ? m_HitDepth : m_HitWidth;
             f32 r = size > 0.0f ? size + 1.5f : 0.0f;
-            accessShape.type = 0;
             accessShape.size[0] = r;
             accessShape.size[1] = m_HitHeight;
             accessShape.size[2] = r;
             accessShape.offset[0] = m_HitOffsetPos.get_x();
             accessShape.offset[1] = m_HitOffsetPos.get_y();
             accessShape.offset[2] = m_HitOffsetPos.get_z();
+            setupAccessShape(accessShape, false);
+        } else {
+            setupAccessShape(*access, false);
         }
-        setupAccessShape(accessShape, false);
     }
 
     if (m_Dispos != nullptr) {
-        m_HitShape->name = std::string_view(static_cast<const DisposData*>(m_Dispos)->name);
+        chr::HitShape* hitShape = m_HitShape;
+        hitShape->name = std::string_view(static_cast<const DisposData*>(m_Dispos)->name);
     }
     m_TypeHandler->onSetup(this);
 
     if (m_Dispos != nullptr) {
         const DisposData* disp = static_cast<const DisposData*>(m_Dispos);
-        if (m_RotOrder == 0) {
-            m_Rot = math::Vec3(disp->rotX, disp->dir, disp->rotZ);
+        if (GetPeraType(this) == 0) {
+            m_Rot.set_x(disp->rotX);
+            m_Rot.set_y(disp->dir);
+            m_Rot.set_z(disp->rotZ);
         }
         if (disp->firstInvisible) {
             m_FirstInvisible = true;
@@ -582,31 +649,23 @@ void Item::setup(const SetupParam* param) {
     if (std::string_view(m_ModelLoads.m_AnimeNames[0].c_str()) != "取得" &&
         m_ModelLoads.hasAnime("静止", m_ModelLoads.m_ModelStyle, true)) {
         changeAnime("静止", 0, 0.0f, false, false);
-        f32 endFrame = 0.0f;
-        if (gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get()) {
-            if (anim->m_FrameCtrl != nullptr) {
-                endFrame = anim->m_FrameCtrl->m_EndFrame;
-            }
-        }
+        f32 endFrame = getAnimeEndFrame(0);
         std::uniform_int_distribution<s32> dist(0, static_cast<s32>(endFrame));
-        m_ModelLoads.m_Model->setAnimeFrame(static_cast<f32>(dist(math::g_RandomEngine)), 0);
+        f32 frame = static_cast<f32>(dist(math::g_RandomEngine));
+        m_ModelLoads.m_Model->setAnimeFrame(frame, 0);
     }
 
     if (m_Data->initFunc != nullptr) {
-        gmap::GmapHandle gmap(fld::g_Manager->m_GmapManager->getGmap());
-        as::ScriptHandle itemDefault = as::g_Manager->findScript("item_default");
-        char ctxName[256];
-        std::sprintf(ctxName, "%s_%s", m_Name, "init");
-        std::string decl = VoidFuncDecl(m_Data->initFunc);
-        as::ContextHandle ctx = as::g_Manager->createNamedContext(
-            as::string(ctxName).c_str(), itemDefault, decl.c_str(), 0, 0x10, 2);
-        if (as::Context* pCtx = ctx.get()) {
-            pCtx->m_Item = ItemHandle(this);
-            pCtx->m_Gmap = gmap;
-            if (pCtx->m_State == as::Context::STATE_RUNNING) {
-                as::g_Manager->executeContext(pCtx, false, nullptr, false);
-            }
-            as::g_Manager->executeInherited();
+        gmap::Gmap* gmap = fld::g_Manager->m_GmapManager->getGmap();
+        as::ScriptHandle itemDefault = FindScript(as::g_Manager, "item_default");
+        as::ContextHandle ctx;
+        ctx = as::g_Manager->createNamedContext(
+            ContextName(m_Name, "init").c_str(), itemDefault, VoidFuncDecl(m_Data->initFunc).c_str(), 0,
+            0x10, 2);
+        if (ctx.get() != nullptr) {
+            ctx.get()->m_Item = ItemHandle(this);
+            ctx.get()->m_Gmap = gmap::GmapHandle(gmap);
+            as::g_Manager->executeContext(ctx);
         }
     }
 
@@ -620,9 +679,9 @@ void Item::setup(const SetupParam* param) {
 
     if (m_Dispos != nullptr) {
         const DisposData* disp = static_cast<const DisposData*>(m_Dispos);
-        if (disp->distEraseParent != nullptr) {
-            const std::string parent(disp->distEraseParent);
-            m_DistEraseParent = parent;
+        if (disp->houseId != nullptr) {
+            const std::string houseId(disp->houseId);
+            m_HouseId = houseId;
         }
     }
 

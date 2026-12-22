@@ -81,7 +81,9 @@ public:
     }
     ~ResourceManager() {
         clear();
-        delete[] m_ReloadIndices;
+        s32* indices = m_ReloadIndices;
+        m_ReloadIndices = nullptr;
+        delete[] indices;
     }
 
     // Releases every loaded resource once nothing is pending, after killing what uses each

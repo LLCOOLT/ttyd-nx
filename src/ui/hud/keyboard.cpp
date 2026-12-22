@@ -272,8 +272,8 @@ bool Keyboard::prepare() {
 void Keyboard::setupKeys() {
     const u16* text = msg::g_Manager->getText("Keyboard_Btn_Word");
     s32 remaining = msg::g_Manager->getTextSize("Keyboard_Btn_Word") / 2;
-    s32 col = 0;
     s32 row = 0;
+    s32 col = 0;
     while (remaining > 0) {
         const u16* next;
         {
@@ -311,15 +311,16 @@ void Keyboard::setupKeys() {
                 key->m_Layer.setup("Btn_Common_Keyboard_Word", m_Node,
                                    g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, true);
                 key->setup(&key->m_Layer);
+                KeyCol(key) = static_cast<f32>(block * 5 + col++);
                 KeyRow(key) = static_cast<f32>(localRow);
-                KeyCol(key) = static_cast<f32>(block * 5 + col);
                 for (s32 i = 0; i < len; i++) {
                     key->m_Text[i] = text[i];
                 }
                 key->m_TextLength = len;
                 m_KeyModels.push_back(key);
+            } else {
+                col++;
             }
-            col++;
         }
         text = next;
         remaining -= len;
@@ -450,8 +451,8 @@ void Keyboard::setupLayout() {
         s32 bestDownRow = 0;
         s32 bestRightCol = 0;
         KeyModel* decRight = nullptr;
-        KeyModel* decUp = nullptr;
         KeyModel* decLeft = nullptr;
+        KeyModel* decUp = nullptr;
         KeyModel* decDown = nullptr;
         for (; i < m_KeyModels.size(); i++) {
             KeyModel* key = m_KeyModels[i];
@@ -486,7 +487,8 @@ void Keyboard::setupLayout() {
                     }
                 }
             }
-            if ((col < 15 ? col / 5 : 2) == 2) {
+            s32 block = col < 15 ? col / 5 : 2;
+            if (block == 2) {
                 KeyModel* up = key->m_Next[2];
                 s32 upRow = static_cast<s32>(KeyRow(up));
                 if (upRow >= row) {

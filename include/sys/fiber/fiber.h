@@ -46,11 +46,30 @@ private:
 
 typedef std::list<std::unique_ptr<Fiber>> FiberList;
 
-// The active fibers (0x7102525010; name invented, NAME_PROVENANCE.md).
-extern FiberList g_Fibers;
+// The running fibers (RTTI sys::fiber::Manager, of the frame loop's bind; member names invented).
+class Manager {
+public:
+    // Resumes every live fiber in turn and deletes the ones that have finished.
+    void main();
 
-// Resumes every live fiber of `fibers` in turn and deletes the ones that have finished.
-void UpdateFibers(FiberList& fibers);
+    // Runs `function` on a new fiber until it first waits. The fiber is kept here while it is
+    // alive; one that has already finished is deleted, and the pointer returned is stale.
+    template <class F>
+    Fiber* create(F function) {
+        Fiber* fiber = new Fiber(function);
+        fiber->Resume();
+        if (fiber->IsAlive()) {
+            m_Fibers.emplace_back(fiber);
+        } else {
+            delete fiber;
+        }
+        return fiber;
+    }
+
+    FiberList m_Fibers;
+};
+
+extern Manager* g_Manager;  // 0x7102525010
 
 }  // namespace fiber
 }  // namespace sys

@@ -56,6 +56,13 @@ inline s32 GetArgValue(const Manager::WorkValue& arg) {
     }
 }
 
+// Plays the window's sound `flag` under `name`.
+// FAKE: always_inline: built in a helper the Fade temporaries get lifetime markers and share one slot as in main;
+// plain inline stays a call (update is over the inliner's budget).
+inline __attribute__((always_inline)) void PlaySe(const char* name, const char* flag) {
+    snd::se::Play(name, flag, snd::Fade(0.0f), 0.0f, 1.0f);
+}
+
 // How a condition stands while the battle runs (UIArena::m_RuleResult).
 const s32 RULE_OPEN = 0;
 const s32 RULE_BROKEN = 1;
@@ -82,45 +89,38 @@ inline s32 CheckMore(FieldBattleInfo* rec, s32 n) {
     return RULE_KEPT;
 }
 
-// A "wait N turns" condition with `n` actions so far.
-inline s32 CheckWaitTurn(BattleWork* wp, FieldBattleInfo* rec, s32 n) {
-    u32 turn = wp->m_TurnCount;
-    bool past = rec->m_RuleParam < turn && rec->m_RuleParam2 <= turn;
-    bool atLoose = rec->m_RuleParam < turn && turn == rec->m_RuleParam2;
-    if (past && !atLoose) {
+// A "wait N turns" condition at turn `turn` with `n` actions so far (`last` is m_RuleParam2,
+// `first` m_RuleParam).
+inline s32 CheckWaitTurn(u32 turn, u32 last, u32 first, s32 n) {
+    bool late = turn <= last || last > 0xfe;
+    bool acted = n != 0;
+    bool early = turn <= first || first > 0xfe;
+    if (turn > last && turn > first) {
         return RULE_KEPT_TURN;
     }
-    bool inside = turn <= rec->m_RuleParam || rec->m_RuleParam > 0xfe || turn <= rec->m_RuleParam2 ||
-                  rec->m_RuleParam2 > 0xfe;
-    return inside && n != 0 ? RULE_BROKEN : RULE_OPEN;
+    return (early || late) && acted ? RULE_BROKEN : RULE_OPEN;
 }
 
-inline s32 MarioActions(BattleWork* wp) {
+// FAKE: always_inline: main inlines both sums (as in act_record.cpp); plain inline keeps MarioActions a call.
+__attribute__((always_inline)) inline s32 MarioActions(BattleWork* wp) {
     return wp->m_MarioJumpMoves + wp->m_MarioHammerMoves + wp->m_MarioSpecialAttacks +
            wp->m_MarioSpecialSupports + wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount +
            wp->m_MarioPartyChanges + wp->m_MarioCharges + wp->m_MarioSuperCharges + wp->m_Escapes[0];
 }
 
-inline s32 PartyActions(BattleWork* wp) {
+__attribute__((always_inline)) inline s32 PartyActions(BattleWork* wp) {
     return wp->m_PartyAttackMoves + wp->m_PartySupportMoves + wp->m_PartyAtItemUseCount +
            wp->m_PartySpItemUseCount + wp->m_PartyPartyChanges + wp->m_PartyCharges +
            wp->m_PartySuperCharges + wp->m_Escapes[1];
 }
 
-// Mario's actions other than his jumps (pass the hammer's `moves`) or his hammer (pass the
-// jumps'), appeals included.
-inline s32 MarioOtherActions(BattleWork* wp, u32 moves) {
-    return wp->m_MarioSpecialAttacks + moves + wp->m_MarioSpecialSupports + wp->m_MarioAtItemUseCount +
-           wp->m_MarioSpItemUseCount + wp->m_MarioPartyChanges + wp->m_MarioCharges +
-           wp->m_MarioSuperCharges + wp->m_MarioAppeals + wp->m_Escapes[0];
-}
-
 // How the match's condition stands from the action record so far (BtlActRec_JudgeRuleKeep's
-// conditions, leaving the record alone; `last` is the result shown).
-s32 JudgeRule(BattleWork* wp, s32 last) {
+// conditions, leaving the record alone; `arena` holds the result shown).
+s32 JudgeRule(BattleWork* wp, UIArena* arena) {
     FieldBattleInfo* rec = wp->m_FieldBattleInfo;
     unit::BTLUNIT* mario = wp->getMario();
-    switch (rec->m_ArenaMatch) {
+    s32 match = rec->m_ArenaMatch;
+    switch (match) {
     case BATTLERULETYPE_NO_RULE:
         return RULE_KEPT;
     case BATTLERULETYPE_DONT_USE_JUMP:
@@ -238,42 +238,59 @@ s32 JudgeRule(BattleWork* wp, s32 last) {
     case BATTLERULETYPE_USE_FP_COUNT:
         return CheckMore(rec, wp->m_MarioFpMoves + wp->m_PartyFpMoves);
     case BATTLERULETYPE_DONT_WIN_AT_TURN:
-        if (rec->m_RuleParam < wp->m_TurnCount) {
+        if (wp->m_TurnCount > rec->m_RuleParam) {
             return RULE_KEPT;
         }
-        return rec->m_RuleParam2 < wp->m_TurnCount ? RULE_LOOSE : RULE_OPEN;
+        return wp->m_TurnCount > rec->m_RuleParam2 ? RULE_LOOSE : RULE_OPEN;
     case BATTLERULETYPE_WIN_AT_TURN:
         if (wp->m_TurnCount <= rec->m_RuleParam) {
             return RULE_OPEN;
         }
         return wp->m_TurnCount <= rec->m_RuleParam2 ? RULE_LOOSE : RULE_BROKEN;
     case BATTLERULETYPE_MARIO_APPEAL_ONLY_AT_TURN:
-        return CheckWaitTurn(wp, rec, MarioActions(wp));
     case BATTLERULETYPE_PARTY_APPEAL_ONLY_AT_TURN:
-        return CheckWaitTurn(wp, rec, PartyActions(wp));
-    case BATTLERULETYPE_ALL_APPEAL_ONLY_AT_TURN:
-        return CheckWaitTurn(wp, rec, MarioActions(wp) + PartyActions(wp));
+    case BATTLERULETYPE_ALL_APPEAL_ONLY_AT_TURN: {
+        s32 n;
+        if (match == BATTLERULETYPE_MARIO_APPEAL_ONLY_AT_TURN) {
+            n = MarioActions(wp);
+        } else if (match == BATTLERULETYPE_PARTY_APPEAL_ONLY_AT_TURN) {
+            n = PartyActions(wp);
+        } else {
+            n = MarioActions(wp) + wp->m_PartyAttackMoves + wp->m_PartySupportMoves + wp->m_PartyAtItemUseCount +
+                wp->m_PartySpItemUseCount + wp->m_PartyPartyChanges + wp->m_PartyCharges + wp->m_PartySuperCharges +
+                wp->m_Escapes[1];
+        }
+        return CheckWaitTurn(wp->m_TurnCount, rec->m_RuleParam2, rec->m_RuleParam, n);
+    }
     case BATTLERULETYPE_MARIO_DONT_ATTACK_AT_TURN:
     case BATTLERULETYPE_PARTY_DONT_ATTACK_AT_TURN:
     case BATTLERULETYPE_ALL_DONT_ATTACK_AT_TURN: {
         // Once broken it stays broken.
-        if (last == RULE_BROKEN) {
+        if (arena->m_RuleResult == RULE_BROKEN) {
             return RULE_BROKEN;
         }
         s32 n;
-        if (rec->m_ArenaMatch == BATTLERULETYPE_MARIO_DONT_ATTACK_AT_TURN) {
-            n = wp->m_MarioFireDamageCount;
-        } else if (rec->m_ArenaMatch == BATTLERULETYPE_ALL_DONT_ATTACK_AT_TURN) {
+        if (match == BATTLERULETYPE_ALL_DONT_ATTACK_AT_TURN) {
             n = wp->m_MarioFireDamageCount + wp->m_PartyFireDamageCount;
+        } else if (match == BATTLERULETYPE_MARIO_DONT_ATTACK_AT_TURN) {
+            n = wp->m_MarioFireDamageCount;
         } else {
             n = wp->m_PartyFireDamageCount;
         }
-        return CheckWaitTurn(wp, rec, n);
+        return CheckWaitTurn(wp->m_TurnCount, rec->m_RuleParam2, rec->m_RuleParam, n);
     }
-    case BATTLERULETYPE_JUMP_ONLY:
-        return MarioOtherActions(wp, wp->m_MarioHammerMoves) != 0 ? RULE_BROKEN : RULE_KEPT;
-    case BATTLERULETYPE_HAMMER_ONLY:
-        return MarioOtherActions(wp, wp->m_MarioJumpMoves) != 0 ? RULE_BROKEN : RULE_KEPT;
+    case BATTLERULETYPE_JUMP_ONLY: {
+        s32 n = wp->m_MarioHammerMoves + wp->m_MarioSpecialAttacks + wp->m_MarioSpecialSupports +
+            wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount + wp->m_MarioPartyChanges + wp->m_MarioCharges +
+            wp->m_MarioSuperCharges + wp->m_MarioAppeals + wp->m_Escapes[0];
+        return n != 0 ? RULE_BROKEN : RULE_KEPT;
+    }
+    case BATTLERULETYPE_HAMMER_ONLY: {
+        s32 n = wp->m_MarioJumpMoves + wp->m_MarioSpecialAttacks + wp->m_MarioSpecialSupports +
+            wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount + wp->m_MarioPartyChanges + wp->m_MarioCharges +
+            wp->m_MarioSuperCharges + wp->m_MarioAppeals + wp->m_Escapes[0];
+        return n != 0 ? RULE_BROKEN : RULE_KEPT;
+    }
     case BATTLERULETYPE_PARTY_ABILITY_COUNT:
         return CheckMore(rec, wp->m_PartyAttackMoves + wp->m_PartySupportMoves);
     default:
@@ -317,48 +334,17 @@ void UIArena::update() {
     if (m_State != 1 && m_State != 2) {
         return;
     }
-    if (m_WindowState == ARENA_WINDOW_END) {
-        if (m_Window->isAnimeLooped(0)) {
-            m_Window->hide();
-            m_Check->hide();
-            m_WindowState = ARENA_WINDOW_NONE;
-        }
-        return;
-    } else if (m_WindowState == ARENA_WINDOW_STAND) {
-        if (m_Window->isAnimeLoopTiming(0)) {
-            m_Window->changeAnime(m_Visible ? "Wdw_Arena_In" : "Wdw_Arena_Out", 0, 0, 0.0f);
-            m_Window->changeAnime("Wdw_Arena_Pos_Default", 1, 0, 0.0f);
-            if (strcmp(m_Window->getAnimeName(0), "Wdw_Arena_In") == 0 && m_Window->isShow()) {
-                if (m_RuleResult & RULE_KEPT_BIT) {
-                    if (strcmp(m_Window->getAnimeName(2), "Wdw_Arena_State_Success") != 0) {
-                        m_Window->changeAnime("Wdw_Arena_State_Success", 2, 0, 0.0f);
-                        m_Check->changeAnime("AC_Parts_Check_Maru", 2, 0, 0.0f);
-                        snd::se::Play("Arena_Success", "SE_BTL_SYS_Instruction_Success", snd::Fade(0.0f), 0.0f, 1.0f);
-                    }
-                    if (m_Window->getAnimeFrame(0) >= m_Window->getAnimeEndFrame(0)) {
-                        m_Window->changeAnime("Wdw_Arena_Reaction", 3, 0, 0.0f);
-                    }
-                } else if (m_RuleResult & (RULE_BROKEN | RULE_LOOSE)) {
-                    if (strcmp(m_Window->getAnimeName(2), "Wdw_Arena_State_Fail") != 0) {
-                        m_Window->changeAnime("Wdw_Arena_State_Fail", 2, 0, 0.0f);
-                        m_Check->changeAnime("AC_Parts_Check_Batsu", 2, 0, 0.0f);
-                        snd::se::Play("Arena_Fail", "SE_BTL_SYS_Instruction_Miss", snd::Fade(0.0f), 0.0f, 1.0f);
-                    }
-                    if (m_Window->isAnimeLoopTiming(0)) {
-                        m_Window->changeAnime("Wdw_Arena_Reaction", 3, 0, 0.0f);
-                    }
-                }
-            }
-        }
-    } else if (m_WindowState == ARENA_WINDOW_MESSAGE) {
+    switch (m_WindowState) {
+    case ARENA_WINDOW_MESSAGE: {
         Manager::Work& work = m_Manager->m_Works[ARENA_WORK];
         work.m_Frames -= pouch::g_PouchData->fieldTimeStep;
         if (!(work.m_Frames <= 0.0f)) {
             f32 minFrames = FindParamValue("SYS_MSG_MIN_DISP_FRAME");
+            f32 shown = work.m_FramesTotal - work.m_Frames;
             if (g_BtlPads[0].m_Trigger[0] & (BTLPAD_A | BTLPAD_B)) {
                 m_Skipped = true;
             }
-            if (work.m_FramesTotal - work.m_Frames < minFrames || !m_Skipped) {
+            if (!(shown >= minFrames) || !m_Skipped) {
                 return;
             }
             work.m_Frames = 0.0f;
@@ -366,7 +352,47 @@ void UIArena::update() {
         m_Window->changeAnime("Wdw_Arena_Out", 0, 0, 0.0f);
         m_WindowState = ARENA_WINDOW_STAND;
         return;
-    } else {
+    }
+    case ARENA_WINDOW_END:
+        if (m_Window->isAnimeLooped(0)) {
+            m_Window->hide();
+            m_Check->hide();
+            m_WindowState = ARENA_WINDOW_NONE;
+        }
+        return;
+    case ARENA_WINDOW_STAND:
+        if (!m_Window->isAnimeLoopTiming(0)) {
+            return;
+        }
+        if (m_Visible) {
+            m_Window->changeAnime("Wdw_Arena_In", 0, 0, 0.0f);
+        } else {
+            m_Window->changeAnime("Wdw_Arena_Out", 0, 0, 0.0f);
+        }
+        m_Window->changeAnime("Wdw_Arena_Pos_Default", 1, 0, 0.0f);
+        if (strcmp(m_Window->getAnimeName(0), "Wdw_Arena_In") == 0 && m_Window->isShow()) {
+            if (m_RuleResult & RULE_KEPT_BIT) {
+                if (strcmp(m_Window->getAnimeName(2), "Wdw_Arena_State_Success") != 0) {
+                    m_Window->changeAnime("Wdw_Arena_State_Success", 2, 0, 0.0f);
+                    m_Check->changeAnime("AC_Parts_Check_Maru", 2, 0, 0.0f);
+                    PlaySe("Arena_Success", "SE_BTL_SYS_Instruction_Success");
+                }
+                if (m_Window->getAnimeFrame(0) >= m_Window->getAnimeEndFrame(0)) {
+                    m_Window->changeAnime("Wdw_Arena_Reaction", 3, 0, 0.0f);
+                }
+            } else if (m_RuleResult & (RULE_BROKEN | RULE_LOOSE)) {
+                if (strcmp(m_Window->getAnimeName(2), "Wdw_Arena_State_Fail") != 0) {
+                    m_Window->changeAnime("Wdw_Arena_State_Fail", 2, 0, 0.0f);
+                    m_Check->changeAnime("AC_Parts_Check_Batsu", 2, 0, 0.0f);
+                    PlaySe("Arena_Fail", "SE_BTL_SYS_Instruction_Miss");
+                }
+                if (m_Window->isAnimeLoopTiming(0)) {
+                    m_Window->changeAnime("Wdw_Arena_Reaction", 3, 0, 0.0f);
+                }
+            }
+        }
+        break;
+    default:
         return;
     }
 
@@ -374,21 +400,22 @@ void UIArena::update() {
     // it was still open), before that from the record so far. A change slides the window out to
     // show it.
     BattleWork* wp = g_BattleWork;
+    s32 result = RULE_OPEN;
+    bool changed = false;
     if (wp->m_SeqEnd > SEQ_END_JUDGED) {
         if (m_RuleResult == RULE_OPEN) {
             BtlActRec_JudgeRuleKeep();
-            m_RuleResult = g_BattleWork->m_FieldBattleInfo->m_RuleKeepResult;
-            if (m_RuleResult != RULE_OPEN) {
-                m_Window->changeAnime("Wdw_Arena_Out", 0, 0, 0.0f);
-            }
+            result = g_BattleWork->m_FieldBattleInfo->m_RuleKeepResult;
+            changed = true;
         }
     } else {
-        s32 result = JudgeRule(wp, m_RuleResult);
-        if (m_RuleResult != result) {
-            m_RuleResult = result;
-            if (result != RULE_OPEN) {
-                m_Window->changeAnime("Wdw_Arena_Out", 0, 0, 0.0f);
-            }
+        result = JudgeRule(wp, this);
+        changed = m_RuleResult != result;
+    }
+    if (changed) {
+        m_RuleResult = result;
+        if (result != RULE_OPEN) {
+            m_Window->changeAnime("Wdw_Arena_Out", 0, 0, 0.0f);
         }
     }
 

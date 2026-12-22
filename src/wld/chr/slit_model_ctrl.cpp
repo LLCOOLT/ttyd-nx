@@ -12,6 +12,7 @@
 #include "gfx/lct/locator.h"
 #include "gfx/manager.h"
 #include "gfx/model_obj.h"
+#include "gfx/model_reflection_component.h"
 #include "gfx/models/default_obj.h"
 #include "gfx/models/pera_chara.h"
 #include "gfx/reflection_obj.h"
@@ -26,14 +27,15 @@ namespace chr {
 static const char* const s_RestAnime = "静止";
 
 // 0x7100f04540
-const SlitModelCtrl::ModeParam SlitModelCtrl::s_ModeParams[] = {
+// A std::array: indexing a plain array lets InstCombine fold update's test of backAlbedo to `mode == 1`.
+const std::array<SlitModelCtrl::ModeParam, 4> SlitModelCtrl::s_ModeParams = {{
     // FIXME: the item arrays at 0x7100f044a0, 0x7100f04500, 0x7100f04510 and 0x7100f04520 are
     // not traced.
     {nullptr, 0, "静止", 5.0f, 5.8f},
     {nullptr, 0, "ジャバラジャンプ構え", 4.25f, 4.25f, true},
     {nullptr, 0, "停止", 5.0f, 5.382f},
     {nullptr, 0, "停止", 5.0f, 5.382f},
-};
+}};
 
 // FAKE: `dst = gfx::Handle<base::Model>(created)` with the handle's serial, index and type copied as one
 // 16-byte block and the object after it (see FAKES.md): main's null-handle constants come in the
@@ -571,28 +573,73 @@ static const ReflectionEntry s_ReflectionTable[] = {
     {"VVA", s_ReflVva, 2},
 };
 
-void CopyLocatorRot(gfx::models::DefaultObj* dst, gfx::models::DefaultObj* src, const char* name) {
-    s32 srcIndex = src->m_Locators->findBoneIndex(name);
-    if (srcIndex == -1) {
-        return;
+// What the reflection of the model `modelName` plays for its animation `animeName`, or null.
+const ReflectionAnim* FindReflection(std::string_view modelName, std::string_view animeName) {
+    for (ReflectionEntry re : s_ReflectionTable) {
+        if (re.model != modelName) {
+            continue;
+        }
+        for (const ReflectionAnim* a = re.anims; a != re.anims + re.count; ++a) {
+            if (a->anime == animeName) {
+                return a;
+            }
+        }
     }
-    gfx::lct::Locator* srcLct = src->m_Locators->findLocator(srcIndex);
+    return nullptr;
+}
+
+// The locator of `obj` on the bone called `name`, or null.
+inline gfx::lct::Locator* FindLocator(gfx::models::DefaultObj* obj, const char* name) {
+    s32 index = obj->m_Locators->findBoneIndex(name);
+    if (index == -1) {
+        return nullptr;
+    }
+    return obj->m_Locators->findLocator(index);
+}
+
+// The same, made when there is none yet.
+inline gfx::lct::Locator* GetLocator(gfx::models::DefaultObj* obj, const char* name) {
+    s32 index = obj->m_Locators->findBoneIndex(name);
+    if (index == -1) {
+        return nullptr;
+    }
+    gfx::lct::Locator* locator = obj->m_Locators->findLocator(index);
+    return locator != nullptr ? locator : obj->m_Locators->find(index);
+}
+
+// Gives the locator `name` of `dst`'s render object the rotation of `src`'s.
+// FAKE: always_inline (docs/FAKES.md): main has both copies inline; clang's cost is 585 against 569.
+__attribute__((always_inline)) inline void CopyLocatorRot(ModelCtrl& dst, const ModelCtrl& src, const char* name) {
+    gfx::lct::Locator* srcLct = FindLocator(src.m_Model->getCurrentObj(), name);
     if (srcLct == nullptr) {
         return;
     }
-    s32 dstIndex = dst->m_Locators->findBoneIndex(name);
-    if (dstIndex == -1) {
-        return;
-    }
-    gfx::lct::Locator* dstLct = dst->m_Locators->findLocator(dstIndex);
+    gfx::lct::Locator* dstLct = GetLocator(dst.m_Model->getCurrentObj(), name);
     if (dstLct == nullptr) {
-        dstLct = dst->m_Locators->find(dstIndex);
-        if (dstLct == nullptr) {
-            return;
-        }
+        return;
     }
     dstLct->m_IsEnabled = true;
     dstLct->m_Rotate->set(*reinterpret_cast<const nn::util::Vector3fType*>(&srcLct->m_Rotate->m_Vec));
+}
+
+// The style seen from the other side.
+inline s32 GetReflectionStyle(s32 style) {
+    switch (style) {
+    case 0: return 1;
+    case 1: return 0;
+    case 2: return 3;
+    case 3: return 2;
+    case 4: return 5;
+    case 5: return 4;
+    default: return style;
+    }
+}
+
+// The model's render object when it is a PeraChara, or null.
+inline gfx::models::PeraChara* GetPera(const base::ModelUnit* unit) {
+    bool isPera = typeid(gfx::models::PeraChara) == *reinterpret_cast<const std::type_info*>(unit->m_TypeInfo);
+    gfx::models::DefaultObj* obj = unit->obj;
+    return isPera ? static_cast<gfx::models::PeraChara*>(obj) : nullptr;
 }
 
 }  // namespace
@@ -601,8 +648,8 @@ void CopyLocatorRot(gfx::models::DefaultObj* dst, gfx::models::DefaultObj* src, 
 void SlitModelCtrl::update(const ModelCtrl& owner, bool slitMode) {
     gfx::ReflectionObj* scene = gfx::g_Manager->m_Renderer->find<gfx::ReflectionObj>("ReflectionObj");
     bool reflects = scene != nullptr && scene->m_IsModelReflectionEnabled;
-    if (gfx::CombineAlbedoComponent* albedo = gfx::FindComponent<gfx::CombineAlbedoComponent>(m_Loads4.m_Model->getObj())) {
-        albedo->m_Core->m_IsDrawn = reflects;
+    if (gfx::ModelReflectionComponent* refl = gfx::FindComponent<gfx::ModelReflectionComponent>(m_Loads4.m_Model->getObj())) {
+        refl->m_Ctrl->m_Enable = reflects;
     }
     m_ReflectionAlbedo->m_Core->m_IsDrawn = reflects;
     if (!reflects) {
@@ -610,8 +657,7 @@ void SlitModelCtrl::update(const ModelCtrl& owner, bool slitMode) {
     }
     const Model& loads = static_cast<const Model&>(owner);
     m_Loads4.setMotion(loads.m_MotionName.empty() ? nullptr : loads.m_MotionName.c_str(), true);
-    static const s32 s_ReflectionStyles[6] = {1, 0, 3, 2, 5, 4};
-    s32 style = static_cast<u32>(loads.m_ModelStyle) <= 5 ? s_ReflectionStyles[loads.m_ModelStyle] : loads.m_ModelStyle;
+    s32 style = GetReflectionStyle(loads.m_ModelStyle);
     if (m_Loads4.m_ModelStyle != style) {
         m_Loads4.m_ModelStyle = style;
         m_Loads4.reload();
@@ -619,37 +665,27 @@ void SlitModelCtrl::update(const ModelCtrl& owner, bool slitMode) {
 
     bool noAnim = false;
     for (s32 i = 0; i < m_AnimeChannels; ++i) {
-        const std::string& animeName = loads.m_AnimeNames[i];
-        if (animeName.empty()) {
+        const char* animeName = loads.m_AnimeNames[i].c_str();
+        if (animeName[0] == '\0') {
             if (!m_Loads4.m_AnimeNames[i].empty()) {
                 m_Loads4.m_AnimeNames[i] = "";
+                m_Loads4.m_Model->destroyAnime(i);
             }
-            m_Loads4.m_Model->destroyAnime(i);
             if (i == 0) {
                 noAnim = true;
             }
             continue;
         }
+        u32 currentObj = loads.m_Model->m_CurrentObj;
         const fld::data::ModelData* srcData = reinterpret_cast<const fld::data::ModelData*>(loads.m_MotionSource);
-        std::string_view modelName = srcData->m_Files[loads.m_Model->m_CurrentObj].m_Name;
+        std::string_view modelName = srcData->m_Files[currentObj].m_Name;
+        const char* firstName = loads.m_AnimeNames[0].c_str();
         const ModelCtrl::AnimeEntry* entry =
-            const_cast<Model&>(loads).findAnime(loads.m_MotionName, loads.m_ModelStyle, animeName, true);
+            const_cast<Model&>(loads).findAnime(loads.m_MotionName, loads.m_ModelStyle, loads.m_AnimeNames[0], true);
         std::string_view foundName =
-            entry != nullptr && !entry->name.empty() ? entry->name.c_str() : animeName.c_str();
+            entry != nullptr && !entry->name.empty() ? entry->name.c_str() : firstName;
 
-        const ReflectionAnim* match = nullptr;
-        for (const ReflectionEntry& re : s_ReflectionTable) {
-            if (re.model != modelName) {
-                continue;
-            }
-            for (size_t j = 0; j < re.count; ++j) {
-                if (re.anims[j].anime == foundName) {
-                    match = &re.anims[j];
-                    goto found;
-                }
-            }
-        }
-    found:
+        const ReflectionAnim* match = FindReflection(modelName, foundName);
         // Holds the reflection's animation still at the model's frame.
         auto followFrame = [&]() {
             gfx::ModelAnim* dstAnim = m_Loads4.m_Model->getObj()->m_AnimSet->m_Anims[i].get();
@@ -662,21 +698,14 @@ void SlitModelCtrl::update(const ModelCtrl& owner, bool slitMode) {
         };
         s32 targetObj = -1;
         if (match != nullptr) {
-            const fld::data::ModelData* reflData =
-                reinterpret_cast<const fld::data::ModelData*>(m_Loads4.m_MotionSource);
-            for (u32 j = 0; j < reflData->m_FileCount; ++j) {
-                if (reflData->m_Files[j].m_Name == match->model) {
-                    targetObj = static_cast<s32>(j);
-                    break;
-                }
-            }
+            targetObj = FindModelIndex(m_Loads4.m_MotionSource, match->model);
         }
         if (targetObj >= 0) {
             m_Loads4.changeObjAnime(match->model, match->target, i);
             followFrame();
-        } else if (m_Loads4.hasAnime(animeName.c_str(), m_Loads4.m_ModelStyle, true)) {
-            m_Loads4.changeAnime(animeName.c_str(), i, false, 0);
-            if (i == 0 && m_Loads4.m_ModelStyle != style) {
+        } else if (m_Loads4.hasAnime(animeName, m_Loads4.m_ModelStyle, true)) {
+            m_Loads4.changeAnime(animeName, i, false, 0);
+            if (m_Loads4.m_ModelStyle != style && i == 0) {
                 noAnim = true;
             }
         } else if (i == 0) {
@@ -686,27 +715,24 @@ void SlitModelCtrl::update(const ModelCtrl& owner, bool slitMode) {
     }
 
     if (noAnim) {
-        if (m_Loads4.m_ModelStyle != loads.m_ModelStyle) {
-            m_Loads4.m_ModelStyle = loads.m_ModelStyle;
+        s32 ownerStyle = loads.m_ModelStyle;
+        if (m_Loads4.m_ModelStyle != ownerStyle) {
+            m_Loads4.m_ModelStyle = ownerStyle;
             m_Loads4.reload();
         }
-        *reinterpret_cast<u8*>(reinterpret_cast<u8*>(m_ReflectionAlbedo->m_Core.get()) + 0x9d) = 1;
-        *reinterpret_cast<u8*>(reinterpret_cast<u8*>(m_ReflectionAlbedo->m_Core.get()) + 0x9c) = !slitMode;
-        CopyLocatorRot(m_Loads4.m_Model->getCurrentObj(), loads.m_Model->getCurrentObj(), "Roll_Lct");
-        CopyLocatorRot(m_Loads4.m_Model->getCurrentObj(), loads.m_Model->getCurrentObj(), "Export");
+        m_ReflectionAlbedo->m_Core->m_Mirror = true;
+        m_ReflectionAlbedo->m_Core->m_FitBounds = !slitMode;
+        CopyLocatorRot(m_Loads4, loads, "Roll_Lct");
+        CopyLocatorRot(m_Loads4, loads, "Export");
     } else {
-        *reinterpret_cast<u8*>(reinterpret_cast<u8*>(m_ReflectionAlbedo->m_Core.get()) + 0x9d) = 0;
-        *reinterpret_cast<u8*>(reinterpret_cast<u8*>(m_ReflectionAlbedo->m_Core.get()) + 0x9c) = !slitMode;
+        m_ReflectionAlbedo->m_Core->m_Mirror = false;
+        m_ReflectionAlbedo->m_Core->m_FitBounds = !slitMode;
     }
 
-    base::ModelUnit* dstUnit = m_Loads4.m_Model->m_Objs[m_Loads4.m_Model->m_CurrentObj];
-    base::ModelUnit* srcUnit = loads.m_Model->m_Objs[loads.m_Model->m_CurrentObj];
-    gfx::models::PeraChara* dstPera = *reinterpret_cast<const std::type_info*>(dstUnit->m_TypeInfo) == typeid(gfx::models::PeraChara)
-                                          ? static_cast<gfx::models::PeraChara*>(dstUnit->obj)
-                                          : nullptr;
-    gfx::models::PeraChara* srcPera = *reinterpret_cast<const std::type_info*>(srcUnit->m_TypeInfo) == typeid(gfx::models::PeraChara)
-                                          ? static_cast<gfx::models::PeraChara*>(srcUnit->obj)
-                                          : nullptr;
+    base::ModelUnit* dstUnit = m_Loads4.m_Model->m_Objs.data()[m_Loads4.m_Model->m_CurrentObj];
+    gfx::models::PeraChara* dstPera = GetPera(dstUnit);
+    base::ModelUnit* srcUnit = loads.m_Model->m_Objs.data()[loads.m_Model->m_CurrentObj];
+    gfx::models::PeraChara* srcPera = GetPera(srcUnit);
     if (dstPera != nullptr && srcPera != nullptr) {
         for (s32 i = 0; i < 10; ++i) {
             dstPera->m_YFlipBits[i] = srcPera->m_YFlipBits[i];

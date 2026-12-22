@@ -57,6 +57,11 @@ s32 Action::GetId() const {
 // 0x710008b5d4
 void Action::SetPos(const fnd::Vec3& pos) { m_Pos = pos; }
 
+// Whether the action moves the parameter `ramp` of `set`.
+static inline bool IsRampEnabled(const data::ActionRampData& ramp, const ActionSet* set) {
+    return ramp.enable != 0 && set != nullptr;
+}
+
 // 0x710008b5e8
 void Action::Execute(f32 volume) {
     if (m_ReleaseRequested) {
@@ -74,18 +79,18 @@ void Action::Execute(f32 volume) {
     f32 scale = m_Data->useVolume != 0 ? volume : 1.0f;
 
     if (m_Data->playVoice != 0 && m_Data->voice != nullptr) {
-        if (set_ptr == nullptr || set->IsVoiceValid()) {
-            if (!m_OwnVoice.isValid()) {
-                if (m_Data->noPos == 0) {
-                    m_OwnVoice = se::PlayPos("", m_Data->voice, m_Pos, Fade(m_Data->fadeIn), 0.0f, 1.0f);
-                } else {
-                    m_OwnVoice = se::Play("", m_Data->voice, Fade(m_Data->fadeIn), 0.0f, 1.0f);
-                }
+        if (set_ptr != nullptr && !set->IsVoiceValid()) {
+            if (m_Data->noPos != 0) {
+                set->PlayVoice(m_Data->voice, m_Data->fadeIn);
+            } else {
+                set->PlayVoicePos(m_Data->voice, m_Pos, m_Data->fadeIn);
             }
-        } else if (m_Data->noPos == 0) {
-            set->PlayVoicePos(m_Data->voice, m_Data->fadeIn, m_Pos);
-        } else {
-            set->PlayVoice(m_Data->voice, m_Data->fadeIn);
+        } else if (!m_OwnVoice.isValid()) {
+            if (m_Data->noPos != 0) {
+                m_OwnVoice = se::Play("", m_Data->voice, Fade(m_Data->fadeIn), 0.0f, 1.0f);
+            } else {
+                m_OwnVoice = se::PlayPos("", m_Data->voice, m_Pos, Fade(m_Data->fadeIn), 0.0f, 1.0f);
+            }
         }
     }
 
@@ -102,20 +107,19 @@ void Action::Execute(f32 volume) {
         }
     }
 
-    bool has_set = set_ptr != nullptr;
-    if (m_Data->volume.enable != 0 && has_set) {
+    if (IsRampEnabled(m_Data->volume, set)) {
         set->GetGroup(m_Data->group)->volume.MoveTo(scale * m_Data->volume.value, m_Data->volume.time);
         set->SetGroupOwner(m_Data->group, m_Data->volume.owner);
     }
-    if (m_Data->lpf.enable != 0 && has_set) {
+    if (IsRampEnabled(m_Data->lpf, set)) {
         set->GetGroup(m_Data->group)->lpf.MoveTo(scale * m_Data->lpf.value, m_Data->lpf.time);
         set->SetGroupOwner(m_Data->group, m_Data->lpf.owner);
     }
-    if (m_Data->biquad.enable != 0 && has_set) {
+    if (IsRampEnabled(m_Data->biquad, set)) {
         set->GetGroup(m_Data->group)->biquad.MoveTo(scale * m_Data->biquad.value, m_Data->biquad.time);
         set->SetGroupOwner(m_Data->group, m_Data->biquad.owner);
     }
-    if (m_Data->sendAuxA.enable != 0 && has_set) {
+    if (IsRampEnabled(m_Data->sendAuxA, set)) {
         set->GetGroup(m_Data->group)->sendAuxA.MoveTo(scale * m_Data->sendAuxA.value, m_Data->sendAuxA.time);
         set->SetGroupOwner(m_Data->group, m_Data->sendAuxA.owner);
     }

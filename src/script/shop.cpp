@@ -1079,27 +1079,43 @@ static inline void CloseCounterEntry(s32 index) {
     }
 }
 
-// FAKE: the handle lookup in a function of its own (inlined, no symbol; docs/FAKES.md): main's
-// default owner handle shares a slot with the other branches' locals (inliner's lifetime markers).
-static wld::fld::item::Item* FindItem(const char* name) {
-    wld::fld::item::ItemHandle handle = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
-    return handle.get();
-}
-
-// FAKE: the handle lookup in a function of its own (inlined, no symbol; docs/FAKES.md): main's
-// default owner handle shares a slot with the other branches' locals (inliner's lifetime markers).
-static wld::fld::item::Item* FindGoods(s32 index) {
+// The balloon over the goods `index` (an item "shp%d"), with the cursor's sound. In a function of
+// its own (inlined), as badgeshop's: the default owner handle and the Fade are by-value arguments,
+// which share stack slots with ShopMain's locals only through the inliner's lifetime markers.
+static void OpenItemBalloon(s32 index) {
+    math::Vec3 pos = math::Vec3Static::Zero();
     char name[0x20];
     std::sprintf(name, "shp%d", index);
-    wld::fld::item::ItemHandle handle = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
-    return handle.get();
+    if (wld::fld::item::Item* p = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle()).get()) {
+        pos = p->m_Position;
+    }
+    pos.set_y(pos.get_y() + 3.6f);
+    // The two positions are temporaries of the call (made after the balloon is read, as in main).
+    ui::g_Manager->m_Balloon->open("Balloon_A", "ActionBalloon_buy",
+                                   &static_cast<const math::Vec3&>(math::Vec3(0.0f, 0.0f, 0.0f)),
+                                   &static_cast<const math::Vec3&>(math::Vec3(0.0f, 0.0f, 0.0f)));
+    ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
+    balloon->m_Flag90 = true;
+    balloon->m_Pos1 = pos;
+    snd::se::Play("", "SE_SYS_Shop_Info_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
 }
 
-// FAKE: the cursor sound in a function of its own (inlined, no symbol; docs/FAKES.md): main's
-// Fade of this call shares its slot with the balloon's vectors, which needs the inliner's
-// lifetime markers around it (a by-value Fade written in ShopMain gets none).
-static void PlayCursorSe() {
-    snd::se::Play("", "SE_SYS_Shop_Info_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+// The same over the sold-out goods (the first), without the sound.
+static void OpenSoldOutBalloon() {
+    math::Vec3 pos = math::Vec3Static::Zero();
+    char name[0x20];
+    std::sprintf(name, "shp%d", 0);
+    if (wld::fld::item::Item* p = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle()).get()) {
+        pos = p->m_Position;
+    }
+    pos.set_y(pos.get_y() + 3.6f);
+    // The two positions are temporaries of the call (made after the balloon is read, as in main).
+    ui::g_Manager->m_Balloon->open("Balloon_A", "ActionBalloon_access",
+                                   &static_cast<const math::Vec3&>(math::Vec3(0.0f, 0.0f, 0.0f)),
+                                   &static_cast<const math::Vec3&>(math::Vec3(0.0f, 0.0f, 0.0f)));
+    ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
+    balloon->m_Flag90 = true;
+    balloon->m_Pos1 = pos;
 }
 
 // The shop's process while its layout is open (the process "ShopMain").
@@ -1127,9 +1143,15 @@ static void ShopMain() {
     // No access while the player cannot take one: the shell's time runs, or Mario is stopped
     // (the goods he stands at is then kept).
     bool noAccess = false;
-    s32 prevCursor = g_ShopWork.m_Unknown144;
-    if (!wld::fld::g_Manager->m_PlayerManager->m_Param->canAccess(0)) {
-        if (wld::fld::g_Manager->m_PlayerManager->m_Param->m_ShellTime > 0.0f) {
+    bool access = wld::fld::g_Manager->m_PlayerManager->m_Param->canAccess(0);
+    wld::fld::player::Manager* players = wld::fld::g_Manager->m_PlayerManager;
+    if (access) {
+        // FAKE: its load keeps the settings' two loads (here for m_Unk13c, below for m_ShellTime) from
+        // being hoisted into one above the test by the last SimplifyCFG (docs/FAKES.md). Unlike
+        // badgeshop's FAKE_BARRIER it is no memory writer: g_Manager stays known up to the balloon.
+        __builtin_assume(mario->m_StatusFlags != 0xffffffffu);
+    } else {
+        if (players->m_Param->m_ShellTime > 0.0f) {
             noAccess = true;
         } else if (mario->m_StopWait->isStop()) {
             noAccess = true;
@@ -1138,13 +1160,14 @@ static void ShopMain() {
         }
     }
     s32 nextCursor =
-        (g_ShopWork.m_Closing || wld::fld::g_Manager->m_PlayerManager->m_Param->m_Unk13c) ? -1 : found;
+        (players->m_Param->m_Unk13c | g_ShopWork.m_Closing) ? -1 : found;
+    g_ShopWork.m_Flags |= 1;
+    s32 prevCursor = g_ShopWork.m_Unknown144;
     bool stopped = mario->m_StopWait->isStop();
     if (stopped) {
         noAccess = true;
     }
 
-    g_ShopWork.m_Flags |= 1;
     if (g_ShopWork.m_Flags & 2) {
         as::Context* ctx = g_ShopWork.m_SubEvt.get();
         if (ctx == nullptr || ctx->m_State != 1) {
@@ -1184,24 +1207,28 @@ static void ShopMain() {
         } else {
             g_ShopWork.m_Unknown144 = -1;
         }
-        if (g_ShopWork.m_Unknown144 != -1 && !stopped && (trig & 0x100u)) {
-            mario->m_StopWait->requestStop(mario, "Shop", as::ContextHandle(), true, true, 0, true, true, false, true);
-            if (g_ShopWork.m_Unknown144 >= 0) {
-                as::Manager* manager = as::g_Manager;
-                as::ScriptHandle script = manager->findScript(g_ShopWork.m_Mri07 ? "mri_07" : "evt_shop");
-                g_ShopWork.m_SubEvt = manager->createNamedContext(
-                    "shop_buy", script,
-                    g_ShopWork.m_Mri07 ? "void mri_07::custom_shop::buy_evt()" : "void shop::buy_evt()", 0, 0x8000,
-                    2);
-            } else if (g_ShopWork.m_Unknown144 == -2) {
-                as::Manager* manager = as::g_Manager;
-                as::ScriptHandle script = manager->findScript("gor_01");
-                g_ShopWork.m_SubEvt =
-                    manager->createNamedContext("shop_buy", script, "void gor_01::evt_PopSoldout()", 0, 0x8000, 2);
+        if (g_ShopWork.m_Unknown144 != -1) {
+            g_ShopWork.m_Flags |= 1;
+            if (!stopped && (trig & 0x100u)) {
+                mario->m_StopWait->requestStop(mario, "Shop", as::ContextHandle(), true, true, 0, true, true, false, true);
+                if (g_ShopWork.m_Unknown144 >= 0) {
+                    as::Manager* manager = as::g_Manager;
+                    g_ShopWork.m_SubEvt = manager->createNamedContext(
+                        "shop_buy", manager->findScript(g_ShopWork.m_Mri07 ? "mri_07" : "evt_shop"),
+                        g_ShopWork.m_Mri07 ? "void mri_07::custom_shop::buy_evt()" : "void shop::buy_evt()", 0, 0x8000,
+                        2);
+                } else if (g_ShopWork.m_Unknown144 == -2) {
+                    as::Manager* manager = as::g_Manager;
+                    g_ShopWork.m_SubEvt =
+                        manager->createNamedContext("shop_buy", manager->findScript("gor_01"), "void gor_01::evt_PopSoldout()", 0, 0x8000, 2);
+                }
+                g_ShopWork.m_Unknown144 = -1;
+                g_ShopWork.m_Flags |= 2u;
+                g_ShopWork.m_BuyItem = "ITEM_NULL";
+                // FAKE: something after the call in its block, as badgeshop's (docs/FAKES.md): the string's
+                // address is then set up before m_BuyItem's, as in main.
+                FAKE_BARRIER();
             }
-            g_ShopWork.m_Unknown144 = -1;
-            g_ShopWork.m_Flags |= 2u;
-            g_ShopWork.m_BuyItem = "ITEM_NULL";
         }
     }
 
@@ -1209,36 +1236,9 @@ static void ShopMain() {
     s32 cur = g_ShopWork.m_Unknown144;
     if (prevCursor != cur) {
         if (cur >= 0) {
-            math::Vec3 pos = math::Vec3Static::Zero();
-            char name[0x20];
-            std::sprintf(name, "shp%d", cur);
-            if (wld::fld::item::Item* p = FindItem(name)) {
-                pos = p->m_Position;
-            }
-            pos.set_y(pos.get_y() + 3.6f);
-            {
-                math::Vec3 zero0 = math::Vec3(0.0f, 0.0f, 0.0f);
-                math::Vec3 zero1 = math::Vec3(0.0f, 0.0f, 0.0f);
-                ui::g_Manager->m_Balloon->open("Balloon_A", "ActionBalloon_buy", &zero0, &zero1);
-            }
-            ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
-            balloon->m_Flag90 = true;
-            balloon->m_Pos1 = pos;
-            PlayCursorSe();
+            OpenItemBalloon(cur);
         } else if (cur == -2) {
-            math::Vec3 pos = math::Vec3Static::Zero();
-            if (wld::fld::item::Item* p = FindGoods(0)) {
-                pos = p->m_Position;
-            }
-            pos.set_y(pos.get_y() + 3.6f);
-            {
-                math::Vec3 zero0 = math::Vec3(0.0f, 0.0f, 0.0f);
-                math::Vec3 zero1 = math::Vec3(0.0f, 0.0f, 0.0f);
-                ui::g_Manager->m_Balloon->open("Balloon_A", "ActionBalloon_access", &zero0, &zero1);
-            }
-            ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
-            balloon->m_Flag90 = true;
-            balloon->m_Pos1 = pos;
+            OpenSoldOutBalloon();
         } else if (!wld::fld::g_Manager->m_PlayerManager->m_Param->m_Unk13c) {
             ui::g_Manager->m_Balloon->close();
         }
@@ -1246,7 +1246,8 @@ static void ShopMain() {
 
     // The name window and the explanation come in with a goods and go out without one.
     if (prevCursor < 0 && g_ShopWork.m_Unknown144 >= 0) {
-        ui::hud::CounterEntry& list = ui::hud::g_CounterEntries[g_ShopWork.m_Windows[1]];
+        s32 index = g_ShopWork.m_Windows[1];
+        ui::hud::CounterEntry& list = ui::hud::g_CounterEntries[index];
         list.param = 0;
         list.text.clear();
         if (ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal")) {

@@ -615,11 +615,15 @@ void StateExitField::update() {
             fld->pushDeathGroupLog();
             const gmap::MapData* data = gmap::FindMapData(
                 g_Manager->m_MaplinkManager->getExitLink()->nextMapOrNull(), g_Manager->m_MapData->m_Group);
+            const char* stage = pouch::g_PouchData->stageName.c_str();
+            const char* course = pouch::g_PouchData->courseName.c_str();
             m_Step = 4;
             if (data->m_StageId != nullptr && data->m_CourseId != nullptr &&
-                strcmp(data->m_StageId, pouch::g_PouchData->stageName.c_str()) == 0 &&
-                strcmp(data->m_CourseId, pouch::g_PouchData->courseName.c_str()) == 0) {
+                strcmp(data->m_StageId, stage) == 0 &&
+                strcmp(data->m_CourseId, course) == 0) {
                 m_Step = 1;
+            } else {
+                m_Step = 4;
             }
             break;
         }
@@ -633,14 +637,15 @@ void StateExitField::update() {
     }
     case 1: {
         s32 linkStep = g_Manager->m_MaplinkManager->m_Step;
-        if (linkStep == 0 || linkStep == 10) {
+        if (linkStep == 13) {
+            m_Field->changeState(STATE_FIELD_MAIN);
+        } else if (linkStep == 0 || linkStep == 10) {
             {
+                gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
                 gfx::SceneDrawEvent ev;
-                gfx::g_Manager->m_Renderer->sendEvent(gfx::Renderer::EVENT_BEGIN_FILTERS, &ev);
+                renderer->sendEvent(gfx::Renderer::EVENT_BEGIN_FILTERS, &ev);
             }
             m_Step = 2;
-        } else if (linkStep == 13) {
-            m_Field->changeState(STATE_FIELD_MAIN);
         }
         break;
     }
@@ -659,11 +664,12 @@ void StateExitField::update() {
         }
         g_Manager->clearSwitchGroups();
         g_Manager->clearNpcGroups();
-        pouch::PouchData* pouch = pouch::g_PouchData;
-        maplink::LinkNode* exitLink = g_Manager->m_MaplinkManager->getExitLink();
-        if (exitLink != nullptr && strcmp(exitLink->nextMapOrNull(), "gor_01") == 0 &&
-            strcmp(pouch->mapName.c_str(), "gor_01") == 0) {
-            pouch->badgeShopWork.badgeTableFlag |= 1;
+        if (maplink::LinkNode* exitLink = g_Manager->m_MaplinkManager->getExitLink()) {
+            const char* next = exitLink->nextMapOrNull();
+            pouch::PouchData* pouch = pouch::g_PouchData;
+            if (strcmp(next, "gor_01") != 0 && strcmp(pouch->mapName.c_str(), "gor_01") != 0) {
+                pouch->badgeShopWork.badgeTableFlag |= 1;
+            }
         }
         s_SaveEffectOption = false;
         if (g_Manager->m_MaplinkManager->getExitLink() != nullptr) {
@@ -699,8 +705,9 @@ void StateExitField::update() {
         s32 linkStep = g_Manager->m_MaplinkManager->m_Step;
         if (linkStep == 0 || linkStep == 10 || linkStep == 13) {
             {
+                gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
                 gfx::SceneDrawEvent ev;
-                gfx::g_Manager->m_Renderer->sendEvent(gfx::Renderer::EVENT_BEGIN_FILTERS, &ev);
+                renderer->sendEvent(gfx::Renderer::EVENT_BEGIN_FILTERS, &ev);
             }
             m_Step = 5;
         }
@@ -719,15 +726,20 @@ void StateExitField::update() {
         } else {
             nn::oe::SetCpuBoostMode(nn::oe::CpuBoostMode_FastLoad);
         }
-        const gmap::MapData* data = gmap::FindMapData(
-            g_Manager->m_MaplinkManager->getExitLink()->nextMapOrNull(), g_Manager->m_MapData->m_Group);
-        g_Manager->releaseMapModels(strcmp(data->m_StageId, pouch::g_PouchData->stageName.c_str()) != 0);
+        maplink::LinkNode* nextLink = g_Manager->m_MaplinkManager->getExitLink();
+        if (nextLink != nullptr) {
+            const gmap::MapData* data =
+                gmap::FindMapData(nextLink->nextMapOrNull(), g_Manager->m_MapData->m_Group);
+            bool changed = strcmp(data->m_StageId, pouch::g_PouchData->stageName.c_str()) != 0;
+            g_Manager->releaseMapModels(changed);
+        }
         g_Manager->clearNpcGroups();
-        pouch::PouchData* pouch = pouch::g_PouchData;
-        maplink::LinkNode* exitLink = g_Manager->m_MaplinkManager->getExitLink();
-        if (exitLink != nullptr && strcmp(exitLink->nextMapOrNull(), "gor_01") == 0 &&
-            strcmp(pouch->mapName.c_str(), "gor_01") == 0) {
-            pouch->badgeShopWork.badgeTableFlag |= 1;
+        if (maplink::LinkNode* exitLink = g_Manager->m_MaplinkManager->getExitLink()) {
+            const char* next = exitLink->nextMapOrNull();
+            pouch::PouchData* pouch = pouch::g_PouchData;
+            if (strcmp(next, "gor_01") != 0 && strcmp(pouch->mapName.c_str(), "gor_01") != 0) {
+                pouch->badgeShopWork.badgeTableFlag |= 1;
+            }
         }
         g_Manager->recordMapChange();
         s_SaveEffectOption = false;
@@ -743,7 +755,7 @@ void StateExitField::update() {
         break;
     }
     case 7: {
-        sys::fiber::Fiber* fiber = new sys::fiber::Fiber([](sys::fiber::Fiber*) {
+        g_ExitFiber = sys::fiber::g_Manager->create([](sys::fiber::Fiber*) {
             save::g_Manager->m_Pouch->save(save::data::Pouch::SLOT_TEMP, nullptr);
             if (!s_SaveEffectOption) {
                 return;
@@ -790,13 +802,6 @@ void StateExitField::update() {
             effect->m_EndRequested = true;
             reinterpret_cast<ui::hud::SaveEffect*&>(manager->pad_e0) = nullptr;
         });
-        fiber->Resume();
-        if (fiber->IsAlive()) {
-            sys::fiber::g_Fibers.emplace_back(fiber);
-        } else {
-            delete fiber;
-        }
-        g_ExitFiber = fiber;
         m_Step = 8;
         break;
     }
@@ -820,7 +825,8 @@ void StateExitField::update() {
         break;
     case 12: {
         fade::Fade* fade = fade::g_Manager->getFade(fade::CH_Field);
-        if (fade != nullptr && !fade->isEnd()) {
+        // FAKE: __builtin_expect (docs/FAKES.md): changeState below is a cold call in main.
+        if (fade != nullptr && __builtin_expect(!fade->isEnd(), 1)) {
             return;
         }
         s32 linkStep = g_Manager->m_MaplinkManager->m_Step;
@@ -975,12 +981,12 @@ void StateFieldEncount::update() {
     case 10: {
         npc::Manager* npcMgr = m_Field->m_NpcManager;
         pouch::PouchData* pouchData = pouch::g_PouchData;
-        pouchData->encountType = 0;
-        pouchData->encountAttackMode = 0;
-        pouchData->encountNo = 0;
-        pouchData->encountType = npcMgr->m_BattleEncountType;
-        pouchData->encountAttackMode = npcMgr->m_BattleAttackMode;
-        pouchData->encountNo = npcMgr->m_BattleAttackFlag;
+        pouchData->encount.type = 0;
+        pouchData->encount.attackMode = 0;
+        pouchData->encount.flag = 0;
+        pouchData->encount.type = npcMgr->m_BattleEncountType;
+        pouchData->encount.attackMode = npcMgr->m_BattleAttackMode;
+        pouchData->encount.flag = npcMgr->m_BattleAttackFlag;
         m_Field->changeState(STATE_BATTLE);
         return;
     }
@@ -1011,7 +1017,7 @@ void StateFieldEncount::update() {
     f32 fadeInSe = snd::data::GetDefineData("SND_FADE_BATTLE_IN_SE")->value.f;
 
     if (s_BattleNpcCount != 0) {
-        npc::Npc* encountNpc = static_cast<npc::Npc*>(pouch::g_PouchData->encountHandle.get());
+        npc::Npc* encountNpc = static_cast<npc::Npc*>(pouch::g_PouchData->encount.handle.get());
 
         s32 start = 0;
         switch (npcMgr->m_BattleEncountType) {
@@ -1147,7 +1153,7 @@ void EndBattle() {
         player->m_DisableMoveStickX = false;
         player->m_DisableMoveStickY = false;
         if (!(player->m_Flags->event & 0x400)) {
-            const char* paramName = pouch::g_PouchData->battleResult == 4
+            const char* paramName = pouch::g_PouchData->battleInfo.m_Result == 4
                                         ? "MARIO_ESCAPE_MUTEKI_TIME"
                                         : "MARIO_WIN_MUTEKI_TIME";
             player->startBlink(static_cast<s32>(GetParameter(paramName, 0)->m_Float));
@@ -1412,7 +1418,7 @@ void StateBattle::update() {
             pouchData->countDown.flags |= pouch::COUNTDOWN_STOPPED | pouch::COUNTDOWN_PAUSED;
         }
         fade::Manager* fadeMgr = fade::g_Manager;
-        if (pouchData->encountType == 0x8000000) {
+        if (pouchData->encount.type == 0x8000000) {
             if (fadeMgr->m_HasNextRun && fadeMgr->m_NextRunChannel == fade::CH_Field) {
                 fadeMgr->run(fade::CH_Field, fadeMgr->m_NextRunName.c_str(), fadeMgr->m_NextRunMsec,
                              math::Vec3(0.0f, 0.0f, 0.0f));
@@ -1430,7 +1436,7 @@ void StateBattle::update() {
             }
         }
 
-        npc::Npc* encountNpc = static_cast<npc::Npc*>(pouchData->encountHandle.get());
+        npc::Npc* encountNpc = static_cast<npc::Npc*>(pouchData->encount.handle.get());
         // FAKE: CompareNo/get_no work on the global pouch and never read the object; main passes none.
         const pouch::GswEvent* event;
         if (static_cast<u32>(event->CompareNo(as::string("STG2_23").c_str())) <= 1 &&
@@ -1456,7 +1462,7 @@ void StateBattle::update() {
                                      snd::data::GetDefineData("SND_FADE_BATTLE_IN")->value.f);
         }
 
-        switch (pouchData->encountType) {
+        switch (pouchData->encount.type) {
         case 0x20000:
         case 0x80000:
         case 0x100000:
@@ -1551,7 +1557,7 @@ void StateBattle::update() {
                                      g_Wld->m_GfxObj->m_Scenes[1].m_SceneObj2d,
                                      g_Wld->m_GfxObj->m_Scenes[1].m_Scene2dEarly);
 
-        npc::Npc* encountNpc = static_cast<npc::Npc*>(pouchData->encountHandle.get());
+        npc::Npc* encountNpc = static_cast<npc::Npc*>(pouchData->encount.handle.get());
         const btl::BgSetAttackData* bgSet = encountNpc->m_BattleSetData.m_BgSetAttack;
         const char* stageName = s_BattleStageNames[pouchData->batStageSet];
         {
@@ -1608,7 +1614,7 @@ void StateBattle::update() {
         // fallthrough
     case 4: {
         pouch::PouchData* pouchData = pouch::g_PouchData;
-        npc::Npc* encountNpc = static_cast<npc::Npc*>(pouchData->encountHandle.get());
+        npc::Npc* encountNpc = static_cast<npc::Npc*>(pouchData->encount.handle.get());
         const btl::BgSetAttackData* bgSet = encountNpc->m_BattleSetData.m_BgSetAttack;
         g_Wld->m_GfxObj->getCamera3d()->m_Controller->setMode(1);
         btl::g_BattleAllocator.Finalize();
@@ -1645,7 +1651,7 @@ void StateBattle::update() {
         snd::slot::SetVolume("SE_Voice_Audience", 1.0f, 0.0f);
         snd::slot::SetVolume("SE_Voice_Audience_Chara", 1.0f, 0.0f);
 
-        btl::FieldBattleInfo* info = reinterpret_cast<btl::FieldBattleInfo*>(&pouchData->encountKind);
+        btl::FieldBattleInfo* info = &pouchData->battleInfo;
         info->m_Unk00 = 0;
         {
             std::string nullParty = "UNITKIND_NULL";
@@ -1654,7 +1660,7 @@ void StateBattle::update() {
         info->m_FirstAttack = 0;
         info->m_Unk00 = 0;
         info->m_SetData = nullptr;
-        info->m_Unk488 = 0;
+        info->m_Result = 0;
         info->m_StoredCoin = 0;
         info->m_ArenaMatch = 0;
         info->m_RuleKeepResult = 0;
@@ -1666,8 +1672,8 @@ void StateBattle::update() {
                 info->m_PartyKind = partyKind;
             }
         }
-        if ((pouchData->encountNo & 1) == 0) {
-            switch (pouchData->encountType) {
+        if ((pouchData->encount.flag & 1) == 0) {
+            switch (pouchData->encount.type) {
             case 0x1000:
             case 0x200000:
                 info->m_FirstAttack = 4;
@@ -1699,7 +1705,7 @@ void StateBattle::update() {
                 break;
             case 0x4000000:
             case 0x8000000:
-                info->m_FirstAttack = pouchData->encountAttackMode;
+                info->m_FirstAttack = pouchData->encount.attackMode;
                 break;
             default:
                 info->m_FirstAttack = 0;
@@ -1749,7 +1755,7 @@ void StateBattle::update() {
     case 6:
         if (m_Field->m_RequestGameOver) {
             btl::BattleSetData* set =
-                reinterpret_cast<btl::BattleSetData*>(pouch::g_PouchData->encountTime);
+                pouch::g_PouchData->battleInfo.m_SetData;
             if ((set->m_Flags & 0x40) != 0) {
                 *reinterpret_cast<f32*>(&m_Wait) = 0.0f;
                 m_Step = 8;
@@ -1778,7 +1784,7 @@ void StateBattle::update() {
         snd::Manager::s_Instance->SetListenerOffset(zero.x, zero.y, zero.z);
 
         s_HasStolenItem = false;
-        btl::BattleSetData* set = reinterpret_cast<btl::BattleSetData*>(pouchData->encountTime);
+        btl::BattleSetData* set = pouchData->battleInfo.m_SetData;
         for (s32 i = 0; i < 8; i++) {
             if (set->m_StolenItem[i] != "ITEM_NULL") {
                 s_HasStolenItem = true;
@@ -1790,13 +1796,13 @@ void StateBattle::update() {
                 npc->m_ReactionCooldown = 60.0f;
             }
         }
-        if (pouchData->battleResult == 1) {
+        if (pouchData->battleInfo.m_Result == 1) {
             if (s_HasStolenItem) {
                 m_Field->m_NpcManager->setBattleResult(4);
             } else {
                 m_Field->m_NpcManager->setBattleResult(1);
             }
-        } else if (pouchData->battleResult == 4) {
+        } else if (pouchData->battleInfo.m_Result == 4) {
             m_Field->m_NpcManager->setBattleResult(4);
         }
         m_Field->m_InBattle = false;
@@ -1824,11 +1830,11 @@ void StateBattle::update() {
             pouchData->countDown.flags &= ~(pouch::COUNTDOWN_STOPPED | pouch::COUNTDOWN_PAUSED);
         }
         bool runMajinai = false;
-        if (pouchData->majinaiUsed == 4 && pouchData->battleResult == 1 && !s_HasStolenItem &&
-            !pouchData->majinaiCoinUpDisabled) {
+        if (pouchData->majinaiUsed == 4 && pouchData->battleInfo.m_Result == 1 && !s_HasStolenItem &&
+            !pouchData->encountFlags.majinaiCoinUpDisabled) {
             runMajinai = true;
         }
-        pouchData->majinaiCoinUpDisabled = false;
+        pouchData->encountFlags.majinaiCoinUpDisabled = false;
 
         // FAKE: get_no works on the global pouch and never reads the object; main passes none.
         const pouch::GswEvent* event;
@@ -1849,7 +1855,7 @@ void StateBattle::update() {
             if (--pouchData->majinaiCount == 0) {
                 btl::g_BattleWork->m_BattleFlags |= 0x4000;
             }
-            pouchData->battleFlag = true;
+            pouchData->encountFlags.battleFlag = true;
             s_MajinaiContext = btl::unit::RunEvent("marioAttackEvent_MajinaiCoinUp",
                                                    "marioAttackEvent_MajinaiCoinUp", 0);
             as::g_Manager->executeContext(s_MajinaiContext);
@@ -1927,7 +1933,7 @@ void StateBattle::update() {
             m_Field->changeState(STATE_GAME_OVER_FOR_BATTLE);
             return;
         }
-        if (pouch::g_PouchData->battleResult == 3 && (set->m_Flags & 0x40) == 0) {
+        if (pouch::g_PouchData->battleInfo.m_Result == 3 && (set->m_Flags & 0x40) == 0) {
             m_Field->changeState(STATE_GAME_OVER_FOR_BATTLE);
             return;
         }

@@ -583,6 +583,10 @@ static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                 f32 ry = target.get_y() - cur.get_y();
                 f32 rz = target.get_z() - cur.get_z();
                 f32 rest = std::sqrt(rz * rz + (rx * rx + ry * ry));
+                // FAKE: the height is kept as the two terms of its sum, in the order main adds them in each
+                // arm; the declaration order is main's register choice (docs/FAKES.md)
+                float32x4_t pos;
+                f32 x, y1, y0;
                 if (linetype != 0) {
                     // Across the line from the start to the end, seen on the XY plane.
                     math::Vec3 line = target - start;
@@ -604,15 +608,20 @@ static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                     if (!front) {
                         angle += 180.0f;
                     }
-                    f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
+                    // FAKE: nodebug, main's FP register choice (docs/FAKES.md)
+                    __attribute__((nodebug)) f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
                     f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
-                    f32 waveY = wave * sin;
-                    f32 offsetX = mode != 0 ? wave * cos * height : 0.0f;
-                    f32 offsetY = mode != 0 ? waveY * height : 0.0f;
-                    step -= t;
-                    f32 x = item->m_MovePosition.get_x() + offsetX;
-                    f32 y = item->m_MovePosition.get_y();
-                    item->m_Position = math::Vec3(x, y + offsetY, item->m_MovePosition.get_z());
+                    f32 offsetX = 0.0f;
+                    f32 offsetY = 0.0f;
+                    if (mode != 0) {
+                        offsetY = wave * sin * height;
+                        offsetX = wave * cos * height;
+                    }
+                    pos = item->m_MovePosition._v;
+                    x = pos[0];
+                    y0 = pos[1];
+                    y1 = offsetY;
+                    x += offsetX;
                 } else {
                     if (rest == 0.0f) {
                         rest = 1.0f;
@@ -622,14 +631,14 @@ static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                         wave = 0.0f;
                     }
                     f32 offsetY = mode < 0 ? depth * -wave : wave;
-                    if (mode >= 1) {
-                        offsetY = offsetY * height;
-                    }
-                    step -= t;
-                    f32 x = item->m_MovePosition.get_x();
-                    f32 y = item->m_MovePosition.get_y();
-                    item->m_Position = math::Vec3(x, y + offsetY, item->m_MovePosition.get_z());
+                    f32 scaled = offsetY * height;
+                    pos = item->m_MovePosition._v;
+                    y0 = mode >= 1 ? scaled : offsetY;
+                    x = pos[0];
+                    y1 = pos[1];
                 }
+                item->m_Position = math::Vec3(x, y0 + y1, pos[2]);
+                step -= t;
             } while (step > 0.0f);
         }
         as::Context::running()->wait();

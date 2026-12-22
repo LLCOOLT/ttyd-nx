@@ -39,26 +39,17 @@ void UIAudienceAttack::update() {
     }
 }
 
-// Plays the sound of the throw's warning.
-static inline void PlayThrowSe(const char* name) {
-    snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
-}
-
-// The screen position of the point above `pos`, where the button is shown.
-static inline bool ProjectAbove(math::Vec3* screen, const math::Vec3& pos) {
-    return g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(
-        screen, math::Vec3(pos.get_x(), pos.get_y() + 60.0f, pos.get_z() + 3.0f) * g_DispScale);
+// Sets `pos` to the place of the world position `at` on the screen, if it is in view.
+static inline void SetScreenPos(math::Vec3* pos, const math::Vec3& at) {
+    math::Vec3 screen;
+    if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, at)) {
+        *pos = math::Vec3(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f, 0.0f);
+    }
 }
 
 // Shows the button over the first audience member about to throw something, and sounds the
 // caution as the button appears: "Bad" when item 0 (see below) is of kind 12, else "Good".
-// 0x710086bb8c
-// FAKE: disable_tail_calls keeps hide() as a blr so show() shares its epilogue (ConsumeItem precedent).
-__attribute__((disable_tail_calls)) void UIAudienceAttack::draw() {
-    UIBase::draw();
-    if (m_State != 1) {
-        return;
-    }
+static inline void DrawButton(UIAudienceAttack* self) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     bool found = false;
     math::Vec3 memberPos(0.0f, 0.0f, 0.0f);
@@ -95,32 +86,33 @@ __attribute__((disable_tail_calls)) void UIAudienceAttack::draw() {
         member++;
     }
     if (!found) {
-        m_Button->hide();
-        // FAKE: prevent SimplifyCFG from merging hide() and show() vtable loads.
-        FAKE_BARRIER();
+        self->m_Button->hide();
         return;
     }
     math::Vec3 pos(0.0f, 0.0f, 0.0f);
-    {
-        math::Vec3 screen;
-        math::Vec3 at =
-            math::Vec3(memberPos.get_x(), memberPos.get_y() + 60.0f, memberPos.get_z() + 3.0f) *
-            g_DispScale;
-        if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, at)) {
-            pos = math::Vec3(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f, 0.0f);
-        }
-    }
-    m_Button->m_Position = math::Vec3(pos.get_x(), pos.get_y(), 10.0f);
-    if (strcmp(m_Button->getAnimeName(0), "Action_XY_Xin") != 0) {
+    SetScreenPos(&pos,
+                 math::Vec3(memberPos.get_x(), memberPos.get_y() + 60.0f, memberPos.get_z() + 3.0f) *
+                     g_DispScale);
+    self->m_Button->m_Position = math::Vec3(pos.get_x(), pos.get_y(), 10.0f);
+    if (strcmp(self->m_Button->getAnimeName(0), "Action_XY_Xin") != 0) {
         if (bad) {
-            PlayThrowSe("SE_BTL_SYS_Caution_Throw_Bad");
+            snd::se::Play("", "SE_BTL_SYS_Caution_Throw_Bad", snd::Fade(0.0f), 0.0f, 1.0f);
         } else {
-            PlayThrowSe("SE_BTL_SYS_Caution_Throw_Good");
+            snd::se::Play("", "SE_BTL_SYS_Caution_Throw_Good", snd::Fade(0.0f), 0.0f, 1.0f);
         }
-        m_Button->changeAnime("Action_XY_Xon", 1, 0, 0.0f);
+        self->m_Button->changeAnime("Action_XY_Xon", 1, 0, 0.0f);
     }
-    m_Button->changeAnime("Action_XY_Xin", 0, 0, 0.0f);
-    m_Button->show();
+    self->m_Button->changeAnime("Action_XY_Xin", 0, 0, 0.0f);
+    self->m_Button->show();
+}
+
+// 0x710086bb8c
+void UIAudienceAttack::draw() {
+    UIBase::draw();
+    if (m_State != 1) {
+        return;
+    }
+    DrawButton(this);
 }
 
 void UIAudienceAttack::show() {

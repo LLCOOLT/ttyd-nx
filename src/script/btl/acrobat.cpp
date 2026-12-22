@@ -570,11 +570,11 @@ void BattleBreakSlot_PointInc() {
     BreakSlotReel* reel = &work.m_Reels[no];
     reel->m_State = 1;
     reel->m_Count = 0.0f;
-    if (work.m_ReelNo > 2) {
-        work.m_ReelNo = 3;
+    work.m_ReelNo = no + 1;
+    if (no >= BREAKSLOT_REEL_NUM) {
+        work.m_ReelNo = BREAKSLOT_REEL_NUM;
         return;
     }
-    work.m_ReelNo = no + 1;
 
     switch (reel->m_Kind) {
     case 0: {
@@ -592,44 +592,42 @@ void BattleBreakSlot_PointInc() {
         slotUI->m_SetupDone = true;
         slotUI->m_State = 1;
         reel->m_Index = 0;
-        f32 init0 = FindParamValue("BINGO_SLOT_1ST_INIT_VAL");
-        f32 add0 = FindParamValue("BINGO_SLOT_1ST_ADD_VAL");
-        f32 dokuInit0 = FindParamValue("BINGO_SLOT_DOKU_1ST_INIT_VAL");
-        f32 dokuAdd0 = FindParamValue("BINGO_SLOT_DOKU_1ST_ADD_VAL");
-        f32 init1 = data::GetParamData("BINGO_SLOT_1ST_INIT_VAL", 1)->m_Value;
-        f32 add1 = data::GetParamData("BINGO_SLOT_1ST_ADD_VAL", 1)->m_Value;
-        f32 dokuInit1 = data::GetParamData("BINGO_SLOT_DOKU_1ST_INIT_VAL", 1)->m_Value;
-        f32 dokuAdd1 = data::GetParamData("BINGO_SLOT_DOKU_1ST_ADD_VAL", 1)->m_Value;
-        f32 init2 = data::GetParamData("BINGO_SLOT_1ST_INIT_VAL", 2)->m_Value;
-        f32 add2 = data::GetParamData("BINGO_SLOT_1ST_ADD_VAL", 2)->m_Value;
-        f32 dokuInit2 = data::GetParamData("BINGO_SLOT_DOKU_1ST_INIT_VAL", 2)->m_Value;
-        f32 dokuAdd2 = data::GetParamData("BINGO_SLOT_DOKU_1ST_ADD_VAL", 2)->m_Value;
-        f32 init3 = data::GetParamData("BINGO_SLOT_1ST_INIT_VAL", 3)->m_Value;
-        data::GetParamData("BINGO_SLOT_1ST_ADD_VAL", 3);
-        f32 dokuInit3 = data::GetParamData("BINGO_SLOT_DOKU_1ST_INIT_VAL", 3)->m_Value;
-        data::GetParamData("BINGO_SLOT_DOKU_1ST_ADD_VAL", 3);
-        f32 init4 = data::GetParamData("BINGO_SLOT_1ST_INIT_VAL", 4)->m_Value;
-        data::GetParamData("BINGO_SLOT_1ST_ADD_VAL", 4);
-        f32 dokuInit4 = data::GetParamData("BINGO_SLOT_DOKU_1ST_INIT_VAL", 4)->m_Value;
-        data::GetParamData("BINGO_SLOT_DOKU_1ST_ADD_VAL", 4);
+        f32 init[5];
+        f32 add[5];
+        f32 dokuInit[5];
+        f32 dokuAdd[5];
+        init[0] = FindParamValue("BINGO_SLOT_1ST_INIT_VAL");
+        add[0] = FindParamValue("BINGO_SLOT_1ST_ADD_VAL");
+        dokuInit[0] = FindParamValue("BINGO_SLOT_DOKU_1ST_INIT_VAL");
+        dokuAdd[0] = FindParamValue("BINGO_SLOT_DOKU_1ST_ADD_VAL");
+        init[1] = data::GetParamData("BINGO_SLOT_1ST_INIT_VAL", 1)->m_Value;
+        add[1] = data::GetParamData("BINGO_SLOT_1ST_ADD_VAL", 1)->m_Value;
+        dokuInit[1] = data::GetParamData("BINGO_SLOT_DOKU_1ST_INIT_VAL", 1)->m_Value;
+        dokuAdd[1] = data::GetParamData("BINGO_SLOT_DOKU_1ST_ADD_VAL", 1)->m_Value;
+        init[2] = data::GetParamData("BINGO_SLOT_1ST_INIT_VAL", 2)->m_Value;
+        add[2] = data::GetParamData("BINGO_SLOT_1ST_ADD_VAL", 2)->m_Value;
+        dokuInit[2] = data::GetParamData("BINGO_SLOT_DOKU_1ST_INIT_VAL", 2)->m_Value;
+        dokuAdd[2] = data::GetParamData("BINGO_SLOT_DOKU_1ST_ADD_VAL", 2)->m_Value;
+        init[3] = data::GetParamData("BINGO_SLOT_1ST_INIT_VAL", 3)->m_Value;
+        add[3] = data::GetParamData("BINGO_SLOT_1ST_ADD_VAL", 3)->m_Value;
+        dokuInit[3] = data::GetParamData("BINGO_SLOT_DOKU_1ST_INIT_VAL", 3)->m_Value;
+        dokuAdd[3] = data::GetParamData("BINGO_SLOT_DOKU_1ST_ADD_VAL", 3)->m_Value;
+        init[4] = data::GetParamData("BINGO_SLOT_1ST_INIT_VAL", 4)->m_Value;
+        add[4] = data::GetParamData("BINGO_SLOT_1ST_ADD_VAL", 4)->m_Value;
+        dokuInit[4] = data::GetParamData("BINGO_SLOT_DOKU_1ST_INIT_VAL", 4)->m_Value;
+        dokuAdd[4] = data::GetParamData("BINGO_SLOT_DOKU_1ST_ADD_VAL", 4)->m_Value;
         // With the poisonous mushroom in the slot the DOKU weights apply.
         bool poison = pouch::g_Switch->getGswf("GSWF_BTL_BINGO_SLOT_POISON_KINOKO");
-        if (!poison) {
-            dokuInit0 = init0;
-            dokuAdd0 = add0;
-            dokuInit1 = init1;
-            dokuAdd1 = add1;
-            dokuInit2 = init2;
-            dokuAdd2 = add2;
-            dokuInit3 = init3;
-            dokuInit4 = init4;
-        }
         s32 weights[5];
-        weights[0] = static_cast<s32>(dokuInit0 + dokuAdd0 * static_cast<f32>(mario->m_MaxHp - mario->m_Hp));
-        weights[1] = static_cast<s32>(dokuInit1 + dokuAdd1 * static_cast<f32>(mario->m_MaxFp - mario->m_Fp));
-        weights[2] = static_cast<s32>(dokuInit2 + dokuAdd2 * 0.0f);
-        weights[3] = static_cast<s32>(dokuInit3);
-        weights[4] = static_cast<s32>(dokuInit4);
+        s32 lostHp = mario->m_MaxHp - mario->m_Hp;
+        weights[0] = static_cast<s32>((poison ? dokuInit[0] : init[0]) +
+                                      static_cast<f32>(lostHp) * (poison ? dokuAdd[0] : add[0]));
+        s32 lostFp = mario->m_MaxFp - mario->m_Fp;
+        weights[1] = static_cast<s32>((poison ? dokuInit[1] : init[1]) +
+                                      static_cast<f32>(lostFp) * (poison ? dokuAdd[1] : add[1]));
+        weights[2] = static_cast<s32>((poison ? dokuInit[2] : init[2]) + 0.0f * (poison ? dokuAdd[2] : add[2]));
+        weights[3] = static_cast<s32>(poison ? dokuInit[3] : init[3]);
+        weights[4] = static_cast<s32>(poison ? dokuInit[4] : init[4]);
         s32 total = weights[0] + weights[1] + weights[2] + weights[3] + weights[4];
         s32 roll = RandBelow(total);
         s32 item = -1;
@@ -643,8 +641,6 @@ void BattleBreakSlot_PointInc() {
         if (item >= 0) {
             ItemAppearForce(reel, item);
         }
-        // TODO: the lecture's and the Shadow Queen's forced cards and the item taken from the
-        // index (0x71007951c0-0x71007952cc), as the second reel's below.
         if (work.m_Flags & wld::btl::ui::BATTLE_BREAKSLOT_FLAG_SAC_LECTURE) {
             ItemAppearForce(reel, wld::btl::ui::BREAKSLOT_ITEM_KIND_SHINE);
         }
@@ -658,47 +654,55 @@ void BattleBreakSlot_PointInc() {
         // The second reel gives the first reel's item again by the chance of
         // BINGO_SLOT_2ND_INIT_VAL, or draws another by the same weights.
         reel->m_Index = 0;
-        f32 chance0 = FindParamValue("BINGO_SLOT_2ND_INIT_VAL");
-        f32 dokuChance0 = FindParamValue("BINGO_SLOT_DOKU_2ND_INIT_VAL");
         f32 chance[5];
         f32 dokuChance[5];
-        chance[0] = chance0;
-        dokuChance[0] = dokuChance0;
-        for (s32 i = 1; i < 5; i++) {
-            chance[i] = data::GetParamData("BINGO_SLOT_2ND_INIT_VAL", i)->m_Value;
-            dokuChance[i] = data::GetParamData("BINGO_SLOT_DOKU_2ND_INIT_VAL", i)->m_Value;
-        }
+        chance[0] = FindParamValue("BINGO_SLOT_2ND_INIT_VAL");
+        dokuChance[0] = FindParamValue("BINGO_SLOT_DOKU_2ND_INIT_VAL");
+        chance[1] = data::GetParamData("BINGO_SLOT_2ND_INIT_VAL", 1)->m_Value;
+        dokuChance[1] = data::GetParamData("BINGO_SLOT_DOKU_2ND_INIT_VAL", 1)->m_Value;
+        chance[2] = data::GetParamData("BINGO_SLOT_2ND_INIT_VAL", 2)->m_Value;
+        dokuChance[2] = data::GetParamData("BINGO_SLOT_DOKU_2ND_INIT_VAL", 2)->m_Value;
+        chance[3] = data::GetParamData("BINGO_SLOT_2ND_INIT_VAL", 3)->m_Value;
+        dokuChance[3] = data::GetParamData("BINGO_SLOT_DOKU_2ND_INIT_VAL", 3)->m_Value;
+        chance[4] = data::GetParamData("BINGO_SLOT_2ND_INIT_VAL", 4)->m_Value;
+        dokuChance[4] = data::GetParamData("BINGO_SLOT_DOKU_2ND_INIT_VAL", 4)->m_Value;
         bool poison = pouch::g_Switch->getGswf("GSWF_BTL_BINGO_SLOT_POISON_KINOKO");
         f32* used = poison ? dokuChance : chance;
         // Flag bit 3 (8, no script name): every item but the last has the same chance.
         if (work.m_Flags & 8) {
-            for (s32 i = 0; i < 4; i++) {
-                used[i] = data::GetParamData("BINGO_SLOT_SHADOW_QUEEN_2ND_INIT_VAL", 0)->m_Value;
-            }
+            used[0] = data::GetParamData("BINGO_SLOT_SHADOW_QUEEN_2ND_INIT_VAL", 0)->m_Value;
+            used[1] = data::GetParamData("BINGO_SLOT_SHADOW_QUEEN_2ND_INIT_VAL", 0)->m_Value;
+            used[2] = data::GetParamData("BINGO_SLOT_SHADOW_QUEEN_2ND_INIT_VAL", 0)->m_Value;
+            used[3] = data::GetParamData("BINGO_SLOT_SHADOW_QUEEN_2ND_INIT_VAL", 0)->m_Value;
         }
         s32 weights[5];
-        for (s32 i = 0; i < 5; i++) {
-            weights[i] = static_cast<s32>(used[i]);
-        }
-        s32 first = work.m_Reels[0].m_Item;
-        s32 item;
-        if (RandPercent() < weights[first]) {
-            item = first;
+        weights[0] = static_cast<s32>(used[0]);
+        weights[1] = static_cast<s32>(used[1]);
+        weights[2] = static_cast<s32>(used[2]);
+        weights[3] = static_cast<s32>(used[3]);
+        weights[4] = static_cast<s32>(used[4]);
+        if (RandPercent() < weights[work.m_Reels[0].m_Item]) {
+            ItemAppearForce(reel, work.m_Reels[0].m_Item);
         } else {
-            s32 total = weights[0] + weights[1] + weights[2] + weights[3] + weights[4];
-            do {
+            bool found = false;
+            while (!found) {
+                s32 total = 0;
+                for (s32 i = 0; i < 5; i++) {
+                    total += weights[i];
+                }
                 s32 roll = RandBelow(total);
-                item = 4;
                 for (s32 i = 0; i < 5; i++) {
                     if (roll < weights[i]) {
-                        item = i;
+                        if (work.m_Reels[0].m_Item != i) {
+                            ItemAppearForce(reel, i);
+                            found = true;
+                        }
                         break;
                     }
                     roll -= weights[i];
                 }
-            } while (item == first);
+            }
         }
-        ItemAppearForce(reel, item);
         if (work.m_Flags & wld::btl::ui::BATTLE_BREAKSLOT_FLAG_SAC_LECTURE) {
             ItemAppearForce(reel, wld::btl::ui::BREAKSLOT_ITEM_KIND_SHINE);
         }
@@ -706,17 +710,19 @@ void BattleBreakSlot_PointInc() {
             ItemAppearForce(reel, wld::btl::ui::BREAKSLOT_ITEM_KIND_SHINE);
         }
         reel->m_Item = reel->m_Cards[reel->m_Index];
-        // In the lecture the third reel is left as it is.
+        // In the lecture the reel stays there.
         if (pouch::g_Switch->getGswf("GSWF_BTL_LECTURE_BREAK_SLOT")) {
             return;
         }
-        // The third reel will not show the second reel's next item.
-        BreakSlotReel* third = &work.m_Reels[no + 1];
-        s32 next;
-        do {
-            third->m_Index = RandBelow(third->m_CardNum);
-            next = third->m_Index + 1 < third->m_CardNum ? third->m_Index + 1 : 0;
-        } while (work.m_Reels[0].m_Cards[work.m_Reels[0].m_Index] == third->m_Cards[next]);
+        // Otherwise it goes on at random, but not to the card the first reel is at.
+        while (true) {
+            reel->m_Index = RandBelow(reel->m_CardNum);
+            const s32& first = work.m_Reels[0].m_Cards[work.m_Reels[0].m_Index];
+            const s32& next = reel->m_Cards[reel->m_Index + 1 < reel->m_CardNum ? reel->m_Index + 1 : 0];
+            if (first != next) {
+                break;
+            }
+        }
         break;
     }
     case 2:

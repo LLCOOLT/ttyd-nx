@@ -228,24 +228,12 @@ void SetNodeCategory(models::DefaultObj* model, const std::string& name, u32 cat
     }
 }
 
-}  // namespace util
-}  // namespace gfx
-namespace gfx {
-
 // 0x7100253990
-template <>
-ChargeComponent* ModelObj::addComponent<ChargeComponent>() {
+void AddChargeComponent(models::DefaultObj* model) {
     ChargeComponent* component = new ChargeComponent();
-    m_Components.emplace(ChargeComponent::KIND, component);
-    component->m_Model = static_cast<models::DefaultObj*>(this);
-    // FAKE: main returns nothing (x0 is whatever the last call left; its one caller,
-    // btl::unit::Model::setup, ignores it), so the original is likely a void function of
-    // another name. An unset result gives the same undef return.
-    ChargeComponent* unspecified;
-    return unspecified;
+    model->m_Components.emplace(ChargeComponent::KIND, component);
+    component->m_Model = model;
 }
-
-namespace util {
 
 namespace {
 

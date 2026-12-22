@@ -106,6 +106,11 @@ namespace data {
 // FIXME: one handle in main (0x7102573b48), also declared static in work.cpp and seq_phase.cpp.
 static res::ResHandle s_AudienceScript;
 __attribute__((visibility("hidden"))) res::ResHandle g_AutoScript;  // 0x7102573b68
+
+void StopAutoScript() {
+    res::ResScript* script = g_AutoScript.getAs<res::ResScript>();
+    as::g_Manager->stopScript(script->getScript(), true);
+}
 }  // namespace data
 
 __attribute__((visibility("hidden"))) res::ResHandle g_BreakSlotScript;  // 0x7102573b88

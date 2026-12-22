@@ -817,6 +817,15 @@ bool PouchData::removeKeepItem(const char* id) {
     return false;
 }
 
+s32 PouchData::findMail(const std::string& id) {
+    for (s32 i = 0; i < MAIL_COUNT; i++) {
+        if (mails[i] == id) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 void PouchData::openMail(const std::string& id) {
     s32 index = findMail(id);
     if (index >= 0) {
@@ -1123,27 +1132,22 @@ PouchData& PouchData::operator=(const PouchData& other) {
     std::memcpy(&year, &other.year, 0x9d);
     boundingShapes.operator=(other.boundingShapes);
     std::memcpy(&playTime, &other.playTime, 0xdc);
-    encountHandle.operator=(other.encountHandle);
-    s32 eno = *reinterpret_cast<const s32*>(reinterpret_cast<uintptr_t>(&other) + offsetof(PouchData, encountNo));
-    u64 etype;
-    std::memcpy(&etype, &other.encountType, 8);
-    *reinterpret_cast<s32*>(reinterpret_cast<uintptr_t>(this) + offsetof(PouchData, encountNo)) = eno;
-    std::memcpy(&encountType, &etype, 8);
-    encountKind = other.encountKind;
-    encountName.operator=(other.encountName);
-    std::memcpy(&encountCount, &other.encountCount, 0x10);
-    battleSetData.operator=(other.battleSetData);
-    u64 bwork = other.battleWork;
-    u64 brule, bres;
-    std::memcpy(&brule, &other.battleRuleResult, 8);
-    std::memcpy(&bres, &other.battleResult, 8);
-    std::memcpy(&battleResult, &bres, 8);
-    std::memcpy(&battleRuleResult, &brule, 8);
-    battleWork = bwork;
-    battleReturnNames[0].operator=(other.battleReturnNames[0]);
-    battleReturnNames[1].operator=(other.battleReturnNames[1]);
-    battleReturnWork = other.battleReturnWork;
-    std::memcpy(&battleFlag, &other.battleFlag, 2);
+    encount = other.encount;
+    battleInfo.m_Unk00 = other.battleInfo.m_Unk00;
+    battleInfo.m_PartyKind.operator=(other.battleInfo.m_PartyKind);
+    std::memcpy(&battleInfo.m_FirstAttack, &other.battleInfo.m_FirstAttack, 0x10);
+    battleInfo.m_BattleSetData.operator=(other.battleInfo.m_BattleSetData);
+    u64 params, rule, result;
+    std::memcpy(&params, &other.battleInfo.m_RuleParam, 8);
+    std::memcpy(&rule, &other.battleInfo.m_ArenaMatch, 8);
+    std::memcpy(&result, &other.battleInfo.m_Result, 8);
+    std::memcpy(&battleInfo.m_Result, &result, 8);
+    std::memcpy(&battleInfo.m_ArenaMatch, &rule, 8);
+    std::memcpy(&battleInfo.m_RuleParam, &params, 8);
+    battleInfo.m_StageModelName.operator=(other.battleInfo.m_StageModelName);
+    battleInfo.m_Unk4B8.operator=(other.battleInfo.m_Unk4B8);
+    battleInfo.m_Unk4D0 = other.battleInfo.m_Unk4D0;
+    encountFlags = other.encountFlags;
     badgeShopWork.operator=(other.badgeShopWork);
     yuugijouWork.operator=(other.yuugijouWork);
     const u64* srcJ = reinterpret_cast<const u64*>(&other.johoyaSaveData);
@@ -1216,25 +1220,26 @@ void PouchData::initWork() {
     exParty = 0;
     nextRunMsec = 0;
     boundingShapes.m_Entries.clear();
-    encountHandle.reset();
-    encountKind = 0;
-    encountNo = 0;
-    encountType = 0;
-    encountAttackMode = 0;
-    encountName = "UNITKIND_NULL";
-    encountTime = 0;
-    encountCount = 0;
-    battleSetData.clear();
-    battleWork = 0;
-    battleRuleResult = 0;
-    battleRuleKeepResult = 0;
-    battleResult = 0;
-    battleResultWork = 0;
-    battleReturnNames[0] = "";
-    battleReturnNames[1] = "";
-    battleReturnWork = 0;
-    battleFlag = false;
-    majinaiCoinUpDisabled = false;
+    encount.handle.reset();
+    battleInfo.m_Unk00 = 0;
+    encount.flag = 0;
+    encount.type = 0;
+    encount.attackMode = 0;
+    battleInfo.m_PartyKind = "UNITKIND_NULL";
+    battleInfo.m_SetData = nullptr;
+    battleInfo.m_FirstAttack = 0;
+    battleInfo.m_BattleSetData.clear();
+    battleInfo.m_RuleParam = 0;
+    battleInfo.m_RuleParam2 = 0;
+    battleInfo.m_ArenaMatch = 0;
+    battleInfo.m_RuleKeepResult = 0;
+    battleInfo.m_Result = 0;
+    battleInfo.m_StoredCoin = 0;
+    battleInfo.m_StageModelName = "";
+    battleInfo.m_Unk4B8 = "";
+    battleInfo.m_Unk4D0 = 0;
+    encountFlags.battleFlag = false;
+    encountFlags.majinaiCoinUpDisabled = false;
     yuugijouWork.init();
     koopaWork.score = 0;
     koopaWork.coin = 0;

@@ -679,7 +679,7 @@ void Slot::StopAllFrom(const Fade& fade, Actor* actor) {
 }
 
 // 0x710004f604
-void Slot::StopAll(const Fade& fade) {
+void Slot::StopAll(Fade fade) {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
         Voice* next = voice->m_SlotNode.next;

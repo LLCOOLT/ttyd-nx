@@ -3,7 +3,7 @@
 // The battle's key record (0x7d4 bytes per pad): the keys of the last frames that the
 // battle's displays and the btl natives PadCHeckTrigger and PadCHeckNow read. The keys are
 // the system's (pouch::PouchData::buttonTrigger and its neighbours) plus the stick directions
-// (BTLPAD_STICK_*). BtlPad::update (0x7100450200) records a frame of it, after GameCube
+// (BTLPAD_STICK_*). BtlPadUpdate (0x7100450200) records a frame of it, after GameCube
 // TTYD's BtlPad_WorkUpdate.
 
 #include "types.h"
@@ -28,10 +28,6 @@ struct BtlPad {
         s32 analogB;
     };
 
-    // Records this frame of controller `chan`; the histories move on one entry for each whole
-    // frame of the field clock (0x7100450200).
-    void update(s32 chan);
-
     // This frame and the last.
     Data m_Data[2];  // 0x0
     // The keys pressed in each of the last frames, newest first (PadCHeckTrigger reads [0]).
@@ -50,6 +46,11 @@ struct BtlPad {
 };
 static_assert(sizeof(BtlPad) == 0x7d4, "BtlPad layout");
 
+// Records this frame of controller `chan` in `pad`; the histories move on one entry for each whole
+// frame of the field clock (0x7100450200). A free function: main's stores to the pad's first 8 bytes
+// make it read g_PouchData again, which a member's `this` (dereferenceable) would not.
+void BtlPadUpdate(BtlPad* pad, s32 chan);
+
 // The number of pads: an assumption (two fit before the next global the code reaches,
 // 0x7102559000; only pad 0 is read).
 const s32 BTL_PAD_MAX = 2;
@@ -61,6 +62,10 @@ extern __attribute__((visibility("hidden"))) BtlPad g_BtlPads[BTL_PAD_MAX];
 // The keys of pad `pad` pressed this frame (after GameCube TTYD's BattlePadGetTrigger).
 // FAKE: not in main, which inlines it everywhere; see docs/FAKES.md.
 __attribute__((visibility("hidden"))) u32 BtlPadGetTrigger(s32 pad);
+
+// Which of `keys` are held on pad 0 this frame (after GameCube TTYD's BattlePadCheckNow).
+// FAKE: not in main, which inlines it everywhere; see docs/FAKES.md.
+__attribute__((visibility("hidden"))) u32 BtlPadCheckNow(u32 keys);
 
 // The stick tilt that counts as a direction key (0x7100ece688).
 extern __attribute__((visibility("hidden"))) s32 g_BtlPadStickThreshold;

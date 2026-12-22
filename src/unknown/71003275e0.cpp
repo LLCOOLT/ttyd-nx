@@ -341,6 +341,7 @@ void StartGame() {
     gfx::g_Manager = new gfx::Manager();
     gfx::g_Manager->initialize();
     sys::time::g_Manager = sys::time::Manager::Create();
+    sys::fiber::g_Manager = new sys::fiber::Manager();
     sys::proc::g_Manager = new sys::proc::Manager();
 
     // collision::shape::RegisterHitTests(...)
@@ -380,8 +381,7 @@ void StartGame() {
         sys::proc::g_Manager->m_Current = parent;
         sys::proc::g_Manager->m_Lists[1].push_back(*scene::g_Manager);
     }
-    sys::proc::g_Manager->CreateChild<sys::proc::TProc2>(
-        "g_Fiber->main", 0x20, std::bind(&sys::fiber::UpdateFibers, std::ref(sys::fiber::g_Fibers)));
+    sys::proc::g_Manager->CreateMethodChild("g_Fiber->main", 0x20, &sys::fiber::Manager::main, sys::fiber::g_Manager);
     sys::proc::g_Manager->CreateMethodChild("g_Save->main", 0x20, &save::Manager::main, save::g_Manager);
     sys::proc::g_Manager->CreateMethodChild("g_Fs->main", 0x20, &fs::Manager::updateSetup, fs::g_Manager);
     sys::proc::g_Manager->CreateMethodChild("gfx->main", 0x28, &gfx::Manager::calc, gfx::g_Manager);

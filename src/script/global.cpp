@@ -594,19 +594,18 @@ inline __attribute__((always_inline)) static as::ContextHandle CreateContext(con
                                         as::Context::current()->m_RunCtrl, flags);
 }
 
-// The script that declares the class `type`, as run() finds it: the class's own module, or the
-// module findClassModule finds for `decl`; else the running function's script.
-inline __attribute__((always_inline)) static as::ScriptHandle FindClassScript(asITypeInfo* type,
+// The module that declares the class `type`, as run() finds it: the class's own module, or the
+// module findClassModule finds for `decl` (null if there is none).
+inline __attribute__((always_inline)) static asIScriptModule* FindClassModule(asITypeInfo* type,
                                                                               const as::ScriptHandle& target,
                                                                               const char* decl) {
-    asIScriptModule* module = type->GetModule() != nullptr
-                                  ? type->GetModule()
-                                  : as::g_Manager->findClassModule(target.get(), type->GetNamespace(),
-                                                                   type->GetName(), decl);
-    if (module == nullptr) {
-        return RunningFunctionScript();
+    if (type->GetModule() != nullptr) {
+        return type->GetModule();
     }
-    return as::ScriptHandle(static_cast<as::Script*>(module->GetCustomPointer()));
+    as::Manager* manager = as::g_Manager;
+    const char* nameSpace = type->GetNamespace();
+    const char* name = type->GetName();
+    return manager->findClassModule(target.get(), nameSpace, name, decl);
 }
 
 // Starts the method `decl` of the class `type` on the object `classObj` holds.
@@ -696,7 +695,18 @@ inline __attribute__((always_inline)) static as::ContextHandle RunFunction(
         s32 typeId = classObj->GetTypeId();
         asITypeInfo* type = as::g_Engine->GetTypeInfoById(typeId);
         if (lookup == LOOKUP_MODULE) {
-            target = FindClassScript(type, target, decl);
+            asIScriptModule* module = FindClassModule(type, target, decl);
+            if (module == nullptr) {
+                target = RunningFunctionScript();
+            } else {
+                as::ScriptHandle script(static_cast<as::Script*>(module->GetCustomPointer()));
+                // FAKE: a dead store of the serial before the assignment (docs/FAKES.md). It keeps the block
+                // after the constructor too big for the first JumpThreading, so the inlined operator='s lookup
+                // is not folded by GVN, as in main. The same store of m_Ptr leaves one branch of
+                // the other arm inverted (b.eq/b, main has b.ne/b).
+                target.m_Serial = script.m_Serial;
+                target = script;
+            }
         } else if (FindMethod(target, type, decl) == nullptr) {
             target = RunningFunctionScript();
         }

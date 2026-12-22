@@ -35,7 +35,7 @@ struct DisposData {
     bool firstInvisible;  // 0x30
     u8 pad_31[0x38 - 0x31];
     const char* getFlag;  // 0x38: the save flag of the item, or null
-    const char* distEraseParent;  // 0x40
+    const char* houseId;  // 0x40: the house the item is in (Chr::m_HouseId), or null
     u8 pad_48[0x50 - 0x48];
     f32 stencilLength;    // 0x50
     f32 stencilDarkness;  // 0x54

@@ -8,7 +8,6 @@
 #include <string>
 
 #include "collision/hit/shape_obj_manager.h"
-#include "gfx/charge_component.h"
 #include "gfx/lct/locator.h"
 #include "gfx/models/default_obj.h"
 #include "gfx/tessellation_component.h"
@@ -192,40 +191,53 @@ void Model::setup() {
     if (strcmp(m_ModelData->id, "b_mario") == 0) {
         chr::color::SetBadgeColor(chr::ChrHandle(this));
         s32 goldCount = 0;
+        const std::string* badges = pouch::g_PouchData->equipBadges;
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-            if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_SUPER_EMBLEM_GOLD") {
+            if (badges[i] == "ITEM_BADGE_SUPER_EMBLEM_GOLD") {
                 goldCount++;
             }
         }
-        s32 index = 6;
-        bool on = goldCount > 0;
-        chr::pera_model::ForEachPeraChara(&m_ModelLoads, [index, on](gfx::models::PeraChara* chara) {
-            if (!chara->m_KeepsYFlipBits) {
-                chara->m_YFlipBits[index] = on;
-            }
-        });
+        chr::pera_model::SetEffectEnable(&m_ModelLoads, gfx::models::PeraChara::EFFECT_TYPE_GOLD, goldCount > 0);
     }
+    // Every name is compared, also after one was found.
     const char* id = m_ModelData->id;
-    bool hone2 = strcmp(id, "c_hone2") == 0;
-    bool hone = strcmp(id, "c_hone") == 0;
-    bool honezuka = strcmp(id, "c_honezuka") == 0;
-    bool korutesu = strcmp(id, "c_korutesu1") == 0;
-    bool gonbaba = strcmp(id, "c_gonbaba_b") == 0;
-    if (hone2 | hone | honezuka | korutesu | gonbaba) {
-        GetObj(this)->addComponent<gfx::ChargeComponent>();
+    bool charge = strcmp(id, "c_gonbaba_b") == 0;
+    if (strcmp(id, "c_korutesu1") == 0) {
+        charge = true;
+    }
+    if (strcmp(id, "c_honezuka") == 0) {
+        charge = true;
+    }
+    if (strcmp(id, "c_hone") == 0) {
+        charge = true;
+    }
+    if (strcmp(id, "c_hone2") == 0) {
+        charge = true;
+    }
+    if (charge) {
+        gfx::util::AddChargeComponent(m_ModelLoads.m_Model->getCurrentObj());
     }
     if (m_ModelData->m_Files->m_Kind == 0) {
-        GetObj(this)->addComponent<gfx::TessellationComponent>()->setup(GetObj(this));
+        // FAKE: (docs/FAKES.md) the getter as in setModelFadeModeToOriginalOpacity: it keeps the
+        // empty-list test that main has.
+        chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->())->addComponent<gfx::TessellationComponent>()->setup(
+            chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->()));
     }
     if (m_ModelLoads.m_ModelKind == 1) {
         s32 count = m_ModelLoads.m_Model.get()->m_Objs.size();
         for (s32 i = 0; i < count; i++) {
-            m_ModelLoads.m_Model.get()->m_Objs[i]->obj->enablePeraShadow(true);
+            // FAKE: (docs/FAKES.md) the out-of-line handle getter, inlined at the link: main looks the first
+            // object's model up apart from the count's.
+            base::Model* model = static_cast<base::Model*>(util::GetHandleObject(m_ModelLoads.m_Model));
+            model->m_Objs[i]->obj->enablePeraShadow(true);
         }
     } else {
         id = m_ModelData->id;
         bool moamoa = strcmp(id, "c_g_moamoa_b") == 0;
-        bool shadow = !(strcmp(id, "c_gesso2") == 0 || strcmp(id, "c_gesso3") == 0);
+        bool shadow = true;
+        if (strcmp(id, "c_gesso2") == 0 || strcmp(id, "c_gesso3") == 0) {
+            shadow = false;
+        }
         if (!moamoa) {
             chr::EnablePeraShadow(this, shadow);
         }

@@ -52,7 +52,7 @@ const f32 MUTE_FADE_DOWN = 125.0f;
 const f32 FRAME_MSEC = 16.666666f;
 
 // Turns the field music, the music and the timer's music to `volume` over `fade` milliseconds.
-inline void SetMusicMute(f32 volume, f32 fade) {
+inline void SetMusicMute(const f32& volume, f32 fade) {
     snd::envbgm::SetMuteVolume(volume, fade);
     snd::bgm::SetMuteVolume(volume, fade);
     snd::bgm::SetVolumeExTimer(volume, fade);
@@ -114,10 +114,13 @@ inline s32 GetKeyStarKind(const wld::fld::item::ItemData* item) {
     if (item == nullptr) {
         return 1;
     }
-    if (item->kind >= wld::fld::item::ITEM_KIND_KEY_NORMAL && item->kind <= wld::fld::item::ITEM_KIND_KEY_STARSTONE) {
+    switch (item->kind) {
+    case wld::fld::item::ITEM_KIND_KEY_NORMAL:
+    case wld::fld::item::ITEM_KIND_KEY_KEY:
+    case wld::fld::item::ITEM_KIND_KEY_STAGE:
+    case wld::fld::item::ITEM_KIND_KEY_STARSTONE:
         return 2;
-    }
-    if (item->kind == wld::fld::item::ITEM_KIND_IMMEDIATELY + 1) {
+    case wld::fld::item::ITEM_KIND_IMMEDIATELY + 1:
         return 5;
     }
     if (!item->statField) {
@@ -273,6 +276,78 @@ void NotificationItem::close() {
     }
 }
 
+// Opens the window of `self`: the sound, the message, the look by the item's kind and the waits.
+// External, so that it is inlined only at the link and update keeps its closing tail call (the
+// stack temporaries of the sound and the text are not update's own before the link).
+void ShowItem(NotificationItem* self) {
+    if (!self->m_SE.empty()) {
+        snd::se::Play("", self->m_SE.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+    }
+    msg::TextWriter* writer = GetWriter(self->m_Layer, "Txt_Name");
+    writer->m_BaseScaleX = 1.0f;
+    writer->m_BaseScaleY = -1.0f;
+    writer->SetDrawFlag(0x111);
+    writer->SetScale(writer->GetFontSize() * writer->m_WidthRatio, -writer->GetFontSize());
+    s32 length = msg::pm2::ExpandText(self->m_Values, self->m_Text, sizeof(self->m_Text), self->m_Label.c_str());
+    writer->resetCursor();
+    writer->StartPrint();
+    writer->SetTextColor(msg::g_Manager->getTextColor(self->m_Label.c_str()));
+    PrintText(writer, self->m_Text, length);
+    writer->EndPrint();
+    self->m_Layer.playAnim("Info_GetItem_In", 0, false, false, false);
+    self->m_Layer.show();
+
+    const wld::fld::item::ItemData* item = wld::fld::item::GetData(self->m_ItemId.c_str());
+    // The kind of the window: 4 key item, 5 badge, 3 usable, 6 trash, 1 immediate, 2, 0.
+    s32 kind = item != nullptr ? wld::fld::item::GetCollectState(item) : 0;
+    // Every kind GetCollectState returns has its case.
+    const char* typeAnim = nullptr;
+    switch (kind) {
+    case 0:
+    case 1:
+    case 2:
+    case 3:
+    case 6:
+        typeAnim = "Info_GetItem_Type_Item";
+        break;
+    case 5:
+        typeAnim = "Info_GetItem_Type_Badge";
+        break;
+    case 4:
+        typeAnim = "Info_GetItem_Type_KeyItem";
+        break;
+    }
+    self->m_Layer.playAnim(typeAnim, 1, false, false, false);
+    if (self->m_Under) {
+        self->m_Layer.playAnim("Info_GetItem_Pos_Under", 2, false, false, false);
+    }
+    self->m_Layer.playPartAnim("Lct_KeyStar", "Info_KeyStar_Off", 0, false, false, false);
+    self->m_KeyStarKind = GetKeyStarKind(item);
+
+    if (kind == 5) {
+        self->m_Badge = true;
+        self->m_MuteTimer = GetJingleWait("SND_WAIT_BADGE");
+    } else {
+        self->m_Badge = false;
+        self->m_MuteTimer = GetJingleWait("SND_WAIT_NORMAL");
+    }
+    if (item != nullptr) {
+        if (kind == 5) {
+            self->m_IconScale = 5.0f;
+        } else {
+            self->m_IconScale = 4.0f;
+            // The costumes keep the key item's scale.
+            if (kind == 4 && IsCostume(self->m_ItemId)) {
+                self->m_IconScale = 4.0f;
+            }
+        }
+    } else {
+        self->m_IconScale = 4.0f;
+    }
+    self->m_WaitTimer = self->m_Quick ? msg::g_Manager->m_NotificationQuickWait : msg::g_Manager->m_NotificationWait;
+    self->m_State = NOTIFICATION_STATE_OPEN;
+}
+
 // 0x71006b0758
 void NotificationItem::update() {
     if (m_MuteTimer > 0) {
@@ -283,7 +358,7 @@ void NotificationItem::update() {
         }
     }
     s32 waitTimer = m_WaitTimer;
-    if (waitTimer != 0) {
+    if (waitTimer > 0) {
         waitTimer--;
         m_WaitTimer = waitTimer;
     }
@@ -308,97 +383,9 @@ void NotificationItem::update() {
         m_State = NOTIFICATION_STATE_SHOW;
         break;
     }
-    case NOTIFICATION_STATE_SHOW: {
-        if (!m_SE.empty()) {
-            snd::se::Play("", m_SE.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
-        }
-        msg::TextWriter* writer = GetWriter(m_Layer, "Txt_Name");
-        writer->m_BaseScaleX = 1.0f;
-        writer->m_BaseScaleY = -1.0f;
-        writer->SetDrawFlag(0x111);
-        writer->SetScale(writer->GetFontSize() * writer->m_WidthRatio, -writer->GetFontSize());
-        s32 length = msg::pm2::ExpandText(m_Values, m_Text, sizeof(m_Text), m_Label.c_str());
-        writer->resetCursor();
-        writer->StartPrint();
-        writer->SetTextColor(msg::g_Manager->getTextColor(m_Label.c_str()));
-        PrintText(writer, m_Text, length);
-        writer->EndPrint();
-        m_Layer.playAnim("Info_GetItem_In", 0, false, false, false);
-        m_Layer.show();
-
-        const wld::fld::item::ItemData* item = wld::fld::item::GetData(m_ItemId.c_str());
-        // The kind of the window: 4 key item, 5 badge, 3 usable, 6 trash, 1 immediate, 2, 0.
-        s32 kind = 0;
-        const char* typeAnim = "Info_GetItem_Type_Item";
-        if (item != nullptr) {
-            switch (item->kind) {
-            case wld::fld::item::ITEM_KIND_KEY_NORMAL:
-            case wld::fld::item::ITEM_KIND_KEY_KEY:
-            case wld::fld::item::ITEM_KIND_KEY_STAGE:
-            case wld::fld::item::ITEM_KIND_KEY_STARSTONE:
-                kind = 4;
-                typeAnim = "Info_GetItem_Type_KeyItem";
-                break;
-            case wld::fld::item::ITEM_KIND_USE_NORMAL:
-            case wld::fld::item::ITEM_KIND_USE_ATTACK:
-            case wld::fld::item::ITEM_KIND_USE_DEFENCE:
-            case wld::fld::item::ITEM_KIND_USE_SUPPORT:
-            case wld::fld::item::ITEM_KIND_USE_RECOVERY:
-            case wld::fld::item::ITEM_KIND_USE_OTHER:
-            case wld::fld::item::ITEM_KIND_USE_COOK:
-                kind = 3;
-                break;
-            case wld::fld::item::ITEM_KIND_TRASH:
-                kind = 6;
-                break;
-            case wld::fld::item::ITEM_KIND_BADGE_JUMP:
-            case wld::fld::item::ITEM_KIND_BADGE_HAMMER:
-            case wld::fld::item::ITEM_KIND_BADGE_COMMAND:
-            case wld::fld::item::ITEM_KIND_BADGE_PARAM:
-            case wld::fld::item::ITEM_KIND_BADGE_STATUS:
-            case wld::fld::item::ITEM_KIND_BADGE_OTHER:
-                kind = 5;
-                typeAnim = "Info_GetItem_Type_Badge";
-                break;
-            case wld::fld::item::ITEM_KIND_IMMEDIATELY:
-                kind = 1;
-                break;
-            case wld::fld::item::ITEM_KIND_IMMEDIATELY + 1:
-                kind = 2;
-                break;
-            default:
-                kind = 0;
-                break;
-            }
-        }
-        m_Layer.playAnim(typeAnim, 1, false, false, false);
-        if (m_Under) {
-            m_Layer.playAnim("Info_GetItem_Pos_Under", 2, false, false, false);
-        }
-        m_Layer.playPartAnim("Lct_KeyStar", "Info_KeyStar_Off", 0, false, false, false);
-        m_KeyStarKind = GetKeyStarKind(item);
-
-        if (kind == 5) {
-            m_Badge = true;
-            m_MuteTimer = GetJingleWait("SND_WAIT_BADGE");
-            if (item != nullptr) {
-                m_IconScale = 5.0f;
-            } else {
-                m_IconScale = 4.0f;
-            }
-        } else {
-            m_Badge = false;
-            m_MuteTimer = GetJingleWait("SND_WAIT_NORMAL");
-            m_IconScale = 4.0f;
-            // The costumes keep the key item's scale.
-            if (item != nullptr && kind == 4 && IsCostume(m_ItemId)) {
-                m_IconScale = 4.0f;
-            }
-        }
-        m_WaitTimer = m_Quick ? msg::g_Manager->m_NotificationQuickWait : msg::g_Manager->m_NotificationWait;
-        m_State = NOTIFICATION_STATE_OPEN;
+    case NOTIFICATION_STATE_SHOW:
+        ShowItem(this);
         break;
-    }
     case NOTIFICATION_STATE_OPEN:
         if (IsAnimPlaying(m_Layer)) {
             break;

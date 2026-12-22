@@ -34,6 +34,7 @@
 namespace wld {
 namespace col {
 
+using collision::hit::GetMapTree;
 using collision::hit::ShapeObj;
 using collision::result::ResultMeshHit;
 using collision::result::ResultPair;
@@ -242,11 +243,6 @@ static void GetHead(const HammerHitCheck& check, f32 frame, math::Vec3* pos, mat
     *dir = turnedDir;
 }
 
-// The map's octree, which main calls the segment and face queries of CollisionWorld on.
-static std::shared_ptr<collision::hit::CheckCTree> GetMapTree() {
-    return g_CollisionScene->m_Scene->m_Tree;
-}
-
 // The mesh masks of the faces the swing collects; with the shape's m_PassThrough, those of the
 // kind 0x80000000 as well.
 const u64 HAMMER_FACE_MASK = 0x0211b6f000118b1bull;
@@ -257,23 +253,36 @@ static void SetPairPos(ResultPair& pair, const math::Vec3& pos) {
     std::memcpy(&pair.m_Pos, &pos, sizeof(pos));
 }
 
+// `v` turned by the rows of `m`, w cleared.
+static math::Vec3 TurnNormal(const math::Vec3& v, const math::Mtx43& m) {
+    float32x4_t vec = v._v;
+    float32x4x4_t rows = m._m;
+    return math::Vec3(vsetq_lane_f32(0.0f, nn::util::neon::VectorTransformNormal(vec, rows), 3));
+}
+
 // The swept head turned to the character and scaled.
 static void TurnHammerSweep(HammerHitCheck& check) {
     f32 scale = check.m_Scale;
     f32 angle = check.m_Yaw * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+    float32x4_t scales = vdupq_n_f32(scale);
+    // FAKE: main fills the four lanes before the turn and clears w after it. The first assume keeps the
+    // load of the scale scalar, the second the filled vector whole.
+    FAKE_KEEP_VECTOR(scales);
+    float32x4_t least = vdupq_n_f32(vminvq_f32(scales));
+    FAKE_KEEP_VECTOR(least);
     f32 yaw = nn::util::FloatPi * 0.5f - angle;
     math::Mtx43 turn = math::Mtx43::MakeRotation(math::Vec3(0.0f, yaw, 0.0f));
-    turn = math::Mtx43::MakeScale(math::Vec3(scale, scale, scale)) * turn;
-    // A pointer walked beside the index: the frames and the outputs each get a pointer of their own.
-    const HammerSweepFrame* frame = g_HammerSweep.m_Frames.data();
-    for (s32 i = 0; i < HAMMER_SAMPLES; ++frame, i++) {
+    math::Vec3 scaling(vreinterpretq_f32_u32(vsetq_lane_u32(0, vreinterpretq_u32_f32(scales), 3)));
+    turn = math::Mtx43::MakeScale(scaling) * turn;
+    for (s32 i = 0; i < HAMMER_SAMPLES; i++) {
+        const HammerSweepFrame& frame = g_HammerSweep.m_Frames[i];
         for (s32 k = 0; k < HAMMER_HEAD_POINTS; k++) {
-            check.m_Head[i][k] = turn.TransformNormal(frame->m_Head[k]);
+            check.m_Head[i][k] = TurnNormal(frame.m_Head[k], turn);
         }
         for (s32 k = 0; k < HAMMER_EDGE_POINTS; k++) {
-            check.m_Edge[i][k] = turn.TransformNormal(frame->m_Edge[k]);
+            check.m_Edge[i][k] = TurnNormal(frame.m_Edge[k], turn);
         }
-        check.m_Dir[i] = turn.TransformNormal(frame->m_Dir);
+        check.m_Dir[i] = TurnNormal(frame.m_Dir, turn);
     }
 }
 
@@ -281,9 +290,7 @@ static void TurnHammerSweep(HammerHitCheck& check) {
 static std::unique_ptr<FaceHitList, FaceHitListDeleter> CollectHammerFaces(const math::Vec3& pos, u64 mask,
                                                                            s32 max) {
     std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
-    // FIXME: main calls CollisionWorld::collectFaces on the octree object.
-    CollisionWorld* world = reinterpret_cast<CollisionWorld*>(tree.get());
-    return world->collectFaces(g_HammerSweep.m_Center + pos, g_HammerSweep.m_Extent, mask, max);
+    return tree->collectFaces(g_HammerSweep.m_Center + pos, g_HammerSweep.m_Extent, mask, max);
 }
 
 // 0x7100564020

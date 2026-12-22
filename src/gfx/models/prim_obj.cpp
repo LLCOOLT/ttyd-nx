@@ -273,14 +273,17 @@ void PrimObj::addVertex(nn::util::Vector3fType position) {
     m_Vertices.emplace_back(vertex);
 }
 
-// Whether `point` is inside the triangle `a`, `b`, `c`: the three cross products have one sign
-// (inlined into updateMask).
-static bool IsInsideTriangle(float32x4_t point, float32x4_t a, float32x4_t b, float32x4_t c) {
-    float32x4_t ab = nn::util::neon::VectorCross(vsubq_f32(b, a), vsubq_f32(point, a));
-    float32x4_t bc = nn::util::neon::VectorCross(vsubq_f32(c, b), vsubq_f32(point, b));
-    float32x4_t ca = nn::util::neon::VectorCross(vsubq_f32(a, c), vsubq_f32(point, c));
-    return (ab[2] > 0.0f && bc[2] > 0.0f && ca[2] > 0.0f) ||
-           (ab[2] < 0.0f && bc[2] < 0.0f && ca[2] < 0.0f);
+// Whether `point` is inside the triangle `a`, `b`, `c` with the edges `ab`, `bc`, `ca`: the three cross
+// products have one sign (inlined into updateMask).
+static bool IsInsideTriangle(float32x4_t point, float32x4_t a, float32x4_t b, float32x4_t c, float32x4_t ab,
+                             float32x4_t bc, float32x4_t ca) {
+    float32x4_t ap = vsubq_f32(point, a);
+    float32x4_t bp = vsubq_f32(point, b);
+    float32x4_t cp = vsubq_f32(point, c);
+    f32 abZ = nn::util::neon::VectorCross(ab, ap)[2];
+    f32 bcZ = nn::util::neon::VectorCross(bc, bp)[2];
+    f32 caZ = nn::util::neon::VectorCross(ca, cp)[2];
+    return (abZ > 0.0f && bcZ > 0.0f && caZ > 0.0f) || (abZ < 0.0f && bcZ < 0.0f && caZ < 0.0f);
 }
 
 // 0x710094e940
@@ -290,65 +293,83 @@ void PrimObj::updateMask() {
     m_MaskTriangles.clear();
     std::vector<nn::util::Vector3fType> points;
     for (const Vertex& vertex : m_Vertices) {
-        points.push_back(vertex.m_Position);
-    }
-    if (points.empty()) {
-        return;
+        points.emplace_back(vertex.m_Position);
     }
     points.erase(points.begin());
     s32 apex = -1;
+    s32 prev = -1;
+    s32 next = -1;
     while (points.size() > 3) {
         s32 count = static_cast<s32>(points.size());
         if (apex < 0) {
             f32 best = 0.0f;
             for (s32 i = 0; i < count; i++) {
                 f32 length = nn::util::neon::VectorLengthSquared(points[i]._v);
-                if (length > best) {
+                if (best < length) {
                     best = length;
                     apex = i;
                 }
             }
+            prev = apex - 1;
+            next = apex + 1;
+            if (prev < 0) {
+                prev = points.size() - 1;
+            }
+            if (next >= points.size()) {
+                next = 0;
+            }
         }
-        s32 prev = (apex > 0 ? apex : count) - 1;
-        s32 next = apex + 1 < count ? apex + 1 : 0;
-        float32x4_t a = points[prev]._v;
-        float32x4_t b = points[apex]._v;
-        float32x4_t c = points[next]._v;
+        const nn::util::Vector3fType& prevPoint = points[prev];
+        const nn::util::Vector3fType& apexPoint = points[apex];
+        const nn::util::Vector3fType& nextPoint = points[next];
+        float32x4_t b = apexPoint._v;
+        float32x4_t a = prevPoint._v;
+        float32x4_t ab = vsubq_f32(b, a);
+        float32x4_t c = nextPoint._v;
+        float32x4_t bc = vsubq_f32(c, b);
+        float32x4_t ca = vsubq_f32(a, c);
         bool isEar = true;
-        for (s32 i = 0; i < count; i++) {
-            if (i != prev && i != apex && i != next && IsInsideTriangle(points[i]._v, a, b, c)) {
+        for (s64 i = 0; i < points.size(); i++) {
+            if (i != prev && i != apex && i != next &&
+                IsInsideTriangle(points[i]._v, a, b, c, ab, bc, ca)) {
                 isEar = false;
                 break;
             }
         }
         if (!isEar) {
-            float32x4_t normal = nn::util::neon::VectorCross(vsubq_f32(c, b), vsubq_f32(a, b));
+            float32x4_t normal = nn::util::neon::VectorCross(vsubq_f32(a, b), vsubq_f32(c, b));
             float32x4_t nextNormal;
             do {
-                apex = apex + 1 < count ? apex + 1 : 0;
-                s32 nPrev = (apex > 0 ? apex : count) - 1;
-                s32 nNext = apex + 1 < count ? apex + 1 : 0;
-                float32x4_t na = points[nPrev]._v;
+                apex = apex + 1 < points.size() ? apex + 1 : 0;
+                prev = apex - 1;
+                next = apex + 1;
+                if (prev < 0) {
+                    prev = points.size() - 1;
+                }
+                if (next >= points.size()) {
+                    next = 0;
+                }
+                float32x4_t na = points[prev]._v;
                 float32x4_t nb = points[apex]._v;
-                float32x4_t nc = points[nNext]._v;
-                nextNormal = nn::util::neon::VectorCross(vsubq_f32(nc, nb), vsubq_f32(na, nb));
-            } while (vget_lane_f32(nn::util::neon::VectorDot(normal, nextNormal), 0) < 0.0f);
+                float32x4_t nc = points[next]._v;
+                nextNormal = nn::util::neon::VectorCross(vsubq_f32(na, nb), vsubq_f32(nc, nb));
+            } while (!(vget_lane_f32(nn::util::neon::VectorDot(normal, nextNormal), 0) >= 0.0f));
             continue;
         }
         Triangle triangle;
-        triangle.m_Positions[0] = points[prev];
-        triangle.m_Positions[1] = points[apex];
-        triangle.m_Positions[2] = points[next];
-        m_MaskTriangles.push_back(triangle);
+        triangle.m_Positions[0]._v = a;
+        triangle.m_Positions[1]._v = b;
+        triangle.m_Positions[2]._v = c;
+        m_MaskTriangles.emplace_back(triangle);
         points.erase(points.begin() + apex);
         apex = -1;
     }
-    if (points.size() == 3) {
+    if (!points.empty()) {
         Triangle triangle;
-        triangle.m_Positions[0] = points[0];
-        triangle.m_Positions[1] = points[1];
-        triangle.m_Positions[2] = points[2];
-        m_MaskTriangles.push_back(triangle);
+        triangle.m_Positions[0]._v = points[0]._v;
+        triangle.m_Positions[1]._v = points[1]._v;
+        triangle.m_Positions[2]._v = points[2]._v;
+        m_MaskTriangles.emplace_back(triangle);
     }
 }
 

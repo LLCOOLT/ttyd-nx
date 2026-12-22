@@ -137,13 +137,52 @@ namespace player {
 
 namespace {
 
-// The rates of Bowser's swimming speed by level in the 2D stages.
-const char* const s_KoopaSwimSpeedRates[4] = {
-    "KOOPA2D_SWIM_SPEED_RATE_LV0",
-    "KOOPA2D_SWIM_SPEED_RATE_LV1",
-    "KOOPA2D_SWIM_SPEED_RATE_LV2",
-    "KOOPA2D_SWIM_SPEED_RATE_LV3",
-};
+// The part of the stick's speed Bowser's swimming move gains each frame, by his level; 0 without one.
+f32 KoopaSwimAccelRate(Player* player) {
+    const char* name;
+    // main asks for the level twice: once for level 0, once for the others.
+    if (player->getKoopa2DLevel() == 0) {
+        name = "KOOPA2D_SWIM_ACCEL_RATE_LV0";
+    } else {
+        FAKE_VALUE(player);  // FAKE: keeps the second call apart from the first (docs/FAKES.md).
+        switch (player->getKoopa2DLevel()) {
+        case 1:
+            name = "KOOPA2D_SWIM_ACCEL_RATE_LV1";
+            break;
+        case 2:
+            name = "KOOPA2D_SWIM_ACCEL_RATE_LV2";
+            break;
+        case 3:
+            name = "KOOPA2D_SWIM_ACCEL_RATE_LV3";
+            break;
+        default:
+            return 0.0f;
+        }
+    }
+    return GetParameter(name, 0)->m_Float;
+}
+
+// What his swimming move is scaled by each frame without the stick, by his level; 0 without one.
+f32 KoopaSwimDecelRate(Player* player) {
+    const char* name;
+    switch (player->getKoopa2DLevel()) {
+    case 0:
+        name = "KOOPA2D_SWIM_DECEL_RATE_LV0";
+        break;
+    case 1:
+        name = "KOOPA2D_SWIM_DECEL_RATE_LV1";
+        break;
+    case 2:
+        name = "KOOPA2D_SWIM_DECEL_RATE_LV2";
+        break;
+    case 3:
+        name = "KOOPA2D_SWIM_DECEL_RATE_LV3";
+        break;
+    default:
+        return 0.0f;
+    }
+    return GetParameter(name, 0)->m_Float;
+}
 
 // The model back to its plain motion ("通常") and its paper type, as the immediate ends leave it.
 // FAKE: always_inline (docs/FAKES.md): main has it written out in each immediate end, the player read again after each call.
@@ -393,7 +432,7 @@ void PlayerStateManager::updateMoveSpeed() {
         if (g_MoveWork.outerMoveX == 0.0f && g_MoveWork.outerMoveZ == 0.0f && pera != chr::PERA_DOT &&
             pera != chr::PERA_BACKGROUND && !player->m_Koopa2D && lean) {
             player->m_Direction.m_Flags |= chr::DIRECTION_CORRECT_ANGLE;
-            correct = manager->m_CorrectAngle;
+            correct = manager->m_DebugInfo.m_CorrectAngleLimit;
         }
     }
     m_Player->m_Direction.m_CorrectAngle = correct;
@@ -673,6 +712,20 @@ void PlayerStateManager::endJabaraJumpImmediate() {
 void PlayerStateManager::endHammerKaitenImmediate() {
     ResetMotion(this);
     m_Player->m_StateManager->change(STATE_STAY);
+}
+
+bool PlayerStateManager::isSlitModeChange() const {
+    return m_Current != nullptr &&
+           (m_Current->m_Id == STATE_SLIT_MODE_START || m_Current->m_Id == STATE_SLIT_MODE_END);
+}
+
+bool PlayerStateManager::isHammerKaiten() const {
+    return m_Current != nullptr &&
+           (m_Current->m_Id == STATE_KAITEN_HAMMER_SWING || m_Current->m_Id == STATE_KAITEN_HAMMER_START);
+}
+
+bool PlayerStateManager::isJabaraJump() const {
+    return m_Current != nullptr && m_Current->m_Id == STATE_JABARA_JUMP;
 }
 
 // 0x710053dfb0
@@ -1398,68 +1451,53 @@ u8 PlayerStateManager::updateHeight() {
     return m_Player->m_Jump.falling;
 }
 
-// Whether the player rides Yoshi (the style "MarioYoshiRide").
-static inline bool IsYoshiRide(const Player* player) {
-    return std::string_view(player->m_Style->m_Name) == "MarioYoshiRide";
-}
+// Bit 8 of Chr::m_StatusFlags: cleared as the stick moves the player (provisional name).
+static const u32 STATUS_IDLE = 0x100;
 
 // Moves the player by the stick: the stick's level sets the target speed (walk or the most the
 // style allows), the move speed turns towards the stick's direction (a sharp turn on Yoshi or a
 // quick stop otherwise), and the move is taken in m_Dir; a push from SystemCtrl is added.
 // Bowser's 2D stages swim under water instead.
-// 0x71005408f4
-// Bit 8 of Chr::m_StatusFlags: cleared as the stick moves the player (provisional name).
-static const u32 STATUS_IDLE = 0x100;
+// 0x7100540b24
 void PlayerStateManager::updateStickMove() {
     if (collision::dbg::g_DebugFlag.m_NoPlayerHeight) {
         return;
     }
-    Player* player = m_Player;
-    // The stick's vertical axis is ignored on Yoshi (but for his stand jump in the air), in the
-    // background and in Bowser's 2D stages.
-    bool noY;
-    bool noFloat;
-    if (IsYoshiRide(player) &&
-        !(player->m_Jump.data != nullptr && std::string_view(player->m_Jump.data->name) == "mario_jumpstand")) {
-        noFloat = player->m_Jump.falling != true;
-        noY = noFloat;
-    } else {
-        noY = false;
-        noFloat = true;
+    // The stick's vertical axis is ignored while Yoshi rises (but not in his stand jump), in the
+    // background and in Bowser's 2D stages. While Yoshi falls the facing is kept without the stick.
+    bool noY = false;
+    bool notFalling = true;
+    if (m_Player->isYoshiRide() && !m_Player->isJumpStandData()) {
+        notFalling = m_Player->m_Jump.falling != true;
+        noY = notFalling;
     }
-    noY = noY || player->m_Pera->m_Type == chr::PERA_BACKGROUND || player->m_Koopa2D;
-    s32 level = updateStick(false, noY);
-    player = m_Player;
-    SystemCtrl* ctrl = player->m_SystemCtrl.get();
-    f32 dir = player->m_Dir;
-    PlayerStyle* style = player->m_Style.get();
-    f32 stickAngle = ctrl->stickAngle;
-    f32 moveDir = dir;
-    if (noY) {
-        // Only left and right of the camera: the facing is turned to the nearer side.
-        base::Model* model = player->m_ModelLoads.m_Model.get();
-        f32 camera = model != nullptr ? model->getCamAngle() : 0.0f;
-        f32 side = std::fmod(std::fmod(camera + 180.0f, 360.0f) + 360.0f, 360.0f) + 0.0f;
-        f32 facing = std::fmod(std::fmod(dir, 360.0f) + 360.0f, 360.0f) + 0.0f;
-        f32 to = std::fmod(std::fmod(side, 360.0f) + 360.0f, 360.0f) + 0.0f;
-        if (std::fabs(to - facing) >= 180.0f) {
-            to += facing <= to ? -360.0f : 360.0f;
-        }
-        moveDir = to - facing >= 0.0f ? side - 90.0f : side + 90.0f;
+    bool background = m_Player->m_Pera->m_Type == chr::PERA_BACKGROUND;
+    bool koopa2D = m_Player->m_Koopa2D;
+    // Whether the vertical axis is ignored; an integer, as main compares it with 1.
+    s32 fixed = (noY | background) || koopa2D;
+    s32 level = updateStick(false, fixed);
+    SystemCtrl* ctrl = m_Player->m_SystemCtrl.get();
+    f32 dir = m_Player->m_Dir;
+    PlayerStyle* style = m_Player->m_Style.get();
+    f32 angle = ctrl->stickAngle;
+    if (fixed == 1) {
+        // Only left and right of the camera: the facing and the stick are turned to the nearer side.
+        f32 camera = math::CorrectDeg(m_Player->m_ModelLoads.m_Model->getCamAngle() + 180.0f);
+        dir = math::CompareAngle(dir, camera) < 0.0f ? camera + 90.0f : camera - 90.0f;
         if (ctrl->stickOn) {
-            f32 stick = std::fmod(std::fmod(stickAngle, 360.0f) + 360.0f, 360.0f) + 0.0f;
-            f32 s = std::fmod(std::fmod(side, 360.0f) + 360.0f, 360.0f) + 0.0f;
-            f32 d2 = s;
-            if (std::fabs(s - stick) >= 180.0f) {
-                d2 = s < stick ? s + 360.0f : s - 360.0f;
+            if (math::CompareAngle(angle, camera) < 0.0f) {
+                angle = camera + 90.0f;
+            } else {
+                FAKE_BARRIER();  // FAKE: a branch, not a select (docs/FAKES.md).
+                angle = camera - 90.0f;
             }
-            moveDir = d2 - stick >= 0.0f ? side - 90.0f : side + 90.0f;
+        } else {
+            angle = dir;
         }
-        ctrl->stickAngle = moveDir;
+        ctrl->stickAngle = angle;
     }
-    f32 target = stickAngle;
-    if (!noFloat && ctrl->stickOn) {
-        target = moveDir;
+    if (!notFalling && !ctrl->stickOn) {
+        angle = dir;
     }
     f32 speedMax = m_Player->getMoveSpeedMax();
     f32 speed = 0.0f;
@@ -1468,126 +1506,112 @@ void PlayerStateManager::updateStickMove() {
     } else if (level == 1) {
         speed = m_Player->getWalkSpeed() * style->m_StickSpeedScale;
     }
-    player = m_Player;
     f32 moveX = 0.0f;
     f32 moveZ = 0.0f;
-    math::Vec3 startPos = player->m_Position;
-    f32 startX = startPos.get_x();
-    f32 startZ = startPos.get_z();
-    f32 frames = player->m_Owner->m_Clock->m_Frames * 0.5f;
-    if (IsKoopaInWater(player)) {
-        static const char* const s_KoopaSwimAccelRates[4] = {
-            "KOOPA2D_SWIM_ACCEL_RATE_LV0",
-            "KOOPA2D_SWIM_ACCEL_RATE_LV1",
-            "KOOPA2D_SWIM_ACCEL_RATE_LV2",
-            "KOOPA2D_SWIM_ACCEL_RATE_LV3",
-        };
-        s32 lv = m_Player->getKoopa2DLevel();
-        f32 accelRate = GetParameter(s_KoopaSwimAccelRates[static_cast<u32>(lv) <= 3 ? lv : 0], 0)->m_Float;
-        s32 lv2 = m_Player->getKoopa2DLevel();
-        f32 speedRate = GetParameter(s_KoopaSwimSpeedRates[static_cast<u32>(lv2) <= 3 ? lv2 : 0], 0)->m_Float;
-        f32 maxSpeed = m_Player->getMoveSpeedMax();
-        math::Vec3 stickVec = ctrl->moveVec;
-        f32 maxVel = maxSpeed * style->m_StickSpeedScale;
-        if (style->m_StickSpeedScale > maxVel) {
-            f32 len = stickVec.Length();
-            stickVec = len != 0.0f ? stickVec * (maxVel / len) : math::Vec3Static::Zero();
+    f32 frames = m_Player->m_Owner->m_Clock->m_Frames * 0.5f;
+    math::Vec3 startPos = m_Player->m_Position;
+    speed *= frames;
+    bool swim = IsKoopaInWater(m_Player);
+    Player* player = m_Player;
+    if (swim) {
+        // Swimming: the last move, held to the most the style allows, plus the stick's.
+        f32 accelRate = KoopaSwimAccelRate(player);
+        f32 decelRate = KoopaSwimDecelRate(m_Player);
+        f32 maxVel = m_Player->getMoveSpeedMax() * style->m_StickSpeedScale;
+        math::Vec3 vel = ctrl->moveVec;
+        if (vel.Length() > maxVel) {
+            vel.Normalize();
+            vel *= maxVel;
         }
-        math::Vec3 vel = stickVec * frames;
-        math::Vec3 add;
-        math::MoveDir(add, style->m_StickSpeedScale * accelRate, target);
+        vel *= frames;
+        math::Vec3 add = math::Vec3Static::Zero();
+        math::MoveDir(add, speed * accelRate, angle);
         vel += add;
         vel.set_y(0.0f);
         if (speed == 0.0f) {
-            vel *= speedRate;
+            vel *= decelRate;
         }
-        f32 limit = maxVel * frames;
-        f32 velLen = vel.Length();
-        if (velLen > limit) {
-            vel = velLen != 0.0f ? vel * (limit / velLen) : math::Vec3Static::Zero();
-            velLen = vel.Length();
+        f32 length = vel.Length();
+        f32 limit = frames * maxVel;
+        if (length > limit) {
+            vel.Normalize();
+            vel *= limit;
         }
         moveX = vel.get_x();
         moveZ = vel.get_z();
-        m_Player->m_MoveSpeed = velLen;
-    } else if (player->m_Pera->m_Type == chr::PERA_ROLL) {
-        math::MoveDir(moveX, moveZ, frames * player->m_MoveSpeed, dir);
-    } else if (speed <= 0.0f) {
-        // No stick: the move speed runs down.
-        f32 slow = player->m_MoveSpeed - 0.02f;
-        player->m_MoveSpeed = slow <= 0.0f ? 0.0f : slow;
+        m_Player->m_MoveSpeed = vel.Length();
     } else {
-        // How far the stick turns from the facing.
-        f32 turn = (target - dir) * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
-        turn -= nn::util::detail::Float2Pi * static_cast<f32>(static_cast<s32>(nn::util::detail::Float1Divided2Pi * turn +
-                                                                   (turn < 0.0f ? -0.5f : 0.5f)));
-        if (std::cos(turn) <= 0.0f) {
-            // Turned back: the move goes the new way at once.
-            math::MoveDir(moveX, moveZ, speed, target);
-        } else if (IsYoshiRide(player) && g_MoveWork.yoshiTurnKeepsSpeed) {
-            f32 yoshi = m_Player->getMoveSpeedMax();
-            if (pouch::g_PouchData->isSlowGo()) {
-                yoshi = m_Player->getWalkSpeed();
+        if (player->m_Pera->m_Type == chr::PERA_ROLL) {
+            math::MoveDir(moveX, moveZ, frames * player->m_MoveSpeed, dir);
+        } else if (speed > 0.0f) {
+            // How far the stick turns from the facing.
+            f32 turn = (angle - dir) * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+            if (nn::util::CosEst(turn) <= 0.0f) {
+                // Turned back: the move goes the new way at once.
+                math::MoveDir(moveX, moveZ, speed, angle);
+            } else if (m_Player->isYoshiRide() && g_MoveWork.yoshiTurnKeepsSpeed) {
+                f32 yoshiSpeed = m_Player->getMoveSpeedMax();
+                if (pouch::g_PouchData->isSlowGo()) {
+                    yoshiSpeed = m_Player->getWalkSpeed();
+                }
+                m_Player->m_MoveSpeed = yoshiSpeed;
+            } else {
+                // The side part of the stick turns the move; the front part speeds it up.
+                math::MoveDir(moveX, moveZ, speed * nn::util::SinEst(turn), dir + 90.0f);
+                if (speed > m_Player->m_MoveSpeed) {
+                    math::MoveDir(moveX, moveZ, (speed - m_Player->m_MoveSpeed) * nn::util::CosEst(turn), dir);
+                }
             }
-            m_Player->m_MoveSpeed = yoshi;
+            if (m_Player->isYoshiRide() && m_Player->m_Dir != angle) {
+                m_Player->m_Dir = angle;
+            }
         } else {
-            // The side part of the stick turns the move; the front part speeds it up.
-            math::MoveDir(moveX, moveZ, speed * std::sin(turn), dir + 90.0f);
-            if (m_Player->m_MoveSpeed < speed) {
-                math::MoveDir(moveX, moveZ, (speed - m_Player->m_MoveSpeed) * std::cos(turn), dir);
-            }
+            // No stick: the move speed runs down.
+            m_Player->m_MoveSpeed = std::fmax(m_Player->m_MoveSpeed - 0.02f, 0.0f);
         }
-        player = m_Player;
-        if (IsYoshiRide(player) && player->m_Dir != target) {
-            player->m_Dir = target;
+        if (m_Player->m_MoveSpeed > 0.0f) {
+            math::MoveDir(moveX, moveZ, frames * m_Player->m_MoveSpeed, dir);
         }
-    }
-    if (m_Player->m_MoveSpeed > 0.0f) {
-        math::MoveDir(moveX, moveZ, frames * m_Player->m_MoveSpeed, dir);
-    }
-    if (ctrl->pushSpeed > 0.0f) {
-        math::MoveDir(moveX, moveZ, (frames + frames) * ctrl->pushSpeed, ctrl->pushDir);
-    }
-    // The move is recorded, replaced by the slide on slippery ground, and held while the ship mode
-    // has ended; the roll mode moves the player itself and the push is added to what it moved.
-    f32 scale = g_MoveWork.groundMoveScale;
-    math::Vec3 scaled(moveX * scale, 0.0f, moveZ * scale);
-    m_Player->updatePosHistory(frames, scaled);
-    player = m_Player;
-    f32 x = scaled.get_x();
-    f32 z = scaled.get_z();
-    u32 material = player->m_HitFootMaterials[0] - 0xb;
-    bool slippery = material < 0x39 && ((0x100000000008001ull >> material) & 1) != 0;
-    if ((slippery || collision::dbg::g_DebugFlag.m_SlideAlways) && !collision::dbg::g_DebugFlag.m_NoSlide) {
-        math::Vec3 slide = player->m_SlideVecPrev * frames;
-        moveX = slide.get_x();
-        moveZ = slide.get_z();
-        x = moveX;
-        z = moveZ;
-    }
-    if (x != 0.0f && z != 0.0f) {
-        player->m_StatusFlags &= ~STATUS_IDLE;
-        player = m_Player;
-    }
-    if (player->m_SystemCtrl->shipModeEnded) {
-        x = 0.0f;
-        z = 0.0f;
-    }
-    if (player->m_Pera->m_Type == chr::PERA_ROLL) {
-        m_Roll.move(player);
-        m_Roll.move(m_Player);
-        player = m_Player;
-        math::Vec3 moved = player->m_Position - startPos;
-        moveX = moved.get_x();
-        moveZ = moved.get_z();
-        if (!IsKoopaInWater(player) && ctrl->pushSpeed > 0.0f) {
+        if (ctrl->pushSpeed > 0.0f) {
             math::MoveDir(moveX, moveZ, (frames + frames) * ctrl->pushSpeed, ctrl->pushDir);
         }
-        x = moveX;
-        z = moveZ;
     }
-    f32 newX = startX + x;
-    f32 newZ = startZ + z;
+    // The move is recorded, replaced by the slide on slippery ground, and dropped while the ship mode
+    // has ended; the roll mode moves the player itself and the push is added to what it moved.
+    f32 scale = g_MoveWork.groundMoveScale;
+    moveX *= scale;
+    moveZ *= scale;
+    m_Player->updatePosHistory(frames, math::Vec3(moveX, 0.0f, moveZ));
+    u32 material = m_Player->m_HitFootMaterials[0] - 0xb;
+    bool slippery = material < 0x39 && ((0x100000000008001ull >> material) & 1) != 0;
+    bool onSlide = slippery || collision::dbg::g_DebugFlag.m_SlideAlways;
+    bool keep = onSlide && !collision::dbg::g_DebugFlag.m_NoSlide;
+    if (keep) {
+        math::Vec3 slide = m_Player->m_SlideVecPrev * frames;
+        moveX = slide.get_x();
+        moveZ = slide.get_z();
+    }
+    if (moveX != 0.0f && moveZ != 0.0f) {
+        m_Player->m_StatusFlags &= ~STATUS_IDLE;
+    }
+    f32 startX = startPos.get_x();
+    f32 startZ = startPos.get_z();
+    if (m_Player->m_SystemCtrl->shipModeEnded) {
+        moveX = 0.0f;
+        moveZ = 0.0f;
+    }
+    if (m_Player->m_Pera->m_Type == chr::PERA_ROLL) {
+        m_Roll.move(m_Player);
+        m_Roll.move(m_Player);
+        math::Vec3 moved = m_Player->m_Position - startPos;
+        moveX = moved.get_x();
+        moveZ = moved.get_z();
+        if (!IsKoopaInWater(m_Player) && ctrl->pushSpeed > 0.0f) {
+            math::MoveDir(moveX, moveZ, (frames + frames) * ctrl->pushSpeed, ctrl->pushDir);
+        }
+    }
+    f32 newX = startX + moveX;
+    f32 newZ = startZ + moveZ;
     if (!ctrl->moveHeld) {
         // The move is held to what the speed allows (more with a push).
         f32 dx = newX - startX;
@@ -1599,31 +1623,27 @@ void PlayerStateManager::updateStickMove() {
         }
         f32 limit = frames * speedMax;
         f32 rate = std::fmin(std::fmax(g_MoveWork.jumpPowerNow, 0.0f), 1.0f);
-        player = m_Player;
-        if (player->m_Pera->m_Type == chr::PERA_ROLL && std::strcmp(pouch::g_PouchData->mapName.c_str(), "eki_04") == 0) {
+        if (m_Player->m_Pera->m_Type == chr::PERA_ROLL && IsMapEki04()) {
             rate = 1.0f;
         }
         limit = limit * rate;
         if (dist > limit) {
-            newX = startX + dx * limit / dist;
-            newZ = startZ + dz * limit / dist;
+            dx = dx * limit / dist;
+            dz = dz * limit / dist;
+            newX = startX + dx;
+            newZ = startZ + dz;
         }
-    } else {
-        player = m_Player;
     }
-    // The outside power, but not along x in the slit mode of the paper mode game.
-    f32 stickScale = player->m_StickMoveScale;
-    f32 stepFrames = player->m_Owner->m_Clock->m_Frames * 0.5f;
-    f32 stepX = (newX - startX) * stickScale;
-    f32 stepZ = (newZ - startZ) * stickScale;
-    bool slitGame = player->m_MovePowerForPaperModeGame && player->m_Pera->m_Type == chr::PERA_SLIT;
-    stepX += stepFrames * (slitGame ? 0.0f : player->m_MovePower.get_x());
-    stepZ += stepFrames * (slitGame ? 0.0f : player->m_MovePower.get_z());
-    f32 posX = startX + stepX;
-    f32 posZ = startZ + stepZ;
-    player->m_Position.set_x(posX);
-    player = m_Player;
-    player->m_Position.set_z(posZ);
+    // The outside power, but not in the slit mode of the paper mode game.
+    moveX = (newX - startX) * m_Player->m_StickMoveScale;
+    moveZ = (newZ - startZ) * m_Player->m_StickMoveScale;
+    f32 stepFrames = m_Player->m_Owner->m_Clock->m_Frames * 0.5f;
+    moveX += stepFrames * m_Player->getMovePower().get_x();
+    moveZ += stepFrames * m_Player->getMovePower().get_z();
+    f32 posX = startX + moveX;
+    f32 posZ = startZ + moveZ;
+    m_Player->m_Position.set_x(posX);
+    m_Player->m_Position.set_z(posZ);
     if (frames > 0.0f) {
         ctrl->moveVec = math::Vec3(posX - startX, 0.0f, posZ - startZ) / frames;
     }
@@ -1637,16 +1657,15 @@ void PlayerStateManager::updateGroundMove() {
     if (collision::dbg::g_DebugFlag.m_NoPlayerHeight) {
         return;
     }
-    Player* player = m_Player;
-    SystemCtrl* ctrl = player->m_SystemCtrl.get();
+    SystemCtrl* ctrl = m_Player->m_SystemCtrl.get();
     // The mesh of relay group 7 the player stands on, if any.
     collision::hit::RelayPoint* relay = collision::hit::GetRelayTable().findKind(7, collision::hit::RELAY_PLACE_MESH);
-    math::Vec3 normal(0.0f, 0.0f, 0.0f);
+    math::Vec3 normal;
     if (relay != nullptr) {
-        if (const collision::result::ResultMeshHit* hit =
-                relay->m_Info->GetResult<collision::result::ResultMeshHit>()) {
-            normal = hit->normal;
-        }
+        const collision::result::ResultMeshHit* hit = relay->m_Info->GetResult<collision::result::ResultMeshHit>();
+        normal = hit != nullptr ? hit->normal : math::Vec3(0.0f, 0.0f, 0.0f);
+    } else {
+        normal = math::Vec3(0.0f, 0.0f, 0.0f);
     }
     f32 speed = m_Player->m_MoveSpeed;
     f32 frames = m_Player->m_Owner->m_Clock->m_Frames;
@@ -1657,66 +1676,76 @@ void PlayerStateManager::updateGroundMove() {
     f32 move = scale * speed;
     if (m_Player->m_SystemCtrl->onDownDokan && !m_Player->m_StopWait->isStop()) {
         // Held over a down pipe until its wait is over.
-        move = 0.0f;
-        if (ctrl->downDokanWait <= 0.0f) {
-            move = scale * speed * g_CollisionParam.m_DownDokanMoveScale;
+        if (!(ctrl->downDokanWait > 0.0f)) {
+            move *= collision::dbg::g_DebugFlag.m_DownDokanMoveScale;
+        } else {
+            move = 0.0f;
         }
     }
     f32 halfFrames = frames * 0.5f;
-    math::Vec3 vec = math::Vec3Static::Zero();
     f32 len = move * g_MoveWork.groundSpeedScale;
+    math::Vec3 vec = math::Vec3Static::Zero();
+    const math::Vec3& zero = math::Vec3Static::Zero();  // not used; main tests its guard a second time
     if (len > 0.0f) {
         len = halfFrames * len;
     }
     if (len > 0.0f) {
-        f32 dir = m_Player->m_Dir;
-        if (relay != nullptr && normal.get_y() != 0.0f) {
-            // Along the slope: the direction projected onto the mesh's plane.
-            math::MoveDir(vec, 1.0f, dir);
-            // FIXME: the first operand is the constant at 0x7100c372c0 (read as the up axis).
-            math::Vec3 side = math::Vec3(0.0f, 1.0f, 0.0f).Cross(vec);
-            vec = side.Cross(normal);
-            vec.Normalize();
-            vec = vec * len;
+        if (relay != nullptr) {
+            if (normal.get_y() != 0.0f) {
+                // Along the slope: the direction projected onto the mesh's plane.
+                math::MoveDir(vec, 1.0f, m_Player->m_Dir);
+                // FIXME: the first operand is the constant at 0x7100c372c0 (read as the up axis).
+                math::Vec3 side;
+                side = math::Vec3(0.0f, 1.0f, 0.0f).Cross(vec);
+                vec = side.Cross(normal);
+                const math::Vec3& none = math::Vec3Static::Zero();
+                if (!vec.Normalize()) {
+                    vec = none;
+                }
+                vec *= len;
+            } else {
+                math::MoveDir(vec, len, m_Player->m_Dir);
+            }
         } else {
-            math::MoveDir(vec, len, dir);
+            math::MoveDir(vec, len, m_Player->m_Dir);
         }
     }
     m_Player->updatePosHistory(halfFrames, vec);
-    player = m_Player;
+    Player* player = m_Player;
     // Slippery ground (the foot materials 11, 26 and 67) or the debug switch: the slide instead.
     u32 material = player->m_HitFootMaterials[0] - 0xb;
     bool slippery = material < 0x39 && ((0x100000000008001ull >> material) & 1) != 0;
-    if ((slippery || collision::dbg::g_DebugFlag.m_SlideAlways) && !collision::dbg::g_DebugFlag.m_NoSlide) {
-        math::Vec3 slide = player->m_SlideVecPrev * halfFrames;
-        vec = math::Vec3(slide.get_x(), vec.get_y(), slide.get_z());
+    bool slide = slippery || collision::dbg::g_DebugFlag.m_SlideAlways;
+    bool keep = slide && !collision::dbg::g_DebugFlag.m_NoSlide;
+    if (keep) {
+        math::Vec3 slideVec = player->m_SlideVecPrev * halfFrames;
+        vec = math::Vec3(slideVec.get_x(), vec.get_y(), slideVec.get_z());
     }
     if (player->m_Pera->m_Type == chr::PERA_ROLL) {
         m_Roll.move(player);
         m_Roll.move(m_Player);
-        player = m_Player;
         vec = math::Vec3Static::Zero();
+        player = m_Player;
     }
     if (player->m_DisableMoveX[0] && vec.get_x() > 0.0f) {
         vec.set_x(0.0f);
+        // FAKE: vec is read again for the second test, not carried over from the first (docs/FAKES.md).
+        FAKE_CLOBBER();
     }
-    if (vec.get_x() < 0.0f && player->m_DisableMoveX[1]) {
+    if (player->m_DisableMoveX[1] && vec.get_x() < 0.0f) {
         vec.set_x(0.0f);
     }
     f32 stickScale = player->m_StickMoveScale;
     f32 stepFrames = player->m_Owner->m_Clock->m_Frames * 0.5f;
-    f32 x = vec.get_x() * stickScale;
-    f32 z = vec.get_z() * stickScale;
-    // The outside power, but not along x in the slit mode of the paper mode game.
-    bool slitGame = player->m_MovePowerForPaperModeGame && player->m_Pera->m_Type == chr::PERA_SLIT;
-    x += stepFrames * (slitGame ? 0.0f : player->m_MovePower.get_x());
-    z += stepFrames * (slitGame ? 0.0f : player->m_MovePower.get_z());
-    vec = math::Vec3(x, vec.get_y(), z);
+    vec.set_x(vec.get_x() * stickScale);
+    vec.set_z(vec.get_z() * stickScale);
+    vec.set_x(vec.get_x() + stepFrames * player->getMovePower().get_x());
+    vec.set_z(vec.get_z() + stepFrames * player->getMovePower().get_z());
     if (g_MoveWork.groundMoveLimit < 1.0f) {
         f32 limit = stepFrames * player->getRunSpeed() * g_MoveWork.groundMoveLimit;
         if (vec.Length() > limit) {
             vec.Normalize();
-            vec = vec * limit;
+            vec *= limit;
         }
     }
     player = m_Player;

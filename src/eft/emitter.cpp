@@ -861,17 +861,7 @@ static bool IsEmitterLightShown(const Emitter* emitter) {
     return !g_Manager->m_IsHidden && emitter->m_IsFinished;
 }
 
-// A copy of the emitter's light `id`, or an empty light.
-static inline EmitterLight FindLight(const Emitter* emitter, u64 id) {
-    for (const EmitterLight& entry : emitter->m_Lights) {
-        if (entry.m_Id == id) {
-            return entry;
-        }
-    }
-    return EmitterLight();
-}
-
-// 0x7100928f80
+// 0x7100929970
 // Every frame, keeps the point light of an effect's emitter (made the first time, id 1) at the
 // emitter: its position is the emitter's, its radii follow the emitter's x scale (flag bit 0), its
 // brightness the emitter's fade values (bit 2), and it is shown with the emitter.
@@ -888,6 +878,11 @@ void OnEmitterPostCalcPointLight(nn::vfx::EmitterPostCalcArg& arg) {
     if (!light.m_PointLight.isValid()) {
         std::string name = MakeEmitterLightName(emitter);
         light = AddPointLight(emitter, param, name);
+        if (!light.m_PointLight.isValid()) {
+            return;
+        }
+        // FAKE (docs/FAKES.md): a self-copy of the handle, which main has here.
+        light.m_PointLight = light.m_PointLight;
     }
     nn::util::Vector3fType position;
     position._v = arg.pEmitter->m_WorldPosition;
@@ -999,9 +994,7 @@ bool OnParticleCalcPointLight(nn::vfx::ParticleCalcArg& arg) {
         return true;
     }
     u64 id = reinterpret_cast<u64>(arg.pUserData);
-    auto it = std::find_if(emitter->m_Lights.begin(), emitter->m_Lights.end(),
-                           [id](const EmitterLight& entry) { return entry.m_Id == id; });
-    EmitterLight light = it != emitter->m_Lights.end() ? *it : EmitterLight();
+    EmitterLight light = FindLight(emitter, id);
     if (!light.m_PointLight.isValid()) {
         return true;
     }
@@ -1184,44 +1177,38 @@ static bool OnCustomShaderRenderStateSet(nn::vfx::RenderStateSetArg& arg) {
 
 // What eft::Manager::initialize registers with the vfx system: first the shaders of the draw paths
 // (custom shaders 2 to 7) and the custom field (custom shader 8)...
-void SetUpDrawPathCallbacks(nn::vfx::System* system) {
-    using nn::vfx::CallbackSet;
-    CallbackSet customField;
-    customField.m_RenderStateSetOrCustomField = reinterpret_cast<void*>(OnCustomShaderRenderStateSet);
-    system->SetCallback(nn::vfx::CallbackId_CustomShader8, customField);
-    CallbackSet drawPath;
-    drawPath.m_RenderStateSetOrCustomField = reinterpret_cast<void*>(OnDrawPathRenderStateSet);
-    system->SetCallback(nn::vfx::CallbackId_CustomShader2, drawPath);
-    system->SetCallback(nn::vfx::CallbackId_CustomShader3, drawPath);
-    system->SetCallback(nn::vfx::CallbackId_CustomShader4, drawPath);
-    system->SetCallback(nn::vfx::CallbackId_CustomShader5, drawPath);
-    system->SetCallback(nn::vfx::CallbackId_CustomShader6, drawPath);
-    system->SetCallback(nn::vfx::CallbackId_CustomShader7, drawPath);
+void SetUpDrawPathCallbacks(nn::vfx::System& system) {
+    nn::vfx::CallbackSet callbacks;
+    callbacks.m_RenderStateSetOrCustomField = reinterpret_cast<void*>(OnDrawPathRenderStateSet);
+    system.SetCallback(nn::vfx::CallbackId_CustomShader2, callbacks);
+    system.SetCallback(nn::vfx::CallbackId_CustomShader3, callbacks);
+    system.SetCallback(nn::vfx::CallbackId_CustomShader4, callbacks);
+    system.SetCallback(nn::vfx::CallbackId_CustomShader5, callbacks);
+    system.SetCallback(nn::vfx::CallbackId_CustomShader6, callbacks);
+    system.SetCallback(nn::vfx::CallbackId_CustomShader7, callbacks);
+    callbacks.m_RenderStateSetOrCustomField = reinterpret_cast<void*>(OnCustomShaderRenderStateSet);
+    system.SetCallback(nn::vfx::CallbackId_CustomShader8, callbacks);
 }
 
 // ...then a light for each emitter (custom actions 1 and 2) or particle (3 and 4; 3 and 4 follow
 // the particle).
-void SetUpLightCallbacks(nn::vfx::System* system) {
-    using nn::vfx::CallbackSet;
-    CallbackSet pointLightEmitter;
-    pointLightEmitter.m_EmitterPostCalc = OnEmitterPostCalcPointLight;
-    system->SetCallback(nn::vfx::CallbackId_CustomAction1, pointLightEmitter);
-    CallbackSet spotLightEmitter;
-    spotLightEmitter.m_EmitterPostCalc = OnEmitterPostCalcSpotLight;
-    system->SetCallback(nn::vfx::CallbackId_CustomAction2, spotLightEmitter);
-    CallbackSet noLight;
-    noLight.m_ParticleEmit = OnParticleEmitNone;
-    system->SetCallback(nn::vfx::CallbackId_CustomAction3, noLight);
-    CallbackSet pointLightParticle;
-    pointLightParticle.m_ParticleEmit = OnParticleEmitPointLight;
-    pointLightParticle.m_ParticleRemove = OnParticleRemoveLight;
-    pointLightParticle.m_ParticleCalc = OnParticleCalcPointLight;
-    system->SetCallback(nn::vfx::CallbackId_CustomAction4, pointLightParticle);
-    CallbackSet spotLightParticle;
-    spotLightParticle.m_ParticleEmit = OnParticleEmitSpotLight;
-    spotLightParticle.m_ParticleRemove = OnParticleRemoveLight;
-    spotLightParticle.m_ParticleCalc = OnParticleCalcSpotLight;
-    system->SetCallback(nn::vfx::CallbackId_CustomAction5, spotLightParticle);
+void SetUpLightCallbacks(nn::vfx::System& system) {
+    nn::vfx::CallbackSet callbacks;
+    callbacks.m_EmitterPostCalc = OnEmitterPostCalcPointLight;
+    system.SetCallback(nn::vfx::CallbackId_CustomAction1, callbacks);
+    callbacks.m_EmitterPostCalc = OnEmitterPostCalcSpotLight;
+    system.SetCallback(nn::vfx::CallbackId_CustomAction2, callbacks);
+    callbacks.m_EmitterPostCalc = nullptr;
+    callbacks.m_ParticleEmit = OnParticleEmitNone;
+    system.SetCallback(nn::vfx::CallbackId_CustomAction3, callbacks);
+    callbacks.m_ParticleEmit = OnParticleEmitPointLight;
+    callbacks.m_ParticleRemove = OnParticleRemoveLight;
+    callbacks.m_ParticleCalc = OnParticleCalcPointLight;
+    system.SetCallback(nn::vfx::CallbackId_CustomAction4, callbacks);
+    callbacks.m_ParticleEmit = OnParticleEmitSpotLight;
+    callbacks.m_ParticleRemove = OnParticleRemoveLight;
+    callbacks.m_ParticleCalc = OnParticleCalcSpotLight;
+    system.SetCallback(nn::vfx::CallbackId_CustomAction5, callbacks);
 }
 
 // 0x710092e138

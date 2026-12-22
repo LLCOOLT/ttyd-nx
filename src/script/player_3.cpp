@@ -365,13 +365,9 @@ __attribute__((always_inline)) static inline void ChangeMotionInline(wld::chr::C
 static void ToNormalModeImmediateEx(bool noPartyHello) {
     Player* mario = GetMario();
     wld::fld::party::Party* party = wld::fld::party::g_Manager->m_Following;
-    s32 type = mario->m_Pera->m_Type;
-    if (type == wld::chr::PERA_SLIT ||
-        (mario->m_StateManager->m_Current != nullptr &&
-         (mario->m_StateManager->m_Current->m_Id & ~1) == STATE_SLIT_MODE_START)) {
-        State* current = mario->getStateManager()->m_Current;
-        if (current != nullptr && (current->m_Id & ~1) == STATE_SLIT_MODE_START) {
-            mario->getStateManager()->change(STATE_STAY);
+    if (mario->isPeraType(wld::chr::PERA_SLIT) || mario->getStateManager()->isSlitModeChange()) {
+        if (mario->isState(STATE_SLIT_MODE_START) || mario->isState(STATE_SLIT_MODE_END)) {
+            mario->m_StateManager->change(STATE_STAY);
         }
         mario->getStateManager()->endSlitModeImmediate();
         if (party != nullptr && (party->m_StyleFlags & wld::chr::STYLE_SLIT_MODE)) {
@@ -382,40 +378,25 @@ static void ToNormalModeImmediateEx(bool noPartyHello) {
                 party->m_Pera->update();
             }
         }
-    } else {
-    PlayerStateManager* manager = mario->getStateManager();
-    State* current = manager->m_Current;
-    if (current == nullptr) {
-        if (type == wld::chr::PERA_ROLL) {
-            manager->endRollModeImmediate();
-        } else if (type == wld::chr::PERA_SHIP) {
-            manager->endShipModeImmediate();
-        } else if (mario->isBarrelLift() && party != nullptr) {
-            party->forceCancelAction();
+    } else if (mario->isRollModeAll()) {
+        if (mario->isState(STATE_ROLL_MODE_START) || mario->isState(STATE_ROLL_MODE_END)) {
+            mario->m_StateManager->change(STATE_STAY);
         }
-    } else if (type == wld::chr::PERA_ROLL || (current->m_Id & ~1) == STATE_ROLL_MODE_START) {
-        if ((current->m_Id & ~1) == STATE_ROLL_MODE_START) {
-            manager->change(STATE_STAY);
-        }
-        manager->endRollModeImmediate();
-    } else if (current->m_Id == STATE_PLANE_MODE) {
+        mario->getStateManager()->endRollModeImmediate();
+    } else if (mario->isPlaneMode()) {
         mario->m_SystemCtrl->immediateEnd = true;
-        manager->change(STATE_STAY);
-        manager->endPlaneModeImmediate();
-    } else if (type == wld::chr::PERA_SHIP) {
-        manager->endShipModeImmediate();
-    } else if (current->m_Id == STATE_JABARA_GRAB ||
-               (current->m_Id == STATE_STYLE_CHANGE &&
-                static_cast<StyleChangeState*>(current)->getNextId() == STATE_JABARA_GRAB) ||
-               (current->m_Id == STATE_STOP && mario->isPrevState(STATE_JABARA_GRAB))) {
-        manager->endJabaraGrabImmediate();
-    } else if (current->m_Id == STATE_KAITEN_HAMMER_SWING || current->m_Id == STATE_KAITEN_HAMMER_START) {
-        manager->endHammerKaitenImmediate();
-    } else if (current->m_Id == STATE_JABARA_JUMP) {
-        manager->endJabaraJumpImmediate();
+        mario->m_StateManager->change(STATE_STAY);
+        mario->getStateManager()->endPlaneModeImmediate();
+    } else if (mario->isPeraType(wld::chr::PERA_SHIP)) {
+        mario->getStateManager()->endShipModeImmediate();
+    } else if (mario->isJabaraGrabAll()) {
+        mario->getStateManager()->endJabaraGrabImmediate();
+    } else if (mario->getStateManager()->isHammerKaiten()) {
+        mario->getStateManager()->endHammerKaitenImmediate();
+    } else if (mario->getStateManager()->isJabaraJump()) {
+        mario->getStateManager()->endJabaraJumpImmediate();
     } else if (mario->isBarrelLift() && party != nullptr) {
         party->forceCancelAction();
-    }
     }
     mario->m_SystemCtrl->immediateEnd = false;
     if (!noPartyHello && mario->m_SystemCtrl->shipModeEnded) {

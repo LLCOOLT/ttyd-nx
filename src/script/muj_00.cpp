@@ -813,7 +813,11 @@ static inline bool FindShipCell(wld::fld::mobj::Mobj* ship, const char* name, mu
     s32 bone = locators->findBoneIndex(name);
     if (bone >= 0 && bone < locators->m_Skeleton->GetBoneCount() &&
         locators->m_Skeleton->GetWorldMtxArray() != nullptr) {
-        cell->mtx = *reinterpret_cast<const math::Mtx43*>(&locators->m_Skeleton->GetWorldMtxArray()[bone]);
+        const nn::util::MatrixRowMajor4x3fType& m = locators->m_Skeleton->GetWorldMtxArray()[bone];
+        cell->mtx._m.val[0] = m._m.val[0];
+        cell->mtx._m.val[1] = m._m.val[1];
+        cell->mtx._m.val[2] = m._m.val[2];
+        cell->mtx._m.val[3] = m._m.val[3];
         return true;
     }
     return false;
@@ -851,19 +855,102 @@ void muj_00::CollectShipCells(wld::fld::mobj::MobjHandle ship, s32 kind, std::ve
     }
 }
 
+// The table the field's octant arctangent scales by (0x7100d18094).
+extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
+
+// The angle (0 to 360 degrees) of the direction (dx, dz), by the field's octant approximation.
+// FAKE: the `goto`s put the arm for dx >= 0 (dz >= 0 in the second half) between the rounding of the
+// table index and its use, so the two stay separate blocks until registers are given out.
+static inline f32 GetAngleXZ(f32 dx, f32 dz) {
+    f32 ax = __builtin_fabsf(dx);
+    f32 az = __builtin_fabsf(dz);
+    f32 angle;
+    f32 base;
+    f32 t;
+    s32 index;
+    if (ax > az) {
+        angle = (az / ax) * 45.0f;
+        t = angle + angle;
+        if (t >= 0.0f) {
+            index = static_cast<s32>(t + 0.5f);
+            goto scale_across;
+        }
+        index = -static_cast<s32>(0.5f - t);
+        goto scale_across;
+    right:
+        base = 90.0f;
+        if (dz >= 0.0f) {
+            return angle + base;
+        }
+        return base - angle;
+    scale_across:
+        angle *= g_AtanOctantTable[index];
+        if (dx >= 0.0f) {
+            goto right;
+        }
+        base = 270.0f;
+        if (dz >= 0.0f) {
+            return base - angle;
+        }
+        return angle + base;
+    }
+    if (dz == 0.0f) {
+        return 0.0f;
+    }
+    angle = (ax / az) * 45.0f;
+    t = angle + angle;
+    if (t >= 0.0f) {
+        index = static_cast<s32>(t + 0.5f);
+        goto scale_along;
+    }
+    index = -static_cast<s32>(0.5f - t);
+    goto scale_along;
+back:
+    base = 180.0f;
+    if (dx >= 0.0f) {
+        return base - angle;
+    }
+    return angle + base;
+scale_along:
+    angle *= g_AtanOctantTable[index];
+    if (dz >= 0.0f) {
+        goto back;
+    }
+    if (dx >= 0.0f) {
+        return angle;
+    }
+    return 360.0f - angle;
+}
+
+// The index in the cells of the first (or, with `third`, the third) corner of the triangle `cell` of the
+// ship `grid`.
+static inline s32 GetCellCorner(const muj_00::ShipGrid& grid, s32 cell, bool third) {
+    s32 c = (cell >> 1) & 0x3f;
+    s32 side = cell & 1;
+    s32 colsMinus1 = grid.columns - 1;
+    s32 stride = colsMinus1 * (grid.layers - 1);
+    s32 row = c / stride;
+    s32 rem = c % stride;
+    s32 layer = rem / colsMinus1;
+    s32 col = rem % colsMinus1;
+    s32 base = (row * grid.layers + layer) * grid.columns;
+    if (third) {
+        return base + col + grid.columns + 1;
+    }
+    return base + col + (side ? 2 : 1);
+}
+
 // Where the crowd NPC of the array values `u`, `v`, `h` and `cell` stands (`pos`), facing
 // (`dir`) and how far it has come (`rate`); with the ships of `cells` and `others` by the action
 // mode (g_ActionMode). Returns the cell it stands in, or -1.
 // 0x7100a40d80
-static inline f32 GetAngleXZ(f32 dx, f32 dz);
-
 s32 muj_00::GetCrowdPos(f32 u, f32 v, f32 h, s32 cell, std::vector<ShipCell>* cells, std::vector<ShipCell>* others,
                         math::Vec3* pos, f32* dir, f32* rate) {
     if (cell < 0 || u < 0.0f || v < 0.0f || h < 0.0f) {
         *rate = 0.0f;
-        if (cell < 0) {
+        if (cell >= 0) {
             *dir = -90.0f;
-            *pos = math::Vec3(0.0f, 0.0f, 0.0f);
+            *pos = math::Vec3(0.0f, -1000.0f, 0.0f);
             return 0;
         }
         if (g_ActionMode != 3) {
@@ -875,10 +962,10 @@ s32 muj_00::GetCrowdPos(f32 u, f32 v, f32 h, s32 cell, std::vector<ShipCell>* ce
                 delta = (*others)[0].mtx.Transform(math::Vec3(0.0f, 0.0f, 0.0f)) -
                         (*cells)[0].mtx.Transform(math::Vec3(0.0f, 0.0f, 0.0f));
             }
-            if (delta.get_x() == 0.0f && delta.get_z() == 0.0f) {
-                *dir = -90.0f;
+            if (!(delta.XZ_LengthSquared() <= 0.0f)) {
+                *dir = GetAngleXZ(delta.get_x(), delta.get_z());
             } else {
-                *dir = GetAngleXZ(delta.get_x(), delta.get_z()) - 90.0f;
+                *dir = -90.0f;
             }
         }
         *pos = (*cells)[0].mtx.Transform(math::Vec3(u, v, h));
@@ -886,47 +973,50 @@ s32 muj_00::GetCrowdPos(f32 u, f32 v, f32 h, s32 cell, std::vector<ShipCell>* ce
     }
 
     const ShipGrid& grid = g_ShipGrids[(cell & 0x80) ? 3 : 2];
-    s32 c = (cell >> 1) & 0x3f;
-    s32 side = cell & 1;
-    s32 colsMinus1 = grid.columns - 1;
-    s32 stride = colsMinus1 * (grid.layers - 1);
-    s32 row = c / stride;
-    s32 rem = c % stride;
-    s32 layer = rem / colsMinus1;
-    s32 col = rem % colsMinus1;
-    s32 base = (row * grid.layers + layer) * grid.columns + col;
-    s32 idx0 = base + (side ? 2 : 1);
-    s32 idx1 = base + (side ? grid.columns + 2 : 2);
-    s32 idx2 = base + grid.columns + 1;
-
-    math::Vec3 p0 = (*cells)[idx0].mtx.Transform(math::Vec3::Zero());
-    math::Vec3 p1 = (*cells)[idx1].mtx.Transform(math::Vec3::Zero());
-    math::Vec3 p2 = (*cells)[idx2].mtx.Transform(math::Vec3::Zero());
+    math::Vec3 p0, p1, p2;
+    s32 idx0 = GetCellCorner(grid, cell, false);
+    const math::Vec3& zero0 = math::Vec3::Zero();
+    p0 = (*cells)[idx0].mtx.Transform(zero0);
+    // Worked out in place: the grid's columns and layers are read one after the other here, not both
+    // up front as for the other two corners.
+    s32 idx1;
+    {
+        s32 c = (cell >> 1) & 0x3f;
+        s32 colsMinus1 = grid.columns - 1;
+        s32 stride = colsMinus1 * (grid.layers - 1);
+        s32 row = c / stride;
+        s32 rem = c % stride;
+        s32 layer = rem / colsMinus1;
+        s32 col = rem % colsMinus1;
+        idx1 = (row * grid.layers + layer) * grid.columns + col + ((cell & 1) ? grid.columns + 2 : 2);
+    }
+    const math::Vec3& zero1 = math::Vec3::Zero();
+    p1 = (*cells)[idx1].mtx.Transform(zero1);
+    s32 idx2 = GetCellCorner(grid, cell, true);
+    const math::Vec3& zero2 = math::Vec3::Zero();
+    math::Mtx43 third = (*cells)[idx2].mtx;
+    p2 = third.Transform(zero2);
     math::Vec3 normal = (p1 - p0).Cross(p2 - p0);
     normal.Normalize();
 
+    math::Mtx43 combined = (*cells)[idx0].mtx * u + (*cells)[idx1].mtx * v + third * h;
+
     f32 xzLen = normal.XZ_Length();
     if (!(xzLen <= 0.0f) || normal.get_y() != 0.0f) {
-        *rate = GetAngleXZ(normal.get_y(), xzLen) - 90.0f;
+        *rate = GetAngleXZ(xzLen, -normal.get_y()) - 90.0f;
     } else {
         *rate = -90.0f;
     }
     if (!(normal.XZ_LengthSquared() <= 0.0f)) {
-        *dir = GetAngleXZ(normal.get_x(), normal.get_z()) - 90.0f;
+        *dir = GetAngleXZ(normal.get_x(), normal.get_z());
     } else {
         *dir = -90.0f;
     }
 
-    math::Mtx43 combined;
-    combined._m.val[0] = (*cells)[idx0].mtx._m.val[0] * u + (*cells)[idx1].mtx._m.val[0] * v +
-                         (*cells)[idx2].mtx._m.val[0] * h;
-    combined._m.val[1] = (*cells)[idx0].mtx._m.val[1] * u + (*cells)[idx1].mtx._m.val[1] * v +
-                         (*cells)[idx2].mtx._m.val[1] * h;
-    combined._m.val[2] = (*cells)[idx0].mtx._m.val[2] * u + (*cells)[idx1].mtx._m.val[2] * v +
-                         (*cells)[idx2].mtx._m.val[2] * h;
-    combined._m.val[3] = (*cells)[idx0].mtx._m.val[3] * u + (*cells)[idx1].mtx._m.val[3] * v +
-                         (*cells)[idx2].mtx._m.val[3] * h;
-    *pos = combined.Transform(math::Vec3::Zero()) + normal * 0.8f;
+    // FAKE: the normal is copied by assignment, which clears its fourth lane again.
+    math::Vec3 offset;
+    offset = normal;
+    *pos = combined.Transform(math::Vec3::Zero()) + offset * 0.8f;
     return 3;
 }
 
@@ -1036,52 +1126,6 @@ static inline bool IsInCameraWay(const math::Vec3& pos) {
     return offset.LengthSquared() <= muj_00::g_AvoidRadius * muj_00::g_AvoidRadius;
 }
 
-// The table the field's octant arctangent scales by (0x7100d18094).
-extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
-
-// The angle (0 to 360 degrees) of the direction (dx, dz), by the field's octant approximation.
-static inline f32 GetAngleXZ(f32 dx, f32 dz) {
-    f32 ax = __builtin_fabsf(dx);
-    f32 az = __builtin_fabsf(dz);
-    f32 angle;
-    f32 base;
-    if (ax > az) {
-        angle = (az / ax) * 45.0f;
-        f32 t = angle + angle;
-        s32 index = t >= 0.0f ? static_cast<s32>(t + 0.5f) : -static_cast<s32>(0.5f - t);
-        angle *= g_AtanOctantTable[index];
-        if (dx >= 0.0f) {
-            base = 90.0f;
-            if (dz < 0.0f) {
-                return base - angle;
-            }
-            return angle + base;
-        }
-        base = 270.0f;
-        if (dz < 0.0f) {
-            return angle + base;
-        }
-        return base - angle;
-    }
-    if (dz == 0.0f) {
-        return 0.0f;
-    }
-    angle = (ax / az) * 45.0f;
-    f32 t = angle + angle;
-    s32 index = t >= 0.0f ? static_cast<s32>(t + 0.5f) : -static_cast<s32>(0.5f - t);
-    angle *= g_AtanOctantTable[index];
-    if (dz < 0.0f) {
-        if (dx >= 0.0f) {
-            return angle;
-        }
-        return 360.0f - angle;
-    }
-    base = 180.0f;
-    if (dx < 0.0f) {
-        return angle + base;
-    }
-    return base - angle;
-}
 
 // Sets the hurt flag of `tobi` once it has been at it 72 frames.
 static inline void UpdateHurt(muj_00::TobiWork* tobi) {

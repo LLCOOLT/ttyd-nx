@@ -599,7 +599,7 @@ public:
     // Plays the set's own voice, at the set's position or not, and stops it (0x710008c7ac,
     // 0x710008c824, 0x710008c8b0); whether it still plays (0x710008c90c).
     void PlayVoice(const char* name, f32 fade);
-    void PlayVoicePos(const char* name, f32 fade, const fnd::Vec3& pos);
+    void PlayVoicePos(const char* name, const fnd::Vec3& pos, f32 fade);
     void StopVoice(f32 fade);
     bool IsVoiceValid() const;
     // Group `index`, and its owner (0x710008c914, 0x710008c924, 0x710008c930).

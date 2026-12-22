@@ -18,23 +18,15 @@ namespace fs {
 
 namespace {
 
-// The light types a light animation names.
-const s32 LIGHT_TYPE_NONE = 0;
-
 f32 Clamp01(f32 value) {
-    if (value <= 0.0f) {
-        value = 0.0f;
-    }
-    if (value > 1.0f) {
-        value = 1.0f;
-    }
-    return value;
+    value = value < 0.0f ? 0.0f : value;
+    return value > 1.0f ? 1.0f : value;
 }
 
 // The user data `name` of `anim` as one integer, or `fallback` without one.
 s32 FindIntUserData(const nn::g3d::ResLightAnim* anim, const char* name, s32 fallback) {
     const nn::g3d::ResUserData* data = anim->FindUserData(name);
-    if (data == nullptr || data->GetType() != nn::g3d::ResUserData::Type_Int || data->GetCount() < 1) {
+    if (data == nullptr || data->GetType() != nn::g3d::ResUserData::Type_Int) {
         return fallback;
     }
     return data->GetInt()[0];
@@ -84,129 +76,81 @@ void LightResFile::_setupTask() {
                     continue;
                 }
                 s32 count = params->GetCount();
-                const f32* p = params->GetFloat();
                 nn::g3d::LightAnimResult result = {};
                 anim->Initialize(&result);
 
                 Light light;
                 gfx::LightInfo& info = light.m_Info;
-                s32 type = LIGHT_TYPE_NONE;
-                f32 intensity = 1.0f;
-                f32 innerRadius = 1.0f;
-                f32 outerRadius = 5.0f;
-                f32 outerCone = 80.0f;
-                f32 innerCone = 20.0f;
-                bool castShadow = false;
-                s32 usesMatrix = 0;
-                s32 param5Tenths = 0;
-                bool scalesWithProbes = true;
-                s32 paramD8 = 0;
-                bool diffuseOff = false;
-                bool paramD6 = false;
-                f32 shaderParam0 = 1.0f;
-                f32 shaderParam1 = 1.0f;
-                bool appliesBackSurface = true;
+                info.m_Color = {nn::util::neon::VectorSet(Clamp01(result.color[0][0]), Clamp01(result.color[0][1]),
+                                                          Clamp01(result.color[0][2]), 0.0f)};
+                info.m_AnimIntensity = Clamp01(result.pos[0]);
                 if (strcmp(anim->GetLightType(), "point") == 0) {
-                    type = gfx::LightInfo::TYPE_POINT;
-                    intensity = p[0];
-                    innerRadius = p[1];
-                    outerRadius = p[2];
+                    const f32* p = params->GetFloat();
+                    info.m_Type = gfx::LightInfo::TYPE_POINT;
+                    info.m_Intensity = p[0];
+                    info.m_InnerRadius = p[1];
+                    info.m_OuterRadius = p[2];
                     if (count >= 4) {
-                        castShadow = static_cast<s32>(p[3]) != 0;
+                        info.m_CastShadow = info.m_DefaultCastShadow = static_cast<s32>(p[3]) != 0;
                     }
                     if (count >= 6) {
-                        usesMatrix = static_cast<s32>(p[4]);
-                        param5Tenths = static_cast<s32>(p[5] * 10.0f);
+                        info.m_UsesMatrix = static_cast<s32>(p[4]);
+                        info.m_Param5Tenths = static_cast<s32>(p[5] * 10.0f);
                     }
                     if (count >= 7) {
-                        scalesWithProbes = static_cast<s32>(p[6]) > 0;
+                        info.m_ScalesWithProbes = static_cast<s32>(p[6]) > 0;
                     }
                     if (count >= 8) {
-                        paramD8 = static_cast<s32>(p[7]);
+                        info.m_ParamD8 = static_cast<s32>(p[7]);
                     }
                     if (count >= 9) {
-                        diffuseOff = static_cast<s32>(p[8]) != 0;
+                        info.m_DiffuseOff = static_cast<s32>(p[8]) != 0;
                     }
                     if (count >= 10) {
-                        paramD6 = static_cast<s32>(p[9]) != 0;
+                        info.m_ParamD6 = static_cast<s32>(p[9]) != 0;
                     }
                     if (count >= 11) {
-                        shaderParam0 = p[10];
-                    }
-                    if (count >= 12) {
-                        shaderParam1 = p[11];
+                        info.m_ShaderParams[0] = p[10];
+                        if (count >= 12) {
+                            info.m_ShaderParams[1] = p[11];
+                        }
                     }
                     if (count >= 13) {
-                        appliesBackSurface = p[12] == 0.0f;
+                        info.m_ApplyBackSurface = p[12] == 0.0f;
                     }
                 } else if (strcmp(anim->GetLightType(), "spot") == 0) {
-                    type = gfx::LightInfo::TYPE_SPOT;
-                    intensity = p[0];
-                    innerCone = p[1];
-                    outerCone = p[2];
-                    innerRadius = p[3];
-                    outerRadius = p[4];
+                    const f32* p = params->GetFloat();
+                    info.m_Type = gfx::LightInfo::TYPE_SPOT;
+                    info.m_Intensity = p[0];
+                    info.m_InnerConeAngle = p[1];
+                    info.m_OuterConeAngle = p[2];
+                    info.m_InnerRadius = p[3];
+                    info.m_OuterRadius = p[4];
                     if (count >= 6) {
-                        castShadow = static_cast<s32>(p[5]) != 0;
+                        info.m_CastShadow = info.m_DefaultCastShadow = static_cast<s32>(p[5]) != 0;
                     }
                     if (count >= 7) {
-                        diffuseOff = static_cast<s32>(p[6]) != 0;
+                        info.m_DiffuseOff = static_cast<s32>(p[6]) != 0;
                     }
                     if (count >= 8) {
-                        scalesWithProbes = static_cast<s32>(p[7]) > 0;
+                        info.m_ScalesWithProbes = static_cast<s32>(p[7]) > 0;
                     }
                     if (count >= 9) {
-                        paramD6 = static_cast<s32>(p[8]) != 0;
+                        info.m_ParamD6 = static_cast<s32>(p[8]) != 0;
                     }
                     if (count >= 10) {
-                        shaderParam0 = p[9];
+                        info.m_ShaderParams[0] = p[9];
                     }
                     if (count >= 11) {
-                        shaderParam1 = p[10];
+                        info.m_ShaderParams[1] = p[10];
                     }
                     if (count >= 12) {
-                        appliesBackSurface = p[11] == 0.0f;
+                        info.m_ApplyBackSurface = p[11] == 0.0f;
                     }
                 }
 
                 light.m_NameHash = crc32(0, anim->GetName(), strlen(anim->GetName()));
-                info.m_Type = type;
-                info.m_Direction = {nn::util::neon::VectorSet(0.0f, -1.0f, 0.0f, 0.0f)};
-                info.m_Color = {nn::util::neon::VectorSet(Clamp01(result.color[0][0]), Clamp01(result.color[0][1]),
-                                                    Clamp01(result.color[0][2]), 0.0f)};
-                info.m_Position = {nn::util::neon::VectorZero()};
-                info.m_OuterConeAngle = outerCone;
-                info.m_InnerConeAngle = innerCone;
-                info.m_OuterRadius = outerRadius;
-                info.m_InnerRadius = innerRadius;
-                info.m_Visible = true;
-                info.m_Azimuth = 0.0f;
-                info.m_Altitude = 90.0f;
-                info.m_AnimIntensity = Clamp01(result.pos[0]);
-                info.m_IntensitySubMul = 1.0f;
-                info.m_Intensity = intensity;
-                info.m_ShaderParams[0] = shaderParam0;
-                info.m_ShaderParams[1] = shaderParam1;
-                info.m_RadiusScale = false;
-                info.m_RadiusScaleFactor = 1.0f;
-                info.m_Matrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
-                info.m_BoneIndex = -1;
-                info.m_UsesMatrix = usesMatrix;
-                info.m_Param5Tenths = param5Tenths;
-                info.m_CastShadow = castShadow;
-                info.m_DefaultCastShadow = castShadow;
-                info.m_ScaleWithoutProbes = false;
-                info.m_ModelControlled = true;
-                info.pad_d0 = false;
-                info.m_Animated = true;
-                info.m_ScalesWithProbes = scalesWithProbes;
-                info.m_ApplyBackSurface = appliesBackSurface;
-                info.m_BackFlag = false;
-                info.m_DiffuseOff = diffuseOff;
-                info.m_ParamD6 = paramD6;
-                info.m_ParamD8 = paramD8;
-                memset(info.m_Name, 0, sizeof(info.m_Name));
-                m_Lights.push_back(light);
+                m_Lights.push_back(std::move(light));
             }
         }
 
@@ -216,21 +160,20 @@ void LightResFile::_setupTask() {
             const nn::g3d::ResSceneAnim* anim = nn::g3d::ResFile::ResCast(getData())->GetSceneAnim(i);
             const char* name = anim->GetName();
             m_LightIndices.emplace(crc32(0, name, strlen(name)), i);
-            std::vector<s32>& enables = m_IndexTables[i];
-            enables.resize(anim->GetLightAnimCount());
+            m_IndexTables[i].resize(anim->GetLightAnimCount());
             for (s32 j = 0; j < anim->GetLightAnimCount(); j++) {
-                enables[j] = FindIntUserData(anim->GetLightAnim(j), "Enable", 1);
+                m_IndexTables[i][j] = FindIntUserData(anim->GetLightAnim(j), "Enable", 1);
             }
         }
 
         m_ExternalData = nullptr;
         m_ExternalFile = nullptr;
         if (nn::g3d::ResFile::ResCast(getData())->GetExternalFileCount() != 0) {
-            nn::g3d::ResFile::ExternalFile* file = nn::g3d::ResFile::ResCast(getData())->GetExternalFile(0);
-            m_ExternalFile = file->data;
+            u8* data = nn::g3d::ResFile::ResCast(getData())->GetExternalFile(0)->data;
+            m_ExternalFile = data;
             // The data follows an 8-byte header whose second word is its count.
-            if (reinterpret_cast<const u32*>(file->data)[1] != 0) {
-                m_ExternalData = file->data + 8;
+            if (reinterpret_cast<const u32*>(data)[1] != 0) {
+                m_ExternalData = data + 8;
             }
         }
     }

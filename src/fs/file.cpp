@@ -51,9 +51,15 @@ void File::_loadingTask() {
         goto done;
     }
     {
-        if (ExistsZst(m_Path.m_Path)) {
-            strcat(m_Path.m_Path, ".zst");
-            onFlag(FLAG_COMPRESSED);
+        nn::fs::FileHandle handle;
+        {
+            nn::fs::DirectoryEntryType type;
+            char zstPath[FilePath::LENGTH + 4];
+            MakeZstPath(zstPath, m_Path.m_Path);
+            if (nn::fs::GetEntryType(&type, zstPath).IsSuccess()) {
+                strcat(m_Path.m_Path, ".zst");
+                onFlag(FLAG_COMPRESSED);
+            }
         }
 
         const char* path = m_Path.getPath();
@@ -87,7 +93,6 @@ void File::_loadingTask() {
             m_Manager->m_CacheLookups++;
         }
 
-        nn::fs::FileHandle handle;
         if (nn::fs::IsResultPathNotFound(nn::fs::OpenFile(&handle, path, nn::fs::OpenMode_Read))) {
             goto done;
         }
@@ -161,25 +166,29 @@ void File::_uncompZst(nn::fs::FileHandle& handle) {
         }
         chunk->thread = thread;
         offset += readSize;
-        chunk->input.size = readSize;
-        chunk->input.pos = 0;
         chunk->stream = stream;
-        chunk->input.src = chunk->data.get();
+        chunk->input = ZSTD_inBuffer{chunk->data.get(), readSize, 0};
         chunk->output = &output;
         chunk->done = &done;
-        nn::os::SendLightMessageQueue(&m_Manager->m_DecodeQueues[static_cast<u32>(thread)],
-                                      reinterpret_cast<uintptr_t>(chunk));
+        nn::os::SendLightMessageQueue(&m_Manager->m_DecodeQueues[thread], reinterpret_cast<uintptr_t>(chunk));
     }
     nn::fs::CloseFile(handle);
 
-    if (m_Manager->m_CacheEnabled && m_Manager->m_CacheMounted && !isFlag(FLAG_CACHED) && cacheResult.IsSuccess()) {
+    bool enabled = m_Manager->m_CacheEnabled;
+    bool mounted = m_Manager->m_CacheMounted;
+    // FAKE: __builtin_unpredictable (docs/FAKES.md): main tests the two flags with one branch.
+    if (__builtin_unpredictable(mounted && enabled) && !isFlag(FLAG_CACHED) && cacheResult.IsSuccess()) {
         cacheResult = nn::fs::FlushFile(cacheHandle);
         nn::fs::CloseFile(cacheHandle);
         if (cacheResult.IsSuccess()) {
             std::lock_guard<nn::os::Mutex> lock(m_Manager->m_CacheMutex);
-            CacheEntry::Info info = {m_Path.getCachePath(), m_Path.getPath(), offset,
-                                     m_LoadTicks[1], isFlag(FLAG_CACHE_KEEP), false};
-            m_Manager->m_CacheList.emplace_back(info);
+            std::list<CacheEntry>& cache = m_Manager->m_CacheList;
+            const char* infoCache = m_Path.getCachePath();
+            s64 infoTick = m_LoadTicks[1];
+            const char* infoPath = m_Path.getPath();
+            bool infoKeep = isFlag(FLAG_CACHE_KEEP);
+            CacheEntry::Info info = {infoCache, infoPath, offset, infoTick, infoKeep, false};
+            cache.emplace_back(info);
         }
     }
 

@@ -20,11 +20,6 @@ FileStreamManager* FileStreamManager::s_Instance;
 FileStreamManager::FileStreamManager(Manager* manager)
     : m_Files(), m_Streams(), m_Manager(manager), m_StreamCount(0), m_FileCount(0), m_Loading(false),
       m_Cache() {
-    for (s32 j = 0; j < CACHE_SIZE; j++) {
-        for (s32 i = 0; i < CACHE_GROUP_COUNT; i++) {
-            m_Cache[i][j] = nullptr;
-        }
-    }
     for (s32 i = 0; i < FILE_COUNT; i++) {
         memset(m_Files[i].m_Name, 0, sizeof(m_Files[i].m_Name));
         m_Files[i].m_Handle.clear();
@@ -32,9 +27,17 @@ FileStreamManager::FileStreamManager(Manager* manager)
         m_Files[i].m_Load = false;
     }
     for (s32 i = 0; i < STREAM_COUNT; i++) {
-        m_Streams[i].m_File = nullptr;
         m_Streams[i].m_Name[0] = '\0';
+        m_Streams[i].m_File = nullptr;
         m_Streams[i].m_Release = false;
+    }
+    for (s32 i = 0; i < CACHE_GROUP_COUNT; i++) {
+        // FAKE: the read keeps the groups' clears from merging into one memset, removed as a repeat
+        // of m_Cache()'s.
+        __builtin_assume(m_Cache[i][0] == nullptr);
+        for (s32 j = 0; j < CACHE_SIZE; j++) {
+            m_Cache[i][j] = nullptr;
+        }
     }
 }
 

@@ -220,6 +220,10 @@ public:
     u8 pad_a68[0xa70 - 0xa68];
 };
 
+// Whether `context` is registered in the handle table and runs. main has no copy out of line: its
+// caller unit::IsRunningEvent inlines it at link time.
+bool IsRunningContext(const Context* context);
+
 // Defined here: it reads the context's AngelScript context.
 inline void Manager::pushContext(Context* context) {
     // FAKE: as in getCurrentContext.

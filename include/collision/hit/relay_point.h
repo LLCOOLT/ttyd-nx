@@ -82,7 +82,7 @@ public:
     // The first point of group `group` that `path` names (0x7100223940).
     RelayPoint* find(u32 group, const wld::chr::Chr* chr, const char* path);
     // The next such point after `prev`, or the first when `prev` is null (0x7100223a94).
-    RelayPoint* findNext(const RelayPoint* prev, u32 group, u32 unused, const char* path);
+    RelayPoint* findNext(const RelayPoint* prev, u32 group, const wld::chr::Chr* chr, const char* path);
     // The first point of group `group` whose place is `place` (0x7100223bfc).
     RelayPoint* findKind(u32 group, s32 place);
 
@@ -104,7 +104,7 @@ __attribute__((visibility("hidden"))) inline RelayTable& GetRelayTable() {
 u32 GetRelayMeshAttribute(u32 group);
 // Calls `func` with every point of the groups in `groupMask`; false when there was none
 // (0x71002279d0).
-bool ForEachRelayPoint(u32 groupMask, u32 unused, std::function<void(RelayPoint*)> func);
+bool ForEachRelayPoint(u32 groupMask, const wld::chr::Chr* chr, std::function<void(RelayPoint*)> func);
 // Whether the mesh node `node` of `chr`'s map model is `branch` or below it (0x71002278a0).
 bool CheckBranch(wld::chr::Chr* chr, const char* branch, const char* node);
 

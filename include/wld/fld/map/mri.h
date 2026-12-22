@@ -650,7 +650,7 @@ void puniModeMain(Puni* puni);
 void puniMoveMain(Puni* puni);
 void puniMapCheck(Puni* puni);
 // Whether (x, z) is in the turning cross of half-size `size` around (35, 0) (0x7100843430).
-bool IsInCrossArea(f32 size, f32 x, f32 z);
+s32 IsInCrossArea(f32 size, f32 x, f32 z);
 // The HUD's puni counter (0x71008432a0).
 void DispPuniNum(s32 kind, u64 numbers);
 // The puni system's memory and the callbacks CreatePunis takes (0x7100842850, 0x7100842a50,
@@ -1071,7 +1071,7 @@ struct PuniScriptWork {
     // and the second every frame.
     void (*m_Update)();  // 0x28
     void (*m_Draw)();    // 0x30
-    u8 pad_38[0x3c - 0x38];
+    s32 m_Unk38;         // 0x38: UpdatePuniSystem sets it to -1 at its end; UNKNOWN: its reader
     s32 m_FadeDisabled;  // 0x3c: FadeOn, FadeOff
     // The characters' model names, 0x44 bytes each (CreatePunis's table).
     const char (*m_ModelNames)[0x44];  // 0x40

@@ -1068,21 +1068,14 @@ inline unit::UnitWork MakeIntWork(s64 value) {
     return work;
 }
 
-inline BTLUNIT* GetActingUnit() {
-    return g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)];
+// A random number from 0 to `num` - 1 (Irand's body, inlined).
+inline s32 RandomIndex(s32 num) {
+    std::uniform_int_distribution<s32> dist(0, num - 1);
+    return dist(math::g_RandomEngine);
 }
 
-// The unit's data table entry `index`, or an integer 0.
-inline unit::UnitWork FindUnitDataWork(BTLUNIT* unit, s32 index) {
-    const data::BATTLEDATA* entry = unit->m_DataTable;
-    if (entry != nullptr) {
-        for (; entry->m_Index != 0; entry++) {
-            if (entry->m_Index == index) {
-                return entry->m_Data;
-            }
-        }
-    }
-    return MakeIntWork(0);
+inline BTLUNIT* GetActingUnit() {
+    return g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)];
 }
 
 }  // namespace
@@ -1091,6 +1084,7 @@ inline unit::UnitWork FindUnitDataWork(BTLUNIT* unit, s32 index) {
 // operation or a partner of it at random (GameCube TTYD's BattleCommandInput confused path).
 // 0x71006b5798
 unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
+    s32 picks[21];
     if (unit->m_MultiItemState == MULTI_ITEM_STATE_CONFUSE_DROP) {
         unit->m_MultiItemState = 0;
     }
@@ -1107,7 +1101,6 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
         unit->m_MultiItemState = 0;
         m_MultiItemKind = 0;
     }
-    s32 picks[21];
 
     // The menu class: neither the items nor the special moves.
     makeActClassTable();
@@ -1122,8 +1115,7 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
     if (!(num > 0)) {
         return MakeStringWork(CONFUSE_FLUSTERED_EVENT);
     }
-    std::uniform_int_distribution<s32> dist(0, num - 1);
-    classCursor->m_Index = picks[dist(math::g_RandomEngine)];
+    classCursor->m_Index = picks[RandomIndex(num)];
     const CommandRingItem& ring = m_Ring[classCursor->m_Index];
     m_ActKind = ring.m_Kind;
     if (!ring.m_Enable) {
@@ -1168,6 +1160,29 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
         }
         break;
     }
+    case seq::ACTCLASS_CHANGE_PARTY: {
+        // A partner to change to.
+        CommandCursor& cursor = m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
+        num = 0;
+        for (s32 i = 0; i < cursor.m_Num; i++) {
+            if (m_ChangeParty[i].m_Enable) {
+                picks[num++] = i;
+            }
+        }
+        picks[num] = -1;
+        if (!(num > 0)) {
+            return MakeIntWork(0);
+        }
+        cursor.m_Index = picks[Irand(num)];
+        const CommandParty& entry = m_ChangeParty[cursor.m_Index];
+        if (!entry.m_Enable) {
+            break;
+        }
+        const std::string& kind = entry.m_Kind;
+        m_ChangePartyKind = kind;
+        m_PartyActClass.m_Index = 0;
+        return MakeStringWork("btldefaultevt_ChangeParty");
+    }
     case seq::ACTCLASS_OPERATION: {
         // An operation: the partner change, running away or defending.
         makeOperationTable();
@@ -1191,28 +1206,6 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
         }
         m_OperationKind = operation.m_Kind;
         switch (m_OperationKind) {
-        case 0: {
-            CommandCursor& party = m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
-            num = 0;
-            for (s32 i = 0; i < party.m_Num; i++) {
-                if (m_ChangeParty[i].m_Enable) {
-                    picks[num++] = i;
-                }
-            }
-            picks[num] = -1;
-            if (!(num > 0)) {
-                return MakeIntWork(0);
-            }
-            party.m_Index = picks[Irand(num)];
-            const CommandParty& entry = m_ChangeParty[party.m_Index];
-            if (!entry.m_Enable) {
-                return MakeStringWork(CONFUSE_FLUSTERED_EVENT);
-            }
-            const std::string& kind = entry.m_Kind;
-            m_ChangePartyKind = kind;
-            m_PartyActClass.m_Index = 0;
-            return MakeStringWork("btldefaultevt_ChangeParty");
-        }
         case 1:
             if (unit->m_KindId == unit::KIND_ID_MARIO) {
                 return MakePointerWork(data::GetWeapon(g_ConfuseOperationWeaponMario1));
@@ -1239,45 +1232,46 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
         case 7: {
             // The unit's own event (its data table's entry 2): a string stays one, the rest is
             // taken as a pointer.
-            unit::UnitWork data = FindUnitDataWork(unit, 2);
-            s32 type = unit::UNITWORK_POINTER;
-            s64 value = 0;
-            if (data.m_Type == unit::UNITWORK_INT || data.m_Type == unit::UNITWORK_POINTER) {
-                value = data.m_Value.i;
-            } else if (data.m_Type == unit::UNITWORK_STRING) {
+            unit::UnitWork data = unit::FindUnitData(unit, 2);
+            s32 type;
+            s64 value;
+            if (data.m_Type == unit::UNITWORK_STRING) {
                 type = unit::UNITWORK_STRING;
                 value = data.m_Value.i;
+            } else {
+                type = unit::UNITWORK_POINTER;
+                value = data.getPointer();
             }
             unit::UnitWork work;
             work.m_Type = type;
             work.m_Value.i = value;
             return work;
         }
+        case 0: {
+            // The partner change, as in the menu class above.
+            CommandCursor& party = m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
+            num = 0;
+            for (s32 i = 0; i < party.m_Num; i++) {
+                if (m_ChangeParty[i].m_Enable) {
+                    picks[num++] = i;
+                }
+            }
+            picks[num] = -1;
+            if (!(num > 0)) {
+                return MakeIntWork(0);
+            }
+            party.m_Index = picks[Irand(num)];
+            const CommandParty& entry = m_ChangeParty[party.m_Index];
+            if (!entry.m_Enable) {
+                return MakeStringWork(CONFUSE_FLUSTERED_EVENT);
+            }
+            const std::string& kind = entry.m_Kind;
+            m_ChangePartyKind = kind;
+            m_PartyActClass.m_Index = 0;
+            return MakeStringWork("btldefaultevt_ChangeParty");
+        }
         }
         break;
-    }
-    case seq::ACTCLASS_CHANGE_PARTY: {
-        // A partner to change to.
-        CommandCursor& cursor = m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
-        num = 0;
-        for (s32 i = 0; i < cursor.m_Num; i++) {
-            if (m_ChangeParty[i].m_Enable) {
-                picks[num++] = i;
-            }
-        }
-        picks[num] = -1;
-        if (!(num > 0)) {
-            return MakeIntWork(0);
-        }
-        cursor.m_Index = picks[Irand(num)];
-        const CommandParty& entry = m_ChangeParty[cursor.m_Index];
-        if (!entry.m_Enable) {
-            break;
-        }
-        const std::string& kind = entry.m_Kind;
-        m_ChangePartyKind = kind;
-        m_PartyActClass.m_Index = 0;
-        return MakeStringWork("btldefaultevt_ChangeParty");
     }
     }
     return MakeStringWork(CONFUSE_FLUSTERED_EVENT);
@@ -1349,8 +1343,7 @@ __attribute__((noinline)) static void AddAudienceForEnemyLevels() {
         AddAudienceRate(g_BattleWork->m_Audience, 15.0f);
         level = pouch::g_PouchData->level + 1;
     }
-    // FIXME: BattleSetGroup::m_ExpRate is the group's unit count.
-    s32 num = group->m_ExpRate;
+    s32 num = group->m_UnitNum;
     s32 turn = g_BattleWork->m_Turn;
     s32 sum = 0;
     const BattleSetUnit* unit = group->m_Units;
@@ -2697,19 +2690,19 @@ void CommandWork::seqEnd() {
             break;
         }
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_INTERRUPT_DEBUG) {
-            info->m_Unk488 = 4;
+            info->m_Result = 4;
         } else if (g_BattleWork->m_BattleFlags & BATTLEFLAG_INTERRUPT) {
-            info->m_Unk488 = 5;
+            info->m_Result = 5;
         } else if (g_BattleWork->m_Alliances[myBelong].m_Defeated) {
-            info->m_Unk488 = 3;
+            info->m_Result = 3;
         } else if (g_BattleWork->m_Alliances[otherBelong].m_Defeated) {
-            info->m_Unk488 = 1;
+            info->m_Result = 1;
             pouch::g_PouchData->escapeRate = 0;
         } else if (g_BattleWork->m_BattleFlags & BATTLEFLAG_ESCAPE) {
-            info->m_Unk488 = 4;
+            info->m_Result = 4;
         }
 
-        switch (info->m_Unk488) {
+        switch (info->m_Result) {
         case 1:
             AddAudienceForEnemyLevels();
             g_BattleWork->m_SeqEnd = 0x7000007;
@@ -2819,7 +2812,7 @@ void CommandWork::seqEnd() {
             if (pouch::g_PouchData->countDown.flags & 1) {
                 pouch::g_PouchData->countDown.state = 2;
             }
-            info->m_Unk488 = 3;
+            info->m_Result = 3;
             wld::fld::g_Manager->m_RequestGameOver = true;
             wld::fld::g_Manager->m_GameOverFrame = 1;
         }
@@ -3323,8 +3316,6 @@ void CommandWork::seqEnd() {
         s32 prevCursor = m_LvupStatusCursor;
         if (unit::IsEventBusy(m_LvupEventContext)) {
             bool running = IsRunningEventVal(CopyContextHandle(m_LvupEventContext));
-            // FAKE: clobber, main loads g_BattleWork again after IsRunningEvent (docs/FAKES.md).
-            FAKE_CLOBBER();
             if (running) {
                 return;
             }

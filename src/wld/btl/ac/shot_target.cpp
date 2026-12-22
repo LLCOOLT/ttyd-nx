@@ -4,8 +4,9 @@
 #include <math.h>
 #include <random>
 
+#include "fake.h"
+#include "math/math.h"
 #include "math/random.h"
-#include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "snd/snd.h"
@@ -39,33 +40,42 @@ inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
 // for a PARTSATTR_Independence part, else its unit's plus its offset, mirrored by the unit's
 // facing) plus its hit offsets scaled by the unit's size, mirrored by its side's facing.
 inline math::Vec3 GetHitPos(unit::BTLUNIT* unit, unit::UNITPARTS* parts) {
+    s32 face = g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection;
     f32 x, y, z;
     if (!(parts->m_Attribute & unit::PARTSATTR_Independence)) {
         unit::BTLUNIT* owner = parts->m_Unit;
-        y = owner->m_Position.get_y() + parts->m_OffsetPos.get_y();
-        x = owner->m_Position.get_x() + parts->m_OffsetPos.get_x() * static_cast<f32>(owner->m_FaceDirection);
-        z = owner->m_Position.get_z() + parts->m_OffsetPos.get_z();
+        f32 ux = owner->m_Position.get_x();
+        f32 uy = owner->m_Position.get_y();
+        f32 uz = owner->m_Position.get_z();
+        f32 ox = parts->m_OffsetPos.get_x();
+        f32 oy = parts->m_OffsetPos.get_y();
+        f32 oz = parts->m_OffsetPos.get_z();
+        f32 ownerFace = static_cast<f32>(owner->m_FaceDirection);
+        x = ux + ox * ownerFace;
+        y = uy + oy;
+        z = uz + oz;
     } else {
         x = parts->m_Position.get_x();
         y = parts->m_Position.get_y();
         z = parts->m_Position.get_z();
     }
-    f32 dir = static_cast<f32>(g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection);
-    f32 size = unit->m_StatusMg;
-    return math::Vec3(x + parts->m_HitBaseOffset.get_x() * size * dir + size * parts->m_HitOffset.get_x() * dir,
-                      y + parts->m_HitBaseOffset.get_y() * size + size * parts->m_HitOffset.get_y(),
-                      z + parts->m_HitBaseOffset.get_z() * size + size * parts->m_HitOffset.get_z());
+    x += parts->m_HitBaseOffset.get_x() * unit->m_StatusMg * static_cast<f32>(face);
+    y += parts->m_HitBaseOffset.get_y() * unit->m_StatusMg;
+    z += parts->m_HitBaseOffset.get_z() * unit->m_StatusMg;
+    x += unit->m_StatusMg * parts->m_HitOffset.get_x() * static_cast<f32>(face);
+    y += unit->m_StatusMg * parts->m_HitOffset.get_y();
+    z += unit->m_StatusMg * parts->m_HitOffset.get_z();
+    return math::Vec3(x, y, z);
 }
 
-// Draws a new swing of the cursor's sway on one axis: 120 to 239 frames, 25 either way scaled by
-// `rate`.
-inline void NewSway(f32& period, f32& frame, f32& amp, f32 rate) {
-    s32 r = std::uniform_int_distribution<s32>(0, 119)(math::g_RandomEngine);
+// Draws a new swing of the cursor's sway on one axis: 120 to 239 frames, 25 either way (`amp` gets
+// the 25). Returns the signed swing, still to be scaled by m_Params[3] percent and 0.6.
+inline f32 NewSway(f32& period, f32& frame, f32& amp) {
+    f32 length = static_cast<f32>(std::uniform_int_distribution<s32>(0, 119)(math::g_RandomEngine) + 120);
     amp = 25.0f;
-    period = static_cast<f32>(r + 120);
-    frame = static_cast<f32>(r + 120) - 1.0f;
-    f32 a = std::uniform_int_distribution<s32>(0, 99)(math::g_RandomEngine) < 50 ? -amp : amp;
-    amp = rate * a * 0.6f;
+    period = length;
+    frame = length - 1.0f;
+    return std::uniform_int_distribution<s32>(0, 99)(math::g_RandomEngine) < 50 ? -amp : amp;
 }
 
 }  // namespace
@@ -73,7 +83,7 @@ inline void NewSway(f32& period, f32& frame, f32& amp, f32 rate) {
 // Runs a frame of the command: the cursor starts up and to the left of the part's hit position
 // (unit m_Params[0], part m_Params[1]) and sways (m_Params[3] percent); the stick moves it
 // (m_Params[5] percent). After m_Params[2] frames it is on target within m_Params[4]. Always 1.
-// 0x71004bf460
+// 0x71004bf690
 s32 ShotTargetMain() {
     ACWork* ac = g_BattleWork->m_AC;
     s32 sway = ac->m_Params[3];
@@ -89,12 +99,17 @@ s32 ShotTargetMain() {
             math::Vec3 pos = GetHitPos(unit, parts);
             ac->m_ShotOnTarget = false;
             ac->m_ShotAngle2 = 0.0f;
-            ac->m_ShotTargetPos = math::Vec4(pos.get_x(), pos.get_y(), pos.get_z(), 0.0f);
-            ac->m_ShotCursorPos = ac->m_ShotTargetPos + math::Vec4(-40.0f, 40.0f, 0.0f, 0.0f);
-            ac->m_ShotCursorPos.set_w(0.0f);
-            f32 rate = static_cast<f32>(sway) / 100.0f;
-            NewSway(ac->m_ShotSwayPeriodX, ac->m_ShotSwayFrameX, ac->m_ShotSwayAmpX, rate);
-            NewSway(ac->m_ShotSwayPeriodY, ac->m_ShotSwayFrameY, ac->m_ShotSwayAmpY, rate);
+            f32 z = pos.get_z();
+            // FAKE: keeps the set vector live across set_z so the redundant z and w=0 inserts match main.
+            FAKE_VALUE_FP(pos._v);
+            pos.set_z(z);
+            ac->m_ShotTargetPos._v = pos._v;
+            pos += math::Vec3(-40.0f, 40.0f, 0.0f);
+            ac->m_ShotCursorPos._v = vsetq_lane_f32(0.0f, pos._v, 3);
+            ac->m_ShotSwayAmpX = NewSway(ac->m_ShotSwayPeriodX, ac->m_ShotSwayFrameX, ac->m_ShotSwayAmpX) *
+                                 (static_cast<f32>(sway) / 100.0f) * 0.6f;
+            ac->m_ShotSwayAmpY = NewSway(ac->m_ShotSwayPeriodY, ac->m_ShotSwayFrameY, ac->m_ShotSwayAmpY) *
+                                 (static_cast<f32>(sway) / 100.0f) * 0.6f;
             ac->m_ShotSe.clear();
             ac->m_Timer = 99;
             return 1;
@@ -115,85 +130,86 @@ s32 ShotTargetMain() {
                 continue;
             }
             f32 time = FrameStep();
-            if (time > 0.0f) {
-                // The sway and the stick, in steps of at most a frame (the stick is interpolated
-                // between the last frame and this one).
-                s8 prevX = static_cast<s8>(g_BtlPads[0].m_Data[1].stickX);
-                s8 prevY = static_cast<s8>(g_BtlPads[0].m_Data[1].stickY);
-                s8 nowX = static_cast<s8>(g_BtlPads[0].m_Data[0].stickX);
-                s8 nowY = static_cast<s8>(g_BtlPads[0].m_Data[0].stickY);
-                s32 total = static_cast<s32>(time * 1000.0f);
-                f32 rate = static_cast<f32>(sway) / 100.0f;
-                f32 done = 0.0f;
-                do {
-                    f32 sub = fminf(time, 1.0f);
-                    ac->m_ShotSwayFrameX -= sub;
-                    if (ac->m_ShotSwayFrameX < 0.0f) {
-                        NewSway(ac->m_ShotSwayPeriodX, ac->m_ShotSwayFrameX, ac->m_ShotSwayAmpX, rate);
-                    }
-                    ac->m_ShotCursorPos.set_x(
-                        ac->m_ShotCursorPos.get_x() +
-                        (sub * ac->m_ShotSwayAmpX *
-                             nn::util::SinEst(nn::util::DegreeToRadian(ac->m_ShotSwayFrameX * 180.0f /
-                                                                        ac->m_ShotSwayPeriodX)) -
-                         sub * ac->m_ShotSwayAmpX *
-                             nn::util::SinEst(nn::util::DegreeToRadian((sub + ac->m_ShotSwayFrameX) * 180.0f /
-                                                                        ac->m_ShotSwayPeriodX))));
-                    ac->m_ShotSwayFrameY -= sub;
-                    if (ac->m_ShotSwayFrameY < 0.0f) {
-                        NewSway(ac->m_ShotSwayPeriodY, ac->m_ShotSwayFrameY, ac->m_ShotSwayAmpY, rate);
-                    }
-                    ac->m_ShotCursorPos.set_y(
-                        ac->m_ShotCursorPos.get_y() +
-                        (sub * ac->m_ShotSwayAmpY *
-                             nn::util::SinEst(nn::util::DegreeToRadian(ac->m_ShotSwayFrameY * 180.0f /
-                                                                        ac->m_ShotSwayPeriodY)) -
-                         sub * ac->m_ShotSwayAmpY *
-                             nn::util::SinEst(nn::util::DegreeToRadian((sub + ac->m_ShotSwayFrameY) * 180.0f /
-                                                                        ac->m_ShotSwayPeriodY))));
-                    done += sub;
-                    f32 stickX = IntplValue(static_cast<f32>(prevX), static_cast<f32>(nowX), 0,
-                                            static_cast<s32>(done * 1000.0f), total, false);
-                    f32 stickY = IntplValue(static_cast<f32>(prevY), static_cast<f32>(nowY), 0,
-                                            static_cast<s32>(done * 1000.0f), total, false);
-                    f32 speed = static_cast<f32>(ac->m_Params[5]) / 100.0f;
-                    f32 x = ac->m_ShotCursorPos.get_x() + stickX / 10.0f * speed;
-                    f32 y = ac->m_ShotCursorPos.get_y() + stickY / 10.0f * speed;
-                    ac->m_ShotCursorPos.set_x(x);
-                    ac->m_ShotCursorPos.set_y(y);
-                    f32 dx = ac->m_ShotTargetPos.get_x() - x;
-                    f32 dy = ac->m_ShotTargetPos.get_y() - y;
-                    f32 dist = sqrtf(dx * dx + dy * dy);
-                    time -= sub;
-                    ac->m_ShotOnTarget = fabsf(dist) <= static_cast<f32>(ac->m_Params[4]);
-                } while (time > 0.0f);
-                time = FrameStep();
+            // The sway and the stick, in steps of at most a frame (the stick is interpolated
+            // between the last frame and this one).
+            f32 prevX = static_cast<s8>(g_BtlPads[0].m_Data[1].stickX);
+            f32 prevY = static_cast<s8>(g_BtlPads[0].m_Data[1].stickY);
+            f32 nowX = static_cast<s8>(g_BtlPads[0].m_Data[0].stickX);
+            f32 nowY = static_cast<s8>(g_BtlPads[0].m_Data[0].stickY);
+            f32 rate = static_cast<f32>(sway) / 100.0f;
+            s32 total = static_cast<s32>(time * 1000.0f);
+            f32 done = 0.0f;
+            while (time > 0.0f) {
+                f32 sub = fminf(time, 1.0f);
+                ac->m_ShotSwayFrameX -= sub;
+                if (ac->m_ShotSwayFrameX < 0.0f) {
+                    ac->m_ShotSwayAmpX =
+                        rate * NewSway(ac->m_ShotSwayPeriodX, ac->m_ShotSwayFrameX, ac->m_ShotSwayAmpX) * 0.6f;
+                }
+                ac->m_ShotCursorPos.set_x(
+                    ac->m_ShotCursorPos.get_x() +
+                    (sub * ac->m_ShotSwayAmpX *
+                         math::SinDeg(ac->m_ShotSwayFrameX * 180.0f / ac->m_ShotSwayPeriodX) -
+                     sub * ac->m_ShotSwayAmpX *
+                         math::SinDeg((sub + ac->m_ShotSwayFrameX) * 180.0f / ac->m_ShotSwayPeriodX)));
+                ac->m_ShotSwayFrameY -= sub;
+                if (ac->m_ShotSwayFrameY < 0.0f) {
+                    ac->m_ShotSwayAmpY =
+                        rate * NewSway(ac->m_ShotSwayPeriodY, ac->m_ShotSwayFrameY, ac->m_ShotSwayAmpY) * 0.6f;
+                }
+                ac->m_ShotCursorPos.set_y(
+                    ac->m_ShotCursorPos.get_y() +
+                    (sub * ac->m_ShotSwayAmpY *
+                         math::SinDeg(ac->m_ShotSwayFrameY * 180.0f / ac->m_ShotSwayPeriodY) -
+                     sub * ac->m_ShotSwayAmpY *
+                         math::SinDeg((sub + ac->m_ShotSwayFrameY) * 180.0f / ac->m_ShotSwayPeriodY)));
+                done += sub;
+                f32 stickX = IntplValue(prevX, nowX, 0,
+                                        static_cast<s32>(done * 1000.0f), total, false);
+                f32 stickY = IntplValue(prevY, nowY, 0,
+                                        static_cast<s32>(done * 1000.0f), total, false);
+                f32 speed = static_cast<f32>(ac->m_Params[5]) / 100.0f;
+                f32 moveX = stickX / 10.0f * speed;
+                // y is stepped before x (main's order).
+                f32 cursorY = ac->m_ShotCursorPos.get_y();
+                f32 moveY = stickY / 10.0f * speed;
+                f32 y = cursorY + moveY;
+                f32 x = ac->m_ShotCursorPos.get_x() + moveX;
+                ac->m_ShotCursorPos.set_x(x);
+                ac->m_ShotCursorPos.set_y(y);
+                f32 dy = ac->m_ShotTargetPos.get_y() - y;
+                f32 dx = ac->m_ShotTargetPos.get_x() - x;
+                f32 range = static_cast<f32>(ac->m_Params[4]);
+                f32 dist = sqrtf(dx * dx + dy * dy);
+                time -= sub;
+                ac->m_ShotOnTarget = fabsf(dist) <= range;
             }
-            f32 left = ac->m_ShotTimeLeft - time;
+            f32 left = ac->m_ShotTimeLeft - FrameStep();
             ac->m_ShotTimeLeft = left;
             if ((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
                 if (std::uniform_int_distribution<s32>(0, 99)(math::g_RandomEngine) < AUTO_SUCCESS_RATE) {
                     ac->m_ResultCountAC++;
                     ac->m_Result = AC_RESULT_SUCCESS;
                 } else {
-                    ac->m_ResultAC = 0;
                     ac->m_Result = AC_RESULT_MISS;
                 }
+                ac->m_Timer = 1001;
+                return 1;
             } else {
-                if (left >= 0.0f) {
+                if (!(left < 0.0f)) {
                     return 1;
                 }
                 if (ac->m_ShotOnTarget) {
-                    ac->m_Result = AC_RESULT_SUCCESS;
                     ac->m_ResultCountAC++;
+                    ac->m_Result = AC_RESULT_SUCCESS;
                     ac->m_ResultAC = 3;
                 } else {
                     ac->m_Result = AC_RESULT_MISS;
                     ac->m_ResultAC = 4;
                 }
+                ac->m_Timer = 1001;
+                return 1;
             }
-            ac->m_Timer = 1001;
-            return 1;
         }
         case 1001:
             ac->m_Timer = 1002;

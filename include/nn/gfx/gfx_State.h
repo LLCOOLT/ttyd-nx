@@ -236,60 +236,84 @@ private:
 namespace detail {
 template <class TTarget>
 class DeviceImpl;
+// The implementation class TBlendState derives from in the SDK.
 template <class TTarget>
 class BlendStateImpl {
 public:
-    void SetMemory(void* memory, size_t size);                                    // 0x7100205cec
-    void Initialize(DeviceImpl<TTarget>* device, const BlendStateInfo& info);    // 0x7100205d00
-};
-}  // namespace detail
-
-template <class TTarget>
-class TBlendState {
-public:
-    TBlendState();   // 0x7100205cd8
-    ~TBlendState();  // 0x7100205ce8
+    BlendStateImpl();   // 0x7100205cd8
+    ~BlendStateImpl();  // 0x7100205ce8
 
     // The size of the memory a state built from `info` needs (0x7100205ccc).
     static size_t GetRequiredMemorySize(const BlendStateInfo& info);
     // Gives the state the memory for its target descriptions (0x7100205cec).
-    void SetMemory(void* memory, size_t size) {
-        reinterpret_cast<detail::BlendStateImpl<TTarget>*>(this)->SetMemory(memory, size);
-    }
-    void Initialize(TDevice<TTarget>* device, const BlendStateInfo& info) {  // 0x7100205d00
-        reinterpret_cast<detail::BlendStateImpl<TTarget>*>(this)->Initialize(
-            reinterpret_cast<detail::DeviceImpl<TTarget>*>(device), info);
-    }
-
+    void SetMemory(void* memory, size_t size);
     // The memory the state's target descriptions were given (0x7100205cf8).
     void* GetMemory();
-    void Finalize(TDevice<TTarget>* device);  // 0x7100205f08
+    void Initialize(DeviceImpl<TTarget>* device, const BlendStateInfo& info);  // 0x7100205d00
+    void Finalize(DeviceImpl<TTarget>* device);                                // 0x7100205f08
 
 private:
     alignas(8) u8 m_Storage[0x28];
 };
+}  // namespace detail
 
 template <class TTarget>
-class TRasterizerState {
-public:
-    TRasterizerState();   // 0x7100205b00
-    ~TRasterizerState();  // 0x7100205b10
+class TBlendState : public detail::BlendStateImpl<TTarget> {
+    typedef detail::BlendStateImpl<TTarget> Impl;
 
-    void Initialize(TDevice<TTarget>* device, const RasterizerStateInfo& info);  // 0x7100205b14
-    void Finalize(TDevice<TTarget>* device);  // 0x7100205cc4
+public:
+    TBlendState() {}
+
+    static size_t GetRequiredMemorySize(const BlendStateInfo& info) { return Impl::GetRequiredMemorySize(info); }
+    void SetMemory(void* memory, size_t size) { Impl::SetMemory(memory, size); }
+    void* GetMemory() { return Impl::GetMemory(); }
+    void Initialize(TDevice<TTarget>* device, const BlendStateInfo& info) {
+        Impl::Initialize(reinterpret_cast<detail::DeviceImpl<TTarget>*>(device), info);
+    }
+    void Finalize(TDevice<TTarget>* device) {
+        Impl::Finalize(reinterpret_cast<detail::DeviceImpl<TTarget>*>(device));
+    }
+};
+
+namespace detail {
+// The implementation class TRasterizerState derives from in the SDK.
+template <class TTarget>
+class RasterizerStateImpl {
+public:
+    RasterizerStateImpl();   // 0x7100205b00
+    ~RasterizerStateImpl();  // 0x7100205b10
+
+    void Initialize(DeviceImpl<TTarget>* device, const RasterizerStateInfo& info);  // 0x7100205b14
+    void Finalize(DeviceImpl<TTarget>* device);                                     // 0x7100205cc4
+
+protected:
+    u8 m_Storage[0x30];
+};
+}  // namespace detail
+
+template <class TTarget>
+class TRasterizerState : public detail::RasterizerStateImpl<TTarget> {
+    typedef detail::RasterizerStateImpl<TTarget> Impl;
+
+public:
+    TRasterizerState() {}
+
+    void Initialize(TDevice<TTarget>* device, const RasterizerStateInfo& info) {
+        Impl::Initialize(reinterpret_cast<detail::DeviceImpl<TTarget>*>(device), info);
+    }
+    void Finalize(TDevice<TTarget>* device) {
+        Impl::Finalize(reinterpret_cast<detail::DeviceImpl<TTarget>*>(device));
+    }
 
     // The NVN polygon state at the start of the state's data.
-    ::NVNpolygonState* GetNvnPolygonState() { return reinterpret_cast<::NVNpolygonState*>(m_Storage); }
+    ::NVNpolygonState* GetNvnPolygonState() { return reinterpret_cast<::NVNpolygonState*>(this->m_Storage); }
 
     // The flag byte of the state's data. Bit 1 enables depth clipping; SetRasterizerState
     // (0x71001fe69c) hands its inverse to NVN as the depth clamp.
     static const s32 FLAGS_OFFSET = 0x2d;
     static const s32 FLAG_DEPTH_CLIP_SHIFT = 1;
     static const u8 FLAG_DEPTH_CLIP = 1 << FLAG_DEPTH_CLIP_SHIFT;
-    u8& GetFlags() { return m_Storage[FLAGS_OFFSET]; }
-
-private:
-    u8 m_Storage[0x30];
+    u8& GetFlags() { return this->m_Storage[FLAGS_OFFSET]; }
 };
 
 namespace detail {

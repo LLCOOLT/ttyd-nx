@@ -456,70 +456,6 @@ const u32 MOVE_TYPE_SWING = 0x1011;
 
 static f32 CalcSwingRate(f32 count, f32 frames);
 
-// The share of the change still left at `count` of `frames` (1 at the start, 0 at the end), by
-// the move `move`. A move type with a power blends its curve with a straight line (`linearPow`
-// is the power the straight line is blended by; the rotation's move reads the main move's);
-// the swinging move type (0x1011) decays with a swing.
-inline __attribute__((always_inline)) f32 ChangeRate(ChangeMove& move, f32 count, f32 frames, f32 linearPow) {
-    switch (move.m_Kind) {
-    case ChangeMove::KIND_MOVE_TYPE: {
-        if (move.m_MoveType == MOVE_TYPE_SWING) {
-            f32 pow = move.m_Pow;
-            if (pow <= 0.0f) {
-                return intplGetValue(math::MOVE_TYPE_LINEAR, 1.0f, 0.0f, count, frames);
-            }
-            f32 rate = CalcSwingRate(count, frames);
-            if (pow < 1.0f) {
-                rate = pow * rate + (1.0f - pow) * intplGetValue(math::MOVE_TYPE_LINEAR, 1.0f, 0.0f, count, frames);
-            }
-            return rate;
-        }
-        if (linearPow <= 0.0f) {
-            if (frames != 0.0f && count < frames) {
-                return 1.0f - count / frames;
-            }
-            return 0.0f;
-        }
-        f32 rate = intplGetValue(move.m_MoveType, 1.0f, 0.0f, count, frames);
-        if (linearPow < 1.0f) {
-            f32 linear = 0.0f;
-            if (frames != 0.0f && count < frames) {
-                linear = 1.0f - count / frames;
-            }
-            rate = linearPow * rate + (1.0f - linearPow) * linear;
-        }
-        return rate;
-    }
-    case ChangeMove::KIND_EASING:
-        return 1.0f - math::bezier::Evaluate<f32>(count, frames, move.m_Easing);
-    case ChangeMove::KIND_EASING_ARRAY:
-        return 1.0f - math::bezier::Evaluate<f32>(count, frames, *move.m_EasingArray);
-    case ChangeMove::KIND_SPLINE: {
-        // How far along the spline the point at this share of its length is, against the
-        // distance between its ends.
-        math::RoundedNonuniformSpline& spline = move.m_Spline;
-        f32 length = spline.getDistance();
-        math::Vec3 start = spline.getPosition(length * 0.0f);
-        math::Vec3 span = spline.getPosition(length) - start;
-        f32 rate = count / frames;
-        f32 spanLength = span.Length();
-        if (spanLength != 0.0f) {
-            if (rate > 1.0f) {
-                rate = 1.0f;
-            }
-            if (rate <= 0.0f) {
-                rate = 0.0f;
-            }
-            math::Vec3 moved = (spline.getPosition(length * rate) - start) * (1.0f / spanLength);
-            rate = moved.Length();
-        }
-        return 1.0f - rate;
-    }
-    default:
-        return intplGetValue(math::MOVE_TYPE_SIN, 1.0f, 0.0f, count, frames);
-    }
-}
-
 // Starts `road` on `data` from nothing: every layer off, the default tuning, no search (inlined
 // in main; the GameCube game's camRoadInit).
 static inline void StartRoad(RoadCamera* road, RoadData* data) {
@@ -529,6 +465,7 @@ static inline void StartRoad(RoadCamera* road, RoadData* data) {
     play->m_Target.m_On = false;
     play->m_Blending = false;
     play->m_BlendPos = false;
+    play->m_LastTarget = math::Vec3(0.0f, 0.0f, 0.0f);
     play->m_Flags = 0;
     play->m_FinishBlend = false;
     play->m_BlendT = 0.0f;
@@ -537,11 +474,10 @@ static inline void StartRoad(RoadCamera* road, RoadData* data) {
     play->m_MoveFactorLast = 0.0f;
     play->m_LimitRateA = 1.0f;
     play->m_LimitRateB = 1.0f;
-    play->m_LastTarget = math::Vec3(0.0f, 0.0f, 0.0f);
     play->unk_120 = 0;
     play->m_From = nullptr;
-    road->m_Snap = true;
     road->m_Top = 0;
+    road->m_Snap = true;
     road->m_SearchFromPlayModel = false;
     road->m_RecoverPlaySearch = false;
     road->m_StepLimits[0] = 0.5f;
@@ -554,11 +490,12 @@ static inline void StartRoad(RoadCamera* road, RoadData* data) {
     road->m_BlendWeights[3] = 3.0f;
     road->m_BlendWeights[4] = 7.0f;
     road->m_SearchIndex = -1;
-    road->m_SearchState = 0xffffffff;
-    road->m_HiddenPlayModels[0] = 0;
-    road->m_HiddenPlayModels[1] = 0;
-    road->m_HiddenPlayModels[2] = 0;
-    road->m_HiddenPlayModels[3] = 0;
+    road->m_SearchState = 0;
+    u32* hidden = road->m_HiddenPlayModels;
+    hidden[0] = 0;
+    hidden[1] = 0;
+    hidden[2] = 0;
+    hidden[3] = 0;
 }
 
 // 0x71003ccff0
@@ -593,39 +530,119 @@ void Manager::update(f32 step) {
                                            blend->m_ZoomAlpha, true);
     }
 
-    math::Vec3 listener;
-    f32 count = m_ChangeCount + step;
-    m_ChangeCount = count;
-    if (m_ChangeFrames <= count) {
+    f32 rate = 0.0f;
+    bool blended = false;
+    m_ChangeCount += step;
+    if (!isChanging()) {
         // The change is over: the camera is the current state.
         m_ChangeCount = m_ChangeFrames;
-        state->copyTo(m_Camera);
-        listener = state->m_Listener.m_Pos;
+        m_Camera->copyTo(state);
     } else {
         // Both states move, and the camera is blended between them by the share of the change
         // left (the rotation by its own move when m_UseMoveRot).
         prev->update(step);
-        f32 rate = ChangeRate(m_Move, m_ChangeCount, m_ChangeFrames, m_Move.m_Pow);
+        // A move type with a power blends its curve with a straight line (by the main move's power,
+        // for the rotation too); the swinging move type (0x1011) decays with a swing.
+        switch (m_Move.m_Kind) {
+        case ChangeMove::KIND_MOVE_TYPE:
+            if (m_Move.m_MoveType == MOVE_TYPE_SWING) {
+                f32 count = m_ChangeCount;
+                f32 frames = m_ChangeFrames;
+                f32 pow = m_Move.m_Pow;
+                if (pow <= 0.0f) {
+                    rate = intplGetValue(math::MOVE_TYPE_LINEAR, 1.0f, 0.0f, count, frames);
+                } else {
+                    rate = CalcSwingRate(count, frames);
+                    if (!(pow >= 1.0f)) {
+                        rate = rate * pow +
+                              intplGetValue(math::MOVE_TYPE_LINEAR, 1.0f, 0.0f, count, frames) * (1.0f - pow);
+                    }
+                }
+            } else {
+                rate = math::intplGetValue(m_Move.m_MoveType, 1.0f, 0.0f, m_ChangeCount, m_ChangeFrames, m_Move.m_Pow);
+            }
+            break;
+        case ChangeMove::KIND_EASING:
+            rate = 1.0f - math::bezier::Evaluate<f32>(m_ChangeCount, m_ChangeFrames, m_Move.m_Easing);
+            break;
+        case ChangeMove::KIND_EASING_ARRAY:
+            rate = 1.0f - math::bezier::Evaluate<f32>(m_ChangeCount, m_ChangeFrames, *m_Move.m_EasingArray);
+            break;
+        case ChangeMove::KIND_SPLINE: {
+            // How far from the spline's start the point at this share of it is, against the distance
+            // between its ends.
+            math::RoundedNonuniformSpline& spline = m_Move.m_Spline;
+            math::Vec3 start = spline.getPosition(0.0f);
+            f32 length = (spline.getPosition(1.0f) - start).Length();
+            f32 moved = m_ChangeCount / m_ChangeFrames;
+            if (length != 0.0f) {
+                moved = ((spline.getPosition(moved) - start) / length).Length();
+            }
+            rate = 1.0f - moved;
+            break;
+        }
+        default:
+            rate = intplGetValue(math::MOVE_TYPE_SIN, 1.0f, 0.0f, m_ChangeCount, m_ChangeFrames);
+            break;
+        }
         f32 rateRot = 0.0f;
         if (m_UseMoveRot) {
-            rateRot = ChangeRate(m_MoveRot, m_ChangeCount, m_ChangeFrames, m_Move.m_Pow);
+            switch (m_MoveRot.m_Kind) {
+            case ChangeMove::KIND_MOVE_TYPE:
+                if (m_MoveRot.m_MoveType == MOVE_TYPE_SWING) {
+                    f32 count = m_ChangeCount;
+                    f32 frames = m_ChangeFrames;
+                    f32 pow = m_MoveRot.m_Pow;
+                    if (pow <= 0.0f) {
+                        rateRot = intplGetValue(math::MOVE_TYPE_LINEAR, 1.0f, 0.0f, count, frames);
+                    } else {
+                        rateRot = CalcSwingRate(count, frames);
+                        if (!(pow >= 1.0f)) {
+                            rateRot = rateRot * pow +
+                                      intplGetValue(math::MOVE_TYPE_LINEAR, 1.0f, 0.0f, count, frames) * (1.0f - pow);
+                        }
+                    }
+                } else {
+                    rateRot = math::intplGetValue(m_MoveRot.m_MoveType, 1.0f, 0.0f, m_ChangeCount, m_ChangeFrames, m_Move.m_Pow);
+                }
+                break;
+            case ChangeMove::KIND_EASING:
+                rateRot = 1.0f - math::bezier::Evaluate<f32>(m_ChangeCount, m_ChangeFrames, m_MoveRot.m_Easing);
+                break;
+            case ChangeMove::KIND_EASING_ARRAY:
+                rateRot = 1.0f - math::bezier::Evaluate<f32>(m_ChangeCount, m_ChangeFrames, *m_MoveRot.m_EasingArray);
+                break;
+            case ChangeMove::KIND_SPLINE: {
+                // How far from the spline's start the point at this share of it is, against the distance
+                // between its ends.
+                math::RoundedNonuniformSpline& spline = m_MoveRot.m_Spline;
+                math::Vec3 start = spline.getPosition(0.0f);
+                f32 length = (spline.getPosition(1.0f) - start).Length();
+                f32 moved = m_ChangeCount / m_ChangeFrames;
+                if (length != 0.0f) {
+                    moved = ((spline.getPosition(moved) - start) / length).Length();
+                }
+                rateRot = 1.0f - moved;
+                break;
+            }
+            default:
+                rateRot = intplGetValue(math::MOVE_TYPE_SIN, 1.0f, 0.0f, m_ChangeCount, m_ChangeFrames);
+                break;
+            }
         }
         m_Camera->lerp(state, prev, rate, rateRot, m_UseMoveRot);
-        if (state->m_Listener.m_Mode == LISTENER_MODE_FIX_XYZ) {
-            listener = state->m_Listener.m_Pos;
-        } else {
-            f32 keep = 1.0f - rate;
-            listener = math::Vec3(state->m_Listener.m_Pos._v[0] * keep + prev->m_Listener.m_Pos._v[0] * rate,
-                                  state->m_Listener.m_Pos._v[1] * keep + prev->m_Listener.m_Pos._v[1] * rate,
-                                  state->m_Listener.m_Pos._v[2] * keep + prev->m_Listener.m_Pos._v[2] * rate);
-            listener._v[3] = state->m_Listener.m_Pos._v[3] * keep + prev->m_Listener.m_Pos._v[3] * rate;
-        }
+        blended = state->m_Listener.m_Mode != LISTENER_MODE_FIX_XYZ;
+    }
+    nn::util::Vector3f listener;
+    if (blended) {
+        f32 keep = 1.0f - rate;
+        listener = math::Vec3(state->m_Listener.m_Pos) * keep + math::Vec3(prev->m_Listener.m_Pos) * rate;
+    } else {
+        listener = state->m_Listener.m_Pos;
     }
     // The sound listener, facing away from the eye.
-    math::Vec3 eye;
-    eye._v = m_Camera->m_View->m_Eye._v;
-    f32 dir = math::AngleABf(eye, listener);
-    snd::g_GogoS->SetFieldListener(listener.get_x(), listener.get_y(), listener.get_z(), dir);
+    snd::g_GogoS->SetFieldListener(listener.GetX(), listener.GetY(), listener.GetZ(),
+                                   math::AngleABf(m_Camera->m_View->m_Eye, listener));
     m_ListenerPos = listener;
 }
 
@@ -695,29 +712,28 @@ void Manager::checkAnim() {
     }
 }
 
-// FAKE: local copy of nn::util::CosEst with pinned sign in s4 to preserve `y * sign` operand order.
+// nn::util::CosEst, with the sign on the right of the last product.
+// FAKE: the constant_p test is always false and folds only in the link's LowerConstantIntrinsics
+// (docs/FAKES.md); until then it keeps Reassociate from putting the sign first.
 static inline f32 CalcSwingCosRad(f32 radian) {
-    float sign;
-    float x = nn::util::detail::ReduceRadian(&sign, radian);
-    float x2 = x * x;
-    float y = nn::util::detail::CosCoefficients[0];
+    f32 sign;
+    f32 x = nn::util::detail::ReduceRadian(&sign, radian);
+    f32 x2 = x * x;
+    f32 y = nn::util::detail::CosCoefficients[0];
     y = nn::util::detail::CosCoefficients[1] - y * x2;
     y = x2 * y - nn::util::detail::CosCoefficients[2];
     y = nn::util::detail::CosCoefficients[3] + x2 * y;
     y = x2 * y - nn::util::detail::CosCoefficients[4];
     y = x2 * y + 1.0f;
-    register f32 sign_s4 asm("s4") = sign;
-    asm("" : "+w"(y), "+w"(sign_s4));
-    return y * sign_s4;
+    return y * (__builtin_constant_p(y) ? y : sign);
 }
 
 // The rate of a swinging change of rotation at `count` of `frames`.
 // 0x71003d0b18
-static __attribute__((noinline)) f32 CalcSwingRate(f32 count, f32 frames) {
+static f32 CalcSwingRate(f32 count, f32 frames) {
     f32 angle = ((((count * count) / frames) * 3.141592f * 4.0f) / ((frames * 15.0f) / 100.0f)) * 0.3f;
     f32 cosine = CalcSwingCosRad(angle);
-    f32 d = frames - count;
-    return ((d * (d * cosine)) / (frames * frames)) * 0.5f + 0.0f;
+    return (((frames - count) * ((frames - count) * cosine)) / (frames * frames)) * 0.5f + 0.0f;
 }
 
 }  // namespace cam

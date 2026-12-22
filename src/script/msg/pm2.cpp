@@ -52,7 +52,18 @@ std::string g_Voice = "";
 // The sound a selection window plays when it closes (SettingSelectCloseSE; 0x71025af738).
 std::string g_SelectCloseSE = "";
 // Message indices the field's update walks (0x71025af750).
-std::vector<s32> g_MessageIndices;
+__attribute__((visibility("hidden"))) std::vector<s32> g_MessageIndices;
+
+void CloseBattleMessages() {
+    if (g_MessageIndices.size() == 0) {
+        return;
+    }
+    for (s32 window : g_MessageIndices) {
+        ui::hud::ForceCloseMessage(window);
+    }
+    g_MessageIndices.clear();
+    g_MessageIndices.shrink_to_fit();
+}
 
 }  // namespace pm2
 }  // namespace msg

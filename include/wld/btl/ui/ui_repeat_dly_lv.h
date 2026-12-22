@@ -30,6 +30,8 @@ public:
         return &s_Type;
     }
 
+    // draw: the keys, the gauge and their sounds of the running command (inlined).
+    void drawAC();
     // Opens the display when the command starts (0x71008103b0).
     void start();
 

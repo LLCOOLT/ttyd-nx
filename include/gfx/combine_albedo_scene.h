@@ -119,6 +119,9 @@ public:
     u32 m_LastCounter = 0;             // 0x160: the sys::g_Counter of the last calc
     // Drawn by either pass (inline in main: calc tests the two bytes or-ed, not one by one).
     bool isDrawn() const { return m_IsDrawn || m_IsDrawnShading; }
+    // Whether m_IsSuppressed is set. Only the copy inlined into CombineAlbedoScene::_drawCore at link
+    // time exists (provisional name).
+    bool isSuppressed() const;
     bool m_IsDrawn = false;            // 0x164
     bool m_IsDrawnShading = false;     // 0x165
     bool m_IsSuppressed = false;       // 0x166: the core is not drawn while it is set (provisional name)
@@ -174,8 +177,7 @@ public:
     // the shared one) and then makes its mips; returns whether the shared frame buffer was drawn
     // into, which the caller clears. `first` draws the models of m_Scene instead of its own
     // (0x7100a81990).
-    // FAKE: noinline (FAKES.md): main calls it from drawMain and drawShading.
-    __attribute__((noinline)) bool _drawCore(CommandBuffer& buffer, int taskIndex, bool first) const;
+    bool _drawCore(CommandBuffer& buffer, int taskIndex, bool first) const;
     // Makes the mips of the component's combined albedo with m_MipmapShader (0x7100a82734).
     void _makeMipmap(CommandBuffer& buffer, const CombineAlbedoComponent* component) const;
     // The component called `name` of the first visible model that has one, or null (inlined into

@@ -57,6 +57,8 @@ void SetDetailTexture(ModelObj* model, const std::string& material, const std::s
 // Binds the battle stage's bake-fade and detail textures to every material of `model`
 // (0x7100252920; mobj::Mobj::setup and the battle map's Init).
 void SetupBattleStageTextures(ModelObj* model, bool flag);
+// Gives `model` a new ChargeComponent (0x7100253990; btl::unit::Model::setup).
+void AddChargeComponent(models::DefaultObj* model);
 // The opacity the model is drawn with: its fade (component 6) times its translucency
 // (component 7) (0x71002537e0).
 f32 CalcModelAlpha(ModelObj* model);

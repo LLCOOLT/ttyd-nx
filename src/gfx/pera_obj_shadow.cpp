@@ -39,28 +39,28 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
     : RenderObj(manager),
       m_CasterScene(nullptr),
       m_Camera(nullptr),
-      m_BlurSamplingCount(2),
-      m_BlurIntensity(1.0f),
-      m_BlurBias(1.0f),
-      m_MaxCasterCount(MAX_CASTERS),
+      m_BlurSamplingCount(8),
+      m_BlurIntensity(10.0f),
+      m_BlurBias(20.0f),
+      m_MaxCasterCount(0),
       m_ShadowTexture(nullptr),
-      m_CasterCount(0),
-      m_Flag75CasterCount(0),
       m_MaxChannelCount(CHANNEL_COUNT),
       m_SunShadowToOcclusion(0),
       m_LimitBreakMode(true),
       m_UsesHighQualityForNpc(false),
       m_UsesSmallTexture(false),
       m_DisableScaleOffsetVolumeForNpc(false) {
-    CommandBuffer::InitArg cbArg;
-    cbArg.m_Name = m_Name;
-    cbArg.m_Type = nn::gfx::CommandBufferType_Nested;
-    cbArg.m_CommandSize = 0x40000;
-    cbArg.m_ControlSize = 0x2000;
-    Manager* gfxManager = m_Manager;
-    CommandBuffer* cb = new CommandBuffer(gfxManager, cbArg);
-    gfxManager->addCommandBuffer(cb);
-    m_CommandBuffer = cb;
+    {
+        CommandBuffer::InitArg cbArg;
+        cbArg.m_Type = nn::gfx::CommandBufferType_Nested;
+        cbArg.m_CommandSize = 0x40000;
+        cbArg.m_ControlSize = 0x2000;
+        cbArg.m_Name = m_Name;
+        Manager* gfxManager = m_Manager;
+        CommandBuffer* cb = new CommandBuffer(gfxManager, cbArg);
+        gfxManager->addCommandBuffer(cb);
+        m_CommandBuffer = cb;
+    }
 
     element::Manager::InitArg elemArg;
     elemArg.m_Flag = false;
@@ -84,29 +84,35 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
 
         Mesh* mesh = new Mesh(&manager.m_Device);
         GpuMemory* memory = manager.m_BufferMemory;
-        mesh->m_VertexCount = 8;
+        mesh->m_VertexCount.m_Value = 8;
         mesh->m_VertexBufferSize = sizeof(CUBE_VERTICES);
-        mesh->m_IndexCount = 36;
+        mesh->m_IndexCount.m_Value = 36;
         mesh->m_IndexBufferSize = sizeof(CUBE_INDICES);
 
-        nn::gfx::BufferInfo vtxInfo = {};
-        vtxInfo.SetDefault();
-        vtxInfo.SetSize(mesh->m_VertexBufferSize);
-        vtxInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_VertexBuffer);
-        size_t vtxAlign = nn::gfx::Buffer::GetBufferAlignment(&manager.m_Device, vtxInfo);
-        ptrdiff_t vtxOff = memory->allocate(vtxAlign, vtxInfo.GetSize());
-        mesh->m_VertexBuffer.Initialize(&manager.m_Device, vtxInfo, &memory->m_Pool, vtxOff, vtxInfo.GetSize());
+        {
+            nn::gfx::BufferInfo info = {};
+            info.SetDefault();
+            info.SetSize(mesh->m_VertexBufferSize);
+            info.SetGpuAccessFlags(nn::gfx::GpuAccess_VertexBuffer);
+            size_t blockSize = info.GetSize();
+            size_t alignment = nn::gfx::Buffer::GetBufferAlignment(&manager.m_Device, info);
+            ptrdiff_t offset = memory->allocate(alignment, blockSize);
+            mesh->m_VertexBuffer.Initialize(&manager.m_Device, info, &memory->m_Pool, offset, info.GetSize());
+        }
         void* vtxDst = mesh->m_VertexBuffer.Map();
-        std::memcpy(vtxDst, CUBE_VERTICES, mesh->m_VertexCount * sizeof(nn::util::Float4));
+        std::memcpy(vtxDst, CUBE_VERTICES, mesh->m_VertexCount.m_Value * sizeof(nn::util::Float4));
         mesh->m_VertexBuffer.Unmap();
 
-        nn::gfx::BufferInfo idxInfo = {};
-        idxInfo.SetDefault();
-        idxInfo.SetSize(mesh->m_IndexBufferSize);
-        idxInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_IndexBuffer);
-        size_t idxAlign = nn::gfx::Buffer::GetBufferAlignment(&manager.m_Device, idxInfo);
-        ptrdiff_t idxOff = memory->allocate(idxAlign, idxInfo.GetSize());
-        mesh->m_IndexBuffer.Initialize(&manager.m_Device, idxInfo, &memory->m_Pool, idxOff, idxInfo.GetSize());
+        {
+            nn::gfx::BufferInfo info = {};
+            info.SetDefault();
+            info.SetSize(mesh->m_IndexBufferSize);
+            info.SetGpuAccessFlags(nn::gfx::GpuAccess_IndexBuffer);
+            size_t blockSize = info.GetSize();
+            size_t alignment = nn::gfx::Buffer::GetBufferAlignment(&manager.m_Device, info);
+            ptrdiff_t offset = memory->allocate(alignment, blockSize);
+            mesh->m_IndexBuffer.Initialize(&manager.m_Device, info, &memory->m_Pool, offset, info.GetSize());
+        }
         void* idxDst = mesh->m_IndexBuffer.Map();
         std::memcpy(idxDst, CUBE_INDICES, mesh->m_IndexBufferSize);
         mesh->m_IndexBuffer.Unmap();
@@ -119,14 +125,22 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
     for (s32 i = 0; i < TEXTURE_SIZE_COUNT; i++) {
         SizeLevel& level = m_Levels[i];
         s32 size = TEXTURE_SIZES[i];
-        FrameBuffer::Info fbInfo = {size, size, {static_cast<nn::gfx::ImageFormat>(0x1505)},
-                                    static_cast<nn::gfx::ImageFormat>(0x1407), true, true, 1, 1, {1}};
+        FrameBuffer::Info fbInfo;
+        fbInfo.m_HasColor = true;
+        fbInfo.m_HasDepth = true;
+        fbInfo.m_ColorCount = 1;
+        fbInfo.m_ViewKind = 1;
+        fbInfo.m_Width = size;
+        fbInfo.m_Height = size;
+        std::memset(fbInfo.m_ColorFormats, 0, sizeof(fbInfo.m_ColorFormats));
+        fbInfo.m_ColorFormats[0] = static_cast<nn::gfx::ImageFormat>(0x1505);
+        std::memset(fbInfo.m_MipCounts, 0, sizeof(fbInfo.m_MipCounts));
+        fbInfo.m_MipCounts[0] = 1;
+        fbInfo.m_DepthFormat = static_cast<nn::gfx::ImageFormat>(0x1407);
 
-        level.m_BlurBuffer = std::unique_ptr<FrameBuffer>(new FrameBuffer(&manager));
+        level.m_BlurBuffer = std::make_unique<FrameBuffer>(m_Manager);
         level.m_BlurBuffer->initialize(fbInfo, nullptr);
-        for (s32 c = 0; c < 4; c++) {
-            level.m_BlurBuffer->m_ClearColor[c] = 1.0f;
-        }
+        std::fill(level.m_BlurBuffer->m_ClearColor, level.m_BlurBuffer->m_ClearColor + 4, 1.0f);
 
         s32 halfSize = static_cast<s32>(size * 0.5f);
         level.m_Maps[0].initialize(halfSize, halfSize, static_cast<nn::gfx::ImageFormat>(0x1505), nullptr, nullptr);
@@ -176,20 +190,21 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
         &m_Finalizer);
 
     // Each caster slot's constant buffers start zeroed and are handed to the finalizer.
+    GpuMemory* memory = m_Manager->m_BufferMemory;
     for (s32 i = 0; i < MAX_CASTERS; i++) {
-        m_ReceiveConstants[i].initialize(manager.m_BufferMemory, sizeof(ReceiveConstants));
+        m_SlotConstants[i] = std::make_unique<Volume>(*m_Manager);
+        m_ReceiveConstants[i].initialize(memory, sizeof(ReceiveConstants));
         m_ReceiveConstants[i].zero();
         m_Finalizer += &m_ReceiveConstants[i];
-        m_CasterConstants[i].initialize(manager.m_BufferMemory, sizeof(CasterConstants));
+        m_CasterConstants[i].initialize(memory, sizeof(CasterConstants));
         m_CasterConstants[i].zero();
         m_Finalizer += &m_CasterConstants[i];
-        m_BlurScaleConstants[i].initialize(manager.m_BufferMemory, sizeof(f32) * 4);
+        m_BlurScaleConstants[i].initialize(memory, sizeof(f32));
         m_BlurScaleConstants[i].zero();
         m_Finalizer += &m_BlurScaleConstants[i];
-        m_SlotConstants[i].reset(new Volume(manager));
     }
 
-    m_ShadowTexture = manager.findColorBuffer("full_r8g8b8a8");
+    m_ShadowTexture = m_Manager->findColorBuffer("full_r8g8b8a8");
 
     m_Shaders[0] = std::make_shared<Shader>("receive_shadow", "receive_pera_shadow");
     m_Shaders[0]->addOption("use_darkness_fade", false);
@@ -216,10 +231,10 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
     m_Shaders[5]->selectProgram();
 
     // The channels start from Channel's defaults; the second one differs in these.
-    m_Channels[1].m_DarknessMappingMin = 0.2f;
-    m_Channels[1].m_UseOffsetLightDir = false;
     m_Channels[1].m_EnableBlurFade = false;
     m_Channels[1].m_EnableDarknessFade = false;
+    m_Channels[1].m_UseOffsetLightDir = false;
+    m_Channels[1].m_DarknessMappingMin = 0.2f;
     m_Channels[1].m_IgnoreMinimumVariance = false;
 }
 
@@ -983,11 +998,13 @@ __attribute__((noinline)) void PeraObjShadow::_drawCore(CommandBuffer& buffer, s
 
 // 0x71009e8dec (the identity fill; its lambda is $_2)
 Volume::Volume(Manager& manager) {
-    m_Buffer.initialize(manager.m_BufferMemory, sizeof(Data));
-    m_Buffer.fill<Data>(MakeFunction<void(Data*)>([](Data* data) {
+    // Made before the buffer is initialized, as in main (its slot is written first).
+    std::function<void(Data*)> setup = MakeFunction<void(Data*)>([](Data* data) {
         nn::util::MatrixStore(&data->m_World, nn::util::MatrixRowMajor4x3f::ConstantIdentity);
         nn::util::MatrixStore(&data->m_Inverse, nn::util::MatrixRowMajor4x3f::ConstantIdentity);
-    }));
+    });
+    m_Buffer.initialize(manager.m_BufferMemory, sizeof(Data));
+    m_Buffer.fill<Data>(setup);
 }
 
 // 0x71009e8f30 (the lambda is $_3)
@@ -1000,6 +1017,19 @@ void Volume::update(const nn::util::MatrixRowMajor4x3f& world, const nn::util::M
     m_Buffer.unmap();
 }
 
+// FAKE: the depth-stencil states reached by byte offset: with their members' names GVN shares the addresses the
+// member constructors formed (kept in the frame over the whole constructor); main forms each again at its call.
+static inline nn::gfx::DepthStencilState* GetState(PeraObjShadow* object, size_t offset, s32 index) {
+    return reinterpret_cast<nn::gfx::DepthStencilState*>(reinterpret_cast<uintptr_t>(object) +
+                                                           (offset + index * sizeof(nn::gfx::DepthStencilState)));
+}
+
+// FAKE: the same for the finalizer, with `index` (0 or 1, so the masked term is 0) in the address: main forms it after
+// the first state is built, a plain address is moved out of the loop over the pairs.
+static inline Finalizer* GetFinalizer(PeraObjShadow* object, size_t offset, s32 index) {
+    return reinterpret_cast<Finalizer*>(reinterpret_cast<uintptr_t>(object) + (offset + (index & 2)));
+}
+
 // The states are built by the constructor in main (inlined there).
 // Eight depth-stencil states over the stencil buffer's bits. Six come in pairs, for the passes
 // before and after the reflection (the second of each pair also takes the bit 8): m_VolumeMaskDs
@@ -1007,15 +1037,14 @@ void Volume::update(const nn::util::MatrixRowMajor4x3f& world, const nn::util::M
 // m_ReceiverDs and m_ClearDs are the unpaired ones.
 void PeraObjShadow::_initializeDepthStencilState() {
     static const u8 AFTER_REFLECTION_BIT[2] = {0, 8};
-    static const u8 NOT_AFTER_REFLECTION_BIT[2] = {2, 0};
     for (s32 i = 0; i < 2; i++) {
         u8 receiverBit = 2;
         u8 shadowBit = 1;
         u8 maskBit = 0x40;
         u8 reflectionBit = AFTER_REFLECTION_BIT[i];
         // 0x71009ea424 (the volume's cube: written where it is in front of the depth)
-        util::InitializeDepthStencilState(
-            &m_VolumeMaskDs[i],
+        *GetFinalizer(this, offsetof(PeraObjShadow, m_Finalizer), i) += util::InitializeDepthStencilState(
+            GetState(this, offsetof(PeraObjShadow, m_VolumeMaskDs), i),
             [receiverBit, shadowBit, maskBit, reflectionBit](nn::gfx::DepthStencilStateInfo& info) {
                 u8 stencilRef = shadowBit | reflectionBit;
                 info.SetDepthTestEnabled(true);
@@ -1032,11 +1061,10 @@ void PeraObjShadow::_initializeDepthStencilState() {
                 back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
                 back.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
                 back.SetStencilRef(stencilRef);
-            },
-            &m_Finalizer);
+            });
         // 0x71009ea564
-        util::InitializeDepthStencilState(
-            &m_ReceiveDs[i],
+        *GetFinalizer(this, offsetof(PeraObjShadow, m_Finalizer), i) += util::InitializeDepthStencilState(
+            GetState(this, offsetof(PeraObjShadow, m_ReceiveDs), i),
             [shadowBit, reflectionBit](nn::gfx::DepthStencilStateInfo& info) {
                 info.SetDepthTestEnabled(false);
                 info.SetDepthWriteEnabled(false);
@@ -1053,18 +1081,16 @@ void PeraObjShadow::_initializeDepthStencilState() {
                 back.SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
                 back.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
                 back.SetStencilRef(shadowBit | reflectionBit);
-            },
-            &m_Finalizer);
-        u8 clearBit = NOT_AFTER_REFLECTION_BIT[i];
+            });
         // 0x71009ea6b0
-        util::InitializeDepthStencilState(
-            &m_LastReceiveDs[i],
-            [shadowBit, clearBit, reflectionBit](nn::gfx::DepthStencilStateInfo& info) {
+        *GetFinalizer(this, offsetof(PeraObjShadow, m_Finalizer), i) += util::InitializeDepthStencilState(
+            GetState(this, offsetof(PeraObjShadow, m_LastReceiveDs), i),
+            [shadowBit, receiverBit, reflectionBit](nn::gfx::DepthStencilStateInfo& info) {
                 info.SetDepthTestEnabled(false);
                 info.SetDepthWriteEnabled(false);
                 info.SetStencilTestEnabled(true);
                 info.SetStencilReadMask(shadowBit);
-                info.SetStencilWriteMask(shadowBit | clearBit);
+                info.SetStencilWriteMask(shadowBit | receiverBit);
                 nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
                 front.SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
                 front.SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
@@ -1077,13 +1103,12 @@ void PeraObjShadow::_initializeDepthStencilState() {
                 back.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
                 back.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
                 back.SetStencilRef(shadowBit | reflectionBit);
-            },
-            &m_Finalizer);
+            });
     }
     // 0x71009ea7ec
     u8 receiverBit = 2;
-    util::InitializeDepthStencilState(
-        &m_ReceiverDs,
+    *GetFinalizer(this, offsetof(PeraObjShadow, m_Finalizer), 0) += util::InitializeDepthStencilState(
+        GetState(this, offsetof(PeraObjShadow, m_ReceiverDs), 0),
         [receiverBit](nn::gfx::DepthStencilStateInfo& info) {
             info.SetDepthTestEnabled(true);
             info.SetDepthWriteEnabled(false);
@@ -1099,17 +1124,15 @@ void PeraObjShadow::_initializeDepthStencilState() {
             back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
             back.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
             back.SetStencilRef(receiverBit);
-        },
-        &m_Finalizer);
+        });
     // 0x71009ea8fc
-    util::InitializeDepthStencilState(
-        &m_ClearDs,
+    *GetFinalizer(this, offsetof(PeraObjShadow, m_Finalizer), 0) += util::InitializeDepthStencilState(
+        GetState(this, offsetof(PeraObjShadow, m_ClearDs), 0),
         [](nn::gfx::DepthStencilStateInfo& info) {
             info.SetDepthTestEnabled(false);
             info.SetDepthWriteEnabled(false);
             info.SetStencilTestEnabled(false);
-        },
-        &m_Finalizer);
+        });
 }
 
 // 0x71009e806c

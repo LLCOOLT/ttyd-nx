@@ -168,8 +168,8 @@ public:
 // Register the callbacks the vfx system calls for the game's custom shaders (the draw paths and
 // the custom field), then for its custom actions (the lights of emitters and particles); defined
 // with them in emitter.cpp.
-void SetUpDrawPathCallbacks(nn::vfx::System* system);
-void SetUpLightCallbacks(nn::vfx::System* system);
+void SetUpDrawPathCallbacks(nn::vfx::System& system);
+void SetUpLightCallbacks(nn::vfx::System& system);
 
 // Requests the resource files the effect `label` needs, unless they are all loaded already
 // (0x710022cb40).

@@ -414,15 +414,15 @@ bool PeraShadowComponent::calcShadowMtxsFromBounds(f32 offset, f32 depth, nn::ut
     // Up is the world Y turned square to the light.
     float32x4_t up = nn::util::neon::VectorCross(
         lightDir._v, nn::util::neon::VectorCross(lightDir._v, nn::util::Vector3f::ConstantUnitY._v));
-    nn::util::neon::MatrixLookAtRightHanded(&outView->_m, nearPt._v, vaddq_f32(nearPt._v, lightDir._v), up);
-
-    // MatrixOrthographicOffCenterRightHanded(outProj, -halfW, halfW, -halfH, halfH, 0.0f, farDist)
     f32 left = -halfW;
     f32 right = halfW;
     f32 bottom = -halfH;
     f32 top = halfH;
     f32 nearClip = 0.0f;
     f32 rcpWidth = 1.0f / (right - left);
+    nn::util::neon::MatrixLookAtRightHanded(&outView->_m, nearPt._v, vaddq_f32(nearPt._v, lightDir._v), up);
+
+    // MatrixOrthographicOffCenterRightHanded(outProj, -halfW, halfW, -halfH, halfH, 0.0f, farDist)
     f32 rcpHeight = 1.0f / (top - bottom);
     f32 farDist = nn::util::neon::VectorLength(vsubq_f32(farPt._v, nearPt._v));
     f32 rcpDepth = -1.0f / (farDist - nearClip);

@@ -14,6 +14,7 @@
 #include "eft/srt.h"
 #include "gfx/lct/locator.h"
 #include "gfx/models/default_obj.h"
+#include "math/angle.h"
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
@@ -100,151 +101,201 @@ void Command::enter(Party* party) {
     }
 }
 
-// 0x7100572414
 // The walls a partner is pushed out of (the paper-plane partner also hits the 0x8000000 layer).
 #define WALL_MASK(party) ((party)->m_PartyMemberType == 2 ? 0x0212b6f088318b1fULL : 0x0212b6f080318b1fULL)
 
-void Command::postCollision(Party* party) {
-    player::Player* mario = player::g_Manager->find("mario");
-    if (party->m_HitShape->isEnabled() && m_HitShapeActive && math::Vec3Static::Distance(m_StartPos, party->m_Position) > 0.0f) {
-        f32 height = party->m_HitHeight;
-        math::Vec3 off0(0.0f, height * 0.3f, 0.0f);
-        math::Vec3 off1(0.0f, height * 0.6f, 0.0f);
-        math::Vec3 off2(0.0f, height * 0.8f, 0.0f);
-        math::Vec3 hitPos;
-        bool hit0;
-        {
-            CollisionResult hit0Res;
-            hit0 = g_CollisionScene->checkSegment(&hit0Res, CollisionSegment(m_StartPos + off0, party->m_Position + off0), nullptr, WALL_MASK(party));
-            if (hit0) {
-                hitPos = hit0Res.m_Hit.m_Pos;
+// The first effect of that name, in any category, or null.
+static inline eft::Effect* FindWindbreathEffect() {
+    const auto& categories = eft::g_Manager->m_Categories;
+    for (size_t c = 0; c < categories.size(); c++) {
+        eft::EffectList& effects = categories[c]->m_Effects;
+        // An iterator, not a range-for: main keeps the strcmp call.
+        for (auto it = effects.begin(); it != effects.end(); ++it) {
+            if (it->m_Name[0] != '\0' && std::strcmp(it->m_Name, "Eff_chCLDA_FLD_Windbreath") == 0) {
+                return &*it;
             }
         }
-        bool hit1;
-        {
-            CollisionResult hit1Res;
-            hit1 = g_CollisionScene->checkSegment(&hit1Res, CollisionSegment(m_StartPos + off1, party->m_Position + off1), nullptr, WALL_MASK(party));
-        }
-        bool hit2;
-        {
-            CollisionResult hit2Res;
-            hit2 = g_CollisionScene->checkSegment(&hit2Res, CollisionSegment(m_StartPos + off2, party->m_Position + off2), nullptr, WALL_MASK(party));
-        }
-        if (hit0 && hit1 && hit2) {
-            math::Vec3 delta = m_StartPos - hitPos;
-            delta.set_y(0.0f);
-            delta.Normalize();
-            delta = delta * party->m_HitWidth;
-            math::Vec3 baseDelta = delta;
-            math::Vec3 basePos(hitPos.get_x(), party->m_Position.get_y(), hitPos.get_z());
-            f32 angle = -30.0f;
-            do {
-                bool seg0;
-                {
-                    CollisionResult seg0Res;
-                    seg0 = g_CollisionScene->checkSegment(&seg0Res, CollisionSegment(basePos + off0, hitPos + delta + off0), nullptr, WALL_MASK(party));
-                    if (seg0) {
-                        hitPos = seg0Res.m_Hit.m_Pos;
+    }
+    return nullptr;
+}
+
+// FAKE: (docs/FAKES.md) `party->m_Position` with its address computed from an integer, so that it is not merged
+// with the address of the position's loads (main computes `add x1, x20, #0x30` beside each setPos call).
+#define POSITION_BESIDE_CALL(party) \
+    (*reinterpret_cast<const math::Vec3*>(reinterpret_cast<uintptr_t>(party) + offsetof(chr::Chr, m_Position)))
+
+// Pushes the partner out of a wall it moved into, and keeps the carried partners at Mario.
+// 0x7100572644
+void Command::postCollision(Party* party) {
+    player::Player* mario = player::g_Manager->find("mario");
+    if (party->m_HitShape->isEnabled() && m_HitShapeActive) {
+        math::Vec3 curPos = party->m_Position;
+        math::Vec3 start = m_StartPos;
+        if (math::Vec3Static::Distance(start, curPos) > 0.0f) {
+            f32 height = party->m_HitHeight;
+            math::Vec3 off0;
+            off0.set_y(height * 0.3f);
+            // The two upper offsets are built after the ray before them.
+            f32 y1 = height * 0.6f;
+            f32 y2 = height * 0.8f;
+            math::Vec3 hitPos;
+            bool hit0;
+            {
+                CollisionSegment hit0Seg;
+                hit0Seg.m_Start = start + off0;
+                hit0Seg.m_End = curPos + off0;
+                CollisionResult hit0Res;
+                u64 mask = WALL_MASK(party);
+                hit0 = g_CollisionScene->checkSegment(&hit0Res, hit0Seg, nullptr, mask);
+                if (hit0) {
+                    hitPos = hit0Res.m_Hit.m_Pos;
+                }
+            }
+            math::Vec3 off1(0.0f, y1, 0.0f);
+            bool hit1;
+            {
+                CollisionSegment hit1Seg;
+                hit1Seg.m_Start = start + off1;
+                hit1Seg.m_End = curPos + off1;
+                CollisionResult hit1Res;
+                u64 mask = WALL_MASK(party);
+                hit1 = g_CollisionScene->checkSegment(&hit1Res, hit1Seg, nullptr, mask);
+            }
+            math::Vec3 off2(0.0f, y2, 0.0f);
+            bool hit2;
+            {
+                CollisionSegment hit2Seg;
+                hit2Seg.m_Start = start + off2;
+                hit2Seg.m_End = curPos + off2;
+                CollisionResult hit2Res;
+                u64 mask = WALL_MASK(party);
+                hit2 = g_CollisionScene->checkSegment(&hit2Res, hit2Seg, nullptr, mask);
+            }
+            bool hitLow = hit0 && hit1;
+            if (hit2 && hitLow) {
+                math::Vec3 delta = start - hitPos;
+                hitPos.set_y(curPos.get_y());
+                math::Vec3 start0 = off0 + hitPos;
+                math::Vec3 start1 = off1 + hitPos;
+                math::Vec3 start2 = off2 + hitPos;
+                delta.set_y(0.0f);
+                delta.Normalize();
+                delta *= party->m_HitWidth;
+                math::Vec3 newPos = hitPos;
+                f32 angle = -30.0f;
+                while (angle <= 30.0f) {
+                    math::Vec3 end = hitPos + delta;
+                    bool seg0;
+                    {
+                        CollisionSegment seg0Seg;
+                        seg0Seg.m_Start = start0;
+                        seg0Seg.m_End = off0 + end;
+                        CollisionResult seg0Res;
+                        u64 mask = WALL_MASK(party);
+                        seg0 = g_CollisionScene->checkSegment(&seg0Res, seg0Seg, nullptr, mask);
+                        if (seg0) {
+                            newPos = seg0Res.m_Hit.m_Pos;
+                        }
                     }
+                    bool seg1;
+                    {
+                        CollisionSegment seg1Seg;
+                        seg1Seg.m_Start = start1;
+                        seg1Seg.m_End = off1 + end;
+                        CollisionResult seg1Res;
+                        u64 mask = WALL_MASK(party);
+                        seg1 = g_CollisionScene->checkSegment(&seg1Res, seg1Seg, nullptr, mask);
+                    }
+                    bool seg2;
+                    {
+                        CollisionSegment seg2Seg;
+                        seg2Seg.m_Start = start2;
+                        seg2Seg.m_End = off2 + end;
+                        CollisionResult seg2Res;
+                        u64 mask = WALL_MASK(party);
+                        seg2 = g_CollisionScene->checkSegment(&seg2Res, seg2Seg, nullptr, mask);
+                    }
+                    if (!seg0 || !seg1 || !seg2) {
+                        party->m_Position = newPos + delta;
+                        party->m_SetPosPrev = party->m_SetPos;
+                        math::Vec3 cur = party->m_Position;
+                        party->m_SetPos = cur;
+                        if (party->m_HitObj != nullptr) {
+                            party->m_HitObj->setPos(POSITION_BESIDE_CALL(party));
+                        }
+                        if (party->m_GroundInfo != nullptr) {
+                            party->m_GroundInfo->isResolved = false;
+                        }
+                        break;
+                    }
+                    angle += 10.0f;
+                    math::RotateDir(delta, angle);
                 }
-                bool seg1;
-                {
-                    CollisionResult seg1Res;
-                    seg1 = g_CollisionScene->checkSegment(&seg1Res, CollisionSegment(basePos + off1, hitPos + delta + off1), nullptr, WALL_MASK(party));
-                }
-                bool seg2;
-                {
-                    CollisionResult seg2Res;
-                    seg2 = g_CollisionScene->checkSegment(&seg2Res, CollisionSegment(basePos + off2, hitPos + delta + off2), nullptr, WALL_MASK(party));
-                }
-                if (!seg0 || !seg1 || !seg2) {
-                    party->m_Position = m_StartPos + delta;
+                if (angle > 30.0f) {
+                    party->m_Position = newPos;
                     party->m_SetPosPrev = party->m_SetPos;
-                    party->m_SetPos = party->m_Position;
+                    math::Vec3 cur = party->m_Position;
+                    party->m_SetPos = cur;
                     if (party->m_HitObj != nullptr) {
-                        party->m_HitObj->setPos(party->m_Position);
+                        party->m_HitObj->setPos(POSITION_BESIDE_CALL(party));
                     }
                     if (party->m_GroundInfo != nullptr) {
                         party->m_GroundInfo->isResolved = false;
                     }
-                    break;
-                }
-                angle += 10.0f;
-                f32 rad = angle * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
-                f32 s = std::sin(rad);
-                f32 c = std::cos(rad);
-                delta.set_x(c * baseDelta.get_x() - s * baseDelta.get_z());
-                delta.set_z(s * baseDelta.get_x() + c * baseDelta.get_z());
-            } while (angle <= 30.0f);
-            if (angle > 30.0f) {
-                party->m_Position = hitPos;
-                party->m_SetPosPrev = party->m_SetPos;
-                party->m_SetPos = party->m_Position;
-                if (party->m_HitObj != nullptr) {
-                    party->m_HitObj->setPos(party->m_Position);
-                }
-                if (party->m_GroundInfo != nullptr) {
-                    party->m_GroundInfo->isResolved = false;
                 }
             }
         }
     }
     if (party->m_PartyMemberType == 5) {
-        math::Vec3 effOffset(0.0f, 0.0f, 0.0f);
+        f32 rise = 0.0f;
         if (party->m_FollowOffsetPosition.Length() > 0.0f) {
-            f32 oldY = party->m_Position.get_y();
-            party->m_Position = party->m_FollowOffsetPosition + mario->m_Position;
-            effOffset.set_y(party->m_Position.get_y() - oldY);
+            math::Vec3 pos = party->m_FollowOffsetPosition + mario->m_Position;
+            rise = pos.get_y() - party->m_Position.get_y();
+            party->m_Position = pos;
         }
-        const auto& categories = eft::g_Manager->m_Categories;
-        for (size_t c = 0; c < categories.size(); c++) {
-            eft::EffectList& effects = categories[c]->m_Effects;
-            // An iterator, not a range-for: main keeps the strcmp call.
-            for (auto it = effects.begin(); it != effects.end(); ++it) {
-                if (it->m_Name[0] != '\0' && std::strcmp(it->m_Name, "Eff_chCLDA_FLD_Windbreath") == 0) {
-                    eft::Effect& effect = *it;
-                    gfx::models::DefaultObj* model = party->m_ModelLoads.m_Model->getObj();
-                    if (model != nullptr) {
-                        gfx::lct::Manager* locators = model->m_Locators;
-                        s32 bone = gfx::lct::FindBoneIndex(locators->m_Skeleton, "Lct_EF");
-                        if (bone >= 0 && effect.m_EmitterCount != 0) {
-                            math::Vec3 pos = math::Vec3(locators->m_Skeleton->GetWorldMtxArray()[bone]._m.val[3]) + effOffset;
-                            for (u32 i = 0; i < static_cast<u32>(effect.m_EmitterCount); i++) {
-                                if (static_cast<s32>(i) < effect.m_EmitterCount && effect.m_Emitters[i] != nullptr) {
-                                    eft::Emitter* emitter = effect.m_Emitters[i];
-                                    emitter->m_Translate->setX(pos.get_x());
-                                    emitter->m_Translate->setY(pos.get_y());
-                                    emitter->m_Translate->setZ(pos.get_z());
-                                }
-                            }
+        if (eft::Effect* effect = FindWindbreathEffect()) {
+            gfx::models::DefaultObj* model = party->m_ModelLoads.m_Model->getCurrentObj();
+            if (model != nullptr) {
+                gfx::lct::Manager* locators = model->m_Locators;
+                s32 bone = gfx::lct::FindBoneIndex(locators->m_Skeleton, "Lct_EF");
+                if (bone >= 0 && effect->m_EmitterCount != 0) {
+                    math::Vec3 bonePos(locators->m_Skeleton->GetWorldMtxArray()[bone]._m.val[3]);
+                    math::Vec3 pos = math::Vec3(0.0f, rise, 0.0f) + bonePos;
+                    for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
+                        if (eft::Emitter* emitter = effect->getEmitter(i)) {
+                            auto* translate = emitter->m_Translate;
+                            translate->setX(pos.get_x());
+                            translate->setY(pos.get_y());
+                            translate->setZ(pos.get_z());
                         }
                     }
-                    // The first effect of that name only, in every category.
-                    goto windbreath_done;
                 }
             }
         }
+        party->m_SubOffsetPos.set_y(0.0f);
     }
-windbreath_done:
-    party->m_SubOffsetPos.set_y(0.0f);
     if (party->m_PartyMemberType == 6) {
-        npc::Npc* shadow = npc::g_Manager->find("カゲ隠れの影");
+        npc::Npc* shadow = fld::g_Manager->m_NpcManager->find("カゲ隠れの影");
         if (shadow != nullptr && shadow->isVisible()) {
-            shadow->m_Position = mario->m_Position + party->m_FollowOffsetPosition;
+            math::Vec3 p = mario->m_Position + party->m_FollowOffsetPosition;
+            shadow->m_Position = p;
             shadow->m_Direction.setPeraType(0);
             shadow->m_RotOrder = 3;
             if (m_OnJin10) {
+                math::Vec3 top = p + math::Vec3(0.0f, 0.1f, 0.0f);
+                CollisionSegment seg;
+                seg.m_Start = top;
+                seg.m_End = p + math::Vec3(0.0f, -1.0f, 0.0f);
                 CollisionResult res;
-                u64 mask = party->m_PartyMemberType == 2 ? 0x0212b6f088318b1fULL : 0x0212b6f080318b1fULL;
-                math::Vec3 p = shadow->m_Position;
-                if (g_CollisionScene->checkSegment(&res, CollisionSegment(p + math::Vec3(0.0f, 0.1f, 0.0f), p + math::Vec3(0.0f, -1.0f, 0.0f)), nullptr, mask)) {
+                u64 mask = WALL_MASK(party);
+                if (g_CollisionScene->checkSegment(&res, seg, nullptr, mask)) {
                     f32 rx = 90.0f * res.m_Hit.m_Normal.get_z();
                     if (std::fabs(rx) < 45.0f) {
                         f32 rz = -90.0f * res.m_Hit.m_Normal.get_x();
                         if (std::fabs(rz) < 45.0f) {
                             shadow->m_Rot = math::Vec3(rx, 0.0f, rz);
-                            if (rx != 0.0f || rz != 0.0f) {
-                                shadow->m_Position = res.m_Hit.m_Pos;
+                            if (std::fabs(rx) > 0.0f || std::fabs(rz) > 0.0f) {
+                                shadow->m_Position = top;
                             }
                         }
                     }
@@ -254,12 +305,18 @@ windbreath_done:
     }
     if (party->m_PartyMemberType == 3 && party->m_FollowOffsetPosition.Length() > 0.0f) {
         party->m_Position = party->m_FollowOffsetPosition + mario->m_Position;
-        f32 marioAngle = std::fmod(std::fmod(-mario->m_Direction.m_Angle + 360.0f, 360.0f) + 0.0f, 360.0f);
-        f32 partyAngle = std::fmod(std::fmod(-party->m_Direction.m_Angle + 360.0f, 360.0f) + 0.0f, 360.0f);
-        f32 diff = marioAngle - partyAngle;
-        if (std::fabs(diff) >= 180.0f) {
-            diff += diff < 0.0f ? 360.0f : -360.0f;
+        f32 marioAngle = -mario->m_Direction.m_Angle;
+        f32 partyAngle = -party->m_Direction.m_Angle;
+        partyAngle = std::fmod(std::fmod(partyAngle, 360.0f) + 360.0f, 360.0f) + 0.0f;
+        marioAngle = std::fmod(std::fmod(marioAngle, 360.0f) + 360.0f, 360.0f) + 0.0f;
+        if (std::fabs(marioAngle - partyAngle) >= 180.0f) {
+            if (marioAngle < partyAngle) {
+                marioAngle += 360.0f;
+            } else {
+                marioAngle -= 360.0f;
+            }
         }
+        f32 diff = marioAngle - partyAngle;
         f32 maxAngle = mario->m_Direction.m_CorrectAngle;
         party->m_2ndRot.set_y(std::fmin(std::fmax(diff, -maxAngle), maxAngle));
     }

@@ -140,6 +140,8 @@ class Manager : public chr::Manager {
 public:
     // The manager's debug values (RTTI wld::fld::player::Manager::DebugInfo, derived from
     // util::Property<DebugInfo>; the object at 0x60). Both names are empty.
+    // Value-initialised as one block of 0xc0 bytes in create, so every tuning value up to 0x120 is
+    // a member of it.
     class DebugInfo : public util::Property<DebugInfo> {
     public:
         const char* GetName() const override;   // 0x7100522f20
@@ -156,11 +158,54 @@ public:
         u8 pad_12[0x14 - 0x12];
         f32 m_HammerTurnFrame;    // 0x14
         bool m_HammerPrevStick;   // 0x18
-        u8 pad_19[0x1c - 0x19];
+        bool unk_19;              // 0x19
+        bool unk_1a;              // 0x1a
+        bool unk_1b;              // 0x1b
         bool unk_1c;              // 0x1c
         bool unk_1d;              // 0x1d
         bool unk_1e;              // 0x1e
         u8 pad_1f;
+        bool unk_20;            // 0x20
+        bool unk_21;            // 0x21
+        u8 pad_22[0x24 - 0x22];
+        // How far past the front and the back a hammer model keeps its side (PeraCalculator_Hammer).
+        f32 m_HammerPeraMargin;  // 0x24
+        void* unk_28;            // 0x28
+        bool unk_30;             // 0x30
+        u8 pad_31[0x34 - 0x31];
+        f32 unk_34;              // 0x34
+        f32 unk_38;              // 0x38
+        u8 pad_3c[0x40 - 0x3c];
+        math::Vec3 unk_40;       // 0x40
+        f32 unk_50;              // 0x50
+        f32 unk_54;              // 0x54
+        f32 unk_58;              // 0x58
+        f32 unk_5c;              // 0x5c
+        f32 m_CorrectAngleLimit;  // 0x60: how far it leans (Direction::m_CorrectAngle)
+        f32 m_HammerTurnStep;   // 0x64
+        f32 m_HammerTurnLimit;  // 0x68
+        f32 unk_6c;             // 0x6c
+        f32 unk_70;             // 0x70
+        s32 unk_74;             // 0x74
+        f32 unk_78;             // 0x78
+        f32 unk_7c;             // 0x7c
+        bool unk_80;            // 0x80
+        u8 pad_81[0x84 - 0x81];
+        f32 unk_84;             // 0x84
+        f32 unk_88;             // 0x88
+        f32 unk_8c;             // 0x8c
+        f32 unk_90;             // 0x90
+        f32 unk_94;             // 0x94
+        f32 unk_98;             // 0x98
+        bool unk_9c;            // 0x9c
+        u8 pad_9d[0xa0 - 0x9d];
+        f32 unk_a0;            // 0xa0
+        f32 unk_a4;            // 0xa4
+        s32 unk_a8;            // 0xa8
+        f32 unk_ac;            // 0xac
+        f32 m_SleepMsec;  // 0xb0 (GetSleepMsec)
+        s32 unk_b4;            // 0xb4
+        void* unk_b8;          // 0xb8
     };
 
     // 0x7100521938: makes the manager (fld::Manager::setup) with room for one player, and makes
@@ -192,44 +237,6 @@ public:
     std::unique_ptr<PlayerParam> m_Param;  // 0x50
     u8 pad_58[0x60 - 0x58];
     DebugInfo m_DebugInfo;  // 0x60
-    bool unk_80;            // 0x80
-    bool unk_81;            // 0x81
-    u8 pad_82[0x84 - 0x82];
-    // How far past the front and the back a hammer model keeps its side (PeraCalculator_Hammer).
-    f32 m_HammerPeraMargin;  // 0x84
-    void* unk_88;            // 0x88
-    bool unk_90;             // 0x90
-    u8 pad_91[0x94 - 0x91];
-    f32 unk_94;              // 0x94
-    f32 unk_98;              // 0x98
-    u8 pad_9c[0xa0 - 0x9c];
-    math::Vec3 unk_a0;       // 0xa0
-    math::Vec3 unk_b0;       // 0xb0
-    f32 m_CorrectAngle;  // 0xc0: how far it leans (Direction::m_CorrectAngle)
-    f32 m_HammerTurnStep;   // 0xc4
-    f32 m_HammerTurnLimit;  // 0xc8
-    f32 unk_cc;             // 0xcc
-    f32 unk_d0;             // 0xd0
-    s32 unk_d4;             // 0xd4
-    f32 unk_d8;             // 0xd8
-    f32 unk_dc;             // 0xdc
-    bool unk_e0;            // 0xe0
-    u8 pad_e1[0xe4 - 0xe1];
-    f32 unk_e4;             // 0xe4
-    f32 unk_e8;             // 0xe8
-    f32 unk_ec;             // 0xec
-    f32 unk_f0;             // 0xf0
-    f32 unk_f4;             // 0xf4
-    f32 unk_f8;             // 0xf8
-    bool unk_fc;            // 0xfc
-    u8 pad_fd[0x100 - 0xfd];
-    f32 unk_100;            // 0x100
-    f32 unk_104;            // 0x104
-    s32 unk_108;            // 0x108
-    f32 unk_10c;            // 0x10c
-    f32 m_SleepMsec;  // 0x110 (GetSleepMsec)
-    s32 unk_114;            // 0x114
-    void* unk_118;          // 0x118
     math::Vec3 m_EncountPos;  // 0x120: the player's position as the encounter stopped it
 };
 

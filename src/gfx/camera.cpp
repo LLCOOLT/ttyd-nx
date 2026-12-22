@@ -16,22 +16,11 @@ static const nn::util::Float2 s_JitterSamples[8] = {
 };
 
 // 0x7100247c4c
-Camera::Camera(Manager* manager, const InitArg& arg) : cam::Viewproj(), DelayDelete(), m_Manager(manager), m_Uniform() {
-    auto scale = arg.m_Scale;
-    m_IsOrtho = arg.m_IsOrtho;
-    m_Unk2c = arg.m_Unk2c;
-    m_Scale = scale;
-    m_StopFlags = sys::SYSTEM_FLAG_PAUSE | sys::SYSTEM_FLAG_DEBUG_PAUSE;
-    m_PendingStopFlags = 0;
-    m_LastCounter = 0;
-    m_Jitters = false;
-    m_IsCalcedByOwner = false;
-    m_Speed = 1.0f;
-    m_Step = 1.0f;
-    m_ParentTimer = &sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE];
-    m_JitterIndex = 0;
-    m_JitterScale = 1.0f;
-
+Camera::Camera(Manager* manager, const InitArg& arg)
+    : cam::Viewproj(), DelayDelete(), m_Manager(manager), m_Uniform(), m_IsOrtho(arg.m_IsOrtho), m_Unk2c(arg.m_Unk2c),
+      m_Scale(arg.m_Scale), m_Clock(&sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE],
+                                    sys::SYSTEM_FLAG_PAUSE | sys::SYSTEM_FLAG_DEBUG_PAUSE),
+      m_Jitters(false), m_JitterIndex(0), m_JitterScale(1.0f), m_IsCalcedByOwner(false) {
     const char* name = arg.m_Name ? arg.m_Name : "<noname>";
     nn::util::Strlcpy(m_Name, name, static_cast<int>(sizeof(m_Name)));
 
@@ -90,18 +79,18 @@ void Camera::calc() {
     m_Uniform.m_Current ^= 1;
     // The step follows the base timer, unless one of the stop flags is in effect.
     f32 step = 0.0f;
-    if (m_LastCounter != sys::g_Counter) {
-        m_LastCounter = sys::g_Counter;
+    if (m_Clock.m_LastCounter != sys::g_Counter) {
+        m_Clock.m_LastCounter = sys::g_Counter;
         u32 active = sys::GetActiveSystemFlags();
         f32 rate = 0.0f;
-        if (!(active & m_StopFlags)) {
-            rate = m_ParentTimer != nullptr ? m_ParentTimer->m_Rate : 1.0f;
+        if (!(active & m_Clock.m_StopFlags)) {
+            rate = m_Clock.m_ParentTimer != nullptr ? m_Clock.m_ParentTimer->m_Rate : 1.0f;
         }
-        step = rate * m_Speed;
-        u32 pending = m_PendingStopFlags;
-        m_StopFlags = (pending & ~active) | m_StopFlags;
-        m_PendingStopFlags = pending & active;
-        m_Step = step;
+        step = rate * m_Clock.m_Speed;
+        u32 pending = m_Clock.m_PendingStopFlags;
+        m_Clock.m_StopFlags = (pending & ~active) | m_Clock.m_StopFlags;
+        m_Clock.m_PendingStopFlags = pending & active;
+        m_Clock.m_Step = step;
     }
     m_Shake->calc(step);
     m_Controller->update(step);

@@ -29,27 +29,20 @@ static_assert(offsetof(CombineAlbedoScene, m_SkipsMipmaps) == 0x905, "");
 static_assert(offsetof(CombineAlbedoCore, m_IsSuppressed) == 0x166, "");
 static_assert(offsetof(CombineAlbedoCore, m_Camera) == 0x148, "");
 
-namespace {
-
-// A functor, not a lambda: the constructor's lambdas keep the numbers main gives them.
-struct FarthestFirst {
-    bool operator()(const element::Element* a, const element::Element* b) const { return a->m_Depth > b->m_Depth; }
-};
-
-}  // namespace
-
 // The cores are drawn one after the other: for every model of the scene that has a drawn
 // CombineAlbedoComponent, the elements the component owns are picked and drawn into a frame
 // buffer the size of the core's texture (a spare one of the scene's three, or the manager's shared
-// one), the result is blitted into the core's texture, and its mips are made.
+// one), the result is copied into the core's texture, and its mips are made.
 // 0x7100a81990
 bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool first) const {
-    SceneObj* scene = const_cast<CombineAlbedoScene*>(this);
+    SceneObj* scene;
     if (first) {
         scene = m_Scene;
         if (scene == nullptr) {
             return false;
         }
+    } else {
+        scene = const_cast<CombineAlbedoScene*>(this);
     }
     element::Manager* elements = scene->m_ElementManager.get();
     scene->waitUpdateTask();
@@ -58,7 +51,7 @@ bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool fi
     // The components whose mips are made together after the last core.
     std::vector<const CombineAlbedoComponent*> pending;
     s32 variant = std::max(taskIndex, 0);
-    for (ModelObj* model : scene->m_Models) {
+    for (ModelObj* const& model : scene->m_Models) {
         if (model->isHidden()) {
             continue;
         }
@@ -66,32 +59,28 @@ bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool fi
         if (component == nullptr || component->m_Model->isHidden()) {
             continue;
         }
-        CombineAlbedoCore* core = component->m_Core.get();
-        if (!(core->m_IsDrawn || core->m_IsDrawnShading) || core->m_IsSuppressed) {
+        if (!component->m_Core->isDrawn() || component->m_Core->isSuppressed()) {
             continue;
         }
-        bool unk1a = core->m_Unk1a;
+        bool unk1a = component->m_Core->m_Unk1a;
         // The elements of this component.
         element::List list;
         s32 count = elements->pickup(&list, element::MakeFilter([component](const element::Element* e) {
                                          const CombineAlbedoComponent* owner =
                                              e->m_Owner.get<CombineAlbedoComponent>();
                                          return owner != nullptr && owner == component;
-                                     }),
-                                     // Farthest first.
-                                     // TODO: main calls the sort of the inline two-argument pickup, which this
-                                     // unit's copy changes the sizes of in other units (the gate).
-                                     element::MakeCompare(FarthestFirst()));
+                                     }));
         buffer.current().SetRasterizerState(&m_Rasterizer);
-        bool mirror = core->m_Mirror;
+        bool mirror = component->m_Core->m_Mirror;
 
         // The frame buffer of the core's size, if the scene has one.
         FrameBuffer* target = nullptr;
         if (!m_DrawsToSharedFrameBuffer) {
+            s32 width = component->m_Core->m_Width;
+            s32 height = component->m_Core->m_Height;
             for (s32 i = 0; i < 4; i++) {
                 FrameBuffer* candidate = m_Targets[i].m_FrameBuffer.get();
-                if (candidate != nullptr && candidate->m_Width == core->m_Width &&
-                    candidate->m_Height == core->m_Height) {
+                if (candidate != nullptr && candidate->m_Width == width && candidate->m_Height == height) {
                     target = candidate;
                     break;
                 }
@@ -101,64 +90,71 @@ bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool fi
         if (!usesShared) {
             // Cleared to transparent black and a far depth; without elements the core's own texture
             // is the one cleared.
+            bool hasElements = count > 0;
             nn::gfx::ColorTargetView* color =
-                count > 0 ? target->m_Colors[0]->m_Targets.get() : core->m_Target.m_Texture->m_Targets.get();
-            nn::gfx::DepthStencilView* depth = target->getDepthTarget();
+                !hasElements ? component->m_Core->m_Target.m_Texture->m_Targets.get()
+                             : target->m_Colors[0]->m_Targets.get();
+            nn::gfx::DepthStencilView* depth = target->getDepthBuffer()->m_Targets.get();
             buffer.current().ClearColor(color, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
             buffer.current().ClearDepthStencil(depth, 1.0f, 0, nn::gfx::DepthStencilClearMode_DepthStencil, nullptr);
             const nn::gfx::ColorTargetView* colors[1] = {color};
-            buffer.current().SetRenderTargets(color != nullptr ? 1 : 0, colors, depth);
+            s32 colorCount = color != nullptr ? 1 : 0;
+            buffer.current().SetRenderTargets(colorCount, colors, depth);
         } else {
-            std::shared_ptr<FrameBuffer> shared = m_Manager->m_SharedFrameBuffer;
-            nn::gfx::DepthStencilView* depth =
-                FrameBuffer::SelectDepthTarget(shared->m_Depth.get(), shared->m_SharedDepth);
-            buffer.current().SetRenderTargets(1, shared->m_ColorTargets, depth);
+            std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->setRenderTarget(buffer, 0);
             drewShared = true;
         }
-        m_Manager->setViewport(buffer, static_cast<f32>(core->m_Width), static_cast<f32>(core->m_Height));
+        m_Manager->setViewport(buffer, static_cast<f32>(component->m_Core->m_Width),
+                               static_cast<f32>(component->m_Core->m_Height));
         component->bindConstants(buffer, static_cast<models::DefaultObj*>(model));
         if (usesShared) {
             // The shared depth is reset by a full-screen triangle that writes the far plane.
             buffer.current().SetDepthStencilState(&m_StencilClear);
             buffer.current().SetBlendState(&m_Blend);
-            m_ClearDepthShader->load(buffer.current());
+            m_ClearDepthShader->m_Program->Load(&buffer.current());
             nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
         }
         buffer.current().SetBlendState(&m_AlphaMaxBlend);
-        m_Renderer->clearDrawCache();
+        m_Manager->m_Renderer->clearDrawCache();
         if (count > 0) {
+            u64 shaderType = unk1a ? 0x1b : 0x1a;
             buffer.current().SetDepthStencilState(&m_DepthTestWrite);
-            list.draw(buffer, variant, 5, unk1a ? 0x1b : 0x1a);
+            list.draw(buffer, variant, 5, shaderType);
             if (!usesShared) {
                 // The frame buffer's colour is copied into the core's texture.
                 nvnCommandBufferBarrier(buffer.currentNvn(),
                                         NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-                nn::gfx::Texture* source = target->m_Colors[0]->m_Texture.get();
-                nn::gfx::TextureCopyRegion srcRegion;
-                srcRegion.SetDefault();
-                srcRegion.SetWidth(target->m_Colors[0]->m_Info->GetWidth());
-                srcRegion.SetHeight(target->m_Colors[0]->m_Info->GetHeight());
-                nn::gfx::TextureCopyRegion dstRegion;
-                dstRegion.SetDefault();
-                dstRegion.SetWidth(target->m_Colors[0]->m_Info->GetWidth());
-                dstRegion.SetHeight(target->m_Colors[0]->m_Info->GetHeight());
-                // The raw NVN copy flags: a linear filter, and the vertical flip for a mirror.
-                buffer.current().BlitImage(core->m_Target.m_Texture->m_Texture.get(), dstRegion, source, srcRegion, mirror ? 0xc : 8);
+                // The raw copy flags: linearly filtered, and upside down (4) for a mirror.
+                const nn::gfx::Texture* source = target->m_Colors[0]->m_Texture.get();
+                const nn::gfx::Texture* result = component->m_Core->m_Target.m_Texture->m_Texture.get();
+                s32 width = target->m_Colors[0]->m_Info->GetWidth();
+                s32 height = target->m_Colors[0]->m_Info->GetHeight();
+                NVNcopyRegion srcRegion{0, 0, 0, width, height, 1};
+                NVNcopyRegion dstRegion{0, 0, 0, width, height, 1};
+                NVNtextureView srcView;
+                nvnTextureViewSetDefaults(&srcView);
+                nvnTextureViewSetLevels(&srcView, 0, 1);
+                NVNtextureView dstView;
+                nvnTextureViewSetDefaults(&dstView);
+                nvnTextureViewSetLevels(&dstView, 0, 1);
+                s32 flags = mirror ? 0xc : NVN_COPY_FLAGS_ENGINE_2D_BIT;
+                nvnCommandBufferCopyTextureToTexture(buffer.current().GetNvnCommandBuffer(),
+                                                     source->ToData()->pNvnTexture, &srcView, &srcRegion,
+                                                     result->ToData()->pNvnTexture, &dstView, &dstRegion, flags);
             }
         }
         const s32 barrier = NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT;
-        if (!m_SkipsMipmaps && core->m_Target.m_Texture->m_ViewCount > 1) {
+        if (!m_SkipsMipmaps && component->m_Core->m_Target.m_Texture->m_ViewCount > 1) {
             if (usesShared) {
                 nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
                 _makeMipmap(buffer, component);
-                nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
-                core->copyResult(buffer);
             } else {
                 pending.push_back(component);
             }
-        } else {
+        }
+        if (usesShared) {
             nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
-            core->copyResult(buffer);
+            component->m_Core->copyResult(buffer);
         }
     }
     if (!m_SkipsMipmaps && !pending.empty()) {

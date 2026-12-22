@@ -115,8 +115,7 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
     Mobj* mobj = handle.get();
     as::Context* current = as::Context::current();
     if (mobj == nullptr) {
-        current->done();
-        return;
+        goto none;
     }
     if (current->isFirstCall()) {
         state = BLEND_MM_STATE_WAIT_ANIME;
@@ -125,10 +124,15 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
         const BlendMMData* data = static_cast<const BlendMMData*>(
             g_BlendMMDataRes.getAs<wld::res::ResElf>()->getSymbol("wld::btl::data::s_blendMMData"));
         const BlendMMData* found = data;
-        for (s32 i = 0; data[i].id != nullptr; i++) {
-            if (std::strcmp(data[i].id, id) == 0) {
-                found = &data[i];
-                break;
+        if (found->id != nullptr && std::strcmp(found->id, id) != 0) {
+            const BlendMMData* entry = found;
+            while (entry[1].id != nullptr) {
+                bool match = std::strcmp(entry[1].id, id) == 0;
+                entry++;
+                if (match) {
+                    found = entry;
+                    break;
+                }
             }
         }
         dataPtr = const_cast<BlendMMData*>(found);
@@ -136,7 +140,8 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
         frame = 0.0f;
         noAnime = false;
         waited = 0.0f;
-        if (found->count == 0) {
+        // FAKE: __builtin_expect_with_probability (docs/FAKES.md): 0.38 against the default 0.375 keeps this done() apart.
+        if (__builtin_expect_with_probability(found->count == 0, 1, 0.38)) {
             as::Context::current()->done();
             return;
         }
@@ -170,7 +175,8 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
                 if (frame >= step.end) {
                     index++;
                     if (index >= data->count) {
-                        goto finished;
+                        as::Context::current()->done();
+                        return;
                     }
                     state = BLEND_MM_STATE_WAIT_ANIME;
                     continue;
@@ -186,7 +192,8 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
             if (std::strcmp(mobj->m_ModelLoads.m_AnimeNames[0].c_str(), step.anime) != 0) {
                 waited += pouch::g_PouchData->fieldTimeStep;
                 if (waited > 10.0f) {
-                    break;
+                    as::Context::current()->done();
+                    return;
                 }
                 goto wait;
             }
@@ -194,7 +201,8 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
                 state = BLEND_MM_STATE_FADE;
             } else {
                 ApplyBlendMMStep<fromRes>(mobj, step, 1.0f);
-                break;
+                as::Context::current()->done();
+                return;
             }
         } else if (state != BLEND_MM_STATE_FADE) {
             goto wait;
@@ -208,14 +216,15 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
         }
         index++;
         if (index >= data->count) {
-            break;
+            as::Context::current()->done();
+            return;
         }
     }
-finished:
-    as::Context::current()->done();
-    return;
 wait:
     as::Context::running()->wait();
+    return;
+none:
+    current->done();
 }
 
 // 0x7100820210
@@ -861,12 +870,15 @@ static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
             math::Vec3 pos = mobj->m_Position;
             mobj->m_MoveCount = count;
             mobj->m_Moving = 1;
+            f32 x = pos.get_x();
+            f32 y = pos.get_y();
+            f32 z = pos.get_z();
             mobj->m_MoveStart = pos;
             mobj->m_MovePos = pos;
             mobj->m_MoveTarget = math::Vec3(ex, ey, ez);
-            f32 dx = pos.get_x() - ex;
-            f32 dy = pos.get_y() - ey;
-            f32 dz = pos.get_z() - ez;
+            f32 dx = x - ex;
+            f32 dy = y - ey;
+            f32 dz = z - ez;
             f32 distance = std::sqrt(dx * dx + dy * dy + dz * dz);
             mobj->m_MoveDistance = distance;
             f32 frame = mobj->m_MoveCount;
@@ -904,7 +916,7 @@ static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                 math::Vec3 cur = mobj->m_MovePos;
                 if (type >= 100) {
                     wld::btl::StageData* stage = wld::btl::g_BattleWork->m_StageData;
-                    f32 floor = cur.get_z() <= stage->m_Depth ? 0.0f : stage->m_AudienceAreaHeight;
+                    f32 floor = stage->m_Depth >= cur.get_z() ? 0.0f : stage->m_AudienceAreaHeight;
                     if (cur.get_y() < floor) {
                         mobj->m_MoveFrame = mobj->m_MoveCount;
                         mobj->m_MoveTarget = math::Vec3(cur.get_x(), floor, cur.get_z());
@@ -922,6 +934,12 @@ static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                 f32 ry = target.get_y() - cur.get_y();
                 f32 rz = target.get_z() - cur.get_z();
                 f32 rest = std::sqrt(rz * rz + (rx * rx + ry * ry));
+                float32x4_t pos;
+                f32 x;
+                // FAKE: the two terms of the new y, crossed between the arms (position + offset here,
+                // offset + position there): main's operand order and registers in the shared add.
+                f32 y1;
+                f32 y0;
                 if (linetype != 0) {
                     // Across the line from the start to the end, seen on the XY plane.
                     math::Vec3 line = target - start;
@@ -931,25 +949,31 @@ static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                     } else if (line.get_x() < 0.0f) {
                         front = false;
                     } else {
-                        front = !(line.get_y() < 0.0f);
+                        front = !(target.get_y() - start.get_y() < 0.0f);
                     }
                     if (rest == 0.0f) {
                         rest = 1.0f;
                     }
                     f32 wave = nn::util::SinEst(DivePhase(mobj, rest));
-                    f32 angle = wld::Atan2(std::fabs(line.get_x()) < 0.0001 ? 0.0001f : line.get_x(),
-                                           std::fabs(line.get_y()) < 0.0001 ? 0.0001f : line.get_y()) * 360.0f / 6.2831855f;
+                    f32 ay = std::fabs(line.get_y()) < 0.0001 ? 0.0001f : line.get_y();
+                    f32 ax = std::fabs(line.get_x()) < 0.0001 ? 0.0001f : line.get_x();
+                    f32 angle = wld::Atan2(ax, ay) * 360.0f / 6.2831855f;
                     if (!front) {
                         angle += 180.0f;
                     }
-                    f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
+                    f32 waveY = wave * nn::util::SinEst(nn::util::DegreeToRadian(angle));
                     f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
-                    f32 offsetX = mode != 0 ? wave * cos * height : 0.0f;
-                    f32 offsetY = mode != 0 ? wave * sin * height : 0.0f;
-                    step -= t;
-                    f32 x = mobj->m_MovePos.get_x();
-                    f32 y = mobj->m_MovePos.get_y();
-                    mobj->m_Position = math::Vec3(x + offsetX, y + offsetY, mobj->m_MovePos.get_z());
+                    f32 offsetX = 0.0f;
+                    f32 offsetY = 0.0f;
+                    if (mode != 0) {
+                        offsetX = wave * cos * height;
+                        offsetY = waveY * height;
+                    }
+                    pos = mobj->m_MovePos._v;
+                    x = pos[0];
+                    y0 = pos[1];
+                    y1 = offsetY;
+                    x += offsetX;
                 } else {
                     if (rest == 0.0f) {
                         rest = 1.0f;
@@ -959,14 +983,14 @@ static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                         wave = 0.0f;
                     }
                     f32 offsetY = mode < 0 ? depth * -wave : wave;
-                    if (mode >= 1) {
-                        offsetY = offsetY * height;
-                    }
-                    step -= t;
-                    f32 x = mobj->m_MovePos.get_x();
-                    f32 y = mobj->m_MovePos.get_y();
-                    mobj->m_Position = math::Vec3(x, y + offsetY, mobj->m_MovePos.get_z());
+                    f32 scaled = offsetY * height;
+                    pos = mobj->m_MovePos._v;
+                    y0 = mode >= 1 ? scaled : offsetY;
+                    x = pos[0];
+                    y1 = pos[1];
                 }
+                mobj->m_Position = math::Vec3(x, y0 + y1, pos[2]);
+                step -= t;
             } while (step > 0.0f);
         }
         as::Context::running()->wait();

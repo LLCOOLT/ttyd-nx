@@ -10,6 +10,7 @@
 #include "as/handle.h"
 #include "as/manager.h"
 #include "fade/fade.h"
+#include "fake.h"
 #include "gfx/anim/anim_set.h"
 #include "gfx/manager.h"
 #include "gfx/models/default_obj.h"
@@ -130,7 +131,8 @@ inline bool IsAnimEnd(ui::Layer& layer) {
 
 // Whether the script context of `thread` still runs.
 inline bool IsRunning(const ScriptThread& thread) {
-    as::Context* context = as::ContextHandle::Find(thread.index, thread.serial);
+    // ScriptThread has an as::ContextHandle's layout.
+    as::Context* context = reinterpret_cast<const as::ContextHandle&>(thread).get();
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
@@ -139,51 +141,13 @@ inline bool IsSaveIdle() {
     return save::g_Manager->m_Storage->m_Tasks->isIdle();
 }
 
-// Reads slot `slot`'s file on the save thread (save::data::Pouch::readTask).
-inline void ReadSlot(s32 slot) {
-    save::data::Pouch* pouch = save::g_Manager->m_Pouch;
-    pouch->m_IsMissing = false;
-    if (slot != save::data::Pouch::SLOT_CURRENT) {
-        pouch->m_Slot = slot;
-    }
-    save::g_Manager->m_Paths->setPath(nullptr);
-    save::g_Manager->m_Storage->post(std::bind(&save::data::Pouch::readTask, pouch), false);
-}
-
-// The "root" node and the renderer's "fldScene2d" scene, which the layers go under.
+// The "root" node, which the layers go under.
 inline ui::SceneNode* FindRootNode() {
     ui::SceneNode* root = ui::g_SceneNodes->m_First;
     while (root != nullptr && std::strcmp(root->m_Name, "root") != 0) {
         root = root->m_Next;
     }
     return root;
-}
-inline gfx::SceneObj* FindScene2d() {
-    std::vector<gfx::Renderer::Entry>& scenes = gfx::g_Manager->m_Renderer->m_Entries;
-    for (std::vector<gfx::Renderer::Entry>::iterator it = scenes.begin(); it != scenes.end(); ++it) {
-        if (std::strcmp(it->m_Name, "fldScene2d") == 0) {
-            return it->m_Obj != nullptr ? dynamic_cast<gfx::SceneObj*>(it->m_Obj.get()) : nullptr;
-        }
-    }
-    return nullptr;
-}
-
-// Plays system sound `se`.
-// FAKE: always_inline (here and on RunThread, PutCursor, OpenSelector, OpenMessage and
-// CancelDelete): main inlines them at every call, but most of their calls sit where the inliner
-// counts them cold (behind several tests in a case of a large switch: threshold 45) or they cost
-// more than 325, so they stay calls; written out in place, the sounds' Fade temporaries would
-// lose the inliner's lifetime markers and each keep a stack slot of their own.
-__attribute__((always_inline)) inline void PlaySE(const char* se) {
-    snd::se::Play("", se, snd::Fade(0.0f), 0.0f, 1.0f);
-}
-
-// Checks on the save thread that slot `slot` has a file (save::data::Pouch::check, inlined).
-inline void CheckSlot(save::data::Pouch* pouch, s32 slot) {
-    pouch->m_IsMissing = false;
-    pouch->m_CheckSlot = slot;
-    save::g_Manager->m_Paths->setPath(nullptr);
-    save::g_Manager->m_Storage->post(std::bind(&save::data::Pouch::checkTask, pouch), false);
 }
 
 // Whether `str` is `text` (libc++'s operator==, which main inlines).
@@ -193,6 +157,10 @@ inline bool IsText(const std::string& str, const char* text) {
 }
 
 // Starts `decl` of the "load" script on a thread of its own.
+// FAKE: always_inline (here and on PutCursor, OpenSelector, OpenMessage and CancelDelete): main
+// inlines them at every call, but most of their calls sit where the inliner counts them cold
+// (behind several tests in a case of a large switch: threshold 45) or they cost more than 325, so
+// they stay calls.
 __attribute__((always_inline)) inline void RunThread(ScriptThread& thread, const char* decl) {
     as::ContextHandle context = as::g_Manager->createNamedContext("load", as::ScriptHandle(), decl, 0, 0x8000, 2);
     thread.serial = context.m_Serial;
@@ -233,14 +201,15 @@ __attribute__((always_inline)) inline void OpenSelector(C_Load& self, const char
     }
     // The choice the cursor tag names: the second.
     const s32 defaultChoice = 1;
-    self.m_Selector->m_NoDefault = defaultChoice >= 0;
+    ui::hud::Selector* tagged = self.m_Selector;
+    tagged->m_NoDefault = defaultChoice >= 0;
     s32 choice = -1;
     for (s32 i = 0; i <= defaultChoice; i++) {
-        if ((self.m_Selector->m_Choices >> i) & 1) {
+        if ((tagged->m_Choices >> i) & 1) {
             choice++;
         }
     }
-    self.m_Selector->m_DefaultChoice = choice;
+    tagged->m_DefaultChoice = choice;
     if (!self.m_Selector->m_Cells.empty()) {
         s32 count = static_cast<s32>(self.m_Selector->m_Cells.size());
         self.m_Selector->m_CursorRow = row < count ? row : count - 1;
@@ -254,8 +223,9 @@ __attribute__((always_inline)) inline void OpenSelector(C_Load& self, const char
     opened->pad_6f1 = true;
     opened->m_Decided = true;
     opened->pad_6f4 = false;
-    opened->m_SkipOpenAnim = false;
     opened->m_DecideWait = 2;
+    opened->pad_730 = 0;
+    opened->m_SkipOpenAnim = false;
 }
 
 // Opens a message window with `param` in front of the slots.
@@ -270,12 +240,19 @@ __attribute__((always_inline)) inline void OpenMessage(C_Load& self, const msg::
 }
 
 // Closes the message window.
-inline void CloseMessage(msg::Message* message) {
-    message->m_OpenRequest = false;
-    if (message->m_State < msg::Message::STATE_READY) {
-        message->m_CloseRequest = true;
-    } else {
+// FAKE: the handle is looked up here instead of with get(), and m_OpenRequest is stored through a
+// byte pointer: main reaches the three flags from the window's address, each with an offset of its
+// own (with plain members CodeGenPrepare rebases them on m_OpenRequest's address).
+inline void CloseMessage(const msg::Handle<msg::Message>& handle) {
+    util::HandleSlot& slot = util::g_HandleSlots[handle.m_Type][handle.m_Index];
+    util::HandlePtr* object = slot.object;
+    object = slot.serial == handle.m_Serial ? object : nullptr;
+    msg::Message* message = reinterpret_cast<msg::Message*>(object);
+    reinterpret_cast<u8*>(object)[offsetof(msg::Message, m_OpenRequest)] = false;
+    if (message->m_State >= msg::Message::STATE_READY) {
         message->m_State = msg::Message::STATE_CLOSE;
+    } else {
+        message->m_CloseRequest = true;
     }
     message->m_StopOnFinish = true;
 }
@@ -285,21 +262,31 @@ __attribute__((always_inline)) inline void CancelDelete(C_Load& self) {
     self.changeMode(C_Load::MODE_SELECT);
     self.m_SlotLayers[self.m_Cursor].playAnim("SaveSlot_State_DecideToSelect", SLOT_STATE_CHANNEL, false, false,
                                               false);
-    CloseMessage(self.m_Message.operator->());
+    CloseMessage(self.m_Message);
     self.m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
+}
+
+// Puts the slots on their targets, where the next move starts.
+inline void PutSlots(C_Load& self) {
+    for (s32 i = 0; i < C_Load::SAVE_SLOT_COUNT; i++) {
+        self.m_SlotOutPos[i] = self.m_SlotInPos[i];
+        if (self.m_SlotLayers[i].m_Model != nullptr) {
+            reinterpret_cast<nn::util::Vector3f&>(self.m_SlotLayers[i].m_Model->m_Translate) = self.m_SlotOutPos[i];
+        }
+    }
 }
 
 // The window's text becomes `text`: shown at once when the window is closed, else after the
 // window has gone out.
 inline void SetWindowText(C_Load& self, const std::string& text) {
     self.m_WindowText = text;
-    if (self.m_SubStep == 4) {
+    if (self.m_SubStep == 1) {
+        self.m_SubStep = 2;
+        self.m_BaseLayer.playAnim("SaveSlot_Layout_Wdw_Out", 0, false, false, false);
+    } else if (self.m_SubStep == 4) {
         self.m_SubStep = 0;
         self.m_BaseLayer.playAnim("SaveSlot_Layout_Wdw_In", 0, false, false, false);
         self.m_BaseLayer.setText("Txt_Wdw", self.m_WindowText.c_str());
-    } else if (self.m_SubStep == 1) {
-        self.m_SubStep = 2;
-        self.m_BaseLayer.playAnim("SaveSlot_Layout_Wdw_Out", 0, false, false, false);
     }
 }
 
@@ -359,9 +346,18 @@ C_Load::~C_Load() {
 }
 
 void C_Load::CreateSaveSlot() {
-    // FAKE: shift lambda numbering so the m_OnLoaded lambdas match $_1..$_4.
-    gfx::SceneObj* scene = FindScene2d();
-    ui::SceneNode* root = []() -> ui::SceneNode* { return FindRootNode(); }();
+    // The layers go under the renderer's "fldScene2d" scene and the "root" node.
+    const char* sceneName = "fldScene2d";
+    std::vector<gfx::Renderer::Entry>& scenes = gfx::g_Manager->m_Renderer->m_Entries;
+    std::vector<gfx::Renderer::Entry>::iterator it =
+        std::find_if(scenes.begin(), scenes.end(), [sceneName](const gfx::Renderer::Entry& entry) {
+            return std::strcmp(entry.m_Name, sceneName) == 0;
+        });
+    gfx::SceneObj* scene = nullptr;
+    if (it != scenes.end() && it->m_Obj != nullptr) {
+        scene = dynamic_cast<gfx::SceneObj*>(it->m_Obj.get());
+    }
+    ui::SceneNode* root = FindRootNode();
 
     ui::Layer* base = &m_BaseLayer;
     base->setup("SaveSlot_Layout", root, scene, false);
@@ -450,17 +446,13 @@ void C_Load::updateSelect() {
             math::bezier::EasingParam(math::bezier::CurveType_Circular, math::bezier::EaseType_EaseOut));
         for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
             if (m_SlotLayers[i].m_Model != nullptr) {
-                m_SlotLayers[i].m_Model->m_Translate = (m_SlotOutPos[i] + (m_SlotInPos[i] - m_SlotOutPos[i]) * t)._v;
+                const math::Vec3 from = m_SlotOutPos[i];
+                m_SlotLayers[i].m_Model->m_Translate = (from + (m_SlotInPos[i] - from) * t)._v;
             }
         }
         if (m_Timer >= 1.0f) {
             m_Timer = 1.0f;
-            for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
-                m_SlotOutPos[i] = m_SlotInPos[i];
-                if (m_SlotLayers[i].m_Model != nullptr) {
-                    reinterpret_cast<nn::util::Vector3f&>(m_SlotLayers[i].m_Model->m_Translate) = m_SlotOutPos[i];
-                }
-            }
+            PutSlots(*this);
             m_Mode = m_NextMode;
             if (m_Mode == MODE_KEY_TYPE_L || m_Mode == MODE_KEY_TYPE_M) {
                 m_CursorLayer.show();
@@ -477,17 +469,16 @@ void C_Load::updateSelect() {
         // Picking the slot to play, copy or delete.
         if ((m_SubStep > 3 || m_SubStep == 1) && !moveCursor()) {
             u32 trigger = pouch::g_PouchData->buttonTrigger;
-            const char* se;
             if ((trigger & BUTTON_DECIDE) != 0) {
                 changeMode(MODE_PLAY_DECIDE);
                 m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_SelectToDecide", SLOT_STATE_CHANNEL, false,
                                                 false, false);
                 m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
-                se = "SE_SYS_Title_SaveMenu_Decide";
+                snd::se::Play("", "SE_SYS_Title_SaveMenu_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
             } else if ((trigger & BUTTON_COPY) != 0) {
                 if (!m_SlotHasData[m_Cursor]) {
                     m_SlotLayers[m_Cursor].playAnim("SaveSlot_Push_Disable", 7, true, false, false);
-                    se = "SE_SYS_Title_SaveMenu_CopySlot_NG";
+                    snd::se::Play("", "SE_SYS_Title_SaveMenu_CopySlot_NG", snd::Fade(0.0f), 0.0f, 1.0f);
                 } else {
                     // Copy: the cursor moves on to the first empty other slot, else to the
                     // first other slot.
@@ -508,7 +499,7 @@ void C_Load::updateSelect() {
                     PutCursor(*this, m_Cursor);
                     playArrowAnim(false);
                     m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
-                    se = "SE_SYS_Title_SaveMenu_CopySlot_Decide";
+                    snd::se::Play("", "SE_SYS_Title_SaveMenu_CopySlot_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
             } else if ((trigger & BUTTON_DELETE) != 0) {
                 if (m_SlotHasData[m_Cursor]) {
@@ -516,20 +507,17 @@ void C_Load::updateSelect() {
                     m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_SelectToDecide", SLOT_STATE_CHANNEL,
                                                     false, false, false);
                     m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
-                    se = "SE_SYS_Title_SaveMenu_Decide";
+                    snd::se::Play("", "SE_SYS_Title_SaveMenu_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
                 } else {
                     m_SlotLayers[m_Cursor].playAnim("SaveSlot_Push_Disable", 7, true, false, false);
-                    se = "SE_SYS_Title_SaveMenu_NG";
+                    snd::se::Play("", "SE_SYS_Title_SaveMenu_NG", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
             } else if ((trigger & BUTTON_CANCEL) != 0) {
                 changeMode(MODE_BACK);
                 m_BaseLayer.playAnim("SaveSlot_Layout_Wdw_Out", 0, false, false, false);
                 m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
-                se = "SE_SYS_Title_SaveMenu_Back";
-            } else {
-                break;
+                snd::se::Play("", "SE_SYS_Title_SaveMenu_Back", snd::Fade(0.0f), 0.0f, 1.0f);
             }
-            PlaySE(se);
         }
         break;
     }
@@ -563,7 +551,7 @@ void C_Load::updateSelect() {
                 changeMode(MODE_COPY_DECIDE);
                 playArrowAnim(true);
                 m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
-                PlaySE("SE_SYS_Title_SaveMenu_Decide");
+                snd::se::Play("", "SE_SYS_Title_SaveMenu_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
             } else if ((pouch::g_PouchData->buttonTrigger & BUTTON_CANCEL) != 0) {
                 m_Mode = MODE_SELECT;
                 m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_SelectToDefault", SLOT_STATE_CHANNEL, false,
@@ -573,7 +561,7 @@ void C_Load::updateSelect() {
                 m_Target = -1;
                 playArrowAnim(true);
                 m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
-                PlaySE("SE_SYS_Title_SaveMenu_CopySlot_Cancel");
+                snd::se::Play("", "SE_SYS_Title_SaveMenu_CopySlot_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
             }
         }
         break;
@@ -591,7 +579,7 @@ void C_Load::updateSelect() {
         if (m_Selector->m_State == 4) {
             if (m_Selector->getChoice() != 0) {
                 changeMode(MODE_COPY_SELECT);
-                CloseMessage(m_Message.operator->());
+                CloseMessage(m_Message);
                 playArrowAnim(true);
             } else {
                 // Copying an empty slot deletes the slot copied to.
@@ -609,12 +597,12 @@ void C_Load::updateSelect() {
         }
         break;
     case MODE_COPY_DONE:
-        PlaySE("SE_SYS_Title_SaveMenu_CopySlot_Finish");
+        snd::se::Play("", "SE_SYS_Title_SaveMenu_CopySlot_Finish", snd::Fade(0.0f), 0.0f, 1.0f);
         m_Mode = MODE_COPY_DONE_WAIT;
         break;
     case MODE_COPY_DONE_WAIT:
         if (m_Message->isTextEnd()) {
-            CloseMessage(m_Message.operator->());
+            CloseMessage(m_Message);
             changeMode(MODE_SELECT);
             m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_SelectToDefault", SLOT_STATE_CHANNEL, false, false,
                                             false);
@@ -665,8 +653,8 @@ void C_Load::updateSelect() {
         }
         break;
     case MODE_DELETE_DONE:
-        PlaySE("SE_SYS_Title_SaveMenu_Delete");
-        CheckSlot(save::g_Manager->m_Pouch, 0);
+        snd::se::Play("", "SE_SYS_Title_SaveMenu_Delete", snd::Fade(0.0f), 0.0f, 1.0f);
+        save::g_Manager->m_Pouch->check(0, nullptr);
         m_Mode = MODE_DELETE_CHECK_0;
         break;
     case MODE_DELETE_CHECK_0:
@@ -677,15 +665,15 @@ void C_Load::updateSelect() {
         save::data::Pouch* pouch = save::g_Manager->m_Pouch;
         if (!pouch->m_IsMissing) {
             m_Mode = MODE_DELETE_DONE_WAIT;
-        } else if (mode == MODE_DELETE_CHECK_2) {
-            CheckSlot(pouch, 3);
-            m_Mode = MODE_DELETE_CHECK_3;
-        } else if (mode == MODE_DELETE_CHECK_1) {
-            CheckSlot(pouch, 2);
-            m_Mode = MODE_DELETE_CHECK_2;
         } else if (mode == MODE_DELETE_CHECK_0) {
-            CheckSlot(pouch, 1);
+            pouch->check(1, nullptr);
             m_Mode = MODE_DELETE_CHECK_1;
+        } else if (mode == MODE_DELETE_CHECK_1) {
+            pouch->check(2, nullptr);
+            m_Mode = MODE_DELETE_CHECK_2;
+        } else if (mode == MODE_DELETE_CHECK_2) {
+            pouch->check(3, nullptr);
+            m_Mode = MODE_DELETE_CHECK_3;
         } else {
             save::g_Manager->m_Config->requestRemove();
             m_Mode = MODE_DELETE_DONE_WAIT;
@@ -694,7 +682,7 @@ void C_Load::updateSelect() {
     }
     case MODE_DELETE_DONE_WAIT:
         if (IsSaveIdle() && m_Message->isTextEnd()) {
-            CloseMessage(m_Message.operator->());
+            CloseMessage(m_Message);
             changeMode(MODE_SELECT);
             m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_DecideToSelect", SLOT_STATE_CHANNEL, false, false,
                                             false);
@@ -727,10 +715,10 @@ void C_Load::updateSelect() {
     case MODE_COPY_ASK: {
         msg::MessageParam param = {};
         param.flag = true;
+        param.label = m_SlotHasData[m_Cursor] ? "SaveSlot_Wdw_Decide_Copy" : "SaveSlot_Wdw_Decide_Copy_ToNull";
         param.values[0] = m_Target + 1;
         param.values[1] = m_Cursor + 1;
         param.values[2] = m_Cursor + 1;
-        param.label = m_SlotHasData[m_Cursor] ? "SaveSlot_Wdw_Decide_Copy" : "SaveSlot_Wdw_Decide_Copy_ToNull";
         param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
         OpenMessage(*this, param);
         return;
@@ -746,8 +734,8 @@ void C_Load::updateSelect() {
     case MODE_DELETE_ASK: {
         msg::MessageParam param = {};
         param.flag = true;
-        param.values[0] = m_Cursor + 1;
         param.label = "SaveSlot_Wdw_Decide_Delete";
+        param.values[0] = m_Cursor + 1;
         param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
         OpenMessage(*this, param);
         return;
@@ -755,8 +743,8 @@ void C_Load::updateSelect() {
     case MODE_DELETE_ASK2: {
         msg::MessageParam param = {};
         param.flag = true;
-        param.values[0] = m_Cursor + 1;
         param.label = "SaveSlot_Wdw_Decide_Delete2";
+        param.values[0] = m_Cursor + 1;
         param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
         m_Message->addText(param);
         return;
@@ -772,6 +760,22 @@ void C_Load::updateSelect() {
     default:
         return;
     }
+}
+
+// The window leaves with the slots on its Lct_Decide (inlined into exec).
+void StartOut(C_Load& self) {
+    snd::bgm::Stop(snd::GetDefineFloat("SND_FADE_VERY_SLOW"));
+    as::g_Manager->stopScripts(false);
+    self.m_BaseLayer.playAnim("SaveSlot_Layout_All_Out", 0, false, false, false);
+    math::Vec3 decide = LocatorPos(self.m_BaseLayer, "Lct_Decide");
+    for (s32 i = 0; i < C_Load::SAVE_SLOT_COUNT; i++) {
+        self.m_BaseLayer.attach("Lct_Decide", &self.m_SlotLayers[i], self.m_SlotInPos[i] - decide);
+        const math::Vec3& zero = math::Vec3::Zero();
+        if (self.m_SlotLayers[i].m_Model != nullptr) {
+            reinterpret_cast<nn::util::Vector3f&>(self.m_SlotLayers[i].m_Model->m_Translate) = zero;
+        }
+    }
+    snd::se::Play("", "SE_SYS_Title_SaveMenu_Up", snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
 // 0x7100a1b304
@@ -808,10 +812,12 @@ bool C_Load::exec() {
         m_Cursor = 0;
         m_LoadStep = LOAD_STEP_READ_SLOT;
         // fallthrough
-    case LOAD_STEP_READ_SLOT:
-        ReadSlot(m_Cursor);
+    case LOAD_STEP_READ_SLOT: {
+        const s32 slot = m_Cursor;
+        save::g_Manager->m_Pouch->read(slot, nullptr);
         m_LoadStep = LOAD_STEP_WAIT_SLOT;
         break;
+    }
     case LOAD_STEP_WAIT_SLOT: {
         if (!IsSaveIdle()) {
             break;
@@ -851,29 +857,16 @@ bool C_Load::exec() {
     case LOAD_STEP_SELECT:
         updateSelect();
         break;
-    case LOAD_STEP_START: {
-        // The window leaves with the slots on its Lct_Decide.
-        snd::bgm::Stop(snd::GetDefineFloat("SND_FADE_VERY_SLOW"));
-        as::g_Manager->stopScripts(false);
-        m_BaseLayer.playAnim("SaveSlot_Layout_All_Out", 0, false, false, false);
-        math::Vec3 decide = LocatorPos(m_BaseLayer, "Lct_Decide");
-        for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
-            m_BaseLayer.attach("Lct_Decide", &m_SlotLayers[i], m_SlotInPos[i] - decide);
-            const math::Vec3& zero = math::Vec3::Zero();
-            if (m_SlotLayers[i].m_Model != nullptr) {
-                reinterpret_cast<nn::util::Vector3f&>(m_SlotLayers[i].m_Model->m_Translate) = zero;
-            }
-        }
-        PlaySE("SE_SYS_Title_SaveMenu_Up");
+    case LOAD_STEP_START:
+        StartOut(*this);
         m_LoadStep = LOAD_STEP_WAIT_OUT;
         // fallthrough
-    }
     case LOAD_STEP_WAIT_OUT:
         if (!IsAnimEnd(m_BaseLayer)) {
             break;
         }
         save::g_Manager->m_Pouch->initSlot();
-        ReadSlot(m_Cursor);
+        save::g_Manager->m_Pouch->read(m_Cursor, nullptr);
         RunThread(m_Thread, "void load::gamestart()");
         m_LoadStep = LOAD_STEP_WAIT_START;
         break;
@@ -898,10 +891,10 @@ bool C_Load::exec() {
         }
         break;
     case LOAD_STEP_NEW_GAME: {
-        pouch::g_PouchData->config.saveSlot = m_Cursor;
-        save::data::Pouch* pouch = save::g_Manager->m_Pouch;
-        SetSlot(pouch, m_Cursor);
-        CheckSlot(pouch, 0);
+        pouch::PouchData* data = pouch::g_PouchData;
+        data->config.saveSlot = m_Cursor;
+        SetSlot(save::g_Manager->m_Pouch, m_Cursor);
+        save::g_Manager->m_Pouch->check(0, nullptr);
         m_LoadStep = LOAD_STEP_CHECK_0;
         break;
     }
@@ -914,41 +907,42 @@ bool C_Load::exec() {
         }
         // With a file in any slot the new game starts with the prologue, else with the opening.
         save::data::Pouch* pouch = save::g_Manager->m_Pouch;
-        const char* link;
         if (!pouch->m_IsMissing) {
             pouch::g_PouchData->startMode = 0;
             as::g_Manager->stopScripts(false);
             m_Manager->m_Params->set("mapId", "aaa_00");
-            link = "prologue_from_the_start";
-        } else if (m_LoadStep == LOAD_STEP_CHECK_0) {
+            m_Manager->m_Params->set("linkId", "prologue_from_the_start");
+            m_Manager->m_NextLabel = "*マップチェンジ";
+            m_Manager->m_ChangeRequest = true;
+            return false;
+        }
+        if (m_LoadStep == LOAD_STEP_CHECK_0) {
             pouch->check(1, nullptr);
             m_LoadStep = LOAD_STEP_CHECK_1;
-            break;
         } else if (m_LoadStep == LOAD_STEP_CHECK_1) {
             pouch->check(2, nullptr);
             m_LoadStep = LOAD_STEP_CHECK_2;
-            break;
         } else if (m_LoadStep == LOAD_STEP_CHECK_2) {
             pouch->check(3, nullptr);
             m_LoadStep = LOAD_STEP_CHECK_3;
-            break;
         } else {
             pouch::g_PouchData->startMode = 0;
             as::g_Manager->stopScripts(false);
             m_Manager->m_Params->set("mapId", "dmo_00");
-            link = "demo_op_short";
+            m_Manager->m_Params->set("linkId", "demo_op_short");
+            m_Manager->m_NextLabel = "*マップチェンジ";
+            m_Manager->m_ChangeRequest = true;
+            return false;
         }
-        m_Manager->m_Params->set("linkId", link);
-        m_Manager->m_NextLabel = "*マップチェンジ";
-        m_Manager->m_ChangeRequest = true;
-        return false;
+        break;
     }
     case LOAD_STEP_CONTINUE: {
         save::g_Manager->m_Pouch->revert();
         pouch::PouchData* data = pouch::g_PouchData;
         data->entryMode = 0;
-        data->config.saveSlot = m_Cursor;
-        SetSlot(save::g_Manager->m_Pouch, m_Cursor);
+        const s32 slot = m_Cursor;
+        data->config.saveSlot = slot;
+        SetSlot(save::g_Manager->m_Pouch, slot);
         if (m_Cursor != save::data::Pouch::SLOT_TEMP) {
             save::g_Manager->m_Pouch->save(save::data::Pouch::SLOT_TEMP, nullptr);
         }
@@ -1115,10 +1109,6 @@ void C_Load::openWindow() {
     m_Target = -1;
 }
 
-static inline void AppendNumber(std::string& type, s32 n) {
-    type += std::to_string(n);
-}
-
 // 0x7100a1eb4c
 void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
     ui::Layer& layer = m_SlotLayers[slot];
@@ -1126,7 +1116,7 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
     bool hasData = m_SlotHasData[pouchIndex];
 
     std::string type = "SaveSlot_Type_";
-    AppendNumber(type, slot + 1);
+    type += std::to_string(slot + 1);
     layer.playAnim(type.c_str(), 0, false, false, false);
     layer.playAnim("SaveSlot_Arrow_Off", ARROW_CHANNEL, false, false, false);
     layer.setText("Txt_SlotTitle", "SaveSlot_SlotTitle", slot + 1, 0, 0, 0, 0);
@@ -1135,7 +1125,8 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
         layer.playAnim("SaveSlot_IconParty_Off", 3, false, false, false);
         layer.playAnim("SaveSlot_Info_Null", 4, false, false, false);
         layer.playAnim("SaveSlot_StarStone_Open", 5, false, false, false);
-        SetChannelFrame(layer, 5, 0.0f);
+        layer.setAnimSpeed(5, 0.0f);
+        layer.setAnimFrame(5, 0.0f);
         return;
     }
 
@@ -1170,10 +1161,11 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
                     w++;
                 }
             }
-            if (w > 0) {
-                marioFrame = gold > 0 ? 7 : 2;
-            } else {
+            if (w <= 0) {
                 marioFrame = gold > 0 ? 5 : 0;
+            } else {
+                FAKE_BARRIER();
+                marioFrame = gold > 0 ? 7 : 2;
             }
         }
     }
@@ -1262,12 +1254,11 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
     }
 
     layer.setText("Txt_Level_Num", "SaveSlot_Level_Num", data.level, 0, 0, 0, 0);
-    nn::os::Tick playTime = {data.playTime};
     // The hours and the minutes each from their own conversion of the play time (as main);
     // past 9999 hours it shows 9999:59.
-    u32 seconds = static_cast<u32>(nn::os::ConvertToTimeSpan(playTime).m_NanoSeconds / 1000000000);
+    u32 seconds = static_cast<u32>(nn::os::ConvertToTimeSpan(nn::os::Tick{data.playTime}).m_NanoSeconds / 1000000000);
     s32 hours = seconds / 3600;
-    s32 minutes = static_cast<u32>(nn::os::ConvertToTimeSpan(playTime).m_NanoSeconds / 1000000000) % 3600 / 60;
+    s32 minutes = static_cast<u32>(nn::os::ConvertToTimeSpan(nn::os::Tick{data.playTime}).m_NanoSeconds / 1000000000) % 3600 / 60;
     if (seconds >= 36000000) {
         hours = 9999;
         minutes = 59;

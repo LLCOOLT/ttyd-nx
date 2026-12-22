@@ -295,15 +295,28 @@ void UICommandList::update() {
     }
 }
 
+// FAKE (docs/FAKES.md): the gray scale component of a button's model, looked up through a file-local function
+// so SimplifyCFG keeps getCurrentObj()'s empty test and passes a null model into the component search.
+static gfx::UiGrayScaleComponent* FindGrayScale(gfx::models::DefaultObj* model) {
+    return gfx::FindComponent<gfx::UiGrayScaleComponent>(model);
+}
+
 // 0x71007d0ed0
 void UICommandList::draw() {
-    CommandCursor* cursor = m_Entries;
+    CommandCursor* cursor;
+    // FAKE: m_Kind's address, set in each case (main reads the kind in the loop through a merge of the cases'
+    // pointers).
+    s32* kind;
     switch (m_State) {
     case COMMAND_LIST_KIND_WEAPON:
-        m_Kind = COMMAND_LIST_KIND_WEAPON;
+        cursor = m_Entries;
+        kind = &m_Kind;
+        *kind = COMMAND_LIST_KIND_WEAPON;
         break;
     case COMMAND_LIST_KIND_OPERATION:
-        m_Kind = COMMAND_LIST_KIND_OPERATION;
+        cursor = m_Entries;
+        kind = &m_Kind;
+        *kind = COMMAND_LIST_KIND_OPERATION;
         if (g_BattleWork->m_Command->m_Flags & COMMAND_FLAG_SUB_LIST) {
             m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
         } else {
@@ -311,15 +324,19 @@ void UICommandList::draw() {
         }
         break;
     case COMMAND_LIST_KIND_CHANGE_PARTY:
-        m_Kind = COMMAND_LIST_KIND_CHANGE_PARTY;
-        if (g_BattleWork->m_Command->m_Flags & COMMAND_FLAG_OPERATION_LIST) {
+        cursor = m_Entries;
+        kind = &m_Kind;
+        *kind = COMMAND_LIST_KIND_CHANGE_PARTY;
+        if (g_BattleWork->m_Command->m_Flags & COMMAND_FLAG_KEY_ASSIGN_LIST) {
             m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
         } else {
             m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
         }
         break;
     case COMMAND_LIST_KIND_MULTI_ITEM:
-        m_Kind = COMMAND_LIST_KIND_MULTI_ITEM;
+        cursor = m_Entries;
+        kind = &m_Kind;
+        *kind = COMMAND_LIST_KIND_MULTI_ITEM;
         if (g_BattleWork->m_Command->m_Flags & COMMAND_FLAG_RING_LIST) {
             m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
         } else {
@@ -327,7 +344,9 @@ void UICommandList::draw() {
         }
         break;
     case COMMAND_LIST_KIND_MONOSIRI:
-        m_Kind = COMMAND_LIST_KIND_MONOSIRI;
+        cursor = m_Entries;
+        kind = &m_Kind;
+        *kind = COMMAND_LIST_KIND_MONOSIRI;
         if (g_BattleWork->m_Command->m_Flags & 0x4000000) {
             m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
         } else {
@@ -335,217 +354,233 @@ void UICommandList::draw() {
         }
         break;
     default:
-        UIBase::draw();
-        return;
+        goto base_draw;
     }
-
-    math::Vec3 pos1 = m_Layout->getLocatorWorldPos("Lct_Btn_Sub1");
-    math::Vec3 pos2 = m_Layout->getLocatorWorldPos("Lct_Btn_Sub2");
-    f32 frac = m_Scroll - static_cast<s32>(m_Scroll);
-    f32 stepY = pos1.get_y() - pos2.get_y();
-    if (stepY == 0.0f) {
-        pos1 = math::Vec3();
-        pos2 = math::Vec3();
-    }
-
-    nn::gfx::ResTextureFile* iconFile =
-        g_BattleIconFile != nullptr ? nn::gfx::ResTextureFile::ResCast(g_BattleIconFile->getData()) : nullptr;
-    m_SelectName.assign("");
-    m_SelectIcon.assign("");
-    m_SelectCostType = 0;
-    m_SelectCost = 0;
-
-    f32 scrollOffset = frac * stepY;
-    for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
-        UICommandListButton& btn = m_Buttons[i];
-        f32 y = pos1.get_y() - stepY * static_cast<f32>(i) + scrollOffset;
-        if (!(m_ButtonFlags[i] & COMMAND_LIST_BUTTON_FLAG_DRAW) || btn.m_Name == "") {
-            btn.m_Layout->m_Position = math::Vec3(pos1.get_x(), y, -50.0f);
-            btn.m_Layout->m_Scale = btn.m_Scale;
-            btn.m_Layout->hide();
-            continue;
+    {
+        math::Vec3 pos1 = m_Layout->getLocatorWorldPos("Lct_Btn_Sub1");
+        math::Vec3 pos2 = m_Layout->getLocatorWorldPos("Lct_Btn_Sub2");
+        f32 frac = m_Scroll - static_cast<s32>(m_Scroll);
+        f32 stepY = pos1.get_y() - pos2.get_y();
+        if (stepY == 0.0f) {
+            pos1 = math::Vec3(0.0f, -1000.0f, 0.0f);
+            pos2 = math::Vec3(0.0f, -1000.0f, 0.0f);
         }
-        if (static_cast<s32>(m_Scroll) + i == cursor->m_Index) {
-            math::Vec3 cPos = btn.m_Layout->getLocatorWorldRotate("Lct_C_");
-            m_Cursor->m_Position = math::Vec3(pos1.get_x() + cPos.get_x(), y, -45.0f);
-            m_SelectName = btn.m_Name;
-            m_SelectIcon = btn.m_Icon;
-            if (btn.m_Count > 0) {
-                m_SelectCostType = 2;
-                m_SelectCost = btn.m_Count;
-            } else if (btn.m_Cost > 0) {
-                m_SelectCostType = 1;
-                m_SelectCost = btn.m_Cost;
-            } else {
-                m_SelectCostType = 3;
-                m_SelectCost = 0;
+
+        nn::gfx::ResTextureFile* iconFile =
+            nn::gfx::ResTextureFile::ResCast(g_BattleIconFile->getData());
+        m_SelectName.assign("");
+        m_SelectIcon.assign("");
+        m_SelectCostType = 0;
+        m_SelectCost = 0;
+
+        f32 scrollOffset = frac * stepY;
+        for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
+            UICommandListButton& btn = m_Buttons[i];
+            if (!(m_ButtonFlags[i] & COMMAND_LIST_BUTTON_FLAG_DRAW) || btn.m_Name == "") {
+                math::Vec3 pos = pos1;
+                pos.set_y(pos.get_y() - stepY * static_cast<f32>(i) + scrollOffset);
+                pos.set_z(-50.0f);
+                btn.m_Layout->m_Position.Set(pos.get_x(), pos.get_y(), pos.get_z());
+                btn.m_Layout->m_Scale = btn.m_Scale;
+                btn.m_Layout->hide();
+                continue;
             }
-        }
-        btn.m_Layout->show();
-        btn.m_Layout->m_Position = math::Vec3(pos1.get_x(), y, -50.0f);
-        btn.m_Layout->m_Scale = btn.m_Scale;
-        if (iconFile != nullptr) {
-            s32 idx = ::ui::hud::IconGetIndex(btn.m_Icon, false);
-            btn.m_Layout->changeMaterialTexture("Mt_Icon", iconFile, iconFile->GetTextureName(idx < 0 ? 0 : idx));
-        }
-        if (!btn.m_NameSet) {
-            btn.m_NameSet = true;
-            btn.m_Layout->setText("Battle_Btn_Sub_Skill", btn.m_Name.c_str(), btn.m_Texts[0], 0x100, "Txt_Skill",
-                                  0x20001, 1.0f);
-            btn.m_Layout->setText("Battle_Btn_Sub_Skill", btn.m_Name.c_str(), btn.m_Texts[1], 0x100,
-                                  "Txt_Skill_Shadow", 0x20001, 1.0f);
-            btn.m_Layout->setText("Battle_Btn_Sub_Skill", btn.m_Name.c_str(), btn.m_Texts[2], 0x100,
-                                  "Txt_Skill_Disable", 0x20001, 1.0f);
-        }
-        if (m_Kind == COMMAND_LIST_KIND_CHANGE_PARTY) {
-            btn.m_Layout->changeAnime("Btn_Sub_Type", 0, 0, 0.0f);
-            btn.m_Layout->setAnimeFrame(0.0f, 0);
-            btn.m_Layout->setAnimeSpeed(0.0f, 0);
-            if (!btn.m_PointSet) {
-                btn.m_PointSet = true;
-                btn.m_Layout->setText("Battle_Btn_Sub_Point03", btn.m_Cost, btn.m_Count, btn.m_Texts[3], 0x100,
-                                      "Txt_Point_HP", 0x20002, 1.0f);
-                btn.m_Layout->setText("Battle_Btn_Sub_Point03", btn.m_Cost, btn.m_Count, btn.m_Texts[4], 0x100,
-                                      "Txt_Point_HP_Shadow", 0x20002, 1.0f);
-            }
-        } else if (btn.m_Count >= 1) {
-            btn.m_Layout->changeAnime("Btn_Sub_Type", 0, 0, 0.0f);
-            btn.m_Layout->setAnimeFrame(2.0f, 0);
-            btn.m_Layout->setAnimeSpeed(0.0f, 0);
-            bool null = (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) != 0;
-            if (!btn.m_PointSet) {
-                btn.m_PointSet = true;
-                if (null) {
-                    const char* label = "Battle_Btn_Sub_Point02_Null";
-                    btn.m_Layout->setText(label, "Txt_Point", 0x20002, 1.0f);
-                    btn.m_Layout->setText(label, "Txt_Point_Shadow", 0x20002, 1.0f);
-                    btn.m_Layout->setText(label, "Txt_Point_Disable", 0x20002, 1.0f);
-                    btn.m_Layout->setText(label, "Txt_Point_Select", 0x20002, 1.0f);
+            math::Vec3 pos;
+            pos.set_x(pos1.get_x());
+            pos.set_y(pos1.get_y() - stepY * static_cast<f32>(i) + scrollOffset);
+            if (static_cast<s32>(m_Scroll) + i == cursor->m_Index) {
+                math::Vec3 cPos = btn.m_Layout->getLocatorWorldRotate("Lct_C_");
+                math::Vec3 cursorPos = pos;
+                cursorPos.set_x(cursorPos.get_x() + cPos.get_x());
+                cursorPos.set_z(-45.0f);
+                m_Cursor->m_Position.Set(cursorPos.get_x(), cursorPos.get_y(), cursorPos.get_z());
+                m_SelectName = btn.m_Name;
+                m_SelectIcon = btn.m_Icon;
+                if (btn.m_Count > 0) {
+                    m_SelectCostType = 2;
+                    m_SelectCost = btn.m_Count;
+                } else if (btn.m_Cost > 0) {
+                    m_SelectCostType = 1;
+                    m_SelectCost = btn.m_Cost;
                 } else {
-                    const char* label = "Battle_Btn_Sub_Point02";
-                    btn.m_Layout->setText(label, btn.m_Count, btn.m_Texts[3], 0x100, "Txt_Point", 0x20002, 1.0f);
-                    btn.m_Layout->setText(label, btn.m_Count, btn.m_Texts[4], 0x100, "Txt_Point_Shadow", 0x20002,
-                                          1.0f);
-                    btn.m_Layout->setText(label, btn.m_Count, btn.m_Texts[6], 0x100, "Txt_Point_Disable", 0x20002,
-                                          1.0f);
-                    btn.m_Layout->setText(label, btn.m_Count, btn.m_Texts[5], 0x100, "Txt_Point_Select", 0x20002,
-                                          1.0f);
+                    m_SelectCostType = 3;
+                    m_SelectCost = 0;
                 }
             }
-        } else {
-            btn.m_Layout->changeAnime("Btn_Sub_Type", 0, 0, 0.0f);
-            if (btn.m_Cost >= 1) {
-                btn.m_Layout->setAnimeFrame(1.0f, 0);
-            } else {
-                btn.m_Layout->setAnimeFrame(3.0f, 0);
+            btn.m_Layout->show();
+            pos.set_z(-50.0f);
+            btn.m_Layout->m_Position.Set(pos.get_x(), pos.get_y(), pos.get_z());
+            btn.m_Layout->m_Scale = btn.m_Scale;
+            if (iconFile != nullptr) {
+                s32 idx = ::ui::hud::IconGetIndex(btn.m_Icon, false);
+                btn.m_Layout->changeMaterialTexture("Mt_Icon", iconFile, iconFile->GetResTexture(idx < 0 ? 0 : idx)->GetName());
             }
-            btn.m_Layout->setAnimeSpeed(0.0f, 0);
-            if (btn.m_Cost >= 1) {
-                bool null = (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) != 0;
+            if (!btn.m_NameSet) {
+                btn.m_NameSet = true;
+                btn.m_Layout->setText("Battle_Btn_Sub_Skill", btn.m_Name.c_str(), btn.m_Texts[0], 0x100, "Txt_Skill",
+                                      0x20001, 1.0f);
+                btn.m_Layout->setText("Battle_Btn_Sub_Skill", btn.m_Name.c_str(), btn.m_Texts[1], 0x100,
+                                      "Txt_Skill_Shadow", 0x20001, 1.0f);
+                btn.m_Layout->setText("Battle_Btn_Sub_Skill", btn.m_Name.c_str(), btn.m_Texts[2], 0x100,
+                                      "Txt_Skill_Disable", 0x20001, 1.0f);
+            }
+            if (*kind == COMMAND_LIST_KIND_CHANGE_PARTY) {
+                btn.m_Layout->changeAnime("Btn_Sub_Type", 0, 0, 0.0f);
+                btn.m_Layout->setAnimeFrame(0.0f, 0);
+                btn.m_Layout->setAnimeSpeed(0.0f, 0);
                 if (!btn.m_PointSet) {
                     btn.m_PointSet = true;
-                    if (null) {
-                        const char* label = "Battle_Btn_Sub_Point01_Null";
+                    btn.m_Layout->setText("Battle_Btn_Sub_Point03", btn.m_Cost, btn.m_Count, btn.m_Texts[3], 0x100,
+                                          "Txt_Point_HP", 0x20002, 1.0f);
+                    btn.m_Layout->setText("Battle_Btn_Sub_Point03", btn.m_Cost, btn.m_Count, btn.m_Texts[4], 0x100,
+                                          "Txt_Point_HP_Shadow", 0x20002, 1.0f);
+                }
+            } else if (btn.m_Count >= 1) {
+                btn.m_Layout->changeAnime("Btn_Sub_Type", 0, 0, 0.0f);
+                btn.m_Layout->setAnimeFrame(2.0f, 0);
+                btn.m_Layout->setAnimeSpeed(0.0f, 0);
+                if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) {
+                    if (!btn.m_PointSet) {
+                        btn.m_PointSet = true;
+                        const char* label = "Battle_Btn_Sub_Point02_Null";
                         btn.m_Layout->setText(label, "Txt_Point", 0x20002, 1.0f);
                         btn.m_Layout->setText(label, "Txt_Point_Shadow", 0x20002, 1.0f);
                         btn.m_Layout->setText(label, "Txt_Point_Disable", 0x20002, 1.0f);
                         btn.m_Layout->setText(label, "Txt_Point_Select", 0x20002, 1.0f);
-                    } else {
+                    }
+                } else if (!btn.m_PointSet) {
+                    btn.m_PointSet = true;
+                    const char* label = "Battle_Btn_Sub_Point02";
+                    btn.m_Layout->setText(label, btn.m_Count, btn.m_Texts[3], 0x100, "Txt_Point", 0x20002, 1.0f);
+                    btn.m_Layout->setText(label, btn.m_Count, btn.m_Texts[4], 0x100, "Txt_Point_Shadow", 0x20002, 1.0f);
+                    btn.m_Layout->setText(label, btn.m_Count, btn.m_Texts[6], 0x100, "Txt_Point_Disable", 0x20002, 1.0f);
+                    btn.m_Layout->setText(label, btn.m_Count, btn.m_Texts[5], 0x100, "Txt_Point_Select", 0x20002, 1.0f);
+                }
+            } else {
+                s32 cost = btn.m_Cost;
+                btn.m_Layout->changeAnime("Btn_Sub_Type", 0, 0, 0.0f);
+                if (cost >= 1) {
+                    btn.m_Layout->setAnimeFrame(1.0f, 0);
+                    btn.m_Layout->setAnimeSpeed(0.0f, 0);
+                    if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) {
+                        if (!btn.m_PointSet) {
+                            btn.m_PointSet = true;
+                            const char* label = "Battle_Btn_Sub_Point01_Null";
+                            btn.m_Layout->setText(label, "Txt_Point", 0x20002, 1.0f);
+                            btn.m_Layout->setText(label, "Txt_Point_Shadow", 0x20002, 1.0f);
+                            btn.m_Layout->setText(label, "Txt_Point_Disable", 0x20002, 1.0f);
+                            btn.m_Layout->setText(label, "Txt_Point_Select", 0x20002, 1.0f);
+                        }
+                    } else if (!btn.m_PointSet) {
+                        btn.m_PointSet = true;
                         const char* label = "Battle_Btn_Sub_Point01";
                         btn.m_Layout->setText(label, btn.m_Cost, btn.m_Texts[3], 0x100, "Txt_Point", 0x20002, 1.0f);
-                        btn.m_Layout->setText(label, btn.m_Cost, btn.m_Texts[4], 0x100, "Txt_Point_Shadow", 0x20002,
-                                              1.0f);
-                        btn.m_Layout->setText(label, btn.m_Cost, btn.m_Texts[6], 0x100, "Txt_Point_Disable", 0x20002,
-                                              1.0f);
-                        btn.m_Layout->setText(label, btn.m_Cost, btn.m_Texts[5], 0x100, "Txt_Point_Select", 0x20002,
-                                              1.0f);
+                        btn.m_Layout->setText(label, btn.m_Cost, btn.m_Texts[4], 0x100, "Txt_Point_Shadow", 0x20002, 1.0f);
+                        btn.m_Layout->setText(label, btn.m_Cost, btn.m_Texts[6], 0x100, "Txt_Point_Disable", 0x20002, 1.0f);
+                        btn.m_Layout->setText(label, btn.m_Cost, btn.m_Texts[5], 0x100, "Txt_Point_Select", 0x20002, 1.0f);
+                    }
+                } else {
+                    btn.m_Layout->setAnimeFrame(3.0f, 0);
+                    btn.m_Layout->setAnimeSpeed(0.0f, 0);
+                }
+            }
+            if (btn.m_Layout->m_ModelCreated) {
+                gfx::models::DefaultObj* model = btn.m_Layout->m_Model->getCurrentObj();
+                bool enable = btn.m_Enable;
+                if (gfx::UiGrayScaleComponent* gray = FindGrayScale(model)) {
+                    if (enable) {
+                        gray->setMaterialRate("Mt_Icon", 0.0f);
+                    } else {
+                        gray->setMaterialRate("Mt_Icon", 1.0f);
                     }
                 }
             }
+            btn.m_Layout->show();
         }
-        if (base::Model* model = btn.m_Layout->getModel()) {
-            if (gfx::UiGrayScaleComponent* gray = gfx::FindComponent<gfx::UiGrayScaleComponent>(model->getObj())) {
-                if (btn.m_Enable) {
-                    gray->setMaterialRate("Mt_Icon", 0.0f);
-                } else {
-                    gray->setMaterialRate("Mt_Icon", 1.0f);
-                }
+
+        if (cursor->m_Num < 7) {
+            UILayer* layout = m_Layout;
+            if (layout->m_Scissor != nullptr) {
+                layout->m_Scissor->m_HideFlags |= 1;
+            }
+            if (layout->m_ScissorOff != nullptr) {
+                layout->m_ScissorOff->m_HideFlags |= 1;
+            }
+        } else {
+            f32 height = stepY * 6.0f;
+            s32 top = cursor->m_Top;
+            s32 maxTop = cursor->m_Num - 6;
+            UILayer* layout = m_Layout;
+            if (top >= maxTop) {
+                height += 64.0f;
+            }
+            auto calcDepth = [](gfx::Camera* cam, f32 px, f32 py, f32 pz) -> f32 {
+                math::Mtx44 vp = cam->m_ViewMtx * cam->m_ProjMtx;
+                return px * vp.get_axis_x().get_z() + py * vp.get_axis_y().get_z() +
+                       pz * vp.get_axis_z().get_z() + vp.get_axis_w().get_z();
+            };
+            if (layout->m_Scissor != nullptr) {
+                math::Vec3 pos = pos1;
+                pos.set_y(stepY * 0.5f + pos.get_y());
+                pos.set_x(pos.get_x() - 500.0f);
+                gfx::models::ScissorObj* scissor = layout->m_Scissor;
+                scissor->m_Scissor[0] = static_cast<s32>(pos.get_x() + 960.0f);
+                scissor = layout->m_Scissor;
+                scissor->m_Scissor[1] = static_cast<s32>(pos.get_y() + 540.0f - height);
+                layout->m_Scissor->m_Scissor[2] = 1000;
+                scissor = layout->m_Scissor;
+                scissor->m_Scissor[3] = static_cast<s32>(height);
+                layout->m_Scissor->m_ElementDepth =
+                    calcDepth(layout->m_Scissor->m_Scene->m_Camera, 0.0f, 0.0f, -52.0f);
+            }
+            layout = m_Layout;
+            if (layout->m_ScissorOff != nullptr) {
+                layout->m_ScissorOff->m_ElementDepth =
+                    calcDepth(layout->m_ScissorOff->m_Scene->m_Camera, 0.0f, 0.0f, -45.0f);
+            }
+            layout = m_Layout;
+            if (layout->m_Scissor != nullptr) {
+                layout->m_Scissor->m_HideFlags &= ~1u;
+            }
+            if (layout->m_ScissorOff != nullptr) {
+                layout->m_ScissorOff->m_HideFlags &= ~1u;
             }
         }
-        btn.m_Layout->show();
-    }
 
-    if (cursor->m_Num < 7) {
-        if (gfx::models::ScissorObj* scissor = m_Layout->m_Scissor) {
-            scissor->m_HideFlags |= 1;
+        if (m_Help != nullptr) {
+            g_ACHelpDisp.m_Message = m_Help;
+            s32 acHelpState;
+            if (m_State == COMMAND_LIST_KIND_CHANGE_PARTY) {
+                acHelpState = 5;
+            } else if (g_BattleWork->m_Command->m_ActKind == 4) {
+                acHelpState = 6;
+            } else {
+                acHelpState = 4;
+            }
+            if (g_ACHelpDisp.m_State != acHelpState) {
+                g_ACHelpDisp.m_State = acHelpState;
+                g_ACHelpDisp.m_Closing = true;
+                g_ACHelpDisp.m_Speed = 10.0f;
+            }
         }
-        if (gfx::models::ScissorObj* scissorOff = m_Layout->m_ScissorOff) {
-            scissorOff->m_HideFlags |= 1;
+        math::Vec3 arrowPos = m_Layout->getLocatorWorldPos("Lct_ScrollArrow");
+        if (arrowPos.get_x() == 0.0f && arrowPos.get_y() == 0.0f) {
+            arrowPos = math::Vec3(0.0f, -1000.0f, 0.0f);
         }
-    } else {
-        f32 height = stepY * 6.0f;
-        if (cursor->m_Top < cursor->m_Num - 6) {
-            height += 64.0f;
-        }
-        f32 x = pos1.get_x() - 500.0f + 960.0f;
-        f32 y = pos1.get_y() + stepY * 0.5f + 540.0f - height;
-        auto calcDepth = [](gfx::Camera* cam, f32 px, f32 py, f32 pz) -> f32 {
-            math::Mtx44 vp = cam->m_ProjMtx * cam->m_ViewMtx;
-            return px * vp.get_axis_x().get_z() + py * vp.get_axis_y().get_z() +
-                   pz * vp.get_axis_z().get_z() + vp.get_axis_w().get_z();
-        };
-        if (gfx::models::ScissorObj* scissor = m_Layout->m_Scissor) {
-            scissor->m_Scissor[0] = static_cast<s32>(x);
-            scissor->m_Scissor[1] = static_cast<s32>(y);
-            scissor->m_Scissor[2] = 1000;
-            scissor->m_Scissor[3] = static_cast<s32>(height);
-            scissor->m_ElementDepth = calcDepth(scissor->m_Scene->m_Camera, 0.0f, 0.0f, -52.0f);
-        }
-        if (gfx::models::ScissorObj* scissorOff = m_Layout->m_ScissorOff) {
-            scissorOff->m_ElementDepth = calcDepth(scissorOff->m_Scene->m_Camera, 0.0f, 0.0f, -45.0f);
-        }
-        if (gfx::models::ScissorObj* scissor = m_Layout->m_Scissor) {
-            scissor->m_HideFlags &= ~1u;
-        }
-        if (gfx::models::ScissorObj* scissorOff = m_Layout->m_ScissorOff) {
-            scissorOff->m_HideFlags &= ~1u;
-        }
-    }
-
-    if (m_Help != nullptr) {
-        s32 acHelpState;
-        if (m_State == COMMAND_LIST_KIND_CHANGE_PARTY) {
-            acHelpState = 5;
-        } else if (g_BattleWork->m_Command->m_ActKind == 4) {
-            acHelpState = 6;
+        m_ScrollArrow->m_Position = math::Vec3(arrowPos.get_x(), arrowPos.get_y(), -44.0f);
+        s32 top = cursor->m_Top;
+        s32 maxTop = cursor->m_Num - 6;
+        if (top <= 0 && top >= maxTop) {
+            m_ScrollArrow->setAnimeFrame(3.0f, 0);
+        } else if (top >= 1 && top < maxTop) {
+            m_ScrollArrow->setAnimeFrame(0.0f, 0);
+        } else if (top < maxTop) {
+            m_ScrollArrow->setAnimeFrame(1.0f, 0);
         } else {
-            acHelpState = 4;
-        }
-        if (g_ACHelpDisp.m_State != acHelpState) {
-            g_ACHelpDisp.m_State = acHelpState;
-            g_ACHelpDisp.m_Closing = true;
-            g_ACHelpDisp.m_Speed = 10.0f;
+            m_ScrollArrow->setAnimeFrame(2.0f, 0);
         }
     }
-    math::Vec3 arrowPos = m_Layout->getLocatorWorldPos("Lct_ScrollArrow");
-    if (arrowPos.get_x() == 0.0f && arrowPos.get_y() == 0.0f) {
-        arrowPos = math::Vec3();
-    }
-    m_ScrollArrow->m_Position = math::Vec3(arrowPos.get_x(), arrowPos.get_y(), 0.0f);
-    s32 top = cursor->m_Top;
-    s32 maxTop = cursor->m_Num - 6;
-    f32 arrowFrame;
-    if (top <= 0 && top >= maxTop) {
-        arrowFrame = 3.0f;
-    } else if (top >= 1 && top < maxTop) {
-        arrowFrame = 0.0f;
-    } else if (top < maxTop) {
-        arrowFrame = 1.0f;
-    } else {
-        arrowFrame = 2.0f;
-    }
-    m_ScrollArrow->setAnimeFrame(arrowFrame, 0);
-
+base_draw:
     UIBase::draw();
 }
 

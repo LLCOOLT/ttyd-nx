@@ -160,5 +160,8 @@ public:
     std::shared_ptr<mesh::MeshData> m_MeshData;
 };
 
+// The octree of the map's collision (in shape_hit.cpp; main has it only inlined at the link; name invented).
+std::shared_ptr<CheckCTree> GetMapTree();
+
 }  // namespace hit
 }  // namespace collision

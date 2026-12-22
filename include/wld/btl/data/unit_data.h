@@ -253,17 +253,17 @@ struct WEAPON {
     s32 m_KillRate;  // 0x1e8
     // The charge's turns (any non-zero value always charges).
     s32 m_ChargeTurn;  // 0x1ec
-    s32 m_OverturnRate;  // 0x1f0
-    s32 m_OverturnTurn;
+    s32 m_QuickRate;  // 0x1f0
+    s32 m_QuickTurn;
     s32 m_SlowRate;  // 0x1f8
     s32 m_SlowTurn;
     s32 m_BikkuriRate;  // 0x200
     s32 m_BlowRate;
-    // The counter's turns (any positive value always counters).
+    // The counter's turns (any non-zero value always counters).
     s32 m_CounterTurn;  // 0x208
     s32 m_BombCounterTurn;
-    s32 m_QuickRate;  // 0x210
-    s32 m_QuickTurn;
+    s32 m_TransRate;  // 0x210
+    s32 m_TransTurn;
     // The regenerations: turns (a positive value always regenerates) and the points a turn.
     s32 m_RegenerationHpTurn;  // 0x218
     s32 m_RegenerationHpStrength;
@@ -337,7 +337,8 @@ extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<UNITPARTSFIXDA
 struct UNITFIXDATA;
 struct BtlUnitItemList {
     const char* itemName;
-    s32 weight;
+    s32 weight;      // 0x8: for the item a unit holds (Npc::setBattleGroup)
+    s32 dropWeight;  // 0xc: for the item a battle drops (btl::DecideBattleRewards)
 };
 // An action command's parameters (by weapon; btl::weapon GetACParam and the like).
 struct WeaponAC {

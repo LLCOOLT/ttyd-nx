@@ -16,6 +16,7 @@
 #include "collision/mesh/mesh_data.h"
 #include "collision/object/obj_root.h"
 #include "collision/shape/shape.h"
+#include "fake.h"
 #include "global/c_collision_scene.h"
 #include "math/matrix.h"
 #include "wld/chr/chr.h"
@@ -93,118 +94,159 @@ s32 RelayPoint::getPlace() const {
     return RELAY_PLACE_NONE;
 }
 
-// The partners whose contacts do not count as Mario's (wld::chr::Chr::m_Name, UTF-8).
-static bool IsSeparatePartner(std::string_view name) {
-    return name == "\xe3\x83\x90\xe3\x83\xac\xe3\x83\xab" ||                          // Bobbery
-           name == "\xe3\x82\xaf\xe3\x83\xa9\xe3\x82\xa6\xe3\x83\x80" ||              // Flurrie
-           name == "\xe3\x83\x8e\xe3\x82\xb3\xe3\x82\xbf\xe3\x83\xad\xe3\x82\xa6";  // Koops
+// The partners whose contacts count as Mario's (wld::chr::Chr::m_Name, UTF-8): those that ride with him.
+static bool IsRidingPartner(std::string_view name) {
+    return name == "\xe3\x83\x8e\xe3\x82\xb3\xe3\x82\xbf\xe3\x83\xad\xe3\x82\xa6" ||  // Koops
+           name == "\xe3\x82\xaf\xe3\x83\xa9\xe3\x82\xa6\xe3\x83\x80" ||          // Flurrie
+           name == "\xe3\x83\x90\xe3\x83\xac\xe3\x83\xab";                        // Bobbery
 }
 
-// The object a shape belongs to, or null.
-static object::ObjRoot* GetShapeOwner(const ShapeObj* shape) {
-    return shape != nullptr ? shape->m_Owner : nullptr;
+// The user (the character) of the object a shape belongs to, or null.
+static void* GetShapeUser(const ShapeObj* shape) {
+    object::ObjRoot* owner = shape != nullptr ? shape->m_Owner : nullptr;
+    return owner != nullptr ? owner->m_User : nullptr;
 }
 
-// 0x7100223114
-void RelayTable::update() {
-    for (size_t i = 0; i < m_Count; i++) {
-        m_Points[i].m_Name = std::string();
+// HitInfo::getType, inline.
+static inline s32 GetHitType(const HitInfo* info) {
+    const ResultAreaHit* area = info->GetResult<ResultAreaHit>();
+    if (area != nullptr) {
+        return area->m_Type;
     }
-    m_Count = 0;
-    for (u32 i = 0; i < GROUP_MAX; i++) {
-        m_Lists[i] = nullptr;
-    }
+    return info->GetResult<result::ResultMeshHit>() != nullptr ? HIT_TYPE_MESH : HIT_TYPE_SHAPE;
+}
 
-    wld::chr::Chr* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
-    if (mario == nullptr) {
-        return;
-    }
-    object::ObjRoot* marioObj = reinterpret_cast<object::ObjRoot*>(mario->m_HitShape);
+// The first party member when it is one that rides with Mario, or null.
+static inline wld::chr::Chr* GetRidingPartner() {
     wld::chr::Chr* partner = nullptr;
     {
-        std::list<wld::fld::party::Party*> parties = wld::fld::g_Manager->m_PartyManager->getPartyList();
-        if (!parties.empty()) {
-            wld::fld::party::Party* first = parties.front();
-            if (!IsSeparatePartner(first->m_Name)) {
-                partner = first;
+        // FAKE: union with std::list<void*> forces a bitcast around getPartyList()'s sret (as in
+        // party Command's LastParty), keeping the copy loop's `str [x9, #8]!`.
+        union ListStorage {
+            std::list<void*> raw;
+            std::list<wld::fld::party::Party*> list;
+            ListStorage() {}
+            ~ListStorage() {}
+        } storage;
+        new (&storage.list) std::list<wld::fld::party::Party*>(wld::fld::g_Manager->m_PartyManager->getPartyList());
+        if (storage.list.begin() != storage.list.end()) {
+            wld::fld::party::Party* first = *storage.list.begin();
+            partner = first;
+            if (!IsRidingPartner(first->m_Name)) {
+                partner = nullptr;
             }
         }
+        storage.list.~list();
     }
+    return partner;
+}
 
-    // Mario's records: the hits of his shapes, the area hits of type 3 on him and the hits of the
-    // shapes in group 0x10000.
-    std::vector<const HitInfo*> infos;
-    std::vector<object::ObjRoot*>& objects = ::g_Wld->m_ShapeObjManager->m_Objects;
-    for (std::vector<object::ObjRoot*>::iterator obj = objects.begin(); obj != objects.end(); ++obj) {
-        std::vector<HitInfoUnit*>& units = (*obj)->m_HitInfos.m_Units;
-        for (std::vector<HitInfoUnit*>::iterator it = units.begin(); it != units.end(); ++it) {
-            const HitInfo* info = *it;
-            bool take = GetShapeOwner(info->m_Other) == marioObj;
-            if (!take && GetShapeOwner(info->m_Self) == marioObj) {
-                const ResultAreaHit* area = info->GetResult<ResultAreaHit>();
-                take = area != nullptr && area->m_Type == 3;
+// Mario's records: the hits on his shapes, the area hits of type 3 of his shapes and the hits on the
+// shapes in group 0x10000.
+static inline void CollectInfos(std::vector<const HitInfo*>& infos, const wld::chr::Chr* mario) {
+    for (object::ObjRoot* obj : ::g_Wld->m_ShapeObjManager->m_Objects) {
+        for (HitInfoUnit* const& unit : obj->m_HitInfos.m_Units) {
+            const HitInfo* info = unit;
+            bool take = GetShapeUser(info->m_Other) == mario;
+            if (!take && GetShapeUser(info->m_Self) == mario) {
+                take = GetHitType(info) == 3;
             }
             if (!take && info->m_Other != nullptr && info->m_Other->m_Group == 0x10000) {
                 take = true;
             }
             if (take) {
-                infos.push_back(info);
+                // FAKE: the vector's end pointer as a new value. GVN then uses the capacity end for the size in
+                // push_back's growth path (`sub x25, x25, x22`), as main does; the two are equal there.
+                FAKE_VALUE(reinterpret_cast<const HitInfo***>(&infos)[1]);
+                infos.push_back(*reinterpret_cast<const HitInfo* const*>(&unit));
             }
         }
     }
+}
 
-    for (std::vector<const HitInfo*>::iterator it = infos.begin(); it != infos.end(); ++it) {
-        const HitInfo* info = *it;
-        u32 group = info->m_Group;
-        if (group == static_cast<u32>(-1) || m_Count >= POINT_MAX) {
-            continue;
-        }
-        RelayPoint* point = &m_Points[m_Count++];
-        point->m_Info = info;
-        point->m_Prev = nullptr;
-        point->m_Next = nullptr;
-        point->m_Shape = nullptr;
-        point->m_Flags = 0;
-        point->m_ShapeGroup = 0;
-        // The shape of the other side: the one that is not Mario's (or the partner's).
-        object::ObjRoot* other = GetShapeOwner(info->m_Other);
-        if (other == reinterpret_cast<object::ObjRoot*>(partner) || other == marioObj) {
-            point->m_Shape = info->m_Self;
-        } else {
-            point->m_Shape = info->m_Other;
-        }
-        if (point->m_Shape != nullptr) {
-            point->m_ShapeGroup = point->m_Shape->m_Group;
-            switch (point->m_ShapeGroup) {
-            case 0x10:
-                point->m_Name = point->m_Shape->m_Name.c_str();
-                break;
-            case 0x100:
-            case 0x200:
-                point->m_Name = info->getName();
-                break;
-            default:
-                if (point->m_ShapeGroup == 0 && info->getType() == HIT_TYPE_MESH) {
-                    point->m_Name = info->getName();
-                } else {
-                    point->m_Name = point->m_Shape->m_Name.c_str();
-                }
-                break;
+// Files one record in the table: a point at the head of the list of the record's group.
+static inline void AddPoint(RelayTable* table, const HitInfo* info, const wld::chr::Chr* mario,
+                            const wld::chr::Chr* partner) {
+    u32 group = info->m_Group;
+    if (group == static_cast<u32>(-1) || table->m_Count >= RelayTable::POINT_MAX) {
+        return;
+    }
+    RelayPoint* point = new (&table->m_Points[table->m_Count++]) RelayPoint();
+    point->m_Prev = nullptr;
+    point->m_Next = nullptr;
+    point->m_Info = info;
+    // The character of the other side (kept in m_Shape) and its shape.
+    ShapeObj* shape = nullptr;
+    if (GetShapeUser(info->m_Other) == partner) {
+        point->m_Shape = static_cast<ShapeObj*>(GetShapeUser(info->m_Self));
+        shape = info->m_Self;
+    }
+    if (GetShapeUser(info->m_Self) == mario) {
+        point->m_Shape = static_cast<ShapeObj*>(GetShapeUser(info->m_Other));
+        shape = info->m_Other;
+    }
+    if (GetShapeUser(info->m_Other) == mario) {
+        point->m_Shape = static_cast<ShapeObj*>(GetShapeUser(info->m_Self));
+        shape = info->m_Self;
+    }
+    if (shape != nullptr) {
+        point->m_ShapeGroup = shape->m_Group;
+    }
+    if (point->m_Shape != nullptr) {
+        switch (point->m_ShapeGroup) {
+        case 0x10:
+            goto chr;
+        case 0x100:
+            goto mesh;
+        case 0x200:
+        side:
+            point->m_Name = point->m_Info->getName();
+            break;
+        case 0:
+            if (GetHitType(point->m_Info) == 3) {
+                goto side;
             }
+            [[fallthrough]];
+        default:
+            if (point->m_ShapeGroup == 0x100 ||
+                (point->m_ShapeGroup == 0 && GetHitType(point->m_Info) == HIT_TYPE_MESH)) {
+            mesh:
+                point->m_Name = point->m_Info->getName();
+            } else if (point->m_Shape != nullptr) {
+            chr:
+                point->m_Name = reinterpret_cast<wld::chr::Chr*>(point->m_Shape)->m_Name;
+            } else {
+                point->m_Name = shape->m_Owner->m_Name;
+            }
+            break;
         }
-        RelayPoint*& head = m_Lists[group];
-        if (head != nullptr) {
-            head->m_Prev = point;
-            point->m_Next = head;
-        }
-        head = point;
+    }
+    RelayPoint*& head = table->m_Lists[group];
+    if (head != nullptr) {
+        head->m_Prev = point;
+        point->m_Next = head;
+    }
+    head = point;
+}
+
+// Fills the table from the records, then sets the flags of the points. Both loops in one function: main's
+// block order after the first loop needs it.
+static inline void AddPoints(RelayTable* table, std::vector<const HitInfo*>& infos, const wld::chr::Chr* mario,
+                             const wld::chr::Chr* partner) {
+    for (const HitInfo* info : infos) {
+        AddPoint(table, info, mario, partner);
     }
 
-    for (u32 i = 0; i < GROUP_MAX; i++) {
-        RelayPoint* first = m_Lists[i];
+    for (RelayPoint* first : table->m_Lists) {
         for (RelayPoint* point = first; point != nullptr; point = point->m_Next) {
             point->m_Flags = 0;
             switch (point->m_Info->m_State) {
+            case HIT_STATE_ENTER:
+                point->m_Flags = RELAY_FLAG_ENTER;
+                if (point == first) {
+                    first->m_Flags |= RELAY_FLAG_FIRST_ENTER;
+                }
+                break;
             case HIT_STATE_LEAVE:
                 point->m_Flags = RELAY_FLAG_LEAVE;
                 if (point == first) {
@@ -217,15 +259,31 @@ void RelayTable::update() {
                     first->m_Flags |= RELAY_FLAG_FIRST_STAY;
                 }
                 break;
-            case HIT_STATE_ENTER:
-                point->m_Flags = RELAY_FLAG_ENTER;
-                if (point == first) {
-                    first->m_Flags |= RELAY_FLAG_FIRST_ENTER;
-                }
-                break;
             }
         }
     }
+}
+
+// 0x7100223114
+void RelayTable::update() {
+    for (size_t i = 0; m_Count > i; i++) {
+        m_Points[i].~RelayPoint();
+    }
+    m_Count = 0;
+    for (u32 i = 0; i < GROUP_MAX; i++) {
+        m_Lists[i] = nullptr;
+    }
+
+    wld::chr::Chr* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
+    if (mario == nullptr) {
+        return;
+    }
+    wld::chr::Chr* partner = GetRidingPartner();
+
+    std::vector<const HitInfo*> infos;
+    CollectInfos(infos, mario);
+
+    AddPoints(this, infos, mario, partner);
 }
 
 // 0x7100223940
@@ -243,7 +301,7 @@ RelayPoint* RelayTable::find(u32 group, const wld::chr::Chr* chr, const char* pa
 }
 
 // 0x7100223a94
-RelayPoint* RelayTable::findNext(const RelayPoint* prev, u32 group, u32 unused, const char* path) {
+RelayPoint* RelayTable::findNext(const RelayPoint* prev, u32 group, const wld::chr::Chr* chr, const char* path) {
     RelayPoint* const* first = prev != nullptr ? &prev->m_Next : &m_Lists[group];
     RelayPoint* found = nullptr;
     for (RelayPoint* point = *first; point != nullptr; point = point->m_Next) {

@@ -175,6 +175,14 @@ inline const wld::btl::data::WEAPON* FindMarioSkillWeapon(s32 index) {
     return found != nullptr ? (*found)->m_Data : nullptr;
 }
 
+// SetMenuPos at `pos`, which is made before the menu is tested.
+inline void SetMenuPosVec(s32 menu, math::Vec3 pos) {
+    if (static_cast<u32>(menu) < WIN_MENU_COUNT && !g_WinModel.m_Menus[menu].m_Parts.empty() &&
+        g_WinModel.m_Menus[menu].m_Model != nullptr) {
+        g_WinModel.m_Menus[menu].m_Model->m_Translate = pos._v;
+    }
+}
+
 }  // namespace
 
 // A rank of Mario's: from level `level` on, its title (0x7100edcb70, ends with a negative level).
@@ -189,7 +197,8 @@ extern const WinMarioRank g_WinMarioRanks[];
 void winMarioDisp(s32 camera, WinWork* wp, s32 sheet) {
     pouch::PouchData* pouch = pouch::g_PouchData;
     Layer& menu = g_WinModel.m_Menus[WIN_MENU_MARIO];
-    SetMenuPos(WIN_MENU_MARIO, wp, sheet, sheet != 0 ? -50.0f : 0.0f);
+    SetMenuPosVec(WIN_MENU_MARIO,
+                  math::Vec3(wp->sheets[sheet].x, wp->sheets[sheet].y, sheet != 0 ? -50.0f : 0.0f));
     winMenuSetText(wp, WIN_MENU_MARIO, "Txt_Lv", "MainMenuMario_Status_00", pouch->level, 0);
     // The title of the highest rank reached.
     const WinMarioRank* rank = nullptr;
@@ -197,15 +206,21 @@ void winMarioDisp(s32 camera, WinWork* wp, s32 sheet) {
         rank = r;
     }
     const char* title = rank != nullptr ? rank->msg : nullptr;
-    s32 width = winSetPartText(wp, &menu, nullptr, "Txt_Rank", "MainMenuMario_Status_06", title);
-    gfx::lct::Locator* lct = menu.m_Parts.empty() ? nullptr : menu.findLocator("Lct_Rank");
-    if (lct != nullptr) {
+    if (!menu.m_Parts.empty()) {
+        s32 width = winSetPartText(wp, &menu, nullptr, "Txt_Rank", "MainMenuMario_Status_06", title);
         // The title is centred on the locator: it moves left by half its width.
-        lct->m_IsEnabled = true;
-        gfx::SrtOrderVec3* translate = lct->m_Translate;
-        translate->setX(static_cast<f32>(-30 - width / 2));
-        translate->setY(0.0f);
-        translate->setZ(0.0f);
+        bool empty = menu.m_Parts.empty();
+        f32 x = static_cast<f32>(-30 - width / 2);
+        if (!empty) {
+            gfx::lct::Locator* lct = menu.findLocator("Lct_Rank");
+            if (lct != nullptr) {
+                lct->m_IsEnabled = true;
+                gfx::SrtOrderVec3* translate = lct->m_Translate;
+                translate->setX(x);
+                translate->setY(0.0f);
+                translate->setZ(0.0f);
+            }
+        }
     }
     winMenuSetText(wp, WIN_MENU_MARIO, "Txt_HpNum1", "MainMenuMario_Status_04", pouch->hp, 0);
     winMenuSetText(wp, WIN_MENU_MARIO, "Txt_HpNum1_Sdw", "MainMenuMario_Status_04", pouch->hp, 0);
@@ -323,18 +338,39 @@ inline s32 CountPresentPartners() {
 // "MARIO_WEAPON_GENKI0", "MARIO_WEAPON_DEKA", "MARIO_WEAPON_BAKUGAME", "MARIO_WEAPON_MUKI",
 // "MARIO_WEAPON_SCISSOR", "MARIO_WEAPON_GENKI1", "MARIO_WEAPON_SUKI", "MARIO_WEAPON_ZUBASTAR".
 
+namespace {
+
+// Puts the button of special move `number` (from 1) back to its unselected look.
+inline void ResetSkillButton(s32 number) {
+    g_WinModel.m_Menus[WIN_MENU_MARIO].playPartAnim(
+        std::string(std::move(std::to_string(number).insert(0, "Lct_Sp_Skill"))).c_str(), "Btn_Select_Skill_Default",
+        0, false, false, false);
+}
+
+// How many badges `id` Mario has on.
+inline s32 CountEquippedBadges(const char* id) {
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    s32 count = 0;
+    for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+        if (pouch->equipBadges[i] == id) {
+            count++;
+        }
+    }
+    return count;
+}
+
+}  // namespace
+
 // 0x71004abb80
 void winMarioInit(WinWork* wp) {
     // The cursor finger points at the part of the cursor's place.
     math::Vec3 pos = winGetLocatorPos(wp, WIN_MENU_MARIO, g_WinMarioCursors[wp->marioCursor].part, nullptr);
-    f32 x = pos.get_x();
-    f32 y = pos.get_y();
-    if (__builtin_isnan(x) || __builtin_isnan(y) || __builtin_isnan(pos.get_z())) {
+    if (__builtin_isnan(pos.get_x()) || __builtin_isnan(pos.get_y()) || __builtin_isnan(pos.get_z())) {
         if (wp->cursorX != -960.0f || wp->cursorY != -1080.0f) {
             wp->cursorX = -960.0f;
             wp->cursorY = -1080.0f;
         }
-    } else if (wp->cursorX != x || wp->cursorY != y) {
+    } else if (f32 x = pos.get_x(), y = pos.get_y(); wp->cursorX != x || wp->cursorY != y) {
         if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
             // As winLogStoneCenterSet: main clamps y from the clamped x.
             x = std::fmax(std::min(x, 1920.0f), -1920.0f);
@@ -381,13 +417,13 @@ void winMarioInit(WinWork* wp) {
         explainLabel = g_WinMarioCursors[wp->marioCursor].explain;
     }
     winExplainSet(wp, WIN_MENU_MARIO, explainLabel, "", "", -1);
-    memset(&wp->marioWork0, 0, 12);
+    wp->marioWork0 = 0;
+    wp->marioState = 0;
+    wp->marioSkillWork = 0;
 
     // The skill buttons Lct_Sp_Skill1 to 8.
     for (s32 i = 1; i <= WIN_MARIO_SKILL_COUNT; i++) {
-        g_WinModel.m_Menus[WIN_MENU_MARIO].playPartAnim(
-            std::string(std::move(std::to_string(i).insert(0, "Lct_Sp_Skill"))).c_str(), "Btn_Select_Skill_Default",
-            0, false, false, false);
+        ResetSkillButton(i);
     }
     winMarioCursorMove(wp, -1, wp->marioCursor);
 
@@ -408,50 +444,37 @@ void winMarioInit(WinWork* wp) {
         }
     }
 
+    bool hasTexture = false;
     const char* texPath = nullptr;
-    bool hasTexture = true;
-    bool needLoad = false;
+    bool isDefault = true;  // Mario wears the texture of his own model
     if (pouch::g_PouchData->isLWEmblemEquipped()) {
         texPath = "contents:/character/pera/MAR.WL.bntx";
-    } else {
-        s32 lCount = 0;
-        for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-            if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_SUPER_EMBLEM_L") {
-                lCount++;
-            }
-        }
-        if (lCount > 0) {
-            texPath = "contents:/character/pera/MAR.L.bntx";
-        } else {
-            s32 wCount = 0;
-            for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-                if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_SUPER_EMBLEM_W") {
-                    wCount++;
-                }
-            }
-            if (wCount > 0) {
-                texPath = "contents:/character/pera/MAR.W.bntx";
-            } else {
-                hasTexture = false;
-                needLoad = true;
-            }
-        }
+        hasTexture = true;
+        isDefault = false;
+    } else if (CountEquippedBadges("ITEM_BADGE_SUPER_EMBLEM_L") > 0) {
+        texPath = "contents:/character/pera/MAR.L.bntx";
+        hasTexture = true;
+        isDefault = false;
+    } else if (CountEquippedBadges("ITEM_BADGE_SUPER_EMBLEM_W") > 0) {
+        texPath = "contents:/character/pera/MAR.W.bntx";
+        hasTexture = true;
+        isDefault = false;
     }
 
     if (g_WinModel.m_Res0.get() != nullptr) {
         wld::res::ResTexture* curTex = g_WinModel.m_Res0.getAs<wld::res::ResTexture>();
-        if (needLoad || strcmp(curTex->m_Name, texPath) != 0) {
+        if (isDefault || strcmp(curTex->m_Name, texPath) != 0) {
             if (wld::res::Res* old = g_WinModel.m_Res1.get()) {
-                wld::res::g_Manager->release(wld::res::ResHandle(old));
+                wld::res::ReleaseHandle(wld::res::g_ResManager, wld::res::ResHandle(old));
             }
             g_WinModel.m_Res1 = g_WinModel.m_Res0;
-            g_WinModel.m_Res0.reset();
+            g_WinModel.m_Res0 = wld::res::ResHandle();
         }
     }
 
-    // Loaded when it is to be reloaded or none is kept.
-    if (hasTexture && (needLoad || g_WinModel.m_Res0.get() == nullptr)) {
-        g_WinModel.m_Res0 = wld::res::g_Manager->loadNow<wld::res::ResTexture>(texPath);
+    bool load = g_WinModel.m_Res0.get() == nullptr && hasTexture;
+    if (load) {
+        g_WinModel.m_Res0 = wld::res::g_ResManager->loadNow<wld::res::ResTexture>(texPath);
     }
 
     if (g_WinModel.m_Res0.get() != nullptr) {
@@ -459,12 +482,7 @@ void winMarioInit(WinWork* wp) {
         obj->setTextureFile(0, nn::gfx::ResTextureFile::ResCast(tex->m_File->getData()));
     }
 
-    s32 goldCount = 0;
-    for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-        if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_SUPER_EMBLEM_GOLD") {
-            goldCount++;
-        }
-    }
+    s32 goldCount = CountEquippedBadges("ITEM_BADGE_SUPER_EMBLEM_GOLD");
     gfx::models::PeraChara* pera = static_cast<gfx::models::PeraChara*>(obj);
     if (!pera->m_KeepsYFlipBits) {
         pera->m_YFlipBits[6] = goldCount > 0;
@@ -503,18 +521,17 @@ const u32 WIN_MARIO_PAD_DOWN = 0x20000;
 const u32 WIN_MARIO_PAD_LEFT = 0x40000;
 const u32 WIN_MARIO_PAD_RIGHT = 0x80000;
 
-// Reads the unmapped requirement item (+0x30), explain label (+0x38), and directional neighbor (+0x40 + dir)
-// from `g_WinMarioCursors[index]`.
+// The item place `index` needs, its explanation, and the place next to it in direction `dir`.
 inline const char* MarioCursorReqItem(s32 index) {
-    return *reinterpret_cast<const char* const*>(reinterpret_cast<const u8*>(&g_WinMarioCursors[index]) + 0x30);
+    return g_WinMarioCursors[index].reqItem;
 }
 
 inline const char* MarioCursorExplain(s32 index) {
-    return *reinterpret_cast<const char* const*>(reinterpret_cast<const u8*>(&g_WinMarioCursors[index]) + 0x38);
+    return g_WinMarioCursors[index].explain;
 }
 
 inline u8 MarioCursorDir(s32 index, s32 dir) {
-    return *(reinterpret_cast<const u8*>(&g_WinMarioCursors[index]) + 0x40 + dir);
+    return g_WinMarioCursors[index].next[dir];
 }
 
 // Whether `layer`'s channel-0 animation has ended (or is absent / unbuilt).

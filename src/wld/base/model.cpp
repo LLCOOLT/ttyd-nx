@@ -271,6 +271,14 @@ void Model::changeAnime(const char* name, s32 index, u64 flags) {
     getObj()->m_AnimSet->play(name, index, static_cast<u32>(flags));
 }
 
+// The name of the animation in slot `index` of the render object shown now, "" for none (name invented; declared
+// in ModelCtrl's unit). No copy in main: ModelCtrl::changeAnime gets it inlined at link time.
+// FAKE: out of line here so that its "" is this unit's string (docs/FAKES.md).
+const char* GetAnimeNameOf(Model* model, s32 index) {
+    gfx::ModelAnim* anim = model->getObj()->m_AnimSet->m_Anims[index].get();
+    return anim != nullptr ? anim->m_Name : "";
+}
+
 // 0x71003c8950
 void Model::destroyAnime(s32 index) {
     if (m_SoundSignal.isValid()) {

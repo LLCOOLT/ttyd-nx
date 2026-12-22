@@ -287,6 +287,10 @@ void CombineAlbedoComponent::bindConstants(CommandBuffer& buffer, models::Defaul
     }
 }
 
+bool CombineAlbedoCore::isSuppressed() const {
+    return m_IsSuppressed;
+}
+
 // 0x7100a83200
 void CombineAlbedoCore::copyResult(CommandBuffer& buffer) const {
     Manager* mgr = g_Manager;

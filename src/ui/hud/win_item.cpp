@@ -102,9 +102,10 @@ inline s32 CountHaveItems() {
     return count;
 }
 
-}  // namespace
-
-void winItemNumUpdate(WinWork* wp) {
+// winItemNumUpdate's body.
+// FAKE: always_inline (docs/FAKES.md): main has winItemNumUpdate inlined into winItemListMake (cost 540
+// over the 325 threshold in ours).
+__attribute__((always_inline)) inline void UpdateItemNum(WinWork* wp) {
     s32 items = CountHaveItems();
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 slots = pouch->checkItem("ITEM_KEY_POUCH") != 0 ? pouch::HAVE_ITEM_COUNT : pouch::HAVE_ITEM_COUNT_SMALL;
@@ -119,6 +120,12 @@ void winItemNumUpdate(WinWork* wp) {
     winMenuSetText(wp, WIN_MENU_ITEM, "Txt_ItemNum_00_Sdw", "MainMenuItem_ItemNum01", items, 0);
     winMenuSetText(wp, WIN_MENU_ITEM, "Txt_ItemNum_01", "MainMenuItem_ItemNum02", capacity, 0);
     winMenuSetText(wp, WIN_MENU_ITEM, "Txt_ItemNum_01_Sdw", "MainMenuItem_ItemNum02", capacity, 0);
+}
+
+}  // namespace
+
+void winItemNumUpdate(WinWork* wp) {
+    UpdateItemNum(wp);
 }
 
 // 0x71004b0f00
@@ -222,7 +229,7 @@ namespace {
 
 // The index in the item table of the pouch's item in slot `slot`.
 inline s32 GetHaveItemId(s32 slot) {
-    std::string name = pouch::g_PouchData->haveItems[slot];
+    std::string name = winHaveItemName(slot);
     return GetItemIndex(name.c_str());
 }
 
@@ -352,6 +359,9 @@ void winItemPush(WinWork* wp, s32 index, bool usable) {
 
 struct WinMgrEntry;
 
+// Hidden: main reaches it directly (adrp/ldrb), as from its own unit.
+extern __attribute__((visibility("hidden"))) bool g_CounterReady;
+
 namespace {
 
 // Opens or closes one of the HUD's counter windows, if it is in use.
@@ -373,14 +383,23 @@ inline void CloseCounterEntry(s32 index) {
     }
 }
 
+inline void SetCounterPriority(s32 index, s32 priority) {
+    CounterEntry& entry = g_CounterEntries[index];
+    if (entry.flags & COUNTER_ENTRY_ACTIVE) {
+        entry.priority = priority;
+    }
+}
+
 inline s32 OpenItemUseWindow(const CounterDesc* desc) {
-    CounterEntry* entries = g_CounterEntries;
-    CounterEntry* entry = entries;
+    // FAKE: the flag read as a byte compared with 1 (main's cmp #1), as OpenCounter (docs/FAKES.md).
+    s32 count = *reinterpret_cast<const u8*>(&g_CounterReady) == 1 ? COUNTER_ENTRY_COUNT : 0;
+    CounterEntry* entry = g_CounterEntries;
     s32 index = 0;
-    if (g_CounterReady) {
-        while (index < COUNTER_ENTRY_COUNT && (entry->flags & COUNTER_ENTRY_ACTIVE)) {
-            index++;
-            entry++;
+    // FAKE: loop pragma (docs/FAKES.md): main keeps this search a loop unrolled twice.
+#pragma clang loop unroll_count(2)
+    for (; index < count; index++, entry++) {
+        if (!(entry->flags & COUNTER_ENTRY_ACTIVE)) {
+            break;
         }
     }
     entry->flags = COUNTER_ENTRY_ACTIVE;
@@ -402,11 +421,10 @@ inline s32 OpenItemUseWindow(const CounterDesc* desc) {
 static void itemUseDisp(WinMgrEntry* entry);
 static void itemUseDisp2(WinMgrEntry* entry);
 
-static const CounterDesc s_ItemUseDesc = {
-    0, 0, 8, {-70, 150, 350, 264}, 0xfff0f0f0, nullptr, reinterpret_cast<void (*)(CounterEntry*)>(itemUseDisp),
-};
-static const CounterDesc s_ItemUseDesc2 = {
-    2, 0, 8, {-280, 145, 200, 50}, 0xff0095ff, nullptr, reinterpret_cast<void (*)(CounterEntry*)>(itemUseDisp2),
+// The descriptors of the two item-use windows (one table: 0x7100ed1b28).
+static CounterDesc s_ItemUseDescs[2] = {
+    {0, 0, 8, {-70, 150, 350, 264}, 0xfff0f0f0, nullptr, reinterpret_cast<void (*)(CounterEntry*)>(itemUseDisp)},
+    {2, 0, 8, {-280, 145, 200, 50}, 0xff0095ff, nullptr, reinterpret_cast<void (*)(CounterEntry*)>(itemUseDisp2)},
 };
 
 // 0x71004b2da0
@@ -432,6 +450,11 @@ void winItemUseClose(WinWork* wp) {
     g_Manager->m_UseItem->close();
 }
 
+namespace {
+inline void SetItemMenuCursorPos(WinWork* wp, f32 x, f32 y);
+inline const nn::util::Vector3f& FindLocatorWorldPos(Layer& layer, const char* name);
+}  // namespace
+
 // 0x71004b14e0
 void winItemListMake(WinWork* wp) {
     wp->itemList = WIN_ITEM_LIST_ITEM;
@@ -443,8 +466,9 @@ void winItemListMake(WinWork* wp) {
         pouch::g_PouchData->getItem("ITEM_KEY_MAIL_RECIEVER");
     }
     s32 mailCount = 0;
+    const std::string* mails = pouch::g_PouchData->mails;
     for (s32 i = 0; i < pouch::MAIL_COUNT; i++) {
-        if (!pouch::g_PouchData->mails[i].empty()) {
+        if (mails[i] != "") {
             mailCount++;
         }
     }
@@ -452,38 +476,31 @@ void winItemListMake(WinWork* wp) {
     wp->mailScroll = 0;
     wp->mailSelect = 0;
     wp->mailSelected = 0;
+    wp->mailCursor = 0;
+    wp->mailTop = 0;
     wp->mails.clear();
-    wp->tab = WIN_MENU_ITEM;
+    wp->sortTypes[7] = 3;
 
     for (s32 i = 0; i < wp->mailCount; i++) {
-        const std::string& name = pouch::g_PouchData->mails[wp->mailCount - 1 - i];
-        s32 order = 0xff;
-        for (s32 j = 0; j < pouch::MAIL_COUNT; j++) {
-            if (pouch::g_PouchData->mails[j] == name) {
-                order = j;
-                break;
-            }
-        }
         WinMailEntry entry;
+        entry.name = pouch::g_PouchData->mails[wp->mailCount - 1 - i];
+        s32 order = pouch::g_PouchData->findMail(entry.name);
         entry.order = static_cast<u8>(order + 1);
-        entry.name = name;
-        wp->mails.push_back(std::move(entry));
+        wp->mails.emplace_back(entry);
     }
 
     wp->useItem = 0;
     winItemListRefresh(wp);
-    wp->useWindows[0] = OpenItemUseWindow(&s_ItemUseDesc);
-    wp->useWindows[1] = OpenItemUseWindow(&s_ItemUseDesc2);
-    if (g_CounterEntries[wp->useWindows[0]].flags & COUNTER_ENTRY_ACTIVE) {
-        g_CounterEntries[wp->useWindows[0]].priority = -200;
-    }
+    wp->useWindows[0] = OpenItemUseWindow(&s_ItemUseDescs[0]);
+    wp->useWindows[1] = OpenItemUseWindow(&s_ItemUseDescs[1]);
+    SetCounterPriority(wp->useWindows[0], -200);
+    SetCounterPriority(wp->useWindows[1], -100);
 
     // Prints the tab button's title on its "Txt_Btn" node and shows it unread.
     // 0x71004b23a0
-    u8 dummy = 0;
-    auto setTab = [dummy](const std::string& part, const std::string& label) {
-        const u8* p = &dummy;
-        FAKE_VALUE(p);
+    // FAKE: used (docs/FAKES.md): main keeps the closure's `this` (the captured wp) though the body
+    // never reads it; `used` keeps dead-argument elimination and argument promotion off the lambda.
+    auto setTab = [&wp](const std::string& part, const std::string& label) __attribute__((used)) {
         const char* partShort = reinterpret_cast<const char*>(&part) + 1;
         FAKE_VALUE(partShort);
         const u8* partRaw = reinterpret_cast<const u8*>(&part);
@@ -512,20 +529,8 @@ void winItemListMake(WinWork* wp) {
     menu.playPartAnim("Lct_Scroll_Item", "Scroll_L_Type_Item", 0, false, false, false);
     menu.playPartAnim("Lct_Scroll_KeyItem", "Scroll_L_Type_Item", 0, false, false, false);
     menu.playPartAnim("Lct_Scroll_Mail", "Scroll_L_Type_Mail", 0, false, false, false);
-    winMailUnitsSet();
-
-    s32 have = CountHaveItems();
-    s32 limit = pouch::g_PouchData->checkItem("ITEM_KEY_POUCH") ? 20 : 15;
-    s32 freeCount = 0;
-    for (s32 i = 0; i < limit; i++) {
-        if (pouch::g_PouchData->haveItems[i] == pouch::ITEM_NULL) {
-            freeCount++;
-        }
-    }
-    winMenuSetText(wp, WIN_MENU_ITEM, "Txt_ItemNum_00", "MainMenuItem_ItemNum01", have, 0);
-    winMenuSetText(wp, WIN_MENU_ITEM, "Txt_ItemNum_00_Sdw", "MainMenuItem_ItemNum01", have, 0);
-    winMenuSetText(wp, WIN_MENU_ITEM, "Txt_ItemNum_01", "MainMenuItem_ItemNum02", have + freeCount, 0);
-    winMenuSetText(wp, WIN_MENU_ITEM, "Txt_ItemNum_01_Sdw", "MainMenuItem_ItemNum02", have + freeCount, 0);
+    winMailUnitsSet(wp);
+    UpdateItemNum(wp);
 
     if (!wp->mailOpenId.empty()) {
         wp->itemList = WIN_ITEM_LIST_MAIL;
@@ -537,26 +542,16 @@ void winItemListMake(WinWork* wp) {
                 wp->mailSelect = static_cast<s32>(i);
             }
         }
-        s32 idx = wp->mailSelect - wp->mailTop + 1;
-        if (wp->mailCursor < WIN_MAIL_UNIT_COUNT) {
-            g_WinModel.m_MailUnits[wp->mailCursor].playAnim("Btn_Select_Mail_Default", 4, false, false, false);
-        }
-        if (idx >= 0 && idx < WIN_MAIL_UNIT_COUNT) {
-            g_WinModel.m_MailUnits[idx].playAnim("Btn_Select_Mail_Select", 4, false, false, false);
-        }
-        wp->mailCursor = idx;
-        math::Vec3 mail01 = winGetLocatorPos(wp, WIN_MENU_ITEM, "Lct_Mail01", nullptr);
-        math::Vec3 mail00 = winGetLocatorPos(wp, WIN_MENU_ITEM, "Lct_Mail00", nullptr);
-        f32 rowStep = std::rint(mail01.get_y() - mail00.get_y());
+        winMailUnitSelect(wp, wp->mailSelect - wp->mailTop + 1);
+        // Unsigned: main keeps the index 32 bits wide up to its uses.
+        s32 idx = static_cast<u32>(wp->mailSelect - wp->mailTop) + 1;
+        f32 rowStep = std::round(FindLocatorWorldPos(menu, "Lct_Mail01").GetY() -
+                                 FindLocatorWorldPos(menu, "Lct_Mail00").GetY());
         f32 rowOffset = static_cast<f32>(idx) * rowStep - rowStep;
-        math::Vec3 cPos = g_WinModel.m_MailUnits[idx].getLocatorPos("Lct_C_", nullptr);
-        f32 cx = cPos.get_x();
-        f32 cy = mail00.get_y() + rowOffset;
-        if (cx >= -1920.0f && cx <= 1920.0f && cy >= -1080.0f && cy <= 1080.0f) {
-            wp->cursorX = cx;
-            wp->cursorY = cy;
-        }
-        FadeInBehind(-25.0f);
+        f32 cy = FindLocatorWorldPos(menu, "Lct_Mail00").GetY() + rowOffset;
+        SetItemMenuCursorPos(wp, FindLocatorWorldPos(g_WinModel.m_MailUnits[idx], "Lct_C_").GetX(), cy);
+        FadeInBehind(141.0f);
+        g_WinWork.flags |= WIN_CLOSING;
     }
 }
 
@@ -580,15 +575,17 @@ void winItemDisp(WinWork* wp, s32 list, f32 x, f32 y) {
     (void)x;
     s32 i = 0;
     for (; i < count; i++) {
+        s32 row = i / 2;
         s32 id;
         if (list == WIN_ITEM_LIST_ITEM) {
             id = GetHaveItemId(i);
-            (void)GetItemDataAt(id);
         } else {
             id = wp->keyIds[i];
         }
         f32 scroll = wp->itemScroll[list];
-        s32 row = i / 2;
+        if (list == WIN_ITEM_LIST_ITEM) {
+            (void)GetItemDataAt(id);
+        }
         // The rows below the bottom of the screen are not placed.
         if (y + 100.0f - static_cast<f32>(row * 38) - 10.0f + 20.0f + scroll < -240.0f) {
             break;
@@ -609,16 +606,14 @@ void winItemDisp(WinWork* wp, s32 list, f32 x, f32 y) {
         f32 rowHeight = first.get_y() - third.get_y();
         if (rowHeight > 0.0f) {
             wp->itemRowHeight = rowHeight;
-            math::Vec3 pos(static_cast<f32>(i & 1) * (second.get_x() - first.get_x()),
+            math::Vec3 pos((second.get_x() - first.get_x()) * static_cast<f32>(i & 1),
                            scroll + rowHeight * static_cast<f32>(-row), 0.0f);
-            winItemUnitSet(wp, list, pos, id, &g_WinModel.m_ItemUnits[list != WIN_ITEM_LIST_ITEM][i], "Txt_",
-                           "MainMenuItem_Name", true);
+            winItemListUnitSet(wp, list, i, pos, id);
         }
     }
     // The units past the last item are emptied.
     for (; i < WIN_ITEM_UNIT_COUNT; i++) {
-        winItemUnitSet(wp, list, math::Vec3(), 0, &g_WinModel.m_ItemUnits[list != WIN_ITEM_LIST_ITEM][i], "Txt_",
-                       "MainMenuItem_Name", true);
+        winItemListUnitSet(wp, list, i, math::Vec3(), 0);
     }
 }
 
@@ -695,27 +690,29 @@ __attribute__((always_inline)) inline void SetItemMenuCursorPos(WinWork* wp, f32
     }
 }
 
-// Holds channel `channel` of `layer` at `frame` with zero playback speed.
-__attribute__((always_inline)) inline void HoldBookAnimFrame(Layer* layer, s32 channel, f32 frame) {
+// Stops channel `channel` of `layer`.
+__attribute__((always_inline)) inline void StopBookAnim(Layer* layer, s32 channel) {
     if (!layer->m_Parts.empty()) {
         if (gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel].get()) {
             anim->m_Speed = 0.0f;
         }
     }
-    layer->setAnimFrame(channel, frame);
 }
 
 // Displays spread `page` of the currently open Luigi book and sets the closing indicator.
-__attribute__((always_inline)) inline void SetLugBookPage(WinWork* wp, s32 page) {
+// `page` is a reference: main compares it as a local of the caller, not as a parameter.
+__attribute__((always_inline)) inline void SetLugBookPage(WinWork* wp, const s32& page, s32 pages) {
+    s32 left = page * 2;
     const char* const* msgs = s_LugBookMessages[wp->lugBook];
     Layer& book = g_WinModel.m_LugBook;
-    book.setText("Txt_Body_L", msgs[page * 2], nullptr, -340.0f, 0.0f);
+    book.setText("Txt_Body_L", msgs[left], nullptr, -340.0f, 0.0f);
     book.setText("Txt_Body_R", msgs[page * 2 + 1], nullptr, -340.0f, 0.0f);
     book.setText("Txt_Page_L_Num", "Wdw_LUGbook_Page", page * 2 + 1, 0, 0, 0, 0);
     book.setText("Txt_Page_R_Num", "Wdw_LUGbook_Page", page * 2 + 2, 0, 0, 0, 0);
     book.playAnim("Wdw_LUGbook_Page", 1, false, false, false);
-    HoldBookAnimFrame(&book, 1, static_cast<f32>(page));
-    book.playAnim(page == wp->lugBookPages - 1 ? "Wdw_LUGbook_Closing_On" : "Wdw_LUGbook_Closing_Off", 2, false,
+    StopBookAnim(&book, 1);
+    book.setAnimFrame(1, static_cast<f32>(page));
+    book.playAnim(page == pages - 1 ? "Wdw_LUGbook_Closing_On" : "Wdw_LUGbook_Closing_Off", 2, false,
                   false, false);
 }
 
@@ -760,11 +757,12 @@ s32 winItemMain(WinWork* wp) {
             return -2;
         }
         s32 list = wp->itemList;
-        u32 repeat = wp->repeat;
         u32 stick = wp->stickRepeat;
         if ((stick & WIN_KEY_STICK_DOWN) != 0) {
-            s32 next = list + (static_cast<s32>(list < WIN_ITEM_LIST_MAIL) |
-                               static_cast<s32>((repeat & WIN_KEY_STICK_DOWN) != 0));
+            s32 next = list;
+            if ((wp->repeat & WIN_KEY_STICK_DOWN) != 0 || list < WIN_ITEM_LIST_MAIL) {
+                next++;
+            }
             if (wp->mailCount == 0) {
                 if (next >= WIN_ITEM_LIST_MAIL) {
                     winItemSlideSe(next, list, "SE_SYS_Menu_Item_Slide_UpStop");
@@ -786,8 +784,10 @@ s32 winItemMain(WinWork* wp) {
             }
             wp->itemList = next;
         } else if ((stick & WIN_KEY_STICK_UP) != 0) {
-            s32 next = list - (static_cast<s32>(list > WIN_ITEM_LIST_ITEM) |
-                               static_cast<s32>((repeat & WIN_KEY_STICK_UP) != 0));
+            s32 next = list;
+            if ((wp->repeat & WIN_KEY_STICK_UP) != 0 || list > WIN_ITEM_LIST_ITEM) {
+                next--;
+            }
             if (next < 0) {
                 next = wp->mailCount != 0 ? WIN_ITEM_LIST_MAIL : WIN_ITEM_LIST_KEY;
                 winItemSlideStopSe(next, list, "SE_SYS_Menu_Item_Slide_DownStop");
@@ -797,7 +797,7 @@ s32 winItemMain(WinWork* wp) {
                 winItemSlideStopSe(next, list, "SE_SYS_Menu_Item_Slide_Up");
             }
             wp->itemList = next;
-        } else if ((repeat & WIN_KEY_STICK_RIGHT) != 0) {
+        } else if ((wp->repeat & WIN_KEY_STICK_RIGHT) != 0) {
             if (winItemListCount(wp, list) != 0) {
                 if (wp->itemList == WIN_ITEM_LIST_MAIL) {
                     wp->itemState = WIN_ITEM_STATE_MAIL;
@@ -924,12 +924,15 @@ s32 winItemMain(WinWork* wp) {
                         while (msgs[wp->lugBookPages] != nullptr) {
                             wp->lugBookPages++;
                         }
-                        wp->lugBookPages /= 2;
+                        wp->lugBookPages = (wp->lugBookPages + 1) / 2;
                         winItemPush(wp, wp->itemCursor[WIN_ITEM_LIST_KEY], true);
-                        winLugBookOpen();
+                        winLugBookOpen(wp);
                         Layer& book = g_WinModel.m_LugBook;
+                        s32 lugBook = wp->lugBook;
                         s32 page = wp->lugBookPage;
-                        book.setText("Txt_Body_L", msgs[page * 2], nullptr, -340.0f, 0.0f);
+                        s32 left = page * 2;
+                        msgs = s_LugBookMessages[lugBook];
+                        book.setText("Txt_Body_L", msgs[left], nullptr, -340.0f, 0.0f);
                         book.setText("Txt_Body_R", msgs[page * 2 + 1], nullptr, -340.0f, 0.0f);
                         book.setText("Txt_Page_L_Num", "Wdw_LUGbook_Page", page * 2 + 1, 0, 0, 0, 0);
                         book.setText("Txt_Page_R_Num", "Wdw_LUGbook_Page", page * 2 + 2, 0, 0, 0, 0);
@@ -938,9 +941,11 @@ s32 winItemMain(WinWork* wp) {
                                          ? "Wdw_LUGbook_End"
                                          : "Wdw_LUGbook_Continue");
                         book.playAnim("Wdw_LUGbook_Type", 0, false, false, false);
-                        HoldBookAnimFrame(&book, 0, static_cast<f32>(wp->lugBook));
+                        StopBookAnim(&book, 0);
+                        book.setAnimFrame(0, static_cast<f32>(lugBook));
                         book.playAnim("Wdw_LUGbook_Page", 1, false, false, false);
-                        HoldBookAnimFrame(&book, 1, static_cast<f32>(wp->lugBookPage));
+                        StopBookAnim(&book, 1);
+                        book.setAnimFrame(1, static_cast<f32>(wp->lugBookPage));
                         book.playAnim("Wdw_LUGbook_Closing_Off", 2, false, false, false);
                         snd::se::Play("", "SE_SYS_Menu_Book_Open", snd::Fade(0.0f), 0.0f, 1.0f);
                     } else if (itemId == static_cast<s32>(wld::fld::data::GetItemIndex("ITEM_KEY_GHOST_DIARY"))) {
@@ -954,26 +959,27 @@ s32 winItemMain(WinWork* wp) {
                 s32 prev = wp->itemCursor[list];
                 s32 next;
                 if ((prev & 1) == 0) {
-                    if (prev < -1 || prev + 1 >= count) {
+                    next = prev + 1;
+                    if (next < 0 || next >= count) {
                         goto list_ng;
                     }
-                    next = prev + 1;
                     wp->itemCursor[list] = next;
-                } else if (prev >= 1 && prev <= count) {
+                } else {
                     next = prev - 1;
+                    if (next < 0 || next >= count) {
+                        goto list_ng;
+                    }
                     wp->itemCursor[list] = next;
                     if ((stick & WIN_KEY_STICK_RIGHT) != 0 && (repeat & WIN_KEY_STICK_RIGHT) == 0) {
                         wp->itemCursor[list] = prev;
                         goto list_ng;
                     }
-                } else {
-                    goto list_ng;
                 }
                 winItemCursorMove(wp, prev, next);
                 snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
                 goto list_done;
             list_ng:
-                if ((repeat & (WIN_KEY_STICK_LEFT | WIN_KEY_STICK_RIGHT)) != 0) {
+                if ((wp->repeat & (WIN_KEY_STICK_LEFT | WIN_KEY_STICK_RIGHT)) != 0) {
                     snd::se::Play("", "SE_SYS_Menu_Cursor_S_NG", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
             list_done:;
@@ -1044,8 +1050,9 @@ s32 winItemMain(WinWork* wp) {
             f32 cx = FindLocatorWorldPos(g_WinModel.m_ItemUnits[list][wp->itemCursor[list]], "Lct_C_").GetX();
             math::Vec3 item00 = winGetLocatorPos(wp, WIN_MENU_ITEM, "Lct_Item00", nullptr);
             math::Vec3 item02 = winGetLocatorPos(wp, WIN_MENU_ITEM, "Lct_Item02", nullptr);
-            f32 cy = wp->itemScrollTo[list] +
-                     (item00.get_y() + (item02.get_y() - item00.get_y()) * static_cast<f32>(wp->itemCursor[list] / 2));
+            f32 rowStep = item02.get_y() - item00.get_y();
+            f32 cy = item00.get_y() + rowStep * static_cast<f32>(wp->itemCursor[list] / 2);
+            cy = wp->itemScrollTo[list] + cy;
             SetItemMenuCursorPos(wp, cx, cy);
         }
         s32 itemId = -1;
@@ -1101,9 +1108,9 @@ s32 winItemMain(WinWork* wp) {
                     nextPage = pages - 1;
                 }
             }
-            if (nextPage != page) {
+            if (page != nextPage) {
                 snd::se::Play("", "SE_SYS_Menu_Book_Page_Next", snd::Fade(0.0f), 0.0f, 1.0f);
-                SetLugBookPage(wp, nextPage);
+                SetLugBookPage(wp, nextPage, pages);
                 wp->lugBookPage = nextPage;
             }
         }
@@ -1154,7 +1161,27 @@ s32 winItemMain(WinWork* wp) {
             } else if ((wp->repeat & WIN_KEY_STICK_DOWN) != 0) {
                 wp->mailSelect = 0;
             }
-        } else if ((stick & 0x20) != 0) {
+        } else if ((stick & 0x20) == 0) {
+            if ((trigger & WIN_KEY_X) != 0) {
+                pouch::g_PouchData->lookMail(wp->mails[select].name);
+                winMailStatesUpdate(wp, wp->mailCursor);
+                winSortEntry(wp, 7, -310.0f, 150.0f);
+                wp->sortReturnState = wp->itemState;
+                wp->itemState = WIN_ITEM_STATE_SORT;
+                winMailUnitSelect(wp, -1);
+            } else if ((trigger & 0x201) != 0) {
+                pouch::g_PouchData->lookMail(wp->mails[select].name);
+                return -2;
+            } else if ((trigger & 0x5000) != 0) {
+                pouch::g_PouchData->lookMail(wp->mails[select].name);
+                winMailStatesUpdate(wp, wp->mailCursor);
+                return -1;
+            } else if ((trigger & 0xa000) != 0) {
+                pouch::g_PouchData->lookMail(wp->mails[select].name);
+                winMailStatesUpdate(wp, wp->mailCursor);
+                return 1;
+            }
+        } else {
             s32 mailCount;
             s32 last;
             s32 next;
@@ -1182,29 +1209,13 @@ s32 winItemMain(WinWork* wp) {
                 wp->mailSelect = last;
             }
         mail_20_done:;
-        } else if ((trigger & WIN_KEY_X) != 0) {
-            pouch::g_PouchData->lookMail(wp->mails[select].name);
-            winMailStatesUpdate(wp, wp->mailCursor);
-            winSortEntry(wp, 7, -310.0f, 150.0f);
-            wp->sortReturnState = wp->itemState;
-            wp->itemState = WIN_ITEM_STATE_SORT;
-            winMailUnitSelect(wp, -1);
-        } else if ((trigger & 0x201) != 0) {
-            pouch::g_PouchData->lookMail(wp->mails[select].name);
-            return -2;
-        } else if ((trigger & 0x5000) != 0) {
-            pouch::g_PouchData->lookMail(wp->mails[select].name);
-            winMailStatesUpdate(wp, wp->mailCursor);
-            return -1;
-        } else if ((trigger & 0xa000) != 0) {
-            pouch::g_PouchData->lookMail(wp->mails[select].name);
-            winMailStatesUpdate(wp, wp->mailCursor);
-            return 1;
         }
         if (wp->mailSelect != select) {
             snd::se::Play("", "SE_SYS_Menu_Mail_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
-            s32 diff = wp->mailSelect - wp->mailCursor;
-            winMailUnitSelect(wp, std::abs(wp->mailCursor - wp->mailTop) > 1 ? -1 : diff + 1);
+            s32 next = wp->mailSelect;
+            s32 top = wp->mailTop;
+            s32 cursor = wp->mailCursor;
+            winMailUnitSelect(wp, std::abs(cursor - top) > 1 ? -1 : next - cursor + 1);
         }
         if (wp->mailSelect < wp->mailTop) {
             wp->mailTop = std::min(wp->mailTop - 1, wp->mailSelect);

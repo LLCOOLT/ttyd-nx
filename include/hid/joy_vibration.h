@@ -67,6 +67,8 @@ public:
     // Sets both gains of the modulation from STRENGTH_GAINS[level + 2] (level -2 to 1; other
     // levels keep the gains) and applies it to both motors (0x71002770dc).
     void setStrength(s32 level);
+    // setStrength(index - 2) of the vibration `vibration` refers to.
+    static __attribute__((always_inline)) void setStrengthIndex(JoyVibration* const& vibration, s32 index);
 
     nn::hid::NpadIdType m_NpadId;                  // 0x000: -1 until setNpad
     s32 m_Style;                                   // 0x004

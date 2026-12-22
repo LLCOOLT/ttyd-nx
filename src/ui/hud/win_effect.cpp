@@ -20,9 +20,9 @@ void winEffectUnbind(eft::Effect* effect) {
 
 void winLogListSelect(s32 list, s32 row) {
     if (list == 0) {
-        g_WinWork.logBadgeList.selected = row;
+        g_WinWork.logBadgeView.selected = row;
     } else if (list == 1) {
-        g_WinWork.logFoodList.selected = row;
+        g_WinWork.logFoodView.selected = row;
     }
 }
 

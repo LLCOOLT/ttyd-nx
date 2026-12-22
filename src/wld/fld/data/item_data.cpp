@@ -77,6 +77,28 @@ const item::ItemData* GetItemData(const char* id) {
     return g_ItemFind.Get(id);
 }
 
+// GetItemIndex with the 64-bit result main's inlined copies have; the index of a name the table does not
+// have is -1 as a u32.
+// FAKE: a second copy of GetItemIndex (docs/FAKES.md): ui::hud::OpenSelectWindow
+// merges the two results at 64 bits.
+static inline size_t FindItemIndex(const char* id) {
+    if (g_ItemFind.m_Sorted == nullptr) {
+        return static_cast<u32>(-1);
+    }
+    u32 hash = snd::fnd::CalcCrc32(id, 0);
+    ItemFind::SearchData** found = ItemFind::Search(g_ItemFind.m_Sorted, g_ItemFind.m_Count, hash, id, 0);
+    if (found == nullptr) {
+        return static_cast<u32>(-1);
+    }
+    const char* base = reinterpret_cast<const char*>(g_ItemFind.m_SearchData);
+    const char* entry = reinterpret_cast<const char*>(*found);
+    return static_cast<size_t>(entry - base) / sizeof(ItemFind::SearchData);
+}
+
+s32 GetItemIndexWide(const char* id) {
+    return static_cast<s32>(FindItemIndex(id));
+}
+
 // 0x7100400100
 s32 GetItemIndex(const char* id) {
     if (g_ItemFind.m_Sorted == nullptr) {

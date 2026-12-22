@@ -452,76 +452,126 @@ void SceneObj::removeModel(ModelObj* model) {
     m_Manager->delayDelete(model);
 }
 
+namespace {
+
+// WorkerPool::run for the update objects, with WorkerPool::start written out.
+__attribute__((always_inline)) inline void RunUpdate(const std::vector<UpdateObj*>&, const WorkerFunction& function) {
+    std::atomic<int> counter(0);
+    std::atomic<int>* shared = &counter;
+    WorkerPool* pool = g_WorkerPool;
+    size_t count = pool->m_Workers.size();
+    if (count != 0) {
+        for (size_t i = 0; i < count; i++) {
+            Worker* worker = pool->m_Workers[i].get();
+            worker->m_Idle.wait();
+            worker->m_Function = &function;
+            worker->m_Counter = &counter;
+            worker->m_Idle.clear();
+            worker->m_Start.signal();
+        }
+    } else {
+        // FAKE: keeps the empty-pool path a block of its own after the loop, so the jump-threaded
+        // call block lands after the loop and falls into the call (FAKES.md, as in wld::base).
+        FAKE_VALUE(shared);
+    }
+    function(shared);
+    g_WorkerPool->waitIdle();
+}
+
+// WorkerPool::run for the models.
+__attribute__((always_inline)) inline void RunUpdate(const std::vector<ModelObj*>&, const WorkerFunction& function) {
+    WorkerPool::run(function);
+}
+
+// WorkerPool::run with the caller's counter.
+__attribute__((always_inline)) inline void RunWithCounter(const WorkerFunction& function, std::atomic<int>& counter) {
+    std::atomic_init(&counter, 0);
+    g_WorkerPool->start(&function, &counter);
+    function(&counter);
+    g_WorkerPool->waitIdle();
+}
+
+}  // namespace
+
 // 0x710032fe20
 void SceneObj::_update(bool serial) {
-    u64 flags = m_Manager->m_UpdateFlags;
-    bool parallel = false;
-    bool parallelWorld = false;
-    if (!serial) {
-        parallel = (flags & 4) != 0;
-        parallelWorld = (flags & 8) != 0;
-    }
-    if ((flags & 1) != 0) {
-        parallel = false;
-        parallelWorld = false;
-    }
-    auto update = [](auto& objs, bool inParallel) {
-        if (objs.empty()) {
-            return;
+    bool usesShared;
+    element::Manager* sub;
+    // FAKE: this scope ends between the two managers' views, a block the optimiser copies into both
+    // of the view's branches. With two ends the world run's counter keeps a stack slot of its own.
+    {
+        std::atomic<int> worldCounter;
+        u64 flags = m_Manager->m_UpdateFlags;
+        // FAKE: the hints keep both tests as branches up to code generation, which then makes main's selects
+        // (serial first, then bit 0); without them the four values fold into and/bic.
+        bool parallelWorldBit = false;
+        bool parallelBit = false;
+        if (__builtin_expect(!serial, 0)) {
+            parallelBit = (flags & 4) != 0;
+            parallelWorldBit = (flags & 8) != 0;
         }
-        if (!inParallel) {
-            for (auto* obj : objs) {
-                obj->calc();
+        bool parallel = false;
+        bool parallelWorld = false;
+        if (__builtin_expect((flags & 1) == 0, 0)) {
+            parallel = parallelBit;
+            parallelWorld = parallelWorldBit;
+        }
+        // FAKE: keeps the second test from being jump-threaded into the update runs.
+        FAKE_VALUE(parallelWorld);
+        auto update = [](auto& objs, bool inParallel) {
+            if (objs.empty()) {
+                return;
             }
-            return;
-        }
-        WorkerPool::run([&objs](std::atomic<int>* counter) {
-            s32 next = (*counter)++;
-            s32 index = 0;
-            for (auto* obj : objs) {
-                if (index == next) {
+            if (!inParallel) {
+                for (auto* obj : objs) {
                     obj->calc();
-                    next = (*counter)++;
                 }
-                index++;
+                return;
             }
-        });
-    };
-    update(m_UpdateObjs, parallel);
-    update(m_Models, parallel);
-    if (parallelWorld) {
-        if (!m_Models.empty()) {
-            WorkerPool::run([this](std::atomic<int>* counter) {
+            RunUpdate(objs, [&objs](std::atomic<int>* counter) {
                 s32 next = (*counter)++;
                 s32 index = 0;
-                for (auto it = m_Models.begin(), end = m_Models.end(); it != end; ++it) {
+                for (auto* obj : objs) {
                     if (index == next) {
-                        if (!(m_Manager->m_UpdateFlags & 0x800) || ((*it)->m_HideFlags & 7) == 0) {
-                            (*it)->calcWorld();
-                        }
+                        obj->calc();
                         next = (*counter)++;
                     }
                     index++;
                 }
             });
-        }
-    } else {
-        for (ModelObj* model : m_Models) {
-            if (IsWorldCalculated(model, (m_Manager->m_UpdateFlags & 0x800) != 0)) {
-                model->calcWorld();
+        };
+        update(m_UpdateObjs, parallel);
+        update(m_Models, parallel);
+        // FAKE: the hint puts the worker run ahead of the serial loop.
+        if (__builtin_expect_with_probability(parallelWorld, 1, 0.55)) {
+            if (!m_Models.empty()) {
+                RunWithCounter([this](std::atomic<int>* counter) {
+                    s32 next = (*counter)++;
+                    s32 index = 0;
+                    for (auto it = m_Models.begin(), end = m_Models.end(); it != end; ++it) {
+                        if (index == next) {
+                            if (!(m_Manager->m_UpdateFlags & 0x800) || ((*it)->m_HideFlags & 7) == 0) {
+                                (*it)->calcWorld();
+                            }
+                            next = (*counter)++;
+                        }
+                        index++;
+                    }
+                }, worldCounter);
+            }
+        } else {
+            for (auto it = m_Models.begin(), end = m_Models.end(); it != end; ++it) {
+                if (!(m_Manager->m_UpdateFlags & 0x800) || ((*it)->m_HideFlags & 7) == 0) {
+                    (*it)->calcWorld();
+                }
             }
         }
+        usesShared = m_UsesSharedTarget;
+        SetElementView(m_ElementManager.get(), m_Camera, usesShared);
+        sub = m_SubElementManager.get();
     }
-    if (m_UsesSharedTarget) {
-        SetElementView(m_ElementManager.get(), m_Camera, true);
-        if (m_SubElementManager != nullptr) {
-            SetElementView(m_SubElementManager.get(), m_Camera, true);
-        }
-    } else {
-        SetElementView(m_ElementManager.get(), m_Camera, false);
-        if (m_SubElementManager != nullptr) {
-            SetElementView(m_SubElementManager.get(), m_Camera, false);
-        }
+    if (sub != nullptr) {
+        SetElementView(sub, m_Camera, usesShared);
     }
 }
 
@@ -1483,47 +1533,6 @@ void SceneObjOffscreen::exchangeParams(ParamArchive& archive) {
 
 namespace {
 
-// The parameters an off-screen scene draws with: its own and its drop shadow object's.
-void SetCaptureParams(CaptureParams& out, const SceneObjOffscreen::Params& scene,
-                      const OffScreenShadowObj::Params& shadow) {
-    out.m_EdgeColor = scene.m_EdgeColor;
-    out.m_Reflectance = scene.m_Reflectance;
-    out.m_UsesDetailParam = scene.m_UsesDetailParam;
-    out.m_Glossiness = scene.m_Glossiness;
-    out.m_DirLightColor = scene.m_DirLightColor;
-    out.m_CustomParamNear = scene.m_CustomParamNear;
-    out.m_CustomParamFar = scene.m_CustomParamFar;
-    out.m_EnablesCustomParam = scene.m_EnablesCustomParam;
-    out.m_Opacity = scene.m_Opacity;
-    out.m_EnablesShadow = shadow.m_EnablesShadow;
-    out.m_EnablesFrameBufferShadow = shadow.m_EnablesFrameBufferShadow;
-    out.m_Altitude = shadow.m_Altitude;
-    out.m_Azimuth = shadow.m_Azimuth;
-    out.m_ResolutionLevel = shadow.m_ResolutionLevel;
-    out.m_BlurBias = shadow.m_BlurBias;
-    out.m_BlurIntensity = shadow.m_BlurIntensity;
-    out.m_BlurSamplingCount = static_cast<f32>(shadow.m_BlurSamplingCount);
-    out.m_DropShadowAmount = shadow.m_DropShadowAmount;
-    out.m_DropShadowDarkness = shadow.m_DropShadowDarkness;
-    out.m_MaxShadowDarknessCorrection = shadow.m_MaxShadowDarknessCorrection;
-    out.m_FadeEndDistance = shadow.m_FadeEndDistance;
-    out.m_FadeStartDistance = shadow.m_FadeStartDistance;
-    out.m_LightingBlendRate = shadow.m_LightingBlendRate;
-    out.m_Near = shadow.m_Near;
-    out.m_Far = shadow.m_Far;
-    out.m_DistanceOffset = shadow.m_CameraOffset;
-    out.m_DistanceFade = shadow.m_UsesDistanceFade ? 1.0f : 0.0f;
-    out.m_UsesSceneShadowOffset = shadow.m_UsesSceneShadowOffset;
-    out.m_ShadowColor = shadow.m_ShadowColor;
-    out.m_UsesDistanceBlurFade = shadow.m_UsesDistanceBlurFade;
-    out.m_BlurFadeStartDistance = shadow.m_BlurFadeStartDistance;
-    out.m_BlurFadeEndDistance = shadow.m_BlurFadeEndDistance;
-    out.m_MaxBlurIntensity = shadow.m_MaxBlurIntensity;
-    out.m_MaxBlurBias = shadow.m_MaxBlurBias;
-    out.m_UsesRangeCheck = shadow.m_UsesRangeCheck;
-    out.m_UsesHalfBlur = shadow.m_UsesHalfBlur;
-}
-
 // The mode of the entry `name` in `entries`, or 3 when there is none.
 s32 FindCaptureMode(std::map<std::string, CaptureEntry>& entries, const std::string& name) {
     auto it = entries.find(name);
@@ -1541,10 +1550,21 @@ namespace {
 
 // One channel of an sRGB colour in linear space.
 f32 SrgbToLinear(f32 value) {
-    if (value <= 0.04045f) {
-        return value / 12.92f;
+    if (!(value <= 0.04045f)) {
+        return powf((value + 0.055f) / 1.055f, 2.4f);
     }
-    return powf((value + 0.055f) / 1.055f, 2.4f);
+    return value / 12.92f;
+}
+
+// cam::Projection::setPerspective with the angle and the aspect stored first (the order main's
+// SceneObjOffscreen::calc stores them in).
+inline void SetPerspective(cam::Projection* projection, f32 fovyDeg, f32 aspect, f32 near, f32 far) {
+    projection->m_FovyDeg = fovyDeg;
+    projection->m_Aspect = aspect;
+    projection->m_Near = near;
+    projection->m_Far = far;
+    projection->m_FovyRad = nn::util::DegreeToRadian(fovyDeg);
+    projection->setTypeToPerspective(false);
 }
 
 }  // namespace
@@ -1555,74 +1575,131 @@ f32 SrgbToLinear(f32 value) {
 // 0x7100335c94
 void SceneObjOffscreen::calc() {
     m_Camera = m_Cameras[m_CameraIndex];
+    // The parameters the scene draws with: its own and its drop shadow object's.
+    // FAKE: both times the shadow object is looked up as a RenderObj and cast here, and its members
+    // are read here (not in a helper that takes them), so that the cast takes the null of a failed
+    // lookup (main calls __dynamic_cast on both paths, without a null check).
     {
-        OffScreenShadowObj* shadow = m_Renderer->find<OffScreenShadowObj>("dropShadowObj");
-        SetCaptureParams(m_CaptureParams[1], m_AppliedParams, shadow->m_AppliedParams);
+        CaptureParams& out = m_AppliedCaptureParams;
+        const Params& scene = m_AppliedParams;
+        OffScreenShadowObj* shadow = dynamic_cast<OffScreenShadowObj*>(m_Renderer->find<RenderObj>("dropShadowObj"));
+        out.m_EdgeColor = scene.m_EdgeColor;
+        out.m_Reflectance = scene.m_Reflectance;
+        out.m_UsesDetailParam = scene.m_UsesDetailParam;
+        out.m_Glossiness = scene.m_Glossiness;
+        out.m_DirLightColor = scene.m_DirLightColor;
+        out.m_CustomParamNear = scene.m_CustomParamNear;
+        out.m_CustomParamFar = scene.m_CustomParamFar;
+        out.m_EnablesCustomParam = scene.m_EnablesCustomParam;
+        out.m_Opacity = scene.m_Opacity;
+        out.m_EnablesShadow = shadow->m_AppliedParams.m_EnablesShadow;
+        out.m_EnablesFrameBufferShadow = shadow->m_AppliedParams.m_EnablesFrameBufferShadow;
+        out.m_Altitude = shadow->m_AppliedParams.m_Altitude;
+        out.m_Azimuth = shadow->m_AppliedParams.m_Azimuth;
+        out.m_ResolutionLevel = shadow->m_AppliedParams.m_ResolutionLevel;
+        out.m_BlurBias = shadow->m_AppliedParams.m_BlurBias;
+        out.m_BlurIntensity = shadow->m_AppliedParams.m_BlurIntensity;
+        out.m_BlurSamplingCount = static_cast<f32>(shadow->m_AppliedParams.m_BlurSamplingCount);
+        out.m_DropShadowAmount = shadow->m_AppliedParams.m_DropShadowAmount;
+        out.m_DropShadowDarkness = shadow->m_AppliedParams.m_DropShadowDarkness;
+        out.m_MaxShadowDarknessCorrection = shadow->m_AppliedParams.m_MaxShadowDarknessCorrection;
+        out.m_FadeEndDistance = shadow->m_AppliedParams.m_FadeEndDistance;
+        out.m_FadeStartDistance = shadow->m_AppliedParams.m_FadeStartDistance;
+        out.m_LightingBlendRate = shadow->m_AppliedParams.m_LightingBlendRate;
+        out.m_Near = shadow->m_AppliedParams.m_Near;
+        out.m_Far = shadow->m_AppliedParams.m_Far;
+        out.m_DistanceOffset = shadow->m_AppliedParams.m_CameraOffset;
+        out.m_DistanceFade = shadow->m_AppliedParams.m_UsesDistanceFade;
+        out.m_UsesSceneShadowOffset = shadow->m_AppliedParams.m_UsesSceneShadowOffset;
+        out.m_ShadowColor = shadow->m_AppliedParams.m_ShadowColor;
+        out.m_UsesDistanceBlurFade = shadow->m_AppliedParams.m_UsesDistanceBlurFade;
+        out.m_BlurFadeStartDistance = shadow->m_AppliedParams.m_BlurFadeStartDistance;
+        out.m_BlurFadeEndDistance = shadow->m_AppliedParams.m_BlurFadeEndDistance;
+        out.m_MaxBlurIntensity = shadow->m_AppliedParams.m_MaxBlurIntensity;
+        out.m_MaxBlurBias = shadow->m_AppliedParams.m_MaxBlurBias;
+        out.m_UsesRangeCheck = shadow->m_AppliedParams.m_UsesRangeCheck;
+        out.m_UsesHalfBlur = shadow->m_AppliedParams.m_UsesHalfBlur;
     }
     {
-        OffScreenShadowObj* shadow = m_Renderer->find<OffScreenShadowObj>("dropShadowObj");
-        SetCaptureParams(m_CaptureParams[0], m_Params, shadow->m_Params);
+        CaptureParams& out = m_CaptureParams;
+        const Params& scene = m_Params;
+        OffScreenShadowObj* shadow = dynamic_cast<OffScreenShadowObj*>(m_Renderer->find<RenderObj>("dropShadowObj"));
+        out.m_EdgeColor = scene.m_EdgeColor;
+        out.m_Reflectance = scene.m_Reflectance;
+        out.m_UsesDetailParam = scene.m_UsesDetailParam;
+        out.m_Glossiness = scene.m_Glossiness;
+        out.m_DirLightColor = scene.m_DirLightColor;
+        out.m_CustomParamNear = scene.m_CustomParamNear;
+        out.m_CustomParamFar = scene.m_CustomParamFar;
+        out.m_EnablesCustomParam = scene.m_EnablesCustomParam;
+        out.m_Opacity = scene.m_Opacity;
+        out.m_EnablesShadow = shadow->m_Params.m_EnablesShadow;
+        out.m_EnablesFrameBufferShadow = shadow->m_Params.m_EnablesFrameBufferShadow;
+        out.m_Altitude = shadow->m_Params.m_Altitude;
+        out.m_Azimuth = shadow->m_Params.m_Azimuth;
+        out.m_ResolutionLevel = shadow->m_Params.m_ResolutionLevel;
+        out.m_BlurBias = shadow->m_Params.m_BlurBias;
+        out.m_BlurIntensity = shadow->m_Params.m_BlurIntensity;
+        out.m_BlurSamplingCount = static_cast<f32>(shadow->m_Params.m_BlurSamplingCount);
+        out.m_DropShadowAmount = shadow->m_Params.m_DropShadowAmount;
+        out.m_DropShadowDarkness = shadow->m_Params.m_DropShadowDarkness;
+        out.m_MaxShadowDarknessCorrection = shadow->m_Params.m_MaxShadowDarknessCorrection;
+        out.m_FadeEndDistance = shadow->m_Params.m_FadeEndDistance;
+        out.m_FadeStartDistance = shadow->m_Params.m_FadeStartDistance;
+        out.m_LightingBlendRate = shadow->m_Params.m_LightingBlendRate;
+        out.m_Near = shadow->m_Params.m_Near;
+        out.m_Far = shadow->m_Params.m_Far;
+        out.m_DistanceOffset = shadow->m_Params.m_CameraOffset;
+        out.m_DistanceFade = shadow->m_Params.m_UsesDistanceFade;
+        out.m_UsesSceneShadowOffset = shadow->m_Params.m_UsesSceneShadowOffset;
+        out.m_ShadowColor = shadow->m_Params.m_ShadowColor;
+        out.m_UsesDistanceBlurFade = shadow->m_Params.m_UsesDistanceBlurFade;
+        out.m_BlurFadeStartDistance = shadow->m_Params.m_BlurFadeStartDistance;
+        out.m_BlurFadeEndDistance = shadow->m_Params.m_BlurFadeEndDistance;
+        out.m_MaxBlurIntensity = shadow->m_Params.m_MaxBlurIntensity;
+        out.m_MaxBlurBias = shadow->m_Params.m_MaxBlurBias;
+        out.m_UsesRangeCheck = shadow->m_Params.m_UsesRangeCheck;
+        out.m_UsesHalfBlur = shadow->m_Params.m_UsesHalfBlur;
     }
     CaptureParams modelParams;
-    bool found = findModelCaptureParams(&modelParams);
     // What the models are drawn with: the parameters of a model that has its own, else the scene's.
-    nn::util::Vector3fType edgeColor;
-    nn::util::Vector3fType dirLightColor;
-    f32 reflectance;
-    f32 glossiness;
-    bool usesDetailParam;
-    bool enablesCustomParam;
-    f32 customNear;
-    f32 customFar;
-    f32 opacity;
-    if (found) {
-        edgeColor = modelParams.m_EdgeColor;
-        dirLightColor = modelParams.m_DirLightColor;
-        reflectance = modelParams.m_Reflectance;
-        glossiness = modelParams.m_Glossiness;
-        usesDetailParam = modelParams.m_UsesDetailParam;
-        opacity = modelParams.m_Opacity;
-        enablesCustomParam = false;
-        customNear = 0.01f;
-        customFar = 2000.0f;
+    Params params;
+    if (findModelCaptureParams(&modelParams)) {
+        m_HasModelParams = true;
+        params.m_EdgeColor = modelParams.m_EdgeColor;
+        params.m_DirLightColor = modelParams.m_DirLightColor;
+        params.m_UsesDetailParam = modelParams.m_UsesDetailParam;
+        params.m_Reflectance = modelParams.m_Reflectance;
+        params.m_Glossiness = modelParams.m_Glossiness;
+        params.m_Opacity = modelParams.m_Opacity;
     } else {
-        edgeColor = m_Params.m_EdgeColor;
-        dirLightColor = m_Params.m_DirLightColor;
-        reflectance = m_Params.m_Reflectance;
-        glossiness = m_Params.m_Glossiness;
-        usesDetailParam = m_Params.m_UsesDetailParam;
-        opacity = m_Params.m_Opacity;
-        enablesCustomParam = m_Params.m_EnablesCustomParam;
-        customNear = m_Params.m_CustomParamNear;
-        customFar = m_Params.m_CustomParamFar;
+        m_HasModelParams = false;
+        params = m_Params;
     }
-    m_HasModelParams = found;
     if (m_OverwritesParams) {
-        enablesCustomParam = m_UsesCameraParam;
+        params.m_EnablesCustomParam = m_UsesCameraParam;
     }
     // The camera's projection: the near and far planes asked for, or the distance at which the
     // 1080-pixel-high screen is seen at a 20 degree angle.
     cam::Projection* projection = m_Cameras[m_CameraIndex]->m_Projection;
     f32 fovyDeg = projection->m_FovyDeg;
     f32 aspect = projection->m_Aspect;
-    f32 nearPlane;
-    f32 farPlane;
-    if (enablesCustomParam) {
-        nearPlane = m_OverwritesParams ? m_CameraNear : customNear;
-        farPlane = m_OverwritesParams ? m_CameraFar : customFar;
+    if (params.m_EnablesCustomParam) {
+        SetPerspective(m_Camera->m_Projection, fovyDeg, aspect,
+                       m_OverwritesParams ? m_CameraNear : params.m_CustomParamNear,
+                       m_OverwritesParams ? m_CameraFar : params.m_CustomParamFar);
     } else {
-        f32 sine;
-        f32 cosine;
-        nn::util::SinCosEst(&sine, &cosine, nn::util::FloatPi / nn::util::detail::FloatDegree180 * 20.0f);
-        f32 distance = 540.0f / (sine / cosine);
-        nearPlane = distance * 0.05f;
-        farPlane = distance + 100.0f;
+        f32 distance = 540.0f / nn::util::TanEst(nn::util::DegreeToRadian(20.0f));
+        f32 nearPlane = distance * 0.05f;
+        f32 farPlane = distance + 100.0f;
+        SetPerspective(m_Camera->m_Projection, fovyDeg, aspect, nearPlane, farPlane);
     }
-    m_Camera->m_Projection->setPerspective(fovyDeg, aspect, nearPlane, farPlane);
 
     m_HasOffscreenModel = false;
-    f32 edge[3] = {SrgbToLinear(vgetq_lane_f32(edgeColor._v, 0)), SrgbToLinear(vgetq_lane_f32(edgeColor._v, 1)),
-                   SrgbToLinear(vgetq_lane_f32(edgeColor._v, 2))};
+    f32 r = SrgbToLinear(vgetq_lane_f32(params.m_EdgeColor._v, 0));
+    f32 g = SrgbToLinear(vgetq_lane_f32(params.m_EdgeColor._v, 1));
+    f32 b = SrgbToLinear(vgetq_lane_f32(params.m_EdgeColor._v, 2));
+    float32x4_t linear = nn::util::neon::VectorSet(r, g, b);
     for (ModelObj* model : m_Models) {
         OffscreenComponent* component = FindComponent<OffscreenComponent>(model);
         if (component == nullptr) {
@@ -1631,23 +1708,26 @@ void SceneObjOffscreen::calc() {
         m_HasOffscreenModel = true;
         // TODO: the component's m_MulColor holds the linear edge colour and m_AddColor the
         // directional light's colour (the header's names are provisional).
-        component->m_MulColor[0] = edge[0];
-        component->m_MulColor[1] = edge[1];
-        component->m_MulColor[2] = edge[2];
-        component->m_AddColor[0] = vgetq_lane_f32(dirLightColor._v, 0);
-        component->m_AddColor[1] = vgetq_lane_f32(dirLightColor._v, 1);
-        component->m_AddColor[2] = vgetq_lane_f32(dirLightColor._v, 2);
-        component->m_EdgeParams[0] = reflectance;
-        component->m_EdgeParams[1] = glossiness;
-        component->m_EdgeParams[2] = usesDetailParam ? 1.0f : 0.0f;
-        component->m_EdgeParams[3] = opacity;
+        vst1_f32(component->m_MulColor, vget_low_f32(linear));
+        component->m_MulColor[2] = vgetq_lane_f32(linear, 2);
+        vst1_f32(component->m_AddColor, vget_low_f32(params.m_DirLightColor._v));
+        component->m_AddColor[2] = vgetq_lane_f32(params.m_DirLightColor._v, 2);
+        component->m_EdgeParams[0] = params.m_Reflectance;
+        component->m_EdgeParams[1] = params.m_Glossiness;
+        if (params.m_UsesDetailParam) {
+            component->m_EdgeParams[2] = 1.0f;
+        } else {
+            component->m_EdgeParams[2] = 0.0f;
+        }
+        component->m_EdgeParams[3] = params.m_Opacity;
         component->m_ClipScale[2] = m_ClipScaleZ;
     }
     SceneObj::calc();
     if (m_BlendsCaptureImage) {
         if (CaptureImage* capture = m_Renderer->find<CaptureImage>("CaptureImage")) {
+            f32 alpha = m_CaptureImageAlpha;
             f32* constants = capture->m_BlendConstants.map<f32>();
-            constants[1] = m_CaptureImageAlpha;
+            constants[1] = alpha;
             capture->m_BlendConstants.unmap();
         }
     }
@@ -1755,8 +1835,8 @@ void SceneObjOffscreen::drawCaptureImage(CommandBuffer& buffer) {
 void SceneObjOffscreen::loadCaptureParams(const std::string& name) {
     m_CaptureParamTable->m_Entries[0].clear();
     m_CaptureParamTable->m_Entries[1].clear();
-    m_CaptureParamTable->load(0, name, "contents:/capt/capt/", m_CaptureParams[0]);
-    m_CaptureParamTable->load(1, "common", "contents:/capt/capt/", m_CaptureParams[0]);
+    m_CaptureParamTable->load(0, name, "contents:/capt/capt/", m_CaptureParams);
+    m_CaptureParamTable->load(1, "common", "contents:/capt/capt/", m_CaptureParams);
 }
 
 SceneObjForwardOpaque::~SceneObjForwardOpaque() {}
@@ -1968,126 +2048,158 @@ void SceneObjAfterPP::calc() {
     }
 }
 
+// FAKE: ParamArchive::pushPrefix and popPrefix with plain reads, defined in env_obj.cpp so that they
+// are inlined at the link only (docs/FAKES.md).
+void EnterParamPrefix(ParamArchive& archive, const char* name);
+void LeaveParamPrefix(ParamArchive& archive);
+
+// FAKE: util::Split's body (docs/FAKES.md): main has it inlined here; ours is kept out of line for its
+// other callers.
+static inline __attribute__((always_inline)) void SplitName(std::vector<std::string>& out, const std::string& str,
+                                                            char separator) {
+    std::string piece;
+    for (char c : str) {
+        if (c == separator) {
+            if (!piece.empty()) {
+                out.push_back(piece);
+            }
+            piece.clear();
+        } else {
+            piece.push_back(c);
+        }
+    }
+    if (!piece.empty()) {
+        out.push_back(piece);
+    }
+}
+
+// FAKE: the archive with its members stored one by one, as in TileBasedObj (docs/FAKES.md).
+static inline ParamArchive MakeArchive() {
+    ParamArchive archive;
+    archive.m_Property = nullptr;
+    archive.m_Table = nullptr;
+    archive.m_IsReading = false;
+    return archive;
+}
+
+// The capture parameters of the model `modelName` in the capture set `property`: "<model>/system/
+// isDefaultParams", then the "offscreen_scene" and "drop_shadow" keys, each starting from `defaults`.
+static inline CaptureEntry ReadCaptureEntry(fs::ArchiveProperties::Property* property, const std::string& modelName,
+                                            const CaptureParams& defaults) {
+    bool isDefault;
+    CaptureParams params = defaults;
+    {
+        ParamArchive archive = {property, nullptr, true};
+        isDefault = true;
+        EnterParamPrefix(archive, modelName.c_str());
+        EnterParamPrefix(archive, "system");
+        archive.exchange("isDefaultParams", &isDefault, true);
+        LeaveParamPrefix(archive);
+
+        EnterParamPrefix(archive, "offscreen_scene");
+        archive.exchange("edgeColor", &params.m_EdgeColor, params.m_EdgeColor);
+        archive.exchange("dirLightColor", &params.m_DirLightColor, params.m_DirLightColor);
+        archive.exchange("useDetailParam", &params.m_UsesDetailParam, params.m_UsesDetailParam);
+        archive.exchange("reflectance", &params.m_Reflectance, params.m_Reflectance);
+        archive.exchange("glosiness", &params.m_Glossiness, params.m_Glossiness);
+        archive.exchange("opacity", &params.m_Opacity, params.m_Opacity);
+        archive.exchange("enableCustomParam", &params.m_EnablesCustomParam, params.m_EnablesCustomParam);
+        // The custom near and far are read into the drop shadow's near and far, which the
+        // "drop_shadow" keys below then override (m_CustomParamNear/Far keep the defaults).
+        archive.exchange("customParamNear", &params.m_Near, params.m_Near);
+        archive.exchange("customParamFar", &params.m_Far, params.m_Far);
+        LeaveParamPrefix(archive);
+
+        EnterParamPrefix(archive, "drop_shadow");
+        archive.exchange("enableShadow", &params.m_EnablesShadow, params.m_EnablesShadow);
+        archive.exchange("enableFrameBufferShadow", &params.m_EnablesFrameBufferShadow,
+                         params.m_EnablesFrameBufferShadow);
+        archive.exchange("azimuth", &params.m_Azimuth, params.m_Azimuth);
+        archive.exchange("altitude", &params.m_Altitude, params.m_Altitude);
+        archive.exchange("resolutionLevel", &params.m_ResolutionLevel, params.m_ResolutionLevel);
+        archive.exchange("dropShadowDarkness", &params.m_DropShadowDarkness, params.m_DropShadowDarkness);
+        archive.exchange("maxShadowDarknessCorrection", &params.m_MaxShadowDarknessCorrection,
+                         params.m_MaxShadowDarknessCorrection);
+        archive.exchange("dropShadowAmount", &params.m_DropShadowAmount, params.m_DropShadowAmount);
+        archive.exchange("blurSamplingCount", &params.m_BlurSamplingCount, params.m_BlurSamplingCount);
+        archive.exchange("blurIntensity", &params.m_BlurIntensity, params.m_BlurIntensity);
+        archive.exchange("blurBias", &params.m_BlurBias, params.m_BlurBias);
+        archive.exchange("near", &params.m_Near, params.m_Near);
+        archive.exchange("far", &params.m_Far, params.m_Far);
+        archive.exchange("distanceOffset", &params.m_DistanceOffset, params.m_DistanceOffset);
+        archive.exchange("useDistanceFade", &params.m_DistanceFade, params.m_DistanceFade);
+        archive.exchange("fadeStartDistance", &params.m_FadeStartDistance, params.m_FadeStartDistance);
+        archive.exchange("fadeEndDistance", &params.m_FadeEndDistance, params.m_FadeEndDistance);
+        archive.exchange("useSceneShadowOffset", &params.m_UsesSceneShadowOffset, params.m_UsesSceneShadowOffset);
+        archive.exchange("shadowColor", &params.m_ShadowColor, params.m_ShadowColor);
+        archive.exchange("useDistanceBlurFade", &params.m_UsesDistanceBlurFade, params.m_UsesDistanceBlurFade);
+        archive.exchange("blurFadeStartDistance", &params.m_BlurFadeStartDistance, params.m_BlurFadeStartDistance);
+        archive.exchange("blurFadeEndDistance", &params.m_BlurFadeEndDistance, params.m_BlurFadeEndDistance);
+        archive.exchange("maxBlurIntensity", &params.m_MaxBlurIntensity, params.m_MaxBlurIntensity);
+        archive.exchange("maxBlurBias", &params.m_MaxBlurBias, params.m_MaxBlurBias);
+        archive.exchange("useHalfBlur", &params.m_UsesHalfBlur, true);
+        archive.exchange("useRangeCheck", &params.m_UsesRangeCheck, true);
+        LeaveParamPrefix(archive);
+        LeaveParamPrefix(archive);
+    }
+    s32 mode = isDefault;
+    return CaptureEntry{params, mode};
+}
+
 // 0x71003344a8
 // Reads the capture parameters of every model archive ("<model>.bfres.zst") in the directory
 // `dir` from the capture set `name` (capt.data): "<model>/system/isDefaultParams", then the
 // "offscreen_scene" and "drop_shadow" keys, each starting from `defaults`. Each model gets an
 // entry of slot `slot`. Nothing happens when capt.data has no set `name`.
 void CaptureParamTable::load(s32 slot, const std::string& name, const std::string& dir, const CaptureParams& defaults) {
+    const char* id = name.c_str();
+    size_t idSize = name.size();
     struct {
         s32 kind;
         ParamArchive archive;
         fs::ArchiveProperties::Property* property;
         std::string name;
-    } scope = {scene::StartupData::KIND_CAPT, {nullptr, nullptr, false}, nullptr, std::string()};
+    } scope = {scene::StartupData::KIND_CAPT, MakeArchive(), nullptr, std::string()};
     {
         scene::StartupData::PropertyRef capt =
-            scene::g_StartupData->getProperty(scope.kind, name.c_str(), name.size(), true);
+            scene::g_StartupData->getProperty(scope.kind, id, idSize, true);
         scope.property = capt.m_Property;
         scope.name = capt.m_Name;
-        if (scope.property != nullptr) {
-            scope.archive.m_Property = scope.property;
+        if (capt.m_Property != nullptr) {
+            scope.archive.m_Property = capt.m_Property;
             scope.archive.m_Table = nullptr;
             scope.archive.m_IsReading = true;
         }
     }
-    if (scope.property == nullptr) {
+    fs::ArchiveProperties::Property* property = scope.property;
+    if (property == nullptr) {
         return;
     }
     nn::fs::DirectoryHandle handle;
     nn::fs::OpenDirectory(&handle, dir.c_str(), nn::fs::OpenDirectoryMode_File);
-    nn::fs::DirectoryEntry entries[0x200];
     for (;;) {
         s64 count = 0;
+        nn::fs::DirectoryEntry entries[0x200];
         nn::fs::ReadDirectory(&count, entries, handle, 0x200);
         if (count == 0) {
             break;
         }
-        for (s64 i = 0; i < count; i++) {
+        for (s64 i = 0; count > i; i++) {
             std::string path = dir;
             path += entries[i].name;
             // The model's name: the file name up to its first '.'.
-            std::string modelName;
+            std::string modelName = "";
             {
-                std::string fileName(entries[i].name);
-                std::string token;
                 std::vector<std::string> parts;
-                for (char c : fileName) {
-                    if (c != '.') {
-                        token.push_back(c);
-                        continue;
-                    }
-                    if (!token.empty()) {
-                        parts.push_back(token);
-                    }
-                    token.clear();
-                }
-                if (!token.empty()) {
-                    parts.push_back(token);
-                }
+                SplitName(parts, std::string(entries[i].name), '.');
                 modelName = parts[0];
             }
             if (modelName.empty() || entries[i].type != nn::fs::DirectoryEntryType_File ||
                 path.compare(path.size() - 10, 10, ".bfres.zst") != 0) {
                 continue;
             }
-            CaptureParams params = defaults;
-            bool isDefault = true;
-            ParamArchive archive = {scope.property, nullptr, true};
-            archive.pushPrefix(modelName.c_str());
-            archive.pushPrefix("system");
-            archive.exchange("isDefaultParams", &isDefault, true);
-            archive.popPrefix();
-
-            archive.pushPrefix("offscreen_scene");
-            archive.exchange("edgeColor", &params.m_EdgeColor, params.m_EdgeColor);
-            archive.exchange("dirLightColor", &params.m_DirLightColor, params.m_DirLightColor);
-            archive.exchange("useDetailParam", &params.m_UsesDetailParam, params.m_UsesDetailParam);
-            archive.exchange("reflectance", &params.m_Reflectance, params.m_Reflectance);
-            archive.exchange("glosiness", &params.m_Glossiness, params.m_Glossiness);
-            archive.exchange("opacity", &params.m_Opacity, params.m_Opacity);
-            archive.exchange("enableCustomParam", &params.m_EnablesCustomParam, params.m_EnablesCustomParam);
-            // The custom near and far are read into the drop shadow's near and far, which the
-            // "drop_shadow" keys below then override (m_CustomParamNear/Far keep the defaults).
-            archive.exchange("customParamNear", &params.m_Near, params.m_Near);
-            archive.exchange("customParamFar", &params.m_Far, params.m_Far);
-            archive.popPrefix();
-
-            archive.pushPrefix("drop_shadow");
-            archive.exchange("enableShadow", &params.m_EnablesShadow, params.m_EnablesShadow);
-            archive.exchange("enableFrameBufferShadow", &params.m_EnablesFrameBufferShadow,
-                             params.m_EnablesFrameBufferShadow);
-            archive.exchange("azimuth", &params.m_Azimuth, params.m_Azimuth);
-            archive.exchange("altitude", &params.m_Altitude, params.m_Altitude);
-            archive.exchange("resolutionLevel", &params.m_ResolutionLevel, params.m_ResolutionLevel);
-            archive.exchange("dropShadowDarkness", &params.m_DropShadowDarkness, params.m_DropShadowDarkness);
-            archive.exchange("maxShadowDarknessCorrection", &params.m_MaxShadowDarknessCorrection,
-                             params.m_MaxShadowDarknessCorrection);
-            archive.exchange("dropShadowAmount", &params.m_DropShadowAmount, params.m_DropShadowAmount);
-            archive.exchange("blurSamplingCount", &params.m_BlurSamplingCount, params.m_BlurSamplingCount);
-            archive.exchange("blurIntensity", &params.m_BlurIntensity, params.m_BlurIntensity);
-            archive.exchange("blurBias", &params.m_BlurBias, params.m_BlurBias);
-            archive.exchange("near", &params.m_Near, params.m_Near);
-            archive.exchange("far", &params.m_Far, params.m_Far);
-            archive.exchange("distanceOffset", &params.m_DistanceOffset, params.m_DistanceOffset);
-            archive.exchange("useDistanceFade", &params.m_DistanceFade, params.m_DistanceFade);
-            archive.exchange("fadeStartDistance", &params.m_FadeStartDistance, params.m_FadeStartDistance);
-            archive.exchange("fadeEndDistance", &params.m_FadeEndDistance, params.m_FadeEndDistance);
-            archive.exchange("useSceneShadowOffset", &params.m_UsesSceneShadowOffset, params.m_UsesSceneShadowOffset);
-            archive.exchange("shadowColor", &params.m_ShadowColor, params.m_ShadowColor);
-            archive.exchange("useDistanceBlurFade", &params.m_UsesDistanceBlurFade, params.m_UsesDistanceBlurFade);
-            archive.exchange("blurFadeStartDistance", &params.m_BlurFadeStartDistance, params.m_BlurFadeStartDistance);
-            archive.exchange("blurFadeEndDistance", &params.m_BlurFadeEndDistance, params.m_BlurFadeEndDistance);
-            archive.exchange("maxBlurIntensity", &params.m_MaxBlurIntensity, params.m_MaxBlurIntensity);
-            archive.exchange("maxBlurBias", &params.m_MaxBlurBias, params.m_MaxBlurBias);
-            archive.exchange("useHalfBlur", &params.m_UsesHalfBlur, true);
-            archive.exchange("useRangeCheck", &params.m_UsesRangeCheck, true);
-            archive.popPrefix();
-            archive.popPrefix();
-
-            CaptureEntry& entry = m_Entries[slot][modelName];
-            entry.m_Params = params;
-            entry.m_Mode = isDefault;
+            std::map<std::string, CaptureEntry>& table = m_Entries[slot];
+            table[modelName] = ReadCaptureEntry(property, modelName, defaults);
         }
     }
     nn::fs::CloseDirectory(handle);

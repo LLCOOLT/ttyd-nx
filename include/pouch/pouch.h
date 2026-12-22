@@ -331,6 +331,21 @@ struct JohoyaSaveData {
     u8 johoyaTableLuigi[13];
 };
 
+// How the battle being entered started: the NPC met (copied by NpcHandle's copy constructor, which
+// looks the NPC up again: C_Load::setupSlot) and the words of npc::Manager::entryBattle.
+struct EncountEntry {
+    wld::fld::npc::NpcHandle handle;
+    s32 type;  // the kind of the encounter (btl::GetEncountType)
+    s32 attackMode;
+    s32 flag;  // 0x28
+};
+
+struct EncountFlags {
+    bool battleFlag;
+    // Set by btl::DisableMajinaiCoinUp.
+    bool majinaiCoinUpDisabled;
+};
+
 struct PouchData : PouchEventName, PouchStatus {
     // Hands every field to a save archive (include "pouch/serialize.h" to use it); the keys of the
     // fields are in serialize.h.
@@ -509,14 +524,7 @@ struct PouchData : PouchEventName, PouchStatus {
     }
 
     // The slot of mail `id`, or -1.
-    s32 findMail(const std::string& id) {
-        for (s32 i = 0; i < MAIL_COUNT; i++) {
-            if (mails[i] == id) {
-                return i;
-            }
-        }
-        return -1;
-    }
+    s32 findMail(const std::string& id);
 
     // Stores mail `id` after the mail received so far.
     void receiveMail(const std::string& id) {
@@ -601,7 +609,7 @@ struct PouchData : PouchEventName, PouchStatus {
         s64 fieldTimeCounted;
     };
     f32 fieldTimeStep;
-    // The buttons held on each controller (the battle's BtlPad::update reads them).
+    // The buttons held on each controller (the battle's BtlPadUpdate reads them).
     u32 buttonHold[4];  // 0x4a7c
     // The buttons pressed this frame (the file select reads bit 8 as decide and bit 9 as
     // cancel, 0x30 and 0xc0 as the directions) and the stick directions pushed this frame
@@ -639,31 +647,11 @@ struct PouchData : PouchEventName, PouchStatus {
     u8 triggerRight[4];    // 0x4b20
     // The battle camera's shake, by byte (initGame sets all eight to 1).
     u8 cameraShake[8];
-    // The battle being entered: the NPC met (copied by NpcHandle's copy constructor, which looks
-    // the NPC up again: C_Load::setupSlot), the kind of the encounter (btl::GetEncountType), the
-    // entry's words and name, and its setup. initWork clears them; what the words hold is not known.
-    wld::fld::npc::NpcHandle encountHandle;  // 0x4b30
-    s32 encountType;
-    s32 encountAttackMode;  // 0x4b54
-    s32 encountNo;  // 0x4b58
-    u8 pad_4b5c[0x4b60 - 0x4b5c];
-    s32 encountKind;  // 0x4b60
-    std::string encountName;  // 0x4b68
-    s32 encountCount;  // 0x4b80
-    s64 encountTime;  // 0x4b88
-    wld::btl::BattleSetData battleSetData;  // 0x4b90
-    s32 battleResult;  // btl GetResult
-    s32 battleResultWork;  // 0x4fec
-    s32 battleRuleResult;  // 0x4ff0
-    // The kept result of a battle rule (btl::GetBattleRuleKeepResult).
-    s32 battleRuleKeepResult;
-    s64 battleWork;  // 0x4ff8
-    // Two names the battle returns to (cleared by initWork).
-    std::string battleReturnNames[2];  // 0x5000
-    s32 battleReturnWork;  // 0x5030
-    alignas(8) bool battleFlag;  // 0x5038
-    // Set by btl::DisableMajinaiCoinUp.
-    bool majinaiCoinUpDisabled;
+    // The battle being entered and its result. initWork clears them; BattleWork::end keeps them over
+    // the Action Command lesson.
+    EncountEntry encount;                  // 0x4b30
+    wld::btl::FieldBattleInfo battleInfo;  // 0x4b60
+    EncountFlags encountFlags;             // 0x5038
     alignas(8) BadgeShopWork badgeShopWork;
     // The casino's records (the save data writes them and the yuu minigames' as "yuugijouWork").
     alignas(8) YuugijouWork yuugijouWork;
@@ -682,9 +670,9 @@ static_assert(sizeof(PouchData::SaveConfig) == 0x38, "SaveConfig layout");
 static_assert(offsetof(PouchData, year) == 0x4998, "PouchData layout");
 static_assert(offsetof(PouchData, battleEntryFlag) == 0x49a4, "PouchData layout");
 static_assert(offsetof(PouchData, cameraShake) == 0x4b24, "PouchData layout");
-static_assert(offsetof(PouchData, encountType) == 0x4b50, "PouchData layout");
-static_assert(offsetof(PouchData, battleSetData) == 0x4b90, "PouchData layout");
-static_assert(offsetof(PouchData, battleResult) == 0x4fe8, "PouchData layout");
+static_assert(offsetof(PouchData, encount) == 0x4b30, "PouchData layout");
+static_assert(offsetof(PouchData, battleInfo) == 0x4b60, "PouchData layout");
+static_assert(offsetof(PouchData, encountFlags) == 0x5038, "PouchData layout");
 static_assert(offsetof(PouchData, playTime) == 0x4a50, "PouchData layout");
 static_assert(offsetof(PouchData, badgeShopWork) == 0x5040, "PouchData layout");
 static_assert(offsetof(PouchData, yuugijouWork) == 0x54d8, "PouchData layout");

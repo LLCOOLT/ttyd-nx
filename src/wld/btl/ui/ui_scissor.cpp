@@ -55,7 +55,7 @@ void UIScissor::update() {
     }
     if (m_State == SCISSOR_STATE_SHOWN) {
         // The stick is shown once the cursor can be moved.
-        if (g_BattleWork->m_AC->m_ScissorStep < 5) {
+        if (g_BattleWork->m_AC->m_ScissorStarStone.m_Step < 5) {
             m_Base->hide();
             m_Stick->hide();
         } else {
@@ -69,7 +69,7 @@ void UIScissor::update() {
 void UIScissor::draw() {
     if (m_State == SCISSOR_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
-        if ((ac->m_ScissorStickX != 0.0f || ac->m_ScissorStickY != 0.0f) && ac->m_ScissorStep == 5) {
+        if ((ac->m_ScissorStickX != 0.0f || ac->m_ScissorStickY != 0.0f) && ac->m_ScissorStarStone.m_Step == 5) {
             m_Stick->changeAnime("AC_Parts_Stick_Glow", 2, 0, 0.0f);
         } else {
             m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
@@ -78,7 +78,7 @@ void UIScissor::draw() {
             for (s32 i = 0; i < SCISSOR_CURSOR_COUNT; i++) {
                 m_Cursors[i]->changeAnime("SpSkill5_Cursor_Glow_Off", 2, 0, 0.0f);
             }
-        } else if (ac->m_ScissorStep < 5) {
+        } else if (ac->m_ScissorStarStone.m_Step < 5) {
             for (s32 i = 0; i < SCISSOR_CURSOR_COUNT; i++) {
                 m_Cursors[i]->changeAnime("SpSkill5_Cursor_Glow_Off", 2, 0, 0.0f);
             }

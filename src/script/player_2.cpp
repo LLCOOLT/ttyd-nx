@@ -686,14 +686,37 @@ static void SlowWithoutPush(Player* player, f32 totalX, f32 totalZ, f32* nextX, 
     }
 }
 
+// The world direction the roll's side faces, rounded to a hundredth of a degree.
+static f32 RollDir(f32 roll, f32 camera) {
+    return WrapAngle(std::round((270.0f - roll - camera) * 100.0f) / 100.0f);
+}
+
+// How far `target` is from `angle`, the short way round.
+static f32 TurnTo(f32 angle, f32 target) {
+    f32 prev = WrapAngle(angle);
+    return NearAngle(WrapAngle(target), prev) - prev;
+}
+
+static bool IsStickXOff(const Player* player) {
+    bool off = player->m_DisableMoveStickX;
+    bool offSys = player->m_DisableMoveStickXSys;
+    return off || offSys;
+}
+
+static bool IsStickYOff(const Player* player) {
+    bool off = player->m_DisableMoveStickY;
+    bool offSys = player->m_DisableMoveStickYSys;
+    return off || offSys;
+}
+
 // 0x71008e44bc
 void RollWork::updateSpeed(Player* player) {
     f32 rawX = 0.0f;
-    if (!(player->m_DisableMoveStickX | player->m_DisableMoveStickXSys)) {
+    if (!IsStickXOff(player)) {
         rawX = player->m_HitOffsetY;
     }
     f32 rawY = 0.0f;
-    if (!(player->m_DisableMoveStickY | player->m_DisableMoveStickYSys)) {
+    if (!IsStickYOff(player)) {
         rawY = player->m_HitOffsetZ;
     }
 
@@ -878,9 +901,8 @@ void RollWork::updateSpeed(Player* player) {
                 f32 lenX = g_RollUnk538 + g_RollUnk530;
                 f32 lenZ = g_RollUnk53c + g_RollUnk534;
                 f32 len = std::sqrt(lenX * lenX + lenZ * lenZ);
-                f32 baseRad = nn::util::DegreeToRadian(baseAngle);
-                g_RollUnk538 = -len * nn::util::SinEst(baseRad) - g_RollUnk530;
-                g_RollUnk53c = len * nn::util::CosEst(baseRad) - g_RollUnk534;
+                g_RollUnk538 = -len * nn::util::SinEst(nn::util::DegreeToRadian(baseAngle)) - g_RollUnk530;
+                g_RollUnk53c = len * nn::util::CosEst(nn::util::DegreeToRadian(baseAngle)) - g_RollUnk534;
             }
         }
     }
@@ -944,9 +966,8 @@ void RollWork::updateSpeed(Player* player) {
     camera = g_RollUnk518;
     turn = nextTurn;
 
-    f32 targetRollDir = WrapAngle(std::round((270.0f - rollAngle - camera) * 100.0f) / 100.0f);
-    f32 baseWrapped = WrapAngle(newAngle);
-    f32 diff = std::fabs(NearAngle(WrapAngle(targetRollDir), baseWrapped) - baseWrapped);
+    f32 targetRollDir = RollDir(rollAngle, camera);
+    f32 diff = AngleDiff(newAngle, targetRollDir);
     f32 lean = turn * 7.0f;
     f32 leanStep = diff > 90.0f ? -lean : lean;
     if ((player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0) {
@@ -979,13 +1000,13 @@ void RollWork::updateSpeed(Player* player) {
         }
         f32 camDiff = WrapAngle(cam + prevAngle);
         f32 angleDiff = std::fabs(prevAngle - newAngle);
-        if (camDiff > 180.0f) {
-            if (angleDiff > 90.0f && prevAngle < newAngle) {
-                prevAngle += 360.0f;
-            }
-        } else {
+        if (!(camDiff > 180.0f)) {
             if (angleDiff > 90.0f && prevAngle > newAngle) {
                 newAngle += 360.0f;
+            }
+        } else {
+            if (angleDiff > 90.0f && prevAngle < newAngle) {
+                prevAngle += 360.0f;
             }
         }
         if (std::fabs(prevAngle - newAngle) > 180.0f) {
@@ -996,13 +1017,11 @@ void RollWork::updateSpeed(Player* player) {
             }
         }
         f32 leadAngle = WrapAngle(prevAngle + (newAngle - prevAngle) * 1.2f);
-        cam = g_RollUnk518;
-        f32 dirRoll = WrapAngle(std::round((270.0f - rollAngle - cam) * 100.0f) / 100.0f);
+        f32 dirRoll = RollDir(rollAngle, g_RollUnk518);
         if (dirLeft) {
             dirRoll = WrapAngle(dirRoll + 180.0f);
         }
-        f32 leadWrapped = WrapAngle(leadAngle);
-        if (std::fabs(NearAngle(WrapAngle(dirRoll), leadWrapped) - leadWrapped) > 112.5f) {
+        if (AngleDiff(leadAngle, dirRoll) > 112.5f) {
             dirLeft = !dirLeft;
         }
         cam = g_RollUnk518;
@@ -1010,8 +1029,7 @@ void RollWork::updateSpeed(Player* player) {
         baseAnglePrev = leadAngle;
         f32 offset = 270.0f - cam - leadAngle;
         f32 targetRoll = WrapAngle((dirLeft ? -180.0f : 0.0f) + offset);
-        f32 curRoll = WrapAngle(rollAngle);
-        rollAngle += (NearAngle(WrapAngle(targetRoll), curRoll) - curRoll) * 0.25f;
+        rollAngle += TurnTo(rollAngle, targetRoll) * 0.25f;
         rollAngle = WrapAngle(rollAngle);
         viewAngle = cam + rollAngle;
         sideAngle = 90.0f - viewAngle;

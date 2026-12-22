@@ -96,9 +96,10 @@ private:
 public:
 
     const Camera* m_Camera = nullptr;  // 0x5b0
-    // "tile_based", "tile_based_after_reflection", "tile_based_darkflame",
-    // "tile_based_darkflame_after_reflection".
-    ShaderSelector m_Shaders[4];        // 0x5b8
+    ShaderSelector m_Shader;                         // 0x5b8: "tile_based"
+    ShaderSelector m_AfterReflectionShader;          // 0x5f0: "tile_based_after_reflection"
+    ShaderSelector m_DarkFlameShader;                // 0x628: "tile_based_darkflame"
+    ShaderSelector m_DarkFlameAfterReflectionShader;  // 0x660: "tile_based_darkflame_after_reflection"
     // The pass's constants (TileConstants in the .cpp, constant slot 4).
     UniformBuffer m_LightBuffer;        // 0x698: 0xa0 bytes
     // LmtxCaustics (constant slot 3): the matrices of up to four lights with their own matrix
@@ -130,7 +131,8 @@ public:
     bool m_HasAsymmetricFrustum = false;  // 0x92c: the projection is off centre
     // The spot lamps' cones are rasterised into m_TileTexture first ("use_light_primitive").
     bool m_UsesLightPrimitive = false;  // 0x92d (the constructor sets it)
-    bool m_PrimitiveFlags[2] = {};  // 0x92e: the cone draw's depth bounds (not traced)
+    bool m_PrimitiveFlag0 = false;  // 0x92e: the cone draw's depth bounds (not traced)
+    bool m_PrimitiveFlag1 = false;  // 0x92f
     // The startup data's "dark_flame": its colour, and per channel the weights of "weight/org" and
     // "weight/spc" (the third of each is not read).
     f32 m_DarkFlameHSV[3];              // 0x930: "H", "S", "V"

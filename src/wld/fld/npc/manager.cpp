@@ -558,7 +558,7 @@ __attribute__((noinline)) void Npc::updateFreeFall() {
         return;
     }
     if (!isCheckToHitMap() || !isCheckToHitMapLower() || !isCheckMapAdhere() ||
-        m_FreeFallDisabled || pad_f7a != 0) {
+        m_FreeFallDisabled || m_LowerCheckDisabled) {
         return;
     }
     if (m_Ride != nullptr && m_Ride->chr.get() != nullptr) {

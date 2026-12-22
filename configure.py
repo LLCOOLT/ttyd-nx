@@ -98,7 +98,7 @@ SND_GAME = ["battle", "battle_data", "custom_bgm", "custom_ff", "fnd/vec3", "fx/
 # Header sets (docs/TOOLCHAIN.md, "System headers"):
 #   stubs  - tools/stubsys: minimal hand-written C headers, no C++ standard library.
 #   libcxx - libc++ 13 + musl C headers from the Zig install, configured by tools/libcxx/__config_site.
-ARGTEMP_UNITS = ["ui_bakugame", "ui_power_gauge_lv2", "ui_deka", "ui_button_down"]
+ARGTEMP_UNITS = ["ui_bakugame", "ui_power_gauge_lv2", "ui_deka", "ui_button_down", "ui_signal_timing"]
 ARGTEMP_START_ONLY = ["-mllvm", "-clang-argtemp-lifetime=9"]
 AREAS = [
     # -fno-finite-loops: the game keeps empty loops that C++11 forward-progress rules let clang delete.
@@ -207,6 +207,13 @@ NO_DEBUG_INFO = [
 ]
 
 
+# Units built at another level than CODEGEN's -O3, kept here so that they keep their place in the link
+# (an AREAS entry of their own would link them ahead of every src/ unit).
+# curve_editor: the debug curve editor's static tables. Main's initialiser shows -O1: every copy loop
+# of a braced list stays rolled, and the zero stores of a vector stay in front of its allocation.
+OPT_LEVEL = {"src/wld/curve_editor.cpp": ["-O1"]}
+
+
 def debug_flags(src):
     return [] if src in NO_DEBUG_INFO else DEBUG_FLAGS
 
@@ -310,7 +317,7 @@ def main():
                 continue
             hdr = headers[hdrs]
             ver = version_flags if src.startswith("src/") else []
-            units.append((src, hdr + extra + ver + debug_flags(src), lto))
+            units.append((src, hdr + extra + ver + debug_flags(src) + OPT_LEVEL.get(src, []), lto))
 
     with open(os.path.join(ROOT, "build.ninja"), "w", newline="\n") as f:
         n = ninja_syntax.Writer(f, width=120)

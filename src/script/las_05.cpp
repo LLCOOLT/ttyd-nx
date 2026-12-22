@@ -3,6 +3,7 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "fake.h"
 #include "math/vector.h"
 #include "script/game.h"
 #include "snd/snd.h"
@@ -23,7 +24,6 @@
 #include "wld/system.h"
 
 #include <cmath>
-#include <string_view>
 #include <cstring>
 #include <string_view>
 
@@ -238,8 +238,8 @@ void las_05::updateSenkaron() {
     }
     if (!hammerHit) {
         g_HammerHitX = mario->m_Position.get_x();
-        g_HammerHitZ = mario->m_Position.get_z();
         g_HammerHitY = 0.0f;
+        g_HammerHitZ = mario->m_Position.get_z();
     }
     g_IntoBasePoint = 0;
     g_HammerHitCnt = 0;
@@ -249,34 +249,38 @@ void las_05::updateSenkaron() {
     u32 group = g_Senkaron->m_Frame % 20;
     s32 first = group == 0 ? 0 : s_GroupEnds[group - 1] + 1;
     s32 end = s_GroupEnds[group];
-    wld::fld::nannpc::MassWork& work = wld::fld::nannpc::GetMassWork();
-    for (s32 i = first; i < end; i++) {
-        g_Karons[i].m_Flags &= ~KARON_FLAG_CROWDED;
-        const math::Vec3& pos = work.table[i].pos;
-        g_Karons[i].m_Cell = static_cast<s32>((pos.get_x() + 3.0f) * 0.25f) +
-                             static_cast<s32>((pos.get_z() + 27.0f) * 0.25f) * 29;
-    }
-    wld::fld::nannpc::MassNpc* table = wld::fld::nannpc::GetMassWork().table.get();
-    for (s32 i = first; i < end; i++) {
-        wld::fld::player::Player* target = wld::fld::g_Manager->m_PlayerManager->find("mario");
-        if (g_Karons[i].m_State != KARON_STATE_CHASE) {
-            continue;
+    if (first < end) {
+        wld::fld::nannpc::MassNpc* groupTable = wld::fld::nannpc::GetMassWork().table.get();
+        for (s32 i = first; i < end; i++) {
+            g_Karons[i].m_Flags &= ~KARON_FLAG_CROWDED;
+            const math::Vec3& pos = groupTable[i].pos;
+            g_Karons[i].m_Cell = static_cast<s32>((pos.get_x() + 3.0f) * 0.25f) +
+                                 static_cast<s32>((pos.get_z() + 27.0f) * 0.25f) * 29;
         }
-        s32 num = wld::fld::nannpc::GetMassWork().num;
-        for (s32 j = i + 1; j < num; j++) {
-            if (g_Karons[j].m_State != KARON_STATE_CHASE || g_Karons[j].m_Cell != g_Karons[i].m_Cell) {
+        wld::fld::nannpc::MassNpc* table = wld::fld::nannpc::GetMassWork().table.get();
+        for (s32 i = first; i < end; i++) {
+            wld::fld::player::Player* target = wld::fld::g_Manager->m_PlayerManager->find("mario");
+            if (g_Karons[i].m_State != KARON_STATE_CHASE) {
                 continue;
             }
-            const math::Vec3& a = table[i].pos;
-            const math::Vec3& b = table[j].pos;
-            f32 ax = a.get_x() - target->m_Position.get_x();
-            f32 az = a.get_z() - target->m_Position.get_z();
-            f32 bx = b.get_x() - target->m_Position.get_x();
-            f32 bz = b.get_z() - target->m_Position.get_z();
-            if (ax * ax + az * az <= bx * bx + bz * bz) {
-                g_Karons[j].m_Flags |= KARON_FLAG_CROWDED;
-            } else if (std::fabs(std::fabs(a.get_x() - b.get_x()) - std::fabs(a.get_z() - b.get_z())) < 2.0f) {
-                g_Karons[i].m_Flags |= KARON_FLAG_CROWDED;
+            s32 num = wld::fld::nannpc::GetMassWork().num;
+            for (s32 j = i + 1; j != num; j++) {
+                if (g_Karons[j].m_State != KARON_STATE_CHASE || g_Karons[j].m_Cell != g_Karons[i].m_Cell) {
+                    continue;
+                }
+                const math::Vec3& a = table[i].pos;
+                const math::Vec3& b = table[j].pos;
+                f32 ax = a.get_x() - target->m_Position.get_x();
+                f32 az = a.get_z() - target->m_Position.get_z();
+                f32 bx = b.get_x() - target->m_Position.get_x();
+                f32 bz = b.get_z() - target->m_Position.get_z();
+                if (ax * ax + az * az > bx * bx + bz * bz) {
+                    if (std::fabs(std::fabs(a.get_x() - b.get_x()) - std::fabs(a.get_z() - b.get_z())) < 2.0f) {
+                        g_Karons[i].m_Flags |= KARON_FLAG_CROWDED;
+                    }
+                } else {
+                    g_Karons[j].m_Flags |= KARON_FLAG_CROWDED;
+                }
             }
         }
     }
@@ -290,7 +294,14 @@ void las_05::updateSenkaron() {
         case KARON_STATE_DROP:
             npc->texId = texId;
             npc->flags &= ~1;
-            if (g_Karons[index].m_Wait <= 0.0f) {
+            if (g_Karons[index].m_Wait > 0.0f) {
+                if (g_Senkaron->m_ToEscape) {
+                    npc->flags &= ~1;
+                    g_Karons[index].m_State = KARON_STATE_GONE;
+                } else if (g_Senkaron->m_AttackStart) {
+                    g_Karons[index].m_Wait -= pouch::g_PouchData->fieldTimeStep;
+                }
+            } else {
                 npc->flags |= 1;
                 f32 y = npc->pos.get_y();
                 npc->pos.set_y(y + g_Karons[index].m_Gravity);
@@ -306,10 +317,6 @@ void las_05::updateSenkaron() {
                     g_Karons[index].m_Wait = 0.0f;
                     g_Karons[index].m_Flags &= static_cast<u16>(~KARON_FLAG_BACKWARD);
                 }
-            } else if (g_Senkaron->m_ToEscape) {
-                g_Karons[index].m_State = KARON_STATE_GONE;
-            } else if (g_Senkaron->m_AttackStart) {
-                g_Karons[index].m_Wait -= pouch::g_PouchData->fieldTimeStep;
             }
             break;
 
@@ -334,6 +341,7 @@ void las_05::updateSenkaron() {
             // Knocked flying by the hammer's impact or its spin within 8 of it, Flurrie's wind,
             // Yoshi's dash or Bobbery's blast.
             math::Vec3 d = npc->pos - mario->m_Position;
+            f32 dz = d.get_z();
             wld::fld::player::Player* p = wld::fld::g_Manager->m_PlayerManager->find("mario");
             wld::fld::party::Party* party = wld::fld::g_Manager->m_PartyManager->m_Following;
             bool hit = false;
@@ -350,46 +358,49 @@ void las_05::updateSenkaron() {
                 } else if (IsChrShape(p, "hammer_kaiten") && XZLength(p->m_Position - npc->pos) < 8.0f) {
                     g_HammerHitCnt++;
                     hit = true;
-                } else if (party->m_PartyMemberType == 2) {
-                    if ((p->m_Flags->action & 0x2800) != 0 &&
-                        math::Vec3Static::Distance(party->m_Position, math::Vec3(npc->pos.get_x(), npc->pos.get_y(),
-                                                                                 npc->pos.get_z())) < 2.4f) {
-                        snd::se::PlayPos("", "SE_EVT_las_KRNG_Damage_FlyOff_1",
-                                         snd::fnd::Vec3(pos.get_x(), npc->pos.get_y(), pos.get_z()),
-                                         snd::Fade(0.0f), 0.0f, 1.0f);
-                        push = pos.get_x() < party->m_Position.get_x() ? 0.1f : -0.1f;
-                        hit = true;
-                    }
-                } else if (party->m_PartyMemberType == 5) {
-                    if (IsChrShape(party, "wind_hit")) {
-                        wld::fld::player::Player* p2 = wld::fld::player::g_Manager->find("mario");
-                        f32 windDist = 0.0f;
-                        if (p2 != nullptr && wld::fld::party::g_Manager->isInCloudWind(
-                                                 math::Vec3(pos.get_x(), 1.0f, pos.get_z()))) {
-                            f32 deg = math::CorrectDeg(wld::AngleABf(p2->m_Position.get_x(), p2->m_Position.get_z(),
-                                                                     pos.get_x(), pos.get_z()) -
-                                                       p2->m_Direction.m_Angle);
-                            windDist = std::fabs(wld::CosRad(deg * 3.1415927f / 180.0f)) * 100.0f;
+                } else {
+                    f32 pz = pos.get_z();
+                    if (party->m_PartyMemberType == 2) {
+                        if ((p->m_Flags->action & 0x2800) != 0 &&
+                            math::Vec3Static::Distance(party->m_Position,
+                                                       math::Vec3(pos.get_x(), npc->pos.get_y(), pz)) < 2.4f) {
+                            snd::se::PlayPos("", "SE_EVT_las_KRNG_Damage_FlyOff_1",
+                                             snd::fnd::Vec3(pos.get_x(), npc->pos.get_y(), pz),
+                                             snd::Fade(0.0f), 0.0f, 1.0f);
+                            push = pos.get_x() < party->m_Position.get_x() ? 0.1f : -0.1f;
+                            hit = true;
                         }
-                        math::Vec3 rel = pos - partyPos;
-                        f32 ax = std::fabs(rel.get_x());
-                        bool left = party->m_Direction.isLeft();
-                        if (ax < windDist && std::fabs(rel.get_z()) < 3.0f) {
-                            f32 dir = left ? 270.0f : 90.0f;
-                            if (dir < 180.0f) {
-                                if (pos.get_x() > party->m_Position.get_x()) {
+                    } else if (party->m_PartyMemberType == 5) {
+                        if (IsChrShape(party, "wind_hit")) {
+                            wld::fld::player::Player* p2 = wld::fld::player::g_Manager->find("mario");
+                            f32 windDist = 0.0f;
+                            if (p2 != nullptr && wld::fld::party::g_Manager->isInCloudWind(
+                                                     math::Vec3(pos.get_x(), 1.0f, pz))) {
+                                f32 deg = math::CorrectDeg(wld::AngleABf(p2->m_Position.get_x(), p2->m_Position.get_z(),
+                                                                         pos.get_x(), pz) -
+                                                           p2->m_Direction.m_Angle);
+                                windDist = std::fabs(wld::CosRad(deg * 3.1415927f / 180.0f)) * 100.0f;
+                            }
+                            math::Vec3 rel = pos - partyPos;
+                            f32 ax = std::fabs(rel.get_x());
+                            bool left = party->m_Direction.isLeft();
+                            if (ax < windDist && std::fabs(rel.get_z()) < 3.0f) {
+                                f32 dir = left ? 270.0f : 90.0f;
+                                if (dir < 180.0f) {
+                                    if (pos.get_x() > party->m_Position.get_x()) {
+                                        snd::se::PlayPos("", "SE_EVT_las_KRNG_Damage_FlyOff_CLDA",
+                                                         snd::fnd::Vec3(pos.get_x(), 0.0f, pz), snd::Fade(0.0f),
+                                                         0.0f, 1.0f);
+                                        push = -0.1f;
+                                        hit = true;
+                                    }
+                                } else if (pos.get_x() < party->m_Position.get_x()) {
                                     snd::se::PlayPos("", "SE_EVT_las_KRNG_Damage_FlyOff_CLDA",
-                                                     snd::fnd::Vec3(pos.get_x(), 0.0f, pos.get_z()), snd::Fade(0.0f),
+                                                     snd::fnd::Vec3(pos.get_x(), 0.0f, pz), snd::Fade(0.0f),
                                                      0.0f, 1.0f);
-                                    push = -0.1f;
+                                    push = 0.1f;
                                     hit = true;
                                 }
-                            } else if (pos.get_x() < party->m_Position.get_x()) {
-                                snd::se::PlayPos("", "SE_EVT_las_KRNG_Damage_FlyOff_CLDA",
-                                                 snd::fnd::Vec3(pos.get_x(), 0.0f, pos.get_z()), snd::Fade(0.0f),
-                                                 0.0f, 1.0f);
-                                push = 0.1f;
-                                hit = true;
                             }
                         }
                     }
@@ -403,7 +414,7 @@ void las_05::updateSenkaron() {
                 }
             }
             if (hit) {
-                f32 dist = XZLength(d);
+                f32 dist = std::sqrt(d.get_x() * d.get_x() + dz * dz);
                 g_Karons[index].m_VelX = push + d.get_x() * 3.0f / dist * 0.1f;
                 g_Karons[index].m_Gravity = RandUnit() * 0.5f + 0.5f;
                 g_Karons[index].m_VelZ = RandUnit() * 1.5f - 0.5f;
@@ -412,12 +423,12 @@ void las_05::updateSenkaron() {
             }
 
             // Crowding Mario from either side, and whether he stands still.
-            if (std::fabs(d.get_z()) < 4.0f) {
+            if (std::fabs(dz) < 4.0f) {
                 f32 halfW = mario->m_HitWidth * 0.5f;
                 f32 mx = mario->m_Position.get_x();
                 f32 px = npc->pos.get_x();
                 if (px > 54.0f) {
-                    if (px > mx - halfW - 1.0f && px < mx + halfW * 3.0f) {
+                    if (mx - halfW - 1.0f < px && px < mx + halfW * 3.0f) {
                         g_Senkaron->m_PushFlags |= 1;
                     }
                 } else if (px > mx - halfW * 3.0f && px < mx + halfW + 1.0f) {
@@ -428,8 +439,8 @@ void las_05::updateSenkaron() {
                 }
             }
             bool backward = g_Karons[index].m_Flags & KARON_FLAG_BACKWARD;
-            npc->dir = npc->pos.get_x() < mario->m_Position.get_x() ? (backward ? 90.0f : 270.0f)
-                                                                     : (backward ? 270.0f : 90.0f);
+            npc->dir = npc->pos.get_x() >= mario->m_Position.get_x() ? (backward ? 270.0f : 90.0f)
+                                                                     : (backward ? 90.0f : 270.0f);
             // Every 60 frames it heads for Mario again, now and then facing away.
             if (g_Karons[index].m_Wait <= 0.0f) {
                 math::Vec3 to = npc->pos - mario->m_Position;
@@ -463,15 +474,18 @@ void las_05::updateSenkaron() {
                 npc->pos.set_z(npc->pos.get_z() + g_Karons[index].m_VelZ * pouch::g_PouchData->fieldTimeStep);
             }
             // Kept on the base.
-            if (npc->pos.get_x() > 111.0f) {
-                npc->pos.set_x(111.0f);
+            math::Vec3 clampedPos = npc->pos;
+            if (clampedPos.get_x() > 111.0f) {
+                clampedPos.set_x(111.0f);
             }
-            if (npc->pos.get_x() < -3.0f) {
-                npc->pos.set_x(-3.0f);
+            if (clampedPos.get_x() < -3.0f) {
+                clampedPos.set_x(-3.0f);
             }
-            if (npc->pos.get_z() > 29.0f) {
-                npc->pos.set_z(29.0f);
-            } else if (npc->pos.get_z() < -27.0f) {
+            if (clampedPos.get_z() > 29.0f) {
+                clampedPos.set_z(29.0f);
+            }
+            npc->pos._v = clampedPos._v;
+            if (npc->pos.get_z() < -27.0f) {
                 npc->pos.set_z(-27.0f);
             }
             break;
@@ -479,18 +493,7 @@ void las_05::updateSenkaron() {
 
         case KARON_STATE_FLY:
             npc->flags |= 4;
-            if (npc->pos.get_y() <= -10.0f) {
-                // Fallen off: back to the sky over the base.
-                npc->pos.set_x(RandUnit() * 114.0f - 3.0f);
-                npc->pos.set_y(25.0f);
-                npc->pos.set_z(RandUnit() * 56.0f - 27.0f);
-                npc->dir = RandUnit() * 360.0f + 0.0f;
-                npc->flags &= ~4;
-                g_Karons[index].m_State = KARON_STATE_DROP;
-                f32 wait = RandUnit() * 999.0f + 1.0f;
-                g_Karons[index].m_Gravity = 0.0f;
-                g_Karons[index].m_Wait = wait;
-            } else {
+            if (npc->pos.get_y() > -10.0f) {
                 f32 step = pouch::g_PouchData->fieldTimeStep;
                 wld::fld::nannpc::GetMassWork().disp = true;
                 npc->pos.set_x(npc->pos.get_x() + step * g_Karons[index].m_VelX);
@@ -501,16 +504,27 @@ void las_05::updateSenkaron() {
                 }
                 g_Karons[index].m_Gravity += pouch::g_PouchData->fieldTimeStep * -0.03f;
                 npc->texId = 12;
+            } else {
+                // Fallen off: back to the sky over the base.
+                npc->pos.set_x(RandUnit() * 114.0f - 3.0f);
+                npc->pos.set_y(25.0f);
+                npc->pos.set_z(RandUnit() * 56.0f - 27.0f);
+                npc->dir = RandUnit() * 360.0f + 0.0f;
+                npc->flags &= ~4;
+                g_Karons[index].m_State = KARON_STATE_DROP;
+                f32 wait = RandUnit() * 999.0f + 1.0f;
+                g_Karons[index].m_Gravity = 0.0f;
+                g_Karons[index].m_Wait = wait;
             }
             break;
 
         case KARON_STATE_LEAVE:
-            if (g_Karons[index].m_Wait <= 0.0f) {
-                g_Karons[index].m_State = KARON_STATE_GONE;
-            } else {
+            if (g_Karons[index].m_Wait > 0.0f) {
                 npc->pos.set_x(npc->pos.get_x() + g_Karons[index].m_VelX * pouch::g_PouchData->fieldTimeStep);
                 npc->pos.set_z(npc->pos.get_z() + g_Karons[index].m_VelZ * pouch::g_PouchData->fieldTimeStep);
                 g_Karons[index].m_Wait -= pouch::g_PouchData->fieldTimeStep;
+            } else {
+                g_Karons[index].m_State = KARON_STATE_GONE;
             }
             npc->texId = texId;
             break;
@@ -536,7 +550,7 @@ void las_05::updateSenkaron() {
         f32 dz = 0.0f - mario->m_Position.get_z();
         f32 dist = std::sqrt(dx * dx + dz * dz);
         u32 status = mario->m_StatusFlags;
-        if (std::string_view(mario->m_Jump.data->name) == "mario_jabarajump") {
+        if (mario->isJabaraJumpData()) {
             g_Senkaron->m_JabaraJump = true;
         }
         if (status & 1) {
@@ -564,7 +578,14 @@ void las_05::updateSenkaron() {
             mario->m_MovePower = math::Vec3();
             mario->m_Position = math::Vec3(54.0f, 0.0f, 0.0f);
         } else {
-            mario->m_MovePower = math::Vec3(vx, 0.0f, vz);
+            math::Vec3 movePower(vx, 0.0f, vz);
+            // FAKE: keeps the redundant y=0 and z=vz lane inserts matching main.elf (SetMovePower twin).
+            FAKE_VALUE_FP(movePower._v);
+            movePower.set_y(0.0f);
+            // FAKE: keeps the redundant y=0 and z=vz lane inserts matching main.elf (SetMovePower twin).
+            FAKE_VALUE_FP(movePower._v);
+            movePower.set_z(vz);
+            mario->m_MovePower._v = movePower._v;
         }
     } else {
         mario->m_MovePower = math::Vec3();

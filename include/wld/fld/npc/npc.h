@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "as/context.h"
+#include "as/handle.h"
 #include "nn/util/util_IntrusiveList.h"
 #include "nn/util/util_MathTypes.h"
 #include "types.h"
@@ -41,7 +42,8 @@ struct BattleGroupData {
     u32 flags;              // 0x20
     s32 unitNum;        // 0x24: the number of units (evt_tou_get_fighter_num)
     const Unit* units;  // 0x28
-    u8 pad_30[0x60 - 0x30];
+    const char* setItem;    // 0x30: becomes BattleSetData::m_SetItem0
+    u8 pad_38[0x60 - 0x38];
     const char* bgm;        // 0x60
     u8 pad_68[0x80 - 0x68];
 };
@@ -293,6 +295,20 @@ static_assert(sizeof(DisposNpc) == 0x180 && offsetof(DisposNpc, notPlaced) == 0x
 bool IsInsideArea(NpcArea area, const chr::Chr* chr);  // 0x7100502d98
 // Draws the area's box in the debug build (0x7100502f84; Npc::updateHit).
 void DrawArea(f32 r, f32 g, f32 b, const NpcArea& area);
+
+// Where an NPC is on its prowl (Npc 0x1010). With a constructor of its own: main's Npc constructor
+// stores the order and the step through the address of the points.
+struct NpcProwl {
+    NpcProwl() : m_Points(), m_Type(0), m_Order(1), m_Step(1), m_OrderSet(false) {}
+
+    // The corners of the prowl area (npc::SetProwlParam, GetProwlPoint).
+    math::Vec3 m_Points[PROWL_POINT_MAX];  // 0x00
+    s32 m_Type;                            // 0x40
+    s32 m_Order;                           // 0x44
+    s32 m_Step;       // 0x48: the step from one prowl point to the next (nextProwlPoint)
+    bool m_OrderSet;  // 0x4c (npc::SetProwlOrder)
+};
+static_assert(sizeof(NpcProwl) == 0x50, "NpcProwl layout");
 
 // What an NPC sees (Npc 0x2340, built on the stack by the find tests): a fan of `angle` degrees
 // and `dist` around its direction, between `bottom` and `top` above it when either is set.
@@ -558,10 +574,10 @@ public:
     bool m_PauseMainByTalkable;   // 0xf71
     bool m_DeleteOnEscaped;       // 0xf72
     bool m_DeleteOnDefeat;        // 0xf73
-    u8 pad_f74[0xf78 - 0xf74];
+    s32 m_UnusedF74;              // 0xf74: only the constructor touches it
     bool m_FreeFallDisabled;      // 0xf78
     bool m_EncountAnimDisabled;   // 0xf79
-    u8 pad_f7a;
+    bool m_LowerCheckDisabled;    // 0xf7a: postCollision leaves the floor out (provisional name)
     bool m_EntryHitMap;           // 0xf7b: collides with the map from its entry on
     bool m_Dead;                  // 0xf7c: npc::IsAlive is false while set
     bool m_InitActionRun;         // 0xf7d: the DisposPrepare state has run the init action
@@ -586,13 +602,7 @@ public:
     std::string m_StumpSE;        // 0xfe8 (npc::SetStumpSE)
     f32 m_FloorOffset;            // 0x1000
     u8 pad_1004[0x1010 - 0x1004];
-    // The corners of the prowl area (npc::SetProwlParam, GetProwlPoint).
-    math::Vec3 m_ProwlPoints[PROWL_POINT_MAX];  // 0x1010
-    s32 m_ProwlType;              // 0x1050
-    s32 m_ProwlOrder;             // 0x1054
-    s32 m_ProwlStep;  // 0x1058: the step from one prowl point to the next (nextProwlPoint)
-    bool m_ProwlOrderSet;  // 0x105c (npc::SetProwlOrder)
-    u8 pad_105d[0x1060 - 0x105d];
+    NpcProwl m_ProwlState;        // 0x1010
     f32 m_ProwlInterval;          // 0x1060
     bool m_TraceRecord;           // 0x1064
     bool m_TraceProwlContinue;    // 0x1065
@@ -691,17 +701,17 @@ public:
     f32 m_WalkMoveSpeed;          // 0x22c0
     f32 m_ChaseMoveSpeed;         // 0x22c4
     f32 m_FallSpeed;              // 0x22c8: of updateFreeFall, 0 on the ground
-    u8 pad_22cc[0x22d0 - 0x22cc];
+    s32 m_Unused22cc;             // 0x22cc: only the constructor touches it (-1)
     s32 m_ActionFlags;            // 0x22d0
-    u8 pad_22d4[0x22d8 - 0x22d4];
+    u32 m_Unused22d4;             // 0x22d4: only the constructor touches it (0x120fc3f)
     u16 m_MapCheckFlags;  // 0x22d8 (MAP_CHECK_*)
     u8 pad_22da[0x22e0 - 0x22da];
     gmap::Gmap* m_Gmap;  // 0x22e0
-    u8 pad_22e8[0x22f0 - 0x22e8];
+    s32 m_Unused22e8;    // 0x22e8: only the constructor touches it
     // The state machine (RTTI wld::fld::npc::NpcStateManager), 0x22f0.
     base::StateManager<Npc, NpcStateId>* m_StateMachine;
     res::ResHandle m_Script;  // 0x22f8: the NPC's script (entry)
-    u8 pad_script_end[0x2330 - 0x22f8 - sizeof(res::ResHandle)];
+    as::ScriptHandle m_UnusedScript;  // 0x2318: only the constructor touches it
     bool m_FindDisabled;          // 0x2330
     bool m_FindPaused;            // 0x2331
     bool m_ProwlDisabled;         // 0x2332
@@ -716,9 +726,12 @@ public:
     NpcView m_View;               // 0x2340: how the NPC sees the player (npc::SetViewParam)
     NpcArea m_ProwlArea;          // 0x2354 (npc::GetProwlParam)
     NpcArea m_TraceArea;          // 0x2370 (npc::GetTraceParam)
-    u8 pad_238c[0x23b0 - 0x238c];
+    NpcHandle m_UnusedNpc;        // 0x2390: only the constructor touches it
     f32 m_ReactionCooldown;       // 0x23b0
-    u8 pad_23b4[0x23c8 - 0x23b4];
+    // 0x23b4: only the constructor touches these.
+    s32 m_Unused23b4[4];
+    bool m_Unused23c4;
+    bool m_Unused23c5;
 };
 
 // The script type npc::Handle: wld/fld/handles.h. Its constructors:

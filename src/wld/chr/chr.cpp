@@ -1996,33 +1996,47 @@ void Chr::fitHitSizeToModel(const collision::mesh::MeshData* mesh) {
         return;
     }
     bool first = true;
-    math::Vec3 lo(0.0f, 0.0f, 0.0f);
     math::Vec3 hi(0.0f, 0.0f, 0.0f);
+    math::Vec3 lo(0.0f, 0.0f, 0.0f);
     for (u32 i = 0; i < count; i++) {
         const CMeshWiiU& part = scene->m_Model.m_Meshes[i];
         if ((part.m_Attribute & 0xb02800100018ULL) != 0) {
             continue;
         }
         math::Vec3 partMin = part.m_Min + part.m_Translate;
+        math::Vec3 hiTmp = hi;
         if (first) {
             lo = partMin;
-            hi = partMin;
+            hi.set_x(partMin.get_x());
+            hi.set_y(partMin.get_y());
+            hiTmp._v = partMin._v;
             first = false;
         } else {
             if (partMin.get_x() < lo.get_x()) lo.set_x(partMin.get_x());
             if (partMin.get_y() < lo.get_y()) lo.set_y(partMin.get_y());
-            if (partMin.get_z() < lo.get_z()) lo.set_z(partMin.get_z());
+            if (partMin.get_z() < lo.get_z()) lo.SetZ(partMin.get_z());
+            lo.set_z(lo.get_z());
             if (partMin.get_x() > hi.get_x()) hi.set_x(partMin.get_x());
             if (partMin.get_y() > hi.get_y()) hi.set_y(partMin.get_y());
-            if (partMin.get_z() > hi.get_z()) hi.set_z(partMin.get_z());
+            hiTmp._v = (partMin.get_z() > hi.get_z()) ? partMin._v : hi._v;
         }
+        math::Vec3 hiOld = hi;
         math::Vec3 partMax = part.m_Max + part.m_Translate;
+        hi.set_z(hiTmp.get_z());
+        // FAKE: FAKE_VALUE_FP (docs/FAKES.md): keep hi.xy from v1 in the sunk set_z result v4.
+        FAKE_VALUE_FP(hi._v);
         if (partMax.get_x() < lo.get_x()) lo.set_x(partMax.get_x());
         if (partMax.get_y() < lo.get_y()) lo.set_y(partMax.get_y());
-        if (partMax.get_z() < lo.get_z()) lo.set_z(partMax.get_z());
-        if (partMax.get_x() > hi.get_x()) hi.set_x(partMax.get_x());
-        if (partMax.get_y() > hi.get_y()) hi.set_y(partMax.get_y());
-        if (partMax.get_z() > hi.get_z()) hi.set_z(partMax.get_z());
+        if (partMax.get_z() < lo.get_z()) lo.SetZ(partMax.get_z());
+        lo.set_z(lo.get_z());
+        if (partMax.get_x() > hiOld.get_x()) hiOld.set_x(partMax.get_x());
+        if (partMax.get_y() > hiOld.get_y()) hiOld.set_y(partMax.get_y());
+        hi.set_x(hiOld.get_x());
+        hi.set_y(hiOld.get_y());
+        // FAKE: FAKE_VALUE_FP (docs/FAKES.md): keep the intermediate hi.zw lanes alive across the xy merge.
+        FAKE_VALUE_FP(hi._v);
+        hiTmp._v = (partMax.get_z() > hiTmp.get_z()) ? partMax._v : hiTmp._v;
+        hi.set_z(hiTmp.get_z());
     }
     if (first) {
         return;
@@ -2032,7 +2046,8 @@ void Chr::fitHitSizeToModel(const collision::mesh::MeshData* mesh) {
     size.set_x(std::max(size.get_x(), 0.001f));
     size.set_y(std::max(size.get_y(), 0.001f));
     size.set_z(std::max(size.get_z(), 0.001f));
-    math::Vec3 offset(center.get_x(), lo.get_y(), center.get_z());
+    math::Vec3 offset = center;
+    offset.set_y(lo.get_y());
     if (std::fabs(offset.get_x()) < size.get_x() * 0.01f) {
         size.set_x(size.get_x() + std::fabs(offset.get_x()) * 2.0f);
         offset.set_x(0.0f);
@@ -2041,11 +2056,11 @@ void Chr::fitHitSizeToModel(const collision::mesh::MeshData* mesh) {
         size.set_z(size.get_z() + std::fabs(offset.get_z()) * 2.0f);
         offset.set_z(0.0f);
     }
-    math::Vec3 scale = m_Scale;
     if (std::fabs(offset.get_y()) < size.get_y() * 0.01f) {
         size.set_y(size.get_y() + offset.get_y());
         offset.set_y(0.0f);
     }
+    math::Vec3 scale = m_Scale;
     setHitSize(math::Vec3(size.get_x() * scale.get_x(), size.get_y() * scale.get_y(),
                           size.get_z() * scale.get_z()));
     m_RenderDepth = size.get_z() * m_Scale.get_z();
@@ -3623,15 +3638,275 @@ post_reaction:
     }
 }
 
+// MatrixInverse4x3 in the statement order main has here (the copy in gfx/lct/locator.cpp).
+static inline float32x4x4_t MatrixInverse4x3Mesh(float32x4x4_t m) {
+    float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
+        m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t r0_r1 = vmulq_f32(m.val[0], r1_yzxw);
+    float32x4_t r2_zxyw = nn::util::neon::VectorSwizzle(
+        m.val[2], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t p0 = vmulq_f32(r0_r1, r2_zxyw);
+    float32x4_t r1_zxyw = nn::util::neon::VectorSwizzle(
+        m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
+        m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    float32x4_t r0 = m.val[0];
+    FAKE_VALUE_FP(r0);
+    float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
+    float32x4_t detTerm = vsubq_f32(p0, p1);
+    float32x2_t detPair = vpadd_f32(vget_low_f32(detTerm), vget_high_f32(detTerm));
+    float32x2_t det2 = vadd_f32(detPair, vdup_lane_f32(detPair, 1));
+    float32x4_t det4 = vdupq_lane_f32(det2, 0);
+
+    float32x4_t rcp = vrecpeq_f32(det4);
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    float32x4_t rcpStep2 = vrecpsq_f32(rcp, det4);
+    uint32x4_t isZero = vceqq_f32(det4, vdupq_n_f32(0.0f));
+    rcp = vmulq_f32(rcp, rcpStep2);
+
+    float32x4x4_t t;
+    nn::util::neon::MatrixTranspose4x3(&t, r0, m.val[1], m.val[2]);
+    float32x4_t t1_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t t2_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[2], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t t2_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t c0_mul = vmulq_f32(t1_yzxw, t2_zxyw);
+    float32x4_t t1_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c0 = vfmsq_f32(c0_mul, t2_yzxw, t1_zxyw);
+    float32x4_t row0 = vmulq_f32(rcp, c0);
+
+    float32x4_t t0_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[0], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c1_mul = vmulq_f32(t2_yzxw, t0_zxyw);
+    float32x4_t t0_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[0], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t c1 = vfmsq_f32(c1_mul, t0_yzxw, t2_zxyw);
+    float32x4_t row1 = vmulq_f32(rcp, c1);
+
+    float32x4_t c2 = vfmsq_f32(vmulq_f32(t1_zxyw, t0_yzxw), t1_yzxw, t0_zxyw);
+    float32x4_t row2 = vmulq_f32(rcp, c2);
+    float32x4_t tr = m.val[3];
+    float32x4_t row3 = vmulq_laneq_f32(vnegq_f32(row0), tr, 0);
+    row3 = vfmsq_laneq_f32(row3, row1, tr, 1);
+    row3 = vfmsq_laneq_f32(row3, row2, tr, 2);
+
+    float32x4x4_t inverse;
+    inverse.val[0] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row0), isZero));
+    inverse.val[1] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row1), isZero));
+    inverse.val[2] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row2), isZero));
+    inverse.val[3] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row3), isZero));
+    return inverse;
+}
+
+// A copy of a shape of the data.
+// FAKE: stands for CBShapeData::Shape's copy constructor, as in wld/fld/col/manager.cpp (docs/FAKES.md): main copies
+// every member but the index, which the implicit copy does not do.
+struct ShapeCopy {
+    ShapeCopy(const CBShapeData::Shape& o)
+        : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute),
+          m_Group(o.m_Group), m_Name(o.m_Name) {}
+    CBShapeData::Aabb* m_Aabb;
+    CBShapeData::Obb* m_Obb;
+    ConvexHull* m_Hull;
+    u32 m_Index;
+    u8* m_Mark;
+    u64* m_Attribute;
+    u16* m_Group;
+    std::string m_Name;
+};
+static inline ShapeCopy GetObb(const CBShapeData& shapes, u64 i) {
+    const CBShapeData::Shape& s = shapes.GetObb(i);
+    return s;
+}
+static inline ShapeCopy GetAabb(const CBShapeData& shapes, u64 i) {
+    const CBShapeData::Shape& s = shapes.GetAabb(i);
+    return s;
+}
+
+// A debug draw of the map mesh that compiles to nothing; only the copy of the pointer is left.
+static inline void DrawMesh(std::shared_ptr<collision::mesh::MeshData>) {}
+
+// Draws the map mesh in a colour of its own, made from the character's address (debug build only).
+static inline void DrawMapMesh(Chr* chr) {
+    dbg::DrawManager* draw = dbg::g_DrawManager;
+    std::minstd_rand rng(static_cast<u32>(reinterpret_cast<uintptr_t>(chr)));
+    std::uniform_real_distribution<f32> dist(0.0f, 1.0f);
+    f32 r = dist(rng);
+    f32 g = dist(rng);
+    f32 b = dist(rng);
+    draw->m_Style->m_Color = math::Vec4(r, g, b, 1.0f);
+    draw->m_Style->m_Segments = 1;
+    DrawMesh(chr->m_MapMesh);
+    dbg::g_DrawManager->m_Style->m_Segments = 3;
+}
+
+// Whether the shape takes part: its owner (if any) and the shape itself are switched on.
+static inline bool IsShapeActive(const collision::hit::ShapeObj* shape) {
+    return (shape->m_Owner == nullptr || reinterpret_cast<const HitShape*>(shape->m_Owner)->isEnabled()) &&
+           shape->m_Enabled && shape->m_Active;
+}
+
+// Places the collision data's boxes (the AABBs and OBBs without a mark) by the character's matrix.
+static inline void UpdateShapes(const nn::util::MatrixRowMajor4x3fType& mtx,
+                                const nn::util::MatrixRowMajor4x3fType& world, CBShapeData& shapes) {
+    math::Vec3 axisX(world._m.val[0]);
+    math::Vec3 axisY(world._m.val[1]);
+    math::Vec3 axisZ(world._m.val[2]);
+    for (u32 i = 0; i < shapes.CountAabbs(); i++) {
+        ShapeCopy shape = GetAabb(shapes, i);
+        if (*shape.m_Mark == 0xff) {
+            CBShapeData::Aabb* aabb = shape.m_Aabb;
+            // FAKE: m_Center is a Float3 in c_b_shape_data.h (wide); main stores the whole vector.
+            *reinterpret_cast<math::Vec3*>(&aabb->m_Center) = reinterpret_cast<const math::Mtx43&>(mtx).Transform(math::Vec3(*reinterpret_cast<const nn::util::Vector3f*>(&aabb->m_Extent)));
+        }
+    }
+    for (u32 i = 0; i < shapes.CountObbs(); i++) {
+        ShapeCopy shape = GetObb(shapes, i);
+        if (*shape.m_Mark == 0xff) {
+            CBShapeData::Obb* obb = shape.m_Obb;
+            obb->m_Translate = math::Vec3(0.0f, 0.0f, 0.0f);
+            float32x4_t row0 = mtx._m.val[0];
+            float32x4_t row1 = mtx._m.val[1];
+            float32x4_t extent = obb->m_Extent._v;
+            float32x4_t sum = vfmaq_laneq_f32(vmulq_laneq_f32(row0, extent, 0), row1, extent, 1);
+            sum = vfmaq_laneq_f32(sum, mtx._m.val[2], extent, 2);
+            math::Vec3 center(vaddq_f32(mtx._m.val[3], sum));
+            obb->m_Axes[0] = axisX;
+            obb->m_Axes[1] = axisY;
+            obb->m_Axes[2] = axisZ;
+            // FAKE: as the AABB centre above.
+            *reinterpret_cast<math::Vec3*>(&obb->m_Center) = center;
+        }
+    }
+}
+
+// Carries the character along with the mesh it stands on: by the mesh's move, or by its matrix when it turned.
+static inline void MoveWithGround(Chr* chr, GroundInfoEx* ground, bool prevResolved) {
+    if (ground->isResolved) {
+        CCollisionSceneWiiU* scene;
+        {
+            std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
+            scene = tree->m_MeshData->m_Scene.get();
+        }
+        u32 part = static_cast<u32>(ground->part);
+        CMeshWiiU* mesh = (part < scene->m_Model.m_MeshCount)
+                              ? &scene->m_Model.m_Meshes[part]
+                              : scene->m_Model.m_ExtraMeshes[part - scene->m_Model.m_MeshCount];
+        math::Vec3 origin(mesh->m_Origin.get_x(), mesh->m_Origin.get_y(), mesh->m_Origin.get_z());
+        bool originChanged = ground->pos.get_x() != origin.get_x() || ground->pos.get_y() != origin.get_y() ||
+                             ground->pos.get_z() != origin.get_z();
+        float32x4x4_t invMatrix = mesh->m_InvMatrix._m;
+        bool transformed = mesh->m_IsTransformed;
+        auto vecNeq = [](float32x4_t a, float32x4_t b) {
+            return a[0] != b[0] || a[1] != b[1] || a[2] != b[2];
+        };
+        bool hasMatrix = ground->hasMatrix;
+        bool mtxChanged = vecNeq(ground->matrix._m.val[0], invMatrix.val[0]) ||
+                          vecNeq(ground->matrix._m.val[1], invMatrix.val[1]) ||
+                          vecNeq(ground->matrix._m.val[2], invMatrix.val[2]) ||
+                          vecNeq(ground->matrix._m.val[3], invMatrix.val[3]);
+        bool moves = originChanged ? !prevResolved : false;
+        bool turned = (hasMatrix | transformed) ? mtxChanged : false;
+    if (turned) {
+            float32x4x4_t relMtx = invMatrix;
+            if (hasMatrix) {
+                nn::util::neon::MatrixTranspose4x3(&relMtx, ground->matrix._m.val[0], ground->matrix._m.val[1],
+                                                   ground->matrix._m.val[2]);
+                if (transformed) {
+                    relMtx = nn::util::neon::MatrixMultiply4x3(relMtx, invMatrix);
+                }
+            }
+            if (!prevResolved) {
+                math::Vec3 pos = chr->m_Position - ground->pos;
+                pos = math::Vec3(nn::util::neon::VectorTransform(pos._v, relMtx));
+                math::Vec3 moved = origin + pos;
+                math::Vec3 delta = moved - chr->m_Position;
+                chr->m_Position = moved;
+                ground->delta = delta;
+            }
+            if (transformed) {
+                ground->hasMatrix = true;
+                ground->matrix._m = invMatrix;
+            } else {
+                ground->hasMatrix = false;
+            }
+        } else if (moves) {
+            math::Vec3 delta = origin - ground->pos;
+            chr->m_Position = delta + chr->m_Position;
+            ground->delta = delta;
+        }
+        if (originChanged) {
+            ground->pos = origin;
+        }
+    } else {
+        ground->part = -1;
+    }
+}
+
+// Sets the bounding sphere of the "mesh" shape from the map mesh's parts, in the space of `mtx`.
+static inline void UpdateMeshSphere(Chr* chr, const nn::util::MatrixRowMajor4x3fType& mtx, bool hidden) {
+    collision::hit::ShapeObj* meshShape2 = reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->FindShape("mesh");
+    if (meshShape2->m_Active && meshShape2->m_ShapeKind == 0) {
+        meshShape2->MarkChanged();
+        if (!hidden && collision::dbg::g_DebugFlag.m_1bc) {
+            math::Vec3 center(0.0f, 0.0f, 0.0f);
+            f32 radius = 0.0f;
+            {
+                std::shared_ptr<collision::mesh::MeshData> mapMesh = chr->m_MapMesh;
+                if (mapMesh != nullptr) {
+                    CCollisionSceneWiiU* scene = mapMesh->m_Scene.get();
+                    radius = (scene->m_Mesh.m_Max - scene->m_Mesh.m_Min).Length() * 0.5f;
+                    center = scene->m_Mesh.m_Origin + scene->m_Mesh.m_WorldCenter;
+                    for (u32 i = 0; i < scene->m_Model.m_MeshCount; i++) {
+                        const CMeshWiiU& sub = scene->m_Model.m_Meshes[i];
+                        f32 subRadius = (sub.m_Max - sub.m_Min).Length() * 0.5f;
+                        math::Vec3 subCenter = sub.m_Origin + sub.m_WorldCenter;
+                        math::Vec3 diff = subCenter - center;
+                        f32 inner = (radius - subRadius) * (radius - subRadius);
+                        f32 distSq = diff.LengthSquared();
+                        if (radius == 0.0f || subRadius == 0.0f || distSq < inner) {
+                            if (!(radius < subRadius)) {
+                                continue;
+                            }
+                        } else {
+                            subRadius = (radius + subRadius + diff.Length()) * 0.5f;
+                            diff.Normalize();
+                            if (distSq == 0.0f) {
+                                diff = math::Vec3(0.0f, 0.0f, 0.0f);
+                            }
+                            subCenter._v = (center + diff * (subRadius - radius))._v;
+                        }
+                        center = subCenter;
+                        radius = subRadius;
+                    }
+                }
+            }
+            collision::SMesh& smesh2 = meshShape2->GetShape<collision::SMesh>();
+            smesh2.m_Radius = radius;
+            math::Mtx43 inverse(MatrixInverse4x3Mesh(mtx._m));
+            math::Vec3 localCenter = inverse.Transform(center);
+            smesh2.m_Center.set_x(localCenter.get_x());
+            smesh2.m_Center.set_y(localCenter.get_y());
+            smesh2.m_Center.set_z(localCenter.get_z());
+
+            if (reinterpret_cast<const u8*>(&collision::dbg::g_DebugFlag)[0x1b7] != 0) {
+                DrawMapMesh(chr);
+            }
+        }
+    }
+}
+
 // Moves the character for the frame (slot; the name chr.h gave it): turns it (applyDir), moves the
 // ride and the attached models, places the hit shape (and the bounding boxes of its collision
 // shape data, CBShapeData's AABBs and OBBs) and runs the sync bones.
-// 0x7100411cd8
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) void Chr::updateMove() {
+// 0x7100411ee8
+void Chr::updateMove() {
     if (m_HitMapDisabled) {
-        if (m_SyncBones != nullptr && collision::dbg::g_DebugFlag.pad_1e1[0] != 0) {
+        if (m_SyncBones != nullptr && collision::dbg::g_DebugFlag.m_1e1 != 0) {
             std::vector<SyncBones::Bone*>& bones = m_SyncBones->m_Bones;
             for (size_t i = 0; i < bones.size(); i++) {
                 if (bones[i]->m_Body != nullptr) {
@@ -3646,63 +3921,19 @@ __attribute__((noinline)) void Chr::updateMove() {
     if (ground != nullptr) {
         bool prevResolved = ground->prevResolved;
         ground->delta = math::Vec3(0.0f, 0.0f, 0.0f);
-        if (ground->isResolved) {
-            CCollisionSceneWiiU* scene;
-            {
-                std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
-                scene = tree->m_MeshData->m_Scene.get();
-            }
-            u32 part = static_cast<u32>(ground->part);
-            CMeshWiiU* mesh = (part < scene->m_Model.m_MeshCount)
-                                  ? &scene->m_Model.m_Meshes[part]
-                                  : scene->m_Model.m_ExtraMeshes[part - scene->m_Model.m_MeshCount];
-            math::Vec3 origin = mesh->m_Origin;
-            bool originChanged = (ground->pos.get_x() != origin.get_x() || ground->pos.get_y() != origin.get_y() ||
-                                  ground->pos.get_z() != origin.get_z());
-            auto vecNeq = [](const math::Vec3& a, const math::Vec3& b) {
-                return a.get_x() != b.get_x() || a.get_y() != b.get_y() || a.get_z() != b.get_z();
-            };
-            bool mtxChanged = (vecNeq(ground->matrix.get_axis_x(), mesh->m_InvMatrix.get_axis_x()) ||
-                               vecNeq(ground->matrix.get_axis_y(), mesh->m_InvMatrix.get_axis_y()) ||
-                               vecNeq(ground->matrix.get_axis_z(), mesh->m_InvMatrix.get_axis_z()) ||
-                               vecNeq(ground->matrix.get_axis_w(), mesh->m_InvMatrix.get_axis_w()));
-            if ((ground->hasMatrix || mesh->m_IsTransformed) && (originChanged || mtxChanged)) {
-                math::Mtx43 relMtx = mesh->m_InvMatrix;
-                if (ground->hasMatrix) {
-                    math::Mtx43 prev = ground->matrix;
-                    prev.Transpose();
-                    relMtx = mesh->m_IsTransformed ? prev * mesh->m_InvMatrix : prev;
-                }
-                if (!prevResolved) {
-                    math::Vec3 local = m_Position - ground->pos;
-                    math::Vec3 newPos = origin + relMtx.Transform(local);
-                    ground->delta = newPos - m_Position;
-                    m_Position = newPos;
-                }
-                if (mesh->m_IsTransformed) {
-                    ground->hasMatrix = true;
-                    ground->matrix = mesh->m_InvMatrix;
-                } else {
-                    ground->hasMatrix = false;
-                }
-            } else if (!prevResolved && originChanged) {
-                math::Vec3 delta = origin - ground->pos;
-                ground->delta = delta;
-                m_Position += delta;
-            }
-            if (originChanged) {
-                ground->pos = origin;
-            }
-        } else {
-            ground->part = -1;
-        }
-        ground->moving = ground->isResolved;
-        ground->wasHasMatrix = ground->prevHasMatrix;
+        MoveWithGround(this, ground, prevResolved);
+        bool resolved = ground->isResolved;
+        // FAKE: a new block (docs/FAKES.md): main schedules these stores apart from the load above.
+        FAKE_NEW_BLOCK();
+        ground->moving = resolved;
+        bool prevHasMatrix = ground->prevHasMatrix;
+        u64 unk88 = ground->unk88;
         ground->isResolved = false;
         ground->prevHasMatrix = false;
         ground->unk98 = 0;
-        ground->unk90 = ground->unk88;
+        ground->wasHasMatrix = prevHasMatrix;
         ground->unk88 = 0;
+        ground->unk90 = unk88;
     }
 
     if (m_HitObject != nullptr) {
@@ -3715,26 +3946,23 @@ __attribute__((noinline)) void Chr::updateMove() {
     }
 
     m_HitResultFlags &= ~0x18001du;
+    *reinterpret_cast<u32*>(reinterpret_cast<u8*>(this) + 0x21c) = 0;
     m_GroundFlags = m_DrawFlags;
     m_DrawFlags = 0;
-    *reinterpret_cast<u32*>(reinterpret_cast<u8*>(this) + 0x21c) = 0;
     m_HitChr.assign(nullptr);
     m_HitChrs.clear();
 
-    collision::object::ObjRoot* hitRoot = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
-    collision::hit::ShapeObj* meshShape = hitRoot->FindShape("mesh");
+    collision::hit::ShapeObj* meshShape = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("mesh");
     bool hidden = false;
     if (meshShape->m_Active && meshShape->m_ShapeKind == 0) {
         meshShape->MarkChanged();
         collision::SMesh& smesh = meshShape->GetShape<collision::SMesh>();
-        smesh.m_Offset = -m_Position;
-        bool active = meshShape->m_Owner != nullptr && meshShape->m_Owner->m_Enabled && meshShape->m_Owner->m_Active &&
-                      meshShape->m_Enabled && meshShape->m_Active;
-        hidden = !active;
+        smesh.m_Offset = math::Vec3(-m_Position.get_x(), -m_Position.get_y(), -m_Position.get_z());
+        hidden = !IsShapeActive(meshShape);
     }
 
     m_ForceDir = false;
-    const bool debugHide = collision::dbg::g_DebugFlag.pad_1e1[1] != 0;
+    const u8 debugHide = collision::dbg::g_DebugFlag.m_1e2;
     if (m_Ridden) {
         cam::Manager* camera = m_ModelLoads.m_Model->m_CamManager;
         applyDir(camera != nullptr && camera->m_ForceUpdatePera, false);
@@ -3743,113 +3971,31 @@ __attribute__((noinline)) void Chr::updateMove() {
     }
 
     // The model's rotation with the character's position.
-    math::Mtx43 mtx(m_ModelLoads.m_Model.get()->getSrt().m_WorldMatrix._m);
-    mtx.SetTranslate(m_Position);
+    nn::util::MatrixRowMajor4x3fType mtx = m_ModelLoads.m_Model.get()->getSrt().m_WorldMatrix;
+    mtx._m.val[3] = m_Position._v;
 
     if (m_SyncBones != nullptr) {
-        hidden = hidden || debugHide;
+        hidden = hidden || (debugHide & 1) != 0;
         if (!hidden && m_Ride != nullptr && m_Ride->chr.get() != nullptr) {
             updateAttached();
         }
         m_SyncBones->updateVisible(reinterpret_cast<const u8*>(this) + 0x97c, hidden);
         m_SyncBones->update(&mtx, (m_AttributeFlags >> 29) & 1, false);
 
-        collision::hit::ShapeObj* meshShape2 = hitRoot->FindShape("mesh");
-        if (meshShape2->m_Active && meshShape2->m_ShapeKind == 0) {
-            meshShape2->MarkChanged();
-            if (!hidden && collision::dbg::g_DebugFlag.m_1bc) {
-                math::Vec3 center(0.0f, 0.0f, 0.0f);
-                f32 radius = 0.0f;
-                {
-                    std::shared_ptr<collision::mesh::MeshData> mapMesh = m_MapMesh;
-                    if (mapMesh != nullptr) {
-                        CCollisionSceneWiiU* scene = mapMesh->m_Scene.get();
-                        radius = (scene->m_Mesh.m_Max - scene->m_Mesh.m_Min).Length() * 0.5f;
-                        center = scene->m_Mesh.m_WorldCenter + scene->m_Mesh.m_Origin;
-                        for (u32 i = 0; i < scene->m_Model.m_MeshCount; i++) {
-                            const CMeshWiiU& sub = scene->m_Model.m_Meshes[i];
-                            f32 subRadius = (sub.m_Max - sub.m_Min).Length() * 0.5f;
-                            math::Vec3 subCenter = sub.m_WorldCenter + sub.m_Origin;
-                            if (radius == 0.0f) {
-                                radius = subRadius;
-                                center = subCenter;
-                            } else if (subRadius != 0.0f) {
-                                math::Vec3 diff = subCenter - center;
-                                f32 dist = diff.Length();
-                                if (dist + subRadius > radius) {
-                                    if (dist + radius <= subRadius) {
-                                        radius = subRadius;
-                                        center = subCenter;
-                                    } else {
-                                        f32 newRadius = (radius + dist + subRadius) * 0.5f;
-                                        center += diff * ((newRadius - radius) / dist);
-                                        radius = newRadius;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                collision::SMesh& smesh2 = meshShape2->GetShape<collision::SMesh>();
-                smesh2.m_Radius = radius;
-                math::Mtx43 inverse = mtx;
-                inverse.Inverse();
-                math::Vec3 localCenter = inverse.Transform(center);
-                smesh2.m_Center.set_x(localCenter.get_x());
-                smesh2.m_Center.set_y(localCenter.get_y());
-                smesh2.m_Center.set_z(localCenter.get_z());
-
-                if (reinterpret_cast<const u8*>(&collision::dbg::g_DebugFlag)[0x1b7] != 0) {
-                    std::minstd_rand rng(std::abs(static_cast<s32>(reinterpret_cast<uintptr_t>(this))));
-                    std::uniform_real_distribution<f32> dist(0.0f, 1.0f);
-                    f32 r = dist(rng);
-                    f32 g = dist(rng);
-                    f32 b = dist(rng);
-                    dbg::g_DrawManager->m_Style->m_Color = math::Vec4(r, g, b, 1.0f);
-                    dbg::g_DrawManager->m_Style->m_Segments = 1;
-                    {
-                        // A debug draw of the map mesh that compiles to nothing; only its copy is left.
-                        std::shared_ptr<collision::mesh::MeshData> drawn = m_MapMesh;
-                    }
-                    dbg::g_DrawManager->m_Style->m_Segments = 3;
-                }
-            }
-        }
+        UpdateMeshSphere(this, mtx, hidden);
     }
 
     {
         std::shared_ptr<collision::mesh::MeshData> mapMesh = m_MapMesh;
         if (mapMesh != nullptr) {
-            CBShapeData& shapes = mapMesh->m_Scene->m_ShapeData;
-            u32 shapeCount = shapes.m_Aabbs.m_Count + shapes.m_Obbs.m_Count + shapes.m_Hulls.m_Count;
-            if (!(reinterpret_cast<Chr*>(fld::g_Manager->m_GmapManager->getGmap()) == this || shapeCount == 0)) {
-                const nn::util::MatrixRowMajor4x3fType& world = m_ModelLoads.m_Model->getSrt().m_WorldMatrix;
-                math::Vec3 axisX(world._m.val[0]);
-                math::Vec3 axisY(world._m.val[1]);
-                math::Vec3 axisZ(world._m.val[2]);
-                for (u32 i = 0; i < shapes.CountAabbs(); i++) {
-                    CBShapeData::Shape shape = static_cast<const CBShapeData::Shape&>(shapes.GetAabb(i));
-                    if (*shape.m_Mark == 0xff) {
-                        CBShapeData::Aabb* aabb = shape.m_Aabb;
-                        // FAKE: m_Center is a Float3 in c_b_shape_data.h (wide); main stores the whole vector.
-                        *reinterpret_cast<math::Vec3*>(&aabb->m_Center) = mtx.Transform(math::Vec3(*reinterpret_cast<const nn::util::Vector3f*>(&aabb->m_Extent)));
-                    }
-                }
-                for (u32 i = 0; i < shapes.CountObbs(); i++) {
-                    CBShapeData::Shape shape = static_cast<const CBShapeData::Shape&>(shapes.GetObb(i));
-                    if (*shape.m_Mark == 0xff) {
-                        CBShapeData::Obb* obb = shape.m_Obb;
-                        obb->m_Translate = math::Vec3(0.0f, 0.0f, 0.0f);
-                        math::Vec3 c = mtx.Transform(math::Vec3(*reinterpret_cast<const nn::util::Vector3f*>(&obb->m_Extent)));
-                        obb->m_Axes[0] = axisX;
-                        obb->m_Axes[1] = axisY;
-                        obb->m_Axes[2] = axisZ;
-                        obb->m_Center = c;
-                    }
-                }
+            CBShapeData& data = mapMesh->m_Scene->m_ShapeData;
+            bool hasShapes = data.m_Aabbs.m_Count + data.m_Obbs.m_Count + data.m_Hulls.m_Count != 0;
+            bool isGmap = reinterpret_cast<Chr*>(fld::g_Manager->m_GmapManager->getGmap()) == this;
+            bool update = isGmap ? false : hasShapes;
+            if (update) {
+                UpdateShapes(mtx, m_ModelLoads.m_Model->getSrt().m_WorldMatrix, mapMesh->m_Scene->m_ShapeData);
             }
         }
-
     }
 
     m_HitFootMaterials[1] = 0;

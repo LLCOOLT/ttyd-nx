@@ -1244,63 +1244,52 @@ void BGM::PrepareReplace(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, 
 
 // 0x7100070d14
 bool BGM::Play(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_time, s32 resume) {
-    if (m_Stack.size() == 0) {
-        PrepareNew(list, fade, dly, vol, skip_time, -1);
-    } else {
+    if (m_Stack.size() != 0) {
         Entry& entry = m_Stack.back();
         if (entry.m_IsTimer) {
             return false;
         }
-        // FAKE: see docs/FAKES.md (BGM::Play).
-        if (__builtin_expect_with_probability(entry.m_IsMutedForFF || entry.m_IsMuted || entry.m_IsPaused ||
-                                                  entry.m_IsPaused2,
-                                              0, 0.6)) {
-            if (!resume) {
-                // Other music goes over the muted one.
-                u32 i;
-                for (i = 0; i != list.m_Count; i++) {
+        // FAKE: keeps the hoisted (resume & 1) ? 2000.0f : 0.0f select alive for ResumeMuteForFF.
+        f32 rf = static_cast<f32>(static_cast<bool>(resume & 1)) * 2000.0f;
+        FAKE_VALUE_FP(rf);
+        if (entry.m_IsMutedForFF || entry.m_IsMuted || entry.m_IsPaused || entry.m_IsPaused2) {
+            // FAKE: places the count-up !resume loop right after ResumePause2 (matching main).
+            if (__builtin_expect_with_probability(!(resume & 1), 0, 0.6)) {
+                for (u32 i = 0; i != list.m_Count; i++) {
                     if (strcmp(entry.m_Channels[i].m_FlagName, list.m_Names[i]) != 0) {
-                        break;
-                    }
-                }
-                if (i == list.m_Count) {
-                    return true;
-                }
-                PrepareNew(list, fade, dly, vol, skip_time, -1);
-            } else {
-                if (entry.m_IsMutedForFF) {
-                    ResumeMuteForFF(2000.0f);
-                }
-                if (entry.m_IsMuted) {
-                    ResumeMute(2000.0f);
-                }
-                // The second pause flag is read before the first is resumed (ResumePause leaves it).
-                bool paused2 = entry.m_IsPaused2;
-                if (entry.m_IsPaused) {
-                    ResumePause(2000.0f);
-                }
-                if (paused2) {
-                    ResumePause2(2000.0f);
-                }
-            }
-        } else {
-            // The same first name replaces the other channels; another one replaces the music.
-            bool same_first = false;
-            for (u32 i = 0; i < list.m_Count; i++) {
-                if (strcmp(entry.m_Channels[i].m_FlagName, list.m_Names[i]) != 0) {
-                    if (same_first) {
-                        PrepareReplace(list, fade, dly, vol, skip_time, -1);
-                    } else {
-                        Stop(500.0f, false);
                         PrepareNew(list, fade, dly, vol, skip_time, -1);
+                        goto start;
                     }
-                    m_Stack.back().m_StartOnPrepared = true;
-                    return false;
                 }
+                return true;
+            }
+            if (entry.m_IsMutedForFF) {
+                ResumeMuteForFF(rf);
+            }
+            if (entry.m_IsMuted) {
+                ResumeMute(2000.0f);
+            }
+            if (entry.m_IsPaused) {
+                ResumePause(2000.0f);
+            }
+            if (entry.m_IsPaused2) {
+                ResumePause2(2000.0f);
+            }
+            goto start;
+        }
+        bool same_first = false;
+        u32 i = 0;
+        for (; i < list.m_Count; i++) {
+            if (i == 1) {
                 same_first = true;
             }
-            for (u32 i = list.m_Count; i < CHANNEL_COUNT; i++) {
-                Channel& channel = entry.m_Channels[i];
+            if (strcmp(entry.m_Channels[i].m_FlagName, list.m_Names[i]) != 0) {
+                break;
+            }
+        }
+        if (i == list.m_Count) {
+            for (u32 j = list.m_Count; j < CHANNEL_COUNT; j++) {
+                Channel& channel = entry.m_Channels[j];
                 Voice* voice = channel.m_Voice.Get<Voice>();
                 if (voice != nullptr) {
                     voice->Stop(Fade(500), false);
@@ -1309,7 +1298,17 @@ bool BGM::Play(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_t
             }
             return true;
         }
+        if (same_first) {
+            PrepareReplace(list, fade, dly, vol, skip_time, -1);
+        } else {
+            Stop(500.0f, false);
+            PrepareNew(list, fade, dly, vol, skip_time, -1);
+        }
+        m_Stack.back().m_StartOnPrepared = true;
+        return false;
     }
+    PrepareNew(list, fade, dly, vol, skip_time, -1);
+start:
     m_Stack.back().m_StartOnPrepared = true;
     return false;
 }

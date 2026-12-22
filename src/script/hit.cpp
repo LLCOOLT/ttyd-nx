@@ -715,7 +715,7 @@ static bool SearchSafetyZone(const math::Vec3& base_pos, f32 length) {
     math::Vec3 size = style->m_HitSize;
     f32 height = size.get_y() * 2.0f + style->m_HitOffsetY;
     u64 mask = mario->getCollisionMask();
-    return g_CollisionScene->searchSafetyZone(safetyPos, base_pos, mario->getDirVec(), size.get_x(), height, length,
+    return g_CollisionScene->searchSafetyZone(safetyPos, base_pos, size.get_x(), height, length, mario->getDirVec(),
                                               mask, 0) != 0;
 }
 

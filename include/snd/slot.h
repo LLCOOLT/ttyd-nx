@@ -135,7 +135,7 @@ public:
     Voice* FindVoice(const char* name);
     // Stops (over `fade`) or kills the voices (of `actor`) (0x710004f4d4-0x710004f7cc).
     void StopAllFrom(const Fade& fade, Actor* actor);
-    void StopAll(const Fade& fade);
+    void StopAll(Fade fade);
     void KillAllFrom(Actor* actor);
     void KillAll();
 

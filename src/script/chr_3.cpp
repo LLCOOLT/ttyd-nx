@@ -2438,6 +2438,16 @@ HIDDEN void JumpSubLanding(ChrHandle handle) {
 // 0x710059a180
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
+static inline math::Vec3 GetPosition(const Chr* chr) {
+    math::Vec3 pos;
+    pos = chr->m_Position;
+    return pos;
+}
+
+static inline void SetPosition(Chr* chr, const math::Vec3& pos) {
+    chr->m_Position = pos;
+}
+
 __attribute__((noinline)) HIDDEN void _FlyPos(const ChrHandle& handle, const math::Vec3& tpos, f32 spd, f32 ms, bool fixedDir, f32 mode,
                     f32 slide, s32 type, bool syncAnime) {
     Chr* chr = handle.get();
@@ -2467,64 +2477,70 @@ __attribute__((noinline)) HIDDEN void _FlyPos(const ChrHandle& handle, const mat
         }
         fly.elapsed = 0.0f;
     }
-    math::Vec3 pos = chr->m_Position;
+    math::Vec3 pos = GetPosition(chr);
+    f32 posX = pos.get_x();
+    f32 posY = pos.get_y();
+    f32 posZ = pos.get_z();
     f32 dir = as::Context::current()->m_NativeWork.getFloat();
-    const char* anime = chr->m_MoveSpeed < chr->m_RunSpeed ? "歩き" : "走り";
-    if (chr->m_ModelLoads.hasAnime(anime, chr->m_ModelLoads.m_ModelStyle, true)) {
-        chr->changeAnime(anime, 0, 0.0f, false, false);
+    f32 moveSpeed = chr->m_MoveSpeed;
+    if (!(chr->m_RunSpeed <= moveSpeed)) {
+        if (chr->m_ModelLoads.hasAnime("歩き", chr->m_ModelLoads.m_ModelStyle, true)) {
+            chr->changeAnime("歩き", 0, 0.0f, false, false);
+        }
+    } else {
+        if (chr->m_ModelLoads.hasAnime("走り", chr->m_ModelLoads.m_ModelStyle, true)) {
+            chr->changeAnime("走り", 0, 0.0f, false, false);
+        }
     }
     f32 frames = chr->m_Owner->m_Clock->m_Frames;
     f32 toRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;
-    f32 cosDir = nn::util::CosEst(dir * toRad);
-    f32 cosSide = nn::util::CosEst((dir + 90.0f) * toRad);
-    f32 prevX = pos.get_x();
-    f32 prevY = pos.get_y();
-    f32 prevZ = pos.get_z();
-    f32 newX = prevX;
-    f32 newY = prevY;
-    f32 newZ = prevZ;
     while (frames > 0.0f) {
+        math::Vec3 prev(posX, posY, posZ);
         f32 step = std::fmin(frames, 1.0f);
         fly.elapsed = fly.elapsed + step;
         f32 x = ::intplGetValue(type, fly.start.get_x(), tpos.get_x(), fly.elapsed, fly.duration);
         f32 y = ::intplGetValue(type, fly.start.get_y(), tpos.get_y(), fly.elapsed, fly.duration);
         f32 z = ::intplGetValue(type, fly.start.get_z(), tpos.get_z(), fly.elapsed, fly.duration);
         if (fly.elapsed >= fly.duration) {
-            chr->m_Position = math::Vec3(x, y, z);
+            SetPosition(chr, math::Vec3(x, y, z));
             bool quickNext = as::Context::current()->m_NativeWork2.refBool();
-            as::Context::current()->end(quickNext ? as::NATIVE_DONE : as::NATIVE_SUSPEND);
+            as::Context* context = as::Context::current();
+            if (!quickNext) {
+                context->end(as::NATIVE_SUSPEND);
+            } else {
+                context->done();
+            }
             return;
         }
-        f32 swing = nn::util::SinEst(toRad * (fly.elapsed / fly.duration * 180.0f));
+        f32 angle = fly.elapsed / fly.duration * 180.0f;
+        f32 swing = nn::util::SinEst(toRad * angle);
         frames -= step;
         f32 lift = 0.0f;
         if (mode != 0.0f) {
-            lift = swing * mode;
+            if (mode < 0.0f) {
+                lift = swing * mode;
+            } else if (mode > 0.0f) {
+                lift = swing * mode;
+            }
         }
-        f32 side = 0.0f;
-        if (slide != 0.0f) {
-            side = swing * slide;
-        }
-        newY = y + lift;
-        newX = x + cosDir * side;
-        newZ = z - cosSide * side;
+        f32 side = slide == 0.0f ? 0.0f : swing * slide;
+        f32 cosDir = nn::util::CosEst(dir * toRad);
+        f32 cosSide = nn::util::CosEst((dir + 90.0f) * toRad);
+        posX = x + cosDir * side;
+        posY = y + lift;
+        posZ = z - cosSide * side;
         fly.prevDelta = fly.delta;
-        fly.delta = math::Vec3(newX - prevX, newY - prevY, newZ - prevZ);
-        prevX = newX;
-        prevY = newY;
-        prevZ = newZ;
+        fly.delta = math::Vec3(posX, posY, posZ) - prev;
     }
+    math::Vec3 to(posX, posY, posZ);
     math::Vec3 from = chr->m_Position;
-    math::Vec3 to(newX, newY, newZ);
-    f32 heading = math::AngleABf(from, to);
-    if (math::Vec3Static::XZ_Distance(from, to) < 0.1f) {
-        heading = chr->m_Dir;
-    }
+    f32 angle = math::AngleABf(from, to);
+    f32 heading = math::Vec3Static::XZ_Distance(from, to) >= 0.1f ? angle : chr->m_Dir;
     fly.dir = heading;
     if (!fixedDir) {
         chr->m_Dir = heading;
     }
-    chr->m_Position = to;
+    SetPosition(chr, to);
     as::Context::current()->wait();
 }
 

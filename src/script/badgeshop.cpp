@@ -377,8 +377,8 @@ extern __attribute__((visibility("hidden"))) bool g_CounterReady;
 // Opens a window of `desc` in the first free counter entry: its index.
 static s32 OpenWindow(const ui::hud::CounterDesc* desc) {
     // FAKE: the flag read as a byte compared with 1 (main's cmp #1), as OpenCounter (docs/FAKES.md).
-    s32 count = *reinterpret_cast<const u8*>(&ui::hud::g_CounterReady) == 1 ? ui::hud::COUNTER_ENTRY_COUNT : 0;
     ui::hud::CounterEntry* entry = ui::hud::g_CounterEntries;
+    s32 count = *reinterpret_cast<const u8*>(&ui::hud::g_CounterReady) == 1 ? ui::hud::COUNTER_ENTRY_COUNT : 0;
     s32 index = 0;
     // FAKE: loop pragma (docs/FAKES.md): main keeps this search a loop unrolled twice; clang would
     // unroll it fully and then keep the caller's loop over the windows rolled.
@@ -575,12 +575,15 @@ static void Setup() {
                 // Main stores `gmap` in the first field of SetupParam (unmapped: pad_0; the
                 // header change is queued).
                 std::memcpy(param.pad_0, &gmap, sizeof(gmap));
+                param.entryKind = 1;
                 param.name = name;
                 param.itemId = data->id;
                 param.pos = math::Vec3(world.val[3]);
-                param.entryKind = 1;
                 param.noTypeSetup = true;
                 wld::fld::item::Item* item = wld::fld::g_Manager->m_ItemManager->entry(&param).get();
+                // FAKE: main keeps get()'s null paths; without the barrier the first store through the
+                // item drops them (docs/FAKES.md).
+                FAKE_BARRIER();
                 item->m_GetEventType = 2;
                 item->m_StateManager->change(static_cast<wld::fld::item::ItemStateId>(8));
                 item->m_StatusFlags &= ~0x10000;
@@ -588,13 +591,15 @@ static void Setup() {
                 item->show();
                 item->setCheckToHitMap(false);
 
-                math::Vec3 size = badgeshop::s_BalloonSize;
-                math::Vec3 offset = badgeshop::s_BalloonOffset;
-                char balloon[0x20];
-                std::sprintf(balloon, "BB_badgeshp%d", i);
-                math::Mtx43 mtx(world);
-                wld::fld::g_Manager->m_ColManager->addBoundingBox(balloon, mtx.Transform(offset), size, mtx, "",
-                                                                  "");
+                {
+                    math::Vec3 size = badgeshop::s_BalloonSize;
+                    math::Vec3 offset = badgeshop::s_BalloonOffset;
+                    char balloon[0x20];
+                    std::sprintf(balloon, "BB_badgeshp%d", i);
+                    math::Mtx43 mtx(world);
+                    wld::fld::g_Manager->m_ColManager->addBoundingBox(balloon, mtx.Transform(offset), size,
+                                                                      math::Mtx43(mtx), "", "");
+                }
 
                 s_Work.soldOut[i] = 0;
                 std::string flag = std::move(std::to_string(i).insert(0, "GSWF_EVT_BADGESHOP_SOLDOUT_"));
@@ -630,14 +635,10 @@ static void Setup() {
         root = root->m_Next;
     }
     std::vector<gfx::Renderer::Entry>& scenes = gfx::g_Manager->m_Renderer->m_Entries;
+    std::vector<gfx::Renderer::Entry>::iterator it = std::find_if(scenes.begin(), scenes.end(), IsNamed{"fldScene2d"});
     gfx::SceneObj* scene = nullptr;
-    for (std::vector<gfx::Renderer::Entry>::iterator it = scenes.begin(); it != scenes.end(); ++it) {
-        if (std::strcmp(it->m_Name, "fldScene2d") == 0) {
-            if (it->m_Obj != nullptr) {
-                scene = dynamic_cast<gfx::SceneObj*>(it->m_Obj.get());
-            }
-            break;
-        }
+    if (it != scenes.end() && it->m_Obj != nullptr) {
+        scene = dynamic_cast<gfx::SceneObj*>(it->m_Obj.get());
     }
     layer->setup("Shop_Normal", root, scene);
     layer->setOnLoaded([layer]() {

@@ -5,6 +5,7 @@
 #include <cstring>
 #include <random>
 
+#include "fake.h"
 #include "math/matrix.h"
 #include "math/random.h"
 #include "pouch/pouch.h"
@@ -79,12 +80,12 @@ static bool InArea(const math::Vec3& pos, const math::Vec3& min, const math::Vec
 
 // 0x710045bb50
 void Separate() {
-    // The two boxes the NPCs are kept in: muj_00's deck, or the other map's.
+    // The two boxes the NPCs are kept in: muj_00's, or the other map's deck (the declaration order gives main's registers).
     bool muj00 = strcmp(pouch::g_PouchData->mapName.c_str(), "muj_00") == 0;
-    const math::Vec3 areaMin0 = muj00 ? math::Vec3(22.0f, 0.0f, -14.2f) : math::Vec3(-30.5f, 0.0f, -54.0f);
-    const math::Vec3 areaMax0 = muj00 ? math::Vec3(29.1f, 0.0f, -2.7f) : math::Vec3(-2.5f, 0.0f, -34.2f);
-    const math::Vec3 areaMin1 = muj00 ? math::Vec3(22.5f, 0.0f, -11.2f) : math::Vec3(-27.5f, 0.0f, -54.0f);
-    const math::Vec3 areaMax1 = muj00 ? math::Vec3(43.5f, 0.0f, -2.7f) : math::Vec3(-2.5f, 0.0f, -30.0f);
+    const math::Vec3 areaMin1 = muj00 ? math::Vec3(-27.5f, 0.0f, -54.0f) : math::Vec3(22.5f, 0.0f, -11.2f);
+    const math::Vec3 areaMax0 = muj00 ? math::Vec3(-2.5f, 0.0f, -34.2f) : math::Vec3(29.1f, 0.0f, -2.7f);
+    const math::Vec3 areaMax1 = muj00 ? math::Vec3(-2.5f, 0.0f, -30.0f) : math::Vec3(43.5f, 0.0f, -2.7f);
+    const math::Vec3 areaMin0 = muj00 ? math::Vec3(-30.5f, 0.0f, -54.0f) : math::Vec3(22.0f, 0.0f, -14.2f);
 
     // Each pair closer than the first's width pushes apart; one just in front steps back.
     for (NanNpc* npc = g_Work.table; npc < g_Work.table + g_Work.tableSize; npc++) {
@@ -95,21 +96,26 @@ void Separate() {
                            ? 0.1f
                            : math::Vec3Static::Distance(math::Vec3Static::Zero(), npc->velocity) * 0.44f;
         for (NanNpc* other = g_Work.table; other < g_Work.table + g_Work.tableSize; other++) {
-            if (!(other->flags & NFLAG_SEPARATE) || other == npc) {
-                continue;
-            }
-            math::Vec3 diff = npc->pos - other->pos;
-            f32 dist = diff.XZ().Length();
-            if (dist <= npc->width) {
-                math::Vec3 push = GroundDir(diff) * strength;
-                npc->velocity += push;
-                other->velocity -= push;
-            }
-            if (dist <= 3.0f) {
-                f32 dz = other->pos.get_z() - npc->pos.get_z();
-                if (dz >= 0.0f && dz < 0.1f) {
-                    npc->pos.set_z(npc->pos.get_z() - 0.01f);
+            if ((other->flags & NFLAG_SEPARATE) && other != npc) {
+                math::Vec3 diff = npc->pos - other->pos;
+                f32 dist = diff.XZ().Length();
+                if (dist <= npc->width) {
+                    math::Vec3 dir;
+                    dir = GroundDir(diff);
+                    math::Vec3 push;
+                    push = dir * strength;
+                    npc->velocity = npc->velocity + push;
+                    other->velocity = other->velocity - push;
                 }
+                if (dist <= 3.0f) {
+                    f32 dz = other->pos.get_z() - npc->pos.get_z();
+                    if (dz >= 0.0f && dz < 0.1f) {
+                        npc->pos.set_z(npc->pos.get_z() - 0.01f);
+                    }
+                }
+                // FAKE: keeps the end of this block apart from the loop's step, where SimplifyCFG merges them. GVN can
+                // then load the table and its size once more here and carry them over the skipped NPCs, as main does.
+                FAKE_BARRIER();
             }
         }
     }
@@ -124,13 +130,21 @@ void Separate() {
         back.set_y(0.0f);
         if (math::Vec3Static::Distance(math::Vec3Static::Zero(), back) > npc->width * 0.8f) {
             back.Normalize();
-            npc->velocity += back * 0.1f;
+            math::Vec3 dir;
+            dir = back;
+            math::Vec3 push;
+            push = dir * 0.1f;
+            npc->velocity = npc->velocity + push;
         }
         for (s32 i = 0; i < 50; i++) {
             if (InArea(npc->pos, areaMin0, areaMax0) || InArea(npc->pos, areaMin1, areaMax1)) {
                 break;
             }
-            npc->pos += GroundDir(npc->prevPos - npc->pos) * 0.075f;
+            math::Vec3 dir;
+            dir = GroundDir(npc->prevPos - npc->pos);
+            math::Vec3 step;
+            step = dir * 0.075f;
+            npc->pos = npc->pos + step;
         }
     }
 
@@ -141,10 +155,12 @@ void Separate() {
         }
         math::Vec3 velocity = npc->velocity;
         velocity.set_y(0.0f);
-        npc->pos += velocity;
-        f32 speed = math::Vec3Static::Distance(math::Vec3Static::Zero(), velocity);
+        f32 speed = math::Vec3Static::Distance(math::Vec3Static::Zero(), velocity) * 0.6f;
+        npc->pos = npc->pos + velocity;
         velocity.Normalize();
-        npc->velocity = velocity * (speed * 0.6f);
+        math::Vec3 dir;
+        dir = velocity;
+        npc->velocity = dir * speed;
     }
 }
 

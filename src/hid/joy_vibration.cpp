@@ -104,6 +104,21 @@ void JoyVibration::setStrength(s32 level) {
     m_Right.m_Connection.SetModulation(m_Modulation);
 }
 
+// Not in main as a function of its own (inlined in ui::hud::winSettingVibeMain).
+// FAKE: setStrength with the gain's address formed before the vibration is read (docs/FAKES.md).
+void JoyVibration::setStrengthIndex(JoyVibration* const& vibration, s32 index) {
+    const f32* gain = &STRENGTH_GAINS[index];
+    JoyVibration* self = vibration;
+    const f32* high = index >= 0 && index < 4 ? gain : &self->m_Modulation.gainHigh;
+    const f32* low = index >= 0 && index < 4 ? gain : &self->m_Modulation.gainLow;
+    f32 gainLow = *low;
+    f32 gainHigh = *high;
+    self->m_Modulation.gainLow = gainLow;
+    self->m_Modulation.gainHigh = gainHigh;
+    self->m_Left.m_Connection.SetModulation(self->m_Modulation);
+    self->m_Right.m_Connection.SetModulation(self->m_Modulation);
+}
+
 // 0x7100277178
 void JoyVibration::initialize() {
     s_ThreadStack.reset(static_cast<u8*>(mem::g_Manager->Alloc(THREAD_STACK_SIZE, 0x1000, 0)));

@@ -160,26 +160,24 @@ __attribute__((always_inline)) inline float CosEst(float radian) {
     return sign * y;
 }
 
-// Each step's product unnamed, the first coefficient read before the second (as SinEst/CosEst),
-// and the sine finished before the cosine: with -g that is main's register choice
-// (math::Mtx44::PerspectiveFieldOfViewRightHanded, TanDeg, TanRad).
+// Each polynomial one expression after its first coefficient, and the sine finished before the
+// cosine: with -g that is main's register choice (math::Mtx44::PerspectiveFieldOfViewRightHanded,
+// TanDeg, TanRad, gfx::cam::View::getExtLookAt).
 inline void SinCosEst(float* pOutSin, float* pOutCos, float radian) {
     float sign;
     float x = detail::ReduceRadian(&sign, radian);
     float x2 = x * x;
     float s = detail::SinCoefficients[0];
-    s = detail::SinCoefficients[1] - s * x2;
-    s = x2 * s - detail::SinCoefficients[2];
-    s = detail::SinCoefficients[3] + x2 * s;
-    s = x2 * s - detail::SinCoefficients[4];
-    s = x2 * s + 1.0f;
+    s = x2 * (x2 * (x2 * (x2 * (detail::SinCoefficients[1] - s * x2) - detail::SinCoefficients[2]) +
+                    detail::SinCoefficients[3]) -
+              detail::SinCoefficients[4]) +
+        1.0f;
     s = x * s;
     float c = detail::CosCoefficients[0];
-    c = detail::CosCoefficients[1] - c * x2;
-    c = x2 * c - detail::CosCoefficients[2];
-    c = detail::CosCoefficients[3] + x2 * c;
-    c = x2 * c - detail::CosCoefficients[4];
-    c = x2 * c + 1.0f;
+    c = x2 * (x2 * (x2 * (x2 * (detail::CosCoefficients[1] - c * x2) - detail::CosCoefficients[2]) +
+                    detail::CosCoefficients[3]) -
+              detail::CosCoefficients[4]) +
+        1.0f;
     c = sign * c;
     *pOutSin = s;
     *pOutCos = c;

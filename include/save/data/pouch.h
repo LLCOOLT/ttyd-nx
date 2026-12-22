@@ -42,7 +42,10 @@ public:
     void revertTemp();
     // Takes the slot from the base path's "_<digit>" suffix (0x71009f87ec).
     void initSlot();
-    // Reads slot m_Slot's file into m_Buffer (0x71009f8938).
+    // Reads slot `slot`'s file (SLOT_CURRENT: m_Slot, which `slot` becomes otherwise) into m_Buffer
+    // on the save thread (name invented; inlined into its callers, the function itself is not in
+    // main); readTask does it (0x71009f8938).
+    const char* read(s32 slot, const char* path);
     void readTask();
     // Deletes slot `slot`'s file and its backups `path` names (null: the base path), on the
     // save thread (0x71009f960c); removeTask does it (0x71009f96d4).

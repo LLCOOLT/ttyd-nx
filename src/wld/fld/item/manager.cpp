@@ -60,13 +60,6 @@ Manager::~Manager() {
     m_ItemAlloc.Finalize();
 }
 
-// The item type (the index of Manager::getAction) of each item kind, from ITEM_KIND_KEY_NORMAL
-// on (0x7100d2b4ec).
-extern const s32 s_KindTypes[20] = {
-    4, 4, 4, 4, 3, 3, 3, 3, 3, 3,
-    3, 6, 5, 5, 5, 5, 5, 5, 1, 2,
-};
-
 // The size of the item pool's slots.
 const size_t ITEM_SLOT_SIZE = 0x1090;
 
@@ -232,6 +225,8 @@ void Manager::drawDebugName() {
 // 0x7100559200
 s32 GetCollectState(const ItemData* data) {
     switch (data->kind) {
+    case ITEM_KIND_IMMEDIATELY:
+        return 1;
     case ITEM_KIND_KEY_NORMAL:
     case ITEM_KIND_KEY_KEY:
     case ITEM_KIND_KEY_STAGE:
@@ -254,8 +249,6 @@ s32 GetCollectState(const ItemData* data) {
     case ITEM_KIND_BADGE_STATUS:
     case ITEM_KIND_BADGE_OTHER:
         return 5;
-    case ITEM_KIND_IMMEDIATELY:
-        return 1;
     case 20:
         return 2;
     default:

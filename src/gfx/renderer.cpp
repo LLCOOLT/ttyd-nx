@@ -143,10 +143,11 @@ void CopyName(char (&value)[N], const char* name) {
     value[N - 1] = '\0';
 }
 
-// Reads or writes the fixed-size string `value` of `size` bytes as `name` (inlined into
-// loadRenderParams for each string member). A missing name reads as empty.
-__attribute__((always_inline)) inline void ExchangeString(ParamArchive& archive, const char* name, char* value,
-                                                          size_t size) {
+// Reads or writes the fixed-size string `value` as `name` (inlined into loadRenderParams for each
+// string member). A missing name reads as empty.
+template <size_t size>
+__attribute__((always_inline)) inline void ExchangeString(ParamArchive& archive, const char* name,
+                                                          char (&value)[size]) {
     if (fs::ArchiveProperties::Property* property = archive.m_Property) {
         fs::ArchiveProperties::Value* entry = property->get(name, true, false);
         if (!archive.m_IsReading) {
@@ -166,15 +167,34 @@ __attribute__((always_inline)) inline void ExchangeString(ParamArchive& archive,
         ParamTable::StringEntry* entry = table->findString(table->getHash(name));
         if (entry != nullptr) {
             strncpy(value, entry->m_Value, size);
-            value[size - 1] = '\0';
         } else {
             memset(value, 0, size);
+        }
+        value[size - 1] = '\0';
+    }
+}
+
+// FAKE: ParamArchive::popPrefix with plain loads (invented helper): main skips the pop's tests where the string exchange before it
+// has just read the property and the table as null.
+inline void PopLastPrefix(ParamArchive& archive) {
+    if (fs::ArchiveProperties::Property* property = archive.m_Property) {
+        std::string& prefix = property->m_Prefix;
+        size_t pos = prefix.find_last_of("/", prefix.size() - 2);
+        if (pos != std::string::npos) {
+            prefix.erase(pos + 1);
+        }
+    } else if (ParamTable* table = archive.m_Table) {
+        std::string& prefix = table->m_Prefix;
+        size_t pos = prefix.find_last_of("/", prefix.size() - 2);
+        if (pos != std::string::npos) {
+            prefix.erase(pos + 1);
         }
     }
 }
 
-// The members of one category, as loadRenderParams exchanges them (inlined).
-void ExchangeRenderParams(ParamArchive& archive, RenderParamsEntry& params) {
+// The members of one category, as loadRenderParams exchanges them (inlined). Writing skips the
+// groups the renderer or the category has turned off.
+void ExchangeRenderParams(ParamArchive& archive, RenderParamsEntry& params, const Renderer& renderer) {
     archive.exchange("globalLightAzimuth", &params.m_GlobalLightAzimuth, params.m_GlobalLightAzimuth);
     archive.exchange("globalLightAltitude", &params.m_GlobalLightAltitude, params.m_GlobalLightAltitude);
     archive.exchange("indirectIntensity", &params.m_IndirectIntensity, params.m_IndirectIntensity);
@@ -193,18 +213,18 @@ void ExchangeRenderParams(ParamArchive& archive, RenderParamsEntry& params) {
     archive.exchange("globalExposureBias", &params.m_GlobalExposureBias, params.m_GlobalExposureBias);
     archive.exchange("distortionAmplitude", &params.m_DistortionAmplitude, params.m_DistortionAmplitude);
     archive.exchange("aoMixAlbedo", &params.m_AoMixAlbedo, params.m_AoMixAlbedo);
-    archive.exchange("expFog_distFogStart", &params.m_ExpFogDistFogStart, params.m_ExpFogDistFogStart);
-    archive.exchange("expFog_distFogEnd", &params.m_ExpFogDistFogEnd, params.m_ExpFogDistFogEnd);
-    archive.exchange("expFog_distFogExp1", &params.m_ExpFogDistFogExp1, params.m_ExpFogDistFogExp1);
-    archive.exchange("expFog_heightFogStart", &params.m_ExpFogHeightFogStart, params.m_ExpFogHeightFogStart);
-    archive.exchange("expFog_heightFogEnd", &params.m_ExpFogHeightFogEnd, params.m_ExpFogHeightFogEnd);
-    archive.exchange("expFog_heightFogExp1", &params.m_ExpFogHeightFogExp1, params.m_ExpFogHeightFogExp1);
-    archive.exchange("expFog_intensity", &params.m_ExpFogIntensity, params.m_ExpFogIntensity);
-    archive.exchange("expFog_color", &params.m_ExpFogColor, params.m_ExpFogColor);
     if (archive.m_IsReading) {
         params.m_ExpFogVisible = false;
     }
     if (archive.m_IsReading || params.m_ExpFogVisible) {
+        archive.exchange("expFog_distFogStart", &params.m_ExpFogDistFogStart, params.m_ExpFogDistFogStart);
+        archive.exchange("expFog_distFogEnd", &params.m_ExpFogDistFogEnd, params.m_ExpFogDistFogEnd);
+        archive.exchange("expFog_distFogExp1", &params.m_ExpFogDistFogExp1, params.m_ExpFogDistFogExp1);
+        archive.exchange("expFog_heightFogStart", &params.m_ExpFogHeightFogStart, params.m_ExpFogHeightFogStart);
+        archive.exchange("expFog_heightFogEnd", &params.m_ExpFogHeightFogEnd, params.m_ExpFogHeightFogEnd);
+        archive.exchange("expFog_heightFogExp1", &params.m_ExpFogHeightFogExp1, params.m_ExpFogHeightFogExp1);
+        archive.exchange("expFog_intensity", &params.m_ExpFogIntensity, params.m_ExpFogIntensity);
+        archive.exchange("expFog_color", &params.m_ExpFogColor, params.m_ExpFogColor);
         archive.exchange("expFog_visible", &params.m_ExpFogVisible, params.m_ExpFogVisible);
     }
     archive.exchange("bakeSunIntensityMultiplier", &params.m_BakeSunIntensityMultiplier, params.m_BakeSunIntensityMultiplier);
@@ -226,20 +246,24 @@ void ExchangeRenderParams(ParamArchive& archive, RenderParamsEntry& params) {
     archive.exchange("iblRotateV", &params.m_IblRotateV, params.m_IblRotateV);
     archive.exchange("iblRotateH_metal", &params.m_IblRotateHMetal, params.m_IblRotateHMetal);
     archive.exchange("iblRotateV_metal", &params.m_IblRotateVMetal, params.m_IblRotateVMetal);
-    archive.exchange("peraIndirectScale", &params.m_PeraIndirectScale, params.m_PeraIndirectScale);
-    archive.exchange("peraCharaProbeShadowIntensity", &params.m_PeraCharaProbeShadowIntensity, params.m_PeraCharaProbeShadowIntensity);
-    archive.exchange("peraEmission", &params.m_PeraEmission, params.m_PeraEmission);
-    archive.exchange("peraIsHalfLambert", &params.m_PeraIsHalfLambert, params.m_PeraIsHalfLambert);
-    archive.exchange("peraLightingRatio", &params.m_PeraLightingRatio, params.m_PeraLightingRatio);
-    archive.exchange("peraCharaDirectScale", &params.m_PeraCharaDirectScale, params.m_PeraCharaDirectScale);
-    archive.exchange("item_nonMetalBeautyLightingRatio", &params.m_ItemNonMetalBeautyLightingRatio, params.m_ItemNonMetalBeautyLightingRatio);
-    archive.exchange("item_nonMetalExposureOnUnlit", &params.m_ItemNonMetalExposureOnUnlit, params.m_ItemNonMetalExposureOnUnlit);
-    archive.exchange("item_metalIBLToGray", &params.m_ItemMetalIBLToGray, params.m_ItemMetalIBLToGray);
-    archive.exchange("item_metalIBLIntensity", &params.m_ItemMetalIBLIntensity, params.m_ItemMetalIBLIntensity);
-    archive.exchange("item_coatIBLToGray", &params.m_ItemCoatIBLToGray, params.m_ItemCoatIBLToGray);
-    archive.exchange("item_coatIBLIntensity", &params.m_ItemCoatIBLIntensity, params.m_ItemCoatIBLIntensity);
-    archive.exchange("item_starstoneIBLIntensity", &params.m_ItemStarstoneIBLIntensity, params.m_ItemStarstoneIBLIntensity);
-    archive.exchange("item_reduceSceneEV", &params.m_ItemReduceSceneEV, params.m_ItemReduceSceneEV);
+    if (renderer.m_PeraCharaUseSubSetting || archive.m_IsReading) {
+        archive.exchange("peraIndirectScale", &params.m_PeraIndirectScale, params.m_PeraIndirectScale);
+        archive.exchange("peraCharaProbeShadowIntensity", &params.m_PeraCharaProbeShadowIntensity, params.m_PeraCharaProbeShadowIntensity);
+        archive.exchange("peraEmission", &params.m_PeraEmission, params.m_PeraEmission);
+        archive.exchange("peraIsHalfLambert", &params.m_PeraIsHalfLambert, params.m_PeraIsHalfLambert);
+        archive.exchange("peraLightingRatio", &params.m_PeraLightingRatio, params.m_PeraLightingRatio);
+        archive.exchange("peraCharaDirectScale", &params.m_PeraCharaDirectScale, params.m_PeraCharaDirectScale);
+    }
+    if (archive.m_IsReading | renderer.m_ItemUseSubSetting) {
+        archive.exchange("item_nonMetalBeautyLightingRatio", &params.m_ItemNonMetalBeautyLightingRatio, params.m_ItemNonMetalBeautyLightingRatio);
+        archive.exchange("item_nonMetalExposureOnUnlit", &params.m_ItemNonMetalExposureOnUnlit, params.m_ItemNonMetalExposureOnUnlit);
+        archive.exchange("item_metalIBLToGray", &params.m_ItemMetalIBLToGray, params.m_ItemMetalIBLToGray);
+        archive.exchange("item_metalIBLIntensity", &params.m_ItemMetalIBLIntensity, params.m_ItemMetalIBLIntensity);
+        archive.exchange("item_coatIBLToGray", &params.m_ItemCoatIBLToGray, params.m_ItemCoatIBLToGray);
+        archive.exchange("item_coatIBLIntensity", &params.m_ItemCoatIBLIntensity, params.m_ItemCoatIBLIntensity);
+        archive.exchange("item_starstoneIBLIntensity", &params.m_ItemStarstoneIBLIntensity, params.m_ItemStarstoneIBLIntensity);
+        archive.exchange("item_reduceSceneEV", &params.m_ItemReduceSceneEV, params.m_ItemReduceSceneEV);
+    }
     archive.pushItemPrefix("tonemap");
     archive.exchange("maxBrightness", &params.m_TonemapMaxBrightness, params.m_TonemapMaxBrightness);
     archive.exchange("contrast", &params.m_TonemapContrast, params.m_TonemapContrast);
@@ -252,10 +276,26 @@ void ExchangeRenderParams(ParamArchive& archive, RenderParamsEntry& params) {
     archive.pushItemPrefix("ar");
     archive.exchange("enable", &params.m_ArEnable, params.m_ArEnable);
     archive.exchange("enableSsrImageShading", &params.m_ArEnableSsrImageShading, params.m_ArEnableSsrImageShading);
-    archive.exchange((std::string("category_") + "player").c_str(), &params.m_ArCategoryPlayer, params.m_ArCategoryPlayer);
-    archive.exchange((std::string("category_") + "npc").c_str(), &params.m_ArCategoryNpc, params.m_ArCategoryNpc);
-    archive.exchange((std::string("category_") + "item").c_str(), &params.m_ArCategoryItem, params.m_ArCategoryItem);
-    archive.exchange((std::string("category_") + "other").c_str(), &params.m_ArCategoryOther, params.m_ArCategoryOther);
+    {
+        std::string key = "category_";
+        key += "player";
+        archive.exchange(key.c_str(), &params.m_ArCategoryPlayer, params.m_ArCategoryPlayer);
+    }
+    {
+        std::string key = "category_";
+        key += "npc";
+        archive.exchange(key.c_str(), &params.m_ArCategoryNpc, params.m_ArCategoryNpc);
+    }
+    {
+        std::string key = "category_";
+        key += "item";
+        archive.exchange(key.c_str(), &params.m_ArCategoryItem, params.m_ArCategoryItem);
+    }
+    {
+        std::string key = "category_";
+        key += "other";
+        archive.exchange(key.c_str(), &params.m_ArCategoryOther, params.m_ArCategoryOther);
+    }
     archive.popPrefix();
     archive.exchange("ssr_colorRange", &params.m_SsrColorRange, params.m_SsrColorRange);
     archive.exchange("ssr_maxTickness", &params.m_SsrMaxTickness, params.m_SsrMaxTickness);
@@ -302,23 +342,25 @@ void ExchangeRenderParams(ParamArchive& archive, RenderParamsEntry& params) {
     archive.exchange("ssr_ar_chara_use", &params.m_SsrArCharaUse, params.m_SsrArCharaUse);
     archive.exchange("ssr_ar_chara_length", &params.m_SsrArCharaLength, params.m_SsrArCharaLength);
     archive.exchange("ssr_ar_chara_lengthHeightScale", &params.m_SsrArCharaLengthHeightScale, params.m_SsrArCharaLengthHeightScale);
-    archive.exchange("ssr_mref_rayMaxLength", &params.m_SsrMrefRayMaxLength, params.m_SsrMrefRayMaxLength);
-    archive.exchange("ssr_mref_lengthFade", &params.m_SsrMrefLengthFade, params.m_SsrMrefLengthFade);
-    archive.exchange("ssr_mref_baseAlpha", &params.m_SsrMrefBaseAlpha, params.m_SsrMrefBaseAlpha);
-    archive.exchange("ssr_mref_shadowIntensity", &params.m_SsrMrefShadowIntensity, params.m_SsrMrefShadowIntensity);
-    archive.exchange("ssr_mref_colorIntensity_begin", &params.m_SsrMrefColorIntensityBegin, params.m_SsrMrefColorIntensityBegin);
-    archive.exchange("ssr_mref_colorIntensity_end", &params.m_SsrMrefColorIntensityEnd, params.m_SsrMrefColorIntensityEnd);
-    archive.exchange("ssr_mref_colorIntensity_distance", &params.m_SsrMrefColorIntensityDistance, params.m_SsrMrefColorIntensityDistance);
-    archive.exchange("ssr_mref_colorIntensity_chara", &params.m_SsrMrefColorIntensityChara, params.m_SsrMrefColorIntensityChara);
-    archive.exchange("ssr_onlyImage_mipOfs", &params.m_SsrOnlyImageMipOfs, params.m_SsrOnlyImageMipOfs);
-    archive.exchange("ssr_onlyImage_mipScale", &params.m_SsrOnlyImageMipScale, params.m_SsrOnlyImageMipScale);
-    archive.exchange("ssr_onlyImage_chara_mipOfs", &params.m_SsrOnlyImageCharaMipOfs, params.m_SsrOnlyImageCharaMipOfs);
-    archive.exchange("ssr_onlyImage_chara_mipScale", &params.m_SsrOnlyImageCharaMipScale, params.m_SsrOnlyImageCharaMipScale);
-    archive.exchange("ssr_onlyImage_chara_mipUse", &params.m_SsrOnlyImageCharaMipUse, params.m_SsrOnlyImageCharaMipUse);
-    archive.exchange("ssr_mref_ambient", &params.m_SsrMrefAmbient, params.m_SsrMrefAmbient);
-    archive.exchange("ssr_faceTarget_eye", &params.m_SsrFaceTargetEye, params.m_SsrFaceTargetEye);
-    archive.exchange("ssr_faceTarget_at", &params.m_SsrFaceTargetAt, params.m_SsrFaceTargetAt);
-    archive.exchange("ssr_faceTarget_renderSize", &params.m_SsrFaceTargetRenderSize, params.m_SsrFaceTargetRenderSize);
+    if (archive.m_IsReading || params.m_SsrIsActiveModelReflection) {
+        archive.exchange("ssr_mref_rayMaxLength", &params.m_SsrMrefRayMaxLength, params.m_SsrMrefRayMaxLength);
+        archive.exchange("ssr_mref_lengthFade", &params.m_SsrMrefLengthFade, params.m_SsrMrefLengthFade);
+        archive.exchange("ssr_mref_baseAlpha", &params.m_SsrMrefBaseAlpha, params.m_SsrMrefBaseAlpha);
+        archive.exchange("ssr_mref_shadowIntensity", &params.m_SsrMrefShadowIntensity, params.m_SsrMrefShadowIntensity);
+        archive.exchange("ssr_mref_colorIntensity_begin", &params.m_SsrMrefColorIntensityBegin, params.m_SsrMrefColorIntensityBegin);
+        archive.exchange("ssr_mref_colorIntensity_end", &params.m_SsrMrefColorIntensityEnd, params.m_SsrMrefColorIntensityEnd);
+        archive.exchange("ssr_mref_colorIntensity_distance", &params.m_SsrMrefColorIntensityDistance, params.m_SsrMrefColorIntensityDistance);
+        archive.exchange("ssr_mref_colorIntensity_chara", &params.m_SsrMrefColorIntensityChara, params.m_SsrMrefColorIntensityChara);
+        archive.exchange("ssr_onlyImage_mipOfs", &params.m_SsrOnlyImageMipOfs, params.m_SsrOnlyImageMipOfs);
+        archive.exchange("ssr_onlyImage_mipScale", &params.m_SsrOnlyImageMipScale, params.m_SsrOnlyImageMipScale);
+        archive.exchange("ssr_onlyImage_chara_mipOfs", &params.m_SsrOnlyImageCharaMipOfs, params.m_SsrOnlyImageCharaMipOfs);
+        archive.exchange("ssr_onlyImage_chara_mipScale", &params.m_SsrOnlyImageCharaMipScale, params.m_SsrOnlyImageCharaMipScale);
+        archive.exchange("ssr_onlyImage_chara_mipUse", &params.m_SsrOnlyImageCharaMipUse, params.m_SsrOnlyImageCharaMipUse);
+        archive.exchange("ssr_mref_ambient", &params.m_SsrMrefAmbient, params.m_SsrMrefAmbient);
+        archive.exchange("ssr_faceTarget_eye", &params.m_SsrFaceTargetEye, params.m_SsrFaceTargetEye);
+        archive.exchange("ssr_faceTarget_at", &params.m_SsrFaceTargetAt, params.m_SsrFaceTargetAt);
+        archive.exchange("ssr_faceTarget_renderSize", &params.m_SsrFaceTargetRenderSize, params.m_SsrFaceTargetRenderSize);
+    }
     archive.exchange("ssr_rmap_intensity", &params.m_SsrRmapIntensity, params.m_SsrRmapIntensity);
     archive.exchange("ssr_rmap_intensity_v", &params.m_SsrRmapIntensityV, params.m_SsrRmapIntensityV);
     archive.exchange("ssr_rmap_useDetailTex", &params.m_SsrRmapUseDetailTex, params.m_SsrRmapUseDetailTex);
@@ -344,11 +386,11 @@ void ExchangeRenderParams(ParamArchive& archive, RenderParamsEntry& params) {
     archive.exchange("peraShadow_blurIntensity", &params.m_PeraShadowBlurIntensity, params.m_PeraShadowBlurIntensity);
     archive.exchange("peraShadow_blurBias", &params.m_PeraShadowBlurBias, params.m_PeraShadowBlurBias);
     archive.exchange("useHighLevelShadowTexForNPC", &params.m_UseHighLevelShadowTexForNPC, params.m_UseHighLevelShadowTexForNPC);
-    ExchangeString(archive, "subProbe", params.m_SubProbe, sizeof(params.m_SubProbe));
-    ExchangeString(archive, "place", params.m_Place, sizeof(params.m_Place));
-    ExchangeString(archive, "iblName_spec", params.m_IblNameSpec, sizeof(params.m_IblNameSpec));
-    ExchangeString(archive, "iblName_diff", params.m_IblNameDiff, sizeof(params.m_IblNameDiff));
-    ExchangeString(archive, "iblName_metal", params.m_IblNameMetal, sizeof(params.m_IblNameMetal));
+    ExchangeString(archive, "subProbe", params.m_SubProbe);
+    ExchangeString(archive, "place", params.m_Place);
+    ExchangeString(archive, "iblName_spec", params.m_IblNameSpec);
+    ExchangeString(archive, "iblName_diff", params.m_IblNameDiff);
+    ExchangeString(archive, "iblName_metal", params.m_IblNameMetal);
 }
 
 }  // namespace
@@ -1045,26 +1087,31 @@ void Renderer::endOtherRenderParams() {
     m_SavedDefaultLightProbeName.clear();
 }
 
-// Whether the render object `obj` at draw priority `priority` takes part in this frame's draw:
+// Whether the render object of `entry` takes part in this frame's draw at its priority:
 // it is not hidden and its range of priorities is enabled (inlined into each loop of draw).
-bool Renderer::isDrawnAt(const RenderObj* obj, s32 priority) const {
-    bool drawn = !obj->isHidden();
-    if ((m_Manager->m_StartupMask & 1) == 0) {
+u8 Renderer::isDrawnAt(const Entry& entry) const {
+    u8 drawn = !entry.m_Obj->isHidden();
+    s32 mask = m_Manager->m_StartupMask;
+    s32 priority = entry.m_Priority;
+    if ((mask & 1) == 0) {
         drawn = static_cast<u32>(priority - 0x20) > 0x6f && drawn;
     }
-    bool late = priority > 0xdf ? priority > 0xef && drawn : drawn;
-    if ((m_Manager->m_StartupMask & 2) == 0) {
-        drawn = late;
+    if ((mask & 2) == 0) {
+        drawn = priority < 0xe0 ? drawn : priority > 0xef && drawn;
     }
-    if (!m_StartupSwitches[1] && priority > 0x6f) {
-        if (priority < 0x80) {
-            drawn = false;
-        } else if (priority < 0x90) {
-        } else if (priority < 0xa0) {
-            drawn = false;
-        } else if (priority < 0xb0) {
+    if (!m_StartupSwitches[1] && priority >= 0x70) {
+        if (priority >= 0x80) {
+            if (priority >= 0x90) {
+                if (priority >= 0xa0) {
+                    if (priority >= 0xb0) {
+                        drawn = (priority > 0xbf) & drawn;
+                    }
+                } else {
+                    drawn = false;
+                }
+            }
         } else {
-            drawn = priority > 0xbf && drawn;
+            drawn = false;
         }
     }
     return drawn;
@@ -1072,37 +1119,46 @@ bool Renderer::isDrawnAt(const RenderObj* obj, s32 priority) const {
 
 // 0x710034909c
 void Renderer::draw(CommandBuffer& buffer) {
+    s32 current = buffer.m_Current;
     m_HasDepthShadow = false;
     m_HasDepthShadowNonBase = false;
     m_DrawFlags[0] = false;
     m_DrawFlags[1] = false;
-    nn::gfx::CommandBuffer& commands = buffer.current();
-
     {
         nn::gfx::GpuAddress address;
         reinterpret_cast<const UniformBuffer*>(&m_ConstantsCurrent)->getGpuAddress(&address);
+        nn::gfx::CommandBuffer& commands = buffer.m_Buffers[current];
         commands.SetConstantBuffer(1, nn::gfx::ShaderStage_Vertex, address, 0x400);
         commands.SetConstantBuffer(1, nn::gfx::ShaderStage_Pixel, address, 0x400);
         commands.SetConstantBuffer(1, nn::gfx::ShaderStage_Compute, address, 0x400);
     }
+    nn::gfx::CommandBuffer& commands = buffer.m_Buffers[current];
     ExtraMaterials* extra = m_ExtraMaterials.get();
     {
         nn::gfx::GpuAddress materials;
         extra->m_Buffer.getGpuAddress(&materials);
-        buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Vertex, materials, extra->getSize());
+        s32 index = buffer.m_Current;
+        size_t size = extra->getSize();
+        buffer.m_Buffers[index].SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Vertex, materials, size);
     }
     {
         nn::gfx::GpuAddress materials;
         extra->m_Buffer.getGpuAddress(&materials);
-        buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, materials, extra->getSize());
+        s32 index = buffer.m_Current;
+        size_t size = extra->getSize();
+        buffer.m_Buffers[index].SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, materials, size);
     }
     {
         nn::gfx::GpuAddress materials;
         extra->m_Buffer.getGpuAddress(&materials);
-        buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Compute, materials, extra->getSize());
+        s32 index = buffer.m_Current;
+        size_t size = extra->getSize();
+        buffer.m_Buffers[index].SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Compute, materials, size);
     }
     if (!m_IsDummyTargetCleared) {
-        buffer.current().ClearColor(&m_DummyTarget->m_Targets[0], 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+        s32 index = buffer.m_Current;
+        nn::gfx::ColorTargetView* view = &m_DummyTarget->m_Targets[0];
+        buffer.m_Buffers[index].ClearColor(view, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
         m_IsDummyTargetCleared = true;
     }
     nn::gfx::DescriptorSlot texture = m_DummyTextureSlot;
@@ -1113,48 +1169,55 @@ void Renderer::draw(CommandBuffer& buffer) {
         commands.SetTextureAndSampler(i, nn::gfx::ShaderStage_Compute, texture, sampler);
     }
 
-    u64 prepassMask = m_Manager->m_IsDocked ? 1 : 2;
     u64 prepassFlags = m_DepthPrepassFlags;
+    u64 prepassMask = m_Manager->m_IsDocked ? 1 : 2;
+    bool parallel = (prepassMask & prepassFlags) == 0;
     bool threaded = (m_Manager->m_UpdateFlags & 2) != 0;
-    bool parallel = (prepassMask & prepassFlags) == 0 && threaded;
+    parallel = threaded && parallel;
     TaskManager* tasks = g_TaskManager;
     for (Entry& entry : m_Entries) {
-        RenderObj* obj = entry.m_Obj.get();
-        bool drawn = isDrawnAt(obj, entry.m_Priority);
-        if (obj->m_IsShown && drawn && entry.m_Priority >= m_FirstDrawPriority) {
-            obj->prepareDraw();
+        u8 drawn = isDrawnAt(entry);
+        if (entry.m_Obj->m_IsShown && entry.m_Priority >= m_FirstDrawPriority && drawn) {
+            entry.m_Obj->prepareDraw();
         }
     }
     if (parallel) {
         // The objects with their own command buffers record them on the worker threads.
         for (Entry& entry : m_Entries) {
-            RenderObj* obj = entry.m_Obj.get();
-            bool drawn = isDrawnAt(obj, entry.m_Priority);
-            if (obj->m_IsShown && drawn && entry.m_Priority >= m_FirstDrawPriority && obj->m_CommandBuffer != nullptr &&
-                !obj->m_NoDrawTask) {
-                obj->makeDrawTask();
+            u8 drawn = isDrawnAt(entry);
+            if (entry.m_Obj->m_IsShown && entry.m_Priority >= m_FirstDrawPriority && drawn &&
+                entry.m_Obj->m_CommandBuffer != nullptr && !entry.m_Obj->m_NoDrawTask) {
+                entry.m_Obj->makeDrawTask();
             }
         }
         tasks->kick();
     }
 
     bool reachedFilters = false;
-    for (std::vector<Entry>::iterator it = m_Entries.begin(); it != m_Entries.end(); ++it) {
-        RenderObj* obj = it->m_Obj.get();
-        s32 priority = it->m_Priority;
-        bool drawn = isDrawnAt(obj, priority);
-        bool visible = (obj->m_IsShown && priority >= m_FirstDrawPriority) & drawn;
-        bool skipsHidden = obj->m_SkipsHidden;
-        if (!reachedFilters && priority > 0xe7) {
-            // The event target draws once, before the first filter.
-            m_EventTarget->draw(buffer);
-            reachedFilters = true;
+    for (Entry& entry : m_Entries) {
+        u8 drawn = isDrawnAt(entry);
+        bool isPastFirst = entry.m_Priority >= m_FirstDrawPriority;
+        bool visible = (entry.m_Obj->m_IsShown && isPastFirst) & drawn;
+        // FAKE: read as a byte: from the bool, `!skipsHidden` becomes an `eor #1` (main compares with zero).
+        const u8 skipsHidden = *reinterpret_cast<const u8*>(&entry.m_Obj->m_SkipsHidden);
+        if (!reachedFilters) {
+            if (entry.m_Priority < 0xe8) {
+                reachedFilters = false;
+            } else {
+                // The event target draws once, before the first filter.
+                m_EventTarget->draw(buffer);
+                reachedFilters = true;
+            }
         }
-        if (visible || !skipsHidden) {
+        if ((visible | !skipsHidden) == 1) {
+            RenderObj* obj = entry.m_Obj.get();
             if (!visible) {
                 obj->drawHidden(buffer);
             } else if (obj->m_IsDrawn) {
-                buffer.current().CallCommandBuffer(&obj->m_CommandBuffer->current());
+                s32 index = buffer.m_Current;
+                CommandBuffer* nested = obj->m_CommandBuffer;
+                s32 nestedIndex = nested->m_Current;
+                buffer.m_Buffers[index].CallCommandBuffer(&nested->m_Buffers[nestedIndex]);
                 obj->drawPost(buffer);
                 obj->m_IsDrawn = false;
                 obj->m_IsDrawDone = true;
@@ -1509,7 +1572,6 @@ const RenderParams* RenderParamsBlend::calc(bool dipIndirect) {
 // in its directory ("C3/indirectIntensity"). Every category, and the "default" parameters, start
 // as a snapshot of what the renderer and its objects hold now (applyRenderParams with `fetch`),
 // so a category only overrides the keys it names. The blend then starts at "default".
-// TODO: not compiled against main yet.
 bool Renderer::loadRenderParams(const std::string& id, bool withOptimization, bool inheritProbe) {
     if (id.empty()) {
         return false;
@@ -1520,48 +1582,64 @@ bool Renderer::loadRenderParams(const std::string& id, bool withOptimization, bo
         loadOptimization(id);
     }
     {
-        scene::StartupData::PropertyRef env =
-            scene::g_StartupData->getProperty(scene::StartupData::KIND_RENDER_PARAMS, id.c_str(), id.size(), true);
-        if (env.m_Property == nullptr) {
+        struct {
+            s32 kind = scene::StartupData::KIND_RENDER_PARAMS;
+            ParamArchive archive = {nullptr, nullptr, false};
+            fs::ArchiveProperties::Property* property = nullptr;
+            std::string name;
+        } env;
+        FindProperty(env, id.c_str(), id.size(), true);
+        if (env.property == nullptr) {
             return false;
         }
-        exchangeEnvParams(env.m_Property, true);
+        exchangeEnvParams(env.property, true);
     }
     m_RenderParamsId = id;
     m_SubProbeNames.clear();
     m_SubSettingPlaceStates.clear();
-    for (std::vector<RenderParamsEntry>::iterator it = m_Params.begin(); it != m_Params.end(); ++it) {
-        it->m_IsLoaded = false;
-        applyRenderParams(*it, true, true);
+    for (RenderParamsEntry& params : m_Params) {
+        params.m_IsLoaded = false;
+        applyRenderParams(params, true, true);
     }
     m_CurrentParams->m_IsLoaded = false;
     applyRenderParams(*m_CurrentParams, true, true);
     {
-        scene::StartupData::PropertyRef sub =
-            scene::g_StartupData->getProperty(scene::StartupData::KIND_SUB_RENDER_PARAMS, id.c_str(), id.size(), true);
-        if (sub.m_Property != nullptr) {
-            for (std::vector<RenderParamsEntry>::iterator it = m_Params.begin(); it != m_Params.end(); ++it) {
-                it->m_IsLoaded = true;
-                ParamArchive archive = {sub.m_Property, nullptr, true};
-                archive.pushPrefix(it->m_Category);
-                ExchangeRenderParams(archive, *it);
-                archive.popPrefix();
-                if (it->m_SubProbe[0] != '\0') {
-                    m_SubProbeNames.emplace_back(it->m_SubProbe);
+        struct {
+            s32 kind = scene::StartupData::KIND_SUB_RENDER_PARAMS;
+            ParamArchive archive = {nullptr, nullptr, false};
+            fs::ArchiveProperties::Property* property = nullptr;
+            std::string name;
+        } sub;
+        FindProperty(sub, id.c_str(), id.size(), true);
+        if (fs::ArchiveProperties::Property* property = sub.property) {
+            for (RenderParamsEntry& params : m_Params) {
+                params.m_IsLoaded = true;
+                ParamArchive archive = {property, nullptr, true};
+                archive.pushItemPrefix(params.m_Category);
+                ExchangeRenderParams(archive, params, *this);
+                PopLastPrefix(archive);
+                if (params.m_SubProbe[0] != '\0') {
+                    m_SubProbeNames.emplace_back(params.m_SubProbe);
                 }
             }
         }
+        m_SubParamsTo = m_CurrentParams.get();
+        m_SubParamsFrom = m_CurrentParams.get();
     }
-    m_SubParamsTo = m_CurrentParams.get();
-    m_SubParamsFrom = m_CurrentParams.get();
     // The light probes called `id`, with the categories' sub probes; inside other parameters
     // (BeginOtherRenderParams) they are pushed as a second level instead.
     if (!inheritProbe) {
         const char* name = id.c_str();
         if (m_SavedOptimizationId.empty()) {
             std::sort(m_SubProbeNames.begin(), m_SubProbeNames.end());
-            std::string* unique = std::unique(m_SubProbeNames.data(), m_SubProbeNames.data() + m_SubProbeNames.size());
-            m_SubProbeNames.erase(m_SubProbeNames.begin() + (unique - m_SubProbeNames.data()), m_SubProbeNames.end());
+            // On pointers, as in fs::Manager's preload: main calls std::unique<std::string*>.
+            std::string* last = std::unique(m_SubProbeNames.data(), m_SubProbeNames.data() + m_SubProbeNames.size());
+            std::vector<std::string>::iterator first = m_SubProbeNames.begin() + (last - m_SubProbeNames.data());
+            // FAKE: keeps end - first computed before erase's first != last test, where main has it (subs), as
+            // in fs::Manager's SortUnique.
+            ptrdiff_t n = m_SubProbeNames.end() - first;
+            FAKE_ASSUME_NONNEG(n);
+            m_SubProbeNames.erase(first, m_SubProbeNames.end());
             {
                 std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
                 probes->load(false, name, m_SubProbeNames);
@@ -1582,9 +1660,9 @@ bool Renderer::loadRenderParams(const std::string& id, bool withOptimization, bo
     {
         // The probes of the categories' places, loaded ahead.
         std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-        for (std::vector<RenderParamsEntry>::iterator it = m_Params.begin(); it != m_Params.end(); ++it) {
-            if (it->m_Place[0] != '\0') {
-                probes->push(it->m_Place);
+        for (RenderParamsEntry& params : m_Params) {
+            if (params.m_Place[0] != '\0') {
+                probes->push(params.m_Place);
             }
         }
         // Every render object hears of the new probes, with the set's name.

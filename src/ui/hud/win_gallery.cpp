@@ -3,6 +3,8 @@
 // code; data/units.csv joins them to the unit wld/fld/maplink/ctrl/link_bero_door by call
 // affinity only. The file name is invented.
 
+// The gfx headers complete the types ui::Layer points to. With one left incomplete here the ThinLTO
+// import cannot unify this unit's Layer with ui/layer.cpp's, and the calls into Layer take a cast.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -14,6 +16,12 @@
 #include <vector>
 
 #include "fake.h"
+#include "gfx/anim/skeletal_blend.h"
+#include "gfx/camera.h"
+#include "gfx/frame_buffer.h"
+#include "gfx/memory_pool_set.h"
+#include "gfx/scene_obj.h"
+#include "gfx/script_targets.h"
 #include "gfx/shapes/text_pane.h"
 #include "math/bezier.h"
 #include "math/random.h"
@@ -61,10 +69,14 @@ const u32 WIN_KEY_ZR = 0x2000 | 0x8000;
 const u32 WIN_KEY_L = 0x10;
 const u32 WIN_KEY_R = 0x20;
 
-// The pouch's flags of the tunes heard, of the arranged or the original list.
-inline bool* SoundOpenFlags(const WinWork* wp) {
-    pouch::PouchData* pouch = pouch::g_PouchData;
-    return wp->soundArranged ? pouch->gallerySoundNostalgicOpen : pouch->gallerySoundOpen;
+// The heard flag of tune slot `slot` in the normal and in the arranged list.
+// FAKE: read through a PouchStatus reference parameter (docs/FAKES.md), as ArtOpen in link_bero_door.cpp.
+inline bool& SoundOpen(pouch::PouchStatus& status, s64 slot) {
+    return status.gallerySoundOpen[slot];
+}
+
+inline bool& SoundNostalgicOpen(pouch::PouchStatus& status, s64 slot) {
+    return status.gallerySoundNostalgicOpen[slot];
 }
 
 // Stops the music box over `fade` milliseconds.
@@ -100,6 +112,16 @@ inline void ShuffleTracks(std::vector<WinSoundTrack>& tracks) {
     }
 }
 
+// The number of the player's tunes.
+inline s32 TrackCount(const std::vector<WinSoundTrack>& tracks) {
+    return static_cast<s32>(tracks.size());
+}
+
+// The sound list's button `button`, or null outside those it shows.
+inline Layer* SoundButton(u32 button) {
+    return button >= SOUND_BUTTON_COUNT ? nullptr : &g_WinModel.m_SoundButtons[static_cast<s32>(button)];
+}
+
 // Stops the speed of the animation on channel `channel` of the model on locator `part`.
 inline void StopPartAnim(Layer& layer, const char* part, s32 channel) {
     BindModel* model = layer.findPartModel(part);
@@ -113,10 +135,10 @@ inline void StopPartAnim(Layer& layer, const char* part, s32 channel) {
 
 // The animation of a tune button, by whether it is selected and whether its tune is locked.
 inline const char* SoundButtonAnim(bool selected, bool locked) {
-    if (selected) {
-        return locked ? "Btn_Select_SoundGallery_DisableSelect" : "Btn_Select_SoundGallery_Select";
+    if (locked) {
+        return selected ? "Btn_Select_SoundGallery_DisableSelect" : "Btn_Select_SoundGallery_Disable";
     }
-    return locked ? "Btn_Select_SoundGallery_Disable" : "Btn_Select_SoundGallery_Default";
+    return selected ? "Btn_Select_SoundGallery_Select" : "Btn_Select_SoundGallery_Default";
 }
 
 // Whether chapter `chapter` of the art or sound gallery is open: the story has passed it and its
@@ -136,14 +158,7 @@ inline bool IsChapterOpen(Chapter chapter, bool sound) {
 
 // Whether a picture of art chapter `chapter` has not been seen yet.
 inline bool ArtChapterHasNew(s32 chapter) {
-    pouch::PouchData* pouch = pouch::g_PouchData;
-    s32 count = wld::fld::data::GetGalleryArtCount(chapter);
-    for (s32 i = 0; i < count; i++) {
-        if (!pouch->galleryArtOpen[chapter * GALLERY_CHAPTER_SIZE + i]) {
-            return true;
-        }
-    }
-    return false;
+    return !pouch::g_PouchData->isGalleryArtAllOpen(chapter);
 }
 
 // Sets the explanation of chapter `chapter` of the art or sound gallery.
@@ -154,6 +169,8 @@ inline void ChapterExplainSet(WinWork* wp, s32 chapter, bool sound) {
     const char* text2;
     if (IsChapterOpen(chapter, sound)) {
         text = sound ? "msg_menu_kiroku_soundgallery_open" : "msg_menu_kiroku_artgallery_open";
+        // FAKE: both FAKE_VALUEs (docs/FAKES.md): main keeps each arm's texts in a block of its own.
+        FAKE_VALUE(text);
         text2 = "";
     } else {
         const char* unopen = sound ? "msg_menu_kiroku_soundgallery_unopen" : "msg_menu_kiroku_artgallery_unopen";
@@ -166,9 +183,16 @@ inline void ChapterExplainSet(WinWork* wp, s32 chapter, bool sound) {
     winExplainSet(wp, 0, text, label, text2, -1);
 }
 
-// Shows the chapter buttons of the art or sound gallery, `current` selected: open, locked or
-// hidden past the story, each with its new mark.
-// FAKE: always_inline (docs/FAKES.md); main inlines it into winLogArtOpen and winLogSoundOpen.
+}  // namespace
+
+// The button of gallery chapter `index`.
+// FAKE: weak (docs/FAKES.md): it is inlined only at the link, so the art gallery's loop keeps its s32 index until then.
+__attribute__((weak)) Layer& winGalleryButton(s32 index) {
+    return g_WinModel.m_GalleryButtons[index];
+}
+
+namespace {
+
 // Layer::show written out for the sound gallery's buttons: main's winLogSoundOpen has the parts'
 // begin/end loads above the i >= chapters test, which the call into Layer::show keeps below it.
 static inline void ShowLayer(Layer& layer) {
@@ -183,15 +207,22 @@ static inline void ShowLayer(Layer& layer) {
     }
 }
 
+// Shows the chapter buttons of the art or sound gallery, `current` selected: open, locked or
+// hidden past the story, each with its new mark.
+// FAKE: always_inline (docs/FAKES.md); main inlines it into winLogArtOpen and winLogSoundOpen.
 // The sound gallery's copy counts with an s64 index (main's winLogSoundOpen keeps it 64-bit).
 template <typename Index, typename Current = s32>
 __attribute__((always_inline)) inline void ChapterButtonsShow(WinWork* wp, Current current, bool sound) {
-    // FAKE: the sound gallery's call takes `wp` (docs/FAKES.md): main's winLogSoundOpen has the window in x0
-    // at this call, which takes nothing (its reload goes to x0).
-    s32 chapters = sound ? reinterpret_cast<s32 (*)(WinWork*)>(&winGetChapter)(wp) : winGetChapter();
+    // FAKE: the call takes `wp` (docs/FAKES.md): main has the window in x0 at this call, which takes nothing.
+    s32 chapters = reinterpret_cast<s32 (*)(WinWork*)>(&winGetChapter)(wp);
     for (Index i = 0; i < GALLERY_CHAPTER_COUNT; i++) {
-        Layer& button = g_WinModel.m_GalleryButtons[i];
-        if (i >= chapters) {
+        // FAKE: the art gallery's buttons are looked up once per arm through winGalleryButton (docs/FAKES.md).
+        if (!sound && i >= chapters) {
+            [[clang::nomerge]] winGalleryButton(i).refresh();
+            continue;
+        }
+        Layer& button = sound ? g_WinModel.m_GalleryButtons[i] : winGalleryButton(i);
+        if (sound && i >= chapters) {
             button.refresh();
             continue;
         }
@@ -295,8 +326,8 @@ inline f32 ZoomEase(s32 type, f32 time) {
 void winLogArtOpen(WinWork* wp) {
     wp->galleryState = 0;
     wp->logState = WIN_LOG_STATE_ART;
-    wp->artZoomed = false;
     wp->artSelected = -1;
+    wp->artZoomed = false;
     wp->artZoomTime = 0.0f;
     wp->artView = nullptr;
     static const nn::util::Vector3f s_Zero = nn::util::Vector3f::ConstantZero;
@@ -657,9 +688,10 @@ void winSoundTrackChange(WinWork* wp, s32 step) {
     }
     std::vector<WinSoundTrack>& tracks = wp->soundTracks;
     wp->soundTrack = nullptr;
-    s32 count = static_cast<s32>(tracks.size());
+    s32 count = TrackCount(tracks);
     for (s32 i = 0; i < count; i++) {
-        if (tracks.at(i).index != track->index) {
+        s32 index = tracks.at(i).index;
+        if (track->index != index) {
             continue;
         }
         // In order the player stops at either end; the other modes go round.
@@ -678,17 +710,39 @@ void winSoundTrackChange(WinWork* wp, s32 step) {
     StopMusicBox(200.0f);
     s32 chapter = wp->soundChapter;
     wp->soundPaused = false;
+    s32 row = wp->soundLists[chapter].row;
     u32 index = track->index;
-    s32 offset = 1 - wp->soundLists[chapter].row;
-    u32 button = offset + index;
-    Layer* unit = button >= SOUND_BUTTON_COUNT ? nullptr : &g_WinModel.m_SoundButtons[static_cast<s32>(button)];
-    if (button < SOUND_BUTTON_COUNT) {
+    s32 offset = 1 - row;
+    Layer* unit = SoundButton(offset + index);
+    if (unit != nullptr) {
         unit->playAnim("Btn_Select_SoundGallery_Icon_Off", 1, false, false, false);
         unit->playAnim("Btn_Select_SoundGallery_Icon_Stop", 2, false, false, false);
     }
     Layer& gallery = g_WinModel.m_LogGallery;
     track = wp->soundTrack;
-    if (track == nullptr) {
+    if (track != nullptr) {
+        winSoundTrackPlay(track);
+        gallery.playPartAnim("Lct_Player", "Unit_Player_Record_In", 1, true, false, false);
+        gallery.playPartAnim("Lct_Player", "Unit_Player_Record_Type", 6, false, false, false);
+        gallery.setPartAnimFrame("Lct_Player", 6, static_cast<f32>(track->data.recordType));
+        StopPartAnim(gallery, "Lct_Player", 6);
+        index = track->index;
+        u32 button = index + offset;
+        pouch::PouchData* pouch = pouch::g_PouchData;
+        bool arranged = wp->soundArranged;
+        s32 tune = chapter * GALLERY_CHAPTER_SIZE + static_cast<s32>(index);
+        bool& heard = arranged ? pouch->gallerySoundNostalgicOpen[tune] : pouch->gallerySoundOpen[tune];
+        if (!heard) {
+            heard = true;
+        }
+        unit = SoundButton(button);
+        if (unit != nullptr) {
+            unit->playAnim("Btn_Select_SoundGallery_Icon_On", 1, false, false, false);
+            unit->playAnim("Btn_Select_SoundGallery_Icon_Loop", 2, false, false, false);
+            unit->playPartAnim("Lct_New", "Info_New_Off", 0, false, false, false);
+        }
+        snd::se::Play("", "SE_SYS_Menu_SoundGallery_Record_In", snd::Fade(0.0f), 0.0f, 1.0f);
+    } else {
         // The player's record comes out.
         // FIXME: 0x71002edb3c is declared as setText(node, msgLabel, text0..text4); its arguments
         // here read as the part, the node, the message and one text.
@@ -697,28 +751,7 @@ void winSoundTrackChange(WinWork* wp, s32 step) {
         gallery.playPartAnim("Lct_Player", "Unit_Player_Record_Out", 1, false, false, false);
         gallery.playPartAnim("Lct_Player", "Unit_Player_Btn_Out", 7, false, false, false);
         snd::se::Play("", "SE_SYS_Menu_SoundGallery_Record_Out", snd::Fade(0.0f), 0.0f, 1.0f);
-        return;
     }
-    winSoundTrackPlay(track);
-    gallery.playPartAnim("Lct_Player", "Unit_Player_Record_In", 1, true, false, false);
-    gallery.playPartAnim("Lct_Player", "Unit_Player_Record_Type", 6, false, false, false);
-    gallery.setPartAnimFrame("Lct_Player", 6, static_cast<f32>(track->data.recordType));
-    StopPartAnim(gallery, "Lct_Player", 6);
-    index = track->index;
-    button = index + offset;
-    s32 tune = chapter * GALLERY_CHAPTER_SIZE + static_cast<s32>(index);
-    pouch::PouchData* pouch = pouch::g_PouchData;
-    bool& heard = wp->soundArranged ? pouch->gallerySoundNostalgicOpen[tune] : pouch->gallerySoundOpen[tune];
-    if (!heard) {
-        heard = true;
-    }
-    unit = button >= SOUND_BUTTON_COUNT ? nullptr : &g_WinModel.m_SoundButtons[static_cast<s32>(button)];
-    if (button < SOUND_BUTTON_COUNT) {
-        unit->playAnim("Btn_Select_SoundGallery_Icon_On", 1, false, false, false);
-        unit->playAnim("Btn_Select_SoundGallery_Icon_Loop", 2, false, false, false);
-        unit->playPartAnim("Lct_New", "Info_New_Off", 0, false, false, false);
-    }
-    snd::se::Play("", "SE_SYS_Menu_SoundGallery_Record_In", snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
 // 0x7100ab1e70
@@ -761,12 +794,16 @@ void winSoundButtonsUpdate(WinWork* wp, s32 top) {
     s32 chapter = wp->soundChapter;
     s32 playing = wp->soundTrack != nullptr ? wp->soundTrack->index : -1;
     s32 count = wp->galleryCount;
-    for (s64 i = 0; i < SOUND_BUTTON_COUNT; i++) {
+    s32 firstTune = top - 1;
+    const s32& cursor = wp->soundLists[chapter].cursor;
+    for (s32 i = 0; i < SOUND_BUTTON_COUNT; i++) {
         Layer& button = g_WinModel.m_SoundButtons[i];
         if (button.m_Parts.empty()) {
             continue;
         }
-        s64 tune = i + (top - 1);
+        // FAKE: the double negation (docs/FAKES.md): main widens the button number signed, as the tune's
+        // sign extension asks; `firstTune + i` has the button's address decide first.
+        s32 tune = firstTune - (-i);
         if (tune < 0 || tune >= count) {
             button.refresh();
             continue;
@@ -779,14 +816,23 @@ void winSoundButtonsUpdate(WinWork* wp, s32 top) {
         }
         // The new mark: a tune of both lists counts as heard in the arranged one.
         pouch::PouchData* pouch = pouch::g_PouchData;
-        bool seen = SoundOpenFlags(wp)[chapter * GALLERY_CHAPTER_SIZE + tune];
-        if (!seen && wp->soundArranged && sound->both) {
-            pouch->gallerySoundNostalgicOpen[chapter * GALLERY_CHAPTER_SIZE + tune] = true;
+        bool arranged = wp->soundArranged;
+        s32 first = chapter * GALLERY_CHAPTER_SIZE;
+        bool& nostalgic = SoundNostalgicOpen(*pouch, first + tune);
+        bool& open = SoundOpen(*pouch, first + tune);
+        bool seen = arranged ? nostalgic : open;
+        if (!seen && arranged && sound->both) {
+            nostalgic = true;
             seen = true;
         }
-        bool hidden = sound->flag != nullptr && !pouch::g_Switch->getGswf(sound->flag);
+        bool hidden = false;
+        if (sound->flag != nullptr && !pouch::g_Switch->getGswf(sound->flag)) {
+            // FAKE: FAKE_BARRIER_VOLATILE (docs/FAKES.md): main keeps this arm as a branch, not `eor #1`.
+            hidden = true;
+            FAKE_BARRIER_VOLATILE();
+        }
         button.playPartAnim("Lct_New", seen || hidden ? "Info_New_Off" : "Info_New_On", 0, false, false, false);
-        bool selected = wp->soundLists[chapter].cursor == tune;
+        bool selected = cursor == tune;
         button.playAnim(SoundButtonAnim(selected, winSoundIsLocked(wp, sound)), 0, false, false, false);
         if (hidden) {
             button.setText("Txt_", "MainMenuLog_Gallery_Sound_Title_Unknown", sound->name, nullptr, nullptr, nullptr);
@@ -797,9 +843,13 @@ void winSoundButtonsUpdate(WinWork* wp, s32 top) {
             button.setText("Txt_SoundOn", sound->title, 0, 0, 0, 0, 0);
         }
         if (playing >= 0 && playing == tune) {
+            bool paused = wp->soundPaused;
             button.playAnim("Btn_Select_SoundGallery_Icon_On", 1, false, false, false);
-            button.playAnim(wp->soundPaused ? "Btn_Select_SoundGallery_Icon_Stop" : "Btn_Select_SoundGallery_Icon_Loop",
-                            2, false, false, false);
+            if (paused) {
+                button.playAnim("Btn_Select_SoundGallery_Icon_Stop", 2, false, false, false);
+            } else {
+                button.playAnim("Btn_Select_SoundGallery_Icon_Loop", 2, false, false, false);
+            }
         } else {
             button.playAnim("Btn_Select_SoundGallery_Icon_Off", 1, false, false, false);
             button.playAnim("Btn_Select_SoundGallery_Icon_Stop", 2, false, false, false);
@@ -901,6 +951,8 @@ s32 winSoundChapterCursorMove(WinWork* wp, s32 dx, s32 dy, bool wrap) {
 // 0x7100ab2f40
 s32 winSoundChapterMain(WinWork* wp) {
     s32 chapter = wp->soundChapter;
+    s32 next;
+    Layer* button;
     u32 trigger = wp->trigger;
     if (trigger & WIN_KEY_B) {
         // Back to the log's pages.
@@ -910,14 +962,21 @@ s32 winSoundChapterMain(WinWork* wp) {
         }
         snd::se::Play("", "SE_SYS_Menu_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
         wp->logState = WIN_LOG_STATE_CLOSING;
-        g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
-        snd::se::Play("", "SE_SYS_Menu_Record_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
-        bool isNew = false;
-        for (s32 i = 0; i < GALLERY_CHAPTER_COUNT && !isNew; i++) {
-            isNew = IsChapterOpen(i, true) && winSoundGalleryHasNew(wp, i);
+        winLogWindowSlideOut();
+        bool isNew;
+        isNew = false;
+        for (s32 i = 0; i < GALLERY_CHAPTER_COUNT; i++) {
+            if (IsChapterOpen(i, true) && winSoundGalleryHasNew(wp, i)) {
+                isNew = true;
+                break;
+            }
         }
         g_WinModel.m_LogButtons[WIN_LOG_BUTTON_SOUND].playPartAnim("Lct_New", isNew ? "Info_New_On" : "Info_New_Off",
                                                                     0, false, false, false);
+        // FAKE: the choice that did not move is reached here by goto (docs/FAKES.md), which puts it before
+        // the moves for the register coalescer.
+    stay:
+        button = &g_WinModel.m_GalleryButtons[chapter];
     } else if (trigger & WIN_KEY_PAD_LEFT) {
         // The whole log closes.
         snd::se::Play("", "SE_SYS_Menu_SoundGallery_Out", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -925,55 +984,47 @@ s32 winSoundChapterMain(WinWork* wp) {
         return -2;
     } else {
         u32 stick = wp->stickRepeat;
-        s32 dx = 0;
-        s32 dy = 0;
-        bool wrap = false;
         if (stick & WIN_KEY_STICK_UP) {
-            dy = -1;
-            wrap = (wp->repeat & WIN_KEY_STICK_UP) != 0;
+            next = winSoundChapterCursorMove(wp, 0, -1, (wp->repeat & WIN_KEY_STICK_UP) != 0);
         } else if (stick & WIN_KEY_STICK_DOWN) {
-            dy = 1;
-            wrap = (wp->repeat & WIN_KEY_STICK_DOWN) != 0;
+            next = winSoundChapterCursorMove(wp, 0, 1, (wp->repeat & WIN_KEY_STICK_DOWN) != 0);
         } else if (stick & WIN_KEY_STICK_LEFT) {
-            dx = -1;
-            wrap = (wp->repeat & WIN_KEY_STICK_LEFT) != 0;
+            next = winSoundChapterCursorMove(wp, -1, 0, (wp->repeat & WIN_KEY_STICK_LEFT) != 0);
         } else if (stick & WIN_KEY_STICK_RIGHT) {
-            dx = 1;
-            wrap = (wp->repeat & WIN_KEY_STICK_RIGHT) != 0;
+            next = winSoundChapterCursorMove(wp, 1, 0, (wp->repeat & WIN_KEY_STICK_RIGHT) != 0);
         } else if (trigger & WIN_KEY_A) {
             // Into the chapter's list.
             bool open = winMemoShineChapterComplete(wp, chapter);
             g_WinModel.m_GalleryButtons[chapter].playAnim(open ? "Btn_Common_Gallery_Push" : "Btn_Common_Gallery_Disable_Push",
                                                           1, true, false, false);
-            if (!open) {
-                snd::se::Play("", "SE_SYS_Menu_NG", snd::Fade(0.0f), 0.0f, 1.0f);
+            if (open) {
+                winSoundListOpen(wp);
+                snd::se::Play("", "SE_SYS_Menu_SoundGallery_In", snd::Fade(0.0f), 0.0f, 1.0f);
+                snd::g_GogoS->GetBGM()->PauseForMusicBox(1000.0f);
+                wp->soundTrack = nullptr;
+                wp->soundPaused = false;
                 return 0;
             }
-            winSoundListOpen(wp);
-            snd::se::Play("", "SE_SYS_Menu_SoundGallery_In", snd::Fade(0.0f), 0.0f, 1.0f);
-            snd::g_GogoS->GetBGM()->PauseForMusicBox(1000.0f);
-            wp->soundTrack = nullptr;
-            wp->soundPaused = false;
+            snd::se::Play("", "SE_SYS_Menu_NG", snd::Fade(0.0f), 0.0f, 1.0f);
             return 0;
+        } else {
+            goto stay;
         }
-        if (dx != 0 || dy != 0) {
-            s32 next = winSoundChapterCursorMove(wp, dx, dy, wrap);
-            if (next != chapter) {
-                g_WinModel.m_GalleryButtons[next].playAnim(
-                    IsChapterOpen(next, true) ? "Btn_Common_Gallery_Select" : "Btn_Common_Gallery_Disable_Select", 1,
-                    false, false, false);
-                g_WinModel.m_GalleryButtons[chapter].playAnim(
-                    IsChapterOpen(chapter, true) ? "Btn_Common_Gallery_Default" : "Btn_Common_Gallery_Disable_Default", 1,
-                    false, false, false);
-                ChapterExplainSet(wp, next, true);
-                chapter = next;
-            }
+        button = &g_WinModel.m_GalleryButtons[next];
+        if (chapter != next) {
+            button->playAnim(
+                IsChapterOpen(next, true) ? "Btn_Common_Gallery_Select" : "Btn_Common_Gallery_Disable_Select", 1,
+                false, false, false);
+            g_WinModel.m_GalleryButtons[chapter].playAnim(
+                IsChapterOpen(chapter, true) ? "Btn_Common_Gallery_Default" : "Btn_Common_Gallery_Disable_Default", 1,
+                false, false, false);
+            ChapterExplainSet(wp, next, true);
+            chapter = next;
         }
     }
     // The cursor finger on the chosen chapter.
-    gfx::lct::Locator* lct = g_WinModel.m_GalleryButtons[chapter].findLocator("Lct_C_");
-    const math::Vec3& pos = lct != nullptr ? math::Vec3(lct->m_WorldPos) : math::Vec3(0.0f, 0.0f, 0.0f);
-    CursorFingerSet(wp, pos.get_x(), pos.get_y());
+    gfx::lct::Locator* lct = button->findLocator("Lct_C_");
+    winLogStoneCenterSet(wp, lct != nullptr ? lct->m_WorldPos : nn::util::Vector3f::ConstantZero);
     wp->soundChapter = chapter;
     return 0;
 }

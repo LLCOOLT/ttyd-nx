@@ -262,6 +262,21 @@ void Wind::ResumePause(f32 fade) {
     m_Paused = false;
 }
 
+// Places `set` at `at`, at the height of `hear` kept in the height band of `pos` unless the band
+// spans -100 to 100.
+template <typename T>
+inline void PlaceAt(T* set, const Wind::Pos* pos, const fnd::Vec3& at, const fnd::Vec3& hear) {
+    if (pos->m_Start.y <= -100.0f && pos->m_End.y >= 100.0f) {
+        set->SetPos(at.x, hear.y, at.z);
+    } else if (hear.y < pos->m_Start.y) {
+        set->SetPos(at.x, pos->m_Start.y, at.z);
+    } else if (hear.y > pos->m_End.y) {
+        set->SetPos(at.x, pos->m_End.y, at.z);
+    } else {
+        set->SetPos(at.x, hear.y, at.z);
+    }
+}
+
 // 0x71000840d8
 void Wind::UpdateElement(Element* element) {
     Handle listener = Manager::GetInstance()->GetListenerHandle();
@@ -284,40 +299,33 @@ void Wind::UpdateElement(Element* element) {
             const Pos* pos = element->m_Positions[0];
             element->m_Pos = pos->m_Start;
             element->m_TriggerSet = CreateSoundTrigger(element->m_Name);
-            if (HandlePtr* ptr = element->m_TriggerSet.GetPtr()) {
-                evt::TriggerSet* trigger = evt::TriggerSet::FromHandlePtr(ptr);
+            if (evt::TriggerSet* trigger = element->m_TriggerSet.Get<evt::TriggerSet>()) {
                 trigger->SetId(element->m_Tag);
                 trigger->SetHeight(pos->m_Start.y, pos->m_End.y);
                 if (pos->m_Type == 5) {
                     trigger->SetRange(
                         fnd::Distance(pos->m_Start.x, pos->m_Start.z, pos->m_End.x, pos->m_End.z));
                 }
-                f32 y = pos->IsFlat() ? hearPos.y : pos->ClampHeight(hearPos.y);
-                trigger->SetPos(element->m_Pos.x, y, element->m_Pos.z);
+                PlaceAt(trigger, pos, element->m_Pos, hearPos);
             }
             element->m_ActionSet = CreateSoundAction(element->m_Name);
-            if (HandlePtr* ptr = element->m_ActionSet.GetPtr()) {
-                evt::ActionSet* set = evt::ActionSet::FromHandlePtr(ptr);
+            if (evt::ActionSet* set = element->m_ActionSet.Get<evt::ActionSet>()) {
                 set->SetTag(element->m_Tag);
-                f32 y = pos->IsFlat() ? hearPos.y : pos->ClampHeight(hearPos.y);
-                set->SetPos(element->m_Pos.x, y, element->m_Pos.z);
+                PlaceAt(set, pos, element->m_Pos, hearPos);
             }
         } else if (element->m_State == Element::STATE_PLAY) {
             const Pos* pos = element->m_Positions[element->m_PosIndex];
             element->m_Pos = pos->m_Start;
-            if (HandlePtr* ptr = element->m_TriggerSet.GetPtr()) {
-                evt::TriggerSet* trigger = evt::TriggerSet::FromHandlePtr(ptr);
+            if (evt::TriggerSet* trigger = element->m_TriggerSet.Get<evt::TriggerSet>()) {
                 trigger->SetHeight(pos->m_Start.y, pos->m_End.y);
                 if (pos->m_Type == 5) {
                     trigger->SetRange(
                         fnd::Distance(pos->m_Start.x, pos->m_Start.z, pos->m_End.x, pos->m_End.z));
                 }
-                f32 y = pos->IsFlat() ? hearPos.y : pos->ClampHeight(hearPos.y);
-                trigger->SetPos(element->m_Pos.x, y, element->m_Pos.z);
+                PlaceAt(trigger, pos, element->m_Pos, hearPos);
             }
-            if (HandlePtr* ptr = element->m_ActionSet.GetPtr()) {
-                f32 y = pos->IsFlat() ? hearPos.y : pos->ClampHeight(hearPos.y);
-                evt::ActionSet::FromHandlePtr(ptr)->SetPos(element->m_Pos.x, y, element->m_Pos.z);
+            if (evt::ActionSet* set = element->m_ActionSet.Get<evt::ActionSet>()) {
+                PlaceAt(set, pos, element->m_Pos, hearPos);
             }
         }
         return;
@@ -335,10 +343,10 @@ void Wind::UpdateElement(Element* element) {
         }
         voice->SetFlags(8);
         element->m_Range = voice->GetDistance();
-        if (pos->IsFlat()) {
-            voice->SetPos(element->m_Pos.x, listenerPos.y, element->m_Pos.z);
-        } else {
+        if (!(pos->m_Start.y <= -100.0f && pos->m_End.y >= 100.0f)) {
             voice->SetPos(element->m_Pos);
+        } else {
+            voice->SetPos(element->m_Pos.x, listenerPos.y, element->m_Pos.z);
         }
         return;
     }
@@ -347,113 +355,110 @@ void Wind::UpdateElement(Element* element) {
     }
 
     // The speed rate swings between its bounds.
-    f32 rate;
-    if (element->m_RatePeriod <= 0.0f) {
-        rate = element->m_Rate;
-    } else {
-        f32 step = element->m_RateStep;
-        if (step == 0.0f) {
-            step = (element->m_RateMax - element->m_RateMin) / element->m_RatePeriod;
-            element->m_RateStep = step;
-        }
-        rate = element->m_Rate + step * g_Target->GetFrameCount();
-        element->m_Rate = rate;
-        if (element->m_RateStep >= 0.0f) {
-            if (rate >= element->m_RateMax) {
-                rate = element->m_RateMax;
-                element->m_Rate = rate;
-                element->m_RateStep = (element->m_RateMin - element->m_RateMax) / element->m_RatePeriod;
-            }
-        } else if (rate <= element->m_RateMin) {
-            rate = element->m_RateMin;
-            element->m_Rate = rate;
+    if (element->m_RatePeriod > 0.0f) {
+        if (element->m_RateStep == 0.0f) {
             element->m_RateStep = (element->m_RateMax - element->m_RateMin) / element->m_RatePeriod;
+        }
+        element->m_Rate += element->m_RateStep * g_Target->GetFrameCount();
+        if (element->m_RateStep < 0.0f) {
+            if (element->m_Rate <= element->m_RateMin) {
+                element->m_RateStep = (element->m_RateMax - element->m_RateMin) / element->m_RatePeriod;
+                element->m_Rate = element->m_RateMin;
+            }
+        } else if (element->m_Rate >= element->m_RateMax) {
+            element->m_RateStep = (element->m_RateMin - element->m_RateMax) / element->m_RatePeriod;
+            element->m_Rate = element->m_RateMax;
         }
     }
 
     // Move towards the end of the current point, on to the next point once there.
     f32 speed = element->m_Speed;
+    f32 rate = element->m_Rate;
     f32 frames = g_Target->GetFrameCount();
     f32 scale = m_SpeedScale;
     const Pos* pos = element->m_Positions[element->m_PosIndex];
-    fnd::Vec3& cur = element->m_Pos;
     f32 dist;
-    if (!pos->IsFlat()) {
-        dist = Distance(cur.x, cur.y, cur.z, pos->m_End.x, pos->m_End.y, pos->m_End.z);
+    if (pos->IsFlat()) {
+        dist = Distance(element->m_Pos.x, element->m_Pos.z, pos->m_End.x, pos->m_End.z);
     } else {
-        dist = fnd::Distance(cur.x, cur.z, pos->m_End.x, pos->m_End.z);
+        dist = Distance(element->m_Pos.x, element->m_Pos.y, element->m_Pos.z, pos->m_End.x, pos->m_End.y,
+                        pos->m_End.z);
     }
     if (dist == 0.0f) {
         element->m_PosIndex++;
-        if (static_cast<u32>(element->m_PosIndex) >= element->m_Positions.size()) {
+        if (element->m_PosIndex >= element->m_Positions.size()) {
             element->m_PosIndex = 0;
         }
-        cur = element->m_Positions[element->m_PosIndex]->m_Start;
+        element->m_Pos = element->m_Positions[element->m_PosIndex]->m_Start;
     } else {
         f32 move = speed * rate * frames * scale;
         if (dist <= move) {
-            cur = pos->m_End;
-        } else if (!pos->IsFlat()) {
+            element->m_Pos = pos->m_End;
+        } else if (pos->IsFlat()) {
+            f32 angle = Angle(element->m_Pos.x, element->m_Pos.z, pos->m_End.x, pos->m_End.z);
+            AddPolar(move, angle, &element->m_Pos.x, &element->m_Pos.z);
+            element->m_Pos.y = listenerPos.y;
+        } else {
             // A step of `move` along the largest axis.
-            f32 dx = pos->m_End.x - cur.x;
-            f32 dy = pos->m_End.y - cur.y;
-            f32 dz = pos->m_End.z - cur.z;
-            f32 len = std::fabs(dy);
-            if (len <= std::fabs(dx)) {
-                len = std::fabs(dx);
-            }
-            if (std::fabs(dz) > len) {
-                len = std::fabs(dz);
-            }
+            f32 endX = pos->m_End.x;
+            f32 endY = pos->m_End.y;
+            f32 endZ = pos->m_End.z;
+            f32 x = element->m_Pos.x;
+            f32 y = element->m_Pos.y;
+            f32 z = element->m_Pos.z;
+            f32 dx = endX - x;
+            f32 dy = endY - y;
+            f32 dz = endZ - z;
+            f32 ax = std::fabs(dx);
+            f32 ay = std::fabs(dy);
+            f32 az = std::fabs(dz);
+            f32 len = ay > ax ? ay : ax;
+            len = az > len ? az : len;
             if (len != 0.0f) {
                 dx /= len;
                 dy /= len;
                 dz /= len;
             }
-            cur.x = cur.x + move * dx;
-            cur.y = cur.y + move * dy;
-            cur.z = cur.z + move * dz;
-        } else {
-            f32 angle = Angle(cur.x, cur.z, pos->m_End.x, pos->m_End.z);
-            AddPolar(move, angle, &cur.x, &cur.z);
-            cur.y = listenerPos.y;
+            dx *= move;
+            dy *= move;
+            dz *= move;
+            x += dx;
+            y += dy;
+            z += dz;
+            element->m_Pos.x = x;
+            element->m_Pos.y = y;
+            element->m_Pos.z = z;
         }
     }
 
     Voice* voice = element->m_Voice.Get<Voice>();
     if (voice != nullptr) {
-        if (!pos->IsFlat()) {
-            voice->SetPos(cur);
+        if (!(pos->m_Start.y <= -100.0f && pos->m_End.y >= 100.0f)) {
+            voice->SetPos(element->m_Pos);
         } else {
-            voice->SetPos(cur.x, listenerPos.y, cur.z);
+            voice->SetPos(element->m_Pos.x, listenerPos.y, element->m_Pos.z);
         }
     }
 
     // Out of the voice's reach the voice stops; it starts again once the listener is back.
-    if (Distance(listenerPos, cur) >= element->m_Range) {
+    if (Distance(listenerPos, element->m_Pos) < element->m_Range) {
         if (element->m_OutOfRange) {
-            return;
+            element->m_OutOfRange = false;
+            element->m_Voice = se::PlayPos("wind", element->m_Name, element->m_Pos, Fade(0.0f), 0.0f, 1.0f);
+            Voice* restarted = element->m_Voice.Get<Voice>();
+            if (restarted != nullptr) {
+                restarted->SetFlags(8);
+                element->m_Range = restarted->GetDistance();
+            }
         }
+    } else if (!element->m_OutOfRange) {
         element->m_OutOfRange = true;
-        if (voice == nullptr) {
-            return;
+        if (voice != nullptr) {
+            g_Proxy->Print("#Sound warning : Wind Voice AutoStop Out of range : %s\n", voice->m_Label);
+            voice->Stop(Fade(0.0f), true);
+            element->m_Voice.clear();
         }
-        g_Proxy->Print("#Sound warning : Wind Voice AutoStop Out of range : %s\n", voice->m_Label);
-        voice->Stop(Fade(0.0f), true);
-        element->m_Voice.clear();
-        return;
     }
-    if (!element->m_OutOfRange) {
-        return;
-    }
-    element->m_OutOfRange = false;
-    element->m_Voice = se::PlayPos("wind", element->m_Name, element->m_Pos, Fade(0.0f), 0.0f, 1.0f);
-    voice = element->m_Voice.Get<Voice>();
-    if (voice == nullptr) {
-        return;
-    }
-    voice->SetFlags(8);
-    element->m_Range = voice->GetDistance();
 }
 
 namespace wind {

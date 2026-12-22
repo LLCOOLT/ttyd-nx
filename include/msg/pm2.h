@@ -70,5 +70,9 @@ s32 AddInsertCore(bool first, s32* window, bool raw, const char* label, const Wi
 s32 SelectCore(bool first, s32* window, s32* result, s32 reserved, const char* label, s32 cursor,
                const WindowParam* param, const math::Vec3* pos);
 
+// Closes the message windows the battle's Print natives opened (name invented; main has it
+// inlined in BattleWork::end).
+void CloseBattleMessages();
+
 }  // namespace pm2
 }  // namespace msg

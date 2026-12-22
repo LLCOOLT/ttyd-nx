@@ -5,6 +5,7 @@
 // reflection model. Player::m_SubModel (0x1340) and party::Party::m_SlitModel (0x2750) point at
 // one (0x598 bytes). Member names are invented (NAME_PROVENANCE.md).
 
+#include <array>
 #include <map>
 #include <string>
 #include <string_view>
@@ -31,6 +32,9 @@ struct ModelData;
 
 namespace chr {
 
+// The index of the model called `name` in `data`, or -1 (inlined into SlitModelCtrl::update).
+s32 FindModelIndex(const ModelData* data, std::string_view name);
+
 class SlitModelCtrl {
 public:
     // The slit modes: which animation the models play and the size of their combined albedo
@@ -51,7 +55,7 @@ public:
         bool backAlbedo;         // 0x28: update renames the albedo's "_front" textures "_back"
         u8 pad_29[0x30 - 0x29];
     };
-    static const ModeParam s_ModeParams[];  // 0x7100f04540
+    static const std::array<ModeParam, 4> s_ModeParams;  // 0x7100f04540
 
     // One of the models: a character's model loads (0x160 bytes; its scene is
     // "combineAlbedoScene").

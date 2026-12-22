@@ -845,9 +845,6 @@ __attribute__((always_inline)) inline T* ModelObj::getComponent() {
     return component;
 }
 
-template <>
-ChargeComponent* ModelObj::addComponent<ChargeComponent>();
-
 // A new component of type T at T::KIND.
 template <class T>
 inline T* ModelObj::addComponent() {

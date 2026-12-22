@@ -461,7 +461,7 @@ static void EnableBlock(NpcHandle handle) {
 }
 
 static void SetProwlType(NpcHandle handle, s32 type) {
-    handle->m_ProwlType = type;
+    handle->m_ProwlState.m_Type = type;
     as::Context::current()->done();
 }
 
@@ -916,7 +916,7 @@ static void SetProwlAreaPos(NpcHandle handle, math::Vec3 v) {
 
 static s32 GetProwlOrder(NpcHandle handle) {
     as::Context::current()->done();
-    return handle->m_ProwlOrder;
+    return handle->m_ProwlState.m_Order;
 }
 
 static s32 GetProwlPointCount(NpcHandle handle) {
@@ -926,8 +926,8 @@ static s32 GetProwlPointCount(NpcHandle handle) {
 
 static void SetProwlOrder(NpcHandle handle, s32 index) {
     as::Context::current()->done();
-    handle->m_ProwlOrder = index;
-    handle->m_ProwlOrderSet = true;
+    handle->m_ProwlState.m_Order = index;
+    handle->m_ProwlState.m_OrderSet = true;
 }
 
 static void StartTraceRecord(NpcHandle handle) {
@@ -1192,17 +1192,17 @@ static void SetProwlParam(NpcHandle handle, math::Vec3 center, math::Vec3 size, 
     area.size.z = sz;
     area.rot = rot;
     // The corners of the area, turned about the y axis.
-    // FIXME: the turn is read as an integer from 0x1058 (m_ProwlStep), not from area.rot.
-    s32 step = npc->m_ProwlStep;
+    // FIXME: the turn is read as an integer from 0x1058 (m_ProwlState.m_Step), not from area.rot.
+    s32 step = npc->m_ProwlState.m_Step;
     math::Mtx43 mtx = math::Mtx43::Identity();
     f32 turn = static_cast<f32>(step);
     f32 radian = (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180) * turn;
     mtx.SetRotate(math::Vec3(0.0f, radian, 0.0f));
     math::Vec3 c(cx, cy, cz);
-    npc->m_ProwlPoints[0] = c + mtx.TransformNormal(math::Vec3(-sx, 0.0f, -sz));
-    npc->m_ProwlPoints[1] = c + mtx.TransformNormal(math::Vec3(sx, 0.0f, -sz));
-    npc->m_ProwlPoints[2] = c + mtx.TransformNormal(math::Vec3(sx, 0.0f, sz));
-    npc->m_ProwlPoints[3] = c + mtx.TransformNormal(math::Vec3(-sx, 0.0f, sz));
+    npc->m_ProwlState.m_Points[0] = c + mtx.TransformNormal(math::Vec3(-sx, 0.0f, -sz));
+    npc->m_ProwlState.m_Points[1] = c + mtx.TransformNormal(math::Vec3(sx, 0.0f, -sz));
+    npc->m_ProwlState.m_Points[2] = c + mtx.TransformNormal(math::Vec3(sx, 0.0f, sz));
+    npc->m_ProwlState.m_Points[3] = c + mtx.TransformNormal(math::Vec3(-sx, 0.0f, sz));
     as::Context::current()->done();
 }
 
@@ -1256,7 +1256,7 @@ static inline void CopyArea(wld::fld::npc::NpcArea& dst, const wld::fld::npc::Np
 static void ResetProwlParam(NpcHandle handle) {
     Npc* npc = handle.get();
     CopyArea(npc->m_ProwlArea, npc->m_DisposProwlArea);
-    npc->m_ProwlType = npc->m_DisposProwlType;
+    npc->m_ProwlState.m_Type = npc->m_DisposProwlType;
     as::Context::current()->done();
 }
 
@@ -1846,7 +1846,7 @@ static inline const math::Vec3& ProwlPoint(Npc* npc, s32 index) {
     while (index >= wld::fld::npc::PROWL_POINT_MAX) {
         index -= wld::fld::npc::PROWL_POINT_MAX;
     }
-    return npc->m_ProwlPoints[static_cast<u32>(index)];
+    return npc->m_ProwlState.m_Points[static_cast<u32>(index)];
 }
 
 // 0x710062a040
@@ -1862,7 +1862,7 @@ __attribute__((always_inline)) static inline f32 NextProwlPos(NpcHandle& handle,
                                                               const wld::fld::npc::NpcArea& area,
                                                               math::Vec3& pos, math::Vec3& dir) {
     f32 dist;
-    switch (handle.get()->m_ProwlType) {
+    switch (handle.get()->m_ProwlState.m_Type) {
     case PROWL_TYPE_AREA: {
         std::uniform_real_distribution<f32> distX(-area.size.x, area.size.x);
         f32 x = distX(math::g_RandomEngine);
@@ -1881,7 +1881,7 @@ __attribute__((always_inline)) static inline f32 NextProwlPos(NpcHandle& handle,
     }
     case PROWL_TYPE_LINE:
         npc->nextProwlPoint();
-        pos = ProwlPoint(npc, npc->m_ProwlOrder);
+        pos = ProwlPoint(npc, npc->m_ProwlState.m_Order);
         dir = pos - npc->m_Position;
         dist = dir.Length();
         dir.Normalize();

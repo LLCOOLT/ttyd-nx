@@ -10,6 +10,7 @@
 #include "gfx/util/state.h"
 #include "nn/gfx/gfx_Nvn.h"
 #include "nn/util/util_MathEst.h"
+#include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Vector.h"
 
 #include <algorithm>
@@ -293,21 +294,25 @@ const f32 PARALLEL_COSINE = 0.9f;
 
 inline f32 Dot(float32x4_t a, float32x4_t b) { return vget_lane_f32(nn::util::neon::VectorDot(a, b), 0); }
 
-// A right-handed view looking from `eye` at `target`, for row vectors (as
-// math::Mtx43::LookAtRightHanded).
-inline float32x4x4_t LookAt(float32x4_t eye, float32x4_t target, float32x4_t up) {
-    using namespace nn::util::neon;
-    f32 lengthSquared;
-    float32x4_t axisZ = VectorNormalize(&lengthSquared, vsubq_f32(eye, target));
-    float32x4_t negEye = vnegq_f32(eye);
-    float32x4_t axisX = VectorNormalize(&lengthSquared, VectorCross(up, axisZ));
-    float32x4_t axisY = VectorCross(axisZ, axisX);
-    axisZ = vsetq_lane_f32(Dot(axisZ, negEye), axisZ, 3);
-    axisX = vsetq_lane_f32(Dot(axisX, negEye), axisX, 3);
-    axisY = vsetq_lane_f32(Dot(axisY, negEye), axisY, 3);
-    float32x4x4_t m;
-    MatrixTranspose4x3(&m, axisX, axisY, axisZ);
-    return m;
+// (x, y, z, 1) through all four rows, divided by its w (w becomes 0).
+inline float32x4_t TransformPoint(float32x4_t v, const float32x4x4_t& m) {
+    float32x4_t t = nn::util::neon::Vector4Transform(
+        nn::util::neon::VectorSet(vgetq_lane_f32(v, 0), vgetq_lane_f32(v, 1), vgetq_lane_f32(v, 2), 1.0f), m);
+    f32 invW = 1.0f / vgetq_lane_f32(t, 3);
+    float32x4_t point = {vgetq_lane_f32(t, 0) * invW, vgetq_lane_f32(t, 1) * invW, vgetq_lane_f32(t, 2) * invW, 0.0f};
+    return point;
+}
+
+// The outward plane of a box side: its unit normal and the distance that puts `point` on it.
+inline nn::util::Vector4fType MakePlane(f32 x, f32 y, f32 z, float32x4_t point) {
+    nn::util::Vector4fType plane;
+    plane._v = nn::util::neon::VectorSet(x, y, z, -Dot(point, nn::util::neon::VectorSet(x, y, z, 0.0f)));
+    return plane;
+}
+
+// The view depth of `point`: how far the camera's eye is ahead of it along the camera's direction.
+inline f32 ViewDepth(const nn::util::Vector4fType* eye, float32x4_t point) {
+    return Dot(eye[1]._v, vsubq_f32(eye[0]._v, point));
 }
 
 // The point of the edge from `nearCorner` to `farCorner` (whose view depths, the depths along the
@@ -329,11 +334,15 @@ inline float32x4_t PointInSlice(float32x4_t nearCorner, float32x4_t farCorner, f
 inline void AddFace(Body* body, float32x4_t a, float32x4_t b, float32x4_t c, float32x4_t d) {
     std::vector<nn::util::Vector3fType> face;
     face.reserve(16);
-    face.resize(4);
-    face[0]._v = a;
-    face[1]._v = b;
-    face[2]._v = c;
-    face[3]._v = d;
+    nn::util::Vector3fType point;
+    point._v = a;
+    face.push_back(point);
+    point._v = b;
+    face.push_back(point);
+    point._v = c;
+    face.push_back(point);
+    point._v = d;
+    face.push_back(point);
     body->push_back(face);
 }
 
@@ -341,7 +350,7 @@ inline void AddFace(Body* body, float32x4_t a, float32x4_t b, float32x4_t c, flo
 inline float32x4_t NearestPoint(const std::vector<nn::util::Vector3fType>& points, const float32x4x4_t& view) {
     float32x4_t nearest = points[0]._v;
     float32x4_t nearestInView = nn::util::neon::VectorTransform(nearest, view);
-    for (size_t i = 1; i < points.size(); i++) {
+    for (u32 i = 1; i < points.size(); i++) {
         float32x4_t inView = nn::util::neon::VectorTransform(points[i]._v, view);
         if (vgetq_lane_f32(inView, 2) > vgetq_lane_f32(nearestInView, 2)) {
             nearestInView = inView;
@@ -357,7 +366,7 @@ inline void CalcBox(float32x4_t* min, float32x4_t* max, const std::vector<nn::ut
     *min = nn::util::neon::VectorSet(FLT_MAX, FLT_MAX, FLT_MAX, 0.0f);
     *max = nn::util::neon::VectorSet(-FLT_MAX, -FLT_MAX, -FLT_MAX, 0.0f);
     for (const nn::util::Vector3fType& point : points) {
-        float32x4_t transformed = nn::util::neon::VectorTransformCoord(point._v, m);
+        float32x4_t transformed = TransformPoint(point._v, m);
         *min = vminq_f32(transformed, *min);
         *max = vmaxq_f32(transformed, *max);
     }
@@ -382,9 +391,9 @@ inline bool IntersectRay(float32x4_t* hit, float32x4_t origin, float32x4_t direc
 // Points closer than POINT_TOLERANCE on every axis (OGRE's positionEquals).
 inline bool IsSamePoint(float32x4_t a, float32x4_t b) {
     float32x4_t difference = vsubq_f32(a, b);
-    return std::fabs(vgetq_lane_f32(difference, 0)) <= POINT_TOLERANCE &&
-           std::fabs(vgetq_lane_f32(difference, 1)) <= POINT_TOLERANCE &&
-           std::fabs(vgetq_lane_f32(difference, 2)) <= POINT_TOLERANCE;
+    return !(std::fabs(vgetq_lane_f32(difference, 0)) > POINT_TOLERANCE ||
+             std::fabs(vgetq_lane_f32(difference, 1)) > POINT_TOLERANCE ||
+             std::fabs(vgetq_lane_f32(difference, 2)) > POINT_TOLERANCE);
 }
 
 // Takes the first edge with an end at `point` out of `edges`, its other end into `*next`.
@@ -631,77 +640,108 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
     using namespace nn::util::neon;
     const DepthShadowObj::CasterVolume* casterVolume = static_cast<const DepthShadowObj::CasterVolume*>(volume);
     // 1. The light's view: up is the camera's direction, or the axis the light is least along
-    // when the two are within 5 degrees. main reads the direction once before the cosine and
-    // the light and eye again after it, so neither pointer is promoted to a value.
-    float32x4_t eyeDir = eye[1]._v;
-    float32x4_t up = eyeDir;
+    // when the two are within 5 degrees. The light and the camera are read through their pointers
+    // each time.
+    float32x4_t up = eye[1]._v;
     f32 limit = cosf(nn::util::detail::FloatPi / nn::util::detail::FloatDegree180 * 5.0f);
-    float32x4_t light = lightDir->_v;
-    if (std::fabs(Dot(eye[1]._v, light)) > limit) {
+    if (std::fabs(Dot(eye[1]._v, lightDir->_v)) > limit) {
+        float32x4_t dir = lightDir->_v;
+        f32 components[3];
+        vst1_f32(components, vget_low_f32(dir));
+        vst1q_lane_f32(&components[2], dir, 2);
         f32 axis[3] = {0.0f, 0.0f, 0.0f};
-        f32 components[3] = {vgetq_lane_f32(light, 0), vgetq_lane_f32(light, 1), vgetq_lane_f32(light, 2)};
-        s32 least = std::fabs(components[0]) > std::fabs(components[1]) ? 1 : 0;
-        if (std::fabs(components[least]) > std::fabs(components[2])) {
+        size_t least = std::fabs(vgetq_lane_f32(dir, 0)) > std::fabs(vgetq_lane_f32(dir, 1)) ? 1 : 0;
+        if (std::fabs(components[least]) > std::fabs(vgetq_lane_f32(dir, 2))) {
             least = 2;
         }
         axis[least] = 1.0f;
-        up = VectorSet(axis[0], axis[1], axis[2], 0.0f);
+        u32 last;
+        std::memcpy(&last, &axis[2], sizeof(last));
+        up = vcombine_f32(vld1_f32(axis), vcreate_f32(last));
     }
-    float32x4_t eyePos = eye[0]._v;
-    view->_m = LookAt(eyePos, vaddq_f32(light, eyePos), up);
+    MatrixLookAtRightHanded(&view->_m, eye[0]._v, vaddq_f32(lightDir->_v, eye[0]._v), up);
     nn::util::MatrixIdentity(projection);
 
     // 2. The slice of the camera's volume, as view depths (negative in front of the camera).
     f32 nearZ;
     f32 farZ;
-    if (index == 1) {
-        nearZ = 0.5f - vgetq_lane_f32(range->_v, 1);
-        farZ = -0.5f - vgetq_lane_f32(range->_v, 2);
-    } else if (index == 0) {
-        nearZ = -vgetq_lane_f32(range->_v, 0);
-        farZ = -0.5f - vgetq_lane_f32(range->_v, 1);
-    } else {
-        nearZ = 0.5f - vgetq_lane_f32(range->_v, 2);
-        farZ = -vgetq_lane_f32(range->_v, 3);
+    const f32* splits = reinterpret_cast<const f32*>(range);
+    f32 sliceStart;
+    f32 sliceEnd;
+    switch (index) {
+        case 0:
+            sliceStart = splits[0];
+            sliceEnd = splits[1];
+            nearZ = -sliceStart;
+            farZ = -0.5f - sliceEnd;
+            break;
+        case 1:
+            sliceStart = splits[1];
+            sliceEnd = splits[2];
+            nearZ = 0.5f - sliceStart;
+            farZ = -0.5f - sliceEnd;
+            break;
+        default:
+            sliceEnd = splits[3];
+            sliceStart = splits[2];
+            nearZ = 0.5f - sliceStart;
+            farZ = -sliceEnd;
+            break;
     }
     // The camera volume's corners in the world, and on each of its four edges the points at the
-    // slice's ends (0-3 near, 4-7 far; the edges at x, y = (1, 1), (-1, 1), (-1, -1), (1, -1)).
+    // slice's ends (the edges at x, y = (1, 1), (-1, 1), (-1, -1), (1, -1)).
     float32x4x4_t clipFromWorld =
         MatrixMultiply4x4(MatrixMultiply4x3(cameraView->_m, cameraProjection->_m), DEPTH_TO_SYMMETRIC);
     f32 determinant;
     float32x4x4_t worldFromClip = MatrixInverse4x4(&determinant, clipFromWorld);
-    static const f32 EDGES[4][2] = {{1.0f, 1.0f}, {-1.0f, 1.0f}, {-1.0f, -1.0f}, {1.0f, -1.0f}};
-    float32x4_t corners[8];
-    for (s32 i = 0; i < 4; i++) {
-        float32x4_t nearCorner = VectorTransformCoord(VectorSet(EDGES[i][0], EDGES[i][1], -1.0f, 0.0f), worldFromClip);
-        float32x4_t farCorner = VectorTransformCoord(VectorSet(EDGES[i][0], EDGES[i][1], 1.0f, 0.0f), worldFromClip);
-        f32 nearDepth = Dot(eyeDir, vsubq_f32(eyePos, nearCorner));
-        f32 farDepth = Dot(eyeDir, vsubq_f32(eyePos, farCorner));
-        corners[i] = PointInSlice(nearCorner, farCorner, nearDepth, nearZ, farZ, nearDepth, farDepth);
-        corners[i + 4] = PointInSlice(nearCorner, farCorner, farDepth, nearZ, farZ, nearDepth, farDepth);
-    }
+    float32x4_t near0 = TransformPoint(VectorSet(1.0f, 1.0f, -1.0f, 0.0f), worldFromClip);
+    float32x4_t near1 = TransformPoint(VectorSet(-1.0f, 1.0f, -1.0f, 0.0f), worldFromClip);
+    float32x4_t near2 = TransformPoint(VectorSet(-1.0f, -1.0f, -1.0f, 0.0f), worldFromClip);
+    float32x4_t near3 = TransformPoint(VectorSet(1.0f, -1.0f, -1.0f, 0.0f), worldFromClip);
+    float32x4_t far0 = TransformPoint(VectorSet(1.0f, 1.0f, 1.0f, 0.0f), worldFromClip);
+    float32x4_t far1 = TransformPoint(VectorSet(-1.0f, 1.0f, 1.0f, 0.0f), worldFromClip);
+    float32x4_t far2 = TransformPoint(VectorSet(-1.0f, -1.0f, 1.0f, 0.0f), worldFromClip);
+    float32x4_t far3 = TransformPoint(VectorSet(1.0f, -1.0f, 1.0f, 0.0f), worldFromClip);
+    // The view depths of the volume's near and far sides, taken at the first edge.
+    f32 nearDepth = ViewDepth(eye, near0);
+    f32 farDepth = ViewDepth(eye, far0);
+    float32x4_t sliceNear0 = PointInSlice(near0, far0, ViewDepth(eye, near0), nearZ, farZ, nearDepth, farDepth);
+    float32x4_t sliceNear1 = PointInSlice(near1, far1, ViewDepth(eye, near1), nearZ, farZ, nearDepth, farDepth);
+    float32x4_t sliceNear2 = PointInSlice(near2, far2, ViewDepth(eye, near2), nearZ, farZ, nearDepth, farDepth);
+    float32x4_t sliceNear3 = PointInSlice(near3, far3, ViewDepth(eye, near3), nearZ, farZ, nearDepth, farDepth);
+    float32x4_t sliceFar0 = PointInSlice(near0, far0, ViewDepth(eye, far0), nearZ, farZ, nearDepth, farDepth);
+    float32x4_t sliceFar1 = PointInSlice(near1, far1, ViewDepth(eye, far1), nearZ, farZ, nearDepth, farDepth);
+    float32x4_t sliceFar2 = PointInSlice(near2, far2, ViewDepth(eye, far2), nearZ, farZ, nearDepth, farDepth);
+    float32x4_t sliceFar3 = PointInSlice(near3, far3, ViewDepth(eye, far3), nearZ, farZ, nearDepth, farDepth);
+    nn::util::Vector4fType front;
+    nn::util::Vector4fType back;
+    nn::util::Vector4fType left;
+    nn::util::Vector4fType right;
+    nn::util::Vector4fType bottom;
+    nn::util::Vector4fType top;
     Body body;
-    AddFace(&body, corners[0], corners[1], corners[2], corners[3]);
-    AddFace(&body, corners[5], corners[4], corners[6], corners[7]);
-    AddFace(&body, corners[5], corners[6], corners[2], corners[1]);
-    AddFace(&body, corners[4], corners[0], corners[3], corners[7]);
-    AddFace(&body, corners[6], corners[7], corners[3], corners[2]);
-    AddFace(&body, corners[4], corners[5], corners[1], corners[0]);
-    // Clipped by the six sides of the box (+z, -z, -x, +x, -y, +y): each plane is the side's
-    // outward normal and the distance that puts the side on it.
+    AddFace(&body, sliceNear0, sliceNear1, sliceNear2, sliceNear3);
+    AddFace(&body, sliceFar1, sliceFar0, sliceFar2, sliceFar3);
+    AddFace(&body, sliceFar1, sliceFar2, sliceNear2, sliceNear1);
+    AddFace(&body, sliceFar0, sliceNear0, sliceNear3, sliceFar3);
+    AddFace(&body, sliceFar2, sliceFar3, sliceNear3, sliceNear2);
+    AddFace(&body, sliceFar0, sliceFar1, sliceNear1, sliceNear0);
+    // Clipped by the six sides of the box (+z, -z, -x, +x, -y, +y).
     if (casterVolume->m_HasBox) {
-        static const f32 NORMALS[6][3] = {
-            {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, -1.0f}, {-1.0f, 0.0f, 0.0f},
-            {1.0f, 0.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, {0.0f, 1.0f, 0.0f},
-        };
-        static const bool ON_MAX[6] = {true, false, false, true, false, true};
-        for (s32 i = 0; i < 6; i++) {
-            float32x4_t normal = VectorSet(NORMALS[i][0], NORMALS[i][1], NORMALS[i][2], 0.0f);
-            float32x4_t side = ON_MAX[i] ? casterVolume->m_Max._v : casterVolume->m_Min._v;
-            nn::util::Vector4fType plane;
-            plane._v = vsetq_lane_f32(-Dot(side, normal), normal, 3);
-            ClipBody(&body, plane);
-        }
+        float32x4_t min = casterVolume->m_Min._v;
+        float32x4_t max = casterVolume->m_Max._v;
+        front = MakePlane(0.0f, 0.0f, 1.0f, max);
+        ClipBody(&body, front);
+        back = MakePlane(0.0f, 0.0f, -1.0f, min);
+        ClipBody(&body, back);
+        left = MakePlane(-1.0f, 0.0f, 0.0f, min);
+        ClipBody(&body, left);
+        right = MakePlane(1.0f, 0.0f, 0.0f, max);
+        ClipBody(&body, right);
+        bottom = MakePlane(0.0f, -1.0f, 0.0f, min);
+        ClipBody(&body, bottom);
+        top = MakePlane(0.0f, 1.0f, 0.0f, max);
+        ClipBody(&body, top);
     }
 
     // The body's corners and each moved towards the light (what the map covers), and the
@@ -712,24 +752,19 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
     for (const std::vector<nn::util::Vector3fType>& face : body) {
         for (const nn::util::Vector3fType& point : face) {
             bodyPoints.push_back(point);
-            bool isPresent = false;
-            for (const nn::util::Vector3fType& other : slicePoints) {
-                if (IsSamePoint(point._v, other._v)) {
-                    isPresent = true;
-                    break;
-                }
-            }
-            if (!isPresent) {
+            if (std::find_if(slicePoints.begin(), slicePoints.end(), [&point](const nn::util::Vector3fType& other) {
+                    return IsSamePoint(point._v, other._v);
+                }) == slicePoints.end()) {
                 slicePoints.push_back(point);
             }
             if (extrudeDist > 0.0f) {
                 nn::util::Vector3fType extruded;
-                extruded._v = vsubq_f32(point._v, vmulq_n_f32(light, extrudeDist));
+                extruded._v = vsubq_f32(point._v, vmulq_n_f32(lightDir->_v, extrudeDist));
                 bodyPoints.push_back(extruded);
             }
         }
     }
-    if (bodyPoints.empty() || slicePoints.empty()) {
+    if (bodyPoints.size() == 0 || slicePoints.size() == 0) {
         return false;
     }
     float32x4_t nearCamera = NearestPoint(slicePoints, cameraView->_m);
@@ -738,29 +773,35 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
     // 3. The warp looks along y; the light space is turned about it so that the camera's
     // direction, projected from the point nearest the camera, runs along -z.
     projection->_m = MatrixMultiply4x4(projection->_m, NORMAL_TO_LIGHT_SPACE);
-    float32x4x4_t lightSpace = MatrixMultiply4x3(view->_m, projection->_m);
-    float32x4_t nearInLight = VectorTransformCoord(nearCamera, lightSpace);
-    float32x4_t aheadInLight = VectorTransformCoord(vaddq_f32(nearCamera, eyeDir), lightSpace);
-    float32x4_t projectedDir = VectorSet(vgetq_lane_f32(aheadInLight, 0) - vgetq_lane_f32(nearInLight, 0), 0.0f,
-                                         vgetq_lane_f32(aheadInLight, 2) - vgetq_lane_f32(nearInLight, 2), 0.0f);
-    if (std::fabs(VectorLength(projectedDir)) < 0.001f) {
-        projectedDir = VectorSet(0.0f, 0.0f, -1.0f, 0.0f);
-    } else {
-        f32 lengthSquared;
-        projectedDir = VectorNormalize(&lengthSquared, projectedDir);
+    {
+        float32x4x4_t lightSpace = MatrixMultiply4x3(view->_m, projection->_m);
+        float32x4_t nearInLight = TransformPoint(nearCamera, lightSpace);
+        float32x4_t aheadInLight = TransformPoint(vaddq_f32(nearCamera, eye[1]._v), lightSpace);
+        float32x4_t projectedDir = VectorZero();
+        projectedDir = vsetq_lane_f32(vgetq_lane_f32(aheadInLight, 0) - vgetq_lane_f32(nearInLight, 0), projectedDir, 0);
+        projectedDir = vsetq_lane_f32(vgetq_lane_f32(aheadInLight, 2) - vgetq_lane_f32(nearInLight, 2), projectedDir, 2);
+        if (std::fabs(VectorLength(projectedDir)) < 0.001f) {
+            projectedDir = VectorSet(0.0f, 0.0f, -1.0f, 0.0f);
+        } else {
+            f32 lengthSquared;
+            projectedDir = VectorNormalize(&lengthSquared, projectedDir);
+        }
+        float32x4x4_t turn;
+        MatrixLookAtRightHanded(&turn, VectorZero(), projectedDir, VectorSet(0.0f, 1.0f, 0.0f, 0.0f));
+        const float32x4_t rowW = {0.0f, 0.0f, 0.0f, 1.0f};
+        turn.val[3] = vreinterpretq_f32_u32(
+            vorrq_u32(vreinterpretq_u32_f32(VectorMaskW(turn.val[3])), vreinterpretq_u32_f32(rowW)));
+        projection->_m = MatrixMultiply4x4(projection->_m, turn);
     }
-    float32x4x4_t turn = LookAt(VectorZero(), projectedDir, VectorSet(0.0f, 1.0f, 0.0f, 0.0f));
-    turn.val[3] = vsetq_lane_f32(1.0f, turn.val[3], 3);
-    projection->_m = MatrixMultiply4x4(projection->_m, turn);
 
     // 4. The perspective warp.
     if (state->m_UsesPerspective) {
-        lightSpace = MatrixMultiply4x3(view->_m, projection->_m);
+        float32x4x4_t lightSpace = MatrixMultiply4x3(view->_m, projection->_m);
         float32x4_t boxMin;
         float32x4_t boxMax;
         CalcBox(&boxMin, &boxMax, bodyPoints, lightSpace);
         // n_opt's stretch: 1 below PARALLEL_COSINE, then up to 21 when parallel.
-        f32 cosine = std::fabs(Dot(eyeDir, light));
+        f32 cosine = std::fabs(Dot(eye[1]._v, lightDir->_v));
         f32 adjust = 1.0f;
         if (cosine >= PARALLEL_COSINE) {
             adjust = (cosine - PARALLEL_COSINE) / (1.0f - PARALLEL_COSINE) * 20.0f + 1.0f;
@@ -769,14 +810,19 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
         // The camera's plane through the point nearest it, in light space (through the inverse
         // transpose).
         float32x4x4_t worldFromLight = MatrixInverse4x4(&determinant, lightSpace);
-        float32x4_t cameraPlane = vsetq_lane_f32(-Dot(nearCamera, eyeDir), eyeDir, 3);
-        float32x4_t plane = Vector4Transform(cameraPlane, MatrixTranspose4x4(worldFromLight));
+        float32x4_t eyeDir = eye[1]._v;
+        float32x4_t cameraPlane = VectorSet(vgetq_lane_f32(eyeDir, 0), vgetq_lane_f32(eyeDir, 1), vgetq_lane_f32(eyeDir, 2),
+                                            -Dot(nearCamera, eyeDir));
+        float32x4x4_t planeFromWorld;
+        MatrixTranspose4x4(&planeFromWorld, worldFromLight);
+        float32x4_t plane = Vector4Transform(cameraPlane, planeFromWorld);
         float32x4_t planeNormal = vsetq_lane_f32(0.0f, plane, 3);
         f32 normalLength = VectorLength(planeNormal);
         if (!(normalLength < FLT_EPSILON)) {
             f32 lengthSquared;
             planeNormal = VectorNormalize(&lengthSquared, planeNormal);
             f32 planeDistance = vgetq_lane_f32(plane, 3) / normalLength;
+            float32x4_t nearInLight = TransformPoint(nearCamera, lightSpace);
             // z0: where the line along y through the near point, at the box's far side, meets
             // the plane (upwards first); z1: the same point at the box's near side.
             float32x4_t start = VectorSet(vgetq_lane_f32(nearInLight, 0), 0.0f, vgetq_lane_f32(boxMax, 2), 0.0f);
@@ -786,9 +832,9 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
                 z0 = VectorZero();
             }
             float32x4_t z1 = vsetq_lane_f32(vgetq_lane_f32(boxMin, 2), z0, 2);
-            f32 depth0 = vgetq_lane_f32(VectorTransform(VectorTransformCoord(z0, worldFromLight), cameraView->_m), 2);
-            f32 depth1 = vgetq_lane_f32(VectorTransform(VectorTransformCoord(z1, worldFromLight), cameraView->_m), 2);
-            f32 depthProduct = depth0 * depth1;
+            float32x4_t inView0 = VectorTransform(TransformPoint(z0, worldFromLight), cameraView->_m);
+            float32x4_t inView1 = VectorTransform(TransformPoint(z1, worldFromLight), cameraView->_m);
+            f32 depthProduct = vgetq_lane_f32(inView0, 2) * vgetq_lane_f32(inView1, 2);
             if (!(depthProduct < 0.0f)) {
                 f32 nOpt = adjust * std::sqrt(depthProduct) - nearZ;
                 if (nOpt > 0.0f) {
@@ -799,16 +845,17 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
                     f32 farDist = nOpt;
                     f32 rcpDepth = -1.0f / (farDist - nearDist);
                     f32 scale = (nearDist + nearDist) * 0.5f;
-                    float32x4x4_t frustum = {{
-                        {scale, 0.0f, 0.0f, 0.0f},
-                        {0.0f, scale, 0.0f, 0.0f},
-                        {0.0f, 0.0f, (farDist + nearDist) * rcpDepth, -1.0f},
-                        {0.0f, 0.0f, (farDist + farDist) * nearDist * rcpDepth, 0.0f},
-                    }};
-                    float32x4_t center = VectorSet(vgetq_lane_f32(nearInLight, 0), vgetq_lane_f32(nearInLight, 1),
-                                                   vgetq_lane_f32(boxMax, 2) + nOpt, 0.0f);
+                    float32x4x4_t frustum;
+                    frustum.val[0] = VectorSet(scale, 0.0f, 0.0f, 0.0f);
+                    frustum.val[1] = VectorSet(0.0f, scale, 0.0f, 0.0f);
+                    frustum.val[2] = VectorSet(0.0f, 0.0f, (farDist + nearDist) * rcpDepth, -1.0f);
+                    frustum.val[3] = VectorSet(0.0f, 0.0f, (farDist + farDist) * nearDist * rcpDepth, 0.0f);
+                    float32x4_t center =
+                        vaddq_f32(VectorSet(vgetq_lane_f32(nearInLight, 0), vgetq_lane_f32(nearInLight, 1),
+                                            vgetq_lane_f32(boxMax, 2), 0.0f),
+                                  vmulq_n_f32(VectorSet(0.0f, 0.0f, 1.0f, 0.0f), nOpt));
                     float32x4x4_t translation = IDENTITY;
-                    translation.val[3] = vsetq_lane_f32(1.0f, vnegq_f32(center), 3);
+                    translation.val[3] = vsetq_lane_f32(1.0f, VectorNegate(center), 3);
                     warp = MatrixMultiply4x4(translation, frustum);
                 }
             }
@@ -817,7 +864,7 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
     }
 
     // 5. The body's box onto the unit cube, then back to the light's space with depth 0 to 1.
-    lightSpace = MatrixMultiply4x3(view->_m, projection->_m);
+    float32x4x4_t lightSpace = MatrixMultiply4x3(view->_m, projection->_m);
     float32x4_t boxMin;
     float32x4_t boxMax;
     CalcBox(&boxMin, &boxMax, bodyPoints, lightSpace);

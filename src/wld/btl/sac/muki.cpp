@@ -23,6 +23,12 @@
 #include "wld/system.h"
 
 namespace wld {
+
+namespace chr {
+// FAKE: always false, seen only at link time (src/wld/chr/pera_calculator_no_flip_for_pera_dir_check.cpp).
+bool IsAlbedoPrelinkGuard();
+}  // namespace chr
+
 namespace btl {
 namespace ui {
 
@@ -179,8 +185,6 @@ void MukiBase() {
             unit::ChangePose(body, "M_S_1", 0.0f, 3, false);
             for (s32 i = 0; i < SAC_MUKI_HIT_MAX; i++) {
                 ac->m_MukiHits[i].m_State = 8;
-            }
-            for (s32 i = 0; i < SAC_MUKI_PANEL_MAX; i++) {
                 ac->m_MukiPanels[i].m_State = 9;
             }
             g_BattleWork->m_UIManager->getUI<ui::UIMuki>()->end();
@@ -234,8 +238,8 @@ void MukiCursor() {
         ac->m_MukiCursorHit = 4;
         ac->m_MukiCursorPressed = false;
         ac->m_MukiCursorPos = ac->m_MukiHits[4].m_Pos;
-        ac->m_MukiCursorPos.set_z(ac->m_MukiCursorPos.get_z() + 5.0f);
         ac->m_MukiCursorScale = math::Vec3(0.5f, 0.5f, 1.0f);
+        ac->m_MukiCursorPos.set_z(ac->m_MukiCursorPos.get_z() + 5.0f);
         // fall through
     case 2:
         ac->m_MukiCursorColor = 0xffffffff;
@@ -245,8 +249,8 @@ void MukiCursor() {
             ac->m_MukiFlags &= ~SAC_MUKI_FLAG_WEAK;
         }
         if ((g_BtlPads[0].m_Trigger[0] & BTLPAD_A) || ac->m_MukiCursorPressed) {
-            ac->m_MukiCursorPressed = false;
             ac->m_MukiCursorStep = 5;
+            ac->m_MukiCursorPressed = false;
             SacMukiPanel* panel = ac->m_MukiHits[ac->m_MukiCursorHit].m_Panel;
             if (panel != nullptr) {
                 panel->m_State = 5;
@@ -369,10 +373,10 @@ void MukiCursor() {
 
     switch (ac->m_MukiCursorStep) {
     case 3:
-        ac->m_MukiCursorStart = ac->m_MukiCursorPos;
-        ac->m_MukiCursorEnd = ac->m_MukiHits[ac->m_MukiCursorHit].m_Pos;
         ac->m_MukiCursorStep = 4;
         ac->m_MukiCursorTimer = 0.0f;
+        ac->m_MukiCursorStart = ac->m_MukiCursorPos;
+        ac->m_MukiCursorEnd = ac->m_MukiHits[ac->m_MukiCursorHit].m_Pos;
         snd::se::Play("", "SE_BTL_CMN_Sp_Mukimuki_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
         // fall through
     case 4: {
@@ -401,8 +405,8 @@ void MukiCursor() {
         if (static_cast<f32>(static_cast<s32>(ac->m_MukiCursorTimer)) >= moveFrame) {
             ac->m_MukiCursorStep = 2;
         }
-        if (ac->m_MukiCursorTimer >= moveFrame - GetParam("SAC_MUKI_CURSOR_MOVE_INPUT_FRAME") &&
-            (g_BtlPads[0].m_Trigger[0] & BTLPAD_A)) {
+        f32 inputFrame = moveFrame - GetParam("SAC_MUKI_CURSOR_MOVE_INPUT_FRAME");
+        if (ac->m_MukiCursorTimer >= inputFrame && (g_BtlPads[0].m_Trigger[0] & BTLPAD_A)) {
             ac->m_MukiCursorPressed = true;
         }
         break;
@@ -430,8 +434,8 @@ void MukiPoint() {
                 hit.m_Scale.set_x(s);
                 hit.m_Scale.set_y(s);
                 if (static_cast<s32>(hit.m_Timer) <= 0) {
-                    hit.m_Timer = 0.0f;
                     hit.m_State = 3;
+                    hit.m_Timer = 0.0f;
                 }
             }
             break;
@@ -440,10 +444,12 @@ void MukiPoint() {
                 hit.m_Timer = 0.0f;
                 hit.m_State = 4;
                 hit.m_Scale = math::Vec3(0.5f, 0.5f, 1.0f);
-                // FAKE: keep sext(i) in m_TargetPoints[i] (lsl #0x20; add ..., asr #28).
-                s32 targetIdx = i;
-                FAKE_VALUE(targetIdx);
-                hit.m_Pos = math::Vec3(g_BattleWork->m_UIManager->getUI<ui::UIMuki>()->m_TargetPoints[targetIdx]);
+                // FAKE: main indexes with the counter's low 32 bits sign-extended (lsl #0x20; add ..., asr #28).
+                ui::UIMuki* ui = g_BattleWork->m_UIManager->getUI<ui::UIMuki>();
+                s64 offset = static_cast<s64>(i) << 32;
+                FAKE_VALUE(offset);
+                hit.m_Pos = math::Vec3(*reinterpret_cast<const math::Vec3*>(
+                    reinterpret_cast<const u8*>(ui->m_TargetPoints) + (offset >> 28)));
             }
             break;
         case 5:
@@ -455,7 +461,6 @@ void MukiPoint() {
             hit.m_Timer -= pouch::g_PouchData->fieldTimeStep;
             if (hit.m_Timer <= 0.0f) {
                 hit.m_State = 4;
-                hit.m_Timer = 0.0f;
             }
             break;
         case 6:
@@ -467,7 +472,25 @@ void MukiPoint() {
             hit.m_Timer -= pouch::g_PouchData->fieldTimeStep;
             if (hit.m_Timer <= 0.0f) {
                 hit.m_State = 4;
-                hit.m_Timer = 0.0f;
+            }
+            break;
+        case 8: {
+            hit.m_State = 9;
+            s32 frame = 30 + std::uniform_int_distribution<s32>(0, 29)(math::g_RandomEngine);
+            hit.m_Panel = nullptr;
+            hit.m_Timer = static_cast<f32>(frame);
+        }
+            // fall through
+        case 9:
+            hit.m_Timer -= pouch::g_PouchData->fieldTimeStep;
+            if (static_cast<s32>(hit.m_Timer) <= 30) {
+                f32 s = IntplValue(0.5f, 0.0f, 0, 30 - static_cast<s32>(hit.m_Timer), 30, false);
+                hit.m_Scale.set_x(s);
+                hit.m_Scale.set_y(s);
+                if (static_cast<s32>(hit.m_Timer) <= 0) {
+                    hit.m_Timer = 0.0f;
+                    hit.m_State = 10;
+                }
             }
             break;
         case 7:
@@ -488,25 +511,6 @@ void MukiPoint() {
             } else if (hit.m_Panel->m_State == 0) {
                 hit.m_Panel = nullptr;
                 hit.m_State = 6;
-            }
-            break;
-        case 8: {
-            hit.m_State = 9;
-            s32 frame = 30 + std::uniform_int_distribution<s32>(0, 29)(math::g_RandomEngine);
-            hit.m_Panel = nullptr;
-            hit.m_Timer = static_cast<f32>(frame);
-        }
-            // fall through
-        case 9:
-            hit.m_Timer -= pouch::g_PouchData->fieldTimeStep;
-            if (static_cast<s32>(hit.m_Timer) <= 30) {
-                f32 s = IntplValue(0.5f, 0.0f, 0, 30 - static_cast<s32>(hit.m_Timer), 30, false);
-                hit.m_Scale.set_x(s);
-                hit.m_Scale.set_y(s);
-                if (static_cast<s32>(hit.m_Timer) <= 0) {
-                    hit.m_Timer = 0.0f;
-                    hit.m_State = 10;
-                }
             }
             break;
         default:
@@ -598,7 +602,8 @@ void MukiIcon() {
             }
             break;
         }
-        default:
+        case 5:
+        case 6:
             panel.m_State = 0;
             break;
         case 7:
@@ -651,8 +656,10 @@ void MukiStar() {
         if (time <= 100) {
             ac->m_MukiStarStonePos.set_x(IntplValue(ac->m_MukiStarStoneStart.get_x(), ac->m_MukiStarStoneEnd.get_x(),
                                                     0, time, 100, false));
-            ac->m_MukiStarStonePos.set_y(IntplValue(ac->m_MukiStarStoneStart.get_y(), ac->m_MukiStarStoneEnd.get_y(),
-                                                    0, static_cast<s32>(ac->m_MukiStarStoneFrame), 100, false));
+            // FAKE: main addresses y from the work itself ([x20, #0x3574]), not from the vector's address.
+            *reinterpret_cast<f32*>(reinterpret_cast<u8*>(ac) + (offsetof(ACWork, m_MukiStarStonePos) + 4)) =
+                IntplValue(ac->m_MukiStarStoneStart.get_y(), ac->m_MukiStarStoneEnd.get_y(),
+                           0, static_cast<s32>(ac->m_MukiStarStoneFrame), 100, false);
             ac->m_MukiStarStonePos.set_z(IntplValue(ac->m_MukiStarStoneStart.get_z(), ac->m_MukiStarStoneEnd.get_z(),
                                                     0, static_cast<s32>(ac->m_MukiStarStoneFrame), 100, false));
             f32 s = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(ac->m_MukiStarStoneFrame), 100, false);
@@ -712,24 +719,12 @@ s32 MainMuki(bool first, s32 arg) {
         ac->m_MukiCursorPressed = false;
         ACWork::MukiHit* hit = ac->m_MukiHits;
         SacMukiPanel* panel = ac->m_MukiPanels;
-        for (s32 i = 0; i < SAC_MUKI_HIT_MAX; i++, hit++, panel++) {
-            hit->m_State = 0;
-            hit->m_Timer = 0.0f;
-            hit->m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
-            hit->m_Scale = math::Vec3(0.0f, 0.0f, 0.0f);
-            hit->m_Panel = nullptr;
-            panel->m_State = 0;
-            panel->m_Timer = 0.0f;
-            panel->m_Kind = 0;
-            panel->m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
-            panel->m_Scale = math::Vec3(0.0f, 0.0f, 0.0f);
-            panel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
-            panel->m_Model.reset();
-            panel->m_Alpha = 0;
-            panel->m_DispPanel = 0;
-            panel->m_Point = 0;
-        }
+        // FAKE: three link-time guards (docs/FAKES.md) end the compile-time memset scans and keep the loop
+        // from unrolling before link time, as main's store order shows.
         ac->m_MukiFlags = 0;
+        if (chr::IsAlbedoPrelinkGuard()) {
+            FAKE_CLOBBER();
+        }
         ac->m_MukiStep = 0;
         ac->m_MukiTimer = 0.0f;
         ac->m_MukiTimeLeft = 0.0f;
@@ -743,6 +738,29 @@ s32 MainMuki(bool first, s32 arg) {
         ac->m_MukiBaseX = 0.0f;
         ac->m_MukiBaseY = 0.0f;
         ac->m_MukiPoisonTimer = 0.0f;
+        for (s32 i = 0; i < SAC_MUKI_HIT_MAX; i++, hit++, panel++) {
+            if (chr::IsAlbedoPrelinkGuard()) {
+                FAKE_CLOBBER();
+            }
+            hit->m_State = 0;
+            hit->m_Timer = 0.0f;
+            hit->m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
+            hit->m_Scale = math::Vec3(0.0f, 0.0f, 0.0f);
+            hit->m_Panel = nullptr;
+            if (chr::IsAlbedoPrelinkGuard()) {
+                FAKE_CLOBBER();
+            }
+            panel->m_State = 0;
+            panel->m_Timer = 0.0f;
+            panel->m_Kind = 0;
+            panel->m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
+            panel->m_Scale = math::Vec3(0.0f, 0.0f, 0.0f);
+            panel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
+            panel->m_Model.reset();
+            panel->m_Alpha = 0;
+            panel->m_DispPanel = 0;
+            panel->m_Point = 0;
+        }
         ac->m_MukiStarStoneStep = 0;
         ac->m_MukiStarStoneFrame = 0.0f;
         ac->m_MukiStarStonePos = math::Vec3(0.0f, 0.0f, 0.0f);

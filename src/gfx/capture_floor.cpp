@@ -142,10 +142,8 @@ static void applyTrainEnvironment() {
     }
 }
 
-// Plays the train map's animation `name` (inlined into calc).
-// FAKE: always_inline: main has no copy and inlines all six calls; its cost (350) is over the
-// threshold (250, 45 at calc's cold cases), so ours kept it out of line (docs/FAKES.md).
-__attribute__((always_inline)) static void ChangeTrainAnime(const char* name) {
+// Plays the train map's animation `name` (inlined into ShowTrain00, 02 and 07).
+static void ChangeTrainAnime(const char* name) {
     std::string anime = name;
     wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
     if (gmap != nullptr) {
@@ -153,15 +151,131 @@ __attribute__((always_inline)) static void ChangeTrainAnime(const char* name) {
     }
 }
 
-// The animation of the train's maps for the time of day; `moamoa` is the map's moamoa scene.
-static const char* TrainTimeAnime(s32 zone, bool moamoa, const char* moamoaAnime) {
-    if (zone == 1) {
-        return "C2_evening";
+// The SDK's VectorSinCosEst, with the sine's polynomial before the cosine's as calc has it.
+static inline void VectorSinCosEst(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t radian) {
+    using namespace ::nn::util::detail;
+    float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
+    uint32x4_t isNonNeg = vcgeq_f32(turnsFloat, vdupq_n_f32(0.0f));
+    float32x4_t rounding = vbslq_f32(isNonNeg, vdupq_n_f32(0.5f), vdupq_n_f32(-0.5f));
+    int32x4_t turns = vcvtq_s32_f32(vaddq_f32(turnsFloat, rounding));
+    float32x4_t x = vfmsq_f32(radian, vcvtq_f32_s32(turns), vdupq_n_f32(Float2Pi));
+    uint32x4_t gtPi2 = vcgtq_f32(x, vdupq_n_f32(FloatPiDivided2));
+    x = vbslq_f32(gtPi2, vsubq_f32(vdupq_n_f32(::nn::util::detail::FloatPi), x), x);
+    uint32x4_t ltNegPi2 = vcgtq_f32(vdupq_n_f32(-FloatPiDivided2), x);
+    x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-::nn::util::detail::FloatPi), x), x);
+    uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
+    float32x4_t x2 = vmulq_f32(x, x);
+    float32x4_t s = vdupq_n_f32(-SinCoefficients[0]);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[1]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[2]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[3]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[4]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(1.0f), s, x2);
+    s = vmulq_f32(x, s);
+    float32x4_t c = vdupq_n_f32(-CosCoefficients[0]);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[1]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[2]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[3]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[4]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(1.0f), c, x2);
+    c = vbslq_f32(notReflected, c, vnegq_f32(c));
+    *pOutSin = s;
+    *pOutCos = c;
+}
+
+// The SDK's MatrixSetRotateXyz (angles in radians about x, then y, then z) with no translation, as
+// calc has it inlined; main multiplies the (cy, 0) pair by (1, 0) as well. The statement order is main's:
+// it decides the schedule and the registers of the whole block.
+static inline float32x4x4_t MatrixSetRotateXyz(float32x4_t radian) {
+    float32x4_t s, c;
+    VectorSinCosEst(&s, &c, radian);
+    float32x4x4_t m;
+    float32x2_t cy = vdup_n_f32(vgetq_lane_f32(c, 1));
+    float32x2_t cy_cy = vset_lane_f32(vgetq_lane_f32(c, 1), cy, 1);
+    float32x2_t c_hi = vget_high_f32(c);
+    float32x2_t czsz = vget_low_f32(vzip2q_f32(c, s));
+    float32x2_t s_hi = vget_high_f32(s);
+    float32x2_t row0_lo = vmul_f32(czsz, cy_cy);
+    float32x2_t sy = vdup_n_f32(vgetq_lane_f32(s, 1));
+    float32x2_t sy_0 = vset_lane_f32(0.0f, sy, 1);
+    float32x2_t row0_hi = vmul_f32(sy_0, float32x2_t{-1.0f, 0.0f});
+    m.val[0] = vcombine_f32(row0_lo, row0_hi);
+    float32x2_t sy_sy = vset_lane_f32(vgetq_lane_f32(s, 1), sy, 1);
+    float32x2_t q_lo = vmul_f32(sy_sy, czsz);
+    float32x2_t cy_0 = vset_lane_f32(0.0f, cy, 1);
+    float32x2_t q_hi = vmul_f32(cy_0, float32x2_t{1.0f, 0.0f});
+    float32x4_t q = vcombine_f32(q_lo, q_hi);
+    float32x2_t szcz2 = vzip1_f32(s_hi, c_hi);
+    float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
+    float32x4_t q_sx = vmulq_laneq_f32(q, s, 0);
+    float32x4_t szcz_cx = vmulq_laneq_f32(szcz, c, 0);
+    float32x4_t szcz_cx_n = vmulq_f32(szcz_cx, float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f});
+    m.val[1] = vaddq_f32(szcz_cx_n, q_sx);
+    float32x4_t szcz_sx = vmulq_laneq_f32(szcz, s, 0);
+    float32x4_t szcz_sx_n = vmulq_f32(szcz_sx, float32x4_t{1.0f, -1.0f, 0.0f, 0.0f});
+    float32x4_t q_cx = vmulq_laneq_f32(q, c, 0);
+    m.val[2] = vaddq_f32(szcz_sx_n, q_cx);
+    m.val[3] = vdupq_n_f32(0.0f);
+    return m;
+}
+
+// The first train map: its animation and nodes for the time of day (GSW_RSH_TIME_ZONE), at noon the moamoa one
+// when the story is at STG6_46. Of its own, as the next two: calc has it inlined, but optimised on its own first
+// (in calc the string of the last ChangeTrainAnime is not known to be short).
+static void ShowTrain00() {
+    s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
+    if (zone == 0) {
+        ChangeTrainAnime("C1_noon");
+        pouch::GswEvent event;
+        if (event.CompareBW(as::string("STG6_45"), pouch::GetGswEventNo("STG6_48", -1))) {
+            // FIXME: as in hud::Manager::openBadgeMenu, main passes CompareNo no GswEvent object.
+            const pouch::GswEvent* gsw;
+            if (static_cast<u32>(gsw->CompareNo(as::string("STG6_46").c_str())) <= 1) {
+                ChangeTrainAnime("C5_moamoa");
+            }
+        }
+    } else if (zone == 1) {
+        ChangeTrainAnime("C2_evening");
+    } else {
+        ChangeTrainAnime("C3_night");
     }
-    if (zone != 0) {
-        return "C3_night";
+    applyTrainEnvironment();
+}
+
+// The same for rsh_02, whose moamoa scene plays from STG6_46 to just before STG6_48.
+static void ShowTrain02() {
+    s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
+    if (zone == 0) {
+        bool moamoa;
+        {
+            pouch::GswEvent event;
+            moamoa = event.CompareBW(as::string("STG6_46"), pouch::GetGswEventNo("STG6_48", -1));
+        }
+        if (moamoa) {
+            ChangeTrainAnime("C4_moamoa");
+        } else {
+            ChangeTrainAnime("C1_noon");
+        }
+    } else if (zone == 1) {
+        ChangeTrainAnime("C2_evening");
+    } else {
+        ChangeTrainAnime("C3_night");
     }
-    return moamoa ? moamoaAnime : "C1_noon";
+    applyTrainEnvironment();
+}
+
+// The same for rsh_07, which has no evening and only two nodes.
+static void ShowTrain07() {
+    s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
+    if (zone != 1) {
+        if (zone == 0) {
+            ChangeTrainAnime("C1_noon");
+            HideTrainNode("Evt_night");
+        } else {
+            ChangeTrainAnime("C3_night");
+            HideTrainNode("Evt_noon");
+        }
+    }
 }
 
 // 0x710094a690
@@ -169,83 +283,46 @@ static const char* TrainTimeAnime(s32 zone, bool moamoa, const char* moamoaAnime
 // get there, 3 lets draw copy the frame, 4 brings the camera back and moves on to the next floor.
 void CaptureFloor::calc() {
     wld::cam::Manager* camera = wld::cam::GetManager();
-    if (m_State < 1 || m_State > 4) {
-        return;
-    }
     s32 next = 4;
     switch (m_State) {
     case 1: {
         // Look straight down at the floor from high enough for a 160 degree view to cover it.
-        f32 size = m_FloorSize._v[2];
-        f32 halfView = tanf(nn::util::DegreeToRadian(160.0f) * 0.5f);
-        s32 frameHeight = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Height;
-        s32 textureHeight = m_Textures[TEXTURE_COLOR][0].m_Height;
+        f32 halfSize = m_FloorSize._v[2] * 0.5f;
+        f32 distance = halfSize / tanf(nn::util::DegreeToRadian(160.0f) * 0.5f);
+        f32 aspect = static_cast<f32>(std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Height) /
+                     static_cast<f32>(m_Textures[TEXTURE_COLOR][0].m_Height);
 
-        const nn::util::Vector3fType& position = m_FloorPositions[m_BufferIndex];
-        const nn::util::Vector3fType& rotation = m_FloorRotations[m_BufferIndex];
-        f32 sx, cx, sy, cy, sz, cz;
-        nn::util::SinCosEst(&sx, &cx, rotation._v[0]);
-        nn::util::SinCosEst(&sy, &cy, rotation._v[1]);
-        nn::util::SinCosEst(&sz, &cz, rotation._v[2]);
+        float32x4_t offset = nn::util::neon::VectorSet(0.0f, distance * aspect, 0.0f, 0.0f);
+        float32x4x4_t rotate = MatrixSetRotateXyz(m_FloorRotations[m_BufferIndex]._v);
         // The floor's -Z axis: the up of the view.
-        f32 upX = -(sz * sx + sy * cz * cx);
-        f32 upY = cz * sx - sy * sz * cx;
-        f32 upZ = -(cy * cx);
+        float32x4_t up = nn::util::neon::VectorTransform(nn::util::neon::VectorSet(0.0f, 0.0f, -1.0f, 0.0f), rotate);
+        nn::util::Vector3fType position = m_FloorPositions[m_BufferIndex];
+        float32x4_t eye = vaddq_f32(vaddq_f32(offset, position._v),
+                                    vmulq_n_f32(up, -0.05f));
 
         camera->pushState(0.0f, 1.0f, ::math::MOVE_TYPE_SIN);
-        wld::cam::MainCamera* state = camera->current();
-        if (state->m_UseRoad) {
-            state->m_UseRoad = false;
+        if (camera->current()->m_UseRoad) {
+            camera->current()->m_UseRoad = false;
         }
-        gfx::cam::View* view = camera->current()->m_View;
-        f32 height = (size * 0.5f / halfView) * (static_cast<f32>(frameHeight) / static_cast<f32>(textureHeight));
-        view->m_Eye._v = nn::util::neon::VectorSet(position._v[0] + 0.0f + upX * -0.05f,
-                                                   position._v[1] + height + upY * -0.05f,
-                                                   position._v[2] + 0.0f + upZ * -0.05f,
-                                                   position._v[3] + 0.0f + 0.0f * -0.05f);
+        // FAKE: (docs/FAKES.md) the state is read through a volatile pointer: main loads it again after the test above,
+        // where GVN would reuse the test's.
+        wld::cam::MainCamera* state =
+            const_cast<wld::cam::MainCamera* volatile*>(camera->m_States)[camera->m_Level];
+        state->m_View->m_Eye._v = eye;
         camera->current()->m_View->m_At._v = position._v;
-        camera->current()->m_View->m_Up._v = nn::util::neon::VectorSet(upX, upY, upZ, 0.0f);
+        camera->current()->m_View->m_Up._v = up;
         camera->current()->m_Projection->m_FovyDeg = 160.0f;
 
         // The train's maps: the time of day of the models, and the moamoa scene.
         const std::string& map = pouch::g_PouchData->mapName;
         if (strcmp(map.c_str(), "rsh_00") == 0) {
-            s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
-            if (zone == 0) {
-                ChangeTrainAnime("C1_noon");
-                pouch::GswEvent event;
-                if (event.CompareBW(as::string("STG6_45"), pouch::GetGswEventNo("STG6_48", -1))) {
-                    pouch::GswEvent progress;
-                    if (static_cast<u32>(progress.CompareNo(as::string("STG6_46").c_str())) <= 1) {
-                        ChangeTrainAnime("C5_moamoa");
-                    }
-                }
-            } else {
-                ChangeTrainAnime(TrainTimeAnime(zone, false, nullptr));
-            }
-            applyTrainEnvironment();
+            ShowTrain00();
         }
         if (strcmp(pouch::g_PouchData->mapName.c_str(), "rsh_02") == 0) {
-            s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
-            bool moamoa = false;
-            if (zone == 0) {
-                pouch::GswEvent event;
-                moamoa = event.CompareBW(as::string("STG6_46"), pouch::GetGswEventNo("STG6_48", -1));
-            }
-            ChangeTrainAnime(TrainTimeAnime(zone, moamoa, "C4_moamoa"));
-            applyTrainEnvironment();
+            ShowTrain02();
         }
         if (strcmp(pouch::g_PouchData->mapName.c_str(), "rsh_07") == 0) {
-            s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
-            if (zone != 1) {
-                if (zone == 0) {
-                    ChangeTrainAnime("C1_noon");
-                    HideTrainNode("Evt_night");
-                } else {
-                    ChangeTrainAnime("C3_night");
-                    HideTrainNode("Evt_noon");
-                }
-            }
+            ShowTrain07();
         }
         next = 2;
         break;
@@ -261,6 +338,10 @@ void CaptureFloor::calc() {
         m_BufferIndex++;
         next = m_BufferIndex < m_FloorCount ? 1 : 0;
         break;
+    case 3:
+        break;
+    default:
+        return;
     }
     m_State = next;
 }

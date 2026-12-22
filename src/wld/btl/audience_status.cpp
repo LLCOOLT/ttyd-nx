@@ -370,12 +370,17 @@ void AudienceWork::mainMemberStatus(s32 no) {
     for (f32 rem = pouch::g_PouchData->fieldTimeStep; rem > 0.0f;) {
         f32 dt = std::fmin(rem, 1.0f);
         math::Vec3 move = member->m_Move;
-        member->m_Position = math::Vec3(member->m_Position.get_x() + move.get_x() * dt,
-                                        member->m_Position.get_y() + move.get_y() * dt,
-                                        member->m_Position.get_z() + move.get_z() * dt);
-        member->m_Move = math::Vec3(move.get_x() + member->m_SubMove.get_x() * dt,
-                                    move.get_y() + member->m_SubMove.get_y() * dt,
-                                    move.get_z() + member->m_SubMove.get_z() * dt);
+        f32 stepX = move.get_x() * dt;
+        f32 px = member->m_Position.get_x() + stepX;
+        f32 mx = move.get_x() + member->m_SubMove.get_x() * dt;
+        f32 stepY = move.get_y() * dt;
+        f32 py = member->m_Position.get_y() + stepY;
+        f32 my = move.get_y() + member->m_SubMove.get_y() * dt;
+        f32 stepZ = move.get_z() * dt;
+        f32 pz = member->m_Position.get_z() + stepZ;
+        member->m_Position = math::Vec3(px, py, pz);
+        f32 mz = move.get_z() + member->m_SubMove.get_z() * dt;
+        member->m_Move = math::Vec3(mx, my, mz);
         if (member->m_Move.get_x() > 0.0f) {
             member->m_Dir = 90.0f;
         } else if (member->m_Move.get_x() < 0.0f) {

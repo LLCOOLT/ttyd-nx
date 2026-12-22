@@ -71,13 +71,18 @@ inline nn::gfx::DepthStencilState* InitializeDepthStencilState(nn::gfx::DepthSte
     return state;
 }
 
-// Builds `state` from the default rasterizer description changed by `setup`; with a finalizer,
-// also hands the state to it.
+// Builds `state` from the default rasterizer description (without depth clip, with the scissor) changed by
+// `setup`; with a finalizer, also hands the state to it.
 inline void InitializeRasterizerState(nn::gfx::RasterizerState* state,
                                       const std::function<void(nn::gfx::RasterizerStateInfo&)>& setup,
                                       Finalizer* finalizer = nullptr) {
     nn::gfx::RasterizerStateInfo info = {};
     info.SetDefault();
+    info.SetCullMode(nn::gfx::CullMode_Back);
+    info.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
+    info.SetFillMode(nn::gfx::FillMode_Solid);
+    info.SetDepthClipEnabled(false);
+    info.SetScissorEnabled(true);
     if (setup) {
         setup(info);
     }

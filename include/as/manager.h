@@ -83,12 +83,8 @@ public:
     bool newContext(Context* context, const ContextHandle& handle, const char* name, Script* owner,
                     s32 priority, bool serial);
     ContextHandle startContext(Context* context, const ContextHandle& handle, asIScriptFunction* func,
-                               void* object, bool method, s32 runCtrl, u32 flags);
-    // The parts the script loaders share (inline): a script already loaded for `path`, a new
-    // one with its file, its entry in the list, and its release when its file did not load.
-    bool useLoadedScript(const char* name, const char* path, bool globalSearch, ScriptHandle* result);
-    Script* newScript(const char* name, const char* path, bool persistent);
-    void addScript(Script* script, bool globalSearch);
+                               void* object, bool method, s32 runCtrl, u64 flags);
+    // Releases a new script whose file did not load (inline, in the script loaders).
     void freeScript(Script* script);
 
     // Stops the build threads and frees the scripts and contexts (0x71002f41d0). Not
@@ -169,9 +165,9 @@ public:
     // decompiled yet.
     void setGlobalSearch(Script* script, bool global);
     // The same after marking every script to be visited (0x71002f7fdc).
-    // FAKE: noinline. Main calls it out of line from openScript and openScriptNow (its only
-    // callers) where the script came by path; where it came by name the same steps are inlined.
-    __attribute__((noinline)) void setGlobalSearch(const ScriptHandle& script, bool global);
+    // Inlined in the script loaders, except where openScript and openScriptNow found the script by
+    // path (a call site the inliner takes as cold).
+    void setGlobalSearch(const ScriptHandle& script, bool global);
     ContextHandle createContext(const char* name, const ScriptHandle& script, const char* decl,
                                 s32 priority, s32 runCtrl, u64 flags);
     // The same for the script function `func` (its declaration `decl`) (0x71002fbc34). Not

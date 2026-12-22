@@ -14,6 +14,7 @@
 #include "snd/snd.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/camera.h"
+#include "wld/btl/event.h"
 #include "wld/btl/sac/sac.h"
 #include "wld/btl/stage.h"
 #include "wld/btl/ui/ui.h"
@@ -82,7 +83,7 @@ static inline s32 RandInt(s32 max) {
 }
 
 static inline void StepGravityY(ZakoGun& zako, f32 gravity) {
-    for (f32 left = pouch::g_PouchData->fieldTimeStep; left > 0.0f;) {
+    for (f32 left = GetFieldTimeStep(); left > 0.0f;) {
         f32 dt = std::fmin(left, 1.0f);
         zako.pos.set_y(zako.pos.get_y() + zako.vel.get_y());
         zako.vel.set_y(zako.vel.get_y() + dt * gravity);
@@ -98,20 +99,10 @@ static inline void StepJumpMove(ZakoGun& zako, f32 gravity) {
     StepGravityY(zako, gravity);
 }
 
-static inline void StepTiltZFromTimer(ZakoGun& zako) {
-    f32 timer = zako.timer;
-    f32 dt = pouch::g_PouchData->fieldTimeStep;
-    dt = timer > dt ? dt : timer;
-    f32 rz = dt * 15.0f + zako.rot.z;
-    if (rz > 45.0f) {
-        rz = 45.0f;
-    }
-    zako.rot.z = rz;
-}
-
 static inline void StepTiltZ(ZakoGun& zako) {
-    f32 dt = pouch::g_PouchData->fieldTimeStep;
-    dt = zako.timer > dt ? dt : zako.timer;
+    f32 timer = zako.timer;
+    f32 dt = GetFieldTimeStep();
+    dt = timer > dt ? dt : timer;
     f32 rz = dt * 15.0f + zako.rot.z;
     if (rz > 45.0f) {
         rz = 45.0f;
@@ -141,7 +132,7 @@ void ZakogunExtMain() {
             ZakogunSetPose(&zako, 0, 20, 2);
             break;
         case 5:
-            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            zako.timer -= GetFieldTimeStep();
             if (zako.timer <= 0.0f) {
                 zako.timer = 0.0f;
                 zako.state = 10;
@@ -205,7 +196,7 @@ void ZakogunExtMain() {
                                       (s32)(zako.timerMax - zako.timer), (s32)zako.timerMax, false));
             zako.pos.set_z(IntplValue(zako.start.get_z(), zako.target.get_z(), 0,
                                       (s32)(zako.timerMax - zako.timer), (s32)zako.timerMax, false));
-            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            zako.timer -= GetFieldTimeStep();
             if (zako.timer < 0.0f) {
                 zako.timer = -1.0f;
                 zako.rot.y = 0.0f;
@@ -225,8 +216,8 @@ void ZakogunExtMain() {
                         break;
                     }
                 } else {
-                    zako.timer = 0.0f;
                     zako.state = 20;
+                    zako.timer = 0.0f;
                     ZakogunSetPose(&zako, 0x15, 1, 1);
                     if (i == 0) {
                         const char* name = "SE_BTL_GDNN_GymnasticFormation_LieDown";
@@ -286,11 +277,11 @@ void ZakogunExtMain() {
         }
         case 17:
             StepJumpMove(zako, -0.5f);
-            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            zako.timer -= GetFieldTimeStep();
             if (zako.timer < 0.0f) {
-                zako.timer = 0.0f;
-                zako.state = 20;
                 LandOnTarget(zako);
+                zako.state = 20;
+                zako.timer = 0.0f;
                 ZakogunSetPose(&zako, 0x15, 1, 1);
                 if (i == 3) {
                     const char* name = "SE_BTL_GDNN_GymnasticFormation_RideOn2";
@@ -335,7 +326,7 @@ void ZakogunExtMain() {
                 z = unit->m_HomePosition.get_z();
                 ZakogunSetPose(&zako, 0x15, 1, 1);
             }
-            zako.timer += pouch::g_PouchData->fieldTimeStep;
+            zako.timer += GetFieldTimeStep();
             f32 t = zakogun[0].timer;
             if (t >= 30.0f) {
                 t -= 30.0f;
@@ -423,11 +414,12 @@ void ZakogunExtMain() {
             // fallthrough
         case 35: {
             if (i >= 3) {
-                f32 dt = pouch::g_PouchData->fieldTimeStep;
-                dt = zako.timer > dt ? dt : zako.timer;
+                f32 timer = zako.timer;
+                f32 dt = GetFieldTimeStep();
+                dt = timer > dt ? dt : timer;
                 zako.pos.set_y(dt * 3.0f + zako.pos.get_y());
             }
-            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            zako.timer -= GetFieldTimeStep();
             if (zako.timer < 0.0f) {
                 zako.state = 36;
                 zako.timer = 30.0f;
@@ -435,9 +427,9 @@ void ZakogunExtMain() {
             break;
         }
         case 36: {
-            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            zako.timer -= GetFieldTimeStep();
             if (i < 3) {
-                if (zako.timer + pouch::g_PouchData->fieldTimeStep > 15.0f && zako.timer <= 15.0f) {
+                if (zako.timer + GetFieldTimeStep() > 15.0f && zako.timer <= 15.0f) {
                     ZakogunSetPose(&zako, 0x16, 10, 1);
                 }
             }
@@ -451,30 +443,33 @@ void ZakogunExtMain() {
             zako.state = 45;
             zako.timer = 40.0f;
             zako.timerMax = 40.0f;
+            math::Vec3 target = zako.pos;
+            target.set_x(targetX + 100.0f);
             zako.start = zako.pos;
-            zako.target = zako.pos;
-            zako.target.set_x(targetX + 100.0f);
+            zako.target = target;
         }
             // fallthrough
         case 45:
             zako.pos.set_x(IntplValue(zako.start.get_x(), zako.target.get_x(), 0,
                                       (s32)(zako.timerMax - zako.timer), (s32)zako.timerMax, false));
-            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            zako.timer -= GetFieldTimeStep();
             if (zako.timer < 0.0f) {
-                zako.timer = 0.0f;
-                zako.state = 50;
                 zako.pos.set_x(zako.target.get_x());
+                zako.state = 50;
+                zako.timer = 0.0f;
             }
             break;
         case 50: {
             static const f32 s_AttackOffsets[6] = {-20.0f, -10.0f, 0.0f, 10.0f, 20.0f, 30.0f};
             f32 targetX = g_BattleWork->m_Units[static_cast<u32>(zakogun_work->targetId)]->m_Position.get_x();
+            zako.start = zako.pos;
+            // FAKE: z taken from the start's lane as a shuffle (docs/FAKES.md, LandOnTarget).
+            float32x4_t x000 = {targetX - s_AttackOffsets[i], 0.0f, 0.0f, 0.0f};
+            zako.target._v = __builtin_shufflevector(x000, zako.start._v, 0, 1, 6, 3);
             zako.state = 55;
             zako.timer = 40.0f;
             zako.timerMax = 40.0f;
-            zako.start = zako.pos;
-            zako.target = math::Vec3(targetX - s_AttackOffsets[i], 0.0f, zako.pos.get_z());
-            zako.vel.set_y(((0.0f - zako.pos.get_y()) * 2.0f + 320.0f) / 80.0f);
+            zako.vel.set_y(((zako.target.get_y() - zako.start.get_y()) * 2.0f + 320.0f) / 80.0f);
             ZakogunSetPose(&zako, 0x20, 1, 1);
             if (i == 0) {
                 const char* name = "SE_BTL_GDNN_GymnasticFormation_JumpAttack";
@@ -492,7 +487,7 @@ void ZakogunExtMain() {
         }
         case 55:
             StepJumpMove(zako, -0.2f);
-            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            zako.timer -= GetFieldTimeStep();
             if (zako.timer <= 10.0f) {
                 zako.state = 58;
                 if (i == 0) {
@@ -507,11 +502,11 @@ void ZakogunExtMain() {
             break;
         case 58:
             StepJumpMove(zako, -0.2f);
-            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            zako.timer -= GetFieldTimeStep();
             if (zako.timer < 0.0f) {
+                LandOnTarget(zako);
                 zako.state = 60;
                 zako.timer = 30.0f;
-                LandOnTarget(zako);
                 ZakogunSetPose(&zako, 0x15, 1, 1);
                 if (i == 0) {
                     const char* name = "SE_BTL_GDNN_GymnasticFormation_Landing";
@@ -528,7 +523,7 @@ void ZakogunExtMain() {
             }
             break;
         case 60:
-            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            zako.timer -= GetFieldTimeStep();
             if (zako.timer <= 0.0f) {
                 zako.state = 62;
                 ZakogunSetPose(&zako, 0x16, 10, 1);
@@ -548,15 +543,15 @@ void ZakogunExtMain() {
         case 81: {
             f32 timer = zako.timer;
             if (i < 3) {
-                f32 dt = pouch::g_PouchData->fieldTimeStep;
+                f32 dt = GetFieldTimeStep();
                 dt = timer > dt ? dt : timer;
-                f32 rz = zako.rot.z + dt * 15.0f;
+                f32 rz = dt * 15.0f + zako.rot.z;
                 if (rz > 45.0f) {
                     rz = 45.0f;
                 }
                 zako.rot.z = rz;
             }
-            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            zako.timer -= GetFieldTimeStep();
             if (zako.timer <= 0.0f) {
                 zako.state = 82;
                 zako.timer = 10.0f;
@@ -575,7 +570,7 @@ void ZakogunExtMain() {
                     zako.pos.set_y(0.0f);
                 }
             }
-            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            zako.timer -= GetFieldTimeStep();
             if (zako.timer <= 0.0f) {
                 zako.state = 83;
                 zako.timer = 20.0f;
@@ -588,13 +583,13 @@ void ZakogunExtMain() {
             break;
         case 83:
             if (i == 5) {
-                StepTiltZFromTimer(zako);
+                StepTiltZ(zako);
                 StepGravityY(zako, -0.5f);
                 if (zako.pos.get_y() < 0.0f) {
                     zako.pos.set_y(0.0f);
                 }
             }
-            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            zako.timer -= GetFieldTimeStep();
             if (zako.timer <= 0.0f) {
                 zako.state = 84;
                 zako.rot.y = 0.0f;
@@ -607,25 +602,25 @@ void ZakogunExtMain() {
             break;
         case 84:
             if (zako.timer <= 48.0f) {
-                f32 dt = pouch::g_PouchData->fieldTimeStep;
+                f32 dt = GetFieldTimeStep();
                 dt = zako.timer > dt ? dt : zako.timer;
-                zako.rot.y = zako.rot.y + dt * -15.0f;
+                zako.rot.y = dt * -15.0f + zako.rot.y;
             }
-            zako.timer -= pouch::g_PouchData->fieldTimeStep;
+            zako.timer -= GetFieldTimeStep();
             if (zako.timer <= 0.0f) {
                 zako.rot.y = 0.0f;
                 zako.state = 85;
             }
             break;
         case 85:
-            zako.rot.x += pouch::g_PouchData->fieldTimeStep * 3.0f;
+            zako.rot.x += GetFieldTimeStep() * 3.0f;
             if (zako.rot.x >= 90.0f) {
                 zako.state = -1;
                 zako.pos = math::Vec3(0.0f, -1000.0f, 0.0f);
             }
             break;
         case 90:
-            zako.pos.set_x(pouch::g_PouchData->fieldTimeStep * 5.0f + zako.pos.get_x());
+            zako.pos.set_x(GetFieldTimeStep() * 5.0f + zako.pos.get_x());
             if (zako.pos.get_x() >= 300.0f) {
                 ZakogunSetPose(&zako, 0, 20, 2);
                 zako.state = -1;
@@ -636,7 +631,7 @@ void ZakogunExtMain() {
             math::Vec3 base = unit->m_Position;
             f32 shake = 0.0f;
             if (zako.state == 96) {
-                zako.timer += pouch::g_PouchData->fieldTimeStep;
+                zako.timer += GetFieldTimeStep();
                 zako.timer = zakogun[0].timer;
                 shake = ((s32)zako.timer & 2) ? -1.0f : 1.0f;
             }
@@ -649,7 +644,8 @@ void ZakogunExtMain() {
                 zako.pos = zako.home = math::Vec3(x - 10.0f + shake, y, z - 10.0f);
                 break;
             case 1:
-                zako.pos = zako.home = math::Vec3(x + shake, y, z);
+                // FAKE: x with y and z taken from the base's lanes, the four-`ext` shuffle of LandOnTarget.
+                zako.pos._v = zako.home._v = __builtin_shufflevector(vsetq_lane_f32(x + shake, vdupq_n_f32(0.0f), 0), base._v, 0, 5, 6, 3);
                 break;
             case 2:
                 zako.pos = zako.home = math::Vec3(x + 10.0f + shake, y, z + 10.0f);
@@ -671,11 +667,11 @@ void ZakogunExtMain() {
         pose->mtx = math::Mtx43::Identity();
         math::Mtx43 rot;
         rot.SetRotateAxis('x', zako.rot.x);
-        pose->mtx = pose->mtx * rot;
+        pose->mtx = rot * pose->mtx;
         rot.SetRotateAxis('y', zako.rot.y);
-        pose->mtx = pose->mtx * rot;
+        pose->mtx = rot * pose->mtx;
         rot.SetRotateAxis('z', zako.rot.z);
-        pose->mtx = pose->mtx * rot;
+        pose->mtx = rot * pose->mtx;
 
         f32 ox;
         f32 oy;
@@ -698,8 +694,8 @@ void ZakogunExtMain() {
         math::Vec3 offset(ox, oy, oz);
         f32 px = offset.get_x() + zako.pos.get_x();
         f32 py = offset.get_y() + zako.pos.get_y();
-        f32 pz = offset.get_z() + zako.pos.get_z();
         f32 scale = btl::ui::g_DispScale;
+        f32 pz = offset.get_z() + zako.pos.get_z();
         math::Vec3 dispPos(scale * px, scale * py, scale * (i * 0.25f + pz));
         pose->pos = dispPos;
 

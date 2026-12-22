@@ -34,8 +34,9 @@ namespace {
 // What the vertex and pixel shaders read at slot 9: each instance's world matrix and the matrix
 // its normals are turned by (main's RTTI names the type).
 struct MatricesBlock {
-    nn::util::FloatColumnMajor4x3 m_World[BatchObj::INSTANCE_MAX];   // 0x0000
-    nn::util::FloatColumnMajor4x3 m_Normal[BatchObj::INSTANCE_MAX];  // 0x6000
+    // 0x0000: the world matrices, INSTANCE_MAX of them; 0x6000: the normals' matrices, as many.
+    // One array: calcWorld reaches a normal matrix by its index (main adds 0x6000 at the store).
+    nn::util::FloatColumnMajor4x3 m_Matrices[BatchObj::INSTANCE_MAX * 2];
 };
 
 // Slot 10: three rows of material constants per instance.
@@ -53,6 +54,56 @@ const CollectType COLLECT_BATCH = static_cast<CollectType>(9);
 // Whether `str` starts with `prefix` (the callers build the string: it is destroyed after the test).
 bool StartsWith(const std::string& str, const char* prefix) {
     return str.find(prefix) == 0;
+}
+
+// Four lanes picked by byte index (0-15 from `a`, 16-31 from `b`), two lanes per half.
+float32x4_t Lookup(float32x4_t a, float32x4_t b, uint8x8_t low, uint8x8_t high) {
+    uint8x16x2_t table = {{vreinterpretq_u8_f32(a), vreinterpretq_u8_f32(b)}};
+    return vcombine_f32(vreinterpret_f32_u8(vqtbl2_u8(table, low)), vreinterpret_f32_u8(vqtbl2_u8(table, high)));
+}
+
+// The rotation matrix of a unit quaternion as three rows, built with whole-vector operations
+// (the vectorised form of nn::util::neon::MatrixFromQuaternion that main has inlined here). The
+// same as ExponentialFog::calc's, but that one's statement order differs: neither order gives both.
+void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& row1, float32x4_t& row2) {
+    using namespace nn::util::neon;
+    const uint32x4_t xyzMask = {0xffffffffu, 0xffffffffu, 0xffffffffu, 0u};
+    const uint8x8_t swizzleYX = {4, 5, 6, 7, 0, 1, 2, 3};
+    const uint8x8_t swizzleZZ = {8, 9, 10, 11, 8, 9, 10, 11};
+    float32x4_t xyz = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(q), xyzMask));
+    float32x2_t yxxHigh = VectorSwizzle2(xyz, detail::SwizzleXW);
+    float32x2_t yxxLow = VectorSwizzle2(xyz, swizzleYX);
+    float32x4_t yxx = vcombine_f32(yxxLow, yxxHigh);
+    float32x4_t zzy = VectorSwizzle(xyz, swizzleZZ, detail::SwizzleYW);
+    float32x4_t yzx = VectorSwizzle(xyz, detail::SwizzleYZ, detail::SwizzleXW);
+    float32x4_t products = vmulq_f32(yzx, xyz);
+    float32x4_t squaresA = vmulq_f32(yxx, yxx);
+    float32x4_t squaresB = vmulq_f32(zzy, zzy);
+    squaresA = vaddq_f32(squaresA, squaresA);
+    squaresB = vaddq_f32(squaresB, squaresB);
+    products = vaddq_f32(products, products);
+    const float32x4_t ones = {1.0f, 1.0f, 1.0f, 0.0f};
+    float32x4_t diagonal = vsubq_f32(ones, vaddq_f32(squaresB, squaresA));
+    float32x4_t zxy = VectorSwizzle(xyz, detail::SwizzleZX, detail::SwizzleYW);
+    float32x4_t withW = vmulq_laneq_f32(zxy, q, 3);
+    withW = vaddq_f32(withW, withW);
+    float32x4_t sums = vaddq_f32(withW, products);
+    float32x4_t differences = vsubq_f32(products, withW);
+    const uint8x8_t lastLow = {8, 9, 10, 11, 20, 21, 22, 23};
+    const uint8x8_t lastHigh = {28, 29, 30, 31, 28, 29, 30, 31};
+    const uint8x8_t mixedLow = {0, 1, 2, 3, 24, 25, 26, 27};
+    const uint8x8_t mixedHigh = {16, 17, 18, 19, 4, 5, 6, 7};
+    float32x4_t last = Lookup(sums, differences, lastLow, lastHigh);
+    float32x4_t mixed = Lookup(sums, differences, mixedLow, mixedHigh);
+    const uint8x8_t row0Low = {0, 1, 2, 3, 16, 17, 18, 19};
+    const uint8x8_t row0High = {20, 21, 22, 23, 12, 13, 14, 15};
+    const uint8x8_t row1Low = {24, 25, 26, 27, 4, 5, 6, 7};
+    const uint8x8_t row1High = {28, 29, 30, 31, 12, 13, 14, 15};
+    const uint8x8_t row2Low = {16, 17, 18, 19, 20, 21, 22, 23};
+    const uint8x8_t row2High = {8, 9, 10, 11, 12, 13, 14, 15};
+    row0 = Lookup(diagonal, mixed, row0Low, row0High);
+    row1 = Lookup(diagonal, mixed, row1Low, row1High);
+    row2 = Lookup(diagonal, last, row2Low, row2High);
 }
 
 }  // namespace
@@ -81,8 +132,8 @@ BatchObj::BatchObj(Manager& manager, ::util::PtrHolder<SceneObj> scene, const Mo
     m_Matrices.initialize(m_Memory, sizeof(MatricesBlock));
     m_Matrices.fill<MatricesBlock>([](MatricesBlock* block) {
         for (s32 i = 0; i < INSTANCE_MAX; i++) {
-            nn::util::MatrixStore(&block->m_World[i], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
-            nn::util::MatrixStore(&block->m_Normal[i], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
+            nn::util::MatrixStore(&block->m_Matrices[i], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
+            nn::util::MatrixStore(&block->m_Matrices[INSTANCE_MAX + i], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
         }
     });
     m_Materials.initialize(m_Memory, sizeof(MaterialsBlock));
@@ -110,34 +161,34 @@ void BatchObj::calc() {
 // 0x7100389300
 void BatchObj::calcWorld() {
     // Both buffers move on even when nothing is written.
-    MatricesBlock* matrices = m_Matrices.map<MatricesBlock>();
-    MaterialsBlock* materials = m_Materials.map<MaterialsBlock>();
-    // FAKE? main flips the two currents first and maps only when the batch is shown; map() does
-    // both at once.
+    m_Matrices.m_Current ^= 1;
+    m_Materials.m_Current ^= 1;
     if (isHidden() || (m_Source != nullptr && m_Source->isHidden())) {
         return;
     }
+    MatricesBlock* matrices =
+        static_cast<MatricesBlock*>(m_Matrices.m_Buffers[m_Matrices.m_Current].m_Buffer.Map());
+    MaterialsBlock* materials =
+        static_cast<MaterialsBlock*>(m_Materials.m_Buffers[m_Materials.m_Current].m_Buffer.Map());
 
-    Camera* camera = m_Scene != nullptr ? m_Scene->m_Camera : nullptr;
-    bool hasCamera = camera != nullptr;
+    bool hasCamera = m_Scene != nullptr && m_Scene->m_Camera != nullptr;
     u64 flags = m_Manager->m_UpdateFlags;
     s32 first = 0;
     for (Group& group : m_Groups) {
         s32 count = group.m_Count;
-        if (m_Source != nullptr) {
-            if (!m_Source->isShapeVisible(group.m_Shape)) {
+        if (m_Source != nullptr && !m_Source->isShapeVisible(group.m_Shape)) {
+            first += count;
+            continue;
+        }
+        bool hasSource = m_Source != nullptr;
+        if (hasCamera && hasSource && (m_Manager->m_UpdateFlags & UPDATE_CULLS_BY_FRUSTUM) != 0) {
+            float32x4_t bounds = m_Source->getShapeBoundingSphere(group.m_Shape);
+            nn::g3d::Sphere sphere;
+            sphere.radius = vgetq_lane_f32(bounds, 3);
+            sphere.center._v = vsetq_lane_f32(0.0f, bounds, 3);
+            if (!m_Scene->m_Camera->m_RenderView.TestIntersection(sphere)) {
                 first += count;
                 continue;
-            }
-            if (hasCamera && (flags & UPDATE_CULLS_BY_FRUSTUM) != 0) {
-                float32x4_t bounds = m_Source->getShapeBoundingSphere(group.m_Shape);
-                nn::g3d::Sphere sphere;
-                sphere.center._v = bounds;
-                sphere.radius = vgetq_lane_f32(bounds, 3);
-                if (!camera->m_RenderView.TestIntersection(sphere)) {
-                    first += count;
-                    continue;
-                }
             }
         }
 
@@ -156,11 +207,16 @@ void BatchObj::calcWorld() {
             }
             float32x4x4_t bone = m_Source != nullptr ? m_Source->getShapeMatrix(group.m_Shape)._m
                                                      : nn::util::MatrixRowMajor4x3f::ConstantIdentity._m;
-            float32x4_t position = nn::util::neon::VectorTransform(instance.m_Matrix._m.val[3], bone);
-            position = vmlaq_n_f32(vaddq_f32(position, m_Offset._v), instance.m_Sway._v, m_SwayScale);
+            // The instance under its bone, moved by its sway and the batch's offset.
+            nn::util::MatrixRowMajor4x3fType world;
+            world._m = nn::util::neon::MatrixMultiply4x3(instance.m_Matrix._m, bone);
+            f32 swayScale = m_SwayScale;
+            world._m.val[3] = vaddq_f32(vmulq_n_f32(instance.m_Sway._v, swayScale), world._m.val[3]);
+            world._m.val[3] = vaddq_f32(world._m.val[3], m_Offset._v);
+            float32x4_t position = world._m.val[3];
 
             if (cullsBehind || cullsByDistance) {
-                float32x4_t view = nn::util::neon::VectorTransform(position, camera->m_ViewMtx._m);
+                float32x4_t view = nn::util::neon::VectorTransform(position, m_Scene->m_Camera->m_ViewMtx._m);
                 if (cullsBehind && vgetq_lane_f32(view, 2) > 0.0f) {
                     continue;
                 }
@@ -171,40 +227,35 @@ void BatchObj::calcWorld() {
             }
             if (hasCamera && (m_Manager->m_UpdateFlags & UPDATE_CULLS_BY_FRUSTUM) != 0) {
                 nn::g3d::Sphere sphere;
-                sphere.center._v = position;
                 sphere.radius = m_Radius;
-                if (!camera->m_RenderView.TestIntersection(sphere)) {
+                sphere.center._v = vsetq_lane_f32(0.0f, position, 3);
+                if (!m_Scene->m_Camera->m_RenderView.TestIntersection(sphere)) {
                     continue;
                 }
             }
+            nn::util::MatrixStore(&matrices->m_Matrices[m_InstanceCount], world);
 
-            // The instance's rotation under its bone's, at the position worked out above.
-            float32x4x4_t world = nn::util::neon::MatrixMultiply4x3(instance.m_Matrix._m, bone);
-            world.val[3] = position;
-            nn::util::MatrixRowMajor4x3fType worldMatrix;
-            worldMatrix._m = world;
-            nn::util::MatrixStore(&matrices->m_World[m_InstanceCount], worldMatrix);
-
-            // The normals turn with the rotation alone; with m_TiltsBySway the instance also
-            // leans from +Y towards its sway.
-            float32x4x4_t normal = world;
+            // The matrix the normals are turned by; with m_TiltsBySway the instance also leans
+            // from +Y towards its sway.
             if (m_TiltsBySway) {
-                // TODO: main builds the lean from the normalised sway (QuaternionMakeVectorRotation
-                // from +Y, then MatrixFromQuaternion) and multiplies it in; the lane shuffles are
-                // not followed here.
                 const float32x4_t up = {0.0f, 1.0f, 0.0f, 0.0f};
-                float swayLengthSquared;
-                float32x4_t lean = nn::util::neon::QuaternionMakeVectorRotation(
-                    up, nn::util::neon::VectorNormalize(&swayLengthSquared,
-                                                        vmlaq_n_f32(up, instance.m_Sway._v, m_SwayScale)));
-                normal = nn::util::neon::MatrixMultiply4x3(nn::util::neon::MatrixFromQuaternion(lean), world);
+                float32x4x4_t rotation;
+                float32x4_t lean = nn::util::neon::QuaternionMakeVectorRotation(up, instance.m_Sway._v);
+                RotationRows(lean, rotation.val[0], rotation.val[1], rotation.val[2]);
+                world._m.val[0] = nn::util::neon::VectorTransformNormal(world._m.val[0], rotation);
+                world._m.val[1] = nn::util::neon::VectorTransformNormal(world._m.val[1], rotation);
+                world._m.val[2] = nn::util::neon::VectorTransformNormal(world._m.val[2], rotation);
+                world._m.val[3] = vaddq_f32(world._m.val[3], vmulq_n_f32(instance.m_Sway._v, m_SwayScale));
             }
-            normal.val[3] = vdupq_n_f32(0.0f);
-            nn::util::MatrixRowMajor4x3fType normalMatrix;
-            normalMatrix._m = normal;
-            nn::util::MatrixStore(&matrices->m_Normal[m_InstanceCount], normalMatrix);
+            nn::util::MatrixStore(&matrices->m_Matrices[INSTANCE_MAX + m_InstanceCount], world);
 
-            std::memcpy(materials->m_Rows[m_InstanceCount], instance.m_Material, sizeof(instance.m_Material));
+            const f32* material = instance.m_Material;
+            float32x4_t row0 = {material[0], material[1], material[2], material[3]};
+            float32x4_t row1 = {material[4], material[5], material[6], material[7]};
+            float32x4_t row2 = {material[8], material[9], material[10], material[11]};
+            vst1q_f32(reinterpret_cast<f32*>(&materials->m_Rows[m_InstanceCount][0]), row0);
+            vst1q_f32(reinterpret_cast<f32*>(&materials->m_Rows[m_InstanceCount][1]), row1);
+            vst1q_f32(reinterpret_cast<f32*>(&materials->m_Rows[m_InstanceCount][2]), row2);
             if (++m_InstanceCount == INSTANCE_MAX) {
                 break;
             }

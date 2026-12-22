@@ -60,7 +60,7 @@ public:
     bool m_044 = false;
     bool m_045 = true;
     bool m_046 = false;
-    std::string m_048;  // 0x48
+    std::string m_048 = "";  // 0x48
     s32 m_060 = 0;
     s32 m_064 = 0;
     s32 m_068 = 3;
@@ -71,7 +71,8 @@ public:
     // The shape tests go through the step's grid (when it has one) instead of every pair.
     bool m_UseShapeGrid = true;  // 0x7c
     bool m_07d = true;
-    u8 pad_07e[2];
+    bool m_07e = false;
+    bool m_07f = false;
     bool m_080 = false;
     f32 m_084 = 0.0f;
     f32 m_088 = 0.0f;
@@ -79,7 +80,7 @@ public:
     f32 m_090 = 0.0f;
     f32 m_094 = 4.0f;
     f32 m_DownDokanWait = 6.0f;  // 0x98
-    f32 m_09c = 0.4f;
+    f32 m_DownDokanMoveScale = 0.4f;  // 0x9c: the ground move over a pipe once the wait is over (updateGroundMove; name invented)
     f32 m_DownDokanStep = 0.45f;  // 0xa0: step size toward downDokanPos (Walk::update; name invented)
     f32 m_0a4 = 1.0f;
     f32 m_0a8 = 0.875f;
@@ -114,6 +115,7 @@ public:
     bool m_HammerNoCapsule = false;   // 0xf0
     bool m_HammerNoSegments = false;  // 0xf1
     bool m_HammerNoEdge = false;      // 0xf2
+    bool m_0f3 = false;
     s32 m_0f4 = 4;
     f32 m_0f8 = 3.0f;
     f32 m_HammerHeightScale = 0.5f;  // 0xfc: of the heights HammerHitCheck::entryShapeHit compares
@@ -165,12 +167,12 @@ public:
     f32 m_1a0 = 0.72f;
     f32 m_1a4 = 4.3f;
     f32 m_1a8 = 5.0f;
-    f32 m_1ac = 1.8f;
+    f32 m_1ac = 1.8000001f;
     bool m_1b0 = true;
     u8 m_1b1 = 0;
     u8 m_1b2 = 0;
     u8 m_1b3 = 0;
-    u8 m_1b4 = 0;
+    s32 m_1b4 = 0;
     f32 m_1b8 = 40.0f;
     bool m_1bc = true;
     s32 m_1c0 = 0x200;
@@ -181,7 +183,9 @@ public:
     f32 m_1d4 = 55.0f;
     u64 m_1d8 = 0;
     bool m_StayFlag = true;  // 0x1e0
-    u8 pad_1e1[3];
+    u8 m_1e1 = 0;
+    u8 m_1e2 = 0;
+    u8 m_1e3 = 0;
     bool m_1e4 = true;
     u64 m_1e8 = 0;
     u64 m_1f0 = 0;
@@ -194,7 +198,8 @@ public:
     u64 m_220 = 0;
     u64 m_228 = 0;
     u64 m_230 = 0;
-    u8 pad_238[0x240 - 0x238];
+    u32 m_238 = 0;
+    bool m_23c = false;
     // The faces the hammer's last swing collected (0x240, 0x244) and tested (0x248).
     u32 m_HammerFaceCount = 0;   // 0x240
     u32 m_HammerFacePeak = 0;    // 0x244
@@ -212,7 +217,9 @@ public:
     bool m_HammerCapsuleAlongSwing = false;
     bool m_27e = false;
     bool m_27f = false;
-    u8 pad_280[0x288 - 0x280];
+    s32 m_280 = 0;
+    bool m_284 = false;
+    bool m_285 = false;
     s32 m_288 = 7;
     // 0x28c: the end of the roll mode clears the collision object's slope wait (name invented).
     bool m_ResetSlopeAfterRoll = true;

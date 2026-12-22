@@ -22,11 +22,11 @@ f32 GetFieldTimeStep() { return pouch::g_PouchData->fieldTimeStep; }
 namespace unit {
 
 // 0x71007267e0
+// The registered test is out of this unit (as::IsRunningContext), so callers are not told that this
+// only reads: main loads its fields again after the calls it keeps (StageWork::aftereffect).
 bool IsRunningEvent(const as::ContextHandle& handle) {
     as::Context* context = handle.get();
-    return context != nullptr && context->m_HandleIndex != as::HandlePtr::INVALID_INDEX &&
-           as::g_HandleTable[context->m_HandleIndex].ptr == context &&
-           context->m_State == as::Context::STATE_RUNNING;
+    return context != nullptr && as::IsRunningContext(context);
 }
 
 bool IsEventBusy(const as::ContextHandle& handle) {

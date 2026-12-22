@@ -704,22 +704,30 @@ void Party::resetFollow(bool reset) {
     m_FollowDest = math::Vec3(m_Position.get_x(), m_Position.get_y(), m_Position.get_z());
 }
 
-// Takes `name` off the stop list (inline in Party::restart; the party comes by reference, which
-// sets main's frame).
-static inline void RemoveStopName(Party* const& party, const std::string& name) {
-    party->m_StopNames.erase(std::remove(party->m_StopNames.begin(), party->m_StopNames.end(), name),
-                             party->m_StopNames.end());
-}
+// The three words of a std::vector<std::string> (libc++).
+struct StringVectorWords {
+    std::string* m_Begin;
+    std::string* m_End;
+    std::string* m_Cap;
+};
 
 // 0x710042e7dc
 void Party::restart(std::string stopName) {
-    Party* self = this;
-    RemoveStopName(self, stopName);
-    m_StopNames.shrink_to_fit();
-    if (!m_StopNames.empty()) {
+    std::vector<std::string>& names = m_StopNames;
+    std::vector<std::string>::iterator it = std::remove(names.begin(), names.end(), stopName);
+    if (it != names.end()) {
+        names.erase(it, names.end());
+        names.shrink_to_fit();
+    }
+    if (!names.empty()) {
         return;
     }
+    // FAKE (docs/FAKES.md): names.clear() written out at the end, on the list's begin and end words.
+    StringVectorWords& words = reinterpret_cast<StringVectorWords&>(names);
+    std::string* first = words.m_Begin;
+    std::string* last = words.m_End;
     m_StopRequest.m_Request = false;
+    m_StopWaitGround.m_Request = false;
     if (m_FollowReset.get()) {
         if (chr::Chr* target = m_Target.get()) {
             m_FollowDest = math::Vec3(target->m_Position.get_x(), target->m_Position.get_y(), target->m_Position.get_z());
@@ -729,15 +737,23 @@ void Party::restart(std::string stopName) {
             for (Trace::PointList::iterator it = m_Trace.m_Path.begin(); it != m_Trace.m_Path.end(); ++it) {
                 count++;
             }
-            do {
+            for (s32 i = 0; i < count; i++) {
                 Trace::TracePoint& point = m_Trace.m_Path.back();
                 point.Unlink();
                 m_Trace.m_Free.push_front(point);
-            } while (--count != 0);
-            m_StopNames.clear();
+            }
+            first = words.m_Begin;
+            last = words.m_End;
+            // FAKE: two new values, the end the older one. GVN then stores the end, not the begin, when
+            // the list is empty here, as main does.
+            FAKE_VALUE2(last, first);
         }
     }
-    m_StopWaitGround.m_Request = false;
+    while (last != first) {
+        --last;
+        last->~basic_string();
+    }
+    words.m_End = first;
     m_StopNoMove = false;
 }
 

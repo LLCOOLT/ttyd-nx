@@ -46,6 +46,11 @@
 #include "wld/res/res.h"
 #include "wld/res/res_script.h"
 
+namespace as {
+// FAKE (docs/FAKES.md): a copy of Manager::findScript (src/as/handle/handle.cpp) that is inlined only at the link.
+ScriptHandle FindScriptAtLink(Manager* manager, const char* name);
+}  // namespace as
+
 namespace wld {
 namespace fld {
 namespace maplink {
@@ -301,19 +306,85 @@ static inline as::string EventName(const char* map, const char* kind) {
     return as::string(name);
 }
 
-// FAKE: the body of as::Manager::findScript, which main inlines here, as in party.cpp.
-static inline as::ScriptHandle FindScript(as::Manager* manager, const char* name) {
-    if (name != nullptr && name[0] != '\0') {
-        manager->m_ScriptMutex.Lock();
-        for (as::Script* script = manager->m_Scripts; script != nullptr; script = script->m_Next) {
-            if (script->m_BuildState >= 0 && strcmp(script->m_Name, name) == 0) {
-                manager->m_ScriptMutex.Unlock();
-                return as::ScriptHandle(script);
+// FAKE: `script`'s address escapes here (docs/FAKES.md; no code), so its fields are read from the stack
+// again after every call, as in main.
+static inline void Capture(as::ScriptHandle& script) {
+    (void)__builtin_annotation(reinterpret_cast<uintptr_t>(&script), "fake");
+}
+
+// handle = ScriptHandle(script), written out (constructor and operator=).
+// FAKE (docs/FAKES.md): main reads the table entry again in the operator= half. The entry's address goes
+// through FAKE_VALUE and FAKE_CLOBBER() forgets its pointer; the second serial read takes a new offset.
+static inline __attribute__((always_inline)) void SetScript(as::ScriptHandle& handle, as::Script* script) {
+    as::Script* ptr = nullptr;
+    u32 slot;
+    as::HandleEntry* entry;
+    if (script != nullptr) {
+        slot = script->m_HandleIndex;
+        if (slot != as::HandlePtr::INVALID_INDEX) {
+            entry = as::g_HandleTable + slot;
+            FAKE_VALUE(entry);  // FAKE: see above
+            as::HandlePtr* registered = entry->ptr;
+            FAKE_CLOBBER();  // FAKE: see above
+            if (registered == script) {
+                goto found;
             }
         }
-        manager->m_ScriptMutex.Unlock();
     }
-    return as::ScriptHandle();
+    handle.m_Serial = 0;
+    handle.m_Index = as::HandlePtr::INVALID_INDEX;
+    goto done;
+found: {
+    u64 serial = as::g_HandleTable[slot].serial;
+    handle.m_Index = slot;
+    handle.m_Serial = serial;
+    as::HandlePtr* live = entry->ptr;
+    if (live != nullptr) {
+        u64 offset = slot * sizeof(as::HandleEntry);
+        FAKE_VALUE2(offset, serial);  // FAKE: see above
+        const u64* current =
+            reinterpret_cast<const u64*>(reinterpret_cast<const char*>(as::g_HandleTable) + offset);
+        ptr = *current == serial ? static_cast<as::Script*>(live) : nullptr;
+    }
+}
+done:
+    handle.m_Ptr = ptr;
+}
+
+// handle = ContextHandle(context), written out (constructor and operator=).
+// FAKE (docs/FAKES.md): the entry's address as an integer and the FAKE_VALUEs keep both pointer reads at
+// [entry, #8] and both serial reads on one offset off the table, as in main.
+static inline __attribute__((always_inline)) void SetContext(as::ContextHandle& handle, as::Context* context) {
+    as::Context* ptr = nullptr;
+    u32 slot;
+    uintptr_t entry;
+    if (context != nullptr) {
+        slot = context->m_HandleIndex;
+        if (slot != as::HandlePtr::INVALID_INDEX) {
+            entry = reinterpret_cast<uintptr_t>(as::g_HandleTable + slot);
+            if (*reinterpret_cast<as::HandlePtr**>(entry + offsetof(as::HandleEntry, ptr)) == context) {
+                goto found;
+            }
+        }
+    }
+    handle.m_Serial = 0;
+    handle.m_Index = as::HandlePtr::INVALID_INDEX;
+    goto done;
+found: {
+    u64 offset = slot * sizeof(as::HandleEntry);
+    FAKE_VALUE(offset);  // FAKE: see above
+    const u64* current = reinterpret_cast<const u64*>(reinterpret_cast<const char*>(as::g_HandleTable) + offset);
+    u64 serial = *current;
+    handle.m_Index = slot;
+    handle.m_Serial = serial;
+    FAKE_VALUE(entry);  // FAKE: see above
+    as::HandlePtr* live = *reinterpret_cast<as::HandlePtr**>(entry + offsetof(as::HandleEntry, ptr));
+    if (live != nullptr) {
+        ptr = *current == serial ? static_cast<as::Context*>(live) : nullptr;
+    }
+}
+done:
+    handle.m_Ptr = ptr;
 }
 
 // 0x7100563180
@@ -330,8 +401,9 @@ void Manager::exitEvent(gmap::Gmap* gmap, const char* name, s32 priority) {
     m_ExitEventContext.reset();
     // The exit function is looked up in the map's script, then in the links' own.
     as::ScriptHandle mapScript;
+    Capture(mapScript);
     if (gmap != nullptr) {
-        mapScript = gmap->m_ScriptRes.getAs<res::ResScript>()->getScript();
+        SetScript(mapScript, gmap->m_ScriptRes.getAs<res::ResScript>()->m_Script.get());
     }
     if (as::g_Manager->findFunction(mapScript, FunctionDecl(m_ExitLink.getExitFunc()).c_str()) != nullptr) {
         m_ExitEventContext = as::g_Manager->createNamedContext(EventName(name, "exit").c_str(), mapScript,
@@ -339,7 +411,8 @@ void Manager::exitEvent(gmap::Gmap* gmap, const char* name, s32 priority) {
                                                                priority, 0x8000, 2);
     } else {
         as::string decl = FunctionDecl(m_ExitLink.getExitFunc());
-        as::ScriptHandle script = FindScript(as::g_Manager, "fld_map_mapLink");
+        as::ScriptHandle script = as::FindScriptAtLink(as::g_Manager, "fld_map_mapLink");
+        Capture(script);
         if (as::g_Manager->findFunction(script, decl.c_str()) == nullptr) {
             script.reset();
         }
@@ -350,7 +423,7 @@ void Manager::exitEvent(gmap::Gmap* gmap, const char* name, s32 priority) {
     if (context == nullptr) {
         return;
     }
-    m_ExitContext = as::ContextHandle(context);
+    SetContext(m_ExitContext, context);
     m_Ctrls[m_ExitLink.getType()]->setupExit(as::ContextHandle(m_ExitEventContext.get()), &m_ExitLink);
     as::g_Manager->executeContext(m_ExitEventContext);
 }

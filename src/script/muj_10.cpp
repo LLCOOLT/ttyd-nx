@@ -1255,3 +1255,39 @@ static as::RegisterGlobalFunction s_suifu_option_func("muj_10", asFUNCTION(suifu
 static as::RegisterGlobalFunction s_nannpc_senin_event_init("muj_10", asFUNCTION(nannpc_senin_event_init), "void nannpc_senin_event_init()");
 static as::RegisterGlobalFunction s_set_elmosalpha_func("muj_10", asFUNCTION(set_elmosalpha_func), "void set_elmosalpha_func()");
 static as::RegisterGlobalFunction s_suifu_stepping_back("muj_10", asFUNCTION(suifu_stepping_back), "void suifu_stepping_back()");
+
+namespace badgeshop {
+
+// Declared in script/badgeshop.h.
+s32 GetKindAt(const u8* bits, s32 index) {
+    s32 slot = index & 3;
+    s32 shift = slot * 2;
+    u16 mask = static_cast<u16>(0x00c00030000c0003ULL >> (slot * 16));
+    return (bits[(s16)index / 4] & mask) >> shift;
+}
+
+// Declared in script/badgeshop.h.
+// FAKE: always_inline: main inlines it into ui::hud::OpenSelectWindow; the link-time inliner finds it too costly.
+__attribute__((always_inline)) s32 GetBteresaPrice(s32 item) {
+    s32 price = wld::fld::data::GetShopPrice("badge_bteresa_table", item);
+    if (price <= 0) {
+        price = wld::fld::data::GetShopPrice("badge_bteresa_table_card_special", item);
+    }
+    if (price <= 0) {
+        price = wld::fld::data::GetShopPrice("badge_bteresa_table_card_silver", item);
+    }
+    if (price <= 0) {
+        price = wld::fld::data::GetShopPrice("badge_bteresa_table_card_gold", item);
+    }
+    if (price <= 0) {
+        price = wld::fld::data::GetShopPrice("badge_bteresa_table_card_platinum", item);
+    }
+    if (price <= 0) {
+        const wld::fld::item::ItemData* items = static_cast<const wld::fld::item::ItemData*>(
+            ::g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
+        price = (static_cast<u32>(items[item].price) * 2 + 2) / 3;
+    }
+    return price;
+}
+
+}  // namespace badgeshop

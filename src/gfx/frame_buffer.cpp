@@ -134,12 +134,17 @@ void FrameBuffer::setViewport(CommandBuffer& buffer) {
 nn::gfx::DescriptorSlot FrameBuffer::getColorSlot(s32 index) const {
     // ColorBuffer::getSlot() spelled out.
     const ColorBuffer* color = m_Colors[index].get();
-    // FAKE: __builtin_expect_with_probability (docs/FAKES.md): the weight orders the copies'
-    // blocks in SsaoObj::drawEx as main has them.
-    if (color->m_ViewSlots.empty() || __builtin_expect_with_probability(color->m_ViewCount < 1, 0, 0.7)) {
+    // FAKE: __builtin_expect_with_probability (docs/FAKES.md): the two weights order the copies'
+    // blocks in SsaoObj::drawEx and GlowFilter::draw as main has them.
+    if (__builtin_expect_with_probability(color->m_ViewSlots.empty(), 0, 0.6) ||
+        __builtin_expect_with_probability(color->m_ViewCount < 1, 0, 0.665)) {
         return nn::gfx::DescriptorSlot();
     }
     return color->m_ViewSlots[0];
+}
+
+nn::gfx::DescriptorSlot FrameBuffer::getColorTextureSlot(s32 index) const {
+    return m_Colors[index]->getSlot();
 }
 
 nn::gfx::DescriptorSlot FrameBuffer::getDepthSlot() const {
@@ -147,8 +152,11 @@ nn::gfx::DescriptorSlot FrameBuffer::getDepthSlot() const {
 }
 
 void FrameBuffer::setColorTarget(CommandBuffer& buffer, const nn::gfx::DepthStencilView* depth) const {
+    // The current buffer's index is read first, then the target; the buffer is taken last.
+    s32 current = buffer.m_Current;
     const nn::gfx::ColorTargetView* target = m_Colors[0]->m_Targets.get();
-    buffer.current().SetRenderTargets(target != nullptr ? 1 : 0, &target, depth);
+    s32 count = target != nullptr ? 1 : 0;
+    buffer.m_Buffers[current].SetRenderTargets(count, &target, depth);
 }
 
 }  // namespace gfx

@@ -120,23 +120,21 @@ struct WinSheet {
     f32 x;      // 0x4
     f32 y;      // 0x8
     s32 timer;  // 0xc: frames left of its move
-    u8 pad_10[0x14 - 0x10];
+    s32 step;   // 0x10: counts the frames of the menu's own steps (winRootMain)
 };
 
 // The state of the pause menu that opens menu `menu` (WinWork::state).
 const s32 WIN_STATE_MENU = 11;
 
-// A scrolling list of items of the pause menu, by index in the item table.
-struct WinItemList {
-    s32 count;
+// The cursor and the scroll of a list of items of the pause menu's log.
+struct WinListView {
     s32 cursor;
-    s32 selected;  // 0x8: the row whose unit plays its selected animation, -1 for none
-    s32 top;      // 0xc: the first row shown
-    s32 topPrev;  // 0x10
-    f32 scroll;   // 0x14
-    s16 ids[0x100];
+    s32 selected;  // 0x4: the row whose unit plays its selected animation, -1 for none
+    s32 top;       // 0x8: the first row shown
+    s32 topPrev;   // 0xc
+    f32 scroll;    // 0x10
 };
-static_assert(sizeof(WinItemList) == 0x218, "WinItemList layout");
+static_assert(sizeof(WinListView) == 0x14, "WinListView layout");
 
 // A letter of the item menu's mail list.
 struct WinMailEntry {
@@ -342,8 +340,13 @@ struct WinWork {
     // each star's turning sound.
     snd::Handle stoneDecideVoice;  // 0xfd8
     snd::Handle stoneVoices[7];    // 0xfe8
-    WinItemList logBadgeList;  // 0x1058
-    WinItemList logFoodList;   // 0x1270
+    // The log's lists of badges and recipes: their items by index in the item table.
+    s32 logBadgeCount;        // 0x1058
+    WinListView logBadgeView;  // 0x105c
+    s16 logBadgeIds[0x100];   // 0x1070
+    s32 logFoodCount;         // 0x1270
+    WinListView logFoodView;  // 0x1274
+    s16 logFoodIds[0x100];    // 0x1288
     s32 logEnemyCount;  // 0x1488: the tattle log's enemies (logEnemies' size)
     s32 logEnemyKnown;  // 0x148c: those tattled
     s32 logEnemyCursor;        // 0x1490
@@ -425,7 +428,7 @@ struct WinWork {
 
 static_assert(offsetof(WinWork, logMenu) == 0xdf4, "WinWork layout");
 static_assert(sizeof(WinWork) == 0x1840, "WinWork layout");
-static_assert(offsetof(WinWork, logFoodList) == 0x1270, "WinWork layout");
+static_assert(offsetof(WinWork, logFoodCount) == 0x1270, "WinWork layout");
 
 const u16 WIN_OPEN_DISABLED = 0x1;
 const u16 WIN_HIDDEN = 0x1000;

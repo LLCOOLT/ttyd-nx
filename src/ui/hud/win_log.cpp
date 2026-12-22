@@ -370,8 +370,8 @@ s32 winLogMain(WinWork* wp) {
         if (!winSortCheck(wp)) {
             wp->logState = wp->logMenu;
             if (wp->logState == 4) {
-                WinItemList& list = wp->logBadgeList;
-                winLogListPreviewShow(wp, list.ids[list.cursor]);
+                WinListView& list = wp->logBadgeView;
+                winLogListPreviewShow(wp, wp->logBadgeIds[list.cursor]);
                 if (list.top == list.topPrev) {
                     winLogListCursorAnim(wp, 0, list.cursor - list.top * 7 + 7);
                 }
@@ -380,8 +380,8 @@ s32 winLogMain(WinWork* wp) {
                 winLogEnemyInfoUpdate(wp);
                 winLogEnemyCursorAnim(wp, -1, wp->logEnemyCursor % 16);
             } else if (wp->logState == 6) {
-                WinItemList& list = wp->logFoodList;
-                winLogListPreviewShow(wp, list.ids[list.cursor]);
+                WinListView& list = wp->logFoodView;
+                winLogListPreviewShow(wp, wp->logFoodIds[list.cursor]);
                 if (list.top == list.topPrev) {
                     winLogListCursorAnim(wp, 1, list.cursor - list.top * 7 + 7);
                 }
@@ -487,8 +487,8 @@ void winLogMain2(WinWork* wp) {
         break;
     }
     case WIN_LOG_PAGE_BADGE: {
-        WinItemList& list = wp->logBadgeList;
-        winLogListScroll(wp, 0, &list.scroll, &list.top, list.topPrev, list.cursor, list.count, 7, 3);
+        WinListView& list = wp->logBadgeView;
+        winLogListScroll(wp, 0, &list.scroll, &list.top, list.topPrev, list.cursor, wp->logBadgeCount, 7, 3);
         break;
     }
     case WIN_LOG_PAGE_MEMO:
@@ -501,8 +501,8 @@ void winLogMain2(WinWork* wp) {
         }
         break;
     case WIN_LOG_PAGE_FOOD: {
-        WinItemList& list = wp->logFoodList;
-        winLogListScroll(wp, 1, &list.scroll, &list.top, list.topPrev, list.cursor, list.count, 7, 3);
+        WinListView& list = wp->logFoodView;
+        winLogListScroll(wp, 1, &list.scroll, &list.top, list.topPrev, list.cursor, wp->logFoodCount, 7, 3);
         break;
     }
     case WIN_LOG_PAGE_ART:
@@ -662,6 +662,39 @@ inline s32 FindBadgeItemIndex(const char* name) {
     return -1;
 }
 
+inline void PreLoadTex(const char* path) {
+    fs::g_Manager->preLoadFile(path, std::function<void(fs::CacheFile*)>(), &fs::g_Memory);
+}
+
+// FAKE: called through a member pointer taking an s64 (as IsArtAllSeen in link_bero_door.cpp)
+// so ThinLTO keeps the out-of-line call that main has at +0x448 and +0x74c.
+inline void UnequipBadgeIndex(pouch::PouchData* pouch, s32 index) {
+    auto fn = reinterpret_cast<bool (pouch::PouchData::*)(s64)>(&pouch::PouchData::unequipBadgeIndex);
+    (pouch->*fn)(index);
+}
+
+// FAKE: called through a member pointer with a mismatched return type (as IsArtAllSeen in link_bero_door.cpp)
+// so ThinLTO keeps the out-of-line call that main has at +0xb98.
+inline bool IsWEmblemEquipped(pouch::PouchData* pouch) {
+    auto fn = reinterpret_cast<s32 (pouch::PouchData::*)()>(&pouch::PouchData::isWEmblemEquipped);
+    return ((pouch->*fn)() & 1) != 0;
+}
+
+inline void SetBadgeCursorPos(WinWork* wp, f32 x, f32 y) {
+    if (wp->cursorX == x && wp->cursorY == y) {
+        return;
+    }
+    if (x != x || y != y) {
+        return;
+    }
+    if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
+        x = std::fmax(std::min(x, 1920.0f), -1920.0f);
+        y = std::fmax(std::min(x, 1080.0f), -1080.0f);
+    }
+    wp->cursorX = x;
+    wp->cursorY = y;
+}
+
 }  // namespace
 
 // 0x71004b8530
@@ -677,6 +710,7 @@ __attribute__((noinline)) void winBadgeOffSe() {
 
 // 0x71004b85f0
 s32 winBadgeListMain(WinWork* wp, bool list) {
+    pouch::PouchData* pouch = pouch::g_PouchData;
     s32 index = list ? 1 : 0;
     s32 count = list ? wp->badgeEntryCount : CountHaveBadges();
     if (g_WinWork.sheets[0].timer == 100 &&
@@ -689,12 +723,41 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
             if ((trigger & WIN_KEY_A) != 0) {
                 s32 n = 0;
                 bool ok = true;
-                if (!list) {
+                if (list) {
+                    if (wp->badgeEntryCount > 0) {
+                        s32 cursor = wp->badgeCursor[1];
+                        s32 slot = wp->badgeEntries[cursor].slot;
+                        bool worn = wp->badgeEntries[cursor].have;
+                        s32 id = FindBadgeItemIndex(std::string(pouch::g_PouchData->haveBadges[slot]).c_str());
+                        pouch::g_PouchData->newBadge[slot] = false;
+                        if (worn) {
+                            winBadgeOffSe();
+                            UnequipBadgeIndex(pouch::g_PouchData, slot);
+                            worn = false;
+                        } else if (pouch->unallocatedBp < wld::fld::data::GetItemData(id)->needBp) {
+                            pouch::g_PouchData->reviseMarioParam();
+                            pouch::g_PouchData->revisePartyParam();
+                            ok = false;
+                        } else {
+                            winBadgeOnSe();
+                            pouch::g_PouchData->equipBadgeIndex(slot);
+                            worn = true;
+                        }
+                        if (ok) {
+                            wp->badgeEntries[wp->badgeCursor[1]].have = worn;
+                            pouch::g_PouchData->reviseMarioParam();
+                            pouch::g_PouchData->revisePartyParam();
+                            n = wp->badgeEntryCount;
+                        }
+                    } else {
+                        ok = false;
+                    }
+                } else {
                     s32 cursor = wp->badgeCursor[0];
                     s32 id = FindBadgeItemIndex(std::string(pouch::g_PouchData->haveBadges[cursor]).c_str());
                     pouch::g_PouchData->newBadge[cursor] = false;
                     if (pouch::g_PouchData->equipBadges[cursor] == "ITEM_NULL") {
-                        if (pouch::g_PouchData->unallocatedBp < wld::fld::data::GetItemData(id)->needBp) {
+                        if (pouch->unallocatedBp < wld::fld::data::GetItemData(id)->needBp) {
                             snd::se::Play("", "SE_SYS_Menu_NG", snd::Fade(0.0f), 0.0f, 1.0f);
                         } else {
                             winBadgeOnSe();
@@ -702,7 +765,7 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
                         }
                     } else {
                         winBadgeOffSe();
-                        pouch::g_PouchData->unequipBadgeIndex(cursor);
+                        UnequipBadgeIndex(pouch::g_PouchData, cursor);
                     }
                     pouch::g_PouchData->reviseMarioParam();
                     pouch::g_PouchData->revisePartyParam();
@@ -720,50 +783,26 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
                         wp->badgeEntryCount = entryCount;
                     }
                     n = CountHaveBadges();
-                } else if (wp->badgeEntryCount > 0) {
-                    s32 cursor = wp->badgeCursor[1];
-                    s32 slot = wp->badgeEntries[cursor].slot;
-                    bool worn = wp->badgeEntries[cursor].have;
-                    s32 id = FindBadgeItemIndex(std::string(pouch::g_PouchData->haveBadges[slot]).c_str());
-                    pouch::g_PouchData->newBadge[slot] = false;
-                    if (!worn) {
-                        if (pouch::g_PouchData->unallocatedBp < wld::fld::data::GetItemData(id)->needBp) {
-                            pouch::g_PouchData->reviseMarioParam();
-                            pouch::g_PouchData->revisePartyParam();
-                            ok = false;
-                        } else {
-                            winBadgeOnSe();
-                            pouch::g_PouchData->equipBadgeIndex(slot);
-                            wp->badgeEntries[wp->badgeCursor[1]].have = true;
-                        }
-                    } else {
-                        winBadgeOffSe();
-                        pouch::g_PouchData->unequipBadgeIndex(slot);
-                        wp->badgeEntries[wp->badgeCursor[1]].have = false;
-                    }
-                    if (ok) {
-                        pouch::g_PouchData->reviseMarioParam();
-                        pouch::g_PouchData->revisePartyParam();
-                        n = wp->badgeEntryCount;
-                    }
-                } else {
-                    ok = false;
                 }
 
                 if (ok) {
                     s32 first = static_cast<s32>((wp->badgeScroll[index] - 36.0f) / 72.0f);
                     s32 last = std::min(n, first + 10);
                     for (s32 i = first; i < last; i++) {
-                        bool disabled = winBadgeIsDisabled(wp, list, i);
-                        Layer* unit = list ? &g_WinModel.m_BadgeWindowUnits[i % WIN_BADGE_UNIT_COUNT]
-                                           : &g_WinModel.m_BadgeUnits[i % WIN_BADGE_UNIT_COUNT];
-                        unit->playAnim(disabled ? "Btn_Select_Badge_Disable" : "Btn_Select_Badge_Default", 0, false,
-                                       false, false);
+                        Layer* unit = &g_WinModel.m_BadgeWindowUnits[i % WIN_BADGE_UNIT_COUNT];
+                        if (!list) {
+                            unit = &g_WinModel.m_BadgeUnits[i % WIN_BADGE_UNIT_COUNT];
+                        }
+                        const char* anim =
+                            winBadgeIsDisabled(wp, list, i) ? "Btn_Select_Badge_Disable" : "Btn_Select_Badge_Default";
+                        unit->playAnim(anim, 0, false, false, false);
                     }
                     s32 cur = wp->badgeCursor[index];
+                    Layer* curUnit = &g_WinModel.m_BadgeWindowUnits[cur % WIN_BADGE_UNIT_COUNT];
+                    if (!list) {
+                        curUnit = &g_WinModel.m_BadgeUnits[cur % WIN_BADGE_UNIT_COUNT];
+                    }
                     bool curDisabled = winBadgeIsDisabled(wp, list, cur);
-                    Layer* curUnit = list ? &g_WinModel.m_BadgeWindowUnits[cur % WIN_BADGE_UNIT_COUNT]
-                                          : &g_WinModel.m_BadgeUnits[cur % WIN_BADGE_UNIT_COUNT];
                     curUnit->playAnim(curDisabled ? "Btn_Select_Badge_DisablePush" : "Btn_Select_Badge_Push", 1, true,
                                       false, false);
                     if (curDisabled) {
@@ -772,8 +811,9 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
                 }
 
                 if (pouch::g_PouchData->isLWEmblemEquipped()) {
-                    fs::g_Manager->preLoadFile("contents:/character/pera/MAR.WL.bntx",
-                                               std::function<void(fs::CacheFile*)>(), &fs::g_Memory);
+                    PreLoadTex("contents:/character/pera/MAR.WL.bntx");
+                    // FAKE: keeps the WL preload call separate from the L/W preload call (main has both at +0xad4 and +0xbcc).
+                    FAKE_BARRIER();
                 } else {
                     s32 lCount = 0;
                     for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
@@ -784,11 +824,11 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
                     const char* texPath = nullptr;
                     if (lCount > 0) {
                         texPath = "contents:/character/pera/MAR.L.bntx";
-                    } else if (pouch::g_PouchData->isWEmblemEquipped()) {
+                    } else if (IsWEmblemEquipped(pouch::g_PouchData)) {
                         texPath = "contents:/character/pera/MAR.W.bntx";
                     }
                     if (texPath != nullptr) {
-                        fs::g_Manager->preLoadFile(texPath, std::function<void(fs::CacheFile*)>(), &fs::g_Memory);
+                        PreLoadTex(texPath);
                     }
                 }
                 goto update_cursor;
@@ -831,9 +871,8 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
 
         u32 stickRepeat = wp->stickRepeat;
         if ((stickRepeat & 0x10010) != 0) {
-            bool page = (stickRepeat & 0x10) != 0;
-            u32 wrapMask = page ? 0x10 : 0x10000;
-            s32 step = page ? -5 : -1;
+            u32 wrapMask = (stickRepeat & 0x10) != 0 ? 0x10 : 0x10000;
+            s32 step = (stickRepeat & 0x10) != 0 ? -5 : -1;
             if (count > 0) {
                 s32 prev = wp->badgeCursor[index];
                 bool wrap = (wp->repeat & wrapMask) != 0;
@@ -843,7 +882,11 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
                 }
                 wp->badgeCursor[index] += step;
                 if (wp->badgeCursor[index] < 0) {
-                    wp->badgeCursor[index] = (wrap && prev == 0) ? (count - 1) : 0;
+                    if (!wrap || prev != 0) {
+                        wp->badgeCursor[index] = 0;
+                    } else {
+                        wp->badgeCursor[index] = count - 1;
+                    }
                 } else if (wp->badgeCursor[index] >= count) {
                     wp->badgeCursor[index] = count - 1;
                 }
@@ -854,9 +897,8 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
                 }
             }
         } else if ((stickRepeat & 0x20020) != 0) {
-            bool page = (stickRepeat & 0x20) != 0;
-            u32 wrapMask = page ? 0x20 : 0x20000;
-            s32 step = page ? 5 : 1;
+            u32 wrapMask = (stickRepeat & 0x20) != 0 ? 0x20 : 0x20000;
+            s32 step = (stickRepeat & 0x20) != 0 ? 5 : 1;
             if (count > 0) {
                 s32 prev = wp->badgeCursor[index];
                 bool wrap = (wp->repeat & wrapMask) != 0;
@@ -868,7 +910,11 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
                 if (wp->badgeCursor[index] < 0) {
                     wp->badgeCursor[index] = 0;
                 } else if (wp->badgeCursor[index] >= count) {
-                    wp->badgeCursor[index] = (wrap && prev == count - 1) ? 0 : (count - 1);
+                    if (!wrap || prev != count - 1) {
+                        wp->badgeCursor[index] = count - 1;
+                    } else {
+                        wp->badgeCursor[index] = 0;
+                    }
                 }
                 s32 cur = wp->badgeCursor[index];
                 if (prev != cur) {
@@ -974,30 +1020,16 @@ update_cursor:
                 gfx::lct::Locator* lct1 = g_Manager->findBind("Wdw_Badge")->findLocator("Lct_Badge01");
                 f32 y1 = (lct1 != nullptr ? lct1->m_WorldPos : nn::util::Vector3f::ConstantZero).GetY();
                 f32 x = pos.GetX();
-                f32 y = wp->badgeScrollTo[1] + y0 + (y1 - y0) * static_cast<f32>(idx);
-                if ((wp->cursorX != x || wp->cursorY != y) && !std::isnan(x) && !std::isnan(y)) {
-                    if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
-                        x = std::fmax(std::min(x, 1920.0f), -1920.0f);
-                        y = std::fmax(std::min(x, 1080.0f), -1080.0f);
-                    }
-                    wp->cursorX = x;
-                    wp->cursorY = y;
-                }
+                f32 y = (y0 + (y1 - y0) * static_cast<f32>(idx)) + wp->badgeScrollTo[index];
+                SetBadgeCursorPos(wp, x, y);
             }
             itemId = wp->badgeEntries[idx].id;
         } else {
             math::Vec3 pos0 = winGetLocatorPos(wp, WIN_MENU_BADGE, "Lct_Badge00", nullptr);
             math::Vec3 pos1 = winGetLocatorPos(wp, WIN_MENU_BADGE, "Lct_Badge01", nullptr);
             f32 x = pos.GetX();
-            f32 y = wp->badgeScrollTo[0] + pos0.get_y() + (pos1.get_y() - pos0.get_y()) * static_cast<f32>(idx);
-            if ((wp->cursorX != x || wp->cursorY != y) && !std::isnan(x) && !std::isnan(y)) {
-                if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
-                    x = std::fmax(std::min(x, 1920.0f), -1920.0f);
-                    y = std::fmax(std::min(x, 1080.0f), -1080.0f);
-                }
-                wp->cursorX = x;
-                wp->cursorY = y;
-            }
+            f32 y = (pos0.get_y() + (pos1.get_y() - pos0.get_y()) * static_cast<f32>(idx)) + wp->badgeScrollTo[index];
+            SetBadgeCursorPos(wp, x, y);
             itemId = FindBadgeItemIndex(std::string(pouch::g_PouchData->haveBadges[idx]).c_str());
         }
         winExplainSet(wp, itemId, GetItemDataAt(itemId)->monosiriLabel, "", "", -1);

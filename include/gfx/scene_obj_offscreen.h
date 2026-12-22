@@ -138,9 +138,10 @@ public:
     math::Vec3 pad_720;
     std::unique_ptr<CaptureParamTable> m_CaptureParamTable;  // 0x730
     u8 pad_738[0x740 - 0x738];
-    // The parameters in effect: from m_Params (index 0) and m_AppliedParams (index 1) with the
-    // drop shadow object's (provisional name).
-    CaptureParams m_CaptureParams[2];  // 0x740
+    // The parameters in effect: from m_Params, and from m_AppliedParams, each with the drop shadow
+    // object's (provisional names).
+    CaptureParams m_CaptureParams;         // 0x740
+    CaptureParams m_AppliedCaptureParams;  // 0x7f0
     Params m_Params;         // 0x8a0
     Params m_AppliedParams;  // 0x8e0: the parameters the scene draws with
     // Set by the Offscreen_* and CaptureScene_AfterOffscreen natives.

@@ -141,8 +141,7 @@ public:
     // gfx/models/default_obj.h).
     template <class T>
     T* getComponent();
-    // A new component of type T added at T::KIND, without looking for one first (the
-    // ChargeComponent's is out of line, 0x7100253990).
+    // A new component of type T added at T::KIND, without looking for one first.
     template <class T>
     T* addComponent();
 

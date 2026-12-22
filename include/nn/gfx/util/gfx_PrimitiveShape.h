@@ -37,7 +37,7 @@ public:
     void Calculate(void* vertices, ptrdiff_t vertexSize, void* indices, ptrdiff_t indexSize);
 
 private:
-    u8 m_Reserved[0x40];  // 0x08: the format, the counts and the buffers' sizes
+    u8 m_Reserved[0x38];  // 0x08: the format, the counts and the buffers' sizes
 };
 
 // A cone of `divCount` slices, apex up, base closed (0x710017cf98 builds one, 0x48 bytes).

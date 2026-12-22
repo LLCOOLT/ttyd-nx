@@ -520,8 +520,9 @@ public:
     // The scene whose elements are drawn and the camera they are viewed with (set by the owner).
     SceneObj* m_Scene = nullptr;                      // 0x618
     Camera* m_Camera = nullptr;                       // 0x620
-    std::shared_ptr<Shader> m_Shader;                 // 0x628: "filter"/"silhouette"
-    std::shared_ptr<Shader> m_IgnoreMaterialShader;   // 0x638: the same with ignore_by_material_id
+    // "filter"/"silhouette" without and with ignore_by_material_id (draw indexes them).
+    // Spelled out: a default-initialised array is zeroed through a loop.
+    std::shared_ptr<Shader> m_Shaders[2] = {nullptr, nullptr};  // 0x628
     std::shared_ptr<Shader> m_FillShader;             // 0x648: "filter"/"fill_color"
     UniformBuffer m_Uniform;                          // 0x658: 16 bytes
     bool m_DrawsFill;                                 // 0x6f8

@@ -2,7 +2,7 @@
 
 // wld::btl::BattleSetData (0x458 bytes): the setup of a battle, which the pouch keeps for the
 // encounter being entered and each NPC for its own. Split out of battle.h so that the pouch can
-// hold one.
+// hold one, with FieldBattleInfo, which the pouch holds too.
 
 #include <string>
 
@@ -16,11 +16,23 @@ struct BattleSetGroup;
 
 // The setup of the battle being fought (FieldBattleInfo::m_SetData).
 struct BattleSetData {
+    // Declared, so that a list-initialised setup (npc::Npc's) is emptied member by member and not with
+    // one memset of the whole object.
+    BattleSetData() = default;
     ~BattleSetData();  // 0x71002aea5c
     BattleSetData& operator=(const BattleSetData& other);  // 0x71002afbec
 
     // Empties the setup: no group, and "ITEM_NULL" in every item string (0x71002af190).
     void clear();
+
+    // The words from 0x3f0 to 0x43c, for the setup emptied by npc::Npc's constructor.
+    struct AudienceSetting {
+        struct Empty {};
+        AudienceSetting() = default;
+        explicit AudienceSetting(Empty) : m_Words() {}
+
+        s32 m_Words[19];
+    };
 
     union {
         bool m_IsSet;
@@ -67,6 +79,8 @@ struct BattleSetData {
             u64 m_Work[9];
             s32 m_WorkCount;  // 0x438
         };
+        // The whole of it, emptied by npc::Npc's constructor.
+        AudienceSetting m_AudienceSetting;
     };
     // clear empties these as two words and one; an NPC's setup keeps its battle's BGM and rule
     // there (npc::Npc::setBattleSet, btl::SetBattleRule).
@@ -84,6 +98,32 @@ struct BattleSetData {
     };
 };
 static_assert(sizeof(BattleSetData) == 0x458, "BattleSetData layout");
+
+// What the field passed to the battle (BattleWork::m_FieldBattleInfo, pouch::PouchData::battleInfo).
+// Only the members the natives use are mapped.
+struct FieldBattleInfo {
+    s32 m_Unk00;              // 0x0
+    std::string m_PartyKind;  // 0x8
+    s32 m_FirstAttack;  // nonzero: the battle starts with a first strike
+    u8 pad_24[0x28 - 0x24];
+    BattleSetData* m_SetData;
+    BattleSetData m_BattleSetData;  // 0x30
+    // How the battle ended (btl::GetResult): 1 a win, 3 an escape, 4 and 5 what the last phase sets.
+    s32 m_Result;                   // 0x488
+    s32 m_StoredCoin;
+    // Nonzero for a Glitz Pit match: the status window natives show and hide the arena's UI
+    // with the status window.
+    s32 m_ArenaMatch;
+    // How the match's condition (m_ArenaMatch is its rule type) was kept, and its bounds (the
+    // judged count against m_RuleParam and m_RuleParam2; 0xff and up for none).
+    s32 m_RuleKeepResult;  // 0x494
+    u32 m_RuleParam;       // 0x498
+    u32 m_RuleParam2;      // 0x49c
+    std::string m_StageModelName;  // 0x4a0
+    std::string m_Unk4B8;          // 0x4b8
+    s32 m_Unk4D0;                  // 0x4d0
+};
+static_assert(sizeof(FieldBattleInfo) == 0x4d8, "FieldBattleInfo layout");
 
 }  // namespace btl
 }  // namespace wld

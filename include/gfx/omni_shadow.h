@@ -156,11 +156,11 @@ public:
     // Every entry empty (inlined into OmniShadow's constructor).
     OmniShadowCasters() {
         for (Entry& entry : m_Entries) {
-            entry.m_Kind = -1;
-            entry.m_Index = -1;
-            entry.m_ViewMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
             entry.m_Near = 0.99f;
             entry.m_Far = 1.0f;
+            entry.m_Kind = -1;
+            entry.m_ViewMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+            entry.m_Index = -1;
             entry.m_Renderer = nullptr;
         }
         m_Count = 0;

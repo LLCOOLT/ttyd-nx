@@ -30,6 +30,7 @@
 #include "wld/btl/unit/model.h"
 #include "wld/btl/unit/parts.h"
 #include "wld/fld/data/item_data.h"
+#include "wld/system.h"
 
 // Forward declarations at global scope so their mangled names match data/functions.csv
 // (_ZL19StatusMissEffectSet... and _ZL15GetRegistStatusPKii).
@@ -957,6 +958,17 @@ inline void CheckDamageCodeEmergencyRevival(unit::BTLUNIT* unit, u32* flags) {
     }
 }
 
+// The value of the battle parameter `name`, straight from the parameter table.
+static inline __attribute__((always_inline)) f32 FindParamValue(const char* name) {
+    data::ParamData* param = static_cast<data::ParamData*>(
+        data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
+    data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_DataNum");
+    while (param->m_Name == nullptr || strcmp(param->m_Name, name) != 0) {
+        param++;
+    }
+    return param->m_Value;
+}
+
 // Gives `target` the statuses of `weapon` (the charge badges, the confusion hammer, the soft
 // stomp, the sleepy stomp, the ice smash, the tiny stomp; MAJINAI_UP_POWER, _DEFENCE) through
 // BattleSetStatusDamage; the result flags.
@@ -968,16 +980,6 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
     if ((flags & 0x20000000) != 0) {
         return 0;
     }
-
-    auto findParam = [](const char* name) -> s32 {
-        data::ParamData* param = static_cast<data::ParamData*>(
-            data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
-        data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_DataNum");
-        while (param->m_Name == nullptr || strcmp(param->m_Name, name) != 0) {
-            param++;
-        }
-        return static_cast<s32>(param->m_Value);
-    };
 
     for (u32 type = 0; type < 0x21; type++) {
         s32 turn = 0;
@@ -1002,15 +1004,7 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
             break;
         case STATUS_POISON: {
             s32 minTurn = weapon->m_PoisonTurnMin;
-            s32 maxTurn = weapon->m_PoisonTurn;
-            s32 diff = maxTurn - minTurn + 1;
-            if (diff == 0) {
-                turn = minTurn;
-            } else {
-                s32 n = diff < 0 ? -diff : diff;
-                std::uniform_int_distribution<s32> dist(0, n - 1);
-                turn = dist(math::g_RandomEngine) + minTurn;
-            }
+            turn = Irand(weapon->m_PoisonTurn - minTurn + 1) + minTurn;
             strength = weapon->m_PoisonStrength;
             break;
         }
@@ -1074,8 +1068,8 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
             turn = weapon->m_ChargeTurn;
             strength = turn;
             break;
-        case STATUS_OVERTURN:
-            turn = weapon->m_OverturnTurn;
+        case STATUS_TRANS:
+            turn = weapon->m_TransTurn;
             strength = turn;
             break;
         case STATUS_QUICK:
@@ -1095,20 +1089,12 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
             strength = turn;
             break;
         case STATUS_REGENERATION_HP:
-            strength = weapon->m_RegenerationHpStrength;
             turn = weapon->m_RegenerationHpTurn;
+            strength = weapon->m_RegenerationHpStrength;
             break;
         case STATUS_REGENERATION_FP:
-            strength = weapon->m_RegenerationFpStrength;
             turn = weapon->m_RegenerationFpTurn;
-            break;
-        case STATUS_TERROR:
-            turn = weapon->m_BikkuriRate;
-            strength = turn;
-            break;
-        case STATUS_BLOW:
-            turn = weapon->m_BlowRate;
-            strength = turn;
+            strength = weapon->m_RegenerationFpStrength;
             break;
         case STATUS_DEAD:
             turn = weapon->m_KillRate;
@@ -1116,73 +1102,66 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
             break;
         case STATUS_MAJINAI_POWERUP:
             turn = weapon->m_MajinaiPowerUpRate;
-            strength = findParam("MAJINAI_UP_POWER");
+            strength = static_cast<s32>(FindParamValue("MAJINAI_UP_POWER"));
             break;
         case STATUS_MAJINAI_DEFENSEUP:
             turn = weapon->m_MajinaiDefenseUpRate;
-            strength = findParam("MAJINAI_UP_DEFENCE");
+            strength = static_cast<s32>(FindParamValue("MAJINAI_UP_DEFENCE"));
             break;
         default:
             break;
         }
 
-        const fld::item::ItemData* itemData = fld::data::GetItemData(weapon->m_ItemId);
-        if (itemData != nullptr && static_cast<u32>(itemData->kind - 0xd) <= 5) {
+        const char* itemId = weapon->m_ItemId;
+        u32 hash = snd::fnd::CalcCrc32(itemId, 0);
+        const fld::item::ItemData* itemData = (*fld::data::g_ItemFind.SearchHash(itemId, hash))->m_Data;
+        if (itemData->kind >= fld::item::ITEM_KIND_BADGE_JUMP &&
+            itemData->kind <= fld::item::ITEM_KIND_BADGE_OTHER) {
             const char* badgeName = itemData->id;
-            s32 count = 0;
-            for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-                if (pouch::g_PouchData->equipBadges[i] == badgeName) {
-                    count++;
-                }
-            }
+            s32 count = pouch::g_PouchData->equipCheckBadge(badgeName);
             if (count >= 1) {
-                if (strcmp(badgeName, "ITEM_BADGE_MINIMINI_FUMI") == 0 && type == STATUS_SMALL) {
-                    turn += count * 2 - 2;
-                } else if (strcmp(badgeName, "ITEM_BADGE_NEMURASE_FUMI") == 0 && type == STATUS_SLEEP) {
-                    turn += count * 2 - 2;
-                } else if (strcmp(badgeName, "ITEM_BADGE_FUNYAFUNYA_JUMP") == 0 && type == STATUS_SOFT) {
-                    turn += count * 2 - 2;
-                } else if (strcmp(badgeName, "ITEM_BADGE_CONFUSE_HAMMER") == 0 && type == STATUS_CONFUSION) {
-                    turn += count * 2 - 2;
-                } else if (strcmp(badgeName, "ITEM_BADGE_ICE_NAGURI") == 0 && type == STATUS_FREEZE) {
-                    turn += count * 2 - 2;
+                if (strcmp(badgeName, "ITEM_BADGE_MINIMINI_FUMI") == 0) {
+                    if (type == STATUS_SMALL) {
+                        turn += count * 2 - 2;
+                    }
+                } else if (strcmp(badgeName, "ITEM_BADGE_NEMURASE_FUMI") == 0) {
+                    if (type == STATUS_SLEEP) {
+                        turn += count * 2 - 2;
+                    }
+                } else if (strcmp(badgeName, "ITEM_BADGE_FUNYAFUNYA_JUMP") == 0) {
+                    if (type == STATUS_SOFT) {
+                        turn += count * 2 - 2;
+                    }
+                } else if (strcmp(badgeName, "ITEM_BADGE_CONFUSE_HAMMER") == 0) {
+                    if (type == STATUS_CONFUSION) {
+                        turn += count * 2 - 2;
+                    }
+                } else if (strcmp(badgeName, "ITEM_BADGE_ICE_NAGURI") == 0) {
+                    if (type == STATUS_FREEZE) {
+                        turn += count * 2 - 2;
+                    }
                 }
             }
         }
 
         if (type == STATUS_CHARGE) {
-            bool isNormalCharge = (data::GetWeapon(g_WeaponNormalCharge) == weapon ||
-                                   data::GetWeapon(g_WeaponNormalChargeP) == weapon);
-            bool isSuperCharge = (data::GetWeapon(g_WeaponSuperCharge) == weapon ||
-                                  data::GetWeapon(g_WeaponSuperChargeP) == weapon);
-            if (isNormalCharge || isSuperCharge) {
-                if (isNormalCharge) {
-                    const char* badgeName = attacker->m_KindId == unit::KIND_ID_MARIO ? "ITEM_BADGE_CHARGE" : "ITEM_BADGE_CHARGE_P";
-                    s32 count = 0;
-                    for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-                        if (pouch::g_PouchData->equipBadges[i] == badgeName) {
-                            count++;
-                        }
-                    }
-                    if (count >= 2) {
-                        strength += count - 1;
-                    }
-                } else {
-                    const char* badgeName =
-                        attacker->m_KindId == unit::KIND_ID_MARIO ? "ITEM_BADGE_SUPER_CHARGE" : "ITEM_BADGE_SUPER_CHARGE_P";
-                    s32 count = 0;
-                    for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-                        if (pouch::g_PouchData->equipBadges[i] == badgeName) {
-                            count++;
-                        }
-                    }
-                    if (count >= 2) {
-                        strength += count * 2 - 2;
-                    }
+            s32 count;
+            if (data::GetWeapon(g_WeaponNormalCharge) == weapon || data::GetWeapon(g_WeaponNormalChargeP) == weapon) {
+                count = pouch::g_PouchData->equipCheckBadge(
+                    attacker->m_KindId == unit::KIND_ID_MARIO ? "ITEM_BADGE_CHARGE" : "ITEM_BADGE_CHARGE_P");
+                if (count >= 2) {
+                    strength = strength + count - 1;
                 }
-                if (strength > 9) {
-                    strength = 9;
+            } else if (data::GetWeapon(g_WeaponSuperCharge) == weapon ||
+                       data::GetWeapon(g_WeaponSuperChargeP) == weapon) {
+                count = pouch::g_PouchData->equipCheckBadge(
+                    attacker->m_KindId == unit::KIND_ID_MARIO ? "ITEM_BADGE_SUPER_CHARGE" : "ITEM_BADGE_SUPER_CHARGE_P");
+                if (count >= 2) {
+                    strength = strength + count * 2 - 2;
                 }
+            }
+            if (strength > 9) {
+                strength = 9;
             }
         }
 
@@ -1224,7 +1203,7 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
             }
             break;
         case STATUS_SMALL:
-            if (weapon->m_SizeChangeStrength < 0) {
+            if (weapon->m_SizeChangeStrength <= 0) {
                 rate = weapon->m_SizeChangeRate;
             }
             break;
@@ -1235,9 +1214,7 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
             break;
         case STATUS_YOWAYOWA:
             if (weapon->m_AttackChangeStrength <= 0) {
-                if (weapon->m_AttackChangeStrength < 0) {
-                    rate = weapon->m_AttackChangeRate;
-                }
+                rate = weapon->m_AttackChangeRate;
             }
             break;
         case STATUS_HARD:
@@ -1246,15 +1223,15 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
             }
             break;
         case STATUS_SOFT:
-            if (weapon->m_DefenceChangeStrength < 0) {
+            if (weapon->m_DefenceChangeStrength <= 0) {
                 rate = weapon->m_DefenceChangeRate;
             }
             break;
         case STATUS_CHARGE:
             rate = weapon->m_ChargeTurn != 0 ? 100 : 0;
             break;
-        case STATUS_OVERTURN:
-            rate = weapon->m_OverturnRate;
+        case STATUS_TRANS:
+            rate = weapon->m_TransRate;
             break;
         case STATUS_QUICK:
             rate = weapon->m_QuickRate;
@@ -1263,7 +1240,7 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
             rate = weapon->m_SlowRate;
             break;
         case STATUS_COUNTER:
-            rate = weapon->m_CounterTurn > 0 ? 100 : 0;
+            rate = weapon->m_CounterTurn != 0 ? 100 : 0;
             break;
         case STATUS_BOMB_COUNTER:
             rate = weapon->m_BombCounterTurn > 0 ? 100 : 0;
@@ -1291,12 +1268,29 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
             break;
         }
 
-        if (type == STATUS_TRANS && (turn | strength) == 0) {
-            continue;
-        }
         s32 levelDiff = 0;
-        if (type == STATUS_BLOW && rate >= 1) {
-            levelDiff = attacker->m_Rank - target->m_Rank;
+        // One test per case, as main has it: the cases together do not become a jump table.
+        switch (type) {
+        case STATUS_BIG:
+            if (turn == 0 && strength == 0) {
+                continue;
+            }
+            break;
+        case STATUS_TUYOTUYO:
+            if (turn == 0 && strength == 0) {
+                continue;
+            }
+            break;
+        case STATUS_HARD:
+            if (turn == 0 && strength == 0) {
+                continue;
+            }
+            break;
+        case STATUS_BLOW:
+            if (rate > 0) {
+                levelDiff = attacker->m_Rank - target->m_Rank;
+            }
+            break;
         }
         if (BattleSetStatusDamage(&result, attacker, reinterpret_cast<unit::UNITPARTS*>(target),
                                   reinterpret_cast<data::WEAPON*>(part), weapon->m_SpecialFlags, type, rate, levelDiff,
@@ -1317,7 +1311,7 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
 // target, part, special, type, rate, levelDiff, turn, strength). Keep the mangled signature for
 // functions.csv and cast the middle pointers here.
 // 0x71004643c0
-s32 BattleSetStatusDamage(u32* result, unit::BTLUNIT* attacker, unit::UNITPARTS* unitParam, data::WEAPON* partParam,
+bool BattleSetStatusDamage(u32* result, unit::BTLUNIT* attacker, unit::UNITPARTS* unitParam, data::WEAPON* partParam,
                           u32 special, u32 type, s32 rate, s32 levelDiff, s32 turn, u32 strength) {
     unit::BTLUNIT* unit = reinterpret_cast<unit::BTLUNIT*>(unitParam);
     unit::UNITPARTS* part = reinterpret_cast<unit::UNITPARTS*>(partParam);
@@ -1366,11 +1360,11 @@ s32 BattleSetStatusDamage(u32* result, unit::BTLUNIT* attacker, unit::UNITPARTS*
     };
     bool isCure = (turn == 0);
     if (isCure && type != STATUS_TERROR && type != STATUS_BLOW) {
-        return 0;
+        return false;
     }
     if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) {
         *result |= 0x40;
-        return 0;
+        return false;
     }
 
     s32 oldCharge;
@@ -1411,17 +1405,17 @@ s32 BattleSetStatusDamage(u32* result, unit::BTLUNIT* attacker, unit::UNITPARTS*
 
     if ((part->m_Attribute & unit::PARTSATTR_Invincible) && rate > 0) {
         if (isCure) {
-            return 0;
+            return false;
         }
         StatusMissEffectSet(unit, type);
-        return 0;
+        return false;
     }
     if ((part->m_Attribute & unit::PARTSATTR_Allergy) && rate > 0) {
         if (isCure) {
-            return 0;
+            return false;
         }
         StatusMissEffectSet(unit, type);
-        return 0;
+        return false;
     }
 
     {
@@ -1430,7 +1424,7 @@ s32 BattleSetStatusDamage(u32* result, unit::BTLUNIT* attacker, unit::UNITPARTS*
         unit->getStatus(STATUS_ALLERGY, &allergyTurn, &allergyPower);
         if (allergyTurn != 0 && !isCure && rate > 0) {
             StatusMissEffectSet(unit, type);
-            return 0;
+            return false;
         }
     }
 
@@ -1438,7 +1432,7 @@ s32 BattleSetStatusDamage(u32* result, unit::BTLUNIT* attacker, unit::UNITPARTS*
         isImmuneStatus(type)) {
         if (!(isCure || rate == 0)) {
             StatusMissEffectSet(unit, type);
-            return 0;
+            return false;
         }
     }
 
@@ -1447,18 +1441,18 @@ s32 BattleSetStatusDamage(u32* result, unit::BTLUNIT* attacker, unit::UNITPARTS*
         if (rate > 0) {
             StatusMissEffectSet(unit, type);
         }
-        return 0;
+        return false;
     }
 
     if (type == STATUS_FIRE && unit->m_BadgeIcenoChikara != 0) {
         if (rate > 0) {
             StatusMissEffectSet(unit, STATUS_FIRE);
         }
-        return 0;
+        return false;
     }
 
     if (rate < 1) {
-        return 0;
+        return false;
     }
 
     s32 resist;
@@ -1481,7 +1475,7 @@ s32 BattleSetStatusDamage(u32* result, unit::BTLUNIT* attacker, unit::UNITPARTS*
 
     if (Rand100() >= rate) {
         StatusMissEffectSet(unit, type);
-        return 0;
+        return false;
     }
 
     auto isBuffStatus = [](u32 t) {
@@ -2091,16 +2085,6 @@ after_effect:
 
 // Whether `weapon` would hit part `part` of `target`: 1 a hit, 2 a miss, 3 dodged by a lucky
 // badge, 5 the part cannot be hit by it, 6 dodged; 1 without a target or part.
-static inline __attribute__((always_inline)) f32 FindParamValue(const char* name) {
-    data::ParamData* param = static_cast<data::ParamData*>(
-        data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
-    data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_DataNum");
-    while (param->m_Name == nullptr || strcmp(param->m_Name, name) != 0) {
-        param++;
-    }
-    return param->m_Value;
-}
-
 // 0x7100466b40
 s32 BattlePreCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part,
                          data::WEAPON* weapon, u32 flags) {

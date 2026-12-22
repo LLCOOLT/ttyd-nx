@@ -93,6 +93,9 @@ public:
     }
     // The descriptor slot of colour buffer `index`. Only copies inlined at link time exist.
     nn::gfx::DescriptorSlot getColorSlot(s32 index) const;
+    // The same without getColorSlot's branch weight, for the callers whose block layout does not have it
+    // (filters::Silhouette::draw). Only copies inlined at link time exist (the name is invented).
+    nn::gfx::DescriptorSlot getColorTextureSlot(s32 index) const;
     // The descriptor slot of the depth buffer the frame buffer is drawn with. Only copies inlined
     // at link time exist.
     nn::gfx::DescriptorSlot getDepthSlot() const;

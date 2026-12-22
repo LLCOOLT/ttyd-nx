@@ -27,14 +27,14 @@ Fiber::~Fiber() {
 
 void Fiber::OnFinish() {}
 
-void UpdateFibers(FiberList& fibers) {
-    FiberList::iterator it = fibers.begin();
-    while (it != fibers.end()) {
+void Manager::main() {
+    FiberList::iterator it = m_Fibers.begin();
+    while (it != m_Fibers.end()) {
         if ((*it)->IsAlive()) {
             (*it)->Resume();
             ++it;
         } else {
-            it = fibers.erase(it);
+            it = m_Fibers.erase(it);
         }
     }
 }

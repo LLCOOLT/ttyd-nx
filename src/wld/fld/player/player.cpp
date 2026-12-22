@@ -189,6 +189,10 @@ void Player::setDisableMenu(bool disable, bool withShortcut) {
     }
 }
 
+math::Vec3 Player::getMovePower() const {
+    return m_MovePowerForPaperModeGame && m_Pera->m_Type == chr::PERA_SLIT ? math::Vec3(0.0f, 0.0f, 0.0f) : m_MovePower;
+}
+
 void Player::setDisableMoveX(bool negative, bool positive) {
     m_DisableMoveX[0] = negative;
     m_DisableMoveX[1] = positive;
@@ -639,6 +643,14 @@ bool Player::isSlitMode() {
 
 bool Player::isPeraSlit() const {
     return m_Pera->m_Type == chr::PERA_SLIT;
+}
+
+bool Player::isRollModeAll() const {
+    return m_Pera->m_Type == chr::PERA_ROLL || isState(STATE_ROLL_MODE_START) || isState(STATE_ROLL_MODE_END);
+}
+
+bool Player::isPlaneMode() const {
+    return isState(STATE_PLANE_MODE);
 }
 
 bool Player::isRollMode() {
@@ -2326,9 +2338,17 @@ math::Vec3 Player::getRecoverPos() {
     return m_RecoverPos;
 }
 
-// The character's paper shows its front face.
+// The character's paper shows its front face. Direction::isFrontFace with the flip direction tested before
+// the fixed front: main lays the blocks out in this order here.
 static inline bool IsFrontFace(const chr::Chr& chr) {
-    return chr.m_Direction.isFrontFace();
+    const chr::Direction& d = chr.m_Direction;
+    if (chr::PeraCalculator* pera = d.m_Pera.get()) {
+        return pera->getSide() == 1 || pera->getSide() == 0 || pera->getSide() == 4;
+    }
+    if (d.m_PeraType != 4) {
+        return d.m_FlipDir > 0.0f;
+    }
+    return (d.m_Flags & 0x100) != 0;
 }
 
 // 0x710052824c
@@ -2397,16 +2417,17 @@ void Player::updateMove() {
         math::Vec3 size = baseSize;
         size.set_x(hx);
         size.set_y(breathHeight * baseSize.get_y());
-        math::Vec3 offset = math::Vec3(baseSize.get_x() * 0.5f + hx * 0.5f, size.get_y() * 0.5f, 0.0f) +
-                            math::Vec3(2.5f, 0.1f, 0.0f) * koopaScale;
-        math::Vec3 extent = ((breathLen < 0.5f) ? size * 0.0f : size) / 2.0f;
-        math::Vec3 near(static_cast<f32>(dir) * 2.5f, 0.1f, 0.0f);
-        math::Vec3 far = offset;
-        far.set_x(static_cast<f32>(dir) * far.get_x());
-        math::Vec3 pos = (breathLen < 0.5f) ? near : far;
+        math::Vec3 pos = math::Vec3(baseSize.get_x() * 0.5f + hx * 0.5f, size.get_y() * 0.5f, 0.0f) +
+                         math::Vec3(2.5f, 0.1f, 0.0f) * koopaScale;
+        pos.set_x(static_cast<f32>(dir) * pos.get_x());
+        if (breathLen < 0.5f) {
+            size *= 0.0f;
+            pos = math::Vec3(static_cast<f32>(dir) * 2.5f, 0.1f, 0.0f);
+        }
+        math::Vec3 extent = size / 2.0f;
+        box.extent = extent;
         box.matrix.Set(math::Vec3(1.0f, 0.0f, 0.0f), math::Vec3(0.0f, 1.0f, 0.0f), math::Vec3(0.0f, 0.0f, 1.0f),
                        pos);
-        box.extent = extent;
     }
 
     collision::hit::ShapeObj* nemotoShape = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("breath_hit_nemoto");
@@ -2420,8 +2441,8 @@ void Player::updateMove() {
         size.set_x(hx);
         size.set_y(hy);
         math::Vec3 pos = math::Vec3(hx * 0.5f, hy * 0.5f, 0.0f) + math::Vec3(2.5f, 0.1f, 0.0f) * koopaScale;
-        math::Vec3 extent = size / 2.0f;
         pos.set_x(static_cast<f32>(dir) * pos.get_x());
+        math::Vec3 extent = size / 2.0f;
         box.extent = extent;
         box.matrix.Set(math::Vec3(1.0f, 0.0f, 0.0f), math::Vec3(0.0f, 1.0f, 0.0f), math::Vec3(0.0f, 0.0f, 1.0f),
                        pos);
@@ -2433,9 +2454,10 @@ void Player::updateMove() {
         collision::shape::YAOBB& box = accessShape->GetShape<collision::shape::YAOBB>();
         math::Vec3 hitSize;
         hitSize = m_Style->m_HitSize;
-        math::Vec3 half = math::Vec3(hitSize.get_x() * 2.0f * 0.5f, m_Style->m_HitOffsetY + hitSize.get_y() * 2.0f,
-                                     hitSize.get_z() * 2.0f * 0.5f) *
-                          0.5f;
+        f32 width = hitSize.get_x() * 2.0f;
+        f32 height = m_Style->m_HitOffsetY + hitSize.get_y() * 2.0f;
+        f32 depth = hitSize.get_z() * 2.0f;
+        math::Vec3 half = math::Vec3(width * 0.5f, height, depth * 0.5f) * 0.5f;
         math::Vec3 offset;
         offset.set_x((m_Direction.isLeft() ? -1.0f : 1.0f) * half.get_x());
         offset.set_y(half.get_y());

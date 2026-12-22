@@ -6,6 +6,7 @@
 
 #include "math/math.h"
 #include "math/random.h"
+#include "nn/util/util_VectorZeroW.h"
 #include "pouch/pouch.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
@@ -41,8 +42,6 @@ const PendulumThreshold s_PendulumThresholds[7] = {
     {2018, 2}, {3509, 4}, {4509, 6}, {5491, 8}, {6491, 6}, {7982, 4}, {10000, 2},
 };
 
-inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
-
 inline f32 WrapDeg(f32 angle) {
     f32 r = std::fmod(angle, 360.0f);
     if (std::isnan(r)) {
@@ -55,6 +54,23 @@ inline f32 WrapDeg(f32 angle) {
         }
     }
     return r;
+}
+
+// The half of the swing in which the pendulum goes back.
+inline bool IsSwingingBack(f32 phase) { return phase >= 90.0f && phase < 270.0f; }
+
+// The components of the unit's rotation centre offset other than POSITION_KEEP.
+inline void SetRotateOffset(unit::BTLUNIT* unit, f32 x, f32 y, f32 z) {
+    unit::SetPositionKeep(unit->m_RotateOffset, x, y, z);
+}
+
+// How far a trigger holds the swing back this frame.
+inline s32 GetHoldBack(const ACWork* ac, u32 trigger) {
+    f32 t = static_cast<f32>(trigger) * (1.0f / 128.0f);
+    if (t > 1.0f) {
+        t = 1.0f;
+    }
+    return static_cast<s32>(t * (GetFrameStep() * ac->m_PendulumSpeed * -0.95f));
 }
 
 inline f32 GetPendulumPct(f32 angle) {
@@ -107,64 +123,52 @@ s32 PendulumCraneTimingMain() {
         ac->m_PendulumSound.Invalidate();
         return 1;
     case 100: {
-        f32 param3 = static_cast<f32>(ac->m_Params[3]);
-        unit->m_RotateOffset.set_x(0.0f);
-        if (param3 != unit::POSITION_KEEP) {
-            unit->m_RotateOffset.set_y(param3);
-        }
-        unit->m_RotateOffset.set_z(0.0f);
-        unit::BTLUNIT* targetUnit = g_BattleWork->getUnit(ac->m_Params[1]);
-        (void)targetUnit->getParts(ac->m_Params[2]);
-        ac->m_PendulumOrigin.set_x(targetUnit->m_Position.get_x());
-        ac->m_PendulumOrigin.set_y(targetUnit->m_Position.get_y());
-        ac->m_PendulumOrigin.set_z(targetUnit->m_Position.get_z());
+        SetRotateOffset(unit, 0.0f, static_cast<f32>(ac->m_Params[3]), 0.0f);
+        unit = g_BattleWork->getUnit(ac->m_Params[1]);
+        (void)unit->getParts(ac->m_Params[2]);
+        ac->m_PendulumOrigin.set_x(unit->m_Position.get_x());
+        ac->m_PendulumOrigin.set_y(unit->m_Position.get_y());
+        ac->m_PendulumOrigin.set_z(unit->m_Position.get_z());
         ac->m_PendulumTime = 0.0f;
         ac->m_PendulumScale = 0.5f;
         ac->m_PendulumSwing = 1;
-        ac->m_PendulumOrigin.set_w(0.0f);
-        ac->m_PendulumTarget = ac->m_PendulumOrigin;
-        targetUnit->getBodyParts()->playSe("SE_BTL_NOKT_ShellShield_Swing", 0.0f, 1.0f, 0.0f);
+        // FAKE: main clears W of the origin again on its way to the target.
+        ac->m_PendulumTarget._v = nn::util::neon::VectorZeroW(ac->m_PendulumOrigin._v);
+        unit->getBodyParts()->playSe("SE_BTL_NOKT_ShellShield_Swing", 0.0f, 1.0f, 0.0f);
         ac->m_Timer = 1000;
     }
         // fallthrough
     case 1000: {
         f32 prevFrame = ac->m_PendulumFrame;
-        ac->m_PendulumTime += FrameStep();
+        ac->m_PendulumTime += GetFrameStep();
 
         ac->m_PendulumPhase = static_cast<f32>((ac->m_PendulumElapsed + ac->m_PendulumPhaseOffset) %
                                                (ac->m_Params[4] * 2)) *
                               360.0f / static_cast<f32>(ac->m_Params[4] * 2);
         f32 prevAngle = WrapDeg(math::SinDeg(ac->m_PendulumPhase) * 45.0f);
         ac->m_PendulumAngle = prevAngle;
-        f32 dir = (ac->m_PendulumPhase < 270.0f && ac->m_PendulumPhase >= 90.0f) ? -1.0f : 1.0f;
+        f32 dir = IsSwingingBack(ac->m_PendulumPhase) ? -1.0f : 1.0f;
 
         // The triggers hold the swing back: R on the way back, L on the way out.
         s32 delta = 0;
         if (ac->m_Flag & 1) {
             u32 trigR = g_BtlPads[0].m_Data[0].triggerRight;
             if (trigR >= 11) {
-                if (static_cast<u32>(g_BtlPads[0].m_Data[0].triggerLeft) <= 9 &&
-                    ac->m_PendulumPhase >= 90.0f && ac->m_PendulumPhase < 270.0f) {
-                    f32 t = static_cast<f32>(trigR) * (1.0f / 128.0f);
-                    if (t > 1.0f) {
-                        t = 1.0f;
-                    }
-                    delta = static_cast<s32>(t * (FrameStep() * ac->m_PendulumSpeed * -0.95f));
+                // Tested apart from `dir`, as in main.
+                bool back = IsSwingingBack(ac->m_PendulumPhase);
+                if (static_cast<u32>(g_BtlPads[0].m_Data[0].triggerLeft) <= 9 && back) {
+                    delta = GetHoldBack(ac, trigR);
                 }
-            } else if (trigR != 10 && dir > 0.0f) {
+            } else if (trigR != 10) {
                 u32 trigL = g_BtlPads[0].m_Data[0].triggerLeft;
-                if (trigL >= 11) {
-                    f32 t = static_cast<f32>(trigL) * (1.0f / 128.0f);
-                    if (t > 1.0f) {
-                        t = 1.0f;
-                    }
-                    delta = static_cast<s32>(t * (FrameStep() * ac->m_PendulumSpeed * -0.95f));
+                if (dir > 0.0f && trigL >= 11) {
+                    delta = GetHoldBack(ac, trigL);
                 }
             }
         }
         ac->m_PendulumPhaseOffset += delta;
 
-        ac->m_PendulumElapsed += static_cast<s32>(ac->m_PendulumSpeed * FrameStep());
+        ac->m_PendulumElapsed += static_cast<s32>(ac->m_PendulumSpeed * GetFrameStep());
         ac->m_PendulumPhase = static_cast<f32>((ac->m_PendulumElapsed + ac->m_PendulumPhaseOffset) %
                                                (ac->m_Params[4] * 2)) *
                               360.0f / static_cast<f32>(ac->m_Params[4] * 2);
@@ -179,7 +183,9 @@ s32 PendulumCraneTimingMain() {
         }
         unit->m_Rotate.set_z(rotZ);
 
-        f32 dir2 = (ac->m_PendulumPhase < 270.0f && ac->m_PendulumPhase >= 90.0f) ? -1.0f : 1.0f;
+        f32 dir2 = IsSwingingBack(ac->m_PendulumPhase) ? -1.0f : 1.0f;
+        // Read back: main reloads the angle for the two swing tests.
+        angle = ac->m_PendulumAngle;
         if (prevAngle <= 0.0f && angle > 0.0f) {
             unit->getBodyParts()->playSe("SE_BTL_NOKT_ShellShield_Swing", 0.0f, 1.0f, 0.0f);
         } else if (prevAngle >= 0.0f && angle < 0.0f) {
@@ -194,10 +200,11 @@ s32 PendulumCraneTimingMain() {
         u16 val;
 #pragma clang loop unroll(disable)
         for (const PendulumThreshold* p = s_PendulumThresholds;; p++) {
-            if (static_cast<f32>(p->threshold) / 100.0f >= pct) {
-                val = p->level;
-                break;
+            if (static_cast<f32>(p->threshold) / 100.0f < pct) {
+                continue;
             }
+            val = p->level;
+            break;
         }
         ac->m_OutputParams[1] = val;
         ac->m_PendulumFrame = pct;
@@ -213,7 +220,7 @@ s32 PendulumCraneTimingMain() {
             ac->m_PendulumSide = side;
         }
 
-        if (g_BtlPads[0].m_Trigger[0] & ac->m_PendulumKey) {
+        if (ac->m_PendulumKey & g_BtlPads[0].m_Trigger[0]) {
             ac->m_OutputParams[0] = 1;
             if (val >= 4) {
                 ac->m_Result = AC_RESULT_SUCCESS;
@@ -221,8 +228,8 @@ s32 PendulumCraneTimingMain() {
             } else {
                 ac->m_Result = AC_RESULT_MISS;
                 ac->m_ResultAC = pct < 50.0f ? (prevFrame < pct ? 1 : 2) : (prevFrame < pct ? 2 : 1);
-                ac->m_ResultCountAC++;
             }
+            ac->m_ResultCountAC++;
             ac->m_Timer = 1002;
         } else if (static_cast<s32>(ac->m_PendulumTime) > ac->m_Params[5]) {
             ac->m_Result = AC_RESULT_MISS;
@@ -241,7 +248,7 @@ s32 PendulumCraneTimingMain() {
         ac->m_Timer = 1003;
         // fallthrough
     case 1003:
-        ac->m_PendulumEndWait -= FrameStep();
+        ac->m_PendulumEndWait -= GetFrameStep();
         if (ac->m_PendulumEndWait <= 0.0f) {
             ui::UIPendulumCraneTiming* disp = g_BattleWork->m_UIManager->getUI<ui::UIPendulumCraneTiming>();
             disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);

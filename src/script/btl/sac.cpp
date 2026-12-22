@@ -597,11 +597,11 @@ static void star_control_scissor() {
     context->done();
 }
 static void star_stone_appear_scissor() {
-    g_BattleWork->m_AC->m_ScissorStep = 1;
+    g_BattleWork->m_AC->m_ScissorStarStone.m_Step = 1;
     as::Context::current()->done();
 }
 static void wait_star_standby_scissor() {
-    s32 step = g_BattleWork->m_AC->m_ScissorStep;
+    s32 step = g_BattleWork->m_AC->m_ScissorStarStone.m_Step;
     as::Context* context = as::Context::current();
     if (step != 5) {
         context->wait();
@@ -613,7 +613,7 @@ static s32 scissor_timer_get() {
     ACWork* ac = g_BattleWork->m_AC;
     s32 time = ac->m_ScissorTimer;
     if (time < 60) {
-        ac->m_ScissorStep = 6;
+        ac->m_ScissorStarStone.m_Step = 6;
     }
     as::Context::current()->done();
     return time;

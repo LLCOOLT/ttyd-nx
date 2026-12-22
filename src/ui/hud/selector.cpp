@@ -775,12 +775,21 @@ inline s32 GetKindValue(const SelectValue& val) {
 inline bool IsKindValue(const SelectValue& val, s32 target) {
     if (val.type == SELECT_VALUE_INT) {
         return static_cast<s32>(val.value.i) == target;
-    } else if (val.type == SELECT_VALUE_FLOAT) {
+    }
+    if (val.type == SELECT_VALUE_FLOAT) {
         return static_cast<s32>(val.value.f) == target;
-    } else if (val.type == SELECT_VALUE_STRING || val.type == SELECT_VALUE_LIST) {
-        return val.value.i == target;
-    } else {
+    }
+    if (val.type != SELECT_VALUE_STRING && val.type != SELECT_VALUE_LIST) {
         return target == 0;
+    }
+    // A string or list is compared by its address.
+    return val.value.string == reinterpret_cast<const char*>(static_cast<intptr_t>(target));
+}
+
+// Sorts the items after the first one by type if the window's kind is `sortKind`.
+inline void SortItemsOfKind(SelectWork* work, const SelectValue& kind, s32 sortKind) {
+    if (IsKindValue(kind, sortKind) && work->itemCount > 2) {
+        qqsort(&work->items[1], work->itemCount - 1, sizeof(SelectWork::Item), SelectCompType);
     }
 }
 
@@ -793,26 +802,14 @@ inline s32 GetBadgeKind(const u8* bits, s32 index) {
     return (bits[(s16)index / 4] & mask) >> shift;
 }
 
-// Clears a SelectWork before repopulating it in OpenSelectWindow.
-inline void ResetSelectWork(SelectWork* work) {
-    work->flags = 0;
-    work->kind.type = SELECT_VALUE_INT;
-    work->kind.value.i = 0;
-    std::memset(&work->closeRequests, 0, 0x990);
-    work->rowHeight = 0.0f;
-    work->hasLayout = false;
-    work->rowPos = math::Vec3Static::Zero();
-    work->basePos = work->rowPos;
-}
-
 // Allocates and initializes a free counter window entry for a select window component.
-inline s32 OpenWindowEntry(const CounterDesc* desc, CounterEntry* entries, bool counterReady) {
-    CounterEntry* entry = entries;
+inline s32 OpenWindowEntry(const CounterDesc* desc, CounterEntry* entries, unsigned _ExtInt(1) counterReady) {
     s32 index = 0;
-    if (counterReady) {
-        while (index < COUNTER_ENTRY_COUNT && (entry->flags & COUNTER_ENTRY_ACTIVE)) {
-            index++;
-            entry++;
+    CounterEntry* entry = entries;
+    s32 count = counterReady ? COUNTER_ENTRY_COUNT : 0;
+    for (index = 0; index < count; index++, entry++) {
+        if (!(entry->flags & COUNTER_ENTRY_ACTIVE)) {
+            break;
         }
     }
     entry->flags = COUNTER_ENTRY_ACTIVE;
@@ -881,8 +878,10 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
         g_Manager->m_SelectWindow->m_BuildStep = 2;
     }
     work->allowCancel = arg3;
-    work->kind.type = kind.type;
-    work->kind.value.i = kind.value.i;
+    u32 kindType = kind.type;
+    s64 kindValue = kind.value.i;
+    work->kind.type = kindType;
+    work->kind.value.i = kindValue;
 
     s32 descIndex;
     if (kind.type == SELECT_VALUE_INT) {
@@ -903,19 +902,21 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
     }
 
     const SelectDesc& desc = s_SelectDescs[descIndex];
+    const CounterDesc* descs = desc.descs;
     work->entryCount = desc.count;
     CounterEntry* entries = g_CounterEntries;
-    bool counterReady = g_CounterReady;
+    // FAKE: the flag read as a 1-bit integer (an `i1` load), as in CounterMain.
+    unsigned _ExtInt(1) counterReady = *reinterpret_cast<const unsigned _ExtInt(1)*>(&g_CounterReady);
     for (s32 i = 0; i < work->entryCount; i++) {
-        s32 entryIdx = OpenWindowEntry(&desc.descs[i], entries, counterReady);
+        s32 entryIdx = OpenWindowEntry(&descs[i], entries, counterReady);
         work->entries[i] = entryIdx;
         if (entries[entryIdx].flags & COUNTER_ENTRY_ACTIVE) {
             entries[entryIdx].param0 = work;
         }
     }
 
-    work->cursorPos.x = static_cast<f32>(desc.descs[0].rect[0]);
-    work->cursorPos.y = static_cast<f32>(desc.descs[0].rect[1] - 54);
+    work->cursorPos.x = static_cast<f32>(descs[0].rect[0]);
+    work->cursorPos.y = static_cast<f32>(descs[0].rect[1] - 54);
 
     switch (GetKindValue(kind)) {
     case 0: {
@@ -924,11 +925,11 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
             work->items[work->itemCount++].itemId = arg1;
         }
         for (s32 i = 0; i < pouch::KEY_ITEM_COUNT; i++) {
-            s32 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->keyItems[i]).c_str());
+            s32 id = wld::fld::data::GetItemIndexWide(std::string(g_PouchData->keyItems[i]).c_str());
             if (static_cast<u16>(id) != 0) {
                 bool hidden = false;
                 for (s32 j = 0; j < static_cast<s32>(sizeof(g_HiddenKeyItems) / sizeof(g_HiddenKeyItems[0])); j++) {
-                    if (static_cast<u16>(id) == static_cast<u16>(wld::fld::data::GetItemIndex(g_HiddenKeyItems[j]))) {
+                    if (wld::fld::data::GetItemIndexWide(g_HiddenKeyItems[j]) == static_cast<u16>(id)) {
                         hidden = true;
                         break;
                     }
@@ -947,7 +948,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
             work->items[work->itemCount++].itemId = arg1;
         }
         for (s32 i = 0; i < pouch::HAVE_ITEM_COUNT; i++) {
-            s32 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->haveItems[i]).c_str());
+            s32 id = wld::fld::data::GetItemIndexWide(std::string(g_PouchData->haveItems[i]).c_str());
             if (static_cast<u16>(id) != 0) {
                 SelectWork::Item& item = work->items[work->itemCount];
                 item.itemId = id;
@@ -955,9 +956,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
                 work->itemCount++;
             }
         }
-        if (IsKindValue(kind, 2) && work->itemCount > 2) {
-            qqsort(&work->items[1], work->itemCount - 1, sizeof(SelectWork::Item), SelectCompType);
-        }
+        SortItemsOfKind(work, kind, 2);
         break;
     }
     case 3:
@@ -967,12 +966,12 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
             work->items[work->itemCount++].itemId = arg1;
         }
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-            s32 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->haveBadges[i]).c_str());
+            s32 id = wld::fld::data::GetItemIndexWide(std::string(g_PouchData->haveBadges[i]).c_str());
             if (static_cast<u16>(id) != 0) {
                 s32 kindIdx = work->getKindIndex();
                 if (kindIdx == 28 || kindIdx == 13) {
-                    s32 equipped = wld::fld::data::GetItemIndex(std::string(g_PouchData->equipBadges[i]).c_str());
-                    if (static_cast<u16>(id) == static_cast<u16>(equipped)) {
+                    s32 equipped = static_cast<u16>(wld::fld::data::GetItemIndexWide(std::string(g_PouchData->equipBadges[i]).c_str()));
+                    if (static_cast<u16>(id) == equipped) {
                         work->items[work->itemCount].flags |= 8;
                     }
                 }
@@ -982,9 +981,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
                 work->itemCount++;
             }
         }
-        if (IsKindValue(kind, 28) && work->itemCount > 2) {
-            qqsort(&work->items[1], work->itemCount - 1, sizeof(SelectWork::Item), SelectCompType);
-        }
+        SortItemsOfKind(work, kind, 28);
         break;
     }
     case 4:
@@ -992,7 +989,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
     case 25: {
         work->itemCount = 0;
         for (s32 i = 0; i < pouch::HAVE_ITEM_COUNT; i++) {
-            s32 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->haveItems[i]).c_str());
+            s32 id = wld::fld::data::GetItemIndexWide(std::string(g_PouchData->haveItems[i]).c_str());
             if (static_cast<u16>(id) != 0) {
                 work->items[work->itemCount++].itemId = id;
             }
@@ -1006,7 +1003,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
             work->items[work->itemCount++].itemId = arg1;
         }
         for (s32 i = 0; i < pouch::KEEP_ITEM_COUNT; i++) {
-            s32 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->keepItems[i]).c_str());
+            s32 id = wld::fld::data::GetItemIndexWide(std::string(g_PouchData->keepItems[i]).c_str());
             if (static_cast<u16>(id) != 0) {
                 work->items[work->itemCount++].itemId = id;
             }
@@ -1020,12 +1017,12 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
         for (s32 i = 0; i < 7; i++) {
             if (g_PouchData->party[s_PartyIds[i]].joined) {
                 work->items[work->itemCount].itemId = i;
-                if (pouch::g_Switch->getGswf("GSWF_GOR_01_POWERUPYA_USTONE")) {
-                    if (g_PouchData->party[s_PartyIds[i]].lv >= 2) {
+                if (!pouch::g_Switch->getGswf("GSWF_GOR_01_POWERUPYA_USTONE")) {
+                    if (g_PouchData->party[s_PartyIds[i]].lv > 0) {
                         work->items[work->itemCount].flags |= 3;
                     }
                 } else {
-                    if (g_PouchData->party[s_PartyIds[i]].lv > 0) {
+                    if (g_PouchData->party[s_PartyIds[i]].lv >= 2) {
                         work->items[work->itemCount].flags |= 3;
                     }
                 }
@@ -1063,17 +1060,17 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
                 }
             }
             if (atMin == 2 || *s_MarioStats[i] > s_MaxStats[i]) {
-                work->items[i].flags |= *s_MarioStats[i] > s_MaxStats[i] ? 7 : 3;
+                work->items[i].flags = work->items[i].flags | (*s_MarioStats[i] > s_MaxStats[i] ? 7 : 3);
             }
         }
         work->itemCount = 3;
         break;
     }
     case 11: {
-        work->itemCount = 0;
         s_MarioStats[0] = &g_PouchData->maxHpBase;
         s_MarioStats[1] = &g_PouchData->maxFpBase;
         s_MarioStats[2] = &g_PouchData->maxBp;
+        work->itemCount = 0;
         if (g_Manager->m_SelectWindow->m_Arg != 0) {
             work->items[work->itemCount].itemId = 0;
             if (*s_MarioStats[0] <= 5) {
@@ -1099,14 +1096,15 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
     }
     case 12: {
         work->itemCount = 0;
-        for (s32 i = 0; i < 0x200; i++) {
+        for (s64 i = 0; i != 0x200; i++) {
+            s32 count = GetBadgeKind(g_PouchData->badgeShopWork.badgeTableThrow, i);
             s32 bargainCount = 0;
             for (s32 j = 0; j < badgeshop::g_Data->bargainKindNum; j++) {
-                if (badgeshop::g_Data->bargainItems[j].itemNo == i) {
+                if (badgeshop::g_Data->bargainItems[badgeshop::g_Data->bargainKindNum + j].itemNo == static_cast<s32>(i)) {
                     bargainCount++;
                 }
             }
-            s32 count = GetBadgeKind(g_PouchData->badgeShopWork.badgeTableThrow, i) - bargainCount;
+            count -= bargainCount;
             for (s32 j = 0; j < count; j++) {
                 if (work->itemCount >= 300) {
                     break;
@@ -1120,10 +1118,10 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
     case 13: {
         work->itemCount = 0;
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-            s32 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->haveBadges[i]).c_str());
+            s32 id = wld::fld::data::GetItemIndexWide(std::string(g_PouchData->haveBadges[i]).c_str());
             if (static_cast<u16>(id) != 0) {
-                s32 equipped = wld::fld::data::GetItemIndex(std::string(g_PouchData->equipBadges[i]).c_str());
-                if (static_cast<u16>(id) == static_cast<u16>(equipped)) {
+                s32 equipped = static_cast<u16>(wld::fld::data::GetItemIndexWide(std::string(g_PouchData->equipBadges[i]).c_str()));
+                if (static_cast<u16>(id) == equipped) {
                     work->items[work->itemCount].flags |= 8;
                 }
                 work->items[work->itemCount].itemId = id;
@@ -1137,7 +1135,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
     case 14: {
         wld::fld::data::GetShopItemCount("badge_starmaniac_table");
         work->itemCount = 0;
-        for (s32 i = 0; i < 0x200; i++) {
+        for (s64 i = 0; i != 0x200; i++) {
             if (GetBadgeKind(g_PouchData->badgeShopWork.badgeTableStarmaniac, i) != 0) {
                 work->items[work->itemCount].itemId = i;
                 work->itemCount++;
@@ -1164,7 +1162,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
             s32 slot = pouch::g_Switch->getGsw(flag);
             if (slot < shopCount) {
                 const wld::fld::data::UIShopData& entry = shopData[slot];
-                s32 itemId = wld::fld::data::GetItemIndex(entry.item);
+                s32 itemId = wld::fld::data::GetItemIndexWide(entry.item);
                 s32 price = entry.price;
                 work->items[work->itemCount].itemId = itemId;
                 if (price <= 0) {
@@ -1183,10 +1181,12 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
         work->itemCount = 0;
         for (s32 i = 0; i < count; i++) {
             const wld::fld::data::UIShopData& entry = shopData[i];
-            s32 itemId = wld::fld::data::GetItemIndex(entry.item);
+            s32 itemId = wld::fld::data::GetItemIndexWide(entry.item);
             work->items[work->itemCount].itemId = itemId;
-            s32 price = entry.price;
-            if (price <= 0) {
+            s32 price;
+            if (entry.price > 0) {
+                price = entry.price;
+            } else {
                 s32 itemPrice = wld::fld::data::GetItemTable()[itemId].price;
                 s32 floor = pouch::g_Switch->getGsw("GSW_JON_FLOOR");
                 price = itemPrice * (floor + static_cast<s32>(GetParameter("JON_SHOP_PRICE_PARAM", 0)->m_Float)) / 10;
@@ -1206,9 +1206,9 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
         work->itemCount = 0;
         for (s32 i = 0; i < count; i++) {
             const wld::fld::data::UIShopData& entry = shopData[i];
-            s32 itemId = wld::fld::data::GetItemIndex(entry.item);
-            work->items[work->itemCount].itemId = itemId;
+            s32 itemId = wld::fld::data::GetItemIndexWide(entry.item);
             s32 price = entry.price;
+            work->items[work->itemCount].itemId = itemId;
             if (price <= 0) {
                 price = wld::fld::data::GetItemTable()[itemId].price;
             }
@@ -1223,9 +1223,9 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
         work->itemCount = 0;
         for (s32 i = 0; i < count; i++) {
             const wld::fld::data::UIShopData& entry = shopData[i];
-            s32 itemId = wld::fld::data::GetItemIndex(entry.item);
-            work->items[work->itemCount].itemId = itemId;
+            s32 itemId = wld::fld::data::GetItemIndexWide(entry.item);
             s32 price = entry.price;
+            work->items[work->itemCount].itemId = itemId;
             if (price <= 0) {
                 price = wld::fld::data::GetItemTable()[itemId].price;
             }
@@ -1241,26 +1241,9 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
         wld::fld::data::GetShopItemCount("badge_bteresa_table_card_gold");
         wld::fld::data::GetShopItemCount("badge_bteresa_table_card_platinum");
         work->itemCount = 0;
-        for (s32 i = 0; i < 0x200; i++) {
-            if (GetBadgeKind(g_PouchData->badgeShopWork.badgeItemTableBteresa, i) != 0) {
-                s32 price = wld::fld::data::GetShopPrice("badge_bteresa_table", i);
-                if (price <= 0) {
-                    price = wld::fld::data::GetShopPrice("badge_bteresa_table_card_special", i);
-                }
-                if (price <= 0) {
-                    price = wld::fld::data::GetShopPrice("badge_bteresa_table_card_silver", i);
-                }
-                if (price <= 0) {
-                    price = wld::fld::data::GetShopPrice("badge_bteresa_table_card_gold", i);
-                }
-                if (price <= 0) {
-                    price = wld::fld::data::GetShopPrice("badge_bteresa_table_card_platinum", i);
-                }
-                if (price <= 0) {
-                    const wld::fld::item::ItemData* items = static_cast<const wld::fld::item::ItemData*>(
-                        ::g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
-                    price = (static_cast<u32>(items[i].price) * 2 + 2) / 3;
-                }
+        for (s32 i = 0; i != 0x200; i++) {
+            if (badgeshop::GetKindAt(g_PouchData->badgeShopWork.badgeItemTableBteresa, i) != 0) {
+                s32 price = badgeshop::GetBteresaPrice(i);
                 work->items[work->itemCount].itemId = i;
                 work->items[work->itemCount].value = price;
                 work->itemCount++;
@@ -1271,8 +1254,9 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
     }
     case 20:
     case 21: {
-        johoya::Flags* flags =
-            johoya::g_Data.m_ReadFlags + (work->getKindIndex() == 20 ? johoya::FLAGS_PERFECT : johoya::FLAGS_LUIGI);
+        const pouch::JohoyaSaveData* save = reinterpret_cast<const pouch::JohoyaSaveData*>(johoya::g_Data.m_ReadFlags);
+        const johoya::Flags* flags = reinterpret_cast<const johoya::Flags*>(
+            work->getKindIndex() == 20 ? save->johoyaTablePerfect : save->johoyaTableLuigi);
         work->itemCount = johoya::g_Data.m_Count;
         for (s32 i = 0; i < work->itemCount; i++) {
             work->items[i].itemId = i;
@@ -1347,18 +1331,16 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
             table = static_cast<const wld::fld::data::UIAcMasterData*>(
                 uiElf->getSymbol("wld::fld::data::s_UIAcMasterData"));
         }
-        if (table == nullptr || table->name == nullptr) {
-            work->itemCount = 0;
-            break;
-        }
         s32 count = 0;
-        do {
-            count++;
-        } while (table[count].name != nullptr);
         s32 itemCount = 0;
-        for (s32 i = 0; i < count; i++) {
-            if (wld::fld::data::IsAcMasterOpen(i)) {
-                work->items[itemCount++].itemId = i;
+        if (table != nullptr && table->name != nullptr) {
+            for (const wld::fld::data::UIAcMasterData* data = table; data->name != nullptr; data++) {
+                count++;
+            }
+            for (s32 i = 0; i < count; i++) {
+                if (wld::fld::data::IsAcMasterOpen(i)) {
+                    work->items[itemCount++].itemId = i;
+                }
             }
         }
         work->itemCount = itemCount;
@@ -3134,6 +3116,17 @@ void ContinueMessage(s32 window) {
     msg::Message* message = slot->m_Message.get();
     if (message != nullptr && message->m_State == msg::Message::STATE_IDLE) {
         message->m_State = msg::Message::STATE_PRINT;
+    }
+}
+
+void ForceCloseMessage(s32 window) {
+    if (g_MessageWindowManager == nullptr) {
+        return;
+    }
+    MessageWindow& slot = g_MessageWindowManager->m_Windows[window];
+    if ((slot.m_Flags & MessageWindow::FLAG_OPEN) && slot.m_Request != MessageWindow::REQUEST_NONE &&
+        slot.m_Owner != nullptr && (*slot.m_Owner)->m_Label != nullptr) {
+        slot.m_Request = MessageWindow::REQUEST_FORCE_CLOSE;
     }
 }
 

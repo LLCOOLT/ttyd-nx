@@ -170,17 +170,19 @@ void CollisionMap::removeMesh(const std::shared_ptr<collision::mesh::MeshData>& 
 
 // 0x7100212e6c
 bool CollisionWorld::checkFloor(const CollisionSegment& segment, CollisionResult* result) {
+    u64 faces;
     CollisionResult hit;
     if (m_Scene->m_Tree == nullptr) {
         return false;
     }
     // No face list: the scene's mesh is tested.
-    u64 faces = 0;
+    faces = 0;
     m_Scene->m_Tree->checkSegmentScene(segment, &hit, &faces, nullptr, 0, 0);
     bool found = hit.m_Object != nullptr;
-    if (found && result != nullptr) {
-        *result = hit;
+    if (!found || result == nullptr) {
+        return found;
     }
+    *result = hit;
     return found;
 }
 
@@ -267,19 +269,20 @@ static void SafeNormalize(math::Vec3& v, const math::Vec3& fallback) {
     v._v = vsetq_lane_f32(0.0f, v._v, 3);
 }
 
-// `v` with w cleared, as the segments of searchSafetyZone take their ends.
-static inline math::Vec3 WithZeroW(const math::Vec3& v) {
-    return math::Vec3(nn::util::neon::VectorZeroW(v._v));
+// The kind of floor a face is, in the low byte of its word.
+static inline u32 GetFaceKind(const CollisionHitInfo& info) {
+    return info.m_Word28 & 0xff;
 }
 
 // 0x7100213524
-s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, const math::Vec3& dir, f32 width,
-                                     f32 height, f32 depth, u64 mask, u32 flags) {
+s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, f32 width, f32 height,
+                                     f32 depth, const math::Vec3& dir, u64 mask, u32 flags) {
     m_Scene->m_SafetyZones.clear();
     // The box around the character: 1% larger than its size, raised by half its height.
-    f32 halfHeight = (height + 2.7f + 6.0f) * 0.5f;
-    math::Vec3 size = math::Vec3(width + depth, halfHeight, width + depth) * 1.01f;
+    math::Vec3 size = math::Vec3(width + depth, (height + 2.7f + 6.0f) * 0.5f, width + depth) * 1.01f;
     math::Vec3 center = pos + math::Vec3(0.0f, size.get_y() - 6.0f, 0.0f);
+    math::Vec3 upOffset(0.0f, height * 0.5f, 0.0f);
+    math::Vec3 raisedPos = pos + upOffset;
 
     std::unique_ptr<FaceHitList, FaceHitListDeleter> faces =
         m_Scene->m_Tree->collectFaces(center, size, mask, 0x200);
@@ -290,20 +293,32 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, con
         normDir = math::Vec3(0.0f, 0.0f, 1.0f);
     }
     f32 baseAngle = math::CalcDir(normDir.get_x(), normDir.get_z());
-    if (!faces) {
+    // FAKE: (docs/FAKES.md) a branch hint next to the compiler's own guess of 0.625: its rounding settles a register tie.
+    if (__builtin_expect_with_probability(!faces, 0, 0.626)) {
         return 0;
     }
 
-    math::Vec3 upOffset(0.0f, height * 0.5f, 0.0f);
-    math::Vec3 raisedPos = pos + upOffset;
-
-    static const f32 kAngles[8] = {0.0f, 45.0f, -45.0f, 90.0f, -90.0f, 135.0f, -135.0f, 180.0f};
+    // The eight directions around the character: the front, then both sides by turns, then the back.
     math::Vec3 candidates[8];
-    for (s32 i = 0; i < 8; i++) {
+    s32 count = 0;
+    {
         math::Vec3 offset(0.0f, 0.0f, 0.0f);
-        math::MoveDir(offset, 1.0f, baseAngle + kAngles[i]);
-        candidates[i] = pos + offset * depth;
-        candidates[i]._v = vsetq_lane_f32(0.0f, candidates[i]._v, 3);
+        math::MoveDir(offset, 1.0f, baseAngle);
+        candidates[count++] = pos + offset * depth;
+    }
+    for (s32 i = 1; i < 4; i++) {
+        f32 angle = i * 45.0f;
+        math::Vec3 left(0.0f, 0.0f, 0.0f);
+        math::MoveDir(left, 1.0f, baseAngle + angle);
+        candidates[count++] = pos + left * depth;
+        math::Vec3 right(0.0f, 0.0f, 0.0f);
+        math::MoveDir(right, 1.0f, baseAngle - angle);
+        candidates[count++] = pos + right * depth;
+    }
+    {
+        math::Vec3 offset(0.0f, 0.0f, 0.0f);
+        math::MoveDir(offset, 1.0f, baseAngle + 180.0f);
+        candidates[count++] = pos + offset * depth;
     }
 
     math::Vec3 minStepUp(0.0f, __builtin_fminf(height * 0.5f, 1.0f), 0.0f);
@@ -313,16 +328,18 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, con
 
     for (s32 i = 0; i < 8; i++) {
         math::Vec3 centerPos;
-        s32 j;
-        for (j = -1; j < 8; j++) {
+        s32 j = -1;
+        do {
             math::Vec3 cand = candidates[i];
             if (j >= 0) {
                 math::Vec3 stepOffset(0.0f, 0.0f, 0.0f);
                 math::MoveDir(stepOffset, width, static_cast<f32>(j) * 360.0f * 0.125f);
                 cand += stepOffset;
             }
-            CollisionSegment floorSeg(WithZeroW(cand + floorStartOff), WithZeroW(cand + floorEndOff));
             CollisionResult res;
+            CollisionSegment floorSeg;
+            floorSeg.m_Start = cand + floorStartOff;
+            floorSeg.m_End = cand + floorEndOff;
             m_Scene->m_Tree->checkSegmentScene(floorSeg, &res,
                 reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
             f32 ny = res.m_Hit.m_Normal.get_y();
@@ -330,48 +347,46 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, con
                 break;
             }
             if ((flags & 1) != 0) {
-                bool ok = false;
-                switch (res.m_Hit.m_Word28 & 0xff) {
-                case 1:
-                case 9:
-                case 18:
-                    ok = true;
-                    break;
-                default:
-                    break;
-                }
-                if (!ok) {
+                u32 kind = GetFaceKind(res.m_Hit);
+                if (kind != 1 && kind != 9 && kind != 18) {
                     break;
                 }
             }
             if (j == -1) {
-                centerPos = WithZeroW(res.m_Hit.m_Pos);
+                centerPos = res.m_Hit.m_Pos;
             }
-            CollisionSegment wallSeg(WithZeroW(raisedPos), WithZeroW(cand + upOffset));
             CollisionResult wallRes;
+            CollisionSegment wallSeg;
+            wallSeg.m_Start = raisedPos;
+            wallSeg.m_End = cand + upOffset;
             m_Scene->m_Tree->checkSegmentScene(wallSeg, &wallRes,
                 reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
             if (wallRes.m_Object != nullptr) {
                 break;
             }
-            CollisionSegment upSeg(WithZeroW(res.m_Hit.m_Pos + minStepUp), WithZeroW(res.m_Hit.m_Pos + fullUp));
             CollisionResult upRes;
+            CollisionSegment upSeg;
+            upSeg.m_Start = res.m_Hit.m_Pos + minStepUp;
+            upSeg.m_End = res.m_Hit.m_Pos + fullUp;
             m_Scene->m_Tree->checkSegmentScene(upSeg, &upRes,
                 reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
             if (upRes.m_Object != nullptr) {
                 break;
             }
-            CollisionSegment downSeg(WithZeroW(res.m_Hit.m_Pos + fullUp), WithZeroW(res.m_Hit.m_Pos + minStepUp));
             CollisionResult downRes;
+            CollisionSegment downSeg;
+            downSeg.m_Start = res.m_Hit.m_Pos + fullUp;
+            downSeg.m_End = res.m_Hit.m_Pos + minStepUp;
             m_Scene->m_Tree->checkSegmentScene(downSeg, &downRes,
                 reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
             if (downRes.m_Object != nullptr) {
                 break;
             }
-        }
+        } while (++j < 8);
         if (j < 8) {
             continue;
         }
+        // The zone nearest in height comes first, and is what `out` gets.
         if (m_Scene->m_SafetyZones.empty()) {
             out = centerPos;
             m_Scene->m_SafetyZones.push_front(centerPos);

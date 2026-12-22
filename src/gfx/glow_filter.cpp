@@ -23,35 +23,37 @@ static_assert(offsetof(GlowFilter, m_Elements) == 0x1320, "");
 
 namespace {
 
-// Fills both buffers of `buffer` with the 9-tap Gaussian of blur size `level` (the deviation
-// doubles with each size) and the tap step.
-void FillBlurParams(UniformBuffer& buffer, s32 level, f32 stepX, f32 stepY) {
-    for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
-        GlowFilter::BlurParams* params = static_cast<GlowFilter::BlurParams*>(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map());
+// Writes the buffer to fill next with the 9-tap Gaussian of blur size `level` (the deviation
+// doubles with each size) and the tap step, and moves to the other buffer.
+void WriteBlurParams(UniformBuffer& buffer, s32 level, bool horizontal, f32 stepX, f32 stepY) {
+    GlowFilter::BlurParams* params = static_cast<GlowFilter::BlurParams*>(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map());
+    if (horizontal) {
         params->m_TexelStep[0] = stepX;
+        params->m_TexelStep[1] = 0.0f;
+    } else {
+        params->m_TexelStep[0] = 0.0f;
         params->m_TexelStep[1] = stepY;
-        f32 scale = std::ldexp(1.0, level);
-        f32 sigma = std::ldexp(1.0, level) * 0.25;
-        f32 weights[5];
-        for (s32 tap = 0; tap < 5; tap++) {
-            f32 x = sigma * tap;
-            weights[tap] = std::exp(x * -x) * scale;
-        }
-        f32 sum = 0.0f + weights[0];
-        for (s32 tap = 1; tap < 5; tap++) {
-            sum = sum + weights[tap] + weights[tap];
-        }
-        f32 norm = 1.0f / sum;
-        params->m_Weights[0] = weights[4] * norm;
-        params->m_Weights[1] = weights[3] * norm;
-        params->m_Weights[2] = weights[2] * norm;
-        params->m_Weights[3] = weights[1] * norm;
-        params->m_Weights[4] = weights[0] * norm;
-        params->m_Weights[5] = weights[0] * norm;
-        buffer.m_Buffers[buffer.m_Current].m_Buffer.FlushMappedRange(0, buffer.m_Size);
-        buffer.m_Buffers[buffer.m_Current].m_Buffer.Unmap();
-        buffer.m_Current ^= 1;
     }
+    f32 scale = std::ldexp(1.0, level);
+    f32 sigma = std::ldexp(1.0, level) * 0.25;
+    f32 weights[5];
+    f32 sum = 0.0f;
+    for (s32 tap = 0; tap < 5; tap++) {
+        weights[tap] = std::exp((sigma * tap) * -(sigma * tap)) * scale;
+        sum += tap == 0 ? weights[tap] : weights[tap] * 2.0f;
+    }
+    f32 norm = 1.0f / sum;
+    for (s32 tap = 0; tap < 5; tap++) {
+        weights[tap] *= norm;
+    }
+    params->m_Weights[0] = weights[4];
+    params->m_Weights[1] = weights[3];
+    params->m_Weights[2] = weights[2];
+    params->m_Weights[3] = weights[1];
+    params->m_Weights[4] = weights[0];
+    params->m_Weights[5] = weights[0];
+    buffer.unmap();
+    buffer.m_Current ^= 1;
 }
 
 // Hands `camera`'s view to `manager`: its view and projection matrices (mode 0), or its eye
@@ -187,21 +189,20 @@ GlowFilter::GlowFilter(Manager& manager)
     GpuMemory* memory = m_Manager->m_BufferMemory;
     m_ParamBuffer.initialize(memory, sizeof(Params));
     for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
-        *static_cast<Params*>(m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].m_Buffer.Map()) = Params();
-        m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].m_Buffer.FlushMappedRange(0, m_ParamBuffer.m_Size);
-        m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].m_Buffer.Unmap();
+        new (m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].m_Buffer.Map()) Params();
+        m_ParamBuffer.unmap();
         m_ParamBuffer.m_Current ^= 1;
     }
-    #pragma clang loop unroll(disable)
-    for (s32 level = 0; level < 4; level++) {
+    for (size_t level = 0; level < 4; level++) {
+        s32 shift = static_cast<s32>(level) + 1;
+        f32 stepY = 1.0f / (900 >> shift);
+        f32 stepX = 1.0f / (1600 >> shift);
         for (s32 dir = 0; dir < 2; dir++) {
             UniformBuffer& buffer = m_BlurBuffers[level][dir];
             buffer.initialize(memory, sizeof(BlurParams));
-            if (dir == 0) {
-                FillBlurParams(buffer, level, 1.0f / (1600 >> (level + 1)), 0.0f);
-            } else {
-                FillBlurParams(buffer, level, 0.0f, 1.0f / (900 >> (level + 1)));
-            }
+            // One write per buffer: main picks the step after the first Map, not before a loop.
+            WriteBlurParams(buffer, level, dir == 0, stepX, stepY);
+            WriteBlurParams(buffer, level, dir == 0, stepX, stepY);
         }
     }
 
@@ -210,8 +211,13 @@ GlowFilter::GlowFilter(Manager& manager)
     m_LinearSampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear); });
     for (s32 i = 0; i < 4; i++) {
-        m_BlurTargets[i].initialize(800 >> i, 450 >> i, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr, nullptr);
-        m_BlurWorkTargets[i].initialize(800 >> i, 450 >> i, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr, nullptr);
+        // FAKE: byte addresses keep main's per-call add (no CSE with the array constructor's begin).
+        util::TextureSet* blur = reinterpret_cast<util::TextureSet*>(
+            reinterpret_cast<uintptr_t>(this) + offsetof(GlowFilter, m_BlurTargets) + i * sizeof(util::TextureSet));
+        blur->initialize(800 >> i, 450 >> i, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr, nullptr);
+        util::TextureSet* work = reinterpret_cast<util::TextureSet*>(
+            reinterpret_cast<uintptr_t>(this) + offsetof(GlowFilter, m_BlurWorkTargets) + i * sizeof(util::TextureSet));
+        work->initialize(800 >> i, 450 >> i, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr, nullptr);
     }
 
     util::InitializeDepthStencilState(
@@ -291,8 +297,6 @@ GlowFilter::~GlowFilter() {
 // m_Quality to the smallest, combined back up keeping the larger of each pair of sizes, and added
 // over the shared frame buffer. It runs after the post processing, on the LDR colours. The
 // passes are gfx::post::Bloom's with the bright pass replaced by the mask.
-// Stays U (same size): the null path of the shared frame buffer's slot copy is placed after the
-// other one, and the end of the loop over the sizes takes other scratch registers.
 void GlowFilter::draw(CommandBuffer& buffer) {
     const int barrier = NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT;
     // Clears the glow source and every blur target.
@@ -344,8 +348,7 @@ void GlowFilter::draw(CommandBuffer& buffer) {
             nn::gfx::DescriptorSlot source = m_HdrBuffer->getSlot();
             BindTexture(buffer, buffer.m_Current, 0, nn::gfx::DescriptorSlot(source), m_LinearSampler.m_Slot);
         } else {
-            BindTexture(buffer, buffer.m_Current, 0, m_BlurTargets[level - 1].m_TextureSlot,
-                        m_BlurTargets[level - 1].m_SamplerSlot);
+            m_BlurTargets[level - 1].bind(buffer, 0);
         }
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     }
@@ -370,12 +373,8 @@ void GlowFilter::draw(CommandBuffer& buffer) {
             nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
             const nn::gfx::ColorTargetView* view = to.m_Texture->m_Targets.get();
             buffer.current().SetRenderTargets(1, &view, nullptr);
-            BindTexture(buffer, buffer.m_Current, 0, from.m_TextureSlot, from.m_SamplerSlot);
-            s32 current = buffer.m_Current;
-            nn::gfx::GpuAddress address;
-            m_BlurBuffers[level][dir].getGpuAddress(&address);
-            buffer.m_Buffers[current].SetConstantBuffer(11, nn::gfx::ShaderStage_Vertex, address, sizeof(BlurParams));
-            buffer.m_Buffers[current].SetConstantBuffer(11, nn::gfx::ShaderStage_Pixel, address, sizeof(BlurParams));
+            from.bind(buffer, 0);
+            m_BlurBuffers[level][dir].bindVertexPixel(buffer, 11, sizeof(BlurParams));
             nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
         }
         const s32 next = level - 1;
@@ -391,7 +390,7 @@ void GlowFilter::draw(CommandBuffer& buffer) {
             buffer.current().SetRenderTargets(1, &view, nullptr);
         }
         buffer.current().SetBlendState(&m_GlowBlend);
-        BindTexture(buffer, buffer.m_Current, 0, target.m_TextureSlot, target.m_SamplerSlot);
+        target.bind(buffer, 0);
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     }
 
@@ -402,7 +401,7 @@ void GlowFilter::draw(CommandBuffer& buffer) {
     m_Manager->setSharedFrameBufferView(buffer);
     m_BloomShaders[9]->m_Program->Load(&buffer.current());
     const util::TextureSet& result = m_BlurTargets[m_Quality];
-    BindTexture(buffer, buffer.m_Current, 0, result.m_TextureSlot, result.m_SamplerSlot);
+    result.bind(buffer, 0);
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
@@ -432,9 +431,9 @@ void GlowFilter::calc() {
         }
     }
     Params* params = static_cast<Params*>(m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].m_Buffer.Map());
-    params->m_Values[1] = m_Power;
-    params->m_Values[4] = m_BlendFactor;
-    params->m_Values[5] = 1.0f;
+    params->m_Threshold.y = m_Power;
+    params->m_Blend.x = m_BlendFactor;
+    params->m_Blend.y = 1.0f;
     m_ParamBuffer.unmap();
     for (s32 level = 0; level < 4; level++) {
         s32 width = m_Manager->m_Width / (2 << level);

@@ -2,6 +2,7 @@
 // field's cases offer, the Y button's access and the access balloon. They follow the bar grab's
 // state in the executable.
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <list>
@@ -89,11 +90,63 @@ static f32 ViewAngle(base::Model* model) {
     return math::AngleABf(view->m_Eye.GetX(), view->m_Eye.GetZ(), view->m_At.GetX(), view->m_At.GetZ());
 }
 
-// What the lambda of isAccessHit captures by reference.
+// The inverse of a 4x3 matrix, or zero when it is singular: the SDK's MatrixInverse4x3 with the
+// reciprocal finished before the transpose, as main has it here.
+static inline float32x4x4_t InverseMatrix(float32x4x4_t m) {
+    using namespace nn::util::neon;
+    float32x4_t r1_yzxw = VectorSwizzle(m.val[1], detail::SwizzleYZ, detail::SwizzleXW);
+    float32x4_t r0_r1 = vmulq_f32(m.val[0], r1_yzxw);
+    float32x4_t r2_zxyw = VectorSwizzle(m.val[2], detail::SwizzleZX, detail::SwizzleYW);
+    float32x4_t p0 = vmulq_f32(r0_r1, r2_zxyw);
+    float32x4_t r1_zxyw = VectorSwizzle(m.val[1], detail::SwizzleZX, detail::SwizzleYW);
+    float32x4_t r2_yzxw = VectorSwizzle(m.val[2], detail::SwizzleYZ, detail::SwizzleXW);
+    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    float32x4_t r0 = m.val[0];
+    FAKE_VALUE_FP(r0);
+    float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
+    float32x4_t detTerm = vsubq_f32(p0, p1);
+    float32x2_t detPair = vpadd_f32(vget_low_f32(detTerm), vget_high_f32(detTerm));
+    float32x2_t det2 = vadd_f32(detPair, vdup_lane_f32(detPair, 1));
+    float32x4_t det4 = vdupq_lane_f32(det2, 0);
+
+    float32x4_t rcp = vrecpeq_f32(det4);
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    float32x4_t rcpStep2 = vrecpsq_f32(rcp, det4);
+    rcp = vmulq_f32(rcp, rcpStep2);
+    float32x4x4_t t;
+    MatrixTranspose4x3(&t, r0, m.val[1], m.val[2]);
+    float32x4_t t1_yzxw = VectorSwizzle(t.val[1], detail::SwizzleYZ, detail::SwizzleXW);
+    float32x4_t t2_zxyw = VectorSwizzle(t.val[2], detail::SwizzleZX, detail::SwizzleYW);
+    float32x4_t c0_mul = vmulq_f32(t1_yzxw, t2_zxyw);
+    float32x4_t t2_yzxw = VectorSwizzle(t.val[2], detail::SwizzleYZ, detail::SwizzleXW);
+    float32x4_t t1_zxyw = VectorSwizzle(t.val[1], detail::SwizzleZX, detail::SwizzleYW);
+    float32x4_t c0 = vfmsq_f32(c0_mul, t2_yzxw, t1_zxyw);
+    float32x4_t row0 = vmulq_f32(rcp, c0);
+    float32x4_t t0_yzxw = VectorSwizzle(t.val[0], detail::SwizzleYZ, detail::SwizzleXW);
+    float32x4_t t0_zxyw = VectorSwizzle(t.val[0], detail::SwizzleZX, detail::SwizzleYW);
+    float32x4_t c1 = vfmsq_f32(vmulq_f32(t2_yzxw, t0_zxyw), t0_yzxw, t2_zxyw);
+    float32x4_t row1 = vmulq_f32(rcp, c1);
+    float32x4_t c2 = vfmsq_f32(vmulq_f32(t1_zxyw, t0_yzxw), t1_yzxw, t0_zxyw);
+    float32x4_t row2 = vmulq_f32(rcp, c2);
+    uint32x4_t isZero = vceqq_f32(det4, vdupq_n_f32(0.0f));
+    float32x4_t tr = m.val[3];
+    float32x4_t row3 = vmulq_laneq_f32(vnegq_f32(row0), tr, 0);
+    row3 = vfmsq_laneq_f32(row3, row1, tr, 1);
+    row3 = vfmsq_laneq_f32(row3, row2, tr, 2);
+    float32x4x4_t inverse;
+    inverse.val[0] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row0), isZero));
+    inverse.val[1] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row1), isZero));
+    inverse.val[2] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row2), isZero));
+    inverse.val[3] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row3), isZero));
+    return inverse;
+}
+
+// What the lambda of IsAccessBoxHit captures by reference (it does not read the last).
 struct AccessShapeContext {
     chr::Chr*& chr;
     const collision::shape::YAOBB*& chrDotBox;
     Player*& player;
+    const collision::shape::YAOBB*& chrAccessBox;
 };
 
 // Whether the player stands in a cell of the box of `chr`'s "." shape that `indices` (the 4x4
@@ -103,10 +156,11 @@ struct AccessShapeContext {
 __attribute__((noinline))
 static bool IsInAccessShape(const AccessShapeContext& ctx, const s32* indices) {
     const collision::object::ObjRoot* chrObj = reinterpret_cast<const collision::object::ObjRoot*>(ctx.chr->m_HitShape);
-    const collision::shape::YAOBB box = *ctx.chrDotBox;
+    const collision::shape::YAOBB& box = *ctx.chrDotBox;
     math::Mtx43 inverse = chrObj->m_Matrix * box.matrix;
-    inverse.Inverse();
+    inverse._m = InverseMatrix(inverse._m);
     math::Vec3 localPos = inverse.Transform(ctx.player->m_Position);
+    const math::Vec3 extent = box.extent;
 
     static const math::Vec3 s_Zero = nn::util::Vector3f::ConstantZero;
 
@@ -117,86 +171,100 @@ static bool IsInAccessShape(const AccessShapeContext& ctx, const s32* indices) {
     if (direction.m_PeraType == 12 || direction.m_PeraType == 2) {
         bool isFront;
         if (chr::PeraCalculator* pera = direction.m_Pera.get()) {
-            isFront = pera->m_TargetSide == 0 || pera->m_TargetSide == 1 || pera->m_TargetSide == 4;
+            switch (pera->m_TargetSide) {
+            case 0:
+            case 1:
+            case 4:
+                isFront = true;
+                break;
+            default:
+                isFront = false;
+                break;
+            }
         } else {
             f32 sign = direction.isTargetTurned() ? -1.0f : 1.0f;
             isFront = sign > 0.0f;
         }
         f32 side = direction.isTargetLeft() ? -1.0f : 1.0f;
         f32 front = isFront ? 1.0f : -1.0f;
-        math::RotateDir(side, front, ViewAngle(ctx.player->m_ModelLoads.m_Model.operator->()));
         face = math::Vec3(side, 0.0f, front);
+        math::RotateDir(face, ViewAngle(ctx.player->m_ModelLoads.m_Model.operator->()));
     } else {
         math::Vec3 dir = ctx.player->getDirVec();
+        // FAKE: the address escapes. getDirVec's import tells the link that it does not keep it, and
+        // the turned vector's store is then dead; main keeps the store.
+        FAKE_ASSUME_NONNEG(reinterpret_cast<intptr_t>(&dir));
         math::RotateDir(dir, -ViewAngle(ctx.player->m_ModelLoads.m_Model.operator->()));
         f32 angle = math::CorrectDeg(math::CalcDir(dir.get_x(), dir.get_z()));
-        bool away = (angle < 0.0f || angle >= 80.0f) && (angle < 280.0f || !(angle <= 360.0f));
+        bool away = true;
+        if (angle >= 0.0f && angle < 80.0f) {
+            away = false;
+        }
+        if (angle >= 280.0f && angle <= 360.0f) {
+            away = false;
+        }
         f32 side = ctx.player->m_Direction.isTargetLeft() ? -1.0f : 1.0f;
         f32 front = away ? 1.0f : -1.0f;
-        math::RotateDir(side, front, ViewAngle(ctx.player->m_ModelLoads.m_Model.operator->()));
         face = math::Vec3(side, 0.0f, front);
+        math::RotateDir(face, ViewAngle(ctx.player->m_ModelLoads.m_Model.operator->()));
     }
     math::Vec3 localDir = inverse.TransformNormal(face);
     f32 facing = math::CorrectDeg(math::CalcDir(localDir.get_x(), localDir.get_z()));
 
-    f32 x = localPos.get_x();
-    f32 z = localPos.get_z();
-    f32 extentX = box.extent.get_x();
-    f32 extentZ = box.extent.get_z();
     s32 cell = 10;
-    if (z > extentZ) {
-        if (x > extentX) {
+    if (extent.get_z() < localPos.get_z()) {
+        if (localPos.get_x() > extent.get_x()) {
             cell = 15;
         }
-        if (x >= 0.0f && x <= extentX) {
+        if (localPos.get_x() >= 0.0f && localPos.get_x() <= extent.get_x()) {
             cell = 14;
         }
-        if (x < 0.0f && x >= -extentX) {
+        if (localPos.get_x() >= -extent.get_x() && localPos.get_x() < 0.0f) {
             cell = 13;
         }
-        if (x < -extentX) {
+        if (localPos.get_x() < -extent.get_x()) {
             cell = 12;
         }
     }
-    if (z >= 0.0f && z <= extentZ) {
-        if (x > extentX) {
+    if (localPos.get_z() >= 0.0f && localPos.get_z() <= extent.get_z()) {
+        if (localPos.get_x() > extent.get_x()) {
             cell = 11;
         }
-        if (x >= 0.0f && x <= extentX) {
+        if (localPos.get_x() >= 0.0f && localPos.get_x() <= extent.get_x()) {
             cell = 10;
         }
-        if (x < 0.0f && x >= -extentX) {
+        if (localPos.get_x() >= -extent.get_x() && localPos.get_x() < 0.0f) {
             cell = 9;
         }
-        if (x < -extentX) {
+        if (localPos.get_x() < -extent.get_x()) {
             cell = 8;
         }
     }
-    if (z >= -extentZ && z < 0.0f) {
-        if (x > extentX) {
+    if (localPos.get_z() >= -extent.get_z() && localPos.get_z() < 0.0f) {
+        if (localPos.get_x() > extent.get_x()) {
             cell = 7;
         }
-        if (x >= 0.0f && x <= extentX) {
+        if (localPos.get_x() >= 0.0f && localPos.get_x() <= extent.get_x()) {
             cell = 6;
         }
-        if (x < 0.0f && x >= -extentX) {
+        if (localPos.get_x() >= -extent.get_x() && localPos.get_x() < 0.0f) {
             cell = 5;
         }
-        if (x < -extentX) {
+        if (localPos.get_x() < -extent.get_x()) {
             cell = 4;
         }
     }
-    if (z < -extentZ) {
-        if (x > extentX) {
+    if (localPos.get_z() < -extent.get_z()) {
+        if (localPos.get_x() > extent.get_x()) {
             cell = 3;
         }
-        if (x >= 0.0f && x <= extentX) {
+        if (localPos.get_x() >= 0.0f && localPos.get_x() <= extent.get_x()) {
             cell = 2;
         }
-        if (x < 0.0f && x >= -extentX) {
+        if (localPos.get_x() >= -extent.get_x() && localPos.get_x() < 0.0f) {
             cell = 1;
         }
-        if (x < -extentX) {
+        if (localPos.get_x() < -extent.get_x()) {
             cell = 0;
         }
     }
@@ -258,6 +326,12 @@ void PlayerParam::reset() {
     m_YAccessKeep = false;
 }
 
+// The zero position the Y access goes back to.
+static inline const math::Vec3& ZeroPos() {
+    static const math::Vec3 s_Zero = nn::util::Vector3f::ConstantZero;
+    return s_Zero;
+}
+
 // The frame's work: the accesses offered are sorted out (those that ended are taken off), the Y
 // access's balloon follows, and the access waited for is taken.
 // 0x71008f2c40
@@ -287,16 +361,16 @@ void PlayerParam::update() {
         if (entry.chr != nullptr) {
             cancelYAccess(entry.chr);
         } else {
-            if (m_YAccess != 0 && std::string_view(m_SEVariant) == std::string_view(entry.locate)) {
+            std::string_view locate = entry.locate;
+            if (m_YAccess != 0 && std::string_view(m_SEVariant) == locate) {
                 m_SEVariant = "";
                 m_YAccess = 0;
                 if (m_AccessWaiting) {
                     m_YAccessBalloon = 0;
-                    static const math::Vec3 s_Zero = math::Vec3Static::Zero();
-                    m_YAccessPos = s_Zero;
+                    m_YAccessPos = ZeroPos();
                     m_YAccessPosSet = false;
                     m_BalloonFollow = false;
-                    m_BalloonPos = s_Zero;
+                    m_BalloonPos = ZeroPos();
                     m_YAccessName = "";
                     m_YAccessKeep = true;
                 }
@@ -307,23 +381,26 @@ void PlayerParam::update() {
         entry.active = false;
     }
 
-    m_AccessList.remove_if([](const AccessEntry& entry) { return !entry.active; });
+    m_AccessList.erase(std::remove_if(m_AccessList.begin(), m_AccessList.end(),
+                                      [](const AccessEntry& entry) { return !entry.active; }),
+                       m_AccessList.end());
 
-    if (m_AccessWaiting && g_MoveWork.shellTime > 0.0f) {
+    if (m_AccessWaiting && g_MoveWork.accessBalloonRate > 0.0f) {
         if (m_BalloonFollow) {
+            math::Vec3 pos = m_BalloonPos;
             ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
             balloon->m_Flag90 = true;
-            balloon->m_Pos1 = m_BalloonPos;
+            balloon->m_Pos1 = pos;
         } else if (m_YAccessPosSet) {
             if (chr::Chr* target = m_AccessWait.get()) {
                 math::Vec3 diff = target->m_Position - m_Player->m_Position;
-                diff.set_y(0.0f);
-                math::Vec3 pos = diff * g_MoveWork.shellTime + target->m_AccessOffsetPos;
-                f32 height = target->m_Access != nullptr ? target->m_Access->offset.get_y() : 0.0f;
-                pos.set_y(pos.get_y() + height);
                 ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
-                balloon->m_Flag90 = true;
-                balloon->m_Pos1 = pos;
+                diff.set_y(0.0f);
+                math::Vec3 pos = diff * g_MoveWork.accessBalloonRate + target->m_AccessOffsetPos;
+                f32 height = target->m_Access != nullptr ? target->m_Access->offset.get_y() : 0.0f;
+                math::Vec3 balloonPos = pos + math::Vec3(0.0f, height, 0.0f);
+                balloon->m_Flag90 = false;
+                balloon->m_Pos1 = balloonPos;
             }
         }
     }
@@ -332,11 +409,8 @@ void PlayerParam::update() {
     if (canAccess(0) && canAccess(0)) {
         party::Party* party = m_Player->m_Party;
         if (party != nullptr && party->m_PartyMemberType == 1 && m_Player->isEnablePartyAbility()) {
-            if (as::Context* ctx = party->m_DamageEvent.get()) {
-                if (ctx->m_State == 1) {
-                    keepMonosiri = true;
-                }
-            }
+            as::Context* ctx = party->m_DamageEvent.get();
+            keepMonosiri = ctx == nullptr || ctx->m_State != 1;
         }
     }
     if (!keepMonosiri) {
@@ -345,7 +419,9 @@ void PlayerParam::update() {
 
     if (m_Unk20.get() != m_Unk40.get() || m_CaseMonoshiriLabel != m_YAccessName) {
         if (m_Unk40.get() != nullptr || !m_YAccessName.empty()) {
-            m_Unk20 = chr::ChrHandle(m_Unk40.get());
+            // FAKE: the out-of-line GetHandleObject (docs/FAKES.md): inlined only at the link, so the
+            // lookup of the test above does not pass its slot on.
+            m_Unk20.assign(util::GetHandleObject(m_Unk40));
             m_CaseMonoshiriLabel = m_YAccessName;
             math::Vec3 offset(0.0f, -40.0f, 0.0f);
             ui::g_Manager->m_MonosiriBalloon->open("Balloon_X", "", &offset, &m_YAccessPos);
@@ -793,21 +869,145 @@ void PlayerParam::updateBalloon() {
     }
 }
 
-// Whether `player` hits the access shape of `chr` ("access", else its "." shape) and faces it.
-// 0x71008f4b0c
-static inline void SetAccessIndices(s32* dst, s32 i0, s32 i1, s32 i2, s32 i3, s32 i4, s32 i5, s32 i6, s32 i7,
-                                    s32 i8, s32 i9, s32 i10, s32 i11, s32 i12, s32 i13, s32 i14, s32 i15) {
-    dst[0] = i0; dst[1] = i1; dst[2] = i2; dst[3] = i3;
-    dst[4] = i4; dst[5] = i5; dst[6] = i6; dst[7] = i7;
-    dst[8] = i8; dst[9] = i9; dst[10] = i10; dst[11] = i11;
-    dst[12] = i12; dst[13] = i13; dst[14] = i14; dst[15] = i15;
+// The cells around a character's box (4x4, row by row from the -Z side) and, for each, the quarter turns the
+// player may face to take the access from it.
+struct AccessCells {
+    AccessCells(s32 c0, s32 c1, s32 c2, s32 c3, s32 c4, s32 c5, s32 c6, s32 c7, s32 c8, s32 c9, s32 c10, s32 c11,
+                s32 c12, s32 c13, s32 c14, s32 c15) {
+        sides[0] = c0; sides[1] = c1; sides[2] = c2; sides[3] = c3;
+        sides[4] = c4; sides[5] = c5; sides[6] = c6; sides[7] = c7;
+        sides[8] = c8; sides[9] = c9; sides[10] = c10; sides[11] = c11;
+        sides[12] = c12; sides[13] = c13; sides[14] = c14; sides[15] = c15;
+    }
+
+    s32 sides[16];
+};
+
+// isAccessHit for a character with an access box: whether `player` stands at the side of it that the character's
+// kind of access allows, or on top of its first shape.
+static inline bool IsAccessBoxHit(chr::Chr* chr, Player* player, const collision::shape::YAOBB* chrAccessBox,
+                                  const collision::shape::YAOBB* chrDotBox) {
+    bool hit = true;
+    bool hasLimit = chr->m_Access != nullptr && chr->m_Access->limitMax > 0.0f;
+    s32 dirType = chr->m_AccessDirType;
+    if (IsTurnToAccess(chr)) {
+        return false;
+    }
+    if (hasLimit) {
+        dirType = 2;
+    }
+    AccessShapeContext ctx{chr, chrDotBox, player, chrAccessBox};
+    switch (dirType) {
+    case 0: {
+        collision::hit::ShapeObj* base =
+            reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->m_Shapes[0].get();
+        if (base->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
+            f32 playerY = player->m_Position.get_y();
+            base->MarkChanged();
+            const collision::shape::YAOBB& box = base->GetShape<collision::shape::YAOBB>();
+            if (playerY >= chr->m_Position.get_y() + box.GetCenter().get_y() + box.extent.get_y() * 0.9f) {
+                break;
+            }
+        }
+        const AccessCells cells(1, 3, 3, 2, 5, 3, 3, 10, 5, 12, 12, 10, 4, 12, 12, 8);
+        hit = IsInAccessShape(ctx, cells.sides);
+        break;
+    }
+    case 1: {
+        const AccessCells cells(1, 3, 3, 2, 0, 3, 3, 0, 0, 12, 12, 0, 4, 12, 12, 8);
+        hit = IsInAccessShape(ctx, cells.sides);
+        break;
+    }
+    case 2:
+    case 12:
+    default: {
+        const AccessCells cells(0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 0, 4, 12, 12, 8);
+        hit = IsInAccessShape(ctx, cells.sides);
+        break;
+    }
+    case 3: {
+        const AccessCells cells(1, 3, 3, 2, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        hit = IsInAccessShape(ctx, cells.sides);
+        break;
+    }
+    case 4: {
+        const AccessCells cells(0, 0, 0, 2, 0, 0, 10, 10, 0, 0, 10, 10, 0, 0, 0, 8);
+        hit = IsInAccessShape(ctx, cells.sides);
+        break;
+    }
+    case 5: {
+        const AccessCells cells(1, 0, 0, 0, 5, 5, 0, 0, 5, 5, 0, 0, 4, 0, 0, 0);
+        hit = IsInAccessShape(ctx, cells.sides);
+        break;
+    }
+    case 6: {
+        const AccessCells cells(0, 3, 3, 0, 0, 3, 3, 0, 0, 12, 12, 0, 0, 12, 12, 0);
+        hit = IsInAccessShape(ctx, cells.sides);
+        break;
+    }
+    case 7: {
+        const AccessCells cells(0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 0, 0, 12, 12, 0);
+        hit = IsInAccessShape(ctx, cells.sides);
+        break;
+    }
+    case 8: {
+        const AccessCells cells(0, 3, 3, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        hit = IsInAccessShape(ctx, cells.sides);
+        break;
+    }
+    case 9: {
+        const AccessCells cells(0, 0, 0, 0, 0, 0, 10, 10, 0, 0, 10, 10, 0, 0, 0, 0);
+        hit = IsInAccessShape(ctx, cells.sides);
+        break;
+    }
+    case 10: {
+        const AccessCells cells(0, 0, 0, 0, 5, 5, 0, 0, 5, 5, 0, 0, 0, 0, 0, 0);
+        hit = IsInAccessShape(ctx, cells.sides);
+        break;
+    }
+    case 11: {
+        const AccessCells cells(0, 0, 0, 0, 5, 5, 10, 10, 5, 12, 12, 10, 4, 12, 12, 8);
+        hit = IsInAccessShape(ctx, cells.sides);
+        break;
+    }
+    case 13: {
+        collision::hit::ShapeObj* base =
+            reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->m_Shapes[0].get();
+        if (base->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
+            f32 playerY = player->m_Position.get_y();
+            base->MarkChanged();
+            const collision::shape::YAOBB& box = base->GetShape<collision::shape::YAOBB>();
+            if (playerY >= chr->m_Position.get_y() + box.GetCenter().get_y() + box.extent.get_y() * 0.9f) {
+                break;
+            }
+        }
+        const AccessCells cells(1, 3, 3, 2, 5, 3, 3, 10, 5, 12, 12, 10, 5, 15, 15, 10);
+        hit = IsInAccessShape(ctx, cells.sides);
+        break;
+    }
+    case 14: {
+        const AccessCells cells(1, 3, 3, 2, 0, 3, 3, 0, 0, 12, 12, 0, 5, 15, 15, 10);
+        hit = IsInAccessShape(ctx, cells.sides);
+        break;
+    }
+    case 15: {
+        const AccessCells cells(0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 0, 5, 15, 15, 10);
+        hit = IsInAccessShape(ctx, cells.sides);
+        break;
+    }
+    }
+    return fld::g_Manager->m_PlayerManager->m_Param->canAccess(
+               chr->m_Access != nullptr ? chr->m_Access->balloonType : 0) &&
+           hit;
 }
 
+// Whether `player` hits the access shape of `chr` ("access", else its "." shape) and faces it.
+// 0x71008f4b0c
 bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
     collision::hit::ShapeObj* chrAccess =
         reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->FindShape("access");
-    collision::object::ObjRoot* playerObj = reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape);
-    collision::hit::ShapeObj* playerDot = playerObj->FindShape(".");
+    collision::hit::ShapeObj* playerDot =
+        reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->FindShape(".");
 
     bool hasAccessBox = false;
     if (chrAccess->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
@@ -815,8 +1015,6 @@ bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
         hasAccessBox = chr->m_AccessDirType != 12;
     }
 
-    s32 balloonType = chr->m_Access != nullptr ? chr->m_Access->balloonType : 0;
-    s32 accessType;
     bool hit = true;
     if (std::string_view(chrAccess->m_Name) == "access" && std::string_view(playerDot->m_Name) == "." &&
         hasAccessBox) {
@@ -825,148 +1023,42 @@ bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
             chrAccess->MarkChanged();
             chrAccessBox = &chrAccess->GetShape<collision::shape::YAOBB>();
         }
-        collision::hit::ShapeObj* chrDot = reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->FindShape(".");
+        collision::hit::ShapeObj* chrDot =
+            reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->FindShape(".");
         const collision::shape::YAOBB* chrDotBox = nullptr;
         if (chrDot->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
             chrDot->MarkChanged();
             chrDotBox = &chrDot->GetShape<collision::shape::YAOBB>();
         }
-        bool hasLimit = chr->m_Access != nullptr && chr->m_Access->limitMax > 0.0f;
-        s32 dirType = chr->m_AccessDirType;
+        return IsAccessBoxHit(chr, player, chrAccessBox, chrDotBox);
+    } else if (std::string_view(chrAccess->m_Name) == "access" && std::string_view(playerDot->m_Name) == "." &&
+               !hasAccessBox) {
         if (IsTurnToAccess(chr)) {
             return false;
         }
-        AccessShapeContext ctx{chr, chrDotBox, player};
-        s32 indices[16] = {};
-        if (hasLimit) {
-            dirType = 2;
-        }
-        switch (dirType) {
-        case 0: {
-            if (!reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->m_Shapes.empty()) {
-                collision::hit::ShapeObj* baseShape = reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->m_Shapes[0].get();
-                if (baseShape->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
-                    baseShape->MarkChanged();
-                    const collision::shape::YAOBB& box = baseShape->GetShape<collision::shape::YAOBB>();
-                    if (player->m_Position.get_y() >=
-                        chr->m_Position.get_y() + box.GetCenter().get_y() + box.extent.get_y() * 0.9f) {
-                        s32 bt = chr->m_Access != nullptr ? chr->m_Access->balloonType : 0;
-                        accessType = bt;
-                        goto access;
-                    }
+        if (chr->m_Access != nullptr && chr->m_Access->limitMax > 0.0f) {
+            f32 limitMax = chr->m_Access->limitMax;
+            math::Vec3 diff = player->m_Position - chr->m_Position;
+            if (diff.get_x() != 0.0f || diff.get_z() != 0.0f) {
+                f32 dx = 0.0f;
+                f32 dz = 0.0f;
+                // The limit is an arc of limitMax degrees around the direction limitMin.
+                math::MoveDir(dx, dz, 1.0f, chr->m_Access->limitMin);
+                math::Vec3 facing(dx, 0.0f, dz);
+                f32 cosHalf = 0.0f;
+                if (limitMax != 180.0f) {
+                    diff.Normalize();
+                    cosHalf = nn::util::CosEst(nn::util::DegreeToRadian(limitMax * 0.5f));
                 }
+                hit = !(facing.Dot(diff) < cosHalf);
             }
-            SetAccessIndices(indices, 1, 3, 3, 2, 5, 3, 3, 10, 5, 12, 12, 10, 4, 12, 12, 8);
-            break;
         }
-        case 1: {
-            SetAccessIndices(indices, 1, 3, 3, 2, 0, 3, 3, 0, 0, 12, 12, 0, 4, 12, 12, 8);
-            break;
-        }
-        case 2:
-        case 12:
-        default: {
-            SetAccessIndices(indices, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 0, 4, 12, 12, 8);
-            break;
-        }
-        case 3: {
-            SetAccessIndices(indices, 1, 3, 3, 2, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-            break;
-        }
-        case 4: {
-            SetAccessIndices(indices, 0, 2, 0, 0, 0, 10, 0, 10, 0, 10, 0, 10, 0, 8, 0, 0);
-            break;
-        }
-        case 5: {
-            SetAccessIndices(indices, 1, 0, 0, 0, 5, 0, 5, 0, 5, 0, 5, 0, 4, 0, 0, 0);
-            break;
-        }
-        case 6: {
-            SetAccessIndices(indices, 0, 3, 3, 0, 0, 3, 3, 0, 0, 12, 12, 0, 5, 15, 15, 10);
-            break;
-        }
-        case 7: {
-            SetAccessIndices(indices, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 0, 5, 15, 15, 10);
-            break;
-        }
-        case 8: {
-            SetAccessIndices(indices, 0, 3, 3, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-            break;
-        }
-        case 9: {
-            SetAccessIndices(indices, 0, 0, 0, 0, 0, 10, 0, 10, 0, 10, 0, 10, 0, 0, 0, 0);
-            break;
-        }
-        case 10: {
-            SetAccessIndices(indices, 0, 0, 0, 0, 5, 0, 5, 0, 5, 0, 5, 0, 0, 0, 0, 0);
-            break;
-        }
-        case 11: {
-            SetAccessIndices(indices, 0, 0, 0, 0, 5, 10, 5, 10, 5, 12, 12, 10, 4, 12, 12, 8);
-            break;
-        }
-        case 13: {
-            if (!reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->m_Shapes.empty()) {
-                collision::hit::ShapeObj* baseShape = reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->m_Shapes[0].get();
-                if (baseShape->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
-                    baseShape->MarkChanged();
-                    const collision::shape::YAOBB& box = baseShape->GetShape<collision::shape::YAOBB>();
-                    if (player->m_Position.get_y() >=
-                        chr->m_Position.get_y() + box.GetCenter().get_y() + box.extent.get_y() * 0.9f) {
-                        s32 bt = chr->m_Access != nullptr ? chr->m_Access->balloonType : 0;
-                        accessType = bt;
-                        goto access;
-                    }
-                }
-            }
-            SetAccessIndices(indices, 1, 3, 3, 2, 5, 3, 3, 10, 5, 12, 12, 10, 5, 15, 15, 10);
-            break;
-        }
-        case 14: {
-            SetAccessIndices(indices, 1, 3, 3, 2, 0, 3, 3, 0, 0, 12, 12, 0, 5, 15, 15, 10);
-            break;
-        }
-        case 15: {
-            SetAccessIndices(indices, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 0, 5, 15, 15, 10);
-            break;
-        }
-        }
-        return IsInAccessShape(ctx, indices) &&
-               g_Manager->m_Param->canAccess(
-                   chr->m_Access != nullptr ? chr->m_Access->balloonType : 0);
-    }
-
-    if (std::string_view(playerDot->m_Name) != "." || hasAccessBox) {
+    } else {
         return false;
     }
-    if (IsTurnToAccess(chr)) {
-        return false;
-    }
-
-    if (chr->m_Access != nullptr && chr->m_Access->limitMax > 0.0f) {
-        f32 limitMax = chr->m_Access->limitMax;
-        math::Vec3 diff = player->m_Position - chr->m_Position;
-        if (diff.get_x() != 0.0f || diff.get_z() != 0.0f) {
-            f32 dx = 0.0f;
-            f32 dz = 0.0f;
-            math::MoveDir(dx, dz, 1.0f, player->m_Dir);
-            math::Vec3 facing(dx, 0.0f, dz);
-            math::Vec3 to = diff;
-            f32 cosHalf = 0.0f;
-            if (limitMax != 180.0f) {
-                to.Normalize();
-                cosHalf = nn::util::CosEst(limitMax * 0.5f * (nn::util::FloatPi / 180.0f));
-            }
-            hit = facing.Dot(to) >= cosHalf;
-        }
-    }
-    if (!hit) {
-        return false;
-    }
-    accessType = chr->m_Access != nullptr ? chr->m_Access->balloonType : 0;
-access:
-    // One call for every exit (main shares it).
-    return g_Manager->m_Param->canAccess(accessType);
+    return fld::g_Manager->m_PlayerManager->m_Param->canAccess(
+               chr->m_Access != nullptr ? chr->m_Access->balloonType : 0) &&
+           hit;
 }
 
 // Offers the access of the case `name` at its locator `locate`.

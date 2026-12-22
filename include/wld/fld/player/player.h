@@ -226,7 +226,9 @@ struct MoveWork {
     // has fallen under this.
     f32 jumpFallSpeed = -0.1f;  // 0x4
     f32 shellTime = 20.0f;      // 0x8: PlayerParam::m_ShellTime as a stop restarts (StopWait::restart)
-    f32 unk_0c = 0.5f;          // 0xc
+    // 0xc: the Y access's balloon moves away from the player by this part of the way between the
+    // two. Zero or less leaves the balloon alone (PlayerParam::update; provisional name).
+    f32 accessBalloonRate = 0.5f;
     f32 jumpPower = 1.0f;       // 0x10
     f32 jumpPowerSub = 0.07f;       // 0x14
     f32 jumpPowerSubYoshi = 0.1f;   // 0x18
@@ -732,6 +734,12 @@ public:
     void endShipModeImmediate();
     void endJabaraJumpImmediate();
     void endHammerKaitenImmediate();
+    // The slit mode starts or ends, the spin hammer runs, the spring jump runs. Not inline: main reads the
+    // state's id again at each of these tests in player::ToNormalModeImmediateEx (inlined at the link only;
+    // no copies in main, the names are invented).
+    bool isSlitModeChange() const;
+    bool isHammerKaiten() const;
+    bool isJabaraJump() const;
     // 0x710053e4dc: Bowser's swim jump of his level (`swim`), or the style's jump again.
     void setSwimJumpData(bool swim);
     // 0x710053e708: the jump of the style, the moon or the roll mode.
@@ -947,8 +955,14 @@ public:
     }
     // The paper mode is `type` (chr::PERA_*).
     bool isPeraType(s32 type) const { return m_Pera->m_Type == type; }
+    // The outside power (0x1150); none in the slit mode while it is for the paper mode game.
+    math::Vec3 getMovePower() const;
     // The paper mode is the slit mode (Party::checkSlitMode; no copy in main, the name is invented).
     bool isPeraSlit() const;
+    // The roll mode with its start and end; the plane mode (player::ToNormalModeImmediateEx; no copies in
+    // main, the names are invented).
+    bool isRollModeAll() const;
+    bool isPlaneMode() const;
     // The state machine's state, -1 when it has none.
     s32 getStateId() const {
         State* state = m_StateManager->m_Current;

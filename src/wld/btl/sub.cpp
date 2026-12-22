@@ -43,9 +43,11 @@
 #include "wld/fld/manager.h"
 #include "wld/fld/npc/manager.h"
 #include "wld/manager.h"
+#include "wld/system.h"
 #include "wld/res/res.h"
 #include "wld/gfx_obj.h"
 #include "wld/btl/effect.h"
+#include "wld/btl/event.h"
 #include "wld/btl/item/item.h"
 #include "wld/btl/item/manager.h"
 
@@ -66,10 +68,10 @@ const u32 BATTLEFLAG_PAD_DISABLE = 0x2000000;
 
 // Moves each history of `pad` on by one entry; the newest entry stays where it is.
 inline void ShiftHistory(BtlPad* pad) {
-    for (s32 i = BTL_PAD_HISTORY - 1; i > 0; i--) {
-        pad->m_Trigger[i] = pad->m_Trigger[i - 1];
-        pad->m_Repeat[i] = pad->m_Repeat[i - 1];
-        pad->m_Hold[i] = pad->m_Hold[i - 1];
+    for (s32 i = BTL_PAD_HISTORY - 2; i >= 0; i--) {
+        pad->m_Trigger[i + 1] = pad->m_Trigger[i];
+        pad->m_Repeat[i + 1] = pad->m_Repeat[i];
+        pad->m_Hold[i + 1] = pad->m_Hold[i];
     }
 }
 
@@ -81,6 +83,12 @@ u32 BtlPadGetTrigger(s32 pad) {
     return g_BtlPads[pad].m_Trigger[0];
 }
 
+// FAKE: defined here for the same reason: the action commands' step loops call it until the link
+// (docs/FAKES.md).
+u32 BtlPadCheckNow(u32 keys) {
+    return g_BtlPads[0].m_Hold[0] & keys;
+}
+
 // FAKE: defined here for the same reason: CommandWork::mainRing calls it until the link (docs/FAKES.md).
 bool BtlIsCommandInputReady() {
     CommandWork* command = g_BattleWork->m_Command;
@@ -88,102 +96,91 @@ bool BtlIsCommandInputReady() {
 }
 
 // 0x7100450200
-void BtlPad::update(s32 chan) {
+void BtlPadUpdate(BtlPad* pad, s32 chan) {
     f32 step = pouch::g_PouchData->fieldTimeStep;
-    m_Data[1] = m_Data[0];
-    m_FrameTime += step;
-    if (m_FrameTime >= 1.0f) {
-        ShiftHistory(this);
+    pad->m_Data[1] = pad->m_Data[0];
+    pad->m_FrameTime += step;
+    if (pad->m_FrameTime >= 1.0f) {
+        ShiftHistory(pad);
     }
 
-    u32 buttons = pouch::g_PouchData->buttonHold[chan];
-    m_Data[0].buttons = buttons;
-    m_Data[0].stickX = pouch::g_PouchData->stickX[chan];
-    m_Data[0].stickY = pouch::g_PouchData->stickY[chan];
-    m_Data[0].substickX = pouch::g_PouchData->substickX[chan];
-    m_Data[0].substickY = pouch::g_PouchData->substickY[chan];
-    m_Data[0].triggerLeft = pouch::g_PouchData->triggerLeft[chan];
-    m_Data[0].triggerRight = pouch::g_PouchData->triggerRight[chan];
-    m_Data[0].analogA = 0;
-    m_Data[0].analogB = 0;
-    m_Hold[0] = buttons;
-    u32 repeat = pouch::g_PouchData->buttonRepeat[chan];
-    m_Repeat[0] = repeat;
-    u32 trigger = pouch::g_PouchData->buttonTriggers[chan];
-    m_Trigger[0] = trigger;
-    u32 up = pouch::g_PouchData->buttonUp[chan];
-    m_Up[0] = up;
+    pad->m_Data[0].buttons = pouch::g_PouchData->buttonHold[chan];
+    pad->m_Data[0].stickX = pouch::g_PouchData->stickX[chan];
+    pad->m_Data[0].stickY = pouch::g_PouchData->stickY[chan];
+    pad->m_Data[0].substickX = pouch::g_PouchData->substickX[chan];
+    pad->m_Data[0].substickY = pouch::g_PouchData->substickY[chan];
+    pad->m_Data[0].triggerLeft = pouch::g_PouchData->triggerLeft[chan];
+    pad->m_Data[0].triggerRight = pouch::g_PouchData->triggerRight[chan];
+    pad->m_Data[0].analogA = 0;
+    pad->m_Data[0].analogB = 0;
+    pad->m_Hold[0] = pad->m_Data[0].buttons;
+    pad->m_Repeat[0] = pouch::g_PouchData->buttonRepeat[chan];
+    pad->m_Trigger[0] = pouch::g_PouchData->buttonTriggers[chan];
+    pad->m_Up[0] = pouch::g_PouchData->buttonUp[chan];
 
     // The sticks' tilts past the threshold count as direction keys.
-    s32 threshold = g_BtlPadStickThreshold;
-    if (m_Data[0].stickY >= threshold) {
-        m_Hold[0] |= BTLPAD_STICK_UP;
+    if (pad->m_Data[0].stickY >= g_BtlPadStickThreshold) {
+        pad->m_Hold[0] |= BTLPAD_STICK_UP;
     }
-    if (m_Data[0].stickY <= -threshold) {
-        m_Hold[0] |= BTLPAD_STICK_DOWN;
-        // FAKE: see docs/FAKES.md (BtlPad::update).
-        FAKE_BARRIER();
+    if (pad->m_Data[0].stickY <= -g_BtlPadStickThreshold) {
+        pad->m_Hold[0] |= BTLPAD_STICK_DOWN;
     }
-    if (m_Data[0].stickX <= -threshold) {
-        m_Hold[0] |= BTLPAD_STICK_LEFT;
+    if (pad->m_Data[0].stickX <= -g_BtlPadStickThreshold) {
+        pad->m_Hold[0] |= BTLPAD_STICK_LEFT;
     }
-    if (m_Data[0].stickX >= threshold) {
-        m_Hold[0] |= BTLPAD_STICK_RIGHT;
+    if (pad->m_Data[0].stickX >= g_BtlPadStickThreshold) {
+        pad->m_Hold[0] |= BTLPAD_STICK_RIGHT;
     }
-    if (m_Data[0].substickY >= threshold) {
-        m_Hold[0] |= BTLPAD_SUBSTICK_UP;
+    if (pad->m_Data[0].substickY >= g_BtlPadStickThreshold) {
+        pad->m_Hold[0] |= BTLPAD_SUBSTICK_UP;
     }
-    if (m_Data[0].substickY <= -threshold) {
-        m_Hold[0] |= BTLPAD_SUBSTICK_DOWN;
+    if (pad->m_Data[0].substickY <= -g_BtlPadStickThreshold) {
+        pad->m_Hold[0] |= BTLPAD_SUBSTICK_DOWN;
     }
-    if (m_Data[0].substickX <= -threshold) {
-        m_Hold[0] |= BTLPAD_SUBSTICK_LEFT;
+    if (pad->m_Data[0].substickX <= -g_BtlPadStickThreshold) {
+        pad->m_Hold[0] |= BTLPAD_SUBSTICK_LEFT;
     }
-    if (m_Data[0].substickX >= threshold) {
-        m_Hold[0] |= BTLPAD_SUBSTICK_RIGHT;
+    if (pad->m_Data[0].substickX >= g_BtlPadStickThreshold) {
+        pad->m_Hold[0] |= BTLPAD_SUBSTICK_RIGHT;
     }
 
     // The battle can shut the keys out.
     if (g_BattleWork->m_BattleFlags & BATTLEFLAG_PAD_DISABLE) {
-        up = 0;
-        m_Hold[0] = 0;
-        repeat = 0;
-        trigger = 0;
-        m_Repeat[0] = 0;
-        m_Up[0] = 0;
-        m_Data[0] = Data();
+        pad->m_Hold[0] = 0;
+        pad->m_Trigger[0] = 0;
+        pad->m_Repeat[0] = 0;
+        pad->m_Up[0] = 0;
+        pad->m_Data[0] = BtlPad::Data();
     }
 
-    u32 now = m_Hold[0];
-    u32 prev = m_Hold[1];
-    trigger |= now & BTLPAD_STICK_BITS & ~prev;
-    m_Trigger[0] = trigger;
-    if (now == 0) {
-        m_Repeat[0] = 0;
-        m_RepeatState = 0;
-        m_RepeatTime = 0.0f;
-    } else if (now == prev) {
-        m_RepeatTime += pouch::g_PouchData->fieldTimeStep;
-        f32 limit = m_RepeatState == 1 ? 16.0f : 8.0f;
-        if (m_RepeatTime >= limit) {
-            m_Repeat[0] = repeat | (now & BTLPAD_STICK_BITS);
-            m_RepeatState = 2;
-            m_RepeatTime = 0.0f;
-        }
+    pad->m_Trigger[0] |= pad->m_Hold[0] & ~pad->m_Hold[1] & BTLPAD_STICK_BITS;
+    if (pad->m_Hold[0] == 0) {
+        pad->m_Repeat[0] = 0;
+        pad->m_RepeatState = 0;
+        pad->m_RepeatTime = 0.0f;
+    } else if (pad->m_Hold[0] != pad->m_Hold[1]) {
+        pad->m_Repeat[0] |= pad->m_Hold[0] & BTLPAD_STICK_BITS;
+        pad->m_Repeat[0] &= pad->m_Trigger[0] | 0xffff;
+        pad->m_RepeatState = 1;
+        pad->m_RepeatTime = 0.0f;
     } else {
-        m_Repeat[0] = (trigger | 0xffff) & ((now & BTLPAD_STICK_BITS) | repeat);
-        m_RepeatState = 1;
-        m_RepeatTime = 0.0f;
+        pad->m_RepeatTime += GetFieldTimeStep();
+        f32 limit = pad->m_RepeatState == 1 ? 16.0f : 8.0f;
+        if (pad->m_RepeatTime >= limit) {
+            pad->m_Repeat[0] |= pad->m_Hold[0] & BTLPAD_STICK_BITS;
+            pad->m_RepeatState = 2;
+            pad->m_RepeatTime = 0.0f;
+        }
     }
-    m_Up[0] = up | (prev & ~now & BTLPAD_STICK_BITS);
+    pad->m_Up[0] |= pad->m_Hold[1] & ~pad->m_Hold[0] & BTLPAD_STICK_BITS;
 
     // A slow frame moves the histories on once more for each whole frame beyond the first.
-    if (m_FrameTime >= 1.0f) {
-        m_FrameTime -= 1.0f;
-        while (m_FrameTime >= 1.0f) {
-            ShiftHistory(this);
-            m_Trigger[1] = 0;
-            m_FrameTime -= 1.0f;
+    if (pad->m_FrameTime >= 1.0f) {
+        pad->m_FrameTime -= 1.0f;
+        while (pad->m_FrameTime >= 1.0f) {
+            ShiftHistory(pad);
+            pad->m_Trigger[1] = 0;
+            pad->m_FrameTime -= 1.0f;
         }
     }
 }
@@ -1409,13 +1406,13 @@ namespace {
 // negative `dir` (GameCube TTYD's BtlCompForwardLv).
 inline s32 CompForwardLv(s32 dir, f32 x) {
     s32 lv = 0;
-    if (x > -1500.0f) {
+    if (x > -800.0f) {
         lv = static_cast<s32>((x + 800.0f) / 40.0f);
         if (lv > 47) {
             lv = 48;
         }
     }
-    return dir < 0 ? 48 - lv : lv;
+    return dir >= 0 ? lv : 48 - lv;
 }
 
 }  // namespace
@@ -1442,6 +1439,60 @@ static void RemoveTargetAt(WeaponTargetWork* work, s32& count, s32& idx) {
     idx--;
 }
 
+// Whether a part cannot be a target of a weapon with target flag 0x100000: only a part with attribute bits 0, 1 or
+// (with flag 0x400000) 3 can.
+static inline bool IsUntargetable(const unit::UNITPARTS* parts, u32 flags) {
+    u32 kind = parts->m_Attribute & 0xb;
+    return (parts->m_Attribute & 0x40000) || kind == 0 || (!(flags & 0x400000) && kind == 8);
+}
+
+// Whether a part whose attribute bits under `mask` are just 2 gives way to a targetable part (PARTSATTR bit 0) of its unit.
+static inline bool IsHiddenPart(WeaponTargetWork* work, s32 count, const WeaponTarget* self, unit::BTLUNIT* unit,
+                                const unit::UNITPARTS* parts, u32 mask) {
+    if ((parts->m_Attribute & mask) != 0x2) {
+        return false;
+    }
+    for (s32 j = 0; j < count; j++) {
+        const WeaponTarget* other = &work->m_Targets[j];
+        if (other != self && self->m_UnitId == other->m_UnitId) {
+            if (FindPartsById(unit, other->m_PartsId)->m_Attribute & 0x1) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// Drops target `idx` (`self`) when another target of the same depth class is nearer (by the weapon's side).
+static inline void RemoveIfHidden(WeaponTargetWork* work, s32& count, s32& idx, const WeaponTarget* self) {
+    for (s32 j = 0; j < count; j++) {
+        const WeaponTarget* other = &work->m_Targets[j];
+        if (other == self || self->m_InFront != other->m_InFront) {
+            continue;
+        }
+        f32 a = self->m_AimPosition[0];
+        f32 b = other->m_AimPosition[0];
+        if (work->m_Dir < 0) {
+            a = -a;
+            b = -b;
+        }
+        if (a > b) {
+            unit::BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(other->m_UnitId)];
+            if (FindPartsById(unit, other->m_PartsId)->m_Attribute & 0x400000) {
+                continue;
+            }
+            u32 attackId = work->m_AttackUnitId;
+            unit::BTLUNIT* target = g_BattleWork->getUnit(other->m_UnitId);
+            unit::BTLUNIT* attacker = g_BattleWork->m_Units[attackId];
+            if ((attacker->m_Token & unit::UNITTOKEN_CONFUSE_ACT) && attacker == target) {
+                continue;
+            }
+            RemoveTargetAt(work, count, idx);
+            break;
+        }
+    }
+}
+
 // 0x71004558c0
 void SamplingEnemy(WeaponTargetWork* work) {
     if (work->m_SamplingUnitId < 0) {
@@ -1463,46 +1514,56 @@ void SamplingEnemy(WeaponTargetWork* work) {
         }
         // m_Group of the kind's fixed data counts its parts.
         unit::UNITPARTS* parts = unit->m_Parts;
-        for (s32 n = 0; n < unit->m_FixData->m_Group; n++, parts = parts->m_Next) {
+        s32 groups = unit->m_FixData->m_Group;
+        for (s32 n = 0; n < groups; n++, parts = parts->m_Next) {
+            // FAKE: an empty asm, one more instruction on the loop's trace, so that AArch64StorePairSuppress leaves the
+            // position and aim stores unpaired (docs/FAKES.md).
+            FAKE_BARRIER();
             if (parts->m_Attribute & 0x10000) {
                 continue;
             }
-            math::Vec3 pos;
-            f32 scale = 1.0f;
-            if (parts->m_Attribute & 0x10000000) {
-                pos = parts->m_Position;
-                if (!(unit->m_Attribute & unit::UNITATTR_Ceil)) {
-                    scale = unit->m_Scale.get_y();
-                    pos.set_y(pos.get_y() + parts->m_OffsetPos.get_y() * scale);
-                }
+            f32 x, y, z;
+            if (parts->m_Attribute & unit::PARTSATTR_Independence) {
+                x = parts->m_Position.get_x();
+                y = parts->m_Position.get_y();
+                z = parts->m_Position.get_z();
             } else {
-                pos.set_x(unit->m_Position.get_x() +
-                          parts->m_OffsetPos.get_x() * static_cast<f32>(unit->m_FaceDirection));
-                pos.set_y(unit->m_Position.get_y() + parts->m_OffsetPos.get_y());
-                pos.set_z(unit->m_Position.get_z() + parts->m_OffsetPos.get_z());
-                if (unit->m_Attribute & unit::UNITATTR_Ceil) {
-                    scale = unit->m_Scale.get_y();
-                }
+                unit::BTLUNIT* owner = parts->m_Unit;
+                x = owner->m_Position.get_x();
+                y = owner->m_Position.get_y();
+                z = owner->m_Position.get_z();
+                f32 ox = parts->m_OffsetPos.get_x();
+                f32 oy = parts->m_OffsetPos.get_y();
+                f32 oz = parts->m_OffsetPos.get_z();
+                x += ox * static_cast<f32>(owner->m_FaceDirection);
+                y += oy;
+                z += oz;
             }
-            math::Vec3 hitOff = (parts->m_HitOffset + parts->m_HitBaseOffset) * scale;
-            f32 dirScale = static_cast<f32>(parts->m_FaceDirection);
+            if (!(unit->m_Attribute & unit::UNITATTR_Ceil)) {
+                y = y + parts->m_OffsetPos.get_y() * unit->m_StatusMg;
+            }
+            f32 scale = unit->m_StatusMg;
+            math::Vec3 hitOff = parts->m_HitCursorBaseOffset + parts->m_HitCursorOffset;
+            s32 face = parts->m_FaceDirection;
+            const auto* data = parts->m_Data;
             target->m_UnitId = i;
+            target->m_PartsId = data->m_Id;
             target->m_OffsetX = 0;
             target->m_Reserved = -1;
-            target->m_PartsId = parts->m_Data->m_Id;
-            target->m_Position[0] = pos.get_x() + hitOff.get_x() * dirScale;
-            target->m_Position[1] = pos.get_y() + hitOff.get_y();
-            target->m_Position[2] = pos.get_z() + hitOff.get_z();
-            s32 offsetX = 0;
+            f32 px = x + scale * hitOff.get_x() * static_cast<f32>(face);
+            f32 py = y + scale * hitOff.get_y();
+            f32 pz = z + scale * hitOff.get_z();
+            target->m_Position[0] = px;
+            target->m_Position[1] = py;
+            target->m_Position[2] = pz;
             if ((unit->m_Attribute & unit::UNITATTR_MapObj) && !(parts->m_Attribute & 0x20000)) {
-                offsetX = work->m_Dir * 300;
+                target->m_OffsetX = work->m_Dir * 300;
             }
-            offsetX += parts->m_HitSortOffset * parts->m_FaceDirection;
-            target->m_OffsetX = offsetX;
-            f32 aimX = pos.get_x() + static_cast<f32>(offsetX);
+            target->m_OffsetX += parts->m_HitSortOffset * face;
+            target->m_AimPosition[2] = z + 5.0f;
+            target->m_AimPosition[1] = y;
+            f32 aimX = x + static_cast<f32>(target->m_OffsetX);
             target->m_AimPosition[0] = aimX;
-            target->m_AimPosition[1] = pos.get_y();
-            target->m_AimPosition[2] = pos.get_z() + 5.0f;
             target->m_ForwardLv = CompForwardLv(work->m_Dir, aimX);
             target->m_InFront = !(target->m_AimPosition[2] < -30.0f);
             target++;
@@ -1513,7 +1574,7 @@ void SamplingEnemy(WeaponTargetWork* work) {
     work->m_TargetCount = count;
 
     for (s32 i = 0; i < count; i++) {
-        unit::BTLUNIT* unit = g_BattleWork->m_Units[work->m_Targets[i].m_UnitId];
+        unit::BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(work->m_Targets[i].m_UnitId)];
         unit::UNITPARTS* parts = FindPartsById(unit, work->m_Targets[i].m_PartsId);
         u32 tflags = work->m_TargetFlags;
         if ((tflags & 0x80000000) || ((tflags & 0x10000) && unit->m_KindId != 4) ||
@@ -1524,18 +1585,17 @@ void SamplingEnemy(WeaponTargetWork* work) {
             ((tflags & 0x100) && work->m_TargetBelong == unit->m_Belong) ||
             ((tflags & 0x200) && work->m_TargetBelong != unit->m_Belong && unit->m_Belong != 2) ||
             ((tflags & 0x2000) && work->m_AttackUnitId != unit->m_Id &&
-             g_BattleWork->m_Units[work->m_AttackUnitId]->m_Kind == unit->m_Kind) ||
+             g_BattleWork->m_Units[static_cast<u32>(work->m_AttackUnitId)]->m_Kind == unit->m_Kind) ||
             ((tflags & 0x4000) && work->m_AttackUnitId != unit->m_Id) ||
             ((tflags & 0x100000) &&
-             ((parts->m_Attribute & 0x40000) || !(parts->m_Attribute & 0xb) ||
-              (!(tflags & 0x400000) && (parts->m_Attribute & 0xb) == 8))) ||
+             IsUntargetable(parts, tflags)) ||
             ((tflags & 0x200000) && (!(parts->m_Attribute & 0x7) || (parts->m_Attribute & 0x40010)))) {
             RemoveTargetAt(work, count, i);
         }
     }
 
     for (s32 i = 0; i < count; i++) {
-        unit::BTLUNIT* unit = g_BattleWork->m_Units[work->m_Targets[i].m_UnitId];
+        unit::BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(work->m_Targets[i].m_UnitId)];
         unit::UNITPARTS* parts = FindPartsById(unit, work->m_Targets[i].m_PartsId);
         u32 aflags = work->m_AttackFlags;
         if (((aflags & 0x1) && ((parts->m_Attribute & 0x80000) ||
@@ -1561,32 +1621,23 @@ void SamplingEnemy(WeaponTargetWork* work) {
 
     if (work->m_TargetFlags & 0x100000) {
         for (s32 i = 0; i < count; i++) {
-            unit::BTLUNIT* unit = g_BattleWork->m_Units[work->m_Targets[i].m_UnitId];
+            unit::BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(work->m_Targets[i].m_UnitId)];
             unit::UNITPARTS* parts = FindPartsById(unit, work->m_Targets[i].m_PartsId);
-            u32 mask = (work->m_TargetFlags & 0x400000) ? 0xa : 0x2;
-            bool blocked = (work->m_TargetFlags & 0x400000) ? ((parts->m_Attribute & 0xa) == 2)
-                                                            : ((parts->m_Attribute & 0x2) != 0);
-            (void)mask;
-            if (blocked) {
-                bool otherVisible = false;
-                for (s32 j = 0; j < count; j++) {
-                    if (j != i && work->m_Targets[j].m_UnitId == work->m_Targets[i].m_UnitId) {
-                        unit::UNITPARTS* other = FindPartsById(unit, work->m_Targets[j].m_PartsId);
-                        if (other->m_Attribute & 0x1) {
-                            otherVisible = true;
-                            break;
-                        }
-                    }
+            if (work->m_TargetFlags & 0x400000) {
+                if (!IsHiddenPart(work, count, &work->m_Targets[i], unit, parts, 0xa)) {
+                    continue;
                 }
-                if (otherVisible) {
-                    RemoveTargetAt(work, count, i);
+            } else {
+                if (!IsHiddenPart(work, count, &work->m_Targets[i], unit, parts, 0x2)) {
+                    continue;
                 }
             }
+            RemoveTargetAt(work, count, i);
         }
     }
 
     for (s32 i = 0; i < count; i++) {
-        unit::BTLUNIT* unit = g_BattleWork->m_Units[work->m_Targets[i].m_UnitId];
+        unit::BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(work->m_Targets[i].m_UnitId)];
         unit::UNITPARTS* parts = FindPartsById(unit, work->m_Targets[i].m_PartsId);
         (void)parts;
         if (!(work->m_AttackFlags & 0x01000000)) {
@@ -1594,29 +1645,7 @@ void SamplingEnemy(WeaponTargetWork* work) {
         }
         // A part is dropped for a nearer one (by the weapon's side) of the same depth class,
         // unless that one is a confused attacker itself.
-        for (s32 j = 0; j < count; j++) {
-            if (j == i || work->m_Targets[j].m_InFront != work->m_Targets[i].m_InFront) {
-                continue;
-            }
-            f32 a = work->m_Targets[i].m_AimPosition[0];
-            f32 b = work->m_Targets[j].m_AimPosition[0];
-            if (work->m_Dir < 0) {
-                a = -a;
-                b = -b;
-            }
-            if (a > b) {
-                unit::BTLUNIT* other = g_BattleWork->m_Units[work->m_Targets[j].m_UnitId];
-                if (FindPartsById(other, work->m_Targets[j].m_PartsId)->m_Attribute & 0x400000) {
-                    continue;
-                }
-                unit::BTLUNIT* atk = g_BattleWork->m_Units[work->m_AttackUnitId];
-                if ((atk->m_Token & unit::UNITTOKEN_CONFUSE_ACT) && atk == g_BattleWork->getUnit(work->m_Targets[j].m_UnitId)) {
-                    continue;
-                }
-                RemoveTargetAt(work, count, i);
-                break;
-            }
-        }
+        RemoveIfHidden(work, count, i, &work->m_Targets[i]);
     }
 
     work->m_TargetCount = count;
@@ -1649,6 +1678,17 @@ void SamplingEnemy(WeaponTargetWork* work) {
     }
 }
 
+// FAKE: GetUnitFp, GetUnitMaxFp (docs/FAKES.md): BTLUNIT::getFp and getMaxFp without the null path that
+// btlunit.cpp's copies keep; weak, so that they are inlined at the link only, as the getters are in main.
+__attribute__((weak)) s32 GetUnitFp(unit::BTLUNIT* unit) {
+    unit::BTLUNIT* owner = unit->m_KindId == unit::KIND_ID_PARTY ? g_BattleWork->getMario() : unit;
+    return owner->m_Fp;
+}
+__attribute__((weak)) s32 GetUnitMaxFp(unit::BTLUNIT* unit) {
+    unit::BTLUNIT* owner = unit->m_KindId == unit::KIND_ID_PARTY ? g_BattleWork->getMario() : unit;
+    return owner->m_MaxFp;
+}
+
 // 0x71004567f0
 void ChoiceSamplingEnemy(WeaponTargetWork* work, u32 flags, s32* unitId, s32* partsId) {
     *unitId = -1;
@@ -1663,8 +1703,9 @@ void ChoiceSamplingEnemy(WeaponTargetWork* work, u32 flags, s32* unitId, s32* pa
     *partsId = work->m_Targets[first].m_PartsId;
 
     s32 weights[WEAPON_TARGET_MAX] = {};
-    weights[first] += 10;
-    for (s32 i = 0; i < work->m_TargetCount; i++) {
+    weights[work->m_Order[0]] += 10;
+    for (s64 i = 0; i < work->m_TargetCount; i++) {
+        s32 rank = static_cast<s32>(i);
         s32 index = work->m_Order[i];
         unit::BTLUNIT* unit = g_BattleWork->getUnit(work->m_Targets[index].m_UnitId);
         weights[index] += 100;
@@ -1675,10 +1716,10 @@ void ChoiceSamplingEnemy(WeaponTargetWork* work, u32 flags, s32* unitId, s32* pa
             weights[index] = weights[index] * 1.5f;
         }
         if (flags & 4) {
-            weights[index] = ((work->m_TargetCount - i) * 0.4f + 0.1f) * weights[index];
+            weights[index] = weights[index] * ((work->m_TargetCount - rank) * 0.4f + 0.1f);
         }
         if (flags & 8) {
-            weights[index] = (i * 0.4f + 0.5f) * weights[index];
+            weights[index] = weights[index] * (rank * 0.4f + 0.5f);
         }
         if ((flags & 0x10) && attacker->m_Belong == unit->m_Belong) {
             weights[index] = weights[index] * 1.5f;
@@ -1710,138 +1751,48 @@ void ChoiceSamplingEnemy(WeaponTargetWork* work, u32 flags, s32* unitId, s32* pa
             if (unit->m_Attribute & 0x20000) {
                 weights[index] = 1;
             }
+            // Whether the item would do nothing for the unit.
+            bool useless = false;
             const char* item = weapon->m_ItemId;
             if (std::strcmp(item, "ITEM_USE_DEKADEKA_DRINK") == 0) {
-                if (unit->m_Status.m_SleepTurn == 0 && unit->m_Status.m_StopTurn == 0 &&
-                    unit->m_Status.m_FreezeTurn == 0 && unit->m_Status.m_KoTurn == 0 &&
-                    !(unit->m_StatusFlags & 1)) {
-                    s32 turn, power;
-                    unit->getStatus(STATUS_BIG, &turn, &power);
-                    if (turn != 0) {
-                        weights[index] = 1;
-                    }
-                } else {
-                    weights[index] = 1;
-                }
+                useless = !unit->canAct() || unit->checkStatus(STATUS_BIG);
             } else if (std::strcmp(item, "ITEM_USE_MINIMINI_KUN") == 0) {
-                s32 turn, power;
-                unit->getStatus(STATUS_SMALL, &turn, &power);
-                if (turn != 0) {
-                    weights[index] = 1;
-                }
+                useless = unit->checkStatus(STATUS_SMALL);
             } else if (std::strcmp(item, "ITEM_USE_FUNYAFUNYA_KUN") == 0) {
-                s32 turn, power;
-                unit->getStatus(STATUS_SOFT, &turn, &power);
-                if (turn != 0) {
-                    weights[index] = 1;
-                }
+                useless = unit->checkStatus(STATUS_SOFT);
             } else if (std::strcmp(item, "ITEM_USE_KATIKATI_KOURA") == 0) {
-                s32 turn, power;
-                unit->getStatus(STATUS_HARD, &turn, &power);
-                if (turn != 0) {
-                    weights[index] = 1;
-                }
+                useless = unit->checkStatus(STATUS_HARD);
             } else if (std::strcmp(item, "ITEM_USE_TERESANO_FUKU") == 0) {
-                s32 turn, power;
-                unit->getStatus(STATUS_TRANS, &turn, &power);
-                if (turn != 0) {
-                    weights[index] = 1;
-                }
+                useless = unit->checkStatus(STATUS_TRANS);
             } else if (std::strcmp(item, "ITEM_USE_BIRIBIRI_KINOKO") == 0) {
-                s32 turn, power;
-                unit->getStatus(STATUS_BIRIBIRI, &turn, &power);
-                if (turn != 0 || unit->m_BadgeBiribiri != 0) {
-                    weights[index] = 1;
-                }
+                useless = unit->checkStatus(STATUS_BIRIBIRI);
             } else if (std::strcmp(item, "ITEM_USE_TEKI_YOKEERU") == 0) {
-                s32 turn, power;
-                unit->getStatus(STATUS_COUNTER, &turn, &power);
-                if (turn != 0) {
-                    weights[index] = 1;
-                }
+                useless = unit->checkStatus(STATUS_DODGE);
             } else if (std::strcmp(item, "ITEM_USE_MADOWASENO_KONA") == 0) {
-                s32 turn, power;
-                unit->getStatus(STATUS_CONFUSION, &turn, &power);
-                if (turn != 0) {
-                    weights[index] = 1;
-                }
+                useless = unit->checkStatus(STATUS_CONFUSION);
             } else if (std::strcmp(item, "ITEM_USE_SUKKIRI_DRINK") == 0) {
-                static const s32 statuses[] = {1, 2, 3, 4, 5, 8, 9, 11, 15, 20};
-                bool hasAny = false;
-                for (s32 s : statuses) {
-                    s32 turn, power;
-                    unit->getStatus(s, &turn, &power);
-                    if (turn != 0) {
-                        hasAny = true;
-                        break;
-                    }
+                useless = !unit->checkStatus(STATUS_SLEEP) && !unit->checkStatus(STATUS_STAN) &&
+                          !unit->checkStatus(STATUS_GURUGURU) && !unit->checkStatus(STATUS_POISON) &&
+                          !unit->checkStatus(STATUS_CONFUSION) && !unit->checkStatus(STATUS_FIRE) &&
+                          !unit->checkStatus(STATUS_FREEZE) && !unit->checkStatus(STATUS_SMALL) &&
+                          !unit->checkStatus(STATUS_SOFT) && !unit->checkStatus(STATUS_SLOW);
+            } else if (std::strcmp(item, "ITEM_NULL") != 0 && fld::data::GetItemData(item)->fpGain != 0) {
+                if (GetUnitFp(unit) < GetUnitMaxFp(unit)) {
+                    weights[index] = weights[index] * ((GetUnitMaxFp(unit) - GetUnitFp(unit)) * 0.1f + 1.0f);
+                } else {
+                    useless = fld::data::GetItemData(work->m_Weapon->m_ItemId)->hpGain == 0 &&
+                              fld::data::GetItemData(work->m_Weapon->m_ItemId)->spGain == 0;
                 }
-                if (!hasAny) {
-                    weights[index] = 1;
-                }
-            } else if (std::strcmp(item, "ITEM_NULL") != 0) {
-                const fld::item::ItemData* itemData = fld::data::GetItemData(item);
-                if (itemData->fpGain != 0) {
-                    if (unit->m_KindId == unit::KIND_ID_PARTY) {
-                        s32 marioFp = 0;
-                        for (s32 u = 0;; u++) {
-                            unit::BTLUNIT* m = g_BattleWork->m_Units[u];
-                            if (m != nullptr && m->m_KindId == unit::KIND_ID_MARIO && m->m_Belong == 0) {
-                                marioFp = m->m_Fp;
-                                break;
-                            }
-                        }
-                        s32 marioMaxFp = 0;
-                        for (s32 u = 0;; u++) {
-                            unit::BTLUNIT* m = g_BattleWork->m_Units[u];
-                            if (m != nullptr && m->m_KindId == unit::KIND_ID_MARIO && m->m_Belong == 0) {
-                                marioMaxFp = m->m_MaxFp;
-                                break;
-                            }
-                        }
-                        if (marioFp < marioMaxFp) {
-                            unit::BTLUNIT* mario = nullptr;
-                            for (s32 u = 0;; u++) {
-                                unit::BTLUNIT* m = g_BattleWork->m_Units[u];
-                                if (m != nullptr && m->m_KindId == unit::KIND_ID_MARIO && m->m_Belong == 0) {
-                                    mario = m;
-                                    break;
-                                }
-                            }
-                            weights[index] = ((mario->m_MaxFp - mario->m_Fp) * 0.1f + 1.0f) * weights[index];
-                        } else {
-                            const char* id = work->m_Weapon->m_ItemId;
-                            u32 hash = snd::fnd::CalcCrc32(id, 0);
-                            const fld::item::ItemData* id2 =
-                                (*fld::data::g_ItemFind.Search(fld::data::g_ItemFind.m_Sorted,
-                                                               fld::data::g_ItemFind.m_Count, hash, id, 0))
-                                    ->m_Data;
-                            if (id2->hpGain == 0 && fld::data::GetItemData(work->m_Weapon->m_ItemId)->spGain == 0) {
-                                weights[index] = 1;
-                            }
-                        }
-                    } else if (unit->m_Fp < unit->m_MaxFp) {
-                        weights[index] = ((unit->m_MaxFp - unit->m_Fp) * 0.1f + 1.0f) * weights[index];
-                    } else {
-                        // The first lookup is main's unchecked one (as GetItemRecoverParam's).
-                        const char* id = work->m_Weapon->m_ItemId;
-                        u32 hash = snd::fnd::CalcCrc32(id, 0);
-                        const fld::item::ItemData* id2 =
-                            (*fld::data::g_ItemFind.Search(fld::data::g_ItemFind.m_Sorted, fld::data::g_ItemFind.m_Count,
-                                                           hash, id, 0))
-                                ->m_Data;
-                        if (id2->hpGain == 0 && fld::data::GetItemData(work->m_Weapon->m_ItemId)->spGain == 0) {
-                            weights[index] = 1;
-                        }
-                    }
-                }
+            }
+            if (useless) {
+                weights[index] = 1;
             }
         }
     }
 
     if ((flags & 0x80000000) == 0) {
-        s32 bestWeight = 0;
         s32 bestIdx = 0;
+        s32 bestWeight = 0;
         for (s32 i = 0; i < WEAPON_TARGET_MAX; i++) {
             if (weights[i] > bestWeight) {
                 bestWeight = weights[i];
@@ -1855,11 +1806,7 @@ void ChoiceSamplingEnemy(WeaponTargetWork* work, u32 flags, s32* unitId, s32* pa
         for (s32 i = 0; i < WEAPON_TARGET_MAX; i++) {
             sum += weights[i];
         }
-        s32 r = 0;
-        if (sum != 0) {
-            std::uniform_int_distribution<s32> dist(0, std::abs(sum) - 1);
-            r = dist(math::g_RandomEngine);
-        }
+        s32 r = Irand(sum);
         s32 picked = WEAPON_TARGET_MAX;
         for (s32 i = 0; i < WEAPON_TARGET_MAX; i++) {
             r -= weights[i];

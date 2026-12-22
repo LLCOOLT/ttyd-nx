@@ -802,4 +802,33 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
     m_DirtyCount = 2;
 }
 
+// FAKE: ParamArchive::pushPrefix and popPrefix with plain reads, for CaptureParamTable::load in
+// scene_obj.cpp (docs/FAKES.md). Main has no copy of them; they are here to be inlined at the link only.
+void EnterParamPrefix(ParamArchive& archive, const char* name) {
+    if (fs::ArchiveProperties::Property* property = archive.m_Property) {
+        property->pushPrefix(name);
+    } else if (ParamTable* table = archive.m_Table) {
+        std::string& prefix = table->m_Prefix;
+        prefix.append(name);
+        prefix.append("/");
+    }
+}
+
+// FAKE: always_inline: it is over the link's inline threshold (docs/FAKES.md).
+__attribute__((always_inline)) void LeaveParamPrefix(ParamArchive& archive) {
+    if (fs::ArchiveProperties::Property* property = archive.m_Property) {
+        std::string& prefix = property->m_Prefix;
+        size_t pos = prefix.find_last_of("/", prefix.size() - 2);
+        if (pos != std::string::npos) {
+            prefix.erase(pos + 1);
+        }
+    } else if (ParamTable* table = archive.m_Table) {
+        std::string& prefix = table->m_Prefix;
+        size_t pos = prefix.find_last_of("/", prefix.size() - 2);
+        if (pos != std::string::npos) {
+            prefix.erase(pos + 1);
+        }
+    }
+}
+
 }  // namespace gfx

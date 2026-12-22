@@ -216,7 +216,7 @@ void JoyPad::read(u32* hold, f32 (*sticks)[4]) {
     }
 }
 
-static inline bool IsNpadConnected(nn::hid::NpadIdType id, u64* outButtons = nullptr) {
+static inline bool IsNpadConnected(const nn::hid::NpadIdType& id, u64* outButtons) {
     nn::hid::NpadStyleSet style = nn::hid::GetNpadStyleSet(id);
     if ((style & 2) != 0) {
         nn::hid::NpadHandheldState state = {};
@@ -242,6 +242,10 @@ static inline bool IsNpadConnected(nn::hid::NpadIdType id, u64* outButtons = nul
         return (state.attributes & nn::hid::NpadAttribute_IsConnected) != 0;
     }
     return false;
+}
+
+static inline bool IsNpadConnected(nn::hid::NpadIdType id) {
+    return IsNpadConnected(id, nullptr);
 }
 
 // 0x7100311e28
@@ -284,77 +288,85 @@ bool Manager::main() {
     std::memcpy(&m_Sticks, joyPad->m_Sticks, sizeof(joyPad->m_Sticks));
 
     bool no1Connected = IsNpadConnected(nn::hid::NpadId_No1);
-    u64 handheldButtons = 0;
-    bool handheldConnected = IsNpadConnected(nn::hid::NpadId_Handheld, &handheldButtons);
     bool handheldPressed = false;
-    if (sys::g_IsHandheld && no1Connected && handheldConnected) {
-        if (handheldButtons != 0) {
-            handheldPressed = true;
+    bool handheldConnected;
+    {
+        nn::hid::NpadIdType handheldId = nn::hid::NpadId_Handheld;
+        u64 handheldButtons;
+        handheldConnected = IsNpadConnected(handheldId, &handheldButtons);
+        const u8 useHandheld = sys::g_IsHandheld & no1Connected;
+        if (useHandheld == true && handheldConnected) {
+            if (handheldButtons != 0) {
+                handheldPressed = true;
+            }
+            handheldConnected = true;
         }
-        handheldConnected = true;
     }
 
     bool oneJoyCon = false;
-    nn::hid::NpadIdType no1Id = nn::hid::NpadId_No1;
-    if ((nn::hid::GetNpadStyleSet(no1Id) & 4) != 0) {
-        nn::hid::NpadJoyDualState state = {};
-        nn::hid::GetNpadState(&state, no1Id);
-        oneJoyCon = (state.attributes & nn::hid::NpadAttribute_IsLeftConnected)
-                        ? (state.attributes & nn::hid::NpadAttribute_IsRightConnected) == 0
-                        : (state.attributes & nn::hid::NpadAttribute_IsRightConnected) != 0;
+    {
+        nn::hid::NpadIdType no1Id = nn::hid::NpadId_No1;
+        if ((nn::hid::GetNpadStyleSet(no1Id) & 4) != 0) {
+            nn::hid::NpadJoyDualState state = {};
+            nn::hid::GetNpadState(&state, no1Id);
+            oneJoyCon = (state.attributes & nn::hid::NpadAttribute_IsLeftConnected) == 0
+                            ? (state.attributes & nn::hid::NpadAttribute_IsRightConnected) != 0
+                            : (state.attributes & nn::hid::NpadAttribute_IsRightConnected) == 0;
+        }
     }
 
     if (!m_DisconnectPending &&
         (m_No1Connected != no1Connected || m_HandheldConnected != handheldConnected ||
          handheldPressed || oneJoyCon)) {
-        if (m_ResumeCount == 2) {
-            if (nn::oe::GetOperationMode() != nn::oe::OperationMode_Handheld || !m_OperationMode) {
-                if (no1Connected || handheldConnected) {
-                    nn::os::SignalTimerEvent(&m_Timer);
-                    m_IsConsoleMode = false;
-                    m_DisconnectPending = false;
-                } else {
-                    nn::os::StartOneShotTimerEvent(&m_Timer, nn::TimeSpan::FromMilliSeconds(5000));
-                    m_IsConsoleMode = false;
-                    m_DisconnectPending = true;
-                }
-            }
+        if (m_ResumeCount == 0) {
+            nn::os::SignalTimerEvent(&m_Timer);
+            m_IsConsoleMode = false;
+            m_DisconnectPending = false;
         } else if (m_ResumeCount == 1) {
             if (!no1Connected && !handheldConnected) {
                 nn::os::SignalTimerEvent(&m_Timer);
                 m_IsConsoleMode = false;
                 m_DisconnectPending = false;
             }
-        } else if (m_ResumeCount == 0) {
-            nn::os::SignalTimerEvent(&m_Timer);
-            m_IsConsoleMode = false;
-            m_DisconnectPending = false;
+        } else if (m_ResumeCount == 2) {
+            if ((nn::oe::GetOperationMode() != nn::oe::OperationMode_Handheld && m_OperationMode) ||
+                (!no1Connected && !handheldConnected)) {
+                nn::os::StartOneShotTimerEvent(&m_Timer, nn::TimeSpan::FromMilliSeconds(5000));
+                m_IsConsoleMode = false;
+                m_DisconnectPending = true;
+            } else {
+                nn::os::SignalTimerEvent(&m_Timer);
+                m_IsConsoleMode = false;
+                m_DisconnectPending = false;
+            }
         }
     }
 
     bool showedSupport = false;
-    if (nn::os::TryWaitTimerEvent(&m_Timer)) {
-        if (m_IsConsoleMode) {
-            nn::os::StartOneShotTimerEvent(&m_Timer, nn::TimeSpan::FromMilliSeconds(5000));
-            m_IsConsoleMode = false;
-            m_DisconnectPending = true;
-        } else {
-            nn::hid::ControllerSupportArg arg;
-            arg.SetDefault();
-            arg.enableSingleMode = true;
-            showedSupport = true;
-            if (nn::hid::ShowControllerSupport(arg) != 0) {
-                nn::os::SignalTimerEvent(&m_Timer);
+    {
+        nn::hid::ControllerSupportArg arg;
+        if (nn::os::TryWaitTimerEvent(&m_Timer)) {
+            if (m_IsConsoleMode) {
+                nn::os::StartOneShotTimerEvent(&m_Timer, nn::TimeSpan::FromMilliSeconds(5000));
+                m_IsConsoleMode = false;
                 m_DisconnectPending = true;
-                showedSupport = false;
             } else {
-                m_DisconnectPending = false;
+                arg.SetDefault();
+                arg.enableSingleMode = true;
+                showedSupport = true;
+                if (nn::hid::ShowControllerSupport(arg) != 0) {
+                    nn::os::SignalTimerEvent(&m_Timer);
+                    m_DisconnectPending = true;
+                    showedSupport = false;
+                } else {
+                    m_DisconnectPending = false;
+                }
             }
+        } else if (m_DisconnectPending && (no1Connected || handheldConnected)) {
+            nn::os::StopTimerEvent(&m_Timer);
+            m_IsConsoleMode = false;
+            m_DisconnectPending = false;
         }
-    } else if (m_DisconnectPending && (no1Connected || handheldConnected)) {
-        nn::os::StopTimerEvent(&m_Timer);
-        m_IsConsoleMode = false;
-        m_DisconnectPending = false;
     }
 
     m_No1Connected = IsNpadConnected(nn::hid::NpadId_No1);

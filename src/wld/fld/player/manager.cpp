@@ -219,6 +219,14 @@ namespace state {
 
 namespace {
 
+// FAKE: an annotation on a bool (as u32) that ranks it above later loads in Reassociate; nothing
+// is emitted for it (as in state_manager.cpp).
+#if MATCHING
+#define FAKE_ORDER_FLAG(x) static_cast<bool>(__builtin_annotation(static_cast<u32>(x), "fake"))
+#else
+#define FAKE_ORDER_FLAG(x) (x)
+#endif
+
 // Player::setSlitEnterAnime (0x7100539044, the Player unit) as main inlines it here.
 // FAKE: always_inline (docs/FAKES.md): main inlines the call in Run::enter, Run::update and Walk::enter;
 // ThinLTO's cold call-site threshold (45, cost 100) keeps ours out of line. Walk::update still calls the
@@ -252,21 +260,9 @@ __attribute__((always_inline)) inline void SetSlitEnterAnime(Player* player) {
     player->changeAnime(anime, 0, 0.0f, false, false);
 }
 
-// Player::isYoshiRide as main has it where ThinLTO inlined it from style.cpp: the name is compared
-// by loads from the literal.
+// Player::isJabaraJumpData as main has it where ThinLTO inlined it from style.cpp: the name is
+// compared by loads from the literal.
 // FAKE: the opaque literal pointer stands for the cross-unit inlining (docs/FAKES.md).
-inline __attribute__((always_inline)) bool IsYoshiRideInlined(const Player* player) {
-    std::string_view name(player->m_Style->m_Name);
-    if (name.size() != 14) {
-        return false;
-    }
-    const char* yoshiRide = "MarioYoshiRide";
-    FAKE_VALUE(yoshiRide);
-    return std::memcmp(name.data(), yoshiRide, 14) == 0;
-}
-
-// Player::isJabaraJumpData and isJumpStandData as main has them inlined from style.cpp.
-// FAKE: the opaque literal pointers, as for IsYoshiRideInlined (docs/FAKES.md).
 inline __attribute__((always_inline)) bool IsJabaraJumpInlined(const Player* player) {
     std::string_view name(player->m_Jump.data->name);
     if (name.size() != 16) {
@@ -275,16 +271,6 @@ inline __attribute__((always_inline)) bool IsJabaraJumpInlined(const Player* pla
     const char* jabara = "mario_jabarajump";
     FAKE_VALUE(jabara);
     return std::memcmp(name.data(), jabara, 16) == 0;
-}
-
-inline __attribute__((always_inline)) bool IsJumpStandInlined(const Player* player) {
-    std::string_view name(player->m_Jump.data->name);
-    if (name.size() != 15) {
-        return false;
-    }
-    const char* stand = "mario_jumpstand";
-    FAKE_VALUE(stand);
-    return std::memcmp(name.data(), stand, 15) == 0;
 }
 
 // The walk's animation: in water in Bowser's stages, the weak Ototo, the slit mode's approach to
@@ -345,15 +331,21 @@ void Jump::enter(Player* player) {
 
     g_MoveWork.jumpPowerNow = g_MoveWork.jumpPower;
 
-    bool paperRelease = player->isAnime("紙解除");
+    bool paperRelease = false;
+    if (player->isAnime("紙解除")) {
+        // FAKE: empty asm (docs/FAKES.md): main sets the flag in a block of its own.
+        FAKE_BARRIER();
+        paperRelease = true;
+    }
 
+    // The other tests call the member: at this one the paper release flag would be threaded through it.
     if (IsJabaraJumpInlined(player)) {
         base::Model* model = player->m_ModelLoads.m_Model.get();
         model->disableSoundSignal(true, true);
         player->changeAnime("ジャンプ", 0, 0.0f, false, false);
         model->enableSoundSignal(true, true);
     } else if (!paperRelease) {
-        if (IsYoshiRideInlined(player) && pouch::g_PouchData->isSlowGo()) {
+        if (player->isYoshiRide() && pouch::g_PouchData->isSlowGo()) {
             player->changeAnime("乗せてふんばりノロノロ", 0, 0.0f, false, false);
         } else {
             player->changeAnime("ジャンプ", 0, 0.0f, false, false);
@@ -367,88 +359,87 @@ void Jump::enter(Player* player) {
 
     *reinterpret_cast<u32*>(player->m_Flags.get()) |= 1;
 
-    if (player->m_Pera->m_Type != chr::PERA_BACKGROUND) {
-        f32 stickX = (player->m_DisableMoveStickX | player->m_DisableMoveStickXSys) ? 0.0f : player->m_HitOffsetY;
-        f32 stickY = (player->m_DisableMoveStickY | player->m_DisableMoveStickYSys) ? 0.0f : player->m_HitOffsetZ;
-        u32 attr = player->m_AttributeFlags;
-        bool slide = ((attr >= 11 && (attr - 11) < 0x39 && ((0x100000000008001ull >> (attr - 11)) & 1) != 0) ||
-                      collision::dbg::g_DebugFlag.m_SlideAlways) &&
-                     !collision::dbg::g_DebugFlag.m_NoSlide;
+    if (player->m_Pera->m_Type != chr::PERA_ROLL) {
+        f32 stickX = player->isDisableMoveStickX() ? 0.0f : player->m_HitOffsetY;
+        f32 stickY = player->isDisableMoveStickY() ? 0.0f : player->m_HitOffsetZ;
+        // The slippery grounds, as in AirDown::postCollision.
+        u32 material = static_cast<u32>(player->m_HitFootMaterials[0]) - 11;
+        bool ice = material < 57 && ((0x100000000008001ull >> material) & 1) != 0;
+        collision::dbg::DebugFlag& flags = collision::dbg::g_DebugFlag;
+        bool slide = ice || flags.m_SlideAlways;
+        bool keep = slide && !flags.m_NoSlide;
         if (player->getStateManager()->getStickLevel(stickX, stickY) == 2) {
-            if (slide) {
+            if (!keep) {
+                player->getStateManager()->updateMoveSpeed();
+                f32 speed = player->getMoveSpeedMax();
+                player->m_MoveSpeed = speed;
+                math::Vec3 moveVec;
+                math::MoveDir(moveVec, speed, player->m_Dir);
+                player->setSlideVec(moveVec);
+            } else {
                 // On ice the jump keeps the slide: the run speed scaled by how far the facing
                 // turns from it.
                 f32 dir = player->m_Dir;
                 player->getStateManager()->updateMoveSpeed();
                 math::Vec3 dirVec;
                 math::MoveDir(dirVec, 1.0f, dir);
-                math::Vec3 prev = player->m_SlideVecPrev;
-                math::Vec3 along = dirVec;
-                if (prev.Dot(prev) != 0.0f) {
-                    prev.Normalize();
-                    along = prev;
+                math::Vec3 along = player->m_SlideVecPrev;
+                bool sliding = along.Normalize();
+                math::Vec3 facing = dirVec;
+                if (!sliding) {
+                    along = facing;
                 }
-                f32 speed = player->getRunSpeed() * (0.5f * dirVec.Dot(along) + 0.5f);
+                f32 rate = 0.5f * facing.Dot(along) + 0.5f;
+                f32 speed = player->getRunSpeed() * rate;
                 player->m_MoveSpeed = speed;
                 math::Vec3 moveVec;
                 math::MoveDir(moveVec, speed, player->m_Dir);
-                player->m_SlideVec = moveVec.XZ();
-                player->m_SlideVecPrev = moveVec.XZ();
-            } else {
-                player->getStateManager()->updateMoveSpeed();
-                f32 speed = player->getMoveSpeedMax();
-                player->m_MoveSpeed = speed;
-                math::Vec3 moveVec;
-                math::MoveDir(moveVec, speed, player->m_Dir);
-                player->m_SlideVec = moveVec.XZ();
-                player->m_SlideVecPrev = moveVec.XZ();
+                player->setSlideVec(moveVec);
             }
         }
-        player->m_NoLandSlide = slide;
+        player->m_NoLandSlide = keep;
     }
 
+    const chr::JumpData* data = player->m_Jump.data;
     g_MoveWork.waterBaseY = player->m_Position.get_y();
+    std::memcpy(&player->m_Jump.params, &data->params, sizeof(player->m_Jump.params));
     player->m_Jump.falling = false;
     player->m_Jump.started = false;
     player->m_Jump.step = 0.0f;
-    for (s32 i = 0; i < 4; i++) {
-        player->m_Jump.params[i] = player->m_Jump.data->params[i];
-    }
 
     f32* sys44 = reinterpret_cast<f32*>(reinterpret_cast<u8*>(player->m_SystemCtrl.get()) + 0x44);
     if (*sys44 != 0.0f) {
-        player->m_Jump.params[0] = (*sys44 * 30.0f) / 60.0f;
+        player->m_Jump.speed() = (*sys44 * 30.0f) / 60.0f;
         *sys44 = 0.0f;
     }
 
-    u8* hitObj = reinterpret_cast<u8*>(player->m_HitObj);
-    if (hitObj[0x12ce0] == 0 && hitObj[0x12ce1] == 0) {
-        player->m_SystemCtrl->pushSpeed = 0.0f;
-        if (hitObj[0x20] != 0) {
-            math::Vec3 v = *reinterpret_cast<const math::Vec3*>(hitObj + 0x60);
-            v.set_y(0.0f);
-            f32 len = v.Length();
-            if (len > 0.0f) {
-                f32 ang = math::CalcDir(v.get_x(), v.get_z());
-                player->m_SystemCtrl->pushDir = ang;
-                player->m_SystemCtrl->pushSpeed = len;
+    // FAKE: FAKE_ORDER_FLAG (the or as airborne | rising) and an even branch weight (the push stays in
+    // line). docs/FAKES.md.
+    if (__builtin_expect_with_probability(!(FAKE_ORDER_FLAG(player->m_HitObj->m_Airborne) | player->m_HitObj->m_Rising), 1, 0.5)) {
+        SystemCtrl* ctrl = player->m_SystemCtrl.get();
+        ctrl->pushSpeed = 0.0f;
+        if (player->m_HitObj->isResolved) {
+            // The push of the ground the player leaves.
+            math::Vec3 push = player->m_HitObj->pushes[0];
+            math::Vec3 flat(push.get_x(), push.get_y(), push.get_z());
+            flat.set_y(0.0f);
+            f32 speed = flat.Length();
+            if (speed > 0.0f) {
+                ctrl->pushDir = math::CalcDir(push.get_x(), push.get_z());
+                ctrl->pushSpeed = speed;
+                bool boost = false;
+                {
+                    std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
+                    if (tree) {
+                        CCollisionSceneWiiU* scene = tree->m_MeshData->m_Scene.get();
+                        CMeshWiiU* mesh = scene->GetMesh(player->m_HitObj->rideMesh);
+                        mobj::MobjHandle handle = mobj::GetHandle(mesh->m_Str.c_str(), mobj::MobjHandle());
+                        mobj::Mobj* mobj = handle.get();
+                        boost = mobj != nullptr && (mobj->m_AttributeFlags & 0x40000000u) != 0;
+                    }
+                }
+                ctrl->pushBoost = boost;
             }
-            // Also check mobj at hitObj + 0x24
-            // The push is boosted on a map object of attribute bit 30 (the tree is held while it
-            // is looked at).
-            std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
-            bool boost = false;
-            if (tree) {
-                s32 partId = *reinterpret_cast<const s32*>(reinterpret_cast<u8*>(player->m_HitObj) + 0x24);
-                CCollisionSceneWiiU* scene = tree->m_MeshData->m_Scene.get();
-                CMeshWiiU* mesh = (static_cast<u32>(partId) < scene->m_Model.m_MeshCount)
-                                      ? &scene->m_Model.m_Meshes[partId]
-                                      : scene->m_Model.m_ExtraMeshes[partId - scene->m_Model.m_MeshCount];
-                mobj::MobjHandle h = mobj::GetHandle(mesh->m_Name, mobj::MobjHandle());
-                mobj::Mobj* mobj = h.get();
-                boost = mobj != nullptr && (mobj->m_AttributeFlags & 0x40000000u) != 0;
-            }
-            player->m_SystemCtrl->pushBoost = static_cast<f32>(boost);
         }
     }
 
@@ -457,25 +448,24 @@ void Jump::enter(Player* player) {
             fld::item::SetupZeroPos();
     }
 
-    if (IsJumpStandInlined(player)) {
+    if (player->isJumpStandData()) {
         *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(player->m_SystemCtrl.get()) + 0x50) =
             fld::item::SetupZeroPos();
         player->m_MoveSpeed = 0.0f;
     }
 
-    hitObj[0x12ce0] = 1;
-    hitObj[0x20] = 0;
-    *reinterpret_cast<math::Vec3*>(hitObj + 0x60) = math::Vec3();
-    *reinterpret_cast<math::Vec3*>(hitObj + 0x70) = math::Vec3();
-    *reinterpret_cast<math::Vec3*>(hitObj + 0x80) = math::Vec3();
-    *reinterpret_cast<math::Vec3*>(hitObj + 0x90) = math::Vec3();
-    *reinterpret_cast<math::Vec3*>(hitObj + 0xa0) = math::Vec3();
-    *reinterpret_cast<u32*>(hitObj + 0xb0) = 0;
-    hitObj[0x12ce1] = 0;
+    chr::HitObj* hit = player->m_HitObj;
+    hit->m_Rising = true;
+    hit->isResolved = false;
+    hit->pushCount = 0;
+    for (math::Vec3& push : hit->pushes) {
+        push = math::Vec3();
+    }
+    player->m_HitObj->m_Airborne = false;
 
     player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP | 0x100;
 
-    if (player->m_Pera->m_Type != chr::PERA_DOT && !IsJabaraJumpInlined(player)) {
+    if (player->m_Pera->m_Type != chr::PERA_DOT && !player->isJabaraJumpData()) {
         player->updateHitShape();
     }
 
@@ -496,7 +486,7 @@ void Jump::enter(Player* player) {
                 player->playSE("SE_KPA_Jump_2D_Large2_Water", 1.0f, 0.0f);
                 break;
             }
-        } else if (std::string_view(pouch::g_PouchData->stageName.c_str()) == "kpa_30") {
+        } else if (std::string_view(pouch::g_PouchData->mapName.c_str()) == "kpa_03") {
             switch (player->getKoopa2DLevel()) {
             case 0:
                 player->playSE("SE_KPA_Jump_2D_Small_Seabed", 1.0f, 0.0f);
@@ -529,11 +519,10 @@ void Jump::enter(Player* player) {
         }
     } else if (pouch::g_PouchData->side == 2) {
         player->playSE("V_KPA_Jump", 1.0f, 0.0f);
-    } else if (player->m_Pera->m_Type == chr::PERA_BACKGROUND) {
+    } else if (player->m_Pera->m_Type == chr::PERA_ROLL) {
     } else if (player->m_Pera->m_Type == chr::PERA_DOT) {
         player->playSE("SE_MAR_DotMario_Jump", 1.0f, 0.0f);
-    } else if (!IsJabaraJumpInlined(player) &&
-               !IsYoshiRideInlined(player)) {
+    } else if (!player->isJabaraJumpData() && !player->isYoshiRide()) {
         player->playSE("V_MAR_Jump", 1.0f, 0.0f);
     }
 
@@ -553,7 +542,7 @@ void Jump::enter(Player* player) {
         return;
     }
 
-    if (IsYoshiRideInlined(player) && !IsJumpStandInlined(player)) {
+    if (player->isYoshiRide() && !player->isJumpStandData()) {
         player->m_StateManager->change(static_cast<PlayerStateId>(0x13));
     }
 }
@@ -1425,8 +1414,6 @@ Manager::~Manager() {
 // 0x7100521938
 Manager* Manager::create(cam::RoadData* road) {
     Manager* manager = new Manager(road);
-    // FAKE: see docs/FAKES.md (player Manager::create).
-    FAKE_VALUE(manager);
     g_Manager = manager;
     return manager;
 }
@@ -1637,38 +1624,6 @@ inline Manager::Manager(cam::RoadData* road)
     : chr::Manager(road),
       m_Param(nullptr),
       m_DebugInfo(),
-      unk_80(false),
-      unk_81(false),
-      m_HammerPeraMargin(0.0f),
-      unk_88(nullptr),
-      unk_90(false),
-      unk_94(0.0f),
-      unk_98(0.0f),
-      unk_a0(),
-      unk_b0(),
-      m_CorrectAngle(0.0f),
-      m_HammerTurnStep(0.0f),
-      m_HammerTurnLimit(0.0f),
-      unk_cc(0.0f),
-      unk_d0(0.0f),
-      unk_d4(0),
-      unk_d8(0.0f),
-      unk_dc(0.0f),
-      unk_e0(false),
-      unk_e4(0.0f),
-      unk_e8(0.0f),
-      unk_ec(0.0f),
-      unk_f0(0.0f),
-      unk_f4(0.0f),
-      unk_f8(0.0f),
-      unk_fc(false),
-      unk_100(0.0f),
-      unk_104(0.0f),
-      unk_108(0),
-      unk_10c(0.0f),
-      m_SleepMsec(0.0f),
-      unk_114(0),
-      unk_118(nullptr),
       m_EncountPos(math::Vec3::Zero()) {
     m_Pool.Initialize(1, 0x20);
     m_DebugInfo.unk_8 = 0;
@@ -1679,40 +1634,46 @@ inline Manager::Manager(cam::RoadData* road)
     m_DebugInfo.m_HammerSideClamp = true;
     m_DebugInfo.m_HammerFrontClamp = true;
     m_DebugInfo.m_HammerTurnFrame = 5.0f;
-    m_DebugInfo.m_HammerPrevStick = true;
-    m_DebugInfo.unk_1c = false;
+    m_DebugInfo.m_HammerPrevStick = false;
+    m_DebugInfo.unk_19 = false;
+    m_DebugInfo.unk_1a = false;
+    m_DebugInfo.unk_1b = true;
     m_DebugInfo.unk_1d = false;
+    m_DebugInfo.unk_1c = false;
     m_DebugInfo.unk_1e = false;
-    unk_80 = false;
-    unk_81 = false;
-    m_HammerPeraMargin = 40.0f;
-    unk_88 = nullptr;
-    unk_90 = true;
-    unk_94 = 4.0f;
-    unk_98 = 0.005f;
-    m_CorrectAngle = 20.0f;
-    m_HammerTurnStep = 20.0f;
-    m_HammerTurnLimit = 20.0f;
-    unk_cc = -1.0f;
-    unk_d0 = -1.0f;
-    unk_d4 = -1;
-    unk_d8 = -1.0f;
-    unk_dc = 6.0f;
-    unk_e0 = true;
-    unk_e4 = 4.0f;
-    unk_e8 = 6.0f;
-    unk_ec = 0.4f;
-    unk_f0 = 0.45f;
-    unk_f4 = 1.0f;
-    unk_f8 = 0.875f;
-    unk_fc = false;
-    unk_100 = 480.0f;
-    unk_104 = 300.0f;
-    unk_108 = 2;
-    unk_10c = 18.0f;
-    m_SleepMsec = 150000.0f;
-    unk_a0 = math::Vec3(0.0f, 0.0f, 0.0f);
-    unk_b0 = math::Vec3(0.0f, 0.0f, 0.0f);
+    m_DebugInfo.unk_20 = false;
+    m_DebugInfo.unk_21 = false;
+    m_DebugInfo.m_HammerPeraMargin = 40.0f;
+    m_DebugInfo.unk_28 = nullptr;
+    m_DebugInfo.unk_30 = true;
+    m_DebugInfo.unk_34 = 4.0f;
+    m_DebugInfo.unk_38 = 0.005f;
+    m_DebugInfo.unk_40 = math::Vec3(0.0f, 0.0f, 0.0f);
+    m_DebugInfo.unk_50 = 0.0f;
+    m_DebugInfo.unk_54 = 0.0f;
+    m_DebugInfo.unk_58 = 0.0f;
+    m_DebugInfo.unk_5c = 0.0f;
+    m_DebugInfo.m_CorrectAngleLimit = 20.0f;
+    m_DebugInfo.m_HammerTurnStep = 20.0f;
+    m_DebugInfo.m_HammerTurnLimit = 20.0f;
+    m_DebugInfo.unk_6c = -1.0f;
+    m_DebugInfo.unk_70 = -1.0f;
+    m_DebugInfo.unk_74 = -1;
+    m_DebugInfo.unk_78 = -1.0f;
+    m_DebugInfo.unk_7c = 6.0f;
+    m_DebugInfo.unk_80 = true;
+    m_DebugInfo.unk_84 = 4.0f;
+    m_DebugInfo.unk_88 = 6.0f;
+    m_DebugInfo.unk_8c = 0.4f;
+    m_DebugInfo.unk_90 = 0.45f;
+    m_DebugInfo.unk_94 = 1.0f;
+    m_DebugInfo.unk_98 = 0.875f;
+    m_DebugInfo.unk_9c = false;
+    m_DebugInfo.unk_a4 = 300.0f;
+    m_DebugInfo.unk_a0 = 480.0f;
+    m_DebugInfo.unk_a8 = 2;
+    m_DebugInfo.unk_ac = 18.0f;
+    m_DebugInfo.m_SleepMsec = 150000.0f;
 }
 
 namespace state {

@@ -25,6 +25,8 @@ extern __attribute__((visibility("hidden"))) res::ResHandle g_StageScript;
 namespace data {
 // The auto script module (0x7102573b68, defined in data.cpp).
 extern __attribute__((visibility("hidden"))) res::ResHandle g_AutoScript;
+// Stops the events of the auto script (name invented; main has it inlined in BattleWork::end).
+void StopAutoScript();
 }  // namespace data
 
 namespace unit {
@@ -243,65 +245,69 @@ public:
     bool nozzleWorkCheck(bool aftereffect, u32 kind);
 
     StageObject m_Objects[STAGE_OBJECT_MAX];
-    // Cleared with the fog count when the stage work is reset (meaning not traced).
-    u32 m_ResetWords[3];
-    // The fogs the stage's attacks made so far (against FOG_MAX_COUNT).
-    s32 m_FogCount;  // 0x200c
-    s32 m_NozzleDoneCount;
-    u8 pad_2014[0x2020 - 0x2014];
-    // The rotation every object of the B belongings (BTLBGSETBELONG_B to _BPE) takes, and what it
-    // was when StageWork::main last moved them.
-    math::Vec3 m_BRotation;      // 0x2020
-    math::Vec3 m_LastBRotation;  // 0x2030
-    // STAGE_FLAG_*
-    u32 m_Flags;
-    u8 pad_2044[0x2048 - 0x2044];
-    // The scripts the stage runs (STAGE_EVENT_MAX of them).
-    as::ContextHandle m_Events[STAGE_EVENT_MAX];
-    const StageAttackData* m_AttackData;
-    // The weapons of the falling objects.
-    const StageFallData* m_FallData;
-    // The weapons of the nozzles' attacks (the fog's attack uses the first), null when unset;
-    // they point into m_WeaponData.
-    const data::WEAPON* m_Weapons[2];
-    data::WEAPON m_WeaponData[2];
-    s32 m_NozzleDir[2];
-    // Set to 1 when a nozzle starts turning.
-    s32 m_NozzleTurn[2];
-    s32 m_NozzleType;
-    // The kind nozzleWorkCheck was last called with.
-    u32 m_NozzleWorkKind;
-    // The scripts turning the nozzles.
-    as::ContextHandle m_NozzleTurnEvent[STAGE_NOZZLE_MAX];
-    // Set once an attack turned the nozzles (StageWork::aftereffect).
-    bool m_NozzleTurnStarted;  // 0x26e0
-    // Set once nozzleWorkCheck started the nozzles' work event.
-    bool m_NozzleWorkStarted;
-    u8 pad_26e2[0x26e4 - 0x26e2];
-    // Added to the weights of the right nozzle's turn and work (cleared when its work is picked).
-    s32 m_NozzleBonusRate;  // 0x26e4
-    s32 m_FogType;
-    u8 pad_26ec[0x26f0 - 0x26ec];
-    // The script of the fog.
-    as::ContextHandle m_FogEvent;
-    s32 m_FogTurnCountP;
-    s32 m_FogTurnCountE;
-    // The script closing the wall.
-    as::ContextHandle m_CloseWallEvent;
-    // The script of the falling frame.
-    as::ContextHandle m_FallFrameEvent;
-    // The script of the falling objects.
-    as::ContextHandle m_ObjectFallEvent;
-    // Set while an enemy that can still move holds the wait natives of the falling objects
-    // (_object_fall_wait), the map objects' shake (_set_mobj_shake_wait), the fog
-    // (_fog_work_wait) and the nozzles (_nozzle_work_wait, _nozzle_turn_wait).
-    bool m_ObjectFallWaitsEnemy;  // 0x2758
-    bool m_MobjShakeWaitsEnemy;   // 0x2759
-    bool m_FogWaitsEnemy;         // 0x275a
-    bool m_NozzleWaitsEnemy;      // 0x275b
-    u8 pad_275c[0x2760 - 0x275c];
-    // The script moving the speakers' cones (StageWork::init).
-    as::ContextHandle m_SpeakerEvent;
+    // The state after the objects is a struct of its own at 0x2000: main addresses it off one
+    // stage + 0x2000 base where a function reaches two of its members at once (StageNozzleTurn).
+    struct {
+        // Cleared with the fog count when the stage work is reset (meaning not traced).
+        u32 m_ResetWords[3];
+        // The fogs the stage's attacks made so far (against FOG_MAX_COUNT).
+        s32 m_FogCount;  // 0x200c
+        s32 m_NozzleDoneCount;
+        u8 pad_2014[0x2020 - 0x2014];
+        // The rotation every object of the B belongings (BTLBGSETBELONG_B to _BPE) takes, and what it
+        // was when StageWork::main last moved them.
+        math::Vec3 m_BRotation;      // 0x2020
+        math::Vec3 m_LastBRotation;  // 0x2030
+        // STAGE_FLAG_*
+        u32 m_Flags;
+        u8 pad_2044[0x2048 - 0x2044];
+        // The scripts the stage runs (STAGE_EVENT_MAX of them).
+        as::ContextHandle m_Events[STAGE_EVENT_MAX];
+        const StageAttackData* m_AttackData;
+        // The weapons of the falling objects.
+        const StageFallData* m_FallData;
+        // The weapons of the nozzles' attacks (the fog's attack uses the first), null when unset;
+        // they point into m_WeaponData.
+        const data::WEAPON* m_Weapons[2];
+        data::WEAPON m_WeaponData[2];
+        s32 m_NozzleDir[2];
+        // Set to 1 when a nozzle starts turning.
+        s32 m_NozzleTurn[2];
+        s32 m_NozzleType;
+        // The kind nozzleWorkCheck was last called with.
+        u32 m_NozzleWorkKind;
+        // The scripts turning the nozzles.
+        as::ContextHandle m_NozzleTurnEvent[STAGE_NOZZLE_MAX];
+        // Set once an attack turned the nozzles (StageWork::aftereffect).
+        bool m_NozzleTurnStarted;  // 0x26e0
+        // Set once nozzleWorkCheck started the nozzles' work event.
+        bool m_NozzleWorkStarted;
+        u8 pad_26e2[0x26e4 - 0x26e2];
+        // Added to the weights of the right nozzle's turn and work (cleared when its work is picked).
+        s32 m_NozzleBonusRate;  // 0x26e4
+        s32 m_FogType;
+        u8 pad_26ec[0x26f0 - 0x26ec];
+        // The script of the fog.
+        as::ContextHandle m_FogEvent;
+        s32 m_FogTurnCountP;
+        s32 m_FogTurnCountE;
+        // The script closing the wall.
+        as::ContextHandle m_CloseWallEvent;
+        // The script of the falling frame.
+        as::ContextHandle m_FallFrameEvent;
+        // The script of the falling objects.
+        as::ContextHandle m_ObjectFallEvent;
+        // Set while an enemy that can still move holds the wait natives of the falling objects
+        // (_object_fall_wait), the map objects' shake (_set_mobj_shake_wait), the fog
+        // (_fog_work_wait) and the nozzles (_nozzle_work_wait, _nozzle_turn_wait).
+        bool m_ObjectFallWaitsEnemy;  // 0x2758
+        bool m_MobjShakeWaitsEnemy;   // 0x2759
+        bool m_FogWaitsEnemy;         // 0x275a
+        bool m_NozzleWaitsEnemy;      // 0x275b
+        u8 pad_275c[0x2760 - 0x275c];
+        // The script moving the speakers' cones (StageWork::init).
+        as::ContextHandle m_SpeakerEvent;
+    };
 };
 
 static_assert(offsetof(StageObjectFixData, m_BakeFades) == 0x70, "StageObjectFixData::m_BakeFades");

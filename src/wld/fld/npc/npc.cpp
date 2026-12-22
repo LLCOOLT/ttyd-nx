@@ -20,6 +20,7 @@
 #include "collision/hit/shape_obj_manager.h"
 #include "collision/object/obj_root.h"
 #include "collision/shape/shape.h"
+#include "fake.h"
 #include "wld/col/hammer_hit.h"
 #include "dbg/draw_manager.h"
 #include "gfx/cam/viewproj.h"
@@ -74,6 +75,11 @@ struct ShapeKindOf<SMesh> {
 };
 }  // namespace hit
 }  // namespace collision
+
+namespace as {
+// FAKE (docs/FAKES.md): ScriptHandle::get() out of line (src/as/handle/handle.cpp), for switchAll.
+Script* GetScriptAtLink(const ScriptHandle& handle);
+}  // namespace as
 
 namespace wld {
 namespace fld {
@@ -442,9 +448,15 @@ __attribute__((noinline)) static void SetScriptFunc(chr::ScriptFunc* func, as::s
                 res::ResHandle(fld::g_Manager->m_NpcDefaultScript.get()).getAs<res::ResScript>()->m_Script.get()));
 }
 
+// The view of an NPC until npc::SetViewParam: it sees nothing.
+static constexpr f32 VIEW_ANGLE_NONE = 0.0f;
+static constexpr f32 VIEW_DIST_NONE = 0.0f;
+
 // 0x7100401b68
 Npc::Npc(Manager* manager)
     : Chr(reinterpret_cast<chr::Owner*>(manager), nullptr),
+      m_PrevAnime(""),
+      m_PrevMotion(""),
       m_PrevDir(0.0f),
       m_StateLocked(false),
       m_TalkCanceled(false),
@@ -462,8 +474,10 @@ Npc::Npc(Manager* manager)
       m_PauseMainByTalkable(false),
       m_DeleteOnEscaped(true),
       m_DeleteOnDefeat(true),
+      m_UnusedF74(0),
       m_FreeFallDisabled(false),
       m_EncountAnimDisabled(false),
+      m_LowerCheckDisabled(false),
       m_EntryHitMap(false),
       m_Dead(false),
       m_InitActionRun(false),
@@ -476,12 +490,13 @@ Npc::Npc(Manager* manager)
       m_RangeAction(false),
       m_BlockDisabled(false),
       m_TalkStarted(false),
+      m_AnimeOnTalk(""),
+      m_DamageAnim(""),
+      m_RangeActionEnterFunc(""),
+      m_RangeActionLeaveFunc(""),
+      m_StumpSE(""),
       m_FloorOffset(0.0f),
-      m_ProwlPoints(),
-      m_ProwlType(0),
-      m_ProwlOrder(1),
-      m_ProwlStep(1),
-      m_ProwlOrderSet(false),
+      m_ProwlState(),
       m_ProwlInterval(1000.0f),
       m_TraceRecord(false),
       m_TraceProwlContinue(false),
@@ -490,10 +505,12 @@ Npc::Npc(Manager* manager)
       m_ReservedStateId(NPC_STATE_NUM),
       m_Parent(nullptr),
       m_IsChild(false),
-      // Main zeroes the dispos block (m_Data to the battle set's name, 0x291 bytes) with one
-      // memset in the members' order, before the battle set.
-      m_Data((std::memset(&m_Data, 0, 0x291), nullptr)),
-      m_BattleSetData(),
+      // The kind's data and the dispos block after it, up to the battle set's name.
+      m_Data((std::memset(&m_Data, 0, 0x290), nullptr)),
+      m_BattleSetId(""),
+      m_BattleSetData{.m_Name = {},
+                      .m_AudienceSetting = btl::BattleSetData::AudienceSetting(
+                          btl::BattleSetData::AudienceSetting::Empty())},
       m_BattleCoinBase(0),
       m_FirstStrikeLevel(100),
       m_ActionStopMode(0),
@@ -505,8 +522,12 @@ Npc::Npc(Manager* manager)
       m_WalkMoveSpeed(0.0f),
       m_ChaseMoveSpeed(0.0f),
       m_FallSpeed(0.0f),
+      m_Unused22cc(-1),
       m_ActionFlags(0),
+      m_Unused22d4(0x120fc3f),
+      m_MapCheckFlags(0),
       m_Gmap(nullptr),
+      m_Unused22e8(0),
       m_StateMachine(new NpcStateManager(this)),
       m_FindDisabled(false),
       m_FindPaused(false),
@@ -518,9 +539,14 @@ Npc::Npc(Manager* manager)
       m_UrouroMoving(false),
       m_GrassInfluence(false),
       m_ChaseWaitFrames(0),
-      m_View{0.0f, 0.0f, 0.0f, 0.0f, false},
+      // Named constants: clang empties a view given four 0.0f literals with one memset of its 20 bytes, main
+      // stores the members.
+      m_View{VIEW_ANGLE_NONE, VIEW_DIST_NONE, 0.0f, 0.0f, false},
       m_ProwlArea(),
-      m_TraceArea() {
+      m_TraceArea(),
+      m_Unused23b4(),
+      m_Unused23c4(false),
+      m_Unused23c5(false) {
     setWorkCount(16);
     m_AnimeOnTalk = "静止";
     m_ReactionCooldown = 0.0f;
@@ -596,8 +622,10 @@ void UpdateDistErase(Npc* npc) {
                            math::Vec3(npc->m_Position.get_x(), 0.0f, npc->m_Position.get_z())) < nearSq;
             }
         } else {
-            for (chr::Chr& c : fld::g_Manager->m_MobjManager->m_ChrList) {
-                if (std::strcmp(c.m_Name, parentName.c_str()) == 0) {
+            auto& list = fld::g_Manager->m_MobjManager->m_ChrList;
+            const char* name = parentName.c_str();
+            for (chr::Chr& c : list) {
+                if (std::strcmp(c.m_Name, name) == 0) {
                     if (mobj::Mobj* mobj = chr::DynamicCast<mobj::Mobj>(&c)) {
                         gfx::models::DefaultObj* parentObj = mobj->m_ModelLoads.m_Model->getObj();
                         if (parentObj->m_DisplayType == 1) {
@@ -740,6 +768,37 @@ void Npc::updateMove() {
     }
 }
 
+// Whether something of the kinds in `mask` lies between two points.
+static inline bool CheckMapLine(const math::Vec3& from, const math::Vec3& to, u64 mask) {
+    CollisionSegment segment;
+    segment.m_Start = from;
+    segment.m_End = to;
+    CollisionResult result;
+    return g_CollisionScene->checkSegment(&result, segment, nullptr, mask);
+}
+
+// Adds where the NPC is to its trace, unless it has hardly moved since the last point.
+static inline void RecordTracePoint(std::vector<math::Vec3>& points, const math::Vec3& position) {
+    bool isFirst = points.empty();
+    math::Vec3 pos = position;
+    if (isFirst) {
+        points.push_back(math::Vec3(pos));
+    } else if (math::Vec3Static::DistanceSquared(points.back(), pos) >= 1e-5f) {
+        points.push_back(math::Vec3(pos));
+    }
+}
+
+// The debug lines' colour (a plain copy of the SDK vector).
+static inline void SetDrawColor(const nn::util::Color4f& color) {
+    static_cast<nn::util::Vector4fType&>(dbg::g_DrawManager->m_Style->m_Color) =
+        reinterpret_cast<const nn::util::Vector4fType&>(color);
+}
+
+// How bright an area is drawn, from 0 to 2 by where the NPC stands (above 1 it goes back down).
+static inline f32 AreaBlink(const math::Vec3& pos) {
+    return static_cast<f32>(static_cast<s32>(fabsf(pos.get_x() + pos.get_y() + pos.get_z())) % 100) / 50.0f;
+}
+
 // 0x71004039ac
 void Npc::updateHit() {
     if (!m_UpdateEnabled) {
@@ -748,14 +807,16 @@ void Npc::updateHit() {
     s32 actionType = m_ActionWork.m_ActionType;
     u32 actionFlags = m_ActionFlags;
     bool free = fld::g_Manager->m_PlayerManager->find("mario")->isFree();
-    if ((m_HitCheckFlags & 4) != 0 && !m_ActionWork.m_Actions[ACTION_TYPE_TALK].m_FuncName.empty() && free &&
-        (actionFlags & 1) != 0 && actionType != ACTION_TYPE_REACTION) {
-        if (m_Access != nullptr) {
-            m_Access->state &= ~4;
+    bool hasTalk = !m_ActionWork.m_Actions[ACTION_TYPE_TALK].m_FuncName.empty();
+    chr::Access* access = m_Access;
+    if ((m_HitCheckFlags & 4) != 0 && hasTalk && free && (actionFlags & 1) != 0 &&
+        actionType != ACTION_TYPE_REACTION) {
+        if (access != nullptr) {
+            access->state &= ~4;
         }
     } else {
-        if (m_Access != nullptr) {
-            m_Access->state |= 4;
+        if (access != nullptr) {
+            access->state |= 4;
         }
     }
     if (m_CorrectOverlapPlayer) {
@@ -773,93 +834,84 @@ void Npc::updateHit() {
     if (m_ViewLineDisabled) {
         m_ViewLine = false;
     } else {
-        math::Vec3 p0 = m_Position + math::Vec3(0.0f, m_HitHeight * 0.75f, 0.0f);
-        math::Vec3 p1 = player->m_Position + math::Vec3(0.0f, player->m_HitHeight * 0.5f, 0.0f);
-        f32 dx = p0.get_x() - p1.get_x();
-        f32 dz = p0.get_z() - p1.get_z();
-        f32 distSq = dx * dx + dz * dz;
-        if (distSq != distSq) {
-            distSq = 0.0f;
-        }
-        if (distSq < m_View.dist * m_View.dist) {
-            CollisionResult result;
-            m_ViewLine =
-                g_CollisionScene->checkSegment(&result, CollisionSegment(p0, p1), nullptr, 0x0210b6c084318b15ULL);
+        math::Vec3 from = m_Position + math::Vec3(0.0f, m_HitHeight * 0.75f, 0.0f);
+        math::Vec3 to = player->m_Position + math::Vec3(0.0f, player->m_HitHeight * 0.5f, 0.0f);
+        f32 viewDistSq = m_View.dist * m_View.dist;
+        if (math::Vec3Static::XZ_DistanceSquared(from, to) < viewDistSq) {
+            m_ViewLine = CheckMapLine(from, to, 0x0210b6c084318b15ULL);
         } else {
             m_ViewLine = true;
         }
     }
     m_StateMachine->postCollision();
     if (m_TraceRecord && m_ActionScripts.isBusy()) {
-        math::Vec3 pos = m_Position;
-        if (m_TracePoints.empty()) {
-            m_TracePoints.push_back(pos);
-        } else {
-            math::Vec3 diff = m_TracePoints.back() - pos;
-            f32 distSq = diff.Dot(diff);
-            if (distSq != distSq) {
-                distSq = 0.0f;
-            }
-            if (distSq >= 1e-5f) {
-                m_TracePoints.push_back(pos);
-            }
-        }
+        RecordTracePoint(m_TracePoints, m_Position);
     }
     if (m_GrassInfluence && !m_IsEnemy && !isHidden()) {
+        auto* manager = gfx::g_Manager;
         f32 radius = m_HitWidth;
-        nn::util::Float3 pos = {m_Position.get_x(), m_Position.get_y(), m_Position.get_z()};
-        gfx::GrassDrawObj* grass = dynamic_cast<gfx::GrassDrawObj*>(gfx::g_Manager->m_Renderer->findObj("Grass"));
-        if (grass != nullptr) {
-            grass->addInfluencer(pos, radius * 0.5f, 1);
+        math::Vec3 pos;
+        gfx::CopyInfluencerPos(pos, m_Position);
+        auto* renderer = manager->m_GobjManager->m_Manager->m_Renderer;
+        if (gfx::GrassDrawObj* grass = renderer->find<gfx::GrassDrawObj>("Grass")) {
+            grass->addInfluencer(reinterpret_cast<const nn::util::Float3&>(pos), radius * 0.5f, 1);
         }
     }
     if (!m_DrawDebugArea) {
         return;
     }
-    math::Mtx43 mtx = math::Mtx43::Identity();
-    mtx.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(m_FirstDir), 0.0f));
-    mtx.set_axis_w(m_FirstPos);
+    {
+        math::Mtx43 mtx = math::Mtx43::Identity();
+        mtx.set_axis_w(m_FirstPos);
+        mtx.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(m_FirstDir), 0.0f));
+    }
     dbg::g_DrawManager->m_Style->m_Enabled = true;
     dbg::g_DrawManager->m_Style->m_Segments = 5;
-    dbg::g_DrawManager->m_Style->m_Color = reinterpret_cast<const math::Vec4&>(nn::util::Color4f::ConstantWhite);
+    SetDrawColor(nn::util::Color4f::ConstantWhite);
     if (m_Prowl != nullptr) {
+        math::Vec3 pos = m_Position;
         dbg::g_DrawManager->m_Style->m_Mode = 2;
-        f32 a = static_cast<f32>(
-                    static_cast<s32>(fabsf(m_Position.get_x() + m_Position.get_y() + m_Position.get_z())) % 100) /
-                50.0f;
-        DrawArea(0.0f, a > 1.0f ? 2.0f - a : a, 0.0f, m_ProwlArea);
-    }
-    dbg::g_DrawManager->m_Style->m_Mode = 1;
-    NpcView view = m_View;
-    DrawView(view, this, 1.0f, 1.0f, 1.0f);
-    if (m_Prowl != nullptr) {
-        dbg::g_DrawManager->m_Style->m_Mode = 2;
-        f32 a = static_cast<f32>(
-                    static_cast<s32>(fabsf(m_Position.get_x() + m_Position.get_y() + m_Position.get_z())) % 100) /
-                50.0f;
-        DrawArea(0.0f, 0.0f, a > 1.0f ? 2.0f - a : a, m_TraceArea);
+        f32 a = AreaBlink(pos);
+        DrawArea(0.0f, a > 1.0f ? 2.0f - a : a, 0.0f, NpcArea(m_ProwlArea));
+        dbg::g_DrawManager->m_Style->m_Mode = 1;
+        DrawView(NpcView(m_View), this, 1.0f, 1.0f, 0.0f);
+        if (m_Prowl != nullptr) {
+            math::Vec3 pos = m_Position;
+            // FAKE: keeps main's one vector load of the position (the mode is stored after the sum here).
+            FAKE_KEEP_VECTOR(pos._v);
+            f32 a = AreaBlink(pos);
+            dbg::g_DrawManager->m_Style->m_Mode = 2;
+            f32 blink = a > 1.0f ? 2.0f - a : a;
+            DrawArea(blink, 0.0f, blink, NpcArea(m_TraceArea));
+        }
     }
     dbg::g_DrawManager->m_Style->m_Mode = 1;
     player::g_Manager->find("mario");
-    dbg::g_DrawManager->m_Style->m_Color = reinterpret_cast<const math::Vec4&>(
-        m_ViewLine ? nn::util::Color4f::ConstantRed : nn::util::Color4f::ConstantBlue);
-    if (m_ProwlType == 1) {
+    SetDrawColor(m_ViewLine ? nn::util::Color4f::ConstantRed : nn::util::Color4f::ConstantBlue);
+    if (m_ProwlState.m_Type == 1) {
         dbg::g_DrawManager->m_Style->m_Enabled = false;
         dbg::g_DrawManager->m_Style->m_Segments = 10;
         dbg::g_DrawManager->m_Style->m_Reserved[0] = 1;
-        math::Vec3 prevScreen;
+        math::Vec3 prev = m_ProwlState.m_Points[0];
+        nn::util::Vector3f screen;
+        math::Vec3 point;
+        // The corners in turn, then back to the first one.
+        s32 index = 0;
         for (s32 i = 0; i < PROWL_POINT_MAX; i++) {
-            math::Vec3 screen;
-            m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(&screen, m_ProwlPoints[i]);
-            if (i == 0 || !(screen == prevScreen)) {
-                prevScreen = screen;
-                dbg::g_DrawManager->m_Style->m_Color = reinterpret_cast<const math::Vec4&>(
-                    (m_ProwlOrder == i) ? nn::util::Color4f::ConstantRed : nn::util::Color4f::ConstantGreen);
+            static_cast<nn::util::Vector3f&>(point) = m_ProwlState.m_Points[index];
+            m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(static_cast<math::Vec3*>(&screen), point);
+            if (!(prev == point)) {
+                SetDrawColor(m_ProwlState.m_Order == index ? nn::util::Color4f::ConstantRed
+                                                   : nn::util::Color4f::ConstantGreen);
+                prev = point;
+            }
+            if (++index >= PROWL_POINT_MAX) {
+                index = 0;
             }
         }
-        if (!(prevScreen == m_ProwlPoints[0])) {
-            dbg::g_DrawManager->m_Style->m_Color = reinterpret_cast<const math::Vec4&>(
-                (m_ProwlOrder == 0) ? nn::util::Color4f::ConstantRed : nn::util::Color4f::ConstantGreen);
+        static_cast<nn::util::Vector3f&>(point) = m_ProwlState.m_Points[index];
+        if (!(prev == point)) {
+            SetDrawColor(m_ProwlState.m_Order == index ? nn::util::Color4f::ConstantRed : nn::util::Color4f::ConstantGreen);
         }
     }
     if (!m_TracePoints.empty()) {
@@ -870,6 +922,80 @@ void Npc::updateHit() {
             static_cast<void>(p);
             static_cast<void>(math::Mtx43::Identity());
         }
+    }
+}
+
+// Points `scripts` at the `num` action functions of `owner` and forgets what ran (inlined in Npc::entry).
+static inline void SetupActionScripts(chr::ActionScripts* scripts, chr::Chr* owner, chr::ScriptFunc* funcs, u32 num) {
+    scripts->m_Owner.assign(owner);
+    scripts->m_Funcs = funcs;
+    scripts->m_Num = num;
+    scripts->m_Last = nullptr;
+    scripts->m_LastType = 0;
+    scripts->m_Stopped.reset();
+    scripts->m_Current.reset();
+    funcs[0].m_Context.reset();
+    funcs[0].m_Started = false;
+    for (u32 i = 1; i < scripts->m_Num; i++) {
+        scripts->m_Funcs[i].m_Context.reset();
+        scripts->m_Funcs[i].m_Started = false;
+    }
+    for (u32 i = 0; i < 16; i++) {
+        scripts->m_RunWords[i] = 0;
+    }
+}
+
+// Sets `func` to the map script's function `funcName`, if the placement names one. The handle is taken by value.
+static inline void SetDisposFunc(chr::ScriptFunc* func, const char* category, const char* funcName,
+                                 as::ScriptHandle script) {
+    func->set(category, funcName, script, true, true, nullptr);
+}
+
+// Sets the action functions the map script gives the npc (inlined in Npc::entry).
+static inline void SetDisposFuncs(Npc* npc) {
+    as::ScriptHandle script = npc->m_Gmap != nullptr
+                                  ? npc->m_Gmap->m_ScriptRes.getAs<res::ResScript>()->getScript()
+                                  : as::ScriptHandle();
+    SetDisposFunc(&npc->m_ActionWork.m_Actions[ACTION_TYPE_INIT], "npc_init",
+                  npc->m_DisposFuncInit, as::ScriptHandle(script.get()));
+    SetDisposFunc(&npc->m_ActionWork.m_Actions[ACTION_TYPE_MAIN], "npc_main",
+                  npc->m_DisposFuncMain, as::ScriptHandle(script.get()));
+    SetDisposFunc(&npc->m_ActionWork.m_Actions[ACTION_TYPE_ENTRY], "npc_entry",
+                  npc->m_DisposFuncEntry, as::ScriptHandle(script.get()));
+    SetDisposFunc(&npc->m_ActionWork.m_Actions[ACTION_TYPE_REACTION], "npc_action",
+                  npc->m_DisposFuncAction, as::ScriptHandle(script.get()));
+    SetDisposFunc(&npc->m_ActionWork.m_Actions[ACTION_TYPE_ESCAPED], "npc_escaped",
+                  npc->m_DisposFuncEscape, as::ScriptHandle(script.get()));
+    SetDisposFunc(&npc->m_ActionWork.m_Actions[ACTION_TYPE_EXIT], "npc_exit",
+                  npc->m_DisposFuncExit, as::ScriptHandle(script.get()));
+    SetDisposFunc(&npc->m_ActionWork.m_Actions[ACTION_TYPE_TALK], "npc_talk",
+                  npc->m_DisposFuncTalk, as::ScriptHandle(script.get()));
+    if (npc->m_DisposFuncTalk != nullptr) {
+        s32 type;
+        if (npc->m_Access == nullptr || (type = npc->m_Access->balloonType) == 0) {
+            type = 2;
+        }
+        npc->setAccessBalloonType(type, 0);
+    }
+}
+
+// The script function of `category`: "<prefix>::<category>", or the category alone (inlined in Npc::entry).
+static inline as::string GetActionFuncName(const char* prefix, const char* category) {
+    return prefix != nullptr ? as::string(as::string(prefix) + "::" + category) : as::string(category);
+}
+
+static inline void CallSetScriptFunc(chr::ScriptFunc* func, as::string& name, const char* funcName,
+                                     const char* defaultFuncName, as::ScriptHandle script) {
+    SetScriptFunc(func, name, funcName, defaultFuncName, script);
+}
+
+// Looks for the npc's own function of each action type in its script (inlined in Npc::entry).
+static inline void SetActionFuncs(Npc* npc) {
+    as::ScriptHandle script = npc->m_Script.getAs<res::ResScript>()->getScript();
+    for (s32 i = 0; i < ACTION_TYPE_COUNT; i++) {
+        as::string funcName = GetActionFuncName(npc->m_Data->scriptPrefix, s_ActionTypeNames[i].category);
+        CallSetScriptFunc(&npc->m_ActionWork.m_Actions[i], npc->m_ActionWork.m_ActionNames[i], funcName.c_str(),
+                          s_ActionTypeNames[i].suffix, as::ScriptHandle(script.get()));
     }
 }
 
@@ -900,13 +1026,12 @@ void Npc::entry(const EntryData* data) {
         }
     }
 
-    std::memcpy(&m_StateManager, dispos, sizeof(DisposNpc));
+    std::memcpy(&m_StateManager.m_EntryFlagPrefix, dispos, sizeof(DisposNpc));
     m_DisposStrings[0] = '\0';
     m_DisposStringPos = m_DisposStrings;
-    auto copyDisposStr = [this](const char* src, const char** dst) {
+    auto copyDisposStr = [this](const char* src) -> const char* {
         if (src == nullptr) {
-            *dst = nullptr;
-            return;
+            return nullptr;
         }
         char* start = m_DisposStringPos;
         char c = *src;
@@ -918,19 +1043,19 @@ void Npc::entry(const EntryData* data) {
             } while (c != '\0');
         }
         *m_DisposStringPos++ = '\0';
-        *dst = start;
+        return start;
     };
-    copyDisposStr(dispos->dataName, &m_StateManager.m_EntryFlagPrefix);
-    copyDisposStr(dispos->name, &m_StateManager.m_DisposName);
-    copyDisposStr(dispos->npcId, &m_Prowl);
-    copyDisposStr(dispos->btlSetId, &m_DisposBtlSetId);
-    copyDisposStr(dispos->funcInit, &m_DisposFuncInit);
-    copyDisposStr(dispos->funcEntry, &m_DisposFuncEntry);
-    copyDisposStr(dispos->funcMain, &m_DisposFuncMain);
-    copyDisposStr(dispos->funcTalk, &m_DisposFuncTalk);
-    copyDisposStr(dispos->funcAction, &m_DisposFuncAction);
-    copyDisposStr(dispos->funcExit, &m_DisposFuncExit);
-    copyDisposStr(dispos->funcEscape, &m_DisposFuncEscape);
+    m_StateManager.m_EntryFlagPrefix = copyDisposStr(dispos->dataName);
+    m_StateManager.m_DisposName = copyDisposStr(dispos->name);
+    m_Prowl = copyDisposStr(dispos->npcId);
+    m_DisposBtlSetId = copyDisposStr(dispos->btlSetId);
+    m_DisposFuncInit = copyDisposStr(dispos->funcInit);
+    m_DisposFuncEntry = copyDisposStr(dispos->funcEntry);
+    m_DisposFuncMain = copyDisposStr(dispos->funcMain);
+    m_DisposFuncTalk = copyDisposStr(dispos->funcTalk);
+    m_DisposFuncAction = copyDisposStr(dispos->funcAction);
+    m_DisposFuncExit = copyDisposStr(dispos->funcExit);
+    m_DisposFuncEscape = copyDisposStr(dispos->funcEscape);
 
     if (dispos->btlSetId != nullptr) {
         m_BattleSetId = dispos->btlSetId;
@@ -977,37 +1102,39 @@ void Npc::entry(const EntryData* data) {
     m_HitObject->setupShape(m_HitShape, this);
     refreshHitShape();
 
-    for (auto* part : m_HitShape->parts) {
-        if (part->shape != nullptr) {
-            part->shape->dirty = true;
+    {
+        chr::HitShape* hitShape = m_HitShape;
+        for (auto* part : hitShape->parts) {
+            part->setGroup(2);
         }
-        part->group = 2;
+        hitShape->group = 2;
     }
-    m_HitShape->group = 2;
 
     u32 mask = m_TraceHitOff ? 0x19463u : 0x11461u;
-    for (auto* part : m_HitShape->parts) {
-        if (part->shape != nullptr) {
-            part->shape->dirty = true;
+    {
+        chr::HitShape* hitShape = m_HitShape;
+        for (auto* part : hitShape->parts) {
+            part->setCollideMask(mask);
         }
-        part->collideMask = mask;
+        hitShape->collideMask = mask;
     }
-    m_HitShape->collideMask = mask;
 
     m_Weight = static_cast<f32>(modelData->m_Weight);
     m_HitCorrect = modelData->m_HitCorrect;
     f32 hitWidth = modelData->m_HitWidth;
     f32 hitHeight = modelData->m_HitHeight;
+    f32 hitDepth = modelData->m_HitDepth;
     m_HitHeight = hitHeight;
     m_HitWidth = hitWidth;
-    m_HitDepth = modelData->m_HitDepth;
+    m_HitDepth = hitDepth;
     refreshHitShape();
-    m_StatusFlags = (m_StatusFlags & ~0x2000u) | (hitWidth * hitHeight == 0.0f ? 0x2000u : 0u);
+    const bool noHit = hitWidth * hitHeight == 0.0f;
+    m_StatusFlags = (m_StatusFlags & ~0x2000u) | (noHit ? 0x2000u : 0u);
 
     m_HitOffsetPos = math::Vec3(modelData->m_HitOffset.x, modelData->m_HitOffset.y, modelData->m_HitOffset.z);
     m_HitShapeKind = modelData->m_HitObjType;
     m_HitObject = reinterpret_cast<chr::HitObject*>(
-        m_HitShapeKind != -1 ? g_Wld->m_ShapeObjManager->m_Ctrls[m_HitShapeKind]
+        m_HitShapeKind != -1 ? g_Wld->m_ShapeObjManager->m_Ctrls[static_cast<u32>(m_HitShapeKind)]
                              : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
     m_HitObject->setupShape(m_HitShape, this);
     refreshHitShape();
@@ -1017,7 +1144,10 @@ void Npc::entry(const EntryData* data) {
     m_RenderDepth = modelData->m_RenderDepth;
     refreshHitShape();
 
-    m_HitShape->name = std::string_view(data->name);
+    {
+        chr::HitShape* hitShape = m_HitShape;
+        hitShape->name = std::string_view(data->name);
+    }
 
     if (!modelData->m_HasAccess) {
         collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
@@ -1026,8 +1156,8 @@ void Npc::entry(const EntryData* data) {
         }
     } else {
         const chr::AccessShape* access = reinterpret_cast<const chr::AccessShape*>(&modelData->m_AccessType);
-        chr::AccessShape accessShape;
         if (static_cast<u8>(modelData->m_AccessType) == 0) {
+            chr::AccessShape accessShape;
             f32 size = m_HitWidth < m_HitDepth ? m_HitDepth : m_HitWidth;
             f32 r = size > 0.0f ? size + 1.5f : 0.0f;
             accessShape.size[0] = r;
@@ -1036,9 +1166,10 @@ void Npc::entry(const EntryData* data) {
             accessShape.offset[0] = m_HitOffsetPos.get_x();
             accessShape.offset[1] = m_HitOffsetPos.get_y();
             accessShape.offset[2] = m_HitOffsetPos.get_z();
-            access = &accessShape;
+            setupAccessShape(accessShape, false);
+        } else {
+            setupAccessShape(*access, false);
         }
-        setupAccessShape(*access, false);
     }
 
     if (modelData->m_HasHammerHit) {
@@ -1058,10 +1189,11 @@ void Npc::entry(const EntryData* data) {
             collision::hit::ShapeObj* hh =
                 reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("hammerhit");
             if (hh->m_Active) {
+                u32 mask = hh->m_CollideMask | 0x2000;
                 if (hh->m_Owner != nullptr) {
                     hh->m_Owner->m_Dirty = true;
                 }
-                hh->m_CollideMask |= 0x2000;
+                hh->m_CollideMask = mask;
             }
         }
     }
@@ -1070,8 +1202,9 @@ void Npc::entry(const EntryData* data) {
         m_DisposHidden = true;
     }
     if (m_GroundInfo == nullptr) {
-        m_GroundInfo = new chr::GroundInfo();
-        std::memset(m_GroundInfo, 0, sizeof(chr::GroundInfo));
+        chr::GroundInfo* groundInfo = new chr::GroundInfo();
+        std::memset(groundInfo, 0, sizeof(chr::GroundInfo));
+        m_GroundInfo = groundInfo;
     }
     if (m_HitObj != nullptr) {
         delete m_HitObj;
@@ -1085,13 +1218,13 @@ void Npc::entry(const EntryData* data) {
     } else {
         setPos(dispos->pos.x, dispos->pos.y, dispos->pos.z);
     }
-    f32 dir = data->forceDir ? data->dir : dispos->rot;
+    f32 dir = !data->forceDir ? dispos->rot : data->dir;
     m_Dir = dir;
     m_FirstDir = dir;
     m_FirstPos = math::Vec3(dispos->pos.x, dispos->pos.y, dispos->pos.z);
+    m_FirstDir = dispos->rot;
     m_SetPosPrev = m_SetPos;
     m_SetPos = m_Position;
-    m_FirstDir = dispos->rot;
     if (m_HitObj != nullptr) {
         m_HitObj->setPos(m_Position);
     }
@@ -1106,10 +1239,10 @@ void Npc::entry(const EntryData* data) {
     f32 sizeX = m_DisposProwlArea.size.x;
     f32 sizeZ = m_DisposProwlArea.size.z;
     m_ActionWork.m_AdditionalEntry = data->fromDispos;
-    m_Position = data->forcePos ? math::Vec3(data->pos.x, data->pos.y, data->pos.z)
-                                : math::Vec3(dispos->pos.x, dispos->pos.y, dispos->pos.z);
+    m_Position = math::Vec3(data->forcePos ? data->pos.x : dispos->pos.x, data->forcePos ? data->pos.y : dispos->pos.y,
+                            data->forcePos ? data->pos.z : dispos->pos.z);
     m_Rot = math::Vec3(0.0f, data->forceDir ? data->dir : dispos->rot, 0.0f);
-    s32 prowlStep = m_ProwlStep;
+    s32 prowlStep = m_ProwlState.m_Step;
 
     m_WalkMoveSpeed = m_Data->walkSpeed > 0.0f ? m_Data->walkSpeed : 0.065f;
     m_ChaseMoveSpeed = m_Data->chaseSpeed > 0.0f ? m_Data->chaseSpeed : 0.2f;
@@ -1118,20 +1251,20 @@ void Npc::entry(const EntryData* data) {
     m_View.top = *(m_DisposViewTop != 0.0f ? &m_DisposViewTop : &m_Data->viewTop);
     m_View.bottom = *(m_DisposViewBottom != 0.0f ? &m_DisposViewBottom : &m_Data->viewBottom);
 
+    m_ProwlState.m_Type = m_DisposProwlType;
     m_TraceArea.center.x = m_DisposTraceArea.center.x;
     m_TraceArea.center.y = m_DisposTraceArea.center.y;
-    m_ProwlType = m_DisposProwlType;
+    m_TraceArea.center.z = m_DisposTraceArea.center.z;
+    m_TraceArea.size.x = m_DisposTraceArea.size.x;
+    m_TraceArea.size.y = m_DisposTraceArea.size.y;
+    m_TraceArea.size.z = m_DisposTraceArea.size.z;
+    m_TraceArea.rot = m_DisposTraceArea.rot;
     m_ProwlArea.center.x = centerX;
     m_ProwlArea.center.y = centerY;
     m_ProwlArea.center.z = centerZ;
     m_ProwlArea.size.x = sizeX;
-    m_ProwlArea.size.z = sizeZ;
-    m_TraceArea.center.z = m_DisposTraceArea.center.z;
-    m_TraceArea.size.x = m_DisposTraceArea.size.x;
-    m_TraceArea.size.z = m_DisposTraceArea.size.z;
-    m_TraceArea.size.y = m_DisposTraceArea.size.y;
     m_ProwlArea.size.y = m_DisposProwlArea.size.y;
-    m_TraceArea.rot = m_DisposTraceArea.rot;
+    m_ProwlArea.size.z = sizeZ;
     m_ProwlArea.rot = m_DisposProwlArea.rot;
 
     {
@@ -1139,13 +1272,11 @@ void Npc::entry(const EntryData* data) {
         rot.SetRotate(math::Vec3(
             0.0f, static_cast<f32>(prowlStep) * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180),
             0.0f));
-        math::Vec3 right = rot.TransformNormal(math::Vec3(sizeX, 0.0f, 0.0f));
-        math::Vec3 left = rot.TransformNormal(math::Vec3(-sizeX, 0.0f, 0.0f));
         math::Vec3 center(centerX, centerY, centerZ);
-        m_ProwlPoints[0] = center + (left - rot.get_axis_z() * sizeZ);
-        m_ProwlPoints[1] = center + (right - rot.get_axis_z() * sizeZ);
-        m_ProwlPoints[2] = center + (right + rot.get_axis_z() * sizeZ);
-        m_ProwlPoints[3] = center + (left + rot.get_axis_z() * sizeZ);
+        m_ProwlState.m_Points[0] = center + rot.TransformNormal(math::Vec3(-sizeX, 0.0f, -sizeZ));
+        m_ProwlState.m_Points[1] = center + rot.TransformNormal(math::Vec3(sizeX, 0.0f, -sizeZ));
+        m_ProwlState.m_Points[2] = center + rot.TransformNormal(math::Vec3(sizeX, 0.0f, sizeZ));
+        m_ProwlState.m_Points[3] = center + rot.TransformNormal(math::Vec3(-sizeX, 0.0f, sizeZ));
     }
 
     m_ViewLineDisabled = dispos->viewLineDisabled;
@@ -1190,9 +1321,10 @@ void Npc::entry(const EntryData* data) {
         m_StumpSE = m_Data->stampSE;
     }
     m_Gmap = static_cast<gmap::Gmap*>(data->script);
+    bool enemy = dispos->enemy;
     m_DeleteOnEscaped = true;
     m_UnkCAC = false;
-    m_IsEnemy = dispos->enemy;
+    m_IsEnemy = enemy;
     if ((dispos->mapCheck & MAP_CHECK_LOWER) != 0) {
         m_MapCheckFlags |= MAP_CHECK_LOWER;
     } else if (dispos->enemy) {
@@ -1219,8 +1351,8 @@ void Npc::entry(const EntryData* data) {
         }
     } else {
         m_ReactionFlags |= 0x26008000;
-        m_ActionStopMode = 8;
         m_HitCheckFlags |= 0x205;
+        m_ActionStopMode = 8;
         m_ActionFlags |= 1;
     }
     m_SystemFlag = 0x10;
@@ -1228,20 +1360,25 @@ void Npc::entry(const EntryData* data) {
     m_BattleParam54 = m_Data->battleParam54;
     m_Floating = m_Data->floating;
 
-    if (m_Data->texture != nullptr && static_cast<u32>(m_Direction.m_PeraType - 1) <= 3) {
-        m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(modelData), true, m_Data->texture, false,
-                           chr::ModelFilter());
+    if (m_Data->texture != nullptr) {
+        if (static_cast<u32>(m_Direction.m_PeraType - 1) <= 3) {
+            m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(modelData), true, m_Data->texture, false,
+                               chr::ModelFilter());
+        } else {
+            m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(modelData), true, nullptr, false,
+                               chr::ModelFilter());
+        }
     } else {
         m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(modelData), true, nullptr, false,
                            chr::ModelFilter());
     }
 
-    bool noLight = (modelData->m_Files->m_Kind == 0);
-    m_ModelLoads.m_ModelKind = noLight ? 1 : 0;
+    s32 noLight = modelData->m_Files->m_Kind == 0 ? 1 : 0;
     std::string objName(m_Name);
     if (m_Prowl != nullptr && std::strcmp(m_StateManager.m_DisposName, objName.c_str()) != 0) {
         objName = std::string(m_StateManager.m_DisposName);
     }
+    m_ModelLoads.m_ModelKind = noLight;
     const char* objNameStr = objName.c_str();
     m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), objNameStr, noLight);
 
@@ -1249,10 +1386,8 @@ void Npc::entry(const EntryData* data) {
         m_ModelLoads.m_Model->getObj()->replaceTexture("Main_Albedo", m_Data->texture);
     }
 
-    if (modelData->m_Files->m_Kind == 1) {
-        m_Direction.setPeraType(chr::PeraType_3D);
-    } else if (modelData->m_Files->m_Kind == 0) {
-        if (__builtin_expect(m_Data->fixPera, 1)) {  // FAKE: merges setPeraType(1) with setPeraType(5) and sinks !fixPera
+    if (modelData->m_Files->m_Kind == 0) {
+        if (m_Data->fixPera) {
             m_Direction.setPeraType(chr::PeraType_Normal);
         } else {
             if (m_ModelLoads.m_ModelKind == 1 && m_ModelLoads.hasBackModel()) {
@@ -1263,6 +1398,8 @@ void Npc::entry(const EntryData* data) {
             m_Direction.m_CheckFront = m_ModelLoads.hasBackModel();
             m_Direction.m_FrontOnly = m_ModelLoads.hasNoBackModel();
         }
+    } else if (modelData->m_Files->m_Kind == 1) {
+        m_Direction.setPeraType(chr::PeraType_3D);
     }
 
     {
@@ -1272,68 +1409,19 @@ void Npc::entry(const EntryData* data) {
             std::strcpy(scriptPath, "contents:/script/wld/fld/npc/npc_default.bin");
         }
         m_Script = res::g_ResManager->loadNow<res::ResScript>(scriptPath);
+
+        SetActionFuncs(this);
     }
 
-    as::ScriptHandle npcScript = m_Script.getAs<res::ResScript>()->getScript();
-    for (s32 i = 0; i < ACTION_TYPE_COUNT; i++) {
-        const char* category = s_ActionTypeNames[i].category;
-        as::string funcName =
-            m_Data->scriptPrefix != nullptr
-                ? as::string(as::string(m_Data->scriptPrefix) + "::" + category)
-                : as::string(category);
-        SetScriptFunc(&m_ActionWork.m_Actions[i], m_ActionWork.m_ActionNames[i], funcName.c_str(),
-                      s_ActionTypeNames[i].suffix, as::ScriptHandle(npcScript.get()));
-    }
+    SetupActionScripts(&m_ActionScripts, this, m_ActionWork.m_Actions, ACTION_TYPE_COUNT);
+    SetDisposFuncs(this);
 
-    m_ActionScripts.m_Owner = chr::ChrHandle(this);
-    m_ActionScripts.m_Funcs = m_ActionWork.m_Actions;
-    m_ActionScripts.m_Num = ACTION_TYPE_COUNT;
-    m_ActionScripts.m_Last = nullptr;
-    m_ActionScripts.m_LastType = 0;
-    m_ActionScripts.m_Stopped = as::ContextHandle();
-    m_ActionScripts.m_Current = as::ContextHandle();
-    m_ActionWork.m_Actions[ACTION_TYPE_INIT].m_Context = as::ContextHandle();
-    m_ActionWork.m_Actions[ACTION_TYPE_INIT].m_Started = false;
-    m_ActionWork.m_Actions[ACTION_TYPE_MAIN].m_Context = as::ContextHandle();
-    m_ActionWork.m_Actions[ACTION_TYPE_MAIN].m_Started = false;
-    for (u32 i = 2; i < m_ActionScripts.m_Num; i++) {
-        m_ActionScripts.m_Funcs[i].m_Context = as::ContextHandle();
-        m_ActionScripts.m_Funcs[i].m_Started = false;
-    }
-    for (u32 i = 0; i < 16; i++) {
-        m_ActionScripts.m_RunWords[i] = 0;
-    }
-
-    as::ScriptHandle gmapScript = m_Gmap != nullptr
-                                     ? m_Gmap->m_ScriptRes.getAs<res::ResScript>()->getScript()
-                                     : as::ScriptHandle();
-    {
-        as::ScriptHandle sInit(gmapScript.get());
-        m_ActionWork.m_Actions[ACTION_TYPE_INIT].set("npc_init", m_DisposFuncInit, sInit, true, true, nullptr);
-        as::ScriptHandle sMain(gmapScript.get());
-        m_ActionWork.m_Actions[ACTION_TYPE_MAIN].set("npc_main", m_DisposFuncMain, sMain, true, true, nullptr);
-        as::ScriptHandle sEntry(gmapScript.get());
-        m_ActionWork.m_Actions[ACTION_TYPE_ENTRY].set("npc_entry", m_DisposFuncEntry, sEntry, true, true, nullptr);
-        as::ScriptHandle sAction(gmapScript.get());
-        m_ActionWork.m_Actions[ACTION_TYPE_REACTION].set("npc_action", m_DisposFuncAction, sAction, true, true, nullptr);
-        as::ScriptHandle sEscaped(gmapScript.get());
-        m_ActionWork.m_Actions[ACTION_TYPE_ESCAPED].set("npc_escaped", m_DisposFuncEscape, sEscaped, true, true, nullptr);
-        as::ScriptHandle sExit(gmapScript.get());
-        m_ActionWork.m_Actions[ACTION_TYPE_EXIT].set("npc_exit", m_DisposFuncExit, sExit, true, true, nullptr);
-        as::ScriptHandle sTalk(gmapScript.get());
-        m_ActionWork.m_Actions[ACTION_TYPE_TALK].set("npc_talk", m_DisposFuncTalk, sTalk, true, true, nullptr);
-    }
-
-    if (m_DisposFuncTalk != nullptr) {
-        s32 type = (m_Access != nullptr && m_Access->balloonType != 0) ? m_Access->balloonType : 2;
-        setAccessBalloonType(type, 0);
-    }
     if (data->defeated) {
-        Npc* self = this;
-        // FAKE: keeps `this + 0x1100` (`m_StateManager`) from being CSEd with line 906 and spilled across
-        // 427 lines into `sp+0x08`, matching main's local `add x0, x28, #0x1100` at `+0x20f8` (docs/FAKES.md).
-        FAKE_VALUE(self);
-        self->m_StateManager.setDefeat(true);
+        // FAKE: a hidden offset keeps the entry record's address from being shared with the copy at the
+        // top, which would hold it in a stack slot across the function (docs/FAKES.md).
+        size_t entryOffset = offsetof(Npc, m_StateManager);
+        FAKE_VALUE(entryOffset);
+        reinterpret_cast<NpcEntry*>(reinterpret_cast<u8*>(this) + entryOffset)->setDefeat(true);
     }
     changeState(NPC_STATE_DISPOS_PREPARE, true);
     if (dispos->invisible || data->forceInvisible || data->defeated) {
@@ -1354,12 +1442,18 @@ void Npc::entry(const EntryData* data) {
             }
         }
         std::uniform_int_distribution<s32> dist(0, static_cast<s32>(endFrame) / 2);
-        s32 frame = dist(math::g_RandomEngine);
-        m_ModelLoads.m_Model->setAnimeFrame(static_cast<f32>(frame), 0);
+        f32 frame = static_cast<f32>(dist(math::g_RandomEngine));
+        m_ModelLoads.m_Model->setAnimeFrame(frame, 0);
     }
 
-    for (s32 i = 0; i < static_cast<s32>(m_ModelLoads.m_Model.get()->m_Objs.size()); i++) {
-        m_ModelLoads.m_Model.get()->m_CurrentObj = i;
+    base::Model* model;
+    for (s32 i = 0;; i++) {
+        s32 count = static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size());
+        model = static_cast<base::Model*>(m_ModelLoads.m_Model.HandleBase::get());
+        if (i >= count) {
+            break;
+        }
+        model->m_CurrentObj = i;
         base::ModelUnit* unit = m_ModelLoads.m_Model->m_Objs.empty()
                                     ? nullptr
                                     : m_ModelLoads.m_Model->m_Objs[m_ModelLoads.m_Model->m_CurrentObj];
@@ -1367,11 +1461,16 @@ void Npc::entry(const EntryData* data) {
             unit->obj->m_CastOmniShadow = true;
         }
     }
-    m_ModelLoads.m_Model.get()->m_CurrentObj = 0;
+    model->m_CurrentObj = 0;
 
     if (static_cast<u32>(m_Direction.m_PeraType - 1) <= 3) {
-        for (s32 i = 0; i < static_cast<s32>(m_ModelLoads.m_Model.get()->m_Objs.size()); i++) {
-            m_ModelLoads.m_Model.get()->m_CurrentObj = i;
+        for (s32 i = 0;; i++) {
+            s32 count = static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size());
+            model = static_cast<base::Model*>(m_ModelLoads.m_Model.HandleBase::get());
+            if (i >= count) {
+                break;
+            }
+            model->m_CurrentObj = i;
             base::ModelUnit* unit = m_ModelLoads.m_Model->m_Objs.empty()
                                         ? nullptr
                                         : m_ModelLoads.m_Model->m_Objs[m_ModelLoads.m_Model->m_CurrentObj];
@@ -1392,10 +1491,9 @@ void Npc::entry(const EntryData* data) {
                 pera2->enablePeraShadow(false);
             }
         }
-        m_ModelLoads.m_Model.get()->m_CurrentObj = 0;
+        model->m_CurrentObj = 0;
+        chr::SetupAfterReflection(this, "npc", 3, 0x80, 10);
     }
-
-    chr::SetupAfterReflection(this, "npc", 3, 0x80, 10);
 
     if (m_UseCameraFade) {
         m_ModelLoads.m_Model->getCurrentObj()->getComponent<gfx::ModelFadeComponent>();
@@ -1538,6 +1636,35 @@ __attribute__((noinline)) void Npc::setBattleSetIdDirect(std::string battleSetId
 }
 
 // 0x71004079f8
+namespace {
+
+inline const btl::data::BtlUnitItemList* FindUnitItemList(const char* name) {
+    if (name == nullptr || btl::data::g_UnitItemListTable.m_Sorted == nullptr) {
+        return nullptr;
+    }
+    auto* found = btl::data::g_UnitItemListTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0));
+    return found != nullptr ? (*found)->m_Data : nullptr;
+}
+
+inline const btl::data::UNITFIXDATA* FindUnitFixData(const char* name) {
+    return (*btl::data::g_UnitFixDataTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0)))->m_Data;
+}
+
+inline const btl::data::UNITDATA* FindUnitData(const char* name) {
+    return (*btl::data::g_UnitDataTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0)))->m_Data;
+}
+
+// Draws one entry of an item table by weight.
+inline const char* PickUnitItem(const btl::data::BtlUnitItemList* entry, s32 totalWeight) {
+    s32 roll = Irand(totalWeight);
+    while ((roll -= entry->weight) >= 0) {
+        entry++;
+    }
+    return entry->itemName;
+}
+
+}  // namespace
+
 void Npc::setBattleGroup(const btl::data::BattleGroupData* group) {
     m_BattleSetData.clear();
     if (group == nullptr || group->name == nullptr) {
@@ -1564,22 +1691,15 @@ void Npc::setBattleGroup(const btl::data::BattleGroupData* group) {
         for (s32 i = 0; i < 14; i++) {
             s32 minVal = setup->ranges[i][0];
             s32 maxVal = setup->ranges[i][1];
-            s32 range = (maxVal - minVal) + 1;
-            s8 offset = 0;
-            if (range != 0) {
-                s32 absRange = range < 0 ? -range : range;
-                std::uniform_int_distribution<s32> dist(0, absRange - 1);
-                offset = static_cast<s8>(dist(math::g_RandomEngine));
-            }
-            kindNums[i] = static_cast<s8>(offset + static_cast<s8>(minVal));
+            kindNums[i] = static_cast<s8>(minVal + Irand(maxVal - minVal + 1));
         }
     }
     m_BattleSetData.m_Flags = group->flags;
-    m_BattleSetData.m_SetItem0 = "";
-    m_BattleSetData.m_SetItem1 = "";
+    m_BattleSetData.m_SetItem0 = group->setItem;
+    m_BattleSetData.m_SetItem1 = "ITEM_NULL";
     m_BattleSetData.m_SetWork = 0;
-    m_BattleSetData.m_Group = reinterpret_cast<const btl::BattleSetGroup*>(group);
     m_BattleSetData.m_Bgm = group->bgm;
+    m_BattleSetData.m_Group = reinterpret_cast<const btl::BattleSetGroup*>(group);
     m_BattleSetData.m_BgSetAttack =
         reinterpret_cast<const btl::BgSetAttackData*>(btl::data::GetBattleStageData(group->stageName));
 
@@ -1589,128 +1709,79 @@ void Npc::setBattleGroup(const btl::data::BattleGroupData* group) {
         m_BattleCoinBase = 0;
         return;
     }
-
-    s32 unitNum = storedGroup->unitNum;
-    const btl::data::BattleGroupData::Unit* units = storedGroup->units;
-    std::vector<const btl::data::BattleGroupData::Unit*> shuffledUnits(unitNum);
-    std::vector<s32> indices;
-    indices.resize(unitNum);
-    for (s32 i = 0; i < unitNum; i++) {
-        shuffledUnits[i] = &units[i];
-        indices[i] = i;
-    }
-    s32 absUnitNum = unitNum < 0 ? -unitNum : unitNum;
-    for (s32 i = 0; i < 100; i++) {
-        s32 a = 0;
-        s32 b = 0;
-        if (unitNum != 0) {
-            std::uniform_int_distribution<s32> dist(0, absUnitNum - 1);
-            a = dist(math::g_RandomEngine);
-            b = dist(math::g_RandomEngine);
+    {
+        // Gives the units their items in a random order.
+        s32 unitNum = storedGroup->unitNum;
+        const btl::data::BattleGroupData::Unit* units = storedGroup->units;
+        std::vector<const btl::data::BattleGroupData::Unit*> shuffledUnits;
+        std::vector<s32> indices;
+        shuffledUnits.resize(unitNum);
+        indices.resize(unitNum);
+        for (s32 i = 0; i < unitNum; i++, units++) {
+            shuffledUnits[i] = units;
+            indices[i] = i;
         }
-        std::swap(shuffledUnits[a], shuffledUnits[b]);
-        std::swap(indices[a], indices[b]);
-    }
+        for (s32 i = 0; i < 100; i++) {
+            s32 a = Irand(unitNum);
+            s32 b = Irand(unitNum);
+            const btl::data::BattleGroupData::Unit* unit = shuffledUnits[a];
+            shuffledUnits[a] = shuffledUnits[b];
+            shuffledUnits[b] = unit;
+            s32 index = indices[a];
+            indices[a] = indices[b];
+            indices[b] = index;
+        }
 
-    s32 consecutiveItems = 0;
-    for (s32 i = 0; i < unitNum; i++) {
-        const btl::data::BattleGroupData::Unit* unit = shuffledUnits[i];
-        const char* itemTableName = unit->itemTable;
-        if (itemTableName != nullptr && btl::data::g_UnitItemListTable.m_Sorted != nullptr) {
-            u32 hash = snd::fnd::CalcCrc32(itemTableName, 0);
-            auto* found = snd::fnd::StringFind<btl::data::BtlUnitItemList>::Search(
-                btl::data::g_UnitItemListTable.m_Sorted, btl::data::g_UnitItemListTable.m_Count, hash,
-                itemTableName, 0);
-            if (found != nullptr && (*found)->m_Data != nullptr) {
-                const btl::data::BtlUnitItemList* itemList = (*found)->m_Data;
-                s32 totalWeight = 0;
-                for (const btl::data::BtlUnitItemList* entry = itemList;
-                     entry->weight > 0 || entry->itemName != nullptr; entry++) {
-                    totalWeight += entry->weight;
+        s32 consecutiveItems = 0;
+        for (s32 i = 0; i < unitNum; i++) {
+            const btl::data::BattleGroupData::Unit* unit = shuffledUnits[i];
+            const btl::data::BtlUnitItemList* itemList = FindUnitItemList(unit->itemTable);
+            if (itemList == nullptr) {
+                continue;
+            }
+            s32 totalWeight = 0;
+            for (const btl::data::BtlUnitItemList* entry = itemList;
+                 entry->weight > 0 || entry->itemName != nullptr; entry++) {
+                totalWeight += entry->weight;
+            }
+            if (totalWeight <= 0) {
+                continue;
+            }
+            const char* itemName;
+            if (consecutiveItems <= 0) {
+                itemName = PickUnitItem(itemList, totalWeight);
+                if (std::strcmp(itemName, "ITEM_NULL") == 0) {
+                    consecutiveItems = 0;
+                    goto drawn;
                 }
-                if (totalWeight > 0) {
-                    std::uniform_int_distribution<s32> dist(0, totalWeight - 1);
-                    s32 roll = dist(math::g_RandomEngine);
-                    const btl::data::BtlUnitItemList* picked = itemList;
-                    while (true) {
-                        roll -= picked->weight;
-                        if (roll < 0) {
-                            break;
-                        }
-                        picked++;
-                    }
-                    if (consecutiveItems > 0 && std::strcmp(picked->itemName, "ITEM_NULL") != 0) {
-                        s32 absWeight = totalWeight < 0 ? -totalWeight : totalWeight;
-                        std::uniform_int_distribution<s32> rerollDist(0, absWeight - 1);
-                        s32 reroll = rerollDist(math::g_RandomEngine);
-                        picked = itemList;
-                        while (true) {
-                            reroll -= picked->weight;
-                            if (reroll < 0) {
-                                break;
-                            }
-                            picked++;
-                        }
-                        if (std::strcmp(picked->itemName, "ITEM_NULL") != 0) {
-                            consecutiveItems++;
-                        } else {
-                            consecutiveItems = 0;
-                        }
-                    } else if (std::strcmp(picked->itemName, "ITEM_NULL") == 0) {
-                        consecutiveItems = 0;
-                    } else {
-                        consecutiveItems++;
-                    }
-                    m_BattleSetData.m_PossessionItem[indices[i]] = picked->itemName;
-                    const char* listName = unit->itemTable;
-                    const btl::data::BtlUnitItemList* listPtr = nullptr;
-                    if (listName != nullptr && btl::data::g_UnitItemListTable.m_Sorted != nullptr) {
-                        u32 h = snd::fnd::CalcCrc32(listName, 0);
-                        auto* f = snd::fnd::StringFind<btl::data::BtlUnitItemList>::Search(
-                            btl::data::g_UnitItemListTable.m_Sorted, btl::data::g_UnitItemListTable.m_Count, h,
-                            listName, 0);
-                        if (f != nullptr) {
-                            listPtr = (*f)->m_Data;
-                        }
-                    }
-                    m_BattleSetData.m_PartyWork[indices[i]] = reinterpret_cast<u64>(listPtr);
+            } else {
+                // The unit before got an item: draws a second time if this one would too.
+                itemName = PickUnitItem(itemList, totalWeight);
+                if (std::strcmp(itemName, "ITEM_NULL") == 0) {
+                    consecutiveItems = 0;
+                    goto drawn;
+                }
+                itemName = PickUnitItem(itemList, totalWeight);
+                if (std::strcmp(itemName, "ITEM_NULL") == 0) {
+                    consecutiveItems = 0;
+                    goto drawn;
                 }
             }
+            consecutiveItems++;
+        drawn:
+            m_BattleSetData.m_PossessionItem[indices[i]] = itemName;
+            m_BattleSetData.m_PartyWork[indices[i]] = reinterpret_cast<u64>(FindUnitItemList(unit->itemTable));
         }
     }
 
     m_BattleCoinBase = 0;
     if (m_BattleSetData.m_Group != nullptr) {
-        const char* kind = m_BattleSetData.m_Group->m_Units[0].m_Kind;
-        u32 fixHash = snd::fnd::CalcCrc32(kind, 0);
-        const btl::data::UNITFIXDATA* fix =
-            (*snd::fnd::StringFind<btl::data::UNITFIXDATA>::Search(
-                btl::data::g_UnitFixDataTable.m_Sorted, btl::data::g_UnitFixDataTable.m_Count, fixHash,
-                kind, 0))
-                ->m_Data;
-        u32 dataHash = snd::fnd::CalcCrc32(fix->m_BasicParam, 0);
-        const btl::data::UNITDATA* unitData =
-            (*snd::fnd::StringFind<btl::data::UNITDATA>::Search(
-                btl::data::g_UnitDataTable.m_Sorted, btl::data::g_UnitDataTable.m_Count, dataHash,
-                fix->m_BasicParam, 0))
-                ->m_Data;
-        m_BattleCoinBase = unitData->m_CoinBase;
-
+        m_BattleCoinBase =
+            FindUnitData(FindUnitFixData(m_BattleSetData.m_Group->m_Units[0].m_Kind)->m_BasicParam)->m_CoinBase;
         if (m_BattleSetData.m_Group != nullptr) {
-            const char* kind2 = m_BattleSetData.m_Group->m_Units[0].m_Kind;
-            u32 fixHash2 = snd::fnd::CalcCrc32(kind2, 0);
-            const btl::data::UNITFIXDATA* fix2 =
-                (*snd::fnd::StringFind<btl::data::UNITFIXDATA>::Search(
-                    btl::data::g_UnitFixDataTable.m_Sorted, btl::data::g_UnitFixDataTable.m_Count, fixHash2,
-                    kind2, 0))
-                    ->m_Data;
-            u32 dataHash2 = snd::fnd::CalcCrc32(fix2->m_BasicParam, 0);
-            const btl::data::UNITDATA* unitData2 =
-                (*snd::fnd::StringFind<btl::data::UNITDATA>::Search(
-                    btl::data::g_UnitDataTable.m_Sorted, btl::data::g_UnitDataTable.m_Count, dataHash2,
-                    fix2->m_BasicParam, 0))
-                    ->m_Data;
-            m_FirstStrikeLevel = unitData2->m_FirstStrikeLevel;
+            m_FirstStrikeLevel =
+                FindUnitData(FindUnitFixData(m_BattleSetData.m_Group->m_Units[0].m_Kind)->m_BasicParam)
+                    ->m_FirstStrikeLevel;
         }
     }
 }
@@ -1884,11 +1955,6 @@ static inline as::string MakeSwitchFuncName(const char* prefix, const char* cate
     return as::string(prefix) + "::" + category;
 }
 
-static inline void CallSetScriptFunc(chr::ScriptFunc* func, as::string& name, const char* funcName,
-                                     const char* defaultFuncName, as::ScriptHandle script) {
-    SetScriptFunc(func, name, funcName, defaultFuncName, script);
-}
-
 // 0x710040a040
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
@@ -1901,8 +1967,9 @@ __attribute__((noinline)) void Npc::resetSwitch(s32 actionType) {
 }
 
 // setTalkEvent's body, which main inlines into switchAll.
-static inline void SetTalkEvent(Npc* npc, const char* name, const as::ScriptHandle& script) {
-    as::ScriptHandle handle(script.get());
+template <class HandleType>
+static inline void SetTalkEvent(Npc* npc, const char* name, as::Script* script) {
+    HandleType handle(script);
     npc->m_ActionWork.m_Actions[ACTION_TYPE_TALK].set("npc_talk", name, handle, true, false, nullptr);
     s32 type;
     if (npc->m_Access == nullptr || (type = npc->m_Access->balloonType) == 0) {
@@ -1915,7 +1982,7 @@ static inline void SetTalkEvent(Npc* npc, const char* name, const as::ScriptHand
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Npc::setTalkEvent(const char* name, const as::ScriptHandle& script) {
-    SetTalkEvent(this, name, script);
+    SetTalkEvent<as::ScriptHandle>(this, name, script.get());
 }
 
 // 0x710040aabc
@@ -1939,16 +2006,29 @@ __attribute__((noinline)) void Npc::switchAll() {
     switchAll(nameSpace);
 }
 
-// `script` if it is registered, else null.
-static inline as::Script* Registered(as::Script* script) {
-    if (script != nullptr) {
-        u32 index = script->m_HandleIndex;
-        if (index != as::HandlePtr::INVALID_INDEX && as::g_HandleTable[index].ptr == script) {
-            return script;
+// `object` if it is registered, else null.
+static inline as::HandlePtr* Registered(as::HandlePtr* object) {
+    if (object != nullptr) {
+        u32 index = object->m_HandleIndex;
+        if (index != as::HandlePtr::INVALID_INDEX && as::g_HandleTable[index].ptr == object) {
+            return object;
         }
     }
     return nullptr;
 }
+
+// FAKE: (docs/FAKES.md) switchAll's handle to its script, made as a handle to the base class: the
+// pointer the table gives is then stored without a cast. With the cast, code generation keeps one
+// block for the constructor's failed tests, and the allocator loads the table's address again for
+// the serial number.
+class RegisteredScript {
+public:
+    explicit RegisteredScript(as::Script* script) : m_Handle(Registered(script)) {}
+    operator const as::ScriptHandle&() const { return reinterpret_cast<const as::ScriptHandle&>(m_Handle); }
+
+private:
+    as::Handle<as::HandlePtr> m_Handle;
+};
 
 // 0x710040ac04
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
@@ -1972,13 +2052,13 @@ __attribute__((noinline)) void Npc::switchAll(const char* nameSpace) {
         char decl[256];
         sprintf(name, "%s%s%s", nameSpace, separator, s_ActionTypeNames[type].category);
         sprintf(decl, "void %s(void)", name);
-        if (as::g_Manager->findFunction(script.get(), decl, nullptr, false) == nullptr) {
+        if (as::g_Manager->findFunction(as::GetScriptAtLink(script), decl, nullptr, false) == nullptr) {
             switchDefault(type);
             continue;
         }
         switch (type) {
         case ACTION_TYPE_MAIN: {
-            as::ScriptHandle handle(Registered(script.get()));
+            as::ScriptHandle handle(static_cast<as::Script*>(Registered(as::GetScriptAtLink(script))));
             m_ActionWork.m_Actions[ACTION_TYPE_MAIN].m_FuncName = name;
             if (handle.get() != nullptr) {
                 m_ActionWork.m_Actions[ACTION_TYPE_MAIN].m_Script = handle;
@@ -1990,53 +2070,53 @@ __attribute__((noinline)) void Npc::switchAll(const char* nameSpace) {
             break;
         }
         case ACTION_TYPE_REACTION:
-            m_ActionWork.m_Actions[ACTION_TYPE_REACTION].set("npc_action", name, as::ScriptHandle(Registered(script.get())),
+            m_ActionWork.m_Actions[ACTION_TYPE_REACTION].set("npc_action", name, RegisteredScript(as::GetScriptAtLink(script)),
                                                 true, false, nullptr);
             break;
         case ACTION_TYPE_FIND:
-            m_ActionWork.m_Actions[ACTION_TYPE_FIND].set("npc_find", name, as::ScriptHandle(Registered(script.get())),
+            m_ActionWork.m_Actions[ACTION_TYPE_FIND].set("npc_find", name, RegisteredScript(as::GetScriptAtLink(script)),
                                             true, false, nullptr);
             break;
         case ACTION_TYPE_LOST:
-            m_ActionWork.m_Actions[ACTION_TYPE_LOST].set("npc_lost", name, as::ScriptHandle(Registered(script.get())),
+            m_ActionWork.m_Actions[ACTION_TYPE_LOST].set("npc_lost", name, RegisteredScript(as::GetScriptAtLink(script)),
                                             true, false, nullptr);
             break;
         case ACTION_TYPE_RETURN:
-            m_ActionWork.m_Actions[ACTION_TYPE_RETURN].set("npc_return", name, as::ScriptHandle(Registered(script.get())),
+            m_ActionWork.m_Actions[ACTION_TYPE_RETURN].set("npc_return", name, RegisteredScript(as::GetScriptAtLink(script)),
                                               true, false, nullptr);
             break;
         case ACTION_TYPE_ESCAPED:
-            m_ActionWork.m_Actions[ACTION_TYPE_ESCAPED].set("npc_escaped", name, as::ScriptHandle(Registered(script.get())),
+            m_ActionWork.m_Actions[ACTION_TYPE_ESCAPED].set("npc_escaped", name, RegisteredScript(as::GetScriptAtLink(script)),
                                                true, false, nullptr);
             break;
         case ACTION_TYPE_EXIT:
-            m_ActionWork.m_Actions[ACTION_TYPE_EXIT].set("npc_exit", name, as::ScriptHandle(Registered(script.get())),
+            m_ActionWork.m_Actions[ACTION_TYPE_EXIT].set("npc_exit", name, RegisteredScript(as::GetScriptAtLink(script)),
                                             true, false, nullptr);
             break;
         case ACTION_TYPE_EXIT_BY_STAR:
-            m_ActionWork.m_Actions[ACTION_TYPE_EXIT_BY_STAR].set("npc_exit_star", name, as::ScriptHandle(Registered(script.get())),
+            m_ActionWork.m_Actions[ACTION_TYPE_EXIT_BY_STAR].set("npc_exit_star", name, RegisteredScript(as::GetScriptAtLink(script)),
                                                     true, false, nullptr);
             break;
         case ACTION_TYPE_EXIT_BY_FIRST_ATTACK:
             m_ActionWork.m_Actions[ACTION_TYPE_EXIT_BY_FIRST_ATTACK].set("npc_exit_first_attack", name,
-                                                            as::ScriptHandle(Registered(script.get())), true, false,
+                                                            RegisteredScript(as::GetScriptAtLink(script)), true, false,
                                                             nullptr);
             break;
         case ACTION_TYPE_EXIT_BY_DASH_ATTACK:
             m_ActionWork.m_Actions[ACTION_TYPE_EXIT_BY_DASH_ATTACK].set("npc_exit_dash_attack", name,
-                                                           as::ScriptHandle(Registered(script.get())), true, false,
+                                                           RegisteredScript(as::GetScriptAtLink(script)), true, false,
                                                            nullptr);
             break;
         case ACTION_TYPE_EXIT_BY_GIMMICK:
             m_ActionWork.m_Actions[ACTION_TYPE_EXIT_BY_GIMMICK].set("npc_exit_gimmick", name,
-                                                       as::ScriptHandle(Registered(script.get())), true, false,
+                                                       RegisteredScript(as::GetScriptAtLink(script)), true, false,
                                                        nullptr);
             break;
         case ACTION_TYPE_TALK:
-            SetTalkEvent(this, name, as::ScriptHandle(Registered(script.get())));
+            SetTalkEvent<RegisteredScript>(this, name, as::GetScriptAtLink(script));
             break;
         case ACTION_TYPE_ENCOUNT:
-            m_ActionWork.m_Actions[ACTION_TYPE_ENCOUNT].set("npc_encount", name, as::ScriptHandle(Registered(script.get())),
+            m_ActionWork.m_Actions[ACTION_TYPE_ENCOUNT].set("npc_encount", name, RegisteredScript(as::GetScriptAtLink(script)),
                                                true, false, nullptr);
             break;
         default:
@@ -2257,7 +2337,7 @@ static inline const math::Vec3& ProwlPoint(const Npc* npc, s32 index) {
     while (index >= PROWL_POINT_MAX) {
         index -= PROWL_POINT_MAX;
     }
-    return npc->m_ProwlPoints[static_cast<u32>(index)];
+    return npc->m_ProwlState.m_Points[static_cast<u32>(index)];
 }
 
 static inline const math::Vec3& ProwlPointIn(const math::Vec3* points, s32 index) {
@@ -2272,36 +2352,36 @@ static inline const math::Vec3& ProwlPointIn(const math::Vec3* points, s32 index
 
 // 0x710040c564
 void Npc::nextProwlPoint() {
-    if (m_ProwlOrderSet) {
-        m_ProwlOrderSet = false;
+    if (m_ProwlState.m_OrderSet) {
+        m_ProwlState.m_OrderSet = false;
         return;
     }
-    if (m_ProwlType == 1) {
+    if (m_ProwlState.m_Type == 1) {
         // FAKE: the points reached through the first point's vector (a separate base gep that InstCombine
-        // does not merge): main computes &m_ProwlPoints at the top of this block for `from` and the first pass.
-        const math::Vec3* points = reinterpret_cast<const math::Vec3*>(&m_ProwlPoints[0]._v);
-        math::Vec3 from = ProwlPointIn(points, m_ProwlOrder);
-        s32 next = m_ProwlOrder;
+        // does not merge): main computes &m_ProwlState.m_Points at the top of this block for `from` and the first pass.
+        const math::Vec3* points = reinterpret_cast<const math::Vec3*>(&m_ProwlState.m_Points[0]._v);
+        math::Vec3 from = ProwlPointIn(points, m_ProwlState.m_Order);
+        s32 next = m_ProwlState.m_Order;
         for (s32 i = 0; i < PROWL_POINT_MAX; i++) {
-            next += m_ProwlStep;
+            next += m_ProwlState.m_Step;
             if (next >= PROWL_POINT_MAX) {
                 next = 0;
             }
             if (math::Vec3Static::DistanceSquared(from, ProwlPoint(this, next)) > FLT_EPSILON) {
-                m_ProwlOrder = next;
+                m_ProwlState.m_Order = next;
                 return;
             }
         }
-        m_ProwlOrder = next + m_ProwlStep;
-    } else if (m_ProwlType == 2) {
+        m_ProwlState.m_Order = next + m_ProwlState.m_Step;
+    } else if (m_ProwlState.m_Type == 2) {
         // The point's vector bound first and copied after the step is read: main computes its address,
         // loads the step, then loads the point.
-        const float32x4_t& fromv = ProwlPoint(this, m_ProwlOrder)._v;
+        const float32x4_t& fromv = ProwlPoint(this, m_ProwlState.m_Order)._v;
         // The step in a local (stored back when it flips): main adds next + step in the unrolled
         // passes. A do/while gives main's loop entry (no `cmp; b.lt` before the first pass).
-        s32 step = m_ProwlStep;
+        s32 step = m_ProwlState.m_Step;
         math::Vec3 from(fromv);
-        s32 next = m_ProwlOrder;
+        s32 next = m_ProwlState.m_Order;
         s32 i = 0;
         do {
             next += step;
@@ -2309,19 +2389,19 @@ void Npc::nextProwlPoint() {
                 if (next >= PROWL_POINT_MAX) {
                     next = 2;
                     step = -step;
-                    m_ProwlStep = step;
+                    m_ProwlState.m_Step = step;
                 }
             } else if (step != 0 && next < 0) {
                 next = 1;
                 step = -step;
-                m_ProwlStep = step;
+                m_ProwlState.m_Step = step;
             }
             if (math::Vec3Static::DistanceSquared(from, ProwlPoint(this, next)) > FLT_EPSILON) {
-                m_ProwlOrder = next;
+                m_ProwlState.m_Order = next;
                 return;
             }
         } while (++i < PROWL_POINT_MAX);
-        m_ProwlOrder = next + step;
+        m_ProwlState.m_Order = next + step;
     }
 }
 

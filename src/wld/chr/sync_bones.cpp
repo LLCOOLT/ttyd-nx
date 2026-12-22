@@ -1,11 +1,10 @@
 // wld::chr::SyncBones: the bodies of an attached resource that follow the "Sync_<n>" bones of a
-// character's model (Chr + 0x6f0), and the static tables of the file.
+// character's model (Chr + 0x6f0).
 
 #include "wld/chr/sync_bones.h"
 
 #include <stdio.h>
 #include <string.h>
-#include <iterator>
 
 #include "gfx/lct/locator.h"
 #include "gfx/model_obj.h"
@@ -13,10 +12,8 @@
 #include "global/c_collision_scene.h"
 #include "global/c_mesh_wii_u.h"
 #include "nn/g3d/g3d_ModelObj.h"
-#include "nn/util/util_Color.h"
 #include "sys/system.h"
 #include "wld/fld/player/state.h"
-#include "wld/fld/player/plane_mode_statics.h"
 
 namespace wld {
 namespace chr {
@@ -365,229 +362,5 @@ void SyncBones::updateVisible(const void* chrState, bool hidden) {
     }
 }
 
-// The file's static tables (0x71003d8d60, _GLOBAL__sub_I_sync_bones.cpp): a debug curve editor's
-// lists. Nothing in main reads them.
-
-namespace {
-
-// FAKE: FAKE_BARRIER (docs/FAKES.md): keep s_CurveTypes copy and destructor loops rolled.
-#define FAKE_BARRIER_5() FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER()
-#define FAKE_BARRIER_25() FAKE_BARRIER_5(); FAKE_BARRIER_5(); FAKE_BARRIER_5(); FAKE_BARRIER_5(); FAKE_BARRIER_5()
-
-template <typename T, int NBarriers>
-struct RolledIter {
-    using iterator_category = std::random_access_iterator_tag;
-    using value_type = T;
-    using difference_type = ptrdiff_t;
-    using pointer = const T*;
-    using reference = const T&;
-
-    const T* ptr;
-    RolledIter(const T* p) : ptr(p) {}
-    const T& operator*() const { return *ptr; }
-    __attribute__((always_inline)) RolledIter& operator++() {
-#pragma clang loop unroll(full)
-        for (int i = 0; i < NBarriers; i++) {
-            FAKE_BARRIER();
-        }
-        ++ptr;
-        return *this;
-    }
-    bool operator!=(const RolledIter& o) const { return ptr != o.ptr; }
-    bool operator==(const RolledIter& o) const { return ptr == o.ptr; }
-    ptrdiff_t operator-(const RolledIter& o) const { return ptr - o.ptr; }
-};
-
-// A curve type of the editor's list (0x38 bytes): the Japanese and English names, the number of
-// control points and of extra parameters.
-struct BonePair {
-    BonePair(const std::string& label, const std::string& name, s32 pointCount, s32 paramCount) {
-        m_Label = label;
-        m_Name = name;
-        m_PointCount = pointCount;
-        m_ParamCount = paramCount;
-    }
-    BonePair(const BonePair& other)
-        : m_Label(other.m_Label), m_Name(other.m_Name),
-          m_PointCount(other.m_PointCount), m_ParamCount(other.m_ParamCount) {
-        FAKE_BARRIER_25();
-    }
-    ~BonePair() {
-        FAKE_BARRIER_25();
-    }
-
-    std::string m_Label;  // 0x00
-    std::string m_Name;   // 0x18
-    s32 m_PointCount;     // 0x30
-    s32 m_ParamCount;     // 0x34
-};
-
-// A curve and easing type pair of the editor (0x18 bytes).
-struct BoneMap {
-    BoneMap(s32 curveType, s32 easeType) {
-        m_Values = nullptr;
-        m_ValueCount = 0;
-        m_CurveType = curveType;
-        m_EaseType = easeType;
-    }
-
-    s32 m_CurveType;      // 0x00: math::bezier CurveType_*
-    s32 m_EaseType;       // 0x04: math::bezier EaseType_*, -1 for none
-    const f32* m_Values;  // 0x08
-    s32 m_ValueCount;     // 0x10
-};
-
-// An entry of the editor's two (always empty) target lists (0x38 bytes, polymorphic).
-struct EditTarget {
-    virtual ~EditTarget();
-
-    u8 pad_8[0x38 - 8];
-};
-
-}  // namespace
-
-static const std::string s_Tag = "KP";  // 0x7102546348
-
-// The curve types (0x7102546360), in CurveType_* order.
-static const std::vector<BonePair> s_CurveTypes = {
-    BonePair("\xe7\x9b\xb4\xe7\xb7\x9a", "Linear", 2, 0),                     // 直線
-    BonePair("\xe4\xba\x8c\xe6\xac\xa1\xe6\x9b\xb2\xe7\xb7\x9a", "Quadratic", 3, 0),  // 二次曲線
-    BonePair("\xe4\xb8\x89\xe6\xac\xa1\xe6\x9b\xb2\xe7\xb7\x9a", "Cubic", 4, 0),      // 三次曲線
-    BonePair("\xe5\x9b\x9b\xe6\xac\xa1\xe6\x9b\xb2\xe7\xb7\x9a", "Quartic", 5, 0),    // 四次曲線
-    BonePair("\xe4\xba\x94\xe6\xac\xa1\xe6\x9b\xb2\xe7\xb7\x9a", "Quintic", 6, 0),    // 五次曲線
-    BonePair("\xe6\xad\xa3\xe5\xbc\xa6\xe6\x9b\xb2\xe7\xb7\x9a", "Sine", 3, 0),       // 正弦曲線
-    BonePair("\xe6\x8c\x87\xe6\x95\xb0\xe6\x9b\xb2\xe7\xb7\x9a", "Exponential", 3, 0),  // 指数曲線
-    BonePair("\xe5\x86\x86\xe6\x9b\xb2\xe7\xb7\x9a", "Circular", 3, 0),               // 円曲線
-    BonePair("\xe6\x88\xbb\xe3\x82\x8b\xe6\x9b\xb2\xe7\xb7\x9a", "Back", 3, 1),       // 戻る曲線
-    BonePair("\xe5\xbc\xbe\xe6\x80\xa7\xe6\x9b\xb2\xe7\xb7\x9a", "Elastic", 3, 2),    // 弾性曲線
-    BonePair("\xe8\xb7\xb3\xe3\x81\xad\xe8\xbf\x94\xe3\x82\x8a", "Bounce", 3, 3),     // 跳ね返り
-};
-
-// The easing types (0x7102546378), in EaseType_* order.
-static __attribute__((always_inline)) const std::vector<std::string> MakeEaseTypes() {
-    std::string tmp[4] = {"Custom", "Ease In", "Ease Out", "Ease In Out"};
-    return std::vector<std::string>(RolledIter<std::string, 80>(tmp), RolledIter<std::string, 80>(tmp + 4));
-}
-static const std::vector<std::string> s_EaseTypes = MakeEaseTypes();
-
-// Every curve with every easing (0x7102546390) and their count (0x71025463a8).
-static const std::vector<BoneMap> s_CurveEasings = {
-    {0, -1}, {0, -1}, {0, -1}, {5, 1}, {5, 2}, {5, 3}, {1, 1}, {1, 2}, {1, 3}, {2, 1}, {2, 2},
-    {2, 3},  {3, 1},  {3, 2},  {3, 3}, {4, 1}, {4, 2}, {4, 3}, {6, 1}, {6, 2}, {6, 3}, {7, 1},
-    {7, 2},  {7, 3},  {8, 1},  {8, 2}, {8, 3}, {9, 1}, {9, 2}, {9, 3}, {10, 1}, {10, 2}, {10, 3},
-};
-static const s32 s_CurveEasingCount = static_cast<s32>(s_CurveEasings.size());
-
-// Default control values (0x71025463b0, 0x71025463c8).
-static __attribute__((always_inline)) const std::vector<std::vector<f32>> MakeDefaultValues() {
-    std::vector<f32> tmp[4] = {
-        {0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-        {0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
-        {0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-        {0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
-    };
-    return std::vector<std::vector<f32>>(RolledIter<std::vector<f32>, 80>(tmp), RolledIter<std::vector<f32>, 80>(tmp + 4));
-}
-static const std::vector<std::vector<f32>> s_DefaultValues = MakeDefaultValues();
-static const std::vector<std::vector<f32>> s_DefaultValues2 = MakeDefaultValues();
-
-static const std::vector<nn::util::Color4f> s_CurveColors = {{{1.0f, 1.0f, 1.0f, 1.0f}}};  // 0x71025463e0
-static const std::vector<nn::util::Color4f> s_PointColors = {{{1.0f, 1.0f, 1.0f, 1.0f}}};  // 0x71025463f8
-
-// Sizes (0x7102546410).
-static __attribute__((always_inline)) const std::vector<std::vector<f32>> MakeSizes() {
-    std::vector<f32> tmp[11] = {
-        {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f},
-        {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f},
-        {2.0f, 2.0f, 2.0f, 2.0f}, {4.0f, 4.0f, 4.0f, 4.0f}, {4.0f, 4.0f, 4.0f, 4.0f},
-    };
-    return std::vector<std::vector<f32>>(RolledIter<std::vector<f32>, 30>(tmp), RolledIter<std::vector<f32>, 30>(tmp + 11));
-}
-static const std::vector<std::vector<f32>> s_Sizes = MakeSizes();
-
-static const std::vector<nn::util::Color4f> s_BackColors = {{{0.0f, 0.0f, 0.0f, 0.0f}}};  // 0x7102546428
-
-// The editor's modes (0x7102546440): 無効, 通常モード, 組立モード.
-static __attribute__((always_inline)) const std::vector<std::string> MakeModes() {
-    std::string tmp[3] = {
-        "\xe7\x84\xa1\xe5\x8a\xb9",
-        "\xe9\x80\x9a\xe5\xb8\xb8\xe3\x83\xa2\xe3\x83\xbc\xe3\x83\x89",
-        "\xe7\xb5\x84\xe7\xab\x8b\xe3\x83\xa2\xe3\x83\xbc\xe3\x83\x89",
-    };
-    return std::vector<std::string>(RolledIter<std::string, 110>(tmp), RolledIter<std::string, 110>(tmp + 3));
-}
-static const std::vector<std::string> s_Modes = MakeModes();
-
-// The editor's menus (0x7102546458): カーブ選択, メインメニュー.
-static __attribute__((always_inline)) const std::vector<std::string> MakeMenus() {
-    std::string tmp[2] = {
-        "\xe3\x82\xab\xe3\x83\xbc\xe3\x83\x96\xe9\x81\xb8\xe6\x8a\x9e",
-        "\xe3\x83\xa1\xe3\x82\xa4\xe3\x83\xb3\xe3\x83\xa1\xe3\x83\x8b\xe3\x83\xa5\xe3\x83\xbc",
-    };
-    return std::vector<std::string>(RolledIter<std::string, 160>(tmp), RolledIter<std::string, 160>(tmp + 2));
-}
-static const std::vector<std::string> s_Menus = MakeMenus();
-
-// One curve being edited (0x68 bytes).
-struct CurveSlot {
-    CurveSlot() : m_Curve(-1), m_Values(6) {
-        // FAKE: FAKE_BARRIER (docs/FAKES.md): push CurveSlot() loop-unroll cost over the threshold so s_Slots[10] stays rolled.
-        FAKE_BARRIER();
-        FAKE_BARRIER();
-        FAKE_BARRIER();
-        FAKE_BARRIER();
-        FAKE_BARRIER();
-        FAKE_BARRIER();
-        FAKE_BARRIER();
-        FAKE_BARRIER();
-        FAKE_BARRIER();
-        FAKE_BARRIER();
-        // FAKE: unroll(disable) (docs/FAKES.md): main keeps the 6-element zeroing loop rolled.
-#pragma clang loop unroll(disable)
-        for (s32 i = 0; i < 6; i++) {
-            m_In[i] = 0.0f;
-            m_Out[i] = 0.0f;
-            m_Values[i] = 0.0f;
-        }
-        m_ScaleX = 1.0f;
-        m_ScaleY = 1.0f;
-        m_Flags = 0;
-        m_Ease = 0;
-        m_Count = 1;
-    }
-
-    s32 m_Curve;               // 0x00
-    s32 m_Ease;                // 0x04
-    s32 m_Count;               // 0x08
-    f32 m_In[6];               // 0x0c
-    f32 m_Out[6];              // 0x24
-    std::vector<f32> m_Values; // 0x40
-    f32 m_ScaleX;              // 0x58
-    f32 m_ScaleY;              // 0x5c
-    s32 m_Flags;               // 0x60
-};
-
-static CurveSlot s_Slots[10];  // 0x7102546470 (destroyed by 0x71003d8b50)
-
-static std::vector<EditTarget> s_Targets;      // 0x7102546880
-static std::vector<EditTarget> s_TargetsPrev;  // 0x7102546898
-
 }  // namespace chr
-}  // namespace wld
-
-namespace wld {
-namespace fld {
-namespace player {
-namespace state {
-
-// The util::Property slots of PlaneMode::Params, emitted in this file.
-// 0x71003dae18
-const char* PlaneMode::Params::GetName() const { return ""; }
-
-// 0x71003dae24
-const char* PlaneMode::Params::GetGroup() const { return ""; }
-
-}  // namespace state
-}  // namespace player
-}  // namespace fld
 }  // namespace wld

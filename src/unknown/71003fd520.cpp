@@ -70,8 +70,34 @@ void StopCountDownSe() {
 
 namespace {
 
-__attribute__((always_inline)) void PlayCountDownSe(const char* name, f32 volume) {
-    snd::se::Play("", name, snd::Fade(0.0f), 0.0f, volume);
+// The beat for the seconds left: faster below 60, 30 and 10 seconds; `half` is the half-second beat.
+__attribute__((always_inline)) inline void PlayCountDownSe(s32 sec, bool half, f32 volume) {
+    if (sec >= 60) {
+        if (!half) {
+            snd::se::Play("", "SE_EVT_mri_Count_A_1", snd::Fade(0.0f), 0.0f, volume);
+        } else {
+            snd::se::Play("", "SE_EVT_mri_Count_A_2", snd::Fade(0.0f), 0.0f, volume);
+        }
+    } else if (sec >= 30) {
+        if (!half) {
+            snd::se::Play("", "SE_EVT_mri_Count_B_1", snd::Fade(0.0f), 0.0f, volume);
+        } else {
+            snd::se::Play("", "SE_EVT_mri_Count_B_2", snd::Fade(0.0f), 0.0f, volume);
+        }
+    } else if (sec >= 10) {
+        if (!half) {
+            snd::se::Play("", "SE_EVT_mri_Count_C_1", snd::Fade(0.0f), 0.0f, volume);
+        } else {
+            snd::se::Play("", "SE_EVT_mri_Count_C_2", snd::Fade(0.0f), 0.0f, volume);
+        }
+    } else if (sec >= 0) {
+        if (!half) {
+            snd::se::Play("", "SE_EVT_mri_Count_D_1", snd::Fade(0.0f), 0.0f, volume);
+            snd::se::Play("", "SE_EVT_mri_CountDown", snd::Fade(0.0f), 0.0f, 1.0f);
+        } else {
+            snd::se::Play("", "SE_EVT_mri_Count_D_2", snd::Fade(0.0f), 0.0f, volume);
+        }
+    }
 }
 
 }  // namespace
@@ -88,6 +114,7 @@ void CountDownMain() {
         work.result += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
         if (work.result >= 30) {
             work.state = 1;
+            work.result = 0;
         }
         break;
     case 1:
@@ -109,32 +136,35 @@ void CountDownMain() {
         break;
     }
     // The clock: counts the field time since the last frame unless stopped or paused.
+    u16 flags = work.flags;
     bool active = true;
-    if ((work.flags & (pouch::COUNTDOWN_STOPPED | 4)) == 0) {
+    if ((flags & (pouch::COUNTDOWN_STOPPED | 4)) == 0) {
         s64 step = pouch::g_PouchData->fieldTime - work.startTime;
         active = step != 0;
-        if ((sys::GetActiveSystemFlags() & (sys::SYSTEM_FLAG_ITEMGET | sys::SYSTEM_FLAG_MENU)) == 0) {
-            work.elapsed += step;
+        if ((sys::GetActiveSystemFlags() & (sys::SYSTEM_FLAG_ITEMGET | sys::SYSTEM_FLAG_MENU)) != 0) {
+            step = 0;
         }
+        work.elapsed += step;
     }
-    bool bright = fade::g_Manager->getFade(0) != nullptr ? fade::g_Manager->isBright(0) : false;
-    bool shown = (work.flags & pouch::COUNTDOWN_PAUSED) == 0;
+    fade::Fade* fade = fade::g_Manager->getFade(0);
+    bool fading = fade != nullptr ? !fade->isEnd() : false;
+    bool shown = (flags & pouch::COUNTDOWN_PAUSED) == 0;
+    bool visible = shown && !fading && active;
     work.startTime = pouch::g_PouchData->fieldTime;
-    s32 elapsedMsec = static_cast<s32>(nn::os::ConvertToTimeSpan(nn::os::Tick(work.elapsed)).GetMilliSeconds());
-    if (work.msec <= static_cast<u32>(elapsedMsec)) {
+    if (work.msec <= static_cast<u32>(static_cast<s32>(nn::os::ConvertToTimeSpan(nn::os::Tick(work.elapsed)).GetMilliSeconds()))) {
         work.flags |= pouch::COUNTDOWN_ENDED;
     }
-    s32 remain = static_cast<s32>(work.msec) + static_cast<s32>(-nn::os::ConvertToTimeSpan(nn::os::Tick(work.elapsed)).GetMilliSeconds());
-    if ((work.flags & pouch::COUNTDOWN_ENDED) != 0) {
+    pouch::CountDown& cd = pouch::g_PouchData->countDown;
+    s32 remain = static_cast<s32>(cd.msec) + static_cast<s32>(-nn::os::ConvertToTimeSpan(nn::os::Tick(cd.elapsed)).GetMilliSeconds());
+    if ((cd.flags & pouch::COUNTDOWN_ENDED) != 0) {
         remain = 0;
     }
     s32 sec = remain / 1000;
     s32 msec = remain % 1000;
     if (ui::g_Manager != nullptr && ui::g_Manager->m_Timer != nullptr) {
-        ui::g_Manager->m_Timer->setTime(sec, static_cast<s16>(msec) / 10,
-                                        (shown && !bright && active) & ((work.flags & 4) == 0));
+        ui::g_Manager->m_Timer->setTime(sec, msec / 10, visible & ((cd.flags & 4) == 0));
     }
-    if ((work.flags & 5) != 1) {
+    if ((cd.flags & 5) != 1) {
         return;
     }
     static_cast<void>(math::Mtx43::Identity());
@@ -150,12 +180,10 @@ void CountDownMain() {
     if (std::strcmp(pouch::g_PouchData->courseName.c_str(), "mri") != 0) {
         return;
     }
-    sec = (remain / 60000) * 100 + (sec % 100);
-    s16 msecMod100 = static_cast<s16>(msec - (static_cast<s16>(msec) / 100) * 100);
-    s8 msecMod10 = static_cast<s8>(msecMod100) % 10;
-    msec -= msecMod10;
-    f32 volume = intplGetValue(0, 0.35f, 1.0f - work.angle, work.scale, 1.0f);
-    const snd::data::DefineData* defineData = snd::data::GetDefineData("SND_FADE_CINEMA");
+    sec = (remain / 100000) * 100 + (sec % 100);
+    msec -= msec % 100 % 10;
+    f32 volume = intplGetValue(0, 0.35f, 1.0f - cd.angle, cd.scale, 1.0f);
+    f32 cinemaFrames = snd::data::GetDefineData("SND_FADE_CINEMA")->value.f;
     static s32 s_PrevSec = 0;
     static s32 s_PrevMsec = 0;
     bool half = s_PrevMsec > 500 && msec < 501;
@@ -166,43 +194,19 @@ void CountDownMain() {
             if (std::strcmp(anim != nullptr ? anim->m_Name : "", "Info_Timer_In") == 0) {
                 if (anim == nullptr || anim->m_FrameCtrl == nullptr ||
                     anim->m_FrameCtrl->m_Frame == anim->m_FrameCtrl->m_EndFrame) {
-                    if (sec >= 60) {
-                        if (half) {
-                            PlayCountDownSe("SE_EVT_mri_Count_A_2", volume);
-                        } else {
-                            PlayCountDownSe("SE_EVT_mri_Count_A_1", volume);
-                        }
-                    } else if (sec >= 30) {
-                        if (half) {
-                            PlayCountDownSe("SE_EVT_mri_Count_B_2", volume);
-                        } else {
-                            PlayCountDownSe("SE_EVT_mri_Count_B_1", volume);
-                        }
-                    } else if (sec >= 10) {
-                        if (half) {
-                            PlayCountDownSe("SE_EVT_mri_Count_C_2", volume);
-                        } else {
-                            PlayCountDownSe("SE_EVT_mri_Count_C_1", volume);
-                        }
-                    } else if (sec >= 0) {
-                        if (half) {
-                            PlayCountDownSe("SE_EVT_mri_Count_D_2", volume);
-                        } else {
-                            PlayCountDownSe("SE_EVT_mri_Count_D_1", volume);
-                            PlayCountDownSe("SE_EVT_mri_CountDown", 1.0f);
-                        }
-                    }
+                    PlayCountDownSe(sec, half, volume);
                 }
             }
         }
     }
     s_PrevSec = sec;
     s_PrevMsec = msec;
-    work.angle =
-        std::fmin(work.angle + (pouch::g_PouchData->fieldTimeStep * 1000.0f / 60.0f * 0.001f) / 100.0f, 0.3f);
+    cd.angle += pouch::g_PouchData->fieldTimeStep * 1000.0f / 60.0f * 0.001f / 100.0f;
+    cd.angle = std::fmin(cd.angle, 0.3f);
     if (std::strcmp(pouch::g_PouchData->mapName.c_str(), "mri_01") == 0 && wld::fld::g_Manager->m_CinemaIsOut) {
         f32 step = pouch::g_PouchData->fieldTimeStep * 1000.0f / 60.0f;
-        work.scale = std::fmax(work.scale + (-1.0f / defineData->value.f) * step, 0.0f);
+        cd.scale += (-1.0f / cinemaFrames) * step;
+        cd.scale = std::fmax(cd.scale, 0.0f);
     }
 }
 
@@ -412,6 +416,13 @@ static inline u32 ConvertPadButtons(u32 pad) {
     u32 b10 = ((pad & 0x2c0) != 0) ? 1 : 0;
     u32 out = pad & 0x3000;
     return out | b0 | b1 | b2 | b3 | b4 | b5 | b6 | b7 | b8 | b9 | b10;
+}
+
+// Not in main's symbols: every call is inlined at the link (ui::hud::winMain).
+void SetKeyDir(u32& dir, u32 key, u32 keyMask, u32 dirMask) {
+    if (key & keyMask) {
+        dir |= dirMask;
+    }
 }
 
 // 0x71003ff880

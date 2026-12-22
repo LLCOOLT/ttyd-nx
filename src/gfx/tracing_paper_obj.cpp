@@ -168,8 +168,7 @@ void TracingPaperObj::draw(CommandBuffer& buffer) {
     }
 }
 
-// Stays U: register allocation and the order of the buffers' set-up. InitArg(0) (blending mode 0,
-// the stencil settings' defaults) builds main's argument store by store.
+// InitArg(0) (blending mode 0, the stencil settings' defaults) builds main's argument store by store.
 // 0x71009cef28
 TracingPaperObj::TracingPaperObj(Manager& manager)
     : ScreenSpaceObj(manager, InitArg(0)) {
@@ -185,19 +184,19 @@ TracingPaperObj::TracingPaperObj(Manager& manager)
     m_SceneBuffer.clear<SceneConstants>();
     m_Finalizer += &m_SceneBuffer;
     for (s32 i = 0; i < LAYER_COUNT; i++) {
-        m_LayerBuffers[i].initialize(memory, sizeof(LayerConstants));
-        m_LayerBuffers[i].clear<LayerConstants>();
-        m_Finalizer += &m_LayerBuffers[i];
+        m_LayerBuffers[i].m_Buffer.initialize(memory, sizeof(LayerConstants));
+        m_LayerBuffers[i].m_Buffer.clear<LayerConstants>();
+        m_Finalizer += &m_LayerBuffers[i].m_Buffer;
     }
     m_AlbedoMulColor = {{1.0f, 1.0f, 1.0f, 0.0f}};
     m_LayerAlphaScale = 1.0f;
     m_MaxLayerAlpha = 1.0f;
+    m_IsVisible = true;
+    m_AlphaTestThreshold = 0.5f;
     m_Lights[LIGHT_FRONT].m_Intensity = 1.0f;
     m_Lights[LIGHT_BACK].m_Intensity = 1.0f;
-    m_AlphaTestThreshold = 0.5f;
     m_UsesGroups = true;
     m_UsesLighting = true;
-    m_IsVisible = true;
     m_IsDirty = true;
     m_LayerBuffer = m_Manager->findColorBuffer("full_r8g8b8a8");
     m_LayerShader = std::make_shared<Shader>("layerd_tracing_paper", "write_layer");
@@ -206,14 +205,22 @@ TracingPaperObj::TracingPaperObj(Manager& manager)
 }
 
 void TracingPaperObj::_initializeState() {
-    m_Sampler.initialize(
-        [](nn::gfx::SamplerInfo& info) {
+    {
+        std::function<void(nn::gfx::SamplerInfo&)> setup = [](nn::gfx::SamplerInfo& info) {
             info.SetFilterMode(static_cast<nn::gfx::FilterMode>(0x2a));
             info.SetAddressU(static_cast<nn::gfx::TextureAddressMode>(3));
             info.SetAddressV(static_cast<nn::gfx::TextureAddressMode>(3));
             info.SetAddressW(static_cast<nn::gfx::TextureAddressMode>(3));
-        },
-        &m_Finalizer);
+        };
+        m_Sampler.initialize(setup);
+        m_Finalizer += &m_Sampler;
+    }
+    // FAKE: the lighting blend and depth-stencil states are reached through an opaque copy of `this`, so
+    // their addresses are taken again here from `this` instead of kept from the member initialisers. The
+    // second barrier only orders two instructions of the next statement (docs/FAKES.md).
+    TracingPaperObj* self = this;
+    FAKE_VALUE(self);
+    FAKE_VALUE(self);
     InitializeBlendTarget(&m_LayerBlend, [](nn::gfx::BlendTargetStateInfo& target) {
         target.SetBlendEnabled(true);
         target.SetColorBlendFunction(nn::gfx::BlendFunction_ReverseSubtract);
@@ -224,11 +231,6 @@ void TracingPaperObj::_initializeState() {
         target.SetAlphaBlendFunction(nn::gfx::BlendFunction_Add);
         target.SetChannelMask(nn::gfx::ChannelMask_All);
     });
-    // FAKE: the lighting blend and depth-stencil states are reached through an opaque copy of `this`, so
-    // their addresses are taken again here from `this` instead of kept from the member initialisers
-    // (docs/FAKES.md).
-    TracingPaperObj* self = this;
-    FAKE_VALUE(self);
     util::InitializeBlendState(&self->m_LightingBlend, 1, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
     util::InitializeDepthStencilState(
         &self->m_LayerDepthStencil,
@@ -346,7 +348,7 @@ void TracingPaperObj::_drawLighting(CommandBuffer& buffer, s32 layer) {
     }
     buffer.current().SetBlendState(&m_LightingBlend);
     buffer.current().SetTextureAndSampler(4, nn::gfx::ShaderStage_Pixel, m_LayerBuffer->getSlot(), m_Sampler.m_Slot);
-    UniformBuffer& constants = m_LayerBuffers[layer];
+    UniformBuffer& constants = m_LayerBuffers[layer].m_Buffer;
     s32 current = buffer.m_Current;
     nn::gfx::GpuAddress address = constants.gpuAddress();
     buffer.m_Buffers[current].SetConstantBuffer(12, nn::gfx::ShaderStage_Pixel, address, constants.m_Size);
@@ -474,7 +476,7 @@ void TracingPaperObj::calc() {
         const f32 back[3] = {center[0], center[1], center[2] - half[2]};
         const f32 top[3] = {center[0], center[1] + half[1], center[2]};
         const f32 bottom[3] = {center[0], center[1] - half[1], center[2]};
-        UniformBuffer& buffer = m_LayerBuffers[index];
+        UniformBuffer& buffer = m_LayerBuffers[index].m_Buffer;
         buffer.m_Current ^= 1;
         LayerConstants* layer = static_cast<LayerConstants*>(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map());
         SetLightPosition(layer, 0, front, m_Lights[LIGHT_FRONT].m_Absorption, 0.0f, 0.0f, -1.0f);

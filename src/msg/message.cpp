@@ -1769,6 +1769,19 @@ inline void TextRect(nn::font::Rectangle* rect, const nn::font::TextWriterBase<u
     writer.CalcStringRect(rect, text, length);
 }
 
+// The width and the height of the same.
+inline s32 TextWidth(const nn::font::TextWriterBase<u16>& writer, const u16* text, s32 length) {
+    nn::font::Rectangle rect;
+    TextRect(&rect, writer, text, length);
+    return static_cast<s32>(rect.right - rect.left);
+}
+
+inline s32 TextHeight(const nn::font::TextWriterBase<u16>& writer, const u16* text, s32 length) {
+    nn::font::Rectangle rect;
+    TextRect(&rect, writer, text, length);
+    return static_cast<s32>(rect.bottom - rect.top);
+}
+
 }  // namespace
 
 // 0x71002a1e64
@@ -1890,9 +1903,101 @@ void Message::calcTextPos(f32* x, f32* y) {
     *y = posY;
 }
 
+// The number of message window styles in the UI data.
+static inline s32 MessageStyleCount() {
+    wld::res::ResElf* elf = g_Wld->m_UiData.getAs<wld::res::ResElf>();
+    if (elf->m_File == nullptr) {
+        return 0;
+    }
+    const MessageStyle* styles =
+        static_cast<const MessageStyle*>(elf->getSymbol("wld::fld::data::s_uiMessageData"));
+    if (styles == nullptr) {
+        return 0;
+    }
+    s32 count = 0;
+    for (const MessageStyle* style = styles; style->name != nullptr; style++) {
+        count++;
+    }
+    return count;
+}
+
+// Message window style `index` of the UI data, or null.
+static inline const MessageStyle* FindMessageStyle(s32 index) {
+    wld::res::ResElf* elf = g_Wld->m_UiData.getAs<wld::res::ResElf>();
+    if (elf->m_File != nullptr) {
+        const MessageStyle* styles =
+            static_cast<const MessageStyle*>(elf->getSymbol("wld::fld::data::s_uiMessageData"));
+        if (styles != nullptr) {
+            s32 count = 0;
+            for (const MessageStyle* style = styles; style->name != nullptr; style++) {
+                count++;
+            }
+            if (index < count) {
+                return &styles[index];
+            }
+        }
+    }
+    return nullptr;
+}
+
+namespace {
+
+// Width and height of the text's rectangle (0x710093a3d8 measures it anew for each).
+inline f32 CalcStringWidth(const TextWriter& writer, const char16_t* text, s32 length) {
+    nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
+    writer.CalcStringRect(&rect, reinterpret_cast<const u16*>(text), length);
+    return rect.GetWidth();
+}
+inline f32 CalcStringHeight(const TextWriter& writer, const char16_t* text, s32 length) {
+    nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
+    writer.CalcStringRect(&rect, reinterpret_cast<const u16*>(text), length);
+    return rect.GetHeight();
+}
+
+// The distance from a line of a window's text to the next.
+inline f32 GetLineDistance() {
+    switch (sys::g_Language) {
+    case nn::settings::Language_Japanese:
+    case nn::settings::Language_Chinese:
+    case nn::settings::Language_Korean:
+    case nn::settings::Language_Taiwanese:
+    case nn::settings::Language_SimplifiedChinese:
+    case nn::settings::Language_TraditionalChinese:
+        return -70.0f;
+    default:
+        return -56.0f;
+    }
+}
+
+// The field's 3D camera.
+inline gfx::Camera* FindCamera3d() {
+    for (gfx::Camera* camera : gfx::g_Manager->m_Cameras) {
+        if (strcmp(camera->m_Name, "camera3d") == 0) {
+            return camera;
+        }
+    }
+    return nullptr;
+}
+
+// Where a window goes for `target`: above it on screen, or the centre when it is not on screen.
+inline math::Vec2 CalcWindowScreenPos(math::Vec3 target) {
+    f32 y = 0.0f;
+    f32 x = 0.0f;
+    gfx::Camera* camera = FindCamera3d();
+    math::Vec3 screen;
+    if (camera != nullptr && camera->calcScreenPosForMessage(&screen, target)) {
+        x = screen.get_x() * 1920.0f * 0.5f;
+        f32 above = screen.get_y() * 1080.0f * 0.5f;
+        y = above + 100.0f;
+    }
+    return math::Vec2(x, y);
+}
+
+}  // namespace
+
 // 0x710029ec98
-// Stays U: main also counts the UI data's styles before reading style `style` (a loop whose
-// result is not used).
+// The heights are declared before the widths (here and in CalcWindowScreenPos): that is the order of
+// main's registers. FindMessageStyle's count is not used once its null results are gone.
 void CalcWindow(math::Vec2& pos, math::Vec2& size, math::Vec3 target, const char* label) {
     // The expanded text (declared first: it is at the top of main's frame).
     char16_t text[0x1000];
@@ -1901,50 +2006,37 @@ void CalcWindow(math::Vec2& pos, math::Vec2& size, math::Vec3 target, const char
     pm2::InsertValues values;
     std::string baseLabel = BaseLabel(label);
     TextWriter writer;
-    writer.SetFont(&font::g_Manager->m_Font);
     writer.SetTagProcessor(&tagProcessor);
-    // The first line starts one line below the top, by the font's height.
-    f32 top = UsesAltTextPos() ? -70.0f : -56.0f;
-    writer.SetCursor(0.0f, top - writer.GetScaleY() * static_cast<f32>(writer.GetFont()->GetLineFeed()));
-    size_t length = pm2::ExpandText(values, text, 0x2000, baseLabel.c_str());
-    s32 style = g_Manager->getStyleIndex(baseLabel.c_str());
-    const MessageStyle* styles = static_cast<const MessageStyle*>(
-        g_Wld->m_UiData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_uiMessageData"));
-    f32 width;
+    writer.SetFont(&font::g_Manager->m_Font);
+    writer.m_BaseScaleX = 1.0f;
+    writer.m_BaseScaleY = -1.0f;
+    writer.SetScale(writer.GetFontSize() * writer.m_WidthRatio, -writer.GetFontSize());
+    f32 lineDistance = GetLineDistance();
+    f32 lineFeed = static_cast<f32>(writer.GetFont()->GetLineFeed());
+    writer.SetLineSpace(lineDistance - writer.GetScaleY() * lineFeed);
+    s32 length = pm2::ExpandText(values, text, 0x2000, baseLabel.c_str());
+    const MessageStyle* style = FindMessageStyle(g_Manager->getStyleIndex(baseLabel.c_str()));
     f32 height;
-    if (!styles[style].autoDepth) {
+    f32 width;
+    if (style->autoDepth) {
+        // The text is measured once for the width and once for the height.
+        s32 textWidth = CalcStringWidth(writer, text, length);
+        s32 textHeight = CalcStringHeight(writer, text, length);
+        width = textWidth + 74;
+        height = textHeight + 35;
+    } else {
         width = 1152.0f;
         height = 384.0f;
-    } else {
-        // The text is measured once for the width and once for the height.
-        nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
-        writer.CalcStringRect(&rect, reinterpret_cast<const u16*>(text), length);
-        width = static_cast<f32>(static_cast<s32>(rect.right - rect.left) + 0x4a);
-        rect = nn::font::Rectangle{0.0f, 0.0f, 0.0f, 0.0f};
-        writer.CalcStringRect(&rect, reinterpret_cast<const u16*>(text), length);
-        height = static_cast<f32>(static_cast<s32>(rect.bottom - rect.top) + 0x23);
     }
-    // Above the target on screen.
-    gfx::Camera* camera3d = nullptr;
-    for (gfx::Camera* camera : gfx::g_Manager->m_Cameras) {
-        if (strcmp(camera->m_Name, "camera3d") == 0) {
-            camera3d = camera;
-            break;
-        }
-    }
-    f32 screenX = 0.0f;
-    f32 screenY = 0.0f;
-    if (camera3d != nullptr) {
-        math::Vec3 screen;
-        if (camera3d->calcScreenPosForMessage(&screen, target)) {
-            screenX = screen.get_x() * 1920.0f * 0.5f;
-            screenY = screen.get_y() * 1080.0f * 0.5f + 100.0f;
-        }
-    }
+    math::Vec2 screen = CalcWindowScreenPos(target);
     size.set_x(width);
     size.set_y(height);
-    pos.set_x(std::min(screenX, static_cast<f32>(960 - static_cast<s32>(width * 0.5f + 50.0f))));
-    pos.set_y(std::min(std::max(screenY, -360.0f), 360.0f));
+    // The window stays 50 pixels inside the screen's sides.
+    s32 halfWidth = width * 0.5f + 50.0f;
+    f32 left = halfWidth - 960;
+    f32 right = 960 - halfWidth;
+    pos.set_x(std::fmin(std::fmax(screen.get_x(), left), right));
+    pos.set_y(std::fmin(std::fmax(screen.get_y(), -360.0f), 360.0f));
 }
 
 // The tags of the message texts the tag processor handles: group 0 (system) type 1 (font),
@@ -3121,43 +3213,6 @@ s32 CompareItemSortIndexReverse(const void* a, const void* b) {
     return 0;
 }
 
-// The number of message window styles in the UI data.
-static inline s32 MessageStyleCount() {
-    wld::res::ResElf* elf = g_Wld->m_UiData.getAs<wld::res::ResElf>();
-    if (elf->m_File == nullptr) {
-        return 0;
-    }
-    const MessageStyle* styles =
-        static_cast<const MessageStyle*>(elf->getSymbol("wld::fld::data::s_uiMessageData"));
-    if (styles == nullptr) {
-        return 0;
-    }
-    s32 count = 0;
-    for (const MessageStyle* style = styles; style->name != nullptr; style++) {
-        count++;
-    }
-    return count;
-}
-
-// Message window style `index` of the UI data, or null.
-static inline const MessageStyle* FindMessageStyle(s32 index) {
-    wld::res::ResElf* elf = g_Wld->m_UiData.getAs<wld::res::ResElf>();
-    if (elf->m_File != nullptr) {
-        const MessageStyle* styles =
-            static_cast<const MessageStyle*>(elf->getSymbol("wld::fld::data::s_uiMessageData"));
-        if (styles != nullptr) {
-            s32 count = 0;
-            for (const MessageStyle* style = styles; style->name != nullptr; style++) {
-                count++;
-            }
-            if (index < count) {
-                return &styles[index];
-            }
-        }
-    }
-    return nullptr;
-}
-
 // 0x7100299374
 Message::Message(Manager* manager, const MessageParam& param)
     : m_Icons(),
@@ -3587,7 +3642,9 @@ void Message::stateCreate() {
     if (!m_LayoutFile->isFlag(4)) {
         return;
     }
-    if ((m_FaceLeft | m_FaceRight) && !m_SpeakerIconFile->isFlag(4)) {
+    bool left = m_FaceLeft;
+    bool right = m_FaceRight;
+    if ((left || right) && !m_SpeakerIconFile->isFlag(4)) {
         return;
     }
     gfx::models::DefaultObj::CreateArg arg;
@@ -3644,9 +3701,9 @@ void Message::stateCreate() {
             gfx::models::DefaultObj::CreateArg iconArg;
             iconArg.m_MemoryPoolSet = nullptr;
             iconArg.m_Flags = 0;
-            iconArg.m_File = m_SpeakerIconFile;
-            iconArg.m_Option = nullptr;
             iconArg.m_Name = "FaceIcon";
+            iconArg.m_Option = nullptr;
+            iconArg.m_File = m_SpeakerIconFile;
             gfx::SceneObj* scene = m_Scene;
             gfx::models::DefaultObj* iconModel =
                 new gfx::models::DefaultObj(*scene->m_Manager, scene, iconArg);
@@ -3669,13 +3726,14 @@ void Message::stateCreate() {
         m_AnimeLines.count = 0;
     }
 
+    gfx::models::DefaultObj* owner = m_Model;
     ui::UI* ui = m_Node->m_UIs;
-    if (m_Model == nullptr) {
+    if (owner == nullptr) {
         while (strcmp(ui->m_Name, "Txt_") != 0) {
             ui = ui->m_Next;
         }
     } else {
-        while (ui->m_Owner != m_Model || strcmp(ui->m_Name, "Txt_") != 0) {
+        while (ui->m_Owner != owner || strcmp(ui->m_Name, "Txt_") != 0) {
             ui = ui->m_Next;
         }
     }
@@ -4632,10 +4690,63 @@ inline void SetTogeScaleTarget(Toge& toge, f32 targetScale) {
     }
 }
 
+/// Puts the screen position of the tail's target in @p screen, for the 1920x1080 layout.
+inline void CalcTargetScreenPos(Toge& toge, math::Vec3* screen) {
+    static const math::Vec3 s_ScreenCenter(nn::util::Vector3f::ConstantZero);
+    gfx::Camera* cam = GetCamera3d();
+    math::Vec3 targetPos(0.0f, 0.0f, 0.0f);
+    toge.getTargetPos(&targetPos);
+    screen->Set(0.0f, 0.0f, 0.0f);
+    if (cam != nullptr) {
+        if (cam->calcScreenPosForMessage(screen, targetPos)) {
+            f32 x = screen->get_x() * 1920.0f * 0.5f + s_ScreenCenter.get_x();
+            f32 y = screen->get_y() * 1080.0f * 0.5f + s_ScreenCenter.get_y();
+            screen->set_x(x);
+            screen->set_y(y);
+        } else {
+            screen->set_x(-3840.0f);
+            screen->set_y(-2160.0f);
+        }
+    }
+}
+
+/// Draws in @p color, not filled.
+inline void SetDebugColor(dbg::DrawManager::Style* style, const nn::util::Color4f& color) {
+    style->m_Enabled = false;
+    *reinterpret_cast<nn::util::Float4*>(&style->m_Color) =
+        *reinterpret_cast<const nn::util::Float4*>(&color);
+}
+
+/// Sets the 2D debug style for the tail's target: black without a target, else gray.
+inline void SetTogeDebugStyle(Toge& toge, const Message& message) {
+    if (toge.m_Owner->m_Style->tailAnime && !message.hasTarget()) {
+        SetDebugColor(dbg::g_DrawManager->m_Style2D.get(), nn::util::Color4f::ConstantBlack);
+    } else {
+        math::Vec3 dbgPos(0.0f, 0.0f, 0.0f);
+        toge.getTargetPos(&dbgPos);
+        GetCamera3d();
+        dbg::DrawManager::Style* style = dbg::g_DrawManager->m_Style2D.get();
+        style->m_Width = 10.0f;
+        SetDebugColor(style, nn::util::Color4f::ConstantGray);
+    }
+}
+
 /// Advances @p model's animation once and marks it to skip the main pass.
 inline void CalcAnimAndSkip(gfx::models::DefaultObj* model) {
     model->calcAnim();
     model->m_SkipsAnim = true;
+}
+
+/// Advances the window model's animation once and marks it to skip the main pass.
+inline void CalcOwnerAnim(Message* owner) {
+    // FAKE: (docs/FAKES.md) main reloads the model through `owner` here.
+    FAKE_VALUE(owner);
+    CalcAnimAndSkip(owner->m_Model);
+}
+
+/// The style of the message the tail belongs to.
+inline const MessageStyle* GetTogeStyle(Message* message) {
+    return message->m_Toge.m_Owner->m_Style;
 }
 
 }  // namespace
@@ -4698,21 +4809,8 @@ void Message::update() {
         }
 
         if (toge.m_Auto) {
-            static const math::Vec3 s_ScreenCenter(nn::util::Vector3f::ConstantZero);
-            gfx::Camera* cam = GetCamera3d();
-            math::Vec3 targetPos(0.0f, 0.0f, 0.0f);
             math::Vec3 screen(0.0f, 0.0f, 0.0f);
-            toge.getTargetPos(&targetPos);
-            screen.Set(0.0f, 0.0f, 0.0f);
-            if (cam != nullptr) {
-                if (cam->calcScreenPosForMessage(&screen, targetPos)) {
-                    screen.set_x(screen.get_x() * 1920.0f * 0.5f + s_ScreenCenter.get_x());
-                    screen.set_y(screen.get_y() * 1080.0f * 0.5f + s_ScreenCenter.get_y());
-                } else {
-                    screen.set_x(-3840.0f);
-                    screen.set_y(-2160.0f);
-                }
-            }
+            CalcTargetScreenPos(toge, &screen);
             bool vis;
             switch (toge.m_TargetType) {
             case TARGET_CHR: {
@@ -4772,17 +4870,19 @@ void Message::update() {
                 if (toge.m_Owner->m_Model->m_AnimSet->m_Anims[3] != nullptr) {
                     toge.m_Owner->m_Model->m_AnimSet->m_Anims[3]->m_Speed = 0.0f;
                 }
-                CalcAnimAndSkip(toge.m_Owner->m_Model);
+                CalcOwnerAnim(toge.m_Owner);
 
-                if (!toge.m_Owner->m_Style->autoDepth && !toge.m_Owner->m_Style->fixedToge) {
+                math::Vec3 blnWorld(WorldPosVec(TogeBlnLocator(toge)->m_WorldPos));
+                math::Vec3 tailWorld(WorldPosVec(tailLoc->m_WorldPos));
+                if (!GetTogeStyle(this)->autoDepth && !GetTogeStyle(this)->fixedToge) {
                     if (toge.m_ShownDir == 0 || toge.m_ShownDir == 1) {
-                        math::Vec3 from = WorldPosVec(TogeBlnLocator(toge)->m_WorldPos);
+                        math::Vec3 from = blnWorld;
                         from.set_z(0.0f);
                         // FAKE: uninitialized storage (docs/FAKES.md): main skips zero-initializing `hit`.
                         nn::util::Vector3f hitBuf;
                         math::Vec3* hit = reinterpret_cast<math::Vec3*>(&hitBuf);
-                        IntersectPlaneVec(hit, from._v, screenPos._v,
-                                          -WorldPosVec(tailLoc->m_WorldPos).get_y());
+                        f32 height = -tailWorld.get_y();
+                        IntersectPlaneVec(hit, from._v, screenPos._v, height);
                         *hit -= from;
                         math::Vec3& offset = *hit;
                         f32 offsetX = offset.get_x();
@@ -4891,6 +4991,7 @@ void Message::update() {
                 if ((ManagerDisableTogeScale(g_Manager) || TogeTargetCheckCount(toge) < 2) &&
                     toge.m_TailLocator != nullptr) {
                     f32 dist = math::Vec3Static::XY_Distance(tailPos, screenPos);
+                    const Manager* manager = g_Manager;
                     bool longTail = false;
                     wld::chr::Chr* chr = toge.m_TargetChr.get();
                     if (chr != nullptr) {
@@ -4900,11 +5001,16 @@ void Message::update() {
                         if (boneIdx >= 0 && boneIdx < lct->m_Skeleton->GetBoneCount() &&
                             lct->m_Skeleton->GetWorldMtxArray() != nullptr) {
                             longTail = true;
+                        } else {
+                            manager = g_Manager;
                         }
                     }
                     gfx::lct::Locator* scaleLoc;
                     f32 scaleY;
-                    if (longTail || dist <= static_cast<f32>(ManagerTogeDist(g_Manager))) {
+                    if (!(longTail || dist <= static_cast<f32>(ManagerTogeDist(manager)))) {
+                        scaleLoc = toge.m_TailLocator;
+                        scaleY = 1.0f;
+                    } else {
                         bool fixLong = toge.m_FixLong;
                         scaleLoc = toge.m_TailLocator;
                         if (fixLong) {
@@ -4912,9 +5018,6 @@ void Message::update() {
                         } else {
                             scaleY = ManagerTogeScale(g_Manager);
                         }
-                    } else {
-                        scaleLoc = toge.m_TailLocator;
-                        scaleY = 1.0f;
                     }
                     scaleLoc->m_Scale->setY(scaleY);
                     TogeTargetCheckCount(toge)++;
@@ -4926,25 +5029,10 @@ void Message::update() {
                 if (toge.m_Owner->m_Model->m_AnimSet->m_Anims[3] != nullptr) {
                     toge.m_Owner->m_Model->m_AnimSet->m_Anims[3]->m_Speed = speed3;
                 }
-                CalcAnimAndSkip(toge.m_Owner->m_Model);
+                CalcOwnerAnim(toge.m_Owner);
 
                 if (ManagerDebugDraw(g_Manager)) {
-                    if (toge.m_Owner->m_Style->tailAnime && toge.m_TargetType == TARGET_POS &&
-                        !toge.m_TargetSet) {
-                        dbg::g_DrawManager->m_Style2D->m_Enabled = false;
-                        *reinterpret_cast<nn::util::Float4*>(
-                            &dbg::g_DrawManager->m_Style2D->m_Color) =
-                            *reinterpret_cast<const nn::util::Float4*>(&nn::util::Color4f::ConstantBlack);
-                    } else {
-                        math::Vec3 dbgPos(0.0f, 0.0f, 0.0f);
-                        toge.getTargetPos(&dbgPos);
-                        GetCamera3d();
-                        dbg::g_DrawManager->m_Style2D->m_Width = 10.0f;
-                        dbg::g_DrawManager->m_Style2D->m_Enabled = false;
-                        *reinterpret_cast<nn::util::Float4*>(
-                            &dbg::g_DrawManager->m_Style2D->m_Color) =
-                            *reinterpret_cast<const nn::util::Float4*>(&nn::util::Color4f::ConstantGray);
-                    }
+                    SetTogeDebugStyle(toge, *this);
                 }
             }
         }
@@ -5069,14 +5157,15 @@ DoneTalkEnd:
         }
         math::Vec3 topPos(WorldPosVec(m_ScissorTopLocator->m_WorldPos));
         math::Vec3 bottomPos(WorldPosVec(m_ScissorBottomLocator->m_WorldPos));
+        f32 w;
         f32 x = topPos.get_x() + 960.0f;
         f32 y = bottomPos.get_y() + 540.0f;
-        f32 w = bottomPos.get_x() - topPos.get_x();
+        w = bottomPos.get_x() - topPos.get_x();
         f32 h = topPos.get_y() - bottomPos.get_y();
         if (x < 0.0f) {
             w = x + w;
             x = 0.0f;
-        } else if (!(x + w < 1920.0f)) {
+        } else if (x + w >= 1920.0f) {
             w = 1920.0f - x;
         }
         if (y < 0.0f) {
@@ -5085,10 +5174,16 @@ DoneTalkEnd:
         } else if (y + h >= 1080.0f) {
             h = 1080.0f - y;
         }
-        m_Scissor.top->m_Scissor[0] = static_cast<s32>(x);
-        m_Scissor.top->m_Scissor[2] = static_cast<s32>(w);
-        m_Scissor.top->m_Scissor[1] = static_cast<s32>(y);
-        m_Scissor.top->m_Scissor[3] = static_cast<s32>(h);
+        // Each destination is taken before its value (clang computes an assignment's right side first;
+        // main converts after reloading the object).
+        s32& scissorX = m_Scissor.top->m_Scissor[0];
+        scissorX = static_cast<s32>(x);
+        s32& scissorW = m_Scissor.top->m_Scissor[2];
+        scissorW = static_cast<s32>(w);
+        s32& scissorY = m_Scissor.top->m_Scissor[1];
+        scissorY = static_cast<s32>(y);
+        s32& scissorH = m_Scissor.top->m_Scissor[3];
+        scissorH = static_cast<s32>(h);
         auto calcDepth = [](gfx::Camera* cam, const math::Vec3& p) -> f32 {
             math::Mtx43 view(cam->m_ViewMtx);
             math::Mtx44 vp = view * math::Mtx44(cam->m_ProjMtx);
@@ -5100,12 +5195,65 @@ DoneTalkEnd:
     }
 }
 
+namespace {
+
+// The SDK's MatrixSetRotateXyz as Mtx43::SetRotate(const Vec3&) builds it (inlined into updateToge
+// for its zero rotations): VectorSinCosEst with the sine steps first, the cosine after; the
+// translation stays.
+inline void SetRotateXyz(float32x4x4_t& m, float32x4_t radian) {
+    using namespace ::nn::util::detail;
+    float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
+    uint32x4_t isNonNeg = vcgeq_f32(turnsFloat, vdupq_n_f32(0.0f));
+    float32x4_t rounding = vbslq_f32(isNonNeg, vdupq_n_f32(0.5f), vdupq_n_f32(-0.5f));
+    int32x4_t turns = vcvtq_s32_f32(vaddq_f32(turnsFloat, rounding));
+    float32x4_t x = vfmsq_f32(radian, vcvtq_f32_s32(turns), vdupq_n_f32(Float2Pi));
+    uint32x4_t gtPi2 = vcgtq_f32(x, vdupq_n_f32(FloatPiDivided2));
+    x = vbslq_f32(gtPi2, vsubq_f32(vdupq_n_f32(::nn::util::detail::FloatPi), x), x);
+    uint32x4_t ltNegPi2 = vcgtq_f32(vdupq_n_f32(-FloatPiDivided2), x);
+    x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-::nn::util::detail::FloatPi), x), x);
+    uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
+    float32x4_t x2 = vmulq_f32(x, x);
+    float32x4_t s = vfmsq_f32(vdupq_n_f32(SinCoefficients[1]), x2, vdupq_n_f32(SinCoefficients[0]));
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[2]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[3]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[4]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(1.0f), s, x2);
+    s = vmulq_f32(x, s);
+    float32x4_t c = vfmsq_f32(vdupq_n_f32(CosCoefficients[1]), x2, vdupq_n_f32(CosCoefficients[0]));
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[2]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[3]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[4]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(1.0f), c, x2);
+    c = vbslq_f32(notReflected, c, vnegq_f32(c));
+    f32 sx = vgetq_lane_f32(s, 0);
+    f32 sy = vgetq_lane_f32(s, 1);
+    f32 cx = vgetq_lane_f32(c, 0);
+    f32 cy = vgetq_lane_f32(c, 1);
+    float32x2_t sinYY = {sy, sy};
+    float32x2_t sinY0 = {sy, 0.0f};
+    float32x2_t cosYY = {cy, cy};
+    float32x2_t cosY0 = {cy, 0.0f};
+    float32x2_t sinZw = vget_high_f32(s);
+    float32x2_t cosZw = vget_high_f32(c);
+    float32x2_t czsz = vzip_f32(cosZw, sinZw).val[0];
+    float32x4_t q = vcombine_f32(vmul_f32(sinYY, czsz), vmul_f32(cosY0, float32x2_t{1.0f, 0.0f}));
+    m.val[0] = vcombine_f32(vmul_f32(czsz, cosYY), vmul_f32(sinY0, float32x2_t{-1.0f, 0.0f}));
+    float32x2_t szcz2 = vzip_f32(sinZw, cosZw).val[0];
+    float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
+    float32x4_t row1 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, cx), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, sx));
+    float32x4_t row2 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, sx), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, cx));
+    m.val[1] = row1;
+    m.val[2] = row2;
+}
+
+}  // namespace
+
 // 0x710029d484
 void Message::updateToge() {
     if (m_Model == nullptr) {
         return;
     }
-    if (strcmp(m_Style->name, "small_3d") == 0) {
+    if (strcmp(m_Style->name, "small_3d") != 0) {
         if (m_Follow) {
             bool valid = true;
             switch (m_Toge.m_TargetType) {
@@ -5125,92 +5273,101 @@ void Message::updateToge() {
                 return;
             }
             f32 halfW;
+            math::Vec3 screenPos(0.0f, 0.0f, 0.0f);
             if (m_Style->autoDepth) {
-                nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
-                nn::font::TextWriterBase<u16>* writer = getTextPane()->m_Writer.get();
-                writer->CalcStringRect(&rect, reinterpret_cast<const u16*>(m_Text), m_TextLength);
-                s32 w = static_cast<s32>(rect.right - rect.left);
-                rect = nn::font::Rectangle{0.0f, 0.0f, 0.0f, 0.0f};
-                writer->CalcStringRect(&rect, reinterpret_cast<const u16*>(m_Text), m_TextLength);
+                const u16* text = reinterpret_cast<const u16*>(m_Text);
+                TextWriter* writer = getTextPane()->m_Writer.get();
+                s32 length = m_TextLength;
+                s32 w = TextWidth(*writer, text, length);
+                TextHeight(*writer, text, length);
                 halfW = static_cast<f32>(w + 0x4a) * 0.5f + 50.0f;
             } else {
                 halfW = 626.0f;
             }
-            if (m_FaceLeft || m_FaceRight) {
+            if (hasSpeakerIcon()) {
                 halfW += 120.0f;
             }
+            bool clamp = m_FollowClamp;
             gfx::Camera* cam = GetCamera3d();
             math::Vec3 targetPos(0.0f, 0.0f, 0.0f);
             m_Toge.getTargetPos(&targetPos);
-            math::Vec3 screenPos(0.0f, 0.0f, 0.0f);
+            screenPos = math::Vec3(0.0f, 0.0f, 0.0f);
             if (cam != nullptr && cam->calcScreenPosForMessage(&screenPos, targetPos)) {
                 f32 x = screenPos.get_x() * 1920.0f * 0.5f + m_FollowOffset.get_x();
                 f32 y = screenPos.get_y() * 1080.0f * 0.5f + m_FollowOffset.get_y();
-                if (m_FollowClamp) {
-                    x = std::min(std::max(x, -960.0f + halfW), 960.0f - halfW);
-                    y = std::min(std::max(y, -360.0f), 360.0f);
+                if (clamp) {
+                    f32 minX = -960.0f + halfW;
+                    f32 maxX = 960.0f - halfW;
+                    x = std::fmin(std::fmax(x, minX), maxX);
+                    y = std::fmin(std::fmax(y, -360.0f), 360.0f);
                 }
-                m_Pos.set_x(x);
-                m_Pos.set_y(y);
+                screenPos.set_x(x);
+                screenPos.set_y(y);
             } else {
-                m_Pos.set_x(0.0f);
-                m_Pos.set_y(-2000.0f);
+                screenPos.set_x(0.0f);
+                screenPos.set_y(-2000.0f);
             }
+            screenPos.set_z(m_Pos.get_z());
+            m_Pos = screenPos;
             m_FollowStarted = true;
         }
+        math::Mtx43 scaleMtx = math::Mtx43::Identity();
+        scaleMtx.SetScale(m_Scale);
         math::Vec3 pos = m_Pos;
         if (m_ShakeCount > 0) {
             m_ShakeCount--;
             if (m_ShakeCount == 0) {
-                m_ShakeAmpX = 0.0f;
+                m_ShakeCount = 0;
                 m_ShakeAmpY = 0.0f;
+                m_ShakeAmpX = 0.0f;
             } else {
-                pos.set_x(pos.get_x() + (math::Randf(0.0f, m_ShakeAmpX * 2.0f) - m_ShakeAmpX));
-                pos.set_y(pos.get_y() + (math::Randf(0.0f, m_ShakeAmpY * 2.0f) - m_ShakeAmpY));
+                pos.set_x(pos.get_x() + math::Randf(-m_ShakeAmpX, m_ShakeAmpX));
+                pos.set_y(pos.get_y() + math::Randf(-m_ShakeAmpY, m_ShakeAmpY));
             }
         }
-        if (isSmallTalk() && (hid::g_Manager->m_PadHold & 0x10) != 0 && m_AutoHide) {
+        if (m_Model != nullptr && isSmallTalk() && (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) != 0 &&
+            m_AutoHide) {
+            m_PageTimerExtraMsec += sys::time::g_TimeManager->m_Timers[MESSAGE_TIMER].m_Rate * 16.666666f;
             pos.set_x(pos.get_x() + 10000.0f);
             pos.set_y(pos.get_y() + 10000.0f);
-            m_PageTimerExtraMsec += sys::time::g_TimeManager->m_Timers[MESSAGE_TIMER].m_Rate * 16.666666f;
         }
-        static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
-        math::Mtx43 rotMtx = s_Identity;
+        scaleMtx.SetTranslate(pos);
+        math::Mtx43 rotMtx = math::Mtx43::Identity();
         rotMtx.SetRotate(m_Rot);
-        math::Mtx43 scaleMtx(math::Vec3(m_Scale.get_x(), 0.0f, 0.0f), math::Vec3(0.0f, m_Scale.get_y(), 0.0f),
-                             math::Vec3(0.0f, 0.0f, m_Scale.get_z()), math::Vec3(0.0f, 0.0f, 0.0f));
-        math::Mtx43 mtx = scaleMtx * rotMtx;
-        mtx.set_axis_w(mtx.get_axis_w() + pos);
-        m_Model->setMatrixLate(mtx);
+        m_Model->setMatrixLate(rotMtx * scaleMtx);
 
-        if ((m_FaceLeft || m_FaceRight) && m_SpeakerIconModel != nullptr) {
+        if (hasSpeakerIcon() && m_SpeakerIconModel != nullptr) {
             if (m_State >= STATE_PRINT) {
-                m_Model->calcAnim();
-                m_Model->m_SkipsAnim = true;
+                gfx::models::DefaultObj* model = m_Model;
+                model->calcAnim();
+                model->m_SkipsAnim = true;
             }
-            m_SpeakerIconModel->m_HideFlags =
-                (m_SpeakerIconModel->m_HideFlags & ~1u) | ((m_Model->m_HideFlags & 7u) != 0);
-            static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
-            math::Mtx43 iconMtx = s_Identity;
-            iconMtx.SetRotate(math::Vec3(0.0f, 0.0f, 0.0f));
-            iconMtx.SetScale(math::Vec3(m_FaceLeft ? -1.0f : 1.0f, 1.0f, 1.0f));
-            math::Mtx43 boneMtx(
+            m_SpeakerIconModel->setHiddenByScript(m_Model->isHidden());
+            // The SDK's MatrixSetScaleRotateXyz: the rotation's rows times the scale; the bone's
+            // translation stays.
+            math::Vec3 scale(m_FaceLeft ? -1.0f : 1.0f, 1.0f, 1.0f);
+            math::Mtx43 iconMtx(
                 m_SpeakerIconLocator->m_Skeleton->GetWorldMtxArray()[m_SpeakerIconLocator->m_BoneIndex]._m);
-            m_SpeakerIconModel->setMatrixLate(boneMtx * iconMtx);
+            float32x4x4_t rot;
+            SetRotateXyz(rot, math::Vec3(0.0f, 0.0f, 0.0f)._v);
+            iconMtx._m.val[0] = vmulq_laneq_f32(rot.val[0], scale._v, 0);
+            iconMtx._m.val[1] = vmulq_laneq_f32(rot.val[1], scale._v, 1);
+            iconMtx._m.val[2] = vmulq_laneq_f32(rot.val[2], scale._v, 2);
+            m_SpeakerIconModel->setMatrixLate(iconMtx);
         }
         if (m_PeraChara != nullptr) {
             if (m_State >= STATE_PRINT) {
-                m_Model->calcAnim();
-                m_Model->m_SkipsAnim = true;
+                gfx::models::DefaultObj* model = m_Model;
+                model->calcAnim();
+                model->m_SkipsAnim = true;
             }
-            m_PeraChara->m_HideFlags =
-                (m_PeraChara->m_HideFlags & ~1u) | ((m_Model->m_HideFlags & 7u) != 0);
-            static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
-            math::Mtx43 peraMtx = s_Identity;
-            peraMtx.SetRotate(math::Vec3(0.0f, 0.0f, 0.0f));
+            m_PeraChara->setHiddenByScript(m_Model->isHidden());
             math::Mtx43 boneMtx(
                 m_PeraCharaLocator->m_Skeleton->GetWorldMtxArray()[m_PeraCharaLocator->m_BoneIndex]._m);
-            m_PeraChara->setMatrixLate(boneMtx * peraMtx);
+            math::Mtx43 rotMtx;
+            rotMtx._m.val[3] = nn::util::neon::VectorZero();
+            SetRotateXyz(rotMtx._m, math::Vec3(0.0f, 0.0f, 0.0f)._v);
+            m_PeraChara->setMatrixLate(rotMtx * boneMtx);
         }
     } else if (m_Follow) {
         bool valid = true;
@@ -5233,14 +5390,12 @@ void Message::updateToge() {
         math::Vec3 targetPos(0.0f, 0.0f, 0.0f);
         m_Toge.getTargetPos(&targetPos);
         m_Pos = targetPos;
-        static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
-        math::Mtx43 rotMtx = s_Identity;
+        math::Mtx43 scaleMtx = math::Mtx43::Identity();
+        scaleMtx.SetScale(m_Scale);
+        scaleMtx.SetTranslate(m_Pos);
+        math::Mtx43 rotMtx = math::Mtx43::Identity();
         rotMtx.SetRotate(m_Rot);
-        math::Mtx43 scaleMtx(math::Vec3(m_Scale.get_x(), 0.0f, 0.0f), math::Vec3(0.0f, m_Scale.get_y(), 0.0f),
-                             math::Vec3(0.0f, 0.0f, m_Scale.get_z()), math::Vec3(0.0f, 0.0f, 0.0f));
-        math::Mtx43 mtx = scaleMtx * rotMtx;
-        mtx.set_axis_w(mtx.get_axis_w() + m_Pos);
-        m_Model->setMatrixLate(mtx);
+        m_Model->setMatrixLate(rotMtx * scaleMtx);
     }
 }
 

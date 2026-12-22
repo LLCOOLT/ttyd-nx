@@ -96,9 +96,9 @@ struct SacGenkiStar {
     math::Vec3 m_Pos;     // 0x10
     math::Vec3 m_Start;   // 0x20
     math::Vec3 m_End;     // 0x30
-    math::Vec3 m_Vel;     // 0x40
-    math::Vec3 m_Scale;   // 0x50
-    math::Vec3 m_Rot;     // 0x60
+    math::Vec4 m_Vel;     // 0x40
+    math::Vec4 m_Scale;   // 0x50
+    math::Vec4 m_Rot;     // 0x60
     f32 m_Radius;         // 0x70
     f32 m_Phase;          // 0x74
     f32 m_PhaseSpeed;     // 0x78
@@ -531,33 +531,38 @@ public:
     snd::VoiceHandle m_ShotSe;  // 0xd70
     // The buttons pressed in order (ui::UIButtonDown): the time left, the one to press now,
     // each button (a BTLPAD_* key, 0 for none), whether each was pressed right (1) or wrongly,
-    // and the end wait.
-    f32 m_ButtonDownTimeLeft;  // 0xd80
-    u32 m_ButtonDownIndex;     // 0xd84
-    u32 m_ButtonDownKeys[13];  // 0xd88
-    s32 m_ButtonDownResults[13];  // 0xdbc
-    f32 m_ButtonDownEndWait;      // 0xdf0
+    // and the end wait. A struct of their own: ButtonDownMain addresses a key as (0xd80 + i * 4) + 8.
+    struct {
+        f32 m_ButtonDownTimeLeft;  // 0xd80
+        u32 m_ButtonDownIndex;     // 0xd84
+        u32 m_ButtonDownKeys[13];  // 0xd88
+        s32 m_ButtonDownResults[13];  // 0xdbc
+        f32 m_ButtonDownEndWait;      // 0xdf0
+    };
     u8 pad_df4[0xe00 - 0xdf4];
     // The pendulum (ui::UIPendulumCraneTiming): key, timer, target/origin positions,
     // scale/speed/angle/phase/elapsed/offset/swing, frame, sound, side, and end wait.
-    u32 m_PendulumKey;            // 0xe00
-    f32 m_PendulumTime;           // 0xe04
-    u8 pad_e08[0xe10 - 0xe08];
-    math::Vec4 m_PendulumTarget;  // 0xe10
-    math::Vec4 m_PendulumOrigin;  // 0xe20
-    f32 m_PendulumScale;          // 0xe30
-    u8 pad_e34[0xe38 - 0xe34];
-    f32 m_PendulumSpeed;          // 0xe38
-    f32 m_PendulumAngle;          // 0xe3c
-    f32 m_PendulumPhase;          // 0xe40
-    s32 m_PendulumElapsed;        // 0xe44
-    s32 m_PendulumPhaseOffset;    // 0xe48
-    s32 m_PendulumSwing;          // 0xe4c
-    f32 m_PendulumFrame;          // 0xe50
-    u8 pad_e54[0xe58 - 0xe54];
-    snd::Handle m_PendulumSound;  // 0xe58
-    s32 m_PendulumSide;           // 0xe68
-    f32 m_PendulumEndWait;        // 0xe6c
+    // A struct of their own: PendulumCraneTimingMain stores m_PendulumElapsed as 0xe00 + 0x44.
+    struct {
+        u32 m_PendulumKey;            // 0xe00
+        f32 m_PendulumTime;           // 0xe04
+        u8 pad_e08[0xe10 - 0xe08];
+        math::Vec3 m_PendulumTarget;  // 0xe10
+        math::Vec3 m_PendulumOrigin;  // 0xe20
+        f32 m_PendulumScale;          // 0xe30
+        u8 pad_e34[0xe38 - 0xe34];
+        f32 m_PendulumSpeed;          // 0xe38
+        f32 m_PendulumAngle;          // 0xe3c
+        f32 m_PendulumPhase;          // 0xe40
+        s32 m_PendulumElapsed;        // 0xe44
+        s32 m_PendulumPhaseOffset;    // 0xe48
+        s32 m_PendulumSwing;          // 0xe4c
+        f32 m_PendulumFrame;          // 0xe50
+        u8 pad_e54[0xe58 - 0xe54];
+        snd::Handle m_PendulumSound;  // 0xe58
+        s32 m_PendulumSide;           // 0xe68
+        f32 m_PendulumEndWait;        // 0xe6c
+    };
     f32 m_AirTime;       // 0xe70
     f32 m_AirGauge;      // 0xe74
     s32 m_AirPressCount; // 0xe78
@@ -945,6 +950,9 @@ public:
     s32 m_MukiPoisonLeft;      // 0x3884
     u8 pad_3888[0x3890 - 0x3888];
     };
+    // The scissor game's fields form one unnamed sub-object (0x3890-0x3a90): StarControlScissor
+    // reaches the trail and the star stone from its base (ac + 0x3890).
+    struct {
     // The scissor game (Art Attack; the GameCube release's ScissorWork): SAC_SCISSOR_FLAG_*, a
     // frame count (+2 a frame while the timer runs; the cursor's trail moves every fourth), the
     // loops drawn and the triangles of the loop just closed.
@@ -992,18 +1000,8 @@ public:
     // The stroke (0x200 points) and the triangles of the closed loop (0x200).
     math::Vec2* m_ScissorPoints;  // 0x39c0
     SacScissorTri* m_ScissorTris;  // 0x39c8
-    s32 m_ScissorStep;  // 0x39d0
-    // The star stone's step frame, place, the start and end of its move, scale and rotation.
-    f32 m_ScissorStarFrame;  // 0x39d4
-    u8 pad_39d8[0x39e0 - 0x39d8];
-    math::Vec4 m_ScissorStarPos;    // 0x39e0
-    math::Vec4 m_ScissorStarStart;  // 0x39f0
-    math::Vec4 m_ScissorStarEnd;    // 0x3a00
-    u8 pad_3a10[0x3a20 - 0x3a10];
-    math::Vec4 m_ScissorStarScale;  // 0x3a20
-    math::Vec4 m_ScissorStarRot;    // 0x3a30
-    item::ItemHandle m_ScissorStar;  // 0x3a40
-    snd::VoiceHandle m_ScissorStarSe;  // 0x3a60
+    // The star stone that becomes the drawing's cursor (steps 1 to 6; 4 on is the drawing).
+    SacStarStone m_ScissorStarStone;  // 0x39d0
     // The stroke's line and the loop's filled triangles.
     gfx::models::PrimObj* m_ScissorLine;  // 0x3a70
     gfx::models::PrimObj* m_ScissorQuad;  // 0x3a78
@@ -1011,6 +1009,7 @@ public:
     s32 m_ScissorStrokeCount;  // 0x3a80
     s32 m_ScissorSeIndex;      // 0x3a84
     u8 pad_3a88[0x3a90 - 0x3a88];
+    };
     s32 m_SukiStep;  // 0x3a90
     f32 m_SukiTimer;  // 0x3a94
     // main_suki's argument.
@@ -1084,7 +1083,7 @@ public:
     u8 pad_415c[0x4190 - 0x415c];
     SacZubaStarPiece* m_ZubaStarPieces[SAC_ZUBASTAR_PIECE_MAX];  // 0x4190
     u8 pad_47d0[0x4990 - 0x47d0];
-    // The star stone (as the scissor game's m_ScissorStep and the members after it).
+    // The star stone (as the scissor game's m_ScissorStarStone).
     SacStarStone m_ZubaStarStarStone;  // 0x4990
     // The drawing's line and its filled pieces.
     gfx::models::PrimObj* m_ZubaStarLine;  // 0x4a30

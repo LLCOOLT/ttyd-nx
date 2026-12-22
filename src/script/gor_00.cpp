@@ -3,6 +3,7 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "fake.h"
 #include "math/interp.h"
 #include "math/math.h"
 #include "math/random.h"
@@ -15,6 +16,7 @@
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
 #include "wld/angle.h"
+#include "wld/btl/ac.h"
 #include "wld/system.h"
 #include "nn/os/os_Tick.h"
 #include "nn/util/util_MathEst.h"
@@ -240,17 +242,51 @@ void gor_00::updateGundanGatherNpc(wld::fld::nannpc::NanNpc* npc) {
     }
 }
 
+// Pushes `a` and `b` apart when one stands on top of the other: of two closer than 2.5 across
+// and 0.1 in depth, the one with the smaller z moves 0.15 further along -z.
+static inline void PushApart(math::Vec3& a, math::Vec3& b) {
+    if (std::fabs((a - b).get_x()) >= 2.5f || std::fabs(a.get_z() - b.get_z()) > 0.1f) {
+        return;
+    }
+    if (a.get_z() > b.get_z()) {
+        b.set_z(b.get_z() + -0.15f);
+    } else {
+        a.set_z(a.get_z() + -0.15f);
+    }
+}
+
+// Pushes `npc` apart from all the others.
+static inline void PushApartFromAll(wld::fld::nannpc::NanNpc* npc) {
+    s32 slot = npc->slot;
+    for (s32 j = 0; j < wld::fld::nannpc::g_Work.tableSize; j++) {
+        if (slot == j) {
+            continue;
+        }
+        PushApart(npc->pos, wld::fld::nannpc::g_Work.table[j].pos);
+    }
+}
+
+// The end (-1) of the motion ids at `table`, looked for in at most 256 of them.
+static inline const s16* FindAnimeEnd(const s16* table) {
+    const s16* end = table;
+    for (s32 i = 0; i < 256 && *end != -1; ++i, ++end) {}
+    return end;
+}
+
 // The minions' behaviour during the charge (gundan1000tai_totsugeki installs it): each waits a
 // random time, jumps to a random place near the circle, then runs back to its own place when
 // gundan1000tai_totsuend sets work[1] (the GameCube release's gundan1000tai_seq01).
 // 0x7100671d90
 void gor_00::updateGundanNpc(wld::fld::nannpc::NanNpc* npc) {
+    // The position the step of state 101 works on (declared here for main's stack slots).
+    f32 x;
+    f32 z;
     switch (npc->mode) {
     case 0: {
         npc->prevPos = npc->pos;
         npc->work[0] = 0;
         npc->work[1] = 0;
-        s32 r = math::Randi(0, 999);
+        s32 r = std::uniform_int_distribution<s32>(0, 999)(math::g_RandomEngine);
         if (r < 50) {
             npc->mode = 10;
         } else {
@@ -284,21 +320,33 @@ void gor_00::updateGundanNpc(wld::fld::nannpc::NanNpc* npc) {
         npc->startTime = pouch::g_PouchData->fieldTime;
         s32 maxR = npc->mode == 10 ? 24 : 179;
         npc->hpos = npc->pos;
-        f32 radius = static_cast<f32>(math::Randi(0, maxR) + minR);
-        f32 angle = static_cast<f32>(math::Randi(0, 359)) * 6.2831855f / 360.0f;
-        npc->moveStart.Set(radius * 0.1f * nn::util::SinEst(angle) * 0.9f + -3.0f + s_SuifuBasePos.get_x(),
-                         s_SuifuBasePos.get_y() + 1.5f,
-                         s_SuifuBasePos.get_z() + radius * 0.1f * nn::util::CosEst(angle) * 0.5f + -30.0f);
-        f32 jumpA = static_cast<f32>(math::Randi(0, 59) + 50) * 0.1f * -4.0f;
+        f32 radius = static_cast<f32>(std::uniform_int_distribution<s32>(0, maxR)(math::g_RandomEngine) + minR) * 0.1f;
+        f32 angle = static_cast<f32>(std::uniform_int_distribution<s32>(0, 359)(math::g_RandomEngine)) * 6.2831855f / 360.0f;
+        f32 sin = nn::util::SinEst(angle);
+        f32 cos = nn::util::CosEst(angle);
+        npc->moveStart = s_SuifuBasePos;
+        npc->moveStart.set_x(radius * sin * 0.9f + -3.0f + npc->moveStart.get_x());
+        npc->moveStart.set_y(npc->moveStart.get_y() + 1.5f);
+        npc->moveStart.set_z(npc->moveStart.get_z() + (radius * cos * 0.5f + -30.0f));
+        f32 height = static_cast<f32>(std::uniform_int_distribution<s32>(0, 59)(math::g_RandomEngine) + 50) * 0.1f;
+        f32 jumpA = height * -4.0f;
         npc->jumpA = jumpA;
         npc->jumpB = (npc->moveStart.get_y() - npc->hpos.get_y()) - jumpA;
-        npc->subMode = math::Randi(0, 499) + 1200;
+        npc->subMode = std::uniform_int_distribution<s32>(0, 499)(math::g_RandomEngine) + 1200;
         if (npc->mode == 10) {
             npc->frameNum = 21;  // the mode after the jump (main keeps it at +0x90)
-            npc->dir = npc->hpos.get_x() < npc->moveStart.get_x() ? 90.0f : 270.0f;
+            if (npc->hpos.get_x() < npc->moveStart.get_x()) {
+                npc->dir = 90.0f;
+            } else {
+                npc->dir = 270.0f;
+            }
         } else {
             npc->frameNum = 22;
-            npc->dir = npc->hpos.get_x() < npc->moveStart.get_x() ? 270.0f : 90.0f;
+            if (npc->hpos.get_x() < npc->moveStart.get_x()) {
+                npc->dir = 270.0f;
+            } else {
+                npc->dir = 90.0f;
+            }
         }
         npc->mode = 20;
         wld::fld::nannpc::SetAnimeTable(npc, s_GundanRunAnime, -1.0f);
@@ -307,17 +355,16 @@ void gor_00::updateGundanNpc(wld::fld::nannpc::NanNpc* npc) {
     case 20: {
         nn::os::Tick tick = {static_cast<int64_t>(pouch::g_PouchData->fieldTime - npc->startTime)};
         s32 elapsed = nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
-        s32 duration = npc->subMode;
-        if (elapsed < duration) {
-            npc->pos.set_x(IntplValue(npc->hpos.get_x(), npc->moveStart.get_x(), 0, elapsed, duration, false));
-            npc->pos.set_z(IntplValue(npc->hpos.get_z(), npc->moveStart.get_z(), 0, elapsed, duration, false));
-            f32 t = static_cast<f32>(elapsed) / static_cast<f32>(duration);
+        if (elapsed < npc->subMode) {
+            f32 t = static_cast<f32>(elapsed) / static_cast<f32>(npc->subMode);
+            npc->pos.set_x(IntplValue(npc->hpos.get_x(), npc->moveStart.get_x(), 0, elapsed, npc->subMode, false));
+            npc->pos.set_z(IntplValue(npc->hpos.get_z(), npc->moveStart.get_z(), 0, elapsed, npc->subMode, false));
             npc->pos.set_y(t * (t * npc->jumpA + npc->jumpB) + npc->hpos.get_y());
         } else {
             npc->mode = npc->frameNum;
             npc->pos = npc->moveStart;
             npc->startTime = pouch::g_PouchData->fieldTime;
-            npc->subMode = math::Randi(0, 1999) + 500;
+            npc->subMode = std::uniform_int_distribution<s32>(0, 1999)(math::g_RandomEngine) + 500;
         }
         break;
     }
@@ -339,16 +386,22 @@ void gor_00::updateGundanNpc(wld::fld::nannpc::NanNpc* npc) {
             npc->mode = 102;
             break;
         }
-        npc->subMode = math::Randi(0, 1999) + 500;
+        npc->subMode = std::uniform_int_distribution<s32>(0, 1999)(math::g_RandomEngine) + 500;
         f32 x = npc->pos.get_x();
         npc->startTime = pouch::g_PouchData->fieldTime;
         npc->prevPos = npc->pos;
         npc->jumpA = x + 1.5f;
         npc->jumpB = x + -1.5f;
-        s32 dirFlag = math::Randi(0, 0);
+        s32 dirFlag = std::uniform_int_distribution<s32>(0, 0)(math::g_RandomEngine);
+        // The walk's speed is kept in NanNpc::frame (main stores it at +0xa0).
+        if (dirFlag != 0) {
+            npc->frame = 0.1f;
+            npc->dir = 90.0f;
+        } else {
+            npc->frame = -0.1f;
+            npc->dir = 270.0f;
+        }
         npc->mode = 30;
-        npc->speed = dirFlag != 0 ? 0.1f : -0.1f;
-        npc->dir = dirFlag != 0 ? 90.0f : 270.0f;
         return;
     }
     case 30: {
@@ -359,48 +412,55 @@ void gor_00::updateGundanNpc(wld::fld::nannpc::NanNpc* npc) {
         nn::os::Tick tick = {static_cast<int64_t>(pouch::g_PouchData->fieldTime - npc->startTime)};
         s32 elapsed = nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
         if (elapsed <= npc->subMode) {
+            f32 right = npc->jumpA;
             f32 x = npc->pos.get_x();
-            if (x > npc->jumpA) {
-                npc->speed = -0.1f;
+            if (right < x) {
+                npc->frame = -0.1f;
                 npc->dir = 270.0f;
             }
-            f32 speed;
-            if (x < npc->jumpB) {
-                speed = 0.1f;
-                npc->speed = 0.1f;
+            if (npc->jumpB > x) {
+                npc->frame = 0.1f;
                 npc->dir = 90.0f;
-            } else {
-                speed = npc->speed;
             }
-            npc->pos.set_x(x + speed * pouch::g_PouchData->fieldTimeStep);
+            npc->pos.set_x(x + npc->frame * pouch::g_PouchData->fieldTimeStep);
             return;
         }
         npc->mode = 10;
         break;
     }
     case 100: {
-        s32 r = math::Randi(0, 179);
-        f32 radius = static_cast<f32>(r + 120);
-        s32 deg = math::Randi(0, 359);
+        s32 r = std::uniform_int_distribution<s32>(0, 179)(math::g_RandomEngine);
+        f32 radius = static_cast<f32>(r + 120) * 0.1f;
+        s32 deg = std::uniform_int_distribution<s32>(0, 359)(math::g_RandomEngine);
         f32 angle = static_cast<f32>(deg) * 6.2831855f / 360.0f;
-        npc->moveStart.set_x(radius * 0.1f * nn::util::SinEst(angle) * 0.9f + 3.0f + s_SuifuBasePos.get_x());
-        npc->moveStart.set_z(s_SuifuBasePos.get_z() + radius * 0.1f * nn::util::CosEst(angle) * 0.5f + -30.0f);
-        math::Vec3 d = npc->hpos - npc->pos;
+        f32 sin = nn::util::SinEst(angle);
+        f32 cos = nn::util::CosEst(angle);
+        npc->moveStart.set_x(radius * sin * 0.9f + 3.0f + s_SuifuBasePos.get_x());
+        npc->moveStart.set_z(s_SuifuBasePos.get_z() + (radius * cos * 0.5f + -30.0f));
+        math::Vec3 pos = npc->pos;
+        math::Vec3 d = npc->hpos - pos;
         f32 dist = std::sqrt(d.get_x() * d.get_x() + d.get_z() * d.get_z());
         f32 dir = wld::AngleABf(npc->pos.get_x(), npc->pos.get_z(), npc->hpos.get_x(), npc->hpos.get_z());
-        s32 extra = math::Randi(0, 179);
+        f32 extra = static_cast<f32>(std::uniform_int_distribution<s32>(0, 179)(math::g_RandomEngine) + 180);
         npc->frame = 0.0f;
-        f32 speed = (dist * 0.5f + static_cast<f32>(extra + 180) * 0.1f) / 60.0f;
+        // FAKE: 0.1f through an empty asm, so its register is set before dist * 0.5f as in main.
+        u32 bits = 0x3dcccccd;
+        FAKE_VALUE(bits);
+        f32 unit = __builtin_bit_cast(f32, bits);
+        f32 speed = (dist * 0.5f + extra * unit) / 60.0f;
         npc->speed = speed;
         npc->moveDir = dir;
         npc->frameNum = static_cast<s32>(dist / speed);
         npc->mode = 101;
     }
     case 101: {
-        f32 x = npc->pos.get_x();
-        f32 z = npc->pos.get_z();
-        f32 step = pouch::g_PouchData->fieldTimeStep;
-        wld::MovePos(step * npc->speed, npc->moveDir, &x, &z);
+        // The out-of-line getter: npc->speed is read again after it until the link inlines it.
+        f32 step = wld::btl::ac::GetFrameStep();
+        f32 move = step * npc->speed;
+        f32 dir = npc->moveDir;
+        x = npc->pos.get_x();
+        z = npc->pos.get_z();
+        wld::MovePos(move, dir, &x, &z);
         npc->frame += step;
         npc->pos.set_z(z);
         npc->pos.set_x(x);
@@ -409,39 +469,14 @@ void gor_00::updateGundanNpc(wld::fld::nannpc::NanNpc* npc) {
         }
         npc->mode = 102;
         npc->pos = math::Vec3(npc->hpos.get_x(), npc->pos.get_y(), npc->hpos.get_z());
-        s32 slot = npc->slot;
-        for (s32 j = 0; j < wld::fld::nannpc::g_Work.tableSize; j++) {
-            if (slot == j) {
-                continue;
-            }
-            math::Vec3& a = npc->pos;
-            math::Vec3& b = wld::fld::nannpc::g_Work.table[j].pos;
-            if (std::fabs((a - b).get_x()) >= 2.5f || std::fabs(a.get_z() - b.get_z()) > 0.1f) {
-                continue;
-            }
-            math::Vec3& target = (a.get_z() > b.get_z()) ? b : a;
-            target.set_z(target.get_z() + -0.15f);
-        }
+        PushApartFromAll(npc);
         break;
     }
     case 102:
         if (npc->work[0] == 0) {
-            s32 slot = npc->slot;
-            for (s32 j = 0; j < wld::fld::nannpc::g_Work.tableSize; j++) {
-                if (slot == j) {
-                    continue;
-                }
-                math::Vec3& a = npc->pos;
-                math::Vec3& b = wld::fld::nannpc::g_Work.table[j].pos;
-                if (std::fabs((a - b).get_x()) >= 2.5f || std::fabs(a.get_z() - b.get_z()) > 0.1f) {
-                    continue;
-                }
-                math::Vec3& target = (a.get_z() > b.get_z()) ? b : a;
-                target.set_z(target.get_z() + -0.15f);
-            }
+            PushApartFromAll(npc);
         }
-        if (std::find(npc->animeTable, npc->animeTable + 0x100, -1) - npc->animeTable !=
-            std::find(s_GundanWaitAnime, s_GundanWaitAnime + 0x100, -1) - s_GundanWaitAnime) {
+        if (FindAnimeEnd(npc->animeTable) != FindAnimeEnd(s_GundanWaitAnime)) {
             wld::fld::nannpc::SetAnimeTable(npc, s_GundanWaitAnime, -1.0f);
         }
         npc->work[0] = 1;

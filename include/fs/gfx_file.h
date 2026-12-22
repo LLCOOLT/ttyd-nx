@@ -76,6 +76,9 @@ class LightResFile : public GfxFile {
 public:
     // One light: the CRC-32 of its name and its settings.
     struct Light {
+        // Not trivial: m_Lights moves its elements one at a time when it grows (0x7100395470).
+        ~Light() {}
+
         u32 m_NameHash;  // 0x00
         u8 pad_04[0x10 - 0x04];
         gfx::LightInfo m_Info;  // 0x10

@@ -29,8 +29,8 @@ struct RoadCamState {
     // The side limits the pivot is held at (bit 0 limit A, bit 1 limit B; RoadData::hitCurve).
     u32 m_LimitFlags = 0;  // 0x1c
     const CRCurve* m_Curve = nullptr;            // 0x20
-    // The play model under the probe, if any.
-    const RoadPlayModel* m_PlayModel = nullptr;  // 0x28
+    // The play model under the probe, if any. A new state leaves it unset.
+    const RoadPlayModel* m_PlayModel;  // 0x28
     // The floor height under the probe (the curve's shapes).
     f32 m_FloorY = 0.0f;  // 0x30
     // The pivot (the point the camera turns about).
@@ -67,35 +67,55 @@ enum RoadBlendFlag {
 // blend from the layer above it (the older one).
 class RoadPlay {
 public:
+    RoadPlay() { clear(); }
+    // Turns the layer off, with no blend (what RoadCamera::reset does to the bottom layer).
+    void clear() {
+        m_Current.m_On = false;
+        m_Target.m_On = false;
+        m_Blending = false;
+        m_BlendPos = false;
+        m_Flags = 0;
+        m_FinishBlend = false;
+        m_BlendT = 0.0f;
+        m_BlendSpeed = 0.0f;
+        m_MoveFactor = 0.0f;
+        m_MoveFactorLast = 0.0f;
+        m_LastTarget = math::Vec3(0.0f, 0.0f, 0.0f);
+        m_LimitRateA = 1.0f;
+        m_LimitRateB = 1.0f;
+        unk_120 = 0;
+        m_From = nullptr;
+    }
+
     // The state on the layer's curve this frame (the "comp end" of the natives).
     RoadCamState m_Target;   // 0x00
     // What the layer shows: m_Target, or the blend from the older layer towards it.
     RoadCamState m_Current;  // 0x68
     // A blend runs (the natives' "comp").
-    bool m_Blending = false;      // 0xd0
+    bool m_Blending;         // 0xd0
     // The pivot blends too (else it is taken from m_Target).
-    bool m_BlendPos = false;      // 0xd1
+    bool m_BlendPos;         // 0xd1
     // Ends the blend at once (cam::SetIgnoreCompOnce).
-    bool m_FinishBlend = false;   // 0xd2
+    bool m_FinishBlend;      // 0xd2
     u8 pad_d3;
-    f32 m_BlendT = 0.0f;         // 0xd4: 0 to 1
-    f32 m_BlendSpeed = 0.0f;     // 0xd8: per frame
+    f32 m_BlendT;            // 0xd4: 0 to 1
+    f32 m_BlendSpeed;        // 0xd8: per frame
     // For ROAD_BLEND_PLAY_MODEL: how far the target moved last frame, times 2.3 (at most 1).
-    f32 m_MoveFactor = 0.0f;     // 0xdc
-    f32 m_MoveFactorLast = 0.0f; // 0xe0
+    f32 m_MoveFactor;        // 0xdc
+    f32 m_MoveFactorLast;    // 0xe0
     math::Vec3 m_LastTarget;   // 0xf0
     // For ROAD_BLEND_PLAY_MODEL: where the target was when the blend started, and the farthest
     // it has been from there since.
     math::Vec3 m_BlendStart;   // 0x100
     f32 m_BlendDistance;       // 0x110
-    u32 m_Flags = 0;               // 0x114: RoadBlendFlag
+    u32 m_Flags;             // 0x114: RoadBlendFlag
     // The follow rates of the two side limits: dropped to 0 when the pivot is newly held at a
     // limit, then back to 1 (RoadCamera::m_StepLimits).
-    f32 m_LimitRateA = 1.0f;  // 0x118
-    f32 m_LimitRateB = 1.0f;  // 0x11c
+    f32 m_LimitRateA;        // 0x118
+    f32 m_LimitRateB;        // 0x11c
     u64 unk_120;              // 0x120
     // The layer this one blends from.
-    RoadPlay* m_From = nullptr;  // 0x128
+    RoadPlay* m_From;        // 0x128
 };
 static_assert(sizeof(RoadPlay) == 0x130, "RoadPlay");
 
@@ -158,7 +178,7 @@ public:
     // This frame's target and probe.
     math::Vec3 m_TargetPos;      // 0x1350
     math::Vec3 m_ProbePos;       // 0x1360
-    s32 m_SearchIndex;           // 0x1370: -1
+    s32 m_SearchIndex;           // 0x1370: -1 (set when a road starts, not by the constructor)
     // Cleared by reset; not read by the road camera.
     u32 m_SearchState;  // 0x1374
     u32* m_HiddenPlayModels;     // 0x1378: g_HiddenPlayModels

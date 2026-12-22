@@ -1586,76 +1586,82 @@ static const char* s_PartyLvSuffix[] = {"_Party_Lv1", "_Party_Lv2", "_Party_Lv3"
 static void AttackAudience(s32 no, s32 type) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     s32 attackNo = audience->m_AttackAudienceNo;
-    f32 y = audience->m_AttackAudienceY + 32.0f;
     f32 x = audience->m_AttackAudienceX;
+    f32 y = audience->m_AttackAudienceY + 32.0f;
     f32 z = audience->m_AttackAudienceZ;
     math::Vec3 pos(x, y, z);
     std::string voice(audience->m_Members[no].m_KindData->m_Voices[AUDIENCE_SOUND_TYPE_Damage]);
     std::string vib("VIB_BTL_MAR_Attack");
-    const char* suffix = nullptr;
-    pouch::PouchData* save = pouch::g_PouchData;
+    pouch::PouchData* save;
     switch (type) {
     case 1:
         break;
     case 2:
         effect::Entry(g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou",
                       pos * wld::btl::ui::g_DispScale, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
+        save = pouch::g_PouchData;
         if (save->checkItem("ITEM_KEY_BELLOWS")) {
             save->bootsLv = 3;
-            suffix = "_Jump_Lv3";
+            voice.append("_Jump_Lv3");
+            vib.append("_Jump_Lv3");
         } else if (save->checkItem("ITEM_KEY_BOOTS_LV2")) {
             save->bootsLv = 2;
-            suffix = "_Jump_Lv2";
+            voice.append("_Jump_Lv2");
+            vib.append("_Jump_Lv2");
         } else {
             s32 lv1 = save->checkItem("ITEM_KEY_BOOTS_LV1");
             save->bootsLv = lv1 != 0;
             if (lv1 != 0) {
-                suffix = "_Jump_Lv1";
+                voice.append("_Jump_Lv1");
+                vib.append("_Jump_Lv1");
             }
         }
+        g_BattleWork->m_Audience->playSound(&g_BattleWork->m_Audience->m_Members[no], voice.c_str(), 0.0f);
+        g_BattleWork->m_Audience->playSound(&g_BattleWork->m_Audience->m_Members[no], vib.c_str(), 0.0f);
         break;
     case 3:
         effect::Entry(g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou",
                       pos * wld::btl::ui::g_DispScale, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
+        save = pouch::g_PouchData;
         if (save->checkItem("ITEM_KEY_HAMMER_LV3")) {
             save->hammerLv = 3;
-            suffix = "_Hammer_Lv3";
+            voice.append("_Hammer_Lv3");
+            vib.append("_Hammer_Lv3");
         } else if (save->checkItem("ITEM_KEY_KAITEN_HAMMER")) {
             save->hammerLv = 2;
-            suffix = "_Hammer_Lv2";
+            voice.append("_Hammer_Lv2");
+            vib.append("_Hammer_Lv2");
         } else {
             s32 lv1 = save->checkItem("ITEM_KEY_HAMMER_LV1");
             save->hammerLv = lv1 != 0;
             if (lv1 != 0) {
-                suffix = "_Hammer_Lv1";
+                voice.append("_Hammer_Lv1");
+                vib.append("_Hammer_Lv1");
             }
         }
+        g_BattleWork->m_Audience->playSound(&g_BattleWork->m_Audience->m_Members[no], voice.c_str(), 0.0f);
+        g_BattleWork->m_Audience->playSound(&g_BattleWork->m_Audience->m_Members[no], vib.c_str(), 0.0f);
         break;
     case 4: {
         effect::Entry(g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou",
                       pos * wld::btl::ui::g_DispScale, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
         s32 partyId = g_BattleWork->getPartyId(g_BattleWork->getParty()->m_Kind);
-        s16 lv = save->party[partyId].lv;
-        if (static_cast<u16>(lv) <= 2) {
-            suffix = s_PartyLvSuffix[lv];
+        u64 lv = pouch::g_PouchData->party[partyId].lv;
+        // FAKE: keeps the sign-extended level (the optimiser makes it a zero extension after the test)
+        FAKE_VALUE(lv);
+        if (lv < sizeof(s_PartyLvSuffix) / sizeof(s_PartyLvSuffix[0])) {
+            voice.append(s_PartyLvSuffix[lv]);
+            vib.append(s_PartyLvSuffix[lv]);
         }
+        g_BattleWork->m_Audience->playSound(&g_BattleWork->m_Audience->m_Members[no], voice.c_str(), 0.0f);
+        g_BattleWork->m_Audience->playSound(&g_BattleWork->m_Audience->m_Members[no], vib.c_str(), 0.0f);
         break;
     }
     default:
         effect::Entry(g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou",
                       pos * wld::btl::ui::g_DispScale, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
-        audience->playVoice(&g_BattleWork->m_Audience->m_Members[no], AUDIENCE_SOUND_TYPE_Damage, 0.0f);
+        g_BattleWork->m_Audience->playMemberVoice(no, AUDIENCE_SOUND_TYPE_Damage, 0.0f);
         break;
-    }
-    if (static_cast<u32>(type - 2) < 3) {
-        if (suffix != nullptr) {
-            voice.append(suffix);
-            vib.append(suffix);
-        }
-        const snd::Handle& handle = g_BattleWork->m_Audience->m_Members[no].m_SoundHandle;
-        snd::se::Play("", voice.c_str(), handle, snd::Fade(0.0f), 0.0f, 1.0f);
-        snd::se::Play("", vib.c_str(), g_BattleWork->m_Audience->m_Members[no].m_SoundHandle, snd::Fade(0.0f),
-                      0.0f, 1.0f);
     }
     g_BattleWork->m_Audience->m_Members[attackNo].m_Flags |= BATTLE_AUDIENCE_FLAG_ATTACKED;
     as::Context::current()->done();
@@ -2506,16 +2512,19 @@ static inline f32 DivePhase(AudienceMember* member, f32 rest) {
 static void DivePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s32 type, s32 linetype) {
     AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
     s32 curve = type >= 100 ? type - 100 : type;
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         math::Vec3 pos = member->m_Position;
         member->m_MoveMode = unit::MOVEMODE_MOVE;
         member->m_MoveFrame = count;
+        f32 px = pos.get_x();
+        f32 py = pos.get_y();
+        f32 pz = pos.get_z();
         member->m_MoveStartPosition = pos;
         member->m_MovePosition = pos;
         member->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
-        f32 dx = pos.get_x() - ex;
-        f32 dy = pos.get_y() - ey;
-        f32 dz = pos.get_z() - ez;
+        f32 dx = px - ex;
+        f32 dy = py - ey;
+        f32 dz = pz - ez;
         f32 distance = std::sqrt(dx * dx + dy * dy + dz * dz);
         member->m_MoveDistance = distance;
         f32 frame = member->m_MoveFrame;
@@ -2526,7 +2535,7 @@ static void DivePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
             member->m_MoveSpeed = distance / frame;
         }
         if (frame == 0.0f) {
-            as::Context::current()->end(as::NATIVE_SUSPEND);
+            as::Context::current()->done();
             return;
         }
         f32 toX = ex - pos.get_x();
@@ -2539,85 +2548,89 @@ static void DivePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
         }
     }
     f32 step = FrameStep();
-    if (step > 0.0f) {
+    while (step > 0.0f) {
+        const math::Vec3& start = member->m_MoveStartPosition;
+        member->m_MovePosition.set_x(IntplSub(curve, start.get_x(), member->m_MoveTargetPosition.get_x(),
+                                              static_cast<s32>(member->m_DiveDepth), static_cast<s32>(member->m_MoveFrame)));
+        member->m_MovePosition.set_y(IntplSub(curve, start.get_y(), member->m_MoveTargetPosition.get_y(),
+                                              static_cast<s32>(member->m_DiveDepth), static_cast<s32>(member->m_MoveFrame)));
+        member->m_MovePosition.set_z(IntplSub(curve, start.get_z(), member->m_MoveTargetPosition.get_z(),
+                                              static_cast<s32>(member->m_DiveDepth), static_cast<s32>(member->m_MoveFrame)));
+        math::Vec3 curPos = member->m_MovePosition;
         f32 height = static_cast<f32>(mode);
         f32 depth = static_cast<f32>(-mode);
-        do {
-            const math::Vec3& start = member->m_MoveStartPosition;
-            member->m_MovePosition.set_x(IntplSub(curve, start.get_x(), member->m_MoveTargetPosition.get_x(),
-                                                  static_cast<s32>(member->m_DiveDepth), static_cast<s32>(member->m_MoveFrame)));
-            member->m_MovePosition.set_y(IntplSub(curve, start.get_y(), member->m_MoveTargetPosition.get_y(),
-                                                  static_cast<s32>(member->m_DiveDepth), static_cast<s32>(member->m_MoveFrame)));
-            member->m_MovePosition.set_z(IntplSub(curve, start.get_z(), member->m_MoveTargetPosition.get_z(),
-                                                  static_cast<s32>(member->m_DiveDepth), static_cast<s32>(member->m_MoveFrame)));
-            math::Vec3 curPos = member->m_MovePosition;
-            if (type >= 100) {
-                StageData* stage = g_BattleWork->m_StageData;
-                f32 floor = stage->m_Depth >= curPos.get_z() ? 0.0f : stage->m_AudienceAreaHeight;
-                if (curPos.get_y() < floor) {
-                    member->m_DiveDepth = member->m_MoveFrame;
-                    member->m_MoveTargetPosition = math::Vec3(curPos.get_x(), floor, curPos.get_z());
-                }
+        if (type >= 100) {
+            StageData* stage = g_BattleWork->m_StageData;
+            f32 floor = stage->m_Depth >= curPos.get_z() ? 0.0f : stage->m_AudienceAreaHeight;
+            if (curPos.get_y() < floor) {
+                member->m_DiveDepth = member->m_MoveFrame;
+                member->m_MoveTargetPosition = math::Vec3(curPos.get_x(), floor, curPos.get_z());
             }
-            f32 t = std::fmin(step, 1.0f);
-            member->m_DiveDepth += t;
-            if (member->m_DiveDepth > member->m_MoveFrame) {
-                member->m_Position = member->m_MoveTargetPosition;
-                as::Context::current()->end(as::NATIVE_SUSPEND);
-                return;
-            }
-            const math::Vec3& target = member->m_MoveTargetPosition;
-            f32 rx = target.get_x() - curPos.get_x();
-            f32 ry = target.get_y() - curPos.get_y();
-            f32 rz = target.get_z() - curPos.get_z();
-            f32 rest = std::sqrt(rz * rz + (rx * rx + ry * ry));
-            if (linetype != 0) {
-                math::Vec3 line = target - start;
-                bool front;
-                if (line.get_x() > 0.0f) {
-                    front = true;
-                } else if (line.get_x() < 0.0f) {
-                    front = false;
-                } else {
-                    front = !(line.get_y() < 0.0f);
-                }
-                if (rest == 0.0f) {
-                    rest = 1.0f;
-                }
-                f32 wave = nn::util::SinEst(DivePhase(member, rest));
-                f32 angle = wld::Atan2(std::fabs(line.get_y()) < 0.0001 ? 0.0001f : line.get_y(),
-                                       std::fabs(line.get_x()) < 0.0001 ? 0.0001f : line.get_x()) * 360.0f / 6.2831855f;
-                if (!front) {
-                    angle += 180.0f;
-                }
-                f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
-                f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
-                f32 offsetX = mode != 0 ? wave * cos * height : 0.0f;
-                f32 offsetY = mode != 0 ? wave * sin * height : 0.0f;
-                step -= t;
-                f32 x = member->m_MovePosition.get_x();
-                f32 y = member->m_MovePosition.get_y();
-                member->m_Position = math::Vec3(x + offsetX, y + offsetY, member->m_MovePosition.get_z());
+        }
+        f32 t = std::fmin(step, 1.0f);
+        member->m_DiveDepth += t;
+        if (member->m_DiveDepth > member->m_MoveFrame) {
+            member->m_Position = member->m_MoveTargetPosition;
+            as::Context::current()->done();
+            return;
+        }
+        const math::Vec3& target = member->m_MoveTargetPosition;
+        f32 rx = target.get_x() - curPos.get_x();
+        f32 ry = target.get_y() - curPos.get_y();
+        f32 rz = target.get_z() - curPos.get_z();
+        f32 rest = std::sqrt(rz * rz + (rx * rx + ry * ry));
+        if (linetype != 0) {
+            math::Vec3 line = target - start;
+            bool front;
+            if (line.get_x() > 0.0f) {
+                front = true;
+            } else if (line.get_x() < 0.0f) {
+                front = false;
             } else {
-                if (rest == 0.0f) {
-                    rest = 1.0f;
-                }
-                f32 wave = nn::util::SinEst(DivePhase(member, rest));
-                if (mode == 0) {
-                    wave = 0.0f;
-                }
-                f32 offsetY = mode < 0 ? depth * -wave : wave;
-                if (mode >= 1) {
-                    offsetY = offsetY * height;
-                }
-                step -= t;
-                math::Vec3 p = member->m_MovePosition;
-                p.set_y(p.get_y() + offsetY);
-                member->m_Position = p;
+                front = !(target.get_y() - start.get_y() < 0.0f);
             }
-        } while (step > 0.0f);
+            if (rest == 0.0f) {
+                rest = 1.0f;
+            }
+            f32 wave = nn::util::SinEst(DivePhase(member, rest));
+            f32 ay = std::fabs(line.get_y()) < 0.0001 ? 0.0001f : line.get_y();
+            f32 ax = std::fabs(line.get_x()) < 0.0001 ? 0.0001f : line.get_x();
+            f32 angle = wld::Atan2(ax, ay) * 360.0f / 6.2831855f;
+            if (!front) {
+                angle += 180.0f;
+            }
+            f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
+            f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
+            f32 waveY = wave * sin;
+            f32 waveX = wave * cos;
+            f32 offsetX = 0.0f;
+            f32 offsetY = 0.0f;
+            if (mode != 0) {
+                offsetX = waveX * height;
+                offsetY = waveY * height;
+            }
+            step -= t;
+            math::Vec3 p = member->m_MovePosition;
+            member->m_Position = math::Vec3(p.get_x() + offsetX, p.get_y() + offsetY, p.get_z());
+        } else {
+            if (rest == 0.0f) {
+                rest = 1.0f;
+            }
+            f32 wave = nn::util::SinEst(DivePhase(member, rest));
+            if (mode == 0) {
+                wave = 0.0f;
+            }
+            f32 offsetY = mode < 0 ? depth * -wave : wave;
+            if (mode >= 1) {
+                offsetY = offsetY * height;
+            }
+            step -= t;
+            math::Vec3 p = member->m_MovePosition;
+            p.set_y(p.get_y() + offsetY);
+            member->m_Position = p;
+        }
     }
-    as::Context::current()->wait();
+    as::Context::running()->wait();
 }
 
 static as::RegisterNamespace s_Namespace("btl::audience");

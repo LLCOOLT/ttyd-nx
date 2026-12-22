@@ -159,55 +159,7 @@ void UIRepeatDlyLv::draw() {
         ACWork* ac = g_BattleWork->m_AC;
         if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
             switch (ac->m_Params[0]) {
-            case 1:
-                if (ac->m_Flag & 0x20) {
-                    if (ac->m_RepeatLvFull != -1) {
-                        if (m_KeyGlow > 0.0f) {
-                            m_Key->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
-                            m_Key->changeAnime("AC_Parts_Key_Glow", 10, 0, 0.0f);
-                        } else {
-                            m_Key->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
-                            m_Key->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
-                        }
-                    } else {
-                        m_Key->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
-                        m_Key->changeAnime("AC_Parts_Key_Dark", 10, 0, 0.0f);
-                    }
-                    m_Key->show();
-                } else if (ac->m_Timer <= 1001) {
-                    m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
-                    if (m_KeyGlow > 0.0f) {
-                        m_Key->changeAnime("AC_Parts_Key_Glow", 10, 0, 0.0f);
-                    } else {
-                        m_Key->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
-                    }
-                    m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
-                    m_Mash->show();
-                    if (m_PrevCount != ac->m_RepeatLvCount) {
-                        PlayPushSe("SE_BTL_SYS_Button_Push_Rush");
-                    }
-                }
-                break;
-            case 7:
-                if (ac->m_Timer <= 1001) {
-                    m_Stick->changeAnime("AC_Parts_Stick_Left_Mash", 1, 0, 0.0f);
-                    if (m_KeyGlow > 0.0f) {
-                        m_Stick->changeAnime("AC_Parts_Stick_Glow", 10, 0, 0.0f);
-                    } else {
-                        m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 10, 0, 0.0f);
-                    }
-                    m_Stick->show();
-                    m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
-                    m_Mash->setAnimeFrame(3.0f, 0);
-                    m_Mash->show();
-                } else {
-                    m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
-                    m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 10, 0, 0.0f);
-                    m_Mash->hide();
-                }
-                break;
             case 11:
-            case 15:
                 if (ac->m_Timer <= 1001) {
                     m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
                     m_Key->setAnimeFrame(0.0f, 0);
@@ -218,7 +170,7 @@ void UIRepeatDlyLv::draw() {
                     }
                     m_Key->show();
                     m_Key2->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
-                    m_Key2->setAnimeFrame(0.0f, 0);
+                    m_Key2->setAnimeFrame(1.0f, 0);
                     if (m_Key2Glow > 0.0f) {
                         m_Key2->changeAnime("AC_Parts_Key_Glow", 10, 0, 0.0f);
                     } else {
@@ -226,46 +178,169 @@ void UIRepeatDlyLv::draw() {
                     }
                     m_Key2->show();
                     m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
-                    m_Mash->setAnimeFrame(0.0f, 0);
+                    m_Mash->setAnimeFrame(2.0f, 0);
+                    m_Mash->show();
+                    if (m_PrevCount != ac->m_RepeatLvCount) {
+                        PlayPushSe("SE_BTL_SYS_Button_Push_Rush");
+                    }
                 } else {
                     m_Key->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
                     m_Key->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
                     m_Key2->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
-                }
-                break;
-            case 14:
-                if (ac->m_Timer <= 1001) {
-                    m_Stick->changeAnime("AC_Parts_Stick_LR_Mash", 1, 0, 0.0f);
-                    if (m_KeyGlow > 0.0f) {
-                        m_Stick->changeAnime("AC_Parts_Stick_Glow", 10, 0, 0.0f);
-                    } else {
-                        m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 10, 0, 0.0f);
-                    }
-                    m_Stick->show();
-                    m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
-                    m_Mash->setAnimeFrame(3.0f, 0);
-                    m_Mash->show();
-                    if (m_PrevCount != ac->m_RepeatLvCount) {
-                        PlayPushSe("SE_BTL_SYS_TYUR_Stick_Rush");
-                    }
-                } else {
-                    m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
-                    m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 10, 0, 0.0f);
+                    m_Key2->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
                     m_Mash->hide();
                 }
                 break;
-            default:
-                m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
-                if (m_KeyGlow > 0.0f) {
-                    m_Key->changeAnime("AC_Parts_Key_Glow", 10, 0, 0.0f);
+            case 15:
+                if (ac->m_Timer <= 1001) {
+                    m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
+                    m_Key->setAnimeFrame(4.0f, 0);
+                    if (m_KeyGlow > 0.0f) {
+                        m_Key->changeAnime("AC_Parts_Key_Glow", 10, 0, 0.0f);
+                    } else {
+                        m_Key->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
+                    }
+                    m_Key->show();
+                    m_Key2->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
+                    m_Key2->setAnimeFrame(5.0f, 0);
+                    if (m_Key2Glow > 0.0f) {
+                        m_Key2->changeAnime("AC_Parts_Key_Glow", 10, 0, 0.0f);
+                    } else {
+                        m_Key2->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
+                    }
+                    m_Key2->show();
+                    m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
+                    m_Mash->setAnimeFrame(2.0f, 0);
+                    m_Mash->show();
+                    if (m_PrevCount != ac->m_RepeatLvCount) {
+                        PlayPushSe("SE_BTL_SYS_Button_Push_Rush");
+                    }
                 } else {
+                    m_Key->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
                     m_Key->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
+                    m_Key2->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                    m_Key2->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
+                    m_Mash->hide();
                 }
-                m_Key->show();
-                m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
-                m_Mash->show();
-                if (m_PrevCount != ac->m_RepeatLvCount) {
-                    PlayPushSe("SE_BTL_SYS_Button_Push_Rush");
+                break;
+            case 12:
+                break;
+            default:
+                if (ac->m_Params[0] != 13 && ac->m_Params[0] != 14) {
+                    switch (ac->m_RepeatLvKey) {
+                    case 0x100:
+                        m_Key->setAnimeFrame(0.0f, 0);
+                        m_Mash->setAnimeFrame(0.0f, 0);
+                        break;
+                    case 0x200:
+                        m_Key->setAnimeFrame(1.0f, 0);
+                        m_Mash->setAnimeFrame(0.0f, 0);
+                        break;
+                    case 0x800:
+                        m_Key->setAnimeFrame(2.0f, 0);
+                        m_Mash->setAnimeFrame(0.0f, 0);
+                        break;
+                    case 0x400:
+                        m_Key->setAnimeFrame(3.0f, 0);
+                        m_Mash->setAnimeFrame(0.0f, 0);
+                        break;
+                    case 0x5000:
+                        m_Key->setAnimeFrame(4.0f, 0);
+                        m_Mash->setAnimeFrame(1.0f, 0);
+                        break;
+                    case 0xa000:
+                        m_Key->setAnimeFrame(5.0f, 0);
+                        m_Mash->setAnimeFrame(1.0f, 0);
+                        break;
+                    default:
+                        m_Key->setAnimeFrame(6.0f, 0);
+                        m_Mash->setAnimeFrame(0.0f, 0);
+                        break;
+                    }
+                }
+                switch (ac->m_Params[0]) {
+                case 1:
+                    if (ac->m_Flag & 0x20) {
+                        if (ac->m_RepeatLvFull != -1) {
+                            if (m_KeyGlow > 0.0f) {
+                                m_Key->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
+                                m_Key->changeAnime("AC_Parts_Key_Glow", 10, 0, 0.0f);
+                            } else {
+                                m_Key->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                                m_Key->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
+                            }
+                        } else {
+                            m_Key->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
+                            m_Key->changeAnime("AC_Parts_Key_Dark", 10, 0, 0.0f);
+                        }
+                    } else if (ac->m_Timer <= 1001) {
+                        m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
+                        if (m_KeyGlow > 0.0f) {
+                            m_Key->changeAnime("AC_Parts_Key_Glow", 10, 0, 0.0f);
+                        } else {
+                            m_Key->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
+                        }
+                        m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
+                        m_Mash->show();
+                        if (m_PrevCount != ac->m_RepeatLvCount) {
+                            PlayPushSe("SE_BTL_SYS_Button_Push_Rush");
+                        }
+                    }
+                    m_Key->show();
+                    break;
+                case 7:
+                    if (ac->m_Timer <= 1001) {
+                        m_Stick->changeAnime("AC_Parts_Stick_Left_Mash", 1, 0, 0.0f);
+                        if (m_KeyGlow > 0.0f) {
+                            m_Stick->changeAnime("AC_Parts_Stick_Glow", 10, 0, 0.0f);
+                        } else {
+                            m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 10, 0, 0.0f);
+                        }
+                        m_Stick->show();
+                        m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
+                        m_Mash->setAnimeFrame(3.0f, 0);
+                        m_Mash->show();
+                    } else {
+                        m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
+                        m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 10, 0, 0.0f);
+                        m_Mash->hide();
+                    }
+                    break;
+                case 14:
+                    if (ac->m_Timer <= 1001) {
+                        m_Stick->changeAnime("AC_Parts_Stick_LR_Mash", 1, 0, 0.0f);
+                        if (m_KeyGlow > 0.0f) {
+                            m_Stick->changeAnime("AC_Parts_Stick_Glow", 10, 0, 0.0f);
+                        } else {
+                            m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 10, 0, 0.0f);
+                        }
+                        m_Stick->show();
+                        m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
+                        m_Mash->setAnimeFrame(3.0f, 0);
+                        m_Mash->show();
+                        if (m_PrevCount != ac->m_RepeatLvCount) {
+                            PlayPushSe("SE_BTL_SYS_TYUR_Stick_Rush");
+                        }
+                    } else {
+                        m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
+                        m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 10, 0, 0.0f);
+                        m_Mash->hide();
+                    }
+                    break;
+                default:
+                    m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
+                    if (m_KeyGlow > 0.0f) {
+                        m_Key->changeAnime("AC_Parts_Key_Glow", 10, 0, 0.0f);
+                    } else {
+                        m_Key->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
+                    }
+                    m_Key->show();
+                    m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
+                    m_Mash->show();
+                    if (m_PrevCount != ac->m_RepeatLvCount) {
+                        PlayPushSe("SE_BTL_SYS_Button_Push_Rush");
+                    }
+                    break;
                 }
                 break;
             }
@@ -282,9 +357,9 @@ void UIRepeatDlyLv::draw() {
                 }
                 if (!m_Sounds[1].isValid()) {
                     if (ac->m_Params[0] == 14) {
-                        m_Sounds[1] = ac->m_Unit->m_Parts->playSe("SE_BTL_TYUR_Slap_Charge_lp", 0.0f, 1.0f, 0.0f);
+                        m_Sounds[1] = ac->m_Unit->getBodyParts()->playSe("SE_BTL_TYUR_Slap_Charge_lp", 0.0f, 1.0f, 0.0f);
                     } else if (ac->m_Flag & 0x20) {
-                        m_Sounds[1] = ac->m_Unit->m_Parts->playSe("SE_BTL_TYUR_Confuse_Charge_lp", 0.0f, 1.0f, 0.0f);
+                        m_Sounds[1] = ac->m_Unit->getBodyParts()->playSe("SE_BTL_TYUR_Confuse_Charge_lp", 0.0f, 1.0f, 0.0f);
                     }
                 }
                 if (m_Sounds[1].isValid()) {
@@ -304,11 +379,13 @@ void UIRepeatDlyLv::draw() {
 
             if (ac->m_Result == 1) {
                 if (!m_Sounds[2].isValid()) {
-                    if (ac->m_Params[0] == 14 || (ac->m_Flag & 0x20)) {
-                        m_Sounds[2] = ac->m_Unit->m_Parts->playSe("V_BTL_TYUR_Slap_Charge_lp", 0.0f, 1.0f, 0.0f);
-                        if (m_Sounds[2].isValid()) {
-                            SetVolumeSe(m_Sounds[2], 0.0f, 0.0f);
-                        }
+                    if (ac->m_Params[0] == 14) {
+                        m_Sounds[2] = ac->m_Unit->getBodyParts()->playSe("V_BTL_TYUR_Slap_Charge_lp", 0.0f, 1.0f, 0.0f);
+                    } else if (ac->m_Flag & 0x20) {
+                        m_Sounds[2] = ac->m_Unit->getBodyParts()->playSe("V_BTL_TYUR_Slap_Charge_lp", 0.0f, 1.0f, 0.0f);
+                    }
+                    if (m_Sounds[2].isValid()) {
+                        SetVolumeSe(m_Sounds[2], 0.0f, 0.0f);
                         m_ChargeVoiceTime = 0.0f;
                     }
                 }
@@ -325,12 +402,14 @@ void UIRepeatDlyLv::draw() {
                         }
                     }
                 }
-                if (!m_Sounds[3].isValid() && ac->m_Params[0] == 15) {
-                    m_Sounds[3] = ac->m_Unit->m_Parts->playSe("V_BTL_YOSB_Charge_lp", 0.0f, 1.0f, 0.0f);
+                if (!m_Sounds[3].isValid()) {
+                    if (ac->m_Params[0] == 15) {
+                        m_Sounds[3] = ac->m_Unit->getBodyParts()->playSe("V_BTL_YOSB_Charge_lp", 0.0f, 1.0f, 0.0f);
+                    }
                     if (m_Sounds[3].isValid()) {
                         SetVolumeSe(m_Sounds[3], 0.0f, 0.0f);
+                        m_ChargeVoiceTime2 = 0.0f;
                     }
-                    m_ChargeVoiceTime2 = 0.0f;
                 }
                 if (m_Sounds[3].isValid()) {
                     f32 vol = IntplValue(0.3f, 1.0f, 0, static_cast<s32>(gauge * 100.0f), 100, false);
@@ -356,7 +435,6 @@ void UIRepeatDlyLv::draw() {
                 m_Gauge->setAnimeFrame(100.0f - gauge * 100.0f, 9);
                 m_Gauge->changeAnime("AC_Gauge_Meter_Glow_Off", 10, 0, 0.0f);
                 m_Star->changeAnime("AC_Parts_Redstar_On", 1, 0, 0.0f);
-                m_Star->show();
             } else {
                 m_Gauge->setAnimeFrame(100.0f, 9);
                 if (ac->m_RepeatLvFull == 1) {
@@ -371,132 +449,137 @@ void UIRepeatDlyLv::draw() {
                         m_Gauge->changeAnime("AC_Gauge_Meter_Glow", 10, 0, 0.0f);
                     }
                 }
-            }
 
-            s32 p1 = ac->m_GaugeParams[0];
-            s32 p2 = ac->m_GaugeParams[1];
-            s32 p3 = ac->m_GaugeParams[2];
-            s32 levels = 1;
-            if (p2 > p1) {
-                if (p3 > p2) {
-                    levels = (ac->m_GaugeParams[3] > p3) ? 4 : 3;
+                s32 p1 = ac->m_GaugeParams[0];
+                s32 p2 = ac->m_GaugeParams[1];
+                s32 p3 = ac->m_GaugeParams[2];
+                s32 levels = 1;
+                if (p2 > p1) {
+                    if (p3 > p2) {
+                        levels = (ac->m_GaugeParams[3] > p3) ? 4 : 3;
+                    } else {
+                        levels = 2;
+                    }
                 } else {
-                    levels = 2;
+                    p3 = 100;
                 }
-            } else {
-                p3 = 100;
-            }
-            if (m_KeyGlow > 0.0f || m_Key2Glow > 0.0f) {
-                if (std::strcmp(m_Gauge->getAnimeName(8), "AC_Gauge_Meter_Max") != 0) {
-                    m_Gauge->changeAnime("AC_Gauge_Meter_Glow", 10, 0, 0.0f);
+                if (m_KeyGlow > 0.0f || m_Key2Glow > 0.0f) {
+                    if (std::strcmp(m_Gauge->getAnimeName(8), "AC_Gauge_Meter_Max") != 0) {
+                        m_Gauge->changeAnime("AC_Gauge_Meter_Glow", 10, 0, 0.0f);
+                    } else {
+                        m_Gauge->changeAnime("AC_Gauge_Meter_Glow_Off", 10, 0, 0.0f);
+                    }
                 } else {
                     m_Gauge->changeAnime("AC_Gauge_Meter_Glow_Off", 10, 0, 0.0f);
                 }
-            } else {
-                m_Gauge->changeAnime("AC_Gauge_Meter_Glow_Off", 10, 0, 0.0f);
-            }
 
-            f32 t1 = static_cast<f32>(p1) / 100.0f;
-            f32 t2 = static_cast<f32>(p2) / 100.0f;
-            f32 t3 = static_cast<f32>(p3) / 100.0f;
-            switch (levels) {
-            case 1:
-                m_Gauge->setAnimeFrame(0.0f, 0);
-                break;
-            case 2:
-                m_Gauge->setAnimeFrame(1.0f, 0);
-                m_Gauge->setAnimeFrame(0.0f, 5);
-                m_Gauge->setAnimeFrame(0.0f, 6);
-                m_Gauge->setAnimeFrame(t1 * 100.0f, 2);
-                if (gauge >= t1) {
-                    m_Gauge->setAnimeFrame(1.0f, 0xb);
-                    m_Gauge->setAnimeFrame(t1 * 100.0f + 1.0f, 5);
-                    m_Gauge->setAnimeFrame(gauge * 100.0f, 6);
-                }
-                break;
-            case 3:
-                m_Gauge->setAnimeFrame(2.0f, 0);
-                m_Gauge->setAnimeFrame(0.0f, 5);
-                m_Gauge->setAnimeFrame(0.0f, 6);
-                m_Gauge->setAnimeFrame(0.0f, 7);
-                m_Gauge->setAnimeFrame(t1 * 100.0f, 2);
-                m_Gauge->setAnimeFrame(t2 * 100.0f, 3);
-                if (gauge < t1) {
+                f32 t1 = static_cast<f32>(p1) / 100.0f;
+                f32 t2 = static_cast<f32>(p2) / 100.0f;
+                f32 t3 = static_cast<f32>(p3) / 100.0f;
+                switch (levels) {
+                case 1:
+                    m_Gauge->setAnimeFrame(0.0f, 0);
                     m_Gauge->setAnimeFrame(0.0f, 0xb);
                     m_Gauge->setAnimeFrame(gauge * 100.0f, 5);
-                } else if (gauge < t2) {
-                    m_Gauge->setAnimeFrame(1.0f, 0xb);
-                    m_Gauge->setAnimeFrame(t1 * 100.0f + 1.0f, 5);
-                    m_Gauge->setAnimeFrame(gauge * 100.0f, 6);
-                    if (m_PrevGaugeValue < t1) {
-                        snd::se::Play("lv", "SE_BTL_SYS_Gauge_Lv1", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+                    break;
+                case 2:
+                    m_Gauge->setAnimeFrame(1.0f, 0);
+                    m_Gauge->setAnimeFrame(0.0f, 5);
+                    m_Gauge->setAnimeFrame(0.0f, 6);
+                    m_Gauge->setAnimeFrame(t1 * 100.0f, 2);
+                    if (gauge < t1) {
+                        m_Gauge->setAnimeFrame(0.0f, 0xb);
+                        m_Gauge->setAnimeFrame(gauge * 100.0f, 5);
+                    } else {
+                        m_Gauge->setAnimeFrame(1.0f, 0xb);
+                        m_Gauge->setAnimeFrame(t1 * 100.0f + 1.0f, 5);
+                        m_Gauge->setAnimeFrame(gauge * 100.0f, 6);
                     }
-                } else {
-                    m_Gauge->setAnimeFrame(2.0f, 0xb);
-                    m_Gauge->setAnimeFrame(t2 * 100.0f + 1.0f, 5);
-                    m_Gauge->setAnimeFrame(t1 * 100.0f, 6);
-                    m_Gauge->setAnimeFrame(gauge * 100.0f, 7);
-                }
-                break;
-            case 4:
-                m_Gauge->setAnimeFrame(3.0f, 0);
-                m_Gauge->setAnimeFrame(0.0f, 5);
-                m_Gauge->setAnimeFrame(0.0f, 6);
-                m_Gauge->setAnimeFrame(0.0f, 7);
-                if (ac->m_RepeatLvFull == 0 || gauge < 1.0f) {
-                    m_Gauge->setAnimeFrame(0.0f, 8);
-                }
-                m_Gauge->setAnimeFrame(t1 * 100.0f, 2);
-                m_Gauge->setAnimeFrame(t2 * 100.0f, 3);
-                m_Gauge->setAnimeFrame(t3 * 100.0f, 4);
-                if (gauge < t1) {
-                    m_Gauge->setAnimeFrame(0.0f, 0xb);
-                    m_Gauge->setAnimeFrame(gauge * 100.0f, 5);
-                } else if (gauge < t2) {
-                    m_Gauge->setAnimeFrame(1.0f, 0xb);
-                    m_Gauge->setAnimeFrame(t1 * 100.0f + 1.0f, 5);
-                    m_Gauge->setAnimeFrame(gauge * 100.0f, 6);
-                    if (m_PrevGaugeValue < t1) {
-                        snd::se::Play("lv", "SE_BTL_SYS_Gauge_Lv1", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
-                        if (ac->m_Params[0] == 1 && !(ac->m_Flag & 0x20)) {
-                            g_BattleWork->getParty()->getBodyParts()->playSe("SE_BTL_BOMB_Sugo_Lv1", 0.0f, 1.0f, 0.0f);
+                    break;
+                case 3:
+                    m_Gauge->setAnimeFrame(2.0f, 0);
+                    m_Gauge->setAnimeFrame(0.0f, 5);
+                    m_Gauge->setAnimeFrame(0.0f, 6);
+                    m_Gauge->setAnimeFrame(0.0f, 7);
+                    m_Gauge->setAnimeFrame(t1 * 100.0f, 2);
+                    m_Gauge->setAnimeFrame(t2 * 100.0f, 3);
+                    if (gauge < t1) {
+                        m_Gauge->setAnimeFrame(0.0f, 0xb);
+                        m_Gauge->setAnimeFrame(gauge * 100.0f, 5);
+                    } else if (gauge < t2) {
+                        m_Gauge->setAnimeFrame(1.0f, 0xb);
+                        m_Gauge->setAnimeFrame(t1 * 100.0f + 1.0f, 5);
+                        m_Gauge->setAnimeFrame(gauge * 100.0f, 6);
+                        if (m_PrevGaugeValue < t1) {
+                            snd::se::Play("lv", "SE_BTL_SYS_Gauge_Lv1", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+                        }
+                    } else {
+                        m_Gauge->setAnimeFrame(2.0f, 0xb);
+                        m_Gauge->setAnimeFrame(t1 * 100.0f + 1.0f, 5);
+                        m_Gauge->setAnimeFrame(t2 * 100.0f, 6);
+                        m_Gauge->setAnimeFrame(gauge * 100.0f, 7);
+                    }
+                    break;
+                case 4:
+                    m_Gauge->setAnimeFrame(3.0f, 0);
+                    m_Gauge->setAnimeFrame(0.0f, 5);
+                    m_Gauge->setAnimeFrame(0.0f, 6);
+                    m_Gauge->setAnimeFrame(0.0f, 7);
+                    if (!(ac->m_RepeatLvFull != 0 && gauge >= 1.0f)) {
+                        m_Gauge->setAnimeFrame(0.0f, 8);
+                    }
+                    m_Gauge->setAnimeFrame(t1 * 100.0f, 2);
+                    m_Gauge->setAnimeFrame(t2 * 100.0f, 3);
+                    m_Gauge->setAnimeFrame(t3 * 100.0f, 4);
+                    if (gauge < t1) {
+                        m_Gauge->setAnimeFrame(0.0f, 0xb);
+                        m_Gauge->setAnimeFrame(gauge * 100.0f, 5);
+                    } else if (gauge < t2) {
+                        m_Gauge->setAnimeFrame(1.0f, 0xb);
+                        m_Gauge->setAnimeFrame(t1 * 100.0f + 1.0f, 5);
+                        m_Gauge->setAnimeFrame(gauge * 100.0f, 6);
+                        if (m_PrevGaugeValue < t1) {
+                            snd::se::Play("lv", "SE_BTL_SYS_Gauge_Lv1", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+                            if (ac->m_Params[0] == 1 && !(ac->m_Flag & 0x20)) {
+                                g_BattleWork->getParty()->getBodyParts()->playSe("SE_BTL_BOMB_Sugo_Lv1", 0.0f, 1.0f, 0.0f);
+                            }
+                        }
+                    } else if (gauge < t3) {
+                        m_Gauge->setAnimeFrame(2.0f, 0xb);
+                        m_Gauge->setAnimeFrame(t1 * 100.0f + 1.0f, 5);
+                        m_Gauge->setAnimeFrame(t2 * 100.0f, 6);
+                        m_Gauge->setAnimeFrame(gauge * 100.0f, 7);
+                        if (m_PrevGaugeValue < t2) {
+                            snd::se::Play("lv", "SE_BTL_SYS_Gauge_Lv2", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+                            if (ac->m_Params[0] == 1 && !(ac->m_Flag & 0x20)) {
+                                g_BattleWork->getParty()->getBodyParts()->playSe("SE_BTL_BOMB_Sugo_Lv2", 0.0f, 1.0f, 0.0f);
+                            }
+                        }
+                    } else {
+                        m_Gauge->setAnimeFrame(3.0f, 0xb);
+                        m_Gauge->setAnimeFrame(t1 * 100.0f + 1.0f, 5);
+                        m_Gauge->setAnimeFrame(t2 * 100.0f, 6);
+                        m_Gauge->setAnimeFrame(t3 * 100.0f, 7);
+                        if (!(ac->m_RepeatLvFull != 0 && gauge >= 1.0f)) {
+                            m_Gauge->setAnimeFrame(gauge * 100.0f, 8);
+                        }
+                        if (m_PrevGaugeValue < 1.0f && gauge >= 1.0f) {
+                            if (ac->m_Params[0] == 1 && !(ac->m_Flag & 0x20)) {
+                                g_BattleWork->getParty()->getBodyParts()->playSe("SE_BTL_BOMB_Sugo_Max", 0.0f, 1.0f, 0.0f);
+                            }
                         }
                     }
-                } else if (gauge < t3) {
-                    m_Gauge->setAnimeFrame(2.0f, 0xb);
-                    m_Gauge->setAnimeFrame(t1 * 100.0f + 1.0f, 5);
-                    m_Gauge->setAnimeFrame(t2 * 100.0f, 6);
-                    m_Gauge->setAnimeFrame(gauge * 100.0f, 7);
-                    if (m_PrevGaugeValue < t2) {
-                        snd::se::Play("lv", "SE_BTL_SYS_Gauge_Lv2", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
-                        if (ac->m_Params[0] == 1 && !(ac->m_Flag & 0x20)) {
-                            g_BattleWork->getParty()->getBodyParts()->playSe("SE_BTL_BOMB_Sugo_Lv2", 0.0f, 1.0f, 0.0f);
-                        }
-                    }
-                } else {
-                    m_Gauge->setAnimeFrame(3.0f, 0xb);
-                    m_Gauge->setAnimeFrame(t1 * 100.0f + 1.0f, 5);
-                    m_Gauge->setAnimeFrame(t2 * 100.0f, 6);
-                    m_Gauge->setAnimeFrame(t3 * 100.0f, 7);
-                    m_Gauge->setAnimeFrame(gauge * 100.0f, 8);
-                    if (m_PrevGaugeValue < t3) {
-                        snd::se::Play("lv", "SE_BTL_SYS_Gauge_Max", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
-                        if (ac->m_Params[0] == 1 && !(ac->m_Flag & 0x20)) {
-                            g_BattleWork->getParty()->getBodyParts()->playSe("SE_BTL_BOMB_Sugo_Max", 0.0f, 1.0f, 0.0f);
-                        }
-                    }
+                    break;
                 }
-                break;
-            }
-            if (ac->m_Flag & 0x20) {
-                char16_t* textBuf = reinterpret_cast<char16_t*>(&m_PercentWidth);
-                m_Gauge->setText("AC_TYUR3_Percent", 0, textBuf, 0x100, "Txt_0", 0x20003, 1.0f);
-                m_Gauge->setText("AC_TYUR3_Percent", 100, textBuf, 0x100, "Txt_100", 0x20003, 1.0f);
-                m_Star->show();
-            } else {
+                if (ac->m_Flag & 0x20) {
+                    char16_t* textBuf = reinterpret_cast<char16_t*>(&m_PercentWidth);
+                    m_Gauge->setText("AC_TYUR3_Percent", 0, textBuf, 0x100, "Txt_0", 0x10004, 1.0f);
+                    m_Gauge->setText("AC_TYUR3_Percent", 100, textBuf, 0x100, "Txt_100", 0x10004, 1.0f);
+                    m_Star->show();
+                }
                 m_Star->changeAnime("AC_Parts_Redstar_Off", 1, 0, 0.0f);
             }
-            m_Gauge->setText("AC_KURS4_OK", "Txt_OK", 0x20003, 1.0f);
+            m_Gauge->setText("AC_KURS4_OK", "Txt_OK", 0x10004, 1.0f);
             m_Gauge->show();
             m_PrevGaugeValue = gauge;
             if ((ac->m_Result | 2) == 2) {

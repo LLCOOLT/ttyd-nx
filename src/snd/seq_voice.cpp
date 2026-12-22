@@ -2312,28 +2312,53 @@ void data::SlotBuffer::Set(const SlotData* data) {
 
 // 0x710004c3c0
 void Slot::Initialize() {
-    for (s32 i = 0; i < EVENT_SET_COUNT; i++) {
-        if (m_Data.m_SignalNames[i][0] != '\0') {
-            m_TriggerSets[i] = m_Owner->m_TriggerManager->CreateTriggerSet(m_Data.m_SignalNames[i], GetName());
+    auto createTriggerSet = [this](s32 i) {
+        const char* name = m_Data.m_SignalNames[i];
+        if (name[0] != '\0') {
+            m_TriggerSets[i] = m_Owner->m_TriggerManager->CreateTriggerSet(name, GetName());
             if (m_TriggerSets[i].isValid()) {
-                m_TriggerSets[i].Get<evt::TriggerSet>()->SetSeqVoice(Handle(this));
+                evt::TriggerSet* set = m_TriggerSets[i].Get<evt::TriggerSet>();
+                Handle self;
+                self.Invalidate();  // FAKE: Invalidate() orders m_Index before m_Serial.
+                self.Set(this);
+                set->SetSeqVoice(self);
             }
         }
-    }
-    for (s32 i = 0; i < EVENT_SET_COUNT; i++) {
-        if (m_Data.m_SignalNames[EVENT_SET_COUNT + i][0] != '\0') {
-            m_ActionSets[i] =
-                m_Owner->m_ActionManager->CreateActionSet(m_Data.m_SignalNames[EVENT_SET_COUNT + i], GetName());
+    };
+    auto createActionSet = [this](s32 i) {
+        const char* name = m_Data.m_SignalNames[EVENT_SET_COUNT + i];
+        if (name[0] != '\0') {
+            m_ActionSets[i] = m_Owner->m_ActionManager->CreateActionSet(name, GetName());
             if (m_ActionSets[i].isValid()) {
-                m_ActionSets[i].Get<evt::ActionSet>()->SetSlot(Handle(this));
+                evt::ActionSet* set = m_ActionSets[i].Get<evt::ActionSet>();
+                Handle self;
+                self.Invalidate();  // FAKE: Invalidate() orders m_Index before m_Serial.
+                self.Set(this);
+                set->SetSlot(self);
             }
         }
+    };
+    if (m_Data.m_SignalNames[0][0] != '\0' || m_Data.m_SignalNames[1][0] != '\0' ||
+        m_Data.m_SignalNames[2][0] != '\0' || m_Data.m_SignalNames[3][0] != '\0') {
+        createTriggerSet(0);
+        createTriggerSet(1);
+        createTriggerSet(2);
+        createTriggerSet(3);
     }
+    if (m_Data.m_SignalNames[4][0] != '\0' || m_Data.m_SignalNames[5][0] != '\0' ||
+        m_Data.m_SignalNames[6][0] != '\0' || m_Data.m_SignalNames[7][0] != '\0') {
+        createActionSet(0);
+        createActionSet(1);
+        createActionSet(2);
+        createActionSet(3);
+    }
+    Handle parent;
     if (m_Data.m_ParentName[0] != '\0') {
-        m_Parent = Handle(m_Owner->FindSlot(m_Data.m_ParentName));
+        parent = Handle(m_Owner->FindSlot(m_Data.m_ParentName));
     } else {
-        m_Parent = m_Owner->m_SystemSlot;
+        parent = m_Owner->m_SystemSlot;
     }
+    m_Parent = parent;
 }
 
 // 0x710004c8fc

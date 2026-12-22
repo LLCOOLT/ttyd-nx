@@ -25,6 +25,8 @@ const item::ItemData* GetItemData(s32 index);
 const item::ItemData* GetItemData(const char* id);
 // The index of the item called `id` in the table, or -1 (0x7100400100).
 s32 GetItemIndex(const char* id);
+// The same, with the search result kept at 64 bits. FAKE: see src/wld/fld/data/item_data.cpp.
+s32 GetItemIndexWide(const char* id);
 // The id of the item at `index` (0x7100400180).
 const char* GetItemName(s32 index);
 

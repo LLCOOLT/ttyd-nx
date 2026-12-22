@@ -4,6 +4,7 @@
 
 #include <string_view>
 
+#include "pouch/pouch.h"
 #include "wld/fld/player/player.h"
 
 namespace wld {
@@ -28,6 +29,12 @@ bool Player::isBarrelLift() const {
 
 bool Player::isYoshiRideFall() const {
     return (m_Flags->action & ACTION_YOSHI_RIDE_FALL) != 0;
+}
+
+// In player_local.h, which is not included here (its helpers would be emitted in this unit as well).
+__attribute__((visibility("hidden"))) bool IsMapEki04();
+bool IsMapEki04() {
+    return std::string_view(pouch::g_PouchData->mapName.c_str()) == "eki_04";
 }
 
 }  // namespace player

@@ -72,6 +72,10 @@ __attribute__((always_inline)) inline const chr::JumpData* FindJumpData(const ch
 // their own code is simplified (Fall::enter's two state changes share their tail that way). Provisional name.
 __attribute__((visibility("hidden"))) bool IsKoopaSwimming(Player* player);
 
+// The current map is eki_04. In style.cpp, inlined at link time only (main loads the literal from memory).
+// Provisional name.
+__attribute__((visibility("hidden"))) bool IsMapEki04();
+
 // Bowser in the water at his height scaled by `scale` (PlayerStateManager and Run::update).
 // Not static: a file-local helper gets its `const f32&` turned into a value, loaded before the height,
 // and the multiply then takes its operands the other way round.

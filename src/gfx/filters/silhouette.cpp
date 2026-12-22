@@ -22,7 +22,27 @@ namespace gfx {
 
 namespace filters {
 
+// Clears the resolver's target once per frame, before the first silhouette drawn to it (the same
+// steps open SilhouetteResolver::draw; the name is invented).
+static inline void ClearTarget(SilhouetteResolver* resolver, CommandBuffer& buffer) {
+    if (!resolver->m_IsTargetCleared) {
+        const nn::gfx::ColorTargetView* target = resolver->m_Target->m_Targets.get();
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
+        buffer.current().SetRenderTargets(1, &target, nullptr);
+        f32 zero = 0.0f;
+        nvnCommandBufferClearColor(buffer.currentNvn(), 0, &zero, 1);
+        const nn::gfx::ColorTargetView* nullTarget = nullptr;
+        buffer.current().SetRenderTargets(1, &nullTarget, nullptr);
+        resolver->m_IsTargetCleared = true;
+    }
+}
+
 // 0x71003692dc
+// Hands a view to the renderer for the elements collected as `type` (the name is invented).
+static inline void SetRendererView(Renderer& renderer, s64 type, const cam::RenderView& view) {
+    renderer.m_Views[type] = view;
+}
+
 void Silhouette::draw(CommandBuffer& buffer) {
     if (m_Manager->m_Renderer->m_DisablePlayerSil) {
         return;
@@ -40,13 +60,13 @@ void Silhouette::draw(CommandBuffer& buffer) {
         }
         nn::gfx::GpuAddress camAddr;
         m_Camera->m_Uniform.getGpuAddress(&camAddr);
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, camAddr, sizeof(Camera::Uniform));
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, camAddr, sizeof(Camera::Uniform));
+        nn::gfx::CommandBuffer& current = buffer.current();
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, camAddr, sizeof(Camera::Uniform));
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, camAddr, sizeof(Camera::Uniform));
         buffer.current().SetBlendState(&m_Blend2);
         buffer.current().SetDepthStencilState(&m_MaskWrite);
-        m_Manager->m_Renderer->m_Views[m_CollectType] = m_Camera->m_RenderView;
-        std::memset(&m_Manager->m_Renderer->m_DrawCaches[m_Manager->getDrawThreadIndex()], 0,
-                    sizeof(Renderer::DrawCache));
+        SetRendererView(*m_Manager->m_Renderer, m_CollectType, m_Camera->m_RenderView);
+        m_Manager->m_Renderer->clearDrawCache();
         m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x25);
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
     }
@@ -58,21 +78,23 @@ void Silhouette::draw(CommandBuffer& buffer) {
         return;
     }
 
-    m_Manager->m_Renderer->m_Views[m_CollectType] = m_Camera->m_RenderView;
-    nn::gfx::GpuAddress camAddr;
-    m_Camera->m_Uniform.getGpuAddress(&camAddr);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, camAddr, sizeof(Camera::Uniform));
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, camAddr, sizeof(Camera::Uniform));
+    SetRendererView(*m_Manager->m_Renderer, m_CollectType, m_Camera->m_RenderView);
+    {
+        nn::gfx::GpuAddress camAddr;
+        m_Camera->m_Uniform.getGpuAddress(&camAddr);
+        nn::gfx::CommandBuffer& current = buffer.current();
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, camAddr, sizeof(Camera::Uniform));
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, camAddr, sizeof(Camera::Uniform));
+    }
     buffer.current().SetBlendState(&m_Blend2);
     buffer.current().SetDepthStencilState(&m_MaskTest);
-    std::memset(&m_Manager->m_Renderer->m_DrawCaches[m_Manager->getDrawThreadIndex()], 0, sizeof(Renderer::DrawCache));
+    m_Manager->m_Renderer->clearDrawCache();
     m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x25);
 
     if (m_DrawsFill) {
         m_Manager->m_Renderer->m_SilhouetteDrawPass = 1;
         buffer.current().SetDepthStencilState(&m_StencilTest);
-        std::memset(&m_Manager->m_Renderer->m_DrawCaches[m_Manager->getDrawThreadIndex()], 0,
-                    sizeof(Renderer::DrawCache));
+        m_Manager->m_Renderer->clearDrawCache();
         m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x25);
         m_Manager->m_Renderer->m_SilhouetteDrawPass = 0;
     }
@@ -82,60 +104,67 @@ void Silhouette::draw(CommandBuffer& buffer) {
     }
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
 
-    if (m_LinkedObj == nullptr || m_LinkedObj->isHidden()) {
-        std::shared_ptr<FrameBuffer> shared = m_Manager->m_SharedFrameBuffer;
-        std::shared_ptr<FrameBuffer> fb = m_Manager->m_FrameBuffer;
-        shared->m_SharedDepth = fb->getDepthBuffer();
-        shared->setRenderTargets(buffer);
+    // FAKE: branch weight (docs/FAKES.md) lays the plain branch out before the resolver's, as main.
+    if (__builtin_expect_with_probability(m_LinkedObj == nullptr || m_LinkedObj->isHidden(), 1, 0.655)) {
+        {
+            std::shared_ptr<FrameBuffer> shared = m_Manager->m_SharedFrameBuffer;
+            std::shared_ptr<FrameBuffer> fb = m_Manager->m_FrameBuffer;
+            shared->m_SharedDepth = fb->getDepthBuffer();
+        }
+        std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->setRenderTargets(buffer);
         m_Manager->setScreenViewport(buffer);
-        bool ignoreMat = !m_IsInBattle && !m_MaskIds.empty();
-        (ignoreMat ? m_IgnoreMaterialShader : m_Shader)->load(buffer.current());
-        std::shared_ptr<FrameBuffer> gbuf = m_Manager->m_GBuffer;
-        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, gbuf->m_Colors[0]->getSlot(),
-                                              m_SamplerSlot);
-        if (ignoreMat) {
+        m_Shaders[!m_IsInBattle && !m_MaskIds.empty()]->m_Program->Load(&buffer.current());
+        buffer.current().SetTextureAndSampler(
+            0, nn::gfx::ShaderStage_Pixel,
+            std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorTextureSlot(2), m_SamplerSlot);
+        if (!m_IsInBattle && !m_MaskIds.empty()) {
             nn::gfx::GpuAddress matAddr;
             ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
             materials->m_Buffer.getGpuAddress(&matAddr);
-            buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, matAddr, materials->getSize());
+            s32 current = buffer.m_Current;
+            size_t size = materials->getSize();
+            buffer.m_Buffers[current].SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, matAddr, size);
         }
     } else {
         SilhouetteResolver* resolver = static_cast<SilhouetteResolver*>(m_LinkedObj);
-        if (!resolver->m_IsTargetCleared) {
-            const nn::gfx::ColorTargetView* target = resolver->m_Target->m_Targets.get();
-            nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
-            buffer.current().SetRenderTargets(1, &target, nullptr);
-            f32 zero = 0.0f;
-            nvnCommandBufferClearColor(buffer.currentNvn(), 0, &zero, 1);
-            const nn::gfx::ColorTargetView* nullTarget = nullptr;
-            buffer.current().SetRenderTargets(1, &nullTarget, nullptr);
-            resolver->m_IsTargetCleared = true;
-        }
+        ClearTarget(resolver, buffer);
+        resolver = static_cast<SilhouetteResolver*>(m_LinkedObj);
         const nn::gfx::ColorTargetView* target = resolver->m_Target->m_Targets.get();
-        nn::gfx::DepthStencilView* depth = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthTarget();
+        nn::gfx::DepthStencilView* depth =
+            std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthBuffer()->m_Targets.get();
         buffer.current().SetRenderTargets(1, &target, depth);
         m_Manager->setScreenViewport(buffer);
-        m_FillShader->load(buffer.current());
+        m_FillShader->m_Program->Load(&buffer.current());
     }
 
-    nn::gfx::GpuAddress uniformAddr;
-    m_Uniform.getGpuAddress(&uniformAddr);
-    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, uniformAddr, m_Uniform.m_Size);
-    buffer.current().SetBlendState(&m_Blend);
-    buffer.current().SetDepthStencilState(&m_DepthStencil);
-    buffer.current().SetRasterizerState(&m_Rasterizer);
-    if (m_LinkedObj != nullptr && !m_LinkedObj->isHidden()) {
+    {
+        s32 current = buffer.m_Current;
+        nn::gfx::GpuAddress constants = m_Uniform.gpuAddress();
+        buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, constants, m_Uniform.m_Size);
+    }
+    if (m_LinkedObj == nullptr || m_LinkedObj->isHidden()) {
+        buffer.current().SetBlendState(&m_Blend);
+        buffer.current().SetDepthStencilState(&m_DepthStencil);
+        buffer.current().SetRasterizerState(&m_Rasterizer);
+    } else {
+        buffer.current().SetBlendState(&m_Blend);
+        buffer.current().SetDepthStencilState(&m_DepthStencil);
+        buffer.current().SetRasterizerState(&m_Rasterizer);
         buffer.current().SetBlendState(&m_FillBlend);
     }
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_SharedDepth = nullptr;
 
-    if (!m_IsInBattle && !m_MaskIds.empty() && m_StencilMask == 0) {
+    // FAKE: branch weights (docs/FAKES.md) keep the gbuffer reference's release inline and the arm without
+    // m_GetScreenPos inside this block, as main.
+    if (__builtin_expect_with_probability(!m_IsInBattle, 1, 0.6) && !m_MaskIds.empty() &&
+        __builtin_expect_with_probability(m_StencilMask == 0, 1, 0.9)) {
         nn::gfx::BufferTextureCopyRegion region;
         region.SetDefault();
+        region.SetBufferImageWidth(1);
+        region.SetBufferImageHeight(1);
         region.EditTextureCopyRegion().SetWidth(1);
         region.EditTextureCopyRegion().SetHeight(1);
-        region.EditTextureCopyRegion().SetDepth(1);
         s32 x = 0;
         s32 y = 0;
         if (m_GetScreenPos) {
@@ -143,9 +172,9 @@ void Silhouette::draw(CommandBuffer& buffer) {
         }
         region.EditTextureCopyRegion().SetOffsetU(x);
         region.EditTextureCopyRegion().SetOffsetV(y);
-        std::shared_ptr<FrameBuffer> gbuf = m_Manager->m_GBuffer;
-        buffer.current().CopyImageToBuffer(&m_FillUniform.m_Buffers[m_FillUniform.m_Current].m_Buffer,
-                                           gbuf->m_Colors[0]->m_Texture.get(), region);
+        buffer.current().CopyImageToBuffer(
+            &m_FillUniform.m_Buffers[m_FillUniform.m_Current].m_Buffer,
+            std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[2]->m_Texture.get(), region);
     }
 }
 
@@ -181,12 +210,12 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
       m_StencilMask(stencilMask), m_SamplerSlot(), m_FixMode(0), m_LinkedObj(nullptr), m_IsInBattle(false),
       m_SavedIsVisible(false), m_SavedFixMode(0), m_SavedThresholdBegin(0.0f), m_SavedThresholdEnd(0.01f) {
 
-    m_Shader = std::make_shared<Shader>("filter", "silhouette");
-    m_Shader->addOption("ignore_by_material_id", 0);
-    m_Shader->selectProgram();
-    m_IgnoreMaterialShader = std::make_shared<Shader>("filter", "silhouette");
-    m_IgnoreMaterialShader->addOption("ignore_by_material_id", 1);
-    m_IgnoreMaterialShader->selectProgram();
+    m_Shaders[0] = std::make_shared<Shader>("filter", "silhouette");
+    m_Shaders[0]->addOption("ignore_by_material_id", 0);
+    m_Shaders[0]->selectProgram();
+    m_Shaders[1] = std::make_shared<Shader>("filter", "silhouette");
+    m_Shaders[1]->addOption("ignore_by_material_id", 1);
+    m_Shaders[1]->selectProgram();
     m_FillShader = std::make_shared<Shader>("filter", "fill_color");
     m_FillShader->selectProgram();
 

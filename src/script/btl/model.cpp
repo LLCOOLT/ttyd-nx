@@ -601,9 +601,6 @@ static void MovePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
 // The phase of the dive's arch (radians, 0 to pi) for `rest` units still to go; a zero distance
 // counts as 1.
 static inline f32 DivePhase(Model* model, f32 rest) {
-    if (rest == 0.0f) {
-        rest = 1.0f;
-    }
     if (model->m_MoveDistance == 0.0f) {
         model->m_MoveDistance = 1.0f;
     }
@@ -622,14 +619,16 @@ static void DivePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
             math::Vec3 pos = model->m_Position;
             model->m_MoveFrame = count;
             model->m_MoveMode = 1;
-            f32 dy = pos.get_y() - ey;
-            f32 dx = pos.get_x() - ex;
-            f32 dxy = dx * dx + dy * dy;
+            f32 px = pos.get_x();
+            f32 py = pos.get_y();
+            f32 pz = pos.get_z();
             model->m_MoveStartPosition = pos;
             model->m_MovePosition = pos;
             model->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
-            f32 dz = pos.get_z() - ez;
-            f32 distance = std::sqrt(dxy + dz * dz);
+            f32 dx = px - ex;
+            f32 dy = py - ey;
+            f32 dz = pz - ez;
+            f32 distance = std::sqrt(dx * dx + dy * dy + dz * dz);
             model->m_MoveDistance = distance;
             f32 frame = model->m_MoveFrame;
             if (frame == 0.0f) {
@@ -683,6 +682,10 @@ static void DivePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
                 f32 ry = target.get_y() - cur.get_y();
                 f32 rz = target.get_z() - cur.get_z();
                 f32 rest = std::sqrt(rz * rz + (rx * rx + ry * ry));
+                // FAKE: the height is kept as the two terms of its sum, in the order main adds them in each
+                // arm; the declaration order is main's register choice (docs/FAKES.md)
+                float32x4_t pos;
+                f32 x, y1, y0;
                 if (linetype != 0) {
                     // Across the line from the start to the end, seen on the XY plane.
                     math::Vec3 line = target - start;
@@ -704,19 +707,20 @@ static void DivePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
                     if (!front) {
                         angle += 180.0f;
                     }
-                    f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
+                    // FAKE: nodebug, main's FP register choice (docs/FAKES.md)
+                    __attribute__((nodebug)) f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
                     f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
-                    f32 waveY = wave * sin;
-                    f32 waveX = wave * cos;
                     f32 offsetX = 0.0f;
                     f32 offsetY = 0.0f;
                     if (mode != 0) {
-                        offsetX = waveX * height;
-                        offsetY = waveY * height;
+                        offsetY = wave * sin * height;
+                        offsetX = wave * cos * height;
                     }
-                    step -= t;
-                    math::Vec3 p = model->m_MovePosition;
-                    model->m_Position = math::Vec3(p.get_x() + offsetX, p.get_y() + offsetY, p.get_z());
+                    pos = model->m_MovePosition._v;
+                    x = pos[0];
+                    y0 = pos[1];
+                    y1 = offsetY;
+                    x += offsetX;
                 } else {
                     if (rest == 0.0f) {
                         rest = 1.0f;
@@ -726,14 +730,14 @@ static void DivePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
                         wave = 0.0f;
                     }
                     f32 offsetY = mode < 0 ? depth * -wave : wave;
-                    if (mode >= 1) {
-                        offsetY = offsetY * height;
-                    }
-                    step -= t;
-                    f32 x = model->m_MovePosition.get_x();
-                    f32 y = model->m_MovePosition.get_y();
-                    model->m_Position = math::Vec3(x, y + offsetY, model->m_MovePosition.get_z());
+                    f32 scaled = offsetY * height;
+                    pos = model->m_MovePosition._v;
+                    y0 = mode >= 1 ? scaled : offsetY;
+                    x = pos[0];
+                    y1 = pos[1];
                 }
+                model->m_Position = math::Vec3(x, y0 + y1, pos[2]);
+                step -= t;
             } while (step > 0.0f);
         }
         as::Context::running()->wait();

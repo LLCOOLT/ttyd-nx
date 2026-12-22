@@ -3143,7 +3143,7 @@ static s32 GetExp(s32 id) {
     if (unit != nullptr && pouch::g_PouchData->level <= unit->m_Rank) {
         s32 levels = unit->m_Rank - pouch::g_PouchData->level;
         f32 rate;
-        switch (g_BattleWork->m_FieldBattleInfo->m_SetData->m_Group->m_ExpRate) {
+        switch (g_BattleWork->m_FieldBattleInfo->m_SetData->m_Group->m_UnitNum) {
         case 0:
             rate = 1.0f;
             break;
@@ -3193,6 +3193,12 @@ static inline void PlaceBackItem(const item::ItemHandle& handle, BTLUNIT* unit) 
     }
 }
 
+// A copy of `handle` (no copy of its own in main; name invented).
+// FAKE: weak (docs/FAKES.md): inlined only at the link, so GetBackItem's loop keeps the last coin's fields twice, as main does.
+__attribute__((weak)) item::ItemHandle CopyHandle(const item::ItemHandle& handle) {
+    return handle;
+}
+
 // 0x710072c0c0
 // Gives back what was stolen from the unit: the coins (bouncing from it one after another) or
 // the item, which is lost when there is no room for it ("ITEM_NULL"; a badge that does not fit
@@ -3217,7 +3223,7 @@ static as::string GetBackItem(s32 id) {
                 }
                 // The last coin's landing ends the coins' fall.
                 if (last.get() != nullptr) {
-                    last->m_Landed = true;
+                    CopyHandle(last)->m_Landed = true;
                 }
             }
             g_BattleWork->m_StatusWindowSystem = true;
@@ -3573,71 +3579,59 @@ static void RunHitEventDirect(s32 id, s32 code, const as::string& func) {
 // The first serial number of the data events.
 static const s32 DATA_EVENT_SERIAL_MIN = 100;
 
-// Starts the event function of the entry `index` of the data table of `unit` (the unit with
-// index `unit_index`) as the event `event`, inheriting the local work of `context` (the native's),
-// and keeps its context in the native's work (an int 0 when the entry names no function). The
-// context started, if any.
-static inline __attribute__((always_inline)) as::ContextHandle StartDataEvent(BTLUNIT* unit, u32 unit_index, s32 index, const char* event,
-                                               as::Context* context) {
-    as::ContextHandle handle;
-    const data::BATTLEDATA* entry = unit->m_DataTable;
-    if (entry != nullptr) {
-        for (; entry->m_Index != 0; entry++) {
-            if (entry->m_Index != index) {
-                continue;
-            }
-            const UnitWork& func = entry->m_Data;
-            if ((func.m_Type == UNITWORK_INT || func.m_Type == UNITWORK_STRING || func.m_Type == UNITWORK_POINTER) &&
-                func.m_Value.str != nullptr) {
-                s32 serial = std::max<u32>(DATA_EVENT_SERIAL_MIN, unit->m_DataEventSerial + 1);
-                unit->m_DataEventSerial = serial;
-                handle = RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, serial + index, unit_index,
-                                      event, func.m_Value.str, context->m_Priority);
-                as::Context* child = handle.get();
-                if (child != nullptr) {
-                    child->m_BattleUnitId = unit->m_Id;
-                    #pragma clang loop unroll(full)
-                    for (s32 i = 0; i < as::LOCAL_WORK_COUNT; i++) {
-                        handle.get()->m_LocalWork[i].setVariable(context->m_LocalWork[i]);
-                    }
-                    context->m_NativeWork.refHandle() = handle;
-                    return handle;
-                }
-            }
-            context->m_NativeWork.setInt(0);
-            return handle;
-        }
-    }
-    return handle;
-}
-
 // 0x710073bc30
 // Runs the data table entry `index` of the unit as a child event and waits for it to end.
 static void RunDataEventChild(s32 id, s32 index) {
-    s32 unit_index = BattleTransID(as::Context::current(), id);
-    BTLUNIT* unit = g_BattleWork->getUnit(unit_index);
     as::Context* context = as::Context::current();
+    s32 unit_index = BattleTransID(context, id);
+    BTLUNIT* unit = g_BattleWork->getUnit(unit_index);
     if (unit != nullptr) {
-        if (context->isFirstCall()) {
-            bool found = false;
-            for (const data::BATTLEDATA* entry = unit->m_DataTable; entry != nullptr && entry->m_Index != 0; entry++) {
+        if (as::Context::running()->isFirstCall()) {
+            const data::BATTLEDATA* entry = unit->m_DataTable;
+            for (;; entry++) {
+                if (entry == nullptr || entry->m_Index == 0) {
+                    as::Context::current()->done();
+                    return;
+                }
                 if (entry->m_Index == index) {
-                    found = true;
                     break;
                 }
             }
-            if (!found) {
+            const UnitWork& func = entry->m_Data;
+            const char* name = reinterpret_cast<const char*>(func.getPointer());
+            if (name == nullptr) {
                 as::Context::current()->done();
                 return;
             }
-            as::ContextHandle handle = StartDataEvent(unit, unit_index, index, "runDataEventChild", context);
-            if (handle.get() != nullptr) {
+            s32 serial = std::max<u32>(DATA_EVENT_SERIAL_MIN, unit->m_DataEventSerial + 1);
+            unit->m_DataEventSerial = serial;
+            as::ContextHandle handle = RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, serial + index,
+                                                    unit_index, "runDataEventChild", name,
+                                                    context->m_Priority);
+            as::Context* child = handle.get();
+            if (child != nullptr) {
+                child->m_BattleUnitId = unit->m_Id;
+                // FAKE: the first copy on its own, so its target is looked up before its source is formed as in main; the
+                // others name the source first (docs/FAKES.md).
+                as::Context* target = handle.get();
+                const as::Variable& firstWork = context->m_LocalWork[0];
+                target->m_LocalWork[0].setVariable(firstWork);
+                #pragma clang loop unroll(full)
+                for (s32 i = 1; i < as::LOCAL_WORK_COUNT; i++) {
+                    const as::Variable& work = context->m_LocalWork[i];
+                    handle.get()->m_LocalWork[i].setVariable(work);
+                }
+                context->m_NativeWork.refHandle() = as::ContextHandle(handle.get());
                 unit->m_DataEventChildContext = handle;
+                // FAKE: keeps the last store of the handle in one block (docs/FAKES.md).
+                FAKE_BARRIER();
+            } else {
+                context->m_NativeWork.setInt(0);
             }
         }
         if (context->m_NativeWork.m_Type == as::Variable::TYPE_HANDLE &&
             IsRunningEvent(as::ContextHandle(context->m_NativeWork.m_Value.handle.get()))) {
-            as::Context::current()->wait();
+            as::Context::running()->wait();
             return;
         }
     }
@@ -3646,22 +3640,40 @@ static void RunDataEventChild(s32 id, s32 index) {
 // 0x710073c730
 // Starts the data table entry `index` of the unit as an event of its own and goes on.
 static void RunDataEvent(s32 id, s32 index) {
-    s32 unit_index = BattleTransID(as::Context::current(), id);
+    as::Context* context = as::Context::current();
+    s32 unit_index = BattleTransID(context, id);
     BTLUNIT* unit = g_BattleWork->getUnit(unit_index);
-    if (unit != nullptr) {
-        if (as::Context::current()->isFirstCall()) {
-            bool found = false;
-            for (const data::BATTLEDATA* entry = unit->m_DataTable; entry != nullptr && entry->m_Index != 0; entry++) {
-                if (entry->m_Index == index) {
-                    found = true;
-                    break;
-                }
+    if (unit != nullptr && as::Context::current()->isFirstCall()) {
+        const char* func = nullptr;
+        for (const data::BATTLEDATA* entry = unit->m_DataTable; entry != nullptr && entry->m_Index != 0; entry++) {
+            if (entry->m_Index == index) {
+                func = reinterpret_cast<const char*>(entry->m_Data.getPointer());
+                break;
             }
-            if (!found) {
-                as::Context::current()->done();
-                return;
+        }
+        if (func == nullptr) {
+            as::Context::current()->done();
+            return;
+        }
+        s32 serial = std::max<u32>(DATA_EVENT_SERIAL_MIN, unit->m_DataEventSerial + 1);
+        unit->m_DataEventSerial = serial;
+        as::ContextHandle handle = RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, serial + index,
+                                                unit_index, "runDataEvent", func, context->m_Priority);
+        if (handle.get() != nullptr) {
+            handle.get()->m_BattleUnitId = unit->m_Id;
+            // FAKE: the first copy on its own, so its target is looked up before its source is formed as in main; the
+            // others name the source first (docs/FAKES.md).
+            as::Context* target = handle.get();
+            const as::Variable& firstWork = context->m_LocalWork[0];
+            target->m_LocalWork[0].setVariable(firstWork);
+            #pragma clang loop unroll(full)
+            for (s32 i = 1; i < as::LOCAL_WORK_COUNT; i++) {
+                const as::Variable& work = context->m_LocalWork[i];
+                handle.get()->m_LocalWork[i].setVariable(work);
             }
-            StartDataEvent(unit, unit_index, index, "runDataEvent", as::Context::current());
+            context->m_NativeWork.refHandle() = as::ContextHandle(handle.get());
+        } else {
+            context->m_NativeWork.setInt(0);
         }
     }
     as::Context::current()->done();
@@ -4046,7 +4058,7 @@ static as::string EnemyItemUseCheck(s32 id) {
     as::string event("");
     if (unit != nullptr) {
         EnemyItemEvent check = BattleEnemyUseItemCheck(unit);
-        // FIXME: battle.h calls this kind ENEMY_ITEM_EVENT_NONE; it is the string tag.
+        // The string tag, which is also ENEMY_ITEM_EVENT_USE.
         if (check.m_Kind == UNITWORK_STRING) {
             event = check.m_Name;
         }

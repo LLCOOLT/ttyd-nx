@@ -4,7 +4,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "fake.h"
 #include "fs/crc32.h"
 
 namespace fs {
@@ -23,6 +22,13 @@ const char* NextLine(const char* text, const char* end) {
         }
     }
     return end;
+}
+
+// The hexadecimal number at `text`; 0 when there is none.
+s32 ParseHex(const char* text) {
+    s32 key = 0;
+    sscanf(text, "%x", &key);
+    return key;
 }
 
 }  // namespace
@@ -88,10 +94,75 @@ void ArchiveProperties::Property::pushPrefix(const char* format, ...) {
 
 ArchivePropertyFile::~ArchivePropertyFile() {}
 
-// 0x71002351e4
-void ArchivePropertyFile::_setupTask() {
-    char* data = reinterpret_cast<char*>(m_Data.get());
-    s64 size = m_Size;
+// Builds a property set from its `length` bytes at `body`: 9 bytes that are skipped, then the
+// "key:value" lines.
+ArchiveProperties::Property* LoadProperty(char* body, u32 length) {
+    ArchiveProperties::Property* property = new ArchiveProperties::Property();
+    if (length > 9) {
+        char* bodyEnd = body + length;
+        char* text = body + 9;
+        while (text < bodyEnd) {
+            char* p = text;
+            char* nextText = nullptr;
+            for (; p < bodyEnd; p++) {
+                if (*p == '\n') {
+                    nextText = p + 1;
+                    break;
+                } else if (*p == '\r') {
+                    if (p[1] == '\n') {
+                        nextText = p + 2;
+                        break;
+                    }
+                } else if (*p == ':') {
+                    break;
+                }
+            }
+            if (nextText != nullptr) {
+                text = nextText;
+                continue;
+            }
+            if (p >= bodyEnd) {
+                break;
+            }
+            char* valueText = p + 1;
+            *p = '\0';
+            ArchiveProperties::Value* value;
+            if (property->m_HashedKeys) {
+                value = property->add(ParseHex(text));
+            } else {
+                value = property->add(text, strlen(text));
+            }
+            *p = ':';
+            char* q = valueText;
+            for (; q < bodyEnd; q++) {
+                if (*q == '\r') {
+                    if (q[1] == '\n') {
+                        break;
+                    }
+                } else if (*q == '\n') {
+                    break;
+                }
+            }
+            if (q >= bodyEnd) {
+                break;
+            }
+            char saved = *q;
+            s32 skip = saved == '\r' ? 2 : 1;
+            *q = '\0';
+            text = q + skip;
+            value->setText(valueText);
+            *q = saved;
+        }
+    }
+    return property;
+}
+
+// Parses the file's data. It is not in the anonymous namespace: it must stay out of line until the
+// link, so that _setupTask still tail-calls the unlock in onFlag.
+void ParseArchiveProperties(ArchivePropertyFile* self);
+void ParseArchiveProperties(ArchivePropertyFile* self) {
+    char* data = reinterpret_cast<char*>(self->m_Data.get());
+    s64 size = self->m_Size;
     u32 count = 0;
     const char* end = data + size;
     sscanf(data + 3, "%x", &count);
@@ -102,66 +173,16 @@ void ArchivePropertyFile::_setupTask() {
         u32 length = 0;
         sscanf(line, "%x:%x", &id, &length);
         const char* next = NextLine(line, end);
-        std::unique_ptr<Property> property(new Property());
-        if (length > 9) {
-            char* bodyEnd = body + length;
-            char* text = body + 9;
-            while (text < bodyEnd) {
-                char* p = text;
-                for (; p < bodyEnd; p++) {
-                    if (*p == '\r') {
-                        if (p[1] == '\n') {
-                            break;
-                        }
-                    } else if (*p == ':' || *p == '\n') {
-                        break;
-                    }
-                }
-                if (p >= bodyEnd) {
-                    break;
-                }
-                if (*p != ':') {
-                    text = p + (*p == '\r' ? 2 : 1);
-                    continue;
-                }
-                *p = '\0';
-                Value* value;
-                if (property->m_HashedKeys) {
-                    s32 key = 0;
-                    sscanf(text, "%x", &key);
-                    value = property->add(key);
-                    // FAKE: FAKE_BARRIER (docs/FAKES.md): main keeps the hex key's arm apart.
-                    FAKE_BARRIER();
-                } else {
-                    value = property->add(text, strlen(text));
-                }
-                *p = ':';
-                char* valueText = p + 1;
-                char* q = valueText;
-                for (; q < bodyEnd; q++) {
-                    if (*q == '\r') {
-                        if (q[1] == '\n') {
-                            break;
-                        }
-                    } else if (*q == '\n') {
-                        break;
-                    }
-                }
-                if (q >= bodyEnd) {
-                    break;
-                }
-                char saved = *q;
-                s32 skip = saved == '\r' ? 2 : 1;
-                *q = '\0';
-                value->setText(valueText);
-                *q = saved;
-                text = q + skip;
-            }
-        }
-        m_Properties.emplace(id, std::move(property));
+        std::unique_ptr<ArchiveProperties::Property> property(LoadProperty(body, length));
+        self->m_Properties.insert(std::make_pair(id, std::move(property)));
         body += length;
         line = next;
     }
+}
+
+// 0x71002351e4
+void ArchivePropertyFile::_setupTask() {
+    ParseArchiveProperties(this);
     onFlag(FLAG_READY);
 }
 

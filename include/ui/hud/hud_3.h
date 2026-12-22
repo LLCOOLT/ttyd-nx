@@ -285,9 +285,13 @@ void winMarioDisp(s32 camera, WinWork* wp, s32 sheet);
 struct WinMarioCursor {
     s32 selectFrame;
     const char* part;     // 0x8: the part the cursor finger points at ("Txt_Lv", ...)
-    const char* explain;  // 0x10: its explanation (winExplainSet)
-    u8 pad_18[0x48 - 0x18];
+    u8 pad_10[0x30 - 0x10];
+    const char* reqItem;  // 0x30: the item the place needs, if any
+    const char* explain;  // 0x38: its explanation (winExplainSet)
+    u8 next[4];           // 0x40: the place up, down, left and right of it
+    u8 pad_44[0x48 - 0x44];
 };
+static_assert(sizeof(WinMarioCursor) == 0x48, "WinMarioCursor layout");
 // Defined with the Mario menu in main (reached directly), not decompiled yet.
 extern __attribute__((visibility("hidden"))) const WinMarioCursor g_WinMarioCursors[];
 // The Mario menu's cursor place of the special moves' button (Lct_Btn).

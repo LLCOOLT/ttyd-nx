@@ -4,6 +4,7 @@
 
 #include <memory>
 
+#include "collision/hit/check_c_tree.h"
 #include "collision/hit/hit_info.h"
 #include "collision/hit/shape_visit.h"
 #include "collision/object/obj_root.h"
@@ -16,6 +17,8 @@
 
 namespace collision {
 namespace hit {
+
+std::shared_ptr<CheckCTree> GetMapTree() { return g_CollisionScene->m_Scene->m_Tree; }
 
 // An object takes part in the tests while it is enabled and active (no object: always).
 static inline bool IsActive(const object::ObjRoot* obj) { return obj == nullptr || (obj->m_Enabled && obj->m_Active); }

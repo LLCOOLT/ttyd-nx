@@ -69,7 +69,7 @@ public:
     // the map counts as loaded (0x71003efc84).
     void setupViewerMap();
     // Enters the map `mapId` by the link `linkId` (null: the map's default) when a game starts
-    // (0x71003e3d3c, not decompiled yet).
+    // (0x71003e3d3c).
     void enterMap(const char* mapId, const char* linkId);
     // Leaves the map and the field's script group when a game ends (0x71003e6b78, not
     // decompiled yet).

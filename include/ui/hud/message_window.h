@@ -170,6 +170,9 @@ s32 EntryMessage(const char* label, const void* settings, s16 priority, const vo
 void AddMessage(const void* reserved, s32 window, const void* param);
 // Lets the message of window `window` print on (0x710097a730; msgWindow_Continue).
 void ContinueMessage(s32 window);
+// Asks window `window` to close when it shows a message (name invented; main has it inlined in
+// BattleWork::end).
+void ForceCloseMessage(s32 window);
 
 }  // namespace hud
 }  // namespace ui

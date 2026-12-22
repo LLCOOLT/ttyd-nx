@@ -1,5 +1,7 @@
 #include "util/handle.h"
 
+#include "fake.h"
+
 namespace util {
 
 HandleBase::~HandleBase() {}
@@ -40,6 +42,7 @@ HandlePtr::HandlePtr(u32 type) : m_Type(type), m_Index(HANDLE_INDEX_NONE) {
     u32 index = start;
     for (HandleSlot* slot = slots + start; index < g_HandleCapacity[type]; index++, slot++) {
         if (slot->serial == 0) {
+            slot->serial = ++g_HandleSerials[type];
             found = slot;
             break;
         }
@@ -48,13 +51,15 @@ HandlePtr::HandlePtr(u32 type) : m_Type(type), m_Index(HANDLE_INDEX_NONE) {
         index = 0;
         for (HandleSlot* slot = slots; index < start; index++, slot++) {
             if (slot->serial == 0) {
+                // FAKE: a block of its own (docs/FAKES.md): main's register allocation saw one more block here.
+                FAKE_NEW_BLOCK();
+                slot->serial = ++g_HandleSerials[type];
                 found = slot;
                 break;
             }
         }
     }
     if (found != nullptr) {
-        found->serial = ++g_HandleSerials[type];
         found->object = this;
         m_Index = index;
         g_HandleNext[type] = index;

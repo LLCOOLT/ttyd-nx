@@ -7,6 +7,7 @@
 #include <cfloat>
 #include <cmath>
 
+#include "fake.h"
 #include "gfx/camera.h"
 #include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
@@ -315,12 +316,12 @@ static inline __attribute__((always_inline)) void GatherStencilCasters(SceneObj*
 }
 
 static inline __attribute__((always_inline)) nn::g3d::Aabb ComputeCasterAabb(
-    const nn::util::MatrixRowMajor4x3fType& mtx, f32 length) {
+    const nn::util::MatrixRowMajor4x3fType& mtx, f32 length, float32x4_t* outMaxRaw = nullptr) {
     float32x4_t minV = {FLT_MAX, FLT_MAX, FLT_MAX, 0.0f};
     float32x4_t maxV = {-FLT_MAX, -FLT_MAX, -FLT_MAX, 0.0f};
-    for (s32 sx = -1; sx <= 1; sx += 2) {
-        for (s32 sy = -1; sy <= 1; sy += 2) {
-            for (s32 sz = -1; sz <= 1; sz += 2) {
+    for (s32 sz = -1; sz <= 1; sz += 2) {
+        for (s32 sx = -1; sx <= 1; sx += 2) {
+            for (s32 sy = 1; sy >= -1; sy -= 2) {
                 math::Vec3 corner(sx * 0.5f, sy * 0.5f, sz * 0.5f);
                 math::Vec3 p;
                 nn::util::VectorTransform(&p, corner, mtx);
@@ -328,6 +329,9 @@ static inline __attribute__((always_inline)) nn::g3d::Aabb ComputeCasterAabb(
                 maxV = vmaxq_f32(maxV, p._v);
             }
         }
+    }
+    if (outMaxRaw != nullptr) {
+        *outMaxRaw = maxV;
     }
     nn::g3d::Aabb aabb;
     float32x4_t minVec = vdupq_n_f32(0.0f);
@@ -386,17 +390,25 @@ void StencilShadowObj::calc() {
     m_Kinds[KIND_RICHBOX].m_Skeleton.m_Current ^= 1;
     m_ParamBuffer.m_Current ^= 1;
 
-    math::Vec3 eye, dir;
-    m_Camera->m_View->getEyeAndDir(&eye, &dir);
-    math::Vec3 nearEye = eye + dir * m_Camera->m_Projection->m_Near;
+    nn::util::Vector3f nearEye;
+    {
+        nn::util::Vector3f eyeAndDir[2];
+        m_Camera->m_View->getEyeAndDir(static_cast<math::Vec3*>(&eyeAndDir[0]),
+                                       static_cast<math::Vec3*>(&eyeAndDir[1]));
+        nearEye = static_cast<math::Vec3&>(eyeAndDir[0]) +
+                  static_cast<math::Vec3&>(eyeAndDir[1]) * m_Camera->m_Projection->m_Near;
+    }
     math::Vec3 worldZero;
-    m_Camera->calcWorldPos(&worldZero, math::Vec3(0.0f, 0.0f, 0.0f), 0.0f);
-    f32 nearDist = (worldZero - nearEye).Length();
+    m_Camera->calcWorldPos(&worldZero, math::Vec3(1.0f, -1.0f, 0.0f), 0.0f);
+    f32 nearDist = (worldZero - static_cast<math::Vec3&>(nearEye)).Length();
 
     auto fillRichKind = [&](Kind kind, models::CalcViewArg* arg, bool isRichBox) __attribute__((always_inline)) {
         VolumeKind& vk = m_Kinds[kind];
         vk.m_Count = 0;
-        void* blockRaw = vk.m_Skeleton.m_Buffers[vk.m_Skeleton.m_Current].m_Buffer.Map();
+        UniformBuffer* skel = &vk.m_Skeleton;
+        // FAKE: FAKE_VALUE_VOLATILE (docs/FAKES.md): keeps &m_Skeleton materialized so Map uses add+madd+add #0x10.
+        FAKE_VALUE_VOLATILE(skel);
+        void* blockRaw = skel->m_Buffers[skel->m_Current].m_Buffer.Map();
         f32 nearDistSq = nearDist * nearDist;
         for (size_t i = 0; i < RichShapeSkeletonBlock::BONE_COUNT; i++) {
             if (i == static_cast<u32>(arg->m_Boxes.size())) {
@@ -407,14 +419,20 @@ void StencilShadowObj::calc() {
             const f32& darkness = arg->m_BoxDarkness[i];
             const f32& blur = arg->m_BoxBlurs[i];
             const f32* radii = isRichBox ? &arg->m_BoxRadii[i] : nullptr;
-            nn::g3d::Aabb aabb = ComputeCasterAabb(mtx, length);
+            float32x4_t maxRaw;
+            nn::g3d::Aabb aabb = ComputeCasterAabb(mtx, length, &maxRaw);
             if (!m_Camera->m_RenderView.TestIntersection(aabb)) {
                 continue;
             }
-            f32 distSq = DistanceSqPointAabb(nearEye, aabb);
-            f32 topOffset = (distSq <= nearDistSq) ? (aabb.max._v[1] - worldZero.get_y()) : 0.0f;
+            f32 distSq = DistanceSqPointAabb(static_cast<math::Vec3&>(nearEye), aabb);
+            f32 topOffset = vgetq_lane_f32(maxRaw, 1) - worldZero.get_y();
+            if (!(distSq <= nearDistSq)) {
+                topOffset = 0.0f;
+            }
             nn::util::MatrixStore(&static_cast<nn::util::FloatColumnMajor4x3*>(blockRaw)[vk.m_Count], mtx);
 
+            math::Vec3 pos;
+            nn::util::MatrixGetAxisW(&pos, mtx);
             math::Vec3 axX, axY, axZ;
             nn::util::VectorTransformNormal(&axX, math::Vec3(1.0f, 0.0f, 0.0f), mtx);
             nn::util::VectorTransformNormal(&axY, math::Vec3(0.0f, 1.0f, 0.0f), mtx);
@@ -425,54 +443,56 @@ void StencilShadowObj::calc() {
             f32 lenX = axX.Length();
             f32 lenY = axY.Length();
             f32 lenZ = axZ.Length();
-            const math::Vec3* major = &axX;
+            nn::util::Vector3f majorDir = axX;
             f32 majorLen = lenX;
             if (lenY > majorLen) {
-                major = &axY;
+                majorDir = axY;
                 majorLen = lenY;
             }
             if (lenZ > majorLen) {
-                major = &axZ;
+                majorDir = axZ;
                 majorLen = lenZ;
             }
-            math::Vec3 majorDir = *major;
-            majorDir.Normalize();
-            math::Vec3 perp(majorDir.get_z(), 0.0f, -majorDir.get_x());
+            math::Vec3 majorNorm(majorDir);
+            majorNorm.Normalize();
+            math::Vec3 perp(majorNorm.get_z(), 0.0f, -majorNorm.get_x());
             f32 e0 = std::fabs(axX.Dot(perp));
             f32 e1 = std::fabs(axY.Dot(perp));
             f32 e2 = std::fabs(axZ.Dot(perp));
-            f32 minExt = std::min({e0, e1, e2});
+            f32 maxExt = std::max(std::max(e0, e1), e2);
             f32 halfMajor = majorLen * 0.5f;
-            f32 halfExt = minExt * 0.5f;
+            f32 halfExt = maxExt * 0.5f;
 
             if (isRichBox) {
                 nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0x600 + vk.m_Count],
-                                      math::Vec4(mtx._m.val[3][0], mtx._m.val[3][2], halfExt, halfMajor));
+                                      math::Vec4(pos.get_x(), pos.get_z(), halfExt, halfMajor));
                 nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0x800 + vk.m_Count],
-                                      math::Vec4(darkness, length, majorDir.get_x(), majorDir.get_z()));
-                f32 minR = std::min(std::min(halfExt, halfMajor), *radii);
+                                      math::Vec4(darkness, length, majorNorm.get_x(), majorNorm.get_z()));
+                f32 minR = std::min(std::min(halfMajor, halfExt), *radii);
                 *const_cast<f32*>(radii) = minR;
                 f32 blurRad = blur * minR;
+                float32x2_t soft = {0.0f, 0.0f};
                 if (blurRad > 0.0f) {
-                    nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0xa00 + vk.m_Count],
-                                          math::Vec4(blurRad, 1.0f / blurRad, minR, topOffset));
-                } else {
-                    nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0xa00 + vk.m_Count],
-                                          math::Vec4(0.0f, 0.0f, minR, topOffset));
+                    soft = {blurRad, 1.0f / blurRad};
                 }
+                nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0xa00 + vk.m_Count],
+                                      math::Vec4(vget_lane_f32(soft, 0), vget_lane_f32(soft, 1), minR, topOffset));
             } else {
                 nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0x600 + vk.m_Count],
-                                      math::Vec4(mtx._m.val[3][0], mtx._m.val[3][2], 1.0f / halfExt,
+                                      math::Vec4(pos.get_x(), pos.get_z(), 1.0f / halfExt,
                                                  halfExt / halfMajor));
                 nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0x800 + vk.m_Count],
-                                      math::Vec4(darkness, length, majorDir.get_x(), majorDir.get_z()));
+                                      math::Vec4(darkness, length, majorNorm.get_x(), majorNorm.get_z()));
                 f32 soft = (blur <= 1e-4f) ? 0.0f : (1.0f / blur);
                 nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0xa00 + vk.m_Count],
                                       math::Vec4(1.0f - blur, soft, 1.0f, topOffset));
             }
             vk.m_Count++;
         }
-        vk.m_Skeleton.unmap();
+        UniformBuffer* skelEnd = &vk.m_Skeleton;
+        // FAKE: FAKE_VALUE_VOLATILE (docs/FAKES.md): keeps &m_Skeleton materialized so unmap uses add+madd+add #0x10.
+        FAKE_VALUE_VOLATILE(skelEnd);
+        skelEnd->unmap();
     };
 
     fillRichKind(KIND_ELLIPSE, ellipseArg, false);
@@ -481,7 +501,10 @@ void StencilShadowObj::calc() {
     {
         VolumeKind& vk = m_Kinds[KIND_BOX];
         vk.m_Count = 0;
-        void* blockRaw = vk.m_Skeleton.m_Buffers[vk.m_Skeleton.m_Current].m_Buffer.Map();
+        UniformBuffer* skel = &vk.m_Skeleton;
+        // FAKE: FAKE_VALUE_VOLATILE (docs/FAKES.md): keeps &m_Skeleton materialized so Map uses add+madd+add #0x10.
+        FAKE_VALUE_VOLATILE(skel);
+        void* blockRaw = skel->m_Buffers[skel->m_Current].m_Buffer.Map();
         f32 nearDistSq = nearDist * nearDist;
         for (size_t i = 0; i < BoxSkeletonBlock::BONE_COUNT; i++) {
             if (i == static_cast<u32>(boxArg->m_Boxes.size())) {
@@ -489,24 +512,34 @@ void StencilShadowObj::calc() {
             }
             const nn::util::MatrixRowMajor4x3fType& mtx = boxArg->m_BoxMtxs[i];
             const f32& length = boxArg->m_BoxShapes[i];
-            nn::g3d::Aabb aabb = ComputeCasterAabb(mtx, length);
+            float32x4_t maxRaw;
+            nn::g3d::Aabb aabb = ComputeCasterAabb(mtx, length, &maxRaw);
             if (!m_Camera->m_RenderView.TestIntersection(aabb)) {
                 continue;
             }
-            f32 distSq = DistanceSqPointAabb(nearEye, aabb);
-            f32 topOffset = (distSq <= nearDistSq) ? (aabb.max._v[1] - worldZero.get_y()) : 0.0f;
+            f32 distSq = DistanceSqPointAabb(static_cast<math::Vec3&>(nearEye), aabb);
+            f32 topOffset = vgetq_lane_f32(maxRaw, 1) - worldZero.get_y();
+            if (!(distSq <= nearDistSq)) {
+                topOffset = 0.0f;
+            }
             nn::util::MatrixStore(&static_cast<nn::util::FloatColumnMajor4x3*>(blockRaw)[vk.m_Count], mtx);
             nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0xc00 + vk.m_Count],
                                   math::Vec4(length, topOffset, 0.0f, 1.0f));
             vk.m_Count++;
         }
-        vk.m_Skeleton.unmap();
+        UniformBuffer* skelEnd = &vk.m_Skeleton;
+        // FAKE: FAKE_VALUE_VOLATILE (docs/FAKES.md): keeps &m_Skeleton materialized so unmap uses add+madd+add #0x10.
+        FAKE_VALUE_VOLATILE(skelEnd);
+        skelEnd->unmap();
     }
 
     {
         VolumeKind& vk = m_Kinds[KIND_CIRCLE];
         vk.m_Count = 0;
-        void* blockRaw = vk.m_Skeleton.m_Buffers[vk.m_Skeleton.m_Current].m_Buffer.Map();
+        UniformBuffer* skel = &vk.m_Skeleton;
+        // FAKE: FAKE_VALUE_VOLATILE (docs/FAKES.md): keeps &m_Skeleton materialized so Map uses add+madd+add #0x10.
+        FAKE_VALUE_VOLATILE(skel);
+        void* blockRaw = skel->m_Buffers[skel->m_Current].m_Buffer.Map();
         f32 nearDistSq = nearDist * nearDist;
         for (size_t i = 0; i < RichShapeSkeletonBlock::BONE_COUNT; i++) {
             if (i == static_cast<u32>(circleArg->m_Boxes.size())) {
@@ -516,12 +549,16 @@ void StencilShadowObj::calc() {
             const f32& length = circleArg->m_BoxShapes[i];
             const f32& darkness = circleArg->m_BoxDarkness[i];
             const f32& blur = circleArg->m_BoxBlurs[i];
-            nn::g3d::Aabb aabb = ComputeCasterAabb(mtx, length);
+            float32x4_t maxRaw;
+            nn::g3d::Aabb aabb = ComputeCasterAabb(mtx, length, &maxRaw);
             if (!m_Camera->m_RenderView.TestIntersection(aabb)) {
                 continue;
             }
-            f32 distSq = DistanceSqPointAabb(nearEye, aabb);
-            f32 topOffset = (distSq <= nearDistSq) ? (aabb.max._v[1] - worldZero.get_y()) : 0.0f;
+            f32 distSq = DistanceSqPointAabb(static_cast<math::Vec3&>(nearEye), aabb);
+            f32 topOffset = vgetq_lane_f32(maxRaw, 1) - worldZero.get_y();
+            if (!(distSq <= nearDistSq)) {
+                topOffset = 0.0f;
+            }
             nn::util::MatrixStore(&static_cast<nn::util::FloatColumnMajor4x3*>(blockRaw)[vk.m_Count], mtx);
 
             math::Vec3 pos, pX, pZ;
@@ -531,7 +568,7 @@ void StencilShadowObj::calc() {
             f32 lenX = (pX - pos).Length();
             f32 lenZ = (pZ - pos).Length();
             nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0x600 + vk.m_Count],
-                                  math::Vec4(mtx._m.val[3][0], mtx._m.val[3][2], 1.0f / (0.5f * lenX),
+                                  math::Vec4(pos.get_x(), pos.get_z(), 1.0f / (0.5f * lenX),
                                              1.0f / (0.5f * lenZ)));
             nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0x800 + vk.m_Count],
                                   math::Vec4(darkness, length, 0.0f, 0.0f));
@@ -540,7 +577,10 @@ void StencilShadowObj::calc() {
                                   math::Vec4(1.0f - blur, soft, 1.0f, topOffset));
             vk.m_Count++;
         }
-        vk.m_Skeleton.unmap();
+        UniformBuffer* skelEnd = &vk.m_Skeleton;
+        // FAKE: FAKE_VALUE_VOLATILE (docs/FAKES.md): keeps &m_Skeleton materialized so unmap uses add+madd+add #0x10.
+        FAKE_VALUE_VOLATILE(skelEnd);
+        skelEnd->unmap();
     }
 
     {

@@ -421,7 +421,7 @@ void winMailUnitsHide() {
 }
 
 // 0x710048c090
-void winLugBookOpen() {
+void winLugBookOpen(WinWork* wp) {
     WinModel& model = g_WinModel;
     math::Vec3 zero = math::Vec3Static::Zero();
     model.m_MailOpenWindow.refresh();
@@ -1170,9 +1170,9 @@ void winLogEnemyCursorAnim(WinWork* wp, s32 prev, s32 next) {
 void winLogListCursorAnim(WinWork* wp, s32 list, s32 row) {
     s32 prev;
     if (list == 0) {
-        prev = g_WinWork.logBadgeList.selected;
+        prev = g_WinWork.logBadgeView.selected;
     } else if (list == 1) {
-        prev = g_WinWork.logFoodList.selected;
+        prev = g_WinWork.logFoodView.selected;
     } else {
         return;
     }
@@ -1439,10 +1439,16 @@ inline void winGalleryListClear(WinGalleryList* lists, s32 count) {
     }
 }
 
+// WinWork::sortUsed as winReInit leaves it: the last four kinds count as sorted already.
+static const bool s_SortUsedReset[8] = {false, false, false, false, true, true, true, true};
+
 // Clears the menu's work for a new map: the work's members and the lists it holds (the mail,
 // the log's lists). Called on map setup and release.
 // 0x710047751c
 void winReInit(WinWork* wp) {
+    // FAKE (docs/FAKES.md): the address taken here and the eight flags copied as one value below give
+    // main's `add x8, x0, #0x204` in the entry block and its single 8-byte store.
+    bool* used = wp->sortUsed;
     wp->flags = 0;
     wp->hold = 0;
     wp->trigger = 0;
@@ -1469,7 +1475,12 @@ void winReInit(WinWork* wp) {
         tab.msg = nullptr;
     }
     for (s32 i = 0; i < 6; i++) {
-        wp->sheets[i] = WinSheet{};
+        WinSheet& sheet = wp->sheets[i];
+        sheet.menu = 0;
+        sheet.x = 0.0f;
+        sheet.y = 0.0f;
+        sheet.timer = 0;
+        sheet.step = 0;
     }
     wp->sortReturnState = 0;
     for (s32 i = 0; i < 4; i++) {
@@ -1494,20 +1505,19 @@ void winReInit(WinWork* wp) {
     wp->sortBusy = 0;
     wp->sortDescending = 0;
     wp->sortKind = 0;
+    // FAKE (docs/FAKES.md): the last four kinds before the flags, the first four after (main's store order).
+    for (s32 i = 4; i < 8; i++) {
+        wp->sortTypes[i] = 0;
+    }
+    std::memcpy(used, s_SortUsedReset, sizeof(s_SortUsedReset));
+    for (s32 i = 0; i < 4; i++) {
+        wp->sortTypes[i] = 0;
+    }
     wp->marioWork22c = 0;
     wp->marioWork0 = 0;
     wp->marioState = 0;
     wp->marioSkillWork = 0;
     wp->marioSkillCount = 0;
-    for (s32 i = 4; i < 8; i++) {
-        wp->sortUsed[i] = true;
-    }
-    for (s32 i = 0; i < 4; i++) {
-        wp->sortUsed[i] = false;
-    }
-    for (s32 i = 0; i < 8; i++) {
-        wp->sortTypes[i] = 0;
-    }
     wp->partyChanged = 0;
     for (s32 i = 0; i < 7; i++) {
         wp->partyIds[i] = 0;
@@ -1593,11 +1603,12 @@ void winReInit(WinWork* wp) {
     for (s32 i = 0; i < 7; i++) {
         wp->stoneScales[i] = 0.0f;
     }
-    for (s32 i = 0; i < 7; i++) {
+    for (s32 i = 0; i < 6; i++) {
         wp->stoneVoices[i] = snd::Handle();
     }
     wp->stoneDecideVoice = snd::Handle();
-    std::memset(&wp->logBadgeList, 0, offsetof(WinWork, logEnemies) - offsetof(WinWork, logBadgeList));
+    wp->stoneVoices[6] = snd::Handle();  // FAKE (docs/FAKES.md): apart from the loop, main's store order
+    std::memset(&wp->logBadgeCount, 0, offsetof(WinWork, logEnemies) - offsetof(WinWork, logBadgeCount));
     wp->logEnemies.clear();
     wp->memoState = 0;
     wp->memoPage = 0;
@@ -1655,7 +1666,7 @@ void winReInit(WinWork* wp) {
     wp->settingState = 0;
     wp->settingAnswer = 0;
     wp->settingSelector = nullptr;
-    wp->message = msg::Handle<msg::Message>();
+    wp->message.reset();
     wp->settingVibeOpen = 0;
     wp->settingBrightOpen = 0;
     wp->settingWork = 0;
@@ -1675,6 +1686,32 @@ __attribute__((noinline)) void winFadeThinOut() {
     }
 }
 
+// The world matrix of the locator on bone `name` of `layer`, or null. When there is none yet, the
+// model's bones are calculated, the locator is made and looked up again. Name of ours.
+// FAKE: always_inline (docs/FAKES.md), so that the menu loop below holds a copy per menu as in main.
+inline __attribute__((always_inline)) const nn::util::MatrixRowMajor4x3fType* GetLocatorWorldMtx(Layer& layer, const char* name) {
+    BindModel* model = layer.m_Model;
+    if (model != nullptr) {
+        gfx::lct::Locator* locator = model->findLocator(name);
+        if (locator != nullptr && locator->m_Skeleton->GetWorldMtxArray() != nullptr) {
+            return &locator->m_Skeleton->GetWorldMtxArray()[locator->m_BoneIndex];
+        }
+        model = layer.m_Model;
+    }
+    // FAKE: main tests the model again on the path where it was null (docs/FAKES.md).
+    FAKE_VALUE(model);
+    if (model != nullptr) {
+        static_cast<nn::g3d::ModelObj*>(model->m_Obj->getG3dModel())
+            ->CalculateWorld(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
+        layer.m_Model->m_Obj->m_Locators->find(name);
+        gfx::lct::Locator* locator = layer.m_Model != nullptr ? layer.m_Model->findLocator(name) : nullptr;
+        if (locator != nullptr && locator->m_Skeleton->GetWorldMtxArray() != nullptr) {
+            return &locator->m_Skeleton->GetWorldMtxArray()[locator->m_BoneIndex];
+        }
+    }
+    return nullptr;
+}
+
 // Runs the menu's layouts for a frame: builds the frame once it has loaded, and moves the
 // open menu's sheet in or out.
 // 0x710047bf70
@@ -1691,14 +1728,13 @@ void winModelUpdate() {
 
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < WIN_MENU_COUNT; i++) {
-        const char* sheet = g_WinWork.shownMenus[1] == i ? "Lct_Sheet" : "Lct_Sheet_Out";
-        if (gfx::lct::Locator* locator = model.m_Common.findLocator(sheet)) {
-            if (const nn::util::MatrixRowMajor4x3fType* worldMtx = locator->m_Skeleton->GetWorldMtxArray()) {
-                model.m_Menus[i].m_Matrix._m = worldMtx[locator->m_BoneIndex]._m;
-            }
+        const char* sheet = g_WinWork.shownMenus[1] == i ? "Lct_Sheet_Out" : "Lct_Sheet";
+        if (const nn::util::MatrixRowMajor4x3fType* worldMtx = GetLocatorWorldMtx(model.m_Common, sheet)) {
+            std::memmove(&model.m_Menus[i].m_Matrix, worldMtx, sizeof(model.m_Menus[i].m_Matrix));
         }
         model.m_Menus[i].update();
     }
+    model.m_SystemKey.update();
 
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < WIN_SOUND_BUTTON_COUNT; i++) {
@@ -1765,47 +1801,36 @@ void winMain() {
     if ((wp->flags & WIN_OPEN_DISABLED) != 0 || wld::GetSeq() != 2) {
         return;
     }
-    wld::fld::Manager* fld = wld::fld::g_Manager;
-    if (fld->pad_1cd[0] != 0 || fld->m_BattleStarting || fld->m_RequestGameOver) {
+    if (wld::fld::g_Manager->pad_1cd[0] != 0 || wld::fld::g_Manager->m_BattleStarting ||
+        wld::fld::g_Manager->m_RequestGameOver) {
         return;
     }
     pouch::PouchData* pouch = pouch::g_PouchData;
-    u32 btnHold = pouch->buttonHold[0];
-    u32 btnTrig = pouch->buttonTrigger;
-    u32 btnRep = pouch->buttonRepeat[0];
-    u32 stkHold = *reinterpret_cast<const u32*>(pouch->pad_4acc);
-    u32 stkTrig = pouch->stickTrigger;
-    u32 stkRep = *reinterpret_cast<const u32*>(pouch->pad_4ae0);
-    wp->hold = btnHold;
-    wp->trigger = btnTrig;
-    wp->triggerRepeat = btnRep;
-    wp->stickHold = stkHold;
-    wp->repeat = stkTrig;
-    wp->stickRepeat = stkRep;
-    if ((btnHold & 0xf0) != 0) {
-        stkHold |= ((btnHold & 0x10) << 14) | ((btnHold & 0x20) << 14) | ((btnHold << 10) & 0x10000) |
-                   ((btnHold << 10) & 0x20000);
-        wp->stickHold = stkHold;
-    }
-    if ((btnTrig & 0xf0) != 0) {
-        stkTrig |= ((btnTrig & 0x10) << 14) | ((btnTrig & 0x20) << 14) | ((btnTrig << 10) & 0x10000) |
-                   ((btnTrig << 10) & 0x20000);
-        wp->repeat = stkTrig;
-    }
-    if ((btnRep & 0xf0) != 0) {
-        stkRep |= ((btnRep & 0x10) << 14) | ((btnRep & 0x20) << 14) | ((btnRep << 10) & 0x10000) |
-                  ((btnRep << 10) & 0x20000);
-        wp->stickRepeat = stkRep;
-    }
-    if ((btnHold & 0x30) != 0) {
-        wp->stickHold = stkHold | (btnHold & 0x30);
-    }
-    if ((btnTrig & 0x30) != 0) {
-        wp->repeat = stkTrig | (btnTrig & 0x30);
-    }
-    if ((btnRep & 0x30) != 0) {
-        wp->stickRepeat = stkRep | (btnRep & 0x30);
-    }
+    wp->hold = pouch->buttonHold[0];
+    wp->trigger = pouch->buttonTrigger;
+    wp->triggerRepeat = pouch->buttonRepeat[0];
+    wp->stickHold = pouch->stickHold[0];
+    wp->repeat = pouch->stickTrigger;
+    wp->stickRepeat = pouch->stickRepeat[0];
+    // The direction buttons count as the stick's directions too, left and right also as themselves.
+    wld::SetKeyDir(wp->stickHold, wp->hold, 0x10, 0x40000);
+    wld::SetKeyDir(wp->stickHold, wp->hold, 0x20, 0x80000);
+    wld::SetKeyDir(wp->stickHold, wp->hold, 0x40, 0x10000);
+    wld::SetKeyDir(wp->stickHold, wp->hold, 0x80, 0x20000);
+    wld::SetKeyDir(wp->repeat, wp->trigger, 0x10, 0x40000);
+    wld::SetKeyDir(wp->repeat, wp->trigger, 0x20, 0x80000);
+    wld::SetKeyDir(wp->repeat, wp->trigger, 0x40, 0x10000);
+    wld::SetKeyDir(wp->repeat, wp->trigger, 0x80, 0x20000);
+    wld::SetKeyDir(wp->stickRepeat, wp->triggerRepeat, 0x10, 0x40000);
+    wld::SetKeyDir(wp->stickRepeat, wp->triggerRepeat, 0x20, 0x80000);
+    wld::SetKeyDir(wp->stickRepeat, wp->triggerRepeat, 0x40, 0x10000);
+    wld::SetKeyDir(wp->stickRepeat, wp->triggerRepeat, 0x80, 0x20000);
+    wld::SetKeyDir(wp->stickHold, wp->hold, 0x10, 0x10);
+    wld::SetKeyDir(wp->stickHold, wp->hold, 0x20, 0x20);
+    wld::SetKeyDir(wp->repeat, wp->trigger, 0x10, 0x10);
+    wld::SetKeyDir(wp->repeat, wp->trigger, 0x20, 0x20);
+    wld::SetKeyDir(wp->stickRepeat, wp->triggerRepeat, 0x10, 0x10);
+    wld::SetKeyDir(wp->stickRepeat, wp->triggerRepeat, 0x20, 0x20);
     if (wp->lockCount >= 1) {
         wp->hold = 0;
         wp->trigger = 0;
@@ -1814,42 +1839,52 @@ void winMain() {
         wp->repeat = 0;
         wp->stickRepeat = 0;
     }
-    if ((wp->flags & 0x1000) != 0) {
-        if ((wp->flags & 0x800) != 0) {
+    if (wp->flags & 0x1000) {
+        if (wp->flags & 0x800) {
             wp->hold = 0;
             wp->trigger = 0;
             wp->triggerRepeat = 0;
             wp->stickHold = 0;
             wp->repeat = 0;
             wp->stickRepeat = 0;
-        } else if (wp->lectureStep < 3) {
-            wp->hold = 0;
-            wp->trigger = 0;
-            wp->triggerRepeat = 0;
-            wp->stickHold = 0;
-            wp->repeat &= 0xa000;
-            wp->stickRepeat = 0;
-            if (wp->repeat != 0) {
-                wp->lectureStep++;
+        } else {
+            switch (wp->lectureStep) {
+            case 0:
+            case 1:
+            case 2:
+                wp->hold = 0;
+                wp->trigger &= 0xa000;
+                wp->triggerRepeat = 0;
+                wp->stickHold = 0;
+                wp->repeat = 0;
+                wp->stickRepeat = 0;
+                if (wp->trigger != 0) {
+                    wp->lectureStep++;
+                }
+                break;
+            case 3:
+                wp->hold = 0;
+                wp->trigger &= 0x100;
+                wp->triggerRepeat = 0;
+                wp->stickHold = 0;
+                wp->repeat = 0;
+                wp->stickRepeat = 0;
+                if (wp->trigger != 0) {
+                    wp->lectureStep = 4;
+                }
+                break;
+            case 4:
+                if (wp->state >= 20) {
+                    wp->lectureStep = 5;
+                }
+                break;
             }
-        } else if (wp->lectureStep == 3) {
-            wp->hold = 0;
-            wp->trigger = 0;
-            wp->triggerRepeat = 0;
-            wp->stickHold = 0;
-            wp->repeat &= 0x100;
-            wp->stickRepeat = 0;
-            if (wp->repeat != 0) {
-                wp->lectureStep = 4;
-            }
-        } else if (wp->lectureStep == 4 && wp->state >= 20) {
-            wp->lectureStep = 5;
         }
     }
 
     switch (wp->openTimer) {
     case 0:
-        if ((wp->flags & 0x1000) != 0) {
+        if (wp->flags & 0x1000) {
             wp->openPage = 0;
         } else {
             if (!wp->openRequested) {
@@ -1890,35 +1925,45 @@ void winMain() {
         }
         break;
     }
-    case 2: {
+    case 2:
+        switch (winRootMain(wp)) {
+        case -1:
+            wp->openTimer++;
+            break;
+        case -2:
+            wp->openTimer = 100;
+            break;
+        case -3:
+            if (wp->useItem == wld::fld::data::GetItemIndex("ITEM_KEY_GHOST_DIARY")) {
+                wp->openTimer = 300;
+            } else {
+                wp->openTimer = 200;
+            }
+            break;
+        }
+        break;
+    case 3: {
         StatusValues values;
         GetStatusValues(&values);
-        g_StatusWork.shown = values;
+        StatusValues& shown = g_StatusWork.shown;
+        shown.hp = values.hp;
+        shown.maxHp = values.maxHp;
+        shown.fp = values.fp;
+        shown.maxFp = values.maxFp;
+        shown.apShown = shown.ap = values.ap;
+        shown.maxAp = values.maxAp;
+        shown.starPoint = values.starPoint;
+        shown.coin = values.coin;
+        shown.partyId = values.partyId;
+        if (values.partyId != 0) {
+            shown.partyHp = values.partyHp;
+            shown.partyMaxHp = values.partyMaxHp;
+        }
         winOpenFinalize();
         wp->flags = 0;
         wp->openTimer = 0;
         return;
     }
-    case 3: {
-        s32 res = winRootMain(wp);
-        if (res == -1) {
-            wp->openTimer++;
-        } else if (res == -2) {
-            wp->openTimer = 100;
-        } else if (res == -3) {
-            if (wp->useItem == wld::fld::data::GetItemIndex("ITEM_KEY_GHOST_DIARY")) {
-                wp->openTimer = 300;
-                as::g_Manager->createNamedContext(
-                    "evt_diary", fld->m_GmapManager->getGmap()->getScript(), "void rsh::evt_diary()", 0, 0x40, 2);
-                wp->openTimer++;
-            } else {
-                wp->openTimer = 200;
-            }
-        }
-        break;
-    }
-    default:
-        break;
     }
 
     switch (wp->openTimer) {
@@ -1926,27 +1971,33 @@ void winMain() {
         wp->openTimer = 101;
         // fall through
     case 101: {
-        as::ContextHandle ctx = as::g_Manager->createNamedContext(
-            "ui_party_change", as::ScriptHandle(), "void party::ui_party_change()", 0, 0x40, 2);
-        u32 id = wp->partyIds[wp->partyCursor];
-        as::string name(id <= 7 ? wld::fld::party::g_PartyNames[id] : "\xe4\xb8\x8d\xe6\x98\x8e");
-        if (as::Context* c = ctx.get()) {
-            c->m_LocalWork[0].refString() = name;
+        {
+            as::ContextHandle ctx = as::g_Manager->createNamedContext(
+                "ui_party_change", as::ScriptHandle(), "void party::ui_party_change()", 0, 0x40, 2);
+            u32 id = wp->partyIds[wp->partyCursor];
+            as::string name(id > 7 ? "\xe4\xb8\x8d\xe6\x98\x8e" : wld::fld::party::g_PartyNames[id]);
+            if (as::Context* c = ctx.get()) {
+                c->m_LocalWork[0].refString() = name;
+                as::g_Manager->executeContext(ctx);
+            }
         }
-        as::g_Manager->executeContext(ctx);
         wp->openTimer = 3;
         return;
     }
     case 200:
         wp->openTimer = 201;
-        pouch->removeItemIndex(wld::fld::data::GetItemName(wp->useItem), wp->useItemSlot);
+        pouch::g_PouchData->removeItemIndex(wld::fld::data::GetItemName(wp->useItem), wp->useItemSlot);
         break;
     case 201:
         wp->openTimer = 3;
         return;
-    case 300:
-        wp->openTimer = 301;
+    case 300: {
+        as::ContextHandle ctx = as::g_Manager->createNamedContext(
+            "evt_diary", wld::fld::g_Manager->m_GmapManager->getGmap()->getScript(), "void rsh::evt_diary()", 0, 0x40,
+            2);
+        wp->openTimer++;
         break;
+    }
     case 301:
         wp->openTimer = 3;
         return;
@@ -2335,14 +2386,14 @@ void winLogListPreviewSet(WinWork* wp, s32 list, s32 row) {
     case 0:
         listLayer.playAnim("MainMenu_Log_List_Preview_Background_Badge", 0, false, false, false);
         unit += "Badge";
-        count = g_WinWork.logBadgeList.count;
-        ids = g_WinWork.logBadgeList.ids;
+        count = g_WinWork.logBadgeCount;
+        ids = g_WinWork.logBadgeIds;
         break;
     case 1:
         listLayer.playAnim("MainMenu_Log_List_Preview_Background_Cook", 0, false, false, false);
         unit += "Cook";
-        count = g_WinWork.logFoodList.count;
-        ids = g_WinWork.logFoodList.ids;
+        count = g_WinWork.logFoodCount;
+        ids = g_WinWork.logFoodIds;
         break;
     default:
         count = 0;
@@ -2449,16 +2500,16 @@ void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 row, s32
     }
     s32 prevTop = static_cast<s32>((stepY + (prev - margin)) / stepY);
     s32 newTop = static_cast<s32>((stepY + (*scroll - margin)) / stepY);
-    // FAKE: branch weight (docs/FAKES.md). Main lays the unchanged-row path out first and the
-    // refresh body last; block placement does that only when the body is under 1/3 likely, and
-    // the inlines of findPartModel and winLogListCursorAnim stay only above the 2% cold limit.
-    if (__builtin_expect_with_probability(prevTop != newTop, 1, 0.3)) {
+    if (prevTop != newTop) {
         winLogListUnitsUpdate(wp, list, newTop, visible);
         s32 pages = (count - 1) / visible + 1;
         winScrollBar(layer.findPartModel("Lct_Scroll"), row, pages, rows, "Scroll_L");
         s32 distance = newTop - row;
-        if ((distance < 0 ? 0u - static_cast<u32>(distance) : static_cast<u32>(distance)) <= 1 &&
-            (g_WinWork.logState < 9 || g_WinWork.logState >= 11)) {
+        // FAKE: branch weights (docs/FAKES.md). Main lays the unchanged-row path out first and this
+        // body last, and spills list, cursor and top; both come out only with 3/4 and 2/3 here.
+        bool near = (distance < 0 ? 0u - static_cast<u32>(distance) : static_cast<u32>(distance)) <= 1;
+        if (__builtin_expect_with_probability(near, 1, 0.75) &&
+            __builtin_expect_with_probability(static_cast<u32>(g_WinWork.logState) - 9 >= 2, 1, 0.667)) {
             winLogListCursorAnim(wp, list, cursor + visible - newTop * visible);
         }
     }
@@ -2654,12 +2705,12 @@ void winLogListUnitsUpdate(WinWork* wp, s32 list, s32 top, s32 columns) {
     const s16* ids;
     if (list == 0) {
         unit += "Badge";
-        count = g_WinWork.logBadgeList.count;
-        ids = g_WinWork.logBadgeList.ids;
+        count = g_WinWork.logBadgeCount;
+        ids = g_WinWork.logBadgeIds;
     } else if (list == 1) {
         unit += "Cook";
-        count = g_WinWork.logFoodList.count;
-        ids = g_WinWork.logFoodList.ids;
+        count = g_WinWork.logFoodCount;
+        ids = g_WinWork.logFoodIds;
     } else {
         ids = nullptr;
         count = 0;
@@ -3156,6 +3207,19 @@ void winItemUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, Layer* unit,
     }
 }
 
+// The name of the pouch's item in slot `slot`, inlined into the item menu at link time only (the order
+// of winItemDisp's induction variables shows it).
+const std::string& winHaveItemName(s32 slot) {
+    return pouch::g_PouchData->haveItems[slot];
+}
+
+// Shows item `id` on unit `index` of the item menu's list `list`. The item menu inlines it at link
+// time: main's calls there leave the first two arguments, which winItemUnitSet ignores, unset.
+void winItemListUnitSet(WinWork* wp, s32 list, s32 index, const math::Vec3& pos, s32 id) {
+    winItemUnitSet(wp, list, pos, id, &g_WinModel.m_ItemUnits[list != WIN_ITEM_LIST_ITEM][index], "Txt_",
+                   "MainMenuItem_Name", true);
+}
+
 // 0x710048a3e0
 void winBadgeUnitsShow(WinWork* wp, bool show) {
     WinModel& model = g_WinModel;
@@ -3288,7 +3352,7 @@ inline __attribute__((always_inline)) void SetMailUnit(Layer& unit, s32 index) {
 }  // namespace
 
 // 0x710048c398
-void winMailUnitsSet() {
+void winMailUnitsSet(WinWork* wp) {
     WinModel& model = g_WinModel;
     if (model.m_MailOpenWindow.m_Parts.empty()) {
         return;
@@ -3300,9 +3364,7 @@ void winMailUnitsSet() {
             SetMailUnit(unit, i - 1);
         }
     }
-    // FAKE: winMailStatesUpdate never reads its WinWork and main passes none.
-    WinWork* unset;
-    winMailStatesUpdate(unset, 0);
+    winMailStatesUpdate(wp, 0);
     winMailUnreadUpdate();
 }
 
@@ -3392,6 +3454,46 @@ inline f32 MailBodyHeight(const wld::fld::data::UIMailData* mail, msg::TextWrite
 
 }  // namespace
 
+// The letter's text pane's UI, with the model and root tests kept as two branches: main does not
+// speculate the root load into the model test's block (as winMailScrollMax).
+// FAKE: empty asm barrier between the tests (docs/FAKES.md).
+inline UI* FindMailBody(Layer& layer) {
+    BindModel* model = layer.m_Model;
+    if (model == nullptr) {
+        return nullptr;
+    }
+    FAKE_BARRIER_VOLATILE();
+    if (layer.m_Root == nullptr) {
+        return nullptr;
+    }
+    return layer.findUI(model, "Txt_MailBody");
+}
+
+// The UI of the node path `node` of `layer` ("part/node", or a node of the layer's own model).
+// FAKE: two empty asm barriers (docs/FAKES.md): one between the model and root tests, as in
+// FindMailBody, and one that stops SimplifyCFG sinking the two paths' common tail.
+inline UI* FindNodeUI(Layer& layer, const std::string& node) {
+    if (node.find("/") == std::string::npos) {
+        // Read before the barrier, so it is the pointer find() already used.
+        const char* name = node.c_str();
+        BindModel* model = layer.m_Model;
+        if (model == nullptr) {
+            return nullptr;
+        }
+        FAKE_BARRIER_VOLATILE();
+        if (layer.m_Root == nullptr) {
+            return nullptr;
+        }
+        UI* ui = layer.findUI(model, name);
+        FAKE_BARRIER();
+        return ui;
+    }
+    size_t slash = node.find("/");
+    std::string part = node.substr(0, slash);
+    std::string name = node.substr(slash + 1);
+    return layer.findUI(part.c_str(), name.c_str());
+}
+
 // 0x710048e824
 void winMailOpen(WinWork* wp, const wld::fld::data::UIMailData* mail, s32 top, s32 row, s32 cursor) {
     if (mail == nullptr) {
@@ -3399,6 +3501,7 @@ void winMailOpen(WinWork* wp, const wld::fld::data::UIMailData* mail, s32 top, s
     }
     WinModel& model = g_WinModel;
     static const nn::util::Vector3f s_Zero = nn::util::Vector3f::ConstantZero;
+    const nn::util::Vector3f zero = s_Zero;
     model.m_MailOpenWindow.refresh();
     model.m_LugBook.refresh();
     if (Layer* badgeWindow = g_Manager->findBind("Wdw_Badge")) {
@@ -3406,7 +3509,7 @@ void winMailOpen(WinWork* wp, const wld::fld::data::UIMailData* mail, s32 top, s
     }
     model.m_ItemWindow.playAnim("Wdw_Common_In", 0, false, false, false);
     if (model.m_ItemWindow.m_Model != nullptr) {
-        model.m_ItemWindow.m_Model->m_Translate = s_Zero._v;
+        model.m_ItemWindow.m_Model->m_Translate = zero._v;
     }
     winMailStatesUpdate(wp, top);
     winMailUnreadUpdate();
@@ -3415,8 +3518,22 @@ void winMailOpen(WinWork* wp, const wld::fld::data::UIMailData* mail, s32 top, s
         return;
     }
     if (!model.m_Fade.m_Parts.empty()) {
+        auto begin = model.m_Fade.m_Parts.begin().base();
+        auto end = model.m_Fade.m_Parts.end().base();
+        // FAKE: keep show()'s loop unrotated and unfolded from m_Parts.empty(); volatile, or it sinks
+        // into the loop's preheader and the exit test is duplicated there.
+        FAKE_VALUE_VOLATILE(begin);
         if (!model.m_Fade.isShown()) {
-            model.m_Fade.show();
+            while (begin != end) {
+                (*begin)->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
+                ++begin;
+            }
+            if (model.m_Fade.m_ScissorTop != nullptr) {
+                model.m_Fade.m_ScissorTop->m_Flags &= ~Layer::OBJECT_DIRTY;
+            }
+            if (model.m_Fade.m_ScissorBottom != nullptr) {
+                model.m_Fade.m_ScissorBottom->m_Flags &= ~Layer::OBJECT_DIRTY;
+            }
         }
         if (model.m_Fade.m_Model != nullptr) {
             model.m_Fade.m_Model->m_Translate = float32x4_t{0.0f, 0.0f, 140.0f, 0.0f};
@@ -3428,12 +3545,11 @@ void winMailOpen(WinWork* wp, const wld::fld::data::UIMailData* mail, s32 top, s
     if ((distance < 0 ? -distance : distance) < 2) {
         Layer& unit = model.m_MailUnits[cursor - (distance + row) + 1];
         if (!unit.m_Parts.empty()) {
-            BindModel* unitModel = unit.m_Model;
-            if (unitModel->m_SoundSignal.GetPtr() != nullptr) {
-                snd::SoundSignal::StartAnime(unitModel->m_SoundSignal.Get<snd::SoundSignal>(),
-                                             unitModel->m_SignalTarget, "Btn_Select_Mail_Push", 4);
+            if (unit.m_Model->m_SoundSignal.GetPtr() != nullptr) {
+                snd::SoundSignal::StartAnime(unit.m_Model->m_SoundSignal.Get<snd::SoundSignal>(),
+                                             unit.m_Model->m_SignalTarget, "Btn_Select_Mail_Push", 4);
             }
-            unitModel->m_Obj->m_AnimSet->play("Btn_Select_Mail_Push", 4, 0);
+            unit.m_Model->m_Obj->m_AnimSet->play("Btn_Select_Mail_Push", 4, 0);
         }
     }
     window.show();
@@ -3482,7 +3598,8 @@ void winMailOpen(WinWork* wp, const wld::fld::data::UIMailData* mail, s32 top, s
     // The letter's lines are spaced by the font's height (70 pixels between them).
     {
         std::string bodyNode = "Txt_MailBody";
-        if (msg::TextWriter* writer = FindWriter(window, bodyNode)) {
+        if (UI* ui = FindNodeUI(window, bodyNode)) {
+            msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
             f32 fontHeight = writer->GetFont() != nullptr ? static_cast<f32>(writer->GetFont()->GetLineFeed()) : 0.0f;
             writer->SetLineSpace(-70.0f - fontHeight * writer->GetScaleY());
         }
@@ -3500,8 +3617,8 @@ void winMailOpen(WinWork* wp, const wld::fld::data::UIMailData* mail, s32 top, s
             }
         }
         window.setAnimFrame(2, static_cast<f32>(mail->image));
-        if (msg::TextWriter* writer = FindWriter(window, "Txt_MailBody")) {
-            height = MailBodyHeight(mail, writer);
+        if (UI* ui = FindMailBody(window)) {
+            height = MailBodyHeight(mail, ui->m_TextPane.get()->m_Writer.get());
         }
         if (gfx::lct::Locator* image = window.findLocator("Temp_Image")) {
             image->m_Translate->setY(-height);
@@ -3516,21 +3633,6 @@ void winMailClose(WinWork* wp) {
     if (!g_WinModel.m_Fade.m_Parts.empty()) {
         g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
     }
-}
-
-// The letter's text pane's UI, with the model and root tests kept as two branches: main does not
-// speculate the root load into the model test's block (as winMailScrollMax).
-// FAKE: empty asm barrier between the tests (docs/FAKES.md).
-inline UI* FindMailBody(Layer& layer) {
-    BindModel* model = layer.m_Model;
-    if (model == nullptr) {
-        return nullptr;
-    }
-    FAKE_BARRIER_VOLATILE();
-    if (layer.m_Root == nullptr) {
-        return nullptr;
-    }
-    return layer.findUI(model, "Txt_MailBody");
 }
 
 // 0x710048f7e8

@@ -434,4 +434,13 @@ Emitter* Effect::getEmitter(s32 index) const {
     return m_Emitters[index];
 }
 
+// A copy of the emitter's light `id`, or an empty light.
+// FAKE (docs/FAKES.md): in this file rather than emitter.cpp, so that it is inlined into the light
+// callbacks at the link only.
+EmitterLight FindLight(const Emitter* emitter, u64 id) {
+    auto it = std::find_if(emitter->m_Lights.begin(), emitter->m_Lights.end(),
+                           [id](const EmitterLight& entry) { return entry.m_Id == id; });
+    return it != emitter->m_Lights.end() ? *it : EmitterLight();
+}
+
 }  // namespace eft

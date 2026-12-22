@@ -13,6 +13,12 @@ EffectDistributor::~EffectDistributor() {}
 
 namespace {
 
+// True when `emitter` goes back to the distributed view without a new request. Through the reference both
+// members are read before the test, as in main.
+inline bool IsRestored(const EffectDistributor* distributor, const nn::vfx::Emitter& emitter) {
+    return distributor->m_RestorePending || emitter.m_DrawViewFlag == 10;
+}
+
 // Moves `emitter` into its draw view if it is of the distributed kind: DRAW_VIEW_FIXED when
 // `fix` (the renderer's setting) or the distributor forces it, else DRAW_VIEW_DISTRIBUTED when
 // there was a request, a pending restore, or the emitter is in view 10.
@@ -24,7 +30,7 @@ inline void DistributeEmitter(const EffectDistributor* distributor, nn::vfx::Emi
         emitter->SetDrawViewFlag(EffectDistributor::DRAW_VIEW_FIXED);
     } else if (distributor->m_DistributeRequested) {
         emitter->SetDrawViewFlag(EffectDistributor::DRAW_VIEW_DISTRIBUTED);
-    } else if (distributor->m_RestorePending || emitter->m_DrawViewFlag == 10) {
+    } else if (IsRestored(distributor, *emitter)) {
         emitter->SetDrawViewFlag(EffectDistributor::DRAW_VIEW_DISTRIBUTED);
     }
 }
@@ -38,16 +44,11 @@ bool EffectDistributor::destroy() {
 // 0x7100965054
 void EffectDistributor::calc() {
     bool fix = g_Manager->m_Renderer->m_DistributeEffectFixPreModel;
-    if (!m_DistributeRequested && !fix) {
-        if (!m_ForcesPreModel) {
-            bool restore = m_RestorePending;
-            m_IsDistributing = false;
-            if (!restore) {
-                return;
-            }
-        }
-    }
+    bool isActive = m_DistributeRequested || fix || m_ForcesPreModel || m_RestorePending;
     m_IsDistributing = false;
+    if (!isActive) {
+        return;
+    }
     auto distributeAll = [&](bool useFix) {
         std::vector<std::unique_ptr<eft::Category> >& categories = eft::g_Manager->m_Categories;
         for (s32 c = static_cast<s32>(categories.size()) - 1; c >= 0; c--) {

@@ -13,11 +13,13 @@
 #include "collision/hit/shape_obj.h"
 #include "collision/object/obj_root.h"
 #include "eft/manager.h"
+#include "fake.h"
 #include "gfx/grass_draw_obj.h"
 #include "gfx/manager.h"
 #include "global/c_collision_scene.h"
 #include "global/c_model_wii_u.h"
 #include "math/interp.h"
+#include "math/quat.h"
 #include "nn/os/os_Tick.h"
 #include "pouch/pouch.h"
 #include "snd/sound_signal.h"
@@ -312,42 +314,83 @@ void HammerKaitenSwing::update(Player* player) {
     player->m_StateManager->change(STATE_STAY);
 }
 
-// Mtx43::MakeRotation (the SDK's MatrixSetRotateXyz: angles in radians about x, then y, then z) with no
-// translation, as the grass pass below has it inlined. Main multiplies the (cy, 0) pair by (1, 0) as well.
-static math::Mtx43 MakeTurn(const math::Vec3& v) {
-    float32x4_t s, c;
-    nn::util::neon::VectorSinCosEst(&s, &c, v._v);
+// The SDK's MatrixSetRotateXyz (angles in radians about x, then y, then z) as the grass pass below has it
+// inlined: the whole sine is worked out before the cosine, and the (cy, 0) pair is multiplied by (1, 0) as well.
+inline float32x4x4_t RotateXyz(float32x4_t radian) {
+    using namespace ::nn::util::detail;
+    float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
+    uint32x4_t isNonNeg = vcgeq_f32(turnsFloat, vdupq_n_f32(0.0f));
+    float32x4_t rounding = vbslq_f32(isNonNeg, vdupq_n_f32(0.5f), vdupq_n_f32(-0.5f));
+    int32x4_t turns = vcvtq_s32_f32(vaddq_f32(turnsFloat, rounding));
+    float32x4_t x = vfmsq_f32(radian, vcvtq_f32_s32(turns), vdupq_n_f32(Float2Pi));
+    uint32x4_t gtPi2 = vcgtq_f32(x, vdupq_n_f32(FloatPiDivided2));
+    x = vbslq_f32(gtPi2, vsubq_f32(vdupq_n_f32(FloatPi), x), x);
+    uint32x4_t ltNegPi2 = vcgtq_f32(vdupq_n_f32(-FloatPiDivided2), x);
+    x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-FloatPi), x), x);
+    uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
+    float32x4_t x2 = vmulq_f32(x, x);
+    float32x4_t s = vdupq_n_f32(-SinCoefficients[0]);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[1]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[2]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[3]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[4]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(1.0f), s, x2);
+    s = vmulq_f32(x, s);
+    float32x4_t c = vdupq_n_f32(-CosCoefficients[0]);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[1]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[2]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[3]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[4]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(1.0f), c, x2);
+    c = vbslq_f32(notReflected, c, vnegq_f32(c));
+    float32x4x4_t m;
+    float32x2_t cy = vdup_n_f32(vgetq_lane_f32(c, 1));
+    float32x2_t cy_cy = vset_lane_f32(vgetq_lane_f32(c, 1), cy, 1);
     float32x2_t c_hi = vget_high_f32(c);
+    float32x2_t czsz = vget_low_f32(vzip2q_f32(c, s));
     float32x2_t s_hi = vget_high_f32(s);
-    float32x2_t czsz = vzip1_f32(c_hi, s_hi);
+    float32x2_t row0_lo = vmul_f32(czsz, cy_cy);
+    float32x2_t sy = vdup_n_f32(vgetq_lane_f32(s, 1));
+    float32x2_t sy_0 = vset_lane_f32(0.0f, sy, 1);
+    float32x2_t cy_0 = vset_lane_f32(0.0f, cy, 1);
+    float32x2_t sy_sy = vset_lane_f32(vgetq_lane_f32(s, 1), sy, 1);
+    float32x2_t row0_hi = vmul_f32(sy_0, float32x2_t{-1.0f, 0.0f});
+    float32x2_t q_lo = vmul_f32(sy_sy, czsz);
+    float32x2_t q_hi = vmul_f32(cy_0, float32x2_t{1.0f, 0.0f});
+    m.val[0] = vcombine_f32(row0_lo, row0_hi);
     float32x2_t szcz2 = vzip1_f32(s_hi, c_hi);
+    float32x4_t q = vcombine_f32(q_lo, q_hi);
     float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
-    float32x2_t cy_dup = vdup_n_f32(vgetq_lane_f32(c, 1));
-    float32x2_t cy_0 = vmul_f32(vset_lane_f32(0.0f, cy_dup, 1), float32x2_t{1.0f, 0.0f});
-    float32x2_t sy_cy = vmul_f32(vdup_n_f32(vgetq_lane_f32(s, 1)), czsz);
-    float32x4_t q = vcombine_f32(sy_cy, cy_0);
+    float32x4_t q_sx = vmulq_laneq_f32(q, s, 0);
+    float32x4_t szcz_cx = vmulq_laneq_f32(szcz, c, 0);
+    float32x4_t szcz_cx_n = vmulq_f32(szcz_cx, float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f});
+    m.val[1] = vaddq_f32(szcz_cx_n, q_sx);
+    float32x4_t szcz_sx = vmulq_laneq_f32(szcz, s, 0);
+    float32x4_t szcz_sx_n = vmulq_f32(szcz_sx, float32x4_t{1.0f, -1.0f, 0.0f, 0.0f});
+    float32x4_t q_cx = vmulq_laneq_f32(q, c, 0);
+    m.val[2] = vaddq_f32(szcz_sx_n, q_cx);
+    m.val[3] = vdupq_n_f32(0.0f);
+    return m;
+}
+
+// Mtx43::MakeRotation with no translation.
+static math::Mtx43 MakeTurn(const math::Vec3& v) {
     math::Mtx43 m;
-    m._m.val[0] = vcombine_f32(
-        vmul_f32(czsz, cy_dup),
-        vmul_f32(vset_lane_f32(0.0f, vdup_n_f32(vgetq_lane_f32(s, 1)), 1), float32x2_t{-1.0f, 0.0f}));
-    m._m.val[1] = vaddq_f32(vmulq_f32(vmulq_laneq_f32(szcz, c, 0), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}),
-                            vmulq_laneq_f32(q, s, 0));
-    m._m.val[2] = vaddq_f32(vmulq_f32(vmulq_laneq_f32(szcz, s, 0), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}),
-                            vmulq_laneq_f32(q, c, 0));
-    m._m.val[3] = vdupq_n_f32(0.0f);
+    m._m = RotateXyz(v._v);
     return m;
 }
 
 // Cuts the grass along the swing's head from the shape's first angle to its last, a half step at a time.
+// `headPos` is the caller's: main has one stack slot for both sides.
 template <bool IsLeft>
 // FAKE: always_inline; main has the loop of each side inline in postCollision.
-__attribute__((always_inline)) static void CutGrass(Player* player, const user::HammerKaitenShape& kshape) {
+__attribute__((always_inline)) static void CutGrass(Player* player, const user::HammerKaitenShape& kshape, math::Vec3& headPos) {
     f32 zOff = IsLeft ? -4.0f : 4.0f;
     for (f32 f = kshape.m_FromAngle; f < kshape.m_ToAngle; f += 0.5f) {
         f32 angleDeg = f * 360.0f * 0.125f - 90.0f;
         f32 rad = nn::util::DegreeToRadian(IsLeft ? -angleDeg : angleDeg);
         math::Mtx43 turn = MakeTurn(math::Vec3(0.0f, rad, 0.0f));
-        math::Vec3 headPos = player->m_Position + turn.Transform(math::Vec3(zOff, 1.0f, 0.0f));
+        headPos._v = (player->m_Position + turn.Transform(math::Vec3(zOff, 1.0f, 0.0f)))._v;
         gfx::Renderer* renderer = gfx::g_Manager->m_GobjManager->m_Manager->m_Renderer;
         if (gfx::GrassDrawObj* grass = renderer->find<gfx::GrassDrawObj>("Grass")) {
             grass->addInfluencer(reinterpret_cast<const nn::util::Float3&>(headPos), 2.0f, 4);
@@ -422,10 +465,10 @@ void HammerKaitenSwing::postCollision(Player* player) {
             }
             gfx::cam::Shake* shake = g_Wld->m_GfxObj->getCamera3d()->m_Shake;
             shake->m_Channels[0].m_Type = gfx::cam::Shake::TYPE_DEFAULT;
-            shake->m_Channels[0].m_Count = 6.0f;
-            shake->m_Channels[0].m_Frames = 6.0f;
             shake->m_Channels[0].m_Width = 0.1f;
             shake->m_Channels[0].m_Height = 0.1f;
+            shake->m_Channels[0].m_Count = 6.0f;
+            shake->m_Channels[0].m_Frames = 6.0f;
         } else {
             if (m_Once) {
                 m_Once = false;
@@ -438,10 +481,11 @@ void HammerKaitenSwing::postCollision(Player* player) {
                 f32 angle = kshape.m_ToAngle * 360.0f * 0.125f - 90.0f;
                 turn = isLeft ? -angle : angle;
                 if (kshape.m_FromAngle < kshape.m_ToAngle) {
+                    math::Vec3 headPos;
                     if (isLeft) {
-                        CutGrass<true>(player, kshape);
+                        CutGrass<true>(player, kshape, headPos);
                     } else {
-                        CutGrass<false>(player, kshape);
+                        CutGrass<false>(player, kshape, headPos);
                     }
                 }
             }
@@ -607,36 +651,36 @@ __attribute__((used)) static math::Vec3 s_KaitenEdgeSide[25] = {
 // 0x710090c5b0
 HammerSweep g_HammerKaitenSweep;
 
-static inline math::Mtx43 CalcKaitenTurnMtx(const user::HammerKaitenShape& shape) {
-    f32 side = shape.m_Left != 0 ? -1.0f : 1.0f;
+__attribute__((always_inline)) static inline math::Mtx43 CalcKaitenTurnMtx(const user::HammerKaitenShape& shape) {
+    math::Vec3 s = shape.m_Left != 0 ? math::Vec3(1.0f, 1.0f, 1.0f) : math::Vec3(-1.0f, 1.0f, 1.0f);
+    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): keeps s opaque so SetScale stays before find("mario") with its 3 masked rows as in main.
+    FAKE_VALUE_FP(s._v);
+    math::Mtx43 scale = math::Mtx43::MakeScale(s);
     fld::player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
     f32 yawDeg = mario->m_ModelLoads.m_Model->getCamAngle();
-    f32 yawRad = -yawDeg * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
-    math::Mtx43 turn = math::Mtx43::MakeScale(math::Vec3(side, 1.0f, 1.0f)) *
-                       math::Mtx43::MakeRotation(math::Vec3(0.0f, yawRad, 0.0f));
-    turn.set_axis_w(turn.get_axis_w() + (mario->m_Position - shape.m_Pos));
-    return turn;
+    f32 yawRad = yawDeg * (-nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+    return (scale * math::Mtx43::MakeRotation(math::Vec3(0.0f, yawRad, 0.0f))) *
+           math::Mtx43::MakeTranslation(mario->m_Position - shape.m_Pos);
 }
 
-// 0x71009091c0
+static inline void SampleKaitenFrames(std::vector<HammerSweepFrame>& samples, f32 cur, f32 end) {
+    while (cur < end) {
+        f32 next = std::fmin(std::floor(cur + 1.0f), end);
+        const HammerSweepFrame frame = g_HammerKaitenSweep.getFrame(cur);
+        samples.push_back(frame);
+        cur = next;
+        if (next == end) {
+            const HammerSweepFrame last = g_HammerKaitenSweep.getFrame(next);
+            samples.push_back(last);
+        }
+    }
+}
+
+// 0x7100909bb0
 void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const std::vector<ShapeObj*>& others,
                          std::vector<ResultPair>& results) {
     if (others.empty()) {
         return;
-    }
-    if (g_HammerKaitenSweep.m_Frames.empty()) {
-        std::vector<math::Mtx43> poses;
-        math::Vec3 axis(0.0f, 0.0f, -1.0f);
-        axis.Normalize();
-        for (s32 i = 0; i < HAMMER_SAMPLES; i++) {
-            math::Vec3 dir = s_KaitenHeadDir[i];
-            math::Vec3 side = axis.Cross(dir);
-            side.Normalize();
-            dir.Normalize();
-            math::Vec3 pos(s_KaitenHeadPos[i].get_x(), s_KaitenHeadPos[i].get_y(), 0.0f);
-            poses.push_back(math::Mtx43(axis, side, dir, pos));
-        }
-        g_HammerKaitenSweep.init(poses);
     }
 
     HammerKaitenHitCheck check;
@@ -645,13 +689,72 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
     check.m_Others = &others;
     check.m_Results = &results;
 
+    if (g_HammerKaitenSweep.m_Frames.empty()) {
+        std::vector<math::Mtx43> poses;
+        math::Vec3 axis(0.0f, 0.0f, 1.0f);
+        axis.Normalize();
+        f32 radius = -5.0f;
+        f32 zeroZ = 0.0f;
+        for (s32 i = 0; i < 42; i++) {
+            f32 deg0 = static_cast<f32>(i) * 45.0f + (-90.0f);
+            f32 deg1 = static_cast<f32>(i + 1) * 45.0f + (-90.0f);
+            f32 rad0 = nn::util::DegreeToRadian(deg0);
+            f32 s0 = sinf(rad0);
+            f32 c0 = cosf(rad0);
+            math::Vec3 p0(0.0f, 2.0f, 0.0f);
+            p0.set_x(c0 * radius - s0 * zeroZ);
+            p0.set_z(c0 * zeroZ + s0 * radius);
+
+            f32 rad1 = nn::util::DegreeToRadian(deg1);
+            f32 s1 = sinf(rad1);
+            f32 c1 = cosf(rad1);
+            math::Vec3 p1(0.0f, 2.0f, 0.0f);
+            p1.set_x(c1 * radius - s1 * zeroZ);
+            p1.set_z(c1 * zeroZ + s1 * radius);
+
+            math::Vec3 dir = p1 - p0;
+            dir.Normalize();
+
+            math::Quat q(nn::util::neon::QuaternionMakeVectorRotation(axis._v, dir._v));
+            math::Mtx43 m;
+            m._m.val[3] = nn::util::neon::VectorZero();
+            m.SetRotate(q);
+
+            f32 rotRad = nn::util::DegreeToRadian(-90.0f);
+            f32 rs = sinf(rotRad);
+            f32 rc = cosf(rotRad);
+            f32 t = 1.0f - rc;
+            f32 ux = axis.get_x();
+            f32 uy = axis.get_y();
+            f32 uz = axis.get_z();
+            f32 xx = ux * ux;
+            f32 yy = uy * uy;
+            f32 zz = uz * uz;
+            f32 m00 = rc + t * xx;
+            f32 m10 = t * ux * uy - rs * uz;
+            f32 m20 = t * ux * uz + rs * uy;
+            f32 m01 = t * ux * uy + rs * uz;
+            f32 m11 = rc + t * yy;
+            f32 m21 = t * uy * uz - rs * ux;
+            f32 m02 = t * ux * uz - rs * uy;
+            f32 m12 = t * uy * uz + rs * ux;
+            f32 m22 = rc + t * zz;
+            math::Mtx43 rot(m00, m01, m02, m10, m11, m12, m20, m21, m22, 0.0f, 0.0f, 0.0f);
+            math::Mtx43 pose = rot * m;
+            pose.set_axis_w(p0);
+            poses.push_back(pose);
+        }
+        g_HammerKaitenSweep.init(poses);
+    }
+
     {
+        u32 maxFaces = collision::dbg::g_DebugFlag.m_HammerFaceMax * 2;
         std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
-        CollisionWorld* world = reinterpret_cast<CollisionWorld*>(tree.get());
-        u64 mask = shape.m_IgnoresBlock ? 0x0011b6f080118b1bULL : 0xc011b6f080118b1bULL;
-        check.m_Faces = world->collectFaces(shape.m_Pos + g_HammerKaitenSweep.m_Center,
-                                            g_HammerKaitenSweep.m_Extent, mask,
-                                            collision::dbg::g_DebugFlag.m_HammerFaceMax * 2);
+        FaceHitList* faces =
+            tree->collectFaces(shape.m_Pos + g_HammerKaitenSweep.m_Center, g_HammerKaitenSweep.m_Extent,
+                               0x0011b6f080118b1bULL, maxFaces)
+                .release();
+        check.m_Faces.reset(faces);
     }
 
     if (shape.m_ChecksIgnoreBlock) {
@@ -659,26 +762,18 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
         if (fld::col::FindHitShape("BB_IgnoreBlockLv", shape.m_Pos, 0.0f).empty()) {
             math::Mtx43 turn = CalcKaitenTurnMtx(shape);
             std::vector<HammerSweepFrame> samples;
-            f32 cur = 0.0f;
             f32 end = 8.0f;
-            while (cur < end) {
-                f32 next = std::min(static_cast<f32>(static_cast<s32>(cur + 1.0f)), end);
-                const HammerSweepFrame frame = g_HammerKaitenSweep.getFrame(cur);
-                samples.push_back(frame);
-                cur = next;
-                if (next == end) {
-                    const HammerSweepFrame last = g_HammerKaitenSweep.getFrame(next);
-                    samples.push_back(last);
-                }
-            }
-            bool blocked = false;
-            for (size_t s = 0; s + 1 < samples.size(); s++) {
+            // FAKE: FAKE_VALUE_FP (docs/FAKES.md): keeps the 0..8 sampling loop rolled as in main.
+            FAKE_VALUE_FP(end);
+            SampleKaitenFrames(samples, 0.0f, end);
+            s64 count = static_cast<s32>(samples.size()) - 1;
+            s64 s = 0;
+            for (; s < count; s++) {
                 if (check.sweepStep(turn, samples[s], samples[s + 1], true, true)) {
-                    blocked = true;
                     break;
                 }
             }
-            shape.m_IgnoresBlock = blocked;
+            shape.m_IgnoresBlock = s < count;
         } else {
             shape.m_IgnoresBlock = false;
         }
@@ -690,24 +785,14 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
     math::Mtx43 turn = CalcKaitenTurnMtx(shape);
 
     std::vector<HammerSweepFrame> samples;
-    f32 cur = shape.m_FromAngle;
-    f32 end = shape.m_ToAngle;
-    while (cur < end) {
-        f32 next = std::min(static_cast<f32>(static_cast<s32>(cur + 1.0f)), end);
-        const HammerSweepFrame frame = g_HammerKaitenSweep.getFrame(cur);
-        samples.push_back(frame);
-        cur = next;
-        if (next == end) {
-            const HammerSweepFrame last = g_HammerKaitenSweep.getFrame(next);
-            samples.push_back(last);
-        }
-    }
-    if (samples.size() < 2) {
+    SampleKaitenFrames(samples, shape.m_FromAngle, shape.m_ToAngle);
+    if (static_cast<s32>(samples.size()) < 2) {
         return;
     }
 
     if (shape.m_IgnoresBlock) {
-        for (size_t s = 0; s + 1 < samples.size(); s++) {
+        s64 count = static_cast<s32>(samples.size()) - 1;
+        for (s64 s = 0; s < count; s++) {
             if (check.sweepStep(turn, samples[s], samples[s + 1], true, false)) {
                 break;
             }
@@ -715,29 +800,40 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
         return;
     }
 
-    bool shapeHit = false;
-    std::vector<HammerKaitenShapeHit> hits;
-    for (size_t s = 0; s + 1 < samples.size(); s++) {
+    for (s32 s = 0; s < static_cast<s32>(samples.size()) - 1; s++) {
         if (check.sweepStep(turn, samples[s], samples[s + 1], false, false)) {
             break;
         }
         const HammerSweepFrame& f0 = samples[s];
         const HammerSweepFrame& f1 = samples[s + 1];
-        math::Vec3 base0 = turn.Transform(f0.m_Work[0]);
-        math::Vec3 tip0 = turn.Transform(f0.m_Work[1]);
-        math::Vec3 base1 = turn.Transform(f1.m_Work[0]);
-        math::Vec3 tip1 = turn.Transform(f1.m_Work[1]);
+        math::Vec3 p0 = turn.Transform(f0.m_Work[1]);
+        math::Vec3 p1 = turn.Transform(f1.m_Work[1]);
+        math::Vec3 fallbackDir = -turn.TransformNormal(f0.m_Work[0]);
+        f32 rest0 = f0.m_RestA;
+        f32 restDelta = f1.m_RestA - rest0;
+        f32 xzLen = p0.XZ_Length();
+        f32 scales[2] = {1.0f, 3.0f / xzLen};
+        std::vector<HammerKaitenShapeHit> hits;
+        bool keepGoing = true;
+        for (s32 pass = 0; pass < 2; pass++) {
+            f32 scale = scales[pass];
+            math::Vec3 base = p0 * scale;
+            math::Vec3 step = (p1 * scale - base) * 0.25f;
+            for (s32 sub = 0; sub < 4 && keepGoing; sub++) {
+                math::Vec3 segStart = (base + step * static_cast<f32>(sub)) + shape.m_Pos;
+                math::Vec3 segEnd = (base + step * static_cast<f32>(sub + 1)) + shape.m_Pos;
+                segStart.set_y((p0 + shape.m_Pos).get_y());
+                segEnd.set_y((p1 + shape.m_Pos).get_y());
+                collision::shape::Segment segInit;
+                segInit.start._v = segStart._v;
+                segInit.end._v = segEnd._v;
+                ShapeObj probe;
+                probe.SetShape(segInit);
+                probe.m_Group = 0x20;
+                probe.m_CollideMask = 0x4455a;
 
-        for (s32 sub = 0; sub < 4; sub++) {
-            f32 t = static_cast<f32>(sub) * 0.25f;
-            ShapeObj probe;
-            collision::shape::Segment& seg = probe.SetShape<collision::shape::Segment>();
-            seg.start = shape.m_Pos + base0 + (base1 - base0) * t;
-            seg.end = shape.m_Pos + tip0 + (tip1 - tip0) * t;
-            probe.m_Group = 0x20;
-            probe.m_CollideMask = 0x4455a;
-
-            f32 frame = f0.m_RestA + (f1.m_RestA - f0.m_RestA) * t;
+                f32 frame = rest0 + restDelta * static_cast<f32>(sub) * 0.25f;
+                math::Vec3 dir = segStart - segEnd;
                 for (std::vector<ShapeObj*>::const_iterator it = others.begin(); it != others.end(); ++it) {
                     ShapeObj* other = *it;
                     if (other == self) {
@@ -763,62 +859,62 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
                     if (!(apart.LengthSquared() < reach * reach) || meets == 0) {
                         continue;
                     }
-                    if (!collision::hit::HitShapeObj(probe, *other, math::Mtx43(1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f), theirs->m_Matrix, nullptr)) {
+                    if (!collision::hit::HitShapeObj(probe, *other, math::Mtx43::Identity(), theirs->m_Matrix,
+                                                     nullptr)) {
                         continue;
                     }
                     if ((other->m_Group & static_cast<u32>(self->m_HitIndices[2])) != 0 &&
                         (self->m_Group & static_cast<u32>(other->m_HitIndices[3])) != 0) {
-                        math::Vec3 dir = seg.end - seg.start;
-                        if (dir.LengthSquared() > 0.0f) {
-                            dir.Normalize();
-                        } else {
-                            dir = math::Vec3(0.0f, 1.0f, 0.0f);
+                        if (!dir.Normalize()) {
+                            dir = fallbackDir;
                         }
                         hammerHitResult hitResult = {};
-                        hitResult.pos.Set(seg.start.get_x(), seg.start.get_y(), seg.start.get_z());
-                        hitResult.normal.Set(dir.get_x(), dir.get_y(), dir.get_z());
-                        hitResult.passes = shape.m_Level != 1;
+                        hitResult.pos = segStart;
+                        hitResult.normal = dir;
+                        hitResult.from = segStart;
+                        hitResult.to = dir;
                         hitResult.frame = frame;
-                        hitResult.from.Set(seg.start.get_x(), seg.start.get_y(), seg.start.get_z());
-                        hitResult.to.Set(dir.get_x(), dir.get_y(), dir.get_z());
+                        hitResult.isDamage = true;
+                        hitResult.isShake = shape.m_Level != 3;
+                        hitResult.passes = false;
                         ResultPair pair;
                         pair.m_Self = self;
                         pair.m_Other = other;
                         pair.m_Pos.m_Word10 = 0;
                         pair.m_Pos.m_Word18 = 0;
                         pair.m_Result.reset(new util::DynamicTuple::DynamicTupleCore<hammerHitResult>(hitResult));
-                        results.push_back(pair);
-                        return;
+                        results.emplace_back(pair);
+                        keepGoing = false;
+                        break;
                     }
                     HammerKaitenShapeHit hit;
                     hit.m_Other = other;
                     hit.m_Distance = frame;
                     hits.push_back(hit);
                 }
-            if (!hits.empty()) {
-                shapeHit = true;
+            }
+            if (!keepGoing) {
                 break;
             }
         }
-        if (shapeHit) {
-            break;
+        if (!keepGoing) {
+            return;
         }
-    }
-
-    if (shapeHit && !hits.empty()) {
-        std::sort(hits.begin(), hits.end(), NearerShapeHit());
-        for (std::vector<HammerKaitenShapeHit>::iterator it = hits.begin(); it != hits.end(); ++it) {
-            u32 grp = it->m_Other->m_Group;
-            if (grp == 0x40 || grp == 0x40000 || grp == 0x400) {
-                continue;
+        if (!hits.empty()) {
+            std::sort(hits.begin(), hits.end(), NearerShapeHit());
+            for (std::vector<HammerKaitenShapeHit>::iterator it = hits.begin(); it != hits.end(); ++it) {
+                u32 grp = it->m_Other->m_Group;
+                if (grp == 0x40 || grp == 0x40000 || grp == 0x400) {
+                    continue;
+                }
+                ResultPair pair;
+                pair.m_Self = self;
+                pair.m_Other = it->m_Other;
+                pair.m_Pos.m_Word10 = 0;
+                pair.m_Pos.m_Word18 = 0;
+                results.push_back(pair);
+                return;
             }
-            ResultPair pair;
-            pair.m_Self = self;
-            pair.m_Other = it->m_Other;
-            pair.m_Pos.m_Word10 = 0;
-            pair.m_Pos.m_Word18 = 0;
-            results.push_back(pair);
-            break;
         }
     }
 }

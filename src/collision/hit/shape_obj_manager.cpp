@@ -92,7 +92,7 @@ u32 GetRelayMeshAttribute(u32 group) {
 }
 
 // 0x71002279d0
-bool ForEachRelayPoint(u32 groupMask, u32 unused, std::function<void(RelayPoint*)> func) {
+bool ForEachRelayPoint(u32 groupMask, const wld::chr::Chr* chr, std::function<void(RelayPoint*)> func) {
     RelayTable& table = GetRelayTable();
     std::function<void(RelayPoint*)> call(func);
     bool found = false;

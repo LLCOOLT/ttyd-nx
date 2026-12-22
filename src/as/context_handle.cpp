@@ -10,4 +10,10 @@ Variable& ContextHandle::getLW_Var(s32 no) const {
     return get()->m_LocalWork[no];
 }
 
+bool IsRunningContext(const Context* context) {
+    return context->m_HandleIndex != HandlePtr::INVALID_INDEX &&
+           g_HandleTable[context->m_HandleIndex].ptr == context &&
+           context->m_State == Context::STATE_RUNNING;
+}
+
 }  // namespace as

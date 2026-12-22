@@ -71,18 +71,26 @@ enum {
     DROP_PARTY_ITEM = 2,
 };
 
-struct BtlUnitItemEntry {
-    const char* m_Item;
-    u32 m_Unk08;
-    s32 m_Weight;
-};
-
 static const char* const s_ItemDeruTables[4] = {
     "battle_item_item_deru_bti_0",
     "battle_item_item_deru_bti_1",
     "battle_item_item_deru_bti_2",
     "battle_item_item_deru_bti_3",
 };
+
+// Drops the `pick`th of the items the party members had and still have.
+inline void SetPartyItem(BattleSetData* set, s32 pick) {
+    for (s32 i = 0; i < 8; i++) {
+        const char* name = set->m_PossessionItem[i].c_str();
+        if (std::strcmp(name, "ITEM_NULL") != 0 && set->m_PossessionItemSub[i] == "ITEM_NULL") {
+            if (--pick < 0) {
+                set->m_SetItem1 = name;
+                return;
+            }
+        }
+    }
+    set->m_SetItem1 = "ITEM_NULL";
+}
 
 }  // namespace
 
@@ -95,20 +103,24 @@ void DecideBattleRewards(FieldBattleInfo* info) {
 
     unit::BTLUNIT* mario = g_BattleWork->getMario();
     RollCoins(set->m_HpCoin, hpTable, mario->m_Hp, mario->m_MaxHp);
-    RollCoins(set->m_FpCoin, fpTable, mario->m_Fp, mario->m_MaxFp);
+    // FAKE: a second name for the same pointer; without it the FP roll's reads fold into the
+    // search loop of getMario.
+    unit::BTLUNIT* mario2 = mario;
+    RollCoins(set->m_FpCoin, fpTable, mario2->m_Fp, mario2->m_MaxFp);
 
     // The item weights only count once the story is past "STG0_16".
     s32 partyItemWeight = group->m_PartyItemWeight;
     s32 heldItemWeight = group->m_HeldItemWeight;
     s32 noItemWeight = group->m_NoItemWeight;
-    pouch::GswEvent event;
-    bool started = event.CompareNo(as::string("STG0_16").c_str()) == 1;
-
+    // FAKE: CompareNo works on the global pouch and never reads its object; main passes no
+    // object at all (x0 is left as it is), which an object that is never set gives.
+    const pouch::GswEvent* event;
+    // Up to STG0_16 (CompareNo gives -1 or 0) there are no items.
+    bool early = static_cast<u32>(event->CompareNo(as::string("STG0_16").c_str()) + 1) < 2;
+    s32 partyWeight = early ? 0 : partyItemWeight;
+    s32 heldWeight = early ? 0 : heldItemWeight;
+    s32 noneWeight = early ? 100 : noItemWeight;
     s32 badges = pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_ITEM_DERU");
-
-    s32 partyWeight = started ? partyItemWeight : 0;
-    s32 heldWeight = started ? heldItemWeight : 0;
-    s32 noneWeight = started ? noItemWeight : 100;
     s32 scale = badges > 0 ? badges + 1 : 1;
 
     s32 total = scale * partyWeight + noneWeight + scale * heldWeight;
@@ -125,56 +137,46 @@ void DecideBattleRewards(FieldBattleInfo* info) {
     }
 
     set->m_SetItem1 = "ITEM_NULL";
-    if (drop == DROP_HELD_ITEM) {
+    switch (drop) {
+    case DROP_HELD_ITEM: {
+        s32 unitCount = group->m_UnitNum;
+        const BattleSetUnit* unit = group->m_Units;
         set->m_SetItem1 = "ITEM_NULL";
-        s32 unitCount = group->m_ExpRate;
-        const BattleSetUnit* units = group->m_Units;
-        for (s32 i = 0; i < unitCount; i++) {
-            const char* kind = *reinterpret_cast<const char* const*>(reinterpret_cast<const u8*>(&units[i]) + 0x38);
-            if (kind == nullptr || data::g_UnitItemListTable.m_Sorted == nullptr) {
-                continue;
-            }
-            snd::fnd::StringFind<data::BtlUnitItemList>::SearchData** found =
-                data::g_UnitItemListTable.SearchHash(kind, snd::fnd::CalcCrc32(kind, 0));
-            if (found == nullptr) {
-                continue;
-            }
-            const BtlUnitItemEntry* items = reinterpret_cast<const BtlUnitItemEntry*>((*found)->m_Data);
+        for (s32 i = 0; i < unitCount; i++, unit++) {
+            const data::BtlUnitItemList* items = data::g_UnitItemListTable.Find(unit->m_ItemDropTable);
             if (items == nullptr) {
                 continue;
             }
             s32 weightSum = 0;
-            for (const BtlUnitItemEntry* entry = items;
-                 entry->m_Weight > 0 || std::strcmp(entry->m_Item, "ITEM_NULL") != 0; entry++) {
-                if (set->m_PossessionItemSub[i] != "ITEM_NULL" &&
-                    set->m_PossessionItemSub[i] == std::string(entry->m_Item)) {
-                    continue;
+            for (const data::BtlUnitItemList* entry = items;
+                 entry->dropWeight > 0 || std::strcmp(entry->itemName, "ITEM_NULL") != 0; entry++) {
+                if (set->m_PossessionItemSub[i] == "ITEM_NULL" ||
+                    std::string(entry->itemName) != set->m_PossessionItemSub[i]) {
+                    weightSum += entry->dropWeight;
                 }
-                weightSum += entry->m_Weight;
             }
             if (weightSum <= 0) {
                 continue;
             }
-            std::uniform_int_distribution<s32> itemDist(0, weightSum - 1);
-            s32 pick = itemDist(math::g_RandomEngine);
-            for (const BtlUnitItemEntry* entry = items;; entry++) {
-                if (set->m_PossessionItemSub[i] != "ITEM_NULL" &&
-                    set->m_PossessionItemSub[i] == std::string(entry->m_Item)) {
-                    continue;
-                }
-                pick -= entry->m_Weight;
-                if (pick < 0) {
-                    set->m_SetItem1 = entry->m_Item;
-                    break;
+            s32 pick = std::uniform_int_distribution<s32>(0, weightSum - 1)(math::g_RandomEngine);
+            for (const data::BtlUnitItemList* entry = items;; entry++) {
+                if (set->m_PossessionItemSub[i] == "ITEM_NULL" ||
+                    std::string(entry->itemName) != set->m_PossessionItemSub[i]) {
+                    pick -= entry->dropWeight;
+                    if (pick < 0) {
+                        set->m_SetItem1 = entry->itemName;
+                        break;
+                    }
                 }
             }
             if (set->m_SetItem1 != "ITEM_NULL") {
                 break;
             }
         }
-    } else if (drop == DROP_PARTY_ITEM) {
+        break;
+    }
+    case DROP_PARTY_ITEM: {
         s32 count = 0;
-        #pragma clang loop unroll(full)
         for (s32 i = 0; i < 8; i++) {
             if (std::strcmp(set->m_PossessionItem[i].c_str(), "ITEM_NULL") != 0 && set->m_PossessionItemSub[i] == "ITEM_NULL") {
                 count++;
@@ -183,43 +185,31 @@ void DecideBattleRewards(FieldBattleInfo* info) {
         if (count > 0) {
             std::uniform_int_distribution<s32> itemDist(0, count - 1);
             s32 pick = itemDist(math::g_RandomEngine);
-            #pragma clang loop unroll(full)
-            for (s32 i = 0; i < 8; i++) {
-                if (std::strcmp(set->m_PossessionItem[i].c_str(), "ITEM_NULL") != 0 && set->m_PossessionItemSub[i] == "ITEM_NULL") {
-                    if (--pick < 0) {
-                        set->m_SetItem1 = set->m_PossessionItem[i];
-                        break;
-                    }
-                }
-            }
+            SetPartyItem(set, pick);
         }
+        break;
+    }
     }
     if (set->m_SetItem1 == "ITEM_NULL") {
         s32 deruBadges = pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_ITEM_DERU");
         if (deruBadges > 0) {
-            const BtlUnitItemEntry* items = nullptr;
-            if (data::g_UnitItemListTable.m_Sorted != nullptr) {
-                const char* tableName = s_ItemDeruTables[pouch::g_PouchData->batStageSet];
-                snd::fnd::StringFind<data::BtlUnitItemList>::SearchData** found =
-                    data::g_UnitItemListTable.SearchHash(tableName, snd::fnd::CalcCrc32(tableName, 0));
-                if (found != nullptr) {
-                    items = reinterpret_cast<const BtlUnitItemEntry*>((*found)->m_Data);
-                }
-            }
+            const data::BtlUnitItemList* items =
+                data::g_UnitItemListTable.Get(s_ItemDeruTables[pouch::g_PouchData->batStageSet]);
             s32 weightSum = 0;
-            for (const BtlUnitItemEntry* entry = items;
-                 entry->m_Weight > 0 || std::strcmp(entry->m_Item, "ITEM_NULL") != 0; entry++) {
-                weightSum += entry->m_Weight;
+            for (const data::BtlUnitItemList* entry = items;
+                 entry->dropWeight > 0 || std::strcmp(entry->itemName, "ITEM_NULL") != 0; entry++) {
+                weightSum += entry->dropWeight;
             }
-            if (weightSum > 0) {
-                std::uniform_int_distribution<s32> itemDist(0, weightSum - 1);
-                s32 pick = itemDist(math::g_RandomEngine);
-                for (const BtlUnitItemEntry* entry = items;; entry++) {
-                    pick -= entry->m_Weight;
-                    if (pick < 0) {
-                        set->m_SetItem1 = entry->m_Item;
-                        break;
-                    }
+            if (weightSum <= 0) {
+                return;
+            }
+            std::uniform_int_distribution<s32> itemDist(0, weightSum - 1);
+            s32 pick = itemDist(math::g_RandomEngine);
+            for (const data::BtlUnitItemList* entry = items;; entry++) {
+                pick -= entry->dropWeight;
+                if (pick < 0) {
+                    set->m_SetItem1 = entry->itemName;
+                    break;
                 }
             }
         }

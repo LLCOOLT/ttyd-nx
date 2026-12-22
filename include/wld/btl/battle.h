@@ -155,16 +155,18 @@ struct BattleSetUnit {
     // The UNITKIND_* name, the unit's entry in data::g_UnitFixDataTable.
     const char* m_Kind;
     // The units are 0x40 bytes apart (AudienceWork::requestTurnEvents walks them).
-    u8 pad_8[0x40 - 0x8];
+    u8 pad_8[0x38 - 0x8];
+    // The items the unit may hold or drop, a table of data::g_UnitItemListTable by its name.
+    const char* m_ItemDropTable;  // 0x38
 };
 
 struct BattleSetGroup {
     // The group's id (the btl native GetBattleSetGroupId).
     const char* m_Id;
     u8 pad_8[0x24 - 0x8];
-    // Which rate scales the star points of the group's units for their levels above Mario's
-    // (btl::unit::GetExp: 0 to 2 for 1.0, 3 for 1.1, 4 for 1.3, more for 1.5).
-    s32 m_ExpRate;
+    // How many units the group has. It also picks the rate that scales their star points for
+    // the levels above Mario's (btl::unit::GetExp: 0 to 2 for 1.0, 3 for 1.1, 4 for 1.3, more for 1.5).
+    s32 m_UnitNum;
     // The group's units; the first one's kind gives the escape rate (btl::_get_escape_rate).
     const BattleSetUnit* m_Units;  // 0x28
     u8 pad_30[0x38 - 0x30];
@@ -194,8 +196,6 @@ struct BattleCoinDropRate {
 
 // BattleSetData is in wld/btl/battle_set_data.h.
 
-// What the field passed to the battle (BattleWork::m_FieldBattleInfo). Only the members the
-// natives use are mapped.
 // What a partner's unit keeps between battles and partner changes (BattleWork::m_PartyKeep,
 // 0x94 bytes): its size, statuses and the turns its commands stay disabled.
 struct BattlePartyKeep {
@@ -208,29 +208,7 @@ struct BattlePartyKeep {
 // The number of party numbers TransPartyId gives (0 to 6).
 const s32 PARTY_KEEP_MAX = 7;
 
-struct FieldBattleInfo {
-    s32 m_Unk00;              // 0x0
-    std::string m_PartyKind;  // 0x8
-    s32 m_FirstAttack;  // nonzero: the battle starts with a first strike
-    u8 pad_24[0x28 - 0x24];
-    BattleSetData* m_SetData;
-    BattleSetData m_BattleSetData;  // 0x30
-    s32 m_Unk488;                   // 0x488
-    s32 m_StoredCoin;
-    // Nonzero for a Glitz Pit match: the status window natives show and hide the arena's UI
-    // with the status window.
-    s32 m_ArenaMatch;
-    // How the match's condition (m_ArenaMatch is its rule type) was kept, and its bounds (the
-    // judged count against m_RuleParam and m_RuleParam2; 0xff and up for none).
-    s32 m_RuleKeepResult;  // 0x494
-    u32 m_RuleParam;       // 0x498
-    u32 m_RuleParam2;      // 0x49c
-    std::string m_StageModelName;  // 0x4a0
-    std::string m_Unk4B8;          // 0x4b8
-    s32 m_Unk4D0;                  // 0x4d0
-    u8 pad_4d4[0x4d8 - 0x4d4];
-};
-static_assert(sizeof(FieldBattleInfo) == 0x4d8, "FieldBattleInfo layout");
+// FieldBattleInfo is in wld/btl/battle_set_data.h.
 
 // Rolls what the battle `info` sets up drops: the coins for Mario's HP and FP and the item
 // (BattleSetData::m_HpCoin, m_FpCoin, m_SetItems[1]; 0x7100791180).
@@ -494,6 +472,9 @@ public:
     void init(FieldBattleInfo* info);
     void start();
     void end();
+    // Frees the battle's works, managers and message windows and, after the Action Command lesson,
+    // puts the pouch back (name invented; main has it inlined in end).
+    void freeWork();
     // One frame of the battle; false once it has ended (0x71004456f4).
     bool main();
     // Resets the field battle info when a map is entered (0x7100445c40).
@@ -630,7 +611,7 @@ void BattleDamageSound(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNI
 void CheckDamageCodeEmergencyRevival(unit::BTLUNIT* unit, u32* flags);
 u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part,
                                     data::WEAPON* weapon, u32 flags);
-s32 BattleSetStatusDamage(u32* result, unit::BTLUNIT* unit, unit::UNITPARTS* part, data::WEAPON* weapon,
+bool BattleSetStatusDamage(u32* result, unit::BTLUNIT* unit, unit::UNITPARTS* part, data::WEAPON* weapon,
                           u32 special, u32 type, s32 rate, s32 turn, s32 strength, u32 levelDiff);
 s32 BattlePreCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part,
                          data::WEAPON* weapon, u32 flags);
@@ -647,8 +628,8 @@ void BtlActRec_JudgeTurnRuleKeep();
 void BtlActRec_JudgeRuleKeep();
 
 // EnemyItemEvent::m_Kind: no item use, and the item's event.
-const s32 ENEMY_ITEM_EVENT_NONE = -260000000;
-const s32 ENEMY_ITEM_EVENT_USE = static_cast<s32>(0xf080b700);
+const s32 ENEMY_ITEM_EVENT_NONE = -10000000;  // unit::UNITWORK_INT
+const s32 ENEMY_ITEM_EVENT_USE = -260000000;  // unit::UNITWORK_STRING
 // What BattleEnemyUseItemCheck returns (16 bytes in x8): the kind, and the name of the event
 // (TODO: the first member of the item's weapon in main).
 struct EnemyItemEvent {

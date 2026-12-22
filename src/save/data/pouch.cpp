@@ -65,6 +65,16 @@ void Pouch::initSlot() {
     m_WriteSlot = m_Slot;
 }
 
+const char* Pouch::read(s32 slot, const char* path) {
+    m_IsMissing = false;
+    if (slot != SLOT_CURRENT) {
+        m_Slot = slot;
+    }
+    g_Manager->m_Paths->setPath(path);
+    g_Manager->m_Storage->post(std::bind(&Pouch::readTask, this), false);
+    return g_Manager->m_Paths->m_Path;
+}
+
 void Pouch::readTask() {
     if (m_Slot == SLOT_TEMP) {
         return;

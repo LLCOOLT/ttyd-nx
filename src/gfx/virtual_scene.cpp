@@ -26,35 +26,15 @@
 namespace gfx {
 
 // 0x71009da8c0
-VirtualScene::VirtualScene(Manager& manager) : SceneObj(manager) {
-    m_BlurTexture.m_Width = 0;
-    m_BlurTexture.m_Height = 0;
-    m_ResolutionType = 2;
-    m_SourceScene = nullptr;
-    m_SourceOrthoScene = nullptr;
-    m_CameraAspect = 16.0f / 9.0f;
-    m_Near = 1.0f;
-    m_Far = 1000.0f;
-    m_OrthoLeft = -1.0f;
-    m_OrthoTop = 1.0f;
-    m_OrthoBottom = -1.0f;
-    m_OrthoRight = 1.0f;
-    m_IsResolutionChanged = false;
-    m_CameraType = 1;
-    m_CaptureRangeScale = {{1.0f, 1.0f, 1.0f, 0.0f}};
-    m_CaptureRangeOffset = {{0.0f, 0.0f, 0.0f, 0.0f}};
-    m_FramedEye = {{0.0f, 0.0f, 0.0f, 0.0f}};
-    m_CameraPos = {{0.0f, 0.0f, 0.0f, 0.0f}};
-    m_IsBegun = false;
-    m_EnablesPostEffect = false;
-    m_UsesScreenAspect = true;
-    m_MonitorCount = 1;
-    m_BlurSamplingCount = 8;
-    m_BlurIntensity = 2.5f;
-    m_BlurBias = 4.0f;
-    m_ClearsAlphaZero = false;
-    // nn::util's identity constant (ConstantIdentity in main).
-    m_ViewProjMtx = {{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}}};
+VirtualScene::VirtualScene(Manager& manager)
+    : SceneObj(manager), m_MonitorDepth(), m_Spare(), m_SourceScene(nullptr), m_SourceOrthoScene(nullptr),
+      m_IsResolutionChanged(false), m_Bounds(), m_CameraType(1),
+      m_CaptureRangeScale({{1.0f, 1.0f, 1.0f, 0.0f}}), m_CaptureRangeOffset(),
+      m_FramedEye(), m_CameraPos(), m_IsBegun(false), m_EnablesPostEffect(false), m_UsesScreenAspect(true),
+      m_Spare2(), m_MonitorCount(1), m_BlurSamplingCount(8), m_BlurIntensity(2.5f), m_BlurBias(4.0f),
+      m_ClearsAlphaZero(false) {
+    m_UpdateMode = UPDATE_MODE_NONE;
+    std::memcpy(&m_ViewProjMtx, &nn::util::MatrixRowMajor4x4f::ConstantIdentity, sizeof(m_ViewProjMtx));
 
     m_Constants.initialize(m_Manager->m_BufferMemory, sizeof(Constants));
     m_Constants.zero();
@@ -80,7 +60,9 @@ VirtualScene::VirtualScene(Manager& manager) : SceneObj(manager) {
     {
         nn::gfx::RasterizerStateInfo info = {};
         info.SetDefault();
-        info.SetCullMode(nn::gfx::CullMode_None);
+        info.SetCullMode(nn::gfx::CullMode_Back);
+        info.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
+        info.SetFillMode(nn::gfx::FillMode_Solid);
         info.SetDepthClipEnabled(false);
         info.SetScissorEnabled(true);
         m_Rasterizer.Initialize(&g_Manager->m_Device, info);
@@ -127,23 +109,26 @@ static f32 FindMonitorAspect(SceneObj* scene) {
         }
         s32 shapeIndex = albedo->m_ShapeIndex;
         nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
+        const nn::g3d::ShapeObj* shape = g3dModel->GetShape(shapeIndex);
         models::DefaultObj* defaultObj = dynamic_cast<models::DefaultObj*>(model);
         if (defaultObj == nullptr) {
             continue;
         }
-        Shape* shapeEx = shapeIndex < 0 ? nullptr : defaultObj->m_Shapes[shapeIndex];
-        const nn::g3d::ShapeObj* shape = g3dModel->GetShape(shapeIndex);
+        Shape* shapeEx = shapeIndex < 0 ? nullptr : defaultObj->m_Shapes[static_cast<u32>(shapeIndex)];
         if (!shape->IsRigidBody()) {
             continue;
         }
         const nn::g3d::Aabb* subMeshBoxes = shape->GetSubMeshBoundingArray();
-        nn::g3d::Aabb box = subMeshBoxes[0];
+        nn::g3d::Aabb box;
+        box.min = subMeshBoxes[0].min;
+        box.max = subMeshBoxes[0].max;
         box.min._v = vaddq_f32(shapeEx->m_BoundsOffset._v, box.min._v);
         box.max._v = vaddq_f32(shapeEx->m_BoundsOffset._v, box.max._v);
         for (s32 i = 1; i < shape->GetSubMeshCount(); i++) {
             box.Merge(box, subMeshBoxes[i]);
         }
-        float32x4_t half = vaddq_f32(box.max._v, vmulq_f32(vaddq_f32(box.max._v, box.min._v), vdupq_n_f32(-0.5f)));
+        float32x4_t center = vmulq_f32(vaddq_f32(box.min._v, box.max._v), vdupq_n_f32(-0.5f));
+        float32x4_t half = vaddq_f32(box.max._v, center);
         f32 halfX = vgetq_lane_f32(half, 0);
         f32 halfY = vgetq_lane_f32(half, 1);
         f32 halfZ = vgetq_lane_f32(half, 2);
@@ -159,8 +144,6 @@ static f32 FindMonitorAspect(SceneObj* scene) {
     return 0.0f;
 }
 
-// Moves the eye to `eye`; the target follows across the view plane (the part of the move off
-// the view axis). Inlined into calc.
 // (x, y, z, 0) from a Float3: x and y as one 8-byte load, z zero-extended into the upper half
 // (main's form here; nn::util::VectorLoad's lane loads give another).
 static inline float32x4_t LoadFloat3(const nn::util::Float3& value) {
@@ -169,15 +152,52 @@ static inline float32x4_t LoadFloat3(const nn::util::Float3& value) {
     return vcombine_f32(vld1_f32(&value.x), vcreate_f32(static_cast<u64>(z)));
 }
 
+// Moves the eye to `eye`; the target follows across the view plane (the part of the move off
+// the view axis). Inlined into calc.
 static inline void MoveEye(VirtualScene* scene, const nn::util::Vector3fType& eye) {
-    float32x4_t current = LoadFloat3(scene->m_Eye);
+    float32x4_t current = LoadFloat3(scene->m_CameraParam.m_Eye);
     float32x4_t delta = vsubq_f32(eye._v, current);
-    nn::util::VectorStore(&scene->m_Eye, eye);
     f32 depth = vget_lane_f32(nn::util::neon::VectorDot(delta, nn::util::neon::VectorSet(0.0f, 0.0f, 1.0f)), 0);
+    nn::util::VectorStore(&scene->m_CameraParam.m_Eye, eye);
     float32x4_t move = vaddq_f32(delta, vmulq_n_f32(nn::util::neon::VectorSet(-0.0f, -0.0f, -1.0f), depth));
     nn::util::Vector3fType at;
-    at._v = vaddq_f32(move, LoadFloat3(scene->m_At));
-    nn::util::VectorStore(&scene->m_At, at);
+    at._v = vaddq_f32(move, LoadFloat3(scene->m_CameraParam.m_At));
+    nn::util::VectorStore(&scene->m_CameraParam.m_At, at);
+}
+
+// The elements are viewed through the camera's matrices.
+static inline void SetElementCamera(element::Manager* elements, const Camera* camera) {
+    elements->m_ViewMode = 0;
+    if (camera != nullptr) {
+        nn::util::MatrixRowMajor4x4fType viewProj;
+        viewProj._m = nn::util::neon::MatrixMultiply4x3(camera->m_ViewMtx._m, camera->m_ProjMtx._m);
+        nn::util::MatrixStore(&elements->m_ViewProjMtx, viewProj);
+    }
+}
+
+// The elements are viewed from `eye`.
+static inline void SetElementEye(element::Manager* elements, float32x4_t eye) {
+    elements->m_ViewMode = 1;
+    elements->m_Eye._v = eye;
+}
+
+// The box around the models' virtual render boxes.
+static inline nn::g3d::Aabb CalcBounds(const std::vector<ModelObj*>& models) {
+    nn::g3d::Aabb bounds;
+    size_t count = models.size();
+    for (size_t i = 0; i < count; i++) {
+        VirtualRenderComponent* component = FindComponent<VirtualRenderComponent>(models[i]);
+        if (component == nullptr) {
+            continue;
+        }
+        nn::g3d::Aabb box = component->calcBounds();
+        if (i == 0) {
+            bounds = box;
+        } else {
+            bounds.Merge(bounds, box);
+        }
+    }
+    return bounds;
 }
 
 // 0x71009db3e0
@@ -213,12 +233,13 @@ void VirtualScene::calc() {
             filter->m_Weights[i] *= scale;
         }
     }
-    filter->updateParams(static_cast<f32>(m_BlurTexture.m_Width), static_cast<f32>(m_BlurTexture.m_Height));
+    m_GaussianFilter->updateParams(static_cast<f32>(m_BlurTexture.m_Width),
+                                   static_cast<f32>(m_BlurTexture.m_Height));
 
     // The models to draw: those of the source scene with a virtual render component.
     SceneObj* source = m_CameraType == CAMERA_ORTHO ? m_SourceOrthoScene : m_SourceScene;
     source->waitUpdateTask();
-    for (ModelObj* model : source->m_Models) {
+    for (ModelObj* const& model : source->m_Models) {
         if (model->isHidden()) {
             continue;
         }
@@ -237,51 +258,45 @@ void VirtualScene::calc() {
         if (m_UsesScreenAspect) {
             SceneObj* scene = m_SourceScene;
             scene->waitUpdateTask();
-            m_CameraAspect = FindMonitorAspect(scene);
+            m_CameraParam.m_Aspect = FindMonitorAspect(scene);
         }
         switch (m_CameraType) {
         case CAMERA_FRAME: {
             // Frame the models' boxes from +z.
-            nn::g3d::Aabb bounds;
-            size_t count = m_Models.size();
-            for (size_t i = 0; i < count; i++) {
-                VirtualRenderComponent* component = FindComponent<VirtualRenderComponent>(m_Models[i]);
-                if (component == nullptr) {
-                    continue;
-                }
-                nn::g3d::Aabb box = component->calcBounds();
-                if (i == 0) {
-                    bounds = box;
-                } else {
-                    bounds.Merge(bounds, box);
-                }
-            }
-            m_BoundsMin._v = nn::util::neon::VectorSet(vgetq_lane_f32(bounds.min._v, 0), vgetq_lane_f32(bounds.min._v, 1),
-                                                       vgetq_lane_f32(bounds.min._v, 2));
-            m_BoundsMax._v = nn::util::neon::VectorSet(vgetq_lane_f32(bounds.max._v, 0), vgetq_lane_f32(bounds.max._v, 1),
-                                                       vgetq_lane_f32(bounds.max._v, 2));
+            nn::g3d::Aabb bounds = CalcBounds(m_Models);
+            float32x4_t boundsMin = bounds.min._v;
+            float32x4_t boundsMax = bounds.max._v;
+            m_Bounds.m_Min._v = nn::util::neon::VectorSet(vgetq_lane_f32(boundsMin, 0), vgetq_lane_f32(boundsMin, 1),
+                                                         vgetq_lane_f32(boundsMin, 2));
+            m_Bounds.m_Max._v = nn::util::neon::VectorSet(vgetq_lane_f32(boundsMax, 0), vgetq_lane_f32(boundsMax, 1),
+                                                         vgetq_lane_f32(boundsMax, 2));
+            m_Bounds.m_Dir = nn::util::Vector3f::ConstantZero;
             nn::util::Vector3fType center;
-            center._v = vmulq_f32(vaddq_f32(m_BoundsMax._v, m_BoundsMin._v), vdupq_n_f32(0.5f));
-            f32 length = nn::util::neon::VectorLength(vsubq_f32(m_BoundsMax._v, center._v));
-            m_BoundsDir = nn::util::Vector3f::ConstantZero;
-            // The eye looks down -z at the centre.
+            center._v = vmulq_f32(vaddq_f32(m_Bounds.m_Max._v, m_Bounds.m_Min._v), vdupq_n_f32(0.5f));
+            f32 length = nn::util::neon::VectorLength(vsubq_f32(m_Bounds.m_Max._v, center._v));
+            // The eye looks down -z at the center.
             f32 lengthSquared;
-            float32x4_t dir = nn::util::neon::VectorNormalize(&lengthSquared, nn::util::neon::VectorSet(0.0f, 0.0f, 1.0f));
-            f32 angle = m_CameraAspect < 1.0f ? m_CameraAspect * m_Fovy : m_Fovy;
+            float32x4_t dir =
+                nn::util::neon::VectorNormalize(&lengthSquared, nn::util::neon::VectorSet(0.0f, 0.0f, 1.0f));
+            f32 angle = m_CameraParam.m_Aspect >= 1.0f ? m_CameraParam.m_Fovy
+                                                       : m_CameraParam.m_Aspect * m_CameraParam.m_Fovy;
             f32 distance = length / std::sin(angle);
-            m_CaptureRangeOffset._v = vmulq_f32(vaddq_f32(m_BoundsMin._v, m_BoundsMax._v), vdupq_n_f32(0.5f));
-            float32x4_t extent = vsubq_f32(m_BoundsMax._v, m_CaptureRangeOffset._v);
+            float32x4_t offset = vmulq_f32(vaddq_f32(m_Bounds.m_Min._v, m_Bounds.m_Max._v), vdupq_n_f32(0.5f));
+            float32x4_t extent = vsubq_f32(m_Bounds.m_Max._v, offset);
+            m_CaptureRangeOffset._v = offset;
+            m_CameraParam.m_At = {vgetq_lane_f32(center._v, 0), vgetq_lane_f32(center._v, 1),
+                                  vgetq_lane_f32(center._v, 2)};
+            float32x4_t back = vmulq_n_f32(dir, distance);
+            f32 scaleY = vgetq_lane_f32(extent, 1) * 2.0f;
+            f32 scaleZ = vgetq_lane_f32(extent, 2) * 2.0f;
+            f32 scaleX = vgetq_lane_f32(extent, 0) * 2.0f;
             nn::util::Vector3fType eye;
-            eye._v = vaddq_f32(center._v, vmulq_n_f32(dir, distance));
-            nn::util::VectorStore(&m_At, center);
-            nn::util::VectorStore(&m_Eye, eye);
-            nn::util::VectorLoad(&m_FramedEye, m_Eye);
-            // Only x, y and z are set (main leaves w as it finds the register).
-            nn::util::Vector3fType scale;
-            scale._v = vsetq_lane_f32(vgetq_lane_f32(extent, 0) + vgetq_lane_f32(extent, 0), scale._v, 0);
-            scale._v = vsetq_lane_f32(vgetq_lane_f32(extent, 1) + vgetq_lane_f32(extent, 1), scale._v, 1);
-            scale._v = vsetq_lane_f32(vgetq_lane_f32(extent, 2) + vgetq_lane_f32(extent, 2), scale._v, 2);
-            m_CaptureRangeScale = scale;
+            eye._v = vaddq_f32(center._v, back);
+            float32x4_t scale = nn::util::neon::VectorSet(scaleX, scaleY, scaleZ);
+            m_CameraParam.m_Eye = {vgetq_lane_f32(eye._v, 0), vgetq_lane_f32(eye._v, 1), vgetq_lane_f32(eye._v, 2)};
+            m_FramedEye._v =
+                nn::util::neon::VectorSet(m_CameraParam.m_Eye.x, m_CameraParam.m_Eye.y, m_CameraParam.m_Eye.z);
+            m_CaptureRangeScale._v = scale;
             break;
         }
         case CAMERA_FRAMED:
@@ -291,9 +306,9 @@ void VirtualScene::calc() {
             MoveEye(this, m_CameraPos);
             break;
         case CAMERA_ORTHO:
-            m_Eye = {0.0f, 0.0f, 1000.0f};
-            m_At = {0.0f, 0.0f, 0.0f};
-            m_Up = {0.0f, 1.0f, 0.0f};
+            m_CameraParam.m_Up = {0.0f, 1.0f, 0.0f};
+            m_CameraParam.m_At = {0.0f, 0.0f, 0.0f};
+            m_CameraParam.m_Eye = {0.0f, 0.0f, 1000.0f};
             break;
         default:
             break;
@@ -301,19 +316,20 @@ void VirtualScene::calc() {
     }
 
     // The view and the projection.
-    math::Vec3 eye(m_Eye.x, m_Eye.y, m_Eye.z);
-    math::Vec3 at(m_At.x, m_At.y, m_At.z);
-    math::Vec3 up(m_Up.x, m_Up.y, m_Up.z);
+    float32x4_t up = LoadFloat3(m_CameraParam.m_Up);
+    float32x4_t at = LoadFloat3(m_CameraParam.m_At);
+    float32x4_t eye = LoadFloat3(m_CameraParam.m_Eye);
     math::Mtx43 view;
-    nn::util::neon::MatrixLookAtRightHanded(&view._m, eye._v, at._v, up._v);
+    nn::util::neon::MatrixLookAtRightHanded(&view._m, eye, at, up);
     math::Mtx44 proj;
-    nn::util::neon::MatrixPerspectiveFieldOfViewRightHanded(&proj._m, m_Fovy, m_CameraAspect, m_Near, m_Far);
+    nn::util::neon::MatrixPerspectiveFieldOfViewRightHanded(&proj._m, m_CameraParam.m_Fovy, m_CameraParam.m_Aspect,
+                                                             m_CameraParam.m_Near, m_CameraParam.m_Far);
     nn::util::MatrixRowMajor4x4fType viewProj;
     viewProj._m = nn::util::neon::MatrixMultiply4x3(view._m, proj._m);
     nn::util::MatrixStore(&m_ViewProjMtx, viewProj);
 
     Constants* constants = m_Constants.map<Constants>();
-    constants->m_Eye = m_Eye;
+    constants->m_Eye = m_CameraParam.m_Eye;
     nn::util::MatrixRowMajor4x4fType stored;
     for (s32 row = 0; row < 4; row++) {
         stored._m.val[row] = vld1q_f32(m_ViewProjMtx.m[row]);
@@ -322,8 +338,9 @@ void VirtualScene::calc() {
     m_Constants.unmap();
 
     // Show each monitor's texture on the monitor models of the source scene.
-    m_SourceScene->waitUpdateTask();
-    for (ModelObj* model : m_SourceScene->m_Models) {
+    SceneObj* scene = m_SourceScene;
+    scene->waitUpdateTask();
+    for (ModelObj* model : scene->m_Models) {
         if (model->isHidden()) {
             continue;
         }
@@ -350,19 +367,14 @@ void VirtualScene::calc() {
         for (s32 i = 0; i < element::Manager::VARIANT_COUNT; i++) {
             nvnDepthStencilStateSetDepthTestEnable(elements->m_DepthStencilStates[i].GetNvnDepthStencilState(), false);
         }
-        m_ElementManager->m_ViewMode = 0;
-        if (m_Camera != nullptr) {
-            nn::util::MatrixRowMajor4x4fType cameraViewProj;
-            cameraViewProj._m = nn::util::neon::MatrixMultiply4x3(m_Camera->m_ViewMtx._m, m_Camera->m_ProjMtx._m);
-            nn::util::MatrixStore(&m_ElementManager->m_ViewProjMtx, cameraViewProj);
-        }
+        SetElementCamera(m_ElementManager.get(), m_Camera);
     } else {
         elements->m_DepthTest = true;
         for (s32 i = 0; i < element::Manager::VARIANT_COUNT; i++) {
             nvnDepthStencilStateSetDepthTestEnable(elements->m_DepthStencilStates[i].GetNvnDepthStencilState(), true);
         }
-        m_ElementManager->m_ViewMode = 1;
-        m_ElementManager->m_Eye = {{m_Eye.x, m_Eye.y, m_Eye.z, 0.0f}};
+        float32x4_t elementEye = LoadFloat3(m_CameraParam.m_Eye);
+        SetElementEye(m_ElementManager.get(), elementEye);
     }
 }
 
@@ -506,20 +518,27 @@ void VirtualScene::draw(CommandBuffer& buffer) {
 }
 
 // Inlined into the constructor.
-void VirtualScene::_initializeResource() {
-    m_Eye = {0.0f, 0.0f, -1.0f};
-    m_At = {0.0f, 0.0f, 0.0f};
-    m_Up = {0.0f, 1.0f, 0.0f};
-    m_Fovy = nn::util::FloatPi / nn::util::detail::FloatDegree180 * 25.0f;
-    m_CameraAspect = 16.0f / 9.0f;
-    m_Near = 1.0f;
-    m_Far = 10000.0f;
-    m_OrthoLeft = -960.0f;
-    m_OrthoTop = 540.0f;
-    m_OrthoBottom = -540.0f;
-    m_OrthoRight = 960.0f;
+// FAKE: always_inline puts it into the constructor before the link, ahead of the state helpers. The link would
+// inline it after them, and its std::function locals would then take the stack slot above theirs.
+__attribute__((always_inline)) void VirtualScene::_initializeResource() {
+    m_CameraParam.m_Up.x = 0.0f;
+    m_CameraParam.m_Up.y = 1.0f;
+    m_CameraParam.m_Up.z = 0.0f;
+    m_CameraParam.m_Eye.x = 0.0f;
+    m_CameraParam.m_Eye.y = 0.0f;
+    m_CameraParam.m_Eye.z = -1.0f;
+    m_CameraParam.m_At.x = 0.0f;
+    m_CameraParam.m_At.y = 0.0f;
+    m_CameraParam.m_At.z = 0.0f;
+    m_CameraParam.m_Fovy = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180 * 25.0f;
+    m_CameraParam.m_Aspect = 16.0f / 9.0f;
+    m_CameraParam.m_Near = 1.0f;
+    m_CameraParam.m_Far = 10000.0f;
+    m_CameraParam.m_OrthoLeft = -960.0f;
+    m_CameraParam.m_OrthoRight = 960.0f;
+    m_CameraParam.m_OrthoBottom = -540.0f;
+    m_CameraParam.m_OrthoTop = 540.0f;
     m_ResolutionType = 2;
-    m_Constants.m_Current ^= 1;
     for (s32 i = 0; i < MONITOR_COUNT; i++) {
         m_Monitors[i].initialize(0x400, 0x400, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm, nullptr,
                                  [](nn::gfx::SamplerInfo& info) {
@@ -531,15 +550,17 @@ void VirtualScene::_initializeResource() {
     arg.m_Width = 0x400;
     arg.m_Height = 0x400;
     arg.m_Depth = 1;
-    arg.m_ArrayLength = 1;
-    arg.m_Format = static_cast<nn::gfx::ImageFormat>(0xa07);  // FIXME: the depth format's enum name
-    arg.m_GpuAccessFlags = 0x120;
-    arg.m_MemoryIndex = 2;
-    arg.m_TileMode = 2;
+    Manager* manager = m_Manager;
     arg.m_MultisampleCount = 1;
-    m_MonitorDepth.reset(new DepthBuffer(m_Manager));
-    m_MonitorDepth->initialize(arg);
-    m_MonitorDepth->createTargets(arg.m_ArrayLength);
+    arg.m_TileMode = 2;
+    arg.m_MemoryIndex = 2;
+    arg.m_GpuAccessFlags = 0x120;
+    arg.m_Format = static_cast<nn::gfx::ImageFormat>(0xa07);  // FIXME: the depth format's enum name
+    arg.m_ArrayLength = 1;
+    m_MonitorDepth.reset(new DepthBuffer(manager));
+    DepthBuffer* depth = m_MonitorDepth.get();
+    depth->initialize(arg);
+    depth->createTargets(arg.m_ArrayLength);
 }
 
 // 0x71009dc15c

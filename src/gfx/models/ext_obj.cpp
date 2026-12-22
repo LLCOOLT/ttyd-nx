@@ -5,6 +5,7 @@
 #include <bitset>
 #include <cstring>
 
+#include "fake.h"
 #include "gfx/anim/anim_set.h"
 #include "gfx/anim/skeletal_blend.h"
 #include "gfx/camera.h"
@@ -97,9 +98,12 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
         // formed ahead of the loops (the assumptions are no code): main keeps them in registers over both.
         alignas(element::ElementArg) u8 argBuffer[sizeof(element::ElementArg)];
         element::ElementArg* instanceArg = reinterpret_cast<element::ElementArg*>(argBuffer);
+        auto setIt = m_InstanceSets.begin();
+        auto setEnd = m_InstanceSets.end();
         __builtin_assume_aligned(&instanceArg->m_Priority, 4);
         __builtin_assume_aligned(&instanceArg->m_SortOffset, 4);
-        for (const InstanceSet& set : m_InstanceSets) {
+        for (; setIt != setEnd; ++setIt) {
+            const InstanceSet& set = *setIt;
             const InstanceSet* instances = &set;
             if (set.m_First < 1) {
                 continue;
@@ -109,6 +113,10 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
             if (matrices == nullptr) {
                 continue;
             }
+            // FAKE: two empty asms, no code: they make the manager's live range in the register allocator just
+            // long enough to be the one that gives up its register, as in main.
+            FAKE_BARRIER();
+            FAKE_BARRIER();
             s32 shapeCount = m_G3dModel.GetShapeCount();
             for (s32 shapeIndex = 0; shapeIndex < shapeCount; shapeIndex++) {
                 if (IsExtraDrawPass(m_Shapes[shapeIndex]->m_DrawPass)) {
@@ -130,8 +138,8 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
                                                        matrices[index]._m.val[2]);
                     math::Vec3 pos;
                     pos._v = TransformPoint(bounds, mtx);
-                    const std::unique_ptr<ModelMaterial>& material =
-                        m_Materials.begin()[m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex()];
+                    s32 materialIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
+                    const std::unique_ptr<ModelMaterial>& material = m_Materials.begin()[materialIndex];
                     element::DrawFunc draw = [this, type, shapeIndex, instances, index](CommandBuffer& buffer,
                                                                                        ModelShaderType shaderType) {
                         // FAKE: the copy loads the set's capture before the shape index, as main does.
@@ -179,8 +187,8 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
                     nn::util::neon::MatrixTranspose4x3(&mtx, m._m.val[0], m._m.val[1], m._m.val[2]);
                     math::Vec3 pos;
                     pos._v = TransformPoint(bounds, mtx);
-                    const std::unique_ptr<ModelMaterial>& material =
-                        m_Materials.begin()[m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex()];
+                    s32 materialIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
+                    const std::unique_ptr<ModelMaterial>& material = m_Materials.begin()[materialIndex];
                     element::DrawFunc draw = [this, type, shapeIndex, instances, index](CommandBuffer& buffer,
                                                                                        ModelShaderType shaderType) {
                         drawInstance(buffer, shapeIndex, instances, instances->m_First + index);
@@ -865,7 +873,7 @@ __attribute__((noinline)) void ExtObj::bindInstanceTextures(CommandBuffer& buffe
 
 // 0x7100942cc4
 void ExtObj::drawShapes(CommandBuffer& buffer, ModelShaderType shaderType) const {
-    (shaderType != 0x17 ? m_ShadowShader : m_PeraShadowShader)->load(buffer.current());
+    (shaderType != 0x17 ? m_ShadowShader : m_PeraShadowShader)->m_Program->Load(&buffer.current());
     for (const InstanceSet& set : m_InstanceSets) {
         if (set.m_ShadowCount < 1) {
             continue;
@@ -874,16 +882,17 @@ void ExtObj::drawShapes(CommandBuffer& buffer, ModelShaderType shaderType) const
 
         s32 shapeCount = m_G3dModel.GetShapeCount();
         for (s32 shapeIndex = 0; shapeIndex < shapeCount; shapeIndex++) {
+            const nn::g3d::ShapeObj* shapeObj = m_G3dModel.GetShape(shapeIndex);
             // Only the shapes of passes 1, 7, 8 and 9 cast the shadow.
-            if (m_Shapes[shapeIndex]->m_DrawPass > 9 || ((1u << m_Shapes[shapeIndex]->m_DrawPass) & 0x382) == 0) {
+            if (!IsShadowDrawPass(m_Shapes[shapeIndex]->m_DrawPass)) {
                 continue;
             }
             if (!set.m_ShapeVisible[shapeIndex]) {
                 continue;
             }
-            bool isCullNone = (m_Materials[m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex()]->m_CullMode ==
-                               ModelMaterial::CULL_NONE);
-            buffer.current().SetRasterizerState(isCullNone ? &m_CullNoneRasterizer : &m_CullBackRasterizer);
+            bool isCulled = (m_Materials[shapeObj->GetResource()->GetMaterialIndex()]->m_CullMode !=
+                             ModelMaterial::CULL_NONE);
+            buffer.current().SetRasterizerState(isCulled ? &m_CullBackRasterizer : &m_CullNoneRasterizer);
 
             const nn::g3d::SkeletonObj* skeleton = m_G3dModel.GetSkeleton();
             if (skeleton->GetMtxBlockSize() != 0) {
@@ -900,8 +909,7 @@ void ExtObj::drawShapes(CommandBuffer& buffer, ModelShaderType shaderType) const
                 0x100);
 
             s32 matIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
-            set.m_MaterialBlocks[matIndex].bindVertexPixel(buffer, 4,
-                                                           m_G3dModel.GetMaterial(matIndex)->GetMaterialBlockSize());
+            m_Manager->m_Renderer->bindMaterialBlock(buffer, *m_G3dModel.GetMaterial(matIndex), set.m_MaterialBlocks[matIndex]);
 
             bindInstanceTextures(buffer, shapeIndex, &set);
 
@@ -914,7 +922,7 @@ void ExtObj::drawShapes(CommandBuffer& buffer, ModelShaderType shaderType) const
                 nvnCommandBufferBindVertexBuffer(nvnCommands, i, shape->m_VertexBufferAddresses[i],
                                                  shape->m_VertexBufferSizes[i]);
             }
-            const nn::g3d::ResMesh* mesh = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMesh(0);
+            const nn::g3d::ResMesh* mesh = shapeObj->GetResource()->GetMesh(0);
             mesh->Draw(&buffer.current(), 0, mesh->GetSubMeshCount(), set.m_ShadowCount);
         }
     }

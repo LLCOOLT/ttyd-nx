@@ -1492,8 +1492,57 @@ void winArtSeenSet(WinWork* wp) {
                         false, false, false);
 }
 
+// Puts the menu's cursor finger on the unit under the art list's cursor.
+// FAKE: weak (docs/FAKES.md): it is inlined only at the link, so the row stored just before is read again.
+__attribute__((weak)) void winArtCursorSet(WinWork* wp) {
+    const WinGalleryList& list = wp->artLists[wp->artChapter];
+    s32 curUnit = list.cursor - list.row * 4 + 4;
+    Layer& shown = g_WinModel.m_ArtUnits[curUnit];
+    if (shown.m_Model != nullptr && !shown.m_Model->m_Obj->isHidden()) {
+        gfx::lct::Locator* center = shown.findLocator("Lct_C_");
+        f32 x = (center != nullptr ? center->m_WorldPos : nn::util::Vector3f::ConstantZero).GetX();
+        gfx::lct::Locator* first = g_WinModel.m_LogGallery.findLocator("Lct_ArtTmb_1");
+        f32 firstY = (first != nullptr ? first->m_WorldPos : nn::util::Vector3f::ConstantZero).GetY();
+        gfx::lct::Locator* third = g_WinModel.m_LogGallery.findLocator("Lct_ArtTmb_3");
+        f32 rowHeight = (third != nullptr ? third->m_WorldPos : nn::util::Vector3f::ConstantZero).GetY() - firstY;
+        f32 y = firstY + (rowHeight * static_cast<f32>(curUnit / 4) - rowHeight);
+        nn::util::Vector3f pos;
+        pos._v = float32x4_t{x, y, 0.0f, 0.0f};
+        winLogStoneCenterSet(wp, pos);
+    }
+}
+
+// Selects the unit under the cursor after a move (none while the list is more than a row off its place) and puts the
+// old one back.
+inline void winArtCursorSelect(WinWork* wp) {
+    // FAKE: the old unit's reset written in every arm (docs/FAKES.md), two of the tests negated, as main's blocks.
+    const WinGalleryList& moved = wp->artLists[wp->artChapter];
+    u32 unit;
+    if (std::abs(moved.top - moved.row) >= 2) {
+        unit = -1;
+        u32 prev = wp->artLists[wp->artChapter].selected;
+        if (!(prev >= WIN_ART_UNIT_COUNT)) {
+            g_WinModel.m_ArtUnits[prev].playAnim("Unit_ArtGallery_Default", 0, false, false, false);
+        }
+    } else {
+        unit = wp->artLists[wp->artChapter].cursor - moved.top * 4 + 4;
+        u32 prev = wp->artLists[wp->artChapter].selected;
+        if (unit >= WIN_ART_UNIT_COUNT) {
+            if (!(prev >= WIN_ART_UNIT_COUNT)) {
+                g_WinModel.m_ArtUnits[prev].playAnim("Unit_ArtGallery_Default", 0, false, false, false);
+            }
+        } else {
+            if (prev < WIN_ART_UNIT_COUNT) {
+                g_WinModel.m_ArtUnits[prev].playAnim("Unit_ArtGallery_Default", 0, false, false, false);
+            }
+            g_WinModel.m_ArtUnits[unit].playAnim("Unit_ArtGallery_Select", 0, false, false, false);
+        }
+    }
+    wp->artLists[wp->artChapter].selected = unit;
+}
+
 // The art list: the stick moves the cursor over the units (four to a row), A shows the picture
-// in the viewer, B goes back to the chapters and X closes the log's page (-2).
+// in the viewer, B goes back to the chapters and +/PAD_LEFT closes the log's page (-2).
 // 0x7100aaeb90
 s32 winArtListMain(WinWork* wp) {
     if (wp->trigger & WIN_KEY_B) {
@@ -1501,20 +1550,20 @@ s32 winArtListMain(WinWork* wp) {
         snd::se::Play("", "SE_SYS_Menu_ArtGallery_Out", snd::Fade(0.0f), 0.0f, 1.0f);
         snd::se::Play("", "SE_SYS_Menu_ArtGallery_Out_Board", snd::Fade(0.0f), 0.0f, 1.0f);
         wp->galleryState = 0;
-        ui::g_Manager->m_Explain->m_InRequested = true;
-        ui::g_Manager->m_Explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-        ui::g_Manager->m_Explain->m_Ending = true;
-        ui::g_Manager->m_Explain->m_Shown = true;
+        Explain* explain = ui::g_Manager->m_Explain;
+        explain->m_InRequested = true;
+        explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
+        explain->m_Ending = true;
+        explain->m_Shown = true;
         g_WinModel.m_LogGallery.playAnim("MainMenu_Log_Gallery_Art_Out", 1, false, false, false);
         return 0;
     }
-    if (wp->trigger & WIN_KEY_X) {
+    if (wp->trigger & WIN_KEY_PAD_LEFT) {
         winArtSeenSet(wp);
         if (!g_WinModel.m_Fade.m_Parts.empty()) {
             g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
         }
-        g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
-        snd::se::Play("", "SE_SYS_Menu_Record_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
+        winLogWindowSlideOut();
         return -2;
     }
     if (wp->trigger & WIN_KEY_A) {
@@ -1527,23 +1576,34 @@ s32 winArtListMain(WinWork* wp) {
         g_WinModel.m_LogGallery.playPartAnim("Lct_Artview", "Unit_Artview_In", 0, false, false, false);
         wp->artView = wld::fld::data::GetGalleryArt(wp->artChapter, wp->artLists[wp->artChapter].cursor);
         if (wp->artView != nullptr) {
-            BindModel* view = g_WinModel.m_LogGallery.getPartModel("Lct_Artview");
-            ui::g_Manager->bindTexture(view->m_Obj->getG3dModel(), "Cmn_Dummy_AM", wp->artView->texture,
-                                       GetArtTextures());
+            ui::g_Manager->bindTexture(g_WinModel.m_LogGallery.getPartModel("Lct_Artview")->m_Obj->getG3dModel(),
+                                       "Cmn_Dummy_AM", wp->artView->picture, GetArtTextures());
             const nn::gfx::TextureInfo* texture = static_cast<const nn::gfx::TextureInfo*>(
-                ui::g_Manager->findTexture(GetArtTextures(), wp->artView->texture));
-            f32 width = static_cast<f32>(texture->GetWidth());
-            f32 height = static_cast<f32>(texture->GetHeight());
-            f32 fit = texture->GetWidth() <= 1920 ? 1.0f : 1920.0f / width;
-            if (texture->GetHeight() > 1080) {
-                fit = std::min(fit, 1080.0f / height);
+                ui::g_Manager->findTexture(GetArtTextures(), wp->artView->picture));
+            s32 texWidth = texture->GetWidth();
+            s32 texHeight = texture->GetHeight();
+            f32 width = static_cast<f32>(texWidth);
+            f32 fit;
+            if (!(texWidth > 1920)) {
+                fit = 1.0f;
+                // FAKE: FAKE_BARRIER (docs/FAKES.md): keeps this arm as a block of its own, which the test falls into.
+                FAKE_BARRIER();
+            } else {
+                fit = 1920.0f / width;
+            }
+            f32 height = static_cast<f32>(texHeight);
+            if (texHeight > 1080) {
+                f32 fitHeight = 1080.0f / height;
+                if (fit > fitHeight) {
+                    fit = fitHeight;
+                }
             }
             gfx::lct::Locator* lct = g_WinModel.m_LogGallery.findLocator("Lct_Artview");
             lct->m_Scale->setX(fit * width);
             lct->m_Scale->setY(fit * height);
-        }
-        if (gfx::lct::Locator* viewLct = g_WinModel.m_LogGallery.findLocator("Lct_Artview")) {
-            viewLct->m_Translate->set(wp->logPos);
+            if (gfx::lct::Locator* viewLct = g_WinModel.m_LogGallery.findLocator("Lct_Artview")) {
+                viewLct->m_Translate->set(wp->logPos);
+            }
         }
         if (g_WinModel.m_SystemKey.m_Model == nullptr || g_WinModel.m_SystemKey.m_Model->m_Obj->isHidden()) {
             ShowLayer(g_WinModel.m_SystemKey);
@@ -1561,108 +1621,92 @@ s32 winArtListMain(WinWork* wp) {
     s32 cursor = wp->artLists[wp->artChapter].cursor;
     s32 next = cursor;
     if (wp->stickRepeat & 0x10000) {
-        if (wp->repeat & 0x10000) {
+        u32 repeat = wp->repeat;
+        if (repeat & 0x10000) {
             winArtSeenSet(wp);
         }
         if (cursor <= 3) {
-            s32 last = ((count - 1 < 0 ? count + 2 : count - 1) & ~3) + cursor;
+            s32 last = (count - 1) / 4 * 4 + cursor;
             next = last < count ? last : count - 1;
         } else {
             next = cursor - 4;
         }
-        if (!(wp->repeat & 0x10000) && next > cursor) {
+        if (next > cursor && !(repeat & 0x10000)) {
             next = cursor;
         }
-        if (next != cursor) {
+        if (cursor != next) {
             snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
         }
     } else if (wp->stickRepeat & 0x20000) {
-        if (wp->repeat & 0x20000) {
+        u32 repeat = wp->repeat;
+        if (repeat & 0x20000) {
             winArtSeenSet(wp);
         }
         next = cursor + 4;
         if (next >= count) {
-            s32 lastRow = (count - 1 < 0 ? count + 2 : count - 1) & ~3;
+            s32 lastRow = (count - 1) / 4 * 4;
             if (cursor >= lastRow) {
                 next %= lastRow + 4;
             } else {
                 next = count - 1;
             }
         }
-        if (!(wp->repeat & 0x20000) && next < cursor) {
+        if (next < cursor && !(repeat & 0x20000)) {
             next = cursor;
         }
-        if (next != cursor) {
+        if (cursor != next) {
             snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
         }
     } else if (wp->stickRepeat & 0x40000) {
-        if (wp->repeat & 0x40000) {
+        u32 repeat = wp->repeat;
+        if (repeat & 0x40000) {
             winArtSeenSet(wp);
         }
-        s32 rowBase = cursor & ~3;
-        next = rowBase | ((cursor - 1) & 3);
+        s32 column = cursor - 1;
+        next = cursor / 4 * 4 + (column < 0 ? 3 : column % 4);
         if (next >= count) {
             next = count - 1;
         }
-        if (!(wp->repeat & 0x40000) && next > cursor) {
+        if (next > cursor && !(repeat & 0x40000)) {
             next = cursor;
         }
-        if (next != cursor) {
+        if (cursor != next) {
             snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
         }
     } else if (wp->stickRepeat & 0x80000) {
-        if (wp->repeat & 0x80000) {
+        u32 repeat = wp->repeat;
+        if (repeat & 0x80000) {
             winArtSeenSet(wp);
         }
-        s32 rowBase = (cursor / 4) * 4;
-        next = rowBase + (cursor + 1 < count ? (cursor + 1) % 4 : 0);
-        if (!(wp->repeat & 0x80000) && next < cursor) {
+        s32 row = cursor / 4;
+        s32 column = cursor + 1 < count ? (cursor + 1) % 4 : 0;
+        next = row * 4 + column;
+        if (next < cursor && !(repeat & 0x80000)) {
             next = cursor;
         }
-        if (next != cursor) {
+        if (cursor != next) {
             snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
         }
     }
     wp->artLists[wp->artChapter].cursor = next;
-    if (next != cursor) {
-        WinGalleryList& list = wp->artLists[wp->artChapter];
-        s32 unit = std::abs(list.top - list.row) < 2 ? next - list.top * 4 + 4 : -1;
-        if (static_cast<u32>(list.selected) < WIN_ART_UNIT_COUNT) {
-            g_WinModel.m_ArtUnits[list.selected].playAnim("Unit_ArtGallery_Default", 0, false, false, false);
-        }
-        if (static_cast<u32>(unit) < WIN_ART_UNIT_COUNT) {
-            g_WinModel.m_ArtUnits[unit].playAnim("Unit_ArtGallery_Select", 0, false, false, false);
-        }
-        wp->artLists[wp->artChapter].selected = unit;
-        while (wp->artLists[wp->artChapter].cursor < wp->artLists[wp->artChapter].row * 4) {
-            wp->artLists[wp->artChapter].row--;
-        }
-        while (wp->artLists[wp->artChapter].cursor > (wp->artLists[wp->artChapter].row * 4 | 3)) {
-            wp->artLists[wp->artChapter].row++;
-        }
+    if (cursor != next) {
+        winArtCursorSelect(wp);
     }
-    WinGalleryList& list = wp->artLists[wp->artChapter];
-    s32 curUnit = list.cursor - list.row * 4 + 4;
-    Layer& shown = g_WinModel.m_ArtUnits[curUnit];
-    if (shown.m_Model != nullptr && !shown.m_Model->m_Obj->isHidden()) {
-        gfx::lct::Locator* center = shown.findLocator("Lct_C_");
-        f32 x = (center != nullptr ? center->m_WorldPos : nn::util::Vector3f::ConstantZero).GetX();
-        gfx::lct::Locator* first = g_WinModel.m_LogGallery.findLocator("Lct_ArtTmb_1");
-        f32 firstY = (first != nullptr ? first->m_WorldPos : nn::util::Vector3f::ConstantZero).GetY();
-        gfx::lct::Locator* third = g_WinModel.m_LogGallery.findLocator("Lct_ArtTmb_3");
-        f32 rowHeight = (third != nullptr ? third->m_WorldPos : nn::util::Vector3f::ConstantZero).GetY() - firstY;
-        f32 y = firstY + (rowHeight * static_cast<f32>(curUnit / 4) - rowHeight);
-        if (wp->cursorX != x || wp->cursorY != y) {
-            if (!std::isnan(x) && !std::isnan(y)) {
-                if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
-                    x = std::fmax(std::min(x, 1920.0f), -1920.0f);
-                    y = std::fmax(std::min(y, 1080.0f), -1080.0f);
-                }
-                wp->cursorX = x;
-                wp->cursorY = y;
-            }
-        }
+    // The list follows: its row keeps the picture in sight.
+    WinGalleryList& now = wp->artLists[wp->artChapter];
+    s32 row = now.row;
+    s32 current = now.cursor;
+    if (current < row * 4) {
+        do {
+            row--;
+        } while (current < row * 4);
+    } else if (current > (row * 4 | 3)) {
+        do {
+            row++;
+        } while (current > (row * 4 | 3));
     }
+    now.row = row;
+    winArtCursorSet(wp);
     return 0;
 }
 

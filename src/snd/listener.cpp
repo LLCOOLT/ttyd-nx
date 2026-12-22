@@ -55,10 +55,9 @@ void Listener::UpdateParam(f32 frames) {
         Param::UpdateAfterDelay(frames);
         if (m_Interpolate && !m_PosLocked) {
             m_Interpolate = false;
-            f32 count = m_InterpolateFrames;
-            m_Pos.x = m_PrevPos.x + (m_TargetPos.x - m_PrevPos.x) / count;
-            m_Pos.y = m_PrevPos.y + (m_TargetPos.y - m_PrevPos.y) / count;
-            m_Pos.z = m_PrevPos.z + (m_TargetPos.z - m_PrevPos.z) / count;
+            m_Pos.x = m_PrevPos.x + (m_TargetPos.x - m_PrevPos.x) / m_InterpolateFrames;
+            m_Pos.y = m_PrevPos.y + (m_TargetPos.y - m_PrevPos.y) / m_InterpolateFrames;
+            m_Pos.z = m_PrevPos.z + (m_TargetPos.z - m_PrevPos.z) / m_InterpolateFrames;
         }
         return;
     }

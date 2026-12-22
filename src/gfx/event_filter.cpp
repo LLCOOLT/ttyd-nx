@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "fake.h"
 #include "gfx/camera.h"
 #include "gfx/element.h"
 #include "gfx/frame_buffer.h"
@@ -387,6 +388,19 @@ EventFilter::~EventFilter() {
     // the buffers and the shaders.
 }
 
+// The dark frame shader's constants (names invented).
+struct DarkFrameConstants {
+    nn::util::Float4 m_Color;       // 0x000: rgb and the alpha
+    nn::util::Float4 m_Frames[64];  // 0x010: the positions and radii
+    s32 m_FrameCount;               // 0x410
+};
+
+// Maps the buffer the CPU writes this frame (calc has switched the buffers already).
+template <class T>
+static inline T* MapCurrent(UniformBuffer& buffer) {
+    return static_cast<T*>(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map());
+}
+
 static inline f32 SrgbToLinear(f32 c) {
     if (c <= 0.04045f) {
         return c / 12.92f;
@@ -447,48 +461,51 @@ void EventFilter::calc() {
         const Layer& layer = m_Layers[i];
         switch (layer.m_FillType) {
         case FILL_NONE:
-            if (f32* params = static_cast<f32*>(m_LayerParams[i].m_Buffers[m_LayerParams[i].m_Current].m_Buffer.Map())) {
+            if (f32* params = MapCurrent<f32>(m_LayerParams[i])) {
                 params[3] = std::exp2(layer.m_Brightness);
                 m_LayerParams[i].unmap();
             }
             break;
         case FILL_COLOR:
-            if (f32* params = m_LayerParams[i].map<f32>()) {
+            if (f32* params = MapCurrent<f32>(m_LayerParams[i])) {
                 params[0] = SrgbToLinear(nn::util::VectorGetX(layer.m_Color));
                 params[1] = SrgbToLinear(nn::util::VectorGetY(layer.m_Color));
                 params[2] = SrgbToLinear(nn::util::VectorGetZ(layer.m_Color));
                 params[3] = layer.m_Alpha;
                 m_LayerParams[i].unmap();
             }
-            if (Camera::Uniform* extra = m_LayerExtras[i].map<Camera::Uniform>()) {
-                math::Mtx43 view = m_Camera->m_ViewMtx;
+            break;
+        case FILL_BG:
+            if (f32* alpha = MapCurrent<f32>(m_LayerAlphas[i])) {
+                alpha[0] = layer.m_Alpha;
+                m_LayerAlphas[i].unmap();
+            }
+            // The camera's constants with the view's translation taken out.
+            if (Camera::Uniform* extra = MapCurrent<Camera::Uniform>(m_LayerExtras[i])) {
                 math::Vec3 eye(m_Camera->m_View->m_Eye);
-                math::Vec3 trans = math::Vec3Static::Transform(eye, view);
-                view.set_axis_w(trans);
+                math::Mtx43 view = math::Mtx43::MakeTranslation(eye) * m_Camera->m_ViewMtx;
                 math::Mtx43 invView(view);
                 invView.Inverse();
                 math::Mtx44 viewProj = view * m_Camera->m_ProjMtx;
                 math::Mtx44 invViewProj(viewProj);
                 invViewProj.Inverse();
-                nn::util::MatrixStore(&extra->m_View, view);
-                nn::util::MatrixStore(&extra->m_InvView, invView);
-                nn::util::MatrixStore(&extra->m_ShakeView, view);
                 nn::util::MatrixStore(&extra->m_Proj, m_Camera->m_ProjMtx);
                 nn::util::MatrixStore(&extra->m_ViewProj, viewProj);
                 nn::util::MatrixStore(&extra->m_InvViewProj, invViewProj);
+                math::Vec3 extraEye = invView.get_axis_w();
+                extra->m_Eye = {extraEye.get_x(), extraEye.get_y(), extraEye.get_z()};
+                nn::util::MatrixStore(&extra->m_InvView, invView);
+                // FAKE: FAKE_VALUE (docs/FAKES.md): one more scheduling node here gives main's order of the
+                // two inverses.
+                FAKE_VALUE(extra);
+                nn::util::MatrixStore(&extra->m_View, view);
+                nn::util::MatrixStore(&extra->m_ShakeView, view);
                 m_LayerExtras[i].unmap();
             }
             break;
-        case FILL_BG:
-            if (f32* params = m_LayerParams[i].map<f32>()) {
-                params[3] = layer.m_FillStrength;
-                m_LayerParams[i].unmap();
-            }
-            break;
         case FILL_MONO:
-            if (f32* params = m_LayerParams[i].map<f32>()) {
-                params[2] = layer.m_FillStrength;
-                params[3] = layer.m_Alpha;
+            if (f32* params = MapCurrent<f32>(m_LayerParams[i])) {
+                params[3] = layer.m_FillStrength;
                 m_LayerParams[i].unmap();
             }
             break;
@@ -497,18 +514,17 @@ void EventFilter::calc() {
         }
     }
     if (m_UsesSpecialDarkFrame) {
-        if (u8* buf = m_DarkFrameBuffer.map<u8>()) {
-            f32* color = reinterpret_cast<f32*>(buf);
-            color[0] = nn::util::VectorGetX(m_SpecialDarkColor);
-            color[1] = nn::util::VectorGetY(m_SpecialDarkColor);
-            color[2] = nn::util::VectorGetZ(m_SpecialDarkColor);
-            color[3] = m_SpecialDarkAlpha;
+        if (DarkFrameConstants* constants = m_DarkFrameBuffer.map<DarkFrameConstants>()) {
+            nn::util::VectorStore(&constants->m_Color,
+                                  math::Vec4(nn::util::VectorGetX(m_SpecialDarkColor),
+                                             nn::util::VectorGetY(m_SpecialDarkColor),
+                                             nn::util::VectorGetZ(m_SpecialDarkColor), m_SpecialDarkAlpha));
             s32 count = m_DarkFrameCount + 1;
-            DarkFrame* frames = reinterpret_cast<DarkFrame*>(buf + 0x10);
             for (s32 i = 0; i < count; i++) {
-                frames[i] = m_DarkFrames[i];
+                nn::util::VectorStore(&constants->m_Frames[i],
+                                      math::Vec4(vld1q_f32(&m_DarkFrames[i].m_Position.x)));
             }
-            *reinterpret_cast<s32*>(buf + 0x410) = count;
+            constants->m_FrameCount = count;
             m_DarkFrameBuffer.unmap();
         }
     }

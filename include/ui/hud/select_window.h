@@ -111,6 +111,8 @@ struct SelectWork {
     SelectValue kind;  // 0x9c8
 };
 static_assert(offsetof(SelectWork, kind) == 0x9c8, "SelectWork layout");
+// Empties the work of a selection window, its kind the integer 0.
+void ResetSelectWork(SelectWork* work);
 
 const u16 WORK_ADD_ITEM = 0x100;    // the list starts with the work's addItem
 const u16 WORK_DECIDED = 0x1000;    // the window is done

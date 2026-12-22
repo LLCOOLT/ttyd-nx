@@ -23,6 +23,12 @@
 namespace wld {
 namespace chr {
 
+static inline PrBase::Bone makeEmptyBone() {
+    return {
+        nullptr, nullptr, 0, {}, nullptr, {}, nullptr, math::Mtx43::Identity(), math::Mtx43::Identity(),
+    };
+}
+
 // 0x71008e02dc
 void PrBase::entry(Chr* chr) {
     gfx::models::DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj();
@@ -44,11 +50,11 @@ void PrBase::entry(Chr* chr) {
             continue;
         }
         u8 axis = bone[10] == 'Z' ? 2 : (bone[10] == 'Y' ? 1 : 0);
-        size_t start = bone.find("_", 9);
+        size_t start = bone.find("_", 9, 1);
         start = start == std::string_view::npos ? 0 : start + 1;
         std::vector<std::string> names;
         while (start < bone.size()) {
-            size_t end = bone.find("_", start);
+            size_t end = bone.find("_", start, 1);
             if (end == std::string_view::npos) {
                 end = bone.size();
             }
@@ -62,16 +68,14 @@ void PrBase::entry(Chr* chr) {
         locator->m_IsEnabled = true;
         locator->update();
 
-        Bone entry = {
-            nullptr, nullptr, 0, {}, nullptr, {}, nullptr, math::Mtx43::Identity(), math::Mtx43::Identity(),
-        };
+        Bone entry = makeEmptyBone();
         entry.model = model;
         entry.resBone = resBone;
         entry.axis = axis;
         entry.names = names;
         entry.locator = locator;
         entry.target = names[0];
-        m_Bones.push_back(entry);
+        m_Bones.emplace_back(entry);
     }
 
     for (Bone& bone : m_Bones) {
@@ -84,10 +88,12 @@ void PrBase::entry(Chr* chr) {
     }
     for (Bone& bone : m_Bones) {
         if (bone.targetLocator != nullptr) {
-            math::Mtx43 baseMtx = *reinterpret_cast<const math::Mtx43*>(
-                &bone.targetLocator->m_Skeleton->GetWorldMtxArray()[bone.targetLocator->m_BoneIndex]);
-            math::Mtx43 ownMtx = *reinterpret_cast<const math::Mtx43*>(
-                &bone.locator->m_Skeleton->GetWorldMtxArray()[bone.locator->m_BoneIndex]);
+            gfx::lct::Locator* targetLocator = bone.targetLocator;
+            const nn::util::MatrixRowMajor4x3fType* targetArray = targetLocator->m_Skeleton->GetWorldMtxArray();
+            gfx::lct::Locator* locator = bone.locator;
+            math::Mtx43 baseMtx = *reinterpret_cast<const math::Mtx43*>(&targetArray[targetLocator->m_BoneIndex]);
+            const nn::util::MatrixRowMajor4x3fType* ownArray = locator->m_Skeleton->GetWorldMtxArray();
+            math::Mtx43 ownMtx = *reinterpret_cast<const math::Mtx43*>(&ownArray[locator->m_BoneIndex]);
             bone.baseMtx = baseMtx;
             bone.ownMtx = ownMtx;
         }

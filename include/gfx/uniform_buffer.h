@@ -137,6 +137,10 @@ public:
     // its size (0x7100251c8c; name invented).
     void setRenderTarget(CommandBuffer& buffer, bool setsViewport);
 
+    // Binds the texture and its sampler as texture `slot` of the pixel stage (src/gfx/uniform_buffer.cpp;
+    // only inlined copies exist in main; name invented).
+    void bind(CommandBuffer& buffer, s32 slot) const;
+
     std::unique_ptr<ColorBuffer> m_Texture;        // 0x00
     nn::gfx::Sampler m_Sampler;                    // 0x08
     nn::gfx::DescriptorSlot m_TextureSlot;         // 0x80
