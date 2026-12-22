@@ -103,7 +103,8 @@ public:
     u8 pad_1d8[0x1e8 - 0x1d8];
     float32x4_t* m_pParticleVec1e8;       // 0x1e8
     float32x4_t* m_pParticleVec1f0;       // 0x1f0
-    u8 pad_1f8[0x210 - 0x1f8];
+    float32x4_t* m_pParticleVec1f8;       // 0x1f8
+    u8 pad_200[0x210 - 0x200];
     nn::util::Float4* m_pParticleMatX;    // 0x210
     nn::util::Float4* m_pParticleMatY;    // 0x218
     nn::util::Float4* m_pParticleMatZ;    // 0x220

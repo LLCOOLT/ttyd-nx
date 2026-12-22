@@ -307,15 +307,13 @@ public:
     std::unique_ptr<GaussianFilter> m_GaussianFilter;  // 0xeb0
     // The program of the blur passes that do not go through m_GaussianFilter (provisional name).
     std::shared_ptr<Shader> m_BlurShader;  // 0xeb8
-    // Square textures of the blur map size (provisional name).
-    util::TextureSet m_BlurMaps[2];  // 0xec8
-    util::TextureSet m_LightIdMap;  // 0xff8: one row as wide as the first cascade's map
-    // The other one-row textures, in pairs by cascade after m_LightIdMap (which is the first
-    // cascade's of the first pair): two pairs as wide as the cascade's map, two as wide as the
-    // blur map (provisional name).
-    util::TextureSet m_RowMaps[7];  // 0x1090
+    // A square texture of the blur map size: the pre-filtered or up-scaled map (provisional name).
+    util::TextureSet m_BlurMap;  // 0xec8
+    // The first blur pass's target (square, the blur map size), then the one-row textures, a pair by cascade
+    // for each of four kinds: two as wide as the cascade's map, two as wide as the blur map (provisional name).
+    util::TextureSet m_PassMaps[9];  // 0xf60
     // Row texture `kind` (0 to 3) of cascade `cascade`.
-    util::TextureSet& rowMap(s32 kind, s32 cascade) { return (&m_LightIdMap)[kind * CASCADE_COUNT + cascade]; }
+    util::TextureSet& rowMap(s32 kind, s32 cascade) { return m_PassMaps[1 + kind * CASCADE_COUNT + cascade]; }
     nn::gfx::DepthStencilState m_NoDepth;  // 0x14b8: no depth test or write
     nn::gfx::RasterizerState m_BlurRasterizer;  // 0x14d4
     u8 pad_1504[0x1508 - 0x1504];
@@ -333,7 +331,7 @@ public:
     f32 m_DepthDiffDarknessThresholdMax = 0.0f;     // 0x1624
     f32 m_DepthDiffDarknessDepthCorrection = 0.0f;  // 0x1628
     f32 m_LightBlindingAmount = 0.0f;               // 0x162c
-    // The depth map is filtered into m_BlurMaps[0] before the two blur passes (provisional name).
+    // The depth map is filtered into m_BlurMap before the two blur passes (provisional name).
     bool m_PreFilters = true;       // 0x1630
     u8 pad_1631[0x1634 - 0x1631];
     s32 m_UseUpScale = -1;          // 0x1634

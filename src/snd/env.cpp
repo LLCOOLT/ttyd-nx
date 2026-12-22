@@ -65,40 +65,35 @@ inline void ReleaseElementSets(Env::Element*& element) {
 
 // Places the trigger set and action set of an ELEMENT_TRIGGER element at `listener`'s height,
 // held within the placement's height band.
-inline void PlaceElementSets(Env::Element* element, const fnd::Vec3& listener) {
+inline void PlaceElementSets(Env::Element*& element, const fnd::Vec3& listener) {
     Env::Pos* pos = element->m_Positions[0];
-    element->m_Pos.x = pos->m_Pos1.x;
-    element->m_Pos.y = pos->m_Pos1.y;
-    element->m_Pos.z = pos->m_Pos1.z;
-    f32 minY = pos->m_Pos1.y;
-    f32 maxY = pos->m_Pos2.y;
-    bool banded = minY > -100.0f || maxY < 100.0f;
+    element->m_Pos = pos->m_Pos1;
 
     if (evt::TriggerSet* triggers = element->m_TriggerSet.Get<evt::TriggerSet>()) {
-        triggers->SetHeight(minY, maxY);
+        triggers->SetHeight(pos->m_Pos1.y, pos->m_Pos2.y);
         if (pos->m_Type == Env::POS_CIRCLE) {
             triggers->SetRange(fnd::Distance(pos->m_Pos1.x, pos->m_Pos1.z, pos->m_Pos2.x, pos->m_Pos2.z));
         }
-        f32 y = listener.y;
-        if (banded) {
-            if (y < minY) {
-                y = minY;
-            } else if (y > maxY) {
-                y = maxY;
-            }
+        if (pos->m_Pos1.y <= -100.0f && pos->m_Pos2.y >= 100.0f) {
+            triggers->SetPos(element->m_Pos.x, listener.y, element->m_Pos.z);
+        } else if (listener.y < pos->m_Pos1.y) {
+            triggers->SetPos(element->m_Pos.x, pos->m_Pos1.y, element->m_Pos.z);
+        } else if (listener.y > pos->m_Pos2.y) {
+            triggers->SetPos(element->m_Pos.x, pos->m_Pos2.y, element->m_Pos.z);
+        } else {
+            triggers->SetPos(element->m_Pos.x, listener.y, element->m_Pos.z);
         }
-        triggers->SetPos(element->m_Pos.x, y, element->m_Pos.z);
     }
     if (evt::ActionSet* actions = element->m_ActionSet.Get<evt::ActionSet>()) {
-        f32 y = listener.y;
-        if (banded) {
-            if (y < minY) {
-                y = minY;
-            } else if (y > maxY) {
-                y = maxY;
-            }
+        if (pos->m_Pos1.y <= -100.0f && pos->m_Pos2.y >= 100.0f) {
+            actions->SetPos(element->m_Pos.x, listener.y, element->m_Pos.z);
+        } else if (listener.y < pos->m_Pos1.y) {
+            actions->SetPos(element->m_Pos.x, pos->m_Pos1.y, element->m_Pos.z);
+        } else if (listener.y > pos->m_Pos2.y) {
+            actions->SetPos(element->m_Pos.x, pos->m_Pos2.y, element->m_Pos.z);
+        } else {
+            actions->SetPos(element->m_Pos.x, listener.y, element->m_Pos.z);
         }
-        actions->SetPos(element->m_Pos.x, y, element->m_Pos.z);
     }
 }
 
@@ -275,9 +270,9 @@ void Env::UpdateGroup(Group* group) {
     // The music playing quiets the env voices, by up to a quarter.
     f32 envBGMVolume = envbgm::GetInstance()->GetActiveVolume() * 2.0f;
     f32 bgmVolume = bgm::GetInstance()->GetActiveVolume() * 2.0f;
-    f32 musicLevel = envBGMVolume;
-    if (musicLevel <= bgmVolume) {
-        musicLevel = bgmVolume;
+    f32 musicLevel = bgmVolume;
+    if (bgmVolume < envBGMVolume) {
+        musicLevel = envBGMVolume;
     }
     if (musicLevel > 1.0f) {
         musicLevel = 1.0f;
@@ -289,11 +284,13 @@ void Env::UpdateGroup(Group* group) {
             if (element->m_Triggered) {
                 break;
             }
-            fnd::Vec3 elementPos;
-            CalcElementPos(element, elementPos, pos);
-            element->m_Pos.x = elementPos.x;
-            element->m_Pos.y = elementPos.y;
-            element->m_Pos.z = elementPos.z;
+            {
+                fnd::Vec3 elementPos;
+                CalcElementPos(element, elementPos, pos);
+                // Only the distance across: at the listener's height.
+                elementPos.y = pos.y;
+                element->m_Pos = elementPos;
+            }
             if (fnd::Distance(pos, element->m_Pos) < 1.0f) {
                 if (element->m_Voice.GetPtr() == nullptr) {
                     if (!element->m_UseBGM) {
@@ -303,15 +300,11 @@ void Env::UpdateGroup(Group* group) {
                             voice->SetFlags(8);
                             element->m_Range = voice->GetDistance();
                         }
+                    } else if (bgm::GetInstance()->IsActive()) {
+                        bgm::GetInstance()->Stop(element->m_BGMFade, false);
+                        bgm::GetInstance()->Play(element->m_Name, element->m_BGMFade, 0.0f, 1.0f, 0);
                     } else {
-                        f32 fade;
-                        if (bgm::GetInstance()->IsActive()) {
-                            bgm::GetInstance()->Stop(element->m_BGMFade, false);
-                            fade = element->m_BGMFade;
-                        } else {
-                            fade = 0.0f;
-                        }
-                        bgm::GetInstance()->Play(element->m_Name, fade, 0.0f, 1.0f, 0);
+                        bgm::GetInstance()->Play(element->m_Name, 0.0f, 0.0f, 1.0f, 0);
                     }
                 }
                 element->m_Triggered = true;
@@ -319,11 +312,13 @@ void Env::UpdateGroup(Group* group) {
             break;
         }
         case ELEMENT_BGM_STOP: {
-            fnd::Vec3 elementPos;
-            CalcElementPos(element, elementPos, pos);
-            element->m_Pos.x = elementPos.x;
-            element->m_Pos.y = elementPos.y;
-            element->m_Pos.z = elementPos.z;
+            {
+                fnd::Vec3 elementPos;
+                CalcElementPos(element, elementPos, pos);
+                // Only the distance across: at the listener's height.
+                elementPos.y = pos.y;
+                element->m_Pos = elementPos;
+            }
             if (fnd::Distance(pos, element->m_Pos) < 1.0f) {
                 for (Element*& other : group->m_Elements) {
                     if (other->m_Type != ELEMENT_BGM_PLAY || other->m_KeepId != element->m_KeepId) {
@@ -340,32 +335,61 @@ void Env::UpdateGroup(Group* group) {
             }
             break;
         }
-        case ELEMENT_RETURN_GAIN:
-        case ELEMENT_ENV_LEVEL:
-        case ELEMENT_EFFECT: {
+        case ELEMENT_RETURN_GAIN: {
+            if (group->m_NoEffect) {
+                break;
+            }
+            fnd::Vec3 elementPos;
+            CalcElementPos(element, elementPos, pos);
+            elementPos.y = pos.y;
+            if (fnd::Distance(pos, elementPos) < 1.0f && element->m_Stopped) {
+                // Entering this element: the others of its kind wait again.
+                for (Element*& other : group->m_Elements) {
+                    if (other->m_Type == ELEMENT_RETURN_GAIN && !other->m_Stopped) {
+                        other->m_Stopped = true;
+                    }
+                }
+                effect::SetParam(0, effect::PARAM_RETURN_GAIN, element->m_Value, 0.0f);
+                element->m_Stopped = false;
+            }
+            break;
+        }
+        case ELEMENT_ENV_LEVEL: {
             if (group->m_NoEffect) {
                 break;
             }
             fnd::Vec3 elementPos;
             CalcElementPos(element, elementPos, pos);
             if (fnd::Distance(pos, elementPos) < 1.0f && element->m_Stopped) {
-                // Entering this element: the others of its kind wait again.
                 for (Element*& other : group->m_Elements) {
-                    if (other->m_Type == element->m_Type && !other->m_Stopped) {
+                    if (other->m_Type == ELEMENT_ENV_LEVEL && !other->m_Stopped) {
                         other->m_Stopped = true;
                     }
                 }
-                if (element->m_Type == ELEMENT_RETURN_GAIN) {
-                    effect::SetParam(0, effect::PARAM_RETURN_GAIN, element->m_Value, 0.0f);
-                } else if (element->m_Type == ELEMENT_ENV_LEVEL) {
-                    effect::SetEnvLevel(element->m_Value);
+                effect::SetEnvLevel(element->m_Value);
+                element->m_Stopped = false;
+            }
+            break;
+        }
+        case ELEMENT_EFFECT: {
+            if (group->m_NoEffect) {
+                break;
+            }
+            fnd::Vec3 elementPos;
+            CalcElementPos(element, elementPos, pos);
+            elementPos.y = pos.y;
+            if (fnd::Distance(pos, elementPos) < 1.0f && element->m_Stopped) {
+                for (Element*& other : group->m_Elements) {
+                    if (other->m_Type == ELEMENT_EFFECT && !other->m_Stopped) {
+                        other->m_Stopped = true;
+                    }
                 }
                 element->m_Stopped = false;
             }
             break;
         }
         case ELEMENT_TRIGGER:
-            PlaceElementSets(element, pos);
+            PlaceElementSets(element, listenerPos);
             break;
         default: {
             if (element->m_Positions[0]->m_Type == POS_GLOBAL) {
@@ -421,54 +445,55 @@ void Env::UpdateGroup(Group* group) {
             if (voice != nullptr) {
                 element->m_Range = voice->GetDistance();
             }
-            fnd::Vec3 elementPos;
-            CalcElementPos(element, elementPos, listenerPos);
-            element->m_Pos.x = elementPos.x;
-            element->m_Pos.y = elementPos.y;
-            element->m_Pos.z = elementPos.z;
+            {
+                fnd::Vec3 elementPos;
+                CalcElementPos(element, elementPos, listenerPos);
+                element->m_Pos = elementPos;
+            }
 
             if (!element->m_UserStopped && !element->m_Preparing) {
                 f32 distance = fnd::Distance(listenerPos, element->m_Pos);
-                if (!element->m_Manual && !group->m_NoEffect) {
-                    if (!element->m_Stopped) {
-                        if (element->m_Range < distance) {
-                            // Out of range: stop until the listener comes back.
+                u8 manual = element->m_Manual;
+                u8 noEffect = group->m_NoEffect;
+                if (!manual && !noEffect) {
+                    if (element->m_Stopped) {
+                        if (distance <= element->m_Range) {
+                            element->m_Voice = se::PlayPos("Env", element->m_Name, element->m_Pos, Fade(0.0f), 0.0f,
+                                                           1.0f, 0, 0x10001, 0);
+                            voice = element->m_Voice.Get<Voice>();
                             if (voice != nullptr) {
-                                g_Proxy->Print("#Sound warning : Env Voice AutoStop Out of range : %s\n",
-                                                voice->m_DataName);
-                                voice->Kill();
+                                voice->SetFlags(8);
+                                element->m_Range = voice->GetDistance();
                             }
-                            element->m_Stopped = true;
-                            break;
+                            element->m_Stopped = false;
                         }
-                    } else if (distance <= element->m_Range) {
-                        element->m_Voice = se::PlayPos("Env", element->m_Name, element->m_Pos, Fade(0.0f), 0.0f,
-                                                       1.0f, 0, 0x10001, 0);
-                        voice = element->m_Voice.Get<Voice>();
+                    } else if (distance > element->m_Range) {
+                        // Out of range: stop until the listener comes back.
                         if (voice != nullptr) {
-                            voice->SetFlags(8);
-                            element->m_Range = voice->GetDistance();
+                            g_Proxy->Print("#Sound warning : Env Voice AutoStop Out of range : %s\n",
+                                            voice->m_DataName);
+                            voice->Kill();
                         }
-                        element->m_Stopped = false;
+                        element->m_Stopped = true;
+                        break;
                     }
                 }
                 if (!element->m_Stopped && voice != nullptr) {
                     Param* param = voice;
-                    if (musicLevel <= 0.0f) {
-                        param->SetVolume(1.0f, Fade(100.0f));
-                    } else {
+                    if (musicLevel > 0.0f) {
                         param->SetVolume(musicLevel * -0.25f + 1.0f, Fade(100.0f));
+                    } else {
+                        param->SetVolume(1.0f, Fade(100.0f));
                     }
                 }
             }
             if (voice == nullptr) {
                 break;
             }
-            Actor* actor = voice->m_Actor.Get<Actor>();
             if (!element->m_FixedPos) {
-                actor->MovePos(element->m_Pos);
+                voice->m_Actor.Get<Actor>()->MovePos(element->m_Pos);
             } else {
-                actor->WarpPos(element->m_Pos);
+                voice->m_Actor.Get<Actor>()->WarpPos(element->m_Pos);
             }
             break;
         }

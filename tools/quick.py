@@ -804,9 +804,10 @@ def main(argv=None, qdir=None):
     is_lto = out in inputs
 
     # ---- other units out of date?
+    stale_note = None
     stale = sorted(set(_memo("stale", (_build_sig(), int(time.time() // 60)), _stale_units)) - {unit})
-    if stale:
-        print(f"warning: {len(stale)} other unit(s) changed since the last full build and are taken as built "
+    if stale:  # printed after the verdict, which stays the first line
+        stale_note = (f"  warning: {len(stale)} other unit(s) changed since the last full build and are taken as built "
               f"(e.g. {', '.join(stale[:3])}); run a full build for exact results")
 
     # ---- 1. compile
@@ -917,6 +918,8 @@ def main(argv=None, qdir=None):
     fn = new[name][0]
     st, notes = status(fn, addr, size)
     print(f"{name}  {row[0]}  quality={row[1]}  size ours={fn.size} original={size}  -> {st}")
+    if stale_note:
+        print(stale_note)
     for n_ in notes:
         print("  " + n_)
     if old_obj is not None:
@@ -942,6 +945,17 @@ def main(argv=None, qdir=None):
                 broken += [f"{r_[0]} {n_}" for r_ in rs if r_[1] != "O" and not bad(f_old, r_) and bad(f_new, r_)]
         elif os_ and n_ in old:
             broken += [f"{r_[0]} {n_} (no longer emitted: renamed, e.g. a lambda's $_N, or inlined everywhere)" for r_ in os_]
+    if broken:
+        # A name that several units emit (inline functions): fine when another unit's copy of the last build passes.
+        others = check.load_objects()
+        others = others[0] if isinstance(others, tuple) else others
+        def elsewhere(b):
+            a_, n_ = b.split()[:2]
+            r_ = next(r_ for r_ in rows if r_[0] == a_)
+            mine = old[n_][0].words if n_ in old else None
+            return any(f.words != mine and status(f, int(a_, 16) - check.BASE, int(r_[2]))[0] != "mismatch"
+                       for f in others.get(n_, []))
+        broken = [b for b in broken if not elsewhere(b)]
     for b in broken:
         print(f"  BREAKS {b}")
     # Other U rows of this unit that the new object makes pass.

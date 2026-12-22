@@ -6,6 +6,7 @@
 
 #include "gfx/camera.h"
 #include "pouch/pouch.h"
+#include "wld/btl/audience.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/camera.h"
 #include "wld/btl/constants.h"
@@ -468,6 +469,125 @@ void BattleCamera::modeMoveTo(BattleCamera* work, unit::BTLUNIT** units, unit::U
         work->m_MoveSpeedLv = moveSpeedLv;
     }
     std::memcpy(m_ModeName, "かめら　ふりー", sizeof("かめら　ふりー"));
+}
+
+// The modes main inlines at the link. Only their strings show it: main loads them (an imported function's
+// string is not a constant there), but writes its own default case's directly. Names invented.
+void CameraModeDefault(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
+    camera->moveTo(1, 1, work->m_DefaultPos[0], work->m_DefaultPos[1], work->m_DefaultPos[2], work->m_DefaultAt[0], work->m_DefaultAt[1],
+                   work->m_DefaultAt[2], dX, dY, dZ, dAtX, dAtY, dAtZ);
+    std::strcpy(work->m_ModeName, "かめら　でふぉると");
+}
+
+void CameraModeDefaultZoom(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
+    f32 zoom = work->m_Zoom;
+    camera->moveTo(1, 1, work->m_DefaultPos[0], work->m_DefaultPos[1], work->m_DefaultPos[2] - zoom * 0.5f, work->m_DefaultAt[0], work->m_DefaultAt[1], work->m_DefaultAt[2] - zoom * 0.5f, dX, dY, dZ, dAtX, dAtY, dAtZ);
+    std::strcpy(work->m_ModeName, "かめら　でふぉるとズーム");
+}
+
+void CameraModeCursor(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
+    camera->moveTo(1, 1, 0.0f, 160.0f, 750.0f, 0.0f, 110.0f, 0.0f, dX, dY, dZ, dAtX, dAtY, dAtZ);
+    std::strcpy(work->m_ModeName, "かめら　かーそるがうえに");
+}
+
+void CameraModeFix(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
+    if (work->m_ModeReset) {
+        work->m_MoveToStartEye = math::Vec3(g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->m_View->m_Eye) / ui::g_DispScale;
+        work->m_MoveToEye = math::Vec3(g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->m_View->m_At) / ui::g_DispScale;
+    }
+    camera->moveTo(0, 0, work->m_MoveToStartEye.get_x(), work->m_MoveToStartEye.get_y(), work->m_MoveToStartEye.get_z(),
+                   work->m_MoveToEye.get_x(), work->m_MoveToEye.get_y(), work->m_MoveToEye.get_z(), dX, dY, dZ, dAtX, dAtY, dAtZ);
+    std::strcpy(work->m_ModeName, "かめら　ふぃっくす");
+    work->m_ModeReset = false;
+}
+
+void CameraModeStageBack(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
+    camera->moveTo(1, 1, 0.0f, 110.0f, -750.0f, 0.0f, 60.0f, 0.0f, dX, dY, dZ, dAtX, dAtY, dAtZ);
+    std::strcpy(work->m_ModeName, "かめら　ぶたいうら");
+}
+
+void CameraModeStageBack2(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
+    camera->moveTo(1, 1, 0.0f, 400.0f, -617.0f, 0.0f, 60.0f, 0.0f, dX, dY, dZ, dAtX, dAtY, dAtZ);
+    std::strcpy(work->m_ModeName, "かめら　ぶたいうら２");
+}
+
+void CameraModeAudience(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
+    static const f32 s_StageSetDistance[3] = {830.0f, 920.0f, 1000.0f};
+    s64 set = static_cast<s64>(pouch::g_PouchData->batStageSet) - 1;
+    f32 z = static_cast<u32>(set) < 3 ? s_StageSetDistance[set] : 717.0f;
+    camera->moveTo(1, 1, 0.0f, 109.0f, z, 0.0f, 60.0f, -32.0f, dX, dY, dZ, dAtX, dAtY, dAtZ);
+    std::strcpy(work->m_ModeName, "かめら　かんきゃく");
+}
+
+void CameraModeAudienceZoom(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
+    AudienceMember* member = &g_BattleWork->m_Audience->m_Members[work->m_HomingAudience];
+    f32 x = member->m_Position.get_x();
+    f32 z = member->m_Position.get_z();
+    camera->moveTo(1, 0, x, 200.0f, z + 400.0f, x, 0.0f, z, dX, dY, dZ, dAtX, dAtY, dAtZ);
+    std::strcpy(work->m_ModeName, "かめら　かんきゃくずーむついび");
+}
+
+void CameraModeHomingAudience(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
+    AudienceMember* member = &g_BattleWork->m_Audience->m_Members[work->m_HomingAudience];
+    u32 kind = member->m_Kind;
+    camera->moveTo(1, 0, member->m_Position.get_x(), (member->m_Position.get_y() + g_AudienceKindParams[kind].m_ItemOffsetY) + 49.0f, member->m_Position.get_z() + 200.0f, member->m_Position.get_x(), (member->m_Position.get_y() + g_AudienceKindParams[kind].m_ItemOffsetY), member->m_Position.get_z(), dX, dY, dZ, dAtX, dAtY, dAtZ);
+    std::strcpy(work->m_ModeName, "かめら　かんきゃくついび");
+}
+
+void CameraModeAudienceThrow(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
+    camera->moveTo(1, 0, 0.0f, 79.0f, 717.0f, 0.0f, 30.0f, -32.0f, dX, dY, dZ, dAtX, dAtY, dAtZ);
+    std::strcpy(work->m_ModeName, "かめら　かんきゃくものなげ");
+}
+
+void CameraModeEntryGood(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
+    work->m_MoveSpeedLv = 3;
+    work->m_ZoomSpeedLv = 3;
+    camera->moveTo(1, 1, 0.0f, 110.0f, 500.0f, 0.0f, 60.0f, 0.0f, dX, dY, dZ, dAtX, dAtY, dAtZ);
+    std::strcpy(work->m_ModeName, "かめら　うまくはいった");
+}
+
+void CameraModeEntryBad(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
+    work->m_MoveSpeedLv = 3;
+    work->m_ZoomSpeedLv = 3;
+    camera->moveTo(1, 1, -100.0f, 110.0f, 500.0f, -100.0f, 60.0f, 0.0f, dX, dY, dZ, dAtX, dAtY, dAtZ);
+    std::strcpy(work->m_ModeName, "かめら　だめにはいった");
+}
+
+void CameraModeWin(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
+    unit::BTLUNIT* mario = g_BattleWork->getMario();
+    unit::BTLUNIT* party = g_BattleWork->getParty();
+    f32 x, y, z;
+    if (party != nullptr) {
+        f32 mx = mario->m_HomePosition.get_x();
+        f32 my = mario->m_HomePosition.get_y();
+        f32 mz = mario->m_HomePosition.get_z();
+        f32 px = party->m_HomePosition.get_x();
+        f32 py = party->m_HomePosition.get_y();
+        f32 pz = party->m_HomePosition.get_z();
+        x = (mx + px) * 0.5f;
+        y = (my + py) * 0.5f;
+        z = (mz + pz) * 0.5f;
+        if (work->m_Mode == 21) {
+            y -= 20.0f;
+        }
+    } else {
+        x = mario->m_HomePosition.get_x();
+        y = mario->m_HomePosition.get_y();
+        z = mario->m_HomePosition.get_z();
+    }
+    camera->moveTo(0, 1, x, y + 100.0f, z + 350.0f, x, y + 50.0f, 0.0f, dX, dY, dZ, dAtX, dAtY, dAtZ);
+    std::strcpy(work->m_ModeName, "かめら　しょうり");
+}
+
+void CameraModeLose(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
+    std::strcpy(work->m_ModeName, "かめら　はいぼく");
+}
+
+void CameraModeEscape(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
+    work->m_MoveSpeedLv = 2;
+    work->m_ZoomSpeedLv = 2;
+    camera->moveTo(1, 1, -100.0f, 100.0f, 400.0f, -100.0f, 50.0f, 0.0f, dX, dY, dZ, dAtX, dAtY, dAtZ);
+    std::strcpy(work->m_ModeName, "かめら　にげてる");
 }
 
 }  // namespace btl

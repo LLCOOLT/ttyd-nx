@@ -12,6 +12,9 @@
 #include "wld/btl/constants.h"
 #include "wld/btl/ui/btl_pad.h"
 
+// Instantiated in src/wld/fld/mobj/mobj.cpp, as in main.
+extern template class gfx::Handle<wld::base::Model>;
+
 namespace wld {
 namespace btl {
 namespace ui {

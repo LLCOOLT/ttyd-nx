@@ -79,6 +79,9 @@ namespace wld {
 namespace fld {
 namespace party {
 
+// FAKE: getPartyList() from another unit (party/manager.cpp), for Party::updateMove (docs/FAKES.md).
+std::list<Party*> GetPartyListCopy(const Manager* manager);
+
 std::list<Party*> Manager::getPartyList() const {
     return m_PartyList;
 }
@@ -1308,11 +1311,9 @@ static inline void SetupScripts(Party* party) {
                   as::ScriptHandle(script.get()));
     ResetActionScripts(party, actionFuncs, 3);
     if (party->m_FloatState->actionScript != nullptr) {
-        {
-            char path[0x80] = {};
-            sprintf(path, "contents:/script/wld/fld/party/%s.bin", party->m_FloatState->actionScript);
-            party->m_ScriptRes = res::g_ResManager->loadNow<res::ResScript>(path);
-        }
+        char path[0x80] = {};
+        sprintf(path, "contents:/script/wld/fld/party/%s.bin", party->m_FloatState->actionScript);
+        party->m_ScriptRes = res::g_ResManager->loadNow<res::ResScript>(path);
         chr::ScriptFunc* eventFuncs = &party->m_InitFunc;
         SetScriptFunc(&eventFuncs[0], "InitializeParty", "void init_party(void)", "void init_party(void)",
                       party->m_ScriptRes.getAs<res::ResScript>()->getScript());
@@ -1332,13 +1333,14 @@ void Party::init(const EntryParam& param) {
     strcpy(m_Name, param.name);
     m_FloatState = reinterpret_cast<FloatState*>(const_cast<data::PartyData*>(param.data));
     s32 partyId = pouch::GetPartyId(param.name);
-    bool exParty = false;
+    bool exParty = partyId == 0;
     if (partyId == 0) {
         partyId = pouch::GetExPartyId(param.name);
-        exParty = partyId != 0;
     }
     if (partyId != 0) {
         m_PartyMemberType = partyId;
+    } else {
+        exParty = false;
     }
     const data::ModelData* model = data::FindModelNpc(m_FloatState->dataName);
     // Yoshi's files follow his colour.
@@ -1408,7 +1410,9 @@ void Party::init(const EntryParam& param) {
     // The hammer's hit box and the partners' own boxes.
     chr::HitShape::Box box;
     f32 halfHeight = m_HitHeight * 0.5f;
-    box.halfSize = math::Vec3(m_HitWidth * 0.5f, halfHeight, 0.5f);
+    box.halfSize.set_x(m_HitWidth * 0.5f);
+    box.halfSize.set_y(halfHeight);
+    box.halfSize.set_z(0.5f);
     box.rows[0] = math::Vec3(1.0f, 0.0f, 0.0f);
     box.rows[1] = math::Vec3(0.0f, 1.0f, 0.0f);
     box.rows[2] = math::Vec3(0.0f, 0.0f, 1.0f);
@@ -1548,11 +1552,10 @@ void Party::init(const EntryParam& param) {
     if (texture != nullptr && static_cast<u32>(m_Direction.m_PeraType - 1) >= 4) {
         m_ModelLoads.m_Model->getObj()->replaceTexture("Main_Albedo", texture);
     }
-    s32 kind = model->m_Files->m_Kind;
-    if (kind == 1 || (kind == 0 && m_FloatState->fixedPera)) {
-        // A 3D model, or a paper model whose type is fixed: one call with the type chosen.
-        m_Direction.setPeraType(kind == 1 ? chr::PeraType_3D : chr::PeraType_Normal);
-    } else if (kind == 0) {
+    if (model->m_Files->m_Kind == 0) {
+        if (m_FloatState->fixedPera) {
+            m_Direction.setPeraType(chr::PeraType_Normal);
+        } else {
             if (m_ModelLoads.m_ModelKind == 1 && m_ModelLoads.hasBackModel()) {
                 m_Direction.setPeraType(chr::PeraType_HaveBackModel);
             } else {
@@ -1560,6 +1563,9 @@ void Party::init(const EntryParam& param) {
             }
             m_Direction.m_CheckFront = m_ModelLoads.hasBackModel();
             m_Direction.m_FrontOnly = m_ModelLoads.hasNoBackModel();
+        }
+    } else if (model->m_Files->m_Kind == 1) {
+        m_Direction.setPeraType(chr::PeraType_3D);
     }
     m_SlitModel->initialize(model, m_Name);
     chr::color::SetBadgeColor(chr::ChrHandle(this));
@@ -1646,10 +1652,12 @@ void Party::init(const EntryParam& param) {
         unit->obj->m_PlayerSilhouette = 0xff;
         f32 width = model->m_HitWidth;
         f32 depth = model->m_HitDepth;
+        math::Vec3 min(width * -0.5f, 0.0f, depth * -0.5f);
+        math::Vec3 max(width * 0.5f, model->m_HitHeight, depth * 0.5f);
         gfx::models::DefaultObj* obj = unit->obj;
         obj->m_HasViewBounds = true;
-        obj->m_ViewBounds.min._v = float32x4_t{width * -0.5f, 0.0f, depth * -0.5f, 0.0f};
-        obj->m_ViewBounds.max._v = float32x4_t{width * 0.5f, model->m_HitHeight, depth * 0.5f, 0.0f};
+        obj->m_ViewBounds.min._v = min._v;
+        obj->m_ViewBounds.max._v = max._v;
     }
     current->m_CurrentObj = 0;
     updateAttached();
@@ -1815,23 +1823,16 @@ void Party::updateVisibility() {
             player::Player::isRunning(m_ActionContext)) {
             actionCmd = true;
         }
-        bool wait = false;
-        bool waitGround = m_StopWaitGround.get();
-        if (m_HitShape->enabled && m_HitShape->active) {
-            if (waitGround) {
-                if ((actionCmd | !isDrawn()) && !(m_StopTime > 300.0f) &&
-                    (m_FloatState == nullptr || !m_FloatState->floating)) {
-                    wait = true;
-                }
+        if (m_HitShape->isEnabled()) {
+            if (m_StopWaitGround.get() && (actionCmd | !isDrawn()) && !(m_StopTime > 300.0f) &&
+                (m_FloatState == nullptr || !m_FloatState->floating)) {
+                goto after_stop;
             }
-        } else if (waitGround) {
-            if (actionCmd && !(m_StopTime > 300.0f)) {
-                wait = true;
-            }
+        } else if (m_StopWaitGround.get() && actionCmd && !(m_StopTime > 300.0f)) {
+            goto after_stop;
         }
-        if (!wait) {
-            changeState(STATE_STOP, false);
-        }
+        changeState(STATE_STOP, false);
+    after_stop:;
     }
 
     m_StepDistance = FlatDistance(m_Position, m_SetPos);
@@ -1888,20 +1889,18 @@ void Party::updateVisibility() {
                         m_FollowPointJump = (pt.mode == 1);
                         m_Trace.pop();
                         if (!m_Trace.m_Restarted) {
-                            if (m_FollowWait < 1) {
-                                f32 distThresh =
-                                    (m_StateManager->m_Current->m_Id == STATE_STAY) ? 4.5f : 3.0f;
-                                if (distThresh <= m_TargetDistance) {
-                                    if (m_LostCount++ > 0x31) {
-                                        m_LostCount = 0;
-                                        m_LostLevel = 2;
-                                    }
-                                } else {
-                                    m_LostCount = 0;
-                                }
-                            } else {
+                            if (m_FollowWait >= 1) {
                                 m_FollowWait = 0;
                                 m_LostCount = 0;
+                            } else {
+                                f32 distThresh =
+                                    (m_StateManager->m_Current->m_Id == STATE_STAY) ? 4.5f : 3.0f;
+                                if (m_TargetDistance < distThresh) {
+                                    m_LostCount = 0;
+                                } else if (m_LostCount++ >= 0x32) {
+                                    m_LostCount = 0;
+                                    m_LostLevel = 2;
+                                }
                             }
                         }
                     }
@@ -1932,7 +1931,7 @@ after_follow_reset:;
         bool playerBusy = isPlayerBusy();
 
         bool canCheck = true;
-        if (m_NoFollowMove || !m_HitShape->enabled || !m_HitShape->active || !isVisible() ||
+        if (m_NoFollowMove || !m_HitShape->isEnabled() || !isVisible() ||
             playerBusy || (sysFlags & sys::SYSTEM_FLAG_BERO) != 0 ||
             (sysFlags & sys::SYSTEM_FLAG_ITEMGET) != 0 ||
             (!(ui::hud::g_WinWork.flags & ui::hud::WIN_HIDDEN) &&
@@ -1941,14 +1940,13 @@ after_follow_reset:;
             canCheck = false;
         }
         if (!canCheck) {
-            if (!m_HitShape->enabled || !m_HitShape->active) {
+            if (!m_HitShape->isEnabled()) {
                 m_HitMapFlag = 0;
                 m_HitFootFlag = 0;
                 m_HitFootMaterials[0] = 0;
                 m_HitFootMaterials[1] = 0;
             }
         } else {
-            bool needToge = false;
             if (!isCheckToHitMapLower()) {
                 m_HitFootFlag = 0;
                 m_HitFootMaterials[0] = 0;
@@ -1963,57 +1961,53 @@ after_follow_reset:;
                     mat = m_HitFootMaterials[0];
                 }
                 if (mat == 0x29) {
-                    needToge = true;
-                } else {
-                    s32 mat2 = 0;
-                    if (m_SurfaceFound) {
-                        mat2 = m_SurfaceMaterial;
-                    } else if (isCheckToHitMapLower()) {
-                        mat2 = m_HitFootMaterials[1];
-                    } else if (!(m_StatusFlags & 0x206)) {
-                        mat2 = m_HitFootMaterials[0];
-                    }
-                    if (mat2 == 99) {
-                        damageWaterDeep();
-                        goto after_damage_check;
-                    }
-                    if (static_cast<s8>(m_HitFootFlag) < 0) {
-                        needToge = true;
-                    }
+                    damageToge();
+                    goto after_damage_check;
+                }
+                s32 mat2 = 0;
+                if (m_SurfaceFound) {
+                    mat2 = m_SurfaceMaterial;
+                } else if (isCheckToHitMapLower()) {
+                    mat2 = m_HitFootMaterials[1];
+                } else if (!(m_StatusFlags & 0x206)) {
+                    mat2 = m_HitFootMaterials[0];
+                }
+                if (mat2 == 99) {
+                    damageWaterDeep();
+                    goto after_damage_check;
+                }
+                if (static_cast<s8>(m_HitFootFlag) < 0) {
+                    damageToge();
+                    goto after_damage_check;
                 }
             }
-            if (!needToge) {
-                if (!isCheckToHitMapSide()) {
-                    m_HitMapFlag = 0;
-                } else if (static_cast<s8>(m_HitMapFlag) < 0) {
-                    needToge = true;
-                } else {
-                    f32 halfW = m_HitWidth * 0.5f;
-                    f32 fullW = halfW + halfW;
-                    f32 negHalfW = -halfW;
-                    f32 h = m_HitHeight;
-                    CollisionResult res;
-                    math::Vec3 left = m_Position + math::Vec3(negHalfW, h, 0.0f);
-                    math::Vec3 right = m_Position + math::Vec3(fullW, h, 0.0f);
-                    math::Vec3 back = m_Position + math::Vec3(0.0f, h, negHalfW);
-                    math::Vec3 front = m_Position + math::Vec3(0.0f, h, fullW);
-                    if (g_CollisionScene->checkSegment(&res, CollisionSegment(left, right), nullptr, getCollisionMask()) &&
-                        static_cast<s8>(res.m_Hit.m_Attribute) < 0) {
-                        needToge = true;
-                    } else if (g_CollisionScene->checkSegment(&res, CollisionSegment(right, left), nullptr, getCollisionMask()) &&
-                               static_cast<s8>(res.m_Hit.m_Attribute) < 0) {
-                        needToge = true;
-                    } else if (g_CollisionScene->checkSegment(&res, CollisionSegment(back, front), nullptr, getCollisionMask()) &&
-                               static_cast<s8>(res.m_Hit.m_Attribute) < 0) {
-                        needToge = true;
-                    } else if (g_CollisionScene->checkSegment(&res, CollisionSegment(front, back), nullptr, getCollisionMask()) &&
-                               static_cast<s8>(res.m_Hit.m_Attribute) < 0) {
-                        needToge = true;
-                    }
-                }
-            }
-            if (needToge) {
+            if (!isCheckToHitMapSide()) {
+                m_HitMapFlag = 0;
+            } else if (static_cast<s8>(m_HitMapFlag) < 0) {
                 damageToge();
+            } else {
+                f32 halfW = m_HitWidth * 0.5f;
+                f32 fullW = halfW + halfW;
+                f32 negHalfW = -halfW;
+                f32 h = m_HitHeight;
+                CollisionResult res;
+                math::Vec3 left = m_Position + math::Vec3(negHalfW, h, 0.0f);
+                math::Vec3 right = m_Position + math::Vec3(fullW, h, 0.0f);
+                math::Vec3 back = m_Position + math::Vec3(0.0f, h, negHalfW);
+                math::Vec3 front = m_Position + math::Vec3(0.0f, h, fullW);
+                if (g_CollisionScene->checkSegment(&res, AssignedSegment(left, right), nullptr, getCollisionMask()) &&
+                    static_cast<s8>(res.m_Hit.m_Attribute) < 0) {
+                    damageToge();
+                } else if (g_CollisionScene->checkSegment(&res, AssignedSegment(right, left), nullptr, getCollisionMask()) &&
+                           static_cast<s8>(res.m_Hit.m_Attribute) < 0) {
+                    damageToge();
+                } else if (g_CollisionScene->checkSegment(&res, AssignedSegment(back, front), nullptr, getCollisionMask()) &&
+                           static_cast<s8>(res.m_Hit.m_Attribute) < 0) {
+                    damageToge();
+                } else if (g_CollisionScene->checkSegment(&res, AssignedSegment(front, back), nullptr, getCollisionMask()) &&
+                           static_cast<s8>(res.m_Hit.m_Attribute) < 0) {
+                    damageToge();
+                }
             }
         }
     } else {
@@ -2150,8 +2144,8 @@ after_damage_check:
                             }
                         }
                         if (!arrived) {
-                            f32 hspd = math::Vec3(m_Velocity.get_x(), 0.0f, m_Velocity.get_z()).Length();
-                            if (hspd < 0.5f && m_Velocity.get_y() < -1.0f) {
+                            f32 hspd = math::Vec3(m_MoveVec.get_x(), 0.0f, m_MoveVec.get_z()).Length();
+                            if (hspd < 0.5f && m_MoveVec.get_y() < -1.0f) {
                                 bool floating = (m_FloatState != nullptr && m_FloatState->floating);
                                 if (!floating && !(m_DrawFlags & chr::DRAW_FLAG_DRAWN)) {
                                     if (fabsf(math::CompareAngle(savedPrevDir, moveDir)) > 20.0f) {
@@ -2240,10 +2234,10 @@ after_damage_check:
                                     if (m_JumpSE && m_JumpSELabel[0] != '\0') {
                                         playSE(m_JumpSELabel, 1.0f, 0.0f);
                                     }
-                                    if (m_PartyMemberType == 6) {
-                                        m_JumpVoice = playSE("SE_VVA_Jump", 1.0f, 0.0f);
-                                    } else if (m_PartyMemberType == 5) {
+                                    if (m_PartyMemberType == 5) {
                                         m_JumpVoice = playSE("SE_CLDA_Jump", 1.0f, 0.0f);
+                                    } else if (m_PartyMemberType == 6) {
+                                        m_JumpVoice = playSE("SE_VVA_Jump", 1.0f, 0.0f);
                                     }
                                 }
                             } else {
@@ -2442,18 +2436,18 @@ after_follow_move:
                 CollisionResult res;
                 bool h1 = g_CollisionScene->checkSegment(
                     &res,
-                    CollisionSegment(m_Position + math::Vec3(0.0f, 1.0f, 0.0f),
-                                     probe + math::Vec3(0.0f, 1.0f, 0.0f)),
+                    AssignedSegment(m_Position + math::Vec3(0.0f, 1.0f, 0.0f),
+                                    probe + math::Vec3(0.0f, 1.0f, 0.0f)),
                     nullptr, getCollisionMask());
                 bool h2 = g_CollisionScene->checkSegment(
                     &res,
-                    CollisionSegment(m_Position + math::Vec3(0.0f, m_HitHeight * 0.5f, 0.0f),
-                                     probe + math::Vec3(0.0f, m_HitHeight * 0.5f, 0.0f)),
+                    AssignedSegment(m_Position + math::Vec3(0.0f, m_HitHeight * 0.5f, 0.0f),
+                                    probe + math::Vec3(0.0f, m_HitHeight * 0.5f, 0.0f)),
                     nullptr, getCollisionMask());
                 bool h3 = g_CollisionScene->checkSegment(
                     &res,
-                    CollisionSegment(m_Position + math::Vec3(0.0f, m_HitHeight, 0.0f),
-                                     probe + math::Vec3(0.0f, m_HitHeight, 0.0f)),
+                    AssignedSegment(m_Position + math::Vec3(0.0f, m_HitHeight, 0.0f),
+                                    probe + math::Vec3(0.0f, m_HitHeight, 0.0f)),
                     nullptr, getCollisionMask());
                 if ((static_cast<u32>(h1) | (h2 ? 2u : 0u)) + static_cast<u32>(h3) > 1) {
                     m_AirTime += m_Owner->m_Clock->m_Frames;
@@ -2478,8 +2472,8 @@ after_follow_move:
                 CollisionResult res;
                 if (g_CollisionScene->checkSegment(
                         &res,
-                        CollisionSegment(m_Position + math::Vec3(0.0f, 0.5f, 0.0f),
-                                         m_Position + math::Vec3(0.0f, 1.0f, 0.0f) * rayY),
+                        AssignedSegment(m_Position + math::Vec3(0.0f, 0.5f, 0.0f),
+                                        m_Position + math::Vec3(0.0f, 1.0f, 0.0f) * rayY),
                         nullptr, getCollisionMask())) {
                     m_AirTime += m_Owner->m_Clock->m_Frames;
                     return m_AirTime > 30.0f;
@@ -2597,23 +2591,21 @@ after_stuck:
             auto* state = m_StateManager->m_Current;
             s32 sid = state != nullptr ? state->m_Id : -1;
             bool moving = true;
-            if (sid == 10) {
-                f32 hspd = math::Vec3(m_Velocity.get_x(), 0.0f, m_Velocity.get_z()).Length();
+            if (sid == 2) {
+                m_MoveVoicePhase += (m_Owner->m_Clock->m_Frames * 16.666666f) / slowDiv;
+            } else if (sid == 3) {
+                m_MoveVoicePhase += (m_Owner->m_Clock->m_Frames * 16.666666f) / baseDiv;
+            } else if (sid == 10) {
+                f32 hspd = math::Vec3(m_MoveVec.get_x(), 0.0f, m_MoveVec.get_z()).Length();
                 if (hspd <= 0.05f) {
                     m_MoveVoicePhase += (m_Owner->m_Clock->m_Frames * 16.666666f) / baseDiv;
                     moving = false;
                 } else {
                     f32 minSpd = (player::g_Manager->find("mario") != nullptr) ? 0.25f : 0.0f;
-                    if (hspd <= minSpd) {
-                        m_MoveVoicePhase = (m_Owner->m_Clock->m_Frames * 16.666666f) / slowDiv + m_MoveVoicePhase;
-                    } else {
-                        m_MoveVoicePhase = (m_Owner->m_Clock->m_Frames * 16.666666f) / baseDiv + m_MoveVoicePhase;
-                    }
+                    m_MoveVoicePhase +=
+                        (m_Owner->m_Clock->m_Frames * 16.666666f) /
+                        ((hspd > minSpd) ? baseDiv : slowDiv);
                 }
-            } else if (sid == 3) {
-                m_MoveVoicePhase = (m_Owner->m_Clock->m_Frames * 16.666666f) / baseDiv + m_MoveVoicePhase;
-            } else if (sid == 2) {
-                m_MoveVoicePhase = (m_Owner->m_Clock->m_Frames * 16.666666f) / slowDiv + m_MoveVoicePhase;
             } else {
                 if (m_MoveVoice.isValid()) {
                     m_MoveVoicePhase += (m_Owner->m_Clock->m_Frames * 16.666666f) / baseDiv;
@@ -2644,9 +2636,9 @@ after_stuck:
             m_MoveVoice.Get<snd::Voice>()->SetVolume(volume, snd::Fade(0.0f));
         }
     };
-    if (m_PartyMemberType == 6) {
+    if (m_PartyMemberType == 5) {
         updateMoveSe("SE_CLDA_Move_lp", 300.0f, 500.0f, 1.0f);
-    } else if (m_PartyMemberType == 5) {
+    } else if (m_PartyMemberType == 6) {
         updateMoveSe("SE_VVA_Move_lp", 250.0f, 400.0f, 0.2f);
     } else if (m_MoveVoice.isValid()) {
         StopMoveVoice(this);
@@ -2676,21 +2668,21 @@ after_stuck:
     math::Vec3 highEnd(m_FollowDest.get_x(), m_Position.get_y() + 3.75f, m_FollowDest.get_z());
 
     const nn::util::Color4f* wallColor = &nn::util::Color4f::ConstantWhite;
-    if (!CheckMapSegment(CollisionSegment(m_Position + math::Vec3(0.0f, 1.0f, 0.0f),
-                                          m_FollowDest + math::Vec3(0.0f, 1.0f, 0.0f)),
+    if (!CheckMapSegment(AssignedSegment(m_Position + math::Vec3(0.0f, 1.0f, 0.0f),
+                                         m_FollowDest + math::Vec3(0.0f, 1.0f, 0.0f)),
                          &res)) {
         wallColor = &nn::util::Color4f::ConstantRed;
-        if (CheckMapSegment(CollisionSegment(m_Position + math::Vec3(0.0f, m_HitHeight, 0.0f),
-                                             m_FollowDest + math::Vec3(0.0f, m_HitHeight, 0.0f)),
+        if (CheckMapSegment(AssignedSegment(m_Position + math::Vec3(0.0f, m_HitHeight, 0.0f),
+                                            m_FollowDest + math::Vec3(0.0f, m_HitHeight, 0.0f)),
                             &res)) {
             wallColor = &nn::util::Color4f::ConstantWhite;
         }
     }
 
     bool lowHit = g_CollisionScene->checkSegment(
-        &res, CollisionSegment(lowStart, lowEnd), nullptr, getCollisionMask());
+        &res, AssignedSegment(lowStart, lowEnd), nullptr, getCollisionMask());
     bool highHit = g_CollisionScene->checkSegment(
-        &res, CollisionSegment(highStart, highEnd), nullptr, getCollisionMask());
+        &res, AssignedSegment(highStart, highEnd), nullptr, getCollisionMask());
 
     dbg::g_DrawManager->m_Style->m_Enabled = false;
     dbg::g_DrawManager->m_Style->m_Color = reinterpret_cast<const math::Vec4&>(*wallColor);
@@ -2761,11 +2753,8 @@ static inline void PushApart(Party* party, f32 range, f32 rate, chr::Chr* chr) {
 
     math::Vec3 dir = delta;
     if (distSq < 0.001f) {
-        f32 rad = nn::util::DegreeToRadian(chr->m_Dir);
-        f32 s = sinf(rad);
-        f32 c = cosf(rad);
-        math::Vec3 base(0.0f, 0.0f, -1.0f);
-        dir = math::Vec3(base.get_x() * c - base.get_z() * s, 0.0f, base.get_x() * s + base.get_z() * c);
+        dir = math::Vec3(0.0f, 0.0f, -1.0f);
+        math::RotateDir(dir, chr->m_Dir);
     } else {
         dir.set_y(0.0f);
         dir.Normalize();
@@ -2776,27 +2765,23 @@ static inline void PushApart(Party* party, f32 range, f32 rate, chr::Chr* chr) {
     if (!(chrVel.LengthSquared() < 0.001f)) {
         chrVel.Normalize();
         if (dir.Dot(chrVel) > 0.99f) {
-            f32 rad = nn::util::DegreeToRadian(30.0f);
-            f32 s = sinf(rad);
-            f32 c = cosf(rad);
-            f32 nx = c * dir.get_x() - s * dir.get_z();
-            f32 nz = s * dir.get_x() + c * dir.get_z();
-            dir.set_x(nx);
-            dir.set_z(nz);
+            math::RotateDir(dir, 30.0f);
         }
     }
 
     math::Vec3 offset = dir * (distRadius + 0.01f);
-    math::Vec3 d = chrPos + offset - party->m_Position;
     if (rate > 0.0f) {
+        math::Vec3 d = chrPos + offset - party->m_Position;
         party->m_Position.set_x(party->m_Position.get_x() + d.get_x() * (1.0f - rate));
         party->m_Position.set_z(party->m_Position.get_z() + d.get_z() * (1.0f - rate));
         math::Vec3 cd = party->m_Position - offset - chr->m_Position;
         chr->m_Position.set_x(chr->m_Position.get_x() + cd.get_x() * rate);
         chr->m_Position.set_z(chr->m_Position.get_z() + cd.get_z() * rate);
     } else {
-        party->m_Position.set_x(party->m_Position.get_x() + d.get_x());
-        party->m_Position.set_z(party->m_Position.get_z() + d.get_z());
+        math::Vec3 from = party->m_Position;
+        math::Vec3 d = chrPos + offset - from;
+        party->m_Position.set_x(from.get_x() + d.get_x());
+        party->m_Position.set_z(from.get_z() + d.get_z());
     }
 }
 
@@ -2807,14 +2792,143 @@ static inline std::list<npc::Npc*> ListNpcs(npc::Manager* manager) {
         bool active = chr.m_ExistState != chr::EXIST_STATE_REMOVED && chr.m_StateReady;
         if (active) {
             const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getDefaultParam());
-            npc::Npc* npc = static_cast<npc::Npc*>(&chr);
-            if (!type->isKindOf(npc::Npc::GetStaticType())) {
-                npc = nullptr;
-            }
-            list.push_back(npc);
+            list.push_back(type->isKindOf(npc::Npc::GetStaticType()) ? static_cast<npc::Npc*>(&chr) : nullptr);
         }
     }
     return list;
+}
+
+// The point of a box's surface nearest to `local` (in the box's space, `extent` its half size) and the
+// way out to it; false when `local` is farther than `radius`. Player::updateHit seems to have the same
+// code inlined with a radius of 0.
+static inline bool FindBoxSurface(const math::Vec3& local, f32 radius, const math::Vec3& extent,
+                                  math::Vec3* point, math::Vec3* outNormal) {
+    if (local.get_x() + radius < -extent.get_x() || extent.get_x() < local.get_x() - radius ||
+        local.get_z() + radius < -extent.get_z() || extent.get_z() < local.get_z() - radius ||
+        local.get_y() + radius < -extent.get_y() || extent.get_y() < local.get_y() - radius) {
+        return false;
+    }
+    math::Vec3 normal(0.0f, 0.0f, 0.0f);
+    bool near = true;
+    // FAKE: __builtin_expect_with_probability (docs/FAKES.md): the weight gives main's order of the blocks
+    // (the edges, then the inside, then the front and back).
+    if (__builtin_expect_with_probability(local.get_x() > -extent.get_x() && local.get_x() < extent.get_x() &&
+                                              local.get_y() > -extent.get_y() && local.get_y() < extent.get_y() &&
+                                              local.get_z() > -extent.get_z() && local.get_z() < extent.get_z(),
+                                          1, 0.7)) {
+        // Inside: out through the nearest side.
+        f32 dx = std::fmin(extent.get_x() - local.get_x(), extent.get_x() + local.get_x());
+        f32 dy = std::fmin(extent.get_y() - local.get_y(), extent.get_y() + local.get_y());
+        f32 dz = std::fmin(extent.get_z() - local.get_z(), extent.get_z() + local.get_z());
+        if (dx <= dy && dx <= dz) {
+            if (local.get_x() > 0.0f) {
+                point->set_x(extent.get_x());
+                normal = math::Vec3(1.0f, 0.0f, 0.0f);
+            } else {
+                point->set_x(-extent.get_x());
+                normal = math::Vec3(-1.0f, 0.0f, 0.0f);
+            }
+            point->set_y(local.get_y());
+            point->set_z(local.get_z());
+        } else if (dy <= dx && dy <= dz) {
+            if (local.get_y() > 0.0f) {
+                point->set_y(extent.get_y());
+                normal = math::Vec3(0.0f, 1.0f, 0.0f);
+            } else {
+                point->set_y(-extent.get_y());
+                normal = math::Vec3(0.0f, -1.0f, 0.0f);
+            }
+            point->set_x(local.get_x());
+            point->set_z(local.get_z());
+        } else {
+            if (local.get_z() > 0.0f) {
+                point->set_z(extent.get_z());
+                normal = math::Vec3(0.0f, 0.0f, 1.0f);
+            } else {
+                point->set_z(-extent.get_z());
+                normal = math::Vec3(0.0f, 0.0f, -1.0f);
+            }
+            point->set_x(local.get_x());
+            point->set_y(local.get_y());
+        }
+    } else if (local.get_y() >= -extent.get_y() && local.get_y() <= extent.get_y() &&
+               local.get_z() >= -extent.get_z() && local.get_z() <= extent.get_z()) {
+        if (local.get_x() >= 0.0f) {
+            *point = math::Vec3(extent.get_x(), local.get_y(), local.get_z());
+            normal = math::Vec3(1.0f, 0.0f, 0.0f);
+        } else {
+            *point = math::Vec3(-extent.get_x(), local.get_y(), local.get_z());
+            normal = math::Vec3(-1.0f, 0.0f, 0.0f);
+        }
+    } else if (local.get_x() >= -extent.get_x() && local.get_x() <= extent.get_x() &&
+               local.get_z() >= -extent.get_z() && local.get_z() <= extent.get_z()) {
+        if (local.get_y() >= 0.0f) {
+            *point = math::Vec3(local.get_x(), extent.get_y(), local.get_z());
+            normal = math::Vec3(0.0f, 1.0f, 0.0f);
+        } else {
+            *point = math::Vec3(local.get_x(), -extent.get_y(), local.get_z());
+            normal = math::Vec3(0.0f, -1.0f, 0.0f);
+        }
+    } else if (local.get_x() >= -extent.get_x() && local.get_x() <= extent.get_x() &&
+               local.get_y() >= -extent.get_y() && local.get_y() <= extent.get_y()) {
+        if (local.get_z() >= 0.0f) {
+            *point = math::Vec3(local.get_x(), local.get_y(), extent.get_z());
+            normal = math::Vec3(0.0f, 0.0f, 1.0f);
+        } else {
+            *point = math::Vec3(local.get_x(), local.get_y(), -extent.get_z());
+            normal = math::Vec3(0.0f, 0.0f, -1.0f);
+        }
+    } else {
+        // Beside an edge: the nearest one within the partner's radius.
+        near = false;
+        f32 ex = extent.get_x();
+        f32 ey = extent.get_y();
+        f32 ez = extent.get_z();
+        math::Vec3 size = extent + extent;
+        f32 radiusSq = radius * radius;
+        math::Vec3 leftTopFront(-ex, ey, ez);
+        math::Vec3 leftBottomFront(-ex, -ey, ez);
+        math::Vec3 rightTopBack(ex, ey, -ez);
+        math::Vec3 rightBottomFront(ex, -ey, ez);
+        math::Vec3 depth(0.0f, 0.0f, size.get_z());
+        math::Vec3 rightBottomBack(ex, -ey, -ez);
+        const BoxEdge edges[12] = {
+            {leftTopFront, math::Vec3(size.get_x(), 0.0f, 0.0f)},
+            {math::Vec3(-ex, ey, -ez), math::Vec3(size.get_x(), 0.0f, 0.0f)},
+            {leftBottomFront, math::Vec3(size.get_x(), 0.0f, 0.0f)},
+            {math::Vec3(-ex, -ey, -ez), math::Vec3(size.get_x(), 0.0f, 0.0f)},
+            {rightBottomFront, math::Vec3(0.0f, size.get_y(), 0.0f)},
+            {rightBottomBack, math::Vec3(0.0f, size.get_y(), 0.0f)},
+            {leftBottomFront, math::Vec3(0.0f, size.get_y(), 0.0f)},
+            {math::Vec3(-ex, -ey, -ez), math::Vec3(0.0f, size.get_y(), 0.0f)},
+            {rightTopBack, depth},
+            {math::Vec3(-ex, ey, -ez), depth},
+            {rightBottomBack, depth},
+            {math::Vec3(-ex, -ey, -ez), depth},
+        };
+        f32 best = std::numeric_limits<f32>::max();
+        for (u64 i = 0; i < 12; i++) {
+            // Main takes the corner, not the edge's direction, for the projection.
+            math::Vec3 toPos = local - edges[i].start;
+            f32 t = edges[i].start.Dot(toPos) / toPos.LengthSquared();
+            t = std::fmin(std::fmax(t, 0.0f), 1.0f);
+            math::Vec3 nearest = edges[i].start + edges[i].dir * t;
+            if (math::Vec3Static::DistanceSquared(nearest, local) < radiusSq) {
+                math::Vec3 out = local - nearest;
+                f32 distSq = math::Vec3Static::DistanceSquared(local, nearest);
+                if (distSq < best) {
+                    best = distSq;
+                    *point = nearest;
+                    normal = out;
+                    near = true;
+                }
+            }
+        }
+    }
+    if (near) {
+        *outNormal = normal;
+    }
+    return near;
 }
 
 // 0x710042a178
@@ -2829,7 +2943,7 @@ void Party::updateMove() {
     if (!m_NoFollowMove) {
         bool busy = IsCommandRunning(this);
         if ((player::g_Manager->find("mario")->m_Flags->action & 0xa00) == 0 && !busy && mario->canAct() &&
-            m_HitShape->enabled && m_HitShape->active) {
+            m_HitShape->isEnabled()) {
             resolve = true;
         }
     }
@@ -2842,13 +2956,13 @@ void Party::updateMove() {
             }
         }
         if ((mario->m_Flags->action & 0x9000) == 0) {
-            for (Party* party : party::g_Manager->getPartyList()) {
+            for (Party* party : GetPartyListCopy(party::g_Manager)) {
                 if (party != this && party->m_HitShape->isEnabled()) {
                     PushApart(this, 0.45f, m_StrongStopResolve ? 1.0f : 0.5f, party);
                 }
             }
         } else if (m_PartyMemberType <= 7) {
-            for (Party* party : party::g_Manager->getPartyList()) {
+            for (Party* party : GetPartyListCopy(party::g_Manager)) {
                 if (party != this) {
                     separateFrom(0.45f, 0.5f, party, false);
                 }
@@ -2862,8 +2976,8 @@ void Party::updateMove() {
         f32 bestDist = std::numeric_limits<f32>::max();
         bool found = false;
         math::Vec3 pos = m_Position;
-        math::Vec3 bestNormal(0.0f, 0.0f, 0.0f);
         math::Vec3 bestPos(0.0f, 0.0f, 0.0f);
+        math::Vec3 bestNormal(0.0f, 0.0f, 0.0f);
         for (const col::Manager::Entry& entry : col::g_Manager->m_Entries) {
             if (entry.m_Shape == nullptr || entry.m_Label != "Party" ||
                 entry.m_Shape->m_Type != col::BOUNDING_SHAPE_BOX) {
@@ -2873,126 +2987,17 @@ void Party::updateMove() {
             math::Mtx43 toLocal = math::Mtx43::Identity();
             toLocal = math::Mtx43::MakeTranspose(box.matrix);
             math::Vec3 center(0.0f, m_HitHeight * 0.5f, 0.0f);
-            math::Vec3 local = toLocal.TransformNormal(pos - box.GetCenter() + center);
-            f32 radius = m_HitWidth * 0.5f;
-            const math::Vec3& extent = box.extent;
-            if (local.get_x() + radius < -extent.get_x() || extent.get_x() < local.get_x() - radius ||
-                local.get_z() + radius < -extent.get_z() || extent.get_z() < local.get_z() - radius ||
-                local.get_y() + radius < -extent.get_y() || extent.get_y() < local.get_y() - radius) {
-                continue;
-            }
+            math::Vec3 local;
+            local = toLocal.TransformNormal(pos - box.GetCenter() + center);
             math::Vec3 point(0.0f, 0.0f, 0.0f);
             math::Vec3 normal(0.0f, 0.0f, 0.0f);
-            bool near = true;
-            if (local.get_x() > -extent.get_x() && local.get_x() < extent.get_x() &&
-                local.get_y() > -extent.get_y() && local.get_y() < extent.get_y() &&
-                local.get_z() > -extent.get_z() && local.get_z() < extent.get_z()) {
-                // Inside: out through the nearest side.
-                f32 dx = std::fmin(extent.get_x() - local.get_x(), extent.get_x() + local.get_x());
-                f32 dy = std::fmin(extent.get_y() - local.get_y(), extent.get_y() + local.get_y());
-                f32 dz = std::fmin(extent.get_z() - local.get_z(), extent.get_z() + local.get_z());
-                if (dx <= dy && dx <= dz) {
-                    if (local.get_x() > 0.0f) {
-                        point.set_x(extent.get_x());
-                        normal = math::Vec3(1.0f, 0.0f, 0.0f);
-                    } else {
-                        point.set_x(-extent.get_x());
-                        normal = math::Vec3(-1.0f, 0.0f, 0.0f);
-                    }
-                    point.set_y(local.get_y());
-                    point.set_z(local.get_z());
-                } else if (dy <= dx && dy <= dz) {
-                    if (local.get_y() > 0.0f) {
-                        point.set_y(extent.get_y());
-                        normal = math::Vec3(0.0f, 1.0f, 0.0f);
-                    } else {
-                        point.set_y(-extent.get_y());
-                        normal = math::Vec3(0.0f, -1.0f, 0.0f);
-                    }
-                    point.set_x(local.get_x());
-                    point.set_z(local.get_z());
-                } else {
-                    if (local.get_z() > 0.0f) {
-                        point.set_z(extent.get_z());
-                        normal = math::Vec3(0.0f, 0.0f, 1.0f);
-                    } else {
-                        point.set_z(-extent.get_z());
-                        normal = math::Vec3(0.0f, 0.0f, -1.0f);
-                    }
-                    point.set_x(local.get_x());
-                    point.set_y(local.get_y());
-                }
-            } else if (local.get_y() >= -extent.get_y() && local.get_y() <= extent.get_y() &&
-                       local.get_z() >= -extent.get_z() && local.get_z() <= extent.get_z()) {
-                if (local.get_x() >= 0.0f) {
-                    point = math::Vec3(extent.get_x(), local.get_y(), local.get_z());
-                    normal = math::Vec3(1.0f, 0.0f, 0.0f);
-                } else {
-                    point = math::Vec3(-extent.get_x(), local.get_y(), local.get_z());
-                    normal = math::Vec3(-1.0f, 0.0f, 0.0f);
-                }
-            } else if (local.get_x() >= -extent.get_x() && local.get_x() <= extent.get_x() &&
-                       local.get_z() >= -extent.get_z() && local.get_z() <= extent.get_z()) {
-                if (local.get_y() >= 0.0f) {
-                    point = math::Vec3(local.get_x(), extent.get_y(), local.get_z());
-                    normal = math::Vec3(0.0f, 1.0f, 0.0f);
-                } else {
-                    point = math::Vec3(local.get_x(), -extent.get_y(), local.get_z());
-                    normal = math::Vec3(0.0f, -1.0f, 0.0f);
-                }
-            } else if (local.get_x() >= -extent.get_x() && local.get_x() <= extent.get_x() &&
-                       local.get_y() >= -extent.get_y() && local.get_y() <= extent.get_y()) {
-                if (local.get_z() >= 0.0f) {
-                    point = math::Vec3(local.get_x(), local.get_y(), extent.get_z());
-                    normal = math::Vec3(0.0f, 0.0f, 1.0f);
-                } else {
-                    point = math::Vec3(local.get_x(), local.get_y(), -extent.get_z());
-                    normal = math::Vec3(0.0f, 0.0f, -1.0f);
-                }
-            } else {
-                // Beside an edge: the nearest one within the partner's radius.
-                near = false;
-                f32 ex = extent.get_x();
-                f32 ey = extent.get_y();
-                f32 ez = extent.get_z();
-                math::Vec3 size = extent + extent;
-                const BoxEdge edges[12] = {
-                    {math::Vec3(-ex, ey, ez), math::Vec3(size.get_x(), 0.0f, 0.0f)},
-                    {math::Vec3(-ex, ey, -ez), math::Vec3(size.get_x(), 0.0f, 0.0f)},
-                    {math::Vec3(-ex, -ey, ez), math::Vec3(size.get_x(), 0.0f, 0.0f)},
-                    {math::Vec3(-ex, -ey, -ez), math::Vec3(size.get_x(), 0.0f, 0.0f)},
-                    {math::Vec3(ex, -ey, ez), math::Vec3(0.0f, size.get_y(), 0.0f)},
-                    {math::Vec3(ex, -ey, -ez), math::Vec3(0.0f, size.get_y(), 0.0f)},
-                    {math::Vec3(-ex, -ey, ez), math::Vec3(0.0f, size.get_y(), 0.0f)},
-                    {math::Vec3(-ex, -ey, -ez), math::Vec3(0.0f, size.get_y(), 0.0f)},
-                    {math::Vec3(ex, ey, -ez), math::Vec3(0.0f, 0.0f, size.get_z())},
-                    {math::Vec3(-ex, ey, -ez), math::Vec3(0.0f, 0.0f, size.get_z())},
-                    {math::Vec3(ex, -ey, -ez), math::Vec3(0.0f, 0.0f, size.get_z())},
-                    {math::Vec3(-ex, -ey, -ez), math::Vec3(0.0f, 0.0f, size.get_z())},
-                };
-                f32 best = std::numeric_limits<f32>::max();
-                for (u64 i = 0; i < 12; i++) {
-                    // Main takes the corner, not the edge's direction, for the projection.
-                    math::Vec3 toPos = local - edges[i].start;
-                    f32 t = edges[i].start.Dot(toPos) / toPos.LengthSquared();
-                    t = std::fmin(std::fmax(t, 0.0f), 1.0f);
-                    math::Vec3 nearest = edges[i].start + edges[i].dir * t;
-                    if (math::Vec3Static::DistanceSquared(nearest, local) < radius * radius) {
-                        math::Vec3 out = local - nearest;
-                        f32 distSq = math::Vec3Static::DistanceSquared(local, nearest);
-                        if (distSq < best) {
-                            best = distSq;
-                            point = nearest;
-                            normal = out;
-                            near = true;
-                        }
-                    }
-                }
-            }
-            if (!near) {
+            f32 radius = m_HitWidth * 0.5f;
+            const math::Vec3& extent = box.extent;
+            if (!FindBoxSurface(local, radius, extent, &point, &normal)) {
                 continue;
             }
-            math::Vec3 worldPoint = box.matrix.Transform(point);
+            math::Vec3 worldPoint;
+            worldPoint = box.matrix.Transform(point);
             f32 dist = math::Vec3Static::DistanceSquared(pos, worldPoint);
             if (dist < bestDist) {
                 bestDist = dist;
@@ -3019,13 +3024,13 @@ void Party::updateMove() {
     // The wind reaches past the "Lct_EF" bone.
     f32 windDist = 6.5f;
     base::Model* model = m_ModelLoads.m_Model.operator->();
-    gfx::lct::Manager* locators = model->m_Objs[model->m_CurrentObj]->obj->m_Locators.get();
+    gfx::lct::Manager* locators = model->m_Objs.data()[model->m_CurrentObj]->obj->m_Locators.get();
     s32 boneIdx = gfx::lct::FindBoneIndex(locators->m_Skeleton, "Lct_EF");
     if (boneIdx >= 0) {
         math::Vec3 bonePos(locators->m_Skeleton->GetWorldMtxArray()[boneIdx]._m.val[3]);
         // The partner's height stays in the difference, as in main.
-        math::Vec3 diff(bonePos.get_x() - m_Position.get_x(), m_Position.get_y(),
-                        bonePos.get_z() - m_Position.get_z());
+        math::Vec3 pos = m_Position;
+        math::Vec3 diff(bonePos.get_x() - pos.get_x(), pos.get_y(), bonePos.get_z() - pos.get_z());
         windDist = math::Vec3Static::Distance(diff, math::Vec3(0.0f, 0.0f, 0.0f)) * 0.9f + 6.5f;
     }
     collision::hit::ShapeObj* windHit =

@@ -270,7 +270,7 @@ public:
         u32 m_Flags;
         u8 pad_2044[0x2048 - 0x2044];
         // The scripts the stage runs (STAGE_EVENT_MAX of them).
-        as::ContextHandle m_Events[STAGE_EVENT_MAX];
+        as::ContextHandle m_Events[STAGE_EVENT_MAX] = {as::ContextHandle(nullptr), as::ContextHandle(nullptr), as::ContextHandle(nullptr), as::ContextHandle(nullptr), as::ContextHandle(nullptr), as::ContextHandle(nullptr), as::ContextHandle(nullptr), as::ContextHandle(nullptr), as::ContextHandle(nullptr), as::ContextHandle(nullptr), as::ContextHandle(nullptr)};
         const StageAttackData* m_AttackData;
         // The weapons of the falling objects.
         const StageFallData* m_FallData;
@@ -285,7 +285,7 @@ public:
         // The kind nozzleWorkCheck was last called with.
         u32 m_NozzleWorkKind;
         // The scripts turning the nozzles.
-        as::ContextHandle m_NozzleTurnEvent[STAGE_NOZZLE_MAX];
+        as::ContextHandle m_NozzleTurnEvent[STAGE_NOZZLE_MAX] = {as::ContextHandle(nullptr), as::ContextHandle(nullptr), as::ContextHandle(nullptr)};
         // Set once an attack turned the nozzles (StageWork::aftereffect).
         bool m_NozzleTurnStarted;  // 0x26e0
         // Set once nozzleWorkCheck started the nozzles' work event.
@@ -296,15 +296,15 @@ public:
         s32 m_FogType;
         u8 pad_26ec[0x26f0 - 0x26ec];
         // The script of the fog.
-        as::ContextHandle m_FogEvent;
+        as::ContextHandle m_FogEvent{nullptr};
         s32 m_FogTurnCountP;
         s32 m_FogTurnCountE;
         // The script closing the wall.
-        as::ContextHandle m_CloseWallEvent;
+        as::ContextHandle m_CloseWallEvent{nullptr};
         // The script of the falling frame.
-        as::ContextHandle m_FallFrameEvent;
+        as::ContextHandle m_FallFrameEvent{nullptr};
         // The script of the falling objects.
-        as::ContextHandle m_ObjectFallEvent;
+        as::ContextHandle m_ObjectFallEvent{nullptr};
         // Set while an enemy that can still move holds the wait natives of the falling objects
         // (_object_fall_wait), the map objects' shake (_set_mobj_shake_wait), the fog
         // (_fog_work_wait) and the nozzles (_nozzle_work_wait, _nozzle_turn_wait).
@@ -314,7 +314,7 @@ public:
         bool m_NozzleWaitsEnemy;      // 0x275b
         u8 pad_275c[0x2760 - 0x275c];
         // The script moving the speakers' cones (StageWork::init).
-        as::ContextHandle m_SpeakerEvent;
+        as::ContextHandle m_SpeakerEvent{nullptr};
     };
 };
 

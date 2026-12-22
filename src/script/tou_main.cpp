@@ -421,14 +421,14 @@ static const s32 RANKING_LIST_SIZE = 32;
 static inline void MoveEntry(s32* list, s32 from, s32 to) {
     if (from < to) {
         s32 entry = list[from];
-        for (s32 i = from; i < to; i++) {
-            list[i] = list[i + 1];
+        for (; from < to; from++) {
+            list[from] = list[from + 1];
         }
         list[to] = entry;
     } else if (from > to) {
         s32 entry = list[from];
-        for (s32 i = from; i > to; i--) {
-            list[i] = list[i - 1];
+        for (; from > to; from--) {
+            list[from] = list[from - 1];
         }
         list[to] = entry;
     }
@@ -437,13 +437,12 @@ static inline void MoveEntry(s32* list, s32 from, s32 to) {
 // The first entry with one of `flags`, or `count`.
 static inline s32 FindEntry(const s32* list, s32 count, u32 flags) {
     const FighterData* fighters = GetFighters();
-    s32 i;
-    for (i = 0; i < count; i++) {
+    for (s32 i = 0; i < count; i++) {
         if (fighters[tou_main::g_Ranking.fighters[list[i]].id].flags & flags) {
-            break;
+            return i;
         }
     }
-    return i;
+    return count;
 }
 
 // Puts the entry with `flags` at `to`.
@@ -454,30 +453,11 @@ static inline void PlaceEntry(s32* list, s32 count, u32 flags, s32 to) {
     }
 }
 
-// Sorts a list by score, the major league above the minor one, the champion on top.
-// FAKE: always_inline (docs/FAKES.md); main expands the sort at both uses in UpdateRanking.
-__attribute__((always_inline)) static inline void SortEntries(s32* list, s32 count) {
-    for (s32 i = 0; i < count - 1; i++) {
-        for (s32 j = i + 1; j < count; j++) {
-            if (tou_main::g_Ranking.fighters[list[i]].score < tou_main::g_Ranking.fighters[list[j]].score) {
-                s32 entry = list[i];
-                list[i] = list[j];
-                list[j] = entry;
-            }
-        }
+// Puts the entry with `flags` at `to`, if the list is that long.
+static inline void PlaceEntryAt(s32* list, s32 count, u32 flags, s32 to) {
+    if (to < count) {
+        PlaceEntry(list, count, flags, to);
     }
-    const FighterData* fighters = GetFighters();
-    for (s32 i = 0; i < count - 1; i++) {
-        for (s32 j = i + 1; j < count; j++) {
-            if ((fighters[tou_main::g_Ranking.fighters[list[j]].id].flags & 0x5) &&
-                (fighters[tou_main::g_Ranking.fighters[list[i]].id].flags & 0x2)) {
-                s32 entry = list[i];
-                list[i] = list[j];
-                list[j] = entry;
-            }
-        }
-    }
-    PlaceEntry(list, count, 0x4, 0);
 }
 
 // 0x7100a37c60
@@ -487,6 +467,7 @@ void tou_main::UpdateRanking() {
     s32 inactive[RANKING_LIST_SIZE];
     s32 winners[RANKING_LIST_SIZE];
     s32 excluded[RANKING_LIST_SIZE];
+    s32 n;
     s32 i = 0;
     s32 exhibitionNum = 0;
     s32 otherNum = 0;
@@ -509,39 +490,73 @@ void tou_main::UpdateRanking() {
         }
     }
 
-    bool hasOthers = false;
+    // Both lists are sorted by score, the major league above the minor one, the champion on top. The
+    // sort is written out twice: as a function its second `num - 1 > 0` test is merged with the first.
     if (otherNum > 0) {
-        SortEntries(others, otherNum);
-        if (otherNum >= 2) {
-            PlaceEntry(others, otherNum, 0x1000, 1);
-        }
-        if (otherNum >= 11) {
-            PlaceEntry(others, otherNum, 0x800, 10);
-        }
-        if (otherNum >= 19) {
-            PlaceEntry(others, otherNum, 0x200, 18);
-        }
-        if (otherNum >= 20) {
-            PlaceEntry(others, otherNum, 0x400, 19);
-        }
-        if (otherNum >= 15) {
-            PlaceEntry(others, otherNum, 0x100, 14);
-        }
-        // The loser of the last match goes to the bottom.
-        if (pouch::g_Switch->getGswf("GSWF_TOU_MATCH_RESULT_OK")) {
-            for (s32 i = 0; i < otherNum; i++) {
-                if (others[i] == pouch::g_Switch->getGsw("GSW_TOU_WINLOSE_FIGHTER")) {
-                    MoveEntry(others, i, otherNum - 1);
-                    break;
+        for (s32 i = 0; i < otherNum - 1; i++) {
+            for (s32 j = i + 1; j < otherNum; j++) {
+                if (g_Ranking.fighters[others[i]].score < g_Ranking.fighters[others[j]].score) {
+                    s32 entry = others[i];
+                    others[i] = others[j];
+                    others[j] = entry;
                 }
             }
         }
-        hasOthers = true;
+        const FighterData* fighters = GetFighters();
+        for (s32 i = 0; i < otherNum - 1; i++) {
+            for (s32 j = i + 1; j < otherNum; j++) {
+                s32 upper = others[i];
+                s32 lower = others[j];
+                if ((fighters[g_Ranking.fighters[lower].id].flags & 0x5) &&
+                    (fighters[g_Ranking.fighters[upper].id].flags & 0x2)) {
+                    others[i] = lower;
+                    others[j] = upper;
+                }
+            }
+        }
+        PlaceEntry(others, otherNum, 0x4, 0);
+        PlaceEntryAt(others, otherNum, 0x1000, 1);
+        PlaceEntryAt(others, otherNum, 0x800, 10);
+        PlaceEntryAt(others, otherNum, 0x200, 18);
+        PlaceEntryAt(others, otherNum, 0x400, 19);
+        PlaceEntryAt(others, otherNum, 0x100, 14);
+        // The loser of the last match goes to the bottom.
+        if (pouch::g_Switch->getGswf("GSWF_TOU_MATCH_RESULT_OK")) {
+            s32 loser = 0;
+            for (; loser < otherNum; loser++) {
+                if (others[loser] == pouch::g_Switch->getGsw("GSW_TOU_WINLOSE_FIGHTER")) {
+                    break;
+                }
+            }
+            if (loser < otherNum) {
+                MoveEntry(others, loser, otherNum - 1);
+            }
+        }
     }
 
-    bool hasWinners = false;
     if (winnerNum > 0) {
-        SortEntries(winners, winnerNum);
+        for (s32 i = 0; i < winnerNum - 1; i++) {
+            for (s32 j = i + 1; j < winnerNum; j++) {
+                if (g_Ranking.fighters[winners[i]].score < g_Ranking.fighters[winners[j]].score) {
+                    s32 entry = winners[i];
+                    winners[i] = winners[j];
+                    winners[j] = entry;
+                }
+            }
+        }
+        const FighterData* fighters = GetFighters();
+        for (s32 i = 0; i < winnerNum - 1; i++) {
+            for (s32 j = i + 1; j < winnerNum; j++) {
+                s32 upper = winners[i];
+                s32 lower = winners[j];
+                if ((fighters[g_Ranking.fighters[lower].id].flags & 0x5) &&
+                    (fighters[g_Ranking.fighters[upper].id].flags & 0x2)) {
+                    winners[i] = lower;
+                    winners[j] = upper;
+                }
+            }
+        }
+        PlaceEntry(winners, winnerNum, 0x4, 0);
         // The gatekeeper of the major league goes right above the minor league.
         s32 gate = FindEntry(winners, winnerNum, 0x800);
         if (gate < winnerNum) {
@@ -559,29 +574,30 @@ void tou_main::UpdateRanking() {
                 }
             }
         }
-        hasWinners = true;
     }
 
-    Fighter* sorted = static_cast<Fighter*>(mem::g_Manager->Alloc(g_Ranking.count * sizeof(Fighter), 0x10, 0));
-    s32 n = 0;
-    for (s32 i = 0; i < exhibitionNum; i++) {
-        sorted[n++] = g_Ranking.fighters[exhibition[i]];
+    size_t size = g_Ranking.count * sizeof(Fighter);
+    Fighter* sorted = static_cast<Fighter*>(mem::g_Manager->Alloc(size, 0x10, 0));
+    n = 0;
+    for (i = 0; i < exhibitionNum; i++) {
+        sorted[n] = g_Ranking.fighters[exhibition[i]];
+        n++;
     }
-    if (hasOthers) {
-        for (s32 i = 0; i < otherNum; i++) {
-            sorted[n++] = g_Ranking.fighters[others[i]];
-        }
+    for (i = 0; i < otherNum; i++) {
+        sorted[n] = g_Ranking.fighters[others[i]];
+        n++;
     }
-    for (s32 i = 0; i < inactiveNum; i++) {
-        sorted[n++] = g_Ranking.fighters[inactive[i]];
+    for (i = 0; i < inactiveNum; i++) {
+        sorted[n] = g_Ranking.fighters[inactive[i]];
+        n++;
     }
-    if (hasWinners) {
-        for (s32 i = 0; i < winnerNum; i++) {
-            sorted[n++] = g_Ranking.fighters[winners[i]];
-        }
+    for (i = 0; i < winnerNum; i++) {
+        sorted[n] = g_Ranking.fighters[winners[i]];
+        n++;
     }
-    for (s32 i = 0; i < excludedNum; i++) {
-        sorted[n++] = g_Ranking.fighters[excluded[i]];
+    for (i = 0; i < excludedNum; i++) {
+        sorted[n] = g_Ranking.fighters[excluded[i]];
+        n++;
     }
     memcpy(g_Ranking.fighters, sorted, g_Ranking.count * sizeof(Fighter));
     mem::g_Manager->Free(sorted);

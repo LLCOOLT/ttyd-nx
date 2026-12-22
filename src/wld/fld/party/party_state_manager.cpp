@@ -4,6 +4,8 @@
 
 #include <cmath>
 
+#include "fake.h"
+#include "math/angle.h"
 #include "nn/util/util_MathEst.h"
 #include "nn/util/util_Vector.h"
 #include "script/game.h"
@@ -45,186 +47,207 @@ PartyStateManager::PartyStateManager(Party* party) : StateManager(party, STATE_N
 
 PartyStateManager::~PartyStateManager() {}
 
-// 0x7100577390
+// The collision kinds of the rays checkStep casts.
+static const u64 STEP_COLLISION_MASK = 0x0213b6e080318b0dULL;
+
+// Whether a ray from `from` to `to` hits the field; `res` gets the hit.
+static inline bool CheckStepRay(CollisionResult& res, const math::Vec3& from, const math::Vec3& to) {
+    CollisionSegment seg;
+    seg.m_End = to;
+    seg.m_Start = from;
+    return g_CollisionScene->checkSegment(&res, seg, nullptr, STEP_COLLISION_MASK);
+}
+
+// The same without the hit.
+static inline bool CheckStepRay(const math::Vec3& from, const math::Vec3& to) {
+    CollisionSegment seg;
+    seg.m_Start = from;
+    seg.m_End = to;
+    CollisionResult res;
+    return g_CollisionScene->checkSegment(&res, seg, nullptr, STEP_COLLISION_MASK);
+}
+
+// Whether the floor is missing at `pos` and `side` beside it.
+static inline bool IsCliff(const math::Vec3& pos, const math::Vec3& side) {
+    math::Vec3 top = pos + math::Vec3(0.0f, 1.2f, 0.0f);
+    math::Vec3 bottom = pos + math::Vec3(0.0f, -5.0f, 0.0f);
+    math::Vec3 sideTop = side + top;
+    math::Vec3 sideBottom = side + bottom;
+    bool center = CheckStepRay(top, bottom);
+    bool beside = CheckStepRay(sideTop, sideBottom);
+    return !center && !beside;
+}
+
+// The same with the end worked out first, as main does for the ray overhead.
+static inline bool CheckStepRayTo(const math::Vec3& to, const math::Vec3& from) { return CheckStepRay(from, to); }
+
+// Whether a wall stands before `from` in the direction `dir`, `width` away.
+static inline bool IsWall(const math::Vec3& from, const math::Vec3& dir, f32 width) {
+    return CheckStepRay(from, from + dir * (width * 0.75f));
+}
+
+// The partner's direction as a vector.
+static inline math::Vec3 GetDirVec(f32 dir) {
+    math::Vec3 vec(0.0f, 0.0f, -1.0f);
+    math::RotateDir(vec, dir);
+    return vec;
+}
+
+// 0x71005775c0
 void Party::checkStep() {
     if (m_FloatState != nullptr && m_FloatState->floating) {
         return;
     }
     m_LostTime = 0.0f;
     f32 rate = player::GetMario()->isMoonGravity() ? 0.3f : 1.0f;
-    const u64 mask = 0x0213b6e080318b0dULL;
-    CollisionResult res;
     if (m_StepJump) {
-        f32 rad = m_Dir * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
-        math::Vec3 dir(std::sin(rad), 0.0f, -std::cos(rad));
-        bool nearMario = false;
-        f32 stepDist = 0.0f;
-        while (stepDist < 10.0f) {
-            math::Vec3 base = m_Position + dir * stepDist;
-            stepDist += 1.0f;
-            res = CollisionResult();
-            if (!g_CollisionScene->checkSegment(
-                    &res,
-                    CollisionSegment(base + math::Vec3(0.0f, 0.5f, 0.0f), base + math::Vec3(0.0f, -5.0f, 0.0f)),
-                    nullptr, mask)) {
-                if (stepDist > 1.0f) {
-                    math::Vec3 start = m_Position + math::Vec3(0.0f, 1.8f, 0.0f);
-                    res = CollisionResult();
-                    if (!g_CollisionScene->checkSegment(
-                            &res, CollisionSegment(start, start + dir * (m_HitWidth * 0.75f)), nullptr, mask)) {
-                        m_StepJumpUp = true;
-                        return;
-                    }
-                    goto after_mario;
-                }
-                player::Player* mario = player::g_Manager->find("mario");
-                if (mario != nullptr) {
-                    f32 d = math::Vec3(m_Position.get_x() - mario->m_Position.get_x(), 0.0f,
-                                       m_Position.get_z() - mario->m_Position.get_z())
-                                .Length();
-                    if (d < 4.0f) {
-                        m_BaseSpeed = rate * 0.3f;
-                        nearMario = true;
-                        goto after_mario_set;
-                    }
-                }
-                goto after_mario;
+        math::Vec3 dir = GetDirVec(m_Dir);
+        math::Vec3 pos = m_Position;
+        bool atEdge = false;
+        f32 distance = 0.0f;
+        // The first gap in the floor ahead, up to ten units away.
+        while (distance < 10.0f) {
+            pos._v = vaddq_f32(dir._v, pos._v);
+            distance += 1.0f;
+            if (CheckStepRay(pos + math::Vec3(0.0f, 0.5f, 0.0f), pos + math::Vec3(0.0f, -5.0f, 0.0f))) {
+                continue;
             }
-        }
-        goto after_mario_set;
-    after_mario:
-        m_BaseSpeed = rate * 0.45f;
-    after_mario_set:
-        {
-            math::Vec3 start = m_Position + math::Vec3(0.0f, 1.2f, 0.0f);
-            res = CollisionResult();
-            if (g_CollisionScene->checkSegment(
-                    &res, CollisionSegment(start, start + dir * (m_HitWidth * 0.75f)), nullptr, mask) &&
-                res.m_Hit.m_Normal.get_y() < 0.8f) {
-                f32 dist0 = res.m_Distance;
-                res = CollisionResult();
-                if (g_CollisionScene->checkSegment(
-                        &res, CollisionSegment(start, start + dir * (m_HitWidth * 0.75f)), nullptr, mask) &&
-                    res.m_Hit.m_Normal.get_y() < 0.8f && std::fabs(dist0 - res.m_Distance) > 0.2f) {
-                    m_StepJump = false;
-                    m_StepJumpUp = false;
+            if (distance <= 1.0f) {
+                player::Player* mario = player::GetMario();
+                if (mario != nullptr && math::Vec3Static::XZ_Distance(m_Position, mario->m_Position) < 4.0f) {
+                    atEdge = true;
+                    m_BaseSpeed = rate * 0.3f;
+                } else {
+                    atEdge = true;
+                    m_BaseSpeed = rate * 0.45f;
+                }
+            } else {
+                math::Vec3 start;
+                start = m_Position;
+                if (!IsWall(start + math::Vec3(0.0f, 1.8f, 0.0f), dir, m_HitWidth)) {
+                    m_StepJumpUp = true;
                     return;
                 }
-            }
-        }
-        if (!nearMario) {
-            math::Vec3 start = m_Position + math::Vec3(0.0f, 1.8f, 0.0f);
-            res = CollisionResult();
-            if (g_CollisionScene->checkSegment(
-                    &res, CollisionSegment(start, start + dir * (m_HitWidth * 0.75f)), nullptr, mask)) {
                 m_BaseSpeed = rate * 0.45f;
-                math::Vec3 high = m_Position + math::Vec3(0.0f, 3.5f, 0.0f);
-                res = CollisionResult();
-                if (g_CollisionScene->checkSegment(
-                        &res, CollisionSegment(high, high + dir * (m_HitWidth * 0.75f)), nullptr, mask)) {
+            }
+            break;
+        }
+        // A steep wall right ahead that is not flat stops the jump.
+        pos = m_Position;
+        {
+            math::Vec3 start = pos + math::Vec3(0.0f, 1.2f, 0.0f);
+            math::Vec3 from;
+            from = start;
+            bool steep;
+            f32 firstDistance;
+            {
+                CollisionResult res;
+                // FAKE: __builtin_expect_with_probability (docs/FAKES.md): just above 1/2, for main's spills.
+                steep = __builtin_expect_with_probability(
+                            CheckStepRay(res, start, start + dir * (m_HitWidth * 0.75f)), 1, 0.6) &&
+                        res.m_Hit.m_Normal.get_y() < 0.8f;
+                firstDistance = res.m_Distance;
+            }
+            if (steep) {
+                CollisionResult res;
+                math::Vec3 to;
+                pos = from;
+                to = start + dir * (m_HitWidth * 0.75f);
+                steep = CheckStepRay(res, pos, to);
+                if (steep) {
+                    math::Vec3 normal = res.m_Hit.m_Normal;
+                    FAKE_USE_FP_VOLATILE(normal._v);  // FAKE: main loads the whole vector (docs/FAKES.md)
+                    steep = normal.get_y() < 0.8f && std::fabs(firstDistance - res.m_Distance) > 0.2f;
+                }
+            }
+            if (steep) {
+                m_StepJump = false;
+                m_StepJumpUp = false;
+                return;
+            }
+        }
+        if (!atEdge) {
+            pos = m_Position;
+            if (IsWall(pos + math::Vec3(0.0f, 1.8f, 0.0f), dir, m_HitWidth)) {
+                f32 speed = rate * 0.45f;
+                math::Vec3 high = pos + math::Vec3(0.0f, 3.5f, 0.0f);
+                math::Vec3 to;
+                pos = high;
+                to = high + dir * (m_HitWidth * 0.75f);
+                m_BaseSpeed = speed;
+                if (CheckStepRay(pos, to)) {
                     m_StepJump = false;
                     m_StepJumpUp = false;
                     return;
                 }
             }
         }
-        res = CollisionResult();
-        if (g_CollisionScene->checkSegment(&res,
-                                           CollisionSegment(m_Position + math::Vec3(0.0f, 4.0f, 0.0f),
-                                                            m_Position + math::Vec3(0.0f, 0.1f, 0.0f)),
-                                           nullptr, mask)) {
+        // Something overhead.
+        if (CheckStepRayTo(m_Position + math::Vec3(0.0f, 4.0f, 0.0f), m_Position + math::Vec3(0.0f, 0.1f, 0.0f))) {
             m_StepJump = false;
             m_StepJumpUp = false;
             return;
         }
+        m_MoveSpeed = m_BaseSpeed;
         m_StepJump = false;
         m_StepJumpUp = false;
-        m_MoveSpeed = m_BaseSpeed;
         changeState(STATE_JUMP);
-        if (!m_StepCheckRecursive) {
-            m_StepCount = 0;
-        }
-        m_StepCheckRecursive = false;
-        return;
     } else {
-        f32 moved = math::Vec3(m_MoveVec.get_z(), 0.0f, m_MoveVec.get_x()).Length();
-        if (moved > 0.0f) {
-            f32 rad = m_Dir * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
-            math::Vec3 dir(std::sin(rad), 0.0f, -std::cos(rad));
+        if (m_MoveVec.XZ_Length() > 0.0f) {
+            math::Vec3 dir = GetDirVec(m_Dir);
             dir.Normalize();
-            math::Vec3 ahead = m_Position + dir * 0.5f;
-            math::Vec3 step = dir * 0.1f;
-            res = CollisionResult();
-            bool hit0 = g_CollisionScene->checkSegment(
-                &res, CollisionSegment(ahead + math::Vec3(0.0f, 1.2f, 0.0f), ahead + math::Vec3(0.0f, -5.0f, 0.0f)),
-                nullptr, mask);
-            res = CollisionResult();
-            bool hit1 = g_CollisionScene->checkSegment(
-                &res,
-                CollisionSegment(ahead + math::Vec3(0.0f, 1.2f, 0.0f) + step,
-                                 ahead + math::Vec3(0.0f, -5.0f, 0.0f) + step),
-                nullptr, mask);
-            if (!hit0 && !hit1) {
-                m_StepJump = true;
-                checkStep();
-                return;
+            math::Vec3 ahead = dir * 0.5f;
+            math::Vec3 side = dir * 0.1f;
+            math::Vec3 pos = m_Position;
+            bool cliff = false;
+            for (s32 i = 0; i < 2; i++) {
+                pos += ahead;
+                if (IsCliff(pos, side)) {
+                    cliff = true;
+                    break;
+                }
             }
-            math::Vec3 ahead2 = m_Position + step;
-            res = CollisionResult();
-            bool hit2 = g_CollisionScene->checkSegment(
-                &res, CollisionSegment(ahead2 + math::Vec3(0.0f, 1.2f, 0.0f), ahead2 + math::Vec3(0.0f, -5.0f, 0.0f)),
-                nullptr, mask);
-            res = CollisionResult();
-            bool hit3 = g_CollisionScene->checkSegment(
-                &res,
-                CollisionSegment(ahead2 + math::Vec3(0.0f, 1.2f, 0.0f) + dir * 0.5f,
-                                 ahead2 + math::Vec3(0.0f, -5.0f, 0.0f) + dir * 0.5f),
-                nullptr, mask);
-            if (!hit2 && !hit3) {
+            if (cliff) {
                 m_StepJump = true;
                 checkStep();
                 return;
             }
         }
-    }
-    f32 rad = m_Dir * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
-    math::Vec3 dir(std::sin(rad), 0.0f, -std::cos(rad));
-    math::Vec3 start = m_Position + math::Vec3(0.0f, 1.8f, 0.0f);
-    res = CollisionResult();
-    bool c0 = g_CollisionScene->checkSegment(&res, CollisionSegment(start, start + dir * (m_HitWidth * 0.75f)), nullptr,
-                                             mask);
-    f32 radCam0 = wld::GetCamDir() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
-    math::Vec3 side0(std::sin(radCam0) * 0.5f, 0.0f, -std::cos(radCam0) * 0.5f);
-    res = CollisionResult();
-    bool c1 = g_CollisionScene->checkSegment(
-        &res, CollisionSegment(start + side0, start + side0 + dir * (m_HitWidth * 0.75f)), nullptr, mask);
-    f32 radCam1 = wld::GetCamDir() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
-    math::Vec3 side1(-std::sin(radCam1) * 0.5f, 0.0f, std::cos(radCam1) * 0.5f);
-    res = CollisionResult();
-    bool c2 = g_CollisionScene->checkSegment(
-        &res, CollisionSegment(start + side1, start + side1 + dir * (m_HitWidth * 0.75f)), nullptr, mask);
-    if (c0 || c1 || c2) {
-        player::Player* mario = player::g_Manager->find("mario");
-        f32 d = math::Vec3(mario->m_Position.get_x() - m_Position.get_x(), 0.0f,
-                           mario->m_Position.get_z() - m_Position.get_z())
-                    .Length();
-        if (d < 8.0f) {
-            m_LostTime = 8.0f;
-            return;
-        }
-        if (m_StepCount >= 3) {
-            m_StepCheckRecursive = true;
-            m_LostTime = 12.0f;
-            return;
-        }
-        f32 moved2 = math::Vec3(m_MoveVec.get_x(), 0.0f, m_MoveVec.get_z()).Length();
-        if (moved2 > 0.0f) {
-            m_StepCount++;
-            m_StepJump = true;
-            m_StepCheckRecursive = true;
-            m_BaseSpeed = rate * 0.45f;
-            checkStep();
-            return;
+        math::Vec3 dir = GetDirVec(m_Dir);
+        math::Vec3 pos = m_Position;
+        bool wall = IsWall(pos + math::Vec3(0.0f, 1.8f, 0.0f), dir, m_HitWidth);
+        math::Vec3 left(0.0f, 1.8f, -0.5f);
+        math::RotateDir(left, wld::GetCamDir());
+        math::Vec3 leftFrom;
+        math::Vec3 leftTo;
+        leftFrom = pos + left;
+        leftTo = pos + left + dir * (m_HitWidth * 0.75f);
+        bool leftWall = CheckStepRay(leftFrom, leftTo);
+        math::Vec3 right(0.0f, 1.8f, 0.5f);
+        math::RotateDir(right, wld::GetCamDir());
+        math::Vec3 rightFrom;
+        math::Vec3 rightTo;
+        rightFrom = pos + right;
+        rightTo = pos + right + dir * (m_HitWidth * 0.75f);
+        bool rightWall = CheckStepRay(rightFrom, rightTo);
+        if (wall || leftWall || rightWall) {
+            if (math::Vec3Static::XZ_Distance(player::GetMario()->m_Position, m_Position) < 8.0f) {
+                m_LostTime = 8.0f;
+                return;
+            }
+            if (m_StepCount >= 3) {
+                m_StepCheckRecursive = true;
+                m_LostTime = 12.0f;
+                return;
+            }
+            if (m_MoveVec.XZ_Length() > 0.0f) {
+                m_BaseSpeed = rate * 0.45f;
+                m_StepJump = true;
+                m_StepCheckRecursive = true;
+                m_StepCount++;
+                checkStep();
+                return;
+            }
         }
     }
     if (!m_StepCheckRecursive) {

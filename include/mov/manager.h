@@ -54,12 +54,15 @@ struct PlayParam {
     bool m_HasTarget = false;      // 0x00: there are rendering targets or a target work
     bool m_DisableAudio = false;   // 0x01
     bool m_ChromakeyMask = false;  // 0x02: mov::Prepare's chromakey_mask
-    u8 pad_3[0x5 - 0x3] = {};
-    bool m_Flag5 = false;          // 0x05: true from mov::Prepare and PrepareBackground
-    bool m_Loop = true;            // 0x06: true from playback
-    bool m_Background = false;     // 0x07: true from mov::PrepareBackground
-    bool m_Flag8 = false;          // 0x08: false from playback
-    u8 pad_9[0x10 - 0x9];
+    bool m_Loop = false;  // 0x03: Manager::exec restarts the movie once it has ended
+    u8 pad_4 = 0;
+    // 0x05: the movie waits; true from mov::Prepare and PrepareBackground, cleared by mov::Start
+    // and StartAndPause.
+    bool m_Held = false;
+    bool m_Flag6 = true;        // 0x06: true from playback (the shader's gamma option)
+    bool m_Background = false;  // 0x07: true from mov::PrepareBackground
+    bool m_Paused = false;      // 0x08: mov::StartAndPause sets it, Restart clears it
+    // Seven bytes of alignment padding: no member, the implicit copy (Movie::play) moves 9 bytes.
     std::vector<RenderingTarget> m_RenderingTargets;  // 0x10
     u64 m_Target = 0;                                 // 0x28
     std::string m_TargetTexture;                      // 0x30
@@ -128,20 +131,7 @@ public:
 
     fs::File* m_File = nullptr;  // 0x00: the movie file, open while it plays
     std::string m_Path;  // 0x08
-    // 0x20-0x28: the first members of the PlayParam the movie was played with.
-    bool m_HasTarget = false;      // 0x20
-    bool m_DisableAudio = false;   // 0x21
-    bool m_ChromakeyMask = false;  // 0x22
-    bool m_Loop = false;  // 0x23: Manager::exec restarts the movie once it has ended
-    u8 pad_24 = 0;
-    bool m_Held = false;  // 0x25: the movie waits; cleared by mov::Start and StartAndPause
-    bool m_Flag6 = true;  // 0x26: PlayParam::m_Loop
-    bool m_Background = false;  // 0x27
-    bool m_Paused = false;  // 0x28: mov::StartAndPause sets it, Restart clears it
-    u8 pad_29[0x30 - 0x29];
-    std::vector<RenderingTarget> m_RenderingTargets;  // 0x30
-    u64 m_Target = 0;                                 // 0x48: PlayParam::m_Target
-    std::string m_TargetTexture;                      // 0x50
+    PlayParam m_Param;   // 0x20: what the movie was played with
     std::unique_ptr<movie::Extractor> m_Extractor;    // 0x68
     std::unique_ptr<movie::Decoder> m_VideoDecoder;   // 0x70
     std::unique_ptr<movie::Decoder> m_AudioDecoder;   // 0x78
@@ -229,6 +219,10 @@ extern Manager* g_Manager;
 
 }  // namespace mov
 
+static_assert(sizeof(mov::PlayParam) == 0x48, "PlayParam layout");
+static_assert(offsetof(mov::PlayParam, m_RenderingTargets) == 0x10, "PlayParam layout");
+static_assert(offsetof(mov::Movie, m_Param) == 0x20, "Movie layout");
+static_assert(offsetof(mov::Movie, m_Extractor) == 0x68, "Movie layout");
 static_assert(offsetof(mov::Movie, m_SeHandle) == 0xb0, "Movie layout");
 static_assert(offsetof(mov::Movie, m_VideoEvents) == 0xc0, "Movie layout");
 static_assert(offsetof(mov::Movie, m_VideoDecoderEvent0) == 0xe0, "Movie layout");

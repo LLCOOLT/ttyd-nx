@@ -181,7 +181,7 @@ void View::setRotCamRad(const math::Vec3& eye, const math::Vec3& rotRad) {
     calcRotCam(false);
 }
 
-void View::calcTargetDeg() {
+void View::calcTargetDeg(bool ignored) {
     m_TargetRotRad._v = nn::util::neon::VectorSetLanes(nn::util::DegreeToRadian(m_TargetRotDeg.GetX()),
                                                        nn::util::DegreeToRadian(m_TargetRotDeg.GetY()),
                                                        nn::util::DegreeToRadian(m_TargetRotDeg.GetZ()));

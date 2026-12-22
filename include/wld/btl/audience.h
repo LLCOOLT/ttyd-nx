@@ -15,6 +15,7 @@
 #include "snd/handle_ptr.h"
 #include "types.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/btl/handle.h"
 #include "wld/res/res.h"
 
 namespace gfx {
@@ -219,7 +220,7 @@ struct AudienceMember {
     s32 m_ShellTurn;
     f32 m_Unk1B4;  // 0x1b4: float phase for m_Kind == 4
     f32 m_Unk1B8;  // 0x1b8: extra Y offset for m_Kind == 4 in dispAudience
-    as::ContextHandle m_SubEvent;  // 0x1c0
+    as::ContextHandle m_SubEvent{nullptr};  // 0x1c0
     // The phases a lit Bulky Bob-omb waits before it goes off (checkReactionPerPhase; GameCube
     // TTYD's statusTimer).
     s32 m_StatusTimer;  // 0x1d8
@@ -351,10 +352,12 @@ struct AudienceItem {
     // The unit the item lands on (-1 for none).
     s32 m_TargetUnit;  // 0x60
     s32 m_TargetPart;  // 0x64
-    // FIXME: the three handles' types are not traced (type 5 like AudienceMember::m_Model).
-    gfx::Handle<base::Model> m_Model;   // 0x68
-    gfx::Handle<base::Model> m_Shadow;  // 0x88
-    gfx::Handle<base::Model> m_Effect;  // 0xa8
+    // The thing thrown, by its kind (the types from the vtables BattleWork::init stores).
+    // FIXME: the names of the last two date from before the types were known, and work.cpp reads
+    // m_Effect as an item::ItemHandle.
+    item::ItemHandle m_Model;     // 0x68
+    mobj::MobjHandle m_Shadow;    // 0x88
+    unit::ModelHandle m_Effect;   // 0xa8
     // itemOn's `force` argument.
     bool m_Force;  // 0xc8
     u8 pad_c9[0xd0 - 0xc9];

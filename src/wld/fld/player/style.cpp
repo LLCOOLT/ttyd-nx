@@ -11,6 +11,9 @@ namespace wld {
 namespace fld {
 namespace player {
 
+// FAKE: see player.h.
+bool SwitchOff() { return false; }
+
 bool Player::isYoshiRide() const {
     return std::string_view(m_Style->m_Name) == "MarioYoshiRide";
 }

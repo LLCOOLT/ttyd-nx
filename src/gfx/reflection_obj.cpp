@@ -226,6 +226,13 @@ struct ReflectionShapeList {
     u8 pad_101c[0x1020 - 0x101c];
 
     bool isFull() const { return m_VolumeCount >= m_VolumeCapacity || m_ImageCount >= m_ImageCapacity; }
+
+    // The shapes added since the last call.
+    s32 takeShapeCount() {
+        s32 count = m_ShapeCount;
+        m_ShapeCount = 0;
+        return count;
+    }
 };
 static_assert(offsetof(ReflectionShapeList, m_Images) == 0x810, "");
 static_assert(offsetof(ReflectionShapeList, m_VolumeCount) == 0x1010, "");
@@ -2660,21 +2667,19 @@ ReflectionObj::ReflectionObj(Manager& manager)
 // Mirrors `point` in the plane through `planePoint` with the unit normal `normal`.
 static inline float32x4_t MirrorPoint(float32x4_t point, float32x4_t planePoint, float32x4_t normal) {
     using namespace nn::util::neon;
-    f32 distance = vget_lane_f32(VectorDot(vsubq_f32(point, planePoint), normal), 0);
-    return vsubq_f32(point, vmulq_n_f32(normal, distance + distance));
+    f32 distance = vget_lane_f32(VectorDot(normal, vsubq_f32(point, planePoint)), 0);
+    return vsubq_f32(point, vmulq_n_f32(normal, 2.0f * distance));
 }
 
 // Sets `camera`'s view to the scene camera's, mirrored in the plane through `planePoint` with the
 // unit normal `normal` (the real target and the plane depth).
-static inline void SetMirroredView(Camera* camera, const Camera* sceneCamera, float32x4_t planePoint,
+static inline void SetMirroredView(cam::View* view, float32x4_t eye, float32x4_t at, float32x4_t planePoint,
                                    float32x4_t normal) {
-    camera->copyTo(const_cast<Camera*>(sceneCamera));
-    float32x4_t eye = sceneCamera->m_View->m_Eye._v;
-    float32x4_t at = sceneCamera->m_View->m_At._v;
-    cam::View* view = camera->m_View;
-    view->m_Eye._v = MirrorPoint(eye, planePoint, normal);
-    view->m_At._v = MirrorPoint(at, planePoint, normal);
+    float32x4_t mirroredEye = MirrorPoint(eye, planePoint, normal);
+    float32x4_t mirroredAt = MirrorPoint(at, planePoint, normal);
+    view->m_At._v = mirroredAt;
     view->m_Up._v = nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f, 0.0f);
+    view->m_Eye._v = mirroredEye;
     view->calcLookAt(false);
 }
 
@@ -2683,8 +2688,6 @@ static inline void SetMirroredView(Camera* camera, const Camera* sceneCamera, fl
 // the lists of shapes the rays are tested against (the reflection-map shapes and the characters
 // drawn from their own images), which go into the constants of the scene's reflections
 // (m_SceneUniforms), the model reflections ([1]) and the coating pass ([2]).
-// TODO: not compared yet; main inlines the inverse of InvertVolume three times here and the
-// lists' default stores interleave (U).
 void ReflectionObj::calc() {
     ScreenSpaceObj::calc();
     nn::gfx::Device* device = &m_Manager->m_Device;
@@ -2694,6 +2697,7 @@ void ReflectionObj::calc() {
     const nn::gfx::TextureInfo* planeInfo = m_RealPlaneDepth->m_Info.get();
     s32 planeWidth = planeInfo->GetWidth();
     s32 planeHeight = planeInfo->GetHeight();
+    bool enablesAfterReflection = m_Manager->m_Renderer->m_EnablesAfterReflection;
     f32 planeScale = 1.0f;
     f32 planeMipOffset = 0.0f;
     for (s32 level = 1; level < m_RealTargetResolutionLevel; level++) {
@@ -2702,7 +2706,6 @@ void ReflectionObj::calc() {
         planeWidth /= 2;
         planeHeight /= 2;
     }
-    bool enablesAfterReflection = m_Manager->m_Renderer->m_EnablesAfterReflection;
     m_RealPlaneWidth = planeWidth;
     m_RealPlaneHeight = planeHeight;
     m_RealTargetConstants[0] = planeScale;
@@ -2717,30 +2720,44 @@ void ReflectionObj::calc() {
             up = nn::util::neon::VectorSet(0.0f, 0.0f, 1.0f, 0.0f);
         }
         cam::View* view = m_RealCamera->m_View;
-        view->m_At._v = m_FaceTargetAt._v;
+        view->m_At = static_cast<const nn::util::Vector3f&>(m_FaceTargetAt);
         view->m_Up._v = up;
-        view->m_Eye._v = m_FaceTargetEye._v;
+        view->m_Eye = static_cast<const nn::util::Vector3f&>(m_FaceTargetEye);
         view->calcLookAt(false);
-        f32 halfWidth = 0.5f * m_FaceTargetRenderSize._v[0];
-        f32 halfHeight = 0.5f * m_FaceTargetRenderSize._v[1];
-        m_RealCamera->m_Projection->setOrtho(0.0f - halfWidth, halfWidth + 0.0f, 0.0f - halfHeight, halfHeight + 0.0f,
-                                             0.1f, m_FaceTargetRenderSize._v[2]);
+        float32x4_t size = m_FaceTargetRenderSize._v;
+        f32 halfWidth = 0.5f * size[0];
+        f32 halfHeight = 0.5f * size[1];
+        f32 left = 0.0f - halfWidth;
+        f32 right = halfWidth + 0.0f;
+        f32 bottom = 0.0f - halfHeight;
+        f32 top = halfHeight + 0.0f;
+        cam::Projection* projection = m_RealCamera->m_Projection;
+        projection->m_OrthoLeft = left;
+        projection->m_OrthoRight = right;
+        projection->m_OrthoBottom = bottom;
+        projection->m_OrthoTop = top;
+        projection->m_Near = 0.1f;
+        projection->m_Far = size[2];
+        projection->setTypeToOrtho(false);
         m_RealCamera->calc();
     } else if (isRealTargetEnabled()) {
         // The real target: the scene camera mirrored in the plane, its shake and zoom mirrored in x.
+        float32x4_t eye = m_Camera->m_View->m_Eye._v;
+        float32x4_t at = m_Camera->m_View->m_At._v;
+        m_RealPlaneCamera->copyTo(m_Camera);
         float32x4_t normal = m_RealTargetNormal._v;
         f32 lengthSquared;
         normal = nn::util::neon::VectorNormalize(&lengthSquared, normal);
-        SetMirroredView(m_RealPlaneCamera, m_Camera, m_RealTargetPoint._v, normal);
+        SetMirroredView(m_RealPlaneCamera->m_View, eye, at, m_RealTargetPoint._v, normal);
         float32x4_t shake = m_Camera->m_Shake->m_Offset._v;
         m_RealPlaneCamera->m_Shake->m_Blurring = true;
         m_RealPlaneCamera->m_Shake->m_Offset._v = vsetq_lane_f32(-vgetq_lane_f32(shake, 0), shake, 0);
         float32x4_t zoom = m_Camera->m_Projection->m_ZoomResult._v;
         cam::Projection* projection = m_RealPlaneCamera->m_Projection;
-        projection->setZoom(-vgetq_lane_f32(zoom, 0), vgetq_lane_f32(zoom, 1), 1.0f / vgetq_lane_f32(zoom, 2), 1.0f,
+        float32x4_t mirrored = vsetq_lane_f32(-vgetq_lane_f32(zoom, 0), zoom, 0);
+        projection->m_ZoomResult._v = mirrored;
+        projection->setZoom(vgetq_lane_f32(mirrored, 0), vgetq_lane_f32(zoom, 1), 1.0f / vgetq_lane_f32(zoom, 2), 1.0f,
                             false);
-        projection->m_ZoomResult._v = vsetq_lane_f32(-vgetq_lane_f32(zoom, 0), zoom, 0);
-        // TODO: main copies the camera onto itself here (both arguments the real plane camera).
         m_RealPlaneCamera->copyTo(m_RealPlaneCamera);
         m_RealPlaneCamera->calc();
     }
@@ -2748,16 +2765,20 @@ void ReflectionObj::calc() {
         // The plane depth: the scene camera mirrored in the plane y = m_PlaneDepthYBase, its shake
         // and zoom mirrored in y.
         Camera* camera = m_PlaneDepthCamera;
+        float32x4_t eye = m_Camera->m_View->m_Eye._v;
+        float32x4_t at = m_Camera->m_View->m_At._v;
+        camera->copyTo(m_Camera);
         float32x4_t point = vsetq_lane_f32(m_PlaneDepthYBase, vdupq_n_f32(0.0f), 1);
-        SetMirroredView(camera, m_Camera, point, nn::util::Vector3f::ConstantUnitY._v);
+        SetMirroredView(camera->m_View, eye, at, point, nn::util::Vector3f::ConstantUnitY._v);
         float32x4_t shake = m_Camera->m_Shake->m_Offset._v;
         camera->m_Shake->m_Blurring = true;
         camera->m_Shake->m_Offset._v = vsetq_lane_f32(-vgetq_lane_f32(shake, 1), shake, 1);
         float32x4_t zoom = m_Camera->m_Projection->m_ZoomResult._v;
         cam::Projection* projection = camera->m_Projection;
-        projection->setZoom(vgetq_lane_f32(zoom, 0), -vgetq_lane_f32(zoom, 1), 1.0f / vgetq_lane_f32(zoom, 2), 1.0f,
+        float32x4_t mirrored = vsetq_lane_f32(-vgetq_lane_f32(zoom, 1), zoom, 1);
+        projection->m_ZoomResult._v = mirrored;
+        projection->setZoom(vgetq_lane_f32(zoom, 0), vgetq_lane_f32(mirrored, 1), 1.0f / vgetq_lane_f32(zoom, 2), 1.0f,
                             false);
-        projection->m_ZoomResult._v = vsetq_lane_f32(-vgetq_lane_f32(zoom, 1), zoom, 1);
         camera->copyTo(camera);
         camera->calc();
     }
@@ -2779,205 +2800,202 @@ void ReflectionObj::calc() {
     modelList.m_VolumeCapacity = ReflectionConstants::VOLUME_COUNT;
     coatingList.m_ImageCapacity = CoatingConstants::SHAPE_COUNT;
     coatingList.m_VolumeCapacity = CoatingConstants::SHAPE_COUNT;
-    bool usesCharaFront = m_ModelUsesCharaFront;
+    bool addsCharaFront = m_ModelUsesCharaFront && enablesAfterReflection;
 
-    // The reflection-map shapes shown this frame, by target, and the after-reflection
-    // characters with their opacity (those with a negative order first).
-    typedef std::pair<ReflectionMapComponent*, ReflectionMapComponent::Shape*> MapShape;
-    typedef std::pair<AfterReflectionComponent*, f32> Chara;
-    std::vector<MapShape> coatingPlanes;
-    std::vector<MapShape> images;
-    std::vector<MapShape> stops;
-    std::vector<MapShape> ends;
-    std::vector<MapShape> faces;
-    std::vector<Chara> firstCharas;
-    std::vector<Chara> charas;
-    m_Scene->waitUpdateTask();
-    for (ModelObj* model : m_Scene->m_Models) {
-        if (model->isHidden()) {
-            continue;
-        }
-        if (enablesAfterReflection) {
-            AfterReflectionComponent* component = FindComponent<AfterReflectionComponent>(model);
-            if (component != nullptr && component->isEnabled()) {
-                f32 alpha = util::CalcModelAlpha(model);
-                if (component->m_Setting->m_Flags < 0) {
-                    firstCharas.emplace_back(component, alpha);
-                } else {
-                    charas.emplace_back(component, alpha);
-                }
-            }
-        }
-        ReflectionMapComponent* component = FindComponent<ReflectionMapComponent>(model);
-        if (component == nullptr) {
-            continue;
-        }
-        for (ReflectionMapComponent::Shape& shape : component->m_Shapes) {
-            if (shape.m_IsCulled) {
-                continue;
-            }
-            nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel());
-            const nn::g3d::ResShape* res = g3d->GetShape(shape.m_ShapeIndex)->GetResource();
-            if (!g3d->IsMatVisible(res->GetMaterialIndex()) || !g3d->IsBoneVisible(res->GetBoneIndex())) {
-                continue;
-            }
-            g3d = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel());
-            if (!component->m_Model->m_Locators->isBoneVisible(
-                    g3d->GetShape(shape.m_ShapeIndex)->GetResource()->GetBoneIndex(), true)) {
-                continue;
-            }
-            if ((shape.m_Targets & ReflectionMapComponent::TARGET_BASE) &&
-                shape.m_Type == ReflectionMapComponent::TYPE_CUBE) {
-                m_HasCubeBase = true;
-            }
-            if (m_SkipsReflectionMapTargets) {
-                continue;
-            }
-            u32 targets = shape.m_Targets;
-            bool addImage = false;
-            if (targets & ReflectionMapComponent::TARGET_COATING) {
-                if (shape.m_Type == ReflectionMapComponent::TYPE_PLANE) {
-                    if (m_CoatingPlanesAsImages) {
-                        addImage = true;
-                    } else {
-                        coatingPlanes.emplace_back(component, &shape);
-                    }
-                }
-            } else if (targets & ReflectionMapComponent::TARGET_REFLECTION_FACE) {
-                faces.emplace_back(component, &shape);
-            } else if (targets & ReflectionMapComponent::TARGET_SSR_IMAGE) {
-                addImage = true;
-            } else if (targets & ReflectionMapComponent::TARGET_SSR_STOP) {
-                stops.emplace_back(component, &shape);
-            } else if (targets & ReflectionMapComponent::TARGET_SSR_END) {
-                ends.emplace_back(component, &shape);
-            }
-            if (addImage) {
-                images.emplace_back(component, &shape);
-            }
-        }
-    }
-    std::sort(firstCharas.begin(), firstCharas.end(), [](const Chara& a, const Chara& b) {
-        return a.first->getFlags() < b.first->getFlags();
-    });
-    std::sort(charas.begin(), charas.end(), [](const Chara& a, const Chara& b) {
-        return a.first->getFlags() < b.first->getFlags();
-    });
-
-    for (const MapShape& entry : coatingPlanes) {
-        AddFaceShape(&coatingList, entry.first, entry.second);
-    }
-    bool addsCharaFront = usesCharaFront && enablesAfterReflection;
-    m_CoatingShapeCount = coatingList.m_ShapeCount;
-    // The scene's list: the first characters (also given to the model reflections from the
-    // front), the image shapes, the other characters, then the shapes that stop the rays.
-    for (const Chara& chara : firstCharas) {
-        AddForwardShape(1.0f, chara.second, &sceneList, chara.first, true);
-        if (addsCharaFront) {
-            AddForwardShape(m_ModelCharaColorIntensity, chara.second, &modelList, chara.first, false);
-        }
-    }
-    for (const MapShape& entry : images) {
-        AddFaceShape(&sceneList, entry.first, entry.second);
-    }
-    for (const Chara& chara : charas) {
-        AddForwardShape(1.0f, chara.second, &sceneList, chara.first, true);
-    }
-    m_RmapImageCount = sceneList.m_ShapeCount;
-    s32 count = 0;
-    for (const MapShape& entry : stops) {
-        AddPlaneShape(&sceneList, entry.first, entry.second);
-        count = sceneList.m_ShapeCount;
-    }
-    m_RmapStopCounts[0] = count;
-    count = 0;
-    for (const MapShape& entry : ends) {
-        AddPlaneShape(&sceneList, entry.first, entry.second);
-        count = sceneList.m_ShapeCount;
-    }
-    m_RmapStopCounts[1] = count;
-    m_ReflectionFaceShapeCount = faces.size();
-
-    if (m_IsModelReflectionEnabled) {
-        // The model reflections' list: every shown model with a model reflection, drawn from its
-        // image (from the front with "useCharaFront"), the reflection faces and the face target.
-        m_Scene->waitUpdateTask();
-        f32 side = addsCharaFront ? -1.0f : 0.0f;
-        for (ModelObj* model : m_Scene->m_Models) {
+    {
+        // The reflection-map shapes shown this frame, by target, and the after-reflection
+        // characters with their opacity (those with a negative order first).
+        typedef std::pair<ReflectionMapComponent*, ReflectionMapComponent::Shape*> MapShape;
+        typedef std::pair<AfterReflectionComponent*, f32> Chara;
+        std::vector<MapShape> coatingPlanes;
+        std::vector<MapShape> images;
+        std::vector<MapShape> stops;
+        std::vector<MapShape> ends;
+        std::vector<MapShape> faces;
+        std::vector<Chara> firstCharas;
+        std::vector<Chara> charas;
+        SceneObj* scene = m_Scene;
+        scene->waitUpdateTask();
+        for (ModelObj* const& model : scene->m_Models) {
             if (model->isHidden()) {
                 continue;
             }
-            ModelReflectionComponent* component = FindComponent<ModelReflectionComponent>(model);
-            if (component == nullptr || component->m_Model->isHidden() || !component->m_Ctrl->m_Enable) {
+            if (enablesAfterReflection) {
+                AfterReflectionComponent* component = FindComponent<AfterReflectionComponent>(model);
+                if (component != nullptr && component->isEnabled()) {
+                    f32 alpha = util::CalcModelAlpha(model);
+                    if (component->m_Setting->m_Flags < 0) {
+                        firstCharas.push_back(std::make_pair(component, alpha));
+                    } else {
+                        charas.push_back(std::make_pair(component, alpha));
+                    }
+                }
+            }
+            ReflectionMapComponent* component = FindComponent<ReflectionMapComponent>(model);
+            if (component == nullptr) {
                 continue;
             }
-            f32 alpha = util::CalcModelAlpha(model);
-            if (alpha <= 0.0f || modelList.isFull()) {
-                continue;
+            for (ReflectionMapComponent::Shape& shape : component->m_Shapes) {
+                if (shape.m_IsCulled) {
+                    continue;
+                }
+                nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel());
+                const nn::g3d::ResShape* res = g3d->GetShape(shape.m_ShapeIndex)->GetResource();
+                if (!g3d->IsMatVisible(res->GetMaterialIndex()) || !g3d->IsBoneVisible(res->GetBoneIndex())) {
+                    continue;
+                }
+                g3d = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel());
+                s32 bone = g3d->GetShape(shape.m_ShapeIndex)->GetResource()->GetBoneIndex();
+                if (!component->m_Model->m_Locators->isBoneVisible(bone, true)) {
+                    continue;
+                }
+                if ((shape.m_Targets & ReflectionMapComponent::TARGET_BASE) &&
+                    shape.m_Type == ReflectionMapComponent::TYPE_CUBE) {
+                    m_HasCubeBase = true;
+                }
+                if (m_SkipsReflectionMapTargets) {
+                    continue;
+                }
+                u32 targets = shape.m_Targets;
+                bool addImage = false;
+                if (targets & ReflectionMapComponent::TARGET_COATING) {
+                    if (shape.m_Type == ReflectionMapComponent::TYPE_PLANE) {
+                        if (m_CoatingPlanesAsImages) {
+                            addImage = true;
+                        } else {
+                            coatingPlanes.push_back(std::make_pair(component, &shape));
+                        }
+                    }
+                } else if (targets & ReflectionMapComponent::TARGET_REFLECTION_FACE) {
+                    faces.push_back(std::make_pair(component, &shape));
+                } else if (targets & ReflectionMapComponent::TARGET_SSR_IMAGE) {
+                    addImage = true;
+                } else if (targets & ReflectionMapComponent::TARGET_SSR_STOP) {
+                    stops.push_back(std::make_pair(component, &shape));
+                } else if (targets & ReflectionMapComponent::TARGET_SSR_END) {
+                    ends.push_back(std::make_pair(component, &shape));
+                }
+                if (addImage) {
+                    images.push_back(std::make_pair(component, &shape));
+                }
             }
-            ModelReflectionCtrl* ctrl = component->m_Ctrl.get();
-            nn::gfx::DescriptorSlot slot = ctrl->m_Source->m_Rect->m_ImageSlot;
-            if (!slot.IsValid()) {
-                continue;
-            }
-            modelList.m_Images[modelList.m_VolumeCount].m_Texture = slot;
-            std::memcpy(&modelList.m_Volumes[modelList.m_VolumeCount], ctrl->m_ScreenMatrix,
-                        sizeof(ReflectionShapeList::Volume));
-            InvertVolume(modelList.m_Volumes[modelList.m_VolumeCount]);
-            ReflectionShapeList::Image& image = modelList.m_Images[modelList.m_VolumeCount];
-            image.m_Params.x = side;
-            image.m_Params.y = 0.0f;
-            image.m_Size = 1.0f;
-            image.m_Height = 0.0f;
-            image.m_Params.z = m_ModelCharaColorIntensity - 1.0f;
-            image.m_Params.w = alpha;
-            image.m_Weight = 1.0f;
-            image.m_Bounds = DefaultImageBounds();
-            modelList.m_VolumeCount++;
-            modelList.m_ImageCount++;
-            modelList.m_ShapeCount++;
         }
-        for (const MapShape& entry : faces) {
-            AddFaceShape(&modelList, entry.first, entry.second);
+        std::sort(firstCharas.begin(), firstCharas.end(), [](const Chara& a, const Chara& b) {
+            return a.first->getFlags() < b.first->getFlags();
+        });
+        std::sort(charas.begin(), charas.end(), [](const Chara& a, const Chara& b) {
+            return a.first->getFlags() < b.first->getFlags();
+        });
+
+        for (const MapShape& entry : coatingPlanes) {
+            AddFaceShape(&coatingList, entry.first, entry.second);
         }
-        if (isFaceTargetEnabled() && m_FaceTargetRenderSize._v[0] > 0.0f && m_FaceTargetRenderSize._v[1] > 0.0f &&
-            m_FaceTargetRenderSize._v[2] > 0.0f && m_RealFrame != nullptr) {
-            // The face target: its image covers the box of the render size at the target point.
-            nn::gfx::DescriptorSlot slot = m_RealFrame->m_Colors[0]->getSlot();
-            if (!modelList.isFull() && slot.IsValid()) {
-                using namespace nn::util::neon;
-                modelList.m_Images[modelList.m_VolumeCount].m_Texture = slot;
-                f32 width = m_FaceTargetRenderSize._v[0];
-                f32 height = m_FaceTargetRenderSize._v[1];
-                f32 distance = VectorLength(vsubq_f32(m_FaceTargetEye._v, m_FaceTargetAt._v));
-                float32x4_t scale = VectorSet(width, -height, 1.0f, 0.0f);
-                const uint32x4_t maskX = {0xffffffff, 0, 0, 0};
-                const uint32x4_t maskY = {0, 0xffffffff, 0, 0};
-                const uint32x4_t maskZ = {0, 0, 0xffffffff, 0};
-                float32x4x4_t box = {{vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale), maskX)),
-                                      vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale), maskY)),
-                                      vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale), maskZ)),
-                                      VectorSet(0.0f, 0.0f, -distance, 1.0f)}};
-                float32x4x4_t matrix = MatrixMultiply4x3(box, m_RealCamera->m_InvViewMtx._m);
-                ReflectionShapeList::Volume& volume = modelList.m_Volumes[modelList.m_VolumeCount];
-                vst1q_f32(&volume.m_Rows[0].x, matrix.val[0]);
-                vst1q_f32(&volume.m_Rows[1].x, matrix.val[1]);
-                vst1q_f32(&volume.m_Rows[2].x, matrix.val[2]);
-                vst1q_f32(&volume.m_Rows[3].x, matrix.val[3]);
-                InvertVolume(volume);
+        m_CoatingShapeCount = coatingList.takeShapeCount();
+        // The scene's list: the first characters (also given to the model reflections from the
+        // front), the image shapes, the other characters, then the shapes that stop the rays.
+        for (const Chara chara : firstCharas) {
+            AddForwardShape(1.0f, chara.second, &sceneList, chara.first, true);
+            if (addsCharaFront) {
+                AddForwardShape(m_ModelCharaColorIntensity, chara.second, &modelList, chara.first, false);
+            }
+        }
+        for (const MapShape& entry : images) {
+            AddFaceShape(&sceneList, entry.first, entry.second);
+        }
+        for (const Chara& chara : charas) {
+            AddForwardShape(1.0f, chara.second, &sceneList, chara.first, true);
+        }
+        m_RmapImageCount = sceneList.takeShapeCount();
+        for (const MapShape& entry : stops) {
+            AddPlaneShape(&sceneList, entry.first, entry.second);
+        }
+        m_RmapStopCounts[0] = sceneList.takeShapeCount();
+        for (const MapShape& entry : ends) {
+            AddPlaneShape(&sceneList, entry.first, entry.second);
+        }
+        m_RmapStopCounts[1] = sceneList.takeShapeCount();
+        m_ReflectionFaceShapeCount = faces.size();
+
+        if (m_IsModelReflectionEnabled) {
+            // The model reflections' list: every shown model with a model reflection, drawn from its
+            // image (from the front with "useCharaFront"), the reflection faces and the face target.
+            SceneObj* scene = m_Scene;
+            scene->waitUpdateTask();
+            f32 side = addsCharaFront ? -1.0f : 0.0f;
+            for (ModelObj* model : scene->m_Models) {
+                if (model->isHidden()) {
+                    continue;
+                }
+                ModelReflectionComponent* component = FindComponent<ModelReflectionComponent>(model);
+                if (component == nullptr || component->m_Model->isHidden() || !component->m_Ctrl->m_Enable) {
+                    continue;
+                }
+                f32 alpha = util::CalcModelAlpha(model);
+                if (alpha <= 0.0f || modelList.isFull()) {
+                    continue;
+                }
+                nn::gfx::DescriptorSlot slot = component->m_Ctrl->m_Source->m_Rect->m_ImageSlot;
+                if (!slot.IsValid()) {
+                    continue;
+                }
                 ReflectionShapeList::Image& image = modelList.m_Images[modelList.m_VolumeCount];
-                image.m_Size = 0.0f;
-                image.m_Params.x = 0.0f;
+                image.m_Texture = slot;
+                std::memcpy(&modelList.m_Volumes[modelList.m_VolumeCount], component->m_Ctrl->m_ScreenMatrix,
+                            sizeof(ReflectionShapeList::Volume));
+                InvertVolume(modelList.m_Volumes[modelList.m_VolumeCount]);
+                image.m_Params.x = side;
                 image.m_Params.y = 0.0f;
-                image.m_Params.z = 0.0f;
-                image.m_Params.w = 1.0f;
-                modelList.m_VolumeCount++;
+                image.m_Size = 1.0f;
+                image.m_Height = 0.0f;
+                image.m_Params.z = m_ModelCharaColorIntensity - 1.0f;
+                image.m_Params.w = alpha;
+                image.m_Weight = 1.0f;
+                s32 index = modelList.m_VolumeCount;
+                modelList.m_Images[index].m_Bounds = DefaultImageBounds();
+                modelList.m_VolumeCount = index + 1;
                 modelList.m_ImageCount++;
-                image.m_Bounds = DefaultImageBounds();
                 modelList.m_ShapeCount++;
             }
+            for (const MapShape& entry : faces) {
+                AddFaceShape(&modelList, entry.first, entry.second);
+            }
+            if (isFaceTargetEnabled() && m_FaceTargetRenderSize._v[0] > 0.0f && m_FaceTargetRenderSize._v[1] > 0.0f &&
+                m_FaceTargetRenderSize._v[2] > 0.0f && m_RealFrame != nullptr) {
+                // The face target: its image covers the box of the render size at the target point.
+                nn::gfx::DescriptorSlot slot = m_RealFrame->m_Colors[0]->getSlot();
+                if (!modelList.isFull() && slot.IsValid()) {
+                    using namespace nn::util::neon;
+                    ReflectionShapeList::Image& image = modelList.m_Images[modelList.m_VolumeCount];
+                    image.m_Texture = slot;
+                    f32 width = m_FaceTargetRenderSize._v[0];
+                    f32 height = m_FaceTargetRenderSize._v[1];
+                    f32 distance = VectorLength(vsubq_f32(m_FaceTargetEye._v, m_FaceTargetAt._v));
+                    float32x4_t scale = VectorSet(width, -height, 1.0f, 0.0f);
+                    const uint32x4_t maskX = {0xffffffff, 0, 0, 0};
+                    const uint32x4_t maskY = {0, 0xffffffff, 0, 0};
+                    const uint32x4_t maskZ = {0, 0, 0xffffffff, 0};
+                    float32x4x4_t box = {{vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale), maskX)),
+                                          vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale), maskY)),
+                                          vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale), maskZ)),
+                                          VectorSet(0.0f, 0.0f, -distance, 1.0f)}};
+                    nn::util::MatrixRowMajor4x3fType matrix;
+                    matrix._m = MatrixMultiply4x3(box, m_RealCamera->m_InvViewMtx._m);
+                    SetVolume(modelList.m_Volumes[modelList.m_VolumeCount], matrix);
+                    InvertVolume(modelList.m_Volumes[modelList.m_VolumeCount]);
+                    image.m_Size = 0.0f;
+                    image.m_Params.x = 0.0f;
+                    image.m_Params.y = 0.0f;
+                    image.m_Params.z = 0.0f;
+                    image.m_Params.w = 1.0f;
+                    s32 index = modelList.m_VolumeCount;
+                    modelList.m_Images[index].m_Bounds = DefaultImageBounds();
+                    modelList.m_VolumeCount = index + 1;
+                    modelList.m_ImageCount++;
+                    modelList.m_ShapeCount++;
+                }
+            }
+            m_FaceShapeCount = modelList.takeShapeCount();
         }
-        m_FaceShapeCount = modelList.m_ShapeCount;
     }
 
     // Writes the constants of the reflection shaders into the next buffer of `buffer`: the

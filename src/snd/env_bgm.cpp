@@ -55,20 +55,6 @@ inline void ForEachVoice(EnvBGM::Element*& element, F func) {
     }
 }
 
-// The listener's height `y` kept in the height band of `pos`, unless the band spans -100 to 100.
-inline f32 ClampHeight(const EnvBGM::Pos* pos, const fnd::Vec3& listener) {
-    if (pos->m_Pos1.y <= -100.0f && pos->m_Pos2.y >= 100.0f) {
-        return listener.y;
-    }
-    if (listener.y < pos->m_Pos1.y) {
-        return pos->m_Pos1.y;
-    }
-    if (listener.y > pos->m_Pos2.y) {
-        return pos->m_Pos2.y;
-    }
-    return listener.y;
-}
-
 // Takes the positions of an element's data into the pool.
 inline void AddPositions(EnvBGM* envBGM, EnvBGM::Element* element, const data::EnvBGMElementData& elementData) {
     for (s32 j = 0; j < 32; j++) {
@@ -329,7 +315,11 @@ void EnvBGM::UpdateGroup(Group* group) {
         if (element->m_Type == ELEMENT_MARK) {
             // A mark: when the listener comes within a unit of the nearest one, it takes over
             // from the other marks and sets the track volumes of both its masks' channels.
-            if (group->m_Muted || group->m_MutedForFF || group->m_Paused) {
+            // Read together before the test, as in main (its branch weights show one combined test).
+            u8 muted = group->m_Muted;
+            u8 mutedForFF = group->m_MutedForFF;
+            u8 paused = group->m_Paused;
+            if (muted || mutedForFF || paused) {
                 continue;
             }
             fnd::Vec3 elementPos;
@@ -362,7 +352,10 @@ void EnvBGM::UpdateGroup(Group* group) {
             }
         } else if (element->m_Type == ELEMENT_MARK_2) {
             // A blended mark: its channels' track volumes follow CalcMixRate, as in StartGroup.
-            if (group->m_Muted || group->m_MutedForFF || group->m_Paused) {
+            u8 muted = group->m_Muted;
+            u8 mutedForFF = group->m_MutedForFF;
+            u8 paused = group->m_Paused;
+            if (muted || mutedForFF || paused) {
                 continue;
             }
             fnd::Vec3 elementPos;
@@ -412,7 +405,10 @@ void EnvBGM::UpdateGroup(Group* group) {
         case ELEMENT_MIX: {
             // A mix zone: when the listener comes within a unit of the nearest one, it takes
             // over from the other mix zones and sets the music's channel volumes.
-            if (group->m_Muted || group->m_MutedForFF || group->m_Paused) {
+            u8 muted = group->m_Muted;
+            u8 mutedForFF = group->m_MutedForFF;
+            u8 paused = group->m_Paused;
+            if (muted || mutedForFF || paused) {
                 break;
             }
             fnd::Vec3 elementPos;
@@ -499,19 +495,37 @@ void EnvBGM::UpdateGroup(Group* group) {
                 if (pos->m_Type == Env::POS_CIRCLE) {
                     triggers->SetRange(fnd::Distance(pos->m_Pos1.x, pos->m_Pos1.z, pos->m_Pos2.x, pos->m_Pos2.z));
                 }
-                f32 y = ClampHeight(pos, listenerPos);
-                triggers->SetPos(element->m_Pos.x, y, element->m_Pos.z);
+                if (pos->m_Pos1.y <= -100.0f && pos->m_Pos2.y >= 100.0f) {
+                    triggers->SetPos(element->m_Pos.x, listenerPos.y, element->m_Pos.z);
+                } else if (listenerPos.y < pos->m_Pos1.y) {
+                    triggers->SetPos(element->m_Pos.x, pos->m_Pos1.y, element->m_Pos.z);
+                } else if (listenerPos.y > pos->m_Pos2.y) {
+                    triggers->SetPos(element->m_Pos.x, pos->m_Pos2.y, element->m_Pos.z);
+                } else {
+                    triggers->SetPos(element->m_Pos.x, listenerPos.y, element->m_Pos.z);
+                }
             }
             if (evt::ActionSet* actions = element->m_ActionSet.Get<evt::ActionSet>()) {
-                f32 y = ClampHeight(pos, listenerPos);
-                actions->SetPos(element->m_Pos.x, y, element->m_Pos.z);
+                if (pos->m_Pos1.y <= -100.0f && pos->m_Pos2.y >= 100.0f) {
+                    actions->SetPos(element->m_Pos.x, listenerPos.y, element->m_Pos.z);
+                } else if (listenerPos.y < pos->m_Pos1.y) {
+                    actions->SetPos(element->m_Pos.x, pos->m_Pos1.y, element->m_Pos.z);
+                } else if (listenerPos.y > pos->m_Pos2.y) {
+                    actions->SetPos(element->m_Pos.x, pos->m_Pos2.y, element->m_Pos.z);
+                } else {
+                    actions->SetPos(element->m_Pos.x, listenerPos.y, element->m_Pos.z);
+                }
             }
             break;
         }
         default: {
             // A voice element: start it once prepared, keep it at its nearest point and pause it
             // while the listener is out of its range.
-            if (group->m_Muted || group->m_MutedForFF || group->m_Paused || group->m_Stopping) {
+            u8 muted = group->m_Muted;
+            u8 mutedForFF = group->m_MutedForFF;
+            u8 paused = group->m_Paused;
+            u8 stopping = group->m_Stopping;
+            if (muted || mutedForFF || paused || stopping) {
                 break;
             }
             Voice* voice = element->m_Voices[0].Get<Voice>();
@@ -519,15 +533,15 @@ void EnvBGM::UpdateGroup(Group* group) {
             if (voice == nullptr) {
                 break;
             }
-            if (element->m_Type == ELEMENT_CHANNELS || element->m_Type == ELEMENT_CHANNELS_2) {
+            if (element->m_Type == ELEMENT_VOICE || element->m_Type == ELEMENT_VOICE_2) {
+                if (element->m_Preparing && voice->IsPrepared()) {
+                    voice->Start();
+                    element->m_Preparing = false;
+                }
+            } else if (element->m_Type == ELEMENT_CHANNELS || element->m_Type == ELEMENT_CHANNELS_2) {
                 if (element->m_Preparing && voice->IsPrepared() && voice2 != nullptr && voice2->IsPrepared()) {
                     voice->Start();
                     voice2->Start();
-                    element->m_Preparing = false;
-                }
-            } else if (element->m_Type == ELEMENT_VOICE || element->m_Type == ELEMENT_VOICE_2) {
-                if (element->m_Preparing && voice->IsPrepared()) {
-                    voice->Start();
                     element->m_Preparing = false;
                 }
             }
@@ -541,15 +555,15 @@ void EnvBGM::UpdateGroup(Group* group) {
                 }
             }
             // Silent while no listener is placed.
-            if (pos.y > -100000.0f) {
-                voice->SetElementVolume(1.0f, 0.0f);
-                if (voice2 != nullptr) {
-                    voice2->SetElementVolume(1.0f, 0.0f);
-                }
-            } else {
+            if (pos.y <= -100000.0f) {
                 voice->SetElementVolume(0.0f, 0.0f);
                 if (voice2 != nullptr) {
                     voice2->SetElementVolume(0.0f, 0.0f);
+                }
+            } else {
+                voice->SetElementVolume(1.0f, 0.0f);
+                if (voice2 != nullptr) {
+                    voice2->SetElementVolume(1.0f, 0.0f);
                 }
             }
             if (voiceVolume >= 0.0f) {
@@ -562,16 +576,16 @@ void EnvBGM::UpdateGroup(Group* group) {
                 break;
             }
             fnd::Vec3 voicePos = voice->m_Actor.Get<Actor>()->GetPos();
-            bool inRange = fnd::Distance(pos, voicePos) < element->m_Range;
+            f32 voiceDistance = fnd::Distance(pos, voicePos);
             if (element->m_Stopped) {
-                if (inRange) {
+                if (voiceDistance < element->m_Range) {
                     voice->ResumePause(100.0f);
                     if (voice2 != nullptr) {
                         voice2->ResumePause(100.0f);
                     }
                     element->m_Stopped = false;
                 }
-            } else if (!inRange) {
+            } else if (voiceDistance >= element->m_Range) {
                 g_Proxy->Print("#Sound warning : EnvBGM Voice AutoPause Out of range : %s\n", voice->m_DataName);
                 voice->Pause(100.0f, false);
                 if (voice2 != nullptr) {

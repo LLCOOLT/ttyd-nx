@@ -472,12 +472,16 @@ inline void CalcBox(float32x4_t* min, float32x4_t* max, const std::vector<nn::ut
     }
 }
 
+}  // namespace
+
 // The distance of `point` from `plane`, positive on the side the normal points to.
 inline f32 PlaneSide(const nn::util::Vector4fType& plane, const nn::util::Vector3fType& point) {
     float32x4_t normal = nn::util::neon::VectorClearW(plane._v);
     f32 distance = vgetq_lane_f32(plane._v, 3);
     return Dot(point._v, normal) + distance;
 }
+
+namespace {
 
 // Where the ray from `origin` along `direction` meets `plane`, when it does in front of the origin.
 inline bool IntersectRay(nn::util::Vector3fType* hit, const nn::util::Vector3fType& origin, float32x4_t direction,
@@ -593,6 +597,55 @@ __attribute__((noinline)) static void UnprojectCorners(nn::util::Vector3fType* c
     }
 }
 
+namespace {
+
+// Puts the part of `face` on the kept side of `plane` into `clipped`, and adds the points where its
+// edges cross the plane to `crossings`.
+inline void ClipFace(std::vector<nn::util::Vector3fType>& clipped, std::vector<nn::util::Vector3fType>& crossings,
+                     const std::vector<nn::util::Vector3fType>& face, const nn::util::Vector4fType& plane) {
+    using namespace nn::util::neon;
+    clipped.clear();
+    {
+        // 1: the point is on the side cut away.
+        std::vector<s32> outside;
+        outside.reserve(face.size());
+        for (const nn::util::Vector3fType& point : face) {
+            outside.push_back(PlaneSide(plane, point) > 0.0f);
+        }
+        for (size_t i = 0; i < face.size(); i++) {
+            size_t next = (i + 1) % face.size();
+            if (!outside[i] && !outside[next]) {
+                nn::util::Vector3fType following = face[next];
+                clipped.push_back(following);
+            } else if (!outside[i] && outside[next]) {
+                // From the point outside towards the one inside.
+                nn::util::Vector3fType current = face[i];
+                nn::util::Vector3fType following = face[next];
+                f32 lengthSquared;
+                float32x4_t direction = VectorNormalize(&lengthSquared, vsubq_f32(current._v, following._v));
+                nn::util::Vector3fType crossing;
+                if (IntersectRay(&crossing, following, direction, plane)) {
+                    clipped.push_back(crossing);
+                    crossings.push_back(crossing);
+                }
+            } else if (outside[i] && !outside[next]) {
+                nn::util::Vector3fType current = face[i];
+                nn::util::Vector3fType following = face[next];
+                f32 lengthSquared;
+                float32x4_t direction = VectorNormalize(&lengthSquared, vsubq_f32(following._v, current._v));
+                nn::util::Vector3fType crossing;
+                if (IntersectRay(&crossing, current, direction, plane)) {
+                    clipped.push_back(crossing);
+                    crossings.push_back(crossing);
+                }
+                clipped.push_back(following);
+            }
+        }
+    }
+}
+
+}  // namespace
+
 // 0x710091cf10
 // Cuts the convex `body` by `plane`, keeping the side the normal points away from (OGRE's
 // ConvexBody::clip): each face with at least three points keeps its points on that side (or on
@@ -611,48 +664,14 @@ __attribute__((noinline)) static void ClipBody(Body* body, const nn::util::Vecto
     clipped.reserve(16);
     std::vector<nn::util::Vector3fType> crossings;
     crossings.reserve(16);
+    // FAKE: FAKE_USE_VOLATILE (docs/FAKES.md): one more instruction here makes clipped's range longer than
+    // edges', and the allocator takes them in main's order.
+    FAKE_USE_VOLATILE(&plane);
     for (const std::vector<nn::util::Vector3fType>& face : source) {
         if (face.size() < 3) {
             continue;
         }
-        clipped.clear();
-        {
-            // 1: the point is on the side cut away.
-            std::vector<s32> outside;
-            outside.reserve(face.size());
-            for (const nn::util::Vector3fType& point : face) {
-                outside.push_back(PlaneSide(plane, point) > 0.0f);
-            }
-            for (size_t i = 0; i < face.size(); i++) {
-                size_t next = (i + 1) % face.size();
-                if (!outside[i] && !outside[next]) {
-                    nn::util::Vector3fType following = face[next];
-                    clipped.push_back(following);
-                } else if (!outside[i] && outside[next]) {
-                    // From the point outside towards the one inside.
-                    nn::util::Vector3fType current = face[i];
-                    nn::util::Vector3fType following = face[next];
-                    f32 lengthSquared;
-                    float32x4_t direction = VectorNormalize(&lengthSquared, vsubq_f32(current._v, following._v));
-                    nn::util::Vector3fType crossing;
-                    if (IntersectRay(&crossing, following, direction, plane)) {
-                        clipped.push_back(crossing);
-                        crossings.push_back(crossing);
-                    }
-                } else if (outside[i] && !outside[next]) {
-                    nn::util::Vector3fType current = face[i];
-                    nn::util::Vector3fType following = face[next];
-                    f32 lengthSquared;
-                    float32x4_t direction = VectorNormalize(&lengthSquared, vsubq_f32(following._v, current._v));
-                    nn::util::Vector3fType crossing;
-                    if (IntersectRay(&crossing, current, direction, plane)) {
-                        clipped.push_back(crossing);
-                        crossings.push_back(crossing);
-                    }
-                    clipped.push_back(following);
-                }
-            }
-        }
+        ClipFace(clipped, crossings, face, plane);
         if (!(clipped.size() < 3)) {
             body->push_back(clipped);
         }
@@ -699,7 +718,7 @@ __attribute__((noinline)) static void ClipBody(Body* body, const nn::util::Vecto
             break;
         }
         // The last edge leads back to the first point.
-        if (!edges.empty()) {
+        if (edges.size() > 0) {
             closing.push_back(next);
             current = next;
         }
@@ -817,8 +836,8 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
     float32x4_t far2 = TransformPoint(VectorSet(-1.0f, -1.0f, 1.0f, 0.0f), worldFromClip);
     float32x4_t far3 = TransformPoint(VectorSet(1.0f, -1.0f, 1.0f, 0.0f), worldFromClip);
     // The view depths of the volume's near and far sides, taken at the first edge.
-    f32 nearDepth = ViewDepth(eye, near0);
     f32 farDepth = ViewDepth(eye, far0);
+    f32 nearDepth = ViewDepth(eye, near0);
     float32x4_t sliceNear0 = PointInSlice(near0, far0, ViewDepth(eye, near0), nearZ, farZ, nearDepth, farDepth);
     float32x4_t sliceNear1 = PointInSlice(near1, far1, ViewDepth(eye, near1), nearZ, farZ, nearDepth, farDepth);
     float32x4_t sliceNear2 = PointInSlice(near2, far2, ViewDepth(eye, near2), nearZ, farZ, nearDepth, farDepth);

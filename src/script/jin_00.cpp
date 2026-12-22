@@ -28,6 +28,7 @@
 #include "wld/fld/manager.h"
 #include "wld/fld/npc/npc.h"
 #include "script/game.h"
+#include "wld/cam/manager.h"
 #include "wld/fld/nannpc.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
@@ -62,20 +63,18 @@ static_assert(sizeof(Seq) == 0x70, "Seq layout");
 // PRE its load out of Huttobu's loop the way main does.
 __attribute__((visibility("hidden"))) Seq* g_Seqs = nullptr;  // 0x71026101c0
 // The rest of the event's state. Hidden: the event, not decompiled yet, is in this file in main.
-extern __attribute__((visibility("hidden"))) s32 g_EndProcNum;       // 0x71026101c8
-extern __attribute__((visibility("hidden"))) s32 g_HaritukiNum;      // 0x71026101cc
-extern __attribute__((visibility("hidden"))) s32 g_HuttobiNum;       // 0x71026101d0
-extern __attribute__((visibility("hidden"))) bool g_EventFlag;       // 0x71026101ec
+__attribute__((visibility("hidden"))) s32 g_EndProcNum = 0;       // 0x71026101c8
+__attribute__((visibility("hidden"))) s32 g_HaritukiNum = 0;      // 0x71026101cc
+__attribute__((visibility("hidden"))) s32 g_HuttobiNum = 0;       // 0x71026101d0
+__attribute__((visibility("hidden"))) bool g_EventFlag = false;       // 0x71026101ec
 // The frames since Mario began to walk (the centre follows him after twelve), the Boos in orbit that have
 // been called out (one flag per sound slot), the rate the centre follows at, whether Mario has walked, and
 // whether the hammer's sound has played (0x71026101d4-0x71026101e9; initTeresa clears the first four).
-extern __attribute__((visibility("hidden"))) f32 g_MoveTime;
-extern __attribute__((visibility("hidden"))) bool g_UsedSlots[10];
-extern __attribute__((visibility("hidden"))) f32 g_FollowRate;
-extern __attribute__((visibility("hidden"))) bool g_Moving;
-extern __attribute__((visibility("hidden"))) bool g_HammerSePlayed;
-// The height under which a blown-off Boo is gone, less 1 (0x710260fd44).
-extern __attribute__((visibility("hidden"))) f32 g_FloorY;
+__attribute__((visibility("hidden"))) f32 g_MoveTime = 0;
+__attribute__((visibility("hidden"))) bool g_UsedSlots[10] = { 0 };
+__attribute__((visibility("hidden"))) f32 g_FollowRate = 0;
+__attribute__((visibility("hidden"))) bool g_Moving = false;
+__attribute__((visibility("hidden"))) bool g_HammerSePlayed = false;
 // FAKE: `used` keeps its loads while the event that sets it is not built (0x71026101f0).
 __attribute__((used)) math::Vec3 g_RotCenter;
 
@@ -293,36 +292,44 @@ static inline bool IsRunning() {
 }
 
 // The turn of a Boo at pos towards Mario.
-static inline f32 TurnToMario(const math::Vec3& pos, const wld::fld::player::Player* mario) {
-    math::Vec3 d = pos - mario->m_Position;
+inline f32 TurnToMario(const math::Vec3& pos, const wld::fld::player::Player* mario) {
+    math::Vec3 center = mario->m_Position;
+    math::Vec3 d = pos - center;
     return TurnFromHeading(wld::AngleABf(0.0f, 0.0f, d.get_x(), d.get_z()));
 }
 
-// The alpha (128 to 254) a Boo can show for the turn `turn`: the less it faces away from the way Mario
-// looks, the fainter. `full` is set when it lies between a quarter and three quarters round.
-static inline f32 FacingAlpha(const wld::fld::player::Player* mario, f32 turn, bool* full = nullptr) {
-    f32 look = math::CorrectDeg((360.0f - mario->m_Dir) + 90.0f);
-    f32 diff = std::fabs((look + 0.0f) - turn);
+// Moves the Boo's alpha towards the one (128 to 254) it shows for its turn, by 256 over fifteen frames at most:
+// the less it faces away from the way Mario looks, the fainter. True when the turn lies between a quarter and
+// three quarters round.
+inline bool UpdateAlpha(jin_00::Seq& seq, f32 turn, const wld::fld::player::Player* mario) {
+    bool full = false;
+    f32 diff = std::fabs((math::CorrectDeg((360.0f - mario->m_Dir) + 90.0f) + 0.0f) - turn);
+    f32 target;
     if (diff < 90.0f) {
-        return ((90.0f - diff) / 90.0f) * 126.0f + 128.0f;
+        target = ((90.0f - diff) / 90.0f) * 126.0f + 128.0f;
     } else if (diff < 270.0f) {
-        if (full != nullptr) {
-            *full = true;
-        }
-        return 254.0f;
+        target = 254.0f;
+        full = true;
     } else {
-        return ((270.0f - diff) / 90.0f) * 126.0f + 128.0f;
+        target = ((270.0f - diff) / 90.0f) * 126.0f + 128.0f;
     }
-}
-
-// `alpha` moved towards `target` by 256 over fifteen frames at most.
-static inline f32 ApproachAlpha(f32 alpha, f32 target) {
     f32 rate = 256.0f / (pouch::g_PouchData->fieldTimeStep * 15.0f);
-    return alpha < target ? std::fmin(alpha + rate, target) : std::fmax(alpha - rate, target);
+    if (!(seq.m_Alpha < target)) {
+        seq.m_Alpha = std::fmax(target, seq.m_Alpha - rate);
+    } else {
+        seq.m_Alpha = std::fmin(seq.m_Alpha + rate, target);
+    }
+    return full;
 }
 
 // The length of `v` as the crowd measures it.
 static inline f32 LengthOf(const math::Vec3& v) { return math::Vec3Static::Distance(math::Vec3Static::Zero(), v); }
+
+// `v` as the sound library's vector.
+static inline snd::fnd::Vec3 ToSnd(const math::Vec3& v) {
+    math::Vec3 pos = v;
+    return snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
+}
 
 // `v` made unit length (zero stays zero).
 static inline math::Vec3 Unit(math::Vec3 v) {
@@ -334,9 +341,10 @@ static inline math::Vec3 Unit(math::Vec3 v) {
 
 // The Boo's offset after the turn by its angle (the trail round Mario).
 static inline math::Vec3 TurnedOffset(const jin_00::Seq& seq) {
+    math::Vec3 offset(seq.m_Offset.get_x(), 0.0f, seq.m_Offset.get_z());
     math::Mtx43 rot;
     rot.SetRotateAxis('Y', seq.m_Angle);
-    return rot.Transform(math::Vec3(seq.m_Offset.get_x(), 0.0f, seq.m_Offset.get_z()));
+    return rot.Transform(offset);
 }
 
 // `x` in degrees as a sine, by the estimate.
@@ -364,7 +372,7 @@ static inline bool IsPartnerCommand() {
 // shown at the angle it holds; false while a stop keeps it still (hidden once it is past the screen's
 // edge).
 static inline __attribute__((always_inline)) bool OrbitPlace(wld::fld::nannpc::MassNpc* npc, s32 i,
-                                                             wld::fld::player::Player* mario) {
+                                                             wld::fld::player::Player* mario, math::Vec3& pos) {
     if (!IsRunning()) {
         if (npc->pos.get_z() < -25.2f) {
             npc->flags &= ~1u;
@@ -373,109 +381,20 @@ static inline __attribute__((always_inline)) bool OrbitPlace(wld::fld::nannpc::M
     }
     npc->flags |= 1;
     npc->texId = (static_cast<u32>(pouch::g_PouchData->vCount) / 5 + i * i) & 0xf;
-    jin_00::Seq* seq = &jin_00::g_Seqs[i];
-    npc->dir = npc->pos.get_x() <= mario->m_Position.get_x() ? 270.0f : 90.0f;
-    math::Vec3 turned = TurnedOffset(*seq);
-    npc->pos = math::Vec3(turned.get_x() + jin_00::g_RotCenter.get_x(), seq->m_Offset.get_y(),
-                          turned.get_z() + jin_00::g_RotCenter.get_z());
+    npc->dir = mario->m_Position.get_x() < npc->pos.get_x() ? 90.0f : 270.0f;
+    pos = TurnedOffset(jin_00::g_Seqs[i]) + jin_00::g_RotCenter;
+    npc->pos = math::Vec3(pos.get_x(), jin_00::g_Seqs[i].m_Offset.get_y(), pos.get_z());
     return true;
 }
 
-// How a held Boo's step ends: the sequence's switch breaks, falls into the flight, or skips the rest of the
-// Boo's update.
-enum HeldResult { HELD_BREAK, HELD_FALL, HELD_SKIP };
-
-// The step of a Boo that orbits (sequence 4) or has been called out to wave (9): the same, but for how the
-// motion is chosen. Inlined into each case, as in main.
-template <bool kNine>
-static inline __attribute__((always_inline)) HeldResult HeldStep(wld::fld::nannpc::MassNpc* npc, s32 i,
-                                                                 wld::fld::player::Player* mario,
-                                                                 bool partnerCommand) {
-    using namespace jin_00;
-    Seq* seq = &g_Seqs[i];
-    if (!IsRunning()) {
-        if (!kNine && npc->pos.get_z() < -25.2f) {
-            npc->flags &= ~1u;
-        }
-        return HELD_SKIP;
-    }
-    if (kNine) {
-        s32 tex = seq->m_Target + 25;
-        if (npc->texId != tex) {
-            npc->texId = tex;
-            wld::fld::nannpc::SetEntryAnimePlay(tex, true);
-            wld::fld::nannpc::ResetEntryAnime(tex);
-            seq = &g_Seqs[i];
-        }
-    } else {
-        npc->flags |= 1;
-        npc->texId = HeldTex(i);
-        seq = &g_Seqs[i];
-    }
-    math::Vec3 turned = TurnedOffset(*seq);
-    math::Vec3 target = turned + g_RotCenter;
-    f32 dist = LengthOf(turned);
-    npc->pos.set_x(target.get_x());
-    npc->pos.set_z(target.get_z());
-    seq = &g_Seqs[i];
-    seq->m_Speed = std::fmin(seq->m_Speed + pouch::g_PouchData->fieldTimeStep * 0.01f, 1.2f);
-    seq->m_Angle = math::CorrectDeg(seq->m_Angle + seq->m_Speed * pouch::g_PouchData->fieldTimeStep);
-    npc->angle = TurnToMario(npc->pos, mario);
-    if (dist < 5.0f && g_HuttobiNum > 19) {
-        seq = &g_Seqs[i];
-        seq->m_Alpha = std::fmax(seq->m_Alpha - 2.125f, 0.0f);
-        if (!kNine) {
-            return HELD_BREAK;
-        }
-        return HELD_FALL;
-    }
-    {
-        bool full = false;
-        f32 facing = FacingAlpha(mario, npc->angle, &full);
-        seq = &g_Seqs[i];
-        seq->m_Alpha = ApproachAlpha(seq->m_Alpha, facing);
-        if (!kNine) {
-            if (g_HuttobiNum < 20) {
-                if (full && math::Randi(0, 499) == 312) {
-                    s32 slot;
-                    for (slot = 0; slot < 10; slot++) {
-                        if (!g_UsedSlots[slot]) {
-                            break;
-                        }
-                    }
-                    if (slot < 10) {
-                        seq = &g_Seqs[i];
-                        seq->m_Time = 100.0f;
-                        seq->m_Target = slot;
-                        seq->m_Seq = 9;
-                        g_UsedSlots[slot] = true;
-                    }
-                }
-            }
-            if (!partnerCommand && (g_HuttobiNum < 20 || g_HaritukiNum < 20)) {
-                seq = &g_Seqs[i];
-                seq->m_Time -= pouch::g_PouchData->fieldTimeStep;
-                if (seq->m_Time <= 0.0f) {
-                    seq->m_Offset.set_x(turned.get_x() + g_RotCenter.get_x());
-                    seq->m_Offset.set_z(turned.get_z() + g_RotCenter.get_z());
-                    seq->m_Time = 0.0f;
-                    seq->m_Rate = 0.0f;
-                    seq->m_Seq++;
-                }
-            }
-        } else {
-            seq->m_Time -= pouch::g_PouchData->fieldTimeStep;
-            if (!full || seq->m_Time <= 0.0f) {
-                s32 rand = math::Randi(0, 0x7fff);
-                seq = &g_Seqs[i];
-                seq->m_Seq = 4;
-                seq->m_Time = static_cast<f32>(rand % 301 + 200);
-                g_UsedSlots[seq->m_Target] = false;
-                seq->m_Target = -1;
-            }
+// The first free sound slot, or -1.
+static inline s32 FindFreeSlot() {
+    for (s32 i = 0; i < 10; i++) {
+        if (!jin_00::g_UsedSlots[i]) {
+            return i;
         }
     }
-    return HELD_BREAK;
+    return -1;
 }
 
 // The Boos' frame: each Boo's sequence (Seq::m_Seq) brings it in round Mario (1 to 3), holds it in
@@ -494,23 +413,16 @@ void jin_00::updateTeresa() {
     const collision::hit::ShapeObj* kaiten = hitRoot->FindShape("hammer_kaiten");
     bool kaitenOn = (kaiten->m_Owner == nullptr || IsRootOn(*kaiten->m_Owner)) && kaiten->m_Enabled && kaiten->m_Active;
     if (kaitenOn) {
-        // FAKE: the flag read as a 1-bit integer (an i1 load, as of a static that GlobalOpt shrank in main).
-        if (!*reinterpret_cast<const unsigned _ExtInt(1)*>(&g_HammerSePlayed)) {
+        if (!g_HammerSePlayed) {
             g_HammerSePlayed = true;
-            const char* se;
             if (g_HaritukiNum == 1) {
-                se = "SE_EVT_jin_TRS_Fly1";
+                mario->playSE("SE_EVT_jin_TRS_Fly1", 1.0f, 0.0f);
             } else if (g_HaritukiNum >= 2 && g_HaritukiNum <= 5) {
-                se = "SE_EVT_jin_TRS_Fly2";
+                mario->playSE("SE_EVT_jin_TRS_Fly2", 1.0f, 0.0f);
             } else if (g_HaritukiNum >= 6 && g_HaritukiNum <= 10) {
-                se = "SE_EVT_jin_TRS_Fly3";
+                mario->playSE("SE_EVT_jin_TRS_Fly3", 1.0f, 0.0f);
             } else if (g_HaritukiNum >= 11) {
-                se = "SE_EVT_jin_TRS_Fly4";
-            } else {
-                se = nullptr;
-            }
-            if (se != nullptr) {
-                mario->playSE(se, 1.0f, 0.0f);
+                mario->playSE("SE_EVT_jin_TRS_Fly4", 1.0f, 0.0f);
             }
         }
     } else {
@@ -523,8 +435,7 @@ void jin_00::updateTeresa() {
     if (mario->m_MoveSpeed > 0.0f) {
         g_Moving = true;
     }
-    // FAKE: the flag read as a 1-bit integer (an i1 load, as of a static that GlobalOpt shrank in main).
-    if (*reinterpret_cast<const unsigned _ExtInt(1)*>(&g_Moving)) {
+    if (g_Moving) {
         g_MoveTime += pouch::g_PouchData->fieldTimeStep;
     }
     if (g_MoveTime > 12.0f) {
@@ -536,8 +447,9 @@ void jin_00::updateTeresa() {
             }
             delta = Unit(delta) * (g_FollowRate * pouch::g_PouchData->fieldTimeStep);
             g_RotCenter = g_RotCenter + delta;
-            delta = g_RotCenter - mario->m_Position;
-            if (LengthOf(delta) < 0.03f) {
+            math::Vec3 rest;
+            rest = g_RotCenter - mario->m_Position;
+            if (LengthOf(rest) < 0.03f) {
                 g_RotCenter = mario->m_Position;
                 if (mario->m_MoveSpeed == 0.0f) {
                     g_FollowRate = 0.0f;
@@ -559,17 +471,23 @@ void jin_00::updateTeresa() {
     bool partnerCommand = IsPartnerCommand();
     s32 soundCount = 0;
     for (s32 i = 0; i < num; i++, npc++) {
-        // Sticking to Mario, stopped by the events (or no pause).
-        Seq* seq = &g_Seqs[i];
-        switch (seq->m_Seq) {
+        // Shared by the cases. `turn` is only set in case 5 while the Boo is more than 2 away; main reads it
+        // undefined otherwise.
+        math::Vec3 place;
+        math::Vec3 diff;
+        f32 dist;
+        f32 turn;
+        s32 tex;
+        bool full;
+        switch (g_Seqs[i].m_Seq) {
         case 0: {
             bool eventFlag = g_EventFlag;
             if (!eventFlag && (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_STOP)) {
                 continue;
             }
             npc->texId = 0;
-            seq->m_Time -= pouch::g_PouchData->fieldTimeStep;
-            if (seq->m_Time <= 0.0f) {
+            g_Seqs[i].m_Time -= pouch::g_PouchData->fieldTimeStep;
+            if (g_Seqs[i].m_Time <= 0.0f) {
                 if (i == 0) {
                     if (eventFlag) {
                         snd::se::Play("", "SE_EVT_jin_TRS_Group_Appear", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -577,77 +495,102 @@ void jin_00::updateTeresa() {
                         snd::se::Play("", "SE_EVT_jin_TRS_Group_Appear2", snd::Fade(0.0f), 0.0f, 1.0f);
                     }
                 }
-                seq->m_Seq++;
+                g_Seqs[i].m_Seq++;
             }
             break;
         }
-        case 1:
-            if (!OrbitPlace(npc, i, mario)) {
+        case 1: {
+            if (!OrbitPlace(npc, i, mario, place)) {
                 continue;
             }
-            seq = &g_Seqs[i];
-            npc->angle = TurnToMario(npc->pos, mario);
+            turn = TurnToMario(place, mario);
+            npc->angle = turn;
             {
-                f32 ramp = seq->m_Alpha + pouch::g_PouchData->fieldTimeStep * 3.0f;
-                seq->m_Alpha = ramp;
-                seq->m_Alpha = ApproachAlpha(seq->m_Alpha, FacingAlpha(mario, npc->angle));
-                seq = &g_Seqs[i];
-                if (seq->m_Alpha >= ramp) {
-                    seq->m_Alpha = ramp;
-                    if (ramp < 254.0f) {
+                f32 ramp = pouch::g_PouchData->fieldTimeStep * 3.0f + g_Seqs[i].m_Alpha;
+                g_Seqs[i].m_Alpha = ramp;
+                UpdateAlpha(g_Seqs[i], turn, mario);
+                if (!(g_Seqs[i].m_Alpha < ramp)) {
+                    g_Seqs[i].m_Alpha = ramp;
+                    if (!(ramp >= 254.0f)) {
                         break;
                     }
-                    seq->m_Alpha = 254.0f;
+                    g_Seqs[i].m_Alpha = 254.0f;
                 }
             }
-            seq->m_Seq++;
+            g_Seqs[i].m_Seq++;
             g_EndProcNum++;
             break;
-        case 2:
-            if (!OrbitPlace(npc, i, mario)) {
+        }
+        case 2: {
+            if (!OrbitPlace(npc, i, mario, place)) {
                 continue;
             }
-            seq = &g_Seqs[i];
-            npc->angle = TurnToMario(npc->pos, mario);
-            seq->m_Alpha = ApproachAlpha(seq->m_Alpha, FacingAlpha(mario, npc->angle));
+            turn = TurnToMario(place, mario);
+            npc->angle = turn;
+            UpdateAlpha(g_Seqs[i], turn, mario);
             if (g_EndProcNum == 200) {
-                seq = &g_Seqs[i];
-                seq->m_Time = static_cast<f32>(i) + 1.0f;
-                seq->m_Seq++;
+                g_Seqs[i].m_Time = static_cast<f32>(i) + 1.0f;
+                g_Seqs[i].m_Seq++;
             }
             break;
+        }
         case 3:
-            if (!OrbitPlace(npc, i, mario)) {
+            if (!OrbitPlace(npc, i, mario, place)) {
                 continue;
             }
-            seq = &g_Seqs[i];
-            seq->m_Time -= pouch::g_PouchData->fieldTimeStep;
-            if (seq->m_Time <= 0.0f) {
+            g_Seqs[i].m_Time -= pouch::g_PouchData->fieldTimeStep;
+            if (g_Seqs[i].m_Time <= 0.0f) {
                 npc->flags &= ~2u;
                 f32 base = static_cast<f32>(i * 30);
-                s32 rand = math::Randi(0, 0x7fff);
-                seq = &g_Seqs[i];
-                seq->m_Seq++;
-                seq->m_Time = base + static_cast<f32>(rand % 11 - 5) + 300.0f;
+                f32 time = static_cast<f32>(math::Randi(0, 0x7fff) % 11 - 5);
+                g_Seqs[i].m_Seq++;
+                g_Seqs[i].m_Time = base + time + 300.0f;
             }
             break;
         case 4: {
-            HeldResult result = HeldStep<false>(npc, i, mario, partnerCommand);
-            if (result == HELD_SKIP) {
+            if (!IsRunning()) {
+                if (npc->pos.get_z() < -25.2f) {
+                    npc->flags &= ~1u;
+                }
                 continue;
             }
-            if (result == HELD_FALL) {
-                goto fall;
+            npc->flags |= 1;
+            npc->texId = HeldTex(i);
+            math::Vec3 turned = TurnedOffset(g_Seqs[i]);
+            diff = turned;
+            dist = LengthOf(diff);
+            math::Vec3 target = turned + g_RotCenter;
+            npc->pos.set_x(target.get_x());
+            npc->pos.set_z(target.get_z());
+            g_Seqs[i].m_Speed = std::fmin(g_Seqs[i].m_Speed + pouch::g_PouchData->fieldTimeStep * 0.01f, 1.2f);
+            g_Seqs[i].m_Angle = math::CorrectDeg(g_Seqs[i].m_Angle + g_Seqs[i].m_Speed * pouch::g_PouchData->fieldTimeStep);
+            turn = TurnToMario(npc->pos, mario);
+            npc->angle = turn;
+            if (dist < 5.0f && g_HuttobiNum > 19) {
+                g_Seqs[i].m_Alpha = std::fmax(g_Seqs[i].m_Alpha - 2.125f, 0.0f);
+                break;
             }
-            break;
-        }
-        case 9: {
-            HeldResult result = HeldStep<true>(npc, i, mario, partnerCommand);
-            if (result == HELD_SKIP) {
-                continue;
-            }
-            if (result == HELD_FALL) {
-                goto fall;
+            full = UpdateAlpha(g_Seqs[i], turn, mario);
+            if (g_HuttobiNum < 20) {
+                if (full && math::Randi(0, 499) == 312) {
+                    s32 slot = FindFreeSlot();
+                    if (slot >= 0) {
+                        g_Seqs[i].m_Time = 100.0f;
+                        g_Seqs[i].m_Target = slot;
+                        g_Seqs[i].m_Seq = 9;
+                        g_UsedSlots[slot] = true;
+                    }
+                }
+                if (!partnerCommand && (g_HuttobiNum < 20 || g_HaritukiNum < 20)) {
+                    g_Seqs[i].m_Time -= pouch::g_PouchData->fieldTimeStep;
+                    if (g_Seqs[i].m_Time <= 0.0f) {
+                        g_Seqs[i].m_Offset.set_x(turned.get_x() + g_RotCenter.get_x());
+                        g_Seqs[i].m_Offset.set_z(turned.get_z() + g_RotCenter.get_z());
+                        g_Seqs[i].m_Time = 0.0f;
+                        g_Seqs[i].m_Rate = 0.0f;
+                        g_Seqs[i].m_Seq++;
+                    }
+                }
             }
             break;
         }
@@ -661,43 +604,39 @@ void jin_00::updateTeresa() {
             npc->flags |= 1;
             npc->texId = HeldTex(i);
             {
-                seq = &g_Seqs[i];
                 math::Vec3 offset;
-                offset = seq->m_Offset;
-                math::Vec3 toMario;
-                toMario = mario->m_Position - offset;
-                f32 dist = LengthOf(toMario);
+                offset = g_Seqs[i].m_Offset;
+                delta = mario->m_Position - offset;
+                dist = LengthOf(delta);
                 f32 bob = math::intplGetValue(4, 1.5f, 5.0f, dist - 2.0f, 40.0f);
-                toMario = Unit(toMario) * (pouch::g_PouchData->fieldTimeStep * 0.18f);
-                offset = offset + toMario;
-                seq->m_Offset = offset;
+                delta = Unit(delta) * (pouch::g_PouchData->fieldTimeStep * 0.18f);
+                offset = offset + delta;
+                g_Seqs[i].m_Offset = offset;
                 if (LengthOf(offset) > 2.0f) {
                     npc->pos.set_x(offset.get_x());
                     npc->pos.set_z(offset.get_z());
                 }
-                seq = &g_Seqs[i];
-                npc->pos.set_y(bob + (offset.get_y() + bob * SinDeg(seq->m_Rate)));
-                seq->m_Rate += pouch::g_PouchData->fieldTimeStep * 6.0f;
-                math::CorrectDeg(seq->m_Rate);
-                toMario = offset - mario->m_Position;
-                if (LengthOf(toMario) <= 2.0f) {
+                npc->pos.set_y(bob + (offset.get_y() + bob * SinDeg(g_Seqs[i].m_Rate)));
+                g_Seqs[i].m_Rate = pouch::g_PouchData->fieldTimeStep * 6.0f + g_Seqs[i].m_Rate;
+                math::CorrectDeg(g_Seqs[i].m_Rate);
+                diff = offset - mario->m_Position;
+                if (LengthOf(diff) <= 2.0f) {
                     f32 height = (npc->pos - mario->m_Position).get_y();
                     if (height > -0.2f && height < 1.0f) {
-                        seq = &g_Seqs[i];
                         if (partnerCommand) {
-                            seq->m_Seq = 6;
+                            g_Seqs[i].m_Seq = 6;
                         } else {
-                            seq->m_Offset.set_x(npc->pos.get_x() - mario->m_Position.get_x());
-                            seq->m_Offset.set_y(npc->pos.get_y() - mario->m_Position.get_y());
-                            seq->m_Seq = 7;
-                            seq->m_Offset.set_z((npc->pos.get_z() - mario->m_Position.get_z()) + 0.25f);
+                            g_Seqs[i].m_Offset.set_x(npc->pos.get_x() - mario->m_Position.get_x());
+                            g_Seqs[i].m_Offset.set_y(npc->pos.get_y() - mario->m_Position.get_y());
+                            g_Seqs[i].m_Offset.set_z((npc->pos.get_z() - mario->m_Position.get_z()) + 0.25f);
+                            g_Seqs[i].m_Seq = 7;
                             if (stickBits == 0) {
                                 g_HaritukiNum++;
+                                math::Vec3 pos = mario->m_Position;
                                 if (soundCount < 4) {
                                     soundCount++;
                                     snd::se::PlayPos("", "VIB_TRS_jin_Adhere",
-                                                     snd::fnd::Vec3(mario->m_Position.get_x(), mario->m_Position.get_y(),
-                                                                    mario->m_Position.get_z()),
+                                                     ToSnd(pos),
                                                      snd::Fade(0.0f), 0.0f, 1.0f);
                                 }
                             }
@@ -706,17 +645,11 @@ void jin_00::updateTeresa() {
                 }
                 if (dist > 2.0f) {
                     f32 heading = TurnToMario(npc->pos, mario);
-                    f32 from = 180.0f;
-                    if (heading > 270.0f) {
-                        from = 360.0f;
-                    }
-                    if (heading <= 90.0f) {
-                        from = 0.0f;
-                    }
-                    npc->angle = math::intplGetValue(1, from, heading, dist - 2.0f, 5.0f);
+                    f32 from = heading <= 90.0f ? 0.0f : (heading <= 270.0f ? 180.0f : 360.0f);
+                    turn = math::intplGetValue(1, from, heading, dist - 2.0f, 5.0f);
+                    npc->angle = turn;
                 }
-                seq = &g_Seqs[i];
-                seq->m_Alpha = ApproachAlpha(seq->m_Alpha, FacingAlpha(mario, npc->angle));
+                UpdateAlpha(g_Seqs[i], turn, mario);
             }
             break;
         case 6:
@@ -724,17 +657,17 @@ void jin_00::updateTeresa() {
                 continue;
             }
             if (!partnerCommand) {
-                seq->m_Offset.set_x(npc->pos.get_x() - mario->m_Position.get_x());
-                seq->m_Offset.set_y(npc->pos.get_y() - mario->m_Position.get_y());
-                seq->m_Offset.set_z((npc->pos.get_z() - mario->m_Position.get_z()) + 0.25f);
-                seq->m_Seq = 7;
+                g_Seqs[i].m_Offset.set_x(npc->pos.get_x() - mario->m_Position.get_x());
+                g_Seqs[i].m_Offset.set_y(npc->pos.get_y() - mario->m_Position.get_y());
+                g_Seqs[i].m_Offset.set_z((npc->pos.get_z() - mario->m_Position.get_z()) + 0.25f);
+                g_Seqs[i].m_Seq = 7;
                 if (stickBits == 0) {
                     g_HaritukiNum++;
+                    math::Vec3 pos = mario->m_Position;
                     if (soundCount < 4) {
                         soundCount++;
                         snd::se::PlayPos("", "VIB_TRS_jin_Adhere",
-                                         snd::fnd::Vec3(mario->m_Position.get_x(), mario->m_Position.get_y(),
-                                                        mario->m_Position.get_z()),
+                                         ToSnd(pos),
                                          snd::Fade(0.0f), 0.0f, 1.0f);
                     }
                 }
@@ -745,50 +678,83 @@ void jin_00::updateTeresa() {
                 continue;
             }
             npc->texId = HeldTex(i);
-            s32 t = static_cast<s32>(seq->m_Time);
-            seq->m_Time += 1.0f;
+            Seq& seq = g_Seqs[i];
+            s32 t = static_cast<s32>(seq.m_Time);
             f32 shake = (t & 7) == 0 ? 0.1f : ((t & 7) == 3 ? -0.1f : 0.0f);
-            f32 x = mario->m_Position.get_x() + seq->m_Offset.get_x() + shake;
+            seq.m_Time += 1.0f;
+            f32 x = mario->m_Position.get_x() + seq.m_Offset.get_x() + shake;
             npc->pos.set_x(x);
-            f32 y = mario->m_Position.get_y() + seq->m_Offset.get_y() + SinDeg(seq->m_Rate) + 1.0f;
+            f32 y = mario->m_Position.get_y() + seq.m_Offset.get_y() + SinDeg(seq.m_Rate) + 1.0f;
             npc->pos.set_y(y);
-            f32 z = mario->m_Position.get_z() + seq->m_Offset.get_z();
+            f32 z = mario->m_Position.get_z() + seq.m_Offset.get_z();
             npc->pos.set_z(z);
-            // FAKE: the flag read as a 1-bit integer (an i1 load, as of a static that GlobalOpt shrank in main).
-            if (*reinterpret_cast<const unsigned _ExtInt(1)*>(&g_HammerSePlayed)) {
-                math::Vec3 away =
-                    Unit(math::Vec3(nn::util::neon::VectorSetLanes(x, y, z)) - mario->m_Position);
-                seq = &g_Seqs[i];
-                seq->m_Vel.set_x(away.get_x() * 0.42f);
+            if (g_HammerSePlayed) {
+                delta = math::Vec3(nn::util::neon::VectorSetLanes(x, y, z)) - mario->m_Position;
+                delta = Unit(delta);
+                g_Seqs[i].m_Vel.set_x(delta.get_x() * 0.42f);
                 f32 up = (math::Randi(0, 0x7fff) / 32767.0f) * 0.39999998f + 0.6f;
-                seq = &g_Seqs[i];
-                seq->m_Vel.set_y(up);
+                g_Seqs[i].m_Vel.set_y(up);
+                f32 side = delta.get_z();
                 f32 rand = math::Randi(0, 0x7fff) / 32767.0f;
-                seq = &g_Seqs[i];
-                f32 scale = away.get_z() <= 0.0f ? 0.3f : 0.75f;
-                f32 base = away.get_z() <= 0.0f ? -0.5f : 0.52f;
-                seq->m_Seq = 0xb;
-                seq->m_Vel.set_z((base + scale * rand) * away.get_z());
+                f32 scale = side > 0.0f ? 0.75f : 0.3f;
+                f32 base = side > 0.0f ? 0.52f : -0.5f;
+                g_Seqs[i].m_Seq = 0xb;
+                g_Seqs[i].m_Vel.set_z((base + scale * rand) * delta.get_z());
                 g_HaritukiNum--;
                 g_HuttobiNum++;
                 mario->entryEffect("Eff_MAR_FLD_Hummer_Unwind", math::Vec3Static::Zero());
             }
             break;
         }
-        case 0xb:
-        fall : {
+        case 9: {
+            if (!IsRunning()) {
+                continue;
+            }
+            if (npc->texId != (tex = g_Seqs[i].m_Target + 25)) {
+                npc->texId = tex;
+                wld::fld::nannpc::SetEntryAnimePlay(tex, true);
+                wld::fld::nannpc::ResetEntryAnime(tex);
+            }
+            {
+                math::Vec3 turned = TurnedOffset(g_Seqs[i]);
+                dist = LengthOf(delta);
+                math::Vec3 target = turned + g_RotCenter;
+                npc->pos.set_x(target.get_x());
+                npc->pos.set_z(target.get_z());
+            }
+            g_Seqs[i].m_Speed = std::fmin(g_Seqs[i].m_Speed + pouch::g_PouchData->fieldTimeStep * 0.01f, 1.2f);
+            g_Seqs[i].m_Angle = math::CorrectDeg(g_Seqs[i].m_Angle + g_Seqs[i].m_Speed * pouch::g_PouchData->fieldTimeStep);
+            turn = TurnToMario(npc->pos, mario);
+            npc->angle = turn;
+            if (dist < 5.0f && g_HuttobiNum > 19) {
+                g_Seqs[i].m_Alpha = std::fmax(g_Seqs[i].m_Alpha - 2.125f, 0.0f);
+            } else {
+                full = UpdateAlpha(g_Seqs[i], turn, mario);
+                g_Seqs[i].m_Time -= pouch::g_PouchData->fieldTimeStep;
+                if (!full || g_Seqs[i].m_Time <= 0.0f) {
+                    s32 rand = math::Randi(0, 0x7fff);
+                    g_Seqs[i].m_Seq = 4;
+                    g_Seqs[i].m_Time = static_cast<f32>(rand % 301 + 200);
+                    g_UsedSlots[g_Seqs[i].m_Target] = false;
+                    g_Seqs[i].m_Target = -1;
+                }
+                break;
+            }
+            [[fallthrough]];
+        }
+        case 0xb: {
             npc->texId = ((pouch::g_PouchData->vCount + i * i) & 3U) + 0x15;
             f32 left = pouch::g_PouchData->fieldTimeStep;
-            seq = &g_Seqs[i];
             while (left > 0.0f) {
                 f32 dt = std::fmin(left, 1.0f);
-                npc->pos.set_x(npc->pos.get_x() + dt * seq->m_Vel.get_x());
-                npc->pos.set_y(npc->pos.get_y() + dt * seq->m_Vel.get_y());
-                npc->pos.set_z(npc->pos.get_z() + dt * seq->m_Vel.get_z());
-                seq->m_Vel.set_y(seq->m_Vel.get_y() + dt * -0.030000001f);
+                npc->pos.set_x(npc->pos.get_x() + dt * g_Seqs[i].m_Vel.get_x());
+                npc->pos.set_y(npc->pos.get_y() + dt * g_Seqs[i].m_Vel.get_y());
+                npc->pos.set_z(npc->pos.get_z() + dt * g_Seqs[i].m_Vel.get_z());
+                f32 fall = dt * -0.030000001f;
+                g_Seqs[i].m_Vel.set_y(g_Seqs[i].m_Vel.get_y() + fall);
                 if (npc->pos.get_y() < -2.0f) {
                     npc->flags = 0;
-                    seq->m_Seq = 99;
+                    g_Seqs[i].m_Seq = 99;
                     break;
                 }
                 left -= dt;
@@ -797,88 +763,89 @@ void jin_00::updateTeresa() {
         }
         case 0x14: {
             npc->texId = HeldTex(i);
-            seq = &g_Seqs[i];
-            math::Vec3 turned = TurnedOffset(*seq);
-            math::Vec3 target = turned + g_RotCenter;
-            f32 dist = LengthOf(turned);
-            npc->pos.set_x(target.get_x());
-            seq = &g_Seqs[i];
-            npc->pos.set_y(npc->pos.get_y() + nn::util::SinEst(seq->m_Rate * 1.2f) * 0.4f * 0.1f);
-            npc->pos.set_z(target.get_z());
-            f32 rate = pouch::g_PouchData->fieldTimeStep * 0.08f + seq->m_Rate;
-            seq->m_Rate = rate <= 3.1415927f ? rate : rate + -3.1415927f;
-            f32 angle = pouch::g_PouchData->fieldTimeStep * 1.2f + seq->m_Angle;
-            seq->m_Angle = angle <= 360.0f ? angle : angle + -360.0f;
-            npc->angle = TurnToMario(npc->pos, mario);
-            if (dist < 5.0f) {
-                seq = &g_Seqs[i];
-                f32 old = seq->m_Alpha;
-                f32 facing = FacingAlpha(mario, npc->angle);
-                f32 limit = std::fmin(old + 2.125f, 254.0f);
-                seq->m_Alpha = ApproachAlpha(seq->m_Alpha, facing);
-                seq = &g_Seqs[i];
-                seq->m_Alpha = std::fmin(limit, seq->m_Alpha);
-            } else {
-                seq = &g_Seqs[i];
-                f32 facing = FacingAlpha(mario, npc->angle);
-                seq->m_Alpha = ApproachAlpha(seq->m_Alpha, facing);
+            {
+                math::Vec3 turned = TurnedOffset(g_Seqs[i]);
+                diff = turned;
+                dist = LengthOf(diff);
+                math::Vec3 target = turned + g_RotCenter;
+                npc->pos.set_x(target.get_x());
+                npc->pos.set_y(npc->pos.get_y() + nn::util::SinEst(g_Seqs[i].m_Rate * 1.2f) * 0.4f * 0.1f);
+                npc->pos.set_z(target.get_z());
+                f32 rate = pouch::g_PouchData->fieldTimeStep * 0.08f + g_Seqs[i].m_Rate;
+                g_Seqs[i].m_Rate = rate > 3.1415927f ? rate - 3.1415927f : rate;
+                f32 angle = pouch::g_PouchData->fieldTimeStep * 1.2f + g_Seqs[i].m_Angle;
+                g_Seqs[i].m_Angle = angle > 360.0f ? angle - 360.0f : angle;
             }
-            seq = &g_Seqs[i];
-            seq->m_Time -= pouch::g_PouchData->fieldTimeStep;
-            if (seq->m_Time <= 0.0f) {
+            turn = TurnToMario(npc->pos, mario);
+            npc->angle = turn;
+            if (dist < 5.0f) {
+                f32 old = g_Seqs[i].m_Alpha;
+                f32 limit = std::fmin(old + 2.125f, 254.0f);
+                UpdateAlpha(g_Seqs[i], turn, mario);
+                g_Seqs[i].m_Alpha = std::fmin(limit, g_Seqs[i].m_Alpha);
+            } else {
+                UpdateAlpha(g_Seqs[i], turn, mario);
+            }
+            g_Seqs[i].m_Time -= pouch::g_PouchData->fieldTimeStep;
+            if (g_Seqs[i].m_Time <= 0.0f) {
                 npc->flags = 3;
-                seq->m_From.set_x(npc->pos.get_x());
-                seq->m_From.set_y(npc->pos.get_y());
-                seq->m_From.set_z(npc->pos.get_z());
-                seq->m_Rate = 0.0f;
-                seq->m_Seq++;
-                npc->dir = npc->pos.get_x() < seq->m_To.get_x() ? 270.0f : 90.0f;
+                g_Seqs[i].m_From.set_x(npc->pos.get_x());
+                g_Seqs[i].m_From.set_y(npc->pos.get_y());
+                g_Seqs[i].m_From.set_z(npc->pos.get_z());
+                g_Seqs[i].m_Rate = 0.0f;
+                g_Seqs[i].m_Seq++;
+                if (g_Seqs[i].m_From.get_x() < g_Seqs[i].m_To.get_x()) {
+                    npc->dir = 270.0f;
+                } else {
+                    npc->dir = 90.0f;
+                }
             }
             break;
         }
         case 0x15:
             npc->texId = HeldTex(i);
-            seq = &g_Seqs[i];
-            if (seq->m_Rate >= 1.0f) {
-                seq->m_Seq = 0x16;
+            if (g_Seqs[i].m_Rate >= 1.0f) {
+                g_Seqs[i].m_Seq = 0x16;
                 snd::se::PlayPos("", "SFX_STG4_TELESA_TOGETHER1", npc->pos.get_x(), npc->pos.get_y(),
                                  npc->pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
                 g_EndProcNum++;
             } else {
-                f32 r = seq->m_Rate;
+                f32 r = g_Seqs[i].m_Rate;
                 f32 rest = 1.0f - r;
-                npc->pos = math::Vec3(nn::util::neon::VectorSetLanes(rest * seq->m_From.get_x() + r * seq->m_To.get_x(),
-                                                                     rest * seq->m_From.get_y() + r * seq->m_To.get_y(),
-                                                                     rest * seq->m_From.get_z() + r * seq->m_To.get_z()));
-                seq->m_Rate += pouch::g_PouchData->fieldTimeStep * 0.01f;
+                math::Vec3 from = g_Seqs[i].m_From;
+                math::Vec3 to = g_Seqs[i].m_To;
+                f32 x = rest * from.get_x() + r * to.get_x();
+                f32 y = rest * from.get_y() + r * to.get_y();
+                f32 z = rest * from.get_z() + r * to.get_z();
+                npc->pos = math::Vec3(nn::util::neon::VectorSetLanes(x, y, z));
+                g_Seqs[i].m_Rate = pouch::g_PouchData->fieldTimeStep * 0.01f + g_Seqs[i].m_Rate;
             }
             break;
         case 0x16: {
             npc->texId = HeldTex(i);
-            seq = &g_Seqs[i];
-            f32 time = seq->m_Time;
+            f32 time = g_Seqs[i].m_Time;
             if ((static_cast<s32>(time) & 7U) == 0) {
                 npc->pos.set_x(0.2f + npc->pos.get_x());
             } else if ((static_cast<s32>(time) & 7U) == 3) {
                 npc->pos.set_x(-0.2f + npc->pos.get_x());
             }
-            seq->m_Time = seq->m_Time + 1.0f;
+            g_Seqs[i].m_Time = g_Seqs[i].m_Time + 1.0f;
             break;
         }
         case 0x1e: {
             npc->texId = ((pouch::g_PouchData->vCount + i * i) & 3U) + 0x15;
             f32 left = pouch::g_PouchData->fieldTimeStep;
             bool gone = false;
-            seq = &g_Seqs[i];
             while (left > 0.0f) {
                 f32 dt = std::fmin(left, 1.0f);
-                npc->pos.set_x(npc->pos.get_x() + dt * seq->m_Vel.get_x());
-                npc->pos.set_y(npc->pos.get_y() + dt * seq->m_Vel.get_y());
-                npc->pos.set_z(npc->pos.get_z() + dt * seq->m_Vel.get_z());
-                seq->m_Vel.set_y(seq->m_Vel.get_y() + dt * -0.030000001f);
-                if (npc->pos.get_y() < g_FloorY + -1.0f) {
+                npc->pos.set_x(npc->pos.get_x() + dt * g_Seqs[i].m_Vel.get_x());
+                npc->pos.set_y(npc->pos.get_y() + dt * g_Seqs[i].m_Vel.get_y());
+                npc->pos.set_z(npc->pos.get_z() + dt * g_Seqs[i].m_Vel.get_z());
+                f32 fall = dt * -0.030000001f;
+                g_Seqs[i].m_Vel.set_y(g_Seqs[i].m_Vel.get_y() + fall);
+                if (npc->pos.get_y() < s_BasePos.get_y() + -1.0f) {
                     npc->flags = 0;
-                    seq->m_Seq = 99;
+                    g_Seqs[i].m_Seq = 99;
                     gone = true;
                     break;
                 }
@@ -891,21 +858,20 @@ void jin_00::updateTeresa() {
         }
         case 0x50: {
             npc->texId = HeldTex(i);
-            seq = &g_Seqs[i];
-            s32 t = static_cast<s32>(seq->m_Time);
-            seq->m_Time += 1.0f;
+            Seq& seq = g_Seqs[i];
+            s32 t = static_cast<s32>(seq.m_Time);
             f32 shake = (t & 7) == 0 ? 0.1f : ((t & 7) == 3 ? -0.1f : 0.0f);
-            npc->pos.set_x(mario->m_Position.get_x() + seq->m_Offset.get_x() + shake);
-            npc->pos.set_y(mario->m_Position.get_y() + seq->m_Offset.get_y());
+            seq.m_Time += 1.0f;
+            npc->pos.set_x(mario->m_Position.get_x() + seq.m_Offset.get_x() + shake);
+            npc->pos.set_y(mario->m_Position.get_y() + seq.m_Offset.get_y());
             break;
         }
         case 0x51: {
             npc->texId = HeldTex(i);
             f32 bob = math::intplGetValue(4, 1.5f, 5.0f, LengthOf(delta) - 2.0f, 40.0f);
-            seq = &g_Seqs[i];
-            npc->pos.set_y(bob + seq->m_Offset.get_y() + bob * SinDeg(seq->m_Rate));
-            seq->m_Rate += pouch::g_PouchData->fieldTimeStep * 6.0f;
-            math::CorrectDeg(seq->m_Rate);
+            npc->pos.set_y(bob + (g_Seqs[i].m_Offset.get_y() + bob * SinDeg(g_Seqs[i].m_Rate)));
+            g_Seqs[i].m_Rate = pouch::g_PouchData->fieldTimeStep * 6.0f + g_Seqs[i].m_Rate;
+            math::CorrectDeg(g_Seqs[i].m_Rate);
             break;
         }
         default:
@@ -918,7 +884,7 @@ void jin_00::updateTeresa() {
     s32 held = g_HaritukiNum;
     mario->m_StickMoveScale = static_cast<f32>(held < 20 ? 20 - held : 0) / 20.0f;
     f32 volume = math::intplGetValue(0, 0.2f, 1.0f, static_cast<f32>(held - 1), 19.0f);
-    if (!s_AdhereVoice.isValid() && g_HaritukiNum >= 1) {
+    if (!(s_AdhereVoice.isValid() || g_HaritukiNum < 1)) {
         s_AdhereVoice = mario->playSE("VIB_TRS_jin_Adhere_lp", 1.0f, 0.0f);
         s_AdhereVoice.Get<snd::Voice>()->SetVolume(volume, snd::Fade(0.0f));
     } else if (s_AdhereVoice.isValid()) {

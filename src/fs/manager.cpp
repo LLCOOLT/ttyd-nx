@@ -28,6 +28,7 @@
 #include "wld/fld/manager.h"
 #include "wld/fld/npc/npc.h"
 #include "wld/res/res.h"
+#include "fake.h"
 
 namespace fs {
 
@@ -263,7 +264,7 @@ bool Manager::exists(const char* name) {
     return false;
 }
 
-void Manager::preLoadFile(const char* name, std::function<void(CacheFile*)> callback, nn::MemoryResource* memory) {
+void Manager::preLoadFile(const char* name, const std::function<void(CacheFile*)>& callback, nn::MemoryResource* memory) {
     std::lock_guard<nn::os::Mutex> lock(m_FileMutex);
     if (isCacheAvailable()) {
         u64 hash = crc32(0, name, strlen(name));
@@ -277,7 +278,7 @@ void Manager::preLoadFile(const char* name, std::function<void(CacheFile*)> call
     }
 }
 
-void Manager::preLoadFileDecomped(const char* name, std::function<void(CacheFile*)> callback,
+void Manager::preLoadFileDecomped(const char* name, const std::function<void(CacheFile*)>& callback,
                                   nn::MemoryResource* memory) {
     std::lock_guard<nn::os::Mutex> lock(m_FileMutex);
     if (isCacheAvailable()) {
@@ -419,10 +420,9 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
         return;
     }
 
-    // Formats the path and preloads the file. The unit marks by-value argument temporaries with a
-    // lifetime start (configure.py): the two arms' std::function temporaries share one slot, below
-    // the va_list copy. `path` is declared after va_start: its lifetime start between the va_list's
-    // and va_start reorders the va_list stores.
+    // Formats the path and preloads the file. The two arms' std::function temporaries, bound to
+    // preLoadFile's reference, share one slot below the va_list copy. `path` is declared after
+    // va_start: its lifetime start between the va_list's and va_start reorders the va_list stores.
     // 0x71003050e4
     auto load = [decomped, this](const char* format, ...) {
         va_list args;
@@ -637,26 +637,42 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
 }
 
 // 0x7100305448
+// Removes the repeated entries of a sorted list.
+static inline void RemoveDuplicates(std::vector<std::string>& list) {
+    // On pointers, as in SortUnique.
+    std::string* last = std::unique(&*list.begin(), &*list.end());
+    std::vector<std::string>::iterator first = list.begin() + (last - &*list.begin());
+    // FAKE: keeps end - first computed before erase's first != last test, as in SortUnique.
+    ptrdiff_t n = list.end() - first;
+    FAKE_ASSUME_NONNEG(n);
+    list.erase(first, list.end());
+}
+
 void Manager::autoPreLoad() {
     if (!m_AutoPreLoad) {
         return;
     }
-    wld::fld::Manager* field = wld::fld::g_Manager;
-    if (field->m_MapElf == nullptr || field->m_MapElf->m_File == nullptr) {
+    if (wld::fld::g_Manager->m_MapElf == nullptr || wld::fld::g_Manager->m_MapElf->m_File == nullptr) {
         return;
     }
     const wld::fld::maplink::MapLinkData* links = static_cast<const wld::fld::maplink::MapLinkData*>(
-        field->m_MapElf->m_File->getSymbol("wld::fld::data::maplink::s_mapLink"));
+        wld::fld::g_Manager->m_MapElf->m_File->getSymbol("wld::fld::data::maplink::s_mapLink"));
     if (links == nullptr || links->m_Map == nullptr) {
         return;
     }
 
     std::vector<std::string> maps;
-    for (s32 i = 0; i < links->m_Count; i++) {
-        if (links->m_Links == nullptr) {
+    s64 index = 0;
+    for (u32 i = 0; i < static_cast<u32>(links->m_Count); i = static_cast<u32>(index) + 1) {
+        const wld::fld::maplink::LinkData* entries = links->m_Links;
+        // FAKE: the index is opaque here: main loads m_Links again in every pass and extends the
+        // 32-bit counter in the loop's first block.
+        index = static_cast<s32>(i);
+        FAKE_VALUE_VOLATILE(index);
+        if (entries == nullptr) {
             continue;
         }
-        const wld::fld::maplink::LinkData& link = links->m_Links[i];
+        const wld::fld::maplink::LinkData& link = entries[index];
         if (link.m_NextMap == nullptr) {
             continue;
         }
@@ -678,8 +694,7 @@ void Manager::autoPreLoad() {
         maps.emplace_back(link.m_NextMap);
     }
     std::sort(maps.begin(), maps.end());
-    std::string* unique = std::unique(maps.data(), maps.data() + maps.size());
-    maps.erase(maps.begin() + (unique - maps.data()), maps.end());
+    RemoveDuplicates(maps);
     // The maps of other courses first, the current course's last.
     std::sort(maps.begin(), maps.end(), [](const std::string& a, const std::string& b) {
         const char* course = wld::fld::g_Manager->m_MapData->m_CourseId;
@@ -687,7 +702,7 @@ void Manager::autoPreLoad() {
     });
 
     // The map the player came from goes first.
-    as::string last = field->m_MaplinkManager->m_LastMapId;
+    as::string last = wld::fld::g_Manager->m_MaplinkManager->m_LastMapId;
     size_t count = maps.size();
     for (size_t i = 1; i < count; i++) {
         if (maps[i].compare(last) == 0) {
@@ -696,7 +711,7 @@ void Manager::autoPreLoad() {
         }
     }
     for (size_t i = 0; i < count; i++) {
-        if (!m_AutoPreLoadLimit || count - m_AutoPreLoadLimitCount <= i) {
+        if (!m_AutoPreLoadLimit || i >= count - m_AutoPreLoadLimitCount) {
             preLoad(maps[i].c_str(), g_Manager->m_AutoPreLoadDispos, false, false);
         }
     }

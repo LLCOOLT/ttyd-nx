@@ -103,43 +103,6 @@ struct AnimSlotCameras {
 // A camera animation's rotate-camera flag.
 const u16 CAMERA_ANIM_ROTATE = 1 << 8;
 
-// How far the view reaches across at the camera's target distance: that distance times the
-// tangent of the projection's field of view.
-// FAKE: always_inline, as the game has it inlined at all uses; explicit select matches main's
-// branchless fcsel lowering of SinEst/CosEst ReduceRadian at all three ViewReach sites.
-__attribute__((always_inline)) inline f32 ViewReach(const gfx::cam::Projection* projection, const gfx::Camera* camera) {
-    f32 rad = nn::util::DegreeToRadian(projection->m_FovyDeg);
-    f32 rounding = rad >= 0.0f ? 0.5f : -0.5f;
-    f32 turns = static_cast<f32>(static_cast<s32>(rad * nn::util::detail::Float1Divided2Pi + rounding));
-    rad -= nn::util::detail::Float2Pi * turns;
-    f32 xSin = !(rad < -nn::util::detail::FloatPiDivided2) ? rad : -nn::util::detail::FloatPi - rad;
-    xSin = !(rad > nn::util::detail::FloatPiDivided2) ? xSin : nn::util::detail::FloatPi - rad;
-    f32 xSin2 = xSin * xSin;
-    f32 s = nn::util::detail::SinCoefficients[0];
-    s = nn::util::detail::SinCoefficients[1] - s * xSin2;
-    s = xSin2 * s - nn::util::detail::SinCoefficients[2];
-    s = nn::util::detail::SinCoefficients[3] + xSin2 * s;
-    s = xSin2 * s - nn::util::detail::SinCoefficients[4];
-    s = xSin2 * s + 1.0f;
-    s = xSin * s;
-    // FAKE: keeps CosEst's ReduceRadian select separate from SinEst's, as main emits 4 fcmp + 6 fcsel.
-    f32 radCos = rad;
-    FAKE_VALUE_FP(radCos);
-    f32 xCos = !(radCos < -nn::util::detail::FloatPiDivided2) ? radCos : -nn::util::detail::FloatPi - radCos;
-    f32 sign = !(radCos < -nn::util::detail::FloatPiDivided2) ? 1.0f : -1.0f;
-    xCos = !(radCos > nn::util::detail::FloatPiDivided2) ? xCos : nn::util::detail::FloatPi - radCos;
-    sign = !(radCos > nn::util::detail::FloatPiDivided2) ? sign : -1.0f;
-    f32 xCos2 = xCos * xCos;
-    f32 c = nn::util::detail::CosCoefficients[0];
-    c = nn::util::detail::CosCoefficients[1] - c * xCos2;
-    c = xCos2 * c - nn::util::detail::CosCoefficients[2];
-    c = nn::util::detail::CosCoefficients[3] + xCos2 * c;
-    c = xCos2 * c - nn::util::detail::CosCoefficients[4];
-    c = xCos2 * c + 1.0f;
-    c = sign * c;
-    return (camera->m_View->m_TargetDistance * s) / c;
-}
-
 }  // namespace
 
 // 0x71003ccad4
@@ -441,33 +404,36 @@ void MainCamera::copyState(const MainCamera& source) {
     m_ViewAngleY = source.m_ViewAngleY;
 }
 
-// FAKE: always_inline so ResDic::FindIndex(const char*) is evaluated in a hot context and
-// inlines (while NearFarOff's FindIndex stays directly in MainCamera::update and naturally cold).
-__attribute__((always_inline)) inline s32 FindCameraAnimIndex(const nn::g3d::ResDic* dic, const char* name) {
+// The index of the camera animation called `name`, or a negative number.
+static s32 FindCameraAnimIndex(const nn::g3d::ResDic* dic, const char* name) {
     return dic->FindIndex(name);
 }
 
-// FAKE: always_inline so nn::util::SinCosEst is evaluated in a hot context and inlines.
-__attribute__((always_inline)) inline void ApplyCameraAnim(MainCamera* camera, const CameraAnimResult* result, f32 px,
-                                                           f32 py, f32 pz, u16 flags, bool keepNearFar) {
+// Places the view (and the projection) of `camera` from the sampled camera animation, in the
+// frame of the animated model turned by m_AnimRotateY and moved by m_AnimOffset.
+static void ApplyCameraAnim(MainCamera* camera, const CameraAnimResult* result, f32 px,
+                            f32 py, f32 pz, u16 flags, bool keepNearFar) {
     gfx::models::DefaultObj* model = static_cast<gfx::models::DefaultObj*>(camera->m_AnimTarget.get());
     math::Vec3 facing;
     facing._v = model->m_Srt->m_WorldMatrix._m.val[2];
     facing._v = vsetq_lane_f32(0.0f, facing._v, 1);
     facing.Normalize();
-    const f32 degToRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;
+    f32 facingX = facing.get_x();
+    f32 facingZ = facing.get_z();
     f32 s;
     f32 c;
     nn::util::SinCosEst(&s, &c, nn::util::DegreeToRadian(camera->m_AnimRotateY));
+    const f32 degToRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;
     const f32 radToDeg = nn::util::detail::FloatDegree180 / nn::util::detail::FloatPi;
-    f32 turnS = facing.get_z() * s + facing.get_x() * c;
-    f32 turnC = facing.get_z() * c - facing.get_x() * s;
+    f32 turnS = facingX * c + facingZ * s;
+    f32 turnC = facingZ * c - facingX * s;
     float32x4_t base = model->m_Translate->m_Vec;
     float32x4_t zero = vdupq_n_f32(0.0f);
     float32x4_t origin = vaddq_f32(vaddq_f32(base, zero), camera->m_AnimOffset._v);
-    float32x4_t localEye = nn::util::neon::VectorSet(pz * turnS + px * turnC, py, pz * turnC - px * turnS);
+    float32x4_t localEye = nn::util::neon::VectorSet(px * turnC + pz * turnS, py, pz * turnC - px * turnS);
     float32x4_t eyePos = vaddq_f32(origin, localEye);
     gfx::cam::View* view;
+    f32 twistDeg;
     if ((flags & CAMERA_ANIM_ROTATE) == 0) {
         f32 ax = result->m_AimOrRotate[0] - px;
         f32 ay = result->m_AimOrRotate[1] - py;
@@ -477,43 +443,273 @@ __attribute__((always_inline)) inline void ApplyCameraAnim(MainCamera* camera, c
         float32x4_t localAt = nn::util::neon::VectorSet(turnC * ax + turnS * az, ay, turnC * az - turnS * ax);
         view->m_Eye._v = eyePos;
         view->m_At._v = vaddq_f32(eyePos, localAt);
-        view->m_TwistDeg = radToDeg * twistRad;
+        twistDeg = radToDeg * twistRad;
+        view->m_TwistDeg = twistDeg;
     } else {
         math::Vec3 eye(px, py, pz);
         math::Vec3 rotate(result->m_AimOrRotate[0], result->m_AimOrRotate[1], result->m_AimOrRotate[2]);
         view = camera->m_View;
-        // FAKE: noescape matches LTO's nocapture inference on View::setRotCamRad in main so Listener::update is a tail call.
-        using SetRotCamRadNoEscape = void (gfx::cam::View::*)(const math::Vec3& __attribute__((noescape)),
-                                                              const math::Vec3& __attribute__((noescape)));
-        SetRotCamRadNoEscape setRot = reinterpret_cast<SetRotCamRadNoEscape>(&gfx::cam::View::setRotCamRad);
-        (view->*setRot)(eye, rotate);
+        view->setRotCamRad(eye, rotate);
         view = camera->m_View;
         float32x4_t look = vsubq_f32(view->m_At._v, view->m_Eye._v);
         float32x4_t rotLook = nn::util::neon::VectorSet(
             turnC * look[0] + turnS * look[2], look[1], turnC * look[2] - turnS * look[0]);
+        twistDeg = view->m_TwistDeg;
         view->m_Eye._v = eyePos;
         view->m_At._v = vaddq_f32(eyePos, rotLook);
     }
-    view->m_TwistRad = degToRad * view->m_TwistDeg;
+    view->m_TwistRad = degToRad * twistDeg;
     view->calcAim();
 
     gfx::cam::Projection* projection = camera->m_Projection;
     if (projection->m_IsPerspective) {
+        const f32* farFrom = keepNearFar ? &projection->m_Far : &result->m_Far;
+        const f32* nearFrom = keepNearFar ? &projection->m_Near : &result->m_Near;
+        f32 far = *farFrom;
+        f32 near = *nearFrom;
         f32 fovyRad = result->m_FovyRad;
         f32 aspect = result->m_Aspect;
-        f32 far = keepNearFar ? projection->m_Far : result->m_Far;
-        f32 near = keepNearFar ? projection->m_Near : result->m_Near;
         projection->m_FovyRad = fovyRad;
         projection->m_Aspect = aspect;
         projection->m_Near = near;
         projection->m_Far = far;
         projection->m_FovyDeg = radToDeg * fovyRad;
         projection->setTypeToPerspective(false);
-        camera->m_View->calcTargetDeg();
+        camera->m_View->calcTargetDeg(true);
         projection = camera->m_Projection;
         projection->m_FovyRad = degToRad * projection->m_FovyDeg;
         projection->setTypeToPerspective(false);
     }
+}
+
+// The three ways a state runs. Not static: the link inlines them into update, after its call of
+// Listener::update was made a tail call (their locals would forbid that).
+
+// The view from a camera animation.
+void UpdateAnim(MainCamera* camera) {
+    util::HandlePtr* handle = camera->m_AnimTarget.get();
+    if (handle != nullptr && camera->m_AnimFrame <= 15) {
+        gfx::models::DefaultObj* model = static_cast<gfx::models::DefaultObj*>(handle);
+        const AnimSlotCameras* slot =
+            reinterpret_cast<const AnimSlotCameras*>(model->m_AnimSet->m_Anims[camera->m_AnimFrame].get());
+        if (slot != nullptr && slot->m_SceneAnim != nullptr) {
+            s32 index = 0;
+            bool ok = true;
+            if (camera->m_AnimName[0] != '\0') {
+                const nn::g3d::ResDic* dic = slot->m_SceneAnim->m_CameraAnimDic;
+                if (dic == nullptr) {
+                    ok = false;
+                } else {
+                    index = FindCameraAnimIndex(dic, camera->m_AnimName);
+                    if (index < 0) {
+                        ok = false;
+                    }
+                }
+            }
+            if (ok && index < slot->m_CameraAnimCount) {
+                model->calcAnimOnce();
+                const CameraAnimObj& anim = slot->m_CameraAnims[index];
+                const CameraAnimResult* result = anim.m_Result;
+                const CameraAnimRes* res = anim.m_Res;
+                f32 px = result->m_Pos[0];
+                f32 py = result->m_Pos[1];
+                f32 pz = result->m_Pos[2];
+                u16 flags = res->m_Flags;
+                bool keepNearFar = false;
+                if (res->m_UserDataDic != nullptr) {
+                    std::string_view nearFarOff("NearFarOff", 10);
+                    s32 data = res->m_UserDataDic->FindIndex(nearFarOff);
+                    if (data != -1 && res->m_UserData != nullptr) {
+                        const AnimUserData& entry = res->m_UserData[data];
+                        if (entry.m_Type == 0 && entry.m_Count >= 1) {
+                            keepNearFar = entry.m_Values[0] != 0;
+                        }
+                    }
+                }
+                ApplyCameraAnim(camera, result, px, py, pz, flags, keepNearFar);
+            }
+        }
+    }
+}
+
+// The view from the road camera.
+void UpdateRoad(MainCamera* camera, Target* target, f32 step, f32 viewAngleY,
+                gfx::Camera* cam) {
+    // On a road: the X shift may move the view as far as the current curve allows.
+    RoadPlay* play = camera->m_Road->m_Play;
+    camera->m_ShiftTranslateX.update(play->m_Target.m_On ? play->m_Target.m_ShiftXRate : 0.0f, 1.0f,
+        step, target, camera->m_DisableShiftX, camera->m_View->m_ViewMtx);
+    camera->m_ShiftTranslateY.update(camera->m_ShiftYRate, 1.0f,
+        step, target, camera->m_DisableShiftY, camera->m_View->m_ViewMtx);
+    camera->m_ShiftX.update(camera->m_ShiftXViewRate, 1.0f,
+        step, target, camera->m_DisableShiftX, camera->m_View->m_ViewMtx);
+    camera->m_ShiftY.update(camera->m_ShiftYViewRate, 1.0f,
+        step, target, camera->m_DisableShiftY, camera->m_View->m_ViewMtx);
+    camera->m_PartyShift.update(camera->m_Road->m_Play->m_Target.m_On ? camera->m_Road->m_Play->m_Target.m_ShiftXRate : 0.0f, 1.0f,
+        step, target, camera->m_DisableShiftX, camera->m_View->m_ViewMtx);
+
+    // The road camera from the target's position, its floor probe a little above it.
+    RoadCamera* road = camera->m_Road;
+    RoadView view;
+    math::Vec3 pos = target->getPos();
+    math::Vec3 probe = target->getRaisedPos();
+    road->calc(&pos, &probe, camera->m_Projection->m_Aspect, camera->m_RoadProjectionNear,
+               camera->m_ShiftTranslateX.m_Value - camera->m_PartyShift.m_Value, step, &view, true);
+    camera->m_Projection->m_FovyDeg = view.m_FovY;
+    camera->m_Projection->m_Near = view.m_Near;
+    camera->m_Projection->m_Far = view.m_Far;
+    gfx::cam::Projection* projection = camera->m_Projection;
+    if (!projection->m_IsPerspective) {
+        projection->setTypeToOrtho(false);
+    } else {
+        projection->m_FovyRad =
+            projection->m_FovyDeg * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+        projection->setTypeToPerspective(false);
+    }
+    f32 atX = view.m_At[0];
+    f32 atY = view.m_At[1];
+    f32 atZ = view.m_At[2];
+    f32 eyeX = view.m_Eye[0];
+    f32 eyeY = view.m_Eye[1];
+    f32 eyeZ = view.m_Eye[2];
+    float32x4_t at = nn::util::neon::VectorSet(atX, atY, atZ);
+    float32x4_t eye = nn::util::neon::VectorSet(eyeX, eyeY, eyeZ);
+    if (!camera->m_DisableShiftY) {
+        // The Y shift, as a share of how far the view reaches.
+        f32 ratio = camera->m_ShiftTranslateY.m_Value / camera->m_ShiftYRate;
+        f32 shift = camera->m_ShiftTranslateY.m_Value;
+        f32 fovy = camera->m_Projection->m_FovyDeg;
+        f32 aspect = camera->m_Projection->m_Aspect;
+        f32 distance = cam->m_View->m_TargetDistance;
+        f32 fov = nn::util::DegreeToRadian(fovy);
+        f32 lift = shift * (aspect * (distance * nn::util::SinEst(fov) / nn::util::CosEst(fov)));
+        if (ratio > 0.0f) {
+            // Up: only the look-at moves, along the view's Y angle (depth scaled by
+            // m_ShiftYRateZScale).
+            f32 x = lift * nn::util::SinEst(nn::util::DegreeToRadian(viewAngleY));
+            f32 z = -lift * nn::util::CosEst(nn::util::DegreeToRadian(viewAngleY)) * camera->m_ShiftYRateZScale;
+            at = vsetq_lane_f32(atX + x, at, 0);
+            at = vsetq_lane_f32(atZ + z, at, 2);
+            at = vsetq_lane_f32(0.0f, at, 3);
+        } else {
+            // Down (or none): the eye and the look-at move together along the tangent from
+            // the eye to a circle of radius 1000 under the target (in the view's height and
+            // depth), by 1.5 times the share, turned to the view's Y angle; the eye stays at
+            // most 47 behind the lift in depth.
+            f32 centerY = target->getPos()._v[1] - 1000.0f;
+            f32 targetZ = target->getPos()._v[2];
+            f32 ez = eyeZ - targetZ;
+            f32 ey = eyeY - centerY;
+            // The tangent point (ty, tz) is on the eye's polar line ty * ey + tz * ez = 1000^2.
+            f32 qa = (ez * ez) / (ey * ey) + 1.0f;
+            f32 qb = (ez * -2e6f) / (ey * ey);
+            f32 qc = 1e12f / (ey * ey) + -1e6f;
+            f32 disc = qb * qb + qc * (qa * -4.0f);
+            f32 tz = (sqrtf(disc) - qb) / (qa + qa);
+            if (tz > ez) {
+                tz = (-qb - sqrtf(disc)) / (qa + qa);
+            }
+            f32 ty = (1e6f - ez * tz) / ey;
+            f32 viewZ = atZ - targetZ;
+            f32 viewY = atY - centerY;
+            viewZ -= ez;
+            viewY -= ey;
+            f32 viewLength = sqrtf(viewZ * viewZ + viewY * viewY);
+            f32 tangentZ = tz - ez;
+            f32 tangentY = ty - ey;
+            f32 tangentLength = sqrtf(tangentZ * tangentZ + tangentY * tangentY);
+            // The angle between the view and the tangent (worked out; nothing reads it).
+            f32 cosTurn = (viewZ * tangentZ + viewY * tangentY) / (viewLength * tangentLength);
+            f32 sinTurn = sqrtf(1.0f - cosTurn * cosTurn);
+            (void)sinTurn;
+            f32 ny = tangentY / tangentLength;
+            f32 nx = -tangentZ / tangentLength;
+            f32 moveX = lift * nx * nn::util::SinEst(nn::util::DegreeToRadian(viewAngleY));
+            f32 moveY = lift * ny;
+            f32 moveZ = -lift * nx * nn::util::CosEst(nn::util::DegreeToRadian(viewAngleY));
+            eyeX += moveX * 1.5f;
+            eyeY += moveY * 1.5f;
+            eyeZ += moveZ * 1.5f;
+            atX += moveX * 1.5f;
+            atY += moveY * 1.5f;
+            atZ += moveZ * 1.5f;
+            f32 dy = moveY * 1.5f;
+            eye = float32x4_t{eyeX, eyeY, eyeZ, 0.0f};
+            at = float32x4_t{atX, atY, atZ, 0.0f};
+            f32 over = (dy + 47.0f) - eyeZ;
+            if (over < 0.0f) {
+                eyeZ += over;
+                atZ += over;
+                eye = vsetq_lane_f32(eyeZ, eye, 2);
+                at = vsetq_lane_f32(atZ, at, 2);
+                eye = vsetq_lane_f32(0.0f, eye, 3);
+                at = vsetq_lane_f32(0.0f, at, 3);
+            }
+        }
+    }
+    camera->m_View->m_At._v = at;
+    camera->m_View->m_Eye._v = eye;
+    camera->m_View->m_Up._v = nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f);
+    camera->m_View->calcLookAt(true);
+}
+
+// The view without a road.
+void UpdateNoRoad(MainCamera* camera, Target* target, f32 step, f32 viewAngleY,
+                  gfx::Camera* cam) {
+    // No road in this room: the shifts follow the target, and the view is placed from the
+    // target by its own target rotation and distance.
+    camera->m_ShiftTranslateX.update(camera->m_ShiftXRate, 1.0f,
+        step, target, camera->m_DisableShiftX, camera->m_View->m_ViewMtx);
+    camera->m_ShiftTranslateY.update(camera->m_ShiftYRate, 1.0f,
+        step, target, camera->m_DisableShiftY, camera->m_View->m_ViewMtx);
+    camera->m_ShiftX.update(camera->m_ShiftXViewRate, 1.0f,
+        step, target, camera->m_DisableShiftX, camera->m_View->m_ViewMtx);
+    camera->m_ShiftY.update(camera->m_ShiftYViewRate, 1.0f,
+        step, target, camera->m_DisableShiftY, camera->m_View->m_ViewMtx);
+    camera->m_PartyShift.update(camera->m_ShiftXRate, 1.0f,
+        step, target, camera->m_DisableShiftX, camera->m_View->m_ViewMtx);
+    math::Vec3 pos = target->getPos();
+    float32x4_t at = vsetq_lane_f32(pos.get_y() + 4.0f, pos._v, 1);
+    // The X shift (less the party's) moves the look-at across the view, the Y shift along
+    // it, each as a share of how far the view reaches.
+    if (!g_NoRoadShiftXOff) {
+        f32 shift = camera->m_ShiftTranslateX.m_Value - camera->m_PartyShift.m_Value;
+        f32 fovy = camera->m_Projection->m_FovyDeg;
+        f32 aspect = camera->m_Projection->m_Aspect;
+        f32 distance = cam->m_View->m_TargetDistance;
+        f32 fov = nn::util::DegreeToRadian(fovy);
+        f32 across = shift * (aspect * (distance * nn::util::SinEst(fov) / nn::util::CosEst(fov)));
+        f32 rad = nn::util::DegreeToRadian(viewAngleY);
+        f32 c = nn::util::CosEst(rad);
+        f32 dx = across * c;
+        f32 s = nn::util::SinEst(rad);
+        f32 dz = -across * s;
+        at = vsetq_lane_f32(vgetq_lane_f32(at, 0) + dx, at, 0);
+        at = vsetq_lane_f32(vgetq_lane_f32(at, 2) + dz, at, 2);
+        at = vsetq_lane_f32(0.0f, at, 3);
+    }
+    if (!g_NoRoadShiftYOff) {
+        f32 shift = camera->m_ShiftTranslateY.m_Value;
+        f32 fovy = camera->m_Projection->m_FovyDeg;
+        f32 aspect = camera->m_Projection->m_Aspect;
+        f32 distance = cam->m_View->m_TargetDistance;
+        f32 fov = nn::util::DegreeToRadian(fovy);
+        f32 along = shift * (aspect * (distance * nn::util::SinEst(fov) / nn::util::CosEst(fov)));
+        f32 rad = nn::util::DegreeToRadian(viewAngleY);
+        f32 dx = along * nn::util::SinEst(rad);
+        f32 dz = -along * nn::util::CosEst(rad);
+        at = vsetq_lane_f32(vgetq_lane_f32(at, 0) + dx, at, 0);
+        at = vsetq_lane_f32(vgetq_lane_f32(at, 2) + dz, at, 2);
+        at = vsetq_lane_f32(0.0f, at, 3);
+    }
+    camera->m_View->m_At._v = at;
+    const f32 degToRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;
+    gfx::cam::View* view = camera->m_View;
+    view->m_TargetRotRad._v = nn::util::neon::VectorSet(
+        degToRad * view->m_TargetRotDeg._v[0],
+        degToRad * view->m_TargetRotDeg._v[1],
+        degToRad * view->m_TargetRotDeg._v[2]);
+    view->calcTarget();
 }
 
 // 0x71003cb6ec
@@ -528,55 +724,7 @@ void MainCamera::update(f32 step) {
         return;
     }
     if (m_UseAnim) {
-        util::HandlePtr* handle = m_AnimTarget.get();
-        if (handle != nullptr && m_AnimFrame <= 15) {
-            gfx::models::DefaultObj* model = static_cast<gfx::models::DefaultObj*>(handle);
-            const AnimSlotCameras* slot =
-                reinterpret_cast<const AnimSlotCameras*>(model->m_AnimSet->m_Anims[m_AnimFrame].get());
-            if (slot != nullptr && slot->m_SceneAnim != nullptr) {
-                s32 index = 0;
-                bool ok = true;
-                if (m_AnimName[0] != '\0') {
-                    const nn::g3d::ResDic* dic = slot->m_SceneAnim->m_CameraAnimDic;
-                    if (dic == nullptr) {
-                        ok = false;
-                    } else {
-                        index = FindCameraAnimIndex(dic, m_AnimName);
-                        if (index < 0) {
-                            ok = false;
-                        }
-                    }
-                }
-                if (ok && index < slot->m_CameraAnimCount) {
-                    model->calcAnimOnce();
-                    const CameraAnimObj& anim = slot->m_CameraAnims[index];
-                    const CameraAnimResult* result = anim.m_Result;
-                    const CameraAnimRes* res = anim.m_Res;
-                    f32 px = result->m_Pos[0];
-                    f32 py = result->m_Pos[1];
-                    f32 pz = result->m_Pos[2];
-                    u16 flags = res->m_Flags;
-                    bool keepNearFar = false;
-                    if (res->m_UserDataDic != nullptr) {
-                        // FAKE: noescape matches LTO's nocapture inference on ResDic::FindIndex in main so Listener::update is a tail call.
-                        using FindIndexNoEscape =
-                            int (nn::util::ResDic::*)(const std::string_view& __attribute__((noescape))) const;
-                        FindIndexNoEscape findIndex = reinterpret_cast<FindIndexNoEscape>(
-                            static_cast<int (nn::util::ResDic::*)(const std::string_view&) const>(
-                                &nn::util::ResDic::FindIndex));
-                        std::string_view nearFarOff("NearFarOff", 10);
-                        s32 data = (res->m_UserDataDic->*findIndex)(nearFarOff);
-                        if (data != -1 && res->m_UserData != nullptr) {
-                            const AnimUserData& entry = res->m_UserData[data];
-                            if (entry.m_Type == 0 && entry.m_Count >= 1) {
-                                keepNearFar = entry.m_Values[0] != 0;
-                            }
-                        }
-                    }
-                    ApplyCameraAnim(this, result, px, py, pz, flags, keepNearFar);
-                }
-            }
-        }
+        UpdateAnim(this);
     } else if (!m_UseRoad) {
         gfx::cam::Projection* projection = m_Projection;
         if (!projection->m_IsPerspective) {
@@ -603,168 +751,9 @@ void MainCamera::update(f32 step) {
             target = &m_StaticTarget;
         }
         if (m_Road != nullptr && m_Road->m_Data != nullptr && m_Road->m_Data->m_CurveGroupCount != 0) {
-            // On a road: the X shift may move the view as far as the current curve allows.
-            RoadPlay* play = m_Road->m_Play;
-            f32 shiftXRate = play->m_Target.m_On ? play->m_Target.m_ShiftXRate : 0.0f;
-            m_ShiftTranslateX.update(shiftXRate, 1.0f, step, target, m_DisableShiftX, m_View->m_ViewMtx);
-            m_ShiftTranslateY.update(m_ShiftYRate, 1.0f, step, target, m_DisableShiftY, m_View->m_ViewMtx);
-            m_ShiftX.update(m_ShiftXViewRate, 1.0f, step, target, m_DisableShiftX, m_View->m_ViewMtx);
-            m_ShiftY.update(m_ShiftYViewRate, 1.0f, step, target, m_DisableShiftY, m_View->m_ViewMtx);
-            shiftXRate = m_Road->m_Play->m_Target.m_On ? m_Road->m_Play->m_Target.m_ShiftXRate : 0.0f;
-            m_PartyShift.update(shiftXRate, 1.0f, step, target, m_DisableShiftX, m_View->m_ViewMtx);
-
-            // The road camera from the target's position, its floor probe a little above it.
-            RoadCamera* road = m_Road;
-            math::Vec3 pos = target->getPos();
-            math::Vec3 probe = target->getRaisedPos();
-            RoadView view;
-            // FAKE: noescape matches LTO's nocapture inference on RoadCamera::calc in main so Listener::update is a tail call.
-            using RoadCalcNoEscape = void (RoadCamera::*)(f32, f32, f32, f32,
-                                                          const math::Vec3* __attribute__((noescape)),
-                                                          const math::Vec3* __attribute__((noescape)),
-                                                          RoadView* __attribute__((noescape)), bool);
-            RoadCalcNoEscape roadCalc = reinterpret_cast<RoadCalcNoEscape>(&RoadCamera::calc);
-            (road->*roadCalc)(m_Projection->m_Aspect, m_RoadProjectionNear,
-                              m_ShiftTranslateX.m_Value - m_PartyShift.m_Value, step, &pos, &probe, &view, true);
-            m_Projection->m_FovyDeg = view.m_FovY;
-            m_Projection->m_Near = view.m_Near;
-            m_Projection->m_Far = view.m_Far;
-            gfx::cam::Projection* projection = m_Projection;
-            if (!projection->m_IsPerspective) {
-                projection->setTypeToOrtho(false);
-            } else {
-                projection->m_FovyRad =
-                    projection->m_FovyDeg * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
-                projection->setTypeToPerspective(false);
-            }
-            f32 eyeX = view.m_Eye[0];
-            f32 eyeY = view.m_Eye[1];
-            f32 eyeZ = view.m_Eye[2];
-            f32 atX = view.m_At[0];
-            f32 atY = view.m_At[1];
-            f32 atZ = view.m_At[2];
-            float32x4_t at = nn::util::neon::VectorSet(atX, atY, atZ);
-            float32x4_t eye = nn::util::neon::VectorSet(eyeX, eyeY, eyeZ);
-            if (!m_DisableShiftY) {
-                // The Y shift, as a share of how far the view reaches.
-                f32 ratio = m_ShiftTranslateY.m_Value / m_ShiftYRate;
-                f32 lift = m_ShiftTranslateY.m_Value * (m_Projection->m_Aspect * ViewReach(m_Projection, cam));
-                if (ratio > 0.0f) {
-                    // Up: only the look-at moves, along the view's Y angle (depth scaled by
-                    // m_ShiftYRateZScale).
-                    f32 rad = nn::util::DegreeToRadian(viewAngleY);
-                    f32 s = nn::util::SinEst(rad);
-                    f32 c = nn::util::CosEst(rad);
-                    at = vsetq_lane_f32(atX + lift * s, at, 0);
-                    at = vsetq_lane_f32(atZ + m_ShiftYRateZScale * (c * -lift), at, 2);
-                } else {
-                    // Down (or none): the eye and the look-at move together along the tangent from
-                    // the eye to a circle of radius 1000 under the target (in the view's height and
-                    // depth), by 1.5 times the share, turned to the view's Y angle; the eye stays at
-                    // most 47 behind the lift in depth.
-                    f32 centerY = target->getPos()._v[1] - 1000.0f;
-                    f32 targetZ = target->getPos()._v[2];
-                    f32 ey = eyeY - centerY;
-                    f32 ez = eyeZ - targetZ;
-                    // The tangent point (ty, tz) is on the eye's polar line ty * ey + tz * ez = 1000^2.
-                    f32 ey2 = ey * ey;
-                    f32 qa = (ez * ez) / ey2 + 1.0f;
-                    f32 qb = (ez * -2e6f) / ey2;
-                    f32 neg4qa = qa * -4.0f;
-                    f32 qc = 1e12f / ey2 + -1e6f;
-                    f32 disc = qb * qb + qc * neg4qa;
-                    f32 tz = (sqrtf(disc) - qb) / (qa + qa);
-                    if (tz > ez) {
-                        tz = (-qb - sqrtf(disc)) / (qa + qa);
-                    }
-                    f32 ty = (1e6f - ez * tz) / ey;
-                    f32 viewY = (atY - centerY) - ey;
-                    f32 viewZ = (atZ - targetZ) - ez;
-                    f32 viewLength = sqrtf(viewY * viewY + viewZ * viewZ);
-                    f32 tangentZ = tz - ez;
-                    f32 tangentY = ty - ey;
-                    f32 tangentLength = sqrtf(tangentZ * tangentZ + tangentY * tangentY);
-                    // The angle between the view and the tangent (worked out; nothing reads it).
-                    f32 cosTurn = (viewZ * tangentZ + viewY * tangentY) / (viewLength * tangentLength);
-                    f32 sinTurn = sqrtf(1.0f - cosTurn * cosTurn);
-                    (void)sinTurn;
-                    f32 ny = tangentY / tangentLength;
-                    f32 nx = -tangentZ / tangentLength;
-                    f32 liftNX = lift * nx;
-                    f32 rad = nn::util::DegreeToRadian(viewAngleY);
-                    f32 s = nn::util::SinEst(rad);
-                    f32 liftS = liftNX * s;
-                    f32 liftNY = lift * ny;
-                    f32 dzBase = nx * -lift;
-                    f32 c = nn::util::CosEst(rad);
-                    f32 dx = liftS * 1.5f;
-                    f32 dy = liftNY * 1.5f;
-                    eyeX += dx;
-                    atX += dx;
-                    f32 dz = (dzBase * c) * 1.5f;
-                    atY += dy;
-                    eyeY += dy;
-                    eyeZ += dz;
-                    atZ += dz;
-                    at = nn::util::neon::VectorSet(atX, atY, atZ);
-                    eye = nn::util::neon::VectorSet(eyeX, eyeY, eyeZ);
-                    f32 over = (dy + 47.0f) - eyeZ;
-                    if (over < 0.0f) {
-                        eyeZ += over;
-                        atZ += over;
-                        eye = vsetq_lane_f32(eyeZ, eye, 2);
-                        at = vsetq_lane_f32(atZ, at, 2);
-                        eye = vsetq_lane_f32(0.0f, eye, 3);
-                        at = vsetq_lane_f32(0.0f, at, 3);
-                    }
-                }
-            }
-            m_View->m_At._v = at;
-            m_View->m_Eye._v = eye;
-            m_View->m_Up._v = nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f);
-            m_View->calcLookAt(true);
+            UpdateRoad(this, target, step, viewAngleY, cam);
         } else {
-            // No road in this room: the shifts follow the target, and the view is placed from the
-            // target by its own target rotation and distance.
-            m_ShiftTranslateX.update(m_ShiftXRate, 1.0f, step, target, m_DisableShiftX, m_View->m_ViewMtx);
-            m_ShiftTranslateY.update(m_ShiftYRate, 1.0f, step, target, m_DisableShiftY, m_View->m_ViewMtx);
-            m_ShiftX.update(m_ShiftXViewRate, 1.0f, step, target, m_DisableShiftX, m_View->m_ViewMtx);
-            m_ShiftY.update(m_ShiftYViewRate, 1.0f, step, target, m_DisableShiftY, m_View->m_ViewMtx);
-            m_PartyShift.update(m_ShiftXRate, 1.0f, step, target, m_DisableShiftX, m_View->m_ViewMtx);
-            math::Vec3 pos = target->getPos();
-            float32x4_t at = vsetq_lane_f32(pos.get_y() + 4.0f, pos._v, 1);
-            // The X shift (less the party's) moves the look-at across the view, the Y shift along
-            // it, each as a share of how far the view reaches.
-            if (!g_NoRoadShiftXOff) {
-                f32 across = (m_ShiftTranslateX.m_Value - m_PartyShift.m_Value) *
-                             (m_Projection->m_Aspect * ViewReach(m_Projection, cam));
-                f32 rad = nn::util::DegreeToRadian(viewAngleY);
-                f32 c = nn::util::CosEst(rad);
-                f32 s = nn::util::SinEst(rad);
-                f32 x = vgetq_lane_f32(at, 0) + across * c;
-                f32 z = vgetq_lane_f32(at, 2) - across * s;
-                at = vsetq_lane_f32(x, at, 0);
-                at = vsetq_lane_f32(z, at, 2);
-                at = vsetq_lane_f32(0.0f, at, 3);
-            }
-            if (!g_NoRoadShiftYOff) {
-                f32 along = m_ShiftTranslateY.m_Value * (m_Projection->m_Aspect * ViewReach(m_Projection, cam));
-                f32 rad = nn::util::DegreeToRadian(viewAngleY);
-                f32 s = nn::util::SinEst(rad);
-                f32 c = nn::util::CosEst(rad);
-                f32 x = vgetq_lane_f32(at, 0) + along * s;
-                f32 z = vgetq_lane_f32(at, 2) - along * c;
-                at = vsetq_lane_f32(x, at, 0);
-                at = vsetq_lane_f32(z, at, 2);
-                at = vsetq_lane_f32(0.0f, at, 3);
-            }
-            m_View->m_At._v = at;
-            const f32 degToRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;
-            m_View->m_TargetRotRad._v = nn::util::neon::VectorSet(
-                degToRad * m_View->m_TargetRotDeg._v[0],
-                degToRad * m_View->m_TargetRotDeg._v[1],
-                degToRad * m_View->m_TargetRotDeg._v[2]);
-            m_View->calcTarget();
+            UpdateNoRoad(this, target, step, viewAngleY, cam);
         }
     }
     m_Listener.update(m_View);
@@ -779,13 +768,3 @@ void MainCamera::endAnim() {}
 
 }  // namespace cam
 }  // namespace wld
-
-namespace {
-
-// FAKE: main keeps ResDic::FindIndex(string_view) out of line for MainCamera::update (0x71003cb4dc),
-// which is not matched yet; a used member pointer emits it here (0x71003ccb4c). Drop once update
-// calls it.
-__attribute__((used)) int (nn::util::ResDic::*const s_KeepFindIndex)(const std::string_view&) const =
-    &nn::util::ResDic::FindIndex;
-
-}  // namespace

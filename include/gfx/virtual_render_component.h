@@ -33,11 +33,11 @@ public:
     std::shared_ptr<Shader> m_PeraShaders[2];   // 0x20: "virtual"/"pera" by its thickness option, 0 and 1
     std::shared_ptr<Shader> m_BaseShader;       // 0x40: "virtual"/"base"
     models::DefaultObj* m_Model = nullptr;      // 0x50
-    // FIXME: one member under two names (chr::EntryVirtualScene sets the byte).
-    union {
-        u16 m_State = 0;          // 0x58: not read by the component's functions
-        bool m_VisibleFldScene;   // 0x58: the model stays in the field's scene too
-    };
+    // The model stays in the other scenes too, not only in the virtual ones.
+    bool isInOtherScenes() const { return m_VisibleFldScene || m_VisibleOtherScene; }
+
+    bool m_VisibleFldScene = false;    // 0x58: the model stays in the field's scene too (chr::EntryVirtualScene)
+    bool m_VisibleOtherScene = false;  // 0x59: as the field's scene; no function that sets it is known
     bool m_Enable = true;                       // 0x5a
     u8 pad_5b[0x60 - 0x5b];
     nn::g3d::Aabb m_Bounds;                     // 0x60: calcBounds'

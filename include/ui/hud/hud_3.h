@@ -277,7 +277,7 @@ void winSortMain(WinWork* wp, u32 trigger, u32 repeat);
 // controller and move-picture windows put away (0x71004acb10), its frame (0x71004acef0) and its
 // sheet `sheet` drawn (0x71004af310).
 void winMarioCursorMove(WinWork* wp, s32 from, s32 to);
-void winMarioExit();
+void winMarioExit(WinWork* wp);
 s32 winMarioMain(WinWork* wp);
 void winMarioDisp(s32 camera, WinWork* wp, s32 sheet);
 // A cursor place of the Mario menu (0x7100ed1068, 0x48 bytes each): the frame of the selection

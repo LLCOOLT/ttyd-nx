@@ -2366,12 +2366,12 @@ inline void SetSelectorPos(Selector* selector, const math::Vec3& pos) {
 // The frames the selector waits: `waitFrame` before it answers, `keyLock` before it can be decided (2 when
 // negative).
 inline void SetSelectorKeyWait(Selector* selector, s32 keyLock, s32 waitFrame) {
-    selector->pad_6f0 = true;
-    selector->pad_6f1 = true;
-    selector->pad_6f4 = false;
+    selector->m_CellsActive = true;
+    selector->m_StateActive = true;
+    selector->m_Answered = false;
     selector->m_Decided = true;
     selector->m_DecideWait = keyLock < 0 ? 2 : keyLock;
-    selector->pad_730 = waitFrame;
+    selector->m_AnswerWait = waitFrame;
     selector->m_SkipOpenAnim = false;
 }
 
@@ -2384,7 +2384,7 @@ inline void SetSelectorCursorRow(Selector* selector, s32 row) {
 
 // The list scrolls with more than six rows.
 inline void SetSelectorScrolls(Selector* selector) {
-    selector->pad_700[1] = selector->m_RowCount > 6;
+    selector->m_Scrolls = selector->m_RowCount > 6;
 }
 
 }  // namespace
@@ -2492,7 +2492,7 @@ s32 EntryMessage(const char* label, MessageCallback callback, s16 priority, cons
             slot.m_Selector->m_DisabledChoice = winParam->cursorDisable;
         }
         if (winParam->cancelPlusMinus) {
-            slot.m_Selector->pad_735 = true;
+            slot.m_Selector->m_CancelPlusMinus = true;
         }
         if (!winParam->closeSE.empty()) {
             Selector* list = slot.m_Selector;
@@ -3256,23 +3256,24 @@ Selector::Selector(Manager* manager)
       m_ColumnStep(0),
       m_RowStep(0),
       pad_6d4(0),
-      pad_6f0(false),
-      pad_6f1(false),
+      m_CellsActive(false),
+      m_StateActive(false),
       m_Decided(false),
-      pad_6f3(0),
-      pad_6f4(false),
+      m_Opened(false),
+      m_Answered(false),
       m_DefaultChoice(-1),
       m_Cursor(0),
-      pad_700{1, 1},
+      pad_700(1),
+      m_Scrolls(true),
       m_ShowsExplain(false),
       m_SkipOpenAnim(false),
       m_Choices(0xffffffffu),
       m_RowCount(0),
       m_CursorRow(0),
       m_DecideWait(0),
-      pad_730(0),
-      pad_734(false),
-      pad_735(false),
+      m_AnswerWait(0),
+      m_SelectAnimRequested(false),
+      m_CancelPlusMinus(false),
       m_CloseSE(""),
       m_DecideSE(""),
       m_CancelSE(""),
@@ -3462,7 +3463,7 @@ void SetupTextRow(Selector* selector, s32 row, std::string parent) {
 
 // Whether `cell` takes the cursor.
 inline bool IsCellActive(const Selector::Cell* cell) {
-    return cell->m_Selector->pad_6f0 & cell->m_Enabled;
+    return cell->m_Selector->m_CellsActive & cell->m_Enabled;
 }
 
 // 0x710097cca8
@@ -3481,7 +3482,7 @@ void Selector::update() {
     }
 
     // The selector opens once every layer is built.
-    if (m_Decided && pad_6f3 == 0) {
+    if (m_Decided && !m_Opened) {
         if (m_Layer.m_Parts.empty() || m_CursorFinger.m_Parts.empty() || m_Window.m_Parts.empty()) {
             goto decided;
         }
@@ -3534,7 +3535,7 @@ void Selector::update() {
                 btnModel->m_Visible = false;
             }
         }
-        pad_6f3 = 1;
+        m_Opened = true;
     }
     m_Window.update();
     m_CursorFinger.update();
@@ -3546,11 +3547,11 @@ decided:
         if (--m_DecideWait != 0) {
             return;
         }
-        pad_734 = true;
+        m_SelectAnimRequested = true;
     }
     s32 x = 0;
     s32 y = 0;
-    if (pad_700[1] != 0) {
+    if (m_Scrolls) {
         s32 col = m_CursorRow / m_ColumnRows;
         s32 row = m_CursorRow % m_ColumnRows;
         x = col * -m_ColumnStep;
@@ -3573,7 +3574,7 @@ decided:
     for (Cell* cell : m_Cells) {
         s32& cellState = cell->m_State;
         Selector* parent = cell->m_Selector;
-        u8 ready = parent->pad_6f0;
+        u8 ready = parent->m_CellsActive;
         u8 enabled = cell->m_Enabled;
         s32 state = parent->m_State;
         u8 showsExplain = parent->m_ShowsExplain;
@@ -3611,7 +3612,7 @@ decided:
         }
     }
 
-    if (!pad_6f0 || !pad_6f1) {
+    if (!m_CellsActive || !m_StateActive) {
         return;
     }
     if (m_Wait > 0) {
@@ -3675,7 +3676,7 @@ static inline bool IsPadRepeated(u32 pad) {
 
 // 0x710097def4
 void Selector::updateCursor() {
-    if (pad_6f4) {
+    if (m_Answered) {
         return;
     }
 
@@ -3689,11 +3690,11 @@ void Selector::updateCursor() {
     bool down = (!IsPadPairHeld(hid::PAD_DOWN | hid::PAD_LS_UP) && IsPadRepeated(hid::PAD_DOWN)) ||
                 (!IsPadPairHeld(hid::PAD_UP | hid::PAD_LS_DOWN) && IsPadRepeated(hid::PAD_LS_DOWN));
 
-    if (pad_730 - 1 >= 0) {
-        pad_730--;
+    if (m_AnswerWait - 1 >= 0) {
+        m_AnswerWait--;
     }
 
-    if (!pad_6f3) {
+    if (!m_Opened) {
         return;
     }
 
@@ -3705,9 +3706,9 @@ void Selector::updateCursor() {
     }
 
     if (!m_CursorFinger.m_Parts.empty()) {
-        if (pad_734) {
+        if (m_SelectAnimRequested) {
             playButtonAnim(m_CursorRow, "Btn_Select_Talk_Select", 0);
-            pad_734 = false;
+            m_SelectAnimRequested = false;
         }
         bool shown = m_CursorFinger.isShown();
         ShowLayer(m_CursorFinger);
@@ -3750,11 +3751,11 @@ void Selector::updateCursor() {
     if (prev != m_CursorRow) {
         playButtonAnim(prev, "Btn_Select_Talk_Default", 0);
         playButtonAnim(m_CursorRow, "Btn_Select_Talk_Select", 0);
-        pad_730 = 0;
+        m_AnswerWait = 0;
         snd::se::Play("CmdUI", "SE_SYS_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
     }
 
-    if (pad_730 > 0) {
+    if (m_AnswerWait > 0) {
         return;
     }
 
@@ -3768,7 +3769,7 @@ void Selector::updateCursor() {
             }
             playDecideSE(m_CursorRow == m_DefaultChoice);
             s32 cursor = m_CursorRow;
-            pad_6f4 = true;
+            m_Answered = true;
             m_Cursor = cursor;
             m_State = 1;
             return;
@@ -3780,15 +3781,15 @@ void Selector::updateCursor() {
             playButtonAnim(m_CursorRow, "Btn_Select_Talk_Push", 0);
             playDecideSE(m_CursorRow == m_DefaultChoice);
             s32 cursor = m_CursorRow;
-            pad_6f4 = true;
-            pad_6f6 = true;
+            m_Answered = true;
+            m_AnsweredWithX = true;
             m_Cursor = cursor;
             m_State = 1;
             return;
         }
     }
     if (m_NoDefault) {
-        if (pad_735 ? (trigger & (hid::PAD_B | hid::PAD_MINUS | hid::PAD_PLUS)) != 0 : (trigger & hid::PAD_B) != 0) {
+        if (m_CancelPlusMinus ? (trigger & (hid::PAD_B | hid::PAD_MINUS | hid::PAD_PLUS)) != 0 : (trigger & hid::PAD_B) != 0) {
             playCancelSE();
             if (m_DefaultChoice >= 0) {
                 if (m_CursorRow != m_DefaultChoice) {
@@ -3798,7 +3799,7 @@ void Selector::updateCursor() {
                 playButtonAnim(m_CursorRow, "Btn_Select_Talk_Push", 0);
             }
             m_Cursor = m_DefaultChoice;
-            pad_6f4 = true;
+            m_Answered = true;
             m_State = 1;
         }
     }
@@ -3967,10 +3968,10 @@ void Selector::close() {
         delete cell;
     }
     m_Cells.clear();
-    pad_6f0 = false;
-    pad_6f1 = false;
+    m_CellsActive = false;
+    m_StateActive = false;
     m_Decided = false;
-    pad_6f4 = false;
+    m_Answered = false;
     m_RowCount = 0;
     m_Destroy = true;
 }

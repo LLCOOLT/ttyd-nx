@@ -95,7 +95,8 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
 }
 
 // Lets one more star leave a member of the audience; the star power it carries (0 when every star
-// is in use, 1 when nobody is seated). Not static: main inlines it into update only at link, after
+// is in use, 1 when nobody is seated).
+// FAKE: left with external linkage (docs/FAKES.md), so it is inlined into update only at the link, after
 // UpdateStars, which decides the order of update's stack slots.
 s32 AppearStar(UIElementAP* ui) {
     AudienceWork* audience = g_BattleWork->m_Audience;

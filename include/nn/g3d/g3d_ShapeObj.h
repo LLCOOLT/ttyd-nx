@@ -149,6 +149,8 @@ public:
     const nn::gfx::Buffer* GetShapeBlock(int bufferIndex) const {
         return m_pShapeBlockArray != nullptr ? &m_pShapeBlockArray[bufferIndex] : nullptr;
     }
+    // The alignment of the shape blocks (0x71001f46fc).
+    size_t GetBlockBufferAlignment(nn::gfx::Device* device) const;
     // Moves `range` to the next run of submeshes of level `lodLevel` that `volume` sees; false at
     // the end (0x71001f5d88; the SDK's name is not known, this one is provisional).
     bool MakeSubMeshRange(SubMeshRange* range, const ViewVolume& volume, int lodLevel) const;

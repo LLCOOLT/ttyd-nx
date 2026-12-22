@@ -149,6 +149,8 @@ struct ModelMaterial {
     bool isBubbleBlower() const;
     // The name of the material's shading model.
     std::string getShadingModelName() const;
+    // The name of the material's shader archive.
+    std::string getShaderArchiveName() const;
     // m_DrawType values (DRAW_TYPE_DEFAULT: use m_DefaultDrawType).
     enum DrawType : s32 {
         DRAW_TYPE_DEFAULT = -1,

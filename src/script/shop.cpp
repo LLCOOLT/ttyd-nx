@@ -878,6 +878,16 @@ namespace shop {
 
 static void SetPriceText(ui::Layer* layer, s32 price);
 
+// The item `handle` names, or null.
+// FAKE (docs/FAKES.md): the index is tested here and the slot by the out-of-line GetHandleObject, inlined only
+// at the link: main keeps the missing index on an edge of its own and lets the other failed tests share one.
+static inline wld::fld::item::Item* FindItem(const wld::fld::item::ItemHandle& handle) {
+    if (handle.m_Index == util::HANDLE_INDEX_NONE) {
+        return nullptr;
+    }
+    return static_cast<wld::fld::item::Item*>(util::GetHandleObject(handle));
+}
+
 // Shows the price unit "Unit_Price<i>" over each goods, bound to its item "shp<i>": a unit not
 // bound yet is set up in the scene "fldScene3d" under "root" and shown once it is built ($_1).
 // 0x7100680bc0
@@ -892,19 +902,18 @@ __attribute__((noinline)) static void name_disp_all() {
         char priceText[0x40];
         char name[0x20];
         std::sprintf(name, "shp%d", i);
-        wld::fld::item::Item* item;
+        wld::fld::item::Item* item = FindItem(wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle()));
         math::Vec3 pos;
-        {
-            wld::fld::item::ItemHandle handle = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
-            item = handle.get();
-            if (item != nullptr) {
-                pos = item->m_Position;
-            }
+        if (item != nullptr) {
+            pos = item->m_Position;
         }
         gfx::Camera* camera = ::g_Wld->m_GfxObj->getCamera3d();
         math::Mtx43 view = camera->m_ViewMtx;
         math::Mtx44 proj = camera->m_ProjMtx;
-        std::sprintf(priceText, "%d", g_ShopWork.m_Goods[i].m_SellPrice);
+        const GoodsInfo& goods = g_ShopWork.m_Goods[i];
+        math::Vec3 screen = proj.TransformCoord(view.Transform(math::Vec3(pos.get_x(), pos.get_y() + 2.0f, pos.get_z())));
+        screen = math::Vec3(screen.get_x() * 960.0f, screen.get_y() * 540.0f, -210.0f);
+        std::sprintf(priceText, "%d", goods.m_SellPrice);
         math::Mtx43 world = math::Mtx43::Identity();
         s32 price = g_ShopWork.m_Goods[i].m_SellPrice;
         std::string unit = std::move(std::to_string(i).insert(0, "Unit_Price"));
@@ -930,8 +939,6 @@ __attribute__((noinline)) static void name_disp_all() {
             root = root->m_Next;
         }
         gfx::SceneObj* scene = dynamic_cast<gfx::SceneObj*>(gfx::g_Manager->m_Renderer->findObj("fldScene3d"));
-        math::Vec3 screen = proj.TransformCoord(view.Transform(math::Vec3(pos.get_x(), pos.get_y() + 2.0f, pos.get_z())));
-        screen = math::Vec3(screen.get_x() * 960.0f, screen.get_y() * 540.0f, -210.0f);
         layer->setup("Unit_Price", root, scene);
         // Draws the unit in the field's layer pass, turned to the camera, over its item.
         std::function<void()> onLoaded = [layer, screen, price, item, i, show]() {

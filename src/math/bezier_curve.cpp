@@ -8,6 +8,7 @@
 
 #include <cmath>
 
+#include "fake.h"
 #include "math/bezier.h"
 
 namespace math {
@@ -363,6 +364,44 @@ T BounceEaseInOut(f32 t, T start, T end, s32 count) {
     return mid + BounceEaseOut((t - 0.5f) * 2, mid, end, count);
 }
 
+// How Evaluate ends a curve. FAKE (docs/FAKES.md): the Vec3 instance leaves through one shared exit for a
+// length of 0 and one for every value, which gives the start and the end main's registers (q3, q2);
+// the f32 and Vec2 instances match with a return of their own per curve.
+template <typename T>
+struct CurveExit {
+    static const bool SHARED = false;
+    static void KeepStart(const T& start) {}
+};
+template <>
+struct CurveExit<Vec3> {
+    static const bool SHARED = true;
+    // FAKE: FAKE_USE_FP_VOLATILE (docs/FAKES.md): main reloads the start before the length test of the
+    // curves that called GetValue.
+    static void KeepStart(const Vec3& start) { FAKE_USE_FP_VOLATILE(start._v); }
+};
+
+// Returns `value` divided by the curve's length, or the start for a length of 0.
+#define CURVE_RESULT(value)       \
+    if (CurveExit<T>::SHARED) {   \
+        if (length == 0.0f) {     \
+            goto zero;            \
+        }                         \
+        result = value / length;  \
+        goto done;                \
+    }                             \
+    result = start;               \
+    if (length != 0.0f) {         \
+        result = value / length;  \
+    }                             \
+    return result
+
+// The same after the control values `value` uses were read.
+#define CURVE_RESULT_READ(value)         \
+    if (CurveExit<T>::SHARED) {          \
+        CurveExit<T>::KeepStart(start);  \
+    }                                    \
+    CURVE_RESULT(value)
+
 // Every case reads its control values first, then returns the start itself for a curve of length 0
 // (the curve's value relative to the start, divided by the length, otherwise). The curves with
 // more control values than the list holds fall back to EaseIn.
@@ -396,345 +435,140 @@ T Evaluate(f32 time, f32 time_s, const EasingParam& p) {
     f32 t = rate / time_s;
     switch (p.GetCurveType()) {
     case CurveType_Linear:
-        if (length == 0.0f) {
-            result = start;
-        } else {
-            result = (end - start) * t / length;
-        }
-        return result;
+        CURVE_RESULT((end - start) * t);
     case CurveType_Quadratic:
         switch (p.GetEasingType()) {
         case EaseType_EaseIn:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = QuadraticEaseIn(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(QuadraticEaseIn(t, start, end));
         case EaseType_EaseOut:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = QuadraticEaseOut(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(QuadraticEaseOut(t, start, end));
         case EaseType_EaseInOut:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = QuadraticEaseInOut(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(QuadraticEaseInOut(t, start, end));
         default: {
             if (p.GetCount() < 3) {
-                if (length == 0.0f) {
-                    result = start;
-                } else {
-                    result = QuadraticEaseIn(t, start, end) / length;
-                }
-                return result;
+                CURVE_RESULT(QuadraticEaseIn(t, start, end));
             }
             T c2 = p.GetValue<T>(2);
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = Quadratic(t, start, end, c2) / length;
-            }
-            return result;
+            CURVE_RESULT_READ(Quadratic(t, start, end, c2));
         }
         }
     case CurveType_Cubic:
         switch (p.GetEasingType()) {
         case EaseType_EaseIn:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = CubicEaseIn(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(CubicEaseIn(t, start, end));
         case EaseType_EaseOut:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = CubicEaseOut(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(CubicEaseOut(t, start, end));
         case EaseType_EaseInOut:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = CubicEaseInOut(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(CubicEaseInOut(t, start, end));
         default: {
             if (p.GetCount() < 4) {
-                if (length == 0.0f) {
-                    result = start;
-                } else {
-                    result = CubicEaseIn(t, start, end) / length;
-                }
-                return result;
+                CURVE_RESULT(CubicEaseIn(t, start, end));
             }
             T c2 = p.GetValue<T>(2);
             T c3 = p.GetValue<T>(3);
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = Cubic(t, start, end, c2, c3) / length;
-            }
-            return result;
+            CURVE_RESULT_READ(Cubic(t, start, end, c2, c3));
         }
         }
     case CurveType_Quartic:
         switch (p.GetEasingType()) {
         case EaseType_EaseIn:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = QuarticEaseIn(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(QuarticEaseIn(t, start, end));
         case EaseType_EaseOut:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = QuarticEaseOut(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(QuarticEaseOut(t, start, end));
         case EaseType_EaseInOut:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = QuarticEaseInOut(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(QuarticEaseInOut(t, start, end));
         default: {
             if (p.GetCount() < 5) {
-                if (length == 0.0f) {
-                    result = start;
-                } else {
-                    result = QuarticEaseIn(t, start, end) / length;
-                }
-                return result;
+                CURVE_RESULT(QuarticEaseIn(t, start, end));
             }
             T c2 = p.GetValue<T>(2);
             T c3 = p.GetValue<T>(3);
             T c4 = p.GetValue<T>(4);
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = Quartic(t, start, end, c2, c3, c4) / length;
-            }
-            return result;
+            CURVE_RESULT_READ(Quartic(t, start, end, c2, c3, c4));
         }
         }
     case CurveType_Quintic:
         switch (p.GetEasingType()) {
         case EaseType_EaseIn:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = QuinticEaseIn(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(QuinticEaseIn(t, start, end));
         case EaseType_EaseOut:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = QuinticEaseOut(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(QuinticEaseOut(t, start, end));
         case EaseType_EaseInOut:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = QuinticEaseInOut(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(QuinticEaseInOut(t, start, end));
         default: {
             if (p.GetCount() < 6) {
-                if (length == 0.0f) {
-                    result = start;
-                } else {
-                    result = QuinticEaseIn(t, start, end) / length;
-                }
-                return result;
+                CURVE_RESULT(QuinticEaseIn(t, start, end));
             }
             T c2 = p.GetValue<T>(2);
             T c3 = p.GetValue<T>(3);
             T c4 = p.GetValue<T>(4);
             T c5 = p.GetValue<T>(5);
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = Quintic(t, start, end, c2, c3, c4, c5) / length;
-            }
-            return result;
+            CURVE_RESULT_READ(Quintic(t, start, end, c2, c3, c4, c5));
         }
         }
     case CurveType_Sine:
         switch (p.GetEasingType()) {
         case EaseType_EaseIn:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = SineEaseIn(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(SineEaseIn(t, start, end));
         case EaseType_EaseOut:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = SineEaseOut(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(SineEaseOut(t, start, end));
         case EaseType_EaseInOut:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = SineEaseInOut(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(SineEaseInOut(t, start, end));
         default: {
             if (p.GetCount() < 3) {
-                if (length == 0.0f) {
-                    result = start;
-                } else {
-                    result = SineEaseIn(t, start, end) / length;
-                }
-                return result;
+                CURVE_RESULT(SineEaseIn(t, start, end));
             }
             T c2 = p.GetValue<T>(2);
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = Sine(t, start, end, c2) / length;
-            }
-            return result;
+            CURVE_RESULT_READ(Sine(t, start, end, c2));
         }
         }
     case CurveType_Exponential:
         switch (p.GetEasingType()) {
         case EaseType_EaseIn:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = ExponentialEaseIn(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(ExponentialEaseIn(t, start, end));
         case EaseType_EaseOut:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = ExponentialEaseOut(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(ExponentialEaseOut(t, start, end));
         case EaseType_EaseInOut:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = ExponentialEaseInOut(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(ExponentialEaseInOut(t, start, end));
         default: {
             if (p.GetCount() < 3) {
-                if (length == 0.0f) {
-                    result = start;
-                } else {
-                    result = ExponentialEaseIn(t, start, end) / length;
-                }
-                return result;
+                CURVE_RESULT(ExponentialEaseIn(t, start, end));
             }
             T c2 = p.GetValue<T>(2);
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = Exponential(t, start, end, c2) / length;
-            }
-            return result;
+            CURVE_RESULT_READ(Exponential(t, start, end, c2));
         }
         }
     case CurveType_Circular:
         switch (p.GetEasingType()) {
         case EaseType_EaseIn:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = CircularEaseIn(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(CircularEaseIn(t, start, end));
         case EaseType_EaseOut:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = CircularEaseOut(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(CircularEaseOut(t, start, end));
         case EaseType_EaseInOut:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = CircularEaseInOut(t, start, end) / length;
-            }
-            return result;
+            CURVE_RESULT(CircularEaseInOut(t, start, end));
         default: {
             if (p.GetCount() < 3) {
-                if (length == 0.0f) {
-                    result = start;
-                } else {
-                    result = CircularEaseIn(t, start, end) / length;
-                }
-                return result;
+                CURVE_RESULT(CircularEaseIn(t, start, end));
             }
             T c2 = p.GetValue<T>(2);
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = Circular(t, start, end, c2) / length;
-            }
-            return result;
+            CURVE_RESULT_READ(Circular(t, start, end, c2));
         }
         }
     case CurveType_Back: {
         f32 ratio = p.HasExtParam() ? p.GetExtParam() : DefaultBackRatio;
         switch (p.GetEasingType()) {
         case EaseType_EaseIn:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = BackEaseIn(t, start, end, ratio) / length;
-            }
-            return result;
+            CURVE_RESULT(BackEaseIn(t, start, end, ratio));
         case EaseType_EaseOut:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = BackEaseOut(t, start, end, ratio) / length;
-            }
-            return result;
+            CURVE_RESULT(BackEaseOut(t, start, end, ratio));
         case EaseType_EaseInOut:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = BackEaseInOut(t, start, end, ratio) / length;
-            }
-            return result;
+            CURVE_RESULT(BackEaseInOut(t, start, end, ratio));
         default: {
             if (p.GetCount() < 3) {
-                if (length == 0.0f) {
-                    result = start;
-                } else {
-                    result = BackEaseIn(t, start, end, ratio) / length;
-                }
-                return result;
+                CURVE_RESULT(BackEaseIn(t, start, end, ratio));
             }
             T c2 = p.GetValue<T>(2);
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = Back(t, start, end, c2, ratio) / length;
-            }
-            return result;
+            CURVE_RESULT_READ(Back(t, start, end, c2, ratio));
         }
         }
     }
@@ -742,42 +576,17 @@ T Evaluate(f32 time, f32 time_s, const EasingParam& p) {
         f32 ratio = p.HasExtParam() ? p.GetExtParam() : DefaultElasticRatio;
         switch (p.GetEasingType()) {
         case EaseType_EaseIn:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = ElasticEaseIn(t, start, end, ratio) / length;
-            }
-            return result;
+            CURVE_RESULT(ElasticEaseIn(t, start, end, ratio));
         case EaseType_EaseOut:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = ElasticEaseOut(t, start, end, ratio) / length;
-            }
-            return result;
+            CURVE_RESULT(ElasticEaseOut(t, start, end, ratio));
         case EaseType_EaseInOut:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = ElasticEaseInOut(t, start, end, ratio) / length;
-            }
-            return result;
+            CURVE_RESULT(ElasticEaseInOut(t, start, end, ratio));
         default: {
             if (p.GetCount() < 3) {
-                if (length == 0.0f) {
-                    result = start;
-                } else {
-                    result = ElasticEaseIn(t, start, end, ratio) / length;
-                }
-                return result;
+                CURVE_RESULT(ElasticEaseIn(t, start, end, ratio));
             }
             T c2 = p.GetValue<T>(2);
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = Elastic(t, start, end, c2, ratio) / length;
-            }
-            return result;
+            CURVE_RESULT_READ(Elastic(t, start, end, c2, ratio));
         }
         }
     }
@@ -785,53 +594,30 @@ T Evaluate(f32 time, f32 time_s, const EasingParam& p) {
         s32 count = p.HasExtParam() ? static_cast<s32>(p.GetExtParam()) : DefaultBounceNum;
         switch (p.GetEasingType()) {
         case EaseType_EaseIn:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = BounceEaseIn(t, start, end, count) / length;
-            }
-            return result;
+            CURVE_RESULT(BounceEaseIn(t, start, end, count));
         case EaseType_EaseOut:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = BounceEaseOut(t, start, end, count) / length;
-            }
-            return result;
+            CURVE_RESULT(BounceEaseOut(t, start, end, count));
         case EaseType_EaseInOut:
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = BounceEaseInOut(t, start, end, count) / length;
-            }
-            return result;
+            CURVE_RESULT(BounceEaseInOut(t, start, end, count));
         default: {
             if (p.GetCount() < 3) {
-                if (length == 0.0f) {
-                    result = start;
-                } else {
-                    result = BounceEaseIn(t, start, end, count) / length;
-                }
-                return result;
+                CURVE_RESULT(BounceEaseIn(t, start, end, count));
             }
             T c2 = p.GetValue<T>(2);
-            if (length == 0.0f) {
-                result = start;
-            } else {
-                result = Bounce(t, start, end, c2, count) / length;
-            }
-            return result;
+            CURVE_RESULT_READ(Bounce(t, start, end, c2, count));
         }
         }
     }
     }
-    if (length == 0.0f) {
-        result = start;
-    } else {
-        result = (end - start) * t / length;
-    }
+    CURVE_RESULT((end - start) * t);
+zero:
+    result = start;
+done:
     return result;
 }
+
+#undef CURVE_RESULT_READ
+#undef CURVE_RESULT
 
 static inline f32 EvaluateListF32(f32 time, f32 time_s, const CScriptArray& list) {
     if (time_s <= 0.0f) {

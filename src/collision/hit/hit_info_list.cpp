@@ -120,5 +120,7 @@ const HitInfo* HitInfoList::find(std::function<bool(const HitInfo&)> pred) const
     return it != m_Units.end() ? *it : nullptr;
 }
 
+const std::vector<HitInfoUnit*>& HitInfoList::getUnits() const { return m_Units; }
+
 }  // namespace hit
 }  // namespace collision

@@ -249,11 +249,12 @@ void PeraChara::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeI
 void PeraChara::postAddComponent() {
     auto it = m_Components.find(ModelTranslucentComponent::KIND);
     if (it != m_Components.end() && it->second != nullptr) {
-        static_cast<ModelTranslucentComponent*>(it->second)->m_Ctrl->addAlphaModifier([this](f32* alpha) {
+        std::function<void(f32*)> modifier = [this](f32* alpha) {
             if (!isHidden() && m_YFlipBits[5]) {
                 *alpha = 0.5f;
             }
-        });
+        };
+        static_cast<ModelTranslucentComponent*>(it->second)->m_Ctrl->addAlphaModifier(modifier);
     }
 }
 

@@ -251,23 +251,6 @@ __attribute__((always_inline)) inline void ChapterButtonsShow(WinWork* wp, Curre
     }
 }
 
-// Puts the menu's cursor finger at `pos`, unless it is there already or not a number; a place
-// far off the screen is pulled to its edge.
-inline void CursorFingerSet(WinWork* wp, f32 x, f32 y) {
-    if (wp->cursorX == x && wp->cursorY == y) {
-        return;
-    }
-    if (std::isnan(x) || std::isnan(y)) {
-        return;
-    }
-    if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
-        x = std::fmax(std::fmin(x, 1920.0f), -1920.0f);
-        y = std::fmax(std::fmin(y, 1080.0f), -1080.0f);
-    }
-    wp->cursorX = x;
-    wp->cursorY = y;
-}
-
 // The texture of the music badge's icon (null without one).
 inline const char* MusicBadgeTexture() {
     Manager* manager = g_Manager;
@@ -308,7 +291,7 @@ inline void GalleryShow() {
 
 // The music box stops and the field's music comes back, as the sound list closes.
 inline void SoundListLeave(WinWork* wp) {
-    StopMusicBox(0.0f);
+    StopMusicBox(200.0f);
     snd::g_GogoS->GetBGM()->ResumeForMusicBox(1000.0f);
     wp->soundTrack = nullptr;
     wp->soundPaused = false;
@@ -348,6 +331,22 @@ void winLogArtOpen(WinWork* wp) {
     ChapterExplainSet(wp, chapter, false);
 }
 
+// Marks picture button `index` of the art list in place of the one marked before.
+inline void ArtUnitSelect(WinWork* wp, s32 index) {
+    s32 prev = wp->artLists[wp->artChapter].selected;
+    if (index < 0 || index >= WIN_ART_UNIT_COUNT) {
+        if (!(prev < 0 || prev >= WIN_ART_UNIT_COUNT)) {
+            g_WinModel.m_ArtUnits[prev].playAnim("Unit_ArtGallery_Default", 0, false, false, false);
+        }
+    } else {
+        if (prev >= 0 && prev < WIN_ART_UNIT_COUNT) {
+            g_WinModel.m_ArtUnits[prev].playAnim("Unit_ArtGallery_Default", 0, false, false, false);
+        }
+        g_WinModel.m_ArtUnits[index].playAnim("Unit_ArtGallery_Select", 0, false, false, false);
+    }
+    wp->artLists[wp->artChapter].selected = index;
+}
+
 // 0x7100aaf780
 s32 winArtViewMain(WinWork* wp) {
     s32 chapter = wp->artChapter;
@@ -371,64 +370,69 @@ s32 winArtViewMain(WinWork* wp) {
                 unit.playAnim("Unit_ArtGallery_Default", 0, false, false, false);
             }
         }
-        u32 selected = cursor - row * ART_COLUMN_COUNT + ART_COLUMN_COUNT;
-        u32 prev = wp->artLists[wp->artChapter].selected;
-        if (prev < WIN_ART_UNIT_COUNT) {
-            g_WinModel.m_ArtUnits[prev].playAnim("Unit_ArtGallery_Default", 0, false, false, false);
-        }
-        if (selected < WIN_ART_UNIT_COUNT) {
-            g_WinModel.m_ArtUnits[selected].playAnim("Unit_ArtGallery_Select", 0, false, false, false);
-        }
-        wp->artLists[wp->artChapter].selected = selected;
-        winScrollBar(gallery.findPartModel("Lct_Scroll_Art"), top, (wp->galleryCount - 1) / ART_COLUMN_COUNT + 1, 1,
-                     "Scroll_L");
+        ArtUnitSelect(wp, cursor - row * ART_COLUMN_COUNT + ART_COLUMN_COUNT);
+        s32 rows = (wp->galleryCount - 1) / ART_COLUMN_COUNT + 1;
+        winScrollBar(gallery.findPartModel("Lct_Scroll_Art"), top, rows, 1, "Scroll_L");
         s32 shown = wp->artChapter;
         g_WinModel.m_GalleryButtons[shown].playPartAnim("Lct_New", ArtChapterHasNew(shown) ? "Info_New_On" : "Info_New_Off",
                                                         0, false, false, false);
         return 0;
     }
+    bool zoomed = wp->artZoomed;
     if (trigger & WIN_KEY_Y) {
         // Zoom in or out.
-        bool zoomed = wp->artZoomed;
         wp->artZoomed = !zoomed;
         wp->artZoomTime = 0.0f;
         wp->galleryState = 4;
         snd::se::Play("", zoomed ? "SE_SYS_Menu_ArtGallery_Art_ZoomOut" : "SE_SYS_Menu_ArtGallery_Art_ZoomIn", snd::Fade(0.0f), 0.0f, 1.0f);
         return 0;
     }
+    s32 count = wp->galleryCount;
     s32 next = cursor;
     if (trigger & WIN_KEY_ZL) {
-        next = (cursor > 0 ? cursor : wp->galleryCount) - 1;
+        next = (cursor < 1 ? count : cursor) - 1;
         snd::se::Play("", "SE_SYS_Menu_ArtGallery_Art_Select_L", snd::Fade(0.0f), 0.0f, 1.0f);
     } else if (trigger & WIN_KEY_ZR) {
-        next = cursor + 1 < wp->galleryCount ? cursor + 1 : 0;
+        next = cursor + 1 >= count ? 0 : cursor + 1;
         snd::se::Play("", "SE_SYS_Menu_ArtGallery_Art_Select_R", snd::Fade(0.0f), 0.0f, 1.0f);
     }
-    if (wp->artZoomed) {
+    if (zoomed) {
         s8 stickX = pouch::g_PouchData->stickX[0];
         s8 stickY = pouch::g_PouchData->stickY[0];
-        if ((stickX | stickY) != 0) {
+        if (stickX != 0 || stickY != 0) {
             f32 speed = msg::g_Manager->m_ArtViewPanSpeed;
             gfx::lct::Locator* view = gallery.findLocator("Lct_Artview");
             if (view != nullptr) {
                 f32 scaleX = view->m_Scale->m_Vec[0];
                 f32 scaleY = view->m_Scale->m_Vec[1];
                 if (scaleX > 1920.0f || scaleY > 1080.0f) {
-                    nn::util::Vector3f delta = math::Vec3Static::Zero();
+                    math::Vec3 from(wp->logPos);
+                    math::Vec3 delta = math::Vec3Static::Zero();
+                    math::Vec3 limit = math::Vec3Static::Zero();  // unused: main runs the static's guard twice
                     delta.SetX(static_cast<f32>(stickX));
                     delta.SetY(static_cast<f32>(stickY));
-                    nn::util::Vector3f pos = wp->logPos - math::Vec3(delta) * speed;
-                    f32 maxX = std::max((scaleX - 1920.0f) * 0.5f, 0.0f);
-                    f32 maxY = std::max((scaleY - 1080.0f) * 0.5f, 0.0f);
-                    pos.SetX(std::clamp(pos.GetX(), -maxX, maxX));
-                    pos.SetY(std::clamp(pos.GetY(), -maxY, maxY));
+                    math::Vec3 pos = from - delta * speed;
+                    f32 maxX = std::fmax((scaleX - 1920.0f) * 0.5f, 0.0f);
+                    f32 maxY = std::fmax((scaleY - 1080.0f) * 0.5f, 0.0f);
+                    if (pos.GetX() > maxX) {
+                        pos.SetX(maxX);
+                    }
+                    if (pos.GetY() > maxY) {
+                        pos.SetY(maxY);
+                    }
+                    if (pos.GetX() < -maxX) {
+                        pos.SetX(-maxX);
+                    }
+                    if (pos.GetY() < -maxY) {
+                        pos.SetY(-maxY);
+                    }
                     view->m_Translate->set(pos);
                     wp->logPos = pos;
                 }
             }
         }
     }
-    if (next == cursor) {
+    if (cursor == next) {
         return 0;
     }
     // Another picture: shown unzoomed at the middle.
@@ -441,38 +445,56 @@ s32 winArtViewMain(WinWork* wp) {
     list.cursor = next;
     wp->artView = wld::fld::data::GetGalleryArt(chapter, next);
     if (wp->artView != nullptr) {
-        auto* model = gallery.findPartModel("Lct_Artview")->m_Obj->getG3dModel();
-        g_Manager->bindTexture(nn::gfx::ResTextureFile::ResCast(g_Manager->m_Files[2]->getData()), "Cmn_Dummy_AM",
-                               wp->artView->picture, model);
+        g_Manager->bindTexture(gallery.getPartModel("Lct_Artview")->m_Obj->getG3dModel(), "Cmn_Dummy_AM",
+                               wp->artView->picture,
+                               nn::gfx::ResTextureFile::ResCast(g_Manager->m_Files[2]->getData()));
         const nn::gfx::TextureInfo* texture = static_cast<const nn::gfx::TextureInfo*>(g_Manager->findTexture(
             nn::gfx::ResTextureFile::ResCast(g_Manager->m_Files[2]->getData()), wp->artView->picture));
-        f32 width = static_cast<f32>(texture->GetWidth());
-        f32 height = static_cast<f32>(texture->GetHeight());
-        f32 fit = texture->GetWidth() <= 1920 ? 1.0f : 1920.0f / width;
-        if (texture->GetHeight() > 1080) {
-            fit = std::min(fit, 1080.0f / height);
+        s32 texWidth = texture->GetWidth();
+        s32 texHeight = texture->GetHeight();
+        f32 width = static_cast<f32>(texWidth);
+        f32 fit;
+        if (!(texWidth > 1920)) {
+            fit = 1.0f;
+            // FAKE: keeps this arm a block of its own (docs/FAKES.md).
+            FAKE_BARRIER();
+        } else {
+            fit = 1920.0f / width;
+        }
+        f32 height = static_cast<f32>(texHeight);
+        if (texHeight > 1080) {
+            f32 fitHeight = 1080.0f / height;
+            if (fit > fitHeight) {
+                fit = fitHeight;
+            }
         }
         view = gallery.findLocator("Lct_Artview");
         view->m_Scale->setX(fit * width);
         view->m_Scale->setY(fit * height);
     }
-    bool& seen = pouch::g_PouchData->galleryArtOpen[chapter * GALLERY_CHAPTER_SIZE + next];
-    if (!seen) {
-        seen = true;
+    bool* seen = pouch::g_PouchData->galleryArtOpen + (chapter * GALLERY_CHAPTER_SIZE + next);
+    // FAKE: keeps the slot's address (docs/FAKES.md).
+    FAKE_VALUE(seen);
+    if (!*seen) {
+        *seen = true;
         g_WinModel.m_ArtUnits[next - list.row * ART_COLUMN_COUNT + ART_COLUMN_COUNT].playPartAnim(
             "Lct_New", "Info_New_Off", 0, false, false, false);
     }
     // The list follows: its row keeps the picture in sight.
     WinGalleryList& now = wp->artLists[wp->artChapter];
+    s32 current = now.cursor;
     s32 row = now.row;
-    while (now.cursor < row * ART_COLUMN_COUNT) {
-        row--;
-    }
-    while (now.cursor > (row * ART_COLUMN_COUNT | 3)) {
-        row++;
+    if (current < row * ART_COLUMN_COUNT) {
+        do {
+            row--;
+        } while (current < row * ART_COLUMN_COUNT);
+    } else if (current > (row * ART_COLUMN_COUNT | 3)) {
+        do {
+            row++;
+        } while (current > (row * ART_COLUMN_COUNT | 3));
     }
     now.row = row;
-    s32 unit = now.cursor - row * ART_COLUMN_COUNT + ART_COLUMN_COUNT;
+    s32 unit = current - row * ART_COLUMN_COUNT + ART_COLUMN_COUNT;
     Layer& shown = g_WinModel.m_ArtUnits[unit];
     if (shown.m_Model == nullptr || shown.m_Model->m_Obj->isHidden()) {
         return 0;
@@ -484,7 +506,7 @@ s32 winArtViewMain(WinWork* wp) {
     gfx::lct::Locator* third = gallery.findLocator("Lct_ArtTmb_3");
     f32 rowHeight = (third != nullptr ? third->m_WorldPos : nn::util::Vector3f::ConstantZero).GetY() - firstY;
     f32 y = firstY + (rowHeight * static_cast<f32>(unit / ART_COLUMN_COUNT) - rowHeight);
-    CursorFingerSet(wp, x, y);
+    winLogStoneCenterSet(wp, math::Vec3(x, y, 0.0f));
     return 0;
 }
 
@@ -661,9 +683,9 @@ void winSoundPlayModeChange(WinWork* wp) {
 }
 
 // 0x7100ab1890
-void winSoundTrackPlay(const WinSoundTrack* track) {
-    const char* music = track->data.music;
-    const char* localized = track->data.musicLocalized;
+void winSoundTrackPlay(const wld::fld::data::UIGallerySoundData* sound) {
+    const char* music = sound->music;
+    const char* localized = sound->musicLocalized;
     bool lang = sys::g_Language != 0;
     if (localized != nullptr && lang) {
         music = localized;
@@ -682,7 +704,7 @@ void winSoundTrackChange(WinWork* wp, s32 step) {
     if (mode == WIN_SOUND_PLAY_REPEAT) {
         // The same tune again.
         StopMusicBox(200.0f);
-        winSoundTrackPlay(track);
+        winSoundTrackPlay(&track->data);
         wp->soundPaused = false;
         return;
     }
@@ -721,7 +743,7 @@ void winSoundTrackChange(WinWork* wp, s32 step) {
     Layer& gallery = g_WinModel.m_LogGallery;
     track = wp->soundTrack;
     if (track != nullptr) {
-        winSoundTrackPlay(track);
+        winSoundTrackPlay(&track->data);
         gallery.playPartAnim("Lct_Player", "Unit_Player_Record_In", 1, true, false, false);
         gallery.playPartAnim("Lct_Player", "Unit_Player_Record_Type", 6, false, false, false);
         gallery.setPartAnimFrame("Lct_Player", 6, static_cast<f32>(track->data.recordType));
@@ -1054,6 +1076,47 @@ void winSoundNewClear(WinWork* wp) {
     }
 }
 
+// Brings the explanation's window in.
+inline void ExplainShow() {
+    Explain* explain = g_Manager->m_Explain;
+    explain->m_InRequested = true;
+    explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
+    explain->m_Ending = true;
+    explain->m_Shown = true;
+}
+
+// The cursor moved by `step`: it stops at either end, or goes round from there with a key pressed again.
+__attribute__((always_inline)) static inline s32 ListCursorUp(WinWork* wp, const s32& cursor, s32 count, s32 step, u32 key) {
+    u32 repeat = wp->repeat;
+    if (repeat & key) {
+        winSoundNewClear(wp);
+    }
+    s32 next = cursor - step;
+    if (next < 0) {
+        if (step == 1) {
+            return (repeat & key) ? count - 1 : 0;
+        }
+        return (repeat & key) && cursor == 0 ? count - 1 : 0;
+    }
+    return next;
+}
+
+__attribute__((always_inline)) static inline s32 ListCursorDown(WinWork* wp, const s32& cursor, s32 count, s32 step, u32 key) {
+    u32 repeat = wp->repeat;
+    if (repeat & key) {
+        winSoundNewClear(wp);
+    }
+    s32 next = cursor + step;
+    if (next >= count) {
+        if (step == 1) {
+            return (repeat & key) ? 0 : count - 1;
+        }
+        s32 last = count - 1;
+        return (repeat & key) && cursor == last ? 0 : last;
+    }
+    return next;
+}
+
 // 0x7100ab3920
 s32 winSoundListMain(WinWork* wp) {
     s32 chapter = wp->soundChapter;
@@ -1065,17 +1128,14 @@ s32 winSoundListMain(WinWork* wp) {
     // The explanation of the tune under the cursor: new, hidden, or the window put away.
     const wld::fld::data::UIGallerySoundData* sound = wld::fld::data::GetGallerySound(chapter, wp->soundArranged, cursor);
     if (sound != nullptr) {
-        bool hidden = sound->flag != nullptr && !pouch::g_Switch->getGswf(sound->flag);
-        if (!hidden && (!wp->soundArranged || !sound->both)) {
-            g_Manager->m_Explain->out(1);
+        if (sound->flag != nullptr && !pouch::g_Switch->getGswf(sound->flag)) {
+            winExplainSet(wp, 0, "msg_menu_kiroku_soundgallery_hidden", "", "", -1);
+            ExplainShow();
+        } else if (wp->soundArranged && sound->both) {
+            winExplainSet(wp, 0, "msg_menu_kiroku_soundgallery_new", "", "", -1);
+            ExplainShow();
         } else {
-            winExplainSet(wp, 0, hidden ? "msg_menu_kiroku_soundgallery_hidden" : "msg_menu_kiroku_soundgallery_new", "",
-                          "", -1);
-            Explain* explain = g_Manager->m_Explain;
-            explain->m_InRequested = true;
-            explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-            explain->m_Ending = true;
-            explain->m_Shown = true;
+            g_Manager->m_Explain->out(1);
         }
     }
     u32 trigger = wp->trigger;
@@ -1086,11 +1146,7 @@ s32 winSoundListMain(WinWork* wp) {
         snd::se::Play("", "SE_SYS_Menu_SoundGallery_Out_Board", snd::Fade(0.0f), 0.0f, 1.0f);
         wp->galleryState = 0;
         ChapterExplainSet(wp, wp->soundChapter, true);
-        Explain* explain = g_Manager->m_Explain;
-        explain->m_InRequested = true;
-        explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-        explain->m_Ending = true;
-        explain->m_Shown = true;
+        ExplainShow();
         gallery.playAnim("MainMenu_Log_Gallery_Sound_Out", 1, false, false, false);
         g_WinModel.m_GalleryButtons[chapter].playPartAnim(
             "Lct_New", winSoundGalleryHasNew(wp, chapter) ? "Info_New_On" : "Info_New_Off", 0, false, false, false);
@@ -1107,37 +1163,19 @@ s32 winSoundListMain(WinWork* wp) {
     u32 stick = wp->stickRepeat;
     s32 next = cursor;
     if (stick & WIN_KEY_STICK_UP) {
-        u32 repeat = wp->repeat;
-        if (repeat & WIN_KEY_STICK_UP) {
-            winSoundNewClear(wp);
-        }
-        next = cursor > 0 ? cursor - 1 : ((repeat & WIN_KEY_STICK_UP) ? count - 1 : 0);
+        next = ListCursorUp(wp, cursor, count, 1, WIN_KEY_STICK_UP);
     } else if (stick & WIN_KEY_STICK_DOWN) {
-        u32 repeat = wp->repeat;
-        if (repeat & WIN_KEY_STICK_DOWN) {
-            winSoundNewClear(wp);
-        }
-        next = cursor + 1 < count ? cursor + 1 : ((repeat & WIN_KEY_STICK_DOWN) ? 0 : count - 1);
+        next = ListCursorDown(wp, cursor, count, 1, WIN_KEY_STICK_DOWN);
     } else if (stick & WIN_KEY_L) {
-        // A page up.
-        u32 repeat = wp->repeat;
-        if (repeat & WIN_KEY_L) {
-            winSoundNewClear(wp);
-        }
-        next = cursor > 5 ? cursor - 6 : ((cursor == 0 && (repeat & WIN_KEY_L)) ? count - 1 : 0);
+        next = ListCursorUp(wp, cursor, count, 6, WIN_KEY_L);
     } else if (stick & WIN_KEY_R) {
-        // A page down.
-        u32 repeat = wp->repeat;
-        if (repeat & WIN_KEY_R) {
-            winSoundNewClear(wp);
-        }
-        next = cursor + 6 < count ? cursor + 6 : ((cursor == count - 1 && (repeat & WIN_KEY_R)) ? 0 : count - 1);
+        next = ListCursorDown(wp, cursor, count, 6, WIN_KEY_R);
     } else {
         if (settled && (trigger & WIN_KEY_A)) {
             // The tune under the cursor: played, or paused and resumed.
-            u32 button = (cursor - wp->soundLists[wp->soundChapter].row) + 1;
-            Layer* unitp = button < SOUND_BUTTON_COUNT ? &g_WinModel.m_SoundButtons[button] : nullptr;
-            if (button >= SOUND_BUTTON_COUNT) {
+            u32 top = wp->soundLists[wp->soundChapter].row;
+            Layer* unitp = SoundButton((cursor - top) + 1);
+            if (unitp == nullptr) {
                 return 0;
             }
             Layer& unit = *unitp;
@@ -1150,17 +1188,17 @@ s32 winSoundListMain(WinWork* wp) {
                 return 0;
             }
             const WinSoundTrack* playing = wp->soundTrack;
-            for (WinSoundTrack& track : wp->soundTracks) {
+            for (size_t i = 0; i < wp->soundTracks.size(); i++) {
+                WinSoundTrack& track = wp->soundTracks[i];
                 if (track.index != cursor) {
                     continue;
                 }
                 wp->soundTrack = &track;
-                snd::GogoS* gogo = snd::g_GogoS;
                 if (playing == nullptr) {
                     // The first tune: the player's record comes in.
                     snd::se::Play("", "SE_SYS_Menu_SoundGallery_List_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
                     wp->soundPaused = false;
-                    winSoundTrackPlay(&track);
+                    winSoundTrackPlay(sound);
                     gallery.setPartAnimSpeed("Lct_Player", 2, 1.0f);
                     gallery.playPartAnim("Lct_Player", "Unit_Player_Record_In", 1, false, false, false);
                     gallery.playPartAnim("Lct_Player", "Unit_Player_Push_Y_ToPause", 4, false, false, false);
@@ -1174,8 +1212,8 @@ s32 winSoundListMain(WinWork* wp) {
                     // Another tune.
                     snd::se::Play("", "SE_SYS_Menu_SoundGallery_Record_In", snd::Fade(0.0f), 0.0f, 1.0f);
                     snd::se::Play("", "SE_SYS_Menu_SoundGallery_List_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
-                    gogo->StopMusicBox(200.0f);
-                    winSoundTrackPlay(&track);
+                    snd::g_GogoS->StopMusicBox(200.0f);
+                    winSoundTrackPlay(sound);
                     wp->soundPaused = false;
                     gallery.playPartAnim("Lct_Player", "Unit_Player_Push_Y_ToPause", 4, false, false, false);
                     gallery.playPartAnim("Lct_Player", "Unit_Player_Record_In", 1, true, false, false);
@@ -1183,10 +1221,10 @@ s32 winSoundListMain(WinWork* wp) {
                     gallery.setPartAnimFrame("Lct_Player", 6, static_cast<f32>(track.data.recordType));
                     gallery.setPartAnimSpeed("Lct_Player", 6, 0.0f);
                     gallery.setPartAnimSpeed("Lct_Player", 2, 1.0f);
-                    u32 old = (playing->index - list.row) + 1;
-                    if (old < SOUND_BUTTON_COUNT) {
-                        g_WinModel.m_SoundButtons[old].playAnim("Btn_Select_SoundGallery_Icon_Off", 1, false, false, false);
-                        g_WinModel.m_SoundButtons[old].playAnim("Btn_Select_SoundGallery_Icon_Stop", 2, false, false, false);
+                    Layer* old = SoundButton((playing->index - top) + 1);
+                    if (old != nullptr) {
+                        old->playAnim("Btn_Select_SoundGallery_Icon_Off", 1, false, false, false);
+                        old->playAnim("Btn_Select_SoundGallery_Icon_Stop", 2, false, false, false);
                     }
                     unit.playAnim("Btn_Select_SoundGallery_Icon_On", 1, false, false, false);
                     unit.playAnim("Btn_Select_SoundGallery_Icon_Loop", 2, false, false, false);
@@ -1195,20 +1233,20 @@ s32 winSoundListMain(WinWork* wp) {
                     // The same tune: paused or resumed.
                     bool paused = wp->soundPaused;
                     wp->soundPaused = !paused;
-                    if (paused) {
-                        snd::se::Play("", "SE_SYS_Menu_SoundGallery_List_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
-                        gogo->ResumeMusicBox(200.0f);
-                        gallery.setPartAnimSpeed("Lct_Player", 2, 1.0f);
-                        gallery.playPartAnim("Lct_Player", "Unit_Player_Push_Y_ToPause", 4, false, false, false);
-                        unit.playAnim("Btn_Select_SoundGallery_Icon_On", 1, false, false, false);
-                        unit.playAnim("Btn_Select_SoundGallery_Icon_Loop", 2, false, false, false);
-                    } else {
+                    if (!paused) {
                         snd::se::Play("", "SE_SYS_Menu_SoundGallery_List_Decide_Stop", snd::Fade(0.0f), 0.0f, 1.0f);
-                        gogo->PauseMusicBox(200.0f);
+                        snd::g_GogoS->PauseMusicBox(200.0f);
                         gallery.setPartAnimSpeed("Lct_Player", 2, 0.0f);
                         gallery.playPartAnim("Lct_Player", "Unit_Player_Push_Y_ToPlay", 4, false, false, false);
                         unit.playAnim("Btn_Select_SoundGallery_Icon_On", 1, false, false, false);
                         unit.playAnim("Btn_Select_SoundGallery_Icon_Stop", 2, false, false, false);
+                    } else {
+                        snd::se::Play("", "SE_SYS_Menu_SoundGallery_List_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
+                        snd::g_GogoS->ResumeMusicBox(200.0f);
+                        gallery.setPartAnimSpeed("Lct_Player", 2, 1.0f);
+                        gallery.playPartAnim("Lct_Player", "Unit_Player_Push_Y_ToPause", 4, false, false, false);
+                        unit.playAnim("Btn_Select_SoundGallery_Icon_On", 1, false, false, false);
+                        unit.playAnim("Btn_Select_SoundGallery_Icon_Loop", 2, false, false, false);
                     }
                 }
                 unit.playAnim("Btn_Select_SoundGallery_Push", 0, true, false, false);
@@ -1221,7 +1259,8 @@ s32 winSoundListMain(WinWork* wp) {
         if (settled && (trigger & WIN_KEY_Y)) {
             // Y pauses or resumes the tune playing.
             if (wp->soundTrack != nullptr) {
-                u32 button = (wp->soundTrack->index - wp->soundLists[wp->soundChapter].row) + 1;
+                u32 row = wp->soundLists[wp->soundChapter].row;
+                u32 button = (wp->soundTrack->index - row) + 1;
                 bool paused = wp->soundPaused;
                 wp->soundPaused = !paused;
                 if (!paused) {
@@ -1229,22 +1268,20 @@ s32 winSoundListMain(WinWork* wp) {
                     snd::g_GogoS->PauseMusicBox(200.0f);
                     gallery.setPartAnimSpeed("Lct_Player", 2, 0.0f);
                     gallery.playPartAnim("Lct_Player", "Unit_Player_Push_Y_ToPlay", 4, false, false, false);
-                    if (button < SOUND_BUTTON_COUNT) {
-                        g_WinModel.m_SoundButtons[button].playAnim("Btn_Select_SoundGallery_Icon_On", 1, false, false,
-                                                                   false);
-                        g_WinModel.m_SoundButtons[button].playAnim("Btn_Select_SoundGallery_Icon_Stop", 2, false, false,
-                                                                   false);
+                    Layer* unit = SoundButton(button);
+                    if (unit != nullptr) {
+                        unit->playAnim("Btn_Select_SoundGallery_Icon_On", 1, false, false, false);
+                        unit->playAnim("Btn_Select_SoundGallery_Icon_Stop", 2, false, false, false);
                     }
                 } else {
                     snd::se::Play("", "SE_SYS_Menu_SoundGallery_Play", snd::Fade(0.0f), 0.0f, 1.0f);
                     snd::g_GogoS->ResumeMusicBox(200.0f);
                     gallery.setPartAnimSpeed("Lct_Player", 2, 1.0f);
                     gallery.playPartAnim("Lct_Player", "Unit_Player_Push_Y_ToPause", 4, false, false, false);
-                    if (button < SOUND_BUTTON_COUNT) {
-                        g_WinModel.m_SoundButtons[button].playAnim("Btn_Select_SoundGallery_Icon_On", 1, false, false,
-                                                                   false);
-                        g_WinModel.m_SoundButtons[button].playAnim("Btn_Select_SoundGallery_Icon_Loop", 2, false, false,
-                                                                   false);
+                    Layer* unit = SoundButton(button);
+                    if (unit != nullptr) {
+                        unit->playAnim("Btn_Select_SoundGallery_Icon_On", 1, false, false, false);
+                        unit->playAnim("Btn_Select_SoundGallery_Icon_Loop", 2, false, false, false);
                     }
                 }
             }
@@ -1252,51 +1289,56 @@ s32 winSoundListMain(WinWork* wp) {
             // X changes the play mode.
             winSoundPlayModeChange(wp);
             snd::se::Play("", "SE_SYS_Menu_SoundGallery_Mode", snd::Fade(0.0f), 0.0f, 1.0f);
-        } else if (settled && (trigger & WIN_KEY_ZL) && wp->soundTrack != nullptr) {
-            gallery.playPartAnim("Lct_Player", "Unit_Player_Push_ZL", 5, true, false, false);
-            winSoundTrackChange(wp, -1);
-            snd::se::Play("", "SE_SYS_Menu_SoundGallery_Change_L", snd::Fade(0.0f), 0.0f, 1.0f);
-            gallery.setPartAnimSpeed("Lct_Player", 2, 1.0f);
-            gallery.playPartAnim("Lct_Player", "Unit_Player_Push_Y_ToPause", 4, false, false, false);
-            return 0;
-        } else if (settled && (trigger & WIN_KEY_ZR) && wp->soundTrack != nullptr) {
-            gallery.playPartAnim("Lct_Player", "Unit_Player_Push_ZR", 5, true, false, false);
-            winSoundTrackChange(wp, 1);
-            snd::se::Play("", "SE_SYS_Menu_SoundGallery_Change_R", snd::Fade(0.0f), 0.0f, 1.0f);
-            gallery.setPartAnimSpeed("Lct_Player", 2, 1.0f);
-            gallery.playPartAnim("Lct_Player", "Unit_Player_Push_Y_ToPause", 4, false, false, false);
-            return 0;
+        } else if (settled && (trigger & WIN_KEY_ZL)) {
+            if (wp->soundTrack != nullptr) {
+                gallery.playPartAnim("Lct_Player", "Unit_Player_Push_ZL", 5, true, false, false);
+                winSoundTrackChange(wp, -1);
+                snd::se::Play("", "SE_SYS_Menu_SoundGallery_Change_L", snd::Fade(0.0f), 0.0f, 1.0f);
+                gallery.setPartAnimSpeed("Lct_Player", 2, 1.0f);
+                gallery.playPartAnim("Lct_Player", "Unit_Player_Push_Y_ToPause", 4, false, false, false);
+                return 0;
+            }
+        } else if (settled && (trigger & WIN_KEY_ZR)) {
+            if (wp->soundTrack != nullptr) {
+                gallery.playPartAnim("Lct_Player", "Unit_Player_Push_ZR", 5, true, false, false);
+                winSoundTrackChange(wp, 1);
+                snd::se::Play("", "SE_SYS_Menu_SoundGallery_Change_R", snd::Fade(0.0f), 0.0f, 1.0f);
+                gallery.setPartAnimSpeed("Lct_Player", 2, 1.0f);
+                gallery.playPartAnim("Lct_Player", "Unit_Player_Push_Y_ToPause", 4, false, false, false);
+                return 0;
+            }
         }
     }
     {
         list.cursor = next;
-        if (next != cursor) {
+        if (cursor != next) {
             snd::se::Play("", "SE_SYS_Menu_SoundGallery_List_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
             const WinGalleryList& now = wp->soundLists[chapter];
-            winSoundButtonSelect(wp, std::abs(now.top - now.row) < 2 ? (next - now.top) + 1 : -1);
+            winSoundButtonSelect(wp, std::abs(now.top - now.row) > 1 ? -1 : (next - now.top) + 1);
         }
     }
     // The list's row keeps the cursor in the middle five buttons.
     WinGalleryList& now = wp->soundLists[wp->soundChapter];
+    s32 at = now.cursor;
     s32 row = now.row;
-    if (now.cursor > row + 4) {
-        row = now.cursor - 4;
-    } else if (now.cursor < row) {
-        row = now.cursor;
+    if (at < row) {
+        row = at;
+    } else if (at > row + 4) {
+        row = at - 4;
     }
     now.row = row;
-    u32 btnIdx = static_cast<u32>((now.cursor - row) + 1);
-    Layer* btn = btnIdx < SOUND_BUTTON_COUNT ? &g_WinModel.m_SoundButtons[btnIdx] : nullptr;
+    s32 btnIdx = static_cast<u32>(at - row) + 1;
+    Layer* btn = SoundButton(btnIdx);
     if (btn->m_Model != nullptr && !btn->m_Model->m_Obj->isHidden()) {
         gfx::lct::Locator* finger = btn->findLocator("Lct_C_");
-        f32 x = finger != nullptr ? math::Vec3(finger->m_WorldPos).get_x() : 0.0f;
+        f32 x = (finger != nullptr ? finger->m_WorldPos : nn::util::Vector3f::ConstantZero).GetX();
         gfx::lct::Locator* b0 = gallery.findLocator("Lct_Btn_Sound_0");
-        f32 y0 = b0 != nullptr ? math::Vec3(b0->m_WorldPos).get_y() : 0.0f;
+        f32 y0 = (b0 != nullptr ? b0->m_WorldPos : nn::util::Vector3f::ConstantZero).GetY();
         gfx::lct::Locator* b1 = gallery.findLocator("Lct_Btn_Sound_1");
-        f32 y1 = b1 != nullptr ? math::Vec3(b1->m_WorldPos).get_y() : 0.0f;
+        f32 y1 = (b1 != nullptr ? b1->m_WorldPos : nn::util::Vector3f::ConstantZero).GetY();
         f32 step = y1 - y0;
         f32 y = y0 + (step * static_cast<f32>(btnIdx) - step);
-        CursorFingerSet(wp, x, y);
+        winLogStoneCenterSet(wp, math::Vec3(x, y, 0.0f));
     }
     if (wp->soundTrack != nullptr) {
         // The playing tune's title scrolls by, 2 a frame, round once it has passed.
@@ -1304,7 +1346,7 @@ s32 winSoundListMain(WinWork* wp) {
         if (title != nullptr) {
             f32 width = msg::CalcTextSize(title->m_TextPane.get()->m_Writer.get(), wp->soundTrack->data.title).x;
             f32 scroll = wp->soundTitleScroll + 2.0f;
-            wp->soundTitleScroll = scroll <= std::fabs(width) + 400.0f ? scroll : 0.0f;
+            wp->soundTitleScroll = scroll > std::fabs(width) + 400.0f ? 0.0f : scroll;
             gallery.setText("Lct_Player", "Txt_Title", "MainMenuLog_Gallery_Sound_Title_Play", 400.0f - wp->soundTitleScroll,
                             0.0f, wp->soundTrack->data.title, nullptr, nullptr, nullptr);
         }

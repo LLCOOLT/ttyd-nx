@@ -125,6 +125,9 @@ public:
     void destroyAnime(s32 index);
     // Moves the animation in slot `index` to `frame` (0x71003c8b58).
     void setAnimeFrame(f32 frame, s32 index);
+    // Whether the animation in slot `index` ended or there is none (no copy in main: inlined into
+    // chr::Chr::isAnimeEnd at link time).
+    bool isAnimeEnd(s32 index) const;
 
     // The transform (the wld::base::Srt base at 0x40).
     Srt& getSrt() { return *this; }

@@ -20,6 +20,9 @@
 #include "wld/base/model.h"
 #include "wld/fld/data.h"
 
+// Instantiated in src/wld/fld/mobj/mobj.cpp, as in main.
+extern template class gfx::Handle<wld::base::Model>;
+
 namespace wld {
 namespace chr {
 

@@ -73,7 +73,7 @@ bool collision::hit::CheckCTree::checkSegmentScene(const CollisionSegment& segme
     SegmentHit hit;
     bool found;
     if (*filter == 0) {
-        found = HitSegmentMeshes(segment.m_Start, end, reinterpret_cast<CFaceHitQuery*>(&hit),
+        found = HitSegmentMeshes(&segment.m_Start, &end, reinterpret_cast<CFaceHitQuery*>(&hit),
                                  m_MeshData->m_Tree.get(), m_MeshData->m_Scene.get(), false, mask, exclude, nullptr,
                                  reinterpret_cast<FaceFilter>(const_cast<void*>(ignore)));
     } else {
@@ -121,13 +121,7 @@ std::unique_ptr<FaceHitList, FaceHitListDeleter> collision::hit::CheckCTree::col
     FaceHitList* list = new FaceHitList;
     list->m_Max = max;
     list->m_Found = 0;
-    CFaceHitQuery::Face* faces = new CFaceHitQuery::Face[static_cast<s32>(max)];
-    if (max != 0) {
-        CFaceHitQuery::Face* p = faces;
-        do {
-            *p = CFaceHitQuery::Face();
-        } while (++p != faces + static_cast<s32>(max));
-    }
+    CFaceHitQuery::Face* faces = new CFaceHitQuery::Face[static_cast<s32>(max)]();
     list->m_Buffer = faces;
     list->m_Faces = faces;
     list->m_FaceCount = max;

@@ -542,6 +542,34 @@ static bool CanObjectsMeet(const ShapeObj* a, const ShapeObj* b) {
     return d.LengthSquared() < reach * reach && hit != 0;
 }
 
+// The zero bits above the highest set bit of `v`: 32 for 0.
+static inline s32 CountLeadingZeros(u32 v) {
+    if (v == 0) {
+        return 32;
+    }
+    s32 zeros = 0;
+    if ((v & 0xffff0000) == 0) {
+        zeros += 16;
+        v <<= 16;
+    }
+    if ((v & 0xff000000) == 0) {
+        zeros += 8;
+        v <<= 8;
+    }
+    if ((v & 0xf0000000) == 0) {
+        zeros += 4;
+        v <<= 4;
+    }
+    if ((v & 0xc0000000) == 0) {
+        zeros += 2;
+        v <<= 2;
+    }
+    if ((v & 0x80000000) == 0) {
+        zeros += 1;
+    }
+    return zeros;
+}
+
 // A depth-first walk of the grid's cells; each cell's shapes are tested against those of the
 // cell and of the cells above it.
 // 0x71008da048
@@ -560,8 +588,8 @@ void CollisionStep::checkShapes(u32 flags) {
     }
     bool position = (flags & CHECK_FLAG_POSITION) != 0;
     math::Vec3* posPtr = position ? &pos : nullptr;
-    s32 level = 0;
     s32 index = 0;
+    s32 level = 0;
     for (;;) {
         for (GroupLists& l : lists) {
             l.m_MaskedStart = static_cast<s32>(l.m_Masked.size());
@@ -579,33 +607,11 @@ void CollisionStep::checkShapes(u32 flags) {
                     lists[g].m_Masked.push_back(shape);
                 }
             }
-            if (group != 0) {
-                s32 zeros = 0;
-                u32 v = group;
-                if ((v & 0xffff0000) == 0) {
-                    zeros += 16;
-                    v <<= 16;
-                }
-                if ((v & 0xff000000) == 0) {
-                    zeros += 8;
-                    v <<= 8;
-                }
-                if ((v & 0xf0000000) == 0) {
-                    zeros += 4;
-                    v <<= 4;
-                }
-                if ((v & 0xc0000000) == 0) {
-                    zeros += 2;
-                    v <<= 2;
-                }
-                if ((v & 0x80000000) == 0) {
-                    zeros += 1;
-                }
-                if (zeros < 32) {
-                    s64 high = 31 - static_cast<s64>(zeros);
-                    if (!position || (static_cast<u32>(shape->m_HitIndices[3]) & group) != 0) {
-                        lists[high].m_Grouped.push_back(shape);
-                    }
+            s32 zeros = CountLeadingZeros(group);
+            if (zeros < 32) {
+                s64 high = 31 - static_cast<s64>(zeros);
+                if (!position || (static_cast<u32>(shape->m_HitIndices[3]) & group) != 0) {
+                    lists[high].m_Grouped.push_back(shape);
                 }
             }
         }
@@ -622,9 +628,12 @@ void CollisionStep::checkShapes(u32 flags) {
                     ShapeObj* other = masked[i];
                     for (; j < grouped.size(); j++) {
                         ShapeObj* self = grouped[j];
-                        if (!CanObjectsMeet(other, self)) {
+                        // FAKE: the probability and FAKE_USE_VOLATILE (docs/FAKES.md): main's allocator counts the
+                        // block of the exact test as more frequent, and keeps the flags in a register there.
+                        if (__builtin_expect_with_probability(!CanObjectsMeet(other, self), 0, 0.65)) {
                             continue;
                         }
+                        FAKE_USE_VOLATILE(flags);
                         pos = math::Vec3();
                         if (!HitShapeObj(*self, *other, self->m_Owner->m_Matrix, other->m_Owner->m_Matrix, posPtr)) {
                             continue;

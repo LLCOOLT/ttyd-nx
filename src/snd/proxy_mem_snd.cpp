@@ -653,7 +653,7 @@ s32 ProxySnd::GetWaveSoundCount() { return 9; }
 s32 ProxySnd::GetOutputLineCount() { return 0; }
 
 // 0x71003c0394
-bool ProxySnd::IsLimiterEnabled() { return true; }
+s32 ProxySnd::IsLimiterEnabled() { return true; }
 
 // 0x71003bf814
 s32 ProxySnd::GetLimiterMode() { return 2; }

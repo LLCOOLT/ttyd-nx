@@ -367,18 +367,13 @@ void RegisterHitTests(util::TypeDispatcher<bool>& dispatcher) {
     dispatcher.addfunc_both<Ellipse, Ellipse>(IsHit);
 }
 
+void RegisterPushTests(util::TypeDispatcher<bool, math::Vec3&>& dispatcher) {
+    dispatcher.addfunc_single<AABB, AACylinder>(CalcPush);
+    dispatcher.addfunc_single<AACylinder, AABB>(CalcPush);
+    dispatcher.addfunc_both<AACylinder, AACylinder>(CalcPush);
+    dispatcher.addfunc_single<AACylinder, YAOBB>(CalcPush);
+    dispatcher.addfunc_single<YAOBB, AACylinder>(CalcPush);
+}
+
 }  // namespace shape
 }  // namespace collision
-
-// FAKE: main (0x71003275e0) fills the push table with these five calls. Until it is decompiled,
-// explicit instantiations emit the same members.
-template void util::TypeDispatcher<bool, math::Vec3&>::addfunc_single(
-    bool (*)(const collision::shape::AABB&, const collision::shape::AACylinder&, math::Vec3&));
-template void util::TypeDispatcher<bool, math::Vec3&>::addfunc_single(
-    bool (*)(const collision::shape::AACylinder&, const collision::shape::AABB&, math::Vec3&));
-template void util::TypeDispatcher<bool, math::Vec3&>::addfunc_both(
-    bool (*)(const collision::shape::AACylinder&, const collision::shape::AACylinder&, math::Vec3&));
-template void util::TypeDispatcher<bool, math::Vec3&>::addfunc_single(
-    bool (*)(const collision::shape::AACylinder&, const collision::shape::YAOBB&, math::Vec3&));
-template void util::TypeDispatcher<bool, math::Vec3&>::addfunc_single(
-    bool (*)(const collision::shape::YAOBB&, const collision::shape::AACylinder&, math::Vec3&));

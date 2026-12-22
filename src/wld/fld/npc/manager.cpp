@@ -32,6 +32,7 @@ __attribute__((pure)) HandlePtr* GetHandleObject(const HandleBase& handle);
 #include "wld/fld/gmap/gmap.h"
 #include "wld/fld/gmap/manager.h"
 #include "wld/fld/manager.h"
+#include "wld/fld/npc/battle_entries.h"
 #include "wld/fld/npc/npc.h"
 #include "wld/fld/player/player.h"
 
@@ -252,6 +253,25 @@ void Manager::entryBattle(Npc* npc, s32 arg1, s32 arg2, s32 mode) {
     m_BattleAttackFlag = mode;
     npc->m_BattleStarted = false;
     m_BattleEntries.push_back(NpcHandle(npc));
+}
+
+s32 GetBattleEntryNum(const Manager* manager) {
+    return static_cast<s32>(manager->m_BattleEntries.size());
+}
+
+NpcHandle GetBattleEntry(const Manager* manager, s32 index) {
+    return manager->m_BattleEntries.at(index);
+}
+
+void ChangeStateBattleEntries(Manager* manager, NpcStateId state) {
+    std::vector<NpcHandle>::iterator it = manager->m_BattleEntries.begin();
+    std::vector<NpcHandle>::iterator end = manager->m_BattleEntries.end();
+    if (it == end) {
+        return;
+    }
+    for (++it; it != end; ++it) {
+        it->get()->changeState(state, false);
+    }
 }
 
 // 0x710054a6e0

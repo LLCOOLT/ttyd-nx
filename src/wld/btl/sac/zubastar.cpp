@@ -171,7 +171,7 @@ s32 ZubaStarMain(bool first) {
         piece->m_Points[2] = math::Vec4(304.0f, -240.0f, 0.0f, 0.0f);
         piece->m_Points[3] = math::Vec4(-96.0f, -240.0f, 0.0f, 0.0f);
         ac->m_ZubaStarPieceCount++;
-        ac->m_ZubaStarCursor = math::Vec3(0.0f, -1000.0f, 0.0f);
+        ac->m_ZubaStarCut.m_Cursor = math::Vec3(0.0f, -1000.0f, 0.0f);
         ac->m_ResultAC = 0;
     }
 
@@ -289,12 +289,12 @@ s32 ZubaStarMain(bool first) {
             }
         }
         s32 pick = Irand(static_cast<s32>(candidates.size()));
-        ac->m_ZubaStarCutStart = candidates[pick].m_Start;
-        ac->m_ZubaStarCutEnd = candidates[pick].m_End;
+        ac->m_ZubaStarCut.m_Start = candidates[pick].m_Start;
+        ac->m_ZubaStarCut.m_End = candidates[pick].m_End;
         if (Irand(2) != 0) {
-            math::Vec3 start = ac->m_ZubaStarCutStart;
-            ac->m_ZubaStarCutStart = ac->m_ZubaStarCutEnd;
-            ac->m_ZubaStarCutEnd = start;
+            math::Vec3 start = ac->m_ZubaStarCut.m_Start;
+            ac->m_ZubaStarCut.m_Start = ac->m_ZubaStarCut.m_End;
+            ac->m_ZubaStarCut.m_End = start;
         }
     }
         // fall through
@@ -328,8 +328,8 @@ s32 ZubaStarMain(bool first) {
     case 13:
         ac->m_ZubaStarMainStep = 14;
         ac->m_ZubaStarStep = 7;
-        ac->m_ZubaStarCutStart = math::Vec3(-259.924f, 540.0f, 0.0f);
-        ac->m_ZubaStarCutEnd = math::Vec3(-219.57f, -540.0f, 0.0f);
+        ac->m_ZubaStarCut.m_Start = math::Vec3(-259.924f, 540.0f, 0.0f);
+        ac->m_ZubaStarCut.m_End = math::Vec3(-219.57f, -540.0f, 0.0f);
         break;
     case 14:
         if (ac->m_ZubaStarStep == 11) {
@@ -383,15 +383,15 @@ s32 ZubaStarMain(bool first) {
         // devirtualised call and simplifies the function a second time.
         chr::IsAlbedoPrelinkGuard();
         ac->m_ZubaStarStepFrame += pouch::g_PouchData->fieldTimeStep;
-        ac->m_ZubaStarCursor.set_x(0.0f);
-        ac->m_ZubaStarCursor.set_y(IntplValue(600.0f, 600.0f, 4, static_cast<s32>(ac->m_ZubaStarStepFrame), 15, false));
-        ac->m_ZubaStarCursor = ac->m_ZubaStarCursor.XY();
+        ac->m_ZubaStarCut.m_Cursor.set_x(0.0f);
+        ac->m_ZubaStarCut.m_Cursor.set_y(IntplValue(600.0f, 600.0f, 4, static_cast<s32>(ac->m_ZubaStarStepFrame), 15, false));
+        ac->m_ZubaStarCut.m_Cursor = ac->m_ZubaStarCut.m_Cursor.XY();
         if (static_cast<s32>(ac->m_ZubaStarStepFrame) >= 15) {
             ac->m_ZubaStarStep = 3;
         }
         break;
     case 3:
-        ac->m_ZubaStarCursor = math::Vec3(0.0f, 600.0f, 0.0f);
+        ac->m_ZubaStarCut.m_Cursor = math::Vec3(0.0f, 600.0f, 0.0f);
         break;
     case 4:
         ac->m_ZubaStarStep = 5;
@@ -403,9 +403,9 @@ s32 ZubaStarMain(bool first) {
         // devirtualised call and simplifies the function a second time.
         chr::IsAlbedoPrelinkGuard();
         ac->m_ZubaStarStepFrame = std::min(pouch::g_PouchData->fieldTimeStep + ac->m_ZubaStarStepFrame, 15.0f);
-        ac->m_ZubaStarCursor.set_x(0.0f);
-        ac->m_ZubaStarCursor.set_y(IntplValue(600.0f, 600.0f, 4, static_cast<s32>(ac->m_ZubaStarStepFrame), 15, false));
-        ac->m_ZubaStarCursor = ac->m_ZubaStarCursor.XY();
+        ac->m_ZubaStarCut.m_Cursor.set_x(0.0f);
+        ac->m_ZubaStarCut.m_Cursor.set_y(IntplValue(600.0f, 600.0f, 4, static_cast<s32>(ac->m_ZubaStarStepFrame), 15, false));
+        ac->m_ZubaStarCut.m_Cursor = ac->m_ZubaStarCut.m_Cursor.XY();
         if (static_cast<s32>(ac->m_ZubaStarStepFrame) >= 15) {
             ac->m_ZubaStarStep = 6;
         }
@@ -421,7 +421,7 @@ s32 ZubaStarMain(bool first) {
                 ac->m_ZubaStarLines[ac->m_ZubaStarDrawLine].m_4 = 0;
                 ac->m_ZubaStarLines[ac->m_ZubaStarDrawLine].m_Frame = 0.0f;
                 ac->m_ZubaStarLines[ac->m_ZubaStarDrawLine].m_Start = ac->m_ZubaStarLines[ac->m_ZubaStarDrawLine].m_End =
-                    math::Vec2(ac->m_ZubaStarCutStart.get_x(), ac->m_ZubaStarCutStart.get_y());
+                    math::Vec2(ac->m_ZubaStarCut.m_Start.get_x(), ac->m_ZubaStarCut.m_Start.get_y());
                 break;
             }
         }
@@ -445,14 +445,14 @@ s32 ZubaStarMain(bool first) {
         // fall through
     case 8:
         ac->m_ZubaStarDrawFrame = std::min(pouch::g_PouchData->fieldTimeStep + ac->m_ZubaStarDrawFrame, 15.0f);
-        ac->m_ZubaStarCursor.set_x(IntplValue(ac->m_ZubaStarCutStart.get_x(), ac->m_ZubaStarCutEnd.get_x(), 0,
+        ac->m_ZubaStarCut.m_Cursor.set_x(IntplValue(ac->m_ZubaStarCut.m_Start.get_x(), ac->m_ZubaStarCut.m_End.get_x(), 0,
                                               static_cast<s32>(ac->m_ZubaStarDrawFrame), 15, false));
-        ac->m_ZubaStarCursor.set_y(IntplValue(ac->m_ZubaStarCutStart.get_y(), ac->m_ZubaStarCutEnd.get_y(), 0,
+        ac->m_ZubaStarCut.m_Cursor.set_y(IntplValue(ac->m_ZubaStarCut.m_Start.get_y(), ac->m_ZubaStarCut.m_End.get_y(), 0,
                                               static_cast<s32>(ac->m_ZubaStarDrawFrame), 15, false));
         {
             f32& end_x = ac->m_ZubaStarLines[ac->m_ZubaStarDrawLine].m_End.x;
-            end_x = ac->m_ZubaStarCursor.get_x();
-            ac->m_ZubaStarLines[ac->m_ZubaStarDrawLine].m_End.y = ac->m_ZubaStarCursor.get_y();
+            end_x = ac->m_ZubaStarCut.m_Cursor.get_x();
+            ac->m_ZubaStarLines[ac->m_ZubaStarDrawLine].m_End.y = ac->m_ZubaStarCut.m_Cursor.get_y();
         }
         if (static_cast<s32>(ac->m_ZubaStarDrawFrame) >= 15) {
             ac->m_ZubaStarStep = 9;
@@ -482,14 +482,14 @@ s32 ZubaStarMain(bool first) {
         ac->m_ZubaStarStep = 11;
         // fall through
     case 11:
-        ac->m_ZubaStarCursor = math::Vec3(0.0f, -1000.0f, 0.0f);
+        ac->m_ZubaStarCut.m_Cursor = math::Vec3(0.0f, -1000.0f, 0.0f);
         break;
     }
 
     for (s32 i = SAC_ZUBASTAR_TRAIL_MAX - 1; i > 0; i--) {
-        ac->m_ZubaStarCursorTrail[i] = ac->m_ZubaStarCursorTrail[i - 1];
+        ac->m_ZubaStarCut.m_Trail[i] = ac->m_ZubaStarCut.m_Trail[i - 1];
     }
-    ac->m_ZubaStarCursorTrail[0] = ac->m_ZubaStarCursor;
+    ac->m_ZubaStarCut.m_Trail[0] = ac->m_ZubaStarCut.m_Cursor;
 
     // The gauge slides in, falls by itself and rises with the presses, and slides out.
     switch (ac->m_ZubaStarCutStep) {
@@ -708,7 +708,7 @@ void ZubaStarInit() {
     ACWork* ac = g_BattleWork->m_AC;
     u8* stepBase = reinterpret_cast<u8*>(&ac->m_ZubaStarStep);
     *reinterpret_cast<u64*>(stepBase) = 0;
-    u8* cursorBase = reinterpret_cast<u8*>(&ac->m_ZubaStarCursor);
+    u8* cursorBase = reinterpret_cast<u8*>(&ac->m_ZubaStarCut.m_Cursor);
     memset(cursorBase, 0, 0x78);
     memset(cursorBase + 0x80, 0, 0x18);
     memset(cursorBase + 0xa0, 0, 0x10);

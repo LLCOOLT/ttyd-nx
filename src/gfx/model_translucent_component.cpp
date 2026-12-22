@@ -175,7 +175,8 @@ void ModelTranslucentCtrl::addAlphaModifier(const std::function<void(f32*)>& mod
 }
 
 // 0x7100a89b38
-void ModelTranslucentComponent::attach(models::DefaultObj* model, const ModelTranslucentComponent* source) {
+void ModelTranslucentComponent::attach(models::DefaultObj* model, const ModelTranslucentComponent* source,
+                                       const ModelTranslucentCtrl::InitArg&) {
     if (m_Model != nullptr) {
         return;
     }

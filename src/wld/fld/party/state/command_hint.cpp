@@ -2,6 +2,9 @@
 // gives its hint, and goes back to staying once the hint script has ended.
 
 #include "as/context.h"
+#include "as/handle.h"
+#include "as/manager.h"
+#include "as/script.h"
 #include "wld/fld/party/party.h"
 #include "wld/fld/party/state.h"
 #include "wld/fld/party/state_common.h"
@@ -15,6 +18,50 @@ namespace party {
 void StartHintCommand();
 // The thread "party_hint_command" of the hint script (0x7102616c78).
 extern __attribute__((visibility("hidden"))) as::ContextHandle g_HintContext;
+
+// Three steps of SelectHint's script condition (src/unknown/7100aa3148.cpp, 0x7100aa4360).
+// FAKE (docs/FAKES.md): in this unit because main inlines them only at the link; their unit is not known.
+as::Script* FindHintScript(const as::ScriptHandle& handle);
+as::ScriptHandle GetHintScript(const as::ScriptHandle& handle);
+void RunHintContext(const as::ContextHandle& context, bool* result);
+
+// The script of `handle` while it is registered in the handle table: ScriptHandle(handle.get()).get().
+as::Script* FindHintScript(const as::ScriptHandle& handle) {
+    if (handle.m_Index != as::HandlePtr::INVALID_INDEX) {
+        as::HandleEntry& entry = as::g_HandleTable[handle.m_Index];
+        as::Script* script = static_cast<as::Script*>(entry.ptr);
+        if (script == nullptr) {
+            goto none;
+        }
+        if (entry.serial != handle.m_Serial) {
+            goto none;
+        }
+        u32 index = script->m_HandleIndex;
+        // FAKE (docs/FAKES.md): its own return; the other failed tests share the exit below.
+        if (index == as::HandlePtr::INVALID_INDEX) {
+            return nullptr;
+        }
+        if (as::g_HandleTable[index].ptr != script) {
+            goto none;
+        }
+        return script;
+    }
+none:
+    return nullptr;
+}
+
+// A new handle to the script of `handle`.
+as::ScriptHandle GetHintScript(const as::ScriptHandle& handle) {
+    return as::ScriptHandle(handle.get());
+}
+
+// Runs the thread of a hint's condition; `result` gets what its function returns.
+void RunHintContext(const as::ContextHandle& context, bool* result) {
+    if (context.get() == nullptr) {
+        return;
+    }
+    as::g_Manager->executeContext(context, result);
+}
 
 namespace state {
 

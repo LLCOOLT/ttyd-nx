@@ -401,6 +401,24 @@ struct SacZubaStarLine {
 };
 static_assert(sizeof(SacZubaStarLine) == 0x1c);
 
+// The zubastar's cutting cursor (off screen at the start), where it was in the last frames, and the
+// ends of the cut being drawn. A struct of its own: its constructor clears it before the star stone.
+struct SacZubaStarCut {
+    math::Vec3 m_Cursor;                          // 0x00
+    math::Vec3 m_Trail[SAC_ZUBASTAR_TRAIL_MAX];  // 0x10
+    math::Vec3 m_Start;                           // 0x50
+    math::Vec3 m_End;                             // 0x60
+};
+static_assert(sizeof(SacZubaStarCut) == 0x70);
+
+// The muki game's cursor (its position, the ends of its move and its scale), a struct for the same reason.
+struct SacMukiCursor {
+    math::Vec3 m_Pos;    // 0x00
+    math::Vec3 m_Start;  // 0x10
+    math::Vec3 m_End;    // 0x20
+    math::Vec3 m_Scale;  // 0x30
+};
+
 // The suki game's work (MainSuki; ACWork::m_Suki). Kept together: main addresses its image names
 // from the work's base.
 struct SacSukiWork {
@@ -780,6 +798,9 @@ public:
     u8 pad_1124[0x1130 - 0x1124];
     u32 m_GuardFlags;
     u8 pad_1134[0x1140 - 0x1134];
+    // The Genki game's fields form one unnamed sub-object (0x1140-0x2050): MainGenki reaches the
+    // objects and the stars from its base (ac + 0x1140).
+    struct {
     s32 m_GenkiFlags;  // 0x1140
     // The special moves' games (the btl::sac natives). Each game has a step its natives set and
     // wait for (the step values are the scripts').
@@ -822,6 +843,7 @@ public:
     SacGenkiWeapon m_GenkiWeapons[SAC_GENKI_WEAPON_MAX];  // 0x1310
     SacGenkiObject m_GenkiObjects[SAC_GENKI_OBJECT_MAX];  // 0x19a0
     SacGenkiStar m_GenkiStars[SAC_GENKI_STAR_MAX];        // 0x1b80
+    };
     // The deka game's fields form one unnamed sub-object too (0x2050-0x2850): DekaMain reaches the
     // enemies' arrays from its base (ac + 0x2050).
     struct {
@@ -1018,10 +1040,7 @@ public:
     f32 m_MukiCursorTimer;  // 0x2ed4
     s32 m_MukiCursorHit;    // 0x2ed8
     u8 pad_2edc[0x2ee0 - 0x2edc];
-    math::Vec3 m_MukiCursorPos;    // 0x2ee0
-    math::Vec3 m_MukiCursorStart;  // 0x2ef0
-    math::Vec3 m_MukiCursorEnd;    // 0x2f00
-    math::Vec3 m_MukiCursorScale;  // 0x2f10
+    SacMukiCursor m_MukiCursor;    // 0x2ee0
     u32 m_MukiCursorColor;         // 0x2f20
     bool m_MukiCursorPressed;      // 0x2f24
     u8 pad_2f25[0x2f30 - 0x2f25];
@@ -1123,11 +1142,7 @@ public:
     f32 m_ZubaStarStepFrame;  // 0x40c4
     u8 pad_40c8[0x40d0 - 0x40c8];
     // The cutting cursor (off screen at the start) and where it was in the last frames.
-    math::Vec3 m_ZubaStarCursor;  // 0x40d0
-    math::Vec3 m_ZubaStarCursorTrail[SAC_ZUBASTAR_TRAIL_MAX];  // 0x40e0
-    // The cut being drawn: its ends, the frames since it began and its entry of m_ZubaStarLines.
-    math::Vec3 m_ZubaStarCutStart;  // 0x4120
-    math::Vec3 m_ZubaStarCutEnd;    // 0x4130
+    SacZubaStarCut m_ZubaStarCut;  // 0x40d0
     f32 m_ZubaStarDrawFrame;        // 0x4140
     s32 m_ZubaStarDrawLine;         // 0x4144
     u8 pad_4148[0x4150 - 0x4148];

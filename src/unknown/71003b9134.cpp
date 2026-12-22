@@ -267,6 +267,9 @@ void UnloadProbes(GridLightProbe* probes) {
     probes->reset(false);
 }
 
+// FAKE: another one, for wld::fld::StateBattle::update 0x7100551a8c: the id of the current level.
+void SetProbeLevelId(GridLightProbe* probes, const char* id) { probes->m_LevelIds[probes->m_Depth] = id; }
+
 // FAKE: HasProbeHeader is an invented out-of-line helper for Renderer::calc 0x71003483c4, as the two above for
 // GfxObj::finalize: whether one of the search paths has the header of the probes `name`.
 bool HasProbeHeader(const GridLightProbe& probes, const char* name) {
@@ -316,9 +319,12 @@ static inline const GridLightProbe::Header* SelectHeader(const GridLightProbe& p
 }
 
 nn::util::Vector3fType GetProbeOrigin(const GridLightProbe& probes) {
+    nn::util::Vector3fType origin = {vdupq_n_f32(0.0f)};
+    FAKE_VALUE_FP(origin._v);  // FAKE (docs/FAKES.md): zeroed before the header is chosen, as in main
     const GridLightProbe::Header* header = SelectHeader(probes);
-    nn::util::Vector3fType origin;
-    nn::util::VectorLoad(&origin, *reinterpret_cast<const nn::util::Float3*>(header->m_Origin));
+    origin._v = vld1q_lane_f32(&header->m_Origin[0], origin._v, 0);
+    origin._v = vld1q_lane_f32(&header->m_Origin[1], origin._v, 1);
+    origin._v = vld1q_lane_f32(&header->m_Origin[2], origin._v, 2);
     origin._v = vaddq_f32(origin._v, probes.m_BaseOffset._v);
     return origin;
 }

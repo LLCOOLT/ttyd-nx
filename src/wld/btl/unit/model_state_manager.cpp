@@ -212,6 +212,376 @@ s32 GetStatusPoseType(BTLUNIT* unit) {
     return STATUS_POSE_NONE;
 }
 
+// Whether the unit has the status `type`.
+static inline bool HasStatus(BTLUNIT* unit, s32 type) {
+    s32 turn;
+    s32 power;
+    unit->getStatus(type, &turn, &power);
+    return turn != 0;
+}
+
+// Srt::setWorldMatrix with a plain copy of the matrix.
+// FAKE: src/gfx/srt.cpp copies it in 8-byte words, for the function's own body (docs/FAKES.md).
+static inline void SetWorldMatrix(gfx::Srt& srt, const nn::util::MatrixRowMajor4x3fType& matrix) {
+    srt.m_IsDirty = true;
+    srt.m_IsMatrixSet = true;
+    srt.m_WorldMatrix = matrix;
+    srt.m_IsIdentity = srt.isIdentity();
+}
+
+// Places and colours the part's model for this frame.
+static inline void DispParts(UNITPARTS* parts) {
+    Model* model = parts->m_Model.get();
+    if (model == nullptr || parts->m_DrawAlpha == 0) {
+        return;
+    }
+    model->show();
+    BTLUNIT* unit = parts->m_Unit;
+
+    if (!(parts->m_Attribute & PARTSATTR_Independence)) {
+        f32 dirAngle = unit->m_FaceDirection >= 0 ? 90.0f : 270.0f;
+        f32 faceSign;
+        if (parts->m_FaceDirection > 0) {
+            faceSign = 1.0f;
+        } else if (parts->m_FaceDirection < 0) {
+            faceSign = -1.0f;
+        } else {
+            faceSign = static_cast<f32>(g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection);
+        }
+        f32 floatOffsetY =
+            2.0f * nn::util::SinEst(nn::util::DegreeToRadian(
+                       static_cast<f32>((static_cast<s32>(parts->m_FloatTimer) * 4 + 270) % 360))) +
+            2.0f;
+        parts->m_EffectOffsetY = floatOffsetY;
+
+        math::Vec3 rot = unit->m_Rotate + unit->m_BaseRotate + parts->m_Rotate + parts->m_BaseRotate;
+        f32 rotY = rot.get_y() + 0.0f;
+        math::Vec3 unitScale(vmulq_f32(unit->m_BaseScale._v, unit->m_Scale._v));
+        math::Vec3 unitDisp = unit->m_DispOffset;
+        math::Vec3 unitRotOff = unit->m_RotateOffset;
+        math::Vec3 unitPos = unit->m_Position;
+        math::Vec3 partsScale(vmulq_f32(unitScale._v, parts->m_BaseScale._v));
+        math::Vec3 offsetPos = parts->m_OffsetPos;
+        math::Vec3 partsRotOff = parts->m_RotateOffset;
+        math::Vec3 scale(vmulq_f32(partsScale._v, parts->m_Scale._v));
+        math::Vec3 dispOffset = parts->m_DispOffset;
+        f32 statusMg = unit->m_StatusMg;
+        f32 scaleX = statusMg * scale.get_x();
+        f32 scaleY = statusMg * scale.get_y();
+        f32 scaleZ = scale.get_z();
+        f32 dispScale = ui::g_DispScale;
+
+        if (model->m_Direction.m_PeraType == 5) {
+            dirAngle -= 90.0f;
+            f32 angle = 0.0f + std::fmodf(std::fmodf(unit->m_RotDir + parts->m_RotDir, 360.0f) + 360.0f,
+                                          360.0f);
+            if (angle != 0.0f) {
+                rotY = math::CorrectDeg(rotY + angle);
+            }
+        } else {
+            f32 rotDir =
+                0.0f + std::fmodf(std::fmodf(unit->m_RotDir + parts->m_RotDir, 360.0f) + 360.0f, 360.0f);
+            f32 rotAngle = 0.0f + std::fmodf(std::fmodf(rotY + rotDir, 360.0f) + 360.0f, 360.0f);
+            if (rotAngle <= 270.0f && rotAngle >= 90.0f) {
+                scaleZ = -scaleZ;
+            }
+        }
+
+        f32 rotCenterX = (unitRotOff.get_x() + partsRotOff.get_x()) * dispScale;
+        f32 rotCenterY = (unitRotOff.get_y() + partsRotOff.get_y()) * dispScale;
+        f32 rotCenterZ = (unitRotOff.get_z() + partsRotOff.get_z()) * dispScale;
+
+        if (model->m_Ride != nullptr && model->m_Ride->chr.get() != nullptr) {
+            if (model->m_Ride->moveOnly) {
+                model->m_2ndRot._v = nn::util::neon::VectorSetLanes(rot.get_x(), rotY, rot.get_z());
+                model->m_RotCenter._v = nn::util::neon::VectorSetLanes(rotCenterX, rotCenterY, rotCenterZ);
+                model->m_Scale._v = nn::util::neon::VectorSetLanes(scaleX, scaleY, scaleZ);
+                model->m_Dir = dirAngle;
+                if (parts->m_FirstDisp) {
+                    parts->m_FirstDisp = false;
+                    model->applyDir(true, false);
+                }
+            }
+        } else {
+            math::Vec3 sumPos = unitPos + offsetPos;
+            math::Vec3 diffDisp = unitDisp - dispOffset;
+            model->m_2ndRot._v = nn::util::neon::VectorSetLanes(rot.get_x(), rotY, rot.get_z());
+            model->m_RotCenter._v = nn::util::neon::VectorSetLanes(rotCenterX, rotCenterY, rotCenterZ);
+            model->m_Position._v = nn::util::neon::VectorSetLanes(
+                dispScale * (unitPos.get_x() + faceSign * offsetPos.get_x()) + dispScale * diffDisp.get_x(),
+                dispScale * (sumPos.get_y() + floatOffsetY) + dispScale * diffDisp.get_y(),
+                dispScale * sumPos.get_z() + dispScale * diffDisp.get_z());
+            model->m_Scale._v = nn::util::neon::VectorSetLanes(scaleX, scaleY, scaleZ);
+            model->m_Dir = dirAngle;
+            if (parts->m_FirstDisp) {
+                parts->m_FirstDisp = false;
+                model->applyDir(true, false);
+            }
+        }
+    } else {
+        f32 dirAngle = parts->m_FaceDirection >= 0 ? 90.0f : 270.0f;
+        f32 floatOffsetY =
+            2.0f * nn::util::SinEst(nn::util::DegreeToRadian(
+                       static_cast<f32>((static_cast<s32>(parts->m_FloatTimer) * 4 + 270) % 360))) +
+            2.0f;
+        parts->m_EffectOffsetY = floatOffsetY;
+
+        math::Vec3 scale(vmulq_f32(parts->m_Scale._v, parts->m_BaseScale._v));
+        f32 scaleX;
+        f32 scaleY;
+        if (!(parts->m_Attribute & PARTSATTR_ScaleIndependence)) {
+            scaleX = scale.get_x() * unit->m_StatusMg;
+            scaleY = scale.get_y() * unit->m_StatusMg;
+        } else {
+            scaleX = scale.get_x();
+            scaleY = scale.get_y();
+        }
+        f32 scaleZ = scale.get_z();
+        math::Vec3 rot = parts->m_Rotate + parts->m_BaseRotate;
+        f32 rotY = rot.get_y();
+        math::Vec3 partsPos = parts->m_Position;
+        math::Vec3 offsetPos = parts->m_OffsetPos;
+        f32 dispScale = ui::g_DispScale;
+        f32 rotOffX = parts->m_RotateOffset.get_x();
+        f32 rotOffY = parts->m_RotateOffset.get_y();
+        f32 rotOffZ = parts->m_RotateOffset.get_z();
+        f32 dispOffX = parts->m_DispOffset.get_x();
+        f32 dispOffY = parts->m_DispOffset.get_y();
+        f32 dispOffZ = parts->m_DispOffset.get_z();
+
+        if (model->m_Direction.m_PeraType == 5) {
+            dirAngle -= 90.0f;
+            f32 angle = 0.0f + std::fmodf(std::fmodf(parts->m_RotDir, 360.0f) + 360.0f, 360.0f);
+            if (angle != 0.0f) {
+                rotY = math::CorrectDeg(rotY + angle);
+            }
+        } else {
+            f32 rotDir = 0.0f + std::fmodf(std::fmodf(parts->m_RotDir, 360.0f) + 360.0f, 360.0f);
+            f32 rotAngle = 0.0f + std::fmodf(std::fmodf(rotY + rotDir, 360.0f) + 360.0f, 360.0f);
+            if (rotAngle <= 270.0f && rotAngle >= 90.0f) {
+                scaleZ = -scaleZ;
+            }
+        }
+
+        f32 rotCenterX = rotOffX * dispScale;
+        f32 rotCenterY = rotOffY * dispScale;
+        f32 rotCenterZ = rotOffZ * dispScale;
+
+        if (model->m_Ride != nullptr && model->m_Ride->chr.get() != nullptr) {
+            if (model->m_Ride->moveOnly) {
+                model->m_2ndRot._v = nn::util::neon::VectorSetLanes(rot.get_x(), rotY, rot.get_z());
+                model->m_RotCenter._v = nn::util::neon::VectorSetLanes(rotCenterX, rotCenterY, rotCenterZ);
+                model->m_Scale._v = nn::util::neon::VectorSetLanes(scaleX, scaleY, scaleZ);
+                model->m_Dir = dirAngle;
+                if (parts->m_FirstDisp) {
+                    parts->m_FirstDisp = false;
+                    model->applyDir(true, false);
+                }
+            }
+        } else {
+            math::Vec3 sumPos = partsPos + offsetPos;
+            model->m_2ndRot._v = nn::util::neon::VectorSetLanes(rot.get_x(), rotY, rot.get_z());
+            model->m_RotCenter._v = nn::util::neon::VectorSetLanes(rotCenterX, rotCenterY, rotCenterZ);
+            model->m_Position._v = nn::util::neon::VectorSetLanes(
+                dispScale * sumPos.get_x() - dispScale * dispOffX,
+                dispScale * (sumPos.get_y() + floatOffsetY) - dispScale * dispOffY,
+                dispScale * sumPos.get_z() - dispScale * dispOffZ);
+            model->m_Scale._v = nn::util::neon::VectorSetLanes(scaleX, scaleY, scaleZ);
+            model->m_Dir = dirAngle;
+            if (parts->m_FirstDisp) {
+                parts->m_FirstDisp = false;
+                model->applyDir(true, false);
+            }
+        }
+    }
+
+    u32 drawColor;
+    std::memcpy(&drawColor, &parts->m_Red, sizeof(u32));
+    std::memcpy(&parts->m_DrawColor, &drawColor, sizeof(u32));
+
+    bool isFlash = false;
+    bool isBlack = false;
+    bool turnGray = false;
+    if (parts->m_AnimeFlags & disp::BTL_ANMFLG_BURNED) {
+        parts->m_AnimeFlags &= ~disp::BTL_ANMFLG_BURNED;
+        parts->m_DamageFlashTimer = 60.0f;
+    }
+    if (parts->m_DamageFlashTimer > 0.0f) {
+        parts->m_DamageFlashTimer -= pouch::g_PouchData->fieldTimeStep;
+        parts->m_DrawColor.r = 0;
+        parts->m_DrawColor.g = 0;
+        parts->m_DrawColor.b = 0;
+        isFlash = true;
+    }
+    if (parts->m_AnimeFlags & disp::BTL_ANMFLG_BLACK) {
+        parts->m_DrawColor.r = 0;
+        parts->m_DrawColor.g = 0;
+        parts->m_DrawColor.b = 0;
+        isBlack = true;
+    }
+    if (!isFlash && !isBlack && parts->m_DrawColor.r == 0xff && parts->m_DrawColor.g == 0xff &&
+        parts->m_DrawColor.b == 0xff) {
+        parts->m_DrawColor.r = static_cast<u8>(static_cast<s32>(unit->m_MoveColorLv * 255.0f / 255.0f));
+        parts->m_DrawColor.g = static_cast<u8>(static_cast<s32>(unit->m_MoveColorLv * 255.0f / 255.0f));
+        parts->m_DrawColor.b = static_cast<u8>(static_cast<s32>(unit->m_MoveColorLv * 255.0f / 255.0f));
+        if ((unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) &&
+            unit->m_MoveColorLv <= 96.0f) {
+            as::ContextHandle actEndEvent;
+            actEndEvent = unit->m_ActEndEventContext;
+            turnGray = !IsRunningEvent(actEndEvent);
+        }
+    }
+
+    s32 turn;
+    s32 power;
+    unit->getStatus(STATUS_POISON, &turn, &power);
+    bool isPoison = turn != 0;
+    unit->getStatus(STATUS_CHARGE, &turn, &power);
+    bool isCharge = turn != 0;
+
+    bool isDodgeEffect = false;
+    if (parts->m_DispMode == 4) {
+        unit->getStatus(STATUS_SLEEP, &turn, &power);
+        if (turn == 0) {
+            unit->getStatus(STATUS_STAN, &turn, &power);
+            if (turn == 0) {
+                unit->getStatus(STATUS_FREEZE, &turn, &power);
+                isDodgeEffect = turn == 0;
+            }
+        }
+    }
+
+    f32 opacity = parts->m_DispMode == 7 ? 0.5f : 1.0f;
+    if (parts->m_DrawAlpha != 0xff) {
+        opacity = static_cast<f32>(parts->m_DrawAlpha) / 255.0f;
+    }
+
+    if (model->m_Direction.m_PeraType != 5) {
+        wld::chr::pera_model::SetEffectEnable(&parts->m_Model.get()->m_ModelLoads,
+                                              gfx::models::PeraChara::EFFECT_TYPE_GRAY, turnGray);
+        wld::chr::pera_model::SetEffectEnable(&parts->m_Model.get()->m_ModelLoads,
+                                              static_cast<gfx::models::PeraChara::EffectType>(2), isCharge);
+        if (model->m_ModelLoads.m_Model.get() != nullptr) {
+            model->m_ModelLoads.m_Model.get()->getObj()->setTranslucentOpacity(opacity);
+        }
+        wld::chr::pera_model::SetEffectEnable(
+            &parts->m_Model.get()->m_ModelLoads, static_cast<gfx::models::PeraChara::EffectType>(4),
+            isDodgeEffect);
+        wld::chr::pera_model::SetEffectEnable(&parts->m_Model.get()->m_ModelLoads,
+                                              static_cast<gfx::models::PeraChara::EffectType>(1), isPoison);
+        wld::chr::pera_model::SetEffectEnable(&parts->m_Model.get()->m_ModelLoads,
+                                              static_cast<gfx::models::PeraChara::EffectType>(9), isFlash);
+        if (!isFlash) {
+            wld::chr::pera_model::SetEffectEnable(
+                &parts->m_Model.get()->m_ModelLoads, static_cast<gfx::models::PeraChara::EffectType>(9),
+                isBlack);
+        }
+    }
+
+    const nn::util::MatrixRowMajor4x3fType& worldMtx =
+        model->m_ModelLoads.m_Model.get()->getSrt().m_WorldMatrix;
+    if (parts->m_Attribute & PARTSATTR_BlurOn) {
+        math::Mtx43 mtx;
+        std::memcpy(&mtx, &worldMtx, sizeof(mtx));
+        PartsBlurControl(parts, 1, mtx, parts->m_DrawColor);
+    } else {
+        math::Mtx43 mtx;
+        std::memcpy(&mtx, &worldMtx, sizeof(mtx));
+        PartsBlurControl(parts, 0, mtx, parts->m_DrawColor);
+    }
+}
+
+// Draws the part's motion blur: its last five frames.
+static inline void DispPartsBlur(UNITPARTS* parts) {
+    bool blurPoison = HasStatus(parts->m_Unit, STATUS_POISON);
+    for (s32 i = 0; i < PARTS_BLUR_MAX; i++) {
+        Model* blurModel = parts->m_BlurModels[i].get();
+        if (blurModel == nullptr) {
+            continue;
+        }
+        blurModel->hide();
+        UNITPARTS::BlurEntry& blurWork = parts->m_Disp.m_BlurWork[i];
+        if (blurWork.pose2 != blurWork.anime2) {
+            const char* pose2 = blurWork.pose2.c_str();
+            if (blurModel->m_ModelLoads.m_MotionSource != nullptr &&
+                std::strcmp(blurModel->m_ModelLoads.m_MotionName.c_str(), pose2) != 0) {
+                blurModel->m_ModelLoads.m_MotionName.assign(pose2);
+                blurModel->m_ModelLoads.reload(false);
+            }
+        }
+        if (blurWork.pose != blurWork.anime) {
+            blurModel->changeAnime(blurWork.pose.c_str(), 0, 0.0f, false, false);
+            blurModel->m_ModelLoads.m_Model.get()->disableSoundSignal(true, true);
+        }
+        blurModel->m_ModelLoads.m_Model.get()->setAnimeFrame(blurWork.frame, 0);
+        if (gfx::ModelAnim* blurAnim =
+                blurModel->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
+            blurAnim->m_Speed = 0.0f;
+        }
+        blurModel->disableShadow();
+
+        if (!(blurWork.flags & 1)) {
+            continue;
+        }
+        u32 rgba;
+        std::memcpy(&rgba, &blurWork.color, sizeof(u32));
+        u8 rgbaR = rgba & 0xff;
+        u8 rgbaG = (rgba >> 8) & 0xff;
+        u8 rgbaB = (rgba >> 16) & 0xff;
+        u8 rgbaA = (rgba >> 24) & 0xff;
+        u8 alpha = (((5 - i) * blurWork.blurColor[0][3] / 5 +
+                     static_cast<u32>(i) * blurWork.blurColor[1][3] / 5) &
+                    0xff) *
+                   rgbaA / 255;
+        if (alpha == 0) {
+            continue;
+        }
+        u8 c0b = blurWork.blurColor[0][2];
+        u8 c0g = blurWork.blurColor[0][1];
+        u8 c1b = blurWork.blurColor[1][2];
+        u8 c1g = blurWork.blurColor[1][1];
+        u8 c0r = blurWork.blurColor[0][0];
+        u8 c1r = blurWork.blurColor[1][0];
+        wld::chr::pera_model::SetEffectEnable(
+            &blurModel->m_ModelLoads, static_cast<gfx::models::PeraChara::EffectType>(1), blurPoison);
+        blurModel->show();
+        if (blurModel->m_ModelLoads.m_Model.get() != nullptr) {
+            blurModel->m_ModelLoads.m_Model.get()->getObj()->setTranslucentOpacity(
+                static_cast<f32>(alpha) / 255.0f);
+        }
+        if (blurModel->m_ModelLoads.m_Model.get() != nullptr) {
+            s32 b0 = (5 - i) * c0b;
+            u32 b1 = static_cast<u32>(i) * c1b;
+            s32 g0 = (5 - i) * c0g;
+            s32 r0 = (5 - i) * c0r;
+            u32 g1 = static_cast<u32>(i) * c1g;
+            u32 r1 = static_cast<u32>(i) * c1r;
+            s32 bd0 = b0 / 5;
+            u32 bd1 = b1 / 5;
+            s32 gd0 = g0 / 5;
+            s32 rd0 = r0 / 5;
+            u32 gd1 = g1 / 5;
+            u32 rd1 = r1 / 5;
+            u8 b = ((bd0 + bd1) & 0xff) * rgbaB / 255;
+            u8 g = ((gd0 + gd1) & 0xff) * rgbaG / 255;
+            u8 r = ((rd0 + rd1) & 0xff) * rgbaR / 255;
+            math::Vec3 blendColor(nn::util::neon::VectorSetLanes(
+                static_cast<f32>(r) / 255.0f, static_cast<f32>(g) / 255.0f,
+                static_cast<f32>(b) / 255.0f));
+            if (gfx::ModelTranslucentComponent* translucent =
+                    gfx::FindComponent<gfx::ModelTranslucentComponent>(
+                        blurModel->m_ModelLoads.m_Model.get()->getObj())) {
+                translucent->m_Ctrl->m_BlendColor = blendColor;
+            }
+        }
+        math::Mtx43 mtx = blurWork.mtx;
+        mtx._m.val[3] = vaddq_f32(float32x4_t{0.0f, 0.0f, static_cast<f32>(i + 1) * -0.1f, 0.0f},
+                                  blurWork.mtx._m.val[3]);
+        SetWorldMatrix(blurModel->m_ModelLoads.m_Model->getSrt(), mtx);
+        blurModel->m_ModelLoads.m_Model->getSrt().m_KeepMatrix = true;
+    }
+}
+
 // 0x71007a3ca4
 void BTLUNIT::disp() {
     if (m_KindId == UNITKIND_MARIO_ETC) {
@@ -238,7 +608,7 @@ void BTLUNIT::disp() {
                     math::Vec3 refPos = ref->m_Position;
                     math::Vec3 pos = m_Position;
                     f32 z = refPos.get_z() + 3.0f;
-                    f32 y = z > g_BattleWork->m_StageData->m_Depth ? g_BattleWork->m_StageData->m_AudienceAreaHeight : 0.0f;
+                    f32 y = g_BattleWork->m_StageData->m_Depth >= z ? 0.0f : g_BattleWork->m_StageData->m_AudienceAreaHeight;
                     y += ref->m_DispOffset.get_y();
                     switch (m_UnitWork[2].getInt()) {
                     case 2: {
@@ -251,24 +621,23 @@ void BTLUNIT::disp() {
                                 p2.set_x(pos.get_x() - ((pos.get_x() - refPos.get_x()) - 10.0f));
                             }
                         }
-                        pos = math::Vec3(p2.get_x(), refPos.get_y(), z);
+                        m_Position = math::Vec3(p2.get_x(), refPos.get_y(), z);
                         break;
                     }
                     case 3:
                         if (std::fabsf(pos.get_x() - refPos.get_x()) < 1.0f) {
                             m_UnitWork[2] = 1;
-                            pos = math::Vec3(refPos.get_x(), y, z);
+                            m_Position = math::Vec3(refPos.get_x(), y, z);
                         } else if (refPos.get_x() > pos.get_x()) {
-                            pos = math::Vec3(pos.get_x() + 1.0f, y, z);
+                            m_Position = math::Vec3(pos.get_x() + 1.0f, y, z);
                         } else {
-                            pos = math::Vec3(pos.get_x() - 1.0f, y, z);
+                            m_Position = math::Vec3(pos.get_x() - 1.0f, y, z);
                         }
                         break;
                     default:
-                        pos = math::Vec3(refPos.get_x(), y, z);
+                        m_Position = math::Vec3(refPos.get_x(), y, z);
                         break;
                     }
-                    m_Position = pos;
                 }
             }
         }
@@ -297,17 +666,19 @@ void BTLUNIT::disp() {
     hpGaugeMain();
 
     m_BaseStatusMg = 1.0f;
-    s32 turn;
-    s32 power;
-    getStatus(STATUS_SMALL, &turn, &power);
-    if (turn >= 1 && power < 0) {
-        f32 mg = std::max(power * 0.5f + 1.0f, 0.5f);
-        m_BaseStatusMg *= mg;
-    }
-    getStatus(STATUS_BIG, &turn, &power);
-    if (turn >= 1 && power > 0) {
-        f32 mg = std::min(power + 1.0f, 2.0f);
-        m_BaseStatusMg *= mg;
+    {
+        s32 turn;
+        s32 power;
+        getStatus(STATUS_SMALL, &turn, &power);
+        if (turn >= 1 && power < 0) {
+            f32 mg = std::max(power * 0.5f + 1.0f, 0.5f);
+            m_BaseStatusMg *= mg;
+        }
+        getStatus(STATUS_BIG, &turn, &power);
+        if (turn >= 1 && power > 0) {
+            f32 mg = std::min(power + 1.0f, 2.0f);
+            m_BaseStatusMg *= mg;
+        }
     }
     if (std::fabsf(m_BaseStatusMg - m_StatusMg) > 0.1f) {
         m_StatusMg += (m_BaseStatusMg - m_StatusMg) / 3.0f;
@@ -334,25 +705,25 @@ void BTLUNIT::disp() {
             } else {
                 if (type == STATUS_NORMAL) {
                     if (m_StatusFlags & STATUSFLAG_DANGER) {
-                        poseName = FindPose(parts, POSETYPE_DANGER);
+                        poseName = FindPoseEntry(parts, POSETYPE_DANGER);
                     } else if (m_StatusFlags & STATUSFLAG_PINCH) {
-                        poseName = FindPose(parts, POSETYPE_PINCH);
+                        poseName = FindPoseEntry(parts, POSETYPE_PINCH);
                     }
-                }
-                if (poseName == nullptr) {
+                    if (poseName == nullptr) {
+                        poseName = SearchPoseTable(parts->m_PoseTable, STATUS_NORMAL);
+                    }
+                } else {
                     poseName = SearchPoseTable(parts->m_PoseTable, type);
                 }
                 if ((m_StatusFlags & STATUSFLAG_DEFEND) && m_Status.m_SleepTurn == 0 && m_Status.m_StopTurn == 0 &&
                     m_Status.m_FreezeTurn == 0 && m_Status.m_KoTurn == 0 && !(m_StatusFlags & STATUSFLAG_TURN)) {
-                    poseName = FindPose(parts, POSETYPE_GUARD);
+                    poseName = FindPoseEntry(parts, POSETYPE_GUARD);
                 }
             }
-            getStatus(STATUS_QUICK, &turn, &power);
-            if (turn != 0) {
+            if (HasStatus(this, STATUS_QUICK)) {
                 parts->m_PoseFrameRate = 2.0f;
             } else {
-                getStatus(STATUS_SLOW, &turn, &power);
-                if (turn != 0) {
+                if (HasStatus(this, STATUS_SLOW)) {
                     parts->m_PoseFrameRate = 0.5f;
                 } else {
                     parts->m_PoseFrameRate = 1.0f;
@@ -412,8 +783,7 @@ void BTLUNIT::disp() {
             bool hasPaper = false;
             if (!(parts->m_AnimeFlags & disp::BTL_ANMFLG_PERA_DIRECT)) {
                 parts->m_DispMode = 1;
-                getStatus(STATUS_TRANS, &turn, &power);
-                if (turn != 0 || parts->m_Alpha != 0xff) {
+                if (HasStatus(this, STATUS_TRANS) || parts->m_Alpha != 0xff) {
                     parts->m_DispMode = 7;
                     hasPaper = true;
                 }
@@ -424,13 +794,11 @@ void BTLUNIT::disp() {
                  (disp::BTL_ANMFLG_DIRECT | disp::BTL_ANMFLG_DAMAGE | disp::BTL_ANMFLG_COMMAND)) !=
                 disp::BTL_ANMFLG_DIRECT) {
                 parts->m_DispMode = 1;
-                getStatus(STATUS_TRANS, &turn, &power);
-                if (turn != 0 || parts->m_Alpha != 0xff) {
+                if (HasStatus(this, STATUS_TRANS) || parts->m_Alpha != 0xff) {
                     parts->m_DispMode = 7;
                     hasPaper = true;
                 }
-                getStatus(STATUS_DODGE, &turn, &power);
-                if (turn != 0) {
+                if (HasStatus(this, STATUS_DODGE)) {
                     parts->m_DispMode = 4;
                     hasPaper = true;
                 }
@@ -453,9 +821,9 @@ void BTLUNIT::disp() {
         BTLUNIT* unit = parts->m_Unit;
         if ((unit->m_UnitFlags & (UNITFLAG_Float | UNITFLAG_FloatControl)) ==
                 (UNITFLAG_Float | UNITFLAG_FloatControl) &&
-            (unit->getStatus(STATUS_DEAD, &turn, &power), turn == 0) &&
-            (unit->getStatus(STATUS_FREEZE, &turn, &power), turn == 0) &&
-            (unit->getStatus(STATUS_STAN, &turn, &power), turn == 0)) {
+            !HasStatus(unit, STATUS_DEAD) &&
+            !HasStatus(unit, STATUS_FREEZE) &&
+            !HasStatus(unit, STATUS_STAN)) {
             parts->m_FloatTimer += pouch::g_PouchData->fieldTimeStep;
         } else if (parts->m_FloatTimer != 0.0f) {
             s32 t = static_cast<s32>(parts->m_FloatTimer) % 90;
@@ -474,8 +842,7 @@ void BTLUNIT::disp() {
         }
 
         parts->m_DrawAlpha = 0xff;
-        getStatus(STATUS_TRANS, &turn, &power);
-        if (turn != 0 || (m_Attribute & UNITATTR_Trans)) {
+        if (HasStatus(this, STATUS_TRANS) || (m_Attribute & UNITATTR_Trans)) {
             parts->m_DrawAlpha = (parts->m_DrawAlpha * 128) / 255;
         }
         parts->m_DrawAlpha = (parts->m_Alpha * parts->m_DrawAlpha) / 255;
@@ -499,353 +866,13 @@ void BTLUNIT::disp() {
         }
 
         if (!(m_Attribute & UNITATTR_DispOff) && !(parts->m_Attribute & PARTSATTR_DispOff)) {
-            if (!(m_Attribute & UNITATTR_Hide) && !(parts->m_AnimeFlags & disp::BTL_ANMFLG_CAPTURE_OUT) &&
-                parts->m_Model.get() != nullptr && parts->m_DrawAlpha != 0) {
-                model->show();
-
-                if (!(parts->m_Attribute & PARTSATTR_Independence)) {
-                    f32 dirAngle = unit->m_FaceDirection >= 0 ? 90.0f : 270.0f;
-                    f32 faceSign;
-                    if (parts->m_FaceDirection > 0) {
-                        faceSign = 1.0f;
-                    } else if (parts->m_FaceDirection < 0) {
-                        faceSign = -1.0f;
-                    } else {
-                        faceSign = static_cast<f32>(g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection);
-                    }
-                    f32 floatOffsetY =
-                        2.0f * nn::util::SinEst(nn::util::DegreeToRadian(
-                                   static_cast<f32>((static_cast<s32>(parts->m_FloatTimer) * 4 + 270) % 360))) +
-                        2.0f;
-                    parts->m_EffectOffsetY = floatOffsetY;
-
-                    math::Vec3 rot = unit->m_Rotate + unit->m_BaseRotate + parts->m_Rotate + parts->m_BaseRotate;
-                    f32 rotY = rot.get_y() + 0.0f;
-                    math::Vec3 unitScale(vmulq_f32(unit->m_BaseScale._v, unit->m_Scale._v));
-                    math::Vec3 unitDisp = unit->m_DispOffset;
-                    math::Vec3 unitRotOff = unit->m_RotateOffset;
-                    math::Vec3 unitPos = unit->m_Position;
-                    math::Vec3 partsScale(vmulq_f32(unitScale._v, parts->m_BaseScale._v));
-                    math::Vec3 offsetPos = parts->m_OffsetPos;
-                    math::Vec3 partsRotOff = parts->m_RotateOffset;
-                    math::Vec3 scale(vmulq_f32(partsScale._v, parts->m_Scale._v));
-                    math::Vec3 dispOffset = parts->m_DispOffset;
-                    f32 statusMg = unit->m_StatusMg;
-                    f32 scaleX = statusMg * scale.get_x();
-                    f32 scaleY = statusMg * scale.get_y();
-                    f32 scaleZ = scale.get_z();
-                    f32 dispScale = ui::g_DispScale;
-
-                    if (model->m_Direction.m_PeraType == 5) {
-                        dirAngle -= 90.0f;
-                        f32 angle = 0.0f + std::fmodf(std::fmodf(unit->m_RotDir + parts->m_RotDir, 360.0f) + 360.0f,
-                                                      360.0f);
-                        if (angle != 0.0f) {
-                            rotY = math::CorrectDeg(rotY + angle);
-                        }
-                    } else {
-                        f32 rotDir =
-                            0.0f + std::fmodf(std::fmodf(unit->m_RotDir + parts->m_RotDir, 360.0f) + 360.0f, 360.0f);
-                        f32 rotAngle = 0.0f + std::fmodf(std::fmodf(rotY + rotDir, 360.0f) + 360.0f, 360.0f);
-                        if (rotAngle >= 90.0f && rotAngle <= 270.0f) {
-                            scaleZ = -scaleZ;
-                        }
-                    }
-
-                    f32 rotCenterX = (unitRotOff.get_x() + partsRotOff.get_x()) * dispScale;
-                    f32 rotCenterY = (unitRotOff.get_y() + partsRotOff.get_y()) * dispScale;
-                    f32 rotCenterZ = (unitRotOff.get_z() + partsRotOff.get_z()) * dispScale;
-
-                    if (model->m_Ride != nullptr && model->m_Ride->chr.get() != nullptr) {
-                        if (model->m_Ride->moveOnly) {
-                            model->m_2ndRot._v = nn::util::neon::VectorSetLanes(rot.get_x(), rotY, rot.get_z());
-                            model->m_RotCenter._v = nn::util::neon::VectorSetLanes(rotCenterX, rotCenterY, rotCenterZ);
-                            model->m_Scale._v = nn::util::neon::VectorSetLanes(scaleX, scaleY, scaleZ);
-                            model->m_Dir = dirAngle;
-                            if (parts->m_FirstDisp) {
-                                parts->m_FirstDisp = false;
-                                model->applyDir(true, false);
-                            }
-                        }
-                    } else {
-                        math::Vec3 sumPos = unitPos + offsetPos;
-                        math::Vec3 diffDisp = unitDisp - dispOffset;
-                        model->m_2ndRot._v = nn::util::neon::VectorSetLanes(rot.get_x(), rotY, rot.get_z());
-                        model->m_RotCenter._v = nn::util::neon::VectorSetLanes(rotCenterX, rotCenterY, rotCenterZ);
-                        model->m_Position._v = nn::util::neon::VectorSetLanes(
-                            dispScale * (unitPos.get_x() + faceSign * offsetPos.get_x()) + dispScale * diffDisp.get_x(),
-                            dispScale * (sumPos.get_y() + floatOffsetY) + dispScale * diffDisp.get_y(),
-                            dispScale * sumPos.get_z() + dispScale * diffDisp.get_z());
-                        model->m_Scale._v = nn::util::neon::VectorSetLanes(scaleX, scaleY, scaleZ);
-                        model->m_Dir = dirAngle;
-                        if (parts->m_FirstDisp) {
-                            parts->m_FirstDisp = false;
-                            model->applyDir(true, false);
-                        }
-                    }
-                } else {
-                    f32 dirAngle = parts->m_FaceDirection >= 0 ? 90.0f : 270.0f;
-                    f32 floatOffsetY =
-                        2.0f * nn::util::SinEst(nn::util::DegreeToRadian(
-                                   static_cast<f32>((static_cast<s32>(parts->m_FloatTimer) * 4 + 270) % 360))) +
-                        2.0f;
-                    parts->m_EffectOffsetY = floatOffsetY;
-
-                    math::Vec3 scale(vmulq_f32(parts->m_Scale._v, parts->m_BaseScale._v));
-                    f32 scaleX;
-                    f32 scaleY;
-                    if (!(parts->m_Attribute & PARTSATTR_ScaleIndependence)) {
-                        scaleX = scale.get_x() * unit->m_StatusMg;
-                        scaleY = scale.get_y() * unit->m_StatusMg;
-                    } else {
-                        scaleX = scale.get_x();
-                        scaleY = scale.get_y();
-                    }
-                    f32 scaleZ = scale.get_z();
-                    math::Vec3 rot = parts->m_Rotate + parts->m_BaseRotate;
-                    f32 rotY = rot.get_y();
-                    math::Vec3 partsPos = parts->m_Position;
-                    math::Vec3 offsetPos = parts->m_OffsetPos;
-                    f32 dispScale = ui::g_DispScale;
-                    f32 rotOffX = parts->m_RotateOffset.get_x();
-                    f32 rotOffY = parts->m_RotateOffset.get_y();
-                    f32 rotOffZ = parts->m_RotateOffset.get_z();
-                    f32 dispOffX = parts->m_DispOffset.get_x();
-                    f32 dispOffY = parts->m_DispOffset.get_y();
-                    f32 dispOffZ = parts->m_DispOffset.get_z();
-
-                    if (model->m_Direction.m_PeraType == 5) {
-                        dirAngle -= 90.0f;
-                        f32 angle = 0.0f + std::fmodf(std::fmodf(parts->m_RotDir, 360.0f) + 360.0f, 360.0f);
-                        if (angle != 0.0f) {
-                            rotY = math::CorrectDeg(rotY + angle);
-                        }
-                    } else {
-                        f32 rotDir = 0.0f + std::fmodf(std::fmodf(parts->m_RotDir, 360.0f) + 360.0f, 360.0f);
-                        f32 rotAngle = 0.0f + std::fmodf(std::fmodf(rotY + rotDir, 360.0f) + 360.0f, 360.0f);
-                        if (rotAngle >= 90.0f && rotAngle <= 270.0f) {
-                            scaleZ = -scaleZ;
-                        }
-                    }
-
-                    f32 rotCenterX = rotOffX * dispScale;
-                    f32 rotCenterY = rotOffY * dispScale;
-                    f32 rotCenterZ = rotOffZ * dispScale;
-
-                    if (model->m_Ride != nullptr && model->m_Ride->chr.get() != nullptr) {
-                        if (model->m_Ride->moveOnly) {
-                            model->m_2ndRot._v = nn::util::neon::VectorSetLanes(rot.get_x(), rotY, rot.get_z());
-                            model->m_RotCenter._v = nn::util::neon::VectorSetLanes(rotCenterX, rotCenterY, rotCenterZ);
-                            model->m_Scale._v = nn::util::neon::VectorSetLanes(scaleX, scaleY, scaleZ);
-                            model->m_Dir = dirAngle;
-                            if (parts->m_FirstDisp) {
-                                parts->m_FirstDisp = false;
-                                model->applyDir(true, false);
-                            }
-                        }
-                    } else {
-                        math::Vec3 sumPos = partsPos + offsetPos;
-                        model->m_2ndRot._v = nn::util::neon::VectorSetLanes(rot.get_x(), rotY, rot.get_z());
-                        model->m_RotCenter._v = nn::util::neon::VectorSetLanes(rotCenterX, rotCenterY, rotCenterZ);
-                        model->m_Position._v = nn::util::neon::VectorSetLanes(
-                            dispScale * sumPos.get_x() - dispScale * dispOffX,
-                            dispScale * (sumPos.get_y() + floatOffsetY) - dispScale * dispOffY,
-                            dispScale * sumPos.get_z() - dispScale * dispOffZ);
-                        model->m_Scale._v = nn::util::neon::VectorSetLanes(scaleX, scaleY, scaleZ);
-                        model->m_Dir = dirAngle;
-                        if (parts->m_FirstDisp) {
-                            parts->m_FirstDisp = false;
-                            model->applyDir(true, false);
-                        }
-                    }
-                }
-
-                u32 drawColor;
-                std::memcpy(&drawColor, &parts->m_Red, sizeof(u32));
-                std::memcpy(&parts->m_DrawColor, &drawColor, sizeof(u32));
-
-                bool isFlash = false;
-                bool turnGray = false;
-                if (parts->m_AnimeFlags & disp::BTL_ANMFLG_BURNED) {
-                    parts->m_AnimeFlags &= ~disp::BTL_ANMFLG_BURNED;
-                    parts->m_DamageFlashTimer = 60.0f;
-                }
-                if (parts->m_DamageFlashTimer > 0.0f) {
-                    parts->m_DamageFlashTimer -= pouch::g_PouchData->fieldTimeStep;
-                    parts->m_DrawColor.r = 0;
-                    parts->m_DrawColor.g = 0;
-                    parts->m_DrawColor.b = 0;
-                    isFlash = true;
-                } else if (!(parts->m_AnimeFlags & disp::BTL_ANMFLG_BLACK)) {
-                    if ((~drawColor & 0xffffffu) == 0u) {
-                        parts->m_DrawColor.r = static_cast<u8>(static_cast<s32>(unit->m_MoveColorLv * 255.0f / 255.0f));
-                        parts->m_DrawColor.g = static_cast<u8>(static_cast<s32>(unit->m_MoveColorLv * 255.0f / 255.0f));
-                        parts->m_DrawColor.b = static_cast<u8>(static_cast<s32>(unit->m_MoveColorLv * 255.0f / 255.0f));
-                        if ((unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) &&
-                            unit->m_MoveColorLv <= 96.0f) {
-                            as::ContextHandle actEndEvent;
-                            actEndEvent = unit->m_ActEndEventContext;
-                            turnGray = !IsRunningEvent(actEndEvent);
-                        }
-                    }
-                }
-                bool isBlack = false;
-                if (parts->m_AnimeFlags & disp::BTL_ANMFLG_BLACK) {
-                    parts->m_DrawColor.r = 0;
-                    parts->m_DrawColor.g = 0;
-                    parts->m_DrawColor.b = 0;
-                    isBlack = true;
-                }
-
-                unit->getStatus(STATUS_POISON, &turn, &power);
-                bool isPoison = turn != 0;
-                unit->getStatus(STATUS_CHARGE, &turn, &power);
-                bool isCharge = turn != 0;
-
-                bool isDodgeEffect = false;
-                if (parts->m_DispMode == 4) {
-                    unit->getStatus(STATUS_SLEEP, &turn, &power);
-                    if (turn == 0) {
-                        unit->getStatus(STATUS_STAN, &turn, &power);
-                        if (turn == 0) {
-                            unit->getStatus(STATUS_FREEZE, &turn, &power);
-                            isDodgeEffect = turn == 0;
-                        }
-                    }
-                }
-
-                f32 opacity = parts->m_DispMode == 7 ? 0.5f : 1.0f;
-                if (parts->m_DrawAlpha != 0xff) {
-                    opacity = static_cast<f32>(parts->m_DrawAlpha) / 255.0f;
-                }
-
-                if (model->m_Direction.m_PeraType != 5) {
-                    wld::chr::pera_model::SetEffectEnable(&parts->m_Model.get()->m_ModelLoads,
-                                                          gfx::models::PeraChara::EFFECT_TYPE_GRAY, turnGray);
-                    wld::chr::pera_model::SetEffectEnable(&parts->m_Model.get()->m_ModelLoads,
-                                                          static_cast<gfx::models::PeraChara::EffectType>(2), isCharge);
-                    if (model->m_ModelLoads.m_Model.get() != nullptr) {
-                        model->m_ModelLoads.m_Model.get()->getObj()->setTranslucentOpacity(opacity);
-                    }
-                    wld::chr::pera_model::SetEffectEnable(
-                        &parts->m_Model.get()->m_ModelLoads, static_cast<gfx::models::PeraChara::EffectType>(4),
-                        isDodgeEffect);
-                    wld::chr::pera_model::SetEffectEnable(&parts->m_Model.get()->m_ModelLoads,
-                                                          static_cast<gfx::models::PeraChara::EffectType>(1), isPoison);
-                    wld::chr::pera_model::SetEffectEnable(&parts->m_Model.get()->m_ModelLoads,
-                                                          static_cast<gfx::models::PeraChara::EffectType>(9), isFlash);
-                    if (!isFlash) {
-                        wld::chr::pera_model::SetEffectEnable(
-                            &parts->m_Model.get()->m_ModelLoads, static_cast<gfx::models::PeraChara::EffectType>(9),
-                            isBlack);
-                    }
-                }
-
-                const nn::util::MatrixRowMajor4x3fType& worldMtx =
-                    model->m_ModelLoads.m_Model.get()->getSrt().m_WorldMatrix;
-                if (parts->m_Attribute & PARTSATTR_BlurOn) {
-                    math::Mtx43 mtx;
-                    std::memcpy(&mtx, &worldMtx, sizeof(mtx));
-                    PartsBlurControl(parts, 1, mtx, parts->m_DrawColor);
-                } else {
-                    math::Mtx43 mtx;
-                    std::memcpy(&mtx, &worldMtx, sizeof(mtx));
-                    PartsBlurControl(parts, 0, mtx, parts->m_DrawColor);
-                }
+            if (!((parts->m_Attribute & PARTSATTR_Body) && (m_Attribute & UNITATTR_Hide)) &&
+                !(parts->m_AnimeFlags & disp::BTL_ANMFLG_CAPTURE_OUT)) {
+                DispParts(parts);
             }
 
             if (parts->m_Attribute & PARTSATTR_BlurOn) {
-                parts->m_Unit->getStatus(STATUS_POISON, &turn, &power);
-                bool blurPoison = turn != 0;
-                for (s32 i = 0; i < PARTS_BLUR_MAX; i++) {
-                    Model* blurModel = parts->m_BlurModels[i].get();
-                    if (blurModel == nullptr) {
-                        continue;
-                    }
-                    blurModel->hide();
-                    UNITPARTS::BlurEntry& blurWork = parts->m_Disp.m_BlurWork[i];
-                    if (blurWork.pose2 != blurWork.anime2) {
-                        const char* pose2 = blurWork.pose2.c_str();
-                        if (blurModel->m_ModelLoads.m_MotionSource != nullptr &&
-                            std::strcmp(blurModel->m_ModelLoads.m_MotionName.c_str(), pose2) != 0) {
-                            blurModel->m_ModelLoads.m_MotionName.assign(pose2);
-                            blurModel->m_ModelLoads.reload(false);
-                        }
-                    }
-                    if (blurWork.pose != blurWork.anime) {
-                        blurModel->changeAnime(blurWork.pose.c_str(), 0, 0.0f, false, false);
-                        blurModel->m_ModelLoads.m_Model.get()->disableSoundSignal(true, true);
-                    }
-                    blurModel->m_ModelLoads.m_Model.get()->setAnimeFrame(blurWork.frame, 0);
-                    if (gfx::ModelAnim* blurAnim =
-                            blurModel->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
-                        blurAnim->m_Speed = 0.0f;
-                    }
-                    blurModel->disableShadow();
-
-                    if (!(blurWork.flags & 1)) {
-                        continue;
-                    }
-                    u32 rgba;
-                    std::memcpy(&rgba, &blurWork.color, sizeof(u32));
-                    u8 rgbaR = rgba & 0xff;
-                    u8 rgbaG = (rgba >> 8) & 0xff;
-                    u8 rgbaB = (rgba >> 16) & 0xff;
-                    u8 rgbaA = (rgba >> 24) & 0xff;
-                    u8 alpha = (((5 - i) * blurWork.blurColor[0][3] / 5 +
-                                 static_cast<u32>(i) * blurWork.blurColor[1][3] / 5) &
-                                0xff) *
-                               rgbaA / 255;
-                    if (alpha == 0) {
-                        continue;
-                    }
-                    u8 c0b = blurWork.blurColor[0][2];
-                    u8 c0g = blurWork.blurColor[0][1];
-                    u8 c1b = blurWork.blurColor[1][2];
-                    u8 c1g = blurWork.blurColor[1][1];
-                    u8 c0r = blurWork.blurColor[0][0];
-                    u8 c1r = blurWork.blurColor[1][0];
-                    wld::chr::pera_model::SetEffectEnable(
-                        &blurModel->m_ModelLoads, static_cast<gfx::models::PeraChara::EffectType>(1), blurPoison);
-                    blurModel->show();
-                    if (blurModel->m_ModelLoads.m_Model.get() != nullptr) {
-                        blurModel->m_ModelLoads.m_Model.get()->getObj()->setTranslucentOpacity(
-                            static_cast<f32>(alpha) / 255.0f);
-                    }
-                    if (blurModel->m_ModelLoads.m_Model.get() != nullptr) {
-                        s32 b0 = (5 - i) * c0b;
-                        u32 b1 = static_cast<u32>(i) * c1b;
-                        s32 g0 = (5 - i) * c0g;
-                        s32 r0 = (5 - i) * c0r;
-                        u32 g1 = static_cast<u32>(i) * c1g;
-                        u32 r1 = static_cast<u32>(i) * c1r;
-                        s32 bd0 = b0 / 5;
-                        u32 bd1 = b1 / 5;
-                        s32 gd0 = g0 / 5;
-                        s32 rd0 = r0 / 5;
-                        u32 gd1 = g1 / 5;
-                        u32 rd1 = r1 / 5;
-                        u8 b = ((bd0 + bd1) & 0xff) * rgbaB / 255;
-                        u8 g = ((gd0 + gd1) & 0xff) * rgbaG / 255;
-                        u8 r = ((rd0 + rd1) & 0xff) * rgbaR / 255;
-                        math::Vec3 blendColor(nn::util::neon::VectorSetLanes(
-                            static_cast<f32>(r) / 255.0f, static_cast<f32>(g) / 255.0f,
-                            static_cast<f32>(b) / 255.0f));
-                        if (gfx::ModelTranslucentComponent* translucent =
-                                gfx::FindComponent<gfx::ModelTranslucentComponent>(
-                                    blurModel->m_ModelLoads.m_Model.get()->getObj())) {
-                            translucent->m_Ctrl->m_BlendColor = blendColor;
-                        }
-                    }
-                    math::Mtx43 mtx;
-                    std::memcpy(&mtx._m.val[1], &blurWork.mtx._m.val[1], sizeof(float32x4_t));
-                    std::memcpy(&mtx._m.val[2], &blurWork.mtx._m.val[2], sizeof(float32x4_t));
-                    std::memcpy(&mtx._m.val[0], &blurWork.mtx._m.val[0], sizeof(float32x4_t));
-                    mtx._m.val[3] = vaddq_f32(float32x4_t{0.0f, 0.0f, static_cast<f32>(i + 1) * -0.1f, 0.0f},
-                                              blurWork.mtx._m.val[3]);
-                    blurModel->m_ModelLoads.m_Model.get()->getSrt().setWorldMatrix(mtx);
-                    blurModel->m_ModelLoads.m_Model.get()->getSrt().m_KeepMatrix = true;
-                }
+                DispPartsBlur(parts);
             }
         }
 

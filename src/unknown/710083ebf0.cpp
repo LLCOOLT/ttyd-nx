@@ -1050,9 +1050,8 @@ static inline void UpdateTerritory() {
             scale = 1.0f;
         }
         s32 j = 0;
-        for (Puni* other = g_Punis; other <= &g_Punis[109]; other++, j++) {
-            // FAKE: (docs/FAKES.md) keeps the loop addressing the fields from other itself.
-            FAKE_VALUE(other);
+        Puni* punis = g_Punis;
+        for (Puni* other = punis; other <= &punis[109]; other++, j++) {
             if ((other->m_Flags & (PUNI_FLAG_Active | PUNI_FLAG_Option)) !=
                     (PUNI_FLAG_Active | PUNI_FLAG_Option) ||
                 other == cur) {
@@ -1092,13 +1091,12 @@ static inline void UpdateTerritory() {
                 if (dist < range - cur->m_Height) {
                     cur->m_Flags |= PUNI_FLAG_OptHanareOff;
                 }
-                if (cur->m_Flags & PUNI_FLAG_OptHanare) {
-                    continue;
+                if (!(cur->m_Flags & PUNI_FLAG_OptHanare)) {
+                    if (!(dist < scale * (cur->m_Radius + other->m_Radius))) {
+                        continue;
+                    }
+                    cur->m_Flags |= PUNI_FLAG_OptHanare;
                 }
-                if (!(dist < scale * (cur->m_Radius + other->m_Radius))) {
-                    continue;
-                }
-                cur->m_Flags |= PUNI_FLAG_OptHanare;
                 cur->m_Rolling = false;
                 other->m_Rolling = false;
                 dir = CalcRepelDir(cur->m_Pos, other->m_Pos, dist);
@@ -1192,20 +1190,22 @@ static inline void UpdateTerritoryBattle() {
                     if (dist < range - cur->m_Height) {
                         cur->m_Flags |= PUNI_FLAG_OptHanareOff;
                     }
-                    if (!(cur->m_Flags & PUNI_FLAG_OptHanare) &&
-                        dist < scale * (cur->m_Radius + other->m_Radius)) {
-                        cur->m_Flags |= PUNI_FLAG_OptHanare;
-                        if (g_PuniSystem->m_Attack != 3) {
-                            cur->m_Rolling = false;
-                            other->m_Rolling = false;
+                    if (!(cur->m_Flags & PUNI_FLAG_OptHanare)) {
+                        if (!(dist < scale * (cur->m_Radius + other->m_Radius))) {
+                            continue;
                         }
-                        math::Vec3 dir = CalcRepelDir(cur->m_Pos, other->m_Pos, dist);
-                        dir.set_y(0.0f);
-                        math::Vec3 push;
-                        push = dir * (HanareSpeed(range, dist) * 0.5f);
-                        cur->m_Velocity = cur->m_Velocity + push;
-                        other->m_Velocity = other->m_Velocity - push;
+                        cur->m_Flags |= PUNI_FLAG_OptHanare;
                     }
+                    if (g_PuniSystem->m_Attack != 3) {
+                        cur->m_Rolling = false;
+                        other->m_Rolling = false;
+                    }
+                    math::Vec3 dir = CalcRepelDir(cur->m_Pos, other->m_Pos, dist);
+                    dir.set_y(0.0f);
+                    math::Vec3 push;
+                    push = dir * (HanareSpeed(range, dist) * 0.5f);
+                    cur->m_Velocity = cur->m_Velocity + push;
+                    other->m_Velocity = other->m_Velocity - push;
                 }
             }
         }
@@ -1311,8 +1311,6 @@ void UpdatePuniCallback(Puni* puni) {
         Puni* punis = &g_Punis[1];
         for (s32 i = 1; i < 0xd3; i++, punis++) {
             Puni& cur = *punis;
-            // FAKE: (docs/FAKES.md) keeps g_PouchData's address in a register across the function.
-            FAKE_USE_VOLATILE(&pouch::g_PouchData);
             math::Vec3 moved;
             moved = cur.m_Pos - cur.m_PrevPos;
             cur.m_MoveDistance = SafeLength(moved);
@@ -1373,13 +1371,6 @@ void UpdatePuniCallback(Puni* puni) {
         UpdateTerritory();
     } else {
         bool attackPass = true;
-        // FAKE: (docs/FAKES.md) register allocation of the loop below.
-        FAKE_BARRIER();
-        FAKE_BARRIER();
-        FAKE_BARRIER();
-        FAKE_BARRIER();
-        FAKE_BARRIER();
-        FAKE_BARRIER();
         while (true) {
             Puni* cur = &g_Punis[1];
             for (s32 i = 1; i < 0xd3; i++, cur++) {
@@ -1402,10 +1393,7 @@ void UpdatePuniCallback(Puni* puni) {
                 if (cur->m_Flags2 & PUNI_FLAG2_DeadTrg) {
                     cur->m_Flags2 &= ~PUNI_FLAG2_DeadTrg;
                     cur->m_SubMode = 0;
-                    s32 mode = PUNI_MODE_DEAD;
-                    // FAKE: (docs/FAKES.md) keeps the constant inside the loop.
-                    FAKE_VALUE(mode);
-                    cur->m_Mode = mode;
+                    cur->m_Mode = PUNI_MODE_DEAD;
                 }
                 cur->m_Wind = 0.0f;
                 if (g_PuniSystem->m_WindDisp == 0) {

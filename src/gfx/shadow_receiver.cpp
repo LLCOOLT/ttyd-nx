@@ -1,6 +1,7 @@
 // gfx::ShadowReceiver.
 
 #include "gfx/shadow_receiver.h"
+#include "fake.h"
 
 #include <algorithm>
 #include <cstring>
@@ -418,27 +419,36 @@ bool ShadowReceiver::_writeDisableSunShadowMask(CommandBuffer& buffer, int taskI
     // FIXME: element::Manager::pickup(List*, Filter) without its sort; main sorts nothing here.
     const element::Manager* manager = m_Scene->m_ElementManager.get();
     element::List list;
-    list.m_Manager = manager;
-    list.m_DrawStep = manager->m_DrawStep;
-    // 0x7100964f48
-    element::Filter filter = [afterReflection](const element::Element* e) {
-        if (afterReflection) {
-            if (e->m_CollectType != 0x100) {
+    s32 count;
+    {
+        // 0x7100964f48
+        element::Filter filter = [afterReflection](const element::Element* e) {
+            if (afterReflection) {
+                if (e->m_CollectType != 0x100) {
+                    return false;
+                }
+            } else if (e->m_CollectType != 1) {
                 return false;
             }
-        } else if (e->m_CollectType != 1) {
-            return false;
+            return (e->m_Flags & ELEMENT_FLAG_NO_SUN_SHADOW) != 0;
+        };
+        list.m_Manager = manager;
+        list.m_DrawStep = manager->m_DrawStep;
+        list.m_IsDrawn = false;
+        for (s32 i = 0; i < manager->m_ElementCount; i++) {
+            const element::Element* element = &manager->m_Elements[i];
+            if (filter(element)) {
+                list.add(element);
+            }
         }
-        return (e->m_Flags & ELEMENT_FLAG_NO_SUN_SHADOW) != 0;
-    };
-    for (s32 i = 0; i < manager->m_ElementCount; i++) {
-        const element::Element* element = &manager->m_Elements[i];
-        if (filter(element)) {
-            list.add(element);
-        }
+        count = list.m_Elements.size();
     }
-    s32 count = list.m_Elements.size();
-    if (count > 0) {
+    // FAKE: the annotation keeps this comparison before the branch, apart from the branch's own.
+    bool drawn = __builtin_annotation(count > 0, "fake");
+    if (count <= 0) {
+        return drawn;
+    }
+    {
         {
             std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
             frame->setDepthTarget(buffer);
@@ -446,35 +456,83 @@ bool ShadowReceiver::_writeDisableSunShadowMask(CommandBuffer& buffer, int taskI
         m_Manager->setScreenViewport(buffer);
         nn::gfx::GpuAddress address;
         m_Camera->m_Uniform.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+        {
+            auto& command = buffer.current();
+            command.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+            command.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+        }
         buffer.current().SetDepthStencilState(&m_MaskWriteState);
         buffer.current().SetBlendState(&m_Blend);
         m_Manager->m_Renderer->clearDrawCache();
         list.draw(buffer, taskIndex, 5, 1);
     }
-    return count > 0;
+    return drawn;
 }
 
 namespace {
 
-// The shader options of the normal offset settings.
-u32 NormalOffsetOptions(const Renderer* renderer, bool reverses, bool scales) {
-    u32 index = 0;
-    if (renderer->m_UsesNormalOffset) {
-        index |= 0x80;
-    }
-    if (reverses) {
-        index |= 0x100;
-    }
-    if (scales) {
-        index |= 0x200;
+void DrawScreenTriangle(CommandBuffer& buffer) {
+    nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+}
+
+// The shader options of a pass over the depth shadows: 2 for the cascades' map (`usesMap`), 1 on the pass behind a
+// reflection with a normal offset applied above `appliedType`.
+inline s32 SunOptions(const Renderer* renderer, bool usesMap, bool afterReflection, s32 appliedType) {
+    s32 index = 0;
+    if (renderer->m_EnablesDepthShadow) {
+        index = usesMap ? 2 : 0;
+        if (afterReflection) {
+            index |= renderer->m_AppliedType > appliedType;
+        }
     }
     return index;
 }
 
-void DrawScreenTriangle(CommandBuffer& buffer) {
-    nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+// `index` with the options of the local lights' shadows.
+inline s32 LocalLightOptions(const ShadowReceiver& receiver, s32 index, bool localShadows, s32 omniMode) {
+    if (receiver.m_HasLocalLights && localShadows) {
+        if (receiver.m_UsesPointLight[0]) {
+            index |= 4;
+        }
+        if (receiver.m_UsesPointLight[1]) {
+            index |= 8;
+        }
+        if (receiver.m_UsesSpotLight[0]) {
+            index |= 0x10;
+        }
+        if (receiver.m_UsesSpotLight[1]) {
+            index |= 0x20;
+        }
+        if (omniMode == 2) {
+            index |= 0x40;
+        }
+    }
+    return index;
+}
+
+// The address of a uniform buffer's current copy, by value.
+inline nn::gfx::GpuAddress GetGpuAddress(const UniformBuffer& uniform) {
+    nn::gfx::GpuAddress address;
+    uniform.getGpuAddress(&address);
+    return address;
+}
+
+// Loads the shader of a pass with the options `index`, the normal offset's and, without occlusion, 0x400.
+inline void LoadPass(const ShadowReceiver& receiver, CommandBuffer& buffer, s32 index, bool skipsSsao) {
+    if (receiver.m_Manager->m_Renderer->m_UsesNormalOffset) {
+        index |= 0x80;
+    }
+    if (receiver.m_ReversesPeraCharaNormalOffset) {
+        index |= 0x100;
+    }
+    if (receiver.m_ScalesNormalOffset) {
+        index |= 0x200;
+    }
+    if (skipsSsao) {
+        index |= 0x400;
+    }
+    nn::g3d::ResShaderProgram* program = receiver.m_Shaders[index]->m_Program;
+    program->Load(&buffer.current());
 }
 
 }  // namespace
@@ -484,220 +542,171 @@ void ShadowReceiver::drawEx(CommandBuffer& buffer, s32 taskIndex, bool afterRefl
     Renderer* renderer = m_Manager->m_Renderer;
     bool localShadows = false;
     if (m_HasLocalLights && renderer->m_DynamicShadowEnable) {
-        localShadows = m_UsesSpotLight[1] || m_UsesSpotLight[0] || m_UsesPointLight[1] || m_UsesPointLight[0];
+        bool spot0 = m_UsesSpotLight[0];
+        bool spot1 = m_UsesSpotLight[1];
+        bool point1 = m_UsesPointLight[1];
+        bool point0 = m_UsesPointLight[0];
+        localShadows = spot0 | spot1 | point1 | point0;
     }
-    bool hasDepthShadow = renderer->m_HasDepthShadow;
-    bool hasNonBase = renderer->m_HasDepthShadowNonBase;
-    bool hasSsao = renderer->m_HasSsao;
-    bool ssaoCharaOnly = renderer->m_HasSsaoCharaOnly;
-    bool receivesSunDynamic = m_ReceivesSunDynamicOnBase;
-    // FIXME: m_StartupMode is read as the omni shadow mode (2 for the VSM).
     s32 omniMode = renderer->m_StartupMode;
-    bool sunDynamic = hasDepthShadow && receivesSunDynamic;
+    bool hasDepthShadow = renderer->m_HasDepthShadow;
+    bool receivesSunDynamic = m_ReceivesSunDynamicOnBase;
+    bool sunDynamic = false;
+    if (hasDepthShadow) {
+        sunDynamic = receivesSunDynamic;
+    }
+    bool hasNonBase = renderer->m_HasDepthShadowNonBase;
+    bool sunAny = (hasDepthShadow && receivesSunDynamic) || hasNonBase;
+    bool hasSsao = renderer->m_HasSsao;
+    bool sunShadows = sunAny || localShadows;
+    bool ssaoCharaOnly = renderer->m_HasSsaoCharaOnly;
+    bool noBaseSsao = !hasSsao || ssaoCharaOnly;
+    bool drawsAny = sunShadows || hasSsao;
+    bool onlySsao = hasSsao && !sunShadows;
     if (!afterReflection) {
-        buffer.current().ClearColor(m_ColorTarget->m_Targets.get(), 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
+        s32 current = buffer.m_Current;
+        auto* cleared = m_ColorTarget->m_Targets.get();
+        buffer.m_Buffers[current].ClearColor(cleared, 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
     }
     bool maskDrawn = false;
-    if ((sunDynamic || hasNonBase) && m_UsesDisableSunShadowMask) {
+    if (sunAny && m_UsesDisableSunShadowMask) {
         maskDrawn = _writeDisableSunShadowMask(buffer, taskIndex, afterReflection);
     }
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     const nn::gfx::ColorTargetView* target = m_ColorTarget->m_Targets.get();
+    const nn::gfx::DepthStencilView* depthTarget;
     {
         std::shared_ptr<FrameBuffer> gbuffer = m_Manager->m_GBuffer;
-        buffer.current().SetRenderTargets(1, &target,
-                                          FrameBuffer::SelectDepthTarget(gbuffer->m_Depth.get(), gbuffer->m_SharedDepth));
+        depthTarget = gbuffer->getDepthBuffer()->m_Targets.get();
     }
-    bool sunShadows = sunDynamic || hasNonBase || localShadows;
-    bool drawsAny = sunShadows || hasSsao;
+    buffer.current().SetRenderTargets(1, &target, depthTarget);
     m_Manager->setScreenViewport(buffer);
     if (afterReflection && (maskDrawn || !drawsAny)) {
         // Clears the shadow of the elements behind the reflection.
         buffer.current().SetRasterizerState(&m_Rasterizer);
         buffer.current().SetBlendState(&m_MaskBlend);
         buffer.current().SetDepthStencilState(&m_MaskTestState);
-        u32 index = NormalOffsetOptions(m_Manager->m_Renderer, m_ReversesPeraCharaNormalOffset, m_ScalesNormalOffset);
-        m_Shaders[index | 0x400]->load(buffer.current());
+        LoadPass(*this, buffer, 0, true);
         DrawScreenTriangle(buffer);
     }
-    nn::gfx::GpuAddress address;
-    m_Camera->m_Uniform.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
     {
-        nn::gfx::DescriptorSlot depth;
-        {
-            std::shared_ptr<FrameBuffer> gbuffer = m_Manager->m_GBuffer;
-            depth = gbuffer->getDepthBuffer()->getSlot();
-        }
-        nn::gfx::DescriptorSlot normal;
-        {
-            std::shared_ptr<FrameBuffer> gbuffer = m_Manager->m_GBuffer;
-            normal = gbuffer->m_Colors[1]->getSlot();
-        }
-        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, depth, m_LinearSampler.m_Slot);
-        buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, normal, m_LinearSampler.m_Slot);
+        nn::gfx::GpuAddress address;
+        m_Camera->m_Uniform.getGpuAddress(&address);
+        auto& command = buffer.current();
+        command.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+        command.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
     }
+    nn::gfx::DescriptorSlot depth = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthSlot();
+    nn::gfx::DescriptorSlot normal = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(1);
+    {
+        s32 current = buffer.m_Current;
+        const nn::gfx::DescriptorSlot& sampler = m_LinearSampler.m_Slot;
+        buffer.m_Buffers[current].SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, depth, sampler);
+    }
+    buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, normal, m_LinearSampler.m_Slot);
     if (m_ReversesPeraCharaNormalOffset || m_ScalesNormalOffset) {
-        nn::gfx::DescriptorSlot params;
-        {
-            std::shared_ptr<FrameBuffer> gbuffer = m_Manager->m_GBuffer;
-            params = gbuffer->m_Colors[2]->getSlot();
-        }
-        buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, params, m_PointSampler.m_Slot);
+        nn::gfx::DescriptorSlot params = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(2);
+        s32 current = buffer.m_Current;
+        const nn::gfx::DescriptorSlot& sampler = m_PointSampler.m_Slot;
+        buffer.m_Buffers[current].SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, params, sampler);
     }
-    m_Constants.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_Constants.m_Size);
+    {
+        s32 current = buffer.m_Current;
+        nn::gfx::GpuAddress address = GetGpuAddress(m_Constants);
+        buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_Constants.m_Size);
+    }
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetRasterizerState(&m_Rasterizer);
 
-    s32 pass = afterReflection ? 1 : 0;
     if (drawsAny) {
-        if (hasSsao && !sunShadows) {
+        if (onlySsao) {
             // Only the ambient occlusion.
-            m_Shaders[0]->load(buffer.current());
-            if (!ssaoCharaOnly || afterReflection) {
-                buffer.current().SetDepthStencilState(&m_SecondBitStates[pass]);
-            } else {
+            nn::g3d::ResShaderProgram* program = m_Shaders[0]->m_Program;
+            program->Load(&buffer.current());
+            if (ssaoCharaOnly && !afterReflection) {
                 buffer.current().SetDepthStencilState(&m_LitStates[0]);
+            } else {
+                s32 current = buffer.m_Current;
+                u64 pass = afterReflection;
+                buffer.m_Buffers[current].SetDepthStencilState(&m_SecondBitStates[pass]);
             }
         } else {
-            bool depthShadow = renderer->m_EnablesDepthShadow;
-            DepthShadowObj* dynamic = m_Manager->m_Renderer->find<DepthShadowObj>("DynamicObjShadow");
+            DepthShadowObj* dynamic = renderer->find<DepthShadowObj>("DynamicObjShadow");
             bool bindsDynamic = false;
             bool drawsCombined = false;
             if (dynamic != nullptr) {
                 if (dynamic->isFullyDrawn() && !m_IsAfterReflection) {
-                    // The dynamic objects' shadow is in the cascades: one pass for the base.
-                    loadShader(buffer, depthShadow, sunDynamic, false, -1, hasSsao);
-                    if (localShadows) {
-                        buffer.current().SetDepthStencilState(&m_MidRef20States[pass]);
-                        DrawScreenTriangle(buffer);
-                        loadShader(buffer, depthShadow, sunDynamic, true, omniMode, hasSsao);
-                        buffer.current().SetDepthStencilState(&m_MidRef00States[pass]);
-                    } else {
-                        buffer.current().SetDepthStencilState(&m_BaseStates[pass]);
-                    }
                     drawsCombined = true;
                 } else {
                     bindsDynamic = true;
                 }
             }
-            if (!drawsCombined) {
-                u32 normalOptions =
-                    NormalOffsetOptions(m_Manager->m_Renderer, m_ReversesPeraCharaNormalOffset, m_ScalesNormalOffset);
+            if (drawsCombined) {
+                // The dynamic objects' shadow is in the cascades: one pass for the base.
+                loadShader(buffer, renderer->m_EnablesDepthShadow, sunDynamic, false, -1, hasSsao);
+                if (localShadows) {
+                    buffer.current().SetDepthStencilState(&m_MidRef20States[afterReflection]);
+                    DrawScreenTriangle(buffer);
+                    loadShader(buffer, renderer->m_EnablesDepthShadow, sunDynamic, true, omniMode, hasSsao);
+                    buffer.current().SetDepthStencilState(&m_MidRef00States[afterReflection]);
+                } else {
+                    buffer.current().SetDepthStencilState(&m_BaseStates[afterReflection]);
+                }
+            } else {
                 if (localShadows || m_IsAfterReflection) {
                     // The base pass, with the local lights.
-                    u32 index = 0;
-                    if (depthShadow) {
-                        index = sunDynamic ? 2 : 0;
-                        if (m_IsAfterReflection) {
-                            index |= renderer->m_AppliedType > 1;
-                        }
-                    }
-                    if (m_HasLocalLights && localShadows) {
-                        if (m_UsesPointLight[0]) {
-                            index |= 4;
-                        }
-                        if (m_UsesPointLight[1]) {
-                            index |= 8;
-                        }
-                        if (m_UsesSpotLight[0]) {
-                            index |= 0x10;
-                        }
-                        if (m_UsesSpotLight[1]) {
-                            index |= 0x20;
-                        }
-                        if (omniMode == 2) {
-                            index |= 0x40;
-                        }
-                    }
-                    index |= normalOptions;
-                    if (!(hasSsao && !ssaoCharaOnly)) {
-                        index |= 0x400;
-                    }
-                    m_Shaders[index]->load(buffer.current());
-                    buffer.current().SetDepthStencilState(&m_AllRef80States[pass]);
+                    s32 index = SunOptions(renderer, sunDynamic, m_IsAfterReflection, 1);
+                    index = LocalLightOptions(*this, index, localShadows, omniMode);
+                    LoadPass(*this, buffer, index, noBaseSsao);
+                    buffer.current().SetDepthStencilState(&m_AllRef80States[afterReflection]);
                     DrawScreenTriangle(buffer);
                     if (bindsDynamic) {
                         dynamic->m_Cascades[0]->bindMap(buffer, !dynamic->m_Cascades[0]->m_IsDone);
                         dynamic->m_Cascades[1]->bindMap(buffer, !dynamic->m_Cascades[1]->m_IsDone);
                     }
+                    // FAKE: one more read makes afterReflection's range heavier, main's choice of registers from the entry on.
+                    FAKE_USE_VOLATILE(afterReflection);
                     // The second pass, without the local lights.
-                    u32 second = 0;
-                    if (depthShadow) {
-                        second = hasNonBase ? 2 : 0;
-                        if (m_IsAfterReflection) {
-                            second |= renderer->m_AppliedType > 0;
-                        }
-                    }
-                    index = second | normalOptions;
-                    if (!hasSsao) {
-                        index |= 0x400;
-                    }
-                    m_Shaders[index]->load(buffer.current());
-                    buffer.current().SetDepthStencilState(&m_AllRef20States[pass]);
+                    LoadPass(*this, buffer, SunOptions(renderer, hasNonBase, m_IsAfterReflection, 0), !hasSsao);
+                    buffer.current().SetDepthStencilState(&m_AllRef20States[afterReflection]);
                     DrawScreenTriangle(buffer);
                     // The second pass with the local lights.
-                    index = second;
-                    if (m_HasLocalLights && localShadows) {
-                        if (m_UsesPointLight[0]) {
-                            index |= 4;
-                        }
-                        if (m_UsesPointLight[1]) {
-                            index |= 8;
-                        }
-                        if (m_UsesSpotLight[0]) {
-                            index |= 0x10;
-                        }
-                        if (m_UsesSpotLight[1]) {
-                            index |= 0x20;
-                        }
-                        if (omniMode == 2) {
-                            index |= 0x40;
-                        }
-                    }
-                    index |= normalOptions;
-                    if (!hasSsao) {
-                        index |= 0x400;
-                    }
-                    m_Shaders[index]->load(buffer.current());
-                    buffer.current().SetDepthStencilState(&m_AllRef00States[pass]);
+                    index = SunOptions(renderer, hasNonBase, m_IsAfterReflection, 0);
+                    index = LocalLightOptions(*this, index, localShadows, omniMode);
+                    LoadPass(*this, buffer, index, !hasSsao);
+                    buffer.current().SetDepthStencilState(&m_AllRef00States[afterReflection]);
                 } else {
                     // The base pass and the second, the sun only.
-                    u32 index = depthShadow && sunDynamic ? 2 : 0;
-                    index |= normalOptions;
-                    if (!(hasSsao && !ssaoCharaOnly)) {
-                        index |= 0x400;
-                    }
-                    m_Shaders[index]->load(buffer.current());
-                    buffer.current().SetDepthStencilState(&m_HighRef80States[pass]);
+                    LoadPass(*this, buffer, renderer->m_EnablesDepthShadow && sunDynamic ? 2 : 0, noBaseSsao);
+                    buffer.current().SetDepthStencilState(&m_HighRef80States[afterReflection]);
                     DrawScreenTriangle(buffer);
                     if (bindsDynamic) {
                         dynamic->m_Cascades[0]->bindMap(buffer, !dynamic->m_Cascades[0]->m_IsDone);
                         dynamic->m_Cascades[1]->bindMap(buffer, !dynamic->m_Cascades[1]->m_IsDone);
                     }
-                    index = hasNonBase && depthShadow ? 2 : 0;
-                    index |= normalOptions;
-                    if (!hasSsao) {
-                        index |= 0x400;
-                    }
-                    m_Shaders[index]->load(buffer.current());
-                    buffer.current().SetDepthStencilState(&m_HighRef00States[pass]);
+                    LoadPass(*this, buffer, renderer->m_EnablesDepthShadow && hasNonBase ? 2 : 0, !hasSsao);
+                    buffer.current().SetDepthStencilState(&m_HighRef00States[afterReflection]);
                 }
             }
         }
         DrawScreenTriangle(buffer);
     }
-    buffer.current().SetTextureAndSampler(0xb, nn::gfx::ShaderStage_Pixel, m_ColorTarget->getSlot(),
-                                          m_LinearSampler.m_Slot);
-    buffer.current().SetTextureAndSampler(0xb, nn::gfx::ShaderStage_Compute, m_ColorTarget->getSlot(),
-                                          m_LinearSampler.m_Slot);
+    {
+        s32 current = buffer.m_Current;
+        nn::gfx::DescriptorSlot color = m_ColorTarget->getSlot();
+        buffer.m_Buffers[current].SetTextureAndSampler(0xb, nn::gfx::ShaderStage_Pixel, color, m_LinearSampler.m_Slot);
+    }
+    {
+        s32 current = buffer.m_Current;
+        nn::gfx::DescriptorSlot color = m_ColorTarget->getSlot();
+        buffer.m_Buffers[current].SetTextureAndSampler(0xb, nn::gfx::ShaderStage_Compute, color, m_LinearSampler.m_Slot);
+    }
 }
 
 // 0x7100963984
-void ShadowReceiver::loadShader(CommandBuffer& buffer, bool sunStatic, bool sunDynamic, bool localLights,
-                                s32 omniMode, bool usesSsao) {
+// FAKE: noinline, main calls it out of line in drawEx.
+__attribute__((noinline)) void ShadowReceiver::loadShader(CommandBuffer& buffer, bool sunStatic, bool sunDynamic,
+                                                          bool localLights, s32 omniMode, bool usesSsao) {
     s32 index = sunStatic && sunDynamic ? 2 : 0;
     if (m_HasLocalLights && localLights) {
         if (m_UsesPointLight[0]) {

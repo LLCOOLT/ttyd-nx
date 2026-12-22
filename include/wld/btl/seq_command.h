@@ -84,11 +84,6 @@ const u32 WEAPON_ATTACK_FLAG_SELECT_OWN_LAST = 0x10000000;
 // The fade in msec of the noise loop when a phase starts (0x7100eca828).
 extern s32 g_AudienceNoizeFadeTime;
 
-// Whether the action command master mode `mode` counts the moves of the party.
-inline bool IsACMasterMoveCounted(u32 mode) {
-    return mode < 0x21 && ((1ULL << mode) & 0x100010001ULL) != 0;
-}
-
 }  // namespace btl
 }  // namespace wld
 

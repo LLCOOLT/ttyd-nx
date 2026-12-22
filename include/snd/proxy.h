@@ -142,7 +142,7 @@ public:
     virtual s32 GetWaveSoundCount() = 0;
     virtual s32 GetOutputLineCount() = 0;
     // The limiter (1, 2).
-    virtual bool IsLimiterEnabled() = 0;
+    virtual s32 IsLimiterEnabled() = 0;
     virtual s32 GetLimiterMode() = 0;
     // The volume that falls off at the edges of the screen (58-60): whether it applies, the width
     // of the band it falls over, and the screen position of a world position (false if none).

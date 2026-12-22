@@ -12,6 +12,7 @@
 #include "gfx/uniform_buffer.h"
 #include "gfx/util/sampler.h"
 #include "nn/gfx/gfx_State.h"
+#include "nn/gfx/gfx_Texture.h"
 #include "nn/os/os_Mutex.h"
 #include "types.h"
 
@@ -22,6 +23,11 @@ class Shader;
 namespace mov {
 
 class Movie;
+
+// `offset` aligned for a texture of `width` x `height` in `format`, plus the memory it needs (only
+// inlined copies exist in main, in the constructor below; defined in manager.cpp, as main has it
+// inlined at link time only).
+size_t AddTextureSize(size_t offset, s32 width, s32 height, nn::gfx::ImageFormat format);
 
 class MovieDrawObj : public gfx::ScreenSpaceObj {
 public:

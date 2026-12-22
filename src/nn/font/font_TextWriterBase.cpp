@@ -8,6 +8,7 @@
 #include "types.h"
 
 #include "nn/font/font_TextWriterBase.h"
+#include "fake.h"
 
 #include "nn/font/font_Font.h"
 #include "nn/font/font_TagProcessorBase.h"
@@ -212,6 +213,9 @@ float TextWriterBase<CharType>::Print(const CharType* str, int length) {
     TextWriterBase<CharType> writer(*this);
     float width = writer.PrintImpl(str, length, 0, nullptr, nullptr);
     SetCursor(writer.GetCursorX(), writer.GetCursorY());
+    // FAKE: one instruction more on the shortest path (no code): LLVM then pairs the two cursor stores
+    // where PrintImpl is inlined (the char writer), as main has them.
+    FAKE_BARRIER();
     return width;
 }
 
@@ -336,8 +340,8 @@ float TextWriterBase<CharType>::PrintImpl(const CharType* str, int length, int f
     uint32_t code = reader.Next();
 
     float x = 0.0f;
-    int lineIdx = 0;
     bool prevHasSpace = false;
+    int lineIdx = 0;
     const CharType* prevStr = str;
     const CharType* lineStart = str;
     while (static_cast<const CharType*>(reader.GetCurrentPos()) - str <= length) {

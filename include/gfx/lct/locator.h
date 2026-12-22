@@ -35,6 +35,8 @@ public:
     void updateFromBone();
     // The box around the bounding boxes of the bone's shape (0x7100254c64).
     void getShapeBounds(nn::util::Vector3fType* min, nn::util::Vector3fType* max) const;
+    // FAKE: the same, for TextPane::draw, which main inlines it into at the link.
+    void getShapeBoundsLate(nn::util::Vector3fType* min, nn::util::Vector3fType* max) const;
 
     Manager* m_Manager;  // 0x88
     s32 m_BoneIndex;     // 0x90

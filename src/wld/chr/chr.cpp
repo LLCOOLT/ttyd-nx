@@ -383,11 +383,7 @@ void Chr::setAnimeFrame(f32 frame, s32 index) {
 }
 
 bool Chr::isAnimeEnd(s32 index) {
-    gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
-    if (anim != nullptr) {
-        return anim->isEnd();
-    }
-    return true;
+    return m_ModelLoads.m_Model->isAnimeEnd(index);
 }
 
 bool Chr::isAnimeLoopTiming(s32 index) {

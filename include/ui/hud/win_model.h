@@ -168,10 +168,12 @@ s32 winGetChapter();
 s32 winGetGalleryChapter();
 
 // Hides the menu's frame, fades, pages and item units (0x710047fe50).
-void winModelHide();
+void winModelHide(WinWork* wp);
 
 // Hides the mail units that are shown (0x710048d70c).
-void winMailUnitsHide();
+void winMailUnitsHide(WinWork* wp);
+// Sheet `sheet` is in place: the cursor finger shows, unless the sheet is a badge list without badges.
+void winSheetIn(s32 sheet);
 // Opens the item window with the letter book over a thin black fade (0x710048c090).
 void winLugBookOpen(WinWork* wp);
 
@@ -252,7 +254,7 @@ bool winSoundIsLocked(WinWork* wp, const wld::fld::data::UIGallerySoundData* sou
 // The player's next play mode, with its tunes sorted or shuffled for it (0x7100ab1650).
 void winSoundPlayModeChange(WinWork* wp);
 // Plays `track` on the music box (0x7100ab1890).
-void winSoundTrackPlay(const WinSoundTrack* track);
+void winSoundTrackPlay(const wld::fld::data::UIGallerySoundData* sound);
 // Moves the player `step` tunes on from the one playing (0x7100ab18c0).
 void winSoundTrackChange(WinWork* wp, s32 step);
 // Moves the selected tune button to `button` (0x7100ab1e70).
@@ -271,7 +273,7 @@ void winArtViewExit(WinWork* wp);  // wp unused (main passes it)
 bool winLogFoodEnabled(WinWork* wp);
 // Opens the item window at `pos` with nothing in it (0x710048bd6c), and hides what it showed
 // once its animation has ended, or at once (0x710048bef4).
-void winItemWindowOpen(WinWork* wp, const math::Vec3& pos);
+void winItemWindowOpen(WinWork* wp, math::Vec3 pos);
 void winItemWindowClose(WinWork* wp, bool now);
 
 // Stops the log's sounds, the first one last (0x71004834fc).

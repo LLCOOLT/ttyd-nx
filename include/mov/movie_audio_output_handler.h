@@ -30,7 +30,13 @@ enum MovieStatus : s32 {
 // The clock the audio drives: the media time at a system time (microseconds), under a mutex.
 struct MovieClock {
     // Inlined into mov::Movie::play and its destructor.
-    MovieClock() { nn::os::InitializeMutex(&m_Mutex, false, 0); }
+    MovieClock() {
+        nn::os::InitializeMutex(&m_Mutex, false, 0);
+        m_MediaTime = -1;
+        m_SystemTime = -1;
+        m_LastPts = 0x7fffffffffffffffLL;
+        m_StartPts = -1;
+    }
     ~MovieClock() { nn::os::FinalizeMutex(&m_Mutex); }
     // Forgets the times (inlined into mov::Movie::play, stop and restart).
     void reset() {
@@ -83,7 +89,10 @@ public:
     size_t m_SampleByteSize;   // 0x20
     size_t m_BufferSize;       // 0x28: 0x8000
     nn::audio::AudioOutBuffer m_Buffers[MOVIE_AUDIO_OUT_BUFFER_COUNT];  // 0x30
-    nn::audio::AudioOut m_AudioOut;                                     // 0xd0
+    // In a union: the constructor leaves it as it is (snd::target::BaseNX clears its own).
+    union {
+        nn::audio::AudioOut m_AudioOut;  // 0xd0
+    };
     nn::audio::SampleFormat m_SampleFormat;                             // 0x238
     u8 pad_23c[0x240 - 0x23c];
     nn::audio::ResamplerType m_Resampler;                     // 0x240
@@ -107,6 +116,10 @@ struct MovieAudioOutputBuffer {
 
 class MovieAudioOutputHandler {
 public:
+    // Inlined into Movie::play, its only user. User-provided: `new MovieAudioOutputHandler()` must
+    // not zero the whole object first. The chunk memory's size is set in the body: main keeps its
+    // store out of the merged stores of the chunk count and capacity.
+    MovieAudioOutputHandler() { m_ChunkMemorySize = m_ChunkCount * m_ChunkCapacity; }
     // Frees the buffer lists (0x7100845aac; the movie's destructor runs it).
     ~MovieAudioOutputHandler();
     // Sets the handler up for `clock`, signalling `endEvent` at the end of the stream, and
@@ -131,57 +144,57 @@ public:
     // The thread: feeds the audio output with the filled chunks (0x7100845fc0).
     static void ThreadFunc(void* arg);
 
-    nn::os::EventType* m_EndEvent;  // 0x00
-    movie::Decoder* m_Decoder;      // 0x08
-    MovieAudioOut* m_AudioOut;      // 0x10
-    bool m_ThreadStarted;           // 0x18
-    bool m_Quit;                    // 0x19
-    bool m_ThreadCreated;           // 0x1a
-    bool m_Started;                 // 0x1b
-    bool m_Opened;                  // 0x1c
+    nn::os::EventType* m_EndEvent;          // 0x00
+    movie::Decoder* m_Decoder = nullptr;    // 0x08
+    MovieAudioOut* m_AudioOut = nullptr;    // 0x10
+    bool m_ThreadStarted = false;           // 0x18
+    bool m_Quit = false;                    // 0x19
+    bool m_ThreadCreated = false;           // 0x1a
+    bool m_Started = false;                 // 0x1b
+    bool m_Opened = false;                  // 0x1c
     u8 pad_1d[0x20 - 0x1d];
-    s32 m_OutputSampleRate;         // 0x20: 48000
-    s32 m_ChannelCount;             // 0x24: what is played (2 for a mono movie)
-    s32 m_SampleRate;               // 0x28: the movie's
-    s32 m_InputChannelCount;        // 0x2c: the movie's
-    s32 m_FrameSize;                // 0x30: bytes per frame
+    s32 m_OutputSampleRate = 48000;         // 0x20: 48000
+    s32 m_ChannelCount = 2;                 // 0x24: what is played (2 for a mono movie)
+    s32 m_SampleRate = -1;                  // 0x28: the movie's
+    s32 m_InputChannelCount = -1;           // 0x2c: the movie's
+    s32 m_FrameSize = 0;                    // 0x30: bytes per frame
     u8 pad_34[0x38 - 0x34];
-    s64 m_PresentationTime;         // 0x38
-    size_t m_ThreadStackSize;       // 0x40
-    void* m_ThreadStack;            // 0x48
-    nn::os::ThreadType m_Thread;    // 0x50
-    s64 m_ThreadPriority;           // 0x210: 0x10
-    void* m_ChunkMemory;            // 0x218
-    s32 m_ChunkMemorySize;          // 0x220
-    s32 m_ChunkCount;               // 0x224
-    s32 m_ChunkCapacity;            // 0x228
-    s32 m_ChunkSize;                // 0x22c
-    bool m_Accumulate;              // 0x230: fill each chunk to m_ChunkSize
+    s64 m_PresentationTime = 0;             // 0x38
+    size_t m_ThreadStackSize = 0x20000;     // 0x40
+    void* m_ThreadStack = nullptr;          // 0x48
+    nn::os::ThreadType m_Thread;            // 0x50
+    s64 m_ThreadPriority = 0x10;            // 0x210: 0x10
+    void* m_ChunkMemory = nullptr;          // 0x218
+    s32 m_ChunkMemorySize;                  // 0x220
+    s32 m_ChunkCount = 0x10;                // 0x224
+    s32 m_ChunkCapacity = 0x2000;           // 0x228
+    s32 m_ChunkSize = 0x1000;               // 0x22c
+    bool m_Accumulate = false;              // 0x230: fill each chunk to m_ChunkSize
     u8 pad_231[0x238 - 0x231];
     std::vector<MovieAudioOutputBuffer> m_OutputBuffers;  // 0x238
-    std::vector<movie::Buffer> m_FreeChunks;              // 0x250
-    std::vector<movie::Buffer> m_FilledChunks;            // 0x268
-    movie::Buffer* m_WorkBuffer;    // 0x280
-    s64 m_SleepTime;                // 0x288: microseconds
-    size_t m_AudioBufferSize;       // 0x290
-    nn::os::MutexType m_Mutex;      // 0x298
-    bool m_EndOfStream;             // 0x2b8
+    std::vector<movie::Buffer> m_FreeChunks;  // 0x250
+    std::vector<movie::Buffer> m_FilledChunks;  // 0x268
+    movie::Buffer* m_WorkBuffer = nullptr;  // 0x280
+    s64 m_SleepTime = 0x1047;               // 0x288: microseconds
+    size_t m_AudioBufferSize = 0x8000;      // 0x290
+    nn::os::MutexType m_Mutex;              // 0x298
+    bool m_EndOfStream = false;             // 0x2b8
     u8 pad_2b9[0x2c0 - 0x2b9];
-    MovieClock* m_Clock;            // 0x2c0
-    s64 m_StartPts;                 // 0x2c8
-    s64 m_StartTime;                // 0x2d0
-    s64 m_PlayedSamples;            // 0x2d8
-    bool m_Paused;                  // 0x2e0
-    bool m_Resample;                // 0x2e1
-    bool m_Upmix;                   // 0x2e2: a mono movie played as stereo
+    MovieClock* m_Clock = nullptr;          // 0x2c0
+    s64 m_StartPts = -1;                    // 0x2c8
+    s64 m_StartTime = 0;                    // 0x2d0
+    s64 m_PlayedSamples = 0;                // 0x2d8
+    bool m_Paused = false;                  // 0x2e0
+    bool m_Resample;                        // 0x2e1
+    bool m_Upmix = false;                   // 0x2e2: a mono movie played as stereo
     u8 pad_2e3[0x2e8 - 0x2e3];
-    void* m_UpmixBuffer;            // 0x2e8
-    size_t m_UpmixBufferSize;       // 0x2f0
-    s64 m_LastPts;                  // 0x2f8
-    s64 m_ChunkCountPlayed;         // 0x300
-    s32 m_ChannelLayout;            // 0x308
-    u32 m_LastFlags;                // 0x30c
-    s32 m_ChannelMap[6];            // 0x310
+    void* m_UpmixBuffer = nullptr;          // 0x2e8
+    size_t m_UpmixBufferSize;               // 0x2f0
+    s64 m_LastPts = 0;                      // 0x2f8
+    s64 m_ChunkCountPlayed = 0;             // 0x300
+    s32 m_ChannelLayout = 0;                // 0x308
+    u32 m_LastFlags = 0;                    // 0x30c
+    s32 m_ChannelMap[6] = {0, 2, 1, 4, 5, 3};  // 0x310
 };
 
 }  // namespace mov

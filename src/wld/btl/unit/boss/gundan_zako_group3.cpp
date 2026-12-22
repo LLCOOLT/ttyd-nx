@@ -157,8 +157,8 @@ void ZakogunExtMain3() {
     BTLUNIT* unit = FindZakoGroup();
     u8 allInLine = 1; // 1 while every member seen so far stands in line (state 15)
     // The display offsets (of a member on the ball, of one off it) are read only into components that are
-    // not POSITION_KEEP: as in main, they start unset and keep the previous member's values. Their order
-    // here decides the registers.
+    // not POSITION_KEEP: as in main, they start unset and keep the previous member's values.
+    // FAKE: the order of this declaration (docs/FAKES.md): it decides the loop's floating-point registers.
     f32 ballOffsetX, offsetZ, ballOffsetY, offsetY, offsetX, ballOffsetZ;
     fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM; i++, pose++) {

@@ -236,9 +236,9 @@ void MukiCursor() {
         ac->m_MukiCursorStep = 2;
         ac->m_MukiCursorTimer = 0.0f;
         ac->m_MukiCursorHit = 4;
-        ac->m_MukiCursorPos = ac->m_MukiHits[4].m_Pos;
-        ac->m_MukiCursorScale = math::Vec3(0.5f, 0.5f, 1.0f);
-        ac->m_MukiCursorPos.set_z(ac->m_MukiCursorPos.get_z() + 5.0f);
+        ac->m_MukiCursor.m_Pos = ac->m_MukiHits[4].m_Pos;
+        ac->m_MukiCursor.m_Scale = math::Vec3(0.5f, 0.5f, 1.0f);
+        ac->m_MukiCursor.m_Pos.set_z(ac->m_MukiCursor.m_Pos.get_z() + 5.0f);
         ac->m_MukiCursorPressed = false;
         // fall through
     case 2:
@@ -375,8 +375,8 @@ void MukiCursor() {
     case 3:
         ac->m_MukiCursorStep = 4;
         ac->m_MukiCursorTimer = 0.0f;
-        ac->m_MukiCursorStart = ac->m_MukiCursorPos;
-        ac->m_MukiCursorEnd = ac->m_MukiHits[ac->m_MukiCursorHit].m_Pos;
+        ac->m_MukiCursor.m_Start = ac->m_MukiCursor.m_Pos;
+        ac->m_MukiCursor.m_End = ac->m_MukiHits[ac->m_MukiCursorHit].m_Pos;
         snd::se::Play("", "SE_BTL_CMN_Sp_Mukimuki_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
         // fall through
     case 4: {
@@ -397,9 +397,9 @@ void MukiCursor() {
             }
         }
         s32 type = decelType + 4;
-        ac->m_MukiCursorPos.set_x(IntplValue(ac->m_MukiCursorStart.get_x(), ac->m_MukiCursorEnd.get_x(),
+        ac->m_MukiCursor.m_Pos.set_x(IntplValue(ac->m_MukiCursor.m_Start.get_x(), ac->m_MukiCursor.m_End.get_x(),
                                              type, static_cast<s32>(ac->m_MukiCursorTimer), static_cast<s32>(moveFrame), false));
-        ac->m_MukiCursorPos.set_y(IntplValue(ac->m_MukiCursorStart.get_y(), ac->m_MukiCursorEnd.get_y(),
+        ac->m_MukiCursor.m_Pos.set_y(IntplValue(ac->m_MukiCursor.m_Start.get_y(), ac->m_MukiCursor.m_End.get_y(),
                                              type, static_cast<s32>(ac->m_MukiCursorTimer), static_cast<s32>(moveFrame), false));
         if (static_cast<f32>(static_cast<s32>(ac->m_MukiCursorTimer)) >= moveFrame) {
             ac->m_MukiCursorStep = 2;
@@ -714,10 +714,10 @@ s32 MainMuki(bool first, s32 arg) {
         ac->m_MukiCursorStep = 0;
         ac->m_MukiCursorTimer = 0.0f;
         ac->m_MukiCursorHit = 0;
-        ac->m_MukiCursorPos = math::Vec3(0.0f, 0.0f, 0.0f);
-        ac->m_MukiCursorStart = math::Vec3(0.0f, 0.0f, 0.0f);
-        ac->m_MukiCursorEnd = math::Vec3(0.0f, 0.0f, 0.0f);
-        ac->m_MukiCursorScale = math::Vec3(0.0f, 0.0f, 0.0f);
+        ac->m_MukiCursor.m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
+        ac->m_MukiCursor.m_Start = math::Vec3(0.0f, 0.0f, 0.0f);
+        ac->m_MukiCursor.m_End = math::Vec3(0.0f, 0.0f, 0.0f);
+        ac->m_MukiCursor.m_Scale = math::Vec3(0.0f, 0.0f, 0.0f);
         ac->m_MukiCursorColor = 0;
         ac->m_MukiCursorPressed = false;
         ACWork::MukiHit* hit = ac->m_MukiHits;

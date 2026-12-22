@@ -144,6 +144,9 @@ bool CalcPush(const YAOBB& a, const AACylinder& b, math::Vec3& push);       // 0
 
 // Fills `dispatcher` with every IsHit above, for both argument orders (0x71008cc990).
 void RegisterHitTests(util::TypeDispatcher<bool>& dispatcher);
+// Registers the tests that also give the push out of the other shape. Not a function of its own in main: inlined
+// at link time into StartGame. The name is invented after RegisterHitTests.
+void RegisterPushTests(util::TypeDispatcher<bool, math::Vec3&>& dispatcher);
 
 }  // namespace shape
 }  // namespace collision

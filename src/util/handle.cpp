@@ -46,32 +46,30 @@ static inline void RegisterHandle(HandlePtr* object, u32 type) {
     for (; index < g_HandleCapacity[type]; index++, slot++) {
         if (slot->serial == 0) {
             slot->serial = ++g_HandleSerials[type];
-            goto found;
+            slot->object = object;
+            object->m_Index = index;
+            g_HandleNext[type] = index;
+            goto done;
         }
     }
     if (object == nullptr) {
         goto done;
     }
-    // FAKE: `start` lives six instructions longer, and the found slot's stores are behind a goto
-    // (docs/FAKES.md): where the constructor is inlined in a loop, main's register allocation takes `start`
-    // before the search's index.
-    FAKE_VALUE(start);
-    FAKE_VALUE(start);
+    // FAKE: `start` lives three instructions longer, and the second search's test is a block of its own
+    // (docs/FAKES.md): where the constructor is inlined in a loop, main's register allocation takes `start` before
+    // the search's index.
     FAKE_VALUE(start);
     slot = slots;
     for (index = 0; index < start; index++, slot++) {
+        FAKE_NEW_BLOCK();
         if (slot->serial == 0) {
-            // FAKE: a block of its own (docs/FAKES.md): main's register allocation saw one more block here.
-            FAKE_NEW_BLOCK();
             slot->serial = ++g_HandleSerials[type];
-            goto found;
+            slot->object = object;
+            object->m_Index = index;
+            g_HandleNext[type] = index;
+            goto done;
         }
     }
-    goto done;
-found:
-    slot->object = object;
-    object->m_Index = index;
-    g_HandleNext[type] = index;
 done:
     g_HandleCounts[type]++;
 }

@@ -6,9 +6,11 @@
 // (write the constants). The deferred lighting (TileBasedObj) and the forward shaders then read
 // Constants; draw binds them with the IBL cubes before the scenes.
 
+#include "fake.h"
 #include "gfx/grid_light_probe.h"
 #include "gfx/env_obj.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -29,6 +31,83 @@
 #include "nn/gfx/gfx_Nvn.h"
 
 namespace gfx {
+
+// The bindless handle of `texture` read with `sampler`.
+inline u64 TextureHandle(Manager* manager, const nn::gfx::DescriptorSlot& texture,
+                         const nn::gfx::DescriptorSlot& sampler) {
+    return nvnDeviceGetTextureHandle(manager->m_Device.ToNvnDevice(), texture.GetIndex(), sampler.GetIndex());
+}
+
+// nn::util::neon::MatrixInverse4x3 with its steps in the order apply has them (the copy in
+// wld/chr/pera_calculator_have_back_model.cpp).
+static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
+    float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
+        m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t r0_r1 = vmulq_f32(m.val[0], r1_yzxw);
+    float32x4_t r2_zxyw = nn::util::neon::VectorSwizzle(
+        m.val[2], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t p0 = vmulq_f32(r0_r1, r2_zxyw);
+    float32x4_t r1_zxyw = nn::util::neon::VectorSwizzle(
+        m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
+        m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    // FAKE: __builtin_annotation (docs/FAKES.md): rank r0 and r2_yzxw late so Reassociate keeps
+    // (r1_zxyw * r0) * r2_yzxw, without an asm that would hold back the transpose's zips.
+    uint64x2_t r0Bits = vreinterpretq_u64_f32(m.val[0]);
+    uint64x2_t r0Ranked = {__builtin_annotation(vgetq_lane_u64(r0Bits, 0), "fake"),
+                           __builtin_annotation(vgetq_lane_u64(r0Bits, 1), "fake")};
+    float32x4_t r0 = vreinterpretq_f32_u64(r0Ranked);
+    uint64x2_t r2Bits = vreinterpretq_u64_f32(r2_yzxw);
+    uint64x2_t r2Ranked = {__builtin_annotation(vgetq_lane_u64(r2Bits, 0), "fake"),
+                           __builtin_annotation(vgetq_lane_u64(r2Bits, 1), "fake")};
+    float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), vreinterpretq_f32_u64(r2Ranked));
+    float32x4_t detTerm = vsubq_f32(p0, p1);
+    float32x2_t detPair = vpadd_f32(vget_low_f32(detTerm), vget_high_f32(detTerm));
+    float32x2_t det2 = vadd_f32(detPair, vdup_lane_f32(detPair, 1));
+    float32x4_t det4 = vdupq_lane_f32(det2, 0);
+
+    float32x4_t rcp = vrecpeq_f32(det4);
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    float32x4_t rcpStep2 = vrecpsq_f32(rcp, det4);
+    uint32x4_t isZero = vceqq_f32(det4, vdupq_n_f32(0.0f));
+    rcp = vmulq_f32(rcp, rcpStep2);
+
+    float32x4x4_t t;
+    nn::util::neon::MatrixTranspose4x3(&t, r0, m.val[1], m.val[2]);
+    float32x4_t t1_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t t2_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[2], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c0_mul = vmulq_f32(t1_yzxw, t2_zxyw);
+    float32x4_t t2_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t t1_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c0 = vfmsq_f32(c0_mul, t2_yzxw, t1_zxyw);
+    float32x4_t row0 = vmulq_f32(rcp, c0);
+
+    float32x4_t t0_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[0], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c1_mul = vmulq_f32(t2_yzxw, t0_zxyw);
+    float32x4_t t0_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[0], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t c1 = vfmsq_f32(c1_mul, t0_yzxw, t2_zxyw);
+    float32x4_t row1 = vmulq_f32(rcp, c1);
+
+    float32x4_t c2 = vfmsq_f32(vmulq_f32(t1_zxyw, t0_yzxw), t1_yzxw, t0_zxyw);
+    float32x4_t row2 = vmulq_f32(rcp, c2);
+    float32x4_t tr = m.val[3];
+    float32x4_t row3 = vmulq_laneq_f32(vnegq_f32(row0), tr, 0);
+    row3 = vfmsq_laneq_f32(row3, row1, tr, 1);
+    row3 = vfmsq_laneq_f32(row3, row2, tr, 2);
+
+    float32x4x4_t inverse;
+    inverse.val[0] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row0), isZero));
+    inverse.val[1] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row1), isZero));
+    inverse.val[2] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row2), isZero));
+    inverse.val[3] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row3), isZero));
+    return inverse;
+}
 
 namespace {
 
@@ -51,15 +130,14 @@ const char* const sDefaultIblNames[EnvObj::IBL_COUNT] = {
 // The extra material slots apply gives "sceneParams" to (clamped: xyz to 0-100, w to 0-1).
 const s32 SCENE_PARAMS_MATERIALS[2] = {9, 10};
 
-// The bindless handle of `texture` read with `sampler`.
-inline u64 TextureHandle(Manager* manager, const nn::gfx::DescriptorSlot& texture,
-                         const nn::gfx::DescriptorSlot& sampler) {
-    return nvnDeviceGetTextureHandle(manager->m_Device.ToNvnDevice(), texture.GetIndex(), sampler.GetIndex());
-}
 
 inline f32 Clamp(f32 value, f32 min, f32 max) {
-    value = value < min ? min : value;
-    return value > max ? max : value;
+    return std::min(std::max(value, min), max);
+}
+
+// Stores a member vector, read once.
+inline void StoreVector(nn::util::Float3* out, nn::util::Vector3fType vector) {
+    nn::util::VectorStore(out, vector);
 }
 
 // One sRGB channel to linear.
@@ -99,7 +177,7 @@ inline __attribute__((always_inline)) void ExchangeText(ParamArchive& archive, c
             }
         }
         if (archive.m_IsReading) {
-            read();
+            read(false);
         }
     } else {
         fs::ArchiveProperties::Value* value = property->get(name, true, false);
@@ -114,7 +192,7 @@ inline __attribute__((always_inline)) void ExchangeText(ParamArchive& archive, c
         }
         // FAKE: volatile read (docs/FAKES.md): keeps this test apart from the one above, as main has it on every path.
         if (*const_cast<const volatile bool*>(&archive.m_IsReading)) {
-            read();
+            read(true);
         }
     }
 }
@@ -122,13 +200,18 @@ inline __attribute__((always_inline)) void ExchangeText(ParamArchive& archive, c
 }  // namespace
 
 // The light cookie's texture by name, "Cmn_Dummy_LightCookie" when it is missing.
-inline void EnvObj::setLightCookie(const char* name) {
+inline void EnvObj::setLightCookie(const char* name, bool fromProperty) {
     TextureLibrary* library = m_Manager->m_TextureLibrary;
     m_LightCookie.m_Name = name;
     nn::gfx::DescriptorSlot cookie = library->findTexture(0, name);
     if (!cookie.IsValid()) {
         name = "Cmn_Dummy_LightCookie";
         cookie = library->findTexture(0, name);
+        // FAKE: the annotation keeps the copy inlined on the property path apart from the table path's, as main's
+        // register choices need; the stored value does not change.
+        if (fromProperty) {
+            cookie.ToData()->value = __builtin_annotation(cookie.ToData()->value, "fake");
+        }
     }
     m_LightCookie.m_Texture = name;
     m_LightCookieSlot = cookie;
@@ -193,7 +276,7 @@ EnvObj::EnvObj(Manager& manager) : RenderObj(manager) {
     for (s32 i = 0; i < IBL_COUNT; i++) {
         setIblTexture("", i);
     }
-    setLightCookie("");
+    setLightCookie("", false);
     m_Reserved980 = -0.5f;
     m_AppliedExposureBias = 0.0f;
     m_GlobalExposureBias = 0.0f;
@@ -312,17 +395,15 @@ inline void EnvObj::setCaptureIbl(const char* name, s32 index) {
 }
 
 // 0x710032bce4
-// Still U: main keeps the matrix inverse's table constants and -1 in registers across the ReflectionMap loop (its frame
-// is 0x20 larger), and lays out that loop's exits and the grid's two cases differently.
 void EnvObj::apply() {
     // The probe grid: where the probe textures are sampled. The shader gets it in (x, z, y)
     // order.
     nn::util::Vector3fType gridOffset;
     nn::util::VectorZero(&gridOffset);
-    nn::util::Vector3fType gridScale;
-    nn::util::VectorZero(&gridScale);
     nn::util::Vector3fType gridHalfTexel;
     nn::util::VectorSet(&gridHalfTexel, 0.5f, 0.5f, 0.5f);
+    nn::util::Vector3fType gridScale;
+    nn::util::VectorZero(&gridScale);
     f32 probeShadow = 0.0f;
     if (IsProbeHeaderLoaded(*std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes))) {
         nn::util::Vector3fType origin = GetProbeOrigin(*std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes));
@@ -334,21 +415,28 @@ void EnvObj::apply() {
         s32 countZ;
         {
             std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-            const GridLightProbe::Header* header = probes->getLevelHeader();
-            countX = header->m_CountX;
-            countY = header->m_CountY;
+            // getLevelHeader's choice, made on the header's address.
+            const GridLightProbe::Header* const* slot = &probes->m_Header;
+            size_t index = probes->m_SubProbeIndex - 1;
+            if (index < probes->m_SubProbes.size()) {
+                slot = &probes->m_SubProbes[index].m_Header;
+            }
+            const GridLightProbe::Header* header = *slot;
             countZ = header->m_CountZ;
+            countY = header->m_CountY;
+            countX = header->m_CountX;
         }
         nn::util::Vector3fType spacing = GetProbeSpacing(*std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes));
-        if (hasTextures) {
-            // From world position to texture coordinates over the whole grid.
-            gridScale._v = nn::util::neon::VectorSetLanes(1.0f / (nn::util::VectorGetX(spacing) * countX),
-                                1.0f / (nn::util::VectorGetZ(spacing) * countZ),
-                                1.0f / (nn::util::VectorGetY(spacing) * countY));
-            gridHalfTexel._v = nn::util::neon::VectorSetLanes(0.5f / countX, 0.5f / countZ, 0.5f / countY);
+        f32 spacingX = nn::util::VectorGetX(spacing);
+        f32 spacingY = nn::util::VectorGetY(spacing);
+        f32 spacingZ = nn::util::VectorGetZ(spacing);
+        if (!hasTextures) {
+            gridScale._v = nn::util::neon::VectorSetLanes(1.0f / spacingX, 1.0f / spacingZ, 1.0f / spacingY);
         } else {
-            gridScale._v = nn::util::neon::VectorSetLanes(1.0f / nn::util::VectorGetX(spacing), 1.0f / nn::util::VectorGetZ(spacing),
-                                1.0f / nn::util::VectorGetY(spacing));
+            // From world position to texture coordinates over the whole grid.
+            gridScale._v = nn::util::neon::VectorSetLanes(1.0f / (spacingX * countX), 1.0f / (spacingZ * countZ),
+                                                           1.0f / (spacingY * countY));
+            gridHalfTexel._v = nn::util::neon::VectorSetLanes(0.5f / countX, 0.5f / countZ, 0.5f / countY);
         }
         // The probes carry a baked shadow of the sun ("shadowLight").
         probeShadow = HasProbeShadowLight(*std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes)) ? 1.0f : 0.0f;
@@ -394,7 +482,10 @@ void EnvObj::apply() {
                 continue;
             }
             for (ReflectionMapComponent::Shape& shape : component->m_Shapes) {
-                if ((shape.m_Targets & 1) == 0 || shape.m_IsCulled) {
+                // FAKE: __builtin_annotation (docs/FAKES.md): keeps the drawn shape as the branch's first successor,
+                // which lets MachineLICM hoist the inverse's table constants out of the loop as in main.
+                s32 isTarget = __builtin_annotation((shape.m_Targets & ReflectionMapComponent::TARGET_BASE) != 0, "fake");
+                if (isTarget == 0 || shape.m_IsCulled) {
                     continue;
                 }
                 {
@@ -410,17 +501,16 @@ void EnvObj::apply() {
                         continue;
                     }
                 }
-                if (shape.m_Type != 0) {
+                if (shape.m_Type != ReflectionMapComponent::TYPE_CUBE) {
                     continue;
                 }
                 s32 boneIndex = GetG3dModel(component->m_Model)->GetShape(shape.m_ShapeIndex)->GetResource()->GetBoneIndex();
                 captureMatrix = GetG3dModel(component->m_Model)->GetSkeleton()->GetWorldMtxArray()[boneIndex];
                 capturePoint._v = component->getCapturePoint(shape);
-                for (s32 i = 0; i < IBL_COUNT; i++) {
-                    setCaptureIbl(shape.m_TextureNames[i].c_str(), i);
-                }
-                f32 determinant;
-                captureInverse._m = nn::util::neon::MatrixInverse4x3(&determinant, captureMatrix._m);
+                setCaptureIbl(shape.m_TextureNames[0].c_str(), 0);
+                setCaptureIbl(shape.m_TextureNames[1].c_str(), 1);
+                setCaptureIbl(shape.m_TextureNames[2].c_str(), 2);
+                captureInverse._m = MatrixInverse4x3Local(captureMatrix._m);
             }
         }
     }
@@ -440,21 +530,20 @@ void EnvObj::apply() {
     if (specular.IsValid()) {
         constants->m_SpecularIblHandle = TextureHandle(manager, specular, m_Sampler.m_Slot);
     }
+    probeShadow *= probeShadowIntensity;
     const nn::gfx::DescriptorSlot& metal = m_CaptureIblSlots[2].IsValid() ? m_CaptureIblSlots[2] : m_IblSlots[2];
     if (metal.IsValid()) {
         constants->m_MetalIblHandle = TextureHandle(manager, metal, m_Sampler.m_Slot);
     }
 
-    probeShadow *= probeShadowIntensity;
-
     // The sun, the ambient and the IBL terms.
-    nn::util::VectorStore(&constants->m_SunDirection, m_GlobalLightDirection);
+    StoreVector(&constants->m_SunDirection, m_GlobalLightDirection);
     nn::util::Vector3fType sunColor;
     nn::util::VectorMultiply(&sunColor, m_GlobalLightColor, nn::util::FloatPi);
     nn::util::VectorStore(&constants->m_SunColor, sunColor);
     constants->m_IndirectIntensity = indirectIntensity;
     constants->m_IndirectSaturation = indirectSaturation;
-    nn::util::VectorStore(&constants->m_Ambient, m_GlobalLightAmbient);
+    StoreVector(&constants->m_Ambient, m_GlobalLightAmbient);
     nn::util::Vector3fType ibl;
     nn::util::VectorMultiply(&ibl, m_GlobalLightSpecAmbient, m_SpecIblExposure);
     nn::util::VectorStore(&constants->m_SpecularIbl, ibl);
@@ -477,11 +566,11 @@ void EnvObj::apply() {
     nn::util::VectorStore(&constants->m_ProbeGridHalfTexel, gridHalfTexel);
 
     // The effect light (lighting of the effects).
-    nn::util::VectorStore(&constants->m_EffectLightDirection, m_EffectLightDirection);
+    StoreVector(&constants->m_EffectLightDirection, m_EffectLightDirection);
     nn::util::Vector3fType effectColor;
     nn::util::VectorMultiply(&effectColor, m_EffectLightColor, nn::util::FloatPi);
     nn::util::VectorStore(&constants->m_EffectLightColor, effectColor);
-    nn::util::VectorStore(&constants->m_EffectLightAmbient, m_EffectLightAmbient);
+    StoreVector(&constants->m_EffectLightAmbient, m_EffectLightAmbient);
 
     {
         f32 width = static_cast<f32>(m_ScreenWidth);
@@ -525,10 +614,11 @@ void EnvObj::apply() {
     constants->m_Reserved1dc = m_Reserved710;
     constants->m_EdgeColorCorrectionNear = m_EdgeColorCorrectionNear;
     constants->m_UsesDistanceEdgeColorCorrection = m_UsesDistanceEdgeColorCorrection ? 1.0f : 0.0f;
+    f32 usesAngle = m_UsesAngleEdgeColorCorrection ? 1.0f : 0.0f;
     nn::util::MatrixStore(&constants->m_CaptureMatrix, captureMatrix);
     nn::util::MatrixStore(&constants->m_CaptureInverseMatrix, captureInverse);
     vst1q_f32(&constants->m_CapturePoint.x, capturePoint._v);
-    constants->m_UsesAngleEdgeColorCorrection = m_UsesAngleEdgeColorCorrection ? 1.0f : 0.0f;
+    constants->m_UsesAngleEdgeColorCorrection = usesAngle;
 
     // Shadow and high-luminance (emission) controls.
     constants->m_DynamicShadowMulBakeShadowRatio = m_DynamicShadowMulBakeShadowRatio;
@@ -537,6 +627,7 @@ void EnvObj::apply() {
     constants->m_HighLuminanceIntensity = m_HighLuminanceIntensity;
     f32 level = m_HighLuminanceIntensity != 0.0f ? m_HighLuminanceBufferLevel / 255.0f : 0.0f;
     constants->m_HighLuminanceLevel = level;
+    FAKE_BARRIER();  // FAKE (docs/FAKES.md): keeps jump threading from splitting off the 0 case
     constants->m_HighLuminanceInvRange = level >= 1.0f ? 1.0f : 1.0f / (1.0f - level);
     constants->m_HighLuminanceInvLevel = level != 0.0f ? 1.0f / level : 1.0f;
     constants->m_DynamicShadowForDiffIbl = m_DynamicShadowForDiffIbl;
@@ -716,21 +807,21 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
     {
         char name[0x40];
         snprintf(name, sizeof(name), "%s", m_IblNames[0].c_str());
-        ExchangeText(archive, "ibl", name, [&] {
+        ExchangeText(archive, "ibl", name, [&](bool) {
             setIblTexture(name, 0);
         });
     }
     {
         char name[0x40];
         snprintf(name, sizeof(name), "%s", m_IblNames[1].c_str());
-        ExchangeText(archive, "ibl_diffuse", name, [&] {
+        ExchangeText(archive, "ibl_diffuse", name, [&](bool) {
             setIblTexture(name, 1);
         });
     }
     {
         char name[0x40];
         snprintf(name, sizeof(name), "%s", m_IblNames[2].c_str());
-        ExchangeText(archive, "ibl_metal", name, [&] {
+        ExchangeText(archive, "ibl_metal", name, [&](bool) {
             setIblTexture(name, 2);
         });
     }
@@ -750,8 +841,8 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
     {
         char name[0x40];
         snprintf(name, sizeof(name), "%s", m_LightCookie.getName());
-        ExchangeText(archive, "cookie0", name, [&] {
-            setLightCookie(name);
+        ExchangeText(archive, "cookie0", name, [&](bool fromProperty) {
+            setLightCookie(name, fromProperty);
         });
     }
     archive.popPrefix();

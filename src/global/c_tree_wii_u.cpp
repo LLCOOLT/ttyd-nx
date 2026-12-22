@@ -409,13 +409,15 @@ struct FaceBounds {
     math::Vec3 m_Max;
 };
 
-// Grows the box `min`-`max` to hold `pos`.
-static inline void ExtendBounds(math::Vec3* min, math::Vec3* max, const math::Vec3& pos) {
+// Lowers the corner `min` / raises the corner `max` of a box to hold `pos`.
+static inline void ExtendMin(math::Vec3* min, const math::Vec3& pos) {
     min->set_x((min->get_x() > pos.get_x() ? pos : *min).get_x());
-    max->set_x((max->get_x() < pos.get_x() ? pos : *max).get_x());
     min->set_y((min->get_y() > pos.get_y() ? pos : *min).get_y());
-    max->set_y((max->get_y() < pos.get_y() ? pos : *max).get_y());
     min->set_z((min->get_z() > pos.get_z() ? pos : *min).get_z());
+}
+static inline void ExtendMax(math::Vec3* max, const math::Vec3& pos) {
+    max->set_x((max->get_x() < pos.get_x() ? pos : *max).get_x());
+    max->set_y((max->get_y() < pos.get_y() ? pos : *max).get_y());
     max->set_z((max->get_z() < pos.get_z() ? pos : *max).get_z());
 }
 
@@ -430,6 +432,17 @@ struct FileWord {
             (static_cast<u32>(m_Bytes[3]) << 24) | (static_cast<u32>(m_Bytes[2]) << 16), "fake");
         return __builtin_annotation(hi | (static_cast<u32>(m_Bytes[1]) << 8), "fake") | static_cast<u32>(m_Bytes[0]);
     }
+
+    // FAKE: (docs/FAKES.md) the same value with the partial results hidden (the masks change nothing): it lengthens the
+    // live range of byte 3 by two instructions, so that it is spilled before byte 2, as in main.
+    u32 GetVersion() const {
+        u32 value = static_cast<u32>(m_Bytes[2]) << 16;
+        FAKE_VALUE(value);
+        value = (value & 0xffffff) | (static_cast<u32>(m_Bytes[3]) << 24);
+        FAKE_VALUE(value);
+        value = (value & 0xffff00ff) | (static_cast<u32>(m_Bytes[1]) << 8);
+        return value | m_Bytes[0];
+    }
 };
 
 // Reads `count` values into `values`.
@@ -438,6 +451,16 @@ static inline void ReadArray(CCollisionReader& reader, T* values, u64 count) {
     for (u64 i = 0; i < count; i++) {
         reader.Read(&values[i]);
     }
+}
+
+// ReadArray for a count that is not 0.
+template <typename T>
+static inline void ReadItems(CCollisionReader& reader, T* values, u64 count) {
+    u64 i = 0;
+    do {
+        reader.Read(&values[i]);
+        i++;
+    } while (i != count);
 }
 
 // Memory for `count` values of type T.
@@ -454,16 +477,37 @@ static inline void FindFaceParts(u16* words, u32 faceCount, const u32* starts, u
     }
     u32 part = 0;
     for (u32 face = 0; face < faceCount; face++) {
-        while (part < parts - 1 && starts[part + 1] <= face) {
-            part++;
+        u32 last = parts - 1;
+        for (u32 next = part; next < parts - 1; next++) {
+            if (starts[next + 1] > face) {
+                last = next;
+                break;
+            }
         }
+        part = last;
         words[face] = part;
     }
 }
 
+// Main has the next three only inlined into HitSegmentMeshes, at the link (its operand order shows it).
+bool CCollisionScene::IsFaceNear(u32 face, const math::Vec3& min, const math::Vec3& max) const {
+    const FaceBox& box = m_FaceBoxes[face];
+    if (box.m_Min.get_x() > max.get_x() || min.get_x() > box.m_Max.get_x() || box.m_Min.get_z() > max.get_z() ||
+        min.get_z() > box.m_Max.get_z()) {
+        return false;
+    }
+    return true;
+}
+
+f32 CCollisionScene::GetFaceBottom(u32 part, u32 face) const {
+    return m_PartOffsetY[part] + reinterpret_cast<const nn::util::Float3&>(m_FaceBoxes[face].m_Min).y;
+}
+
+f32 CCollisionScene::GetFaceTop(u32 part, u32 face) const {
+    return m_PartOffsetY[part] + m_FaceBoxes[face].m_Max.get_y();
+}
+
 // 0x710021cbe4
-// TODO: not byte-identical (3640 bytes of 3692): main spills the high byte of the part count and keeps the version's
-// third byte in a register (ours the other way round), and clears the w lane of the bounds' minimum once more.
 void CCollisionSceneWiiU::Load(const void* data) {
     if (m_Parts.m_NameOffsets != nullptr) {
         return;
@@ -507,9 +551,17 @@ void CCollisionSceneWiiU::Load(const void* data) {
     }
 
     // Version 0x10002 keeps the attributes as u64; the others as u32.
-    u32 kind = version.Get();
+    u32 kind = version.GetVersion();
+    u64 total;
     if (kind == 0x10002) {
-        ReadArray(reader, m_Parts.m_Attributes, partCount.Get());
+        u64* masks = m_Parts.m_Attributes;
+        u64 words = partCount.Get();
+        // FAKE: (docs/FAKES.md) main tests the low word and leaves for the names at once (no parts, nothing to read).
+        FAKE_VALUE(words);
+        if (static_cast<u32>(words) == 0) {
+            goto noParts;
+        }
+        ReadItems(reader, masks, words);
     } else {
         count = partCount.Get();
         u32* attributes = AllocArray<u32>(count);
@@ -525,14 +577,12 @@ void CCollisionSceneWiiU::Load(const void* data) {
     // FAKE: (docs/FAKES.md) the version test below is made again after the attributes, as in main (jump threading joins
     // the two otherwise).
     FAKE_VALUE(kind);
-    u64 total;
     if (kind != 0x10001) {
         if (kind == 0x10002) {
-            total = partCount.Get();
-            ReadArray(reader, m_Parts.m_Flags, total);
+            count = partCount.Get();
+            ReadArray(reader, m_Parts.m_Flags, count);
+            total = count;
         } else {
-            // FAKE: (docs/FAKES.md) keeps the count's or-tree in each arm (the compiler hoists the common start).
-            FAKE_BARRIER();
             count = partCount.Get();
             total = 0;
             if (count != 0) {
@@ -541,17 +591,23 @@ void CCollisionSceneWiiU::Load(const void* data) {
             }
         }
     } else {
-        total = partCount.Get();
-        u32* flags = AllocArray<u32>(total);
-        ReadArray(reader, flags, total);
-        for (u64 i = 0; i < total; i++) {
+        count = partCount.Get();
+        u32* flags = AllocArray<u32>(count);
+        ReadArray(reader, flags, count);
+        for (u32 i = 0; i < count; i++) {
             m_Parts.m_Flags[i] = flags[i];
         }
         delete[] flags;
+        // FAKE: (docs/FAKES.md) keeps one copy of the release (jump threading makes a second for no parts).
+        FAKE_BARRIER();
+        total = count;
     }
-    ReadArray(reader, m_Parts.m_Disabled, total);
-    ReadArray(reader, m_Parts.m_Groups, total);
+    if (count != 0) {
+        ReadItems(reader, m_Parts.m_Disabled, total);
+        ReadItems(reader, m_Parts.m_Groups, total);
+    }
 
+noParts:
     // The pool of the parts' names.
     reader.Read(&m_Parts.m_NamePoolSize);
     u32 poolSize = m_Parts.m_NamePoolSize;
@@ -572,8 +628,7 @@ void CCollisionSceneWiiU::Load(const void* data) {
 
     // The scene's mesh, then the model's: a header of 0x24 bytes with the mesh count at 8.
     m_Mesh.Load(&reader);
-    count = partCount.Get();
-    m_Parts.m_FaceStarts[count] = m_Mesh.m_FaceCount;
+    m_Parts.m_FaceStarts[count = partCount.Get()] = m_Mesh.m_FaceCount;
     reader.Skip(8);
     u32 meshCount;
     reader.Read(&meshCount);
@@ -608,17 +663,22 @@ void CCollisionSceneWiiU::Load(const void* data) {
         memset(bounds, 0, faceCount * sizeof(FaceBounds));
         const CMeshT::Face* faces = m_Mesh.m_Faces;
         const CMeshT::Vertex* vertices = m_Mesh.m_Vertices;
-        for (u32 face = 0; face != faceCount; face++) {
+        for (u64 face = 0; face != faceCount; face++) {
             const CMeshT::Face& source = faces[face];
             const math::Vec3& a = *reinterpret_cast<const math::Vec3*>(vertices[source.m_Indices[0]].m_Pos);
             const math::Vec3& b = *reinterpret_cast<const math::Vec3*>(vertices[source.m_Indices[1]].m_Pos);
             const math::Vec3& c = *reinterpret_cast<const math::Vec3*>(vertices[source.m_Indices[2]].m_Pos);
-            math::Vec3 max = a;
-            max.set_z(a.get_z());
-            math::Vec3 min(max);
-            ExtendBounds(&min, &max, b);
-            ExtendBounds(&min, &max, c);
+            math::Vec3 min;
+            math::Vec3 max;
+            min = a;
+            max = a;
+            ExtendMin(&min, b);
+            ExtendMin(&min, c);
+            ExtendMax(&max, b);
+            ExtendMax(&max, c);
             bounds[face].m_Min = min;
+            // FAKE: (docs/FAKES.md) main clears the w lane of the minimum once more.
+            bounds[face].m_Min = bounds[face].m_Min;
             bounds[face].m_Max = max;
         }
         m_FaceWork = reinterpret_cast<u8*>(bounds);

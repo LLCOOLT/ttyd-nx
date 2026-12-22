@@ -16,12 +16,17 @@
 namespace wld {
 namespace btl {
 
+// Whether the chr is in the scene and ready (not removed).
+static inline bool IsLive(const chr::Chr& obj) {
+    return obj.m_ExistState != chr::EXIST_STATE_REMOVED && obj.m_StateReady;
+}
+
 // FAKE: the home is a guess: any unit but work.cpp, whose StageWork::init inlines it at the link
 // only (docs/FAKES.md).
 mobj::Mobj* FindStageMobj(const char* name) {
     for (chr::Chr& chr : g_BattleWork->m_MobjManager->m_ChrList) {
         mobj::Mobj* found = chr::DynamicCast<mobj::Mobj>(&chr);
-        if (found->m_ExistState != chr::EXIST_STATE_REMOVED && found->m_StateReady && std::strcmp(found->m_Name, name) == 0) {
+        if (IsLive(*found) && std::strcmp(found->m_Name, name) == 0) {
             return found;
         }
     }

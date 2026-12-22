@@ -4,60 +4,61 @@
 // status per pair of states: the even state counts down and runs the units' "status_recovery"
 // events, the odd state after it waits for the events (and the end of the battle), then goes on.
 // After the statuses come the badges' recoveries, the regeneration, the disabled commands and the
-// audience; then the phase sequence (seqPhase) runs the turn.
+// audience; then the phase sequence (seqPhase) runs the turn. The levels below it are here too: the phase's moves
+// (seqMove) and one unit's act (seqAct).
 
 #include <cstring>
 #include <random>
+#include <string>
 
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/string.h"
+#include "fake.h"
+#include "gfx/charge_component.h"
 #include "gfx/scene_obj.h"
 #include "math/random.h"
 #include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
+#include "snd/snd.h"
+#include "ui/hud/message_window.h"
+#include "ui/hud/monosiri.h"
 #include "version.h"
+// SyncBones complete: with it opaque, the link maps BattleWork to a second IR type for the imported functions.
+#include "wld/chr/sync_bones.h"
+#include "wld/btl/ac.h"
 #include "wld/btl/audience.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/break_slot.h"
+#include "wld/btl/camera.h"
 #include "wld/btl/command.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/btl/event.h"
 #include "wld/btl/seq/constants.h"
+#include "wld/btl/seq_command.h"
 #include "wld/btl/stage.h"
 #include "wld/btl/status_effect.h"
+#include "wld/btl/target.h"
 #include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/parts.h"
 #include "wld/btl/unit/unit_fix_data.h"
+#include "wld/btl/work.h"
+#include "wld/fld/data/item_data.h"
+#include "wld/fld/item/data.h"
 
 namespace wld {
 namespace btl {
 
 using unit::BTLUNIT;
 
-// The unit with index `id`, or null (src/wld/btl/work.cpp).
-BTLUNIT* BattleGetUnitPtr(BattleWork* work, s32 id);
-// The state of sequence `type` of the battle, and its setter (src/wld/btl/work.cpp).
-s32 BattleGetSeq(BattleWork* work, s32 type);
-void BattleSetSeq(BattleWork* work, s32 type, s32 seq);
 namespace ui {
 // Copies `text` into announcement `work` (src/wld/btl/ui/ui_layer.cpp).
 void SetAnnounceText(Manager::Work& work, const char* text);
 }  // namespace ui
-
-// The battle's sequences (the `type` of BattleGetSeq and BattleSetSeq).
-enum {
-    SEQ_STAGE = 0,
-    SEQ_INIT = 1,
-    SEQ_FIRST_ACT = 2,
-    SEQ_TURN = 3,
-    SEQ_PHASE = 4,
-    SEQ_MOVE = 5,
-    SEQ_ACT = 6,
-    SEQ_END = 7,
-};
 
 // The states of the turn (BattleWork::m_SeqTurn).
 const s32 SEQ_TURN_STATE_BASE = 0x3000000;
@@ -1122,6 +1123,1023 @@ void CommandWork::seqTurn() {
             return;
         }
     next:;
+    }
+}
+
+// Makes `context` the attack event of `unit`, when it could be started.
+// FAKE: always_inline (docs/FAKES.md): the calls in CommandWork::seqAct are all inlined in main.
+static inline __attribute__((always_inline)) bool KeepAttackEvent(BTLUNIT* unit, const as::ContextHandle& context) {
+    if (context.get() == nullptr) {
+        return false;
+    }
+    context->m_BattleUnitId = unit->m_Id;
+    unit->m_AttackEventContext = context;
+    return true;
+}
+
+// Stops the event of `handle`, passed on as a copy.
+// FAKE (docs/FAKES.md): the handle passed by value gets a stack slot of its own at each call, and the assignment
+// builds the copy from the live context, as main's copy does.
+static inline void KillEventCopy(as::ContextHandle event, const as::ContextHandle& handle) {
+    event = handle;
+    unit::KillEvent(event);
+}
+
+// The turns left of the status `status` of `unit`.
+static inline s32 StatusTurn(BTLUNIT* unit, s32 status) {
+    s32 turn, power;
+    unit->getStatus(status, &turn, &power);
+    return turn;
+}
+
+// Clears the action command's guard record (as the GuardOn and GuardOff natives do).
+static inline void ResetGuardInput(ACWork* ac) {
+    ac->m_ResultACDefence = 0;
+    ac->m_GuardInputCount = 0;
+    ac->m_GuardInputTime = 0;
+    memset(&ac->m_GuardInput, 0, sizeof(ac->m_GuardInput));
+}
+
+// How many monsters are still in the battle: alive and taking part.
+static inline s32 CountLiveMonsters() {
+    s32 num = 0;
+    for (s32 i = 0; i < UNIT_MAX; i++) {
+        BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);
+        if (unit == nullptr || unit->m_Belong != unit::BTL_BELONG_MONSTER) {
+            continue;
+        }
+        s32 turn, power;
+        unit->getStatus(STATUS_DEAD, &turn, &power);
+        if (turn == 0 && unit->m_Hp > 0 &&
+            !(unit->m_Attribute & (unit::UNITATTR_Noncombatant | unit::UNITATTR_Corpse))) {
+            num++;
+        }
+    }
+    return num;
+}
+
+// Whether a status keeps the unit from taking commands: asleep, stunned, frozen or down.
+// FAKE: always_inline (docs/FAKES.md): both calls in CommandWork::seqAct are inlined in main.
+static inline __attribute__((always_inline)) bool IsStatusStopped(BTLUNIT* unit) {
+    s32 turn, power;
+    unit->getStatus(STATUS_SLEEP, &turn, &power);
+    if (turn != 0) {
+        return true;
+    }
+    unit->getStatus(STATUS_STAN, &turn, &power);
+    if (turn != 0) {
+        return true;
+    }
+    unit->getStatus(STATUS_FREEZE, &turn, &power);
+    if (turn != 0) {
+        return true;
+    }
+    unit->getStatus(STATUS_DEAD, &turn, &power);
+    return turn != 0;
+}
+
+// FAKE: noinline (docs/FAKES.md): main keeps the comparison out of line.
+// 0x71006c59c0
+__attribute__((noinline)) static bool IsVivian(const std::string& kind) {
+    return kind == "UNITKIND_PARTY_VIVIAN";
+}
+
+// 0x71006c3f5c
+inline bool CommandWork::isPhaseEnd(bool kindOneOnly) {
+    s32 i = 0;
+    if (kindOneOnly) {
+        for (; i < UNIT_MAX; i++) {
+            BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_UnitOrder[i]);
+            if (unit == nullptr || unit->m_KindId != 1) {
+                continue;
+            }
+            s32 turn, power;
+            unit->getStatus(STATUS_DEAD, &turn, &power);
+            if (turn != 0 || unit->m_MultiItemState == UNIT_MOVE_STATE_DONE || unit->m_MoveCount <= 0) {
+                continue;
+            }
+            break;
+        }
+    } else {
+        for (; i < UNIT_MAX; i++) {
+            BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_UnitOrder[i]);
+            if (unit == nullptr) {
+                continue;
+            }
+            s32 turn, power;
+            unit->getStatus(STATUS_DEAD, &turn, &power);
+            if (turn != 0 || unit->m_MultiItemState == UNIT_MOVE_STATE_DONE || unit->m_MoveCount <= 0) {
+                continue;
+            }
+            break;
+        }
+    }
+    return i >= UNIT_MAX;
+}
+
+// 0x71006c3290
+void CommandWork::seqPhase() {
+    BattleWork* wp = g_BattleWork;
+    switch (wp->m_Phase) {
+    case seq::BTLSEQ_PHASE_INIT:
+        wp->m_Phase = seq::BTLSEQ_PHASE_MAPOBJ_PLAYER_BEFORE;
+        wp->m_SeqMove = BTLSEQ_MOVE_START;
+        break;
+    // Each phase runs its moves (a call of its own per case).
+    case seq::BTLSEQ_PHASE_MAPOBJ_PLAYER_BEFORE:
+        seqMove();
+        break;
+    case seq::BTLSEQ_PHASE_PLAYER:
+        seqMove();
+        break;
+    case seq::BTLSEQ_PHASE_MAPOBJ_MONSTER_BEFORE:
+        seqMove();
+        break;
+    case seq::BTLSEQ_PHASE_MONSTER:
+        seqMove();
+        break;
+    case seq::BTLSEQ_PHASE_MAPOBJ:
+        seqMove();
+        break;
+    case seq::BTLSEQ_PHASE_END:
+        wp->m_SeqTurn++;
+        wp->m_Phase = seq::BTLSEQ_PHASE_INIT;
+        break;
+    }
+}
+
+// 0x71006c32fc
+void CommandWork::seqMove() {
+    for (;;) {
+        switch (BattleGetSeq(g_BattleWork, SEQ_MOVE)) {
+        case 0x5000000:
+            g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_REACTION_POSE_START;
+            if (BattleGetSeq(g_BattleWork, SEQ_PHASE) == seq::BTLSEQ_PHASE_MAPOBJ_MONSTER_BEFORE) {
+                ::ui::hud::StatusHpDefault();
+                AudienceSound* sound = g_BattleWork->m_Audience->m_Sound;
+                sound->m_Noize = false;
+                sound->m_NoizeCount = 0;
+                if (sound->m_NoizeVoice.isValid()) {
+                    snd::se::SetVolumeEx(sound->m_NoizeVoice, 0.0f, static_cast<f32>(g_AudienceNoizeFadeTime));
+                }
+                StopCrisisVoices();
+            }
+            phaseFirstProcess();
+            BattleSetSeq(g_BattleWork, SEQ_MOVE, BattleGetSeq(g_BattleWork, SEQ_MOVE) + 1);
+            continue;
+        case 0x5000001:
+            BattleSetSeq(g_BattleWork, SEQ_MOVE, 0x5000002);
+            continue;
+        case 0x5000002: {
+            pouch::PouchData* pouch = pouch::g_PouchData;
+            BTLUNIT* mario = BattleGetMarioPtr(g_BattleWork);
+            if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
+                BattleSetSeq(g_BattleWork, SEQ_MOVE, 0x5000004);
+                continue;
+            }
+            if (g_BattleWork->m_BattleFlags & BATTLEFLAG_TURN_RESET) {
+                BattleSetSeq(g_BattleWork, SEQ_MOVE, 0x5000004);
+                continue;
+            }
+            if (pouch->majinaiUsed != MAJINAI_DEFENCE_UP) {
+                BattleSetSeq(g_BattleWork, SEQ_MOVE, 0x5000004);
+                continue;
+            }
+            if (BattleGetSeq(g_BattleWork, SEQ_PHASE) != seq::BTLSEQ_PHASE_MONSTER) {
+                BattleSetSeq(g_BattleWork, SEQ_MOVE, 0x5000004);
+                continue;
+            }
+            as::ContextHandle context =
+                unit::RunUnitEvent(mario->m_ScriptRes, mario->m_UnitData->m_ScriptName, mario->m_Id, "MajinaiDefenceUp",
+                                   "marioAttackEvent_MajinaiDefenceUp", 0);
+            context->m_BattleUnitId = mario->m_Id;
+            mario->m_AttackEventContext = context;
+            BattleSetSeq(g_BattleWork, SEQ_MOVE, BattleGetSeq(g_BattleWork, SEQ_MOVE) + 1);
+            continue;
+        }
+        case 0x5000003:
+        case 0x5000005:
+            if (!waitAllActiveEvtEnd(false)) {
+                return;
+            }
+            BattleSetSeq(g_BattleWork, SEQ_MOVE, BattleGetSeq(g_BattleWork, SEQ_MOVE) + 1);
+            continue;
+        case 0x5000004:
+            for (s32 i = 0; i < UNIT_MAX; i++) {
+                BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);
+                if (unit != nullptr && unit->m_UnisonPhaseEvent.m_Func.getInt() != 0) {
+                    unit->startPhaseEvent(true);
+                }
+            }
+            BattleSetSeq(g_BattleWork, SEQ_MOVE, BattleGetSeq(g_BattleWork, SEQ_MOVE) + 1);
+            continue;
+        case 0x5000006: {
+            s32 i;
+            for (i = 0; i < UNIT_MAX; i++) {
+                BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_PhaseMoveTable[i].m_UnitId);
+                if (unit != nullptr && unit->m_PhaseEvent.m_Func.getInt() != 0) {
+                    unit->startPhaseEvent(false);
+                    g_BattleWork->m_PhaseMoveTable[i].m_UnitId = -1;
+                    break;
+                }
+            }
+            if (i < UNIT_MAX) {
+                BattleSetSeq(g_BattleWork, SEQ_MOVE, BattleGetSeq(g_BattleWork, SEQ_MOVE) + 1);
+                continue;
+            }
+            BattleSetSeq(g_BattleWork, SEQ_MOVE, BTLSEQ_MOVE_PHASE_END_CHECK);
+            continue;
+        }
+        case 0x5000007:
+            if (!waitAllActiveEvtEnd(false)) {
+                return;
+            }
+            if (checkConcluded(false)) {
+                BattleSetSeq(g_BattleWork, SEQ_STAGE, BATTLE_STAGE_END);
+                BattleSetSeq(g_BattleWork, SEQ_END, BTLSEQ_END_START);
+                return;
+            }
+            BattleSetSeq(g_BattleWork, SEQ_MOVE, 0x5000006);
+            continue;
+        case BTLSEQ_MOVE_SELECT_UNIT: {
+            AudienceApInfoReport& report = g_BattleWork->m_Audience->m_ApInfoReport;
+            report.m_Weapon = nullptr;
+            report.m_AcSuccessRate = 0.0f;
+            report.m_AcrobatRate = 0.0f;
+            report.m_AcSuccessBonus = 0.0f;
+            report.m_AcrobatBonus = 0.0f;
+            report.m_AcSuccessWork = 0;
+            report.m_BingoRate = 0;
+            report.m_Count = 0;
+            for (s32 i = 0; i < UNIT_MAX; i++) {
+                BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);
+                if (unit != nullptr) {
+                    unit->m_Token &= UNITTOKEN_KEEP_MASK;
+                    unit->m_AttackHitCount = 0;
+                    unit->m_LastAttackHitCount = 0;
+                    unit->m_HpDamageCount = 0;
+                    unit->m_TotalHpDamage = 0;
+                    unit->m_TotalFpDamage = 0;
+                    unit->m_TotalFpRealDamage = 0;
+                    unit->m_HpDamage = 0;
+                    unit->m_FpDamage = 0;
+                    unit->m_FpRealDamage = 0;
+                }
+            }
+            // The first unit in the order that can still act; a unit that changed its
+            // position (state 1) only loses that state.
+            s32 id = -1;
+            for (s32 i = 0; i < UNIT_MAX; i++) {
+                id = g_BattleWork->m_UnitOrder[i];
+                if (id == -1) {
+                    continue;
+                }
+                BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, id);
+                if (unit == nullptr || unit->m_MoveCount <= 0) {
+                    continue;
+                }
+                s32 state = unit->m_MultiItemState;
+                if (state == UNIT_MOVE_STATE_DONE) {
+                    continue;
+                }
+                s32 turn, power;
+                unit->getStatus(STATUS_DEAD, &turn, &power);
+                if (turn == 0 || (unit->m_Attribute & unit::UNITATTR_Undead)) {
+                    if (state != UNIT_MOVE_STATE_POSITION_CHANGE) {
+                        break;
+                    }
+                    unit->m_MultiItemState = UNIT_MOVE_STATE_NORMAL;
+                }
+            }
+            g_BattleWork->m_AttackUnitId = id;
+            BattleGetUnitPtr(g_BattleWork, id)->m_Token |= unit::UNITTOKEN_ACT;
+            for (s32 i = 0; i < UNIT_MAX; i++) {
+                s32 order = g_BattleWork->m_UnitOrder[i];
+                if (order == -1) {
+                    continue;
+                }
+                BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, order);
+                if (unit != nullptr && unit->m_MultiItemState == UNIT_MOVE_STATE_POSITION_CHANGE) {
+                    unit->m_MultiItemState = UNIT_MOVE_STATE_NORMAL;
+                }
+            }
+            if (BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId)->m_KindId == unit::KIND_ID_MARIO) {
+                // Without a jump (hammer) badge or better boots (hammer), the jump (hammer)
+                // command needs no list; with the badge switch, when it offers one weapon.
+                pouch::PouchData* pouch = pouch::g_PouchData;
+                std::string badge;
+                g_BattleWork->m_BattleFlags |= BATTLEFLAG_COMMAND_SHORTCUT_JUMP | BATTLEFLAG_COMMAND_SHORTCUT_HAMMER;
+                if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
+                    if (makeSelectWeaponTable(seq::ACTCLASS_JUMP) > 1) {
+                        g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_COMMAND_SHORTCUT_JUMP;
+                    }
+                } else {
+                    for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+                        badge = pouch->equipBadges[i];
+                        const fld::item::ItemData* item = fld::data::GetItemData(badge.c_str());
+                        if (item->kind == fld::item::ITEM_KIND_BADGE_JUMP) {
+                            g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_COMMAND_SHORTCUT_JUMP;
+                            break;
+                        }
+                    }
+                    if (pouch->bootsLv > 1) {
+                        g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_COMMAND_SHORTCUT_JUMP;
+                    }
+                }
+                if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
+                    if (makeSelectWeaponTable(seq::ACTCLASS_HAMMER) > 1) {
+                        g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_COMMAND_SHORTCUT_HAMMER;
+                    }
+                } else {
+                    if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_HAMMER)) {
+                        for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+                            badge = pouch->equipBadges[i];
+                            const fld::item::ItemData* item = fld::data::GetItemData(badge.c_str());
+                            if (item->kind == fld::item::ITEM_KIND_BADGE_HAMMER) {
+                                g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_COMMAND_SHORTCUT_HAMMER;
+                                break;
+                            }
+                        }
+                        if (pouch->hammerLv > 1) {
+                            g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_COMMAND_SHORTCUT_HAMMER;
+                        }
+                    }
+                }
+            }
+            BattleSetSeq(g_BattleWork, SEQ_MOVE, BattleGetSeq(g_BattleWork, SEQ_MOVE) + 1);
+            BattleSetSeq(g_BattleWork, SEQ_ACT, BTLSEQ_ACT_START);
+            return;
+        }
+        case BTLSEQ_MOVE_ACT:
+            seqAct();
+            return;
+        case BTLSEQ_MOVE_PHASE_END_CHECK: {
+            if (checkConcluded(false)) {
+                BattleSetSeq(g_BattleWork, SEQ_STAGE, BATTLE_STAGE_END);
+                BattleSetSeq(g_BattleWork, SEQ_END, BTLSEQ_END_START);
+                return;
+            }
+            for (s32 i = 0; i < UNIT_MAX; i++) {
+                BTLUNIT* unit = g_BattleWork->m_Units[i];
+                if (unit != nullptr) {
+                    unit->m_TotalHpDamage = 0;
+                    unit->m_Token &= ~unit::UNITTOKEN_ACT;
+                }
+            }
+            g_BattleWork->m_StatusChangeMsgMask = 0;
+            bool end = isPhaseEnd(false);
+            if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_TURN_RESET) || end) {
+                g_BattleWork->m_Audience->changePhase(BattleGetSeq(g_BattleWork, SEQ_PHASE));
+                BattleSetSeq(g_BattleWork, SEQ_MOVE, BattleGetSeq(g_BattleWork, SEQ_MOVE) + 1);
+                continue;
+            }
+            BattleSetSeq(g_BattleWork, SEQ_MOVE, BTLSEQ_MOVE_SELECT_UNIT);
+            continue;
+        }
+        case 0x500000b: {
+            if (g_BattleWork->m_Audience->checkReactionPerPhase()) {
+                return;
+            }
+            if (!waitAllActiveEvtEnd(false)) {
+                return;
+            }
+            RunPuniEscapeEvent(g_BattleWork->m_Audience);
+            BattleSetSeq(g_BattleWork, SEQ_MOVE, BattleGetSeq(g_BattleWork, SEQ_MOVE) + 1);
+            continue;
+        }
+        case 0x500000c: {
+            AudienceWork* audience = g_BattleWork->m_Audience;
+            if (unit::IsEventRunning(audience->m_Event)) {
+                return;
+            }
+            audience->m_Event = as::ContextHandle();
+            BattleStatusChangeMsgAdjust();
+            if (BattleStatusChangeMsgMain()) {
+                return;
+            }
+            if (CountElementAPStars(*ui::DynamicCast<ui::UIElementAP>(g_BattleWork->m_UIManager->m_UIs[ui::UI_INDEX_ELEMENT_AP].get())) != 0) {
+                return;
+            }
+            BattleSetSeq(g_BattleWork, SEQ_MOVE, BattleGetSeq(g_BattleWork, SEQ_MOVE) + 1);
+            return;
+        }
+        case 0x500000d:
+            if (CountElementAPStars(*ui::DynamicCast<ui::UIElementAP>(g_BattleWork->m_UIManager->m_UIs[ui::UI_INDEX_ELEMENT_AP].get())) == 0) {
+                BattleSetSeq(g_BattleWork, SEQ_PHASE, BattleGetSeq(g_BattleWork, SEQ_PHASE) + 1);
+                BattleSetSeq(g_BattleWork, SEQ_MOVE, BTLSEQ_MOVE_START);
+            }
+            return;
+        case 0x500000e:
+            BattleSetSeq(g_BattleWork, SEQ_MOVE, 0x500000f);
+            // fall through
+        case 0x500000f:
+            if (CountElementAPStars(*ui::DynamicCast<ui::UIElementAP>(g_BattleWork->m_UIManager->m_UIs[ui::UI_INDEX_ELEMENT_AP].get())) == 0) {
+                BattleSetSeq(g_BattleWork, SEQ_PHASE, BattleGetSeq(g_BattleWork, SEQ_PHASE) + 1);
+                BattleSetSeq(g_BattleWork, SEQ_MOVE, BTLSEQ_MOVE_START);
+            }
+            return;
+        default:
+            return;
+        }
+    }
+}
+
+// 0x71006c418c
+void CommandWork::seqAct() {
+    // The countdown of the battle ran out.
+    if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_NO_TIME_UP) &&
+        (pouch::g_PouchData->countDown.flags & (pouch::COUNTDOWN_RUNNING | pouch::COUNTDOWN_ENDED)) ==
+            (pouch::COUNTDOWN_RUNNING | pouch::COUNTDOWN_ENDED)) {
+        BattleSetSeq(g_BattleWork, SEQ_STAGE, BATTLE_STAGE_END);
+        BattleSetSeq(g_BattleWork, SEQ_END, BTLSEQ_END_TIME_UP);
+        return;
+    }
+    switch (BattleGetSeq(g_BattleWork, SEQ_ACT)) {
+    case BTLSEQ_ACT_START: {
+        if (g_BattleWork->m_UIManager->m_EntryStep != -1) {
+            return;
+        }
+        g_BattleWork->m_BattleFlags = (g_BattleWork->m_BattleFlags & ~(BATTLEFLAG_FIGHTING_POSE_END | BATTLEFLAG_REACTION_POSE_START)) |
+                            BATTLEFLAG_FIGHTING_POSE_END;
+        g_BattleWork->m_BattleFlags2 &= ~BATTLEFLAG2_ACT_END;
+        BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
+        g_BattleWork->m_Audience->refreshVoiceLoops();
+        unit->m_SuitoruPoint = 0;
+        unit->m_ActWork = 0;
+        AudienceWork* audience = g_BattleWork->m_Audience;
+        audience->m_BaseFlags &= ~AUDIENCE_BASE_FLAG_ACT_MASK;
+        audience->m_ActReactionNum = 0;
+        g_BattleWork->m_BattleFlags &= ~BATTLE_FLAG_GUARD;
+        ResetGuardInput(g_BattleWork->m_AC);
+        bool stopped = true;
+        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            stopped = IsStatusStopped(unit);
+        } else if (unit->m_KindId == unit::KIND_ID_PARTY) {
+            stopped = IsStatusStopped(unit);
+        }
+        if (stopped) {
+            BattleSetSeq(g_BattleWork, SEQ_ACT, 0x6000003);
+            return;
+        }
+        if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) && unit->m_Position.get_x() < -120.0f) {
+            unit->m_MoveCount = 0;
+            BattleSetSeq(g_BattleWork, SEQ_ACT, 0x600000f);
+            return;
+        }
+        if (unit->m_KindId == unit::KIND_ID_MARIO && (unit->m_Attribute & unit::UNITATTR_Hide)) {
+            BattleSetSeq(g_BattleWork, SEQ_ACT, 0x6000004);
+            return;
+        }
+        if (IsVivian(unit->m_Kind) && (BattleGetMarioPtr(g_BattleWork)->m_Attribute & unit::UNITATTR_Hide)) {
+            BattleSetSeq(g_BattleWork, SEQ_ACT, 0x6000004);
+            return;
+        }
+        if (unit->m_Status.m_OverTurnCount > 0) {
+            BattleSetSeq(g_BattleWork, SEQ_ACT, 0x6000005);
+            return;
+        }
+        startCommandInput();
+        BattleSetSeq(g_BattleWork, SEQ_ACT, 0x6000001);
+        return;
+    }
+    case 0x6000001:
+        // Wait for the camera to settle.
+        {
+            const math::Vec3& speed = g_BattleWork->m_Camera->m_MoveSpeed;
+            f32 x = speed.get_x();
+            f32 y = speed.get_y();
+            f32 z = speed.get_z();
+            if (std::sqrt(x * x + y * y + z * z) > 0.2f) {
+                return;
+            }
+        }
+        BattleSetSeq(g_BattleWork, SEQ_ACT, 0x6000002);
+        // fall through
+    case 0x6000002:
+        if (commandInput()) {
+            g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_COMMAND;
+            BattleSetSeq(g_BattleWork, SEQ_ACT, 0x6000006);
+        }
+        return;
+    case 0x6000003: {
+        // A unit that cannot be commanded: its own act.
+        BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
+        unit->m_AttackEventMode = 1;
+        s32 turn, power;
+        unit->getStatus(STATUS_FREEZE, &turn, &power);
+        if (turn == 0) {
+            unit->getStatus(STATUS_STAN, &turn, &power);
+            if (turn == 0) {
+                unit->getStatus(STATUS_SLEEP, &turn, &power);
+                if (turn == 0 && !(unit->m_StatusFlags & unit::STATUSFLAG_TURN)) {
+                    unit->m_UnitFlags |= unit::UNITFLAG_Act_ItemNoDisp;
+                }
+            }
+        }
+        BattleSetSeq(g_BattleWork, SEQ_ACT, 0x6000008);
+        return;
+    }
+    case 0x6000004: {
+        // Mario in Vivian's veil: the data event 3.
+        BTLUNIT* mario = BattleGetMarioPtr(g_BattleWork);
+        if (mario->m_MoveCount == 0) {
+            mario->m_MoveColorLvTarget = 96.0f;
+        }
+        BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)];
+        unit->m_AttackEvent.m_Func = unit::FindUnitData(unit, 3);
+        unit->m_AttackEventMode = 0x13;
+        BattleSetSeq(g_BattleWork, SEQ_ACT, 0x6000008);
+        return;
+    }
+    case 0x6000005: {
+        BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)];
+        unit->m_AttackEvent.m_Func = unit::FindUnitData(unit, 2);
+        unit->m_AttackEventMode = 3;
+        BattleSetSeq(g_BattleWork, SEQ_ACT, 0x6000008);
+        return;
+    }
+    case 0x6000006: {
+        // An item's weapon with its own sub-script loads it first.
+        BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
+        // The attack event holds the weapon's name until then.
+        if (unit->m_AttackEvent.m_Func.m_Type != unit::UNITWORK_STRING) {
+            BattleSetSeq(g_BattleWork, SEQ_ACT, 0x6000008);
+            return;
+        }
+        data::WEAPON* weapon = data::GetWeapon(unit->m_AttackEvent.m_Func.m_Value.str);
+        if (weapon != nullptr && weapon->m_SubScriptFunc != nullptr) {
+            const char* func = weapon->m_AttackEvent;
+            unit->m_AttackEvent.m_Func.m_Type = unit::UNITWORK_STRING;
+            unit->m_AttackEvent.m_Func.m_Value.str = func;
+            unit::LoadSubScript(weapon->m_SubScript, weapon->m_SubScriptFunc);
+            BattleSetSeq(g_BattleWork, SEQ_ACT, 0x6000007);
+            return;
+        }
+        BattleSetSeq(g_BattleWork, SEQ_ACT, 0x6000008);
+        return;
+    }
+    case 0x6000007:
+        if (unit::g_SubScript.get() != nullptr && !unit::g_SubScript.get()->isLoaded()) {
+            return;
+        }
+        BattleSetSeq(g_BattleWork, SEQ_ACT, 0x6000008);
+        return;
+    case 0x6000008: {
+        BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
+        ui::UIAC* ac = g_BattleWork->m_UIManager->getUI<ui::UIAC>();
+        ac->m_AddAudience = true;
+        ResetGuardInput(g_BattleWork->m_AC);
+        if (unit->m_KindId == 1) {
+            g_BattleWork->m_BattleFlags |= BATTLE_FLAG_GUARD;
+            ResetGuardInput(g_BattleWork->m_AC);
+        }
+        if (!(unit->m_AttackEventMode & 1)) {
+            g_BattleWork->m_StatusWindowSystem = false;
+            g_BattleWork->updateStatusWindow();
+        }
+        if (unit->m_AttackEventMode & 0x10) {
+            if (unit->m_AttackEvent.m_Func.m_Type == unit::UNITWORK_STRING) {
+                as::ContextHandle context =
+                    unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, "attack",
+                                       unit->m_AttackEvent.m_Func.m_Value.str, 0);
+                if (KeepAttackEvent(unit, context)) {
+                    unit->m_AttackCount++;
+                }
+            }
+        } else if (unit->m_AttackEventMode & 2) {
+            if (unit->m_AttackEvent.m_Func.m_Type == unit::UNITWORK_STRING) {
+                as::ContextHandle context =
+                    unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, "attack",
+                                       unit->m_AttackEvent.m_Func.m_Value.str, 0);
+                if (KeepAttackEvent(unit, context)) {
+                    unit->m_AttackCount++;
+                }
+            }
+        } else {
+            // Confused or electrified units may act on their own.
+            f32 confuseRate = data::GetParamData("CONFUSE_ACT_RATE", 0)->m_Value;
+            f32 biribiriRate = data::GetParamData("BIRIBIRI_NOMOVE_RATE", 0)->m_Value;
+            bool stopped = StatusTurn(unit, STATUS_SLEEP) != 0 || StatusTurn(unit, STATUS_STAN) != 0 ||
+                           StatusTurn(unit, STATUS_FREEZE) != 0 ||
+                           (StatusTurn(unit, STATUS_DEAD) != 0 && !(unit->m_Attribute & unit::UNITATTR_Undead));
+            if (!stopped) {
+                if (unit->checkStatus(STATUS_BIRIBIRI) &&
+                    static_cast<s32>(biribiriRate) > std::uniform_int_distribution<s32>(0, 99)(math::g_RandomEngine)) {
+                    as::ContextHandle context =
+                        unit::RunEvent(unit->m_UnitData->m_ScriptName, unit->m_Id, "btldefaultevt_BiribiriMove", 0);
+                    KeepAttackEvent(unit, context);
+                } else {
+                    if (StatusTurn(unit, STATUS_CONFUSION) != 0 &&
+                        static_cast<s32>(confuseRate) > std::uniform_int_distribution<s32>(0, 99)(math::g_RandomEngine)) {
+                        unit->m_Token |= unit::UNITTOKEN_CONFUSE_ACT;
+                        unit::ReleaseSubScript();
+                        if (unit->m_ConfusionEvent.m_Func.m_Type == unit::UNITWORK_STRING) {
+                            as::ContextHandle context =
+                                unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, "attack",
+                                                   unit->m_ConfusionEvent.m_Func.m_Value.str, 0);
+                            if (KeepAttackEvent(unit, context)) {
+                                unit->m_AttackCount++;
+                            }
+                        }
+                    } else if (unit->m_AttackEvent.m_Func.m_Type == unit::UNITWORK_STRING) {
+                        as::ContextHandle context =
+                            unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, "attack",
+                                               unit->m_AttackEvent.m_Func.m_Value.str, 0);
+                        if (KeepAttackEvent(unit, context)) {
+                            unit->m_AttackCount++;
+                        }
+                    }
+                }
+            }
+        }
+        // The attack event runs: the wait event stops.
+        as::Context* attack = unit->m_AttackEventContext.get();
+        if (attack != nullptr && attack->m_State == as::Context::STATE_RUNNING) {
+            as::Context* wait = unit->m_WaitEventContext.get();
+            if (wait != nullptr && wait->m_State == as::Context::STATE_RUNNING) {
+                KillEventCopy(as::ContextHandle(), unit->m_WaitEventContext);
+                unit->m_WaitEventContext = as::ContextHandle();
+            }
+        }
+        m_ActWaitTime = 4.0f;
+        BattleSetSeq(g_BattleWork, SEQ_ACT, BattleGetSeq(g_BattleWork, SEQ_ACT) + 1);
+        return;
+    }
+    case 0x6000009: {
+        if (m_ActWaitTime > 0.0f) {
+            m_ActWaitTime -= pouch::g_PouchData->fieldTimeStep;
+            if (m_ActWaitTime <= 0.0f) {
+                g_BattleWork->m_BattleFlags2 &= ~(BATTLEFLAG2_STATUS_DISP | BATTLEFLAG2_STATUS_WAIT);
+            }
+        }
+        if (m_ActKind == seq::ACTCLASS_MULTI_ITEM_SELECT && isCommandEventEnd()) {
+            // The next item of a Double or Triple Dip.
+            g_BattleWork->m_Audience->m_BaseFlags &= ~AUDIENCE_BASE_FLAG_MULTI_ITEM;
+            BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
+            unit->m_DamageWork = 0;
+            switch (unit->m_MultiItemState) {
+            case 6:
+                unit->m_MultiItemState = 7;
+                break;
+            case 7:
+                unit->m_MultiItemState = 8;
+                break;
+            case 8:
+                unit->m_MultiItemState = 0;
+                break;
+            case 9:
+                unit->m_MultiItemState = 10;
+                break;
+            case 10:
+                unit->m_MultiItemState = 0;
+                break;
+            }
+            setAttackEvent(unit, this);
+            g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_COMMAND;
+            BattleSetSeq(g_BattleWork, SEQ_ACT, 0x6000006);
+            return;
+        }
+        {
+            BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
+            if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_SAC_END) ||
+                (unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY))) {
+                if (!waitAllActiveEvtEndEx(false, true)) {
+                    return;
+                }
+            } else {
+                if (!waitAllActiveEvtEndEx(false, false)) {
+                    return;
+                }
+            }
+        }
+        if (ui::DynamicCast<ui::UIMessage>(g_BattleWork->m_UIManager->m_UIs[ui::UI_INDEX_MESSAGE].get())->isOpen()) {
+            return;
+        }
+        {
+            s32 num = 0;
+            for (s32 i = 0; i < UNIT_MAX; i++) {
+                BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);
+                if (unit == nullptr) {
+                    continue;
+                }
+                s32 turn, power;
+                unit->getStatus(STATUS_DEAD, &turn, &power);
+                if (turn == 0 && unit->m_Hp > 0 &&
+                    !(unit->m_Attribute & (unit::UNITATTR_Noncombatant | unit::UNITATTR_Corpse))) {
+                    num += unit->isDispStatus();
+                }
+            }
+            if (num > 0) {
+                g_BattleWork->m_BattleFlags2 |= BATTLEFLAG2_STATUS_DISP | BATTLEFLAG2_STATUS_WAIT;
+            }
+        }
+        BattleSetSeq(g_BattleWork, SEQ_ACT, BattleGetSeq(g_BattleWork, SEQ_ACT) + 1);
+    }
+        // fall through
+    case 0x600000a:
+        {
+            s32 num = 0;
+            for (s32 i = 0; i < UNIT_MAX; i++) {
+                BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);
+                if (unit == nullptr) {
+                    continue;
+                }
+                s32 turn, power;
+                unit->getStatus(STATUS_DEAD, &turn, &power);
+                if (turn == 0 && unit->m_Hp > 0 &&
+                    !(unit->m_Attribute & (unit::UNITATTR_Noncombatant | unit::UNITATTR_Corpse))) {
+                    num += unit->isDispStatus();
+                }
+            }
+            if (num > 0) {
+                return;
+            }
+        }
+        if (!checkConcluded(false)) {
+            BattleStatusChangeMsgAdjust();
+        }
+        BattleSetSeq(g_BattleWork, SEQ_ACT, BattleGetSeq(g_BattleWork, SEQ_ACT) + 1);
+        return;
+    case 0x600000b: {
+        if (!checkConcluded(false) && BattleStatusChangeMsgMain()) {
+            g_BattleWork->m_BattleFlags2 |= BATTLEFLAG2_STATUS_DISP | BATTLEFLAG2_STATUS_WAIT;
+            return;
+        }
+        g_BattleWork->m_BattleFlags2 |= BATTLEFLAG2_ACT_END;
+        BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
+        if (unit != nullptr) {
+            unit->m_UnitFlags &= ~unit::UNITFLAG_Act_ItemNoDisp;
+            if (unit->m_Token & unit::UNITTOKEN_CHARGE_USED) {
+                // The charge is used up.
+                unit->setStatus(STATUS_CHARGE, 1, -99);
+                unit->m_Token &= ~unit::UNITTOKEN_CHARGE_USED;
+                for (s32 i = 0; i < unit::UNIT_PARTS_MAX; i++) {
+                    unit::UNITPARTS* parts = unit->m_PartsTable[i];
+                    if (parts == nullptr || parts->m_Model.get() == nullptr) {
+                        continue;
+                    }
+                    gfx::models::DefaultObj* obj = parts->m_Model.get()->m_ModelLoads.m_Model->getCurrentObj();
+                    if (obj != nullptr) {
+                        std::map<u16, gfx::ModelComponent*>::iterator it =
+                            obj->m_Components.find(gfx::ChargeComponent::KIND);
+                        if (it != obj->m_Components.end()) {
+                            gfx::ChargeComponent* charge = static_cast<gfx::ChargeComponent*>(it->second);
+                            if (charge != nullptr && charge->m_Enable) {
+                                charge->m_Enable = false;
+                                if (charge->m_Model != nullptr) {
+                                    charge->m_Model->m_DefaultShaderType = static_cast<gfx::ModelShaderType>(0);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            unit->m_DamageWork = 0;
+            switch (unit->m_MultiItemState) {
+            case 0:
+                break;
+            case 3:
+            case 4:
+            case 5:
+                unit->m_MultiItemState = 0;
+                goto next;
+            case 6:
+                unit->m_MultiItemState = 7;
+                goto next;
+            case 7:
+                unit->m_MultiItemState = 8;
+                goto next;
+            case 8:
+            case 10:
+                unit->m_MultiItemState = 0;
+                break;
+            case 9:
+                unit->m_MultiItemState = 10;
+                goto next;
+            default:
+                goto next;
+            }
+            // The act is over: one move less, unless the unit hustles.
+            if (unit->m_StatusFlags & unit::STATUSFLAG_HUSTLE) {
+                unit->m_StatusFlags &= ~unit::STATUSFLAG_HUSTLE;
+            } else if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) || (unit->m_KindId != unit::KIND_ID_MARIO && unit->m_KindId != unit::KIND_ID_PARTY) ||
+                       (g_BattleWork->m_ACMasterMode == 0 || g_BattleWork->m_ACMasterMode == 0x10 || g_BattleWork->m_ACMasterMode == 0x20)) {
+                unit->m_MoveCount--;
+            }
+            if (g_BattleWork->m_BattleFlags & BATTLEFLAG_TURN_RESET) {
+                unit->m_MoveCount = 0;
+            } else if (unit->m_MoveCount > 0) {
+                goto next;
+            }
+            unit->m_MultiItemState = UNIT_MOVE_STATE_DONE;
+            if (unit->m_Token & unit::UNITTOKEN_HASTLE_ACT) {
+                unit->m_Token &= ~unit::UNITTOKEN_HASTLE_ACT;
+            } else {
+                unit->m_SlowWaitTurn = 0;
+            }
+            if (unit->m_Belong == unit::BTL_BELONG_PLAYER && unit->m_MovePhase == seq::BTLSEQ_PHASE_PLAYER) {
+                // The party is done: Mario's color goes grey unless he or the partner is held.
+                if (!isPhaseEnd(false) && !(g_BattleWork->m_BattleFlags & (BATTLEFLAG_BADGE_SWITCH | BATTLEFLAG_TURN_RESET)) &&
+                    !checkConcluded(false)) {
+                    BTLUNIT* mario = BattleGetMarioPtr(g_BattleWork);
+                    BTLUNIT* party;
+                    if (mario == nullptr || mario->canAct() || (party = GetParty()) == nullptr || party->canAct()) {
+                        unit->m_MoveColorLvTarget = 96.0f;
+                    }
+                }
+                if ((isPhaseEnd(false) || (g_BattleWork->m_BattleFlags & BATTLEFLAG_TURN_RESET)) && GetParty() != nullptr) {
+                    ::ui::hud::StatusHpDefault();
+                }
+            }
+        }
+    next:
+        BattleSetSeq(g_BattleWork, SEQ_ACT, BattleGetSeq(g_BattleWork, SEQ_ACT) + 1);
+        return;
+    }
+    case 0x600000c:
+        {
+            BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
+            // The same wait in both arms: main keeps the tests.
+            if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_SAC_END) ||
+                (unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY))) {
+                if (!waitAllActiveEvtEnd(false)) {
+                    return;
+                }
+            } else {
+                if (!waitAllActiveEvtEnd(false)) {
+                    return;
+                }
+            }
+        }
+        {
+            s32 num = 0;
+            for (s32 i = 0; i < UNIT_MAX; i++) {
+                BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);
+                if (unit == nullptr) {
+                    continue;
+                }
+                s32 turn, power;
+                unit->getStatus(STATUS_DEAD, &turn, &power);
+                if (turn == 0 && unit->m_Hp > 0 &&
+                    !(unit->m_Attribute & (unit::UNITATTR_Noncombatant | unit::UNITATTR_Corpse))) {
+                    num += unit->isDispStatus();
+                }
+            }
+            if (num > 0) {
+                g_BattleWork->m_BattleFlags2 |= BATTLEFLAG2_STATUS_DISP | BATTLEFLAG2_STATUS_WAIT;
+            }
+        }
+        BattleSetSeq(g_BattleWork, SEQ_ACT, BattleGetSeq(g_BattleWork, SEQ_ACT) + 1);
+        // fall through
+    case 0x600000d:
+        {
+            s32 num = 0;
+            for (s32 i = 0; i < UNIT_MAX; i++) {
+                BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);
+                if (unit == nullptr) {
+                    continue;
+                }
+                s32 turn, power;
+                unit->getStatus(STATUS_DEAD, &turn, &power);
+                if (turn == 0 && unit->m_Hp > 0 &&
+                    !(unit->m_Attribute & (unit::UNITATTR_Noncombatant | unit::UNITATTR_Corpse))) {
+                    num += unit->isDispStatus();
+                }
+            }
+            if (num > 0) {
+                return;
+            }
+        }
+        if (!checkConcluded(false)) {
+            BattleStatusChangeMsgAdjust();
+        }
+        g_BattleWork->m_BattleFlags2 &= ~BATTLEFLAG2_ACT_END;
+        BattleSetSeq(g_BattleWork, SEQ_ACT, BattleGetSeq(g_BattleWork, SEQ_ACT) + 1);
+        return;
+    case 0x600000e:
+        if (!checkConcluded(false) && BattleStatusChangeMsgMain()) {
+            g_BattleWork->m_BattleFlags2 |= BATTLEFLAG2_STATUS_DISP | BATTLEFLAG2_STATUS_WAIT;
+            return;
+        }
+        BattleSetSeq(g_BattleWork, SEQ_ACT, BattleGetSeq(g_BattleWork, SEQ_ACT) + 1);
+        // fall through
+    case 0x600000f:
+        if (!(g_BattleWork->m_BattleFlags & (BATTLEFLAG_ESCAPE | BATTLEFLAG_INTERRUPT))) {
+            g_BattleWork->m_StatusWindowSystem = true;
+            g_BattleWork->updateStatusWindow();
+        }
+        g_BattleWork->consumeReserveItems();
+        g_BattleWork->m_Audience->perAct();
+        BattleSetSeq(g_BattleWork, SEQ_ACT, BattleGetSeq(g_BattleWork, SEQ_ACT) + 1);
+        // fall through
+    case 0x6000010: {
+        AudienceWork* audience = g_BattleWork->m_Audience;
+        if (unit::IsEventRunning(audience->m_Event)) {
+            return;
+        }
+        audience->m_Event = as::ContextHandle();
+        if (!checkConcluded(false) && BattleBreakSlot_CheckReaction()) {
+            return;
+        }
+        BattleSetSeq(g_BattleWork, SEQ_ACT, BattleGetSeq(g_BattleWork, SEQ_ACT) + 1);
+    }
+        // fall through
+    case 0x6000011:
+        if (!checkConcluded(false) && BattleStatusChangeMsgMain()) {
+            return;
+        }
+        BattleSetSeq(g_BattleWork, SEQ_ACT, BattleGetSeq(g_BattleWork, SEQ_ACT) + 1);
+        // fall through
+    case 0x6000012: {
+        {
+            BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
+            if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_SAC_END) ||
+                (unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY))) {
+                if (!waitAllActiveEvtEnd(false)) {
+                    return;
+                }
+            } else {
+                if (!waitAllActiveEvtEnd(false)) {
+                    return;
+                }
+            }
+        }
+        g_BattleWork->m_BattleFlags &= ~BATTLE_FLAG_GUARD;
+        ResetGuardInput(g_BattleWork->m_AC);
+        // The act-end events of the unit that moved and of the one it attacked last.
+        if (BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId)) {
+            unit->m_ActEndEventContext = as::ContextHandle();
+            if (unit->m_ActEndEvent.m_Func.getInt() != 0) {
+                as::ContextHandle context =
+                    unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, "actEndEvent",
+                                       reinterpret_cast<const char*>(unit->m_ActEndEvent.m_Func.getEventFunc()), 0);
+                if (context.get() != nullptr) {
+                    unit->m_ActEndEventContext = context;
+                    context->m_BattleUnitId = unit->m_Id;
+                    as::Context* wait = unit->m_WaitEventContext.get();
+                    if (wait != nullptr && wait->m_State == as::Context::STATE_RUNNING) {
+                        KillEventCopy(as::ContextHandle(), unit->m_WaitEventContext);
+                    }
+                }
+            }
+        }
+        if (BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_LectureUnitId)) {
+            unit->m_ActEndEventContext = as::ContextHandle();
+            if (unit->m_ActEndEvent.m_Func.getInt() != 0) {
+                as::ContextHandle context =
+                    unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, "actEndEvent",
+                                       reinterpret_cast<const char*>(unit->m_ActEndEvent.m_Func.getEventFunc()), 0);
+                if (context.get() != nullptr) {
+                    unit->m_ActEndEventContext = context;
+                    context->m_BattleUnitId = unit->m_Id;
+                    as::Context* wait = unit->m_WaitEventContext.get();
+                    if (wait != nullptr && wait->m_State == as::Context::STATE_RUNNING) {
+                        KillEventCopy(as::ContextHandle(), unit->m_WaitEventContext);
+                    }
+                }
+            }
+        }
+        BattleSetSeq(g_BattleWork, SEQ_ACT, BattleGetSeq(g_BattleWork, SEQ_ACT) + 1);
+    }
+        // fall through
+    case 0x6000013: {
+        if (BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId)) {
+            if (unit::IsEventBusy(unit->m_ActEndEventContext)) {
+                if (unit::IsRunningEvent(unit->m_ActEndEventContext)) {
+                    return;
+                }
+                unit->m_ActEndEventContext = as::ContextHandle();
+            }
+        }
+        if (BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_LectureUnitId)) {
+            if (unit::IsEventBusy(unit->m_ActEndEventContext)) {
+                if (unit::IsRunningEvent(unit->m_ActEndEventContext)) {
+                    return;
+                }
+                unit->m_ActEndEventContext = as::ContextHandle();
+            }
+        }
+        BattleSetSeq(g_BattleWork, SEQ_ACT, BattleGetSeq(g_BattleWork, SEQ_ACT) + 1);
+    }
+        // fall through
+    case 0x6000014: {
+        s32 num = CountLiveMonsters();
+        BTLUNIT* unit;
+        if (num > 1 && ((unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId)),
+                        ((g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_SAC_END) ||
+                         (unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY))))) {
+            if (!waitAllActiveEvtEnd(false)) {
+                return;
+            }
+        } else {
+            if (!waitAllActiveEvtEnd(false)) {
+                return;
+            }
+        }
+        g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_LECTURE_SAC_END;
+        BattleSetSeq(g_BattleWork, SEQ_MOVE, BattleGetSeq(g_BattleWork, SEQ_MOVE) + 1);
+        return;
+    }
     }
 }
 

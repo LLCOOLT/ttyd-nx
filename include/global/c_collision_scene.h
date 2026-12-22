@@ -288,6 +288,11 @@ public:
 
     // The full name of a bounding shape, or an empty string (0x710020d7f0).
     std::string GetShapeName(const ShapeRef& ref) const;
+    // Whether the box of the scene's face `face` meets the box from `min` to `max` in x and z.
+    bool IsFaceNear(u32 face, const math::Vec3& min, const math::Vec3& max) const;
+    // The lowest and highest point of the scene's face `face`, moved up with its part `part`.
+    f32 GetFaceBottom(u32 part, u32 face) const;
+    f32 GetFaceTop(u32 part, u32 face) const;
 
     CBShapeDataWiiU m_ShapeData;  // 0x08: read by CCollisionSceneWiiU::Load
     PartList m_Parts;             // 0xb0
@@ -591,8 +596,8 @@ public:
         Face& operator=(const Face&) = default;
 
         FaceInfo m_Info;                       // 0x00
-        nn::util::Vector3fType m_Normal;       // 0x20
-        nn::util::Vector3fType m_Vertices[3];  // 0x30
+        nn::util::Vector3fType m_Normal{};       // 0x20
+        nn::util::Vector3fType m_Vertices[3]{};  // 0x30
     };
     // A face the capsule hits (0x40 bytes); HitCapsule sorts these by time.
     struct Hit {
@@ -647,7 +652,7 @@ struct SegmentHitInfo {
 // (0x710020a6f0).
 // FAKE: noescape on `result` stands for what LTO infers from main's definition (_checkWaterSurface
 // orders the stores to its local SegmentHit freely around its other loads).
-bool HitSegmentMeshes(const math::Vec3& start, const math::Vec3& end,
+bool HitSegmentMeshes(const math::Vec3* start, const math::Vec3* end,
                       __attribute__((noescape)) CFaceHitQuery* result, void* work, const CCollisionScene* scene,
                       bool twoSided, u64 exclude, u64 mask, const SegmentHitInfo* ignore, FaceFilter filter);
 // The segment start + t * delta against the triangle a, b, c; `t` gets the fraction (0x710020b7b0).

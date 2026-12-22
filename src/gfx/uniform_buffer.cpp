@@ -157,9 +157,11 @@ void TextureSet::initialize(s32 width, s32 height, nn::gfx::ImageFormat format, 
     initialize(width, height, format, memory, std::function<void(TextureInitArg&)>(), samplerSetup);
 }
 
-void TextureSet::initialize(s32 width, s32 height, nn::gfx::ImageFormat format, GpuMemory* memory) {
-    initialize(width, height, format, memory, std::function<void(TextureInitArg&)>(),
-               std::function<void(nn::gfx::SamplerInfo&)>());
+// FAKE: always_inline (docs/FAKES.md): main has the empty setups' stack slots of the MovieDrawObj
+// constructor behind those of the helpers inlined into it later at the link.
+__attribute__((always_inline)) void TextureSet::initialize(s32 width, s32 height, nn::gfx::ImageFormat format,
+                                                           GpuMemory* memory) {
+    initialize(width, height, format, memory, std::function<void(nn::gfx::SamplerInfo&)>());
 }
 
 // 0x7100251c8c

@@ -37,13 +37,19 @@ public:
     // are those of the sides, in this order: 0/1/4, 3/7/2, 0/3/1 (near), 7/4/5, 4/7/3, 1/2/6.
     void SetBoxAndPlanes(const Aabb& box, const nn::util::Vector3fType corners[8]) {
         m_Box = box;
+        SetPlanes(corners);
+        m_PlaneCount = 6;
+    }
+    // The parts of SetBoxAndPlanes, for a caller that sets the count first (gfx::PeraObjShadow::calc).
+    void SetBox(const Aabb& box) { m_Box = box; }
+    void SetPlaneCount(u64 count) { m_PlaneCount = count; }
+    void SetPlanes(const nn::util::Vector3fType corners[8]) {
         m_Planes[0].Set(corners[0], corners[1], corners[4]);
         m_Planes[1].Set(corners[3], corners[7], corners[2]);
         m_Planes[2].Set(corners[0], corners[3], corners[1]);
         m_Planes[3].Set(corners[7], corners[4], corners[5]);
         m_Planes[4].Set(corners[4], corners[7], corners[3]);
         m_Planes[5].Set(corners[1], corners[2], corners[6]);
-        m_PlaneCount = 6;
     }
 
 private:

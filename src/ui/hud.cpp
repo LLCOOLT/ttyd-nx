@@ -396,7 +396,7 @@ void winModelInit() {
     sortWindow->setup("Wdw_Sort", root, scene);
 }
 
-void winModelHide() {
+void winModelHide(WinWork* wp) {
     WinModel& model = g_WinModel;
     model.m_Common.refresh();
     model.m_FrontFade.refresh();
@@ -412,12 +412,36 @@ void winModelHide() {
     }
 }
 
-void winMailUnitsHide() {
+void winMailUnitsHide(WinWork* wp) {
     for (s32 i = 0; i < WIN_MAIL_UNIT_COUNT; i++) {
         Layer& unit = g_WinModel.m_MailUnits[i];
         if (unit.isShown()) {
             unit.hide();
         }
+    }
+}
+
+// Not in main as a function: inlined into winRootMain at the link only (its index is sign-extended again there), so
+// it belongs to another unit than winRootMain. Which one is not known.
+void winSheetIn(s32 sheet) {
+    if (g_WinWork.sheets[sheet].menu == WIN_MENU_BADGE) {
+        s32 count = 0;
+                const std::string* badges = pouch::g_PouchData->haveBadges;
+        for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+            if (badges[i] != "ITEM_NULL") {
+                count++;
+            }
+        }
+        // FAKE: the two assumptions (true of any flags in use) keep both values used twice, so that the choice stays a
+        // csel; it becomes a bit insert otherwise (docs/FAKES.md).
+        u16 flags = g_WinWork.flags;
+        u16 hidden = flags | WIN_CLOSING;
+        u16 shown = flags & ~WIN_CLOSING;
+        __builtin_assume(static_cast<s16>(hidden) < -5);
+        __builtin_assume(shown != 0x7fff);
+        g_WinWork.flags = count < 1 ? hidden : shown;
+    } else if (g_WinWork.useItem - 201U >= 2) {
+        g_WinWork.flags &= ~WIN_CLOSING;
     }
 }
 
@@ -630,7 +654,7 @@ void winMarioSpAnim(WinWork* wp, s32 sp, s32 maxSp) {
     menu.setAnimFrame(1, static_cast<f32>(8 - static_cast<s32>(static_cast<f32>(sp) * 0.01f)));
 }
 
-void winItemWindowOpen(WinWork* wp, const math::Vec3& pos) {
+void winItemWindowOpen(WinWork* wp, math::Vec3 pos) {
     WinModel& model = g_WinModel;
     model.m_MailOpenWindow.refresh();
     model.m_LugBook.refresh();

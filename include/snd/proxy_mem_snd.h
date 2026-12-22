@@ -114,7 +114,7 @@ public:
     s32 GetStreamBufferKiloBytes() override;  // 0x71003bf88c [53]
     s32 GetWaveSoundCount() override;  // 0x71003bf894 [54]
     s32 GetOutputLineCount() override;  // 0x71003bf89c [55]
-    bool IsLimiterEnabled() override;  // 0x71003c0394 [56]
+    s32 IsLimiterEnabled() override;  // 0x71003c0394 [56]
     s32 GetLimiterMode() override;  // 0x71003bf814 [57]
     bool IsPositionVolumeEnabled() override;  // 0x71003bf8a4 [58]
     f32 GetPositionVolumeRange() override;  // 0x71003bf8ac [59]

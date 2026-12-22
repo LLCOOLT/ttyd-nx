@@ -200,23 +200,6 @@ inline void ArtChapterExplainSet(WinWork* wp, s32 chapter) {
     winExplainSet(wp, 0, text, label, text2, -1);
 }
 
-// Puts the menu's cursor finger at `pos`, unless it is there already or not a number; a place
-// far off the screen is pulled to its edge.
-inline void CursorFingerSet(WinWork* wp, f32 x, f32 y) {
-    if (wp->cursorX == x && wp->cursorY == y) {
-        return;
-    }
-    if (std::isnan(x) || std::isnan(y)) {
-        return;
-    }
-    if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
-        x = std::fmax(std::min(x, 1920.0f), -1920.0f);
-        y = std::fmax(std::min(y, 1080.0f), -1080.0f);
-    }
-    wp->cursorX = x;
-    wp->cursorY = y;
-}
-
 // The names of the memo's page animations, by page (the request tips have their own).
 inline std::vector<std::string> MemoPageAnims(bool in) {
     std::vector<std::string> names;
@@ -228,6 +211,17 @@ inline std::vector<std::string> MemoPageAnims(bool in) {
 }
 
 }  // namespace
+
+// Whether the list of the memo's page `page` has no rows; the two text pages have no list.
+static inline bool MemoListEmpty(const WinWork* wp, s32 page) {
+    switch (page) {
+    case 2:
+        return wp->memoStarPieces.empty();
+    case 3:
+        return wp->memoShines.empty();
+    }
+    return true;
+}
 
 // Whether the memo's page `page` has more than it shows: the texts of pages 0 and 1 scroll, the
 // star piece and shine sprite lists hold more than 8 rows.
@@ -334,453 +328,81 @@ void winMemoPageSet(WinWork* wp, s32 page) {
     }
 }
 
-// The memo's main while no list has the cursor: the page turns, the text scrolls, the request
-// tip's pages turn and B closes the log's page (-2).
-// 0x7100aa8260
-s32 winMemoMain(WinWork* wp) {
-    bool iri = pouch::g_Switch->getGswf("GSWF_IRI_1ST");
-    bool uranaisi = pouch::g_Switch->getGswf("GSWF_EVT_URANAISI_FIRST");
-    s32 minPage = iri ? (uranaisi ? 2 : 0) : 1;
-    f32 prevScroll = wp->memoScroll;
-    s32 page = wp->memoPage;
-    s32 newPage = page;
-
-    if (wp->trigger & WIN_KEY_B) {
-        g_WinWork.flags |= 0x8000;
-        if (!g_WinModel.m_Fade.m_Parts.empty()) {
-            g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
-        }
-        PlayMenuSe("SE_SYS_Menu_Cancel");
-        wp->logState = 12;
-        if (!g_WinModel.m_LogWindow.m_Parts.empty()) {
-            g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
-            PlayMenuSe("SE_SYS_Menu_Record_Window_Out");
-        }
-        Explain* explain = ui::g_Manager->m_Explain;
-        explain->m_InRequested = true;
-        explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-        explain->m_Ending = true;
-        explain->m_Shown = true;
-        if (wp->logVoice.isValid()) {
-            snd::se::Stop(wp->logVoice, snd::Fade(0.0f));
-        }
-    } else if (wp->trigger & WIN_KEY_PAD_LEFT) {
-        if (!g_WinModel.m_Fade.m_Parts.empty()) {
-            g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
-        }
-        if (!g_WinModel.m_LogWindow.m_Parts.empty()) {
-            g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
-            PlayMenuSe("SE_SYS_Menu_Record_Window_Out");
-        }
-        if (wp->logVoice.isValid()) {
-            snd::se::Stop(wp->logVoice, snd::Fade(0.0f));
-        }
-        return -2;
-    } else if (wp->stickRepeat & WIN_KEY_STICK_UP) {
-        bool hitTop = false;
-        if (minPage == 2) {
-            if (page > 0) {
-                newPage = page - 1;
-            } else {
-                if (wp->repeat & WIN_KEY_STICK_UP) {
-                    newPage = 3;
-                }
-                hitTop = true;
-            }
-        } else if (minPage == 1) {
-            newPage = page - 1;
-            if (newPage < 1) {
-                newPage = (wp->repeat & WIN_KEY_STICK_UP) ? 3 : page;
-            }
-            hitTop = true;
-        } else if (minPage == 0) {
-            newPage = 0;
-            hitTop = true;
-        }
-        if (!hitTop) {
-            // newPage != 0 when minPage == 2 && page > 0
-        }
-        std::string se = (newPage == (minPage == 1 ? 1 : 0)) ? "SE_SYS_Menu_Memo_Slide_UpStop" : "SE_SYS_Menu_Memo_Slide_Up";
-        if (newPage != page) {
-            PlayMenuSe(se.c_str());
-            if (wp->logVoice.isValid()) {
-                snd::se::Stop(wp->logVoice, snd::Fade(0.0f));
-            }
-        }
-    } else if (wp->stickRepeat & WIN_KEY_STICK_DOWN) {
-        std::string se = "SE_SYS_Menu_Memo_Slide_Down";
-        if (minPage == 0) {
-            // fall through to wrap/slide
-        } else if (minPage == 2) {
-            if (page >= 3) {
-                if (wp->repeat & WIN_KEY_STICK_DOWN) {
-                    newPage = 0;
-                }
-            } else {
-                newPage = page + 1;
-                if (newPage == 3) {
-                    se = "SE_SYS_Menu_Memo_Slide_DownStop";
-                }
-            }
-        } else if (minPage == 1) {
-            if (page >= 3) {
-                if (wp->repeat & WIN_KEY_STICK_DOWN) {
-                    newPage = 1;
-                }
-            } else {
-                newPage = page + 1;
-                if (newPage == 3) {
-                    se = "SE_SYS_Menu_Memo_Slide_DownStop";
-                }
-            }
-        }
-        if (newPage != page) {
-            PlayMenuSe(se.c_str());
-            if (wp->logVoice.isValid()) {
-                snd::se::Stop(wp->logVoice, snd::Fade(0.0f));
-            }
-        }
-    } else if (wp->repeat & WIN_KEY_STICK_RIGHT) {
-        if (page == 3 && !wp->memoShines.empty()) {
-            wp->memoState = 1;
-            g_WinModel.m_LogMemo.playAnim("MainMenu_Log_Memo_KeyAssign_Enable", 13, false, false, false);
-            winMemoShineSelect(wp, wp->memoShineIndex - wp->memoShineRow + 1);
-            PlayMenuSe("SE_SYS_Menu_Memo_Cursor_Shine");
-        } else if (page == 2 && !wp->memoStarPieces.empty()) {
-            wp->memoState = 1;
-            g_WinModel.m_LogMemo.playAnim("MainMenu_Log_Memo_KeyAssign_Enable", 13, false, false, false);
-            winMemoStarPieceSelect(wp, wp->memoStarPieceIndex - wp->memoStarPieceRow + 1);
-            PlayMenuSe("SE_SYS_Menu_Memo_Cursor_StarPiece");
-        }
-    } else if (wp->stickHold & 0x100000) {
-        if (page <= 1 && winMemoCanScroll(wp, page)) {
-            wp->memoScrollTo = std::max(wp->memoScrollTo - 30.0f, 0.0f);
-        }
-    } else if (wp->stickHold & 0x200000) {
-        if (page <= 1 && winMemoCanScroll(wp, page)) {
-            f32 maxScroll = page == 1 ? wp->memoScrollMax[1] : (page == 0 ? wp->memoScrollMax[0] : 0.01f);
-            wp->memoScrollTo = std::min(wp->memoScrollTo + 30.0f, maxScroll);
-        }
-    } else if ((wp->trigger & 0x800) && page == 0) {
-        if (pouch::g_Switch->getGsw("GSW_IRI_NUM") >= 1) {
-            std::string tip = gor_Irai::GetHintMsg();
-            if (!tip.empty()) {
-                s32 pages = msg::GetPageNum(tip.c_str());
-                if (pages >= 2) {
-                    wp->memoTipsPage = (wp->memoTipsPage + 1 < pages) ? wp->memoTipsPage + 1 : 0;
-                    g_WinModel.m_LogMemo.setPartAnimFrame("Lct_Tips", 0, static_cast<f32>(wp->memoTipsPage));
-                    g_WinModel.m_LogMemo.setPartText("Lct_Tips", "Txt_Body_Tips", tip.c_str(), wp->memoTipsPage);
-                }
-            }
-        }
+// The channel of the scroll arrows on memo page `page`.
+static inline s32 MemoScrollAnim(s32 page) {
+    switch (page) {
+    case 0:
+        return 9;
+    case 1:
+        return 10;
+    case 2:
+        return 11;
+    case 3:
+        return 12;
+    default:
+        return 0;
     }
-
-    if (newPage == 0 || newPage == 1) {
-        bool isQuest = newPage == 0;
-        f32 max = isQuest ? wp->memoScrollMax[0] : wp->memoScrollMax[1];
-        if (max > 0.0f) {
-            f32 scroll = prevScroll + (wp->memoScrollTo - prevScroll) * 0.6f;
-            wp->memoScroll = scroll;
-            if (!g_WinModel.m_LogWindow.m_Parts.empty()) {
-                g_WinModel.m_LogMemo.setAnimFrame(isQuest ? 9 : 10, static_cast<f32>(static_cast<s32>(scroll) % 70));
-            }
-
-            s32 pageHeight = isQuest ? 490 : 630;
-            s32 scrollToInt = static_cast<s32>(wp->memoScrollTo);
-            s32 totalHeight = static_cast<s32>(max + static_cast<f32>(pageHeight));
-            f32 posFrame = 0.0f;
-            f32 lenFrame = 100.0f;
-            if (totalHeight != 0 && scrollToInt < totalHeight) {
-                f32 lenPct = std::min(
-                    std::max((static_cast<f32>(pageHeight) * 100.0f) / static_cast<f32>(totalHeight), 0.0f), 100.0f);
-                f32 posPct = std::min(
-                    std::max((static_cast<f32>(scrollToInt) * 100.0f) / static_cast<f32>(totalHeight), 0.0f), 100.0f);
-                posFrame = static_cast<f32>(static_cast<s32>(posPct));
-                s32 lenInt = 100 - static_cast<s32>(posPct);
-                if (pageHeight + scrollToInt != totalHeight &&
-                    static_cast<s32>(posPct) + static_cast<s32>(lenPct) < 101) {
-                    lenInt = static_cast<s32>(lenPct);
-                }
-                lenFrame = static_cast<f32>(lenInt);
-            }
-            const char* scrollPart = isQuest ? "Lct_Scroll_Quest" : "Lct_Scroll_Next";
-            g_WinModel.m_LogMemo.setPartAnimFrame(scrollPart, 3, posFrame);
-            g_WinModel.m_LogMemo.setPartAnimFrame(scrollPart, 2, lenFrame);
-            s32 line = static_cast<s32>(scroll / 70.0f) + (isQuest ? 8 : 10);
-            winMemoPrintText(wp, isQuest ? "Txt_Body_Quest" : "Txt_Body_Next",
-                             isQuest ? wp->logMessage0 : wp->logMessage1, math::Vec3(0.0f, scroll - 70.0f, 0.0f),
-                             sys::g_Language == 3 ? 2 : 1, line,
-                             isQuest ? "MainMenuLog_Memo_Quest_Body" : "MainMenuLog_Memo_Next_Body", true);
-
-            if (fabsf(wp->memoScroll - prevScroll) >= 18.0f) {
-                if (!wp->logVoice.isValid()) {
-                    wp->logVoice = snd::se::Play("", "SE_SYS_Menu_Memo_Scroll_lp", snd::Fade(0.0f), 0.0f, 1.0f);
-                }
-            } else if (wp->logVoice.isValid()) {
-                snd::se::Stop(wp->logVoice, snd::Fade(0.0f));
-            }
-        }
-    }
-
-    if (newPage != page) {
-        std::string anim = "MainMenu_Log_Memo_Select_" + std::to_string(page + 1) + "to" + std::to_string(newPage + 1);
-        g_WinModel.m_LogMemo.playAnim(anim.c_str(), 0, false, false, false);
-        if (newPage > page) {
-            winMemoPagesIn(wp, newPage);
-        } else {
-            winMemoPagesOut(wp, newPage);
-        }
-        winMemoPageSet(wp, newPage);
-        wp->memoPage = newPage;
-    }
-
-    gfx::lct::Locator* lct = g_WinModel.m_LogMemo.findLocator("Lct_C_Category");
-    nn::util::Vector3f pos = lct != nullptr ? lct->m_WorldPos : nn::util::Vector3f::ConstantZero;
-    CursorFingerSet(wp, pos.GetX(), pos.GetY());
-    return 0;
 }
 
-// The memo's star piece and shine sprite lists while one has the cursor: the cursor's moves, A
-// opening the window of the piece or sprite chosen, B giving the cursor back.
-// 0x7100aa92d0
-inline const math::Vec3& MemoTitlePos() {
-    static const math::Vec3 s_TitlePos(nn::util::Vector3f::ConstantZero);
-    return s_TitlePos;
+// Whether memo page `page` is the quest's. A switch as its siblings: main keeps the answer of each arm.
+static inline bool MemoPageIsQuest(s32 page) {
+    switch (page) {
+    case 0:
+        return true;
+    default:
+        return false;
+    }
 }
 
-s32 winMemoListMain(WinWork* wp) {
-    s32 page = wp->memoPage;
-    f32 scroll = *((page != 2) ? &wp->memoShineScroll : &wp->memoStarPieceScroll);
-    s32 row = *((page != 2) ? &wp->memoShineRow : &wp->memoStarPieceRow);
-    s32 index = *((page != 2) ? &wp->memoShineIndex : &wp->memoStarPieceIndex);
-
-    gfx::lct::Locator* lct2 = g_WinModel.m_LogMemo.findLocator(
-        (page != 2) ? "Lct_Btn_Shine_2" : "Lct_Btn_Starpiece_2");
-    f32 row2Y = (lct2 != nullptr)
-                    ? lct2->m_WorldPos.GetY()
-                    : nn::util::Vector3f::ConstantZero.GetY();
-    gfx::lct::Locator* lct1 = g_WinModel.m_LogMemo.findLocator(
-        (page != 2) ? "Lct_Btn_Shine_1" : "Lct_Btn_Starpiece_1");
-    const nn::util::Vector3f& pos1 = (lct1 != nullptr)
-                                         ? lct1->m_WorldPos
-                                         : nn::util::Vector3f::ConstantZero;
-
-    if (wp->trigger & WIN_KEY_B) {
-        g_WinWork.flags |= 0x8000;
-        if (!g_WinModel.m_Fade.m_Parts.empty()) {
-            g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
-        }
-        snd::se::Play("", "SE_SYS_Menu_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
-        wp->logState = 12;
-        if (!g_WinModel.m_LogWindow.m_Parts.empty()) {
-            g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
-            PlayMenuSe("SE_SYS_Menu_Record_Window_Out");
-        }
-        Explain* explain = ui::g_Manager->m_Explain;
-        explain->m_InRequested = true;
-        explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-        explain->m_Ending = true;
-        explain->m_Shown = true;
-    } else if (wp->trigger & WIN_KEY_PAD_LEFT) {
-        if (!g_WinModel.m_Fade.m_Parts.empty()) {
-            g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
-        }
-        if (!g_WinModel.m_LogWindow.m_Parts.empty()) {
-            g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
-            PlayMenuSe("SE_SYS_Menu_Record_Window_Out");
-        }
-        return -2;
-    } else if (fabsf(scroll - roundf(row2Y - pos1.GetY()) * static_cast<f32>(row)) < 25.0f &&
-               (wp->trigger & WIN_KEY_A)) {
-        wp->memoState = 2;
-        if (page == 2) {
-            if (std::abs(wp->memoStarPieceTop - wp->memoStarPieceRow) <= 1) {
-                s32 btnIdx = wp->memoStarPieceIndex - wp->memoStarPieceTop + 1;
-                if (!g_WinModel.m_MemoStarPieceButtons[btnIdx].m_Parts.empty()) {
-                    const std::unique_ptr<BindModel>& model =
-                        g_WinModel.m_MemoStarPieceButtons[btnIdx].m_Parts[0];
-                    if (model->m_SoundSignal.GetPtr() != nullptr) {
-                        snd::SoundSignal::StartAnime(
-                            model->m_SoundSignal.Get<snd::SoundSignal>(),
-                            model->m_SignalTarget,
-                            "Btn_Select_Log_Memo_Push", 0);
-                    }
-                    model->m_Obj->m_AnimSet->play("Btn_Select_Log_Memo_Push", 0, 0);
-                }
-            }
-            {
-                std::string item = wp->memoStarPieces.at(wp->memoStarPieceIndex);
-                std::string label = "un_starpiece_00" + item;
-                winMemoTextBox(wp, "Txt_SubTitle_Starpiece", label, MemoTitlePos(), 1, 1,
-                               "MainMenuLog_Memo_List_Title");
-                wp->logMessage2 = label;
-                winMemoPrintText(wp, "Txt_Body_Starpiece", wp->logMessage2,
-                                 math::Vec3(0.0f, -70.0f, 0.0f), 1, 6,
-                                 "MainMenuLog_Memo_Starpiece_Body", true);
-                f32 height = winMemoTextHeight(wp, "Txt_Body_Starpiece", label) - 420.0f - 70.0f;
-                wp->memoDetailScrollMax[0] = std::fmax(height, 0.0f);
-            }
-            g_WinModel.m_LogMemo.playAnim("MainMenu_Log_Memo_Starpiece_In", 7, false, false, false);
-            if (!g_WinModel.m_LogMemo.m_Parts.empty()) {
-                g_WinModel.m_LogMemo.setAnimFrame(11, 0.0f);
-            }
-            std::string anim = (wp->memoDetailScrollMax[0] > 0.0f) ? "Scroll_Log_Memo_On" : "Scroll_Log_Memo_Off";
-            std::string part = "Lct_Scroll_Starpiece";
-            g_WinModel.m_LogMemo.playPartAnim(part.c_str(), anim.c_str(), 1, false, false, false);
-            g_WinModel.m_LogMemo.findLocator("Lct_C_Starpiece");
-            snd::se::Play("", "SE_SYS_Menu_Memo_StarPiece_Window_Open", snd::Fade(0.0f), 0.0f, 1.0f);
-        } else {
-            if (std::abs(wp->memoShineTop - wp->memoShineRow) <= 1) {
-                s32 btnIdx = wp->memoShineIndex - wp->memoShineTop + 1;
-                if (!g_WinModel.m_MemoShineButtons[btnIdx].m_Parts.empty()) {
-                    const std::unique_ptr<BindModel>& model =
-                        g_WinModel.m_MemoShineButtons[btnIdx].m_Parts[0];
-                    if (model->m_SoundSignal.GetPtr() != nullptr) {
-                        snd::SoundSignal::StartAnime(
-                            model->m_SoundSignal.Get<snd::SoundSignal>(),
-                            model->m_SignalTarget,
-                            "Btn_Select_Log_Memo_Push", 0);
-                    }
-                    model->m_Obj->m_AnimSet->play("Btn_Select_Log_Memo_Push", 0, 0);
-                }
-            }
-            {
-                std::string item = wp->memoShines.at(wp->memoShineIndex);
-                std::string label = "un_supercoin_00" + item;
-                winMemoTextBox(wp, "Txt_SubTitle_Shine", label, MemoTitlePos(), 1, 1,
-                               "MainMenuLog_Memo_List_Title");
-                wp->logMessage3 = label;
-                winMemoPrintText(wp, "Txt_Body_Shine", wp->logMessage3,
-                                 math::Vec3(0.0f, -70.0f, 0.0f), 1, 6,
-                                 "MainMenuLog_Memo_Shine_Body", true);
-                f32 height = winMemoTextHeight(wp, "Txt_Body_Shine", label) - 420.0f - 70.0f;
-                wp->memoDetailScrollMax[1] = std::fmax(height, 0.0f);
-            }
-            g_WinModel.m_LogMemo.playAnim("MainMenu_Log_Memo_Shine_In", 8, false, false, false);
-            if (!g_WinModel.m_LogMemo.m_Parts.empty()) {
-                g_WinModel.m_LogMemo.setAnimFrame(12, 0.0f);
-            }
-            std::string anim = (wp->memoDetailScrollMax[1] > 0.0f) ? "Scroll_Log_Memo_On" : "Scroll_Log_Memo_Off";
-            std::string part = "Lct_Scroll_Shine";
-            g_WinModel.m_LogMemo.playPartAnim(part.c_str(), anim.c_str(), 1, false, false, false);
-            g_WinModel.m_LogMemo.findLocator("Lct_C_Shine");
-            snd::se::Play("", "SE_SYS_Menu_Memo_Shine_Window_Open", snd::Fade(0.0f), 0.0f, 1.0f);
-        }
-        g_WinWork.flags |= 0x8000;
-        return 0;
-    } else if (wp->stickRepeat & WIN_KEY_STICK_LEFT) {
-        wp->memoState = 0;
-        g_WinModel.m_LogMemo.playAnim("MainMenu_Log_Memo_KeyAssign_Disable", 13, false, false, false);
-        if (page == 2) {
-            if (static_cast<u32>(g_WinWork.memoStarPieceCursor) < WIN_MEMO_BUTTON_COUNT) {
-                g_WinModel.m_MemoStarPieceButtons[g_WinWork.memoStarPieceCursor].playAnim(
-                    "Btn_Select_Log_Memo_Default", 0, false, false, false);
-            }
-            g_WinWork.memoStarPieceCursor = -1;
-        } else {
-            if (static_cast<u32>(g_WinWork.memoShineCursor) < WIN_MEMO_BUTTON_COUNT) {
-                g_WinModel.m_MemoShineButtons[g_WinWork.memoShineCursor].playAnim(
-                    "Btn_Select_Log_Memo_Default", 0, false, false, false);
-            }
-            g_WinWork.memoShineCursor = -1;
-        }
-        snd::se::Play("", "SE_SYS_Menu_Memo_Cursor_Out", snd::Fade(0.0f), 0.0f, 1.0f);
-        return 0;
-    } else {
-        s32 nextIndex = index;
-        if (wp->stickRepeat & WIN_KEY_STICK_UP) {
-            s32 count = static_cast<s32>((page == 2 ? wp->memoStarPieces : wp->memoShines).size());
-            s32 step = (index > 0 ? 1 : 0) | ((wp->repeat & WIN_KEY_STICK_UP) ? 1 : 0);
-            nextIndex = index - step;
-            if (nextIndex < 0) {
-                nextIndex = count - 1;
-            }
-        } else if (wp->stickRepeat & WIN_KEY_STICK_DOWN) {
-            s32 count = static_cast<s32>((page == 2 ? wp->memoStarPieces : wp->memoShines).size());
-            s32 step = (index < count - 1 ? 1 : 0) | ((wp->repeat & WIN_KEY_STICK_DOWN) ? 1 : 0);
-            nextIndex = index + step;
-            if (nextIndex >= count) {
-                nextIndex = 0;
-            }
-        } else if (wp->stickRepeat & 0x20) {
-            s32 count = static_cast<s32>((page == 2 ? wp->memoStarPieces : wp->memoShines).size());
-            if ((wp->repeat & 0x20) && index == count - 1) {
-                nextIndex = 0;
-            } else {
-                nextIndex = (index + 5 < count) ? (index + 5) : (count - 1);
-            }
-        }
-        if (nextIndex != index) {
-            s32 top = (page == 2) ? wp->memoStarPieceTop : wp->memoShineTop;
-            snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
-            s32 btnIdx = std::abs(top - row) <= 1 ? (nextIndex + 1 - top) : -1;
-            if (page == 2) {
-                if (static_cast<u32>(g_WinWork.memoStarPieceCursor) < WIN_MEMO_BUTTON_COUNT) {
-                    g_WinModel.m_MemoStarPieceButtons[g_WinWork.memoStarPieceCursor].playAnim(
-                        "Btn_Select_Log_Memo_Default", 0, false, false, false);
-                }
-                if (static_cast<u32>(btnIdx) < WIN_MEMO_BUTTON_COUNT) {
-                    g_WinModel.m_MemoStarPieceButtons[btnIdx].playAnim(
-                        "Btn_Select_Log_Memo_Select", 0, false, false, false);
-                }
-                g_WinWork.memoStarPieceCursor = btnIdx;
-            } else {
-                if (static_cast<u32>(g_WinWork.memoShineCursor) < WIN_MEMO_BUTTON_COUNT) {
-                    g_WinModel.m_MemoShineButtons[g_WinWork.memoShineCursor].playAnim(
-                        "Btn_Select_Log_Memo_Default", 0, false, false, false);
-                }
-                if (static_cast<u32>(btnIdx) < WIN_MEMO_BUTTON_COUNT) {
-                    g_WinModel.m_MemoShineButtons[btnIdx].playAnim(
-                        "Btn_Select_Log_Memo_Select", 0, false, false, false);
-                }
-                g_WinWork.memoShineCursor = btnIdx;
-            }
-        }
-        index = nextIndex;
+// How far the text of page `page` scrolls.
+static inline f32 MemoScrollMax(const WinWork* wp, s32 page) {
+    switch (page) {
+    case 0:
+        return wp->memoScrollMax[0];
+    case 1:
+        return wp->memoScrollMax[1];
     }
+    return 0.01f;
+}
 
-    s32 newRow = row;
-    if (index < row) {
-        newRow = index;
-    } else if (index > row + 7) {
-        newRow = index - 7;
+// The frames of a text's scroll bar: `move` where it stands and `ratio` its length, both in percent. They keep
+// the caller's values when the text is scrolled past its end.
+static inline void MemoScrollBarFrames(s32 scrollTo, s32 pageHeight, s32 height, s32& move, f32& ratio) {
+    if (height != 0 && scrollTo < height) {
+        move = std::fmin(std::fmax(scrollTo * 100.0f / height, 0.0f), 100.0f);
+        s32 ratioInt = std::fmin(std::fmax(pageHeight * 100.0f / height, 0.0f), 100.0f);
+        if (move + ratioInt > 100 || scrollTo + pageHeight == height) {
+            ratioInt = 100 - move;
+        }
+        ratio = ratioInt;
     }
-    s32 btnRow = (index + 1) - newRow;
-    Layer& btn = (page == 2)
-                     ? g_WinModel.m_MemoStarPieceButtons[btnRow]
-                     : g_WinModel.m_MemoShineButtons[btnRow];
-    gfx::lct::Locator* btnLct = btn.findLocator("Lct_C_");
-    f32 cx = (btnLct != nullptr)
-                 ? btnLct->m_WorldPos.GetX()
-                 : nn::util::Vector3f::ConstantZero.GetX();
+}
 
-    gfx::lct::Locator* lct2b = g_WinModel.m_LogMemo.findLocator(
-        (page == 2) ? "Lct_Btn_Starpiece_2" : "Lct_Btn_Shine_2");
-    f32 y2 = (lct2b != nullptr)
-                 ? lct2b->m_WorldPos.GetY()
-                 : nn::util::Vector3f::ConstantZero.GetY();
-    gfx::lct::Locator* lct1b = g_WinModel.m_LogMemo.findLocator(
-        (page == 2) ? "Lct_Btn_Starpiece_1" : "Lct_Btn_Shine_1");
-    f32 y1 = (lct1b != nullptr)
-                 ? lct1b->m_WorldPos.GetY()
-                 : nn::util::Vector3f::ConstantZero.GetY();
-    f32 stepY = roundf(y2 - y1);
-    gfx::lct::Locator* row1Lct = g_WinModel.m_LogMemo.findLocator(
-        (page == 2) ? "Lct_Btn_Starpiece_1" : "Lct_Btn_Shine_1");
-    f32 cy = stepY * static_cast<f32>(btnRow) - stepY +
-             ((row1Lct != nullptr)
-                  ? row1Lct->m_WorldPos.GetY()
-                  : nn::util::Vector3f::ConstantZero.GetY());
-
-    CursorFingerSet(wp, cx, cy);
-    if (page == 2) {
-        wp->memoStarPieceIndex = index;
-        wp->memoStarPieceRow = newRow;
-    } else {
-        wp->memoShineIndex = index;
-        wp->memoShineRow = newRow;
+// The text style of the body text on memo page `page`.
+static inline const char* MemoBodyStyle(s32 page) {
+    switch (page) {
+    case 0:
+        return "MainMenuLog_Memo_Quest_Body";
+    case 1:
+        return "MainMenuLog_Memo_Next_Body";
+    case 2:
+        return "MainMenuLog_Memo_Starpiece_Body";
+    case 3:
+        return "MainMenuLog_Memo_Shine_Body";
+    default:
+        return "";
     }
-    return 0;
+}
+
+// Whether the text of page `page` (0 the quest, 1 the way on) is longer than its window.
+static inline bool MemoTextScrolls(const WinWork* wp, s32 page) {
+    switch (page) {
+    case 0:
+        return wp->memoScrollMax[0] > 0.0f;
+    case 1:
+        return wp->memoScrollMax[1] > 0.0f;
+    }
+    return false;
 }
 
 // The height in pixels of memo page `page`'s text window.
@@ -845,6 +467,453 @@ static inline std::string MemoMessage(WinWork* wp, s32 page) {
     default:
         return "";
     }
+}
+
+// The memo's main while no list has the cursor: the page turns, the text scrolls, the request
+// tip's pages turn and B closes the log's page (-2).
+// 0x7100aa8260
+s32 winMemoMain(WinWork* wp) {
+    bool iri = pouch::g_Switch->getGswf("GSWF_IRI_1ST");
+    bool noIri = !iri;
+    bool uranaisi = pouch::g_Switch->getGswf("GSWF_EVT_URANAISI_FIRST");
+    s32 minPage = (iri && uranaisi) ? 2 : noIri;
+    f32 prevScroll = wp->memoScroll;
+    s32 page = wp->memoPage;
+    s32 newPage = page;
+
+    if (wp->trigger & WIN_KEY_B) {
+        g_WinWork.flags |= 0x8000;
+        if (!g_WinModel.m_Fade.m_Parts.empty()) {
+            g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
+        }
+        snd::se::Play("", "SE_SYS_Menu_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
+        wp->logState = 12;
+        if (!g_WinModel.m_LogWindow.m_Parts.empty()) {
+            g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
+            PlayMenuSe("SE_SYS_Menu_Record_Window_Out");
+        }
+        Explain* explain = ui::g_Manager->m_Explain;
+        explain->m_InRequested = true;
+        explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
+        explain->m_Ending = true;
+        explain->m_Shown = true;
+        if (wp->logVoice.isValid()) {
+            snd::se::Stop(wp->logVoice, snd::Fade(0.0f));
+        }
+    } else if (wp->trigger & WIN_KEY_PAD_LEFT) {
+        if (!g_WinModel.m_Fade.m_Parts.empty()) {
+            g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
+        }
+        if (!g_WinModel.m_LogWindow.m_Parts.empty()) {
+            g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
+            PlayMenuSe("SE_SYS_Menu_Record_Window_Out");
+        }
+        if (wp->logVoice.isValid()) {
+            snd::se::Stop(wp->logVoice, snd::Fade(0.0f));
+        }
+        return -2;
+    } else if (wp->stickRepeat & WIN_KEY_STICK_UP) {
+        bool wrap = (wp->repeat & WIN_KEY_STICK_UP) != 0;
+        s32 topPage = 0;
+        switch (minPage) {
+        case 0:
+            newPage = 0;
+            break;
+        case 1:
+            topPage = 1;
+            if (page <= 1) {
+                if (wrap) {
+                    newPage = 3;
+                }
+            } else {
+                newPage = page - 1;
+            }
+            break;
+        case 2:
+            if (page <= 0) {
+                if (wrap) {
+                    newPage = 3;
+                }
+            } else {
+                newPage = page - 1;
+            }
+            break;
+        }
+        std::string se = newPage == topPage ? "SE_SYS_Menu_Memo_Slide_UpStop" : "SE_SYS_Menu_Memo_Slide_Up";
+        if (page != newPage) {
+            snd::se::Play("", se.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+        }
+        if (wp->logVoice.isValid()) {
+            snd::se::Stop(wp->logVoice, snd::Fade(0.0f));
+        }
+    } else if (wp->stickRepeat & WIN_KEY_STICK_DOWN) {
+        bool wrap = (wp->repeat & WIN_KEY_STICK_DOWN) != 0;
+        switch (minPage) {
+        case 0:
+            newPage = 0;
+            break;
+        case 1:
+            if (page >= 3) {
+                if (wrap) {
+                    newPage = 1;
+                }
+            } else {
+                newPage = page + 1;
+            }
+            break;
+        case 2:
+            if (page >= 3) {
+                if (wrap) {
+                    newPage = 0;
+                }
+            } else {
+                newPage = page + 1;
+            }
+            break;
+        }
+        std::string se = newPage == 3 ? "SE_SYS_Menu_Memo_Slide_DownStop" : "SE_SYS_Menu_Memo_Slide_Down";
+        if (page != newPage) {
+            snd::se::Play("", se.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+        }
+        if (wp->logVoice.isValid()) {
+            snd::se::Stop(wp->logVoice, snd::Fade(0.0f));
+        }
+    } else if (wp->repeat & WIN_KEY_STICK_RIGHT) {
+        if (!MemoListEmpty(wp, page)) {
+            wp->memoState = 1;
+            g_WinModel.m_LogMemo.playAnim("MainMenu_Log_Memo_KeyAssign_Enable", 13, false, false, false);
+            if (page == 2) {
+                winMemoStarPieceSelect(wp, wp->memoStarPieceIndex - wp->memoStarPieceRow + 1);
+                snd::se::Play("", "SE_SYS_Menu_Memo_Cursor_StarPiece", snd::Fade(0.0f), 0.0f, 1.0f);
+            } else {
+                winMemoShineSelect(wp, wp->memoShineIndex - wp->memoShineRow + 1);
+                snd::se::Play("", "SE_SYS_Menu_Memo_Cursor_Shine", snd::Fade(0.0f), 0.0f, 1.0f);
+            }
+            return 0;
+        }
+    } else if (wp->stickHold & 0x100000) {
+        if ((page == 0 || page == 1) && winMemoCanScroll(wp, page)) {
+            wp->memoScrollTo = std::fmaxf(wp->memoScrollTo - 30.0f, 0.0f);
+        }
+    } else if (wp->stickHold & 0x200000) {
+        if ((page == 0 || page == 1) && winMemoCanScroll(wp, page)) {
+            f32 max = MemoScrollMax(wp, page);
+            wp->memoScrollTo = std::fminf(wp->memoScrollTo + 30.0f, max);
+        }
+    } else if ((wp->trigger & 0x800) && page == 0) {
+        if (pouch::g_Switch->getGsw("GSW_IRI_NUM") >= 1) {
+            std::string tip = gor_Irai::GetHintMsg();
+            if (!tip.empty()) {
+                s32 pages = msg::GetPageNum(tip.c_str());
+                if (pages >= 2) {
+                    wp->memoTipsPage = (wp->memoTipsPage + 1 < pages) ? wp->memoTipsPage + 1 : 0;
+                    g_WinModel.m_LogMemo.setPartAnimFrame("Lct_Tips", 0, static_cast<f32>(wp->memoTipsPage));
+                    g_WinModel.m_LogMemo.setPartText("Lct_Tips", "Txt_Body_Tips", tip.c_str(), wp->memoTipsPage);
+                }
+            }
+        }
+    }
+
+    if ((newPage == 0 || newPage == 1) && MemoTextScrolls(wp, newPage)) {
+        bool quest = MemoPageIsQuest(newPage);
+        s32 anim = MemoScrollAnim(newPage);
+        wp->memoScroll += (wp->memoScrollTo - wp->memoScroll) * 0.6f;
+        f32 scroll = wp->memoScroll;
+        if (!g_WinModel.m_LogMemo.m_Parts.empty()) {
+            g_WinModel.m_LogMemo.setAnimFrame(anim, static_cast<f32>(static_cast<s32>(scroll) % 70));
+        }
+
+        s32 lines = quest ? 0 : (sys::g_Language == 3 ? 2 : 1);
+        f32 max = quest ? wp->memoScrollMax[0] : wp->memoScrollMax[1];
+        if (max > 0.0f) {
+            s32 pageHeight = quest ? 490 : 630;
+            s32 height = static_cast<s32>(max + pageHeight);
+            s32 move = 0;
+            f32 ratio = 100.0f;
+            MemoScrollBarFrames(static_cast<s32>(wp->memoScrollTo), pageHeight, height, move, ratio);
+
+            g_WinModel.m_LogMemo.setPartAnimFrame(MemoScrollBarPart(newPage).c_str(), 3, move);
+            g_WinModel.m_LogMemo.setPartAnimFrame(MemoScrollBarPart(newPage).c_str(), 2, ratio);
+            s32 line = static_cast<s32>(scroll / 70.0f) + MemoPageHeight(newPage) / 70 + 1;
+            math::Vec3 pos(0.0f, scroll - 70.0f, 0.0f);
+            winMemoPrintText(wp, MemoBodyNode(newPage), MemoMessage(wp, newPage), pos, lines, line,
+                             MemoBodyStyle(newPage), true);
+
+            if (fabsf(wp->memoScroll - prevScroll) < 18.0f) {
+                if (wp->logVoice.isValid()) {
+                    snd::se::Stop(wp->logVoice, snd::Fade(0.0f));
+                }
+            } else if (!wp->logVoice.isValid()) {
+                wp->logVoice = snd::se::Play("", "SE_SYS_Menu_Memo_Scroll_lp", snd::Fade(0.0f), 0.0f, 1.0f);
+            }
+        }
+    }
+
+    if (page != newPage) {
+        std::string anim = "MainMenu_Log_Memo_Select_" + std::to_string(page + 1) + "to" + std::to_string(newPage + 1);
+        g_WinModel.m_LogMemo.playAnim(anim.c_str(), 0, false, false, false);
+        if (newPage > page) {
+            winMemoPagesIn(wp, newPage);
+        } else {
+            winMemoPagesOut(wp, newPage);
+        }
+        winMemoPageSet(wp, newPage);
+        page = newPage;
+    }
+    wp->memoPage = page;
+
+    gfx::lct::Locator* lct = g_WinModel.m_LogMemo.findLocator("Lct_C_Category");
+    nn::util::Vector3f pos = lct != nullptr ? lct->m_WorldPos : nn::util::Vector3f::ConstantZero;
+    winLogStoneCenterSet(wp, pos);
+    return 0;
+}
+
+// Where the title of a star piece or shine sprite goes in its text box.
+inline const math::Vec3& MemoTitlePos() {
+    static const math::Vec3 s_TitlePos(nn::util::Vector3f::ConstantZero);
+    return s_TitlePos;
+}
+
+// The height of the memo locator `name` (0 without one).
+__attribute__((always_inline)) inline f32 MemoLocatorY(const char* name) {
+    gfx::lct::Locator* lct = g_WinModel.m_LogMemo.findLocator(name);
+    return (lct != nullptr ? lct->m_WorldPos : nn::util::Vector3f::ConstantZero).GetY();
+}
+
+// The push animation of the button under the cursor, if the list has scrolled to it.
+__attribute__((always_inline)) inline void MemoButtonPush(WinWork* wp, bool starPiece) {
+    s32 top = starPiece ? wp->memoStarPieceTop : wp->memoShineTop;
+    s32 row = starPiece ? wp->memoStarPieceRow : wp->memoShineRow;
+    if (std::abs(top - row) <= 1) {
+        Layer* buttons = starPiece ? g_WinModel.m_MemoStarPieceButtons : g_WinModel.m_MemoShineButtons;
+        Layer& button = buttons[(starPiece ? wp->memoStarPieceIndex : wp->memoShineIndex) - top + 1];
+        if (!button.m_Parts.empty()) {
+            if (button.m_Model->m_SoundSignal.GetPtr() != nullptr) {
+                snd::SoundSignal::StartAnime(button.m_Model->m_SoundSignal.Get<snd::SoundSignal>(),
+                                             button.m_Model->m_SignalTarget, "Btn_Select_Log_Memo_Push", 0);
+            }
+            button.m_Model->m_Obj->m_AnimSet->play("Btn_Select_Log_Memo_Push", 0, 0);
+        }
+    }
+}
+
+// Fills the window of the star piece or shine sprite under the cursor: its title, its text and how far that scrolls.
+__attribute__((always_inline)) inline void MemoDetailText(WinWork* wp, bool starPiece) {
+    {
+        std::vector<std::string>& list = starPiece ? wp->memoStarPieces : wp->memoShines;
+        std::string id = list.at(starPiece ? wp->memoStarPieceIndex : wp->memoShineIndex);
+        std::string label = (starPiece ? "un_starpiece_00" : "un_supercoin_00") + id;
+        winMemoTextBox(wp, starPiece ? "Txt_SubTitle_Starpiece" : "Txt_SubTitle_Shine", label, MemoTitlePos(), 1, 1,
+                       "MainMenuLog_Memo_List_Title");
+        std::string& detailMsg = starPiece ? wp->logMessage2 : wp->logMessage3;
+        detailMsg = label;
+        winMemoPrintText(wp, starPiece ? "Txt_Body_Starpiece" : "Txt_Body_Shine", detailMsg,
+                         math::Vec3(0.0f, -70.0f, 0.0f), 1, 6,
+                         starPiece ? "MainMenuLog_Memo_Starpiece_Body" : "MainMenuLog_Memo_Shine_Body", true);
+        f32 height = winMemoTextHeight(wp, starPiece ? "Txt_Body_Starpiece" : "Txt_Body_Shine", label) - 420.0f - 70.0f;
+        wp->memoDetailScrollMax[starPiece ? 0 : 1] = std::fmax(height, 0.0f);
+    }
+}
+
+// As winMemoStarPieceSelect and winMemoShineSelect, which main inlines here from their own unit.
+__attribute__((always_inline)) inline void MemoStarPieceSelect(s32 index) {
+    s32 prev = g_WinWork.memoStarPieceCursor;
+    if (index < 0 || index >= WIN_MEMO_BUTTON_COUNT) {
+        if (!(prev < 0 || prev >= WIN_MEMO_BUTTON_COUNT)) {
+            g_WinModel.m_MemoStarPieceButtons[prev].playAnim("Btn_Select_Log_Memo_Default", 0, false, false, false);
+        }
+    } else {
+        if (prev >= 0 && prev < WIN_MEMO_BUTTON_COUNT) {
+            g_WinModel.m_MemoStarPieceButtons[prev].playAnim("Btn_Select_Log_Memo_Default", 0, false, false, false);
+        }
+        g_WinModel.m_MemoStarPieceButtons[index].playAnim("Btn_Select_Log_Memo_Select", 0, false, false, false);
+    }
+    g_WinWork.memoStarPieceCursor = index;
+}
+
+__attribute__((always_inline)) inline void MemoShineSelect(s32 index) {
+    s32 prev = g_WinWork.memoShineCursor;
+    if (index < 0 || index >= WIN_MEMO_BUTTON_COUNT) {
+        if (!(prev < 0 || prev >= WIN_MEMO_BUTTON_COUNT)) {
+            g_WinModel.m_MemoShineButtons[prev].playAnim("Btn_Select_Log_Memo_Default", 0, false, false, false);
+        }
+    } else {
+        if (prev >= 0 && prev < WIN_MEMO_BUTTON_COUNT) {
+            g_WinModel.m_MemoShineButtons[prev].playAnim("Btn_Select_Log_Memo_Default", 0, false, false, false);
+        }
+        g_WinModel.m_MemoShineButtons[index].playAnim("Btn_Select_Log_Memo_Select", 0, false, false, false);
+    }
+    g_WinWork.memoShineCursor = index;
+}
+
+// The memo's star piece and shine sprite lists while one has the cursor: the cursor's moves, A
+// opening the window of the piece or sprite chosen, B giving the cursor back.
+// 0x7100aa92d0
+s32 winMemoListMain(WinWork* wp) {
+    bool starPiece = wp->memoPage == 2;
+    f32 scrollV;
+    s32 index;
+    s32 row;
+    const char* row2Name;
+    const char* row1Name0;
+    if (starPiece) {
+        index = wp->memoStarPieceIndex;
+        row = wp->memoStarPieceRow;
+        scrollV = wp->memoStarPieceScroll;
+        row2Name = "Lct_Btn_Starpiece_2";
+        row1Name0 = "Lct_Btn_Starpiece_1";
+    } else {
+        index = wp->memoShineIndex;
+        row = wp->memoShineRow;
+        scrollV = wp->memoShineScroll;
+        row2Name = "Lct_Btn_Shine_2";
+        row1Name0 = "Lct_Btn_Shine_1";
+    }
+    f32 row2Y = MemoLocatorY(row2Name);
+    f32 row1Y = MemoLocatorY(row1Name0);
+
+    // Whether the list has come to rest at its row.
+    bool settled = fabsf(scrollV - static_cast<f32>(row) * roundf(row2Y - row1Y)) < 25.0f;
+    s32 number;  // the row under the cursor, counted from 1
+    s32 nextIndex;
+    s32 top;
+    if (wp->trigger & WIN_KEY_B) {
+        g_WinWork.flags |= 0x8000;
+        if (!g_WinModel.m_Fade.m_Parts.empty()) {
+            g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
+        }
+        snd::se::Play("", "SE_SYS_Menu_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
+        wp->logState = 12;
+        if (!g_WinModel.m_LogWindow.m_Parts.empty()) {
+            g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
+            PlayMenuSe("SE_SYS_Menu_Record_Window_Out");
+        }
+        Explain* explain = ui::g_Manager->m_Explain;
+        explain->m_InRequested = true;
+        explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
+        explain->m_Ending = true;
+        explain->m_Shown = true;
+        goto keep;
+    } else if (wp->trigger & WIN_KEY_PAD_LEFT) {
+        if (!g_WinModel.m_Fade.m_Parts.empty()) {
+            g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
+        }
+        if (!g_WinModel.m_LogWindow.m_Parts.empty()) {
+            g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
+            PlayMenuSe("SE_SYS_Menu_Record_Window_Out");
+        }
+        // FAKE: keeps this return one block (docs/FAKES.md).
+        FAKE_BARRIER();
+        return -2;
+    } else if (settled && (wp->trigger & WIN_KEY_A)) {
+        wp->memoState = 2;
+        if (starPiece) {
+            MemoButtonPush(wp, true);
+            MemoDetailText(wp, true);
+            g_WinModel.m_LogMemo.playAnim("MainMenu_Log_Memo_Starpiece_In", 7, false, false, false);
+            if (!g_WinModel.m_LogMemo.m_Parts.empty()) {
+                g_WinModel.m_LogMemo.setAnimFrame(11, 0.0f);
+            }
+            std::string anim = (wp->memoDetailScrollMax[0] > 0.0f) ? "Scroll_Log_Memo_On" : "Scroll_Log_Memo_Off";
+            g_WinModel.m_LogMemo.playPartAnim(std::string("Lct_Scroll_Starpiece").c_str(), anim.c_str(), 1, false, false, false);
+            g_WinModel.m_LogMemo.findLocator("Lct_C_Starpiece");
+            snd::se::Play("", "SE_SYS_Menu_Memo_StarPiece_Window_Open", snd::Fade(0.0f), 0.0f, 1.0f);
+        } else {
+            MemoButtonPush(wp, false);
+            MemoDetailText(wp, false);
+            g_WinModel.m_LogMemo.playAnim("MainMenu_Log_Memo_Shine_In", 8, false, false, false);
+            if (!g_WinModel.m_LogMemo.m_Parts.empty()) {
+                g_WinModel.m_LogMemo.setAnimFrame(12, 0.0f);
+            }
+            std::string anim = (wp->memoDetailScrollMax[1] > 0.0f) ? "Scroll_Log_Memo_On" : "Scroll_Log_Memo_Off";
+            g_WinModel.m_LogMemo.playPartAnim(std::string("Lct_Scroll_Shine").c_str(), anim.c_str(), 1, false, false, false);
+            g_WinModel.m_LogMemo.findLocator("Lct_C_Shine");
+            snd::se::Play("", "SE_SYS_Menu_Memo_Shine_Window_Open", snd::Fade(0.0f), 0.0f, 1.0f);
+        }
+        g_WinWork.flags |= 0x8000;
+        return 0;
+    } else if (wp->stickRepeat & WIN_KEY_STICK_LEFT) {
+        wp->memoState = 0;
+        g_WinModel.m_LogMemo.playAnim("MainMenu_Log_Memo_KeyAssign_Disable", 13, false, false, false);
+        if (starPiece) {
+            MemoStarPieceSelect(-1);
+        } else {
+            MemoShineSelect(-1);
+        }
+        snd::se::Play("", "SE_SYS_Menu_Memo_Cursor_Out", snd::Fade(0.0f), 0.0f, 1.0f);
+        return 0;
+    } else {
+        if (wp->stickRepeat & WIN_KEY_STICK_UP) {
+            s32 count = static_cast<s32>(starPiece ? wp->memoStarPieces.size() : wp->memoShines.size());
+            bool step = (wp->repeat & WIN_KEY_STICK_UP) || index > 0;
+            nextIndex = index - step;
+            if (nextIndex < 0) {
+                nextIndex = count - 1;
+            }
+        } else if (wp->stickRepeat & WIN_KEY_STICK_DOWN) {
+            s32 count = static_cast<s32>(starPiece ? wp->memoStarPieces.size() : wp->memoShines.size());
+            bool step = (wp->repeat & WIN_KEY_STICK_DOWN) || index < count - 1;
+            nextIndex = index + step;
+            if (nextIndex >= count) {
+                nextIndex = 0;
+            }
+        } else if (wp->stickRepeat & 0x20) {
+            s32 count = static_cast<s32>(starPiece ? wp->memoStarPieces.size() : wp->memoShines.size());
+            nextIndex = index + 5;
+            if ((wp->repeat & 0x20) && index == count - 1) {
+                nextIndex = 0;
+            } else if (nextIndex >= count) {
+                nextIndex = count - 1;
+            }
+        } else {
+            goto keep;
+        }
+        // FAKE: keeps `index` apart from an equal `nextIndex` below (docs/FAKES.md).
+        FAKE_VALUE(index);
+        top = starPiece ? wp->memoStarPieceTop : wp->memoShineTop;
+        if (nextIndex != index) {
+            snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
+            number = nextIndex + 1;
+            s32 selected = std::abs(top - row) > 1 ? -1 : number - top;
+            if (starPiece) {
+                MemoStarPieceSelect(selected);
+            } else {
+                MemoShineSelect(selected);
+            }
+            index = nextIndex;
+        } else {
+            index = nextIndex;
+        keep:
+            number = index + 1;
+        }
+    }
+
+    s32 newRow = row;
+    if (index < row) {
+        newRow = index;
+    } else if (index > row + 7) {
+        newRow = index - 7;
+    }
+    s32 btnRow = number - newRow;
+    Layer& button = !starPiece ? g_WinModel.m_MemoShineButtons[btnRow] : g_WinModel.m_MemoStarPieceButtons[btnRow];
+    gfx::lct::Locator* btnLct = button.findLocator("Lct_C_");
+    f32 cx = (btnLct != nullptr ? btnLct->m_WorldPos : nn::util::Vector3f::ConstantZero).GetX();
+    const char* row2Name1 = starPiece ? "Lct_Btn_Starpiece_2" : "Lct_Btn_Shine_2";
+    const char* row1Name = starPiece ? "Lct_Btn_Starpiece_1" : "Lct_Btn_Shine_1";
+    f32 height = roundf(MemoLocatorY(row2Name1) - MemoLocatorY(row1Name));
+    f32 cy = height * static_cast<f32>(btnRow) - height;
+    // FAKE: keeps `cy` the first operand of the sum (docs/FAKES.md).
+    FAKE_VALUE_FP(cy);
+    cy += MemoLocatorY(row1Name);
+    winLogStoneCenterSet(wp, math::Vec3(cx, cy, 0.0f));
+    if (starPiece) {
+        wp->memoStarPieceIndex = index;
+        wp->memoStarPieceRow = newRow;
+    } else {
+        wp->memoShineIndex = index;
+        wp->memoShineRow = newRow;
+    }
+    return 0;
 }
 
 // The window of a star piece or shine sprite: the sticks scroll its text, B closes it and the left button the

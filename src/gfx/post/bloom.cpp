@@ -110,6 +110,28 @@ bool Bloom::_writeBloomMask(CommandBuffer& buffer) {
     return false;
 }
 
+// FAKE: the second half of a blur level's vertical pass, out of line in dof.cpp, and AddBlurLevel below. Both are
+// inlined only at the link, so their uses of the level come after the loop's own test in its use list and loop
+// strength reduction steps the target offsets before it computes `level + 1` for the test, as in main.
+void BlurLevelVertical(Bloom& self, CommandBuffer& buffer, s64 level);
+
+// Adds the blurred level into the next larger one.
+inline void AddBlurLevel(Bloom& self, CommandBuffer& buffer, s64 level) {
+    nvnCommandBufferBarrier(buffer.currentNvn(),
+                            NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+    self.m_Manager->setViewport(buffer, self.m_BlurTargets[level - 1].m_Width,
+                                self.m_BlurTargets[level - 1].m_Height);
+    self.m_BloomShaders[8]->m_Program->Load(&buffer.current());
+    {
+        const nn::gfx::ColorTargetView* upTarget = self.m_BlurTargets[level - 1].m_Texture->m_Targets.get();
+        buffer.current().SetRenderTargets(1, &upTarget, nullptr);
+    }
+    buffer.current().SetBlendState(&self.m_CopyBlend);
+    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, self.m_BlurTargets[level].m_TextureSlot,
+                                          self.m_BlurTargets[level].m_SamplerSlot);
+    nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+}
+
 void Bloom::draw(CommandBuffer& buffer) {
     {
         s32 current = buffer.m_Current;
@@ -244,38 +266,12 @@ void Bloom::draw(CommandBuffer& buffer) {
                                     NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
             const nn::gfx::ColorTargetView* blurTarget = m_BlurTargets[level].m_Texture->m_Targets.get();
             buffer.current().SetRenderTargets(1, &blurTarget, nullptr);
-            s32 current = buffer.m_Current;
-            const nn::gfx::DescriptorSlot& textureSlot = m_BlurWorkTargets[level].m_TextureSlot;
-            const nn::gfx::DescriptorSlot& samplerSlot = m_BlurWorkTargets[level].m_SamplerSlot;
-            buffer.m_Buffers[current].SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, textureSlot, samplerSlot);
-            {
-                current = buffer.m_Current;
-                nn::gfx::GpuAddress address;
-                m_BlurBuffers[level][1].getGpuAddress(&address);
-                buffer.m_Buffers[current].SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address,
-                                                            sizeof(BlurParams));
-                buffer.m_Buffers[current].SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address,
-                                                            sizeof(BlurParams));
-            }
-            nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+            BlurLevelVertical(*this, buffer, level);
         }
         if (level == m_Quality) {
             break;
         }
-        {
-            nvnCommandBufferBarrier(buffer.currentNvn(),
-                                    NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-            m_Manager->setViewport(buffer, m_BlurTargets[level - 1].m_Width, m_BlurTargets[level - 1].m_Height);
-            m_BloomShaders[8]->m_Program->Load(&buffer.current());
-            {
-                const nn::gfx::ColorTargetView* upTarget = m_BlurTargets[level - 1].m_Texture->m_Targets.get();
-                buffer.current().SetRenderTargets(1, &upTarget, nullptr);
-            }
-            buffer.current().SetBlendState(&m_CopyBlend);
-            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_BlurTargets[level].m_TextureSlot,
-                                                  m_BlurTargets[level].m_SamplerSlot);
-            nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
-        }
+        AddBlurLevel(*this, buffer, level);
     }
 
     nvnCommandBufferBarrier(buffer.currentNvn(),

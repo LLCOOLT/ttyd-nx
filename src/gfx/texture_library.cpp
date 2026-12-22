@@ -2,6 +2,7 @@
 // positions, and the lookup of their textures by group and name.
 
 #include "fs/manager.h"
+#include "gfx/darkness_filter.h"
 #include "gfx/manager.h"
 #include "fs/memory.h"
 
@@ -268,5 +269,7 @@ TextureLibrary::TextureRef TextureLibrary::findTexture(s32 group, const std::str
     }
     return ref;
 }
+
+bool DarknessFilter::LoadedFile::isInRange(size_t count, size_t index) { return count >= index; }
 
 }  // namespace gfx

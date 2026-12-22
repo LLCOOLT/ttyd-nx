@@ -121,8 +121,9 @@ public:
     void setIblTexture(const char* name, s32 index);
     // The name Renderer::applyIblTextures calls setIblTexture by.
     void loadCubeMap(const char* name, s32 index) { setIblTexture(name, index); }
-    // Names the light cookie and looks it up (inlined in the constructor and exchangeParams).
-    void setLightCookie(const char* name);
+    // Names the light cookie and looks it up (inlined in the constructor and exchangeParams). `fromProperty` is
+    // only for a fake in the body.
+    void setLightCookie(const char* name, bool fromProperty);
     void setCaptureIbl(const char* name, s32 index);
     // Writes the constants (0x710032bad4; Renderer::calc calls it on the "Environment" object
     // each frame).

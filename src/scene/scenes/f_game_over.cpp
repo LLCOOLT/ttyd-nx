@@ -98,26 +98,26 @@ bool OpenSelector(void*& object) {
     selector = static_cast<ui::hud::Selector*>(object);
     if (skip) {
         s32 printWait = msg::g_Manager->m_DefaultPrintWait;
-        selector->pad_6f0 = true;
-        selector->pad_6f1 = true;
+        selector->m_CellsActive = true;
+        selector->m_StateActive = true;
         selector->m_Decided = true;
-        selector->pad_6f4 = false;
+        selector->m_Answered = false;
         selector->m_DecideWait = 39;
         selector->m_SkipOpenAnim = true;
-        selector->pad_730 = printWait;
+        selector->m_AnswerWait = printWait;
     } else {
         s32 wait = msg::g_Manager->m_KeyLockFrames;
         if (wait < 0) {
             wait = 2;
         }
         s32 printWait = msg::g_Manager->m_DefaultPrintWait;
-        selector->pad_6f0 = true;
-        selector->pad_6f1 = true;
+        selector->m_CellsActive = true;
+        selector->m_StateActive = true;
         selector->m_Decided = true;
-        selector->pad_6f4 = false;
+        selector->m_Answered = false;
         selector->m_DecideWait = wait;
         selector->m_SkipOpenAnim = false;
-        selector->pad_730 = printWait;
+        selector->m_AnswerWait = printWait;
     }
     return true;
 }

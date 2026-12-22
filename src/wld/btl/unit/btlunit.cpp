@@ -1,6 +1,8 @@
 // wld::btl::unit::BTLUNIT: the battle unit entry (0x710071690c, 13.0 KB) and the members
 // decompiled so far.
 
+// FAKE (docs/FAKES.md): the hash of a table search escapes, as in main (BattleActionCommandGuardMain).
+#define SND_FND_STRING_FIND_HASH_ESCAPES
 #include "wld/fld/find_function.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/system.h"
@@ -46,6 +48,7 @@
 #include "wld/btl/unit/lecture/constants.h"
 #include "wld/btl/unit/model.h"
 #include "wld/btl/unit/unit_fix_data.h"
+#include "wld/btl/work.h"
 #include "wld/fld/data/item_data.h"
 #include "wld/fld/item/data.h"
 #include "wld/fld/player/manager.h"
@@ -56,7 +59,6 @@
 namespace wld {
 namespace btl {
 // Defined in work.cpp, inlined here at link time.
-unit::BTLUNIT* BattleGetUnitPtr(BattleWork* work, s32 id);
 void BattleSetUnitPtr(BattleWork* work, s32 id, unit::BTLUNIT* unit);
 
 namespace unit {
@@ -73,10 +75,10 @@ inline void BTLUNIT::clear() {
     m_DataKindId = 0;
     m_KindMonosiri = "";
     m_Kind = "UNITKIND_NULL";
-    m_KindId = 0;
+    m_PartyNumber = -1;
     m_Belong = 0;
     m_Rank = 0;
-    m_PartyNumber = -1;
+    m_KindId = 0;
     std::memset(&m_FixData, 0, offsetof(BTLUNIT, pad_2b8) - offsetof(BTLUNIT, m_FixData));
 
     m_HomePosition = math::Vec3::Zero();
@@ -113,11 +115,11 @@ inline void BTLUNIT::clear() {
     m_KissHitOffset = math::Vec3::Zero();
 
     m_Attribute = 0;
-    m_MaxHp = 0;
+    m_BaseMaxFp = 0;
     m_BaseMaxHp = 0;
     m_Hp = 0;
     m_MaxFp = 0;
-    m_BaseMaxFp = 0;
+    m_MaxHp = 0;
     m_Fp = 0;
     m_StatusMg = 1.0f;
     m_BaseStatusMg = 1.0f;
@@ -139,8 +141,7 @@ inline void BTLUNIT::clear() {
     m_FaceDirection = 0;
     m_RotDir = 0.0f;
     m_JumpStep = math::Vec3::Zero();
-    std::memset(&m_JumpAngle, 0, offsetof(BTLUNIT, m_MoveMode) - offsetof(BTLUNIT, m_JumpAngle));
-    m_MoveMode = 0;
+    std::memset(&m_JumpAngle, 0, offsetof(BTLUNIT, m_MoveMode) + sizeof(m_MoveMode) - offsetof(BTLUNIT, m_JumpAngle));
 
     m_JumpSound = nullptr;
     m_LandSound = nullptr;
@@ -152,10 +153,10 @@ inline void BTLUNIT::clear() {
     m_HpGaugeTimer = 0.0f;
     m_HpGaugeTime = 0;
     m_HpGaugeDelayTimer = 0.0f;
+    m_HpGaugeRateTo = 0.0f;
     m_HpGaugeDelayTime = 0;
     m_HpGaugeFrom = 0;
     m_HpGaugeTo = 0;
-    m_HpGaugeRateTo = 0.0f;
     m_HpGaugeRateFrom = 0.0f;
     m_TalkSound[0] = '\0';
 
@@ -290,8 +291,8 @@ inline void UNITPARTS::clear() {
     m_MoveDistance = 0.0f;
     m_MoveElapsed = 0.0f;
     m_MoveDirection = 0;
-    m_FaceDirection = 0;
     m_RotDir = 0.0f;
+    m_FaceDirection = 0;
     m_Vec130 = math::Vec3::Zero();
     std::memset(pad_140, 0, sizeof(pad_140));
     m_MoveMode = 0;
@@ -354,7 +355,8 @@ inline void UNITPARTS::clear() {
 }
 
 // Inlined into BattleUnitEntry.
-BTLUNIT::BTLUNIT()
+// FAKE: always_inline (docs/FAKES.md): main inlines it as the only call of a local function.
+__attribute__((always_inline)) BTLUNIT::BTLUNIT()
     : HandlePtr(HANDLE_TYPE_WORLD), m_Move(), m_InitEventContext(nullptr), m_WaitEventContext(nullptr),
       m_WaitSubEventContext(nullptr), m_PhaseEventContext(nullptr), m_AttackEventContext(nullptr),
       m_AttackSubEventContext(nullptr), m_ConfusionEventContext(nullptr), m_DamageEventContext(nullptr),
@@ -362,7 +364,8 @@ BTLUNIT::BTLUNIT()
       m_DataEventChildContext(nullptr) {}
 // Clears the links and the name: BattleUnitEntry keeps &m_Next of the last part from this memset
 // for the `prev->m_Next = nullptr` after its loop.
-UNITPARTS::UNITPARTS() : HandlePtr(HANDLE_TYPE_WORLD), m_Move() {
+// FAKE: always_inline (docs/FAKES.md): main inlines it as the only call of a local function.
+__attribute__((always_inline)) UNITPARTS::UNITPARTS() : HandlePtr(HANDLE_TYPE_WORLD), m_Move() {
     std::memset(&m_Next, 0, offsetof(UNITPARTS, pad_28) - offsetof(UNITPARTS, m_Next));
 }
 
@@ -477,8 +480,8 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
     unit->m_HpGaugeFrom = unit->m_Hp;
     unit->m_HpGaugeTo = unit->m_Hp;
     unit->m_HpGaugeTimer = 0.0f;
-    unit->m_HpGaugeTime = 20;
     unit->m_HpGaugeDelayTimer = 0.0f;
+    unit->m_HpGaugeTime = 20;
     unit->m_HpGaugeDelayTime = 50;
     unit->m_HpGaugeRateTo = static_cast<f32>(unit->m_Hp) / static_cast<f32>(unit->m_MaxHp);
     unit->m_HpGaugeRateFrom = unit->m_HpGaugeRateTo;
@@ -579,13 +582,13 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
         parts->m_HitSortOffset = entry->m_HitSortOffset;
 
         parts->m_PoseTable = data::g_PoseTable.Find(partsFix->m_PoseTable);
-        parts->m_PoseName[0] = '\0';
         parts->m_Unknown4d0 = 0;
         parts->m_DispMode = 0;
-        parts->m_PoseSpeedRate = 1.0f;
+        parts->m_PoseName[0] = '\0';
         parts->m_PoseFrameRate = 1.0f;
         parts->m_Model.assign(nullptr);
         parts->m_EntryIndex = -1;
+        parts->m_PoseSpeedRate = 1.0f;
         parts->m_FirstDisp = true;
         parts->m_Name = parts->m_Data->m_Name;
 
@@ -3432,6 +3435,64 @@ __attribute__((always_inline)) inline bool IsRunningEventInline(const as::Contex
            context->m_State == as::Context::STATE_RUNNING;
 }
 
+// The same for a context known to be registered.
+__attribute__((always_inline)) inline bool IsContextRunning(as::Context* context) {
+    return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
+}
+
+// A copy of `handle` with its pointer looked up again.
+__attribute__((always_inline)) inline as::ContextHandle CopyHandle(const as::ContextHandle& handle) {
+    as::ContextHandle copy;
+    copy.m_Serial = handle.m_Serial;
+    copy.m_Index = handle.m_Index;
+    copy.m_Ptr = handle.get();
+    return copy;
+}
+
+// FAKE (docs/FAKES.md): main's KillEvent and IsRunningEvent take the handle by value (the same code as a reference to it): each
+// call has its own copy on the stack.
+typedef void (*KillEventByValue)(as::ContextHandle);
+typedef bool (*IsRunningEventByValue)(as::ContextHandle);
+#define KILL_EVENT(handle) reinterpret_cast<KillEventByValue>(&unit::KillEvent)(CopyHandle(handle))
+#define IS_RUNNING_EVENT(handle) reinterpret_cast<IsRunningEventByValue>(&unit::IsRunningEvent)(CopyHandle(handle))
+
+// Whether neither window of a guard key is open.
+__attribute__((always_inline)) inline bool IsWindowClosed(const f32& guard, const f32& counter) {
+    return counter <= 0.0f && guard <= 0.0f;
+}
+
+// Whether `key` was pressed this frame and its window may open.
+__attribute__((always_inline)) inline bool IsGuardPress(bool enabled, u32 key) {
+    return (g_BtlPads[0].m_Trigger[0] & key) && enabled;
+}
+
+// IsRunningEventInline with the state tested on its own: one block for every "no" (the damage event's test).
+__attribute__((always_inline)) inline bool IsEventActive(const as::ContextHandle& handle) {
+    as::Context* context = handle.get();
+    if (context != nullptr && context->m_HandleIndex != as::HandlePtr::INVALID_INDEX &&
+        as::g_HandleTable[context->m_HandleIndex].ptr == context) {
+        if (context->m_State == as::Context::STATE_RUNNING) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The same for the guard key, tested after the counter key: the counter's test is written the other way round.
+__attribute__((always_inline)) inline bool IsWindowOpenable(const f32& guard, const f32& counter) {
+    return !(counter > 0.0f) && guard <= 0.0f;
+}
+
+// UIMessage::isOpen, inlined at both calls as main has it.
+__attribute__((always_inline)) inline bool IsMessageOpenInline(const ui::UIMessage* message) {
+    for (s32 i = 0; i < ui::MESSAGE_EXPLAIN_MAX; i++) {
+        if (message->m_Explains[i].m_State != ui::UIMessage::EXPLAIN_STATE_CLOSED) {
+            return true;
+        }
+    }
+    return false;
+}
+
 __attribute__((always_inline)) inline void SetPoseSpeedRateInline(unit::UNITPARTS* parts, f32 rate) {
     parts->m_PoseSpeedRate = rate;
     unit::Model* model = parts->m_Model.get();
@@ -3467,10 +3528,9 @@ void BattleActionCommandGuardMain(ACWork* ac) {
     }
     s32 defenceMash = defence->m_Params[3][0];
 
-    BattleWork* wp = g_BattleWork;
     unit::BTLUNIT* mario = nullptr;
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        unit::BTLUNIT* u = wp->m_Units[i];
+        unit::BTLUNIT* u = g_BattleWork->m_Units[i];
         if (u != nullptr && u->m_KindId == unit::KIND_ID_MARIO && u->m_Belong == unit::BTL_BELONG_PLAYER) {
             mario = u;
             break;
@@ -3480,16 +3540,12 @@ void BattleActionCommandGuardMain(ACWork* ac) {
         return;
     }
 
-    s32 level = mario->m_BadgeAcDifficult - mario->m_BadgeAcEasy + 3;
-    if (level < 0) {
-        level = 0;
-    } else if (level > 6) {
-        level = 6;
-    }
-    s32 gFrames = guardFrames[level];
+    s32 level = std::min(6, std::max(0, static_cast<s32>(
+                                            static_cast<u32>(mario->m_BadgeAcDifficult - mario->m_BadgeAcEasy) + 3)));
     s32 cFrames = counterFrames[level];
-    s32 gMash = guardMashFrames[level];
+    s32 gFrames = guardFrames[level];
     s32 cMash = counterMashFrames[level];
+    s32 gMash = guardMashFrames[level];
 
     {
         unit::BTLUNIT* u = mario;
@@ -3498,36 +3554,41 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                         u->m_Status.m_KoTurn == 0 && !(u->m_StatusFlags & unit::STATUSFLAG_TURN) &&
                         u->m_Hp > 0 && !(u->m_Attribute & unit::UNITATTR_KouraGuardEnable);
 
+        // The damage codes that leave the unit free to guard.
+        u32 lightCode = static_cast<u8>(u->m_DamageCode) - 0x28;
+        bool light = lightCode < 3;
         StepGuardTime(ac->m_MarioCounterMashTime);
         StepGuardTime(ac->m_MarioGuardMashTime);
 
         bool cancelGuard = false;
-        u32 dmgDiff = static_cast<u32>(u->m_DamagePattern) - 0x28;
         bool active;
-        if (!IsRunningEventInline(u->m_DamageEventContext)) {
+        if (!IsEventActive(u->m_DamageEventContext)) {
             active = canGuard;
         } else {
             cancelGuard = (u->m_UnitFlags & unit::UNITFLAG_DAMAGE_CANCEL_GUARD) != 0;
-            active = (cancelGuard || dmgDiff < 3) && canGuard;
+            active = (cancelGuard || light) && canGuard;
         }
 
-        if (active && ac->m_MarioCounterMashTime <= 0.0f && ac->m_MarioGuardMashTime <= 0.0f) {
+        if (active && !(ac->m_MarioCounterMashTime > 0.0f) && !(ac->m_MarioGuardMashTime > 0.0f)) {
             if (ac->m_MarioCounterTime > 0.0f) {
                 ac->m_MarioCounterTime -= pouch::g_PouchData->fieldTimeStep;
                 if (ac->m_MarioCounterTime <= 0.0f) {
                     ac->m_MarioCounterMashTime =
                         cancelGuard ? static_cast<f32>(cMash) * 0.5f : static_cast<f32>(cMash);
-                    if (!IsRunningEventInline(u->m_DataEventChildContext) &&
-                        (!unit::IsRunningEvent(as::ContextHandle(u->m_DamageEventContext)) || dmgDiff < 3)) {
-                        if (u->m_StatusFlags & unit::STATUSFLAG_DEFEND) {
-                            u->findBodyParts()->changePoseType(0x24);
-                        } else {
-                            unit::UNITPARTS* parts = u->findBodyParts();
-                            if (u->m_UnitFlags & unit::UNITFLAG_Drain_Pose) {
-                                parts->changePoseType(0x2a);
+                    if (!IsRunningEventInline(u->m_DataEventChildContext)) {
+                        bool running = IS_RUNNING_EVENT(u->m_DamageEventContext);
+                        if (light || !running) {
+                            if (u->m_StatusFlags & unit::STATUSFLAG_DEFEND) {
+                                u->getBodyParts()->changePoseType(0x24);
                             } else {
-                                parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x497) | 1;
-                                parts->m_MotionSpeed = 1.0f;
+                                s32 flags = u->m_UnitFlags;
+                                unit::UNITPARTS* parts = u->findBodyParts();
+                                if (flags & unit::UNITFLAG_Drain_Pose) {
+                                    parts->changePoseType(0x2a);
+                                } else {
+                                    parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x497) | 1;
+                                    parts->m_MotionSpeed = 1.0f;
+                                }
                             }
                         }
                     }
@@ -3539,26 +3600,27 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                     ac->m_MarioGuardMashTime =
                         cancelGuard ? static_cast<f32>(gMash) * 0.5f : static_cast<f32>(gMash);
                     SetPoseSpeedRateInline(u->findBodyParts(), 1.0f);
-                    if (!(u->m_StatusFlags & unit::STATUSFLAG_DEFEND) &&
-                        (!unit::IsRunningEvent(as::ContextHandle(u->m_DamageEventContext)) || dmgDiff < 3) &&
-                        !(u->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
-                        unit::UNITPARTS* body = u->findBodyParts();
-                        body->m_AnimeFlags = (body->m_AnimeFlags & ~0x697) | 0x201;
-                        body->m_MotionSpeed = 1.0f;
+                    if (!(u->m_StatusFlags & unit::STATUSFLAG_DEFEND)) {
+                        bool running = IS_RUNNING_EVENT(u->m_DamageEventContext);
+                        if ((light || !running) && !(u->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
+                            unit::UNITPARTS* body = u->getBodyParts();
+                            body->m_AnimeFlags = (body->m_AnimeFlags & ~0x697) | 0x201;
+                            body->m_MotionSpeed = 1.0f;
+                        }
                     }
                 }
             }
-            if (wp->m_BattleFlags & BATTLE_FLAG_GUARD) {
-                bool guardEnabled = true;
+            if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_GUARD) {
                 bool counterEnabled = true;
-                if (wp->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
-                    if (wp->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_GUARD) {
+                bool guardEnabled = true;
+                if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
+                    if (g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_GUARD) {
                         counterEnabled = false;
-                    } else if (wp->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_COUNTER) {
+                    } else if (g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_COUNTER) {
                         guardEnabled = false;
                     }
                 }
-                if (wp->m_UIManager->getUI<ui::UIMessage>()->isOpen()) {
+                if (IsMessageOpenInline(g_BattleWork->m_UIManager->getUI<ui::UIMessage>())) {
                     guardEnabled = false;
                     counterEnabled = false;
                 } else {
@@ -3571,35 +3633,35 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                     }
                 }
                 if (ac->m_GuardLectureMode || ac->m_CounterLectureMode) {
-                    if (wp->m_UIManager->getUI<ui::UIGuard>()->isReady()) {
-                        wp->m_UIManager->getUI<ui::UIGuard>()->start();
+                    if (g_BattleWork->m_UIManager->getUI<ui::UIGuard>()->isReady()) {
+                        g_BattleWork->m_UIManager->getUI<ui::UIGuard>()->start();
                     }
                     guardEnabled = ac->m_GuardLectureMode;
                     counterEnabled = ac->m_CounterLectureMode;
                 }
                 if (ac->m_GuardButtonMode || ac->m_CounterButtonMode) {
-                    if (wp->m_UIManager->getUI<ui::UIGuard>()->isReady()) {
-                        wp->m_UIManager->getUI<ui::UIGuard>()->start();
+                    if (g_BattleWork->m_UIManager->getUI<ui::UIGuard>()->isReady()) {
+                        g_BattleWork->m_UIManager->getUI<ui::UIGuard>()->start();
                     }
                 }
-                if (ac->m_MarioCounterTime <= 0.0f && ac->m_MarioGuardTime <= 0.0f &&
-                    counterEnabled && (g_BtlPads[0].m_Trigger[0] & BTLPAD_B)) {
+                if (IsWindowClosed(ac->m_MarioGuardTime, ac->m_MarioCounterTime) &&
+                    IsGuardPress(counterEnabled, BTLPAD_B)) {
                     ac->m_MarioCounterTime = static_cast<f32>(cFrames);
                     ac->m_MarioCounterFrames = static_cast<f32>(defenceMash);
-                    if (!IsRunningEventInline(u->m_DataEventChildContext)) {
-                        unit::KillEvent(as::ContextHandle(u->m_DamageEventContext));
+                    if (!IsContextRunning(u->m_DataEventChildContext.get())) {
+                        KILL_EVENT(u->m_DamageEventContext);
                         u->m_RotDir = 0.0f;
                     }
-                    u->findBodyParts()->changePoseTypeForceHold(0x36);
+                    u->getBodyParts()->changePoseTypeForceHold(0x36);
                 }
-                if (ac->m_MarioCounterTime <= 0.0f && ac->m_MarioGuardTime <= 0.0f &&
-                    guardEnabled && (g_BtlPads[0].m_Trigger[0] & BTLPAD_A)) {
+                if (IsWindowOpenable(ac->m_MarioGuardTime, ac->m_MarioCounterTime) &&
+                    IsGuardPress(guardEnabled, BTLPAD_A)) {
                     ac->m_MarioGuardTime = static_cast<f32>(gFrames);
                     ac->m_MarioGuardFrames = static_cast<f32>(defenceMash);
-                    unit::KillEvent(as::ContextHandle(u->m_DamageEventContext));
+                    KILL_EVENT(u->m_DamageEventContext);
                     if (!(u->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
-                        u->findBodyParts()->changePoseTypeForce(0x24);
-                        u->findBodyParts()->setPoseSpeedRate(3.0f);
+                        u->getBodyParts()->changePoseTypeForce(0x24);
+                        u->getBodyParts()->setPoseSpeedRate(3.0f);
                         u->m_RotDir = 0.0f;
                     }
                 }
@@ -3608,7 +3670,7 @@ void BattleActionCommandGuardMain(ACWork* ac) {
     }
 
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        unit::BTLUNIT* u = wp->m_Units[i];
+        unit::BTLUNIT* u = g_BattleWork->m_Units[i];
         if (u != nullptr && !(u->m_UnitFlags & unit::UNITFLAG_NoPartyCharactor) &&
             u->m_KindId == unit::KIND_ID_PARTY && u->m_Belong == unit::BTL_BELONG_PLAYER) {
             bool canGuard = u->m_Kind != "UNITKIND_MARIO_KOURA" && u->m_Status.m_SleepTurn == 0 &&
@@ -3616,36 +3678,41 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                             u->m_Status.m_KoTurn == 0 && !(u->m_StatusFlags & unit::STATUSFLAG_TURN) &&
                             u->m_Hp > 0 && !(u->m_Attribute & unit::UNITATTR_KouraGuardEnable);
 
+            // The damage codes that leave the unit free to guard.
+            u32 lightCode = static_cast<u8>(u->m_DamageCode) - 0x28;
+            bool light = lightCode < 3;
             StepGuardTime(ac->m_PartyCounterMashTime);
             StepGuardTime(ac->m_PartyGuardMashTime);
 
             bool cancelGuard = false;
-            u32 dmgDiff = static_cast<u32>(u->m_DamagePattern) - 0x28;
             bool active;
-            if (!IsRunningEventInline(u->m_DamageEventContext)) {
+            if (!IsEventActive(u->m_DamageEventContext)) {
                 active = canGuard;
             } else {
                 cancelGuard = (u->m_UnitFlags & unit::UNITFLAG_DAMAGE_CANCEL_GUARD) != 0;
-                active = (cancelGuard || dmgDiff < 3) && canGuard;
+                active = (cancelGuard || light) && canGuard;
             }
 
-            if (active && ac->m_PartyCounterMashTime <= 0.0f && ac->m_PartyGuardMashTime <= 0.0f) {
+            if (active && !(ac->m_PartyCounterMashTime > 0.0f) && !(ac->m_PartyGuardMashTime > 0.0f)) {
                 if (ac->m_PartyCounterTime > 0.0f) {
                     ac->m_PartyCounterTime -= pouch::g_PouchData->fieldTimeStep;
                     if (ac->m_PartyCounterTime <= 0.0f) {
                         ac->m_PartyCounterMashTime =
                             cancelGuard ? static_cast<f32>(cMash) * 0.5f : static_cast<f32>(cMash);
-                        if (!IsRunningEventInline(u->m_DataEventChildContext) &&
-                            (!unit::IsRunningEvent(as::ContextHandle(u->m_DamageEventContext)) || dmgDiff < 3)) {
-                            if (u->m_StatusFlags & unit::STATUSFLAG_DEFEND) {
-                                u->findBodyParts()->changePoseType(0x24);
-                            } else {
-                                unit::UNITPARTS* parts = u->findBodyParts();
-                                if (u->m_UnitFlags & unit::UNITFLAG_Drain_Pose) {
-                                    parts->changePoseType(0x2a);
+                        if (!IsRunningEventInline(u->m_DataEventChildContext)) {
+                            bool running = IS_RUNNING_EVENT(u->m_DamageEventContext);
+                            if (light || !running) {
+                                if (u->m_StatusFlags & unit::STATUSFLAG_DEFEND) {
+                                    u->getBodyParts()->changePoseType(0x24);
                                 } else {
-                                    parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x497) | 1;
-                                    parts->m_MotionSpeed = 1.0f;
+                                    s32 flags = u->m_UnitFlags;
+                                    unit::UNITPARTS* parts = u->findBodyParts();
+                                    if (flags & unit::UNITFLAG_Drain_Pose) {
+                                        parts->changePoseType(0x2a);
+                                    } else {
+                                        parts->m_AnimeFlags = (parts->m_AnimeFlags & ~0x497) | 1;
+                                        parts->m_MotionSpeed = 1.0f;
+                                    }
                                 }
                             }
                         }
@@ -3657,26 +3724,27 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                         ac->m_PartyGuardMashTime =
                             cancelGuard ? static_cast<f32>(gMash) * 0.5f : static_cast<f32>(gMash);
                         SetPoseSpeedRateInline(u->findBodyParts(), 1.0f);
-                        if (!(u->m_StatusFlags & unit::STATUSFLAG_DEFEND) &&
-                            (!unit::IsRunningEvent(as::ContextHandle(u->m_DamageEventContext)) || dmgDiff < 3) &&
-                            !(u->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
-                            unit::UNITPARTS* body = u->findBodyParts();
-                            body->m_AnimeFlags = (body->m_AnimeFlags & ~0x697) | 0x201;
-                            body->m_MotionSpeed = 1.0f;
+                        if (!(u->m_StatusFlags & unit::STATUSFLAG_DEFEND)) {
+                            bool running = IS_RUNNING_EVENT(u->m_DamageEventContext);
+                            if ((light || !running) && !(u->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
+                                unit::UNITPARTS* body = u->getBodyParts();
+                                body->m_AnimeFlags = (body->m_AnimeFlags & ~0x697) | 0x201;
+                                body->m_MotionSpeed = 1.0f;
+                            }
                         }
                     }
                 }
-                if (wp->m_BattleFlags & BATTLE_FLAG_GUARD) {
+                if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_GUARD) {
                     bool guardEnabled = true;
                     bool counterEnabled = true;
-                    if (wp->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
-                        if (wp->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_GUARD) {
+                    if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
+                        if (g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_GUARD) {
                             counterEnabled = false;
-                        } else if (wp->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_COUNTER) {
+                        } else if (g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_COUNTER) {
                             guardEnabled = false;
                         }
                     }
-                    if (wp->m_UIManager->getUI<ui::UIMessage>()->isOpen()) {
+                    if (IsMessageOpenInline(g_BattleWork->m_UIManager->getUI<ui::UIMessage>())) {
                         guardEnabled = false;
                         counterEnabled = false;
                     } else {
@@ -3688,24 +3756,24 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                             }
                         }
                     }
-                    if (ac->m_PartyCounterTime <= 0.0f && ac->m_PartyGuardTime <= 0.0f &&
-                        counterEnabled && (g_BtlPads[0].m_Trigger[0] & BTLPAD_B)) {
+                    if (IsWindowClosed(ac->m_PartyGuardTime, ac->m_PartyCounterTime) &&
+                        IsGuardPress(counterEnabled, BTLPAD_B)) {
                         ac->m_PartyCounterTime = static_cast<f32>(cFrames);
                         ac->m_PartyCounterFrames = static_cast<f32>(defenceMash);
-                        if (!IsRunningEventInline(u->m_DataEventChildContext)) {
-                            unit::KillEvent(as::ContextHandle(u->m_DamageEventContext));
+                        if (!IsContextRunning(u->m_DataEventChildContext.get())) {
+                            KILL_EVENT(u->m_DamageEventContext);
                             u->m_RotDir = 0.0f;
                         }
-                        u->findBodyParts()->changePoseTypeForceHold(0x36);
+                        u->getBodyParts()->changePoseTypeForceHold(0x36);
                     }
-                    if (ac->m_PartyCounterTime <= 0.0f && ac->m_PartyGuardTime <= 0.0f &&
-                        guardEnabled && (g_BtlPads[0].m_Trigger[0] & BTLPAD_A)) {
+                    if (IsWindowOpenable(ac->m_PartyGuardTime, ac->m_PartyCounterTime) &&
+                        IsGuardPress(guardEnabled, BTLPAD_A)) {
                         ac->m_PartyGuardTime = static_cast<f32>(gFrames);
                         ac->m_PartyGuardFrames = static_cast<f32>(defenceMash);
-                        unit::KillEvent(as::ContextHandle(u->m_DamageEventContext));
+                        KILL_EVENT(u->m_DamageEventContext);
                         if (!(u->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
-                            u->findBodyParts()->changePoseTypeForce(0x24);
-                            u->findBodyParts()->setPoseSpeedRate(3.0f);
+                            u->getBodyParts()->changePoseTypeForce(0x24);
+                            u->getBodyParts()->setPoseSpeedRate(3.0f);
                             u->m_RotDir = 0.0f;
                         }
                     }

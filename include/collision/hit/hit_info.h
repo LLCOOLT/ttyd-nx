@@ -140,6 +140,8 @@ public:
     void update();
     // The first record `pred` accepts, or null (0x7100222110).
     const HitInfo* find(std::function<bool(const HitInfo&)> pred) const;
+    // The records in use (inlined at the link).
+    const std::vector<HitInfoUnit*>& getUnits() const;
 
     util::FastAllocMini<HitInfoUnit, 0> m_Alloc;  // 0x00
     std::vector<HitInfoUnit*> m_Units;           // 0x28

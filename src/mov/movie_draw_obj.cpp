@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstring>
+#include <memory>
 #include <string>
 
 #include "fs/file.h"
@@ -38,28 +39,6 @@ static_assert(offsetof(MovieDrawObj, m_Sampler) == 0xa68, "");
 static_assert(offsetof(MovieDrawObj, m_Frames) == 0xb18, "");
 static_assert(offsetof(MovieDrawObj, m_IsDone) == 0xb30, "");
 
-
-// A plane or colour texture of `width` x `height` in `format` (inlined into the constructor).
-static nn::gfx::TextureInfo MovieTextureInfo(s32 width, s32 height, nn::gfx::ImageFormat format) {
-    nn::gfx::TextureInfo info = {};
-    info.SetDefault();
-    info.SetWidth(width);
-    info.SetHeight(height);
-    info.SetImageFormat(format);
-    info.SetArrayLength(1);
-    return info;
-}
-
-// The memory a texture of the movie needs, aligned after `offset`.
-static size_t AddTextureSize(size_t offset, s32 width, s32 height,
-                             nn::gfx::ImageFormat format) {
-    nn::gfx::TextureInfo info = MovieTextureInfo(width, height, format);
-    size_t size;
-    size_t alignment;
-    nn::gfx::Texture::CalculateMipDataSizeAndAlignment(&size, &alignment, &gfx::g_Manager->m_Device, info);
-    return ((offset + alignment - 1) & -alignment) + size;
-}
-
 // 0x7100951954
 MovieDrawObj::MovieDrawObj(gfx::Manager& manager, Movie* movie, s32 width, s32 height)
     : gfx::ScreenSpaceObj(manager, gfx::ScreenSpaceObj::InitArg(0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false)), m_Movie(movie), m_VideoWidth(width), m_VideoHeight(height), m_FramesMutex(true) {
@@ -83,56 +62,67 @@ MovieDrawObj::MovieDrawObj(gfx::Manager& manager, Movie* movie, s32 width, s32 h
     m_Shaders[3]->selectProgram();
     m_Shaders[4] = std::make_shared<gfx::Shader>("ui", "movie");
     m_Shaders[4]->addOption("flipY", 1);
-    m_Shaders[4]->addOption("gamma", m_Movie->m_Background);
+    m_Shaders[4]->addOption("gamma", m_Movie->m_Param.m_Background);
     m_Shaders[4]->selectProgram();
 
     // The buffer a decoded NV12 frame is copied into: the luma, then the chroma at half size.
-    size_t bufferSize = width * height * 3 / 2;
+    gfx::Manager* gfxManager = gfx::g_Manager;
+    u32 bufferSize = width * height * 3 / 2;
     {
-        nn::gfx::Device* device = &gfx::g_Manager->m_Device;
         gfx::GpuMemory::InitArg bufferArg;
-        bufferArg.m_Name = "movie:buffer";
         bufferArg.m_Property = 0x22;
         bufferArg.m_Size = bufferSize;
-        gfx::GpuMemory* bufferMemory = new gfx::GpuMemory(gfx::g_Manager, bufferArg);
-        gfx::g_Manager->addGpuMemory(bufferMemory);
+        bufferArg.m_Name = "movie:buffer";
+        gfx::GpuMemory* bufferMemory = new gfx::GpuMemory(gfxManager, bufferArg);
+        gfxManager->addGpuMemory(bufferMemory);
         m_BufferMemory = bufferMemory;
         nn::gfx::BufferInfo info = {};
         info.SetDefault();
         info.SetSize(bufferSize);
         info.SetGpuAccessFlags(0x21);
-        m_Buffer.Initialize(device, info, &m_BufferMemory->m_Pool, 0, info.GetSize());
+        m_Buffer.Initialize(&gfxManager->m_Device, info, &m_BufferMemory->m_Pool, 0, info.GetSize());
     }
     m_BufferSize = bufferSize;
 
     // The textures' memory: the two pairs of planes and the two colour textures, each aligned,
     // and 1 MB more.
-    s32 halfWidth = width / 2;
-    s32 halfHeight = height / 2;
+    s32 halfWidth;
+    s32 halfHeight;
     {
         gfx::GpuMemory::InitArg textureArg;
+        textureArg.m_Name = nullptr;
         textureArg.m_Property = 0xa1;
+        textureArg.m_Size = 0;
+        halfWidth = width / 2;
+        halfHeight = height / 2;
         size_t textureSize = 0;
-        textureSize = AddTextureSize(textureSize, width, height, nn::gfx::ImageFormat_R8_Unorm);
-        textureSize = AddTextureSize(textureSize, halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm);
-        textureSize = AddTextureSize(textureSize, width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm);
-        textureSize = AddTextureSize(textureSize, width, height, nn::gfx::ImageFormat_R8_Unorm);
-        textureSize = AddTextureSize(textureSize, halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm);
-        textureSize = AddTextureSize(textureSize, width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm);
-        textureArg.m_Name = "movie:texture";
+        for (s32 i = 0; i < PLANE_COUNT; i++) {
+            textureSize = AddTextureSize(textureSize, width, height, nn::gfx::ImageFormat_R8_Unorm);
+            textureSize = AddTextureSize(textureSize, halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm);
+            textureSize = AddTextureSize(textureSize, width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm);
+        }
         textureArg.m_Size = textureSize + 0x100000;
-        gfx::Manager* gfxManager = gfx::g_Manager;
+        textureArg.m_Name = "movie:texture";
+        gfxManager = gfx::g_Manager;
         gfx::GpuMemory* textureMemory = new gfx::GpuMemory(gfxManager, textureArg);
         gfxManager->addGpuMemory(textureMemory);
         m_TextureMemory = textureMemory;
     }
 
     // The luma planes, the chroma planes and the colour textures, by pair.
-    m_LumaTextures[0].initialize(width, height, nn::gfx::ImageFormat_R8_Unorm, m_TextureMemory);
-    m_ChromaTextures[0].initialize(halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm, m_TextureMemory);
+    // FAKE: the first set of each array through an integer (docs/FAKES.md): with `&m_LumaTextures[0]`
+    // GVN shares the member constructors' addresses and keeps them on the stack until here; main
+    // forms each again at the call.
+    typedef gfx::util::TextureSet TextureSet;
+    uintptr_t self = reinterpret_cast<uintptr_t>(this);
+    reinterpret_cast<TextureSet*>(self + offsetof(MovieDrawObj, m_LumaTextures))
+        ->initialize(width, height, nn::gfx::ImageFormat_R8_Unorm, m_TextureMemory);
+    reinterpret_cast<TextureSet*>(self + offsetof(MovieDrawObj, m_ChromaTextures))
+        ->initialize(halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm, m_TextureMemory);
     m_LumaTextures[1].initialize(width, height, nn::gfx::ImageFormat_R8_Unorm, m_TextureMemory);
     m_ChromaTextures[1].initialize(halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm, m_TextureMemory);
-    m_ColorTextures[0].initialize(width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, m_TextureMemory);
+    reinterpret_cast<TextureSet*>(self + offsetof(MovieDrawObj, m_ColorTextures))
+        ->initialize(width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, m_TextureMemory);
     m_ColorTextures[1].initialize(width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, m_TextureMemory);
 }
 
@@ -170,11 +160,11 @@ static void BindMovieTexture(nn::g3d::ModelObj* model, const std::string& name, 
 
 // 0x7100952664
 void MovieDrawObj::draw(gfx::CommandBuffer& buffer) {
-    if (m_Movie->m_Held) {
+    if (m_Movie->m_Param.m_Held) {
         return;
     }
     // A paused movie keeps the frame it drew.
-    if (!m_Movie->m_Paused || !m_HasDrawn) {
+    if (!m_Movie->m_Param.m_Paused || !m_HasDrawn) {
         m_FramesMutex.Lock();
         if (m_Frames.empty()) {
             // No frame for more than three draws: the movie has ended.
@@ -241,12 +231,12 @@ void MovieDrawObj::draw(gfx::CommandBuffer& buffer) {
                                               chroma.m_SamplerSlot);
     }
 
-    if (!m_Movie->m_HasTarget) {
+    if (!m_Movie->m_Param.m_HasTarget) {
         // To the screen.
         std::shared_ptr<gfx::FrameBuffer>(gfx::g_Manager->m_SharedFrameBuffer)->setRenderTargets(buffer);
         gfx::g_Manager->setScreenViewport(buffer);
-        u32 shader = m_Movie->m_ChromakeyMask;
-        if (m_Movie->m_Flag6) {
+        u32 shader = m_Movie->m_Param.m_ChromakeyMask;
+        if (m_Movie->m_Param.m_Flag6) {
             shader |= 2;
         }
         m_Shaders[shader]->m_Program->Load(&buffer.current());
@@ -265,13 +255,13 @@ void MovieDrawObj::draw(gfx::CommandBuffer& buffer) {
     buffer.current().SetRasterizerState(&m_Rasterizer);
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 
-    if (m_Movie->m_RenderingTargets.empty()) {
-        if (m_Movie->m_Target != 0 && m_ShownIndex >= 0) {
+    if (m_Movie->m_Param.m_RenderingTargets.empty()) {
+        if (m_Movie->m_Param.m_Target != 0 && m_ShownIndex >= 0) {
             const gfx::util::TextureSet& colors = m_ColorTextures[m_ShownIndex];
             nn::g3d::TextureRef ref;
             ref.pTextureView = colors.m_Texture->m_Views.get();
             ref.descriptorSlot = colors.m_TextureSlot;
-            const u8* work = reinterpret_cast<const u8*>(m_Movie->m_Target);
+            const u8* work = reinterpret_cast<const u8*>(m_Movie->m_Param.m_Target);
             const u8* obj = *reinterpret_cast<const u8* const*>(work + 0xb0);
             gfx::ModelObj* renderObj = *reinterpret_cast<gfx::ModelObj* const*>(obj + 0x8);
             nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(renderObj->getG3dModel());
@@ -281,7 +271,7 @@ void MovieDrawObj::draw(gfx::CommandBuffer& buffer) {
                 s32 textureCount = material->GetResource()->GetTextureCount();
                 for (s32 j = 0; j < textureCount; j++) {
                     const char* name = material->GetResource()->GetTextureName(j);
-                    if (m_Movie->m_TargetTexture.compare(name) == 0) {
+                    if (m_Movie->m_Param.m_TargetTexture.compare(name) == 0) {
                         material->SetTexture(j, ref);
                     }
                 }
@@ -296,7 +286,7 @@ void MovieDrawObj::draw(gfx::CommandBuffer& buffer) {
     nn::g3d::TextureRef ref;
     ref.pTextureView = colors.m_Texture->m_Views.get();
     ref.descriptorSlot = colors.m_TextureSlot;
-    for (const RenderingTarget& target : m_Movie->m_RenderingTargets) {
+    for (const RenderingTarget& target : m_Movie->m_Param.m_RenderingTargets) {
         wld::chr::Chr* chr = target.m_Chr.get();
         nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(chr->m_ModelLoads.m_Model.get()->getObj()->getG3dModel());
         BindMovieTexture(model, target.m_Texture, ref);
@@ -361,21 +351,21 @@ static inline void RestoreTextures(nn::g3d::ModelObj* model) {
 // 0x71009531d8
 void Movie::stop() {
     // The characters' textures, or else the target's.
-    if (!m_RenderingTargets.empty()) {
-        for (RenderingTarget& target : m_RenderingTargets) {
+    if (!m_Param.m_RenderingTargets.empty()) {
+        for (RenderingTarget& target : m_Param.m_RenderingTargets) {
             wld::chr::Chr* chr = target.m_Chr.get();
             if (chr == nullptr) {
                 continue;
             }
             RestoreTextures(static_cast<nn::g3d::ModelObj*>(chr->m_ModelLoads.m_Model.get()->getObj()->getG3dModel()));
         }
-        m_RenderingTargets.clear();
-    } else if (m_Target != 0) {
-        const u8* work = reinterpret_cast<const u8*>(m_Target);
+        m_Param.m_RenderingTargets.clear();
+    } else if (m_Param.m_Target != 0) {
+        const u8* work = reinterpret_cast<const u8*>(m_Param.m_Target);
         const u8* obj = *reinterpret_cast<const u8* const*>(work + 0xb0);
         gfx::ModelObj* renderObj = *reinterpret_cast<gfx::ModelObj* const*>(obj + 0x8);
         RestoreTextures(static_cast<nn::g3d::ModelObj*>(renderObj->getG3dModel()));
-        m_Target = 0;
+        m_Param.m_Target = 0;
     }
     if (m_VideoDecoder != nullptr || m_AudioDecoder != nullptr) {
         nn::os::SignalEvent(&m_QuitEvent.m_Event);
@@ -477,61 +467,45 @@ inline static void StartMovieThread(MovieThread& thread, nn::os::ThreadFunction 
     nn::os::StartThread(&thread.m_Thread);
 }
 
-// What play reads of a track's description.
-struct TrackInfo {
-    const char* m_Mime = nullptr;
-    s32 m_BitRate = 0;
-    s32 m_FrameRate = 0;
-    s32 m_ChannelCount = 0;
-    s32 m_SampleRate = 0;
-    s32 m_Width = 0;
-    s32 m_Height = 0;
-};
-
-// Reads the track's description (inlined into play, twice per track).
-static void ReadTrackInfo(const movie::MediaData& data, TrackInfo* info) {
-    data.FindString("mime", &info->m_Mime);
-    data.FindInt32("bit-rate", &info->m_BitRate);
-    data.FindInt32("frame-rate", &info->m_FrameRate);
-    data.FindInt32("channel-count", &info->m_ChannelCount);
-    data.FindInt32("sample-rate", &info->m_SampleRate);
-    data.FindInt32("width", &info->m_Width);
-    data.FindInt32("height", &info->m_Height);
+// Points `events` at the four events its decoder signals (inlined into play).
+static inline void SetDecoderEvents(movie::DecoderEvents* events, MovieEvent& input, MovieEvent& output,
+                                    MovieEvent& format, MovieEvent& error) {
+    events->m_InputAvailableEvent = &input.m_Event;
+    events->m_OutputAvailableEvent = &output.m_Event;
+    events->m_FormatChangedEvent = &format.m_Event;
+    events->m_ErrorEvent = &error.m_Event;
 }
 
-static void InitAudioOutputHandler(MovieAudioOutputHandler* handler) {
-    handler->m_OutputSampleRate = 48000;
-    handler->m_ChannelCount = 2;
-    handler->m_SampleRate = -1;
-    handler->m_InputChannelCount = -1;
-    handler->m_FrameSize = 0;
-    handler->m_PresentationTime = 0;
-    handler->m_ThreadStackSize = 0x20000;
-    handler->m_ThreadStack = nullptr;
-    handler->m_ThreadPriority = 0x10;
-    handler->m_ChunkMemory = nullptr;
-    handler->m_ChunkMemorySize = 0x20000;
-    handler->m_ChunkCount = 0x10;
-    handler->m_ChunkCapacity = 0x2000;
-    handler->m_ChunkSize = 0x1000;
-    handler->m_Accumulate = false;
-    handler->m_SleepTime = 0x1047;
-    handler->m_AudioBufferSize = 0x8000;
-    handler->m_EndOfStream = false;
-    handler->m_Clock = nullptr;
-    handler->m_StartPts = -1;
-    handler->m_StartTime = 0;
-    handler->m_PlayedSamples = 0;
-    handler->m_Paused = false;
-    handler->m_Upmix = false;
-    handler->m_UpmixBuffer = nullptr;
-    handler->m_LastPts = 0;
-    handler->m_ChunkCountPlayed = 0;
-    handler->m_ChannelLayout = 0;
-    handler->m_LastFlags = 0;
-    for (s32 i = 0; i < 6; i++) {
-        handler->m_ChannelMap[i] = i;
-    }
+// Reads what a track's description or a decoder's output format says and drops it (a debug print's
+// remains; inlined into play and eventThread). Each value is cleared just before it is looked for;
+// the mime type is not.
+static inline __attribute__((always_inline)) void ReadMediaData(const movie::MediaData& data) {
+    const char* mime;
+    data.FindString("mime", &mime);
+    s32 bitRate = 0;
+    data.FindInt32("bit-rate", &bitRate);
+    s32 frameRate = 0;
+    data.FindInt32("frame-rate", &frameRate);
+    s32 channelCount = 0;
+    data.FindInt32("channel-count", &channelCount);
+    s32 sampleRate = 0;
+    data.FindInt32("sample-rate", &sampleRate);
+    s32 width = 0;
+    data.FindInt32("width", &width);
+    s32 height = 0;
+    data.FindInt32("height", &height);
+}
+
+// Makes the draw object of `movie` and has the renderer draw it as `name` at `priority` (inlined
+// into play).
+static inline MovieDrawObj* AddMovieDrawObj(gfx::Renderer* renderer, const char* name, s32 priority, Movie* movie,
+                                            const s32& width, const s32& height) {
+    // FAKE: the global operator new's body in place of `new` (docs/FAKES.md): main reads the size
+    // after the allocation, so its memory was not known to be unreachable from other pointers.
+    MovieDrawObj* obj = new (mem::g_Manager->Alloc(sizeof(MovieDrawObj), 0x10, 0))
+        MovieDrawObj(*renderer->m_Manager, movie, width, height);
+    renderer->add(obj, name, priority);
+    return obj;
 }
 
 // 0x7100953968
@@ -540,61 +514,55 @@ static void InitAudioOutputHandler(MovieAudioOutputHandler* handler) {
 // the audio output, then the event thread, and starts the decoders.
 void Movie::play(const char* path, const PlayParam& param) {
     m_Path = path;
-    m_HasTarget = param.m_HasTarget;
-    m_DisableAudio = param.m_DisableAudio;
-    m_ChromakeyMask = param.m_ChromakeyMask;
-    m_Held = param.m_Flag5;
-    m_Flag6 = param.m_Loop;
-    m_Background = param.m_Background;
-    m_Paused = param.m_Flag8;
-    m_RenderingTargets = param.m_RenderingTargets;
-    m_Target = param.m_Target;
-    m_TargetTexture = param.m_TargetTexture;
+    m_Param = param;
     m_IsEnded = false;
-    ClearQueue(m_VideoCommands);
-    ClearQueue(m_AudioCommands);
-    ClearQueue(m_VideoInputBuffers);
-    ClearQueue(m_AudioInputBuffers);
+    m_SampleRate = 0;
+    m_ChannelCount = 0;
+    m_VideoTrack = -1;
+    m_AudioTrack = -1;
+    uintptr_t message;
+    while (nn::os::TryReceiveLightMessageQueue(&message, &m_VideoCommands.m_Queue)) {
+    }
+    while (nn::os::TryReceiveLightMessageQueue(&message, &m_AudioCommands.m_Queue)) {
+    }
+    while (nn::os::TryReceiveLightMessageQueue(&message, &m_VideoInputBuffers.m_Queue)) {
+    }
+    while (nn::os::TryReceiveLightMessageQueue(&message, &m_AudioInputBuffers.m_Queue)) {
+    }
 
     m_File = fs::g_Manager->openNow<fs::File>(path, &fs::g_Memory);
     movie::ContainerType container =
         strstr(path, ".mp4") != nullptr ? movie::ContainerType_Mpeg4 : movie::ContainerType_WebM;
     m_Extractor.reset(new movie::Extractor(container, movie::CacheSize_Default));
     m_Extractor->SetDataSource(m_File->getData(), m_File->getSize());
-    m_VideoEvents.m_InputAvailableEvent = &m_VideoDecoderEvent0.m_Event;
-    m_VideoEvents.m_OutputAvailableEvent = &m_VideoDecoderEvent1.m_Event;
-    m_VideoEvents.m_FormatChangedEvent = &m_VideoDecoderEvent2.m_Event;
-    m_VideoEvents.m_ErrorEvent = &m_VideoDecoderEvent3.m_Event;
-    m_AudioEvents.m_InputAvailableEvent = &m_AudioDecoderEvent0.m_Event;
-    m_AudioEvents.m_OutputAvailableEvent = &m_AudioDecoderEvent1.m_Event;
-    m_AudioEvents.m_FormatChangedEvent = &m_AudioDecoderEvent2.m_Event;
-    m_AudioEvents.m_ErrorEvent = &m_AudioDecoderEvent3.m_Event;
+    SetDecoderEvents(&m_VideoEvents, m_VideoDecoderEvent0, m_VideoDecoderEvent1, m_VideoDecoderEvent2,
+                     m_VideoDecoderEvent3);
+    SetDecoderEvents(&m_AudioEvents, m_AudioDecoderEvent0, m_AudioDecoderEvent1, m_AudioDecoderEvent2,
+                     m_AudioDecoderEvent3);
 
     s32 trackCount;
     m_Extractor->GetTrackCount(&trackCount);
     for (s32 i = 0; i < trackCount; i++) {
         movie::MediaData data;
         m_Extractor->GetTrackConfiguration(i, &data);
-        const char* mime = nullptr;
-        s32 bitRate = 0;
+        ReadMediaData(data);
+        // The values play uses; the bit rate is not among them.
+        const char* mime = "";
         s32 frameRate = 0;
         s32 channelCount = 0;
         s32 sampleRate = 0;
         s32 width = 0;
         s32 height = 0;
         data.FindString("mime", &mime);
-        data.FindInt32("bit-rate", &bitRate);
         data.FindInt32("frame-rate", &frameRate);
         data.FindInt32("channel-count", &channelCount);
         data.FindInt32("sample-rate", &sampleRate);
         data.FindInt32("width", &width);
         data.FindInt32("height", &height);
-        TrackInfo info;
-        ReadTrackInfo(data, &info);
-        if ((strstr(info.m_Mime, "video/x-vnd.on2.vp9") != nullptr || strstr(info.m_Mime, "video/avc") != nullptr) &&
+        if ((strstr(mime, "video/x-vnd.on2.vp9") != nullptr || strstr(mime, "video/avc") != nullptr) &&
             m_VideoDecoder == nullptr) {
             movie::DecoderType type =
-                strstr(info.m_Mime, "video/avc") != nullptr ? movie::DecoderType_VideoAvc : movie::DecoderType_VideoVp9;
+                strstr(mime, "video/avc") != nullptr ? movie::DecoderType_VideoAvc : movie::DecoderType_VideoVp9;
             m_VideoTrack = i;
             m_Extractor->SelectTrack(i);
             m_VideoDecoder.reset(new movie::Decoder(type, movie::DecoderOutputFormat_VideoColorNv12,
@@ -604,25 +572,26 @@ void Movie::play(const char* path, const PlayParam& param) {
             StartMovieThread(m_VideoExtractorThread, videoExtractorThread, this, "VideoExtractor");
 
             // The draw object takes the first free name of "movie_0" to "movie_9".
-            gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
-            std::string name;
-            for (s32 index = 0; index <= 9; index++) {
+            std::string name = "";
+            for (s32 index = 0; index < 10; index++) {
                 name = "movie_" + std::to_string(index);
-                if (renderer->findObj(name.c_str()) == nullptr) {
+                if (gfx::g_Manager->m_Renderer->findObj(name.c_str()) == nullptr) {
                     break;
                 }
             }
+            // On the characters' or the target's textures (priority 0), or over the screen.
             MovieDrawObj* drawObj;
             if (!param.m_RenderingTargets.empty()) {
-                drawObj = new MovieDrawObj(*gfx::g_Manager, this, info.m_Width, info.m_Height);
-                renderer->add(drawObj, name.c_str(), 0);
+                drawObj = AddMovieDrawObj(gfx::g_Manager->m_Renderer, name.c_str(), 0, this, width, height);
+            } else if (param.m_Target != 0) {
+                drawObj = AddMovieDrawObj(gfx::g_Manager->m_Renderer, name.c_str(), 0, this, width, height);
             } else {
-                drawObj = new MovieDrawObj(*gfx::g_Manager, this, info.m_Width, info.m_Height);
-                renderer->add(drawObj, name.c_str(), param.m_Target != 0 ? 0 : 0xd1);
+                drawObj =
+                    AddMovieDrawObj(gfx::g_Manager->m_Renderer, name.c_str(), 0xd1, this, width, height);
             }
             m_DrawObj = drawObj;
-        } else if (strstr(info.m_Mime, "audio/vorbis") != nullptr && m_AudioDecoder == nullptr &&
-                   !param.m_DisableAudio) {
+        }
+        if (strstr(mime, "audio/vorbis") != nullptr && m_AudioDecoder == nullptr && !param.m_DisableAudio) {
             m_AudioTrack = i;
             m_Extractor->SelectTrack(i);
             m_AudioDecoder.reset(new movie::Decoder(static_cast<movie::DecoderType>(5),
@@ -631,16 +600,11 @@ void Movie::play(const char* path, const PlayParam& param) {
             m_AudioDecoder->RegisterClientEvents(&m_AudioEvents);
             m_AudioDecoder->Configure(&data);
             StartMovieThread(m_AudioExtractorThread, audioExtractorThread, this, "AudioExtractor");
+            m_SampleRate = sampleRate;
+            m_ChannelCount = channelCount;
             m_Clock.reset(new MovieClock());
-            m_Clock->m_MediaTime = -1;
-            m_Clock->m_SystemTime = -1;
-            m_Clock->m_LastPts = 0x7fffffffffffffffLL;
-            m_Clock->m_StartPts = -1;
             m_Clock->reset();
             m_Sound.reset(new MovieAudioOutputHandler());
-            InitAudioOutputHandler(m_Sound.get());
-            m_SampleRate = info.m_SampleRate;
-            m_ChannelCount = info.m_ChannelCount;
             m_Sound->initialize(m_Clock.get(), nullptr);
             m_Sound->open(m_AudioDecoder.get(), m_SampleRate, m_ChannelCount, 0, 0);
             m_Volume = 1.0f;
@@ -744,8 +708,8 @@ void Movie::audioExtractorThread(void* arg) {
 
 // Queues the free input buffers of `decoder` and has the extractor thread fill them (inlined
 // into eventThread).
-static inline __attribute__((always_inline)) void TakeInputBuffers(movie::Decoder* decoder, MovieQueue& inputs,
-                                                                   MovieQueue& commands) {
+static inline __attribute__((always_inline)) void TakeInputBuffers(
+    const std::unique_ptr<movie::Decoder>& decoder, MovieQueue& inputs, MovieQueue& commands) {
     s32 index = 0;
     s32 remaining = 0;
     if (decoder->DequeueInputBuffer(&index, &remaining) != 0) {
@@ -774,24 +738,10 @@ static void AddFrame(MovieDrawObj* drawObj, s32 index, s64 time, u32 flags) {
 }
 
 // Reads the output format of `decoder` (inlined into eventThread; nothing is kept).
-__attribute__((always_inline)) static void ReadOutputFormat(movie::Decoder* decoder) {
+__attribute__((always_inline)) static void ReadOutputFormat(const std::unique_ptr<movie::Decoder>& decoder) {
     movie::MediaData data;
     decoder->GetOutputFormat(&data);
-    // The values are read into locals of their own and dropped (the mime one uninitialised).
-    const char* mime;
-    s32 bitRate = 0;
-    s32 frameRate = 0;
-    s32 channelCount = 0;
-    s32 sampleRate = 0;
-    s32 width = 0;
-    s32 height = 0;
-    data.FindString("mime", &mime);
-    data.FindInt32("bit-rate", &bitRate);
-    data.FindInt32("frame-rate", &frameRate);
-    data.FindInt32("channel-count", &channelCount);
-    data.FindInt32("sample-rate", &sampleRate);
-    data.FindInt32("width", &width);
-    data.FindInt32("height", &height);
+    ReadMediaData(data);
 }
 
 // 0x7100954950
@@ -800,163 +750,81 @@ __attribute__((always_inline)) static void ReadOutputFormat(movie::Decoder* deco
 // audio output.
 void Movie::eventThread(void* arg) {
     Movie* movie = static_cast<Movie*>(arg);
-    static const s32 QUIT = 8;
     for (;;) {
-        // The multi-wait lives only until the signalled event is known.
-        s32 which = -1;
-        {
-            // One holder each (not an array): main gives each its own stack slot.
-            nn::os::MultiWaitType multiWait;
-            nn::os::MultiWaitHolderType videoInput;
-            nn::os::MultiWaitHolderType videoOutput;
-            nn::os::MultiWaitHolderType videoFormat;
-            nn::os::MultiWaitHolderType videoError;
-            nn::os::MultiWaitHolderType audioInput;
-            nn::os::MultiWaitHolderType audioOutput;
-            nn::os::MultiWaitHolderType audioFormat;
-            nn::os::MultiWaitHolderType audioError;
-            nn::os::MultiWaitHolderType quit;
-            nn::os::InitializeMultiWait(&multiWait);
-            nn::os::InitializeMultiWaitHolder(&videoInput, &movie->m_VideoDecoderEvent0.m_Event);
-            nn::os::LinkMultiWaitHolder(&multiWait, &videoInput);
-            nn::os::InitializeMultiWaitHolder(&videoOutput, &movie->m_VideoDecoderEvent1.m_Event);
-            nn::os::LinkMultiWaitHolder(&multiWait, &videoOutput);
-            nn::os::InitializeMultiWaitHolder(&videoFormat, &movie->m_VideoDecoderEvent2.m_Event);
-            nn::os::LinkMultiWaitHolder(&multiWait, &videoFormat);
-            nn::os::InitializeMultiWaitHolder(&videoError, &movie->m_VideoDecoderEvent3.m_Event);
-            nn::os::LinkMultiWaitHolder(&multiWait, &videoError);
-            nn::os::InitializeMultiWaitHolder(&audioInput, &movie->m_AudioDecoderEvent0.m_Event);
-            nn::os::LinkMultiWaitHolder(&multiWait, &audioInput);
-            nn::os::InitializeMultiWaitHolder(&audioOutput, &movie->m_AudioDecoderEvent1.m_Event);
-            nn::os::LinkMultiWaitHolder(&multiWait, &audioOutput);
-            nn::os::InitializeMultiWaitHolder(&audioFormat, &movie->m_AudioDecoderEvent2.m_Event);
-            nn::os::LinkMultiWaitHolder(&multiWait, &audioFormat);
-            nn::os::InitializeMultiWaitHolder(&audioError, &movie->m_AudioDecoderEvent3.m_Event);
-            nn::os::LinkMultiWaitHolder(&multiWait, &audioError);
-            nn::os::InitializeMultiWaitHolder(&quit, &movie->m_QuitEvent.m_Event);
-            nn::os::LinkMultiWaitHolder(&multiWait, &quit);
-            nn::os::MultiWaitHolderType* signalled = nn::os::WaitAny(&multiWait);
-            if (signalled == &quit) {
-                which = 8;
-                signalled = nullptr;
-            }
-            nn::os::UnlinkMultiWaitHolder(&quit);
-            nn::os::FinalizeMultiWaitHolder(&quit);
-            if (signalled == &audioError) {
-                which = 7;
-                signalled = nullptr;
-            }
-            nn::os::UnlinkMultiWaitHolder(&audioError);
-            nn::os::FinalizeMultiWaitHolder(&audioError);
-            if (signalled == &audioFormat) {
-                which = 6;
-                signalled = nullptr;
-            }
-            nn::os::UnlinkMultiWaitHolder(&audioFormat);
-            nn::os::FinalizeMultiWaitHolder(&audioFormat);
-            if (signalled == &audioOutput) {
-                which = 5;
-                signalled = nullptr;
-            }
-            nn::os::UnlinkMultiWaitHolder(&audioOutput);
-            nn::os::FinalizeMultiWaitHolder(&audioOutput);
-            if (signalled == &audioInput) {
-                which = 4;
-                signalled = nullptr;
-            }
-            nn::os::UnlinkMultiWaitHolder(&audioInput);
-            nn::os::FinalizeMultiWaitHolder(&audioInput);
-            if (signalled == &videoError) {
-                which = 3;
-                signalled = nullptr;
-            }
-            nn::os::UnlinkMultiWaitHolder(&videoError);
-            nn::os::FinalizeMultiWaitHolder(&videoError);
-            if (signalled == &videoFormat) {
-                which = 2;
-                signalled = nullptr;
-            }
-            nn::os::UnlinkMultiWaitHolder(&videoFormat);
-            nn::os::FinalizeMultiWaitHolder(&videoFormat);
-            if (signalled == &videoOutput) {
-                which = 1;
-                signalled = nullptr;
-            }
-            nn::os::UnlinkMultiWaitHolder(&videoOutput);
-            nn::os::FinalizeMultiWaitHolder(&videoOutput);
-            if (signalled == &videoInput) {
-                which = 0;
-                signalled = nullptr;
-            }
-            nn::os::UnlinkMultiWaitHolder(&videoInput);
-            nn::os::FinalizeMultiWaitHolder(&videoInput);
-            nn::os::FinalizeMultiWait(&multiWait);
-        }
-
-        movie::Decoder* video = movie->m_VideoDecoder.get();
-        movie::Decoder* audio = movie->m_AudioDecoder.get();
-        s32 index = -1;
-        s64 time = 0;
-        u32 flags = 0;
-        s32 remaining = 0;
-        switch (which) {
+        switch (nn::os::WaitAny(&movie->m_VideoDecoderEvent0.m_Event, &movie->m_VideoDecoderEvent1.m_Event,
+                                &movie->m_VideoDecoderEvent2.m_Event, &movie->m_VideoDecoderEvent3.m_Event,
+                                &movie->m_AudioDecoderEvent0.m_Event, &movie->m_AudioDecoderEvent1.m_Event,
+                                &movie->m_AudioDecoderEvent2.m_Event, &movie->m_AudioDecoderEvent3.m_Event,
+                                &movie->m_QuitEvent.m_Event)) {
         case 0:
-            TakeInputBuffers(video, movie->m_VideoInputBuffers, movie->m_VideoCommands);
+            TakeInputBuffers(movie->m_VideoDecoder, movie->m_VideoInputBuffers, movie->m_VideoCommands);
             nn::os::ClearEvent(&movie->m_VideoDecoderEvent0.m_Event);
             break;
-        case 1:
-            if (video->DequeueOutputBuffer(&index, &time, &flags, &remaining) == 0) {
+        case 1: {
+            s32 index = -1;
+            s64 time = 0;
+            u32 flags = 0;
+            s32 remaining = 0;
+            if (movie->m_VideoDecoder->DequeueOutputBuffer(&index, &time, &flags, &remaining) == 0) {
                 AddFrame(movie->m_DrawObj, index, time, flags);
                 for (s32 i = 0; i < remaining; i++) {
                     s32 dummy = 0;
-                    if (video->DequeueOutputBuffer(&index, &time, &flags, &dummy) == 0) {
+                    if (movie->m_VideoDecoder->DequeueOutputBuffer(&index, &time, &flags, &dummy) == 0) {
                         AddFrame(movie->m_DrawObj, index, time, flags);
                     }
                 }
             }
             nn::os::ClearEvent(&movie->m_VideoDecoderEvent1.m_Event);
             break;
+        }
         case 2:
-            ReadOutputFormat(video);
+            ReadOutputFormat(movie->m_VideoDecoder);
             nn::os::ClearEvent(&movie->m_VideoDecoderEvent2.m_Event);
             break;
         case 3:
-            if (video->GetErrorStatus() != 0) {
+            // FAKE: the event cleared in both arms, and kept so (docs/FAKES.md): main has the call twice
+            // here and once for the audio decoder below.
+            if (movie->m_VideoDecoder->GetErrorStatus() != 0) {
                 movie->m_IsEnded = true;
+                [[clang::nomerge]] nn::os::ClearEvent(&movie->m_VideoDecoderEvent3.m_Event);
+                break;
             }
             nn::os::ClearEvent(&movie->m_VideoDecoderEvent3.m_Event);
             break;
         case 4:
-            TakeInputBuffers(audio, movie->m_AudioInputBuffers, movie->m_AudioCommands);
+            TakeInputBuffers(movie->m_AudioDecoder, movie->m_AudioInputBuffers, movie->m_AudioCommands);
             nn::os::ClearEvent(&movie->m_AudioDecoderEvent0.m_Event);
             break;
-        case 5:
-            if (audio->DequeueOutputBuffer(&index, &time, &flags, &remaining) == 0) {
+        case 5: {
+            s32 index = -1;
+            s64 time = 0;
+            u32 flags = 0;
+            s32 remaining = 0;
+            if (movie->m_AudioDecoder->DequeueOutputBuffer(&index, &time, &flags, &remaining) == 0) {
                 movie->m_Sound->onOutputBufferAvailable(index, time, flags);
                 for (s32 i = 0; i < remaining; i++) {
                     s32 dummy = 0;
-                    if (audio->DequeueOutputBuffer(&index, &time, &flags, &dummy) == 0) {
+                    if (movie->m_AudioDecoder->DequeueOutputBuffer(&index, &time, &flags, &dummy) == 0) {
                         movie->m_Sound->onOutputBufferAvailable(index, time, flags);
                     }
                 }
             }
             nn::os::ClearEvent(&movie->m_AudioDecoderEvent1.m_Event);
             break;
+        }
         case 6:
-            ReadOutputFormat(audio);
+            ReadOutputFormat(movie->m_AudioDecoder);
             nn::os::ClearEvent(&movie->m_AudioDecoderEvent2.m_Event);
             break;
         case 7:
-            if (audio->GetErrorStatus() != 0) {
+            if (movie->m_AudioDecoder->GetErrorStatus() != 0) {
                 movie->m_IsEnded = true;
             }
             nn::os::ClearEvent(&movie->m_AudioDecoderEvent3.m_Event);
             break;
-        case QUIT:
+        case 8:
             nn::os::ClearEvent(&movie->m_QuitEvent.m_Event);
             return;
-        default:
-            break;
         }
     }
 }

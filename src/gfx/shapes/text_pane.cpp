@@ -24,6 +24,7 @@
 #include "nn/g3d/g3d_ModelObj.h"
 #include "nn/gfx/gfx_DescriptorSlot.h"
 #include "nn/util/util_Color.h"
+#include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Vector.h"
 #include "pouch/pouch.h"
 #include "ui/ui.h"
@@ -45,29 +46,89 @@ const f32 SHADER_PARAMS[0x20] = {
     -0.988523f, 0.059364f,  0.763762f,  0.49934f,   -0.301624f, 0.233806f,  -0.241339f, -0.632147f,
 };
 
-inline void getShapeBoundsInline(const lct::Locator* locator, nn::util::Vector3fType* min,
-                                 nn::util::Vector3fType* max) {
-    if (!locator->m_KeepsBounds) {
-        const nn::g3d::ShapeObj* shape =
-            static_cast<nn::g3d::ModelObj*>(locator->m_Manager->m_Model->getG3dModel())
-                ->GetShape(locator->m_ShapeIndex);
-        const nn::g3d::Aabb* boxes = shape->GetSubMeshBoundingArray();
-        s32 count = shape->GetResource()->GetSubMeshCount();
-        if (count == 0) {
-            return;
-        }
-        for (s32 i = 0; i < count; i++) {
-            if (i == 0) {
-                *min = boxes[i].min;
-                *max = boxes[i].max;
-            }
-            min->_v = vminq_f32(min->_v, boxes[i].min._v);
-            max->_v = vmaxq_f32(max->_v, boxes[i].max._v);
-        }
-    } else {
-        min->_v = locator->m_BoundsMin._v;
-        max->_v = locator->m_BoundsMax._v;
-    }
+// FAKE: the SDK's 4x3 inverse in the statement order of gfx/lct/locator.cpp's copy, cut before the
+// translation row (docs/FAKES.md): the scaled cofactor rows go to `pOutRows`, the return value is a
+// mask of ones for a regular matrix.
+static inline uint32x4_t MatrixInverseRows(float32x4x4_t* pOutRows, float* pOutDeterminant, float32x4x4_t m) {
+    float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
+        m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t r0_r1 = vmulq_f32(m.val[0], r1_yzxw);
+    float32x4_t r2_zxyw = nn::util::neon::VectorSwizzle(
+        m.val[2], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t p0 = vmulq_f32(r0_r1, r2_zxyw);
+    float32x4_t r1_zxyw = nn::util::neon::VectorSwizzle(
+        m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
+        m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    float32x4_t r0 = m.val[0];
+    FAKE_VALUE_FP(r0);
+    float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
+    float32x4_t detTerm = vsubq_f32(p0, p1);
+    float32x2_t detPair = vpadd_f32(vget_low_f32(detTerm), vget_high_f32(detTerm));
+    float32x2_t det2 = vadd_f32(detPair, vdup_lane_f32(detPair, 1));
+    float32x4_t det4 = vdupq_lane_f32(det2, 0);
+
+    float32x4_t rcp = vrecpeq_f32(det4);
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    float32x4_t rcpStep2 = vrecpsq_f32(rcp, det4);
+    uint32x4_t isZero = vceqq_f32(det4, vdupq_n_f32(0.0f));
+    rcp = vmulq_f32(rcp, rcpStep2);
+
+    float32x4x4_t t;
+    nn::util::neon::MatrixTranspose4x3(&t, r0, m.val[1], m.val[2]);
+    float32x4_t t1_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t t2_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[2], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c0_mul = vmulq_f32(t1_yzxw, t2_zxyw);
+    float32x4_t t2_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t t1_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c0 = vfmsq_f32(c0_mul, t2_yzxw, t1_zxyw);
+    float32x4_t row0 = vmulq_f32(rcp, c0);
+
+    float32x4_t t0_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[0], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c1_mul = vmulq_f32(t2_yzxw, t0_zxyw);
+    float32x4_t t0_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[0], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t c1 = vfmsq_f32(c1_mul, t0_yzxw, t2_zxyw);
+    float32x4_t row1 = vmulq_f32(rcp, c1);
+
+    float32x4_t c2 = vfmsq_f32(vmulq_f32(t1_zxyw, t0_yzxw), t1_yzxw, t0_zxyw);
+    float32x4_t row2 = vmulq_f32(rcp, c2);
+    pOutRows->val[0] = row0;
+    pOutRows->val[1] = row1;
+    pOutRows->val[2] = row2;
+    *pOutDeterminant = vpadds_f32(detPair);
+    return vmvnq_u32(isZero);
+}
+
+// The rest of the inverse, in the arm that uses it: main masks the four rows there.
+static inline float32x4x4_t MatrixInverseFromRows(float32x4x4_t rows, uint32x4_t isRegular, float32x4_t tr) {
+    float32x4_t row3 = vmulq_laneq_f32(vnegq_f32(rows.val[0]), tr, 0);
+    row3 = vfmsq_laneq_f32(row3, rows.val[1], tr, 1);
+    row3 = vfmsq_laneq_f32(row3, rows.val[2], tr, 2);
+    float32x4x4_t inverse;
+    inverse.val[1] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(rows.val[1]), isRegular));
+    inverse.val[2] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(rows.val[2]), isRegular));
+    inverse.val[3] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(row3), isRegular));
+    inverse.val[0] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(rows.val[0]), isRegular));
+    return inverse;
+}
+
+// The colour of the message project's label `label`.
+static inline nn::util::Color4u8 GetProjectColor(const msg::Manager* manager, const char* label) {
+    LMS_Color color;
+    LMS_GetColorByLabel(manager->m_Project->m_Binary, label, &color);
+    nn::util::Color4u8 result;
+    result.r = color.r;
+    result.g = color.g;
+    result.b = color.b;
+    result.a = color.a;
+    return result;
 }
 
 // Sets the pane's vertex state up for the characters' vertices (0x48 bytes each).
@@ -250,9 +311,57 @@ TextPane::~TextPane() {
 // 0x710027679c
 void TextPane::update() {}
 
+// The two triangles of each of 0x1000 quads.
+inline TextPane::QuadBuffer::QuadBuffer() {
+    GpuMemory::InitArg arg;
+    arg.m_Name = "TextIndexPool";
+    arg.m_PoolProperty = 0x22;
+    arg.m_Size = 0xc000;
+    Manager* manager = g_Manager;
+    GpuMemory* memory = new GpuMemory(manager, arg);
+    manager->addGpuMemory(memory);
+    m_Memory = memory;
+
+    nn::gfx::BufferInfo info = {};
+    info.SetDefault();
+    nn::gfx::Device* device = &g_Manager->m_Device;
+    info.SetSize(0xc000);
+    info.SetGpuAccessFlags(nn::gfx::GpuAccess_IndexBuffer);
+    size_t align = nn::gfx::Buffer::GetBufferAlignment(device, info);
+    ptrdiff_t offset = m_Memory->allocate(align, info.GetSize());
+    m_Buffer.Initialize(device, info, &m_Memory->m_Pool, offset, info.GetSize());
+    u16* indices = static_cast<u16*>(m_Buffer.Map());
+    if (indices != nullptr) {
+        for (s32 i = 0; i < 0x1000; i++) {
+            u16 base = static_cast<u16>(i << 2);
+            indices[0] = base;
+            indices[1] = base | 2;
+            indices[2] = base | 1;
+            indices[3] = base;
+            indices[4] = base | 3;
+            indices[5] = base | 2;
+            indices += 6;
+        }
+        m_Buffer.FlushMappedRange(0, 0xc000);
+        m_Buffer.Unmap();
+    }
+}
+
 // 0x710027559c
 void TextPane::draw(CommandBuffer& cmd) {
+    // The font texture a character is drawn from (provisional names).
+    struct CharTexture {
+        bool isRegistered() const { return m_Slot.IsValid(); }
+
+        u8 pad_0[0x20];
+        nn::gfx::DescriptorSlot m_Slot;  // 0x20
+    };
     struct CharEntry {
+        // The low bit of m_Texture is a flag.
+        const CharTexture* getTexture() const {
+            return reinterpret_cast<const CharTexture*>(m_Texture & ~uintptr_t(1));
+        }
+
         f32 m_Width;          // 0x00
         f32 m_Height;         // 0x04
         f32 m_X;              // 0x08
@@ -286,7 +395,7 @@ void TextPane::draw(CommandBuffer& cmd) {
     };
 
     {
-        f32* charWork = reinterpret_cast<f32*>(m_CharWork);
+        f32* charWork = m_CharWork;
         for (s32 i = 0; i < 0x60; i++) {
             if (charWork[i] > 0.0f) {
                 charWork[i] = (charWork[i] - 1.0f) * 0.5f + 1.0f;
@@ -304,7 +413,7 @@ void TextPane::draw(CommandBuffer& cmd) {
     if (m_Clip) {
         nn::util::Vector3fType clipMin;
         nn::util::Vector3fType clipMax;
-        getShapeBoundsInline(m_Locator, &clipMin, &clipMax);
+        m_Locator->getShapeBoundsLate(&clipMin, &clipMax);
         if (m_ClipSet) {
             clipMin._v = vmaxq_f32(clipMin._v, m_ClipMin._v);
             clipMax._v = vminq_f32(clipMax._v, m_ClipMax._v);
@@ -318,10 +427,10 @@ void TextPane::draw(CommandBuffer& cmd) {
         s32 intW = static_cast<s32>(sceneW);
         f32 sceneH = m_Model->m_Scene->getHeight();
         s32 intH = static_cast<s32>(sceneH);
-        f32 scaleX = static_cast<f32>(static_cast<s32>(sceneW)) / 1920.0f;
-        f32 scaleY = static_cast<f32>(static_cast<s32>(sceneH)) / 1080.0f;
-        s32 scissorX = static_cast<s32>(scaleX * minX + static_cast<f32>(intW / 2));
-        s32 scissorY = static_cast<s32>(scaleY * minY + static_cast<f32>(intH / 2));
+        f32 scaleX = static_cast<f32>(intW) / 1920.0f;
+        f32 scaleY = static_cast<f32>(intH) / 1080.0f;
+        s32 scissorX = static_cast<s32>(static_cast<f32>(intW / 2) + scaleX * minX);
+        s32 scissorY = static_cast<s32>(static_cast<f32>(intH / 2) + scaleY * minY);
         s32 scissorW = static_cast<s32>(scaleX * (maxX - minX));
         s32 scissorH = static_cast<s32>(scaleY * (maxY - minY));
 
@@ -337,7 +446,7 @@ void TextPane::draw(CommandBuffer& cmd) {
 
     nn::util::Vector3fType boundsMin;
     nn::util::Vector3fType boundsMax;
-    getShapeBoundsInline(m_Locator, &boundsMin, &boundsMax);
+    m_Locator->getShapeBoundsLate(&boundsMin, &boundsMax);
 
     nn::util::Vector3fType invMin;
     nn::util::Vector3fType invMax;
@@ -346,8 +455,10 @@ void TextPane::draw(CommandBuffer& cmd) {
         const nn::util::MatrixRowMajor4x3fType& worldMtx =
             m_Locator->m_Skeleton->GetWorldMtxArray()[m_Locator->m_BoneIndex];
         using namespace nn::util::neon;
-        float32x4x4_t invMtx = MatrixInverse4x3(&det, worldMtx._m);
+        float32x4x4_t rows;
+        uint32x4_t isRegular = MatrixInverseRows(&rows, &det, worldMtx._m);
         if (det != 0.0f) {
+            float32x4x4_t invMtx = MatrixInverseFromRows(rows, isRegular, worldMtx._m.val[3]);
             float32x4_t tMin = VectorTransform(boundsMin._v, invMtx);
             float32x4_t tMax = VectorTransform(boundsMax._v, invMtx);
             invMin._v = vminq_f32(tMin, tMax);
@@ -374,87 +485,84 @@ void TextPane::draw(CommandBuffer& cmd) {
 
         for (s32 i = 0; i < charCount; i++) {
             const CharEntry& entry = entries[i];
-            f32 scale = 1.0f;
-            u8 flags = entry.m_Flags;
             f32 param = 0.0f;
-            if ((flags & 1) != 0) {
+            if ((entry.m_Flags & 1) != 0) {
                 param = m_ShaderParams[colorIdx & 0x1f];
             }
             u8 sheet = entry.m_Sheet;
 
             nn::util::Color4f color;
-            if (((flags >> 1) & 1) == 0) {
+            if (((entry.m_Flags >> 1) & 1) == 0) {
                 color.v[0] = static_cast<f32>(entry.m_Color[0]) * (1.0f / 255.0f);
                 color.v[1] = static_cast<f32>(entry.m_Color[1]) * (1.0f / 255.0f);
                 color.v[2] = static_cast<f32>(entry.m_Color[2]) * (1.0f / 255.0f);
                 color.v[3] = static_cast<f32>(entry.m_Color[3]) * (1.0f / 255.0f);
             } else {
-                LMS_Color lmsColor;
-                LMS_GetColorByLabel(msg::g_Manager->m_Project->m_Binary, RAINBOW_LABELS[i % 10], &lmsColor);
-                color.v[0] = static_cast<f32>(lmsColor.r) * (1.0f / 255.0f);
-                color.v[1] = static_cast<f32>(lmsColor.g) * (1.0f / 255.0f);
-                color.v[2] = static_cast<f32>(lmsColor.b) * (1.0f / 255.0f);
-                color.v[3] = static_cast<f32>(lmsColor.a) * (1.0f / 255.0f);
-                flags = entry.m_Flags;
+                nn::util::Color4u8 labelColor = GetProjectColor(msg::g_Manager, RAINBOW_LABELS[i % 10]);
+                color.v[0] = static_cast<f32>(labelColor.r) * (1.0f / 255.0f);
+                color.v[1] = static_cast<f32>(labelColor.g) * (1.0f / 255.0f);
+                color.v[2] = static_cast<f32>(labelColor.b) * (1.0f / 255.0f);
+                color.v[3] = static_cast<f32>(labelColor.a) * (1.0f / 255.0f);
             }
-            f32 r = color.v[0];
-            f32 g = color.v[1];
-            f32 b = color.v[2];
-            f32 a = color.v[3];
-
             nn::util::Color4f shadowColor =
-                (flags & 4) != 0 ? nn::util::Color4f::ConstantBlack : nn::util::Color4f::ConstantWhite;
+                (entry.m_Flags & 4) != 0 ? nn::util::Color4f::ConstantBlack : nn::util::Color4f::ConstantWhite;
 
             f32 offX = 0.0f;
             f32 offY = 0.0f;
-            if (((flags >> 6) & 1) != 0) {
-                f32 phase = (static_cast<f32>(m_CharCount) / 60.0f) * 1000.0f * 0.01f + entry.m_X * -0.5f * 0.02f;
+            f32 scale = 1.0f;
+            if (((entry.m_Flags >> 6) & 1) != 0) {
+                f32 shift = entry.m_X * -0.5f;
+                f32 phase = (static_cast<f32>(m_CharCount) / 60.0f) * 1000.0f * 0.01f + shift * 0.02f;
                 offX = std::cos(phase) * -6.0f;
                 offY = std::sin(phase) * 6.0f;
-                flags = entry.m_Flags;
             }
-            if ((flags & 0x80) != 0) {
+            if ((entry.m_Flags & 0x80) != 0) {
                 offY = 0.0f;
                 scale = 1.0f;
                 if (colorIdx < 0x60) {
-                    scale = reinterpret_cast<f32*>(m_CharWork)[colorIdx];
+                    f32* work = &m_CharWork[colorIdx];
+                    scale = *work;
                     if (scale == 0.0f) {
+                        *work = 3.0f;
                         scale = 3.0f;
-                        reinterpret_cast<f32*>(m_CharWork)[colorIdx] = 3.0f;
-                        flags = entry.m_Flags;
                     }
                 }
                 offX = 0.0f;
             }
-            if (((flags >> 5) & 1) != 0) {
+            if (((entry.m_Flags >> 5) & 1) != 0) {
                 u32 idx = static_cast<u32>(m_CharCount) + colorIdx;
                 offX = m_ShaderParams[idx & 0x1f] * 2.0f;
                 offY = m_ShaderParams[(idx + 1) & 0x1f] * 2.0f;
             }
 
             f32 halfW = entry.m_Width * 0.5f;
+            f32 height = entry.m_Height;
+            f32 charX = entry.m_X;
+            f32 charY = entry.m_Y;
+
             f32 angle = param * *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(msg::g_Manager) + 0x98);
             f32 cosA = std::cos(angle);
             f32 sinA = std::sin(angle);
+            f32 halfH = height * 0.5f;
             f32 sinW = scale * (halfW * sinA);
             f32 yStep = *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(msg::g_Manager) + 0x94);
-            f32 italic;
-            if ((entry.m_Flags & 8) == 0) {
-                FAKE_NEW_BLOCK();  // FAKE: keep italic == 0 as fallthrough block before flags & 0x40/0x80
-                italic = 0.0f;
-            } else {
-                italic = -sinW / *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(msg::g_Manager) + 0x88);
+            f32 italic = 0.0f;
+            if ((entry.m_Flags & 8) != 0) {
+                f32 slope = *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(msg::g_Manager) + 0x88);
+                italic = -sinW / slope;
             }
 
             nn::util::Vector3fType unusedMin, unusedMax;
-            getShapeBoundsInline(m_Locator, &unusedMin, &unusedMax);
+            m_Locator->getShapeBoundsLate(&unusedMin, &unusedMax);
 
-            f32 halfH = entry.m_Height * 0.5f;
-            f32 sinH = scale * (halfH * sinA);
+            f32 centerX = offX + (halfW + charX);
+            f32 centerY = offY + (charY + halfH);
+            f32 shift = param * yStep;
             f32 cosW = scale * (halfW * cosA);
+            centerX += 0.0f;
+            centerY += shift;
             f32 cosH = scale * (halfH * cosA);
-            f32 centerX = offX + (halfW + entry.m_X) + 0.0f;
-            f32 centerY = offY + (halfH + entry.m_Y) + param * yStep;
+            f32 sinH = scale * (halfH * sinA);
             f32 fSheet = static_cast<f32>(sheet);
 
             // Vertex 0 (top-left)
@@ -464,10 +572,10 @@ void TextPane::draw(CommandBuffer& cmd) {
                 curVtx[0].m_X = vx;
                 curVtx[0].m_Y = vy;
                 curVtx[0].m_Z = 0.0f;
-                curVtx[0].m_R = r;
-                curVtx[0].m_G = g;
-                curVtx[0].m_B = b;
-                curVtx[0].m_A = a;
+                curVtx[0].m_R = color.v[0];
+                curVtx[0].m_G = color.v[1];
+                curVtx[0].m_B = color.v[2];
+                curVtx[0].m_A = color.v[3];
                 curVtx[0].m_ShadowR = shadowColor.v[0];
                 curVtx[0].m_ShadowG = shadowColor.v[1];
                 curVtx[0].m_ShadowB = shadowColor.v[2];
@@ -487,15 +595,15 @@ void TextPane::draw(CommandBuffer& cmd) {
             }
             // Vertex 1 (top-right)
             {
-                f32 vx = centerX + cosW + sinH + italic;
+                f32 vx = centerX + (cosW + sinH) + italic;
                 f32 vy = (sinW - cosH) + centerY;
                 curVtx[1].m_X = vx;
                 curVtx[1].m_Y = vy;
                 curVtx[1].m_Z = 0.0f;
-                curVtx[1].m_R = r;
-                curVtx[1].m_G = g;
-                curVtx[1].m_B = b;
-                curVtx[1].m_A = a;
+                curVtx[1].m_R = color.v[0];
+                curVtx[1].m_G = color.v[1];
+                curVtx[1].m_B = color.v[2];
+                curVtx[1].m_A = color.v[3];
                 curVtx[1].m_ShadowR = shadowColor.v[0];
                 curVtx[1].m_ShadowG = shadowColor.v[1];
                 curVtx[1].m_ShadowB = shadowColor.v[2];
@@ -520,10 +628,10 @@ void TextPane::draw(CommandBuffer& cmd) {
                 curVtx[2].m_X = vx;
                 curVtx[2].m_Y = vy;
                 curVtx[2].m_Z = 0.0f;
-                curVtx[2].m_R = r;
-                curVtx[2].m_G = g;
-                curVtx[2].m_B = b;
-                curVtx[2].m_A = a;
+                curVtx[2].m_R = color.v[0];
+                curVtx[2].m_G = color.v[1];
+                curVtx[2].m_B = color.v[2];
+                curVtx[2].m_A = color.v[3];
                 curVtx[2].m_ShadowR = shadowColor.v[0];
                 curVtx[2].m_ShadowG = shadowColor.v[1];
                 curVtx[2].m_ShadowB = shadowColor.v[2];
@@ -548,10 +656,10 @@ void TextPane::draw(CommandBuffer& cmd) {
                 curVtx[3].m_X = vx;
                 curVtx[3].m_Y = vy;
                 curVtx[3].m_Z = 0.0f;
-                curVtx[3].m_R = r;
-                curVtx[3].m_G = g;
-                curVtx[3].m_B = b;
-                curVtx[3].m_A = a;
+                curVtx[3].m_R = color.v[0];
+                curVtx[3].m_G = color.v[1];
+                curVtx[3].m_B = color.v[2];
+                curVtx[3].m_A = color.v[3];
                 curVtx[3].m_ShadowR = shadowColor.v[0];
                 curVtx[3].m_ShadowG = shadowColor.v[1];
                 curVtx[3].m_ShadowB = shadowColor.v[2];
@@ -576,39 +684,37 @@ void TextPane::draw(CommandBuffer& cmd) {
     }
 
     if (m_NarrowStyle) {
-        const CharEntry* entries = static_cast<const CharEntry*>(m_DispStringWork);
+        size_t vertexCount = static_cast<size_t>(curVtx - vertices);
         nn::util::Vector3fType paneMin;
         nn::util::Vector3fType paneMax;
-        getShapeBoundsInline(m_Locator, &paneMin, &paneMax);
-        size_t vertexCount = static_cast<size_t>(curVtx - vertices);
+        m_Locator->getShapeBoundsLate(&paneMin, &paneMax);
         float32x4_t textMin = {FLT_MAX, FLT_MAX, 0.0f, 0.0f};
         float32x4_t textMax = {FLT_MIN, FLT_MIN, 0.0f, 0.0f};
-        if (curVtx != vertices) {
-            size_t i = 0;
-            do {
-                float32x2_t z = {vertices[i].m_Z, 0.0f};
-                float32x4_t p = vcombine_f32(vld1_f32(&vertices[i].m_X), z);
-                textMin = vminq_f32(textMin, p);
-                textMax = vmaxq_f32(textMax, p);
-                i++;
-            } while (i < vertexCount);
+        for (size_t i = 0; i != vertexCount; i++) {
+            float32x2_t xy = vld1_f32(&vertices[i].m_X);
+            // FAKE: z loaded as a word (docs/FAKES.md): main widens it to the vector's high half.
+            float32x2_t z = vcreate_f32(*reinterpret_cast<const u32*>(&vertices[i].m_Z));
+            float32x4_t position = vcombine_f32(xy, z);
+            textMin = vminq_f32(textMin, position);
+            textMax = vmaxq_f32(textMax, position);
         }
         const nn::util::MatrixRowMajor4x3fType& narrowWorldMtx =
             m_Locator->m_Skeleton->GetWorldMtxArray()[m_Locator->m_BoneIndex];
+        float32x4_t worldMin = nn::util::neon::VectorTransform(textMin, narrowWorldMtx._m);
+        float32x4_t worldMax = nn::util::neon::VectorTransform(textMax, narrowWorldMtx._m);
         f32 paneWidth = vgetq_lane_f32(paneMax._v, 0) - vgetq_lane_f32(paneMin._v, 0);
-        f32 textWidth =
-            vgetq_lane_f32(nn::util::neon::VectorTransform(textMax, narrowWorldMtx._m), 0) -
-            vgetq_lane_f32(nn::util::neon::VectorTransform(textMin, narrowWorldMtx._m), 0);
+        f32 textWidth = vgetq_lane_f32(worldMax, 0) - vgetq_lane_f32(worldMin, 0);
         if (paneWidth < textWidth) {
+            const CharEntry* entries = static_cast<const CharEntry*>(m_DispStringWork);
             if (((entries[0].m_Flags >> 4) & 1) == 0) {
                 f32 scale = paneWidth / textWidth;
-                for (size_t i = 0; i < vertexCount; i++) {
+                for (size_t i = 0; i != vertexCount; i++) {
                     vertices[i].m_X *= scale;
                 }
             } else {
                 f32 prefixW = vertices[8].m_X - vertices[0].m_X;
                 f32 scale = (paneWidth - prefixW) / (textWidth - prefixW);
-                for (size_t i = 0; i < vertexCount; i++) {
+                for (size_t i = 0; i != vertexCount; i++) {
                     if (i >= 9 && i != 11) {
                         vertices[i].m_X = vertices[8].m_X + scale * (vertices[i].m_X - vertices[8].m_X);
                     }
@@ -620,72 +726,48 @@ void TextPane::draw(CommandBuffer& cmd) {
     m_UniformBuffer.m_Buffers[m_UniformBuffer.m_Current].m_Buffer.Unmap();
 
     cmd.current().SetVertexState(&m_VertexState);
-    nn::gfx::GpuAddress vtxAddr;
-    m_UniformBuffer.m_Buffers[m_UniformBuffer.m_Current].m_Buffer.GetGpuAddress(&vtxAddr);
-    cmd.current().SetVertexBuffer(
-        0, vtxAddr, sizeof(TextVertex),
-        static_cast<size_t>(*reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(&m_DispString) + 0x9c)) *
-            CHAR_BUFFER_SIZE);
-
-    const CharEntry* entries = static_cast<const CharEntry*>(m_DispStringWork);
-    static std::unique_ptr<QuadBuffer> s_QuadBuffer;
-    if (!s_QuadBuffer) {
-        QuadBuffer* qb = new QuadBuffer;
-        GpuMemory::InitArg arg;
-        arg.m_Name = "TextIndexPool";
-        arg.m_PoolProperty = 0x22;
-        arg.m_Size = 0xc000;
-        qb->m_Memory = new GpuMemory(g_Manager, arg);
-        g_Manager->addGpuMemory(qb->m_Memory);
-
-        nn::gfx::BufferInfo info;
-        info.SetDefault();
-        info.SetSize(0xc000);
-        info.SetGpuAccessFlags(nn::gfx::GpuAccess_IndexBuffer);
-        size_t align = nn::gfx::Buffer::GetBufferAlignment(&g_Manager->m_Device, info);
-        ptrdiff_t offset = qb->m_Memory->allocate(align, info.GetSize());
-        qb->m_Buffer.Initialize(&g_Manager->m_Device, info, &qb->m_Memory->m_Pool, offset, info.GetSize());
-        u16* indices = static_cast<u16*>(qb->m_Buffer.Map());
-        if (indices != nullptr) {
-            for (s32 i = 0; i < 0x1000; i++) {
-                u16 base = static_cast<u16>(i << 2);
-                indices[0] = base;
-                indices[1] = base | 2;
-                indices[2] = base | 1;
-                indices[3] = base;
-                indices[4] = base | 3;
-                indices[5] = base | 2;
-                indices += 6;
-            }
-            qb->m_Buffer.FlushMappedRange(0, 0xc000);
-            qb->m_Buffer.Unmap();
-        }
-        s_QuadBuffer.reset(qb);
+    {
+        nn::gfx::GpuAddress vtxAddr;
+        m_UniformBuffer.m_Buffers[m_UniformBuffer.m_Current].m_Buffer.GetGpuAddress(&vtxAddr);
+        s32 current = cmd.m_Current;
+        size_t size = static_cast<size_t>(*reinterpret_cast<const s32*>(
+                          reinterpret_cast<const u8*>(&m_DispString) + 0x9c)) *
+                      CHAR_BUFFER_SIZE;
+        cmd.m_Buffers[current].SetVertexBuffer(0, vtxAddr, sizeof(TextVertex), size);
     }
 
+    const CharEntry* entries = static_cast<const CharEntry*>(m_DispStringWork);
     nn::gfx::GpuAddress idxAddr;
+    static std::unique_ptr<QuadBuffer> s_QuadBuffer;
+    if (!s_QuadBuffer) {
+        s_QuadBuffer.reset(new QuadBuffer);
+    }
+
     s_QuadBuffer->m_Buffer.GetGpuAddress(&idxAddr);
 
-    s32 i = 0;
-    while (i < *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(&m_DispString) + 0x9c)) {
-        s32 run = *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(&m_DispString) + 0x9c) - i;
-        uintptr_t texPtr = entries[i].m_Texture & ~uintptr_t(1);
-        for (s32 j = 1; j < run; j++) {
-            if ((entries[i + j].m_Texture & ~uintptr_t(1)) != texPtr) {
-                run = j;
+    // The characters are drawn in runs of one texture.
+    for (s32 i = 0; i < *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(&m_DispString) + 0x9c);) {
+        s32 count = *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(&m_DispString) + 0x9c);
+        s32 run = 0;
+        for (s32 j = i; j < count; j++) {
+            if (entries[i].getTexture() != entries[j].getTexture()) {
                 break;
             }
+            run++;
         }
-        const nn::gfx::DescriptorSlot* texSlot =
-            reinterpret_cast<const nn::gfx::DescriptorSlot*>(texPtr + 0x20);
-        if (texSlot->IsValid()) {
-            cmd.current().SetTextureAndSampler(
-                1, nn::gfx::ShaderStage_Pixel, *texSlot,
-                *reinterpret_cast<const nn::gfx::DescriptorSlot*>(&m_SamplerSlot));
+        if (run != 0) {
+            const CharTexture* texture = entries[i].getTexture();
+            if (texture->isRegistered()) {
+                cmd.current().SetTextureAndSampler(
+                    1, nn::gfx::ShaderStage_Pixel, texture->m_Slot,
+                    *reinterpret_cast<const nn::gfx::DescriptorSlot*>(&m_SamplerSlot));
+            }
+            s32 current = cmd.m_Current;
+            s32 indexCount = run * 6;
+            cmd.m_Buffers[current].DrawIndexed(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint16,
+                                               idxAddr, indexCount, i * 4);
+            i += run;
         }
-        cmd.current().DrawIndexed(nn::gfx::PrimitiveTopology_TriangleList,
-                                  nn::gfx::IndexFormat_Uint16, idxAddr, run * 6, i * 4);
-        i += run;
     }
 
     if (m_Clip) {

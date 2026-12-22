@@ -43,6 +43,9 @@
 #include "wld/res/res_model.h"
 #include "wld/res/res_texture.h"
 
+// Instantiated in src/wld/fld/mobj/mobj.cpp, as in main.
+extern template class gfx::Handle<wld::base::Model>;
+
 namespace wld {
 namespace res {
 

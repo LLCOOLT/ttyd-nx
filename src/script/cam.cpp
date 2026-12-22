@@ -1982,31 +1982,55 @@ static void WaitChangeMove() {
     math::Vec3 rot(GetCamera()->m_View->m_TargetRotDeg);
     f32 fovy = GetManager()->current()->m_Projection->m_FovyDeg;
     if (as::Context::current()->isFirstCall()) {
+        f32 rotY = rot.get_y();
+        f32 rotZ = rot.get_z();
         as::Context::current()->m_NativeWork.setFloat(eye.get_x());
         as::Context::current()->m_NativeWork2.setFloat(eye.get_y());
         as::Context::current()->m_NativeWorks[0].setFloat(eye.get_z());
         as::Context::current()->m_NativeWorks[1].setFloat(rot.get_x());
-        as::Context::current()->m_NativeWorks[2].setFloat(rot.get_y());
-        as::Context::current()->m_NativeWorks[3].setFloat(rot.get_z());
+        as::Context::current()->m_NativeWorks[2].setFloat(rotY);
+        as::Context::current()->m_NativeWorks[3].setFloat(rotZ);
         as::Context::current()->m_NativeWorks[4].setFloat(fovy);
         as::Context::current()->m_NativeWorks[5].setInt(0);
+        as::Context::current()->wait();
+        return;
     } else {
+        f32 rotZ = rot.get_z();
+        f32 rotY = rot.get_y();
         f32 lastEyeX = as::Context::current()->m_NativeWork.getFloat();
         f32 lastEyeY = as::Context::current()->m_NativeWork2.getFloat();
         f32 lastEyeZ = as::Context::current()->m_NativeWorks[0].getFloat();
+        math::Vec3 lastEye(lastEyeX, lastEyeY, lastEyeZ);
         f32 lastRotX = as::Context::current()->m_NativeWorks[1].getFloat();
         f32 lastRotY = as::Context::current()->m_NativeWorks[2].getFloat();
         f32 lastRotZ = as::Context::current()->m_NativeWorks[3].getFloat();
         f32 lastFovy = as::Context::current()->m_NativeWorks[4].getFloat();
         s32 stillFrames = as::Context::current()->m_NativeWorks[5].getInt();
-        f32 moved = (eye - math::Vec3(lastEyeX, lastEyeY, lastEyeZ)).Length();
+        f32 moved = (eye - lastEye).Length();
         s32 count = 0;
-        bool ok = moved <= 0.01f && AngleDistance(rot.get_x(), lastRotX) <= 0.01f &&
-                  AngleDistance(rot.get_y(), lastRotY) <= 0.01f;
-        if (ok && AngleDistance(rot.get_z(), lastRotZ) <= 0.01f &&
-            AngleDistance(fovy, lastFovy) <= 0.01f) {
+        bool ok = true;
+        if (moved > 0.01f) {
+            ok = false;
+        }
+        if (AngleDistance(rot.get_x(), lastRotX) > 0.01f) {
+            ok = false;
+        }
+        if (AngleDistance(rotY, lastRotY) > 0.01f) {
+            ok = false;
+        }
+        if (AngleDistance(rotZ, lastRotZ) > 0.01f) {
+            ok = false;
+        }
+        if (AngleDistance(fovy, lastFovy) > 0.01f) {
+            ok = false;
+        }
+        if (ok) {
             if (stillFrames >= CHANGE_MOVE_STILL_FRAMES) {
-                as::Context::current()->done();
+                as::Context* context = as::Context::current();
+                // FAKE (docs/FAKES.md): no code; keeps the thread proxy's address live to here, which gives it
+                // main's register.
+                FAKE_USE_VOLATILE(&as::g_ProxyAS);
+                context->done();
                 return;
             }
             count = stillFrames + 1;
@@ -2015,8 +2039,8 @@ static void WaitChangeMove() {
         as::Context::current()->m_NativeWork2.setFloat(eye.get_y());
         as::Context::current()->m_NativeWorks[0].setFloat(eye.get_z());
         as::Context::current()->m_NativeWorks[1].setFloat(rot.get_x());
-        as::Context::current()->m_NativeWorks[2].setFloat(rot.get_y());
-        as::Context::current()->m_NativeWorks[3].setFloat(rot.get_z());
+        as::Context::current()->m_NativeWorks[2].setFloat(rotY);
+        as::Context::current()->m_NativeWorks[3].setFloat(rotZ);
         as::Context::current()->m_NativeWorks[4].setFloat(fovy);
         as::Context::current()->m_NativeWorks[5].setInt(count);
     }

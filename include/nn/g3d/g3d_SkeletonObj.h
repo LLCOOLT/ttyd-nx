@@ -183,6 +183,8 @@ public:
     size_t GetMtxBlockSize() const { return m_MtxBlockSize; }
     // The size of the GPU buffers of the skeleton (0x71001fbaf4).
     size_t CalculateBlockBufferSize(nn::gfx::Device* device) const;
+    // Their alignment (0x71001fba94).
+    size_t GetBlockBufferAlignment(nn::gfx::Device* device) const;
     // Puts every bone back in its bind pose (0x71001fb648).
     void ClearLocalMtx();
     ICalculateWorldCallback* GetCalculateWorldCallback() const { return m_pCallback; }

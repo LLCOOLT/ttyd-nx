@@ -242,28 +242,69 @@ namespace base {
 using fld::nannpc::MassNpc;
 using fld::nannpc::MassWork;
 
-static inline math::Mtx43 MakeIdentityMtx() {
-    return math::Mtx43(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
+// The SDK's MatrixSetRotateXyz (angles in radians about x, then y, then z) as main has it inlined: the whole
+// sine before the cosine, and the (cy, 0) pair multiplied by (1, 0) as well.
+static inline float32x4x4_t RotateXyz(float32x4_t radian) {
+    using namespace ::nn::util::detail;
+    float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
+    uint32x4_t isNonNeg = vcgeq_f32(turnsFloat, vdupq_n_f32(0.0f));
+    float32x4_t rounding = vbslq_f32(isNonNeg, vdupq_n_f32(0.5f), vdupq_n_f32(-0.5f));
+    int32x4_t turns = vcvtq_s32_f32(vaddq_f32(turnsFloat, rounding));
+    float32x4_t x = vfmsq_f32(radian, vcvtq_f32_s32(turns), vdupq_n_f32(Float2Pi));
+    uint32x4_t gtPi2 = vcgtq_f32(x, vdupq_n_f32(FloatPiDivided2));
+    x = vbslq_f32(gtPi2, vsubq_f32(vdupq_n_f32(FloatPi), x), x);
+    uint32x4_t ltNegPi2 = vcgtq_f32(vdupq_n_f32(-FloatPiDivided2), x);
+    x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-FloatPi), x), x);
+    uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
+    float32x4_t x2 = vmulq_f32(x, x);
+    float32x4_t s = vdupq_n_f32(-SinCoefficients[0]);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[1]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[2]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[3]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[4]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(1.0f), s, x2);
+    s = vmulq_f32(x, s);
+    float32x4_t c = vdupq_n_f32(-CosCoefficients[0]);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[1]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[2]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[3]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[4]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(1.0f), c, x2);
+    c = vbslq_f32(notReflected, c, vnegq_f32(c));
+    float32x4x4_t m;
+    float32x2_t cy = vdup_n_f32(vgetq_lane_f32(c, 1));
+    float32x2_t cy_cy = vset_lane_f32(vgetq_lane_f32(c, 1), cy, 1);
+    float32x2_t c_hi = vget_high_f32(c);
+    float32x2_t czsz = vget_low_f32(vzip2q_f32(c, s));
+    float32x2_t s_hi = vget_high_f32(s);
+    float32x2_t row0_lo = vmul_f32(czsz, cy_cy);
+    float32x2_t sy = vdup_n_f32(vgetq_lane_f32(s, 1));
+    float32x2_t sy_0 = vset_lane_f32(0.0f, sy, 1);
+    float32x2_t cy_0 = vset_lane_f32(0.0f, cy, 1);
+    float32x2_t sy_sy = vset_lane_f32(vgetq_lane_f32(s, 1), sy, 1);
+    float32x2_t row0_hi = vmul_f32(sy_0, float32x2_t{-1.0f, 0.0f});
+    float32x2_t q_lo = vmul_f32(sy_sy, czsz);
+    float32x2_t q_hi = vmul_f32(cy_0, float32x2_t{1.0f, 0.0f});
+    m.val[0] = vcombine_f32(row0_lo, row0_hi);
+    float32x2_t szcz2 = vzip1_f32(s_hi, c_hi);
+    float32x4_t q = vcombine_f32(q_lo, q_hi);
+    float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
+    float32x4_t q_sx = vmulq_laneq_f32(q, s, 0);
+    float32x4_t szcz_cx = vmulq_laneq_f32(szcz, c, 0);
+    float32x4_t szcz_cx_n = vmulq_f32(szcz_cx, float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f});
+    m.val[1] = vaddq_f32(szcz_cx_n, q_sx);
+    float32x4_t szcz_sx = vmulq_laneq_f32(szcz, s, 0);
+    float32x4_t szcz_sx_n = vmulq_f32(szcz_sx, float32x4_t{1.0f, -1.0f, 0.0f, 0.0f});
+    float32x4_t q_cx = vmulq_laneq_f32(q, c, 0);
+    m.val[2] = vaddq_f32(szcz_sx_n, q_cx);
+    m.val[3] = vdupq_n_f32(0.0f);
+    return m;
 }
 
-static inline math::Mtx43 MakeRotationXyz(const math::Vec3& v) {
-    float32x4_t s, c;
-    nn::util::neon::VectorSinCosEst(&s, &c, v._v);
-    f32 sx = vgetq_lane_f32(s, 0);
-    f32 sy = vgetq_lane_f32(s, 1);
-    f32 sz = vgetq_lane_f32(s, 2);
-    f32 cx = vgetq_lane_f32(c, 0);
-    f32 cy = vgetq_lane_f32(c, 1);
-    f32 cz = vgetq_lane_f32(c, 2);
-    float32x2_t czsz = {cz, sz};
-    float32x4_t szcz = vcombine_f32(float32x2_t{sz, cz}, vdup_n_f32(0.0f));
-    float32x4_t q = vcombine_f32(vmul_f32(vdup_n_f32(sy), czsz), vmul_f32(float32x2_t{cy, 0.0f}, float32x2_t{1.0f, 0.0f}));
-    float32x4_t row1 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, cx), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, sx));
-    float32x4_t row2 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, sx), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, cx));
-    math::Mtx43 m = MakeIdentityMtx();
-    m._m.val[0] = vcombine_f32(vmul_f32(vdup_n_f32(cy), czsz), vmul_f32(float32x2_t{sy, 0.0f}, float32x2_t{-1.0f, 0.0f}));
-    m._m.val[1] = row1;
-    m._m.val[2] = row2;
+// Mtx43::MakeRotation with no translation.
+static inline math::Mtx43 MakeTurn(const math::Vec3& v) {
+    math::Mtx43 m;
+    m._m = RotateXyz(v._v);
     return m;
 }
 
@@ -275,6 +316,23 @@ static inline f32 Wrap360(f32 deg) {
         deg -= 360.0f;
     }
     return deg;
+}
+
+// Within a turn either way.
+static inline f32 WrapTurn(f32 deg) {
+    while (deg < -360.0f) {
+        deg += 360.0f;
+    }
+    while (deg >= 360.0f) {
+        deg -= 360.0f;
+    }
+    return deg;
+}
+
+// `value` wrapped into [min, max).
+static inline f32 WrapRange(f32 value, f32 min, f32 max) {
+    f32 range = max - min;
+    return min + std::fmod(std::fmod(value - min, range) + range, range);
 }
 
 static inline f32 WrapCameraRy(f32 deg) {
@@ -293,6 +351,25 @@ static inline f32 GetCameraRy() {
     f32 dx = view->m_At.GetX() - view->m_Eye.GetX();
     f32 dz = view->m_At.GetZ() - view->m_Eye.GetZ();
     return WrapCameraRy(Atan2(-dx, -dz) * 57.29579f);
+}
+
+// The battle rotation about x, in radians: turned the other way when the pose is seen from the same side by both
+// tests. A function of its own: main has the two factors of each case's product in that case's order (the angle
+// first where it is negated), which clang keeps only when it optimises the cases before they are inlined.
+static inline f32 GetTurnX(const MassNpc* pose, bool back1, bool back2) {
+    if (back1) {
+        if (back2) {
+            return nn::util::DegreeToRadian(-pose->rotX);
+        } else {
+            return nn::util::DegreeToRadian(pose->rotX);
+        }
+    } else {
+        if (back2) {
+            return nn::util::DegreeToRadian(pose->rotX);
+        } else {
+            return nn::util::DegreeToRadian(-pose->rotX);
+        }
+    }
 }
 
 // 0x710045e910
@@ -321,108 +398,101 @@ void extMain() {
         // Each worker takes the poses by the counter and builds their matrices.
         std::atomic<int> counter(0);
         gfx::WorkerFunction function([&work, &camInfo](std::atomic<int>* counter) {
-            f32& cameraRy = *camInfo.ry;
-            bool& cameraBack = *camInfo.back;
             s32 next = (*counter)++;
-            for (s32 i = 0; i < work->num; i++) {
+            MassNpc* pose = work->table.get();
+            for (s32 i = 0; i < work->num; i++, pose++) {
                 if (i != next) {
                     continue;
                 }
-                MassNpc& pose = work->table[i];
-                if (!(pose.flags & 2)) {
-                    if (pose.setRotate) {
-                        f32 angle = Wrap360(pose.angle);
-                        pose.mtx = MakeIdentityMtx();
-                        pose.mtx.set_axis_w(pose.pos);
-                        pose.mtx.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(angle), 0.0f));
-                        f32 rel = Wrap360(angle - cameraRy);
-                        pose.mtx = pose.mtx * math::Mtx43::MakeScale(pose.scale);
+                const auto& info = camInfo;
+                if (!(pose->flags & 2)) {
+                    if (pose->setRotate) {
+                        f32 angle = Wrap360(pose->angle);
+                        pose->mtx = math::Mtx43::MakeTranslation(pose->pos);
+                        pose->mtx.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(angle), 0.0f));
+                        f32 rel = Wrap360(angle - *info.ry);
+                        pose->mtx = math::Mtx43::MakeScale(pose->scale) * pose->mtx;
                         if (rel > 90.0f && rel <= 270.0f) {
-                            pose.mtx = pose.mtx * math::Mtx43::MakeScale(math::Vec3(1.0f, 1.0f, -1.0f));
+                            pose->mtx = math::Mtx43::MakeScale(math::Vec3(1.0f, 1.0f, -1.0f)) * pose->mtx;
                         }
-                    } else if (pose.flags & 8) {
-                        pose.mtx = math::Mtx43::MakeTranslation(pose.pos) * pose.mtx;
+                    } else if (pose->flags & 8) {
+                        pose->mtx = pose->mtx * math::Mtx43::MakeTranslation(pose->pos);
                     } else {
-                        math::Mtx43 rot = MakeRotationXyz(
-                            math::Vec3(0.0f, 0.0f, nn::util::DegreeToRadian(pose.rotY)));
-                        math::Mtx43 pre = math::Mtx43::MakeTranslation(math::Vec3(-pose.pivotX, -pose.pivotY, 0.0f));
-                        math::Mtx43 post = math::Mtx43::MakeTranslation(
-                            math::Vec3(pose.pivotX - pose.offsetX, pose.pivotY - pose.offsetY, 0.0f));
-                        math::Mtx43 trans = math::Mtx43::MakeTranslation(pose.pos);
-                        math::Mtx43 scale = math::Mtx43::MakeScale(pose.scale);
-                        pose.mtx = MakeIdentityMtx() * (trans * post * rot * pre * scale);
+                        math::Mtx43 trans = math::Mtx43::MakeTranslation(pose->pos);
+                        math::Vec3 angle(0.0f, 0.0f, nn::util::DegreeToRadian(pose->rotY));
+                        math::Vec3 pivot(pose->pivotX, pose->pivotY, 0.0f);
+                        math::Vec3 offset(pose->offsetX, pose->offsetY, 0.0f);
+                        math::Mtx43 pre = math::Mtx43::MakeTranslation(-pivot);
+                        math::Mtx43 rot = MakeTurn(angle);
+                        math::Mtx43 post = math::Mtx43::MakeTranslation(pivot - offset);
+                        pose->mtx = pre * rot * post * math::Mtx43::MakeScale(pose->scale) * trans;
                     }
                 } else {
-                    bool flagA8 = pose.flagA8;
-                    bool flagA9 = pose.flagA9;
-                    bool flagAA = pose.flagAA;
-                    f32 offset = flagAA ? -100.0f : 0.0f;
-                    f32 diff = Wrap360(cameraRy - pose.dir + 90.0f);
+                    bool keep = !pose->flagA8 && pose->flagA9;
+                    bool both = pose->flagA8 && pose->flagA9;
+                    bool turning = pose->flagA8 && !pose->flagA9;
+                    f32 cameraRy = *info.ry;
+                    f32 offset = pose->flagAA ? -180.0f : 0.0f;
+                    // Which side of the camera the pose looks to; within a turn either way. main wraps it
+                    // a second time below without using the result.
+                    f32 diff = WrapTurn(cameraRy - pose->dir + 90.0f);
                     f32 target;
                     if ((diff > 90.0f && diff <= 270.0f) || (diff < -90.0f && diff >= -270.0f)) {
-                        target = Wrap360(cameraRy + 180.0f);
+                        target = cameraRy + 180.0f;
+                        WrapTurn(diff);
                     } else {
                         target = GetCameraRy();
                     }
-                    pose.reqRy = target;
-                    f32 ry;
-                    if (cameraBack) {
-                        pose.ry = target;
-                        ry = target;
-                    } else if (!flagA8 && flagA9) {
-                        ry = cameraRy + offset;
-                        pose.ry = ry;
-                    } else {
-                        f32 cur = pose.ry;
-                        f32 d = target - cur;
-                        while (d > 180.0f) {
-                            cur += 360.0f;
-                            d = target - cur;
-                            pose.ry = cur;
-                        }
-                        while (d < -180.0f) {
-                            cur -= 360.0f;
-                            d = target - cur;
-                            pose.ry = cur;
-                        }
-                        f32 nextRy = cur + d * 0.1f * pouch::g_PouchData->fieldTimeStep;
-                        pose.ry = nextRy;
-                        ry = (flagA8 && !flagA9) ? (cameraRy + offset) : nextRy;
+                    pose->reqRy = target;
+                    f32 turned = cameraRy + offset;
+                    if (*info.back) {
+                        pose->ry = target;
+                    } else if (keep) {
+                        pose->ry = turned;
                     }
-                    ry = Wrap360(ry);
-                    pose.mtx = MakeIdentityMtx();
-                    pose.mtx.set_axis_w(pose.pos);
-                    pose.mtx.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(ry), 0.0f));
-                    f32 rel = Wrap360(ry - cameraRy);
+                    while (target - pose->ry > 180.0f) {
+                        pose->ry += 360.0f;
+                    }
+                    while (target - pose->ry < -180.0f) {
+                        pose->ry -= 360.0f;
+                    }
+                    pose->ry += (target - pose->ry) * 0.1f * pouch::g_PouchData->fieldTimeStep;
+                    
+                    f32 ry = Wrap360(turning ? turned : pose->ry);
+                    pose->mtx = math::Mtx43::MakeTranslation(pose->pos);
+                    pose->mtx.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(ry), 0.0f));
+                    f32 rel = Wrap360(ry - *info.ry);
                     bool back1;
                     bool back2;
-                    if (!flagA8 || flagA9) {
-                        back1 = flagAA;
-                        back2 = pose.flagAB;
+                    if (turning) {
+                        back1 = pose->flagAA;
+                        back2 = pose->flagAB;
                     } else {
-                        back1 = (rel > 90.0f && rel <= 270.0f);
-                        f32 d2 = std::fmodf(std::fmodf(cameraRy - (pose.dir + 180.0f), 360.0f) + 360.0f, 360.0f);
+                        back1 = rel > 90.0f && rel <= 270.0f;
+                        f32 d2 = WrapRange(*info.ry - (pose->dir + 180.0f), 0.0f, 360.0f);
                         if (d2 > 180.0f) {
                             d2 -= 360.0f;
                         }
-                        back2 = (d2 > -90.0f && d2 <= 90.0f);
+                        back2 = d2 > -90.0f && d2 <= 90.0f;
                     }
-                    if (flagA8 && flagA9) {
-                        pose.flagA9 = false;
-                        pose.flagAA = back1;
-                        pose.flagAB = back2;
-                    } else if (flagA9) {
-                        pose.flagA9 = false;
+                    if (both) {
+                        pose->flagA9 = false;
+                        pose->flagAA = back1;
+                        pose->flagAB = back2;
+                    } else if (keep) {
+                        pose->flagA9 = false;
                     }
-                    f32 rx = (back1 != back2) ? -pose.rotX : pose.rotX;
-                    math::Mtx43 rot = MakeRotationXyz(
-                        math::Vec3(nn::util::DegreeToRadian(rx), 0.0f, nn::util::DegreeToRadian(pose.rotY)));
-                    math::Mtx43 pre = math::Mtx43::MakeTranslation(math::Vec3(-pose.pivotX, -pose.pivotY, 0.0f));
-                    math::Mtx43 post = math::Mtx43::MakeTranslation(
-                        math::Vec3(pose.pivotX - pose.offsetX, pose.pivotY - pose.offsetY, 0.0f));
-                    pose.mtx = pose.mtx * (post * rot * pre) * math::Mtx43::MakeScale(pose.scale);
+                    math::Vec3 pivot(pose->pivotX, pose->pivotY, 0.0f);
+                    math::Vec3 shift(pose->offsetX, pose->offsetY, 0.0f);
+                    math::Vec3 turnX(GetTurnX(pose, back1, back2), 0.0f, 0.0f);
+                    math::Vec3 turnZ(0.0f, 0.0f, nn::util::DegreeToRadian(pose->rotY));
+                    math::Mtx43 rotZ = MakeTurn(turnZ);
+                    math::Mtx43 rotX = MakeTurn(turnX);
+                    math::Mtx43 pre = math::Mtx43::MakeTranslation(-pivot);
+                    math::Mtx43 post = math::Mtx43::MakeTranslation(pivot - shift);
+                    pose->mtx = pre * rotZ * rotX * post * math::Mtx43::MakeScale(pose->scale) * pose->mtx;
                     if (back1) {
-                        pose.mtx = pose.mtx * math::Mtx43::MakeScale(math::Vec3(1.0f, 1.0f, -1.0f));
+                        pose->mtx = math::Mtx43::MakeScale(math::Vec3(1.0f, 1.0f, -1.0f)) * pose->mtx;
                     }
                 }
                 next = (*counter)++;

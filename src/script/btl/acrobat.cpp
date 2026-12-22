@@ -940,9 +940,13 @@ void UIBreakSlot::update() {
                 }
                 reel->m_Count += GetFieldTimeStep();
                 s32 frame = static_cast<s32>(reel->m_Count);
+                s32 type = 0;
+                // FAKE (docs/FAKES.md): `type` gets a register of its own, so `mov w0, wzr` comes before `mov v1` in
+                // the first call's arguments.
+                FAKE_VALUE(type);
                 f32 y;
                 if (reel->m_Count <= 5.0f) {
-                    y = IntplValue(top, slotY, 0, frame, 5, false);
+                    y = IntplValue(top, slotY, type, frame, 5, false);
                 } else {
                     y = IntplValue(slotY, low, 4, frame - 5, 20, false);
                 }

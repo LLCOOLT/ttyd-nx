@@ -1871,16 +1871,11 @@ direct _ZN6muj_0020g_SuifuAnimeOverrideE
 direct _ZN6muj_0013g_AvoidCameraE
 direct _ZN6muj_0013g_AvoidRadiusE
 direct _ZN6muj_0013g_AdjustRatesE
-direct _ZN6jin_0012g_EndProcNumE
-direct _ZN6jin_0013g_HaritukiNumE
-direct _ZN6jin_0012g_HuttobiNumE
-direct _ZN6jin_0011g_EventFlagE
 direct _ZN6jin_0711g_OutBoxNumE
 direct _ZN6jin_0712g_EndProcNumE
 direct _ZN8gor_Irai6g_WorkE
 direct _ZN8gor_Irai7g_Wrk00E
 direct _ZN8gor_Irai7g_Wrk11E
-direct _ZN6tou_0210g_EndCountE
 direct _ZN6dou_1010g_EntryMgrE
 direct _ZN6eki_008g_MoamoaE
 direct _ZN6eki_0012s_KindAnimesE
@@ -2051,7 +2046,6 @@ extern _ZNSt3__16vectorIiNS_9allocatorIiEEE8__appendEmRKi
 extern _ZNSt3__16vectorINS0_IiNS_9allocatorIiEEEENS1_IS3_EEE8__appendEm
 direct _ZN2ui3hud13g_StatusShownE
 extern _ZN3wld3fld7maplink7Manager10enterEventEv
-# src/script/gon_03.cpp: the crowd's set-up and update, not decompiled yet.
 # src/script/las_05.cpp: the crowd's set-up, update and state, not decompiled yet.
 direct _ZN6las_0512g_HammerHitZE
 direct _ZN6las_0512g_HammerHitXE
@@ -2086,14 +2080,8 @@ extern _ZNK15CCollisionScene12GetShapeNameERKNS_8ShapeRefE
 local _ZN3gfx14DepthShadowObj11_drawCommonERNS_13CommandBufferEibb
 direct _ZN4font15g_LanguageFontsE
 # src/script/jin_07.cpp: the crowd's set-up and update, not decompiled yet.
-# src/script/jin_00.cpp: the crowd's set-up and update, not decompiled yet.
 # The work of the large crowd of wld::fld::nannpc::SetupWithCount, defined with its code (not decompiled yet).
 # src/script/eki_00.cpp: the crowd's set-up and update, not decompiled yet.
-# src/script/tou_02.cpp: the fans' range, set by code not decompiled yet.
-direct _ZN6tou_029g_FanMinXE
-direct _ZN6tou_029g_FanMaxXE
-direct _ZN6tou_029g_FanMinZE
-direct _ZN6tou_029g_FanMaxZE
 # src/script/las_05.cpp: called only by the crowd's update, not decompiled yet.
 extern _ZN6las_0512PlayFlyOffSeERKN4math4Vec3E
 direct _ZN2ui3hud16g_CounterEntriesE
@@ -2216,17 +2204,8 @@ direct _ZN3wld3fld5cases9g_ManagerE
 direct _ZN3wld3fld6sentai4puni9g_ManagerE
 direct _ZN4font18c_StyleFontAliasesE
 direct _ZN6bom_0113g_ScriptNodesE
-direct _ZN6jin_0010g_MoveTimeE
-direct _ZN6jin_0011g_UsedSlotsE
-direct _ZN6jin_0012g_FollowRateE
-direct _ZN6jin_008g_MovingE
-direct _ZN6jin_0016g_HammerSePlayedE
-direct _ZN6jin_008g_FloorYE
 direct _ZN6jin_079g_TeresasE
 direct _ZN6muj_0010g_TobiWorkE
-direct _ZN6tou_0210g_TouchVibE
-direct _ZN6tou_0211g_EntryFlagE
-direct _ZN6tou_029g_FanWorkE
 direct _ZN6yuu_038g_CourseE
 direct _ZN6yuu_039g_AIShareE
 direct g_BlendMMDataRes
@@ -2558,3 +2537,5 @@ extern _ZN9collision5shape14g_ShapeColor48E
 extern _ZN5pouch9PouchDataD2Ev
 # gfx::models::CalcViewArg's move assignment: PeraObjShadow::calc calls it too, so main keeps the returned reference.
 extern _ZN3gfx6models11CalcViewArgaSEOS1_
+# wld::btl::CommandWork::isPhaseEnd: main's CommandWork::seqAct sets x0 (which it does not read) at each call.
+extern _ZN3wld3btl11CommandWork10isPhaseEndEb

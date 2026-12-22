@@ -21,6 +21,7 @@ inline Handle<Context>& Handle<Context>::operator=(const Handle& handle) {
 #include "wld/fld/player/state.h"
 #include "wld/fld/player/gold_texture.h"
 #include "wld/fld/player/manager.h"
+#include "wld/fld/player/move_level.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/party/manager.h"
 #include "wld/fld/party/party.h"
@@ -1075,19 +1076,26 @@ void PlayerStateManager::checkModeChange() {
     }
 }
 
+// 0 standing, 1 walking, 2 running, 3 faster. Not static: updateMoveLevel below inlines it here, but the scripts'
+// crowds (gon_03::updateSenkaron, 0x7100a33210) only at the link.
+s32 GetMoveLevel(PlayerStateManager* manager) {
+    f32 speed = manager->m_Player->m_MoveSpeed;
+    if (speed <= 0.0f) {
+        return 0;
+    }
+    if (speed <= manager->m_Player->getWalkSpeed()) {
+        return 1;
+    }
+    if (speed <= manager->m_Player->getRunSpeed()) {
+        return 2;
+    }
+    return 3;
+}
+
 // 0x710053f29c
 void PlayerStateManager::updateMoveLevel() {
+    s32 move = GetMoveLevel(this);
     Player* player = m_Player;
-    f32 speed = player->m_MoveSpeed;
-    s32 move;
-    if (speed <= 0.0f) {
-        move = 0;
-    } else if (speed <= player->getWalkSpeed()) {
-        move = 1;
-    } else {
-        move = !(speed <= m_Player->getRunSpeed()) ? 3 : 2;
-    }
-    player = m_Player;
     f32 x = 0.0f;
     f32 y = 0.0f;
     if (StickXOn(*player)) {

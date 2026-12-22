@@ -29,6 +29,10 @@ public:
     // Gives every shape of the model a mask type (inlined into DefaultObj::getComponent).
     inline void attach(models::DefaultObj* model);
 
+    // The mask type of shape `shapeIndex`, or null while the component is attached to no model.
+    // Only the copy inlined into DefaultObj::collect at link time exists (provisional name).
+    MaskType* getMaskType(s32 shapeIndex);
+
     models::DefaultObj* m_Model = nullptr;  // 0x08
     // One per shape of the g3d model; 0 for none.
     std::vector<MaskType> m_MaskTypes;  // 0x10

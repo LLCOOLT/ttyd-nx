@@ -29,6 +29,7 @@
 #include "snd/fade.h"
 #include "snd/fnd/string_find.h"
 #include "snd/gogo_s.h"
+#include "snd/manager.h"
 #include "snd/snd.h"
 #include "snd/sound_signal.h"
 #include "sys/qqsort.h"
@@ -91,7 +92,7 @@ inline const char* GetTabSe(s32 menu) {
 
 // SetMenuPos with x and y read by reference, in the block that stores them.
 inline void SetMenuPosRef(s32 menu, const f32& x, const f32& y, f32 z) {
-    if (static_cast<u32>(menu) < WIN_MENU_COUNT && !g_WinModel.m_Menus[menu].m_Parts.empty() &&
+    if (!(static_cast<u32>(menu) > 5) && !g_WinModel.m_Menus[menu].m_Parts.empty() &&
         g_WinModel.m_Menus[menu].m_Model != nullptr) {
         float32x4_t pos = {x, y, z, 0.0f};
         g_WinModel.m_Menus[menu].m_Model->m_Translate = pos;
@@ -161,7 +162,7 @@ namespace {
 
 // SetMenuPos at a place built by the caller, and the same for a layer that is not a menu.
 inline void SetMenuPos(s32 menu, const math::Vec3& pos) {
-    if (static_cast<u32>(menu) < WIN_MENU_COUNT && !g_WinModel.m_Menus[menu].m_Parts.empty() &&
+    if (!(static_cast<u32>(menu) > 5) && !g_WinModel.m_Menus[menu].m_Parts.empty() &&
         g_WinModel.m_Menus[menu].m_Model != nullptr) {
         g_WinModel.m_Menus[menu].m_Model->m_Translate = pos._v;
     }
@@ -277,6 +278,29 @@ namespace {
 inline s32& TabState(WinTab& t) { return t.state; }
 inline s32& TabTimer(WinTab& t) { return t.timer; }
 inline s32& SheetStep(WinSheet& s) { return s.step; }
+// The partners in the party. FAKE: the first two are counted apart, with opaque values: main reads both flags of
+// the first at once and extends its count before it tests the second (docs/FAKES.md).
+inline s32 CountParty() {
+    const pouch::PouchParty& first = pouch::g_PouchData->party[1];
+    bool joined = first.joined;
+    u8 in = !first.away;
+    if (!joined) {
+        in = 0;
+    }
+    s32 count = in;
+    FAKE_VALUE(count);
+    if (pouch::g_PouchData->party[2].joined) {
+        s32 here = !pouch::g_PouchData->party[2].away;
+        FAKE_VALUE(here);
+        count = here + count;
+    }
+    for (s32 i = 3; i < pouch::PARTY_COUNT; i++) {
+        if (pouch::g_PouchData->party[i].joined) {
+            count += !pouch::g_PouchData->party[i].away;
+        }
+    }
+    return count;
+}
 inline s32 CountBadges() {
     s32 n = 0;
     const std::string* badges = pouch::g_PouchData->haveBadges;
@@ -289,85 +313,164 @@ inline s32 CountBadges() {
 }
 }  // namespace
 
+// Hides everything once the fade has ended; what the menu ended with, 0 while it waits.
+s32 winRootExit(WinWork* wp);
+s32 winRootExit(WinWork* wp) {
+    if (void** p = *reinterpret_cast<void***>(wp->pad_34 + 4)) {
+        if (*p != nullptr) {
+            operator delete(*p);
+        }
+        *p = nullptr;
+        *reinterpret_cast<u32*>(reinterpret_cast<u8*>(p) + 8) = 0;
+        *reinterpret_cast<void**>(wp->pad_34 + 4) = nullptr;
+        *reinterpret_cast<bool*>(wp->pad_34 + 12) = false;
+    }
+    if (!g_WinModel.m_Fade.m_Parts.empty()) {
+        gfx::ModelAnim* anim = g_WinModel.m_Fade.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
+        if (anim != nullptr && !anim->isEnd()) {
+            return 0;
+        }
+    }
+    winModelHide(wp);
+    winMarioExit(wp);
+    winPartyExit(wp);
+    wp->mails.clear();
+    winMailUnitsHide(wp);
+    s32 window = wp->useWindows[0];
+    g_CounterEntries[window].flags &= ~1;
+    window = wp->useWindows[1];
+    g_CounterEntries[window].flags &= ~1;
+    winItemWindowClose(wp, true);
+    winBadgeUnitsShow(wp, false);
+    winLogExit(wp);
+    if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
+        mario->m_StopWait->restart(mario, "Menu", true);
+    }
+    sys::g_SystemFlagsIgnored |= sys::SYSTEM_FLAG_MENU;
+    if (wp->partyChanged != 0 && wp->partyCursor != wp->partyFront) {
+        return -2;
+    }
+    return wp->useItem != 0 ? -3 : -1;
+}
+
+// The reset event that ui::hud::Manager also sends (as in hud/manager.cpp).
+static gfx::SceneDrawEvent MakeResetSceneDrawEvent(s32 arg) {
+    gfx::SceneDrawEvent ev;
+    ev.m_Width = 0.0f;
+    ev.m_Height = 0.0f;
+    ev.m_Param0 = 0.0f;
+    ev.m_Param1 = 0.0f;
+    ev.m_Param2 = 0.0f;
+    ev.m_Param3 = 0.0f;
+    ev.pad_18[0] = 0;
+    ev.pad_18[1] = 0;
+    ev.m_Arg = arg;
+    return ev;
+}
+
+// Where a tab and the help text wait outside the screen. FAKE: copied whole for the last tab and the text, whose
+// two floats main stores as one constant held in a register (docs/FAKES.md).
+struct AwayPlace {
+    f32 x, y;
+};
+static const AwayPlace s_Away = {1000.0f, 1000.0f};
+
+// The tabs' titles (0x7100ed0d78). Main has none for the settings: winRootMain reads one past the end, which is the
+// first word of the sort window's table after it.
+static const char* const s_TabMsgs[] = {
+    "msg_menu_mario", "msg_menu_nakama", "msg_menu_mochimono", "msg_menu_badge", "msg_menu_kiroku",
+};
+
 s32 winRootMain(WinWork* wp) {
+    auto& partyDispCount = wp->marioSkillCount;
     auto& menuTextX = *reinterpret_cast<f32*>(wp->pad_18c + 4);
     auto& menuTextY = *reinterpret_cast<f32*>(wp->pad_18c + 8);
     auto& menuTextState = *reinterpret_cast<s32*>(wp->pad_18c + 12);
     auto& menuTextTimer = *reinterpret_cast<s32*>(wp->pad_18c + 16);
     auto& cursorPosX = *reinterpret_cast<f32*>(&wp->mailSaveCursorX);
     auto& cursorPosY = *reinterpret_cast<f32*>(&wp->mailSaveCursorY);
-    auto& partyDispCount = wp->marioSkillCount;
 
-    s32 result = 0;
     switch (wp->state) {
     case WIN_STATE_OPEN: {
-        g_Wld->m_GfxObj->m_Scenes[0].m_Scene2dEarly->m_HideFlags |= 1;
-        g_Wld->m_GfxObj->m_Scenes[1].m_Scene2dEarly->m_HideFlags |= 1;
+        wld::GfxObj* gfxObj = g_Wld->m_GfxObj;
         {
-            gfx::SceneDrawEvent ev;
+            // FAKE: the hiding and the renderer sit in m_Arg's initializer, as in winSettingBrightOpen.
+            gfx::Renderer* renderer;
+            gfx::SceneDrawEvent ev = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {},
+                                      (gfxObj->m_Scenes[0].m_Scene2dEarly->m_HideFlags |= 1,
+                                       gfxObj->m_Scenes[1].m_Scene2dEarly->m_HideFlags |= 1,
+                                       renderer = gfx::g_Manager->m_Renderer, 0)};
             ev.m_Width = 1.0f;
             ev.m_Height = 8.0f;
             ev.m_Param0 = 8.0f;
+            ev.m_Param1 = 0.0f;
             ev.m_Param2 = 0.75f;
+            ev.m_Param3 = 0.0f;
             ev.m_Arg = 6;
-            gfx::g_Manager->m_Renderer->sendEvent(0xe, &ev);
+            renderer->sendEvent(0xe, &ev);
         }
-        snd::g_GogoS->PauseMenuIn(0.0f, snd::data::GetDefineData("SND_VOLUME_MENU_BGM")->value.f);
+        f32 volume = snd::data::GetDefineData("SND_VOLUME_MENU_BGM")->value.f;
+        snd::g_GogoS->PauseMenuIn(0.0f, volume);
         winMenuIn(wp);
         wp->partyChanged = 0;
-        PlayMenuSe("SE_SYS_Menu_Open");
+        snd::se::Play("", "SE_SYS_Menu_Open", snd::Fade(0.0f), 0.0f, 1.0f);
 
         wp->tabs[0].menu = WIN_MENU_MARIO;
         wp->tabs[0].x = 1000.0f;
         wp->tabs[0].y = 1000.0f;
-        wp->tabs[0].msg = "msg_menu_mario";
+        wp->tabs[0].state = 0;
+        wp->tabs[0].msg = s_TabMsgs[WIN_MENU_MARIO];
         wp->tabCount = 1;
 
-        pouch::GswEvent event;
+        // FAKE: CompareNo never reads its object and main passes none (as in ui/hud.cpp's CompareEvent).
+        const pouch::GswEvent* event;
         bool haveBadge =
-            static_cast<u32>(event.CompareNo(as::string("STG0_17").c_str())) >= 2 && CountBadges() > 0;
+            static_cast<u32>(event->CompareNo(as::string("STG0_17").c_str())) < 2 || CountBadges() > 0;
 
-        s32 partyCount = 0;
-        for (s32 i = 1; i < pouch::PARTY_COUNT; i++) {
-            if (pouch::g_PouchData->party[i].joined && !pouch::g_PouchData->party[i].away) {
-                partyCount++;
-            }
-        }
-        if (partyCount >= 1) {
-            WinTab& t = wp->tabs[wp->tabCount++];
+        s32 partyCount = CountParty();
+        if (!(partyCount <= 0)) {
+            WinTab& t = wp->tabs[wp->tabCount];
             t.menu = WIN_MENU_PARTY;
             t.x = 1000.0f;
             t.y = 1000.0f;
-            t.msg = "msg_menu_nakama";
+            t.state = 0;
+            t.msg = s_TabMsgs[WIN_MENU_PARTY];
+            wp->tabCount++;
         }
         {
-            WinTab& t = wp->tabs[wp->tabCount++];
+            WinTab& t = wp->tabs[wp->tabCount];
             t.menu = WIN_MENU_ITEM;
             t.x = 1000.0f;
             t.y = 1000.0f;
-            t.msg = "msg_menu_mochimono";
+            t.state = 0;
+            t.msg = s_TabMsgs[WIN_MENU_ITEM];
+            wp->tabCount++;
         }
         if (haveBadge) {
-            WinTab& t = wp->tabs[wp->tabCount++];
+            WinTab& t = wp->tabs[wp->tabCount];
             t.menu = WIN_MENU_BADGE;
             t.x = 1000.0f;
             t.y = 1000.0f;
-            t.msg = "msg_menu_badge";
+            t.state = 0;
+            t.msg = s_TabMsgs[WIN_MENU_BADGE];
+            wp->tabCount++;
         }
         {
-            WinTab& t = wp->tabs[wp->tabCount++];
+            WinTab& t = wp->tabs[wp->tabCount];
             t.menu = WIN_MENU_LOG;
             t.x = 1000.0f;
+            t.state = 0;
             t.y = 1000.0f;
-            t.msg = "msg_menu_kiroku";
+            t.msg = s_TabMsgs[WIN_MENU_LOG];
+            wp->tabCount++;
         }
         {
-            WinTab& t = wp->tabs[wp->tabCount++];
+            WinTab& t = wp->tabs[wp->tabCount];
             t.menu = WIN_MENU_SETTING;
-            t.x = 1000.0f;
-            t.y = 1000.0f;
-            TabState(t) = 0;
-            t.msg = "Wdw_Sort_Btn01";
+            t.state = 0;
+            __builtin_memcpy(&t.x, &s_Away, sizeof(s_Away));
+            t.msg = s_TabMsgs[WIN_MENU_SETTING];
+            wp->tabCount++;
         }
 
         for (s32 i = 0; i < wp->tabCount; i++) {
@@ -379,29 +482,29 @@ s32 winRootMain(WinWork* wp) {
         wp->logWindowOffset = 160.0f;
         #pragma clang loop unroll(full)
         for (s32 i = 0; i < 6; i++) {
-            wp->sheets[i].menu = -1;
             wp->sheets[i].timer = -1;
+            wp->sheets[i].menu = -1;
         }
+        // FAKE: as in PushSheet, x's address is held opaque.
+        const f32* sheetX = &wp->sheets[0].x;
+        FAKE_VALUE(sheetX);
         wp->sheets[0].x = 0.0f;
         wp->sheets[0].y = 0.0f;
         wp->sheets[0].timer = 0;
         wp->sheets[0].menu = wp->tabs[wp->tab].menu;
         winTabSelect(wp, wp->tabs[wp->tab].menu);
-        SetMenuPos(wp->sheets[0].menu, wp->sheets[0], 0.0f);
-        if (wp->sheets[1].menu >= 0 && wp->sheets[1].menu < 6) {
-            SetMenuPos(wp->sheets[1].menu, wp->sheets[1], -50.0f);
-        }
+        SetMenuPosRef(wp->sheets[0].menu, *sheetX, wp->sheets[0].y, 0.0f);
+        SetMenuPosRef(wp->sheets[1].menu, wp->sheets[1].x, wp->sheets[1].y, -50.0f);
 
         menuTextState = 0;
-        menuTextX = 0.0f;
-        menuTextY = 0.0f;
+        __builtin_memcpy(&menuTextX, &s_Away, sizeof(s_Away));
         wp->menuText = "";
         wp->marioWork0 = 0;
         wp->marioState = 0;
         wp->marioSkillWork = 0;
         partyDispCount = 0;
-        for (s32 i = 1; i < pouch::PARTY_COUNT; i++) {
-            if (pouch::g_PouchData->party[i].joined) {
+        for (s32 i = 0; i < WIN_MARIO_SKILL_COUNT; i++) {
+            if (pouch::g_PouchData->starStones & (1 << i)) {
                 partyDispCount++;
             }
         }
@@ -454,7 +557,7 @@ s32 winRootMain(WinWork* wp) {
         *reinterpret_cast<bool*>(wp->pad_34 + 12) = true;
         break;
     }
-    case 1:
+    case 100:
         if (wp->sheets[wp->tab].timer == 100) {
             wp->state = WIN_STATE_TABS;
         }
@@ -473,50 +576,86 @@ s32 winRootMain(WinWork* wp) {
         }
         break;
     case WIN_STATE_MENU + WIN_MENU_MARIO:
-        result = winMarioMain(wp);
-        break;
     case WIN_STATE_MENU + WIN_MENU_PARTY:
-        result = winPartyMain(wp);
-        break;
     case WIN_STATE_MENU + WIN_MENU_ITEM:
-        result = winItemMain(wp);
-        break;
     case WIN_STATE_MENU + WIN_MENU_BADGE:
-        result = winBadgeMain(wp);
-        break;
     case WIN_STATE_MENU + WIN_MENU_LOG:
-        result = winLogMain(wp);
-        break;
-    case WIN_STATE_MENU + WIN_MENU_SETTING:
-        switch (wp->settingState) {
-        case 0:
-            result = winSettingMain(wp);
+    case WIN_STATE_MENU + WIN_MENU_SETTING: {
+        s32 result = 0;
+        switch (wp->state) {
+        case WIN_STATE_MENU + WIN_MENU_MARIO:
+            result = winMarioMain(wp);
+            break;
+        case WIN_STATE_MENU + WIN_MENU_PARTY:
+            result = winPartyMain(wp);
+            break;
+        case WIN_STATE_MENU + WIN_MENU_ITEM:
+            result = winItemMain(wp);
+            break;
+        case WIN_STATE_MENU + WIN_MENU_BADGE:
+            result = winBadgeMain(wp);
+            break;
+        case WIN_STATE_MENU + WIN_MENU_LOG:
+            result = winLogMain(wp);
+            break;
+        case WIN_STATE_MENU + WIN_MENU_SETTING:
+            switch (wp->settingState) {
+            case 0:
+                result = winSettingMain(wp);
+                break;
+            case 1:
+                result = winSettingVibeMain(wp);
+                break;
+            case 2:
+                result = winSettingBrightMain(wp);
+                break;
+            case 3:
+                winSettingTitleBackMain(wp);
+                break;
+            }
+            break;
+        }
+        s32 lock;
+        if (!(wp->lockCount <= 0)) {
+            lock = wp->lockCount - 1;
+            wp->lockCount = lock;
+        } else {
+            lock = 0;
+            if (wp->lockCount < 0) {
+                wp->lockCount = lock;
+            }
+        }
+        switch (result) {
+        case -1:
+            if (lock == 0) {
+                wp->lockCount = 6;
+                winTabPrev(wp);
+                winTabInit(wp);
+            }
+            break;
+        case -2:
+            wp->state = 20;
+            wp->flags &= ~0x4000;
             break;
         case 1:
-            result = winSettingVibeMain(wp);
-            break;
-        case 2:
-            result = winSettingBrightMain(wp);
-            break;
-        case 3:
-            result = winSettingTitleBackMain(wp);
+            if (lock == 0) {
+                wp->lockCount = 6;
+                winTabNext(wp);
+                winTabInit(wp);
+            }
             break;
         }
         break;
+    }
     case 20: {
         winMenuOut(wp);
-        {
-            gfx::SceneDrawEvent ev;
-            ev.m_Arg = 1;
-            gfx::g_Manager->m_Renderer->sendEvent(0xe, &ev);
-        }
-        u32 idx = g_Wld->m_GfxObj->m_SceneIndex;
-        g_Wld->m_GfxObj->m_Scenes[0].m_Scene2dEarly->m_HideFlags =
-            (g_Wld->m_GfxObj->m_Scenes[0].m_Scene2dEarly->m_HideFlags & ~1) | idx;
-        g_Wld->m_GfxObj->m_Scenes[1].m_Scene2dEarly->m_HideFlags =
-            (g_Wld->m_GfxObj->m_Scenes[1].m_Scene2dEarly->m_HideFlags & ~1) | (idx ^ 1);
+        wld::GfxObj* gfxObj = g_Wld->m_GfxObj;
+        gfx::g_Manager->m_Renderer->sendEvent(
+            0xe, &static_cast<const gfx::SceneDrawEvent&>(MakeResetSceneDrawEvent(1)));
+        gfxObj->m_Scenes[0].m_Scene2dEarly->setHiddenByScript(gfxObj->m_SceneIndex);
+        gfxObj->m_Scenes[1].m_Scene2dEarly->setHiddenByScript(gfxObj->m_SceneIndex ^ 1);
         if (wp->partyChanged == 0) {
-            PlayMenuSe("SE_SYS_Menu_Close");
+            snd::se::Play("", "SE_SYS_Menu_Close", snd::Fade(0.0f), 0.0f, 1.0f);
         }
         if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
             wld::chr::color::SetBadgeColor(wld::chr::ChrHandle(mario));
@@ -525,82 +664,23 @@ s32 winRootMain(WinWork* wp) {
             wld::chr::color::SetBadgeColor(wld::chr::ChrHandle(partner));
         }
         if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
+            wld::chr::ModelCtrl* models = &mario->m_ModelLoads;
             s32 goldCount = 0;
             const std::string* badges = pouch::g_PouchData->equipBadges;
             for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
                 if (badges[i] == "ITEM_BADGE_SUPER_EMBLEM_GOLD") {
                     goldCount++;
                 }
+                // FAKE: keeps the address made before the loop (sunk to the call otherwise).
+                FAKE_USE_VOLATILE(models);
             }
-            wld::chr::pera_model::SetEffectEnable(&mario->m_ModelLoads, gfx::models::PeraChara::EFFECT_TYPE_GOLD,
+            wld::chr::pera_model::SetEffectEnable(models, gfx::models::PeraChara::EFFECT_TYPE_GOLD,
                                                   goldCount > 0);
         }
         if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
             wld::chr::color::SetGoldTexture(wld::chr::ChrHandle(mario));
         }
-        if (!g_WinModel.m_Fade.m_Parts.empty()) {
-            gfx::ModelAnim* anim = g_WinModel.m_Fade.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
-            if (anim != nullptr && !anim->isEnd()) {
-                break;
-            }
-        }
-        snd::g_GogoS->ResumeMenuOut(snd::data::GetDefineData("SND_FADE_MENU_OUT")->value.f);
-        s32 musicCount = 0;
-        const std::string* badges = pouch::g_PouchData->equipBadges;
-        for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-            if (badges[i] == "ITEM_BADGE_MUSIC_CHANGE") {
-                musicCount++;
-            }
-        }
-        if (musicCount > 0) {
-            if (!snd::g_GogoS->m_BadgeBGMPM2) {
-                snd::g_GogoS->ChangeBadgeBGM();
-                if (snd::fx::FxMSEQ* mseq = snd::g_GogoS->GetFxMSEQ(snd::g_GogoS->m_FxMSEQ)) {
-                    mseq->SetData("FXMSEQ_PM2");
-                }
-                snd::g_GogoS->m_BadgeBGMPM2 = true;
-            }
-        } else {
-            snd::g_GogoS->ResetBadgeBGM();
-        }
-        wp->state++;
-    }
-    default: {
-        if (void** p = *reinterpret_cast<void***>(wp->pad_34 + 4)) {
-            if (*p != nullptr) {
-                operator delete(*p);
-            }
-            *p = nullptr;
-            *reinterpret_cast<u32*>(reinterpret_cast<u8*>(p) + 8) = 0;
-            *reinterpret_cast<void**>(wp->pad_34 + 4) = nullptr;
-        }
-        *reinterpret_cast<bool*>(wp->pad_34 + 12) = false;
-        if (!g_WinModel.m_Fade.m_Parts.empty()) {
-            gfx::ModelAnim* anim = g_WinModel.m_Fade.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
-            if (anim != nullptr && !anim->isEnd()) {
-                break;
-            }
-        }
-        winModelHide();
-        winMarioExit();
-        winPartyExit(wp);
-        wp->mails.clear();
-        winMailUnitsHide();
-        g_CounterEntries[wp->useWindows[0]].flags &= ~1;
-        g_CounterEntries[wp->useWindows[1]].flags &= ~1;
-        winItemWindowClose(wp, true);
-        winBadgeUnitsShow(wp, false);
-        winLogExit(wp);
-        if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
-            mario->m_StopWait->restart(mario, "Menu", true);
-        }
-        sys::g_SystemFlagsIgnored |= sys::SYSTEM_FLAG_MENU;
-        if (wp->partyChanged != 0) {
-            return wp->partyCursor != wp->partyFront ? -2 : -3;
-        }
-        return wp->useItem != 0 ? -3 : -1;
-    }
-    case 100: {
+
         for (s32 i = 0; i < wp->tabCount; i++) {
             TabState(wp->tabs[i]) = 10;
         }
@@ -616,40 +696,55 @@ s32 winRootMain(WinWork* wp) {
                 musicCount++;
             }
         }
-        if ((musicCount > 0) != snd::g_GogoS->m_BadgeBGMPM2) {
+        if (musicCount > 0) {
+            if (!snd::g_GogoS->m_BadgeBGMPM2) {
+                snd::g_GogoS->RefreshBGMChannels();
+            }
+        } else if (snd::g_GogoS->m_BadgeBGMPM2) {
             snd::g_GogoS->RefreshBGMChannels();
         }
         wp->state++;
         break;
     }
-    }
-
-    if (wp->state >= WIN_STATE_MENU && wp->state <= WIN_STATE_MENU + WIN_MENU_SETTING) {
-        s32 lock = wp->lockCount - 1;
-        if (lock < 0) {
-            lock = 0;
-            if (wp->lockCount < 0) {
-                wp->lockCount = 0;
+    case 21: {
+        if (!g_WinModel.m_Fade.m_Parts.empty()) {
+            gfx::ModelAnim* anim = g_WinModel.m_Fade.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
+            if (anim != nullptr && !anim->isEnd()) {
+                break;
             }
+        }
+        f32 fade = snd::data::GetDefineData("SND_FADE_MENU_OUT")->value.f;
+        snd::g_GogoS->ResumeMenuOut(fade);
+        s32 musicCount = 0;
+        const std::string* badges = pouch::g_PouchData->equipBadges;
+        for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+            if (badges[i] == "ITEM_BADGE_MUSIC_CHANGE") {
+                musicCount++;
+            }
+        }
+        snd::GogoS* gogo = snd::g_GogoS;
+        // FAKE: the stated probability makes this call cold, so that ResetBadgeBGM is not inlined.
+        if (__builtin_expect_with_probability(musicCount <= 0, 1, 0.29)) {
+            gogo->ResetBadgeBGM();
         } else {
-            wp->lockCount = lock;
-        }
-        if (result == -2) {
-            wp->state = 20;
-            wp->flags &= ~0x4000;
-        } else if (result == 1) {
-            if (lock == 0) {
-                wp->lockCount = 6;
-                winTabNext(wp);
-                winTabInit(wp);
-            }
-        } else if (result == -1) {
-            if (lock == 0) {
-                wp->lockCount = 6;
-                winTabPrev(wp);
-                winTabInit(wp);
+            if (!gogo->m_BadgeBGMPM2) {
+                snd::g_Manager->m_BadgeBGMMode = 1;
+                gogo->ChangeBadgeBGM();
+                if (snd::fx::FxMSEQ* fx = snd::GogoS::GetFxMSEQ(gogo->m_FxMSEQ)) {
+                    fx->SetData("FXMSEQ_PM2");
+                }
+                gogo->m_BadgeBGMPM2 = true;
             }
         }
+        wp->state++;
+    }
+    default: {
+        s32 exit = winRootExit(wp);
+        if (exit != 0) {
+            return exit;
+        }
+        break;
+    }
     }
 
     for (s32 i = 0; i < 6; i++) {
@@ -662,6 +757,7 @@ s32 winRootMain(WinWork* wp) {
             TabState(tab) = 1;
             break;
         case 1:
+        case 11:
             TabTimer(tab) -= static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
             if (TabTimer(tab) < 0) {
                 TabTimer(tab) = 0;
@@ -678,13 +774,6 @@ s32 winRootMain(WinWork* wp) {
         case 10:
             TabTimer(tab) = 16 - i * 4;
             TabState(tab) = 11;
-            break;
-        case 11:
-            TabTimer(tab) -= static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
-            if (TabTimer(tab) < 0) {
-                TabTimer(tab) = 0;
-                TabState(tab)++;
-            }
             break;
         case 12:
             tab.y = IntplValue(180.0f, 300.0f, 11, TabTimer(tab), 10, false);
@@ -706,15 +795,7 @@ s32 winRootMain(WinWork* wp) {
         case 1:
             SheetStep(sheet) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
             if (SheetStep(sheet) >= 31) {
-                if (g_WinWork.sheets[i].menu == WIN_MENU_BADGE) {
-                    if (CountBadges() < 1) {
-                        g_WinWork.flags |= WIN_CLOSING;
-                    } else {
-                        g_WinWork.flags &= ~WIN_CLOSING;
-                    }
-                } else if (g_WinWork.useItem - 201U >= 2) {
-                    g_WinWork.flags &= ~WIN_CLOSING;
-                }
+                winSheetIn(i);
                 sheet.timer = 100;
             }
             break;
@@ -735,15 +816,7 @@ s32 winRootMain(WinWork* wp) {
         case 21:
             SheetStep(sheet) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
             if (SheetStep(sheet) >= 25) {
-                if (g_WinWork.sheets[i].menu == WIN_MENU_BADGE) {
-                    if (CountBadges() < 1) {
-                        g_WinWork.flags |= WIN_CLOSING;
-                    } else {
-                        g_WinWork.flags &= ~WIN_CLOSING;
-                    }
-                } else if (g_WinWork.useItem - 201U >= 2) {
-                    g_WinWork.flags &= ~WIN_CLOSING;
-                }
+                winSheetIn(i);
                 sheet.timer = 100;
             }
             break;
@@ -754,15 +827,7 @@ s32 winRootMain(WinWork* wp) {
         case 31:
             SheetStep(sheet) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
             if (SheetStep(sheet) >= 25) {
-                if (g_WinWork.sheets[i].menu == WIN_MENU_BADGE) {
-                    if (CountBadges() < 1) {
-                        g_WinWork.flags |= WIN_CLOSING;
-                    } else {
-                        g_WinWork.flags &= ~WIN_CLOSING;
-                    }
-                } else if (g_WinWork.useItem - 201U >= 2) {
-                    g_WinWork.flags &= ~WIN_CLOSING;
-                }
+                winSheetIn(i);
                 sheet.timer = 100;
             }
             break;
@@ -795,7 +860,10 @@ s32 winRootMain(WinWork* wp) {
     case 2: {
         u32 stick = pouch::g_PouchData->stickTrigger;
         if (stick & 0x100000) {
-            wp->menuTextLine = wp->menuTextLine - 2 >= 0 ? wp->menuTextLine - 2 : 0;
+            wp->menuTextLine -= 2;
+            if (wp->menuTextLine < 0) {
+                wp->menuTextLine = 0;
+            }
         } else if (stick & 0x200000) {
             if (wp->menuTextLine / 2 < (wp->menuTextLines + 1) / 2 - 1) {
                 wp->menuTextLine += 2;
@@ -834,9 +902,8 @@ s32 winRootMain(WinWork* wp) {
     }
     winLogMain2(wp);
 
-    if (wp->sortBusy == 2) {
-        winSortMain(wp, wp->trigger, wp->stickRepeat);
-    } else if (wp->sortBusy == 1) {
+    switch (wp->sortBusy) {
+    case 1: {
         Layer* sort = g_Manager->findBind("Wdw_Sort");
         if (sort != nullptr) {
             bool ended = sort->m_Parts.empty();
@@ -850,44 +917,63 @@ s32 winRootMain(WinWork* wp) {
             }
         }
         winSortMain(wp, 0, 0);
+        break;
+    }
+    case 2:
+        u32 repeat = wp->stickRepeat;
+        winSortMain(wp, wp->trigger, repeat);
+        break;
     }
 
+    // The cursor and the sort window go to their places; while the menu closes, the cursor goes with
+    // the sheet or, above it, with the tab.
     s32 step = static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
     if (step > 0) {
-        if (wp->state < 20) {
-            if (wp->flags & 0x4000) {
+        s32 state = wp->state;
+        f32 toX = wp->sortToX;
+        f32 toY = wp->sortToY;
+        f32 sortY = wp->sortY;
+        // FAKE: gives main's registers for the two places.
+        FAKE_VALUE_FP(sortY);
+        f32 sortX = wp->sortX;
+        if (state < 20) {
+            f32 x = wp->cursorX;
+            f32 y = wp->cursorY;
+            if (!(wp->flags & 0x4000)) {
                 for (s32 i = 0; i < step; i++) {
-                    cursorPosX += wp->cursorX - cursorPosX;
-                    cursorPosY += wp->cursorY - cursorPosY;
-                    wp->sortX += (wp->sortToX - wp->sortX) * 0.25f;
-                    wp->sortY += (wp->sortToY - wp->sortY) * 0.25f;
+                    cursorPosX += x - cursorPosX;
+                    cursorPosY += (y + (wp->tabs[wp->tab].y - 185.0f)) - cursorPosY;
+                    sortX += (toX - sortX) * 0.25f;
+                    sortY += (toY - sortY) * 0.25f;
                 }
             } else {
                 for (s32 i = 0; i < step; i++) {
-                    cursorPosX += wp->cursorX - cursorPosX;
-                    cursorPosY += (wp->cursorY + (wp->tabs[wp->tab].y - 185.0f)) - cursorPosY;
-                    wp->sortX += (wp->sortToX - wp->sortX) * 0.25f;
-                    wp->sortY += (wp->sortToY - wp->sortY) * 0.25f;
+                    cursorPosX += x - cursorPosX;
+                    cursorPosY += y - cursorPosY;
+                    sortX += (toX - sortX) * 0.25f;
+                    sortY += (toY - sortY) * 0.25f;
                 }
             }
         } else {
             for (s32 i = 0; i < step; i++) {
-                if (cursorPosY <= 180.0f) {
-                    cursorPosX += (wp->cursorX + wp->sheets[0].x) - cursorPosX;
-                    cursorPosY += wp->cursorY - cursorPosY;
-                } else {
+                f32 y;
+                if (cursorPosY > 180.0f) {
                     cursorPosX += wp->cursorX - cursorPosX;
-                    cursorPosY += (wp->cursorY + (wp->tabs[wp->tab].y - 185.0f)) - cursorPosY;
+                    y = wp->cursorY + (wp->tabs[wp->tab].y - 185.0f);
+                } else {
+                    cursorPosX += (wp->cursorX + wp->sheets[0].x) - cursorPosX;
+                    y = wp->cursorY;
                 }
-                wp->sortX += (wp->sortToX - wp->sortX) * 0.25f;
-                wp->sortY += (wp->sortToY - wp->sortY) * 0.25f;
+                cursorPosY += y - cursorPosY;
+                sortX += (toX - sortX) * 0.25f;
+                sortY += (toY - sortY) * 0.25f;
             }
         }
+        wp->sortX = sortX;
+        wp->sortY = sortY;
     }
     return 0;
 }
-
-
 
 void winExplainSet(WinWork* wp, s32 menu, const char* label, const char* label1, const char* label2,
                    s32 needBp) {

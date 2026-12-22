@@ -66,8 +66,16 @@ static const wld::chr::JumpData* FindJumpData(const char* name) {
 }
 
 static inline bool IsRecoverDangerKind(u8 kind) {
-    u32 index = kind - 0x18u;
-    return (index < 0x2a && ((1ull << index) & 0x20000020011ull) != 0) || kind == 99;
+    switch (kind) {
+    case 0x18:
+    case 0x1c:
+    case 0x29:
+    case 0x41:
+    case 99:
+        return true;
+    default:
+        return false;
+    }
 }
 
 // Returns whether a segment walk along `start -> end` hits a floor face in `g_CollisionScene`.
@@ -94,7 +102,7 @@ static inline __attribute__((always_inline)) bool CheckFloorSegmentWalk(const ma
         }
         segment.m_End += dir * 5.0f;
         bool isHit = g_CollisionScene->checkSegment(result, segment, reinterpret_cast<const void*>(IsNotFloorFace));
-        if (ExpectHit ? __builtin_expect_with_probability(isHit, true, 0.55)
+        if (ExpectHit ? __builtin_expect_with_probability(isHit, true, 0.53)
                       : __builtin_expect_with_probability(isHit, false, 0.5000002)) {
             hit = true;
             break;
@@ -159,16 +167,19 @@ bool CheckRecoverPos(math::Vec3 pos) {
             pos.set_y(result.m_Hit.m_Pos.get_y());
         }
     }
-    bool danger;
+    // The kind is read out first: the hit's lifetime ends before the test, as main's direct exits show.
+    u8 kind = 0;
     {
         CollisionResult result;
         CollisionSegment segment;
         segment.m_Start = pos + math::Vec3(0.0f, 3.0f, 0.0f);
         segment.m_End = pos + math::Vec3(0.0f, 0.1f, 0.0f);
-        danger = g_CollisionScene->checkSegment(&result, segment, nullptr) &&
-            IsRecoverDangerKind(static_cast<u8>(result.m_Hit.m_Word28));
+        if (g_CollisionScene->checkSegment(&result, segment, nullptr)) {
+            FAKE_BARRIER();  // FAKE: a branch here, not a select of the kind (docs/FAKES.md).
+            kind = static_cast<u8>(result.m_Hit.m_Word28);
+        }
     }
-    if (danger) {
+    if (IsRecoverDangerKind(kind)) {
         return true;
     }
     {

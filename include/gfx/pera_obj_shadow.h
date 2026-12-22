@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "gfx/cam/viewproj.h"
+#include "gfx/models/default_obj.h"
 #include "gfx/render_obj.h"
 #include "gfx/texture.h"
 #include "gfx/util/sampler.h"
@@ -57,24 +58,18 @@ public:
     // The full-screen quad the shadows are resolved with: two buffers and its vertex state
     // (0xc8 bytes; the class name is not known).
     struct Mesh;
-    // The shadow of one caster, by name (0x230 bytes; the class name is not known). The first part
-    // is what the model's calcView is handed to gather the box of its shapes (the same layout as
-    // models::CalcViewArg, whose bounds start at 0x10).
-    struct Caster {
-        s32 m_State = 1;                        // 0x000: 0xc (the pass the models collect for) once made
-        u8 m_Byte4 = 0;                         // 0x004: cleared by the constructor (use not traced)
-        u8 pad_5[0x10 - 0x5];
-        nn::g3d::Aabb m_Bounds;                 // 0x010: the box of the shapes of a mass-instanced model
-        // Six lists the caster fills while the views are fitted (their element types are not
-        // traced; only their destruction is seen).
-        std::vector<u8> m_Lists[6];             // 0x030
-        // 0x0c0: six bytes the constructor clears (their use is not traced; main's map operator[]
-        // stores them, with every member initialiser below, after zeroing the new node)
-        s32 m_Unk0c0 = 0;
-        s16 m_Unk0c4 = 0;
-        u8 pad_c6[0xd0 - 0xc6];
+    // What a caster is made from: the model, the bounds it gathers and the elements it collects
+    // (0xe0 bytes; name invented). A base of its own: Caster's move assignment copies m_Model apart
+    // from the plain members after it.
+    struct CasterModel {
+        // 0x000: what the model's calcView is handed (TYPE_PERA_SHADOW once made): it gathers the box of the
+        // shapes of a mass-instanced model.
+        models::CalcViewArg m_Arg;
         std::unique_ptr<element::Manager> m_Elements;  // 0x0d0
         ModelObj* m_Model = nullptr;            // 0x0d8
+    };
+    // The shadow of one caster, by name (0x230 bytes; the class name is not known).
+    struct Caster : CasterModel {
         cam::RenderView m_View;                 // 0x0e0: the caster's light view
         u8 pad_1d0[0x210 - 0x1d0];
         s32 m_Slot;                             // 0x210: the order the casters were found in; picks the constant buffers
@@ -91,7 +86,6 @@ public:
         bool m_Flag228 = false;                 // 0x228: the component's byte 0x75
         bool m_UsesDarknessFade = true;         // 0x229: PeraShadowComponent::m_UsesDarknessFade
         bool m_IsMassInstanced = false;         // 0x22a: the model's name holds "ExtObj"
-        u8 pad_22b[0x230 - 0x22b];
     };
 
     explicit PeraObjShadow(Manager& manager);  // 0x71009e1e9c (not finished)
@@ -111,8 +105,12 @@ public:
     void drawPost(CommandBuffer& buffer) override;
     // The "pera_shadow" parameters (0x71009e8374).
     void exchangeParams(ParamArchive& archive) override;
-    // Draws the shadows (0x71009e6f10; name from its lambdas, the flag is not traced).
-    void _drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterReflection);
+    // Draws the shadows, before or after the reflection; always returns true (0x71009e6f10; name from its lambdas).
+    bool _drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterReflection);
+    // Darkens the scene behind one caster's shadow map, isLast for the last caster of the pass (inlined into
+    // _drawCore at the link; name invented).
+    void _drawReceive(CommandBuffer& buffer, DepthBuffer* sceneDepth, s32 casterIndex, s32 sizeIndex, s32 channel,
+                      bool usesDarknessFade, bool afterReflection, bool isLast);
     // Writes the stencil mask of the elements that take no sun shadow (inlined into _drawCore).
     void _createDisableSunShadowMask(CommandBuffer& buffer, bool afterReflection);
     // Builds the eight depth-stencil states of the passes (inlined into the constructor in main).
@@ -224,8 +222,9 @@ public:
     Texture* m_ShadowTexture;               // 0x88a0 (provisional name)
     // Six shaders of the shadow passes (their types are not traced).
     std::shared_ptr<Shader> m_Shaders[6];  // 0x88a8
-    s32 m_CasterCount;                      // 0x8908: casters whose shadow volume is not empty this frame
-    s32 m_Flag75CasterCount;                // 0x890c: of them, those whose component has byte 0x75
+    // [0] the casters whose shadow volume is not empty this frame, [1] of them, those whose component has
+    // byte 0x75 (indexed by _drawCore's afterReflection).
+    s32 m_CasterCounts[2];                  // 0x8908
     s32 m_MaxChannelCount;                  // 0x8910
     u8 pad_8914[0x8920 - 0x8914];
     static const s32 CHANNEL_COUNT = 2;

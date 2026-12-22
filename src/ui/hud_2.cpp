@@ -745,6 +745,15 @@ inline void PlayAnimOnce(gfx::ModelAnimSet* anims, const char* name, s32 channel
     }
 }
 
+// Hides the place of partner `id` on the wheel.
+inline void HidePartner(s32 id) {
+    gfx::lct::Locator* locator = PartyLocators()->findLocator(g_WinPartyLocators[id]);
+    if (!locator->m_IsEnabled) {
+        locator->m_IsEnabled = true;
+    }
+    locator->m_IsVisible = false;
+}
+
 }  // namespace
 
 // 0x710049c7b0
@@ -765,16 +774,16 @@ void winPartyDisp(s32 camera, WinWork* wp, s32 sheet) {
     winMenuSetText(wp, WIN_MENU_PARTY, "Txt_HP_Num2", "MainMenuParty_Info1_01", party.maxHp, 0);
     winMenuSetText(wp, WIN_MENU_PARTY, "Txt_HP_Num2_Sdw", "MainMenuParty_Info1_01", party.maxHp, 0);
     // The partners' places start hidden; those on the wheel are shown below.
-    for (s32 id = 1; id <= WIN_PARTY_CHR_COUNT; id++) {
-        gfx::lct::Locator* locator = PartyLocators()->findLocator(g_WinPartyLocators[id]);
-        if (!locator->m_IsEnabled) {
-            locator->m_IsEnabled = true;
-        }
-        locator->m_IsVisible = false;
-    }
-    const s32* ids = wp->partyIds;
-    // FAKE: FAKE_VALUE (docs/FAKES.md): main keeps the array's address in a register of its own.
-    FAKE_VALUE(ids);
+    HidePartner(1);
+    HidePartner(2);
+    HidePartner(3);
+    HidePartner(4);
+    HidePartner(5);
+    HidePartner(6);
+    HidePartner(7);
+    // FAKE (docs/FAKES.md): partyIds, reached from the member before it: main keeps the array's address in a register
+    // of its own, and an access through the array folds into the loop's address.
+    const s32* ids = &wp->partyChanged + 1;
     for (s32 i = 0; i < wp->partyCount; i++) {
         // The wheel is tilted 13 degrees towards the camera; each partner stands 100 from its
         // centre, the front one at the bottom.
@@ -785,12 +794,20 @@ void winPartyDisp(s32 camera, WinWork* wp, s32 sheet) {
         math::Vec3 pos = tilt.Transform(turn.Transform(math::Vec3(0.0f, 0.0f, 100.0f)));
         s32 id = ids[i];
         if (i == wp->partyCursor) {
-            // The cloud is drawn smaller.
-            math::Vec3 scale = id == 5 ? math::Vec3(0.9f, 0.9f, 0.9f) : math::Vec3(1.0f, 1.0f, 1.0f);
+            // FAKE (docs/FAKES.md): no partner has the id 0. Main keeps a lookup in each arm; without a difference
+            // here the compiler shares them.
+            __builtin_assume(id != 0);
+            f32 dx = pos.get_x() * 3.0f;
+            f32 dy = pos.get_y() * 3.0f;
             gfx::lct::Locator* locator = PartyLocators()->findLocator(g_WinPartyLocators[id]);
-            locator->m_Translate->set(math::Vec3(x + pos.get_x() * 3.0f, y + pos.get_y() * 3.0f,
-                                                 pos.get_z() / 10.0f + 10.0f));
-            locator->m_Scale->set(scale);
+            locator->m_Translate->set(math::Vec3(x + dx, y + dy, pos.get_z() / 10.0f + 10.0f));
+            // The cloud is drawn smaller.
+            // FAKE (docs/FAKES.md): 0.9f (0x3f666666). The annotation only keeps the constant's place, before the
+            // partner's model and the test of the id.
+            f32 small = __builtin_bit_cast(f32, __builtin_annotation(0x3f666666, ""));
+            const math::Vec3 smallScale(small, small, small);
+            Layer& chr = g_WinModel.m_PartyChrs[id];
+            locator->m_Scale->set(id == 5 ? smallScale : math::Vec3(1.0f, 1.0f, 1.0f));
             locator = PartyLocators()->findLocator(g_WinPartyLocators[id]);
             if (!locator->m_IsVisible) {
                 if (!locator->m_IsEnabled) {
@@ -799,12 +816,13 @@ void winPartyDisp(s32 camera, WinWork* wp, s32 sheet) {
                 locator->m_IsVisible = true;
             }
             if (wp->partyTimer <= 0.0f) {
-                g_WinModel.m_PartyChrs[id].playAnim("N_WalkA1", 0, false, false, false);
+                chr.playAnim("N_WalkA1", 0, false, false, false);
             }
         } else {
+            f32 dx = pos.get_x() * 3.0f;
+            f32 dy = pos.get_y() * 3.0f;
             gfx::lct::Locator* locator = PartyLocators()->findLocator(g_WinPartyLocators[id]);
-            locator->m_Translate->set(math::Vec3(x + pos.get_x() * 3.0f, y + pos.get_y() * 3.0f,
-                                                 pos.get_z() / 10.0f + 10.0f));
+            locator->m_Translate->set(math::Vec3(x + dx, y + dy, pos.get_z() / 10.0f + 10.0f));
             locator->m_Scale->set(math::Vec3(0.65f, 0.65f, 0.65f));
             locator = PartyLocators()->findLocator(g_WinPartyLocators[id]);
             if (!locator->m_IsVisible) {

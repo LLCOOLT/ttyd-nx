@@ -17,6 +17,12 @@ class Params {
 public:
     static const s32 RECORD_COUNT = 32;
 
+    Params() {
+        for (s32 i = 0; i < RECORD_COUNT; i++) {
+            m_Records[i].name[0] = '\0';
+        }
+    }
+
     struct Record {
         char name[0x40];
         char value[0x80];

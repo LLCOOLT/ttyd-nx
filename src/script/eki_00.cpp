@@ -10,6 +10,7 @@
 #include "collision/shape/shape.h"
 #include "math/angle.h"
 #include "math/interp.h"
+#include "math/math.h"
 #include "math/matrix.h"
 #include "math/random.h"
 #include "math/vector.h"
@@ -25,6 +26,7 @@
 #include "global/c_model_wii_u.h"
 #include "pouch/pouch.h"
 #include "snd/snd.h"
+#include "wld/angle.h"
 #include "wld/chr/style_mode.h"
 #include "wld/fld/gmap/gmap.h"
 #include "wld/fld/gmap/manager.h"
@@ -47,16 +49,16 @@ const s32 MOAMOAWORK_FLAG_NoHitCheck = 4;  // 0x7100d50758
 const s32 MOAMOAWORK_FLAG_Fusion = 8;  // 0x7100d5075c
 
 // The table the field's octant arctangent scales by (0x7100d18094).
-extern "C" const f32 g_AtanOctantTable[];
+extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
 
-// Rounded half away from zero (through a double).
+// Rounded half away from zero.
 static inline s32 OctantRoundToInt(f32 value) {
-    return value >= 0.0f ? static_cast<s32>(value + 0.5) : -static_cast<s32>(0.5 - value);
+    return value >= 0.0f ? static_cast<s32>(value + 0.5f) : -static_cast<s32>(0.5f - value);
 }
 
-// The angle (0 to 360 degrees) of the direction (x, z), by the octant approximation (the crowd's
-// directions and Mario's move).
-static inline f32 OctantAngle(f32 x, f32 z) {
+// The angle (0 to 360 degrees) of the direction (x, z), by the octant approximation the field uses
+// where it reads Mario's move.
+static inline f32 MoveAngle(f32 x, f32 z) {
     f32 ax = std::fabs(x);
     f32 az = std::fabs(z);
     if (ax > az) {
@@ -263,7 +265,7 @@ void PlayFlyOffSe(math::Vec3 pos) {
 }
 
 // 0x7100a73770
-inline void StartJump(f32 x, f32 y, f32 z, wld::fld::nannpc::MassNpc* npc, MoamoaPart* part, f32 speed, f32 gravity,
+void StartJump(f32 x, f32 y, f32 z, wld::fld::nannpc::MassNpc* npc, MoamoaPart* part, f32 speed, f32 gravity,
                       s32 nextState, s32 toGround) {
     wld::fld::g_Manager->m_GmapManager->getGmap();
     if (toGround) {
@@ -292,16 +294,18 @@ inline void StartJump(f32 x, f32 y, f32 z, wld::fld::nannpc::MassNpc* npc, Moamo
     part->m_JumpTarget = math::Vec3(x, y, z);
 
     math::Vec3 pos(npc->pos);
+    f32 px = pos.get_x();
+    f32 py = pos.get_y();
     f32 pz = pos.get_z();
-    f32 dx = x - pos.get_x();
+    f32 dx = x - px;
     f32 dz = z - pz;
     f32 distance = std::sqrt(dx * dx + dz * dz);
     math::Vec3 diff = part->m_JumpTarget - math::Vec3(npc->pos);
-    f32 angle = OctantAngle(diff.get_x(), diff.get_z());
+    f32 angle = wld::AngleABf(0.0f, 0.0f, diff.get_x(), diff.get_z());
 
-    f32 rise = y - pos.get_y();
-    part->m_State = PART_STATE_JUMP;
+    f32 rise = y - py;
     part->m_JumpFrame = 0;
+    part->m_State = PART_STATE_JUMP;
     part->m_JumpNextState = nextState;
     part->m_JumpFrames = distance / part->m_JumpSpeed;
     f32 fall = part->m_JumpFrames * part->m_JumpGravity;
@@ -560,15 +564,22 @@ static inline bool IsShapeOn(const collision::hit::ShapeObj* shape) {
     return (shape->m_Owner == nullptr || IsRootOn(*shape->m_Owner)) && shape->m_Enabled && shape->m_Active;
 }
 
-// The motion `anime` ("N_WaitA1", "N_DamageA1"), as its kind's once PART_FLAG_KIND_ANIME is set.
-__attribute__((always_inline)) static inline void SetPartKindAnime(eki_00::MoamoaPart* part, const char* anime) {
-    const char* chr = "モアモア";
+// The character of `part`'s motions, its kind's once PART_FLAG_KIND_ANIME is set.
+static inline const char* GetKindChr(const eki_00::MoamoaPart* part) {
+    return part->m_Flags & eki_00::PART_FLAG_KIND_ANIME ? eki_00::s_KindAnimes[part->m_Kind].chr : "モアモア";
+}
+
+// The motion `anime` ("N_WaitA1", "N_DamageA1") of `part`, or its kind's.
+static inline const char* GetKindAnime(const eki_00::MoamoaPart* part, const char* anime) {
     if (part->m_Flags & eki_00::PART_FLAG_KIND_ANIME) {
         const char* kindAnime = part->m_Kind > 1 ? eki_00::s_KindAnimes[part->m_Kind].anime : anime;
-        chr = eki_00::s_KindAnimes[part->m_Kind].chr;
-        anime = part->m_Kind == eki_00::KIND_WAIT_B ? "N_WaitB1" : kindAnime;
+        return part->m_Kind == eki_00::KIND_WAIT_B ? "N_WaitB1" : kindAnime;
     }
-    SetPartAnime(part, chr, anime);
+    return anime;
+}
+
+__attribute__((always_inline)) static inline void SetPartKindAnime(eki_00::Moamoa* moamoa, eki_00::MoamoaPart* part, const char* anime) {
+    SetPartAnime(moamoa, part, GetKindChr(part), GetKindAnime(part, anime));
 }
 
 // Knocks `part` away.
@@ -577,79 +588,81 @@ static inline void KnockAway(eki_00::MoamoaPart* part) {
     part->m_State = eki_00::PART_STATE_DAMAGE;
 }
 
-// Mario's and the partner's hits on `part`: Mario's jump, the hammer's head, the spinning hammer,
-// the partner's shell, gust and bomb. `stop` tells whether the rest of the parts wait a frame. The
-// gust's hit only plays its sound here and returns true; the caller blows the part away.
-static inline bool CheckHits(eki_00::MoamoaPart* part, wld::fld::nannpc::MassNpc* npc, bool& stop) {
+// Whether `at` is level with the body of `height` at `pos`.
+static inline bool IsInHeight(const math::Vec3& pos, const math::Vec3& at, f32 height) {
+    f32 py = pos.get_y();
+    f32 y = at.get_y();
+    return !(py > y + 2.0f) && !(y > py + height);
+}
+
+// What hit a part (CheckHits).
+enum PartHit {
+    PART_HIT_NONE,
+    PART_HIT_JUMP,
+    PART_HIT_GUST,
+    PART_HIT_HAMMER,
+    PART_HIT_SPIN_HAMMER,
+    PART_HIT_SHELL,
+    PART_HIT_BOMB,
+};
+
+// Mario's and the partner's hits on `part`: which one hits it (PART_HIT_*). The jump starts its
+// context and counts here, the shell and the gust play their sounds; the caller does the rest.
+static inline PartHit CheckHits(eki_00::MoamoaPart* part, wld::fld::nannpc::MassNpc* npc) {
     using namespace eki_00;
     Moamoa* moamoa;
     if ((part->m_Flags & PART_FLAG_NO_HIT) == 0) {
         wld::fld::player::Player* player = wld::fld::g_Manager->m_PlayerManager->find("mario");
         wld::fld::party::Party* partner = wld::fld::party::g_Manager->m_Following;
         if (partner != nullptr) {
-            f32 y = npc->pos.get_y();
-            f32 py = player->m_Position.get_y();
-            if (!(py > y + 2.0f) & !(y > py + player->m_HitHeight)) {
+            math::Vec3 playerPos = player->m_Position;
+            if (IsInHeight(playerPos, npc->pos, player->m_HitHeight)) {
                 // Mario jumps on it.
-                f32 sx = player->m_Position.get_x() - npc->pos.get_x();
-                f32 sz = player->m_Position.get_z() - npc->pos.get_z();
-                if (std::sqrt(sx * sx + sz * sz) < (player->m_HitWidth + 2.0f) * 0.5f) {
+                f32 py = playerPos.get_y();
+                f32 sx = playerPos.get_x() - npc->pos.get_x();
+                f32 sz = playerPos.get_z() - npc->pos.get_z();
+                f32 width = player->m_HitWidth;
+                if (std::sqrt(sx * sx + sz * sz) < (width + 2.0f) * 0.5f) {
                     math::Vec3 at = npc->pos;
-                    if (py > y + 1.0f && (player->m_StatusFlags & 1) == 0 &&
+                    if (py > at.get_y() + 1.0f && (player->m_StatusFlags & 1) == 0 &&
                         player->m_SystemCtrl->riseSpeed <= 0.0f &&
                         !player->isState(wld::fld::player::STATE_HIP_ATTACK) && g_Moamoa->m_JumpCount < 2 &&
                         !IsRunning(g_Moamoa->m_JumpContext)) {
                         moamoa = g_Moamoa;
                         if (player->m_Pera->m_Type != wld::chr::PERA_ROLL && !player->isYoshiRide()) {
                             moamoa->m_StampPos = at;
-                            as::ScriptHandle script = wld::fld::g_Manager->m_GmapManager->getGmap()->getScript();
-                            moamoa->m_JumpContext = as::g_Manager->createNamedContext(
-                                "moamoa_jump", script, "void rsh::moamoa_hit_jump()", 0, 0x8000, 2);
+                            g_Moamoa->m_JumpContext = as::g_Manager->createNamedContext(
+                                "moamoa_jump", wld::fld::g_Manager->m_GmapManager->getGmap()->getScript(),
+                                "void rsh::moamoa_hit_jump()", 0, 0x8000, 2);
                             moamoa = g_Moamoa;
                         }
                         moamoa->m_JumpCount++;
-                        part->m_Flags |= PART_FLAG_STOMPED;
-                        part->m_State = PART_STATE_STOMPED;
-                        moamoa->m_DamageCount++;
-                        SetPartKindAnime(part, "N_DamageA1");
-                        stop = true;
-                        return false;
+                        return PART_HIT_JUMP;
                     }
                 }
                 moamoa = g_Moamoa;
                 if (!IsRunning(moamoa->m_JumpContext) && (player->m_StatusFlags & 6) == 0) {
                     moamoa->m_JumpCount = 0;
                 }
-                collision::object::ObjRoot* marioRoot =
-                    reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape);
                 // The hammer's head.
-                if (IsShapeOn(marioRoot->FindShape("hammer_impact")) && (player->m_Flags->action & 2) != 0) {
+                if (IsShapeOn(reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)
+                                  ->FindShape("hammer_impact")) &&
+                    (player->m_Flags->action & 2) != 0) {
                     const math::Vec3& head = player->m_SystemCtrl->hammerHeadPos;
                     f32 hx = head.get_x() - npc->pos.get_x();
                     f32 hz = head.get_z() - npc->pos.get_z();
                     if (std::sqrt(hx * hx + hz * hz) < 3.5f) {
-                        KnockAway(part);
-                        moamoa = g_Moamoa;
-                        moamoa->m_DamageCount++;
-                        moamoa->m_HitCount++;
-                        SetPartKindAnime(part, "N_DamageA1");
-                        stop = moamoa->m_HitCount > 9;
-                        return false;
+                        return PART_HIT_HAMMER;
                     }
                 }
                 // The spinning hammer.
-                if (IsShapeOn(marioRoot->FindShape("hammer_kaiten"))) {
-                    f32 kx = player->m_Position.get_x() - npc->pos.get_x();
-                    f32 kz = player->m_Position.get_z() - npc->pos.get_z();
+                if (IsShapeOn(reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)
+                                  ->FindShape("hammer_kaiten"))) {
+                    math::Vec3 at = npc->pos;
+                    f32 kx = player->m_Position.get_x() - at.get_x();
+                    f32 kz = player->m_Position.get_z() - at.get_z();
                     if (std::sqrt(kx * kx + kz * kz) < 6.5f) {
-                        moamoa = g_Moamoa;
-                        moamoa->m_PartnerHit = true;
-                        KnockAway(part);
-                        moamoa->m_DamageCount++;
-                        moamoa->m_HitCount++;
-                        SetPartKindAnime(part, "N_DamageA1");
-                        stop = false;
-                        return false;
+                        return PART_HIT_SPIN_HAMMER;
                     }
                 }
                 // The partner's shell.
@@ -666,13 +679,7 @@ static inline bool CheckHits(eki_00::MoamoaPart* part, wld::fld::nannpc::MassNpc
                             snd::se::PlayPos("", "SE_MOA_Damage_FlyOff_1",
                                              snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()),
                                              snd::Fade(0.0f), 0.0f, 1.0f);
-                            KnockAway(part);
-                            moamoa = g_Moamoa;
-                            moamoa->m_DamageCount++;
-                            moamoa->m_HitCount++;
-                            SetPartKindAnime(part, "N_DamageA1");
-                            stop = true;
-                            return false;
+                            return PART_HIT_SHELL;
                         }
                     }
                 }
@@ -687,7 +694,7 @@ static inline bool CheckHits(eki_00::MoamoaPart* part, wld::fld::nannpc::MassNpc
                         snd::se::PlayPos("", "SE_MOA_Damage_FlyOff_CLDA",
                                          snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()),
                                          snd::Fade(0.0f), 0.0f, 1.0f);
-                        return true;
+                        return PART_HIT_GUST;
                     }
                 }
                 // The partner's bomb.
@@ -701,28 +708,30 @@ static inline bool CheckHits(eki_00::MoamoaPart* part, wld::fld::nannpc::MassNpc
                             distance = 0.0f;
                         }
                         if (distance < 5.0f) {
-                            moamoa = g_Moamoa;
-                            moamoa->m_PartnerHit = true;
-                            KnockAway(part);
-                            moamoa->m_DamageCount++;
-                            moamoa->m_HitCount++;
-                            SetPartKindAnime(part, "N_DamageA1");
-                            stop = false;
-                            return false;
+                            return PART_HIT_BOMB;
                         }
                     }
                 }
             }
         }
     }
-    stop = false;
-    return false;
+    return PART_HIT_NONE;
 }
 
 // The crowd's frame: the time Mario has stood still, the partner's gust, the escape once the
 // parts have been hit 250 times; then each part: Mario's and the partner's hits, Mario pushed out
 // of it, its step, kept within the arena; the motions, the fly-off sounds and the pad's shake.
 // 0x7100a6f5a0
+// Where the partner's gust starts, along x (on the floor) and z.
+static inline void SetWindX(eki_00::Moamoa* moamoa, f32 x) {
+    moamoa->m_WindPos.set_x(x);
+    moamoa->m_WindPos.set_y(0.0f);
+}
+
+static inline void SetWindZ(eki_00::Moamoa* moamoa, f32 z) {
+    moamoa->m_WindPos.set_z(z);
+}
+
 void eki_00::updateMoamoa() {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     wld::fld::party::Party* party = wld::fld::party::g_Manager->m_Following;
@@ -749,11 +758,8 @@ void eki_00::updateMoamoa() {
             }
             bool busy = (wld::fld::player::g_Manager->find("mario")->m_Flags->action & 0xa00) != 0 || running;
             moamoa = g_Moamoa;
-            if (busy) {
-                moamoa->m_Flags |= MOAMOAWORK_FLAG_PartyBusy;
-            } else {
-                moamoa->m_Flags &= ~MOAMOAWORK_FLAG_PartyBusy;
-            }
+            s32 flag = busy ? MOAMOAWORK_FLAG_PartyBusy : 0;
+            moamoa->m_Flags = (moamoa->m_Flags & ~MOAMOAWORK_FLAG_PartyBusy) | flag;
         }
         moamoa->m_PartnerHit = false;
         moamoa->m_WindDir = -1.0f;
@@ -776,9 +782,8 @@ void eki_00::updateMoamoa() {
                 power *= 12.0f;
                 moamoa->m_WindPower = power;
                 f32 rad = DegToRad(dir);
-                moamoa->m_WindPos.set_x(pos.get_x() + power * nn::util::SinEst(rad));
-                moamoa->m_WindPos.set_y(0.0f);
-                moamoa->m_WindPos.set_z(pos.get_z() - power * nn::util::CosEst(rad));
+                SetWindX(moamoa, pos.get_x() + power * nn::util::SinEst(rad));
+                SetWindZ(moamoa, pos.get_z() - power * nn::util::CosEst(rad));
                 math::MoveDir(moamoa->m_WindPos, -9.0f, dir);
             }
         }
@@ -814,18 +819,18 @@ void eki_00::updateMoamoa() {
     }
 
     math::Vec3 marioPos = mario->m_Position;
-    MoamoaPart* part = moamoa->m_Parts;
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
+    MoamoaPart* part = moamoa->m_Parts;
     moamoa->m_HitCount = 0;
     // Whether a part pushes Mario this frame.
+    s32 i = 0;
     bool touching = false;
-    bool stop = false;
-    for (s32 i = 0; i < g_Moamoa->m_PartNum; i++, part++, npc++) {
-        moamoa = g_Moamoa;
+    s32 stop = 0;
+    for (; i < moamoa->m_PartNum; i++, part++, npc++, moamoa = g_Moamoa) {
         math::Vec3 d = npc->pos - marioPos;
-        moamoa->m_MarioDir = OctantAngle(d.get_x(), d.get_z());
+        moamoa->m_MarioDir = wld::AngleABf(0.0f, 0.0f, d.get_x(), d.get_z());
         d = npc->pos - marioPos;
-        moamoa->m_MarioDist = std::sqrt(d.get_x() * d.get_x() + d.get_z() * d.get_z());
+        g_Moamoa->m_MarioDist = std::sqrt(d.get_x() * d.get_x() + d.get_z() * d.get_z());
 
         // Mario's and the partner's hits, on the parts after the wandering ones, fewer the more
         // were hit (from 100 hits, down to half of them at 250); after some hits the rest of the
@@ -837,7 +842,45 @@ void eki_00::updateMoamoa() {
                                                    static_cast<f32>(moamoa->m_DamageCount - 100), 150.0f));
         if (i > first && (g_Moamoa->m_Flags & MOAMOAWORK_FLAG_Active) != 0 &&
             (g_Moamoa->m_Flags & MOAMOAWORK_FLAG_NoHitCheck) == 0 && !stop) {
-            if (CheckHits(part, npc, stop)) {
+            PartHit hit = CheckHits(part, npc);
+            if (hit == PART_HIT_JUMP) {
+                moamoa = g_Moamoa;
+                part->m_Flags |= PART_FLAG_STOMPED;
+                part->m_State = PART_STATE_STOMPED;
+                moamoa->m_DamageCount++;
+                SetPartKindAnime(moamoa, part, "N_DamageA1");
+                stop = true;
+            } else if (hit == PART_HIT_HAMMER) {
+                KnockAway(part);
+                moamoa = g_Moamoa;
+                moamoa->m_DamageCount++;
+                moamoa->m_HitCount++;
+                SetPartKindAnime(moamoa, part, "N_DamageA1");
+                stop = moamoa->m_HitCount > 9;
+            } else if (hit == PART_HIT_SPIN_HAMMER) {
+                moamoa = g_Moamoa;
+                moamoa->m_PartnerHit = true;
+                KnockAway(part);
+                moamoa->m_DamageCount++;
+                moamoa->m_HitCount++;
+                SetPartKindAnime(moamoa, part, "N_DamageA1");
+                stop = false;
+            } else if (hit == PART_HIT_SHELL) {
+                KnockAway(part);
+                moamoa = g_Moamoa;
+                moamoa->m_DamageCount++;
+                moamoa->m_HitCount++;
+                SetPartKindAnime(moamoa, part, "N_DamageA1");
+                stop = true;
+            } else if (hit == PART_HIT_BOMB) {
+                moamoa = g_Moamoa;
+                moamoa->m_PartnerHit = true;
+                KnockAway(part);
+                moamoa->m_DamageCount++;
+                moamoa->m_HitCount++;
+                SetPartKindAnime(moamoa, part, "N_DamageA1");
+                stop = false;
+            } else if (hit == PART_HIT_GUST) {
                 // The partner's gust blows the part away.
                 moamoa = g_Moamoa;
                 f32 dir = (moamoa->m_WindDir + moamoa->m_MarioDir) * 0.5f;
@@ -846,15 +889,18 @@ void eki_00::updateMoamoa() {
                 part->m_State = PART_STATE_FLY;
                 f32 speed = RandRange(0.01f, 0.02f);
                 f32 rad = DegToRad(dir);
-                part->m_JumpSpeedY = speed * nn::util::SinEst(rad);
+                part->m_JumpSpeedY = speed * math::SinRad(rad);
                 part->m_JumpSpeed = RandRange(0.003f, 0.006f);
-                moamoa = g_Moamoa;
+                f32 c = -math::CosRad(rad);
                 part->m_JumpFrame = 0.0f;
                 part->m_JumpFrames = 120.0f;
-                part->m_JumpGravity = speed * -nn::util::CosEst(rad);
+                moamoa = g_Moamoa;
+                part->m_JumpGravity = speed * c;
                 moamoa->m_DamageCount++;
-                SetPartKindAnime(part, "N_DamageA1");
+                SetPartKindAnime(moamoa, part, "N_DamageA1");
                 stop = true;
+            } else {
+                stop = false;
             }
         }
         // Mario is pushed out of the part, unless something else moves him.
@@ -864,16 +910,13 @@ void eki_00::updateMoamoa() {
                                    ? math::Vec3(0.0f, 0.0f, 0.0f)
                                    : player->m_MovePower;
             math::Vec3 pos = player->m_Position;
-            f32 px = pos.get_x();
-            f32 py = pos.get_y();
-            f32 pz = pos.get_z();
             f32 width = player->m_HitWidth;
             f32 height = player->m_HitHeight;
             if (!(math::Vec3Static::Distance(math::Vec3::Zero(), power) > 0.0f) &&
                 !IsRunning(g_Moamoa->m_JumpContext)) {
                 f32 y = npc->pos.get_y();
-                if (!(y > py + height) && (g_Moamoa->m_Flags & MOAMOAWORK_FLAG_PartyBusy) == 0) {
-                    math::Vec3 from(px, y, pz);
+                if (!(y > pos.get_y() + height) && (g_Moamoa->m_Flags & MOAMOAWORK_FLAG_PartyBusy) == 0) {
+                    math::Vec3 from(pos.get_x(), y, pos.get_z());
                     f32 radius = (width + 2.0f) * 0.5f;
                     if (math::Vec3Static::Distance(from, math::Vec3(npc->pos.get_x(), y, npc->pos.get_z())) < radius) {
                         f32 lastX = part->m_LastX;
@@ -882,35 +925,50 @@ void eki_00::updateMoamoa() {
                         npc->pos.set_z(lastZ);
                         f32 distance = math::Vec3Static::Distance(from, math::Vec3(lastX, y, lastZ));
                         if (distance < radius) {
-                            f32 dir = OctantAngle(lastX - px, lastZ - pz);
-                            f32 moveDir = OctantAngle(player->m_MoveVec.get_x(), player->m_MoveVec.get_z());
+                            f32 dir = wld::AngleABf(0.0f, 0.0f, lastX - from.get_x(), lastZ - from.get_z());
+                            f32 moveDir = MoveAngle(player->m_MoveVec.get_x(), player->m_MoveVec.get_z());
                             f32 near = moveDir;
                             if (std::fabs(moveDir - dir) >= 180.0f) {
-                                near = moveDir + (dir <= moveDir ? -360.0f : 360.0f);
+                                if (moveDir < dir) {
+                                    near = moveDir + 360.0f;
+                                } else {
+                                    near = moveDir - 360.0f;
+                                }
                             }
                             f32 mx;
                             f32 mz;
-                            if (std::fabs(near - dir) >= 40.0f) {
-                                f32 rad = DegToRad(dir);
-                                mx = (lastX - radius * nn::util::SinEst(rad)) - px;
-                                mz = (lastZ + radius * nn::util::CosEst(rad)) - pz;
+                            if (std::fabs(near - dir) < 40.0f) {
+                                f32 rad = DegToRad(moveDir);
+                                f32 s = -math::SinRad(rad);
+                                f32 width = radius - distance;
+                                mx = s * width;
+                                mz = width * math::CosRad(rad);
                             } else {
-                                f32 moveSin, moveCos;
-                                nn::util::SinCosEst(&moveSin, &moveCos, DegToRad(moveDir));
-                                mx = (radius - distance) * moveSin * -1.0f;
-                                mz = (radius - distance) * moveCos;
+                                f32 rad = DegToRad(dir);
+                                mx = (lastX - radius * math::SinRad(rad)) - from.get_x();
+                                mz = (lastZ + radius * math::CosRad(rad)) - from.get_z();
                             }
-                            math::Vec3 push = math::Vec3Static::Normalize(math::Vec3(mx, 0.0f, mz));
-                            f32 step = pouch::g_PouchData->fieldTimeStep;
-                            if (math::Vec3Static::Distance(math::Vec3::Zero(), push) > step * 0.2f) {
-                                push = math::Vec3Static::Normalize(push) * 0.2f * step;
+                            math::Vec3 push;
+                            push.set_x(mx);
+                            push.set_z(mz);
+                            if (!push.Normalize()) {
+                                push = math::Vec3(0.0f, 0.0f, 0.0f);
+                            }
+                            if (math::Vec3Static::Distance(math::Vec3::Zero(), push) >
+                                pouch::g_PouchData->fieldTimeStep * 0.2f) {
+                                push = math::Vec3Static::Normalize(push);
+                                push = push * 0.2f * pouch::g_PouchData->fieldTimeStep;
                             }
                             if (std::isnan(push.get_x()) || std::isnan(push.get_z())) {
                                 player->m_MovePowerForPaperModeGame = false;
                                 player->m_MovePower = math::Vec3(0.0f, 0.0f, 0.0f);
                             } else {
+                                push.set_y(0.0f);
+                                // FAKE: keeps the y=0 and w=0 lane inserts of main.elf (SetMovePower's twin).
+                                FAKE_VALUE_FP(push._v);
+                                push.set_z(push.get_z());
                                 player->m_MovePowerForPaperModeGame = false;
-                                player->m_MovePower = math::Vec3(push.get_x(), 0.0f, push.get_z());
+                                player->m_MovePower._v = push._v;
                             }
                         }
                     }
@@ -918,17 +976,25 @@ void eki_00::updateMoamoa() {
             }
         }
         // The parts hop beside Mario within 5, else about.
-        if ((g_Moamoa->m_Flags & MOAMOAWORK_FLAG_Active) != 0 && (part->m_Flags & PART_FLAG_NO_NEAR) == 0) {
-            u16 state = g_Moamoa->m_MarioDist >= 5.0f ? PART_STATE_IDLE : PART_STATE_NEAR;
-            if ((part->m_Flags & PART_FLAG_JUMP) == 0) {
-                part->m_State = state;
+        moamoa = g_Moamoa;
+        if ((moamoa->m_Flags & MOAMOAWORK_FLAG_Active) != 0 && (part->m_Flags & PART_FLAG_NO_NEAR) == 0) {
+            if (moamoa->m_MarioDist < 5.0f) {
+                if ((part->m_Flags & PART_FLAG_JUMP) == 0) {
+                    part->m_State = PART_STATE_NEAR;
+                } else {
+                    part->m_JumpNextState = PART_STATE_NEAR;
+                }
             } else {
-                part->m_JumpNextState = state;
+                if ((part->m_Flags & PART_FLAG_JUMP) == 0) {
+                    part->m_State = PART_STATE_IDLE;
+                } else {
+                    part->m_JumpNextState = PART_STATE_IDLE;
+                }
             }
         }
         // One part a frame draws a number it does not use.
-        if ((g_Moamoa->m_Flags & MOAMOAWORK_FLAG_Active) != 0 && (part->m_Flags & PART_FLAG_NO_DRAW) == 0 &&
-            static_cast<u32>(i) == static_cast<u32>(pouch::g_PouchData->vCount) % static_cast<u32>(g_Moamoa->m_PartNum)) {
+        if ((moamoa->m_Flags & MOAMOAWORK_FLAG_Active) != 0 && (part->m_Flags & PART_FLAG_NO_DRAW) == 0 &&
+            static_cast<u32>(i) == static_cast<u32>(pouch::g_PouchData->vCount) % static_cast<u32>(moamoa->m_PartNum)) {
             std::uniform_int_distribution<s32>(0, 999)(math::g_RandomEngine);
         }
 
@@ -936,24 +1002,26 @@ void eki_00::updateMoamoa() {
         case PART_STATE_STOMPED:
         case PART_STATE_STOMPED + 1:
         case PART_STATE_STOMPED + 2: {
-            math::Vec3 from = marioPos;
+            f32 fromX = marioPos.get_x();
+            f32 fromZ = marioPos.get_z();
             if ((part->m_Flags & PART_FLAG_HOP) != 0) {
-                from = g_Moamoa->m_Center;
+                fromX = g_Moamoa->m_Center.get_x();
+                fromZ = g_Moamoa->m_Center.get_z();
             }
-            f32 dir = OctantAngle(npc->pos.get_x() - from.get_x(), npc->pos.get_z() - from.get_z());
+            f32 dir = wld::AngleABf(fromX, fromZ, npc->pos.get_x(), npc->pos.get_z());
             f32 rad = DegToRad(dir + RandRange(-45.0f, 45.0f));
-            f32 y = npc->pos.get_y();
-            s32 next = part->m_State + 1;
-            f32 x = npc->pos.get_x() + nn::util::SinEst(rad) * 1.5f;
-            f32 z = npc->pos.get_z() + nn::util::CosEst(rad) * -1.5f;
-            StartJump(x, y, z, npc, part, 0.1f, 0.1f, next, true);
+            math::Vec3 pos = npc->pos;
+            f32 x = pos.get_x() + math::SinRad(rad) * 1.5f;
+            f32 y = pos.get_y();
+            f32 z = pos.get_z() + math::CosRad(rad) * -1.5f;
+            StartJump(x, y, z, npc, part, 0.1f, 0.1f, part->m_State + 1, true);
             break;
         }
         case PART_STATE_FLY:
             part->m_JumpFrame += pouch::g_PouchData->fieldTimeStep;
             if (part->m_JumpFrame < part->m_JumpFrames) {
-                part->m_JumpTarget.set_x(part->m_JumpTarget.get_x() +
-                                         part->m_JumpSpeedY * pouch::g_PouchData->fieldTimeStep);
+                part->m_JumpTarget.set_x(part->m_JumpSpeedY * pouch::g_PouchData->fieldTimeStep +
+                                         part->m_JumpTarget.get_x());
                 part->m_JumpTarget.set_y(part->m_JumpTarget.get_y() +
                                          part->m_JumpSpeed * pouch::g_PouchData->fieldTimeStep);
                 part->m_JumpTarget.set_z(part->m_JumpTarget.get_z() +
@@ -971,36 +1039,43 @@ void eki_00::updateMoamoa() {
                 f32 rad = RandRange(0.0f, 6.2831855f);
                 f32 r = RandRange(0.0f, 5.0f);
                 const math::Vec3& center = g_Moamoa->m_Center;
-                f32 tx = center.get_x() + r * nn::util::SinEst(rad);
-                f32 tz = center.get_z() - r * nn::util::CosEst(rad);
+                f32 tx = center.get_x() + r * math::SinRad(rad);
+                f32 cz = center.get_z();
+                f32 oz = r * math::CosRad(rad);
                 math::Vec3 from = npc->pos;
-                f32 dir = OctantAngle(tx - from.get_x(), tz - npc->pos.get_z());
+                f32 fz = from.get_z();
+                f32 tz = cz - oz;
+                f32 dir = wld::AngleABf(0.0f, 0.0f, tx - from.get_x(), tz - fz);
                 f32 hop = DegToRad(dir);
-                f32 hopSin, hopCos;
-                nn::util::SinCosEst(&hopSin, &hopCos, hop);
-                f32 x = from.get_x() + hopSin * 1.5f;
-                f32 z = npc->pos.get_z() + hopCos * -1.5f;
+                f32 x = from.get_x() + math::SinRad(hop) * 1.5f;
+                f32 y = from.get_y();
+                f32 z = npc->pos.get_z() + math::CosRad(hop) * -1.5f;
                 f32 speed = RandRange(0.15f, 0.3f);
                 f32 gravity = RandRange(0.08f, 0.2f);
-                touching |= g_Moamoa->m_MarioDist < std::fabs(nn::util::CosEst(nn::util::DegreeToRadian(dir))) * 2.5f;
-                StartJump(x, from.get_y(), z, npc, part, speed, gravity, part->m_State, true);
+                if (g_Moamoa->m_MarioDist < std::fabs(nn::util::CosEst(nn::util::DegreeToRadian(dir))) * 2.5f) {
+                    touching = true;
+                }
+                StartJump(x, y, z, npc, part, speed, gravity, part->m_State, true);
                 part->m_Flags |= PART_FLAG_HOP;
             } else {
                 // A small hop toward the centre, or anywhere once near it.
                 const math::Vec3& center = g_Moamoa->m_Center;
-                f32 cx = center.get_x() - npc->pos.get_x();
-                f32 cz = center.get_z() - npc->pos.get_z();
+                math::Vec3 pos = npc->pos;
+                f32 cx = center.get_x() - pos.get_x();
+                f32 cz = center.get_z() - pos.get_z();
                 f32 distance = std::sqrt(cx * cx + cz * cz);
-                f32 dir = OctantAngle(g_Moamoa->m_Center.get_x() - npc->pos.get_x(),
-                                        g_Moamoa->m_Center.get_z() - npc->pos.get_z());
+                pos = npc->pos;
+                f32 dir = wld::AngleABf(0.0f, 0.0f, g_Moamoa->m_Center.get_x() - pos.get_x(),
+                                        g_Moamoa->m_Center.get_z() - pos.get_z());
                 if (distance < intplGetValue(math::MOVE_TYPE_LINEAR, 10.0f, 5.0f,
                                              static_cast<f32>(g_Moamoa->m_DamageCount), 250.0f)) {
                     dir = RandRange(0.0f, 360.0f);
                 }
+                pos = npc->pos;
                 f32 rad = DegToRad(dir);
-                f32 y = npc->pos.get_y();
-                f32 x = npc->pos.get_x() + nn::util::SinEst(rad) * 0.5f;
-                f32 z = npc->pos.get_z() + nn::util::CosEst(rad) * -0.5f;
+                f32 x = pos.get_x() + math::SinRad(rad) * 0.5f;
+                f32 y = pos.get_y();
+                f32 z = pos.get_z() + math::CosRad(rad) * -0.5f;
                 f32 speed = RandRange(0.03f, 0.05f);
                 f32 gravity = RandRange(0.05f, 0.08f);
                 StartJump(x, y, z, npc, part, speed, gravity, part->m_State, true);
@@ -1009,30 +1084,37 @@ void eki_00::updateMoamoa() {
             break;
         case PART_STATE_NEAR: {
             f32 rad = DegToRad(g_Moamoa->m_MarioDir + RandRange(-45.0f, 45.0f));
-            f32 y = npc->pos.get_y();
-            s32 next = g_Moamoa->m_MarioDist >= 10.0f ? PART_STATE_IDLE : part->m_State;
-            touching |= g_Moamoa->m_MarioDist < 4.0f;
-            f32 x = npc->pos.get_x() + nn::util::SinEst(rad) * 1.5f;
-            f32 z = npc->pos.get_z() + nn::util::CosEst(rad) * -1.5f;
-            StartJump(x, y, z, npc, part, 0.1f, 0.04f, next, true);
+            math::Vec3 pos = npc->pos;
+            f32 x = pos.get_x() + math::SinRad(rad) * 1.5f;
+            f32 y = pos.get_y();
+            f32 z = pos.get_z() + math::CosRad(rad) * -1.5f;
+            if (g_Moamoa->m_MarioDist < 4.0f) {
+                touching = true;
+            }
+            s32 next = g_Moamoa->m_MarioDist < 10.0f ? part->m_State : PART_STATE_IDLE;
+            StartJump(x, y, z, npc, part, 0.1f, 0.04f, next,
+                      true);
             break;
         }
         case PART_STATE_AWAY: {
             f32 rad = DegToRad(g_Moamoa->m_MarioDir + RandRange(-45.0f, 45.0f) + 180.0f);
-            f32 y = npc->pos.get_y();
-            f32 z = npc->pos.get_z();
-            s32 next = g_Moamoa->m_MarioDist >= 10.0f ? PART_STATE_IDLE : part->m_State;
-            f32 x = npc->pos.get_x() + nn::util::SinEst(rad) * 3.0f;
-            StartJump(x, y, z, npc, part, 0.2f, 0.08f, next, false);
+            math::Vec3 pos = npc->pos;
+            f32 x = pos.get_x() + math::SinRad(rad) * 3.0f;
+            s32 next = g_Moamoa->m_MarioDist < 10.0f ? part->m_State : PART_STATE_IDLE;
+            StartJump(x, pos.get_y(), pos.get_z(), npc, part, 0.2f, 0.08f, next, false);
             break;
         }
         case PART_STATE_JUMP: {
             f32 frame = part->m_JumpFrame;
             f32 t = frame / part->m_JumpFrames;
-            npc->pos.set_z((1.0f - t) * part->m_JumpStart.get_z() + t * part->m_JumpTarget.get_z());
-            npc->pos.set_x((1.0f - t) * part->m_JumpStart.get_x() + t * part->m_JumpTarget.get_x());
-            npc->pos.set_y(part->m_JumpStart.get_y() + frame * part->m_JumpSpeedY +
-                           frame * frame * part->m_JumpGravity * -0.5f);
+            f32 u = 1.0f - t;
+            math::Vec3 start = part->m_JumpStart;
+            math::Vec3 target = part->m_JumpTarget;
+            f32 x = u * start.get_x() + t * target.get_x();
+            f32 rise = frame * part->m_JumpSpeedY + frame * (frame * (part->m_JumpGravity * -0.5f));
+            f32 y = start.get_y() + rise;
+            f32 z = u * start.get_z() + t * target.get_z();
+            npc->pos = math::Vec3(nn::util::neon::VectorSetLanes(x, y, z));
             part->m_JumpFrame += pouch::g_PouchData->fieldTimeStep * 0.8f;
             if (part->m_JumpFrames < part->m_JumpFrame) {
                 npc->pos.set_x(part->m_JumpTarget.get_x());
@@ -1055,19 +1137,20 @@ void eki_00::updateMoamoa() {
             if (part->m_StateTimer < 30.0f) {
                 math::Mtx43 rot;
                 rot.SetRotateAxis('y', 12.0f);
-                npc->flags &= ~2u;
                 npc->mtx = rot * npc->mtx;
+                npc->flags &= ~2u;
                 part->m_StateTimer += pouch::g_PouchData->fieldTimeStep;
                 break;
             } else {
                 npc->flags |= 2;
-                const math::Vec3& center = g_Moamoa->m_Center;
-                f32 cx = center.get_x() - npc->pos.get_x();
-                f32 cz = center.get_z() - npc->pos.get_z();
+                math::Vec3 pos = npc->pos;
+                f32 cx = g_Moamoa->m_Center.get_x() - pos.get_x();
+                f32 cz = g_Moamoa->m_Center.get_z() - pos.get_z();
                 f32 distance = std::sqrt(cx * cx + cz * cz);
+                part->m_StateTimer = static_cast<s16>((10.0f - distance) * 0.5f);
                 part->m_State++;
-                part->m_StateTimer = static_cast<s32>((10.0f - distance) * 0.5f);
-                SetPartKindAnime(part, "N_WaitA1");
+                moamoa = g_Moamoa;
+                SetPartKindAnime(moamoa, part, "N_WaitA1");
             }
             break;
         case PART_STATE_WAIT:
@@ -1077,16 +1160,18 @@ void eki_00::updateMoamoa() {
             }
             break;
         case PART_STATE_GO: {
-            const math::Vec3& center = g_Moamoa->m_Center;
-            f32 cx = center.get_x() - npc->pos.get_x();
-            f32 cz = center.get_z() - npc->pos.get_z();
+            math::Vec3 from = npc->pos;
+            f32 cx = g_Moamoa->m_Center.get_x() - from.get_x();
+            f32 cz = g_Moamoa->m_Center.get_z() - from.get_z();
             if (std::sqrt(cx * cx + cz * cz) < 30.0f) {
-                f32 dir = OctantAngle(npc->pos.get_x() - g_Moamoa->m_Center.get_x(),
-                                        npc->pos.get_z() - g_Moamoa->m_Center.get_z());
+                math::Vec3 center = g_Moamoa->m_Center;
+                f32 dir = wld::AngleABf(0.0f, 0.0f, npc->pos.get_x() - center.get_x(),
+                                        npc->pos.get_z() - center.get_z());
                 f32 rad = DegToRad(dir + RandRange(-45.0f, 45.0f));
-                f32 x = npc->pos.get_x();
-                StartJump(x + nn::util::SinEst(rad) * 1.5f, s_Center.get_y(),
-                          npc->pos.get_z() + nn::util::CosEst(rad) * -1.5f, npc, part, 0.3f, 0.1f, part->m_State,
+                math::Vec3 pos = npc->pos;
+                f32 x = pos.get_x();
+                StartJump(x + math::SinRad(rad) * 1.5f, s_Center.get_y(),
+                          pos.get_z() + math::CosRad(rad) * -1.5f, npc, part, 0.3f, 0.1f, part->m_State,
                           x < g_Moamoa->m_Center.get_x());
                 break;
             }
@@ -1103,42 +1188,46 @@ void eki_00::updateMoamoa() {
             part->m_State = PART_STATE_RETURN;
             break;
         case PART_STATE_DAMAGE: {
-            f32 rad = DegToRad(RandRange(135.0f, 225.0f));
+            f32 dir = RandRange(135.0f, 225.0f);
             f32 dist = RandRange(30.0f, 50.0f);
-            f32 x = npc->pos.get_x() + dist * nn::util::SinEst(rad);
-            f32 z = npc->pos.get_z() - dist * nn::util::CosEst(rad);
+            f32 rad = DegToRad(dir);
+            f32 x = npc->pos.get_x() + dist * math::SinRad(rad);
+            f32 y = s_FallPos.get_y() - 10.0f;
+            f32 z = npc->pos.get_z() - dist * math::CosRad(rad);
             f32 speed = RandRange(0.5f, 0.6f);
             f32 gravity = RandRange(0.02f, 0.03f);
-            StartJump(x, s_FallPos.get_y() - 10.0f, z, npc, part, speed, gravity, PART_STATE_RETURN, false);
+            StartJump(x, y, z, npc, part, speed, gravity, PART_STATE_RETURN, false);
             break;
         }
+        case PART_STATE_GONE:
+            part->m_Flags |= PART_FLAG_END;
+            npc->flags = (npc->flags & ~1u) | 4;
+            break;
         case PART_STATE_RETURN:
             // Back at the centre while parts are left to come back, until the escape.
             if (g_Moamoa->m_DamageCount >= 250) {
                 part->m_State = PART_STATE_GONE;
             } else {
                 Moamoa* work = g_Moamoa;
-                if (work->m_ReturnNum < 1) {
-                    part->m_State = PART_STATE_GONE;
-                    if (i < work->m_WanderNum) {
-                        work->m_WanderNum++;
-                    }
-                } else {
+                if (work->m_ReturnNum > 0) {
                     npc->mtx = math::Mtx43::Identity();
-                    npc->pos.set_x(g_Moamoa->m_Center.get_x());
-                    npc->pos.set_y(g_Moamoa->m_Center.get_y());
-                    npc->pos.set_z(g_Moamoa->m_Center.get_z());
+                    moamoa = g_Moamoa;
+                    npc->pos.set_x(moamoa->m_Center.get_x());
+                    npc->pos.set_y(moamoa->m_Center.get_y());
+                    npc->pos.set_z(moamoa->m_Center.get_z());
                     npc->scale = math::Vec3(1.0f, 1.0f, 1.0f);
                     part->m_Flags = 0;
                     part->m_State = PART_STATE_IDLE;
                     part->m_StateTimer = 0.0f;
-                    g_Moamoa->m_ReturnNum--;
+                    moamoa->m_ReturnNum--;
+                } else {
+                    bool wander = i < work->m_WanderNum;
+                    part->m_State = PART_STATE_GONE;
+                    if (wander) {
+                        work->m_WanderNum++;
+                    }
                 }
             }
-            break;
-        case PART_STATE_GONE:
-            npc->flags = (npc->flags & ~1u) | 4;
-            part->m_Flags |= PART_FLAG_END;
             break;
         default:
             break;
@@ -1168,10 +1257,9 @@ void eki_00::updateMoamoa() {
     }
 
     // The motions that changed: their first pose, or a random one of the waiting ones.
-    moamoa = g_Moamoa;
-    if (moamoa->m_PartNum > 0) {
-        MoamoaPart* part = moamoa->m_Parts;
+    if (!(moamoa->m_PartNum <= 0)) {
         wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
+        MoamoaPart* part = moamoa->m_Parts;
         for (s32 i = 0; i < moamoa->m_PartNum; i++, part++, npc++) {
             if (!part->m_AnimeChanged) {
                 continue;
@@ -1188,11 +1276,12 @@ void eki_00::updateMoamoa() {
                     part->m_AnimeStartTime = pouch::g_PouchData->fieldTime;
                 }
             }
+            s32 first = anime.first;
+            s32 last = anime.count - 1;
             if (part->m_Anime == 0) {
-                npc->texId = std::uniform_int_distribution<s32>(anime.first, anime.first + anime.count - 1)(
-                    math::g_RandomEngine);
+                npc->texId = std::uniform_int_distribution<s32>(first, last)(math::g_RandomEngine);
             } else {
-                npc->texId = anime.first + static_cast<s32>(t * static_cast<f32>(anime.count - 1));
+                npc->texId = first + static_cast<s32>(t * static_cast<f32>(last));
             }
             moamoa = g_Moamoa;
         }

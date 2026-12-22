@@ -303,7 +303,7 @@ public:
                  const math::Vec3& center)
         : m_Name(name), m_FileName(file), m_Anim(anim), m_Param(param), m_Type(type),
           m_Channel(ch), m_TimeMs(msec), m_Flag(flag), m_IsCenterSet(false),
-          m_Center(vsetq_lane_f32(0.0f, center._v, 3)),
+          m_Center(center),
           m_Scene(scene), m_Model(nullptr), m_ModelFile(nullptr), m_IsEnd(false), m_State(0),
           m_IsModelCreated(false), m_IsKilled(false), m_IsSkipped(false), m_HasGfxFilter(false),
           m_SoundSignal(nullptr), m_Sound(), m_Sound2(),

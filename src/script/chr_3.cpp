@@ -374,6 +374,12 @@ static inline void ChangeJumpAnime(Chr* chr, const char* name) {
 // Script constant (registered by address): the JumpTo natives' default target, a jump on the spot.
 static math::Vec3 JUMP_STAY_POS(0.0f, -1000000.0f, 0.0f);
 
+// Keeps `value` in a script variable. It is taken by reference: that turns it into a byte before the
+// variable is cleared, as in main.
+static inline void SetVariableBool(as::Variable& variable, const bool& value) {
+    variable.setBool(value);
+}
+
 // The jump core behind the JumpTo natives (its name and parameter types are those of its lambda's
 // mangled name). The first call works out the frames of the jump (from `msec`, or from the
 // distance at `speed` with a minimum by the jump's rise), the frames to its peak, its gravity and
@@ -401,7 +407,12 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
                            context->m_NativeWorks[5].getFloat());
     }
     // JUMP_STAY_POS jumps on the spot.
-    math::Vec3 target = pos == JUMP_STAY_POS ? start : pos;
+    math::Vec3 target;
+    if (pos == JUMP_STAY_POS) {
+        target = start;
+    } else {
+        target = pos;
+    }
 
     if (as::Context::running()->isFirstCall()) {
         start = chr->m_Position;
@@ -409,18 +420,16 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
         if (dist != 0.0f && !chr->m_SetDirDisabled) {
             chr->m_Dir = math::AngleABf(start.get_x(), start.get_z(), target.get_x(), target.get_z());
         }
-        f32 startY = start.get_y();
-        f32 targetY = target.get_y();
         // How far the character rises (or falls).
         f32 rise;
         if (type == JUMP_TYPE_JUMP) {
             if (height <= 0.0f) {
                 height = std::max(dist * 0.7f, chr->m_HitHeight * 1.3333334f);
             }
-            if (targetY > startY) {
-                rise = targetY + height - startY;
+            if (target.get_y() > start.get_y()) {
+                rise = target.get_y() + height - start.get_y();
             } else {
-                rise = startY + height - targetY;
+                rise = start.get_y() + height - target.get_y();
             }
         } else if (type == JUMP_TYPE_UP) {
             rise = (target - start).get_y();
@@ -435,7 +444,7 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
         }
         // The map collision below the character is off for the jump; the abort handler and the
         // landing turn it back on.
-        context->m_NativeWorks[8].setBool(chr->isCheckToHitMapLower());
+        SetVariableBool(context->m_NativeWorks[8], chr->isCheckToHitMapLower());
         chr->setCheckToHitMapLower(false);
         SetAirStatus(chr, wld::chr::STATUS_JUMP);
         {
@@ -449,18 +458,18 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
         }
         // The shortest distance the jump is timed for, by its rise.
         f32 minDist;
-        if (rise >= 100.0f) {
-            minDist = (rise - 100.0f) * 0.05f + 30.000002f;
-        } else {
+        if (rise < 100.0f) {
             f32 r = rise / 100.0f - 1.0f;
             minDist = std::sqrt(1.0f - r * r) * 30.000002f;
+        } else {
+            minDist = (rise - 100.0f) * 0.05f + 30.000002f;
         }
-        if (type != JUMP_TYPE_JUMP && dist > 0.0f) {
+        if (dist > 0.0f && type != JUMP_TYPE_JUMP) {
             minDist *= 0.5f;
         }
         f32 frames;
         if (msec <= 0.0f) {
-            frames = (dist <= minDist ? minDist : dist) / speed;
+            frames = std::max(minDist, dist) / speed;
         } else {
             frames = msec / FRAME_TO_MSEC;
         }
@@ -469,16 +478,16 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
         f32 gravity;
         f32 firstSpeed = 0.0f;
         if (type == JUMP_TYPE_JUMP) {
-            if (targetY == startY) {
+            if (target.get_y() == start.get_y()) {
                 upFrames = frames * 0.5f;
                 gravity = height * -2.0f / (upFrames * upFrames);
-            } else if (startY < targetY) {
-                f32 rate = std::sqrt((targetY - startY) / height + 1.0f);
+            } else if (target.get_y() > start.get_y()) {
+                f32 rate = std::sqrt((target.get_y() - start.get_y()) / height + 1.0f);
                 f32 downFrames = frames / (rate + 1.0f);
                 upFrames = frames - downFrames;
                 gravity = height * -2.0f / (downFrames * downFrames);
             } else {
-                f32 rate = std::sqrt((startY - targetY) / height + 1.0f);
+                f32 rate = std::sqrt((start.get_y() - target.get_y()) / height + 1.0f);
                 upFrames = frames / (rate + 1.0f);
                 gravity = height * -2.0f / (upFrames * upFrames);
             }
@@ -519,17 +528,23 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
         rising = type == JUMP_TYPE_UP;
     }
     f32 rate = elapsed / frames;
-    if (freeFall || rate < 1.0f) {
+    if (freeFall || !(rate >= 1.0f)) {
         f32 gravity = context->m_NativeWorks[1].getFloat();
         f32 firstSpeed = context->m_NativeWorks[2].getFloat();
         f32 x = start.get_x() + rate * (target.get_x() - start.get_x());
         f32 z = start.get_z() + rate * (target.get_z() - start.get_z());
-        f32 fall = elapsed * gravity * 0.5f;
-        f32 y = type == JUMP_TYPE_JUMP ? elapsed * (fall + firstSpeed) : elapsed * (fall * 0.5f + firstSpeed) * 0.5f;
-        math::Vec3 next(x, start.get_y() + y, z);
+        f32 fall = elapsed * (gravity * 0.5f);
+        math::Vec3 next;
+        next.set_x(x);
+        next.set_z(z);
+        if (type == JUMP_TYPE_JUMP) {
+            next.set_y(start.get_y() + elapsed * (fall + firstSpeed));
+        } else {
+            next.set_y(start.get_y() + elapsed * (fall * 0.5f + firstSpeed) * 0.5f);
+        }
         if (rising) {
             chr->m_Position = next;
-            as::Context::current()->wait();
+            as::Context::running()->wait();
             return;
         }
         if (context->m_NativeWorks[7].getBool()) {
@@ -540,57 +555,68 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
         }
         if (!freeFall) {
             chr->m_Position = next;
-            as::Context::current()->wait();
+            as::Context::running()->wait();
             return;
         }
         // The free fall lands at the step, unless it is still above the abyss limits and the map
         // is not met yet.
         math::Vec3 landing;
-        f32 chrY = chr->m_Position.get_y();
-        bool overAbyss = (safetyYDistAbyss && chrY < abyssY) || (safetyAbyss && start.get_y() - abyssYDist > chrY);
-        if (overAbyss) {
+        bool landed = false;
+        const math::Vec3 chrPos = chr->m_Position;
+        f32 chrY = chrPos.get_y();
+        if ((safetyYDistAbyss && chrY < abyssY) || (safetyAbyss && start.get_y() - abyssYDist > chrY)) {
             landing = next;
+            landed = true;
         } else {
             // The fall goes on until the step meets the map, at the hit offset or 0.8 of the
             // character's height up (the test re-read for each segment, as main does). The map is not
             // tested before the end while the hit is off.
             CollisionResult result;
-            CollisionSegment segment(chr->m_Position + chr->m_HitOffsetPos, next + chr->m_HitOffsetPos);
+            CollisionSegment segment;
+            segment.m_Start = chrPos + chr->m_HitOffsetPos;
+            segment.m_End = next + chr->m_HitOffsetPos;
             if ((rate >= 1.0f || chr->m_HitShape->isEnabled()) &&
                 g_CollisionScene->checkSegment(&result, segment, nullptr, ignoreFlag)) {
-                landing = result.m_Hit.m_Pos - chr->m_HitOffsetPos;
+                const math::Vec3 offset = chr->m_HitOffsetPos;
+                landing = result.m_Hit.m_Pos - offset;
+                landed = true;
             } else {
-                segment = CollisionSegment(chr->m_Position + math::Vec3(0.0f, chr->m_HitHeight * 0.8f, 0.0f),
-                                           next + math::Vec3(0.0f, chr->m_HitHeight * 0.8f, 0.0f));
+                segment.m_Start = chrPos + math::Vec3(0.0f, chr->m_HitHeight * 0.8f, 0.0f);
+                segment.m_End = next + math::Vec3(0.0f, chr->m_HitHeight * 0.8f, 0.0f);
                 if ((rate >= 1.0f || chr->m_HitShape->isEnabled()) &&
                     g_CollisionScene->checkSegment(&result, segment, nullptr, ignoreFlag)) {
                     landing = result.m_Hit.m_Pos - math::Vec3(0.0f, chr->m_HitHeight * 0.8f, 0.0f);
+                    landed = true;
                 } else {
                     // No hit: the fall lands only once the height stops going down.
                     as::Variable& stall = context->m_NativeWorks[9];
-                    bool stalled = false;
-                    if (stall.m_Type == as::Variable::TYPE_INT) {
-                        s32 count = stall.getInt();
-                        if (count >= 1) {
-                            stall.refInt() = count - 1;
-                            chr->m_Position = next;
-                            as::Context::current()->wait();
-                            return;
+                    bool counting = false;
+                    if (stall.m_Type == as::Variable::TYPE_FLOAT) {
+                        if (stall.getFloat() <= chrY) {
+                            landing = next;
+                            landed = true;
                         }
-                    } else if (stall.m_Type == as::Variable::TYPE_FLOAT && !(stall.getFloat() > chrY)) {
-                        stalled = true;
-                        landing = next;
                     }
-                    stall.refFloat() = chrY;
-                    if (!stalled) {
-                        chr->m_Position = next;
-                        as::Context::current()->wait();
-                        return;
+                    if (stall.m_Type == as::Variable::TYPE_INT) {
+                        s32 count = stall.getInt() - 1;
+                        if (count >= 0) {
+                            stall.refInt() = count;
+                            counting = true;
+                        }
+                    }
+                    if (!counting) {
+                        stall.refFloat() = chrY;
                     }
                 }
             }
         }
-        chr->m_Position = landing;
+        if (!landed) {
+            chr->m_Position = next;
+            as::Context::running()->wait();
+            return;
+        }
+        const math::Vec3 landPos = landing;
+        chr->m_Position = landPos;
         if (type != JUMP_TYPE_UP) {
             ChangeJumpAnime(chr, "静止");
             chr->updateDispModel(true);
@@ -603,7 +629,9 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
         return;
     }
     // The landing at the target.
-    chr->m_Position = target;
+    math::Vec3 landing;
+    landing = target;
+    chr->m_Position = landing;
     if (type != JUMP_TYPE_UP) {
         ChangeJumpAnime(chr, "静止");
         // FIXME: slot 36 (updateDispModel in chr.h) called with true at the landing.
@@ -2119,15 +2147,26 @@ static inline bool NotEqual(const math::Vec3& a, const math::Vec3& b) {
     return a.get_x() != b.get_x() || a.get_y() != b.get_y() || a.get_z() != b.get_z();
 }
 
+// FAKE: the same test with every component compared before the results are combined, for the two end
+// nodes picked between locals. With NotEqual main's node = &fallStart / &riseEnd blocks go to the end
+// of the function (docs/FAKES.md).
+static inline bool NotEqualAll(const math::Vec3& a, const math::Vec3& b) {
+    const bool x = a.get_x() != b.get_x();
+    const bool y = a.get_y() != b.get_y();
+    const bool z = a.get_z() != b.get_z();
+    return x || y || z;
+}
+
 // Adds the nodes of the two paths.
-static inline void AddPathNodes(VerticalJumpParam& param, math::RoundedNonuniformSpline& risePath,
-                                math::RoundedNonuniformSpline& fallPath) {
+static inline void AddPathNodes(VerticalJumpParam& param) {
     // The straight parts of the two paths: the rise below the tops, and the fall.
     math::Vec3 pos;
     math::Vec3 fallStart = param.getStartPos().XZ() + math::Vec3Static::UnitY() * param.getEndPos().get_y();
     math::Vec3 fallTop = param.getTopPos();
     math::Vec3 riseEnd = param.getEndPos().XZ() + math::Vec3Static::UnitY() * param.getStartPos().get_y();
     math::Vec3 riseTop = param.getEndTopPos();
+    math::RoundedNonuniformSpline& risePath = param.m_RisePath;
+    math::RoundedNonuniformSpline& fallPath = param.m_FallPath;
 
     {
         const math::Vec3* node = &param.m_StartPos;
@@ -2139,7 +2178,7 @@ static inline void AddPathNodes(VerticalJumpParam& param, math::RoundedNonunifor
     }
     {
         const math::Vec3* node = &fallStart;
-        if (NotEqual(fallStart, fallTop)) {
+        if (NotEqualAll(fallStart, fallTop)) {
             pos = fallStart * 1.0f + fallTop * 0.0f;
             node = &pos;
         }
@@ -2166,36 +2205,34 @@ static inline void AddPathNodes(VerticalJumpParam& param, math::RoundedNonunifor
         f32 t = static_cast<f32>(i);
         f32 h = math::bezier::Evaluate<float>(t, 9.0f, param.m_HeightCurve);
         f32 f1 = math::bezier::Evaluate<float>(t, 9.0f, param.m_StartForm);
-        f32 w1 = 1.0f - h;
-        pos = math::Vec3(w1 * param.getTopPos().get_x() + h * param.getControlPos().get_x(),
-                         (1.0f - f1) * param.getTopPos().get_y() + f1 * param.getControlPos().get_y(),
-                         w1 * param.getTopPos().get_z() + h * param.getControlPos().get_z());
+        pos = math::Vec3(param.getTopPos().get_x() * (1.0f - h) + param.getControlPos().get_x() * h,
+                         param.getTopPos().get_y() * (1.0f - f1) + param.getControlPos().get_y() * f1,
+                         param.getTopPos().get_z() * (1.0f - h) + param.getControlPos().get_z() * h);
         risePath.addNode(pos);
         f32 f2 = 1.0f - math::bezier::Evaluate<float>(9.0f - t, 9.0f, param.m_EndForm);
-        pos = math::Vec3(w1 * param.getTopPos().get_x() + h * param.getControlPos().get_x(),
-                         (1.0f - f2) * param.getTopPos().get_y() + f2 * param.getControlPos().get_y(),
-                         w1 * param.getTopPos().get_z() + h * param.getControlPos().get_z());
+        pos = math::Vec3(param.getTopPos().get_x() * (1.0f - h) + param.getControlPos().get_x() * h,
+                         param.getTopPos().get_y() * (1.0f - f2) + param.getControlPos().get_y() * f2,
+                         param.getTopPos().get_z() * (1.0f - h) + param.getControlPos().get_z() * h);
         fallPath.addNode(pos);
     }
     for (s32 i = 1; i < 9; ++i) {
         f32 t = static_cast<f32>(i);
         f32 h = math::bezier::Evaluate<float>(t, 9.0f, param.m_HeightCurve);
         f32 f1 = 1.0f - math::bezier::Evaluate<float>(9.0f - t, 9.0f, param.m_StartForm);
-        f32 w1 = 1.0f - h;
-        pos = math::Vec3(w1 * param.getControlPos().get_x() + h * param.getEndTopPos().get_x(),
-                         (1.0f - f1) * param.getControlPos().get_y() + f1 * param.getEndTopPos().get_y(),
-                         w1 * param.getControlPos().get_z() + h * param.getEndTopPos().get_z());
+        pos = math::Vec3(param.getControlPos().get_x() * (1.0f - h) + param.getEndTopPos().get_x() * h,
+                         param.getControlPos().get_y() * (1.0f - f1) + param.getEndTopPos().get_y() * f1,
+                         param.getControlPos().get_z() * (1.0f - h) + param.getEndTopPos().get_z() * h);
         risePath.addNode(pos);
         f32 f2 = math::bezier::Evaluate<float>(t, 9.0f, param.m_EndForm);
-        pos = math::Vec3(w1 * param.getControlPos().get_x() + h * param.getEndTopPos().get_x(),
-                         (1.0f - f2) * param.getControlPos().get_y() + f2 * param.getEndTopPos().get_y(),
-                         w1 * param.getControlPos().get_z() + h * param.getEndTopPos().get_z());
+        pos = math::Vec3(param.getControlPos().get_x() * (1.0f - h) + param.getEndTopPos().get_x() * h,
+                         param.getControlPos().get_y() * (1.0f - f2) + param.getEndTopPos().get_y() * f2,
+                         param.getControlPos().get_z() * (1.0f - h) + param.getEndTopPos().get_z() * h);
         fallPath.addNode(pos);
     }
 
     {
         const math::Vec3* node = &riseEnd;
-        if (NotEqual(riseTop, riseEnd)) {
+        if (NotEqualAll(riseTop, riseEnd)) {
             pos = riseTop * 1.0f + riseEnd * 0.0f;
             node = &pos;
         }
@@ -2259,30 +2296,22 @@ HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
             param.m_HeightLimitMin > param.m_HeightLimitMax) {
             std::swap(param.m_HeightLimitMax, param.m_HeightLimitMin);
         }
-        f32 minH = param.m_HeightLimitMin;
         f32 maxH = param.m_HeightLimitMax;
+        f32 minH = param.m_HeightLimitMin;
         f32 halfDist = dist * 0.5f;
         f32 jumpH = halfDist * param.m_HeightRate;
         if (maxH >= 0.0f && jumpH > maxH) {
             jumpH = maxH;
         }
-        f32 startAdj = param.m_StartAdjustBaseY;
-        if (startAdj <= 0.0f) {
-            startAdj = 0.0f;
-        }
-        f32 endAdj = param.m_EndAdjustBaseY;
-        if (endAdj <= 0.0f) {
-            endAdj = 0.0f;
-        }
-        f32 startTopY = param.getStartPos().get_y() + startAdj;
-        f32 endTopY = param.getEndPos().get_y() + endAdj;
+        f32 startTopY = param.getStartPos().get_y() + (param.m_StartAdjustBaseY <= 0.0f ? 0.0f : param.m_StartAdjustBaseY);
+        f32 endTopY = param.getEndPos().get_y() + (param.m_EndAdjustBaseY <= 0.0f ? 0.0f : param.m_EndAdjustBaseY);
         f32 topY = startTopY > endTopY ? startTopY : endTopY;
         if (minH >= 0.0f && jumpH < minH) {
             topY = (minH - jumpH) + topY;
         }
         param.m_TopPos = param.getStartPos().XZ() + math::Vec3Static::UnitY() * topY;
-        param.m_EndTopPos = param.getEndPos().XZ() + math::Vec3Static::UnitY() * topY;
-        param.m_ControlPos = (param.getTopPos() + param.m_EndTopPos) / 2.0f + math::Vec3Static::UnitY() * jumpH;
+        param.m_EndTopPos = param.m_EndPos.XZ() + math::Vec3Static::UnitY() * topY;
+        param.m_ControlPos = (param.m_TopPos + param.m_EndTopPos) / 2.0f + math::Vec3Static::UnitY() * jumpH;
 
         f32 riseDy = param.getControlPos().get_y() - param.getStartPos().get_y();
         f32 fallDy = param.getControlPos().get_y() - param.getEndPos().get_y();
@@ -2303,7 +2332,7 @@ HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
         param.m_StartRate = avg;
         param.m_EndRate = avg;
 
-        AddPathNodes(param, param.m_RisePath, param.m_FallPath);
+        AddPathNodes(param);
         param.m_RisePath.build();
         param.m_FallPath.build();
         param.m_RiseDist = param.m_RisePath.getDistance();
@@ -2326,9 +2355,10 @@ HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
         }
         if (!byTime) {
             // A quarter of the way along each half.
-            f32 qd = halfDist * 0.25f;
-            f32 rd = math::Vec3(qd, std::sqrt(riseDy * 0.25f), 0.0f).Length();
-            f32 fd = math::Vec3(qd, std::sqrt(fallDy * 0.25f), 0.0f).Length();
+            f32 riseUp = std::sqrt(riseDy * 0.25f);
+            f32 rd = math::Vec3(halfDist * 0.25f, riseUp, 0.0f).Length();
+            f32 fallUp = std::sqrt(fallDy * 0.25f);
+            f32 fd = math::Vec3(halfDist * 0.25f, fallUp, 0.0f).Length();
             f32 sum = rd + fd;
             if (sum > 0.0f) {
                 f32 s1 = rd <= 0.0f ? 0.0f : param.m_RiseDist * 0.5f * 0.25f / rd;

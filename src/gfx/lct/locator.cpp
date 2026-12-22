@@ -152,6 +152,16 @@ __attribute__((noinline)) void Locator::getShapeBounds(nn::util::Vector3fType* m
     }
 }
 
+// FAKE: getShapeBounds without the noinline (docs/FAKES.md): inlined into TextPane::draw at the link.
+void Locator::getShapeBoundsLate(nn::util::Vector3fType* min, nn::util::Vector3fType* max) const {
+    if (!m_KeepsBounds) {
+        CalcShapeBounds(G3dModelOf(m_Manager)->GetShape(m_ShapeIndex), min, max);
+    } else {
+        min->_v = m_BoundsMin._v;
+        max->_v = m_BoundsMax._v;
+    }
+}
+
 Manager::WorldCallback::~WorldCallback() {}
 
 // 0x7100254d60

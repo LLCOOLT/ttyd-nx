@@ -121,18 +121,19 @@ public:
     s32 m_RowStep;     // 0x6d0
     s32 pad_6d4;
     std::vector<Cell*> m_Cells;  // 0x6d8: one per offered choice, in order
-    bool pad_6f0;
-    bool pad_6f1;
+    bool m_CellsActive;  // 0x6f0: the enabled cells take the cursor; set when the choices are shown, cleared by close
+    bool m_StateActive;  // 0x6f1: set and cleared with it; update() steps m_State only with both set
     bool m_Decided;  // 0x6f2: a choice was made
-    u8 pad_6f3;
-    bool pad_6f4;
+    bool m_Opened;  // 0x6f3: update() has filled the rows and started the opening animations
+    bool m_Answered;  // 0x6f4: a choice was taken or cancelled, the pad is not read any more
     // Cleared by the cursor tag of a row that has a default; the other byte is preset to 1.
     bool m_NoDefault = true;  // 0x6f5
-    bool pad_6f6 = false;
+    bool m_AnsweredWithX = false;  // 0x6f6: the choice was taken with X (Cell::m_CanX)
     u8 pad_6f7;
     s32 m_DefaultChoice;  // 0x6f8: the offered choice the cursor tag names, -1 for none
     s32 m_Cursor;  // 0x6fc: the cell the cursor is on, negative off the list
-    u8 pad_700[0x702 - 0x700];
+    u8 pad_700;
+    bool m_Scrolls;  // 0x701: the cells move up as the cursor goes down the list
     bool m_ShowsExplain;  // 0x702: the explanation window shows the choices' texts
     bool m_SkipOpenAnim;  // 0x703: the window opens at the end of its in animation
     u32 m_Choices;  // 0x704: bit n set when choice n is offered
@@ -142,9 +143,9 @@ public:
     s32 m_DisabledChoice = -1;  // 0x724: the choice shown disabled, -1 for none
     s32 m_CursorRow;  // 0x728: the row the cursor is on (the cursor tag sets the first)
     s32 m_DecideWait;  // 0x72c: frames update() waits once decided (the cursor shows from 0)
-    s32 pad_730;
-    bool pad_734;
-    bool pad_735;
+    s32 m_AnswerWait;  // 0x730: frames the pad cannot take a choice yet; moving the cursor ends the wait
+    bool m_SelectAnimRequested;  // 0x734: m_DecideWait has run out, the cursor's row still has to look selected
+    bool m_CancelPlusMinus;  // 0x735: Plus and Minus cancel as B does (WindowParam::cancelPlusMinus)
     u8 pad_736[2];
     // The sounds of closing, of a decision and of cancelling; empty for the defaults.
     std::string m_CloseSE;   // 0x738
@@ -157,7 +158,10 @@ public:
     Layer m_Window;        // 0xa50: Wdw_Common
 };
 static_assert(offsetof(Selector, m_State) == 0x6c0, "Selector layout");
+static_assert(offsetof(Selector, m_CellsActive) == 0x6f0, "Selector layout");
+static_assert(offsetof(Selector, m_Scrolls) == 0x701, "Selector layout");
 static_assert(offsetof(Selector, m_Choices) == 0x704, "Selector layout");
+static_assert(offsetof(Selector, m_AnswerWait) == 0x730, "Selector layout");
 static_assert(offsetof(Selector, m_RowCount) == 0x720, "Selector layout");
 static_assert(offsetof(Selector, m_Window) == 0xa50, "Selector layout");
 static_assert(offsetof(Selector::Cell, m_Index) == 0x68, "Selector::Cell layout");

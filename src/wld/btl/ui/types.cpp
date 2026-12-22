@@ -28,6 +28,9 @@
 #include "wld/btl/ui/ui_timing_a.h"
 #include "wld/btl/ui/ui_zubastar.h"
 
+// Instantiated in src/wld/fld/mobj/mobj.cpp, as in main.
+extern template class gfx::Handle<wld::base::Model>;
+
 namespace wld {
 namespace btl {
 namespace ui {
@@ -93,3 +96,9 @@ __attribute__((used)) static void ConstructModelHandle(void* handle) {
 }  // namespace ui
 }  // namespace btl
 }  // namespace wld
+
+// FAKE: no caller (docs/FAKES.md): a second copy of the function's static, so that the one in mobj.cpp is reached
+// through the GOT, as in main.
+__attribute__((visibility("hidden"))) const void* GetModelHandleTypeInfo() {
+    return gfx::Handle<wld::base::Model>::getRuntimeTypeInfoStatic();
+}

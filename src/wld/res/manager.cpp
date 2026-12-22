@@ -1014,9 +1014,9 @@ static inline void LoadItemModelFiles(const data::ModelData* model) {
     if (model == nullptr) {
         return;
     }
-    char path[0x100];
     for (u32 i = 0; i < model->m_FileCount; i++) {
         const data::ModelFile& file = model->m_Files[i];
+        char path[0x100];
         sprintf(path, "contents:/%s/%s.bfres", file.m_Directory, file.m_Name);
         res::g_ResManager->load<res::ResModel>(path);
         sprintf(path, "contents:/%s/%s.csb", file.m_Directory, file.m_Name);
@@ -1052,9 +1052,9 @@ static inline void LoadLotItemModelFiles(const data::ModelData* model) {
     if (model == nullptr) {
         return;
     }
-    char path[0x100];
     for (u32 i = 0; i < model->m_FileCount; i++) {
         const data::ModelFile& file = model->m_Files[i];
+        char path[0x100];
         sprintf(path, "contents:/%s/%s.bfres", file.m_Directory, file.m_Name);
         LoadInline<res::ResModel>(res::g_ResManager, path);
         sprintf(path, "contents:/%s/%s.csb", file.m_Directory, file.m_Name);
@@ -1610,10 +1610,9 @@ static inline void MakeHiddenNpcEntry(npc::DisposNpc& record, npc::EntryData& da
 
 // The setup of a map object placed by `record` (inline in disposMap).
 static inline void MakeMobjEntryParam(mobj::EntryParam& param, const data::DisposMobj& record, bool isAobj) {
-    param.extra = 0;
-    // FAKE: the record's address is taken and the memory order fixed here (docs/FAKES.md): main clears the
-    // first 40 bytes from the top, after `extra`.
-    FAKE_USE_VOLATILE(&record);
+    // FAKE: a test of the record before the clears (docs/FAKES.md); it leaves no code, but main has the record's
+    // address before the entry's clears. init() measures the kind's string, so it is never null.
+    __builtin_assume(record.kind != nullptr);
     param.name = nullptr;
     param.kind = nullptr;
     param.pos[0] = 0.0f;
@@ -1625,6 +1624,7 @@ static inline void MakeMobjEntryParam(mobj::EntryParam& param, const data::Dispo
     param.words[0] = 0xffffffff;
     param.words[1] = 0xffffffff;
     param.index = -1;
+    param.extra = 0;
     param.pad_40 = false;
     param.dispos = nullptr;
     param.isAobj = false;
@@ -1661,9 +1661,9 @@ static inline void EntryDisposMobj(mobj::Manager* manager, const mobj::EntryPara
     manager->m_ChrList.push_back(*mobj);
     // FAKE: the handle written out; main takes the slot's serial number and object without
     // MobjHandle's checks (docs/FAKES.md).
+    u32 index = mobj->m_Index;
     u32 type = mobj->m_Type;
     const util::HandleSlot* slots = util::g_HandleSlots[type];
-    u32 index = mobj->m_Index;
     u64 serial = slots[index].serial;
     mobj::Mobj* placed = static_cast<mobj::Mobj*>(slots[index].object);
     placed->m_Position = math::Vec3(record.pos[0], record.pos[1], record.pos[2]);

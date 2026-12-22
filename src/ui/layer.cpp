@@ -22,6 +22,7 @@
 #include "msg/pm2.h"
 #include "msg/text_writer.h"
 #include "nn/settings/settings_Language.h"
+#include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 #include "snd/manager.h"
 #include "snd/sound_signal.h"
@@ -1233,10 +1234,84 @@ std::unique_ptr<BindModel> Layer::createModel(fs::File* file) {
     return NewBindModel(this, obj);
 }
 
+namespace {
+
+// The SDK's VectorSinCosEst, with the sine's polynomial before the cosine's as update has it.
+// FAKE: that order only steers the schedule (docs/FAKES.md).
+inline void VectorSinCosEst(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t radian) {
+    using namespace ::nn::util::detail;
+    float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
+    uint32x4_t isNonNeg = vcgeq_f32(turnsFloat, vdupq_n_f32(0.0f));
+    float32x4_t rounding = vbslq_f32(isNonNeg, vdupq_n_f32(0.5f), vdupq_n_f32(-0.5f));
+    int32x4_t turns = vcvtq_s32_f32(vaddq_f32(turnsFloat, rounding));
+    float32x4_t x = vfmsq_f32(radian, vcvtq_f32_s32(turns), vdupq_n_f32(Float2Pi));
+    uint32x4_t gtPi2 = vcgtq_f32(x, vdupq_n_f32(FloatPiDivided2));
+    x = vbslq_f32(gtPi2, vsubq_f32(vdupq_n_f32(::nn::util::detail::FloatPi), x), x);
+    uint32x4_t ltNegPi2 = vcgtq_f32(vdupq_n_f32(-FloatPiDivided2), x);
+    x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-::nn::util::detail::FloatPi), x), x);
+    uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
+    float32x4_t x2 = vmulq_f32(x, x);
+    float32x4_t s = vdupq_n_f32(-SinCoefficients[0]);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[1]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[2]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[3]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[4]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(1.0f), s, x2);
+    s = vmulq_f32(x, s);
+    float32x4_t c = vdupq_n_f32(-CosCoefficients[0]);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[1]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[2]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[3]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[4]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(1.0f), c, x2);
+    c = vbslq_f32(notReflected, c, vnegq_f32(c));
+    *pOutSin = s;
+    *pOutCos = c;
+}
+
+// The SDK's MatrixSetScaleRotateXyz: the rotation (radians about x, then y, then z) with its rows times the
+// scale, as update has it inlined twice. The statement order is main's: it decides the schedule and the
+// registers of the whole block.
+inline float32x4x4_t MatrixSetScaleRotateXyz(float32x4_t scale, float32x4_t radian) {
+    float32x4_t s, c;
+    VectorSinCosEst(&s, &c, radian);
+    float32x4x4_t m;
+    float32x2_t cy = vdup_n_f32(vgetq_lane_f32(c, 1));
+    float32x2_t cy_cy = vset_lane_f32(vgetq_lane_f32(c, 1), cy, 1);
+    float32x2_t c_hi = vget_high_f32(c);
+    float32x2_t czsz = vget_low_f32(vzip2q_f32(c, s));
+    float32x2_t s_hi = vget_high_f32(s);
+    float32x2_t row0_lo = vmul_f32(czsz, cy_cy);
+    float32x2_t sy = vdup_n_f32(vgetq_lane_f32(s, 1));
+    float32x2_t sy_0 = vset_lane_f32(0.0f, sy, 1);
+    float32x2_t row0_hi = vmul_f32(sy_0, float32x2_t{-1.0f, 0.0f});
+    m.val[0] = vmulq_laneq_f32(vcombine_f32(row0_lo, row0_hi), scale, 0);
+    float32x2_t sy_sy = vset_lane_f32(vgetq_lane_f32(s, 1), sy, 1);
+    float32x2_t q_lo = vmul_f32(sy_sy, czsz);
+    float32x2_t cy_0 = vset_lane_f32(0.0f, cy, 1);
+    float32x2_t q_hi = vmul_f32(cy_0, float32x2_t{1.0f, 0.0f});
+    float32x4_t q = vcombine_f32(q_lo, q_hi);
+    float32x2_t szcz2 = vzip1_f32(s_hi, c_hi);
+    float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
+    float32x4_t q_sx = vmulq_laneq_f32(q, s, 0);
+    float32x4_t szcz_cx = vmulq_laneq_f32(szcz, c, 0);
+    float32x4_t szcz_cx_n = vmulq_f32(szcz_cx, float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f});
+    m.val[1] = vmulq_laneq_f32(vaddq_f32(szcz_cx_n, q_sx), scale, 1);
+    float32x4_t szcz_sx = vmulq_laneq_f32(szcz, s, 0);
+    float32x4_t q_cx = vmulq_laneq_f32(q, c, 0);
+    float32x4_t szcz_sx_n = vmulq_f32(szcz_sx, float32x4_t{1.0f, -1.0f, 0.0f, 0.0f});
+    m.val[2] = vmulq_laneq_f32(vaddq_f32(szcz_sx_n, q_cx), scale, 2);
+    m.val[3] = vdupq_n_f32(0.0f);
+    return m;
+}
+
+}  // namespace
+
 // Sets `obj`'s world matrix and translation without triggering a second SRT dirty pass.
 static inline void SetModelMatrix(gfx::models::DefaultObj* obj, const nn::util::MatrixRowMajor4x3fType& mtx) {
-    obj->m_Matrix->m_Mtx = mtx;
-    *obj->m_Matrix->m_OwnerDirty = true;
+    gfx::SrtOrderMtx43* matrix = obj->m_Matrix;
+    matrix->m_Mtx = mtx;
+    *matrix->m_OwnerDirty = true;
     bool dirty = obj->m_Srt->m_IsDirty;
     obj->m_Srt->m_IsDirty = false;
     nn::util::Vector3fType translate;
@@ -1260,9 +1335,10 @@ void Layer::update() {
     if (m_Model == nullptr) {
         return;
     }
-    if (!justBuilt && (m_Model->m_Obj->m_HideFlags & 7) != 0) {
+    const bool hidden = m_Model->m_Obj->isHidden();
+    if (!justBuilt && hidden) {
         for (const std::pair<gfx::lct::Locator* const, BindModel*>& entry : m_PartModels) {
-            entry.second->m_Obj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
+            entry.second->m_Obj->m_HideFlags |= gfx::RenderObj::HIDE_BY_PARAMS;
         }
         for (const std::unique_ptr<Attachment>& attachment : m_Attachments) {
             attachment->m_Child->update();
@@ -1273,20 +1349,17 @@ void Layer::update() {
         return;
     }
 
-    if (!m_AnimQueue.empty()) {
+    if (m_AnimQueue.size() != 0) {
         AnimRequest& request = m_AnimQueue.front();
         if (request.m_Part.empty()) {
             gfx::ModelAnim* anim = m_Parts.empty() ? nullptr : m_Model->m_Obj->m_AnimSet->m_Anims[request.m_Channel].get();
             if (anim == nullptr || anim->isEnd()) {
-                playAnim(request.m_Anim.c_str(), request.m_Channel, false, false, false);
+                playAnim(request.m_Anim.c_str(), 0, false, false, false);
                 m_AnimQueue.erase(m_AnimQueue.begin());
             }
         } else {
-            BindModel* partModel = findPartModel(request.m_Part.c_str());
-            gfx::ModelAnim* anim =
-                partModel == nullptr ? nullptr : partModel->m_Obj->m_AnimSet->m_Anims[request.m_Channel].get();
-            if (anim == nullptr || anim->isEnd()) {
-                playPartAnim(request.m_Part.c_str(), request.m_Anim.c_str(), request.m_Channel, false, false, false);
+            if (isPartAnimEnd(request.m_Part.c_str(), request.m_Channel)) {
+                playPartAnim(request.m_Part.c_str(), request.m_Anim.c_str(), 0, false, false, false);
                 m_AnimQueue.erase(m_AnimQueue.begin());
             }
         }
@@ -1294,77 +1367,80 @@ void Layer::update() {
 
     {
         math::Mtx43 mtx;
-        mtx.SetRotate(math::Vec3(m_Model->m_Rotate));
-        math::Vec3 scale(m_Model->m_Scale);
-        mtx.set_axis_x(mtx.get_axis_x() * scale.get_x());
-        mtx.set_axis_y(mtx.get_axis_y() * scale.get_y());
-        mtx.set_axis_z(mtx.get_axis_z() * scale.get_z());
+        mtx._m = MatrixSetScaleRotateXyz(m_Model->m_Scale, m_Model->m_Rotate);
         mtx.set_axis_w(math::Vec3(m_Model->m_Translate));
         mtx = mtx * math::Mtx43(m_Matrix);
         SetModelMatrix(m_Model->m_Obj, mtx);
     }
 
     if (!m_PartModels.empty()) {
-        m_Model->m_Obj->calcAnim();
-        m_Model->m_Obj->m_SkipsAnim = true;
+        gfx::models::DefaultObj* obj = m_Model->m_Obj;
+        obj->calcAnim();
+        obj->m_SkipsAnim = true;
         for (const std::pair<gfx::lct::Locator* const, BindModel*>& entry : m_PartModels) {
-            gfx::lct::Locator* locator = entry.first;
             BindModel* part = entry.second;
+            gfx::lct::Locator* locator = entry.first;
             const nn::util::MatrixRowMajor4x3fType& boneMtx =
                 locator->m_Skeleton->GetWorldMtxArray()[locator->m_BoneIndex];
             math::Mtx43 mtx;
-            mtx.SetRotate(math::Vec3(part->m_Rotate));
-            math::Vec3 scale(part->m_Scale);
-            mtx.set_axis_x(mtx.get_axis_x() * scale.get_x());
-            mtx.set_axis_y(mtx.get_axis_y() * scale.get_y());
-            mtx.set_axis_z(mtx.get_axis_z() * scale.get_z());
+            mtx._m = MatrixSetScaleRotateXyz(part->m_Scale, part->m_Rotate);
             mtx.set_axis_w(math::Vec3(part->m_Translate));
             mtx = mtx * math::Mtx43(boneMtx._m);
             SetModelMatrix(part->m_Obj, mtx);
 
+            gfx::lct::Locator* boneLocator = entry.first;
             bool visible =
-                static_cast<nn::g3d::ModelObj*>(locator->m_Manager->m_Model->getG3dModel())
-                    ->IsBoneVisible(locator->m_BoneIndex) &&
-                locator->m_HidesByScale;
+                static_cast<nn::g3d::ModelObj*>(boneLocator->m_Manager->m_Model->getG3dModel())
+                    ->IsBoneVisible(boneLocator->m_BoneIndex) &
+                (boneLocator->m_HidesByScale != 0);
             if (visible) {
-                part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
+                entry.second->m_Obj->setHiddenByParams(false);
             } else {
-                part->m_Obj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
+                entry.second->m_Obj->setHiddenByParams(true);
             }
         }
     } else if (!m_Attachments.empty()) {
-        m_Model->m_Obj->calcAnim();
-        m_Model->m_Obj->m_SkipsAnim = true;
+        gfx::models::DefaultObj* obj = m_Model->m_Obj;
+        obj->calcAnim();
+        obj->m_SkipsAnim = true;
     }
 
+    // Whether this layer was built before the children's updates.
+    const bool built = !m_Parts.empty();
     for (const std::unique_ptr<Attachment>& attachment : m_Attachments) {
-        if (!m_Parts.empty()) {
+        if (built && !attachment->m_Child->m_Parts.empty()) {
             gfx::lct::Locator* locator = findLocator(attachment->m_Locator.c_str());
-            const nn::util::MatrixRowMajor4x3fType& boneMtx =
-                locator->m_Skeleton->GetWorldMtxArray()[locator->m_BoneIndex];
+            math::Mtx43 boneMtx(locator->m_Skeleton->GetWorldMtxArray()[locator->m_BoneIndex]._m);
             static math::Mtx43 s_AttachMtx = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
             math::Mtx43 mtx = s_AttachMtx;
             mtx.set_axis_w(attachment->m_Offset);
-            attachment->m_Child->m_Matrix = mtx * math::Mtx43(boneMtx._m);
+            // FAKE: a local for the child, taken before the product (docs/FAKES.md).
+            Layer* child = attachment->m_Child;
+            child->m_Matrix = mtx * boneMtx;
         }
         attachment->m_Child->update();
     }
 
     if (m_ScissorTop != nullptr && m_ScissorTopLocator != nullptr && m_ScissorBottomLocator != nullptr) {
-        gfx::models::ScissorObj* topObj = reinterpret_cast<gfx::models::ScissorObj*>(m_ScissorTop);
-        gfx::models::ScissorObj* bottomObj = reinterpret_cast<gfx::models::ScissorObj*>(m_ScissorBottom);
         if (m_Model != nullptr && (m_Model->m_Obj->m_HideFlags & 7) == 0 &&
             m_ScissorTopLocator->m_IsVisible && m_ScissorBottomLocator->m_IsVisible) {
             m_ScissorTop->m_Flags &= ~OBJECT_DIRTY;
         } else {
             m_ScissorTop->m_Flags |= OBJECT_DIRTY;
         }
-        const math::Vec3& topPos = m_ScissorTopLocator->m_WorldPos;
-        const math::Vec3& bottomPos = m_ScissorBottomLocator->m_WorldPos;
+        math::Vec3 topPos(m_ScissorTopLocator->m_WorldPos);
+        math::Vec3 bottomPos(m_ScissorBottomLocator->m_WorldPos);
+        // FAKE: declared before x and y, set after them (docs/FAKES.md).
+        f32 w;
         f32 x = topPos.get_x() + 960.0f;
         f32 y = bottomPos.get_y() + 540.0f;
-        f32 w = bottomPos.get_x() - topPos.get_x();
+        w = bottomPos.get_x() - topPos.get_x();
         f32 h = topPos.get_y() - bottomPos.get_y();
+        // With both locators at z = 0 the two scissors get fixed depths.
+        if (topPos.get_z() == 0.0f && bottomPos.get_z() == 0.0f) {
+            bottomPos.set_z(-1001.0f);
+            topPos.set_z(-1000.0f);
+        }
         if (x < 0.0f) {
             w += x;
             x = 0.0f;
@@ -1377,22 +1453,26 @@ void Layer::update() {
         } else if (y + h >= 1080.0f) {
             h = 1080.0f - y;
         }
-        topObj->m_Scissor[0] = static_cast<s32>(x);
-        topObj->m_Scissor[1] = static_cast<s32>(y);
-        topObj->m_Scissor[2] = static_cast<s32>(w);
-        topObj->m_Scissor[3] = static_cast<s32>(h);
-
-        bool flat = (bottomPos.get_z() == 0.0f && topPos.get_z() == 0.0f);
-        auto calcDepth = [](gfx::Camera* cam, f32 px, f32 py, f32 pz) -> f32 {
-            math::Mtx44 view(cam->m_ViewMtx._m);
-            math::Mtx44 vp = view * cam->m_ProjMtx;
-            return px * vp.get_axis_x().get_z() + py * vp.get_axis_y().get_z() +
-                   pz * vp.get_axis_z().get_z() + vp.get_axis_w().get_z();
+        // FAKE: each destination is taken before its value (docs/FAKES.md): clang computes an assignment's
+        // right side first, main converts after reloading the object.
+        s32& scissorX = reinterpret_cast<gfx::models::ScissorObj*>(m_ScissorTop)->m_Scissor[0];
+        scissorX = static_cast<s32>(x);
+        s32& scissorW = reinterpret_cast<gfx::models::ScissorObj*>(m_ScissorTop)->m_Scissor[2];
+        scissorW = static_cast<s32>(w);
+        s32& scissorY = reinterpret_cast<gfx::models::ScissorObj*>(m_ScissorTop)->m_Scissor[1];
+        scissorY = static_cast<s32>(y);
+        s32& scissorH = reinterpret_cast<gfx::models::ScissorObj*>(m_ScissorTop)->m_Scissor[3];
+        scissorH = static_cast<s32>(h);
+        auto calcDepth = [](gfx::Camera* cam, const math::Vec3& p) -> f32 {
+            math::Mtx43 view(cam->m_ViewMtx);
+            math::Mtx44 vp = view * math::Mtx44(cam->m_ProjMtx);
+            return p.get_x() * vp.get_axis_x().get_z() + p.get_y() * vp.get_axis_y().get_z() +
+                   p.get_z() * vp.get_axis_z().get_z() + vp.get_axis_w().get_z();
         };
-        topObj->m_ElementDepth = calcDepth(topObj->m_Scene->m_Camera, bottomPos.get_x(), bottomPos.get_y(),
-                                           flat ? -1001.0f : bottomPos.get_z());
-        bottomObj->m_ElementDepth = calcDepth(bottomObj->m_Scene->m_Camera, topPos.get_x(), topPos.get_y(),
-                                              flat ? -1000.0f : topPos.get_z());
+        gfx::models::ScissorObj* top = reinterpret_cast<gfx::models::ScissorObj*>(m_ScissorTop);
+        top->m_ElementDepth = calcDepth(top->m_Scene->m_Camera, bottomPos);
+        gfx::models::ScissorObj* bottom = reinterpret_cast<gfx::models::ScissorObj*>(m_ScissorBottom);
+        bottom->m_ElementDepth = calcDepth(bottom->m_Scene->m_Camera, topPos);
     }
 }
 

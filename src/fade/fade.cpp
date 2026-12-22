@@ -1,5 +1,7 @@
 #include "fade/fade.h"
 
+#include "fake.h"
+
 #include <algorithm>
 
 #include "gfx/vat_component.h"
@@ -72,8 +74,8 @@ FadeStandard::FadeStandard(u32 ch, const char* name, const FadeData* data, s32 m
     if (strcmp(data->m_Kind, "Color") == 0) {
         gfx::SceneObj* scene = gfx::g_Manager->m_Renderer->find<gfx::SceneObj>(data->m_Scene);
         const char* subName = data->m_Name;
-        u32 type = GetFadeType(data->m_Type);
         const char* color = data->m_Anim;
+        u32 type = GetFadeType(data->m_Type);
         m_SubName = std::string("FadeSubColor") + std::to_string(static_cast<s32>(ch));
         m_Sub = CreateChild<FadeSubColor>(m_SubName.c_str(), m_Priority - 1, scene, subName, type,
                                           msec, color, ch);
@@ -86,9 +88,11 @@ FadeStandard::FadeStandard(u32 ch, const char* name, const FadeData* data, s32 m
         const char* subName = data->m_Name;
         u32 type = GetFadeType(data->m_Type);
         bool loadsAsync = data->m_LoadsAsync;
+        math::Vec3 modelCenter;
+        modelCenter = center;
         m_SubName = std::string("FadeSubModel") + std::to_string(static_cast<s32>(ch));
         m_Sub = CreateChild<FadeSubModel>(m_SubName.c_str(), m_Priority - 1, scene, subName, file,
-                                          anim, param, type, ch, msec, flag, loadsAsync, center);
+                                          anim, param, type, ch, msec, flag, loadsAsync, modelCenter);
     }
 }
 
@@ -125,42 +129,55 @@ void Manager::startNowLoading(f32 delay) {
     m_NoNowLoading = false;
 }
 
+// Starts the fade `name` again on the running `fade` when that one shows the same thing: a colour,
+// or the same model file in the same scene. False when a new fade has to be made.
+static inline bool Restart(Fade* fade, const char* name, s32 msec, math::Vec3 center) {
+    const FadeData* data = g_Manager->findData(name);
+    if (fade->getSub() == nullptr) {
+        return false;
+    }
+    if (strcmp(data->m_Kind, "Model") == 0) {
+        if (strncmp(data->m_Name, "OFF_dokan", 9) == 0) {
+            return false;
+        }
+        const char* file = fade->getSub()->getParam2();
+        if (file == nullptr || strcmp(data->m_File, file) != 0) {
+            return false;
+        }
+        const char* scene = fade->getSub()->getName();
+        if (scene == nullptr || strcmp(data->m_Scene, scene) != 0) {
+            return false;
+        }
+    } else if (fade->getSub()->getParam2() != nullptr) {
+        return false;
+    }
+    fade->getSub()->start(data, msec, center);
+    return true;
+}
+
 // 0x710022e814
 void Manager::run(u32 ch, const char* name, s32 msec, __attribute__((noescape)) const math::Vec3& center) {
     const FadeData* data = findData(name);
-    Fade* fade = m_Fades[ch];
-    if (fade != nullptr) {
-        math::Vec3 restartCenter = center;
-        const FadeData* restart = g_Manager->findData(name);
-        if (fade->getSub() != nullptr) {
-            if (strcmp(restart->m_Kind, "Model") == 0) {
-                if (strncmp(restart->m_Name, "OFF_dokan", 9) != 0) {
-                    const char* file = fade->getSub()->getParam2();
-                    if (file != nullptr && strcmp(restart->m_File, file) == 0) {
-                        const char* scene = fade->getSub()->getName();
-                        if (scene != nullptr && strcmp(restart->m_Scene, scene) == 0) {
-                            goto restart;
-                        }
-                    }
-                }
-            } else if (fade->getSub()->getParam2() == nullptr) {
-            restart:
-                fade->getSub()->start(restart, msec, restartCenter);
-                goto end;
-            }
-        }
+    if (m_Fades[ch] == nullptr || !Restart(m_Fades[ch], name, msec, center)) {
         if (m_Fades[ch] != nullptr) {
             sys::proc::g_Manager->release(m_Fades[ch]);
         }
-    }
-    {
         FadeStandard* fade =
             CreateChild<FadeStandard>("FadeStandard", 0x26, ch, name, data, msec, center);
-        Unlink(fade);
         m_Fades[ch] = fade;
+        Unlink(fade);
     }
-end:
-    m_Fades[ch]->m_IsWaiting = GetFadeType(data->m_Type);
+    const char* type = data->m_Type;
+    // FAKE: FAKE_USE_VOLATILE (docs/FAKES.md): `data` stays in x20 past the load of the type, so
+    // the type gets x21 and the first result x20.
+    FAKE_USE_VOLATILE(data);
+    s32 in = strcmp(type, "FADE_IN");
+    s32 loop = strcmp(type, "FADE_LOOP");
+    Fade* fade = m_Fades[ch];
+    fade->m_IsWaiting = in != 0 ? FADE_TYPE_OUT : FADE_TYPE_IN;
+    if (loop == 0) {
+        fade->m_IsWaiting = FADE_TYPE_LOOP;
+    }
 }
 
 bool Manager::isBright() const {

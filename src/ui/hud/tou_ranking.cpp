@@ -487,12 +487,12 @@ void TouRanking::openAnswer() {
         s3->m_CursorRow = std::min<s32>(static_cast<s32>(s3->m_Cells.size()) - 1, 0);
     }
     Selector* s4 = m_Selector;
-    s4->pad_6f0 = true;
-    s4->pad_6f1 = true;
+    s4->m_CellsActive = true;
+    s4->m_StateActive = true;
     s4->m_Decided = true;
-    s4->pad_6f4 = false;
+    s4->m_Answered = false;
     s4->m_DecideWait = 2;
-    s4->pad_730 = 0;
+    s4->m_AnswerWait = 0;
     s4->m_SkipOpenAnim = false;
 }
 

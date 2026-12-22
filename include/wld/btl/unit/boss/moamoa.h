@@ -70,7 +70,7 @@ enum ExtMoamoaModelSlot {
     EXT_MOAMOA_MODEL_NUM = 5,
 };
 
-// The number of chains (s_MoamoaChainBones).
+// The number of chains (g_MoamoaChainBones).
 const s32 EXT_MOAMOA_CHAIN_NUM = 61;
 
 // One animation group of the swarm (0x2c bytes): a character's motion, and the run of the

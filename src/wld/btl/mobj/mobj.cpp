@@ -208,6 +208,16 @@ void Mobj::setBakeFade(const char* material, f32 rate) {
     }
 }
 
+// Sets the speed of the animation on channel `index` of `mobj`'s render object (name invented; declared in
+// work.cpp). No copy in main: StageWork::init gets it inlined at link time.
+// FAKE: out of line here so that the inlining happens at link time (docs/FAKES.md).
+void SetAnimeSpeedOf(Mobj* mobj, f32 speed, s32 index) {
+    gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
+    if (anim != nullptr) {
+        anim->m_Speed = speed;
+    }
+}
+
 // 0x710079f4e0
 void Mobj::setBakeFadeSrcTexture(const char* material, const char* texture) {
     gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();

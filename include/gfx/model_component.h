@@ -241,8 +241,7 @@ public:
     // the world point its camera looks from: the centre of the near plane (provisional names).
     f32 m_ShadowWidth = 0.0f;              // 0x58
     f32 m_ShadowHeight = 0.0f;             // 0x5c
-    nn::util::Float3 m_ShadowCenter = {};  // 0x60
-    u8 pad_6c[0x70 - 0x6c] = {};
+    nn::util::Vector3fType m_ShadowCenter = {};  // 0x60
     s32 m_Channel = 0;      // 0x70 (chr::SetChannelPeraShadow; chr::EnablePeraShadow sets 1)
     // The box is fitted as a square of 0.8 x the farthest light-plane corner distance when every
     // casting shape is rigid; PeraObjShadow sets it for a component of m_Disabled 1 (provisional
@@ -476,19 +475,17 @@ public:
 
     // A shape the map is drawn on (0x78 bytes), from the "ReflectionMap" user data of its bone.
     struct Shape {
-        s32 m_ShapeIndex;     // 0x00
-        s32 m_Type;           // 0x04: TYPE_*
-        u32 m_Targets;        // 0x08: TARGET_*
-        u32 m_Options;        // 0x0c: OPTION_*
-        s32 m_Face;           // 0x10: Front 0, Back 1, Both 2
-        s32 m_Range;          // 0x14: 0, Short 1, NoFade 2
-        s32 m_CaptureBone;    // 0x18: TYPE_CUBE: the sibling bone called "...CapturePoint...", or -1
-        s32 m_ParentBone;     // 0x1c: TYPE_CUBE: the parent of the shape's bone
-        s32 m_SamplerIndex;   // 0x20: TYPE_PLANE: the material's "_a0" sampler, or -1
-        u8 pad_24[0x28 - 0x24];
+        s32 m_ShapeIndex = 0;     // 0x00
+        s32 m_Type = 0;           // 0x04: TYPE_*
+        u32 m_Targets = 0;        // 0x08: TARGET_*
+        u32 m_Options = 0;        // 0x0c: OPTION_*
+        s32 m_Face = 0;           // 0x10: Front 0, Back 1, Both 2
+        s32 m_Range = 0;          // 0x14: 0, Short 1, NoFade 2
+        s32 m_CaptureBone = -1;   // 0x18: TYPE_CUBE: the sibling bone called "...CapturePoint...", or -1
+        s32 m_ParentBone = -1;    // 0x1c: TYPE_CUBE: the parent of the shape's bone
+        s32 m_SamplerIndex = -1;  // 0x20: TYPE_PLANE: the material's "_a0" sampler, or -1
         std::string m_TextureNames[3];  // 0x28: Specular, Diffuse, Metal
-        bool m_IsCulled;      // 0x70: set by calc
-        u8 pad_71[0x78 - 0x71];
+        bool m_IsCulled = false;        // 0x70: set by calc
     };
     // FIXME: the earlier name of Shape.
     typedef Shape Entry;

@@ -446,11 +446,13 @@ void StencilShadowObj::calc() {
                 major = &axY;
                 majorLen = lenY;
             }
+            math::Vec3 majorDir = *major;
             if (majorLen < lenZ) {
-                major = &axZ;
+                majorDir._v = axZ._v;
                 majorLen = lenZ;
             }
-            math::Vec3 majorDir = *major;
+            // FAKE: FAKE_VALUE_FP (docs/FAKES.md): keeps bsl/dup allocated before fcsel s17/s16 in fillRichKind.
+            FAKE_VALUE_FP(majorDir._v);
             majorDir.Normalize();
             math::Vec3 perp(majorDir.get_z(), 0.0f, -majorDir.get_x());
             f32 e0 = std::fabs(axX.Dot(perp));
@@ -465,7 +467,7 @@ void StencilShadowObj::calc() {
                                       math::Vec4(pos.get_x(), pos.get_z(), halfExt, halfMajor));
                 nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0x800 + vk.m_Count],
                                       math::Vec4(darkness, length, majorDir.get_x(), majorDir.get_z()));
-                f32 minR = std::min(std::min(halfExt, halfMajor), *radii);
+                f32 minR = std::min(*radii, std::min(halfExt, halfMajor));
                 *const_cast<f32*>(radii) = minR;
                 f32 blurRad = blur * minR;
                 nn::util::Float4* params3 = &static_cast<nn::util::Float4*>(blockRaw)[vk.m_Count];

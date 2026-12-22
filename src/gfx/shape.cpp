@@ -448,6 +448,11 @@ std::string ModelMaterial::getShadingModelName() const {
     return m_ShaderAssign->GetShadingModelName();
 }
 
+// The same for ExtObj's constructor.
+std::string ModelMaterial::getShaderArchiveName() const {
+    return m_ShaderAssign->GetShaderArchiveName();
+}
+
 }  // namespace models
 
 }  // namespace gfx

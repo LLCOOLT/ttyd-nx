@@ -130,7 +130,7 @@ public:
     // Sets eye and the rotation in radians, then calcRotCam (0x710023f42c).
     void setRotCamRad(const math::Vec3& eye, const math::Vec3& rotRad);
     // m_TargetRotRad from m_TargetRotDeg, then calcTarget (0x710023c8f8).
-    void calcTargetDeg();
+    void calcTargetDeg(bool ignored = false);
     // The eye, up and at moved by the Ext offsets; false (and nothing written) when the offsets
     // are all zero and the distance scale is 1 (0x710023c944).
     bool getExtLookAt(math::Vec3* eye, math::Vec3* up, math::Vec3* at) const;

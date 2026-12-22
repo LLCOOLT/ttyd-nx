@@ -68,6 +68,7 @@
 #include "wld/fld/party/party.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/nannpc.h"
+#include "wld/fld/npc/battle_entries.h"
 #include "wld/fld/npc/manager.h"
 #include "wld/fld/npc/npc.h"
 #include "wld/fld/player/manager.h"
@@ -84,6 +85,11 @@ struct FieldData {
     const char* m_String;
 };
 const FieldData* GetParameter(const char* id, s32 offset);
+
+namespace gfx {
+// FAKE: an out-of-line helper in src/unknown/71003b9134.cpp (docs/FAKES.md).
+void SetProbeLevelId(GridLightProbe* probes, const char* id);
+}  // namespace gfx
 
 namespace wld {
 namespace btl {
@@ -296,7 +302,13 @@ static inline bool IsAllReady(const std::vector<msg::MessageFile*>& messages) {
                        [](msg::MessageFile* file) { return file->isFlag(fs::File::FLAG_READY); });
 }
 
-static inline bool HasFiber(const sys::fiber::FiberList& fibers, sys::fiber::Fiber* wanted) {
+// The fiber is read here and not passed in: a parameter is put on the right of the comparison (InstCombine).
+static inline bool IsExitFiberAlive() {
+    sys::fiber::Fiber* wanted = g_ExitFiber;
+    if (wanted == nullptr) {
+        return false;
+    }
+    const sys::fiber::FiberList& fibers = sys::fiber::g_Manager->m_Fibers;
     return std::find_if(fibers.begin(), fibers.end(), [&](const std::unique_ptr<sys::fiber::Fiber>& fiber) {
                return wanted == fiber.get();
            }) != fibers.end();
@@ -310,22 +322,31 @@ static inline void DisableListener(cam::MainCamera* camera) {
 
 // Loads the common textures named like the model up to its '_', if that file exists.
 static inline bool LoadModelTextures(StateEnterField* state, const char* model) {
+    s32 missing = 1;
     {
         std::string name(model);
         size_t pos = name.find('_');
-        if (pos == std::string::npos) {
-            return false;
+        if (pos != std::string::npos) {
+            name.erase(pos);
+            bool exists;
+            {
+                char path[128];
+                std::snprintf(path, sizeof(path), "contents:/graphics/textures/common/%s.bntx", name.c_str());
+                exists = fs::g_Manager->exists(path);
+                if (exists) {
+                    gfx::g_Manager->m_TextureLibrary->loadMap(0, path);
+                }
+            }
+            if (exists) {
+                state->m_Step = 4;
+                missing = 0;
+            }
         }
-        name.erase(pos);
-        char path[128];
-        std::snprintf(path, sizeof(path), "contents:/graphics/textures/common/%s.bntx", name.c_str());
-        if (!fs::g_Manager->exists(path)) {
-            return false;
-        }
-        gfx::g_Manager->m_TextureLibrary->loadMap(0, path);
-        state->m_Step = 4;
     }
-    return true;
+    // FAKE: main keeps the result as an integer (cbz w20); without this InstCombine folds the test into its
+    // constants and it becomes a bool (tbz w20, #0). See docs/FAKES.md.
+    FAKE_VALUE(missing);
+    return missing == 0;
 }
 
 // 0x710054d854
@@ -530,10 +551,8 @@ void StateEnterField::update() {
                 return;
             }
         }
-        if (sys::fiber::Fiber* exitFiber = g_ExitFiber) {
-            if (HasFiber(sys::fiber::g_Manager->m_Fibers, exitFiber)) {
-                return;
-            }
+        if (IsExitFiberAlive()) {
+            return;
         }
         if (!eft::g_Manager->m_Resources->m_Pending.empty()) {
             return;
@@ -1030,8 +1049,101 @@ void StateFieldMain::update() {
 // 0x710054fee8
 void StateFieldEncount::update() {
     switch (m_Step) {
-    case 0:
-        break;
+    case 0: {
+        m_Field->m_PlayerManager->encountStop(true, "mario");
+        m_Step = 10;
+
+        npc::Manager* npcMgr = m_Field->m_NpcManager;
+        s32 count = npc::GetBattleEntryNum(npcMgr);
+        s_BattleNpcCount = count < 64 ? count : 64;
+        for (s32 i = 0; i < s_BattleNpcCount; i++) {
+            npc::Npc* npc = static_cast<npc::Npc*>(npc::GetBattleEntry(npcMgr, i).get());
+            s_BattleNpcNames[i] = npc->m_BattleSetId.c_str();
+            s_BattleNpcData[i] = npc->m_Data;
+        }
+
+        npc::ChangeStateBattleEntries(npcMgr, npc::NPC_STATE_ENCOUNT);
+
+        f32 fadeIn = snd::data::GetDefineData("SND_FADE_BATTLE_IN")->value.f;
+        f32 fadeInSe = snd::data::GetDefineData("SND_FADE_BATTLE_IN_SE")->value.f;
+
+        if (s_BattleNpcCount != 0) {
+            npc::Npc* encountNpc = static_cast<npc::Npc*>(pouch::g_PouchData->encount.entry.handle.get());
+
+            s32 start = 0;
+            switch (npcMgr->m_BattleEncountType) {
+            case 0x20000:
+            case 0x80000:
+            case 0x100000:
+            case 0x200000:
+            case 0x400000:
+            case 0x800000:
+            case 0x1000000:
+            case 0x2000000:
+                start = 1;
+                break;
+            case 0x1000:
+            case 0x2000:
+            case 0x4000:
+            case 0x8000:
+            case 0x40000:
+            case 0x4000000:
+                start = 2;
+                break;
+            }
+
+            btl::g_BattleWork->m_ContinueFieldBGM = false;
+            btl::g_BattleWork->m_ContinueFieldEnv = false;
+
+            // FAKE: CompareNo works on the global pouch and never reads its object; main passes none.
+            const pouch::GswEvent* event;
+            if (static_cast<u32>(event->CompareNo(as::string("STG2_23").c_str())) < 2 &&
+                event->CompareNo(as::string("STG2_24").c_str()) == -1) {
+                btl::g_BattleWork->m_ContinueFieldBGM = true;
+                snd::Battle::EnterBattle(snd::data::GetDefineData("SND_FADE_BATTLE_IN")->value.f);
+                btl::g_BattleWork->m_ContinueFieldEnv = true;
+                snd::g_GogoS->SetVolumeForCrossFade(0, 0.0f, snd::data::GetDefineData("SND_FADE_NORMAL")->value.f);
+                snd::g_GogoS->SetVolumeForCrossFade(1, 1.0f, snd::data::GetDefineData("SND_FADE_NORMAL")->value.f);
+            } else {
+                u32 hash = snd::fnd::CalcCrc32("STG9_00", 0);
+                s32 stg9 = *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
+                                                                 pouch::s_GswEventTable.m_Count, hash, "STG9_00", 0))
+                                ->m_Data - 1;
+                if (event->get_no() == stg9) {
+                    btl::g_BattleWork->m_ContinueFieldBGM = true;
+                    snd::Battle::EnterBattle(snd::data::GetDefineData("SND_FADE_BATTLE_IN")->value.f);
+                } else {
+                    const char* bgm = encountNpc->m_BattleSetData.m_Bgm;
+                    if (bgm == nullptr || *bgm == '\0') {
+                        snd::bgm::Pause(fadeIn);
+                        snd::g_Battle->Play("BGM_ZAKO_BATTLE1", start);
+                        snd::Battle::EnterBattle(0.0f);
+                    } else {
+                        const snd::BattleData* data = snd::data::GetBattleData(bgm);
+                        if (data != nullptr && data->continueFieldBgm != 0) {
+                            btl::g_BattleWork->m_ContinueFieldBGM = true;
+                            snd::Battle::EnterBattle(snd::data::GetDefineData("SND_FADE_BATTLE_IN")->value.f);
+                            f32 volume = snd::data::GetDefineData("SND_VOLUME_BATTLE_LAS")->value.f;
+                            f32 fade = snd::data::GetDefineData("SND_FADE_BATTLE_IN_LAS")->value.f;
+                            snd::slot::SetVolumeExEx("BGM", volume, fade);
+                            btl::g_BattleWork->m_ContinueFieldEnv = true;
+                        } else {
+                            snd::bgm::Pause(fadeIn);
+                            snd::g_Battle->Play(encountNpc->m_BattleSetData.m_Bgm, start);
+                            snd::Battle::EnterBattle(0.0f);
+                        }
+                    }
+                }
+            }
+        }
+        snd::envbgm::Mute(fadeIn);
+        snd::env::Stop(fadeInSe, false);
+        snd::wind::Stop(fadeInSe);
+        snd::PauseFieldSE(fadeInSe);
+        s_SavedListenerPos =
+            snd::Manager::s_Instance->GetListenerHandle(-1).Get<snd::Listener>()->GetListenerPos();
+        return;
+    }
     case 10: {
         npc::Manager* npcMgr = m_Field->m_NpcManager;
         pouch::PouchData* pouchData = pouch::g_PouchData;
@@ -1044,127 +1156,7 @@ void StateFieldEncount::update() {
         m_Field->changeState(STATE_BATTLE);
         return;
     }
-    default:
-        return;
     }
-
-    m_Field->m_PlayerManager->encountStop(true, "mario");
-    m_Step = 10;
-
-    npc::Manager* npcMgr = m_Field->m_NpcManager;
-    s32 count = static_cast<s32>(npcMgr->m_BattleEntries.size());
-    s_BattleNpcCount = count < 64 ? count : 64;
-    for (s32 i = 0; i < s_BattleNpcCount; i++) {
-        npc::Npc* npc = util::GetRegistered(npcMgr->m_BattleEntries.at(i).get());
-        s_BattleNpcNames[i] = npc->m_BattleSetId.c_str();
-        s_BattleNpcData[i] = npc->m_Data;
-    }
-
-    if (!npcMgr->m_BattleEntries.empty()) {
-        for (std::vector<npc::NpcHandle>::iterator it = npcMgr->m_BattleEntries.begin() + 1;
-             it != npcMgr->m_BattleEntries.end(); ++it) {
-            it->get()->changeState(npc::NPC_STATE_ZOMBIE, false);
-        }
-    }
-
-    f32 fadeIn = snd::data::GetDefineData("SND_FADE_BATTLE_IN")->value.f;
-    f32 fadeInSe = snd::data::GetDefineData("SND_FADE_BATTLE_IN_SE")->value.f;
-
-    if (s_BattleNpcCount != 0) {
-        npc::Npc* encountNpc = static_cast<npc::Npc*>(pouch::g_PouchData->encount.entry.handle.get());
-
-        s32 start = 0;
-        switch (npcMgr->m_BattleEncountType) {
-        case 0x1000:
-        case 0x2000:
-        case 0x4000:
-        case 0x8000:
-        case 0x40000:
-        case 0x4000000:
-            start = 2;
-            break;
-        case 0x20000:
-        case 0x80000:
-        case 0x100000:
-        case 0x200000:
-        case 0x400000:
-        case 0x800000:
-        case 0x1000000:
-        case 0x2000000:
-            start = 1;
-            break;
-        default:
-            start = 0;
-            break;
-        }
-
-        btl::g_BattleWork->m_ContinueFieldBGM = false;
-        btl::g_BattleWork->m_ContinueFieldEnv = false;
-
-        // FAKE: CompareNo works on the global pouch and never reads its object; main passes none.
-        const pouch::GswEvent* event = nullptr;
-        bool isStg2Event = false;
-        if (static_cast<u32>(event->CompareNo(as::string("STG2_23").c_str())) < 2) {
-            isStg2Event = event->CompareNo(as::string("STG2_24").c_str()) == -1;
-        }
-
-        if (isStg2Event) {
-            btl::g_BattleWork->m_ContinueFieldBGM = true;
-            snd::Battle::EnterBattle(snd::data::GetDefineData("SND_FADE_BATTLE_IN")->value.f);
-            btl::g_BattleWork->m_ContinueFieldEnv = true;
-            static_cast<snd::GogoS*>(snd::Game::s_Instance)
-                ->SetVolumeForCrossFade(0, 0.0f, snd::data::GetDefineData("SND_FADE_NORMAL")->value.f);
-            static_cast<snd::GogoS*>(snd::Game::s_Instance)
-                ->SetVolumeForCrossFade(1, 1.0f, snd::data::GetDefineData("SND_FADE_NORMAL")->value.f);
-        } else {
-            u32 hash = snd::fnd::CalcCrc32("STG9_00", 0);
-            s32 stg9 = *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
-                                                             pouch::s_GswEventTable.m_Count, hash, "STG9_00", 0))
-                            ->m_Data;
-            if (event->get_no() == stg9 - 1) {
-                btl::g_BattleWork->m_ContinueFieldBGM = true;
-                snd::Battle::EnterBattle(snd::data::GetDefineData("SND_FADE_BATTLE_IN")->value.f);
-            } else {
-                const char* bgm = encountNpc->m_BattleSetData.m_Bgm;
-                if (bgm != nullptr && *bgm != '\0') {
-                    const snd::data::DataList<snd::BattleData>* list =
-                        static_cast<const snd::data::DataList<snd::BattleData>*>(
-                            snd::g_BattleElf.DynamicCast<snd::data::DataFile>()->FindFunction(
-                                "snd::data::s_battleDataList"));
-                    if (list != nullptr) {
-                        for (s32 i = 0; i < list->num; i++) {
-                            if (strcmp(list->data[i].name, bgm) == 0) {
-                                if (list->data[i].continueFieldBgm != 0) {
-                                    btl::g_BattleWork->m_ContinueFieldBGM = true;
-                                    snd::Battle::EnterBattle(snd::data::GetDefineData("SND_FADE_BATTLE_IN")->value.f);
-                                    f32 vol = snd::data::GetDefineData("SND_VOLUME_BATTLE_LAS")->value.f;
-                                    f32 fade = snd::data::GetDefineData("SND_FADE_BATTLE_IN_LAS")->value.f;
-                                    snd::slot::SetVolumeExEx("BGM", vol, fade);
-                                    btl::g_BattleWork->m_ContinueFieldEnv = true;
-                                    goto done_bgm;
-                                }
-                                break;
-                            }
-                        }
-                    }
-                    snd::bgm::Pause(fadeIn);
-                    snd::g_Battle->Play(encountNpc->m_BattleSetData.m_Bgm, start);
-                    snd::Battle::EnterBattle(0.0f);
-                    goto done_bgm;
-                }
-                snd::bgm::Pause(fadeIn);
-                snd::g_Battle->Play("BGM_ZAKO_BATTLE1", start);
-                snd::Battle::EnterBattle(0.0f);
-            }
-        }
-    }
-done_bgm:
-    snd::envbgm::Mute(fadeIn);
-    snd::env::Stop(fadeInSe, false);
-    snd::wind::Stop(fadeInSe);
-    snd::PauseFieldSE(fadeInSe);
-    s_SavedListenerPos =
-        snd::Manager::s_Instance->GetListenerHandle(-1).Get<snd::Listener>()->GetListenerPos();
 }
 
 // The field's music levels saved by snd::Battle::EnterBattle, restored over `fade`.
@@ -1468,13 +1460,15 @@ static inline void RunFieldFade(const char* name, s32 msec) {
 }
 
 // Who strikes first in the battle of `encount` (FieldBattleInfo::m_FirstAttack): by how it was touched, off (0)
-// with its flag 1.
+// with its flag 1. Each type returns on its own: cases that share a return give the result a shorter live
+// range than the type, and main allocates the result first.
 static inline s32 GetFirstAttack(const pouch::EncountEntry& encount) {
     if ((encount.flag & 1) != 0) {
         return 0;
     }
     switch (encount.type) {
     case 0x20000:
+        return 1;
     case 0x40000:
         return 1;
     case 0x80000:
@@ -1482,20 +1476,25 @@ static inline s32 GetFirstAttack(const pouch::EncountEntry& encount) {
     case 0x100000:
         return 3;
     case 0x1000:
+        return 4;
     case 0x200000:
         return 4;
     case 0x2000:
+        return 5;
     case 0x400000:
         return 5;
     case 0x4000:
+        return 6;
     case 0x800000:
         return 6;
     case 0x8000:
+        return 8;
     case 0x2000000:
         return 8;
     case 0x1000000:
         return 7;
     case 0x4000000:
+        return encount.attackMode;
     case 0x8000000:
         return encount.attackMode;
     default:
@@ -1513,6 +1512,20 @@ static inline bool IsQueueReady(const gfx::TextureLibrary* texLib) {
     bool mapReady = isQueueReady(texLib->m_MapEntries);
     bool disposReady = isQueueReady(texLib->m_DisposEntries);
     return mapReady & disposReady;
+}
+
+// The reverb of a battle stage of size `stageSet`.
+static inline const char* GetReverbName(s16 stageSet) {
+    switch (stageSet) {
+    case 0:
+        return "Rev_BTL_Small";
+    case 1:
+        return "Rev_BTL_Middle";
+    case 2:
+        return "Rev_BTL_Large";
+    default:
+        return "Rev_BTL_Max";
+    }
 }
 
 // 0x710055185c
@@ -1534,7 +1547,7 @@ void StateBattle::update() {
         const pouch::GswEvent* event;
         if (static_cast<u32>(event->CompareNo(as::string("STG2_23").c_str())) <= 1 &&
             event->CompareNo(as::string("STG2_24").c_str()) == -1) {
-            snd::se::Play("SE_BTL_CMN_mri_BattleStart", "", snd::Fade(0.0f), 0.0f, 1.0f);
+            snd::se::Play("", "SE_BTL_CMN_mri_BattleStart", snd::Fade(0.0f), 0.0f, 1.0f);
         } else {
             s32 stg9 = pouch::GetGswEventNo("STG9_00", -1);
             if (event->get_no() != stg9 && encountNpc->m_BattleSetData.m_Bgm != nullptr &&
@@ -1542,7 +1555,7 @@ void StateBattle::update() {
                 const snd::BattleData* btlData = snd::data::GetBattleData(encountNpc->m_BattleSetData.m_Bgm);
                 if (btlData != nullptr && btlData->continueFieldBgm != 0 &&
                     strcmp(encountNpc->m_BattleSetData.m_Group->m_Id, "las_05_01") != 0) {
-                    snd::se::Play("SE_BTL_CMN_las_BattleStart", "", snd::Fade(0.0f), 0.0f, 1.0f);
+                    snd::se::Play("", "SE_BTL_CMN_las_BattleStart", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
             }
         }
@@ -1580,8 +1593,9 @@ void StateBattle::update() {
             break;
         }
 
+        bool stop = pouch::g_PouchData->battleEntryFlag;
         *reinterpret_cast<f32*>(&m_Wait) = 0.0f;
-        s_BattleEncountStop = pouch::g_PouchData->battleEntryFlag;
+        s_BattleEncountStop = stop;
         m_Step = 1;
         break;
     }
@@ -1640,10 +1654,11 @@ void StateBattle::update() {
 
         npc::Npc* encountNpc = static_cast<npc::Npc*>(pouch::g_PouchData->encount.entry.handle.get());
         const btl::BgSetAttackData* bgSet = encountNpc->m_BattleSetData.m_BgSetAttack;
-        const char* stageName = s_BattleStageNames[pouchData->batStageSet];
         {
-            std::shared_ptr<gfx::LightProbeManager> probes = gfx::g_Manager->m_Renderer->m_Manager->m_LightProbes;
-            probes->m_LevelIds[probes->m_Depth] = stageName;
+            gfx::Manager* gfxManager = gfx::g_Manager;
+            const char* stageName = s_BattleStageNames[pouchData->batStageSet];
+            std::shared_ptr<gfx::LightProbeManager> probes = gfxManager->m_Renderer->m_Manager->m_LightProbes;
+            gfx::SetProbeLevelId(probes.get(), stageName);
         }
 
         // The battle stage's render settings and map objects: the ones of the stage set, or of its variant
@@ -1705,21 +1720,7 @@ void StateBattle::update() {
             }
         }
 
-        const char* reverbName;
-        switch (pouchData->batStageSet) {
-        case 0:
-            reverbName = "Rev_BTL_Small";
-            break;
-        case 1:
-            reverbName = "Rev_BTL_Middle";
-            break;
-        case 2:
-            reverbName = "Rev_BTL_Large";
-            break;
-        default:
-            reverbName = "Rev_BTL_Max";
-            break;
-        }
+        const char* reverbName = GetReverbName(pouchData->batStageSet);
         snd::Game::s_Instance->SetupEffect(reverbName);
         snd::effect::SetParam(0, snd::effect::PARAM_RETURN_GAIN, 1.0f, 0.0f);
         snd::Game::s_Instance->ChangeSurround("DEFAULT_BATTLE", "VIBRATION_BATTLE");
@@ -1745,7 +1746,7 @@ void StateBattle::update() {
         info->m_RuleParam = 0;
         info->m_RuleParam2 = 0;
         s32 following = pouch::g_PouchData->followingParty;
-        if (following >= 1) {
+        if (!(following < 1)) {
             std::string partyKind = btl::g_BattleWork->getPartyKind(following);
             if (!pouch::g_PouchData->party[following].away) {
                 info->m_PartyKind = partyKind;
@@ -1756,11 +1757,12 @@ void StateBattle::update() {
         info->m_ArenaMatch = encountNpc->m_BattleSetData.m_RuleType;
         info->m_RuleParam = encountNpc->m_BattleSetData.m_RuleParam0;
         info->m_RuleParam2 = encountNpc->m_BattleSetData.m_RuleParam1;
-        const char* stageReturn0 = *reinterpret_cast<const char* const*>(bgSet->pad_8 + 8);
-        if (stageReturn0 == nullptr || stageReturn0[0] == '\0') {
-            stageReturn0 = s_BattleStageNames[pouchData->batStageSet];
+        const char* stageModel = *reinterpret_cast<const char* const*>(bgSet->pad_8 + 8);
+        if (stageModel != nullptr && stageModel[0] != '\0') {
+            info->m_StageModelName = stageModel;
+        } else {
+            info->m_StageModelName = s_BattleStageNames[pouchData->batStageSet];
         }
-        info->m_StageModelName = stageReturn0;
         info->m_Unk4B8 = *reinterpret_cast<const char* const*>(bgSet->pad_8);
         btl::g_BattleWork->init(info);
         m_Step = 5;
@@ -1900,9 +1902,10 @@ void StateBattle::update() {
             RunFieldFade("black_in", 1000);
         }
         if (runMajinai) {
+            u8 count = --pouch::g_PouchData->majinaiCount;
             pouch::g_PouchData->majinaiLeft = -1;
             pouch::g_PouchData->majinaiUsed = 0;
-            if (--pouch::g_PouchData->majinaiCount == 0) {
+            if (count == 0) {
                 btl::g_BattleWork->m_BattleFlags |= 0x4000;
             }
             pouchData->encount.flags.battleFlag = true;

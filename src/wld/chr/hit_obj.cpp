@@ -70,89 +70,31 @@ __attribute__((noinline)) bool HitShape::Part::isHitMap(f32 scale, Part* part) {
     return false;
 }
 
+// Empties `list` over `buffer`. (Provisional name; main inlines it.)
+template <class T>
+static inline void ResetList(ContactList<T>* list, T* buffer, s32 capacity) {
+    list->data = buffer;
+    list->capacity = capacity;
+    list->count = 0;
+}
+
 // 0x71008fc8bc
-HitObj::HitObj() {
-    // The vectors (the positions, the pushes, the sizes, the contacts' and the contact records'
-    // points) and the kept boxes' / frame's matrices start through their own constructors.
-    isResolved = false;
-    rideMesh = 0;
-    pushCount = 0;
-    jumpParam = 9999.0f;
-    offsetY = 0.0f;
-    maxRadius = 0.0f;
-    minRadius = 0.0f;
-    groundRingRadius = 0.0f;
-    slopeTime = 0.0f;
-    slopeSet = false;
-    faceBuffer.m_Faces = faceStorage;
-    faceBuffer.m_Count = 0x300;
-    faces.m_Faces = nullptr;
-    faces.m_Count = 0;
-    faceCount = 0;
-    firstFaceFound = 0;
-    faceLeftOut = 0;
-    firstFaceLeftOut = 0;
-    moveResult = 0;
-    pad_122d0 = false;
-    groundContactOnly = false;
-    // The probes: a ring of four (updateProbes places them) at 0.1 of the radius, the head
-    // probes at 0.7.
-    probeRate = 0.1f;
-    probeRateWide = 0.7f;
-    contacts = probes;
-    contactCount = 4;
-    groundContact.part = 0;
-    groundContact.normal = math::Vec3(0.0f, 1.0f, 0.0f);
-    bumpInfo.m_Mesh = -2;
-    headInfo.m_Mesh = -2;
-    m_Rising = false;
-    m_Airborne = false;
-    headBlocked = false;
-    noStepPass = false;
-    onSlopeWall = false;
-    groundHistory = 0;
-    stayTime = 0.0f;
-    prevMoveResult = 0;
-    nearInfoList.data = nullptr;
-    nearInfoList.size = 0;
-    wallTouched = false;
-    // The contact lists over their buffers, the records of no mesh.
-    for (s32 i = 0; i < 8; i++) {
-        ceilingBuffer[i].info.m_Mesh = -2;
-    }
-    for (s32 i = 0; i < 16; i++) {
-        wallBuffer[i].info.m_Mesh = -2;
-    }
-    for (s32 i = 0; i < 8; i++) {
-        floorBuffer[i].info.m_Mesh = -2;
-    }
-    for (s32 i = 0; i < 8; i++) {
-        extraBuffer[i] = 0;
-    }
-    ceilings.data = ceilingBuffer;
-    ceilings.capacity = 8;
-    ceilings.count = 0;
-    walls.data = wallBuffer;
-    walls.capacity = 16;
-    walls.count = 0;
-    floors.data = floorBuffer;
-    floors.capacity = 8;
-    floors.count = 0;
-    extras.data = extraBuffer;
-    extras.capacity = 8;
-    extras.count = 0;
-    // The character collides with the map above, to the sides and below.
+HitObj::HitObj()
+    : maxRadius(0.0f), minRadius(0.0f), slopeTime(0.0f), slopeSet(false), faceBuffer(nullptr, 0), faces(nullptr, 0),
+      contacts(nullptr), contactCount(0), extraBuffer() {
+    // The vectors, the matrices, the lists and the records of no mesh start through their own
+    // constructors. The order of the statements decides the order of main's stores.
     checkUpper = true;
     checkSide = true;
+    isResolved = false;
+    rideMesh = 0;
+    prevPos = math::Vec3(0.0f, 0.0f, 0.0f);
+    pushCount = 0;
+    offsetY = 0.0f;
+    maxRadius = 0.0f;
+    groundRingRadius = 0.0f;
     checkLower = true;
-    ringChecked = false;
-    ringFound = false;
-    stuckInWalls = false;
-    wallKind15 = false;
-    wallWater = false;
-    stuckKind15 = false;
-    stuckWater = false;
-    stuck = false;
+    pad_122d0 = false;
     shrinkWhenStuck = false;
     extraExcludeTime = 0.0f;
     slitMode = false;
@@ -162,6 +104,51 @@ HitObj::HitObj() {
     koopa2D = false;
     noStepWalls = false;
     fallFromWalk = false;
+    jumpParam = 9999.0f;
+    faceCount = 0;
+    firstFaceFound = 0;
+    faceLeftOut = 0;
+    firstFaceLeftOut = 0;
+    moveResult = 0;
+    pad_12244 = false;
+    groundContactOnly = false;
+    // The probes: a ring of four (updateProbes places them) at 0.1 of the radius, the head
+    // probes at 0.7.
+    probeRate = 0.1f;
+    probeRateWide = 0.7f;
+    contacts = probes;
+    contactCount = 4;
+    groundContact.normal = math::Vec3(0.0f, 1.0f, 0.0f);
+    groundContact.hit = false;
+    m_Rising = false;
+    m_Airborne = false;
+    pad_12ce2 = false;
+    pad_12ce3 = false;
+    pad_12ce4 = false;
+    headBlocked = false;
+    noStepPass = false;
+    onSlopeWall = false;
+    groundHistory = 0;
+    stayTime = 0.0f;
+    prevMoveResult = 0;
+    ringChecked = false;
+    ringFound = false;
+    stuckInWalls = false;
+    wallKind15 = false;
+    wallWater = false;
+    stuckKind15 = false;
+    stuckWater = false;
+    stuck = false;
+    faceBuffer.m_Faces = faceStorage;
+    faceBuffer.m_Count = 0x300;
+    wallTouched = false;
+    bumpInfo.m_Mesh = -2;
+    headInfo.m_Mesh = -2;
+    // The contact lists over their buffers.
+    ResetList(&ceilings, ceilingBuffer, 8);
+    ResetList(&walls, wallBuffer, 16);
+    ResetList(&floors, floorBuffer, 8);
+    ResetList(&extras, extraBuffer, 8);
 }
 
 // Where the object goes for `next`: standing on a model mesh that is switched on and not of the kinds
@@ -388,6 +375,7 @@ static inline __attribute__((always_inline)) bool CheckMeshFaces(const CMeshWiiU
 }
 
 // 0x71008fda20
+// FAKE: weak (docs/FAKES.md): keeps the unread first argument, which main passes.
 __attribute__((weak)) bool HitObj::checkMeshPassThrough(const void* unused, HitObj* obj, const CCollisionSceneWiiU* scene, u64 exclude) {
     (void)unused;
     math::Vec3 target = obj->nextPos;
@@ -507,7 +495,7 @@ __attribute__((weak)) bool HitObj::checkMeshPassThrough(const void* unused, HitO
 }
 
 // 0x71008fe08c
-// FAKE: noinline (docs/FAKES.md): main calls it twice out of line from HitObj::walk.
+// FAKE: weak (docs/FAKES.md): main calls it twice out of line from HitObj::walk, which assumes nothing about it.
 __attribute__((weak)) bool CheckWallSegments(WallSegmentHit* out, HitObj* obj, const CCollisionSceneWiiU* scene,
                        const math::Vec3& start, const math::Vec3& end, u64 exclude) {
     HitFaceSelection walls;
@@ -595,13 +583,6 @@ static inline void MoveObject(HitObj* obj, const math::Vec3& p) {
 // that the walk never writes).
 struct MeshPassThrough {};
 
-template <class T>
-static inline void ResetList(ContactList<T>* list, T* buffer, s32 capacity) {
-    list->data = buffer;
-    list->capacity = capacity;
-    list->count = 0;
-}
-
 // The faces the object meets in a frame start empty: its lists over their buffers, and no ceiling met.
 static inline void ResetContacts(HitObj* obj) {
     obj->bumpInfo.m_Mesh = -2;
@@ -613,14 +594,6 @@ static inline void ResetContacts(HitObj* obj) {
     ResetList(&obj->extras, obj->extraBuffer, 8);
 }
 
-static inline void Project(math::Vec3* out, const math::Vec3& v, const math::Vec3& n) {
-    f32 length = n.LengthSquared();
-    if (length == 0.0f) {
-        *out = v;
-        return;
-    }
-    *out = n * (v.Dot(n) / length);
-}
 // 0x71008fb700
 void HitObj::walk(const CTreeWiiU* tree, const CCollisionSceneWiiU* scene, u64 exclude) {
     // The kinds each pass leaves out besides `exclude` (the character's getCollisionMask):
@@ -667,7 +640,7 @@ void HitObj::walk(const CTreeWiiU* tree, const CCollisionSceneWiiU* scene, u64 e
     u64 slopeAttribute = slopeWallAttribute;
     bool slopeWall = onSlopeWall;
     bool cornered = false;
-    if (slopeWall && static_cast<u8>(groundContact.part) != 0 && move.get_y() < 0.0f) {
+    if (slopeWall && groundContact.hit && move.get_y() < 0.0f) {
         math::Vec3 into;
         Project(&into, move, groundContact.normal);
         move = move - into;
@@ -675,7 +648,9 @@ void HitObj::walk(const CTreeWiiU* tree, const CCollisionSceneWiiU* scene, u64 e
     onSlopeWall = false;
     slopeWallAttribute = 0;
     // Three flags of the frame not traced yet, and headBlocked.
-    std::memset(pad_12ce2, 0, sizeof(pad_12ce2));
+    pad_12ce2 = false;
+    pad_12ce3 = false;
+    pad_12ce4 = false;
     headBlocked = false;
     if (m_Rising) {
         groundHistory = 0;
@@ -995,6 +970,15 @@ HitFaceHitList MakeHitList() {
     return list;
 }
 
+void HitFaceHitList::setBody(f32 sizeX, f32 sizeZ, f32 angle, bool ellipse) {
+    m_SizeX = sizeX;
+    m_SizeZ = sizeZ;
+    m_Angle = angle;
+    m_Ellipse = ellipse;
+}
+
+const HitFaceHit& HitFaceHitList::firstHit() const { return m_Hits[m_First]; }
+
 // The slope of a face in degrees, 0 for a flat floor (GetSlopeAngle of the passes, which main has
 // inlined here).
 static inline f32 FaceSlope(const CFaceHitQuery::Face& face) {
@@ -1034,9 +1018,7 @@ static inline void AddSweepHit(HitFaceHitList* list, const CFaceHitQuery::Face& 
 // `v` scaled to length 1, or `fallback` when it has no length.
 static inline math::Vec3 NormalizeOr(const math::Vec3& v, const math::Vec3& fallback) {
     math::Vec3 unit(v);
-    if (unit.LengthSquared() != 0.0f) {
-        unit.Normalize();
-    } else {
+    if (!unit.Normalize()) {
         unit = fallback;
     }
     return unit;
@@ -1090,15 +1072,16 @@ void HitFaceHitList::sweepSphere(f32 radius, const math::Vec3& center, bool grou
         }
         bool hit;
         {
+            // The way up is set after the face's addresses are taken.
             nn::util::Vector3fType up;
+            nn::util::Vector3fType sphereUp;
             if (height > 0.0f) {
-                up = math::Vec3(0.0f, 1.0f, 0.0f);
                 hit = HitCapsuleTriangle(radius, height, &result, &start, &face.m_Vertices[0], &face.m_Vertices[1],
-                                         &face.m_Vertices[2], &face.m_Normal, &up);
+                                         &face.m_Vertices[2], &face.m_Normal, &(up = math::Vec3(0.0f, 1.0f, 0.0f)));
             } else {
-                nn::util::Vector3fType sphereUp = math::Vec3(0.0f, 1.0f, 0.0f);
                 hit = HitSphereTriangle(radius, &result, &start, &face.m_Vertices[0], &face.m_Vertices[1],
-                                        &face.m_Vertices[2], &face.m_Normal, &sphereUp);
+                                        &face.m_Vertices[2], &face.m_Normal,
+                                        &(sphereUp = math::Vec3(0.0f, 1.0f, 0.0f)));
             }
         }
 

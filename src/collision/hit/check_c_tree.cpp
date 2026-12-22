@@ -234,7 +234,7 @@ void CheckCTree::_checkWaterSurface(wld::chr::Chr* chr, bool react) const {
     SegmentHit hit;
     if (chr->isCheckMapWaterSurface()) {
         u64 exclude = chr->getCollisionMask() & ~0x0020000080000000ULL;
-        HitSegmentMeshes(end, start, reinterpret_cast<CFaceHitQuery*>(&hit), m_MeshData->m_Tree.get(), m_MeshData->m_Scene.get(), false, exclude,
+        HitSegmentMeshes(&end, &start, reinterpret_cast<CFaceHitQuery*>(&hit), m_MeshData->m_Tree.get(), m_MeshData->m_Scene.get(), false, exclude,
                          0x0020000080000000ULL, nullptr, nullptr);
         u16 meshIndex = hit.m_Mesh;
         if (static_cast<s16>(meshIndex) >= -1) {
@@ -374,7 +374,7 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
         // FAKE: the search loop with its test at the bottom (docs/FAKES.md).
         goto test;
     body:
-        if (static_cast<u8>(hitObj->contacts[static_cast<s32>(i)].part) == 0) {
+        if (!hitObj->contacts[static_cast<s32>(i)].hit) {
             i++;
             goto test;
         }

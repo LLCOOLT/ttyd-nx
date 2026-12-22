@@ -43,6 +43,7 @@ public:
     // The quad the panes draw their characters with: one buffer in its own GPU memory, shared
     // by every pane (a function-local static of draw, destroyed by 0x71002767a0).
     struct QuadBuffer {
+        QuadBuffer();   // inlined into draw
         ~QuadBuffer();
 
         GpuMemory* m_Memory;        // 0x00
@@ -86,7 +87,7 @@ public:
     // Constants of the pane's shader, set by the constructor.
     f32 m_ShaderParams[0x20];        // 0x350
     // Per-character work the message window clears when a page starts.
-    u8 m_CharWork[0x180];  // 0x3d0
+    f32 m_CharWork[0x60];  // 0x3d0
     union {
         // The text style is smaller than full width (UIStyleData::widthRate below 100;
         // msg::SetTextStyle 0x71002a2f38 writes it, the constructor clears it).

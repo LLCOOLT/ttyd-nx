@@ -253,7 +253,7 @@ void UIMuki::draw() {
                 // Main reads the cursor before the sum (the right side of = is emitted first), so the read
                 // is shared with the hide below.
                 UILayer* cursor = m_Cursor;
-                cursor->m_Position = ac->m_MukiCursorPos + math::Vec3(0.0f, 0.0f, 5.0f);
+                cursor->m_Position = ac->m_MukiCursor.m_Pos + math::Vec3(0.0f, 0.0f, 5.0f);
                 m_Cursor->show();
                 m_Button->show();
                 if ((ac->m_MukiFlags & SAC_MUKI_FLAG_WEAK)) {

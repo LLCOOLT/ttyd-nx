@@ -1779,18 +1779,71 @@ s32 BaseNX::PrepareSound(SoundHandleNX* handle, StartInfo* info, Voice* voice) {
 
 namespace {
 
-// `value` within [lo, hi]; lo when it is not a number.
+// `value` within [lo, hi].
 inline f32 ClampParam(f32 value, f32 lo, f32 hi) {
+    f32 result = value;
     if (value < lo) {
-        return lo;
+        result = lo;
     } else if (value > hi) {
-        return hi;
+        result = hi;
     }
-    return value;
+    return result;
+}
+
+// A pan within [-2, 2]; 0 for one that is not a number.
+inline f32 ClampPan(f32 pan) {
+    if (pan != pan) {
+        pan = 0.0f;
+    } else {
+        pan = ClampParam(pan, -2.0f, 2.0f);
+    }
+    return pan;
+}
+
+// A volume within [0, 128]; 0 for one that is not a number.
+inline f32 ClampVolume(f32 volume) {
+    f32 result = 0.0f;
+    if (volume >= 0.0f) {
+        result = volume;
+        if (volume > 128.0f) {
+            result = 128.0f;
+        }
+    }
+    return result;
+}
+
+// Sends the voice to bus `bus` if its sub mix has that many: the aux buses (1-3) through the fx
+// sends, the rest directly.
+inline void SetBusSend(nn::atk::SoundHandle& handle, s32 busCount, s32 bus, f32 send) {
+    if (bus >= busCount) {
+        return;
+    }
+    if (bus <= 3) {
+        handle.SetFxSend(bus - 1, send);
+    } else {
+        handle.SetSend(bus, send);
+    }
 }
 
 // The toolkit's biquad filter type of each of the voice's types.
-const s32 s_BiquadFilterTypes[6] = {-1, 1, 2, 3, 4, 5};
+inline s32 GetBiquadFilterType(u32 type) {
+    switch (type) {
+    case 0:
+        return -1;
+    case 1:
+        return 1;
+    case 2:
+        return 2;
+    case 3:
+        return 3;
+    case 4:
+        return 4;
+    case 5:
+        return 5;
+    default:
+        return 0;
+    }
+}
 
 }  // namespace
 
@@ -1805,10 +1858,12 @@ void BaseNX::UpdateVoice(Voice* voice) {
     if (!handle.IsAttachedSound()) {
         return;
     }
-    nn::atk::SoundParamCalculationValues values;
-    handle.CalculateSoundParamCalculationValues(&values);
-    // TODO: voice.h calls 0x9a4 m_StopTime; here it takes the volume the toolkit computed.
-    voice->m_StopTime = values.volume * values.outputVolume;
+    {
+        nn::atk::SoundParamCalculationValues values;
+        handle.CalculateSoundParamCalculationValues(&values);
+        // TODO: voice.h calls 0x9a4 m_StopTime; here it takes the volume the toolkit computed.
+        voice->m_StopTime = values.volume * values.output.volume;
+    }
 
     // FAKE: the proxy slots 47, 48 and 56 by the names their order in proxy.h gives them.
     Manager* manager = m_Manager;
@@ -1820,59 +1875,56 @@ void BaseNX::UpdateVoice(Voice* voice) {
     } else {
         vol = manager->m_OutputVolumes[1] * voice->CalcOutputVolume1();
     }
-    vol = ClampParam(vol, 0.0f, 128.0f);
+    vol = ClampVolume(vol);
     if (secondOutput) {
-        bool multiply = g_Proxy->IsLimiterEnabled();
-        f32 vol2 = ClampParam(manager->m_OutputVolumes[2] * voice->CalcOutputVolume2(), 0.0f, 128.0f);
-        vol = multiply ? vol * vol2 : vol2;
+        s32 multiply = g_Proxy->IsLimiterEnabled();
+        f32 vol2 = manager->m_OutputVolumes[2] * voice->CalcOutputVolume2();
+        if (multiply) {
+            vol *= ClampVolume(vol2);
+        } else {
+            vol = ClampVolume(vol2);
+        }
     }
-    vol = ClampParam(vol * voice->CalcVolume(), 0.0f, 128.0f);
-    f32 pan = ClampParam(voice->CalcPan(), -2.0f, 2.0f);
-    f32 span = voice->CalcSpan();
-    span = span != span ? 0.0f : ClampParam(span, -2.0f, 2.0f);
+    vol = ClampVolume(vol * voice->CalcVolume());
+    f32 pan = ClampPan(voice->CalcPan());
+    f32 span = ClampPan(voice->CalcSpan());
 
     // The pitch as a frequency ratio, between the semitones of the table.
     f32 semitones = voice->CalcPitch() * 12.0f;
     s32 whole = static_cast<s32>(semitones);
-    if (whole < -83) {
+    if (whole < -84) {
         whole = -84;
     }
-    if (whole > 83) {
+    if (whole > 84) {
         whole = 84;
     }
     f32 frac = semitones - static_cast<f32>(static_cast<s32>(semitones));
-    f32 base;
-    f32 lo;
-    f32 hi;
-    if (!(frac > 0.0f)) {
-        hi = g_SemitoneRatios[whole + 84];
-        lo = g_SemitoneRatios[whole > -84 ? whole + 83 : 0];
-        base = hi;
+    s32 index = whole + 84;
+    f32 pitch;
+    if (frac > 0.0f) {
+        s32 next = whole > 83 ? 168 : whole + 85;
+        pitch = g_SemitoneRatios[index] + frac * (g_SemitoneRatios[next] - g_SemitoneRatios[index]);
     } else {
-        lo = g_SemitoneRatios[whole + 84];
-        hi = g_SemitoneRatios[whole < 84 ? whole + 85 : 168];
-        base = lo;
+        s32 previous = whole < -83 ? 0 : whole + 83;
+        pitch = g_SemitoneRatios[index] + frac * (g_SemitoneRatios[index] - g_SemitoneRatios[previous]);
     }
-    f32 pitch = base + frac * (hi - lo);
 
     u32 biquadType = voice->GetBiquadType();
     f32 lpf = ClampParam(voice->CalcLpf(), 0.0f, 1.0f);
     f32 biquad = ClampParam(voice->CalcBiquad(), 0.0f, 1.0f);
     // The sends: the main bus, the aux buses A-C (1-3) and the sub mix buses A-H (4-11).
-    Param* param = voice;
-    f32 sends[12];
-    sends[0] = ClampParam(voice->CalcOutputScale(), 0.0f, 1.0f);
-    sends[1] = ClampParam(voice->CalcSendAuxA(), 0.0f, 1.0f);
-    sends[2] = ClampParam(voice->CalcSendAuxB(), 0.0f, 1.0f);
-    sends[3] = ClampParam(voice->CalcSendAuxC(), 0.0f, 1.0f);
-    sends[4] = ClampParam(voice->CalcSubMixSendA(), 0.0f, 1.0f);
-    sends[5] = ClampParam(voice->CalcSubMixSendB(), 0.0f, 1.0f);
-    sends[6] = ClampParam(param->CalcSubMixSendC(), 0.0f, 1.0f);
-    sends[7] = ClampParam(param->CalcSubMixSendD(), 0.0f, 1.0f);
-    sends[8] = ClampParam(param->CalcSubMixSendE(), 0.0f, 1.0f);
-    sends[9] = ClampParam(param->CalcSubMixSendF(), 0.0f, 1.0f);
-    sends[10] = ClampParam(param->CalcSubMixSendG(), 0.0f, 1.0f);
-    sends[11] = ClampParam(param->CalcSubMixSendH(), 0.0f, 1.0f);
+    f32 mainSend = ClampParam(voice->CalcOutputScale(), 0.0f, 1.0f);
+    f32 auxA = ClampParam(voice->CalcSendAuxA(), 0.0f, 1.0f);
+    f32 auxB = ClampParam(voice->CalcSendAuxB(), 0.0f, 1.0f);
+    f32 auxC = ClampParam(voice->CalcSendAuxC(), 0.0f, 1.0f);
+    f32 subMixA = ClampParam(voice->CalcSubMixSendA(), 0.0f, 1.0f);
+    f32 subMixB = ClampParam(voice->CalcSubMixSendB(), 0.0f, 1.0f);
+    f32 subMixC = ClampParam(voice->CalcSubMixSendC(), 0.0f, 1.0f);
+    f32 subMixD = ClampParam(voice->CalcSubMixSendD(), 0.0f, 1.0f);
+    f32 subMixE = ClampParam(voice->CalcSubMixSendE(), 0.0f, 1.0f);
+    f32 subMixF = ClampParam(voice->CalcSubMixSendF(), 0.0f, 1.0f);
+    f32 subMixG = ClampParam(voice->CalcSubMixSendG(), 0.0f, 1.0f);
+    f32 subMixH = ClampParam(voice->CalcSubMixSendH(), 0.0f, 1.0f);
 
     // The buses and channels of the voice's sub mix.
     s32 busCount;
@@ -1902,35 +1954,30 @@ void BaseNX::UpdateVoice(Voice* voice) {
     if (sound->m_Biquad != biquad || sound->m_BiquadType != biquadType) {
         sound->m_Biquad = biquad;
         sound->m_BiquadType = biquadType;
-        if (!(biquad > 0.0f)) {
-            handle.SetBiquadFilter(-1, 0.0f);
+        if (biquad > 0.0f) {
+            handle.SetBiquadFilter(GetBiquadFilterType(biquadType), biquad);
         } else {
-            if (biquadType < 6) {
-                handle.SetBiquadFilter(s_BiquadFilterTypes[biquadType], biquad);
-            } else {
-                handle.SetBiquadFilter(0, biquad);
-            }
+            handle.SetBiquadFilter(-1, 0.0f);
         }
     }
 
     // A voice with its own channel volumes mixes them into the sub mix.
-    if (param->IsUseMixVolume() && g_Proxy->IsAuxBusEnabled()) {
+    if (voice->IsUseMixVolume() && g_Proxy->IsAuxBusEnabled()) {
         nn::atk::OutputBusMixVolume mix;
         mix.SetChannelCount(channelCount);
         for (s32 i = 0; i < 8; i++) {
-            mix.SetChannelVolume(i, param->GetMixVolume(i));
+            mix.SetChannelVolume(i, voice->GetMixVolume(i));
         }
         handle.SetOutputBusMixVolumeEnabled(0, 0, true);
-        handle.SetOutputBusMixVolume(0, 0, 0, mix);
-        handle.SetOutputBusMixVolume(0, 1, 0, mix);
+        handle.SetOutputBusMixVolume(0, 0, mix);
         return;
     }
     // A voice without a position plays from the centre speaker.
     if (voice->IsFixedPosition()) {
+        nn::atk::MixParameter center;
+        center.fC = 1.0f;
         handle.SetMixMode(1);
-        nn::atk::MixParameter center = {0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
-        handle.SetOutputMixParameter(0, 0, center);
-        handle.SetOutputMixParameter(0, 1, center);
+        handle.SetOutputMixParameter(0, center);
         return;
     }
     handle.SetMixMode(0);
@@ -1939,113 +1986,127 @@ void BaseNX::UpdateVoice(Voice* voice) {
     // fixed switch keeps that routing while off. Switches 0-2 are the aux buses, 3 and 4 the
     // first two sub mix buses.
     if ((voice->m_Switches[0].m_Fixed || voice->IsSwitch0()) && busCount > 3) {
-        bool on = m_Switches[0] || voice->IsSwitch0();
-        if (on) {
+        if (m_Switches[0] || voice->IsSwitch0()) {
             handle.SetMainSend(-1.0f);
+            handle.SetFxSend(1, auxB);
+            handle.SetFxSend(2, auxC);
+            SetBusSend(handle, busCount, 4, subMixA);
+            SetBusSend(handle, busCount, 5, subMixB);
         } else {
-            handle.SetMainSend(sends[0]);
-        }
-        handle.SetFxSend(1, sends[2]);
-        handle.SetFxSend(2, sends[3]);
-        if (busCount > 4) {
-            handle.SetSend(4, sends[4]);
-            if (busCount > 5) {
-                handle.SetSend(5, sends[5]);
-            }
+            handle.SetMainSend(mainSend);
+            handle.SetFxSend(1, auxB);
+            handle.SetFxSend(2, auxC);
+            SetBusSend(handle, busCount, 4, subMixA);
+            SetBusSend(handle, busCount, 5, subMixB);
         }
         handle.SetFxSend(0, 1.0f);
     } else if ((voice->m_Switches[1].m_Fixed || voice->IsSwitch1()) && busCount > 3) {
-        bool on = m_Switches[1] || voice->IsSwitch1();
-        if (on) {
+        if (m_Switches[1] || voice->IsSwitch1()) {
             handle.SetMainSend(-1.0f);
+            handle.SetFxSend(0, auxA);
+            handle.SetFxSend(2, auxC);
+            SetBusSend(handle, busCount, 4, 0.0f);
+            SetBusSend(handle, busCount, 5, 0.0f);
         } else {
-            handle.SetMainSend(sends[0]);
-        }
-        handle.SetFxSend(0, sends[1]);
-        handle.SetFxSend(2, sends[3]);
-        if (busCount > 4) {
-            if (on) {
-                handle.SetSend(4, 0.0f);
-            } else {
-                handle.SetSend(4, sends[4]);
-            }
-            if (busCount > 5) {
-                if (on) {
-                    handle.SetSend(5, 0.0f);
-                } else {
-                    handle.SetSend(5, sends[5]);
-                }
-            }
+            handle.SetMainSend(mainSend);
+            handle.SetFxSend(0, auxA);
+            handle.SetFxSend(2, auxC);
+            SetBusSend(handle, busCount, 4, subMixA);
+            SetBusSend(handle, busCount, 5, subMixB);
         }
         handle.SetFxSend(1, 1.0f);
     } else if ((voice->m_Switches[2].m_Fixed || voice->IsSwitch2()) && busCount > 3) {
-        bool on = voice->IsSwitch2();
-        if (on) {
+        if (voice->IsSwitch2()) {
             handle.SetMainSend(-1.0f);
+            handle.SetFxSend(0, auxA);
+            handle.SetFxSend(1, auxB);
+            SetBusSend(handle, busCount, 4, 0.0f);
+            SetBusSend(handle, busCount, 5, 0.0f);
         } else {
-            handle.SetMainSend(sends[0]);
-        }
-        handle.SetFxSend(0, sends[1]);
-        handle.SetFxSend(1, sends[2]);
-        if (busCount > 4) {
-            if (on) {
-                handle.SetSend(4, 0.0f);
-            } else {
-                handle.SetSend(4, sends[4]);
-            }
-            if (busCount > 5) {
-                if (on) {
-                    handle.SetSend(5, 0.0f);
-                } else {
-                    handle.SetSend(5, sends[5]);
-                }
-            }
+            handle.SetMainSend(mainSend);
+            handle.SetFxSend(0, auxA);
+            handle.SetFxSend(1, auxB);
+            SetBusSend(handle, busCount, 4, subMixA);
+            SetBusSend(handle, busCount, 5, subMixB);
         }
         handle.SetFxSend(2, 1.0f);
     } else if ((voice->m_Switches[3].m_Fixed || voice->IsSwitch3()) && busCount > 4) {
-        bool on = m_Switches[3] || voice->IsSwitch3();
-        if (on) {
+        if (m_Switches[3] || voice->IsSwitch3()) {
             handle.SetMainSend(-1.0f);
+            handle.SetFxSend(0, auxA);
+            handle.SetFxSend(1, auxB);
+            handle.SetFxSend(2, auxC);
+            SetBusSend(handle, busCount, 5, 0.0f);
         } else {
-            handle.SetMainSend(sends[0]);
-        }
-        handle.SetFxSend(0, sends[1]);
-        handle.SetFxSend(1, sends[2]);
-        handle.SetFxSend(2, sends[3]);
-        if (busCount > 5) {
-            if (on) {
-                handle.SetSend(5, 0.0f);
-            } else {
-                handle.SetSend(5, sends[5]);
-            }
+            handle.SetMainSend(mainSend);
+            handle.SetFxSend(0, auxA);
+            handle.SetFxSend(1, auxB);
+            handle.SetFxSend(2, auxC);
+            SetBusSend(handle, busCount, 5, subMixB);
         }
         handle.SetSend(4, 1.0f);
     } else if ((voice->m_Switches[4].m_Fixed || voice->IsSwitch4()) && busCount > 5) {
-        bool on = m_Switches[4] || voice->IsSwitch4();
-        if (on) {
+        if (m_Switches[4] || voice->IsSwitch4()) {
             handle.SetMainSend(-1.0f);
-        } else {
-            handle.SetMainSend(sends[0]);
-        }
-        handle.SetFxSend(0, sends[1]);
-        handle.SetFxSend(1, sends[2]);
-        handle.SetFxSend(2, sends[3]);
-        if (on) {
+            handle.SetFxSend(0, auxA);
+            handle.SetFxSend(1, auxB);
+            handle.SetFxSend(2, auxC);
             handle.SetSend(4, 0.0f);
         } else {
-            handle.SetSend(4, sends[4]);
+            handle.SetMainSend(mainSend);
+            handle.SetFxSend(0, auxA);
+            handle.SetFxSend(1, auxB);
+            handle.SetFxSend(2, auxC);
+            handle.SetSend(4, subMixA);
         }
         handle.SetSend(5, 1.0f);
     } else {
         // Every bus the sub mix has: the aux buses through the fx sends, the rest directly.
-        handle.SetMainSend(sends[0]);
-        for (s32 bus = 1; bus < busCount && bus < 12; bus++) {
-            if (bus <= 3) {
-                handle.SetFxSend(bus - 1, sends[bus]);
-            } else {
-                handle.SetSend(bus, sends[bus]);
-            }
+        handle.SetMainSend(mainSend);
+        if (busCount <= 1) {
+            return;
         }
+        handle.SetFxSend(0, auxA);
+        if (busCount <= 2) {
+            return;
+        }
+        handle.SetFxSend(1, auxB);
+        if (busCount <= 3) {
+            return;
+        }
+        handle.SetFxSend(2, auxC);
+        if (busCount <= 4) {
+            return;
+        }
+        handle.SetSend(4, subMixA);
+        if (busCount <= 5) {
+            return;
+        }
+        handle.SetSend(5, subMixB);
+        if (busCount <= 6) {
+            return;
+        }
+        handle.SetSend(6, subMixC);
+        if (busCount <= 7) {
+            return;
+        }
+        handle.SetSend(7, subMixD);
+        if (busCount <= 8) {
+            return;
+        }
+        handle.SetSend(8, subMixE);
+        if (busCount <= 9) {
+            return;
+        }
+        handle.SetSend(9, subMixF);
+        if (busCount <= 10) {
+            return;
+        }
+        handle.SetSend(10, subMixG);
+        if (busCount <= 11) {
+            return;
+        }
+        handle.SetSend(11, subMixH);
     }
 }
 

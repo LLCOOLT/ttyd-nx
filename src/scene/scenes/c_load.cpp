@@ -212,12 +212,12 @@ __attribute__((always_inline)) inline void OpenSelector(C_Load& self, const char
     }
     self.m_Selector->m_CancelSE.assign("SE_SYS_Title_SaveMenu_Cancel");
     ui::hud::Selector* opened = self.m_Selector;
-    opened->pad_6f0 = true;
-    opened->pad_6f1 = true;
+    opened->m_CellsActive = true;
+    opened->m_StateActive = true;
     opened->m_Decided = true;
-    opened->pad_6f4 = false;
+    opened->m_Answered = false;
     opened->m_DecideWait = 2;
-    opened->pad_730 = 0;
+    opened->m_AnswerWait = 0;
     opened->m_SkipOpenAnim = false;
 }
 
@@ -754,9 +754,10 @@ void C_Load::updateSelect() {
         msg::MessageParam param = {};
         param.flag = true;
         param.values[0] = m_Cursor + 1;
+        msg::Message* message = m_Message.get();
         param.label = "SaveSlot_Wdw_Decide_Delete2";
         param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
-        m_Message->addText(param);
+        message->addText(param);
         return;
     }
     case MODE_DELETE_DONE: {

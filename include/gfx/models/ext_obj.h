@@ -28,6 +28,10 @@ class ExtObj : public DefaultObj {
 public:
     // A set of instances of the model (0x90 bytes).
     struct InstanceSet {
+        InstanceSet() = default;
+        InstanceSet(InstanceSet&&) = default;
+        ~InstanceSet();
+
         std::unique_ptr<ModelAnimSet> m_AnimSet;          // 0x00: the set's animation (nannpc::SetupWithCount plays it)
         std::unique_ptr<UniformBuffer> m_Matrices;        // 0x08: one 0x40-byte matrix per instance
         std::unique_ptr<UniformBuffer> m_SkeletonBlock;   // 0x10
@@ -47,12 +51,18 @@ public:
         u8 pad_54[0x60 - 0x54];
         nn::g3d::Sphere m_Bounds;        // 0x60: around one instance, in the instance's space
         bool m_PlayAnime;                // 0x80: nannpc::SetEntryAnimePlay
-        u8 pad_81[0x90 - 0x81];
     };
 
     // One instance drawn this frame (0x50 bytes; wld::base::extMain fills them).
     struct Instance {
-        nn::util::MatrixRowMajor4x3f m_Mtx;  // 0x00
+        // A matrix with the empty constructor the SDK's class has (ours only on MatrixRowMajor4x4f): with it,
+        // `new Instance[n]()` clears the instances one by one, as in main.
+        struct Matrix : nn::util::MatrixRowMajor4x3f {
+            Matrix() {}
+            using nn::util::MatrixRowMajor4x3f::operator=;
+        };
+
+        Matrix m_Mtx;                        // 0x00
         s32 m_Set;                           // 0x40: the InstanceSet
         bool m_Visible;     // 0x44
         u8 pad_45[0x48 - 0x45];
@@ -73,7 +83,8 @@ public:
         bool m_IsLot = false;      // 0x30: a "_Lot" or paper model
     };
 
-    // 0x710093df7c (not decompiled yet; the argument before the scene is the scene's + 0x50).
+    // Makes the crowd's instance sets and its "ext" shaders (0x710093df7c); `sceneData` is the graphics
+    // manager (the scene's m_Manager), and `arg` starts with DefaultObj's description.
     ExtObj(void* sceneData, SceneObj* scene, const InitArg& arg);
     ~ExtObj() override;  // 0x7100940260
 

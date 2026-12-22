@@ -14,12 +14,10 @@
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/party/party.h"
 #include "wld/btl/unit/unit_fix_data.h"
+#include "wld/btl/work.h"
 
 namespace wld {
 namespace btl {
-
-// Out of line at compile time so ThinLTO keeps the 0..63 range test before dereferencing `unit`.
-unit::BTLUNIT* BattleGetUnitPtr(BattleWork* work, s32 id);
 
 // FAKE (docs/FAKES.md): not asm. An assume on the fetched unit gives its pointer a use that is no
 // load, so SimplifyCFG keeps the null result of BattleGetUnitPtr's range test after the link-time

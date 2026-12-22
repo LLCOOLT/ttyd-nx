@@ -98,7 +98,8 @@ public:
     bool m_AnimeStarted;      // 0x93
     bool m_SilentStarted;     // 0x94
     u8 pad_95[0xb0 - 0x95];
-    u8 reserved_b0[0xd0 - 0xb0] = {};
+    math::Vec3 reserved_b0;
+    math::Vec3 reserved_c0;
     s32 m_HitStep;            // 0xd0
     f32 m_SwingTime;          // 0xd4: positive while the hammer swings (hit::IsHammerSwingAny)
     u8 pad_d8[0xe0 - 0xd8];

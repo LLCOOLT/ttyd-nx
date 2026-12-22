@@ -113,21 +113,20 @@ Mtx43 Mtx43::MakeRotation(const Quat& value) {
     float32x2_t yxx0_lo = VectorSwizzle2(xyz, SwizzleYX);
     float32x4_t yxx0 = vcombine_f32(yxx0_lo, yxx0_hi);
     float32x4_t zzy0 = VectorSwizzle(xyz, SwizzleZZ, detail::SwizzleYW);
-    float32x4_t yzx0 = VectorSwizzle(xyz, detail::SwizzleYZ, detail::SwizzleXW);
-    float32x4_t zxy0 = VectorSwizzle(xyz, detail::SwizzleZX, detail::SwizzleYW);
-
     float32x4_t sq1 = vmulq_f32(yxx0, yxx0);
     float32x4_t sq2 = vmulq_f32(zzy0, zzy0);
-    float32x4_t cross = vmulq_f32(yzx0, xyz);
-    float32x4_t wcross = vmulq_laneq_f32(zxy0, q, 3);
-
     sq1 = vaddq_f32(sq1, sq1);
     sq2 = vaddq_f32(sq2, sq2);
-    cross = vaddq_f32(cross, cross);
-    wcross = vaddq_f32(wcross, wcross);
-
     const float32x4_t one = {1.0f, 1.0f, 1.0f, 0.0f};
     float32x4_t diag = vsubq_f32(one, vaddq_f32(sq2, sq1));
+
+    float32x4_t yzx0 = VectorSwizzle(xyz, detail::SwizzleYZ, detail::SwizzleXW);
+    float32x4_t cross = vmulq_f32(yzx0, xyz);
+    cross = vaddq_f32(cross, cross);
+    float32x4_t zxy0 = VectorSwizzle(xyz, detail::SwizzleZX, detail::SwizzleYW);
+    float32x4_t wcross = vmulq_laneq_f32(zxy0, q, 3);
+    wcross = vaddq_f32(wcross, wcross);
+
     float32x4_t add = vaddq_f32(cross, wcross);
     float32x4_t sub = vsubq_f32(cross, wcross);
 

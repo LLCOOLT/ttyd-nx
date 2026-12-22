@@ -2144,59 +2144,97 @@ void BattleWork::onExitField() {
 
 
 // The loops index the tables: with the member address computed each time, the 21 weapons stay a loop.
+// The entries of the command work are cleared by functions of their own: each is simplified before it is inlined,
+// so its last members are one memset inside the entry, as in main.
+static inline void ClearRing(CommandRingItem& p) {
+    p.m_Kind = 0;
+    p.m_Enable = false;
+    p.m_Layout[0] = '\0';
+    p.m_Icon = nullptr;
+    p.m_Disable = 0;
+}
+
+static inline void ClearWeapon(CommandWeapon& p) {
+    p.m_Weapon = nullptr;
+    p.m_Enable = false;
+    p.m_Name[0] = '\0';
+    p.m_Icon = nullptr;
+    p.m_ItemIndex = 0;
+    p.m_ItemId[0] = '\0';
+    p.m_Disable = 0;
+}
+
+static inline void ClearOperation(CommandOperation& p) {
+    p.m_Kind = 0;
+    p.m_Enable = false;
+    p.m_Disable = 0;
+    p.m_Name[0] = '\0';
+    p.m_Icon = nullptr;
+    p.m_Help = nullptr;
+    p.m_Cost = 0;
+}
+
+static inline void ClearChangeParty(CommandParty& p) {
+    p.m_Kind.assign("UNITKIND_NULL");
+    p.m_Enable = false;
+    p.m_Name = nullptr;
+    p.m_Icon = nullptr;
+    p.m_Help = nullptr;
+    p.m_Cost = 0;
+    p.m_Count = 0;
+}
+
+static inline void ClearMultiItem(CommandMultiItem& p) {
+    p.m_Enable = false;
+    p.m_Name[0] = '\0';
+    p.m_Help = nullptr;
+    p.m_Icon = nullptr;
+    p.m_Kind = 0;
+    p.m_Cost = 0;
+    p.m_Disable = 0;
+}
+
+static inline void ClearMonosiri(CommandMonosiri& p) {
+    p.m_Enable = false;
+    p.m_Disable = 0;
+    p.m_Name[0] = '\0';
+    p.m_Id = 0;
+    p.m_Help = nullptr;
+    p.m_Icon = nullptr;
+}
+
+static inline void ClearLvupObject(CommandWork::LvupObject& p) {
+    p.m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
+    p.m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+    p.m_Work20 = 0;
+    p.m_Work28 = 0;
+    p.m_Work30 = 0;
+    p.m_ParamDisp = 0;
+    p.m_Work3C = 0;
+    p.m_Work40 = 0;
+    p.m_Work44 = false;
+}
+
 inline void CommandWork::reset() {
     m_State = 0;
     m_Flags = 0;
     for (s32 i = 0; i < 6; i++) {
-        m_Ring[i].m_Kind = 0;
-        m_Ring[i].m_Enable = false;
-        m_Ring[i].m_Layout[0] = '\0';
-        m_Ring[i].m_Icon = nullptr;
-        m_Ring[i].m_Disable = 0;
+        ClearRing(m_Ring[i]);
     }
     for (s32 i = 0; i < 21; i++) {
-        m_Weapons[i].m_Weapon = nullptr;
-        m_Weapons[i].m_Enable = false;
-        m_Weapons[i].m_Name[0] = '\0';
-        m_Weapons[i].m_Icon = nullptr;
-        m_Weapons[i].m_ItemIndex = 0;
-        m_Weapons[i].m_ItemId[0] = '\0';
-        m_Weapons[i].m_Disable = 0;
+        ClearWeapon(m_Weapons[i]);
     }
     for (s32 i = 0; i < 7; i++) {
-        m_Operations[i].m_Kind = 0;
-        m_Operations[i].m_Enable = false;
-        m_Operations[i].m_Disable = 0;
-        m_Operations[i].m_Name[0] = '\0';
-        m_Operations[i].m_Icon = nullptr;
-        m_Operations[i].m_Help = nullptr;
-        m_Operations[i].m_Cost = 0;
+        ClearOperation(m_Operations[i]);
     }
     for (s32 i = 0; i < 8; i++) {
-        m_ChangeParty[i].m_Kind.assign("UNITKIND_NULL");
-        m_ChangeParty[i].m_Enable = false;
-        m_ChangeParty[i].m_Name = nullptr;
-        m_ChangeParty[i].m_Icon = nullptr;
-        m_ChangeParty[i].m_Help = nullptr;
-        m_ChangeParty[i].m_Cost = 0;
-        m_ChangeParty[i].m_Count = 0;
+        ClearChangeParty(m_ChangeParty[i]);
     }
     for (s32 i = 0; i < 3; i++) {
-        m_MultiItems[i].m_Enable = false;
-        m_MultiItems[i].m_Name[0] = '\0';
-        m_MultiItems[i].m_Help = nullptr;
-        m_MultiItems[i].m_Icon = nullptr;
-        m_MultiItems[i].m_Kind = 0;
-        m_MultiItems[i].m_Cost = 0;
-        m_MultiItems[i].m_Disable = 0;
+        ClearMultiItem(m_MultiItems[i]);
     }
     for (s32 i = 0; i < 20; i++) {
-        m_MonosiriList[i].m_Enable = false;
-        m_MonosiriList[i].m_Disable = 0;
-        m_MonosiriList[i].m_Name[0] = '\0';
-        m_MonosiriList[i].m_Id = 0;
-        m_MonosiriList[i].m_Help = nullptr;
-        m_MonosiriList[i].m_Icon = nullptr;
+        ClearMonosiri(m_MonosiriList[i]);
     }
     std::memset(m_Cursors, 0, sizeof(m_Cursors));
     m_ActKind = 0;
@@ -2230,15 +2268,7 @@ inline void CommandWork::reset() {
     m_LvupDispFlags = 0;
     m_LvupEventContext.reset();
     for (s32 i = 0; i < 3; i++) {
-        m_LvupObjects[i].m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
-        m_LvupObjects[i].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-        m_LvupObjects[i].m_Work20 = 0;
-        m_LvupObjects[i].m_Work28 = 0;
-        m_LvupObjects[i].m_Work30 = 0;
-        m_LvupObjects[i].m_ParamDisp = 0;
-        m_LvupObjects[i].m_Work3C = 0;
-        m_LvupObjects[i].m_Work40 = 0;
-        m_LvupObjects[i].m_Work44 = false;
+        ClearLvupObject(m_LvupObjects[i]);
     }
     m_WinRankWork = 0;
     m_WinRankEventContext.reset();
@@ -2298,16 +2328,12 @@ static inline void ResetStageWork(StageWork* work) {
     for (s32 i = 0; i < STAGE_EVENT_MAX; i++) {
         work->m_Events[i].reset();
     }
+    data::ClearWeaponFields(&work->m_WeaponData[0]);
+    data::ClearWeaponFields(&work->m_WeaponData[1]);
     work->m_AttackData = nullptr;
     work->m_FallData = nullptr;
     work->m_Weapons[0] = nullptr;
     work->m_Weapons[1] = nullptr;
-    data::ClearWeaponFields(&work->m_WeaponData[0]);
-    work->m_WeaponData[0].m_StageEffectRates[0] = 0;
-    work->m_WeaponData[0].m_StageEffectRates[7] = 0;
-    data::ClearWeaponFields(&work->m_WeaponData[1]);
-    work->m_WeaponData[1].m_StageEffectRates[0] = 0;
-    work->m_WeaponData[1].m_StageEffectRates[7] = 0;
     work->m_NozzleDir[0] = 0;
     work->m_NozzleDir[1] = 0;
     work->m_NozzleTurn[0] = 0;
@@ -2332,6 +2358,19 @@ static inline void ResetStageWork(StageWork* work) {
     work->m_NozzleWaitsEnemy = false;
     work->m_SpeakerEvent.reset();
 }
+// FAKE: in seq_phase.cpp, so that they are calls until the link (docs/FAKES.md).
+__attribute__((visibility("hidden"))) void ClearACResult(ACWork* ac);
+__attribute__((visibility("hidden"))) void ClearACTargets(ACWork* ac);
+
+// The camera's first mode, by who strikes first.
+static inline void SetInitMode(BattleCamera* cam, s64 firstAttack) {
+    static const s32 s_InitModes[10] = {17, 18, 18, 18, 18, 18, 18, 18, 18, 19};
+    if (static_cast<u32>(firstAttack) > 9) {
+        return;
+    }
+    cam->m_Mode = s_InitModes[firstAttack];
+}
+
 // 0x7100446024
 void BattleWork::init(FieldBattleInfo* info) {
     m_Active = false;
@@ -2381,7 +2420,7 @@ void BattleWork::init(FieldBattleInfo* info) {
     for (s32 i = 0; i < 4; i++) {
         m_ReserveItems[i].assign("ITEM_NULL");
     }
-    m_FirstActSe.clear();
+    m_FirstActSe.Invalidate();
     m_SacFrankliACResult = 0;
     m_LectureFlags = 0;
     std::memset(pad_2550, 0, sizeof(pad_2550));
@@ -2409,7 +2448,13 @@ void BattleWork::init(FieldBattleInfo* info) {
 
     m_UIManager->entry();
 
-    m_Command = new CommandWork();
+    CommandWork* command = static_cast<CommandWork*>(::operator new(sizeof(CommandWork)));
+    // FAKE: taken before the memset, as main has the address there (docs/FAKES.md).
+    as::Context** event = &command->m_Event.m_Ptr;
+    std::memset(command, 0, sizeof(CommandWork));
+    *event = nullptr;
+    new (command) CommandWork();
+    m_Command = command;
     m_Command->reset();
 
     StageData* stageData = static_cast<StageData*>(::operator new(sizeof(StageData)));
@@ -2419,21 +2464,15 @@ void BattleWork::init(FieldBattleInfo* info) {
     stageData->m_Size = fld::item::SetupZeroPos();
     stageData->m_AudienceArea = fld::item::SetupZeroPos();
 
-    StageWork* stageWork = static_cast<StageWork*>(::operator new(sizeof(StageWork)));
-    std::memset(stageWork, 0, sizeof(StageWork));
-    new (stageWork) StageWork();
+    StageWork* stageWork = new StageWork();
     m_StageWork = stageWork;
     ResetStageWork(m_StageWork);
 
-    AudienceWork* audience = static_cast<AudienceWork*>(::operator new(sizeof(AudienceWork)));
-    std::memset(audience, 0, sizeof(AudienceWork));
-    new (audience) AudienceWork();
+    AudienceWork* audience = new AudienceWork();
     m_Audience = audience;
     m_Audience->clear();
 
-    ACWork* ac = static_cast<ACWork*>(::operator new(sizeof(ACWork)));
-    std::memset(ac, 0, sizeof(ACWork));
-    new (ac) ACWork();
+    ACWork* ac = new ACWork();
     m_AC = ac;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x44) = 0;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8a0) = 0;
@@ -2447,26 +2486,29 @@ void BattleWork::init(FieldBattleInfo* info) {
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x28) = 0;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x30) = 0;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x38) = 0;
-    std::memset(reinterpret_cast<u8*>(ac) + 0x50, 0, 0x848);
+    ClearACResult(ac);
     *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(ac) + 0x8c0) = fld::item::SetupZeroPos();
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8d0) = 0;
     *reinterpret_cast<u32*>(reinterpret_cast<u8*>(ac) + 0x8d8) = 0;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8e0) = 0;
-    std::memset(ac->m_TargetPositions, 0, sizeof(ac->m_TargetPositions));
+    ClearACTargets(ac);
     ac->m_AcrobatActive = false;
     *reinterpret_cast<u32*>(reinterpret_cast<u8*>(ac) + 0x4c) = 0;
     *reinterpret_cast<u32*>(reinterpret_cast<u8*>(ac) + 0xaf4) = 0;
+    std::memset(reinterpret_cast<u8*>(ac) + 0x4a7c, 0, 0x10);
     *reinterpret_cast<u16*>(reinterpret_cast<u8*>(ac) + 0xaf8) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a7c) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a84) = 0;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a40) = 0;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a48) = 0;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a50) = 0;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a58) = 0;
     ac->m_Effects[0].reset();
     ac->m_Effects[1].reset();
+    ac->m_MarioGuardTime = 0.0f;
+    ac->m_MarioCounterTime = 0.0f;
+    ac->m_MarioGuardMashTime = 0.0f;
+    ac->m_MarioCounterMashTime = 0.0f;
 
-    m_FirstActSe.clear();
+    m_FirstActSe.Invalidate();
     m_LectureUnitId = -1;
     m_FieldBattleInfo = info;
     std::memset(g_BtlPads, 0, sizeof(g_BtlPads));
@@ -2514,11 +2556,7 @@ void BattleWork::init(FieldBattleInfo* info) {
     new (cam) BattleCamera();
     cam->m_Flags = 0;
     ui::g_DispScale = 0.1f;
-    static const s32 s_InitModes[10] = {17, 18, 18, 18, 18, 18, 18, 18, 18, 19};
-    s64 firstAttack = g_BattleWork->m_FieldBattleInfo->m_FirstAttack;
-    if (static_cast<u32>(firstAttack) < 10) {
-        cam->m_Mode = s_InitModes[firstAttack];
-    }
+    SetInitMode(cam, g_BattleWork->m_FieldBattleInfo->m_FirstAttack);
     cam->m_ModeStep = 0;
     cam->m_PriLimit = 0;
     cam->m_Zoom = 0.0f;
@@ -2642,8 +2680,6 @@ __attribute__((noinline)) void AudienceWork::clear() {
     // call keeps the stage rates and the attack fields out of the weapon's zero runs (main
     // stores them after the weapon's two memsets).
     data::ClearWeaponFields(&m_PresentWeapon);
-    m_PresentWeapon.m_StageEffectRates[0] = 0;
-    m_PresentWeapon.m_StageEffectRates[7] = 0;
     m_AttackAudienceNo = 0;
     m_AttackAudienceX = 0.0f;
     m_AttackAudienceY = 0.0f;

@@ -204,21 +204,10 @@ static inline bool CheckHintFlagsAny(std::string str) {
     return result;
 }
 
-// Runs the function `decl` of the hint script, when the script has it, as the thread
-// "party_hint_script_check"; `result` gets what it returns.
-void CheckHintScript(const std::string& decl, bool* result) {
-    if (as::g_Manager->findFunction(s_HintScript.getAs<res::ResScript>()->getScript().get(), decl.c_str(), nullptr,
-                                    false) == nullptr) {
-        return;
-    }
-    as::ContextHandle context = as::g_Manager->createNamedContext(
-        "party_hint_script_check", as::ScriptHandle(s_HintScript.getAs<res::ResScript>()->getScript()),
-        decl.c_str(), 0, 0x10, 2);
-    if (context.get() == nullptr) {
-        return;
-    }
-    as::g_Manager->executeContext(context, result);
-}
+// The steps of a hint's script condition (src/wld/fld/party/state/command_hint.cpp).
+as::Script* FindHintScript(const as::ScriptHandle& handle);
+as::ScriptHandle GetHintScript(const as::ScriptHandle& handle);
+void RunHintContext(const as::ContextHandle& context, bool* result);
 
 // The label of the hint that fits best now, or "" (0x7100aa3970). Hints of the current event
 // range whose needed partner has joined count when their place and partner fit; the highest
@@ -324,7 +313,13 @@ std::string SelectHint() {
             case HINT_COND_SCRIPT: {
                 std::string decl;
                 decl = "as_u8 " + std::string(data->cond) + "(void)";
-                CheckHintScript(decl, &ok);
+                if (as::g_Manager->findFunction(FindHintScript(s_HintScript.getAs<res::ResScript>()->m_Script), decl.c_str(),
+                                                nullptr, false) != nullptr) {
+                    as::ContextHandle context = as::g_Manager->createNamedContext(
+                        "party_hint_script_check", GetHintScript(s_HintScript.getAs<res::ResScript>()->m_Script),
+                        decl.c_str(), 0, 0x10, 2);
+                    RunHintContext(context, &ok);
+                }
                 break;
             }
             case HINT_COND_ALL:

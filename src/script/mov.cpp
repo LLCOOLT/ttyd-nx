@@ -68,7 +68,7 @@ static void RemoveRenderingTarget(wld::chr::ChrHandle handle, const as::string& 
 static void Prepare(const as::string& webm, bool chromakeyMask) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
     mov::PlayParam param;
-    param.m_Flag5 = true;
+    param.m_Held = true;
     param.m_ChromakeyMask = chromakeyMask;
     mov::g_Manager->prepare(path.c_str(), param);
     as::Context::current()->done();
@@ -78,7 +78,7 @@ static void Prepare(const as::string& webm, bool chromakeyMask) {
 static void PrepareBackground(const as::string& webm) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
     mov::PlayParam param;
-    param.m_Flag5 = true;
+    param.m_Held = true;
     param.m_HasTarget = true;
     param.m_Background = true;
     mov::g_Manager->prepare(path.c_str(), param);
@@ -92,7 +92,7 @@ static void Start(const as::string& webm) {
     const char* name = path.c_str();
     for (std::unique_ptr<mov::Movie>& movie : manager->m_Movies) {
         if (movie->m_Path.compare(name) == 0) {
-            movie->m_Held = false;
+            movie->m_Param.m_Held = false;
         }
     }
     as::Context::current()->done();
@@ -112,8 +112,8 @@ static void StartAndPause(const as::string& webm) {
     for (std::unique_ptr<mov::Movie>& entry : manager->m_Movies) {
         if (entry->m_Path.compare(name) == 0) {
             mov::Movie* movie = entry.get();
-            movie->m_Held = false;
-            movie->m_Paused = true;
+            movie->m_Param.m_Held = false;
+            movie->m_Param.m_Paused = true;
         }
     }
     as::Context::current()->done();
@@ -126,7 +126,7 @@ static void Restart(const as::string& webm) {
     const char* name = path.c_str();
     for (std::unique_ptr<mov::Movie>& movie : manager->m_Movies) {
         if (movie->m_Path.compare(name) == 0) {
-            movie->m_Paused = false;
+            movie->m_Param.m_Paused = false;
         }
     }
     as::Context::current()->done();

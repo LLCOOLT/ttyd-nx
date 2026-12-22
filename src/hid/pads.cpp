@@ -11,7 +11,7 @@
 #include "wld/system.h"
 
 namespace sys {
-extern __attribute__((visibility("hidden"))) bool g_IsHandheld;
+bool IsHandheld();
 }  // namespace sys
 
 namespace hid {
@@ -294,8 +294,8 @@ bool Manager::main() {
         nn::hid::NpadIdType handheldId = nn::hid::NpadId_Handheld;
         u64 handheldButtons;
         handheldConnected = IsNpadConnected(handheldId, &handheldButtons);
-        const u8 useHandheld = sys::g_IsHandheld & no1Connected;
-        if (useHandheld == true && handheldConnected) {
+        const bool useHandheld = sys::IsHandheld() && no1Connected;
+        if (useHandheld && handheldConnected) {
             if (handheldButtons != 0) {
                 handheldPressed = true;
             }
@@ -371,7 +371,7 @@ bool Manager::main() {
 
     m_No1Connected = IsNpadConnected(nn::hid::NpadId_No1);
     m_HandheldConnected = IsNpadConnected(nn::hid::NpadId_Handheld);
-    m_OperationMode = sys::g_IsHandheld;
+    m_OperationMode = sys::IsHandheld();
 
     m_ResumeLock.AcquireWriteLock();
     m_ResumeCount = 2;

@@ -27,6 +27,12 @@ namespace models {
 
 class PrimMaskObj;
 
+// Vertex state and the work memory it is given (same pattern as FillObj's StateWithMemory).
+struct VertexStateWithMemory {
+    u8 m_Memory[0x48];
+    nn::gfx::VertexState m_State;
+};
+
 class PrimObj : public ModelObj {
 public:
     // One vertex as the game sets it (0x30 bytes; 0x24 bytes in the vertex buffer).
@@ -72,6 +78,9 @@ public:
     // Creates the vertex buffer, the "ui"/"prim" shader and, with m_HasMask, the mask in the
     // world's scene (0x710094d570).
     PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg);
+    // Initializes the vertex buffer and vertex state (name invented; inlined into the constructor,
+    // as FillObj::initializeStates).
+    void initializeStates();
     // Adds a white vertex at `position` to m_Vertices (0x710094f190).
     void addVertex(nn::util::Vector3fType position);
     // Rebuilds the mask from the vertices (0x710094e940; the name is a
@@ -92,8 +101,7 @@ public:
 
     bool m_Reserved;                     // 0x5d0: cleared by ModelObj's constructor; nothing else reads it (as BatchObj)
     u8 pad_5d1[0x5d8 - 0x5d1];
-    u8 m_VertexStateMemory[0x48];        // 0x5d8: the vertex state's memory
-    nn::gfx::VertexState m_VertexState;  // 0x620
+    VertexStateWithMemory m_VertexState;  // 0x5d8: the state is at 0x620
     UniformBuffer m_VertexBuffer;        // 0x640: double-buffered vertices
     std::shared_ptr<Shader> m_Shader;    // 0x6e0
     GpuMemory* m_Memory;                 // 0x6f0
@@ -127,8 +135,7 @@ public:
 
     bool m_Reserved;                     // 0x5d0: cleared by ModelObj's constructor; nothing else reads it (as BatchObj)
     u8 pad_5d1[0x5d8 - 0x5d1];
-    u8 m_VertexStateMemory[0x48];        // 0x5d8: the vertex state's memory
-    nn::gfx::VertexState m_VertexState;  // 0x620
+    VertexStateWithMemory m_VertexState;  // 0x5d8: the state is at 0x620
     UniformBuffer m_VertexBuffer;        // 0x640
     std::shared_ptr<Shader> m_Shader;    // 0x6e0
     GpuMemory* m_Memory;                 // 0x6f0

@@ -146,13 +146,13 @@ public:
     RoadCamera();
     // Takes the layers and the tuning of `source`, keeping its own m_Play (0x71003d3334).
     void copyState(const RoadCamera& source);
-    // The road camera of a frame (the GC game's camRoadMain; 0x71003d35b4, written in part):
+    // The road camera of a frame (the GC game's camRoadMain; 0x71003d35b4):
     // finds the state on the curve under `probe`, starts a blend when it jumps, moves the
     // blends by `step` frames, and writes the view of the bottom layer into `out`. `aspect` and
     // `shift` give the sideways shift (a percentage of the visible half-width); `search` lets the
     // bottom layer look for another curve.
-    void calc(f32 aspect, f32 near, f32 shift, f32 step, const math::Vec3* target,
-              const math::Vec3* probe, RoadView* out, bool search);
+    void calc(const math::Vec3* target, const math::Vec3* probe, f32 aspect, f32 near, f32 shift, f32 step,
+              RoadView* out, bool search);
     // Forgets the layers and finds the current curve again by name (camRoadReset; 0x71003d51e0).
     void reset();
 

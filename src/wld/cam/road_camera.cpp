@@ -55,10 +55,16 @@ inline f32 AngleDiff(f32 a, f32 b) {
 }
 
 // The cosine ease of a blend (the GC game's hokanRate with no offsets): 0 to 1, slow at both ends.
+// FAKE: the constant_p test is always false and folds only after the link's last Reassociate
+// (docs/FAKES.md); until then it keeps `half` on the right of the sum.
 inline f32 BlendRate(f32 t) {
     f32 start = math::CosRad(0.0f);
-    f32 rate = (2.0f - ((2.0f / (start + 1.0f)) * (math::CosRad(t * 3.141592f + 0.0f) + (1.0f - start) * 0.5f) + 1.0f)) *
-               0.500001f;
+    f32 scale = 2.0f / (start + 1.0f);
+    f32 now = math::CosRad(t * 3.141592f + 0.0f);
+    f32 half = (1.0f - start) * 0.5f;
+    f32 sum = now + (__builtin_constant_p(now) ? now : half);
+    f32 product = scale * sum;
+    f32 rate = (2.0f - (product + 1.0f)) * 0.500001f;
     return rate > 1.0f ? 1.0f : rate;
 }
 
@@ -374,42 +380,42 @@ inline f32 SideLimit(const RoadData* data, f32 value, s32 anim, s32 useAnim, f32
 // outline pulls a point that is outside it back onto its line.
 // 0x71003d5620
 bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos, RoadHit* out) const {
-    s32 half;
     const RoadVertex* points;
-    const RoadVertex* dirs;
     s32 pointA;
-    s32 pointB;
-    f32 limitA;
     f32 limitB;
-    const s32* limitAAnim;
     const s32* limitBAnim;
+    const RoadVertex* dirs;
+    const s32* limitAAnim;
+    f32 limitA;
     bool noLimits;
+    s32 pointB;
+    s32 half;
     if (mode == 0) {
         const CRCurve* curve = static_cast<const CRCurve*>(line);
-        s32 offset = curve->m_PointOffset;
         half = curve->m_PointCount / 2;
-        points = reinterpret_cast<const RoadVertex*>(m_CurvePoints) + offset;
+        s32 offset = curve->m_PointOffset;
         dirs = reinterpret_cast<const RoadVertex*>(m_CurvePoints) + (offset + half);
-        limitA = curve->m_LimitA;
-        limitB = curve->m_LimitB;
+        points = reinterpret_cast<const RoadVertex*>(m_CurvePoints) + offset;
+        noLimits = !curve->m_UseSideLimits;
         limitAAnim = &curve->m_LimitAAnim;
+        limitB = curve->m_LimitB;
+        limitA = curve->m_LimitA;
         limitBAnim = &curve->m_LimitBAnim;
         pointA = curve->m_PointA;
         pointB = curve->m_PointB;
-        noLimits = !curve->m_UseSideLimits;
     } else {
         const RoadGroup* area = static_cast<const RoadGroup*>(line);
-        s32 offset = area->m_StripStart;
         half = area->m_StripCount / 2;
+        s32 offset = area->m_StripStart;
         points = reinterpret_cast<const RoadVertex*>(m_CurvePoints) + offset;
         dirs = reinterpret_cast<const RoadVertex*>(m_CurvePoints) + (offset + half);
         limitA = 0.0f;
-        limitB = 0.0f;
         limitAAnim = nullptr;
-        limitBAnim = nullptr;
         pointA = 0;
-        pointB = 1;
         noLimits = true;
+        limitB = 0.0f;
+        pointB = 1;
+        limitBAnim = nullptr;
     }
 
     f32 tA = dirs[pointA].y;
@@ -418,37 +424,37 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
         tA = tB;
     }
 
-    const RoadVertex* ptA = &points[pointA];
-    const RoadVertex* dirA = &dirs[pointA];
-    const RoadVertex* ptB = &points[pointB];
     const RoadVertex* dirB = &dirs[pointB];
+    const RoadVertex* dirA = &dirs[pointA];
+    const RoadVertex* ptA = &points[pointA];
+    const RoadVertex* ptB = &points[pointB];
 
-    bool hit = false;
     f32 best = 1e8f;
+    bool hit = false;
     for (u32 i = 0; static_cast<s32>(i) < half - 1; i++) {
         f32 t0 = dirs[i].y;
         f32 t1 = dirs[i + 1].y;
         if (t0 == t1) {
             continue;
         }
-        bool cornerBefore;
         size_t start;
         f32 dir0x;
-        f32 dir0z;
-        f32 startDirX;
         f32 startDirZ;
+        f32 dir0z;
+        bool cornerBefore;
+        f32 startDirX;
         if (i != 0 && t0 == dirs[i - 1].y) {
-            start = i - 1;
-            dir0x = dirs[i].x;
-            dir0z = dirs[i].z;
             cornerBefore = true;
+            dir0x = dirs[i].x;
+            start = i - 1;
+            dir0z = dirs[i].z;
             startDirX = dirs[start].x;
             startDirZ = dirs[start].z;
         } else {
-            start = i;
-            dir0x = dirs[i].x;
             dir0z = dirs[i].z;
             cornerBefore = false;
+            start = i;
+            dir0x = dirs[i].x;
             startDirX = dir0x;
             startDirZ = dir0z;
         }
@@ -458,17 +464,17 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
         f32 x0 = pt0->x;
         f32 y0 = pt0->y;
         f32 z0 = pt0->z;
-        f32 dx0 = px - x0;
         f32 dz0 = pz - z0;
+        f32 dx0 = px - x0;
         if (startDirX * dx0 + startDirZ * dz0 < 0.0f) {
             continue;
         }
         bool cornerAfter;
         size_t end;
-        f32 dir1x;
-        f32 dir1z;
         f32 endDirX;
+        f32 dir1x;
         f32 endDirZ;
+        f32 dir1z;
         if (static_cast<s32>(i) < half - 2 && dirs[i + 2].y == t1) {
             end = i + 2;
             dir1x = dirs[i + 1].x;
@@ -477,10 +483,10 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
             endDirX = dirs[end].x;
             endDirZ = dirs[end].z;
         } else {
-            end = i + 1;
-            dir1x = dirs[i + 1].x;
             dir1z = dirs[i + 1].z;
             cornerAfter = false;
+            end = i + 1;
+            dir1x = dirs[i + 1].x;
             endDirX = dir1x;
             endDirZ = dir1z;
         }
@@ -500,8 +506,8 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
             side0x = side1x = (side1x - dir0z) * 0.5f;
             side0z = side1z = (dir0x + dir1x) * 0.5f;
         }
-        f32 dist;
         u32 limitFlags = 0;
+        f32 dist;
 
         if (side0x == side1x && side0z == side1z) {
             f32 s;
@@ -512,11 +518,11 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
             } else {
                 s = 0.0f;
             }
+            f32 u;
             f32 footX = x0 + dir0x * s;
             f32 footZ = z0 + dir0z * s;
             f32 segX = x1 - x0;
             f32 segZ = z1 - z0;
-            f32 u;
             if (segX != 0.0f) {
                 u = (footX - x0) / segX;
             } else if (segZ != 0.0f) {
@@ -525,9 +531,9 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
                 u = 0.0f;
             }
             if (u < 0.0f) {
-                u = 0.0f;
                 footX = x0;
                 footZ = z0;
+                u = 0.0f;
             } else if (u > 1.0f) {
                 u = 1.0f;
                 footX = x0 + segX;
@@ -565,10 +571,8 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
                     out->m_Normal[1] = dirA->z;
                     out->m_Y = y0;
                     out->m_Segment = pointA;
-                    out->m_LimitFlags = flags | 1;
-                    best = dist;
-                    hit = true;
-                    continue;
+                    limitFlags = flags | 1;
+                    goto kept;
                 }
                 if (t > tB) {
                     f32 a = limitAAnim[1] ? getParamValue(tB, &m_AnimCurves[limitAAnim[0]]) : limitA;
@@ -594,10 +598,8 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
                     out->m_Normal[1] = dirB->z;
                     out->m_Y = y0;
                     out->m_Segment = pointB;
-                    out->m_LimitFlags = flags | 1;
-                    best = dist;
-                    hit = true;
-                    continue;
+                    limitFlags = flags | 1;
+                    goto kept;
                 }
                 f32 a = limitAAnim[1] ? getParamValue(t, &m_AnimCurves[limitAAnim[0]]) : limitA;
                 f32 b = limitBAnim[1] ? getParamValue(t, &m_AnimCurves[limitBAnim[0]]) : limitB;
@@ -615,35 +617,37 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
                     }
                 }
             } else {
-                if (mode != 0 && side0x * offX + side0z * offZ >= 0.0f) {
+                if (mode != 0 && !(side0x * offX + side0z * offZ < 0.0f)) {
                     offX = 0.0f;
                     offZ = 0.0f;
                 }
             }
             out->m_T = t;
-            out->m_Normal[1] = dir0z + (dir1z - dir0z) * u;
             out->m_Pos[1] = footZ + offZ;
-            out->m_Normal[0] = dir0x + (dir1x - dir0x) * u;
             out->m_Y = y0;
+            out->m_Normal[0] = dir0x + (dir1x - dir0x) * u;
+            out->m_Normal[1] = dir0z + (dir1z - dir0z) * u;
             out->m_Pos[0] = footX + offX;
             out->m_Segment = i;
         } else {
+            // Where the two sideways lines meet.
             f32 s;
             if (side1x != 0.0f) {
                 f32 den = side0z - side1z * (side0x / side1x);
-                if (den == 0.0f) {
+                if (den != 0.0f) {
+                    s = (z1 + side1z * ((x0 - x1) / side1x) - z0) / den;
+                } else {
                     continue;
                 }
-                s = (z1 + side1z * ((x0 - x1) / side1x) - z0) / den;
-            } else {
-                if (side1z == 0.0f) {
-                    continue;
-                }
+            } else if (side1z != 0.0f) {
                 f32 den = side0x - side1x * (side0z / side1z);
-                if (den == 0.0f) {
+                if (den != 0.0f) {
+                    s = (x1 + ((z0 - z1) / side1z) * side1x - x0) / den;
+                } else {
                     continue;
                 }
-                s = (x1 + ((z0 - z1) / side1z) * side1x - x0) / den;
+            } else {
+                continue;
             }
             f32 cx = x0 + side0x * s;
             f32 cz = z0 + side0z * s;
@@ -659,33 +663,33 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
             f32 turn = -(z1 - z0) * r0x + (x1 - x0) * r0z;
 
             f32 ratio;
-            f32 sign;
-            f32 dirX;
-            f32 dirZ;
             f32 baseX;
+            f32 dirX;
             f32 baseZ;
+            f32 sign;
+            f32 dirZ;
             f32 offX;
             f32 offZ;
             if (cornerBefore && dir0x * dx0 + dir0z * dz0 < 0.0f) {
                 dist = LengthXZ(dx0, dz0);
+                dirZ = dir0z;
                 ratio = 0.0f;
                 sign = dx0 * r0x + dz0 * r0z > 0.0f ? 1.0f : -1.0f;
                 dirX = dir0x;
-                dirZ = dir0z;
-                baseX = x0;
-                baseZ = z0;
-                offX = dx0;
                 offZ = dz0;
+                baseZ = z0;
+                baseX = x0;
+                offX = dx0;
             } else if (cornerAfter && dir1x * dx1 + dir1z * dz1 > 0.0f) {
                 dist = LengthXZ(dx1, dz1);
-                ratio = 1.0f;
-                sign = dx1 * r1x + dz1 * r1z > 0.0f ? 1.0f : -1.0f;
-                dirX = dir1x;
                 dirZ = dir1z;
-                baseX = x1;
+                ratio = 1.0f;
+                dirX = dir1x;
+                sign = dx1 * r1x + dz1 * r1z > 0.0f ? 1.0f : -1.0f;
                 baseZ = z1;
-                offX = dx1;
                 offZ = dz1;
+                offX = dx1;
+                baseX = x1;
             } else {
                 f32 c0 = (r0x * rpx + r0z * rpz) / (r0 * rp);
                 if (c0 < -1.0f) {
@@ -712,8 +716,8 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
                 offX = px - baseX;
                 offZ = pz - baseZ;
                 if (turn > 0.0f) {
-                    dirX = rpz / rp;
                     dirZ = -rpx / rp;
+                    dirX = rpz / rp;
                 } else {
                     dirX = -rpz / rp;
                     dirZ = rpx / rp;
@@ -735,143 +739,133 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
                     u32 flags = 0;
                     if (turn > 0.0f) {
                         if (sign < 0.0f) {
-                            goto arc_a_a;
+                            if (d > a) {
+                                d = a;
+                                flags = 2;
+                            }
+                        } else {
+                            if (d > b) {
+                                d = b;
+                                flags = 2;
+                            }
+                            d = -d;
                         }
-                        goto arc_a_b;
                     } else {
                         if (sign < 0.0f) {
-                            goto arc_a_b;
+                            if (d > b) {
+                                d = b;
+                                flags = 2;
+                            }
+                            d = -d;
+                        } else {
+                            if (d > a) {
+                                d = a;
+                                flags = 2;
+                            }
                         }
-                        goto arc_a_a;
                     }
-                arc_a_b:
-                    if (d > b) {
-                        d = b;
-                        flags = 2;
-                    }
-                    d = -d;
-                    goto arc_a_store;
-                arc_a_a:
-                    if (d > a) {
-                        d = a;
-                        flags = 2;
-                    }
-                arc_a_store:
                     out->m_T = tA;
-                    out->m_Pos[0] = ptAx + d * dirAz;
-                    out->m_Pos[1] = ptAz - d * dirAx;
-                    out->m_Normal[0] = dirAx;
                     out->m_Normal[1] = dirAz;
                     out->m_Y = y0;
+                    out->m_Normal[0] = dirAx;
+                    out->m_Pos[1] = ptAz - d * dirAx;
+                    out->m_Pos[0] = ptAx + d * dirAz;
                     out->m_Segment = pointA;
-                    out->m_LimitFlags = flags | 1;
-                    best = dist;
-                    hit = true;
-                    continue;
+                    limitFlags = flags | 1;
+                    goto kept;
                 }
                 if (t > tB) {
-                    f32 ptBx = ptB->x;
+                    f32 dirBz = dirB->z;
                     f32 ptBz = ptB->z;
                     f32 dirBx = dirB->x;
-                    f32 dirBz = dirB->z;
+                    f32 ptBx = ptB->x;
                     f32 a = limitAAnim[1] ? getParamValue(tB, &m_AnimCurves[limitAAnim[0]]) : limitA;
                     f32 b = limitBAnim[1] ? getParamValue(tB, &m_AnimCurves[limitBAnim[0]]) : limitB;
                     f32 d = dist;
                     u32 flags = 0;
                     if (turn > 0.0f) {
                         if (sign < 0.0f) {
-                            goto arc_b_a;
+                            if (d > a) {
+                                d = a;
+                                flags = 2;
+                            }
+                        } else {
+                            if (d > b) {
+                                d = b;
+                                flags = 2;
+                            }
+                            d = -d;
                         }
-                        goto arc_b_b;
                     } else {
                         if (sign < 0.0f) {
-                            goto arc_b_b;
+                            if (d > b) {
+                                d = b;
+                                flags = 2;
+                            }
+                            d = -d;
+                        } else {
+                            if (d > a) {
+                                d = a;
+                                flags = 2;
+                            }
                         }
-                        goto arc_b_a;
                     }
-                arc_b_b:
-                    if (d > b) {
-                        d = b;
-                        flags = 2;
-                    }
-                    d = -d;
-                    goto arc_b_store;
-                arc_b_a:
-                    if (d > a) {
-                        d = a;
-                        flags = 2;
-                    }
-                arc_b_store:
                     out->m_T = tB;
-                    out->m_Pos[0] = ptBx + d * dirBz;
-                    out->m_Pos[1] = ptBz - d * dirBx;
                     out->m_Normal[0] = dirBx;
                     out->m_Normal[1] = dirBz;
+                    out->m_Pos[0] = ptBx + d * dirBz;
+                    out->m_Pos[1] = ptBz - d * dirBx;
                     out->m_Y = y0;
                     out->m_Segment = pointB;
-                    out->m_LimitFlags = flags | 1;
-                    best = dist;
-                    hit = true;
-                    continue;
+                    limitFlags = flags | 1;
+                    goto kept;
                 }
                 f32 a = limitAAnim[1] ? getParamValue(t, &m_AnimCurves[limitAAnim[0]]) : limitA;
                 f32 b = limitBAnim[1] ? getParamValue(t, &m_AnimCurves[limitBAnim[0]]) : limitB;
                 f32 scale = 1.0f;
                 if (turn > 0.0f) {
                     if (sign < 0.0f) {
-                        goto arc_in_a;
+                        if (dist > a) {
+                            scale = a / dist;
+                            limitFlags = 2;
+                        }
+                    } else {
+                        if (dist > b) {
+                            scale = b / dist;
+                            limitFlags = 2;
+                        }
                     }
-                    goto arc_in_b;
                 } else {
                     if (sign < 0.0f) {
-                        goto arc_in_b;
+                        if (dist > b) {
+                            scale = b / dist;
+                            limitFlags = 2;
+                        }
+                    } else {
+                        if (dist > a) {
+                            scale = a / dist;
+                            limitFlags = 2;
+                        }
                     }
-                    goto arc_in_a;
                 }
-            arc_in_b:
-                if (dist > b) {
-                    scale = b / dist;
-                    limitFlags = 2;
-                }
-                goto arc_in_scale;
-            arc_in_a:
-                if (dist > a) {
-                    scale = a / dist;
-                    limitFlags = 2;
-                }
-            arc_in_scale:
                 offX *= scale;
                 offZ *= scale;
             } else {
-                if (mode != 0) {
-                    if (turn > 0.0f) {
-                        if (sign < 0.0f) {
-                            goto arc_store;
-                        }
-                        goto arc_clamp;
-                    } else {
-                        if (sign < 0.0f) {
-                            goto arc_clamp;
-                        }
-                    }
-                    goto arc_store;
-                arc_clamp:
-                    if (dist > 0.0f) {
-                        offX = 0.0f;
-                        offZ = 0.0f;
-                        limitFlags = 3;
-                    }
+                if (mode != 0 && (turn > 0.0f ? !(sign < 0.0f) : sign < 0.0f) && dist > 0.0f) {
+                    offX = 0.0f;
+                    offZ = 0.0f;
+                    limitFlags = 3;
                 }
             }
-        arc_store:
-            out->m_T = t;
-            out->m_Normal[1] = dirZ;
             out->m_Y = y0;
+            out->m_Normal[0] = dirX;
+            out->m_T = t;
             out->m_Pos[0] = baseX + offX;
             out->m_Pos[1] = baseZ + offZ;
-            out->m_Normal[0] = dirX;
+            out->m_Normal[1] = dirZ;
             out->m_Segment = i;
         }
+    kept:
         best = dist;
         hit = true;
         out->m_LimitFlags = limitFlags;
@@ -909,9 +903,9 @@ static inline const CRCurve* FindFloorCurve(RoadHitWork* work, const RoadData* d
 // curve the target and probe go to `noCurveTarget` / `noCurveProbe`. True when the curve was
 // picked by the floor search (or stood on a play model).
 // 0x71003d17f4
-static bool calcCamRoad(f32 aspect, f32 shift, f32 step, RoadCamState* out, const math::Vec3* target,
-                        const math::Vec3* probe, RoadPlay* play, bool search, RoadData* data, f32* limitRateA,
-                        f32* limitRateB, math::Vec3* noCurveTarget, math::Vec3* noCurveProbe) {
+static bool calcCamRoad(RoadCamState* out, const math::Vec3* target, const math::Vec3* probe, f32 aspect, f32 shift,
+                        f32 step, RoadPlay* play, bool search, RoadData* data, f32* limitRateA, f32* limitRateB,
+                        math::Vec3* noCurveTarget, math::Vec3* noCurveProbe) {
     // The curve: the layer's own, unless it may search. A search starts below every floor, or
     // from a play model under the probe; a search from a play model that finds no floor above
     // it keeps the layer's curve.
@@ -937,39 +931,39 @@ static bool calcCamRoad(f32 aspect, f32 shift, f32 step, RoadCamState* out, cons
     };
     const RoadPlayModel* playModel = nullptr;
     const CRCurve* curve = nullptr;
-    const CRCurve* stand = nullptr;
-    f32 floorY = 0.0f;
-    bool mustFind = true;
     f32 searchFrom = NO_FLOOR;
+    f32 modelFloor = 0.0f;
+    f32 standFloor = layerFloor;
+    bool onModel = false;
     if (current != nullptr) {
-        bool onModel = collisionPlayModels(&work, reinterpret_cast<const math::Vec3*>(&point), &y, &playModel);
+        onModel = collisionPlayModels(&work, reinterpret_cast<const math::Vec3*>(&point), &y, &playModel);
         searchFrom = y;
-        f32 modelFloor = onModel ? searchFrom : 0.0f;
+        modelFloor = onModel ? searchFrom : 0.0f;
         if (onModel) {
             y = layerFloor;
-            floorY = layerFloor;
             curve = current;
-            stand = current;
-            mustFind = false;
-            if (search) {
-                if (current->m_FixedHeight && current->m_FloorHeight) {
-                    // A floor-height curve reads its floor again from the play model's height.
-                    y = modelFloor;
-                    if (collisionGroup(&work, reinterpret_cast<const math::Vec3*>(&point), current, &y)) {
-                        floorY = y;
-                    }
-                }
+            if (search && current->m_FixedHeight && current->m_FloorHeight) {
+                // A floor-height curve reads its floor again from the play model's height.
                 y = modelFloor;
+                if (collisionGroup(&work, reinterpret_cast<const math::Vec3*>(&point), current, &y)) {
+                    standFloor = y;
+                }
             }
         }
     }
 
+    f32 floorY = onModel ? standFloor : 0.0f;
     bool kept = false;
     if (search) {
+        if (onModel) {
+            y = modelFloor;
+        }
         const CRCurve* found = FindFloorCurve(&work, data, point, searchFrom, &floorY);
-        bool ok = mustFind || found != nullptr;
-        curve = ok ? found : stand;
-        kept = !ok;
+        if (!onModel || found != nullptr) {
+            curve = found;
+        } else {
+            kept = true;
+        }
     }
 
     bool picked = false;
@@ -1043,20 +1037,21 @@ static bool calcCamRoad(f32 aspect, f32 shift, f32 step, RoadCamState* out, cons
     f32 c = nn::util::CosEst(heading);
     f32 acrossX = sideZ * s - sideX * c;
     f32 acrossZ = c * back - sideX * s;
-    f32 dirZ = -acrossZ;
     f32 dirX = -acrossX;
+    f32 dirZ = -acrossZ;
 
+    RoadHit sideHit;
+    math::Vec3 sidePos;
     if (play->m_Target.m_On) {
         // The sideways shift: a point moved across the view by the shift's share of the
         // visible half-width at the curve's distance, projected onto the curve again. The
         // pivot goes there at once.
         f32 halfFov = data->m_Projection->m_FovY * 0.5f / 180.0f * 3.141592f;
-        RoadHit sideHit;
         f32 width = distance * nn::util::SinEst(halfFov) / nn::util::CosEst(halfFov) * aspect;
         f32 move = play->m_Target.m_Shift * width * 0.01f;
         f32 moveX = acrossX * move;
         f32 moveZ = acrossZ * move;
-        math::Vec3 sidePos(pos.get_x() - moveZ, 1e6f, pos.get_z() + moveX);
+        sidePos = math::Vec3(pos.get_x() - moveZ, 1e6f, pos.get_z() + moveX);
         data->hitCurve(curve, &sidePos, &sideHit);
         move = distance * nn::util::SinEst(halfFov) / nn::util::CosEst(halfFov) * aspect * shift * 0.01f;
         moveX = acrossX * move;
@@ -1065,8 +1060,8 @@ static bool calcCamRoad(f32 aspect, f32 shift, f32 step, RoadCamState* out, cons
         math::Vec3 at;
         if (data->hitCurve(curve, &sidePos, &sideHit)) {
             // A limit newly reached stops the follow on that side.
-            limits = sideHit.m_LimitFlags;
             at = math::Vec3(sideHit.m_Pos[0], height, sideHit.m_Pos[1]);
+            limits = sideHit.m_LimitFlags;
             if (!(limits & 1) && (play->m_Target.m_LimitFlags & 1)) {
                 *limitRateA = 0.0f;
             }
@@ -1079,8 +1074,10 @@ static bool calcCamRoad(f32 aspect, f32 shift, f32 step, RoadCamState* out, cons
         }
         if (play->m_Target.m_Valid) {
             // The point's place from the layer's last pivot, along the view and across it.
-            f32 dx = at.get_x() - play->m_Target.m_Pos[0];
-            f32 dz = at.get_z() - play->m_Target.m_Pos[2];
+            f32 px = play->m_Target.m_Pos[0];
+            f32 dx = at.get_x() - px;
+            f32 pz = play->m_Target.m_Pos[2];
+            f32 dz = at.get_z() - pz;
             f32 along;
             f32 across;
             if (fabsf(acrossX) > fabsf(dirZ)) {
@@ -1090,8 +1087,9 @@ static bool calcCamRoad(f32 aspect, f32 shift, f32 step, RoadCamState* out, cons
                 along = (dz - acrossX * (dx / dirZ)) / (dirZ - acrossX * (acrossX / acrossZ));
                 across = (dx + acrossX * along) / dirZ;
             }
-            pivotX = play->m_Target.m_Pos[0] + (along * dirX - acrossZ * across);
-            pivotZ = play->m_Target.m_Pos[2] + (acrossX * across - acrossZ * along);
+            f32 sideMoveZ = acrossX * across;
+            pivotX = px + (along * dirX - acrossZ * across);
+            pivotZ = pz + (sideMoveZ - acrossZ * along);
         }
     }
     if (!(limits & 1) && (!play->m_Target.m_On || (play->m_Target.m_LimitFlags & 1))) {
@@ -1101,10 +1099,14 @@ static bool calcCamRoad(f32 aspect, f32 shift, f32 step, RoadCamState* out, cons
         *limitRateB = 0.0f;
     }
     // The follow rates come back at m_StepLimits[2] and [3] a frame (halved).
-    f32 rate = *limitRateA + g_RoadStepLimits[2] * step * 0.5f;
-    *limitRateA = rate > 1.0f ? 1.0f : rate;
-    rate = *limitRateB + g_RoadStepLimits[3] * step * 0.5f;
-    *limitRateB = rate > 1.0f ? 1.0f : rate;
+    *limitRateA += g_RoadStepLimits[2] * step * 0.5f;
+    if (*limitRateA > 1.0f) {
+        *limitRateA = 1.0f;
+    }
+    *limitRateB += g_RoadStepLimits[3] * step * 0.5f;
+    if (*limitRateB > 1.0f) {
+        *limitRateB = 1.0f;
+    }
 
     out->m_PlayModel = playModel;
     out->m_KeptCurve = kept;
@@ -1180,7 +1182,7 @@ void MoveLayer(RoadData* data, RoadPlay& layer, s32 i, f32 aspect, f32 shift, f3
             }
             t.set_y(y);
         }
-        calcCamRoad(aspect, shift, step, &layer.m_Target, &t, probe, &layer, false, data, &layer.m_LimitRateA,
+        calcCamRoad(&layer.m_Target, &t, probe, aspect, shift, step, &layer, false, data, &layer.m_LimitRateA,
                     &layer.m_LimitRateB, nullptr, nullptr);
     }
     if (!layer.m_Blending) {
@@ -1326,8 +1328,8 @@ void FindPlayModelCurve(RoadCamera* road, const math::Vec3* probe) {
 }
 
 // 0x71003d35b4
-void RoadCamera::calc(f32 aspect, f32 near, f32 shift, f32 step, const math::Vec3* target,
-                      const math::Vec3* probe, RoadView* out, bool search) {
+void RoadCamera::calc(const math::Vec3* target, const math::Vec3* probe, f32 aspect, f32 near, f32 shift, f32 step,
+                      RoadView* out, bool search) {
     m_TargetPos = *target;
     m_ProbePos = *probe;
 
@@ -1342,7 +1344,7 @@ void RoadCamera::calc(f32 aspect, f32 near, f32 shift, f32 step, const math::Vec
         next = m_Play->m_Target;
     }
     if (g_RoadProbeRadius == 0.0f) {
-        calcCamRoad(aspect, shift, step, &next, target, probe, m_Play, search, m_Data, &m_Play->m_LimitRateA,
+        calcCamRoad(&next, target, probe, aspect, shift, step, m_Play, search, m_Data, &m_Play->m_LimitRateA,
                     &m_Play->m_LimitRateB, &m_NoCurveTarget, &m_NoCurveProbe);
     } else {
         // Nine probes (the target, four at the radius and four on the diagonals); the one over
@@ -1361,14 +1363,14 @@ void RoadCamera::calc(f32 aspect, f32 near, f32 shift, f32 step, const math::Vec
         f32 highest = -100000.0f;
         u32 pick = 0;
         for (u32 i = 0; i < 9; i++) {
-            bool on = calcCamRoad(aspect, shift, step, &next, target, &probes[i], m_Play, search, m_Data,
+            bool on = calcCamRoad(&next, target, &probes[i], aspect, shift, step, m_Play, search, m_Data,
                                   &m_Play->m_LimitRateA, &m_Play->m_LimitRateB, &m_NoCurveTarget, &m_NoCurveProbe);
             if ((i == 0 || on) && highest < next.m_FloorY && fabsf(highest - next.m_FloorY) > 1e-05f) {
                 highest = next.m_FloorY;
                 pick = i;
             }
         }
-        calcCamRoad(aspect, shift, step, &next, target, &probes[pick], m_Play, search, m_Data, &m_Play->m_LimitRateA,
+        calcCamRoad(&next, target, &probes[pick], aspect, shift, step, m_Play, search, m_Data, &m_Play->m_LimitRateA,
                     &m_Play->m_LimitRateB, &m_NoCurveTarget, &m_NoCurveProbe);
     }
 
@@ -1424,20 +1426,22 @@ void RoadCamera::calc(f32 aspect, f32 near, f32 shift, f32 step, const math::Vec
         f32 heading = fabsf(nn::util::RadianToDegree(nn::util::AcosEst(dot)));
         f32 headingDiff = AngleDiff(heading, 0.0f);
         f32 circle = next.m_Distance * 6.2831855f;
-        speed = g_RoadBlendWeights[0] * ((circle * headingDiff) / 360.0f);
-        f32 v = g_RoadBlendWeights[1] * ((circle * AngleDiff(next.m_Angle, prev.m_Angle)) / 360.0f);
+        speed = ((circle * headingDiff) / 360.0f) * g_RoadBlendWeights[0];
+        f32 v = ((circle * AngleDiff(next.m_Angle, prev.m_Angle)) / 360.0f) * g_RoadBlendWeights[1];
         speed = v > speed ? v : speed;
-        v = g_RoadBlendWeights[2] * ((circle * AngleDiff(next.m_Rot, prev.m_Rot)) / 360.0f);
+        v = ((circle * AngleDiff(next.m_Rot, prev.m_Rot)) / 360.0f) * g_RoadBlendWeights[2];
         speed = v > speed ? v : speed;
-        v = g_RoadBlendWeights[3] * fabsf(next.m_Distance - prev.m_Distance);
+        v = fabsf(next.m_Distance - prev.m_Distance) * g_RoadBlendWeights[3];
         speed = v > speed ? v : speed;
         f32 dx = next.m_Pos[0] - prev.m_Pos[0];
         f32 dz = next.m_Pos[2] - prev.m_Pos[2];
         f32 square = dx * dx + dz * dz;
         f32 moveXZ = square != 0.0f ? sqrtf(square) : 0.0f;
         f32 moveY = fabsf(next.m_Pos[1] - prev.m_Pos[1]);
-        if (!(flags & ROAD_BLEND_PLAY_MODEL) && speed < 0.01f && moveXZ < 0.8f && moveY < 0.3f) {
-            goto follow;
+        if (!(flags & ROAD_BLEND_PLAY_MODEL)) {
+            if (speed < 0.01f && moveXZ < 0.8f && moveY < 0.3f) {
+                goto follow;
+            }
         }
         if (moveXZ >= 0.8f) {
             flags |= ROAD_BLEND_MOVE_XZ;
@@ -1529,7 +1533,14 @@ follow:
     out->m_FovY = m_Data->m_Projection->m_FovY;
     out->m_Near = near;
     out->m_Far = 1000.0f;
-    if (m_Play->m_Current.m_On) {
+    if (!m_Play->m_Current.m_On) {
+        out->m_Eye[0] = 0.0f;
+        out->m_Eye[1] = 100.0f;
+        out->m_Eye[2] = 100.0f;
+        out->m_At[0] = 0.0f;
+        out->m_At[1] = 0.0f;
+        out->m_At[2] = 0.0f;
+    } else {
         const RoadCamState view = m_Play->m_Current;
         f32 angle = view.m_Angle * 3.141592f / 180.0f;
         f32 ex = view.m_Dir[0] * view.m_Distance * nn::util::CosEst(angle);
@@ -1553,13 +1564,6 @@ follow:
         out->m_At[0] = out->m_Eye[0] + rx;
         out->m_At[1] = out->m_Eye[1] + ry;
         out->m_At[2] = out->m_Eye[2] + rz;
-    } else {
-        out->m_Eye[0] = 0.0f;
-        out->m_Eye[1] = 100.0f;
-        out->m_Eye[2] = 100.0f;
-        out->m_At[0] = 0.0f;
-        out->m_At[1] = 0.0f;
-        out->m_At[2] = 0.0f;
     }
 }
 

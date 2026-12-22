@@ -21,6 +21,7 @@ const s32 ROUTE_LAST = 6;
 }  // namespace
 
 // Point `index` of the route, spread sideways by the character's random number (0 to 20).
+// Not file-local: `puni` would be turned into the number itself, read before the table (main reads it after).
 inline math::Vec3 RoutePos(const math::Vec3& base, s32 index, const mri::Puni* puni) {
     math::Vec3 pos;
     math::Vec3 offset;

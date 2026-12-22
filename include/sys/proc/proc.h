@@ -48,6 +48,7 @@ public:
 // Runs a function that returns whether to go on.
 class TProc : public Proc {
 public:
+    explicit TProc(const std::function<bool()>& function) : m_Function(function) {}
     ~TProc() override;
     bool exec() override { return m_Function ? m_Function() : false; }
 
@@ -117,6 +118,18 @@ public:
         m_NextName = name;
         m_NextPriority = priority;
         TProc2* proc = new (Alloc(sizeof(TProc2), LINK_CHILD)) TProc2(std::bind(method, object));
+        m_Current = parent;
+        m_Lists[1].push_back(*proc);
+        return proc;
+    }
+
+    // The same for a method that tells whether to go on (a TProc).
+    template <class T>
+    TProc* CreateMethodChild(const char* name, u16 priority, bool (T::*method)(), T* object) {
+        Proc* parent = m_Current;
+        m_NextName = name;
+        m_NextPriority = priority;
+        TProc* proc = new (Alloc(sizeof(TProc), LINK_CHILD)) TProc(std::bind(std::move(method), object));
         m_Current = parent;
         m_Lists[1].push_back(*proc);
         return proc;

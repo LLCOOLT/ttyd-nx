@@ -759,7 +759,9 @@ public:
     bool changeSubRenderParams(std::string id, f32 sec, s32 mode, s32 ease)
         __asm__("_ZN3gfx8Renderer21changeSubRenderParamsENSt3__112basic_stringIcNS1_11char_traitsIcEENS1_9allocatorIcEEEEiif");
     bool changeSubRenderParamsByPlace(std::string place, f32 sec);
-    bool changeSubRenderParamsDirect(std::string id, f32 rate, bool noFinish);
+    bool changeSubRenderParamsDirect(const std::string& id, f32 rate, bool noFinish);
+    // The name of the sub render parameters in use, "Undefined" before any (main inlines it at its link).
+    std::string getSubRenderParamsName() const;
     // Switches the grid light probe to `id` (0x7100351fa8).
     void changeGridLightProbe(const char* id, size_t length);
     // Sets the state of the sub settings of `place` (0x7100351e3c).

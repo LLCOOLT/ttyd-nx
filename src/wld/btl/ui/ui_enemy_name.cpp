@@ -166,38 +166,42 @@ void UIEnemyName::draw() {
             s32 num = 0;
             if (!(command->m_Weapons[cursor->m_Index].m_Weapon->m_TargetFlags & data::WEAPON_TARGET_FLAG_SINGLE)) {
                 // Every target gets a cursor; the names of targets of the same kind are counted.
-                for (s32 i = 0; i < targets.m_TargetCount; i++) {
-                    const WeaponTarget& target = targets.m_Targets[targets.m_Order[i]];
-                    unit::BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(target.m_UnitId)];
-                    unit::UNITPARTS* parts = unit->getParts(target.m_PartsId);
-                    m_Cursors[i].m_Layer->m_Position = GetScreenPos(math::Vec3(target.m_Position) * g_DispScale);
-                    if (!m_Cursors[i].m_Layer->isShow()) {
-                        if ((unit->m_Attribute & unit::UNITATTR_Ceil)) {
-                            m_Cursors[i].m_Layer->changeAnime("Cursor_Finger3_Loop", 0, 1, 0.0f);
-                        } else {
-                            m_Cursors[i].m_Layer->changeAnime("Cursor_Finger2_Loop", 0, 1, 0.0f);
+                // FAKE (docs/FAKES.md): the test repeats the loop's own; its probability (0.625 without it) decides
+                // which registers `unit` and `parts` get.
+                if (__builtin_expect_with_probability(targets.m_TargetCount > 0, 1, 0.645)) {
+                    for (s32 i = 0; i < targets.m_TargetCount; i++) {
+                        const WeaponTarget& target = targets.m_Targets[targets.m_Order[i]];
+                        unit::BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(target.m_UnitId)];
+                        unit::UNITPARTS* parts = unit->getParts(target.m_PartsId);
+                        m_Cursors[i].m_Layer->m_Position = GetScreenPos(math::Vec3(target.m_Position) * g_DispScale);
+                        if (!m_Cursors[i].m_Layer->isShow()) {
+                            if ((unit->m_Attribute & unit::UNITATTR_Ceil)) {
+                                m_Cursors[i].m_Layer->changeAnime("Cursor_Finger3_Loop", 0, 1, 0.0f);
+                            } else {
+                                m_Cursors[i].m_Layer->changeAnime("Cursor_Finger2_Loop", 0, 1, 0.0f);
+                            }
                         }
-                    }
-                    m_Cursors[i].m_Layer->show();
-                    const char* name = GetTargetName(unit, parts);
-                    bool found = false;
-                    for (s32 j = 0; j < num; j++) {
-                        if (m_Names[j].m_Name == name) {
-                            m_Names[j].m_Count++;
-                            found = true;
-                            break;
+                        m_Cursors[i].m_Layer->show();
+                        const char* name = GetTargetName(unit, parts);
+                        bool found = false;
+                        for (s32 j = 0; j < num; j++) {
+                            if (m_Names[j].m_Name == name) {
+                                m_Names[j].m_Count++;
+                                found = true;
+                                break;
+                            }
                         }
-                    }
-                    if (found) {
-                        continue;
-                    }
-                    Name& entry = m_Names[num++];
-                    entry.m_Name = name;
-                    entry.m_Count = 1;
-                    if (unit->m_Belong == 1) {
-                        entry.m_IsEnemy = true;
-                    } else if (unit->m_Belong == 0) {
-                        entry.m_IsEnemy = false;
+                        if (found) {
+                            continue;
+                        }
+                        Name& entry = m_Names[num++];
+                        entry.m_Name = name;
+                        entry.m_Count = 1;
+                        if (unit->m_Belong == 1) {
+                            entry.m_IsEnemy = true;
+                        } else if (unit->m_Belong == 0) {
+                            entry.m_IsEnemy = false;
+                        }
                     }
                 }
             } else {

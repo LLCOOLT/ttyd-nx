@@ -124,7 +124,7 @@ void winMarioCursorMove(WinWork* wp, s32 from, s32 to) {
 }
 
 // 0x71004acb10
-void winMarioExit() {
+void winMarioExit(WinWork* wp) {
     WinModel& model = g_WinModel;
     Layer& chr = model.m_MarioChr;
     chr.hide();

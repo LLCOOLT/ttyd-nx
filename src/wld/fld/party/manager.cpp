@@ -25,6 +25,12 @@ namespace wld {
 namespace fld {
 namespace party {
 
+// FAKE: Manager::getPartyList() for Party::updateMove (party.cpp), where main inlines it at the link; the other callers
+// need the copy that party.cpp defines (docs/FAKES.md).
+std::list<Party*> GetPartyListCopy(const Manager* manager) {
+    return manager->m_PartyList;
+}
+
 // The party member type of the partner whose ability is the wind (Party::m_PartyMemberType).
 const s32 PARTY_MEMBER_WIND = 5;
 // The group of the wind's hit part.

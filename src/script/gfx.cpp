@@ -1871,9 +1871,7 @@ static void StartDarknessFilter() {
             file->m_File = fs::g_Manager->open<fs::BntxFile>("contents:/graphics/textures/DarknessHand.bntx",
                                                             &fs::g_Memory);
         }
-        // FIXME: 0xd90-0xdd8 is one 0x48-byte state and 0xdd8-0xe20 its saved copy (the members
-        // there are mapped one by one); the copy runs from 0xd90 to 0xdd8.
-        memcpy(&filter->m_EventState, &filter->m_TexAnimFrame, sizeof(filter->m_EventState));
+        memcpy(&filter->m_EventState, &filter->m_ParamState, sizeof(filter->m_EventState));
         if (gfx::DarknessFilter::EventPlayer* player = filter->m_EventPlayer.get()) {
             player->restart();
         }
@@ -1900,14 +1898,14 @@ static void SetFillMode_DarknssFilter(bool enable) {
 
 static void SetLightnessPosition_DarknssFilter(const math::Vec3& pos) {
     if (gfx::DarknessFilter* filter = FindRenderObj<gfx::DarknessFilter>("DarknessFilter")) {
-        filter->m_LightPosition = pos;
+        filter->m_Lights[0].m_Position = pos;
     }
     as::Context::current()->done();
 }
 
 static void SetLightnessRadius_DarknssFilter(f32 radius) {
     if (gfx::DarknessFilter* filter = FindRenderObj<gfx::DarknessFilter>("DarknessFilter")) {
-        filter->m_LightRadius = radius;
+        filter->m_Lights[0].m_Radius = radius;
     }
     as::Context::current()->done();
 }

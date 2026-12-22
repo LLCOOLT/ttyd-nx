@@ -24,6 +24,9 @@
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/parts.h"
 
+// Instantiated in src/wld/fld/mobj/mobj.cpp, as in main.
+extern template class gfx::Handle<wld::base::Model>;
+
 using namespace wld::btl;
 using wld::btl::ui::DynamicCast;
 using wld::btl::ui::UIBase;

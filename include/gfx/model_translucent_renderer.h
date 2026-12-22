@@ -46,6 +46,13 @@ public:
     // Adds a function that may change the opacity (0x7100a89598).
     void addAlphaModifier(const std::function<void(f32*)>& modifier);
 
+    // What ModelTranslucentComponent::attach is given and does not read (names provisional, after
+    // ModelReflectionCtrl::InitArg).
+    struct InitArg {
+        void* m_Target = nullptr;    // 0x00
+        s32 m_Counts[2] = {1, 1};    // 0x08
+    };
+
     // m_Alpha with every modifier applied (inlined into its users).
     f32 calcAlpha() const {
         f32 alpha = m_Alpha;
@@ -111,7 +118,8 @@ public:
     // inlined into DefaultObj::getComponent).
     inline void attach(models::DefaultObj* model);
     // The same, sharing `source`'s settings when there is one (0x7100a89b38).
-    void attach(models::DefaultObj* model, const ModelTranslucentComponent* source);
+    void attach(models::DefaultObj* model, const ModelTranslucentComponent* source,
+                const ModelTranslucentCtrl::InitArg& arg = ModelTranslucentCtrl::InitArg());
 
     // Updates the model's screen rectangle and opacity buffers once a frame (slot 2,
     // 0x7100a89d08).

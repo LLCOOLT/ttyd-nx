@@ -99,7 +99,8 @@ namespace fiber {
 Manager* g_Manager;  // 0x7102525010
 }  // namespace fiber
 namespace time {
-Manager* g_TimeManager;  // 0x7102525028
+// FAKE: weak: its empty definition must not be imported into other units (docs/FAKES.md).
+__attribute__((weak)) Manager* g_TimeManager;  // 0x7102525028
 }  // namespace time
 }  // namespace sys
 namespace scene {
@@ -184,7 +185,11 @@ __attribute__((visibility("hidden"))) u32 g_Counter;
 u32 g_SystemFlagsIgnored;
 u32 g_SystemFlags;
 // Whether the console was in handheld mode at the last operation mode change (0x7102520814).
-__attribute__((visibility("hidden"))) bool g_IsHandheld;
+static bool g_IsHandheld;
+// The controllers' unit asks through this (inlined there at the link; no copy in main).
+bool IsHandheld() {
+    return g_IsHandheld;
+}
 // Signalled by the notification thread when the operation mode changes; the process
 // sys::NotificationMessage waits on it (0x7102520820).
 // 0x710032aa30 (its static initialiser; 0x7100329790 is the destructor it registers)
@@ -333,50 +338,22 @@ __attribute__((noinline)) void SetSystemFlag(u32 flags, bool on) {
 
 }  // namespace sys
 
-// The constructors main has inlined in StartGame, kept here while it is not matched: their classes' headers
+// Constructors main has inlined in StartGame, kept here (docs/FAKES.md): their classes' headers
 // are included widely.
 namespace {
 
 struct NewProcManager : sys::proc::Manager {
     NewProcManager() {
-        m_Current = nullptr;
         m_IsRunning = false;
-        pad_30 = 0x20;
         m_NextName = nullptr;
         m_NextPriority = 0;
+        pad_30 = 0x20;
+        m_Current = nullptr;
     }
 };
-
-// What TProc's constructor would do: a copy of `function`, as TProc2's keeps one.
-inline sys::proc::TProc* MakeTProc(void* memory, const std::function<bool()>& function) {
-    sys::proc::TProc* proc = new (memory) sys::proc::TProc;
-    new (&proc->m_Function) std::function<bool()>(function);
-    return proc;
-}
-
-// sys::proc::Manager::CreateMethodChild for a method that tells whether to go on (a TProc).
-template <class T>
-inline void CreateMethodChild(const char* name, u16 priority, bool (T::*method)(), T* object) {
-    sys::proc::Manager* manager = sys::proc::g_Manager;
-    sys::proc::Proc* parent = manager->m_Current;
-    manager->m_NextName = name;
-    manager->m_NextPriority = priority;
-    sys::proc::TProc* proc =
-        MakeTProc(manager->Alloc(sizeof(sys::proc::TProc), sys::proc::Manager::LINK_CHILD), std::bind(method, object));
-    manager->m_Current = parent;
-    manager->m_Lists[1].push_back(*proc);
-}
 
 struct NewSwitch : pouch::Switch {
     NewSwitch() { memset(pad_140, 0, sizeof(pad_140)); }
-};
-
-struct NewSceneParams : scene::Params {
-    NewSceneParams() {
-        for (s32 i = 0; i < RECORD_COUNT; i++) {
-            m_Records[i].name[0] = '\0';
-        }
-    }
 };
 
 // CollisionMap with its members' initial values.
@@ -395,22 +372,11 @@ struct NewCollisionMap {
 };
 static_assert(sizeof(NewCollisionMap) == sizeof(CollisionMap), "NewCollisionMap");
 
-// Registers the tests that also give the push out of the other shape (the name is invented after
-// collision::shape::RegisterHitTests).
-inline void RegisterPushTests(util::TypeDispatcher<bool, math::Vec3&>& dispatcher) {
-    using namespace collision::shape;
-    dispatcher.addfunc_single<AABB, AACylinder>(CalcPush);
-    dispatcher.addfunc_single<AACylinder, AABB>(CalcPush);
-    dispatcher.addfunc_both<AACylinder, AACylinder>(CalcPush);
-    dispatcher.addfunc_single<AACylinder, YAOBB>(CalcPush);
-    dispatcher.addfunc_single<YAOBB, AACylinder>(CalcPush);
-}
-
 struct NewCollisionWorld : CollisionWorld {
     NewCollisionWorld() {
         m_Scene = reinterpret_cast<CollisionMap*>(new NewCollisionMap);
         m_MapHitShape = nullptr;
-        RegisterPushTests(m_Scene->m_PosDispatcher);
+        collision::shape::RegisterPushTests(m_Scene->m_PosDispatcher);
         collision::shape::RegisterHitTests(m_Scene->m_Dispatcher);
     }
 };
@@ -437,7 +403,8 @@ void StartGame() {
         nn::settings::LanguageCode desired = nn::oe::GetDesiredLanguage();
         nn::settings::LanguageCode available[32];
         s32 availableCount = nn::settings::GetAvailableLanguageCodes(available, 32);
-        for (s32 i = 0; i < availableCount; i++) {
+        s32 i;
+        for (i = 0; i < availableCount; i++) {
             if (strcmp(desired.string, available[i].string) == 0) {
                 sys::g_Language = static_cast<nn::settings::Language>(i);
             }
@@ -461,7 +428,8 @@ void StartGame() {
     fs::g_Manager = new fs::Manager();
     hid::g_Manager = new hid::Manager();
     // Its constructor sets gfx::g_Manager.
-    (new gfx::Manager())->initialize();
+    gfx::Manager* gfxManager = new gfx::Manager();
+    gfxManager->initialize();
     sys::proc::g_Manager = new NewProcManager;
     sys::time::g_TimeManager = sys::time::Manager::Create();
     sys::fiber::g_Manager = new sys::fiber::Manager();
@@ -486,7 +454,6 @@ void StartGame() {
         procs->m_NextPriority = 0x14;
         scene::Manager* manager =
             new (procs->Alloc(sizeof(scene::Manager), sys::proc::Manager::LINK_CHILD)) scene::Manager;
-        new (&manager->m_Params) std::unique_ptr<scene::Params>(new NewSceneParams);
         procs->m_Current = parent;
         procs->m_Lists[1].push_back(*manager);
         scene::g_Manager = manager;
@@ -494,13 +461,13 @@ void StartGame() {
     sys::proc::g_Manager->CreateMethodChild("g_Fiber->main", 0x20, &sys::fiber::Manager::main, sys::fiber::g_Manager);
     sys::proc::g_Manager->CreateMethodChild("g_Save->main", 0x20, &save::Manager::main, save::g_Manager);
     sys::proc::g_Manager->CreateMethodChild("g_Fs->main", 0x20, &fs::Manager::updateSetup, fs::g_Manager);
-    sys::proc::g_Manager->CreateMethodChild("gfx->main", 0x28, &gfx::Manager::calc, gfx::g_Manager);
-    sys::proc::g_Manager->CreateMethodChild("gfx->postMain", 0x2a, &gfx::Manager::calcPostRenderObjs, gfx::g_Manager);
-    sys::proc::g_Manager->CreateMethodChild("gfx->draw", 0x120, &gfx::Manager::draw, gfx::g_Manager);
+    sys::proc::g_Manager->CreateMethodChild("gfx->main", 0x28, &gfx::Manager::calc, gfxManager);
+    sys::proc::g_Manager->CreateMethodChild("gfx->postMain", 0x2a, &gfx::Manager::calcPostRenderObjs, gfxManager);
+    sys::proc::g_Manager->CreateMethodChild("gfx->draw", 0x120, &gfx::Manager::draw, gfxManager);
     sys::proc::g_Manager->CreateMethodChild("g_Time->main", 0x122, &sys::time::Manager::Update, sys::time::g_TimeManager);
     sys::proc::g_Manager->CreateFunctionChild("sys::NotificationMessage", 0x124, sys::NotificationMessage);
-    sys::proc::g_Manager->CreateMethodChild("gfx->postUpdate", 0x126, &gfx::Manager::main, gfx::g_Manager);
-    CreateMethodChild("g_Hid->main", 0, &hid::Manager::main, hid::g_Manager);
+    sys::proc::g_Manager->CreateMethodChild("gfx->postUpdate", 0x126, &gfx::Manager::main, gfxManager);
+    sys::proc::g_Manager->CreateMethodChild("g_Hid->main", 0, &hid::Manager::main, hid::g_Manager);
     sys::proc::g_Manager->CreateMethodChild("g_Collision->main", 0x10, &CollisionWorld::main, g_CollisionScene);
     sys::proc::g_Manager->CreateMethodChild("g_SndGogoS->main", 0x1, &snd::GogoS::Update, snd::g_GogoS);
     sys::proc::g_Manager->CreateMethodChild("g_SndGogoS->postMain", 0x28, &snd::GogoS::UpdateEnv, snd::g_GogoS);
@@ -508,7 +475,7 @@ void StartGame() {
     sys::proc::g_Manager->CreateMethodChild("g_AS->main", 0xa, &as::Manager::updateThreaded, as::g_Manager);
     sys::proc::g_Manager->CreateMethodChild("g_AS->postMain", 0xc, &as::Manager::postMain, as::g_Manager);
 
-    CreateMethodChild("dbg->main", 0x1, &dbg::Manager::main, dbgManager);
+    sys::proc::g_Manager->CreateMethodChild("dbg->main", 0x1, &dbg::Manager::main, dbgManager);
     sys::proc::g_Manager->CreateFunctionChild("as::dbg::text::Main", 0x2c, dbg::text::Main);
     sys::proc::g_Manager->CreateFunctionChild("as::dbg::graph::Main", 0x2c, dbg::DebugWindow::Update);
 
@@ -516,7 +483,7 @@ void StartGame() {
     sys::proc::g_Manager->CreateMethodChild("g_Eft->main", 0x29, &eft::Manager::main, eft::g_Manager);
 
     fade::g_Manager = new fade::Manager();
-    CreateMethodChild("g_Fade->main", 0x64, &fade::Manager::main, fade::g_Manager);
+    sys::proc::g_Manager->CreateMethodChild("g_Fade->main", 0x64, &fade::Manager::main, fade::g_Manager);
 
     font::g_Manager = new font::Manager();
     font::g_Manager->load();
@@ -566,24 +533,25 @@ void StartGame() {
     ui::hud::g_CounterReady = true;
     ui::hud::g_CounterEntries = static_cast<ui::hud::CounterEntry*>(
         operator new(sizeof(ui::hud::CounterEntry) * ui::hud::COUNTER_ENTRY_COUNT));
+    // FAKE: the flag read as one bit (docs/FAKES.md): main's flag is an i1, as in wld::fld::Manager::releaseMap.
     memset(ui::hud::g_CounterEntries, 0,
-           ui::hud::g_CounterReady ? sizeof(ui::hud::CounterEntry) * ui::hud::COUNTER_ENTRY_COUNT : 0);
+           *reinterpret_cast<const unsigned _ExtInt(1)*>(&ui::hud::g_CounterReady) ? sizeof(ui::hud::CounterEntry) * ui::hud::COUNTER_ENTRY_COUNT : 0);
     sys::proc::g_Manager->CreateFunctionChild("ui::hud::winMgrMain", 0x27, ui::hud::CounterMain);
     ui::g_Manager = new ui::hud::Manager();
 
     nn::oe::OperationMode mode = nn::oe::GetOperationMode();
-    if (mode == nn::oe::OperationMode_Console) {
-        gfx::g_Manager->setDockedMode();
-        if (snd::Game::s_Instance != nullptr) {
-            snd::Game::s_Instance->m_FinalMixEnabled = false;
-        }
-        sys::g_IsHandheld = false;
-    } else if (mode == nn::oe::OperationMode_Handheld) {
+    if (mode == nn::oe::OperationMode_Handheld) {
         gfx::g_Manager->setHandheldMode();
         if (snd::Game::s_Instance != nullptr) {
             snd::Game::s_Instance->m_FinalMixEnabled = true;
         }
         sys::g_IsHandheld = true;
+    } else if (mode == nn::oe::OperationMode_Console) {
+        gfx::g_Manager->setDockedMode();
+        if (snd::Game::s_Instance != nullptr) {
+            snd::Game::s_Instance->m_FinalMixEnabled = false;
+        }
+        sys::g_IsHandheld = false;
     }
     gfx::g_Manager->main();
 }

@@ -10,15 +10,36 @@
 #include "fs/file.h"
 #include "fs/manager.h"
 #include "fs/memory.h"
+#include "gfx/manager.h"
 #include "gfx/model_obj.h"
 #include "mem/manager.h"
 #include "mov/movie_draw_obj.h"
 #include "nn/g3d/g3d_MaterialObj.h"
 #include "nn/g3d/g3d_ModelObj.h"
+#include "nn/gfx/gfx_Texture.h"
 #include "wld/base/model.h"
 #include "wld/chr/chr.h"
 
 namespace mov {
+
+// A plane or colour texture of `width` x `height` in `format`.
+static nn::gfx::TextureInfo MovieTextureInfo(s32 width, s32 height, nn::gfx::ImageFormat format) {
+    nn::gfx::TextureInfo info = {};
+    info.SetDefault();
+    info.SetWidth(width);
+    info.SetHeight(height);
+    info.SetImageFormat(format);
+    info.SetArrayLength(1);
+    return info;
+}
+
+size_t AddTextureSize(size_t offset, s32 width, s32 height, nn::gfx::ImageFormat format) {
+    size_t size;
+    size_t alignment;
+    nn::gfx::TextureInfo info = MovieTextureInfo(width, height, format);
+    nn::gfx::Texture::CalculateMipDataSizeAndAlignment(&size, &alignment, &gfx::g_Manager->m_Device, info);
+    return size + ((offset + alignment - 1) & -alignment);
+}
 
 // The heap the movie library allocates from.
 static const s32 MOVIE_HEAP = 1;
@@ -54,7 +75,7 @@ void Manager::stopForExit() {
 bool Manager::exec() {
     for (std::unique_ptr<Movie>& entry : m_Movies) {
         Movie* movie = entry.get();
-        if (movie->m_Loop && (movie->m_DrawObj == nullptr || movie->m_DrawObj->m_IsDone) &&
+        if (movie->m_Param.m_Loop && (movie->m_DrawObj == nullptr || movie->m_DrawObj->m_IsDone) &&
             (movie->m_Sound == nullptr || movie->m_Sound->m_EndOfStream)) {
             movie->restart();
         }
@@ -134,8 +155,8 @@ void Manager::addRenderingTarget(wld::chr::ChrHandle handle, const char* texture
         m_RenderingTargets.emplace_back(wld::chr::ChrHandle(handle), texture);
     }
     for (std::unique_ptr<Movie>& movie : m_Movies) {
-        if (&movie->m_RenderingTargets != &m_RenderingTargets) {
-            movie->m_RenderingTargets.assign(m_RenderingTargets.begin(), m_RenderingTargets.end());
+        if (&movie->m_Param.m_RenderingTargets != &m_RenderingTargets) {
+            movie->m_Param.m_RenderingTargets.assign(m_RenderingTargets.begin(), m_RenderingTargets.end());
         }
     }
 }
@@ -166,8 +187,8 @@ void Manager::removeRenderingTarget(wld::chr::ChrHandle handle, const char* text
                        }),
         m_RenderingTargets.end());
     for (std::unique_ptr<Movie>& movie : m_Movies) {
-        if (&movie->m_RenderingTargets != &m_RenderingTargets) {
-            movie->m_RenderingTargets.assign(m_RenderingTargets.begin(), m_RenderingTargets.end());
+        if (&movie->m_Param.m_RenderingTargets != &m_RenderingTargets) {
+            movie->m_Param.m_RenderingTargets.assign(m_RenderingTargets.begin(), m_RenderingTargets.end());
         }
     }
 }

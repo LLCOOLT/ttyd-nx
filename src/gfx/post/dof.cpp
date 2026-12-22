@@ -14,6 +14,7 @@
 #include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
 #include "gfx/param_archive.h"
+#include "gfx/post/bloom.h"
 #include "gfx/util/state.h"
 #include "mem/manager.h"
 #include "nn/gfx/gfx_Nvn.h"
@@ -380,6 +381,25 @@ void Dof::draw(CommandBuffer& buffer) {
         buffer.current().SetDepthStencilState(reinterpret_cast<nn::gfx::DepthStencilState*>(state));
         nvnDepthStencilStateSetStencilOp(state, NVN_FACE_FRONT, NVN_STENCIL_OP_KEEP, NVN_STENCIL_OP_KEEP,
                                          NVN_STENCIL_OP_KEEP);
+    }
+    nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+}
+
+// FAKE: not dof code. Bloom::draw's vertical blur pass, kept in another unit than its only caller so that it is
+// inlined at the link (see bloom.cpp).
+void BlurLevelVertical(Bloom& self, CommandBuffer& buffer, s64 level) {
+    s32 current = buffer.m_Current;
+    const nn::gfx::DescriptorSlot& textureSlot = self.m_BlurWorkTargets[level].m_TextureSlot;
+    const nn::gfx::DescriptorSlot& samplerSlot = self.m_BlurWorkTargets[level].m_SamplerSlot;
+    buffer.m_Buffers[current].SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, textureSlot, samplerSlot);
+    {
+        current = buffer.m_Current;
+        nn::gfx::GpuAddress address;
+        self.m_BlurBuffers[level][1].getGpuAddress(&address);
+        buffer.m_Buffers[current].SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address,
+                                                    sizeof(Bloom::BlurParams));
+        buffer.m_Buffers[current].SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address,
+                                                    sizeof(Bloom::BlurParams));
     }
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }

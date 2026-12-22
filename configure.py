@@ -129,10 +129,6 @@ AREAS = [
     # reference) with a lifetime start and no end: the patched
     # clang's -clang-argtemp-lifetime=9 (tools/llvm13/fork-options.patch, CGCall.cpp/CGExpr.cpp).
     *[(f"src/wld/btl/ui/{name}.cpp", "libcxx", GAME_FLAGS + ARGTEMP_START_ONLY, True) for name in ARGTEMP_UNITS],
-    # fs::Manager's unit: the by-value std::function temporaries of the preLoad format lambdas have a
-    # lifetime start and no end in main (their two arms share one slot below the va_list copy); its
-    # reference temporaries keep both markers (=1, not =9: the constructor, resetCache and exists).
-    ("src/fs/manager.cpp", "libcxx", GAME_FLAGS + ["-mllvm", "-clang-argtemp-lifetime=1"], True),
     ("src/**/*.cpp", "libcxx", GAME_FLAGS, True),
 ]
 

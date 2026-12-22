@@ -133,7 +133,7 @@ __attribute__((always_inline)) inline unsigned __sort4<__less<CFaceHitQuery::Hit
 // global/c_collision_scene.h with an out pointer is an older guess at the signature.
 // FAKE: main calls it out of line from HitSegmentMeshes, its only caller; plain inlining folds it in.
 __attribute__((noinline)) math::Vec3 CalcTriangleNormal(const math::Vec3& a, const math::Vec3& b, const math::Vec3& c);
-static inline __attribute__((always_inline)) bool IntersectSegmentTriangleInline(
+inline __attribute__((always_inline)) bool IntersectSegmentTriangleInline(
     const math::Vec3& start, const math::Vec3& delta, const math::Vec3& a, const math::Vec3& b,
     const math::Vec3& c, f32* t);
 
@@ -653,401 +653,409 @@ bool IsNotWallFace(const math::Vec3& normal) {
     return !(limit >= y) || !(y >= -limit);
 }
 
+// Lowers the corner `min` / raises the corner `max` of a box to hold `pos`.
+static inline void ExtendMin(math::Vec3* min, const math::Vec3& pos) {
+    min->set_x((pos.get_x() < min->get_x() ? pos : *min).get_x());
+    min->set_y((pos.get_y() < min->get_y() ? pos : *min).get_y());
+    min->set_z((pos.get_z() < min->get_z() ? pos : *min).get_z());
+}
+static inline void ExtendMax(math::Vec3* max, const math::Vec3& pos) {
+    max->set_x((max->get_x() < pos.get_x() ? pos : *max).get_x());
+    max->set_y((max->get_y() < pos.get_y() ? pos : *max).get_y());
+    max->set_z((max->get_z() < pos.get_z() ? pos : *max).get_z());
+}
+
+// The part of the scene's face `face`, out of `count`.
+static inline u32 FindPart(const CCollisionSceneWiiU& scene, u32 count, u32 face) {
+    if (count < 2) {
+        return 0;
+    }
+    if (scene.m_FaceWords != nullptr) {
+        return scene.m_FaceWords[face];
+    }
+    for (u32 part = 1; part != count; part++) {
+        if (scene.m_Parts.m_FaceStarts[part] > face) {
+            return part - 1;
+        }
+    }
+    return count - 1;
+}
+
 // 0x710020a6f0
-bool HitSegmentMeshes(const math::Vec3& start, const math::Vec3& end,
+bool HitSegmentMeshes(const math::Vec3* startPos, const math::Vec3* endPos,
                       __attribute__((noescape)) CFaceHitQuery* result, void* work,
                       const CCollisionScene* scene, bool twoSided, u64 exclude, u64 mask,
                       const SegmentHitInfo* ignore, FaceFilter filter) {
+    const math::Vec3& start = *startPos;
+    const math::Vec3& end = *endPos;
     struct RayWalk {
         bool m_Active;
         u8 pad_01[0x0f];
         math::Vec3 m_Min;
         math::Vec3 m_Max;
-        math::Vec3 m_Pos;
-        math::Vec3 m_Dir;
     };
 
     const CCollisionSceneWiiU* sceneW = static_cast<const CCollisionSceneWiiU*>(scene);
     math::Vec3 delta = end - start;
-    f32 lengthSquared = delta.LengthSquared();
-    if (lengthSquared == 0.0f) {
-        return false;
-    }
-
-    math::Vec3 dir;
-    dir = delta;
-    dir.Normalize();
-
-    RayWalk walk;
-    walk.m_Min._v = vsetq_lane_f32(0.0f, start._v, 3);
-    walk.m_Max._v = vsetq_lane_f32(0.0f, start._v, 3);
-    const f32* e = reinterpret_cast<const f32*>(&end);
-    const f32* lo = reinterpret_cast<const f32*>(&walk.m_Min);
-    const f32* hi = reinterpret_cast<const f32*>(&walk.m_Max);
-    walk.m_Max._v = vld1q_lane_f32(&std::max(hi[0], e[0]), walk.m_Max._v, 0);
-    walk.m_Min._v = vld1q_lane_f32(&std::min(lo[0], e[0]), walk.m_Min._v, 0);
-    walk.m_Min._v = vld1q_lane_f32(&std::min(lo[1], e[1]), walk.m_Min._v, 1);
-    walk.m_Max._v = vld1q_lane_f32(&std::max(hi[1], e[1]), walk.m_Max._v, 1);
-    walk.m_Min._v = vld1q_lane_f32(&std::min(lo[2], e[2]), walk.m_Min._v, 2);
-    walk.m_Max._v = vld1q_lane_f32(&std::max(hi[2], e[2]), walk.m_Max._v, 2);
-    walk.m_Min._v = vsetq_lane_f32(0.0f, walk.m_Min._v, 3);
-    walk.m_Max._v = vsetq_lane_f32(0.0f, walk.m_Max._v, 3);
-    walk.m_Active = true;
-    static_cast<nn::util::Vector3fType&>(walk.m_Pos) = start;
-    walk.m_Dir = dir;
-
-    f32 t = 0.0f;
-    math::Vec3 normal;
-    f32 length;
-    f32 nearest = 1e11f;
-    bool hit = false;
-
-    {
-        std::vector<u32> meshes;
-        bool all = true;
-        if (sceneW->m_FaceLists != nullptr) {
-            meshes = sceneW->m_FaceLists->GetEntries(walk.m_Min, walk.m_Max);
-            all = meshes.empty();
+    float32x2_t dot = nn::util::neon::VectorDot(delta._v, delta._v);
+    f32 lengthSquared = vget_lane_f32(dot, 0);
+    float32x4_t lengthSquaredV = vcombine_f32(dot, dot);
+    u32 hit = 0;
+    // One way out: the empty segment leaves through the same return.
+    do {
+        if (lengthSquared == 0.0f) {
+            break;
         }
-        u32 count = all ? sceneW->GetMeshCount() : static_cast<u32>(meshes.size());
-        length = delta.Length();
 
-        if (count != 0) {
-            math::Vec3 segMid = (end + start) * 0.5f;
-            f32 halfLen = length * 0.5f;
-            for (u32 i = 0; i < count; i++) {
-                u32 index = all ? i : meshes[static_cast<s32>(i)];
-                const CMeshWiiU* mesh = sceneW->GetMesh(index);
-                if (mesh->m_Disabled) {
-                    continue;
-                }
-                u64 meshAttr = mesh->m_Attribute;
-                if ((meshAttr & exclude) != 0) {
-                    continue;
-                }
-                if (mask != 0 && (meshAttr & mask) == 0) {
-                    continue;
-                }
-                math::Vec3 meshCenter = mesh->m_Origin + mesh->m_WorldCenter;
-                f32 maxDist = halfLen + mesh->m_Radius * mesh->m_Scale;
-                if ((meshCenter - segMid).LengthSquared() > maxDist * maxDist) {
-                    continue;
-                }
+        math::Vec3 segSum = end + start;
+        math::Vec3 dir;
+        dir = delta;
+        dir.Normalize();
 
-                bool isNonUniform = mesh->m_IsNonUniform;
-                bool isTransformed = mesh->m_IsTransformed;
-                bool isScaled = mesh->m_IsScaled;
-                bool needWorldNormal = isNonUniform || isTransformed;
+        math::Vec3 walkDir;
+        math::Vec3 walkPos;
+        RayWalk walk;
+        walk.m_Max = start;
+        walk.m_Min = start;
+        ExtendMin(&walk.m_Min, end);
+        ExtendMax(&walk.m_Max, end);
+        walk.m_Active = true;
+        static_cast<nn::util::Vector3fType&>(walkPos) = start;
+        static_cast<nn::util::Vector3fType&>(walkDir) = dir;
 
-                math::Vec3 localStart = start - mesh->m_Origin;
-                math::Vec3 localEnd = end - mesh->m_Origin;
-                if (isTransformed || isScaled) {
-                    math::Mtx43 normalMtx;
-                    mesh->GetNormalMatrix(&normalMtx);
-                    localStart = normalMtx.Transform(localStart);
-                    localEnd = normalMtx.Transform(localEnd);
-                }
+        f32 t = 0.0f;
+        math::Vec3 normal;
+        float32x4_t lengthV;
+        f32 nearest = 1e11f;
 
-                math::Vec3 localMin = localStart;
-                math::Vec3 localMax = localStart;
-                if (localEnd.get_x() > localStart.get_x()) {
-                    localMax.set_x(localEnd.get_x());
-                }
-                if (localMax.get_x() < mesh->m_Min.get_x()) {
-                    continue;
-                }
-                if (localStart.get_x() > localEnd.get_x()) {
-                    localMin.set_x(localEnd.get_x());
-                }
-                if (localMin.get_x() > mesh->m_Max.get_x()) {
-                    continue;
-                }
-                if (localEnd.get_y() > localStart.get_y()) {
-                    localMax.set_y(localEnd.get_y());
-                }
-                if (localMax.get_y() < mesh->m_Min.get_y()) {
-                    continue;
-                }
-                if (localStart.get_y() > localEnd.get_y()) {
-                    localMin.set_y(localEnd.get_y());
-                }
-                if (localMin.get_y() > mesh->m_Max.get_y()) {
-                    continue;
-                }
-                if (localEnd.get_z() > localStart.get_z()) {
-                    localMax._v = vsetq_lane_f32(localEnd.get_z(), localMax._v, 2);
-                }
-                if (localMax.get_z() < mesh->m_Min.get_z()) {
-                    continue;
-                }
-                if (localStart.get_z() > localEnd.get_z()) {
-                    localMin._v = vsetq_lane_f32(localEnd.get_z(), localMin._v, 2);
-                }
-                if (localMin.get_z() > mesh->m_Max.get_z()) {
-                    continue;
-                }
+        {
+            std::vector<u32> meshes;
+            bool all = true;
+            if (sceneW->m_FaceLists != nullptr) {
+                meshes = sceneW->m_FaceLists->GetEntries(walk.m_Min, walk.m_Max);
+                all = meshes.empty();
+            }
+            // FAKE: (docs/FAKES.md) the size by its unsigned byte count: main shifts it with lsr as a 64-bit value.
+            u64 meshBytes = reinterpret_cast<const u8*>(meshes.data() + meshes.size()) -
+                            reinterpret_cast<const u8*>(meshes.data());
+            u32 count = static_cast<u32>(all ? sceneW->GetMeshCount() : meshBytes / sizeof(u32));
+            lengthV = vsqrtq_f32(lengthSquaredV);
 
-                if (mesh->m_FaceCount == 0) {
-                    continue;
-                }
-                math::Vec3 localDelta = localStart - localEnd;
-                bool checkTwoSided = twoSided || ((meshAttr >> 5) & 1) != 0;
-                bool hasFilter = filter != nullptr;
-                bool filterBefore = hasFilter && !needWorldNormal;
-                bool filterAfter = hasFilter && needWorldNormal;
-
-                for (u32 f = 0; f < mesh->m_FaceCount; f++) {
-                    if (ignore != nullptr && ignore->m_Mesh >= 0 &&
-                        index == static_cast<u16>(ignore->m_Mesh) && f == ignore->m_Face) {
+            if (count != 0) {
+                // FAKE: (docs/FAKES.md) four times 0.5, hidden: only the order of the two constants.
+                float32x4_t halves = vreinterpretq_f32_u32(vdupq_n_u32(__builtin_annotation(0x3f000000u, "fake")));
+                f32 halfLen = vgetq_lane_f32(lengthV, 0) * 0.5f;
+                math::Vec3 segMid(vmulq_f32(segSum._v, halves));
+                for (u32 i = 0; i < count; i++) {
+                    u32 index = all ? i : meshes[static_cast<s32>(i)];
+                    const CMeshWiiU* mesh = sceneW->GetMesh(index);
+                    if (mesh->m_Disabled) {
                         continue;
                     }
-                    const CMeshT::Face& face = mesh->m_Faces[f];
-                    u32 a = face.m_Indices[0];
-                    u32 b = face.m_Indices[1];
-                    u32 c = face.m_Indices[2];
-                    normal._v = vld1q_lane_f32(&face.m_Normal[0], normal._v, 0);
-                    normal._v = vld1q_lane_f32(&face.m_Normal[1], normal._v, 1);
-                    normal._v = vld1q_lane_f32(&face.m_Normal[2], normal._v, 2);
-                    normal._v = vsetq_lane_f32(0.0f, normal._v, 3);
-                    f32 dot = localDelta.Dot(normal);
-                    if (checkTwoSided) {
-                        if (dot < 0.0f) {
-                            normal = -normal;
-                            b = face.m_Indices[2];
-                            c = face.m_Indices[1];
-                        }
-                    } else if (dot < 0.0f) {
+                    u64 meshAttr = mesh->m_Attribute;
+                    if ((meshAttr & exclude) != 0) {
                         continue;
                     }
-                    if (filterBefore && filter(normal)) {
+                    if (mask != 0 && (meshAttr & mask) == 0) {
                         continue;
                     }
-                    const math::Vec3& va = reinterpret_cast<const math::Vec3&>(mesh->m_Vertices[a]);
-                    const math::Vec3& vb = reinterpret_cast<const math::Vec3&>(mesh->m_Vertices[b]);
-                    const math::Vec3& vc = reinterpret_cast<const math::Vec3&>(mesh->m_Vertices[c]);
-                    if (IntersectSegmentTriangleInline(localStart, localDelta, va, vb, vc, &t) &&
-                        t < nearest && t > 0.0f) {
-                        if (isNonUniform) {
-                            math::Vec3 wa = mesh->m_Matrix.Transform(va);
-                            math::Vec3 wb = mesh->m_Matrix.Transform(vb);
-                            math::Vec3 wc = mesh->m_Matrix.Transform(vc);
-                            wa._v = vsetq_lane_f32(0.0f, wa._v, 3);
-                            wb._v = vsetq_lane_f32(0.0f, wb._v, 3);
-                            wc._v = vsetq_lane_f32(0.0f, wc._v, 3);
-                            normal._v = CalcTriangleNormal(wa, wb, wc)._v;
-                        } else if (isTransformed) {
-                            normal._v = mesh->m_InvMatrix.Transform(normal)._v;
-                        }
-                        normal._v = vsetq_lane_f32(0.0f, normal._v, 3);
-                        if (filterAfter && filter(normal)) {
+                    math::Vec3 meshCenter = mesh->m_Origin + mesh->m_WorldCenter;
+                    f32 distSquared = (meshCenter - segMid).LengthSquared();
+                    f32 maxDist = halfLen + mesh->m_Radius * mesh->m_Scale;
+                    if (distSquared > maxDist * maxDist) {
+                        continue;
+                    }
+
+                    bool isNonUniform = mesh->m_IsNonUniform;
+                    bool isTransformed = mesh->m_IsTransformed;
+                    bool isScaled = mesh->m_IsScaled;
+                    bool needWorldNormal = isNonUniform || isTransformed;
+                    bool isMoved = isTransformed || isScaled;
+
+                    math::Vec3 relStart = start - mesh->m_Origin;
+                    math::Vec3 relEnd = end - mesh->m_Origin;
+                    math::Vec3 localStart;
+                    math::Vec3 localEnd;
+                    localStart = relStart;
+                    localEnd = relEnd;
+                    if (isMoved) {
+                        math::Mtx43 normalMtx;
+                        mesh->GetNormalMatrix(&normalMtx);
+                        localStart = normalMtx.Transform(relStart);
+                        localEnd = normalMtx.Transform(relEnd);
+                    }
+
+                    math::Vec3 localMin;
+                    localMin = localStart;
+                    math::Vec3 localMax;
+                    localMax = localStart;
+                    localMax.set_x((localEnd.get_x() > localStart.get_x() ? localEnd : localMax).get_x());
+                    if (localMax.get_x() < mesh->m_Min.get_x()) {
+                        continue;
+                    }
+                    localMin.set_x((localStart.get_x() > localEnd.get_x() ? localEnd : localMin).get_x());
+                    if (localMin.get_x() > mesh->m_Max.get_x()) {
+                        continue;
+                    }
+                    // FAKE: (docs/FAKES.md) the hints stand for two even tests each; both corners are made first.
+                    localMax.set_y((localEnd.get_y() > localStart.get_y() ? localEnd : localMax).get_y());
+                    localMin.set_y((localStart.get_y() > localEnd.get_y() ? localEnd : localMin).get_y());
+                    if (__builtin_expect_with_probability(localMax.get_y() < mesh->m_Min.get_y() ||
+                                                              localMin.get_y() > mesh->m_Max.get_y(), 1, 0.75)) {
+                        continue;
+                    }
+                    localMin.set_z((localStart.get_z() > localEnd.get_z() ? localEnd : localMin).get_z());
+                    localMax.set_z((localEnd.get_z() > localStart.get_z() ? localEnd : localMax).get_z());
+                    if (__builtin_expect_with_probability(localMax.get_z() < mesh->m_Min.get_z() ||
+                                                              localMin.get_z() > mesh->m_Max.get_z(), 1, 0.75)) {
+                        continue;
+                    }
+                    math::Vec3 localDelta = localStart - localEnd;
+                    bool hasFilter = filter != nullptr;
+                    // FAKE: (docs/FAKES.md) the comparison is always true; it keeps the flag's widening inside the loop, as the
+                    // other annotations keep main's and, ubfx and orr.
+                    bool both = twoSided & (__builtin_annotation(index, "fake") == index);
+                    u32 side = static_cast<u32>(both);
+                    u32 bit = static_cast<u32>(__builtin_annotation(meshAttr << 58, "fake") >> 63);
+                    u32 checkTwoSided = __builtin_annotation(side | bit, "fake");
+                    bool filterBefore = !needWorldNormal && hasFilter;
+                    bool filterAfter = needWorldNormal && hasFilter;
+                    if (mesh->m_FaceCount == 0) {
+                        continue;
+                    }
+
+                    for (u32 f = 0; f < mesh->m_FaceCount; f++) {
+                        if (ignore != nullptr && ignore->m_Mesh >= 0 &&
+                            index == static_cast<u16>(ignore->m_Mesh) && f == ignore->m_Face) {
                             continue;
                         }
-                        nearest = t;
-                        result->m_Time = t;
-                        result->m_Normal._v = vsetq_lane_f32(0.0f, normal._v, 3);
-                        result->m_Pos._v = vsetq_lane_f32(0.0f, (start + (end - start) * t)._v, 3);
-                        result->m_Info.m_Attribute = mesh->m_Attribute;
-                        result->m_Info.m_PartWord = mesh->m_Flags;
-                        result->m_Info.m_Mesh = static_cast<s16>(index);
-                        result->m_Info.m_Behind = false;
-                        result->m_Info.m_Reversed = false;
-                        result->m_Info.m_Face = f;
-                        hit = true;
-                    }
-                }
-            }
-        }
-    }
-
-    // Walk the scene's octree/quadtree along the segment.
-    CTreeWiiU* tree = static_cast<CTreeWiiU*>(work);
-    math::Vec3 back = start - end;
-    if (length > 0.0f) {
-        f32 walked = 0.0f;
-        bool atEnd = false;
-        s32 steps = 0;
-        bool stepOut = false;
-        while (walked < length) {
-            CTreeNode* root = tree->m_Root;
-            CTreeNode* leaf = nullptr;
-            if (root != nullptr) {
-                math::Vec3 pos(walk.m_Pos._v);
-                f32 x = pos.get_x();
-                f32 y = pos.get_y();
-                f32 z = pos.get_z();
-                f32 r = root->m_Size;
-                s32 plane = static_cast<s32>(tree->m_Dimension);
-                bool inRoot;
-                switch (plane) {
-                case 0:
-                    inRoot = root->m_Center.get_x() - r <= x && root->m_Center.get_x() + r >= x &&
-                             root->m_Center.get_z() - r <= z && root->m_Center.get_z() + r >= z;
-                    break;
-                case 1:
-                    inRoot = root->m_Center.get_x() - r <= x && root->m_Center.get_x() + r >= x &&
-                             root->m_Center.get_y() - r <= y && root->m_Center.get_y() + r >= y;
-                    break;
-                case 2:
-                    inRoot = root->m_Center.get_z() - r <= z && root->m_Center.get_z() + r >= z &&
-                             root->m_Center.get_y() - r <= y && root->m_Center.get_y() + r >= y;
-                    break;
-                default:
-                    inRoot = root->m_Center.get_x() - r <= x && root->m_Center.get_x() + r >= x &&
-                             root->m_Center.get_y() - r <= y && root->m_Center.get_y() + r >= y &&
-                             root->m_Center.get_z() - r <= z && root->m_Center.get_z() + r >= z;
-                    break;
-                }
-                if (inRoot) {
-                    FindTreeLeaf(x, y, z, plane, root, &leaf);
-                }
-            }
-            if (leaf != nullptr) {
-                u32 faceCount = leaf->m_Faces.m_Count;
-                for (u32 fi = 0; fi < faceCount; fi++) {
-                    if (fi >= leaf->m_Faces.m_Count) {
-                        continue;
-                    }
-                    u32 faceIdx = leaf->m_Faces.m_Data[fi];
-                    if (static_cast<s32>(faceIdx) < 0) {
-                        continue;
-                    }
-                    if (ignore != nullptr && ignore->m_Mesh == -1 && ignore->m_Face == faceIdx) {
-                        continue;
-                    }
-                    u32 partCount = sceneW->m_Parts.m_Count;
-                    u32 part = 0;
-                    if (partCount >= 2) {
-                        if (sceneW->m_FaceWords != nullptr) {
-                            part = sceneW->m_FaceWords[faceIdx];
-                        } else {
-                            u32 p = 1;
-                            for (; p < partCount; p++) {
-                                if (sceneW->m_Parts.m_FaceStarts[p] > faceIdx) {
-                                    break;
-                                }
+                        const CMeshT::Face& face = mesh->m_Faces[f];
+                        u32 a = face.m_Indices[0];
+                        u32 b = face.m_Indices[1];
+                        u32 c = face.m_Indices[2];
+                        normal = *reinterpret_cast<const math::Vec3*>(face.m_Normal);
+                        f32 dot = localDelta.Dot(normal);
+                        if (checkTwoSided != 0) {
+                            if (dot < 0.0f) {
+                                normal = -normal;
+                                std::swap(b, c);
                             }
-                            part = p - 1;
+                        } else if (dot < 0.0f) {
+                            continue;
+                        }
+                        if (filterBefore && filter(normal)) {
+                            continue;
+                        }
+                        const math::Vec3& va = reinterpret_cast<const math::Vec3&>(mesh->m_Vertices[a]);
+                        const math::Vec3& vb = reinterpret_cast<const math::Vec3&>(mesh->m_Vertices[b]);
+                        const math::Vec3& vc = reinterpret_cast<const math::Vec3&>(mesh->m_Vertices[c]);
+                        if (IntersectSegmentTriangleInline(localStart, localDelta, va, vb, vc, &t) &&
+                            t < nearest && t > 0.0f) {
+                            if (isNonUniform) {
+                                math::Vec3 wa = mesh->m_Matrix.Transform(va);
+                                math::Vec3 wb = mesh->m_Matrix.Transform(vb);
+                                math::Vec3 wc = mesh->m_Matrix.Transform(vc);
+                                wa._v = vsetq_lane_f32(0.0f, wa._v, 3);
+                                wb._v = vsetq_lane_f32(0.0f, wb._v, 3);
+                                wc._v = vsetq_lane_f32(0.0f, wc._v, 3);
+                                normal = CalcTriangleNormal(wa, wb, wc);
+                            } else if (isTransformed) {
+                                normal = mesh->m_InvMatrix.Transform(normal);
+                            }
+                            if (filterAfter && filter(normal)) {
+                                continue;
+                            }
+                            nearest = t;
+                            result->m_Time = t;
+                            result->m_Normal._v = vsetq_lane_f32(0.0f, normal._v, 3);
+                            result->m_Pos._v = vsetq_lane_f32(0.0f, (start + (end - start) * t)._v, 3);
+                            CFaceHitQuery::FaceInfo info;
+                            info.m_Attribute = mesh->m_Attribute;
+                            info.m_PartWord = mesh->m_Flags;
+                            info.m_Face = f;
+                            result->m_Info.m_Mesh = static_cast<s16>(index);
+                            result->m_Info.m_Behind = false;
+                            result->m_Info.m_Reversed = false;
+                            result->m_Info.m_Attribute = info.m_Attribute;
+                            result->m_Info.m_PartWord = info.m_PartWord;
+                            result->m_Info.m_Face = info.m_Face;
+                            hit = 1;
                         }
                     }
-                    u32 clampedPart = part < partCount ? part : partCount - 1;
-                    if (sceneW->m_Parts.m_Disabled[clampedPart] != 0) {
-                        continue;
-                    }
-                    u64 attr = sceneW->m_Parts.m_Attributes[clampedPart];
-                    if ((attr & exclude) != 0) {
-                        continue;
-                    }
-                    if (mask != 0 && (attr & mask) == 0) {
-                        continue;
-                    }
-                    const CCollisionSceneWiiU::FaceBox& fbox = sceneW->m_FaceBoxes[faceIdx];
-                    if (fbox.m_Min.get_x() > walk.m_Max.get_x() || walk.m_Min.get_x() > fbox.m_Max.get_x() ||
-                        fbox.m_Min.get_z() > walk.m_Max.get_z() || walk.m_Min.get_z() > fbox.m_Max.get_z()) {
-                        continue;
-                    }
-                    f32 offsetY = sceneW->m_PartOffsetY[part];
-                    if (walk.m_Max.get_y() < offsetY + fbox.m_Min.get_y() ||
-                        walk.m_Min.get_y() > offsetY + fbox.m_Max.get_y()) {
-                        continue;
-                    }
-                    const CMeshT::Face& face = sceneW->m_Mesh.m_Faces[faceIdx];
-                    u32 a = face.m_Indices[0];
-                    u32 b = face.m_Indices[1];
-                    u32 c = face.m_Indices[2];
-                    const math::Vec3* faceNormal = reinterpret_cast<const math::Vec3*>(face.m_Normal);
-                    if (twoSided) {
-                        if (back.Dot(*faceNormal) < 0.0f) {
-                            normal = -*faceNormal;
-                            faceNormal = &normal;
-                            b = face.m_Indices[2];
-                            c = face.m_Indices[1];
-                        }
-                    } else if ((attr & 0x20) != 0) {
-                        if (back.Dot(*faceNormal) < 0.0f) {
-                            normal = -*faceNormal;
-                            faceNormal = &normal;
-                            b = face.m_Indices[2];
-                            c = face.m_Indices[1];
-                        }
-                    }
-                    if (filter != nullptr && filter(*faceNormal)) {
-                        continue;
-                    }
-                    bool found;
-                    if (offsetY == 0.0f) {
-                        found = IntersectSegmentTriangleInline(
-                            start, back, reinterpret_cast<const math::Vec3&>(sceneW->m_Mesh.m_Vertices[a]),
-                            reinterpret_cast<const math::Vec3&>(sceneW->m_Mesh.m_Vertices[b]),
-                            reinterpret_cast<const math::Vec3&>(sceneW->m_Mesh.m_Vertices[c]), &t);
-                    } else {
-                        CMeshT::Vertex va = sceneW->m_Mesh.m_Vertices[a];
-                        va.m_Pos[1] += offsetY;
-                        CMeshT::Vertex vb = sceneW->m_Mesh.m_Vertices[b];
-                        vb.m_Pos[1] += offsetY;
-                        CMeshT::Vertex vc = sceneW->m_Mesh.m_Vertices[c];
-                        vc.m_Pos[1] += offsetY;
-                        found = IntersectSegmentTriangle(start, back, reinterpret_cast<const math::Vec3&>(va),
-                                                         reinterpret_cast<const math::Vec3&>(vb),
-                                                         reinterpret_cast<const math::Vec3&>(vc), &t);
-                    }
-                    if (found && t < nearest && t > 0.0f) {
-                        nearest = t;
-                        result->m_Time = t;
-                        static_cast<math::Vec3&>(result->m_Normal) = *faceNormal;
-                        result->m_Pos._v = vsetq_lane_f32(0.0f, (start + (end - start) * t)._v, 3);
-                        u32 p = part < sceneW->m_Parts.m_Count ? part : sceneW->m_Parts.m_Count - 1;
-                        result->m_Info.m_Attribute = sceneW->m_Parts.m_Attributes[p];
-                        result->m_Info.m_PartWord = sceneW->m_Parts.m_Flags[p];
-                        result->m_Info.m_Mesh = -1;
-                        result->m_Info.m_Behind = false;
-                        result->m_Info.m_Reversed = false;
-                        result->m_Info.m_Face = faceIdx;
-                        hit = true;
-                    }
                 }
-                f32 extentVal = leaf->m_Size * 1.5f;
-                math::Vec3 extent(0.0f, 0.0f, extentVal);
-                extent.set_x(extentVal);
-                extent.set_y(extentVal);
-                if (tree->m_Dimension != 3) {
-                    extent.set_y(extentVal * 99999.0f);
-                }
-                math::Vec3 nextPos;
-                if (!IntersectRayAABB(&walk.m_Pos, &walk.m_Dir, &leaf->m_Center, &extent, &nextPos)) {
-                    return hit;
-                }
-                math::Vec3 stepVec = nextPos - walk.m_Pos;
-                if (stepVec.LengthSquared() == 0.0f) {
-                    return hit;
-                }
-                walk.m_Pos._v = vsetq_lane_f32(0.0f, nextPos._v, 3);
-                walked += stepVec.Length();
-                stepOut = true;
-            } else {
-                if (stepOut || steps > 200 || atEnd) {
-                    return hit;
-                }
-                f32 rem = length - walked;
-                atEnd = rem < 1.5f;
-                f32 range = tree->m_Range;
-                f32 step = (atEnd ? rem : 1.5f) * range;
-                steps++;
-                walk.m_Pos._v =
-                    vaddq_f32(walk.m_Pos._v, math::Vec3(walk.m_Dir.get_x() * step,
-                                                        walk.m_Dir.get_y() * step,
-                                                        walk.m_Dir.get_z() * step)._v);
-                walked += range * walk.m_Dir.Length();
-                stepOut = false;
             }
         }
-    }
-    return hit;
+
+        // Walk the scene's octree/quadtree along the segment.
+        CTreeWiiU* tree = static_cast<CTreeWiiU*>(work);
+        f32 length = vgetq_lane_f32(lengthV, 0);
+        math::Vec3 back = start - end;
+        if (length > 0.0f) {
+            f32 walked = 0.0f;
+            bool atEnd = false;
+            s32 steps = 0;
+            bool stepOut = false;
+            while (walked < length) {
+                math::Vec3 pos(walkPos._v);
+                CTreeNode* root = tree->m_Root;
+                CTreeNode* leaf = nullptr;
+                if (root != nullptr) {
+                    f32 x = pos.get_x();
+                    f32 y = pos.get_y();
+                    f32 z = pos.get_z();
+                    f32 r = root->m_Size;
+                    s32 plane = static_cast<s32>(tree->m_Dimension);
+                    bool inRoot;
+                    switch (plane) {
+                    case 2:
+                        inRoot = root->m_Center.get_z() - r <= z && root->m_Center.get_z() + r >= z &&
+                                 root->m_Center.get_y() - r <= y && root->m_Center.get_y() + r >= y;
+                        break;
+                    case 1:
+                        inRoot = root->m_Center.get_x() - r <= x && root->m_Center.get_x() + r >= x &&
+                                 root->m_Center.get_y() - r <= y && root->m_Center.get_y() + r >= y;
+                        break;
+                    case 0:
+                        inRoot = root->m_Center.get_x() - r <= x && root->m_Center.get_x() + r >= x &&
+                                 root->m_Center.get_z() - r <= z && root->m_Center.get_z() + r >= z;
+                        break;
+                    default:
+                        inRoot = root->m_Center.get_x() - r <= x && root->m_Center.get_x() + r >= x &&
+                                 root->m_Center.get_y() - r <= y && root->m_Center.get_y() + r >= y &&
+                                 root->m_Center.get_z() - r <= z && root->m_Center.get_z() + r >= z;
+                        break;
+                    }
+                    if (inRoot) {
+                        FindTreeLeaf(x, y, z, plane, root, &leaf);
+                    }
+                }
+                if (leaf != nullptr) {
+                    u32 faceCount = leaf->m_Faces.m_Count;
+                    for (u32 fi = 0; fi < faceCount; fi++) {
+                        if (fi >= leaf->m_Faces.m_Count) {
+                            continue;
+                        }
+                        u32 faceIdx = leaf->m_Faces.m_Data[fi];
+                        if (static_cast<s32>(faceIdx) < 0) {
+                            continue;
+                        }
+                        if (ignore != nullptr && ignore->m_Mesh == -1 && ignore->m_Face == faceIdx) {
+                            continue;
+                        }
+                        u32 partCount = sceneW->m_Parts.m_Count;
+                        u32 part = FindPart(*sceneW, partCount, faceIdx);
+                        if (sceneW->m_Parts.m_Disabled[partCount > part ? part : partCount - 1] != 0) {
+                            continue;
+                        }
+                        u64 attr = sceneW->m_Parts.m_Attributes[partCount > part ? part : partCount - 1];
+                        if ((attr & exclude) != 0) {
+                            continue;
+                        }
+                        if (mask != 0 && (attr & mask) == 0) {
+                            continue;
+                        }
+                        if (!sceneW->IsFaceNear(faceIdx, walk.m_Min, walk.m_Max)) {
+                            continue;
+                        }
+                        if (walk.m_Max.get_y() < sceneW->GetFaceBottom(part, faceIdx) ||
+                            walk.m_Min.get_y() > sceneW->GetFaceTop(part, faceIdx)) {
+                            continue;
+                        }
+                        f32 offsetY = sceneW->m_PartOffsetY[part];
+                        const CMeshT::Face& face = sceneW->m_Mesh.m_Faces[faceIdx];
+                        u32 a = face.m_Indices[0];
+                        u32 b = face.m_Indices[1];
+                        u32 c = face.m_Indices[2];
+                        const math::Vec3* faceNormal = reinterpret_cast<const math::Vec3*>(face.m_Normal);
+                        bool reversible = twoSided || (attr & 0x20) != 0;
+                        if (reversible) {
+                            if (back.Dot(*faceNormal) < 0.0f) {
+                                normal = -*faceNormal;
+                                faceNormal = &normal;
+                                u32 last = c;
+                                c = b;
+                                b = last;
+                            }
+                        }
+                        if (filter != nullptr && filter(*faceNormal)) {
+                            continue;
+                        }
+                        bool found;
+                        if (offsetY == 0.0f) {
+                            found = IntersectSegmentTriangleInline(
+                                start, back, reinterpret_cast<const math::Vec3&>(sceneW->m_Mesh.m_Vertices[a]),
+                                reinterpret_cast<const math::Vec3&>(sceneW->m_Mesh.m_Vertices[b]),
+                                reinterpret_cast<const math::Vec3&>(sceneW->m_Mesh.m_Vertices[c]), &t);
+                        } else {
+                            CMeshT::Vertex va = sceneW->m_Mesh.m_Vertices[a];
+                            va.m_Pos[1] += offsetY;
+                            CMeshT::Vertex vb = sceneW->m_Mesh.m_Vertices[b];
+                            vb.m_Pos[1] += offsetY;
+                            CMeshT::Vertex vc = sceneW->m_Mesh.m_Vertices[c];
+                            vc.m_Pos[1] += offsetY;
+                            found = IntersectSegmentTriangle(start, back, reinterpret_cast<const math::Vec3&>(va),
+                                                             reinterpret_cast<const math::Vec3&>(vb),
+                                                             reinterpret_cast<const math::Vec3&>(vc), &t);
+                        }
+                        if (found && t < nearest && t > 0.0f) {
+                            nearest = t;
+                            result->m_Time = t;
+                            static_cast<math::Vec3&>(result->m_Normal) = *faceNormal;
+                            result->m_Pos._v = vsetq_lane_f32(0.0f, (start + (end - start) * t)._v, 3);
+                            u64 partAttribute = 
+                                sceneW->m_Parts.m_Attributes[sceneW->m_Parts.m_Count > part ? part : sceneW->m_Parts.m_Count - 1];
+                            u32 partWord = 
+                                sceneW->m_Parts.m_Flags[sceneW->m_Parts.m_Count > part ? part : sceneW->m_Parts.m_Count - 1];
+                            result->m_Info.m_Mesh = -1;
+                            result->m_Info.m_Behind = false;
+                            result->m_Info.m_Reversed = false;
+                            result->m_Info.m_Attribute = partAttribute;
+                            result->m_Info.m_PartWord = partWord;
+                            result->m_Info.m_Face = faceIdx;
+                            hit = 1;
+                        }
+                    }
+                    f32 extentVal = leaf->m_Size * 1.5f;
+                    math::Vec3 extent;
+                    math::Vec3 nextPos;
+                    extent.set_z(extentVal);
+                    extent._v = __builtin_shufflevector(extent._v, extent._v, 2, 2, 2, 3);
+                    if (tree->m_Dimension != 3) {
+                        extent.set_y(extentVal * 99999.0f);
+                    }
+                    if (!IntersectRayAABB(&walkPos, &walkDir, &leaf->m_Center, &extent, &nextPos)) {
+                        break;
+                    }
+                    math::Vec3 stepVec = nextPos - walkPos;
+                    if (stepVec.LengthSquared() == 0.0f) {
+                        break;
+                    }
+                    walkPos._v = vsetq_lane_f32(0.0f, nextPos._v, 3);
+                    walked += stepVec.Length();
+                    stepOut = true;
+                } else {
+                    if (stepOut || steps > 200 || atEnd) {
+                        break;
+                    }
+                    f32 rem = length - walked;
+                    atEnd = rem < 1.5f;
+                    f32 range = tree->m_Range;
+                    f32 step = (atEnd ? rem : 1.5f) * range;
+                    steps++;
+                    walkPos += math::Vec3(walkDir.get_x() * step, walkDir.get_y() * step, walkDir.get_z() * step);
+                    walked += range * walkDir.Length();
+                    stepOut = false;
+                }
+            }
+        }
+    } while (false);
+    return hit & 1;
 }
 
 // The body of IntersectSegmentTriangle, for the sites where main inlines it.
 // FAKE: main inlines IntersectSegmentTriangle into HitSegmentMeshes' first test and into
 // 0x710020ba00 but calls it out of line for HitSegmentMeshes' back-face test.
-static inline __attribute__((always_inline)) bool IntersectSegmentTriangleInline(
+inline __attribute__((always_inline)) bool IntersectSegmentTriangleInline(
     const math::Vec3& start, const math::Vec3& delta, const math::Vec3& a, const math::Vec3& b,
     const math::Vec3& c, f32* t) {
     math::Vec3 ab = b - a;

@@ -5,12 +5,10 @@
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/enemy/enemy.h"
 #include "wld/btl/unit/unit_fix_data.h"
+#include "wld/btl/work.h"
 
 namespace wld {
 namespace btl {
-
-// Defined in work.cpp (inlined at the link, after the null tests here are formed).
-unit::BTLUNIT* BattleGetUnitPtr(BattleWork* work, s32 id);
 
 namespace unit {
 namespace enemy {

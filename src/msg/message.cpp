@@ -1299,7 +1299,8 @@ f32 CalcCharWidth(TextWriter* writer, const char* label, s32 index, s32 value) {
 }
 
 // 0x71002a5780
-math::Vec2 CalcTextSize(TextWriter* writer, const char* label) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line at all four of its call sites.
+__attribute__((noinline)) math::Vec2 CalcTextSize(TextWriter* writer, const char* label) {
     nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
     const u16* text = g_Manager->getText(label);
     writer->CalcStringRect(&rect, text, g_Manager->getTextSize(label) / 2);
@@ -2201,7 +2202,8 @@ PrintValues::PrintValues() : values() {}
 
 // The language writes digits full width (Japanese, the Chinese and Korean languages).
 static inline bool FullwidthDigits() {
-    return static_cast<u32>(sys::g_Language) <= 16 && ((1u << sys::g_Language) & 0x18841) != 0;
+    s32 language = sys::g_Language;
+    return language == 0 || language == 6 || language == 11 || language == 15 || language == 16;
 }
 
 // Formats `value` and writes it at `p`; returns the position of its last character.
@@ -2218,15 +2220,22 @@ static inline char16_t* EmitNumber(char16_t* p, char16_t* out, size_t size, char
             }
         }
     }
-    return p + length - 1;
+    return p + length;
 }
 
-// Lower-cases the first letter of `len` units at `s` (Dutch 'IJ' as a pair); true when there was none.
+// The same with the format as a string.
+static inline char16_t* EmitNumber(char16_t* p, char16_t* out, size_t size, char* buf, size_t bufSize, s32 value,
+                                   std::string fmt) {
+    return EmitNumber(p, out, size, buf, bufSize, fmt.c_str(), value);
+}
+
 static inline bool LowerFirstLetter(char16_t* s, s32 len) {
+    s32 language = sys::g_Language;
     for (s32 i = 0; i < len; i++) {
         u16 c = s[i];
         if (c == LMS_CHAR_TAG) {
-            i += 3 + s[i + 3];
+            i += 3;
+            i += s[i];
             continue;
         }
         if (c == LMS_CHAR_TAG_END) {
@@ -2236,12 +2245,15 @@ static inline bool LowerFirstLetter(char16_t* s, s32 len) {
         if (c == 0 || !iswalpha(c)) {
             break;
         }
-        if (c >= 'A' && c <= 'Z') {
-            if (sys::g_Language == 8 && i + 1 < len && c == 'I' && s[i + 1] == 'J') {
+        // FAKE: `at` is i: __builtin_constant_p is false and folds only at code generation (docs/FAKES.md), so the
+        // sign extension of i + 1 stays apart from that of i, as in main.
+        s32 at = i - __builtin_constant_p(i);
+        if (s[i] >= 'A' && s[i] <= 'Z') {
+            if (language == 8 && at + 1 < len && s[i] == 'I' && s[at + 1] == 'J') {
                 s[i] = 'i';
-                s[i + 1] = 'j';
+                s[at + 1] = 'j';
             } else {
-                s[i] = c + 0x20;
+                s[i] = s[i] + 0x20;
             }
         }
         return false;
@@ -2251,10 +2263,12 @@ static inline bool LowerFirstLetter(char16_t* s, s32 len) {
 
 // Upper-cases the first letter of `len` units at `s` (Dutch 'ij' as a pair); true when there was none.
 static inline bool UpperFirstLetter(char16_t* s, s32 len) {
+    s32 language = sys::g_Language;
     for (s32 i = 0; i < len; i++) {
         u16 c = s[i];
         if (c == LMS_CHAR_TAG) {
-            i += 3 + s[i + 3];
+            i += 3;
+            i += s[i];
             continue;
         }
         if (c == LMS_CHAR_TAG_END) {
@@ -2264,12 +2278,14 @@ static inline bool UpperFirstLetter(char16_t* s, s32 len) {
         if (c == 0 || !iswalpha(c)) {
             break;
         }
-        if (c >= 'a' && c <= 'z') {
-            if (sys::g_Language == 8 && i + 1 < len && c == 'i' && s[i + 1] == 'j') {
+        // FAKE: as in LowerFirstLetter.
+        s32 at = i - __builtin_constant_p(i);
+        if (s[i] >= 'a' && s[i] <= 'z') {
+            if (language == 8 && at + 1 < len && s[i] == 'i' && s[at + 1] == 'j') {
                 s[i] = 'I';
-                s[i + 1] = 'J';
+                s[at + 1] = 'J';
             } else {
-                s[i] = c - 0x20;
+                s[i] = s[i] - 0x20;
             }
         }
         return false;
@@ -2282,48 +2298,32 @@ struct ExpandIcon {
     u16 code;
 };
 static const ExpandIcon kExpandIcons[14] = {
-    {"PAD_A", 0xe0e0},     {"PAD_B", 0xe0e1},     {"STICK", 0xe101},          {"HM", 0x2665},
-    {"PAD_X_ON", 0xe0e2},  {"PAD_Y_ON", 0xe0e3},  {"PAD_Z_OFF", 0xe0e7},      {"BUTTON_L", 0xe0e4},
-    {"BUTTON_R", 0xe0e5},  {"ANM_PAD_A", 0xe0e0}, {"ANM_PAD_START", 0xe0f1},  {"ANM_STICK_RIGHT", 0xe101},
-    {"AC_ON", 0x2605},     {"black_key", 0x2605},
+    {"PAD_A", 0xe0e0},    {"PAD_B", 0xe0e1},     {"STICK", 0xe101},         {"HM", 0x2665},
+    {"PAD_X_ON", 0xe0e2}, {"PAD_Y_ON", 0xe0e3},  {"PAD_Z_OFF", 0xe0e7},     {"BUTTON_L", 0xe0e4},
+    {"BUTTON_R", 0xe0e5}, {"ANM_PAD_A", 0xe0e0}, {"ANM_PAD_START", 0xe0f1}, {"ANM_STICK_RIGHT", 0xe101},
+    {"AC_ON", 0x2605},    {"black_key", 0x2605},
 };
 
-static inline void LookupIcon(char16_t* p, const char* name8) {
+// Writes the button icon called `name` at `p`; nothing when there is none.
+static inline void LookupIcon(char16_t* p, const u16* name) {
+    char name8[0x40];
+    nn::util::ConvertStringUtf16NativeToUtf8(name8, 0x40, name);
     s32 idx = -1;
-    if (std::strcmp(name8, kExpandIcons[0].name) == 0) {
-        idx = 0;
-    } else if (std::strcmp(name8, kExpandIcons[1].name) == 0) {
-        idx = 1;
-    } else if (std::strcmp(name8, kExpandIcons[2].name) == 0) {
-        idx = 2;
-    } else if (std::strcmp(name8, kExpandIcons[3].name) == 0) {
-        idx = 3;
-    } else if (std::strcmp(name8, kExpandIcons[4].name) == 0) {
-        idx = 4;
-    } else if (std::strcmp(name8, kExpandIcons[5].name) == 0) {
-        idx = 5;
-    } else if (std::strcmp(name8, kExpandIcons[6].name) == 0) {
-        idx = 6;
-    } else if (std::strcmp(name8, kExpandIcons[7].name) == 0) {
-        idx = 7;
-    } else if (std::strcmp(name8, kExpandIcons[8].name) == 0) {
-        idx = 8;
-    } else if (std::strcmp(name8, kExpandIcons[9].name) == 0) {
-        idx = 9;
-    } else if (std::strcmp(name8, kExpandIcons[10].name) == 0) {
-        idx = 10;
-    } else if (std::strcmp(name8, kExpandIcons[11].name) == 0) {
-        idx = 11;
-    } else if (std::strcmp(name8, kExpandIcons[12].name) == 0) {
-        idx = 12;
-    } else if (std::strcmp(name8, kExpandIcons[13].name) == 0) {
+    for (s32 i = 0; i < 13; i++) {
+        if (std::strcmp(kExpandIcons[i].name, name8) == 0) {
+            idx = i;
+            break;
+        }
+    }
+    // FAKE: the last icon is compared apart, as an unlikely one (docs/FAKES.md). The function's coldest block sets
+    // the scale of all its block frequencies, and only with this one are ExpandText's spills main's.
+    if (idx == -1 && __builtin_expect_with_probability(std::strcmp(kExpandIcons[13].name, name8) == 0, 1, 0.009)) {
         idx = 13;
     }
     if (idx != -1) {
         *p = kExpandIcons[idx].code;
     }
 }
-
 
 // Writes the Yoshi's name between two tags; returns the position of the last one's parameter.
 static inline char16_t* EmitYoshi(char16_t* p) {
@@ -2346,73 +2346,169 @@ static inline char16_t* EmitYoshi(char16_t* p) {
     return p + 4;
 }
 
-static const char* const kFrUpper[6] = {"Article_Un", "Article_Une", "Article_Les", "Article_Des", "", ""};
-static const char* const kFrLower[6] = {"Article_un", "Article_une", "Article_les", "Article_des", "", ""};
-static const char* const kEsUpper[6] = {"Article_Un", "Article_Una", "", "", "Article_Unos", "Article_Unas"};
-static const char* const kEsLower[6] = {"Article_un", "Article_una", "", "", "Article_unos", "Article_unas"};
-static const char* const kDeEinLower[6] = {"Article_ein", "Article_eine", "Article_ein", "", "", ""};
-static const char* const kDeEinenUpper[6] = {"Article_Einen", "Article_Eine", "Article_Ein", "", "", ""};
+static const char* const kDeEinLower[6] = {"Article_ein", "Article_eine", "Article_ein"};
+static const char* const kDeEinenUpper[6] = {"Article_Einen", "Article_Eine", "Article_Ein"};
 static const char* const kDeEinem[6] = {"Article_einem", "Article_einer", "Article_einem",
                                         "Article_den",   "Article_den",   "Article_den"};
-static const char* const kNlDe[6] = {"Article_de", "Article_de", "Article_het", "Article_de", "", ""};
-static const char* const kNlEen[6] = {"Article_een", "Article_een", "Article_een", "", "", ""};
+static const char* const kFrUpper[6] = {"Article_Un", "Article_Une", "Article_Les", "Article_Des"};
+static const char* const kFrLower[6] = {"Article_un", "Article_une", "Article_les", "Article_des"};
+static const char* const kEsUpper[6] = {"Article_Un", "Article_Una", nullptr, nullptr, "Article_Unos", "Article_Unas"};
+static const char* const kEsLower[6] = {"Article_un", "Article_una", nullptr, nullptr, "Article_unos", "Article_unas"};
+static const char* const kNlDe[6] = {"Article_de", "Article_de", "Article_het", "Article_de"};
+static const char* const kNlEen[6] = {"Article_een", "Article_een", "Article_een"};
+static const char* const kDeEinUpper[6] = {"Article_Ein", "Article_Eine", "Article_Ein",
+                                           "Article_Die", "Article_Die",  "Article_Die"};
+static const char* const kDeEinenLower[6] = {"Article_einen", "Article_eine", "Article_ein",
+                                             "Article_die",   "Article_die",  "Article_die"};
 
-// The German articles main looks up with a switch (relative lookup tables in .rodata).
-static inline const char* DeEinUpper(s32 gender) {
-    switch (gender) {
-    case 0: return "Article_Ein";
-    case 1: return "Article_Eine";
-    case 2: return "Article_Ein";
-    case 3: return "Article_Die";
-    case 4: return "Article_Die";
-    case 5: return "Article_Die";
-    default: return "Article_Die";
+// The gender the group 6 tag `type` gives (`gender` for the others).
+static inline s32 GenderOfTag(u16 type, s32 gender) {
+    switch (type) {
+    case 6: return 0;
+    case 7:
+    case 28: return 1;
+    case 8:
+    case 9:
+    case 13: return 2;
+    case 10:
+    case 14:
+    case 22:
+    case 25: return 3;
+    case 11:
+    case 15: return 4;
+    case 12: return 5;
+    case 16: return 5;
+    default: return gender;
     }
 }
-static inline const char* DeEinenLower(s32 gender) {
-    switch (gender) {
-    case 0: return "Article_einen";
-    case 1: return "Article_eine";
-    case 2: return "Article_ein";
-    case 3: return "Article_die";
-    case 4: return "Article_die";
-    case 5: return "Article_die";
-    default: return "Article_die";
-    }
-}
 
-static inline s32 ReadGender(const u16* p) {
+static inline s32 ReadGender(const char* label) {
+    const u16* p = g_Manager->getText(label);
     s32 gender = 0;
     while (*p != 0) {
         u16 c = *p;
-        s32 n = 1;
+        u32 n = 1;
         if (c == LMS_CHAR_TAG) {
             n = 4 + p[3] / 2;
             if (p[1] == 6) {
-                switch (p[2]) {
-                case 6: gender = 0; break;
-                case 7:
-                case 28: gender = 1; break;
-                case 8:
-                case 9:
-                case 13: gender = 2; break;
-                case 10:
-                case 14:
-                case 22:
-                case 25: gender = 3; break;
-                case 11:
-                case 15: gender = 4; break;
-                case 12:
-                case 16: gender = 5; break;
-                }
+                gender = GenderOfTag(p[2], gender);
             }
         }
-        if (c == LMS_CHAR_TAG_END) {
-            n = 3;
-        }
         p += n;
+        if (c == LMS_CHAR_TAG_END) {
+            p += 2;
+        }
     }
     return gender;
+}
+
+// FAKE: the same function again with tag 28 in a block of its own; in GenderOfTag it is tag 16 (docs/FAKES.md). The
+// blocks are merged only after the block layout, which tells the gender loops of main apart.
+static inline s32 GenderOfValueTag(u16 type, s32 gender) {
+    switch (type) {
+    case 6: return 0;
+    case 7: return 1;
+    case 8:
+    case 9:
+    case 13: return 2;
+    case 10:
+    case 14:
+    case 22:
+    case 25: return 3;
+    case 11:
+    case 15: return 4;
+    case 12:
+    case 16: return 5;
+    case 28: return 1;
+    default: return gender;
+    }
+}
+
+static inline s32 ReadValueGender(const char* label) {
+    const u16* p = g_Manager->getText(label);
+    s32 gender = 0;
+    while (*p != 0) {
+        u16 c = *p;
+        u32 n = 1;
+        if (c == LMS_CHAR_TAG) {
+            n = 4 + p[3] / 2;
+            if (p[1] == 6) {
+                gender = GenderOfValueTag(p[2], gender);
+            }
+        }
+        p += n;
+        if (c == LMS_CHAR_TAG_END) {
+            p += 2;
+        }
+    }
+    return gender;
+}
+
+// Reads a string parameter of a tag (its size in bytes, then its characters) into a new buffer.
+static inline u16* ReadParamString(const u16** q) {
+    u16 size = **q;
+    *q += 1;
+    u16* text = static_cast<u16*>(mem::g_Manager->Alloc((size / 2 + 1) * sizeof(u16), 0x10, 0));
+    std::memset(text, 0, (size / 2 + 1) * sizeof(u16));
+    std::memcpy(text, *q, size);
+    text[size] = 0;
+    *q = reinterpret_cast<const u16*>(reinterpret_cast<const u8*>(*q) + size);
+    return text;
+}
+
+// Copies the text at `from` without its end; returns its length.
+static inline s32 CopyUnits(char16_t* to, const u16* from) {
+    s32 n = 0;
+    while (*from != 0) {
+        *to++ = *from++;
+        n++;
+    }
+    return n;
+}
+
+// Whether the particle is the pair U+C73C U+B85C / U+B85C, which takes its short form after a final U+3139 too.
+static inline bool IsRoParticle(const u16* first, const u16* second) {
+    if (first[0] == 0xc73c && first[1] == 0xb85c && second[0] == 0xb85c) {
+        return true;
+    }
+    return false;
+}
+
+// Whether the particle after the number `value` is the one after a vowel (`second`).
+static inline bool UseVowelParticle(s32 value, const u16* first, const u16* second) {
+    switch (value % 10) {
+    case 1:
+    case 7:
+    case 8: return IsRoParticle(first, second);
+    case 0:
+    case 3:
+    case 6: return false;
+    default: return true;
+    }
+}
+
+// The same for a text that ends with `last`.
+static inline bool UseVowelParticle(u16 last, const u16* first, const u16* second) {
+    if (last >= '0' && last <= '9') {
+        switch (last) {
+        case '0':
+        case '3':
+        case '6': return false;
+        case '2':
+        case '4':
+        case '5':
+        case '9': return true;
+        default: return IsRoParticle(first, second);
+        }
+    }
+    if (last >= 0xac00 && last <= 0xd7a3) {
+        s32 batchim = (last - 0xac00) % 28;
+        if (batchim == 8) {
+            return IsRoParticle(first, second);
+        }
+        return batchim == 0;
+    }
+    return true;
 }
 
 // 0x710029f12c
@@ -2431,14 +2527,14 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
         if (*values.values[i].type == typeid(std::string)) {
             name = values.values[i].text;
             subLabels[i] = values.values[i].text;
-            subGenders[i] = ReadGender(g_Manager->getText(subLabels[i].c_str()));
+            subGenders[i] = ReadGender(subLabels[i].c_str());
             break;
         }
     }
     for (s32 i = 0; i < 8; i++) {
         if (*values.values[i].type == typeid(std::string)) {
             subLabels[i] = values.values[i].text;
-            subGenders[i] = ReadGender(g_Manager->getText(subLabels[i].c_str()));
+            subGenders[i] = ReadValueGender(subLabels[i].c_str());
         }
     }
 
@@ -2449,20 +2545,19 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
             break;
         }
     }
-    s32 nameGender = ReadGender(g_Manager->getText(name.c_str()));
-    (void)nameGender;
+    s64 nameGender = ReadGender(name.c_str());
 
-    // The output position; main keeps no count, the conversions get the room left.
-    char16_t* p = out;
-    bool upper = false;
-    bool lower = false;
-    bool newlineTag = false;
-    u16 scale = 100;
-    bool hasColor = false;
-    u8 color0 = 0, color1 = 0, color2 = 0, color3 = 0;
-    bool wave = false;
+    // The tags in effect; the colors are set only when hasColor is.
     bool shake = false;
+    u8 color0, color1, color2, color3;
+    bool hasColor = false;
+    bool wave = false;
     f32 activeFloat = 1.0f;
+    bool newlineTag = false;
+    char16_t* p = out;
+    u8 lower = false;
+    u16 scale = 100;
+    u8 upper = false;
     for (;; p++, text++) {
         if (newlineTag && *text == '\n') {
             text++;
@@ -2477,30 +2572,35 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
         *p = ch;
         if (ch == LMS_CHAR_TAG) {
             u16 paramUnits = text[3] / 2;
+            s32 written;
             switch (text[1]) {
             case 0:
-                if (text[2] == 2) {
-                    scale = text[4];
-                } else if (text[2] == 3) {
+                switch (text[2]) {
+                case 3: {
                     const u8* bytes = reinterpret_cast<const u8*>(&text[4]);
                     color0 = bytes[0];
                     color1 = bytes[1];
                     color2 = bytes[2];
                     color3 = bytes[3];
                     hasColor = true;
+                    break;
+                }
+                case 2: scale = text[4]; break;
                 }
                 break;
             case 2:
-                newlineTag |= text[2] < 3;
+                if (text[2] < 3) {
+                    newlineTag = true;
+                }
                 break;
             case 3: {
                 u16 type = text[2];
-                if (type == 7) {
+                if (type == 9) {
+                    wave = *reinterpret_cast<const u32*>(&text[4]) != 0;
+                } else if (type == 7) {
                     std::memcpy(&activeFloat, &text[4], sizeof(f32));
                 } else if (type == 10) {
                     shake = *reinterpret_cast<const u32*>(&text[4]) != 0;
-                } else if (type == 9) {
-                    wave = *reinterpret_cast<const u32*>(&text[4]) != 0;
                 }
                 if (type == 0x11) {
                     lower = true;
@@ -2512,26 +2612,27 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
             }
             case 6: {
                 const u16* nameText = g_Manager->getText(name.c_str());
-                u16 type = text[2];
-                const char* const* articleTable = nullptr;
-                s32 articleGender = nameGender;
-                const char* const* articleWithNameTable = nullptr;
-                const char* articleWithName = nullptr;
                 switch (sys::g_Language) {
                 case 1:
                 case 12: {
-                    const char16_t* en = u"a ";
-                    if (g_Manager->getTextSize(name.c_str()) != 0) {
-                        u16 first = nameText[0];
-                        if (first == 'A' || first == 'E' || first == 'I' || first == 'O' || first == 'U' ||
-                            first == 'a' || first == 'e' || first == 'i' || first == 'o' || first == 'u') {
-                            en = u"an ";
+                    const char16_t* en;
+                    if (g_Manager->getTextSize(name.c_str()) != 0 &&
+                        (nameText[0] == 'A' || nameText[0] == 'E' || nameText[0] == 'I' || nameText[0] == 'O' ||
+                         nameText[0] == 'U' || nameText[0] == 'a' || nameText[0] == 'e' || nameText[0] == 'i' ||
+                         nameText[0] == 'o' || nameText[0] == 'u')) {
+                        en = u"an ";
+                    } else {
+                        en = u"a ";
+                    }
+                    switch (text[2]) {
+                    case 0:
+                        if (nameGender == 0) {
+                            for (const char16_t* a = en; *a != 0; a++) {
+                                *p++ = *a;
+                            }
                         }
-                    }
-                    if (type == 2) {
-                        goto caseName;
-                    }
-                    if (type == 1) {
+                        goto inserted;
+                    case 1:
                         if (nameGender == 0) {
                             for (const char16_t* a = en; *a != 0; a++) {
                                 *p++ = *a;
@@ -2540,201 +2641,273 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                         for (const u16* n = nameText; *n != 0; n++) {
                             *p++ = *n;
                         }
-                        p--;
-                        text += 3 + paramUnits;
-                        continue;
-                    }
-                    if (type == 0) {
-                        if (nameGender == 0) {
-                            for (const char16_t* a = en; *a != 0; a++) {
-                                *p++ = *a;
-                            }
-                        }
-                        p--;
-                        text += 3 + paramUnits;
-                        continue;
+                        goto inserted;
+                    case 2:
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), lower != 0,
+                                                          upper != 0);
+                        upper = false;
+                        lower = false;
+                        goto inserted;
                     }
                     break;
                 }
-                case 2:
-                case 13:
-                    switch (type) {
-                    case 2: goto caseName;
-                    case 3: articleTable = kFrLower; break;
-                    case 4: articleWithNameTable = kFrLower; break;
-                    case 5: articleWithNameTable = kFrUpper; break;
-                    case 30: articleTable = kFrLower; articleGender = subGenders[text[4]]; break;
-                    case 31: goto caseLabel;
+                case 3:
+                    switch (text[2]) {
+                    case 2:
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), lower != 0,
+                                                          upper != 0);
+                        upper = false;
+                        lower = false;
+                        goto inserted;
+                    case 17:
+                        written = g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100,
+                                                               kDeEinenUpper[nameGender], false, false);
+                        goto copied;
+                    case 18:
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, kDeEinUpper[nameGender],
+                                                          false, false);
+                        written =
+                            g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), false, false);
+                        goto copied;
+                    case 19:
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, kDeEinLower[nameGender],
+                                                          false, false);
+                        written =
+                            g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), false, false);
+                        goto copied;
+                    case 20:
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, kDeEinenUpper[nameGender],
+                                                          false, false);
+                        written =
+                            g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), false, false);
+                        goto copied;
+                    case 21:
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, kDeEinenLower[nameGender],
+                                                          false, false);
+                        written =
+                            g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), false, false);
+                        goto copied;
+                    case 23:
+                        written = g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, kDeEinem[nameGender],
+                                                               false, false);
+                        goto copied;
+                    case 24:
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, kDeEinem[nameGender], false,
+                                                          false);
+                        written =
+                            g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), false, false);
+                        goto copied;
+                    case 29:
+                        written = g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100,
+                                                               kDeEinem[subGenders[text[4]]], false, false);
+                        goto copied;
+                    case 31: {
+                        s32 index = text[4];
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, subLabels[index].c_str(),
+                                                          lower != 0, upper != 0);
+                        upper = false;
+                        lower = false;
+                        goto inserted;
+                    }
                     }
                     break;
-                case 3:
-                    switch (type) {
-                    case 2: goto caseName;
-                    case 17: articleTable = kDeEinenUpper; break;
-                    case 18: articleWithName = DeEinUpper(nameGender); break;
-                    case 19: articleWithNameTable = kDeEinLower; break;
-                    case 20: articleWithNameTable = kDeEinenUpper; break;
-                    case 21: articleWithName = DeEinenLower(nameGender); break;
-                    case 23: articleTable = kDeEinem; break;
-                    case 24: articleWithNameTable = kDeEinem; break;
-                    case 29: articleTable = kDeEinem; articleGender = subGenders[text[4]]; break;
-                    case 31: goto caseLabel;
+                case 2:
+                case 13:
+                    switch (text[2]) {
+                    case 2:
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), lower != 0,
+                                                          upper != 0);
+                        upper = false;
+                        lower = false;
+                        goto inserted;
+                    case 3:
+                        written = g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, kFrLower[nameGender],
+                                                               false, false);
+                        goto copied;
+                    case 4:
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, kFrLower[nameGender], false,
+                                                          false);
+                        written =
+                            g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), false, false);
+                        goto copied;
+                    case 5:
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, kFrUpper[nameGender], false,
+                                                          false);
+                        written =
+                            g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), false, false);
+                        goto copied;
+                    case 30:
+                        written = g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100,
+                                                               kFrLower[subGenders[text[4]]], false, false);
+                        goto copied;
+                    case 31: {
+                        s32 index = text[4];
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, subLabels[index].c_str(),
+                                                          lower != 0, upper != 0);
+                        upper = false;
+                        lower = false;
+                        goto inserted;
+                    }
                     }
                     break;
                 case 4:
-                    if (type == 2) {
-                        goto caseName;
+                    if (text[2] == 2) {
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), lower != 0,
+                                                          upper != 0);
+                        upper = false;
+                        lower = false;
+                        goto inserted;
                     }
                     break;
                 case 5:
                 case 14:
-                    switch (type) {
-                    case 2: goto caseName;
-                    case 3: articleTable = kEsLower; break;
-                    case 4: articleWithNameTable = kEsLower; break;
-                    case 5: articleWithNameTable = kEsUpper; break;
-                    case 30: articleTable = kEsLower; articleGender = subGenders[text[4]]; break;
-                    case 31: goto caseLabel;
+                    switch (text[2]) {
+                    case 2:
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), lower != 0,
+                                                          upper != 0);
+                        upper = false;
+                        lower = false;
+                        goto inserted;
+                    case 3:
+                        written = g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, kEsLower[nameGender],
+                                                               false, false);
+                        goto copied;
+                    case 4:
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, kEsLower[nameGender], false,
+                                                          false);
+                        written =
+                            g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), false, false);
+                        goto copied;
+                    case 5:
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, kEsUpper[nameGender], false,
+                                                          false);
+                        written =
+                            g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), false, false);
+                        goto copied;
+                    case 30:
+                        written = g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100,
+                                                               kEsLower[subGenders[text[4]]], false, false);
+                        goto copied;
+                    case 31: {
+                        s32 index = text[4];
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, subLabels[index].c_str(),
+                                                          lower != 0, upper != 0);
+                        upper = false;
+                        lower = false;
+                        goto inserted;
+                    }
                     }
                     break;
                 case 8:
-                    if (type == 2) {
-                        goto caseName;
-                    }
-                    if (type == 0x1b) {
-                        articleTable = kNlEen;
-                    } else if (type == 0x1a) {
-                        articleTable = kNlDe;
+                    switch (text[2]) {
+                    case 26:
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, kNlDe[nameGender], false,
+                                                          false);
+                        goto inserted;
+                    case 27:
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, kNlEen[nameGender], false,
+                                                          false);
+                        goto inserted;
+                    case 2:
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), lower != 0,
+                                                          upper != 0);
+                        upper = false;
+                        lower = false;
+                        goto inserted;
                     }
                     break;
                 }
-                if (articleTable != nullptr) {
-                    p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, articleTable[articleGender],
-                                                      false, false) -
-                         1;
-                    text += 3 + paramUnits;
-                    continue;
-                }
-                if (articleWithNameTable != nullptr) {
-                    articleWithName = articleWithNameTable[nameGender];
-                }
-                if (articleWithName != nullptr) {
-                    p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, articleWithName, false, false);
-                    p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, name.c_str(), false, false) - 1;
-                    text += 3 + paramUnits;
-                    continue;
-                }
                 break;
-            caseName: {
-                const char* target;
-                target = name.c_str();
-                goto doCase;
-            caseLabel:
-                target = subLabels[text[4]].c_str();
-            doCase:
-                p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, target, lower, upper) - 1;
-                upper = false;
-                lower = false;
-                text += 3 + paramUnits;
-                continue;
-            }
             }
             case 7: {
                 switch (text[2]) {
                 case 0: {
                     char buf[0x100];
                     p = EmitNumber(p, out, size, buf, sizeof(buf), "%d", firstInt);
-                    text += 3 + paramUnits;
-                    continue;
+                    goto inserted;
                 }
                 case 1:
-                    p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100,
-                                                      firstInt == 1 ? "Plural_COIN" : "Plural_COINS", false, false) -
-                         1;
-                    text += 3 + paramUnits;
-                    continue;
+                    if (firstInt == 1) {
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, "Plural_COIN", false, false);
+                        goto inserted;
+                    }
+                    p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, "Plural_COINS", false, false);
+                    goto inserted;
                 case 2:
-                    p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100,
-                                                      firstInt == 1 ? "Plural_POINT" : "Plural_POINTS", false, false) -
-                         1;
-                    text += 3 + paramUnits;
-                    continue;
+                    if (firstInt == 1) {
+                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, "Plural_POINT", false, false);
+                        goto inserted;
+                    }
+                    p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, "Plural_POINTS", false, false);
+                    goto inserted;
                 case 3:
                     if (firstInt != 1) {
-                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, "Plural_S", false,
-                                                          false) - 1;
-                        text += 3 + paramUnits;
-                        continue;
+                        written =
+                            g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, "Plural_S", false, false);
+                        goto copied;
                     }
                     break;
                 case 4:
                     if (firstInt != 1) {
-                        p += g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, "Plural_X", false,
-                                                          false) - 1;
-                        text += 3 + paramUnits;
-                        continue;
+                        written =
+                            g_Manager->copyLabelCaseText(reinterpret_cast<u16*>(p), 100, "Plural_X", false, false);
+                        goto copied;
                     }
                     break;
                 }
                 break;
             }
             }
-            if (text[1] == 1 && text[2] == 9) {
-                u16 nameUnits = text[4] / 2;
-                u16 wide[0x100];
-                for (u16 k = 0; k < nameUnits; k++) {
-                    wide[k] = text[5 + k];
-                }
-                wide[nameUnits] = 0;
-                char name8[0x40];
-                nn::util::ConvertStringUtf16NativeToUtf8(name8, 0x40, wide);
-                LookupIcon(p, name8);
-                text += 3 + paramUnits;
-                continue;
-            }
-            if (text[1] == 3) {
-                switch (text[2]) {
-                case 0:
-                case 14: {
-                    s32 idx = *reinterpret_cast<const s32*>(&text[4]);
-                    s32 width = std::min(*reinterpret_cast<const s32*>(&text[6]), 6);
-                    const Value& value = values.values[idx];
-                    if (*value.type == typeid(s32)) {
-                        std::string fmt = "%d";
-                        if (width >= 1) {
-                            fmt = "%0" + std::to_string(width) + "d";
-                        }
-                        char buf[0x100];
-                        p = EmitNumber(p, out, size, buf, sizeof(buf), fmt.c_str(), value.intValue);
-                    } else if (*value.type == typeid(f32)) {
-                        std::string fmt = "%.2f";
-                        if (width >= 1) {
-                            fmt = "%0" + std::to_string(width) + ".2f";
-                        }
-                        f32 f = reinterpret_cast<const f32*>(&value.bits)[1];
-                        char buf[0x100];
-                        s32 n = nn::util::SNPrintf(buf, sizeof(buf), fmt.c_str(), static_cast<double>(f));
-                        int length = 0;
-                        nn::util::GetLengthOfConvertedStringUtf8ToUtf16Native(&length, buf, n);
-                        nn::util::ConvertStringUtf8ToUtf16Native(reinterpret_cast<u16*>(p),
-                                                                 static_cast<s32>(size - (p - out)), buf);
-                        p += length - 1;
-                    } else if (*value.type == typeid(std::string)) {
-                        const std::string& s = value.text;
-                        if (s.empty()) {
-                            p--;
-                        } else if (s == "name_party3_naming") {
-                            p = EmitYoshi(p);
-                        } else {
-                            const u16* sub = g_Manager->getText(s.c_str());
-                            size_t bytes = g_Manager->getTextSize(s.c_str());
-                            std::memcpy(p, sub, bytes);
-                            lower = lower && LowerFirstLetter(p, static_cast<s32>(bytes) / 2);
-                            upper = upper && UpperFirstLetter(p, static_cast<s32>(bytes) / 2);
-                            p += bytes / 2 - 1;
-                        }
+            switch (text[1]) {
+            case 1:
+                if (text[2] == 9) {
+                    size_t nameUnits = text[4] / 2;
+                    u16 wide[0x40];
+                    for (u16 k = 0; k < nameUnits; k++) {
+                        wide[k] = text[5 + k];
                     }
-                    text += 3 + paramUnits;
+                    wide[nameUnits] = 0;
+                    LookupIcon(p, wide);
+                    text += 3;
+                    text += paramUnits;
+                    continue;
+                }
+                break;
+            case 3:
+                switch (text[2]) {
+                case 13: {
+                    s32 kind = static_cast<u8>(text[4]);
+                    s32 paramLength = text[5] / 2;
+                    char paramName[0x100] = {};
+                    nn::util::ConvertStringUtf16NativeToUtf8(paramName, 0x100, &text[6], paramLength);
+                    s32 val = wld::fld::data::GetMessageValue(label, kind, paramName);
+                    char num[0x40];
+                    p = EmitNumber(p, out, size, num, 0x40, val, std::string("%d")) - 1;
+                    text += 3;
+                    text += paramUnits;
+                    continue;
+                }
+                case 12: {
+                    char buf[0x40];
+                    p = EmitNumber(p, out, size, buf, 0x40, pouch::g_PouchData->renzokuJumpRecord, std::string("%d")) -
+                        1;
+                    text += 3;
+                    text += paramUnits;
+                    continue;
+                }
+                case 15: {
+                    char buf[0x40];
+                    p = EmitNumber(p, out, size, buf, 0x40, 20, std::string("%d")) - 1;
+                    text += 3;
+                    text += paramUnits;
+                    continue;
+                }
+                case 16: {
+                    char buf[0x40];
+                    p = EmitNumber(p, out, size, buf, 0x40, pouch::g_PouchData->lottery.buynum, std::string("%04d")) -
+                        1;
+                    text += 3;
+                    text += paramUnits;
                     continue;
                 }
                 case 11: {
@@ -2760,131 +2933,116 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                         p[5] = 0;
                         p += 5;
                     }
-                    text += 3 + paramUnits;
+                    text += 3;
+                    text += paramUnits;
                     continue;
                 }
-                case 12: {
-                    std::string fmt = "%d";
-                    char buf[0x40];
-                    p = EmitNumber(p, out, size, buf, 0x40, fmt.c_str(), pouch::g_PouchData->renzokuJumpRecord);
-                    text += 3 + paramUnits;
-                    continue;
-                }
-                case 13: {
-                    s32 kind = static_cast<u8>(text[4]);
-                    char paramName[0x100] = {};
-                    nn::util::ConvertStringUtf16NativeToUtf8(paramName, 0x100, &text[6], text[5] / 2);
-                    s32 val = wld::fld::data::GetMessageValue(label, kind, paramName);
-                    std::string fmt = "%d";
-                    char num[0x40];
-                    p = EmitNumber(p, out, size, num, 0x40, fmt.c_str(), val);
-                    text += 3 + paramUnits;
-                    continue;
-                }
-                case 15: {
-                    std::string fmt = "%d";
-                    char buf[0x40];
-                    p = EmitNumber(p, out, size, buf, 0x40, fmt.c_str(), 20);
-                    text += 3 + paramUnits;
-                    continue;
-                }
-                case 16: {
-                    std::string fmt = "%04d";
-                    char buf[0x40];
-                    p = EmitNumber(p, out, size, buf, 0x40, fmt.c_str(), pouch::g_PouchData->shopPoint);
-                    text += 3 + paramUnits;
+                case 0:
+                case 14: {
+                    s32 idx = *reinterpret_cast<const s32*>(&text[4]);
+                    s32 width = std::min(*reinterpret_cast<const s32*>(&text[6]), 6);
+                    const Value& value = values.values[idx];
+                    if (*value.type == typeid(s32)) {
+                        s32 number = value.intValue;
+                        std::string fmt = "%d";
+                        if (width >= 1) {
+                            fmt = "%0" + std::to_string(width) + "d";
+                        }
+                        char buf[0x100];
+                        p = EmitNumber(p, out, size, buf, sizeof(buf), fmt.c_str(), number) - 1;
+                    } else if (*value.type == typeid(f32)) {
+                        std::string fmt = "%.2f";
+                        if (width >= 1) {
+                            fmt = "%0" + std::to_string(width) + ".2f";
+                        }
+                        char buf[0x100];
+                        s32 n = nn::util::SNPrintf(buf, sizeof(buf), fmt.c_str(),
+                                                   static_cast<double>(reinterpret_cast<const f32*>(&value.bits)[1]));
+                        int length = 0;
+                        nn::util::GetLengthOfConvertedStringUtf8ToUtf16Native(&length, buf, n);
+                        nn::util::ConvertStringUtf8ToUtf16Native(reinterpret_cast<u16*>(p),
+                                                                 static_cast<s32>(size - (p - out)), buf);
+                        p += length - 1;
+                    } else if (*value.type == typeid(std::string)) {
+                        const std::string& s = value.text;
+                        if (!s.empty()) {
+                            if (s == "name_party3_naming") {
+                                p = EmitYoshi(p);
+                            } else {
+                                const u16* sub = g_Manager->getText(s.c_str());
+                                size_t bytes = g_Manager->getTextSize(s.c_str());
+                                std::memcpy(p, sub, bytes);
+                                if (lower) {
+                                    lower = LowerFirstLetter(p, static_cast<s32>(bytes) >> 1);
+                                }
+                                if (upper) {
+                                    upper = UpperFirstLetter(p, static_cast<s32>(bytes) >> 1);
+                                }
+                                p += bytes / 2 - 1;
+                            }
+                        } else {
+                            p--;
+                        }
+                    }
+                    text += 3;
+                    text += paramUnits;
                     continue;
                 }
                 default:
                     if (sys::g_Language == 7 && text[2] == 5) {
                         // Korean particle: the form after a final consonant, or the one after a vowel.
                         s32 idx = *reinterpret_cast<const s32*>(&text[4]);
-                        const u8* q = reinterpret_cast<const u8*>(&text[7]);
-                        u16 len1 = text[6];
-                        u16* first = static_cast<u16*>(mem::g_Manager->Alloc((len1 / 2 + 1) * sizeof(u16), 0x10, 0));
-                        std::memset(first, 0, (len1 / 2 + 1) * sizeof(u16));
-                        std::memcpy(first, q, len1);
-                        first[len1] = 0;
-                        q += len1;
-                        u16 len2 = *reinterpret_cast<const u16*>(q);
-                        q += 2;
-                        u16* second = static_cast<u16*>(mem::g_Manager->Alloc((len2 / 2 + 1) * sizeof(u16), 0x10, 0));
-                        std::memset(second, 0, (len2 / 2 + 1) * sizeof(u16));
-                        std::memcpy(second, q, len2);
-                        second[len2] = 0;
-                        u16 last = 0;
-                        if ((static_cast<u32>(idx) <= 7 && *values.values[idx].type == typeid(std::string) &&
-                             values.values[idx].text == "name_party3_naming") ||
-                            idx == -1) {
+                        const u16* q = &text[6];
+                        u16* first = ReadParamString(&q);
+                        u16* second = ReadParamString(&q);
+                        bool vowel;
+                        // FAKE: __builtin_constant_p is false here and folds only at code generation (docs/FAKES.md);
+                        // until then the optimiser does not see that an index below 8 is not -1, a test main keeps.
+                        if (static_cast<u32>(idx) < 8 && *values.values[idx].type == typeid(std::string)
+                                ? (values.values[idx].text == "name_party3_naming") |
+                                      (idx - __builtin_constant_p(idx) == -1)
+                                : idx - __builtin_constant_p(idx) == -1) {
                             const char* name8 = pouch::g_PouchData->getYoshiNameText();
                             int length = 0;
                             nn::util::GetLengthOfConvertedStringUtf8ToUtf16Native(&length, name8, std::strlen(name8));
                             u16 wide[0x100];
                             nn::util::ConvertStringUtf8ToUtf16Native(wide, 0x40, name8, std::strlen(name8));
-                            last = wide[length - 1];
+                            vowel = UseVowelParticle(wide[length - 1], first, second);
                         } else if (*values.values[idx].type == typeid(s32)) {
-                            s32 d = values.values[idx].intValue % 10;
-                            if (static_cast<u32>(d) <= 8) {
-                                if (((1u << d) & 0x49) != 0) goto ko_first;
-                                if (((1u << d) & 0x182) != 0) goto ko_euro;
-                            }
-                            goto ko_second;
+                            vowel = UseVowelParticle(values.values[idx].intValue, first, second);
                         } else if (*values.values[idx].type == typeid(std::string)) {
                             u16 wide[0x100];
-                            s32 n = g_Manager->copyLabelText(wide, 0x200, values.values[idx].text.c_str(), false,
-                                                             false, false);
-                            last = wide[n - 1];
+                            s32 n = g_Manager->copyLabelText(wide, 0x200, values.values[idx].text.c_str(), false, false,
+                                                             false);
+                            // FAKE: the cast of the 64-bit result to s32 stays an extension of its own (docs/FAKES.md).
+                            FAKE_VALUE(n);
+                            vowel = UseVowelParticle(wide[n - 1], first, second);
                         } else {
-                            goto ko_second;
+                            vowel = true;
                         }
-                        if (last >= '0' && last <= '9') {
-                            switch (last) {
-                            case '2': case '4': case '5': case '9': goto ko_second;
-                            case '0': case '3': case '6': goto ko_first;
-                            default: goto ko_euro;
-                            }
-                        }
-                        if (static_cast<u16>(last - 0xac00) <= 0x2ba3) {
-                            s32 batchim = (last - 0xac00) % 28;
-                            if (batchim == 8) goto ko_euro;
-                            if (batchim != 0) goto ko_first;
-                        }
-                        goto ko_second;
-                    ko_euro:
-                        if (first[0] == 0xc73c && first[1] == 0xb85c && second[0] == 0xb85c) {
-                            goto ko_second;
-                        }
-                    ko_first:
-                        if (first[0] != 0) {
-                            s32 k = 0;
-                            for (; first[k] != 0; k++) {
-                                p[k] = first[k];
-                            }
-                            p += k - 1;
+                        if (vowel) {
+                            p += CopyUnits(p, second) - 1;
                         } else {
-                            p--;
+                            p += CopyUnits(p, first) - 1;
                         }
-                        goto ko_free;
-                    ko_second:
-                        if (second[0] != 0) {
-                            s32 k = 0;
-                            for (; second[k] != 0; k++) {
-                                p[k] = second[k];
-                            }
-                            p += k - 1;
-                        } else {
-                            p--;
-                        }
-                    ko_free:
                         mem::g_Manager->Free(second);
+                        text += 3;
+                        text += paramUnits;
                         mem::g_Manager->Free(first);
-                        text += 3 + paramUnits;
                         continue;
                     }
                     break;
                 }
             }
-
+            goto copyTag;
+        copied:  // a label's text was written at p
+            p += written;
+        inserted:  // p is behind the text of a tag of the groups 6 and 7
+            text += 3;
+            text += paramUnits;
+            p--;
+            continue;
+        copyTag:
             // Any other tag is copied; a reset tag restores the tags in effect.
             p[1] = text[1];
             p[2] = text[2];
@@ -2945,7 +3103,9 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
             p[1] = text[1];
             p[2] = text[2];
             if (text[1] == 2) {
-                newlineTag = newlineTag && text[2] > 2;
+                if (text[2] < 3) {
+                    newlineTag = false;
+                }
             }
             p += 2;
             text += 2;
@@ -2954,10 +3114,13 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
         if (ch == 0) {
             break;
         }
-        lower = lower && LowerFirstLetter(p, 1);
-        upper = upper && UpperFirstLetter(p, 1);
+        if (lower) {
+            lower = LowerFirstLetter(p, 1);
+        }
+        if (upper) {
+            upper = UpperFirstLetter(p, 1);
+        }
     }
-    (void)nameGender;
     return p - out;
 }
 
@@ -4285,12 +4448,12 @@ static inline void SetSelectorPos(ui::hud::Selector* selector, const math::Vec3&
 // The frames the selector waits: `waitFrame` before it answers, `keyLock` before it can be
 // decided (2 when negative).
 static inline void SetSelectorKeyWait(ui::hud::Selector* selector, s32 keyLock, s32 waitFrame) {
-    selector->pad_6f0 = true;
-    selector->pad_6f1 = true;
-    selector->pad_6f4 = false;
+    selector->m_CellsActive = true;
+    selector->m_StateActive = true;
+    selector->m_Answered = false;
     selector->m_Decided = true;
     selector->m_DecideWait = keyLock < 0 ? 2 : keyLock;
-    selector->pad_730 = waitFrame;
+    selector->m_AnswerWait = waitFrame;
     selector->m_SkipOpenAnim = false;
 }
 
@@ -4320,7 +4483,7 @@ static inline void SetSelectorCursorRow(ui::hud::Selector* selector, s32 row) {
 
 // The list scrolls with more than six rows.
 static inline void SetSelectorScrolls(ui::hud::Selector* selector) {
-    *reinterpret_cast<bool*>(&selector->pad_700[1]) = selector->m_RowCount > 6;
+    selector->m_Scrolls = selector->m_RowCount > 6;
 }
 
 // 0x7100296604

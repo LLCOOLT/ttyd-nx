@@ -168,8 +168,9 @@ bool IsDecalShown(const DecalComponent* component, const DecalComponent::Decal& 
     bool locatorVisible = component->m_Model->m_Locators->isBoneVisible(boneIndex, true);
     nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel());
     const nn::g3d::ResShape* shape = g3dModel->GetShape(decal.m_ShapeIndex)->GetResource();
-    return g3dModel->IsMatVisible(shape->GetMaterialIndex()) && locatorVisible &&
-           g3dModel->IsBoneVisible(shape->GetBoneIndex()) && !decal.m_Hidden;
+    bool matVisible = g3dModel->IsMatVisible(shape->GetMaterialIndex());
+    bool boneVisible = g3dModel->IsBoneVisible(shape->GetBoneIndex());
+    return matVisible && locatorVisible && boneVisible && !decal.m_Hidden;
 }
 
 // Whether a model has decals and their data is up to date. FAKE: the helper is invented (main has
@@ -184,6 +185,104 @@ const f32* FindMaterialParam(models::DefaultObj* model, s32 shapeIndex, const ch
     const nn::g3d::MaterialObj* material = static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetMaterial(materialIndex);
     s32 param = material->FindShaderParamIndex(name);
     return param >= 0 ? static_cast<const f32*>(material->GetShaderParam(param)) : nullptr;
+}
+
+// The SDK's 4x3 inverse in calc's step order (named as in gfx/env_obj.cpp).
+static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
+    float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
+        m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t r0_r1 = vmulq_f32(m.val[0], r1_yzxw);
+    float32x4_t r2_zxyw = nn::util::neon::VectorSwizzle(
+        m.val[2], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t p0 = vmulq_f32(r0_r1, r2_zxyw);
+    float32x4_t r1_zxyw = nn::util::neon::VectorSwizzle(
+        m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
+        m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    // FAKE: __builtin_annotation (docs/FAKES.md): rank r0 and r2_yzxw late so Reassociate keeps
+    // (r1_zxyw * r0) * r2_yzxw, without an asm that would hold back the transpose's zips.
+    uint64x2_t r0Bits = vreinterpretq_u64_f32(m.val[0]);
+    uint64x2_t r0Ranked = {__builtin_annotation(vgetq_lane_u64(r0Bits, 0), "fake"),
+                           __builtin_annotation(vgetq_lane_u64(r0Bits, 1), "fake")};
+    float32x4_t r0 = vreinterpretq_f32_u64(r0Ranked);
+    uint64x2_t r2Bits = vreinterpretq_u64_f32(r2_yzxw);
+    uint64x2_t r2Ranked = {__builtin_annotation(vgetq_lane_u64(r2Bits, 0), "fake"),
+                           __builtin_annotation(vgetq_lane_u64(r2Bits, 1), "fake")};
+    float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), vreinterpretq_f32_u64(r2Ranked));
+    float32x4_t detTerm = vsubq_f32(p0, p1);
+    float32x2_t detPair = vpadd_f32(vget_low_f32(detTerm), vget_high_f32(detTerm));
+    float32x2_t det2 = vadd_f32(detPair, vdup_lane_f32(detPair, 1));
+    float32x4_t det4 = vdupq_lane_f32(det2, 0);
+
+    float32x4_t rcp = vrecpeq_f32(det4);
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    float32x4_t rcpStep2 = vrecpsq_f32(rcp, det4);
+    uint32x4_t isZero = vceqq_f32(det4, vdupq_n_f32(0.0f));
+    rcp = vmulq_f32(rcp, rcpStep2);
+
+    float32x4x4_t t;
+    nn::util::neon::MatrixTranspose4x3(&t, m.val[0], m.val[1], m.val[2]);
+    float32x4_t t1_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t t2_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[2], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c0_mul = vmulq_f32(t1_yzxw, t2_zxyw);
+    float32x4_t t2_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t t1_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c0 = vfmsq_f32(c0_mul, t2_yzxw, t1_zxyw);
+    float32x4_t row0 = vmulq_f32(rcp, c0);
+
+    float32x4_t t0_zxyw = nn::util::neon::VectorSwizzle(
+        t.val[0], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
+    float32x4_t c1_mul = vmulq_f32(t2_yzxw, t0_zxyw);
+    float32x4_t t0_yzxw = nn::util::neon::VectorSwizzle(
+        t.val[0], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
+    float32x4_t c1 = vfmsq_f32(c1_mul, t0_yzxw, t2_zxyw);
+    float32x4_t row1 = vmulq_f32(rcp, c1);
+
+    float32x4_t c2 = vfmsq_f32(vmulq_f32(t1_zxyw, t0_yzxw), t1_yzxw, t0_zxyw);
+    float32x4_t row2 = vmulq_f32(rcp, c2);
+    float32x4_t tr = m.val[3];
+    float32x4_t row3 = vmulq_laneq_f32(vnegq_f32(row0), tr, 0);
+    row3 = vfmsq_laneq_f32(row3, row1, tr, 1);
+    row3 = vfmsq_laneq_f32(row3, row2, tr, 2);
+
+    float32x4x4_t inverse;
+    inverse.val[0] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row0), isZero));
+    inverse.val[1] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row1), isZero));
+    inverse.val[2] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row2), isZero));
+    inverse.val[3] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row3), isZero));
+    return inverse;
+}
+
+// The world matrix of the bone that holds shape `shapeIndex`, by value (main has it inlined).
+nn::util::MatrixRowMajor4x3fType GetShapeMatrix(models::DefaultObj* const& model, const s32& shapeIndex) {
+    s32 boneIndex =
+        static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetShape(shapeIndex)->GetResource()->GetBoneIndex();
+    return static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetSkeleton()->GetWorldMtxArray()[boneIndex];
+}
+
+// FAKE: hides that the storage of `values` is not null, so that its destructor keeps the null test up to the link.
+void HideStorage(std::vector<s32>& values) {
+    uintptr_t& begin = *reinterpret_cast<uintptr_t*>(&values);
+    begin = __builtin_annotation(begin, "fake");
+}
+
+// Clears the texture handles of a decal's shields. FAKE: the helper is invented, as FlipBuffers (docs/FAKES.md).
+void ClearShields(UniformBlock* block) {
+    for (u64& handle : block->m_ShieldTextureHandles) {
+        handle = 0;
+    }
+}
+
+// Turns every constant buffer to its other half.
+template <size_t N>
+void FlipBuffers(UniformBuffer (&buffers)[N]) {
+    for (UniformBuffer& constants : buffers) {
+        constants.m_Current ^= 1;
+    }
 }
 
 // `v` with 1 in w, rebuilt from its two halves. FAKE: the helper is invented (main has it inlined).
@@ -1412,14 +1511,12 @@ DecalRenderer::~DecalRenderer() {
 // Gathers this frame's decals: flips the decal constant buffers, collects the scene's decal
 // shields by tag, then fills one decal table (and its constant buffer) for each shown decal of
 // the scene's models, up to DECAL_TABLE_COUNT.
-// TODO: main's register use, its inlined map searches and insertions and its reciprocal
-// estimate in the matrix inverses differ (the function stays U).
+// Still U: main carries the exit code of the shield loop in a register of its own; the registers and
+// spill slots of the two scene loops differ.
 // 0x710039ef84
 void DecalRenderer::calc() {
     m_DecalTableCount = 0;
-    for (UniformBuffer& constants : m_DecalConstants) {
-        constants.m_Current ^= 1;
-    }
+    FlipBuffers(m_DecalConstants);
     if (ExtraBlock* block = m_ShadowExtra.map<ExtraBlock>()) {
         block->m_Opacity = m_OnForwardShadowOpacity;
         m_ShadowExtra.unmap();
@@ -1443,7 +1540,7 @@ void DecalRenderer::calc() {
                 nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel());
                 const nn::g3d::ResShape* shape = g3dModel->GetShape(entry.m_ShapeIndex)->GetResource();
                 if (g3dModel->IsMatVisible(shape->GetMaterialIndex()) && g3dModel->IsBoneVisible(shape->GetBoneIndex())) {
-                    entries.emplace_back(component, &entry);
+                    entries.push_back(std::make_pair(component, &entry));
                 }
             }
         }
@@ -1464,23 +1561,14 @@ void DecalRenderer::calc() {
                                                       ->GetMaterial(materialIndex)
                                                       ->GetTexture(sampler)
                                                       .descriptorSlot;
-                shields.m_IndicesByTag[tag].push_back(shields.m_Count);
+                shields.m_IndicesByTag[tag].emplace_back(shields.m_Count);
                 shields.m_Opacities[shields.m_Count] = component->getOpacity(*entry);
                 shields.m_TextureHandles[shields.m_Count] =
                     nvnDeviceGetTextureHandle(device, texture.GetIndex(), shields.m_Sampler->m_Slot.GetIndex());
                 // The shield's plane: world to the space of the shield's bone.
-                s32 boneIndex = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel())
-                                    ->GetShape(entry->m_ShapeIndex)
-                                    ->GetResource()
-                                    ->GetBoneIndex();
-                const nn::util::MatrixRowMajor4x3fType& world =
-                    static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel())
-                        ->GetSkeleton()
-                        ->GetWorldMtxArray()[boneIndex];
-                f32 determinant;
-                shields.m_Matrices[shields.m_Count] = world;
+                shields.m_Matrices[shields.m_Count] = GetShapeMatrix(component->m_Model, entry->m_ShapeIndex);
                 shields.m_Matrices[shields.m_Count]._m =
-                    nn::util::neon::MatrixInverse4x3(&determinant, shields.m_Matrices[shields.m_Count]._m);
+                    MatrixInverse4x3Local(shields.m_Matrices[shields.m_Count]._m);
                 shields.m_Count++;
                 shields.m_HandleCount++;
                 shields.m_MatrixCount++;
@@ -1552,10 +1640,13 @@ void DecalRenderer::calc() {
 
             // The box: the unit square on the bone's x-z plane with the y axis as its normal,
             // scaled by DecalParams 1-3 and placed by the bone's world matrix.
-            table.m_Corners[0]._v = ((float32x4_t){-0.5f, 0.0f, -0.5f, 0.0f});
-            table.m_Corners[1]._v = ((float32x4_t){-0.5f, 0.0f, 0.5f, 0.0f});
-            table.m_Corners[2]._v = ((float32x4_t){0.5f, 0.0f, 0.5f, 0.0f});
-            table.m_Corners[3]._v = ((float32x4_t){0.5f, 0.0f, -0.5f, 0.0f});
+            // FAKE: computed in a loop (docs/FAKES.md): with four statements the address of each corner is an
+            // address of the table's first part shared with the culling below; main forms it again there.
+            for (s32 i = 0; i < 4; i++) {
+                f32 x = i < 2 ? -0.5f : 0.5f;
+                f32 z = i == 1 || i == 2 ? 0.5f : -0.5f;
+                table.m_Corners[i]._v = (float32x4_t){x, 0.0f, z, 0.0f};
+            }
             table.m_Normal._v = ((float32x4_t){0.0f, 1.0f, 0.0f, 0.0f});
             table.m_Tangent._v = ((float32x4_t){1.0f, 0.0f, 0.0f, 0.0f});
             uint32x4_t scale = vreinterpretq_u32_f32(vld1q_f32(&decal.m_Params[0]));
@@ -1575,9 +1666,8 @@ void DecalRenderer::calc() {
                     ->GetWorldMtxArray()[boneIndex];
             nn::util::MatrixRowMajor4x3fType box;
             box._m = nn::util::neon::MatrixMultiply4x3(scaleMtx, world._m);
-            f32 determinant;
             nn::util::MatrixRowMajor4x3fType invBox;
-            invBox._m = nn::util::neon::MatrixInverse4x3(&determinant, box._m);
+            invBox._m = MatrixInverse4x3Local(box._m);
             table.m_InvBox = invBox;
 
             // The material's "opacity", "emission" and "texsrt0" shader parameters.
@@ -1610,8 +1700,9 @@ void DecalRenderer::calc() {
             // As the shader takes it: the first two pairs swapped; the identity without one.
             nn::util::MatrixRowMajor3x2f texSrt;
             {
+                s32 shapeIndex = decal.m_ShapeIndex;
                 s32 materialIndex = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel())
-                                        ->GetShape(decal.m_ShapeIndex)
+                                        ->GetShape(shapeIndex)
                                         ->GetResource()
                                         ->GetMaterialIndex();
                 const nn::g3d::MaterialObj* material =
@@ -1633,9 +1724,11 @@ void DecalRenderer::calc() {
             nn::util::neon::MatrixTranspose4x3(&inverseTranspose, invBox._m.val[0], invBox._m.val[1], invBox._m.val[2]);
             table.m_Normal._v = nn::util::neon::VectorTransformNormal(table.m_Normal._v, inverseTranspose);
             table.m_Tangent._v = nn::util::neon::VectorTransformNormal(table.m_Tangent._v, inverseTranspose);
-            for (LocalData::Corner& corner : table.m_Corners) {
-                corner._v = nn::util::neon::VectorTransform(corner._v, box._m);
+            for (s32 i = 0; i < 4; i++) {
+                table.m_Corners[i]._v = nn::util::neon::VectorTransform(table.m_Corners[i]._v, box._m);
             }
+            f32 colorRate = decal.m_ApplyRates[0];
+            f32 normalRate = decal.m_ApplyRates[1];
             const float32x4_t up = {0.0f, 1.0f, 0.0f, 0.0f};
             f32 lengthSquared;
             table.m_Height = nn::util::neon::VectorLength(nn::util::neon::VectorTransformNormal(up, box._m));
@@ -1690,7 +1783,7 @@ void DecalRenderer::calc() {
             vst1_f32(&table.m_TexSrt[0], texSrt._m[0]);
             vst1_f32(&table.m_TexSrt[2], texSrt._m[1]);
             vst1_f32(&table.m_TexSrt[4], texSrt._m[2]);
-            float32x4_t emissionRates = {emission, decal.m_ApplyRates[0], decal.m_ApplyRates[1], 0.0f};
+            float32x4_t emissionRates = {emission, colorRate, normalRate, 0.0f};
             table.m_EmissionRates._v = emissionRates;
             table.m_Shields = decal.m_Shields;
             table.m_UsesDistanceAtten = decal.m_UsesDistanceAtten;
@@ -1701,7 +1794,8 @@ void DecalRenderer::calc() {
             // Culled by the camera's view volume: the box around the square's corners and the
             // corners moved back by the height along the normal.
             if (m_CullsDecals) {
-                float32x4_t offset = vmulq_n_f32(table.m_Normal._v, table.m_Height);
+                f32 height = table.m_Height;
+                float32x4_t offset = vmulq_n_f32(table.m_Normal._v, height);
                 nn::util::Vector3fType points[8];
                 std::memcpy(&points[0], &table.m_Corners[0], sizeof(nn::util::Float4));
                 std::memcpy(&points[1], &table.m_Corners[1], sizeof(nn::util::Float4));
@@ -1735,14 +1829,17 @@ void DecalRenderer::calc() {
                 vst1q_f32(&block->m_ViewNormal.x, SetPointW(viewNormal));
                 // DecalParams 4-7: the part of the texture used (its size, then its start).
                 float32x4_t texParams = vld1q_f32(&decal.m_Params[4]);
-                float32x4_t texRange = {texParams[2] - texParams[0], texParams[3] - texParams[1], texParams[0], texParams[1]};
+                float32x2_t start = vget_low_f32(texParams);
+                float32x2_t end = vget_high_f32(texParams);
+                float32x4_t texRange = vcombine_f32((float32x2_t){end[0] - start[0], end[1] - start[1]}, start);
                 vst1q_f32(&block->m_TexRange.x, texRange);
                 float32x2_t values;
+                bool usesKinds = m_UsesKindShaders;
                 Kind kindId = table.m_KindId;
-                if (m_UsesKindShaders && kindId == KIND_FAKE_REFLECTION) {
+                if (usesKinds && kindId == KIND_FAKE_REFLECTION) {
                     float32x4_t params = vld1q_f32(&decal.m_Intensity);
                     values = (float32x2_t){params[0] / table.m_Height, params[1] / table.m_Height};
-                } else if (m_UsesKindShaders && kindId == KIND_KURURIN) {
+                } else if (usesKinds && kindId == KIND_KURURIN) {
                     values = (float32x2_t){m_KururinEdgeColor, decal.m_Params2[0]};
                 } else {
                     values = vld1_f32(&decal.m_Intensity);
@@ -1752,37 +1849,43 @@ void DecalRenderer::calc() {
                 vst1q_f32(&block->m_Tangent.x, SetPointW(table.m_Tangent._v));
                 vst1_f32(&block->m_TexSrt[0], texSrt._m[0]);
                 vst1_f32(&block->m_TexSrt[2], texSrt._m[1]);
+                vst1q_f32(&block->m_EmissionRates.x, emissionRates);
                 vst1_f32(block->m_TexSrtRest, texSrt._m[2]);
                 block->m_TexSrtPad[0] = 0.0f;
                 block->m_TexSrtPad[1] = 0.0f;
-                vst1q_f32(&block->m_EmissionRates.x, emissionRates);
-                for (u64& handle : block->m_ShieldTextureHandles) {
-                    handle = 0;
-                }
+                ClearShields(block);
                 // The shields that carry one of the decal's "Decal_Shield" tags, at most
                 // DECAL_SHIELD_COUNT.
                 s32 shieldCount = 0;
                 u8 usesShields = 0;
+                // FAKE: `full` belongs to the outer loop, the inner loop is a lambda and the test comes after the
+                // indices' end of life (docs/FAKES.md): main keeps the flag as a value over the vector's destructor.
+                bool full = false;
                 for (const std::string& name : decal.m_Shields) {
                     std::string tag = name;
                     if (shields.m_IndicesByTag.find(tag) == shields.m_IndicesByTag.end()) {
                         continue;
                     }
-                    std::vector<s32> indices = shields.m_IndicesByTag[tag];
-                    if (indices.empty()) {
-                        continue;
-                    }
-                    bool full = false;
-                    for (u32 shield : indices) {
-                        if (shieldCount >= DECAL_SHIELD_COUNT) {
-                            full = true;
-                            break;
+                    {
+                        const std::vector<s32>& found = shields.m_IndicesByTag[tag];
+                        std::vector<s32> indices(found.data(), found.data() + found.size());
+                        if (indices.empty()) {
+                            continue;
                         }
-                        block->m_ShieldTextureHandles[shieldCount] = shields.m_TextureHandles[shield];
-                        block->m_ShieldOpacities[shieldCount] = shields.m_Opacities[shield];
-                        nn::util::MatrixStore(&block->m_ShieldMatrices[shieldCount], shields.m_Matrices[shield]);
-                        shieldCount++;
-                        usesShields = 1;
+                        [&]() {
+                            for (u32 shield : indices) {
+                                full = shieldCount >= DECAL_SHIELD_COUNT;
+                                if (full) {
+                                    return;
+                                }
+                                block->m_ShieldTextureHandles[shieldCount] = shields.m_TextureHandles[shield];
+                                block->m_ShieldOpacities[shieldCount] = shields.m_Opacities[shield];
+                                nn::util::MatrixStore(&block->m_ShieldMatrices[shieldCount], shields.m_Matrices[shield]);
+                                shieldCount++;
+                                usesShields = 1;
+                            }
+                        }();
+                        HideStorage(indices);
                     }
                     if (full) {
                         break;

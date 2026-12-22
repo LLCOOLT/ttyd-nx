@@ -18,8 +18,8 @@
 namespace gfx {
 namespace models {
 
-static_assert(offsetof(PrimObj, m_VertexStateMemory) == 0x5d8 && offsetof(PrimObj, m_VertexState) == 0x620, "");
-static_assert(offsetof(PrimMaskObj, m_VertexStateMemory) == 0x5d8 && offsetof(PrimMaskObj, m_VertexState) == 0x620, "");
+static_assert(offsetof(PrimObj, m_VertexState) == 0x5d8 && offsetof(PrimObj, m_VertexState.m_State) == 0x620, "");
+static_assert(offsetof(PrimMaskObj, m_VertexState) == 0x5d8 && offsetof(PrimMaskObj, m_VertexState.m_State) == 0x620, "");
 static_assert(offsetof(PrimObj, m_VertexBuffer) == 0x640, "");
 static_assert(offsetof(PrimObj, m_Vertices) == 0x780, "");
 static_assert(offsetof(PrimObj, m_Mask) == 0x7c8, "");
@@ -29,33 +29,59 @@ static_assert(offsetof(PrimMaskObj, m_Owner) == 0x700, "");
 static void SetAttribute(nn::gfx::VertexAttributeStateInfo* attribute, s32 slot, nn::gfx::AttributeFormat format,
                          s32 offset) {
     attribute->SetDefault();
-    attribute->SetShaderSlot(slot);
-    attribute->SetBufferIndex(0);
     attribute->SetFormat(format);
     attribute->SetOffset(offset);
+    attribute->SetShaderSlot(slot);
+    attribute->SetBufferIndex(0);
 }
 
-// 0x710094d570
-PrimObj::PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
-    : ModelObj(manager, scene, arg), m_VertexBuffer() {
-    m_Mask = nullptr;
-    m_VertexCount = arg.m_VertexCount;
-    m_LineWidth = arg.m_LineWidth;
-    m_IsRainbow = arg.m_IsRainbow;
-    m_PrimitiveTopology = arg.m_PrimitiveTopology;
-    m_UsesTexture = arg.m_UsesTexture;
-    m_UseSrgb = arg.m_UseSrgb;
+// Inlined into PrimObj's constructor.
+// FAKE (docs/FAKES.md): always_inline forces PrimMaskObj::PrimMaskObj to inline into PrimObj's
+// constructor as in main (plain `inline` stays out of line at ThinLTO --lto-O2).
+__attribute__((always_inline)) inline PrimMaskObj::PrimMaskObj(Manager* manager, SceneObj* scene, const char* name,
+                                                               s32 vertexCount, PrimObj* owner)
+    : ModelObj(manager, scene, name), m_VertexBuffer() {
+    m_VertexCount = vertexCount;
+    m_Owner = owner;
 
-    Manager* gfxManager = m_Manager;
     GpuMemory::InitArg memoryArg;
-    memoryArg.m_Name = "Pool_PrimObj";
+    memoryArg.m_Name = "Pool_PrimMaskObj";
     memoryArg.m_PoolProperty = 0x22;
-    memoryArg.m_Size = (m_VertexCount * 0x48 + 0xfff) & ~static_cast<size_t>(0xfff);
-    m_Memory = new GpuMemory(gfxManager, memoryArg);
-    gfxManager->addGpuMemory(m_Memory);
+    // The triangles of a fan of the vertices: (vertexCount - 2) * 3 positions, twice.
+    memoryArg.m_Size = (vertexCount * 0x48 + 0xf6f) & ~static_cast<size_t>(0xfff);
+    Manager* gfxManager = m_Manager;
+    GpuMemory* memory = new GpuMemory(gfxManager, memoryArg);
+    gfxManager->addGpuMemory(memory);
+    m_Memory = memory;
+    m_VertexBuffer.initialize(m_Memory, m_VertexCount * 0x24 - 0x48, nn::gfx::GpuAccess_VertexBuffer);
+    {
+        nn::gfx::Device* device = &g_Manager->m_Device;
+        nn::gfx::VertexStateInfo info = {};
+        info.SetDefault();
+        nn::gfx::VertexAttributeStateInfo attribute = {};
+        SetAttribute(&attribute, 0, nn::gfx::AttributeFormat_32_32_32_Float, 0);
+        nn::gfx::VertexBufferStateInfo buffer = {};
+        buffer.SetDefault();
+        buffer.SetStride(0xc);
+        info.SetVertexAttributeStateInfoArray(&attribute, 1);
+        info.SetVertexBufferStateInfoArray(&buffer, 1);
+        m_VertexState.m_State.SetMemory(m_VertexState.m_Memory, nn::gfx::VertexState::GetRequiredMemorySize(info));
+        m_VertexState.m_State.Initialize(device, info, nullptr);
+    }
+    m_Shader = std::make_shared<Shader>("ui", "prim");
+    m_Shader->addOption("for_mask", 1);
+    m_Shader->selectProgram();
+}
+
+// Inlined into PrimObj::PrimObj (same pattern as FillObj::initializeStates).
+// FAKE (docs/FAKES.md): always_inline ensures this helper inlines before PrimMaskObj::PrimMaskObj
+// so InlineFunction prepends PrimMaskObj's allocas above initializeStates()'s, matching main's stack
+// layout (sp+0x40..x29-0x20).
+__attribute__((always_inline)) inline void PrimObj::initializeStates() {
     // Position, texture coordinate and colour (0x24 bytes a vertex).
     m_VertexBuffer.initialize(m_Memory, m_VertexCount * 0x24, nn::gfx::GpuAccess_VertexBuffer);
     {
+        nn::gfx::Device* device = &g_Manager->m_Device;
         nn::gfx::VertexStateInfo info = {};
         info.SetDefault();
         nn::gfx::VertexAttributeStateInfo attributes[3] = {};
@@ -67,73 +93,55 @@ PrimObj::PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
         buffer.SetStride(0x24);
         info.SetVertexAttributeStateInfoArray(attributes, 3);
         info.SetVertexBufferStateInfoArray(&buffer, 1);
-        size_t size = nn::gfx::VertexState::GetRequiredMemorySize(info);
-        m_VertexState.SetMemory(m_VertexStateMemory, size);
-        m_VertexState.Initialize(&g_Manager->m_Device, info, nullptr);
+        m_VertexState.m_State.SetMemory(m_VertexState.m_Memory, nn::gfx::VertexState::GetRequiredMemorySize(info));
+        m_VertexState.m_State.Initialize(device, info, nullptr);
     }
+}
+
+// 0x710094d570
+PrimObj::PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
+    : ModelObj(manager, scene, arg), m_VertexBuffer(), m_VertexCount(arg.m_VertexCount),
+      m_LineWidth(arg.m_LineWidth), m_IsRainbow(arg.m_IsRainbow), m_PrimitiveTopology(arg.m_PrimitiveTopology),
+      m_UsesTexture(arg.m_UsesTexture), m_UseSrgb(arg.m_UseSrgb), m_Mask(nullptr) {
+    Manager* gfxManager = m_Manager;
+    GpuMemory::InitArg memoryArg;
+    memoryArg.m_Name = "Pool_PrimObj";
+    memoryArg.m_PoolProperty = 0x22;
+    memoryArg.m_Size = (m_VertexCount * 0x48 + 0xfff) & ~static_cast<size_t>(0xfff);
+    GpuMemory* memory = new GpuMemory(gfxManager, memoryArg);
+    gfxManager->addGpuMemory(memory);
+    m_Memory = memory;
+    initializeStates();
 
     m_Shader = std::make_shared<Shader>("ui", "prim");
     m_Shader->addOption("use_texture", m_UsesTexture);
     m_Shader->addOption("use_srgb", m_UseSrgb);
     m_Shader->selectProgram();
-    {
-        nn::gfx::SamplerInfo info = {};
-        info.SetDefault();
-        info.SetAddressU(nn::gfx::TextureAddressMode_ClampToBorder);
-        info.SetAddressV(nn::gfx::TextureAddressMode_ClampToBorder);
-        info.SetBorderColorType(nn::gfx::TextureBorderColorType_TransparentBlack);
-        m_Sampler.Initialize(&gfxManager->m_Device, info);
-        m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
-    }
+    nn::gfx::SamplerInfo samplerInfo = {};
+    samplerInfo.SetDefault();
+    samplerInfo.SetAddressU(nn::gfx::TextureAddressMode_ClampToBorder);
+    samplerInfo.SetAddressV(nn::gfx::TextureAddressMode_ClampToBorder);
+    samplerInfo.SetBorderColorType(nn::gfx::TextureBorderColorType_TransparentBlack);
+    m_Sampler.Initialize(&gfxManager->m_Device, samplerInfo);
+    m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
     m_Vertices.reserve(m_VertexCount);
 
-    if (arg.m_HasMask) {
+    // FAKE (docs/FAKES.md): with the plain test's odds the cost of keeping the handle counter's address
+    // in a register ties with loading it again, and the allocator then does not keep it as main does.
+    if (__builtin_expect(arg.m_HasMask, 1)) {
+        s32 vertexCount = m_VertexCount;
         SceneObj* uiScene = ::g_Wld->m_GfxObj->getSceneObj();
-        PrimMaskObj* mask = new PrimMaskObj(uiScene->m_Manager, uiScene, m_Name, m_VertexCount, this);
+        PrimMaskObj* mask = new PrimMaskObj(uiScene->m_Manager, uiScene, m_Name, vertexCount, this);
         uiScene->addModel(mask);
         m_Mask = mask;
     }
-}
-
-// Inlined into PrimObj's constructor.
-PrimMaskObj::PrimMaskObj(Manager* manager, SceneObj* scene, const char* name, s32 vertexCount, PrimObj* owner)
-    : ModelObj(manager, scene, name), m_VertexBuffer() {
-    m_Memory = nullptr;
-    m_VertexCount = vertexCount;
-    m_Owner = owner;
-
-    GpuMemory::InitArg memoryArg;
-    memoryArg.m_Name = "Pool_PrimMaskObj";
-    memoryArg.m_PoolProperty = 0x22;
-    // The triangles of a fan of the vertices: (vertexCount - 2) * 3 positions, twice.
-    memoryArg.m_Size = (m_VertexCount * 0x48 + 0xf6f) & ~static_cast<size_t>(0xfff);
-    m_Memory = new GpuMemory(m_Manager, memoryArg);
-    m_Manager->addGpuMemory(m_Memory);
-    m_VertexBuffer.initialize(m_Memory, m_VertexCount * 0x24 - 0x48, nn::gfx::GpuAccess_VertexBuffer);
-    {
-        nn::gfx::VertexStateInfo info = {};
-        info.SetDefault();
-        nn::gfx::VertexAttributeStateInfo attribute = {};
-        SetAttribute(&attribute, 0, nn::gfx::AttributeFormat_32_32_32_Float, 0);
-        nn::gfx::VertexBufferStateInfo buffer = {};
-        buffer.SetDefault();
-        buffer.SetStride(0xc);
-        info.SetVertexAttributeStateInfoArray(&attribute, 1);
-        info.SetVertexBufferStateInfoArray(&buffer, 1);
-        size_t size = nn::gfx::VertexState::GetRequiredMemorySize(info);
-        m_VertexState.SetMemory(m_VertexStateMemory, size);
-        m_VertexState.Initialize(&g_Manager->m_Device, info, nullptr);
-    }
-    m_Shader = std::make_shared<Shader>("ui", "prim");
-    m_Shader->addOption("for_mask", 1);
-    m_Shader->selectProgram();
 }
 
 // 0x710094e120
 PrimObj::~PrimObj() {
     nn::gfx::Device* globalDevice = &g_Manager->m_Device;
     nn::gfx::Device* device = &m_Manager->m_Device;
-    m_VertexState.Finalize(globalDevice);
+    m_VertexState.m_State.Finalize(globalDevice);
     m_VertexBuffer.finalize();
     m_Memory->destroy();
     m_Sampler.Finalize(device);
@@ -259,7 +267,7 @@ void PrimObj::draw(CommandBuffer& buffer) {
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
         buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_TextureSlot, m_SamplerSlot);
     }
-    buffer.current().SetVertexState(&m_VertexState);
+    buffer.current().SetVertexState(&m_VertexState.m_State);
     buffer.current().SetLineWidth(m_LineWidth);
     buffer.current().Draw(static_cast<nn::gfx::PrimitiveTopology>(m_PrimitiveTopology), count, 0);
 }
@@ -376,7 +384,7 @@ void PrimObj::updateMask() {
 // 0x710094f068
 PrimMaskObj::~PrimMaskObj() {
     m_VertexBuffer.finalize();
-    m_VertexState.Finalize(&g_Manager->m_Device);
+    m_VertexState.m_State.Finalize(&g_Manager->m_Device);
     m_Memory->destroy();
 }
 
@@ -417,7 +425,7 @@ void PrimMaskObj::draw(CommandBuffer& buffer) {
     s32 current = buffer.m_Current;
     size_t size = count * sizeof(nn::util::Float3);
     buffer.m_Buffers[current].SetVertexBuffer(0, address, sizeof(nn::util::Float3), size);
-    buffer.current().SetVertexState(&m_VertexState);
+    buffer.current().SetVertexState(&m_VertexState.m_State);
     buffer.current().Draw(nn::gfx::PrimitiveTopology_TriangleList, count, 0);
 }
 

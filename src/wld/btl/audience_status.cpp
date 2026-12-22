@@ -25,6 +25,7 @@
 #include "snd/snd.h"
 #include "snd/sound_signal.h"
 #include "ui/hud/monosiri.h"
+#include "wld/system.h"
 #include "wld/btl/audience.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/camera.h"
@@ -125,6 +126,32 @@ step_true:
     }
 }
 
+// FAKE: a copy of AudienceWork::detectPakkunEatTarget, always_inline and defined outside work.cpp
+// (docs/FAKES.md): checkReactionPerPhase picks a Pakkun with this code inlined at the link, after the
+// member loop took its final form, and calls the function itself when it runs the event.
+__attribute__((always_inline)) s32 DetectPakkunEatTargetInline(AudienceWork* self, s32 no) {
+    s32 side = wld::Irand(2);
+    s32 column = no % AUDIENCE_COLUMNS;
+    s32 left;
+    s32 right;
+    if (side != 0) {
+        right = (static_cast<u32>(column + 1) >= AUDIENCE_COLUMNS || static_cast<u32>(no + 1) >= AUDIENCE_MAX)
+                    ? -1
+                    : self->getFreeMember(no + 1);
+        left = (static_cast<u32>(column - 1) >= AUDIENCE_COLUMNS || static_cast<u32>(no - 1) >= AUDIENCE_MAX)
+                   ? -1
+                   : self->getFreeMember(no - 1);
+        return right != -1 ? right : left;
+    } else {
+        left = (static_cast<u32>(column - 1) >= AUDIENCE_COLUMNS || static_cast<u32>(no - 1) >= AUDIENCE_MAX)
+                   ? -1
+                   : self->getFreeMember(no - 1);
+        right = (static_cast<u32>(column + 1) >= AUDIENCE_COLUMNS || static_cast<u32>(no + 1) >= AUDIENCE_MAX)
+                    ? -1
+                    : self->getFreeMember(no + 1);
+        return left != -1 ? left : right;
+    }
+}
 
 // Defined outside work.cpp: inlined into mainEvent only at the link, its count loop over the left half
 // of the rows steps the row's offset before the counter, as in main.

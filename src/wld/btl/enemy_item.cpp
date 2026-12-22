@@ -11,12 +11,11 @@
 #include "wld/btl/target.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/constants.h"
+#include "wld/btl/work.h"
 #include "wld/fld/data/item_data.h"
 
 namespace wld {
 namespace btl {
-
-unit::BTLUNIT* BattleGetUnitPtr(BattleWork* work, s32 id);
 
 namespace {
 

@@ -653,16 +653,19 @@ __attribute__((used)) static math::Vec3 s_KaitenEdgeSide[25] = {
 // 0x710090c5b0
 HammerSweep g_HammerKaitenSweep;
 
-// The turn from the samples to the world: mirrored for a spin to the right, then by the camera's angle at "mario".
+// The turn from the samples to the world: mirrored for a spin to the right, then by the camera's angle at "mario" (the
+// player found, for the move that follows).
 // FAKE: always_inline: main has both calls inline.
-__attribute__((always_inline)) static inline math::Mtx43 CalcKaitenTurnMtx(const HammerKaitenHitCheck& check) {
+__attribute__((always_inline)) static inline math::Mtx43 CalcKaitenTurnMtx(const HammerKaitenHitCheck& check,
+                                                                              fld::player::Player** outMario) {
     math::Mtx43 scale = check.m_Shape->m_Left != 0 ? math::Mtx43::MakeScale(math::Vec3(1.0f, 1.0f, 1.0f))
                                                    : math::Mtx43::MakeScale(math::Vec3(-1.0f, 1.0f, 1.0f));
-    fld::player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
+    fld::player::Player* mario = fld::player::g_Manager->find("mario");
     f32 yawDeg = mario->m_ModelLoads.m_Model->getCamAngle();
-    f32 yawRad = yawDeg * (-nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
-    return (scale * math::Mtx43::MakeRotation(math::Vec3(0.0f, yawRad, 0.0f))) *
-           math::Mtx43::MakeTranslation(mario->m_Position - check.m_Shape->m_Pos);
+    f32 yawRad = -nn::util::DegreeToRadian(yawDeg);
+    math::Mtx43 rot = math::Mtx43::MakeRotation(math::Vec3(0.0f, yawRad, 0.0f));
+    *outMario = mario;
+    return scale * rot;
 }
 
 // The sweep's frames from `cur` to `end`, one at every whole frame and one at `end`.
@@ -709,9 +712,13 @@ static inline bool CanObjectsMeet(const ShapeObj* a, const ShapeObj* b) {
 
 // Whether `a` stops at `b` (else it passes through).
 // FIXME: main reads ShapeObj + 0xa0 and + 0xa4 (m_HitIndices[2] and [3]) as group masks here.
+// Whether the group mask `mask` (kept as a hit index, see StopsAt) has `group`.
+static inline bool HitsGroup(s32 mask, u32 group) {
+    return (static_cast<u32>(mask) & group) != 0;
+}
+
 static inline bool StopsAt(const ShapeObj& a, const ShapeObj& b) {
-    return (static_cast<u32>(a.m_HitIndices[2]) & b.m_Group) != 0 &&
-           (static_cast<u32>(b.m_HitIndices[3]) & a.m_Group) != 0;
+    return HitsGroup(a.m_HitIndices[2], b.m_Group) && HitsGroup(b.m_HitIndices[3], a.m_Group);
 }
 
 // A shape met at `frame`, returned by value (main stores both words of the entry as integers).
@@ -720,42 +727,6 @@ static inline HammerKaitenShapeHit MakeShapeHit(ShapeObj* other, f32 frame) {
     hit.m_Other = other;
     hit.m_Distance = frame;
     return hit;
-}
-
-// Tests the head's segment `probe` (met at `frame`, from `pos` along `dir`) against `other`: true, with a result, when
-// the spin stops at it; a shape the head passes through goes to `hits`.
-static inline bool HitKaitenShape(const HammerKaitenHitCheck& check, ShapeObj* self, const ShapeObj& probe,
-                                  ShapeObj* other, f32 frame, const math::Vec3& pos, math::Vec3 dir,
-                                  const math::Vec3& fallbackDir, std::vector<HammerKaitenShapeHit>& hits) {
-    if (self == other || !CanObjectsMeet(self, other)) {
-        return false;
-    }
-    collision::object::ObjRoot* theirs = other->m_Owner;
-    if (!collision::hit::HitShapeObj(probe, *other, math::Mtx43::Identity(), theirs->m_Matrix, nullptr)) {
-        return false;
-    }
-    if (!StopsAt(*self, *other)) {
-        hits.push_back(MakeShapeHit(other, frame));
-        return false;
-    }
-    if (!dir.Normalize()) {
-        dir = fallbackDir;
-    }
-    hammerHitResult hitResult = {};
-    hitResult.pos = pos;
-    hitResult.normal = dir;
-    hitResult.from = pos;
-    hitResult.to = dir;
-    hitResult.frame = frame;
-    hitResult.isDamage = true;
-    hitResult.isShake = check.m_Shape->m_Level != 3;
-    hitResult.passes = false;
-    ResultPair pair = {};
-    pair.m_Self = check.m_Self;
-    pair.m_Other = other;
-    pair.m_Result.reset(new util::DynamicTuple::DynamicTupleCore<hammerHitResult>(hitResult));
-    check.m_Results->emplace_back(pair);
-    return true;
 }
 
 // The head's way from the sample `f0` to `f1`, at its own distance and at 3 from the character, against the other
@@ -767,61 +738,98 @@ static inline bool HitKaitenShapes(const HammerKaitenHitCheck& check, const math
     f32 rest0 = f0.m_RestA;
     math::Vec3 p1 = turn.Transform(f1.m_Work[1]);
     f32 restDelta = f1.m_RestA - rest0;
-    math::Vec3 fallbackDir = -turn.TransformNormal(f0.m_Work[0]);
+    math::Vec3 up = turn.TransformNormal(f0.m_Work[0]);
     f32 scales[2] = {1.0f, 3.0f / xzLen};
     std::vector<HammerKaitenShapeHit> hits;
-    bool goes = true;
     for (s32 pass = 0; pass < 2; pass++) {
         f32 scale = scales[pass];
+        math::Vec3 step = (p1 * scale - p0 * scale) / 4.0f;
         math::Vec3 base = p0 * scale;
-        math::Vec3 step = (p1 * scale - base) / 4.0f;
-        // `sub == 4` first: with it as the loop's condition clang tests both ends at once, main one after the other.
         for (s32 sub = 0;; sub++) {
             if (sub == 4) {
                 break;
             }
+            bool goes = true;
+            {
+                const math::Vec3& pos = check.m_Shape->m_Pos;
+                math::Vec3 p0Pos = p0 + pos;
+                math::Vec3 p1Pos = p1 + pos;
+                math::Vec3 segStart = (base + step * static_cast<f32>(sub)) + pos;
+                math::Vec3 segEnd = (base + step * static_cast<f32>(sub + 1)) + pos;
+                segStart.set_y(p0Pos.get_y());
+                segEnd.set_y(p1Pos.get_y());
+                collision::shape::Segment segInit;
+                segInit.start._v = segStart._v;
+                segInit.end._v = segEnd._v;
+                ShapeObj probe(0x20, 0x4455a);
+                probe.SetShape(segInit);
+
+                f32 frame = rest0 + restDelta * static_cast<f32>(sub) * 0.25f;
+                math::Vec3 dir = segStart - segEnd;
+                ShapeObj* self = check.m_Self;
+                const std::vector<ShapeObj*>& others = *check.m_Others;
+                std::vector<ShapeObj*>::const_iterator end = others.end();
+                for (std::vector<ShapeObj*>::const_iterator it = others.begin(); it != end && goes; ++it) {
+                    ShapeObj* other = *it;
+                    if (self == other) {
+                        continue;
+                    }
+                    // FAKE: the two weights give the loop the block frequencies main's spills need (docs/FAKES.md).
+                    if (__builtin_expect_with_probability(!CanObjectsMeet(self, other), 0, 0.67)) {
+                        continue;
+                    }
+                    collision::object::ObjRoot* theirs = other->m_Owner;
+                    bool meets =
+                        collision::hit::HitShapeObj(probe, *other, math::Mtx43::Identity(), theirs->m_Matrix, nullptr);
+                    if (__builtin_expect_with_probability(!meets, 1, 0.66996)) {
+                        continue;
+                    }
+                    if (!StopsAt(*self, *other)) {
+                        hits.push_back(MakeShapeHit(other, frame));
+                        continue;
+                    }
+                    math::Vec3 way = dir;
+                    if (!way.Normalize()) {
+                        way = -up;
+                    }
+                    hammerHitResult hitResult = {};
+                    hitResult.pos = segStart;
+                    hitResult.normal = way;
+                    hitResult.from = segStart;
+                    hitResult.to = way;
+                    hitResult.frame = frame;
+                    hitResult.isDamage = true;
+                    hitResult.isShake = check.m_Shape->m_Level != 3;
+                    hitResult.passes = false;
+                    ResultPair pair = {};
+                    pair.m_Self = check.m_Self;
+                    pair.m_Other = other;
+                    pair.m_Result.reset(new util::DynamicTuple::DynamicTupleCore<hammerHitResult>(hitResult));
+                    check.m_Results->push_back(pair);
+                    goes = false;
+                }
+                // FAKE: hides the flag's value, or clang ends the probe once per outcome (docs/FAKES.md).
+                FAKE_VALUE(goes);
+            }
             if (!goes) {
                 return true;
             }
-            const math::Vec3& pos = check.m_Shape->m_Pos;
-            math::Vec3 p0Pos = p0 + pos;
-            math::Vec3 p1Pos = p1 + pos;
-            math::Vec3 segStart = (base + step * static_cast<f32>(sub)) + pos;
-            math::Vec3 segEnd = (base + step * static_cast<f32>(sub + 1)) + pos;
-            segStart.set_y(p0Pos.get_y());
-            segEnd.set_y(p1Pos.get_y());
-            collision::shape::Segment segInit;
-            segInit.start._v = segStart._v;
-            segInit.end._v = segEnd._v;
-            ShapeObj probe;
-            probe.SetShape(segInit);
-            probe.m_Group = 0x20;
-            probe.m_CollideMask = 0x4455a;
-
-            f32 frame = rest0 + restDelta * static_cast<f32>(sub) * 0.25f;
-            math::Vec3 dir = segStart - segEnd;
-            ShapeObj* self = check.m_Self;
-            const std::vector<ShapeObj*>& others = *check.m_Others;
-            std::vector<ShapeObj*>::const_iterator end = others.end();
-            for (std::vector<ShapeObj*>::const_iterator it = others.begin(); it != end && goes; ++it) {
-                if (HitKaitenShape(check, self, probe, *it, frame, segStart, dir, fallbackDir, hits)) {
-                    goes = false;
-                }
-            }
         }
     }
-    if (!goes || hits.empty()) {
-        return !goes;
+    if (hits.empty()) {
+        return false;
     }
     std::sort(hits.begin(), hits.end(), NearerShapeHit());
-    for (std::vector<HammerKaitenShapeHit>::iterator it = hits.begin(); it != hits.end(); ++it) {
-        ShapeObj* other = it->m_Other;
+    for (const HammerKaitenShapeHit& hit : hits) {
+        ShapeObj* other = hit.m_Other;
         if (other->m_Group == 0x40 || other->m_Group == 0x40000 || other->m_Group == 0x400) {
             continue;
         }
-        ResultPair pair = {};
+        ResultPair pair;
+        pair.m_Other = other;
+        pair.m_Pos.m_Word18 = 0;
         pair.m_Self = check.m_Self;
-        pair.m_Other = it->m_Other;
+        pair.m_Pos.m_Word10 = 0;
         check.m_Results->push_back(pair);
         return true;
     }
@@ -849,15 +857,13 @@ static inline std::vector<math::Mtx43> MakeKaitenPoses() {
         f32 c1 = cosf(rad1);
         math::Vec3 p1(0.0f, 2.0f, 0.0f);
         p1.set_x(c1 * radius - s1 * zeroZ);
-        p1.set_z(c1 * zeroZ + s1 * radius);
+        p1.set_z(s1 * radius + c1 * zeroZ);
 
         math::Vec3 dir = p1 - p0;
         dir.Normalize();
 
         math::Quat q = math::Quat::SetRotationArc(axis, dir);
-        math::Mtx43 m;
-        m._m.val[3] = nn::util::neon::VectorZero();
-        m.SetRotate(q);
+        math::Mtx43 m = math::Mtx43::MakeRotation(q);
 
         math::Mtx43 rot;
         math::SetRotateAxisAngle(rot, axis, -90.0f);
@@ -873,8 +879,12 @@ static inline bool HitKaitenIgnoreBlock(HammerKaitenHitCheck& check) {
     if (!fld::col::FindHitShape("BB_IgnoreBlockLv", check.m_Shape->m_Pos, 0.0f).empty()) {
         return false;
     }
-    math::Mtx43 turn = CalcKaitenTurnMtx(check);
+    fld::player::Player* mario;
+    math::Mtx43 turn = CalcKaitenTurnMtx(check, &mario);
     std::vector<HammerSweepFrame> samples;
+    math::Vec3 offset = mario->m_Position;
+    offset -= check.m_Shape->m_Pos;
+    turn *= math::Mtx43::MakeTranslation(offset);
     SampleKaitenFrames(samples, 0.0f, 8.0f);
     for (s64 s = 0; s < static_cast<s32>(samples.size()) - 1; s++) {
         if (check.sweepStep(turn, samples[s], samples[s + 1], true, true)) {
@@ -886,9 +896,12 @@ static inline bool HitKaitenIgnoreBlock(HammerKaitenHitCheck& check) {
 
 // Sweeps the head from the frame `from` to `to` against the scene and the other shapes until something stops it.
 static inline void SweepKaiten(HammerKaitenHitCheck& check, f32 from, f32 to, bool ignoresBlock) {
-    math::Mtx43 turn = CalcKaitenTurnMtx(check);
-
+    fld::player::Player* mario;
+    math::Mtx43 turn = CalcKaitenTurnMtx(check, &mario);
     std::vector<HammerSweepFrame> samples;
+    math::Vec3 offset = mario->m_Position;
+    offset -= check.m_Shape->m_Pos;
+    turn *= math::Mtx43::MakeTranslation(offset);
     SampleKaitenFrames(samples, from, to);
     if (static_cast<s32>(samples.size()) < 2) {
         return;
@@ -925,11 +938,7 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
         return;
     }
 
-    HammerKaitenHitCheck check;
-    check.m_Shape = &shape;
-    check.m_Self = self;
-    check.m_Others = &others;
-    check.m_Results = &results;
+    HammerKaitenHitCheck check = {&shape, self, &others, &results, nullptr};
 
     if (g_HammerKaitenSweep.m_Frames.empty()) {
         g_HammerKaitenSweep.init(MakeKaitenPoses());
@@ -938,11 +947,11 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
     {
         u32 maxFaces = collision::dbg::g_DebugFlag.m_HammerFaceMax * 2;
         std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
-        FaceHitList* faces =
+        std::unique_ptr<FaceHitList, FaceHitListDeleter> faces =
             tree->collectFaces(g_HammerKaitenSweep.m_Center + check.m_Shape->m_Pos, g_HammerKaitenSweep.m_Extent,
-                               0x0011b6f080118b1bULL, maxFaces)
-                .release();
-        check.m_Faces.reset(faces);
+                               0x0011b6f080118b1bULL, maxFaces);
+        check.m_Faces.reset(faces.get());
+        faces.release();
     }
 
     if (shape.m_ChecksIgnoreBlock) {
@@ -999,16 +1008,11 @@ static inline void EntryKaitenMeshHit(const HammerKaitenHitCheck& check, ShapeOb
                                       const math::Vec3& pos, const math::Vec3& normal, const char* node, u64 attribute,
                                       u32 word28) {
     HammerHit hit;
+    hit.m_Result = {pos, normal};
     hit.m_Mesh.face = 0;
     hit.m_Mesh.flags = 0;
     hit.m_Mesh.attribute = 0;
     hit.m_Other = nullptr;
-    hit.m_Result.frame = 0.0f;
-    hit.m_Result.pad_44 = 0;
-    hit.m_Result.isShake = false;
-    hit.m_Result.passes = false;
-    hit.m_Result.pos = pos;
-    hit.m_Result.normal = normal;
     hit.m_Result.from = pos;
     hit.m_Result.to = normal;
     hit.m_Result.frame = frame;
@@ -1032,7 +1036,8 @@ static inline void EntryKaitenMeshHit(const HammerKaitenHitCheck& check, ShapeOb
     check.m_Results->push_back(pair);
 }
 
-// A CollisionSegment whose end is worked out after its start is stored (its constructor takes both at once).
+// FAKE: (docs/FAKES.md) a CollisionSegment whose end is worked out after its start is stored (its constructor takes
+// both at once).
 struct HeadLine {
     math::Vec3 start;
     math::Vec3 end;
@@ -1047,15 +1052,6 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
     math::Vec3 fromHead = turn.Transform(from.m_Work[1]);
     f32 len = fromHead.Length();
     s32 steps = static_cast<s32>(len * 2.0f);
-    if (steps < 1) {
-        return false;
-    }
-
-    f32 toRest = to.m_RestA;
-    f32 fromRest = from.m_RestA;
-    f32 fSteps = static_cast<f32>(steps);
-    math::Vec3 toHead = turn.Transform(to.m_Work[1]);
-
     // Each test takes its own reference to the map's octree.
     auto checkSegment = [&](const CollisionSegment& segment, CollisionResult* result) {
         std::shared_ptr<collision::hit::CheckCTree> tree = collision::hit::GetMapTree();
@@ -1063,7 +1059,10 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
                                        excludeMask);
     };
 
-    // The nearest hit: what it met (its name), the face and where.
+    f32 toRest = to.m_RestA;
+    f32 fromRest = from.m_RestA;
+    math::Vec3 toHead = turn.Transform(to.m_Work[1]);
+    f32 fSteps = static_cast<f32>(steps);
     f32 nearest = -1.0f;
     f32 bestRatio = 0.0f;
     const void* bestObject = nullptr;
@@ -1072,13 +1071,16 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
     u32 bestWord28;
     math::Vec3 bestPos(0.0f, 0.0f, 0.0f);
     math::Vec3 bestNormal(0.0f, 0.0f, 0.0f);
-    math::Vec3 bestFrom = m_Shape->m_Pos + fromHead;
     math::Vec3 bestTo = m_Shape->m_Pos + toHead;
+    math::Vec3 bestFrom = m_Shape->m_Pos + fromHead;
+    if (steps < 1) {
+        return false;
+    }
 
     // Segments from the head's path through the character's height, three heights each.
     for (s32 k = 0; k < 3; k++) {
         f32 yOffset = static_cast<f32>(k - 1) * 0.6f;
-        for (s32 t = 1; t <= steps; t++) {
+        for (size_t t = 1; t <= steps; t++) {
             f32 frac = static_cast<f32>(t) / fSteps;
             if (frac <= 0.5f && k != 1) {
                 continue;
@@ -1116,7 +1118,10 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
     // from the character, and the segment across the head there at the height of the hit.
     f32 adjust = 0.01f;
     bool done = false;
-    for (s32 i = 0; i < 16 && !done; i++) {
+    for (s32 i = 0; !done; i++) {
+        if (i == 16) {
+            break;
+        }
         CollisionResult result;
         math::Vec3 start = m_Shape->m_Pos;
         start.set_y(bestPos.get_y());
@@ -1156,9 +1161,8 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
             b = target;
         }
 
-        f32 shareA = (a - m_Shape->m_Pos).XZ_Length() / headPoint.XZ_Length();
         f32 shareB = (b - m_Shape->m_Pos).XZ_Length() / headPoint.XZ_Length();
-        f32 share = 0.5f * (shareA + shareB);
+        f32 share = 0.5f * ((a - m_Shape->m_Pos).XZ_Length() / headPoint.XZ_Length() + shareB);
         HeadLine narrowLine = {fromHead * share + m_Shape->m_Pos, toHead * share + m_Shape->m_Pos};
         CollisionSegment& narrowSeg = reinterpret_cast<CollisionSegment&>(narrowLine);
         narrowSeg.m_Start.set_y(a.get_y());
@@ -1166,31 +1170,27 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
         CollisionResult narrow;
         checkSegment(narrowSeg, &narrow);
         // Done when the step met nothing or nothing nearer.
-        f32 ratio;
-        math::Vec3 way;
-        do {
-            if (narrow.m_Object == nullptr) {
-                adjust = i == 0 ? 0.2f : 0.05f;
-                done = true;
-                break;
-            }
-            way._v = (narrowSeg.m_End - narrowSeg.m_Start)._v;
-            ratio = (narrow.m_Hit.m_Pos - narrowSeg.m_Start).Length() / way.Length();
-            if (!(bestRatio > ratio)) {
-                done = true;
-                break;
-            }
-            bestRatio = ratio;
-            bestObject = narrow.m_Object;
-            bestShape = narrow.m_Shape;
-            bestAttribute = narrow.m_Hit.m_Attribute;
-            bestWord28 = narrow.m_Hit.m_Word28;
-            bestPos = narrow.m_Hit.m_Pos;
-            bestNormal = narrow.m_Hit.m_Normal;
-            bestFrom = narrowSeg.m_Start;
-            bestTo = narrowSeg.m_End;
-            done = false;
-        } while (false);
+        // FAKE: branch weight (docs/FAKES.md): main falls through to the end of the search.
+        if (__builtin_expect_with_probability(narrow.m_Object == nullptr, 1, 0.57)) {
+            adjust = i == 0 ? 0.2f : 0.05f;
+            done = true;
+            continue;
+        }
+        math::Vec3 way = narrowSeg.m_End - narrowSeg.m_Start;
+        f32 ratio = (narrow.m_Hit.m_Pos - narrowSeg.m_Start).Length() / way.Length();
+        if (!(bestRatio > ratio)) {
+            done = true;
+            continue;
+        }
+        bestRatio = ratio;
+        bestObject = narrow.m_Object;
+        bestShape = narrow.m_Shape;
+        bestAttribute = narrow.m_Hit.m_Attribute;
+        bestWord28 = narrow.m_Hit.m_Word28;
+        bestPos = narrow.m_Hit.m_Pos;
+        bestNormal = narrow.m_Hit.m_Normal;
+        bestFrom = narrowSeg.m_Start;
+        bestTo = narrowSeg.m_End;
     }
 
     if (sceneOnly) {

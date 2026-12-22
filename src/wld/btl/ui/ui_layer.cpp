@@ -72,6 +72,9 @@
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
+// Instantiated in src/wld/fld/mobj/mobj.cpp, as in main.
+extern template class gfx::Handle<wld::base::Model>;
+
 namespace wld {
 namespace btl {
 namespace ui {

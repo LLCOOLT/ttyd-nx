@@ -154,7 +154,7 @@ __attribute__((always_inline)) inline float CosEst(float radian) {
     float y = detail::CosCoefficients[0];
     y = detail::CosCoefficients[1] - y * x2;
     y = x2 * y - detail::CosCoefficients[2];
-    y = detail::CosCoefficients[3] + x2 * y;
+    y = x2 * y + detail::CosCoefficients[3];
     y = x2 * y - detail::CosCoefficients[4];
     y = x2 * y + 1.0f;
     return sign * y;

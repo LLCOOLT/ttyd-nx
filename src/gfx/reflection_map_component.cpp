@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <new>
 #include <string>
 
 #include "gfx/camera.h"
@@ -23,10 +24,9 @@ inline const ResUserData* ResBone::FindUserDataInline(const char* name) const {
         return nullptr;
     }
     int index = m_pUserDataDic->FindIndex(name);
-    if (index < 0) {
-        return nullptr;
-    }
-    return &m_pUserDataArray[index];
+    // FAKE: a relaxed atomic load (a plain ldr), as LoadMember in gfx/models/default_obj.cpp: the compiler
+    // knows that `this` is dereferenceable and would load the array before the index test.
+    return index == -1 ? nullptr : &__atomic_load_n(&m_pUserDataArray, __ATOMIC_RELAXED)[index];
 }
 
 }  // namespace g3d
@@ -60,7 +60,10 @@ void ReflectionMapComponent::calc() {
 // The value after "key=" in `entry`, split as the bone's "ReflectionMap" user data values are.
 static inline void SplitValue(const std::string& entry, std::string& key, std::string& value) {
     std::string* part = &key;
-    for (char c : entry) {
+    size_t length = entry.size();
+    const char* text = entry.data();
+    for (size_t i = 0; i < length; i++) {
+        char c = text[i];
         if (c == '=') {
             part = &value;
         } else {
@@ -69,9 +72,6 @@ static inline void SplitValue(const std::string& entry, std::string& key, std::s
     }
 }
 
-// TODO: 4296 against 4316 bytes. main's inlined ResDic::FindIndex compares the key with its length folded
-// into the branch (ccmp chain) and tests the index as a 64-bit pointer difference; ours builds the
-// -1 with csinv. The Shape is zeroed in other store pairs.
 // 0x7100a7e10c
 void ReflectionMapComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     if (m_Model == nullptr) {
@@ -81,113 +81,112 @@ void ReflectionMapComponent::addShape(models::DefaultObj* model, s32 shapeIndex)
     const nn::g3d::ShapeObj* shapeObj = g3d->GetShape(shapeIndex);
     const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(m_Model->getResFile());
     const nn::g3d::ResSkeleton* skeleton = resModel->GetSkeleton();
-    const nn::g3d::ResShape* resShape = shapeObj->GetResource();
     // The reflection map's values are the user data of the shape's bone.
-    const nn::g3d::ResBone* bone = skeleton->GetBone(resShape->GetBoneIndex());
+    s32 boneIndex = shapeObj->GetResource()->GetBoneIndex();
+    const nn::g3d::ResBone* bone = skeleton->GetBone(boneIndex);
     const nn::g3d::ResUserData* data = bone->FindUserDataInline("ReflectionMap");
 
     Shape shape;
     shape.m_ShapeIndex = shapeIndex;
-    shape.m_Type = TYPE_CUBE;
     shape.m_Targets = TARGET_BASE | TARGET_COATING;
-    shape.m_Options = 0;
-    shape.m_Face = 0;
-    shape.m_Range = 0;
-    shape.m_CaptureBone = -1;
-    shape.m_ParentBone = 0;
-    shape.m_SamplerIndex = -1;
+    // FAKE: the names and the flag are already empty and false here. Clearing them again after the two stores
+    // above replaces the constructor's clear, and its place there decides main's registers.
+    for (std::string& name : shape.m_TextureNames) {
+        new (&name) std::string();
+    }
     shape.m_IsCulled = false;
 
-    if (data != nullptr && data->GetCount() > 0) {
-        bool targetSet = false;
-        for (s32 i = 0; i < data->GetCount(); i++) {
-            std::string key;
-            std::string value;
-            SplitValue(std::string(data->GetString()[i]->chars), key, value);
-            if (key == "Type") {
-                if (value == "Cube") {
-                    shape.m_Type = TYPE_CUBE;
-                } else if (value == "Plane") {
-                    shape.m_Type = TYPE_PLANE;
-                }
-            } else if (key == "Target") {
-                // The first Target replaces the defaults; later ones add to them.
-                if (!targetSet) {
-                    shape.m_Targets = 0;
-                }
-                if (value == "Base") {
-                    shape.m_Targets |= TARGET_BASE;
-                } else if (value == "Coating") {
-                    shape.m_Targets |= TARGET_COATING;
-                } else if (value == "ReflectionFace") {
-                    shape.m_Targets |= TARGET_REFLECTION_FACE;
-                } else if (value == "SSR_Stop") {
-                    shape.m_Targets |= TARGET_SSR_STOP;
-                } else if (value == "SSR_End") {
-                    shape.m_Targets |= TARGET_SSR_END;
-                } else if (value == "SSR_Image") {
-                    shape.m_Targets |= TARGET_SSR_IMAGE;
-                } else if (value == "SSR_AddImage") {
-                    shape.m_Targets |= TARGET_SSR_IMAGE;
-                    shape.m_Options |= OPTION_SSR_ADD_IMAGE;
-                }
-                targetSet = true;
-            } else if (key == "BakeShadow") {
-                if (value == "True") {
-                    shape.m_Options |= OPTION_BAKE_SHADOW;
-                }
-            } else if (key == "DynamicShadow") {
-                if (value == "True") {
-                    shape.m_Options |= OPTION_DYNAMIC_SHADOW;
-                }
-            } else if (key == "Specular") {
-                shape.m_TextureNames[0] = value;
-            } else if (key == "Diffuse") {
-                shape.m_TextureNames[1] = value;
-            } else if (key == "Metal") {
-                shape.m_TextureNames[2] = value;
-            } else if (key == "Culling") {
-                if (value == "ViewCulling") {
-                    shape.m_Options |= OPTION_VIEW_CULLING;
-                }
-            } else if (key == "Face") {
-                if (value == "Back") {
-                    shape.m_Face = 1;
-                } else if (value == "Both") {
-                    shape.m_Face = 2;
-                }
-            } else if (key == "Range") {
-                if (value == "Short") {
-                    shape.m_Range = 1;
-                } else if (value == "NoFade") {
-                    shape.m_Range = 2;
-                }
+    bool targetSet = false;
+    // No test for a bone without the data: main reads the count through the null pointer too.
+    for (s32 i = 0; i < data->GetCount(); i++) {
+        std::string entry(data->GetString()[i]->chars);
+        std::string key;
+        std::string value;
+        SplitValue(entry, key, value);
+        if (key == "Type") {
+            if (value == "Cube") {
+                shape.m_Type = TYPE_CUBE;
+            } else if (value == "Plane") {
+                shape.m_Type = TYPE_PLANE;
+            }
+        } else if (key == "Target") {
+            // The first Target replaces the defaults; later ones add to them.
+            if (!targetSet) {
+                shape.m_Targets = 0;
+            }
+            if (value == "Base") {
+                shape.m_Targets |= TARGET_BASE;
+            } else if (value == "Coating") {
+                shape.m_Targets |= TARGET_COATING;
+            } else if (value == "ReflectionFace") {
+                shape.m_Targets |= TARGET_REFLECTION_FACE;
+            } else if (value == "SSR_Stop") {
+                shape.m_Targets |= TARGET_SSR_STOP;
+            } else if (value == "SSR_End") {
+                shape.m_Targets |= TARGET_SSR_END;
+            } else if (value == "SSR_Image") {
+                shape.m_Targets |= TARGET_SSR_IMAGE;
+            } else if (value == "SSR_AddImage") {
+                shape.m_Targets |= TARGET_SSR_IMAGE;
+                shape.m_Options |= OPTION_SSR_ADD_IMAGE;
+            }
+            targetSet = true;
+        } else if (key == "BakeShadow") {
+            if (value == "True") {
+                shape.m_Options |= OPTION_BAKE_SHADOW;
+            }
+        } else if (key == "DynamicShadow") {
+            if (value == "True") {
+                shape.m_Options |= OPTION_DYNAMIC_SHADOW;
+            }
+        } else if (key == "Specular") {
+            shape.m_TextureNames[0] = value;
+        } else if (key == "Diffuse") {
+            shape.m_TextureNames[1] = value;
+        } else if (key == "Metal") {
+            shape.m_TextureNames[2] = value;
+        } else if (key == "Culling") {
+            if (value == "ViewCulling") {
+                shape.m_Options |= OPTION_VIEW_CULLING;
+            }
+        } else if (key == "Face") {
+            if (value == "Back") {
+                shape.m_Face = 1;
+            } else if (value == "Both") {
+                shape.m_Face = 2;
+            }
+        } else if (key == "Range") {
+            if (value == "Short") {
+                shape.m_Range = 1;
+            } else if (value == "NoFade") {
+                shape.m_Range = 2;
             }
         }
+    }
 
-        if (shape.m_Type == TYPE_PLANE) {
-            // The plane map is drawn into the material's "_a0" sampler.
-            shape.m_SamplerIndex = -1;
-            const nn::g3d::ResMaterial* res = g3d->GetMaterial(resShape->GetMaterialIndex())->GetResource();
-            for (s32 j = 0; j < res->GetSamplerCount(); j++) {
-                if (std::strcmp(res->GetSamplerName(j), "_a0") == 0) {
-                    shape.m_SamplerIndex = j;
-                }
+    if (shape.m_Type == TYPE_PLANE) {
+        // The plane map is drawn into the material's "_a0" sampler.
+        shape.m_SamplerIndex = -1;
+        const nn::g3d::MaterialObj* material = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())
+                                                   ->GetMaterial(shapeObj->GetResource()->GetMaterialIndex());
+        for (s32 j = 0; j < material->GetResource()->GetSamplerCount(); j++) {
+            if (std::strcmp(material->GetResource()->GetSamplerName(j), "_a0") == 0) {
+                shape.m_SamplerIndex = j;
             }
         }
     }
 
     if (shape.m_Type == TYPE_CUBE) {
         // The cube map is captured at the sibling bone whose name has "CapturePoint" in it.
-        s16 parent = skeleton->GetBone(resShape->GetBoneIndex())->GetParentIndex();
+        s32 parent = bone->GetParentIndex();
         shape.m_ParentBone = parent;
-        for (s32 j = 0; j < skeleton->GetBoneCount(); j++) {
-            const nn::g3d::ResBone* bone = skeleton->GetBone(j);
-            if (bone == skeleton->GetBone(resShape->GetBoneIndex()) ||
-                static_cast<s16>(bone->GetParentIndex()) != parent) {
+        s32 boneCount = skeleton->GetBoneCount();
+        for (s32 j = 0; j < boneCount; j++) {
+            const nn::g3d::ResBone* sibling = skeleton->GetBone(j);
+            if (sibling == bone || sibling->GetParentIndex() != parent) {
                 continue;
             }
-            std::string name(bone->GetName());
+            std::string name(sibling->GetName());
             if (name.find("CapturePoint") != std::string::npos) {
                 shape.m_CaptureBone = j;
                 break;
@@ -195,7 +194,7 @@ void ReflectionMapComponent::addShape(models::DefaultObj* model, s32 shapeIndex)
         }
     }
 
-    m_Shapes.push_back(shape);
+    m_Shapes.emplace_back(shape);
 }
 
 // The correction of the octant approximation per half degree (the table at 0x7100d18094).

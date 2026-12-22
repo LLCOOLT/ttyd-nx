@@ -102,9 +102,10 @@ static res::ResHandle s_BlendMMDataRes;  // 0x7102573b08
 // The stage's script module (0x7102573b28).
 __attribute__((visibility("hidden"))) res::ResHandle g_StageScript;
 
+// The audience's script module (0x7102573b48).
+__attribute__((visibility("hidden"))) res::ResHandle g_AudienceScript;
+
 namespace data {
-// FIXME: one handle in main (0x7102573b48), also declared static in work.cpp and seq_phase.cpp.
-static res::ResHandle s_AudienceScript;
 __attribute__((visibility("hidden"))) res::ResHandle g_AutoScript;  // 0x7102573b68
 
 void StopAutoScript() {
@@ -538,7 +539,7 @@ void LoadData() {
         res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/btl_unit_subset.bin", false, true);
         res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/npc/btl_unit_npc_system.bin", false, true);
         g_StageScript = res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_stage.bin", false, true);
-        s_AudienceScript =
+        g_AudienceScript =
             res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/audience/btl_audience.bin", false, true);
         g_AutoScript = res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_auto.bin", false, true);
         g_BreakSlotScript =
@@ -559,7 +560,7 @@ void LoadData() {
         res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/unit/npc/btl_unit_npc_system.bin", false, true);
         g_StageScript =
             res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/btl_stage.bin", false, true);
-        s_AudienceScript =
+        g_AudienceScript =
             res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/audience/btl_audience.bin", false, true);
         g_AutoScript = res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/btl_auto.bin", false, true);
         g_BreakSlotScript =
@@ -1358,6 +1359,8 @@ void ClearWeaponFields(WEAPON* weapon) {
     words[28] = 0;
     words[29] = 0;
     words[31] = 0;
+    weapon->m_StageEffectRates[0] = 0;
+    weapon->m_StageEffectRates[7] = 0;
     words[42] = 0;
     words[43] = 0;
     words[44] = 0;

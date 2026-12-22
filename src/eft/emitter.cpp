@@ -1060,6 +1060,64 @@ void OnParticleCalcPointLight(nn::vfx::ParticleCalcArg& arg) {
     light.m_PointLight.setVisible(IsEmitterLightShown(emitter));
 }
 
+// The SDK's MatrixSetRotateXyz as wld/chr/footprints.cpp has it.
+inline float32x4x4_t ParticleRotateXyz(float32x4_t radian) {
+    using namespace ::nn::util::detail;
+    float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
+    uint32x4_t isNonNeg = vcgeq_f32(turnsFloat, vdupq_n_f32(0.0f));
+    float32x4_t rounding = vbslq_f32(isNonNeg, vdupq_n_f32(0.5f), vdupq_n_f32(-0.5f));
+    int32x4_t turns = vcvtq_s32_f32(vaddq_f32(turnsFloat, rounding));
+    float32x4_t x = vfmsq_f32(radian, vcvtq_f32_s32(turns), vdupq_n_f32(Float2Pi));
+    uint32x4_t gtPi2 = vcgtq_f32(x, vdupq_n_f32(FloatPiDivided2));
+    x = vbslq_f32(gtPi2, vsubq_f32(vdupq_n_f32(FloatPi), x), x);
+    uint32x4_t ltNegPi2 = vcgtq_f32(vdupq_n_f32(-FloatPiDivided2), x);
+    x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-FloatPi), x), x);
+    uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
+    float32x4_t x2 = vmulq_f32(x, x);
+    float32x4_t s = vdupq_n_f32(-SinCoefficients[0]);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[1]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[2]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[3]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[4]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(1.0f), s, x2);
+    s = vmulq_f32(x, s);
+    float32x4_t c = vdupq_n_f32(-CosCoefficients[0]);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[1]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[2]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[3]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[4]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(1.0f), c, x2);
+    c = vbslq_f32(notReflected, c, vnegq_f32(c));
+    float32x4x4_t m;
+    float32x2_t cy = vdup_n_f32(vgetq_lane_f32(c, 1));
+    float32x2_t cy_cy = vset_lane_f32(vgetq_lane_f32(c, 1), cy, 1);
+    float32x2_t c_hi = vget_high_f32(c);
+    float32x2_t czsz = vget_low_f32(vzip2q_f32(c, s));
+    float32x2_t s_hi = vget_high_f32(s);
+    float32x2_t row0_lo = vmul_f32(czsz, cy_cy);
+    float32x2_t sy = vdup_n_f32(vgetq_lane_f32(s, 1));
+    float32x2_t sy_0 = vset_lane_f32(0.0f, sy, 1);
+    float32x2_t row0_hi = vmul_f32(sy_0, float32x2_t{-1.0f, 0.0f});
+    m.val[0] = vcombine_f32(row0_lo, row0_hi);
+    float32x2_t sy_sy = vset_lane_f32(vgetq_lane_f32(s, 1), sy, 1);
+    float32x2_t q_lo = vmul_f32(sy_sy, czsz);
+    float32x2_t cy_0 = vset_lane_f32(0.0f, cy, 1);
+    float32x2_t q_hi = vmul_f32(cy_0, float32x2_t{1.0f, 0.0f});
+    float32x4_t q = vcombine_f32(q_lo, q_hi);
+    float32x2_t szcz2 = vzip1_f32(s_hi, c_hi);
+    float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
+    float32x4_t q_sx = vmulq_laneq_f32(q, s, 0);
+    float32x4_t szcz_cx = vmulq_laneq_f32(szcz, c, 0);
+    float32x4_t szcz_cx_n = vmulq_f32(szcz_cx, float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f});
+    m.val[1] = vaddq_f32(szcz_cx_n, q_sx);
+    float32x4_t szcz_sx = vmulq_laneq_f32(szcz, s, 0);
+    float32x4_t szcz_sx_n = vmulq_f32(szcz_sx, float32x4_t{1.0f, -1.0f, 0.0f, 0.0f});
+    float32x4_t q_cx = vmulq_laneq_f32(q, c, 0);
+    m.val[2] = vaddq_f32(szcz_sx_n, q_cx);
+    m.val[3] = vdupq_n_f32(0.0f);
+    return m;
+}
+
 // 0x710092a860
 // The same for a spot light, pointed by SetSpotLightTarget.
 void OnParticleCalcSpotLight(nn::vfx::ParticleCalcArg& arg) {
@@ -1071,68 +1129,60 @@ void OnParticleCalcSpotLight(nn::vfx::ParticleCalcArg& arg) {
     if (param == nullptr) {
         return;
     }
+    float32x4_t vec;  // one temporary for an argument of each of the three calls, as main's frame has it
     u64 id = reinterpret_cast<u64>(arg.pUserData);
-    for (const EmitterLight& entry : emitter->m_Lights) {
-        if (entry.m_Id != id) {
-            continue;
-        }
-        EmitterLight light = entry;
-        if (!light.m_SpotLight.isValid()) {
-            return;
-        }
-        light.m_SpotLight.setPosition(CalcParticleWorldPosition(arg.pEmitter, arg.particleIndex));
-        float32x4_t rotAngles;
-        {
-            float32x4_t v1f0 = arg.pEmitter->m_pParticleVec1f0[arg.particleIndex];
-            float32x4_t v1e8 = arg.pEmitter->m_pParticleVec1e8[arg.particleIndex];
-            nn::vfx::CalcParticleRotate(arg.pEmitter->m_Unk098, &rotAngles, arg.pEmitter->m_pEmitterRes,
-                                        &v1f0, &v1e8, arg.m_018);
-        }
-        float32x4_t s, c;
-        nn::util::neon::VectorSinCosEst(&s, &c, rotAngles);
-        f32 sx = vgetq_lane_f32(s, 0);
-        f32 sy = vgetq_lane_f32(s, 1);
-        f32 sz = vgetq_lane_f32(s, 2);
-        f32 cx = vgetq_lane_f32(c, 0);
-        f32 cy = vgetq_lane_f32(c, 1);
-        f32 cz = vgetq_lane_f32(c, 2);
-        float32x4_t axes[4];
-        axes[0] = nn::util::neon::VectorSet(cy * cz, cy * sz, -sy);
-        axes[1] = nn::util::neon::VectorSet(sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy);
-        axes[2] = nn::util::neon::VectorSet(cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy);
-        SetSpotLightTarget(&light.m_SpotLight, axes, param->m_TargetRotation.x, param->m_TargetRotation.y,
-                           param->m_TargetRotation.z);
-        if (param->m_Flags & EmitterLightParam::FLAG_SCALE_RADII) {
-            float32x4_t scaleVec;
-            float32x4_t v1f0 = arg.pEmitter->m_pParticleVec1f0[arg.particleIndex];
-            float32x4_t v1e8 = arg.pEmitter->m_pParticleVec1e8[arg.particleIndex];
-            nn::vfx::CalcParticleScale(arg.pEmitter->m_Unk098, &scaleVec, arg.pEmitter->m_pEmitterRes,
-                                       &v1e8, &v1f0, arg.m_01c, arg.m_018);
-            scaleVec = vmulq_f32(scaleVec, arg.pEmitter->m_pEmitterSet->m_Scale);
-            light.m_SpotLight.setConeAngles(std::max(param->m_InnerCone * scaleVec[0], 1.0f),
-                                            std::max(param->m_OuterCone * scaleVec[0], 1.0f));
-            light.m_SpotLight.setRadius(std::max(scaleVec[2] * param->m_OuterRadius, 1.0f),
-                                        std::max(scaleVec[2] * param->m_InnerRadius, 1.0f));
-        }
-        float32x4_t colorVec;
-        float32x4_t v1f0 = arg.pEmitter->m_pParticleVec1f0[arg.particleIndex];
-        nn::util::Vector3fType c624 = LoadVector3(arg.pEmitter->m_Unk624);
-        nn::vfx::CalcParticleColor(arg.pEmitter->m_Unk098, &colorVec, arg.pEmitter->m_pEmitterRes,
-                                   &v1f0, arg.pEmitter->m_Unk420, &c624._v,
-                                   arg.pEmitter->m_Unk654, arg.m_01c, arg.m_018);
-        if (param->m_Flags & EmitterLightParam::FLAG_PARTICLE_COLOR) {
-            nn::util::Vector3fType color;
-            color._v = nn::util::neon::VectorSetLanes(param->m_Color.x * colorVec[0],
-                                                      param->m_Color.y * colorVec[1],
-                                                      param->m_Color.z * colorVec[2]);
-            light.m_SpotLight.setColor(color);
-        }
-        if (param->m_Flags & EmitterLightParam::FLAG_FOLLOW_BRIGHTNESS) {
-            light.m_SpotLight.setAnimIntensity(colorVec[3]);
-        }
-        light.m_SpotLight.setVisible(IsEmitterLightShown(emitter));
+    EmitterLight light = FindLight(emitter, id);
+    if (!light.m_SpotLight.isValid()) {
         return;
     }
+    light.m_SpotLight.setPosition(CalcParticleWorldPosition(arg.pEmitter, arg.particleIndex));
+    float32x4_t rotAngles;
+    {
+        float32x4_t v1f8 = arg.pEmitter->m_pParticleVec1f8[arg.particleIndex];
+        vec = arg.pEmitter->m_pParticleVec1f0[arg.particleIndex];
+        nn::vfx::CalcParticleRotate(arg.pEmitter->m_Unk098, &rotAngles, arg.pEmitter->m_pEmitterRes,
+                                    &v1f8, &vec, arg.m_018);
+    }
+    {
+        float32x4x4_t axes = ParticleRotateXyz(rotAngles);
+        // FAKE: a barrier keeps the three angles' loads after the stores of the axes, as in main.
+        FAKE_CLOBBER();
+        SetSpotLightTarget(&light.m_SpotLight, axes.val, param->m_TargetRotation.x,
+                           param->m_TargetRotation.y, param->m_TargetRotation.z);
+    }
+    if (param->m_Flags & EmitterLightParam::FLAG_SCALE_RADII) {
+        float32x4_t v1f0 = arg.pEmitter->m_pParticleVec1f0[arg.particleIndex];
+        float32x4_t scaleVec;
+        vec = arg.pEmitter->m_pParticleVec1e8[arg.particleIndex];
+        nn::vfx::CalcParticleScale(arg.pEmitter->m_Unk098, &scaleVec, arg.pEmitter->m_pEmitterRes,
+                                   &vec, &v1f0, arg.m_01c, arg.m_018);
+        float32x4_t scale = vmulq_f32(scaleVec, arg.pEmitter->m_pEmitterSet->m_Scale);
+        scaleVec = scale;
+        f32 scaleZ = scale[2];
+        light.m_SpotLight.setConeAngles(std::max(param->m_InnerCone * scale[0], 1.0f),
+                                        std::max(param->m_OuterCone * scale[0], 1.0f));
+        f32 inner = std::max(scaleZ * param->m_InnerRadius, 1.0f);
+        light.m_SpotLight.setRadius(std::max(scaleZ * param->m_OuterRadius, 1.0f), inner);
+    }
+    float32x4_t v1f0 = arg.pEmitter->m_pParticleVec1f0[arg.particleIndex];
+    float32x4_t colorVec;
+    // FAKE: m_Unk624.z by its offset in the emitter, so its load does not go through m_Unk624's address.
+    u32 c624z = *reinterpret_cast<const u32*>(reinterpret_cast<const u8*>(arg.pEmitter) + 0x62c);
+    vec = vcombine_f32(vld1_f32(&arg.pEmitter->m_Unk624.x), vcreate_f32(c624z));
+    nn::vfx::CalcParticleColor(arg.pEmitter->m_Unk098, &colorVec, arg.pEmitter->m_pEmitterRes,
+                               &v1f0, arg.pEmitter->m_Unk420, &vec,
+                               arg.pEmitter->m_Unk654, arg.m_01c, arg.m_018);
+    if (param->m_Flags & EmitterLightParam::FLAG_PARTICLE_COLOR) {
+        nn::util::Vector3fType color;
+        color._v = nn::util::neon::VectorSetLanes(param->m_Color.x * colorVec[0],
+                                                  param->m_Color.y * colorVec[1],
+                                                  param->m_Color.z * colorVec[2]);
+        light.m_SpotLight.setColor(color);
+    }
+    if (param->m_Flags & EmitterLightParam::FLAG_FOLLOW_BRIGHTNESS) {
+        light.m_SpotLight.setAnimIntensity(colorVec[3]);
+    }
+    light.m_SpotLight.setVisible(IsEmitterLightShown(emitter));
 }
 
 // 0x710092bed0

@@ -402,6 +402,46 @@ static s32 OpenWindow(const ui::hud::CounterDesc* desc) {
     return index;
 }
 
+// Layer::show() and Layer::hide(), written out for name_disp_all.
+// FAKE (docs/FAKES.md): FAKE_NEW_BLOCK keeps the end of the loop and the scissor tests in two blocks until the
+// registers are given out; without it the reload of the price has no better place than a block later.
+static inline void ShowLayer(ui::Layer* layer) {
+    for (const std::unique_ptr<ui::BindModel>& part : layer->m_Parts) {
+        part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
+    }
+    FAKE_NEW_BLOCK();
+    if (layer->m_ScissorTop != nullptr) {
+        layer->m_ScissorTop->m_Flags &= ~ui::Layer::OBJECT_DIRTY;
+    }
+    if (layer->m_ScissorBottom != nullptr) {
+        layer->m_ScissorBottom->m_Flags &= ~ui::Layer::OBJECT_DIRTY;
+    }
+}
+
+static inline void HideLayer(ui::Layer* layer) {
+    for (const std::unique_ptr<ui::BindModel>& part : layer->m_Parts) {
+        part->m_Obj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
+    }
+    FAKE_NEW_BLOCK();
+    if (layer->m_ScissorTop != nullptr) {
+        layer->m_ScissorTop->m_Flags |= ui::Layer::OBJECT_DIRTY;
+    }
+    if (layer->m_ScissorBottom != nullptr) {
+        layer->m_ScissorBottom->m_Flags |= ui::Layer::OBJECT_DIRTY;
+    }
+}
+
+// The item in the slot of `handle`, or null. The slot is known to be taken: no test for an empty handle.
+// FAKE (docs/FAKES.md): outside the anonymous namespace. There, argument promotion moves the read of the
+// handle's serial number in front of the slot's; main reads the slot's address first and the object last.
+inline wld::fld::item::Item* GetSlotItem(const wld::fld::item::ItemHandle& handle) {
+    u32 index = handle.m_Index;
+    const util::HandleSlot& slot = util::g_HandleSlots[handle.m_Type][index];
+    bool isAlive = slot.serial == handle.m_Serial;
+    util::HandlePtr* object = slot.object;
+    return isAlive ? static_cast<wld::fld::item::Item*>(object) : nullptr;
+}
+
 namespace {
 
 void SetPriceText(ui::Layer* layer, s32 price);
@@ -425,21 +465,25 @@ void name_disp_all() {
         }
         u8 show = ~s_Work.soldOut[i] & 1;
         math::Vec3 pos = item.get()->m_Position;
+        pos.set_y(pos.get_y() + 2.0f);
         gfx::Camera* camera = ::g_Wld->m_GfxObj->getCamera3d();
         math::Mtx43 view = camera->m_ViewMtx;
         math::Mtx44 proj = camera->m_ProjMtx;
         s32 price = s_Work.prices[i];
+        math::Vec3 screen;
+        screen = proj.TransformCoord(view.Transform(pos));
+        screen = math::Vec3(screen.get_x() * 960.0f, screen.get_y() * 540.0f, -210.0f);
         std::string unit = std::move(std::to_string(static_cast<s32>(i)).insert(0, "Unit_Price"));
         ui::Layer* layer = ui::g_Manager->findBind(unit.c_str());
         if (layer != nullptr) {
             if (!layer->m_Parts.empty()) {
                 if (show) {
-                    layer->show();
+                    ShowLayer(layer);
                 } else {
-                    layer->hide();
+                    HideLayer(layer);
                 }
                 if (layer->m_Model != nullptr) {
-                    layer->m_Model->m_Translate = (item.get()->m_Position + math::Vec3(0.0f, 2.0f, 0.0f))._v;
+                    layer->m_Model->m_Translate = (GetSlotItem(item)->m_Position + math::Vec3(0.0f, 2.0f, 0.0f))._v;
                 }
                 layer->playAnim("Unit_Price_In", 0, false, false, false);
                 SetPriceText(layer, price);
@@ -458,8 +502,6 @@ void name_disp_all() {
             scene = dynamic_cast<gfx::SceneObj*>(it->m_Obj.get());
         }
         layer->setup("Unit_Price", root, scene);
-        math::Vec3 screen = proj.TransformCoord(view.Transform(math::Vec3(pos.get_x(), pos.get_y() + 2.0f, pos.get_z())));
-        screen = math::Vec3(screen.get_x() * 960.0f, screen.get_y() * 540.0f, -210.0f);
         s32 idx = static_cast<s32>(i);
         std::function<void()> follow = [layer, screen, price, item, idx, show]() {
             // 0x7100679a18

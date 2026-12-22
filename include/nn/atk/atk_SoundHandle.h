@@ -17,12 +17,12 @@ namespace atk {
 
 // The volumes of one source channel to the six speakers (OutputMixParameter).
 struct MixParameter {
-    float fL;
-    float fR;
-    float rL;
-    float rR;
-    float fC;
-    float lfe;
+    float fL = 0.0f;
+    float fR = 0.0f;
+    float rL = 0.0f;
+    float rR = 0.0f;
+    float fC = 0.0f;
+    float lfe = 0.0f;
 };
 
 // The volumes of a sound's channels to one bus of a sub mix (0x71001b3558 constructs it, empty;
@@ -36,15 +36,36 @@ public:
     uint8_t pad_00[0x64];
 };
 
+// One output's part of the computed parameters: its volume and the mix of two wave channels to the
+// six speakers, which starts at 1 (unlike MixParameter, which starts at 0).
+struct OutputCalculationValues {
+    struct Mix {
+        Mix() { fL = fR = rL = rR = fC = lfe = 1.0f; }
+
+        float fL;
+        float fR;
+        float rL;
+        float rR;
+        float fC;
+        float lfe;
+    };
+
+    float volume;
+    int mixMode;
+    Mix mix[2];
+};
+
 // What the toolkit computed for a sound from its parameters (SoundHandle::
-// CalculateSoundParamCalculationValues, 0x7100182548). Its constructor sets the volumes to 1;
-// only the two the back end reads are named.
+// CalculateSoundParamCalculationValues, 0x7100182548). Its constructor sets the two mixes to 1;
+// only the two volumes the back end reads are named.
 struct SoundParamCalculationValues {
-    uint8_t pad_00[0xf4];
-    float volume;        // 0xf4
+    uint8_t pad_00[0x9c];
+    OutputCalculationValues output9c;
+    uint8_t pad_d4[0xf4 - 0xd4];
+    float volume;  // 0xf4
     uint8_t pad_f8[0x10c - 0xf8];
-    float outputVolume;  // 0x10c
-    uint8_t pad_110[0x144 - 0x110];
+    OutputCalculationValues output;  // 0x10c
+    uint8_t pad_144[0x170 - 0x144];
 };
 
 namespace detail {
@@ -79,7 +100,7 @@ public:
     void SetFxSend(int bus, float send);                     // 0x71001884c0
     void SetSend(int bus, float send);                       // 0x71001884cc
     void SetOutputBusMixVolume(int device, int channel, int bus, OutputBusMixVolume volume);  // 0x7100188568
-    void SetOutputMixParameter(int device, int channel, const MixParameter& param);           // 0x710018862c
+    void SetOutputMixParameter(int device, int channel, MixParameter param);           // 0x710018862c
     void SetOutputBusMixVolumeEnabled(int device, int bus, bool enabled);                     // 0x7100188670
 };
 
@@ -240,14 +261,18 @@ public:
             m_pSound->SetSend(bus, send);
         }
     }
-    void SetOutputBusMixVolume(int device, int channel, int bus, OutputBusMixVolume volume) {
+    void SetOutputBusMixVolume(int device, int bus, const OutputBusMixVolume& volume) {
         if (IsAttachedSound()) {
-            m_pSound->SetOutputBusMixVolume(device, channel, bus, volume);
+            for (int channel = 0; channel < 2; channel++) {
+                m_pSound->SetOutputBusMixVolume(device, channel, bus, volume);
+            }
         }
     }
-    void SetOutputMixParameter(int device, int channel, const MixParameter& param) {
+    void SetOutputMixParameter(int device, const MixParameter& param) {
         if (IsAttachedSound()) {
-            m_pSound->SetOutputMixParameter(device, channel, param);
+            for (int channel = 0; channel < 2; channel++) {
+                m_pSound->SetOutputMixParameter(device, channel, param);
+            }
         }
     }
     void SetOutputBusMixVolumeEnabled(int device, int bus, bool enabled) {

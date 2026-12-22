@@ -28,10 +28,14 @@
 #include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/btlunit.h"
+#include "wld/btl/work.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 #include "wld/res/manager.h"
 #include "wld/res/res_model.h"
+
+// Instantiated in src/wld/fld/mobj/mobj.cpp, as in main.
+extern template class gfx::Handle<wld::base::Model>;
 
 namespace wld {
 namespace btl {
@@ -51,9 +55,6 @@ namespace unit {
 as::ContextHandle RunUnitEvent(const char* kind, u32 id, const char* event, const char* func, s32 arg);
 
 }  // namespace unit
-
-// The game's out-of-line unit lookup (work.cpp), inlined only at the link.
-unit::BTLUNIT* BattleGetUnitPtr(BattleWork* work, s32 id);
 
 namespace sac {
 

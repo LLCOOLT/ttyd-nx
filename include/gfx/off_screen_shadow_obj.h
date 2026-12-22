@@ -13,6 +13,7 @@
 #include "gfx/uniform_buffer.h"
 #include "gfx/util/sampler.h"
 #include "gfx/util_mixin.h"
+#include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Vector.h"
 
 namespace gfx {
@@ -90,7 +91,7 @@ public:
     std::unique_ptr<FrameBuffer> m_BlurImagesA[2];    // 0x670: written by the compute blur
     std::unique_ptr<FrameBuffer> m_BlurImagesB[2];    // 0x680: written by the compute blur
     // The off-screen view's eye and the light direction calc works out (provisional names).
-    nn::util::Vector3fType m_LightPos;  // 0x690
+    nn::util::Float3 m_LightPos;        // 0x690
     nn::util::Vector3fType m_LightDir;  // 0x6a0
     // Set to Params::m_Far's default by the constructor; no reader found (provisional name).
     f32 m_DefaultFar = 1584.0f;  // 0x6b0

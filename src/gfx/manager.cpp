@@ -167,7 +167,9 @@ static void InitializeSlotBits(Manager::SlotBits& bits, u64* words, s32 count) {
 }
 
 // Has `frame` draw with the depth buffer of `other`.
-static void ShareDepth(FrameBuffer* frame, const FrameBuffer& other) { frame->m_SharedDepth = other.getDepthBuffer(); }
+static void ShareDepth(FrameBuffer* frame, const FrameBuffer& other) {
+    frame->m_SharedDepth = other.m_SharedDepth == nullptr ? other.m_Depth.get() : other.m_SharedDepth;
+}
 
 // Creates the shared depth buffer `name` in the first free depth slot (the depth form of
 // createColorBuffer). Not static: main inlines it into _initializeGeneralBuffer at the link only.
@@ -184,11 +186,11 @@ void CreateDepthBuffer(Manager* manager, const char* name, s32 width, s32 height
         arg.m_Height = height;
         arg.m_Depth = 1;
         arg.m_ArrayLength = 1;
+        arg.m_TileMode = 2;
+        arg.m_MemoryIndex = 2;
+        arg.m_MultisampleCount = 1;
         arg.m_Format = format;
         arg.m_GpuAccessFlags = 0x120;
-        arg.m_TileMode = 2;
-        arg.m_MultisampleCount = 1;
-        arg.m_MemoryIndex = 2;
         DepthBuffer* buffer = general.m_Buffer.get();
         buffer->initialize(arg);
         buffer->createTargets(arg.m_ArrayLength);
@@ -445,6 +447,7 @@ void Manager::initialize() {
     gobj->m_RestoreFrames = 0x1e0;
     static const f32 INFLUENCE_FILL[2] = {0.9f, 0.7f};
     std::memcpy(gobj->m_InfluenceFill, INFLUENCE_FILL, sizeof(INFLUENCE_FILL));
+    gobj->m_TiltsBySway = true;
     gobj->m_IsAnimePaused = false;
     gobj->m_SwayScale = 0.01f;
     gobj->m_BatchRadius = 4.0f;
@@ -452,7 +455,6 @@ void Manager::initialize() {
     for (s32 i = 0; i < 9; i++) {
         gobj->m_MapParams[i] = 1.5f;
     }
-    gobj->m_TiltsBySway = true;
     gobj->m_InfluenceReach = -1.25f;
     // The map's light probes.
     m_LightProbes = std::make_shared<LightProbeManager>(this);

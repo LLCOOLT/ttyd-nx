@@ -91,7 +91,7 @@ public:
     Extractor(ContainerType container, CacheSize cacheSize);
     virtual ~Extractor();
     virtual void slot2();
-    virtual void SetDataSource(const void* data, int64_t size);   // slot 3
+    virtual void SetDataSource(const void* data, int32_t size);   // slot 3
     virtual int32_t GetTrackCount(int32_t* count);                // slot 4
     virtual int32_t GetTrackConfiguration(int32_t index, MediaData* data);  // slot 5
     virtual int32_t SelectTrack(int32_t index);                   // slot 6

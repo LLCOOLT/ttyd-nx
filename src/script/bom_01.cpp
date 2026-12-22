@@ -473,48 +473,6 @@ static inline f32 JumpDirection(f32 angle) {
     return Turn360(from + RandStep(0.0f, Turn360(to - from)));
 }
 
-extern "C" const f32 g_AtanOctantTable[];
-
-// Rounds half away from zero to index the 91-entry octant arctangent table.
-static inline s32 OctantRoundToInt(f32 value) {
-    return value >= 0.0f ? static_cast<s32>(value + 0.5) : -static_cast<s32>(0.5 - value);
-}
-
-// Inline arctangent approximation returning degrees in [0, 360) for (x, z).
-static inline f32 OctantAngle(f32 x, f32 z) {
-    f32 ax = std::fabs(x);
-    f32 az = std::fabs(z);
-    if (ax > az) {
-        f32 angle = (az / ax) * 45.0f;
-        angle *= g_AtanOctantTable[OctantRoundToInt(angle + angle)];
-        if (x >= 0.0f) {
-            if (z >= 0.0f) {
-                return 90.0f + angle;
-            }
-            return 90.0f - angle;
-        }
-        if (z >= 0.0f) {
-            return 270.0f - angle;
-        }
-        return 270.0f + angle;
-    }
-    if (z == 0.0f) {
-        return 0.0f;
-    }
-    f32 angle = (ax / az) * 45.0f;
-    angle *= g_AtanOctantTable[OctantRoundToInt(angle + angle)];
-    if (z >= 0.0f) {
-        if (x >= 0.0f) {
-            return 180.0f - angle;
-        }
-        return 180.0f + angle;
-    }
-    if (x >= 0.0f) {
-        return angle;
-    }
-    return 360.0f - angle;
-}
-
 // Returns the closest point on [a, b] to (x, y, z), or sentinel (99999.9f) if projection lies outside [0, 1].
 static inline math::Vec3 NearestPointOnLineSegment(f32 x, f32 y, f32 z, const math::Vec3& a, const math::Vec3& b) {
     f32 dx = b.get_x() - a.get_x();
@@ -554,7 +512,7 @@ void bom_01::updateCrowd() {
                 toCenter = center - npcPos;
                 toCenter.Normalize();
                 npc.pos = npcPos + toCenter * (pouch::g_PouchData->fieldTimeStep * 0.3f);
-                npc.dir = OctantAngle(npc.pos.get_x() - center.get_x(), npc.pos.get_z() - center.get_z());
+                npc.dir = wld::AngleABf(0.0f, 0.0f, npc.pos.get_x() - center.get_x(), npc.pos.get_z() - center.get_z());
             } else {
                 bom.m_State = 1;
             }
@@ -562,7 +520,7 @@ void bom_01::updateCrowd() {
         }
         case 1: {
             // A jump to a random point of the arc round the stay point.
-            f32 angle = OctantAngle(pos.get_x() - center.get_x(), pos.get_z() - center.get_z());
+            f32 angle = wld::AngleABf(0.0f, 0.0f, pos.get_x() - center.get_x(), pos.get_z() - center.get_z());
             f32 around = JumpDirection<220, 360, 130, 20, 0>(angle);
             f32 radius = RandStep(16.0f, 19.0f);
             math::Vec3 target = s_StayCenter + math::Vec3(radius * math::SinDeg(around), 15.0f,
@@ -573,7 +531,7 @@ void bom_01::updateCrowd() {
             break;
         }
         case 2: {
-            f32 angle = OctantAngle(pos.get_x() - center.get_x(), pos.get_z() - center.get_z());
+            f32 angle = wld::AngleABf(0.0f, 0.0f, pos.get_x() - center.get_x(), pos.get_z() - center.get_z());
             f32 around = JumpDirection<140, 220, 170, 45, 70>(angle);
             f32 radius = RandStep(13.0f, 14.0f);
             math::Vec3 target = s_StayCenter + math::Vec3(radius * math::SinDeg(around), 36.0f,
@@ -585,7 +543,7 @@ void bom_01::updateCrowd() {
             break;
         }
         case 3: {
-            f32 angle = OctantAngle(pos.get_x() - center.get_x(), pos.get_z() - center.get_z());
+            f32 angle = wld::AngleABf(0.0f, 0.0f, pos.get_x() - center.get_x(), pos.get_z() - center.get_z());
             f32 around = JumpDirection<60, 140, 210, 45, 110>(angle);
             f32 radius = RandStep(14.5f, 15.0f);
             f32 height = RandStep(36.0f, 37.0f);
@@ -644,7 +602,7 @@ void bom_01::updateCrowd() {
             f32 accel = dt * -bom.m_Gravity;
             npc.pos.set_y(posY + dt * bom.m_SpeedY + (dt * accel) * 0.5f);
             bom.m_SpeedY += accel;
-            f32 angle = OctantAngle(bom.m_Target.get_x() - npc.pos.get_x(), bom.m_Target.get_z() - npc.pos.get_z());
+            f32 angle = wld::AngleABf(0.0f, 0.0f, bom.m_Target.get_x() - npc.pos.get_x(), bom.m_Target.get_z() - npc.pos.get_z());
             f32 step = dt * bom.m_Speed;
             f32 rad = angle * math::PI / 180.0f;
             npc.pos.set_x(npc.pos.get_x() + step * nn::util::SinEst(rad));

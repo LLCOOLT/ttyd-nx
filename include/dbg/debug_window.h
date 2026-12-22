@@ -229,8 +229,8 @@ public:
     DebugWindow(const as::string& windowName, u32 windowId);
     // Deletes the child windows and callbacks (0x7100899110).
     ~DebugWindow();
-    // Does nothing in the release build (0x7100880b30).
-    static void Update();
+    // Does nothing in the release build (0x7100880b30). StartGame takes its address through the GOT.
+    __attribute__((visibility("default"))) static void Update();
 
     static DebugWindow* Create();
     static DebugWindow* Create(const as::string& windowName);

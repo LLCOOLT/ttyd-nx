@@ -4,6 +4,7 @@
 // gfx::DepthShadowObj blurs its shadow maps with: a compute shader ("filter"/"gaussianFilter_cs")
 // per blur type and phase. Member names are invented (NAME_PROVENANCE.md).
 
+#include <cmath>
 #include <memory>
 
 #include "gfx/shader.h"
@@ -48,6 +49,36 @@ public:
 
     // Rewrites both passes' constants for a `width` x `height` source (0x71009d4b00).
     void updateParams(f32 width, f32 height);
+    // Sets the radius of the first and of the last pass, given as floats (only inlined copies exist;
+    // provisional name).
+    void setRadii(f32 radius, f32 lateRadius) {
+        m_Radius = static_cast<s32>(radius);
+        m_LateRadius = static_cast<s32>(lateRadius);
+    }
+    // Fills the weights: a Gaussian of height `intensity` and falloff `bias`, sampled at `count`
+    // steps from the middle and scaled to a sum of 1 over both sides (only inlined copies exist;
+    // provisional name).
+    void setWeights(s32 count, f32 intensity, f32 bias) {
+        for (s32 i = 0; i < WEIGHT_COUNT; i++) {
+            m_Weights[i] = 0.0f;
+        }
+        m_Param3d0 = intensity;
+        m_Param3d4 = bias;
+        m_Spread = count;
+        if (count > 0) {
+            f32 sum = 0.0f;
+            for (s32 i = 0; i < count; i++) {
+                f32 x = bias * static_cast<f32>(i);
+                f32 weight = intensity * std::exp(x * -x);
+                m_Weights[i] = weight;
+                sum += i == 0 ? weight : weight + weight;
+            }
+            f32 scale = 1.0f / sum;
+            for (s32 i = 0; i < count; i++) {
+                m_Weights[i] *= scale;
+            }
+        }
+    }
     // Loads the program of the pixel shader for the option values given, in the options' order (only
     // inlined copies exist; provisional name).
     void loadProgram(CommandBuffer& buffer, s32 type, s32 phase, bool usesRangeCheck, bool usesDistanceFade,

@@ -208,6 +208,8 @@ public:
     const nn::gfx::Buffer* GetMaterialBlockArray() const { return m_pMaterialBlockArray; }
     const nn::gfx::Buffer* GetMaterialBlock(int bufferIndex) const { return &m_pMaterialBlockArray[bufferIndex]; }
     size_t GetMaterialBlockSize() const { return m_MaterialBlockSize; }
+    // The alignment of the uniform blocks (0x71001eace4).
+    size_t GetBlockBufferAlignment(nn::gfx::Device* device) const;
 
 private:
     static const u8 BLOCK_DIRTY = 0x1;

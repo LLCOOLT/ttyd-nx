@@ -142,10 +142,10 @@ public:
     void autoPreLoad();
     // Loads `name` ahead of use into a fs::CacheFile on the low-priority loading thread, unless it is
     // already open (0x71003060a8). preLoadFileDecomped makes a fs::DecompedCacheFile (0x7100305e44).
-    void preLoadFile(const char* name, std::function<void(CacheFile*)> callback, nn::MemoryResource* memory);
+    void preLoadFile(const char* name, const std::function<void(CacheFile*)>& callback, nn::MemoryResource* memory);
     // FAKE: noinline keeps link-time optimisation from importing it into the fs natives' unit,
     // which would export DecompedCacheFile's constructor and keep it out of line here.
-    __attribute__((noinline)) void preLoadFileDecomped(const char* name, std::function<void(CacheFile*)> callback,
+    __attribute__((noinline)) void preLoadFileDecomped(const char* name, const std::function<void(CacheFile*)>& callback,
                                                        nn::MemoryResource* memory);
     // The file `name` as a T, opened and queued for loading unless it is open already; its data
     // comes from `memory`. A file that was preloaded or is being dropped is opened again.

@@ -1178,17 +1178,23 @@ public:
     }
 
     struct {
-    bool m_SucceededHipAttack = false;      // 0xf20
-    bool m_SucceededHipAttackNow = false;   // 0xf21
-    bool m_FailedHipAttack = false;         // 0xf22
-    bool m_SucceededKaitenHammer = false;   // 0xf23
-    bool m_SucceededJabaraJump = false;     // 0xf24
-    bool m_SucceededPartyAbility = false;   // 0xf25
-    bool m_LectureMode = false;             // 0xf26
-    bool m_MinigameRollMode = false;        // 0xf27
-    bool m_MinigameSlitMode = false;        // 0xf28
-    bool m_MinigameMode = false;            // 0xf29
-    bool m_DisablePinchAnim = false;        // 0xf2a
+    // Cleared in one piece, apart from the switches after them.
+    union {
+        bool m_ActionSwitches[0xb] = {};  // 0xf20
+        struct {
+            bool m_SucceededHipAttack;     // 0xf20
+            bool m_SucceededHipAttackNow;  // 0xf21
+            bool m_FailedHipAttack;        // 0xf22
+            bool m_SucceededKaitenHammer;  // 0xf23
+            bool m_SucceededJabaraJump;    // 0xf24
+            bool m_SucceededPartyAbility;  // 0xf25
+            bool m_LectureMode;            // 0xf26
+            bool m_MinigameRollMode;       // 0xf27
+            bool m_MinigameSlitMode;       // 0xf28
+            bool m_MinigameMode;           // 0xf29
+            bool m_DisablePinchAnim;       // 0xf2a
+        };
+    };
     u8 pad_f2b;
     u32 m_LectureMask = 0;              // 0xf2c (LECTURE_*)
     bool m_DisableJump = false;             // 0xf30
@@ -1315,7 +1321,14 @@ public:
     bool m_MovePowerForPaperModeGame = false;  // 0x1164
     u8 pad_1165[0x1168 - 0x1165];
     f32 m_StickMoveScale = 1.0f;    // 0x1168
-    bool m_DisableMoveX[2] = {};    // 0x116c: negative, positive
+    // 0x116c: negative, positive. The constructor clears them one by one.
+    union {
+        bool m_DisableMoveX[2];
+        struct {
+            bool m_DisableMoveNegative = false;
+            bool m_DisableMovePositive = false;
+        };
+    };
     u8 pad_116e[0x1170 - 0x116e];
     f32 m_NoStickUpAngle = 0.0f;    // 0x1170
     bool m_StickSpare = false;      // 0x1174: cleared by the constructor, set by the function that places the player (name provisional)
@@ -1369,9 +1382,13 @@ public:
     u8 pad_1349[0x1350 - 0x1349];
     std::unique_ptr<fs::ResFile, std::function<void(fs::ResFile*)>> m_YoshiColorFile;  // 0x1350
     // 0x1390-0x1480: set up by the constructor; most of it is not traced (names invented).
-    bool m_AutoDisposFlags[2] = {};  // 0x1390
+    bool m_AutoDisposFlag0 = false;  // 0x1390
+    bool m_AutoDisposFlag1 = false;  // 0x1391
     u8 pad_1392[0x1398 - 0x1392];
-    u8 reserved_1398[0x13aa - 0x1398] = {};
+    u64 reserved_1398 = 0;
+    u64 reserved_13a0 = 0;
+    bool reserved_13a8 = false;
+    bool reserved_13a9 = false;
     u8 pad_13aa[0x13b0 - 0x13aa];
     // A list of unknown element type that the constructor leaves empty, and an iterator at its end.
     std::list<void*> m_AutoDisposList;  // 0x13b0
@@ -1394,6 +1411,10 @@ public:
 };
 static_assert(offsetof(Player, m_AutoDisposList) == 0x13b0, "Player layout");
 static_assert(offsetof(Player, m_YoshiFlyEndValue) == 0x1480, "Player layout");
+
+// FAKE: false, from another unit (style.cpp): inlined at link time only, it keeps the constructor's
+// clears of the switches in pieces until then (docs/FAKES.md, Player::Player).
+bool SwitchOff();
 
 // 0x71008e763c: the roll's top speed and acceleration now (RollWork::updateSpeed; name invented).
 void GetRollSpeedParams(Player* player, f32* speed, f32* accel);

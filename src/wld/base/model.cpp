@@ -265,6 +265,14 @@ void Model::setAnimeFrame(f32 frame, s32 index) {
     }
 }
 
+bool Model::isAnimeEnd(s32 index) const {
+    gfx::ModelAnim* anim = getObj()->m_AnimSet->m_Anims[index].get();
+    if (anim != nullptr) {
+        return anim->isEnd();
+    }
+    return true;
+}
+
 // 0x71003c8c30
 void Model::changeLightAnime(const char* name, s32 index) {
     if (getObj()->m_LightAnim == nullptr) {

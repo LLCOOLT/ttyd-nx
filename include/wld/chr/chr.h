@@ -479,22 +479,54 @@ struct HeadBumpHit;
 struct FaceHit;
 
 // A face the collision object's walk met (0x40 bytes; name invented).
+// FAKE: the two vectors are copied in a loop (docs/FAKES.md): HitObj's copy constructor unrolls the
+// copy of all 16 walls only when the second vector's address is taken from the first's.
 struct MapContact {
-    MapContact() = default;
-    MapContact(const MapContact& other) : info(other.info), normal(other.normal), pos(other.pos) {}
+    MapContact() {
+        for (s32 i = 0; i < 2; i++) {
+            new (&vectors[i]) math::Vec3();
+        }
+        info.m_Mesh = -2;
+    }
+    MapContact(const MapContact& other) : info(other.info) {
+        for (s32 i = 0; i < 2; i++) {
+            new (&normal + i) math::Vec3((&other.normal)[i]);
+        }
+    }
 
     CFaceHitQuery::FaceInfo info;  // 0x00
-    u8 pad_18[0x20 - 0x18];
-    math::Vec3 normal;  // 0x20
-    math::Vec3 pos;     // 0x30: where it was met
+    union {
+        struct {
+            math::Vec3 normal;  // 0x20
+            math::Vec3 pos;     // 0x30: where it was met
+        };
+        math::Vec3 vectors[2];  // the two above
+    };
 };
 static_assert(sizeof(MapContact) == 0x40, "MapContact layout");
 
+// The buffer of a ContactList and its size (name invented).
+template <typename T>
+struct ContactBuffer {
+    ContactBuffer() = default;
+    ContactBuffer(T* data_, s32 capacity_) : data(data_), capacity(capacity_) {}
+
+    T* data;       // 0x00
+    s32 capacity;  // 0x08
+};
+
 // Up to `capacity` records in a buffer of the object (0x18 bytes; name invented).
 template <typename T>
-struct ContactList {
-    ContactList() = default;
-    ContactList(const ContactList& other) : data(other.data), capacity(other.capacity), count(other.count) {}
+struct ContactList : ContactBuffer<T> {
+    using ContactBuffer<T>::data;
+    using ContactBuffer<T>::capacity;
+
+    ContactList() : ContactBuffer<T>(nullptr, 0), count(0) {}
+    // The buffer is cleared first, then assigned: main stores the zeros too.
+    ContactList(const ContactList& other) : ContactBuffer<T>(nullptr, 0) {
+        ContactBuffer<T>::operator=(other);
+        count = other.count;
+    }
 
     // Adds `record` unless the buffer is full.
     void add(const T& record) {
@@ -506,10 +538,7 @@ struct ContactList {
     // The first record, or null when the list is empty.
     T* begin() { return count == 0 ? nullptr : data; }
 
-    T* data;       // 0x00
-    s32 capacity;  // 0x08
-    u8 pad_0c[0x10 - 0x0c];
-    u64 count;     // 0x10
+    u64 count;  // 0x10
 };
 
 // A pointer into one of HitObj's buffers and its size (16 bytes; name invented).
@@ -517,33 +546,58 @@ struct ContactList {
 // the two members and not the 4 bytes after them.
 template <typename T>
 struct HitObjSpan {
-    HitObjSpan() = default;
+    HitObjSpan() : data(nullptr), size(0) {}
     HitObjSpan(const HitObjSpan& other) : data(other.data), size(other.size) {}
 
     T* data;   // 0x00
     u32 size;  // 0x08
 };
 
+// A record of HitObj's list that the walk only empties, copied one by one (name invented).
+struct ExtraContact {
+    ExtraContact() = default;
+    ExtraContact(const ExtraContact& other) : value(other.value) {}
+    ExtraContact& operator=(u64 v) {
+        value = v;
+        return *this;
+    }
+
+    u64 value;
+};
+
+// FAKE: an empty member with its own copy constructor (docs/FAKES.md): it keeps HitObj's copy
+// constructor from copying the members before and after it as one run of bytes.
+struct HitObjCopyFence {
+    HitObjCopyFence() = default;
+    HitObjCopyFence(const HitObjCopyFence&) {}
+};
+
 // The collision object that follows a character (the object at 0x348; the class is not mapped).
 struct HitObj {
-    // 0x71008fc8bc: the player's (0x17f70 bytes; Player::setupStyle). Not decompiled.
+    // 0x71008fc8bc: the player's (0x17f70 bytes; Player::setupStyle).
     HitObj();
 
+    // Where a probe starts, from the object's shape centre (the ground contact keeps the
+    // centre itself here), and the way it looks: down for the ground probes, up for the
+    // head probes. Its own class: main clears it apart from the rest of the contact (name
+    // invented).
+    struct ContactRay {
+        math::Vec3 offset;  // 0x00
+        math::Vec3 dir;     // 0x10
+    };
+
     // A point where the object touched the map (0x70 bytes; the class is not mapped).
-    struct Contact {
-        // Forgets the contact: no part, the normal straight up.
+    struct Contact : ContactRay {
+        // Forgets the contact: no hit, the normal straight up.
         void reset() {
-            part = 0;
+            hit = false;
+            pad_21 = false;
             normal = math::Vec3(0.0f, 1.0f, 0.0f);
             group = -2;
         }
 
-        // Where the probe starts, from the object's shape centre (the ground contact keeps the
-        // centre itself here), and the way it looks: down for the ground probes, up for the
-        // head probes.
-        math::Vec3 offset;  // 0x00
-        math::Vec3 dir;     // 0x10
-        s16 part;  // 0x20: 1 while the probe stands on (or touches) a face
+        bool hit;     // 0x20: the probe stands on (or touches) a face
+        bool pad_21;  // cleared with `hit`, except by HitObj's constructor
         math::Vec3 normal;  // 0x30
         math::Vec3 pos;  // 0x40: where the probe met the face
         // The face's CFaceHitQuery::FaceInfo: its attribute (the collision kinds), its word and,
@@ -676,6 +730,7 @@ struct HitObj {
     f32 probeRateWide;  // 0x122f8: 0.77 over the radius for the player
     Contact probes[16];  // 0x12300: the buffer `contacts` points into
     Contact* contacts;  // 0x12a00: the probes (in the object's own buffer)
+    [[no_unique_address]] HitObjCopyFence contactFence;
     s32 contactCount;   // 0x12a08
     // Five upward probes: the corners of the size times probeRateWide and the centre
     // (checkHeadBump).
@@ -689,7 +744,10 @@ struct HitObj {
     // in the air (no ground under it); both are cleared when the player's stop state starts.
     bool m_Rising;    // 0x12ce0
     bool m_Airborne;  // 0x12ce1: set when the walk finds no ground
-    u8 pad_12ce2[0x12ce5 - 0x12ce2];
+    // Three more flags the constructor clears; their use is not traced.
+    bool pad_12ce2;
+    bool pad_12ce3;
+    bool pad_12ce4;
     bool headBlocked;  // 0x12ce5: a ceiling lies within the head's height (headInfo)
     // The step pass of the walls (ResolveStep) is skipped (name invented; set outside the walk).
     bool noStepPass;   // 0x12ce6
@@ -719,8 +777,8 @@ struct HitObj {
     ContactList<MapContact> ceilings;  // 0x17eb0
     ContactList<MapContact> walls;     // 0x17ec8
     ContactList<MapContact> floors;    // 0x17ee0
-    u64 extraBuffer[8];                // 0x17ef8
-    ContactList<u64> extras;           // 0x17f38
+    ExtraContact extraBuffer[8];       // 0x17ef8
+    ContactList<ExtraContact> extras;  // 0x17f38
     // Which sides of the map the character collides with (Chr::setCheckToHitMapUpper, ...).
     bool checkUpper;  // 0x17f50
     bool checkSide;   // 0x17f51

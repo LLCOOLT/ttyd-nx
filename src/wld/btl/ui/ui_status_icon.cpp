@@ -17,6 +17,7 @@
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/btlunit.h"
+#include "wld/btl/work.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 #include "wld/res/res.h"
@@ -301,8 +302,6 @@ static bool CheckMajinaiDefenseUpIcon(BTLUNIT* unit, const StatusIconDef* def, S
 namespace wld {
 namespace btl {
 
-unit::BTLUNIT* BattleGetUnitPtr(BattleWork* work, s32 id);
-
 namespace ui {
 
 namespace {
@@ -427,7 +426,8 @@ void UIStatusIcon::entry() {
 
 // Places the balloons of every unit's icons over it: the statuses first, then the shown
 // statuses, each in the order its balloon was taken; a shown status's balloon spins away.
-// No copy in main: inlined into draw, but only at the link (both counting loops step the pointer first).
+// FAKE: left with external linkage (docs/FAKES.md), so it is inlined into draw only at the link (both
+// counting loops step the pointer first there). No copy in main.
 void DrawBalloons(UIStatusIcon* ui) {
     ui->m_Balloons[STATUS_ICON_BALLOON_TEMPLATE].m_Layer->show();
     ui->m_Balloons[STATUS_ICON_BALLOON_TEMPLATE].m_Layer->m_Position = math::Vec3(0.0f, 10000.0f, 0.0f);

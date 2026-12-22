@@ -96,6 +96,11 @@ struct HitFaceHitList {
                        m_FacingOnly(false), m_FirstTime(-1.0f), m_First(0), m_Inside(false), m_SizeX(0.0f),
                        m_SizeZ(0.0f), m_Angle(0.0f), m_Ellipse(false) {}
 
+    // Takes the object's size across (x and z) and the angle and switch of its ellipse (the debug
+    // ellipse test).
+    void setBody(f32 sizeX, f32 sizeZ, f32 angle, bool ellipse);
+    // The hit met first.
+    const HitFaceHit& firstHit() const;
     // Adds `hit`, keeping the first (0x71009006a8).
     void add(const HitFaceHit& hit);
     // Sweeps the sphere (or the capsule) from `center` against the selected faces, those of
@@ -301,8 +306,8 @@ bool SweepProbes(f32 rise, CeilingHit* out, HitObj* obj, const CCollisionSceneWi
 // The kinds of wall test PushOutOfWalls makes (four-character codes).
 const u32 WALL_PASS_STEP = 0x73746570;   // 'step': a small sphere from 0.45 to the step height
 const u32 WALL_PASS_FRONT = 0x66726e74;  // 'frnt': the body, from the step height up
-bool PushOutOfWalls(f32 dy, f32 fall, f32 floorY, HitObj* obj, const math::Vec3& moveDir,
-                    const math::Vec3* prevPos, const HitFaceSelection* selection, const u64& exclude,
+bool PushOutOfWalls(HitObj* obj, const math::Vec3& moveDir, const math::Vec3* prevPos,
+                    const HitFaceSelection* selection, f32 dy, f32 fall, f32 floorY, const u64& exclude,
                     math::Vec3* push, bool* blocked, u32 pass);                            // 0x7100903fb0
 void ResolveWalls(f32 moveLength, f32 dy, f32 fall, f32 floorY, bool* shrunk, math::Vec3* shrunkSize, HitObj* obj,
                   const CCollisionSceneWiiU* scene, u64* passExclude, u64* ceilingExclude, u64* groundExclude,
@@ -338,6 +343,16 @@ static inline const CMeshWiiU* GetModelMesh(const CCollisionScene* scene, u32 in
         return &model.m_Meshes[index];
     }
     return model.m_ExtraMeshes[index - model.m_MeshCount];
+}
+
+// `v` projected onto `n`, or `v` itself when `n` has no length (name invented).
+static inline void Project(math::Vec3* out, const math::Vec3& v, const math::Vec3& n) {
+    f32 length = n.LengthSquared();
+    if (length == 0.0f) {
+        *out = v;
+        return;
+    }
+    *out = n * (v.Dot(n) / length);
 }
 
 }  // namespace chr

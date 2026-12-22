@@ -187,15 +187,23 @@ void weapon_step(s32 i) {
         } else {
             f32 minDistSq = 10000000.0f;
             s32 hitIdx = -1;
+            math::Vec3 pos = weapon.m_Pos;
             for (s32 j = 0; j < SAC_GENKI_OBJECT_MAX; j++) {
-                if (ac->m_GenkiObjects[j].m_State == 2) {
-                    f32 dx = weapon.m_Pos.get_x() - ac->m_GenkiObjects[j].m_Pos.get_x();
-                    f32 dy = weapon.m_Pos.get_y() - ac->m_GenkiObjects[j].m_Pos.get_y();
+                s32 state = ac->m_GenkiObjects[j].m_State;
+                if (state == 2) {
+                    f32 dx = pos.get_x() - ac->m_GenkiObjects[j].m_Pos.get_x();
+                    f32 dy = pos.get_y() - ac->m_GenkiObjects[j].m_Pos.get_y();
                     f32 distSq = dx * dx + dy * dy;
                     if (distSq < minDistSq) {
                         minDistSq = distSq;
                         hitIdx = j;
                     }
+                    state = j;
+                }
+                // FAKE: `state` is read once more for objects 7 and 8, the index if the object was tested
+                // (docs/FAKES.md). Machine LICM then leaves the constants 7 and 8 in the loop over the weapons.
+                if (j == 7 || j == 8) {
+                    FAKE_USE_VOLATILE(state);
                 }
             }
             if (hitIdx != -1) {
@@ -348,7 +356,7 @@ void weapon_step(s32 i) {
     }
 }
 
-void object_step(s32 i, std::mt19937& rng) {
+void object_step(s32 i) {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
     SacGenkiObject& obj = ac->m_GenkiObjects[i];
@@ -357,17 +365,17 @@ void object_step(s32 i, std::mt19937& rng) {
         {
             obj.m_State = 2;
             obj.m_Frame = 0.0f;
-            if (ac->m_GenkiTableIndex < (ac->m_GenkiMode == 0 ? s_GenkiTableNum : s_SuperGenkiTableNum)) {
+            if (s32 num = ac->m_GenkiMode == 0 ? s_GenkiTableNum : s_SuperGenkiTableNum; ac->m_GenkiTableIndex < num) {
                 obj.m_Type = ac->m_GenkiTable[ac->m_GenkiTableIndex];
             } else {
-                s32 r = std::uniform_int_distribution<s32>(0, ac->m_GenkiMode == 0 ? 6 : 13)(rng);
+                s32 r = GenkiRandi(ac->m_GenkiMode == 0 ? 7 : 14);
                 if (r == 0) {
                     obj.m_Type = 6;
                 } else {
                     static const s32 s_Types[] = {0, 4, 2};
                     obj.m_Type =
-                        s_Types[std::uniform_int_distribution<s32>(0, ac->m_GenkiPartyId != -1 ? 2 : 1)(rng)];
-                    if (std::uniform_int_distribution<s32>(0, 4)(rng) == 0 &&
+                        s_Types[GenkiRandi(ac->m_GenkiPartyId != -1 ? 3 : 2)];
+                    if (GenkiRandi(5) == 0 &&
                         ac->m_GenkiMode == 1) {
                         if (obj.m_Type == 0) {
                             obj.m_Type = 1;
@@ -390,17 +398,10 @@ void object_step(s32 i, std::mt19937& rng) {
             s32 starIdx = (ac->m_GenkiMode == 0)
                               ? GenkiRandi(7)
                               : 0;
-            struct GenkiSub {
-                u8 pad_0[0x19a0 - 0x1140];
-                SacGenkiObject m_Objects[SAC_GENKI_OBJECT_MAX];
-                SacGenkiStar m_Stars[SAC_GENKI_STAR_MAX];
-            };
-            GenkiSub* g = reinterpret_cast<GenkiSub*>(&ac->m_GenkiFlags);
-            const math::Vec3& starPos = g->m_Stars[starIdx].m_Pos;
-            f32 z = static_cast<f32>(i) + mario->m_Position.get_z() - 5.0f;
-            g->m_Objects[i].m_Pos.set_x(starPos.get_x());
-            g->m_Objects[i].m_Pos.set_y(starPos.get_y());
-            g->m_Objects[i].m_Pos.set_z(z);
+            f32 z = mario->m_Position.get_z();
+            obj.m_Pos.set_x(ac->m_GenkiStars[starIdx].m_Pos.get_x());
+            obj.m_Pos.set_y(ac->m_GenkiStars[starIdx].m_Pos.get_y());
+            obj.m_Pos.set_z(z + static_cast<f32>(i) - 5.0f);
         }
         // fall through
     case 2:
@@ -427,7 +428,8 @@ void object_step(s32 i, std::mt19937& rng) {
     }
 }
 
-void super_star_step() {
+// FAKE: turn is never read (docs/FAKES.md): the store keeps m_Vel.y a load until this is inlined, so main's dv + y stays.
+void super_star_step(f32* turn) {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
     SacGenkiStar& star = ac->m_GenkiStars[0];
@@ -521,14 +523,16 @@ void super_star_step() {
             float32x4_t pos = star.m_Pos._v;
             star.m_Pos._v = __builtin_shufflevector(vaddq_f32(pos, star.m_Vel._v), pos, 0, 5, 6, 7);
         }
-        if (star.m_Pos.get_x() < 0.0f) {
+        f32 x = star.m_Pos.get_x();
+        if (x < 0.0f) {
             star.m_Vel.set_x(3.0f);
         }
-        if (star.m_Pos.get_x() > 200.0f) {
+        if (x > 200.0f) {
             star.m_Vel.set_x(-3.0f);
         }
         {
             f32 dv = 0.1f * pouch::g_PouchData->fieldTimeStep;
+            *turn = dv;
             star.m_Vel.set_y(dv + star.m_Vel.get_y());
         }
         if (star.m_Vel.get_y() >= 6.283184f) {
@@ -537,7 +541,7 @@ void super_star_step() {
         {
             star.m_Pos.set_y(GenkiSinEst(star.m_Vel.get_y()) * 10.0f + 180.0f);
             f32 scale = ui::g_DispScale;
-            snd::se::SetPos(star.m_Se, star.m_Pos.get_x() * scale, star.m_Pos.get_y() * scale,
+            snd::se::SetPos(star.m_Se, x * scale, star.m_Pos.get_y() * scale,
                             star.m_Pos.get_z() * scale);
         }
         if (ac->m_GenkiTimeLeft <= 0.0f) {
@@ -558,7 +562,8 @@ void super_star_step() {
     }
 }
 
-void star_step(s32 i) {
+// FAKE: turn, as in super_star_step.
+void star_step(s32 i, f32* turn) {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
     SacGenkiStar& star = ac->m_GenkiStars[i];
@@ -578,6 +583,7 @@ void star_step(s32 i) {
         }
         {
             f32 dv = (0.1f + static_cast<f32>(i) * 0.01f) * pouch::g_PouchData->fieldTimeStep;
+            *turn = dv;
             star.m_Vel.set_y(dv + star.m_Vel.get_y());
         }
         if (star.m_Vel.get_y() >= 6.283184f) {
@@ -663,13 +669,16 @@ void star_step(s32 i) {
         f32& frame = star.m_Frame;
         math::Vec4& starVel = star.m_Vel;
         f32 n = static_cast<f32>(i);
+        const float32x4_t& start = star.m_Start._v;
+        const float32x4_t& end = star.m_End._v;
+        float32x4_t& starPos = star.m_Pos._v;
         if (dt > 0.0f) {
             do {
                 f32 step = fminf(dt, 1.0f);
                 frame += step;
-                f32 x = IntplValue(star.m_Start.get_x(), star.m_End.get_x(), 4, static_cast<s32>(frame), 60, false);
+                f32 x = IntplValue(vgetq_lane_f32(start, 0), vgetq_lane_f32(end, 0), 4, static_cast<s32>(frame), 60, false);
                 // FAKE: both vectors in locals (docs/FAKES.md): the setters would narrow m_Vel to ldr s/str s.
-                float32x4_t pos = star.m_Pos._v;
+                float32x4_t pos = starPos;
                 f32 dv = (0.2f - n * 0.01f) * step;
                 float32x4_t vel = starVel._v;
                 f32 vy = vgetq_lane_f32(vel, 1);
@@ -680,7 +689,7 @@ void star_step(s32 i) {
                 f32 ny = dv + vy;
                 pos = vsetq_lane_f32(py + dy, pos, 1);
                 vel = vsetq_lane_f32(ny, vel, 1);
-                star.m_Pos._v = pos;
+                starPos = pos;
                 starVel._v = vel;
             } while (dt > 0.0f);
         }
@@ -724,11 +733,10 @@ static inline void main_weapon(ACWork* ac) {
 
 static inline void main_object() {
     ACWork* ac = g_BattleWork->m_AC;
-    std::mt19937& rng = math::g_RandomEngine;
     // FAKE: rolled (docs/FAKES.md), so the step helper is inlined once, as in main.
 #pragma clang loop unroll(disable)
     for (s32 i = 0; i < SAC_GENKI_OBJECT_MAX; i++) {
-        object_step(i, rng);
+        object_step(i);
     }
 }
 
@@ -738,10 +746,12 @@ static inline void main_star() {
         // FAKE: rolled (docs/FAKES.md), as in main_object.
 #pragma clang loop unroll(disable)
         for (s32 i = 0; i < SAC_GENKI_STAR_MAX; i++) {
-            star_step(i);
+            f32 turn;
+            star_step(i, &turn);
         }
     } else {
-        super_star_step();
+        f32 turn;
+        super_star_step(&turn);
     }
 }
 
@@ -786,25 +796,17 @@ s32 MainGenki(bool first, s32 partyId, s32 mode) {
 
             SacGenkiWeapon& weapon = ac->m_GenkiWeapons[i];
             weapon.m_State = 0;
-            weapon.m_Timer = 0.0f;
             weapon.m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
             weapon.m_TrailPos[0] = math::Vec3(0.0f, 0.0f, 0.0f);
             weapon.m_TrailPos[1] = math::Vec3(0.0f, 0.0f, 0.0f);
             weapon.m_TrailPos[2] = math::Vec3(0.0f, 0.0f, 0.0f);
-            for (s32 j = 0; j < 2; j++) {
+            // FAKE: ends the zero run before the link (docs/FAKES.md), so the positions are cleared before the timer.
+            chr::IsAlbedoPrelinkGuard();
+            weapon.m_Timer = 0.0f;
+            for (s32 j = 0; j < 3; j++) {
                 weapon.m_Trails[j].reset();
             }
-            // FAKE: keep m_Index and m_Type unmerged (as main 0x0108/0x0118).
-            weapon.m_Trails[2].m_Index = util::HANDLE_INDEX_NONE;
-            weapon.m_Trails[2].m_Serial = 0;
-            FAKE_BARRIER();
-            weapon.m_Trails[2].m_Type = util::HANDLE_TYPE_NONE;
-            weapon.m_Trails[2].m_Object = nullptr;
-            weapon.m_Model.m_Index = util::HANDLE_INDEX_NONE;
-            weapon.m_Model.m_Serial = 0;
-            FAKE_BARRIER();
-            weapon.m_Model.m_Type = util::HANDLE_TYPE_NONE;
-            weapon.m_Model.m_Object = nullptr;
+            weapon.m_Model.reset();
             weapon.m_Se.Invalidate();
             weapon.m_Vel = math::Vec3(0.0f, 0.0f, 0.0f);
 
@@ -812,6 +814,12 @@ s32 MainGenki(bool first, s32 partyId, s32 mode) {
             obj.m_State = 0;
             obj.m_Frame = 0.0f;
             obj.m_Type = 0;
+            // FAKE: the unused lane is cleared before the position (docs/FAKES.md), so main's store of the upper half
+            // comes first. __builtin_constant_p is false, but only once the dead stores have been removed.
+            obj.m_Pos._v = vsetq_lane_f32(0.0f, obj.m_Pos._v, 3);
+            if (__builtin_constant_p(i)) {
+                FAKE_CLOBBER();
+            }
             obj.m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
             obj.m_Vel = math::Vec2(0.0f, 0.0f);
         }
