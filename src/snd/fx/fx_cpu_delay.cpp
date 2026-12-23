@@ -27,6 +27,7 @@ FxCpuDelay::FxCpuDelay()
 
 FxCpuDelay::~FxCpuDelay() {}
 
+// Adds the delay to one block of sound, frame by frame. Called by the audio library for the bus the effect is on.
 void FxCpuDelay::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     if (m_Buffer == nullptr) {
         return;

@@ -61,6 +61,12 @@ public:
     std::vector<std::shared_ptr<Shader>> m_Shaders;  // 0x18: one per combination
     s32 m_Count = 1;                                 // 0x30: the number of combinations
 };
+static_assert(sizeof(ShaderVariations) == 0x38, "ShaderVariations layout");
+static_assert(offsetof(ShaderVariations, m_Count) == 0x30, "ShaderVariations layout");
+static_assert(sizeof(ShaderVariations::Option) == 0x18, "ShaderVariations::Option layout");
+static_assert(offsetof(ShaderVariations::Option, m_Count) == 0x10, "ShaderVariations::Option layout");
+static_assert(sizeof(ShaderVariations::Combination) == 0x8c, "ShaderVariations::Combination layout");
+static_assert(offsetof(ShaderVariations::Combination, m_Values) == 0xc, "ShaderVariations::Combination layout");
 
 class PreHUD : public ScreenSpaceObj {
 public:
@@ -131,5 +137,15 @@ public:
     f32 m_Contrast = 1.0f;             // 0xb40
     bool m_DrawsAllSteps = false;      // 0xb44
 };
+static_assert(sizeof(PreHUD) == 0xb50, "PreHUD layout");
+static_assert(offsetof(PreHUD, m_CorrectShaders) == 0x618, "PreHUD layout");
+static_assert(offsetof(PreHUD, m_ParamBuffer) == 0x7e8, "PreHUD layout");
+static_assert(offsetof(PreHUD, m_ClearsBlur) == 0xb10, "PreHUD layout");
+static_assert(offsetof(PreHUD, m_UsesGamma) == 0xb2d, "PreHUD layout");
+static_assert(offsetof(PreHUD, m_DrawsAllSteps) == 0xb44, "PreHUD layout");
+static_assert(sizeof(PreHUD::Params) == 0x20, "PreHUD::Params layout");
+static_assert(offsetof(PreHUD::Params, m_SharpenQuarter) == 0x1c, "PreHUD::Params layout");
+static_assert(sizeof(PreHUD::BlurStep) == 0x8, "PreHUD::BlurStep layout");
+static_assert(offsetof(PreHUD::BlurStep, m_Y) == 0x4, "PreHUD::BlurStep layout");
 
 }  // namespace gfx

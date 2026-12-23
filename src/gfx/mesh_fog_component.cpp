@@ -11,11 +11,12 @@
 
 namespace gfx {
 
+// The g3d model behind a model object.
 static nn::g3d::ModelObj* GetG3dModel(models::DefaultObj* model) {
     return static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
 }
 
-// Out of line (docs/FAKES.md, the components' destructors): inlined into
+// FAKE: defined here and not in the header: inlined into
 // DefaultObj::_createComponents at link time.
 MeshFogComponent::MeshFogComponent() = default;
 

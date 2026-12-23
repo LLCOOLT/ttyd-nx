@@ -21,6 +21,8 @@ struct AnimFrameCtrl {
     f32 (*m_PlayPolicy)(f32 frame, f32 start, f32 end, void* userData);  // 0x10
     void* m_UserData;  // 0x18
 };
+static_assert(sizeof(AnimFrameCtrl) == 0x20, "AnimFrameCtrl layout");
+static_assert(offsetof(AnimFrameCtrl, m_UserData) == 0x18, "AnimFrameCtrl layout");
 
 }  // namespace gfx
 
@@ -49,6 +51,8 @@ struct AnimMemoryBlock {
     void* m_Ptr = nullptr;    // 0x10
     ptrdiff_t m_Offset = -1;  // 0x18
 };
+static_assert(sizeof(AnimMemoryBlock) == 0x20, "AnimMemoryBlock layout");
+static_assert(offsetof(AnimMemoryBlock, m_Offset) == 0x18, "AnimMemoryBlock layout");
 
 // The evaluation cache of an animation object: one entry (12 bytes) per curve and the frame they
 // were evaluated at (AnimObj + 0x30).
@@ -61,6 +65,8 @@ public:
     s32 m_FrameCacheCount;     // 0x0c: the curves of the bound resource
     f32 m_LastFrame;           // 0x10
 };
+static_assert(sizeof(AnimContext) == 0x18, "AnimContext layout");
+static_assert(offsetof(AnimContext, m_LastFrame) == 0x10, "AnimContext layout");
 
 // The base of all animation objects (no vtable in main): the frame controller, the evaluation
 // cache, the result and the work memory. Its constructor is inlined into the array new of each
@@ -86,6 +92,8 @@ public:
     // The work memory given to Build, freed by its owner (heap 3).
     void* m_pBufferPtr;  // 0x50
 };
+static_assert(sizeof(AnimObj) == 0x58, "AnimObj layout");
+static_assert(offsetof(AnimObj, m_pBufferPtr) == 0x50, "AnimObj layout");
 
 // The animations bound to a model: the bind table (per animated target, its index in the model in the
 // low 15 bits; 0x7fff: not bound), a flags word (bit 0: bound). The derived objects follow
@@ -106,6 +114,9 @@ public:
     u16 m_BindCount;  // 0x64: the entries of m_pBindTable
     u8 pad_66[0x68 - 0x66];
 };
+static_assert(sizeof(ModelAnimObj) == 0x68, "ModelAnimObj layout");
+static_assert(offsetof(ModelAnimObj, m_pBindTable) == 0x58, "ModelAnimObj layout");
+static_assert(offsetof(ModelAnimObj, m_BindCount) == 0x64, "ModelAnimObj layout");
 
 // A skeletal animation bound to a skeleton.
 class SkeletalAnimObj : public ModelAnimObj {
@@ -159,6 +170,9 @@ public:
     u8 pad_70[0x90 - 0x70];
 };
 static_assert(sizeof(SkeletalAnimObj) == 0x90, "");
+static_assert(sizeof(SkeletalAnimObj::InitializeArgument) == 0xa0, "SkeletalAnimObj::InitializeArgument layout");
+static_assert(offsetof(SkeletalAnimObj::InitializeArgument, m_MemoryBlocks) == 0x20,
+              "SkeletalAnimObj::InitializeArgument layout");
 
 // Blends several skeletal animations into one result (inlined in main; the blend and apply
 // steps go through the member function tables s_pFuncBlend/s_pFuncApplyTo). 0x28 bytes (the
@@ -207,6 +221,8 @@ private:
     template <int Mode>
     static void SlerpImpl(void* pResult, const void* pTarget, f32 weight);
 };
+static_assert(sizeof(SkeletalAnimBlender) == 0x28, "SkeletalAnimBlender layout");
+static_assert(offsetof(SkeletalAnimBlender, m_pSkeleton) == 0x20, "SkeletalAnimBlender layout");
 
 // A bone visibility animation.
 class BoneVisibilityAnimObj : public ModelAnimObj {
@@ -252,6 +268,10 @@ public:
     u8 pad_70[0x80 - 0x70];
 };
 static_assert(sizeof(BoneVisibilityAnimObj) == 0x80, "");
+static_assert(sizeof(BoneVisibilityAnimObj::InitializeArgument) == 0x80,
+              "BoneVisibilityAnimObj::InitializeArgument layout");
+static_assert(offsetof(BoneVisibilityAnimObj::InitializeArgument, m_MemoryBlocks) == 0x20,
+              "BoneVisibilityAnimObj::InitializeArgument layout");
 
 // A material animation: shader parameters, texture patterns and visibility.
 class MaterialAnimObj : public ModelAnimObj {
@@ -303,6 +323,11 @@ public:
     nn::gfx::DescriptorSlot* m_pDescriptorSlotArray;  // 0x98
 };
 static_assert(sizeof(MaterialAnimObj) == 0xa0, "");
+static_assert(sizeof(MaterialAnimObj::InitializeArgument) == 0xe8, "MaterialAnimObj::InitializeArgument layout");
+static_assert(offsetof(MaterialAnimObj::InitializeArgument, m_HasLoop) == 0x14,
+              "MaterialAnimObj::InitializeArgument layout");
+static_assert(offsetof(MaterialAnimObj::InitializeArgument, m_MemoryBlocks) == 0x28,
+              "MaterialAnimObj::InitializeArgument layout");
 
 // A shape animation: the blend weights of the key shapes.
 class ShapeAnimObj : public ModelAnimObj {
@@ -349,6 +374,9 @@ public:
     u8 pad_70[0x88 - 0x70];
 };
 static_assert(sizeof(ShapeAnimObj) == 0x88, "");
+static_assert(sizeof(ShapeAnimObj::InitializeArgument) == 0xa8, "ShapeAnimObj::InitializeArgument layout");
+static_assert(offsetof(ShapeAnimObj::InitializeArgument, m_MemoryBlocks) == 0x28,
+              "ShapeAnimObj::InitializeArgument layout");
 
 }  // namespace g3d
 }  // namespace nn

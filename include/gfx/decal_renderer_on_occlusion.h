@@ -4,6 +4,7 @@
 // decompiled so far; their names come from the property sets ("occlusiondecal",
 // "occlusiondecal_postlighting"), the rest of the members are not mapped yet.
 
+#include <stddef.h>
 #include <memory>
 #include <vector>
 
@@ -68,5 +69,9 @@ public:
     UniformBuffer m_Uniform;  // 0x788: an OcclusionBlock
     f32 m_Opacity;   // 0x828
 };
+static_assert(sizeof(DecalRendererOnOcclusion) == 0x830, "DecalRendererOnOcclusion layout");
+static_assert(offsetof(DecalRendererOnOcclusion, m_Renderer) == 0x598, "DecalRendererOnOcclusion layout");
+static_assert(offsetof(DecalRendererOnOcclusion, m_DepthTest) == 0x618, "DecalRendererOnOcclusion layout");
+static_assert(offsetof(DecalRendererOnOcclusion, m_Opacity) == 0x828, "DecalRendererOnOcclusion layout");
 
 }  // namespace gfx

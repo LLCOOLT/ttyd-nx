@@ -8,8 +8,7 @@ namespace util {
 HandleBase::~HandleBase() {}
 
 // FAKE: main has HandleBase::set at 0x71002f0ae8 and keeps the intermediate Handle<T> vtable store
-// before set() in wld::fld::*::GetHandle; defining setLink here defers inlining until ThinLTO
-// (docs/FAKES.md).
+// before set() in wld::fld::*::GetHandle; defining setLink here defers inlining until ThinLTO.
 void HandleBase::setLink(HandlePtr* object) {
     m_Index = HANDLE_INDEX_NONE;
     m_Type = HANDLE_TYPE_NONE;
@@ -55,9 +54,8 @@ static inline void RegisterHandle(HandlePtr* object, u32 type) {
     if (object == nullptr) {
         goto done;
     }
-    // FAKE: `start` lives three instructions longer, and the second search's test is a block of its own
-    // (docs/FAKES.md): where the constructor is inlined in a loop, main's register allocation takes `start` before
-    // the search's index.
+    // FAKE: `start` lives three instructions longer, and the second search's test is a block of its own: where the
+    // constructor is inlined in a loop, main's register allocation takes `start` before the search's index.
     FAKE_VALUE(start);
     slot = slots;
     for (index = 0; index < start; index++, slot++) {
@@ -76,8 +74,8 @@ done:
 
 HandlePtr::HandlePtr(u32 type) : m_Type(type), m_Index(HANDLE_INDEX_NONE) { RegisterHandle(this, type); }
 
-// The constructor above for an object that is not known not to be null: Chr's constructor makes the handle parts
-// of the character and of its camera target with it, before the objects themselves (docs/FAKES.md); main tests the
+// FAKE: the constructor above for an object that is not known not to be null: Chr's constructor makes the handle parts
+// of the character and of its camera target with it, before the objects themselves; main tests the
 // target for null between the two searches. Here, because a unit that constructs a HandlePtr inline takes the
 // vtable's GOT load into the destructor below.
 void ConstructHandlePtr(void* storage, u32 type) {

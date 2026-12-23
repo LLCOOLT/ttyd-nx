@@ -23,6 +23,7 @@ FxCpuLimiter::FxCpuLimiter()
 
 FxCpuLimiter::~FxCpuLimiter() {}
 
+// Limits the peaks of one block of sound. Called by the audio library for the bus the effect is on.
 void FxCpuLimiter::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     if (m_Buffer == nullptr) {
         return;

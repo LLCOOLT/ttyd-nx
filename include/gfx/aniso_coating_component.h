@@ -38,5 +38,11 @@ public:
     std::unordered_map<s32, MaterialParams> m_Materials;  // 0x10: by material index
     s32 m_MaterialIndex = -1;                             // 0x38: the material addShape read last
 };
+static_assert(sizeof(AnisoCoatingComponent) == 0x40, "AnisoCoatingComponent layout");
+static_assert(offsetof(AnisoCoatingComponent, m_Model) == 0x8, "AnisoCoatingComponent layout");
+static_assert(offsetof(AnisoCoatingComponent, m_MaterialIndex) == 0x38, "AnisoCoatingComponent layout");
+static_assert(sizeof(AnisoCoatingComponent::MaterialParams) == 0x20, "AnisoCoatingComponent::MaterialParams layout");
+static_assert(offsetof(AnisoCoatingComponent::MaterialParams, m_Clip) == 0xc,
+              "AnisoCoatingComponent::MaterialParams layout");
 
 }  // namespace gfx

@@ -21,6 +21,7 @@
 #include "wld/fld/data.h"
 
 // Instantiated in src/wld/fld/mobj/mobj.cpp, as in main.
+// Kept (possibly original): instantiated in another file, as in main.
 extern template class gfx::Handle<wld::base::Model>;
 
 namespace wld {
@@ -41,8 +42,8 @@ const std::array<SlitModelCtrl::ModeParam, 4> SlitModelCtrl::s_ModeParams = {{
 }};
 
 // FAKE: `dst = gfx::Handle<base::Model>(created)` with the handle's serial, index and type copied as one
-// 16-byte block and the object after it (see FAKES.md): main's null-handle constants come in the
-// order that copy gives (HandleBase::operator= copies field by field).
+// 16-byte block and the object after it: main's null-handle constants come in the order that copy gives
+// (HandleBase::operator= copies field by field).
 static inline void SetModelHandle(gfx::Handle<base::Model>& dst, base::Model* created) {
     gfx::Handle<base::Model> handle(created);
     std::memcpy(&dst.m_Serial, &handle.m_Serial,
@@ -55,8 +56,8 @@ static inline void SetObjName(gfx::models::DefaultObj* obj, const char* name) {
     nn::util::Strlcpy(obj->m_Name, name != nullptr ? name : "<noname>", static_cast<int>(sizeof(obj->m_Name)));
 }
 
-// FAKE: the count from the raw byte span (as in pera_calculator_no_flip_for_pera_dir_check.cpp),
-// so the loop guard is main's `cmp x9, x13, lsl #29` against 0x100000000.
+// FAKE: the count from the raw byte span (as in pera_calculator_no_flip_for_pera_dir_check.cpp), so
+// the loop guard is main's `cmp x9, x13, lsl #29` against 0x100000000.
 template <typename T>
 static inline s32 RawCount(const std::vector<T>& v) {
     return static_cast<s32>((reinterpret_cast<uintptr_t>(v.data() + v.size()) -
@@ -258,6 +259,7 @@ static inline void SetAlbedoVolume(SlitModelCtrl::Model& model, f32 width, f32 h
     f32 half = height * 0.5f;  // main reads the mode's sizes and halves the height before the model
     base::Model* built = model.m_Model.get();
     for (s64 i = 0; i < RawCount(built->m_Objs); i++) {
+        // FAKE: the annotation hides the value from the optimiser.
         uintptr_t begin = __builtin_annotation(reinterpret_cast<uintptr_t>(built->m_Objs.data()), "fake");
         uintptr_t end = reinterpret_cast<uintptr_t>(built->m_Objs.end().base());
         u64 count = static_cast<u64>(static_cast<s64>(end - begin) >> 3);
@@ -307,7 +309,7 @@ bool SlitModelCtrl::hasAnime(std::string_view name) {
     } else {
         return false;
     }
-    // FAKE: branch weight; main falls into setMode and branches to one shared mode test (docs/FAKES.md).
+    // Kept (possibly original): branch weight; main falls into setMode and branches to one shared mode test.
     if (__builtin_expect(current != mode, 1)) {
         setMode(mode);
     }
@@ -316,14 +318,15 @@ bool SlitModelCtrl::hasAnime(std::string_view name) {
 
 // The combined albedo of `model` is drawn or not, the model shown with it, and its animation
 // paused while hidden (inlined three times into setAnimeEnabled).
-// FAKE: __builtin_annotation on slot.serial and enabled (docs/FAKES.md) keeps main's repeated
-// m_Model serial check + m_Objs load after the size test and the per-model m_Visible zext.
+// FAKE: __builtin_annotation on slot.serial and enabled keeps main's repeated m_Model serial check
+// + m_Objs load after the size test and the per-model m_Visible zext.
 static inline __attribute__((always_inline)) base::Model* ResolveModelAgain(const gfx::Handle<base::Model>& handle) {
     ::util::HandleSlot& slot = ::util::g_HandleSlots[handle.m_Type][handle.m_Index];
     base::Model* object = reinterpret_cast<base::Model*>(slot.object);
     return __builtin_annotation(slot.serial, "fake") == handle.m_Serial ? object : nullptr;
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void EnableModel(SlitModelCtrl::Model& model, bool enabled, bool paused) {
     for (s32 i = 0; i < static_cast<s32>(model.m_Model->m_Objs.size()); i++) {
         std::vector<base::ModelUnit*>& units = ResolveModelAgain(model.m_Model)->m_Objs;
@@ -339,6 +342,7 @@ static inline __attribute__((always_inline)) void EnableModel(SlitModelCtrl::Mod
             component->m_Core->m_IsDrawn = enabled;
         }
     }
+    // FAKE: the annotation hides `enabled` from the optimiser.
     model.m_Model->m_Visible = __builtin_annotation(enabled, "fake");
     gfx::ModelAnim* anime = model.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anime != nullptr) {
@@ -611,7 +615,7 @@ inline gfx::lct::Locator* GetLocator(gfx::models::DefaultObj* obj, const char* n
 }
 
 // Gives the locator `name` of `dst`'s render object the rotation of `src`'s.
-// FAKE: always_inline (docs/FAKES.md): main has both copies inline; clang's cost is 585 against 569.
+// FAKE: always_inline: main has both copies inline; clang's cost is 585 against 569.
 __attribute__((always_inline)) inline void CopyLocatorRot(ModelCtrl& dst, const ModelCtrl& src, const char* name) {
     gfx::lct::Locator* srcLct = FindLocator(src.m_Model->getCurrentObj(), name);
     if (srcLct == nullptr) {

@@ -91,6 +91,8 @@ struct DisposData {
     const char* actionSets[EVENT_COUNT];
     u8 pad_110[0x120 - 0x110];
 };
+static_assert(sizeof(DisposData) == 0x120, "DisposData layout");
+static_assert(offsetof(DisposData, playerActionSet) == 0xa8, "DisposData layout");
 
 // An entry of "snd::data::s_groupDataList" or "snd::data::s_userGroupDataList": a name and the
 // names of the groups (or user group files) it stands for.
@@ -161,6 +163,7 @@ public:
     void LoadUserGroup(const char* name);
 
     // The instance (0x71024f4d10).
+    // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
     static __attribute__((visibility("hidden"))) GroupCtrl* s_Instance;
 
     Entry m_Entries[ENTRY_COUNT];

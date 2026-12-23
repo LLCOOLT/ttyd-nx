@@ -32,5 +32,7 @@ struct ExtraSampler {
     s32 m_Index;             // 0x48: the material's sampler index
     u32 m_DefaultIndex;      // 0x4c: the same (read unsigned)
 };
+static_assert(sizeof(ExtraSampler) == 0x50, "ExtraSampler layout");
+static_assert(offsetof(ExtraSampler, m_DefaultIndex) == 0x4c, "ExtraSampler layout");
 
 }  // namespace gfx

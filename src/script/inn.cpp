@@ -9,11 +9,6 @@
 #include "script/game.h"
 #include "wld/fld/npc/npc.h"
 
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
-// their addresses with adrp/add as from the file that defines them.
-#define HIDDEN __attribute__((visibility("hidden")))
-
 namespace inn {
 
 // An inn as the script describes it (script type inn::InnInfo, a reference type).
@@ -22,6 +17,7 @@ public:
     InnInfo() : m_RefCount(0) {}
     ~InnInfo();
 
+    // Notes one more user of the inn.
     // 0x7100699790
     void AddRef() { asAtomicInc(m_RefCount); }
     void Release();
@@ -61,6 +57,7 @@ static_assert(sizeof(InnInfo) == 0x110, "InnInfo layout");
 // 0x710069a7dc
 InnInfo::~InnInfo() {}
 
+// Notes one user less of the inn, and frees it after the last one.
 // 0x7100699798
 void InnInfo::Release() {
     if (asAtomicDec(m_RefCount) == 0) {
@@ -72,6 +69,7 @@ void InnInfo::Release() {
 }
 
 // The inn being stayed at (0x71025b2758; Setup sets it). Hidden: main reaches it directly.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) InnInfo* g_Inn;
 
 }  // namespace inn
@@ -95,6 +93,7 @@ const s32 INN_MSG_11 = 11;
 const s32 INN_MSG_12 = 12;
 const s32 INN_MSG_13 = 13;
 
+// A new inn without any details.
 // 0x71006994a0
 static InnInfo* CreateInnInfo() {
     InnInfo* info = new InnInfo();
@@ -102,6 +101,9 @@ static InnInfo* CreateInnInfo() {
     return info;
 }
 
+// A new inn with all its details: the house, the breakfast and where it lies, the price, the bed,
+// the camera, where Mario talks to the innkeeper, the innkeeper, the messages, and events of its
+// own for going to bed and getting up.
 // 0x7100699530
 static InnInfo* CreateInnInfoWith(as::string houseId, as::string breakfast, math::Vec3 breakfastPos, s32 coin,
                                   math::Vec3 bed, math::Vec3 bed_side, math::Vec3 camPt, math::Vec3 camAt,
@@ -149,16 +151,19 @@ static void Setup(InnInfo* data) {
     as::Context::current()->done();
 }
 
+// The price for a night at the inn.
 static s32 GetRyoukin() {
     as::Context::current()->done();
     return g_Inn->m_Coin;
 }
 
+// The name of the innkeeper.
 static as::string GetNpcName() {
     as::Context::current()->done();
     return g_Inn->m_Name;
 }
 
+// The label of message `msg_id` of the inn.
 static as::string GetMsg(s32 msg_id) {
     as::Context::current()->done();
     return *static_cast<as::string*>(g_Inn->m_MsgLabel->At(msg_id));
@@ -184,16 +189,19 @@ static bool CheckMaxPower() {
     return false;
 }
 
+// The event of its own that the inn uses when Mario goes to bed, empty for the usual one.
 static as::string GetToBedEvent() {
     as::Context::current()->done();
     return g_Inn->m_CustomToBed;
 }
 
+// The event of its own that the inn uses when Mario gets up, empty for the usual one.
 static as::string GetFromBedEvent() {
     as::Context::current()->done();
     return g_Inn->m_CustomFromBed;
 }
 
+// Where the camera is, what it looks at and how wide its view is while Mario sleeps.
 static void GetCameraPos(math::Vec3& camPt, math::Vec3& camAt, f32& camFovy) {
     InnInfo* info = g_Inn;
     camPt = info->m_CamPt;
@@ -202,36 +210,43 @@ static void GetCameraPos(math::Vec3& camPt, math::Vec3& camAt, f32& camFovy) {
     as::Context::current()->done();
 }
 
+// Where Mario lies in bed.
 static math::Vec3 GetBedPos() {
     as::Context::current()->done();
     return g_Inn->m_Bed;
 }
 
+// Where Mario stands beside the bed.
 static math::Vec3 GetBedSidePos() {
     as::Context::current()->done();
     return g_Inn->m_BedSide;
 }
 
+// The direction in which the bed stands, in degrees.
 static f32 GetBedDeg() {
     as::Context::current()->done();
     return g_Inn->m_BedDeg;
 }
 
+// Where Mario stands to talk to the innkeeper.
 static math::Vec3 GetNpcTalkPos() {
     as::Context::current()->done();
     return g_Inn->m_NpcTalk;
 }
 
+// The id of the house the inn is in.
 static as::string GetHouseId() {
     as::Context::current()->done();
     return g_Inn->m_HouseId;
 }
 
+// The item served as breakfast.
 static as::string GetBreakfastName() {
     as::Context::current()->done();
     return g_Inn->m_Breakfast;
 }
 
+// Where the breakfast lies.
 static math::Vec3 GetBreakfastPos() {
     as::Context::current()->done();
     return g_Inn->m_BreakfastPos;

@@ -70,6 +70,7 @@ void Main();
 namespace ui {
 namespace hud {
 void CounterMain();
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) bool g_CounterReady;
 }  // namespace hud
 }  // namespace ui
@@ -99,7 +100,7 @@ namespace fiber {
 Manager* g_Manager;  // 0x7102525010
 }  // namespace fiber
 namespace time {
-// FAKE: weak: its empty definition must not be imported into other units (docs/FAKES.md).
+// FAKE: weak: its empty definition must not be imported into other units.
 __attribute__((weak)) Manager* g_TimeManager;  // 0x7102525028
 }  // namespace time
 }  // namespace sys
@@ -115,8 +116,8 @@ namespace msg {
 Manager* g_Manager;
 }  // namespace msg
 namespace ui {
-SceneNodes* g_SceneNodes;  // 0x7102520578
-Manager* g_Manager;
+Manager* g_SceneNodes;  // 0x7102520578
+hud::Manager* g_Manager;
 }  // namespace ui
 namespace hid {
 Manager* g_Manager;
@@ -264,14 +265,14 @@ void NotificationMessage() {
     }
     switch (nn::oe::GetOperationMode()) {
     case nn::oe::OperationMode_Handheld:
-        gfx::g_Manager->changeToHandheld();
+        gfx::g_Manager->setHandheldMode();
         if (snd::Game::s_Instance != nullptr) {
             snd::Game::s_Instance->m_FinalMixEnabled = true;
         }
         g_IsHandheld = true;
         break;
     case nn::oe::OperationMode_Console:
-        gfx::g_Manager->changeToConsole();
+        gfx::g_Manager->setDockedMode();
         if (snd::Game::s_Instance != nullptr) {
             snd::Game::s_Instance->m_FinalMixEnabled = false;
         }
@@ -323,8 +324,7 @@ void NotificationThread(void* argument) {
 }
 
 // 0x71003298a0
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void SetSystemFlag(u32 flags, bool on) {
     if (!on) {
         // Cleared at the end of the frame, by MainLoop.
@@ -338,8 +338,8 @@ __attribute__((noinline)) void SetSystemFlag(u32 flags, bool on) {
 
 }  // namespace sys
 
-// Constructors main has inlined in StartGame, kept here (docs/FAKES.md): their classes' headers
-// are included widely.
+// FAKE: constructors main has inlined in StartGame, defined here in local classes and not in
+// their classes' headers.
 namespace {
 
 struct NewProcManager : sys::proc::Manager {
@@ -507,8 +507,7 @@ void StartGame() {
         sys::proc::Proc* parent = procs->m_Current;
         procs->m_NextName = "g_UI->Main";
         procs->m_NextPriority = 0x27;
-        ui::SceneNodes* sceneNodes = new (procs->Alloc(sizeof(ui::SceneNodes), sys::proc::Manager::LINK_CHILD))
-            ui::SceneNodes;
+        ui::Manager* sceneNodes = new (procs->Alloc(sizeof(ui::Manager), sys::proc::Manager::LINK_CHILD)) ui::Manager;
         sceneNodes->m_First = nullptr;
         ui::InitSceneNodes(sceneNodes);
         procs->m_Current = parent;
@@ -533,7 +532,7 @@ void StartGame() {
     ui::hud::g_CounterReady = true;
     ui::hud::g_CounterEntries = static_cast<ui::hud::CounterEntry*>(
         operator new(sizeof(ui::hud::CounterEntry) * ui::hud::COUNTER_ENTRY_COUNT));
-    // FAKE: the flag read as one bit (docs/FAKES.md): main's flag is an i1, as in wld::fld::Manager::releaseMap.
+    // FAKE: the flag read as one bit: main's flag is an i1, as in wld::fld::Manager::releaseMap.
     memset(ui::hud::g_CounterEntries, 0,
            *reinterpret_cast<const unsigned _ExtInt(1)*>(&ui::hud::g_CounterReady) ? sizeof(ui::hud::CounterEntry) * ui::hud::COUNTER_ENTRY_COUNT : 0);
     sys::proc::g_Manager->CreateFunctionChild("ui::hud::winMgrMain", 0x27, ui::hud::CounterMain);

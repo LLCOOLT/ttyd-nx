@@ -31,7 +31,7 @@ static inline const char* ExitFunc(LinkNode* link) {
         s32 index = link->getType() - 2;
         if (static_cast<u32>(index) <= 10) {
             const char* const* table = s_ExitFuncs;
-            // FAKE: FAKE_VALUE2 (docs/FAKES.md): keeps the table of absolute pointers and the signed index.
+            // FAKE: FAKE_VALUE2: keeps the table of absolute pointers and the signed index.
             FAKE_VALUE2(table, index);
             func = table[index];
         } else {

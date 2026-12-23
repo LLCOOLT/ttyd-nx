@@ -46,6 +46,7 @@ public:
 
     std::vector<Entry> m_Entries;
 };
+static_assert(sizeof(SystemEvent::Entry) == 0x30, "SystemEvent::Entry layout");
 
 }  // namespace fld
 }  // namespace wld

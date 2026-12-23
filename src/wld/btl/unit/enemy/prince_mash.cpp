@@ -47,6 +47,7 @@ data::BATTLEDATA prince_mash_bunsin_data_table[] = {
 };
 
 // Hidden: the battle data module reaches it with adrp/add (src/wld/btl/data/main_units.cpp).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) data::ENTRYUNIT entry_prince_mash = {
     "プリンス・マッシュの分身", 1, 0x4000004, math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 

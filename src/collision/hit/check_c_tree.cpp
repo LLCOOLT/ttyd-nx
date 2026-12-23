@@ -29,12 +29,13 @@
 #include "collision/shape/shape.h"
 #include "collision/special_functions.h"
 
-// FAKE: CheckCTree's area hits (0x7100217e40, not decompiled yet) store points with this
-// SpecialFunctionsTemplate; until they are, an explicit instantiation emits its members.
+// Kept (possibly original): an explicit instantiation emits the members of the SpecialFunctionsTemplate that
+// CheckCTree's area hits store points with.
 template class util::type_traits::SpecialFunctionsTemplate<collision::shape::Point>;
 
 
-// FAKE: the same for the mesh hits' tuples (every member of the instance has an out-of-line copy in main).
+// Kept (possibly original): the same for the mesh hits' tuples (every member of the instance has an out-of-line copy in
+// main).
 template class util::DynamicTuple::DynamicTupleCore<collision::result::ResultMeshHit, collision::result::ResultHitPlace>;
 template void* util::DynamicTuple::DynamicTupleCore<collision::result::ResultMeshHit,
                                                     collision::result::ResultHitPlace>::Find<0>(const std::type_info&);
@@ -160,7 +161,7 @@ void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const HitContactList&
         const walker::HitContactData& contact = *it;
         HitPlace hitPlace = place(contact);
         // FAKE: stands in for the fourth lambda main numbers before the single-contact overload's $_4
-        // (the lookups below take three); what it is in the original is unknown. See docs/FAKES.md.
+        // (the lookups below take three); what it is in the original is unknown.
         auto enter = [&](object::ObjRoot* obj, const char* name) {
             entryMeshHit(chr, obj, name, hitPlace, contact.m_Attribute, contact.m_Word08, contact.m_Pos,
                          contact.m_Normal, results);
@@ -310,7 +311,7 @@ static inline void AddFloor(wld::chr::ContactList<wld::chr::MapContact>& floors,
 
 // The body of HitObj::setPos, which main inlines here only (its other callers call it out of
 // line; hit_obj.cpp keeps it noinline).
-// FAKE (docs/FAKES.md): a copy of wld::chr::HitObj::setPos.
+// FAKE: a copy of wld::chr::HitObj::setPos, so that it is inlined here although setPos is noinline.
 static inline void ResetHitObj(wld::chr::HitObj* hitObj, math::Vec3 p) {
     hitObj->pos = p;
     hitObj->nextPos = p;
@@ -361,7 +362,7 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
 
     bool airborne = hitObj->m_Airborne;
     bool rising = hitObj->m_Rising;
-    // FAKE: the probability (docs/FAKES.md) keeps `results` on the stack from here to the floors' search.
+    // FAKE: the probability keeps `results` on the stack from here to the floors' search.
     if (__builtin_expect_with_probability(!airborne && !rising, 1, 0.6)) {
         wld::chr::HitObj::Contact bestContact;
         CFaceHitQuery::FaceInfo& bestInfo = bestContact.info;
@@ -371,7 +372,7 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
         s32 bestIdx = 0;
         f32 bestDist = FLT_MAX;
         f32 dist;
-        // FAKE: the search loop with its test at the bottom (docs/FAKES.md).
+        // FAKE: the search loop with its test at the bottom.
         goto test;
     body:
         if (!hitObj->contacts[static_cast<s32>(i)].hit) {
@@ -417,7 +418,7 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
         const walker::HitContactData* floors =
             reinterpret_cast<const walker::HitContactData*>(chr->m_HitObj->floors.begin());
         s32 count = static_cast<s32>(chr->m_HitObj->floors.count);
-        // FAKE: always true; keeps the load of the position above this branch (docs/FAKES.md).
+        // FAKE: always true; keeps the load of the position above this branch.
         __builtin_assume(exclude != ~0ull);
         if (count > 0) {
             f32 targetY = chrPos.get_y() + chr->m_HitOffsetPos.get_y();

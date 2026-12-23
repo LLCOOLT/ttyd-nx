@@ -135,6 +135,13 @@ public:
     s32 m_Kind = 0;  // 0x1a0
     u8 pad_1a4[0x1a8 - 0x1a4];
 };
+static_assert(sizeof(CMeshT) == 0x1b0, "CMeshT layout");
+static_assert(offsetof(CMeshT, m_Radius) == 0xc0, "CMeshT layout");
+static_assert(offsetof(CMeshT, m_IsTransformed) == 0x190, "CMeshT layout");
+static_assert(offsetof(CMeshT, m_Kind) == 0x1a0, "CMeshT layout");
+static_assert(sizeof(CMeshT::Vertex) == 0x10, "CMeshT::Vertex layout");
+static_assert(sizeof(CMeshT::Face) == 0x20, "CMeshT::Face layout");
+static_assert(offsetof(CMeshT::Face, m_Normal) == 0x10, "CMeshT::Face layout");
 
 class CMeshWiiU : public CMeshT {
 public:
@@ -165,3 +172,5 @@ public:
     std::string m_Str;  // 0x1b0: assigned "" in CModelWiiU::GetMesh's dummy mesh
     u8 pad_1c8[0x8];
 };
+static_assert(sizeof(CMeshWiiU) == 0x1d0, "CMeshWiiU layout");
+static_assert(offsetof(CMeshWiiU, m_Str) == 0x1b0, "CMeshWiiU layout");

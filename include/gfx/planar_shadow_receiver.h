@@ -3,6 +3,7 @@
 // gfx::PlanarShadowReceiver (RTTI names): draws the planar shadows of the casters onto the
 // receivers. Member names are invented (NAME_PROVENANCE.md).
 
+#include <stddef.h>
 #include <memory>
 
 #include "gfx/screen_space_obj.h"
@@ -51,5 +52,9 @@ public:
     void* m_Reserved;                   // 0x758
     bool m_ReceivesShadowOnBackground;  // 0x760: "useReceiveShadowToBackGround"
 };
+static_assert(sizeof(PlanarShadowReceiver) == 0x770, "PlanarShadowReceiver layout");
+static_assert(offsetof(PlanarShadowReceiver, m_Renderer) == 0x630, "PlanarShadowReceiver layout");
+static_assert(offsetof(PlanarShadowReceiver, m_Target) == 0x6b8, "PlanarShadowReceiver layout");
+static_assert(offsetof(PlanarShadowReceiver, m_ReceivesShadowOnBackground) == 0x760, "PlanarShadowReceiver layout");
 
 }  // namespace gfx

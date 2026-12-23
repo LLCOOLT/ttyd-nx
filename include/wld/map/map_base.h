@@ -40,6 +40,8 @@ struct RoadCamera {
     // made before the allocation, which main keeps.
     static void* operator new(size_t size) { return ::operator new(size); }
 };
+static_assert(sizeof(RoadCamera) == 0x20, "RoadCamera layout");
+static_assert(offsetof(RoadCamera, m_File) == 0x18, "RoadCamera layout");
 
 class MapBase : public chr::Chr {
 public:
@@ -73,9 +75,12 @@ public:
     fs::File* m_CtbFile;        // 0xf28: the collision tree
     RoadCamera* m_RoadCamera;   // 0xf30
 };
+static_assert(sizeof(MapBase) == 0xf40, "MapBase layout");
+static_assert(offsetof(MapBase, m_CsbFile) == 0xf20, "MapBase layout");
+static_assert(offsetof(MapBase, m_RoadCamera) == 0xf30, "MapBase layout");
 
 }  // namespace map
 }  // namespace wld
 
-// FAKE: see wld::chr::StaticChrType.
+// Kept (possibly original): the node is instantiated in one file only (see wld::chr::StaticChrType).
 extern template const wld::chr::ChrType* wld::chr::StaticChrType<wld::map::MapBase, wld::chr::Chr>();

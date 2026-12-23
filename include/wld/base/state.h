@@ -54,8 +54,8 @@ public:
 
     // Leaves the current state for the state `id` (none while the current one is locked or is
     // already `id`).
-    // FAKE: always_inline (docs/FAKES.md): main inlines change(Id) at all call sites
-    // (e.g. Mobj::directReaction, Stay::update) and has no out-of-line 1-arg instantiation.
+    // FAKE: always_inline: main inlines change(Id) at all call sites (e.g. Mobj::directReaction,
+    // Stay::update) and has no out-of-line 1-arg instantiation.
     __attribute__((always_inline)) inline void change(Id id) {
         m_Request = -1;
         State<T>* current = m_Current;

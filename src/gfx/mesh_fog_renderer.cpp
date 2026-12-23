@@ -71,6 +71,7 @@ MeshFogRenderer::~MeshFogRenderer() {
     m_Finalizer.finalize();
 }
 
+// Has nothing to update.
 void MeshFogRenderer::calc() {}
 
 bool MeshFogRenderer::destroy() {

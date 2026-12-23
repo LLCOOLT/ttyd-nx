@@ -56,6 +56,8 @@ struct HitFaceSelection {
     bool m_SceneOnly;   // 0xc26: only faces of the scene's own mesh
     u8 pad_c27;
 };
+static_assert(sizeof(HitFaceSelection) == 0xc28, "HitFaceSelection layout");
+static_assert(offsetof(HitFaceSelection, m_SceneOnly) == 0xc26, "HitFaceSelection layout");
 
 // One face a sphere or capsule test hit (0x50 bytes).
 struct HitFaceHit {
@@ -75,7 +77,7 @@ static_assert(sizeof(HitFaceHit) == 0x50, "HitFaceHit layout");
 }  // namespace chr
 }  // namespace wld
 
-// FAKE (docs/FAKES.md, HitFaceHitList::add): the hits' allocator keeps the capture in construct.
+// FAKE: for HitFaceHitList::add: the hits' allocator keeps the capture in construct.
 template <>
 struct MemAllocatorCaptures<wld::chr::HitFaceHit> {
     enum { VALUE = 1 };
@@ -90,7 +92,7 @@ namespace chr {
 typedef std::pair<s32, bool> SortedFaceHit;
 
 // A sweep of a sphere, or of an upright capsule, through the selected faces and what it met
-// (0x98 bytes on the stack; name invented). The sphere's centre is the start; the capsule
+// (0xa0 bytes on the stack; name invented). The sphere's centre is the start; the capsule
 // reaches `m_Height` above it.
 struct HitFaceHitList {
     HitFaceHitList() : m_Radius(0.0f), m_Height(0.0f), m_MinY(-99999.0f), m_Exclude(0), m_Settle(false),
@@ -98,8 +100,9 @@ struct HitFaceHitList {
                        m_SizeZ(0.0f), m_Angle(0.0f), m_Ellipse(false) {}
 
     // Takes the object's size across (x and z) and the angle and switch of its ellipse (the debug
-    // ellipse test). FAKE: this and firstHit are in hit_obj.cpp, so that PushOutOfWalls and
-    // ResolveWalls inline them at the link only (docs/FAKES.md).
+    // ellipse test).
+    // FAKE: this and firstHit are in hit_obj.cpp, so that PushOutOfWalls and ResolveWalls inline
+    // them at the link only.
     void setBody(f32 sizeX, f32 sizeZ, f32 angle, bool ellipse);
     // The hit met first.
     const HitFaceHit& firstHit() const;
@@ -190,6 +193,8 @@ struct HitFaceBounds {
     bool m_Outside;    // 0x42: a face's box lies outside the move's, across
     bool m_LeftOut;    // 0x43: the face checked last is left out of the list (checkFace)
 };
+static_assert(sizeof(HitFaceBounds) == 0x50, "HitFaceBounds layout");
+static_assert(offsetof(HitFaceBounds, m_LeftOut) == 0x43, "HitFaceBounds layout");
 
 // The face a segment test met: the first 0x50 bytes of a CFaceHitQuery (name invented).
 struct FaceHit {
@@ -227,7 +232,7 @@ struct HeadBumpHit {
 static_assert(sizeof(HeadBumpHit) == 0x70, "HeadBumpHit layout");
 
 // A ring of 16 ground rays around a centre, in 8 opposite pairs 22.5 degrees apart: the ground
-// test of a character whose probes stand on nothing (0x80 bytes and more on the stack; name
+// test of a character whose probes stand on nothing (0xa0 bytes on the stack; name
 // invented).
 struct GroundRing {
     GroundRing(f32 radius, HitObj* obj, const CFaceList& faces, const s32* indices, const math::Vec3& center, f32 up,
@@ -315,8 +320,8 @@ bool CheckWallSegments(WallSegmentHit* out, HitObj* obj, const CCollisionSceneWi
 // is clear, else the clear height found in four halvings (0x710090264c).
 bool SweepProbes(f32 rise, CeilingHit* out, HitObj* obj, const CCollisionSceneWiiU* scene, u64 exclude,
                  const HitFaceSelection* selection, const math::Vec3& from);
-// Moves only the position of `obj` to `pos`. FAKE: a function of hit_obj.cpp, so that ResolveWalls inlines it at the
-// link only (docs/FAKES.md).
+// Moves only the position of `obj` to `pos`.
+// FAKE: a function of hit_obj.cpp, so that ResolveWalls inlines it at the link only.
 void SetBodyPos(HitObj* obj, const math::Vec3& pos);
 // The kinds of wall test PushOutOfWalls makes (four-character codes).
 const u32 WALL_PASS_STEP = 0x73746570;   // 'step': a small sphere from 0.45 to the step height
@@ -333,7 +338,7 @@ void ResolveStep(f32 dy, f32 fall, f32 floorY, HitObj* obj, const CCollisionScen
                  const HitFaceSelection* walls, bool* pushed, u64 passExclude, u64 ceilingExclude,
                  u64 groundExclude, bool waterOnly, math::Vec3 from, bool moved);           // 0x71009056c0
 // FAKE: the steps of HitObj::collectNearFaces that hit_obj.cpp holds, so that they are inlined only at the link
-// (docs/FAKES.md; HitFaceCollect's constructor and setBody too).
+// (HitFaceCollect's constructor and setBody too).
 // Gathers the faces `collect` asks for into the storage of `list` and marks the end of them (a normal x of 2).
 void GatherFaces(HitFaceCollect* collect, CFaceList list);
 // Takes the gathered faces as `obj`'s face list: `found` of them, as far as the storage holds them (at least

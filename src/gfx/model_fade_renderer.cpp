@@ -23,8 +23,7 @@ static_assert(offsetof(ModelFadeRenderer, m_Shader) == 0x6b0, "");
 static_assert(offsetof(ModelFadeRenderer, m_OpaqueBlend) == 0x720, "");
 static_assert(offsetof(ModelFadeRenderer, m_Speed) == 0x760, "");
 
-// FAKE: always_inline (docs/FAKES.md): main has the clear and the target set up written out in
-// both passes.
+// FAKE: always_inline: main has the clear and the target set up written out in both passes.
 __attribute__((always_inline)) void ModelFadeRenderer::bindTarget(CommandBuffer& buffer) {
     nn::gfx::DepthStencilView* depth;
     {
@@ -116,8 +115,8 @@ void ModelFadeRenderer::_initializeState() {
         info.SetDepthWriteEnabled(false);
         info.SetStencilTestEnabled(false);
     });
-    // FAKE: (docs/FAKES.md) the blend states' addresses formed from `this` as integers: main forms
-    // them again at each call instead of keeping the constructor's in saved registers.
+    // FAKE: the blend states' addresses formed from `this` as integers: main forms them again at
+    // each call instead of keeping the constructor's in saved registers.
     // 0x710095f2c8
     util::InitializeBlendState(
         reinterpret_cast<nn::gfx::BlendState*>(reinterpret_cast<uintptr_t>(this) +

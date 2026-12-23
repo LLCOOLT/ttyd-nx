@@ -51,6 +51,7 @@ inline bool BeatTime(Handle& handle, f32* time) {
     return !(*time <= 66.0f);
 }
 
+// `a` divided by `b`, or 0 when `b` is 0.
 inline s32 DivOrZero(s32 a, s32 b) { return b != 0 ? a / b : 0; }
 
 }  // namespace
@@ -63,6 +64,8 @@ void BGM::Clear(f32 fade) {
     }
 }
 
+// Mutes the music over `fade` milliseconds; it plays on unheard. Like most functions here it leaves the timer's
+// music alone.
 void BGM::Mute(f32 fade) {
     if (m_Stack.size() == 0 || m_Stack.back().m_IsTimer) {
         return;
@@ -91,6 +94,7 @@ void BGM::MuteForFF(f32 fade) {
     entry.m_IsMutedForFF = true;
 }
 
+// Pauses the music over `fade` milliseconds.
 void BGM::Pause(f32 fade) {
     if (m_Stack.size() == 0 || m_Stack.back().m_IsTimer) {
         return;
@@ -105,6 +109,7 @@ void BGM::Pause(f32 fade) {
     entry.m_IsPaused = true;
 }
 
+// A second pause besides Pause: the music goes on only when both have been taken back.
 void BGM::Pause2(f32 fade) {
     if (m_Stack.size() == 0 || m_Stack.back().m_IsTimer) {
         return;
@@ -119,6 +124,7 @@ void BGM::Pause2(f32 fade) {
     entry.m_IsPaused2 = true;
 }
 
+// Takes Mute back. The music stays silent while a fanfare still mutes it.
 void BGM::ResumeMute(f32 fade) {
     if (m_Stack.size() == 0 || m_Stack.back().m_IsTimer) {
         return;
@@ -136,6 +142,7 @@ void BGM::ResumeMute(f32 fade) {
     }
 }
 
+// Takes a fanfare's mute back. The music stays silent while Mute still holds.
 void BGM::ResumeMuteForFF(f32 fade) {
     if (m_Stack.size() == 0 || m_Stack.back().m_IsTimer) {
         return;
@@ -153,6 +160,7 @@ void BGM::ResumeMuteForFF(f32 fade) {
     }
 }
 
+// Takes Pause back. The music stays paused while Pause2 still holds.
 void BGM::ResumePause(f32 fade) {
     if (m_Stack.size() == 0 || m_Stack.back().m_IsTimer) {
         return;
@@ -170,6 +178,7 @@ void BGM::ResumePause(f32 fade) {
     }
 }
 
+// Takes Pause2 back. The music stays paused while Pause still holds.
 void BGM::ResumePause2(f32 fade) {
     if (m_Stack.size() == 0 || m_Stack.back().m_IsTimer) {
         return;
@@ -187,6 +196,7 @@ void BGM::ResumePause2(f32 fade) {
     }
 }
 
+// The volume of the top music's first track that has a voice, 0 without music.
 f32 BGM::GetVolume() {
     if (m_Stack.size() == 0) {
         return 0.0f;
@@ -201,6 +211,7 @@ f32 BGM::GetVolume() {
     return 0.0f;
 }
 
+// The pitch of the top music's first track that has a voice, 0 without music.
 f32 BGM::GetPitch() {
     if (m_Stack.size() == 0) {
         return 0.0f;
@@ -215,6 +226,7 @@ f32 BGM::GetPitch() {
     return 0.0f;
 }
 
+// Moves the music between left and right.
 void BGM::SetPan(f32 pan, f32 fade) {
     if (m_Stack.size() == 0 || m_Stack.back().m_IsTimer) {
         return;
@@ -228,6 +240,7 @@ void BGM::SetPan(f32 pan, f32 fade) {
     }
 }
 
+// Moves the music between front and rear.
 void BGM::SetSurroundPan(f32 pan, f32 fade) {
     if (m_Stack.size() == 0 || m_Stack.back().m_IsTimer) {
         return;
@@ -241,6 +254,7 @@ void BGM::SetSurroundPan(f32 pan, f32 fade) {
     }
 }
 
+// Sets the music's low-pass filter, on top of each track's own setting.
 void BGM::SetLPF(f32 lpf, f32 fade) {
     if (m_Stack.size() == 0 || m_Stack.back().m_IsTimer) {
         return;
@@ -254,6 +268,7 @@ void BGM::SetLPF(f32 lpf, f32 fade) {
     }
 }
 
+// The same for the second low-pass setting, which is added to the first.
 void BGM::SetLPFEx(f32 lpf, f32 fade) {
     if (m_Stack.size() == 0 || m_Stack.back().m_IsTimer) {
         return;
@@ -267,6 +282,7 @@ void BGM::SetLPFEx(f32 lpf, f32 fade) {
     }
 }
 
+// Changes the music's pitch over `fade` milliseconds.
 void BGM::SetPitch(f32 pitch, f32 fade) {
     if (m_Stack.size() == 0 || m_Stack.back().m_IsTimer) {
         return;
@@ -280,6 +296,7 @@ void BGM::SetPitch(f32 pitch, f32 fade) {
     }
 }
 
+// Sets the volume of the timer's music while it plays.
 void BGM::SetVolumeTimer(f32 vol, f32 fade) {
     if (m_Stack.size() == 0 || !m_Stack.back().m_IsTimer) {
         return;
@@ -293,6 +310,7 @@ void BGM::SetVolumeTimer(f32 vol, f32 fade) {
     }
 }
 
+// The volume of the timer's music, 0 while none plays.
 f32 BGM::GetVolumeTimer() {
     if (m_Stack.size() == 0 || !m_Stack.back().m_IsTimer) {
         return 0.0f;
@@ -325,6 +343,7 @@ void BGM::Stop(f32 fade, bool force) {
     m_StopCount = 0;
 }
 
+// Stops the timer's music and removes it, which leaves the music under it on top.
 void BGM::StopTimer(f32 fade) {
     if (m_Stack.size() == 0 || !m_Stack.back().m_IsTimer) {
         return;
@@ -339,6 +358,7 @@ void BGM::StopTimer(f32 fade) {
     m_Stack.pop_back();
 }
 
+// Sets the extra volume of track `ch`. Under the timer's music this reaches only music that is muted or paused.
 // 0x7100073690
 void BGM::SetVolumeEx(s32 ch, f32 vol, f32 fade) {
     if (m_Stack.size() == 0) {
@@ -367,6 +387,7 @@ void BGM::SetVolumeEx(s32 ch, f32 vol, f32 fade) {
     entry.GetChannel(ch).m_VolumeEx = vol;
 }
 
+// Turns the music down to `rate` of its volume, for example while a fanfare plays.
 // 0x71000729f8
 void BGM::Silent(f32 rate, f32 fade) {
     if (m_Stack.size() == 0 || m_Stack.back().m_IsTimer) {
@@ -381,6 +402,7 @@ void BGM::Silent(f32 rate, f32 fade) {
     }
 }
 
+// Sets the volume of track `ch`.
 // 0x710007341c
 void BGM::SetVolume(s32 ch, f32 vol, f32 fade) {
     if (m_Stack.size() == 0) {
@@ -438,6 +460,7 @@ void BGM::SetTrackVolume(s32 ch, f32 vol, f32 fade) {
     }
 }
 
+// Sets the extra volume of every track.
 // 0x710007312c
 void BGM::SetVolumeEx(f32 vol, f32 fade) {
     if (m_Stack.size() == 0) {
@@ -469,6 +492,8 @@ void BGM::SetVolumeEx(f32 vol, f32 fade) {
     }
 }
 
+// Adds the music `flag_name` as track `ch` to what is playing, replacing what the track played. Track 0 starts it as
+// new music instead. Nothing happens while the music is muted or paused.
 // 0x71000717e8
 void BGM::PlayAdd(s32 ch, const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time) {
     if (m_Stack.size() != 0) {
@@ -544,6 +569,7 @@ void BGM::PlaySync(const bgm::NameList& list, f32 fade, f32 dly, f32 vol) {
     }
 }
 
+// As PlayAdd, but the new track starts at the time the music has reached.
 // 0x7100072100
 void BGM::PlayAddSync(s32 ch, const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time) {
     if (m_Stack.size() != 0) {
@@ -616,6 +642,7 @@ bool BGM::IsActiveTimer() {
     return m_Stack.back().m_IsTimer;
 }
 
+// Whether every track of the top music has loaded far enough to start. True without music.
 // 0x7100070bc8
 bool BGM::IsPrepared() {
     if (m_Stack.size() == 0) {
@@ -679,6 +706,7 @@ f32 BGM::GetPlayTime() {
     return voice->GetPlayTime(0);
 }
 
+// Sets the volume stage that muting otherwise moves to 0.
 // 0x7100072b88
 void BGM::SetMuteVolume(f32 vol, f32 fade) {
     if (m_Stack.size() == 0 || m_Stack.back().m_IsTimer) {
@@ -781,6 +809,7 @@ const char* BGM::GetCurrentBGM() {
     return voice->IsActive() ? channel.m_FlagName : nullptr;
 }
 
+// Sets the extra volume of the timer's music.
 // 0x7100075610
 void BGM::SetVolumeExTimer(f32 vol, f32 fade) {
     if (m_Stack.size() == 0 || !m_Stack.back().m_IsTimer) {
@@ -1300,6 +1329,8 @@ bool BGM::Play(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_t
     return false;
 }
 
+// Loads the beat music `id` for a later Start, stopping the music that plays unless it is muted or paused. Beat
+// music has its beat counted, so that the game can follow it.
 // 0x7100070fd4
 void BGM::PrepareBeat(const char* id, f32 fade, f32 dly, f32 vol, s32 skip_time) {
     if (IsActiveTimer()) {
@@ -1348,13 +1379,15 @@ prepare:
     u.list.m_Count = 1;
     PrepareNew(u.list, fade, dly, vol, skip_time, -1);
     Entry& entry = m_Stack.back();
+    // FAKE: `isBeat` is bound to w9, the register it has in main.
     register u8 isBeat asm("w9") = 1;
-    asm("" : "+r"(isBeat));
+    FAKE_VALUE(isBeat);
     *reinterpret_cast<u8*>(&entry.m_IsBeat) = isBeat;
     entry.m_CtrlData = ctrl;
     entry.m_Time = ctrl->m_Beats;
 }
 
+// As PrepareBeat, but the music starts as soon as it is loaded.
 // 0x710007112c
 void BGM::PlayBeat(const char* id, f32 fade, f32 dly, f32 vol, s32 skip_time) {
     if (IsActiveTimer()) {
@@ -1403,8 +1436,9 @@ prepare:
     u.list.m_Count = 1;
     PrepareNew(u.list, fade, dly, vol, skip_time, -1);
     Entry& entry = m_Stack.back();
+    // FAKE: `isBeat` is bound to w9, the register it has in main.
     register u8 isBeat asm("w9") = 1;
-    asm("" : "+r"(isBeat));
+    FAKE_VALUE(isBeat);
     *reinterpret_cast<u8*>(&entry.m_StartOnPrepared) = isBeat;
     *reinterpret_cast<u8*>(&entry.m_IsBeat) = isBeat;
     entry.m_CtrlData = ctrl;
@@ -1439,6 +1473,7 @@ void BGM::PlaySyncNew(const bgm::NameList& list, s32 skip_time, f32 fade, f32 dl
     m_Stack.push_back(entry);
 }
 
+// Sets the volume of every track.
 // 0x7100072d48
 void BGM::SetVolume(f32 vol, f32 fade) {
     if (m_Stack.size() == 0) {
@@ -1532,6 +1567,7 @@ BGM* Create() {
     return s_Instance;
 }
 
+// Deletes the library's background music object.
 void Destroy() {
     delete s_Instance;
     s_Instance = nullptr;
@@ -1541,6 +1577,8 @@ BGM* GetInstance() {
     return s_Instance;
 }
 
+// Asks for part `no` of the controlled music that plays. It changes on the next fitting beat, through a bridge sound
+// unless `noBridge` is set. Music started in sync is not changed.
 void ChangeCtrlBGM(s32 no, bool noBridge) {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0 || bgm->m_Stack.back().m_IsTimer) {
@@ -1560,6 +1598,7 @@ bool IsDoneChangeCtrlBGM() {
     return s_Instance->m_ChangeState == 2;
 }
 
+// Starts the music that Prepare has loaded.
 void Start() {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0 || bgm->m_Stack.back().m_IsTimer) {
@@ -1571,6 +1610,7 @@ void Start() {
     }
 }
 
+// Whether the music plays. Under the timer's music it looks at the music below.
 // 0x7100075dc0
 bool IsActive() {
     BGM* bgm = s_Instance;
@@ -1594,6 +1634,7 @@ bool IsActive() {
     return static_cast<Voice*>(voice)->IsActive();
 }
 
+// Whether track `ch` of the music plays. Under the timer's music it looks at the music below.
 // 0x7100075e30
 bool IsActive(s32 ch) {
     BGM* bgm = s_Instance;
@@ -1621,6 +1662,7 @@ void SetVolumeEx(s32 ch, f32 vol, f32 fade) {
     s_Instance->SetVolumeEx(ch, vol, fade);
 }
 
+// The volume of track `ch`, 0 when it plays nothing.
 f32 GetVolume(s32 ch) {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0) {
@@ -1634,6 +1676,7 @@ f32 GetVolume(s32 ch) {
 }
 
 
+// The half beat the controlled music has reached, as a whole number.
 s32 GetHalfBeatCtrlBGM() {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0) {
@@ -1642,6 +1685,7 @@ s32 GetHalfBeatCtrlBGM() {
     return bgm->m_Stack.back().m_HalfBeat;
 }
 
+// The beat the controlled music has reached, as a whole number.
 s32 GetBeatCtrlBGM() {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0) {
@@ -1650,6 +1694,7 @@ s32 GetBeatCtrlBGM() {
     return bgm->m_Stack.back().m_Beat;
 }
 
+// The measure the controlled music has reached, as a whole number.
 s32 GetMeasureCtrlBGM() {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0) {
@@ -1658,6 +1703,7 @@ s32 GetMeasureCtrlBGM() {
     return bgm->m_Stack.back().m_Measure;
 }
 
+// The same position in half beats, with its fraction.
 f32 GetHalfBeatExCtrlBGM() {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0) {
@@ -1666,6 +1712,7 @@ f32 GetHalfBeatExCtrlBGM() {
     return bgm->m_Stack.back().m_HalfBeatEx;
 }
 
+// The same position in beats, with its fraction.
 f32 GetBeatExCtrlBGM() {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0) {
@@ -1674,6 +1721,7 @@ f32 GetBeatExCtrlBGM() {
     return bgm->m_Stack.back().m_BeatEx;
 }
 
+// The same position in measures, with its fraction.
 f32 GetMeasureExCtrlBGM() {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0) {
@@ -1682,6 +1730,7 @@ f32 GetMeasureExCtrlBGM() {
     return bgm->m_Stack.back().m_MeasureEx;
 }
 
+// The beats in a measure of the music, 4 without music.
 s32 GetTimeCtrlBGM() {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0) {
@@ -1706,14 +1755,17 @@ void DisableTrain() {
     bgm->m_Stack.back().m_IsTrain = false;
 }
 
+// Plays the controlled music `bgm_id`, starting with part `no`.
 void PlayOrderCtrlBGM(const char* bgm_id, s32 no, s32 skip_time) {
     s_Instance->PlayCtrlBGM(bgm_id, false, no, skip_time);
 }
 
+// Plays the controlled music `bgm_id` in time with the music that plays.
 void PlaySyncCtrlBGM(const char* bgm_id, s32 skip_time) {
     s_Instance->PlayCtrlBGM(bgm_id, true, 0, skip_time);
 }
 
+// Loads the music `flag_name` for a later Start. Not while the timer's music plays.
 void Prepare(const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time) {
     if (IsActiveTimer()) {
         return;
@@ -1723,10 +1775,12 @@ void Prepare(const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time) {
     s_Instance->Prepare(list, fade, dly, vol, skip_time, -1);
 }
 
+// Loads several tracks of music for a later Start.
 void Prepare(NameList list, f32 fade, f32 dly, f32 vol, s32 skip_time) {
     s_Instance->Prepare(list, fade, dly, vol, skip_time, -1);
 }
 
+// Whether the loaded music is ready to start.
 bool IsPrepared() {
     return s_Instance->IsPrepared();
 }
@@ -1740,6 +1794,7 @@ void Play(const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time) {
     s_Instance->Play(list, fade, dly, vol, skip_time, 0);
 }
 
+// Plays the music `flag_name`, or goes on with it if it is muted or paused. Not while the timer's music plays.
 void PlayOrResume(const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time) {
     if (IsActiveTimer() || flag_name == nullptr) {
         return;
@@ -1753,10 +1808,12 @@ void Play(NameList list, f32 fade, f32 dly, f32 vol, s32 skip_time) {
     s_Instance->Play(list, fade, dly, vol, skip_time, 0);
 }
 
+// Adds the music `flag_name` as track `ch` to what is playing.
 void PlayAdd(s32 ch, const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time) {
     s_Instance->PlayAdd(ch, flag_name, fade, dly, vol, skip_time);
 }
 
+// Plays the music `flag_name` from the time the present music has reached.
 void PlaySync(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     if (IsActiveTimer()) {
         return;
@@ -1766,6 +1823,7 @@ void PlaySync(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     s_Instance->PlaySync(list, fade, dly, vol);
 }
 
+// Adds the music `flag_name` as track `ch`, in time with what is playing.
 void PlayAddSync(s32 ch, const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time) {
     s_Instance->PlayAddSync(ch, flag_name, fade, dly, vol, skip_time);
 }
@@ -1794,18 +1852,22 @@ void Stop(s32 ch, f32 fade) {
     channel.m_FlagName[0] = '\0';
 }
 
+// Mutes the music over `fade` milliseconds.
 void _Mute(f32 fade) {
     s_Instance->Mute(fade);
 }
 
+// Takes the mute back.
 void _ResumeMute(f32 fade) {
     s_Instance->ResumeMute(fade);
 }
 
+// Pauses the music over `fade` milliseconds.
 void Pause(f32 fade) {
     s_Instance->Pause(fade);
 }
 
+// Pauses track `ch` alone. The music as a whole then counts as paused.
 void Pause(s32 ch, f32 fade) {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0 || bgm->m_Stack.back().m_IsTimer) {
@@ -1819,10 +1881,12 @@ void Pause(s32 ch, f32 fade) {
     entry.m_IsPaused = true;
 }
 
+// Goes on with paused music.
 void ResumePause(f32 fade) {
     s_Instance->ResumePause(fade);
 }
 
+// Goes on with track `ch` alone. The music as a whole then no longer counts as paused.
 void ResumePause(s32 ch, f32 fade) {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0 || bgm->m_Stack.back().m_IsTimer) {
@@ -1839,10 +1903,12 @@ void ResumePause(s32 ch, f32 fade) {
     }
 }
 
+// The second pause (BGM::Pause2).
 void Pause2(f32 fade) {
     s_Instance->Pause2(fade);
 }
 
+// Takes the second pause back.
 void ResumePause2(f32 fade) {
     s_Instance->ResumePause2(fade);
 }
@@ -1855,6 +1921,7 @@ void SetVolumeEx(f32 vol, f32 fade) {
     s_Instance->SetVolumeEx(vol, fade);
 }
 
+// The volume of the music, 0 without music.
 f32 GetVolume() {
     return s_Instance->GetVolume();
 }
@@ -1863,10 +1930,12 @@ void SetVolume(s32 ch, f32 vol, f32 fade) {
     s_Instance->SetVolume(ch, vol, fade);
 }
 
+// Moves the music between left and right.
 void SetPan(f32 pan, f32 fade) {
     s_Instance->SetPan(pan, fade);
 }
 
+// Moves track `ch` between left and right.
 void SetPan(s32 ch, f32 pan, f32 fade) {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0 || bgm->m_Stack.back().m_IsTimer) {
@@ -1878,10 +1947,12 @@ void SetPan(s32 ch, f32 pan, f32 fade) {
     }
 }
 
+// Moves the music between front and rear.
 void SetSurroundPan(f32 pan, f32 fade) {
     s_Instance->SetSurroundPan(pan, fade);
 }
 
+// Moves track `ch` between front and rear.
 void SetSurroundPan(s32 ch, f32 pan, f32 fade) {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0 || bgm->m_Stack.back().m_IsTimer) {
@@ -1893,10 +1964,12 @@ void SetSurroundPan(s32 ch, f32 pan, f32 fade) {
     }
 }
 
+// Changes the music's pitch.
 void SetPitch(f32 pitch, f32 fade) {
     s_Instance->SetPitch(pitch, fade);
 }
 
+// Changes the pitch of track `ch`.
 void SetPitch(s32 ch, f32 pitch, f32 fade) {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0 || bgm->m_Stack.back().m_IsTimer) {
@@ -1908,10 +1981,12 @@ void SetPitch(s32 ch, f32 pitch, f32 fade) {
     }
 }
 
+// The pitch of the music, 0 without music.
 f32 GetPitch() {
     return s_Instance->GetPitch();
 }
 
+// The pitch of track `ch`, 0 when it plays nothing.
 f32 GetPitch(s32 ch) {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0) {
@@ -1924,10 +1999,12 @@ f32 GetPitch(s32 ch) {
     return static_cast<Param*>(voice)->GetPitch();
 }
 
+// Sets the music's low-pass filter.
 void SetLPF(f32 lpf, f32 fade) {
     s_Instance->SetLPF(lpf, fade);
 }
 
+// Sets the low-pass filter of track `ch`.
 void SetLPF(s32 ch, f32 lpf, f32 fade) {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0 || bgm->m_Stack.back().m_IsTimer) {
@@ -1944,10 +2021,12 @@ void SetLPFEx(f32 lpf, f32 fade) {
     s_Instance->SetLPFEx(lpf, fade);
 }
 
+// Turns the music down to `rate` of its volume.
 void Silent(f32 rate, f32 fade) {
     s_Instance->Silent(rate, fade);
 }
 
+// How long the music's first track has been playing, 0 when it does not play.
 f32 GetPlayTime() {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0) {
@@ -1960,6 +2039,7 @@ f32 GetPlayTime() {
     return voice->GetPlayTime(0);
 }
 
+// How long track `ch` has been playing, 0 when it does not play.
 f32 GetPlayTime(s32 ch) {
     BGM* bgm = s_Instance;
     if (bgm->m_Stack.size() == 0) {
@@ -1972,22 +2052,27 @@ f32 GetPlayTime(s32 ch) {
     return voice->GetPlayTime(0);
 }
 
+// Stops the timer's music.
 void StopTimer(f32 fade) {
     s_Instance->StopTimer(fade);
 }
 
+// Sets the volume of the timer's music.
 void SetVolumeTimer(f32 vol, f32 fade) {
     s_Instance->SetVolumeTimer(vol, fade);
 }
 
+// The volume of the timer's music.
 f32 GetVolumeTimer() {
     return s_Instance->GetVolumeTimer();
 }
 
+// Loads the beat music `flag_name`. The delay and the volume passed in are not used.
 void PrepareBeat(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     s_Instance->PrepareBeat(flag_name, fade, 0.0f, 1.0f, 0);
 }
 
+// Plays the beat music `flag_name`. The delay and the volume passed in are not used.
 void PlayBeat(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     s_Instance->PlayBeat(flag_name, fade, 0.0f, 1.0f, 0);
 }
@@ -2005,6 +2090,7 @@ bool IsPaused() {
     return bgm->m_Stack.back().m_IsPaused;
 }
 
+// Turns track `ch` down to `rate` of its volume.
 // 0x7100076280
 void Silent(s32 ch, f32 rate, f32 fade) {
     BGM* bgm = s_Instance;
@@ -2022,6 +2108,8 @@ void SetMuteVolume(f32 vol, f32 fade) {
     s_Instance->SetMuteVolume(vol, fade);
 }
 
+// Plays the timer's music `flag_name` over the present music. Music that is not muted or paused is stopped first; if
+// it is the same piece nothing changes. The delay and the volume passed in are not used.
 // 0x7100076430
 void PlayTimer(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     BGM* bgm = s_Instance;
@@ -2041,6 +2129,7 @@ void PlayTimer(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     bgm->m_Stack.back().m_IsTimer = true;
 }
 
+// Sets the extra volume of the timer's music.
 // 0x7100076540
 void SetVolumeExTimer(f32 vol, f32 fade) {
     s_Instance->SetVolumeExTimer(vol, fade);

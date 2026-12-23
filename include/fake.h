@@ -51,6 +51,12 @@
 #define FAKE_USE_VOLATILE(x) asm volatile("" : : "r"(x))
 // The same for a floating-point value in a vector/FP register ("w", AArch64).
 #define FAKE_USE_FP_VOLATILE(x) asm volatile("" : : "w"(x))
+// `x` is modified here and `dep` read: whatever computes `dep` stays before every later use of `x` (FP registers).
+#define FAKE_VALUE_FP_DEP(x, dep) asm("" : "+w"(x) : "w"(dep))
+// The integer or pointer `x` is modified here, and the vectors `a` and `b` are read.
+#define FAKE_VALUE_USE2_FP(x, a, b) asm("" : "+r"(x) : "w"(a), "w"(b))
+// Only sets `x`, a local nothing reads.
+#define FAKE_SET_VOLATILE(x) asm volatile("" : "=r"(x))
 // Not asm: `v` (a float32x4_t local just loaded from memory) has a non-NaN lane 0. The assume sits between
 // the vector load and its lane extracts, so VectorCombine keeps one `ldr q` + lane moves instead of
 // scalar loads. Read every lane from `v` after it.
@@ -63,6 +69,11 @@
 // assume keeps `x`'s computation alive where it is written, so a later identical computation is merged into
 // it instead of being sunk past a branch (docs/FAKES.md, fs::Manager::preLoad $_4).
 #define FAKE_ASSUME_NONNEG(x) __builtin_assume((x) >= 0)
+// Not asm: `p` is not null. Clang drops a later null test of `p`; it is also a use of `p` that is no load, which
+// keeps the null result of a function inlined at the link.
+#define FAKE_ASSUME_NOT_NULL(p) __builtin_assume((p) != nullptr)
+// Not asm: a bool with an annotation, which ranks it above later loads when clang orders the operands of an or.
+#define FAKE_ORDER_FLAG(x) static_cast<bool>(__builtin_annotation(static_cast<u32>(x), "fake"))
 
 #else
 
@@ -81,5 +92,10 @@
 #define FAKE_KEEP_VECTOR(v) ((void)0)
 #define FAKE_CAPTURE_ALIGNED16(p) ((void)(p))
 #define FAKE_ASSUME_NONNEG(x) ((void)(x))
+#define FAKE_ASSUME_NOT_NULL(p) ((void)(p))
+#define FAKE_ORDER_FLAG(x) (x)
+#define FAKE_VALUE_FP_DEP(x, dep) ((void)(x), (void)(dep))
+#define FAKE_VALUE_USE2_FP(x, a, b) ((void)(x), (void)(a), (void)(b))
+#define FAKE_SET_VOLATILE(x) ((x) = 0)
 
 #endif

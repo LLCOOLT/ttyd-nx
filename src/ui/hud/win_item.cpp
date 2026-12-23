@@ -103,8 +103,8 @@ inline s32 CountHaveItems() {
 }
 
 // winItemNumUpdate's body.
-// FAKE: always_inline (docs/FAKES.md): main has winItemNumUpdate inlined into winItemListMake (cost 540
-// over the 325 threshold in ours).
+// FAKE: always_inline: main has winItemNumUpdate inlined into winItemListMake (cost 540 over the
+// 325 threshold in ours).
 __attribute__((always_inline)) inline void UpdateItemNum(WinWork* wp) {
     s32 items = CountHaveItems();
     pouch::PouchData* pouch = pouch::g_PouchData;
@@ -360,6 +360,7 @@ void winItemPush(WinWork* wp, s32 index, bool usable) {
 struct WinMgrEntry;
 
 // Hidden: main reaches it directly (adrp/ldrb), as from its own unit.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) bool g_CounterReady;
 
 namespace {
@@ -391,11 +392,11 @@ inline void SetCounterPriority(s32 index, s32 priority) {
 }
 
 inline s32 OpenItemUseWindow(const CounterDesc* desc) {
-    // FAKE: the flag read as a byte compared with 1 (main's cmp #1), as OpenCounter (docs/FAKES.md).
+    // FAKE: the flag read as a byte compared with 1 (main's cmp #1), as OpenCounter.
     s32 count = *reinterpret_cast<const u8*>(&g_CounterReady) == 1 ? COUNTER_ENTRY_COUNT : 0;
     CounterEntry* entry = g_CounterEntries;
     s32 index = 0;
-    // FAKE: loop pragma (docs/FAKES.md): main keeps this search a loop unrolled twice.
+    // Kept (possibly original): loop pragma: main keeps this search a loop unrolled twice.
 #pragma clang loop unroll_count(2)
     for (; index < count; index++, entry++) {
         if (!(entry->flags & COUNTER_ENTRY_ACTIVE)) {
@@ -424,7 +425,7 @@ static void itemUseDisp2(WinMgrEntry* entry);
 // The descriptors of the two item-use windows (one table: 0x7100ed1b28).
 static CounterDesc s_ItemUseDescs[2] = {
     {0, 0, 8, {-70, 150, 350, 264}, 0xfff0f0f0, nullptr, reinterpret_cast<void (*)(CounterEntry*)>(itemUseDisp)},
-    {2, 0, 8, {-280, 145, 200, 50}, 0xff0095ff, nullptr, reinterpret_cast<void (*)(CounterEntry*)>(itemUseDisp2)},
+    {2, 0, 8, {-280, 145, 200, 50}, 0xff0099ff, nullptr, reinterpret_cast<void (*)(CounterEntry*)>(itemUseDisp2)},
 };
 
 // 0x71004b2da0
@@ -498,8 +499,8 @@ void winItemListMake(WinWork* wp) {
 
     // Prints the tab button's title on its "Txt_Btn" node and shows it unread.
     // 0x71004b23a0
-    // FAKE: used (docs/FAKES.md): main keeps the closure's `this` (the captured wp) though the body
-    // never reads it; `used` keeps dead-argument elimination and argument promotion off the lambda.
+    // FAKE: used: main keeps the closure's `this` (the captured wp) though the body never reads it;
+    // `used` keeps dead-argument elimination and argument promotion off the lambda.
     auto setTab = [&wp](const std::string& part, const std::string& label) __attribute__((used)) {
         const char* partShort = reinterpret_cast<const char*>(&part) + 1;
         FAKE_VALUE(partShort);
@@ -658,8 +659,8 @@ const char* const* const s_LugBookMessages[5] = {
     s_LugBook1Messages, s_LugBook2Messages, s_LugBook3Messages, s_LugBook4Messages, s_LugBook5Messages,
 };
 
-// FAKE: always_inline (docs/FAKES.md): main keeps these winItemMain helpers inlined even across
-// cold switch paths where clang -O3 would otherwise outline them.
+// FAKE: always_inline: main keeps these winItemMain helpers inlined even across cold switch paths
+// where clang -O3 would otherwise outline them.
 // Opens `id` in the pouch, recounts unread mail and updates the mail tab's badge.
 __attribute__((always_inline)) inline void OpenMailAndUpdateUnread(WinWork* wp, const std::string& id) {
     pouch::g_PouchData->openMail(id);
@@ -675,6 +676,7 @@ __attribute__((always_inline)) inline void OpenMailAndUpdateUnread(WinWork* wp, 
 }
 
 // Sets the cursor finger target if moved and valid, clamping off-screen values.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void SetItemMenuCursorPos(WinWork* wp, f32 x, f32 y) {
     if (wp->cursorX != x || wp->cursorY != y) {
         if (__builtin_isnan(x) || __builtin_isnan(y)) {
@@ -691,6 +693,7 @@ __attribute__((always_inline)) inline void SetItemMenuCursorPos(WinWork* wp, f32
 }
 
 // Stops channel `channel` of `layer`.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void StopBookAnim(Layer* layer, s32 channel) {
     if (!layer->m_Parts.empty()) {
         if (gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel].get()) {
@@ -701,6 +704,7 @@ __attribute__((always_inline)) inline void StopBookAnim(Layer* layer, s32 channe
 
 // Displays spread `page` of the currently open Luigi book and sets the closing indicator.
 // `page` is a reference: main compares it as a local of the caller, not as a parameter.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void SetLugBookPage(WinWork* wp, const s32& page, s32 pages) {
     s32 left = page * 2;
     const char* const* msgs = s_LugBookMessages[wp->lugBook];
@@ -717,6 +721,7 @@ __attribute__((always_inline)) inline void SetLugBookPage(WinWork* wp, const s32
 }
 
 // Whether channel `channel` of `layer`'s own model has ended (or there is none).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline bool IsItemAnimEnd(Layer* layer, s32 channel) {
     if (layer->m_Parts.empty()) {
         return true;
@@ -729,6 +734,7 @@ __attribute__((always_inline)) inline bool IsItemAnimEnd(Layer* layer, s32 chann
 }
 
 // World position of locator `name` on `layer`, or ConstantZero if absent.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline const nn::util::Vector3f& FindLocatorWorldPos(Layer& layer, const char* name) {
     gfx::lct::Locator* locator = layer.findLocator(name);
     return locator == nullptr ? nn::util::Vector3f::ConstantZero

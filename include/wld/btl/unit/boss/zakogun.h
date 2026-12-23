@@ -53,10 +53,13 @@ struct ZakoGun {
     nn::util::Float3 rot;  // 0x90
     u8 pad_9c[0xa0 - 0x9c];
 };
+static_assert(sizeof(ZakoGun) == 0xa0, "ZakoGun layout");
+static_assert(offsetof(ZakoGun, poseBase) == 0x30, "ZakoGun layout");
+static_assert(offsetof(ZakoGun, rot) == 0x90, "ZakoGun layout");
 
 // FAKE: one of the work's models. Main never stores the handle's vptr in the work: it sets only the
 // handle's fields after it (util::HandleData's defaults), so the handle sits in raw storage with only
-// those constructed (docs/FAKES.md).
+// those constructed.
 class ZakoModelSlot {
 public:
     ZakoModelSlot() { util::HandleData* d = new (m_Storage + sizeof(void*)) util::HandleData(util::HandleData::NoInit()); d->m_Index = util::HANDLE_INDEX_NONE; d->m_Serial = 0; d->m_Type = util::HANDLE_TYPE_NONE; d->m_Object = nullptr; }
@@ -104,8 +107,8 @@ struct ZakoGunWork {
     s32 count = 0;      // 0xb8
     u8 pad_bc[0xc0 - 0xbc];
     // The rolling sound of the third formation's ball.
-    // FAKE (docs/FAKES.md): main stores the ball sound's index before its serial, as
-    // snd::Handle::Invalidate does (the default constructor's stores before it are dead).
+    // FAKE: main stores the ball sound's index before its serial, as snd::Handle::Invalidate does
+    // (the default constructor's stores before it are dead).
     struct BallSe : snd::VoiceHandle {
         BallSe() { Invalidate(); }
         using snd::VoiceHandle::operator=;
@@ -123,6 +126,10 @@ struct ZakoGunWork {
     // The models "zako1" to "zako6" of the members in front.
     ZakoModelSlot models[6];  // 0xe0
 };
+static_assert(sizeof(ZakoGunWork) == 0x1a0, "ZakoGunWork layout");
+static_assert(offsetof(ZakoGunWork, radius) == 0x60, "ZakoGunWork layout");
+static_assert(offsetof(ZakoGunWork, timer2) == 0xb0, "ZakoGunWork layout");
+static_assert(offsetof(ZakoGunWork, models) == 0xe0, "ZakoGunWork layout");
 
 // The work (0x71025b5e90) and the members (0x71025b5e98), defined with group1.
 extern ZakoGunWork* zakogun_work;

@@ -166,5 +166,9 @@ public:
     SoundSignalTarget* m_SoundSignalTarget;  // 0x90
     std::string m_GroupId;  // 0x98
 };
+static_assert(sizeof(Effect) == 0xb0, "Effect layout");
+static_assert(offsetof(Effect, m_Id) == 0x10, "Effect layout");
+static_assert(offsetof(Effect, m_IsSkip) == 0x25, "Effect layout");
+static_assert(offsetof(Effect, m_GroupId) == 0x98, "Effect layout");
 
 }  // namespace eft

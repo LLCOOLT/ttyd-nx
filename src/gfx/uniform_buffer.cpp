@@ -57,7 +57,7 @@ void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size, s32 gpuAccessF
     for (s32 i = 0; i < BUFFER_COUNT; i++) {
         size_t blockSize = info.GetSize();
         size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, info);
-        // FAKE: steers the register of `pools` to main's; no code (docs/FAKES.md).
+        // FAKE: steers the register of `pools` to main's; no code.
         FAKE_VALUE(pools);
         MemoryPoolSet::Allocation block = pools->allocate(blockSize, alignment);
         m_Buffers[i].m_Buffer.Initialize(device, info, block.m_Pool, block.m_Offset, info.GetSize());
@@ -66,7 +66,7 @@ void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size, s32 gpuAccessF
 
 // 0x710024fbec
 void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size) {
-    // FAKE: steers the register of `pools` to main's; no code (docs/FAKES.md).
+    // FAKE: steers the register of `pools` to main's; no code.
     FAKE_VALUE(pools);
     m_Size = size;
     nn::gfx::BufferInfo info = {};
@@ -129,6 +129,7 @@ void TextureSet::initialize(s32 width, s32 height, nn::gfx::ImageFormat format, 
     m_Texture.reset(new ColorBuffer(manager));
     // A plain texture's description, replaced by the render target's one the setup may change.
     bool hasSetup = static_cast<bool>(textureSetup);
+    // FAKE: `fmt` is bound to w26, the register it has in main.
     register nn::gfx::ImageFormat fmt asm("w26") = format;
     TextureInitArg arg = {width, height, 1, 1, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, 0x20, 2, 2, 1};
     SetTargetArg(&arg, width, height, fmt, hasSetup, textureSetup);
@@ -139,6 +140,7 @@ void TextureSet::initialize(s32 width, s32 height, nn::gfx::ImageFormat format, 
         texture->initialize(arg, memory);
     }
     texture->createTargets(arg.m_ArrayLength, arg.m_Format);
+    // FAKE: an empty asm reads `fmt` here, so that it stays live up to this point.
     FAKE_USE_VOLATILE(fmt);
     m_TextureSlot = m_Texture->getSlot();
     nn::gfx::SamplerInfo info = {};
@@ -157,8 +159,8 @@ void TextureSet::initialize(s32 width, s32 height, nn::gfx::ImageFormat format, 
     initialize(width, height, format, memory, std::function<void(TextureInitArg&)>(), samplerSetup);
 }
 
-// FAKE: always_inline (docs/FAKES.md): main has the empty setups' stack slots of the MovieDrawObj
-// constructor behind those of the helpers inlined into it later at the link.
+// FAKE: always_inline: main has the empty setups' stack slots of the MovieDrawObj constructor
+// behind those of the helpers inlined into it later at the link.
 __attribute__((always_inline)) void TextureSet::initialize(s32 width, s32 height, nn::gfx::ImageFormat format,
                                                            GpuMemory* memory) {
     initialize(width, height, format, memory, std::function<void(nn::gfx::SamplerInfo&)>());

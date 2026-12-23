@@ -21,8 +21,11 @@ s32 CompareItemSortIndexReverse(const void* a, const void* b);
 
 namespace wld {
 namespace fld {
-namespace item {
+namespace data {
 struct ItemData;
+}  // namespace data
+namespace item {
+using data::ItemData;
 }  // namespace item
 }  // namespace fld
 }  // namespace wld
@@ -293,6 +296,7 @@ struct WinMarioCursor {
 };
 static_assert(sizeof(WinMarioCursor) == 0x48, "WinMarioCursor layout");
 // Defined with the Mario menu in main (reached directly), not decompiled yet.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const WinMarioCursor g_WinMarioCursors[];
 // The Mario menu's cursor place of the special moves' button (Lct_Btn).
 const s32 WIN_MARIO_CURSOR_SKILLS = 0x11;

@@ -40,7 +40,7 @@ void VatComponent::calc() {
         speed = m_Speed;
         frame = m_Frame;
     } else {
-        f32 rate = sys::time::g_Manager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+        f32 rate = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
         speed = m_Speed;
         m_Time += rate / 60.0f * speed;
         f32 time = m_Time;
@@ -58,8 +58,8 @@ void VatComponent::calc() {
         bool atStart = frame <= 0.0f;
         bool atEnd = frame >= last;
         s32 ended = speed < 0.0f ? atStart : atEnd;
-        // FAKE: (docs/FAKES.md) main tests the selected flag with `cmp w8, #1`, which a bool test
-        // folds to `tbnz` (as VAT_WaitAnimeEnd).
+        // FAKE: main tests the selected flag with `cmp w8, #1`, which a bool test folds to `tbnz`
+        // (as VAT_WaitAnimeEnd).
         FAKE_VALUE(ended);
         if (ended == 1) {
             m_Frame = end;
@@ -89,8 +89,8 @@ void VatComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShader
             continue;
         }
         const char* name = shadingModel->GetSamplerDic() != nullptr ? shadingModel->GetSamplerName(i) : nullptr;
-        // FAKE: (docs/FAKES.md) main keeps the null name of a missing dictionary into strcmp; the libcall's
-        // nonnull arguments let SimplifyCFG drop that path in ours (as snd::FileStreamManager::AddFile).
+        // FAKE: main keeps the null name of a missing dictionary into strcmp; the libcall's nonnull
+        // arguments let SimplifyCFG drop that path in ours (as snd::FileStreamManager::AddFile).
         FAKE_VALUE(name);
         nn::gfx::DescriptorSlot texture = materialObj->GetTexture(slot).descriptorSlot;
         if (std::strcmp(name, "_vp0") == 0 || std::strcmp(name, "_vr0") == 0) {

@@ -68,6 +68,8 @@ public:
 
     Gmap* m_Gmap;  // 0x40
 };
+static_assert(sizeof(GmapStateManager) == 0x48, "GmapStateManager layout");
+static_assert(offsetof(GmapStateManager, m_Gmap) == 0x40, "GmapStateManager layout");
 
 }  // namespace gmap
 }  // namespace fld

@@ -40,6 +40,8 @@ public:
 
     s32 m_Step;  // 0x50: set to 0 by the constructor and by enter
 };
+static_assert(sizeof(Init) == 0x58, "Init layout");
+static_assert(offsetof(Init, m_Step) == 0x50, "Init layout");
 
 class Main : public MapState {
 public:

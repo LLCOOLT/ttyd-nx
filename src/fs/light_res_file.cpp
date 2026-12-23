@@ -47,8 +47,8 @@ LightResFile::~LightResFile() {
 }
 
 // 0x7100394994
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the housedoor natives (not imported
-// by ThinLTO there); LightAnimSet::play, in this file, has the lookup inline.
+// FAKE: noinline: main calls it out of line from the housedoor natives (not imported by ThinLTO
+// there); LightAnimSet::play, in this file, has the lookup inline.
 __attribute__((noinline)) s32 LightResFile::findAnimIndex(u32 hash) const {
     std::unordered_map<u32, s32>::const_iterator it = m_LightIndices.find(hash);
     if (it == m_LightIndices.end()) {
@@ -118,8 +118,8 @@ void LightResFile::_setupTask() {
                     if (count >= 13) {
                         info.m_ApplyBackSurface = p[12] == 0.0f;
                     }
-                    // FAKE: the odds only steer the register allocator (docs/FAKES.md); the compiler's own
-                    // guess for this test is 0.375.
+                    // FAKE: the odds only steer the register allocator; the compiler's own guess
+                    // for this test is 0.375.
                 } else if (__builtin_expect_with_probability(strcmp(anim->GetLightType(), "spot") == 0, 1,
                                                              0.365)) {
                     const f32* p = params->GetFloat();

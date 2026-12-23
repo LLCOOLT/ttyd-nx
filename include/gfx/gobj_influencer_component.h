@@ -28,5 +28,8 @@ public:
     std::vector<s32> m_Bones;               // 0x10
     std::vector<f32> m_Radii;               // 0x28: one per bone
 };
+static_assert(sizeof(GobjInfluencerComponent) == 0x40, "GobjInfluencerComponent layout");
+static_assert(offsetof(GobjInfluencerComponent, m_Model) == 0x8, "GobjInfluencerComponent layout");
+static_assert(offsetof(GobjInfluencerComponent, m_Radii) == 0x28, "GobjInfluencerComponent layout");
 
 }  // namespace gfx

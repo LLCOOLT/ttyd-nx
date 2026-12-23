@@ -70,6 +70,7 @@ public:
 
     RelayTable() : m_Count(0) {}
     // main destroys the used points here and again as the array's members (0x7100223048).
+    // FAKE: noinline, so that it stays a call, as in main.
     __attribute__((noinline)) ~RelayTable() {
         for (size_t i = 0; m_Count > i; i++) {
             m_Points[i].~RelayPoint();
@@ -94,6 +95,7 @@ static_assert(sizeof(RelayTable) == 0x2108, "RelayTable layout");
 
 // The table of the frame (a function-local static at 0x7102502b20, guard 0x7102504c28; main
 // reaches it inline from many files).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) inline RelayTable& GetRelayTable() {
     static RelayTable s_Table;
     return s_Table;

@@ -33,6 +33,7 @@ void LightBase::setColor(const nn::util::Vector3fType& color) {
     }
 }
 
+// Sets how far the light reaches: full strength up to `inner`, none beyond `outer`.
 void LightBase::setRadius(f32 outer, f32 inner) {
     if (isValid()) {
         m_Light->m_OuterRadius = outer;
@@ -40,18 +41,21 @@ void LightBase::setRadius(f32 outer, f32 inner) {
     }
 }
 
+// Sets the distance up to which the light has its full strength.
 void LightBase::setInnerRadius(f32 radius) {
     if (isValid()) {
         m_Light->m_InnerRadius = radius;
     }
 }
 
+// Sets the distance beyond which the light has no effect.
 void LightBase::setOuterRadius(f32 radius) {
     if (isValid()) {
         m_Light->m_OuterRadius = radius;
     }
 }
 
+// Sets the inner and outer cone angles of a spot light.
 void LightBase::setConeAngles(f32 inner, f32 outer) {
     if (isValid()) {
         m_Light->m_InnerConeAngle = inner;
@@ -59,6 +63,7 @@ void LightBase::setConeAngles(f32 inner, f32 outer) {
     }
 }
 
+// Switches the light's shadows on or off, also as the default that scripts return to.
 void LightBase::setCastShadow(bool cast) {
     if (isValid()) {
         m_Light->m_CastShadow = cast;
@@ -66,36 +71,42 @@ void LightBase::setCastShadow(bool cast) {
     }
 }
 
+// Names the light, for finding it later.
 void LightBase::setName(const char* name) {
     if (isValid()) {
         snprintf(m_Light->m_Name, sizeof(m_Light->m_Name), "%s", name);
     }
 }
 
+// Moves the light.
 void LightBase::setPosition(const nn::util::Vector3fType& position) {
     if (isValid()) {
         m_Light->m_Position = position;
     }
 }
 
+// Sets the light's strength.
 void LightBase::setIntensity(f32 intensity) {
     if (isValid()) {
         m_Light->m_Intensity = intensity;
     }
 }
 
+// Sets the factor of the light's strength that light animations and fades change.
 void LightBase::setAnimIntensity(f32 intensity) {
     if (isValid()) {
         m_Light->m_AnimIntensity = intensity;
     }
 }
 
+// Sets whether the light's colour follows the brightness of the map's light probes.
 void LightBase::setScalesWithProbes(bool enable) {
     if (isValid()) {
         m_Light->m_ScalesWithProbes = enable;
     }
 }
 
+// Sets whether the light also shines on the back of surfaces.
 void LightBase::setApplyBackSurface(bool enable) {
     if (isValid()) {
         m_Light->m_ApplyBackSurface = enable;
@@ -232,7 +243,7 @@ bool LightInfo::isNamed(const as::basic_string& name) const {
 }
 
 // FAKE: GetLightOuterRadius and GetLightInnerRadius are invented out-of-line helpers for SceneObjAfterPP::calc
-// 0x71003328cc (docs/FAKES.md): calls before the link, inlined by ThinLTO.
+// 0x71003328cc: calls before the link, inlined by ThinLTO.
 // A lamp's outer radius; one that follows its bone's scale is kept within a range.
 f32 GetLightOuterRadius(const LightInfo& light) {
     if (!light.m_RadiusScale) {

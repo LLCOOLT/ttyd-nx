@@ -73,7 +73,7 @@ T* NewOrder(void* buffer, Srt* owner, Args... args) {
 
 }  // namespace
 
-// m_KeepMatrix cleared after m_IsDirty is set.
+// m_KeepMatrix cleared after m_IsDirty is set (wld::base::Srt inlines this constructor).
 Srt::Srt() {
     m_IsDirty = true;
     m_KeepMatrix = false;
@@ -100,6 +100,7 @@ SrtOrderVec3* Srt::createSrtOrder_SetTranslateVec3() {
     return NewOrder<SrtOrderSetTranslateVec3>(nullptr, this);
 }
 
+// Adds a step to the transform that moves it by a vector.
 SrtOrderVec3* Srt::createSrtOrder_MulTranslateVec3(void* buffer) {
     class SrtOrderMulTranslateVec3 : public SrtOrderVec3 {
     public:
@@ -115,6 +116,7 @@ SrtOrderVec3* Srt::createSrtOrder_MulTranslateVec3(void* buffer) {
     return NewOrder<SrtOrderMulTranslateVec3>(buffer, this);
 }
 
+// Adds a step that undoes the move of the step `translate`, for turning about a point.
 SrtOrder* Srt::createSrtOrder_MulTranslateVec3Inverse(const SrtOrderVec3* translate) {
     class SrtOrderMulTranslateVec3Inverse : public SrtOrderVec3Ref {
     public:
@@ -134,6 +136,7 @@ SrtOrder* Srt::createSrtOrder_MulTranslateVec3Inverse(const SrtOrderVec3* transl
     return NewOrder<SrtOrderMulTranslateVec3Inverse>(nullptr, this, translate);
 }
 
+// Adds a step that replaces the transform by a matrix.
 SrtOrderMtx43* Srt::createSrtOrder_SetMtx43() {
     class SrtOrderSetMtx43 : public SrtOrderMtx43 {
     public:
@@ -147,6 +150,7 @@ SrtOrderMtx43* Srt::createSrtOrder_SetMtx43() {
     return NewOrder<SrtOrderSetMtx43>(nullptr, this);
 }
 
+// Adds a step that multiplies the transform by a matrix.
 SrtOrderMtx43* Srt::createSrtOrder_MulMtx43(void* buffer) {
     class SrtOrderMulMtx43 : public SrtOrderMtx43 {
     public:
@@ -160,6 +164,7 @@ SrtOrderMtx43* Srt::createSrtOrder_MulMtx43(void* buffer) {
     return NewOrder<SrtOrderMulMtx43>(buffer, this);
 }
 
+// Adds a step that scales the transform by a vector.
 SrtOrderVec3* Srt::createSrtOrder_MulScaleVec3(void* buffer) {
     class SrtOrderMulScaleVec3 : public SrtOrderVec3 {
     public:
@@ -186,6 +191,8 @@ SrtOrderVec3* Srt::createSrtOrder_MulScaleVec3(void* buffer) {
     return NewOrder<SrtOrderMulScaleVec3>(buffer, this);
 }
 
+// Adds a step that turns the transform by angles in degrees. `axisOrder` says in which order the axes are turned
+// about.
 // 0x710024d4dc
 SrtOrderRotateVec3* Srt::createSrtOrder_MulRotateVec3(s32 axisOrder, void* buffer) {
     class SrtOrderMulRotateVec3 : public SrtOrderRotateVec3 {

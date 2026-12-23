@@ -68,6 +68,7 @@ inline void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& row1, fl
     float32x4_t squaresB = vmulq_f32(zzy, zzy);
     squaresA = vaddq_f32(squaresA, squaresA);
     squaresB = vaddq_f32(squaresB, squaresB);
+    // FAKE: an empty asm hides `squaresB` from the optimiser.
     FAKE_VALUE_FP(squaresB);
     float32x4_t ones = {1.0f, 1.0f, 1.0f, 0.0f};
     FAKE_VALUE_FP(ones);
@@ -223,7 +224,7 @@ inline void Lerp4(f32* dst, const f32* src, f32 weight, bool overwrite) {
 
 
 // The sine of two angles at once (as math::Quat::Slerp's SinEst2 in src/math/quat.cpp).
-// FAKE (docs/FAKES.md): an invented local helper standing for the SDK's 2-lane form.
+// FAKE: an invented local helper standing for the SDK's 2-lane form.
 inline float32x2_t SinEst2(float32x2_t radian) {
     using namespace ::nn::util::detail;
     float32x2_t turnsFloat = vmul_n_f32(radian, Float1Divided2Pi);

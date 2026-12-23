@@ -24,6 +24,7 @@ void CModelWiiU::Load(void* stream) {
     u8 b[4];
     reader->Read(&b);
     reader->Skip(0x24 - 0xc);
+    // FAKE: the annotation hides the value from the optimiser.
     u32 hi = __builtin_annotation((static_cast<u32>(b[3]) << 24) | (static_cast<u32>(b[2]) << 16), "fake");
     u32 count = __builtin_annotation(hi | (static_cast<u32>(b[1]) << 8), "fake") | static_cast<u32>(b[0]);
     Allocate(count);

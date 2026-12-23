@@ -62,6 +62,7 @@ static void DestructMtx44(Mtx44* self) { self->~Mtx44(); }
 
 namespace math {
 
+// The matrix with all values 0.
 const Mtx43& Mtx43::Zero() {
     static const Mtx43 zero(nn::util::MatrixRowMajor4x3f::ConstantZero);
     return zero;
@@ -74,11 +75,13 @@ const Mtx43& Mtx43::Identity() {
     return identity;
 }
 
+// The matrix with all values 0.
 const Mtx44& Mtx44::Zero() {
     static const Mtx44 zero(nn::util::MatrixRowMajor4x4f::ConstantZero);
     return zero;
 }
 
+// The matrix that changes nothing.
 const Mtx44& Mtx44::Identity() {
     static const Mtx44 identity(nn::util::MatrixRowMajor4x4f::ConstantIdentity);
     return identity;
@@ -90,6 +93,7 @@ namespace math {
 
 void Mtx43::Transpose() { nn::util::neon::MatrixTranspose4x3(&_m, _m.val[0], _m.val[1], _m.val[2]); }
 
+// The matrix that rotates by a quaternion.
 // 0x71002e03b0
 Mtx43 Mtx43::MakeRotation(const Quat& value) {
     using namespace nn::util::neon;
@@ -141,14 +145,17 @@ Mtx43 Mtx43::MakeRotation(const Quat& value) {
     return Mtx43(m);
 }
 
+// A matrix with the rows and columns of `value` exchanged.
 Mtx43 Mtx43::MakeTranspose(const Mtx43& value) {
     Mtx43 m;
     nn::util::neon::MatrixTranspose4x3(&m._m, value._m.val[0], value._m.val[1], value._m.val[2]);
     return m;
 }
 
+// Exchanges the rows and columns of the matrix.
 void Mtx44::Transpose() { _m = nn::util::neon::MatrixTranspose4x4(_m); }
 
+// Inverts the matrix and exchanges its rows and columns. Returns false when it cannot be inverted.
 // 0x71002e0970
 bool Mtx44::InverseTranspose() {
     f32 determinant;
@@ -161,6 +168,7 @@ bool Mtx44::InverseTranspose() {
 
 Mtx44 Mtx44::MakeTranspose(const Mtx44& value) { return Mtx44(nn::util::neon::MatrixTranspose4x4(value._m)); }
 
+// The matrix for a view in perspective, with the size of the picture at the near end.
 // 0x71002e0dd0
 Mtx44 Mtx44::PerspectiveRightHanded(f32 width, f32 height, f32 nearClip, f32 farClip) {
     f32 depth = farClip - nearClip;
@@ -175,6 +183,7 @@ Mtx44 Mtx44::PerspectiveRightHanded(f32 width, f32 height, f32 nearClip, f32 far
                  Vec4(0.0f, 0.0f, e32, 0.0f));
 }
 
+// The matrix for a view in perspective whose middle may lie to one side.
 // 0x71002e0e50
 Mtx44 Mtx44::PerspectiveOffCenterRightHanded(f32 left, f32 right, f32 bottom, f32 top, f32 nearClip, f32 farClip) {
     f32 rcpWidth = 1.0f / (right - left);
@@ -188,6 +197,7 @@ Mtx44 Mtx44::PerspectiveOffCenterRightHanded(f32 left, f32 right, f32 bottom, f3
     return Mtx44(m);
 }
 
+// The matrix for a view without perspective.
 // 0x71002e0ed0
 Mtx44 Mtx44::OrthographicRightHanded(f32 width, f32 height, f32 nearClip, f32 farClip) {
     f32 depth = farClip - nearClip;
@@ -201,6 +211,7 @@ Mtx44 Mtx44::OrthographicRightHanded(f32 width, f32 height, f32 nearClip, f32 fa
                  Vec4(0.0f, 0.0f, e32, 1.0f));
 }
 
+// The matrix for a view without perspective whose middle may lie to one side.
 // 0x71002e0f40
 Mtx44 Mtx44::OrthographicOffCenterRightHanded(f32 left, f32 right, f32 bottom, f32 top, f32 nearClip,
                                                f32 farClip) {
@@ -219,12 +230,15 @@ Mtx44 Mtx44::OrthographicOffCenterRightHanded(f32 left, f32 right, f32 bottom, f
 // Natives of the functions of namespaces math::Mtx43 and math::Mtx44 whose bodies live with the
 // classes.
 static Mtx43 MakeRotation(const Vec3& radian) { return Mtx43::MakeRotation(radian); }
+// The matrix of a camera at `position` that looks at `target`.
 static Mtx43 LookAtRightHanded(const Vec3& position, const Vec3& target, const Vec3& upward) {
     return Mtx43::LookAtRightHanded(position, target, upward);
 }
+// The matrix of a camera at `position` that looks in a direction.
 static Mtx43 LookToRightHanded(const Vec3& position, const Vec3& direction, const Vec3& upward) {
     return Mtx43::LookToRightHanded(position, direction, upward);
 }
+// The matrix for a view in perspective, with the angle of the view and the shape of the picture.
 static Mtx44 PerspectiveFieldOfViewRightHanded(f32 fieldOfView, f32 aspectRatio, f32 nearClip, f32 farClip) {
     return Mtx44::PerspectiveFieldOfViewRightHanded(fieldOfView, aspectRatio, nearClip, farClip);
 }

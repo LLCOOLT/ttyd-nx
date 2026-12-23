@@ -11,6 +11,17 @@
 #include "types.h"
 
 namespace nn {
+namespace util {
+namespace neon {
+// The type under the name the SDK's functions take it by; elsewhere this project uses nn::util::Vector4fType.
+struct Vector4fType {
+    float32x4_t _v;
+};
+}  // namespace neon
+}  // namespace util
+}  // namespace nn
+
+namespace nn {
 namespace vfx {
 
 class EmitterSet;
@@ -27,6 +38,8 @@ struct ResEmitterSet {
     // The low byte, when not 0, is the speed eft::EffectEmitter calculates the set at.
     u32 m_CalcSpeed;  // 0x58
 };
+static_assert(sizeof(ResEmitterSet) == 0x5c, "ResEmitterSet layout");
+static_assert(offsetof(ResEmitterSet, m_CalcSpeed) == 0x58, "ResEmitterSet layout");
 
 // The resource an emitter set was built from.
 struct EmitterSetResource {
@@ -34,6 +47,8 @@ struct EmitterSetResource {
     u8 pad_04[0x10 - 0x4];
     ResEmitterSet* m_pResEmitterSet;  // 0x10
 };
+static_assert(sizeof(EmitterSetResource) == 0x18, "EmitterSetResource layout");
+static_assert(offsetof(EmitterSetResource, m_pResEmitterSet) == 0x10, "EmitterSetResource layout");
 
 // The binary data of an emitter.
 struct ResEmitter {
@@ -47,6 +62,8 @@ struct ResEmitter {
     // eft::EffectEmitter gives an emitter of type 7 a work buffer (Emitter::m_pUserData).
     s32 m_CalcType;  // 0x924
 };
+static_assert(sizeof(ResEmitter) == 0x928, "ResEmitter layout");
+static_assert(offsetof(ResEmitter, m_CalcType) == 0x924, "ResEmitter layout");
 
 // The resource an emitter was built from. Its name is stored inline.
 struct EmitterResource {
@@ -64,6 +81,8 @@ struct EmitterResource {
     // render-state callbacks test it; the name is invented).
     bool m_UsesDrawObjBlend;  // 0x898
 };
+static_assert(sizeof(EmitterResource) == 0x89c, "EmitterResource layout");
+static_assert(offsetof(EmitterResource, m_UsesDrawObjBlend) == 0x898, "EmitterResource layout");
 
 // What the system set up for one emitter's binary data.
 struct EmitterRuntimeResource {
@@ -78,6 +97,8 @@ struct EmitterRuntimeResource {
     // FIXME: eft's light callbacks read it as the custom action parameters (EmitterLightParam).
     void* m_pCustomShader;  // 0x310
 };
+static_assert(sizeof(EmitterRuntimeResource) == 0x318, "EmitterRuntimeResource layout");
+static_assert(offsetof(EmitterRuntimeResource, m_pCustomShader) == 0x310, "EmitterRuntimeResource layout");
 
 }  // namespace detail
 
@@ -129,6 +150,9 @@ public:
     u8 pad_630[0x654 - 0x630];
     f32 m_Unk654;  // 0x654
 };
+static_assert(sizeof(Emitter) == 0x660, "Emitter layout");
+static_assert(offsetof(Emitter, m_pParticleMatX) == 0x210, "Emitter layout");
+static_assert(offsetof(Emitter, m_pChildHead) == 0x440, "Emitter layout");
 
 class EmitterSet {
 public:
@@ -143,8 +167,8 @@ public:
     void SetEmissionRatioScale(f32 scale);     // 0x71001c3888, at most 1
     void SetEmissionIntervalScale(f32 scale);  // 0x71001c3898, at least 1
     void SetParticleLifeScale(f32 scale);      // 0x71001c38a8, at most 1
-    void SetEmitterColor0(const float32x4_t* color);  // 0x71001c3aa0
-    void SetEmitterColor1(const float32x4_t* color);  // 0x71001c3ac4
+    void SetEmitterColor0(const nn::util::neon::Vector4fType& color);  // 0x71001c3aa0
+    void SetEmitterColor1(const nn::util::neon::Vector4fType& color);  // 0x71001c3ac4
     // Shows or hides the set's emitters called `name` (0x71001c3a48).
     void SetEmitterVisible(const char* name, bool visible);
     // Sets the matrix the set is placed with (0x71001c38b8).
@@ -188,6 +212,9 @@ public:
     u8 pad_200[0x238 - 0x200];
     detail::EmitterSetResource* m_pEmitterSetResource;  // 0x238
 };
+static_assert(sizeof(EmitterSet) == 0x240, "EmitterSet layout");
+static_assert(offsetof(EmitterSet, m_Scale) == 0x140, "EmitterSet layout");
+static_assert(offsetof(EmitterSet, m_pEmitterSetResource) == 0x238, "EmitterSet layout");
 
 class Handle {
 public:

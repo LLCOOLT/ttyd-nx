@@ -40,6 +40,7 @@ public:
 
     Container m_Items;  // 0x00
 };
+static_assert(sizeof(ShapeList) == 0x18, "ShapeList layout");
 
 class ObjRoot {
 public:
@@ -49,8 +50,8 @@ public:
           m_CollideMask(0), m_Enabled(true), m_FixedBounds(false), m_Dirty(false), m_Changed(false), m_Active(true) {}
     ~ObjRoot();  // 0x710022767c
 
-    // The shape called `name`, or an empty entry whose m_Active is false (0x71008cb710, the
-    // function wld::chr::HitShape::findPart declares).
+    // The shape called `name`, or an empty entry whose m_Active is false (0x71008cb710;
+    // wld::chr::FindPart from the character's side).
     hit::ShapeObj* FindShape(std::string_view name);
     // The same search for a const object (0x71008cb85c).
     const hit::ShapeObj* FindShape(std::string_view name) const;

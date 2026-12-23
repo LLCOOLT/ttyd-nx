@@ -51,6 +51,7 @@ public:
     explicit MobjStateManager(Mobj* mobj);  // 0x710056acec
     ~MobjStateManager() override;
 };
+static_assert(sizeof(MobjStateManager) == 0x40, "MobjStateManager layout");
 
 // One entry of a map object's item set (three in a row in the dispos record at 0x60 and in
 // MobjData at 0x20): the item given, and how many times it is given before the next entry.
@@ -81,6 +82,9 @@ struct MobjData {
     const char* soundTrigger;  // 0x98: unless the dispos record names one
     const char* soundAction;   // 0xa0: the same
 };
+static_assert(sizeof(MobjData) == 0xa8, "MobjData layout");
+static_assert(offsetof(MobjData, script) == 0x50, "MobjData layout");
+static_assert(offsetof(MobjData, soundAction) == 0xa0, "MobjData layout");
 
 // What a map object is set up from (built by mobj::Entry and the map's loader; the class is not
 // mapped): its name and kind, where it stands and how it is turned.
@@ -242,13 +246,19 @@ public:
     bool m_KouraHitReaction;  // 0x1410 (mobj::SetKouraHitReaction)
     bool m_ReactionNoCheckPlayer;  // 0x1411 (mobj::SetReactionNoCheckPlayer)
 };
+static_assert(sizeof(Mobj) == 0x1420, "Mobj layout");
+static_assert(offsetof(Mobj, m_ReactionHitPlace) == 0xf20, "Mobj layout");
+static_assert(offsetof(Mobj, m_Data) == 0xf48, "Mobj layout");
+static_assert(offsetof(Mobj, m_EndContext) == 0xfd0, "Mobj layout");
+static_assert(offsetof(Mobj, m_StateId) == 0x1278, "Mobj layout");
+static_assert(offsetof(Mobj, m_ReactionNoCheckPlayer) == 0x1411, "Mobj layout");
 
 }  // namespace mobj
 }  // namespace fld
 
 }  // namespace wld
 
-// FAKE: see wld::chr::StaticChrType.
+// Kept (possibly original): the node is instantiated in one file only (see wld::chr::StaticChrType).
 extern template const wld::chr::ChrType*
 wld::chr::StaticChrType<wld::fld::mobj::Mobj, wld::mobj::MobjBase>();
 

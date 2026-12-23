@@ -533,14 +533,14 @@ inline bool IsSamePoint(float32x4_t a, float32x4_t b) {
 // Takes the first edge with an end at `point` out of `edges`, its other end into `*next`.
 inline bool TakeEdgeFrom(nn::util::Vector3fType* next, const nn::util::Vector3fType& point, std::vector<Edge>* edges,
                          const char* scope = nullptr) {
-    // FAKE: the loop below leaves by itself when there is no edge (docs/FAKES.md). A second way to `false` puts the block
+    // FAKE: the loop below leaves by itself when there is no edge. A second way to `false` puts the block
     // behind `scope`'s end away from the count's test, which then is main's `cmp #1; b.lt`. No code of its own.
     if (scope != nullptr && edges->empty()) {
         return false;
     }
     s32 count = static_cast<s32>(edges->size());
     for (s32 i = 0; i < count; i++) {
-        // FAKE: never entered, `at` below throws in that case (docs/FAKES.md): the one use of ClipBody's `scope`, which
+        // FAKE: never entered, `at` below throws in that case: the one use of ClipBody's `scope`, which
         // keeps the object until the code generator and has no code.
         if (static_cast<size_t>(i) >= edges->size()) {
             __builtin_assume(((reinterpret_cast<uintptr_t>(scope) >> 6) & 1) == 0);
@@ -573,10 +573,10 @@ inline float32x4_t MakeVector3(f32 x, f32 y, f32 z) {
 inline void SetAabb(nn::g3d::Aabb* box, const nn::util::Vector3fType* points, int count) {
     float32x4_t min = points[0]._v;
     float32x4_t max = points[0]._v;
-    // FAKE: FAKE_VALUE (docs/FAKES.md): base the loop on points + 1 so LSR uses index 0..0x70.
+    // FAKE: FAKE_VALUE: base the loop on points + 1 so LSR uses index 0..0x70.
     const nn::util::Vector3fType* p = points + 1;
     FAKE_VALUE(p);
-    // FAKE: unroll(disable) (docs/FAKES.md): nn::g3d::Aabb::Set is inlined at link time in main and stays rolled.
+    // Kept (possibly original): unroll(disable): nn::g3d::Aabb::Set is inlined at link time in main and stays rolled.
 #pragma clang loop unroll(disable)
     for (int i = 0; i < count - 1; i++) {
         float32x4_t point = p[i]._v;
@@ -587,7 +587,7 @@ inline void SetAabb(nn::g3d::Aabb* box, const nn::util::Vector3fType* points, in
                           std::max(vgetq_lane_f32(max, 1), vgetq_lane_f32(point, 1)),
                           std::max(vgetq_lane_f32(max, 2), vgetq_lane_f32(point, 2)));
     }
-    // FAKE: FAKE_USE_FP_VOLATILE (docs/FAKES.md): extend zero's live range so RegAlloc gives it v1 and max v2.
+    // FAKE: FAKE_USE_FP_VOLATILE: extend zero's live range so RegAlloc gives it v1 and max v2.
     float32x4_t zero = vdupq_n_f32(0.0f);
     FAKE_USE_FP_VOLATILE(zero);
     box->min._v = min;
@@ -597,7 +597,7 @@ inline void SetAabb(nn::g3d::Aabb* box, const nn::util::Vector3fType* points, in
 // 0x710091d500
 // Takes the eight corners from clip space into the world: each through the inverse of
 // `view` * `projection`, divided by its w.
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from Shadow::calcMatrices.
+// FAKE: noinline: main calls it out of line from Shadow::calcMatrices.
 __attribute__((noinline)) static void UnprojectCorners(nn::util::Vector3fType* corners, const nn::util::MatrixRowMajor4x3fType& view,
                              const nn::util::MatrixRowMajor4x4fType& projection) {
     float32x4x4_t viewProjection = nn::util::neon::MatrixMultiply4x3(view._m, projection._m);
@@ -696,7 +696,7 @@ void ClipBody(Body* body, const nn::util::Vector4fType& plane) {
     edges.reserve(32);
     std::vector<nn::util::Vector3fType> clipped = MakeReserved<nn::util::Vector3fType>(16);
     std::vector<nn::util::Vector3fType> crossings = MakeReserved<nn::util::Vector3fType>(16);
-    // FAKE: the read through a choice that is always `crossings` (docs/FAKES.md): SROA then puts crossings' end before its begin
+    // FAKE: the read through a choice that is always `crossings`: SROA then puts crossings' end before its begin
     // and capacity in mem2reg's list, which gives the loops' phis main's order. No code is left of it.
     bool pickClipped;
     StoreFalse(&pickClipped);
@@ -725,10 +725,10 @@ void ClipBody(Body* body, const nn::util::Vector4fType& plane) {
     nn::util::Vector3fType second;
     nn::util::Vector3fType next;
     {
-        // FAKE: an object nothing is stored in (docs/FAKES.md): the end of its life gives each return below a block of
+        // FAKE: an object nothing is stored in: the end of its life gives each return below a block of
         // its own while registers are assigned. No code and no stack slot is left of it.
         char scope;
-        // FAKE: the odds (docs/FAKES.md) make `edges` weigh more than `source` in the register allocator.
+        // FAKE: the odds make `edges` weigh more than `source` in the register allocator.
         if (__builtin_expect_with_probability(edges.size() < 3, 1, .3)) {
             return;
         }
@@ -770,7 +770,7 @@ void ClipBody(Body* body, const nn::util::Vector4fType& plane) {
     AddPolygon(body, closing);
 }
 
-// FAKE: orders nothing and emits nothing (docs/FAKES.md): 64 fences the alias walks have to step over, so that
+// FAKE: orders nothing and emits nothing: 64 fences the alias walks have to step over, so that
 // CalcLiSPSMMatrices' cleanup reads the body's faces again as main's does.
 #define ALIAS_FENCE_4() \
     __atomic_signal_fence(__ATOMIC_SEQ_CST); __atomic_signal_fence(__ATOMIC_SEQ_CST); \
@@ -879,7 +879,7 @@ inline bool TurnLightSpace(LiSPSMState* state, nn::util::Vector3fType* nearCamer
 //    sides of the camera.
 // 5. The body's box fitted to the unit cube, with depth from 0 to 1.
 // False when the slice is empty.
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from Shadow::calcMatrices.
+// FAKE: noinline: main calls it out of line from Shadow::calcMatrices.
 __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32 index, nn::util::MatrixRowMajor4x3fType* view,
                                nn::util::MatrixRowMajor4x4fType* projection, const nn::util::Vector4fType* lightDir,
                                const nn::util::Vector4fType* range, const nn::util::MatrixRowMajor4x3fType* cameraView,
@@ -960,7 +960,7 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
     float32x4_t far2 = TransformPoint(VectorSet(-1.0f, -1.0f, 1.0f, 0.0f), worldFromClip);
     float32x4_t far3 = TransformPoint(VectorSet(1.0f, -1.0f, 1.0f, 0.0f), worldFromClip);
     float32x4_t eyePosition = eye[0]._v;
-    // FAKE: FAKE_BARRIER (docs/FAKES.md): one place more between the two loads, for main's registers.
+    // FAKE: FAKE_BARRIER: one place more between the two loads, for main's registers.
     FAKE_BARRIER();
     float32x4_t eyeDirection = eye[1]._v;
     // The view depths of the volume's near and far sides, taken at the first edge.
@@ -1138,7 +1138,7 @@ void Shadow::calcMatrices(const nn::util::MatrixRowMajor4x3fType& cameraView,
     UnprojectCorners(m_Vectors, m_View, m_Projection);
     nn::g3d::Aabb box;
     SetAabb(&box, m_Vectors, 8);
-    // FAKE: FAKE_VALUE (docs/FAKES.md): keep m_Vectors rematerialized after SetAabb instead of live in x21.
+    // FAKE: FAKE_VALUE: keep m_Vectors rematerialized after SetAabb instead of live in x21.
     Shadow* self = this;
     FAKE_VALUE(self);
     self->m_RenderView.SetBoxAndPlanes(box, self->m_Vectors);
@@ -1150,7 +1150,7 @@ void Shadow::calcMatrices(const nn::util::MatrixRowMajor4x3fType& cameraView,
         self->m_SecondParams.m_Buffers[self->m_SecondParams.m_Current].m_Buffer.Map());
     second->_v = self->m_SecondValue._v;
     self->m_SecondParams.unmap();
-    // FAKE: FAKE_BARRIER_VOLATILE() (docs/FAKES.md): prevents tail-call elimination of m_SecondParams.unmap().
+    // FAKE: FAKE_BARRIER_VOLATILE(): prevents tail-call elimination of m_SecondParams.unmap().
     FAKE_BARRIER_VOLATILE();
 }
 

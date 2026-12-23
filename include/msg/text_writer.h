@@ -64,9 +64,6 @@ public:
           m_WidthRatio(1.0f) {}
     virtual ~TextWriter();  // 0x71002a4a84
 
-    // Prints the text of message `label` from the cursor (0x71002a53ac; name invented).
-    void printLabel(const char* label);
-
     // Puts the cursor and the origin lines start from at (x, y).
     void setOrigin(f32 x, f32 y) {
         SetCursor(x, y);
@@ -90,6 +87,9 @@ public:
     f32 m_BaseScaleY;  // 0x84
     f32 m_WidthRatio;  // 0x88
 };
+static_assert(sizeof(TextWriter) == 0x90, "TextWriter layout");
+static_assert(offsetof(TextWriter, m_Pane) == 0x70, "TextWriter layout");
+static_assert(offsetof(TextWriter, m_WidthRatio) == 0x88, "TextWriter layout");
 
 // Sets the writer's font, size, colour and baseline from the style of the text with this label
 // (0x71002a2f38), or makes its colour the project's "WHITE" (0x71002a5854).
@@ -98,9 +98,10 @@ void SetTextColorWhite(TextWriter* writer);
 // The project's "BLACK" or "WHITE" (inlined at the link into wld::btl::ui::UILayer's text
 // setters; no copy of its own in main).
 nn::util::Color4u8 GetBlackOrWhite(bool black);
-// The project's colour `label`. FAKE: out of line so that the LMS_Color it passes by address
-// stays in this unit until the link inlines it into ui::SetupTextUI (no copy of its own in main);
-// there the escape before the link would keep EndPrint from being a tail call.
+// The project's colour `label`.
+// FAKE: out of line so that the LMS_Color it passes by address stays in this unit until the link
+// inlines it into ui::SetupTextUI (no copy of its own in main); there the escape before the link
+// would keep EndPrint from being a tail call.
 nn::util::Color4u8 GetColorByLabel(const char* label);
 
 // Widths of texts printed with `writer` (none moves its cursor): `count` lines of `text`

@@ -1,7 +1,7 @@
 #pragma once
 
 // Containers of the pouch (save data) code. The RTTI names them: pouch::detail::allocator<T>
-// inside std::scoped_allocator_adaptor, pouch::detail::unordered_map<K, V> and
+// inside std::scoped_allocator_adaptor, pouch::detail::unordered_map and
 // pouch::detail::vector<T>, each derived from the libc++ container with a virtual destructor.
 // Every block comes from one 8 MiB nn::mem::StandardAllocator that is set up on first use.
 
@@ -55,9 +55,9 @@ using scoped_allocator = std::scoped_allocator_adaptor<allocator<T> >;
 
 typedef std::basic_string<char, std::char_traits<char>, scoped_allocator<char> > string;
 
-template <class K, class V>
-class unordered_map
-    : public std::unordered_map<K, V, std::hash<K>, std::equal_to<K>, scoped_allocator<std::pair<const K, V> > > {
+template <class K, class V, class Hash = std::hash<K>, class Equal = std::equal_to<K>,
+          class Allocator = scoped_allocator<std::pair<const K, V> > >
+class unordered_map : public std::unordered_map<K, V, Hash, Equal, Allocator> {
 public:
     unordered_map() = default;
     unordered_map(const unordered_map&) = default;

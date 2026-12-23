@@ -67,7 +67,7 @@ void SetLswData(const std::string& base, s32 index, const LswData* data) {
 f32 GetCloudWindRate(const math::Vec3& pos) {
     f32 rate = 0.0f;
     wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
-    // FAKE: (docs/FAKES.md) main makes the 0 once, after the lookup, and returns it from d8.
+    // FAKE: main makes the 0 once, after the lookup, and returns it from d8.
     FAKE_VALUE_FP(rate);
     if (mario != nullptr) {
         math::Vec3 at(vsetq_lane_f32(pos.get_y() + 1.0f, pos._v, 1));
@@ -147,9 +147,9 @@ void puniAnimation(Puni* puni, PuniPose* pose) {
             pose->m_Mtx->set_axis_w(tx);
             math::Vec3 ty = pose->m_Mtx->get_axis_w();
             f32 y = puni->m_Pos.get_y() + puni->m_RollSpeed;
-            // FAKE: (docs/FAKES.md) main stores the whole row after its y lane; the three assumes
-            // put the row's load and store more than 30 instructions apart, past VectorCombine's
-            // scan, so it does not narrow the store to the lane.
+            // FAKE: main stores the whole row after its y lane; the three assumes put the row's
+            // load and store more than 30 instructions apart, past VectorCombine's scan, so it does
+            // not narrow the store to the lane.
             FAKE_KEEP_VECTOR(ty._v);
             FAKE_KEEP_VECTOR(puni->m_Pos._v);
             FAKE_KEEP_VECTOR(puni->m_PrevPos._v);
@@ -264,8 +264,7 @@ void puniAnimation(Puni* puni, PuniPose* pose) {
 
 // Fills the puni counter's texture table (g_PuniTexEntries).
 // 0x7100804a60
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void MakePuniTexBuf() {
     PuniTexEntry* entry = g_PuniTexEntries;
     auto addEntries = [&](const std::string& name, const std::string& texture, s32 count) {
@@ -420,7 +419,7 @@ s32 CountMapLinks() {
 // Plays `label` at `pos` on `handle`, replacing the sound it plays unless that is `label` already;
 // with `onlyIdle` a playing sound is never replaced. Main has the code at each of the call sites, so each
 // keeps its own stack slot for the Fade.
-// FAKE: macros instead of inline helpers (docs/FAKES.md).
+// FAKE: macros instead of inline helpers.
 #define PLAY_PUNI_SE(handle, label, pos, onlyIdle) do { const char* seLabel = (label); if (!(handle).isValid()) { (handle) = snd::se::PlayPos("", seLabel, (pos).get_x(), (pos).get_y(), (pos).get_z(), snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0); } else if (!(onlyIdle) && strcmp((handle).Get<snd::VoiceBase>()->m_SubLabel, seLabel) != 0) { snd::se::Stop((handle), snd::Fade(0.0f)); (handle) = snd::se::PlayPos("", seLabel, (pos).get_x(), (pos).get_y(), (pos).get_z(), snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0); } } while (0)
 
 // Stops the sound of `handle`, leaving it empty (at each call site, as above).

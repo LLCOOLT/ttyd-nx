@@ -40,5 +40,8 @@ public:
     bool m_IsPlaying = false;               // 0xbc
     f32 m_Time = 0.0f;                      // 0xc0: seconds played, scaled by the speed
 };
+static_assert(sizeof(VatComponent) == 0xc8, "VatComponent layout");
+static_assert(offsetof(VatComponent, m_Model) == 0x20, "VatComponent layout");
+static_assert(offsetof(VatComponent, m_Time) == 0xc0, "VatComponent layout");
 
 }  // namespace gfx

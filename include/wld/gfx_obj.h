@@ -318,5 +318,8 @@ static_assert(offsetof(GfxObj, m_DarknessFilter) == 0x448, "GfxObj layout");
 static_assert(offsetof(GfxObj, m_LightGroups) == 0x460, "GfxObj layout");
 static_assert(offsetof(GfxObj, m_MapOption) == 0x4c5, "GfxObj layout");
 static_assert(offsetof(GfxObj, m_MemoryPoolSets) == 0x4d0, "GfxObj layout");
+static_assert(sizeof(GfxObj::Scene) == 0xa0, "GfxObj::Scene layout");
+static_assert(offsetof(GfxObj::Scene, m_Camera2d) == 0x60, "GfxObj::Scene layout");
+static_assert(offsetof(GfxObj::Scene, m_OffscreenOrthoCamera) == 0x98, "GfxObj::Scene layout");
 
 }  // namespace wld

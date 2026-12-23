@@ -20,6 +20,7 @@ FxWaveform::FxWaveform() : m_Samples(), m_Count(0) {}
 
 FxWaveform::~FxWaveform() {}
 
+// Collects one block of sound for display. Sound that no longer fits is dropped.
 void FxWaveform::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     int frameCount = arg.readSampleCount / (arg.sampleCountPerAudioFrame * arg.channelCount);
     NN_ABORT_UNLESS(arg.readSampleCount % (arg.sampleCountPerAudioFrame * arg.channelCount) == 0 &&

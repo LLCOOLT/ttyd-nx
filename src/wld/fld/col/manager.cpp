@@ -69,8 +69,8 @@ inline const CBShapeData& GetMapShapes(const std::shared_ptr<collision::hit::Che
     return tree->m_MeshData->m_Scene->m_ShapeData;
 }
 // A copy of a shape of the data.
-// FAKE: stands for CBShapeData::Shape's copy constructor (docs/FAKES.md): main copies every member
-// but the index, which the implicit copy does not do.
+// FAKE: stands for CBShapeData::Shape's copy constructor: main copies every member but the index,
+// which the implicit copy does not do.
 struct ShapeCopy {
     ShapeCopy(const CBShapeData::Shape& o)
         : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute),
@@ -312,7 +312,7 @@ std::string_view Manager::findHitShape(const std::string& keyword, const math::V
             }
             const CBShapeData::Obb* obb = GetObb(shapes, i).m_Obb;
             if (ObbContains(*obb, pos, expand)) {
-                // TODO: the view is of a copy of the name that is freed here (as in the original).
+                // BUG: the view is of a copy of the name that is freed here.
                 return std::string_view(GetObb(shapes, i).m_Name);
             }
         }
@@ -322,7 +322,7 @@ std::string_view Manager::findHitShape(const std::string& keyword, const math::V
             }
             const CBShapeData::Aabb* aabb = GetAabb(shapes, i).m_Aabb;
             if (AabbContains(*aabb, pos, expand)) {
-                return std::string_view(GetAabb(shapes, i).m_Name);  // TODO: freed, see above
+                return std::string_view(GetAabb(shapes, i).m_Name);  // BUG: freed, see above
             }
         }
     }
@@ -574,15 +574,16 @@ HitShape::Part* HitShape::addSphere(std::string_view name, const collision::shap
 }  // namespace chr
 }  // namespace wld
 
-// FAKE: libc++'s regex parser pieces main keeps out of line (0x710033af4c-0x7100342bdc), in this file's module as the regex nodes; the
-// parser that calls them (basic_regex::__parse and the rest) does not match yet. __parse_assertion:
-// without it ours specialises it on the one literal pattern (`__last` a constant).
+// FAKE: libc++'s regex parser pieces main keeps out of line (0x710033af4c-0x7100342bdc), in this file's module as the
+// regex nodes; the parser (basic_regex::__parse and the rest) calls them. __parse_assertion: without it ours
+// specialises it on the one literal pattern (`__last` a constant).
 namespace {
 using Regex = std::basic_regex<char>;
 }  // namespace
 template const char* Regex::__parse_grep<const char*>(const char*, const char*);
 template const char* Regex::__parse_egrep<const char*>(const char*, const char*);
 template const char* Regex::__parse_pattern_character<const char*>(const char*, const char*);
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template const char* Regex::__parse_assertion<const char*>(const char*, const char*);
 template const char* Regex::__parse_character_class_escape<const char*>(const char*, const char*);
 template const char* Regex::__parse_expression_term<const char*>(const char*, const char*,

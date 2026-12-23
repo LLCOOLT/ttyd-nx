@@ -28,6 +28,7 @@
 // The icon archives: the 2D icons (0x7102604830; the battle UI reads it as g_BattleIconFile) and
 // the 3D ones, whose textures are named with "_3d" after the icon (0x7102604838). Names invented.
 // Hidden: main reaches both directly from here (defined in this unit), the other units through the GOT.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) fs::BntxFile* g_BattleIconFile;
 extern __attribute__((visibility("hidden"))) fs::BntxFile* g_Icon3dFile;
 
@@ -105,7 +106,8 @@ static inline T* CastHandle(const wld::chr::ChrHandle& chr) {
 }
 
 // The three lookups below are Handle::operator-> with its reads in another order; which one stands where is read
-// from main. FAKE: names of ours. They are not static: argument promotion would move the reads into the caller.
+// from main.
+// FAKE: names of ours. They are not static: argument promotion would move the reads into the caller.
 
 // The message `handle` names; its index was read already.
 inline msg::Message* MessageAtIndex(const msg::Handle<msg::Message>& handle, u32 index) {
@@ -148,6 +150,7 @@ static inline s32 EntryMessageCopy(const char* label, ui::hud::MessageCallback c
 }
 
 // 0x710096de30
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32* togeWork, s32 index,
                                         const math::Vec3* pos, s32 kind, const char* label,
                                         PrintCallbackFunc callback, const char* speaker,
@@ -246,6 +249,7 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
                     if (name != nullptr) {
                         // msg::Message::setVoice.
                         if (std::strcmp(name, "Enable") == 0) {
+                            // FAKE: an empty asm hides `target` from the optimiser.
                             FAKE_VALUE(target);
                             voiceMessage->m_VoiceDisabled = false;
                             break;
@@ -276,6 +280,7 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
                         if (name != nullptr) {
                             voiceMessage->setVoice(name);
                             wld::btl::unit::BTLUNIT* unset;
+                            // FAKE: an empty asm hides `unset` from the optimiser.
                             FAKE_VALUE(unset);
                             FAKE_VALUE(unset);
                             spare = unset;
@@ -283,6 +288,7 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
                     }
                     FAKE_USE_VOLATILE(spare);
                 }
+                // FAKE: an empty asm hides `target` from the optimiser.
                 FAKE_VALUE(target);
             } while (false);
             FAKE_BARRIER();
@@ -452,7 +458,7 @@ static inline void AddMessageCopy(const char* label, s32 window, WindowParam par
 
 // 0x710096fb90
 s32 AddCore(bool first, s32* window, s32 kind, const char* label) {
-    // FAKE: branch weight just under even: gives main's register for `window` (docs/FAKES.md).
+    // FAKE: branch weight just under even: gives main's register for `window`.
     if (__builtin_expect_with_probability(first, 1, 0.49)) {
         WindowParam param;
         param.label = label;

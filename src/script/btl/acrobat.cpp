@@ -197,6 +197,7 @@ void PushKeyUI(wld::btl::ui::UIBreakSlot* slotUI, BreakSlotReel* reel) {
 
 // Clears the reels of `work` (inlined into BattleBreakSlot_Init).
 static void ResetReels(BreakSlotWork* work) {
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++) {
         BreakSlotReel* reel = &work->m_Reels[i];
@@ -475,7 +476,7 @@ void BattleBreakSlot_Main() {
                 audience->soundBingoStop();
                 work.m_BingoIn = 0;
             } else {
-                // FAKE (docs/FAKES.md): main tests the same condition (one bit) again here.
+                // FAKE: main tests the same condition (one bit) again here.
                 FAKE_VALUE(off);
                 if (!(off & 1)) {
                     s32 seated = 0;
@@ -835,9 +836,9 @@ namespace ui {
 // 0x7100795600
 UIBreakSlot::UIBreakSlot(Manager* manager)
     : UIBase(manager), m_Layout(nullptr), m_Slot(nullptr) {
-    // FAKE: (docs/FAKES.md) part 0's scale is set once more before the loop. Without a non-zero
-    // store right after the parts' default constructors, MemCpyOpt folds part 0's m_Pos into its
-    // default-constructor memset, which main keeps a q store.
+    // FAKE: part 0's scale is set once more before the loop. Without a non-zero store right after
+    // the parts' default constructors, MemCpyOpt folds part 0's m_Pos into its default-constructor
+    // memset, which main keeps a q store.
     m_MiniSlots[0].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
     for (s32 i = 0; i < MINISLOT_NUM; i++) {
         m_MiniSlots[i].m_Layer = nullptr;
@@ -858,6 +859,7 @@ UIBreakSlot::UIBreakSlot(Manager* manager)
 // 0x71007956f8
 UIBreakSlot::~UIBreakSlot() {}
 
+// Loads the layouts of the bingo slots: the frame, the small slot, the icons and the button.
 // 0x7100795740
 void UIBreakSlot::entry() {
     m_State = 0;
@@ -868,6 +870,7 @@ void UIBreakSlot::entry() {
     m_Slot = new UILayer(m_Manager);
     addChild(m_Slot);
     m_Slot->load("base_slot", "ui/battle", "Slot_Layout");
+    // Kept (possibly original): the loop is unrolled as in main.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < MINISLOT_NUM; i++) {
         m_MiniSlots[i].m_Layer = new UILayer(m_Manager);
@@ -891,6 +894,7 @@ void UIBreakSlot::entry() {
     UIBase::entry();
 }
 
+// Frees the layouts of the bingo slots.
 // 0x7100797234
 void UIBreakSlot::release() {
     UIBase::release();
@@ -906,6 +910,7 @@ void UIBreakSlot::release() {
     m_Slot = nullptr;
 }
 
+// Moves the reels and the button of the bingo slots for this frame.
 // 0x7100797330
 void UIBreakSlot::update() {
     UIBase::update();
@@ -920,7 +925,7 @@ void UIBreakSlot::update() {
         math::Vec3 slot1 = lct1;
         math::Vec3 slot2 = lct2;
         f32 slotY = slot1.get_y();
-        // FAKE (docs/FAKES.md): read here, or IndVarSimplify sinks the lane extract below the parameter search loop.
+        // FAKE: read here, or IndVarSimplify sinks the lane extract below the parameter search loop.
         FAKE_USE_FP_VOLATILE(slotY);
         f32 rate = data::GetParamData("BINGO_SLOT_3RD_REAL_SPEED", 0)->m_Value / 100.0f;
         f32 top = slotY + 96.0f;
@@ -941,7 +946,7 @@ void UIBreakSlot::update() {
                 reel->m_Count += GetFieldTimeStep();
                 s32 frame = static_cast<s32>(reel->m_Count);
                 s32 type = 0;
-                // FAKE (docs/FAKES.md): `type` gets a register of its own, so `mov w0, wzr` comes before `mov v1` in
+                // FAKE: `type` gets a register of its own, so `mov w0, wzr` comes before `mov v1` in
                 // the first call's arguments.
                 FAKE_VALUE(type);
                 f32 y;
@@ -1183,6 +1188,7 @@ void UIBreakSlot::update() {
     }
 }
 
+// The depth in the picture of a point `z` of a scissor area.
 static inline f32 CalcBreakSlotScissorDepth(gfx::models::ScissorObj* scissor, f32 z) {
     const gfx::Camera* camera = scissor->m_Scene->m_Camera;
     math::Mtx44 viewProj = camera->m_ViewMtx * camera->m_ProjMtx;
@@ -1273,7 +1279,7 @@ static void DrawReels(UIBreakSlot* ui) {
         f32 iconFrame = s_BreakSlotIconFrames[item];
         math::Vec3 drawPos(0.0f, 0.0f, -40.0f);
         drawPos.set_x(iconPos.get_x());
-        // FAKE (docs/FAKES.md): the vector is read between the two lanes, or they become one shuffle.
+        // FAKE: the vector is read between the two lanes, or they become one shuffle.
         FAKE_VALUE_FP(drawPos._v);
         drawPos.set_y(iconPos.get_y());
         ui->m_Icons[part].m_Layer->m_Position._v = drawPos._v;
@@ -1306,6 +1312,7 @@ static void DrawReels(UIBreakSlot* ui) {
     }
 }
 
+// Draws the reels, the icons and the button as the slots' state asks.
 // 0x71007989c8
 void UIBreakSlot::draw() {
     switch (m_State) {
@@ -1390,12 +1397,14 @@ void UIBreakSlot::draw() {
     UIBase::draw();
 }
 
+// Shows the bingo slots.
 // 0x710079906c
 void UIBreakSlot::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Layout->show();
 }
 
+// Hides the bingo slots and moves them out of view.
 // 0x7100799080
 void UIBreakSlot::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
@@ -1468,6 +1477,8 @@ const UIType* UIBreakSlot::getType() {
 
 using namespace wld::btl;
 
+// Watches for the button press of a stylish move and waits until it is decided. It counts from
+// `start` to `end`, within `frame` frames; a press before that and up to `ngframe` fails.
 // 0x7100799760
 static void Start(s32 id, f32 start, f32 end, f32 frame, f32 ngframe) {
     if (as::Context::running()->isFirstCall()) {
@@ -1495,6 +1506,8 @@ static void Start(s32 id, f32 start, f32 end, f32 frame, f32 ngframe) {
     }
 }
 
+// The result of the stylish move, once it is known. `progress` gets the frame at which it was
+// decided.
 // 0x71007999d0
 static s32 GetResult(s32& progress) {
     ACWork* ac = g_BattleWork->m_AC;
@@ -1508,6 +1521,7 @@ static s32 GetResult(s32& progress) {
     return result;
 }
 
+// Whether the stylish move succeeded, as the audience counts it.
 // 0x7100799b10
 static bool IsResultAcrobatSuccess() {
     ACWork* ac = g_BattleWork->m_AC;
@@ -1515,6 +1529,7 @@ static bool IsResultAcrobatSuccess() {
     return ac->m_AcrobatResultAcrobat == acrobat::ACROBAT_SUCCESS;
 }
 
+// The stylish move's result as the audience counts it (ACROBAT_*).
 // 0x7100799be0
 static s32 GetResultAcrobat() {
     ACWork* ac = g_BattleWork->m_AC;
@@ -1522,6 +1537,7 @@ static s32 GetResultAcrobat() {
     return ac->m_AcrobatResultAcrobat;
 }
 
+// Forgets the stylish move's result.
 // 0x7100799ca0
 static void ResetResultAcrobat() {
     g_BattleWork->m_AC->m_AcrobatResultAcrobat = 0;

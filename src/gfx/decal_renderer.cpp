@@ -27,6 +27,7 @@
 #include "gfx/param_archive.h"
 #include "gfx/scene_obj.h"
 #include "gfx/shader.h"
+#include "gfx/shader_archive_fields.h"
 #include "gfx/util/state.h"
 #include "nn/g3d/g3d_Bounding.h"
 #include "nn/g3d/g3d_MaterialObj.h"
@@ -138,7 +139,8 @@ struct DecalShields {
         }
     }
 
-    // Whether there is no room for another shield. FAKE: the helper is invented (main has it inlined).
+    // Whether there is no room for another shield.
+    // FAKE: the helper is invented (main has it inlined).
     bool isFull() const {
         return m_Count >= DecalRenderer::SHIELD_COUNT || m_HandleCount >= DecalRenderer::DECAL_SHIELD_COUNT;
     }
@@ -175,8 +177,8 @@ bool IsDecalShown(const DecalComponent* component, const DecalComponent::Decal& 
     return locatorVisible && boneVisible && !decal.m_Hidden;
 }
 
-// Whether a model has decals and their data is up to date. FAKE: the helper is invented (main has
-// it inlined).
+// Whether a model has decals and their data is up to date.
+// FAKE: the helper is invented (main has it inlined).
 bool IsUpdated(const DecalComponent* component) { return component != nullptr && !component->m_NeedsUpdate; }
 
 // The value of shader parameter `name` of the material of shape `shapeIndex`, or null (main has
@@ -201,13 +203,14 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
         m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    // FAKE: __builtin_annotation (docs/FAKES.md): rank r0 and r2_yzxw late so Reassociate keeps
-    // (r1_zxyw * r0) * r2_yzxw, without an asm that would hold back the transpose's zips.
+    // FAKE: __builtin_annotation: rank r0 and r2_yzxw late so Reassociate keeps (r1_zxyw * r0) *
+    // r2_yzxw, without an asm that would hold back the transpose's zips.
     uint64x2_t r0Bits = vreinterpretq_u64_f32(m.val[0]);
     uint64x2_t r0Ranked = {__builtin_annotation(vgetq_lane_u64(r0Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r0Bits, 1), "fake")};
     float32x4_t r0 = vreinterpretq_f32_u64(r0Ranked);
     uint64x2_t r2Bits = vreinterpretq_u64_f32(r2_yzxw);
+    // FAKE: the annotation hides `vgetq_lane_u64(r2Bits, 1)` from the optimiser.
     uint64x2_t r2Ranked = {__builtin_annotation(vgetq_lane_u64(r2Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r2Bits, 1), "fake")};
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), vreinterpretq_f32_u64(r2Ranked));
@@ -266,13 +269,13 @@ enum ShieldTagCode : s32 {
 };
 
 // The resource of shape `index` of `model` (main has it inlined).
-// FAKE: `index` by reference only orders its load after the shape array's (docs/FAKES.md).
+// FAKE: `index` by reference only orders its load after the shape array's.
 const nn::g3d::ResShape* GetResShape(const nn::g3d::ModelObj* model, const s32& index) {
     return model->GetShape(index)->GetResource();
 }
 
 // The world matrix of the bone that holds shape `shapeIndex`, by value (main has it inlined).
-// FAKE: both parameters by reference, which only orders their loads (docs/FAKES.md).
+// FAKE: both parameters by reference, which only orders their loads.
 nn::util::MatrixRowMajor4x3fType GetShapeMatrix(models::DefaultObj* const& model, const s32& shapeIndex) {
     s32 boneIndex =
         static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetShape(shapeIndex)->GetResource()->GetBoneIndex();
@@ -285,7 +288,8 @@ void HideStorage(std::vector<s32>& values) {
     begin = __builtin_annotation(begin, "fake");
 }
 
-// `v` with 1 in w, rebuilt from its two halves. FAKE: the helper is invented (main has it inlined).
+// `v` with 1 in w, rebuilt from its two halves.
+// FAKE: the helper is invented (main has it inlined).
 float32x4_t SetPointW(float32x4_t v) {
     return vcombine_f32(vget_low_f32(v), vset_lane_f32(vgetq_lane_f32(v, 2), vdup_n_f32(1.0f), 0));
 }
@@ -744,7 +748,7 @@ DecalRenderer::DecalRenderer(Manager& manager)
     m_Finalizer += &m_ShadowExtra;
 
     InitializeSolidRasterizerState(&m_Kururin.m_Rasterizer, nullptr, &m_Finalizer);
-    // FAKE (docs/FAKES.md): the index is 0; it is only resolved late in the link, after GVN, so the addresses the
+    // FAKE: the index is 0; it is only resolved late in the link, after GVN, so the addresses the
     // members were constructed at are not kept for their set-up (main forms them again).
     KururinStates& kururin = (&m_Kururin)[__builtin_constant_p(reinterpret_cast<uintptr_t>(this))];
     util::InitializeDepthStencilState(
@@ -803,7 +807,7 @@ DecalRenderer::DecalRenderer(Manager& manager)
             front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
         },
         &m_Finalizer);
-    // FAKE (docs/FAKES.md): never null, the test goes away late in the link too. Until then the pointer that is
+    // FAKE: never null, the test goes away late in the link too. Until then the pointer that is
     // stored is a merge of its own type, and the store keeps the address of the pointer member.
     kururin.m_MaskClearShader = __builtin_constant_p(reinterpret_cast<uintptr_t>(this)) ?
                                     std::shared_ptr<Shader>() :
@@ -842,7 +846,7 @@ bool IsCameraInBox(const DecalRenderer::LocalData& decal, const Camera* camera) 
     p.set_y(p.get_y() + 0.5f);
     p = math::Vec3(std::fabs(p.get_x()), std::fabs(p.get_y()), std::fabs(p.get_z()));
     math::Vec3 rest = math::Vec3(vdupq_n_f32(r + 0.5f)) - p;
-    // FAKE: one lane at a time (docs/FAKES.md): a single && of the three compares y and z in the other order.
+    // FAKE: one lane at a time: a single && of the three compares y and z in the other order.
     bool inside = !(rest.get_x() < 0.0f);
     bool insideY = !(rest.get_y() < 0.0f);
     inside = inside && insideY;
@@ -891,11 +895,12 @@ void InitDrawCache(DecalRenderer::DrawCache& cache, bool usesReceiveMask, bool t
 void SetBlend(CommandBuffer& buffer, DecalRenderer::DrawCache& cache, const nn::gfx::BlendState* state) {
     if (cache.m_Blend != state) {
         buffer.current().SetBlendState(state);
-        // FAKE: stored through a void pointer (docs/FAKES.md): keeps the stored state apart from the one that is set.
+        // FAKE: stored through a void pointer: keeps the stored state apart from the one that is set.
         *reinterpret_cast<const void**>(&cache.m_Blend) = state;
     }
 }
 
+// Sets the depth-stencil state unless it is the one set last.
 void SetDepthStencil(CommandBuffer& buffer, DecalRenderer::DrawCache& cache, const nn::gfx::DepthStencilState* state) {
     if (cache.m_DepthStencil != state) {
         buffer.current().SetDepthStencilState(state);
@@ -903,6 +908,7 @@ void SetDepthStencil(CommandBuffer& buffer, DecalRenderer::DrawCache& cache, con
     }
 }
 
+// Sets the rasterizer state unless it is the one set last.
 void SetRasterizer(CommandBuffer& buffer, DecalRenderer::DrawCache& cache, const nn::gfx::RasterizerState* state) {
     if (cache.m_Rasterizer != state) {
         buffer.current().SetRasterizerState(state);
@@ -910,6 +916,7 @@ void SetRasterizer(CommandBuffer& buffer, DecalRenderer::DrawCache& cache, const
     }
 }
 
+// Loads the shader unless it is the one loaded last.
 void SetShader(CommandBuffer& buffer, DecalRenderer::DrawCache& cache, const std::shared_ptr<Shader>& shader) {
     if (cache.m_Shader != &shader) {
         shader->m_Program->Load(&buffer.current());
@@ -932,7 +939,7 @@ void SetShader(CommandBuffer& buffer, DecalRenderer::DrawCache& cache, const std
 //  - by kind, the shader variation (paste type, screen quad, for forward, ...), the blend state
 //    and, in the G-buffer passes, the targets;
 //  - the stencil state keeps each decal on the receivers it may draw on.
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from draw and drawShadow.
+// FAKE: noinline: main calls it out of line from draw and drawShadow.
 // 0x71003a159c
 __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, DrawPass pass, bool usesReceiveMask,
                                                      bool testsStencil, std::function<bool(const LocalData&)> filter) {
@@ -1477,28 +1484,6 @@ void DecalRendererOnOcclusion::exchangeParams(ParamArchive& archive) {
     }
 }
 
-// FAKE (docs/FAKES.md): main inlines the out-of-line ResShaderArchive::FindShadingModel
-// (0x710024fdc8, default_obj.cpp), whose array load stays behind the index test. The header's const
-// inline lets SimplifyCFG hoist it (a dereferenceable `this`), and MachineCSE then shares the
-// zero-length compare. This copy reads the archive through a mirror of its first fields.
-struct ShaderArchiveFields {
-    u8 m_Reserved00[0x10];
-    nn::g3d::ResShadingModel* m_pShadingModelArray;
-    const nn::util::ResDic* m_pShadingModelDic;
-};
-static nn::g3d::ResShadingModel* FindShadingModelOutOfLine(const nn::g3d::ResShaderArchive* archive,
-                                                            const char* name) {
-    const ShaderArchiveFields* fields = reinterpret_cast<const ShaderArchiveFields*>(archive);
-    if (fields->m_pShadingModelDic == nullptr) {
-        return nullptr;
-    }
-    int index = fields->m_pShadingModelDic->FindIndex(name);
-    if (index == -1) {
-        return nullptr;
-    }
-    return &fields->m_pShadingModelArray[index];
-}
-
 // 0x710039a94c
 void DecalShader::load(const std::string& name) {
     std::vector<std::shared_ptr<Shader>> none;
@@ -1553,7 +1538,8 @@ void DecalRenderer::calc() {
     }
 
     // 1. The decal shields of the scene's shown models (their visible shapes), by tag.
-    Manager* manager = m_Manager;  // FAKE: a spare local, read before the shields' construction starts (docs/FAKES.md)
+    Manager* manager = m_Manager;  // FAKE: a spare local, read before the shields' construction
+    // starts
     DecalShields shields(manager, &m_GBufferSampler);
     SceneObj* scene = m_Scene;
     scene->waitUpdateTask();
@@ -1637,7 +1623,7 @@ void DecalRenderer::calc() {
                                    ->GetShaderAssign()
                                    ->GetShadingModelName();
                 }
-                const char* name = kindName.c_str();  // FAKE: a spare local (docs/FAKES.md)
+                const char* name = kindName.c_str();  // FAKE: a spare local for the name
                 std::strncpy(table.m_KindName, name, sizeof(table.m_KindName));
                 table.m_KindName[sizeof(table.m_KindName) - 1] = '\0';
             }
@@ -1646,8 +1632,8 @@ void DecalRenderer::calc() {
 
             // The box: the unit square on the bone's x-z plane with the y axis as its normal,
             // scaled by DecalParams 1-3 and placed by the bone's world matrix.
-            // FAKE: computed in a loop (docs/FAKES.md): with four statements the address of each corner is an
-            // address of the table's first part shared with the culling below; main forms it again there.
+            // FAKE: computed in a loop: with four statements the address of each corner is an address of
+            // the table's first part shared with the culling below; main forms it again there.
             for (s32 i = 0; i < 4; i++) {
                 f32 x = i < 2 ? -0.5f : 0.5f;
                 f32 z = i == 1 || i == 2 ? 0.5f : -0.5f;
@@ -1677,7 +1663,7 @@ void DecalRenderer::calc() {
             table.m_InvBox = invBox;
 
             // The material's "opacity", "emission" and "texsrt0" shader parameters.
-            // FAKE: MaterialObj::GetShaderParam written out at all three, with a spare `info` (docs/FAKES.md).
+            // FAKE: MaterialObj::GetShaderParam written out at all three, with a spare `info`.
             f32 opacity = 1.0f;
             {
                 s32 materialIndex = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel())
@@ -1711,7 +1697,7 @@ void DecalRenderer::calc() {
             // As the shader takes it: the first two pairs swapped; the identity without one.
             nn::util::MatrixRowMajor3x2f texSrt;
             {
-                s32 shapeIndex = decal.m_ShapeIndex;  // FAKE: a spare local (docs/FAKES.md)
+                s32 shapeIndex = decal.m_ShapeIndex;  // FAKE: a spare local for the shape's index
                 s32 materialIndex = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel())
                                         ->GetShape(shapeIndex)
                                         ->GetResource()
@@ -1719,7 +1705,7 @@ void DecalRenderer::calc() {
                 nn::g3d::MaterialObj* material =
                     static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel())->GetMaterial(materialIndex);
                 s32 param = material->FindShaderParamIndex("texsrt0");
-                // FAKE: the odds scale the blocks' frequencies, which order three spill slots (docs/FAKES.md).
+                // FAKE: the odds scale the blocks' frequencies, which order three spill slots.
                 if (__builtin_expect_with_probability(param >= 0, 1, 0.7)) {
                     const nn::g3d::ResShaderParam* info = material->GetResource()->GetShaderParam(param);
                     const f32* srt =
@@ -1734,7 +1720,7 @@ void DecalRenderer::calc() {
 
             // The box in world space: its corners as points, its axes as normals (by the inverse
             // transpose), its centre and its height.
-            // FAKE: by index, as the loop that computes the corners (docs/FAKES.md).
+            // FAKE: by index, as the loop that computes the corners.
             for (s32 i = 0; i < 4; i++) {
                 table.m_Corners[i]._v = nn::util::neon::VectorTransform(table.m_Corners[i]._v, box._m);
             }
@@ -1742,7 +1728,7 @@ void DecalRenderer::calc() {
             nn::util::neon::MatrixTranspose4x3(&inverseTranspose, invBox._m.val[0], invBox._m.val[1], invBox._m.val[2]);
             table.m_Normal._v = nn::util::neon::VectorTransformNormal(table.m_Normal._v, inverseTranspose);
             table.m_Tangent._v = nn::util::neon::VectorTransformNormal(table.m_Tangent._v, inverseTranspose);
-            // FAKE: read here instead of where they are used (docs/FAKES.md).
+            // FAKE: read here instead of where they are used.
             f32 colorRate = decal.m_ApplyRates[0];
             f32 normalRate = decal.m_ApplyRates[1];
             const float32x4_t up = {0.0f, 1.0f, 0.0f, 0.0f};
@@ -1772,7 +1758,7 @@ void DecalRenderer::calc() {
                 table.m_TargetsReceiver = true;
                 break;
             case 2:
-                // FAKE: this one first, only for the order of the stores (docs/FAKES.md).
+                // FAKE: this one first, only for the order of the stores.
                 table.m_TargetsReceiverOnForward = true;
                 table.m_ExcludesMap = true;
                 table.m_ExcludesObj = true;
@@ -1811,7 +1797,7 @@ void DecalRenderer::calc() {
             // Culled by the camera's view volume: the box around the square's corners and the
             // corners moved back by the height along the normal.
             if (m_CullsDecals) {
-                f32 height = table.m_Height;  // FAKE: a spare local (docs/FAKES.md)
+                f32 height = table.m_Height;  // FAKE: a spare local for the height
                 float32x4_t offset = vmulq_n_f32(table.m_Normal._v, height);
                 nn::util::Vector3fType points[8];
                 std::memcpy(&points[0], &table.m_Corners[0], sizeof(nn::util::Float4));
@@ -1846,14 +1832,14 @@ void DecalRenderer::calc() {
                 vst1q_f32(&block->m_ViewNormal.x, SetPointW(viewNormal));
                 // DecalParams 4-7: the part of the texture used (its size, then its start).
                 float32x4_t texParams = decal.m_TexRange._v;
-                // FAKE: built from halves instead of one list of lanes (docs/FAKES.md).
+                // FAKE: built from halves instead of one list of lanes.
                 float32x2_t start = vget_low_f32(texParams);
                 float32x2_t end = vget_high_f32(texParams);
                 float32x4_t texRange = vcombine_f32((float32x2_t){end[0] - start[0], end[1] - start[1]}, start);
                 vst1q_f32(&block->m_TexRange.x, texRange);
                 float32x2_t values;
-                bool usesKinds = m_UsesKindShaders;  // FAKE: a spare local (docs/FAKES.md)
-                Kind kindId = table.m_KindId;  // FAKE: as `usesKinds`
+                bool usesKinds = m_UsesKindShaders;  // FAKE: a spare local, read before the kind
+                Kind kindId = table.m_KindId;  // FAKE: a spare local, read before the test
                 if (usesKinds && kindId == KIND_FAKE_REFLECTION) {
                     float32x4_t params = decal.m_ShaderParams._v;
                     values = (float32x2_t){params[0] / table.m_Height, params[1] / table.m_Height};
@@ -1878,12 +1864,12 @@ void DecalRenderer::calc() {
                 // DECAL_SHIELD_COUNT.
                 s32 shieldCount = 0;
                 u8 usesShields = 0;
-                // FAKE: the exit codes, the flag and the lambda are written out as main keeps them after inlining
-                // (docs/FAKES.md): `exit` and `full` stay values over the indices' destructor, `code` over the tag's.
+                // FAKE: the exit codes, the flag and the lambda are written out as main keeps them after inlining:
+                // `exit` and `full` stay values over the indices' destructor, `code` over the tag's.
                 for (const std::string& name : decal.m_Shields) {
                     s32 code = SHIELD_TAG_NEXT;
                     // FAKE: both are hoisted out of the loop ahead of the map node's size, which puts that size
-                    // where main has it among the hoisted constants (docs/FAKES.md).
+                    // where main has it among the hoisted constants.
                     s32 lastCode = __builtin_annotation(static_cast<s32>(SHIELD_TAG_LAST), "fake");
                     const DecalShields& gathered = *reinterpret_cast<const DecalShields*>(
                         __builtin_annotation(reinterpret_cast<uintptr_t>(&shields), "fake"));
@@ -1918,6 +1904,7 @@ void DecalRenderer::calc() {
                                 }
                             }
                             if (code == 0) {
+                                // FAKE: the annotation hides `exit` from the optimiser.
                                 s32 last = __builtin_annotation(exit, "fake");
                                 code = full ? last : 0;
                             }
@@ -1940,7 +1927,7 @@ void DecalRenderer::calc() {
                     block->m_TextureHandle = nvnDeviceGetTextureHandle(m_Manager->m_Device.ToNvnDevice(),
                                                                        texture.GetIndex(), m_GBufferSampler.m_Slot.GetIndex());
                 }
-                // FAKE: constants.unmap() written out, with the current buffer read before the size (docs/FAKES.md).
+                // FAKE: constants.unmap() written out, with the current buffer read before the size.
                 s32 current = constants.m_Current;
                 size_t size = constants.m_Size;
                 nn::gfx::Buffer& buffer = constants.m_Buffers[current].m_Buffer;
@@ -2008,6 +1995,7 @@ void DecalRenderer::bindTextures(CommandBuffer& buffer, s32 index, s32 mode) {
     size_t size = constants.m_Size;
     buffer.current().SetConstantBuffer(7, nn::gfx::ShaderStage_Vertex, address, size);
     buffer.current().SetConstantBuffer(7, nn::gfx::ShaderStage_Pixel, address, size);
+    // FAKE: branch weight: it decides the order of the blocks.
     if (__builtin_expect_with_probability(mode == 1, 0, 0.505)) {
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     } else if (__builtin_expect(__builtin_annotation(mode, "fake") == 0, 1)) {

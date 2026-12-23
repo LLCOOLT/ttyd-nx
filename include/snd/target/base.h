@@ -62,10 +62,6 @@ class Sound3DActor;
 class Sound3DEngine;
 class SoundVoice;
 
-// Makes the back end for `owner` (0x7100066b34) and takes it down (0x7100066b8c).
-Base* CreateTarget(Manager* owner);
-void DestroyTarget();
-
 class Base {
 public:
     explicit Base(Manager* owner)
@@ -249,6 +245,8 @@ public:
     bool m_Finalized;  // 0x11
     bool m_Switches[5];
 };
+static_assert(sizeof(Base) == 0x18, "Base layout");
+static_assert(offsetof(Base, m_Finalized) == 0x11, "Base layout");
 
 }  // namespace target
 

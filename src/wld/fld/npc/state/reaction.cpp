@@ -78,8 +78,8 @@ void Reaction::postCollision(Npc* npc) {
                     ->m_Level > 2) {
                 return;
             }
-            // FAKE: an empty asm with a memory clobber (docs/FAKES.md): main reloads the level for the second
-            // test (no GVN merge), so the `< 3` is not folded to true.
+            // FAKE: an empty asm with a memory clobber: main reloads the level for the second test
+            // (no GVN merge), so the `< 3` is not folded to true.
             FAKE_CLOBBER();
             hammerStart = static_cast<player::state::HammerKaitenSwing*>(manager->m_States[player::STATE_KAITEN_HAMMER_SWING].get())
                               ->m_Level < 3;

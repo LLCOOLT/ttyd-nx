@@ -15,6 +15,7 @@
 
 using namespace wld::btl;
 
+// Always 0 in this version.
 static s32 GetWeaponPower(const as::string& weapon) {
     as::Context::current()->done();
     return 0;
@@ -28,56 +29,66 @@ static inline data::WEAPON* GetWeapon(const as::string& name) {
     return (*snd::fnd::StringFind<data::WEAPON>::Search(table.m_Sorted, table.m_Count, hash, str, 0))->m_Data;
 }
 
+// Whether an attack hits more than one target.
 static bool CheckWeaponPluralTarget(const as::string& name) {
     u32 flags = GetWeapon(name)->m_TargetFlags;
     as::Context::current()->done();
     return (flags & data::WEAPON_TARGET_FLAG_SINGLE) == 0;
 }
 
+// Whether an attack is a jump.
 static bool CheckWeaponJumpAttack(const as::string& name) {
     u32 flags = GetWeapon(name)->m_AttackFlags;
     as::Context::current()->done();
     return (flags & data::WEAPON_ATTACK_FLAG_JUMP) != 0;
 }
 
+// Whether an attack is a hammer attack.
 static bool CheckWeaponHammerAttack(const as::string& name) {
     u32 flags = GetWeapon(name)->m_AttackFlags;
     as::Context::current()->done();
     return (flags & data::WEAPON_ATTACK_FLAG_HAMMER) != 0;
 }
 
+// The level of an attack's action command.
 static s32 GetWeaponActionLv(const as::string& name) {
     s32 level = GetWeapon(name)->m_ActionLv;
     as::Context::current()->done();
     return level;
 }
 
+// One of the power values in an attack's data, before badges and status effects.
 static s32 GetWeaponRawPower(const as::string& name, s32 index) {
     s64 power = GetWeapon(name)->m_RawPower[index];
     as::Context::current()->done();
     return power;
 }
 
+// Sets the chance that an attack makes its target dizzy.
 static void UpdateWeaponAddStatusGuruguruRate(const as::string& name, s32 value) {
     GetWeapon(name)->m_GuruguruRate = value;
     as::Context::current()->done();
 }
 
+// Sets the chance that an attack blows its target away.
 static void UpdateWeaponAddStatusBlowRate(const as::string& name, s32 value) {
     GetWeapon(name)->m_BlowRate = value;
     as::Context::current()->done();
 }
 
+// Sets for how many turns an attack makes its target Dodgy.
 static void UpdateWeaponAddStatusYokeyokeTurn(const as::string& name, s32 value) {
     GetWeapon(name)->m_YokeyokeTurn = value;
     as::Context::current()->done();
 }
 
+// Sets for how many turns an attack makes its target answer hits with an explosion.
 static void UpdateWeaponAddStatusBombCounterTurn(const as::string& name, s32 value) {
     GetWeapon(name)->m_BombCounterTurn = value;
     as::Context::current()->done();
 }
 
+// Sets for how many turns an attack burns its target.
 static void UpdateWeaponAddStatusFireTurn(const as::string& name, s32 value) {
     GetWeapon(name)->m_FireTurn = value;
     as::Context::current()->done();
@@ -91,12 +102,14 @@ static inline data::WeaponAC* GetWeaponAC(const as::string& name) {
     return (*snd::fnd::StringFind<data::WeaponAC>::Search(table.m_Sorted, table.m_Count, hash, str, 0))->m_Data;
 }
 
+// One number of an attack's action command at the difficulty `level`.
 static void GetACParam(const as::string& name, s32 level, s32 index, s32& param) {
     s32* params = &GetWeaponAC(name)->m_Params[level][index];
     param = params[0];
     as::Context::current()->done();
 }
 
+// Two numbers in a row of an attack's action command at the difficulty `level`.
 static void GetACParam2(const as::string& name, s32 level, s32 index, s32& param1, s32& param2) {
     s32* params = &GetWeaponAC(name)->m_Params[level][index];
     param1 = params[0];
@@ -104,6 +117,7 @@ static void GetACParam2(const as::string& name, s32 level, s32 index, s32& param
     as::Context::current()->done();
 }
 
+// Three numbers in a row of an attack's action command at the difficulty `level`.
 static void GetACParam3(const as::string& name, s32 level, s32 index, s32& param1, s32& param2, s32& param3) {
     s32* params = &GetWeaponAC(name)->m_Params[level][index];
     param1 = params[0];
@@ -112,6 +126,7 @@ static void GetACParam3(const as::string& name, s32 level, s32 index, s32& param
     as::Context::current()->done();
 }
 
+// The four numbers of the gauge of an attack's action command.
 static void GetACGaugeParam4(const as::string& name, s32& param1, s32& param2, s32& param3, s32& param4) {
     s32* params = GetWeaponAC(name)->m_GaugeParams;
     param1 = params[0];
@@ -186,6 +201,8 @@ static void ChoiceSamplingEnemy(const as::string& weapon, s32& unit, s32& parts)
     parts = choice_parts;
     as::Context::current()->done();
 }
+// Lets an attack shake the stage: it can knock over the backdrop, blow away fog, turn the nozzles
+// or make things fall.
 // 0x710074b4c0
 static void Aftereffect(const as::string& weapon) {
     data::WEAPON* data = FindWeapon(weapon);
@@ -304,6 +321,7 @@ static bool CheckWeaponCost(s32 id, const as::string& weapon) {
     as::Context::current()->done();
     return enough;
 }
+// Makes a unit pay the cost of an attack (FP or star power).
 // 0x710074c2c0
 static void PayWeaponCost(s32 id, const as::string& weapon) {
     unit::BTLUNIT* unit = GetUnit(id);

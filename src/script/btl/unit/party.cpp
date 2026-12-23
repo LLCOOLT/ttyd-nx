@@ -82,6 +82,7 @@ static void _set_hustle(s32 unit_id) {
     as::Context::current()->done();
 }
 
+// Works out the speed and the time of Yoshi's wobbling jump to a point.
 // 0x71007ef0c0
 static void btl_yoshi_yoroyoro_jump_calc_param(s32 id, f32 ex, f32 ey, f32 ez, f32& speed_reg,
                                                f32& move_count_reg) {
@@ -95,6 +96,7 @@ static void btl_yoshi_yoroyoro_jump_calc_param(s32 id, f32 ex, f32 ey, f32 ez, f
     context->done();
 }
 
+// Moves Yoshi in his wobbling jump to a point and waits until he is there.
 // 0x71007ef230
 static void btl_yoshi_yoroyoro_jump_move(s32 id, f32 ex, f32 ey, f32 ez, f32 spd, f32 move_count) {
     u32 unit = BattleTransID(as::Context::current(), id);
@@ -108,18 +110,22 @@ static void btl_yoshi_yoroyoro_jump_move(s32 id, f32 ex, f32 ey, f32 ez, f32 spd
     context->done();
 }
 
+// Ends Vivian's hiding in the shadows.
 // 0x71007ef3f0
 static void vivian_hide_end() {
     VivianHideEnd();
     as::Context::current()->done();
 }
 
+// Lets Vivian hide in the shadows.
 // 0x71007ef4b0
 static void vivian_hide_start() {
     VivianHideStart();
     as::Context::current()->done();
 }
 
+// Moves Bobbery along his shot at the given angle and power, and waits until it is over. The
+// reference parameters get his position and speed.
 // 0x71007ef570
 static void _shot_move(s32 id, s32 angle, s32 power, f32& x, f32& y, f32& z, f32& spd) {
     u32 unit = BattleTransID(as::Context::current(), id);
@@ -143,6 +149,7 @@ static void _bomzou_explosion(s32 bomzou_id) {
     as::Context::current()->done();
 }
 
+// Takes the picture that Ms. Mowz's monochrome effect uses.
 // 0x71007ef8b0
 static void mono_capture_event() {
     ChuchurinaMonoCaptureEvent(as::Context::running()->m_BattleUnitId);
@@ -180,6 +187,7 @@ static void mono_on() {
     context->wait();
 }
 
+// Ends Ms. Mowz's monochrome effect and waits until it is gone.
 // 0x71007efc00
 static void mono_off() {
     s32 result = ChuchurinaMonoOff(as::Context::running()->m_BattleUnitId);

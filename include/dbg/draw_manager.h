@@ -15,8 +15,8 @@ namespace dbg {
 class DrawManager;
 extern DrawManager* g_DrawManager;
 
-// Publishes the manager in g_DrawManager before its members are built. FAKE (docs/FAKES.md): an
-// invented empty base; main stores the global before the unique_ptrs' null stores.
+// Publishes the manager in g_DrawManager before its members are built.
+// FAKE: an invented empty base; main stores the global before the unique_ptrs' null stores.
 struct DrawManagerInstance {
     explicit DrawManagerInstance(DrawManager* manager) { g_DrawManager = manager; }
 };
@@ -49,6 +49,10 @@ public:
     std::unique_ptr<Style> m_Style;      // 0x10
     std::unique_ptr<Style> m_Style2D;    // 0x18
 };
+static_assert(sizeof(DrawManager) == 0x20, "DrawManager layout");
+static_assert(offsetof(DrawManager, m_Style2D) == 0x18, "DrawManager layout");
+static_assert(sizeof(DrawManager::Style) == 0x40, "DrawManager::Style layout");
+static_assert(offsetof(DrawManager::Style, m_Scale) == 0x28, "DrawManager::Style layout");
 
 // 0x7102507c68.
 extern DrawManager* g_DrawManager;

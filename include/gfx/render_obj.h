@@ -118,5 +118,9 @@ public:
     bool m_NoDrawTask = false;   // 0x592: drawn by draw directly, without a draw task
     u8 pad_593[0x598 - 0x593];
 };
+static_assert(sizeof(RenderObj) == 0x5a0, "RenderObj layout");
+static_assert(offsetof(RenderObj, m_Name) == 0x10, "RenderObj layout");
+static_assert(offsetof(RenderObj, m_TaskCount) == 0x570, "RenderObj layout");
+static_assert(offsetof(RenderObj, m_NoDrawTask) == 0x592, "RenderObj layout");
 
 }  // namespace gfx

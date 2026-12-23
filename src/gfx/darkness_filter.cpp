@@ -1,8 +1,8 @@
 // gfx::DarknessFilter.
 //
 // Lambda numbers: main numbers the element filters of _writeStencilMask and _drawDarknessModel
-// $_0-$_2, then three lambdas that left no code ($_3-$_5: here the constant buffers' fills and
-// a spare one, FAKE), and the constructor's state lambdas $_6-$_14, so the constructor comes last here.
+// $_0-$_2, then three lambdas that left no code ($_3-$_5: here the constant buffers' fills and a
+// spare one), and the constructor's state lambdas $_6-$_14, so the constructor comes last here.
 
 #include "gfx/darkness_filter.h"
 
@@ -111,6 +111,7 @@ inline void VectorSinCosEstLocal(float32x4_t* pOutSin, float32x4_t* pOutCos, flo
     *pOutCos = c;
 }
 
+// A rotation about x, then y, then z, from angles in radians.
 // 0x71003b3fe0
 inline void MatrixSetRotateXyz(math::Mtx43& mtx, const math::Vec3& v) {
     float32x4_t s, c;
@@ -223,6 +224,8 @@ inline void LookAtCalc(float32x4x4_t* pOut, float32x4_t eye, float32x4_t target,
     MatrixTranspose4x3(pOut, axisX, axisY, axisZ);
 }
 
+// The two rows of the matrix that turns a filter shadow's texture: half a turn for type 1, none for the others.
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) void MakeShadowTexRotate(f32* row0, f32* row1, s32 type) {
     math::Mtx43 mtx;
     f32 angle = type == 1 ? nn::util::FloatPi : 0.0f;
@@ -353,6 +356,7 @@ void DarknessFilter::EventPlayer::finishFrame(Params* params, EventState* state)
 
 namespace {
 
+// A switch as the shader reads it: 1 or 0.
 f32 Flag(bool value) { return value ? 1.0f : 0.0f; }
 
 // The orthographic projection the decal shadows use: a square one unit wide, from 0.1 to 100 in
@@ -624,6 +628,7 @@ void DarknessFilter::calc() {
     m_ModelBuffer.unmap();
 }
 
+// Releases the filter's file and queues the filter for deletion.
 bool DarknessFilter::destroy() {
     LoadedFile* loaded = m_LoadedFile.get();
     if (loaded->m_File != nullptr) {
@@ -634,6 +639,7 @@ bool DarknessFilter::destroy() {
     return false;
 }
 
+// Clears the darkness events when a map resets (1) and at start-up (9).
 bool DarknessFilter::onEvent(s32 event, const void* arg) {
     if (event == 1 || event == 9) {
         _resetEvents();
@@ -642,6 +648,8 @@ bool DarknessFilter::onEvent(s32 event, const void* arg) {
     return false;
 }
 
+// Reads or writes the "darkness_filter" parameters of a render parameter file: the look of the darkness, its layers
+// and the timed events that change it.
 void DarknessFilter::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix("darkness_filter");
     if (!exchangeVisible(archive)) {

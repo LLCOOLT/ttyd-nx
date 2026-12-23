@@ -6,6 +6,7 @@
 // The names follow the SDK's API; the functions are library code (quality L) and the addresses
 // are those the back end calls.
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "nn/os/os_Mutex.h"
@@ -67,6 +68,7 @@ struct SoundParamCalculationValues {
     OutputCalculationValues output;  // 0x10c
     uint8_t pad_144[0x170 - 0x144];
 };
+static_assert(offsetof(SoundParamCalculationValues, output) == 0x10c, "SoundParamCalculationValues layout");
 
 namespace detail {
 
@@ -104,8 +106,8 @@ public:
     void SetOutputBusMixVolumeEnabled(int device, int bus, bool enabled);                     // 0x7100188670
 };
 
-class SequenceSound;
 class StreamSound;
+class WaveSound;
 
 namespace driver {
 
@@ -122,14 +124,8 @@ public:
 }  // namespace driver
 
 // Borrowed references to a handle's sound of one kind; null when it is not of that kind
-// (0x7100184aa0/0x7100184b70 for sequences, 0x7100184b98/0x7100184c68 for streams,
-// 0x710017df7c/0x710017e04c for wave sounds).
-class SequenceSoundRef {
-public:
-    explicit SequenceSoundRef(void* handle);
-    ~SequenceSoundRef();
-    SequenceSound* m_Sound;
-};
+// (0x7100184aa0/0x7100184b70 for streams, 0x7100184b98/0x7100184c68 for wave sounds,
+// 0x710017df7c/0x710017e04c for sequences).
 class StreamSoundRef {
 public:
     explicit StreamSoundRef(void* handle);
@@ -140,7 +136,13 @@ class WaveSoundRef {
 public:
     explicit WaveSoundRef(void* handle);
     ~WaveSoundRef();
-    class WaveSound* m_Sound;
+    WaveSound* m_Sound;
+};
+class SequenceSoundRef {
+public:
+    explicit SequenceSoundRef(void* handle);
+    ~SequenceSoundRef();
+    class SequenceSound* m_Sound;
 };
 
 }  // namespace detail
@@ -165,7 +167,7 @@ struct SoundInfo {
 // The toolkit's sounds of each kind (detail classes, as the references above name them).
 namespace detail {
 
-class SequenceSound {
+class StreamSound {
 public:
     // (0x7100199430, 0x7100199838, 0x7100199850)
     void SetTrackVolume(float volume, uint32_t trackBitFlag, int fadeFrames);
@@ -174,17 +176,17 @@ public:
 };
 
 // (0x710019216c)
-class WaveSound {
+class SequenceSound {
 public:
-    void SetPlayerPriorityFix(int fix);
+    void SetChannelPriority(int priority);
 };
 
-class StreamSound {
+class WaveSound {
 public:
     // (0x71001abcb4, 0x71001abd88, 0x71001abb24)
     bool ReadSoundInfo(SoundInfo* info) const;
     int64_t GetPlaySamplePosition(bool original) const;
-    void SetPlayerPriorityFix(int fix);
+    void SetChannelPriority(int priority);
 };
 
 }  // namespace detail
@@ -310,19 +312,35 @@ public:
     // Links it into its manager's list (Sound3DManager::m_ListenerList).
     util::IntrusiveListNode m_Link;
 };
+static_assert(sizeof(Sound3DListener) == 0x90, "Sound3DListener layout");
+static_assert(offsetof(Sound3DListener, m_OutputTypeFlags) == 0x78, "Sound3DListener layout");
 
-class Sound3DActor {
+// What starts a sound by its id (RTTI: the base of SoundArchivePlayer and, through SoundActor, of Sound3DActor).
+// The three ways to start one (0x7100183784, 0x71001837e0, 0x7100183888) end in its third virtual function.
+class SoundStartable {
+public:
+    struct StartInfo;
+
+    virtual ~SoundStartable();
+    virtual int32_t detail_SetupSound(SoundHandle* handle, uint32_t id, bool hold, const char* addon,
+                                      const StartInfo* startInfo) = 0;
+
+    int32_t StartSound(SoundHandle* handle, uint32_t id, const char* addon, const StartInfo* startInfo);
+    int32_t HoldSound(SoundHandle* handle, uint32_t id, const char* addon, const StartInfo* startInfo);
+    int32_t PrepareSound(SoundHandle* handle, uint32_t id, const char* addon, const StartInfo* startInfo);
+};
+
+class Sound3DActor : public SoundStartable {
 public:
     // (0x710017e0d4)
     Sound3DActor(void* soundArchivePlayer, void* sound3DManager);
-    virtual ~Sound3DActor();
+    ~Sound3DActor() override;
+    int32_t detail_SetupSound(SoundHandle* handle, uint32_t id, bool hold, const char* addon,
+                              const StartInfo* startInfo) override;  // 0x710017f870
     // (0x710017e7e8, 0x710017e78c, 0x710017e7d4)
     void SetPosition(const nn::util::Vector3fType& position);
     void SetVelocity(const nn::util::Vector3fType& velocity);
     void ResetPosition();
-    // Starts sound `soundId` of the add-on archive `addon` (null: the main archive) with the
-    // toolkit's start info (0x7100183888).
-    int StartSound(SoundHandle* handle, uint32_t soundId, const char* addon, const void* startInfo);
 
     uint8_t pad_08[0xe8 - 0x08];
     uint32_t m_UserParam;

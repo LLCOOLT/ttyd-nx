@@ -45,5 +45,9 @@ public:
     s32 m_ResetRequest = 0;                            // 0xb18
     bool m_IsDirty = false;                            // 0xb1c
 };
+static_assert(sizeof(GIVolumes) == 0xb20, "GIVolumes layout");
+static_assert(offsetof(GIVolumes, m_VolumeBuffers) == 0x5a8, "GIVolumes layout");
+static_assert(offsetof(GIVolumes, m_DefaultWeight) == 0x990, "GIVolumes layout");
+static_assert(offsetof(GIVolumes, m_IsDirty) == 0xb1c, "GIVolumes layout");
 
 }  // namespace gfx

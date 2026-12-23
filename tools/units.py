@@ -358,7 +358,7 @@ def collect_joins(ev, hard, as_runs):
         if enc and len(byname.get(enc, ())) == 1:
             J.add((i, byname[enc][0]), "lambda")
     # script natives: same file as the static constructor that registers them
-    with open(os.path.join(ROOT, "data", "script_api.csv"), newline="") as f:
+    with open(paths.table("script_api.csv"), newline="") as f:
         for r in csv.DictReader(f):
             if r["Address"] and r["CallSite"]:
                 a, s = int(r["Address"], 16) - BASE, int(r["CallSite"], 16) - BASE
@@ -426,9 +426,9 @@ def owner_of(name, structors=True):
 
 
 def script_natives(ev):
-    """Function index -> script namespace, for the global-function natives in data/script_api.csv."""
+    """Function index -> script namespace, for the global-function natives in build/tables/script_api.csv."""
     out = {}
-    with open(os.path.join(ROOT, "data", "script_api.csv"), newline="") as f:
+    with open(paths.table("script_api.csv"), newline="") as f:
         for r in csv.DictReader(f):
             if r["Address"] and r["Kind"] == "GlobalFunction":
                 i = ev.index.get(int(r["Address"], 16) - BASE)

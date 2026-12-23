@@ -25,9 +25,8 @@ public:
                               int output_count) override;
     void RemoveEffect(void* config, void* mixer) override;
     bool IsRemovable() const override;
-    // Vtable slots 8 and 9 (names invented): the bus channels of the effect, and its kind.
-    virtual void GetChannelIndices(int* out) const;
-    virtual int GetEffectType() const;
+    void GetChannelIndices(int* out) const override;
+    int GetEffectType() const override;
 
     // Fails (false) while the effect is on a bus.
     bool SetChannelMode(ChannelMode mode);

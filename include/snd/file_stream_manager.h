@@ -80,6 +80,7 @@ public:
     bool IsReadyCache();
 
     // The instance (0x71024f4888).
+    // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
     static __attribute__((visibility("hidden"))) FileStreamManager* s_Instance;
 
     File m_Files[FILE_COUNT];

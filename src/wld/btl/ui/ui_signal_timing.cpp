@@ -18,6 +18,7 @@ namespace ui {
 
 UISignalTiming::~UISignalTiming() {}
 
+// Loads the plates, the signal lights, the buttons and sticks, and the check marks.
 void UISignalTiming::entry() {
     if (isEntried()) {
         return;
@@ -80,12 +81,14 @@ void UISignalTiming::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 void UISignalTiming::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
+// Readies the display once it is loaded, and hides it when its closing animation is over.
 void UISignalTiming::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -118,6 +121,8 @@ static inline bool IsInSignalWindow(const ACWork* ac, s32 index, s32 early, s32 
     return base - early <= now && now <= base - late;
 }
 
+// Draws the signal lights in turn, the buttons or stick directions to answer them with, and the
+// result.
 // 0x7100813bcc
 void UISignalTiming::draw() {
     if (m_State == SIGNAL_TIMING_STATE_SHOWN || m_State == SIGNAL_TIMING_STATE_END) {
@@ -245,7 +250,7 @@ void UISignalTiming::draw() {
             // Each signal's mark once it is answered.
             if (ac->m_Params[4] == SIGNAL_TIMING_TYPE_KEYS) {
                 for (s32 i = 0; i < count; i++) {
-                    // FAKE: constant_p (docs/FAKES.md) folds at the link and puts the uses of `i` in source order.
+                    // FAKE: constant_p folds at the link and puts the uses of `i` in source order.
                     s32 index = __builtin_constant_p(i) ? 0 : i;
                     UISignalTimingKey& key = m_Keys[index];
                     if (ac->m_SignalResults[i] == 1) {
@@ -267,7 +272,7 @@ void UISignalTiming::draw() {
                 }
             } else if (ac->m_Params[4] == SIGNAL_TIMING_TYPE_STICK) {
                 for (s32 i = 0; i < count; i++) {
-                    // FAKE: constant_p (docs/FAKES.md) folds at the link and puts the uses of `i` in source order.
+                    // FAKE: constant_p folds at the link and puts the uses of `i` in source order.
                     s32 index = __builtin_constant_p(i) ? 0 : i;
                     UISignalTimingKey& key = m_Keys[index];
                     if (ac->m_SignalResults[i] == 1) {
@@ -304,8 +309,10 @@ void UISignalTiming::draw() {
     UIBase::draw();
 }
 
+// Does nothing: start() opens the display.
 void UISignalTiming::show() {}
 
+// Hides the display.
 void UISignalTiming::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();

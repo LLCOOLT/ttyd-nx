@@ -3,6 +3,8 @@
 // The enemy's picture and notes that Tattle shows (RTTI wld::btl::ui::UIMonosiriView, vtable
 // 0x7100ee3258).
 
+#include <stddef.h>
+
 #include "wld/btl/ui/ui.h"
 
 namespace wld {
@@ -47,6 +49,9 @@ public:
     // MONOSIRI_VIEW_STATE_*
     s32 m_State = 0;  // 0x810
 };
+static_assert(sizeof(UIMonosiriView) == 0x820, "UIMonosiriView layout");
+static_assert(offsetof(UIMonosiriView, m_Base) == 0x1f0, "UIMonosiriView layout");
+static_assert(offsetof(UIMonosiriView, m_State) == 0x810, "UIMonosiriView layout");
 
 // UIMonosiriView::m_State: off, shown, closing.
 const s32 MONOSIRI_VIEW_STATE_NONE = 0;

@@ -86,5 +86,11 @@ public:
     // Set once the last frame was drawn.
     bool m_IsDone = false;  // 0xb30
 };
+static_assert(sizeof(MovieDrawObj) == 0xb40, "MovieDrawObj layout");
+static_assert(offsetof(MovieDrawObj, m_Movie) == 0x618, "MovieDrawObj layout");
+static_assert(offsetof(MovieDrawObj, m_ChromaTextures) == 0x808, "MovieDrawObj layout");
+static_assert(offsetof(MovieDrawObj, m_IsDone) == 0xb30, "MovieDrawObj layout");
+static_assert(sizeof(MovieDrawObj::Frame) == 0x18, "MovieDrawObj::Frame layout");
+static_assert(offsetof(MovieDrawObj::Frame, m_Status) == 0x10, "MovieDrawObj::Frame layout");
 
 }  // namespace mov

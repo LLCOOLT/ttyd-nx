@@ -64,7 +64,7 @@ void MemoryPoolSet::addPool(size_t size) {
 }
 
 // 0x71003afad0
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from UniformBuffer::initialize and DefaultObj::C2.
+// FAKE: noinline: main calls it out of line from UniformBuffer::initialize and DefaultObj::C2.
 __attribute__((noinline)) MemoryPoolSet::Allocation MemoryPoolSet::allocate(size_t size, size_t alignment) {
     Allocation result;
     result.m_IsValid = false;
@@ -89,7 +89,7 @@ __attribute__((noinline)) MemoryPoolSet::Allocation MemoryPoolSet::allocate(size
             memory = m_Pools[i];
             offset = (alignment - 1 + memory->m_Offset) & -alignment;
             result.m_IsValid = static_cast<size_t>(offset + size) <= memory->m_Size;
-            // FAKE: branch weight (docs/FAKES.md): main falls through to the latch, the fit's tail out of line.
+            // FAKE: branch weight: main falls through to the latch, the fit's tail out of line.
             if (__builtin_expect_with_probability(result.m_IsValid, 0, 0.9)) {
                 break;
             }
@@ -110,7 +110,7 @@ __attribute__((noinline)) MemoryPoolSet::Allocation MemoryPoolSet::allocate(size
 namespace scene {
 
 // g_StartupData is reached through the GOT from this unit, so it lives in another TU.
-// FAKE: hidden (docs/FAKES.md): the boot scene reaches it directly in main.
+// Kept (possibly original): hidden: the boot scene reaches it directly in main.
 __attribute__((visibility("hidden"))) StartupData g_StartupDataInstance;
 
 // 0x71003afc0c
@@ -239,7 +239,7 @@ StartupData::PropertyRef StartupData::getProperty(s32 kind, const char* name, si
     if (kind == 5 || kind == 2) {
         fallback = k.m_Default;
         fallbackLen = strlen(fallback);
-        // FAKE: prioritizes fallbackLen in callee-saved register allocation (docs/FAKES.md)
+        // FAKE: prioritizes fallbackLen in callee-saved register allocation
         FAKE_VALUE(fallbackLen);
     }
     struct Candidate {
@@ -293,7 +293,7 @@ bool StartupData::hasProperty(s32 kind, const char* name, size_t length) const {
     } else if (kind == 1) {
         const Kind* pk = &k;
         key.assign(name, length);
-        // FAKE: keeps &s_Kinds[kind] live in a callee-saved register across assign (docs/FAKES.md)
+        // FAKE: keeps &s_Kinds[kind] live in a callee-saved register across assign
         FAKE_VALUE(pk);
         key.append(pk->m_Suffix);
         keyPtr = key.c_str();
@@ -304,7 +304,7 @@ bool StartupData::hasProperty(s32 kind, const char* name, size_t length) const {
         u32 hash = crc32(0, keyPtr, strlen(keyPtr));
         std::map<u32, std::unique_ptr<fs::ArchiveProperties::Property> >::iterator it = file->m_Properties.find(hash);
         found = it != file->m_Properties.end() && it->second.get() != nullptr;
-        // FAKE: keeps the lookup's result merge apart from the null-file path (docs/FAKES.md)
+        // FAKE: keeps the lookup's result merge apart from the null-file path
         FAKE_VALUE(file);
     }
     return found;

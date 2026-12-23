@@ -60,6 +60,7 @@ private:
     f32 m_LodBias;            // 0x10
     u8 m_Reserved[0x20 - 0x14];
 };
+static_assert(sizeof(SamplerInfo) == 0x20, "SamplerInfo layout");
 
 template <class TTarget>
 class TSampler {

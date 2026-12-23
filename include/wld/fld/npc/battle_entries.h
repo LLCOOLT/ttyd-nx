@@ -11,7 +11,7 @@ namespace npc {
 class Manager;
 
 // The NPCs of the battle the field is about to enter (Manager::m_BattleEntries).
-// FAKE: not in main, which inlines them at the link (fld::StateFieldEncount::update); see docs/FAKES.md.
+// FAKE: not in main, which inlines them at the link (fld::StateFieldEncount::update).
 __attribute__((visibility("hidden"))) s32 GetBattleEntryNum(const Manager* manager);
 __attribute__((visibility("hidden"))) NpcHandle GetBattleEntry(const Manager* manager, s32 index);
 // Puts every entry but the first, the NPC that was met, in the state `state`.

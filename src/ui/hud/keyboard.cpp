@@ -114,9 +114,11 @@ inline void SetOffScreen(Layer& layer) {
 
 // Grid coordinates stored in KeyModel::pad_8 (offsets 0x8 and 0xc).
 inline f32& KeyCol(KeyModel* key) { return reinterpret_cast<f32*>(&key->pad_8)[0]; }
+// The row of the keyboard a key is in.
 inline f32& KeyRow(KeyModel* key) { return reinterpret_cast<f32*>(&key->pad_8)[1]; }
 
-// FAKE: always_inline (docs/FAKES.md): keeps the std::string argument and inlines Layer::playAnim as main does.
+// Plays an animation of one key, with the sound that belongs to it.
+// FAKE: always_inline: keeps the std::string argument and inlines Layer::playAnim as main does.
 __attribute__((always_inline)) inline void PlayKeyAnim(KeyModel* key, const std::string& name, s32 channel) {
     Layer& layer = key->m_Layer;
     layer.m_AnimQueue.clear();
@@ -137,6 +139,7 @@ const u32 KBD_DIR_RIGHT = 0x2;
 const u32 KBD_DIR_UP = 0x4;
 const u32 KBD_DIR_DOWN = 0x8;
 
+// The position of a layout's locator, the origin without one.
 inline const nn::util::Vector3f& LocatorPos(gfx::lct::Locator* locator) {
     return locator != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(locator->m_WorldPos)
                               : nn::util::Vector3f::ConstantZero;
@@ -168,6 +171,7 @@ inline bool IsAnimPlaying(Layer& layer, s32 channel) {
 
 }  // namespace
 
+// Marks all layouts of the keyboard to be drawn in the off-screen pass instead of straight onto the screen.
 // 0x71009ac450
 void Keyboard::setupToOffScreen() {
     if (m_Window.isLoaded()) {
@@ -368,7 +372,7 @@ void Keyboard::setupLayout() {
             s32 row = static_cast<s32>(KeyRow(key));
             KeyModel* down = nullptr;
             KeyModel* right = nullptr;
-            // FAKE: `offset` always equals `k` (docs/FAKES.md): main keeps two counters in this loop.
+            // FAKE: `offset` always equals `k`: main keeps two counters in this loop.
         u64 offset = 0;
             for (u64 k = 0; k < m_KeyModels.size(); k++, offset++) {
                 KeyModel* other = m_KeyModels[static_cast<u32>(i + 1 + offset) % m_KeyModels.size()];
@@ -624,8 +628,8 @@ void Keyboard::updateStep() {
                     }
                     f32 halfTotal = totalWidth * 0.5f;
                     f32 halfFirst = firstWidth * 0.5f;
-                    // FAKE: writer->Print(text, length) written out (docs/FAKES.md): through the call the
-                    // cursor is stored from the base writer's address, main stores it from `writer`.
+                    // FAKE: writer->Print(text, length) written out: through the call the cursor is
+                    // stored from the base writer's address, main stores it from `writer`.
                     auto print = [writer](const u16* text, s32 length) {
                         nn::font::TextWriterBase<u16> printer(*writer);
                         f32 width = printer.PrintImpl(text, length, 0, nullptr, nullptr);

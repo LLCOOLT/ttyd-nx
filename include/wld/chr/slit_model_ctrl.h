@@ -111,6 +111,8 @@ public:
     gfx::CombineAlbedoComponent* m_ReflectionAlbedo;  // 0x590
 };
 static_assert(sizeof(SlitModelCtrl) == 0x598, "SlitModelCtrl size");
+static_assert(sizeof(SlitModelCtrl::ModeParam) == 0x30, "SlitModelCtrl::ModeParam layout");
+static_assert(offsetof(SlitModelCtrl::ModeParam, backAlbedo) == 0x28, "SlitModelCtrl::ModeParam layout");
 
 }  // namespace chr
 }  // namespace wld

@@ -35,6 +35,7 @@ struct HammerShape {
     u8 pad_28 = 0;
     bool m_PassThrough = false;  // 0x29: the faces of the kind 0x80000000 count as well
 };
+static_assert(offsetof(HammerShape, m_PassThrough) == 0x29, "HammerShape layout");
 
 // The shape of the spinning hammer (RTTI user::HammerKaitenShape; ShapeObj kind 10). Only what
 // the swing state and its test use is mapped (names invented).
@@ -50,6 +51,7 @@ struct HammerKaitenShape {
     u8 pad_20[0x24 - 0x20] = {};
     s32 m_Level = 0;           // 0x24: the charge level, 1 to 3
 };
+static_assert(offsetof(HammerKaitenShape, m_Level) == 0x24, "HammerKaitenShape layout");
 
 }  // namespace user
 
@@ -114,6 +116,8 @@ struct HammerSweep {
     math::Vec3 m_Center;  // 0x20: of the box, from the character
     math::Vec3 m_Extent;  // 0x30
 };
+static_assert(sizeof(HammerSweep) == 0x40, "HammerSweep layout");
+static_assert(offsetof(HammerSweep, m_Extent) == 0x30, "HammerSweep layout");
 
 // The swing's head path (0x710257a160) and whether it is built (0x710257a1a0).
 extern HammerSweep g_HammerSweep;
@@ -148,6 +152,8 @@ struct SweepCursor {
     s32 m_EndFrame;  // 0x0c
     f32 m_End;       // 0x10
 };
+static_assert(sizeof(SweepCursor) == 0x14, "SweepCursor layout");
+static_assert(offsetof(SweepCursor, m_End) == 0x10, "SweepCursor layout");
 
 // The state of one swing's test (on HitHammerMesh's stack, 0x8a0 bytes).
 class HammerHitCheck {
@@ -196,7 +202,7 @@ void HitHammerMesh(user::HammerShape& shape, collision::hit::ShapeObj* self,
                    std::vector<collision::result::ResultPair>& results);
 
 // A shape the spinning hammer met and how far from the swing (0x10 bytes; names invented).
-// Fake form (docs/FAKES.md): main copies and swaps it field by field, never the padding, as a
+// FAKE: its own assignment and swap: main copies and swaps it field by field, never the padding, as a
 // std::pair<ShapeObj*, f32> would be (pair's assignment is user-provided and pair::swap swaps each
 // member). So its sort keeps the 6-element insertion limit, __sort4 and __sort5 out of line and
 // swaps two loads and two stores a field.
@@ -210,6 +216,8 @@ struct HammerKaitenShapeHit {
         return *this;
     }
 };
+static_assert(sizeof(HammerKaitenShapeHit) == 0x10, "HammerKaitenShapeHit layout");
+static_assert(offsetof(HammerKaitenShapeHit, m_Distance) == 0x8, "HammerKaitenShapeHit layout");
 
 }  // namespace col
 }  // namespace wld
@@ -246,6 +254,7 @@ public:
     std::vector<collision::result::ResultPair>* m_Results;     // 0x18
     std::unique_ptr<FaceHitList, FaceHitListDeleter> m_Faces;  // 0x20
 };
+static_assert(offsetof(HammerKaitenHitCheck, m_Faces) == 0x20, "HammerKaitenHitCheck layout");
 
 // The spin's head path (0x7102603520) and the box of the faces it collects (0x7102603550).
 extern HammerSweep g_HammerKaitenSweep;

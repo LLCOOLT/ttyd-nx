@@ -53,6 +53,7 @@ const chr::ActionBalloonData* FindActionBalloon(u32 type) {
 // Whether the player turns towards `chr` to take its access: not for the doors among the mobjs
 // ("Mobj_Door..." or the Japanese name), and only for characters that are shown.
 // 0x71008f5bd4
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline))
 static bool IsTurnToAccess(chr::Chr* chr) {
     // The cast is written out: main inlines it here (with the three type nodes' guards) where
@@ -100,7 +101,7 @@ static inline float32x4x4_t InverseMatrix(float32x4x4_t m) {
     float32x4_t p0 = vmulq_f32(r0_r1, r2_zxyw);
     float32x4_t r1_zxyw = VectorSwizzle(m.val[1], detail::SwizzleZX, detail::SwizzleYW);
     float32x4_t r2_yzxw = VectorSwizzle(m.val[2], detail::SwizzleYZ, detail::SwizzleXW);
-    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    // FAKE: FAKE_VALUE_FP: rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
     float32x4_t r0 = m.val[0];
     FAKE_VALUE_FP(r0);
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
@@ -153,6 +154,7 @@ struct AccessShapeContext {
 // cells around the box, row by row from the -Z side) allows from where it faces: the player's
 // facing, taken to the view, falls in one of four quarter turns of the box's space.
 // 0x71008f5d9c
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline))
 static bool IsInAccessShape(const AccessShapeContext& ctx, const s32* indices) {
     const collision::object::ObjRoot* chrObj = reinterpret_cast<const collision::object::ObjRoot*>(ctx.chr->m_HitShape);
@@ -419,8 +421,8 @@ void PlayerParam::update() {
 
     if (m_Unk20.get() != m_Unk40.get() || m_CaseMonoshiriLabel != m_YAccessName) {
         if (m_Unk40.get() != nullptr || !m_YAccessName.empty()) {
-            // FAKE: the out-of-line GetHandleObject (docs/FAKES.md): inlined only at the link, so the
-            // lookup of the test above does not pass its slot on.
+            // FAKE: the out-of-line GetHandleObject: inlined only at the link, so the lookup of the
+            // test above does not pass its slot on.
             m_Unk20.assign(util::GetHandleObject(m_Unk40));
             m_CaseMonoshiriLabel = m_YAccessName;
             math::Vec3 offset(0.0f, -40.0f, 0.0f);
@@ -451,7 +453,7 @@ static inline bool IsNearer(Player* player, const math::Vec3& chrPos, const math
 }
 
 // Follows the Y access offered by `chr`: whether it is still offered.
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from entryAccess while this is a stub.
+// FAKE: noinline: main calls it out of line from entryAccess, and clang would inline it.
 // 0x71008f3f74
 bool PlayerParam::updateYAccess(chr::Chr* chr) {
     if (m_YAccess) {
@@ -461,8 +463,8 @@ bool PlayerParam::updateYAccess(chr::Chr* chr) {
             math::Vec3 chrPos = chr->m_Position;
             f32 dy = (chrPos - waitPos).get_y();
             if (dy >= 2.0f || (std::fabs(dy) < 2.0f && IsNearer(m_Player, chrPos, waitPos))) {
-                // FAKE: the lookup out of line (docs/FAKES.md): inlined only at the link, after GVN, so
-                // main reloads the handle here on the near-wait path as well.
+                // FAKE: the lookup out of line: inlined only at the link, after GVN, so main
+                // reloads the handle here on the near-wait path as well.
                 cancelYAccess(static_cast<chr::Chr*>(util::GetHandleObject(m_AccessWait)));
             }
         }
@@ -488,6 +490,7 @@ bool PlayerParam::updateYAccess(chr::Chr* chr) {
 // Offers the Y access `name` with the balloon `balloon` at `pos`; false when it cannot be taken
 // now or one is offered.
 // 0x71008f385c
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) bool PlayerParam::requestYAccess(std::string_view name, s32 balloon, const math::Vec3* pos) {
     if (!canAccess(balloon) || m_YAccess) {
         return false;
@@ -686,7 +689,7 @@ void PlayerParam::updateAccessWait() {
                     if (wait.get() != nullptr && wait.get()->isVisible() && wait.get()->m_Access != nullptr &&
                         wait.get()->m_Access->balloonType != 0) {
                         // FAKE: hides `wait.m_Serial` from LazyValueInfo so `target = wait.get()` keeps
-                        // main's `slot.serial == m_Serial` check before `assign(target)` (docs/FAKES.md).
+                        // main's `slot.serial == m_Serial` check before `assign(target)`.
                         FAKE_VALUE(wait.m_Serial);
                         if (!static_cast<chr::Chr*>(wait.util::HandleBase::get())->m_HelpLabel.empty()) {
                             target = wait.get();
@@ -763,8 +766,8 @@ bool PlayerParam::isActionBalloon(std::string_view name) {
 // Whether the access `name` is the one offered.
 // 0x71008f43b0
 bool PlayerParam::hasAccess(std::string_view name) {
-    // FAKE: an int flag hidden behind empty asm keeps main's constant flag (mov w24, #0/#1),
-    // the shared destructor and the branch after it; see docs/FAKES.md.
+    // FAKE: an int flag hidden behind empty asm keeps main's constant flag (mov w24, #0/#1), the
+    // shared destructor and the branch after it.
     int same = 0;
     if (!m_YAccess) {
         return false;
@@ -777,13 +780,15 @@ bool PlayerParam::hasAccess(std::string_view name) {
         const char* a = empty ? nullptr : variant;
         if (a != nullptr && b != nullptr && std::string_view(a) == std::string_view(b)) {
             same = 1;
-            asm("" : "+r"(same));
+            // FAKE: an empty asm hides `same` from the optimiser.
+            FAKE_VALUE(same);
         }
     }
-    asm("" : "+r"(same));
+    FAKE_VALUE(same);
     if (__builtin_expect(!(same & 1), 0)) {
         return false;
     }
+    // FAKE: an empty asm, so that the code before and after it is not merged or moved.
     FAKE_BARRIER();
     return true;
 }

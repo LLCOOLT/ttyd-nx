@@ -396,6 +396,7 @@ inline math::Vec3 CopyLanes(const math::Vec3& v) {
 }  // namespace
 
 // 0x710078cfdc
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) StatusIconDisp::StatusIconDisp()
     : m_Type(0), m_Turn(0), m_PrevTurn(0), m_Power(0), m_Frame(0.0f), m_Scale(CopyLanes(math::Vec3::Zero())),
       m_Translate(CopyLanes(math::Vec3::Zero())), m_Rotate(CopyLanes(math::Vec3::Zero())),
@@ -426,8 +427,8 @@ void UIStatusIcon::entry() {
 
 // Places the balloons of every unit's icons over it: the statuses first, then the shown
 // statuses, each in the order its balloon was taken; a shown status's balloon spins away.
-// FAKE: left with external linkage (docs/FAKES.md), so it is inlined into draw only at the link (both
-// counting loops step the pointer first there). No copy in main.
+// FAKE: left with external linkage, so it is inlined into draw only at the link (both counting
+// loops step the pointer first there). No copy in main.
 void DrawBalloons(UIStatusIcon* ui) {
     ui->m_Balloons[STATUS_ICON_BALLOON_TEMPLATE].m_Layer->show();
     ui->m_Balloons[STATUS_ICON_BALLOON_TEMPLATE].m_Layer->m_Position = math::Vec3(0.0f, 10000.0f, 0.0f);
@@ -685,7 +686,7 @@ void UIStatusIcon::updateIcons(unit::BTLUNIT* unit) {
     work->m_Position = unit->m_Position;
     f32 dx = unit->m_StatusIconOffsetX * unit->m_StatusMg;
     f32 x = work->m_Position.get_x();
-    // FAKE: an empty asm on x (docs/FAKES.md) gives main's `fadd s1, s3, s1` (product first).
+    // FAKE: an empty asm on x gives main's `fadd s1, s3, s1` (product first).
     FAKE_VALUE_FP(x);
     work->m_Position.set_x(dx + x);
     f32 dy = unit->m_StatusIconOffsetY * unit->m_StatusMg;
@@ -780,8 +781,7 @@ void UIStatusIcon::updateIcons(unit::BTLUNIT* unit) {
 }
 
 // 0x710078cbcc
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void UIStatusIcon::resetIcons(unit::BTLUNIT* unit) {
     if (!isReady()) {
         return;
@@ -847,7 +847,7 @@ void UIStatusIcon::release() {
     for (s32 i = 0; i < STATUS_ICON_BALLOON_MAX; i++) {
         m_Balloons[i].m_Layer = nullptr;
 #if TTYD_VERSION >= 101
-        // 1.0.1 also frees the balloon's unit.
+        // 1.0.1 also clears the balloon's unit.
         m_Balloons[i].m_Unit = nullptr;
 #endif
     }
@@ -1093,6 +1093,7 @@ const MonosiriData* GetMonosiriData(const char* kind) {
 
 // The index of the tattle data of unit kind `kind`, or 0.
 // 0x71007901b0
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) s32 GetMonosiriDataIndex(const char* kind) {
     if (kind == nullptr) {
         return 0;
@@ -1175,6 +1176,7 @@ void SetMonosiriFlag(const std::string& kind) {
 }
 
 // 0x7100790e90
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) s32 GetMonosiriPlaceIndex(const char* kind) {
     std::string key = "GSW_BTL_MONOSIRI_PLACE_" + std::string(kind);
     return pouch::g_Switch->getGsw(key.c_str());

@@ -52,6 +52,8 @@ struct MovieClock {
     s64 m_LastPts;     // 0x30
     s64 m_StartPts;    // 0x38
 };
+static_assert(sizeof(MovieClock) == 0x40, "MovieClock layout");
+static_assert(offsetof(MovieClock, m_StartPts) == 0x38, "MovieClock layout");
 
 // The number of buffers the audio output cycles through.
 const s32 MOVIE_AUDIO_OUT_BUFFER_COUNT = 4;
@@ -106,6 +108,10 @@ public:
     u8 pad_2b4[0x2b8 - 0x2b4];
     size_t m_ResampledSize;    // 0x2b8
 };
+static_assert(sizeof(MovieAudioOut) == 0x2c0, "MovieAudioOut layout");
+static_assert(offsetof(MovieAudioOut, m_Position) == 0x18, "MovieAudioOut layout");
+static_assert(offsetof(MovieAudioOut, m_Data) == 0x260, "MovieAudioOut layout");
+static_assert(offsetof(MovieAudioOut, m_ResampledSize) == 0x2b8, "MovieAudioOut layout");
 
 // One decoded output buffer the decoder announced: its index, presentation time and flags.
 struct MovieAudioOutputBuffer {
@@ -196,5 +202,11 @@ public:
     u32 m_LastFlags = 0;                    // 0x30c
     s32 m_ChannelMap[6] = {0, 2, 1, 4, 5, 3};  // 0x310
 };
+static_assert(sizeof(MovieAudioOutputHandler) == 0x328, "MovieAudioOutputHandler layout");
+static_assert(offsetof(MovieAudioOutputHandler, m_ChannelCount) == 0x24, "MovieAudioOutputHandler layout");
+static_assert(offsetof(MovieAudioOutputHandler, m_ThreadPriority) == 0x210, "MovieAudioOutputHandler layout");
+static_assert(offsetof(MovieAudioOutputHandler, m_WorkBuffer) == 0x280, "MovieAudioOutputHandler layout");
+static_assert(offsetof(MovieAudioOutputHandler, m_Paused) == 0x2e0, "MovieAudioOutputHandler layout");
+static_assert(offsetof(MovieAudioOutputHandler, m_ChannelMap) == 0x310, "MovieAudioOutputHandler layout");
 
 }  // namespace mov

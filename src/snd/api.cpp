@@ -43,7 +43,7 @@ VoiceHandle Prepare(const char* name, const char* flag_name, Fade fade, f32 dly,
 VoiceHandle PreparePos(const char* name, const char* flag_name, f32 x, f32 y, f32 z, Fade fade, f32 dly,
                        f32 vol, s32 mode, u32 flags, s32 id) {
     // FAKE: one more instruction in z's live range makes it longer than 64 instructions, so the
-    // greedy allocator takes it as a global range and gives it d8 before dly and vol (docs/FAKES.md).
+    // greedy allocator takes it as a global range and gives it d8 before dly and vol.
     FAKE_BARRIER();
     PlayParam param(fade, dly, vol, mode, flags, id);
     param.m_Prepare = true;
@@ -492,7 +492,7 @@ void DestroySoundTrigger(Handle& handle) { Manager::s_Instance->m_TriggerManager
 void SoundTriggerSetString(Handle& handle, const char* str) {
     evt::TriggerSet* set = handle.Get<evt::TriggerSet>();
     if (set != nullptr) {
-        evt::SetTriggerSetString(set, str);
+        set->SetString(str);
     }
 }
 

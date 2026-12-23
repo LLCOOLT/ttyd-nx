@@ -77,6 +77,10 @@ public:
     s64 m_Tick;  // 0x98
     std::unique_ptr<Params> m_Params;  // 0xa0
 };
+static_assert(sizeof(Manager) == 0xa8, "Manager layout");
+static_assert(offsetof(Manager, m_Entries) == 0x58, "Manager layout");
+static_assert(offsetof(Manager, m_PrevEntry) == 0x78, "Manager layout");
+static_assert(offsetof(Manager, m_Params) == 0xa0, "Manager layout");
 
 // The scene manager (reached through the GOT slot 0x7100f0cec0; wld::GetSeq reads it).
 extern Manager* g_Manager;

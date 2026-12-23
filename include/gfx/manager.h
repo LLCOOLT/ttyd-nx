@@ -93,12 +93,6 @@ struct TextureInitArg;
 // is invented.
 class TextureLibrary {
 public:
-    // A texture of an archive as the library hands it out: its view and its descriptor slot.
-    struct TextureRef {
-        const nn::gfx::TextureView* m_View = nullptr;
-        nn::gfx::DescriptorSlot m_Slot;
-    };
-
     // An archive's textures (0x30 bytes).
     struct Entry {
         fs::BntxFile* m_File = nullptr;  // 0x00
@@ -118,16 +112,11 @@ public:
     // The descriptor slot of texture `name` in group `group`, invalid if none (0x710024bf2c).
     nn::gfx::DescriptorSlot findTexture(s32 group, const char* name);
     // The same, or the first default texture (group 8) when there is none (0x710024b5f0).
-    TextureRef findTextureOrDefault(s32 group, const char* name);
+    nn::g3d::TextureRef findTextureOrDefault(s32 group, const char* name);
     // Texture `prefix + name` of group `group`, or no texture (0x710024b9a4).
-    TextureRef findTexture(s32 group, const std::string& prefix, const std::string& name);
+    nn::g3d::TextureRef findTexture(s32 group, const std::string& prefix, const std::string& name);
     // The texture `arg` asks for among the loaded entries of [begin, end), or null (0x710024ba40).
     static nn::gfx::ResTexture* find(const FindArg& arg, const Entry* begin, const Entry* end);
-    // The view and slot of texture `name` in group `group`, null when there is none
-    // (0x710024b5f0), and the same for a name held in a string, looked up in `archive` when it is
-    // not empty (0x710024b9a4). Names invented.
-    nn::g3d::TextureRef findTextureRef(s32 group, const char* name);
-    nn::g3d::TextureRef findTextureRef(s32 group, const std::string& name, const std::string& archive);
 
     // Loads the start-up textures (0x710024a9f0; provisional name).
     void loadStartup();
@@ -157,6 +146,8 @@ public:
     std::vector<Entry> m_DisposEntries;  // 0x38
 };
 static_assert(sizeof(TextureLibrary) == 0x50, "TextureLibrary layout");
+static_assert(sizeof(TextureLibrary::Entry) == 0x30, "TextureLibrary::Entry layout");
+static_assert(offsetof(TextureLibrary::Entry, m_IsLoaded) == 0x2c, "TextureLibrary::Entry layout");
 
 // The shader archives ("contents:/shaders/%s.bfsha"), by name (the manager keeps one at 0x5a70).
 // The name is invented.
@@ -171,6 +162,7 @@ public:
     // The archives' user pointers hold their files.
     std::unordered_map<std::string, nn::g3d::ResShaderArchive*> m_Archives;  // 0x00
 };
+static_assert(sizeof(ShaderLibrary) == 0x28, "ShaderLibrary layout");
 // The same object under the name some callers use.
 using ShaderArchiveSet = ShaderLibrary;
 
@@ -256,7 +248,7 @@ public:
     void* m_Textures = nullptr;  // 0x78
     // Per level: the files pushed, the names of the sets, and the id the level was pushed for.
     // FAKE: an allocator that declares construct() keeps libc++'s element-by-element relocation
-    // when a level's vector grows (main's push has the loop, not a memcpy; docs/FAKES.md).
+    // when a level's vector grows (main's push has the loop, not a memcpy).
     template <class T>
     struct LevelAllocator : std::allocator<T> {
         template <class U>
@@ -308,6 +300,12 @@ public:
     // that has one. Writes nothing without a header (inlined at link time into Renderer::sendEvent).
     void getBakeSun(f32& azimuth, f32& altitude, f32& red, f32& green, f32& blue) const;
 };
+static_assert(offsetof(GridLightProbe, m_TextureFile) == 0x70, "GridLightProbe layout");
+static_assert(offsetof(GridLightProbe, m_BaseOffset) == 0x140, "GridLightProbe layout");
+static_assert(sizeof(GridLightProbe::ProbeRef) == 0x10, "GridLightProbe::ProbeRef layout");
+static_assert(offsetof(GridLightProbe::ProbeRef, m_HasSun) == 0x8, "GridLightProbe::ProbeRef layout");
+static_assert(sizeof(GridLightProbe::SubProbe) == 0x50, "GridLightProbe::SubProbe layout");
+static_assert(offsetof(GridLightProbe::SubProbe, m_Textures) == 0x48, "GridLightProbe::SubProbe layout");
 // The name the renderer's code uses.
 using LightProbeManager = GridLightProbe;
 
@@ -327,6 +325,8 @@ public:
     bool m_ReduceSceneEV = false;             // 0x3c: "reduceSceneEV"
     std::string m_Id;  // 0x40: of the parameters in use
 };
+static_assert(sizeof(EffectParamsSet) == 0x60, "EffectParamsSet layout");
+static_assert(offsetof(EffectParamsSet, m_Id) == 0x40, "EffectParamsSet layout");
 
 struct ModelAnimSet;
 
@@ -396,6 +396,15 @@ public:
     // Its header.
     const s32* m_Data;  // 0x00
 };
+static_assert(sizeof(GobjFile) == 0x8, "GobjFile layout");
+static_assert(sizeof(GobjFile::PointV2) == 0x40, "GobjFile::PointV2 layout");
+static_assert(offsetof(GobjFile::PointV2, m_User) == 0x30, "GobjFile::PointV2 layout");
+static_assert(sizeof(GobjFile::Point) == 0x50, "GobjFile::Point layout");
+static_assert(offsetof(GobjFile::Point, m_SwayFlag) == 0x4c, "GobjFile::Point layout");
+static_assert(sizeof(GobjFile::GroupShape) == 0x20, "GobjFile::GroupShape layout");
+static_assert(offsetof(GobjFile::GroupShape, m_Points) == 0x18, "GobjFile::GroupShape layout");
+static_assert(sizeof(GobjFile::Group) == 0x18, "GobjFile::Group layout");
+static_assert(offsetof(GobjFile::Group, m_ShapeCount) == 0x10, "GobjFile::Group layout");
 
 // The data of a group of graphics objects. Only the grass pass is mapped; the name is invented.
 class GobjGroup {
@@ -441,6 +450,10 @@ public:
     u8 pad_b21[0xc4c - 0xb21];
     s32 m_GrassPass;  // 0xc4c: the GrassDrawObj::Pass its grass models are drawn in
 };
+static_assert(offsetof(GobjGroup, m_NextSlot) == 0x9d8, "GobjGroup layout");
+static_assert(offsetof(GobjGroup, m_GrassPass) == 0xc4c, "GobjGroup layout");
+static_assert(sizeof(GobjGroup::Shape) == 0x14, "GobjGroup::Shape layout");
+static_assert(offsetof(GobjGroup::Shape, m_Radius) == 0x10, "GobjGroup::Shape layout");
 
 // The graphics objects (gobj) of the map (the manager keeps one at 0x5a80). Only the switches
 // the gfx natives set are mapped; the name is invented.
@@ -557,6 +570,12 @@ public:
     // Releases the map's gobj files (0x7100926e24; wld::fld::Manager::releaseMap).
     void releaseMap();
 };
+static_assert(sizeof(GobjManager::Group) == 0x38, "GobjManager::Group layout");
+static_assert(offsetof(GobjManager::Group, m_Data) == 0x30, "GobjManager::Group layout");
+static_assert(sizeof(GobjManager::ModelEntry) == 0x48, "GobjManager::ModelEntry layout");
+static_assert(offsetof(GobjManager::ModelEntry, m_Timers) == 0x30, "GobjManager::ModelEntry layout");
+static_assert(sizeof(GobjManager::GrassShaders) == 0x20080, "GobjManager::GrassShaders layout");
+static_assert(offsetof(GobjManager::GrassShaders, m_Shadow) == 0x20000, "GobjManager::GrassShaders layout");
 
 // The argument of the renderer's events (Renderer::sendEvent): event 12 before a scene that picks
 // collect types 2 or 4 draws (the command buffer), event 0 when Manager::main changes the render
@@ -756,6 +775,7 @@ public:
     // (0x7100351be0), or sets the blend rate directly (0x710035181c).
     // They return whether render parameters are loaded.
     // Uses asm label for the legacy ...iif mangled name in data/functions.csv; main declared sec before mode/ease.
+    // FAKE: declared with the symbol name of the original as an asm label.
     bool changeSubRenderParams(std::string id, f32 sec, s32 mode, s32 ease)
         __asm__("_ZN3gfx8Renderer21changeSubRenderParamsENSt3__112basic_stringIcNS1_11char_traitsIcEENS1_9allocatorIcEEEEiif");
     bool changeSubRenderParamsByPlace(std::string place, f32 sec);
@@ -1018,7 +1038,7 @@ public:
     std::vector<std::string> m_SubProbeNames;  // 0x2610
     s32 m_ParamsFileIndex = 0;                    // 0x2628: which of m_ParamsFiles is in use
     // FAKE: the same construct()-declaring allocator as GridLightProbe's levels keeps libc++'s
-    // element-by-element relocation in reserve (main's ctor has the loop; docs/FAKES.md).
+    // element-by-element relocation in reserve (main's ctor has the loop).
     std::vector<fs::File*, GridLightProbe::LevelAllocator<fs::File*> > m_ParamsFiles[2];  // 0x2630
     std::set<std::string> m_LoadedNames;      // 0x2660 (provisional name)
     // Bit 0 (docked) and bit 1 (handheld) let a scene draw its depth first; bit 3 (docked) and
@@ -1094,6 +1114,8 @@ static_assert(offsetof(Renderer, m_SetParam4f) == 0x4c0, "Renderer layout");
 static_assert(offsetof(Renderer, m_SubSettingPlaceStates) == 0x4f0, "Renderer layout");
 static_assert(offsetof(Renderer, m_EventSilhouette2) == 0x270, "Renderer layout");
 static_assert(offsetof(Renderer, m_GfxFilterMaskOnly) == 0x38c, "Renderer layout");
+static_assert(sizeof(Renderer::Entry) == 0x70, "Renderer::Entry layout");
+static_assert(offsetof(Renderer::Entry, m_Obj) == 0x30, "Renderer::Entry layout");
 
 // Makes the manager the one in use (g_Manager) before its members are made.
 struct ManagerSelf {
@@ -1107,10 +1129,6 @@ public:
     // Frames the manager waits before running delayed work (the GPU may still use the object).
     static const s32 DELAY_FRAMES = 2;
 
-    // Switch the screen set-up to the handheld (0x710030eb0c) and the docked (0x710030ebf8)
-    // resolution (provisional names, not decompiled yet).
-    void changeToHandheld();
-    void changeToConsole();
     // Takes `camera` off the manager's cameras (0x710030b8a4; not decompiled yet).
     void removeCamera(Camera* camera);
 
@@ -1146,7 +1164,7 @@ public:
             T* m_Obj;  // 0x20
         };
         // FAKE: for a Camera (null-checked cast to the DelayDelete base) main forms the target after the
-        // allocation; the other types (this pointers) keep it first (docs/FAKES.md).
+        // allocation; the other types (this pointers) keep it first.
         constexpr bool lateTarget = std::is_same<T, Camera>::value;
         DelayDelete* target = nullptr;
         if (!lateTarget) {
@@ -1246,11 +1264,7 @@ public:
     // Gives the sampler a slot in the sampler descriptor pool, or the slot of an equal sampler
     // already there (0x710030c0e8).
     nn::gfx::DescriptorSlot registerSampler(const nn::gfx::Sampler* sampler);
-    // Gives the texture view a slot in the texture descriptor pool (0x710030cd80) and frees it
-    // again (0x710030d43c).
-    nn::gfx::DescriptorSlot registerTexture(const nn::gfx::TTextureView<nn::gfx::DefaultApi>* view);
-    void unregisterTexture(const nn::gfx::TTextureView<nn::gfx::DefaultApi>* view);
-    // The font files' inline form of the same: takes the first free slot of the texture pool's
+    // The font files' inline form of registerTextureView and unregisterTextureView: takes the first free slot of the texture pool's
     // bitmap under its lock and writes `view` into it (inline in 0x7100233714 and 0x7100233d80),
     // and clears the slot of `slot` again (inline in 0x7100233690 and 0x7100233ce0).
     s32 allocTextureSlot(const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view, nn::gfx::DescriptorSlot* slot) {
@@ -1273,13 +1287,7 @@ public:
     // The device the font and effect resources are set up on: the manager's own address (the
     // device is its first member).
     nn::gfx::TDevice<nn::gfx::DefaultApi>* getDevice() { return &m_Device; }
-    // Takes a texture archive's textures off the manager (0x710030d6c8).
-    // Gives the texture view a slot in the texture descriptor pool (0x710030cd80) or the image
-    // descriptor pool (0x710030d804), and takes it back (0x710030d43c; the image slot's release is
-    // inlined into Texture::finalize). Names invented.
-    nn::gfx::DescriptorSlot registerTextureView(const nn::gfx::TextureView* view);
-    nn::gfx::DescriptorSlot registerImage(const nn::gfx::TextureView* view);
-    void unregisterTextureView(const nn::gfx::TextureView* view);
+    // Takes a slot of registerImage back (inlined into Texture::finalize; name invented).
     void unregisterImage(const nn::gfx::DescriptorSlot& slot);
     // Adds `camera` to the manager's camera list (0x710030b52c; name invented).
     void addCamera(class Camera* camera);
@@ -1513,6 +1521,14 @@ static_assert(offsetof(Manager, m_ClearColor) == 0x5950, "Manager layout");
 static_assert(offsetof(Manager, m_GeneralColorBuffers) == 0x5aa0, "Manager layout");
 static_assert(offsetof(Manager, m_PresentInterval) == 0x7448, "Manager layout");
 static_assert(offsetof(Manager, m_LightProbes) == 0x7460, "Manager layout");
+static_assert(sizeof(Manager::Delay) == 0x20, "Manager::Delay layout");
+static_assert(offsetof(Manager::Delay, m_Serial) == 0x18, "Manager::Delay layout");
+static_assert(sizeof(Manager::ViewportState) == 0x50, "Manager::ViewportState layout");
+static_assert(offsetof(Manager::ViewportState, m_State) == 0x8, "Manager::ViewportState layout");
+static_assert(sizeof(Manager::SlotBits) == 0x10, "Manager::SlotBits layout");
+static_assert(offsetof(Manager::SlotBits, m_Count) == 0x8, "Manager::SlotBits layout");
+static_assert(sizeof(Manager::DelayQueue) == 0x20, "Manager::DelayQueue layout");
+static_assert(offsetof(Manager::DelayQueue, m_Serial) == 0x18, "Manager::DelayQueue layout");
 
 // The manager in use (0x7102504d88). Defined in a unit not decompiled yet.
 extern Manager* g_Manager;

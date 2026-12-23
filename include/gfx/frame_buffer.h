@@ -35,6 +35,7 @@ public:
     };
 
     explicit FrameBuffer(Manager* manager) : m_Manager(manager) {}
+    // FAKE: always_inline, so that it is inlined at every use, as in main.
     __attribute__((always_inline)) ~FrameBuffer() = default;
 
     // Builds the buffers `info` describes, in `memory` if given (0x7100915844; provisional
@@ -125,5 +126,9 @@ public:
     // The views the colour buffers are drawn through.
     const nn::gfx::ColorTargetView* m_ColorTargets[COLOR_COUNT_MAX];  // 0x78
 };
+static_assert(sizeof(FrameBuffer) == 0xb8, "FrameBuffer layout");
+static_assert(offsetof(FrameBuffer, m_ColorTargets) == 0x78, "FrameBuffer layout");
+static_assert(sizeof(FrameBuffer::Info) == 0x58, "FrameBuffer::Info layout");
+static_assert(offsetof(FrameBuffer::Info, m_MipCounts) == 0x38, "FrameBuffer::Info layout");
 
 }  // namespace gfx

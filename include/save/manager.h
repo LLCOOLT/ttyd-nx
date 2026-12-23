@@ -55,6 +55,8 @@ struct Paths {
     char m_BasePath[PATH_SIZE];  // 0x100: the save file's path, slot suffix and all
     char m_CopyPath[PATH_SIZE];  // 0x200: the file a copy reads
 };
+static_assert(sizeof(Paths) == 0x300, "Paths layout");
+static_assert(offsetof(Paths, m_CopyPath) == 0x200, "Paths layout");
 
 // The task slots of the save thread (what Storage::post fills): three tasks, each with a flag
 // that is set while the slot is free.
@@ -84,6 +86,10 @@ struct StorageTasks {
     u8 pad_228[0x230 - 0x228];
     Slot m_Slots[SLOT_COUNT];  // 0x230
 };
+static_assert(sizeof(StorageTasks) == 0x2f0, "StorageTasks layout");
+static_assert(offsetof(StorageTasks, m_Slots) == 0x230, "StorageTasks layout");
+static_assert(sizeof(StorageTasks::Slot) == 0x40, "StorageTasks::Slot layout");
+static_assert(offsetof(StorageTasks::Slot, m_Free) == 0x30, "StorageTasks::Slot layout");
 
 // The files of the save mount (its code is the run of functions at 0x710093b514).
 class Storage {
@@ -144,6 +150,9 @@ public:
     bool m_Commit;               // 0x60
     bool m_Unmount;              // 0x61
 };
+static_assert(sizeof(Storage) == 0x68, "Storage layout");
+static_assert(offsetof(Storage, m_File) == 0x40, "Storage layout");
+static_assert(offsetof(Storage, m_Unmount) == 0x61, "Storage layout");
 
 class Manager {
 public:
@@ -158,6 +167,8 @@ public:
     data::Pouch* m_Pouch;  // 0x10
     data::Config* m_Config;  // 0x18
 };
+static_assert(sizeof(Manager) == 0x20, "Manager layout");
+static_assert(offsetof(Manager, m_Config) == 0x18, "Manager layout");
 
 // The save system (0x7102525008). Defined in a unit not decompiled yet.
 extern Manager* g_Manager;

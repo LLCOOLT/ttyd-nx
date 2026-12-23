@@ -187,7 +187,9 @@ void GroupCtrl::LoadCommon() {
     m_CommonLoaded = true;
 }
 
-// The body of PushCurrent, also inlined into Push (main has both).
+// Loads the user groups and sound groups that the entry `group_name` of the disposition data asks for, under the top
+// control.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void PushCurrentBody(GroupCtrl& ctrl, const char* group_name) {
     const data::DisposData* dispos = data::GetDisposData(group_name);
     if (dispos == nullptr) {
@@ -322,6 +324,7 @@ const CtrlBgmData* GetCtrlBgmData(const char* name) {
 void LoadDisposData(const char* name) { LoadDataFile(s_DisposDataFile, name); }
 
 // 0x7100089a30
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) const DisposData* GetDisposData(const char* name) {
     const DataList<DisposData>* list = GetDataList<DisposData>(s_DisposDataFile, "snd::data::s_disposDataList");
     if (list == nullptr) {
@@ -338,6 +341,7 @@ __attribute__((noinline)) const DisposData* GetDisposData(const char* name) {
 // 0x7100089ad0
 void LoadEnvData(const char* name) { LoadDataFile(s_EnvDataFile, name); }
 
+// The environment sounds called `name`, null when there are none.
 // 0x7100089b40
 const EnvData* GetEnvData(const char* name) {
     const DataList<EnvData>* list = GetDataList<EnvData>(s_EnvDataFile, "snd::data::s_envDataList");
@@ -352,6 +356,7 @@ const EnvData* GetEnvData(const char* name) {
     return nullptr;
 }
 
+// The environment music called `name`, null when there is none.
 // 0x7100089be0
 const EnvBGMData* GetEnvBGMData(const char* name) {
     const DataList<EnvBGMData>* list = GetDataList<EnvBGMData>(s_EnvDataFile, "snd::data::s_envBgmDataList");
@@ -366,6 +371,7 @@ const EnvBGMData* GetEnvBGMData(const char* name) {
     return nullptr;
 }
 
+// The wind sounds called `name`, null when there are none.
 // 0x7100089c80
 const WindData* GetWindData(const char* name) {
     const DataList<WindData>* list = GetDataList<WindData>(s_EnvDataFile, "snd::data::s_windDataList");
@@ -384,6 +390,7 @@ const WindData* GetWindData(const char* name) {
 void LoadGroupData(const char* name) { LoadDataFile(s_GroupDataFile, name); }
 
 // 0x7100089d90
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) const GroupData* GetGroupData(const char* name) {
     return FindDataUnbounded<GroupData>(s_GroupDataFile, "snd::data::s_groupDataList", name);
 }

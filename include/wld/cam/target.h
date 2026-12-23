@@ -68,6 +68,8 @@ public:
 
     Chr* m_Chr;  // 0x10
 };
+static_assert(sizeof(Target) == 0x18, "Target layout");
+static_assert(offsetof(Target, m_Chr) == 0x10, "Target layout");
 
 }  // namespace chr
 }  // namespace wld

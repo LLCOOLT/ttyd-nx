@@ -7,21 +7,10 @@
 #include "snd/fnd/string_find.h"
 #include "types.h"
 #include "wld/btl/weapon/power.h"
+#include "wld/fld/item/data.h"
 #include "wld/res/res.h"
 
 namespace wld {
-namespace fld {
-namespace data {
-// The item data (RTTI wld::fld::data::ItemData); include/wld/fld/item/data.h maps the members
-// the item natives use.
-struct ItemData {
-    const char* m_Name;
-    u8 pad_8[0xa0 - 0x8];
-};
-static_assert(sizeof(ItemData) == 0xa0, "fld::data::ItemData layout");
-}  // namespace data
-}  // namespace fld
-
 namespace btl {
 struct StageObjectFixData;
 namespace data {
@@ -296,6 +285,11 @@ struct WEAPON {
     const char* m_SubScript;      // 0x278
     const char* m_SubScriptFunc;  // 0x280
 };
+static_assert(offsetof(WEAPON, m_Element) == 0xc8, "WEAPON layout");
+static_assert(offsetof(WEAPON, m_FallFrameRate) == 0x160, "WEAPON layout");
+static_assert(offsetof(WEAPON, m_AllergyRate) == 0x1e0, "WEAPON layout");
+static_assert(offsetof(WEAPON, m_CurePoisonRate) == 0x23c, "WEAPON layout");
+static_assert(offsetof(WEAPON, m_SubScriptFunc) == 0x280, "WEAPON layout");
 
 // WEAPON::m_TargetFlags: the weapon hits one target (CheckWeaponPluralTarget tests the bit clear).
 const u32 WEAPON_TARGET_FLAG_SINGLE = 0x1000000;
@@ -325,6 +319,7 @@ static_assert(sizeof(REGISTSTATUS) == 0x58, "REGISTSTATUS layout");
 // the parts (five values each, by DEFENCE_*; 0x7102573cc0, 0x7102573ce0), the pose tables
 // (0x7102573d20) and the parts' fixed data (0x7102573d60). The file that defines them is not
 // decompiled; the natives reach them with adrp/add.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<WEAPON> g_WeaponTable;
 // The units' resistances (0x7102573ca0).
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<REGISTSTATUS> g_RegistTable;
@@ -340,6 +335,8 @@ struct BtlUnitItemList {
     s32 weight;      // 0x8: for the item a unit holds (Npc::setBattleGroup)
     s32 dropWeight;  // 0xc: for the item a battle drops (btl::DecideBattleRewards)
 };
+static_assert(sizeof(BtlUnitItemList) == 0x10, "BtlUnitItemList layout");
+static_assert(offsetof(BtlUnitItemList, dropWeight) == 0xc, "BtlUnitItemList layout");
 // An action command's parameters (by weapon; btl::weapon GetACParam and the like).
 struct WeaponAC {
     const char* m_Name;

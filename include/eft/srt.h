@@ -62,6 +62,9 @@ public:
     bool m_KeepsMatrix;  // 0x161
     u8 pad_162[0x170 - 0x162];
 };
+static_assert(sizeof(SrtBind) == 0x170, "SrtBind layout");
+static_assert(offsetof(SrtBind, m_Chr) == 0x70, "SrtBind layout");
+static_assert(offsetof(SrtBind, m_KeepsMatrix) == 0x161, "SrtBind layout");
 
 // Set one component of an order's vector (a translation, a scale); the owner is marked dirty only
 // when the value changes.
@@ -128,6 +131,9 @@ public:
     gfx::SrtOrderRotateVec3* m_Rotate;  // 0x98: 回転（１）
     gfx::SrtOrderMtx43* m_Matrix;    // 0xa0: MulMtx43, made when the transform first needs it
 };
+static_assert(sizeof(Srt) == 0xb0, "Srt layout");
+static_assert(offsetof(Srt, m_BindWork) == 0x78, "Srt layout");
+static_assert(offsetof(Srt, m_Matrix) == 0xa0, "Srt layout");
 
 inline SrtBind::SrtBind(Srt* owner) : gfx::SrtOrderModelObjBind(owner), m_Srt(owner) {
     m_IsBound = false;

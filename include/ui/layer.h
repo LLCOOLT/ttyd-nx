@@ -117,7 +117,8 @@ public:
     void setText(const char* part, const char* node, const char* msgLabel, const char* text0,
                  const char* text1, const char* text2, const char* text3);
     // Prints message `msgLabel` at (x, y) of node `node`, and message `msgLabel2` (if any) on the
-    // line below (0x71002ee8cc). FAKE: the parameter order of the two floats is a guess.
+    // line below (0x71002ee8cc).
+    // FAKE: the parameter order of the two floats is a guess.
     void setText(const char* node, const char* msgLabel, const char* msgLabel2, f32 x, f32 y);
     // The four-text setText and its `part` form, printed from (x, y) (0x71002eea08, 0x71002eee68).
     void setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
@@ -227,7 +228,8 @@ public:
     bool isShown() const { return m_Model != nullptr && !m_Model->m_Obj->isHidden(); }
 
     // isShown() as a call: defined in src/ui/layer.cpp and inlined at link time (as hide()), so that a
-    // loop skipping hidden layers has one skip edge while its unit is optimised. FAKE: name of ours.
+    // loop skipping hidden layers has one skip edge while its unit is optimised.
+    // FAKE: a second name for isShown, defined in another file.
     bool isVisible() const;
 
     // A layer put on a locator of this one (attach).
@@ -286,5 +288,9 @@ public:
     u8 pad_15a[0x160 - 0x15a];
 };
 static_assert(sizeof(Layer) == 0x160, "Layer layout");
+static_assert(sizeof(Layer::Attachment) == 0x40, "Layer::Attachment layout");
+static_assert(offsetof(Layer::Attachment, m_Offset) == 0x30, "Layer::Attachment layout");
+static_assert(sizeof(Layer::AnimRequest) == 0x38, "Layer::AnimRequest layout");
+static_assert(offsetof(Layer::AnimRequest, m_Channel) == 0x30, "Layer::AnimRequest layout");
 
 }  // namespace ui

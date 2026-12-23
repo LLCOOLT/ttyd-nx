@@ -23,11 +23,12 @@ VirtualRenderComponent::VirtualRenderComponent() {
 
 VirtualRenderComponent::~VirtualRenderComponent() {}
 
+// Has nothing to update.
 void VirtualRenderComponent::calc() {}
 
 // The shader for the material's shading model: pera and mario by their thickness option.
-// FAKE: an invented function with external linkage and one caller, inlined only at the link
-// (docs/FAKES.md); in beginShape itself the string compares would cost the tail call.
+// FAKE: an invented function with external linkage and one caller, inlined only at the link; in beginShape itself the
+// string compares would cost the tail call.
 std::shared_ptr<Shader> SelectVirtualShader(const VirtualRenderComponent* component,
                                             const nn::g3d::ResShaderAssign* assign) {
     std::string archive(assign->GetShaderArchiveName());

@@ -13,9 +13,9 @@ class ResModel;
 class ResScript;
 class ResFile;
 
-// FAKE (docs/FAKES.md): main's getAs<ResModel/ResScript/ResFile> send every null case to one
-// `mov x19, xzr` block, the others let the slot's null test branch straight to the return. An
-// empty asm in the shared not-found path gives the first.
+// FAKE: main's getAs<ResModel/ResScript/ResFile> send every null case to one `mov x19, xzr` block,
+// the others let the slot's null test branch straight to the return. An empty asm in the shared
+// not-found path gives the first.
 template <class T>
 struct GetAsSharedNull {
     static const bool value = false;
@@ -40,6 +40,7 @@ T* ResHandle::getAs() const {
         return static_cast<T*>(res);
     }
     if (GetAsSharedNull<T>::value) {
+        // FAKE: an empty asm, so that the code before and after it is not merged or moved.
         FAKE_BARRIER();
     }
     return nullptr;

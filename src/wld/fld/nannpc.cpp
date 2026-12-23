@@ -298,11 +298,12 @@ void Main() {
 }
 
 // 0x710045cbb0
+// FAKE: noescape: the function doesn't keep the pointer, which clang can't see from here.
 void AddNpc(__attribute__((noescape)) const Id& id) {
     auto* tableRef = &GetMassWork().table;
-    // FAKE: keeps the crowd-table select in the entry block as one load of the picked
-    // address (InstCombine would load both tables); volatile so it is not sunk into the
-    // preheader, where a plain asm splits the scheduling region (docs/FAKES.md).
+    // FAKE: keeps the crowd-table select in the entry block as one load of the picked address
+    // (InstCombine would load both tables); volatile so it is not sunk into the preheader, where a
+    // plain asm splits the scheduling region.
     FAKE_VALUE_VOLATILE(tableRef);
     MassNpc* pose = tableRef->get();
     NanNpc* table = g_Work.table;
@@ -310,8 +311,8 @@ void AddNpc(__attribute__((noescape)) const Id& id) {
         NanNpc& npc = table[i];
         const char* idName = id.name;
         const char* name;
-        // FAKE: branch weights give main's block order: pointer first, then the
-        // name/none select, index (sprintf) last.
+        // FAKE: branch weights give main's block order: pointer first, then the name/none select,
+        // index (sprintf) last.
         if (__builtin_expect_with_probability(id.kind == ID_POINTER, 1, 0.375)) {
             name = idName;
         } else if (!__builtin_expect_with_probability(id.kind == ID_INDEX, 1, 0.375)) {
@@ -347,8 +348,7 @@ void AddNpc(__attribute__((noescape)) const Id& id) {
 
 
 // 0x710045cd20
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void SetSize(__attribute__((noescape)) const Id& id, f32 height, f32 width) {
     // The NPC is assumed to exist: the search has no end.
     s32 kind = id.kind;
@@ -450,16 +450,14 @@ void SetAnimeTable(const Id& id, const s16* table, f32 rate) {
 }
 
 // 0x710045d250
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void SetNFlag(__attribute__((noescape)) const Id& id, s32 clear, u32 flag) {
     NanNpc* npc = FindNpc(id);
     if (clear == 0) {
         npc->flags |= flag;
     } else {
-        // FAKE: barrier (docs/FAKES.md): keeps each arm's load and store apart, so the store
-        // through the possibly null `npc` is not merged below the test and the not-found path
-        // is kept.
+        // FAKE: barrier: keeps each arm's load and store apart, so the store through the possibly
+        // null `npc` is not merged below the test and the not-found path is kept.
         FAKE_BARRIER();
         npc->flags &= ~flag;
     }

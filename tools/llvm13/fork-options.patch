@@ -10,13 +10,13 @@ index 47a4ed35b..dcc6b808c 100644
  using namespace clang;
  using namespace CodeGen;
  
-+// ttyd-switch: lifetime.start (no end) on by-value argument temporaries of
++// ttyd-nx: lifetime.start (no end) on by-value argument temporaries of
 +// destructed class types. Per unit in configure.py.
 +llvm::cl::opt<unsigned> ArgTempLifetime(
 +    "clang-argtemp-lifetime", llvm::cl::Hidden, llvm::cl::init(0),
 +    llvm::cl::desc("by-value argument temporaries: lifetime.start without end (bits 1 on, 2 nested only, 4 not in the entry block, 8 also reference temporaries)"));
 +
-+// ttyd-switch: what the `this` parameter is marked with.
++// ttyd-nx: what the `this` parameter is marked with.
 +static llvm::cl::opt<unsigned> ThisAttrs(
 +    "clang-this-attrs", llvm::cl::Hidden, llvm::cl::init(2),
 +    llvm::cl::desc("this: 2 nonnull+dereferenceable+align, 1 dereferenceable_or_null+align, 0 none"));
@@ -76,7 +76,7 @@ index bf514aab8..7985cc836 100644
  using namespace clang;
  using namespace CodeGen;
  
-+// ttyd-switch, defined in CGCall.cpp: bit 8 also leaves the end off the
++// ttyd-nx, defined in CGCall.cpp: bit 8 also leaves the end off the
 +// lifetime of a full-expression reference temporary of a destructed class type.
 +extern llvm::cl::opt<unsigned> ArgTempLifetime;
 +
@@ -111,7 +111,7 @@ index 3ab9b2507..4b41c83f3 100644
  // instructions) auto-generated.
  #include "AArch64GenMCPseudoLowering.inc"
  
-+// ttyd-switch: the SDK compiler encodes llvm.trap as 0xe7ffdefe.
++// ttyd-nx: the SDK compiler encodes llvm.trap as 0xe7ffdefe.
 +static cl::opt<bool> TrapA32Udf(
 +    "aarch64-trap-a32-udf", cl::Hidden, cl::init(false),
 +    cl::desc("Emit llvm.trap (brk #1) as the word 0xe7ffdefe"));
@@ -140,7 +140,7 @@ index d86ecbb6d..a036e8d26 100644
    }
  }
  
-+// ttyd-switch: 13.0.0-rc1/rc2 behaviour, before 84a3be8296 (PR51125).
++// ttyd-nx: 13.0.0-rc1/rc2 behaviour, before 84a3be8296 (PR51125).
 +static cl::opt<bool> BonusLiveOut(
 +    "simplifycfg-bonus-liveout", cl::Hidden, cl::init(false),
 +    cl::desc("FoldBranchToCommonDest: allow bonus instructions with uses outside the block (SSAUpdater)"));

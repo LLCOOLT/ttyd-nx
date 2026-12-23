@@ -97,6 +97,8 @@ public:
     };
     s32 m_CharCount;  // 0x554
 };
+static_assert(sizeof(TextPane::QuadBuffer) == 0x50, "TextPane::QuadBuffer layout");
+static_assert(offsetof(TextPane::QuadBuffer, m_Buffer) == 0x8, "TextPane::QuadBuffer layout");
 // The constructor (0x7100274c30) clears both; msg::SetTextStyle (0x71002a2f38) writes the first.
 static_assert(offsetof(TextPane, m_NarrowStyle) == 0x550, "TextPane layout");
 static_assert(offsetof(TextPane, m_CharCount) == 0x554, "TextPane layout");

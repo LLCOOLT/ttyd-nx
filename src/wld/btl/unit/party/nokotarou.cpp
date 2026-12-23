@@ -10,6 +10,7 @@ namespace unit {
 namespace party {
 
 // The partner's moves (0x7100edf958).
+// FAKE: `used`, so that the optimiser keeps it as it is.
 __attribute__((used)) const char* partyNokotarou_weapons[] = {
     "PARTY_WEAPON_PNK_NORMAL_ATTACK",
     "PARTY_WEAPON_PNK_SYUBIBIN_KOURA",
@@ -31,6 +32,7 @@ static inline void AddNokotarouWeapon(CommandWork* work, s32* num, s32 idx, cons
     (*num)++;
 }
 
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) void partyNokotarouMakeWeaponTable(CommandWork* work, s32* num) {
     BTLUNIT* partyUnit = g_BattleWork->getParty();
     s32 partyId = g_BattleWork->getPartyId(partyUnit->m_Kind);

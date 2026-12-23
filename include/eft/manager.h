@@ -45,7 +45,7 @@ struct Category {
     ~Category();
 
     // Destroys every effect and emitter of the category.
-    // FAKE: noinline (docs/FAKES.md): ResourceManager::loadStartup calls it out of line.
+    // FAKE: noinline: ResourceManager::loadStartup calls it out of line.
     __attribute__((noinline)) void clear();
     // Resumes a suspended category, destroying the emitters created since, or destroys
     // everything in an active one (0x71009380b8).
@@ -74,6 +74,8 @@ struct Category {
     EffectList m_Effects;    // 0x20
     EmitterList m_Emitters;  // 0x30
 };
+static_assert(sizeof(Category) == 0x40, "Category layout");
+static_assert(offsetof(Category, m_Emitters) == 0x30, "Category layout");
 
 class Manager {
 public:
@@ -164,6 +166,10 @@ public:
     // the manager).
     EffectSignal* m_EffectSignal;  // 0x128
 };
+static_assert(sizeof(Manager) == 0x130, "Manager layout");
+static_assert(offsetof(Manager, m_DrawUserParam0) == 0xe0, "Manager layout");
+static_assert(offsetof(Manager, m_FinalizesEmitters) == 0x120, "Manager layout");
+static_assert(offsetof(Manager, m_EffectSignal) == 0x128, "Manager layout");
 
 // Register the callbacks the vfx system calls for the game's custom shaders (the draw paths and
 // the custom field), then for its custom actions (the lights of emitters and particles); defined

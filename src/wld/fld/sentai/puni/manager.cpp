@@ -24,7 +24,8 @@ namespace {
 
 // The allocator of buildLines' queue: the plain (not builtin) ::operator new. With std::allocator
 // clang knows the node allocation leaves the fresh list alone and folds its head; main reloads it
-// after the call [FAKE, docs/FAKES.md].
+// after the call.
+// FAKE: an allocator of our own.
 template <typename T>
 struct QueueAllocator {
     typedef T value_type;
@@ -125,7 +126,7 @@ mri::Puni* Manager::takeNearest(mri::Puni* puni) {
                 // FAKE: the dead first store gives m_End an old value with lane 3 cleared through the
                 // integer view; the assignment after it inserts into that value, so both clears stay
                 // (main's doubled `mov v1.s[3], wzr`) and `end` keeps two users, which keeps lane 3 of
-                // the shared (0, 0.1, 0) constant and main's one spilled `ldr q` (docs/FAKES.md).
+                // the shared (0, 0.1, 0) constant and main's one spilled `ldr q`.
                 segment.m_End = math::Vec3(nn::util::neon::VectorZeroW(end._v));
                 segment.m_End = end;
                 CollisionResult result;
@@ -188,8 +189,7 @@ s32 Manager::checkHit(math::Vec3 pos, math::Vec3 dir, CollisionResult* result) {
     segment.m_Start = pos;
     segment.m_End = math::Vec3(nn::util::neon::VectorZeroW((pos + dir)._v));
     if (!g_CollisionScene->checkSegment(result, segment, nullptr, COLLISION_MASK_FLOOR)) {
-        // FAKE: keeps the not-hit return in its own block (`mov w0, wzr`, not set before the tbz); no code
-        // (docs/FAKES.md).
+        // FAKE: keeps the not-hit return in its own block (`mov w0, wzr`, not set before the tbz); no code.
         FAKE_BARRIER();
         return mri::PUNI_HIT_NONE;
     }
@@ -198,7 +198,7 @@ s32 Manager::checkHit(math::Vec3 pos, math::Vec3 dir, CollisionResult* result) {
 
 u32 g_FrameCount;
 
-// FAKE: always_inline (docs/FAKES.md): main inlines every Normalize in Manager::move.
+// FAKE: always_inline: main inlines every Normalize in Manager::move.
 static __attribute__((always_inline)) inline void NormalizeInline(math::Vec3& v) {
     v.Normalize();
 }
@@ -212,7 +212,7 @@ static inline s32 CheckMove(math::Vec3 pos, math::Vec3 dir, CollisionResult* res
     segment.m_End = math::Vec3(nn::util::neon::VectorZeroW((pos + dir)._v));
     if (!g_CollisionScene->checkSegment(result, segment, nullptr, COLLISION_MASK_FLOOR)) {
         if constexpr (side) {
-            // FAKE: the annotation hides the constant until instruction selection (docs/FAKES.md); no code.
+            // FAKE: the annotation hides the constant until instruction selection; no code.
             return __builtin_annotation(mri::PUNI_HIT_NONE, "fake");
         } else {
             return mri::PUNI_HIT_NONE;
@@ -252,7 +252,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
     }
     if (math::Vec3(velocity.get_x(), 0.0f, velocity.get_z()).Length() < 0.1f &&
         puni->m_Mode == mri::PUNI_MODE_PARENT_MAIN) {
-        // FAKE: four memory accesses for the dead store pass to count (docs/FAKES.md); no code.
+        // FAKE: four memory accesses for the dead store pass to count; no code.
         FAKE_BARRIER();
         FAKE_BARRIER();
         FAKE_BARRIER();
@@ -450,6 +450,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
 // moved point is on the outer side of one of its edges (0x7100a2f8f0; provisional name).
 // 0x7100a2f8f0
 bool Manager::isOutsideQuad(math::Vec3 pos, math::Vec3 delta, const math::Vec3* quad) {
+    // FAKE: the assume keeps the vector load and its lane reads.
     FAKE_KEEP_VECTOR(quad[1]._v);
     math::Vec3 nextPos = pos + delta;
     f32 x = pos.get_x();

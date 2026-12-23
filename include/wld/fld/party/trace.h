@@ -54,6 +54,11 @@ public:
     bool m_Restarted;  // 0x1028: the last add started the path again
     bool m_Forced;     // 0x1029: the newest point was a forced one
 };
+static_assert(sizeof(Trace) == 0x1030, "Trace layout");
+static_assert(offsetof(Trace, m_Forced) == 0x1029, "Trace layout");
+static_assert(sizeof(Trace::TracePoint) == 0x40, "Trace::TracePoint layout");
+static_assert(offsetof(Trace::TracePoint, pos) == 0x20, "Trace::TracePoint layout");
+static_assert(offsetof(Trace::TracePoint, mode) == 0x30, "Trace::TracePoint layout");
 
 }  // namespace party
 }  // namespace fld

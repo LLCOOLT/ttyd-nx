@@ -420,5 +420,49 @@ public:
     bool m_KeepsMode;                                    // 0x1060: "mode" is not written (provisional name)
     u8 pad_1061[0x1068 - 0x1061];
 };
+static_assert(sizeof(DarknessFilter) == 0x1070, "DarknessFilter layout");
+static_assert(offsetof(DarknessFilter, m_Params) == 0x630, "DarknessFilter layout");
+static_assert(offsetof(DarknessFilter, m_ModelBuffer) == 0x9d8, "DarknessFilter layout");
+static_assert(offsetof(DarknessFilter, m_Blend) == 0xbd0, "DarknessFilter layout");
+static_assert(offsetof(DarknessFilter, m_SpecialMaterialId) == 0xe34, "DarknessFilter layout");
+static_assert(offsetof(DarknessFilter, m_KeepsMode) == 0x1060, "DarknessFilter layout");
+static_assert(sizeof(DarknessFilter::Layer) == 0xc, "DarknessFilter::Layer layout");
+static_assert(offsetof(DarknessFilter::Layer, m_UseMirror) == 0x8, "DarknessFilter::Layer layout");
+static_assert(sizeof(DarknessFilter::FilterShadow) == 0xc, "DarknessFilter::FilterShadow layout");
+static_assert(offsetof(DarknessFilter::FilterShadow, m_TexScaleY) == 0x8, "DarknessFilter::FilterShadow layout");
+static_assert(sizeof(DarknessFilter::Wave) == 0x1c, "DarknessFilter::Wave layout");
+static_assert(offsetof(DarknessFilter::Wave, m_Enable) == 0x18, "DarknessFilter::Wave layout");
+static_assert(sizeof(DarknessFilter::MulVelocity) == 0x8, "DarknessFilter::MulVelocity layout");
+static_assert(offsetof(DarknessFilter::MulVelocity, m_Min) == 0x4, "DarknessFilter::MulVelocity layout");
+static_assert(sizeof(DarknessFilter::Params) == 0x190, "DarknessFilter::Params layout");
+static_assert(offsetof(DarknessFilter::Params, m_ShadowMulColorBackground) == 0x40, "DarknessFilter::Params layout");
+static_assert(offsetof(DarknessFilter::Params, m_DecalVShadowTexScaleX) == 0x88, "DarknessFilter::Params layout");
+static_assert(offsetof(DarknessFilter::Params, m_DecalLayers) == 0xfc, "DarknessFilter::Params layout");
+static_assert(offsetof(DarknessFilter::Params, m_ShadowCount) == 0x180, "DarknessFilter::Params layout");
+static_assert(sizeof(DarknessFilter::EventParam) == 0x10, "DarknessFilter::EventParam layout");
+static_assert(offsetof(DarknessFilter::EventParam, m_Id) == 0xc, "DarknessFilter::EventParam layout");
+static_assert(sizeof(DarknessFilter::Event) == 0x20, "DarknessFilter::Event layout");
+static_assert(offsetof(DarknessFilter::Event, m_Params) == 0x8, "DarknessFilter::Event layout");
+static_assert(sizeof(DarknessFilter::EventTrack) == 0xc, "DarknessFilter::EventTrack layout");
+static_assert(offsetof(DarknessFilter::EventTrack, m_Start) == 0x8, "DarknessFilter::EventTrack layout");
+static_assert(sizeof(DarknessFilter::EventState) == 0x48, "DarknessFilter::EventState layout");
+static_assert(offsetof(DarknessFilter::EventState, m_DecalVTrack) == 0x3c, "DarknessFilter::EventState layout");
+static_assert(sizeof(DarknessFilter::EventPlayer) == 0x58, "DarknessFilter::EventPlayer layout");
+static_assert(offsetof(DarknessFilter::EventPlayer, m_StartFrame) == 0x40, "DarknessFilter::EventPlayer layout");
+static_assert(offsetof(DarknessFilter::EventPlayer, m_Loops) == 0x50, "DarknessFilter::EventPlayer layout");
+static_assert(sizeof(DarknessFilter::LoadedFile) == 0x28, "DarknessFilter::LoadedFile layout");
+static_assert(offsetof(DarknessFilter::LoadedFile, m_Contents) == 0x10, "DarknessFilter::LoadedFile layout");
+static_assert(sizeof(DarknessFilter::ParamBlock) == 0x260, "DarknessFilter::ParamBlock layout");
+static_assert(offsetof(DarknessFilter::ParamBlock, m_DecalHShadowInvTexScaleX) == 0x130,
+              "DarknessFilter::ParamBlock layout");
+static_assert(offsetof(DarknessFilter::ParamBlock, m_FilterYNoiseIntensity) == 0x188,
+              "DarknessFilter::ParamBlock layout");
+static_assert(offsetof(DarknessFilter::ParamBlock, m_DecalWaveAmplitude) == 0x1cc, "DarknessFilter::ParamBlock layout");
+static_assert(offsetof(DarknessFilter::ParamBlock, m_DecalVShadowSlope) == 0x214, "DarknessFilter::ParamBlock layout");
+static_assert(offsetof(DarknessFilter::ParamBlock, m_DecalLayer2OffsetV) == 0x25c, "DarknessFilter::ParamBlock layout");
+static_assert(sizeof(DarknessFilter::Light) == 0x20, "DarknessFilter::Light layout");
+static_assert(offsetof(DarknessFilter::Light, m_Radius) == 0x10, "DarknessFilter::Light layout");
+static_assert(sizeof(DarknessFilter::ModelBlock) == 0x124, "DarknessFilter::ModelBlock layout");
+static_assert(offsetof(DarknessFilter::ModelBlock, m_LightCount) == 0x120, "DarknessFilter::ModelBlock layout");
 
 }  // namespace gfx

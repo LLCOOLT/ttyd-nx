@@ -20,7 +20,7 @@ void StarEffectComponent::calc() {
         return;
     }
     if (!m_IsPaused) {
-        m_Time += sys::time::g_Manager->m_Timers[sys::time::TIMER_FIELD].m_Rate / 60.0f;
+        m_Time += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate / 60.0f;
     }
     if (m_Time >= m_Duration) {
         m_Time = m_Duration;

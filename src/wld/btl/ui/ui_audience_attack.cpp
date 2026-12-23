@@ -20,6 +20,7 @@ namespace ui {
 
 UIAudienceAttack::~UIAudienceAttack() {}
 
+// Loads the button that tells Mario can attack the audience.
 void UIAudienceAttack::entry() {
     m_State = 0;
     m_Button = new UILayer(m_Manager);
@@ -28,10 +29,12 @@ void UIAudienceAttack::entry() {
     UIBase::entry();
 }
 
+// Frees the button.
 void UIAudienceAttack::release() {
     UIBase::release();
 }
 
+// Readies the button once it is loaded.
 void UIAudienceAttack::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -71,7 +74,7 @@ static inline void DrawButton(UIAudienceAttack* self) {
                 memberPos = math::Vec3(x, y, z);
                 found = true;
 
-                // The game reads the id of item 0 here, not of the item this member throws.
+                // BUG: this reads the id of item 0, not of the item this member throws.
                 const fld::item::ItemData* itemData =
                     fld::data::GetItemData(g_BattleWork->m_Audience->m_Items[0].m_ItemNo);
                 if (itemData != nullptr && itemData->kind == 12) {
@@ -106,6 +109,7 @@ static inline void DrawButton(UIAudienceAttack* self) {
     self->m_Button->show();
 }
 
+// Draws the button over an audience member about to throw something, while the display is on.
 // 0x710086bb8c
 void UIAudienceAttack::draw() {
     UIBase::draw();
@@ -115,11 +119,13 @@ void UIAudienceAttack::draw() {
     DrawButton(this);
 }
 
+// Brings the display back, with the button hidden until it is needed.
 void UIAudienceAttack::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Button->hide();
 }
 
+// Hides the button.
 void UIAudienceAttack::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Button->hide();

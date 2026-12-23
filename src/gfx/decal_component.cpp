@@ -135,8 +135,8 @@ void DecalComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
         }
     }
     const nn::g3d::ResUserData* shields = bone->FindUserData("Decal_Shield");
-    // FAKE: the branch hint only orders the blocks: main lays out the blocks of reserve() before the read of
-    // "Decal_DrawPass".
+    // Kept (possibly original): the branch hint only orders the blocks: main lays out the blocks of reserve() before
+    // the read of "Decal_DrawPass".
     if (shields != nullptr && shields->GetType() == 2 && __builtin_expect(shields->GetCount() > 0, 1)) {
         s32 count = shields->GetCount();
         decal.m_Shields.reserve(count);
@@ -222,6 +222,7 @@ void DecalComponent::changePass(std::string_view pass) {
     // TODO: main also compares the name with "éå¸¸" (the Japanese for "normal",
     // the default pass) with the same result as no match; written out, the compare is dropped.
     size_t len = pass.size();
+    // FAKE: the annotation hides `len` from the optimiser.
     size_t cmpLen = __builtin_annotation(len, "fake");
     switch (len) {
         case 0:
@@ -235,6 +236,7 @@ void DecalComponent::changePass(std::string_view pass) {
             break;
         case 10:
             if (std::memcmp(pass.data(), "AfterGrass", cmpLen) == 0) {
+                // FAKE: the annotation hides `Decal::PASS_AFTER_GRASS` from the optimiser.
                 value = __builtin_annotation(Decal::PASS_AFTER_GRASS, "fake");
             } else {
                 value = Decal::PASS_DEFAULT;
@@ -242,6 +244,7 @@ void DecalComponent::changePass(std::string_view pass) {
             break;
         case 14:
             if (std::memcmp(pass.data(), "PostReflection", cmpLen) == 0) {
+                // FAKE: the annotation hides `Decal::PASS_POST_REFLECTION` from the optimiser.
                 value = __builtin_annotation(Decal::PASS_POST_REFLECTION, "fake");
             } else {
                 value = Decal::PASS_DEFAULT;

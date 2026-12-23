@@ -271,5 +271,17 @@ public:
     bool m_IsCalcedByOwner;  // 0x36c
     u8 pad_36d[0x370 - 0x36d];
 };
+static_assert(sizeof(Camera) == 0x370, "Camera layout");
+static_assert(offsetof(Camera, m_Manager) == 0x220, "Camera layout");
+static_assert(offsetof(Camera, m_Clock) == 0x340, "Camera layout");
+static_assert(offsetof(Camera, m_IsCalcedByOwner) == 0x36c, "Camera layout");
+static_assert(sizeof(Camera::InitArg) == 0x40, "Camera::InitArg layout");
+static_assert(offsetof(Camera::InitArg, m_Left) == 0x1c, "Camera::InitArg layout");
+static_assert(offsetof(Camera::InitArg, m_Memory) == 0x38, "Camera::InitArg layout");
+static_assert(sizeof(Camera::Uniform) == 0x1f0, "Camera::Uniform layout");
+static_assert(offsetof(Camera::Uniform, m_ViewProj) == 0x110, "Camera::Uniform layout");
+static_assert(offsetof(Camera::Uniform, m_Clip) == 0x1e0, "Camera::Uniform layout");
+static_assert(sizeof(Camera::Clock) == 0x20, "Camera::Clock layout");
+static_assert(offsetof(Camera::Clock, m_ParentTimer) == 0x18, "Camera::Clock layout");
 
 }  // namespace gfx

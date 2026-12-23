@@ -33,6 +33,7 @@ static inline gfx::lct::Locator* FindGroup(map::Map* map, const char* name) {
     return obj->m_Locators->findLocator(name);
 }
 
+// Sets the position of the stage's floor boards.
 // 0x7100844880
 static void SetFloorBoardPosition(f32 x, f32 y, f32 z) {
     s32 idx = g_BattleWork->m_StageWork->findObject("floor");
@@ -42,6 +43,7 @@ static void SetFloorBoardPosition(f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
+// Sets the rotation of a group of the battle map's model.
 // 0x71008449f0
 static void SetGrpRotate(const as::string& name, f32 x, f32 y, f32 z) {
     map::Map* map = GetMap();
@@ -54,6 +56,7 @@ static void SetGrpRotate(const as::string& name, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
+// Sets the size of a group of the battle map's model.
 // 0x7100844be0
 static void SetGrpScale(const as::string& name, f32 x, f32 y, f32 z) {
     map::Map* map = GetMap();
@@ -66,18 +69,22 @@ static void SetGrpScale(const as::string& name, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
+// Shows a group of the battle map's model.
 // 0x7100844dd0
 static void ShowGrp(const as::string& name) {
     GetMap()->showGrp(name.c_str());
     as::Context::current()->done();
 }
 
+// Hides a group of the battle map's model.
 // 0x7100844eb0
 static void HideGrp(const as::string& name) {
     GetMap()->hideGrp(name.c_str());
     as::Context::current()->done();
 }
 
+// Fades the baked lighting of a material of the battle map to its second picture, by `rate` from 0
+// to 1.
 // 0x7100844f90
 static void SetBakeFade(const as::string& name, f32 rate) {
     map::Map* map = GetMap();
@@ -88,6 +95,7 @@ static void SetBakeFade(const as::string& name, f32 rate) {
     as::Context::current()->done();
 }
 
+// Plays an animation of the battle map's model.
 // 0x71008450c0
 static void ChangeAnime(const as::string& name) {
     GetMap()->changeAnime(name.c_str(), 0, 0.0f, false, false);

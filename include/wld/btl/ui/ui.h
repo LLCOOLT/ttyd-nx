@@ -4,6 +4,7 @@
 // the Manager that keeps them (BattleWork::m_UIManager). The classes are defined in units not
 // decompiled yet; only the members the btl::ui natives use are mapped.
 
+#include <stddef.h>
 #include <list>
 #include <memory>
 #include <string>
@@ -143,6 +144,11 @@ public:
     // The object's name (UIModel::load copies it in; UILayer names its scene node with it).
     char m_Name[0x40];  // 0x1b0
 };
+static_assert(sizeof(UIBase) == 0x1f0, "UIBase layout");
+static_assert(offsetof(UIBase, m_Manager) == 0x10, "UIBase layout");
+static_assert(offsetof(UIBase, m_Scale) == 0xa0, "UIBase layout");
+static_assert(offsetof(UIBase, m_ParentRotate) == 0x130, "UIBase layout");
+static_assert(offsetof(UIBase, m_Name) == 0x1b0, "UIBase layout");
 
 // UIBase::m_MoveState: no move, showing (shown on its first frame), shown, hiding (hidden at
 // its end), moving.
@@ -327,6 +333,10 @@ public:
     // 1 while the resources load.
     s32 m_LoadState;  // 0x694
 };
+static_assert(sizeof(UIModel) == 0x6a0, "UIModel layout");
+static_assert(offsetof(UIModel, m_ModelRes) == 0x1f0, "UIModel layout");
+static_assert(offsetof(UIModel, m_Clipped) == 0x67e, "UIModel layout");
+static_assert(offsetof(UIModel, m_LoadState) == 0x694, "UIModel layout");
 
 // A UI object drawn with a layout (vtable 0x7100edc860).
 class UILayer : public UIModel {
@@ -448,6 +458,9 @@ public:
     gfx::models::ScissorObj* m_Scissor;     // 0x6e8
     gfx::models::ScissorObj* m_ScissorOff;  // 0x6f0
 };
+static_assert(sizeof(UILayer) == 0x700, "UILayer layout");
+static_assert(offsetof(UILayer, m_Layout) == 0x698, "UILayer layout");
+static_assert(offsetof(UILayer, m_ScissorOff) == 0x6f0, "UILayer layout");
 
 // The UI objects the Manager keeps one of.
 
@@ -495,6 +508,9 @@ struct UICommandListButton {
     bool m_PointSet;  // 0xe5b
     u8 pad_e5c[0xe60 - 0xe5c];
 };
+static_assert(sizeof(UICommandListButton) == 0xe60, "UICommandListButton layout");
+static_assert(offsetof(UICommandListButton, m_Cost) == 0x48, "UICommandListButton layout");
+static_assert(offsetof(UICommandListButton, m_PointSet) == 0xe5b, "UICommandListButton layout");
 
 // The entries of a command list: the cursor of the menu it shows (CommandCursor::m_Num the
 // number of entries).
@@ -593,6 +609,11 @@ public:
     // The help message of the entry under the cursor.
     const char* m_Help;  // 0x6810
 };
+static_assert(sizeof(UICommandList) == 0x6820, "UICommandList layout");
+static_assert(offsetof(UICommandList, m_Layout) == 0x1f0, "UICommandList layout");
+static_assert(offsetof(UICommandList, m_SelectCostType) == 0x66d8, "UICommandList layout");
+static_assert(offsetof(UICommandList, m_ButtonState) == 0x67b0, "UICommandList layout");
+static_assert(offsetof(UICommandList, m_Help) == 0x6810, "UICommandList layout");
 
 // UICommandList::m_State: the kind of list open (the update and draw of each), then closing and
 // closed.
@@ -687,6 +708,13 @@ public:
     // ENEMY_NAME_STATE_*
     s32 m_State = 0;  // 0x3704
 };
+static_assert(sizeof(UIEnemyName) == 0x3710, "UIEnemyName layout");
+static_assert(offsetof(UIEnemyName, m_Layout) == 0x1f0, "UIEnemyName layout");
+static_assert(offsetof(UIEnemyName, m_State) == 0x3704, "UIEnemyName layout");
+static_assert(sizeof(UIEnemyName::Name) == 0x240, "UIEnemyName::Name layout");
+static_assert(offsetof(UIEnemyName::Name, m_Text) == 0x3e, "UIEnemyName::Name layout");
+static_assert(sizeof(UIEnemyName::Cursor) == 0x30, "UIEnemyName::Cursor layout");
+static_assert(offsetof(UIEnemyName::Cursor, m_Scale) == 0x20, "UIEnemyName::Cursor layout");
 
 // UIEnemyName::m_State: off, shown, closing.
 const s32 ENEMY_NAME_STATE_NONE = 0;
@@ -744,6 +772,9 @@ public:
     // Closes explanation window `index` (inlined into update in main).
     void closeExplain(s32 index);
 };
+static_assert(sizeof(UIMessage) == 0x290, "UIMessage layout");
+static_assert(offsetof(UIMessage, m_State) == 0x1f0, "UIMessage layout");
+static_assert(offsetof(UIMessage, m_Explains) == 0x200, "UIMessage layout");
 
 // The balloons UIStatusIcon keeps.
 const s32 STATUS_ICON_BALLOON_MAX = 195;
@@ -768,6 +799,8 @@ struct StatusIconDef {
     // Copied to StatusIconDisp::m_Flags.
     u32 m_Flags;  // 0x14
 };
+static_assert(sizeof(StatusIconDef) == 0x18, "StatusIconDef layout");
+static_assert(offsetof(StatusIconDef, m_Flags) == 0x14, "StatusIconDef layout");
 
 // One icon of a unit (0xc0 bytes).
 struct StatusIconDisp {
@@ -811,6 +844,9 @@ struct StatusIconDisp {
     f32 m_TurnBounce;  // 0xb0
     u8 pad_b4[0xc0 - 0xb4];
 };
+static_assert(sizeof(StatusIconDisp) == 0xc0, "StatusIconDisp layout");
+static_assert(offsetof(StatusIconDisp, m_BalloonScale) == 0x80, "StatusIconDisp layout");
+static_assert(offsetof(StatusIconDisp, m_TurnBounce) == 0xb0, "StatusIconDisp layout");
 
 // What a unit keeps of its status icons (BTLUNIT::m_StatusIconWork).
 struct StatusIconWork {
@@ -835,6 +871,8 @@ struct StatusIconWork {
     // No icon was shown in the last update (and resetIcons): the tilts are drawn again.
     bool m_NoIcons;  // 0x31c8
 };
+static_assert(sizeof(StatusIconWork) == 0x31d0, "StatusIconWork layout");
+static_assert(offsetof(StatusIconWork, m_NoIcons) == 0x31c8, "StatusIconWork layout");
 
 // The balloons of the units' statuses (RTTI wld::btl::ui::UIStatusIcon, vtable 0x7100ee0280;
 // src/wld/btl/ui/ui_status_icon.cpp).
@@ -891,6 +929,11 @@ public:
     // 1 once setup has run; draw places the balloons only then.
     s32 m_State = 0;  // 0x32658
 };
+static_assert(sizeof(UIStatusIcon) == 0x32660, "UIStatusIcon layout");
+static_assert(offsetof(UIStatusIcon, m_Balloons) == 0x1f0, "UIStatusIcon layout");
+static_assert(offsetof(UIStatusIcon, m_State) == 0x32658, "UIStatusIcon layout");
+static_assert(sizeof(UIStatusIcon::Balloon) == 0x420, "UIStatusIcon::Balloon layout");
+static_assert(offsetof(UIStatusIcon::Balloon, m_Scale) == 0x41c, "UIStatusIcon::Balloon layout");
 
 // One star of UIStarPoint (layout Sp).
 struct UIStarPointStar {
@@ -900,6 +943,8 @@ struct UIStarPointStar {
     math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x10
     math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x20
 };
+static_assert(sizeof(UIStarPointStar) == 0x30, "UIStarPointStar layout");
+static_assert(offsetof(UIStarPointStar, m_Scale) == 0x20, "UIStarPointStar layout");
 
 const s32 STAR_POINT_STAR_MAX = 20;
 
@@ -932,6 +977,9 @@ public:
     // STAR_POINT_STATE_*
     s32 m_State;  // 0x5c0
 };
+static_assert(sizeof(UIStarPoint) == 0x5d0, "UIStarPoint layout");
+static_assert(offsetof(UIStarPoint, m_Base) == 0x1f0, "UIStarPoint layout");
+static_assert(offsetof(UIStarPoint, m_State) == 0x5c0, "UIStarPoint layout");
 
 // UIStarPoint::m_State: not loaded yet, ready.
 const s32 STAR_POINT_STATE_NONE = 0;
@@ -1017,6 +1065,13 @@ public:
     // RESULT_STAR_POINT_STATE_*
     s32 m_State;  // 0x11f0
 };
+static_assert(sizeof(UIResultStarPoint) == 0x1200, "UIResultStarPoint layout");
+static_assert(offsetof(UIResultStarPoint, m_Layout) == 0x1f0, "UIResultStarPoint layout");
+static_assert(offsetof(UIResultStarPoint, m_State) == 0x11f0, "UIResultStarPoint layout");
+static_assert(sizeof(UIResultStarPoint::Star) == 0x50, "UIResultStarPoint::Star layout");
+static_assert(offsetof(UIResultStarPoint::Star, m_Position) == 0x40, "UIResultStarPoint::Star layout");
+static_assert(sizeof(UIResultStarPoint::FlyStar) == 0x50, "UIResultStarPoint::FlyStar layout");
+static_assert(offsetof(UIResultStarPoint::FlyStar, m_CountTime) == 0x44, "UIResultStarPoint::FlyStar layout");
 
 // UIResultStarPoint::m_State: the star points shown (hide() sets it too), the bonus shown,
 // closing, closed.
@@ -1120,6 +1175,12 @@ public:
     // LEVEL_UP_STATE_*
     s32 m_State;  // 0xfe8
 };
+static_assert(sizeof(UILevelUp) == 0xff0, "UILevelUp layout");
+static_assert(offsetof(UILevelUp, m_Layout) == 0x1f0, "UILevelUp layout");
+static_assert(offsetof(UILevelUp, m_State) == 0xfe8, "UILevelUp layout");
+static_assert(sizeof(UILevelUp::SelectObject) == 0x480, "UILevelUp::SelectObject layout");
+static_assert(offsetof(UILevelUp::SelectObject, m_State) == 0x60, "UILevelUp::SelectObject layout");
+static_assert(offsetof(UILevelUp::SelectObject, m_NextValueText) == 0x27a, "UILevelUp::SelectObject layout");
 
 // UILevelUp::m_State: hidden, the curtain closing, the objects shown.
 const s32 LEVEL_UP_STATE_NONE = 0;
@@ -1181,6 +1242,12 @@ public:
     s32 m_LastAp;                  // 0x46e0
     s32 m_State = 0;               // 0x46e4
 };
+static_assert(sizeof(UIElementAP) == 0x46f0, "UIElementAP layout");
+static_assert(offsetof(UIElementAP, m_Stars) == 0x1f0, "UIElementAP layout");
+static_assert(offsetof(UIElementAP, m_State) == 0x46e4, "UIElementAP layout");
+static_assert(sizeof(UIElementAP::Star) == 0xb0, "UIElementAP::Star layout");
+static_assert(offsetof(UIElementAP::Star, m_Time) == 0x60, "UIElementAP::Star layout");
+static_assert(offsetof(UIElementAP::Star, m_Ap) == 0xa0, "UIElementAP::Star layout");
 
 // The explanation window of the action commands (RTTI wld::btl::ui::UIHelpAC, vtable
 // 0x7100ee31b8; src/wld/btl/ui/ui_help_ac.cpp).
@@ -1213,6 +1280,9 @@ public:
     // HELP_AC_STATE_*
     s32 m_State = 0;  // 0x204
 };
+static_assert(sizeof(UIHelpAC) == 0x210, "UIHelpAC layout");
+static_assert(offsetof(UIHelpAC, m_Layout) == 0x1f0, "UIHelpAC layout");
+static_assert(offsetof(UIHelpAC, m_State) == 0x204, "UIHelpAC layout");
 
 // UIHelpAC::m_State: off, shown, shown until m_Timer runs out, closing.
 const s32 HELP_AC_STATE_NONE = 0;
@@ -1296,6 +1366,11 @@ public:
     // 1 once setup() has run.
     s32 m_State = 0;  // 0x644
 };
+static_assert(sizeof(UIAC) == 0x650, "UIAC layout");
+static_assert(offsetof(UIAC, m_Texts) == 0x1f0, "UIAC layout");
+static_assert(offsetof(UIAC, m_State) == 0x644, "UIAC layout");
+static_assert(sizeof(UIAC::Text) == 0x20, "UIAC::Text layout");
+static_assert(offsetof(UIAC::Text, m_Serial) == 0x1c, "UIAC::Text layout");
 
 // The effects UIACEffect keeps.
 const s32 AC_EFFECT_MAX = 5;
@@ -1350,6 +1425,11 @@ public:
     // 1 once setup() has run.
     s32 m_State = 0;  // 0x26c
 };
+static_assert(sizeof(UIACEffect) == 0x270, "UIACEffect layout");
+static_assert(offsetof(UIACEffect, m_Effects) == 0x1f0, "UIACEffect layout");
+static_assert(offsetof(UIACEffect, m_State) == 0x26c, "UIACEffect layout");
+static_assert(sizeof(UIACEffect::Effect) == 0x18, "UIACEffect::Effect layout");
+static_assert(offsetof(UIACEffect::Effect, m_Kind) == 0x10, "UIACEffect::Effect layout");
 
 // The timing tutor's mark over a unit (Acrobat_Icon; RTTI wld::btl::ui::UIAcrobat;
 // src/wld/btl/ui/ui_acrobat.cpp).
@@ -1381,6 +1461,9 @@ public:
     u8 pad_1fd[0x200 - 0x1fd];
     math::Vec3 m_MarkPosition = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x200
 };
+static_assert(sizeof(UIAcrobat) == 0x210, "UIAcrobat layout");
+static_assert(offsetof(UIAcrobat, m_Icon) == 0x1f0, "UIAcrobat layout");
+static_assert(offsetof(UIAcrobat, m_MarkPosition) == 0x200, "UIAcrobat layout");
 
 // UIAcrobat::m_State: loading, open.
 const s32 ACROBAT_UI_STATE_NONE = 0;
@@ -1415,6 +1498,9 @@ public:
     // 0: the first assignment text (with or without Tattle), else the second.
     s32 m_Page = 1;  // 0x1fc
 };
+static_assert(sizeof(UIKeyAssign) == 0x200, "UIKeyAssign layout");
+static_assert(offsetof(UIKeyAssign, m_Layout) == 0x1f0, "UIKeyAssign layout");
+static_assert(offsetof(UIKeyAssign, m_Page) == 0x1fc, "UIKeyAssign layout");
 
 // UIKeyAssign::m_State: off, shown, closing.
 const s32 KEY_ASSIGN_STATE_NONE = 0;
@@ -1465,6 +1551,9 @@ public:
     // 1 once setup() has run.
     s32 m_State = 0;  // 0x628
 };
+static_assert(sizeof(UIAudience) == 0x630, "UIAudience layout");
+static_assert(offsetof(UIAudience, m_Work) == 0x1f4, "UIAudience layout");
+static_assert(offsetof(UIAudience, m_State) == 0x628, "UIAudience layout");
 
 // The break slot (vtable 0x7100ee0b90).
 class UIBreakSlot : public UIBase {
@@ -1512,6 +1601,11 @@ public:
     // 0 until set up, 1 once set up, 2 while the reels spin (BattleBreakSlot_Main).
     s32 m_State;  // 0x574
 };
+static_assert(sizeof(UIBreakSlot) == 0x580, "UIBreakSlot layout");
+static_assert(offsetof(UIBreakSlot, m_Layout) == 0x1f0, "UIBreakSlot layout");
+static_assert(offsetof(UIBreakSlot, m_State) == 0x574, "UIBreakSlot layout");
+static_assert(sizeof(UIBreakSlot::Part) == 0x30, "UIBreakSlot::Part layout");
+static_assert(offsetof(UIBreakSlot::Part, m_Scale) == 0x20, "UIBreakSlot::Part layout");
 
 // The Glitz Pit's battle UI (getUI 0x71006a8ba8, vtable 0x7100f079d0; src/wld/btl/ui/ui_arena.cpp).
 class UIArena : public UIBase {
@@ -1556,6 +1650,9 @@ public:
     // Shown with the status window (btl::ui::StatusWindowOn, StatusWindowOff).
     bool m_Visible = true;
 };
+static_assert(sizeof(UIArena) == 0x220, "UIArena layout");
+static_assert(offsetof(UIArena, m_State) == 0x1f0, "UIArena layout");
+static_assert(offsetof(UIArena, m_RuleResult) == 0x210, "UIArena layout");
 
 // UIArena::m_WindowState: closed, showing the condition's message, standing with the condition's
 // state, closing.
@@ -1566,7 +1663,8 @@ const s32 ARENA_WINDOW_END = 3;
 
 // One enemy's HP gauge (UIEnemyHP::m_Gauges).
 struct UIEnemyHPGauge {
-    // FAKE: delegates with m_Text's address (docs/FAKES.md).
+    // FAKE: passes m_Text's address to a second constructor, so that main's order comes out: the address is formed
+    // before m_Position is stored.
     UIEnemyHPGauge() : UIEnemyHPGauge(m_Text) {}
     explicit UIEnemyHPGauge(char16_t* text) {
         for (s32 i = 0; i < 0x100; i++) {
@@ -1684,6 +1782,11 @@ public:
     // 1 once setup() has run.
     s32 m_State = 0;  // 0x49f4
 };
+static_assert(sizeof(UIDamage) == 0x4a00, "UIDamage layout");
+static_assert(offsetof(UIDamage, m_Numbers) == 0x1f0, "UIDamage layout");
+static_assert(offsetof(UIDamage, m_State) == 0x49f4, "UIDamage layout");
+static_assert(sizeof(UIDamage::Number) == 0x240, "UIDamage::Number layout");
+static_assert(offsetof(UIDamage::Number, m_Text) == 0x34, "UIDamage::Number layout");
 
 // The button the audience attack shows (vtable 0x7100ee5038; src/wld/btl/ui/ui_audience_attack.cpp).
 class UIAudienceAttack : public UIBase {
@@ -1710,6 +1813,8 @@ public:
     // 0: off, 1: started by AudienceAttackButtonStart, 3: ended.
     s32 m_State = 0;
 };
+static_assert(sizeof(UIAudienceAttack) == 0x200, "UIAudienceAttack layout");
+static_assert(offsetof(UIAudienceAttack, m_Button) == 0x1f0, "UIAudienceAttack layout");
 
 // The buttons of the ring.
 const s32 RING_COMMAND_BUTTON_MAX = 5;
@@ -1813,6 +1918,13 @@ public:
     math::Vec3 m_CenterShift = math::Vec3(0.0f, 0.0f, 0.0f);  // 0xeb0
     bool m_CenterShiftSet = false;     // 0xec0
 };
+static_assert(sizeof(UIRingCommand) == 0xed0, "UIRingCommand layout");
+static_assert(offsetof(UIRingCommand, m_Layout) == 0x1f0, "UIRingCommand layout");
+static_assert(offsetof(UIRingCommand, m_DangerSe) == 0xd70, "UIRingCommand layout");
+static_assert(offsetof(UIRingCommand, m_ButtonState) == 0xdc4, "UIRingCommand layout");
+static_assert(offsetof(UIRingCommand, m_CenterShiftSet) == 0xec0, "UIRingCommand layout");
+static_assert(sizeof(UIRingCommand::Button) == 0x240, "UIRingCommand::Button layout");
+static_assert(offsetof(UIRingCommand::Button, m_TextSet) == 0x234, "UIRingCommand::Button layout");
 
 // UIRingCommand::m_State: off, opening and open, closing, ended.
 // BattleWork::m_BattleFlags2: the HP balloons stay hidden (meaning not traced further).
@@ -1843,6 +1955,7 @@ const s32 RING_BUTTON_STATE_GROW = 11;   // grows back at its place
 // The break slot's state bits (OnBreakSlotFlag, BATTLE_BREAKSLOT_FLAG_*; 0x7100ee0970) and the
 // turn the slot breaks in (0x7100ee0980). Defined in a unit not decompiled yet and reached
 // directly.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) s32 g_BreakSlotFlags;
 extern __attribute__((visibility("hidden"))) s32 g_BreakSlotBreakTurn;
 // Whether the bingo of the break slot is in (IsBingoIn; 0x7100ee0b80).
@@ -1875,6 +1988,8 @@ public:
     // 0 until setup() has run, then 1.
     s32 m_State = 0;  // 0x1f0
 };
+static_assert(sizeof(UIScript) == 0x200, "UIScript layout");
+static_assert(offsetof(UIScript, m_State) == 0x1f0, "UIScript layout");
 
 // FAKE: src/wld/btl/ui/types.cpp refers to the GetStaticType() functions, so that the nodes are
 // reached through the GOT, as when another unit defines them.
@@ -2013,6 +2128,10 @@ public:
     s32 m_EntryStep;   // 0x1e40
     s32 m_EntryState;  // 0x1e44
 };
+static_assert(sizeof(Manager) == 0x1e48, "Manager layout");
+static_assert(offsetof(Manager, m_EntryState) == 0x1e44, "Manager layout");
+static_assert(sizeof(Manager::Work) == 0x358, "Manager::Work layout");
+static_assert(offsetof(Manager::Work, m_Data2) == 0x154, "Manager::Work layout");
 
 // Defined in src/script/btl/ui.cpp, where main has it.
 template <>
@@ -2091,8 +2210,8 @@ public:
     // Starts a free mark of `kind` showing `value` over `pos` (0x710086cc28; the GameCube
     // game's effUpdownEntry).
     void entryMark(s32 kind, s32 value, math::Vec3 pos);
-    // FAKE: LTO ArgumentPromotion passes `math::Vec3` as three scalars (s0, s1, s2) in main;
-    // keep a noinline scalar overload until UIUpDown::entryMark is matched and internalized.
+    // FAKE: LTO ArgumentPromotion passes `math::Vec3` as three scalars (s0, s1, s2) in main; the
+    // scalar overload does the same.
     void entryMark(s32 kind, s32 value, f32 x, f32 y, f32 z);
 
     const UIType* getType() override;
@@ -2116,6 +2235,10 @@ public:
     // 1 while the marks follow their units.
     s32 m_Mode = 0;  // 0x990
 };
+static_assert(offsetof(UIUpDown, m_Marks) == 0x1f0, "UIUpDown layout");
+static_assert(offsetof(UIUpDown, m_Mode) == 0x990, "UIUpDown layout");
+static_assert(sizeof(UIUpDown::Mark) == 0x30, "UIUpDown::Mark layout");
+static_assert(offsetof(UIUpDown::Mark, m_Value) == 0x1c, "UIUpDown::Mark layout");
 template <>
 UIUpDown* Manager::getUI<UIUpDown>();  // 0x710046d4c8 (src/wld/btl/damage.cpp)
 template <>

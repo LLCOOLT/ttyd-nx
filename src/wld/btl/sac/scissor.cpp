@@ -152,6 +152,8 @@ inline void AddTri(ACWork* ac, math::Vec2* points) {
 
 }  // namespace
 
+// Splits the closed loop `points` into triangles, for drawing it and finding the enemies inside.
+// Frees `points`.
 // 0x71004d3700
 void Tess(math::Vec2* points, s32 count) {
     ACWork* ac = g_BattleWork->m_AC;
@@ -206,6 +208,8 @@ inline void UpdateTrailAlpha() {
     }
 }
 
+// A frame of the star: it rises spinning out of Mario, leaves through the top of the screen, and
+// comes back down as the cursor that draws.
 // 0x71004d3b90
 s32 StarControlScissor() {
     ACWork* ac = g_BattleWork->m_AC;
@@ -251,8 +255,8 @@ s32 StarControlScissor() {
             ac->m_ScissorStarStone.m_Pos.set_z(IntplValue(ac->m_ScissorStarStone.m_Start.get_z(), ac->m_ScissorStarStone.m_End.get_z(), 0,
                                                           static_cast<s32>(ac->m_ScissorStarStone.m_Frame), 100, false));
             f32 scale = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(ac->m_ScissorStarStone.m_Frame), 100, false);
-            // FAKE: lane shuffle (docs/FAKES.md): main broadcasts the scale out of the z lane of
-            // (0, 0, scale) (zip2/uzp1/ext), not with a dup; Vec4(scale, scale, scale, 0.0f) gives the dup.
+            // FAKE: lane shuffle: main broadcasts the scale out of the z lane of (0, 0, scale)
+            // (zip2/uzp1/ext), not with a dup; Vec4(scale, scale, scale, 0.0f) gives the dup.
             float32x4_t zv = nn::util::neon::VectorSet(0.0f, 0.0f, scale);
             ac->m_ScissorStarStone.m_Scale._v = __builtin_shufflevector(zv, zv, 2, 2, 2, 3);
             time = static_cast<s32>(ac->m_ScissorStarStone.m_Frame);
@@ -358,6 +362,8 @@ s32 StarControlScissor() {
     return 0;
 }
 
+// A frame of the time left for drawing; the display closes when 60 frames are left. Returns 2 when
+// the time is up, 0 before.
 // 0x71004d44e0
 s32 ScissorTimerMain() {
     ACWork* ac = g_BattleWork->m_AC;
@@ -542,6 +548,7 @@ s32 ScissorControl(bool first) {
                 points[i].y = oy;
                 // The points before the crossing are dropped onto it.
                 // main copies each point as one 8-byte word, the loop unrolled four times.
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll_count(4)
                 for (s64 k = 0; k < i; k++) {
                     memcpy(&points[k], &points[i], sizeof(math::Vec2));
@@ -592,6 +599,8 @@ closed:
     return 2;
 }
 
+// Whether the line from (x1, y1) to (x2, y2) crosses the one from (x3, y3) to (x4, y4); the
+// crossing goes to `ox` and `oy`.
 // 0x71004d4f20
 bool ScissorIntersection(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4, f32 y4, f32* ox, f32* oy) {
     f32 maxx, minx;
@@ -746,6 +755,9 @@ static inline bool IsInScissorTris(f32 x, f32 y) {
     return i < ac->m_ScissorTriCount;
 }
 
+// Hits the enemies inside the closed loop: with 30, 60 or 90 percent of its body covered, an enemy
+// takes 1, 2 or 3. With `pre` set they only take a hit without damage, and the result is 0;
+// otherwise it is the rating to show (2 to 6, better for each loop) if every enemy was hit, or -1.
 // 0x71004d5390
 s32 ScissorDamage(bool pre) {
     ACWork* ac = g_BattleWork->m_AC;
@@ -883,6 +895,8 @@ s32 ScissorDamage(bool pre) {
     return result;
 }
 
+// Finds the square part of the stage around the closed loop, from `min` to `max`, whose picture is
+// cut out. Also plays the success sound for the loop's size and clears the drawn line.
 // 0x71004d5d70
 void ScissorOffscreen(math::Vec3& min, math::Vec3& max) {
     ACWork* ac = g_BattleWork->m_AC;
@@ -1027,6 +1041,7 @@ void ScissorInit() {
     ac->m_ScissorQuad = quad;
 }
 
+// Frees the star, the drawn line and the loop's triangles at the end of the move.
 // 0x71004d6700
 void ScissorEnd() {
     ACWork* ac = g_BattleWork->m_AC;
@@ -1041,6 +1056,8 @@ void ScissorEnd() {
     ac->m_ScissorQuad->destroy();
 }
 
+// Whether the line from `a` to `b` cuts the loop of `count` points in two: it must cross no side of
+// the loop, and its middle must be inside.
 // 0x71004d67d0
 bool ScissorCross(math::Vec2* a, math::Vec2* b, math::Vec2* points, s32 count) {
     f32 xs[SAC_SCISSOR_POINT_MAX];
@@ -1048,7 +1065,7 @@ bool ScissorCross(math::Vec2* a, math::Vec2* b, math::Vec2* points, s32 count) {
     // A chord that crosses an edge is no diagonal.
     s32 k = 0;
     do {
-        // FAKE: a block of its own (docs/FAKES.md): main keeps `k` and `k + 1` in two registers here.
+        // FAKE: a block of its own: main keeps `k` and `k + 1` in two registers here.
         FAKE_NEW_BLOCK();
         const math::Vec2& p = points[k];
         const math::Vec2& q = points[k + 1 != count ? k + 1 : 0];
@@ -1077,6 +1094,7 @@ bool ScissorCross(math::Vec2* a, math::Vec2* b, math::Vec2* points, s32 count) {
             found = Intersection3(a->x, a->y, b->x, b->y, prev->x, prev->y, next->x, next->y, &tx, &ty);
         }
         if (found) {
+            // BUG: this looks through `count` entries, but only `n` are set.
             s32 k = 0;
             do {
                 if (xs[k] == ox && ys[k] == oy) {

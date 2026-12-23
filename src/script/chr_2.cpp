@@ -6,6 +6,7 @@
 #include "math/vector.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
+#include "wld/chr/hit_part.h"
 
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
@@ -85,13 +86,13 @@ static void SetAccessRangePlus(ChrHandle handle, f32 plus) {
 
 // 0x710058a8f0
 static void EnableAccessRange(ChrHandle handle) {
-    handle.unchecked()->m_HitShape->findPart("access")->enabled = true;
+    wld::chr::FindPart(handle.unchecked()->m_HitShape, "access")->enabled = true;
     as::Context::current()->done();
 }
 
 // 0x710058a9e0
 static void DisableAccessRange(ChrHandle handle) {
-    handle.unchecked()->m_HitShape->findPart("access")->enabled = false;
+    wld::chr::FindPart(handle.unchecked()->m_HitShape, "access")->enabled = false;
     as::Context::current()->done();
 }
 

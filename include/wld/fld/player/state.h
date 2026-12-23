@@ -101,6 +101,8 @@ public:
 
     snd::Handle m_Se;  // 0x50: the sound enter starts
 };
+static_assert(sizeof(Ototo) == 0x60, "Ototo layout");
+static_assert(offsetof(Ototo, m_Se) == 0x50, "Ototo layout");
 
 // The paper-plane state (another unit; its methods start at 0x71008dc58c). Only the member
 // Player::toPlaneMode sets is mapped.
@@ -174,10 +176,10 @@ public:
     // The tuning (0x7102546270, built by a guarded initialiser in each file that includes
     // wld/fld/player/plane_mode_statics.h).
     static Params s_Params;
-    // Two lists enter empties (0x7102546230, 0x7102546250; guarded initialisers in the files that
-    // include wld/fld/player/plane_mode_statics.h). Element type is math::Vec3 in PlaneMode::update
-    // (16-byte stride); kept as std::vector<void*> here (FAKE: see docs/FAKES.md) because
-    // 0x71003daa5c and 0x71008e89c8 are promoted O in data/functions.csv as vector<void*>::~vector.
+    // Two lists enter empties (0x7102546230, 0x7102546250; guarded initialisers in the files that include
+    // wld/fld/player/plane_mode_statics.h). Element type is math::Vec3 in PlaneMode::update (16-byte stride); kept as
+    // std::vector<void*> here, because main has vector<void*>::~vector for them (0x71003daa5c, 0x71008e89c8).
+    // FAKE: the element type.
     static std::vector<void*> s_Touched;
     static std::vector<void*> s_TouchedPrev;
 
@@ -223,6 +225,17 @@ public:
     bool m_KeepPos = false;     // 0x9c: update leaves the player's position and postCollision ends nothing while set; exit clears it
     u8 pad_9d[0xa0 - 0x9d];
 };
+static_assert(offsetof(PlaneMode, m_Step) == 0x50, "PlaneMode layout");
+static_assert(offsetof(PlaneMode, m_SeStep) == 0x88, "PlaneMode layout");
+static_assert(offsetof(PlaneMode, m_KeepPos) == 0x9c, "PlaneMode layout");
+static_assert(offsetof(PlaneMode::Params, m_CameraBlend) == 0x24, "PlaneMode::Params layout");
+static_assert(offsetof(PlaneMode::Params, m_StickDeadZone) == 0x38, "PlaneMode::Params layout");
+static_assert(offsetof(PlaneMode::Params, m_DiveRecoverMid) == 0x5c, "PlaneMode::Params layout");
+static_assert(offsetof(PlaneMode::Params, m_GlideDownScale) == 0x80, "PlaneMode::Params layout");
+static_assert(offsetof(PlaneMode::Params, m_FixedRotateRate) == 0xcc, "PlaneMode::Params layout");
+static_assert(offsetof(PlaneMode::Glide, unused1c) == 0x1c, "PlaneMode::Glide layout");
+static_assert(sizeof(PlaneMode::Roll) == 0x18, "PlaneMode::Roll layout");
+static_assert(offsetof(PlaneMode::Roll, maxScale) == 0x14, "PlaneMode::Roll layout");
 // The three statics' (inline) definitions are in wld/fld/player/plane_mode_statics.h.
 
 // PlaneMode::m_Step value the shortcut tests look for: the player may open them from the plane.
@@ -252,6 +265,9 @@ public:
     f32 m_Time = 0.0f;           // 0x80: advanced by the frame time in update
     u8 pad_84[0x88 - 0x84];
 };
+static_assert(sizeof(KoopaBreath) == 0x88, "KoopaBreath layout");
+static_assert(offsetof(KoopaBreath, m_Step) == 0x50, "KoopaBreath layout");
+static_assert(offsetof(KoopaBreath, m_Time) == 0x80, "KoopaBreath layout");
 
 // The spring jump (methods from 0x71008f0b88).
 class JabaraJump : public State {
@@ -269,6 +285,9 @@ public:
     u8 pad_59[0x60 - 0x59];
     snd::Handle m_Se;            // 0x60: the sound enter starts
 };
+static_assert(sizeof(JabaraJump) == 0x70, "JabaraJump layout");
+static_assert(offsetof(JabaraJump, m_Duration) == 0x50, "JabaraJump layout");
+static_assert(offsetof(JabaraJump, m_Se) == 0x60, "JabaraJump layout");
 
 // The start of the ship mode (methods from 0x71008f67e0).
 class BeginShipMode : public State {
@@ -288,6 +307,8 @@ public:
     f32 m_CameraEndRate = 0.03f;  // 0x70
     u8 pad_74[0x80 - 0x74];
 };
+static_assert(offsetof(BeginShipMode, m_Pos) == 0x50, "BeginShipMode layout");
+static_assert(offsetof(BeginShipMode, m_CameraEndRate) == 0x70, "BeginShipMode layout");
 
 // The start of the slit mode (methods from 0x71008f72b0).
 class BeginSlitMode : public State {
@@ -301,6 +322,7 @@ public:
 
     bool m_Finished = false;  // 0x4d (the base's tail padding): set as update changes to the next state; exit tests it
 };
+static_assert(offsetof(BeginSlitMode, m_Finished) == 0x4d, "BeginSlitMode layout");
 
 // The end of the slit mode (methods from 0x71008f7d60).
 class EndSlitMode : public State {
@@ -330,6 +352,8 @@ public:
     f32 m_CameraEndRate = 0.03f;  // 0x58
     u8 pad_5c[0x60 - 0x5c];
 };
+static_assert(offsetof(BeginRollMode, m_AnimeChanged) == 0x4d, "BeginRollMode layout");
+static_assert(offsetof(BeginRollMode, m_CameraEndRate) == 0x58, "BeginRollMode layout");
 
 // The end of the roll mode (methods from 0x71008f9b0c).
 class EndRollMode : public State {
@@ -358,6 +382,8 @@ public:
     u8 pad_6c[0x70 - 0x6c];
     snd::Handle m_Se;            // 0x70: the sound enter starts
 };
+static_assert(offsetof(HammerKaiten, m_Spin) == 0x50, "HammerKaiten layout");
+static_assert(offsetof(HammerKaiten, m_Se) == 0x70, "HammerKaiten layout");
 
 // Sinking into water (methods from 0x71008fa39c).
 class WaterDown : public State {
@@ -371,6 +397,8 @@ public:
     f32 m_Time;                  // 0x50: cleared by enter, advanced by update
     u8 pad_54[0x58 - 0x54];
 };
+static_assert(sizeof(WaterDown) == 0x58, "WaterDown layout");
+static_assert(offsetof(WaterDown, m_Time) == 0x50, "WaterDown layout");
 
 // Rising out of water (methods from 0x71008fabc8).
 class WaterUp : public State {
@@ -384,6 +412,8 @@ public:
     f32 m_Time = 0.0f;           // 0x50: cleared by enter, advanced by update
     u8 pad_54[0x58 - 0x54];
 };
+static_assert(sizeof(WaterUp) == 0x58, "WaterUp layout");
+static_assert(offsetof(WaterUp, m_Time) == 0x50, "WaterUp layout");
 
 // The falling half of a jump (methods from 0x7100515fc0).
 class AirDown : public State {
@@ -398,6 +428,9 @@ public:
     bool m_Once = false;     // 0x54: cleared by enter, set the first time update finds a hit
     u8 pad_55[0x58 - 0x55];
 };
+static_assert(sizeof(AirDown) == 0x58, "AirDown layout");
+static_assert(offsetof(AirDown, m_Time) == 0x50, "AirDown layout");
+static_assert(offsetof(AirDown, m_Once) == 0x54, "AirDown layout");
 
 // The end of the ship mode (another unit; its methods start at 0x71008f6db0). Only the members
 // the state manager sets are mapped.
@@ -421,6 +454,8 @@ public:
     s32 m_Step;            // 0x64: 1 after enter, advanced by update
     u8 pad_68[0x70 - 0x68];
 };
+static_assert(offsetof(EndShipMode, m_LandPos) == 0x50, "EndShipMode layout");
+static_assert(offsetof(EndShipMode, m_Step) == 0x64, "EndShipMode layout");
 
 class Stay : public State {
 public:
@@ -435,6 +470,9 @@ public:
     f32 m_DangerTime = 0.0f;      // 0x54: advanced by 2 a frame; -1 while off
     snd::Handle m_DangerVoice;    // 0x58: the "V_MAR_Danger" voice enter starts
 };
+static_assert(sizeof(Stay) == 0x68, "Stay layout");
+static_assert(offsetof(Stay, m_EventStarted) == 0x4d, "Stay layout");
+static_assert(offsetof(Stay, m_DangerVoice) == 0x58, "Stay layout");
 
 // The rising half of a jump (another unit; its methods start at 0x7100516e48). Only the member
 // the jump state clears is mapped.
@@ -450,6 +488,7 @@ public:
     f32 m_JabaraTime = -1.0f;  // 0x50: 0 when a jabara jump starts, -1 once the state ends
     u8 pad_54[0x58 - 0x54];
 };
+static_assert(offsetof(AirUp, m_JabaraTime) == 0x50, "AirUp layout");
 
 class Run : public State {
 public:
@@ -462,6 +501,9 @@ public:
     f32 m_Dir = 0.0f;        // 0x50: the player's direction, taken by enter and update
     f32 m_TurnTime = 0.0f;   // 0x54: cleared by enter, counted down by the frame time in update
 };
+static_assert(sizeof(Run) == 0x58, "Run layout");
+static_assert(offsetof(Run, m_Dir) == 0x50, "Run layout");
+static_assert(offsetof(Run, m_TurnTime) == 0x54, "Run layout");
 
 class Stop : public State {
 public:
@@ -474,6 +516,9 @@ public:
     bool m_EndHammer = false;  // 0x4d: put the hammer away once the stop-and-wait no longer keeps it
     std::string m_Anime = "";  // 0x50
 };
+static_assert(sizeof(Stop) == 0x68, "Stop layout");
+static_assert(offsetof(Stop, m_EndHammer) == 0x4d, "Stop layout");
+static_assert(offsetof(Stop, m_Anime) == 0x50, "Stop layout");
 
 class Walk : public State {
 public:
@@ -500,6 +545,9 @@ public:
     std::string m_EndStyle;      // 0x88: the style update gives the player at the end
     std::function<void()> m_OnEnd;  // 0xa0: called by update at the end
 };
+static_assert(sizeof(StyleChange) == 0xd0, "StyleChange layout");
+static_assert(offsetof(StyleChange, m_Anime) == 0x58, "StyleChange layout");
+static_assert(offsetof(StyleChange, m_OnEnd) == 0xa0, "StyleChange layout");
 
 // The hip attack (methods from 0x71008e1270).
 class HipAttack : public State {
@@ -525,6 +573,10 @@ public:
     u8 pad_7a[0x7c - 0x7a];
     f32 m_SavedY = 0.0f;         // 0x7c
 };
+static_assert(sizeof(HipAttack) == 0x80, "HipAttack layout");
+static_assert(offsetof(HipAttack, m_Time) == 0x50, "HipAttack layout");
+static_assert(offsetof(HipAttack, m_SpeedAdd) == 0x6c, "HipAttack layout");
+static_assert(offsetof(HipAttack, m_SavedY) == 0x7c, "HipAttack layout");
 
 // The partner's ability (methods from 0x71008e2204).
 class PartyAbility : public State {
@@ -542,6 +594,8 @@ public:
     f32 m_Time = 0.0f;           // 0x80: advanced by the frame time in update
     u8 pad_84[0x90 - 0x84];
 };
+static_assert(offsetof(PartyAbility, m_Anime) == 0x50, "PartyAbility layout");
+static_assert(offsetof(PartyAbility, m_Time) == 0x80, "PartyAbility layout");
 
 // Flying on Yoshi (methods from 0x71008e360c).
 class YoshiFlying : public State {
@@ -559,6 +613,9 @@ public:
     snd::Handle m_Se;            // 0x60: the sound enter starts, stopped by exit
     eft::Handle m_Effect;        // 0x70: the effect enter starts, faded by exit
 };
+static_assert(sizeof(YoshiFlying) == 0x88, "YoshiFlying layout");
+static_assert(offsetof(YoshiFlying, m_SwingAngle) == 0x50, "YoshiFlying layout");
+static_assert(offsetof(YoshiFlying, m_Effect) == 0x70, "YoshiFlying layout");
 
 // The fall after the spring jump hit something (methods from 0x71008f15c8).
 class JabaraHitFall : public State {
@@ -577,6 +634,9 @@ public:
     f32 m_WaitTime = 0.0f;       // 0x60: advanced by the frame time in step 4
     u8 pad_64[0x68 - 0x64];
 };
+static_assert(sizeof(JabaraHitFall) == 0x68, "JabaraHitFall layout");
+static_assert(offsetof(JabaraHitFall, m_Time) == 0x50, "JabaraHitFall layout");
+static_assert(offsetof(JabaraHitFall, m_WaitTime) == 0x60, "JabaraHitFall layout");
 
 // The spring jump's grab (methods from 0x71008f2150).
 class JabaraGrab : public State {
@@ -592,6 +652,9 @@ public:
     f32 m_Side = 0.0f;           // 0x68: 1 after enter; update tests its sign
     u8 pad_6c[0x70 - 0x6c];
 };
+static_assert(sizeof(JabaraGrab) == 0x70, "JabaraGrab layout");
+static_assert(offsetof(JabaraGrab, m_BarShape) == 0x50, "JabaraGrab layout");
+static_assert(offsetof(JabaraGrab, m_Side) == 0x68, "JabaraGrab layout");
 
 // The swing of the spin hammer (methods from 0x71009076d8).
 class HammerKaitenSwing : public State {
@@ -622,6 +685,10 @@ public:
     std::vector<void*> m_Hits;   // 0xb0: cleared by enter; what it holds is not mapped
     u8 pad_c8[0xd0 - 0xc8];
 };
+static_assert(sizeof(HammerKaitenSwing) == 0xd0, "HammerKaitenSwing layout");
+static_assert(offsetof(HammerKaitenSwing, m_Step) == 0x50, "HammerKaitenSwing layout");
+static_assert(offsetof(HammerKaitenSwing, m_Height) == 0x80, "HammerKaitenSwing layout");
+static_assert(offsetof(HammerKaitenSwing, m_Hits) == 0xb0, "HammerKaitenSwing layout");
 
 }  // namespace state
 }  // namespace player

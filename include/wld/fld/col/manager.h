@@ -59,6 +59,9 @@ struct BoundingShape {
     u32 m_Mask;   // 0x94
     u8 pad_98[0xd0 - 0x98];
 };
+static_assert(sizeof(BoundingShape) == 0xd0, "BoundingShape layout");
+static_assert(offsetof(BoundingShape, m_Box) == 0x30, "BoundingShape layout");
+static_assert(offsetof(BoundingShape, m_Mask) == 0x94, "BoundingShape layout");
 
 // The group and collision mask of the shapes the field adds.
 const u32 SHAPE_GROUP_MAP = 0x200;
@@ -116,12 +119,17 @@ public:
     bool m_Initialized;  // 0x8
     std::vector<Entry> m_Entries;  // 0x10
 };
+static_assert(sizeof(Manager) == 0x28, "Manager layout");
+static_assert(offsetof(Manager, m_Entries) == 0x10, "Manager layout");
+static_assert(sizeof(Manager::Entry) == 0x50, "Manager::Entry layout");
+static_assert(offsetof(Manager::Entry, m_Shape) == 0x48, "Manager::Entry layout");
 
 // The field manager's findHitShape (src/wld/fld/col/manager.cpp). Callers in other files go
 // through it: inlined, its call never sets `this` and keeps no destructor of the keyword.
 std::string_view FindHitShape(const std::string& keyword, const math::Vec3& pos, f32 expand);
 
 // The field's bounding shapes, while a field exists (0x71025468b0).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 
 }  // namespace col

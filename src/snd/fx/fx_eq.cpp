@@ -22,6 +22,8 @@ FxEQ::FxEQ() : m_IsBypassed(false) { m_Filters.reset(new (snd::Alloc(sizeof(BiQu
 
 FxEQ::~FxEQ() { m_Filters.reset(nullptr); }
 
+// Runs the front pair of one block of sound through the equaliser's bands. A band is left out while it is mixed in
+// at 0.
 void FxEQ::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     if (m_IsBypassed) {
         return;

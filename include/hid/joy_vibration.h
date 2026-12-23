@@ -68,6 +68,7 @@ public:
     // levels keep the gains) and applies it to both motors (0x71002770dc).
     void setStrength(s32 level);
     // setStrength(index - 2) of the vibration `vibration` refers to.
+    // FAKE: always_inline, so that it is inlined at every use, as in main.
     static __attribute__((always_inline)) void setStrengthIndex(JoyVibration* const& vibration, s32 index);
 
     nn::hid::NpadIdType m_NpadId;                  // 0x000: -1 until setNpad
@@ -85,5 +86,13 @@ public:
     static bool s_Stop;
     static nn::os::Mutex s_Mutex;
 };
+static_assert(sizeof(JoyVibration) == 0x238, "JoyVibration layout");
+static_assert(offsetof(JoyVibration, m_Modulation) == 0x228, "JoyVibration layout");
+static_assert(sizeof(JoyVibration::Player) == 0x110, "JoyVibration::Player layout");
+static_assert(offsetof(JoyVibration::Player, m_Connection) == 0xd8, "JoyVibration::Player layout");
+static_assert(sizeof(JoyVibration::Writer) == 0x80, "JoyVibration::Writer layout");
+static_assert(offsetof(JoyVibration::Writer, m_Connection) == 0x48, "JoyVibration::Writer layout");
+static_assert(sizeof(JoyVibration::Motor) == 0x108, "JoyVibration::Motor layout");
+static_assert(offsetof(JoyVibration::Motor, m_Writers) == 0xf0, "JoyVibration::Motor layout");
 
 }  // namespace hid

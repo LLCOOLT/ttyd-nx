@@ -25,6 +25,7 @@ struct Is {
 }  // namespace
 
 // Copies `name` (or "<noname>") into `dest`, cut to its size.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void CopyName(char* dest, size_t size, const char* name) {
     nn::util::Strlcpy(dest, name ? name : "<noname>", static_cast<int>(size));
 }

@@ -149,13 +149,13 @@ s32 SignalTimingMain() {
                     if (ac->m_Params[4] != 1 || !(trig & 0xf00)) {
                         anyPressed = true;
                         u32 key = ac->m_SignalCurrentKey;
-                        // FAKE: keeps `trig` the left operand of the `tst` (docs/FAKES.md).
+                        // FAKE: keeps `trig` the left operand of the `tst`.
                         FAKE_VALUE(trig);
                         match = (trig & key) != 0;
                     }
                 } else {
                     u32 key = ac->m_SignalCurrentKey;
-                    // FAKE: keeps `trig` the left operand of the `tst` (docs/FAKES.md).
+                    // FAKE: keeps `trig` the left operand of the `tst`.
                     FAKE_VALUE(trig);
                     anyPressed = (trig & key) != 0;
                     match = anyPressed;

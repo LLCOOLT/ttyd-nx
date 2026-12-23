@@ -186,6 +186,7 @@ FF* Create() {
     return s_Instance;
 }
 
+// Deletes the library's fanfare object.
 void Destroy() {
     delete s_Instance;
     s_Instance = nullptr;
@@ -195,14 +196,17 @@ void Play(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     s_Instance->Play(flag_name, fade, dly, vol);
 }
 
+// Plays the fanfare `flag_name` and mutes the music and the environment music meanwhile.
 void PlayMuteBGM(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     s_Instance->PlayMuteBGM(flag_name, fade, dly, vol);
 }
 
+// Plays the fanfare `flag_name` and turns the music down to `rate` meanwhile.
 void PlaySilentBGM(const char* flag_name, f32 rate, f32 fade, f32 dly, f32 vol) {
     s_Instance->PlaySilentBGM(flag_name, rate, fade, dly, vol);
 }
 
+// Plays the fanfare `flag_name` and leaves the music alone.
 void PlayNoCtrlBGM(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     s_Instance->PlayNoCtrlBGM(flag_name, fade, dly, vol);
 }
@@ -211,6 +215,7 @@ void Stop(f32 fade) {
     s_Instance->Stop(fade);
 }
 
+// Whether a fanfare plays.
 bool IsActive() {
     Voice* voice = s_Instance->m_Voice.Get<Voice>();
     if (voice == nullptr) {
@@ -226,6 +231,7 @@ void SetVolume(f32 vol, f32 fade) {
     }
 }
 
+// Moves the fanfare between left and right.
 void SetPan(f32 pan, f32 fade) {
     Voice* voice = s_Instance->m_Voice.Get<Voice>();
     if (voice != nullptr && voice->IsActive()) {
@@ -233,6 +239,7 @@ void SetPan(f32 pan, f32 fade) {
     }
 }
 
+// Moves the fanfare between front and rear.
 void SetSurroundPan(f32 pan, f32 fade) {
     Voice* voice = s_Instance->m_Voice.Get<Voice>();
     if (voice != nullptr && voice->IsActive()) {
@@ -240,6 +247,7 @@ void SetSurroundPan(f32 pan, f32 fade) {
     }
 }
 
+// Sets the fanfare's low-pass filter.
 void SetLPF(f32 lpf, f32 fade) {
     Voice* voice = s_Instance->m_Voice.Get<Voice>();
     if (voice != nullptr && voice->IsActive()) {

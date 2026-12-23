@@ -1,4 +1,4 @@
-// The display of Power Lift (unit wld/btl/ui/ui_bakugame, 0x71008286dc).
+// The display of Clock Out (unit wld/btl/ui/ui_bakugame, 0x71008286dc).
 
 #include "wld/btl/ui/ui_bakugame.h"
 
@@ -13,6 +13,7 @@
 #include "wld/btl/ui/btl_pad.h"
 
 // Instantiated in src/wld/fld/mobj/mobj.cpp, as in main.
+// Kept (possibly original): instantiated in another file, as in main.
 extern template class gfx::Handle<wld::base::Model>;
 
 namespace wld {
@@ -21,6 +22,7 @@ namespace ui {
 
 UIBakugame::~UIBakugame() {}
 
+// Loads the gauge, the bomb, and the buttons of both sides and the audience.
 void UIBakugame::entry() {
     if (isEntried()) {
         return;
@@ -56,14 +58,17 @@ void UIBakugame::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 void UIBakugame::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
+// Does nothing: start() opens the display.
 void UIBakugame::show() {}
 
+// Hides the display and stops its sound.
 void UIBakugame::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();
@@ -106,7 +111,7 @@ namespace {
 // One grow step of the bomb: inside the ten frames from `at`, the bomb grows from one size to
 // the next once (with its sound at the bomb) and then loops the new size. Main has the four steps
 // written out one after the other, each with its own stack slot for the Fade.
-// FAKE: a macro instead of an inline helper (docs/FAKES.md).
+// FAKE: a macro instead of an inline helper.
 #define GROW_BOMB(ui, ac, at, stage, grow, loop, sound)                                                             \
     do {                                                                                                          \
         s32 startFrame = (at);                                                                                    \
@@ -304,6 +309,7 @@ void UIBakugame::drawAC() {
     }
 }
 
+// Draws the display as the game stands.
 void UIBakugame::draw() {
     drawAC();
     UIBase::draw();

@@ -14,6 +14,7 @@
 
 namespace pouch {
 // The numbers of the story events by name (src/pouch/script.cpp).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<s32> s_GswEventTable;
 }  // namespace pouch
 

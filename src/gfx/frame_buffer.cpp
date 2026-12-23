@@ -134,8 +134,8 @@ void FrameBuffer::setViewport(CommandBuffer& buffer) {
 nn::gfx::DescriptorSlot FrameBuffer::getColorSlot(s32 index) const {
     // ColorBuffer::getSlot() spelled out.
     const ColorBuffer* color = m_Colors[index].get();
-    // FAKE: __builtin_expect_with_probability (docs/FAKES.md): the two weights order the copies'
-    // blocks in SsaoObj::drawEx and GlowFilter::draw as main has them.
+    // FAKE: __builtin_expect_with_probability: the two weights order the copies' blocks in
+    // SsaoObj::drawEx and GlowFilter::draw as main has them.
     if (__builtin_expect_with_probability(color->m_ViewSlots.empty(), 0, 0.6) ||
         __builtin_expect_with_probability(color->m_ViewCount < 1, 0, 0.665)) {
         return nn::gfx::DescriptorSlot();

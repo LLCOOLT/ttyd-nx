@@ -177,8 +177,8 @@ HammerSweepFrame HammerSweep::getFrame(f32 frame) const {
 
 namespace hid {
 
-// FAKE (docs/FAKES.md): a second unit that builds a DebugPad has its own (available_externally)
-// copy of DebugPad's vtable, so Manager::Manager reaches the vtable through the GOT as in main.
+// FAKE: a second unit that builds a DebugPad has its own (available_externally) copy of DebugPad's
+// vtable, so Manager::Manager reaches the vtable through the GOT as in main.
 __attribute__((used)) static void BuildDebugPad(void* storage) {
     new (storage) DebugPad();
 }

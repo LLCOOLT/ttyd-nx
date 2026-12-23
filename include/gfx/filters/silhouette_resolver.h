@@ -5,6 +5,7 @@
 // SetSilhouetteResolverVisibility native shows and hides it). Its code opens the unit of the HUD's
 // status bar. Member names are invented (NAME_PROVENANCE.md).
 
+#include <stddef.h>
 #include <memory>
 
 #include "gfx/screen_space_obj.h"
@@ -46,6 +47,9 @@ public:
     s32 m_Color[3];                  // 0x754: sRGB, 0-255 (45, 30, 20)
     f32 m_Alpha;                     // 0x760: 0.75
 };
+static_assert(sizeof(SilhouetteResolver) == 0x770, "SilhouetteResolver layout");
+static_assert(offsetof(SilhouetteResolver, m_Target) == 0x618, "SilhouetteResolver layout");
+static_assert(offsetof(SilhouetteResolver, m_Alpha) == 0x760, "SilhouetteResolver layout");
 
 }  // namespace filters
 }  // namespace gfx

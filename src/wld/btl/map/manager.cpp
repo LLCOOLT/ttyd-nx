@@ -10,6 +10,7 @@ namespace wld {
 namespace btl {
 namespace map {
 
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) Manager* g_Manager = nullptr;
 
 namespace {
@@ -113,8 +114,8 @@ void Manager::entryStageMobjs(const BgSetAttackData* data) {
     Mobjs()->entry("curtain_b", CURTAIN_B_MODELS[set]);
     Mobjs()->entry("rope", ROPE_MODELS[set]);
     {
-        // FAKE (docs/FAKES.md): the floor's handle is a named local in its own scope, so its
-        // stack slot has a lifetime and the level-up objects' handles reuse it.
+        // FAKE: the floor's handle is a named local in its own scope, so its stack slot has a
+        // lifetime and the level-up objects' handles reuse it.
         mobj::MobjHandle floor = Mobjs()->entry("floor", FLOOR_MODELS[set]);
     }
     if (LIGHTING_MODELS[set][0] != '\0') {

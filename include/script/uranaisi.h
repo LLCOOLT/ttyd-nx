@@ -18,6 +18,7 @@ struct Entry {
     s16 m_EventNo;  // the number of the story event it is told from
     s16 m_No;       // the number in its message labels (<prefix>_%04d)
 };
+static_assert(sizeof(Entry) == 0x6, "Entry layout");
 
 // The fortunes of the current visit (0x71026110d0; filled by DataAlloc).
 struct Data {

@@ -66,6 +66,8 @@ public:
 
     s32 m_RefCount;  // 0x20
 };
+static_assert(sizeof(HandleList) == 0x28, "HandleList layout");
+static_assert(offsetof(HandleList, m_RefCount) == 0x20, "HandleList layout");
 
 }  // namespace chr
 }  // namespace wld

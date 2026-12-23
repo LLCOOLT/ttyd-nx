@@ -118,6 +118,11 @@ struct alignas(16) LightInfo {
     char m_Name[0x40];                   // 0xdc: "light<n>" for a group's lights
     u8 pad_11c[0x120 - 0x11c];
 };
+static_assert(sizeof(LightInfo) == 0x120, "LightInfo layout");
+static_assert(offsetof(LightInfo, m_Visible) == 0x50, "LightInfo layout");
+static_assert(offsetof(LightInfo, m_RadiusScale) == 0x70, "LightInfo layout");
+static_assert(offsetof(LightInfo, m_ModelControlled) == 0xcf, "LightInfo layout");
+static_assert(offsetof(LightInfo, m_Name) == 0xdc, "LightInfo layout");
 typedef LightInfo LightData;
 
 // A file of light settings (DefaultObj::createLights reads the header at 0x430, its count at +4,
@@ -165,6 +170,8 @@ public:
     std::weak_ptr<LightData> m_Data;  // 0x08
     LightData* m_Light;               // 0x18: what m_Data refers to
 };
+static_assert(sizeof(LightBase) == 0x20, "LightBase layout");
+static_assert(offsetof(LightBase, m_Light) == 0x18, "LightBase layout");
 
 // The script type gfx::PointLight (0x20 bytes).
 class PointLight : public LightBase {
@@ -172,9 +179,9 @@ public:
     // Out of line with the destructor, so that the vtable stays local to its file.
     PointLight();
     PointLight(const PointLight& other);
-    // FAKE (docs/FAKES.md): the copy inline in the caller's file, for eft::EmitterLight's copies
-    // (main inlines it there before LightBase's copy; the plain copy stays out of line for
-    // ModelLight and DefaultObj).
+    // FAKE: the copy inline in the caller's file, for eft::EmitterLight's copies (main inlines it
+    // there before LightBase's copy; the plain copy stays out of line for ModelLight and
+    // DefaultObj).
     struct InlineCopy {};
     PointLight(const PointLight& other, InlineCopy) : LightBase(other) {}
     PointLight& operator=(const PointLight& other) = default;
@@ -186,6 +193,7 @@ public:
         }
     }
 };
+static_assert(sizeof(PointLight) == 0x20, "PointLight layout");
 
 // The script type gfx::SpotLight (0x20 bytes).
 class SpotLight : public LightBase {
@@ -193,7 +201,7 @@ public:
     // Out of line with the destructor, so that the vtable stays local to its file.
     SpotLight();
     SpotLight(const SpotLight& other);
-    // FAKE (docs/FAKES.md): as PointLight's.
+    // FAKE: the copy inline in the caller's file, as PointLight's.
     struct InlineCopy {};
     SpotLight(const SpotLight& other, InlineCopy) : LightBase(other) {}
     SpotLight& operator=(const SpotLight& other) = default;
@@ -215,6 +223,7 @@ public:
         }
     }
 };
+static_assert(sizeof(SpotLight) == 0x20, "SpotLight layout");
 
 // The global (directional) light of a scene, held by the renderer.
 class DirectionalLight : public LightBase {
@@ -286,5 +295,7 @@ public:
     s32 pad_58;          // 0x58: 0 after construction (unmapped)
     u8 pad_5c[0x60 - 0x5c];  // std::make_shared<LightGroup> allocates 0x78 bytes
 };
+static_assert(sizeof(LightGroup) == 0x60, "LightGroup layout");
+static_assert(offsetof(LightGroup, m_IsEnabled) == 0x54, "LightGroup layout");
 
 }  // namespace gfx

@@ -76,6 +76,7 @@ bool UseItem::prepare() {
     return false;
 }
 
+// Whether the partner has joined Mario and is not away at the moment.
 static bool InParty(const pouch::PouchParty& member) { return member.joined && !member.away; }
 
 // 0x71009b3838
@@ -176,7 +177,7 @@ std::string SlotLocator(s32 slot);
 
 
 // wld::fld::data::GetItemData, which main inlines here.
-// FAKE: always_inline (docs/FAKES.md); plain inline keeps it out of line.
+// FAKE: always_inline; plain inline keeps it out of line.
 __attribute__((always_inline)) static inline const wld::fld::item::ItemData* UseItemData(s32 index) {
     const wld::fld::item::ItemData* table = static_cast<const wld::fld::item::ItemData*>(
         g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
@@ -271,6 +272,8 @@ static inline void MoveSlot(UseItem* self, s32 prev, s32 next) {
     }
 }
 
+// Handles the buttons while the player picks who gets the item: B cancels, A uses it on the chosen one, up and down
+// move the cursor.
 void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
     auto& cursor = *reinterpret_cast<s32*>(&self->pad_49c);
     auto& timer = *reinterpret_cast<s32*>(&self->pad_4a0);
@@ -285,7 +288,7 @@ void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
         self->m_Busy = 0;
         self->m_Result = 2;
     } else {
-        // FAKE: main has the address of g_PouchData in a register from here on (docs/FAKES.md).
+        // FAKE: main has the address of g_PouchData in a register from here on.
         FAKE_USE_VOLATILE(&pouch::g_PouchData);
         if (trigger & 0x1) {
             snd::se::Play("", self->m_FromMenu ? "SE_SYS_Menu_Item_Decide_Use" : "SE_SYS_Decide_Middle",
@@ -403,6 +406,7 @@ void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
                 cursor = next;
                 if (prev <= 0) {
                     next = self->m_PartyCount;
+                    // FAKE: an empty asm hides `trigger` from the optimiser.
                     FAKE_VALUE(trigger);
                     u32 trigUp = trigger & upMask;
                     FAKE_VALUE(trigUp);
@@ -417,6 +421,7 @@ void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
                 MoveSlot(self, prev, next);
             } else {
                 u32 repDown = repeat & 0x110000;
+                // FAKE: an empty asm hides `repDown` from the optimiser.
                 FAKE_VALUE(repDown);
                 if (repDown != 0) {
                     u32 trigDown = trigger & 0x110000;
@@ -455,6 +460,7 @@ void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
     self->m_Cursor.show();
 }
 
+// Waits until the changed HP and FP numbers have played their animations, then lets the window go on.
 void UseItemUpdateWaitChange(UseItem* self) {
     bool ended = true;
     for (s32 i = 0; i < 7; i++) {
@@ -472,6 +478,7 @@ void UseItemUpdateWaitChange(UseItem* self) {
     }
 }
 
+// Lists who can get the item, the following partner first, and makes the numbers of the chosen one blink.
 void UseItemUpdateBlink(UseItem* self, const UseItemParty* parties) {
     auto& cursor = *reinterpret_cast<s32*>(&self->pad_49c);
     auto& timer = *reinterpret_cast<s32*>(&self->pad_4a0);
@@ -593,7 +600,7 @@ void UseItem::playSlotAnim(s32 slot, const char* anim, s32 channel, bool force) 
 // 0x71009b5870
 // Not static: main returns the string through x8 with the slot in w0 (a static one becomes fastcc,
 // sret pointer in x0).
-// FAKE: noinline (docs/FAKES.md).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) std::string SlotLocator(s32 slot) {
     if (slot == 0) {
         return "Lct_MAR";

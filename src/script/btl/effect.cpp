@@ -41,6 +41,7 @@ static effect::EffectHandle Entry(const as::string& name, const as::string& id) 
     return handle;
 }
 
+// Starts effect `id` at a point. `name` is what scripts find it by.
 // 0x7100834e80
 static effect::EffectHandle Entry(const as::string& name, const as::string& id, f32 x, f32 y, f32 z) {
     effect::EffectHandle handle = effect::Entry(g_BattleWork->m_EffectManager, name.c_str(), id.c_str(),
@@ -49,6 +50,7 @@ static effect::EffectHandle Entry(const as::string& name, const as::string& id, 
     return handle;
 }
 
+// Starts effect `id` at a point. `name` is what scripts find it by.
 // 0x7100834fb0
 static effect::EffectHandle Entry(const as::string& name, const as::string& id, const math::Vec3& pos) {
     effect::EffectHandle handle = effect::Entry(g_BattleWork->m_EffectManager, name.c_str(), id.c_str(), pos, 1.0f,
@@ -57,6 +59,7 @@ static effect::EffectHandle Entry(const as::string& name, const as::string& id, 
     return handle;
 }
 
+// Starts effect `id` at a point, with a size. `name` is what scripts find it by.
 // 0x71008350c0
 static effect::EffectHandle Entry(const as::string& name, const as::string& id, f32 x, f32 y, f32 z, f32 scale) {
     effect::EffectHandle handle = effect::Entry(g_BattleWork->m_EffectManager, name.c_str(), id.c_str(),
@@ -65,6 +68,7 @@ static effect::EffectHandle Entry(const as::string& name, const as::string& id, 
     return handle;
 }
 
+// Starts effect `id` at a point, with a size. `name` is what scripts find it by.
 // 0x7100835200
 static effect::EffectHandle Entry(const as::string& name, const as::string& id, const math::Vec3& pos, f32 scale) {
     effect::EffectHandle handle = effect::Entry(g_BattleWork->m_EffectManager, name.c_str(), id.c_str(), pos, scale,
@@ -85,6 +89,7 @@ static effect::EffectHandle Entry(const as::string& name, const as::string& id, 
     return handle;
 }
 
+// Removes an effect.
 // 0x71008354e0
 static void Delete(const effect::EffectHandle& handle) {
     effect::Effect* effect = handle.get();
@@ -116,6 +121,7 @@ static void Kill(const effect::EffectHandle& handle) {
     as::Context::current()->done();
 }
 
+// Sets the position of an effect.
 // 0x7100835820
 static void SetPosition(const effect::EffectHandle& handle, f32 x, f32 y, f32 z) {
     effect::Effect* effect = handle.get();
@@ -125,6 +131,7 @@ static void SetPosition(const effect::EffectHandle& handle, f32 x, f32 y, f32 z)
     as::Context::current()->done();
 }
 
+// The position of an effect. Nothing is written when the effect is gone.
 // 0x7100835920
 static void GetPosition(const effect::EffectHandle& handle, f32& x, f32& y, f32& z) {
     effect::Effect* effect = handle.get();
@@ -136,6 +143,7 @@ static void GetPosition(const effect::EffectHandle& handle, f32& x, f32& y, f32&
     as::Context::current()->done();
 }
 
+// Sets how far an effect is drawn from its position.
 // 0x7100835a30
 static void SetOffsetPosition(const effect::EffectHandle& handle, f32 x, f32 y, f32 z) {
     effect::Effect* effect = handle.get();
@@ -145,6 +153,7 @@ static void SetOffsetPosition(const effect::EffectHandle& handle, f32 x, f32 y, 
     as::Context::current()->done();
 }
 
+// Sets the rotation of an effect.
 // 0x7100835b30
 static void SetRotate(const effect::EffectHandle& handle, f32 x, f32 y, f32 z) {
     effect::Effect* effect = handle.get();
@@ -154,6 +163,7 @@ static void SetRotate(const effect::EffectHandle& handle, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
+// Sets the size of an effect.
 // 0x7100835c30
 static void SetScale(const effect::EffectHandle& handle, f32 x, f32 y, f32 z) {
     effect::Effect* effect = handle.get();
@@ -163,6 +173,7 @@ static void SetScale(const effect::EffectHandle& handle, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
+// The size of an effect. Nothing is written when the effect is gone.
 // 0x7100835d30
 static void GetScale(const effect::EffectHandle& handle, f32& x, f32& y, f32& z) {
     effect::Effect* effect = handle.get();
@@ -174,6 +185,7 @@ static void GetScale(const effect::EffectHandle& handle, f32& x, f32& y, f32& z)
     as::Context::current()->done();
 }
 
+// Shows an effect.
 // 0x7100835e40
 static void Show(const effect::EffectHandle& handle) {
     effect::Effect* effect = handle.get();
@@ -183,6 +195,7 @@ static void Show(const effect::EffectHandle& handle) {
     as::Context::current()->done();
 }
 
+// Hides an effect.
 // 0x7100835f40
 static void Hide(const effect::EffectHandle& handle) {
     effect::Effect* effect = handle.get();
@@ -192,6 +205,7 @@ static void Hide(const effect::EffectHandle& handle) {
     as::Context::current()->done();
 }
 
+// Whether an effect still exists.
 // 0x7100836030
 static bool IsAlive(const effect::EffectHandle& handle) {
     return handle.get() != nullptr;
@@ -233,6 +247,8 @@ static void SetFollow(const effect::EffectHandle& handle, s32 id, s32 parts, con
     as::Context::current()->done();
 }
 
+// Makes an effect follow the point `locator` of an item. With `pos_only` it does not turn with the
+// item.
 // 0x71008364c0
 static void SetFollow(const effect::EffectHandle& handle, const item::ItemHandle& item, const as::string& locator,
                       bool pos_only) {
@@ -243,6 +259,8 @@ static void SetFollow(const effect::EffectHandle& handle, const item::ItemHandle
     as::Context::current()->done();
 }
 
+// Makes an effect follow the point `locator` of a map object. With `pos_only` it does not turn with
+// the object.
 // 0x7100836620
 static void SetFollow(const effect::EffectHandle& handle, const mobj::MobjHandle& mobj, const as::string& locator,
                       bool pos_only) {
@@ -253,6 +271,7 @@ static void SetFollow(const effect::EffectHandle& handle, const mobj::MobjHandle
     as::Context::current()->done();
 }
 
+// Sets the offset from the thing an effect follows.
 // 0x7100836780
 static void SetFollowPos(const effect::EffectHandle& handle, math::Vec3& pos) {
     effect::Effect* effect = handle.get();
@@ -262,6 +281,7 @@ static void SetFollowPos(const effect::EffectHandle& handle, math::Vec3& pos) {
     as::Context::current()->done();
 }
 
+// Sets how strongly an effect takes over the size of the thing it follows.
 // 0x71008368a0
 static void SetFollowScale(const effect::EffectHandle& handle, math::Vec3& scale) {
     effect::Effect* effect = handle.get();
@@ -271,6 +291,7 @@ static void SetFollowScale(const effect::EffectHandle& handle, math::Vec3& scale
     as::Context::current()->done();
 }
 
+// Sets how fast an effect moves along the ground.
 // 0x71008369c0
 static void SetMoveSpeed(const effect::EffectHandle& handle, f32 spd) {
     effect::Effect* effect = handle.get();
@@ -280,6 +301,7 @@ static void SetMoveSpeed(const effect::EffectHandle& handle, f32 spd) {
     as::Context::current()->done();
 }
 
+// Sets the upward speed of an effect.
 // 0x7100836ab0
 static void SetJumpSpeed(const effect::EffectHandle& handle, f32 spd) {
     effect::Effect* effect = handle.get();
@@ -289,6 +311,7 @@ static void SetJumpSpeed(const effect::EffectHandle& handle, f32 spd) {
     as::Context::current()->done();
 }
 
+// Sets how fast an effect speeds up while falling.
 // 0x7100836ba0
 static void SetFallAccel(const effect::EffectHandle& handle, f32 spd) {
     effect::Effect* effect = handle.get();
@@ -477,7 +500,7 @@ static void FallPosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32
             effect->m_JumpSpeed = speed - t * effect->m_FallAccel;
             f32 x = effect->m_MovePosition.get_x();
             f32 z = effect->m_MovePosition.get_z();
-            // FIXME: main moves by the whole speed here, not by t of it.
+            // BUG: this moves by the whole speed, not by t of it.
             MovePos(effect->m_MoveSpeed, effect->m_MoveAngle, &x, &z);
             effect->m_MovePosition.set_x(x);
             effect->m_MovePosition.set_z(z);

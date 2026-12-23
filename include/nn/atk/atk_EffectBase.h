@@ -11,6 +11,9 @@
 namespace nn {
 namespace atk {
 
+enum SampleFormat : int;
+enum OutputMode : int;
+
 class EffectBase {
 public:
     enum SampleRate {
@@ -33,6 +36,14 @@ public:
     virtual void RemoveEffect(void* config, void* mixer);
     // Whether the effect has finished and can be taken off the bus.
     virtual bool IsRemovable() const;
+    // Slots 7-11 (0x71001af138, 0x71001af168, 0x71001af16c, 0x71001af104, 0x71001af108). The names of 8 and 9 are
+    // invented: the bus channels of the effect, and its kind.
+    virtual void UpdateBuffer(int channelCount, void** buffer, unsigned long bufferSize, SampleFormat format,
+                              int sampleRate, OutputMode outputMode);
+    virtual void GetChannelIndices(int* out) const;
+    virtual int GetEffectType() const;
+    virtual void OnChangeOutputMode();
+    virtual void SetEffectBuffer(void* buffer, unsigned long size);
 
     // Fails (false) while the effect is on a bus (0x71001af144).
     bool SetSampleRate(SampleRate rate);

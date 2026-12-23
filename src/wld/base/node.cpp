@@ -25,18 +25,9 @@
 #include "wld/fld/manager.h"
 #include "wld/manager.h"
 #include "snd/fnd/crc32.h"
+#include "snd/gogo_s.h"
 #include "snd/manager.h"
 #include "snd/sound_signal.h"
-
-// The debug marker the sound signal targets draw for a voice (0x710083b58c; not decompiled yet).
-void DrawDebugSphere(f32 radius, f32 height, f32 alpha, void* drawer, const snd::Handle& voice,
-                     const snd::Handle& actor, s32 type);
-// The global the debug marker's drawer hangs from (0x7102525030; the drawer is at +0x250).
-struct DebugDrawRoot {
-    u8 pad_0[0x250];
-    void* m_Drawer;  // 0x250
-};
-extern DebugDrawRoot* g_DebugDrawRoot;
 
 namespace wld {
 namespace base {
@@ -184,7 +175,7 @@ void SoundSignalTarget::update() {}
 // 0x71003c962c
 void SoundSignalTarget::notifyVoice(snd::Handle voice, snd::Handle actor) {
     if (m_IsActive) {
-        DrawDebugSphere(2.5f, 2.5f, 1.0f, g_DebugDrawRoot->m_Drawer, voice, actor, 3);
+        snd::g_GogoS->m_Work->Add(voice, actor, 2.5f, 2.5f, 1.0f, 3);
     }
     if (m_Owner != nullptr) {
         snd::Handle sound = voice;

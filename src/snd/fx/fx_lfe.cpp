@@ -42,6 +42,8 @@ static inline void Approach(float& value, float target) {
     }
 }
 
+// Makes the low-frequency and centre channels of a 5.1 block of sound from the other channels. Other formats are
+// left alone.
 // 0x71000b24cc
 void FxLFE::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     if (arg.channelCount != 6) {
@@ -74,9 +76,9 @@ void FxLFE::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
             float b1 = coef->m_Coef.b1;
             float b2 = coef->m_Coef.b2;
             for (int i = 0; i < arg.sampleCountPerAudioFrame; i++) {
-                // FAKE: (docs/FAKES.md) the sample references are made from the last channel down, so loop
-                // strength reduction (which works through the loop counter's users newest first) computes the
-                // channel bases ch1..ch5 in order before the loop, as main does.
+                // FAKE: the sample references are made from the last channel down, so loop strength reduction
+                // (which works through the loop counter's users newest first) computes the channel bases
+                // ch1..ch5 in order before the loop, as main does.
                 int32_t& s5 = channels[5][i];
                 int32_t& s4 = channels[4][i];
                 int32_t& s3 = channels[3][i];

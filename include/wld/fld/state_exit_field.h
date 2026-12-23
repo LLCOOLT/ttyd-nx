@@ -33,9 +33,8 @@ enum StateId {
     STATE_NUM = 0xe,
 };
 
-// The states whose update is not decompiled yet are declared hidden, and data/lto_symbols.txt gives
-// their vtables stand-ins: the constructor stores each vtable with adrp/add, as from the file that
-// defines the updates (FAKES.md). Drop both as each update is written.
+// Kept (possibly original): hidden visibility on some of the states: the constructor of StateManager
+// stores their vtables directly (adrp/add), as from the file that defines the updates.
 
 // A state of the field (0x68 bytes).
 class State : public base::Seq {
@@ -46,6 +45,9 @@ public:
     Manager* m_Field;  // 0x58
     s32 m_Wait;        // 0x60
 };
+static_assert(sizeof(State) == 0x68, "State layout");
+static_assert(offsetof(State, m_Field) == 0x58, "State layout");
+static_assert(offsetof(State, m_Wait) == 0x60, "State layout");
 
 class StateError : public State {
 public:
@@ -59,7 +61,7 @@ public:
     void update() override;  // 0x710054d850
 };
 
-// FAKE: hidden until update is decompiled (see the note above StateId).
+// Kept (possibly original): hidden visibility: StateManager's constructor takes the vtable's address directly.
 class __attribute__((visibility("hidden"))) StateEnterField : public State {
 public:
     explicit StateEnterField(Manager* field) : State(field, "EnterField", STATE_ENTER_FIELD) {}
@@ -73,14 +75,14 @@ public:
     void update() override;  // 0x710054ee8c
 };
 
-// FAKE: hidden until update is decompiled (see the note above StateId).
+// Kept (possibly original): hidden visibility: StateManager's constructor takes the vtable's address directly.
 class __attribute__((visibility("hidden"))) StateFieldMain : public State {
 public:
     explicit StateFieldMain(Manager* field) : State(field, "FieldMain", STATE_FIELD_MAIN) {}
     void update() override;  // 0x710054f8fc
 };
 
-// FAKE: hidden until update is decompiled (see the note above StateId).
+// Kept (possibly original): hidden visibility: StateManager's constructor takes the vtable's address directly.
 class __attribute__((visibility("hidden"))) StateExitField : public State {
 public:
     explicit StateExitField(Manager* field) : State(field, "ExitField", STATE_EXIT_FIELD) {}
@@ -93,7 +95,7 @@ public:
     void update() override;  // 0x710054fee8
 };
 
-// FAKE: hidden until update is decompiled (see the note above StateId).
+// Kept (possibly original): hidden visibility: StateManager's constructor takes the vtable's address directly.
 class __attribute__((visibility("hidden"))) StateBattle : public State {
 public:
     explicit StateBattle(Manager* field) : State(field, "Battle", STATE_BATTLE) {}
@@ -107,7 +109,7 @@ public:
     void update() override;  // 0x7100553440
 };
 
-// FAKE: hidden until update is decompiled (see the note above StateId).
+// Kept (possibly original): hidden visibility: StateManager's constructor takes the vtable's address directly.
 class __attribute__((visibility("hidden"))) StateGameOverForField : public State {
 public:
     explicit StateGameOverForField(Manager* field)
@@ -139,8 +141,8 @@ public:
     void update() override {}
 };
 
-// The fiber StateExitField runs the map's exit on (0x7102578e80; null while none). Its readers are
-// not decompiled yet: hidden, with a stand-in from data/lto_symbols.txt, so the stores stay.
+// The fiber StateExitField runs the map's exit on (0x7102578e80; null while none). Hidden: main
+// reaches it directly.
 extern __attribute__((visibility("hidden"))) sys::fiber::Fiber* g_ExitFiber;
 
 // Cleared wherever the NPC manager's battle entries are cleared (0x7102545650; its writer is not

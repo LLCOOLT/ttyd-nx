@@ -479,17 +479,20 @@ void CameraModeDefault(BattleCamera* camera, BattleCamera* work, f32* dX, f32* d
     std::strcpy(work->m_ModeName, "かめら　でふぉると");
 }
 
+// The default view of the stage, moved closer by the camera's zoom.
 void CameraModeDefaultZoom(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
     f32 zoom = work->m_Zoom;
     camera->moveTo(1, 1, work->m_DefaultPos[0], work->m_DefaultPos[1], work->m_DefaultPos[2] - zoom * 0.5f, work->m_DefaultAt[0], work->m_DefaultAt[1], work->m_DefaultAt[2] - zoom * 0.5f, dX, dY, dZ, dAtX, dAtY, dAtZ);
     std::strcpy(work->m_ModeName, "かめら　でふぉるとズーム");
 }
 
+// The view for choosing a target: the whole stage from the front.
 void CameraModeCursor(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
     camera->moveTo(1, 1, 0.0f, 160.0f, 750.0f, 0.0f, 110.0f, 0.0f, dX, dY, dZ, dAtX, dAtY, dAtZ);
     std::strcpy(work->m_ModeName, "かめら　かーそるがうえに");
 }
 
+// Holds the camera still where it was when the mode began.
 void CameraModeFix(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
     if (work->m_ModeReset) {
         work->m_MoveToStartEye = math::Vec3(g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->m_View->m_Eye) / ui::g_DispScale;
@@ -501,16 +504,19 @@ void CameraModeFix(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f
     work->m_ModeReset = false;
 }
 
+// Looks at the stage from behind, towards the audience.
 void CameraModeStageBack(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
     camera->moveTo(1, 1, 0.0f, 110.0f, -750.0f, 0.0f, 60.0f, 0.0f, dX, dY, dZ, dAtX, dAtY, dAtZ);
     std::strcpy(work->m_ModeName, "かめら　ぶたいうら");
 }
 
+// Looks at the stage from behind and high up.
 void CameraModeStageBack2(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
     camera->moveTo(1, 1, 0.0f, 400.0f, -617.0f, 0.0f, 60.0f, 0.0f, dX, dY, dZ, dAtX, dAtY, dAtZ);
     std::strcpy(work->m_ModeName, "かめら　ぶたいうら２");
 }
 
+// Backs away until the audience is in view; the bigger the stage set, the farther.
 void CameraModeAudience(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
     static const f32 s_StageSetDistance[3] = {830.0f, 920.0f, 1000.0f};
     s64 set = static_cast<s64>(pouch::g_PouchData->batStageSet) - 1;
@@ -519,6 +525,7 @@ void CameraModeAudience(BattleCamera* camera, BattleCamera* work, f32* dX, f32* 
     std::strcpy(work->m_ModeName, "かめら　かんきゃく");
 }
 
+// Looks down at the chosen audience member from the front and above.
 void CameraModeAudienceZoom(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
     AudienceMember* member = &g_BattleWork->m_Audience->m_Members[work->m_HomingAudience];
     f32 x = member->m_Position.get_x();
@@ -527,6 +534,7 @@ void CameraModeAudienceZoom(BattleCamera* camera, BattleCamera* work, f32* dX, f
     std::strcpy(work->m_ModeName, "かめら　かんきゃくずーむついび");
 }
 
+// Follows the chosen audience member close up.
 void CameraModeHomingAudience(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
     AudienceMember* member = &g_BattleWork->m_Audience->m_Members[work->m_HomingAudience];
     u32 kind = member->m_Kind;
@@ -534,11 +542,13 @@ void CameraModeHomingAudience(BattleCamera* camera, BattleCamera* work, f32* dX,
     std::strcpy(work->m_ModeName, "かめら　かんきゃくついび");
 }
 
+// The view while the audience throws things: the stage and the front rows.
 void CameraModeAudienceThrow(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
     camera->moveTo(1, 0, 0.0f, 79.0f, 717.0f, 0.0f, 30.0f, -32.0f, dX, dY, dZ, dAtX, dAtY, dAtZ);
     std::strcpy(work->m_ModeName, "かめら　かんきゃくものなげ");
 }
 
+// Moves in quickly on the middle of the stage. Guess: for an entry that went well.
 void CameraModeEntryGood(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
     work->m_MoveSpeedLv = 3;
     work->m_ZoomSpeedLv = 3;
@@ -546,6 +556,7 @@ void CameraModeEntryGood(BattleCamera* camera, BattleCamera* work, f32* dX, f32*
     std::strcpy(work->m_ModeName, "かめら　うまくはいった");
 }
 
+// Moves in quickly on Mario's side of the stage. Guess: for an entry that went badly.
 void CameraModeEntryBad(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
     work->m_MoveSpeedLv = 3;
     work->m_ZoomSpeedLv = 3;
@@ -553,6 +564,8 @@ void CameraModeEntryBad(BattleCamera* camera, BattleCamera* work, f32* dX, f32* 
     std::strcpy(work->m_ModeName, "かめら　だめにはいった");
 }
 
+// The victory view: close on Mario, or on the middle between him and his partner (a little lower in
+// mode 21).
 void CameraModeWin(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
     unit::BTLUNIT* mario = g_BattleWork->getMario();
     unit::BTLUNIT* party = g_BattleWork->getParty();
@@ -579,10 +592,12 @@ void CameraModeWin(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f
     std::strcpy(work->m_ModeName, "かめら　しょうり");
 }
 
+// The defeat mode: leaves the camera where it is.
 void CameraModeLose(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
     std::strcpy(work->m_ModeName, "かめら　はいぼく");
 }
 
+// The view while running away: Mario's side of the stage.
 void CameraModeEscape(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
     work->m_MoveSpeedLv = 2;
     work->m_ZoomSpeedLv = 2;

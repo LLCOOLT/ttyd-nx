@@ -16,6 +16,7 @@ namespace ui {
 
 UIAirGauge::~UIAirGauge() {}
 
+// Loads the gauge, the button and the check mark.
 void UIAirGauge::entry() {
     if (isEntried()) {
         return;
@@ -36,12 +37,15 @@ void UIAirGauge::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 void UIAirGauge::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
+// Readies the display, keeps the button lit for 10 frames after a press, and hides it all when its
+// closing animation is over.
 void UIAirGauge::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -122,13 +126,16 @@ void UIAirGauge::drawAC() {
     }
 }
 
+// Draws the display as the action command stands.
 void UIAirGauge::draw() {
     drawAC();
     UIBase::draw();
 }
 
+// Does nothing: start() opens the display.
 void UIAirGauge::show() {}
 
+// Hides the display and stops its sound.
 void UIAirGauge::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();

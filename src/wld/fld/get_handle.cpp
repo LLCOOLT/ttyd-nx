@@ -3,9 +3,8 @@
 //
 // FAKE: the find paths pass util::Handle<T>::DeferredTag{} so HandleBase::setLink() runs at link
 // time after storing util::Handle<T>'s vtable (avoiding pre-LTO dead-store elimination of that
-// vtable). npc::GetHandle and party::GetHandle keep noinline so ThinLTO does not import them
-// (< 100 IR insts) into src/script/chr.cpp and optimize away the caller's util::Handle<T> vtable
-// store; see docs/FAKES.md.
+// vtable). npc::GetHandle and party::GetHandle keep noinline so ThinLTO does not import them (< 100
+// IR insts) into src/script/chr.cpp and optimize away the caller's util::Handle<T> vtable store.
 
 #include <string.h>
 
@@ -42,7 +41,7 @@ PlayerHandle GetHandle(const char* name, PlayerHandle owner) {
 
 namespace npc {
 
-// FAKE: see file comment.
+// FAKE: noinline, so that the lookups stay calls (see the file's comment).
 __attribute__((noinline)) NpcHandle GetHandle(const char* name, NpcHandle owner) {
     if (name == nullptr || name[0] == '\0') {
         return NpcHandle();
@@ -57,7 +56,7 @@ __attribute__((noinline)) NpcHandle GetHandle(const char* name, NpcHandle owner)
 
 namespace party {
 
-// FAKE: see file comment.
+// FAKE: noinline, so that the lookups stay calls (see the file's comment).
 __attribute__((noinline)) PartyHandle GetHandle(const char* name, PartyHandle owner) {
     if (name == nullptr || name[0] == '\0') {
         return PartyHandle();
@@ -136,6 +135,7 @@ GmapHandle GetHandle(const char* name, GmapHandle owner) {
 
 // The handle templates' vtables and deleting destructors live here in main (0x71003f8788...);
 // the headers' extern template declarations keep the other units from emitting them.
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template class util::Handle<wld::fld::player::Player>;
 template class util::Handle<wld::fld::npc::Npc>;
 template class util::Handle<wld::fld::party::Party>;

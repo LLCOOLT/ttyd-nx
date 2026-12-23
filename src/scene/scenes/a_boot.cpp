@@ -17,6 +17,7 @@
 #include "save/data/pouch.h"
 #include "save/manager.h"
 #include "scene/manager.h"
+#include "scene/startup_data.h"
 #include "snd/gogo_s.h"
 #include "snd/snd.h"
 #include "sys/proc/proc.h"
@@ -31,14 +32,7 @@ extern bool g_IsStartupDone;
 
 namespace scene {
 
-// The start-up data (0x71025250e0, src/gfx/ocean_clip_component.cpp; scene/startup_data.h):
-// 0x71003afce8 starts its load and 0x71003b0640 tells whether the load has finished.
-class StartupData {
-public:
-    void load();
-    static bool IsLoaded();
-};
-// FAKE: hidden (docs/FAKES.md): main reaches the start-up data directly from the boot scene.
+// Kept (possibly original): hidden: main reaches the start-up data directly from the boot scene.
 extern __attribute__((visibility("hidden"))) StartupData g_StartupDataInstance;
 
 // The boot scene has seen that start-up has finished (0x7102545658). Defined in a unit not
@@ -163,7 +157,7 @@ bool A_Boot::exec() {
         }
         gfx::Manager* manager = gfx::g_Manager;
         // FAKE: a relaxed atomic read, so that GVN does not forward it into the reload before
-        // startup() (main keeps the null check and reloads m_Renderer); see docs/FAKES.md.
+        // startup() (main keeps the null check and reloads m_Renderer).
         gfx::Renderer* renderer = __atomic_load_n(&manager->m_Renderer, __ATOMIC_RELAXED);
         manager->m_StartupMask = 0xf;
         manager->m_UpdateFlags |= 0x7fff;

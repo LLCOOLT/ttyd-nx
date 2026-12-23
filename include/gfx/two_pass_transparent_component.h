@@ -31,5 +31,8 @@ public:
     std::vector<u32> m_Shapes;              // 0x10: the shapes faded
     f32 m_Opacity = 1.0f;                   // 0x28
 };
+static_assert(sizeof(TwoPassTransparentComponent) == 0x30, "TwoPassTransparentComponent layout");
+static_assert(offsetof(TwoPassTransparentComponent, m_Model) == 0x8, "TwoPassTransparentComponent layout");
+static_assert(offsetof(TwoPassTransparentComponent, m_Opacity) == 0x28, "TwoPassTransparentComponent layout");
 
 }  // namespace gfx

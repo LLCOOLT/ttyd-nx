@@ -30,6 +30,7 @@ struct UIStyleData {
     f32 widthRate;  // percent; below 100 the pane is narrow (TextPane::m_NarrowStyle)
     u8 pad_6c[0x70 - 0x6c];
 };
+static_assert(sizeof(UIStyleData) == 0x70, "UIStyleData layout");
 
 class Manager {
 public:
@@ -65,6 +66,7 @@ public:
     size_t copyText(u16* out, size_t outSize, const u16* text, size_t size, bool pageBreaks, bool kana);
     // Copies the text with this label into `out` as copyText does (0x710028a464); the last
     // argument is not read.
+    // FAKE: noescape: the function doesn't keep the pointer, which clang can't see from here.
     size_t copyLabelText(__attribute__((noescape)) u16* out, size_t outSize, const char* label, bool pageBreaks, bool kana, bool unused);
     // Copies the text of `size` bytes into `out` (`outSize` bytes) with its tags, then lower-
     // or upper-cases its letters ('IJ' as a pair in Dutch) (0x7100289e6c, 0x7100289c6c).
@@ -161,6 +163,9 @@ public:
     // The speed the art gallery's zoomed picture pans with the stick.
     f32 m_ArtViewPanSpeed;  // 0xf4
 };
+static_assert(sizeof(Manager) == 0xf8, "Manager layout");
+static_assert(offsetof(Manager, m_DefaultPrintWait) == 0xac, "Manager layout");
+static_assert(offsetof(Manager, m_ArtViewPanSpeed) == 0xf4, "Manager layout");
 
 extern Manager* g_Manager;
 

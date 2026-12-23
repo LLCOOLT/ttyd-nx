@@ -1,5 +1,4 @@
-// gfx::grass::GrassModel: a swaying gobj model (include/gfx/grass/grass_model.h). Drafted from
-// the Ghidra output; not built or matched yet.
+// gfx::grass::GrassModel: a swaying gobj model (include/gfx/grass/grass_model.h).
 
 #include "gfx/grass/grass_model.h"
 
@@ -23,6 +22,7 @@
 
 extern void (*pfnc_nvnCommandBufferBindVertexBuffer)(NVNcommandBuffer* commandBuffer, int index,
                                                      NVNbufferAddress buffer, size_t size);
+// Binds a vertex buffer (the graphics library's function pointer).
 inline void nvnCommandBufferBindVertexBuffer(NVNcommandBuffer* commandBuffer, int index, NVNbufferAddress buffer,
                                              size_t size) {
     pfnc_nvnCommandBufferBindVertexBuffer(commandBuffer, index, buffer, size);
@@ -378,7 +378,8 @@ void GrassModel::calcWorld() {
     BonesBlock* block = m_Bones.map<BonesBlock>();
     if (block != nullptr) {
         for (s32 i = 0; i < BONE_MATRIX_COUNT; i++) {
-            // The 4x4 matrix's rows taken as a 4x3 one, stored by columns (FAKE: the cast; see docs/FAKES.md).
+            // The 4x4 matrix's rows taken as a 4x3 one, stored by columns.
+            // FAKE: the cast to a matrix of another type.
             nn::util::MatrixStore(&block->m_Bones[i].m_Matrix, reinterpret_cast<const nn::util::MatrixRowMajor4x3fType&>(m_BoneMatrices[i]));
             nn::util::VectorStore(&block->m_Bones[i].m_Color, m_BoneColors[i]);
         }
@@ -515,8 +516,9 @@ void GrassModel::drawShapes(CommandBuffer& buffer, s32 count) {
 void GrassModel::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeIndex) {
     models::DefaultObj::bindTextures(buffer, type, shapeIndex);
     s32 materialIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
-    // Both textures take the sampler of the material's first sampler. FAKE: each call takes a copy of
-    // it (main keeps the slot in a register and stores it for each call).
+    // Both textures take the sampler of the material's first sampler.
+    // FAKE: each call takes a copy of it (main keeps the slot in a register and stores it for each
+    // call).
     nn::gfx::DescriptorSlot sampler = m_G3dModel.GetMaterial(materialIndex)->GetResource()->GetSamplerSlot(0);
     const MaterialParam& param = m_MaterialParams[materialIndex];
     if (param.m_Texture.IsValid()) {
@@ -551,7 +553,7 @@ void GrassModel::setMaterialTextures(const void* textureFile) {
         nn::gfx::DescriptorSlot slot = texture->GetUserDescriptorSlot();
         s32 format = texture->GetTextureInfo().GetArrayLength();
         m_MaterialParams[matIndex].m_Texture = slot;
-        // FAKE: (docs/FAKES.md) memory clobber between the two element stores (gives main's x20/x21 allocation).
+        // FAKE: memory clobber between the two element stores (gives main's x20/x21 allocation).
         FAKE_CLOBBER();
         m_MaterialParams[matIndex].m_Format = format;
     }

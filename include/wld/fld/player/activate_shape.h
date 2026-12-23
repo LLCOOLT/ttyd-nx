@@ -31,7 +31,8 @@ static inline chr::HitShape::Part* AddHammerShapePart(chr::HitShape* hitShape, s
 template <typename T>
 static inline void ActivateHammerShape(Player* player, std::string_view name, const T& value,
                                        collision::hit::ShapeKind kind, u32 group) {
-    // The defined function is collision::object::ObjRoot::FindShape (0x71008cb710); HitShape::findPart is a second declaration of it.
+    // chr::FindPart written out: with a call of it here Player::updateHammerHit and HipAttack::update
+    // come out shorter than main's.
     chr::HitShape::Part* part = reinterpret_cast<chr::HitShape::Part*>(
         reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->FindShape(name));
     if (part->reactionActive) {

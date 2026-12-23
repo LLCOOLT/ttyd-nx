@@ -107,5 +107,11 @@ public:
     f32 m_Param3d0;                   // 0x3d0
     f32 m_Param3d4;                   // 0x3d4
 };
+static_assert(sizeof(GaussianFilter) == 0x3d8, "GaussianFilter layout");
+static_assert(offsetof(GaussianFilter, m_LateParamBuffer) == 0x2f0, "GaussianFilter layout");
+static_assert(offsetof(GaussianFilter, m_Param3d4) == 0x3d4, "GaussianFilter layout");
+static_assert(sizeof(GaussianFilter::ShaderSet) == 0x60, "GaussianFilter::ShaderSet layout");
+static_assert(sizeof(GaussianFilter::Params) == 0x114, "GaussianFilter::Params layout");
+static_assert(offsetof(GaussianFilter::Params, m_Scale) == 0x110, "GaussianFilter::Params layout");
 
 }  // namespace gfx

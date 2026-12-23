@@ -66,8 +66,12 @@ public:
     bool m_HideDisabled;      // 0xa8
     u8 pad_a9[0xb0 - 0xa9];
 };
+static_assert(sizeof(Manager) == 0xb0, "Manager layout");
+static_assert(offsetof(Manager, m_Pool) == 0x28, "Manager layout");
+static_assert(offsetof(Manager, m_HideDisabled) == 0xa8, "Manager layout");
 
 // The NPC manager, while a field is loaded (0x7102578e78).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 
 }  // namespace npc

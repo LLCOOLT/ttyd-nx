@@ -545,7 +545,7 @@ static void RecoveryPartyAll() {
 
 static void ReceiveMail(as::string id) {
     g_PouchData->receiveMail(id.c_str());
-    ui::MailNotice* notice = ui::g_Manager->m_MailNotice;
+    ui::hud::Incoming* notice = ui::g_Manager->m_MailNotice;
     if (notice != nullptr) {
         notice->show(id.c_str());
     }

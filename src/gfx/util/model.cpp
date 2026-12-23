@@ -22,6 +22,7 @@
 namespace nn {
 namespace g3d {
 
+// The index of the bone called `name`, -1 when the skeleton has none.
 // 0x7100252280
 int ResSkeleton::FindBoneIndex(const char* name) const {
     const ResDic* dic = GetBoneDic();
@@ -31,6 +32,7 @@ int ResSkeleton::FindBoneIndex(const char* name) const {
     return dic->FindIndex(name);
 }
 
+// The material called `name`, null when the model has none.
 // 0x7100253390
 MaterialObj* ModelObj::FindMaterial(const char* name) {
     const ResDic* dic = m_pRes->GetMaterialDic();
@@ -52,8 +54,8 @@ namespace gfx {
 namespace util {
 
 // 0x71002514e0
-// FAKE: empty asm (docs/FAKES.md): lifts the inline cost at PeraObjShadow::prepareDraw's call
-// from 220 to the 225 threshold, so it stays a call there while remaining importable.
+// FAKE: empty asm: lifts the inline cost at PeraObjShadow::prepareDraw's call from 220 to the 225
+// threshold, so it stays a call there while remaining importable.
 void Collect(const std::vector<ModelObj*>& models, element::Manager* manager, CollectType type, bool clear) {
     __asm__ volatile("");
     if (clear) {
@@ -165,14 +167,15 @@ s32 FindNodeShapeIndex(models::DefaultObj* model, const std::string& name) {
         static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetShape(0);
         return 0;
     }
-    // FAKE: FAKE_VALUE + FAKE_BARRIER (docs/FAKES.md): keeps main's loop-carried `i < shapeCount`
-    // flag (`cset w25, lo`) and `tbnz w25, #0` return guard instead of folding it to true on break.
+    // FAKE: FAKE_VALUE + FAKE_BARRIER: keeps main's loop-carried `i < shapeCount` flag (`cset w25,
+    // lo`) and `tbnz w25, #0` return guard instead of folding it to true on break.
     s32 valid = 1;
     for (s32 i = 0; i < shapeCount; i++) {
         const nn::g3d::ResShape* shape = static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetShape(i);
         if (FollowsNode(skeleton, shape->GetBoneIndex(), nodeIndex)) {
             FAKE_VALUE(valid);
             if ((valid & 1) == 0) {
+                // FAKE: an empty asm, so that the code before and after it is not merged or moved.
                 FAKE_BARRIER();
                 return -1;
             }
@@ -240,9 +243,7 @@ namespace {
 // Library texture `prefix + name` of group `group` as g3d binds it.
 inline nn::g3d::TextureRef FindLibraryTexture(TextureLibrary* library, s32 group, const std::string& prefix,
                                               const std::string& name) {
-    TextureLibrary::TextureRef found = library->findTexture(group, prefix, name);
-    nn::g3d::TextureRef ref = {found.m_View, found.m_Slot};
-    return ref;
+    return library->findTexture(group, prefix, name);
 }
 
 // Whether `ref` names a bound texture.
@@ -259,7 +260,7 @@ inline bool EndsWith(const char* name, const char* suffix) {
 
 // Binds library texture `texture` to the textures of material `material` whose names end in
 // `suffix`.
-// FAKE: always_inline (docs/FAKES.md): clang keeps it a call when shared by three callers.
+// FAKE: always_inline: clang keeps it a call when shared by three callers.
 __attribute__((always_inline)) inline void SetSuffixedTexture(ModelObj* model, const std::string& material,
                                                               const std::string& texture, const char* suffix,
                                                               s32 kind) {
@@ -362,11 +363,13 @@ void SetBakeFadeSrcTexture(ModelObj* model, const std::string& material, const s
     SetSuffixedTexture(model, material, texture, "_MM", 6);
 }
 
+// Replaces the texture that a material's baked texture fades to (sampler suffix "_MM2").
 // 0x71002534b0
 void SetBakeFadeDstTexture(ModelObj* model, const std::string& material, const std::string& texture) {
     SetSuffixedTexture(model, material, texture, "_MM2", 6);
 }
 
+// Replaces a material's detail texture (sampler suffix "_DM").
 // 0x7100253640
 void SetDetailTexture(ModelObj* model, const std::string& material, const std::string& texture) {
     SetSuffixedTexture(model, material, texture, "_DM", 7);

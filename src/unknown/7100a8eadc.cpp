@@ -231,8 +231,7 @@ void ExtDispOff() {
 }
 
 // 0x7100a8fcc0
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void UpdatePuniSystem() {
     if (pouch::g_PouchData->gameoverNoCheck) {
         return;
@@ -352,7 +351,7 @@ draw:
             gfx::models::ExtObj* model = found->second;
             s32 index = model->m_InstanceCount;
             gfx::models::ExtObj::Instance* instance = &model->m_Instances[index];
-            // FAKE: main computes the instance's address before it counts it (docs/FAKES.md).
+            // FAKE: main computes the instance's address before it counts it.
             FAKE_VALUE(index);
             FAKE_VALUE(index);
             FAKE_VALUE(index);

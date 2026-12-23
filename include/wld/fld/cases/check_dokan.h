@@ -2,6 +2,8 @@
 
 // The check of the cases the pipe links set up (RTTI wld::fld::cases::Check_Dokan).
 
+#include <stddef.h>
+
 #include "wld/fld/cases/obj.h"
 
 namespace wld {
@@ -26,6 +28,8 @@ public:
     // (0x7100570510).
     bool _checkSide(Obj* obj, chr::Chr* chr);
 };
+static_assert(sizeof(Check_Dokan::Param) == 0x28, "Check_Dokan::Param layout");
+static_assert(offsetof(Check_Dokan::Param, m_Kind) == 0x8, "Check_Dokan::Param layout");
 
 }  // namespace cases
 }  // namespace fld

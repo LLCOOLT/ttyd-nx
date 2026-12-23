@@ -3,6 +3,8 @@
 // The gauge display of an action command that mashes a button to a star (RTTI
 // wld::btl::ui::UIPowerGaugeLv2, vtable 0x7100ee3db0).
 
+#include <stddef.h>
+
 #include "snd/handle_ptr.h"
 #include "wld/btl/ui/ui.h"
 
@@ -50,6 +52,10 @@ public:
     // POWER_GAUGE_LV2_STATE_*
     s32 m_State = 0;  // 0x268
 };
+static_assert(sizeof(UIPowerGaugeLv2) == 0x270, "UIPowerGaugeLv2 layout");
+static_assert(offsetof(UIPowerGaugeLv2, m_Base) == 0x1f0, "UIPowerGaugeLv2 layout");
+static_assert(offsetof(UIPowerGaugeLv2, m_StarScale) == 0x230, "UIPowerGaugeLv2 layout");
+static_assert(offsetof(UIPowerGaugeLv2, m_State) == 0x268, "UIPowerGaugeLv2 layout");
 
 // UIPowerGaugeLv2::m_State: off, shown, closing.
 const s32 POWER_GAUGE_LV2_STATE_NONE = 0;

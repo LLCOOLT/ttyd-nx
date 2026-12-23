@@ -11,11 +11,13 @@
 #include "pouch/gsw_event.h"
 #include "pouch/serialize.h"
 #include "pouch/switch.h"
+#include "script/badgeshop.h"
 #include "script/game.h"
 #include "script/johoya.h"
 #include "version.h"
 #include "wld/fld/player/manager.h"
 #include "sys/qqsort.h"
+#include "wld/fld/data/ui_data.h"
 #include "wld/fld/data/ui_mail_data.h"
 #include "wld/fld/item/data.h"
 #include "wld/manager.h"
@@ -29,18 +31,13 @@ using SwitchStdMap = std::unordered_map<detail::string, V, std::hash<detail::str
 
 }  // namespace pouch
 
-// FAKE: (docs/FAKES.md) instantiated in src/pouch/switch.cpp, where main places them.
+// Kept (possibly original): instantiated in src/pouch/switch.cpp, where main places them.
 extern template void pouch::SwitchStdMap<pouch::Switch::ST>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::ST>::__table::__next_pointer) _NOEXCEPT;
 extern template void pouch::SwitchStdMap<pouch::Switch::FT>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::FT>::__table::__next_pointer) _NOEXCEPT;
 
 namespace pouch {
 
 using namespace wld::fld::item;
-
-// The number of pictures of gallery group `group` (0x71003e0450; not named yet).
-s32 GetGalleryArtCount(s32 group);
-// The information shop's set-up (0x71009b6ee0; not named yet).
-void InitJohoya();
 
 namespace {
 
@@ -949,7 +946,7 @@ void PouchData::revisePartyParam() {
         s32 base = s_PartyMaxHp[id][member.lv];
         member.maxHpBase = base;
         s32 newMaxHp = count * 5 + base;
-        // FAKE: (docs/FAKES.md) keeps the sum i32 so the hp compare folds sxth.
+        // FAKE: keeps the sum i32 so the hp compare folds sxth.
         FAKE_VALUE(newMaxHp);
         member.maxHp = newMaxHp;
         if (member.hp > static_cast<s16>(newMaxHp)) {
@@ -1055,7 +1052,7 @@ bool PouchData::isSlowGo() {
 
 // 0x71002ad198
 bool PouchData::isGalleryArtAllOpen(s32 group) {
-    s32 count = GetGalleryArtCount(group);
+    s32 count = wld::fld::data::GetGalleryArtCount(group);
     if (count < 1) {
         return true;
     }
@@ -1248,6 +1245,7 @@ void PouchData::initWork() {
     u8* yearPtr = reinterpret_cast<u8*>(&year);
     std::memset(yearPtr, 0, 4);
     s64 smOff = offsetof(PouchData, startMode);
+    // FAKE: an empty asm hides `smOff` from the optimiser and reads `yearPtr`, which keeps it live up to here.
     asm("" : "+r"(smOff) : "r"(yearPtr));
     std::memset(yearPtr + 3, 0, 4);
     gobjItemCount = 0;
@@ -1261,13 +1259,14 @@ void PouchData::initWork() {
     countDown.minAngle = 0.0f;
     countDown.lastTick = 0;
     reinterpret_cast<u8*>(this)[smOff] = START_LOAD_GAME;
+    // FAKE: an empty asm, so that the code before and after it is not merged or moved.
     FAKE_BARRIER();
     std::strcpy(gswEvent, "STG0_00");
 }
 
-// 1.0.1 also repairs chapter 2 for old saves (936 bytes, was 412 in 1.0.0; data/version_diff.csv): a save in
-// gra_02 without the Paper Mode key item respawns at a fixed entry, and the Glitzville key flags past STG2_18 are
-// set again.
+// 1.0.1 also repairs older saves (936 bytes, was 412 in 1.0.0; data/version_diff.csv): a save in gra_02 without the
+// item for rolling starts at a fixed position, and flags of the chapter 2 maps mri_08 and mri_09 are set again: the
+// key's at STG2_18, STG2_19 and STG2_19_01, all three from STG2_20 on.
 // 0x71002a72dc
 void PouchData::upgrade() {
     if (version == 0) {
@@ -1406,6 +1405,15 @@ void PouchData::initStatus() {
     setYoshiName(GetDefaultYoshiName(text), true);
 }
 
+#if TTYD_VERSION < 101
+// FAKE: an invented function that nothing calls and the link drops. 1.0.0 has GswEvent's destructor
+// (0x71002a90a8) behind initStatus, but no use of it is left in this unit; in 1.0.1 upgrade has one.
+bool IsGswEventReached(const as::string& name) {
+    GswEvent event;
+    return event.CompareLE(name);
+}
+#endif
+
 // 0x71002a7810
 void PouchData::initGame(const char* gswEvent, bool flag) {
     Switch* sw = g_Switch;
@@ -1424,7 +1432,7 @@ void PouchData::initGame(const char* gswEvent, bool flag) {
     fieldTime = 0;
     fieldTimeCounted = 0;
     statusBlinkTime = 60;
-    InitJohoya();
+    badgeshop::Init();
     johoya::g_Data.m_ReadFlags = reinterpret_cast<johoya::Flags*>(&g_PouchData->johoyaSaveData);
     PouchData* pouch = g_PouchData;
     pouch->johoyaSaveData = JohoyaSaveData();
@@ -1515,6 +1523,6 @@ void BattleSetData::clear() {
 }  // namespace btl
 }  // namespace wld
 
-// FAKE: main's PouchData::operator= calls this out of line (0x71002af9ec); it does not match yet.
+// Kept (possibly original): main's PouchData::operator= calls this out of line (0x71002af9ec).
 template void std::vector<pouch::BoundingShapePositions::Entry>::assign<pouch::BoundingShapePositions::Entry*>(
     pouch::BoundingShapePositions::Entry*, pouch::BoundingShapePositions::Entry*);

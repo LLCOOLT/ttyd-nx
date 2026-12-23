@@ -11,6 +11,7 @@
 namespace nn {
 namespace os {
 
+// FAKE: 8-aligned (the SDK's type is 16-aligned): the classes that hold a thread need it.
 struct ThreadType {
     unsigned char storage[0x1c0];
 } __attribute__((aligned(8)));

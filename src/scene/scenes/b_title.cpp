@@ -66,14 +66,14 @@ enum TitleStep : s32 {
 
 // Whether the script context of `thread` still runs.
 static bool IsRunning(const ScriptThread& thread) {
-    // FAKE: the thread read as the as::ContextHandle it is laid out as (docs/FAKES.md): get() loads the
-    // serial only after the slot tests, as main.
+    // FAKE: the thread read as the as::ContextHandle it is laid out as: get() loads the serial only
+    // after the slot tests, as main.
     as::Context* context = reinterpret_cast<const as::ContextHandle&>(thread).get();
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
-// FAKE: a helper of ours for the bgm script's test (docs/FAKES.md): inlined, its handle is the frame's first
-// 24-byte slot (fp-0x18), which the ScriptHandle argument and the run contexts below then share as in main.
+// FAKE: a helper of ours for the bgm script's test: inlined, its handle is the frame's first 24-byte slot
+// (fp-0x18), which the ScriptHandle argument and the run contexts below then share as in main.
 static inline bool IsContextRunning(const char* name) {
     as::ContextHandle context = as::g_Manager->findContext(name);
     return context.get() != nullptr && context->m_State == as::Context::STATE_RUNNING;

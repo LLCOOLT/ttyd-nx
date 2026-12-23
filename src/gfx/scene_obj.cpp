@@ -419,9 +419,9 @@ void SceneObj::_setup(u32 flags) {
 bool SceneObj::destroy() {
     while (!m_UpdateObjs.empty()) {
         UpdateObj* obj = m_UpdateObjs.back();
-        // FAKE: main inlines the erase as a helper of its own (likely a lambda called in place);
-        // a local functor gives the same boundary without taking a `$_N` from the unit's later
-        // lambdas (FAKES.md). Written inline, the erase is scheduled differently (100 lines).
+        // FAKE: main inlines the erase as a helper of its own (likely a lambda called in place); a
+        // local functor gives the same boundary without taking a `$_N` from the unit's later
+        // lambdas. Written inline, the erase is scheduled differently (100 lines).
         struct EraseObj {
             SceneObj* self;
             UpdateObj*& obj;
@@ -455,6 +455,7 @@ void SceneObj::removeModel(ModelObj* model) {
 namespace {
 
 // WorkerPool::run for the update objects, with WorkerPool::start written out.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void RunUpdate(const std::vector<UpdateObj*>&, const WorkerFunction& function) {
     std::atomic<int> counter(0);
     std::atomic<int>* shared = &counter;
@@ -471,7 +472,7 @@ __attribute__((always_inline)) inline void RunUpdate(const std::vector<UpdateObj
         }
     } else {
         // FAKE: keeps the empty-pool path a block of its own after the loop, so the jump-threaded
-        // call block lands after the loop and falls into the call (FAKES.md, as in wld::base).
+        // call block lands after the loop and falls into the call (as in wld::base).
         FAKE_VALUE(shared);
     }
     function(shared);
@@ -479,6 +480,7 @@ __attribute__((always_inline)) inline void RunUpdate(const std::vector<UpdateObj
 }
 
 // WorkerPool::run for the models.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void RunUpdate(const std::vector<ModelObj*>&, const WorkerFunction& function) {
     WorkerPool::run(function);
 }
@@ -512,6 +514,7 @@ void SceneObj::_update(bool serial) {
         }
         bool parallel = false;
         bool parallelWorld = false;
+        // Kept (possibly original): branch hint.
         if (__builtin_expect((flags & 1) == 0, 0)) {
             parallel = parallelBit;
             parallelWorld = parallelWorldBit;
@@ -727,9 +730,9 @@ void SceneObj::exchangeParams(ParamArchive& archive) {
     if ((m_UsesSharedTarget || m_ModelScene != nullptr) && !m_HasOwnParams) {
         return;
     }
-    // FAKE: main has two lambdas without a std::function of their own between makeUpdateTask's
-    // and the ForwardDefault constructor's ($_28, $_29); these local ones keep the numbers of
-    // the later lambdas (FAKES.md).
+    // FAKE: main has two lambdas without a std::function of their own between makeUpdateTask's and
+    // the ForwardDefault constructor's ($_28, $_29); these local ones keep the numbers of the later
+    // lambdas.
     auto resetLods = [this]() {
         m_LodStarts[0] = 100.0f;
         m_LodStarts[1] = 160.0f;
@@ -987,8 +990,8 @@ bool SceneObj::drawMain(CommandBuffer& buffer, int taskIndex) {
     }
     Renderer* renderer = m_Renderer;
     if (drawsDepthFirst()) {
-        // FAKE: FAKE_BARRIER (docs/FAKES.md): main sets the flag through the depth-first
-        // case's branches; without it the last two tests fold into the flag as an and/or.
+        // FAKE: FAKE_BARRIER: main sets the flag through the depth-first case's branches; without
+        // it the last two tests fold into the flag as an and/or.
         FAKE_BARRIER();
         drawsList = true;
     }
@@ -1335,7 +1338,7 @@ bool SceneObjOrthoClipZ::drawMain(CommandBuffer& buffer, int taskIndex) {
     m_Elements->setDrawStep(m_DrawStep);
     // FAKE: main has a lambda without a std::function of its own between
     // SceneObjAfterPP2D::_setup's and SceneObjOffscreen::_setup's ($_35); this local one keeps the
-    // numbers of the later lambdas (FAKES.md).
+    // numbers of the later lambdas.
     auto drawPicked = [this, &buffer]() {
         element::Manager* owner = const_cast<element::Manager*>(m_Elements->m_Manager);
         const element::List* list = owner->m_List;
@@ -1881,8 +1884,9 @@ s32 SceneObjAfterReflection::_pickupCore(const element::Manager* manager) {
     return m_Elements->m_Elements.size();
 }
 
-// The radii of a lamp, within limits when they follow its bone's scale. FAKE (docs/FAKES.md): out of line in
-// light_base.cpp, so that they are inlined at the link only, as main's code for calc shows.
+// The radii of a lamp, within limits when they follow its bone's scale.
+// FAKE: out of line in light_base.cpp, so that they are inlined at the link only, as main's code
+// for calc shows.
 f32 GetLightOuterRadius(const LightInfo& light);
 f32 GetLightInnerRadius(const LightInfo& light);
 
@@ -1976,7 +1980,7 @@ void SceneObjAfterPP::calc() {
             case LightInfo::TYPE_SPOT: {
                 f32 inner = GetLightInnerRadius(*light);
                 f32 inverseInner = GetInverseRadius(inner);
-                f32 innerSquared = inner * inner;  // FAKE: written before the near term (docs/FAKES.md)
+                f32 innerSquared = inner * inner;  // FAKE: written before the near term
                 f32 nearTerm = 1.0f / (distance / inner + 1.0f);
                 ambient = nearTerm * nearTerm;
                 f32 outer = GetLightOuterRadius(*light);
@@ -2024,12 +2028,12 @@ void SceneObjAfterPP::calc() {
 }
 
 // FAKE: ParamArchive::pushPrefix and popPrefix with plain reads, defined in env_obj.cpp so that they
-// are inlined at the link only (docs/FAKES.md).
+// are inlined at the link only.
 void EnterParamPrefix(ParamArchive& archive, const char* name);
 void LeaveParamPrefix(ParamArchive& archive);
 
-// FAKE: util::Split's body (docs/FAKES.md): main has it inlined here; ours is kept out of line for its
-// other callers.
+// FAKE: util::Split's body: main has it inlined here; ours is kept out of line for its other
+// callers.
 static inline __attribute__((always_inline)) void SplitName(std::vector<std::string>& out, const std::string& str,
                                                             char separator) {
     std::string piece;
@@ -2048,7 +2052,7 @@ static inline __attribute__((always_inline)) void SplitName(std::vector<std::str
     }
 }
 
-// FAKE: the archive with its members stored one by one, as in TileBasedObj (docs/FAKES.md).
+// FAKE: the archive with its members stored one by one, as in TileBasedObj.
 static inline ParamArchive MakeArchive() {
     ParamArchive archive;
     archive.m_Property = nullptr;
@@ -2228,6 +2232,7 @@ void OwnedLight<T>::create(const char* name) {
     m_Handle.m_Light = data.get();
 }
 
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template struct OwnedLight<DirectionalLight>;
 template struct OwnedLight<AmbientLight>;
 
@@ -2328,11 +2333,12 @@ void Renderer::initialize() {
 // (AfterReflectionComponent::isEnabled); without them the returns fold into selects.
 s32 GetAfterReflectionCategory(std::string_view kind) {
     if (kind == "player") {
-        asm volatile("");
+        FAKE_BARRIER_VOLATILE();
         return 0;
     }
     if (kind == "npc") {
-        asm volatile("");
+        // FAKE: an empty asm, so that the code before and after it is not merged or moved.
+        FAKE_BARRIER_VOLATILE();
         return 1;
     }
     if (kind == "item") {

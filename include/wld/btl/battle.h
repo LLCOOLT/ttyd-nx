@@ -82,6 +82,8 @@ struct BattleAlliance {
     bool m_Defeated;  // 0x8
     u8 pad_9[0xc - 0x9];
 };
+static_assert(sizeof(BattleAlliance) == 0xc, "BattleAlliance layout");
+static_assert(offsetof(BattleAlliance, m_Defeated) == 0x8, "BattleAlliance layout");
 // BattleAlliance::m_LossCondition bits (names invented): every unit that can act is out, or
 // every leader (UNITATTR_Leader) is.
 const u32 BATTLE_LOSS_ALL_UNITS = 0x1;
@@ -159,6 +161,7 @@ struct BattleSetUnit {
     // The items the unit may hold or drop, a table of data::g_UnitItemListTable by its name.
     const char* m_ItemDropTable;  // 0x38
 };
+static_assert(offsetof(BattleSetUnit, m_ItemDropTable) == 0x38, "BattleSetUnit layout");
 
 struct BattleSetGroup {
     // The group's id (the btl native GetBattleSetGroupId).
@@ -183,6 +186,8 @@ struct BattleSetGroup {
     const char* m_FpCoinTable;  // 0x50
     s32 m_StarPointBonus;       // 0x58: bonus star points/coins at battle end
 };
+static_assert(sizeof(BattleSetGroup) == 0x60, "BattleSetGroup layout");
+static_assert(offsetof(BattleSetGroup, m_StarPointBonus) == 0x58, "BattleSetGroup layout");
 
 // One row of a coin drop table, for a share of Mario's HP or FP up to m_Percent (a row with
 // m_Percent 0 ends the table): with m_Chance percent, m_Rolls rolls of m_RollChance percent
@@ -205,6 +210,8 @@ struct BattlePartyKeep {
     u16 m_SkillDisableTurn;
     u16 m_ItemDisableTurn;
 };
+static_assert(sizeof(BattlePartyKeep) == 0x94, "BattlePartyKeep layout");
+static_assert(offsetof(BattlePartyKeep, m_StatusFlags) == 0x8c, "BattlePartyKeep layout");
 // The number of party numbers TransPartyId gives (0 to 6).
 const s32 PARTY_KEEP_MAX = 7;
 
@@ -559,7 +566,7 @@ void SplineGetValue(math::Vec3* out, f32 t, s32 n, math::Vec3* points, f32* time
 s32 TransPartyId(const std::string& kind);
 
 // The units of a first strike: the one striking and the one struck (0x71004572d0).
-// FAKE: noescape (docs/FAKES.md): main's callers end with a tail call (inferred at link time).
+// FAKE: noescape: main's callers end with a tail call (inferred at link time).
 void GetFirstAttackUnit(unit::BTLUNIT** __attribute__((noescape)) attacker,
                         unit::BTLUNIT** __attribute__((noescape)) target);
 
@@ -606,6 +613,9 @@ struct CounterWork {
     s32 m_HitEvent = 0;             // 0x14
     bool m_PrinceMash = false;      // 0x18: Prince Mush's counter
 };
+static_assert(sizeof(CounterWork) == 0x1c, "CounterWork layout");
+static_assert(offsetof(CounterWork, m_HoldFast) == 0x6, "CounterWork layout");
+static_assert(offsetof(CounterWork, m_PrinceMash) == 0x18, "CounterWork layout");
 
 // The damage of the GameCube release's battle_damage.c (0x7100461150-0x710046aa10; see
 // src/wld/btl/battle_damage.cpp).
@@ -646,6 +656,7 @@ struct EnemyItemEvent {
     EnemyItemEvent(s32 kind, const char* name) : m_Kind(kind), m_Name(name) {}
     EnemyItemEvent(const EnemyItemEvent& other) : m_Kind(other.m_Kind), m_Name(other.m_Name) {}
 };
+static_assert(sizeof(EnemyItemEvent) == 0x10, "EnemyItemEvent layout");
 // The event of the item `unit` holds if it uses it this turn (0x710046e890).
 EnemyItemEvent BattleEnemyUseItemCheck(unit::BTLUNIT* unit);
 

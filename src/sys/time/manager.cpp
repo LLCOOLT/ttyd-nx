@@ -136,6 +136,7 @@ Manager* Manager::Create() {
     return manager;
 }
 
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) f32 GetFieldDeltaMsec() {
     return g_TimeManager->m_Timers[TIMER_FIELD].m_Rate * (1000.0f / 60.0f);
 }

@@ -19,6 +19,7 @@
 namespace nn {
 namespace g3d {
 
+// The bone's user data called `name`, null when it has none.
 inline const ResUserData* ResBone::FindUserDataInline(const char* name) const {
     if (m_pUserDataDic == nullptr) {
         return nullptr;
@@ -221,7 +222,7 @@ static inline s32 RoundHalfAway(f32 x) {
     return -(s32)(0.5f - x);
 }
 
-// angleABf's octant approximation of the direction (x, z), inlined here with its own table.
+// The direction of (x, z) in degrees, 0 to 360, from a table as angleABf does it.
 static inline f32 DirectionAngle(f32 x, f32 z) {
     f32 xabs = std::fabs(x);
     f32 zabs = std::fabs(z);

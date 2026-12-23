@@ -139,8 +139,8 @@ void ScriptFunc::set(const char* category, const char* funcName, const as::Scrip
 }
 
 // FAKE: whether one of `actions`' running scripts is held (paused, stopped by the run control or
-// held by its flags; the native npc::IsPausedAction, docs/FAKES.md): inlined only at the link after
-// the native's handle lookup, its accesses keep the lookup's null path in front of them.
+// held by its flags; the native npc::IsPausedAction): inlined only at the link after the native's
+// handle lookup, its accesses keep the lookup's null path in front of them.
 bool IsActionPaused(const ActionScripts* actions) {
     for (u32 i = 0; i < actions->m_Num; i++) {
         as::Context* context = actions->m_Funcs[i].m_Context.get();
@@ -239,9 +239,9 @@ void ActionScripts::start(s32 mode) {
             // Without an owner the context keeps its handles.
             Chr* owner = m_Owner.get();
             if (owner != nullptr) {
-                ctx->m_Player = ::util::Handle<fld::player::Player>(DynamicCast<fld::player::Player>(owner));
-                ctx->m_Npc = ::util::Handle<fld::npc::Npc>(DynamicCast<fld::npc::Npc>(owner));
-                ctx->m_Party = ::util::Handle<fld::party::Party>(DynamicCast<fld::party::Party>(owner));
+                ctx->m_Player = fld::player::PlayerHandle(DynamicCast<fld::player::Player>(owner));
+                ctx->m_Npc = fld::npc::NpcHandle(DynamicCast<fld::npc::Npc>(owner));
+                ctx->m_Party = fld::party::PartyHandle(DynamicCast<fld::party::Party>(owner));
                 ctx->m_Mobj = fld::mobj::MobjHandle(DynamicCast<fld::mobj::Mobj>(owner));
                 ctx->m_Item = fld::item::ItemHandle(DynamicCast<fld::item::Item>(owner));
             }
@@ -269,7 +269,8 @@ static void RequestWithArgs(ActionScripts& scripts, u32 type, bool force, void* 
         ScriptFunc* f = &scripts.m_Funcs[type];
         scripts.m_Last = f;
         f->m_Started = true;
-        FAKE_USE_VOLATILE(&f->m_Started);  // FAKE: pre-index strb [x8, #0x68]!
+        FAKE_USE_VOLATILE(&f->m_Started);  // FAKE: a use of the address, so that the store forms it
+        // (pre-indexed, as in main)
         scripts.m_LastType = type;
         SetRunFlag(scripts, type);
         scripts.m_Args[0].setVariable(var0);
@@ -306,7 +307,8 @@ void ActionScripts::request(u32 type, bool force, const as::Variable& arg0, cons
             ScriptFunc* f = &m_Funcs[type];
             m_Last = f;
             f->m_Started = true;
-            FAKE_USE_VOLATILE(&f->m_Started);  // FAKE: pre-index strb [x8, #0x68]!
+            FAKE_USE_VOLATILE(&f->m_Started);  // FAKE: a use of the address, so that the store
+            // forms it (pre-indexed, as in main)
             m_LastType = type;
             SetRunFlag(*this, type);
             m_Args[0].setVariable(arg0);
@@ -465,8 +467,8 @@ math::Vec3 Param::getDirVec() const {
     return dir;
 }
 
-// Element count taken from the raw byte span. The shift is then not known to be exact, so the
-// loop guard compares the shifted span with 0x100000000 as in main. See docs/FAKES.md.
+// FAKE: the element count taken from the raw byte span. The shift is then not known to be exact, so the
+// loop guard compares the shifted span with 0x100000000 as in main.
 template <typename T>
 static inline s32 RawCount(const std::vector<T>& v) {
     return static_cast<s32>((reinterpret_cast<uintptr_t>(v.data() + v.size()) -
@@ -474,7 +476,7 @@ static inline s32 RawCount(const std::vector<T>& v) {
                             sizeof(T));
 }
 
-// Defined in chr.cpp and inlined at link time (see the note there and docs/FAKES.md).
+// Defined in chr.cpp and inlined at link time (see the note there).
 base::Model* ForEachModelGetModel(Chr* chr);
 gfx::models::DefaultObj* ForEachModelGetObj(base::Model* model);
 
@@ -498,7 +500,7 @@ void ForEachModel(Chr* chr, const std::function<void(gfx::models::DefaultObj*)>&
 // 0x71005111e0
 static gfx::models::DefaultObj* GetShownObj(base::Model* model);
 
-// Defined in chr.cpp and inlined at link time (see the note there and docs/FAKES.md).
+// Defined in chr.cpp and inlined at link time (see the note there).
 const char* SetupAfterReflectionGetName(Chr* chr);
 
 void SetupAfterReflection(Chr* chr, const char* kind, size_t category, s32 priority, s32 flags) {
@@ -659,10 +661,10 @@ void SetupMapTextures(Chr* chr) {
                     }
                 }
                 base = ss.str();
-                gfx::TextureLibrary::TextureRef found =
+                nn::g3d::TextureRef found =
                     gfx::g_Manager->m_TextureLibrary->findTexture(4, base, std::string("_MM"));
-                if (found.m_View != nullptr && found.m_Slot.IsValid()) {
-                    nn::g3d::TextureRef texRef = {found.m_View, found.m_Slot};
+                if (found.pTextureView != nullptr && found.descriptorSlot.IsValid()) {
+                    nn::g3d::TextureRef texRef = {found.pTextureView, found.descriptorSlot};
                     mat->SetTexture(j, texRef);
                     replaced = true;
                 }
@@ -679,10 +681,10 @@ void SetupMapTextures(Chr* chr) {
                     }
                 }
                 base = ss.str();
-                gfx::TextureLibrary::TextureRef found =
+                nn::g3d::TextureRef found =
                     gfx::g_Manager->m_TextureLibrary->findTexture(5, base, std::string("_DM"));
-                if (found.m_View != nullptr && found.m_Slot.IsValid()) {
-                    nn::g3d::TextureRef texRef = {found.m_View, found.m_Slot};
+                if (found.pTextureView != nullptr && found.descriptorSlot.IsValid()) {
+                    nn::g3d::TextureRef texRef = {found.pTextureView, found.descriptorSlot};
                     mat->SetTexture(j, texRef);
                     replaced = true;
                 }
@@ -712,19 +714,19 @@ static void ReplaceMapTexture(void* material, u32 index) {
         }
     }
     base = ss.str();
-    gfx::TextureLibrary::TextureRef foundMm =
+    nn::g3d::TextureRef foundMm =
         gfx::g_Manager->m_TextureLibrary->findTexture(4, base, std::string("_MM"));
-    if (foundMm.m_View != nullptr && foundMm.m_Slot.IsValid()) {
-        nn::g3d::TextureRef texRef = {foundMm.m_View, foundMm.m_Slot};
+    if (foundMm.pTextureView != nullptr && foundMm.descriptorSlot.IsValid()) {
+        nn::g3d::TextureRef texRef = {foundMm.pTextureView, foundMm.descriptorSlot};
         reinterpret_cast<void (**)(nn::g3d::MaterialObj*, int)>(mat)[0x78 / sizeof(void*)] = nullptr;
         mat->SetTexture(index, texRef);
         reinterpret_cast<void (**)(nn::g3d::MaterialObj*, int)>(mat)[0x78 / sizeof(void*)] =
             reinterpret_cast<void (*)(nn::g3d::MaterialObj*, int)>(ReplaceMapTexture);
     }
-    gfx::TextureLibrary::TextureRef foundDm =
+    nn::g3d::TextureRef foundDm =
         gfx::g_Manager->m_TextureLibrary->findTexture(5, base, std::string("_DM"));
-    if (foundDm.m_View != nullptr && foundDm.m_Slot.IsValid()) {
-        nn::g3d::TextureRef texRefDm = {foundDm.m_View, foundDm.m_Slot};
+    if (foundDm.pTextureView != nullptr && foundDm.descriptorSlot.IsValid()) {
+        nn::g3d::TextureRef texRefDm = {foundDm.pTextureView, foundDm.descriptorSlot};
         reinterpret_cast<void (**)(nn::g3d::MaterialObj*, int)>(mat)[0x78 / sizeof(void*)] = nullptr;
         mat->SetTexture(index, texRefDm);
         reinterpret_cast<void (**)(nn::g3d::MaterialObj*, int)>(mat)[0x78 / sizeof(void*)] =
@@ -734,7 +736,7 @@ static void ReplaceMapTexture(void* material, u32 index) {
 
 // FAKE: opaque pre-link guard for SetAlbedoAndEmission_Internal (src/script/chr_11.cpp); ThinLTO
 // folds it to false before post-link GVN/PostGenericScheduler, keeping each(model) virtual via
-// mem::Manager::Alloc non-noalias without leaving an inline asm in bb.9 (docs/FAKES.md).
+// mem::Manager::Alloc non-noalias without leaving an inline asm in bb.9.
 bool IsAlbedoPrelinkGuard() {
     return false;
 }

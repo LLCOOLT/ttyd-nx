@@ -32,6 +32,8 @@ public:
 
     Mobj* m_Mobj;  // 0x40: the owner again
 };
+static_assert(sizeof(MobjStateManager) == 0x48, "MobjStateManager layout");
+static_assert(offsetof(MobjStateManager, m_Mobj) == 0x40, "MobjStateManager layout");
 
 class Manager;
 
@@ -109,6 +111,11 @@ public:
     s32 m_Moving;  // 0x1030
     u8 pad_1034[0x1040 - 0x1034];
 };
+static_assert(sizeof(Mobj) == 0x1040, "Mobj layout");
+static_assert(offsetof(Mobj, m_Group) == 0xf20, "Mobj layout");
+static_assert(offsetof(Mobj, m_RideOffset) == 0xfa0, "Mobj layout");
+static_assert(offsetof(Mobj, m_MoveCount) == 0xfe0, "Mobj layout");
+static_assert(offsetof(Mobj, m_Moving) == 0x1030, "Mobj layout");
 
 }  // namespace mobj
 }  // namespace btl
@@ -116,4 +123,5 @@ public:
 
 // Instantiated in src/wld/btl/mobj/mobj.cpp (the manager's destructor reaches the base's vtable
 // through the GOT).
+// Kept (possibly original): instantiated in another file, as in main.
 extern template class wld::base::StateManager<wld::btl::mobj::Mobj, wld::btl::mobj::MobjStateId>;

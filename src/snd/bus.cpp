@@ -40,6 +40,7 @@ void Bus::Change(s32 mode, const data::BusData* data) {
             state.m_Data = nullptr;
             if (current != nullptr) {
                 const data::BusData::Line* line = current->lines;
+                // BUG: m_Data was cleared above; the count meant is `current`'s.
                 for (s32 i = 0; i < state.m_Data->lineCount; line++) {
                     m_Owner->m_Effect->ReleaseFx(line->bus, line->type);
                 }
@@ -70,6 +71,7 @@ void Bus::Change(s32 mode, const data::BusData* data) {
             state.m_Data = nullptr;
             if (current != nullptr) {
                 const data::BusData::Line* line = current->lines;
+                // BUG: m_Data was cleared above; the count meant is `current`'s.
                 for (s32 i = 0; i < state.m_Data->lineCount; line++) {
                     m_Owner->m_Effect->ReleaseFx(line->bus, line->type);
                 }

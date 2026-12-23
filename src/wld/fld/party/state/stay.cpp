@@ -1,6 +1,6 @@
 // A partner's Stay state (wld::fld::party::state::Stay).
 
-// FAKE: sinf and cosf declared const before <cmath> (docs/FAKES.md), so the calls are the llvm.sin/llvm.cos intrinsics
+// FAKE: sinf and cosf declared const before <cmath>, so the calls are the llvm.sin/llvm.cos intrinsics
 // (no errno) and Reassociate keeps `cos * 0 + sin * 0.5` in source order, as main has it.
 extern "C" float sinf(float) __attribute__((const));
 extern "C" float cosf(float) __attribute__((const));
@@ -136,8 +136,8 @@ static inline void FollowWhenFar(Party*& party, bool canFollow) {
             if (distance >= radius + 1.5f) {
                 party->changeState(STATE_DASH, false);
             } else if (distance >= FollowRadius(party) + 1.0f) {
-                // FAKE: FAKE_BARRIER (docs/FAKES.md): keeps this arm a block of its own, which sets the scale of
-                // the block frequencies MachineCSE compares above ("静止" shared by the tired look's arms).
+                // FAKE: FAKE_BARRIER: keeps this arm a block of its own, which sets the scale of the
+                // block frequencies MachineCSE compares above ("静止" shared by the tired look's arms).
                 FAKE_BARRIER();
                 party->changeState(STATE_WALK, false);
             }
@@ -204,8 +204,8 @@ void Stay::update(Party* party) {
     // Follow again once the target has gone far enough.
     bool canFollow;
     if (!noMario) {
-        // FAKE: an always true assume (docs/FAKES.md): its load keeps SimplifyCFG from hoisting the arms'
-        // common first loads, as in main, and is gone before instruction selection.
+        // FAKE: an always true assume: its load keeps SimplifyCFG from hoisting the arms' common
+        // first loads, as in main, and is gone before instruction selection.
         __builtin_assume(mario->m_StatusFlags != 0xffffffff);
         fld::Manager* manager = fld::g_Manager;
         canFollow = !manager->m_InBattle &&

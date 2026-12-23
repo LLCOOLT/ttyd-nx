@@ -52,13 +52,11 @@
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
-// their addresses with adrp/add as from the file that defines them.
+// Kept (possibly original): hidden visibility: main reaches these directly, as from the file that defines them.
 #define HIDDEN __attribute__((visibility("hidden")))
 
 namespace math {
-// FAKE: OUT_OF_LINE_ACCESSOR (docs/FAKES.md): src/math/math.cpp; updateCrowd's arms stay apart until the link.
+// FAKE: OUT_OF_LINE_ACCESSOR: src/math/math.cpp; updateCrowd's arms stay apart until the link.
 void SetXAtLink(math::Vec3& vec, f32 x);
 void ClearBitsAtLink(u16& flags, u32 bits);
 void SetBitsAtLink(u16& flags, u32 bits);
@@ -214,7 +212,7 @@ HIDDEN void updateCrowd();   // 0x7100a697a0
 
 // The loop of Mario pushing into the crowd (0x7102610700).
 // FAKE: built by the non-constexpr constructor, so the unit's initialiser stores it first, as main
-// does (docs/FAKES.md).
+// does.
 static snd::Handle s_PushSe(static_cast<const snd::HandlePtr*>(nullptr));
 
 // The crowd (0x7100f022b0).
@@ -332,13 +330,19 @@ static math::Vec3 s_BasePos(190.0f, -14.0f, 2.0f);
 // Turns every crowd NPC of the boss back to the front.
 // 0x7100a676a0
 static void MoamoaRYReset() {
-    for (s32 i = 0; i < rsh_06::g_Moamoa->m_PartCount; i++) {
-        wld::fld::nannpc::MassNpc* npc = &wld::fld::nannpc::GetMassWork().table[i];
-        npc->ry = 0.0f;
-        npc->reqRy = 0.0f;
+    auto* moamoa = rsh_06::g_Moamoa;
+    if (moamoa->m_PartCount > 0) {
+        wld::fld::nannpc::MassNpc* table = wld::fld::nannpc::GetMassWork().table.get();
+        wld::fld::nannpc::MassNpc* npc = table;
+        for (s32 i = 0; i < moamoa->m_PartCount; i++, npc++) {
+            npc->ry = 0.0f;
+            npc->reqRy = 0.0f;
+        }
     }
     as::Context::current()->done();
 }
+
+namespace {
 
 // What a part looks like once MOAMOA_PART_FLAG_KIND is set: the character and its animation, by
 // MoamoaPart::m_Kind (0x7100f028f8): the moamoa, then the passengers it swallowed.
@@ -346,6 +350,9 @@ struct MoamoaKind {
     const char* chr;
     const char* anime;
 };
+
+}  // namespace
+
 static const MoamoaKind s_Kinds[] = {
     {"モアモア", "N_WaitA1"},
     {"モアモア", "N_DamageA1"},
@@ -405,7 +412,7 @@ static inline void SetPartAnim(rsh_06::MoamoaPart* part, const char* chr, const 
 }
 
 // The animation `anim` ("N_WaitA1", "N_WaitC1"), as its kind's once MOAMOA_PART_FLAG_KIND is set.
-// FAKE: always_inline (docs/FAKES.md): main inlines every use in updateCrowd.
+// FAKE: always_inline: main inlines every use in updateCrowd.
 __attribute__((always_inline)) static inline void SetPartKindAnim(rsh_06::MoamoaPart* part, const char* anim) {
     rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
     const char* chr = "モアモア";
@@ -419,9 +426,9 @@ __attribute__((always_inline)) static inline void SetPartKindAnim(rsh_06::Moamoa
 
 // Turns every part's crowd NPC -45 degrees about y, holds the parts in the boss and sets them
 // fused with their waiting animation.
-// FAKE: always_inline (docs/FAKES.md): main inlines it into both natives before their done() call is
-// marked a tail call (the rotation matrix escapes), so done()'s handler release is a plain call.
-// It takes the caller's moamoa: main reuses the parts pointer of the caller's wait loop.
+// FAKE: always_inline: main inlines it into both natives before their done() call is marked a tail
+// call (the rotation matrix escapes), so done()'s handler release is a plain call. It takes the
+// caller's moamoa: main reuses the parts pointer of the caller's wait loop.
 __attribute__((always_inline)) static inline void FuseParts(rsh_06::Moamoa* moamoa) {
     rsh_06::MoamoaPart* part = moamoa->m_Parts;
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
@@ -830,7 +837,7 @@ static inline bool FindFloorY(f32 x, f32 y, f32 z, f32& floorY) {
     math::Vec3 end = start + math::Vec3(0.0f, -1000000.0f, 0.0f);
     CollisionSegment segment(math::Vec3(nn::util::neon::VectorZeroW(start._v)),
                              math::Vec3(nn::util::neon::VectorZeroW(end._v)));
-    // FAKE: (docs/FAKES.md) main clears w of the end point twice.
+    // FAKE: main clears w of the end point twice.
     segment.m_End.set_z(segment.m_End.get_z());
     CollisionResult result;
     if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
@@ -842,7 +849,7 @@ static inline bool FindFloorY(f32 x, f32 y, f32 z, f32& floorY) {
 
 // Starts the jump of `part` (shown by `npc`) to (x, y, z) at `speed` with `gravity`; it goes on to
 // step `next` once landed. The place is first put onto the floor below.
-// FAKE: not static (docs/FAKES.md): only the link inlines it, as the order in which updateCrowd's loop constants are
+// FAKE: not static: only the link inlines it, as the order in which updateCrowd's loop constants are
 // read in main shows.
 HIDDEN void StartFloorJump(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld::nannpc::MassNpc* npc,
                                   rsh_06::MoamoaPart* part, u16 next) {
@@ -902,6 +909,8 @@ static inline void BlowAway(rsh_06::MoamoaPart* part, const wld::fld::nannpc::Ma
     SetPartKindAnim(part, "N_DamageA1");
 }
 
+namespace {
+
 // What hits a part of the crowd.
 enum PartHit : s32 {
     PART_HIT_NONE,
@@ -912,6 +921,8 @@ enum PartHit : s32 {
     PART_HIT_WIND,   // the partner's gust
     PART_HIT_JUMP,   // Mario jumps on it
 };
+
+}  // namespace
 
 // What of Mario or his partner hits `part` this frame. The jump's script and the sounds of the shell and the gust are
 // started here, the caller does the rest.
@@ -1057,13 +1068,14 @@ static inline bool PushMario(wld::fld::player::Player* mario, const math::Vec3& 
         mario->m_StickMoveScale = 1.0f;
         f32 power = (1.0f - scale) * -0.25f;
         math::Vec3 back(0.0f, 0.0f, 0.0f);
-        // FAKE: (docs/FAKES.md) keeps the inserts of y, z and w apart; twice here for the place of the fcmp below.
+        // FAKE: keeps the inserts of y, z and w apart; twice here for the place of the fcmp below.
         FAKE_VALUE_FP(back._v);
         FAKE_VALUE_FP(back._v);
         back.set_x(power);
         back.set_y(0.0f);
         FAKE_VALUE_FP(back._v);
         back._v = vsetq_lane_f32(0.0f, back._v, 2);
+        // FAKE: an empty asm hides `back._v` from the optimiser.
         FAKE_VALUE_FP(back._v);
         back._v = vsetq_lane_f32(0.0f, back._v, 3);
         mario->m_MovePower = back;
@@ -1291,7 +1303,7 @@ static inline bool UpdateState(wld::fld::player::Player* mario, gfx::Camera* cam
         x += fade * (part->m_JumpGravity * math::SinRad(rad));
         y += fade * part->m_JumpSpeed;
         z += fade * (-part->m_JumpGravity * math::CosRad(rad));
-        // FAKE: keeps the vector load (docs/FAKES.md).
+        // FAKE: the assume keeps the vector load and its lane reads.
         FAKE_KEEP_VECTOR(npc->pos._v);
         npc->pos = math::Vec3(npc->pos.get_x() + (x - npc->pos.get_x()) / 15.0f,
                               npc->pos.get_y() + (y - npc->pos.get_y()) / 15.0f,
@@ -1334,7 +1346,7 @@ static inline bool UpdateState(wld::fld::player::Player* mario, gfx::Camera* cam
         break;
     case MOAMOA_PART_STATE_BLOWN + 2: {
         math::Vec3& speed = part->m_JumpGoal;
-        // FAKE: keeps the vector load (docs/FAKES.md).
+        // FAKE: the assume keeps the vector load and its lane reads.
         FAKE_KEEP_VECTOR(speed._v);
         f32 x = 1.1f * speed.get_x();
         f32 y = 1.02f * speed.get_y();
@@ -1373,7 +1385,7 @@ void rsh_06::updateCrowd() {
                 running = context->m_State == 1 || running;
             }
             if ((wld::fld::player::g_Manager->find("mario")->m_Flags->action & 0xa00) != 0 || running) {
-                // FAKE: calls until the link (docs/FAKES.md): main keeps the two arms.
+                // FAKE: calls until the link: main keeps the two arms.
                 math::SetBitsAtLink(g_Moamoa->m_Flags, 0x10);
             } else {
                 math::ClearBitsAtLink(g_Moamoa->m_Flags, 0x10);
@@ -1541,7 +1553,7 @@ void rsh_06::updateCrowd() {
                 x -= 45.0f;
                 if ((part->m_Flags & MOAMOA_PART_FLAG_WALL) == 0) {
                     if (x > 3.9f) {
-                        // FAKE: a call until the link (docs/FAKES.md): main reads the flags again below.
+                        // FAKE: a call until the link: main reads the flags again below.
                         math::SetXAtLink(npc->pos, x);
                     }
                 } else if (x > 2.0f) {
@@ -1571,7 +1583,7 @@ void rsh_06::updateCrowd() {
                 }
                 npc->pos.set_z(std::fmin(std::fmax(npc->pos.get_z(), -2.5f), 7.5f));
             } else if (npc->pos.get_x() < 2.0f) {
-                // FAKE: a call until the link (docs/FAKES.md): main reads the position again above.
+                // FAKE: a call until the link: main reads the position again above.
                 math::SetXAtLink(npc->pos, RandRange(2.0f, 2.5f));
             }
         }
@@ -1657,7 +1669,7 @@ void rsh_06::updateCrowd() {
 // the first's by its place among the parts of its bone pair. The bones' world positions are
 // those of the locators of the base model's current object (made on demand, their reference
 // count raised); zero without a model.
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from updateCrowd.
+// FAKE: noinline: main calls it out of line from updateCrowd.
 // 0x7100a6e0a0
 __attribute__((noinline)) static void GetBonePos(const rsh_06::MoamoaPart* part, math::Vec3* pos) {
     wld::fld::npc::Npc* base = GetBaseNpc();

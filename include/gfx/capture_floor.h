@@ -50,5 +50,8 @@ public:
     nn::util::Vector3fType m_FloorPositions[FLOOR_COUNT];  // 0xa90
     nn::util::Vector3fType m_FloorRotations[FLOOR_COUNT];  // 0xab0: in radians
 };
+static_assert(sizeof(CaptureFloor) == 0xad0, "CaptureFloor layout");
+static_assert(offsetof(CaptureFloor, m_State) == 0x5b0, "CaptureFloor layout");
+static_assert(offsetof(CaptureFloor, m_FloorRotations) == 0xab0, "CaptureFloor layout");
 
 }  // namespace gfx

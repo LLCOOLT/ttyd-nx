@@ -29,7 +29,7 @@ namespace wld {
 namespace chr {
 
 // 0x71008fb55c
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from Party::Manager wind functions.
+// FAKE: noinline: main calls it out of line from Party::Manager wind functions.
 __attribute__((noinline)) bool HitShape::Part::isHitMap(f32 scale, Part* part) {
     fld::player::Player* mario = fld::player::g_Manager->find("mario");
     // Only the wind's shape (kind 5).
@@ -63,6 +63,7 @@ __attribute__((noinline)) bool HitShape::Part::isHitMap(f32 scale, Part* part) {
     if (!g_CollisionScene->checkSegment(&result, segment, nullptr, ~2ull)) {
         return false;
     }
+    // FAKE: branch weight: it decides the order of the blocks.
     if (__builtin_expect_with_probability(std::strcmp(result.m_Shape, "A_hako_hako") == 0, 0, 0.99)) {
         FAKE_BARRIER();
         return true;
@@ -168,7 +169,7 @@ static inline math::Vec3 FollowMesh(HitObj* obj, const math::Vec3& next, const m
     math::Vec3 target;
     target = mesh->m_Matrix.Transform(obj->ridePos);
     // FAKE: hides that the fourth lane was just cleared; InstCombine keeps the uncleared vector in a
-    // second register otherwise (docs/FAKES.md).
+    // second register otherwise.
     FAKE_VALUE_FP(target._v);
     math::Vec3 move = next - start;
     // On ground flatter than 30 degrees (and a mesh not of bit 43), a carry that is more up or
@@ -216,13 +217,13 @@ static inline math::Vec3 FollowMesh(HitObj* obj, const math::Vec3& next, const m
 }
 
 // 0x71008fd04c
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from HitObj::walk, checkMeshPassThrough, and CheckCTree::_checkMap.
+// FAKE: noinline: main calls it out of line from HitObj::walk, checkMeshPassThrough, and CheckCTree::_checkMap.
 __attribute__((noinline)) void HitObj::begin(const math::Vec3& next, const CCollisionSceneWiiU* scene, u32 flags, f32 step) {
     math::Vec3 start;
     start = pos;
     nextPos = start;
     // With bit 0 of `flags` the object only takes `next`.
-    // FAKE: the branch weight lays this arm out first, as main has it (docs/FAKES.md).
+    // FAKE: the branch weight lays this arm out first, as main has it.
     if (__builtin_expect_with_probability((flags & 1) != 0, 1, 0.6)) {
         pos = next;
         updateProbes();
@@ -244,8 +245,7 @@ __attribute__((noinline)) void HitObj::begin(const math::Vec3& next, const CColl
 }
 
 // 0x71008fd670
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void HitObj::updateProbes() {
     // The shape's centre: the step height and the half height above the feet (2.3 above them
     // for the player's usual styles: 1.2 and 1.1).
@@ -308,8 +308,7 @@ __attribute__((noinline)) void HitObj::updateProbes() {
     headProbes[1].dir = axisY;
     // The first one's is the same axis with the second's z.
     // FAKE: the copy is done on integer lanes, and the two assumes (neither lane has the bits of one
-    // particular NaN) give both casts a second use, so InstCombine does not fold the z copy away
-    // (docs/FAKES.md).
+    // particular NaN) give both casts a second use, so InstCombine does not fold the z copy away.
     int32x4_t axisBits = vreinterpretq_s32_f32(vsetq_lane_f32(0.0f, matrix.get_axis_y()._v, 3));
     int32x4_t dirBits = vreinterpretq_s32_f32(headProbes[1].dir._v);
     __builtin_assume(axisBits[0] != 0x7fffffff);
@@ -318,7 +317,7 @@ __attribute__((noinline)) void HitObj::updateProbes() {
 }
 
 // 0x71008fd8e8
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from its 9 callers.
+// FAKE: noinline: main calls it out of line from its 9 callers.
 __attribute__((noinline)) void HitObj::setPos(const math::Vec3& p) {
     pos = p;
     nextPos = p;
@@ -337,6 +336,7 @@ __attribute__((noinline)) void HitObj::setPos(const math::Vec3& p) {
 
 // The nearest face of the mesh that the segment p-q (in the mesh's space) crosses from the front:
 // where on the segment, and the face's normal. (Provisional name; main inlines it.)
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) bool CheckMeshFaces(const CMeshWiiU* mesh, const math::Vec3& p,
                                                                  const math::Vec3& q, f32* hitAt,
                                                                  math::Vec3* normal) {
@@ -375,7 +375,7 @@ static inline __attribute__((always_inline)) bool CheckMeshFaces(const CMeshWiiU
 }
 
 // 0x71008fda20
-// FAKE: weak (docs/FAKES.md): keeps the unread first argument, which main passes.
+// FAKE: weak: keeps the unread first argument, which main passes.
 __attribute__((weak)) bool HitObj::checkMeshPassThrough(const void* unused, HitObj* obj, const CCollisionSceneWiiU* scene, u64 exclude) {
     (void)unused;
     math::Vec3 target = obj->nextPos;
@@ -495,7 +495,7 @@ __attribute__((weak)) bool HitObj::checkMeshPassThrough(const void* unused, HitO
 }
 
 // 0x71008fe08c
-// FAKE: weak (docs/FAKES.md): main calls it twice out of line from HitObj::walk, which assumes nothing about it.
+// FAKE: weak: main calls it twice out of line from HitObj::walk, which assumes nothing about it.
 __attribute__((weak)) bool CheckWallSegments(WallSegmentHit* out, HitObj* obj, const CCollisionSceneWiiU* scene,
                        const math::Vec3& start, const math::Vec3& end, u64 exclude) {
     HitFaceSelection walls;
@@ -948,7 +948,8 @@ namespace {
 // walks the old elements with them, which clang only does when the list cannot alias that memory,
 // so the push goes through a __restrict pointer. Main reads m_Hits' begin again after moving the
 // old elements: its relocation loop is outside the noalias scope, which MemAllocator::construct's
-// assume gives (FAKE, see include/global/c_collision_scene.h).
+// assume gives (include/global/c_collision_scene.h).
+// FAKE: the __restrict pointer.
 void PushHit(HitFaceHitList* __restrict list, const HitFaceHit& hit) {
     list->m_Hits.push_back(hit);
 }
@@ -977,7 +978,7 @@ void HitFaceHitList::setBody(f32 sizeX, f32 sizeZ, f32 angle, bool ellipse) {
     m_Ellipse = ellipse;
 }
 
-// FAKE: a function of this file for ResolveWalls (docs/FAKES.md).
+// FAKE: a function of this file for ResolveWalls.
 void SetBodyPos(HitObj* obj, const math::Vec3& pos) { obj->pos = pos; }
 
 const HitFaceHit& HitFaceHitList::firstHit() const { return m_Hits[m_First]; }
@@ -1102,11 +1103,11 @@ void HitFaceHitList::sweepSphere(f32 radius, const math::Vec3& center, bool grou
             // The scale's vector in halves, as VectorSet builds it.
             float32x2_t ratioLow = {ratioX, 1.0f};
             float32x2_t ratioHigh = {ratioZ, 0.0f};
-            // FAKE: (docs/FAKES.md) main keeps the 1.0 of this half in v24 and the zero vector in v25.
+            // FAKE: main keeps the 1.0 of this half in v24 and the zero vector in v25.
             FAKE_VALUE_FP(ratioLow);
             math::Mtx43 scale = math::Mtx43::MakeScale(math::Vec3(vcombine_f32(ratioLow, ratioHigh)));
             math::Mtx43 toEllipse = math::Mtx43::MakeTranslation(-start) * turnBack;
-            // FAKE: (docs/FAKES.md) the two rows' values delay `-start` to its place in main.
+            // FAKE: the two rows' values delay `-start` to its place in main.
             FAKE_VALUE_FP(scale._m.val[1]);
             FAKE_VALUE_FP(scale._m.val[2]);
             toEllipse *= scale;
@@ -1173,8 +1174,8 @@ void HitFaceHitList::sweepSphere(f32 radius, const math::Vec3& center, bool grou
     }
 }
 
-// FAKE: (docs/FAKES.md) the face's normal read through a helper: main forms a fresh address for the
-// normal after the test call instead of reusing the call argument's, which a plain read merges.
+// FAKE: the face's normal read through a helper: main forms a fresh address for the normal after
+// the test call instead of reusing the call argument's, which a plain read merges.
 static inline math::Vec3 FaceNormal(const CFaceHitQuery::Face& face) {
     return math::Vec3(face.m_Normal._v);
 }
@@ -1368,7 +1369,7 @@ void HitFaceHitList::sortHits(const math::Vec3& velocity, bool skipSideTest) {
         f32 z = hit.m_Offset.get_z();
         auto isFace = [&]() { return !entry.second; };
         f32 angle;
-        // FAKE: branch weight (docs/FAKES.md): lays the blocks of the two CalcDir calls out as main.
+        // FAKE: branch weight: lays the blocks of the two CalcDir calls out as main.
         if (__builtin_expect_with_probability(x == 0.0f && z == 0.0f, 1, 0.6)) {
             angle = math::CalcDir(-hit.m_Normal.get_x(), -hit.m_Normal.get_z());
         } else {
@@ -1408,7 +1409,7 @@ void HitFaceHitList::sortHits(const math::Vec3& velocity, bool skipSideTest) {
                 aboveHigh -= 360.0f;
             }
             if (aboveHigh > 0.0f && belowLow < 0.0f) {
-                // FAKE: branch weight (docs/FAKES.md): the polarity of main's branch.
+                // FAKE: branch weight: the polarity of main's branch.
                 if (__builtin_expect_with_probability(!(std::fabs(aboveHigh) <= std::fabs(belowLow)), 0, 0.6)) {
                     low += belowLow;
                 } else {
@@ -1504,8 +1505,8 @@ void HitFaceCollect::setBody(const math::Vec3& bodyMin, const math::Vec3& bodyMa
     m_BodyMax = bodyMax;
 }
 
-// FAKE: TestAABBTriangle called as if its box did not escape, which keeps the box's values over the calls
-// (docs/FAKES.md); CollectModelFaces needs the plain declaration.
+// FAKE: TestAABBTriangle called as if its box did not escape, which keeps the box's values over the calls;
+// CollectModelFaces needs the plain declaration.
 using TestAABBTriangleNoEscape = bool (*)(__attribute__((noescape)) const nn::util::Vector3fType* half, const f32* extent,
                                           const nn::util::Vector3fType* a, const nn::util::Vector3fType* b,
                                           const nn::util::Vector3fType* c, f32* normal, f32* depth);

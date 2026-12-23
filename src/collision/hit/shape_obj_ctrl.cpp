@@ -18,6 +18,7 @@ namespace hit {
 static const char sShapeName[] = ".";
 
 // Gives `obj` an entry "." holding a default T, or turns its entry into one.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 template <class T>
 __attribute__((always_inline)) void PrepareShapeBody(object::ObjRoot* obj) {
     if (!obj->FindShape(sShapeName)->m_Active) {
@@ -42,6 +43,7 @@ void PrepareShapeLocal(object::ObjRoot* obj) {
     PrepareShapeBody<T>(obj);
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 template <class T>
 __attribute__((always_inline)) void PrepareShapeLocal32(object::ObjRoot* obj) {
     if (!obj->FindShape(sShapeName)->m_Active) {
@@ -60,6 +62,7 @@ __attribute__((always_inline)) void PrepareShapeLocal32(object::ObjRoot* obj) {
             ~RawUniquePtr() { ptr.~unique_ptr(); }
         } shape;
         alignas(16) T tmp{};
+        // FAKE: the annotation hides `0` from the optimiser.
         int idx = __builtin_annotation(0, "fake");
         const u64* srcEnd = reinterpret_cast<const u64*>(&tmp) + 2 + idx;
         new (&name.str) std::string(sShapeName);
@@ -92,7 +95,7 @@ void PrepareShapeLocal<shape::AABB>(object::ObjRoot* obj) {
 }
 
 void SegmentCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the vector load and its lane extracts.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
@@ -140,14 +143,14 @@ void SegmentCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
 }
 
 void SegmentCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the vector load and its lane extracts.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Move(obj, off[0], off[1], off[2]);
 }
 
 void SphereCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the vector load and its lane extracts.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
@@ -178,15 +181,15 @@ void SphereCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
 // 0x7100224648
 void SphereCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     obj->FindShape(sShapeName)->MarkChanged();
-    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts (the offset is
-    // not NaN; an assume on obj is already known here and folds away).
+    // FAKE: the assume keeps the vector load and its lane extracts (the offset is not NaN; an
+    // assume on obj is already known here and folds away).
     float32x4_t off = chr.m_HitOffsetPos._v;
     FAKE_KEEP_VECTOR(off);
     Move(obj, off[0], off[1], off[2]);
 }
 
 void AABBCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the vector load and its lane extracts.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
@@ -216,14 +219,14 @@ void AABBCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
 }
 
 void AABBCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the vector load and its lane extracts.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Move(obj, off[0], off[1], off[2]);
 }
 
 void AACylinderCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the vector load and its lane extracts.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
@@ -253,7 +256,7 @@ void AACylinderCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
 }
 
 void AACylinderCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the vector load and its lane extracts.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Move(obj, off[0], off[1], off[2]);
@@ -271,7 +274,7 @@ void YAOBBCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     f32 depth = chr.m_HitDepth;
     box.extent = math::Vec3(width * 0.5f, height * 0.5f, depth * 0.5f);
     box.matrix = math::Mtx43::Identity();
-    // FAKE (docs/FAKES.md): keeps main's ldr q + lane moves for the offset.
+    // FAKE: keeps main's ldr q + lane moves for the offset.
     float32x4_t offset = chr.m_HitOffsetPos._v;
     FAKE_KEEP_VECTOR(offset);
     box.matrix.SetTranslate(math::Vec3(offset[0], offset[1] + box.extent.get_y(), offset[2]));
@@ -308,14 +311,14 @@ void YAOBBCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
 }
 
 void YAOBBCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the vector load and its lane extracts.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Move(obj, off[0], off[1], off[2]);
 }
 
 void OBBCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the vector load and its lane extracts.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
@@ -349,14 +352,14 @@ void OBBCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
 }
 
 void OBBCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the vector load and its lane extracts.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Move(obj, off[0], off[1], off[2]);
 }
 
 void AAEllipseCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the vector load and its lane extracts.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
@@ -390,7 +393,7 @@ void AAEllipseCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
 }
 
 void AAEllipseCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the vector load and its lane extracts.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Move(obj, off[0], off[1], off[2]);
@@ -398,7 +401,7 @@ void AAEllipseCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
 
 // The hammer's shape is made elsewhere; only its position follows the character.
 void HammerCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    // FAKE: the assume keeps the vector load and its lane extracts.
     float32x4_t off = chr.m_HitOffsetPos._v;
     __builtin_assume(obj != nullptr);
     Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
@@ -420,8 +423,8 @@ void HammerCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
 }  // namespace hit
 }  // namespace collision
 
-// FAKE: the controllers' Attach and Resize (not decompiled yet) store each shape with its
-// SpecialFunctionsTemplate; until they are, explicit instantiations emit the members.
+// Kept (possibly original): explicit instantiations emit the members of the SpecialFunctionsTemplate that the
+// controllers' Attach and Resize store each shape with.
 template class util::type_traits::SpecialFunctionsTemplate<collision::shape::Segment>;
 template class util::type_traits::SpecialFunctionsTemplate<collision::shape::Sphere>;
 template class util::type_traits::SpecialFunctionsTemplate<collision::shape::AABB>;

@@ -180,7 +180,7 @@ f32 LinkNode::getDirection() {
     return direction;
 }
 
-// FAKE: noinline (docs/FAKES.md): getType itself, the copy main calls where it does not inline it.
+// FAKE: noinline: getType itself, the copy main calls where it does not inline it.
 __attribute__((noinline)) s32 LinkNode::getTypeOutOfLine() {
     return getType();
 }
@@ -189,8 +189,7 @@ __attribute__((noinline)) s32 LinkNode::getTypeOutOfLine() {
 }  // namespace fld
 }  // namespace wld
 
-// FAKE: an explicit instantiation of as::basic_string::append(const char*, size_t) (0x710055a538),
-// whose copy in the game belongs to this unit. Explicit, it prevails over dbg's implicit copy, so
-// the dbg natives call it without knowing that it returns its string; with dbg's own copy
-// prevailing, the optimiser knows it.
+// Kept (possibly original): an explicit instantiation of as::basic_string::append(const char*, size_t) (0x710055a538),
+// whose copy in the game belongs to this unit. Explicit, it prevails over dbg's implicit copy, so the dbg natives call
+// it without knowing that it returns its string; with dbg's own copy prevailing, the optimiser knows it.
 template as::basic_string& as::basic_string::append(const char* s, size_t n);

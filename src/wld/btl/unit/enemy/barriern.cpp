@@ -244,6 +244,7 @@ static inline s32 MoveSatellites(BTLUNIT* unit) {
 s32 BarriernSatelliteToInside(bool isFirstCall, s32 unitId) {
     BTLUNIT* unit = GetUnit(unitId);
     if (isFirstCall) {
+// Kept (possibly original): the loop stays rolled, as in main.
 #pragma clang loop unroll(disable)
         for (s32 i = 0; i < BARRIERN_SATELLITE_MAX; i++) {
             if (IsNoUnitWork(unit->m_UnitWork[BARRIERN_WORK_SATELLITE + i])) {

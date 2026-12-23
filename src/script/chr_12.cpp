@@ -15,33 +15,39 @@ using wld::chr::Chr;
 using wld::chr::ChrHandle;
 
 
+// The name of a character.
 static as::string GetName(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return as::string(chr->m_Name);
 }
 
+// The id of a character, which says what it is; empty when it has none.
 static as::string GetID(ChrHandle handle) {
     as::Context::current()->done();
     return as::string(handle->getId() != nullptr ? handle->getId() : "");
 }
 
+// Whether a character still exists.
 static bool IsValidHandle(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr != nullptr;
 }
 
+// Where a character stood at first.
 static const math::Vec3& GetFirstPos(ChrHandle handle) {
     as::Context::current()->done();
     return handle.get()->m_FirstPos;
 }
 
+// Where a character stood at first; the same as GetFirstPos.
 static const math::Vec3& _GetFirstPos(const ChrHandle& handle) {
     as::Context::current()->done();
     return handle.get()->m_FirstPos;
 }
 
+// Moves a character to a point that also becomes its first position.
 static void SetFirstPos(ChrHandle handle, math::Vec3& pos) {
     as::Context::current()->done();
     handle->setPos(pos.get_x(), pos.get_y(), pos.get_z());
@@ -55,11 +61,13 @@ static void SetFirstPos(ChrHandle handle, math::Vec3& pos) {
     chr->m_GroundHitIndex = -1;
 }
 
+// The direction a character faced at first, in degrees.
 static f32 GetFirstDir(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_FirstDir;
 }
 
+// Turns a character to a direction that also becomes its first one.
 static void SetFirstDir(ChrHandle handle, f32 dir) {
     as::Context::current()->done();
     Chr* chr = handle.operator->();
@@ -67,41 +75,48 @@ static void SetFirstDir(ChrHandle handle, f32 dir) {
     chr->m_FirstDir = dir;
 }
 
+// The position of a character.
 static math::Vec3 GetPos(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_Position;
 }
 
+// The position of a character before its last movement.
 static math::Vec3 GetPrevPos(ChrHandle handle) {
     as::Context::current()->done();
     Chr* chr = handle.operator->();
     return chr->m_Position - chr->m_MoveVec;
 }
 
+// How far a character moved in the last frame.
 static math::Vec3 GetMoveVec(ChrHandle handle) {
     as::Context::current()->done();
     return handle.get()->m_MoveVec;
 }
 
+// The x position of a character.
 static f32 GetPosX(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_Position.get_x();
 }
 
+// The y position of a character.
 static f32 GetPosY(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_Position.get_y();
 }
 
+// The z position of a character.
 static f32 GetPosZ(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_Position.get_z();
 }
 
+// Puts a character at a point. The way there is not checked for walls.
 static void SetPos(ChrHandle handle, const math::Vec3& pos) {
     Chr* chr = handle.get();
     if (chr != nullptr) {
@@ -125,6 +140,7 @@ static void SetPos(ChrHandle handle, const math::Vec3& pos) {
     as::Context::current()->done();
 }
 
+// Sets the x position of a character.
 // 0x71005d43d0
 static void SetPosX(ChrHandle handle, f32 x) {
     Chr* chr = handle.unchecked();
@@ -140,6 +156,7 @@ static void SetPosX(ChrHandle handle, f32 x) {
     as::Context::current()->done();
 }
 
+// Sets the y position of a character.
 // 0x71005d4500
 static void SetPosY(ChrHandle handle, f32 y) {
     Chr* chr = handle.unchecked();
@@ -155,6 +172,7 @@ static void SetPosY(ChrHandle handle, f32 y) {
     as::Context::current()->done();
 }
 
+// Sets the z position of a character.
 static void SetPosZ(ChrHandle handle, f32 z) {
     Chr* chr = handle.operator->();
     chr->m_SetPosPrev.set_z(z);
@@ -169,74 +187,88 @@ static void SetPosZ(ChrHandle handle, f32 z) {
     as::Context::current()->done();
 }
 
+// Sets the position of a character, but nothing that depends on it, such as the ground under it or
+// what is attached to it.
 static void SetPos_Fast(ChrHandle handle, const math::Vec3& pos) {
     handle->m_Position = pos;
     as::Context::current()->done();
 }
 
+// Sets the x position of a character, but nothing that depends on it.
 static void SetPosX_Fast(ChrHandle handle, f32 x) {
     handle->m_Position.set_x(x);
     as::Context::current()->done();
 }
 
+// Sets the y position of a character, but nothing that depends on it.
 static void SetPosY_Fast(ChrHandle handle, f32 y) {
     handle->m_Position.set_y(y);
     as::Context::current()->done();
 }
 
+// Sets the z position of a character, but nothing that depends on it.
 static void SetPosZ_Fast(ChrHandle handle, f32 z) {
     handle->m_Position.set_z(z);
     as::Context::current()->done();
 }
 
+// The size of a character.
 static math::Vec3 GetScale(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_Scale;
 }
 
+// The size of a character along the x axis.
 static f32 GetScaleX(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_Scale.get_x();
 }
 
+// The size of a character along the y axis.
 static f32 GetScaleY(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_Scale.get_y();
 }
 
+// The size of a character along the z axis.
 static f32 GetScaleZ(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_Scale.get_z();
 }
 
+// Sets the size of a character.
 static void SetScale(ChrHandle handle, const math::Vec3& scale) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     chr->m_Scale = scale;
 }
 
+// Sets the size of a character along the x axis.
 static void SetScaleX(ChrHandle handle, f32 x) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     chr->m_Scale.set_x(x);
 }
 
+// Sets the size of a character along the y axis.
 static void SetScaleY(ChrHandle handle, f32 y) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     chr->m_Scale.set_y(y);
 }
 
+// Sets the size of a character along the z axis.
 static void SetScaleZ(ChrHandle handle, f32 z) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     chr->m_Scale.set_z(z);
 }
 
+// Sets the position, rotation and size of a character's model by a matrix.
 // 0x71005d5350
 static void SetMatrix(ChrHandle handle, const math::Mtx43& matrix) {
     ChrHandle target = handle;
@@ -245,26 +277,31 @@ static void SetMatrix(ChrHandle handle, const math::Mtx43& matrix) {
     chr->m_ModelLoads.m_Model->getSrt().setWorldMatrix(matrix);
 }
 
+// One of the values that the game's own scripts keep for a character.
 static as::Variable& GetPrivWork(ChrHandle handle, s32 no) {
     as::Context::current()->done();
     return *handle->m_Works[no];
 }
 
+// One of the values that a map's scripts keep for a character.
 static as::Variable& GetWork(ChrHandle handle, s32 no) {
     as::Context::current()->done();
     return *handle->m_Works[no + wld::chr::PRIV_WORK_COUNT];
 }
 
+// Sets how near the camera a character starts to fade out.
 static void SetCameraFadeNear(ChrHandle handle, f32 dist) {
     handle->m_CameraFadeNear = dist;
     as::Context::current()->done();
 }
 
+// How near the camera a character starts to fade out.
 static f32 GetCameraFadeNear(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_CameraFadeNear;
 }
 
+// Sets the value `name` in all materials of a character that have it.
 static void SetMaterialParam(ChrHandle handle, as::string name, const math::Vec3& v) {
     nn::g3d::ModelObj* model = &handle->m_ModelLoads.m_Model->getCurrentObj()->m_G3dModel;
     const char* paramName = name.c_str();
@@ -279,6 +316,7 @@ static void SetMaterialParam(ChrHandle handle, as::string name, const math::Vec3
     }
 }
 
+// Sets the value `name` in all materials of a character that have it.
 static void SetMaterialParam(ChrHandle handle, as::string name, f32 v) {
     nn::g3d::ModelObj* model = &handle->m_ModelLoads.m_Model->getCurrentObj()->m_G3dModel;
     const char* paramName = name.c_str();
@@ -292,51 +330,62 @@ static void SetMaterialParam(ChrHandle handle, as::string name, f32 v) {
     }
 }
 
+// Whether any of a character's state flags `flg` (STATUS_*) is set.
 static bool StatusFlgCheck(ChrHandle handle, u32 flg) {
     as::Context::current()->done();
     return (handle->m_StatusFlags & flg) != 0;
 }
 
+// Sets state flags of a character (STATUS_*).
 static void StatusFlgOn(ChrHandle handle, u32 flg) {
     as::Context::current()->done();
     handle->m_StatusFlags |= flg;
 }
 
+// Clears state flags of a character (STATUS_*).
 static void StatusFlgOff(ChrHandle handle, u32 flg) {
     as::Context::current()->done();
     handle->m_StatusFlags &= ~flg;
 }
 
+// Whether a character has any of the properties `flg` (ATTR_*).
 static bool AttributeFlgCheck(ChrHandle handle, u32 flg) {
     as::Context::current()->done();
     return (handle->m_AttributeFlags & flg) != 0;
 }
 
+// Gives a character properties (ATTR_*).
 static void AttributeFlgOn(ChrHandle handle, u32 flg) {
     as::Context::current()->done();
     handle->m_AttributeFlags |= flg;
 }
 
+// Takes properties from a character (ATTR_*).
 static void AttributeFlgOff(ChrHandle handle, u32 flg) {
     as::Context::current()->done();
     handle->m_AttributeFlags &= ~flg;
 }
 
+// Whether any of a character's reaction flags `flg` is set.
 static bool ReactionFlgCheck(ChrHandle handle, u32 flg) {
     as::Context::current()->done();
     return (handle->m_ReactionFlags & flg) != 0;
 }
 
+// Sets reaction flags of a character.
 static void ReactionFlgOn(ChrHandle handle, u32 flg) {
     as::Context::current()->done();
     handle->m_ReactionFlags |= flg;
 }
 
+// Clears reaction flags of a character.
 static void ReactionFlgOff(ChrHandle handle, u32 flg) {
     as::Context::current()->done();
     handle->m_ReactionFlags &= ~flg;
 }
 
+// Starts counting what the player does: turning, hammering and jumping. A character can react to
+// it.
 // 0x71005d6480
 static void EnableGetPlayerAction(ChrHandle handle) {
     as::Context::current()->done();
@@ -350,6 +399,7 @@ static void EnableGetPlayerAction(ChrHandle handle) {
     chr->m_PlayerActionCounts[7] = 0;
 }
 
+// Stops counting what the player does.
 // 0x71005d6580
 static void DisableGetPlayerAction(ChrHandle handle) {
     as::Context::current()->done();
@@ -363,81 +413,97 @@ static void DisableGetPlayerAction(ChrHandle handle) {
     chr->m_PlayerActionCounts[8] = 0;
 }
 
+// How often the player has turned round or pressed a direction in quick succession. The count goes
+// back to 0 after a pause.
 static s32 GetPlayerDirCount(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_PlayerActionCounts[wld::chr::PLAYER_ACTION_DIR];
 }
 
+// How often the player has used the hammer in quick succession. The count goes back to 0 after a
+// pause.
 static s32 GetPlayerHammerCount(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_PlayerActionCounts[wld::chr::PLAYER_ACTION_HAMMER];
 }
 
+// How often the player has jumped in quick succession. The count goes back to 0 after a pause.
 static s32 GetPlayerJumpCount(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_PlayerActionCounts[wld::chr::PLAYER_ACTION_JUMP];
 }
 
+// The width of a character as it is drawn.
 static f32 GetRenderWidth(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_RenderWidth;
 }
 
+// The height of a character as it is drawn.
 static f32 GetRenderHeight(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_RenderHeight;
 }
 
+// The depth of a character as it is drawn.
 static f32 GetRenderDepth(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_RenderDepth;
 }
 
+// The width, height and depth of a character as it is drawn.
 static math::Vec3 GetRenderSize(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return math::Vec3(chr->m_RenderWidth, chr->m_RenderHeight, chr->m_RenderDepth);
 }
 
+// The house a character is in, empty when it is outside.
 static as::string GetHouseId(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return as::string(chr->m_HouseId.c_str());
 }
 
+// Notes which house a character is in, so that it is shown and hidden with that house.
 static void SetHouseId(ChrHandle handle, as::string houseId) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     chr->setHouseId(houseId.c_str());
 }
 
+// How many doors now hold a character for its house. Guess: from the name.
 static s32 GetHouseDoorRefCnt(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_HouseDoorRefCnt;
 }
 
+// Sets how many doors now hold a character for its house. Guess: from the name.
 static void SetHouseDoorRefCnt(ChrHandle handle, s32 cnt) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     chr->m_HouseDoorRefCnt = cnt;
 }
 
+// The message that says what a character or thing is for.
 static as::string GetHelpLabel(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return as::string(chr->m_HelpLabel.c_str());
 }
 
+// Sets the message that says what a character or thing is for.
 static void SetHelpLabel(ChrHandle handle, as::string label) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     chr->setHelpLabel(label.c_str());
 }
 
+// Takes a character out of its house and shows it with what is outside.
 static void SetHouseOut(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
@@ -446,12 +512,15 @@ static void SetHouseOut(ChrHandle handle) {
     chr->m_HouseDoorRefCnt = 0;
 }
 
+// Keeps a character from fading out near the camera, or lets it again.
 static void SetDisableUseDistErase(ChrHandle handle, bool flag) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     chr->m_DisableUseDistErase = flag;
 }
 
+// Makes a character fade out while Mario is inside the map object `parentId`, instead of when it is
+// near the camera.
 static void SetDistEraseParent(ChrHandle handle, as::string parentId) {
     Chr* chr = handle.get();
     as::Context::current()->done();
@@ -460,24 +529,28 @@ static void SetDistEraseParent(ChrHandle handle, as::string parentId) {
     }
 }
 
+// Pushes a character away when it overlaps with the player.
 static void EnableCorrectOverlapPlayer(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     chr->m_CorrectOverlapPlayer = true;
 }
 
+// Lets a character overlap with the player.
 static void DisableCorrectOverlapPlayer(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     chr->m_CorrectOverlapPlayer = false;
 }
 
+// Pushes a character away when it overlaps with the partner.
 static void EnableCorrectOverlapParty(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     chr->m_CorrectOverlapParty = true;
 }
 
+// Lets a character overlap with the partner.
 static void DisableCorrectOverlapParty(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();

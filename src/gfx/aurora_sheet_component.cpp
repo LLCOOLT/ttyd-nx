@@ -9,7 +9,7 @@
 
 namespace gfx {
 
-// Out of line (docs/FAKES.md, the components' destructors): inlined into
+// FAKE: defined here and not in the header: inlined into
 // DefaultObj::_createComponents at link time.
 AuroraSheetComponent::AuroraSheetComponent() = default;
 
@@ -52,6 +52,7 @@ void AuroraSheetComponent::calc() {
     }
 }
 
+// Has nothing to bind before a shape is drawn.
 void AuroraSheetComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {}
 
 }  // namespace gfx

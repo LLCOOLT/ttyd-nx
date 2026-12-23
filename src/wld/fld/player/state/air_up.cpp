@@ -195,6 +195,7 @@ void AirUp::postCollision(Player* player) {
         math::Vec3 bottom = player->m_Position;
         math::Vec3 top = player->m_Position + math::Vec3(0.0f, height, 0.0f);
         CollisionResult result;
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
         for (s32 i = 0; i < 17; i++) {
             const math::Vec3& offset = *reinterpret_cast<const math::Vec3*>(&s_Offsets[i]);

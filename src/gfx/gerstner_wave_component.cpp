@@ -162,7 +162,7 @@ void GerstnerWaveComponent::calc() {
 
         m_Model->setShapeEffectParams(shape.m_ShapeIndex, shape.m_MeshFog[0], shape.m_MeshFog[1], 0.0f);
         float32x4_t meshColor = vld1q_f32(shape.m_MeshFogColor);
-        // FAKE (docs/FAKES.md): keeps the q load and its lane moves (VectorCombine would scalarise them).
+        // FAKE: keeps the q load and its lane moves (VectorCombine would scalarise them).
         FAKE_KEEP_VECTOR(meshColor);
         m_Model->setShapeClipParams(shape.m_ShapeIndex, vgetq_lane_f32(meshColor, 0), vgetq_lane_f32(meshColor, 1),
                                     vgetq_lane_f32(meshColor, 2), 1.0f);

@@ -6,6 +6,8 @@
 // through a low-pass filter that is fully open at m_LpfMax, and GogoS reaches them through the
 // back end.
 
+#include <stddef.h>
+
 #include "nn/os/os_Mutex.h"
 #include "snd/coef/bi_quad_coef.h"
 #include "snd/fx/fx_base.h"
@@ -48,6 +50,12 @@ public:
     // FIXME: Target is a view of the back end's object, not a class it derives from.
     Target* GetMonoTarget() const { return reinterpret_cast<Target*>(m_Target); }
 };
+static_assert(sizeof(FxSample::Filter) == 0x50, "FxSample::Filter layout");
+static_assert(offsetof(FxSample::Filter, m_Coef) == 0x48, "FxSample::Filter layout");
+static_assert(sizeof(FxSample::Param) == 0x98, "FxSample::Param layout");
+static_assert(offsetof(FxSample::Param, m_LpfMax) == 0x94, "FxSample::Param layout");
+static_assert(sizeof(FxSample::Target) == 0x18, "FxSample::Target layout");
+static_assert(offsetof(FxSample::Target, m_Param) == 0x10, "FxSample::Target layout");
 
 }  // namespace fx
 }  // namespace snd

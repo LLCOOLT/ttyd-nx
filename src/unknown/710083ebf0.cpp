@@ -55,6 +55,7 @@ Puni* g_Punis;
 // Switches of the current map's puni layout (0x71025e1f70, 0x71025e1f74, 0x71025e1fa8,
 // 0x71025e1fa0, 0x71025e1fa4); not traced to their setters. Hidden: main reaches them directly.
 // The punis join the line whenever Mario is near (under 30 instead of 15).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) bool g_PuniJoinFar;
 // The stair of mri_?? at (-14.5, -20, -6.4): a puni on it joins only Mario on it.
 extern __attribute__((visibility("hidden"))) bool g_PuniStairCheck;
@@ -218,7 +219,7 @@ bool puniCheckJoin(Puni* puni) {
 // Puts `puni` back where the punis get stuck (PuniSystem::m_HamariPos), a little apart
 // (0x710083f040).
 // 0x710083f040
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the fall modes.
+// FAKE: noinline: main calls it out of line from the fall modes.
 __attribute__((noinline)) void puniReturnHamari(Puni* puni) {
     puni->m_Pos = g_PuniSystem->m_HamariPos;
     f32 dx = (RandRange(0.0f, 2.0f) - 1.0f) * 0.1f;
@@ -1219,7 +1220,7 @@ void UpdateTerritoryBattle() {
     }
 }
 
-// FAKE: (docs/FAKES.md) main passes a 1.0 in s0 too, which GetCloudWindRate does not take.
+// FAKE: main passes a 1.0 in s0 too, which GetCloudWindRate does not take.
 static inline f32 CloudWindRate(const math::Vec3& pos, f32 rate) {
     return reinterpret_cast<f32 (*)(const math::Vec3&, f32)>(&GetCloudWindRate)(pos, rate);
 }
@@ -1295,7 +1296,7 @@ void UpdatePuniCallback(Puni* puni) {
     } else {
         *reinterpret_cast<f32*>(g_PuniSystem->pad_840) = 0.0f;
     }
-    // FAKE: (docs/FAKES.md) noescape, for puniSound's tail call at the end.
+    // FAKE: noescape, for puniSound's tail call at the end.
     reinterpret_cast<void (*)(__attribute__((noescape)) const math::Vec3&)>(&puniMapFindbuff)(math::Vec3(first->m_Pos));
     if (g_PuniSystem->m_Attack == 2) {
         puniModeChangeAway();
@@ -1432,7 +1433,7 @@ void UpdatePuniCallback(Puni* puni) {
                         cur->m_Roll = 0.0f;
                         cur->m_RollScale = 0.0f;
                         cur->m_RollSpeed = 0.0f;
-                        // FAKE: (docs/FAKES.md) the zero velocity stored as two 64-bit halves, for main's registers.
+                        // FAKE: the zero velocity stored as two 64-bit halves, for main's registers.
                         *reinterpret_cast<uint64x2_t*>(&cur->m_Velocity) = vdupq_n_u64(0);
                         cur->m_SubMode = 0;
                         *reinterpret_cast<f32*>(g_PuniSystem->pad_840) = -100.0f;
@@ -1520,7 +1521,7 @@ void InitPuniCallback(Puni* puni) {
         cur.m_AttackRange = 1.0f;
         cur.m_Random = i;
         // FAKE: the three volatile stores, and the addresses of 0x70, m_Flags and m_Side taken before
-        // the store ahead of them (see docs/FAKES.md).
+        // the store ahead of them.
         u32& zero70 = *reinterpret_cast<u32*>(reinterpret_cast<u8*>(&cur) + 0x70);
         *const_cast<PuniModel* volatile*>(&cur.m_Model) = reinterpret_cast<PuniModel*>(&entry);
         cur.m_Dir = 0.0f;
@@ -1530,6 +1531,7 @@ void InitPuniCallback(Puni* puni) {
         cur.m_Scale = 1.0f;
         cur.m_RollScale = 0.0f;
         u32& flags = cur.m_Flags;
+        // FAKE: a volatile access, so that it stays where it is.
         *reinterpret_cast<volatile u32*>(reinterpret_cast<u8*>(&cur) + 0x78) = 0;
         flags = 0;
         s32& side = cur.m_Side;
@@ -1580,7 +1582,7 @@ void InitPuniCallback(Puni* puni) {
             cur.m_Chr.m_Index = hi;
             cur.m_Chr.m_Type = ht;
             cur.m_Chr.m_Object = ho;
-            // FAKE: keeps a Handle<Chr> temporary in the unit (see docs/FAKES.md).
+            // FAKE: keeps a Handle<Chr> temporary in the unit.
             { wld::Handle<wld::chr::Chr> keep; }
             if (wld::chr::Chr* chr = cur.m_Chr.get()) {
                 chr->hide();
@@ -1617,6 +1619,7 @@ void DrawPuniCallback(Puni* /* puni */) {
         if ((puni.m_Flags & (PUNI_FLAG_Event | PUNI_FLAG_Dead | PUNI_FLAG_Active)) != PUNI_FLAG_Active) {
             continue;
         }
+        // FAKE: the annotation hides `&puni.m_Flags2` from the optimiser.
         u32* flags2Ptr = reinterpret_cast<u32*>(__builtin_annotation(reinterpret_cast<u64>(&puni.m_Flags2), "fake"));
         u32 flags2 = *flags2Ptr;
         const u8* posAddr = reinterpret_cast<const u8*>(
@@ -1633,6 +1636,7 @@ void DrawPuniCallback(Puni* /* puni */) {
             if (!puni.m_Effect.isValid()) {
                 eft::Handle h = eft::g_Manager->entry(
                     "Eff_chTGE_FLD_Star", math::Vec3(0.0f, -1000.0f, 0.0f), nn::util::Vector3f::ConstantZero, 1.0f, false);
+                // FAKE: the annotation hides `&puni.m_Effect` from the optimiser.
                 eft::Handle* effPtr =
                     reinterpret_cast<eft::Handle*>(__builtin_annotation(reinterpret_cast<u64>(&puni.m_Effect), "fake"));
                 effPtr->assignInPieces(h);

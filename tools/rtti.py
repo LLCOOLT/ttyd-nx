@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Recover classes, base classes and vtables from the Itanium RTTI in main.
 
-Usage: python -I tools/rtti.py [--elf main.elf] [--check]
+Usage: python -I tools/rtti.py [--elf main.elf] [--check] [--vtables-only]
 
-Writes data/classes.csv and data/vtables.csv. Addresses use the 0x7100000000 base of
+Writes data/classes.csv and build/tables/vtables.csv (never committed; tools/setup.py --tables makes it with
+--vtables-only). Addresses use the 0x7100000000 base of
 data/functions.csv. Reads the relocation table, since typeinfo objects and vtables in the
 file are zeros that the loader fills in.
 
@@ -821,8 +822,10 @@ def base_name(b):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--elf", default=paths.MAIN_ELF)
-    ap.add_argument("--out", default=os.path.join(paths.ROOT, "data"))
+    ap.add_argument("--elf", default=paths.MAIN_ELF_101)
+    ap.add_argument("--out", default=os.path.join(paths.ROOT, "data"), help="folder for classes.csv")
+    ap.add_argument("--tables", default=paths.TABLES, help="folder for vtables.csv")
+    ap.add_argument("--vtables-only", action="store_true", help="leave classes.csv alone")
     ap.add_argument("--check", action="store_true", help="print consistency checks")
     args = ap.parse_args()
 
@@ -940,8 +943,9 @@ def main():
         return names.get(a, "")
 
     os.makedirs(args.out, exist_ok=True)
+    os.makedirs(args.tables, exist_ok=True)
     rows = sorted(tis.values(), key=lambda t: (t.name, t.addr))
-    with open(os.path.join(args.out, "classes.csv"), "w", newline="") as fh:
+    with open(os.devnull if args.vtables_only else os.path.join(args.out, "classes.csv"), "w", newline="") as fh:
         w = csv.writer(fh, lineterminator="\n")
         w.writerow(["Class", "TypeinfoName", "Typeinfo", "Kind", "Bases", "Vtables", "Slots",
                     "Constructors", "Destructors", "VptrStores"])
@@ -961,7 +965,7 @@ def main():
 
     nslots = 0
     distinct = set()
-    with open(os.path.join(args.out, "vtables.csv"), "w", newline="") as fh:
+    with open(os.path.join(args.tables, "vtables.csv"), "w", newline="") as fh:
         w = csv.writer(fh, lineterminator="\n")
         w.writerow(["Vtable", "Class", "OffsetToTop", "Slot", "Function", "Name", "Note", "IntroducedBy"])
 

@@ -31,7 +31,7 @@
 #include "wld/fld/manager.h"
 #include "wld/fld/mobj/mobj.h"
 #include "wld/fld/npc/manager.h"
-#include "wld/fld/player/player.h"
+#include "wld/fld/party/party.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
@@ -99,7 +99,7 @@ inline void SetWorldMatrix(gfx::lct::Locator* locator, const nn::util::MatrixRow
     float32x4_t r1 = locator->m_WorldMatrix._m.val[1];
     float32x4_t r2 = locator->m_WorldMatrix._m.val[2];
     float32x4_t r3 = locator->m_WorldMatrix._m.val[3];
-    FAKE_KEEP_VECTOR(r0);  // FAKE: the rows stay whole loads (docs/FAKES.md)
+    FAKE_KEEP_VECTOR(r0);  // FAKE: the rows stay whole loads
     locator->m_IsIdentity = r0[0] == 1.0f && r0[1] == 0.0f && r0[2] == 0.0f &&
                             r1[0] == 0.0f && r1[1] == 1.0f && r1[2] == 0.0f &&
                             r2[0] == 0.0f && r2[1] == 0.0f && r2[2] == 1.0f &&
@@ -248,14 +248,14 @@ void CalcGround(TailImpl* self, const math::Vec3& modelPos, const math::Vec3& bo
                 }
             }
 
-            // FAKE: two empty barriers, the registers of `found` and `targetPos` (docs/FAKES.md).
+            // FAKE: two empty barriers, the registers of `found` and `targetPos`.
             FAKE_BARRIER();
             FAKE_BARRIER();
             found = !(bestPos.get_y() > top.get_y()) && found;
         }
         if (!found && !fld::g_Manager->m_InBattle && !fld::IsGameoverNoCheck()) {
-            if (DynamicCast<fld::player::Player>(self->m_Chr) != nullptr) {
-                // FAKE: a variable nothing uses, so that this block stays one block (docs/FAKES.md)
+            if (DynamicCast<fld::party::Party>(self->m_Chr) != nullptr) {
+                // FAKE: a variable nothing uses, so that this block stays one block
                 for (s32 i = 0; i < 2; i++) {
                     __attribute__((annotate(""))) char unused;
                 }
@@ -304,7 +304,7 @@ void PlaceLocators(Tail* tail, std::vector<gfx::lct::Locator*>::iterator locator
         const nn::util::MatrixRowMajor4x3fType& target = targets[k];
         const float32x4_t* in = target._m.val;
         const float32x4_t prevRow = self->m_Points[k]._m.val[3];
-        FAKE_USE_VOLATILE(in);  // FAKE: the address is formed before the last-row test (docs/FAKES.md)
+        FAKE_USE_VOLATILE(in);  // FAKE: the address is formed before the last-row test
         nn::util::Float3 rows[4];
         // Every joint starts from its target's rows; the last one is turned as well.
         const float32x4_t row0 = in[0];
@@ -319,8 +319,9 @@ void PlaceLocators(Tail* tail, std::vector<gfx::lct::Locator*>::iterator locator
             self->m_Quat = math::Quat::Lerp(self->m_Quat, targetQuat, 0.5f);
             math::Mtx43 turn;
             turn.SetRotate(self->m_Quat);
-            // The rows are read again after m_Quat is stored: the x row through `in`, the others through targets[k]
-            // (FAKE, docs/FAKES.md), whose address main forms before the loop.
+            // The rows are read again after m_Quat is stored: the x row through `in`, the others through targets[k],
+            // whose address main forms before the loop.
+            // FAKE: the spare pointer `own`.
             const float32x4_t* own = targets[k]._m.val;
             const float32x4_t pos = own[3];
             float32x4x4_t out = nn::util::neon::MatrixMultiply4x3(float32x4x4_t{in[0], own[1], own[2], pos}, turn._m);
@@ -468,7 +469,7 @@ void Tail::update() {
     }
 
     if (stopTail) {
-        // FAKE: 4 empty barriers, the locators' begin is reloaded first after CalcGround (docs/FAKES.md).
+        // FAKE: 4 empty barriers, the locators' begin is reloaded first after CalcGround.
         FAKE_BARRIER();
         FAKE_BARRIER();
         FAKE_BARRIER();

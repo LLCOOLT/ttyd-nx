@@ -2,6 +2,8 @@
 
 // The display of Sweet Treat (RTTI wld::btl::ui::UIMuki, vtable 0x7100ee4238).
 
+#include <stddef.h>
+
 #include "wld/btl/ui/ui.h"
 
 namespace wld {
@@ -50,6 +52,9 @@ public:
     // MUKI_STATE_*
     s32 m_State = 0;  // 0x6e4
 };
+static_assert(sizeof(UIMuki) == 0x6f0, "UIMuki layout");
+static_assert(offsetof(UIMuki, m_Base) == 0x1f0, "UIMuki layout");
+static_assert(offsetof(UIMuki, m_State) == 0x6e4, "UIMuki layout");
 
 // UIMuki::m_State: off, shown, ending, closing (until the base layout's two closing animations
 // have played), closed.

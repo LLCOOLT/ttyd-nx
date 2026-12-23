@@ -68,5 +68,14 @@ public:
     f32 m_MinEmission;         // 0x5cc
     f32 m_MaxEmission;         // 0x5d0
 };
+static_assert(sizeof(LasStarPlaneComponent) == 0x5d8, "LasStarPlaneComponent layout");
+static_assert(offsetof(LasStarPlaneComponent, m_Shapes) == 0x8, "LasStarPlaneComponent layout");
+static_assert(offsetof(LasStarPlaneComponent, m_IsReady) == 0x5c0, "LasStarPlaneComponent layout");
+static_assert(offsetof(LasStarPlaneComponent, m_MaxEmission) == 0x5d0, "LasStarPlaneComponent layout");
+static_assert(sizeof(LasStarPlaneComponent::Plane) == 0x410, "LasStarPlaneComponent::Plane layout");
+static_assert(offsetof(LasStarPlaneComponent::Plane, m_UniformIndex) == 0x408, "LasStarPlaneComponent::Plane layout");
+static_assert(sizeof(LasStarPlaneComponent::Constants) == 0x414, "LasStarPlaneComponent::Constants layout");
+static_assert(offsetof(LasStarPlaneComponent::Constants, m_IsEnabled) == 0x410,
+              "LasStarPlaneComponent::Constants layout");
 
 }  // namespace gfx

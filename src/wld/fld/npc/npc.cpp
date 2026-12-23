@@ -77,7 +77,7 @@ struct ShapeKindOf<SMesh> {
 }  // namespace collision
 
 namespace as {
-// FAKE (docs/FAKES.md): ScriptHandle::get() out of line (src/as/handle/handle.cpp), for switchAll.
+// FAKE: ScriptHandle::get() out of line (src/as/handle/handle.cpp), for switchAll.
 Script* GetScriptAtLink(const ScriptHandle& handle);
 }  // namespace as
 
@@ -126,8 +126,8 @@ void Npc::pushActionPrev() {
 
 // Keeps the current animation and motion ("静止"/"通常", standing/normal, when there is no
 // animation) and the first direction.
-// FAKE: noinline keeps the call in npc::PushActionFirst, as in the game; the two default
-// branches are written out separately (see FAKES.md).
+// FAKE: noinline keeps the call in npc::PushActionFirst, as in the game; the two default branches
+// are written out separately.
 __attribute__((noinline)) void Npc::pushActionFirst() {
     const char* anime = m_ModelLoads.m_AnimeNames[0].c_str();
     if (anime == nullptr) {
@@ -181,7 +181,7 @@ void Npc::periodActionPrevAnim(const char* except) {
     m_PrevMotion = getMotionName();
 }
 
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from ResetSwitch (script/npc).
+// FAKE: noinline: main calls it out of line from ResetSwitch (script/npc).
 __attribute__((noinline)) void Npc::resetSwitch() {
     // Every action type, and the number itself.
     for (s32 type = 0; type <= ACTION_TYPE_NUM; type++) {
@@ -239,7 +239,7 @@ void Npc::changeState(NpcStateId id, bool force) {
     m_ReservedStateId = id;
 }
 
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from Npc::access in this unit.
+// FAKE: noinline: main calls it out of line from Npc::access in this unit.
 __attribute__((noinline)) void Npc::changeStateExit(s32 reason) {
     m_ExitReason = reason;
     if (reason == EXIT_REASON_FIRST_ATTACK) {
@@ -420,6 +420,7 @@ static inline void SetFunc(chr::ScriptFunc* func, const char* funcName, const ch
 // Points `func` at "void <funcName>(void)" of `script` when the script has it, else at
 // `defaultFuncName` of the shared default script; `name` keeps the name used.
 // 0x710040a550
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) static void SetScriptFunc(chr::ScriptFunc* func, as::string& name, const char* funcName,
                                                     const char* defaultFuncName, const as::ScriptHandle& script) {
     as::ScriptHandle target(script.get());
@@ -703,7 +704,7 @@ void Npc::updateVisibility() {
         m_Access->offeredSeen = m_Access->offered;
     }
     if (m_TalkAnim != nullptr) {
-        m_TalkAnim->update(sys::time::g_Manager->m_Timers[sys::time::TIMER_FIELD].m_Rate, this);
+        m_TalkAnim->update(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate, this);
     }
     m_ActionScripts.releaseEnded(m_ActionStopMode);
     m_ActionBusy = m_ActionScripts.isBusy();
@@ -990,8 +991,8 @@ static inline void CallSetScriptFunc(chr::ScriptFunc* func, as::string& name, co
 }
 
 // Looks for the npc's own function of each action type in its script (inlined in Npc::entry).
-// FAKE: Handle::lookup() instead of get() (docs/FAKES.md): get()'s pointer cast is one more copy for
-// MachineSink, and main has the handle table's address loaded once per new handle.
+// FAKE: Handle::lookup() instead of get(): get()'s pointer cast is one more copy for MachineSink,
+// and main has the handle table's address loaded once per new handle.
 static inline void SetActionFuncs(Npc* npc) {
     as::ScriptHandle script = npc->m_Script.getAs<res::ResScript>()->getScript();
     for (s32 i = 0; i < ACTION_TYPE_COUNT; i++) {
@@ -1422,7 +1423,7 @@ void Npc::entry(const EntryData* data) {
 
     if (data->defeated) {
         // FAKE: the entry record's address is formed as an integer, so that it is not shared with the copy at the
-        // top, which would hold it in a stack slot across the function (docs/FAKES.md).
+        // top, which would hold it in a stack slot across the function.
         reinterpret_cast<NpcEntry*>(reinterpret_cast<uintptr_t>(this) + offsetof(Npc, m_StateManager))
             ->setDefeat(true);
     }
@@ -1547,8 +1548,8 @@ void Npc::selectBattleSet() {
         s32* weights;
         s32& count;
         void operator()(const char* name, const s32& weight, bool cond) const {
-            // FAKE: __builtin_expect_with_probability and __builtin_expect (docs/FAKES.md): main's block
-            // weights for this test.
+            // FAKE: __builtin_expect_with_probability and __builtin_expect: main's block weights
+            // for this test.
             if (__builtin_expect_with_probability(name != nullptr, 1, 0.6) && __builtin_expect(weight >= 1, 1) &&
                 (flag ? cond : !cond)) {
                 names[count] = name;
@@ -1597,8 +1598,7 @@ void Npc::selectBattleSet() {
 }
 
 // 0x71004077d8
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Npc::setBattleSetId(std::string battleSetId) {
     m_BattleSetId = battleSetId;
     const char* id = m_BattleSetId.c_str();
@@ -1613,8 +1613,7 @@ __attribute__((noinline)) void Npc::setBattleSetId(std::string battleSetId) {
 }
 
 // 0x71004078e8
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Npc::setBattleSetIdDirect(std::string battleSetId) {
     // The same as setBattleSetId; a separate function in main.
     m_BattleSetId = battleSetId;
@@ -1681,6 +1680,7 @@ void Npc::setBattleGroup(const btl::data::BattleGroupData* group) {
     m_BattleSetData.m_AudienceMode = btl::data::GetAudienceSetting(setup->audienceSetting);
     if (static_cast<u32>(m_BattleSetData.m_AudienceMode - 1) > 1) {
         s32* kindNums = &m_BattleSetData.m_AudienceMode + 1;
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
         for (s32 i = 0; i < 14; i++) {
             s32 minVal = setup->ranges[i][0];
@@ -1797,7 +1797,7 @@ void Npc::beginEvent(s32 eventStateType) {
         if (context != nullptr) {
             // FAKE: the handle's slot test written out, with the slot's pointer compared as an integer: a
             // pointer compare lets the compiler swap the slot's pointer for the context below, and main
-            // adds to the pause count through the slot's pointer (see docs/FAKES.md).
+            // adds to the pause count through the slot's pointer.
             u32 index = context->m_HandleIndex;
             if (index != as::HandlePtr::INVALID_INDEX &&
                 *reinterpret_cast<const u64*>(&as::g_HandleTable[index].ptr) == reinterpret_cast<u64>(context)) {
@@ -1810,8 +1810,8 @@ void Npc::beginEvent(s32 eventStateType) {
     } else if (eventStateType == 2) {
         // Stops the main action.
         as::Context* context = m_ActionScripts.m_Current.get();
-        // FAKE: FAKE_VALUE (docs/FAKES.md): main keeps get()'s result as one value (csel, then the null
-        // test) instead of threading the lookup's exits into the tests below.
+        // FAKE: FAKE_VALUE: main keeps get()'s result as one value (csel, then the null test)
+        // instead of threading the lookup's exits into the tests below.
         FAKE_VALUE(context);
         if (context != nullptr) {
             u32 index = context->m_HandleIndex;
@@ -1839,7 +1839,8 @@ void Npc::endEvent() {
             if (index != as::HandlePtr::INVALID_INDEX) {
                 as::Context* current = static_cast<as::Context*>(as::g_HandleTable[index].ptr);
                 as::Context* currentKeep = current;
-                asm("" : "+r"(currentKeep));
+                // FAKE: an empty asm hides `currentKeep` from the optimiser.
+                FAKE_VALUE(currentKeep);
                 if (current == context && context->m_State == as::Context::STATE_RUNNING &&
                     currentKeep->m_PauseCount != 0) {
                     currentKeep->m_PauseCount--;
@@ -1848,6 +1849,7 @@ void Npc::endEvent() {
         }
     } else {
         changeState(NPC_STATE_NORMAL, false);
+        // FAKE: the annotation hides `m_ActionScripts.m_Current.get()` from the optimiser.
         as::Context* raw = reinterpret_cast<as::Context*>(__builtin_annotation(
             reinterpret_cast<uintptr_t>(m_ActionScripts.m_Current.get()), "fake"));
         if (raw != nullptr) {
@@ -1875,6 +1877,7 @@ void Npc::stopActionsForTalk() {
     StopAction(m_ActionScripts, ACTION_TYPE_LOST);
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static __attribute__((always_inline)) inline as::string RangeActionName(const Npc* npc, const char* suffix) {
     char name[0x100];
     std::sprintf(name, "%s_%s", npc->m_Name, suffix);
@@ -1889,6 +1892,7 @@ static inline std::string RangeActionDecl(const std::string& func) {
 }
 
 // Runs "<name>_<suffix>" of the range action's owner (m_Gmap) or the NPC's own range action function.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static __attribute__((always_inline)) inline void RunRangeAction(Npc* npc, const char* suffix,
                                                                  const std::string& func) {
     as::ScriptHandle script =
@@ -1897,20 +1901,18 @@ static __attribute__((always_inline)) inline void RunRangeAction(Npc* npc, const
     std::string decl = func.empty() ? std::string() : RangeActionDecl(func);
     as::ContextHandle ctx = as::g_Manager->createNamedContext(ctxName.c_str(), script, decl.c_str(), 0, 8, 2);
     if (as::Context* context = ctx.get()) {
-        context->m_Npc = util::Handle<Npc>(npc);
+        context->m_Npc = NpcHandle(npc);
     }
 }
 
 // 0x7100408eb0
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Npc::runRangeActionEnter() {
     RunRangeAction(this, "rangeaction_enter", m_RangeActionEnterFunc);
 }
 
 // 0x7100409190
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Npc::runRangeActionLeave() {
     RunRangeAction(this, "rangeaction_leave", m_RangeActionLeaveFunc);
 }
@@ -1950,8 +1952,7 @@ static inline as::string MakeSwitchFuncName(const char* prefix, const char* cate
 }
 
 // 0x710040a040
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Npc::resetSwitch(s32 actionType) {
     as::ScriptHandle npcScript = m_Script.getAs<res::ResScript>()->getScript();
     const char* category = s_ActionTypeNames[actionType].category;
@@ -1973,15 +1974,13 @@ static inline void SetTalkEvent(Npc* npc, const char* name, as::Script* script) 
 }
 
 // 0x710040a9c4
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Npc::setTalkEvent(const char* name, const as::ScriptHandle& script) {
     SetTalkEvent<as::ScriptHandle>(this, name, script.get());
 }
 
 // 0x710040aabc
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Npc::switchAll() {
     // The innermost npc_init of a namespace on the running context's call stack.
     asIScriptContext* context = as::Context::running()->m_ScriptContext;
@@ -2011,10 +2010,10 @@ static inline as::HandlePtr* Registered(as::HandlePtr* object) {
     return nullptr;
 }
 
-// FAKE: (docs/FAKES.md) switchAll's handle to its script, made as a handle to the base class: the
-// pointer the table gives is then stored without a cast. With the cast, code generation keeps one
-// block for the constructor's failed tests, and the allocator loads the table's address again for
-// the serial number.
+// FAKE: switchAll's handle to its script, made as a handle to the base class: the pointer the table
+// gives is then stored without a cast. With the cast, code generation keeps one block for the
+// constructor's failed tests, and the allocator loads the table's address again for the serial
+// number.
 class RegisteredScript {
 public:
     explicit RegisteredScript(as::Script* script) : m_Handle(Registered(script)) {}
@@ -2025,11 +2024,10 @@ private:
 };
 
 // 0x710040ac04
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
-// For every action type but init, looks for "void <nameSpace>::<category>(void)" in the running
-// script: a missing one gets its default (switchDefault); a found one is set by type (the main
-// action starts at once if the states are ready, the talk action also sets the balloon).
+// FAKE: noinline: main calls it out of line, and clang would inline it. For every action type but
+// init, looks for "void <nameSpace>::<category>(void)" in the running script: a missing one gets
+// its default (switchDefault); a found one is set by type (the main action starts at once if the
+// states are ready, the talk action also sets the balloon).
 __attribute__((noinline)) void Npc::switchAll(const char* nameSpace) {
     // A namespace given with its "::" is used as it is.
     const char* separator = "::";
@@ -2143,7 +2141,7 @@ void Npc::switchDefault(s32 type) {
 
 
 // chr::DynamicCast<party::Party> written out.
-// FAKE: always_inline (docs/FAKES.md): main inlines both casts in Npc::access; ours called them.
+// FAKE: always_inline: main inlines both casts in Npc::access; ours called them.
 template <class T>
 __attribute__((always_inline)) inline T* CastInline(chr::Chr* chr) {
     if (chr == nullptr) {
@@ -2163,8 +2161,7 @@ __attribute__((always_inline)) inline T* CastInline(chr::Chr* chr) {
 }
 
 // 0x710040ba5c
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
     player::Player* mario = player::g_Manager->find("mario");
     bool isYoshiRideFall = mario->isYoshiRideFall();
@@ -2259,8 +2256,8 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
     }
 
     if ((flags & 0x30000ull) != 0) {
-        // FAKE: `self` is `this` (docs/FAKES.md): the test goes away only during code generation, so until then
-        // `this` is not known to be non-null and main's compare of an empty entry's null with it stays.
+        // FAKE: `self` is `this`: the test goes away only during code generation, so until then `this`
+        // is not known to be non-null and main's compare of an empty entry's null with it stays.
         const Npc* self = __builtin_constant_p(reinterpret_cast<uintptr_t>(this)) ? nullptr : this;
         bool inEntries = false;
         for (const NpcHandle& entry : npc::g_Manager->m_BattleEntries) {
@@ -2499,7 +2496,7 @@ void AddHammerHitPart<collision::SMesh>(const collision::SMesh& src, Npc* const*
 // buffer as the position and the next 0x18 bytes, and into the new shape the same way after the
 // allocation; the owner's hit root is read before the copy.
 // FAKE: the copy held as bytes and the shape allocated by a plain call of the global operator new,
-// as AddHammerHitPartYAOBB (docs/FAKES.md).
+// as AddHammerHitPartYAOBB.
 static inline void AddHammerHitPartKaiten(collision::object::ObjRoot* root, std::string_view name, const u8* desc) {
     std::string partName(name);
     std::string_view sv(partName);
@@ -2563,7 +2560,7 @@ void AddHammerHitPart<user::HammerShape>(HammerHitSrc<user::HammerShape> src, Ha
 // allocation (0x710040e4c8).
 // FAKE: the copy held as bytes, and the shape allocated by a plain call of the global operator new.
 // With the box itself on the stack the extent is kept in a vector register across the allocation,
-// and the builtin `new` lets the matrix be copied from `src` after it (docs/FAKES.md).
+// and the builtin `new` lets the matrix be copied from `src` after it.
 static inline void AddHammerHitPartYAOBB(collision::object::ObjRoot* root, std::string_view name, const u8* desc) {
     std::string partName(name);
     std::string_view sv(partName);

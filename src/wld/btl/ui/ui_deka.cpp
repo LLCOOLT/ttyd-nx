@@ -30,8 +30,8 @@ UIDeka::UIDeka(Manager* manager)
 UIDeka::~UIDeka() {}
 
 // The gauge sound starts silent (the meter's frames raise it).
-// FAKE: macros instead of inline helpers (docs/FAKES.md): main's frame has the helpers' Fade
-// temporaries in the function's own order, each with a lifetime start and no end.
+// FAKE: macros instead of inline helpers: main's frame has the helpers' Fade temporaries in the
+// function's own order, each with a lifetime start and no end.
 #define MUTE_GAUGE_SE(handle)                                                                                  \
     do {                                                                                                       \
         snd::HandlePtr* ptr = (handle).GetPtr();                                                               \
@@ -203,6 +203,7 @@ void UIDeka::draw() {
     UIBase::draw();
 }
 
+// Loads the two plates and their buttons with check marks.
 void UIDeka::entry() {
     if (isEntried()) {
         return;
@@ -231,6 +232,7 @@ void UIDeka::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 void UIDeka::release() {
     if (isEntried()) {
         UIBase::release();
@@ -245,6 +247,7 @@ void UIDeka::release() {
     }
 }
 
+// Readies the display once it is loaded.
 void UIDeka::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -252,8 +255,10 @@ void UIDeka::update() {
     }
 }
 
+// Does nothing: start() opens the display.
 void UIDeka::show() {}
 
+// Hides the display.
 void UIDeka::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();

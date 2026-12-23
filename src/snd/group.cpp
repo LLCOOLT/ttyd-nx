@@ -53,6 +53,7 @@ void Group::Initialize() {
     m_Initialized = true;
 }
 
+// Has nothing to take down.
 // 0x710002bb20
 void Group::Finalize() {}
 
@@ -157,6 +158,7 @@ void Group::Update() {
                         }
                     } else {
                         count = m_LevelCount - 1;
+                        // FAKE: what follows stays a block of its own.
                         FAKE_NEW_BLOCK();
                         m_LevelCount = count;
                         s32 difference = strcmp(level->name, command->name);

@@ -1,11 +1,11 @@
 // wld::chr::pera_model::ForEachPeraChara, in a unit of its own.
 //
-// FAKE (docs/FAKES.md): main has it in pera_model.cpp. With the current object read through
-// chr.cpp's out-of-line getter it is small enough that the pre-link compile of pera_model.cpp
-// inlines it into SetEffectEnable, and DisableGoldColor (which inlines SetEffectEnable) then has
-// no call to it, where main calls it at all 19 sites. Here it is only a declaration to
-// SetEffectEnable and SetEffectParam, and still importable (noinline would stop the import, and
-// the import keeps unit::Model::setModelFadeModeToOriginalOpacity matched).
+// FAKE: main has it in pera_model.cpp. With the current object read through chr.cpp's out-of-line
+// getter it is small enough that the pre-link compile of pera_model.cpp inlines it into
+// SetEffectEnable, and DisableGoldColor (which inlines SetEffectEnable) then has no call to it,
+// where main calls it at all 19 sites. Here it is only a declaration to SetEffectEnable and
+// SetEffectParam, and still importable (noinline would stop the import, and the import keeps
+// unit::Model::setModelFadeModeToOriginalOpacity matched).
 
 #include "wld/chr/pera_model.h"
 
@@ -18,7 +18,7 @@
 namespace wld {
 namespace chr {
 // The model's current render object when it is a paper character, or null (chr.cpp, out of line
-// and inlined at link time, as ForEachModel's getters; see docs/FAKES.md).
+// and inlined at link time, as ForEachModel's getters).
 gfx::models::PeraChara* ForEachPeraCharaGetObj(base::Model* model);
 
 namespace pera_model {

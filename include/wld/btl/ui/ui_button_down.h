@@ -3,6 +3,8 @@
 // The display of an action command that presses a row of buttons in turn (RTTI
 // wld::btl::ui::UIButtonDown, vtable 0x7100ee3ef0).
 
+#include <stddef.h>
+
 #include "wld/btl/ui/ui.h"
 
 namespace wld {
@@ -44,6 +46,9 @@ public:
     // BUTTON_DOWN_STATE_*
     s32 m_State = 0;  // 0x270
 };
+static_assert(sizeof(UIButtonDown) == 0x280, "UIButtonDown layout");
+static_assert(offsetof(UIButtonDown, m_Base) == 0x1f0, "UIButtonDown layout");
+static_assert(offsetof(UIButtonDown, m_State) == 0x270, "UIButtonDown layout");
 
 // UIButtonDown::m_State: off, shown, closing.
 const s32 BUTTON_DOWN_STATE_NONE = 0;

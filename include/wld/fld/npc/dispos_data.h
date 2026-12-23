@@ -56,6 +56,9 @@ struct DisposData {
     as::string funcExit;    // m_func_EXIT
     as::string funcEscape;  // m_func_ESCAPE
 };
+static_assert(sizeof(DisposData) == 0x1b0, "DisposData layout");
+static_assert(offsetof(DisposData, prowlSize) == 0xb8, "DisposData layout");
+static_assert(offsetof(DisposData, distanceHideLength) == 0xf8, "DisposData layout");
 
 }  // namespace npc
 }  // namespace fld

@@ -59,6 +59,7 @@ bool DrawsDepthFirst(const MonitorScene* scene) {
 }
 
 // WorkerPool::run for the update objects, with WorkerPool::start written out.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void RunUpdate(const std::vector<UpdateObj*>&, const WorkerFunction& function) {
     std::atomic<int> counter(0);
     std::atomic<int>* shared = &counter;
@@ -75,7 +76,7 @@ __attribute__((always_inline)) inline void RunUpdate(const std::vector<UpdateObj
         }
     } else {
         // FAKE: keeps the empty-pool path a block of its own after the loop, so the jump-threaded
-        // call block lands after the loop and falls into the call (FAKES.md, as in wld::base).
+        // call block lands after the loop and falls into the call (as in wld::base).
         FAKE_VALUE(shared);
     }
     function(shared);
@@ -83,6 +84,7 @@ __attribute__((always_inline)) inline void RunUpdate(const std::vector<UpdateObj
 }
 
 // WorkerPool::run for the models.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void RunUpdate(const std::vector<ModelObj*>&, const WorkerFunction& function) {
     WorkerPool::run(function);
 }
@@ -273,6 +275,7 @@ void MonitorScene::update() {
     }
 }
 
+// Creates the 1280x720 texture the scene is drawn into, on the first call only.
 // 0x7100960998
 void MonitorScene::_setupResource() {
     if (m_Enable) {
@@ -298,11 +301,13 @@ bool MonitorScene::destroy() {
     return false;
 }
 
+// Updates the scene and the models that show it.
 // 0x710095f38c
 void MonitorScene::calc() {
     update();
 }
 
+// Has nothing to prepare.
 // 0x710095f9b4
 void MonitorScene::prepareDraw() {}
 
@@ -312,6 +317,7 @@ f32 MonitorScene::getWidth() const {
     return 1280.0f;
 }
 
+// The height of the picture.
 // 0x710096000c
 f32 MonitorScene::getHeight() const {
     return 720.0f;

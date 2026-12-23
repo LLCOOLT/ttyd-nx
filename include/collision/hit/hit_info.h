@@ -119,6 +119,8 @@ public:
     s32 getType() const;
     bool m_Updated;  // 0x20: entered again this frame
 };
+static_assert(sizeof(HitInfo) == 0x28, "HitInfo layout");
+static_assert(offsetof(HitInfo, m_Updated) == 0x20, "HitInfo layout");
 
 class HitInfoUnit : public HitInfo {
 public:

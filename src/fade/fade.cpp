@@ -96,9 +96,9 @@ FadeStandard::FadeStandard(u32 ch, const char* name, const FadeData* data, s32 m
     }
 }
 
-// Runs the fade with a copy of `center`. FAKE: the copy is passed by value so it gets a slot of its
-// own in each branch of runOrNext, as in main (clang 13 gives no lifetime markers to indirectly
-// passed temporaries).
+// Runs the fade with a copy of `center`.
+// FAKE: the copy is passed by value so it gets a slot of its own in each branch of runOrNext, as in
+// main (clang 13 gives no lifetime markers to indirectly passed temporaries).
 static inline void RunCopy(Manager* manager, u32 ch, const char* name, s32 msec, math::Vec3 center) {
     manager->run(ch, name, msec, center);
 }
@@ -156,6 +156,7 @@ static inline bool Restart(Fade* fade, const char* name, s32 msec, math::Vec3 ce
 }
 
 // 0x710022e814
+// FAKE: noescape: the function doesn't keep the pointer, which clang can't see from here.
 void Manager::run(u32 ch, const char* name, s32 msec, __attribute__((noescape)) const math::Vec3& center) {
     const FadeData* data = findData(name);
     if (m_Fades[ch] == nullptr || !Restart(m_Fades[ch], name, msec, center)) {
@@ -168,8 +169,8 @@ void Manager::run(u32 ch, const char* name, s32 msec, __attribute__((noescape)) 
         Unlink(fade);
     }
     const char* type = data->m_Type;
-    // FAKE: FAKE_USE_VOLATILE (docs/FAKES.md): `data` stays in x20 past the load of the type, so
-    // the type gets x21 and the first result x20.
+    // FAKE: FAKE_USE_VOLATILE: `data` stays in x20 past the load of the type, so the type gets x21
+    // and the first result x20.
     FAKE_USE_VOLATILE(data);
     s32 in = strcmp(type, "FADE_IN");
     s32 loop = strcmp(type, "FADE_LOOP");
@@ -602,7 +603,7 @@ bool NowLoading::exec() {
     }
     // Shown once the delay has run out.
     if (m_Delay > 0.0f) {
-        m_Delay -= sys::time::g_Manager->m_Timers[0].m_Rate;
+        m_Delay -= sys::time::g_TimeManager->m_Timers[0].m_Rate;
         if (m_Delay <= 0.0f && m_Obj != nullptr) {
             m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
         }
@@ -615,11 +616,11 @@ FadeSubModel::~FadeSubModel() {
     if (m_SoundSignal != nullptr) {
         if (m_Sound.isValid()) {
             strcpy(m_SoundSignalName, m_Sound.Get<snd::SoundSignal>()->m_AddName);
-            snd::Manager::s_Instance->ReleaseSoundSignal(m_Sound);
+            snd::g_Manager->ReleaseSoundSignal(m_Sound);
             m_Sound = snd::Handle();
         }
         if (m_Sound2.isValid()) {
-            snd::Manager::s_Instance->ReleaseEffectSignal(m_Sound2);
+            snd::g_Manager->ReleaseEffectSignal(m_Sound2);
             m_Sound2 = snd::Handle();
         }
         if (!m_Sound.isValid() && !m_Sound2.isValid()) {
@@ -806,7 +807,7 @@ void FadeSubModel::initModel() {
             m_SoundSignal = new SoundSignalTarget(model);
         }
         if (!m_Sound.isValid()) {
-            m_Sound = snd::Manager::s_Instance->CreateSoundSignal(sys::proc::Proc::m_Name, 8, 1);
+            m_Sound = snd::g_Manager->CreateSoundSignal(sys::proc::Proc::m_Name, 8, 1);
             snd::SoundSignal::SetAddName(m_Sound.Get<snd::SoundSignal>(), m_SoundSignalName);
         }
         updateModel();

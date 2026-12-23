@@ -36,7 +36,7 @@ void DebugPad::read(u32* hold, f32 (*sticks)[4]) {
 struct JoyPad::Device : public JoyVibration {};
 
 // 0x71003116d0
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from Manager::Manager().
+// FAKE: noinline: main calls it out of line from Manager::Manager().
 __attribute__((noinline)) JoyPad::JoyPad() : m_Device(nullptr), m_IsJoyDual(false), m_IsHandheld(false), m_IsFullKey(false) {
     nn::hid::InitializeNpad();
     nn::hid::SetSupportedNpadIdType(s_NpadIds, 2);

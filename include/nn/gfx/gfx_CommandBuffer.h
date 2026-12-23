@@ -102,6 +102,7 @@ private:
     void* m_pMemory;           // 0x08
     u8 m_Reserved10[0x20 - 0x10];
 };
+static_assert(sizeof(MemoryPoolInfo) == 0x20, "MemoryPoolInfo layout");
 
 // A GPU memory pool (0x120 bytes: gfx::GpuMemory's constructor clears the member after it at
 // 0x120).
@@ -151,6 +152,7 @@ private:
     u16 m_QueueCapability;    // 0x02
     u8 m_Reserved4[0x20 - 0x04];
 };
+static_assert(sizeof(CommandBufferInfo) == 0x20, "CommandBufferInfo layout");
 
 template <class TTarget>
 class TCommandBuffer {

@@ -200,6 +200,8 @@ struct UnitStatus {
     // Attacker KIND_ID_* stored when STATUS_FREEZE is applied (BattleSetStatusDamage).
     s32 m_FreezeKindId;  // 0x84
 };
+static_assert(sizeof(UnitStatus) == 0x88, "UnitStatus layout");
+static_assert(offsetof(UnitStatus, m_FreezeKindId) == 0x84, "UnitStatus layout");
 
 }  // namespace unit
 }  // namespace btl

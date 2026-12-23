@@ -85,7 +85,7 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
     float32x4_t r0 = m.val[0];
-    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    // FAKE: FAKE_VALUE_FP: rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
     FAKE_VALUE_FP(r0);
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
     float32x4_t detTerm = vsubq_f32(p0, p1);
@@ -115,7 +115,7 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x2_t t1_zxyw_hi =
         nn::util::neon::VectorSwizzle2(t.val[1], nn::util::neon::detail::SwizzleYW);
     float32x4_t c0_mul = vmulq_f32(t1_yzxw, t2_zxyw);
-    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): keep c0's product ahead of t1_zxyw's vcombine so c0 allocates v20 and row0 allocates v18.
+    // FAKE: FAKE_VALUE_FP: keep c0's product ahead of t1_zxyw's vcombine so c0 allocates v20 and row0 allocates v18.
     FAKE_VALUE_FP(c0_mul);
     float32x4_t t1_zxyw = vcombine_f32(t1_zxyw_lo, t1_zxyw_hi);
     float32x4_t c0 = vfmsq_f32(c0_mul, t2_yzxw, t1_zxyw);
@@ -148,6 +148,7 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
 }
 
 // 0x71003d7d48
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) void SyncBones::Bone::calc() {
     if (m_Parent != nullptr) {
         return;

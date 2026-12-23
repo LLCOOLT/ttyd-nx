@@ -22,6 +22,7 @@
 namespace jin_07 {
 
 // The state of the event. Hidden: the event, not decompiled yet, is in this file in main.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) s32 g_OutBoxNum;   // 0x7102610378
 extern __attribute__((visibility("hidden"))) s32 g_EndProcNum;  // 0x710261037c
 
@@ -67,32 +68,38 @@ static const math::Vec3 s_OkureCenter(-24.0f, 0.0f, -5.5f);
 static math::Vec3 s_OkureStart;
 static math::Vec3 s_OkureGoal;
 
+// Sets up the crowd of 200 Boos that come out of the box.
 static void ExtEntry() {
     wld::fld::nannpc::SetupWithCount(200, s_Entries, jin_07::initTeresa, jin_07::updateTeresa, nullptr);
     as::Context::current()->done();
 }
 
+// How many Boos have arrived.
 static s32 GetEndProcNum() {
     as::Context::current()->done();
     return jin_07::g_EndProcNum;
 }
 
+// How many Boos have come out of the box.
 static s32 GetOutBoxNum() {
     as::Context::current()->done();
     return jin_07::g_OutBoxNum;
 }
 
+// Sets where the path of the Boo that comes late starts and ends.
 static void OkureMoveInit(const math::Vec3& start, const math::Vec3& goal) {
     s_OkureStart = start;
     s_OkureGoal = goal;
     as::Context::current()->done();
 }
 
-// FAKE: invented helper (docs/FAKES.md): the store through a reference-taking helper gives main's schedule.
+// Sets the position of the Boo that comes late.
+// FAKE: invented helper: the store through a reference-taking helper gives main's schedule.
 static void SetOkurePosition(wld::fld::npc::Npc*& npc, const f32& x, const f32& y, const f32& z) {
     npc->m_Position = math::Vec3(x, y, z);
 }
 
+// Moves the Boo that comes late along its path, by a rate from 0 to 1. It grows as it rises.
 static void OkureMove(f32 step) {
     wld::fld::npc::Npc* npc = wld::fld::npc::GetHandle("テレサ", wld::fld::npc::NpcHandle()).operator->();
     math::Vec3 tanStart = s_OkureCenter + math::Vec3(10.0f, 25.0f, 0.0f);

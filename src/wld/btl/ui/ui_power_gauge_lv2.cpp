@@ -17,6 +17,7 @@ namespace ui {
 
 UIPowerGaugeLv2::~UIPowerGaugeLv2() {}
 
+// Loads the gauge, the button, the star and the check mark.
 void UIPowerGaugeLv2::entry() {
     if (isEntried()) {
         return;
@@ -40,12 +41,14 @@ void UIPowerGaugeLv2::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 void UIPowerGaugeLv2::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
+// Readies the display once it is loaded, and hides it when its closing animation is over.
 void UIPowerGaugeLv2::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -62,6 +65,7 @@ void UIPowerGaugeLv2::update() {
 
 // 0x710081993c
 
+// Draws the gauge with its levels and the button. The gauge's sound rises with it.
 void UIPowerGaugeLv2::draw() {
     if (m_State == POWER_GAUGE_LV2_STATE_SHOWN || m_State == POWER_GAUGE_LV2_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -257,8 +261,10 @@ void UIPowerGaugeLv2::draw() {
     UIBase::draw();
 }
 
+// Does nothing: start() opens the display.
 void UIPowerGaugeLv2::show() {}
 
+// Hides the display and stops its sound.
 void UIPowerGaugeLv2::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();

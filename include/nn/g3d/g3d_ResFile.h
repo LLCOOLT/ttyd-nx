@@ -33,6 +33,8 @@ public:
     u16 m_BoneAnimCount;  // 0x4c
     u8 pad_4e[0x50 - 0x4e];
 };
+static_assert(sizeof(ResSkeletalAnim) == 0x50, "ResSkeletalAnim layout");
+static_assert(offsetof(ResSkeletalAnim, m_BoneAnimCount) == 0x4c, "ResSkeletalAnim layout");
 class ResBoneVisibilityAnim {
 public:
     BindResult PreBind(const ResModel* pModel);  // 0x71001ed894
@@ -44,6 +46,8 @@ public:
     u16 m_CurveCount;  // 0x5a
     u8 pad_5c[0x60 - 0x5c];
 };
+static_assert(sizeof(ResBoneVisibilityAnim) == 0x60, "ResBoneVisibilityAnim layout");
+static_assert(offsetof(ResBoneVisibilityAnim, m_CurveCount) == 0x5a, "ResBoneVisibilityAnim layout");
 class ResMaterialAnim {
 public:
     // The names of the textures its patterns use.
@@ -63,6 +67,8 @@ public:
     u16 m_TextureCount;  // 0x6c
     u8 pad_6e[0x70 - 0x6e];
 };
+static_assert(sizeof(ResMaterialAnim) == 0x70, "ResMaterialAnim layout");
+static_assert(offsetof(ResMaterialAnim, m_TextureCount) == 0x6c, "ResMaterialAnim layout");
 class ResShapeAnim {
 public:
     BindResult PreBind(const ResModel* pModel);  // 0x71001f0e48
@@ -74,12 +80,16 @@ public:
     u16 m_KeyShapeAnimCount;  // 0x4c
     u16 m_CurveCount;  // 0x4e
 };
+static_assert(sizeof(ResShapeAnim) == 0x50, "ResShapeAnim layout");
+static_assert(offsetof(ResShapeAnim, m_CurveCount) == 0x4e, "ResShapeAnim layout");
 
 // A texture a material samples: its view and descriptor slot.
 struct TextureRef {
     const nn::gfx::TextureView* pTextureView;  // 0x00
     nn::gfx::DescriptorSlot descriptorSlot;    // 0x08
 };
+static_assert(sizeof(TextureRef) == 0x10, "TextureRef layout");
+static_assert(offsetof(TextureRef, descriptorSlot) == 0x8, "TextureRef layout");
 
 // What ResFile::BindTexture asks for each texture name.
 typedef TextureRef (*TextureBindCallback)(const char* name, void* pUserData);
@@ -90,6 +100,8 @@ struct ResExternalFile {
     u32 size;     // 0x08
     u8 pad_0c[0x10 - 0x0c];
 };
+static_assert(sizeof(ResExternalFile) == 0x10, "ResExternalFile layout");
+static_assert(offsetof(ResExternalFile, size) == 0x8, "ResExternalFile layout");
 
 class ResFile {
 public:
@@ -224,6 +236,11 @@ private:
     u16 m_SceneAnimCount;                        // 0xea
     u16 m_ExternalFileCount;                     // 0xec
 };
+static_assert(sizeof(ResFile) == 0xf0, "ResFile layout");
+static_assert(sizeof(ResFile::ResUserData) == 0x40, "ResFile::ResUserData layout");
+static_assert(offsetof(ResFile::ResUserData, count) == 0x10, "ResFile::ResUserData layout");
+static_assert(sizeof(ResFile::ResAnim) == 0x50, "ResFile::ResAnim layout");
+static_assert(offsetof(ResFile::ResAnim, pUserDataDic) == 0x38, "ResFile::ResAnim layout");
 
 }  // namespace g3d
 }  // namespace nn

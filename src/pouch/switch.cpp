@@ -1,7 +1,11 @@
 #include "pouch/switch.h"
 
+#include <algorithm>
+#include <cstring>
+
 #include "../add_on/scriptarray/scriptarray.h"
 #include "as/string.h"
+#include "fs/crc32.h"
 
 namespace pouch {
 namespace detail {
@@ -112,6 +116,13 @@ void Switch::setLswf(const char* group, const char* name, bool value) {
     }
 }
 
+void Switch::addMessageFlag(const char* name) {
+    u32 hash = crc32(0, name, strlen(name));
+    if (std::find(m_MessageFlagHashes.begin(), m_MessageFlagHashes.end(), hash) == m_MessageFlagHashes.end()) {
+        m_MessageFlagHashes.push_back(std::move(hash));
+    }
+}
+
 void Switch::clearGroup(const char* group) {
     detail::unordered_map<detail::string, ST>::iterator g = m_Lsw.find(group);
     if (g != m_Lsw.end()) {
@@ -173,29 +184,27 @@ void Switch::restoreGlobal() {
 
 }  // namespace pouch
 
-// FAKE: explicit instantiations (docs/FAKES.md): main places the node release of the local
+// Kept (possibly original): explicit instantiations: main places the node release of the local
 // switch maps in this file, next to the heap it frees to (reached directly); src/pouch/pouch.cpp,
 // which calls them first, declares them extern.
 template void pouch::SwitchStdMap<pouch::Switch::ST>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::ST>::__table::__next_pointer) _NOEXCEPT;
 template void pouch::SwitchStdMap<pouch::Switch::FT>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::FT>::__table::__next_pointer) _NOEXCEPT;
-// FAKE: explicit instantiations (docs/FAKES.md): main places the copy of a local word or flag
+// Kept (possibly original): explicit instantiations: main places the copy of a local word or flag
 // map in this file too; the save data's reader (src/save/data/pouch.cpp) calls it out of line.
 template void pouch::SwitchStdMap<s32>::__table::__assign_multi<pouch::SwitchStdMap<s32>::__table::const_iterator>(pouch::SwitchStdMap<s32>::__table::const_iterator, pouch::SwitchStdMap<s32>::__table::const_iterator);
 template void pouch::SwitchStdMap<bool>::__table::__assign_multi<pouch::SwitchStdMap<bool>::__table::const_iterator>(pouch::SwitchStdMap<bool>::__table::const_iterator, pouch::SwitchStdMap<bool>::__table::const_iterator);
-// FAKE: explicit instantiation (docs/FAKES.md): main emits pouch::detail::vector<u32>'s destructors
+// Kept (possibly original): explicit instantiation: main emits pouch::detail::vector<u32>'s destructors
 // (0x71002b6974 D2, 0x71002b6994 D0) here.
 template class pouch::detail::vector<u32>;
-// FAKE: explicit instantiations (docs/FAKES.md): main keeps the local maps' vtables and
-// destructors in this file (0x71002b681c..0x71002b6974), from Switch's constructor, which is not
-// written yet.
+// Kept (possibly original): explicit instantiations: main keeps the local maps' vtables and
+// destructors in this file (0x71002b681c..0x71002b6974), from Switch's constructor.
 template class pouch::detail::unordered_map<pouch::detail::string, pouch::Switch::ST>;
 template class pouch::detail::unordered_map<pouch::detail::string, pouch::Switch::FT>;
 
 namespace {
 
-// FAKE: main keeps vector<u32>::push_back out of line for msg::SetReadFlag (0x710029a994), which
-// is not matched yet; libc++ marks push_back exclude_from_explicit_instantiation, so a used member
-// pointer emits it here (0x71002b3264). Drop once its caller calls it.
+// FAKE: a used member pointer keeps vector<u32>::push_back(u32&&) out of line (0x71002b3474), as
+// main has it: with addMessageFlag as its only caller clang inlines it.
 typedef std::vector<u32, pouch::detail::scoped_allocator<u32> > FlagHashVector;
 __attribute__((used)) void (FlagHashVector::*const s_KeepFlagHashPushBack)(u32&&) = &FlagHashVector::push_back;
 

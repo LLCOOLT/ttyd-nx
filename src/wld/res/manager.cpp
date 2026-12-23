@@ -102,6 +102,7 @@
 namespace ui {
 namespace hud {
 // Hidden: main reaches it directly from releaseMap (as selector.cpp's natives do).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) bool g_CounterReady;
 }  // namespace hud
 }  // namespace ui
@@ -125,8 +126,8 @@ static inline void EndSilent(snd::GogoS::Silent& silent) {
     silent.SetTargets(1.0f);
     silent.Start(0.0f);
 }
-// FAKE: the same as EndSilent with the stores in another order (docs/FAKES.md): main merges and
-// schedules the cinema's stores in a way no use of SetTargets and Start gives.
+// FAKE: the same as EndSilent with the stores in another order: main merges and schedules the
+// cinema's stores in a way no use of SetTargets and Start gives.
 static inline void EndSilentCinema(snd::GogoS::Silent& silent) {
     silent.m_BGM.m_Target = 1.0f;
     silent.m_SE.m_Target = 1.0f;
@@ -264,7 +265,7 @@ void Manager::enterMap(const char* mapId, const char* linkId) {
     }
     hid::JoyVibration* vibration = hid::g_Manager->m_JoyVibration;
     s32 vibe = pouch::g_PouchData->config.configVibe;
-    // FAKE: always true (docs/FAKES.md): the gains' addresses are formed before setStrength's index.
+    // FAKE: always true: the gains' addresses are formed before setStrength's index.
     FAKE_ASSUME_NONNEG(vibration->m_Modulation.gainHigh);
     vibration->setStrength(vibe);
 
@@ -567,7 +568,7 @@ static inline void RemoveAll(chr::Manager* manager) {
 // FAKE: not a function of main by this name (no symbol; always inlined). Main's frame has the
 // script handle and the context handle of this call in front of releaseMap's own SceneDrawEvent
 // (the event's slot lowest, shared with the script handle), i.e. the call sat in an inlined
-// function of its own (docs/FAKES.md).
+// function of its own.
 static inline void StartMapDefault(res::ResHandle& script, const char* name, const char* decl) {
     as::g_Manager->createNamedContext(name, script.getAs<res::ResScript>()->getScript(), decl, 0, 0x10, 2);
 }
@@ -799,7 +800,7 @@ void Manager::releaseMap() {
 }
 
 // 0x71003e7e0c
-// FAKE: noinline (docs/FAKES.md): main keeps it out of line from StateExitField::update.
+// FAKE: noinline: main keeps it out of line from StateExitField::update.
 __attribute__((noinline)) void Manager::releaseMapModels(bool all) {
     m_MapModelElfs[1].reset();
     m_MapModelElfs[0].reset();
@@ -965,7 +966,7 @@ void Manager::loadScripts() {
 // The first chapter's "muj" course up to story event STG0_02, where the map places no NPCs and
 // shows the ships, the cloud and the sun and moon as the NOK-T marker (inline in disposMap;
 // loadModels writes the test in its if conditions).
-// FAKE: always_inline (docs/FAKES.md): main has it inline at both calls.
+// FAKE: always_inline: main has it inline at both calls.
 __attribute__((always_inline)) static inline bool IsMujBeforeStg0_02() {
     // FAKE: CompareNo works on the global pouch and never reads its object; main passes none (as in
     // src/ui/hud.cpp).
@@ -1070,7 +1071,7 @@ static inline void LoadItemLotModels(const data::ItemLotRef* lots) {
     if (lots == nullptr) {
         return;
     }
-    // FAKE: main keeps the loop over the three lots (docs/FAKES.md).
+    // Kept (possibly original): main keeps the loop over the three lots.
 #pragma clang loop unroll(disable)
     for (s32 i = 0; i < data::OBJ_ITEM_LOT_NUM; i++) {
         const char* name = lots[i].lot;
@@ -1541,8 +1542,7 @@ bool Manager::isMapReady() {
 
 // tou_13 before story event STG3_30_02, where the map places neither hidden NPC (inline in
 // disposMap).
-// FAKE: always_inline, and the step's text released by hand on each path (docs/FAKES.md), as main
-// does.
+// FAKE: always_inline, and the step's text released by hand on each path, as main does.
 __attribute__((always_inline)) static inline bool IsTou13BeforeStg3_30_02() {
     // FAKE: no object, as in IsMujBeforeStg0_02.
     const pouch::GswEvent* progress;
@@ -1554,6 +1554,7 @@ __attribute__((always_inline)) static inline bool IsTou13BeforeStg3_30_02() {
         step->~string();
     } else {
         step->~string();
+        // FAKE: an empty asm, so that the code before and after it is not merged or moved.
         FAKE_BARRIER();
         result = false;
     }
@@ -1561,6 +1562,7 @@ __attribute__((always_inline)) static inline bool IsTou13BeforeStg3_30_02() {
 }
 
 // IsMujBeforeStg0_02 as disposMap's start has it, the same way.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline bool IsMujBeforeStg0_02AtStart() {
     const pouch::GswEvent* progress;
     alignas(as::string) u8 storage[sizeof(as::string)];
@@ -1571,6 +1573,7 @@ __attribute__((always_inline)) static inline bool IsMujBeforeStg0_02AtStart() {
         step->~string();
     } else {
         step->~string();
+        // FAKE: an empty asm, so that the code before and after it is not merged or moved.
         FAKE_BARRIER();
         result = false;
     }
@@ -1610,7 +1613,7 @@ static inline void MakeHiddenNpcEntry(npc::DisposNpc& record, npc::EntryData& da
 
 // The setup of a map object placed by `record` (inline in disposMap).
 static inline void MakeMobjEntryParam(mobj::EntryParam& param, const data::DisposMobj& record, bool isAobj) {
-    // FAKE: a test of the record before the clears (docs/FAKES.md); it leaves no code, but main has the record's
+    // FAKE: a test of the record before the clears; it leaves no code, but main has the record's
     // address before the entry's clears. init() measures the kind's string, so it is never null.
     __builtin_assume(record.kind != nullptr);
     param.name = nullptr;
@@ -1660,7 +1663,7 @@ static inline void EntryDisposMobj(mobj::Manager* manager, const mobj::EntryPara
     mobj->init(param);
     manager->m_ChrList.push_back(*mobj);
     // FAKE: the handle written out; main takes the slot's serial number and object without
-    // MobjHandle's checks (docs/FAKES.md).
+    // MobjHandle's checks.
     u32 index = mobj->m_Index;
     u32 type = mobj->m_Type;
     const util::HandleSlot* slots = util::g_HandleSlots[type];
@@ -1729,8 +1732,8 @@ static inline void FindGobjItemGroup(data::GobjItemParam* param, fs::ElfFile* fi
     }
 }
 
-// FAKE: the parts of disposMap below are helpers of ours, all inline there (docs/FAKES.md): main's
-// stack slots are laid out by part, the last one's first.
+// FAKE: the parts of disposMap below are helpers of ours, all inline there: main's stack slots are
+// laid out by part, the last one's first.
 // Two hidden NPCs every map has, out of sight below it: "ガジガジ" (which cannot be talked to
 // and does not flip its paper model) and "カゲ隠れの影".
 static inline void DisposHiddenNpcs(Manager* manager, u8* handleStorage, bool mujBeforeStg0_02, bool tou13BeforeStg3_30_02) {
@@ -1944,7 +1947,7 @@ static inline void DisposGobjs(Manager* manager) {
                 group.m_Name[sizeof(group.m_Name) - 1] = '\0';
                 group.m_ModelFile = file;
                 gfx::models::DefaultObj::CreateArg arg;
-                // FAKE: m_Option and m_Flags cleared as one block, as main does (docs/FAKES.md).
+                // FAKE: m_Option and m_Flags cleared as one block, as main does.
                 memset(&arg.m_Option, 0, sizeof(arg.m_Option) + sizeof(arg.m_Flags));
                 arg.m_Name = name;
                 arg.m_File = file;
@@ -2013,7 +2016,7 @@ static inline void EntryParties(Manager* manager) {
                     party = 1;
                     found = pouchData->party[1].joined;
                 }
-                // FAKE: main tests it again where it is known (docs/FAKES.md).
+                // FAKE: main tests it again where it is known.
                 FAKE_VALUE(found);
                 if (found && pouchData->followingParty == 0) {
                     pouchData->followingParty = party;
@@ -2038,7 +2041,7 @@ static inline void SetupGobjItemParam(Manager* manager) {
             static_cast<data::GobjItemParam*>(file->getSymbol("wld::fld::data::s_gobjItemParam"));
         const char* map = pouch::g_PouchData->mapName.c_str();
         // FAKE: the end is taken before each loop and the record found kept by one block after both,
-        // as main's registers are (docs/FAKES.md).
+        // as main's registers are.
         data::GobjItemParam* record;
         if (num > 0) {
             record = param;
@@ -2051,7 +2054,7 @@ static inline void SetupGobjItemParam(Manager* manager) {
         }
         if (manager->m_GobjItemParam == nullptr) {
             param = static_cast<data::GobjItemParam*>(file->getSymbol("wld::fld::data::s_gobjItemParam"));
-            // FAKE: main tests the count again (docs/FAKES.md).
+            // FAKE: main tests the count again.
             FAKE_VALUE(num);
             if (num > 0) {
                 record = param;
@@ -2118,8 +2121,8 @@ void Manager::disposMap() {
     bool mujBeforeStg0_02 = IsMujBeforeStg0_02AtStart();
     bool tou13BeforeStg3_30_02 = IsTou13BeforeStg3_30_02();
 
-    // FAKE: one storage for both NPCs' handles, kept to the end (docs/FAKES.md): main's slot is
-    // shared by the two and by nothing after them.
+    // FAKE: one storage for both NPCs' handles, kept to the end: main's slot is shared by the two
+    // and by nothing after them.
     alignas(npc::NpcHandle) u8 handleStorage[sizeof(npc::NpcHandle)];
     DisposHiddenNpcs(this, handleStorage, mujBeforeStg0_02, tou13BeforeStg3_30_02);
     DisposNpcs(this, mujBeforeStg0_02);
@@ -2186,8 +2189,7 @@ void Manager::loadNextMap() {
 }
 
 // 0x71003ef308
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Manager::cacheLoad(const char* name) {
     const gmap::MapData* map = gmap::FindMapData(name, g_Manager->m_MapData->m_Group);
     cacheLoadMapData(name);
@@ -2549,7 +2551,7 @@ void Manager::disposEffects(fs::ElfFile* elf) {
         auto setEffectInfo = [&](const eft::Handle& handle, bool pinX28) {
             eft::Effect* effect;
             if (pinX28) {
-                // FAKE: pin Arm 3's effect to x28 so umull takes x27 instead of x28 (docs/FAKES.md).
+                // FAKE: pin Arm 3's effect to x28 so umull takes x27 instead of x28.
                 register eft::Effect* p asm("x28") = handle.m_Effect;
                 FAKE_VALUE(p);
                 effect = p;
@@ -2559,7 +2561,7 @@ void Manager::disposEffects(fs::ElfFile* elf) {
             if (effect != nullptr) {
                 u32 effectId = effect->m_Id;
                 // FAKE: keep effect->m_Id (w26) loaded before handle.m_Id (w21) so BranchFolding
-                // tail-merges Arm 3's setEffectInfo with the main path (docs/FAKES.md).
+                // tail-merges Arm 3's setEffectInfo with the main path.
                 FAKE_VALUE_VOLATILE(effectId);
                 u32 id = handle.m_Id;
                 // FAKE: opaque bool keeps effectId == id && effectId != 0 separate from effectId == id.
@@ -2590,7 +2592,7 @@ void Manager::disposEffects(fs::ElfFile* elf) {
         if (entry.m_Chr != nullptr) {
             if (entry.m_Joint != nullptr) {
                 // FAKE: keep entry.m_Chr in x0 and prevent SimplifyCFG from hoisting entry.m_Label
-                // above the entry.m_Joint check (docs/FAKES.md).
+                // above the entry.m_Joint check.
                 const char* chr = entry.m_Chr;
                 FAKE_VALUE(chr);
                 const char* label = entry.m_Label;
@@ -2614,7 +2616,7 @@ void Manager::disposEffects(fs::ElfFile* elf) {
                 const char* label = entry.m_Label;
                 const char* mapId = m_MapData->m_MapId;
                 // FAKE: lift `this` spill weight above 0x500004000 so umull evicts 0x500004000 into
-                // x27 instead of `this` into x19 (docs/FAKES.md).
+                // x27 instead of `this` into x19.
                 FAKE_USE_VOLATILE(this);
                 EntryEffectWithChr(
                     handle2, label, eft::g_Manager,
@@ -2644,9 +2646,10 @@ void Manager::disposEffects(fs::ElfFile* elf) {
 namespace chr {
 
 // 0x71003f2050
-// Each manager is reached through the field manager's global again after every lookup. A
-// character of the gmap, player or NPC managers is named with the link-time setLink(); the others
-// with the out-of-line set() (FAKE: util::Handle<T>::SetTag, docs/FAKES.md).
+// Each manager is reached through the field manager's global again after every lookup. A character
+// of the gmap, player or NPC managers is named with the link-time setLink(); the others with the
+// out-of-line set().
+// FAKE: util::Handle<T>::SetTag.
 ChrHandle GetHandle(const char* name, ChrHandle owner) {
     if (name == nullptr || name[0] == '\0') {
         return ChrHandle();
@@ -2758,9 +2761,8 @@ Manager::Manager() : m_Enabled(false), m_Category(0), m_CommonLoaded(false) {}
 }  // namespace res
 }  // namespace wld
 
-// FAKE: wld::Manager's initialisation (0x71002f179c, not written yet) constructs the pool and
-// calls Pool::Initialize; until it is written, explicit instantiations emit the pool's members
-// here, where main has them.
+// Kept (possibly original): explicit instantiations emit the pool's members here, where main has them; wld::Manager's
+// initialisation (0x71002f179c) uses them.
 template class util::FastAllocLite<wld::res::Res, 64>;
 template class util::FastAllocBase<wld::res::Res, 64, u16>;
 

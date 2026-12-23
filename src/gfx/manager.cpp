@@ -22,8 +22,9 @@ namespace gfx {
 
 namespace {
 
-// Takes a lambda at parse time (FAKE, docs/FAKES.md): its deduced return type makes clang mangle the
-// closure type, and so number it, while the function is parsed.
+// Takes a lambda at parse time: its deduced return type makes clang mangle the closure type, and so
+// number it, while the function is parsed.
+// FAKE: a template that only hands the lambda back.
 template <class F>
 auto StandIn(F f) {
     return f;
@@ -466,8 +467,8 @@ void Manager::initialize() {
 
 // The shared targets that follow the render resolution (inlined into initialize).
 void Manager::_initializeGeneralBuffer() {
-    // FAKE: six lambdas of main's file that leave no code (docs/FAKES.md); they give the
-    // std::function lambdas below their numbers ($_6 to $_8).
+    // FAKE: six lambdas of main's file that leave no code; they give the std::function lambdas
+    // below their numbers ($_6 to $_8).
     [[maybe_unused]] auto standIn0 = StandIn([] {});
     [[maybe_unused]] auto standIn1 = StandIn([] {});
     [[maybe_unused]] auto standIn2 = StandIn([] {});
@@ -633,8 +634,8 @@ void Manager::registerTextureFile(nn::gfx::ResTextureFile* file) {
             // m_TextureSlotBits.acquire(m_TextureSlotBase) written out.
             s32 index;
             bool found = m_TextureSlotBits.tryAcquire(&index);
-            // FAKE: found is expected true (main branches on the index test, CodeGenPrepare's
-            // select-to-branch needs the weight); see docs/FAKES.md.
+            // Kept (possibly original): found is expected true (main branches on the index test, CodeGenPrepare's
+            // select-to-branch needs the weight).
             s32 base = m_TextureSlotBase;
             slot = __builtin_expect(found, 1) ? base + index : base;
         }
@@ -969,6 +970,7 @@ static void PickScreenSize(const Renderer* renderer, bool docked, s32* width, s3
         bool reduced = (flags & (docked ? 0x8 : 0x10)) != 0;
         if (docked) {
             w = reduced ? 1536 : 1600;
+            // FAKE: an empty asm hides `w` from the optimiser.
             FAKE_VALUE(w);
             h = reduced ? 864 : 900;
         } else {
@@ -980,6 +982,7 @@ static void PickScreenSize(const Renderer* renderer, bool docked, s32* width, s3
         raw.str.~basic_string();
         if (docked) {
             h = 900;
+            // FAKE: an empty asm hides `h` from the optimiser.
             FAKE_VALUE_VOLATILE(h);
             w = 1600;
             FAKE_VALUE_VOLATILE(w);
@@ -987,6 +990,7 @@ static void PickScreenSize(const Renderer* renderer, bool docked, s32* width, s3
             h = 648;
             FAKE_VALUE_VOLATILE(h);
             w = 1152;
+            // FAKE: an empty asm hides `w` from the optimiser.
             FAKE_VALUE_VOLATILE(w);
         }
     }
@@ -1007,7 +1011,7 @@ void Manager::setDockedMode() {
 }
 
 // 0x710030ece8
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from A_Boot::exec.
+// FAKE: noinline: main calls it out of line from A_Boot::exec.
 __attribute__((noinline)) void Manager::startup() {
     if (m_IsDocked) {
         PickScreenSize(m_Renderer, true, &m_RequestedWidth, &m_RequestedHeight);
@@ -1034,8 +1038,8 @@ void Manager::setFrameBufferView(CommandBuffer& buffer) {
     setViewport(buffer, static_cast<f32>(m_Width), static_cast<f32>(m_Height));
 }
 
-// FAKE: Manager::setViewport for ReflectionObj::draw, where it has to stay a call until the link
-// (docs/FAKES.md). Only inlined copies exist.
+// FAKE: Manager::setViewport for ReflectionObj::draw, where it has to stay a call until the link. Only inlined copies
+// exist.
 void SetManagerViewport(Manager* manager, CommandBuffer& buffer, f32 width, f32 height) {
     manager->setViewport(buffer, width, height);
 }
@@ -1166,8 +1170,7 @@ bool Manager::createColorBuffer(const char* name, s32 width, s32 height, nn::gfx
 }
 
 // 0x710030c0e8
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) nn::gfx::DescriptorSlot Manager::registerSampler(const nn::gfx::Sampler* sampler) {
     std::lock_guard<nn::os::Mutex> lock(m_DescriptorMutex);
     nn::gfx::DescriptorSlot result;
@@ -1256,7 +1259,7 @@ void Manager::destroyCommandBuffer(CommandBuffer* buffer) {
     delete buffer;
 }
 
-// FAKE: no copy in main; called by Finalizer's sampler lambda (src/gfx/finalizer.cpp, docs/FAKES.md).
+// FAKE: no copy in main; called by Finalizer's sampler lambda (src/gfx/finalizer.cpp).
 nn::gfx::Device* GetManagerDevice() {
     return &g_Manager->m_Device;
 }

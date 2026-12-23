@@ -31,5 +31,8 @@ public:
     nn::gfx::DepthStencilState m_TestState;     // 0x2c
     nn::gfx::DepthStencilState m_LessState;     // 0x48
 };
+static_assert(sizeof(DepthWriteTranslucentComponent) == 0x68, "DepthWriteTranslucentComponent layout");
+static_assert(offsetof(DepthWriteTranslucentComponent, m_Model) == 0x8, "DepthWriteTranslucentComponent layout");
+static_assert(offsetof(DepthWriteTranslucentComponent, m_LessState) == 0x48, "DepthWriteTranslucentComponent layout");
 
 }  // namespace gfx

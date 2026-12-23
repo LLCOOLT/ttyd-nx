@@ -97,7 +97,7 @@ inline const Footprints::Data* GetFootprintsData() {
     return reinterpret_cast<const Footprints::Data*>(s_FootprintsData);
 }
 
-// FAKE: Footprints with its constructor and its owner, which wld/chr/chr.h (694 units) does not have (docs/FAKES.md).
+// FAKE: Footprints with its constructor and its owner, which wld/chr/chr.h (694 units) does not have.
 struct FootprintsImpl {
     explicit FootprintsImpl(Chr* chr)
         : m_Chr(chr), m_Files(), m_Prints(), m_Free(), m_Shown(), m_NextIsLeft(false), m_LastStepTicks(0), m_Initialized(false) {

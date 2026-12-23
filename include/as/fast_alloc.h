@@ -43,6 +43,7 @@ public:
             s32 index = m_Indices[m_Used];
             m_Indices[m_Used++] = -1;
             nn::os::UnlockMutex(&m_Mutex);
+            // FAKE: integer arithmetic: from `&m_Buffer[index]` clang forms the address again at each use.
             return reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(m_Buffer) + index * sizeof(T));
         }
 

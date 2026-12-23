@@ -82,6 +82,14 @@ public:
         {{0.65f, 1.0f}, {{0.03f, 0.3f, 0.33f, 10.0f, 1.0f, 2.0f, 0.05f, 0.0f}}},
     };
 };
+static_assert(sizeof(HologramComponent) == 0x350, "HologramComponent layout");
+static_assert(offsetof(HologramComponent, m_Model) == 0x8, "HologramComponent layout");
+static_assert(offsetof(HologramComponent, m_LevelIndex) == 0x158, "HologramComponent layout");
+static_assert(offsetof(HologramComponent, m_IsHiding) == 0x16c, "HologramComponent layout");
+static_assert(sizeof(HologramComponent::Level) == 0x28, "HologramComponent::Level layout");
+static_assert(offsetof(HologramComponent::Level, m_Shader) == 0x8, "HologramComponent::Level layout");
+static_assert(sizeof(HologramComponent::Constants) == 0x34, "HologramComponent::Constants layout");
+static_assert(offsetof(HologramComponent::Constants, m_Values) == 0x2c, "HologramComponent::Constants layout");
 
 inline void HologramComponent::attach(models::DefaultObj* model) {
     m_Model = model;

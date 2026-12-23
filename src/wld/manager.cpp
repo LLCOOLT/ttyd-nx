@@ -223,7 +223,7 @@ void Manager::startStaffCredit() {
     m_InGame = true;
 }
 
-// FAKE: see include/wld/res/res.h.
+// FAKE: out of line, so that the vtable is emitted here (see include/wld/res/res.h).
 res::ResHandle::~ResHandle() {}
 res::ResHandle::ResHandle(NoInit fields) : Handle<Res>(fields) {}
 res::ResHandle::ResHandle() {}

@@ -102,6 +102,9 @@ public:
     f32 m_DampStart;  // 0x58
     f32 m_DampRate;   // 0x5c
 };
+static_assert(sizeof(Shift) == 0x60, "Shift layout");
+static_assert(offsetof(Shift, m_Velocity) == 0x40, "Shift layout");
+static_assert(offsetof(Shift, m_DampRate) == 0x5c, "Shift layout");
 
 // The shift that follows the party (RTTI wld::cam::PartyShift).
 class PartyShift : public Shift {
@@ -124,6 +127,8 @@ public:
     f32 m_LastValue;  // 0x60: what update returned last
     bool m_Paused;    // 0x64: cam::PausePartyShift
 };
+static_assert(offsetof(PartyShift, m_LastValue) == 0x60, "PartyShift layout");
+static_assert(offsetof(PartyShift, m_Paused) == 0x64, "PartyShift layout");
 
 // The listener modes (Listener::m_Mode).
 enum ListenerMode {
@@ -173,6 +178,8 @@ struct Listener {
     // Follows the view `view` as m_Mode says, keeping the recent positions (0x71003ca1f8).
     void update(const gfx::cam::View* view);
 };
+static_assert(sizeof(Listener) == 0x40, "Listener layout");
+static_assert(offsetof(Listener, m_History) == 0x28, "Listener layout");
 
 class MainCamera : public gfx::cam::CameraState {
 public:
@@ -233,7 +240,7 @@ public:
     // What the road camera looks at.
     TargetHandle m_Target;
     // What the camera animation follows, its frame and its name (Manager::playAnim).
-    util::HandleBase m_AnimTarget;  // 0x528
+    gfx::Handle<gfx::models::DefaultObj> m_AnimTarget;  // 0x528
     u32 m_AnimFrame;                // 0x548
     char m_AnimName[0x80];          // 0x54c
     // Asks update to reset the road camera (reset with bit 3).
@@ -253,13 +260,6 @@ static_assert(offsetof(MainCamera, m_AnimOffset) == 0x4f0, "MainCamera layout");
 static_assert(offsetof(MainCamera, m_Target) == 0x508, "MainCamera layout");
 static_assert(offsetof(MainCamera, m_Controller) == 0x5e8, "MainCamera layout");
 
-// The screen zoom that follows a character (0x180 bytes, no RTTI; built by 0x710056b4c8).
-// Manager::update runs it on the bottom state and copies its zoom centre, scale and alpha
-// (0x20-0x2c) into that state's Projection zoom: the character's screen position is the centre,
-// and the scale and alpha ease in (a cubic over a time in milliseconds, a distance walked or the
-// farthest distance from the start, by its mode at 0xc8) and can fade out after a hold
-// (0xe4: after 10000 ms, over 3000 ms, double-sine). cam::SetCharacterBlendPhase names the
-// character.
 // A cubic Hermite curve between two (value, slope) pairs, with the last value it gave. The slopes
 // are per unit of `span`, the length of the curve in the units its t runs over.
 struct HermiteSpan {
@@ -313,6 +313,13 @@ struct HermiteSpan {
 };
 static_assert(sizeof(HermiteSpan) == 0x18, "HermiteSpan layout");
 
+// The screen zoom that follows a character (0x180 bytes, no RTTI; built by 0x710056b4c8).
+// Manager::update runs it on the bottom state and copies its zoom centre, scale and alpha
+// (0x20-0x2c) into that state's Projection zoom: the character's screen position is the centre,
+// and the scale and alpha ease in (a cubic over a time in milliseconds, a distance walked or the
+// farthest distance from the start, by its mode at 0xc8) and can fade out after a hold
+// (0xe4: after 10000 ms, over 3000 ms, double-sine). cam::SetCharacterBlendPhase names the
+// character.
 class CharacterBlend {
 public:
     // Clears the phase and sets the follow parameters to their defaults (0x710056b4c8).
@@ -471,6 +478,7 @@ public:
         math::RoundedNonuniformSpline m_Spline;
     };
 };
+static_assert(sizeof(ChangeMove) == 0x40, "ChangeMove layout");
 
 class Manager : public gfx::cam::CameraState {
 public:
@@ -515,6 +523,7 @@ public:
     __attribute__((noinline)) void popState(f32 frames, f32 pow, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot);  // 0x71003cfa80
     __attribute__((noinline)) void popState(f32 frames, f32 pow, CScriptArray& easing);  // 0x71003cfb44
     __attribute__((noinline)) void popState(f32 frames, f32 pow, CScriptArray& easing, CScriptArray& easingRot);  // 0x71003cfc08
+    // FAKE: noinline, so that it stays a call, as in main.
     __attribute__((noinline)) void popState(f32 frames, f32 pow, math::bezier::EasingParam& easing);  // 0x71003cfccc
     __attribute__((noinline)) void popState(f32 frames, f32 pow, math::bezier::EasingParam& easing, math::bezier::EasingParam& easingRot);  // 0x71003cfd90
     // The body of popState, which periodState inlines.
@@ -565,6 +574,7 @@ public:
     void setChangeMove(f32 frames, math::bezier::EasingParam& easing, math::bezier::EasingParam& easingRot);
     // Drops the states above `level` and changes back to it.
     void revertState(s32 level, f32 frames, f32 pow, u32 moveType);  // 0x71003cfe54
+    // FAKE: noinline, so that it stays a call, as in main.
     __attribute__((noinline)) void revertState(s32 level, f32 frames, f32 pow, u32 moveType, u32 moveTypeRot);  // 0x71003cff4c
     void revertState(s32 level, f32 frames, f32 pow, math::RoundedNonuniformSpline& rns);  // 0x71003d0010
     __attribute__((noinline)) void revertState(s32 level, f32 frames, f32 pow, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot);  // 0x71003d0108
@@ -600,6 +610,9 @@ public:
     util::HandleBase m_Handle;  // 0x2f8
     u8 pad_318[0x320 - 0x318];
 };
+static_assert(sizeof(Manager) == 0x320, "Manager layout");
+static_assert(offsetof(Manager, m_RoadData) == 0x230, "Manager layout");
+static_assert(offsetof(Manager, m_Handle) == 0x2f8, "Manager layout");
 
 // The direction to the right of the field camera, on the ground (0x71002b7d20).
 math::Vec3 GetDirRight();

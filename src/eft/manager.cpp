@@ -270,7 +270,7 @@ void Manager::fadeEffect(Effect* effect) {
     ReleaseEffect(this, effect);
 }
 
-// FAKE: noinline (docs/FAKES.md): main calls it out of line.
+// FAKE: noinline: main calls it out of line.
 __attribute__((noinline)) void Manager::killEffect(Effect* effect) {
     if (effect == nullptr) {
         return;
@@ -477,14 +477,14 @@ void SetDrawViewFlag(Effect* effect, s32 flag) {
 // 0x710022b380
 bool RegisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view,
                          void* userData) {
-    *slot = gfx::g_Manager->registerTexture(&view);
+    *slot = gfx::g_Manager->registerTextureView(const_cast<nn::gfx::TextureView*>(&view));
     return true;
 }
 
 // 0x710022b3c0
 void UnregisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view,
                            void* userData) {
-    gfx::g_Manager->unregisterTexture(&view);
+    gfx::g_Manager->unregisterTextureView(const_cast<nn::gfx::TextureView*>(&view));
 }
 
 namespace {
@@ -693,8 +693,7 @@ bool Manager::draw(nn::gfx::CommandBuffer* cmd, u64 drawPathFlag, bool flag, gfx
 }
 
 // 0x710022c268
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Manager::setCamera(const nn::util::MatrixRowMajor4x3fType& viewMtx,
                         const nn::util::MatrixRowMajor4x4fType& projMtx, const gfx::cam::View* view, f32 near,
                         f32 far) {

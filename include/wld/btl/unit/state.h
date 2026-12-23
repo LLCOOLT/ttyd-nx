@@ -46,6 +46,8 @@ public:
 
     s32 m_Step;  // 0x50: set to 0 by enter (the constructor leaves it)
 };
+static_assert(sizeof(Init) == 0x58, "Init layout");
+static_assert(offsetof(Init, m_Step) == 0x50, "Init layout");
 
 class Main : public ModelState {
 public:

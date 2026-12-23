@@ -57,6 +57,7 @@ const s32 TIMING_A_STEP_MAX = 11;
 const u32 TIMING_A_FLAG_BY_COUNT = 2;
 
 // The chance in a hundred that the command played by itself succeeds (none).
+// BUG: a roll of 0 to 99 is tested with `<`, so it never succeeds.
 const s32 AUTO_SUCCESS_RATE = 0;
 
 inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
@@ -71,6 +72,7 @@ inline u32 PressedA(s32 frame) { return (g_BtlPads[0].m_Trigger[frame] >> 8) & 1
 void TimingASetup() {
     ACWork* ac = g_BattleWork->m_AC;
     s32 difficulty = ac->m_Difficulty;
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma unroll
     for (s32 i = 0; i < TIMING_A_STEP_MAX; i++) {
         char name[0x100];

@@ -130,3 +130,4 @@ public:
 
     u8* m_Work = nullptr;  // no constructor of its own, so `new CTreeWiiU()` zeroes the tree
 };
+static_assert(sizeof(CTreeWiiU::FileNode) == 0x1c, "CTreeWiiU::FileNode layout");

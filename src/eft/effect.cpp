@@ -70,7 +70,8 @@ std::pair<const EffectData*, const EffectData*> DataTable::findCached(const char
     if (orDefault) {
         return {&g_DefaultEffectData, &g_DefaultEffectData};
     }
-    // FAKE: branch weight; without it the null-entry insert is a cold call site and its key string's __init stays a call.
+    // Kept (possibly original): branch weight; without it the null-entry insert is a cold call site and its key
+    // string's __init stays a call.
     if (__builtin_expect(name[0] != '\0', 1)) {
         m_Cache[name] = std::pair<const EffectData*, const EffectData*>(nullptr, nullptr);
     }
@@ -435,8 +436,8 @@ Emitter* Effect::getEmitter(s32 index) const {
 }
 
 // A copy of the emitter's light `id`, or an empty light.
-// FAKE (docs/FAKES.md): in this file rather than emitter.cpp, so that it is inlined into the light
-// callbacks at the link only.
+// FAKE: in this file rather than emitter.cpp, so that it is inlined into the light callbacks at the
+// link only.
 EmitterLight FindLight(const Emitter* emitter, u64 id) {
     auto it = std::find_if(emitter->m_Lights.begin(), emitter->m_Lights.end(),
                            [id](const EmitterLight& entry) { return entry.m_Id == id; });

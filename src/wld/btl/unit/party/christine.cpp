@@ -19,16 +19,6 @@
 namespace wld {
 namespace btl {
 
-// FAKE (docs/FAKES.md): not asm. An assume on the fetched unit gives its pointer a use that is no
-// load, so SimplifyCFG keeps the null result of BattleGetUnitPtr's range test after the link-time
-// inline (main reads through the null pointer there). An empty asm does the same but stops the
-// switch's jump table from being compressed to bytes. Nothing with MATCHING=0.
-#if MATCHING
-#define FAKE_KEEP_NULL_PATH(p) __builtin_assume((p) != nullptr)
-#else
-#define FAKE_KEEP_NULL_PATH(p) ((void)(p))
-#endif
-
 namespace unit {
 namespace party {
 
@@ -38,8 +28,8 @@ namespace party {
 as::string ChristineGetTattle(u32 id, s32 partsId) {
     std::string kind;
     BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, id);
-    // FAKE: keeps the null result of the range test once BattleGetUnitPtr is inlined at link time
-    // (docs/FAKES.md); without it the null path is dropped when the import's BTLUNIT type differs.
+    // FAKE: keeps the null result of the range test once BattleGetUnitPtr is inlined at link time; without it the null
+    // path is dropped when the import's BTLUNIT type differs.
     FAKE_BARRIER();
     kind = unit->m_KindMonosiri == "" ? unit->m_Kind : unit->m_KindMonosiri;
     return as::string(::ui::hud::GetMonosiriData(kind.c_str())->tattle);
@@ -66,14 +56,18 @@ static inline void CloseMonosiriView(ui::UIMonosiriView* view) {
 void ChristineDictionary(u32 id, u32 targetId, u32 targetPartsId) {
     BattleWork* work = g_BattleWork;
     BTLUNIT* unit = BattleGetUnitPtr(work, id);
-    FAKE_KEEP_NULL_PATH(unit);
+    // FAKE: the assume is a use of `unit` that is no load, so the null result of BattleGetUnitPtr's
+    // range test stays after the inlining at the link (main reads through the null pointer there).
+    // An empty asm does the same, but the switch's table is not compressed then.
+    FAKE_ASSUME_NOT_NULL(unit);
     UnitWork& uw = unit->m_UnitWork[CHRISTINE_WORK_DICTIONARY];
     s32 step = uw.getInt();
     switch (step) {
     case 1: {
         ui::UIMonosiriView* view = work->m_UIManager->getUI<ui::UIMonosiriView>();
         BTLUNIT* target = BattleGetUnitPtr(g_BattleWork, targetId);
-        FAKE_KEEP_NULL_PATH(target);
+        // FAKE: as above, for `target`.
+        FAKE_ASSUME_NOT_NULL(target);
         view->open(data::g_UnitDataTable.Find(target->m_Kind.c_str()));
         step = 2;
         break;
@@ -97,6 +91,7 @@ void ChristineDictionary(u32 id, u32 targetId, u32 targetPartsId) {
 }
 
 // The partner's moves (0x7100edf8f0).
+// FAKE: `used`, so that the optimiser keeps it as it is.
 __attribute__((used)) const char* partyChristine_weapons[] = {
     "PARTY_WEAPON_PKR_NORMAL_JUMP",
     "PARTY_WEAPON_PKR_MONOSIRI",
@@ -107,6 +102,7 @@ __attribute__((used)) const char* partyChristine_weapons[] = {
 // Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting
 // them in `*num`.
 // 0x7100713770
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) void partyChristineMakeWeaponTable(CommandWork* work, s32* num) {
     MakePartyWeaponTable(work, num, partyChristine_weapons);
 }

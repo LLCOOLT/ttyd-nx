@@ -100,5 +100,12 @@ public:
     // provisional name).
     bool m_NeedsUpdate = false;  // 0x40
 };
+static_assert(sizeof(DecalComponent) == 0x48, "DecalComponent layout");
+static_assert(offsetof(DecalComponent, m_Model) == 0x8, "DecalComponent layout");
+static_assert(offsetof(DecalComponent, m_NeedsUpdate) == 0x40, "DecalComponent layout");
+static_assert(sizeof(DecalComponent::Decal) == 0xe0, "DecalComponent::Decal layout");
+static_assert(offsetof(DecalComponent::Decal, m_ExcludesObj) == 0x62, "DecalComponent::Decal layout");
+static_assert(offsetof(DecalComponent::Decal, m_UsesAlbedo) == 0x7c, "DecalComponent::Decal layout");
+static_assert(offsetof(DecalComponent::Decal, m_Name) == 0xc8, "DecalComponent::Decal layout");
 
 }  // namespace gfx

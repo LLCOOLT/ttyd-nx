@@ -92,6 +92,11 @@ public:
 static_assert(offsetof(ExponentialFog, m_Camera) == 0x678, "ExponentialFog layout");
 static_assert(offsetof(ExponentialFog, m_Uniform) == 0x6c8, "ExponentialFog layout");
 static_assert(offsetof(ExponentialFog, m_DistFogEnable) == 0x810, "ExponentialFog layout");
+static_assert(sizeof(ExponentialFog::Block) == 0x70, "ExponentialFog::Block layout");
+static_assert(offsetof(ExponentialFog::Block, m_Rotation) == 0x40, "ExponentialFog::Block layout");
+static_assert(sizeof(ExponentialFog::Params) == 0x50, "ExponentialFog::Params layout");
+static_assert(offsetof(ExponentialFog::Params, m_HeightFogW) == 0x1c, "ExponentialFog::Params layout");
+static_assert(offsetof(ExponentialFog::Params, m_HeightFogAltitude) == 0x44, "ExponentialFog::Params layout");
 
 // The fog the events drive (RTTI; its parameters are not exchanged).
 class EventFog : public ExponentialFog {
@@ -138,5 +143,10 @@ public:
     // four rows, with the switches in the third row's y, z and w).
     float32x4_t m_Params[PARAM_COUNT];        // 0x640
 };
+static_assert(sizeof(ExponentialFogParamsObj) == 0x6c0, "ExponentialFogParamsObj layout");
+static_assert(offsetof(ExponentialFogParamsObj, m_Uniform) == 0x598, "ExponentialFogParamsObj layout");
+static_assert(offsetof(ExponentialFogParamsObj, m_Params) == 0x640, "ExponentialFogParamsObj layout");
+static_assert(sizeof(ExponentialFogParamsObj::Block) == 0x90, "ExponentialFogParamsObj::Block layout");
+static_assert(offsetof(ExponentialFogParamsObj::Block, m_Pulses) == 0x80, "ExponentialFogParamsObj::Block layout");
 
 }  // namespace gfx

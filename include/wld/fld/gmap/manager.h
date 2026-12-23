@@ -30,6 +30,7 @@ public:
 GmapHandle GetHandle(const char* name, GmapHandle owner);
 
 // The map manager, while a field is loaded (0x7102578e58).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 
 }  // namespace gmap

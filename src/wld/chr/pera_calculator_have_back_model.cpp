@@ -44,6 +44,7 @@
 #include "wld/res/res_texture.h"
 
 // Instantiated in src/wld/fld/mobj/mobj.cpp, as in main.
+// Kept (possibly original): instantiated in another file, as in main.
 extern template class gfx::Handle<wld::base::Model>;
 
 namespace wld {
@@ -59,6 +60,7 @@ ResTexture* GetAsTextureLocal(const ResHandle* h) {
     if (res != nullptr && res->getType()->isKindOf(GetResType<ResTexture>())) {
         return static_cast<ResTexture*>(res);
     }
+    // FAKE: an empty asm, so that the code before and after it is not merged or moved.
     FAKE_BARRIER();
     return nullptr;
 }
@@ -1148,8 +1150,8 @@ void Direction::setPeraType(s32 type) {
     }
 }
 
-// FAKE: Direction::finishTurn out of line (chr::FinishPera, docs/FAKES.md). Inlined only at the
-// link, after the native's handle lookup, its accesses keep the lookup's null path in front of them.
+// FAKE: Direction::finishTurn out of line (chr::FinishPera). Inlined only at the link, after the
+// native's handle lookup, its accesses keep the lookup's null path in front of them.
 void FinishDirectionTurn(Direction& direction) {
     direction.finishTurn();
 }
@@ -1356,8 +1358,7 @@ void TalkAnim::update(f32 step, Chr* chr) {
 }
 
 // 0x7100502158
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void TalkAnim::start(Chr* chr, const char* name) {
     if (m_FadeState != 0) {
         return;
@@ -1455,7 +1456,7 @@ void EmotionBalloon::start(f32 frame, s32 type, EmotionBalloonViewType view, boo
     dst[0] = src[0];
     dst[1] = src[1];
     reinterpret_cast<u32*>(dst)[4] = reinterpret_cast<const u32*>(src)[4];
-    // FAKE: FAKE_CLOBBER (docs/FAKES.md): main reads m_Effect's effect back after the copy.
+    // FAKE: FAKE_CLOBBER: main reads m_Effect's effect back after the copy.
     FAKE_CLOBBER();
     m_Effect.m_Effect->m_GroupId = "OffscreenCaptureHide";
     m_Frame = frame;
@@ -1638,8 +1639,7 @@ void DrawView(const NpcView& view, const chr::Chr* npc, f32 r, f32 g, f32 b) {
 }
 
 // 0x7100502d98
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) bool IsInsideArea(NpcArea area, const chr::Chr* chr) {
     if (area.size.x == 0.0f && area.size.z == 0.0f) {
         return false;
@@ -1737,8 +1737,8 @@ __attribute__((always_inline, flatten)) static inline const math::Mtx43& RideIde
 }
 
 // The model's render unit shown now, or null.
-// FAKE: a helper (docs/FAKES.md): main keeps the null paths of the handle lookup
-// before it, which clang drops when the member reads are written in Ride::attach itself.
+// FAKE: a helper: main keeps the null paths of the handle lookup before it, which clang drops when
+// the member reads are written in Ride::attach itself.
 static inline base::ModelUnit* GetCurrentUnit(const base::Model* model) {
     return model->m_Objs.empty() ? nullptr : model->m_Objs[model->m_CurrentObj];
 }
@@ -1756,13 +1756,14 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
         m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    // FAKE: __builtin_annotation (docs/FAKES.md): rank r0 and r2_yzxw late so Reassociate keeps
-    // (r1_zxyw * r0) * r2_yzxw, without an asm that would hold back the transpose's zips.
+    // FAKE: __builtin_annotation: rank r0 and r2_yzxw late so Reassociate keeps (r1_zxyw * r0) *
+    // r2_yzxw, without an asm that would hold back the transpose's zips.
     uint64x2_t r0Bits = vreinterpretq_u64_f32(m.val[0]);
     uint64x2_t r0Ranked = {__builtin_annotation(vgetq_lane_u64(r0Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r0Bits, 1), "fake")};
     float32x4_t r0 = vreinterpretq_f32_u64(r0Ranked);
     uint64x2_t r2Bits = vreinterpretq_u64_f32(r2_yzxw);
+    // FAKE: the annotation hides `vgetq_lane_u64(r2Bits, 1)` from the optimiser.
     uint64x2_t r2Ranked = {__builtin_annotation(vgetq_lane_u64(r2Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r2Bits, 1), "fake")};
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), vreinterpretq_f32_u64(r2Ranked));
@@ -1856,7 +1857,7 @@ bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
         }
         return true;
     }
-    // FAKE: declared before the locator's test (docs/FAKES.md): main reads locator[0] again here.
+    // FAKE: declared before the locator's test: main reads locator[0] again here.
     math::Mtx43 base;
     const nn::util::MatrixRowMajor4x3fType* follow;
     if (locator[0] == '\0') {
@@ -1922,8 +1923,8 @@ bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
     } else {
         math::Mtx43 world = RideIdentity();
         world.set_axis_w(pos);
-        // FAKE: the position is stored first (docs/FAKES.md), so its store is not shared with the
-        // position-only arm's, as in main.
+        // FAKE: the position is stored first, so its store is not shared with the position-only
+        // arm's, as in main.
         const math::Mtx43 placed = world * base;
         relativeMtx.set_axis_w(placed.get_axis_w());
         relativeMtx.set_axis_x(placed.get_axis_x());
@@ -2216,7 +2217,7 @@ ModelCtrl::ModelCtrl(gfx::SceneObj* scene)
     m_Set.reset(new ModelSet());
     if (scene != nullptr) {
         m_Scene = scene;
-        // FAKE: keeps SimplifyCFG from sinking the two m_Scene stores into one (docs/FAKES.md).
+        // FAKE: keeps SimplifyCFG from sinking the two m_Scene stores into one.
         FAKE_BARRIER();
     } else {
         m_Scene = g_Wld->m_GfxObj->getSceneObj();
@@ -2338,8 +2339,8 @@ static inline void ReleaseSlotHandle(res::ResHandle& handle) {
 }
 
 // 0x7100509600 for ResTexture, 0x71005093c8 for ResModel, 0x71005094e4 for ResLight
-// FAKE: noinline (docs/FAKES.md): main calls the three destructors out of line (from ModelCtrl's
-// destructor, ModelSet::load and the texture map's node destroy).
+// FAKE: noinline: main calls the three destructors out of line (from ModelCtrl's destructor,
+// ModelSet::load and the texture map's node destroy).
 template <>
 __attribute__((noinline)) ResSlot<res::ResTexture>::~ResSlot() {
     if (handle.get() != nullptr) {
@@ -2347,6 +2348,7 @@ __attribute__((noinline)) ResSlot<res::ResTexture>::~ResSlot() {
         handle = res::ResHandle();
     }
 }
+// FAKE: noinline, so that it stays a call, as in main.
 template <>
 __attribute__((noinline)) ResSlot<res::ResModel>::~ResSlot() {
     if (handle.get() != nullptr) {
@@ -2354,6 +2356,7 @@ __attribute__((noinline)) ResSlot<res::ResModel>::~ResSlot() {
         handle = res::ResHandle();
     }
 }
+// FAKE: noinline, so that it stays a call, as in main.
 template <>
 __attribute__((noinline)) ResSlot<res::ResLight>::~ResSlot() {
     if (handle.get() != nullptr) {
@@ -2363,7 +2366,7 @@ __attribute__((noinline)) ResSlot<res::ResLight>::~ResSlot() {
 }
 
 // 0x710050989c
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the move constructor of the texture slot.
+// FAKE: noinline: main calls it out of line from the move constructor of the texture slot.
 template <>
 __attribute__((noinline)) ResSlot<res::ResTexture>& ResSlot<res::ResTexture>::operator=(ResSlot&& other) {
     if (&other != this) {
@@ -2388,7 +2391,7 @@ ResSlot<T>::ResSlot(const char* path, bool now) : name(path) {
     handle = h;
 }
 
-// FAKE: noinline (docs/FAKES.md): the texture's constructor is out of line in main.
+// FAKE: noinline: the texture's constructor is out of line in main.
 template <>
 __attribute__((noinline)) ResSlot<res::ResTexture>::ResSlot(const char* path, bool now) : name(path) {
     res::ResHandle h;
@@ -2479,8 +2482,8 @@ ResSlot<T>::ResSlot(ResSlot&& other, bool isSelf) {
 }
 
 // Whether a files' move takes from itself (the light's and the extra model's test).
-// FAKE: the annotated zero (docs/FAKES.md): main compares the two entries of vector's growth loop
-// themselves; plain pointers fold to the loop's own pointers, one entry further.
+// FAKE: the annotated zero: main compares the two entries of vector's growth loop themselves; plain
+// pointers fold to the loop's own pointers, one entry further.
 static inline bool IsSameLoad(const ModelSet::Load* self, const ModelSet::Load* other) {
     return other + __builtin_annotation(0L, "fake") == self;
 }
@@ -2668,8 +2671,8 @@ void ModelSet::applyTextures(base::Model* model) {
 }
 
 // FAKE: forgets animation slot `index` of `ctrl` and destroys the model's animation there (the
-// native chr::DestroyAnime, docs/FAKES.md): inlined only at the link after the native's handle
-// lookup, its accesses keep the lookup's null path in front of them.
+// native chr::DestroyAnime): inlined only at the link after the native's handle lookup, its
+// accesses keep the lookup's null path in front of them.
 void DestroyModelAnime(ModelCtrl& ctrl, s32 index) {
     std::string& name = ctrl.m_AnimeNames[index];
     if (!name.empty()) {
@@ -2746,7 +2749,7 @@ void ModelCtrl::reload(bool) {
         } else {
             frame = first->m_FrameCtrl != nullptr ? first->m_FrameCtrl->m_Frame : 0.0f;
             speed = first->m_Speed;
-            // FAKE: a value barrier on first (docs/FAKES.md): main reads m_FrameCtrl again for the end frame.
+            // FAKE: a value barrier on first: main reads m_FrameCtrl again for the end frame.
             FAKE_VALUE(first);
             end = first->m_FrameCtrl != nullptr ? first->m_FrameCtrl->m_EndFrame : 0.0f;
         }
@@ -2877,6 +2880,7 @@ const ModelCtrl::AnimeEntry* ModelCtrl::findAnime(std::string_view motion, s32 s
             auto e = list.end();
             for (; b != e; ++b) {
                 if (b->key.empty()) {
+                    // FAKE: the annotation hides `&*e` from the optimiser.
                     const AnimeEntry* fake_e = reinterpret_cast<const AnimeEntry*>(
                         __builtin_annotation(reinterpret_cast<uintptr_t>(&*e), "fake"));
                     return (&*b != fake_e) ? &*b : nullptr;
@@ -2891,6 +2895,7 @@ const ModelCtrl::AnimeEntry* ModelCtrl::findAnime(std::string_view motion, s32 s
             auto e = list.end();
             for (; b != e; ++b) {
                 if (b->key.empty()) {
+                    // FAKE: the annotation hides `&*e` from the optimiser.
                     const AnimeEntry* fake_e = reinterpret_cast<const AnimeEntry*>(
                         __builtin_annotation(reinterpret_cast<uintptr_t>(&*e), "fake"));
                     if (&*b != fake_e) {
@@ -2975,7 +2980,7 @@ s32 ModelCtrl::changeObjAnime(std::string_view model, std::string_view name, s32
         // FAKE: see docs/FAKES.md (changeObjAnime).
         size_t cmpLen = len;
         FAKE_VALUE(cmpLen);
-        // FAKE: the empty test is computed before the compare; the assume keeps it here (docs/FAKES.md).
+        // FAKE: the empty test is computed before the compare; the assume keeps it here.
         bool empty = len == 0;
         __builtin_assume(!empty || cmpLen == 0);
         if (len == model.size()) {
@@ -3013,7 +3018,7 @@ s32 ModelCtrl::changeObjAnime(std::string_view model, std::string_view name, s32
     u32 idx = m_Model.m_Index;
     const ::util::HandleSlot* slots = ::util::g_HandleSlots[m_Model.m_Type];
     u64 serial = slots[idx].serial;
-    // FAKE: see docs/FAKES.md (changeObjAnime).
+    // FAKE: a hidden copy of the slot index, which keeps the two reads of the slot apart.
     size_t objIdx = idx;
     FAKE_VALUE(objIdx);
     wld::base::Model* objPtr = reinterpret_cast<wld::base::Model*>(slots[objIdx].object);
@@ -3046,7 +3051,7 @@ bool ModelCtrl::changesObj(const char* name, s32 index) {
     if (m_Set->loads.at(obj).model.handle.get() == nullptr) {
         return false;
     }
-    // FAKE: keeps main's branch to a `return true` block (a cset otherwise); no code (docs/FAKES.md).
+    // FAKE: keeps main's branch to a `return true` block (a cset otherwise); no code.
     __builtin_assume(index >= 0);
     return true;
 }
@@ -3114,7 +3119,7 @@ bool ModelCtrl::hasMotion() {
 // Adds a render object for each load that has loaded to `model`, with its texture
 // and its light animations.
 // 0x710050a65c
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers.
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void ModelSet::build(base::Model* model, const char* name, s32 type, const s32& option) {
     for (auto it = loads.begin(); it != loads.end(); ++it) {
         s32 i = it - loads.begin();
@@ -3168,8 +3173,8 @@ __attribute__((noinline)) void ModelSet::build(base::Model* model, const char* n
 }
 
 // build() with the default option, for callers in other units.
-// FAKE: invented out-of-line helper (docs/FAKES.md), not in main: the option temporary is 8 bytes
-// aligned and only reaches the caller's frame when this body is inlined at the link.
+// FAKE: invented out-of-line helper, not in main: the option temporary is 8 bytes aligned and only
+// reaches the caller's frame when this body is inlined at the link.
 void BuildModelSet(ModelSet* set, base::Model* model, const char* name, s32 type) {
     alignas(8) s32 option = 1;
     set->build(model, name, type, option);

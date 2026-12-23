@@ -1,20 +1,22 @@
-// gfx::models::DefaultObj, the model object most of the game shows. Only some members are
-// written so far.
+// gfx::models::DefaultObj, the model object most of the game shows.
 
 #include "gfx/models/default_obj.h"
 #include "fake.h"
 
 extern void (*pfnc_nvnCommandBufferBindVertexBuffer)(NVNcommandBuffer* commandBuffer, int index,
                                                      NVNbufferAddress buffer, size_t size);
+// Binds a vertex buffer (the graphics library's function pointer).
 inline void nvnCommandBufferBindVertexBuffer(NVNcommandBuffer* commandBuffer, int index, NVNbufferAddress buffer,
                                              size_t size) {
     pfnc_nvnCommandBufferBindVertexBuffer(commandBuffer, index, buffer, size);
 }
 extern void (*pfnc_nvnCommandBufferBeginQuery)(NVNcommandBuffer* commandBuffer, int target);
+// Starts a sample count (the graphics library's function pointer).
 inline void nvnCommandBufferBeginQuery(NVNcommandBuffer* commandBuffer, int target) {
     pfnc_nvnCommandBufferBeginQuery(commandBuffer, target);
 }
 extern void (*pfnc_nvnCommandBufferEndQuery)(NVNcommandBuffer* commandBuffer, int target, NVNbufferAddress buffer);
+// Ends a sample count and writes it to `buffer` (the graphics library's function pointer).
 inline void nvnCommandBufferEndQuery(NVNcommandBuffer* commandBuffer, int target, NVNbufferAddress buffer) {
     pfnc_nvnCommandBufferEndQuery(commandBuffer, target, buffer);
 }
@@ -90,6 +92,7 @@ inline T LoadMember(const T& field) {
     return __atomic_load_n(&field, __ATOMIC_RELAXED);
 }
 
+// The shading model called `name` in the archive, null when there is none.
 // 0x710026cb58
 // 0x710024fdc8
 ResShadingModel* ResShaderArchive::FindShadingModel(const char* name) {
@@ -103,6 +106,7 @@ ResShadingModel* ResShaderArchive::FindShadingModel(const char* name) {
     return &LoadMember(m_pShadingModelArray)[index];
 }
 
+// The index of the material's shader parameter called `name`, -1 when it has none.
 int MaterialObj::FindShaderParamIndex(const char* name) const {
     const ResDic* dic = GetResource()->GetShaderParamDic();
     if (dic == nullptr) {
@@ -147,6 +151,7 @@ static inline PointLight CreatePointLight(SceneObj* scene) {
     return scene->m_LightGroup->createPointLight();
 }
 
+// A new spot light in the scene's light group, an empty handle when the scene has none.
 static inline SpotLight CreateSpotLight(SceneObj* scene) {
     if (scene->m_LightGroup == nullptr) {
         return SpotLight();
@@ -212,12 +217,15 @@ void DefaultObj::calc() {
     m_IsWorldCalculated = false;
 }
 
+// Updates everything that follows from the model's place in the world.
 void DefaultObj::calcWorld() {
     calcModelWorld();
     updateQueryResults();
     m_IsWorldCalculated = true;
 }
 
+// Hands the model's bones, materials and shapes to the GPU for this frame, together with the constants of the shapes
+// that have changed.
 void DefaultObj::calcModelWorld() {
     m_CalcBufferIndex = 1 - m_CalcBufferIndex;
     m_G3dModel.CalculateSkeleton(m_CalcBufferIndex);
@@ -245,6 +253,8 @@ void DefaultObj::calcModelWorld() {
     }
 }
 
+// Works out how much of the silhouette's source model is visible, from the samples the GPU counted, and gives the
+// share (0 to 1) to the renderer.
 // 0x71002656b0
 void DefaultObj::updateQueryResults() {
     if (!m_SilhouetteVisibilitySource || m_Scene == nullptr) {
@@ -283,6 +293,7 @@ void DefaultObj::updateQueryResults() {
     m_Renderer->m_SilhouetteVisibility = ratio;
 }
 
+// Draws nothing itself: the model's shapes are drawn as elements (collect).
 void DefaultObj::draw(CommandBuffer& buffer) {}
 
 // The element categories collect gives (element::Element::m_ShaderType): the scenes and render
@@ -383,6 +394,7 @@ static inline bool IsShadowDrawPass(CollectType type) {
 static inline bool IsDecalShape(const Shape* shape) {
     return shape->m_RenderCategory == Shape::RENDER_CATEGORY_DECAL;
 }
+// Whether the shape is drawn as fog.
 static inline bool IsMeshFogShape(const Shape* shape) {
     return shape->m_RenderCategory == Shape::RENDER_CATEGORY_MESH_FOG;
 }
@@ -401,8 +413,8 @@ static inline void SetShapeElement(element::ElementArg& arg, const std::unique_p
 }
 
 // Fills in what is left of the element of a planar shadow (or its receiver) and adds it, sorted by
-// `sortIndex`. FAKE: a helper (docs/FAKES.md): main frees the strings the index is read from only after
-// the add.
+// `sortIndex`.
+// FAKE: a helper: main frees the strings the index is read from only after the add.
 static inline void AddNumberedElement(element::Manager& manager, element::DrawFunc&& draw, element::ElementArg& arg,
                                       const nn::g3d::ShapeObj* shapeObj, s32 category, const math::Vec3* position,
                                       Shape* shape, s32 sortIndex) {
@@ -415,7 +427,7 @@ static inline void AddNumberedElement(element::Manager& manager, element::DrawFu
     manager.add(std::move(draw), arg);
 }
 
-// FAKE: (docs/FAKES.md) an ElementArg copied field by field, without its padding, as main has $_22's.
+// FAKE: an ElementArg copied field by field, without its padding, as main has $_22's.
 union CopiedElementArg {
     explicit CopiedElementArg(const element::ElementArg& other) {
         m_Arg.m_Name = other.m_Name;
@@ -437,6 +449,8 @@ union CopiedElementArg {
     element::ElementArg m_Arg;
 };
 
+// Adds the model's shapes to `manager` for the pass `type`, except those that are hidden, outside the view or not
+// part of the pass. Returns true.
 // 0x710026747c
 bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
     // The frustum test: on with the manager's switch, unless the model skips it, in the passes
@@ -516,7 +530,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
 
         // The shape's draw pass picks the passes that draw it.
         u32 drawPass = shape->m_DrawPass;
-        // FAKE: read before the shadow test (docs/FAKES.md): main does not thread the two tests of the type.
+        // FAKE: read before the shadow test: main does not thread the two tests of the type.
         bool isScenePass = type == COLLECT_TYPE_DEFAULT || type == COLLECT_TYPE_UNSORTED;
         bool isMainPass = false;
         if (isPhoto) {
@@ -552,7 +566,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
         if (type <= COLLECT_TYPE_SHADOW_CASCADE_2 && isStaticShadow && !castsDynamicShadow) {
             continue;
         }
-        // FAKE: the order of the cases (docs/FAKES.md): main tests the shadow draw passes again behind the switch.
+        // FAKE: the order of the cases: main tests the shadow draw passes again behind the switch.
         switch (type) {
         case COLLECT_TYPE_POINT_SHADOW:
             if (!(drawPass >= 6 && drawPass <= 9) || !m_CastOmniShadow) {
@@ -618,7 +632,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
         // The point the elements are sorted by (the model's position by default), and the bounds
         // the view tests.
         bool cullsShape = (shape->m_SpecialMask & REFLECTION_FLAG_FACE_TARGET) == 0 && culls;
-        // FAKE: the translation read as a Vec3 (docs/FAKES.md): main copies it as a struct.
+        // FAKE: the translation read as a Vec3: main copies it as a struct.
         math::Vec3 position = reinterpret_cast<const math::Vec3&>(m_Translate->m_Vec);
         if (m_BoundingType == BOUNDING_TYPE_FIXED) {
             nn::g3d::Aabb box;
@@ -640,8 +654,8 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
         } else if (m_BoundingType == BOUNDING_TYPE_ANIM && m_AnimSet->hasCollectBox(shapeIndex)) {
             // The box of the animation's bounding table, placed at the model.
             nn::g3d::Aabb box;
-            // FAKE: the box's corners taken as the two vectors getCollectBox writes
-            // (docs/FAKES.md): main has them written into the box itself.
+            // FAKE: the box's corners taken as the two vectors getCollectBox writes: main has them written into the box
+            // itself.
             m_AnimSet->getCollectBox(reinterpret_cast<math::Vec3*>(&box), shapeIndex);
             float32x4_t offset = vaddq_f32(shape->m_BoundsOffset._v, m_Translate->m_Vec);
             box.min._v = vaddq_f32(box.min._v, offset);
@@ -710,8 +724,8 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
             }
             offscreenCategory = offscreen->m_RenderType == 1 ? ELEMENT_CATEGORY_OTHERS_NO_DRAW : ELEMENT_CATEGORY_MODEL;
         }
-        // FAKE: (docs/FAKES.md) never shown. Dropping it at the link makes the compiler run its passes over
-        // collect twice, as main's zero stores show; the lambda is the file's $_0.
+        // FAKE: never shown. Dropping it at the link makes the compiler run its passes over collect
+        // twice, as main's zero stores show; the lambda is the file's $_0.
         if (IsDebugElementShown()) {
             element::DrawFunc draw = [this, type, shapeIndex](CommandBuffer& buffer, ModelShaderType shaderType) {
                 const_cast<DefaultObj*>(this)->drawElement(buffer, shaderType, type, shapeIndex);
@@ -839,7 +853,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                     }
                     translucentPass = translucent;
                     if (m_MaskFromGfxFilter) {
-                        // FAKE: barriers without code (docs/FAKES.md): they lengthen the live range of the elements'
+                        // FAKE: barriers without code: they lengthen the live range of the elements'
                         // group address past that of the fixed box's address, for main's x12 below.
                         FAKE_BARRIER();
                         FAKE_BARRIER();
@@ -984,7 +998,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
             // it stays in the other scenes too.
             VirtualRenderComponent* virtualRender = FindComponent<VirtualRenderComponent>(this);
             if (virtualRender != nullptr) {
-                // FAKE: (docs/FAKES.md) main keeps the inverted flag as a value.
+                // FAKE: main keeps the inverted flag as a value.
                 bool isVirtualOnly = __builtin_annotation(!virtualRender->isInOtherScenes(), "fake");
                 if (isVirtualOnly && type == COLLECT_TYPE_UNSORTED) {
                     continue;
@@ -1242,6 +1256,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
     return true;
 }
 
+// Whether the bone that holds the shape is visible.
 // 0x710026bd48
 bool DefaultObj::isShapeVisible(s32 shapeIndex) const {
     if (shapeIndex < 0 && shapeIndex >= m_G3dModel.GetShapeCount()) {
@@ -1250,11 +1265,12 @@ bool DefaultObj::isShapeVisible(s32 shapeIndex) const {
     return m_G3dModel.IsBoneVisible(m_G3dModel.GetShape(shapeIndex)->GetResource());
 }
 
+// The world matrix of the bone that holds the shape.
 // 0x710026bd90
 nn::util::MatrixRowMajor4x3fType DefaultObj::getShapeMatrix(s32 shapeIndex) const {
     if (shapeIndex < 0 && shapeIndex >= m_G3dModel.GetShapeCount()) {
         const nn::util::MatrixRowMajor4x3fType* identity = &nn::util::MatrixRowMajor4x3f::ConstantIdentity;
-        // FAKE: hides the identity's address so its row addresses come in the same order as the world matrix's (docs/FAKES.md)
+        // FAKE: hides the identity's address so its row addresses come in the same order as the world matrix's
         FAKE_VALUE(identity);
         return *identity;
     }
@@ -1262,6 +1278,7 @@ nn::util::MatrixRowMajor4x3fType DefaultObj::getShapeMatrix(s32 shapeIndex) cons
     return m_G3dModel.GetSkeleton()->GetWorldMtxArray()[boneIndex];
 }
 
+// The name of the bone that holds the shape.
 const char* DefaultObj::getShapeBoneName(s32 shapeIndex) const {
     if (shapeIndex < 0 && shapeIndex >= m_G3dModel.GetShapeCount()) {
         return nullptr;
@@ -1326,6 +1343,7 @@ void DefaultObj::setEmission(const char* name, f32 emission) {
     nn::util::VectorStore(static_cast<nn::util::Float3*>(material->EditShaderParam(index)), value);
 }
 
+// Sets how strongly all materials glow (0 to 10).
 void DefaultObj::setEmissionAllMaterial(f32 emission) {
     s32 count = m_G3dModel.GetMaterialCount();
     nn::util::Vector3fType value = {
@@ -1339,6 +1357,7 @@ void DefaultObj::setEmissionAllMaterial(f32 emission) {
     }
 }
 
+// Sets the opacity (0 to 1) of the material `name`.
 void DefaultObj::setOpacity(const char* name, f32 opacity) {
     nn::g3d::MaterialObj* material = findMaterial(name);
     if (material == nullptr) {
@@ -1353,6 +1372,8 @@ void DefaultObj::setOpacity(const char* name, f32 opacity) {
     nn::util::VectorStore(static_cast<nn::util::Float3*>(material->EditShaderParam(index)), value);
 }
 
+// Sets how far the material `name` has faded from its baked texture to the second one. It shares shader parameter
+// "param_0f" with the next two.
 void DefaultObj::setBakeFade(const char* name, f32 bake_fade) {
     nn::g3d::MaterialObj* material = findMaterial(name);
     if (material == nullptr) {
@@ -1365,6 +1386,7 @@ void DefaultObj::setBakeFade(const char* name, f32 bake_fade) {
     *static_cast<f32*>(material->EditShaderParam(index)) = bake_fade;
 }
 
+// Sets the free shader parameter "param_0f" of the material `name`.
 void DefaultObj::setParam0f(const char* name, f32 param) {
     nn::g3d::MaterialObj* material = findMaterial(name);
     if (material == nullptr) {
@@ -1377,6 +1399,7 @@ void DefaultObj::setParam0f(const char* name, f32 param) {
     *static_cast<f32*>(material->EditShaderParam(index)) = param;
 }
 
+// Sets how far the brushed-metal highlight of the material `name` has turned (shader parameter "param_0f").
 void DefaultObj::setFakeHighlightAnisoSpin(const char* name, f32 rate) {
     nn::g3d::MaterialObj* material = findMaterial(name);
     if (material == nullptr) {
@@ -1394,6 +1417,8 @@ lct::Locator* DefaultObj::addLocator(s32 boneIndex) {
     return m_Locators->add(boneIndex);
 }
 
+// Fades the model with depth writes kept, so that its own far side does not show through. An opacity of 1 or more
+// puts the materials' normal draw types back.
 void DefaultObj::setDepthWriteTranslucentOpacity(f32 opacity) {
     nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(getG3dModel());
     if (opacity < 1.0f) {
@@ -1794,6 +1819,9 @@ static inline bool OverridesBone(const lct::Locator& locator) {
            (locator.m_SetsWorldMatrix || locator.m_SetsTranslation || locator.m_AddsTranslation);
 }
 
+// Moves the bones that have locators, works out the model's world matrices and then moves the locators that follow a
+// bone.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void CalcLocatorsInline(DefaultObj* self) {
     lct::Manager* locators = self->m_Locators;
     if (!locators->m_Locators.empty()) {
@@ -1829,6 +1857,7 @@ void DefaultObj::calcLocators() {
     CalcLocatorsInline(this);
 }
 
+// Draws all visible shapes at once, `count` instances of each.
 // 0x7100266194
 void DefaultObj::drawShapes(CommandBuffer& buffer, s32 count) {
     s32 shapeCount = m_G3dModel.GetShapeCount();
@@ -1858,6 +1887,7 @@ void DefaultObj::drawShapes(CommandBuffer& buffer, s32 count) {
     }
 }
 
+// Binds the constants of the shape's material.
 // 0x7100266adc
 void DefaultObj::bindMaterial(CommandBuffer& buffer, CollectType type, s32 shapeIndex) {
     nn::g3d::MaterialObj* material =
@@ -1985,6 +2015,8 @@ void DefaultObj::setTextureFile(s32 slot, nn::gfx::ResTextureFile* file) {
     }
 }
 
+// The sphere around a shape as its centre and, in the fourth value, its radius. It comes from the fixed bounds, the
+// animation's collect box or the shape itself.
 // 0x710026be38
 float32x4_t DefaultObj::getShapeBoundingSphere(s32 shapeIndex) const {
     if (shapeIndex >= 0 || shapeIndex < m_G3dModel.GetShapeCount()) {
@@ -2031,6 +2063,7 @@ void DefaultObj::setChangeIbl(s32 shapeIndex, const char* specular, const char* 
 
 // 0x7100266338
 ModelShaderType DefaultObj::resolveShaderType(ModelShaderType type, CollectType collect, s32 shapeIndex) {
+    // FAKE: branch weight: it decides the order of the blocks.
     if (__builtin_expect_with_probability(type == 0, 1, 0.25)) {
         return m_DefaultShaderType;
     }
@@ -2177,8 +2210,8 @@ void DefaultObj::setupShape(CommandBuffer& buffer, CollectType type, s32 shapeIn
     // The skeleton's matrix palette (vertex constant buffer 5) and the shape's own block
     // (buffer 7, 0x100 bytes), each skipped when the renderer's per-thread cache already has it.
     const nn::g3d::SkeletonObj* skeleton = m_G3dModel.GetSkeleton();
-    // FAKE: __builtin_expect_with_probability (docs/FAKES.md): keep skeleton block-valid branch
-    // slightly below 50% so MachineCSE does not hoist pfnc_nvnBufferGetAddress GOT load to entry.
+    // FAKE: __builtin_expect_with_probability: keep skeleton block-valid branch slightly below 50%
+    // so MachineCSE does not hoist pfnc_nvnBufferGetAddress GOT load to entry.
     if (__builtin_expect_with_probability(skeleton->IsBlockBufferValid(), 0, 0.6)) {
         nn::gfx::GpuAddress address;
         address.ToData()->value = nvnBufferGetAddress(skeleton->GetMtxBlock(m_CalcBufferIndex)->GetNvnBuffer());
@@ -2191,12 +2224,14 @@ void DefaultObj::setupShape(CommandBuffer& buffer, CollectType type, s32 shapeIn
     if (shape->IsBlockBufferValid()) {
         nn::gfx::GpuAddress address;
         address.ToData()->value = nvnBufferGetAddress(shape->GetShapeBlock(m_CalcBufferIndex)->GetNvnBuffer());
+        // Kept (possibly original): branch hint.
         if (__builtin_expect(!m_Renderer->isCachedConstantBuffer(Renderer::DRAW_CACHE_SHAPE, address), 0)) {
             nvnCommandBufferBindUniformBuffer(buffer.currentNvn(), 0, 7, address.ToData()->value, 0x100);
         }
     }
 }
 
+// Binds the textures and samplers of the shape's material for the shader that the pass uses.
 // 0x7100266b08
 void DefaultObj::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeIndex) {
     s32 materialIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
@@ -2221,9 +2256,9 @@ void DefaultObj::bindTextures(CommandBuffer& buffer, CollectType type, s32 shape
                 do {
                     if (std::strcmp(name, defaultModel->GetSamplerName(j)) == 0) {
                         samplerIndex = j;
-                        // FAKE: __builtin_assume (docs/FAKES.md): a second narrow user of the found index keeps
-                        // samplerIndex's phi i32 (InstCombine would pull the two truncs of the widened counters
-                        // through it into an i64 phi + and-mask); the assume emits no code.
+                        // FAKE: __builtin_assume: a second narrow user of the found index keeps samplerIndex's
+                        // phi i32 (InstCombine would pull the two truncs of the widened counters through it
+                        // into an i64 phi + and-mask); the assume emits no code.
                         __builtin_assume(static_cast<u32>(j) < 0x10000u);
                         slot = material->m_SamplerSlots[j];
                         break;
@@ -2253,6 +2288,7 @@ void DefaultObj::bindTextures(CommandBuffer& buffer, CollectType type, s32 shape
     }
 }
 
+// Sets how see-through the model is as a whole (gfx::ModelTranslucentComponent).
 // 0x710026eba0
 void DefaultObj::setTranslucentOpacity(f32 opacity) {
     getComponent<ModelTranslucentComponent>()->m_Ctrl->m_Opacity = opacity;
@@ -2330,6 +2366,7 @@ void DefaultObj::calcAnim() {
 }
 
 // The model's tessellation component, when it draws the shape in this pass.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline bool TessellatesShape(const DefaultObj* model, CollectType type,
                                                                    s32 shapeIndex) {
     auto it = model->m_Components.find(0x34);
@@ -2578,7 +2615,7 @@ void DefaultObj::updateLightAnim() {
         }
         s32 count = paramData->GetCount();
         // FAKE: the weight puts the point arm under the 2% cold-site limit, so LightBase's destructor is
-        // called there and shared with the spot arm, as in main (docs/FAKES.md).
+        // called there and shared with the spot arm, as in main.
         if (__builtin_expect_with_probability(strcmp(anim->GetLightType(), "point") == 0, 1, 0.33) &&
             light.m_PointLight.isValid()) {
             const f32* params = paramData->GetFloat();
@@ -2983,6 +3020,8 @@ static inline void AddStencilShadows(const DefaultObj* model, CalcViewArg* arg, 
     }
 }
 
+// Adds what this model contributes to a question asked of all models, by the kind in `view`: the boxes of its shapes
+// that cast shadows, or its simple stencil shadows.
 // 0x710026a360
 void DefaultObj::calcView(const void* view) {
     CalcViewArg* arg = static_cast<CalcViewArg*>(const_cast<void*>(view));
@@ -3036,15 +3075,15 @@ void DefaultObj::calcView(const void* view) {
                 box.min._v = vaddq_f32(box.min._v, m_Translate->m_Vec);
                 box.max._v = vaddq_f32(m_Translate->m_Vec, box.max._v);
                 arg->addBox(box);
-                // FAKE: an assume on what addBox has just stored (docs/FAKES.md): keeps the ends of this arm
-                // and the one above apart until code generation, as in main.
+                // FAKE: an assume on what addBox has just stored: keeps the ends of this arm and
+                // the one above apart until code generation, as in main.
                 __builtin_assume(arg->m_HasBounds);
                 return;
             }
             if (m_BoundingType == BOUNDING_TYPE_ANIM && m_AnimSet->hasCollectBox(i)) {
                 // The box of the animation's bounding table, at the model's position.
-                // FAKE: the box's corners taken as the two vectors getCollectBox writes
-                // (docs/FAKES.md): main has them written into the box itself.
+                // FAKE: the box's corners taken as the two vectors getCollectBox writes: main has them written into the
+                // box itself.
                 m_AnimSet->getCollectBox(reinterpret_cast<math::Vec3*>(&box), i);
                 box.min._v = vaddq_f32(box.min._v, m_Translate->m_Vec);
                 box.max._v = vaddq_f32(m_Translate->m_Vec, box.max._v);
@@ -4184,6 +4223,7 @@ static T* LookUpComponent(std::map<u16, ModelComponent*>& components) {
 static inline const nn::g3d::ModelObj* G3dModelOf(DefaultObj* model) {
     return static_cast<const nn::g3d::ModelObj*>(model->getG3dModel());
 }
+// The model resource behind a model object.
 static inline const nn::g3d::ResModel* ResModelOf(DefaultObj* model) {
     return static_cast<const nn::g3d::ResModel*>(model->getResFile());
 }
@@ -4237,6 +4277,8 @@ void DefaultObj::_createAuroraCoating(s32 shapeIndex) {
     aurora->addShape(shapeIndex);
 }
 
+// Gives the model the components its shapes and bone data ask for: decals, reflection maps, coatings, after
+// reflections and others.
 void DefaultObj::_createComponents() {
     if (m_G3dModel.GetSkeleton()->GetBoneCount() == 0) {
         return;
@@ -4574,6 +4616,7 @@ namespace models {
 namespace nn {
 namespace g3d {
 
+// The material's user data called `name`, null when it has none.
 // 0x710026bf98
 const ResUserData* ResMaterial::FindUserData(const char* name) const {
     if (m_pUserDataDic == nullptr) {
@@ -4587,6 +4630,7 @@ const ResUserData* ResMaterial::FindUserData(const char* name) const {
     return &array[index];
 }
 
+// The bone's user data called `name`, null when it has none.
 // 0x710026c0b0
 const ResUserData* ResBone::FindUserData(const char* name) const {
     if (m_pUserDataDic == nullptr) {
@@ -4596,6 +4640,7 @@ const ResUserData* ResBone::FindUserData(const char* name) const {
     return index != -1 ? &LoadMember(m_pUserDataArray)[index] : nullptr;
 }
 
+// The material's render info called `name`, null when it has none.
 // 0x7100273240
 const ResRenderInfo* ResMaterial::FindRenderInfo(const char* name) const {
     if (m_pRenderInfoDic == nullptr) {
@@ -4605,10 +4650,11 @@ const ResRenderInfo* ResMaterial::FindRenderInfo(const char* name) const {
     return index != -1 ? &LoadMember(m_pRenderInfoArray)[index] : nullptr;
 }
 
+// The value of the shader option called `name`, null when the material does not set it.
 // 0x710027335c
 const char* ResShaderAssign::FindShaderOption(const char* name) const {
-    // FAKE: memory clobber (docs/FAKES.md): main's callers reload what they read before the call
-    // (ModelMaterial's m_ShaderAssign), so the call is not known to only read memory there.
+    // FAKE: memory clobber: main's callers reload what they read before the call (ModelMaterial's
+    // m_ShaderAssign), so the call is not known to only read memory there.
     FAKE_CLOBBER();
     if (m_pShaderOptionDic == nullptr) {
         return nullptr;
@@ -4623,6 +4669,7 @@ const char* ResShaderAssign::FindShaderOption(const char* name) const {
 namespace nn {
 namespace g3d {
 
+// The index of the material called `name`, -1 when the model has none.
 // 0x710027151c
 int ResModel::FindMaterialIndex(const char* name) const {
     const ResDic* dic = GetMaterialDic();

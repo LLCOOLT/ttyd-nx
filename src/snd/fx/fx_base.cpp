@@ -19,6 +19,7 @@ void FxBase::Enable() {}
 
 void FxBase::Disable() {}
 
+// Whether the back end no longer needs the effect, so that it can be deleted.
 bool FxBase::IsRemovable() { return true; }
 
 }  // namespace fx

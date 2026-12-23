@@ -172,7 +172,7 @@ void Battle::UpdateState(s32 state) {
 }
 
 // 0x71007ea3e8
-// FAKE: (docs/FAKES.md) noinline keeps the link from importing it into GogoS::Update's unit.
+// FAKE: noinline keeps the link from importing it into GogoS::Update's unit.
 __attribute__((noinline)) void Battle::Update() {
     UpdateState(m_State);
 
@@ -242,10 +242,10 @@ void Battle::Play(const char* flag_name, s32 start) {
     if (list->num <= 0) {
         return;
     }
-    // FAKE: __builtin_annotation (docs/FAKES.md): keeps fanfare2Buf hoisted before the loop (so it
-    // spills to [sp, #8] instead of start) and keeps data30 as data + 0x30 across the loop.
-    // Taken before count: its live range then outranks start's by one instruction, so greedy gives it
-    // x24 first and start x25, and the loop count evicts it into x24 as in main.
+    // FAKE: __builtin_annotation: keeps fanfare2Buf hoisted before the loop (so it spills to [sp, #8]
+    // instead of start) and keeps data30 as data + 0x30 across the loop. Taken before count: its live
+    // range then outranks start's by one instruction, so greedy gives it x24 first and start x25, and
+    // the loop count evicts it into x24 as in main.
     char* fanfare2Buf = reinterpret_cast<char*>(__builtin_annotation(reinterpret_cast<uintptr_t>(m_FanfareWin) + 0x40, "fake"));
     s64 count = list->num;
     const BattleData* data = list->data;

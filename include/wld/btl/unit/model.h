@@ -22,6 +22,7 @@ struct ModelPlacement {
     u8 pad_0[0xd0];
     math::Vec3 m_Position;  // 0xd0
 };
+static_assert(offsetof(ModelPlacement, m_Position) == 0xd0, "ModelPlacement layout");
 
 // The ids the ModelStateManager constructor stores each state at.
 enum ModelStateId {
@@ -39,6 +40,8 @@ public:
 
     Model* m_Model;  // 0x40: the owner again
 };
+static_assert(sizeof(ModelStateManager) == 0x48, "ModelStateManager layout");
+static_assert(offsetof(ModelStateManager, m_Model) == 0x40, "ModelStateManager layout");
 
 class ModelManager;
 
@@ -118,6 +121,11 @@ public:
     // 1 once a move native has started.
     s32 m_MoveMode;  // 0x1030
 };
+static_assert(sizeof(Model) == 0x1040, "Model layout");
+static_assert(offsetof(Model, m_Group) == 0xf20, "Model layout");
+static_assert(offsetof(Model, m_ShadowOn) == 0xf92, "Model layout");
+static_assert(offsetof(Model, m_MoveFrame) == 0xfe0, "Model layout");
+static_assert(offsetof(Model, m_MoveMode) == 0x1030, "Model layout");
 
 // The battle's unit models (BattleWork::m_UnitModelManager).
 class ModelManager : public chr::Manager {
@@ -144,6 +152,9 @@ public:
     // Counts the unnamed models, for their "unitmodel%d" names.
     s32 m_EntryCount;  // 0x58
 };
+static_assert(sizeof(ModelManager) == 0x60, "ModelManager layout");
+static_assert(offsetof(ModelManager, m_Group) == 0x28, "ModelManager layout");
+static_assert(offsetof(ModelManager, m_EntryCount) == 0x58, "ModelManager layout");
 
 extern __attribute__((visibility("hidden"))) ModelManager* g_ModelManager;
 
@@ -157,8 +168,7 @@ public:
     // FAKE: out of line (src/wld/fld/mobj/mobj.cpp) so that the vtable is reached through the GOT.
     virtual ~ModelHandle();
     // The script's ModelHandle::opAssign (0x710065a2dc, member-wise).
-    // FAKE: only declared, with hidden visibility, until it is written (the registration takes
-    // its address with adrp/add).
+    // Kept (possibly original): hidden visibility: the registration takes its address directly.
     __attribute__((visibility("hidden"))) ModelHandle& operator=(const ModelHandle& other);
 };
 
@@ -168,4 +178,5 @@ public:
 
 // Instantiated in src/wld/btl/unit/model.cpp (the manager's destructor reaches the base's vtable
 // through the GOT).
+// Kept (possibly original): instantiated in another file, as in main.
 extern template class wld::base::StateManager<wld::btl::unit::Model, wld::btl::unit::ModelStateId>;

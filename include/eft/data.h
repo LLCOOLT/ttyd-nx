@@ -98,6 +98,8 @@ public:
     // Entries already looked up by name; emptied when the tables are read again.
     std::unordered_map<std::string, std::pair<const EffectData*, const EffectData*>> m_Cache;  // 0x28
 };
+static_assert(sizeof(DataTable) == 0x50, "DataTable layout");
+static_assert(offsetof(DataTable, m_Cache) == 0x28, "DataTable layout");
 
 inline const EffectData* DataTable::search(const char* name, const EffectData* notFound) const {
     if (m_Data != nullptr && name != nullptr && name[0] != '\0') {

@@ -29,6 +29,7 @@ static bool IsModelAnimeEnd(Party* party) {
 
 // Sets `party`'s motion when it has a motion source and the motion differs (Chr::changeMotion
 // inlined).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void ChangeMotion(Party* party, const char* name) {
     if (party->m_ModelLoads.m_MotionSource == nullptr) {
         return;
@@ -126,7 +127,7 @@ void BeginSlitMode::postCollision(Party* party) {
 // 0x71008f8b04
 void BeginSlitMode::exit(Party* party) {
     if (m_Finished) {
-        // FAKE: empty asm: main's arms do not share their first loads (docs/FAKES.md)
+        // FAKE: empty asm: main's arms do not share their first loads
         FAKE_BARRIER_VOLATILE();
         ChangeMotion(party, "ペーパーモード");
         party->changeAnime("静止", 0, 0.0f, false, false);

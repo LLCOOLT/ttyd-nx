@@ -98,6 +98,7 @@ static inline unit::UnitWork FindUnitDataLocal(unit::BTLUNIT* unit, s32 index) {
         FAKE_VALUE(idx);
         if (idx != 0) {
             do {
+                // FAKE: an empty asm hides `idx` from the optimiser.
                 FAKE_VALUE(idx);
                 if (idx == index) {
                     return entry->m_Data;
@@ -109,6 +110,7 @@ static inline unit::UnitWork FindUnitDataLocal(unit::BTLUNIT* unit, s32 index) {
     unit::UnitWork work;
     work.m_Type = unit::UNITWORK_INT;
     s64 zero = 0;
+    // FAKE: an empty asm hides `zero` from the optimiser.
     FAKE_VALUE(zero);
     work.m_Value.i = zero;
     return work;
@@ -165,7 +167,7 @@ static inline unit::BTLUNIT* FpPayer(unit::BTLUNIT* unit) {
         }
     }
     unit::BTLUNIT* none = nullptr;
-    FAKE_VALUE(none); // FAKE: keeps the not-found path, as in BTLUNIT::getFp (docs/FAKES.md)
+    FAKE_VALUE(none); // FAKE: keeps the not-found path, as in BTLUNIT::getFp
     return none;
 }
 
@@ -230,7 +232,7 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
         attacker->m_SuitoruPoint += damage;
     }
     if (part == nullptr) {
-        // FAKE: __builtin_assume_aligned with the part's own alignment (docs/FAKES.md): its cast keeps a block between
+        // FAKE: __builtin_assume_aligned with the part's own alignment: its cast keeps a block between
         // the search and the join, as in main.
         part = static_cast<unit::UNITPARTS*>(__builtin_assume_aligned(target->findBodyParts(), 16));
     }
@@ -512,13 +514,15 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
         }
     }
 
-#if TTYD_VERSION >= 101
-    // 1.0.1: Mario's count leaves out pattern 0x1c, and a hit through a source unit counts for Mario too.
+    // 1.0.1 leaves pattern 0x1c out of Mario's count.
     s32* count = nullptr;
     if (attacker != nullptr) {
         if (tookDamage || fpDamage > 0) {
             if (attacker->m_KindId == unit::KIND_ID_MARIO) {
-                if (pattern != 0x1c) {
+#if TTYD_VERSION >= 101
+                if (pattern != 0x1c)
+#endif
+                {
                     count = &g_BattleWork->m_MarioFireDamageCount;
                 }
             } else if (attacker->m_KindId == unit::KIND_ID_PARTY) {
@@ -537,27 +541,6 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
     if (count != nullptr && static_cast<u32>(*count) <= 99) {
         (*count)++;
     }
-#else
-    if (attacker != nullptr) {
-        if (tookDamage || fpDamage > 0) {
-            if (attacker->m_KindId == unit::KIND_ID_MARIO) {
-                if (g_BattleWork->m_MarioFireDamageCount <= 99) {
-                    g_BattleWork->m_MarioFireDamageCount++;
-                }
-            } else if (attacker->m_KindId == unit::KIND_ID_PARTY) {
-                if (g_BattleWork->m_PartyFireDamageCount <= 99) {
-                    g_BattleWork->m_PartyFireDamageCount++;
-                }
-            }
-        }
-    } else if (source != nullptr) {
-        if ((tookDamage || fpDamage > 0) && source->m_KindId == unit::KIND_ID_PARTY) {
-            if (g_BattleWork->m_PartyFireDamageCount <= 99) {
-                g_BattleWork->m_PartyFireDamageCount++;
-            }
-        }
-    }
-#endif
 
     if (canWake && (tookDamage || fpDamage > 0)) {
         if (HasStatus(target, STATUS_SLEEP)) {
@@ -606,7 +589,7 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
                 }
             } else {
                 damageFlags = result | 0x600;
-                // FAKE: Mario's and the partner's arm are the same (docs/FAKES.md): one test of both kinds folds to
+                // FAKE: Mario's and the partner's arm are the same: one test of both kinds folds to
                 // an `orr`, main compares twice and shares one copy of the call.
                 if (kindId == unit::KIND_ID_MARIO    ? pouch::g_PouchData->checkItem("ITEM_USE_KINKYUU_KINOKO") > 0
                     : kindId == unit::KIND_ID_PARTY ? pouch::g_PouchData->checkItem("ITEM_USE_KINKYUU_KINOKO") > 0
@@ -668,6 +651,7 @@ inline s32 PartyLv(unit::BTLUNIT* unit) {
 // 0x710046bb30
 // Each kind's branch ends with its own copy of the frozen-target test: the party branch's temporaries
 // escape, so only the other copies end in a tail call, as in main (checkStatus is inlined at link).
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) static void MakeDamageSoundName(std::string* out, unit::BTLUNIT* attacker,
                                                           unit::BTLUNIT* target, const char* name, s32 kind,
                                                           s32 pattern) {
@@ -742,6 +726,7 @@ __attribute__((noinline)) static void MakeDamageSoundName(std::string* out, unit
 }
 
 // 0x710046bea0
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) static void MakeDamageSoundExtra(std::string* out, unit::BTLUNIT* attacker,
                                                            s32 kind, u32 flags) {
     new (out) std::string("");
@@ -785,6 +770,7 @@ __attribute__((noinline)) static void MakeDamageSoundExtra(std::string* out, uni
 }
 
 // 0x710046c110
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) static void MakeNoDamageSoundName(std::string* out, unit::BTLUNIT* target,
                                                             const char* name, s32 kind, s32 pattern) {
     new (out) std::string(name);
@@ -838,7 +824,7 @@ static inline math::Vec3 PartHitPos(unit::BTLUNIT* target, unit::UNITPARTS* part
 // (SE_CMN_Enemy_Damage_Fire, _Ice, _Thunder, _Death and the SE_CMN_Party_ ones, _Toge) or the
 // target's own, named by MakeDamageSoundName and MakeDamageSoundExtra.
 // 0x7100462740
-// FAKE: noinline (docs/FAKES.md): keeps BattleDamageSound out of line in BattleCheckDamage.
+// FAKE: noinline: keeps BattleDamageSound out of line in BattleCheckDamage.
 __attribute__((noinline)) void BattleDamageSound(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part, s32 damage,
                        s32 fpDamage, s32 fpLost, u32 result, u32 pattern, u32 soundKind, u32 soundFlags) {
     math::Vec3 pos = PartHitPos(target, part) * ui::g_DispScale;
@@ -1082,7 +1068,7 @@ __attribute__((noinline)) void BattleDamageSound(unit::BTLUNIT* attacker, unit::
 // and his partner (KIND_ID 6 and 4) when the pouch has one, an enemy when the item it holds
 // is one.
 // 0x7100463850
-// FAKE: inline (docs/FAKES.md): inlines into BattleCheckDamage fatal branch while keeping freeze call out of line.
+// FAKE: inline: inlines into BattleCheckDamage fatal branch while keeping freeze call out of line.
 inline void CheckDamageCodeEmergencyRevival(unit::BTLUNIT* unit, u32* flags) {
     if (unit->m_KindId == unit::KIND_ID_MARIO) {
         if (pouch::g_PouchData->checkItem("ITEM_USE_KINKYUU_KINOKO") > 0) {
@@ -1103,6 +1089,7 @@ inline void CheckDamageCodeEmergencyRevival(unit::BTLUNIT* unit, u32* flags) {
 }
 
 // The value of the battle parameter `name`, straight from the parameter table.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) f32 FindParamValue(const char* name) {
     data::ParamData* param = static_cast<data::ParamData*>(
         data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
@@ -1117,7 +1104,7 @@ static inline __attribute__((always_inline)) f32 FindParamValue(const char* name
 // stomp, the sleepy stomp, the ice smash, the tiny stomp; MAJINAI_UP_POWER, _DEFENCE) through
 // BattleSetStatusDamage; the result flags.
 // 0x7100463990
-// FAKE: noinline (docs/FAKES.md): keeps U stub out-of-line.
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part,
                                     data::WEAPON* weapon, u32 flags) {
     u32 result = 0;
@@ -2389,7 +2376,7 @@ static inline void CheckSuperguardMash(unit::BTLUNIT* target) {
     }
 }
 
-// FAKE: always_inline (docs/FAKES.md): main has it inlined in BattleCheckDamage.
+// FAKE: always_inline: main has it inlined in BattleCheckDamage.
 static inline __attribute__((always_inline)) void ClearStatusChangeInfo(unit::BTLUNIT* unit, s32 status) {
     for (s32 i = 0; i < 6; i++) {
         if (unit->m_StatusChangeInfo[i].m_Status == status) {
@@ -2464,7 +2451,7 @@ static inline void StepStatusTurn(unit::BTLUNIT* target, s32 status) {
     }
 }
 
-// FAKE: always_inline (docs/FAKES.md): main has it inlined in BattleCheckDamage.
+// FAKE: always_inline: main has it inlined in BattleCheckDamage.
 static inline __attribute__((always_inline)) void TryCureStatus(unit::BTLUNIT* target, s32 status, s32 rate, s32& turnField) {
     if (HasStatus(target, status) && Rand100() < rate) {
         turnField = 1;
@@ -2518,7 +2505,7 @@ static inline void RunTargetDamageEvent(unit::BTLUNIT* target, s32 code) {
     }
 }
 
-// FAKE: always_inline (docs/FAKES.md): main has it inlined in BattleCheckDamage.
+// FAKE: always_inline: main has it inlined in BattleCheckDamage.
 static inline __attribute__((always_inline)) void SpawnCureRotateEffects(const math::Vec3& pos) {
     for (s32 i = 0; i < 10; i++) {
         effect::EffectHandle eff = effect::Entry(g_BattleWork->m_EffectManager, "recovery_rotate",
@@ -3110,7 +3097,7 @@ after_damage:
 // `weapon` (the spikes, fire, ice, electricity, poison, the payback statuses and badges);
 // sets 0x100 in `flags` for one. The kind of counter by the table at 0x7100d27f10 (0 for none).
 // 0x710046a480
-// FAKE: noinline (docs/FAKES.md): keeps U stub out-of-line so BattleCheckDamage does not inline/DCE it.
+// FAKE: noinline: BattleCheckDamage calls it out of line in main, and clang would inline it.
 __attribute__((noinline)) s32 BattleCheckCounter(CounterWork* work, unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part,
                        data::WEAPON* weapon, u32* flags) {
     if (attacker == nullptr) {
@@ -3309,6 +3296,7 @@ done:
 // DEFEND_COMMAND_DF_VALUE, ICEBADGE_POWER_VALUE, KIKEN_POWER, PINCH_POWER, MAJINAI_UP_POWER,
 // _DEFENCE, the poison mushroom); `result` gets the flags of `flags` and 0x20.
 // 0x710046d5d0
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) static void RegistEffectEntry(unit::BTLUNIT* unit, unit::UNITPARTS* part, s32 element) {
     math::Vec3 unitPos = unit->m_Position;
     f32 partZ;
@@ -3363,7 +3351,7 @@ __attribute__((noinline)) static void RegistEffectEntry(unit::BTLUNIT* unit, uni
 // 0x710046ac40
 s32 BattleCalculateDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part, data::WEAPON* weapon,
                           u32* result, u32 flags) {
-    // FAKE: suppresses inferred nocapture on result (docs/FAKES.md) so BattleCheckDamage keeps [x29,#-0x78].
+    // FAKE: suppresses inferred nocapture on result so BattleCheckDamage keeps [x29,#-0x78].
     s32 turn, power;
     s32 element = weapon->m_Element;
     s_DamageElement = 0;
@@ -3453,7 +3441,7 @@ s32 BattleCalculateDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::
 
     u32 outFlags = dmg > 0 ? (flags | 0x10000000) : flags;
     // FAKE: two more reads of `element` keep it in w21 and spill `result` instead; the read of `result`
-    // captures it, so BattleCheckDamage keeps its variable in memory (docs/FAKES.md).
+    // captures it, so BattleCheckDamage keeps its variable in memory.
     FAKE_USE_VOLATILE(result);
     FAKE_USE_VOLATILE(element);
     FAKE_USE_VOLATILE(element);
@@ -3588,7 +3576,7 @@ s32 BattleCalculateDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::
     }
     finalDmg = std::max(0, finalDmg);
 
-    // FAKE: stops jump threading of the `finalDmg = 0` case past the two tests below (docs/FAKES.md).
+    // FAKE: stops jump threading of the `finalDmg = 0` case past the two tests below.
     FAKE_VALUE(finalDmg);
     if (defAttr == 3) {
         finalDmg = -finalDmg;
@@ -3657,6 +3645,7 @@ void BattleAttackDeclareAll(s32 index) {
 #if MATCHING
     register const char* eventName asm("x19") = "attackDeclare";
     register s32 kPtr asm("w28") = unit::UNITWORK_POINTER;
+    // FAKE: `handleTable` is bound to x27, the register it has in main.
     register as::HandleEntry* handleTable asm("x27") = as::g_HandleTable;
 #else
     const char* eventName = "attackDeclare";
@@ -3700,6 +3689,7 @@ void BattleAttackDeclareAll(s32 index) {
             continue;
         }
         const char* func = nullptr;
+        // FAKE: branch weight: it decides the order of the blocks.
         if (__builtin_expect_with_probability(work.m_Type == kPtr, 0, 0.50)) {
             func = reinterpret_cast<const char*>(raw);
         } else if (__builtin_expect_with_probability(work.m_Type == unit::UNITWORK_INT, 0, 0.50)) {
@@ -3713,6 +3703,7 @@ void BattleAttackDeclareAll(s32 index) {
         if (!IsEventRunningLocal(unit->m_AttackEventContext, handleTable)) {
             unit->m_AttackEventContext = handle;
         }
+        // FAKE: an empty asm reads `kPtr` here, so that it stays live up to this point.
         FAKE_USE_VOLATILE(kPtr);
         FAKE_USE_VOLATILE(eventName);
         FAKE_USE_VOLATILE(handleTable);
@@ -3730,7 +3721,7 @@ void BattleAttackDeclareAll(s32 index) {
 // original's order (their result slots follow it); the upward branch is written twice, inside
 // and outside the ceiling test, as the original keeps it.
 // 0x710046c250
-// FAKE: noinline (docs/FAKES.md): BattleSetStatusDamage calls it out of line.
+// FAKE: noinline: BattleSetStatusDamage calls it out of line.
 __attribute__((noinline)) static void StatusMissEffectSet(wld::btl::unit::BTLUNIT* unit, s32 status) {
     using namespace wld::btl;
     f32 ex = unit->m_Position.get_x();
@@ -4059,7 +4050,7 @@ __attribute__((noinline)) static void StatusMissEffectSet(wld::btl::unit::BTLUNI
 // The resistance of a regist table (REGISTSTATUS, by its values) to status `status`, 100 for a
 // status it has no value for.
 // 0x710046d3f0
-// FAKE: noinline (docs/FAKES.md): BattleSetStatusDamage calls it out of line.
+// FAKE: noinline: BattleSetStatusDamage calls it out of line.
 __attribute__((noinline)) static s32 GetRegistStatus(const s32* regist, s32 status) {
     switch (status) {
     case 0:
@@ -4143,13 +4134,11 @@ static inline bool IsContextRunning(const as::ContextHandle& handle) {
 // Ends the attack on every unit the weapon targets: runs each target's data event 10 (the
 // end of being attacked; GameCube TTYD's BattleAttackDeclareAll has the declaring side).
 // 0x710046b860
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape);
-// register pinning of `unit` to x26 + FAKE_VALUE(unit); non-sideeffect asm tying `unit` to
-// `as::g_HandleTable` so MachineLICM hoists `g_HandleTable` to x27 before UNITWORK_POINTER
-// (w28) while ThinLTO GVN LoadPRE still keeps `work.m_TargetCount` in w8 across early continues;
-// `__builtin_expect_with_probability` and `__builtin_annotation` preserve branch layout and
-// empty-check values.
+// FAKE: noinline: main calls it out of line, and clang would inline it; register pinning of `unit`
+// to x26 + FAKE_VALUE(unit); non-sideeffect asm tying `unit` to `as::g_HandleTable` so MachineLICM
+// hoists `g_HandleTable` to x27 before UNITWORK_POINTER (w28) while ThinLTO GVN LoadPRE still keeps
+// `work.m_TargetCount` in w8 across early continues; `__builtin_expect_with_probability` and
+// `__builtin_annotation` preserve branch layout and empty-check values.
 __attribute__((noinline)) void BattleAttackEndAll(s32 index) {
     (void)index;
     WeaponTargetWork& work = g_WeaponTargetWork;
@@ -4159,6 +4148,7 @@ __attribute__((noinline)) void BattleAttackEndAll(s32 index) {
             continue;
         }
 #if MATCHING
+        // FAKE: `unit` is bound to x26, the register it has in main.
         register unit::BTLUNIT* unit asm("x26") = unitRaw;
 #else
         unit::BTLUNIT* unit = unitRaw;
@@ -4167,6 +4157,7 @@ __attribute__((noinline)) void BattleAttackEndAll(s32 index) {
         unit::UnitWork data = unit::FindUnitData(unit, BATTLEDATA_ATTACK_END);
         s64 raw = data.m_Value.i;
         bool empty = false;
+        // FAKE: branch weight: it decides the order of the blocks.
         if (__builtin_expect_with_probability(data.m_Type == unit::UNITWORK_POINTER, 0, 0.75)) {
             empty = __builtin_annotation(raw, "fake") == 0;
         } else if (__builtin_expect_with_probability(data.m_Type == unit::UNITWORK_STRING, 0, 0.667)) {
@@ -4177,13 +4168,14 @@ __attribute__((noinline)) void BattleAttackEndAll(s32 index) {
                 f32 f;
             } u = { static_cast<s32>(raw) };
             empty = static_cast<s32>(u.f) == 0;
-        } else if (__builtin_expect_with_probability(data.m_Type == unit::UNITWORK_INT, 0, 0.185)) {
+        } else if (__builtin_expect_with_probability(data.m_Type == unit::UNITWORK_INT, 0, 0.185)) {  // FAKE: branch weight: it decides the order of the blocks.
             empty = static_cast<s32>(__builtin_annotation(raw, "fake")) == 0;
         }
         if (empty) {
             continue;
         }
 #if MATCHING
+        // FAKE: an empty asm hides `unit` from the optimiser.
         asm("" : "+r"(unit) : "r"(as::g_HandleTable));
 #endif
         if (IsContextRunning(unit->m_AttackEventContext)) {
@@ -4192,6 +4184,7 @@ __attribute__((noinline)) void BattleAttackEndAll(s32 index) {
         if (IsContextRunning(unit->m_DamageEventContext)) {
             continue;
         }
+        // FAKE: branch weight: it decides the order of the blocks.
         if (__builtin_expect_with_probability(unit->m_Hp < 1, 1, 0.45)) {
             continue;
         }
@@ -4200,7 +4193,7 @@ __attribute__((noinline)) void BattleAttackEndAll(s32 index) {
             func = reinterpret_cast<const char*>(raw);
         } else if (__builtin_expect_with_probability(data.m_Type == unit::UNITWORK_INT, 0, 0.50)) {
             func = reinterpret_cast<const char*>(raw);
-        } else if (__builtin_expect_with_probability(data.m_Type == unit::UNITWORK_STRING, 0, 0.99)) {
+        } else if (__builtin_expect_with_probability(data.m_Type == unit::UNITWORK_STRING, 0, 0.99)) {  // FAKE: branch weight: it decides the order of the blocks.
             func = reinterpret_cast<const char*>(__builtin_annotation(raw, "fake"));
         }
         as::ContextHandle handle =

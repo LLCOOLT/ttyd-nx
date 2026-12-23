@@ -341,13 +341,14 @@ inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
         m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    // FAKE: __builtin_annotation (docs/FAKES.md): rank r0 and r2_yzxw late so Reassociate keeps
-    // (r1_zxyw * r0) * r2_yzxw, without an asm that would hold back the transpose's zips.
+    // FAKE: __builtin_annotation: rank r0 and r2_yzxw late so Reassociate keeps (r1_zxyw * r0) *
+    // r2_yzxw, without an asm that would hold back the transpose's zips.
     uint64x2_t r0Bits = vreinterpretq_u64_f32(m.val[0]);
     uint64x2_t r0Ranked = {__builtin_annotation(vgetq_lane_u64(r0Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r0Bits, 1), "fake")};
     float32x4_t r0 = vreinterpretq_f32_u64(r0Ranked);
     uint64x2_t r2Bits = vreinterpretq_u64_f32(r2_yzxw);
+    // FAKE: the annotation hides `vgetq_lane_u64(r2Bits, 1)` from the optimiser.
     uint64x2_t r2Ranked = {__builtin_annotation(vgetq_lane_u64(r2Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r2Bits, 1), "fake")};
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), rankLast ? vreinterpretq_f32_u64(r2Ranked) : r2_yzxw);
@@ -400,7 +401,7 @@ inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
 }
 
 // nn::util::neon::MatrixInverse4x4 with the four rows scaled before the test of the determinant.
-// FAKE: row0Last (docs/FAKES.md): calc scales the first row last in its first inverse and first in its second.
+// FAKE: row0Last: calc scales the first row last in its first inverse and first in its second.
 template <bool row0Last>
 inline float32x4x4_t MatrixInverse4x4Local(float* pOutDeterminant, const float32x4x4_t& matrix) {
     using namespace nn::util::neon;
@@ -521,6 +522,7 @@ struct EyeAndDir {
     nn::util::Vector3fType m_Dir;
 };
 
+// The camera's position and the direction it looks in, together.
 inline EyeAndDir GetEyeAndDir(const cam::View* view) {
     EyeAndDir result;
     view->getEyeAndDir(static_cast<math::Vec3*>(&result.m_Eye), static_cast<math::Vec3*>(&result.m_Dir));
@@ -720,8 +722,8 @@ void PeraObjShadow::calc() {
             m_SlotConstants[caster.m_Slot]->update(world, worldInverse);
         }
 
-        // FAKE: FAKE_VALUE on a pointer of an unknown type (docs/FAKES.md), as in Renderer::applyRenderParams: the
-        // members are then reached through a cast, which CodeGenPrepare does not split into a base past 0xfff.
+        // FAKE: FAKE_VALUE on a pointer of an unknown type, as in Renderer::applyRenderParams: the members are
+        // then reached through a cast, which CodeGenPrepare does not split into a base past 0xfff.
         FoundObj* found =
             reinterpret_cast<FoundObj*>(m_Manager->m_Renderer->find<ShadowReceiver>("ShadowReceiver"));
         FAKE_VALUE(found);
@@ -848,11 +850,13 @@ bool PeraObjShadow::destroy() {
     return false;
 }
 
+// Draws the shadows of the paper characters and binds the result for the lighting.
 void PeraObjShadow::draw(CommandBuffer& buffer) {
     drawMain(buffer, -1);
     drawPost(buffer);
 }
 
+// Draws the shadows of the paper characters, those before the reflection. Always returns true.
 bool PeraObjShadow::drawMain(CommandBuffer& buffer, int taskIndex) {
     _drawCore(buffer, taskIndex, false);
     return true;
@@ -1397,8 +1401,8 @@ namespace gfx {
 namespace {
 
 // FAKE: main keeps these resets out of line for the constructor and destructor (0x71009e1e9c,
-// 0x71009e3b30), which are not matched yet; libc++ marks reset exclude_from_explicit_instantiation,
-// so a used member pointer emits them instead. Drop once the constructor and destructor call them.
+// 0x71009e3b30); libc++ marks reset exclude_from_explicit_instantiation, so a used member pointer
+// emits them instead.
 __attribute__((used)) void (std::unique_ptr<PeraObjShadow::Mesh>::*const s_KeepMeshReset)(
     PeraObjShadow::Mesh*) noexcept = &std::unique_ptr<PeraObjShadow::Mesh>::reset;  // 0x71009e4240
 __attribute__((used)) void (std::unique_ptr<FrameBuffer>::*const s_KeepFrameBufferReset)(

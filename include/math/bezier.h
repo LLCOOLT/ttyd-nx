@@ -342,6 +342,7 @@ private:
     f32 m_ExtParam;           // 0x30
     bool m_HasExtParam;       // 0x34
 };
+static_assert(sizeof(EasingParam) == 0x38, "EasingParam layout");
 
 // The curve's rate at `time` of `time_s`: its value relative to the first control value, divided
 // by the curve's length; the first control value itself for a curve of length 0. Instantiated for

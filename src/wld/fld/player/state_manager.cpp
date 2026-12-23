@@ -4,9 +4,9 @@
 
 #include "as/context.h"
 #include "as/handle.h"
-// FAKE (docs/FAKES.md): the handle assignment made visible to this unit's own optimisation, so
-// that StopWait::update's erase of the restarted stops needs no reload of the vector's begin
-// (main moves the restarts with the assignment inlined and the erase based at the element).
+// FAKE: the handle assignment made visible to this unit's own optimisation, so that
+// StopWait::update's erase of the restarted stops needs no reload of the vector's begin (main moves
+// the restarts with the assignment inlined and the erase based at the element).
 namespace as {
 template <>
 inline Handle<Context>& Handle<Context>::operator=(const Handle& handle) {
@@ -122,15 +122,8 @@ inline Handle<Context>& Handle<Context>::operator=(const Handle& handle) {
 #include <limits>
 #include "player_local.h"
 
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template class wld::base::StateManager<wld::fld::player::Player, wld::fld::player::PlayerStateId>;
-
-// FAKE: an annotation on a bool (as u32) that ranks it above later loads in Reassociate; nothing
-// is emitted for it. Without MATCHING it is the plain value.
-#if MATCHING
-#define FAKE_ORDER_FLAG(x) static_cast<bool>(__builtin_annotation(static_cast<u32>(x), "fake"))
-#else
-#define FAKE_ORDER_FLAG(x) (x)
-#endif
 
 namespace wld {
 namespace fld {
@@ -145,7 +138,7 @@ f32 KoopaSwimAccelRate(Player* player) {
     if (player->getKoopa2DLevel() == 0) {
         name = "KOOPA2D_SWIM_ACCEL_RATE_LV0";
     } else {
-        FAKE_VALUE(player);  // FAKE: keeps the second call apart from the first (docs/FAKES.md).
+        FAKE_VALUE(player);  // FAKE: keeps the second call apart from the first.
         switch (player->getKoopa2DLevel()) {
         case 1:
             name = "KOOPA2D_SWIM_ACCEL_RATE_LV1";
@@ -186,7 +179,7 @@ f32 KoopaSwimDecelRate(Player* player) {
 }
 
 // The model back to its plain motion ("通常") and its paper type, as the immediate ends leave it.
-// FAKE: always_inline (docs/FAKES.md): main has it written out in each immediate end, the player read again after each call.
+// FAKE: always_inline: main has it written out in each immediate end, the player read again after each call.
 __attribute__((always_inline)) inline void ResetMotion(PlayerStateManager* manager) {
     chr::ModelCtrl& motionLoads = manager->m_Player->m_ModelLoads;
     if (motionLoads.m_MotionSource != nullptr && std::strcmp(motionLoads.m_MotionName.c_str(), "通常") != 0) {
@@ -209,6 +202,7 @@ __attribute__((always_inline)) inline void ResetMotion(PlayerStateManager* manag
 
 }  // namespace
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) f32 UpdateStickSpin(StickSpin& spin, f32 x, f32 y) {
     if (std::sqrt(x * x + y * y) > 0.5f) {
         f32 now = StickAngle(x, y);
@@ -475,7 +469,7 @@ s32 PlayerStateManager::getStickLevel(f32 x, f32 y) {
 
 // FAKE: the inverse of Player::isPlainStage as a unit-local helper, so the `||` is formed inside the inlined
 // body; with `!isPlainStage()` in the caller InstCombine swaps the select instead and the fcsel polarity
-// flips (docs/FAKES.md).
+// flips.
 static inline bool IsFlatStage(const Player& player) {
     s32 type = player.m_Pera->m_Type;
     bool koopa = player.m_Koopa2D;
@@ -773,8 +767,8 @@ void PlayerStateManager::setSwimJumpData(bool swim) {
     player->m_JumpDataOnce = true;
 }
 
-// The swim jump data for each of Bowser's levels. FAKE: kept with `used`, or link-time optimisation
-// turns it into a table of relative offsets.
+// The swim jump data for each of Bowser's levels.
+// FAKE: kept with `used`, or link-time optimisation turns it into a table of relative offsets.
 __attribute__((used)) static const char* const s_SwimJumpNames[] = {
     "koopa_swim_lv0", "koopa_swim_lv1", "koopa_swim_lv2", "koopa_swim_lv3",
 };
@@ -1196,8 +1190,8 @@ static bool YAccessOn(const PlayerParam& param) {
 }
 
 // 0x710053f714
-// FAKE: weak (docs/FAKES.md): keeps function-attribute inference off it, so PlayerKey::update reads
-// keys.mask again after the call as main does.
+// FAKE: weak: keeps function-attribute inference off it, so PlayerKey::update reads keys.mask again
+// after the call as main does.
 __attribute__((weak)) bool PlayerStateManager::isStartJump() {
     if (m_Changed) {
         return false;
@@ -1441,6 +1435,7 @@ u8 PlayerStateManager::updateHeight() {
     f32 y = player->m_Position.get_y();
     bool inRange = g_MoveWork.waterRange > 0.0f;
     bool belowSurface = y - g_MoveWork.waterBaseY < g_MoveWork.waterRange;
+    // FAKE: the annotation hides the value from the optimiser.
     bool notFalling = __builtin_annotation(static_cast<u8>(player->m_Jump.falling), "f") == 0;
     s32 nf = __builtin_annotation(static_cast<s32>(notFalling), "nf");
     s32 water0 = __builtin_annotation(nf & inRange, "w");
@@ -1496,7 +1491,7 @@ void PlayerStateManager::updateStickMove() {
             if (math::CompareAngle(angle, camera) < 0.0f) {
                 angle = camera + 90.0f;
             } else {
-                FAKE_BARRIER();  // FAKE: a branch, not a select (docs/FAKES.md).
+                FAKE_BARRIER();  // FAKE: a branch, not a select.
                 angle = camera - 90.0f;
             }
         } else {
@@ -1700,7 +1695,7 @@ void PlayerStateManager::updateGroundMove() {
     if (len > 0.0f) {
         if (relay != nullptr) {
             // FAKE: the odds (the compiler's own guess is 0.625) only change how the block frequencies are rounded,
-            // which decides a tie between the registers of `halfFrames` and `move` (docs/FAKES.md).
+            // which decides a tie between the registers of `halfFrames` and `move`.
             if (__builtin_expect_with_probability(normal.get_y() != 0.0f, 1, 0.7)) {
                 // Along the slope: the direction projected onto the mesh's plane.
                 math::MoveDir(vec, 1.0f, m_Player->m_Dir);
@@ -1739,7 +1734,7 @@ void PlayerStateManager::updateGroundMove() {
     }
     if (player->m_DisableMoveX[0] && vec.get_x() > 0.0f) {
         vec.set_x(0.0f);
-        // FAKE: vec is read again for the second test, not carried over from the first (docs/FAKES.md).
+        // FAKE: vec is read again for the second test, not carried over from the first.
         FAKE_CLOBBER();
     }
     if (player->m_DisableMoveX[1] && vec.get_x() < 0.0f) {
@@ -1769,8 +1764,8 @@ static inline f32 DownDokanDistance(const math::Vec3& pos, const math::Vec3& cen
     return math::Vec3Static::Distance(p, center);
 }
 // A copy of a shape of the map's collision data.
-// FAKE: stands for CBShapeData::Shape's copy constructor (docs/FAKES.md): main copies every member
-// but the index, which the implicit copy does not do.
+// FAKE: stands for CBShapeData::Shape's copy constructor: main copies every member but the index,
+// which the implicit copy does not do.
 struct ShapeCopy {
     ShapeCopy(const CBShapeData::Shape& o)
         : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute),
@@ -1862,11 +1857,11 @@ void PlayerStateManager::checkArea(Player* player) {
                     tooFar = 0;
                 }
             }
-            FAKE_VALUE(tooFar);  // FAKE: the flag stays a whole register, tested as `cbnz` (docs/FAKES.md).
+            FAKE_VALUE(tooFar);  // FAKE: the flag stays a whole register, tested as `cbnz`.
             if (tooFar != 0) {
                 continue;
             }
-            FAKE_BARRIER();  // FAKE: keeps this test in a block of its own (docs/FAKES.md).
+            FAKE_BARRIER();  // FAKE: keeps this test in a block of its own.
             if (!next) {
                 break;
             }
@@ -1881,7 +1876,7 @@ void PlayerStateManager::checkArea(Player* player) {
         ctrl->downDokanEntered = false;
         ctrl->onDownDokan = false;
     // FAKE: the constant_p test (always true) goes away only in the link; until then the distance test
-    // below is not folded with the one above (docs/FAKES.md).
+    // below is not folded with the one above.
     } else if (!__builtin_constant_p(dist) && dist < leave) {
         ctrl->downDokanEntered = false;
         ctrl->onDownDokan = true;
@@ -1966,7 +1961,7 @@ void PlayerStateManager::postCollisionCommon() {
     bool slide = ice || flags.m_SlideAlways;
     bool keep = slide && !flags.m_NoSlide;
     // FAKE: FAKE_ORDER_FLAG keeps the or as airborne | rising (Reassociate otherwise puts the
-    // later-loaded rising flag first; main `orr w10, w11, w10`). docs/FAKES.md.
+    // later-loaded rising flag first; main `orr w10, w11, w10`).
     if (keep && (player->m_SlideWithStick || level == 0) &&
         !(FAKE_ORDER_FLAG(player->m_HitObj->m_Airborne) | player->m_HitObj->m_Rising)) {
         player->m_MoveSpeed = 0.0f;
@@ -1988,7 +1983,7 @@ bool StopWait::requestStop(Player* player, std::string_view name, const as::Cont
     entry.mode = 2;
     std::string& own = this->name;
     bool take;
-    // FAKE: branch weight. Main lays the `take = false` block out before this reset (docs/FAKES.md).
+    // FAKE: branch weight. Main lays the `take = false` block out before this reset.
     if ((!stopped || restarting) && __builtin_expect_with_probability(request, 1, 0.7) == 0) {
         nextNoWaitAccess = false;
         this->priority = 0;

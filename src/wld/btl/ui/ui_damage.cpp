@@ -115,6 +115,7 @@ UIDamage::UIDamage(Manager* manager) : UIBase(manager) {}
 
 UIDamage::~UIDamage() {}
 
+// Loads the numbers for damage and recovery.
 // 0x710083cb40
 void UIDamage::entry() {
     m_State = 0;
@@ -152,6 +153,7 @@ static inline void FinishNumber(UIDamage::Number& number, UILayer* layer) {
     number.m_Value = 0;
 }
 
+// Keeps the numbers over the units they belong to, and frees each once its animation is over.
 // 0x710083d0ac
 void UIDamage::draw() {
     if (m_State == 1) {
@@ -214,6 +216,8 @@ void UIDamage::draw() {
     UIBase::draw();
 }
 
+// Shows `num` HP lost at a place in the battle, with stars that burst from it; from 999 on it reads
+// "max". `isPlayer` sends the stars the other way.
 // 0x710083d5ec
 void UIDamage::damageHP(f32 x, f32 y, f32 z, s32 num, bool isPlayer) {
     Number* number = getFreeNumber();
@@ -239,6 +243,7 @@ void UIDamage::damageHP(f32 x, f32 y, f32 z, s32 num, bool isPlayer) {
 }
 
 
+// A number that is not in use, or null, placed in front of those already shown.
 // 0x710083da34
 UIDamage::Number* UIDamage::getFreeNumber() {
     s32 shown = 0;
@@ -277,6 +282,7 @@ UIDamage::Number* UIDamage::getFreeNumber() {
     return nullptr;
 }
 
+// Shows `num` FP lost, like damageHP but with flowers.
 // 0x710083ded4
 void UIDamage::damageFP(f32 x, f32 y, f32 z, s32 num, bool isPlayer) {
     Number* number = getFreeNumber();
@@ -359,6 +365,8 @@ void UIDamage::healHP(f32 x, f32 y, f32 z, f32 scale, s32 num, bool mode) {
     }
 }
 
+// Shows `num` FP recovered with a flower. `mode` puts a minus sign before the number in place of a
+// plus.
 // 0x710083e784
 void UIDamage::healFP(f32 x, f32 y, f32 z, s32 num, bool mode) {
     Number* number = getFreeNumber();
@@ -388,6 +396,7 @@ void UIDamage::healFP(f32 x, f32 y, f32 z, s32 num, bool mode) {
     }
 }
 
+// Frees the numbers.
 void UIDamage::release() {
     UIBase::release();
     for (s32 i = 0; i < DAMAGE_NUMBER_MAX; i++) {
@@ -396,6 +405,7 @@ void UIDamage::release() {
     }
 }
 
+// Readies the numbers once they are loaded.
 void UIDamage::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -403,10 +413,12 @@ void UIDamage::update() {
     }
 }
 
+// Lets the numbers be seen.
 void UIDamage::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
+// Hides all numbers.
 void UIDamage::hide() {
     m_Visible = false;
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);

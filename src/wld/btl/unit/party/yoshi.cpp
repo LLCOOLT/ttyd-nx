@@ -19,6 +19,7 @@ namespace unit {
 namespace party {
 
 // The partner's moves (0x7100edf998).
+// FAKE: `used`, so that the optimiser keeps it as it is.
 __attribute__((used)) const char* partyYoshi_weapons[] = {
     "PARTY_WEAPON_PYS_NORMAL",
     "PARTY_WEAPON_PYS_LV1_SHOT",
@@ -29,6 +30,7 @@ __attribute__((used)) const char* partyYoshi_weapons[] = {
 // Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting
 // them in `*num`.
 // 0x71007162f0
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) void partyYoshiMakeWeaponTable(CommandWork* work, s32* num) {
     MakePartyWeaponTableFlat(work, num, partyYoshi_weapons);
 }
@@ -78,10 +80,10 @@ s32 YoshiYoroyoroJumpCalcParam(u32 id, f32 x, f32 y, f32 z, f32* speed, f32* mov
     return 2;
 }
 
-// FAKE (docs/FAKES.md): math::SinDeg written out with no debug info. With -g, the DBG_VALUEs of
-// SinEst's `y` and of the result's local fall between `x * y` and its use, so the A57 FP load
-// balancing sees no kill and keeps x * y in s21; main recolours it to s22 (irtarget: dropping
-// those two llvm.dbg.value calls alone matches).
+// FAKE: math::SinDeg written out with no debug info. With -g, the DBG_VALUEs of SinEst's `y` and of
+// the result's local fall between `x * y` and its use, so the A57 FP load balancing sees no kill
+// and keeps x * y in s21; main recolours it to s22 (irtarget: dropping those two llvm.dbg.value
+// calls alone matches).
 static __attribute__((nodebug)) f32 SinDegNoDebug(f32 degree) {
     namespace d = nn::util::detail;
     float sign;
@@ -136,6 +138,7 @@ s32 YoshiYoroyoroJumpMove(bool isFirstCall, u32 id, f32 x, f32 y, f32 z, f32 spe
     }
     f32 total = unit->m_MoveTotalFrame;
     f32 phase = (total - static_cast<s32>(unit->m_MoveFrame) % 90) * 360.0f / 90.0f;
+    // FAKE: nodebug: debug values would change the registers.
     __attribute__((nodebug)) f32 sj = SinDegNoDebug(phase + 180.0f);
     f32 sy = unit->m_MoveStartPosition.get_y();
     f32 posY = unit->m_JumpSpeed +

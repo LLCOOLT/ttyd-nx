@@ -397,11 +397,13 @@ void ShadowReceiver::calc() {
     renderer->m_SunShadowStrength = std::min(std::max(m_SunShadowDarkness * -0.01f + 1.0f, 0.0f), 1.0f);
 }
 
+// Draws the shadows onto the scene.
 // 0x71009627dc
 void ShadowReceiver::draw(CommandBuffer& buffer) {
     drawEx(buffer, -1, false);
 }
 
+// The same as a worker task's drawing. Always returns true.
 // 0x71009627e8
 bool ShadowReceiver::drawMain(CommandBuffer& buffer, int taskIndex) {
     drawEx(buffer, taskIndex, false);
@@ -451,6 +453,7 @@ bool ShadowReceiver::_writeDisableSunShadowMask(CommandBuffer& buffer, int taskI
 
 namespace {
 
+// Covers the screen with one triangle.
 void DrawScreenTriangle(CommandBuffer& buffer) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }

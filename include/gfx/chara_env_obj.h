@@ -4,6 +4,8 @@
 // "Cmn_MAR_gold") each frame and keeps the two samplers they are read with. It draws nothing
 // itself. Member names are invented (NAME_PROVENANCE.md).
 
+#include <stddef.h>
+
 #include "gfx/render_obj.h"
 #include "gfx/util/sampler.h"
 #include "gfx/util_mixin.h"
@@ -27,5 +29,8 @@ public:
     nn::gfx::DescriptorSlot m_GoldTexture;     // 0x638
     util::Sampler m_GoldSampler;               // 0x640: repeating
 };
+static_assert(sizeof(CharaEnvObj) == 0x6c0, "CharaEnvObj layout");
+static_assert(offsetof(CharaEnvObj, m_RainbowSampler) == 0x5b0, "CharaEnvObj layout");
+static_assert(offsetof(CharaEnvObj, m_GoldSampler) == 0x640, "CharaEnvObj layout");
 
 }  // namespace gfx

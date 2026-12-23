@@ -51,6 +51,7 @@ UIZubastar* Manager::getUI<UIZubastar>() {
 
 namespace sac {
 
+// A frame of the star: it rises spinning out of Mario, then leaves through the top of the screen.
 // 0x71004d8700
 s32 MainStarZubaStar() {
     ACWork* ac = g_BattleWork->m_AC;
@@ -89,7 +90,7 @@ s32 MainStarZubaStar() {
             ac->m_ZubaStarStarStone.m_Pos.set_z(IntplValue(ac->m_ZubaStarStarStone.m_Start.get_z(), ac->m_ZubaStarStarStone.m_End.get_z(), 0,
                                                    static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame), 100, false));
             f32 scale = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame), 100, false);
-            // FAKE: lane shuffle (docs/FAKES.md), as in sac::MainStar.
+            // FAKE: lane shuffle, as in sac::MainStar.
             float32x4_t zv = nn::util::neon::VectorSet(0.0f, 0.0f, scale);
             ac->m_ZubaStarStarStone.m_Scale._v = __builtin_shufflevector(zv, zv, 2, 2, 2, 3);
             time = static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame);
@@ -591,11 +592,11 @@ s32 ZubaStarMain(bool first) {
     return 0;
 }
 
-// FAKE: the frame step add. Main adds the time step on the left; the frame read before the rise
-// loop ranks below the time-step load in Reassociate, so ours swaps the operands. An empty asm on the
-// frame after the time-step load lifts its rank. Three of them, because each counts as one
-// micro-op in the post-RA scheduler's issue groups, and only three leave the m_Frame store ahead of the
-// fcvtzs as in main.
+// FAKE: the frame step add. Main adds the time step on the left; the frame read before the rise loop
+// ranks below the time-step load in Reassociate, so ours swaps the operands. An empty asm on the frame
+// after the time-step load lifts its rank. Three of them, because each counts as one micro-op in the
+// post-RA scheduler's issue groups, and only three leave the m_Frame store ahead of the fcvtzs as in
+// main.
 static inline f32 AddFrameStep(f32 frame) {
     f32 step = pouch::g_PouchData->fieldTimeStep;
     FAKE_VALUE_FP(frame);
@@ -751,6 +752,7 @@ void ZubaStarInit() {
     ac->m_ZubaStarQuad = quad;
 }
 
+// Frees the star, the pieces of the screen and the drawn line at the end of the move.
 // 0x71004daf10
 void ZubaStarEnd() {
     ACWork* ac = g_BattleWork->m_AC;
@@ -778,7 +780,6 @@ void ZubaStarEnd() {
 namespace weapon {
 
 // The weapon's power for the number of action commands the zubastar game counted.
-// (In this unit in main, between the game's functions.)
 s32 weaponGetPower_ZubaStar(unit::BTLUNIT* attacker, data::WEAPON* weapon, unit::BTLUNIT* target,
                             unit::UNITPARTS* parts) {
     return weapon->m_RawPower[g_BattleWork->m_AC->m_ZubaStarACCount];

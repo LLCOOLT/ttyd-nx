@@ -47,8 +47,8 @@ const f32 SHADER_PARAMS[0x20] = {
 };
 
 // FAKE: the SDK's 4x3 inverse in the statement order of gfx/lct/locator.cpp's copy, cut before the
-// translation row (docs/FAKES.md): the scaled cofactor rows go to `pOutRows`, the return value is a
-// mask of ones for a regular matrix.
+// translation row: the scaled cofactor rows go to `pOutRows`, the return value is a mask of ones
+// for a regular matrix.
 static inline uint32x4_t MatrixInverseRows(float32x4x4_t* pOutRows, float* pOutDeterminant, float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
         m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
@@ -60,7 +60,7 @@ static inline uint32x4_t MatrixInverseRows(float32x4x4_t* pOutRows, float* pOutD
         m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    // FAKE: FAKE_VALUE_FP: rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
     float32x4_t r0 = m.val[0];
     FAKE_VALUE_FP(r0);
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
@@ -308,6 +308,7 @@ TextPane::~TextPane() {
     dispString->Finalize(&g_Manager->m_Device);
 }
 
+// Has nothing to update.
 // 0x710027679c
 void TextPane::update() {}
 
@@ -347,6 +348,7 @@ inline TextPane::QuadBuffer::QuadBuffer() {
     }
 }
 
+// Draws the text of the pane, one rectangle for each character, clipped to the pane's scissor rectangle.
 // 0x710027559c
 void TextPane::draw(CommandBuffer& cmd) {
     // The font texture a character is drawn from (provisional names).
@@ -692,7 +694,7 @@ void TextPane::draw(CommandBuffer& cmd) {
         float32x4_t textMax = {FLT_MIN, FLT_MIN, 0.0f, 0.0f};
         for (size_t i = 0; i != vertexCount; i++) {
             float32x2_t xy = vld1_f32(&vertices[i].m_X);
-            // FAKE: z loaded as a word (docs/FAKES.md): main widens it to the vector's high half.
+            // FAKE: z loaded as a word: main widens it to the vector's high half.
             float32x2_t z = vcreate_f32(*reinterpret_cast<const u32*>(&vertices[i].m_Z));
             float32x4_t position = vcombine_f32(xy, z);
             textMin = vminq_f32(textMin, position);

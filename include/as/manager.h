@@ -188,9 +188,9 @@ public:
     // Loads the script's file and the scripts it imports; false while one is still loading
     // (0x71002f5af8).
     bool loadScript(const ScriptHandle& script);
-    // FAKE: the same with the handle passed by value. The frame updates build their handle in
-    // a stack slot of its own, which they do not share with their later temporaries: an
-    // argument passed by value is the temporary clang gives no lifetime (docs/FAKES.md).
+    // FAKE: the same with the handle passed by value. The frame updates build their handle in a
+    // stack slot of its own, which they do not share with their later temporaries: an argument
+    // passed by value is the temporary clang gives no lifetime.
     bool load(ScriptHandle script) { return loadScript(script); }
     // Builds a loaded script's module and binds its imports; false if it is not ready, or left
     // for a later frame (0x71002f8c90). `force` builds it whatever the frame's count is.
@@ -230,10 +230,9 @@ public:
 
     // The context the calling thread is executing, or null outside a script. The AngelScript
     // context's custom pointer holds its as::Context.
-    // FAKE: always_inline (docs/FAKES.md). main inlines it into Context::current() everywhere; a
-    // unit with a few cold current() calls makes clang defer that inlining (its inline cost
-    // "increases the cost of inlining current in other contexts"), and the natives lose the null
-    // tests of the lookup.
+    // FAKE: always_inline. main inlines it into Context::current() everywhere; a unit with a few
+    // cold current() calls makes clang defer that inlining (its inline cost "increases the cost of
+    // inlining current in other contexts"), and the natives lose the null tests of the lookup.
     __attribute__((always_inline)) Context* getCurrentContext() {
         if (g_ProxyAS == nullptr) {
             return nullptr;
@@ -252,7 +251,7 @@ public:
     // goes back to that one.
     static void pushContext(Context* context);
     static void popContext() {
-        // FAKE: as in getCurrentContext.
+        // FAKE: the thread's index is taken as unsigned, so that it is zero-extended as in main.
         u32 thread = g_ProxyAS->GetThreadIndex();
         g_Manager->m_ContextStacks[thread][g_Manager->m_ContextDepths[thread]] = nullptr;
         g_Manager->m_ContextDepths[thread]--;
@@ -266,7 +265,7 @@ public:
 
     // The same without the null checks: only valid while the thread runs a script.
     Context* getRunningContext() {
-        // FAKE: as in getCurrentContext.
+        // FAKE: the thread's index is taken as unsigned, so that it is zero-extended as in main.
         u32 thread = g_ProxyAS->GetThreadIndex();
         return static_cast<Context*>(m_CurrentContexts[thread]->GetCustomPointer());
     }
@@ -346,6 +345,7 @@ inline bool Manager::dispatch(Context* context) {
 extern __attribute__((visibility("hidden"))) volatile u32 g_UpdateCount;
 // The number of scripts built since the frame started (0x710251c868): the build (0x71002f8c90)
 // stops at two a frame.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) s32 g_FrameBuildCount;
 // Set while a manager exists (0x710251c8f0).
 extern bool g_ManagerExists;

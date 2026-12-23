@@ -50,7 +50,7 @@ inline void AddPartyWeapon(CommandWork* work, s32* num, const char** weapons, s3
 
 // The moves of a partner by level where the first is a name of its own and the others are in
 // `weapons` (at the indices of ranks 0, 1 and 2).
-// FAKE: always_inline (docs/FAKES.md): main has the whole table in each partner's function.
+// FAKE: always_inline: main has the whole table in each partner's function.
 __attribute__((always_inline)) inline void MakePartyWeaponTable(CommandWork* work, s32* num, const char* first,
                                                                 const char** weapons, s32 lv0, s32 lv1, s32 lv2) {
     BTLUNIT* partyUnit = g_BattleWork->getParty();
@@ -68,7 +68,7 @@ __attribute__((always_inline)) inline void MakePartyWeaponTable(CommandWork* wor
     }
 }
 
-// FAKE: always_inline (docs/FAKES.md): main has the whole table in each partner's function.
+// FAKE: always_inline: main has the whole table in each partner's function.
 __attribute__((always_inline)) inline void MakePartyWeaponTable(CommandWork* work, s32* num, const char** weapons) {
     BTLUNIT* partyUnit = g_BattleWork->getParty();
     s32 partyId = g_BattleWork->getPartyId(partyUnit->m_Kind);
@@ -86,7 +86,7 @@ __attribute__((always_inline)) inline void MakePartyWeaponTable(CommandWork* wor
 }
 
 // The same where each rank is tested on its own (Clauda, Yoshi).
-// FAKE: always_inline (docs/FAKES.md): main has the whole table in each partner's function.
+// FAKE: always_inline: main has the whole table in each partner's function.
 __attribute__((always_inline)) inline void MakePartyWeaponTableFlat(CommandWork* work, s32* num, const char** weapons) {
     BTLUNIT* partyUnit = g_BattleWork->getParty();
     s32 partyId = g_BattleWork->getPartyId(partyUnit->m_Kind);
@@ -127,6 +127,7 @@ s32 ShotMove(bool isFirstCall, u32 id, s32 angle, s32 power, f32* x, f32* y, f32
 // The strength of Ms. Mowz's monochrome, 0 to 255 (0x71025c0e78; mono_on raises it, mono_main
 // applies it, ChuchurinaMonoOff lowers it). Hidden: main reaches it directly (adrp) from the
 // natives' file too.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) f32 chuchurina_mono_alpha;
 
 // The bodies of Ms. Mowz's mono_capture_event (the screen captured into the event filter and the

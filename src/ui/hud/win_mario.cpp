@@ -56,6 +56,7 @@
 #include "wld/res/res.h"
 #include "wld/res/res_texture.h"
 #include "gfx/scene_obj.h"
+#include "ui/hud/win_mario_rank.h"
 
 #include "win_menu.h"
 
@@ -64,7 +65,7 @@ namespace hud {
 
 
 // 0x71004af180
-// FAKE: weak (docs/FAKES.md): main passes `wp` though the body never reads it.
+// FAKE: weak: main passes `wp` though the body never reads it.
 __attribute__((weak)) void winMarioSkillPush(WinWork* wp, s32 cursor) {
     if (cursor >= WIN_MARIO_CURSOR_SKILL) {
         std::string part = "Lct_Sp_Skill" + std::to_string(cursor - WIN_MARIO_CURSOR_SKILL + 1);
@@ -81,7 +82,7 @@ __attribute__((weak)) void winMarioSkillPush(WinWork* wp, s32 cursor) {
 struct ScenePtr {
     gfx::SceneObj* m_Scene;
 };
-// FAKE: noinline (docs/FAKES.md): main keeps it out of line in winMarioMain.
+// FAKE: noinline: main keeps it out of line in winMarioMain.
 __attribute__((noinline)) static ScenePtr FindScene2d(gfx::Renderer* renderer) {
     std::vector<gfx::Renderer::Entry>& scenes = renderer->m_Entries;
     const char* name = "fldScene2d";
@@ -185,14 +186,6 @@ inline void SetMenuPosVec(s32 menu, math::Vec3 pos) {
 
 }  // namespace
 
-// A rank of Mario's: from level `level` on, its title (0x7100edcb70, ends with a negative level).
-struct WinMarioRank {
-    s32 level;
-    const char* msg;  // 0x8
-    u8 pad_10[0x18 - 0x10];
-};
-extern const WinMarioRank g_WinMarioRanks[];
-
 // 0x71004af310
 void winMarioDisp(s32 camera, WinWork* wp, s32 sheet) {
     pouch::PouchData* pouch = pouch::g_PouchData;
@@ -205,7 +198,7 @@ void winMarioDisp(s32 camera, WinWork* wp, s32 sheet) {
     for (const WinMarioRank* r = g_WinMarioRanks; pouch->level >= r->level && r->level >= 0; r++) {
         rank = r;
     }
-    const char* title = rank != nullptr ? rank->msg : nullptr;
+    const char* title = rank != nullptr ? rank->title : nullptr;
     if (!menu.m_Parts.empty()) {
         s32 width = winSetPartText(wp, &menu, nullptr, "Txt_Rank", "MainMenuMario_Status_06", title);
         // The title is centred on the locator: it moves left by half its width.
@@ -268,6 +261,7 @@ namespace {
 
 // Sets layout `layer` up to load `name` under the HUD's root in its 2D scene (as Layer::setup,
 // inlined here with the scene of FindScene2d).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void SetupWinLayer(Layer* layer, const char* name, bool visible) {
     SceneNode* root = g_SceneNodes->findRoot();
     gfx::SceneObj* scene = FindScene2d(gfx::g_Manager->m_Renderer).m_Scene;
@@ -398,7 +392,7 @@ void winMarioInit(WinWork* wp) {
             lv = 1;
         }
         pouch->hammerLv = static_cast<char>(lv);
-        static const char* const s_HammerExplain[] = {"", "msg_hammer_1", "msg_hammer_2", "msg_hammer_3"};
+        static const char* const s_HammerExplain[] = {nullptr, "msg_hammer_1", "msg_hammer_2", "msg_hammer_3"};
         explainLabel = s_HammerExplain[lv];
     } else if (wp->marioCursor == 3) {
         pouch::PouchData* pouch = pouch::g_PouchData;
@@ -411,7 +405,7 @@ void winMarioInit(WinWork* wp) {
             lv = 1;
         }
         pouch->bootsLv = static_cast<char>(lv);
-        static const char* const s_BootsExplain[] = {"", "msg_boots_1", "msg_boots_2", "msg_boots_3"};
+        static const char* const s_BootsExplain[] = {nullptr, "msg_boots_1", "msg_boots_2", "msg_boots_3"};
         explainLabel = s_BootsExplain[lv];
     } else {
         explainLabel = g_WinMarioCursors[wp->marioCursor].explain;
@@ -622,6 +616,7 @@ inline s32 SkillRowPlace(s32 place, s32 count, s32 skillIdx) {
 
 // Walks `g_WinMarioCursors` in direction `kDir` (`0=up, 1=down, 2=left, 3=right`) to the next valid place.
 // False when the first place that way is closed to a held stick: the menu then skips the rest of its frame.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 template <s32 kDir>
 __attribute__((always_inline)) inline bool StepMarioCursor(WinWork* wp, u32 padMask) {
     s64 next = wp->marioCursor;

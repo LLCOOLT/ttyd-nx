@@ -44,6 +44,9 @@ struct Resource : public nn::util::IntrusiveListBaseNode<Resource> {
     bool m_IsReleasable;  // 0x29
     bool m_IsOpened;      // 0x2a: the files are open
 };
+static_assert(sizeof(Resource) == 0x30, "Resource layout");
+static_assert(offsetof(Resource, m_Index) == 0x10, "Resource layout");
+static_assert(offsetof(Resource, m_IsOpened) == 0x2a, "Resource layout");
 
 typedef nn::util::IntrusiveList<Resource, nn::util::IntrusiveListBaseNodeTraits<Resource> >
     ResourceList;
@@ -129,5 +132,7 @@ public:
     u64 m_ReloadCount;        // 0x150: the resources noted for a reload
     s32* m_ReloadIndices;     // 0x158
 };
+static_assert(sizeof(ResourceManager) == 0x160, "ResourceManager layout");
+static_assert(offsetof(ResourceManager, m_ReloadIndices) == 0x158, "ResourceManager layout");
 
 }  // namespace eft

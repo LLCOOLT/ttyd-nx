@@ -53,11 +53,12 @@ static void SetFlag(Flags* flags, s16 no) {
     byte = (byte & ~mask) + (1 << shift);
 }
 
+// Whether flag `no` is set.
 // FAKE: main inlines johoya::GetFlag (muj_10.cpp) here; this copy differs from it only in the
 // result's type. The u16 cast makes InstCombine do the tail in 16 bits after the last Reassociate
 // pass, so the byte stays a zext (lower complexity) and the mask phi keeps the left operand of the
-// `and`, and the 16-bit shift phi is never forwarded from the i32 switch condition (main's
-// `and w16` index, constants per case)..
+// `and`, and the 16-bit shift phi is never forwarded from the i32 switch condition (main's `and
+// w16` index, constants per case).
 static s32 GetFlagLocal(const Flags* flags, s16 no) {
     u32 shift;
     u32 mask;
@@ -105,6 +106,7 @@ static void DataAlloc(as::string& meshead) {
     johoya::DataAlloc(meshead);
 }
 
+// Frees the list of news.
 static void DataFree() {
     as::Context::current()->done();
     johoya::Data& data = johoya::g_Data;
@@ -116,6 +118,7 @@ static void DataFree() {
     }
 }
 
+// How many of the news Mario has not bought yet.
 // 0x7100a768c0
 static s32 GetKetiNewjohoCount() {
     as::Context::current()->done();
@@ -129,6 +132,7 @@ static s32 GetKetiNewjohoCount() {
     return count;
 }
 
+// How many of the news Mario has bought before.
 // 0x7100a76a40
 static s32 GetKetiOldspeakCount() {
     as::Context::current()->done();
@@ -142,11 +146,14 @@ static s32 GetKetiOldspeakCount() {
     return count;
 }
 
+// The label, title and price of the news number `labelIndex` among those not bought yet. Returns
+// whether there is one.
 static bool MakeKetiNewjohoLabel(s32 labelIndex, as::string& retLabel, as::string& retTitle, s32& retCostCoin) {
     as::Context::current()->done();
     return johoya::MakeKetiNewjohoLabel(labelIndex, retLabel, retTitle, retCostCoin);
 }
 
+// Notes that the news chosen last has been bought.
 // 0x7100a76ca0
 static void SetKetiNewjohoReadFlag() {
     as::Context::current()->done();
@@ -157,11 +164,13 @@ static void SetKetiNewjohoReadFlag() {
     data.m_Entries[index].m_Flags |= johoya::ENTRY_READ;
 }
 
+// The label of the news number `labelIndex` among those bought before, for telling it once more.
 static as::string GetKetiOldjohoLabel(s32 labelIndex) {
     as::Context::current()->done();
     return johoya::GetKetiOldjohoLabel(labelIndex);
 }
 
+// Notes that the old news chosen last has been told, so that it is not offered again on this visit.
 // 0x7100a76e90
 static void SetKetiOldjohoReadFlag() {
     as::Context::current()->done();
@@ -170,6 +179,7 @@ static void SetKetiOldjohoReadFlag() {
     data.m_Entries[index].m_Flags |= johoya::ENTRY_READ;
 }
 
+// Notes that the complete news chosen last has been told. It costs nothing from then on.
 // 0x7100a76f60
 static void SetPerfectNewjohoReadFlag() {
     as::Context::current()->done();
@@ -179,6 +189,7 @@ static void SetPerfectNewjohoReadFlag() {
     johoya::SetFlag(flags, data.m_Entries[index].m_No);
 }
 
+// Notes that Luigi has told the story chosen last.
 // 0x7100a77070
 static void SetLuigiNewjohoReadFlag() {
     as::Context::current()->done();

@@ -8,6 +8,7 @@
 #include "as/handle.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "collision/hit/check_c_tree.h"
 #include "collision/hit/relay_point.h"
 #include "collision/object/obj_root.h"
 #include "collision/hit/shape_obj_ctrl.h"
@@ -17,6 +18,7 @@
 #include "script/game.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
+#include "wld/chr/hit_part.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/party/manager.h"
 #include "wld/fld/party/party.h"
@@ -26,8 +28,6 @@
 
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
-
-#define HIDDEN __attribute__((visibility("hidden")))
 
 static f32 GetHitWidth(ChrHandle handle) {
     Chr* chr = handle.get();
@@ -203,12 +203,12 @@ static math::Vec3 GetHitSize(ChrHandle handle) {
 }
 
 static void EnableHitShapeForPlayer(ChrHandle handle) {
-    handle.unchecked()->m_HitShape->findPart(".")->setPlayerHit(true);
+    wld::chr::FindPart(handle.unchecked()->m_HitShape, ".")->setPlayerHit(true);
     as::Context::current()->done();
 }
 
 static void DisableHitShapeForPlayer(ChrHandle handle) {
-    handle.unchecked()->m_HitShape->findPart(".")->setPlayerHit(false);
+    wld::chr::FindPart(handle.unchecked()->m_HitShape, ".")->setPlayerHit(false);
     as::Context::current()->done();
 }
 
@@ -216,9 +216,9 @@ static void DisableHitShapeForPlayer(ChrHandle handle) {
 static void EnableStopHammer(ChrHandle handle) {
     Chr* chr = handle.unchecked();
     if (chr->isSeparateHammerHit()) {
-        chr->m_HitShape->findPart("hammerhit")->reaction |= wld::chr::PART_REACTION_STOP_HAMMER;
+        wld::chr::FindPart(chr->m_HitShape, "hammerhit")->reaction |= wld::chr::PART_REACTION_STOP_HAMMER;
     } else {
-        chr->m_HitShape->findPart(".")->reaction |= wld::chr::PART_REACTION_STOP_HAMMER;
+        wld::chr::FindPart(chr->m_HitShape, ".")->reaction |= wld::chr::PART_REACTION_STOP_HAMMER;
     }
     as::Context::current()->done();
 }
@@ -227,16 +227,16 @@ static void EnableStopHammer(ChrHandle handle) {
 static void DisableStopHammer(ChrHandle handle) {
     Chr* chr = handle.unchecked();
     if (chr->isSeparateHammerHit()) {
-        chr->m_HitShape->findPart("hammerhit")->reaction &= ~wld::chr::PART_REACTION_STOP_HAMMER;
+        wld::chr::FindPart(chr->m_HitShape, "hammerhit")->reaction &= ~wld::chr::PART_REACTION_STOP_HAMMER;
     } else {
-        chr->m_HitShape->findPart(".")->reaction &= ~wld::chr::PART_REACTION_STOP_HAMMER;
+        wld::chr::FindPart(chr->m_HitShape, ".")->reaction &= ~wld::chr::PART_REACTION_STOP_HAMMER;
     }
     as::Context::current()->done();
 }
 
 static void DisableChrPush(ChrHandle handle) {
     as::Context::current()->done();
-    wld::chr::HitShape::Part* part = handle.unchecked()->m_HitShape->findPart(".");
+    wld::chr::HitShape::Part* part = wld::chr::FindPart(handle.unchecked()->m_HitShape, ".");
     if (part->reactionActive) {
         part->reaction = 0;
     }
@@ -244,7 +244,7 @@ static void DisableChrPush(ChrHandle handle) {
 
 static bool IsDisableChrPush(ChrHandle handle) {
     as::Context::current()->done();
-    wld::chr::HitShape::Part* part = handle.unchecked()->m_HitShape->findPart(".");
+    wld::chr::HitShape::Part* part = wld::chr::FindPart(handle.unchecked()->m_HitShape, ".");
     return part->isPushDisabled();
 }
 
@@ -273,7 +273,7 @@ static bool IsTouching(wld::chr::HitShape* shape, s32 place, Chr* target) {
     auto it = shape->contacts.begin();
     auto end = shape->contacts.end();
     if (it == end) {
-        // FAKE: self-assignment (docs/FAKES.md): main compares two merged values at the end, with the begin
+        // FAKE: self-assignment: main compares two merged values at the end, with the begin
         // standing in for the end on the empty path.
         end = it;
     } else {
@@ -340,7 +340,6 @@ static void SetHitShape(ChrHandle handle, s32 kind) {
 // `length` units; `y` when there is none.
 // The collision of the map's own mesh: main tests segments on the object at 0x20 of the field's
 // CollisionMap (its octree, m_Tree).
-// FIXME: CheckCTree is not a CollisionWorld; the class main calls checkSegmentScene on is not mapped.
 inline f32 MapMeshHitY(CollisionWorld* world, const CollisionSegment& segment, f32 fallbackY) {
     struct RawResult {
         const void* m_Object;
@@ -366,13 +365,13 @@ inline f32 MapMeshHitY(CollisionWorld* world, const CollisionSegment& segment, f
     result.m_Hit.m_Pos = vdupq_n_f32(0.0f);
     result.m_Hit.m_Material = 0xfffe;
     CollisionMap* map = world->m_Scene;
-    // FAKE: FAKE_VALUE (docs/FAKES.md): keeps `world->m_Scene` loaded before `m_Contact` zeroing (`stp [sp, #0xa0]`).
+    // FAKE: FAKE_VALUE: keeps `world->m_Scene` loaded before `m_Contact` zeroing (`stp [sp, #0xa0]`).
     FAKE_VALUE(map);
     result.m_Hit.m_Contact = vdupq_n_f32(0.0f);
-    CollisionWorld* scene = reinterpret_cast<CollisionWorld*>(map->m_Tree.get());
-    if (scene != nullptr) {
+    const collision::hit::CheckCTree* tree = map->m_Tree.get();
+    if (tree != nullptr) {
         u64 filter = 0;
-        scene->checkSegmentScene(segment, reinterpret_cast<CollisionResult*>(&result), &filter, nullptr, 0, 0);
+        tree->checkSegmentScene(segment, reinterpret_cast<CollisionResult*>(&result), &filter, nullptr, 0, 0);
         if (result.m_Object != nullptr) {
             return vgetq_lane_f32(result.m_Hit.m_Pos, 1);
         }
@@ -385,7 +384,7 @@ static f32 GetFloorHeight(f32 x, f32 y, f32 z, f32 length) {
     float32x4_t startV = vdupq_n_f32(0.0f);
     startV = vsetq_lane_f32(x, startV, 0);
     startV = vsetq_lane_f32(y + 1.0f, startV, 1);
-    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): keeps (x, y + 1.0f, 0, 0) built before `as::Context::current()`'s `cbz`.
+    // FAKE: FAKE_VALUE_FP: keeps (x, y + 1.0f, 0, 0) built before `as::Context::current()`'s `cbz`.
     FAKE_VALUE_FP(startV);
     as::Context* context = as::Context::current();
     startV = vsetq_lane_f32(z, startV, 2);
@@ -412,8 +411,8 @@ static bool HitCheck(ChrHandle a, ChrHandle b) {
     as::Context::current()->done();
     wld::chr::HitShape* shapeA = a->m_HitShape;
     wld::chr::HitShape* shapeB = b->m_HitShape;
-    wld::chr::HitShape::Part* partA = shapeA->findPart(".");
-    wld::chr::HitShape::Part* partB = shapeB->findPart(".");
+    wld::chr::HitShape::Part* partA = wld::chr::FindPart(shapeA, ".");
+    wld::chr::HitShape::Part* partB = wld::chr::FindPart(shapeB, ".");
     return partA->isHitting(partB, ShapeMatrix(shapeA), ShapeMatrix(shapeB));
 }
 
@@ -437,7 +436,7 @@ static void EnableChrPush(ChrHandle handle) {
     Chr* chr = static_cast<Chr*>(slots[index].object);
     const wld::chr::ChrType* type = static_cast<const wld::chr::ChrType*>(chr->getDefaultParam());
     if (!type->isKindOf(wld::fld::party::Party::GetStaticType())) {
-        wld::chr::HitShape::Part* part = chr->m_HitShape->findPart(".");
+        wld::chr::HitShape::Part* part = wld::chr::FindPart(chr->m_HitShape, ".");
         if (part->reactionActive) {
             part->reaction = 0xffffffff;
         }

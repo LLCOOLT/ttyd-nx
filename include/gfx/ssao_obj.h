@@ -69,5 +69,12 @@ public:
     bool m_UsesStencil = true;          // 0x935
     bool m_AppliesOnlyToAR = false;     // 0x936
 };
+static_assert(sizeof(SsaoObj) == 0x940, "SsaoObj layout");
+static_assert(offsetof(SsaoObj, m_Camera) == 0x638, "SsaoObj layout");
+static_assert(offsetof(SsaoObj, m_IsOcclusionCleared) == 0x708, "SsaoObj layout");
+static_assert(offsetof(SsaoObj, m_IsHidden) == 0x920, "SsaoObj layout");
+static_assert(offsetof(SsaoObj, m_AppliesOnlyToAR) == 0x936, "SsaoObj layout");
+static_assert(sizeof(SsaoObj::Params) == 0x30, "SsaoObj::Params layout");
+static_assert(offsetof(SsaoObj::Params, m_Intensity) == 0x2c, "SsaoObj::Params layout");
 
 }  // namespace gfx

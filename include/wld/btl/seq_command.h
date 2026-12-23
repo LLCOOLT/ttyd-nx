@@ -28,9 +28,8 @@ UnitWork FindUnitData(BTLUNIT* unit, s32 index);
 class BattleWork;
 
 // Whether the action command master mode offers a class of `mask` (BattleWork::m_ACMasterSelectAction).
-// FAKE (docs/FAKES.md): main has no function of its own for it; it is defined in another unit
-// (src/wld/btl/work.cpp) so that CommandWork::makeACMasterActClassTable's first two tests are inlined
-// only after the link.
+// FAKE: main has no function of its own for it; it is defined in another unit (src/wld/btl/work.cpp) so
+// that CommandWork::makeACMasterActClassTable's first two tests are inlined only after the link.
 bool IsACMasterSelectAction(BattleWork* wp, u32 mask);
 
 // A partner the command menu shows: its kind, the message of its command, its icon and the help

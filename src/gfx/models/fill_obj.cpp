@@ -24,6 +24,7 @@ FillObj::~FillObj() {
     m_Memory->destroy();
 }
 
+// Adds the fill to `manager` as a single element. Returns true.
 // 0x7100272080
 bool FillObj::collect(element::Manager& manager, CollectType type) const {
     element::DrawFunc draw = [this](CommandBuffer& buffer, ModelShaderType shaderType) {

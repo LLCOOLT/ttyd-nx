@@ -33,11 +33,6 @@
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
 
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
-// their addresses with adrp/add as from the file that defines them.
-#define HIDDEN __attribute__((visibility("hidden")))
-
 namespace jin_00 {
 
 // One of the event's sequences (0x70 bytes), one per Boo.
@@ -61,6 +56,7 @@ static_assert(sizeof(Seq) == 0x70, "Seq layout");
 
 // The Boos' states, defined here (as in main) so the link internalises it: then GlobalsAA lets GVN
 // PRE its load out of Huttobu's loop the way main does.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) Seq* g_Seqs = nullptr;  // 0x71026101c0
 // The rest of the event's state. Hidden: the event, not decompiled yet, is in this file in main.
 __attribute__((visibility("hidden"))) s32 g_EndProcNum = 0;       // 0x71026101c8
@@ -75,7 +71,7 @@ __attribute__((visibility("hidden"))) bool g_UsedSlots[10] = { 0 };
 __attribute__((visibility("hidden"))) f32 g_FollowRate = 0;
 __attribute__((visibility("hidden"))) bool g_Moving = false;
 __attribute__((visibility("hidden"))) bool g_HammerSePlayed = false;
-// FAKE: `used` keeps its loads while the event that sets it is not built (0x71026101f0).
+// FAKE: `used` keeps its loads (0x71026101f0).
 __attribute__((used)) math::Vec3 g_RotCenter;
 
 // The crowd's set-up and update (0x7100a59ee0, 0x7100a5a700).
@@ -85,12 +81,11 @@ void updateTeresa();
 }  // namespace jin_00
 
 // A position the natives place things from (the map's base point).
-// FAKE: `used` keeps the store in the initialiser while the natives that read it are not written.
+// FAKE: `used` keeps the store in the initialiser.
 __attribute__((used)) static math::Vec3 s_BasePos(53.5f, 0.0f, 0.0f);
 
 // Mario's rumble while the Boos hold on to him (0x710260fd50).
-// FAKE: built by the non-constexpr constructor, so the unit's initialiser stores it, as main does
-// (docs/FAKES.md).
+// FAKE: built by the non-constexpr constructor, so the unit's initialiser stores it, as main does.
 static snd::Handle s_AdhereVoice(static_cast<const snd::HandlePtr*>(nullptr));
 
 // The Boos of the crowd.
@@ -195,7 +190,7 @@ static void Huttobu() {
         s3.m_Alpha = 254.0f;
         s3.m_Seq = 30;
         f32 range = vz > 0.0f ? 7.5f : 3.0f;
-        // FAKE: scaled hidden and the cosine named for the A57 FP pass (debug info only, docs/FAKES.md).
+        // FAKE: scaled hidden and the cosine named for the A57 FP pass (debug info only).
         __attribute__((nodebug)) f32 scaled = rand * range;
         f32 base = vz > 0.0f ? 5.0f : -5.0f;
         f32 z = s3.m_Vel.get_z();
@@ -226,8 +221,8 @@ void jin_00::initTeresa() {
         seq.m_Rate = 0.0f;
         seq.m_Speed = 0.0f;
         seq.m_From = math::Vec3Static::Zero();
-        // FAKE: statement order (docs/FAKES.md): main writes m_To's x and y lanes, zeroes m_Time, m_Alpha
-        // (one 8-byte store) and m_Seq, reads g_Seqs again, and only then writes m_To's z lane.
+        // FAKE: statement order: main writes m_To's x and y lanes, zeroes m_Time, m_Alpha (one
+        // 8-byte store) and m_Seq, reads g_Seqs again, and only then writes m_To's z lane.
         const math::Vec3& zero = math::Vec3Static::Zero();
         seq.m_To.set_x(zero.get_x());
         seq.m_To.set_y(zero.get_y());
@@ -371,6 +366,7 @@ static inline bool IsPartnerCommand() {
 // The Boo's place on the orbit round the centre, shared by the three sequences that gather it: it is
 // shown at the angle it holds; false while a stop keeps it still (hidden once it is past the screen's
 // edge).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) bool OrbitPlace(wld::fld::nannpc::MassNpc* npc, s32 i,
                                                              wld::fld::player::Player* mario, math::Vec3& pos) {
     if (!IsRunning()) {
@@ -472,7 +468,7 @@ void jin_00::updateTeresa() {
     u32 stickBits = mario->m_Flags->event & 6;
     bool partnerCommand = IsPartnerCommand();
     s32 soundCount = 0;
-    // FAKE: `i` is declared before the loop, which places its zero after stickBits (docs/FAKES.md).
+    // FAKE: `i` is declared before the loop, which places its zero after stickBits.
     s32 i;
     for (i = 0; i < num; i++, npc++) {
         // Shared by the cases. `turn` is only set in case 5 while the Boo is more than 2 away; main reads it
@@ -482,11 +478,11 @@ void jin_00::updateTeresa() {
         f32 dist;
         f32 turn;
         s32 tex;
-        // FAKE: only case 2 uses it; made here it counts in the other cases' if-conversion (docs/FAKES.md).
+        // FAKE: only case 2 uses it; made here it counts in the other cases' if-conversion.
         f32 number = static_cast<f32>(i);
         bool full;
         switch (g_Seqs[i].m_Seq) {
-        // FAKE: case 0x16 stands first; the block order steers the register allocator (docs/FAKES.md).
+        // FAKE: case 0x16 stands first; the block order steers the register allocator.
         case 0x16: {
             npc->texId = HeldTex(i);
             f32 time = g_Seqs[i].m_Time;
@@ -911,11 +907,13 @@ void jin_00::updateTeresa() {
     }
 }
 
+// Sets up the crowd of 200 Boos that come at Mario.
 static void ExtEntry() {
     wld::fld::nannpc::SetupWithCount(200, s_Entries, jin_00::initTeresa, jin_00::updateTeresa, nullptr);
     as::Context::current()->done();
 }
 
+// Lets the Boos go on moving during an event, or not.
 static void SetEventFlag(bool flag) {
     jin_00::g_EventFlag = flag;
     as::Context::current()->done();
@@ -935,6 +933,7 @@ static void TikadukuStop() {
     as::Context::current()->done();
 }
 
+// Hides all Boos of the crowd.
 static void DispOff() {
     s32 num = wld::fld::nannpc::GetMassWork().num;
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
@@ -944,6 +943,8 @@ static void DispOff() {
     as::Context::current()->done();
 }
 
+// Lets the Boos that hold on to Mario lift him, and lets the others hold still. Guess: from the
+// name.
 static void Turiageru() {
     s32 num = wld::fld::nannpc::GetMassWork().num;
     jin_00::g_EndProcNum = 0;
@@ -961,26 +962,31 @@ static void Turiageru() {
     as::Context::current()->done();
 }
 
+// Ends the crowd of Boos.
 static void End() {
     wld::fld::nannpc::ReleaseWithCount();
     as::Context::current()->done();
 }
 
+// What the Boo `index` is doing, as a step of its sequence.
 static s32 GetSeq(s32 index) {
     as::Context::current()->done();
     return jin_00::g_Seqs[index].m_Seq;
 }
 
+// How many Boos have finished their part of the scene.
 static s32 GetEndProcNum() {
     as::Context::current()->done();
     return jin_00::g_EndProcNum;
 }
 
+// How many Boos hold on to Mario.
 static s32 GetHaritukiNum() {
     as::Context::current()->done();
     return jin_00::g_HaritukiNum;
 }
 
+// How many Boos have been thrown off.
 static s32 GetHuttobiNum() {
     as::Context::current()->done();
     return jin_00::g_HuttobiNum;
@@ -997,6 +1003,7 @@ static void WaitEndSeq() {
     }
 }
 
+// The point around which the Boos circle.
 static math::Vec3 GetRotCenter() {
     math::Vec3 center;
     center = jin_00::g_RotCenter;
@@ -1004,12 +1011,14 @@ static math::Vec3 GetRotCenter() {
     return center;
 }
 
+// Slows Mario down by the number of Boos that hold on to him; with 20 of them he cannot move.
 static void MarioSpd() {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     mario->m_StickMoveScale = (f32)std::min(jin_00::g_HaritukiNum, 20) / -20.0f + 1.0f;
     as::Context::current()->done();
 }
 
+// Does nothing in this version.
 static void Effect(const math::Vec3& pos) {
     as::Context::current()->done();
 }

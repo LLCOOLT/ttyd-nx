@@ -286,8 +286,8 @@ void VirtualScene::calc() {
             float32x4_t offset = vmulq_f32(vaddq_f32(m_Bounds.m_Min._v, m_Bounds.m_Max._v), vdupq_n_f32(0.5f));
             float32x4_t extent = vsubq_f32(m_Bounds.m_Max._v, offset);
             f32 distance = length / sine;
-            // FAKE: emit nothing (docs/FAKES.md): fifteen places in the allocator's numbering between the last use of
-            // `length` and that of `dir`. The longer of the two is spilled first, which decides their stack slots.
+            // FAKE: emit nothing: fifteen places in the allocator's numbering between the last use of `length` and
+            // that of `dir`. The longer of the two is spilled first, which decides their stack slots.
             FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER();
             FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER();
             FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER();

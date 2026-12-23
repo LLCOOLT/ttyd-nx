@@ -3,6 +3,8 @@
 // The gauge display of the action commands that mash a button or the stick by levels (RTTI
 // wld::btl::ui::UIRepeatDlyLv, vtable 0x7100ee39f0).
 
+#include <stddef.h>
+
 #include "snd/handle_ptr.h"
 #include "wld/btl/ui/ui.h"
 
@@ -65,6 +67,10 @@ public:
     // REPEAT_DLY_LV_STATE_*
     s32 m_State = 0;  // 0x4b0
 };
+static_assert(sizeof(UIRepeatDlyLv) == 0x4c0, "UIRepeatDlyLv layout");
+static_assert(offsetof(UIRepeatDlyLv, m_Base) == 0x1f0, "UIRepeatDlyLv layout");
+static_assert(offsetof(UIRepeatDlyLv, m_Key2Glow) == 0x254, "UIRepeatDlyLv layout");
+static_assert(offsetof(UIRepeatDlyLv, m_State) == 0x4b0, "UIRepeatDlyLv layout");
 
 // UIRepeatDlyLv::m_State: off, shown, closing.
 const s32 REPEAT_DLY_LV_STATE_NONE = 0;

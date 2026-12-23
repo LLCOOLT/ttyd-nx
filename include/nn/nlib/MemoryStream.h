@@ -27,6 +27,8 @@ public:
     u8 m_Unknown39 = 1;    // 0x39
     u32 m_Unknown3c = 0;   // 0x3c
 };
+static_assert(sizeof(InputStream) == 0x40, "InputStream layout");
+static_assert(offsetof(InputStream, m_Error) == 0x8, "InputStream layout");
 
 class OutputStream {
 public:
@@ -42,6 +44,9 @@ public:
     const void* m_Buffer;  // 0x40
     size_t m_Size;         // 0x48
 };
+static_assert(sizeof(MemoryInputStream) == 0x50, "MemoryInputStream layout");
+static_assert(offsetof(MemoryInputStream, m_Buffer) == 0x40, "MemoryInputStream layout");
+static_assert(offsetof(MemoryInputStream, m_Size) == 0x48, "MemoryInputStream layout");
 
 // Writes into the `size` bytes of `buffer` (0x710000210c).
 class MemoryOutputStream : public OutputStream {

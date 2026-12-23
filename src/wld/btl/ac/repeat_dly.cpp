@@ -221,7 +221,7 @@ s32 RepeatDlyMain() {
                         ac->m_MashGoalSpeed = -ac->m_MashGoalSpeed;
                     }
                 }
-                // FAKE: BtlPadCheckNow is only inlined at the link (docs/FAKES.md).
+                // FAKE: BtlPadCheckNow is only inlined at the link.
                 if (ac->m_MashWaitKey != 0 && BtlPadCheckNow(ac->m_MashWaitKey) == 0) {
                     ac->m_MashTimeLeft = 0.0f;
                 }

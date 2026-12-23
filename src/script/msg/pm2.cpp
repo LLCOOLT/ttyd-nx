@@ -46,7 +46,8 @@ namespace pm2 {
 // The script function a Print*Callback message calls when it closes (0x71025af6f8).
 std::string g_CallbackFunc = "";
 // Where the balloon's tail points (TogeSetPos, TogeNoneSetPos2D; 0x71025af710).
-__attribute__((used)) math::Vec3 g_TogePos;  // FAKE: see READ_BY_UNDECOMPILED
+__attribute__((used)) math::Vec3 g_TogePos;  // FAKE: `used` keeps its stores (see
+// READ_BY_UNDECOMPILED)
 // The voice the next message speaks with (SetVoice; 0x71025af720).
 std::string g_Voice = "";
 // The sound a selection window plays when it closes (SettingSelectCloseSE; 0x71025af738).
@@ -68,10 +69,10 @@ void CloseBattleMessages() {
 }  // namespace pm2
 }  // namespace msg
 
-// FAKE: used member pointer (docs/FAKES.md): main does not promote push_back's `const s32&` to a
-// value (its battle Print natives load the window after the `end == cap` test), but clang 13's -O3
-// ArgumentPromotion does so for the per-unit (internal) libc++ push_back as long as every use is a
-// direct call. This non-call use stops it; it also emits an out-of-line copy main does not have.
+// FAKE: used member pointer: main does not promote push_back's `const s32&` to a value (its battle
+// Print natives load the window after the `end == cap` test), but clang 13's -O3 ArgumentPromotion
+// does so for the per-unit (internal) libc++ push_back as long as every use is a direct call. This
+// non-call use stops it; it also emits an out-of-line copy main does not have.
 __attribute__((used)) static void (std::vector<s32>::*const s_KeepMessageIndexPushBack)(const s32&) =
     &std::vector<s32>::push_back;
 
@@ -86,8 +87,7 @@ const u32 TOGE_RIGHT = 0x40000000;
 const u32 TOGE_FIXED = 0x80000000; // a fixed side (left unless TOGE_RIGHT)
 
 // The settings the natives make for the next message.
-// FAKE: `used` keeps their stores while the natives that read them (Print*, Select*) are not
-// decompiled; without readers link-time optimisation deletes the stores.
+// FAKE: `used` keeps their stores, which link-time optimisation would delete.
 #define READ_BY_UNDECOMPILED __attribute__((used))
 READ_BY_UNDECOMPILED static f32 s_VoicePan;
 READ_BY_UNDECOMPILED static s32 s_SelectCursorDisable = -1;
@@ -228,8 +228,8 @@ static void Print(const as::string& msg) {
         msg::pm2::g_Voice = "";
         s_Index = 0;
         s_VoicePan = 0.0f;
-        // FAKE: FAKE_VALUE (docs/FAKES.md): main keeps `index` in a register across the call and
-        // spills a pointer instead; this changes the register allocator's choice to match.
+        // FAKE: FAKE_VALUE: main keeps `index` in a register across the call and spills a pointer
+        // instead; this changes the register allocator's choice to match.
         FAKE_VALUE(index);
     }
     bool first = as::Context::running()->isFirstCall();
@@ -260,7 +260,7 @@ static void MsgCallback(s32 type) {
 
 // Fills the first `num` insert values from the natives' arguments: a string inserts the text with
 // that label, the other types their value as an s32.
-// FAKE: always_inline (docs/FAKES.md): main has this helper inlined in its callers.
+// FAKE: always_inline: main has this helper inlined in its callers.
 static inline __attribute__((always_inline)) void SetInsertValues(msg::pm2::InsertValues& values, s32 num, const as::Variable& arg0,
                                    const as::Variable& arg1, const as::Variable& arg2, const as::Variable& arg3) {
     for (s32 i = 0; i < num; i++) {
@@ -304,10 +304,10 @@ static inline __attribute__((always_inline)) void SetInsertValues(msg::pm2::Inse
     }
 }
 
-// FAKE: by-value copy (docs/FAKES.md): main passes PrintCore a copy of *pos in a stack slot of its
-// own. Vec3 has a user copy constructor, so the argument is a caller-owned temporary that lives to
-// the end of the full expression (Itanium ABI) and clang 13 gives it no lifetime markers; a local
-// copy shares its slot with Message::Value's buffer (frame 0x500 against 0x510).
+// FAKE: by-value copy: main passes PrintCore a copy of *pos in a stack slot of its own. Vec3 has a
+// user copy constructor, so the argument is a caller-owned temporary that lives to the end of the
+// full expression (Itanium ABI) and clang 13 gives it no lifetime markers; a local copy shares its
+// slot with Message::Value's buffer (frame 0x500 against 0x510).
 static inline const math::Vec3* TailCopy(math::Vec3 tail) {
     return &tail;
 }
@@ -315,7 +315,7 @@ static inline const math::Vec3* TailCopy(math::Vec3 tail) {
 // The body of the *Insert Print natives: on the first call the message takes the insert values
 // from the arguments, then it opens and the native waits until it closes (0x7100693450).
 // 0x7100693450
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from PrintInsert, PrintNpcInsert and PrintCallbackInsert.
+// FAKE: noinline: main calls it out of line from PrintInsert, PrintNpcInsert and PrintCallbackInsert.
 // `pan` is the last parameter: PrintCallbackInsert reads s_VoicePan only after it copies the voice string.
 __attribute__((noinline)) static s32 PrintInsertCore(bool first, const as::string& msg, u32* toge,
                                                      const math::Vec3* pos, msg::pm2::PrintCallbackFunc callback,
@@ -342,7 +342,7 @@ __attribute__((noinline)) static s32 PrintInsertCore(bool first, const as::strin
 // The body of the field Print natives that name a speaker: on the first call the message takes
 // the settings the Toge*, Index* and voice natives made (and `callbackFunc`, when given, as the
 // script function it calls), then it opens and the native waits until it closes.
-// FAKE: always_inline (docs/FAKES.md): main has this helper inlined in all callers.
+// FAKE: always_inline: main has this helper inlined in all callers.
 static inline __attribute__((always_inline)) void PrintField(const as::string& msg, const as::string* callbackFunc,
                                                              bool speakerFromChr, const wld::chr::ChrHandle& chr,
                                                              const as::string* talk, const as::string* stay) {
@@ -561,8 +561,8 @@ static void PrintNpcInsert(wld::fld::npc::NpcHandle handle, const as::string& ms
     f32& x = as::Context::current()->m_NativeWorks[0].refFloat();
     f32& y = as::Context::current()->m_NativeWorks[1].refFloat();
     f32& z = as::Context::current()->m_NativeWorks[2].refFloat();
-    // FAKE: asm value pin (docs/FAKES.md): main forms &npc->m_Name early and spills it, keeping the
-    // npc pointer free; unpinned, the address is sunk to the PrintInsertCore call and npc is spilled.
+    // FAKE: asm value pin: main forms &npc->m_Name early and spills it, keeping the npc pointer free;
+    // unpinned, the address is sunk to the PrintInsertCore call and npc is spilled.
     const char* name = npc->m_Name;
     FAKE_VALUE(name);
     std::string voice(msg::pm2::g_Voice.c_str());
@@ -606,7 +606,7 @@ static void PrintAddInsert(const as::string& msg, s32 num, as::Variable arg0, as
 
 // Gives a selection window the settings the SettingSelect* natives made: the coins and star
 // points each time, the cursor, cancel and close sound on the first call.
-// FAKE: always_inline (docs/FAKES.md): main has this helper inlined in all Select* callers.
+// FAKE: always_inline: main has this helper inlined in all Select* callers.
 static inline __attribute__((always_inline)) void TakeSelectSettings(msg::pm2::WindowParam& param) {
     param.coins[0] = s_SelectCoin0;
     param.monte[0] = s_SelectMonte0;
@@ -807,7 +807,7 @@ static bool IsClose(const as::string& msg) {
 
 // The body of the Print natives of a partner: as PrintField, but the tail settings stay in place
 // for the next message.
-// FAKE: always_inline (docs/FAKES.md): main has this helper inlined in all callers.
+// FAKE: always_inline: main has this helper inlined in all callers.
 static inline __attribute__((always_inline)) void PrintPartner(const as::string& msg, const as::string* callbackFunc,
                                                                bool exParty, const as::string* talk,
                                                                const as::string* stay) {
@@ -886,8 +886,7 @@ static inline __attribute__((always_inline)) void PrintPartner(const as::string&
 }
 
 // 0x710068b390
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void PrintParty(const as::string& msg, const as::string& talk, const as::string& stay) {
     PrintPartner(msg, nullptr, false, &talk, &stay);
 }
@@ -1262,8 +1261,8 @@ static inline UNITPARTS* GetTalkParts(BTLUNIT* unit) {
         }
     }
     UNITPARTS* parts = unit->getParts(id);
-    // FAKE: asm barrier (docs/FAKES.md): keep Clang 13 from assuming `parts` is non-null from
-    // `->changeTalkPose()`, which strips the null exits and peels `getParts`.
+    // FAKE: asm barrier: keep Clang 13 from assuming `parts` is non-null from `->changeTalkPose()`,
+    // which strips the null exits and peels `getParts`.
     FAKE_VALUE(parts);
     return parts;
 }
@@ -1282,8 +1281,8 @@ static inline const char* BattleSpeaker(s32 index) {
 
 // The message index work of the plain PrintBattle: `indexVar` becomes an integer (as refInt), and the
 // speaker index and the window's work are taken again just before its type is set.
-// FAKE: Variable::refInt written out around an asm barrier (docs/FAKES.md): main takes the window's
-// address and the sxtw of `idx` between the clear and the store of the type.
+// FAKE: Variable::refInt written out around an asm barrier: main takes the window's address and the
+// sxtw of `idx` between the clear and the store of the type.
 static inline s32& RefBattleIndex(as::Variable& indexVar, as::Variable& windowVar, s32 index, s64& idx, s32*& window) {
     indexVar.clear();
     idx = index;
@@ -1294,8 +1293,8 @@ static inline s32& RefBattleIndex(as::Variable& indexVar, as::Variable& windowVa
 }
 
 // The same for the frame count of the PrintBattle that waits: `frameVar` becomes a float (as refFloat).
-// FAKE: as RefBattleIndex (docs/FAKES.md): main takes the sxtw of `idx` and the window's address between
-// the clear and the store of the type.
+// FAKE: as RefBattleIndex: main takes the sxtw of `idx` and the window's address between the clear and
+// the store of the type.
 static inline f32& RefBattleFrame(as::Variable& frameVar, as::Variable& windowVar, s32 index, s64& idx, s32*& window) {
     frameVar.clear();
     idx = index;
@@ -1308,7 +1307,7 @@ static inline f32& RefBattleFrame(as::Variable& frameVar, as::Variable& windowVa
 // The work of the battle Print natives: on the first call the message takes the settings of the
 // Toge*, Index* and voice natives, then it opens as unit `index`'s and its window is added to
 // g_MessageIndices, waiting until it closes (or for `waitFrame` frames when `HasWaitFrame`).
-// FAKE: always_inline (docs/FAKES.md): main has this helper inlined in all battle Print callers.
+// FAKE: always_inline: main has this helper inlined in all battle Print callers.
 template <bool AutoBlend, bool IsParty, bool HasWaitFrame>
 static inline __attribute__((always_inline)) void PrintBattleCore(s32 index, const char* label, bool isFirst,
                                                                   f32 waitFrame) {
@@ -1321,9 +1320,9 @@ static inline __attribute__((always_inline)) void PrintBattleCore(s32 index, con
     s32& toge0 = togeVar.refInt();
     f32& x = as::Context::current()->m_NativeWorks[0].refFloat();
     f32& y = as::Context::current()->m_NativeWorks[1].refFloat();
-    // FAKE: asm barrier (docs/FAKES.md): PrintBattleParty takes `idx` (the sxtw) between the
-    // context fetch for `z` and its refFloat, as in main (the barrier on the s32 index, then the
-    // sxtw), so idx spills instead of the g_Manager GOT being rematerialised.
+    // FAKE: asm barrier: PrintBattleParty takes `idx` (the sxtw) between the context fetch for `z`
+    // and its refFloat, as in main (the barrier on the s32 index, then the sxtw), so idx spills
+    // instead of the g_Manager GOT being rematerialised.
     as::Context* zContext = as::Context::current();
     s32 partyIndex = index;
     if (IsParty) {
@@ -1335,9 +1334,9 @@ static inline __attribute__((always_inline)) void PrintBattleCore(s32 index, con
     s32& otherIndex = (IsParty || AutoBlend || Plain) ? localIndex : as::Context::current()->m_NativeWorks[3].refInt();
     // AutoBlend's natives fetch the context for the message index here, but take the index after `idx`.
     as::Context* msgContext = AutoBlend ? as::Context::current() : nullptr;
-    // FAKE: asm barrier (docs/FAKES.md): for !HasWaitFrame, keep Clang 13's CodeGenPrepare from
-    // sinking `sxtw` (intptr_t(index)) past `voice` / `isFirstCall` to the `PrintCore` call site
-    // (the plain PrintBattle has its barrier in RefBattleIndex).
+    // FAKE: asm barrier: for !HasWaitFrame, keep Clang 13's CodeGenPrepare from sinking `sxtw`
+    // (intptr_t(index)) past `voice` / `isFirstCall` to the `PrintCore` call site (the plain
+    // PrintBattle has its barrier in RefBattleIndex).
     s64 idx = IsParty ? partyIdx : index;
     if (AutoBlend) {
         FAKE_VALUE(idx);

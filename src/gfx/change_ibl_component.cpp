@@ -43,6 +43,7 @@ void ChangeIblComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
     }
 }
 
+// After the shape: binds the environment's own textures again.
 // 0x7100a7da64
 void ChangeIblComponent::endShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (m_IsDisabled) {

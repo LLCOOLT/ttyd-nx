@@ -45,6 +45,7 @@ namespace fnd {
 
 // The pools of s_FilePool and s_VibrationPool: their destructors open this unit in main
 // (0x71003be890, 0x71003be960).
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template class FastAlloc<TargetFile, 32>;
 template class FastAlloc<TargetVibration, 0>;
 
@@ -68,7 +69,7 @@ static T* NoPointer() {
 
 static ProxyMemSnd* s_ProxyMem;
 static ProxySnd* s_Proxy;
-static void* s_SetupThreadStack = NoPointer<void>();  // FAKE (NoPointer)
+static void* s_SetupThreadStack = NoPointer<void>();  // FAKE: null through a call (see NoPointer)
 static nn::os::ThreadType s_SetupThread;
 // The sound data modules: the sound data, the system data, the events and the vibrations
 // (0x7102545558 onward), and the voice data of each category (0x7102545598). The static
@@ -94,7 +95,7 @@ static fnd::FastAlloc<TargetFile, 32> s_FilePool;
 static fnd::FastAlloc<TargetVibration, 0> s_VibrationPool;
 // The 3D engines of the two archives (0x7102545660, 0x7102545668).
 static TargetSound3DEngine* s_Sound3DEngines[2] = {NoPointer<TargetSound3DEngine>(),
-                                                   NoPointer<TargetSound3DEngine>()};  // FAKE (NoPointer)
+                                                   NoPointer<TargetSound3DEngine>()};  // FAKE: null through a call (see NoPointer)
 // The player silhouette's fade GetVoiceOcclusion last read (0x7102545670).
 static f32 s_PlayerSilhouetteFade;
 
@@ -501,7 +502,7 @@ const void* ProxySnd::GetVoiceDataList(const void* data, const void* end, const 
             break;
         }
     }
-    // FAKE: empty asm barrier (docs/FAKES.md): main does not tail-call FindFunction.
+    // FAKE: empty asm barrier: main does not tail-call FindFunction.
     FAKE_BARRIER();
     return list;
 }
@@ -516,7 +517,7 @@ const void* ProxySnd::GetSeqVoiceDataList(const void* data, const void* end, con
             break;
         }
     }
-    // FAKE: empty asm barrier (docs/FAKES.md): main does not tail-call FindFunction.
+    // FAKE: empty asm barrier: main does not tail-call FindFunction.
     FAKE_BARRIER();
     return list;
 }

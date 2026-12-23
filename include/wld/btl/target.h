@@ -29,6 +29,8 @@ struct WeaponTarget {
     // -1 from SamplingEnemy; UNKNOWN: its reader.
     s32 m_Reserved;  // 0x2c
 };
+static_assert(sizeof(WeaponTarget) == 0x30, "WeaponTarget layout");
+static_assert(offsetof(WeaponTarget, m_InFront) == 0x28, "WeaponTarget layout");
 
 struct WeaponTargetWork {
     // The weapon sampled for (CommandWork::selectWeaponDecide).
@@ -57,9 +59,12 @@ struct WeaponTargetWork {
     // first-row unit is moved by 300 times it.
     s32 m_Dir;  // 0xf2c
 };
+static_assert(sizeof(WeaponTargetWork) == 0xf30, "WeaponTargetWork layout");
+static_assert(offsetof(WeaponTargetWork, m_Dir) == 0xf2c, "WeaponTargetWork layout");
 
 // The table (0x7102559ba0), reached directly from several btl units in main; the file that
 // defines it is not decompiled.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) WeaponTargetWork g_WeaponTargetWork;
 
 // Fills `work` with every part the weapon of its unit can target, with each part's position and

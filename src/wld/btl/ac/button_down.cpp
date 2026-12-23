@@ -27,6 +27,7 @@ namespace ac {
 
 namespace {
 
+// BUG: a roll of 0 to 99 is tested with `<`, so it never succeeds.
 const s32 AUTO_SUCCESS_RATE = 0;
 
 const u32 s_ButtonDownKeys[7] = {

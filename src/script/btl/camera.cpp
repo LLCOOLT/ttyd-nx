@@ -22,11 +22,14 @@
 
 using namespace wld::btl;
 
+// Sets the lowest priority that may move the battle camera; orders with a lower one are ignored.
 static void SetPriLimit(s32 prilimit) {
     g_BattleWork->m_Camera->m_PriLimit = prilimit;
     as::Context::current()->done();
 }
 
+// Sets what the battle camera looks at. Its zoom, speeds, limits and offset go back to their usual
+// values.
 static void SetMode(s32 mode, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -47,6 +50,7 @@ static void SetMode(s32 mode, s32 pri) {
     as::Context::current()->done();
 }
 
+// Sets how fast the battle camera moves and zooms, from 0 to 9. Any other value gives 1.
 static void SetMoveSpeedLv(s32 lv, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -57,6 +61,7 @@ static void SetMoveSpeedLv(s32 lv, s32 pri) {
     as::Context::current()->done();
 }
 
+// Sets how fast the battle camera zooms, from 0 to 9. Any other value gives 1.
 static void SetZoomSpeedLv(s32 lv, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -65,6 +70,7 @@ static void SetZoomSpeedLv(s32 lv, s32 pri) {
     as::Context::current()->done();
 }
 
+// Sets the zoom of the battle camera.
 static void SetZoom(s32 zoom, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -73,6 +79,7 @@ static void SetZoom(s32 zoom, s32 pri) {
     as::Context::current()->done();
 }
 
+// Adds to the zoom of the battle camera.
 static void AddZoom(s32 zoom, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -81,6 +88,7 @@ static void AddZoom(s32 zoom, s32 pri) {
     as::Context::current()->done();
 }
 
+// Stops the camera shake.
 static void NoShake(s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -89,6 +97,7 @@ static void NoShake(s32 pri) {
     as::Context::current()->done();
 }
 
+// Keeps the battle camera from moving up and down, or lets it again.
 static void NoMoveYOnOff(bool onoff, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -97,6 +106,7 @@ static void NoMoveYOnOff(bool onoff, s32 pri) {
     as::Context::current()->done();
 }
 
+// Keeps the battle camera from moving sideways, or lets it again.
 static void NoMoveXOnOff(bool onoff, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -105,6 +115,7 @@ static void NoMoveXOnOff(bool onoff, s32 pri) {
     as::Context::current()->done();
 }
 
+// Keeps the battle camera from moving in depth, or lets it again.
 static void NoMoveZOnOff(bool onoff, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -113,6 +124,8 @@ static void NoMoveZOnOff(bool onoff, s32 pri) {
     as::Context::current()->done();
 }
 
+// Shifts the battle camera by the given amount until the mode changes or OffPosOffsetManual ends
+// it.
 static void SetPosOffset(f32 x, f32 y, f32 z, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -122,6 +135,7 @@ static void SetPosOffset(f32 x, f32 y, f32 z, s32 pri) {
     as::Context::current()->done();
 }
 
+// Shifts the point the battle camera stands at.
 static void SetCameraOffset(f32 x, f32 y, f32 z, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -130,6 +144,7 @@ static void SetCameraOffset(f32 x, f32 y, f32 z, s32 pri) {
     as::Context::current()->done();
 }
 
+// Shifts the point the battle camera looks at.
 static void SetTargetOffset(f32 x, f32 y, f32 z, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -138,6 +153,7 @@ static void SetTargetOffset(f32 x, f32 y, f32 z, s32 pri) {
     as::Context::current()->done();
 }
 
+// Ends the shift that SetPosOffset gave the battle camera.
 static void OffPosOffsetManual(s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -147,6 +163,7 @@ static void OffPosOffsetManual(s32 pri) {
     as::Context::current()->done();
 }
 
+// Keeps the battle camera within its limits.
 static void EnableLimit(s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -155,16 +172,20 @@ static void EnableLimit(s32 pri) {
     as::Context::current()->done();
 }
 
+// Tilts the picture of the battle camera to the side.
 static void SetViewR(f32 rot) {
     g_BattleWork->m_Camera->m_ViewR = rot;
     as::Context::current()->done();
 }
 
+// Chooses whether sounds are heard from the point given by SetDirectListenerPos instead of from the
+// camera.
 static void SetDirectListener(bool v) {
     g_BattleWork->m_Camera->m_DirectListener = v;
     as::Context::current()->done();
 }
 
+// Sets the point that sounds are heard from while SetDirectListener is on.
 static void SetDirectListenerPos(const math::Vec3& pos) {
     g_BattleWork->m_Camera->m_DirectListenerPos = pos;
     as::Context::current()->done();
@@ -329,6 +350,7 @@ static void SetHomingUnitAudience(s32 unit, s32 parts, s32 no, s32 pri) {
     as::Context::current()->done();
 }
 
+// Shakes the camera sideways for `frame` frames, with the strength going from `w0` to `w1`.
 // 0x7100760f60
 static void ShakeW(f32 w0, f32 w1, f32 frame, s32 type, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
@@ -342,7 +364,7 @@ static void ShakeW(f32 w0, f32 w1, f32 frame, s32 type, s32 pri) {
         camera->m_ShakeFrameW = count;
         // FAKE: empty asm barrier; the game converts the stored integer back (scvtf from a w
         // register), which the optimiser would otherwise turn into an FP-register round trip.
-        asm("" : "+r"(count));
+        FAKE_VALUE(count);
         camera->m_ShakeCountW = static_cast<f32>(count);
         if (!(flags & CAMERA_FLAG_KEEP_POUCH_SHAKE)) {
             pouch::g_PouchData->cameraShake[0] = 0;
@@ -351,6 +373,7 @@ static void ShakeW(f32 w0, f32 w1, f32 frame, s32 type, s32 pri) {
     as::Context::current()->done();
 }
 
+// Shakes the camera up and down for `frame` frames, with the strength going from `h0` to `h1`.
 // 0x7100761070
 static void ShakeH(f32 h0, f32 h1, f32 frame, s32 type, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
@@ -364,7 +387,7 @@ static void ShakeH(f32 h0, f32 h1, f32 frame, s32 type, s32 pri) {
         camera->m_ShakeFrameH = count;
         // FAKE: empty asm barrier; the game converts the stored integer back (scvtf from a w
         // register), which the optimiser would otherwise turn into an FP-register round trip.
-        asm("" : "+r"(count));
+        FAKE_VALUE(count);
         camera->m_ShakeCountH = static_cast<f32>(count);
         if (!(flags & CAMERA_FLAG_KEEP_POUCH_SHAKE)) {
             pouch::g_PouchData->cameraShake[0] = 0;
@@ -440,12 +463,14 @@ static void WaitMoveEnd() {
     context->wait();
 }
 
+// The direction the camera looks in; the same as GetCamDir.
 // 0x7100761f20
 static f32 GetcamDir() {
     as::Context::current()->done();
     return wld::GetCamDir();
 }
 
+// The direction the camera looks in.
 // 0x7100761fd0
 static f32 GetCamDir() {
     as::Context::current()->done();

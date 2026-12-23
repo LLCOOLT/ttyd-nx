@@ -10,9 +10,11 @@ namespace ui {
 
 UIACEffect::~UIACEffect() {}
 
+// Loads the effects.
 // 0x710083bbd4
 void UIACEffect::entry() {
     m_State = 0;
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
         Effect& effect = m_Effects[i];
@@ -27,6 +29,7 @@ void UIACEffect::entry() {
     UIBase::entry();
 }
 
+// Plays each effect in, keeps it for its time and plays it out.
 // 0x710083c324
 void UIACEffect::update() {
     UIBase::update();
@@ -62,6 +65,7 @@ void UIACEffect::update() {
     }
 }
 
+// Draws the effects.
 // 0x710083c4a4
 void UIACEffect::draw() { UIBase::draw(); }
 
@@ -74,6 +78,7 @@ void UIACEffect::playInput(s32 type) {
     case 1:
     case 2: {
         s32 shown = 0;
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
         for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
             if (m_Effects[i].m_Kind != AC_EFFECT_KIND_NONE) {
@@ -99,6 +104,7 @@ void UIACEffect::playInput(s32 type) {
     }
     case 3: {
         s32 shown = 0;
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
         for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
             if (m_Effects[i].m_Kind != AC_EFFECT_KIND_NONE) {
@@ -124,6 +130,7 @@ void UIACEffect::playInput(s32 type) {
     }
     case 4: {
         s32 shown = 0;
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
         for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
             if (m_Effects[i].m_Kind != AC_EFFECT_KIND_NONE) {
@@ -149,6 +156,7 @@ void UIACEffect::playInput(s32 type) {
     }
     case 5: {
         s32 shown = 0;
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
         for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
             if (m_Effects[i].m_Kind != AC_EFFECT_KIND_NONE) {
@@ -174,6 +182,7 @@ void UIACEffect::playInput(s32 type) {
     }
     case 6: {
         s32 shown = 0;
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
         for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
             if (m_Effects[i].m_Kind != AC_EFFECT_KIND_NONE) {
@@ -209,6 +218,7 @@ void UIACEffect::playInput(s32 type) {
     effect.m_State = AC_EFFECT_STATE_IN;
 }
 
+// Frees the effects.
 void UIACEffect::release() {
     UIBase::release();
     for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
@@ -216,10 +226,12 @@ void UIACEffect::release() {
     }
 }
 
+// Lets the effects be seen.
 void UIACEffect::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
+// Moves the effects out of sight.
 void UIACEffect::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
 }

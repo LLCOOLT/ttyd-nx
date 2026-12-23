@@ -44,6 +44,7 @@ const ResType* ResElf::getType() const { return GetResType<ResElf>(); }
 const ResType* ResScript::getType() const { return GetResType<ResScript>(); }
 const ResType* ResLight::getType() const { return GetResType<ResLight>(); }
 
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template ResModel* ResHandle::getAs<ResModel>() const;
 template ResTexture* ResHandle::getAs<ResTexture>() const;
 template ResLight* ResHandle::getAs<ResLight>() const;

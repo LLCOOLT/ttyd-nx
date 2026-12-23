@@ -1,8 +1,4 @@
 // The script namespace `dbg::text`: debug text on screen. The release build draws none.
-//
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// data/lto_symbols.txt gives them stand-ins: the registration records take their addresses with
-// adrp/add, as from this file.
 
 #include "as/context.h"
 #include "as/handle.h"
@@ -12,8 +8,6 @@
 #include "script/format.h"
 #include "script/game.h"
 #include "util/color.h"
-
-#define HIDDEN __attribute__((visibility("hidden")))
 
 namespace dbg {
 namespace text {
@@ -34,57 +28,70 @@ void Main() {}
 }  // namespace text
 }  // namespace dbg
 
+// Puts a debug text together, but shows nothing in this version.
 static void Show(f32 x, f32 y, s32 frame, const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9) {
     FormatArgs(s_FormatSpec, s_Format, s_FormatArgs, fmt, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9);
     as::Context::current()->done();
 }
 
+// Puts a debug text together, but shows nothing in this version.
 static void Show(math::Vec3& pos, s32 frame, const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9) {
     FormatArgs(s_FormatSpec, s_Format, s_FormatArgs, fmt, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9);
     as::Context::current()->done();
 }
 
+// Does nothing in this version.
 static void Begin() {
     as::Context::current()->done();
 }
 
+// Does nothing in this version.
 static void End() {
     as::Context::current()->done();
 }
 
+// Puts a debug text together, for AddText.
 static void FormatText(const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9) {
     FormatArgs(s_FormatSpec, s_Format, s_FormatArgs, fmt, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9);
 }
 
+// Puts a debug text together, but shows nothing in this version.
 static void AddText(const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9) {
     FormatText(fmt, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9);
     as::Context::current()->done();
 }
 
+// Does nothing in this version.
 static void SetPos(f32 x, f32 y) {
     as::Context::current()->done();
 }
 
+// Does nothing in this version.
 static void SetPos(const math::Vec3& pos) {
     as::Context::current()->done();
 }
 
+// Does nothing in this version.
 static void SetAlign(s32 flags) {
     as::Context::current()->done();
 }
 
+// Does nothing in this version.
 static void SetTextColor(util::Color4f col) {
     as::Context::current()->done();
 }
 
+// Does nothing in this version.
 static void SetTextScale(f32 x, f32 y) {
     as::Context::current()->done();
 }
 
+// Does nothing in this version.
 static void SetBGColor(util::Color4f col) {
     as::Context::current()->done();
 }
 
+// Does nothing in this version.
 static void SetFrame(u32 frame) {
     as::Context::current()->done();
 }

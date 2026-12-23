@@ -19,6 +19,7 @@ namespace ui {
 
 UIRepeatDly::~UIRepeatDly() {}
 
+// Loads the meter and the buttons to mash.
 void UIRepeatDly::entry() {
     if (isEntried()) {
         return;
@@ -51,12 +52,15 @@ void UIRepeatDly::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 void UIRepeatDly::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
+// Keeps the button lit for a moment after each press, with a sound, and hides the display when its
+// closing animation is over.
 void UIRepeatDly::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -247,12 +251,14 @@ void UIRepeatDly::drawAC() {
     }
 }
 
+// Draws the display as the action command stands.
 // 0x71007ec1e0
 void UIRepeatDly::draw() {
     drawAC();
     UIBase::draw();
 }
 
+// Does nothing: start() opens the display.
 void UIRepeatDly::show() {}
 
 // 0x71007ecc84
@@ -319,6 +325,7 @@ void UIRepeatDly::start() {
     m_State = REPEAT_DLY_STATE_SHOWN;
 }
 
+// Hides the display and stops its sound.
 void UIRepeatDly::hide() {
     m_Base->hide();
     m_Escape->hide();

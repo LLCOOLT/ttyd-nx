@@ -18,6 +18,7 @@ Tonemap::Tonemap(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
     nn::gfx::Device* device = &m_Manager->m_Device;
     // One shader per vignette variant, without and with the exponent curve.
+    // Kept (possibly original): the loop stays rolled, as in main.
     #pragma clang loop unroll(disable)
     for (s32 i = 0; i < VARIANT_COUNT; i++) {
         m_LinearShaders[i] = std::make_shared<Shader>("tonemap", "tonemap");
@@ -84,9 +85,8 @@ void Tonemap::calc() {
     m_ParamBuffer.unmap();
 }
 
-// Stays U: main copies the slot lookup into both paths of the shared pointer's null test (as if
-// getSlot were still a call when the branches were threaded), and selects the two shader arrays'
-// elements with the operands exchanged.
+// Turns the bright scene colours into those of the display and darkens the edges of the picture when the vignette is
+// on.
 // 0x71009145ac
 void Tonemap::draw(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
@@ -110,6 +110,8 @@ void Tonemap::draw(CommandBuffer& buffer) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
+// Reads or writes the "tonemap" and "vignette" parameters of a render parameter file. Values the file leaves out get
+// their defaults.
 void Tonemap::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         m_Curve.m_MaxBrightness = 1.0f;
@@ -208,8 +210,9 @@ s32 CCollisionScene::FaceLists::GetCellIndex(const u8* code) const {
     return index + static_cast<s32>(mask) / 3;
 }
 
+// The cell of the collision grid's tree that holds a box: the smallest one that contains both corners in `code`.
 // 0x7100914e04
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from CollisionStep::checkMeshes and FaceLists::GetEntries.
+// FAKE: noinline: main calls it out of line from CollisionStep::checkMeshes and FaceLists::GetEntries.
 __attribute__((noinline)) CCollisionScene::FaceLists::Cell CCollisionScene::FaceLists::GetCell(const u8* code) const {
     u32 low = MortonCode(code[0], code[2]);
     u32 high = MortonCode(code[1], code[3]);

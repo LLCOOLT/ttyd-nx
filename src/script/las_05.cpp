@@ -630,36 +630,43 @@ static void senkaron_entry_event() {
     as::Context::current()->done();
 }
 
+// Lets the crowd of Dry Bones run off.
 static void senkaronToEscape() {
     las_05::g_Senkaron->m_ToEscape = true;
     as::Context::current()->done();
 }
 
+// Lets the Dry Bones stand still while a message is shown.
 static void senkaronFlagOnMesPushing() {
     las_05::g_Senkaron->m_MesPushing = true;
     as::Context::current()->done();
 }
 
+// Lets the Dry Bones move again after a message.
 static void senkaronFlagOffMesPushing() {
     las_05::g_Senkaron->m_MesPushing = false;
     as::Context::current()->done();
 }
 
+// Lets the crowd of Dry Bones attack.
 static void senkaronAttackStart() {
     las_05::g_Senkaron->m_AttackStart = true;
     as::Context::current()->done();
 }
 
+// Whether the Dry Bones have pushed Mario.
 static void senkaronGetMarioPushedFlag(bool& bFlag) {
     bFlag = (las_05::g_Senkaron->m_PushFlags & ~4u) != 0;
     as::Context::current()->done();
 }
 
+// How many Dry Bones are near the place where Mario last hit one with his hammer.
 static s32 senkaronGetIntoBasePoint() {
     as::Context::current()->done();
     return las_05::g_IntoBasePoint;
 }
 
+// How many Dry Bones Mario has hit with his hammer, and where he last hit one.
 static s32 senkaronGetHammerHitCnt(math::Vec3& pos) {
     pos = math::Vec3(las_05::g_HammerHitX, las_05::g_HammerHitY, las_05::g_HammerHitZ);
     as::Context::current()->done();

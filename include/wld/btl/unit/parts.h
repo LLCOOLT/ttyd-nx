@@ -155,6 +155,7 @@ struct UnitMove {
     s32 m_Mode;
     u8 pad_84[0x90 - 0x84];
 };
+static_assert(sizeof(UnitMove) == 0x90, "UnitMove layout");
 
 class UNITPARTS : public HandlePtr {
 public:

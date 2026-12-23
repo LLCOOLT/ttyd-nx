@@ -18,6 +18,7 @@ LdrCorrectionComponent::LdrCorrectionComponent() {
 
 LdrCorrectionComponent::~LdrCorrectionComponent() {}
 
+// Has nothing to update.
 void LdrCorrectionComponent::calc() {}
 
 // 0x7100958800

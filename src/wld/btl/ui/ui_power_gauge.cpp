@@ -19,6 +19,7 @@ namespace ui {
 
 UIPowerGauge::~UIPowerGauge() {}
 
+// Loads the gauge, the buttons and the check mark.
 void UIPowerGauge::entry() {
     if (isEntried()) {
         return;
@@ -45,6 +46,7 @@ void UIPowerGauge::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 void UIPowerGauge::release() {
     if (isEntried()) {
         UIBase::release();
@@ -72,6 +74,8 @@ void UIPowerGauge::updatePress() {
     }
 }
 
+// Counts the frames before the button is shown pressed, and hides the display when its closing
+// animation is over.
 void UIPowerGauge::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -202,13 +206,16 @@ void UIPowerGauge::drawAC() {
     }
 }
 
+// Draws the display as the action command stands.
 void UIPowerGauge::draw() {
     drawAC();
     UIBase::draw();
 }
 
+// Does nothing: start() opens the display.
 void UIPowerGauge::show() {}
 
+// Hides the display and stops its sound.
 void UIPowerGauge::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();

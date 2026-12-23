@@ -168,10 +168,13 @@ FxSurround::BiQuad4::~BiQuad4() {
     }
 }
 
+// Switches the surround mix on or off.
 void FxSurround::SetActive(bool active) { m_IsActive = active; }
 
+// A delay kept within 1 and the longest one, in samples.
 static inline int ClampDelay(uint32_t delay) { return std::max<int>(std::min<uint32_t>(delay, FxSurround::DELAY_MAX), 1); }
 
+// A gain kept within 0 and the largest one.
 static inline int ClampGain(int gain) { return std::max(std::min(gain, static_cast<int>(FxSurround::GAIN_MAX)), 0); }
 
 void FxSurround::SetFrontDelay(uint32_t delay) {

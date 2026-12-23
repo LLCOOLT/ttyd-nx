@@ -93,11 +93,9 @@ void PrepareField();
 void ResetField();
 void Reset();
 // The listener: its position (0x7100026b50; its direction is SetListenerAngle above); switches to
-// the other of the two listeners (0x7100026d10); the listener of the sound signals
-// (0x7100027650); the surround of the vibration (0x7100027690).
+// the other of the two listeners (0x7100026d10); the surround of the vibration (0x7100027690).
 void SetListenerPos(f32 x, f32 y, f32 z);
 void SwitchListener();
-void SetSubListener(f32 x, f32 y, f32 z, f32 dir);
 void SetVibrationSurround(const data::SurroundData* data);
 // The define data as numbers, 0 if there is none (0x7100027600, 0x7100027630).
 f32 GetDefineFloat(const char* name);

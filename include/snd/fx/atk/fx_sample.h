@@ -4,6 +4,8 @@
 // library puts it in the audio toolkit's namespace). It filters the samples through a set of
 // biquad filters (BiQuad4) under a mutex. Only the constructor and destructor are mapped.
 
+#include <stddef.h>
+
 #include "snd/coef/bi_quad_coef.h"
 #include "snd/fnd/mutex.h"
 #include "snd/fnd/unique_ptr.h"
@@ -46,6 +48,11 @@ public:
         };
     };
 };
+static_assert(sizeof(FxSample) == 0x98, "FxSample layout");
+static_assert(offsetof(FxSample, m_BiQuad) == 0x68, "FxSample layout");
+static_assert(offsetof(FxSample, m_Mutex) == 0x70, "FxSample layout");
+static_assert(sizeof(FxSample::BiQuad4) == 0x50, "FxSample::BiQuad4 layout");
+static_assert(offsetof(FxSample::BiQuad4, m_Coef) == 0x48, "FxSample::BiQuad4 layout");
 
 }  // namespace atk
 }  // namespace nn

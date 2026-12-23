@@ -50,6 +50,7 @@ static const f32 AUDIENCE_RATE_5 = 0.049999997f;
 static const f32 AUDIENCE_RATE_10 = 0.099999994f;
 static const f32 AUDIENCE_RATE_20 = 0.19999999f;
 
+// The audience member that is attacking and where it stands.
 static void GetAttackAudienceInfo(s32& no, f32& x, f32& y, f32& z) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     s32 attackNo = audience->m_AttackAudienceNo;
@@ -76,53 +77,62 @@ static void RecoveryAP() {
 
 
 
+// Makes member `no` drop an object of kind `type`.
 static void FallObjectAudience(s32 no, s32 type) {
     g_BattleWork->m_Audience->fallObject(no, type);
     as::Context::current()->done();
 }
 
+// Raises the audience's target number by 5% after something fell on the stage.
 static void FallObjectStage() {
     AudienceWork* audience = g_BattleWork->m_Audience;
     audience->addTargetNum(audience->m_BaseNum * AUDIENCE_RATE_5, 0.0f);
     as::Context::current()->done();
 }
 
+// Plays the sound of the audience coming in.
 static void SoundEnter() {
     g_BattleWork->m_Audience->soundEnter();
     as::Context::current()->done();
 }
 
 
+// Plays the audience's cheer. The two times are not used.
 static void SoundCheer(s32 play_frame, s32 fade_frame) {
     g_BattleWork->m_Audience->soundCheer();
     as::Context::current()->done();
 }
 
 
+// Plays the audience's cheer.
 static void SoundCheer() {
     g_BattleWork->m_Audience->soundCheer();
     as::Context::current()->done();
 }
 
 
+// Plays the audience's booing.
 static void SoundBooing() {
     g_BattleWork->m_Audience->soundBooing();
     as::Context::current()->done();
 }
 
 
+// Plays the sound of the audience running away.
 static void SoundEscape() {
     g_BattleWork->m_Audience->soundEscape();
     as::Context::current()->done();
 }
 
 
+// Plays the audience's gasp of surprise.
 static void SoundSurprise() {
     g_BattleWork->m_Audience->soundSurprise();
     as::Context::current()->done();
 }
 
 
+// Plays the bingo voices of `num` members.
 static void SoundBingoOut(s32 num) {
     g_BattleWork->m_Audience->soundBingoOut(num, 0);
     as::Context::current()->done();
@@ -142,47 +152,55 @@ static void SoundZZZ(s32 no) {
 
 
 
+// Plays the fever sound.
 static void SoundFever() {
     g_BattleWork->m_Audience->soundFever(0);
     as::Context::current()->done();
 }
 
+// Plays the audience's cheer; the same as SoundCheer.
 static void SoundCheers() {
     g_BattleWork->m_Audience->soundCheer();
     as::Context::current()->done();
 }
 
 
+// Plays the audience's great cheer.
 static void SoundGreatCheers() {
     g_BattleWork->m_Audience->soundGreatCheers();
     as::Context::current()->done();
 }
 
 
+// Plays the other version of the great cheer.
 static void SoundGreatCheersEx() {
     g_BattleWork->m_Audience->soundGreatCheersEx();
     as::Context::current()->done();
 }
 
 
+// Plays the audience's special sound. The two times are not used.
 static void SoundSpecial(s32 play_frame, s32 fade_frame) {
     g_BattleWork->m_Audience->soundSpecial();
     as::Context::current()->done();
 }
 
 
+// Plays the audience's special sound.
 static void SoundSpecial() {
     g_BattleWork->m_Audience->soundSpecial();
     as::Context::current()->done();
 }
 
 
+// Plays the audience's sound for a crisis.
 static void SoundCrisis() {
     g_BattleWork->m_Audience->soundCrisis();
     as::Context::current()->done();
 }
 
 
+// Fades out the audience's murmur over `fade`.
 static void SoundNoizeStopFade(f32 fade) {
     g_BattleWork->m_Audience->soundNoizeStop(fade);
     as::Context::current()->done();
@@ -194,6 +212,7 @@ static void CaseEscape() {
 }
 
 
+// Lowers the audience's target number by 10% for an escape and plays the sound of members leaving.
 static void CaseEscapeGood() {
     AudienceWork* audience = g_BattleWork->m_Audience;
     audience->addTargetNum(audience->m_BaseNum * -AUDIENCE_RATE_10, 0.0f);
@@ -202,6 +221,7 @@ static void CaseEscapeGood() {
 }
 
 
+// Lowers the audience's target number by 20% for a bad escape.
 static void CaseEscapeBad() {
     AudienceWork* audience = g_BattleWork->m_Audience;
     audience->addTargetNum(audience->m_BaseNum * -AUDIENCE_RATE_20, 0.0f);
@@ -209,6 +229,7 @@ static void CaseEscapeBad() {
 }
 
 
+// Raises the audience's target number by 5% of the base number when a part of the stage set falls.
 static void CaseHaikeiSet() {
     AudienceWork* audience = g_BattleWork->m_Audience;
     audience->addTargetNum(audience->m_BaseNum * AUDIENCE_RATE_5, 0.0f);
@@ -216,23 +237,27 @@ static void CaseHaikeiSet() {
 }
 
 
+// The unit that a present from the audience is thrown to.
 static s32 _get_present_target_id() {
     as::Context::current()->done();
     return g_BattleWork->m_Audience->m_PresentTargetId;
 }
 
 
+// Takes member `no` out of the audience.
 static void Delete(s32 no) {
     g_BattleWork->m_Audience->removeMember(no);
     as::Context::current()->done();
 }
 
 
+// Takes member `no` out of the audience; the same as Delete.
 static void Remove(s32 no) {
     g_BattleWork->m_Audience->removeMember(no);
     as::Context::current()->done();
 }
 
+// Whether any of the flags `flag` (BATTLE_AUDIENCE_FLAG_*) is set for member `no`.
 static bool CheckFlag(s32 no, s32 flag) {
     u32 flags = g_BattleWork->m_Audience->m_Members[no].m_Flags;
     as::Context::current()->done();
@@ -240,6 +265,8 @@ static bool CheckFlag(s32 no, s32 flag) {
 }
 
 
+// Sets flags of member `no`. The flag for event control also applies to the script the member is
+// running.
 static void OnFlag(s32 no, s32 flag) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     audience->m_Members[no].m_Flags |= flag;
@@ -253,6 +280,8 @@ static void OnFlag(s32 no, s32 flag) {
 }
 
 
+// Clears flags of member `no`. The flag for event control is also cleared for the script the member
+// is running.
 static void OffFlag(s32 no, s32 flag) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     audience->m_Members[no].m_Flags &= ~flag;
@@ -265,6 +294,7 @@ static void OffFlag(s32 no, s32 flag) {
     as::Context::current()->done();
 }
 
+// Replaces the flags of member `no`; 0 takes the member out of the audience.
 static void SetFlag(s32 no, s32 flag) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     if (flag != 0) {
@@ -275,6 +305,7 @@ static void SetFlag(s32 no, s32 flag) {
     as::Context::current()->done();
 }
 
+// Sets flags of every member that is there.
 static void OnFlagAll(s32 flag) {
     AudienceMember* member = g_BattleWork->m_Audience->m_Members;
     for (s32 i = 0; i < AUDIENCE_MAX; i++, member++) {
@@ -285,6 +316,7 @@ static void OnFlagAll(s32 flag) {
     as::Context::current()->done();
 }
 
+// Clears flags of every member that is there.
 static void OffFlagAll(s32 flag) {
     AudienceMember* member = g_BattleWork->m_Audience->m_Members;
     for (s32 i = 0; i < AUDIENCE_MAX; i++, member++) {
@@ -295,55 +327,65 @@ static void OffFlagAll(s32 flag) {
     as::Context::current()->done();
 }
 
+// Whether any of the flags `flag` of the whole audience is set.
 static bool CheckBaseFlag(s32 flag) {
     u32 flags = g_BattleWork->m_Audience->m_BaseFlags;
     as::Context::current()->done();
     return (flags & flag) != 0;
 }
 
+// Sets flags of the whole audience.
 static void OnBaseFlag(s32 flag) {
     g_BattleWork->m_Audience->m_BaseFlags |= flag;
     as::Context::current()->done();
 }
 
+// Clears flags of the whole audience.
 static void OffBaseFlag(s32 flag) {
     g_BattleWork->m_Audience->m_BaseFlags &= ~flag;
     as::Context::current()->done();
 }
 
+// Sets the star power the audience gives for the last act.
 static void SetUpDownPP(s32 num) {
     g_BattleWork->m_Audience->m_UpDownPP = num;
     as::Context::current()->done();
 }
 
+// One of member `no`'s own numbers for its script.
 static f32 GetParam(s32 no, s32 index) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_Params[index];
 }
 
+// Sets one of member `no`'s own numbers for its script.
 static void SetParam(s32 no, s32 index, f32 val) {
     g_BattleWork->m_Audience->m_Members[no].m_Params[index] = val;
     as::Context::current()->done();
 }
 
+// Moves member `no` to a point.
 static void SetPosition(s32 no, f32 x, f32 y, f32 z) {
     g_BattleWork->m_Audience->m_Members[no].m_Position = math::Vec3(x, y, z);
     as::Context::current()->done();
 }
 
+// Sets the x position of member `no`.
 static void SetPosX(s32 no, f32 x) {
     math::Vec3& v = g_BattleWork->m_Audience->m_Members[no].m_Position;
     v = math::Vec3(x, v.get_y(), v.get_z());
     as::Context::current()->done();
 }
 
+// Sets the y position of member `no`.
 static void SetPosY(s32 no, f32 y) {
     math::Vec3& v = g_BattleWork->m_Audience->m_Members[no].m_Position;
     v = math::Vec3(v.get_x(), y, v.get_z());
     as::Context::current()->done();
 }
 
+// Sets the z position of member `no`.
 // 0x710076b780
 static void SetPosZ(s32 no, f32 z) {
     math::Vec3& v = g_BattleWork->m_Audience->m_Members[no].m_Position;
@@ -357,6 +399,7 @@ static void SetPosZ(s32 no, f32 z) {
     as::Context::current()->done();
 }
 
+// Where member `no` is.
 static void GetPosition(s32 no, f32& x, f32& y, f32& z) {
     AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
     x = member.m_Position.get_x();
@@ -365,35 +408,41 @@ static void GetPosition(s32 no, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
+// Where member `no` is.
 static math::Vec3 GetPosition(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_Position;
 }
 
+// The x position of member `no`.
 static f32 GetPosX(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_Position.get_x();
 }
 
+// The y position of member `no`.
 static f32 GetPosY(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_Position.get_y();
 }
 
+// The z position of member `no`.
 static f32 GetPosZ(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_Position.get_z();
 }
 
+// Sets the seat position of member `no`.
 static void SetHomePosition(s32 no, f32 x, f32 y, f32 z) {
     g_BattleWork->m_Audience->m_Members[no].m_HomePosition = math::Vec3(x, y, z);
     as::Context::current()->done();
 }
 
+// The seat position of member `no`.
 static void GetHomePosition(s32 no, f32& x, f32& y, f32& z) {
     AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
     x = member.m_HomePosition.get_x();
@@ -402,16 +451,19 @@ static void GetHomePosition(s32 no, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
+// Sets how far member `no` is drawn from its position.
 static void SetOffsetPosition(s32 no, f32 x, f32 y, f32 z) {
     g_BattleWork->m_Audience->m_Members[no].m_OffsetPosition = math::Vec3(x, y, z);
     as::Context::current()->done();
 }
 
+// Sets how far member `no` is drawn from its position.
 static void SetOffsetPosition(s32 no, const math::Vec3& pos) {
     g_BattleWork->m_Audience->m_Members[no].m_OffsetPosition = pos;
     as::Context::current()->done();
 }
 
+// How far member `no` is drawn from its position.
 static void GetOffsetPosition(s32 no, f32& x, f32& y, f32& z) {
     AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
     x = member.m_OffsetPosition.get_x();
@@ -420,22 +472,26 @@ static void GetOffsetPosition(s32 no, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
+// How far member `no` is drawn from its position.
 static math::Vec3 GetOffsetPosition(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_OffsetPosition;
 }
 
+// Sets the second offset of member `no`, kept beside the first.
 static void Set_OffsetPosition(s32 no, f32 x, f32 y, f32 z) {
     g_BattleWork->m_Audience->m_Members[no].m_SubOffsetPosition = math::Vec3(x, y, z);
     as::Context::current()->done();
 }
 
+// Sets the second offset of member `no`, kept beside the first.
 static void Set_OffsetPosition(s32 no, const math::Vec3& pos) {
     g_BattleWork->m_Audience->m_Members[no].m_SubOffsetPosition = pos;
     as::Context::current()->done();
 }
 
+// The second offset of member `no`.
 static void Get_OffsetPosition(s32 no, f32& x, f32& y, f32& z) {
     AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
     x = member.m_SubOffsetPosition.get_x();
@@ -444,34 +500,40 @@ static void Get_OffsetPosition(s32 no, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
+// The second offset of member `no`.
 static math::Vec3 Get_OffsetPosition(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_SubOffsetPosition;
 }
 
+// Sets the rotation of member `no`.
 static void SetRotate(s32 no, f32 x, f32 y, f32 z) {
     g_BattleWork->m_Audience->m_Members[no].m_Rotate = math::Vec3(x, y, z);
     as::Context::current()->done();
 }
 
+// Sets the rotation of member `no` about the y axis.
 static void SetRotY(s32 no, f32 y) {
     math::Vec3& v = g_BattleWork->m_Audience->m_Members[no].m_Rotate;
     v = math::Vec3(v.get_x(), y, v.get_z());
     as::Context::current()->done();
 }
 
+// Sets the rotation of member `no`.
 static void SetRotate(s32 no, const math::Vec3& rot) {
     g_BattleWork->m_Audience->m_Members[no].m_Rotate = rot;
     as::Context::current()->done();
 }
 
+// Turns member `no` further by the given angles.
 static void AddRotate(s32 no, f32 x, f32 y, f32 z) {
     AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
     member.m_Rotate = math::Vec3(member.m_Rotate.get_x() + x, member.m_Rotate.get_y() + y, member.m_Rotate.get_z() + z);
     as::Context::current()->done();
 }
 
+// The rotation of member `no`.
 static void GetRotate(s32 no, f32& x, f32& y, f32& z) {
     AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
     x = member.m_Rotate.get_x();
@@ -480,23 +542,28 @@ static void GetRotate(s32 no, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
+// The rotation of member `no`.
 static math::Vec3 GetRotate(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_Rotate;
 }
 
+// Sets the point that member `no` turns about, as an offset.
 static void SetRotateOffset(s32 no, f32 x, f32 y, f32 z) {
     g_BattleWork->m_Audience->m_Members[no].m_RotateOffset = math::Vec3(x, y, z);
     as::Context::current()->done();
 }
 
+// Meant to move the point that member `no` turns about, but adds to the member's rotation angles
+// instead of the old offset.
 static void AddRotateOffset(s32 no, f32 x, f32 y, f32 z) {
     AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
     member.m_RotateOffset = math::Vec3(member.m_Rotate.get_x() + x, member.m_Rotate.get_y() + y, member.m_Rotate.get_z() + z);
     as::Context::current()->done();
 }
 
+// The point that member `no` turns about, as an offset.
 static void GetRotateOffset(s32 no, f32& x, f32& y, f32& z) {
     AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
     x = member.m_RotateOffset.get_x();
@@ -505,38 +572,45 @@ static void GetRotateOffset(s32 no, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
+// Sets the direction member `no` faces.
 static void SetDir(s32 no, f32 dir) {
     g_BattleWork->m_Audience->m_Members[no].m_Dir = dir;
     as::Context::current()->done();
 }
 
+// The direction member `no` faces.
 static f32 GetDir(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_Dir;
 }
 
+// Sets how fast member `no` falls.
 static void SetGravity(s32 no, f32 gravity) {
     g_BattleWork->m_Audience->m_Members[no].m_Gravity = gravity;
     as::Context::current()->done();
 }
 
+// The gravity of member `no`.
 static f32 GetGravity(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_Gravity;
 }
 
+// Sets how far member `no` is slanted.
 static void SetSkew(s32 no, f32 x, f32 y, f32 z) {
     g_BattleWork->m_Audience->m_Members[no].m_Skew = math::Vec3(x, y, z);
     as::Context::current()->done();
 }
 
+// Sets how far member `no` is slanted.
 static void SetSkew(s32 no, const math::Vec3& skew) {
     g_BattleWork->m_Audience->m_Members[no].m_Skew = skew;
     as::Context::current()->done();
 }
 
+// How far member `no` is slanted.
 static void GetSkew(s32 no, f32& x, f32& y, f32& z) {
     AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
     x = member.m_Skew.get_x();
@@ -545,22 +619,26 @@ static void GetSkew(s32 no, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
+// How far member `no` is slanted.
 static math::Vec3 GetSkew(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_Skew;
 }
 
+// Sets how far member `no` is stretched.
 static void SetStretch(s32 no, f32 x, f32 y, f32 z) {
     g_BattleWork->m_Audience->m_Members[no].m_Stretch = math::Vec3(x, y, z);
     as::Context::current()->done();
 }
 
+// Sets how far member `no` is stretched.
 static void SetStretch(s32 no, const math::Vec3& vec) {
     g_BattleWork->m_Audience->m_Members[no].m_Stretch = vec;
     as::Context::current()->done();
 }
 
+// How far member `no` is stretched.
 static void GetStretch(s32 no, f32& x, f32& y, f32& z) {
     AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
     x = member.m_Stretch.get_x();
@@ -569,27 +647,32 @@ static void GetStretch(s32 no, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
+// How far member `no` is stretched.
 static math::Vec3 GetStretch(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_Stretch;
 }
 
+// Sets the movement of member `no` per step.
 static void SetMove(s32 no, f32 x, f32 y, f32 z) {
     g_BattleWork->m_Audience->m_Members[no].m_Move = math::Vec3(x, y, z);
     as::Context::current()->done();
 }
 
+// Sets the upward movement of member `no` per step.
 static void SetMoveY(s32 no, f32 y) {
     g_BattleWork->m_Audience->m_Members[no].m_Move.set_y(y);
     as::Context::current()->done();
 }
 
+// Sets the movement of member `no` per step.
 static void SetMove(s32 no, const math::Vec3& move) {
     g_BattleWork->m_Audience->m_Members[no].m_Move = move;
     as::Context::current()->done();
 }
 
+// The movement of member `no` per step.
 static void GetMove(s32 no, f32& x, f32& y, f32& z) {
     AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
     x = member.m_Move.get_x();
@@ -598,39 +681,46 @@ static void GetMove(s32 no, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
+// The movement of member `no` per step.
 static math::Vec3 GetMove(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_Move;
 }
 
+// The sideways movement of member `no` per step.
 static f32 GetMoveX(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_Move.get_x();
 }
 
+// The upward movement of member `no` per step.
 static f32 GetMoveY(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_Move.get_y();
 }
 
+// Sets the second movement of member `no`, kept beside the first.
 static void Set_Move(s32 no, f32 x, f32 y, f32 z) {
     g_BattleWork->m_Audience->m_Members[no].m_SubMove = math::Vec3(x, y, z);
     as::Context::current()->done();
 }
 
+// Sets the upward part of the second movement of member `no`.
 static void Set_MoveY(s32 no, f32 y) {
     g_BattleWork->m_Audience->m_Members[no].m_SubMove.set_y(y);
     as::Context::current()->done();
 }
 
+// Sets the second movement of member `no`, kept beside the first.
 static void Set_Move(s32 no, const math::Vec3& move) {
     g_BattleWork->m_Audience->m_Members[no].m_SubMove = move;
     as::Context::current()->done();
 }
 
+// The second movement of member `no`.
 static void Get_Move(s32 no, f32& x, f32& y, f32& z) {
     AudienceMember& member = g_BattleWork->m_Audience->m_Members[no];
     x = member.m_SubMove.get_x();
@@ -639,34 +729,40 @@ static void Get_Move(s32 no, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
+// The second movement of member `no`.
 static math::Vec3 Get_Move(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_SubMove;
 }
 
+// Sets the frame count of member `no`'s texture animation.
 static void SetPolyAnimCount(s32 no, f32 count) {
     g_BattleWork->m_Audience->m_Members[no].m_PolyAnimCount = count;
     as::Context::current()->done();
 }
 
+// The frame count of member `no`'s texture animation.
 static f32 GetPolyAnimCount(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_PolyAnimCount;
 }
 
+// Lets the animations of member `no` play their sounds.
 static void EnableSoundSignal(s32 no) {
     g_BattleWork->m_Audience->m_Members[no].m_SoundSignal = true;
     as::Context::current()->done();
 }
 
+// Keeps the animations of member `no` from playing their sounds.
 static void DisableSoundSignal(s32 no) {
     g_BattleWork->m_Audience->m_Members[no].m_SoundSignal = false;
     as::Context::current()->done();
 }
 
 
+// Makes the audience celebrate, with a cheer.
 static void Joy() {
     AudienceWork* audience = g_BattleWork->m_Audience;
     audience->joy(100, 0, 0, 0);
@@ -675,6 +771,7 @@ static void Joy() {
 }
 
 
+// Makes the audience celebrate as it does in the star power tutorial, with a cheer.
 static void JoySacLecture() {
     AudienceWork* audience = g_BattleWork->m_Audience;
     audience->joy(70, 30, 0, 2);
@@ -682,23 +779,27 @@ static void JoySacLecture() {
     as::Context::current()->done();
 }
 
+// Adds `num` members to the audience.
 static void AddNum(s32 num) {
     g_BattleWork->m_Audience->addNum(num);
     as::Context::current()->done();
 }
 
 
+// Takes `num` members out of the audience.
 static void SubNum(s32 num) {
     g_BattleWork->m_Audience->addNum(-num);
     as::Context::current()->done();
 }
 
+// Raises the number of members the audience grows towards, by `num`, `ex_num` of them extra.
 static void AddTargetNum(f32 num, f32 ex_num) {
     g_BattleWork->m_Audience->addTargetNum(num, ex_num);
     as::Context::current()->done();
 }
 
 
+// Makes the audience cheer at the end of a battle.
 static void JoyEnding() {
     g_BattleWork->m_Audience->joyEnding(3);
     as::Context::current()->done();
@@ -706,6 +807,7 @@ static void JoyEnding() {
 
 
 
+// Lets member `no` pick a target on the player's side.
 static void DetectTargetPlayer(s32 no) {
     unit::BTLUNIT* target = g_BattleWork->m_Audience->findTargetPlayer(0);
     g_BattleWork->m_Audience->m_Members[no].m_Target = target;
@@ -713,6 +815,7 @@ static void DetectTargetPlayer(s32 no) {
 }
 
 
+// Lets member `no` pick a target on the enemy side.
 static void DetectTargetEnemy(s32 no) {
     unit::BTLUNIT* target = g_BattleWork->m_Audience->findTargetEnemy();
     g_BattleWork->m_Audience->m_Members[no].m_Target = target;
@@ -720,127 +823,151 @@ static void DetectTargetEnemy(s32 no) {
 }
 
 
+// The member that the Piranha Plant at seat `no` would eat.
 static s32 DetectPakkunEatTarget(s32 no) {
     as::Context::current()->done();
     return g_BattleWork->m_Audience->detectPakkunEatTarget(no);
 }
 
+// Changes what member `no` is doing.
 static void ChangeStatus(s32 no, s32 status) {
     g_BattleWork->m_Audience->changeStatus(no, status);
     as::Context::current()->done();
 }
 
+// What member `no` is doing.
 static s32 GetStatus(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_Status;
 }
 
+// What kind of character member `no` is.
 static s32 GetKind(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_Kind;
 }
 
+// The timer of what member `no` is doing.
 static f32 GetCount(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_Count;
 }
 
+// Sets the timer of what member `no` is doing.
 static void SetCount(s32 no, f32 count) {
     g_BattleWork->m_Audience->m_Members[no].m_Count = count;
     as::Context::current()->done();
 }
 
+// The other member that member `no` is dealing with.
 static s32 GetTargetAud(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_TargetAud;
 }
 
+// Sets the other member that member `no` is dealing with.
 static void SetTargetAud(s32 no, s32 target) {
     g_BattleWork->m_Audience->m_Members[no].m_TargetAud = target;
     as::Context::current()->done();
 }
 
+// Sets for how many turns member `no` sleeps.
 static void SetSleepTurn(s32 no, s32 turn) {
     g_BattleWork->m_Audience->m_Members[no].m_SleepTurn = turn;
     as::Context::current()->done();
 }
 
+// Sets for how many turns member `no` stays in its shell.
 static void SetShellTurn(s32 no, s32 turn) {
     g_BattleWork->m_Audience->m_Members[no].m_ShellTurn = turn;
     as::Context::current()->done();
 }
 
+// The seat a Piranha Plant member is after.
 static s32 GetPakkunDstNo(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_PakkunDstNo;
 }
 
+// Sets the seat a Piranha Plant member is after.
 static void SetPakkunDstNo(s32 no, s32 target) {
     g_BattleWork->m_Audience->m_Members[no].m_PakkunDstNo = target;
     as::Context::current()->done();
 }
 
+// The number of members the audience grows or shrinks towards.
 static f32 GetAudienceTargetNum() {
     as::Context::current()->done();
     return g_BattleWork->m_Audience->m_TargetNum;
 }
 
+// Raises the number of members the audience grows or shrinks towards.
 static void AddAudienceTargetNum(f32 num) {
     g_BattleWork->m_Audience->m_TargetNum += num;
     as::Context::current()->done();
 }
 
+// The extra part of the audience's target number.
 static f32 GetAudienceTargetExtraNum() {
     as::Context::current()->done();
     return g_BattleWork->m_Audience->m_TargetExtraNum;
 }
 
+// The base number of the audience, which its gains and losses are worked out from.
 static f32 GetAudienceBaseNum() {
     as::Context::current()->done();
     return g_BattleWork->m_Audience->m_BaseNum;
 }
 
+// How many members the audience has now.
 static s32 GetAudienceNum() {
     as::Context::current()->done();
     return g_BattleWork->m_Audience->m_Num;
 }
 
+// How many members the audience can have now.
 static s32 GetAudienceMax() {
     as::Context::current()->done();
     return g_BattleWork->m_Audience->m_Max;
 }
 
 
+// How many seats the audience has in all.
 static s32 GetBattleAudienceBaseNum() {
     as::Context::current()->done();
     return AUDIENCE_MAX;
 }
 
+// Sets the frame value that member `no`'s script keeps for itself.
 static void SetWorkFrame(s32 no, f32 frame) {
     g_BattleWork->m_Audience->m_Members[no].m_WorkFrame = frame;
     as::Context::current()->done();
 }
 
+// The frame value that member `no`'s script keeps for itself.
 static f32 GetWorkFrame(s32 no) {
     as::Context::current()->done();
     return g_BattleWork->m_Audience->m_Members[no].m_WorkFrame;
 }
 
+// Sets the counter that member `no`'s script keeps for itself.
 static void SetWorkCount(s32 no, f32 count) {
     g_BattleWork->m_Audience->m_Members[no].m_WorkCount = count;
     as::Context::current()->done();
 }
 
+// The counter that member `no`'s script keeps for itself.
 static f32 GetWorkCount(s32 no) {
     as::Context::current()->done();
     return g_BattleWork->m_Audience->m_Members[no].m_WorkCount;
 }
 
+// Whether the audience celebrates a level-up.
 static bool IsLevelUpFever() {
     as::Context::current()->done();
     return g_BattleWork->m_Audience->m_LevelUpFever;
@@ -864,40 +991,47 @@ static bool GetSysCtrl(s32 no) {
                      BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) == BATTLE_AUDIENCE_FLAG_ENABLE;
 }
 
+// Which of the audience's items member `no` holds.
 static s32 GetItemOnIndex(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_ItemOnIndex;
 }
 
+// Sets which of the audience's items member `no` holds.
 static void SetItemOnIndex(s32 no, s32 index) {
     g_BattleWork->m_Audience->m_Members[no].m_ItemOnIndex = index;
     as::Context::current()->done();
 }
 
+// The step that member `no` has reached in what it is doing.
 static s32 GetSeq(s32 no) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Members[no].m_Seq;
 }
 
+// Hides member `no` whenever it is outside the picture.
 static void EnableOutOfScreenCtrl(s32 no) {
     g_BattleWork->m_Audience->m_Members[no].m_OutOfScreenCtrl = true;
     as::Context::current()->done();
 }
 
+// No longer hides member `no` when it is outside the picture.
 static void DisableOutOfScreenCtrl(s32 no) {
     g_BattleWork->m_Audience->m_Members[no].m_OutOfScreenCtrl = false;
     as::Context::current()->done();
 }
 
 
+// Clears the flags of audience item `index`, which frees it.
 static void ResetItemFlag(s32 index) {
     g_BattleWork->m_Audience->m_Items[index].m_Flags = 0;
     as::Context::current()->done();
 }
 
 
+// Whether any of the flags `flag` of audience item `index` is set.
 static bool CheckItemFlag(s32 index, s32 flag) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
@@ -905,18 +1039,21 @@ static bool CheckItemFlag(s32 index, s32 flag) {
 }
 
 
+// Sets flags of audience item `index`.
 static void OnItemFlag(s32 index, s32 flag) {
     g_BattleWork->m_Audience->m_Items[index].m_Flags |= flag;
     as::Context::current()->done();
 }
 
 
+// Clears flags of audience item `index`.
 static void OffItemFlag(s32 index, s32 flag) {
     g_BattleWork->m_Audience->m_Items[index].m_Flags &= ~flag;
     as::Context::current()->done();
 }
 
 
+// The timer of audience item `index`.
 static f32 GetItemCount(s32 index) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
@@ -924,12 +1061,14 @@ static f32 GetItemCount(s32 index) {
 }
 
 
+// Sets the timer of audience item `index`.
 static void SetItemCount(s32 index, f32 count) {
     g_BattleWork->m_Audience->m_Items[index].m_Count = count;
     as::Context::current()->done();
 }
 
 
+// The item id of audience item `index`.
 static as::string GetItemNo(s32 index) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
@@ -937,22 +1076,26 @@ static as::string GetItemNo(s32 index) {
 }
 
 
+// The step that audience item `index` has reached.
 static s32 GetItemSeq(s32 index) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     as::Context::current()->done();
     return audience->m_Items[index].m_Seq;
 }
 
+// Sets the moving speed of member `no`.
 static void SetMoveSpeed(s32 no, f32 spd) {
     g_BattleWork->m_Audience->m_Members[no].m_MoveSpeed = spd;
     as::Context::current()->done();
 }
 
+// Sets the jump speed of member `no`.
 static void SetJumpSpeed(s32 no, f32 spd) {
     g_BattleWork->m_Audience->m_Members[no].m_JumpSpeed = spd;
     as::Context::current()->done();
 }
 
+// Sets how fast member `no` speeds up while falling.
 static void SetFallAccel(s32 no, f32 spd) {
     g_BattleWork->m_Audience->m_Members[no].m_FallAccel = spd;
     as::Context::current()->done();
@@ -986,6 +1129,7 @@ static inline void SetSeatedPose(s32 no) {
     }
 }
 
+// Gives member `no` the item `item` to hold, up to `max` at once. Returns whether it worked.
 // 0x7100765a60
 static bool ItemOn(s32 no, const as::string& item, s32 max) {
     bool result = g_BattleWork->m_Audience->itemOn(no, item.c_str(), max, false);
@@ -993,6 +1137,7 @@ static bool ItemOn(s32 no, const as::string& item, s32 max) {
     return result;
 }
 
+// Lets the audience react to unit `id` using Appeal.
 // 0x7100766d70
 static void Appeal(s32 id) {
     unit::BTLUNIT* unit = GetUnit(id);
@@ -1002,6 +1147,7 @@ static void Appeal(s32 id) {
     as::Context::current()->done();
 }
 
+// Plays the voice of kind `type` of member `no`.
 // 0x7100767050
 static snd::VoiceHandle SoundPlay(s32 no, s32 type) {
     AudienceWork* audience = g_BattleWork->m_Audience;
@@ -1010,6 +1156,7 @@ static snd::VoiceHandle SoundPlay(s32 no, s32 type) {
     return handle;
 }
 
+// Plays the voice of kind `type` of member `no` after `wait`.
 // 0x7100767130
 static snd::VoiceHandle SoundPlay(s32 no, s32 type, f32 wait) {
     AudienceWork* audience = g_BattleWork->m_Audience;
@@ -1027,6 +1174,7 @@ static snd::VoiceHandle SoundPlay(s32 no, const as::string& name) {
     return handle;
 }
 
+// Plays the sound `name` at member `no` after `wait`.
 // 0x7100767350
 static snd::VoiceHandle SoundPlay(s32 no, const as::string& name, f32 wait) {
     AudienceWork* audience = g_BattleWork->m_Audience;
@@ -1044,18 +1192,21 @@ static snd::VoiceHandle SoundPlayAddAttr(s32 no, const as::string& name) {
     return handle;
 }
 
+// Stops the sound of the audience coming in.
 // 0x7100767670
 static void SoundEnterStop() {
     StopEnterVoice();
     as::Context::current()->done();
 }
 
+// Stops the bingo voices.
 // 0x7100767db0
 static void SoundBingoStop() {
     g_BattleWork->m_Audience->soundBingoStop();
     as::Context::current()->done();
 }
 
+// Stops the fever sound.
 // 0x7100767f90
 static void SoundFeverStop() {
     g_BattleWork->m_Audience->soundFeverStop();
@@ -1244,6 +1395,7 @@ static bool IsAnimEnd(s32 no) {
     return !(member->m_Timer > 0.0f);
 }
 
+// Lets member `no` cast a flat shadow.
 // 0x710076ea30
 static void EnableCastPeraShadow(s32 no) {
     wld::base::Model* model = GetMemberModel(&g_BattleWork->m_Audience->m_Members[no]);
@@ -1254,6 +1406,7 @@ static void EnableCastPeraShadow(s32 no) {
     as::Context::current()->done();
 }
 
+// Keeps member `no` from casting a flat shadow.
 // 0x710076eb80
 static void DisableCastPeraShadow(s32 no) {
     wld::base::Model* model = GetMemberModel(&g_BattleWork->m_Audience->m_Members[no]);
@@ -1398,6 +1551,8 @@ static void SmallJumpAll() {
     as::Context::current()->done();
 }
 
+// Lets member `no` pick a target on the player's side, by the stricter search. Returns whether
+// there is one.
 // 0x71007707e0
 static bool DetectTargetPlayerEx(s32 no) {
     g_BattleWork->m_Audience->m_Members[no].m_Target = g_BattleWork->m_Audience->findTargetPlayerEx(0);
@@ -1405,6 +1560,8 @@ static bool DetectTargetPlayerEx(s32 no) {
     return g_BattleWork->m_Audience->m_Members[no].m_Target != nullptr;
 }
 
+// Lets member `no` pick a target on the enemy side, by the stricter search. Returns whether there
+// is one.
 // 0x71007708e0
 static bool DetectTargetEnemyEx(s32 no) {
     // FAKE: main passes whatever w1 holds; findTargetEnemyEx ignores its argument.
@@ -1469,6 +1626,7 @@ static void GetTargetStatus(s32 no, s32 type, s32& turn, s32& power) {
     as::Context::current()->done();
 }
 
+// Whether the target of member `no` is hidden in the shadows (Vivian's Veil).
 // 0x7100770d10
 static bool CheckTargetShadowGuard(s32 no) {
     unit::BTLUNIT* target = g_BattleWork->m_Audience->m_Members[no].m_Target;
@@ -1506,6 +1664,7 @@ static inline bool IsEscapableMember(const AudienceWork* audience, const Audienc
                                BATTLE_AUDIENCE_FLAG_NO_ESCAPE)) == BATTLE_AUDIENCE_FLAG_ENABLE;
 }
 
+// Whether member `no` can be made to run away now.
 // 0x71007720d0
 static bool IsEscapeChangeOK(s32 no) {
     as::Context::current()->done();
@@ -1517,7 +1676,7 @@ static bool IsEscapeChangeOK(s32 no) {
     return CanChangeToEscape(member->m_Status);
 }
 
-// FIXME: true when the first thrown item is *not* trash, as in main.
+// BUG: true when the item in the first slot is *not* trash, the opposite of the name.
 // 0x7100772ad0
 static bool CheckThrowItemIsTrash() {
     s32 kind = wld::fld::data::GetItemData(g_BattleWork->m_Audience->m_Items[0].m_ItemNo)->kind;
@@ -1568,6 +1727,7 @@ static void PartyCarryOut() {
     as::Context::current()->done();
 }
 
+// Has a black Shy Guy of the audience carry the partner back in.
 // 0x7100773d30
 static void PartyCarryIn() {
     g_BattleWork->m_Audience->runMemberEvent(AUDIENCE_CARRY_MEMBER, true, "black_heiho",
@@ -1718,6 +1878,7 @@ static inline s32 CountAcrobatAudience(AudienceWork* audience) {
 // A stylish move of the weapon `weapon` by the script's unit succeeded: the AP report takes the
 // weapon's stylish values, the waiting audience cheers, and the stylish mark is shown by the
 // unit, offset by (x, y, z).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void DeclareAcrobat(const as::string& weapon, const math::Vec3* offset) {
     as::Context* ctx = as::Context::current();
     data::WEAPON* data = data::g_WeaponTable.Find(weapon.c_str());
@@ -1750,12 +1911,15 @@ static inline __attribute__((always_inline)) void DeclareAcrobat(const as::strin
     uiAC->showSuccess(9, pos.get_x(), pos.get_y(), pos.get_z());
 }
 
+// Tells the audience that a stylish move of the attack `weapon` succeeded.
 // 0x7100766490
 static void DeclareAcrobatSuccess(const as::string& weapon) {
     DeclareAcrobat(weapon, nullptr);
     as::Context::current()->done();
 }
 
+// Tells the audience that a stylish move of the attack `weapon` succeeded, with its effect shown at
+// an offset from the unit.
 // 0x7100766770
 static void DeclareAcrobatSuccessOffset(const as::string& weapon, f32 x, f32 y, f32 z) {
     as::Context* ctx = as::Context::current();
@@ -1768,6 +1932,7 @@ static void DeclareAcrobatSuccessOffset(const as::string& weapon, f32 x, f32 y, 
             u64 u;
         };
         V2Bits zv = {{z, 0.0f}};
+        // FAKE: the annotation hides `zv.u` from the optimiser.
         zv.u = __builtin_annotation(zv.u, "fake");
         math::Vec3 pos;
         pos = unit->m_Position;
@@ -1778,6 +1943,7 @@ static void DeclareAcrobatSuccessOffset(const as::string& weapon, f32 x, f32 y, 
         AudienceWork* audience = g_BattleWork->m_Audience;
         s32 cnt = CountAcrobatAudience(audience);
         V2Bits xy = {{x, y}};
+        // FAKE: the annotation hides `xy.u` from the optimiser.
         xy.u = __builtin_annotation(xy.u, "fake");
         math::Vec3 offset;
         offset._v = __builtin_shufflevector(xy.v, zv.v, 0, 1, 2, 3);

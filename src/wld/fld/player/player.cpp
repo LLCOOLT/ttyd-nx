@@ -25,6 +25,7 @@
 #include "gfx/models/pera_chara.h"
 #include "gfx/script_targets.h"
 #include "wld/chr/color.h"
+#include "wld/chr/hit_part.h"
 #include "wld/chr/pera_model.h"
 #include "wld/chr/slit_model_ctrl.h"
 #include "math/math.h"
@@ -422,11 +423,11 @@ static inline std::string FunctionDecl(const char* func) {
     return std::string(buf);
 }
 
-// FAKE: Party::canBeCalled declared with a u32 result under its own symbol (docs/FAKES.md): the two types
-// differ, so the link does not inline the call.
+// FAKE: Party::canBeCalled declared with a u32 result under its own symbol: the two types differ,
+// so the link does not inline the call.
 u32 PartyCanBeCalled(party::Party* party) __asm__("_ZN3wld3fld5party5Party11canBeCalledEv");
 
-// FAKE: the clobber makes the member type read again at the join of two tests (docs/FAKES.md).
+// FAKE: the clobber makes the member type read again at the join of two tests.
 static inline s32 ReloadPartyMemberType(const party::Party* party) {
     FAKE_CLOBBER();
     return party->m_PartyMemberType;
@@ -552,7 +553,7 @@ s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::Ch
         script != nullptr ? as::ScriptHandle(script->get()) : m_ScriptRes.getAs<res::ResScript>()->getScript(),
         FunctionDecl(func).c_str(), 0, 0x10, 2);
     if (m_DamageEvent.get() != nullptr) {
-        m_DamageEvent.get()->m_Player = util::Handle<Player>(this);
+        m_DamageEvent.get()->m_Player = PlayerHandle(this);
         m_DamageEvent.get()->m_LocalWork[0].setInt(m_DamageType);
         m_DamageEvent.get()->m_LocalWork[1].setInt(0);
         m_DamageEvent.get()->m_LocalWork[2].setFloat(influence);
@@ -578,20 +579,20 @@ void Player::toPlaneMode(f32 dir) {
     m_StateManager->change(STATE_PLANE_MODE);
 }
 
-// FAKE: noinline keeps the call in player::BeginVivianHide, as in the game (see FAKES.md).
+// FAKE: noinline keeps the call in player::BeginVivianHide, as in the game.
 __attribute__((noinline)) void Player::beginVivianHide() {
     setCheckToHitMapSide(false);
     setCheckToHitMapUpper(false);
-    m_HitShape->findPart(".")->setGroup(VIVIAN_HIDE_GROUP);
-    m_HitShape->findPart(".")->setCollideMask(VIVIAN_HIDE_COLLIDE_MASK);
+    chr::FindPart(m_HitShape, ".")->setGroup(VIVIAN_HIDE_GROUP);
+    chr::FindPart(m_HitShape, ".")->setCollideMask(VIVIAN_HIDE_COLLIDE_MASK);
 }
 
-// FAKE: noinline, as beginVivianHide.
+// FAKE: noinline keeps the call in player::EndVivianHide, as beginVivianHide.
 __attribute__((noinline)) void Player::endVivianHide() {
     setCheckToHitMapSide(true);
     setCheckToHitMapUpper(true);
-    m_HitShape->findPart(".")->setGroup(PLAYER_GROUP);
-    m_HitShape->findPart(".")->setCollideMask(PLAYER_COLLIDE_MASK);
+    chr::FindPart(m_HitShape, ".")->setGroup(PLAYER_GROUP);
+    chr::FindPart(m_HitShape, ".")->setCollideMask(PLAYER_COLLIDE_MASK);
 }
 
 bool Player::isPlaneModeAll() {
@@ -724,7 +725,7 @@ bool Player::canAct() {
     if (fld::g_Manager->isBattle()) {
         return false;
     }
-    // FAKE: the flags pointer is read again after isBattle (a volatile read; see FAKES.md).
+    // FAKE: the flags pointer is read again after isBattle (a volatile read).
     Flags* flags = *reinterpret_cast<Flags* const volatile*>(&m_Flags);
     u32 event = flags->event;
     if ((event & EVENT_LECTURE_ONLY) && !m_LectureMode) {
@@ -848,6 +849,7 @@ bool Player::isStartPartyAbility() {
             return false;
         }
     }
+    // FAKE: `buttons` is bound to w20, the register it has in main.
     register u32 buttons asm("w20") = m_Buttons;
     u32 disabled = m_DisabledButtons;
     if ((buttons & BUTTONS_SHORTCUT_MASK) == 0x80 && !(disabled & 0x80)) {
@@ -1207,6 +1209,7 @@ namespace player {
 
 // FIXME: two words of the system's key lock (0x7102520818, 0x710252081c; not mapped). Bit 1 of
 // what is locked and not released stops the player's keys.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) extern u32 g_KeyLockRelease;
 __attribute__((visibility("hidden"))) extern u32 g_KeyLock;
 
@@ -1245,6 +1248,7 @@ namespace {
 
 
 // Bowser's splash out of and into the water in the 2D stages, by level.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void PlayKoopaWaterEffect(Player* player) {
     // One call per case: the strings stay in the code (no lookup table of pointers).
     switch (player->getKoopa2DLevel()) {
@@ -1692,7 +1696,7 @@ bool IsBadRecoverPos(const math::Vec3& pos, math::Vec3* ground) {
     {
         std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
         std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
-        reinterpret_cast<CollisionWorld*>(tree.get())->checkSegmentScene(
+        tree->checkSegmentScene(
             segment, &result, reinterpret_cast<const u64*>(&filter), nullptr, RECOVER_COLLISION_MASK, 0);
     }
     if (result.m_Object == nullptr) {
@@ -1777,7 +1781,7 @@ static void ApplyPeraType(Player* player) {
 
 
 // 0x710052fc90
-// FAKE: noinline (docs/FAKES.md): main calls it out of line; ThinLTO would inline the draft.
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Player::applyEntryMode() {
     if (pouch::g_PouchData->entryMode == ENTRY_MODE_PAPER) {
         ChangeMotionInline(this, "ペーパーモード");
@@ -1934,6 +1938,7 @@ static inline gfx::models::PeraChara* CurrentPeraChara(Player* player) {
     base::Model* model = player->m_ModelLoads.m_Model.operator->();
     base::ModelUnit* const* objs = model->m_Objs.data();
     u32 idx = model->m_CurrentObj;
+    // FAKE: the annotation hides `CastPeraChara(objs[idx])` from the optimiser.
     return reinterpret_cast<gfx::models::PeraChara*>(
         __builtin_annotation(reinterpret_cast<uintptr_t>(CastPeraChara(objs[idx])), "fake"));
 }
@@ -1953,8 +1958,8 @@ void Player::updateChildren() {
     Chr::updateChildren();
 }
 
-// FAKE (docs/FAKES.md): calls gfx::FindComponent through a file-local template so SimplifyCFG
-// keeps getCurrentObj()'s empty test and passes a null model into the component search.
+// FAKE: calls gfx::FindComponent through a file-local template so SimplifyCFG keeps
+// getCurrentObj()'s empty test and passes a null model into the component search.
 template <class T>
 static T* FindModelComponent(gfx::models::DefaultObj* model) {
     return gfx::FindComponent<T>(model);
@@ -2035,8 +2040,8 @@ namespace fld {
 namespace player {
 
 // 0x7100531780
-// FAKE: weak (docs/FAKES.md): keeps function-attribute inference off it, so cases::Obj::checkPlayer
-// reads m_Flags again after the call as main does.
+// FAKE: weak: keeps function-attribute inference off it, so cases::Obj::checkPlayer reads m_Flags
+// again after the call as main does.
 __attribute__((weak)) bool Player::isFree() {
     StopWait* stop = m_StopWait.get();
     if (stop->isStop() || stop->request || m_InDamageEvent || isRunning(m_DamageEvent) ||
@@ -2197,8 +2202,8 @@ inline void ClearMembers(T* first, U* last) {
     __builtin_memset(static_cast<void*>(first), 0, reinterpret_cast<char*>(last) - reinterpret_cast<char*>(first));
 }
 
-// FAKE (docs/FAKES.md): SystemCtrl's first values in two steps, in the order main's stores have. The
-// members of its own first; the pointer is not known to be apart from these stores.
+// FAKE: SystemCtrl's first values in two steps, in the order main's stores have. The members of its
+// own first; the pointer is not known to be apart from these stores.
 SystemCtrl* NewSystemCtrl() {
     SystemCtrl* ctrl = static_cast<SystemCtrl*>(::operator new(sizeof(SystemCtrl)));
     ctrl->stickOnPrev = false;
@@ -2237,8 +2242,8 @@ std::unique_ptr<SystemCtrl> ClearSystemCtrl(SystemCtrl* ctrl) {
     return std::unique_ptr<SystemCtrl>(ctrl);
 }
 
-// FAKE (docs/FAKES.md): the damage event's members set again right after they are constructed, each
-// handle's index before its serial as main has them; the first values are dropped. Returns false.
+// FAKE: the damage event's members set again right after they are constructed, each handle's index
+// before its serial as main has them; the first values are dropped. Returns false.
 bool ClearDamageEvent(Player* player) {
     player->m_InDamageEvent = false;
     player->m_DamageType = 0;
@@ -2547,8 +2552,8 @@ static inline void LoadPosition(math::Vec3* out, const math::Vec3& pos) {
     out->_v = vsetq_lane_f32(0.0f, out->_v, 3);
 }
 
-// FAKE: element count from the raw byte span, as in pera_calculator_no_flip_for_pera_dir_check.cpp
-// (docs/FAKES.md): the division is not exact, so the loop guard compares with 0x100000000.
+// FAKE: element count from the raw byte span, as in pera_calculator_no_flip_for_pera_dir_check.cpp: the division is not
+// exact, so the loop guard compares with 0x100000000.
 template <typename T>
 static inline s32 RawCount(const std::vector<T>& v) {
     return static_cast<s32>((reinterpret_cast<uintptr_t>(v.data() + v.size()) -
@@ -2556,8 +2561,8 @@ static inline s32 RawCount(const std::vector<T>& v) {
                             sizeof(T));
 }
 
-// FAKE: HandleBase::get with the slot's serial passed in, as in chr.cpp (docs/FAKES.md): main drops
-// the serial test of the second lookup because the first one was dereferenced.
+// FAKE: HandleBase::get with the slot's serial passed in, as in chr.cpp: main drops the serial test
+// of the second lookup because the first one was dereferenced.
 static inline base::Model* SelectHandleModel(::util::HandleSlot* slots, u32 idx, u64 slotSerial,
                                              const u64* serialPtr) {
     if (idx == ::util::HANDLE_INDEX_NONE) {
@@ -2627,7 +2632,7 @@ void Player::init(const char* id, const char* model) {
     gfx::ModelReflectionComponent* firstReflection = nullptr;
     for (s64 i = 0;; i++) {
         // FAKE: the annotations keep the loads of the loop head and the bounds check apart, as main has
-        // them (docs/FAKES.md).
+        // them.
         base::Model* model =
             reinterpret_cast<base::Model*>(__builtin_annotation(reinterpret_cast<uintptr_t>(baseModel), "fake"));
         if (i >= RawCount(model->m_Objs)) {
@@ -2725,7 +2730,7 @@ void Player::init(const char* id, const char* model) {
     m_StickSpare = true;
 
     if (!m_SoundActor.isValid()) {
-        m_SoundActor = snd::Manager::s_Instance->GetActorHandle(m_Name, 0, -1);
+        m_SoundActor = snd::g_Manager->GetActorHandle(m_Name, 0, -1);
     }
     if (m_SoundActor.isValid()) {
         void* ptr = m_SoundActor.GetPtr();
@@ -2863,7 +2868,7 @@ static inline bool showsBoatWave(const Player* player, bool moving) {
     if (player->m_Pera->m_Type != chr::PERA_SHIP) {
         return false;
     }
-    // FAKE (docs/FAKES.md): only the low byte of the flags is read.
+    // FAKE: only the low byte of the flags is read.
     bool grounded = (*reinterpret_cast<const u8*>(&player->m_StatusFlags) & chr::STATUS_GROUND) != 0;
     bool wave = grounded & moving;
     return !player->isModeChange() && wave;
@@ -2911,7 +2916,7 @@ static inline bool IsReverse(const Player* player, s32 stickLv, f32 moveDir) {
     return false;
 }
 
-// FAKE (docs/FAKES.md): sets MoveWork::slitDepth, in another unit (style.cpp) and so inlined at link time only.
+// FAKE: sets MoveWork::slitDepth, in another unit (style.cpp) and so inlined at link time only.
 void SetSlitDepth(s32 depth);
 bool IsNot(bool value);
 
@@ -3008,7 +3013,7 @@ static void UpdateSlitDepth(Player* player) {
             moveWorkF(offsetof(MoveWork, unk_138)) = 0.0f;
         }
 
-        // FAKE (docs/FAKES.md): `!back` kept as a value of its own: IsNot is in another unit (style.cpp).
+        // FAKE: `!back` kept as a value of its own: IsNot is in another unit (style.cpp).
         bool noBack = IsNot(back);
         bool playIn = true;
         if (front && !back) {
@@ -3073,7 +3078,7 @@ static void UpdateSlitDepth(Player* player) {
             if (back && g_MoveWork.slitDepth == 3) {
                 g_MoveWork.slitDepth = 4;
             } else if (back && g_MoveWork.slitDepth == -3) {
-                // FAKE (docs/FAKES.md): keeps this case a block of its own.
+                // FAKE: keeps this case a block of its own.
                 FAKE_CLOBBER();
                 g_MoveWork.slitDepth = -4;
             }
@@ -3580,7 +3585,7 @@ blink_done:
                                 ? (noEdge ? math::Vec4(0.0f, 0.0f, 1.0f, 1.0f) : math::Vec4(1.0f, 0.0f, 1.0f, 1.0f))
                                 : wallColor;
                 bool nearEnd = true;
-                // FAKE: pragma keeps the two-iteration edge probe loop rolled as in main;
+                // Kept (possibly original): pragma keeps the two-iteration edge probe loop rolled as in main;
                 // without it clang completely unrolls near/far (~+440 bytes).
 #pragma clang loop unroll(disable)
                 while (true) {
@@ -3912,7 +3917,7 @@ blink_done:
         if (wind->m_Enabled) {
             wind->m_Enabled = false;
             wind->m_State = chr::Wind::STATE_ON;
-            // FAKE (docs/FAKES.md): the offset and the phase cleared in one piece.
+            // FAKE: the offset and the phase cleared in one piece.
             __builtin_memset(static_cast<void*>(&wind->m_Offset), 0,
                              offsetof(chr::Wind, m_RotScale) - offsetof(chr::Wind, m_Offset));
             wind->m_FadeTime = 0.0f;
@@ -3985,8 +3990,8 @@ static inline math::Vec3 GetPosition(const chr::Chr* chr) {
     return chr->m_Position;
 }
 
-// FAKE (docs/FAKES.md): a branch on the string's first byte around an assume. It leaves no code (code generation drops
-// the assume, then the branch), but gives the string's destructor two more ways in, so its `& 1` stays after the join.
+// FAKE: a branch on the string's first byte around an assume. It leaves no code (code generation drops the assume,
+// then the branch), but gives the string's destructor two more ways in, so its `& 1` stays after the join.
 static inline void FakeFlagTest(const std::string& name) {
     if ((*reinterpret_cast<const u8*>(&name) & 2) != 0) {
         __builtin_assume(fld::g_Manager != nullptr);
@@ -4358,7 +4363,7 @@ void Player::updateHit() {
         m_RunHistory.pop_front();
     }
     m_RunHistory.push_back(running);
-    // FAKE: not used; main reads the history's start before the test (docs/FAKES.md).
+    // FAKE: not used; main reads the history's start before the test.
     const math::Vec3& oldest = m_PosHistory.front();
     static_cast<void>(oldest);
     if (m_PosHistory.size() >= 16) {
@@ -4606,7 +4611,7 @@ static inline std::list<mobj::Mobj*> GetMobjList() {
 }
 
 // The pointer itself, as a value the optimizer knows nothing about.
-// FAKE: __builtin_annotation (docs/FAKES.md): makes no code; it only keeps what is computed from the pointer where it is used.
+// FAKE: __builtin_annotation: makes no code; it only keeps what is computed from the pointer where it is used.
 template <class T>
 static inline T* KeepPointer(T* pointer) {
     return reinterpret_cast<T*>(__builtin_annotation(reinterpret_cast<uintptr_t>(pointer), "fake"));
@@ -4615,12 +4620,12 @@ static inline T* KeepPointer(T* pointer) {
 // The head probes: the map objects whose name is that of the part a segment hits from below
 // (and not from above), in up to the frame's steps; a hit (but at level 3) ends the jump as a
 // fall. Each object hit gets draw flag bit 31.
-// FAKE: always_inline (docs/FAKES.md): main has it written out at each use.
+// FAKE: always_inline: main has it written out at each use.
 template <s32 N>
 __attribute__((always_inline)) static inline std::vector<mobj::Mobj*> HitKoopa2DHead(Player* player, const Koopa2DHeadProbe (&probes)[N],
                                                                  s32 steps, f32 rise, f32 dir) {
     std::vector<mobj::Mobj*> hits;
-    // FAKE: KeepPointer, here, for `self` and `jump` and for `params` (docs/FAKES.md): main takes the addresses of
+    // FAKE: KeepPointer, here, for `self` and `jump` and for `params`: main takes the addresses of
     // m_Koopa2D and m_Jump.params in this loop's body, behind its first constants, and not before the loop.
     Player* jumper = KeepPointer(player);
     for (s32 i = 0; i < steps; i++) {
@@ -4657,8 +4662,9 @@ __attribute__((always_inline)) static inline std::vector<mobj::Mobj*> HitKoopa2D
                         }
                     }
                     if (hit) {
-                        // The jump's parameters become those of its fall. FAKE: through two locals, the second pair first (docs/FAKES.md):
-                        // a plain copy through `params` is over before m_Jump.step is stored; main's ends after it.
+                        // The jump's parameters become those of its fall.
+                        // FAKE: through two locals, the second pair first: a plain copy through `params` is over
+                        // before m_Jump.step is stored; main's ends after it.
                         u64 fall[2];
                         std::memcpy(&fall[1], &player->m_Jump.data->fallParams[2], sizeof(fall[1]));
                         std::memcpy(&fall[0], player->m_Jump.data->fallParams, sizeof(fall[0]));
@@ -4684,7 +4690,7 @@ __attribute__((always_inline)) static inline std::vector<mobj::Mobj*> HitKoopa2D
 }
 
 // The map objects whose shape "." the sphere `probe` touches. `nameLength`: the length of that name.
-// FAKE: always_inline (docs/FAKES.md): main has it written out at each of the four uses.
+// FAKE: always_inline: main has it written out at each of the four uses.
 __attribute__((always_inline)) static inline void HitKoopa2DSphere(const collision::hit::ShapeObj& probe, bool off, size_t nameLength,
                                                                    std::vector<mobj::Mobj*>& hits) {
     std::list<mobj::Mobj*> chrs = GetMobjList();
@@ -4693,7 +4699,7 @@ __attribute__((always_inline)) static inline void HitKoopa2DSphere(const collisi
         if (root == nullptr) {
             continue;
         }
-        // FAKE: __builtin_annotation (docs/FAKES.md): makes the name here, in the loop, and not before it.
+        // FAKE: __builtin_annotation: makes the name here, in the loop, and not before it.
         collision::hit::ShapeObj* body = root->FindShape(std::string_view(".", __builtin_annotation(nameLength, "fake")));
         if (!off && IsKoopa2DShapeOn(body) &&
             collision::hit::HitShapeObj(probe, *body, math::Mtx43::Identity(), root->m_Matrix, nullptr)) {
@@ -4704,7 +4710,7 @@ __attribute__((always_inline)) static inline void HitKoopa2DSphere(const collisi
 
 // ShapeObj::SetShape for a sphere, with the shape written through one pointer (main keeps that pointer for
 // the entry's destructor).
-// FAKE: always_inline (docs/FAKES.md): main has it written out at each use.
+// FAKE: always_inline: main has it written out at each use.
 __attribute__((always_inline)) static inline void SetSphere(collision::hit::ShapeObj& obj, const collision::shape::Sphere& value) {
     collision::shape::Sphere* shape = reinterpret_cast<collision::shape::Sphere*>(obj.m_Shape);
     obj.MarkChanged();
@@ -4747,7 +4753,7 @@ static inline collision::hit::ShapeObj MakeSmallProbe(const math::Vec3& from, f3
 
 // One level's probes: the head's, then the body's; each object the body touches gets draw flag
 // bit 30.
-// FAKE: always_inline (docs/FAKES.md): main has it written out at each use.
+// FAKE: always_inline: main has it written out at each use.
 template <s32 N, s32 M>
 __attribute__((always_inline)) static inline void HitKoopa2DLevel(Player* player, const Koopa2DHeadProbe (&head)[N],
                                                                   const Koopa2DBodyProbe (&probes)[M],
@@ -4759,7 +4765,7 @@ __attribute__((always_inline)) static inline void HitKoopa2DLevel(Player* player
     f32 dir = left ? -1.0f : 1.0f;
     hits = HitKoopa2DHead(player, head, steps, rise, dir);
     const Koopa2DBodyProbe* probe = probes;
-    // FAKE: __builtin_annotation of the two constants (docs/FAKES.md): main makes them before the loop, between its first
+    // FAKE: __builtin_annotation of the two constants: main makes them before the loop, between its first
     // and its last address; the values are unchanged.
     u64 groups = __builtin_annotation(static_cast<u64>(0x8d5a00000001), "fake");
     size_t nameLength = __builtin_annotation(static_cast<size_t>(1), "fake");
@@ -4774,7 +4780,7 @@ __attribute__((always_inline)) static inline void HitKoopa2DLevel(Player* player
 }
 
 // Level 0's probes: the head's, then one sphere in front.
-// FAKE: always_inline (docs/FAKES.md): main has it written out at each use.
+// FAKE: always_inline: main has it written out at each use.
 __attribute__((always_inline)) static inline void HitKoopa2DSmall(Player* player, const Koopa2DHeadProbe (&head0)[3], f32 rise,
                                                                   std::vector<mobj::Mobj*>& hits) {
     dbg::g_DrawManager->m_Style->m_Enabled = false;
@@ -4937,6 +4943,7 @@ void Player::updateDispModel(bool on) {
         }
     }
     StopWait* stop = m_StopWait.get();
+    // FAKE: branch weight: it decides the order of the blocks.
     bool stopped = (stop->stopped && __builtin_expect_with_probability(!stop->restarting, 1, 0.7))
                        ? true
                        : (*reinterpret_cast<const u8*>(&stop->request) != 0);
@@ -5216,11 +5223,12 @@ void Player::updatePosHistory(f32 speed, const math::Vec3& move) {
         if (!dir.Normalize()) {
             dir = math::Vec3(0.0f, 0.0f, 0.0f);
         }
+        // FAKE: `add` is bound to s6, the register it has in main.
         register f32 add asm("s6") = keep * length;
         f32 rest = whole - m_SlideVec.Length();
-        asm("" : "+w"(add));  // FAKE: pin add to s6
+        FAKE_VALUE_FP(add);  // FAKE: binds `add` to s6
         math::Vec3 slide = m_SlideVecPrev + dir * std::max(rest, add);
-        asm volatile("" :: "w"(length));  // FAKE: keep v4/s4 live past 0x0104
+        FAKE_USE_FP_VOLATILE(length);  // FAKE: keeps `length` live up to here
         slide -= slide * inertia;
         if (slide.Length() > getRunSpeed()) {
             slide.Normalize();
@@ -5424,8 +5432,8 @@ void Player::applyYoshiColor() {
             continue;
         }
         nn::gfx::ResTextureFile* texFile = nn::gfx::ResTextureFile::ResCast(external->data);
-        // FAKE (docs/FAKES.md): obj is read through a cast of the node, not `->obj`, so GVN's PRE after
-        // the loop carries the node pointer, not obj, to setTextureFile, and obj is read from it again.
+        // FAKE: obj is read through a cast of the node, not `->obj`, so GVN's PRE after the loop
+        // carries the node pointer, not obj, to setTextureFile, and obj is read from it again.
         gfx::models::DefaultObj* obj = *reinterpret_cast<gfx::models::DefaultObj**>(model->m_Objs[i]);
         s32 materialCount = obj->m_G3dModel.GetMaterialCount();
         for (s32 j = 0; j < materialCount; j++) {
@@ -5545,7 +5553,7 @@ namespace {
 }  // namespace fld
 }  // namespace wld
 
-// FAKE: main keeps four copies of a vector-base destructor in this unit (0x71005216dc,
+// Kept (possibly original): main keeps four copies of a vector-base destructor in this unit (0x71005216dc,
 // 0x71005233e4, 0x710053b2f0, 0x710053f6e0), each taken only as the destructor of PlaneMode's
 // s_Touched/s_TouchedPrev in a static registration record (0x7100f108b0..0x7100f10958) that our
 // toolchain does not emit. The explicit instantiations keep the destructors defined here.

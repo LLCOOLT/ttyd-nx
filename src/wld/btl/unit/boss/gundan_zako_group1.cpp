@@ -56,6 +56,7 @@ void ZakogunExtInit() {
     body->m_Position = math::Vec3(0.0f, 250.0f, 0.0f);
     stage->m_Flags |= STAGE_FLAG_IRON_FRAME_OFF | 0x8000;
 
+    // Kept (possibly original): the loop is unrolled as in main.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < 6; i++) {
         zakogun_work->models[i] = g_BattleWork->m_UnitModelManager->entry(s_ZakoModelNames[i], "c_zako_n");
@@ -67,21 +68,22 @@ void ZakogunExtInit() {
     }
 }
 
-// FAKE: the landing copy `zako.pos = zako.target` after a jump. Main rebuilds (x, y, z, 0) with
-// `mov; mov v.s[3], wzr` and four `ext`s, the shuffle below (x and w from the w-cleared target, y and z
-// from the target itself); every Vec3 operator or setter form folds to one `mov v.s[3], wzr`
-// (docs/FAKES.md, UnitItemDisp).
+// FAKE: the landing copy `zako.pos = zako.target` after a jump. Main rebuilds (x, y, z, 0) with `mov;
+// mov v.s[3], wzr` and four `ext`s, the shuffle below (x and w from the w-cleared target, y and z from
+// the target itself); every Vec3 operator or setter form folds to one `mov v.s[3], wzr` (UnitItemDisp).
 static inline void LandOnTarget(ZakoGun& zako) {
     float32x4_t lanes = zako.target._v;
     float32x4_t xyz0 = vsetq_lane_f32(0.0f, lanes, 3);
     zako.pos._v = __builtin_shufflevector(xyz0, lanes, 0, 5, 6, 3);
 }
 
+// A random number from 0 to `max`.
 static inline s32 RandInt(s32 max) {
     std::uniform_int_distribution<s32> dist(0, max);
     return dist(math::g_RandomEngine);
 }
 
+// Moves a soldier up or down by its speed, and pulls it down by `gravity`.
 static inline void StepGravityY(ZakoGun& zako, f32 gravity) {
     for (f32 left = GetFieldTimeStep(); left > 0.0f;) {
         f32 dt = std::fmin(left, 1.0f);
@@ -91,6 +93,7 @@ static inline void StepGravityY(ZakoGun& zako, f32 gravity) {
     }
 }
 
+// A frame of a soldier's jump from where it started to its target.
 static inline void StepJumpMove(ZakoGun& zako, f32 gravity) {
     zako.pos.set_x(IntplValue(zako.start.get_x(), zako.target.get_x(), 0,
                               (s32)(zako.timerMax - zako.timer), (s32)zako.timerMax, false));
@@ -99,6 +102,7 @@ static inline void StepJumpMove(ZakoGun& zako, f32 gravity) {
     StepGravityY(zako, gravity);
 }
 
+// Tips a soldier over by 15 degrees a frame, up to 45.
 static inline void StepTiltZ(ZakoGun& zako) {
     f32 timer = zako.timer;
     f32 dt = GetFieldTimeStep();
@@ -110,6 +114,8 @@ static inline void StepTiltZ(ZakoGun& zako) {
     zako.rot.z = rz;
 }
 
+// A frame of the six X-Naut soldiers of the first formation: each appears, walks to its place,
+// attacks, is hurt, falls or runs away, as its state says.
 // 0x71006f9030
 void ZakogunExtMain() {
     switch (zakogun_work->flag) {
@@ -463,7 +469,7 @@ void ZakogunExtMain() {
             static const f32 s_AttackOffsets[6] = {-20.0f, -10.0f, 0.0f, 10.0f, 20.0f, 30.0f};
             f32 targetX = g_BattleWork->m_Units[static_cast<u32>(zakogun_work->targetId)]->m_Position.get_x();
             zako.start = zako.pos;
-            // FAKE: z taken from the start's lane as a shuffle (docs/FAKES.md, LandOnTarget).
+            // FAKE: z taken from the start's lane as a shuffle (LandOnTarget).
             float32x4_t x000 = {targetX - s_AttackOffsets[i], 0.0f, 0.0f, 0.0f};
             zako.target._v = __builtin_shufflevector(x000, zako.start._v, 0, 1, 6, 3);
             zako.state = 55;
@@ -780,6 +786,7 @@ BTLUNIT* FindZakoGroup() {
     return nullptr;
 }
 
+// Sets up the six soldiers of the first formation.
 // 0x71006fb330
 void ZakogunExtInit1() {
     fld::nannpc::MassNpc* poses = fld::nannpc::GetMassWork().table.get();
@@ -806,6 +813,7 @@ void ZakogunExtInitCommon(fld::nannpc::MassNpc* pose, s32 i) {
     zakogun[i].poseBase = 0;
 }
 
+// Makes the six soldiers flee. Returns 2 once all have gone, 0 before.
 // 0x71006fba10
 s32 ZakogunEscape1(bool isFirstCall) {
     if (isFirstCall) {
@@ -824,6 +832,7 @@ s32 ZakogunEscape1(bool isFirstCall) {
     return gone == 6 ? 2 : 0;
 }
 
+// Stops the soldiers who are still standing where they are; with `arg` 1 they shake as well.
 // 0x71006fbbf0
 void ZakogunStartSukima(s32 arg) {
     // The soldiers not dead (80-89) hold still where they stand, shaking when `arg` is 1.

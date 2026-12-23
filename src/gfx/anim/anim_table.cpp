@@ -31,6 +31,7 @@ inline const char* GetAnimName(const nn::g3d::ResDic* dic, s32 index) {
 
 }  // namespace
 
+// Orders the table's entries by name.
 // 0x7100922d90
 static bool CompareAnimNames(const AnimTableEntry& a, const AnimTableEntry& b) {
     return strcmp(a.m_Name.c_str(), b.m_Name.c_str()) < 0;
@@ -121,8 +122,8 @@ void AnimTable::addAnim(const char* name, u64 kind, s32 index) {
         if (name[end] == '.') {
             break;
         }
-        // FAKE: [[unlikely]] weights the switch SimplifyCFG builds from the two tests so the back end
-        // tests '.' first (cmp + ccmp, loop unrotated as main); without it the tests are lowered 0-first.
+        // Kept (possibly original): [[unlikely]] weights the switch SimplifyCFG builds from the two tests so the back
+        // end tests '.' first (cmp + ccmp, loop unrotated as main); without it the tests are lowered 0-first.
         if (name[end] == '\0') [[unlikely]] {
             break;
         }

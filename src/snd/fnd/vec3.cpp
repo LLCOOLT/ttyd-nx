@@ -7,7 +7,7 @@
 namespace snd {
 namespace fnd {
 
-// FAKE: a construction that makes this unit emit the vtable (docs/FAKES.md).
+// FAKE: a construction that makes this unit emit the vtable.
 Vec3 MakeVec3() { return Vec3(); }
 
 }  // namespace fnd

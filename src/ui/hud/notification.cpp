@@ -110,6 +110,8 @@ inline bool IsCostume(const std::string& id) {
     return id == "X_COSTUME_KUR" || id == "X_COSTUME_SAM" || id == "X_COSTUME_DON";
 }
 
+// Which look the star behind a received item has: 2 for key items, 5 for the kind after the immediate ones,
+// otherwise by where the item can be used. 1 without an item.
 inline s32 GetKeyStarKind(const wld::fld::item::ItemData* item) {
     if (item == nullptr) {
         return 1;

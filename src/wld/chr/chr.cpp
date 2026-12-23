@@ -4,6 +4,7 @@
 #include "util/handle_construct.h"
 #include "wld/chr/kind_cast.h"
 #include "wld/chr/chr.h"
+#include "wld/chr/hit_part.h"
 
 #include <cfloat>
 #include <cmath>
@@ -79,6 +80,7 @@ namespace chr {
 
 // Whether the std::string `str` holds the characters of `text`.
 // 0x7100419da0 (internal to wld::chr)
+// FAKE: noinline, so that it stays a call, as in main.
 static __attribute__((noinline)) bool IsEqual(const std::string& str, std::string_view text) {
     return std::string_view(str) == text;
 }
@@ -217,7 +219,7 @@ math::Vec3 Chr::getHammerHitOffsetPos() {
 void Chr::setHammerHitSize(const math::Vec3& size) {
     if (m_SeparateHammerHit) {
         m_HammerHitSize = size;
-        HitShape::Part* part = m_HitShape->findPart("hammerhit");
+        HitShape::Part* part = FindPart(m_HitShape, "hammerhit");
         m_HitObject->resizePart(part, m_HammerHitSize.get_x(), m_HammerHitSize.get_y(),
                                 m_HammerHitSize.get_z(), m_HammerHitOffsetPos.get_x(),
                                 m_HammerHitOffsetPos.get_y(), m_HammerHitOffsetPos.get_z());
@@ -227,7 +229,7 @@ void Chr::setHammerHitSize(const math::Vec3& size) {
 void Chr::setHammerHitOffsetPos(const math::Vec3& pos) {
     if (m_SeparateHammerHit) {
         m_HammerHitOffsetPos = pos;
-        HitShape::Part* part = m_HitShape->findPart("hammerhit");
+        HitShape::Part* part = FindPart(m_HitShape, "hammerhit");
         m_HitObject->resizePart(part, m_HammerHitSize.get_x(), m_HammerHitSize.get_y(),
                                 m_HammerHitSize.get_z(), m_HammerHitOffsetPos.get_x(),
                                 m_HammerHitOffsetPos.get_y(), m_HammerHitOffsetPos.get_z());
@@ -572,8 +574,7 @@ void Chr::changeLightAnime(const char* name, s32 index) {
 }
 
 // 0x7100418370
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) bool Chr::changeMotion(const char* name) {
     if (m_ModelLoads.m_MotionSource == nullptr) {
         return false;
@@ -616,8 +617,7 @@ bool Chr::isFootstepsTiming() {
 }
 
 // 0x710041a830
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) bool Chr::getLocatorPos(math::Vec3* pos, const char* name) {
     gfx::lct::Manager* locators = m_ModelLoads.m_Model->getCurrentObj()->m_Locators;
     s32 index = gfx::lct::FindBoneIndex(locators->m_Skeleton, name);
@@ -644,7 +644,7 @@ const char* Chr::getMotionAnimeName(const char* name) {
 // Faces the side of the camera the character looks to: 270 (left) or 90 degrees from the
 // camera's angle; `finish` ends the turn at once.
 // 0x7100415aec
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from wld::fld player/party state callers.
+// FAKE: noinline: main calls it out of line from wld::fld player/party state callers.
 __attribute__((noinline)) void Chr::setDirFromCamera(bool finish) {
     bool left = m_Direction.isLeft();
     f32 angle = getCameraAngle();
@@ -665,6 +665,7 @@ math::Vec3 Chr::getCameraSideVec() {
 
 // Plays the effect that the model's sound signal asked for this frame, at its bone.
 // 0x71004176fc
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) void Chr::updateModelAnime() {
     snd::Handle sig = m_ModelLoads.m_Model.get()->m_EffectSignal;
     if (sig.isValid()) {
@@ -708,18 +709,17 @@ static inline snd::VoiceHandle PlayChrSE(Chr* chr, const char* actorName, const 
     snd::VoiceHandle handle =
         snd::se::Play(actorName, flagName, chr->m_SoundActor, snd::Fade(fade), 0.0f, vol, 0, 0x10001, 0);
     if (chr->m_HidingSE) {
-        static_cast<snd::GogoS*>(snd::Game::s_Instance)
+        snd::g_GogoS
             ->m_Work->Add(handle, chr->m_SoundActor, chr->m_HitWidth, chr->m_HitHeight, 1.0f, 3);
     }
     return handle;
 }
 
 // 0x7100416ebc
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) snd::VoiceHandle Chr::playSE(const char* flagName, f32 vol, f32 fade) {
     if (m_SE && flagName != nullptr) {
-        // FAKE: steers the register of `flagName` to main's; no code (docs/FAKES.md).
+        // FAKE: steers the register of `flagName` to main's; no code.
         FAKE_VALUE(flagName);
         return PlayChrSE(this, m_Name, flagName, vol, fade);
     }
@@ -728,8 +728,7 @@ __attribute__((noinline)) snd::VoiceHandle Chr::playSE(const char* flagName, f32
 }
 
 // 0x7100416fa0
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) snd::VoiceHandle Chr::playSE(const char* name, const char* flagName, f32 vol, f32 fade) {
     if (m_SE && flagName != nullptr) {
         const char* actorName = (name != nullptr) ? name : m_Name;
@@ -814,10 +813,11 @@ void Chr::playOutSE() {
     }
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static __attribute__((always_inline)) Access* createAccessInline(Chr* chr) {
     if (chr->m_Access == nullptr) {
         chr->m_Access = new Access(chr);
-        HitShape::Part* part = chr->m_HitShape->findPart("access");
+        HitShape::Part* part = FindPart(chr->m_HitShape, "access");
         if (part->reactionActive) {
             part->enabled = true;
         }
@@ -832,8 +832,7 @@ Access* Chr::createAccess() {
 }
 
 // 0x710041b6f4
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::setAccessBalloonType(s32 type, s32 subType) {
     Access* access = createAccessInline(this);
     access->balloonType = type;
@@ -847,8 +846,7 @@ __attribute__((noinline)) void Chr::setAccessBalloonType(s32 type, s32 subType) 
 }
 
 // 0x710041b84c
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::setAccessLimit(f32 min, f32 max) {
     Access* access = createAccessInline(this);
     access->limitMin = min;
@@ -856,15 +854,13 @@ __attribute__((noinline)) void Chr::setAccessLimit(f32 min, f32 max) {
 }
 
 // 0x710041b964
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::setAccessBalloonOffsRate(f32 rate) {
     createAccessInline(this)->balloonOffsRate = rate;
 }
 
 // 0x710041ba7c
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::setAccessBalloonOffsHeight(f32 height) {
     createAccessInline(this)->offset.set_y(height);
 }
@@ -972,7 +968,7 @@ void Chr::setGroundPart(u32 part) {
 // Slot 3: the system flag's pause of the animations, the paper style, the action counts and the
 // breath effect.
 // 0x7100410f80
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers.
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::updateVisibility() {
     if (m_SystemFlag != 0) {
         PauseAnimeBySystemFlagPtr(m_SystemFlag, m_ModelLoads.m_Model);
@@ -1023,10 +1019,10 @@ void Chr::selectNoBackModel() {
 
 // Ends the fade of every render object (user parameter 6), then makes the object that was
 // current the current one again.
-// FAKE: inline handle-lookup helper matching gfx::Handle<T>::get() control flow while reusing
-// the already-loaded \slotSerial\: keeping \slotObj == nullptr\ as a branch until CVP lets
+// FAKE: inline handle-lookup helper matching gfx::Handle<T>::get() control flow while reusing the
+// already-loaded \slotSerial\: keeping \slotObj == nullptr\ as a branch until CVP lets
 // CVP::processPHI simplify \(slotSerial == serial) ? slotObj : nullptr\ to \slotObj\ via
-// \sizeModel->m_Objs.size()\ non-null dereference (docs/FAKES.md).
+// \sizeModel->m_Objs.size()\ non-null dereference.
 static inline base::Model* SelectHandleModel(::util::HandleSlot* slots, u32 idx, u64 slotSerial,
                                              const u64* serialPtr) {
     if (idx == ::util::HANDLE_INDEX_NONE) {
@@ -1042,8 +1038,7 @@ static inline base::Model* SelectHandleModel(::util::HandleSlot* slots, u32 idx,
 // Ends the fade of every render object (user parameter 6), then makes the object that was
 // current the current one again.
 // 0x710041d350
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::setModelFadeToDefault() {
     u32 current = m_ModelLoads.m_Model->m_CurrentObj;
     s32 count = static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size());
@@ -1073,7 +1068,7 @@ __attribute__((noinline)) void Chr::setModelFadeToDefault() {
         u64 slotSerial = slots[idx].serial;
         u64 serial = m_ModelLoads.m_Model.m_Serial;
         // FAKE: keeps slotSerial opaque until sizeModel is built and stops GVN::performScalarPRE
-        // from hoisting \zext(idx)\ into a latch i64 phi before \slots[idx].object\ (docs/FAKES.md).
+        // from hoisting \zext(idx)\ into a latch i64 phi before \slots[idx].object\.
         FAKE_VALUE2(slotSerial, idx);
         base::Model* slotObj = reinterpret_cast<base::Model*>(slots[idx].object);
         base::Model* sizeModel = (slotSerial == serial) ? slotObj : nullptr;
@@ -1200,6 +1195,7 @@ ChrHandle& ChrHandle::operator=(const Handle<T>& h) {
     assign(chr);
     return *this;
 }
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template ChrHandle& ChrHandle::operator=(const Handle<fld::npc::Npc>& h);
 template ChrHandle& ChrHandle::operator=(const Handle<fld::party::Party>& h);
 
@@ -1235,14 +1231,6 @@ std::string FindModelName(const std::string& name) {
     return "";
 }
 
-// FAKE (docs/FAKES.md): keeps `halfSize` as `(halfW, halfH, 0)` until `halfD` is loaded and ties
-// `halfSize._v` to `maxR` so PostGenericScheduler emits `fcsel s2, s1, s0, mi` before `mov v3.s[2], v1.s[0]`.
-#if MATCHING
-#define FAKE_VALUE_FP_DEP(x, dep) asm("" : "+w"(x) : "w"(dep))
-#else
-#define FAKE_VALUE_FP_DEP(x, dep) ((void)(x), (void)(dep))
-#endif
-
 // Slot 69: sizes the collision object from the hit box and puts it at the position.
 // 0x710041a4e4
 void Chr::setupHitObj() {
@@ -1273,6 +1261,7 @@ void Chr::setupHitObj() {
         obj->nextPos = pos2;
         obj->pos = pos2;
         obj->updateProbes();
+        // FAKE: an empty asm hides `pos._v` from the optimiser.
         FAKE_VALUE_FP(pos._v);
         obj->m_Rising = false;
         obj->m_Airborne = false;
@@ -1385,8 +1374,7 @@ u32 Chr::getFollowDepth(u32 level) {
 // Rebuilds the "access" part of the hit shape from m_AccessSize and m_AccessOffsetPos: a box
 // (YAOBB) when its type is 5, else a cylinder for a round base or an ellipse.
 // 0x7100412b00
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::refreshHitShape() {
     collision::hit::ShapeObj* shape =
         reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("access");
@@ -1432,6 +1420,7 @@ __attribute__((noinline)) void Chr::refreshHitShape() {
 // Recomputes the pose of the model now: shows the current object, steps its animations and the
 // skeletal blend, then applies the transform to every render object and moves the locators.
 // Inlined into updateAttached and updateFollowChain.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static __attribute__((always_inline)) void CalcModelPose(base::Model* model) {
     model->updateShow();
     gfx::ModelAnimSet* animSet = model->getObj()->m_AnimSet;
@@ -1488,8 +1477,7 @@ static inline f32 GetModelCameraAngle(Chr* chr) {
 // Turns the back face off: faces the camera's side, turns by flipping only and takes the model
 // without a back when the character faces right.
 // 0x71004162c0
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::disableBackFace() {
     if (m_Direction.m_PeraType != PeraType_HaveBackModel) {
         return;
@@ -1509,8 +1497,7 @@ __attribute__((noinline)) void Chr::disableBackFace() {
 
 // Turns the back face on again when the model set has a back model.
 // 0x71004165fc
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::enableBackFace() {
     if (!m_ModelLoads.hasBackModel()) {
         return;
@@ -1625,8 +1612,7 @@ void Chr::updateBomBreath() {
 // Slot 10: the model's visibility (following the character ridden), the blend of the animation in
 // m_BlendCh, and the turn when nothing carries the character.
 // 0x7100411a2c
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::updateChildren() {
     if (m_Ride != nullptr && m_Ride->chr.get() != nullptr && !m_Ride->ignoreVisible) {
         if (m_Ride->keepFollowFlag) {
@@ -1732,8 +1718,7 @@ Param::~Param() {}
 // Slot 4: the paper turn's squash (the object at 0x928) around the turn, the children, then the
 // wind, the sound trigger's pause mask and the system flag's pause of the animations.
 // 0x7100411938
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::updateBefore() {
     // The paper bounce when a character's paper turn ends: g_MoveWork's unk_194... for the
     // others, unk_1a8... for Mario on side 2 (use cos, speed, duration, power x, power z).
@@ -1746,9 +1731,9 @@ __attribute__((noinline)) void Chr::updateBefore() {
                 m_Bouncing = false;
                 m_BounceLoop = fld::player::g_MoveWork.unk_1a8;
                 m_BounceScaleX = fld::player::g_MoveWork.unk_1ac;
-                // FAKE (docs/FAKES.md): the assume gives the load a second use until isel, so the
-                // pre-link SimplifyCFG does not sink this arm's tail into the other's; main's
-                // pre-link left both arms whole (the back end then sinks from ScaleY's store on).
+                // FAKE: the assume gives the load a second use until isel, so the pre-link
+                // SimplifyCFG does not sink this arm's tail into the other's; main's pre-link left
+                // both arms whole (the back end then sinks from ScaleY's store on).
                 f32 scaleY = fld::player::g_MoveWork.unk_1b0;
                 __builtin_assume(scaleY == scaleY);
                 m_BounceScaleY = scaleY;
@@ -2019,11 +2004,11 @@ void Chr::fitHitSizeToModel(const collision::mesh::MeshData* mesh) {
         math::Vec3 hiOld = hi;
         math::Vec3 partMax = part.m_Max;
         math::Vec3 move = part.m_Translate;
-        // FAKE: FAKE_VALUE_FP (docs/FAKES.md): main adds the move as the later value (`fadd max, move`).
+        // FAKE: FAKE_VALUE_FP: main adds the move as the later value (`fadd max, move`).
         FAKE_VALUE_FP(move._v);
         partMax += move;
         hi.set_z(hiTmp.get_z());
-        // FAKE: FAKE_VALUE_FP (docs/FAKES.md): keep hi.xy from v1 in the sunk set_z result v4.
+        // FAKE: FAKE_VALUE_FP: keep hi.xy from v1 in the sunk set_z result v4.
         FAKE_VALUE_FP(hi._v);
         if (partMax.get_x() < lo.get_x()) lo.set_x(partMax.get_x());
         if (partMax.get_y() < lo.get_y()) lo.set_y(partMax.get_y());
@@ -2034,13 +2019,13 @@ void Chr::fitHitSizeToModel(const collision::mesh::MeshData* mesh) {
         hiTmp._v = (partMax.get_z() > hiTmp.get_z()) ? partMax._v : hiTmp._v;
         hi.set_x(hiOld.get_x());
         hi.set_y(hiOld.get_y());
-        // FAKE: FAKE_VALUE_FP (docs/FAKES.md): keep the intermediate hi.zw lanes alive across the xy merge.
+        // FAKE: FAKE_VALUE_FP: keep the intermediate hi.zw lanes alive across the xy merge.
         FAKE_VALUE_FP(hi._v);
         hi.set_z(hiTmp.get_z());
     }
-    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): puts hi's exit phi before lo's, main's operand order in hi + lo.
+    // FAKE: FAKE_VALUE_FP: puts hi's exit phi before lo's, main's operand order in hi + lo.
     FAKE_VALUE_FP(hi._v);
-    // FAKE: the probability (docs/FAKES.md) keeps the block frequencies, so the spill slots, in main's order.
+    // FAKE: the probability keeps the block frequencies, so the spill slots, in main's order.
     if (__builtin_expect_with_probability(first, false, 0.6)) {
         return;
     }
@@ -2076,13 +2061,12 @@ static inline u32 CheckGroundMaterialUDM(CollisionWorld* scene, const CollisionS
     u64 filter;
     CollisionResult result;
     u32 material = 0;
-    // FAKE: FAKE_VALUE (docs/FAKES.md): main loads the scene pointer after the result's
-    // initial stores; passed by value, clang loads it first.
+    // FAKE: FAKE_VALUE: main loads the scene pointer after the result's initial stores; passed by
+    // value, clang loads it first.
     FAKE_VALUE(scene);
-    if (CollisionWorld* world =
-            reinterpret_cast<CollisionWorld*>(scene->m_Scene->m_Tree.get())) {
+    if (const collision::hit::CheckCTree* tree = scene->m_Scene->m_Tree.get()) {
         filter = 0;
-        world->checkSegmentScene(seg, &result, &filter, nullptr, 0, 0);
+        tree->checkSegmentScene(seg, &result, &filter, nullptr, 0, 0);
         if (result.m_Object != nullptr) {
             material = static_cast<u8>(result.m_Hit.m_Word28);
         }
@@ -2101,8 +2085,7 @@ static inline u32 GetGroundMaterialUDM(const math::Vec3& pos) {
 // material up with a segment down through the map collision (from half a unit above the
 // position to half a unit below).
 // 0x7100417ddc
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::updateDispModel(bool checkGround) {
     if (!m_Visible) {
         return;
@@ -2135,6 +2118,7 @@ __attribute__((noinline)) void Chr::updateDispModel(bool checkGround) {
 // Shows the emotion balloon `kind` over `chr` and keeps its effect facing the camera, above the
 // character's talk icon; once its time is up (and it is not deferred) the effect is killed.
 // Written out in both bikkuri and hatena.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline bool IsSrtIdentity(const eft::Emitter* emitter) {
     float32x4_t r0 = vld1q_f32(reinterpret_cast<const float*>(&emitter->m_WorldMatrix._m.val[0]));
     float32x4_t r1 = vld1q_f32(reinterpret_cast<const float*>(&emitter->m_WorldMatrix._m.val[1]));
@@ -2149,6 +2133,7 @@ __attribute__((always_inline)) static inline bool IsSrtIdentity(const eft::Emitt
            r3[0] == 0.0f && r3[1] == 0.0f && r3[2] == 0.0f;
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void ShowEmotionBalloon(Chr* chr, s32 kind,
                                                                     EmotionBalloonViewType view,
                                                                     f32 frame) {
@@ -2185,6 +2170,7 @@ __attribute__((always_inline)) static inline void ShowEmotionBalloon(Chr* chr, s
                 dst[6] = r3a;
                 dst[7] = r3b;
                 emitter->m_IsIdentity = IsSrtIdentity(emitter);
+                // FAKE: an empty asm, so that the code before and after it is not merged or moved.
                 FAKE_BARRIER();
             }
         }
@@ -2192,6 +2178,7 @@ __attribute__((always_inline)) static inline void ShowEmotionBalloon(Chr* chr, s
     if (balloon.m_Effect.m_Effect != nullptr) {
         eft::Effect* effect = reinterpret_cast<eft::Effect*>(
             __builtin_annotation(reinterpret_cast<uintptr_t>(balloon.m_Effect.m_Effect), "fake"));
+        // FAKE: the annotation hides `chr` from the optimiser.
         Chr* chrFake = reinterpret_cast<Chr*>(
             __builtin_annotation(reinterpret_cast<uintptr_t>(chr), "fake"));
         if (effect->m_Id == chrFake->m_EmotionBalloon.m_Effect.m_Id) {
@@ -2242,10 +2229,10 @@ static void NotifyFadeOutStart(gfx::ModelFadeComponent* fade) {
 }
 
 // The fade parameter of the unit's render object, made on first use (ModelObj::getComponent).
-// FAKE: getComponent written out (docs/FAKES.md): main hands the new component the unit's object
-// read again after the map insert (`ldr x8, [x20]` before `str x8, [x21, #8]`), where the member
-// template attaches `this`, kept in a register. Always inlined: with startModelFadeIn as a second
-// caller LLVM keeps it out of line, and main inlines it in both.
+// FAKE: getComponent written out: main hands the new component the unit's object read again after
+// the map insert (`ldr x8, [x20]` before `str x8, [x21, #8]`), where the member template attaches
+// `this`, kept in a register. Always inlined: with startModelFadeIn as a second caller LLVM keeps
+// it out of line, and main inlines it in both.
 __attribute__((always_inline)) static inline void MakeFadeComponent(wld::base::ModelUnit* unit) {
     gfx::models::DefaultObj* obj = unit->obj;
     auto it = obj->m_Components.find(gfx::ModelFadeComponent::KIND);
@@ -2287,8 +2274,7 @@ static inline void StartModelFade(gfx::models::DefaultObj* obj, s32 type) {
 // Fades every render object of the model in: makes each object's fade parameter (user parameter
 // 6) on first use, then starts the fade unless the object is held hidden (state 3).
 // 0x710041cbe8
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::startModelFadeIn() {
     // The loop of startModelFadeOut. In the latch main reads the slot once (`ldp` serial, object)
     // and builds both the count's model and the next pass's model from that one serial, as
@@ -2318,7 +2304,7 @@ __attribute__((noinline)) void Chr::startModelFadeIn() {
         base::Model* slotObj = reinterpret_cast<base::Model*>(slots[idx].object);
         base::Model* sizeModel = (slotSerial == serial) ? slotObj : nullptr;
         count = static_cast<s32>(sizeModel->m_Objs.size());
-        // FAKE: SelectHandleModel, as in setModelFadeToDefault (docs/FAKES.md).
+        // FAKE: the lookup through SelectHandleModel, as in setModelFadeToDefault.
         model = SelectHandleModel(slots, idx, slotSerial, &m_ModelLoads.m_Model.m_Serial);
     } while (i < count);
     model->m_CurrentObj = current;
@@ -2327,8 +2313,7 @@ __attribute__((noinline)) void Chr::startModelFadeIn() {
 // Fades every render object out the same way; an object that was not fading starts from its fade
 // parameter's callback (or the speed) and is drawn with the fade from now on.
 // 0x710041d190
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::startModelFadeOut() {
     // The same loop as setModelFadeToDefault's and startModelFadeIn's: main reads the count and the
     // model again at the end of each pass from one read of the slot (serial, object), the model
@@ -2360,7 +2345,7 @@ __attribute__((noinline)) void Chr::startModelFadeOut() {
         base::Model* slotObj = reinterpret_cast<base::Model*>(slots[idx].object);
         base::Model* sizeModel = (slotSerial == serial) ? slotObj : nullptr;
         count = static_cast<s32>(sizeModel->m_Objs.size());
-        // FAKE: SelectHandleModel, as in setModelFadeToDefault (docs/FAKES.md).
+        // FAKE: the lookup through SelectHandleModel, as in setModelFadeToDefault.
         model = SelectHandleModel(slots, idx, slotSerial, &m_ModelLoads.m_Model.m_Serial);
     } while (i < count);
     model->m_CurrentObj = current;
@@ -2431,8 +2416,8 @@ static inline float32x4x4_t MatrixInverse4x3SetFollow(float32x4x4_t m) {
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
     float32x4_t p0 = vmulq_f32(vmulq_f32(m.val[0], r1_yzxw), r2_zxyw);
-    // FAKE: __builtin_annotation (docs/FAKES.md): keep `r1_zxyw * r0` and `... * r2_yzxw`
-    // operand order in 0x0108 and 0x0110 without INLINEASM scheduling effects.
+    // FAKE: __builtin_annotation: keep `r1_zxyw * r0` and `... * r2_yzxw` operand order in 0x0108
+    // and 0x0110 without INLINEASM scheduling effects.
     uint64x2_t m0u = vreinterpretq_u64_f32(m.val[0]);
     uint64x2_t m0u_ann = {
         __builtin_annotation(vgetq_lane_u64(m0u, 0), "fake"),
@@ -2441,6 +2426,7 @@ static inline float32x4x4_t MatrixInverse4x3SetFollow(float32x4x4_t m) {
     float32x4_t r0 = vreinterpretq_f32_u64(m0u_ann);
     uint64x2_t r2u = vreinterpretq_u64_f32(r2_yzxw);
     uint64x2_t r2u_ann = {
+        // FAKE: the annotation hides `vgetq_lane_u64(r2u, 0)` from the optimiser.
         __builtin_annotation(vgetq_lane_u64(r2u, 0), "fake"),
         __builtin_annotation(vgetq_lane_u64(r2u, 1), "fake")
     };
@@ -2613,8 +2599,8 @@ void Chr::applyRideMtx() {
     math::Mtx43 mtx = m_Ride->getMtx();
     if (m_ModelLoads.m_ModelKind == 1) {
         if (m_Ride->isFlipped()) {
-            // FAKE: barrier (docs/FAKES.md): main reads m_Ride again after the call; our link
-            // imports Ride::isFlipped and sees it as read-only, so it would keep the pointer.
+            // FAKE: barrier: main reads m_Ride again after the call; our link imports
+            // Ride::isFlipped and sees it as read-only, so it would keep the pointer.
             FAKE_BARRIER();
             m_ModelLoads.setFlip(m_Ride->flipScale < 0.0f);
         }
@@ -2637,8 +2623,7 @@ void Chr::applyRideMtx() {
 // starts the new animation at the old one's frame. A paper model turned to the back that changes
 // to the front style turns to the camera at once. Returns the loads' result.
 // 0x71004183e4
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) s32 Chr::changeAnime(const char* name, s32 index, f32 blend, bool force, bool keepFrame) {
     if (m_FixAnime) {
         if (!force) {
@@ -2751,8 +2736,7 @@ static inline void ChangeModelStyle(Chr* chr, s32 style) {
 // follows its angle, and a tilting character leans toward its ground normal. Then the model style
 // follows the side shown: 0/1 front/back, 2/3 without a back model, 4/5 for the side views.
 // 0x7100415b9c
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Chr::applyDir(bool direct, bool force) {
     if (m_LockLook) {
         if (Chr* target = m_LockLookTarget.get()) {
@@ -3160,7 +3144,7 @@ Param::Param()
 
 // The constructors of the members of Chr that wld/chr/chr.h (694 units) declares without one, on structs of the
 // same layout.
-// FAKE: in-place stand-ins for those constructors (docs/FAKES.md): what Chr's constructor stores for them.
+// FAKE: in-place stand-ins for those constructors: what Chr's constructor stores for them.
 
 // Direction: a paper model that turns normally.
 static inline Direction MakeDirection() {
@@ -3277,7 +3261,7 @@ static inline std::nullptr_t InitActions(Chr* chr) {
 // at a random frame in [0, 60).
 // 0x710040f238
 Chr::Chr(Owner* owner, void* data)
-    // FAKE: Object(HANDLE_TYPE_WORLD) in main (docs/FAKES.md): the handle part is made first, then copied onto
+    // FAKE: Object(HANDLE_TYPE_WORLD) in main: the handle part is made first, then copied onto
     // itself, because wld/handle.h's Object has only the default constructor.
     : Object((::util::ConstructHandlePtr(static_cast<Object*>(this), HANDLE_TYPE_WORLD), static_cast<Object&>(*this))),
       m_Owner(owner),
@@ -3363,7 +3347,7 @@ Chr::Chr(Owner* owner, void* data)
     std::string_view name("unnamed");
     m_HitShape->name.assign(name.data(), name.size());
 
-    // FAKE: `new Target` in main, whose constructor registers it (docs/FAKES.md).
+    // FAKE: `new Target` in main, whose constructor registers it.
     void* targetStorage = operator new(sizeof(Target));
     ::util::ConstructHandlePtr(targetStorage, HANDLE_TYPE_WORLD);
     Target* target = new (targetStorage) Target;
@@ -3446,6 +3430,7 @@ Chr::~Chr() {
     TalkAnim* talk = m_TalkAnim;
     m_TalkAnim = nullptr;
     delete talk;
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 i = 31; i >= 0; --i) {
         Ride* rider = m_Riders[i];
@@ -3496,8 +3481,8 @@ void Chr::checkHit(void* data, bool react) {
     fld::player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
     fld::npc::Npc* npc = DynamicCast<fld::npc::Npc>(this);
     fld::mobj::Mobj* mobj = DynamicCast<fld::mobj::Mobj>(this);
-    bool otherIsPlayer = otherChr != nullptr && DynamicCast<fld::player::Player>(otherChr) != nullptr;
-    bool otherIsNotParty = otherChr == nullptr || DynamicCast<fld::party::Party>(otherChr) == nullptr;
+    bool otherIsParty = otherChr != nullptr && DynamicCast<fld::party::Party>(otherChr) != nullptr;
+    bool otherIsNotPlayer = otherChr == nullptr || DynamicCast<fld::player::Player>(otherChr) == nullptr;
 
     bool canCheckPlayerJump = true;
     if (mario->m_YoshiFlyEndValue > 0.0f) {
@@ -3526,8 +3511,8 @@ void Chr::checkHit(void* data, bool react) {
         if (!fld::player::g_Manager->m_Param->isAccessHit(mario, this)) {
             return false;
         }
-        // FAKE: the same pointer again (docs/FAKES.md): main keeps the balloon type's test, whose
-        // two arms do the same.
+        // FAKE: the same pointer again: main keeps the balloon type's test, whose two arms do the
+        // same.
         fld::player::Player* player = mario;
         if (m_Access != nullptr && (m_Access->balloonSubType == 1 || m_Access->balloonSubType == 2)) {
             player = reinterpret_cast<fld::player::Player*>(
@@ -3549,8 +3534,8 @@ void Chr::checkHit(void* data, bool react) {
 
     std::string_view selfName = self->m_Name;
     std::string_view otherName;
-    // FAKE: the name's length again (docs/FAKES.md): main passes the size, not the constant 9, to
-    // the "koura_hit" compare, which stays a call.
+    // FAKE: the name's length again: main passes the size, not the constant 9, to the "koura_hit"
+    // compare, which stays a call.
     size_t otherLen = 0;
     if (selfName == "access" && other != nullptr && std::string_view(other->m_Name) == "." && accessFront) {
         if (fld::player::g_Manager->m_Param->isAccessHit(mario, this)) {
@@ -3565,7 +3550,7 @@ void Chr::checkHit(void* data, bool react) {
     } else if (selfName == "hammer") {
         info->m_Group = 2;
     } else if (other != nullptr && (otherName = std::string_view(other->m_Name),
-                                    otherLen = __builtin_annotation(otherName.size(), "fake"), otherName == "hammer")) {
+                                    otherLen = __builtin_annotation(otherName.size(), "fake"), otherName == "hammer")) {  // FAKE: the annotation hides `otherName.size()` from the optimiser.
         info->m_Group = 15;
     } else if (other != nullptr && otherName == "hammer_shake") {
         if (m_ReactionFlags & 0x20000) {
@@ -3576,7 +3561,7 @@ void Chr::checkHit(void* data, bool react) {
         u32 selfGroup = self->m_Group;
         if ((m_ReactionFlags & 0x4000000) || selfGroup == 0x200) {
             info->m_Group = 26;
-            if (otherIsPlayer) {
+            if (otherIsParty) {
                 if (fld::party::Party* party = DynamicCast<fld::party::Party>(otherChr)) {
                     if (selfGroup != 0x200) {
                         party->m_KouraHitChr.reset();
@@ -3651,10 +3636,10 @@ void Chr::checkHit(void* data, bool react) {
             }
         }
         if ((m_ReactionFlags & 0x400) && otherChr != nullptr && (otherChr->m_StatusFlags & STATUS_FALL)) {
-            if (npc != nullptr && otherIsPlayer) {
+            if (npc != nullptr && otherIsParty) {
                 goto post_reaction;
             }
-            bool notNpcJump = npc == nullptr || otherIsNotParty;
+            bool notNpcJump = npc == nullptr || otherIsNotPlayer;
             if (!notNpcJump && !canCheckPlayerJump) {
                 goto post_reaction;
             }
@@ -3666,7 +3651,7 @@ void Chr::checkHit(void* data, bool react) {
                     info->m_Group = 2;
                 }
             } else {
-                if (mobj == nullptr || otherIsNotParty ||
+                if (mobj == nullptr || otherIsNotPlayer ||
                     !(mario->m_Flags->action & fld::player::ACTION_PARTY_NO_CALL)) {
                     info->m_Group = 10;
                 } else {
@@ -3725,7 +3710,7 @@ static inline float32x4x4_t MatrixInverse4x3Mesh(float32x4x4_t m) {
         m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    // FAKE: FAKE_VALUE_FP: rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
     float32x4_t r0 = m.val[0];
     FAKE_VALUE_FP(r0);
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
@@ -3779,7 +3764,7 @@ static inline float32x4x4_t MatrixInverse4x3Mesh(float32x4x4_t m) {
 }
 
 // A copy of a shape of the data.
-// FAKE: stands for CBShapeData::Shape's copy constructor, as in wld/fld/col/manager.cpp (docs/FAKES.md): main copies
+// FAKE: stands for CBShapeData::Shape's copy constructor, as in wld/fld/col/manager.cpp: main copies
 // every member but the index, which the implicit copy does not do.
 struct ShapeCopy {
     ShapeCopy(const CBShapeData::Shape& o)
@@ -4106,7 +4091,7 @@ static inline void SetSurfaceEffectY(Chr* chr, eft::Effect* effect) {
     }
 }
 
-// FAKE: explicit ChrType::isKindOf check without null guard instead of DynamicCast (docs/FAKES.md).
+// FAKE: explicit ChrType::isKindOf check without null guard instead of DynamicCast.
 static inline fld::player::Player* CastPlayer(Chr* chr) {
     const ChrType* type = static_cast<const ChrType*>(chr->getDefaultParam());
     if (!type->isKindOf(fld::player::Player::GetStaticType())) {
@@ -4115,7 +4100,7 @@ static inline fld::player::Player* CastPlayer(Chr* chr) {
     return static_cast<fld::player::Player*>(chr);
 }
 
-// FAKE: always_inline (docs/FAKES.md).
+// FAKE: always_inline: main has it inlined, and clang would keep a call.
 static __attribute__((always_inline)) inline void UpdatePaperLoopEffect(Chr* chr, eft::Handle& handle, bool isStop) {
     if (!handle.isValid()) {
         return;
@@ -4234,7 +4219,7 @@ static inline void UpdateLoopGroundAndMove(Chr* chr, u32 material, s32 mode, s32
             if (chr->m_WasFlowAttr) {
                 eft::Effect* effect = chr->m_LoopEffectHandle.m_Effect;
                 f32 dir;
-                // FAKE: nomerge (docs/FAKES.md): keeps the two CalcDir calls out of the common tail.
+                // FAKE: nomerge: keeps the two CalcDir calls out of the common tail.
                 [[clang::nomerge]] dir = math::CalcDir(chr->m_SurfaceMove);
                 effect->setRotateY(360.0f - dir);
             }
@@ -4268,7 +4253,7 @@ static inline void UpdateLoopGroundAndMove(Chr* chr, u32 material, s32 mode, s32
             if (chr->m_WasFlowAttr) {
                 eft::Effect* effect = chr->m_LoopStopEffectHandle.m_Effect;
                 f32 dir;
-                // FAKE: nomerge (docs/FAKES.md): keeps the two CalcDir calls out of the common tail.
+                // FAKE: nomerge: keeps the two CalcDir calls out of the common tail.
                 [[clang::nomerge]] dir = math::CalcDir(chr->m_SurfaceMove);
                 effect->setRotateY(180.0f - dir);
             }
@@ -4276,7 +4261,8 @@ static inline void UpdateLoopGroundAndMove(Chr* chr, u32 material, s32 mode, s32
     }
 }
 
-// FAKE: non-static/non-inline so --lto-O2 inlines math::CalcDir(f32, f32) into UpdateLoopEffects before inlining into Chr::updateHit (docs/FAKES.md).
+// FAKE: non-static/non-inline so --lto-O2 inlines math::CalcDir(f32, f32) into UpdateLoopEffects before inlining into
+// Chr::updateHit.
 void UpdateLoopEffects(Chr* chr) {
     if (chr->m_MainLoopEffect) {
         if (chr->m_Visible) {
@@ -4418,7 +4404,7 @@ void Chr::updateHit() {
                 {
                     std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
                     std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
-                    reinterpret_cast<CollisionWorld*>(tree.get())->checkSegmentScene(
+                    tree->checkSegmentScene(
                         seg, &result, reinterpret_cast<const u64*>(&filter), nullptr,
                         0x1000000000000000ULL, 0);
                 }
@@ -4556,11 +4542,10 @@ void Chr::updateHit() {
     }
 }
 
-// ForEachModel's model and current object (pera_calculator_no_flip_for_pera_dir_check.cpp).
+// FAKE: ForEachModel's model and current object (pera_calculator_no_flip_for_pera_dir_check.cpp).
 // Out of line here so that unit's loop has opaque calls when its own passes run: inline, the
 // per-unit -O3 passes split off an empty-list loop (partial unswitching) and fold the model
 // handle's null paths into a select, which main has neither of. The link (-O2) inlines both.
-// See docs/FAKES.md.
 base::Model* ForEachModelGetModel(Chr* chr) {
     return chr->m_ModelLoads.m_Model.get();
 }
@@ -4569,17 +4554,17 @@ gfx::models::DefaultObj* ForEachModelGetObj(base::Model* model) {
     return model->getCurrentObj();
 }
 
-// SetupAfterReflection's texture name (pera_calculator_no_flip_for_pera_dir_check.cpp). Out of
+// FAKE: SetupAfterReflection's texture name (pera_calculator_no_flip_for_pera_dir_check.cpp). Out of
 // line so the name's address is formed only at the link, after that unit's loop is rotated: its
 // LICM then puts it in the loop preheader as in main, not with the early-hoisted InitArg fields
-// (a register differs). See docs/FAKES.md.
+// (a register differs).
 const char* SetupAfterReflectionGetName(Chr* chr) {
     return chr->m_Name;
 }
 
-// pera_model::ForEachPeraChara's current paper character: the current render object when it is a
+// FAKE: pera_model::ForEachPeraChara's current paper character: the current render object when it is a
 // gfx::models::PeraChara, or null. Out of line here for the same reason as ForEachModelGetObj
-// (inlined at link time; see docs/FAKES.md).
+// (inlined at link time).
 gfx::models::PeraChara* ForEachPeraCharaGetObj(base::Model* model) {
     if (model->m_Objs.empty()) {
         return nullptr;

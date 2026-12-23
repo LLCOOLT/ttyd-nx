@@ -8,6 +8,7 @@ extern "C" {
 // msg::Manager's unit: there they are only declared, so alias analysis does not know their size
 // and keeps the constructor's byte and memset stores ahead of LMS_SetMemFuncs's two stores, as in
 // main. Hidden, so every unit still reaches them directly (adrp), as main does.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) LMS_MallocFunc LMSi_MallocFunc;
 __attribute__((visibility("hidden"))) LMS_FreeFunc LMSi_FreeFunc;
 
@@ -92,7 +93,7 @@ static const void* LMS_GetText(const LMS_MessageBinary* msg, s32 index) {
 }
 
 // 0x7100287b80
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from msg::Manager callers.
+// FAKE: noinline: main calls it out of line from msg::Manager callers.
 __attribute__((noinline)) s32 LMS_GetTextSize(const LMS_MessageBinary* msg, s32 index) {
     const u8* text = static_cast<const u8*>(LMS_GetText(msg, index));
     if (text == nullptr) {
@@ -171,8 +172,7 @@ static s32 LMS_GetStyleIndex(const LMS_MessageBinary* msg, s32 index) {
 }
 
 // 0x7100287df0
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) s32 LMS_GetStyleIndexByLabel(const LMS_MessageBinary* msg, const char* label) {
     s32 index = LMS_GetTextIndexByLabel(msg, label);
     if (index < 0) {
@@ -205,8 +205,8 @@ static s32 LMS_GetColorIndexByLabel(const LMS_ProjectBinary* prj, const char* la
     if (prj->clb1 == -1) {
         return -2;
     }
-    // FAKE: through a copy of the header (docs/FAKES.md): main reads the block list before it
-    // measures the label, only here.
+    // FAKE: through a copy of the header: main reads the block list before it measures the label,
+    // only here.
     const LMS_Binary binary = prj->common;
     return LMSi_SearchLabelByName(&binary, prj->clb1, label);
 }

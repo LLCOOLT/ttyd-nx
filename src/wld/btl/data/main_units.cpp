@@ -8,7 +8,7 @@ namespace wld {
 namespace btl {
 
 namespace unit {
-// FAKE: hidden declarations: main reaches the unit tables with adrp/add (docs/FAKES.md).
+// FAKE: hidden declarations: main reaches the unit tables with adrp/add.
 #pragma GCC visibility push(hidden)
 // TODO: each table is defined in its unit's file, in that file's namespace (unit::enemy,
 // unit::party, unit::boss, ...); these declarations stand in for those headers.

@@ -26,6 +26,7 @@
 #include "wld/res/manager.h"
 #include "gfx/lct/locator.h"
 
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template class wld::base::StateManager<wld::btl::mobj::Mobj, wld::btl::mobj::MobjStateId>;
 
 namespace wld {
@@ -83,10 +84,10 @@ void Mobj::updateBefore() {
                 m_RideRotate.get_x() * 0.017453292f,
                 m_RideRotate.get_y() * 0.017453292f,
                 m_RideRotate.get_z() * 0.017453292f));
-            // FAKE: (docs/FAKES.md) the inner test reads m_Ride as a void*. Main's merge passes the
-            // tested m_Ride itself to getMtx on the null path: GVN coerces the test's load to the
-            // merge's type with a bitcast, which CVP cannot see through, so no null constant reaches
-            // the phi (tested as Ride*, CVP puts null there and SimplifyCFG drops the null path).
+            // FAKE: the inner test reads m_Ride as a void*. Main's merge passes the tested m_Ride
+            // itself to getMtx on the null path: GVN coerces the test's load to the merge's type
+            // with a bitcast, which CVP cannot see through, so no null constant reaches the phi
+            // (tested as Ride*, CVP puts null there and SimplifyCFG drops the null path).
             if (*reinterpret_cast<void**>(&m_Ride) != nullptr) {
                 // The four axes are read before any of the products (the order of the pre-RA schedule).
                 math::Vec3 ax = rotation.get_axis_x();
@@ -194,8 +195,8 @@ void Mobj::setModelFadeModeToOriginalOpacity() {
     // The fade component (component id 6) is made the first time, bound to the model looked up again.
     auto it = obj->m_Components.find(gfx::ModelFadeComponent::KIND);
     if (it == obj->m_Components.end() || it->second == nullptr) {
-        // FAKE: (docs/FAKES.md) the model looked up again through chr.cpp's out-of-line getter: inlined
-        // only at the link, it keeps the empty-list test that main has.
+        // FAKE: the model looked up again through chr.cpp's out-of-line getter: inlined only at the
+        // link, it keeps the empty-list test that main has.
         obj->addComponent<gfx::ModelFadeComponent>()->attach(chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->()));
     }
     GetObj(this)->m_FadeMode = 4;
@@ -210,7 +211,7 @@ void Mobj::setBakeFade(const char* material, f32 rate) {
 
 // Sets the speed of the animation on channel `index` of `mobj`'s render object (name invented; declared in
 // work.cpp). No copy in main: StageWork::init gets it inlined at link time.
-// FAKE: out of line here so that the inlining happens at link time (docs/FAKES.md).
+// FAKE: out of line here so that the inlining happens at link time.
 void SetAnimeSpeedOf(Mobj* mobj, f32 speed, s32 index) {
     gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr) {
@@ -240,8 +241,8 @@ namespace {
 
 // Puts `texture` of the model's own "<file>.bntx" on every "_MM" sampler of `material`: the
 // source texture (`dst` false) or the destination (true, "_MM2").
-// FAKE: always_inline (docs/FAKES.md): main inlines it into both setBakeFadeSrcTextureFromRes
-// and setBakeFadeDstTextureFromRes.
+// FAKE: always_inline: main inlines it into both setBakeFadeSrcTextureFromRes and
+// setBakeFadeDstTextureFromRes.
 __attribute__((always_inline)) inline void SetBakeFadeTextureFromRes(Mobj* mobj, const char* material,
                                                                      const char* texture, bool dst) {
     gfx::models::DefaultObj* obj = mobj->m_ModelLoads.m_Model.operator->()->getCurrentObj();

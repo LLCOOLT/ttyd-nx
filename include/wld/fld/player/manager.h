@@ -39,6 +39,9 @@ struct AccessEntry {
     // Set by chr::Access::update when the character stops offering its access.
     bool ended = false;  // 0x91
 };
+static_assert(sizeof(AccessEntry) == 0xa0, "AccessEntry layout");
+static_assert(offsetof(AccessEntry, balloon) == 0x58, "AccessEntry layout");
+static_assert(offsetof(AccessEntry, ended) == 0x91, "AccessEntry layout");
 
 // The player's settings (the object at Manager + 0x50; the class is not mapped).
 struct PlayerParam {
@@ -128,6 +131,10 @@ struct PlayerParam {
     bool m_BalloonForceOff;  // 0x13b (player::EnableBalloonForceOff, DisableBalloonForceOff)
     bool m_Unk13c;           // 0x13c
 };
+static_assert(sizeof(PlayerParam) == 0x140, "PlayerParam layout");
+static_assert(offsetof(PlayerParam, m_AccessWaiting) == 0xd0, "PlayerParam layout");
+static_assert(offsetof(PlayerParam, m_BalloonWait) == 0x110, "PlayerParam layout");
+static_assert(offsetof(PlayerParam, m_BalloonForceOff) == 0x13b, "PlayerParam layout");
 
 // Takes back the access a case `name` at `locate` offered (the player's PlayerParam; 0x71008f59a0,
 // not decompiled, the name is invented).
@@ -239,8 +246,16 @@ public:
     DebugInfo m_DebugInfo;  // 0x60
     math::Vec3 m_EncountPos;  // 0x120: the player's position as the encounter stopped it
 };
+static_assert(sizeof(Manager) == 0x130, "Manager layout");
+static_assert(offsetof(Manager, m_Pool) == 0x28, "Manager layout");
+static_assert(offsetof(Manager, m_EncountPos) == 0x120, "Manager layout");
+static_assert(sizeof(Manager::DebugInfo) == 0xc0, "Manager::DebugInfo layout");
+static_assert(offsetof(Manager::DebugInfo, m_CorrectAngle) == 0xd, "Manager::DebugInfo layout");
+static_assert(offsetof(Manager::DebugInfo, m_HammerPrevStick) == 0x18, "Manager::DebugInfo layout");
+static_assert(offsetof(Manager::DebugInfo, m_SleepMsec) == 0xb0, "Manager::DebugInfo layout");
 
 // The player manager, while a field is loaded (0x7102578e60).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 
 // Mario, the player most `player` natives act on.

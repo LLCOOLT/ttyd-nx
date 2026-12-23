@@ -2,6 +2,8 @@
 
 // scene::scenes::A_Logo (RTTI name): the logo scene before the title.
 
+#include <stddef.h>
+
 #include "fs/file.h"
 #include "gfx/camera.h"
 #include "gfx/models/default_obj.h"
@@ -50,6 +52,9 @@ public:
     fs::File* m_LogoFiles[LOGO_COUNT];                 // 0x90
     gfx::models::DefaultObj* m_Logos[LOGO_COUNT];      // 0xa0
 };
+static_assert(sizeof(A_Logo) == 0xb0, "A_Logo layout");
+static_assert(offsetof(A_Logo, m_Timer) == 0x68, "A_Logo layout");
+static_assert(offsetof(A_Logo, m_Logos) == 0xa0, "A_Logo layout");
 
 }  // namespace scenes
 }  // namespace scene

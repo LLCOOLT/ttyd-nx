@@ -113,8 +113,8 @@ void SeqVoice::ForEachChild(F& func, G& cycleFunc) {
 // 0x7100041f5c
 SeqVoice::SeqVoice(Manager* owner, Slot* slot, const char* name, const data::SeqVoiceData* data,
                    data::SeqVoiceInfo* info, const data::VoiceBuffer* sub, Actor* actor, const PlayParam& param,
-                   Listener* listener)
-    : Voice(owner, name, param, listener), m_Buffer(nullptr), m_Info(info), m_Children(nullptr), m_Starting(true),
+                   VoiceBase* parent)
+    : Voice(owner, name, param, parent), m_Buffer(nullptr), m_Info(info), m_Children(nullptr), m_Starting(true),
       m_ParentVolume(1.0f), m_Prepared(false) {
     m_Buffer = GetOwner()->m_SeqVoiceBufferAlloc.Alloc();
     m_Buffer->Set(data, sub);
@@ -138,8 +138,8 @@ SeqVoice::SeqVoice(Manager* owner, Slot* slot, const char* name, const data::Seq
 // 0x7100042760
 SeqVoice::SeqVoice(Manager* owner, Slot* slot, const char* name, const data::SeqVoiceData* data,
                    data::SeqVoiceInfo* info, const data::VoiceBuffer* sub, f32 x, f32 y, f32 z, const PlayParam& param,
-                   Listener* listener)
-    : Voice(owner, name, param, listener), m_Buffer(nullptr), m_Info(info), m_Children(nullptr), m_Starting(true),
+                   VoiceBase* parent)
+    : Voice(owner, name, param, parent), m_Buffer(nullptr), m_Info(info), m_Children(nullptr), m_Starting(true),
       m_ParentVolume(1.0f), m_Prepared(false) {
     m_Buffer = GetOwner()->m_SeqVoiceBufferAlloc.Alloc();
     m_Buffer->Set(data, sub);
@@ -306,6 +306,7 @@ void data::SeqVoiceBuffer::Set(const SeqVoiceData* data, const VoiceBuffer* sub)
         copyInt(element.m_UserParam, m_Voice.m_UserParam);
         copyFloat(element.m_ActorParamA, m_Voice.m_ActorParamA);
         copyFloat(element.m_ActorParamB, m_Voice.m_ActorParamB);
+        // Kept (possibly original): the loop is unrolled as in main.
         #pragma clang loop unroll(full)
         for (s32 j = 0; j < VoiceBuffer::OPTION_COUNT; j++) {
             if (j != 11) {
@@ -456,7 +457,7 @@ void SeqVoice::ReleaseIfStopped() {
 }
 
 // 0x710004318c
-void SeqVoice::IsPlayable(f32 frames) {
+void SeqVoice::UpdateParam(f32 frames) {
     if (m_Stopped || m_Waiting || m_State == STATE_PREPARE || m_Muted || m_Paused || m_Paused2) {
         return;
     }
@@ -1368,7 +1369,7 @@ static inline bool IsSeqVoiceActiveImpl(SeqVoice* voice, ChildCheck&& checkChild
     if (voice->m_Data->m_AutoStop >= 0.0f && !voice->IsEnvelopeEnd()) {
         if (!voice->m_KillRequested) {
             // FAKE: keeps the branch to the shared false return (SimplifyCFG would return the cset); the assume
-            // emits no code and, unlike an empty asm, leaves the jump table compressed (docs/FAKES.md).
+            // emits no code and, unlike an empty asm, leaves the jump table compressed.
             __builtin_assume(voice->m_Data->m_AutoStop >= 0.0f);
             return true;
         }
@@ -1944,7 +1945,7 @@ s32 SeqVoice::GetDataType() const { return m_Info->m_DataType; }
 // 0x710004a388
 s32 SeqVoice::GetDataIndex() const { return m_Info->m_DataIndex; }
 
-// FAKE: the store is made in an inline function, so the bool parameter's zext happens at the call (docs/FAKES.md).
+// FAKE: the store is made in an inline function, so the bool parameter's zext happens at the call.
 static inline void SetPrepare(PlayParam& param, bool layer) { param.m_Prepare = layer; }
 
 // 0x710004a394
@@ -2098,6 +2099,7 @@ void data::VoiceBuffer::Merge(const VoiceBuffer* sub) {
     if (sub->m_MaxTime > UNSET_VALUE) {
         m_MaxTime = sub->m_MaxTime;
     }
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 5; i++) {
         if (sub->m_Envelope[i] > UNSET_VALUE) {
@@ -2110,6 +2112,7 @@ void data::VoiceBuffer::Merge(const VoiceBuffer* sub) {
             m_RandomVolume[i] = sub->m_RandomVolume[i];
         }
     }
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 2; i++) {
         if (sub->m_RandomPitch[i] > UNSET_VALUE) {
@@ -2122,6 +2125,7 @@ void data::VoiceBuffer::Merge(const VoiceBuffer* sub) {
             m_RandomPan[i] = sub->m_RandomPan[i];
         }
     }
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 2; i++) {
         if (sub->m_RandomSpan[i] > UNSET_VALUE) {
@@ -2134,6 +2138,7 @@ void data::VoiceBuffer::Merge(const VoiceBuffer* sub) {
             m_RandomDelay[i] = sub->m_RandomDelay[i];
         }
     }
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 4; i++) {
         if (sub->m_VolumeSwing[i] > UNSET_VALUE) {
@@ -2146,6 +2151,7 @@ void data::VoiceBuffer::Merge(const VoiceBuffer* sub) {
             m_PitchSwing[i] = sub->m_PitchSwing[i];
         }
     }
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 4; i++) {
         if (sub->m_SpanSwing[i] > UNSET_VALUE) {

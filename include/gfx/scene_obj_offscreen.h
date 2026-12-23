@@ -4,6 +4,7 @@
 // a scene drawn off screen. Only the parameters are decompiled so far; their names come from the
 // property set ("offscreen_scene"), the rest of the members are not mapped yet.
 
+#include <stddef.h>
 #include <map>
 #include <memory>
 #include <string>
@@ -82,6 +83,8 @@ public:
     CaptureParams m_Defaults;                                   // 0x30
     std::string m_Names[SLOT_COUNT];                            // 0xe0: the files loaded
 };
+static_assert(sizeof(CaptureParamTable) == 0x110, "CaptureParamTable layout");
+static_assert(offsetof(CaptureParamTable, m_Names) == 0xe0, "CaptureParamTable layout");
 
 class SceneObjOffscreen : public SceneObj, private UtilMixin {
 public:
@@ -170,5 +173,12 @@ public:
     bool m_IsTutorialEvent = false;   // 0x9a8
     bool m_OverwritesParams = false;  // 0x9a9
 };
+static_assert(sizeof(SceneObjOffscreen) == 0x9b0, "SceneObjOffscreen layout");
+static_assert(offsetof(SceneObjOffscreen, m_CameraIndex) == 0x700, "SceneObjOffscreen layout");
+static_assert(offsetof(SceneObjOffscreen, m_UsesCameraParam) == 0x920, "SceneObjOffscreen layout");
+static_assert(offsetof(SceneObjOffscreen, m_MaskClear) == 0x95c, "SceneObjOffscreen layout");
+static_assert(offsetof(SceneObjOffscreen, m_OverwritesParams) == 0x9a9, "SceneObjOffscreen layout");
+static_assert(sizeof(SceneObjOffscreen::Params) == 0x40, "SceneObjOffscreen::Params layout");
+static_assert(offsetof(SceneObjOffscreen::Params, m_Opacity) == 0x34, "SceneObjOffscreen::Params layout");
 
 }  // namespace gfx

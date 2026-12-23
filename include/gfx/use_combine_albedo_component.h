@@ -40,5 +40,10 @@ public:
     models::DefaultObj* m_Model = nullptr;  // 0x08
     std::vector<Shape> m_Shapes;  // 0x10
 };
+static_assert(sizeof(UseCombineAlbedoComponent) == 0x28, "UseCombineAlbedoComponent layout");
+static_assert(offsetof(UseCombineAlbedoComponent, m_Model) == 0x8, "UseCombineAlbedoComponent layout");
+static_assert(offsetof(UseCombineAlbedoComponent, m_Shapes) == 0x10, "UseCombineAlbedoComponent layout");
+static_assert(sizeof(UseCombineAlbedoComponent::Shape) == 0x38, "UseCombineAlbedoComponent::Shape layout");
+static_assert(offsetof(UseCombineAlbedoComponent::Shape, m_SubName) == 0x20, "UseCombineAlbedoComponent::Shape layout");
 
 }  // namespace gfx

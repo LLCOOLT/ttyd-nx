@@ -66,6 +66,10 @@ public:
     const ResLightAnim* m_pRes;  // 0x60
 };
 static_assert(sizeof(LightAnimObj) == 0x68, "");
+static_assert(sizeof(LightAnimObj::Builder) == 0x58, "LightAnimObj::Builder layout");
+static_assert(sizeof(LightAnimObj::Builder::MemoryBlock) == 0x20, "LightAnimObj::Builder::MemoryBlock layout");
+static_assert(offsetof(LightAnimObj::Builder::MemoryBlock, m_Offset) == 0x18,
+              "LightAnimObj::Builder::MemoryBlock layout");
 
 // A camera animation (0x68 bytes).
 class CameraAnimObj : public SceneAnimObj {
@@ -115,6 +119,10 @@ public:
     const ResCameraAnim* m_pRes;  // 0x60
 };
 static_assert(sizeof(CameraAnimObj) == 0x68, "");
+static_assert(sizeof(CameraAnimObj::Builder) == 0x58, "CameraAnimObj::Builder layout");
+static_assert(sizeof(CameraAnimObj::Builder::MemoryBlock) == 0x20, "CameraAnimObj::Builder::MemoryBlock layout");
+static_assert(offsetof(CameraAnimObj::Builder::MemoryBlock, m_Offset) == 0x18,
+              "CameraAnimObj::Builder::MemoryBlock layout");
 
 // A fog animation (0x68 bytes).
 class FogAnimObj : public SceneAnimObj {
@@ -164,6 +172,9 @@ public:
     const ResFogAnim* m_pRes;  // 0x60
 };
 static_assert(sizeof(FogAnimObj) == 0x68, "");
+static_assert(sizeof(FogAnimObj::Builder) == 0x58, "FogAnimObj::Builder layout");
+static_assert(sizeof(FogAnimObj::Builder::MemoryBlock) == 0x20, "FogAnimObj::Builder::MemoryBlock layout");
+static_assert(offsetof(FogAnimObj::Builder::MemoryBlock, m_Offset) == 0x18, "FogAnimObj::Builder::MemoryBlock layout");
 
 }  // namespace g3d
 }  // namespace nn

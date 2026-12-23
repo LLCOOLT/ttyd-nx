@@ -15,15 +15,7 @@
 #include "nn/util/util_CharacterEncoding.h"
 #include "pouch/pouch.h"
 #include "types.h"
-
-// What the system keyboard returns: the text typed and whether it was decided.
-struct SoftwareKeyboardResult {
-    std::string text;
-    bool decided = false;
-};
-
-// The language Yoshi's name is typed in (0x710251c740; who sets it is not traced).
-extern __attribute__((visibility("hidden"))) s32 s_KeyboardLanguage;
+#include "ui/software_keyboard.h"
 
 namespace {
 

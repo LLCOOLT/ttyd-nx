@@ -18,7 +18,7 @@
 #include "pouch/pouch.h"
 #include "save/manager.h"
 #include "scene/manager.h"
-#include "snd/game.h"
+#include "snd/gogo_s.h"
 #include "snd/group_ctrl.h"
 #include "sys/proc/proc.h"
 #include "sys/time/manager.h"
@@ -72,7 +72,7 @@ gfx::models::DefaultObj* CreateLogo(gfx::models::DefaultObj::CreateArg& arg, gfx
 // Turns the script manager's threaded build off once its current build is done; false while it
 // is still building.
 inline bool EndThreadBuild() {
-    // FAKE: __builtin_expect (docs/FAKES.md): main lays the skip step out cold (it calls
+    // Kept (possibly original): __builtin_expect: main lays the skip step out cold (it calls
     // fade::Manager::clear and runOrNext out of line there) and places the shared "to the title" tail
     // after it; unhinted both fades inline and the blocks are ordered differently.
     if (__builtin_expect(as::g_Manager->m_ThreadBuild, 1)) {
@@ -259,7 +259,7 @@ bool A_Logo::exec() {
         if (!wld::res::g_ResManager->isLoaded()) {
             return true;
         }
-        if (!snd::Game::s_Instance->m_GroupCtrl->IsLoaded()) {
+        if (!snd::g_GogoS->m_GroupCtrl->IsLoaded()) {
             return true;
         }
         if (!EndThreadBuild()) {
@@ -294,7 +294,7 @@ bool A_Logo::exec() {
     if (!wld::res::g_ResManager->isLoaded()) {
         return true;
     }
-    if (!snd::Game::s_Instance->m_GroupCtrl->IsLoaded()) {
+    if (!snd::g_GogoS->m_GroupCtrl->IsLoaded()) {
         return true;
     }
     if (!EndThreadBuild()) {

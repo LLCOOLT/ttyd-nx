@@ -15,6 +15,7 @@
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
 #include "script/game.h"
+#include "wld/chr/hit_part.h"
 #include "wld/chr/style_mode.h"
 #include "wld/fld/col/manager.h"
 #include "wld/fld/data.h"
@@ -28,10 +29,14 @@
 using wld::fld::party::Party;
 using wld::fld::party::PartyHandle;
 
-#define HIDDEN __attribute__((visibility("hidden")))
-
-// The text of the hint the game gives now (0x7100aa3970; not decompiled, the name is invented).
-HIDDEN std::string GetCurrentHintText();
+namespace wld {
+namespace fld {
+namespace party {
+// The label of the hint the game gives now (src/unknown/7100aa3148.cpp, 0x7100aa4360).
+std::string SelectHint();
+}  // namespace party
+}  // namespace fld
+}  // namespace wld
 
 // The collision masks of the shell's hit part while Koops's shell hits, and after.
 static const u32 NOKOTARO_HIT_MASK = 0x8003;
@@ -482,7 +487,6 @@ static void SetAffect(PartyHandle handle, s32 affect_type, s32 msec) {
     as::Context::current()->done();
 }
 
-// FAKE: natives not decompiled yet, declared for their registration records.
 // The most partners the field holds.
 static const u32 PARTY_ENTRY_MAX = 7;
 
@@ -676,6 +680,7 @@ static inline const char* NameOf(const as::string& name) {
 
 // Stops the partner and waits until it has stopped; it then stands still. `name` is the stop's
 // name, as a C string or a script string (read only on the first call).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 template <class Name>
 static __attribute__((always_inline)) inline void StopWaitOne(PartyHandle& handle, bool wait_ground, bool no_move,
                                                               bool force_reset_follow, const Name& name) {
@@ -688,14 +693,15 @@ static __attribute__((always_inline)) inline void StopWaitOne(PartyHandle& handl
     if (context->isFirstCall()) {
         StopParty(party, wait_ground, no_move, force_reset_follow, NameOf(name));
     }
-        // FAKE (docs/FAKES.md): main forms the m_Action base in this block and reads m_Request and
-    // m_NoFollowMove from the party as separate reg+reg loads.
+        // FAKE: main forms the m_Action base in this block and reads m_Request and m_NoFollowMove
+        // from the party as separate reg+reg loads.
     const wld::fld::party::Flag* action = &party->m_Action;
     FAKE_VALUE(action);
     bool active = action->m_Prev ? (action->m_Current && party->m_Action.m_Request)
                                  : (action->m_Current || party->m_Action.m_Request);
     bool stopped = false;
     if (!active) {
+        // FAKE: an empty asm hides `party` from the optimiser.
         FAKE_VALUE(party);
         stopped = party->m_NoFollowMove;
     }
@@ -912,16 +918,16 @@ static void MoveBehind(PartyHandle handle) {
     Party* self = handle.get();
     CollisionSegment segment(math::Vec3(pos.get_x(), pos.get_y() + 1.2f, pos.get_z()),
                              math::Vec3(pos.get_x(), pos.get_y() - 1.2f, pos.get_z()));
-    // FAKE: (docs/FAKES.md) the ends assigned again through Vec3::operator=, whose set_z puts z and
-    // w = 0 back into each built vector as in main (556 -> 588 bytes).
+    // FAKE: the ends assigned again through Vec3::operator=, whose set_z puts z and w = 0 back into
+    // each built vector as in main (556 -> 588 bytes).
     segment.m_Start = segment.m_Start;
     segment.m_End = segment.m_End;
     CollisionResult result;
     CollisionResult* resultPtr = &result;
     CollisionWorld* scene = g_CollisionScene;
     u64 mask = self->getCollisionMask();
-    // FAKE: (docs/FAKES.md) keeps &result escaped past handle.get() so PostMI schedules
-    // CollisionResult after self = handle.get() as in main.
+    // FAKE: keeps &result escaped past handle.get() so PostMI schedules CollisionResult after self
+    // = handle.get() as in main.
     if (scene->checkSegment(resultPtr, segment, nullptr, mask)) {
         FAKE_VALUE(resultPtr);
         handle.get()->m_Position = pos;
@@ -1022,7 +1028,7 @@ static PartyHandle GetExPartyHandle() {
 static void EnableBodyHitShape(PartyHandle handle) {
     as::Context::current()->done();
     if (Party* party = handle.get()) {
-        if (party->m_HitShape->findPart("koura_hit")->reactionActive) {
+        if (wld::chr::FindPart(party->m_HitShape, "koura_hit")->reactionActive) {
             handle->m_HitShape->setCollideMask(BODY_HIT_MASK);
         }
     }
@@ -1030,7 +1036,7 @@ static void EnableBodyHitShape(PartyHandle handle) {
 static void DisableBodyHitShape(PartyHandle handle) {
     as::Context::current()->done();
     if (Party* party = handle.get()) {
-        if (party->m_HitShape->findPart("koura_hit")->reactionActive) {
+        if (wld::chr::FindPart(party->m_HitShape, "koura_hit")->reactionActive) {
             handle->m_HitShape->setCollideMask(NOKOTARO_NO_HIT_MASK);
         }
     }
@@ -1038,17 +1044,17 @@ static void DisableBodyHitShape(PartyHandle handle) {
 static void EnableAbilityHitShape(PartyHandle handle) {
     as::Context::current()->done();
     if (Party* party = handle.get()) {
-        wld::chr::HitShape::Part* koura = party->m_HitShape->findPart("koura_hit");
+        wld::chr::HitShape::Part* koura = wld::chr::FindPart(party->m_HitShape, "koura_hit");
         if (koura->reactionActive) {
             handle->m_HitShape->setCollideMask(BODY_HIT_MASK);
             koura->enabled = true;
             koura->setCollideMask(ABILITY_HIT_MASK);
         }
-        wld::chr::HitShape::Part* wind = handle->m_HitShape->findPart("wind_hit");
+        wld::chr::HitShape::Part* wind = wld::chr::FindPart(handle->m_HitShape, "wind_hit");
         if (wind->reactionActive) {
             wind->enabled = true;
         }
-        wld::chr::HitShape::Part* blast = handle->m_HitShape->findPart("blast_hit");
+        wld::chr::HitShape::Part* blast = wld::chr::FindPart(handle->m_HitShape, "blast_hit");
         if (blast->reactionActive) {
             blast->enabled = true;
         }
@@ -1057,16 +1063,16 @@ static void EnableAbilityHitShape(PartyHandle handle) {
 static void DisableAbilityHitShape(PartyHandle handle) {
     as::Context::current()->done();
     if (Party* party = handle.get()) {
-        wld::chr::HitShape::Part* koura = party->m_HitShape->findPart("koura_hit");
+        wld::chr::HitShape::Part* koura = wld::chr::FindPart(party->m_HitShape, "koura_hit");
         if (koura->reactionActive) {
             handle->m_HitShape->setCollideMask(NOKOTARO_NO_HIT_MASK);
             koura->enabled = false;
         }
-        wld::chr::HitShape::Part* wind = handle->m_HitShape->findPart("wind_hit");
+        wld::chr::HitShape::Part* wind = wld::chr::FindPart(handle->m_HitShape, "wind_hit");
         if (wind->reactionActive) {
             wind->enabled = false;
         }
-        wld::chr::HitShape::Part* blast = handle->m_HitShape->findPart("blast_hit");
+        wld::chr::HitShape::Part* blast = wld::chr::FindPart(handle->m_HitShape, "blast_hit");
         if (blast->reactionActive) {
             blast->enabled = false;
         }
@@ -1075,7 +1081,7 @@ static void DisableAbilityHitShape(PartyHandle handle) {
 static void SetNokotaroHit(PartyHandle handle) {
     as::Context::current()->done();
     if (Party* party = handle.get()) {
-        wld::chr::HitShape::Part* part = party->m_HitShape->findPart(".");
+        wld::chr::HitShape::Part* part = wld::chr::FindPart(party->m_HitShape, ".");
         if (part->reactionActive) {
             part->reaction = ~0u;
             part->setCollideMask(NOKOTARO_HIT_MASK);
@@ -1085,7 +1091,7 @@ static void SetNokotaroHit(PartyHandle handle) {
 static void UnsetNokotaroHit(PartyHandle handle) {
     as::Context::current()->done();
     if (Party* party = handle.get()) {
-        wld::chr::HitShape::Part* part = party->m_HitShape->findPart(".");
+        wld::chr::HitShape::Part* part = wld::chr::FindPart(party->m_HitShape, ".");
         if (part->reactionActive) {
             part->reaction = 0;
             part->setCollideMask(NOKOTARO_NO_HIT_MASK);
@@ -1149,7 +1155,7 @@ static bool IsAbilityKeep(PartyHandle handle) {
 // 0x7100637e60
 static as::string GetCurrentHint() {
     as::Context::current()->done();
-    std::string hint = GetCurrentHintText();
+    std::string hint = wld::fld::party::SelectHint();
     return as::string(hint.c_str());
 }
 
@@ -1164,7 +1170,7 @@ static f32 GetCloudaWindPower(const math::Vec3& pos) {
     f32 x = followingPos.get_x();
     f32 power = (manager->m_CloudWindTime / manager->m_CloudWindTimeMax) * 0.8f + 0.2f;
     f32 powerMax = manager->m_CloudWindPowerMax;
-    wld::chr::HitShape::Part* part = manager->m_Following->m_HitShape->findPart("wind_hit");
+    wld::chr::HitShape::Part* part = wld::chr::FindPart(manager->m_Following->m_HitShape, "wind_hit");
     f32 dist = std::fabs(x - at.get_x());
     if (power > powerMax) {
         power = powerMax;
@@ -1191,7 +1197,7 @@ static f32 GetCloudaWindPowerFix(const math::Vec3& pos) {
         f32 x = wld::fld::party::g_Manager->m_Following->m_Position.get_x();
         f32 dist = std::fabs(x - posX);
         wld::chr::HitShape::Part* part =
-            wld::fld::party::g_Manager->m_Following->m_HitShape->findPart("wind_hit");
+            wld::chr::FindPart(wld::fld::party::g_Manager->m_Following->m_HitShape, "wind_hit");
         f32 radius = part->getRadius();
         result = 1.0f - dist / (radius + radius);
         if (result > 1.0f) {
@@ -1206,7 +1212,7 @@ static f32 GetCloudaWindPowerFix(const math::Vec3& pos) {
 static f32 GetCloudaWindDist() {
     as::Context::current()->done();
     wld::chr::HitShape::Part* part =
-        wld::fld::party::g_Manager->m_Following->m_HitShape->findPart("wind_hit");
+        wld::chr::FindPart(wld::fld::party::g_Manager->m_Following->m_HitShape, "wind_hit");
     return part->getRadius() * 2.0f;
 }
 // A context handle refers to a running context.
@@ -1236,6 +1242,7 @@ static bool s_SavedDisableShortcutBy;
 
 // Cancels the following partner's action, then waits until its scripts and Mario allow going on.
 // `force` cancels the running action first.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void CancelFollowingAction(bool force) {
     s32& step = as::Context::current()->m_NativeWork.refInt();
     as::ContextHandle& waited = as::Context::current()->m_NativeWork2.refHandle();

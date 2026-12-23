@@ -81,6 +81,9 @@ void Trigger::CleanActions() {
     nn::os::UnlockMutex(&m_Mutex);
 }
 
+// Runs the trigger's actions as its data asks: once when the condition becomes true (`fired` remembers it), or every
+// time.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void FireConditionInline(Trigger* self, bool& fired) {
     if (self->m_Data->fireOnce != 0) {
         if (!fired) {
@@ -93,6 +96,7 @@ static inline __attribute__((always_inline)) void FireConditionInline(Trigger* s
 }
 
 // The fade between `inner` and `range`, clamped at 0 (the caller clamps at 1).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) f32 VolumeIn(f32 distance, f32 inner, f32 range) {
     f32 over = distance - inner;
     f32 span = range - inner;
@@ -110,6 +114,7 @@ static inline __attribute__((always_inline)) f32 VolumeIn(f32 distance, f32 inne
 }
 
 // The enter volume: full inside `inner`, fading to 0 at `range` (inverted on request).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void SetVolume(Trigger* self, f32 distance, f32 inner, f32 range) {
     if (distance <= inner) {
         self->m_Volume = 1.0f;
@@ -296,6 +301,7 @@ void Trigger::Update(f32 frames) {
 }
 
 // 0x7100093f40
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) void Trigger::Fire() {
     m_Fired = true;
     for (ActionNode* node = m_Actions; node != nullptr; node = node->m_Next) {
@@ -306,9 +312,11 @@ __attribute__((noinline)) void Trigger::Fire() {
     }
 }
 
+// Hands the trigger back to its manager.
 // 0x7100093fb0
 void Trigger::Release() { m_Manager->ReleaseTrigger(this); }
 
+// Sets what the trigger waits for, and takes the present value of its event flag so that only a later change counts.
 // 0x7100093fbc
 void Trigger::SetData(const data::TriggerData* data) {
     m_Data = data;
@@ -322,15 +330,19 @@ void Trigger::SetData(const data::TriggerData* data) {
     }
 }
 
+// Sets the set the trigger belongs to.
 // 0x7100094030
 void Trigger::SetTriggerSet(const Handle& set) { m_TriggerSet = set; }
 
+// Sets the trigger's number; it runs the actions with the same one.
 // 0x7100094044
 void Trigger::SetId(s32 id) { m_Id = id; }
 
+// Sets the vibration voice that goes with the trigger.
 // 0x710009404c
 void Trigger::SetVibVoice(const Handle& voice) { m_VibVoice = voice; }
 
+// Sets the sequence voice that goes with the trigger.
 // 0x7100094060
 void Trigger::SetSeqVoice(const Handle& voice) { m_SeqVoice = voice; }
 
@@ -372,18 +384,22 @@ void Trigger::AttachAction(Handle& handle) {
     }
 }
 
+// Moves the trigger.
 // 0x7100094348
 void Trigger::SetPos(const fnd::Vec3& pos) { m_Pos = pos; }
 
+// Sets the lowest and the highest height at which the trigger works.
 // 0x710009435c
 void Trigger::SetHeight(f32 min, f32 max) {
     m_MinY = min;
     m_MaxY = max;
 }
 
+// Sets the distance at which the trigger works.
 // 0x7100094368
 void Trigger::SetRange(f32 range) { m_Range = range; }
 
+// Sets the text that the trigger compares.
 // 0x7100094370
 void Trigger::SetString(const char* str) { strcpy(m_String, str); }
 

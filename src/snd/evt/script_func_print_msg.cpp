@@ -19,9 +19,11 @@ void RegisterScriptParsers() {
         new (snd::Alloc(sizeof(ScriptParserPrintVal), ALLOC_ALIGNMENT)) ScriptParserPrintVal()));
 }
 
+// The command's name in the sound scripts.
 // 0x7100093404
 std::string ScriptParserPrintMsg::GetName() const { return "print_msg"; }
 
+// Reads a "print_msg" command: makes its step, then takes the message.
 // 0x7100093428
 IScriptParser::ParseResult ScriptParserPrintMsg::Parse(Script* script, s32 phase, const std::string& arg) {
     switch (phase) {
@@ -36,12 +38,15 @@ IScriptParser::ParseResult ScriptParserPrintMsg::Parse(Script* script, s32 phase
     }
 }
 
+// Prints nothing in this version.
 // 0x7100093548
 ScriptFuncBase::Result ScriptFuncPrintMsg::Execute(bool first) { return RESULT_NEXT; }
 
+// The command's name in the sound scripts.
 // 0x7100093554
 std::string ScriptParserPrintVal::GetName() const { return "print_val"; }
 
+// Reads a "print_val" command: makes its step, then takes the value to print.
 // 0x7100093578
 IScriptParser::ParseResult ScriptParserPrintVal::Parse(Script* script, s32 phase, const std::string& arg) {
     switch (phase) {
@@ -58,6 +63,7 @@ IScriptParser::ParseResult ScriptParserPrintVal::Parse(Script* script, s32 phase
     }
 }
 
+// Prints nothing in this version.
 // 0x7100093630
 ScriptFuncBase::Result ScriptFuncPrintVal::Execute(bool first) { return RESULT_NEXT; }
 

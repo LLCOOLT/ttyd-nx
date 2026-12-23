@@ -40,9 +40,7 @@
 #include "wld/fld/player/player.h"
 #include "wld/res/res_script.h"
 
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
-// their addresses with adrp/add as from the file that defines them.
+// Kept (possibly original): hidden visibility: main reaches these directly, as from the file that defines them.
 #define HIDDEN __attribute__((visibility("hidden")))
 
 namespace rsh_05_native {
@@ -304,12 +302,17 @@ static inline f32 RandRange(f32 min, f32 max) {
     return min + (max - min) * (dist(math::g_RandomEngine) / 32767.0f);
 }
 
+namespace {
+
 // What a part looks like once MOAMOA_PART_FLAG_KIND is set: the character and its waiting
 // animation, by MoamoaPart::m_Kind (0x7100f02290).
 struct MoamoaKind {
     const char* chr;
     const char* anime;
 };
+
+}  // namespace
+
 static const MoamoaKind s_Kinds[] = {
     {"モアモア", "N_WaitC1"},
     {"モアモア", "N_DamageA1"},
@@ -348,7 +351,7 @@ static inline void SetPartAnim(rsh_05::MoamoaPart* part, const char* chr, const 
 
 // The character and animation `part` shows as `anim` ("N_WaitC1", "N_DamageA1"): its kind's
 // once MOAMOA_PART_FLAG_KIND is set.
-// FAKE: always_inline (docs/FAKES.md); main inlines every use in updateCrowd.
+// FAKE: always_inline; main inlines every use in updateCrowd.
 __attribute__((always_inline)) static inline void SetPartKindAnim(rsh_05::MoamoaPart* part, const char* anim) {
     const char* chr = "モアモア";
     if (part->m_Flags & rsh_05::MOAMOA_PART_FLAG_KIND) {
@@ -493,7 +496,7 @@ void rsh_05::prepareCrowd() {
     wld::fld::g_Manager->m_GmapManager->getGmap();
     g_Moamoa = static_cast<Moamoa*>(g_ScriptAllocator.Allocate(sizeof(Moamoa), 0x20));
     std::memset(g_Moamoa, 0, sizeof(Moamoa));
-    // FAKE: main stores the index first (docs/FAKES.md).
+    // FAKE: main stores the index first.
     g_Moamoa->m_Se.Invalidate();
     math::Vec3 conductor =
         wld::fld::npc::GetHandle("車掌", wld::fld::npc::NpcHandle()).operator->()->m_Position;
@@ -820,12 +823,16 @@ static inline bool CanHit(rsh_05::MoamoaPart* part, u32 i) {
     return group == 0 || group == 1 || group == 5 || (static_cast<u16>(group - 2) < 3 && (i & 1) != 0);
 }
 
+namespace {
+
 // What CheckHits leaves to its caller.
 enum PartHit {
     PART_HIT_DONE,   // Nothing: no hit, or a hit that is dealt with.
     PART_HIT_SHELL,  // The partner's shell knocks the part away.
     PART_HIT_GUST,   // The partner's gust blows the part away.
 };
+
+}  // namespace
 
 // Mario's and the partner's hits on `part`: the partner's bomb, Mario's jump, the hammer's head and the
 // spinning hammer are dealt with here, the partner's shell and gust by the caller. `stop` tells whether the
@@ -963,7 +970,7 @@ static inline PartHit CheckHits(rsh_05::MoamoaPart* part, wld::fld::nannpc::Mass
         }
     }
     stop = 0;
-    // FAKE: keeps the way out without a hit apart from the hits' (docs/FAKES.md).
+    // FAKE: keeps the way out without a hit apart from the hits'.
     __builtin_assume(g_Moamoa != nullptr);
     return PART_HIT_DONE;
 }
@@ -1211,7 +1218,7 @@ static inline bool UpdateState(wld::fld::nannpc::MassNpc* npc, rsh_05::MoamoaPar
         x += fade * (part->m_JumpGravity * math::SinRad(rad));
         y += fade * part->m_JumpSpeed;
         z += fade * (-part->m_JumpGravity * math::CosRad(rad));
-        // FAKE: keeps the vector load (docs/FAKES.md).
+        // FAKE: the assume keeps the vector load and its lane reads.
         FAKE_KEEP_VECTOR(npc->pos._v);
         npc->pos = math::Vec3(npc->pos.get_x() + (x - npc->pos.get_x()) / 15.0f,
                               npc->pos.get_y() + (y - npc->pos.get_y()) / 15.0f,
@@ -1243,7 +1250,7 @@ static inline bool UpdateState(wld::fld::nannpc::MassNpc* npc, rsh_05::MoamoaPar
         break;
     case MOAMOA_PART_STATE_BLOWN + 2: {
         math::Vec3& speed = part->m_JumpGoal;
-        // FAKE: keeps the vector load (docs/FAKES.md).
+        // FAKE: the assume keeps the vector load and its lane reads.
         FAKE_KEEP_VECTOR(speed._v);
         f32 x = 1.1f * speed.get_x();
         f32 y = 1.02f * speed.get_y();
@@ -1294,7 +1301,7 @@ void rsh_05::updateCrowd() {
             }
             bool busy = (wld::fld::player::g_Manager->find("mario")->m_Flags->action & 0xa00) != 0 || running;
             s32 flag = busy ? 0x10 : 0;
-            // FAKE: keeps the masked flags as the or's first operand in Reassociate (docs/FAKES.md).
+            // FAKE: keeps the masked flags as the or's first operand in Reassociate.
             g_Moamoa->m_Flags = (g_Moamoa->m_Flags & ~0x10) | __builtin_annotation(flag, "fake");
         }
         Moamoa* moamoa = g_Moamoa;
@@ -1598,7 +1605,7 @@ void rsh_05::updateCrowd() {
         if (IsShapeOn(marioRoot->FindShape("hammer_impact"))) {
             const math::Vec3& head = mario->m_SystemCtrl->hammerHeadPos;
             math::Vec3 pos = head;
-            // FAKE: the copy of Z onto itself keeps main's clear of W (docs/FAKES.md).
+            // FAKE: the copy of Z onto itself keeps main's clear of W.
             pos.set_z(pos.get_z());
             PlayFlyOffSe(pos);
         }

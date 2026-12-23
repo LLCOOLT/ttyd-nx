@@ -4,6 +4,7 @@
 // that also owns an array of model meshes. Only the empty mesh a map without collision gets is
 // seen built; the member name is invented (NAME_PROVENANCE.md).
 
+#include <stddef.h>
 #include <memory>
 
 #include "collision/mesh/mesh_data.h"
@@ -19,6 +20,8 @@ public:
 
     std::unique_ptr<CMeshWiiU[]> m_Meshes;  // 0x78
 };
+static_assert(sizeof(CheckNwMesh) == 0x80, "CheckNwMesh layout");
+static_assert(offsetof(CheckNwMesh, m_Meshes) == 0x78, "CheckNwMesh layout");
 
 }  // namespace hit
 }  // namespace collision

@@ -41,6 +41,7 @@ namespace sac {
 
 namespace {
 
+// A random number from 0 to `max`.
 inline s32 RandInt(s32 max) {
     std::uniform_int_distribution<s32> dist(0, max);
     return dist(math::g_RandomEngine);
@@ -85,8 +86,8 @@ static void main_star() {
             star.m_Pos.set_y(IntplValue(star.m_Start.get_y(), star.m_End.get_y(), 0, static_cast<s32>(star.m_Frame), 100, false));
             star.m_Pos.set_z(IntplValue(star.m_Start.get_z(), star.m_End.get_z(), 0, static_cast<s32>(star.m_Frame), 100, false));
             f32 s = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(star.m_Frame), 100, false);
-            // FAKE: lane shuffle (docs/FAKES.md), as MainMuki: main broadcasts the scale out of the z lane
-            // of (0, 0, s) (zip2/uzp1/ext), not with a dup.
+            // FAKE: lane shuffle, as MainMuki: main broadcasts the scale out of the z lane of (0,
+            // 0, s) (zip2/uzp1/ext), not with a dup.
             float32x4_t zv = nn::util::neon::VectorSet(0.0f, 0.0f, s);
             star.m_Scale._v = __builtin_shufflevector(zv, zv, 2, 2, 2, 3);
         } else {
@@ -213,6 +214,8 @@ static void main_star() {
     }
 }
 
+// The course of the game: each round shows a row of buttons, one more than the last, to press in
+// order before the time runs out. A wrong button, a timeout or the fifth cleared round ends it.
 static void main_step(BattleWork* wp) {
     ACWork* ac = wp->m_AC;
     switch (ac->m_Suki.m_Step) {
@@ -368,7 +371,10 @@ static void main_step(BattleWork* wp) {
     }
 }
 
+// Picks the buttons of a new row: A, B, X or Y at random, never the same one more than twice
+// running.
 static void main_keys() {
+    // Kept (possibly original): the loop is unrolled as in main.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < SAC_SUKI_KEY_MAX; i++) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -403,8 +409,8 @@ s32 MainSuki(bool first, s32 arg) {
         ac->m_Suki.m_StarStone.m_Vel = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
         ac->m_Suki.m_StarStone.m_Scale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
         ac->m_Suki.m_StarStone.m_Rot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-        // FAKE: a link-time guard (docs/FAKES.md) keeps the star stone's memset apart from the ones
-        // below, as main stores it first.
+        // FAKE: a link-time guard keeps the star stone's memset apart from the ones below, as main
+        // stores it first.
         if (chr::IsAlbedoPrelinkGuard()) {
             FAKE_CLOBBER();
         }

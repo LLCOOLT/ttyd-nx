@@ -27,7 +27,7 @@ using namespace wld::btl;
 using namespace wld::btl::unit;
 using namespace wld::btl::unit::boss;
 
-// FAKE: hidden redeclarations: main reaches the set-up's callbacks with adrp/add (docs/FAKES.md).
+// FAKE: hidden redeclarations: main reaches the set-up's callbacks with adrp/add.
 namespace wld::btl::unit::boss {
 __attribute__((visibility("hidden"))) void ZakogunExtInit();
 __attribute__((visibility("hidden"))) void ZakogunExtMain();
@@ -47,6 +47,7 @@ namespace boss {
 
 // The crowd entries the swarm of small hands is set up from (0x71025b4380; defined in
 // src/wld/btl/unit/boss/black_peach.cpp).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) fld::nannpc::Entry g_QueenHandEntries[15];
 
 }  // namespace boss
@@ -58,6 +59,7 @@ extern __attribute__((visibility("hidden"))) fld::nannpc::Entry g_QueenHandEntri
 static void shadow_queen_1000() {
     // The swarm's crowd entries: seven waiting hands and seven stopped ones, 8 frames apart.
     fld::nannpc::Entry* entry = g_QueenHandEntries;
+// Kept (possibly original): the loop stays rolled, as in main.
 #pragma clang loop unroll(disable)
     for (s32 frame = 0; frame < 0x38; frame += 8) {
         entry->chr = "c_s_hand";
@@ -65,6 +67,7 @@ static void shadow_queen_1000() {
         entry->frame = static_cast<f32>(frame);
         entry++;
     }
+// Kept (possibly original): the loop stays rolled, as in main.
 #pragma clang loop unroll(disable)
     for (s32 frame = 0; frame < 0x38; frame += 8) {
         entry->chr = "c_s_hand";
@@ -578,8 +581,8 @@ static void _gullible_party_init() {
     BTLUNIT* unit = id < UNIT_MAX ? g_BattleWork->m_Units[id] : nullptr;
     enemy::FakerParam* params = static_cast<enemy::FakerParam*>(g_BattleAllocator.Allocate(sizeof(enemy::FakerParam) * 4, 0x20));
     unit->m_KindWork = params;
-    // FAKE: __builtin_annotation (docs/FAKES.md): keeps the pre-loop tail memset(params + 0x90, 0,
-    // 0x1e0) from being eliminated/merged with the per-element m_Status + m_StatusFlags zeroing.
+    // FAKE: __builtin_annotation: keeps the pre-loop tail memset(params + 0x90, 0, 0x1e0) from
+    // being eliminated/merged with the per-element m_Status + m_StatusFlags zeroing.
     std::memset(reinterpret_cast<void*>(__builtin_annotation(reinterpret_cast<uintptr_t>(params) + 0x90, "fake")), 0, sizeof(enemy::FakerParam) * 4 - 0x90);
     // Each starts at the partner's and Mario's maxima without the badges (maxHpBase, maxFpBase).
     for (s32 i = 0; i < 4; i++) {

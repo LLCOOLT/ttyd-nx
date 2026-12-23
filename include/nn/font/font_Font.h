@@ -3,6 +3,7 @@
 // nn::font::Font from the NintendoSDK (RTTI), the base of the game's fonts. Only what the message
 // code calls is declared; the class is not laid out.
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "nn/font/font_CharStrmReader.h"
@@ -31,6 +32,9 @@ struct Glyph {
     int16_t baselinePos;         // 0x28
     uint8_t pad2a[6];            // 0x2a..0x2f
 };
+static_assert(sizeof(Glyph) == 0x30, "Glyph layout");
+static_assert(offsetof(Glyph, texHeight) == 0x16, "Glyph layout");
+static_assert(offsetof(Glyph, baselinePos) == 0x28, "Glyph layout");
 
 class Font {
 public:
@@ -50,7 +54,7 @@ public:
     virtual void Slot13();                           // slot 13 (+0x68)
     virtual void Slot14();                           // slot 14 (+0x70)
     // The character drawn for those neither font has (virtual slot 15, +0x78).
-    virtual void SetAlternateChar(uint16_t code);
+    virtual void SetAlternateChar(uint32_t code);
     virtual int GetCharWidth(uint32_t c) const;       // slot 16 (+0x80)
     virtual void Slot17();                            // slot 17 (+0x88)
     virtual bool GetGlyph(Glyph* glyph, uint32_t c) const;  // slot 18 (+0x90)
@@ -91,7 +95,7 @@ public:
     // Sets the two fonts (0x71001b9b24).
     void SetFont(Font* primary, Font* alternate);
     // The character drawn for those neither font has (0x71001b9f0c).
-    void SetAlternateChar(uint16_t code) override;
+    void SetAlternateChar(uint32_t code) override;
     // Whether either font has the character (0x71001ba1f4: PairFont's override of vtable slot 21,
     // Font::Slot21). Declared plain, under its own name, so that the vtable is not changed and the
     // call stays direct; the code is a uint32_t, zero-extended by the caller as in main.
@@ -99,6 +103,7 @@ public:
 
     u8 storage_08[0x28 - 0x8];
 };
+static_assert(sizeof(PairFont) == 0x28, "PairFont layout");
 
 }  // namespace font
 }  // namespace nn

@@ -156,6 +156,7 @@ void UIRingCommand::entry() {
     std::memset(cursor, 0, 0x123);
     s_RingWidth = sac::GetParam("RING_COMMAND_WIDTH");
     s_RingHeight = sac::GetParam("RING_COMMAND_HEIGHT");
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < RING_COMMAND_BUTTON_MAX; i++) {
         m_Buttons[i].m_TextSet = false;
@@ -168,6 +169,7 @@ void UIRingCommand::entry() {
     m_Layout = new UILayer(m_Manager);
     addChild(m_Layout);
     m_Layout->load("Command_Layout", "ui/battle", "Command_Layout");
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < RING_COMMAND_BUTTON_MAX - 1; i++) {
         Button& button = m_Buttons[i];
@@ -181,9 +183,9 @@ void UIRingCommand::entry() {
         addChild(button.m_Layer);
         button.m_Layer->load("base", "ui/battle", "Btn_Main");
     }
-    // FAKE: (docs/FAKES.md) the last button is written out, its position set before m_TextSet. The
-    // zero and (1, 1, 1) constants live across all the buttons; with the last zero store earlier, the
-    // zero's live range is the shorter one, so greedy gives the (1, 1, 1) q0 first, as main has.
+    // FAKE: the last button is written out, its position set before m_TextSet. The zero and (1, 1, 1)
+    // constants live across all the buttons; with the last zero store earlier, the zero's live range
+    // is the shorter one, so greedy gives the (1, 1, 1) q0 first, as main has.
     {
         Button& button = m_Buttons[RING_COMMAND_BUTTON_MAX - 1];
         button.m_Layer = nullptr;
@@ -234,8 +236,8 @@ void UIRingCommand::update() {
     }
 }
 
-// FAKE (docs/FAKES.md): the gray scale component of a button's model, looked up through a file-local function
-// so SimplifyCFG keeps getCurrentObj()'s empty test and passes a null model into the component search
+// FAKE: the gray scale component of a button's model, looked up through a file-local function so
+// SimplifyCFG keeps getCurrentObj()'s empty test and passes a null model into the component search
 // (as in UICommandList::draw).
 static gfx::UiGrayScaleComponent* FindGrayScale(gfx::models::DefaultObj* model) {
     return gfx::FindComponent<gfx::UiGrayScaleComponent>(model);
@@ -284,8 +286,9 @@ static void DrawChangeButton(UIRingCommand* ui) {
     }
 }
 
-// The text (once) and the gray scale of a button's icon. FAKE (docs/FAKES.md): left with external linkage, so it is
-// inlined only at the link and the ring loop's early exit keeps one tail before that. No copy in main.
+// The text (once) and the gray scale of a button's icon.
+// FAKE: left with external linkage, so it is inlined only at the link and the ring loop's early exit
+// keeps one tail before that. No copy in main.
 void SetButtonFace(UIRingCommand* ui, UIRingCommand::Button& button, s32 index) {
     if (!button.m_TextSet) {
         button.m_TextSet = true;
@@ -302,8 +305,9 @@ void SetButtonFace(UIRingCommand* ui, UIRingCommand::Button& button, s32 index) 
     }
 }
 
-// UIRingCommand::draw's body after its state test. FAKE (docs/FAKES.md): left with external linkage, so it is
-// inlined only at the link (the order of its loops' counters needs that). No copy in main.
+// UIRingCommand::draw's body after its state test.
+// FAKE: left with external linkage, so it is inlined only at the link (the order of its loops'
+// counters needs that). No copy in main.
 void DrawRing(UIRingCommand* ui) {
     // The cursor of the class menu of the unit acting (Mario's unless the partner acts).
     CommandWork* command = g_BattleWork->m_Command;
@@ -356,7 +360,7 @@ void DrawRing(UIRingCommand* ui) {
         bool danger = false;
         bool pinch = false;
         unit::BTLUNIT* mario = g_BattleWork->getMario();
-        // FAKE (docs/FAKES.md): without it getMario()'s empty path gets its own copy of the test below.
+        // FAKE: without it getMario()'s empty path gets its own copy of the test below.
         __builtin_assume(mario != nullptr);
         s32 hp = mario->m_Hp;
         if (hp >= 1 && hp < mario->m_MaxHp && hp <= 5) {
@@ -605,7 +609,7 @@ void UIRingCommand::updateOpen() {
                     m_ButtonSlot[i] = cursor->m_Num - 1;
                 }
                 CommandRingItem& item = m_Items[i];
-                // FAKE: called through the member pointer (docs/FAKES.md): m_Layer is loaded before m_Enable.
+                // FAKE: called through the member pointer: m_Layer is loaded before m_Enable.
                 (m_Buttons[i].m_Layer->*&UILayer::changeAnime)(
                     item.m_Enable ? "Btn_Main_Enable" : "Btn_Main_Disable", 3, 0, 0.0f);
                 SetDefault(m_Buttons[i]);
@@ -625,7 +629,7 @@ void UIRingCommand::updateOpen() {
                     m_ButtonSlot[i] = 0;
                 }
                 CommandRingItem& item = m_Items[i];
-                // FAKE: called through the member pointer (docs/FAKES.md): m_Layer is loaded before m_Enable.
+                // FAKE: called through the member pointer: m_Layer is loaded before m_Enable.
                 (m_Buttons[i].m_Layer->*&UILayer::changeAnime)(
                     item.m_Enable ? "Btn_Main_Enable" : "Btn_Main_Disable", 3, 0, 0.0f);
                 SetDefault(m_Buttons[i]);
@@ -747,7 +751,7 @@ void UIRingCommand::updateOpen() {
             m_ButtonFlags[i] |= RING_BUTTON_FLAG_DRAW | RING_BUTTON_FLAG_FRONT;
             math::Vec3 center(0.0f, 0.0f, 0.0f);
             getRingCenter(&center);
-            // FAKE: nodebug, as in PlaceOnRing.
+            // FAKE: nodebug, so that no debug value ends the product's chain, as in PlaceOnRing.
             __attribute__((nodebug)) f32 x = s_RingWidth * math::CosRad(4.712389f);
             f32 y = s_RingHeight * math::SinRad(4.712389f);
             f32 depth = (s_RingHeight + y) / (s_RingHeight + s_RingHeight);
@@ -932,9 +936,9 @@ static inline void PlayCursorOut(UIRingCommand* ring, bool iconOff) {
         index = index + 1 < num ? index + 1 : 0;
     }
     UILayer* layer = ring->m_Buttons[index].m_Layer;
-    // FAKE: branch weight and a barrier in one arm (docs/FAKES.md): main picks the name with a
-    // branch after the vtable load. The call through the member pointer loads the callee before
-    // the arguments are evaluated.
+    // FAKE: branch weight and a barrier in one arm: main picks the name with a branch after the
+    // vtable load. The call through the member pointer loads the callee before the arguments are
+    // evaluated.
     (layer->*&UILayer::changeAnime)(
         __builtin_expect_with_probability(iconOff, 1, 0.6) ? ({ FAKE_BARRIER(); "Btn_Main_Out2_Iconoff"; }) : "Btn_Main_Out2", 0, 1, 0.0f);
 }
@@ -944,7 +948,7 @@ void UIRingCommand::end(s32 mode, s32 wait) {
     if (m_State == RING_COMMAND_STATE_NONE || m_State == RING_COMMAND_STATE_END) {
         return;
     }
-    // FAKE: branch weight (docs/FAKES.md): main falls into the cursor-out arm.
+    // FAKE: branch weight: main falls into the cursor-out arm.
     if (__builtin_expect_with_probability((mode & 1) != 0, 1, 0.6)) {
         PlayCursorOut(this, wait & 1);
     } else {
@@ -976,7 +980,7 @@ void UIRingCommand::endKeepPinch(s32 mode, s32 wait) {
     if (m_State == RING_COMMAND_STATE_NONE || m_State == RING_COMMAND_STATE_END) {
         return;
     }
-    // FAKE: branch weight (docs/FAKES.md): main falls into the cursor-out arm.
+    // FAKE: branch weight: main falls into the cursor-out arm.
     if (__builtin_expect_with_probability((mode & 1) != 0, 1, 0.6)) {
         PlayCursorOut(this, wait & 1);
     } else {

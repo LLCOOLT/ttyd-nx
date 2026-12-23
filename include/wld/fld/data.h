@@ -61,6 +61,9 @@ struct PartyData {
     const char* loopEffect;        // 0xa8
     const char* loopStopEffect;    // 0xb0
 };
+static_assert(sizeof(PartyData) == 0xb8, "PartyData layout");
+static_assert(offsetof(PartyData, voiceSE) == 0x68, "PartyData layout");
+static_assert(offsetof(PartyData, loopStopEffect) == 0xb0, "PartyData layout");
 
 // The record of the partner `id` (0x7100568170).
 const PartyData* FindPartyData(const char* id);
@@ -78,6 +81,8 @@ struct ModelFile {
     // back; name invented).
     s32 m_SlitPart;  // 0x1c
 };
+static_assert(sizeof(ModelFile) == 0x20, "ModelFile layout");
+static_assert(offsetof(ModelFile, m_SlitPart) == 0x1c, "ModelFile layout");
 
 // A model's record (the "wld::fld::data::s_model*" tables).
 struct ModelData {
@@ -109,20 +114,25 @@ struct ModelData {
     u32 m_FileCount;           // 0x80
     u8 pad_84[0x98 - 0x84];
 };
+static_assert(sizeof(ModelData) == 0x98, "ModelData layout");
+static_assert(offsetof(ModelData, m_HasAccess) == 0x28, "ModelData layout");
+static_assert(offsetof(ModelData, m_HasHammerHit) == 0x50, "ModelData layout");
+static_assert(offsetof(ModelData, m_FileCount) == 0x80, "ModelData layout");
 
 // The record of the NPC model `id` in "wld::fld::data::s_modelNpc" (0x7100567f60).
 const ModelData* FindModelNpc(const char* id);
 
-// A record of "wld::fld::data::s_mobjData" or "s_aobjData" (0xa8 bytes, its name first; the map
-// objects map the first as mobj::MobjData).
 // An item lot an object names (by its id in the field's lot table; 0x10 bytes).
 struct ItemLotRef {
     const char* lot;
     u8 pad_8[0x10 - 0x8];
 };
+static_assert(sizeof(ItemLotRef) == 0x10, "ItemLotRef layout");
 // The item lots a map object kind or placement names.
 const s32 OBJ_ITEM_LOT_NUM = 3;
 
+// A record of "wld::fld::data::s_mobjData" or "s_aobjData" (0xa8 bytes, its name first; the map
+// objects map the first as mobj::MobjData).
 struct ObjData {
     const char* id;
     u8 pad_8[0x10 - 0x8];
@@ -228,6 +238,8 @@ struct GobjItemGroup {
     const char* id;                   // 0x00
     const char* courses[COURSE_NUM];  // 0x08: course ids, or null
 };
+static_assert(sizeof(GobjItemGroup) == 0x48, "GobjItemGroup layout");
+static_assert(offsetof(GobjItemGroup, courses) == 0x8, "GobjItemGroup layout");
 // The gobj item settings of a map ("wld::fld::data::s_gobjItemParam" of the same module,
 // "wld::fld::data::s_data_num" entries, 0x20 bytes).
 struct GobjItemParam {
@@ -291,6 +303,8 @@ struct DisposEffect {
     const char* m_Chr;    // 0x40
     const char* m_Group;  // 0x48
 };
+static_assert(sizeof(DisposEffect) == 0x50, "DisposEffect layout");
+static_assert(offsetof(DisposEffect, m_Group) == 0x48, "DisposEffect layout");
 
 }  // namespace data
 }  // namespace fld

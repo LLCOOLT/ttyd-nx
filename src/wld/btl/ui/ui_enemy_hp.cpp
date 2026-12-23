@@ -22,6 +22,7 @@ UIEnemyHP::UIEnemyHP(Manager* manager) : UIBase(manager), m_State(0) {}
 
 UIEnemyHP::~UIEnemyHP() {}
 
+// Loads the sixteen gauges.
 void UIEnemyHP::entry() {
     m_State = 0;
     for (s32 i = 0; i < ENEMY_HP_GAUGE_MAX; i++) {
@@ -79,6 +80,7 @@ void UIEnemyHP::entry() {
     UIBase::entry();
 }
 
+// Frees the gauges.
 void UIEnemyHP::release() {
     UIBase::release();
     for (s32 i = 0; i < ENEMY_HP_GAUGE_MAX; i++) {
@@ -86,6 +88,7 @@ void UIEnemyHP::release() {
     }
 }
 
+// Readies the gauges once they are loaded.
 void UIEnemyHP::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -93,8 +96,10 @@ void UIEnemyHP::update() {
     }
 }
 
+// Does nothing: each gauge is shown on its own.
 void UIEnemyHP::show() {}
 
+// Hides all gauges.
 void UIEnemyHP::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     for (s32 i = 0; i < ENEMY_HP_GAUGE_MAX; i++) {

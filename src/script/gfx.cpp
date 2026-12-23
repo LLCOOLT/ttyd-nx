@@ -54,8 +54,6 @@
 #include "wld/gfx_obj_event.h"
 #include "wld/manager.h"
 
-#define HIDDEN __attribute__((visibility("hidden")))
-
 // The renderer's object called `name`, if it is a T.
 template <class T>
 static T* FindRenderObj(const char* name) {

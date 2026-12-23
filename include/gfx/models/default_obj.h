@@ -248,6 +248,8 @@ static_assert(offsetof(ModelMaterial, m_DisplayType) == 0x2c4, "ModelMaterial la
 static_assert(offsetof(ModelMaterial, m_SettingSlot) == 0x2c8, "ModelMaterial layout");
 static_assert(offsetof(ModelMaterial, m_Extra) == 0x2d0, "ModelMaterial layout");
 static_assert(sizeof(ModelMaterial) == ModelMaterial::ALLOC_SIZE, "ModelMaterial size");
+static_assert(sizeof(ModelMaterial::CreateArg) == 0x260, "ModelMaterial::CreateArg layout");
+static_assert(offsetof(ModelMaterial::CreateArg, m_ModelName) == 0x258, "ModelMaterial::CreateArg layout");
 
 // DefaultObj::m_Materials: main's std::vector<std::unique_ptr<ModelMaterial>>, whose users take
 // the material out of an element (`m_Materials[i]` gives the ModelMaterial*, as `.get()` would).
@@ -337,6 +339,7 @@ struct ShapeParams {
     s32 m_MaterialSlot;     // 0x1c: the material's ModelMaterial::m_SettingSlot
     u8 pad_20[0x50 - 0x20];
 };
+static_assert(offsetof(ShapeParams, m_MaterialSlot) == 0x1c, "ShapeParams layout");
 
 // The shape's constants as its buffers hold them: the start of ShapeParams.
 struct ShapeParamBlock {
@@ -344,12 +347,14 @@ struct ShapeParamBlock {
     f32 m_EffectParams[3];  // 0x10
     s32 m_MaterialSlot;     // 0x1c
 };
+static_assert(offsetof(ShapeParamBlock, m_MaterialSlot) == 0x1c, "ShapeParamBlock layout");
 
 // What the GPU writes into a sample-count buffer (a counter query's 16 bytes).
 struct SampleCountBlock {
     u64 m_SampleCount;  // 0x00
     u64 pad_08;
 };
+static_assert(sizeof(SampleCountBlock) == 0x10, "SampleCountBlock layout");
 
 // The draw data of one of the model's shapes (DefaultObj::m_ShapeDraws; the size is not known).
 struct ShapeDraw {
@@ -371,6 +376,7 @@ struct ShapeDraw {
     // Frames left in which m_Params is written to the constant buffers (2 after a change).
     s32 m_ParamsWriteCount = 0;  // 0x1f0
 };
+static_assert(offsetof(ShapeDraw, m_ParamsWriteCount) == 0x1f0, "ShapeDraw layout");
 
 // What calcView is given: its first field picks the query (gfx::TracingPaperObj and
 // gfx::models::ExtObj gather the bounding boxes of shapes in one).
@@ -563,11 +569,11 @@ public:
     // Updates the locators, the transform and the skeleton (0x710026606c; chr attach code).
     void calcLocators();
     // Places the model at `mtx` (0x710026cc58).
-    // FAKE: noinline (docs/FAKES.md): main calls it out of line from Chr::updateAttached/FollowChain/Tail::update.
+    // FAKE: noinline: main calls it out of line from Chr::updateAttached/FollowChain/Tail::update.
     __attribute__((noinline)) void setMatrix(const nn::util::MatrixRowMajor4x3fType& mtx);
-    // FAKE: setMatrix's body again, for wld::base::Model::calc (docs/FAKES.md): main inlines setMatrix
-    // there only after the link (its matrix address is then hoisted to the loop's own preheader),
-    // while the noinline above keeps the Chr callers on the call.
+    // FAKE: setMatrix's body again, for wld::base::Model::calc: main inlines setMatrix there only
+    // after the link (its matrix address is then hoisted to the loop's own preheader), while the
+    // noinline above keeps the Chr callers on the call.
     void setMatrixLate(const nn::util::MatrixRowMajor4x3fType& mtx);
     // Gives the model its PeraShadowComponent, made if needed; `disable` clears its flag at 0x50
     // (0x710026cd4c).
@@ -814,6 +820,8 @@ public:
     // The data ends at 0x934 and the size is 0x940 (16-byte alignment): the subclasses put
     // members of their own from 0x934 on (PeraChara, the class built by 0x710093df7c).
 };
+static_assert(sizeof(DefaultObj::CreateArg) == 0x28, "DefaultObj::CreateArg layout");
+static_assert(offsetof(DefaultObj::CreateArg, m_MemoryPoolSet) == 0x20, "DefaultObj::CreateArg layout");
 
 }  // namespace models
 
@@ -845,8 +853,8 @@ static_assert(offsetof(models::DefaultObj, m_MenuDrawMode) == 0x930, "DefaultObj
 // The component of type T (T::KIND), created and attached to the model when it has none yet
 // (inlined in main with T's constructor and attach; DepthWriteTranslucentComponent's is
 // specialised in default_obj.cpp).
-// FAKE: always_inline, and the component built in storage from a plain call of the global
-// operator new, which is not known to return memory no other pointer reaches (docs/FAKES.md).
+// FAKE: always_inline, and the component built in storage from a plain call of the global operator
+// new, which is not known to return memory no other pointer reaches.
 template <class T>
 __attribute__((always_inline)) inline T* ModelObj::getComponent() {
     auto it = m_Components.find(T::KIND);
@@ -862,8 +870,8 @@ __attribute__((always_inline)) inline T* ModelObj::getComponent() {
 // A new component of type T at T::KIND.
 template <class T>
 inline T* ModelObj::addComponent() {
-    // FAKE: placement new in the memory manager's storage (docs/FAKES.md): with `new T` the
-    // optimiser knows the component aliases nothing and keeps the map's members in registers.
+    // FAKE: placement new in the memory manager's storage: with `new T` the optimiser knows the
+    // component aliases nothing and keeps the map's members in registers.
     T* component = new (mem::g_Manager->Alloc(sizeof(T), 0x10, 0)) T;
     m_Components.emplace(T::KIND, component);
     return component;

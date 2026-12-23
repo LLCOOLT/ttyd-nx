@@ -37,8 +37,8 @@ namespace gfx {
 
 // Defined beside GridLightProbe::load (src/unknown/71003b9134.cpp).
 bool LoadGridLightProbe(GridLightProbe& probes, bool keepLevels, const char* name);
-// Whether the header of the probes `name` exists in one of the search paths. FAKE (docs/FAKES.md):
-// defined in the probes' unit, as UnloadProbes is, so that calc inlines it at the link only.
+// Whether the header of the probes `name` exists in one of the search paths.
+// FAKE: defined in the probes' unit, as UnloadProbes is, so that calc inlines it at the link only.
 bool HasProbeHeader(const GridLightProbe& probes, const char* name);
 
 namespace {
@@ -58,9 +58,9 @@ const s32 EXTRA_SLOT_EFFECT_OTHER = 20;
 
 namespace {
 
-// FAKE: hands the compare lambda back through a deduced return type, so that clang numbers it
-// while the file is parsed: main numbers both sorts' lambdas ($_0, $_1) before add's deleter
-// ($_2), as for element::MakeCompare.
+// FAKE: hands the compare lambda back through a deduced return type, so that clang numbers it while
+// the file is parsed: main numbers both sorts' lambdas ($_0, $_1) before add's deleter ($_2), as
+// for element::MakeCompare.
 template <class F>
 auto MakeCompare(F&& compare) {
     return static_cast<F&&>(compare);
@@ -132,6 +132,7 @@ void CopyName(char (&value)[N], const char* name) {
 
 // Reads or writes the fixed-size string `value` as `name` (inlined into loadRenderParams for each
 // string member). A missing name reads as empty.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 template <size_t size>
 __attribute__((always_inline)) inline void ExchangeString(ParamArchive& archive, const char* name,
                                                           char (&value)[size]) {
@@ -444,7 +445,7 @@ void Renderer::applyLightProbe(const RenderParamsEntry& params) {
     if (params.m_Place[0] != '\0') {
         name = params.m_Place;
     } else {
-        // FAKE: FAKE_VALUE (docs/FAKES.md): keeps the strcmp call.
+        // FAKE: FAKE_VALUE: keeps the strcmp call.
         const char* category = params.m_Category;
         FAKE_VALUE(category);
         if (strcmp(category, "default") == 0) {
@@ -584,8 +585,8 @@ void Renderer::bindMaterialBlock(CommandBuffer& buffer, const nn::g3d::MaterialO
     if (material.IsBlockBufferValid()) {
         size_t size = material.GetMaterialBlockSize();
         s32 current = buffer.m_Current;
-        // FAKE (docs/FAKES.md): three empty asm lines lengthen the block's live range past the
-        // material's, so the register allocator hands the block x20 and the material x21.
+        // FAKE: three empty asm lines lengthen the block's live range past the material's, so the
+        // register allocator hands the block x20 and the material x21.
         FAKE_BARRIER();
         FAKE_BARRIER();
         FAKE_BARRIER();
@@ -777,14 +778,14 @@ bool Renderer::changeItemParams(const char* id, size_t length, bool reset, bool 
         return false;
     }
     if (reset) {
-        // FAKE: resetItemSettings without the applied flag, which is set again below (docs/FAKES.md).
+        // FAKE: resetItemSettings without the applied flag, which is set again below.
         bool applied = m_ItemSubSettingApplied;
         resetItemSettings();
         m_ItemSubSettingApplied = applied;
         m_ItemParamsId.clear();
     }
-    // FAKE: a local archive type with a constructor (docs/FAKES.md). Main zeroes the archive in a
-    // constructor of its own and the scope's other fields in place, with &scope.name between the two.
+    // FAKE: a local archive type with a constructor. Main zeroes the archive in a constructor of its
+    // own and the scope's other fields in place, with &scope.name between the two.
     struct EmptyArchive : ParamArchive {
         EmptyArchive() {
             m_Property = nullptr;
@@ -802,7 +803,7 @@ bool Renderer::changeItemParams(const char* id, size_t length, bool reset, bool 
     FindProperty(scope, id, length, reset);
     if (scope.property != nullptr) {
         archive.pushPrefix("0");
-        // FAKE: m_ItemUseSubSetting through the item block's address passed to the first exchange (docs/FAKES.md).
+        // FAKE: m_ItemUseSubSetting through the item block's address passed to the first exchange.
         bool& useSubSettingRef = reinterpret_cast<bool*>(&m_ItemNonMetalBeautyLightingRatio)[0x41];
         bool useSubSetting = useSubSettingRef;
         if (other) {
@@ -823,8 +824,8 @@ bool Renderer::changeItemParams(const char* id, size_t length, bool reset, bool 
         } else {
             useSubSettingRef = useSubSetting;
         }
-        // FAKE: archive.popPrefix() with a plain load of m_Property (docs/FAKES.md): main loads it
-        // before the flag store, which the header's volatile load keeps after it.
+        // FAKE: archive.popPrefix() with a plain load of m_Property: main loads it before the flag
+        // store, which the header's volatile load keeps after it.
         {
             fs::ArchiveProperties::Property* property = archive.m_Property;
             if (property != nullptr) {
@@ -1016,6 +1017,7 @@ void Renderer::clearOtherRenderParams() {
 
 // A call of changeSubRenderParams from an inlined helper: its string argument then gets lifetime
 // markers and shares its stack slot.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void ChangeSubParams(Renderer* renderer, const char* category) {
     renderer->changeSubRenderParams(std::string(category), 0.0f, 1, 0);
 }
@@ -1061,7 +1063,13 @@ void Renderer::endOtherRenderParams() {
         }
     }
     std::sort(m_SubProbeNames.begin(), m_SubProbeNames.end());
-    m_SubProbeNames.erase(std::unique(m_SubProbeNames.begin(), m_SubProbeNames.end()), m_SubProbeNames.end());
+    // On pointers, as below: main calls std::unique<std::string*>.
+    std::string* last = std::unique(m_SubProbeNames.data(), m_SubProbeNames.data() + m_SubProbeNames.size());
+    std::vector<std::string>::iterator first = m_SubProbeNames.begin() + (last - m_SubProbeNames.data());
+    // FAKE: keeps end - first computed before erase's first != last test (subs), as in the other two places.
+    ptrdiff_t n = m_SubProbeNames.end() - first;
+    FAKE_ASSUME_NONNEG(n);
+    m_SubProbeNames.erase(first, m_SubProbeNames.end());
     {
         std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
         LoadGridLightProbe(*probes, true, m_SavedLightProbeName.c_str());
@@ -1403,7 +1411,7 @@ const RenderParams* RenderParamsBlend::calc(bool dipIndirect) {
     }
     BLEND_VECTOR(&RenderParams::m_BakeSunIntensityMultiplier)
     BLEND_VECTOR(&RenderParams::m_GlobalLightColor)
-    restore(&RenderParams::m_GlobalLightColor, m_GlobalLightColor._v);  // FAKE: the one more
+    restore(&RenderParams::m_GlobalLightColor, m_GlobalLightColor._v);  // FAKE: one more store without effect (see Restore)
     blendAngle(&RenderParams::m_GlobalLightAzimuth);
     blend(&RenderParams::m_GlobalLightAltitude);
     BLEND_VECTOR(&RenderParams::m_GlobalLightAmbient)
@@ -1687,13 +1695,13 @@ void Renderer::applyRenderParams(const RenderParams& params, bool fetch, bool cl
     RenderParams& values = const_cast<RenderParams&>(params);
     EnvObj* env = find<EnvObj>("Environment");
     ShadowReceiver* shadowReceiver = find<ShadowReceiver>("ShadowReceiver");
-    // FAKE: FAKE_VALUE on a pointer of an unknown type (docs/FAKES.md): the members are then reached through a cast,
+    // FAKE: FAKE_VALUE on a pointer of an unknown type: the members are then reached through a cast,
     // which CodeGenPrepare does not split into a base past 0xfff and small offsets.
     FoundObj* reflectionObj = reinterpret_cast<FoundObj*>(find<ReflectionObj>("ReflectionObj"));
     FAKE_VALUE(reflectionObj);
     ReflectionObj* reflection = reinterpret_cast<ReflectionObj*>(reflectionObj);
     ExponentialFog* fog = find<ExponentialFog>("ExponentialFog");
-    // FAKE: as above.
+    // FAKE: a pointer of an unknown type, as for the ReflectionObj above.
     FoundObj* peraObj = reinterpret_cast<FoundObj*>(find<PeraObjShadow>("PeraObjShadow"));
     FAKE_VALUE(peraObj);
     PeraObjShadow* peraObjShadow = reinterpret_cast<PeraObjShadow*>(peraObj);
@@ -1983,8 +1991,9 @@ void Renderer::applyRenderParams(const RenderParams& params, bool fetch, bool cl
     }
 }
 
-// Reads the scene's exposure bias when there is an environment. FAKE (docs/FAKES.md): `hasEnv` repeats `env`. The caller's `env != nullptr` stays a flag of its
-// own in main (1 with an environment, tested with cbz), which the test written in calc does not give.
+// Reads the scene's exposure bias when there is an environment.
+// FAKE: `hasEnv` repeats `env`. The caller's `env != nullptr` stays a flag of its own in main (1 with
+// an environment, tested with cbz), which the test written in calc does not give.
 static inline f32 ReadExposureBias(f32 bias, const EnvObj* env, bool hasEnv) {
     if (hasEnv) {
         bias = env->m_AppliedExposureBias;
@@ -2051,7 +2060,7 @@ void Renderer::calc() {
         if (frame >= frames) {
             m_SubParamsFrom = m_SubParamsTo;
         }
-        // FAKE: spare locals, read before the blend's constructor (docs/FAKES.md).
+        // FAKE: spare locals, read before the blend's constructor.
         const RenderParamsEntry* blendFrom = m_SubParamsFrom;
         const RenderParamsEntry* blendTo = m_SubParamsTo;
         RenderParamsBlend blend;
@@ -2099,7 +2108,7 @@ void Renderer::calc() {
     }
 
     // The probes follow the position along the axes the flags pick.
-    // FAKE: the reference only gives the member's address one base (docs/FAKES.md).
+    // FAKE: the reference only gives the member's address one base.
     nn::util::Vector3fType& followPosition = m_ProbeFollowPosition;
     math::Vec3 follow;
     if ((m_ProbeFollowFlags & 1) != 0) {

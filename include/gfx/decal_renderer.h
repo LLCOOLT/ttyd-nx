@@ -3,6 +3,7 @@
 // gfx::DecalRenderer, gfx::DecalRendererOnShadow (RTTI names). Only the slot 2 override is decompiled so far; the members are not
 // mapped yet.
 
+#include <stddef.h>
 #include <array>
 #include <functional>
 #include <memory>
@@ -57,6 +58,8 @@ struct DecalShader {
     std::vector<std::shared_ptr<Shader>> m_Variations;  // 0x00
     std::vector<s32> m_OptionCounts;                    // 0x18
 };
+static_assert(sizeof(DecalShader) == 0x30, "DecalShader layout");
+static_assert(offsetof(DecalShader, m_OptionCounts) == 0x18, "DecalShader layout");
 
 class DecalRenderer : public RenderObj, private UtilMixin {
 public:
@@ -317,6 +320,23 @@ public:
     // Set: calc culls the decals by the camera's view volume.
     bool m_CullsDecals = false;  // 0xd735
 };
+static_assert(sizeof(DecalRenderer) == 0xd740, "DecalRenderer layout");
+static_assert(offsetof(DecalRenderer, m_Scene) == 0x5b0, "DecalRenderer layout");
+static_assert(offsetof(DecalRenderer, m_UnusedBlend) == 0x710, "DecalRenderer layout");
+static_assert(offsetof(DecalRenderer, m_MaskNoObj) == 0x9e8, "DecalRenderer layout");
+static_assert(offsetof(DecalRenderer, m_ExtraShaders) == 0xdc0, "DecalRenderer layout");
+static_assert(offsetof(DecalRenderer, m_GBufferSampler) == 0x1010, "DecalRenderer layout");
+static_assert(offsetof(DecalRenderer, m_CullsDecals) == 0xd735, "DecalRenderer layout");
+static_assert(sizeof(DecalRenderer::LocalData) == 0x1d0, "DecalRenderer::LocalData layout");
+static_assert(offsetof(DecalRenderer::LocalData, m_ExcludesObj) == 0x7d, "DecalRenderer::LocalData layout");
+static_assert(offsetof(DecalRenderer::LocalData, m_TexSrt) == 0x110, "DecalRenderer::LocalData layout");
+static_assert(offsetof(DecalRenderer::LocalData, m_UsesDecalShield) == 0x1c0, "DecalRenderer::LocalData layout");
+static_assert(sizeof(DecalRenderer::DetailOptions) == 0x4, "DecalRenderer::DetailOptions layout");
+static_assert(offsetof(DecalRenderer::DetailOptions, m_AppliesEmission) == 0x3, "DecalRenderer::DetailOptions layout");
+static_assert(sizeof(DecalRenderer::DrawCache) == 0x28, "DecalRenderer::DrawCache layout");
+static_assert(offsetof(DecalRenderer::DrawCache, m_TestsStencil) == 0x21, "DecalRenderer::DrawCache layout");
+static_assert(sizeof(DecalRenderer::KururinStates) == 0xf0, "DecalRenderer::KururinStates layout");
+static_assert(offsetof(DecalRenderer::KururinStates, m_MaskClearShader) == 0xe0, "DecalRenderer::KururinStates layout");
 
 class DecalRendererOnShadow : public RenderObj, private UtilMixin {
 public:
@@ -342,5 +362,8 @@ public:
     util::Sampler m_Sampler;        // 0x5c8
     util::Sampler m_ShadowSampler;  // 0x648
 };
+static_assert(sizeof(DecalRendererOnShadow) == 0x6d0, "DecalRendererOnShadow layout");
+static_assert(offsetof(DecalRendererOnShadow, m_Renderer) == 0x5b0, "DecalRendererOnShadow layout");
+static_assert(offsetof(DecalRendererOnShadow, m_ShadowSampler) == 0x648, "DecalRendererOnShadow layout");
 
 }  // namespace gfx

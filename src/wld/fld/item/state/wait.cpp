@@ -35,8 +35,8 @@ void Wait::update(Item* item) {
     u32 hit = item->m_DrawFlags;
     u32 reaction = item->m_ReactionFlags;
     item->m_Vanish.update(item);
-    // FAKE: branch weights (docs/FAKES.md): main lays the blocked return out as the fall-through
-    // and treats the fall below as cold (Item::changeState tail-called, not inlined).
+    // FAKE: branch weights: main lays the blocked return out as the fall-through and treats the
+    // fall below as cold (Item::changeState tail-called, not inlined).
     if (__builtin_expect_with_probability((hit & reaction & ITEM_TOUCH_BLOCK_MASK) != 0, 1, 0.8)) {
         return;
     }
@@ -44,7 +44,7 @@ void Wait::update(Item* item) {
         if (CanGetNow(item)) {
             GetByTouch(item);
         }
-    } else if (item->m_CheckWaitFall && __builtin_expect((item->m_DrawFlags & ITEM_HIT_FLOOR) == 0, 0)) {
+    } else if (item->m_CheckWaitFall && __builtin_expect((item->m_DrawFlags & ITEM_HIT_FLOOR) == 0, 0)) {  // Kept (possibly original): branch hint.
         item->changeState(ITEM_STATE_FALL);
     }
 }

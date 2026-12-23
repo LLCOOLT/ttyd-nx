@@ -1,6 +1,6 @@
 // Chr::playMaterialEffect and playMaterialSE (with their lambdas): their own unit in main (0x710041e480-
 // 0x710041fb74; Chr's unit ends with its throw stubs and deferred templates at 0x710041e480, this one with
-// its basic_string stub and lambdas). Split from chr.cpp.
+// its basic_string stub and lambdas).
 
 #include "wld/chr/kind_cast.h"
 #include "wld/chr/chr.h"
@@ -73,6 +73,7 @@ namespace wld {
 namespace chr {
 
 // The names of the floor materials (Chr::m_SurfaceMaterial; "Plain" past the table).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const char* const g_MaterialNames[MATERIAL_NAME_COUNT];
 
 static const char* GetMaterialName(u32 material) {
@@ -285,7 +286,7 @@ snd::VoiceHandle Chr::playMaterialSE(const char* name, const char* suffix, u32 m
             TRY_MATERIAL_NAMES(play, chr, attribute, style, base, material, s_Name, s_Try)
         },
         play, this, name, suffix, material, s_Base);
-    // FAKE: FAKE_USE_VOLATILE (docs/FAKES.md): keeps `ray` live to the end so greedy allocates it before `result`.
+    // FAKE: FAKE_USE_VOLATILE: keeps `ray` live to the end so greedy allocates it before `result`.
     FAKE_USE_VOLATILE(ray);
     return result;
 }

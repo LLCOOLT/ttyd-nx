@@ -47,7 +47,7 @@ ModelStateManager::ModelStateManager(Model* model)
 ModelStateManager::~ModelStateManager() {}
 
 // FAKE: wld::Handle::get() with the handle's serial read into a local, as in the natives of
-// src/script/btl/unit_2.cpp that reach a part's model (docs/FAKES.md).
+// src/script/btl/unit_2.cpp that reach a part's model.
 template <class T>
 static T* GetObject(const util::Handle<T>& handle) {
     if (handle.m_Index == util::HANDLE_INDEX_NONE) {
@@ -274,8 +274,8 @@ void SetPartsDispMode(BTLUNIT* unit, UNITPARTS* parts) {
             hasPaper = true;
         }
     }
-    // FAKE: the assumption (docs/FAKES.md) makes no code; it keeps the compiler from testing the flags
-    // above a third time.
+    // FAKE: the assumption makes no code; it keeps the compiler from testing the flags above a
+    // third time.
     __builtin_assume(reinterpret_cast<void*>(unit) != parts);
     if (hasPaper) {
         if (parts->m_Attribute & PARTSATTR_DisablePaperAnim) {
@@ -293,7 +293,7 @@ void SetPartsDispMode(BTLUNIT* unit, UNITPARTS* parts) {
 }
 
 // A handle whose copy looks its context up again, as Handle's assignment does.
-// FAKE: as::ContextHandle's own copy constructor is the default one (docs/FAKES.md).
+// FAKE: as::ContextHandle's own copy constructor is the default one.
 struct EventHandle : as::ContextHandle {
     EventHandle(const as::ContextHandle& handle) { as::ContextHandle::operator=(handle); }
 };
@@ -304,7 +304,7 @@ static inline bool IsRunningCopy(EventHandle handle) {
 }
 
 // Srt::setWorldMatrix with a plain copy of the matrix.
-// FAKE: src/gfx/srt.cpp copies it in 8-byte words, for the function's own body (docs/FAKES.md).
+// FAKE: src/gfx/srt.cpp copies it in 8-byte words, for the function's own body.
 static inline void SetWorldMatrix(gfx::Srt& srt, const nn::util::MatrixRowMajor4x3fType& matrix) {
     srt.m_IsDirty = true;
     srt.m_IsMatrixSet = true;
@@ -379,8 +379,8 @@ void DispPartsColor(UNITPARTS* parts, Model* model, BTLUNIT* unit) {
     bool isFlash = false;
     bool isBlack = false;
     bool turnGray = false;
-    // FAKE: the annotated 60 (docs/FAKES.md) is a value and not a constant until code generation, which then
-    // makes the timer's float before the two stores, as in main.
+    // FAKE: the annotated 60 is a value and not a constant until code generation, which then makes
+    // the timer's float before the two stores, as in main.
     f32 flashTimer;
     if (parts->m_AnimeFlags & disp::BTL_ANMFLG_BURNED) {
         flashTimer = static_cast<f32>(__builtin_annotation(60, "fake"));
@@ -761,8 +761,8 @@ void BTLUNIT::disp() {
             parts->isSetupReady();
             Model* model = parts->m_Model.get();
             if (!model->m_StateReady) {
-                // FAKE: a jump to the end of the body (docs/FAKES.md): main keeps this path's step to the
-                // next part before the loop's first block; `continue` puts it here.
+                // FAKE: a jump to the end of the body: main keeps this path's step to the next part
+                // before the loop's first block; `continue` puts it here.
                 goto next;
             }
 
@@ -895,8 +895,8 @@ void BTLUNIT::disp() {
                 DispParts(parts);
             }
 
-            // FAKE: a block of its own between the read and the test (docs/FAKES.md): the handle slots'
-            // address then stays in one register all through DispParts, as in main.
+            // FAKE: a block of its own between the read and the test: the handle slots' address
+            // then stays in one register all through DispParts, as in main.
             u32 attribute = parts->m_Attribute;
             FAKE_NEW_BLOCK();
             if (attribute & PARTSATTR_BlurOn) {
@@ -905,11 +905,11 @@ void BTLUNIT::disp() {
         }
 
             if (m_Attribute & UNITATTR_NoShadow) {
-                // FAKE: [[clang::nomerge]] (docs/FAKES.md): keeps both disableShadow() calls separate
+                // FAKE: nomerge keeps the two disableShadow calls apart: keeps both disableShadow() calls separate
                 // as in main (0x7a6380, 0x7a6394); SimplifyCFG merges them otherwise.
                 [[clang::nomerge]] model->disableShadow();
             } else if (parts->m_Attribute & PARTSATTR_ShadowOff) {
-                // FAKE: [[clang::nomerge]] (docs/FAKES.md)
+                // FAKE: nomerge keeps the two disableShadow calls apart
                 [[clang::nomerge]] model->disableShadow();
             } else {
                 model->enableShadow();
@@ -1012,8 +1012,8 @@ void UnitItemDisp(BTLUNIT* unit) {
     }
     pos += unit->m_PositionItemBaseOffset;
     pos += unit->m_PositionItemOffset;
-    // FAKE: (docs/FAKES.md) main rebuilds (x, y, z, 0) from the sum before the scale with four `ext`s:
-    // a shuffle taking x and w from the w-cleared sum and y, z from the sum itself.
+    // FAKE: main rebuilds (x, y, z, 0) from the sum before the scale with four `ext`s: a shuffle
+    // taking x and w from the w-cleared sum and y, z from the sum itself.
     float32x4_t lanes = pos._v;
     float32x4_t xyz0 = vsetq_lane_f32(0.0f, lanes, 3);
     math::Vec3 disp(__builtin_shufflevector(xyz0, lanes, 0, 5, 6, 3));
@@ -1129,21 +1129,22 @@ void SetFollowTarget(UNITPARTS* parts, UNITPARTS* target, const char* locator, b
         explicit FakeChrHandle(chr::Chr* chr) : base(chr) {}
         ~FakeChrHandle() {}
     } fh(followed);
+    // FAKE: a volatile access, so that it stays where it is.
     *reinterpret_cast<volatile u16*>(&param.keepRelative) = 0;
     *reinterpret_cast<const void**>(&fh) = &_ZTVN3wld3chr9ChrHandleE[2];
     chr::ChrHandle* hp = &fh.handle;
-    asm("" : "+r"(hp), "+r"(locator));
+    FAKE_VALUE2(hp, locator);
     param.locator = locator;
     param.keepRelative = false;
     bool ign = ignoreHit;
-    asm("" : "+r"(ign));
+    // FAKE: an empty asm hides `ign` from the optimiser.
+    FAKE_VALUE(ign);
     param.ignoreHit = ign;
     model->setFollow(*hp, param);
 }
 
 // 0x71007a7178
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void ClearFollowTarget(UNITPARTS* parts) {
     Model* model = parts->m_Model.get();
     if (model == nullptr || model->m_ModelLoads.m_Model.get() == nullptr || model->m_Ride == nullptr) {

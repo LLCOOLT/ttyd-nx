@@ -28,5 +28,7 @@ public:
 
     std::map<s32, s32> m_ShapeSlots;  // 0x08: Env2dObj slot by shape index
 };
+static_assert(sizeof(Env2dComponent) == 0x20, "Env2dComponent layout");
+static_assert(offsetof(Env2dComponent, m_ShapeSlots) == 0x8, "Env2dComponent layout");
 
 }  // namespace gfx

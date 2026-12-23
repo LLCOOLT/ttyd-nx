@@ -76,6 +76,7 @@ struct MpObjectKv {
 };
 
 inline MpObject* MpObject::GetMapObject(const char* str) {
+    // Kept (possibly original): branch hint.
     if (__builtin_expect(!IsMap(), 0)) {
         return nullptr;
     }

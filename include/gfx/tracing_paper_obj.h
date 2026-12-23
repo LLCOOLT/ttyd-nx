@@ -5,6 +5,7 @@
 // the back. Parameter names come from the property set ("layerLighting"); the other member
 // names are invented (NAME_PROVENANCE.md).
 
+#include <stddef.h>
 #include <map>
 #include <memory>
 #include <vector>
@@ -152,5 +153,21 @@ public:
     bool m_IsEnabled = true;                             // 0xd2a: not traced
     bool m_IsPaused = false;                             // 0xd2b: not traced
 };
+static_assert(sizeof(TracingPaperObj) == 0xd30, "TracingPaperObj layout");
+static_assert(offsetof(TracingPaperObj, m_Groups) == 0x630, "TracingPaperObj layout");
+static_assert(offsetof(TracingPaperObj, m_LayerBuffers) == 0x738, "TracingPaperObj layout");
+static_assert(offsetof(TracingPaperObj, m_Lights) == 0xc40, "TracingPaperObj layout");
+static_assert(offsetof(TracingPaperObj, m_IsDirty) == 0xd19, "TracingPaperObj layout");
+static_assert(offsetof(TracingPaperObj, m_IsPaused) == 0xd2b, "TracingPaperObj layout");
+static_assert(sizeof(TracingPaperObj::Light) == 0x30, "TracingPaperObj::Light layout");
+static_assert(offsetof(TracingPaperObj::Light, m_AttenFactor) == 0x1c, "TracingPaperObj::Light layout");
+static_assert(sizeof(TracingPaperObj::SceneConstants) == 0xd8, "TracingPaperObj::SceneConstants layout");
+static_assert(offsetof(TracingPaperObj::SceneConstants, m_LayerAlphaScale) == 0xd4,
+              "TracingPaperObj::SceneConstants layout");
+static_assert(sizeof(TracingPaperObj::LayerConstants) == 0x40, "TracingPaperObj::LayerConstants layout");
+static_assert(sizeof(TracingPaperObj::LayerConstants::LightPosition) == 0x10,
+              "TracingPaperObj::LayerConstants::LightPosition layout");
+static_assert(offsetof(TracingPaperObj::LayerConstants::LightPosition, m_W) == 0xc,
+              "TracingPaperObj::LayerConstants::LightPosition layout");
 
 }  // namespace gfx

@@ -13,6 +13,7 @@ enum CharacterEncodingResult {
 // Converts at most `srcLength` UTF-16 code units (0: up to the terminator) into `dst`.
 CharacterEncodingResult ConvertStringUtf16NativeToUtf8(char* dst, int dstLength, const u16* src, int srcLength);
 // The same up to the terminator.
+// FAKE: noescape: the function doesn't keep the pointer, which clang can't see from here.
 CharacterEncodingResult ConvertStringUtf16NativeToUtf8(char* dst, int dstLength, __attribute__((noescape)) const u16* src);
 // Converts UTF-8 up to the terminator into at most `dstLength` UTF-16 code units at `dst`.
 CharacterEncodingResult ConvertStringUtf8ToUtf16Native(u16* dst, int dstLength, const char* src);

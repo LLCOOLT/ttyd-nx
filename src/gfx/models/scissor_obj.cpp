@@ -63,6 +63,7 @@ ScissorObj::~ScissorObj() {
     m_State.~TViewportScissorState();
 }
 
+// Has nothing to update.
 // 0x7100960ea8
 void ScissorObj::calc() {}
 

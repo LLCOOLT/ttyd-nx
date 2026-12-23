@@ -27,5 +27,8 @@ public:
     std::shared_ptr<Shader> m_Shader;       // 0x18
     ColorBuffer* m_PreHud = nullptr;        // 0x28: the "pre_hud" colour buffer
 };
+static_assert(sizeof(LdrCorrectionComponent) == 0x30, "LdrCorrectionComponent layout");
+static_assert(offsetof(LdrCorrectionComponent, m_Model) == 0x8, "LdrCorrectionComponent layout");
+static_assert(offsetof(LdrCorrectionComponent, m_PreHud) == 0x28, "LdrCorrectionComponent layout");
 
 }  // namespace gfx

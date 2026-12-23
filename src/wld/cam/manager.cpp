@@ -715,8 +715,8 @@ void Manager::checkAnim() {
 }
 
 // nn::util::CosEst, with the sign on the right of the last product.
-// FAKE: the constant_p test is always false and folds only in the link's LowerConstantIntrinsics
-// (docs/FAKES.md); until then it keeps Reassociate from putting the sign first.
+// FAKE: the constant_p test is always false and folds only in the link's LowerConstantIntrinsics; until then it keeps
+// Reassociate from putting the sign first.
 static inline f32 CalcSwingCosRad(f32 radian) {
     f32 sign;
     f32 x = nn::util::detail::ReduceRadian(&sign, radian);
@@ -727,6 +727,7 @@ static inline f32 CalcSwingCosRad(f32 radian) {
     y = nn::util::detail::CosCoefficients[3] + x2 * y;
     y = x2 * y - nn::util::detail::CosCoefficients[4];
     y = x2 * y + 1.0f;
+    // FAKE: __builtin_constant_p is false, but clang folds it only late, so the test stays until then.
     return y * (__builtin_constant_p(y) ? y : sign);
 }
 

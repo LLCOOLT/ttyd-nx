@@ -1,8 +1,4 @@
 // The script namespace `gmap`: the field map (map objects, groups, materials, collision).
-//
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// data/lto_symbols.txt gives them stand-ins: the registration records take their addresses with
-// adrp/add, as from this file.
 
 #include <algorithm>
 #include <cstring>
@@ -31,8 +27,6 @@
 #include "wld/gfx_obj.h"
 #include "wld/cam/manager.h"
 #include "wld/manager.h"
-
-#define HIDDEN __attribute__((visibility("hidden")))
 
 namespace gmap {
 
@@ -83,11 +77,13 @@ static gfx::ModelAnim* GetAnime(Gmap* gmap, s32 index) {
     return model->m_Objs.data()[model->m_CurrentObj]->obj->m_AnimSet->m_Anims[index].get();
 }
 
+// Makes the map model of Rogueport for a test.
 static GmapHandle Entry() {
     as::Context::current()->done();
     return wld::fld::g_Manager->m_GmapManager->create("test", "Fld_AD_Town");
 }
 
+// The id of the map, such as a room of an area.
 static as::string GetMapId() {
     Gmap* gmap = GetGmap(as::Context::current());
     if (gmap == nullptr) {
@@ -99,6 +95,7 @@ static as::string GetMapId() {
     return id;
 }
 
+// The id of the area the map belongs to.
 static as::string GetCourseId() {
     Gmap* gmap = GetGmap(as::Context::current());
     if (gmap == nullptr) {
@@ -150,10 +147,12 @@ static void WaitFieldMain() {
     }
 }
 
+// Loads the light and picture settings `id` for the map.
 static void LoadSettings(as::string& id) {
     g_Wld->m_GfxObj->loadSettings(0, id.c_str(), nullptr, false);
 }
 
+// Plays an animation of the map's model.
 static void ChangeAnime(const as::string& anime_name, s32 idx) {
     if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
         gmap->changeAnime(anime_name.c_str(), idx, 0.0f, true, false);
@@ -161,6 +160,7 @@ static void ChangeAnime(const as::string& anime_name, s32 idx) {
     as::Context::current()->done();
 }
 
+// Plays an animation of the map's model from the start, even if it is playing already.
 static void ChangeAnimeForce(const as::string& anime_name, s32 idx) {
     if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
         std::string& name = gmap->m_ModelLoads.m_AnimeNames[idx];
@@ -173,6 +173,7 @@ static void ChangeAnimeForce(const as::string& anime_name, s32 idx) {
     as::Context::current()->done();
 }
 
+// Waits until the animation of the map's model has played through once.
 // 0x71005f4180
 static void WaitAnimeEnd(s32 idx) {
     if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
@@ -193,6 +194,7 @@ static void WaitAnimeEnd(s32 idx) {
     as::Context::current()->done();
 }
 
+// Ends an animation of the map's model.
 static void DestroyAnime(s32 idx) {
     if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
         std::string& name = gmap->m_ModelLoads.m_AnimeNames[idx];
@@ -204,6 +206,7 @@ static void DestroyAnime(s32 idx) {
     as::Context::current()->done();
 }
 
+// Always false in this version.
 // 0x71005f4460
 static bool IsAnimeContinue(s32 idx) {
     as::Context* context;
@@ -221,6 +224,7 @@ done:
     return false;
 }
 
+// Waits for nothing in this version.
 // 0x71005f4630
 static void WaitAnimeNextLoop(s32 idx) {
     as::Context* context;
@@ -237,6 +241,7 @@ done:
     context->done();
 }
 
+// Sets the frame of the animation of the map's model.
 static void SetAnimeFrame(f32 frame, s32 index) {
     if (Gmap* gmap = GetGmap(as::Context::current())) {
         gmap->m_ModelLoads.m_Model->setAnimeFrame(frame, index);
@@ -244,6 +249,7 @@ static void SetAnimeFrame(f32 frame, s32 index) {
     as::Context::current()->done();
 }
 
+// The frame the animation of the map's model is at.
 static f32 GetAnimeFrame(s32 index) {
     Gmap* gmap = GetGmap(as::Context::current());
     f32 frame = 0.0f;
@@ -255,6 +261,7 @@ static f32 GetAnimeFrame(s32 index) {
     return frame;
 }
 
+// Sets the speed of the animation of the map's model.
 static void SetAnimeSpeed(f32 frame, s32 index) {
     if (Gmap* gmap = GetGmap(as::Context::current())) {
         if (gfx::ModelAnim* anime = GetAnime(gmap, index)) {
@@ -264,6 +271,7 @@ static void SetAnimeSpeed(f32 frame, s32 index) {
     as::Context::current()->done();
 }
 
+// The speed of the animation of the map's model, 1 when none plays.
 static f32 GetAnimeSpeed(s32 index) {
     Gmap* gmap = GetGmap(as::Context::current());
     f32 speed;
@@ -276,6 +284,7 @@ static f32 GetAnimeSpeed(s32 index) {
     return speed;
 }
 
+// The last frame of the animation of the map's model.
 static f32 GetTotalAnimeFrame(s32 index) {
     f32 total = 0.0f;
     if (Gmap* gmap = GetGmap(as::Context::current())) {
@@ -288,6 +297,7 @@ static f32 GetTotalAnimeFrame(s32 index) {
     return total;
 }
 
+// The name of the animation of the map's model.
 // 0x71005f5100
 static as::string GetAnimeName(s32 index) {
     Gmap* gmap = GetGmap(as::Context::current());
@@ -326,6 +336,7 @@ static void WaitAnimeFrame(f32 frame, s32 index) {
     context->m_AbortHandler = nullptr;
 }
 
+// Does nothing in this version.
 static void SetAnimeStopSystemFlag(bool stop, s32 index, s32 sys_flag) {
     GetGmap(as::Context::current());
     as::Context::current()->done();
@@ -348,6 +359,7 @@ static math::Vec3 GetLctPos(const as::string& lctName) {
     return math::Vec3Static::Zero();
 }
 
+// Whether a part of the map's model is shown. With `recursive` the parts it hangs on count too.
 // 0x71005f58d0
 static bool IsLctVisible(const as::string& lctName, bool recursive) {
     if (Gmap* gmap = GetFieldGmap()) {
@@ -364,6 +376,7 @@ static bool IsLctVisible(const as::string& lctName, bool recursive) {
     return false;
 }
 
+// Shows or hides a part of the map's model.
 // 0x71005f5ac0
 static void SetLctVisible(const as::string& lctName, bool visible) {
     if (Gmap* gmap = GetFieldGmap()) {
@@ -377,6 +390,8 @@ static void SetLctVisible(const as::string& lctName, bool visible) {
     as::Context::current()->done();
 }
 
+// Leaves the map through the exit `id`. The flags leave out the cinema bars that otherwise come in
+// with the next map, and the note that keeps the enemies beaten here away.
 static void Exit(const as::string& id, bool disable_no_auto_cinema, bool disable_push_death_group_log) {
     const char* name = id.c_str();
     wld::fld::Manager* field = wld::fld::g_Manager;
@@ -390,6 +405,7 @@ static void Exit(const as::string& id, bool disable_no_auto_cinema, bool disable
     as::Context::current()->done();
 }
 
+// Leaves the map through the exit `id` as part of an event. The flags mean the same as for Exit.
 static void ExitEvent(const as::string& id, bool disable_no_auto_cinema, bool disable_push_death_group_log) {
     const char* name = id.c_str();
     Gmap* gmap = GetGmap(as::Context::current());
@@ -404,11 +420,14 @@ static void ExitEvent(const as::string& id, bool disable_no_auto_cinema, bool di
     as::Context::current()->done();
 }
 
+// Leaves out the note that keeps the enemies beaten on this map away, for the next time Mario
+// leaves.
 static void DisablePushDeathGroupLog() {
     wld::fld::g_Manager->m_DisablePushDeathGroupLog = true;
     as::Context::current()->done();
 }
 
+// Where the exit or entrance `id` of the map is, on the ground if `check_ground` is set.
 // 0x71005f5fd0
 static void LinkGetPos(const as::string& id, f32& x, f32& y, f32& z, bool check_ground) {
     wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
@@ -416,6 +435,8 @@ static void LinkGetPos(const as::string& id, f32& x, f32& y, f32& z, bool check_
     as::Context::current()->done();
 }
 
+// Where Mario walks to when he comes in at the entrance `id`. Returns whether there is such a
+// point.
 // 0x71005f6160
 static bool LinkGetGoalPos(const as::string& id, f32& x, f32& y, f32& z, bool check_ground) {
     wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
@@ -424,6 +445,7 @@ static bool LinkGetGoalPos(const as::string& id, f32& x, f32& y, f32& z, bool ch
     return found;
 }
 
+// The direction of the exit or entrance `id`. `dir` stays as it is when there is none.
 static void LinkGetDirection(const as::string& id, f32& dir) {
     const char* name = id.c_str();
     if (LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(name)) {
@@ -432,6 +454,7 @@ static void LinkGetDirection(const as::string& id, f32& dir) {
     as::Context::current()->done();
 }
 
+// On which side of the map the exit or entrance `id` lies.
 static as::string LinkGetLocate(const as::string& id) {
     const char* name = id.c_str();
     LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(name);
@@ -439,6 +462,8 @@ static as::string LinkGetLocate(const as::string& id) {
     return as::string(link != nullptr ? link->locateOrNull() : "");
 }
 
+// Whether Mario walks by himself at the exit or entrance `id`, depending on whether he is coming or
+// going.
 static bool LinkCheckWalk(const as::string& id) {
     const char* name = id.c_str();
     LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(name);
@@ -456,6 +481,7 @@ static bool LinkCheckWalk(const as::string& id) {
     return false;
 }
 
+// The kind of the exit or entrance `id`, such as a door or a pipe.
 static as::string LinkGetType(const as::string& id) {
     const char* name = id.c_str();
     LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(name);
@@ -463,6 +489,7 @@ static as::string LinkGetType(const as::string& id) {
     return as::string(link != nullptr ? link->m_Kind.c_str() : "");
 }
 
+// The kind of door at the exit or entrance `id`.
 static s32 LinkGetDoorType(const as::string& id) {
     const char* name = id.c_str();
     LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(name);
@@ -470,6 +497,7 @@ static s32 LinkGetDoorType(const as::string& id) {
     return link != nullptr ? link->m_DoorType : 0;
 }
 
+// Whether the exit or entrance `id` leads from one door straight to another.
 static bool LinkCheckDoorToDoor(const as::string& id) {
     const char* name = id.c_str();
     LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(name);
@@ -477,6 +505,7 @@ static bool LinkCheckDoorToDoor(const as::string& id) {
     return link != nullptr ? link->m_DoorToDoor : false;
 }
 
+// Whether the door at the exit or entrance `id` leads down.
 static bool LinkCheckDoorDown(const as::string& id) {
     const char* name = id.c_str();
     LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(name);
@@ -484,6 +513,7 @@ static bool LinkCheckDoorDown(const as::string& id) {
     return link != nullptr ? link->m_DoorDown : false;
 }
 
+// Which way Mario looks at the entrance `id`, or "none".
 static as::string LinkGetMarioDir(const as::string& id) {
     wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
     LinkNode* link = links->find(id.c_str());
@@ -533,26 +563,32 @@ static void LinkGetDokanConfig(const as::string& id, as::string& lobj, as::strin
     as::Context::current()->done();
 }
 
+// The script function that runs when Mario comes in at `id`.
 static as::string LinkGetFuncEnterName(const as::string& id) {
     LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(id.c_str());
     return as::string(link->getEnterFunc());
 }
 
+// The script function that runs when Mario leaves at `id`.
 static as::string LinkGetFuncExitName(const as::string& id) {
     LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(id.c_str());
     return as::string(link->getExitFunc());
 }
 
+// The script function that usually runs when Mario comes in at an entrance of the kind that `id`
+// has.
 static as::string LinkGetFuncEnterNameDefault(const as::string& id) {
     LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(id.c_str());
     return as::string(wld::fld::maplink::GetDefaultEnterFunc(link->getType()));
 }
 
+// The script function that usually runs when Mario leaves at an exit of the kind that `id` has.
 static as::string LinkGetFuncExitNameDefault(const as::string& id) {
     LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(id.c_str());
     return as::string(wld::fld::maplink::GetDefaultExitFunc(link->getType()));
 }
 
+// The name of the exit Mario is leaving by, empty when he is not leaving.
 static as::string LinkGetExitName() {
     as::Context::current()->done();
     if (LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->getExitLink()) {
@@ -561,6 +597,7 @@ static as::string LinkGetExitName() {
     return as::string();
 }
 
+// The name of the entrance in the next map that Mario is leaving for, empty when he is not leaving.
 static as::string LinkGetNextName() {
     as::Context::current()->done();
     if (LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->getExitLink()) {
@@ -569,6 +606,7 @@ static as::string LinkGetNextName() {
     return as::string();
 }
 
+// Turns off the exit `id`.
 static void LinkCancel(const as::string& id) {
     const char* name = id.c_str();
     LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(name);
@@ -579,6 +617,7 @@ static void LinkCancel(const as::string& id) {
     }
 }
 
+// Turns the exit `id` on again.
 static void LinkUncancel(const as::string& id) {
     const char* name = id.c_str();
     LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(name);
@@ -589,11 +628,13 @@ static void LinkUncancel(const as::string& id) {
     }
 }
 
+// Turns off all exits of the map.
 static void LinkExitCancel() {
     wld::fld::g_Manager->m_MaplinkManager->m_Flags |= wld::fld::maplink::Manager::FLAG_EXIT_CANCEL;
     as::Context::current()->done();
 }
 
+// Turns the exits of the map on again.
 static void LinkExitUncancel() {
     wld::fld::g_Manager->m_MaplinkManager->m_Flags &= ~wld::fld::maplink::Manager::FLAG_EXIT_CANCEL;
     as::Context::current()->done();
@@ -671,31 +712,37 @@ static bool LinkCheckSameGroup() {
     return std::strcmp(here->m_CourseId, there->m_CourseId) == 0;
 }
 
+// The name of the entrance Mario came in by last.
 static as::string GetLastEnterNode() {
     as::Context::current()->done();
     return wld::fld::g_Manager->m_MaplinkManager->m_LastEnterNode;
 }
 
+// The name of the exit Mario left by last.
 static as::string GetLastExitNode() {
     as::Context::current()->done();
     return wld::fld::g_Manager->m_MaplinkManager->m_LastExitNode;
 }
 
+// Keeps the name of the area from being shown when Mario comes in.
 static void DisableCourseCaption() {
     as::Context::current()->done();
     wld::fld::g_Manager->m_MaplinkManager->m_CourseCaption = false;
 }
 
+// Lets the name of the area be shown when Mario comes in.
 static void EnableCourseCaption() {
     as::Context::current()->done();
     wld::fld::g_Manager->m_MaplinkManager->m_CourseCaption = true;
 }
 
+// Whether the name of the area is shown when Mario comes in.
 static bool CheckCourseCaption() {
     as::Context::current()->done();
     return wld::fld::g_Manager->m_MaplinkManager->m_CourseCaption;
 }
 
+// The id of the entrance that Mario arrives at.
 static as::string GetArriveID() {
     as::Context::current()->done();
     const char* id = wld::fld::g_Manager->m_MaplinkManager->m_ArriveId.c_str_or_null();
@@ -705,6 +752,7 @@ static as::string GetArriveID() {
     return as::string("");
 }
 
+// The fade with which the screen goes dark at the exit `link_id`.
 static as::string LinkGetExitFadeOut(const as::string& link_id) {
     as::Context::current()->done();
     const char* fade = wld::fld::g_Manager->m_MaplinkManager->getExitFadeOut(link_id.c_str());
@@ -714,6 +762,7 @@ static as::string LinkGetExitFadeOut(const as::string& link_id) {
     return as::string("");
 }
 
+// The fade with which the next map appears after the exit `link_id`.
 static as::string LinkGetNextFadeIn(const as::string& link_id) {
     as::Context::current()->done();
     const char* fade = wld::fld::g_Manager->m_MaplinkManager->getNextFadeIn(link_id.c_str());
@@ -723,6 +772,7 @@ static as::string LinkGetNextFadeIn(const as::string& link_id) {
     return as::string("");
 }
 
+// Sets the fade with which the screen goes dark at the exit `id`.
 // 0x71005f8b60
 static inline void SetLinkExitFadeOut(wld::fld::maplink::Manager* mgr, const char* id, const char* fade) {
     if (LinkNode* link = mgr->find(id)) {
@@ -730,12 +780,15 @@ static inline void SetLinkExitFadeOut(wld::fld::maplink::Manager* mgr, const cha
     }
 }
 
+// Sets the fade with which the next map appears after the exit `id`.
 static inline void SetLinkNextFadeIn(wld::fld::maplink::Manager* mgr, const char* id, const char* fade) {
     if (LinkNode* link = mgr->find(id)) {
         link->m_NextFadeIn = fade;
     }
 }
 
+// Sets the two fades of an exit: the one that makes the screen dark and the one with which the next
+// map appears.
 static void LinkSetFade(const as::string& linkId, const as::string& exitFadeOut, const as::string& nextFadeIn) {
     as::Context::current()->done();
     SetLinkExitFadeOut(wld::fld::g_Manager->m_MaplinkManager, linkId.c_str(), exitFadeOut.c_str());
@@ -760,6 +813,7 @@ static bool IsEnterMapBG(const as::string& linkId) {
     return false;
 }
 
+// Sets the map that an exit leads to.
 // 0x71005f9070
 static void LinkSetNextName(const as::string& linkId, const as::string& nextMap) {
     LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(linkId.c_str());
@@ -769,14 +823,17 @@ static void LinkSetNextName(const as::string& linkId, const as::string& nextMap)
     }
 }
 
+// The id of the map Mario was in before.
 static as::string GetLastMapId() {
     return wld::fld::g_Manager->m_MaplinkManager->m_LastMapId;
 }
 
+// The id of the area Mario was in before.
 static as::string GetLastCourseId() {
     return wld::fld::g_Manager->m_MaplinkManager->m_LastCourseId;
 }
 
+// The id of the stage Mario was in before.
 static as::string GetLastStageId() {
     return wld::fld::g_Manager->m_MaplinkManager->m_LastStageId;
 }
@@ -799,6 +856,7 @@ static void SetDisableMeshCollision(const as::string& mesh, bool ignore, bool co
     as::Context::current()->done();
 }
 
+// Makes a part of the map solid. With `copyToChildren` this includes the parts that hang on it.
 static void EnableMeshCollision(const as::string& mesh, bool copyToChildren) {
     if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
         gmap->enableMeshCollision(mesh.c_str(), copyToChildren);
@@ -806,6 +864,8 @@ static void EnableMeshCollision(const as::string& mesh, bool copyToChildren) {
     as::Context::current()->done();
 }
 
+// Lets characters pass through a part of the map. With `copyToChildren` this includes the parts
+// that hang on it.
 static void DisableMeshCollision(const as::string& mesh, bool copyToChildren) {
     if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
         gmap->disableMeshCollision(mesh.c_str(), copyToChildren);
@@ -813,37 +873,44 @@ static void DisableMeshCollision(const as::string& mesh, bool copyToChildren) {
     as::Context::current()->done();
 }
 
+// Whether the map has an area called `shape_name`.
 static bool IsExistBoundingShape(const as::string& shape_name) {
     as::Context::current()->done();
     return wld::fld::g_Manager->m_ColManager->isExistBoundingShape(shape_name.c_str());
 }
 
+// The middle of an area of the map.
 static math::Vec3 GetBoundingShapePos(const as::string& shape_name) {
     as::Context::current()->done();
     return wld::fld::g_Manager->m_ColManager->getBoundingShapePos(shape_name.c_str());
 }
 
+// The size of an area of the map.
 static math::Vec3 GetBoundingShapeSize(const as::string& shape_name) {
     as::Context::current()->done();
     return wld::fld::g_Manager->m_ColManager->getBoundingShapeSize(shape_name.c_str());
 }
 
+// Whether a point lies in an area of the map.
 // 0x71005f9bc0
 static bool IsContainBoundingBox(const as::string& boxName, const math::Vec3& pos) {
     as::Context::current()->done();
     return wld::fld::g_Manager->m_ColManager->isContainBoundingBox(std::string(boxName.c_str()), pos, 0.0f);
 }
 
+// Whether a point lies in an area of the map that is made larger by `expand`.
 static bool IsContainBoundingBox(const as::string& box_name, const math::Vec3& pos, f32 expand) {
     as::Context::current()->done();
     return wld::fld::g_Manager->m_ColManager->isContainBoundingBox(box_name.c_str(), pos, expand);
 }
 
+// Moves an area of the map. Returns whether there is one of that name.
 static bool SetBoundingShapePos(const as::string& box_name, const math::Vec3& pos) {
     as::Context::current()->done();
     return wld::fld::g_Manager->m_ColManager->setBoundingShapePos(box_name.c_str(), pos);
 }
 
+// Adds an area to the map: a box with the given middle, size and rotation.
 static bool AddBoundingBox(const as::string& box_name, const math::Vec3& center, const math::Vec3& bounds,
                            const math::Mtx43& rotmtx) {
     as::Context::current()->done();
@@ -873,27 +940,33 @@ static void RemoveBoundingShape(const as::string& boxName) {
     }
 }
 
+// Turns an area of the map on or off.
 static void SetEnabledBoundingShape(const as::string& box_name, bool enabled) {
     as::Context::current()->done();
     wld::fld::g_Manager->m_ColManager->setEnabledBoundingShape(box_name.c_str(), enabled);
 }
 
+// Turns off a path of the camera.
 static void RoadCurveOff(as::string curveName) {
     ::g_Wld->m_CamManager->m_RoadData->CurveOff(curveName.c_str(), false, false);
 }
 
+// Turns on a path of the camera.
 static void RoadCurveOn(as::string curveName) {
     ::g_Wld->m_CamManager->m_RoadData->CurveOn(curveName.c_str(), false, false);
 }
 
+// Turns on only those paths of the camera whose names start with the given text.
 static void RoadCurveStartWithOnly(as::string curveNameStartWith) {
     ::g_Wld->m_CamManager->m_RoadData->CurveOn(curveNameStartWith.c_str(), true, true);
 }
 
+// Turns off only those paths of the camera whose names start with the given text.
 static void RoadCurveNotStartWithOnly(as::string curveNameStartWith) {
     ::g_Wld->m_CamManager->m_RoadData->CurveOff(curveNameStartWith.c_str(), true, true);
 }
 
+// Turns the view of a path of the camera by `deg` degrees about the vertical axis.
 static void RoadCurveSetOffsetRotY_Deg(as::string curveName, f32 deg) {
     ::g_Wld->m_CamManager->m_RoadData->CurveSetOffsetRotateY(curveName.c_str(), deg, false);
 }
@@ -922,6 +995,7 @@ static void RoadPlayModelOn(as::string curveName) {
     control->OnOff(control->m_Data, name, true, false, false);
 }
 
+// Hides a part of the map. With `copyToChildren` this includes the parts that hang on it.
 static void HideNode(const as::string& name, bool copyToChildren) {
     if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
         gmap->hideNode(name.c_str(), copyToChildren);
@@ -929,6 +1003,7 @@ static void HideNode(const as::string& name, bool copyToChildren) {
     as::Context::current()->done();
 }
 
+// Shows a part of the map. With `copyToChildren` this includes the parts that hang on it.
 static void ShowNode(const as::string& name, bool copyToChildren) {
     if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
         gmap->showNode(name.c_str(), copyToChildren);
@@ -936,6 +1011,7 @@ static void ShowNode(const as::string& name, bool copyToChildren) {
     as::Context::current()->done();
 }
 
+// Whether a part of the map is hidden; true when there is no map.
 static bool IsHideNode(const as::string& name) {
     bool hidden = true;
     if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
@@ -945,6 +1021,7 @@ static bool IsHideNode(const as::string& name) {
     return hidden;
 }
 
+// Whether a part of the map is shown; false when there is no map.
 static bool IsShowNode(const as::string& name) {
     bool shown = false;
     if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
@@ -993,6 +1070,7 @@ inline gfx::lct::Locator* GetNodeLocator(const as::string& name) {
     return locator;
 }
 
+// Sets the position of a part of the map.
 // 0x71005fae60
 static void TranslateNode(const as::string& name, const math::Vec3& pos) {
     if (gfx::lct::Locator* locator = GetNodeLocator(name)) {
@@ -1001,6 +1079,7 @@ static void TranslateNode(const as::string& name, const math::Vec3& pos) {
     as::Context::current()->done();
 }
 
+// Where a part of the map is in the world.
 // 0x71005fb090
 static math::Vec3 GetWorldPosNode(const as::string& name) {
     math::Vec3 pos(0.0f, 0.0f, 0.0f);
@@ -1011,6 +1090,7 @@ static math::Vec3 GetWorldPosNode(const as::string& name) {
     return pos;
 }
 
+// The position, rotation and size of a part of the map in the world, as a matrix.
 // 0x71005fb1b0
 static math::Mtx43 GetWorldMtxNode(const as::string& name) {
     math::Mtx43 mtx = math::Mtx43::Zero();
@@ -1021,6 +1101,7 @@ static math::Mtx43 GetWorldMtxNode(const as::string& name) {
     return mtx;
 }
 
+// Sets the size of a part of the map.
 // 0x71005fb340
 static void ScaleNode(const as::string& name, const math::Vec3& scale) {
     if (gfx::lct::Locator* locator = GetNodeLocator(name)) {
@@ -1029,6 +1110,7 @@ static void ScaleNode(const as::string& name, const math::Vec3& scale) {
     as::Context::current()->done();
 }
 
+// Sets the rotation of a part of the map.
 // 0x71005fb570
 static void RotateNode(const as::string& name, const math::Vec3& rot) {
     if (gfx::lct::Locator* locator = GetNodeLocator(name)) {
@@ -1037,6 +1119,7 @@ static void RotateNode(const as::string& name, const math::Vec3& rot) {
     as::Context::current()->done();
 }
 
+// The name of the entrance Mario came in by, empty when there is none.
 static as::string GetEntryBeroName() {
     as::Context::current()->done();
     const char* name = wld::fld::g_Manager->m_MaplinkManager->m_EntryBeroName.c_str_or_null();
@@ -1046,35 +1129,42 @@ static as::string GetEntryBeroName() {
     return as::string("");
 }
 
+// Whether Mario came into the map from a saved game.
 static bool IsSaveEntry() {
     as::Context::current()->done();
     return strcmp(wld::fld::g_Manager->m_MaplinkManager->m_EntryBeroName.c_str_or_null(), "__save") == 0;
 }
 
+// Does nothing in this version.
 static void KillAnimeSound(s32 idx) {
     as::Context::current()->done();
 }
 
+// Does nothing in this version.
 static void KillAnimeEffect(s32 idx) {
     as::Context::current()->done();
 }
 
+// Sets the colour that is mixed into the map.
 static void SetBlendColor(s32 r, s32 g, s32 b, s32 a) {
     wld::fld::g_Manager->m_GmapManager->getGmap()->m_BlendColor = util::Color4u8(r, g, b, a);
     as::Context::current()->done();
 }
 
+// Sets the second colour that is mixed into the map.
 static void SetBlendColor2(s32 r, s32 g, s32 b, s32 a) {
     wld::fld::g_Manager->m_GmapManager->getGmap()->m_BlendColor2 = util::Color4u8(r, g, b, a);
     as::Context::current()->done();
 }
 
+// Lets the size of the map's model for hiding what is out of view follow its animation.
 static void SetBoundingTypeDynamic() {
     Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
     wld::base::Model* model = gmap->m_ModelLoads.m_Model.operator->();
     model->m_Objs.data()[model->m_CurrentObj]->obj->m_BoundingType = gfx::models::DefaultObj::BOUNDING_TYPE_DYNAMIC;
 }
 
+// Uses the fixed size of the map's model for hiding what is out of view.
 static void SetBoundingTypeDefault() {
     Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
     wld::base::Model* model = gmap->m_ModelLoads.m_Model.operator->();
@@ -1088,6 +1178,7 @@ static as::ScriptHandle GetScript() {
     return GetFieldGmap()->getScript();
 }
 
+// Chooses the exit `link_id` among those that lie in the same place.
 static void SelectSameLocateLink(const as::string& link_id) {
     wld::fld::g_Manager->m_MaplinkManager->selectSameLocateLink(link_id.c_str());
     as::Context::current()->done();

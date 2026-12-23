@@ -1,5 +1,4 @@
-// gfx::OmniShadow and its shadow renderers (include/gfx/omni_shadow.h). The renderers' code is
-// drafted from the Ghidra output and not matched yet.
+// gfx::OmniShadow and its shadow renderers (include/gfx/omni_shadow.h).
 
 #include "gfx/omni_shadow.h"
 
@@ -51,6 +50,7 @@ f32 NearOfRange(f32 range) {
 const nn::gfx::ColorTargetView* LayerColorTarget(const FrameBuffer& frameBuffer, s32 layer) {
     return &frameBuffer.m_Colors[0]->m_Targets[layer + 1];
 }
+// The depth target of one layer of the shadow map.
 nn::gfx::DepthStencilView* LayerDepthTarget(const FrameBuffer& frameBuffer, s32 layer) {
     nn::gfx::DepthStencilView* target =
         frameBuffer.m_Depth ? &frameBuffer.m_Depth->m_Targets[layer + 1] : nullptr;
@@ -214,6 +214,7 @@ PointLightShadowRenderer::~PointLightShadowRenderer() {
     }
 }
 
+// Writes the constants of the two shadow maps of a point light, the front half and the back half, and of their blur.
 // 0x710038edd8
 void PointLightShadowRenderer::calc(s32 width, s32 height) {
     element::Manager* elements = m_Elements.get();
@@ -247,6 +248,7 @@ void PointLightShadowRenderer::setLight(const ShadowLightInfo& info) {
     nn::util::neon::MatrixLookAtRightHanded(&m_BackViewMatrix._m, eye, vsubq_f32(eye, dir), up);
 }
 
+// Draws what is around the light into its two shadow maps. Returns the number of elements drawn into the back one.
 // 0x710038f460
 s32 PointLightShadowRenderer::draw(Manager& manager, Renderer& renderer, CommandBuffer& buffer, SceneObj* scene,
                                    FrameBuffer* target) {
@@ -281,6 +283,7 @@ s32 PointLightShadowRenderer::draw(Manager& manager, Renderer& renderer, Command
     return drawn;
 }
 
+// Blurs both shadow maps of the light.
 // 0x710038f890
 void PointLightShadowRenderer::blur(CommandBuffer& buffer, FrameBuffer& source, FrameBuffer& work,
                                     const util::Sampler& sampler) {
@@ -357,6 +360,7 @@ void SpotLightShadowRenderer::setLight(const ShadowLightInfo& info) {
     m_Projection._v = vsetq_lane_f32(1.0f / std::cos(nn::util::DegreeToRadian(90.0f - m_Cones[1] * 0.5f)), m_Projection._v, 3);
 }
 
+// Writes the constants of the spot light's shadow map and of its blur.
 // 0x71003902a4
 void SpotLightShadowRenderer::calc(s32 width, s32 height) {
     ShadowBlock* block = m_Shadow.map<ShadowBlock>();
@@ -370,6 +374,7 @@ void SpotLightShadowRenderer::calc(s32 width, s32 height) {
     WriteBlurBlock<true>(m_Blurs[1], height, m_Layer);
 }
 
+// Draws what the spot light sees into its shadow map, nearest first. Returns the number of elements drawn.
 // 0x710039043c
 s32 SpotLightShadowRenderer::draw(Manager& manager, Renderer& renderer, CommandBuffer& buffer, SceneObj* scene,
                                   FrameBuffer* target) {
@@ -391,6 +396,7 @@ s32 SpotLightShadowRenderer::draw(Manager& manager, Renderer& renderer, CommandB
     return drawn;
 }
 
+// Blurs the light's shadow map.
 // 0x71003906b0
 void SpotLightShadowRenderer::blur(CommandBuffer& buffer, FrameBuffer& source, FrameBuffer& work,
                                    const util::Sampler& sampler) {
@@ -831,6 +837,7 @@ void OmniShadow::draw(CommandBuffer& buffer) {
     buffer.current().SetTextureAndSampler(0x17, nn::gfx::ShaderStage_Compute, shadowMap, m_Sampler.m_Slot);
 }
 
+// Takes no events.
 // 0x7100392230
 bool OmniShadow::onEvent(s32 event, const void* arg) { return false; }
 

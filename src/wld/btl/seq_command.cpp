@@ -659,7 +659,7 @@ s32 CommandWork::makePartyTable() {
     return num;
 }
 
-// FAKE: always_inline (docs/FAKES.md): main inlines the target count into updateSelectWeaponTable and keeps the
+// FAKE: always_inline: main inlines the target count into updateSelectWeaponTable and keeps the
 // function for its other callers.
 __attribute__((always_inline)) static inline s32 CountWeaponTargets(BTLUNIT* unit, data::WEAPON* weapon) {
     if (weapon == nullptr || weapon->m_AttackEvent == nullptr || strcmp(weapon->m_AttackEvent, "NULL") == 0) {
@@ -1010,6 +1010,7 @@ static inline CommandCursor* GetCommandCursorForTable(CommandWork* command, BTLU
     case seq::ACTCLASS_JUMP:
         offset = offsetof(CommandWork, m_JumpCursor);
 #if MATCHING
+        // FAKE: the annotation hides `offset` from the optimiser.
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
@@ -1022,6 +1023,7 @@ static inline CommandCursor* GetCommandCursorForTable(CommandWork* command, BTLU
     case seq::ACTCLASS_ITEM:
         offset = offsetof(CommandWork, m_ItemCursor);
 #if MATCHING
+        // FAKE: the annotation hides `offset` from the optimiser.
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
@@ -1034,6 +1036,7 @@ static inline CommandCursor* GetCommandCursorForTable(CommandWork* command, BTLU
     case seq::ACTCLASS_SUPER_ACTION:
         offset = offsetof(CommandWork, m_SuperActionCursor);
 #if MATCHING
+        // FAKE: the annotation hides `offset` from the optimiser.
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
@@ -1045,6 +1048,7 @@ static inline CommandCursor* GetCommandCursorForTable(CommandWork* command, BTLU
     case seq::ACTCLASS_PARTY_TECH:
         offset = offsetof(CommandWork, m_PartyTechCursor);
 #if MATCHING
+        // FAKE: the annotation hides `offset` from the optimiser.
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
@@ -1057,6 +1061,7 @@ static inline CommandCursor* GetCommandCursorForTable(CommandWork* command, BTLU
     case ACTKIND_SPECIAL:
         offset = offsetof(CommandWork, m_SpecialCursor);
 #if MATCHING
+        // FAKE: the annotation hides `offset` from the optimiser.
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
@@ -1092,6 +1097,7 @@ void CommandWork::updateSelectWeaponTable(s32 kind) {
         // checkWeaponTargetNum inlined: 0 without an event, -1 when the FP or the star power is short.
         s32 num = CountWeaponTargets(unit, entry->m_Weapon);
         if (num <= 0) {
+            // Kept (possibly original): branch hint.
             if (__builtin_expect(num == 0, 1)) {
                 entry->m_Disable = noTargetReason;
             } else {

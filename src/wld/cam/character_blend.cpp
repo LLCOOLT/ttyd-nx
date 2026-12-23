@@ -176,6 +176,7 @@ __attribute__((always_inline)) static void EvalFollow(HermiteSpan& c, f32 t, f32
     f32 slopeTo = span * endSlope;
     f32 from = c.m_From.x;
     f32 slopeFrom = span * startSlope;
+    // FAKE: an empty asm hides `t2x3` from the optimiser.
     FAKE_VALUE_FP(t2x3);
     f32 t3 = t * t2;
     f32 t3x2 = t3 + t3;
@@ -184,6 +185,7 @@ __attribute__((always_inline)) static void EvalFollow(HermiteSpan& c, f32 t, f32
     f32 h10 = t3 - t2x2;
     f32 h11 = t3 - t2;
     f32 diff = to - from;
+    // FAKE: an empty asm hides `diff` from the optimiser.
     FAKE_VALUE_FP(diff);
     f32 riseTerm = diff * h01;
     f32 th = t + h10;
@@ -195,6 +197,7 @@ __attribute__((always_inline)) static void EvalFollow(HermiteSpan& c, f32 t, f32
     f32 toTerm = h11 * slopeTo;
     f32 value = toTerm + sum;
     f32 t2x6 = t2 * 6.0f;
+    // FAKE: an empty asm hides `t2x6` from the optimiser.
     FAKE_VALUE_FP(t2x6);
     f32 tx6 = t * 6.0f;
     f32 rate = tx6 - t2x6;
@@ -205,6 +208,7 @@ __attribute__((always_inline)) static void EvalFollow(HermiteSpan& c, f32 t, f32
     f32 part = t2x3 + tx4;
     f32 fromRate = part + 1.0f;
     f32 fromY = slopeFrom * fromRate;
+    // FAKE: an empty asm hides `fromY` from the optimiser.
     FAKE_VALUE_FP(fromY);
     f32 toRate = t2x3 - tx2;
     f32 toY = toRate * slopeTo;

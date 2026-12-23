@@ -35,7 +35,7 @@ struct AABB {
 // Axis-aligned (vertical) cylinder.
 struct AACylinder {
     math::Vec3 center;
-    // No default member initialisers: a plain local keeps only the centre's zero store (the hip
+    // FAKE: no default member initialisers: a plain local keeps only the centre's zero store (the hip
     // attack's cylinders); ShapeObj::ReplaceShape value-initialises it.
     f32 radius;
     f32 height;

@@ -32,6 +32,7 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
 
 UIMonosiriTarget::~UIMonosiriTarget() {}
 
+// Loads the button, the target mark, the cursor and the check mark.
 void UIMonosiriTarget::entry() {
     if (isEntried()) {
         return;
@@ -55,12 +56,14 @@ void UIMonosiriTarget::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 void UIMonosiriTarget::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
+// Readies the display, and hides it a moment after the aiming ends.
 void UIMonosiriTarget::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -170,13 +173,16 @@ void UIMonosiriTarget::drawAC() {
     }
 }
 
+// Draws the display as the action command stands.
 void UIMonosiriTarget::draw() {
     drawAC();
     UIBase::draw();
 }
 
+// Does nothing: start() opens the display.
 void UIMonosiriTarget::show() {}
 
+// Hides the display and stops its sound.
 void UIMonosiriTarget::hide() {
     m_Button->hide();
     m_ButtonBase->hide();

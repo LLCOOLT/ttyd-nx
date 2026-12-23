@@ -39,9 +39,6 @@ class TriggerSet;
 
 // The trigger manager and its triggers are in snd/evt/trigger.h.
 
-// Sets the string of a running trigger set (0x710009637c).
-void SetTriggerSetString(TriggerSet* set, const char* str);
-
 }  // namespace evt
 
 // The event and action data are in snd/data/data.h.
@@ -374,7 +371,7 @@ public:
 // Parse is called with the words after the keyword, phase 0 first, until it returns PARSE_DONE.
 class IScriptParser {
 public:
-    // FAKE: the empty statement keeps the vtable store (clang skips it for an empty body; docs/FAKES.md).
+    // FAKE: the empty statement keeps the vtable store (clang skips it for an empty body).
     virtual ~IScriptParser() { ; }
     virtual std::string GetName() const = 0;
     enum ParseResult {
@@ -738,6 +735,7 @@ public:
     void ResetExecuted();
 
     // The library's action manager (0x71024f4d18).
+    // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
     static __attribute__((visibility("hidden"))) ActionManager* s_Instance;
 
     snd::Manager* m_Owner;

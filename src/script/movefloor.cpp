@@ -34,6 +34,7 @@ static const s32 MOVE_FLOOR_KIND_UZU = 2;
 
 // Starts the script of the moving floor `mapobj` ("MoveFloor_<mapobj>", running
 // movefloor::moving_floor), handing it its values in the local work variables.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) as::Context* StartFloorScript(const as::string& mapobj, const as::string& hitobj) {
     as::Context* context = as::g_Manager
                                ->createNamedContext(("MoveFloor_" + mapobj).c_str(), as::Context::current()->m_Script,
@@ -337,8 +338,8 @@ static void Initialize(as::Variable& work) {
     // Left unset on the paths that do not use them (main reads whatever the registers hold).
     f32 phase;
     s32 reverse;
-    // FAKE: branch weight (docs/FAKES.md): lowers the default arm frequency slightly below KAITEN and TEISI
-    // (0.0904 vs 0.0917) so MachineBlockPlacement places the default branch target after TEISI at 0xec.
+    // FAKE: branch weight: lowers the default arm frequency slightly below KAITEN and TEISI (0.0904 vs
+    // 0.0917) so MachineBlockPlacement places the default branch target after TEISI at 0xec.
     switch (__builtin_expect_with_probability(static_cast<u32>(w->mode), MOVE_FLOOR_MODE_YOKO, 0.45)) {
     case MOVE_FLOOR_MODE_YOKO:
     case MOVE_FLOOR_MODE_TATE:
@@ -497,6 +498,7 @@ static math::Vec3 Main(as::Variable& work) {
         w->elapsed = duration;
         elapsed = duration;
     }
+    // FAKE: `thousand` is bound to s2, the register it has in main.
     register f32 thousand asm("s2") = 1000.0f;
     f32 delta = (elapsed - prevElapsed) * thousand;
     register f32 move asm("s5") = w->velocity * delta;

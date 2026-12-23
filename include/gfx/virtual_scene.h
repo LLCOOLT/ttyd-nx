@@ -5,6 +5,7 @@
 // models show. Parameter names come from the property set ("virtual_scene"); the other member
 // names are invented (NAME_PROVENANCE.md).
 
+#include <stddef.h>
 #include <memory>
 #include <vector>
 
@@ -127,6 +128,13 @@ public:
     nn::gfx::BlendState m_Blend;                  // 0xbd8
     bool m_ClearsAlphaZero;                       // 0xc00
 };
+static_assert(sizeof(VirtualScene::Constants) == 0x4c, "VirtualScene::Constants layout");
+static_assert(offsetof(VirtualScene::Constants, m_Eye) == 0x40, "VirtualScene::Constants layout");
+static_assert(sizeof(VirtualScene::CameraParam) == 0x44, "VirtualScene::CameraParam layout");
+static_assert(offsetof(VirtualScene::CameraParam, m_Fovy) == 0x24, "VirtualScene::CameraParam layout");
+static_assert(offsetof(VirtualScene::CameraParam, m_OrthoRight) == 0x40, "VirtualScene::CameraParam layout");
+static_assert(sizeof(VirtualScene::BoundsParam) == 0x30, "VirtualScene::BoundsParam layout");
+static_assert(offsetof(VirtualScene::BoundsParam, m_Dir) == 0x20, "VirtualScene::BoundsParam layout");
 
 static_assert(offsetof(VirtualScene, m_BlurTexture) == 0x830, "VirtualScene layout");
 static_assert(offsetof(VirtualScene, m_MonitorDepth) == 0x8c8, "VirtualScene layout");

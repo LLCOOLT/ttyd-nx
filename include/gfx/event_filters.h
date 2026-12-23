@@ -81,6 +81,12 @@ public:
     f32 m_Radius;    // 0x79c
     s32 m_Sampling;  // 0x7a0
 };
+static_assert(sizeof(EventRadialBlurFilter) == 0x7b0, "EventRadialBlurFilter layout");
+static_assert(offsetof(EventRadialBlurFilter, m_Shader) == 0x620, "EventRadialBlurFilter layout");
+static_assert(offsetof(EventRadialBlurFilter, m_Target) == 0x6e8, "EventRadialBlurFilter layout");
+static_assert(offsetof(EventRadialBlurFilter, m_Sampling) == 0x7a0, "EventRadialBlurFilter layout");
+static_assert(sizeof(EventRadialBlurFilter::Params) == 0x14, "EventRadialBlurFilter::Params layout");
+static_assert(offsetof(EventRadialBlurFilter::Params, m_Sampling) == 0x10, "EventRadialBlurFilter::Params layout");
 
 // The "monitor" look of event scenes (a picture on an old screen): its effects are switched on
 // one by one, each with its strength.
@@ -211,6 +217,16 @@ public:
     nn::gfx::DepthStencilState m_StencilTest;   // 0x8c4: draws where the stencil is not 1
     nn::gfx::DepthStencilState m_StencilClear;  // 0x8e0: clears the stencil bit
 };
+static_assert(sizeof(EventMonitorFilter) == 0x900, "EventMonitorFilter layout");
+static_assert(offsetof(EventMonitorFilter, m_Scene) == 0x618, "EventMonitorFilter layout");
+static_assert(offsetof(EventMonitorFilter, m_Capture) == 0x770, "EventMonitorFilter layout");
+static_assert(offsetof(EventMonitorFilter, m_CromaticAberrationUB) == 0x820, "EventMonitorFilter layout");
+static_assert(offsetof(EventMonitorFilter, m_ScanlineAlpha) == 0x844, "EventMonitorFilter layout");
+static_assert(offsetof(EventMonitorFilter, m_ScrollThreshold) == 0x868, "EventMonitorFilter layout");
+static_assert(offsetof(EventMonitorFilter, m_StencilClear) == 0x8e0, "EventMonitorFilter layout");
+static_assert(sizeof(EventMonitorFilter::Params) == 0x44, "EventMonitorFilter::Params layout");
+static_assert(offsetof(EventMonitorFilter::Params, m_NoiseAlpha) == 0x28, "EventMonitorFilter::Params layout");
+static_assert(offsetof(EventMonitorFilter::Params, m_ScrollElapsed) == 0x40, "EventMonitorFilter::Params layout");
 
 // A glow around the bright parts of the screen: the bloom shader's passes blur the screen at
 // four sizes, and two scenes' models mask where the glow is applied.
@@ -275,5 +291,13 @@ public:
     std::unique_ptr<element::Manager> m_Elements[2];  // 0x1320: for m_Scene and m_CharaScene
     std::vector<void*> m_Pending;                // 0x1330 (not read by the decompiled code)
 };
+static_assert(sizeof(GlowFilter) == 0x1350, "GlowFilter layout");
+static_assert(offsetof(GlowFilter, m_BloomShaders) == 0x630, "GlowFilter layout");
+static_assert(offsetof(GlowFilter, m_BlurTargets) == 0xd20, "GlowFilter layout");
+static_assert(offsetof(GlowFilter, m_Quality) == 0x12c0, "GlowFilter layout");
+static_assert(offsetof(GlowFilter, m_Pending) == 0x1330, "GlowFilter layout");
+static_assert(offsetof(GlowFilter::Params, m_Blend) == 0x10, "GlowFilter::Params layout");
+static_assert(sizeof(GlowFilter::BlurParams) == 0x20, "GlowFilter::BlurParams layout");
+static_assert(offsetof(GlowFilter::BlurParams, m_TexelStep) == 0x18, "GlowFilter::BlurParams layout");
 
 }  // namespace gfx

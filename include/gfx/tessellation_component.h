@@ -25,9 +25,9 @@ public:
         u32 m_YFlipBits;    // 0x10: the paper model's m_YFlipBits as bits 0-9
     };
 
-    // FAKE: defaulted out of line in src/gfx/tessellation_component.cpp (docs/FAKES.md): an
-    // inline constructor in Model::setup gives that unit an available_externally copy of the
-    // vtable, which then loses dso_local and the destructors reach it through the GOT.
+    // FAKE: defaulted out of line in src/gfx/tessellation_component.cpp: an inline constructor in
+    // Model::setup gives that unit an available_externally copy of the vtable, which then loses
+    // dso_local and the destructors reach it through the GOT.
     TessellationComponent();
     ~TessellationComponent() override;  // 0x71009560f4
     // Creates a "tessellation" shader for each material of `model`, named "<archive>_<model>" of
@@ -50,5 +50,11 @@ public:
     f32 m_InnerLevel = 8.0f;                         // 0xd4
     f32 m_Factor = 2.3f;                             // 0xd8
 };
+static_assert(sizeof(TessellationComponent) == 0xe0, "TessellationComponent layout");
+static_assert(offsetof(TessellationComponent, m_Enabled) == 0x8, "TessellationComponent layout");
+static_assert(offsetof(TessellationComponent, m_Factor) == 0xd8, "TessellationComponent layout");
+static_assert(sizeof(TessellationComponent::Constants) == 0x14, "TessellationComponent::Constants layout");
+static_assert(offsetof(TessellationComponent::Constants, m_YFlipBits) == 0x10,
+              "TessellationComponent::Constants layout");
 
 }  // namespace gfx

@@ -81,7 +81,7 @@ public:
     // The record `id` of the exported table `symbol`: from m_Lookup when it indexes it, else by
     // walking the table (the field's data lookups, wld::fld::item::GetData and the like).
     template <class T>
-    const T* findRecord(const char* symbol, const char* id) {
+    const T* findRecord(const char* symbol, const char* id) const {
         auto it = m_Lookup.find(std::string_view(id));
         if (it != m_Lookup.end() && it->second != nullptr) {
             return static_cast<const T*>(it->second);

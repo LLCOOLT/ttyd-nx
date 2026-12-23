@@ -146,6 +146,13 @@ public:
     s32 m_CollectBoxIndex;  // 0x308
     u8 pad_30c[0x310 - 0x30c];
 };
+static_assert(sizeof(Anim) == 0x310, "Anim layout");
+static_assert(offsetof(Anim, m_MaterialAnim) == 0x198, "Anim layout");
+static_assert(offsetof(Anim, m_FogAnimCount) == 0x2e8, "Anim layout");
+static_assert(offsetof(Anim, m_CollectBoxIndex) == 0x308, "Anim layout");
+static_assert(sizeof(Anim::CreateArg) == 0x40, "Anim::CreateArg layout");
+static_assert(offsetof(Anim::CreateArg, m_SkeletalIndex) == 0x28, "Anim::CreateArg layout");
+static_assert(offsetof(Anim::CreateArg, m_SceneIndex) == 0x38, "Anim::CreateArg layout");
 
 }  // namespace anim
 
@@ -157,12 +164,16 @@ struct AnimCollectBox {
     f32 m_Min[3];    // 0x04
     f32 m_Max[3];    // 0x10
 };
+static_assert(sizeof(AnimCollectBox) == 0x1c, "AnimCollectBox layout");
+static_assert(offsetof(AnimCollectBox, m_Max) == 0x10, "AnimCollectBox layout");
 
 // The collect boxes of one animation in the animation table (0x20 bytes).
 struct AnimCollectBoxes {
     s32 m_AnimIndex;  // 0x00: of the skeletal animation whose user data held them
     std::vector<AnimCollectBox> m_Boxes;  // 0x08
 };
+static_assert(sizeof(AnimCollectBoxes) == 0x20, "AnimCollectBoxes layout");
+static_assert(offsetof(AnimCollectBoxes, m_Boxes) == 0x8, "AnimCollectBoxes layout");
 
 // What the animation table holds about one animation: its frame range and flags.
 struct AnimTableEntry {
@@ -200,11 +211,12 @@ struct AnimTableEntry {
     };
     // 0x4c: tail padding (sizeof 0x50); not a member, so moves copy only the data.
 };
+static_assert(sizeof(AnimTableEntry) == 0x50, "AnimTableEntry layout");
+static_assert(offsetof(AnimTableEntry, m_StartFrame) == 0x38, "AnimTableEntry layout");
+static_assert(offsetof(AnimTableEntry, m_Flags) == 0x48, "AnimTableEntry layout");
 
 // The animation table of a model resource (0x70 bytes; a model group shares one).
 struct AnimTable {
-    // FIXME: the real constructor is the one below; this one keeps an older caller compiling.
-    AnimTable(s32 kind, void* resFile);
     // Lists the animations of `res` (of `file`'s data when null) by name and reads the collect
     // boxes of the skeletal ones (0x7100921608).
     AnimTable(fs::ResFile* file, nn::g3d::ResFile* res);
@@ -225,6 +237,8 @@ struct AnimTable {
     std::unordered_map<u32, AnimTableEntry*> m_Entries;  // 0x30
     std::vector<AnimCollectBoxes> m_CollectBoxes;        // 0x58
 };
+static_assert(sizeof(AnimTable) == 0x70, "AnimTable layout");
+static_assert(offsetof(AnimTable, m_CollectBoxes) == 0x58, "AnimTable layout");
 
 // A callback that follows one channel of animation (0x40 bytes).
 struct AnimChannelCallback {
@@ -233,6 +247,8 @@ struct AnimChannelCallback {
     s32 m_Channel;  // 0x34: -1 until a channel plays
     u8 pad_38[0x40 - 0x38];
 };
+static_assert(sizeof(AnimChannelCallback) == 0x40, "AnimChannelCallback layout");
+static_assert(offsetof(AnimChannelCallback, m_Channel) == 0x34, "AnimChannelCallback layout");
 
 // The animations of a model object (gfx::ModelAnimSet).
 struct ModelAnimSet {
@@ -277,6 +293,10 @@ struct ModelAnimSet {
     const sys::time::Timer* m_Timer;  // 0x68: whose rate the frames step by
     AnimTable* m_Table;               // 0x70: owned unless the model group shares one
 };
+static_assert(sizeof(ModelAnimSet) == 0x78, "ModelAnimSet layout");
+static_assert(offsetof(ModelAnimSet, m_Table) == 0x70, "ModelAnimSet layout");
+static_assert(sizeof(ModelAnimSet::CreateArg) == 0x10, "ModelAnimSet::CreateArg layout");
+static_assert(offsetof(ModelAnimSet::CreateArg, m_ResFile) == 0x8, "ModelAnimSet::CreateArg layout");
 
 // One light animation of a model object: a scene animation of the light file, one g3d animation
 // object per light, all sharing the first one's frame controller (the members after m_IsPlaying
@@ -314,12 +334,17 @@ struct LightAnim {
     bool m_IsEnd;      // 0x4e: a one-shot animation reached its end (chr::WaitLightAnimeEnd)
     u8 pad_4f;
 };
+static_assert(sizeof(LightAnim) == 0x50, "LightAnim layout");
+static_assert(offsetof(LightAnim, m_AnimObjs) == 0x28, "LightAnim layout");
+static_assert(offsetof(LightAnim, m_IsEnd) == 0x4e, "LightAnim layout");
 
 // The frame step of the light animations: the model's animation clock (ModelAnimSet + 0x68).
 struct AnimClock {
     u8 pad_00[0x10];
     f32 m_Step;  // 0x10
 };
+static_assert(sizeof(AnimClock) == 0x14, "AnimClock layout");
+static_assert(offsetof(AnimClock, m_Step) == 0x10, "AnimClock layout");
 
 // The light animations of a model object (DefaultObj + 0x7a8; 0xc8 bytes): two channels.
 struct LightAnimSet {
@@ -353,5 +378,7 @@ struct LightAnimSet {
     // Whether each light is animated: the "Enable" user data of the last scene animation bound.
     std::vector<s32> m_Enables;  // 0xb0
 };
+static_assert(sizeof(LightAnimSet) == 0xc8, "LightAnimSet layout");
+static_assert(offsetof(LightAnimSet, m_Enables) == 0xb0, "LightAnimSet layout");
 
 }  // namespace gfx

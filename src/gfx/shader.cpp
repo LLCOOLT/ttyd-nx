@@ -1,5 +1,5 @@
 // gfx::Shader's members: their own unit in main (0x7100367774-0x7100368318, ended by its throw stubs before
-// gfx::filters::Silhouette's constructor). Split from filters/silhouette.cpp.
+// gfx::filters::Silhouette's constructor).
 
 #include <cmath>
 #include <cstring>

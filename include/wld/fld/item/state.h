@@ -72,6 +72,8 @@ public:
     f32 m_Time;  // 0x50: the time fallen, advanced by the frame time
     u8 pad_54[0x58 - 0x54];
 };
+static_assert(sizeof(Fall) == 0x58, "Fall layout");
+static_assert(offsetof(Fall, m_Time) == 0x50, "Fall layout");
 
 class GetAction : public base::State<Item> {
 public:
@@ -165,6 +167,8 @@ public:
     f32 m_StartY;  // 0x50: the height the item entered the state at
     u8 pad_54[0x58 - 0x54];
 };
+static_assert(sizeof(WaterFall) == 0x58, "WaterFall layout");
+static_assert(offsetof(WaterFall, m_StartY) == 0x50, "WaterFall layout");
 
 class Zombie : public base::State<Item> {
 public:

@@ -188,7 +188,7 @@ inline util::HandleBase HandleOf(util::HandlePtr* object) {
 
 // FAKE: a handle table row with its serial read as a pointer. The rows are looked up three times in a row
 // (is the effect there, is it there now, the effect); main reads the row again for the third, and GVN only
-// leaves it alone when the serial is loaded with another type. See docs/FAKES.md.
+// leaves it alone when the serial is loaded with another type.
 struct HandleRow {
     const void* m_Serial;
     effect::Effect* m_Effect;
@@ -216,6 +216,7 @@ inline bool IsEffectPlaced(const effect::EffectHandle& handle) {
     }
     u64 slotSerial = slot.serial;
     u64 serial = handle.m_Serial;
+    // FAKE: an empty asm hides `slotSerial` from the optimiser.
     FAKE_VALUE(slotSerial);
     return slotSerial == serial;
 }
@@ -284,6 +285,7 @@ static void BSE_FreezeDelete(BTLUNIT* unit) {
         f32 x = px + unit->m_FreezeEffectOffset.get_x();
         f32 y = py + unit->m_FreezeEffectOffset.get_y();
         f32 z = pz + (unit->m_FreezeEffectOffset.get_z() - 5.0f);
+        // FAKE: the annotation hides `__builtin_bit_cast(u32, scale)` from the optimiser.
         scale = unit->m_StatusMg *
                 __builtin_bit_cast(f32, __builtin_annotation(__builtin_bit_cast(u32, scale), "fake"));
         brkEff->m_Position = math::Vec3(

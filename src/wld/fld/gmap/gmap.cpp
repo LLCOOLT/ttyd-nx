@@ -17,6 +17,7 @@
 #include "pouch/gsw_event.h"
 #include "wld/base/model.h"
 #include "wld/cam/target.h"
+#include "wld/chr/hit_part.h"
 #include "wld/fld/gmap/manager.h"
 #include "wld/fld/gmap/state.h"
 #include "wld/fld/manager.h"
@@ -37,7 +38,7 @@ struct MeshPartData {
 
 // The collision scene of the map's "mesh" part, or null.
 CCollisionScene* GetMeshScene(chr::HitShape* shape) {
-    chr::HitShape::Part* part = shape->findPart("mesh");
+    chr::HitShape::Part* part = chr::FindPart(shape, "mesh");
     if (part->shape != nullptr) {
         part->shape->sizeRead = true;
     }
@@ -108,10 +109,10 @@ gfx::lct::Locator* GetBoneLocator(gfx::models::DefaultObj* obj, s32 bone, const 
 }  // namespace
 
 // 0x7100513b1c
-// FAKE (docs/FAKES.md): m_StateManager starts out as StaticTarget::getChr()'s null, a call that
-// ThinLTO inlines only at link time. At compile time it keeps MemCpyOpt from merging m_Data and
-// m_StateManager into a memset before the out-of-line ResHandle(); after inlining the memset forms
-// past m_ScriptRes's serial, as in main (whose ResHandle() was inline).
+// FAKE: m_StateManager starts out as StaticTarget::getChr()'s null, a call that ThinLTO inlines
+// only at link time. At compile time it keeps MemCpyOpt from merging m_Data and m_StateManager into
+// a memset before the out-of-line ResHandle(); after inlining the memset forms past m_ScriptRes's
+// serial, as in main (whose ResHandle() was inline).
 Gmap::Gmap(Manager* manager)
     : MapBase(reinterpret_cast<chr::Owner*>(manager)),
       m_StateManager(reinterpret_cast<GmapStateManager*>(
@@ -181,7 +182,7 @@ void Gmap::init(const char* name, const MapData* data) {
         m_ScriptRes = res::g_ResManager->loadNow<res::ResScript>(path);
         [this](const as::ScriptHandle& script) {
         chr::ScriptFunc* funcs = m_ActionFuncs;
-        // FAKE: adds JumpThreading cost so prepare's get() is not threaded into a flag (docs/FAKES.md).
+        // FAKE: adds JumpThreading cost so prepare's get() is not threaded into a flag.
         FAKE_CLOBBER();
         // Each function takes its own copy of the script's handle; "exit" only when the script
         // has it (looked up even without a script).
@@ -353,8 +354,8 @@ math::Vec3 Gmap::getNodeWorldPos(const char* name) {
 }
 
 // 0x710051501c
-// FAKE: noinline (docs/FAKES.md): a noinline function is not imported at the link, so its sret
-// argument is not nocapture in script/gmap.cpp and GetWorldMtxNode's last call is not a tail call (main).
+// FAKE: noinline: a noinline function is not imported at the link, so its sret argument is not nocapture
+// in script/gmap.cpp and GetWorldMtxNode's last call is not a tail call (main).
 __attribute__((noinline)) math::Mtx43 Gmap::getNodeWorldMtx(const char* name) {
     math::Mtx43 mtx = math::Mtx43::Zero();
     gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
@@ -372,22 +373,19 @@ __attribute__((noinline)) math::Mtx43 Gmap::getNodeWorldMtx(const char* name) {
 }
 
 // 0x71005151b0
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Gmap::setDisableMeshCollision(const char* mesh, bool ignore, bool copyToChildren) {
     SetDisableMeshCollision(mesh, GetMeshScene(m_HitShape), ignore, copyToChildren);
 }
 
 // 0x710051527c
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Gmap::enableMeshCollision(const char* mesh, bool copyToChildren) {
     SetDisableMeshCollision(mesh, GetMeshScene(m_HitShape), false, copyToChildren);
 }
 
 // 0x710051533c
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Gmap::disableMeshCollision(const char* mesh, bool copyToChildren) {
     SetDisableMeshCollision(mesh, GetMeshScene(m_HitShape), true, copyToChildren);
 }

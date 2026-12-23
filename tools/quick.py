@@ -227,7 +227,7 @@ def _pch_build(cc, flags, prefix, key, cwd):
     os.makedirs(d, exist_ok=True)
     hdr, pch = os.path.join(d, key + ".h"), os.path.join(d, key + ".pch")
     if not os.path.exists(hdr):
-        tmp = f"{hdr}.{os.getpid()}_{threading.get_ident()}.tmp"   # threads of one process too (MAP2)
+        tmp = f"{hdr}.{os.getpid()}_{threading.get_ident()}.tmp"   # threads of one process too
         with open(tmp, "wb") as f:
             f.write(prefix)
         try:

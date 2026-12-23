@@ -120,17 +120,16 @@ public:
     f32 GetPositionVolumeRange() override;  // 0x71003bf8ac [59]
     f32 GetDefaultVolume() override;  // 0x71003c039c [61]
     void OnVoiceStart(Voice* voice) override;  // 0x71003bf9f0 [64], empty
-    // FAKE: not declared by IProxy yet. How much a voice with option 0x11 is muffled:
-    // SND_SILHOUETTE_LPF_RATE times the fade of the player's silhouette, which shows while Mario is behind the map [65]
-    // (0x71003bf9f4); whether vibration is on [92] (0x71003c0240).
+    // FAKE: not declared by IProxy. How much a voice with option 0x11 is muffled: SND_SILHOUETTE_LPF_RATE times the
+    // fade of the player's silhouette, which shows while Mario is behind the map [65] (0x71003bf9f4); whether vibration
+    // is on [92] (0x71003c0240).
     virtual f32 GetVoiceOcclusion(Voice* voice);
     virtual bool IsVibrationEnabled();
     target::File* CreateFile(Manager* owner, const char* path, s32 flags) override;     // 0x71003bfea0
     target::File* CreateElfFile(Manager* owner, const char* path, s32 flags) override;  // 0x71003bff8c
     void DestroyFile(target::File* file) override;  // 0x71003c007c
 
-    // FAKE: IProxy does not declare these slots yet, so they do not sit at their slots
-    // (in brackets) until it does.
+    // FAKE: IProxy does not declare these slots, so they do not sit at their places in the table (in brackets).
     // Sets up the final mix's sub-mix over the audio system's renderer [41] (0x71003bf674).
     virtual void SetupSubMix();
     // Debug output, empty in this build [62, 63] (0x71003bf81c, 0x71003bf844).
@@ -167,6 +166,8 @@ public:
 
     Manager* m_Manager;  // 0x08
 };
+static_assert(sizeof(ProxySnd) == 0x10, "ProxySnd layout");
+static_assert(offsetof(ProxySnd, m_Manager) == 0x8, "ProxySnd layout");
 
 // The voice data module of one sound category (data/voice/data_sound_<category>.elf).
 struct VoiceDataElf {
@@ -189,6 +190,7 @@ public:
                             const nn::atk::Sound3DParam* actor, u32 soundId,
                             u32 updateFlags) override;
 };
+static_assert(sizeof(Sound3DEngineGogoS) == 0x18, "Sound3DEngineGogoS layout");
 
 class TargetSound3DEngine : public target::Sound3DEngineNX {
 public:

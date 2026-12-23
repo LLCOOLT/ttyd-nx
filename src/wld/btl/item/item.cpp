@@ -26,11 +26,12 @@ s32 IconGetIndex(const char* name, bool is3d);
 }  // namespace hud
 }  // namespace ui
 
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template class wld::base::StateManager<wld::btl::item::Item, wld::btl::item::ItemStateId>;
 
 namespace wld {
 namespace chr {
-// FAKE: invented helper of pera_calculator_have_back_model.cpp (docs/FAKES.md).
+// FAKE: invented helper of pera_calculator_have_back_model.cpp.
 void BuildModelSet(ModelSet* set, base::Model* model, const char* name, s32 type);
 gfx::models::DefaultObj* ForEachModelGetObj(base::Model* model);
 }  // namespace chr
@@ -125,7 +126,7 @@ void Item::setupModel() {
     fld::data::FindModelItem(data->model);
     m_ModelLoads.m_ModelKind = 0;
     const char* name = m_Name;
-    // FAKE: through the helper (docs/FAKES.md): its option temporary takes main's frame slot.
+    // FAKE: through the helper: its option temporary takes main's frame slot.
     chr::BuildModelSet(m_ModelLoads.m_Set.get(), m_ModelLoads.m_Model.get(), name, 0);
     gfx::models::DefaultObj* model = m_ModelLoads.m_Model->getCurrentObj();
 
@@ -193,15 +194,15 @@ void SetOriginalOpacityFade(chr::Chr* chr) {
     gfx::models::DefaultObj* obj;
     if (model->m_Objs.empty()) {
         obj = nullptr;
-        // FAKE: (docs/FAKES.md) the null made opaque, so SimplifyCFG does not drop the arm as undefined
-        // (the find's first load is in the join block).
+        // FAKE: the null made opaque, so SimplifyCFG does not drop the arm as undefined (the find's
+        // first load is in the join block).
         FAKE_VALUE(obj);
     } else {
         obj = model->m_Objs[model->m_CurrentObj]->obj;
     }
     auto it = obj->m_Components.find(gfx::ModelFadeComponent::KIND);
     if (it == obj->m_Components.end() || it->second == nullptr) {
-        // FAKE: (docs/FAKES.md) the model for attach through chr.cpp's out-of-line getter.
+        // FAKE: the model for attach through chr.cpp's out-of-line getter.
         chr->m_ModelLoads.m_Model->getCurrentObj()->addComponent<gfx::ModelFadeComponent>()->attach(
             chr::ForEachModelGetObj(chr->m_ModelLoads.m_Model.operator->()));
     }

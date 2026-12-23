@@ -44,6 +44,7 @@ namespace fld {
 namespace player {
 
 // FIXME: two words of the system's key lock (0x7102520818, 0x710252081c; player.cpp).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) extern u32 g_KeyLockRelease;
 __attribute__((visibility("hidden"))) extern u32 g_KeyLock;
 
@@ -669,7 +670,8 @@ static inline math::Mtx43 CalcKaitenTurnMtx(const HammerKaitenHitCheck& check, f
 
 // The sweep's frames from `cur` to `end`, one at every whole frame and one at `end`.
 static inline void SampleKaitenFrames(std::vector<HammerSweepFrame>& samples, f32 cur, f32 end) {
-    // FAKE: the pragma: clang unrolls the constant 0..8 pass of HitKaitenIgnoreBlock, main keeps the loop.
+    // Kept (possibly original): the pragma: clang unrolls the constant 0..8 pass of HitKaitenIgnoreBlock, main keeps
+    // the loop.
 #pragma clang loop unroll(disable)
     while (cur < end) {
         f32 next = std::fmin(std::floor(cur + 1.0f), end);
@@ -774,13 +776,14 @@ static inline bool HitKaitenShapes(const HammerKaitenHitCheck& check, math::Mtx4
                     if (self == other) {
                         continue;
                     }
-                    // FAKE: the two weights give the loop the block frequencies main's spills need (docs/FAKES.md).
+                    // FAKE: the two weights give the loop the block frequencies main's spills need.
                     if (__builtin_expect_with_probability(!CanObjectsMeet(self, other), 0, 0.67)) {
                         continue;
                     }
                     collision::object::ObjRoot* theirs = other->m_Owner;
                     bool meets =
                         collision::hit::HitShapeObj(probe, *other, math::Mtx43::Identity(), theirs->m_Matrix, nullptr);
+                    // FAKE: branch weight: it decides the order of the blocks.
                     if (__builtin_expect_with_probability(!meets, 1, 0.6696)) {
                         continue;
                     }
@@ -801,8 +804,8 @@ static inline bool HitKaitenShapes(const HammerKaitenHitCheck& check, math::Mtx4
                     hitResult.isDamage = true;
                     hitResult.isShake = check.m_Shape->m_Level != 3;
                     hitResult.passes = false;
-                    // FAKE: the assume reads the heap manager before the shape: one instruction less between the shape's
-                    // read and its last use, which settles a register tie (docs/FAKES.md).
+                    // FAKE: the assume reads the heap manager before the shape: one instruction less between the
+                    // shape's read and its last use, which settles a register tie.
                     __builtin_assume(mem::g_Manager != nullptr);
                     ResultPair pair = {};
                     pair.m_Self = check.m_Self;
@@ -811,7 +814,7 @@ static inline bool HitKaitenShapes(const HammerKaitenHitCheck& check, math::Mtx4
                     check.m_Results->push_back(pair);
                     goes = false;
                 }
-                // FAKE: hides the flag's value, or clang ends the probe once per outcome (docs/FAKES.md).
+                // FAKE: hides the flag's value, or clang ends the probe once per outcome.
                 FAKE_VALUE(goes);
             }
             if (!goes) {
@@ -834,7 +837,7 @@ static inline bool HitKaitenShapes(const HammerKaitenHitCheck& check, math::Mtx4
         pair.m_Self = check.m_Self;
         pair.m_Pos.m_Word10 = 0;
         std::vector<ResultPair>* results = check.m_Results;
-        // FAKE: empty asm that reads `other` with the results' pointer (docs/FAKES.md): `other` lives longer than the
+        // FAKE: empty asm that reads `other` with the results' pointer: `other` lives longer than the
         // loop's iterator and takes x8 as in main.
         asm("" : "+r"(results) : "r"(other));
         results->push_back(pair);
@@ -1064,7 +1067,7 @@ void EntryKaitenMeshHit(const HammerKaitenHitCheck& check, ShapeObj* mesh, f32 f
     check.m_Results->push_back(pair);
 }
 
-// FAKE: (docs/FAKES.md) a CollisionSegment whose end is worked out after its start is stored (its constructor takes
+// FAKE: a CollisionSegment whose end is worked out after its start is stored (its constructor takes
 // both at once).
 struct HeadLine {
     math::Vec3 start;

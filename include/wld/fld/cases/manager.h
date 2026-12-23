@@ -69,8 +69,11 @@ public:
     // ITEMGET, MENU, DEBUG_PAUSE or BTL).
     bool m_IsSystemBusy;  // 0x203d
 };
+static_assert(sizeof(Manager) == 0x2040, "Manager layout");
+static_assert(offsetof(Manager, m_IsSystemBusy) == 0x203d, "Manager layout");
 
 // The event cases' manager, while a field exists (0x710257a1b8; the field's finalize deletes it).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 
 }  // namespace cases

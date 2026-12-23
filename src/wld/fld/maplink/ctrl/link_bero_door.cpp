@@ -14,6 +14,7 @@
 #include "msg/manager.h"
 #include "msg/message.h"
 #include "script/game.h"
+#include "script/gor_Irai.h"
 #include "script/uranaisi.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "pouch/gsw_event.h"
@@ -98,13 +99,6 @@ const char* GetHintMsg();
 s32 GetProgressHintLevel();
 }  // namespace gor_Irai
 
-namespace ui {
-namespace hud {
-// The request tips, by request and hint level (0x7100f005a8; 7 levels to a request).
-__attribute__((visibility("hidden"))) extern const char* const g_IraiHintTips[][7];
-}  // namespace hud
-}  // namespace ui
-
 // ---- The pause menu log's memo and art gallery (ui::hud). FIXME: this code is the pause menu's
 // (it works on g_WinModel and WinWork), not the links'; the unit split puts it after
 // LinkBeroDoor, and it may belong to a file of its own.
@@ -115,6 +109,7 @@ namespace hud {
 namespace {
 
 // Plays a menu sound effect.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void PlayMenuSe(const char* name) {
     snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
 }
@@ -172,7 +167,7 @@ inline bool IsArtChapterOpen(s32 chapter) {
 inline bool IsArtAllSeen(s32 chapter) {
     pouch::PouchData* pouch = pouch::g_PouchData;
     if (chapter > 8) {
-        // FAKE: called through a pointer taking an s64 (docs/FAKES.md): main keeps this one call out of line.
+        // FAKE: called through a pointer taking an s64: main keeps this one call out of line.
         auto allOpen = reinterpret_cast<bool (pouch::PouchData::*)(s64)>(&pouch::PouchData::isGalleryArtAllOpen);
         return (pouch->*allOpen)(chapter);
     }
@@ -187,7 +182,7 @@ inline void ArtChapterExplainSet(WinWork* wp, s32 chapter) {
     const char* text;
     if (IsArtChapterOpen(chapter)) {
         text = "msg_menu_kiroku_artgallery_open";
-        // FAKE: both FAKE_VALUEs (docs/FAKES.md): main keeps each arm's texts in a block of its own.
+        // FAKE: both FAKE_VALUEs: main keeps each arm's texts in a block of its own.
         FAKE_VALUE(text);
         text2 = "";
     } else {
@@ -195,6 +190,7 @@ inline void ArtChapterExplainSet(WinWork* wp, s32 chapter) {
                : chapter == 8 ? "msg_menu_kiroku_gallery_unopen_stg8"
                               : "msg_menu_kiroku_artgallery_unopen";
         text2 = "MainMenuMario_Info3_03";
+        // FAKE: an empty asm hides `text2` from the optimiser.
         FAKE_VALUE(text2);
     }
     winExplainSet(wp, 0, text, label, text2, -1);
@@ -243,8 +239,8 @@ bool winMemoCanScroll(WinWork* wp, s32 page) {
 
 // Slides the memo's pages in up to `page` (each on channel 3 + its number).
 // 0x7100aa6e10
-// FAKE: weak (docs/FAKES.md): it never reads its WinWork, which main's callers pass; for a
-// non-weak definition dead-argument elimination drops it at the calls.
+// FAKE: weak: it never reads its WinWork, which main's callers pass; for a non-weak definition
+// dead-argument elimination drops it at the calls.
 __attribute__((weak)) void winMemoPagesIn(WinWork* wp, s32 page) {
     if (page > 3) {
         return;
@@ -266,8 +262,8 @@ __attribute__((weak)) void winMemoPagesIn(WinWork* wp, s32 page) {
 
 // Slides the memo's pages after `page` out.
 // 0x7100aa7700
-// FAKE: weak (docs/FAKES.md): it never reads its WinWork, which main's callers pass; for a
-// non-weak definition dead-argument elimination drops it at the calls.
+// FAKE: weak: it never reads its WinWork, which main's callers pass; for a non-weak definition
+// dead-argument elimination drops it at the calls.
 __attribute__((weak)) void winMemoPagesOut(WinWork* wp, s32 page) {
     if (page > 3) {
         return;
@@ -298,7 +294,7 @@ void winMemoPageSet(WinWork* wp, s32 page) {
         s32 request = pouch::g_Switch->getGsw("GSW_IRI_NUM");
         s32 level = pouch::g_Switch->getGsw("GSW_IRI_HINT_LEVEL");
         // The request tips, by request and hint level (0x7100f005a8 + request * 0x38).
-        std::string tip = level < 1 ? "" : g_IraiHintTips[request][level - 1];
+        std::string tip = level < 1 ? "" : gor_Irai::g_HintTips[request][level - 1];
         if (tip.size() != 0) {
             std::string anim = page != 0 ? "MainMenu_Log_Memo_Quest_Tips_Out" : "MainMenu_Log_Memo_Quest_Tips_In";
             g_WinModel.m_LogMemo.playAnim(anim.c_str(), 3, false, false, false);
@@ -488,7 +484,7 @@ s32 winMemoMain(WinWork* wp) {
         }
         snd::se::Play("", "SE_SYS_Menu_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
         wp->logState = 12;
-        if (!g_WinModel.m_LogWindow.m_Parts.empty()) {
+        if (!g_WinModel.m_LogMemo.m_Parts.empty()) {
             g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
             PlayMenuSe("SE_SYS_Menu_Record_Window_Out");
         }
@@ -504,7 +500,7 @@ s32 winMemoMain(WinWork* wp) {
         if (!g_WinModel.m_Fade.m_Parts.empty()) {
             g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
         }
-        if (!g_WinModel.m_LogWindow.m_Parts.empty()) {
+        if (!g_WinModel.m_LogMemo.m_Parts.empty()) {
             g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
             PlayMenuSe("SE_SYS_Menu_Record_Window_Out");
         }
@@ -675,6 +671,7 @@ inline const math::Vec3& MemoTitlePos() {
 }
 
 // The height of the memo locator `name` (0 without one).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline f32 MemoLocatorY(const char* name) {
     gfx::lct::Locator* lct = g_WinModel.m_LogMemo.findLocator(name);
     return (lct != nullptr ? lct->m_WorldPos : nn::util::Vector3f::ConstantZero).GetY();
@@ -698,6 +695,7 @@ __attribute__((always_inline)) inline void MemoButtonPush(WinWork* wp, bool star
 }
 
 // Fills the window of the star piece or shine sprite under the cursor: its title, its text and how far that scrolls.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void MemoDetailText(WinWork* wp, bool starPiece) {
     {
         std::vector<std::string>& list = starPiece ? wp->memoStarPieces : wp->memoShines;
@@ -716,6 +714,7 @@ __attribute__((always_inline)) inline void MemoDetailText(WinWork* wp, bool star
 }
 
 // As winMemoStarPieceSelect and winMemoShineSelect, which main inlines here from their own unit.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void MemoStarPieceSelect(s32 index) {
     s32 prev = g_WinWork.memoStarPieceCursor;
     if (index < 0 || index >= WIN_MEMO_BUTTON_COUNT) {
@@ -731,6 +730,7 @@ __attribute__((always_inline)) inline void MemoStarPieceSelect(s32 index) {
     g_WinWork.memoStarPieceCursor = index;
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void MemoShineSelect(s32 index) {
     s32 prev = g_WinWork.memoShineCursor;
     if (index < 0 || index >= WIN_MEMO_BUTTON_COUNT) {
@@ -784,7 +784,7 @@ s32 winMemoListMain(WinWork* wp) {
         }
         snd::se::Play("", "SE_SYS_Menu_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
         wp->logState = 12;
-        if (!g_WinModel.m_LogWindow.m_Parts.empty()) {
+        if (!g_WinModel.m_LogMemo.m_Parts.empty()) {
             g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
             PlayMenuSe("SE_SYS_Menu_Record_Window_Out");
         }
@@ -798,11 +798,11 @@ s32 winMemoListMain(WinWork* wp) {
         if (!g_WinModel.m_Fade.m_Parts.empty()) {
             g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
         }
-        if (!g_WinModel.m_LogWindow.m_Parts.empty()) {
+        if (!g_WinModel.m_LogMemo.m_Parts.empty()) {
             g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
             PlayMenuSe("SE_SYS_Menu_Record_Window_Out");
         }
-        // FAKE: keeps this return one block (docs/FAKES.md).
+        // FAKE: keeps this return one block.
         FAKE_BARRIER();
         return -2;
     } else if (settled && (wp->trigger & WIN_KEY_A)) {
@@ -868,7 +868,7 @@ s32 winMemoListMain(WinWork* wp) {
         } else {
             goto keep;
         }
-        // FAKE: keeps `index` apart from an equal `nextIndex` below (docs/FAKES.md).
+        // FAKE: keeps `index` apart from an equal `nextIndex` below.
         FAKE_VALUE(index);
         top = starPiece ? wp->memoStarPieceTop : wp->memoShineTop;
         if (nextIndex != index) {
@@ -902,7 +902,7 @@ s32 winMemoListMain(WinWork* wp) {
     const char* row1Name = starPiece ? "Lct_Btn_Starpiece_1" : "Lct_Btn_Shine_1";
     f32 height = roundf(MemoLocatorY(row2Name1) - MemoLocatorY(row1Name));
     f32 cy = height * static_cast<f32>(btnRow) - height;
-    // FAKE: keeps `cy` the first operand of the sum (docs/FAKES.md).
+    // FAKE: keeps `cy` the first operand of the sum.
     FAKE_VALUE_FP(cy);
     cy += MemoLocatorY(row1Name);
     winLogStoneCenterSet(wp, math::Vec3(cx, cy, 0.0f));
@@ -1112,7 +1112,7 @@ void winMemoSetup(WinWork* wp) {
         gor_Irai::PrepareHintLevel();
         s32 tipRequest = pouch::g_Switch->getGsw("GSW_IRI_NUM");
         s32 level = pouch::g_Switch->getGsw("GSW_IRI_HINT_LEVEL");
-        std::string tip = level < 1 ? "" : g_IraiHintTips[tipRequest][level - 1];
+        std::string tip = level < 1 ? "" : gor_Irai::g_HintTips[tipRequest][level - 1];
         anim = request >= 1 && tip.size() != 0 && wp->memoPage == 0 ? "MainMenu_Log_Memo_Quest_Tips_In"
                                                                       : "MainMenu_Log_Memo_Quest_Tips_Out";
         layer->playAnim(anim.c_str(), 3, false, false, false);
@@ -1296,8 +1296,8 @@ void winMemoOpen(WinWork* wp) {
 // Puts the art gallery's picture viewer away: the dummy picture back on the units and the
 // viewer, and the art file released.
 // 0x7100aad240
-// FAKE: weak (docs/FAKES.md): main's callers pass the WinWork; for a non-weak definition
-// dead-argument elimination makes winArtListOpen pass undef (no `mov x0, x19`).
+// FAKE: weak: main's callers pass the WinWork; for a non-weak definition dead-argument elimination
+// makes winArtListOpen pass undef (no `mov x0, x19`).
 __attribute__((weak)) void winArtViewExit(WinWork*) {
     Layer* unit = g_WinModel.m_ArtUnits;
     for (size_t i = 0; i < WIN_ART_UNIT_COUNT; i++, unit++) {
@@ -1309,14 +1309,14 @@ __attribute__((weak)) void winArtViewExit(WinWork*) {
     ui::g_Manager->bindTexture(g_WinModel.m_LogGallery.getPartModel("Lct_Artview")->m_Obj->getG3dModel(),
                                "Cmn_Dummy_AM", "1",
                                nn::gfx::ResTextureFile::ResCast(ui::g_Manager->m_Files[1]->getData()));
-    ui::Manager* manager = ui::g_Manager;
+    ui::hud::Manager* manager = ui::g_Manager;
     if (fs::File* art = manager->m_Files[2]) {
         art->m_Manager->release(art);
         manager->m_Files[2] = nullptr;
     }
 }
 
-// FAKE (run10-7): the seen flag read through a PouchStatus reference parameter, see docs/FAKES.md.
+// FAKE: the seen flag read through a PouchStatus reference parameter.
 static inline bool ArtOpen(const pouch::PouchStatus& status, s64 slot) {
     return status.galleryArtOpen[slot];
 }
@@ -1462,8 +1462,8 @@ s32 winArtChapterMain(WinWork* wp) {
         }
         g_WinModel.m_LogButtons[6].playPartAnim("Lct_New", isNew ? "Info_New_On" : "Info_New_Off", 0, false, false,
                                                 false);
-        // FAKE: the choice that did not move is reached here by goto (docs/FAKES.md), which puts it before
-        // the moves for the register coalescer.
+        // FAKE: the choice that did not move is reached here by goto, which puts it before the
+        // moves for the register coalescer.
     stay:
         button = &g_WinModel.m_GalleryButtons[chapter];
     } else if (wp->trigger & WIN_KEY_PAD_LEFT) {
@@ -1545,6 +1545,7 @@ s32 winArtGalleryOpen(WinWork* wp) {
 void winArtSeenSet(WinWork* wp) {
     s32 chapter = wp->artChapter;
     s32 cursor = wp->artLists[chapter].cursor;
+    // FAKE: an empty asm, so that the code before and after it is not merged or moved.
     FAKE_BARRIER();
     u8* data = reinterpret_cast<u8*>(pouch::g_PouchData) + (chapter * pouch::GALLERY_GROUP_SIZE + cursor);
     FAKE_VALUE(data);
@@ -1562,7 +1563,7 @@ void winArtSeenSet(WinWork* wp) {
 }
 
 // Puts the menu's cursor finger on the unit under the art list's cursor.
-// FAKE: weak (docs/FAKES.md): it is inlined only at the link, so the row stored just before is read again.
+// FAKE: weak: it is inlined only at the link, so the row stored just before is read again.
 __attribute__((weak)) void winArtCursorSet(WinWork* wp) {
     const WinGalleryList& list = wp->artLists[wp->artChapter];
     s32 curUnit = list.cursor - list.row * 4 + 4;
@@ -1584,7 +1585,7 @@ __attribute__((weak)) void winArtCursorSet(WinWork* wp) {
 // Selects the unit under the cursor after a move (none while the list is more than a row off its place) and puts the
 // old one back.
 inline void winArtCursorSelect(WinWork* wp) {
-    // FAKE: the old unit's reset written in every arm (docs/FAKES.md), two of the tests negated, as main's blocks.
+    // FAKE: the old unit's reset written in every arm, two of the tests negated, as main's blocks.
     const WinGalleryList& moved = wp->artLists[wp->artChapter];
     u32 unit;
     if (std::abs(moved.top - moved.row) >= 2) {
@@ -1655,7 +1656,7 @@ s32 winArtListMain(WinWork* wp) {
             f32 fit;
             if (!(texWidth > 1920)) {
                 fit = 1.0f;
-                // FAKE: FAKE_BARRIER (docs/FAKES.md): keeps this arm as a block of its own, which the test falls into.
+                // FAKE: FAKE_BARRIER: keeps this arm as a block of its own, which the test falls into.
                 FAKE_BARRIER();
             } else {
                 fit = 1920.0f / width;

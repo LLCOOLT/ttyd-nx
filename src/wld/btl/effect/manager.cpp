@@ -15,6 +15,7 @@ namespace wld {
 namespace btl {
 namespace effect {
 
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) Manager* g_Manager = nullptr;
 
 inline EffectHandle::EffectHandle(Effect* object) : Handle<Effect>(object) {}
@@ -47,8 +48,8 @@ EffectHandle Finish(Manager* owner, Effect* effect) {
     return EffectHandle(effect);
 }
 
-// FAKE: Finish with the handle test split as main has it for the scaled Entry (the id read
-// through the handle's own address); see docs/FAKES.md.
+// FAKE: Finish with the handle test split as main has it for the scaled Entry (the id read through
+// the handle's own address).
 EffectHandle FinishSplit(Manager* owner, Effect* effect) {
     eft::Handle* handle = &effect->m_Handle;
     bool valid = false;
@@ -94,7 +95,7 @@ Effect* Manager::find(const char* name) {
 
 // FAKE: the 0x14-byte handle copy written as head, id word and tail pieces, each loaded just before
 // it is needed. A plain assignment right after the call stores the tail first; main stores the head
-// first, then the id word, then the tail (see docs/FAKES.md).
+// first, then the id word, then the tail.
 static inline void AssignHeadFirst(eft::Handle& dst, const eft::Handle& src) {
     u64 a, b;
     u32 c;
@@ -144,5 +145,5 @@ EffectHandle Entry(Manager* owner, const char* name, const char* label, unit::UN
 
 // The manager's pool set-up, out of line here; BattleWork::init calls it (0x71007ad8bc).
 template void util::FastAllocBase<wld::btl::effect::Effect, 0, u16>::Pool::Initialize(u16 capacity, u32 alignment);
-// FAKE: explicit instantiation, the counterpart of the extern template in the field object unit.
+// Kept (possibly original): explicit instantiation, the counterpart of the extern template in the field object unit.
 template class util::FastAllocLite<wld::btl::effect::Effect, 0>;

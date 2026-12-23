@@ -18,6 +18,7 @@
 
 namespace msg {
 class Message;
+// Kept (possibly original): instantiated in another file, as in main.
 extern template class Handle<Message>;
 }  // namespace msg
 
@@ -76,6 +77,7 @@ struct CaptionPlace {
 };
 const s32 CAPTION_PLACE_COUNT = 294;
 // Not written yet (0x7100ef3500): hidden, main reaches it with adrp from this file.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const CaptionPlace g_CaptionPlaces[CAPTION_PLACE_COUNT];
 
 // The banner of a chapter's title (RTTI ui::hud::Telop; 0x7100992574 onward).
@@ -100,6 +102,9 @@ public:
     s32 m_Msec = 0;          // 0x1f8: how long the banner shows (OpenTelop's msec)
     s32 m_PosIndex = 3;      // 0x1fc: 1 slides in from the left, others from the right (posIndex)
 };
+static_assert(sizeof(Telop) == 0x200, "Telop layout");
+static_assert(offsetof(Telop, m_Node) == 0x60, "Telop layout");
+static_assert(offsetof(Telop, m_PosIndex) == 0x1fc, "Telop layout");
 
 // The "saving" mark (RTTI ui::hud::SaveEffect).
 class SaveEffect : public Item {
@@ -120,6 +125,9 @@ public:
     math::Vec2 m_Pos;  // 0x1d8: where the mark shows
     bool m_SkipIn;     // 0x1e0: starts waiting, without the appearing animation
 };
+static_assert(sizeof(SaveEffect) == 0x1f0, "SaveEffect layout");
+static_assert(offsetof(SaveEffect, m_Node) == 0x60, "SaveEffect layout");
+static_assert(offsetof(SaveEffect, m_SkipIn) == 0x1e0, "SaveEffect layout");
 
 // The explanation window (0x71009968bc).
 class Explain : public Item {
@@ -167,6 +175,11 @@ public:
     bool m_Shown = false;   // 0x24b
     s32 m_NeedBp = -1;  // 0x24c: the BP shown as needed, none when negative
 };
+static_assert(sizeof(Explain) == 0x250, "Explain layout");
+static_assert(offsetof(Explain, m_Node) == 0x60, "Explain layout");
+static_assert(offsetof(Explain, m_Line) == 0x220, "Explain layout");
+static_assert(offsetof(Explain, m_LayoutReady) == 0x246, "Explain layout");
+static_assert(offsetof(Explain, m_NeedBp) == 0x24c, "Explain layout");
 
 // A party member the item-use window lists: its index in PouchData::party and its name's label.
 // The window reads them from a table of 0x20-byte entries (0x7100f0e940).
@@ -175,6 +188,8 @@ struct UseItemParty {
     const char* name;  // 0x08
     u8 pad_10[0x20 - 0x10];
 };
+static_assert(sizeof(UseItemParty) == 0x20, "UseItemParty layout");
+static_assert(offsetof(UseItemParty, name) == 0x8, "UseItemParty layout");
 
 // UseItem's partners, in the order of their slots after the one following Mario. Defined outside
 // ui/hud/use_item: UseItem::update reaches it through the GOT and loads its entries.
@@ -250,6 +265,9 @@ public:
     Layer m_ButtonLayer;  // 0x1d0: Info_Status_Key
     bool m_LifeShown = false;  // 0x330 (DispLife)
 };
+static_assert(sizeof(KpaUI) == 0x340, "KpaUI layout");
+static_assert(offsetof(KpaUI, m_Node) == 0x60, "KpaUI layout");
+static_assert(offsetof(KpaUI, m_LifeShown) == 0x330, "KpaUI layout");
 
 // Status::m_TokenState.
 const s32 TOKEN_STATE_NONE = 0;
@@ -294,6 +312,9 @@ public:
     bool m_ShopItemOn = false;  // 0x33c
     s32 m_CountsHeld = 0;  // 0x340: not 0: update() leaves the counts as they are
 };
+static_assert(sizeof(Status) == 0x350, "Status layout");
+static_assert(offsetof(Status, m_Node) == 0x60, "Status layout");
+static_assert(offsetof(Status, m_CountsHeld) == 0x340, "Status layout");
 
 // The "skip" prompt of cut scenes (0x71009b60a4).
 class Skip : public Item {
@@ -310,6 +331,9 @@ public:
     u8 pad_68[0x70 - 0x68];
     Layer m_Layer;  // 0x70: Info_System_Key, in the fade scene; SkipOff hides it
 };
+static_assert(sizeof(Skip) == 0x1d0, "Skip layout");
+static_assert(offsetof(Skip, m_Node) == 0x60, "Skip layout");
+static_assert(offsetof(Skip, m_Layer) == 0x70, "Skip layout");
 
 // The puni counter of the Great Boggly Tree (RTTI ui::hud::PuniCounter).
 class PuniCounter : public Item {
@@ -330,6 +354,9 @@ public:
     s32 pad_1d4 = 0;
     s32 m_Count = 0;  // 0x1d8: frames to wait in the current step
 };
+static_assert(sizeof(PuniCounter) == 0x1e0, "PuniCounter layout");
+static_assert(offsetof(PuniCounter, m_Node) == 0x60, "PuniCounter layout");
+static_assert(offsetof(PuniCounter, m_Count) == 0x1d8, "PuniCounter layout");
 
 // The count-down timer (RTTI ui::hud::Timer).
 class Timer : public Item {
@@ -352,6 +379,9 @@ public:
     bool m_EventPos = false;  // 0x1dc: shown at its place for events ("Info_Timer_Pos_Event")
     bool m_Closed = false;  // 0x1dd: the closing animation has ended
 };
+static_assert(sizeof(Timer) == 0x1e0, "Timer layout");
+static_assert(offsetof(Timer, m_Node) == 0x60, "Timer layout");
+static_assert(offsetof(Timer, m_Closed) == 0x1dd, "Timer layout");
 
 // One key of the on-screen keyboard (RTTI ui::hud::KeyModel; 0x1c0 bytes): a
 // "Btn_Common_Keyboard_Word" layout showing its character, and the keys the cursor moves to.
@@ -482,7 +512,7 @@ public:
 static_assert(offsetof(PartySelect, m_Fade) == 0x1d0, "PartySelect layout");
 static_assert(offsetof(PartySelect, m_Party) == 0x358, "PartySelect layout");
 
-// The "new mail" notice (RTTI ui::hud::Incoming; ui::MailNotice maps the same object).
+// The "new mail" notice (RTTI ui::hud::Incoming).
 class Incoming : public Item {
 public:
     // A mail waiting to be announced (RTTI ui::hud::Incoming::DisplayItem; 0x28 bytes).
@@ -523,6 +553,8 @@ public:
     s32 m_DemoMode = 0;  // 0x1f4
 };
 static_assert(offsetof(Incoming, m_DemoMode) == 0x1f4, "Incoming layout");
+static_assert(sizeof(Incoming::DisplayItem) == 0x28, "Incoming::DisplayItem layout");
+static_assert(offsetof(Incoming::DisplayItem, m_Time) == 0x24, "Incoming::DisplayItem layout");
 
 // The ranking window of the Tou minigame (0x7100ab77dc).
 class TouRanking : public Item {
@@ -565,6 +597,7 @@ public:
     s32 m_Top = 0;     // 0x2188: the first of the seven rows shown
     u8 pad_218c[0x2190 - 0x218c];
     Selector* m_Selector = nullptr;  // 0x2190
+    // FAKE: Unowned: main's destructor doesn't destroy the handle.
     util::Unowned<msg::Handle<msg::Message> > m_Message;  // 0x2198
     u8 pad_21b8[0x21c0 - 0x21b8];
 };
@@ -614,6 +647,9 @@ public:
     bool m_Visible;  // 0x1d1
     bool m_LayoutReady;  // 0x1d2: prepare() has built the layout
 };
+static_assert(sizeof(Model) == 0x1e0, "Model layout");
+static_assert(offsetof(Model, m_Node) == 0x60, "Model layout");
+static_assert(offsetof(Model, m_LayoutReady) == 0x1d2, "Model layout");
 
 }  // namespace hud
 }  // namespace ui

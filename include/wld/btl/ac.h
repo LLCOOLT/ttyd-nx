@@ -61,6 +61,8 @@ struct ACHelpDisp {
     u8 pad_e[0x10 - 0xe];
     f32 m_Speed;
 };
+static_assert(sizeof(ACHelpDisp) == 0x18, "ACHelpDisp layout");
+static_assert(offsetof(ACHelpDisp, m_State) == 0x8, "ACHelpDisp layout");
 
 // ACHelpDisp::m_State.
 const s32 ACHELP_STATE_HIDDEN = 0;
@@ -68,6 +70,7 @@ const s32 ACHELP_STATE_STOPPED = 1;
 const s32 ACHELP_STATE_SHOWN = 3;
 
 // The help display (0x71025c1840), defined with the btl::ac natives' file in main.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) ACHelpDisp g_ACHelpDisp;
 // Whether the action command's help window is open (0x71025c1858; BattleAcHelpMain).
 extern __attribute__((visibility("hidden"))) bool g_ACHelpOpen;
@@ -176,6 +179,8 @@ struct SacDekaWave {
     math::Vec4 m_Points[SAC_DEKA_WAVE_POINT_MAX];      // 0x000
     math::Vec4 m_PrevPoints[SAC_DEKA_WAVE_POINT_MAX];  // 0x260
 };
+static_assert(sizeof(SacDekaWave) == 0x4c0, "SacDekaWave layout");
+static_assert(offsetof(SacDekaWave, m_PrevPoints) == 0x260, "SacDekaWave layout");
 
 // One button timing of the deka game (0x50 bytes; the GameCube release's DekaTiming): its state
 // (2 while it waits, 3 when hit, 4 while fading out), its type (1 for a button to press), its
@@ -197,6 +202,9 @@ struct SacDekaTiming {
     s32 m_Hit;          // 0x44
     u8 pad_48[0x50 - 0x48];
 };
+static_assert(sizeof(SacDekaTiming) == 0x50, "SacDekaTiming layout");
+static_assert(offsetof(SacDekaTiming, m_DispScale) == 0x30, "SacDekaTiming layout");
+static_assert(offsetof(SacDekaTiming, m_Hit) == 0x44, "SacDekaTiming layout");
 
 const s32 SAC_DEKA_TIMING_MAX = 8;
 const s32 SAC_DEKA_ENEMY_MAX = 15;
@@ -214,11 +222,11 @@ struct SacScissorTri {
     f32 m_Y[3];
 };
 
-// One piece of the zubastar's drawing that flies off when the bomb goes (0x68 bytes at least):
+// One piece of the zubastar's drawing that flies off when the bomb goes (0x70 bytes):
 // SAC_ZUBASTAR_PIECE_* state, its corners, where it is, the middle of its corners, the start and
 // end of its move, its spin, spin speed and rise, the frame of the move, the frame before and
 // the move's length.
-struct SacZubaStarPiece {  // 0x70 bytes
+struct SacZubaStarPiece {
     s32 m_State;            // 0x00
     s32 m_PointCount;       // 0x04
     math::Vec4* m_Points;   // 0x08
@@ -233,6 +241,9 @@ struct SacZubaStarPiece {  // 0x70 bytes
     f32 m_PrevFrame;        // 0x60
     s32 m_Duration;         // 0x64
 };
+static_assert(sizeof(SacZubaStarPiece) == 0x70, "SacZubaStarPiece layout");
+static_assert(offsetof(SacZubaStarPiece, m_End) == 0x40, "SacZubaStarPiece layout");
+static_assert(offsetof(SacZubaStarPiece, m_Duration) == 0x64, "SacZubaStarPiece layout");
 
 // SacZubaStarPiece::m_State: waiting, flying, gone.
 const s32 SAC_ZUBASTAR_PIECE_WAIT = 0;
@@ -288,6 +299,8 @@ struct ACGuardWindow {
     f32 m_GuardFrames;    // 0x10
     f32 m_CounterFrames;  // 0x14
 };
+static_assert(sizeof(ACGuardWindow) == 0x18, "ACGuardWindow layout");
+static_assert(offsetof(ACGuardWindow, m_CounterFrames) == 0x14, "ACGuardWindow layout");
 
 const s32 AC_TARGET_POSITION_MAX = 32;
 // The number of buttons ui::UIButtonDown shows (its layers; the work's arrays have room for more).
@@ -324,6 +337,8 @@ struct SacBakuButton {
     f32 m_Scale;       // 0x30
     u8 pad_34[0x40 - 0x34];
 };
+static_assert(sizeof(SacBakuButton) == 0x40, "SacBakuButton layout");
+static_assert(offsetof(SacBakuButton, m_Scale) == 0x30, "SacBakuButton layout");
 
 // SacBakuButton::m_State: waiting, shown, shown and pressable, hidden.
 const s32 SAC_BAKU_BUTTON_WAIT = 0;
@@ -361,6 +376,9 @@ struct SacMukiPanel {
     s32 m_Point;          // 0x68
     u8 pad_6c[0x70 - 0x6c];
 };
+static_assert(sizeof(SacMukiPanel) == 0x70, "SacMukiPanel layout");
+static_assert(offsetof(SacMukiPanel, m_Rot) == 0x30, "SacMukiPanel layout");
+static_assert(offsetof(SacMukiPanel, m_Point) == 0x68, "SacMukiPanel layout");
 
 // SacSukiWork::m_Keys: the buttons of a round of the suki game.
 const s32 SAC_SUKI_KEY_MAX = 7;
@@ -412,7 +430,7 @@ struct SacZubaStarCut {
 static_assert(sizeof(SacZubaStarCut) == 0x70);
 
 // The speed of the bakugame's Shy Guy.
-// FAKE (docs/FAKES.md): a Vec4 whose constructor is in seq_phase.cpp, so that the vectors before it are cleared
+// FAKE: a Vec4 whose constructor is in seq_phase.cpp, so that the vectors before it are cleared
 // together with it only at the link, after the resource handle's serial (BattleWork::init).
 struct SacHeihoVel : public math::Vec4 {
     __attribute__((visibility("hidden"))) SacHeihoVel();
@@ -426,6 +444,8 @@ struct SacMukiCursor {
     math::Vec3 m_End;    // 0x20
     math::Vec3 m_Scale;  // 0x30
 };
+static_assert(sizeof(SacMukiCursor) == 0x40, "SacMukiCursor layout");
+static_assert(offsetof(SacMukiCursor, m_Scale) == 0x30, "SacMukiCursor layout");
 
 // The suki game's work (MainSuki; ACWork::m_Suki). Kept together: main addresses its image names
 // from the work's base.
@@ -470,6 +490,7 @@ struct SacSukiWork {
     u8 pad_604[0x610 - 0x604];
 };
 static_assert(sizeof(SacSukiWork) == 0x610);
+static_assert(sizeof(SacSukiWork::Key) == 0x20, "SacSukiWork::Key layout");
 
 class ACWork {
 public:
@@ -1211,6 +1232,8 @@ public:
     effect::EffectHandle m_Effects[2];  // 0x4a98
     u8 pad_4ad8[0x4ae0 - 0x4ad8];
 };
+static_assert(sizeof(ACWork::MukiHit) == 0x40, "ACWork::MukiHit layout");
+static_assert(offsetof(ACWork::MukiHit, m_Panel) == 0x30, "ACWork::MukiHit layout");
 // The objects the end_* natives of the special moves delete (0x71007f7510, 0x71007f7c50,
 // 0x71007f9b70).
 static_assert(offsetof(ACWork, m_DekaYuka) == 0x2638, "ACWork layout");

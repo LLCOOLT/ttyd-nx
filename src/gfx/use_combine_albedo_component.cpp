@@ -35,7 +35,7 @@ void UseCombineAlbedoComponent::calc() {
         CombineAlbedoCore* core = component->m_Core.get();
         u32 drawn = core->m_IsDrawn;
         u32 shading = core->m_IsDrawnShading;
-        // FAKE: empty asm (docs/FAKES.md), as in beginShape: the or reads (drawn, shading).
+        // FAKE: empty asm, as in beginShape: the or reads (drawn, shading).
         FAKE_VALUE(shading);
         FAKE_VALUE(drawn);
         if (!(drawn | shading)) {
@@ -93,9 +93,9 @@ void UseCombineAlbedoComponent::beginShape(CommandBuffer& buffer, u64 shaderType
             CombineAlbedoCore* core = component->m_Core.get();
             u32 drawn = core->m_IsDrawn;
             u32 shading = core->m_IsDrawnShading;
-            // FAKE: empty asm (docs/FAKES.md): Reassociate puts the later of two equal-rank operands
-            // first, so the or would read (shading, drawn) whichever flag is loaded first; the asm
-            // results take the loads' places and drawn's comes later.
+            // FAKE: empty asm: Reassociate puts the later of two equal-rank operands first, so the
+            // or would read (shading, drawn) whichever flag is loaded first; the asm results take
+            // the loads' places and drawn's comes later.
             FAKE_VALUE(shading);
             FAKE_VALUE(drawn);
             if (!(drawn | shading)) {

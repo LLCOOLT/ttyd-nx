@@ -12,7 +12,7 @@ namespace res {
 
 ResFile::~ResFile() { ResFile::unload(); }
 
-// FAKE: noinline (docs/FAKES.md): main keeps it out of line despite tiny IR size.
+// FAKE: noinline: main keeps it out of line despite tiny IR size.
 __attribute__((noinline)) void ResFile::load(const char* path) {
     strcpy(m_Name, path);
     m_File = fs::g_Manager->open<fs::File>(path, &fs::g_Memory);

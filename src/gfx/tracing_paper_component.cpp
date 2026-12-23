@@ -55,6 +55,7 @@ void TracingPaperComponent::addLayerBounds(models::CalcViewArg* arg) {
     }
 }
 
+// Has nothing to update.
 void TracingPaperComponent::calc() {}
 
 void TracingPaperComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {

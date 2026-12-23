@@ -14,7 +14,6 @@
 
 namespace snd {
 
-class Listener;
 class Manager;
 class Slot;
 struct PlayParam;
@@ -49,10 +48,10 @@ public:
     // position (0x7100041f5c, 0x7100042760).
     SeqVoice(Manager* owner, Slot* slot, const char* name, const data::SeqVoiceData* data,
              data::SeqVoiceInfo* info, const data::VoiceBuffer* sub, Actor* actor, const PlayParam& param,
-             Listener* listener = nullptr);
+             VoiceBase* parent = nullptr);
     SeqVoice(Manager* owner, Slot* slot, const char* name, const data::SeqVoiceData* data,
              data::SeqVoiceInfo* info, const data::VoiceBuffer* sub, f32 x, f32 y, f32 z, const PlayParam& param,
-             Listener* listener);
+             VoiceBase* parent = nullptr);
     // (0x7100042990)
     ~SeqVoice() override;
 
@@ -62,8 +61,8 @@ public:
     SND_RUNTIME_TYPEINFO(Voice)
 
     void ReleaseIfStopped() override;
-    // FIXME: no base virtual of this name; likely the override of Voice::UpdateParam's slot.
-    void IsPlayable(f32 frames);
+    // (0x710004318c)
+    void UpdateParam(f32 frames) override;
     f32 GetDistance() const override;
     void StopFrom(Fade fade, Actor* actor, bool force) override;
     void Stop(Fade fade, bool force) override;
@@ -165,5 +164,9 @@ public:
     f32 m_ParentVolume;
     bool m_Prepared;
 };
+static_assert(sizeof(SeqVoice) == 0xa88, "SeqVoice layout");
+static_assert(offsetof(SeqVoice, m_SlotSubNode) == 0xa50, "SeqVoice layout");
+static_assert(offsetof(SeqVoice, m_Children) == 0xa70, "SeqVoice layout");
+static_assert(sizeof(SeqVoice::Children) == 0x1528, "SeqVoice::Children layout");
 
 }  // namespace snd

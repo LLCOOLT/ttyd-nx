@@ -129,7 +129,7 @@ public:
         Proc* parent = m_Current;
         m_NextName = name;
         m_NextPriority = priority;
-        TProc* proc = new (Alloc(sizeof(TProc), LINK_CHILD)) TProc(std::bind(std::move(method), object));
+        TProc* proc = new (Alloc(sizeof(TProc), LINK_CHILD)) TProc(std::bind(method, object));
         m_Current = parent;
         m_Lists[1].push_back(*proc);
         return proc;
@@ -157,6 +157,8 @@ public:
     const char* m_NextName;
     u16 m_NextPriority;
 };
+static_assert(sizeof(Manager) == 0x48, "Manager layout");
+static_assert(offsetof(Manager, m_Lists) == 0x10, "Manager layout");
 
 // The manager in use (0x7102525018).
 extern Manager* g_Manager;

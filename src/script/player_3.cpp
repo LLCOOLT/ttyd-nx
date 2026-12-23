@@ -90,7 +90,6 @@ static bool IsKeepPartyAbilityButton() {
     return (GetMario()->m_PartyAbilityButtons & PARTY_ABILITY_BUTTON_KEEP) != 0;
 }
 
-// FAKE: natives not decompiled yet, declared for their registration records.
 static void BeginPartyAbilityStop() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -329,7 +328,7 @@ static void WaitToNormalMode() {
             as::Context::running()->wait();
             return;
         }
-        // FAKE: a value barrier on current (docs/FAKES.md): main reads m_Id again for the plane test.
+        // FAKE: a value barrier on current: main reads m_Id again for the plane test.
         FAKE_VALUE(current);
         if (current->m_Id == STATE_PLANE_MODE) {
             as::Context::running()->wait();
@@ -406,6 +405,7 @@ static void ToNormalModeImmediateEx(bool noPartyHello) {
     as::Context::current()->done();
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline wld::chr::HitShape::Part* FindPart(wld::chr::HitShape* hitShape,
                                                                                std::string_view name) {
     collision::hit::ShapeObj* shape =

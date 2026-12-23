@@ -71,6 +71,7 @@
 #include "wld/res/res_model.h"
 
 // Instantiated in src/wld/fld/mobj/mobj.cpp, as in main.
+// Kept (possibly original): instantiated in another file, as in main.
 extern template class gfx::Handle<wld::base::Model>;
 
 namespace wld {
@@ -133,7 +134,7 @@ void CommandWork::endRing() {
     m_Flags &= ~COMMAND_FLAG_RING;
 }
 
-// FAKE: noinline (docs/FAKES.md): main calls it from mainSubList.
+// FAKE: noinline: main calls it from mainSubList.
 __attribute__((noinline)) void CommandWork::closeSubList() {
     g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
     m_Flags &= ~COMMAND_FLAG_SUB_LIST;
@@ -152,7 +153,7 @@ void CommandWork::closeSubListAndKeyAssign() {
     m_Flags &= ~COMMAND_FLAG_KEY_ASSIGN_LIST;
 }
 
-// FAKE: noinline (docs/FAKES.md): CommandWork::mainSubList calls it out of line.
+// FAKE: noinline: CommandWork::mainSubList calls it out of line.
 __attribute__((noinline)) void CommandWork::cancelSubList() {
     PlayCommandListOut(g_BattleWork->m_UIManager->getUI<ui::UICommandList>());
     m_Flags &= ~COMMAND_FLAG_SUB_LIST;
@@ -164,7 +165,7 @@ void CommandWork::cancelRingList() {
     m_Flags &= ~COMMAND_FLAG_RING_LIST;
 }
 
-// FAKE: noinline (docs/FAKES.md): main calls it from mainOperationList.
+// FAKE: noinline: main calls it from mainOperationList.
 __attribute__((noinline)) void CommandWork::closeOperationList() {
     g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
     m_Flags &= ~COMMAND_FLAG_OPERATION_LIST;
@@ -175,15 +176,15 @@ void CommandWork::cancelOperationList() {
     m_Flags &= ~COMMAND_FLAG_OPERATION_LIST;
 }
 
-// FAKE: noinline (docs/FAKES.md): main calls it from mainOperationList.
+// FAKE: noinline: main calls it from mainOperationList.
 __attribute__((noinline)) void CommandWork::closeOperationListAndRing() {
     g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
     g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(0, 0);
     m_Flags &= ~COMMAND_FLAG_OPERATION_LIST;
 }
 
-// The battle pad's keys pressed and repeating this frame (pad 0). FAKE: the pressed keys come from
-// BtlPadGetTrigger in sub.cpp, only inlined at the link (docs/FAKES.md).
+// The battle pad's keys pressed and repeating this frame (pad 0).
+// FAKE: the pressed keys come from BtlPadGetTrigger in sub.cpp, only inlined at the link.
 static inline u32 PadTrigger() {
     return BtlPadGetTrigger(0);
 }
@@ -196,6 +197,7 @@ const u32 PAD_KEY_LEFT = BTLPAD_STICK_LEFT | BTLPAD_PAD_LEFT;
 const u32 PAD_KEY_RIGHT = BTLPAD_STICK_RIGHT | BTLPAD_PAD_RIGHT;
 
 // A sound of the menus.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void PlayMenuSe(const char* name) {
     snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
 }
@@ -217,6 +219,7 @@ static inline void PushDisabledButtons(ui::UICommandList* list) {
 }
 
 // Whether the menus take input now: the menu's event started, or the ring stands still.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline bool IsCommandInputReady() {
     CommandWork* command = g_BattleWork->m_Command;
     return command->m_EventStarted != 0 || command->m_RingTurning;
@@ -322,7 +325,7 @@ bool CommandWork::mainRing() {
         }
         return true;
     }
-    // FAKE: the test is a call until the link (docs/FAKES.md).
+    // FAKE: the test is a call until the link.
     if (!BtlIsCommandInputReady()) {
         return false;
     }
@@ -859,7 +862,7 @@ bool CommandWork::mainSubListOverRing() {
 void CommandWork::startTargetSelect() {
     unit::BTLUNIT* unit = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
     // FAKE: keeps getUnit()'s range check from folding after the member-function-pointer call
-    // below (docs/FAKES.md).
+    // below.
     FAKE_VALUE(unit);
     m_Flags |= COMMAND_FLAG_SELECT_TARGET;
     unit::UNITPARTS* parts;
@@ -869,7 +872,7 @@ void CommandWork::startTargetSelect() {
     } else {
         s32 turn, power;
         // FAKE: noescape stands for the nocapture that link-time optimisation infers in main from
-        // BTLUNIT::getStatus's body; without it the closing startSelect() is not a tail call (docs/FAKES.md).
+        // BTLUNIT::getStatus's body; without it the closing startSelect() is not a tail call.
         using NoEscapeGetStatus = void (unit::BTLUNIT::*)(s32, __attribute__((noescape)) s32*, __attribute__((noescape)) s32*);
         (unit->*reinterpret_cast<NoEscapeGetStatus>(&unit::BTLUNIT::getStatus))(STATUS_BOMB_COUNTER, &turn, &power);
         s32 t = turn;
@@ -963,8 +966,8 @@ bool CommandWork::waitCommandEvent() {
         m_Flags |= COMMAND_FLAG_OPENED;
         return false;
     }
-    // FAKE: serial read first, the lookup below on a handle built from it (docs/FAKES.md): main
-    // loads the handle's serial once, before the inlined IsRunningEvent, and reuses it below.
+    // FAKE: serial read first, the lookup below on a handle built from it: main loads the handle's
+    // serial once, before the inlined IsRunningEvent, and reuses it below.
     u64 serial = m_Event.m_Serial;
     if (unit::IsRunningEvent(m_Event)) {
         return false;
@@ -995,8 +998,8 @@ bool CommandWork::waitCommandEvent() {
         m_EventEnded = true;
         m_State = 0x24;
     }
-    // FAKE: the state tested for the result (always true; docs/FAKES.md): main keeps each
-    // path's state store and `true` apart instead of one shared store.
+    // FAKE: the state tested for the result (always true): main keeps each path's state store and
+    // `true` apart instead of one shared store.
     return m_State != 0;
 }
 
@@ -1148,6 +1151,7 @@ void DisableEnemyUnitDisp() {
     }
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline unit::UNITPARTS* FindBodyPartsForUnit(u64 i, unit::BTLUNIT* unit) {
     s32 body = -1;
     for (unit::UNITPARTS* parts = unit->m_Parts; parts != nullptr; parts = parts->m_Next) {
@@ -1160,6 +1164,7 @@ __attribute__((always_inline)) static inline unit::UNITPARTS* FindBodyPartsForUn
     return owner != nullptr ? owner->getParts(body) : nullptr;
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline bool IsSelectablePlayer(u64 i, unit::BTLUNIT* unit) {
     if (unit == nullptr) {
         return false;
@@ -1171,16 +1176,15 @@ __attribute__((always_inline)) static inline bool IsSelectablePlayer(u64 i, unit
 
 // A player unit for a member to target: alive and selectable, and with `canAct` also neither
 // asleep, stunned, frozen nor down; null when there is none.
-// FAKE: always_inline (docs/FAKES.md): main inlines it into both findTargetPlayer and
-// findTargetPlayerEx.
+// FAKE: always_inline: main inlines it into both findTargetPlayer and findTargetPlayerEx.
 __attribute__((always_inline)) static inline unit::BTLUNIT* FindTargetPlayer(bool canAct) {
     s32 power;
     s32 ids[UNIT_MAX];
     u64 i = 0;
     s32 num = 0;
-    // FAKE: __builtin_expect_with_probability(canAct, 1, 0.55) (docs/FAKES.md):
-    // without a slight bias, Clang places the non-canAct loop first (`tbnz w1, #0`),
-    // whereas higher probabilities hoist `g_BattleWork` above the branch.
+    // FAKE: __builtin_expect_with_probability(canAct, 1, 0.55): without a slight bias, Clang places
+    // the non-canAct loop first (`tbnz w1, #0`), whereas higher probabilities hoist `g_BattleWork`
+    // above the branch.
     if (__builtin_expect_with_probability(canAct, 1, 0.55)) {
         for (; i < UNIT_MAX; i++) {
             unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
@@ -1233,8 +1237,7 @@ __attribute__((always_inline)) static inline unit::BTLUNIT* FindTargetPlayer(boo
 }
 
 // 0x71006ce880
-// FAKE: inline noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape), and mainMember
+// FAKE: inline noinline: main calls it out of line, and clang would inline it, and mainMember
 // passes `this`, which a strong definition loses to dead argument elimination.
 inline __attribute__((noinline)) unit::BTLUNIT* AudienceWork::findTargetPlayer(s32 kind) {
     return FindTargetPlayer(kind & 1);
@@ -1350,9 +1353,9 @@ void AudienceWork::main() {
             g_BattleWork->m_UIManager->getUI<ui::UIAudience>()->m_WindowVisible = true;
         }
         if (g_BattleWork->m_FieldBattleInfo->m_ArenaMatch != 0) {
-            // FAKE: empty asm barrier (docs/FAKES.md): main tests the arena flag twice, reloading it.
+            // FAKE: empty asm barrier: main tests the arena flag twice, reloading it.
             BattleWork* work = g_BattleWork;
-            asm("" : "+r"(work));
+            FAKE_VALUE(work);
             if (work->m_FieldBattleInfo->m_ArenaMatch != 0) {
                 work->m_UIManager->getUI<ui::UIArena>()->m_Visible = true;
             }
@@ -1545,6 +1548,7 @@ const s32 PHASE_EVENT_GUEST_ENEMY = 15;
 const s32 PHASE_EVENT_GUEST_ALL = 16;
 
 // Whether the member is in a status an event can interrupt and may throw items.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) bool IsReactiveMember(const AudienceMember& member) {
     return !(member.m_Status >= AUDIENCE_STATUS_ENTER && member.m_Status <= AUDIENCE_STATUS_SLEEP) &&
            member.m_Status != AUDIENCE_STATUS_NO_GRAVITY && member.m_Status != AUDIENCE_STATUS_AUDBALL &&
@@ -1552,6 +1556,7 @@ static inline __attribute__((always_inline)) bool IsReactiveMember(const Audienc
 }
 
 // Lists the seats of the reactive free members of kind `kind` and returns how many.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) s32 CollectReactiveMembers(const AudienceMember* members, s32 kind, s32* seats) {
     s32 num = 0;
     for (s32 m = 0; m < PHASE_EVENT_SEATS; m++) {
@@ -1563,6 +1568,7 @@ static inline __attribute__((always_inline)) s32 CollectReactiveMembers(const Au
 }
 
 // Whether a guest's seat holds a reactive free member of kind `kind`.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) bool IsGuestReady(const AudienceMember& member, s32 kind) {
     return (member.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && member.m_Kind == kind && IsReactiveMember(member);
 }
@@ -1570,10 +1576,10 @@ static inline __attribute__((always_inline)) bool IsGuestReady(const AudienceMem
 // detectPakkunEatTarget's code for PHASE_REACTION_PICK (audience_status.cpp; inlined at link time).
 s32 DetectPakkunEatTargetInline(AudienceWork* self, s32 no);
 
-// FAKE: always_inline (docs/FAKES.md): passing a default-constructed ContextHandle
-// by value gives each call site a separate stack slot with no lifetime markers
-// (clang 13 quirk, see include/as/manager.h:192), while `ev = src;` immediately
-// overwrites it so DSE removes the default-ctor stores from the prologue.
+// FAKE: always_inline: passing a default-constructed ContextHandle by value gives each call site a
+// separate stack slot with no lifetime markers (clang 13 quirk, see include/as/manager.h:192),
+// while `ev = src;` immediately overwrites it so DSE removes the default-ctor stores from the
+// prologue.
 static inline __attribute__((always_inline)) bool IsRunningEventCopy(as::ContextHandle ev, const as::ContextHandle& src) {
     ev = src;
     return unit::IsRunningEvent(ev);
@@ -1705,7 +1711,7 @@ bool AudienceWork::checkReactionPerPhase() {
                     const AudienceMember& mem = *getMember(m);
                     if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
                         mem.m_Kind == AUDIENCE_KIND_NOKONOKO && IsReactiveMember(mem)) {
-                        // FAKE: FAKE_CLOBBER (docs/FAKES.md): reload m_Status after IsReactiveMember as in main.
+                        // FAKE: FAKE_CLOBBER: reload m_Status after IsReactiveMember as in main.
                         FAKE_CLOBBER();
                         if (mem.m_Status != AUDIENCE_STATUS_SHELL) {
                             break;
@@ -1867,7 +1873,7 @@ bool AudienceWork::checkReactionPerPhase() {
                     const AudienceMember& mem = *getMember(m);
                     if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
                         mem.m_Kind == AUDIENCE_KIND_HEAVY_BOMB && IsReactiveMember(mem)) {
-                        // FAKE: FAKE_CLOBBER (docs/FAKES.md): reload m_Status after IsReactiveMember as in main.
+                        // FAKE: FAKE_CLOBBER: reload m_Status after IsReactiveMember as in main.
                         FAKE_CLOBBER();
                         if (mem.m_Status != AUDIENCE_STATUS_IGNITE) {
                             break;
@@ -2012,8 +2018,8 @@ bool AudienceWork::checkReactionPerPhase() {
         }
         goto no_picked;
     check_picked:
-        // FAKE: FAKE_VALUE (docs/FAKES.md): keep the picked >= 0 sign-bit check
-        // (tbnz w21, #0x1f) and uxtw indexing after the pick loops as in main.
+        // FAKE: FAKE_VALUE: keep the picked >= 0 sign-bit check (tbnz w21, #0x1f) and uxtw indexing
+        // after the pick loops as in main.
         FAKE_VALUE(picked);
         if (picked >= 0) {
             m_EventKinds[0] = m_EventKinds[picked];
@@ -2061,7 +2067,7 @@ bool AudienceWork::checkReactionPerPhase() {
                 for (s32 m = 0; m < AUDIENCE_MAX; m++) {
                     AudienceMember& mem = m_Members[m];
                     if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == AUDIENCE_KIND_NOKONOKO && IsReactiveMember(mem)) {
-                        // FAKE: FAKE_CLOBBER (docs/FAKES.md): reload m_Status after IsReactiveMember as in main.
+                        // FAKE: FAKE_CLOBBER: reload m_Status after IsReactiveMember as in main.
                         FAKE_CLOBBER();
                         if (mem.m_Status != AUDIENCE_STATUS_SHELL) {
                             changeStatus(m, AUDIENCE_STATUS_SHELL);
@@ -2216,7 +2222,7 @@ bool AudienceWork::checkReactionPerPhase() {
                 for (s32 m = 0; m < PHASE_EVENT_SEATS; m++) {
                     const AudienceMember& mem = m_Members[m];
                     if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == AUDIENCE_KIND_HEAVY_BOMB && IsReactiveMember(mem)) {
-                        // FAKE: FAKE_CLOBBER (docs/FAKES.md): reload m_Status after IsReactiveMember as in main.
+                        // FAKE: FAKE_CLOBBER: reload m_Status after IsReactiveMember as in main.
                         FAKE_CLOBBER();
                         if (mem.m_Status != AUDIENCE_STATUS_IGNITE) {
                             candidates[num++] = m;
@@ -2618,7 +2624,7 @@ s32 AudienceWork::addNum(s32 num) {
 }
 
 // 0x71006d3288
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from settingAudience.
+// FAKE: noinline: main calls it out of line from settingAudience.
 __attribute__((noinline)) s32 AudienceWork::pickEmptyCenterSeat() {
     s32 seats[AUDIENCE_MAX];
     s32 num = 0;
@@ -2652,8 +2658,8 @@ __attribute__((noinline)) s32 AudienceWork::pickEmptyCenterSeat() {
         addRow(8);
         addRow(9);
     }
-    // FAKE: the single return sits before the pick (docs/FAKES.md): clang emits the return in the
-    // `done` block, so the -1 path is the next block after the test and the test stays `num > 0` as in main.
+    // FAKE: the single return sits before the pick: clang emits the return in the `done` block, so the -1
+    // path is the next block after the test and the test stays `num > 0` as in main.
     s32 result = -1;
     if (num > 0) {
         goto pick;
@@ -2765,7 +2771,7 @@ bool AudienceWork::itemOn(s32 no, const char* item, s32 max, bool force) {
 }
 
 // 0x71006d2e88
-// FAKE: noinline (docs/FAKES.md): itemOn calls it out of line.
+// FAKE: noinline: itemOn calls it out of line.
 __attribute__((noinline)) void AudienceItem::clear() {
     m_Flags = 0;
     m_Seq = 0;
@@ -2810,19 +2816,19 @@ void AudienceWork::declareACBad(data::WEAPON* weapon) {
     m_BaseFlags |= BATTLE_AUDIENCEBASE_FLAG_ATTACK_AC_BAD;
 }
 
-// FAKE: noinline (docs/FAKES.md): BattleDamageDirect calls it out of line.
+// FAKE: noinline: BattleDamageDirect calls it out of line.
 __attribute__((noinline)) void AudienceWork::leaveBooing() {
     addTargetNum(m_BaseNum * -0.25f, 0.0f);
     soundBooing();
 }
 
-// FAKE: noinline (docs/FAKES.md): BattleCheckDamage calls it out of line.
+// FAKE: noinline: BattleCheckDamage calls it out of line.
 __attribute__((noinline)) void AudienceWork::leaveWithEvent() {
     addTargetNum(m_BaseNum * -0.099999994f, 0.0f);
     requestEvent(AUDIENCE_EVENT_LEAVE, -1);
 }
 
-// FAKE: noinline (docs/FAKES.md): CommandWork::seqFirstAct calls it out of line.
+// FAKE: noinline: CommandWork::seqFirstAct calls it out of line.
 __attribute__((noinline)) void AudienceWork::enterFew() {
     addTargetNum(m_BaseNum * 0.02f, 0.0f);
 }
@@ -2922,7 +2928,7 @@ void AudienceWork::joy(s32 raiseRate, s32 jumpRate, s32 jump2Rate, s32 kind) {
 }
 
 // The suffix of the audience's voices for each stage set (PouchData::batStageSet).
-// FAKE: `used` keeps the table one of pointers (docs/FAKES.md).
+// FAKE: `used` keeps the table one of pointers.
 __attribute__((used)) static const char* const s_StageVoiceSuffix[] = {
     "_Gymnasium",
     "_SmallTheater",
@@ -3325,9 +3331,9 @@ s32 AudienceWork::countStatus(s32 low, s32 high) {
 }
 
 // `voice` with the suffix of the stage set.
-// FAKE: not a function of main (no symbol in either; always inlined into PlayMemberVoice). Built
-// in a helper that returns the string so that no lifetime.start of the name lies between the
-// stage-set load and strlen (soundNoize's rotated loop folds its two loads). docs/FAKES.md.
+// FAKE: not a function of main (no symbol in either; always inlined into PlayMemberVoice). Built in
+// a helper that returns the string so that no lifetime.start of the name lies between the stage-set
+// load and strlen (soundNoize's rotated loop folds its two loads).
 static inline std::string StageVoice(const char* voice) {
     s64 stageSet = pouch::g_PouchData->batStageSet;
     std::string name(voice);
@@ -4125,7 +4131,7 @@ members:
 void AudienceWork::soundFeverStop() {
     AudienceSound* sound = g_BattleWork->m_Audience->m_Sound;
     snd::se::Stop(sound->m_FeverVoice, snd::Fade(500.0f));
-    // FAKE: Invalidate stores the index before the serial (docs/FAKES.md).
+    // FAKE: Invalidate stores the index before the serial.
     sound->m_FeverVoice.Invalidate();
     snd::slot::SetVolume("SE_Voice_Audience_Fever", 1.0f, 500.0f);
 }
@@ -4310,7 +4316,7 @@ void AudienceWork::refreshVoiceLoops() {
     }
 }
 
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from stage script and AddAudienceForEnemyLevels.
+// FAKE: noinline: main calls it out of line from stage script and AddAudienceForEnemyLevels.
 __attribute__((noinline)) void AudienceWork::stepTargetNum(f32 num) {
     if (num == 0.0f) {
         return;
@@ -4364,7 +4370,7 @@ void AudienceWork::inviteApInfoReport(AudienceApInfoReport* report) {
     for (s32 kind = 0; kind < AUDIENCE_KIND_NUM; kind++) {
         s32 num = 0;
         const AudienceMember* member = m_Members;
-        // FAKE: unroll(disable) (docs/FAKES.md): main keeps the member count a loop; clang unrolls it twice.
+        // Kept (possibly original): unroll(disable): main keeps the member count a loop; clang unrolls it twice.
 #pragma clang loop unroll(disable)
         for (s64 no = 0; no < AUDIENCE_MAX; no++, member++) {
             if (IsPPMember(member) && member->m_Kind == kind) {
@@ -4704,9 +4710,9 @@ void AudienceWork::initSound() {
     sound->m_Work[4] = 0;
     sound->m_CrisisGroups[7].clear();
     sound->m_CrisisGroups[8].clear();
-    // FAKE: three FAKE_VALUE(sound) (docs/FAKES.md): keeps m_Work[1..2] from coalescing with
-    // m_Work[3..4] and fills the A57 cycle before m_CrisisGroups[9].clear() so stp [x19, #8]
-    // schedules before str [x19, #0x170].
+    // FAKE: three FAKE_VALUE(sound): keeps m_Work[1..2] from coalescing with m_Work[3..4] and fills
+    // the A57 cycle before m_CrisisGroups[9].clear() so stp [x19, #8] schedules before str [x19,
+    // #0x170].
     FAKE_VALUE(sound);
     FAKE_VALUE(sound);
     FAKE_VALUE(sound);
@@ -5372,6 +5378,7 @@ void AudienceWork::settingAudience() {
             }
 
             s32 selected = 0;
+            // Kept (possibly original): the loop stays rolled, as in main.
             #pragma clang loop unroll(disable)
             for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
                 s32 k = order[i];
@@ -5395,7 +5402,7 @@ void AudienceWork::settingAudience() {
     bool canGuest = !(set->m_Flags & 0x1000);
     bool canLuigi = allowLuigi && canGuest;
     std::memset(kindCounts, 0, sizeof(kindCounts));
-    // FAKE: the total below is summed over a copy taken here (docs/FAKES.md): main reads the kind rates before the
+    // FAKE: the total below is summed over a copy taken here: main reads the kind rates before the
     // target count is converted, which decides the registers of the merged rates.
     s32 rates[AUDIENCE_ENTRY_KIND_NUM];
     std::memcpy(rates, kindRates, sizeof(rates));
@@ -5422,6 +5429,7 @@ void AudienceWork::settingAudience() {
 
     s32 currentTotal = 0;
     const AudienceKindParam* param = g_AudienceKindParams;
+    // Kept (possibly original): the loop stays rolled, as in main.
     #pragma clang loop unroll(disable)
     for (s32 k = 0; k < AUDIENCE_ENTRY_KIND_NUM; param++, k++) {
         s32 cnt = (kindRates[k] * targetCount) / totalRate;
@@ -5437,6 +5445,7 @@ void AudienceWork::settingAudience() {
     for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
         order[i] = i;
     }
+    // Kept (possibly original): the loop stays rolled, as in main.
     #pragma clang loop unroll(disable)
     for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM - 1; i++) {
         #pragma clang loop unroll(disable)
@@ -5482,6 +5491,7 @@ void AudienceWork::settingAudience() {
         for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
             order[i] = i;
         }
+        // Kept (possibly original): the loop is unrolled as in main.
         #pragma clang loop unroll(full)
         for (s32 i = 0; i < 24; i++) {
             s32 a = Irand(AUDIENCE_ENTRY_KIND_NUM);
@@ -5543,6 +5553,7 @@ void AudienceWork::settingAudience() {
         while (std::strcmp(setup->name, "BTLNO_JON_100_KOBURON_ADD") != 0) {
             setup++;
         }
+        // Kept (possibly original): the loop is unrolled as in main.
         #pragma clang loop unroll(full)
         for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
             s32 minVal = setup->ranges[i][0];
@@ -5561,7 +5572,7 @@ void AudienceWork::settingAudience() {
 }
 
 // FAKE: gfx::Handle::operator-> with the first animation's name read between the slot's loads and the
-// serial test, where main reads it (as bakugame.cpp's HeihoWithAnime; docs/FAKES.md).
+// serial test, where main reads it (as bakugame.cpp's HeihoWithAnime).
 inline base::Model* ModelWithAnime(const AudienceMember* member, const char*& anime) {
     u32 slotIndex = member->m_Model.m_Index;
     ::util::HandleSlot* slots = ::util::g_HandleSlots[member->m_Model.m_Type];
@@ -5653,7 +5664,7 @@ void AudienceWork::mainEvent() {
             scene->addUpdateObj(newModel);
             {
                 // FAKE: `m_Model = gfx::Handle<base::Model>(newModel)` with the serial, index and type
-                // copied as one 16-byte block and the object after it (as UIModel's; docs/FAKES.md).
+                // copied as one 16-byte block and the object after it (as UIModel's).
                 gfx::Handle<base::Model> handle(newModel);
                 std::memcpy(&member->m_Model.m_Serial, &handle.m_Serial,
                             offsetof(util::HandleBase, m_Object) - offsetof(util::HandleBase, m_Serial));
@@ -5678,7 +5689,7 @@ void AudienceWork::mainEvent() {
                 shadow->m_CastShadow = false;
             }
             // FAKE: the target through the out-of-line copy of getCurrentObj, inlined at the link: it keeps
-            // main's test for the empty object list (docs/FAKES.md).
+            // main's test for the empty object list.
             member->m_Model->getCurrentObj()->addComponent<gfx::ModelFadeComponent>()->attach(
                 chr::ForEachModelGetObj(member->m_Model.operator->()));
             member->m_Model->m_Visible = false;
@@ -5860,7 +5871,7 @@ static inline snd::VoiceHandle PlayMemberSe(const char* name, snd::Handle& handl
 
 // BTLUNIT::isShadowGuard, written out for mainMember only.
 // FAKE: the odds of the name test (and of `transTurn <= 0` at the call): together they decide which of two
-// constants gets x21 and keep the block order (docs/FAKES.md).
+// constants gets x21 and keep the block order.
 static inline bool IsShadowGuardOdds(const unit::BTLUNIT* unit) {
     if (unit->m_Attribute & unit::UNITATTR_Hide) {
         return true;
@@ -6279,8 +6290,8 @@ void AudienceWork::mainMember() {
                     } else {
                         math::Vec3 pos = item->m_Position;
                         f32 s = ui::g_DispScale;
-                        // FAKE: the unused `voice` (docs/FAKES.md): main loads the position as one vector for both
-                        // arms; without the local the two arms' lane reads merge too and it is loaded as scalars.
+                        // FAKE: the unused `voice`: main loads the position as one vector for both arms; without
+                        // the local the two arms' lane reads merge too and it is loaded as scalars.
                         snd::VoiceHandle voice = snd::se::PlayPos(
                             "itemOn", "SE_BTL_CMN_Audience_Throw_Item_Landing_Miss", pos.get_x() * s,
                             pos.get_y() * s, s * pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
@@ -6556,7 +6567,7 @@ void AudienceWork::dispAudience() {
         f32 sxcy = sx * cy;
         f32 sxsy = sx * sy;
         // The rotation, filled column by column (main computes the elements in this order).
-        // FAKE: zero that the optimiser does not see as a constant (docs/FAKES.md). The position vector below starts
+        // FAKE: zero that the optimiser does not see as a constant. The position vector below starts
         // from it, so instruction selection keeps its three lane writes where they are written.
         float32x4_t zero = vreinterpretq_f32_u32(vdupq_n_u32(__builtin_annotation(0u, "fake")));
         math::Vec3 rowX(vdupq_n_f32(0.0f));
@@ -6858,7 +6869,7 @@ namespace wld {
 namespace btl {
 
 // The battle map object called `name` that is live, or null.
-// FAKE: defined in handles.cpp, so that it is only inlined at the link (docs/FAKES.md).
+// FAKE: defined in handles.cpp, so that it is only inlined at the link.
 mobj::Mobj* FindStageMobj(const char* name);
 
 // The first of the `num` stage objects `objects` not in use (m_Id below 1), or null. The search
@@ -7634,7 +7645,7 @@ static inline void SetMaterialBakeFade(mobj::Mobj* mobj, const char* material, f
 
 // Fades the baked lighting of the materials of fade `index` of the object's fixed data with the
 // animation of its map object `mobj`, while the animation the fade names plays.
-// FAKE: always_inline (docs/FAKES.md): main has the seven copies in StageWork::main.
+// FAKE: always_inline: main has the seven copies in StageWork::main.
 __attribute__((always_inline)) static inline void FadeBakedLighting(const StageObject* object, mobj::Mobj* mobj,
                                                                     const StageObjectFixData* fix, s32 index) {
     const StageObjectBakeFade& fade = fix->m_BakeFades[index];
@@ -7652,8 +7663,8 @@ __attribute__((always_inline)) static inline void FadeBakedLighting(const StageO
             return;
         }
     }
-    // FAKE (docs/FAKES.md): main compares the first fade's name through the pointer read above and
-    // reads the others' again from the object; the two are the same.
+    // FAKE: main compares the first fade's name through the pointer read above and reads the
+    // others' again from the object; the two are the same.
     if (std::strcmp(playing, index == 0 ? fadeAnime : object->m_FixData->m_BakeFades[index].m_Anime) != 0) {
         return;
     }
@@ -7864,8 +7875,8 @@ static inline bool IsBusy(const as::ContextHandle& handle) {
 }
 
 // unit::IsRunningEvent(handle), with the handle's serial read before the table's.
-// FAKE: the serial read into a local first (docs/FAKES.md); the copies in main's StageNozzleTurn load
-// it before the table's.
+// FAKE: the serial read into a local first; the copies in main's StageNozzleTurn load it before the
+// table's.
 __attribute__((always_inline)) static inline bool IsRunningSerialFirst(const as::ContextHandle& handle) {
     as::Context* context = nullptr;
     if (handle.m_Index != as::HandlePtr::INVALID_INDEX) {
@@ -7883,6 +7894,7 @@ __attribute__((always_inline)) static inline bool IsRunningSerialFirst(const as:
 // Runs the function `func` of the stage's script as the event of nozzle `nozzle` and sets the
 // nozzle's turn state to `turn`, unless the nozzle's event still runs (`busy`: what IsBusy
 // said of it).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void RunNozzleEvent(StageWork* stage, u32 nozzle, bool busy,
                                                                  s32 turn, const char* func) {
     as::ContextHandle& event = stage->m_NozzleTurnEvent[nozzle];
@@ -8030,7 +8042,7 @@ bool StageWork::nozzleWorkCheck(bool aftereffect, u32 kind) {
 // 0x71006f0f74
 // TODO: one line off: main ORs P | E, ours E | P (Reassociate ranks E - 1 above P - 1, because E is
 // loaded after P's check). The gotos give main's layout: one call per script, result kept in w19.
-// FAKE: noinline (docs/FAKES.md): CommandWork::startTurn calls it out of line.
+// FAKE: noinline: CommandWork::startTurn calls it out of line.
 __attribute__((noinline)) bool StageWork::turnFog() {
     // Runs the end script of whichever fogs ran out this turn: fog_pe_end for both, fog_p_end for
     // the player's side, fog_e_end for the enemies'. Returns whether any fog is still up.
@@ -8051,7 +8063,7 @@ __attribute__((noinline)) bool StageWork::turnFog() {
         m_FogTurnCountE--;
         // FAKE: both counts read into locals and tested with a logical or. A bitwise or (or the same test on
         // the fields) has its operands put in value-rank order, enemy count first; main ors the player's
-        // count first (see docs/FAKES.md).
+        // count first.
         int p = m_FogTurnCountP;
         int e = m_FogTurnCountE;
         result = p != 0 || e != 0;
@@ -8097,7 +8109,7 @@ s32 StageWork::endFog() {
 // FAKE: a helper so the copy is built in the return slot (NRVO; objectFallCheck's early returns
 // return temporaries), field by field with a fresh lookup: its stores' addresses are known before
 // the member's lookup, which keeps the merge block after that lookup small enough to be
-// jump-threaded, but only after GVN, as main is.
+// jump-threaded, but only after GVN, as in main.
 static inline as::ContextHandle RunObjectFall(as::ContextHandle& member) {
     as::ContextHandle event = unit::RunEvent(g_StageScript.getAs<res::ResScript>(), "_object_fall_event", 0,
                                              "_object_fall_event", 0);
@@ -8109,7 +8121,7 @@ static inline as::ContextHandle RunObjectFall(as::ContextHandle& member) {
     return result;
 }
 
-// FAKE: noinline (docs/FAKES.md): aftereffect calls it out of line.
+// FAKE: noinline: aftereffect calls it out of line.
 __attribute__((noinline)) as::ContextHandle StageWork::objectFallCheck() {
     if (g_BattleWork->m_BattleFlags & 0x400) {
         return as::ContextHandle();
@@ -8141,7 +8153,7 @@ static inline void StopEvent(const as::ContextHandle& handle) {
 // function `func` (the name itself without one), unless a fall runs already or the battle is on
 // the audience's area: the control event of its area stops and the fall becomes the stage's
 // current event (m_Events[0]).
-// FAKE: always_inline (docs/FAKES.md): main inlines all six calls into aftereffect.
+// FAKE: always_inline: main inlines all six calls into aftereffect.
 __attribute__((always_inline)) static inline void RunWallFallEvent(StageWork* stage, as::ContextHandle& ctrl, const char* func, const char* name) {
     if (IsEventRunning(stage->m_Events[0]) || (g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA)) {
         return;
@@ -8186,15 +8198,15 @@ static inline s32 PickRate(const s32* rates, s32 num, u32 roll) {
 }
 
 // unit::IsRunningEvent on a copy of `src`.
-// FAKE: always_inline (docs/FAKES.md): out of line at first, the copy is dropped as read-only.
+// FAKE: always_inline: out of line at first, the copy is dropped as read-only.
 __attribute__((always_inline)) static inline bool IsRunningCopy(const as::ContextHandle& src) {
     as::ContextHandle event;
     event = src;
     return unit::IsRunningEvent(event);
 }
 
-// FAKE: `src` by value (docs/FAKES.md): an argument passed by value has no lifetime markers, so
-// aftereffect's fog event keeps a stack slot of its own, as in main.
+// FAKE: `src` by value: an argument passed by value has no lifetime markers, so aftereffect's fog
+// event keeps a stack slot of its own, as in main.
 __attribute__((always_inline)) static inline void SetEvent(as::ContextHandle& dst, as::ContextHandle src) {
     dst = src;
 }
@@ -8607,12 +8619,12 @@ void BattleSetSeq(BattleWork* work, s32 type, s32 seq) {
     }
 }
 
-// FAKE: here and not in its callers' unit (docs/FAKES.md), so that CommandWork::seqAct inlines it only at the
-// link (seqMove calls it too, but matches without this): main drops the null path of the lookup's loop there.
+// FAKE: here and not in its callers' unit, so that CommandWork::seqAct inlines it only at the link (seqMove
+// calls it too, but matches without this): main drops the null path of the lookup's loop there.
 unit::BTLUNIT* BattleGetMarioPtr(BattleWork* work) { return work->getMario(); }
 
-// FAKE: the two helpers below are here (docs/FAKES.md) so that CommandWork::seqMove inlines them only at the link:
-// its stack slots (the event's handle above the badge lookup's hash) and the null UIElementAP it does not test show it.
+// FAKE: the two helpers below are here so that CommandWork::seqMove inlines them only at the link: its stack slots (the
+// event's handle above the badge lookup's hash) and the null UIElementAP it does not test show it.
 void RunPuniEscapeEvent(AudienceWork* audience) {
     if (audience->m_BaseFlags & AUDIENCE_BASE_FLAG_PUNI_ALL_ESCAPE) {
         audience->m_Event = unit::RunEvent("msg_puni_all_escape", "btlaud_msg_puni_all_escape_with_camera", 0);
@@ -8638,8 +8650,8 @@ bool IsUnitDead(unit::BTLUNIT* unit) {
     return turn != 0;
 }
 
-// FAKE (docs/FAKES.md): CommandWork::makeACMasterActClassTable's tests of the jump and the partner's
-// moves, here so that they are inlined only after the link (see the declaration in seq_command.h).
+// FAKE: CommandWork::makeACMasterActClassTable's tests of the jump and the partner's moves, here so
+// that they are inlined only after the link (see the declaration in seq_command.h).
 bool IsACMasterSelectAction(BattleWork* wp, u32 mask) { return (wp->m_ACMasterSelectAction & mask) != 0; }
 
 }  // namespace btl

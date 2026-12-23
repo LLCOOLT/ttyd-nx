@@ -118,6 +118,7 @@ __attribute__((always_inline)) inline void RunRecoveryEvent(BTLUNIT* unit, const
 }
 
 // As RunRecoveryEvent, the local word set through its integer reference (the command recoveries).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void RunRecoveryEventInt(BTLUNIT* unit, const char* event, const char* func,
                                                                s32 value) {
     as::ContextHandle handle = unit::RunUnitEvent(unit->m_UnitData->m_ScriptName, unit->m_Id, event, func, 0);
@@ -129,6 +130,7 @@ __attribute__((always_inline)) inline void RunRecoveryEventInt(BTLUNIT* unit, co
 }
 
 // The sound and, for Mario and the partner, the vibration of a recovery.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void PlayRecoverySe(BTLUNIT* unit) {
     unit->playSePos("SE_EFF_Condition_Recovery", 0.0f, 1.0f, 0.0f);
     if (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) {
@@ -137,6 +139,7 @@ __attribute__((always_inline)) inline void PlayRecoverySe(BTLUNIT* unit) {
 }
 
 // Whether the unit can be counted down: alive and with HP left.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline bool IsAlive(BTLUNIT* unit) {
     return unit->m_Status.m_KoTurn == 0 && unit->m_Hp >= 1;
 }
@@ -148,6 +151,7 @@ __attribute__((always_inline)) inline bool IsLiving(BTLUNIT* unit) {
 }
 
 // Counts the sleep down by a turn; true when it ended.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline bool CountDownSleep(BTLUNIT* unit) {
     s32 turn;
     s32 power;
@@ -165,6 +169,7 @@ __attribute__((always_inline)) inline bool CountDownSleep(BTLUNIT* unit) {
 }
 
 // Counts a status kept in a turn and power pair down by a turn; true when it ended.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline bool CountDownStatusDirect(BTLUNIT* unit, s32 type,
                                                                  s32 unit::UnitStatus::*turnField,
                                                                  s32 unit::UnitStatus::*powerField) {
@@ -181,6 +186,7 @@ __attribute__((always_inline)) inline bool CountDownStatusDirect(BTLUNIT* unit, 
 }
 
 // Counts status `type` of `unit` down by a turn, its power toward 0 as well; true when it ended.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline bool CountDownStatus(BTLUNIT* unit, s32 type, bool& counted) {
     s32 turn;
     s32 power;
@@ -199,6 +205,7 @@ __attribute__((always_inline)) inline bool CountDownStatus(BTLUNIT* unit, s32 ty
 }
 
 // Counts status `type` of `unit` down by a turn, its power kept until the end; true when it ended.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline bool CountDownStatusTurn(BTLUNIT* unit, s32 type, bool& counted) {
     s32 turn;
     s32 power;
@@ -262,6 +269,7 @@ __attribute__((always_inline)) inline void RunMarioCommandRecovery() {
 }
 
 // The partner's recovery of its disabled commands.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void RunPartyCommandRecovery() {
     RunRecoveryEventInt(g_BattleWork->getParty(), "status_recovery", "subsetevt_status_recovery", -1);
     g_BattleWork->getParty()->getBodyParts()->playSe("SE_EFF_Condition_Recovery", 0.0f, 1.0f, 0.0f);
@@ -938,7 +946,7 @@ void CommandWork::seqTurn() {
                 } else {
                     // FAKE: keeps the false paths merged before `if (recovered)` so SimplifyCFG does not duplicate
                     // the check onto KoTurn != 0 and turn == 0, shrinking `any`'s LiveInterval below the hoisted -1
-                    // so greedy allocates -1 to w27 and `any` to w28 as in main (docs/FAKES.md).
+                    // so greedy allocates -1 to w27 and `any` to w28 as in main.
                     FAKE_BARRIER();
                 }
                 if (recovered) {
@@ -1124,7 +1132,7 @@ void CommandWork::seqTurn() {
 }
 
 // Makes `context` the attack event of `unit`, when it could be started.
-// FAKE: always_inline (docs/FAKES.md): the calls in CommandWork::seqAct are all inlined in main.
+// FAKE: always_inline: the calls in CommandWork::seqAct are all inlined in main.
 static inline __attribute__((always_inline)) bool KeepAttackEvent(BTLUNIT* unit, const as::ContextHandle& context) {
     if (context.get() == nullptr) {
         return false;
@@ -1135,7 +1143,7 @@ static inline __attribute__((always_inline)) bool KeepAttackEvent(BTLUNIT* unit,
 }
 
 // Stops the event of `handle`, passed on as a copy.
-// FAKE (docs/FAKES.md): the handle passed by value gets a stack slot of its own at each call, and the assignment
+// FAKE: the handle passed by value gets a stack slot of its own at each call, and the assignment
 // builds the copy from the live context, as main's copy does.
 static inline void KillEventCopy(as::ContextHandle event, const as::ContextHandle& handle) {
     event = handle;
@@ -1176,7 +1184,7 @@ static inline s32 CountLiveMonsters() {
 }
 
 // Whether a status keeps the unit from taking commands: asleep, stunned, frozen or down.
-// FAKE: always_inline (docs/FAKES.md): both calls in CommandWork::seqAct are inlined in main.
+// FAKE: always_inline: both calls in CommandWork::seqAct are inlined in main.
 static inline __attribute__((always_inline)) bool IsStatusStopped(BTLUNIT* unit) {
     s32 turn, power;
     unit->getStatus(STATUS_SLEEP, &turn, &power);
@@ -1195,13 +1203,13 @@ static inline __attribute__((always_inline)) bool IsStatusStopped(BTLUNIT* unit)
     return turn != 0;
 }
 
-// FAKE: noinline (docs/FAKES.md): main keeps the comparison out of line.
+// FAKE: noinline: main keeps the comparison out of line.
 // 0x71006c59c0
 __attribute__((noinline)) static bool IsVivian(const std::string& kind) {
     return kind == "UNITKIND_PARTY_VIVIAN";
 }
 
-// FAKE: inline (docs/FAKES.md), though main has it out of line: seqAct sets x0, which it does not read, and a plain
+// FAKE: inline, though main has it out of line: seqAct sets x0, which it does not read, and a plain
 // definition loses that argument before the link.
 // 0x71006c3f5c
 inline bool CommandWork::isPhaseEnd(bool kindOneOnly) {
@@ -1331,7 +1339,7 @@ void CommandWork::seqMove() {
             }
             BattleSetSeq(g_BattleWork, SEQ_MOVE, BattleGetSeq(g_BattleWork, SEQ_MOVE) + 1);
             continue;
-        // FAKE: the body of 0x5000003 written out again instead of a shared label (docs/FAKES.md).
+        // FAKE: the body of 0x5000003 written out again instead of a shared label.
         case 0x5000005:
             if (!waitAllActiveEvtEnd(false)) {
                 return;
@@ -1400,7 +1408,7 @@ void CommandWork::seqMove() {
                 if (id == -1) {
                     continue;
                 }
-                // FAKE: a direct use of the loop's `wp` (docs/FAKES.md).
+                // FAKE: a direct use of the loop's `wp`.
                 FAKE_USE_VOLATILE(wp);
                 BTLUNIT* unit = BattleGetUnitPtr(wp, id);
                 if (unit == nullptr || unit->m_MoveCount <= 0) {
@@ -1965,7 +1973,7 @@ void CommandWork::seqAct() {
     case 0x600000c:
         {
             BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
-            // FAKE: the same wait in both arms (docs/FAKES.md): main keeps the tests.
+            // FAKE: the same wait in both arms: main keeps the tests.
             if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_SAC_END) ||
                 (unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY))) {
                 if (!waitAllActiveEvtEnd(false)) {
@@ -2131,7 +2139,7 @@ void CommandWork::seqAct() {
     case 0x6000014: {
         s32 num = CountLiveMonsters();
         BTLUNIT* unit;
-        // FAKE: the same wait in both arms (docs/FAKES.md): main keeps the tests.
+        // FAKE: the same wait in both arms: main keeps the tests.
         if (num > 1 && ((unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId)),
                         ((g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_SAC_END) ||
                          (unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY))))) {

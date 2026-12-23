@@ -21,6 +21,7 @@
 #include "math/rounded_nonuniform_spline.h"
 #include "math/vector.h"
 #include "sys/system.h"
+#include "wld/chr/hit_part.h"
 #include "wld/fld/data.h"
 #include "wld/fld/gmap/gmap.h"
 #include "wld/fld/gmap/manager.h"
@@ -40,8 +41,6 @@ using wld::fld::npc::DisposNpc;
 using wld::fld::npc::EntryData;
 using wld::fld::npc::Npc;
 using wld::fld::npc::NpcHandle;
-
-#define HIDDEN __attribute__((visibility("hidden")))
 
 // Script constants (registered by address).
 static const s32 ACTION_TALK = 1;
@@ -396,7 +395,7 @@ static void SetHammerHitOffsetPos(NpcHandle handle, math::Vec3 v) {
 
 static void SetSwingHammerHit(NpcHandle handle, bool enable) {
     u32 reaction = static_cast<u32>(enable) - 1;
-    handle->m_HitShape->findPart("hammerhit")->reaction = reaction;
+    wld::chr::FindPart(handle->m_HitShape, "hammerhit")->reaction = reaction;
     as::Context::current()->done();
 }
 
@@ -856,7 +855,7 @@ static void setCheckMapLowerPosHigh(NpcHandle handle, bool enable) {
 }
 
 static void SetHitShapeNoPushForPlayer(NpcHandle handle) {
-    handle->m_HitShape->findPart(".")->reaction &= ~1u;
+    wld::chr::FindPart(handle->m_HitShape, ".")->reaction &= ~1u;
     as::Context::current()->done();
 }
 
@@ -899,9 +898,9 @@ static f32 GetProwlInterval(NpcHandle handle) {
 // 0x7100629ff0
 static void SetProwlAreaPos(NpcHandle handle, math::Vec3 v) {
     // FAKE: the handle looked up by hand with the object as a u8*, so center.z is stored at one
-    // flat `npc + 0x235c` (main's `mov w9, #0x235c; add`). Through the struct path the z address
-    // is `(npc + 0x2354) + 8`, sharing the x/y store's add (a post-indexed `str d0, [x8], #8`), and
-    // instcombine turns a u8* offset from an Npc* back into the struct path (docs/FAKES.md).
+    // flat `npc + 0x235c` (main's `mov w9, #0x235c; add`). Through the struct path the z address is
+    // `(npc + 0x2354) + 8`, sharing the x/y store's add (a post-indexed `str d0, [x8], #8`), and
+    // instcombine turns a u8* offset from an Npc* back into the struct path.
     u32 index = handle.m_Index;
     util::HandleSlot* slots = util::g_HandleSlots[handle.m_Type];
     util::HandleSlot& slot = slots[index];
@@ -1295,7 +1294,7 @@ static inline const DisposNpc* FindDispos(const as::string& dispos_name) {
 }
 
 // Enters the NPC of the record `dispos_id`, at `pos` and turned to `dir` when they are forced.
-// FAKE: always_inline (docs/FAKES.md).
+// FAKE: always_inline: main has it inlined, and clang would keep a call.
 static inline __attribute__((always_inline)) NpcHandle EntryRecord(const as::string& dispos_id, bool force_invisible, bool force_pos,
                                     const math::Vec3& pos, bool force_dir, f32 dir) {
     const DisposNpc* record = FindDispos(dispos_id);
@@ -1324,6 +1323,7 @@ static inline __attribute__((always_inline)) NpcHandle EntryRecord(const as::str
     return wld::fld::g_Manager->m_NpcManager->entry(&data);
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) NpcHandle EntryDispos(const DisposNpc* record, bool force_invisible,
                                                                  bool force_pos, const math::Vec3& pos, bool force_dir,
                                                                  f32 dir) {
@@ -1669,8 +1669,9 @@ static std::list<Npc*> CollectNpcs() {
     return npcs;
 }
 
-// Whether `npc` is gone or not set up. FAKE (docs/FAKES.md): taken by reference, so SimplifyCFG
-// may read both fields before the test and fold the two branches into one (main's `ccmp`).
+// Whether `npc` is gone or not set up.
+// FAKE: taken by reference, so SimplifyCFG may read both fields before the test and fold the two
+// branches into one (main's `ccmp`).
 static inline bool IsGoneOrUnready(const Npc& npc) {
     return npc.m_ExistState == wld::chr::EXIST_STATE_REMOVED || !npc.m_StateReady;
 }
@@ -1752,6 +1753,7 @@ static void EntryDefeatedEffect(NpcHandle handle) {
         u64 slotSerial = slot.serial;
         u64 serial = handle.m_Serial;
         Npc* npc1 = slotSerial == serial ? static_cast<Npc*>(obj) : nullptr;
+        // FAKE: an empty asm hides `npc1` from the optimiser.
         FAKE_VALUE(npc1);
         effect = npc1->m_Data->defeatedEffect;
         if (effect != nullptr) {
@@ -1804,11 +1806,10 @@ static f32 GetProwlIntervalWithRandom(NpcHandle handle) {
 void WalkMain(wld::chr::ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSpline* rnsPos,
               math::Vec3 dir, bool height, f32 msec, f32 dist, bool alwaysWalk, const char* walkAnime,
               const char* runAnime);
-// FAKE: WalkMain as AutoProwl calls it, with the by-value handle and vectors written as the
-// pointers they are passed as, the handle marked noescape. In main WalkMain's pre-link body was
-// small enough for ThinLTO to import into this unit, so the link inferred that it does not capture
-// the handle: the handle temporary's base vtable store is dead and its type is not reloaded (see
-// docs/FAKES.md). Ours is far over the import limit.
+// FAKE: WalkMain as AutoProwl calls it, with the by-value handle and vectors written as the pointers they are passed
+// as, the handle marked noescape. In main WalkMain's pre-link body was small enough for ThinLTO to import into this
+// unit, so the link inferred that it does not capture the handle: the handle temporary's base vtable store is dead and
+// its type is not reloaded. Ours is far over the import limit.
 using WalkMainNoEscape = void (*)(__attribute__((noescape)) wld::chr::ChrHandle* handle,
                                   math::Vec3* pos,
                                   math::RoundedNonuniformSpline* rnsPos,
@@ -1823,7 +1824,7 @@ static inline f32 NormalizeDegree(f32 degree) {
 // Turns the NPC to face along `vec` (on the xz plane); the model follows unless it turns its own
 // way, a 3D one facing the other side.
 // 0x710062d3a0
-// FAKE: noinline (docs/FAKES.md).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void SetDirToVec(Npc* npc, math::Vec3 vec) {
     f32 x = vec.get_x();
     f32 z = vec.get_z();
@@ -1858,6 +1859,7 @@ static math::Vec3 GetProwlPoint(NpcHandle handle, s32 idx) {
 // Where the NPC prowls to next: the next point of a line, or a random place of the area (turned
 // by its rot). `dir` is the way to it, and the NPC is turned to it; returns how far it is (0, with
 // nothing set, when it has no prowl).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline f32 NextProwlPos(NpcHandle& handle, Npc* npc,
                                                               const wld::fld::npc::NpcArea& area,
                                                               math::Vec3& pos, math::Vec3& dir) {
@@ -1907,7 +1909,7 @@ static void AutoProwl(NpcHandle handle) {
             if (as::Context::running()->isFirstCall()) {
                 dist = NextProwlPos(handle, npc, area, pos, dir);
                 // FAKE: keeps GVN from moving the handle lookup below into the no-prowl path (main
-                // looks it up once, after the switch; see docs/FAKES.md).
+                // looks it up once, after the switch).
                 FAKE_BARRIER();
                 handle.get()->m_UrouroMoving = true;
             }
@@ -1964,7 +1966,7 @@ static const u32 TRACE_WALK_HIT_GROUPS = 0x8002;
 // 0x710062b2e0
 static void ReturnTraceWalk(NpcHandle handle, bool in_prowl_end) {
     Npc* npc = handle.get();
-    // FAKE: empty asms on the looked-up objects (docs/FAKES.md, ReturnTraceWalk).
+    // FAKE: empty asms on the looked-up objects (ReturnTraceWalk).
     FAKE_VALUE(npc);
     if (npc->m_TracePoints.empty()) {
         if (npc->m_TraceHitOff) {
@@ -1987,6 +1989,7 @@ static void ReturnTraceWalk(NpcHandle handle, bool in_prowl_end) {
             }
         }
         Npc* hit = handle.get();
+        // FAKE: an empty asm hides `hit` from the optimiser.
         FAKE_VALUE(hit);
         if (hit->m_TraceHitOff) {
             wld::chr::HitShape* shape = hit->m_HitShape;
@@ -2007,8 +2010,8 @@ static void ReturnTraceWalk(NpcHandle handle, bool in_prowl_end) {
         npc->m_TracePoints.pop_back();
     }
     if (in_prowl_end) {
-        // FAKE: operator-> written out (docs/FAKES.md): main tests the continue flag through the
-        // serial-checked object and copies the area from the slot's object.
+        // FAKE: operator-> written out: main tests the continue flag through the serial-checked
+        // object and copies the area from the slot's object.
         util::HandleSlot& slot = util::g_HandleSlots[handle.m_Type][handle.m_Index];
         Npc* object = static_cast<Npc*>(slot.object);
         Npc* checked = slot.serial == handle.m_Serial ? object : nullptr;
@@ -2023,6 +2026,7 @@ static void ReturnTraceWalk(NpcHandle handle, bool in_prowl_end) {
     pos.set_y(walker->m_Position.get_y());
     walker->m_Position = pos;
     Npc* turner = handle.get();
+    // FAKE: an empty asm hides `turner` from the optimiser.
     FAKE_VALUE(turner);
     turner->m_Dir = math::CalcDir(dir.get_x(), dir.get_z());
     handle.get()->m_NoHitMapSide = true;
@@ -2077,7 +2081,7 @@ static as::ScriptHandle GetScript(NpcHandle handle) {
 static void LoadModel(const as::string& dispos_id) {
     const DisposNpc* record = FindDispos(dispos_id);
     if (record != nullptr) {
-        // FAKE: wld::fld::LoadNpcModel written out (docs/FAKES.md); main has its body inlined here.
+        // FAKE: wld::fld::LoadNpcModel written out; main has its body inlined here.
         const wld::fld::npc::NpcData* npc = wld::fld::data::FindNpcData(record->npcId);
         const wld::fld::data::ModelData* model = wld::fld::data::FindModelNpc(npc->model);
         if (model != nullptr) {

@@ -204,7 +204,7 @@ void ShapeObjManager::cleanup() {
 namespace object {
 
 // 0x710022767c
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from ShapeObjManager::cleanup.
+// FAKE: noinline: main calls it out of line from ShapeObjManager::cleanup.
 __attribute__((noinline)) ObjRoot::~ObjRoot() {}
 
 }  // namespace object

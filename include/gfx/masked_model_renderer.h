@@ -31,5 +31,8 @@ public:
     nn::gfx::DepthStencilState m_MaskTest;   // 0x5dc: draws where the stencil is 1
     nn::gfx::DepthStencilState m_MaskClear;  // 0x5f8: clears the stencil bit
 };
+static_assert(sizeof(MaskedModelRenderer) == 0x620, "MaskedModelRenderer layout");
+static_assert(offsetof(MaskedModelRenderer, m_Scene) == 0x5b0, "MaskedModelRenderer layout");
+static_assert(offsetof(MaskedModelRenderer, m_MaskClear) == 0x5f8, "MaskedModelRenderer layout");
 
 }  // namespace gfx

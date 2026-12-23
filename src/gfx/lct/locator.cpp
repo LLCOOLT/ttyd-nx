@@ -140,8 +140,8 @@ void Locator::updateFromBone() {
 }
 
 // 0x7100254c64
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from msg::Message::addText and
-// statePrint, which would inline this smaller draft otherwise.
+// FAKE: noinline: main calls it out of line from msg::Message::addText and statePrint, which clang
+// would inline it into.
 __attribute__((noinline)) void Locator::getShapeBounds(nn::util::Vector3fType* min,
                                                        nn::util::Vector3fType* max) const {
     if (!m_KeepsBounds) {
@@ -152,7 +152,7 @@ __attribute__((noinline)) void Locator::getShapeBounds(nn::util::Vector3fType* m
     }
 }
 
-// FAKE: getShapeBounds without the noinline (docs/FAKES.md): inlined into TextPane::draw at the link.
+// FAKE: getShapeBounds without the noinline: inlined into TextPane::draw at the link.
 void Locator::getShapeBoundsLate(nn::util::Vector3fType* min, nn::util::Vector3fType* max) const {
     if (!m_KeepsBounds) {
         CalcShapeBounds(G3dModelOf(m_Manager)->GetShape(m_ShapeIndex), min, max);
@@ -174,8 +174,7 @@ Locator* Manager::find(const char* name) {
 }
 
 // 0x7100254e40
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) s32 FindBoneIndex(const nn::g3d::SkeletonObj* skeleton, const char* name) {
     const nn::g3d::ResDic* dic = skeleton->GetResource()->GetBoneDic();
     if (dic == nullptr) {
@@ -185,7 +184,7 @@ __attribute__((noinline)) s32 FindBoneIndex(const nn::g3d::SkeletonObj* skeleton
 }
 
 // 0x7100254f40
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from FindLocator.
+// FAKE: noinline: main calls it out of line from FindLocator.
 __attribute__((noinline)) Locator* Manager::find(s32 boneIndex) {
     return add(boneIndex);
 }
@@ -251,7 +250,7 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
         m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    // FAKE: FAKE_VALUE_FP: rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
     float32x4_t r0 = m.val[0];
     FAKE_VALUE_FP(r0);
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);

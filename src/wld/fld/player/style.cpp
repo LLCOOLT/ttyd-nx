@@ -11,10 +11,10 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// FAKE: see player.h.
+// FAKE: false, but known only at the link (see player.h).
 bool SwitchOff() { return false; }
 
-// FAKE: see player.cpp (Player::updateVisibility).
+// FAKE: helpers of Player::updateVisibility (player.cpp), here so that they are inlined only at the link.
 void SetSlitDepth(s32 depth) { g_MoveWork.slitDepth = depth; }
 bool IsNot(bool value) { return !value; }
 
@@ -39,6 +39,7 @@ bool Player::isYoshiRideFall() const {
 }
 
 // In player_local.h, which is not included here (its helpers would be emitted in this unit as well).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) bool IsMapEki04();
 bool IsMapEki04() {
     return std::string_view(pouch::g_PouchData->mapName.c_str()) == "eki_04";

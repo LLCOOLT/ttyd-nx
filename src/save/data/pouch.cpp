@@ -26,7 +26,7 @@ using SwitchStdMap = std::unordered_map<detail::string, V, std::hash<detail::str
 
 }  // namespace pouch
 
-// FAKE: (docs/FAKES.md) instantiated in src/pouch/switch.cpp, where main places them.
+// Kept (possibly original): instantiated in src/pouch/switch.cpp, where main places them.
 extern template void pouch::SwitchStdMap<pouch::Switch::ST>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::ST>::__table::__next_pointer) _NOEXCEPT;
 extern template void pouch::SwitchStdMap<pouch::Switch::FT>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::FT>::__table::__next_pointer) _NOEXCEPT;
 extern template void pouch::SwitchStdMap<s32>::__table::__assign_multi<pouch::SwitchStdMap<s32>::__table::const_iterator>(pouch::SwitchStdMap<s32>::__table::const_iterator, pouch::SwitchStdMap<s32>::__table::const_iterator);
@@ -122,8 +122,8 @@ const char* Pouch::copy(s32 slot, s32 fromSlot) {
     s_ToPath = MakeFileName(g_Manager->m_Paths->m_BasePath, slot);
     Manager* manager = g_Manager;
     const char* from = s_FromPath.c_str();
-    // FAKE: (docs/FAKES.md) setCopyPath makes the same "" choice; doing it here first puts the choice before
-    // the copy path's address, as main computes them.
+    // FAKE: setCopyPath makes the same "" choice; doing it here first puts the choice before the
+    // copy path's address, as main computes them.
     manager->m_Paths->setCopyPath(from != nullptr ? from : "");
     const char* to = s_ToPath.c_str();
     g_Manager->m_Paths->setPath(to);
@@ -275,7 +275,7 @@ const char* Pouch::save(s32 slot, const char* path) {
     if (slot != SLOT_TEMP) {
         // The settings remember the furthest story progress and who has joined.
         pouch::PouchData::SaveConfig& config = pouch::g_PouchData->config;
-        // FAKE: CompareNo never reads its object and main passes none (docs/FAKES.md, as in src/ui/hud.cpp).
+        // FAKE: CompareNo never reads its object and main passes none (as in src/ui/hud.cpp).
         const pouch::GswEvent* gsw;
         bool changed = gsw->CompareNo(as::string(std::string(config.configGswEvent).c_str()).c_str()) == 1;
         if (changed) {
@@ -284,8 +284,8 @@ const char* Pouch::save(s32 slot, const char* path) {
         if (!config.configJoinChuchurina && pouch::g_PouchData->party[7].joined) {
             changed = true;
             config.configJoinChuchurina = true;
-            // FAKE: FAKE_BARRIER (docs/FAKES.md): main keeps this branch apart and reads the pouch
-            // pointer again after it.
+            // FAKE: FAKE_BARRIER: main keeps this branch apart and reads the pouch pointer again
+            // after it.
             FAKE_BARRIER();
         }
         if (!config.configJoinYoshi && pouch::g_PouchData->party[pouch::PARTY_YOSHI].joined) {
@@ -379,8 +379,7 @@ void Pouch::copyTask() {
 }
 
 // 0x71009fa4a4
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Pouch::revert() {
     if (m_IsMissing || !m_IsLoaded) {
         return;

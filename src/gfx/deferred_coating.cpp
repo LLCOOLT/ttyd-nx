@@ -84,6 +84,8 @@ void DeferredCoating::calc() {
     m_Constants.unmap();
 }
 
+// Draws the coatings after the deferred lighting: the rainbow coatings first, nearest first, then the coatings of
+// shader type 0x29, and the foremost coating last.
 // 0x71003abe20
 void DeferredCoating::draw(CommandBuffer& buffer) {
 
@@ -127,7 +129,7 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
         }
 
         EnvObj* env = m_Manager->m_Renderer->find<EnvObj>("Environment");
-        // FAKE: branch weight on the no-env test; main lays the no-env tail out before the env tail (see docs/FAKES.md)
+        // FAKE: branch weight on the no-env test; main lays the no-env tail out before the env tail
         if (__builtin_expect_with_probability(m_EnvTexture.empty() || env == nullptr, 1, 0.6)) {
             buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, m_RainbowLut, m_Sampler.m_Slot);
             m_Manager->m_Renderer->clearDrawCache();
@@ -192,6 +194,8 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
     foremostCoating(buffer);
 }
 
+// Draws the elements whose shape has special mask bit 0x2000 into the frame, nearest first, with a depth buffer of
+// their own. Guess: this keeps only the coating nearest to the camera.
 void DeferredCoating::foremostCoating(CommandBuffer& buffer) {
     s32 count = m_Scene->m_ElementManager->pickup(
         [](const element::Element* e) {
@@ -275,6 +279,7 @@ DeferredCoating::~DeferredCoating() {
     m_DepthLessEqual.Finalize(&manager->m_Device);
 }
 
+// Takes no events.
 // 0x71003aca0c
 bool DeferredCoating::onEvent(s32 event, const void* arg) {
     return false;

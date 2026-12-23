@@ -2,6 +2,8 @@
 
 // NintendoWare g3d's bounding volumes (statically linked into main).
 
+#include <stddef.h>
+
 #include "nn/util/util_Vector.h"
 
 namespace nn {
@@ -17,6 +19,8 @@ struct Sphere {
     nn::util::Vector3fType center;  // 0x00
     float radius;                   // 0x10
 };
+static_assert(sizeof(Sphere) == 0x20, "Sphere layout");
+static_assert(offsetof(Sphere, radius) == 0x10, "Sphere layout");
 
 // An axis-aligned bounding box (0x20 bytes).
 struct Aabb {
@@ -28,6 +32,8 @@ struct Aabb {
     nn::util::Vector3fType min;  // 0x00
     nn::util::Vector3fType max;  // 0x10
 };
+static_assert(sizeof(Aabb) == 0x20, "Aabb layout");
+static_assert(offsetof(Aabb, max) == 0x10, "Aabb layout");
 
 // A plane (0x20 bytes): the unit normal and the distance, so that normal . point + distance is
 // positive in front of it (provisional member names).

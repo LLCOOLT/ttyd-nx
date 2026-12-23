@@ -64,6 +64,7 @@ s32 TimingWideMain() {
             return 1;
         } else {
             // A confused unit presses at random.
+            // BUG: the roll is 0 to 99, so this never succeeds.
             if (math::Randi(99) < 0) {
                 ac->m_Delay = Irand(ac->m_Params[3] - ac->m_Params[2]) + ac->m_Params[2];
             } else {

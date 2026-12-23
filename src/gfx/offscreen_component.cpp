@@ -32,7 +32,7 @@ OffscreenComponent::OffscreenComponent()
     m_Shaders.m_Shaders[0] = std::make_shared<Shader>("ui", "offscreen_overwrite_alpha");
     m_Shaders.m_Shaders[0]->addOption("overWriteAlpha", 0);
     m_Shaders.m_Shaders[0]->selectProgram();
-    // FAKE: unroll(disable) (docs/FAKES.md): main keeps this loop rolled.
+    // Kept (possibly original): unroll(disable): main keeps this loop rolled.
 #pragma clang loop unroll(disable)
     for (s32 i = 1; i < SHADER_COUNT; i++) {
         m_Shaders.m_Shaders[i] = std::make_shared<Shader>("ui", "offscreen_overwrite_alpha");
@@ -215,10 +215,10 @@ void OffscreenComponent::updateClip() {
     }
 }
 
-// FAKE: invented helper (docs/FAKES.md): main tests `find(...) != npos` as and(ne, ne). Written in
-// isShapeVisible itself, InstCombine turns the one-use `icmp ne` under the branch into `icmp eq` with
-// the successors swapped before find is inlined, giving or(eq, eq); a separate function returns the
-// compare, so it is folded into and(ne, ne) before it reaches the branch. Also used by beginShape.
+// FAKE: invented helper: main tests `find(...) != npos` as and(ne, ne). Written in isShapeVisible
+// itself, InstCombine turns the one-use `icmp ne` under the branch into `icmp eq` with the successors
+// swapped before find is inlined, giving or(eq, eq); a separate function returns the compare, so it
+// is folded into and(ne, ne) before it reaches the branch. Also used by beginShape.
 static bool ContainsText(const std::string& text, const char* part) {
     return text.find(part) != std::string::npos;
 }
@@ -366,7 +366,7 @@ void OffscreenComponent::forEachNodeShape(const std::string& node, const std::fu
     if (!node.empty()) {
         nodeIndex = skeleton->FindBoneIndex(node.c_str());
         // FAKE: main reads the name again after the lookup (for `node == ""` below); ours knows
-        // FindBoneIndex only reads memory and keeps the first read (docs/FAKES.md).
+        // FindBoneIndex only reads memory and keeps the first read.
         FAKE_BARRIER();
         if (nodeIndex == -1) {
             return;
@@ -459,8 +459,8 @@ bool OffscreenComponent::isShapeVisible(s32 shapeIndex, ModelShaderType type) {
 
 // The screen offset of the world position `pos` (from the centre of a 1920 x 1080 screen, y up)
 // as the component's translation and its rate (ui::model::OffscreenClip_Translate).
-// FAKE: invented helper in this unit (docs/FAKES.md): the escaping position copies were in a
-// function inlined only at the link, so that the native's last call stays a tail call.
+// FAKE: invented helper in this unit: the escaping position copies were in a function inlined only
+// at the link, so that the native's last call stays a tail call.
 void SetOffscreenTranslate(OffscreenComponent* part, const math::Vec3& pos) {
     nn::util::Vector3fType screen;
     math::Vec3 world(pos);

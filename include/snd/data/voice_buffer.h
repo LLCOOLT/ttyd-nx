@@ -227,6 +227,12 @@ public:
     };  // 0x4cc
     s32 m_Options[OPTION_COUNT];  // 0x4d0
 };
+static_assert(sizeof(VoiceBuffer) == 0x520, "VoiceBuffer layout");
+static_assert(offsetof(VoiceBuffer, m_PositionVolume) == 0x1f0, "VoiceBuffer layout");
+static_assert(offsetof(VoiceBuffer, m_StreamType) == 0x258, "VoiceBuffer layout");
+static_assert(offsetof(VoiceBuffer, m_RandomPan) == 0x2a4, "VoiceBuffer layout");
+static_assert(offsetof(VoiceBuffer, m_SendAuxB) == 0x300, "VoiceBuffer layout");
+static_assert(offsetof(VoiceBuffer, m_Options) == 0x4d0, "VoiceBuffer layout");
 
 struct SeqVoiceBuffer {
     // How a sequence voice plays its elements (m_Type).

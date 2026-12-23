@@ -116,6 +116,7 @@ struct WinEntry {
     s32 cursor;        // 0x58: the first row shown
     s32 count;         // 0x5c: the rows of the list
 };
+static_assert(offsetof(WinEntry, count) == 0x5c, "WinEntry layout");
 const u32 WIN_ENTRY_CLOSING = 0x4;
 
 // ShopWork::m_Flags
@@ -158,6 +159,8 @@ struct ShopWork {
     bool m_Closing;  // 0x162
     u8 pad_163[0x168 - 0x163];
 };
+static_assert(sizeof(ShopWork) == 0x168, "ShopWork layout");
+static_assert(offsetof(ShopWork, m_Closing) == 0x162, "ShopWork layout");
 
 extern ShopWork g_ShopWork;
 

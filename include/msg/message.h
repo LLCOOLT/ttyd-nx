@@ -74,6 +74,8 @@ struct MessageStyle {
     bool faceSmallTalk;  // 0x6a
     u8 pad_6b[0x98 - 0x6b];
 };
+static_assert(sizeof(MessageStyle) == 0x98, "MessageStyle layout");
+static_assert(offsetof(MessageStyle, faceSmallTalk) == 0x6a, "MessageStyle layout");
 
 // A picture that a tag in a text can show next to the text (the table at 0x7100ebdfa0).
 struct IconData {
@@ -639,8 +641,8 @@ public:
                 bottom = nullptr;
             }
         }
-        gfx::models::ScissorObj* top;     // 0x2620
-        gfx::models::ScissorObj* bottom;  // 0x2628
+        gfx::models::ScissorObj* top;     // 0x00
+        gfx::models::ScissorObj* bottom;  // 0x08
     };
     Scissor m_Scissor;                         // 0x2620
     gfx::lct::Locator* m_ScissorTopLocator;    // 0x2630
@@ -736,6 +738,13 @@ public:
     bool m_ClipScroll;  // the text pane cuts the text while a page scrolls in
     s32 m_VoiceCount;  // the voices played since the text started
 };
+static_assert(sizeof(Message) == 0x29f0, "Message layout");
+static_assert(offsetof(Message, m_Scene) == 0x100, "Message layout");
+static_assert(offsetof(Message, m_ScissorTopLocator) == 0x2630, "Message layout");
+static_assert(offsetof(Message, m_Values) == 0x2720, "Message layout");
+static_assert(offsetof(Message, m_StayScript) == 0x2918, "Message layout");
+static_assert(sizeof(Message::Scissor) == 0x10, "Message::Scissor layout");
+static_assert(offsetof(Message::Scissor, bottom) == 0x8, "Message::Scissor layout");
 
 // A message window that offers choices (RTTI msg::SelectMessage). Only its result is mapped.
 class SelectMessage : public Message {
@@ -759,7 +768,7 @@ size_t ExpandText(const InsertValues& values, char16_t* out, size_t size, const 
 }  // namespace pm2
 
 // What the Print natives pass to a new window, and what opens or extends one (the script's
-// msg::Add and the field's talks fill one on the stack; 0x1c8 bytes). Its destructor is out of
+// msg::Add and the field's talks fill one on the stack; 0x1d0 bytes). Its destructor is out of
 // line (the values', 0x710029a3dc).
 // FIXME: defined twice before (here and with the members up to `flag` before Message); merged.
 struct MessageParam {
@@ -771,16 +780,17 @@ struct MessageParam {
     wld::btl::unit::UnitHandle unit;   // 0x1a0: the battle unit the tail points at
     bool flag;                         // 0x1c0: copied to the window's 0x29e0
 
-    // FAKE: always_inline (docs/FAKES.md): main inlines it in every caller, the values'
-    // destructor staying a call.
+    // FAKE: always_inline: main inlines it in every caller, the values' destructor staying a call.
     __attribute__((always_inline)) ~MessageParam() = default;
 };
+static_assert(sizeof(MessageParam) == 0x1d0, "MessageParam layout");
+static_assert(offsetof(MessageParam, flag) == 0x1c0, "MessageParam layout");
 
 // Where the line through `from` and `to` meets the plane y = -`height` (0x71002a43a8).
 void IntersectPlane(math::Vec3 from, math::Vec3 to, f32 height, math::Vec3* out);
 
 }  // namespace msg
 
-// FAKE: msg::Handle<Message>'s vtable is reached through the GOT, as when another unit defines it
+// Kept (possibly original): msg::Handle<Message>'s vtable is reached through the GOT, as when another unit defines it
 // (main keeps the handle's deleting destructor next to msg::Message's code).
 extern template class msg::Handle<msg::Message>;

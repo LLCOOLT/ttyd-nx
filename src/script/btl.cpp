@@ -685,21 +685,13 @@ static void SetBattleRule(NpcHandle handle, s32 type, s32 param0, s32 param1) {
     as::Context::current()->done();
 }
 
-// FAKE (docs/FAKES.md): not asm. Main takes the NPC straight from the handle's slot (no serial
-// test) and builds both handles to it with no null test; the assume drops the null test of the
-// NpcHandle constructor. Nothing with MATCHING=0.
-#if MATCHING
-#define FAKE_NPC_NOT_NULL(p) __builtin_assume((p) != nullptr)
-#else
-#define FAKE_NPC_NOT_NULL(p) ((void)(p))
-#endif
-
 // The battle of `npc` declared to the field: the NPC manager and the pouch keep the NPC. The
 // handle was just looked up by the caller, so its slot still holds the NPC.
 static void SetBattleNpc(const NpcHandle& handle) {
     wld::fld::npc::Manager* npcs = wld::fld::g_Manager->m_NpcManager;
     Npc* npc = static_cast<Npc*>(util::g_HandleSlots[handle.m_Type][handle.m_Index].object);
-    FAKE_NPC_NOT_NULL(npc);
+    // FAKE: the assume says that `npc` is not null, so clang drops the test for it.
+    FAKE_ASSUME_NOT_NULL(npc);
     npcs->m_BattleNpc = NpcHandle(npc);
     npc->m_BattleStarted = true;
     // Read after the flag store: main loads the pouch between the manager handle's fields.
@@ -797,9 +789,9 @@ static bool CallBattle(NpcHandle handle, s32 encount_type, s32 attack_type, s32 
         // As in the zombie state: the entry is read through the out-of-line GetHandleObject (inlined
         // only at link time), and the index is bumped before the match test, so the loop is not
         // rotated and the found exit carries index - 1 into the after-loop test.
-        // FAKE: (docs/FAKES.md) the index lives beside an empty handle passed to GetHandleObject, so it
-        // stays in memory until the link inlines that call; the loop bound max(count, 0) is then made
-        // after at()'s size, as in main.
+        // FAKE: the index lives beside an empty handle passed to GetHandleObject, so it stays in
+        // memory until the link inlines that call; the loop bound max(count, 0) is then made after
+        // at()'s size, as in main.
         struct {
             NpcHandle none;
             s64 index;
@@ -826,7 +818,8 @@ static bool CallBattle(NpcHandle handle, s32 encount_type, s32 attack_type, s32 
             wld::fld::npc::Manager* npcs = wld::fld::g_Manager->m_NpcManager;
             u32 index = handle.m_Index;
             Npc* npc = static_cast<Npc*>(util::g_HandleSlots[handle.m_Type][index].object);
-            FAKE_NPC_NOT_NULL(npc);
+            // FAKE: the assume says that `npc` is not null, so clang drops the test for it.
+            FAKE_ASSUME_NOT_NULL(npc);
             npcs->m_BattleNpc = NpcHandle(npc);
             npc->m_BattleStarted = true;
             pouch::PouchData* pouch = pouch::g_PouchData;
@@ -1209,8 +1202,8 @@ static s32 SpawnUnit(const as::string& kind, s32 flags) {
         }
     }
     as::Context::current()->done();
-    // FAKE: a value barrier on unit (docs/FAKES.md): main tests it again after done() instead of
-    // jump-threading the null path through a copy of done().
+    // FAKE: a value barrier on unit: main tests it again after done() instead of jump-threading the
+    // null path through a copy of done().
     FAKE_VALUE(unit);
     return unit != nullptr ? unit->m_Id : -1;
 }
@@ -1273,7 +1266,7 @@ static void SuccessEscape() {
     as::Context::current()->done();
 }
 
-// FAKE: always_inline (docs/FAKES.md); main inlines BTLUNIT::findBodyParts here.
+// FAKE: always_inline; main inlines BTLUNIT::findBodyParts here.
 __attribute__((always_inline)) static inline unit::UNITPARTS* FindBodyPartsInline(BTLUNIT* unit) {
     s32 id = -1;
     for (unit::UNITPARTS* parts = unit->m_Parts; parts != nullptr; parts = parts->m_Next) {
@@ -1296,8 +1289,8 @@ __attribute__((always_inline)) static inline unit::UNITPARTS* FindBodyPartsInlin
 
 // The charm's attack on Mario from the system unit with the weapon `weapon`; then one use of
 // the charm is gone (MajinaiPowerupDone, MajinaiDefenseupDone).
-// FAKE: always_inline (docs/FAKES.md); main inlines MajinaiDone into both wrappers.
-// The battle's system unit (UNITKIND_NPC_SYSTEM), or null.
+// FAKE: always_inline; main inlines MajinaiDone into both wrappers. The battle's system unit
+// (UNITKIND_NPC_SYSTEM), or null.
 static inline BTLUNIT* FindSystemUnit() {
     for (s32 i = 0; i < UNIT_MAX; i++) {
         BTLUNIT* unit = g_BattleWork->m_Units[i];
@@ -1309,6 +1302,7 @@ static inline BTLUNIT* FindSystemUnit() {
 }
 
 // `done` tells which charm ended: 1 the attack one, 2 the defence one.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void MajinaiDone(s32 done, const char* weapon) {
     g_BattleWork->m_MajinaiDone = done;
     BTLUNIT* system = FindSystemUnit();

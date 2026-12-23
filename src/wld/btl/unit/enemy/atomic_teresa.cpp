@@ -75,6 +75,7 @@ static const f32 s_BreathOffset[ATM_TERESA_NUM][2] = {
 
 static const u8 s_IntplModes[7] = {0, 1, 2, 3, 4, 5, 6};
 
+// Plays sound `name` of the unit at a place on the stage.
 static inline snd::Handle PlayUnitSePos(BTLUNIT* unit, const char* name, const math::Vec3& pos) {
     return snd::se::PlayPos(name, GetSoundSignalName(unit, name).c_str(), pos.get_x(), pos.get_y(), pos.get_z(),
                             snd::Fade(0.0f), 0.0f, 1.0f);
@@ -456,7 +457,7 @@ void TeresaExtMain() {
             break;
         }
         // FAKE: the shrinking after the breath attack repeats the body above; with a shared label the
-        // cases come out in another order (docs/FAKES.md).
+        // cases come out in another order.
         case 71: {
             f32 s = pose->scale.get_x() - GetFieldTimeStep() * 0.0125f;
             pose->scale.set_x(s);

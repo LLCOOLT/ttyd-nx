@@ -46,6 +46,8 @@ struct RenderingTarget {
     wld::chr::ChrHandle m_Chr;
     std::string m_Texture;  // 0x20
 };
+static_assert(sizeof(RenderingTarget) == 0x38, "RenderingTarget layout");
+static_assert(offsetof(RenderingTarget, m_Texture) == 0x20, "RenderingTarget layout");
 
 // How a movie is played (Manager::playback builds it; 0x48 bytes).
 struct PlayParam {
@@ -92,12 +94,16 @@ struct MovieQueue {
     uintptr_t m_Buffer[CAPACITY];          // 0x000
     nn::os::LightMessageQueueType m_Queue;  // 0x400
 };
+static_assert(sizeof(MovieQueue) == 0x430, "MovieQueue layout");
+static_assert(offsetof(MovieQueue, m_Queue) == 0x400, "MovieQueue layout");
 
 // A thread of the movie and its stack (0x1c8 bytes).
 struct MovieThread {
     nn::os::ThreadType m_Thread;   // 0x000
     std::unique_ptr<u8[]> m_Stack;  // 0x1c0
 };
+static_assert(sizeof(MovieThread) == 0x1c8, "MovieThread layout");
+static_assert(offsetof(MovieThread, m_Stack) == 0x1c0, "MovieThread layout");
 
 // A movie the manager holds (the class name is not known; its code is from 0x7100951954).
 // The extractor splits the file into the samples of its video and audio tracks; one thread per
@@ -121,7 +127,8 @@ public:
     // Plays the movie again from its start once it has ended (0x7100953738; name invented).
     void restart();
     // Whether the picture or the sound is still playing (inlined in the script's mov::IsPlaying at
-    // link time; out of line here, see docs/FAKES.md).
+    // link time).
+    // FAKE: defined in a source file, so that the compiler inlines it only at the link.
     bool isPlaying() const;
 
     // The threads (0x7100954458, 0x71009546d4, 0x7100954950; `arg` is the movie).
@@ -169,6 +176,7 @@ public:
 
 // The allocator the movie library is given (movie::SetAllocator at start-up): heap 1 of the
 // memory manager (0x71008494d8, 0x71008494f4, 0x7100849524; names invented).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) void* MovieAllocate(size_t size, size_t alignment, void* userData);
 __attribute__((visibility("hidden"))) void MovieFree(void* p, void* userData);
 __attribute__((visibility("hidden"))) void* MovieReallocate(void* p, size_t size, void* userData);
@@ -213,6 +221,9 @@ public:
     u64 m_Target = 0;             // 0xa0 (mov::SetTarget)
     std::string m_TargetTexture;  // 0xa8
 };
+static_assert(sizeof(Manager) == 0xc0, "Manager layout");
+static_assert(offsetof(Manager, m_Movies) == 0x58, "Manager layout");
+static_assert(offsetof(Manager, m_TargetTexture) == 0xa8, "Manager layout");
 
 // The movie manager (0x7102525088).
 extern Manager* g_Manager;

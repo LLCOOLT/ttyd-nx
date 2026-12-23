@@ -47,8 +47,7 @@ struct EmitterLight {
     // Defaulted: `EmitterLight()` (value-initialised) is all zeroes but the handles' vtables, while
     // a default-initialised light leaves the id for its maker to set.
     EmitterLight() = default;
-    // FAKE (docs/FAKES.md): copies with the handles' copies inlined in this file, as main's vector
-    // growth has them.
+    // FAKE: copies with the handles' copies inlined in this file, as main's vector growth has them.
     EmitterLight(const EmitterLight& other)
         : m_PointLight(other.m_PointLight, gfx::PointLight::InlineCopy()),
           m_SpotLight(other.m_SpotLight, gfx::SpotLight::InlineCopy()), m_Id(other.m_Id),
@@ -60,6 +59,8 @@ struct EmitterLight {
     EmitterLight& operator=(const EmitterLight&) = default;
     EmitterLight& operator=(EmitterLight&&) = default;
 };
+static_assert(sizeof(EmitterLight) == 0x60, "EmitterLight layout");
+static_assert(offsetof(EmitterLight, m_Name) == 0x48, "EmitterLight layout");
 
 // The custom action parameters of an emitter that makes a light (type 100: a point light, 101:
 // a spot light); read by eft's light callbacks. The names are provisional.
@@ -83,6 +84,8 @@ struct EmitterLightParam {
     // The euler angles (degrees) SetSpotLightTarget turns the emitter's matrix by.
     nn::util::Float3 m_TargetRotation;  // 0x28
 };
+static_assert(sizeof(EmitterLightParam) == 0x34, "EmitterLightParam layout");
+static_assert(offsetof(EmitterLightParam, m_TargetRotation) == 0x28, "EmitterLightParam layout");
 
 // An emitter's own clock under a sys::time timer, worked out the way sys::time::Timer is: the
 // system flags that stop it, the frame its rate was last worked out on, its scale and its rate.
@@ -118,11 +121,13 @@ struct EmitterTimer {
     f32 m_Rate;              // 0x10
     sys::time::Timer* m_Parent;  // 0x18
 };
+static_assert(sizeof(EmitterTimer) == 0x20, "EmitterTimer layout");
+static_assert(offsetof(EmitterTimer, m_Parent) == 0x18, "EmitterTimer layout");
 
 class Emitter : public Srt, public nn::util::IntrusiveListBaseNode<Emitter> {
 public:
-    // FAKE: always_inline (docs/FAKES.md): main inlines it into both EffectEmitter and
-    // ModelEmitter's constructors; clang outlines it once there are two callers.
+    // FAKE: always_inline: main inlines it into both EffectEmitter and ModelEmitter's constructors;
+    // clang outlines it once there are two callers.
     __attribute__((always_inline))
     Emitter(u32 category, gfx::SceneObj* scene, const char* name, const EffectData* data)
         : m_Effect(nullptr), m_Scene(scene), m_Category(category), m_IsSuspended(false),
@@ -191,6 +196,11 @@ public:
     bool m_CullsNear;  // 0x158
     f32 m_CullDepth;  // 0x15c: EffectData::m_CullDepth
 };
+static_assert(sizeof(Emitter) == 0x160, "Emitter layout");
+static_assert(offsetof(Emitter, m_Effect) == 0xb8, "Emitter layout");
+static_assert(offsetof(Emitter, m_ScreenViewproj) == 0xf0, "Emitter layout");
+static_assert(offsetof(Emitter, m_ScreenPosToggle) == 0x130, "Emitter layout");
+static_assert(offsetof(Emitter, m_CullDepth) == 0x15c, "Emitter layout");
 
 // A copy of the emitter's light `id`, or an empty light (inlined in its callers, the light
 // callbacks of emitter.cpp).
@@ -212,6 +222,9 @@ public:
     // One of the set's emitters has a custom shader: the set is calculated while hidden.
     bool m_HasCustomShader;  // 0x170
 };
+static_assert(sizeof(EffectEmitter) == 0x180, "EffectEmitter layout");
+static_assert(offsetof(EffectEmitter, m_Handle) == 0x160, "EffectEmitter layout");
+static_assert(offsetof(EffectEmitter, m_HasCustomShader) == 0x170, "EffectEmitter layout");
 
 // The work buffer a vfx emitter of calculation type 7 gets (nn::vfx::Emitter::m_pUserData; read
 // by the custom field callback, 0x710092bf10). Only its size is known here.
@@ -230,7 +243,6 @@ public:
                   const EffectData* data)
         : EffectEmitter(category, scene, resourceId, name, data), m_IsVisible(true),
           m_IsStopCalc(false) {}
-    ~NormalEmitter() override;
     bool calc() override;                         // 0x710092f190
     void pause() override;                        // 0x710092f4b8
     void resume() override;                       // 0x710092f50c
@@ -250,6 +262,9 @@ public:
     bool m_IsStopCalc;  // 0x172
     u8 pad_173[0x180 - 0x173];
 };
+static_assert(sizeof(NormalEmitter) == 0x180, "NormalEmitter layout");
+static_assert(offsetof(NormalEmitter, m_IsVisible) == 0x171, "NormalEmitter layout");
+static_assert(offsetof(NormalEmitter, m_IsStopCalc) == 0x172, "NormalEmitter layout");
 
 class ModelEmitter : public Emitter {
 public:
@@ -271,5 +286,8 @@ public:
     bool m_IsKilled;  // 0x160
     gfx::models::EffectModelObj* m_Model;  // 0x168
 };
+static_assert(sizeof(ModelEmitter) == 0x170, "ModelEmitter layout");
+static_assert(offsetof(ModelEmitter, m_IsKilled) == 0x160, "ModelEmitter layout");
+static_assert(offsetof(ModelEmitter, m_Model) == 0x168, "ModelEmitter layout");
 
 }  // namespace eft

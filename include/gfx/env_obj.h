@@ -8,6 +8,7 @@
 // names follow the keys of the "env", "exposure", "edgeColorCorrection" and "light" property
 // sets; the others are invented (NAME_PROVENANCE.md).
 
+#include <stddef.h>
 #include <string>
 
 #include "gfx/render_obj.h"
@@ -192,12 +193,12 @@ public:
     // "light/cookie0": the texture event 13 binds, "Cmn_Dummy_LightCookie" when it is missing.
     nn::gfx::DescriptorSlot m_LightCookieSlot;  // 0x908
     struct LightCookie {
-        std::string m_Name;     // 0x910
-        std::string m_Texture;  // 0x928
+        std::string m_Name;     // 0x00
+        std::string m_Texture;  // 0x18
 
         const char* getName() const { return m_Name.c_str(); }
     };
-    LightCookie m_LightCookie;
+    LightCookie m_LightCookie;  // 0x910
     // Frames apply still writes the constants for (set to 2 on a change).
     s32 m_DirtyCount = 0;  // 0x940
     f32 m_AppliedExposureBias = 0.0f;  // 0x944: m_GlobalExposureBias as apply last took it
@@ -219,6 +220,8 @@ public:
     };
     f32 m_Reserved980 = 0.0f;  // 0x980: -0.5 (provisional name)
 };
+static_assert(sizeof(EnvObj::LightCookie) == 0x30, "EnvObj::LightCookie layout");
+static_assert(offsetof(EnvObj::LightCookie, m_Texture) == 0x18, "EnvObj::LightCookie layout");
 
 }  // namespace gfx
 

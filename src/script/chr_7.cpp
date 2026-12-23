@@ -26,32 +26,38 @@ using wld::chr::ChrHandle;
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
+// Moves the icon that shows a character can be spoken to.
 static void SetBalloonOffset(ChrHandle handle, math::Vec3 offset) {
     math::Vec3 balloonOffset = offset;
     handle->m_TalkableIconOffset = balloonOffset;
     as::Context::current()->done();
 }
 
+// Sets the volume of a character's footsteps.
 static void SetVolumeFootstepSE(ChrHandle handle, f32 vol) {
     handle->m_FootstepSEVolume = vol;
     as::Context::current()->done();
 }
 
+// The volume of a character's footsteps.
 static f32 GetVolumeFootstepSE(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_FootstepSEVolume;
 }
 
+// Sets how muffled a character's footsteps sound.
 static void SetLpfFootstepSE(ChrHandle handle, f32 lpf) {
     handle->m_FootstepSELpf = lpf;
     as::Context::current()->done();
 }
 
+// How muffled a character's footsteps sound.
 static f32 GetLpfFootstepSE(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_FootstepSELpf;
 }
 
+// Turns on a character's own sounds: footsteps, jumping and landing.
 static void EnableSE(ChrHandle handle) {
     handle->m_SE = true;
     handle->m_FootstepSE = true;
@@ -61,6 +67,7 @@ static void EnableSE(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// Turns off a character's own sounds: footsteps, jumping and landing.
 static void DisableSE(ChrHandle handle) {
     handle->m_SE = false;
     handle->m_FootstepSE = false;
@@ -70,6 +77,8 @@ static void DisableSE(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// Turns on the effects of a character's footsteps, jumps and landings, and those of the ground it
+// moves on.
 static void EnableEffect(ChrHandle handle) {
     handle->m_FootstepEffect = true;
     handle->m_LandingEffect = true;
@@ -78,6 +87,8 @@ static void EnableEffect(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// Turns off the effects of a character's footsteps, jumps and landings, and those of the ground it
+// moves on.
 static void DisableEffect(ChrHandle handle) {
     handle->m_FootstepEffect = false;
     handle->m_LandingEffect = false;
@@ -86,200 +97,241 @@ static void DisableEffect(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// Turns on the sounds and effects of the ground that a character moves on or stands in, such as
+// water.
 static void EnableMainLoopEffect(ChrHandle handle) {
     handle->m_MainLoopEffect = true;
     as::Context::current()->done();
 }
 
+// Turns off the sounds and effects of the ground that a character moves on or stands in, such as
+// water.
 static void DisableMainLoopEffect(ChrHandle handle) {
     handle->m_MainLoopEffect = false;
     as::Context::current()->done();
 }
 
+// Whether a character's footsteps can be heard.
 static bool IsEnabledFootstepSE(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_FootstepSE;
 }
 
+// Turns on the sound of a character's footsteps.
 static void EnableFootstepSE(ChrHandle handle) {
     handle->m_FootstepSE = true;
     handle->m_FootstepSESub = true;
     as::Context::current()->done();
 }
 
+// Turns off the sound of a character's footsteps.
 static void DisableFootstepSE(ChrHandle handle) {
     handle->m_FootstepSE = false;
     handle->m_FootstepSESub = false;
     as::Context::current()->done();
 }
 
+// Whether a character's footsteps leave an effect.
 static bool IsEnabledFootstepEffect(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_FootstepEffect;
 }
 
+// Turns on the effect of a character's footsteps.
 static void EnableFootstepEffect(ChrHandle handle) {
     handle->m_FootstepEffect = true;
     as::Context::current()->done();
 }
 
+// Turns off the effect of a character's footsteps.
 static void DisableFootstepEffect(ChrHandle handle) {
     handle->m_FootstepEffect = false;
     as::Context::current()->done();
 }
 
+// Whether a character's landing can be heard.
 static bool IsEnabledLandingSE(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_LandingSE;
 }
 
+// Turns on the sound of a character's landing.
 static void EnableLandingSE(ChrHandle handle) {
     handle->m_LandingSE = true;
     as::Context::current()->done();
 }
 
+// Turns off the sound of a character's landing.
 static void DisableLandingSE(ChrHandle handle) {
     handle->m_LandingSE = false;
     as::Context::current()->done();
 }
 
+// Whether a character's landing leaves an effect.
 static bool IsEnabledLandingEffect(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_LandingEffect;
 }
 
+// Turns on the effect of a character's landing.
 static void EnableLandingEffect(ChrHandle handle) {
     handle->m_LandingEffect = true;
     as::Context::current()->done();
 }
 
+// Turns off the effect of a character's landing.
 static void DisableLandingEffect(ChrHandle handle) {
     handle->m_LandingEffect = false;
     as::Context::current()->done();
 }
 
+// Whether a character's jump can be heard.
 static bool IsEnabledJumpSE(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_JumpSE;
 }
 
+// Turns on the sound of a character's jump.
 static void EnableJumpSE(ChrHandle handle) {
     handle->m_JumpSE = true;
     as::Context::current()->done();
 }
 
+// Turns off the sound of a character's jump.
 static void DisableJumpSE(ChrHandle handle) {
     handle->m_JumpSE = false;
     as::Context::current()->done();
 }
 
+// Whether a character's jump leaves an effect.
 static bool IsEnabledJumpEffect(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_JumpEffect;
 }
 
+// Turns on the effect of a character's jump.
 static void EnableJumpEffect(ChrHandle handle) {
     handle->m_JumpEffect = true;
     as::Context::current()->done();
 }
 
+// Turns off the effect of a character's jump.
 static void DisableJumpEffect(ChrHandle handle) {
     handle->m_JumpEffect = false;
     as::Context::current()->done();
 }
 
+// Whether a character can be heard going into something such as water.
 static bool IsEnabledInSE(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_InSE;
 }
 
+// Turns on the sound of a character going into something such as water.
 static void EnableInSE(ChrHandle handle) {
     handle->m_InSE = true;
     as::Context::current()->done();
 }
 
+// Turns off the sound of a character going into something such as water.
 static void DisableInSE(ChrHandle handle) {
     handle->m_InSE = false;
     as::Context::current()->done();
 }
 
+// Whether there is an effect when a character goes into something such as water.
 static bool IsEnabledInEffect(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_InEffect;
 }
 
+// Turns on the effect of a character going into something such as water.
 static void EnableInEffect(ChrHandle handle) {
     handle->m_InEffect = true;
     as::Context::current()->done();
 }
 
+// Turns off the effect of a character going into something such as water.
 static void DisableInEffect(ChrHandle handle) {
     handle->m_InEffect = false;
     as::Context::current()->done();
 }
 
+// Whether a character can be heard coming out of something such as water.
 static bool IsEnabledOutSE(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_OutSE;
 }
 
+// Turns on the sound of a character coming out of something such as water.
 static void EnableOutSE(ChrHandle handle) {
     handle->m_OutSE = true;
     as::Context::current()->done();
 }
 
+// Turns off the sound of a character coming out of something such as water.
 static void DisableOutSE(ChrHandle handle) {
     handle->m_OutSE = false;
     as::Context::current()->done();
 }
 
+// Whether there is an effect when a character comes out of something such as water.
 static bool IsEnabledOutEffect(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_OutEffect;
 }
 
+// Turns on the effect of a character coming out of something such as water.
 static void EnableOutEffect(ChrHandle handle) {
     handle->m_OutEffect = true;
     as::Context::current()->done();
 }
 
+// Turns off the effect of a character coming out of something such as water.
 static void DisableOutEffect(ChrHandle handle) {
     handle->m_OutEffect = false;
     as::Context::current()->done();
 }
 
+// Whether a character can be heard moving through something such as water.
 static bool IsEnabledLoopSE(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_LoopSE;
 }
 
+// Turns on the sound of a character moving through something such as water.
 static void EnableLoopSE(ChrHandle handle) {
     handle->m_LoopSE = true;
     as::Context::current()->done();
 }
 
+// Turns off the sound of a character moving through something such as water.
 static void DisableLoopSE(ChrHandle handle) {
     handle->m_LoopSE = false;
     as::Context::current()->done();
 }
 
+// Whether there is an effect while a character is in something such as water.
 static bool IsEnabledLoopEffect(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_LoopEffect;
 }
 
+// Turns on the effects of a character moving or standing in something such as water.
 static void EnableLoopEffect(ChrHandle handle) {
     handle->m_LoopEffect = true;
     handle->m_LoopEffectSub = true;
     as::Context::current()->done();
 }
 
+// Turns off the effects of a character moving or standing in something such as water.
 static void DisableLoopEffect(ChrHandle handle) {
     handle->m_LoopEffect = false;
     handle->m_LoopEffectSub = false;
     as::Context::current()->done();
 }
 
+// Sets the sound of a character's landing.
 static void SetLandingSE(ChrHandle handle, as::string label) {
     Chr* chr = handle.get();
     if (const char* name = label.c_str()) {
@@ -288,6 +340,7 @@ static void SetLandingSE(ChrHandle handle, as::string label) {
     as::Context::current()->done();
 }
 
+// Sets the sound of a character going into something such as water.
 static void SetInSE(ChrHandle handle, as::string label) {
     Chr* chr = handle.get();
     if (const char* name = label.c_str()) {
@@ -296,6 +349,7 @@ static void SetInSE(ChrHandle handle, as::string label) {
     as::Context::current()->done();
 }
 
+// Sets the sound of a character coming out of something such as water.
 static void SetOutSE(ChrHandle handle, as::string label) {
     Chr* chr = handle.get();
     if (const char* name = label.c_str()) {
@@ -304,6 +358,7 @@ static void SetOutSE(ChrHandle handle, as::string label) {
     as::Context::current()->done();
 }
 
+// Sets the sound of a character moving through something such as water.
 static void SetLoopSE(ChrHandle handle, as::string label) {
     Chr* chr = handle.get();
     if (const char* name = label.c_str()) {
@@ -312,6 +367,7 @@ static void SetLoopSE(ChrHandle handle, as::string label) {
     as::Context::current()->done();
 }
 
+// Sets the effect of a character's landing.
 static void SetLandingEffect(ChrHandle handle, as::string label) {
     Chr* chr = handle.get();
     if (const char* name = label.c_str()) {
@@ -320,6 +376,7 @@ static void SetLandingEffect(ChrHandle handle, as::string label) {
     as::Context::current()->done();
 }
 
+// Sets the effect of a character going into something such as water.
 static void SetInEffect(ChrHandle handle, as::string label) {
     Chr* chr = handle.get();
     if (const char* name = label.c_str()) {
@@ -328,6 +385,7 @@ static void SetInEffect(ChrHandle handle, as::string label) {
     as::Context::current()->done();
 }
 
+// Sets the effect of a character coming out of something such as water.
 static void SetOutEffect(ChrHandle handle, as::string label) {
     Chr* chr = handle.get();
     if (const char* name = label.c_str()) {
@@ -336,6 +394,7 @@ static void SetOutEffect(ChrHandle handle, as::string label) {
     as::Context::current()->done();
 }
 
+// Sets the effect of a character moving through something such as water.
 static void SetLoopEffect(ChrHandle handle, as::string label) {
     Chr* chr = handle.get();
     if (const char* name = label.c_str()) {
@@ -344,6 +403,7 @@ static void SetLoopEffect(ChrHandle handle, as::string label) {
     as::Context::current()->done();
 }
 
+// Sets the effect of a character standing in something such as water.
 static void SetLoopStopEffect(ChrHandle handle, as::string label) {
     Chr* chr = handle.get();
     if (const char* name = label.c_str()) {
@@ -352,22 +412,26 @@ static void SetLoopStopEffect(ChrHandle handle, as::string label) {
     as::Context::current()->done();
 }
 
+// Sets the point of a character's model at which its effects appear.
 static void SetEffectLctName(ChrHandle handle, as::string name) {
     Chr* chr = handle.get();
     chr->m_EffectLctName = name.c_str();
     as::Context::current()->done();
 }
 
+// The sound a character makes when the hammer hits it.
 static as::string GetHammerSE(ChrHandle handle) {
     as::Context::current()->done();
     return as::string(handle.get()->m_HammerSELabel);
 }
 
+// Lets a Bob-omb puff out its breath again and again.
 static void EnableBomBreath(ChrHandle handle) {
     handle->m_BomBreath = true;
     as::Context::current()->done();
 }
 
+// Stops the puffs of a Bob-omb's breath at once.
 static void DisableBomBreath(ChrHandle handle) {
     Chr* chr = handle.operator->();
     chr->m_BomBreath = false;
@@ -394,13 +458,15 @@ static inline Chr* LookupChr(const ChrHandle& h) {
     return slot.serial == h.m_Serial ? object : nullptr;
 }
 
+// Shows an exclamation mark over a character for `frame` frames, with its sound unless `no_sound`
+// is set.
 static inline void ShowBikkuri(ChrHandle handle, wld::chr::EmotionBalloonViewType view, f32 frame, bool no_sound) {
     u32 index = handle.m_Index;
     Chr::bikkuri(LookupChr(handle), view, frame);
     Chr* chr = LookupChr(handle);
-    // FAKE: a re-check of the index that only GVN folds (docs/FAKES.md). Until then the select
-    // keeps SimplifyCFG from dropping the second lookup's empty-handle edge, so the empty handle
-    // is threaded into its own block and ends after the call, as in main.
+    // FAKE: a re-check of the index that only GVN folds. Until then the select keeps SimplifyCFG
+    // from dropping the second lookup's empty-handle edge, so the empty handle is threaded into its
+    // own block and ends after the call, as in main.
     if (handle.m_Index != index) {
         chr = reinterpret_cast<Chr*>(handle.m_Object);
     }
@@ -410,14 +476,16 @@ static inline void ShowBikkuri(ChrHandle handle, wld::chr::EmotionBalloonViewTyp
     }
 }
 
+// Shows a question mark over a character for `frame` frames, with its sound unless `no_sound` is
+// set.
 static inline void ShowHatena(ChrHandle handle, wld::chr::EmotionBalloonViewType view,
                               f32 frame, bool no_sound) {
     u32 index = handle.m_Index;
     Chr::hatena(LookupChr(handle), view, frame);
     Chr* chr = LookupChr(handle);
-    // FAKE: a re-check of the index that only GVN folds (docs/FAKES.md). Until then the select
-    // keeps SimplifyCFG from dropping the second lookup's empty-handle edge, so the empty handle
-    // is threaded into its own block and ends after the call, as in main.
+    // FAKE: a re-check of the index that only GVN folds. Until then the select keeps SimplifyCFG
+    // from dropping the second lookup's empty-handle edge, so the empty handle is threaded into its
+    // own block and ends after the call, as in main.
     if (handle.m_Index != index) {
         chr = reinterpret_cast<Chr*>(handle.m_Object);
     }
@@ -427,66 +495,78 @@ static inline void ShowHatena(ChrHandle handle, wld::chr::EmotionBalloonViewType
     }
 }
 
+// Shows an exclamation mark over a character for a second.
 // 0x71005b3590
 static void Bikkuri(ChrHandle handle, bool no_sound) {
     ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_NORMAL, 60.0f, no_sound);
     as::Context::current()->done();
 }
 
+// Shows an exclamation mark over a character for half a second.
 // 0x71005b3740
 static void BikkuriShort(ChrHandle handle, bool no_sound) {
     ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_NORMAL, 30.0f, no_sound);
     as::Context::current()->done();
 }
 
+// Shows an exclamation mark over a character for `frame` frames.
 // 0x71005b38e0
 static void BikkuriEx(ChrHandle handle, f32 frame, bool no_sound) {
     ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_NORMAL, frame, no_sound);
     as::Context::current()->done();
 }
 
+// Shows an upside-down exclamation mark at a character for a second.
 // 0x71005b3a80
 static void BikkuriUpdiseDown(ChrHandle handle, bool no_sound) {
     ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_UPSIDE_DOWN, 60.0f, no_sound);
     as::Context::current()->done();
 }
 
+// Shows an upside-down exclamation mark at a character for half a second.
 // 0x71005b3c30
 static void BikkuriShortUpsideDown(ChrHandle handle, bool no_sound) {
     ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_UPSIDE_DOWN, 30.0f, no_sound);
     as::Context::current()->done();
 }
 
+// Shows an exclamation mark over a character for a second in the `deferred` view. Unknown: how that
+// view differs.
 // 0x71005b3dd0
 static void BikkuriDeferred(ChrHandle handle, bool no_sound) {
     ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_DEFERRED, 60.0f, no_sound);
     as::Context::current()->done();
 }
 
+// Shows an exclamation mark over a character for a second, in front of other things.
 // 0x71005b3f80
 static void BikkuriFront(ChrHandle handle, bool no_sound) {
     ShowBikkuri(handle, wld::chr::EMOTION_BALLOON_VIEW_FRONT, 60.0f, no_sound);
     as::Context::current()->done();
 }
 
+// Shows a question mark over a character for a second.
 // 0x71005b4130
 static void Hatena(ChrHandle handle, bool no_sound) {
     ShowHatena(handle, wld::chr::EMOTION_BALLOON_VIEW_NORMAL, 60.0f, no_sound);
     as::Context::current()->done();
 }
 
+// Shows a question mark over a character for half a second.
 // 0x71005b42e0
 static void HatenaShort(ChrHandle handle, bool no_sound) {
     ShowHatena(handle, wld::chr::EMOTION_BALLOON_VIEW_NORMAL, 30.0f, no_sound);
     as::Context::current()->done();
 }
 
+// Shows an upside-down question mark at a character for a second.
 // 0x71005b4480
 static void HatenaUpsideDown(ChrHandle handle, bool no_sound) {
     ShowHatena(handle, wld::chr::EMOTION_BALLOON_VIEW_UPSIDE_DOWN, 60.0f, no_sound);
     as::Context::current()->done();
 }
 
+// Shows an upside-down question mark at a character for half a second.
 // 0x71005b4630
 static void HatenaShortUpsideDown(ChrHandle handle, bool no_sound) {
     ShowHatena(handle, wld::chr::EMOTION_BALLOON_VIEW_UPSIDE_DOWN, 30.0f, no_sound);
@@ -564,16 +644,19 @@ HIDDEN void DirectEmotionBalloonCtrl(const math::Vec3& pos, wld::chr::EmotionBal
     as::Context::current()->done();
 }
 
+// Shows an exclamation mark at a point for a second and waits until it is gone.
 static void DirectBikkuriWait(const math::Vec3& pos, bool no_sound) {
     DirectEmotionBalloonCtrl(pos, wld::chr::EMOTION_BALLOON_BIKKURI, 60.0f, no_sound,
                              wld::chr::EMOTION_BALLOON_VIEW_NORMAL);
 }
 
+// Shows an exclamation mark at a point for half a second and waits until it is gone.
 static void DirectBikkuriShortWait(const math::Vec3& pos, bool no_sound) {
     DirectEmotionBalloonCtrl(pos, wld::chr::EMOTION_BALLOON_BIKKURI, 30.0f, no_sound,
                              wld::chr::EMOTION_BALLOON_VIEW_NORMAL);
 }
 
+// Shows a question mark at a point for a second and waits until it is gone.
 static void DirectHatenaWait(const math::Vec3& pos, bool no_sound) {
     DirectEmotionBalloonCtrl(pos, wld::chr::EMOTION_BALLOON_HATENA, 60.0f, no_sound,
                              wld::chr::EMOTION_BALLOON_VIEW_NORMAL);

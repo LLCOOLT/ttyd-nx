@@ -27,5 +27,8 @@ public:
     nn::gfx::Sampler m_Sampler;             // 0x628
     nn::gfx::DescriptorSlot m_SamplerSlot;  // 0x6a0
 };
+static_assert(sizeof(FinalObj) == 0x6b0, "FinalObj layout");
+static_assert(offsetof(FinalObj, m_Shader) == 0x618, "FinalObj layout");
+static_assert(offsetof(FinalObj, m_SamplerSlot) == 0x6a0, "FinalObj layout");
 
 }  // namespace gfx

@@ -21,6 +21,7 @@ UIStarPoint::UIStarPoint(Manager* manager) : UIBase(manager), m_Base(nullptr) {
 
 UIStarPoint::~UIStarPoint() {}
 
+// Loads the counter and its twenty stars.
 void UIStarPoint::entry() {
     m_State = STAR_POINT_STATE_NONE;
     m_Base = new UILayer(m_Manager);
@@ -34,6 +35,7 @@ void UIStarPoint::entry() {
     UIBase::entry();
 }
 
+// Frees the counter and its stars.
 void UIStarPoint::release() {
     UIBase::release();
     m_Base = nullptr;
@@ -42,6 +44,7 @@ void UIStarPoint::release() {
     }
 }
 
+// Moves the count shown towards the Star Points won so far, one point every four frames.
 // 0x71007dcb38
 void UIStarPoint::update() {
     UIBase::update();
@@ -65,11 +68,13 @@ void UIStarPoint::update() {
     }
 }
 
+// Shows the counter.
 void UIStarPoint::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Base->show();
 }
 
+// Hides the counter and its stars.
 void UIStarPoint::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();

@@ -48,5 +48,9 @@ public:
     s32 m_Mode = 0;                    // 0x20
     std::string m_Name;                // 0x28: "fld" or "btl"
 };
+static_assert(sizeof(MemoryPoolSet) == 0x40, "MemoryPoolSet layout");
+static_assert(offsetof(MemoryPoolSet, m_Name) == 0x28, "MemoryPoolSet layout");
+static_assert(sizeof(MemoryPoolSet::Allocation) == 0x18, "MemoryPoolSet::Allocation layout");
+static_assert(offsetof(MemoryPoolSet::Allocation, m_Offset) == 0x10, "MemoryPoolSet::Allocation layout");
 
 }  // namespace gfx

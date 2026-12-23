@@ -19,6 +19,7 @@ namespace ui {
 
 UIRepeatDlyLv::~UIRepeatDlyLv() {}
 
+// Loads the gauge, the buttons, the stick, the star and the check mark.
 void UIRepeatDlyLv::entry() {
     if (isEntried()) {
         return;
@@ -51,6 +52,7 @@ void UIRepeatDlyLv::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 void UIRepeatDlyLv::release() {
     if (isEntried()) {
         UIBase::release();
@@ -60,6 +62,8 @@ void UIRepeatDlyLv::release() {
 // The frames a key glows after it is pressed.
 static const f32 REPEAT_DLY_LV_KEY_GLOW = 12.0f;
 
+// Keeps the button or stick lit for a moment after each press, and hides the display when its
+// closing animation is over.
 // 0x710080e3bc
 void UIRepeatDlyLv::update() {
     UIBase::update();
@@ -151,6 +155,7 @@ __attribute__((always_inline)) static inline unit::BTLUNIT* PartyUnit(BattleWork
     return nullptr;
 }
 
+// Draws the gauge with its levels, what to mash, and the result.
 // 0x710080e5a8
 void UIRepeatDlyLv::draw() {
     if (m_State == REPEAT_DLY_LV_STATE_SHOWN || m_State == REPEAT_DLY_LV_STATE_END) {
@@ -597,8 +602,10 @@ void UIRepeatDlyLv::draw() {
     UIBase::draw();
 }
 
+// Does nothing: start() opens the display.
 void UIRepeatDlyLv::show() {}
 
+// Hides the display and stops its sound.
 void UIRepeatDlyLv::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();

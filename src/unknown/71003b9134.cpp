@@ -256,8 +256,8 @@ void GridLightProbe::addSearchPath(const char* path) {
 }
 
 // FAKE: ClearProbeSearchPaths and UnloadProbes are invented out-of-line helpers for GfxObj::finalize
-// 0x71003628b4 (docs/FAKES.md): left as calls before link, JumpThreading splits finalize's
-// shared_ptr copy on the null control block, and ThinLTO inlines them into both copies.
+// 0x71003628b4: left as calls before link, JumpThreading splits finalize's shared_ptr copy on the
+// null control block, and ThinLTO inlines them into both copies.
 void ClearProbeSearchPaths(GridLightProbe* probes) { probes->m_SearchPaths.clear(); }
 
 void UnloadProbes(GridLightProbe* probes) {
@@ -298,7 +298,7 @@ nn::gfx::DescriptorSlot GridLightProbe::findLevelTexture(const char* name) const
     return FindTextureSlot(textures, name);
 }
 
-// FAKE: the reads of gfx/grid_light_probe.h (docs/FAKES.md): main has only inlined copies, made at the link.
+// FAKE: the reads of gfx/grid_light_probe.h: main has only inlined copies, made at the link.
 bool IsProbeHeaderLoaded(const GridLightProbe& probes) { return probes.m_Header != nullptr; }
 
 bool AreProbesLoaded(const GridLightProbe& probes) {
@@ -311,7 +311,7 @@ static inline const GridLightProbe::Header* SelectHeader(const GridLightProbe& p
     const GridLightProbe::Header* header;
     if (index < probes.m_SubProbes.size()) {
         header = probes.m_SubProbes[index].m_Header;
-        FAKE_BARRIER();  // FAKE (docs/FAKES.md): keeps the two arms' loads apart, as main has them
+        FAKE_BARRIER();  // FAKE: keeps the two arms' loads apart, as main has them
     } else {
         header = probes.m_Header;
     }
@@ -320,7 +320,7 @@ static inline const GridLightProbe::Header* SelectHeader(const GridLightProbe& p
 
 nn::util::Vector3fType GetProbeOrigin(const GridLightProbe& probes) {
     nn::util::Vector3fType origin = {vdupq_n_f32(0.0f)};
-    FAKE_VALUE_FP(origin._v);  // FAKE (docs/FAKES.md): zeroed before the header is chosen, as in main
+    FAKE_VALUE_FP(origin._v);  // FAKE: zeroed before the header is chosen, as in main
     const GridLightProbe::Header* header = SelectHeader(probes);
     origin._v = vld1q_lane_f32(&header->m_Origin[0], origin._v, 0);
     origin._v = vld1q_lane_f32(&header->m_Origin[1], origin._v, 1);

@@ -16,34 +16,38 @@
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
 
-#define HIDDEN __attribute__((visibility("hidden")))
-
 using wld::base::Model;
 
+// Plays the sound `flagname` at a character.
 static snd::VoiceHandle PlaySE(ChrHandle handle, as::string flagname, f32 vol) {
     as::Context::current()->done();
     Chr* chr = handle.get();
     return chr->playSE(flagname.c_str(), vol, 0.0f);
 }
 
+// Plays the sound `flagname` at a character. `name` is what scripts can find the running sound by.
 static snd::VoiceHandle PlaySE(ChrHandle handle, as::string name, as::string flagname, f32 vol) {
     as::Context::current()->done();
     Chr* chr = handle.get();
     return chr->playSE(name.c_str(), flagname.c_str(), vol, 0.0f);
 }
 
+// Plays the sound `flagname` at a character, fading in over `fade`.
 static snd::VoiceHandle PlaySE(ChrHandle handle, as::string flagname, f32 vol, f32 fade) {
     as::Context::current()->done();
     Chr* chr = handle.get();
     return chr->playSE(flagname.c_str(), vol, fade);
 }
 
+// Plays the sound `flagname` at a character, fading in over `fade`. `name` is what scripts can find
+// the running sound by.
 static snd::VoiceHandle PlaySE(ChrHandle handle, as::string name, as::string flagname, f32 vol, f32 fade) {
     as::Context::current()->done();
     Chr* chr = handle.get();
     return chr->playSE(name.c_str(), flagname.c_str(), vol, fade);
 }
 
+// Stops the sound that was started under the character's own name.
 static void StopSE(ChrHandle handle) {
     as::Context::current()->done();
     if (Chr* chr = handle.get()) {
@@ -54,6 +58,7 @@ static void StopSE(ChrHandle handle) {
     }
 }
 
+// Stops the sound `name` of a character.
 static void StopSE(ChrHandle handle, as::string name) {
     as::Context::current()->done();
     if (Chr* chr = handle.get()) {
@@ -61,6 +66,7 @@ static void StopSE(ChrHandle handle, as::string name) {
     }
 }
 
+// Fades the volume of all sounds of a character to `vol`.
 static void SetVolumeSE(ChrHandle handle, f32 vol, f32 fade) {
     as::Context::current()->done();
     if (Chr* chr = handle.get()) {
@@ -70,6 +76,7 @@ static void SetVolumeSE(ChrHandle handle, f32 vol, f32 fade) {
     }
 }
 
+// Fades the volume of all sounds of a character to `vol`; the same as SetVolumeSE.
 static void SetActorVolumeSE(ChrHandle handle, f32 vol, f32 fade) {
     as::Context::current()->done();
     if (Chr* chr = handle.get()) {
@@ -86,6 +93,7 @@ static void SetSignalAddName(Chr* chr, const char* name) {
     }
 }
 
+// Sets the text that is added to the names of the sounds in a character's animations.
 static void SetSoundSignalAddName(ChrHandle handle, as::string name) {
     if (Chr* chr = handle.get()) {
         SetSignalAddName(chr, name.c_str());
@@ -93,6 +101,8 @@ static void SetSoundSignalAddName(ChrHandle handle, as::string name) {
     as::Context::current()->done();
 }
 
+// Switches the control name `name` of the sounds in a character's animations without playing
+// anything.
 static void SetSignalCtrlNameNoPlay(Chr* chr, const char* name, bool on) {
     Model* model = chr->m_ModelLoads.m_Model.operator->();
     if (model->hasCurrentObj() && model->m_SoundSignal.isValid()) {
@@ -100,6 +110,8 @@ static void SetSignalCtrlNameNoPlay(Chr* chr, const char* name, bool on) {
     }
 }
 
+// Switches the control name `name` of the sounds in a character's animations without playing
+// anything.
 static void SetSoundSignalCtrlNameNoPlay(ChrHandle handle, as::string name, bool v) {
     if (Chr* chr = handle.get()) {
         SetSignalCtrlNameNoPlay(chr, name.c_str(), v);
@@ -112,6 +124,7 @@ namespace wld::base {
 void FadeOutSoundSignal(Model* model, f32 fade);
 }
 
+// Fades out the sounds that a character's animations have started.
 static void StopSoundSignal(ChrHandle handle, f32 fade) {
     if (Chr* chr = handle.get()) {
         wld::base::FadeOutSoundSignal(chr->m_ModelLoads.m_Model.operator->(), fade);
@@ -119,6 +132,7 @@ static void StopSoundSignal(ChrHandle handle, f32 fade) {
     as::Context::current()->done();
 }
 
+// Lets a character's animations play their sounds.
 static void EnableSoundSignal(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
         chr->m_ModelLoads.m_Model->enableSoundSignal(true, true);
@@ -126,6 +140,7 @@ static void EnableSoundSignal(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// Keeps a character's animations from playing their sounds.
 static void DisableSoundSignal(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
         chr->m_ModelLoads.m_Model->disableSoundSignal(true, true);
@@ -133,6 +148,7 @@ static void DisableSoundSignal(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// Plays the jump sound for the ground a character stands on.
 static void PlayJump(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
         chr->updateHitShape();
@@ -140,6 +156,7 @@ static void PlayJump(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// Plays the landing sound and effect for the ground a character stands on.
 static void PlayLanding(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
         chr->updateDispModel(true);
@@ -147,6 +164,7 @@ static void PlayLanding(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// Plays only the landing sound for the ground a character stands on.
 static void PlayLandingSE(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
         chr->setHitActive(true);
@@ -154,6 +172,7 @@ static void PlayLandingSE(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// Lets a character be heard while it is hidden.
 static void EnableHidingSE(ChrHandle handle) {
     as::Context::current()->done();
     if (Chr* chr = handle.get()) {
@@ -165,6 +184,7 @@ static void EnableHidingSE(ChrHandle handle) {
     }
 }
 
+// Keeps a character silent while it is hidden.
 static void DisableHidingSE(ChrHandle handle) {
     as::Context::current()->done();
     if (Chr* chr = handle.get()) {
@@ -176,6 +196,7 @@ static void DisableHidingSE(ChrHandle handle) {
     }
 }
 
+// Fades out all sounds of a character.
 static void StopAllSE(ChrHandle handle, f32 fade) {
     as::Context::current()->done();
     if (handle.get() != nullptr) {
@@ -183,6 +204,7 @@ static void StopAllSE(ChrHandle handle, f32 fade) {
     }
 }
 
+// Hands a text to the sounds that run with a character, which they can choose a sound by.
 static void SoundTriggerSetString(ChrHandle handle, as::string str) {
     Chr* chr = handle.get();
     const char* s = str.c_str();
@@ -193,6 +215,7 @@ static void SoundTriggerSetString(ChrHandle handle, as::string str) {
     as::Context::current()->done();
 }
 
+// Whether a footstep is due in a character's animation in this frame.
 static bool IsFootstepsTiming(ChrHandle handle) {
     as::Context::current()->done();
     return handle->isFootstepsTiming();

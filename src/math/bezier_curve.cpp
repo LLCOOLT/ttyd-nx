@@ -188,7 +188,7 @@ T QuadraticEaseOut(f32 t, T start, T end) {
 // 0x710027e140 (Vec2)
 template <typename T>
 T QuadraticEaseInOut(f32 t, T start, T end) {
-    T s = start;   // both read before the halves are taken
+    T s = start;   // both read before the halves are taken (the four loads first)
     T e = end;
     T mid = s * 0.5f + e * 0.5f;
     if (t < 0.5f) {
@@ -364,9 +364,10 @@ T BounceEaseInOut(f32 t, T start, T end, s32 count) {
     return mid + BounceEaseOut((t - 0.5f) * 2, mid, end, count);
 }
 
-// How Evaluate ends a curve. FAKE (docs/FAKES.md): the Vec3 instance leaves through one shared exit for a
-// length of 0 and one for every value, which gives the start and the end main's registers (q3, q2);
-// the f32 and Vec2 instances match with a return of their own per curve.
+// How Evaluate ends a curve.
+// FAKE: the Vec3 instance leaves through one shared exit for a length of 0 and one for every value,
+// which gives the start and the end main's registers (q3, q2); the f32 and Vec2 instances match
+// with a return of their own per curve.
 template <typename T>
 struct CurveExit {
     static const bool SHARED = false;
@@ -375,8 +376,8 @@ struct CurveExit {
 template <>
 struct CurveExit<Vec3> {
     static const bool SHARED = true;
-    // FAKE: FAKE_USE_FP_VOLATILE (docs/FAKES.md): main reloads the start before the length test of the
-    // curves that called GetValue, and of the two EaseIn fallbacks below.
+    // FAKE: FAKE_USE_FP_VOLATILE: main reloads the start before the length test of the curves that
+    // called GetValue, and of the two EaseIn fallbacks below.
     static void KeepStart(const Vec3& start) { FAKE_USE_FP_VOLATILE(start._v); }
 };
 
@@ -405,9 +406,9 @@ struct CurveExit<Vec3> {
     CURVE_RESULT(value)
 
 // The same for the EaseIn that a Quadratic or Cubic curve falls back to with too few control values.
-// FAKE (docs/FAKES.md): the Vec3 instance leaves these two through a zero exit of their own, `zero_fallback`
-// (merged with `zero` after register allocation): main reloads the end after the length test here, not
-// before it as in the other curves.
+// FAKE: the Vec3 instance leaves these two through a zero exit of their own, `zero_fallback` (merged
+// with `zero` after register allocation): main reloads the end after the length test here, not before
+// it as in the other curves.
 #define CURVE_RESULT_FALLBACK(value)     \
     if (CurveExit<T>::SHARED) {          \
         CurveExit<T>::KeepStart(start);  \
@@ -661,8 +662,9 @@ static inline f32 EvaluateListF32(f32 time, f32 time_s, const CScriptArray& list
     for (u32 i = 0; i < n; i++) {
         timeRate += static_cast<const EasingParam*>(list.At(i))->GetTimeRate();
     }
+    // FAKE: `rTimeRate` is bound to s12, the register it has in main.
     register f32 rTimeRate asm("s12") = timeRate;
-    asm volatile("" :: "w"(rTimeRate));
+    FAKE_USE_FP_VOLATILE(rTimeRate);
     f32 t = rate / time_s;
     f32 value = CurveValue<f32>::Zero();
     f32 sum = 0.0f;
@@ -687,8 +689,9 @@ static inline f32 EvaluateListF32(f32 time, f32 time_s, const CScriptArray& list
         value += delta;
         begin = end;
     }
+    // FAKE: `rValue` is bound to s11, the register it has in main.
     register f32 rValue asm("s11") = value;
-    asm volatile("" :: "w"(rValue));
+    FAKE_USE_FP_VOLATILE(rValue);
     return (value + Evaluate<f32>(t - begin, span, *static_cast<const EasingParam*>(list.At(i))) * curveLength) /
            length;
 }
@@ -782,6 +785,7 @@ T EvaluateLoop(f32 time, f32 time_s, const CScriptArray& list) {
     return top / half - (Evaluate<T>(rate, 1.0f, list) - top) / rest;
 }
 
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template f32 Evaluate<f32>(f32 time, f32 time_s, const EasingParam& p);
 template Vec2 Evaluate<Vec2>(f32 time, f32 time_s, const EasingParam& p);
 // 0x710027b070

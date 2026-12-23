@@ -95,5 +95,10 @@ public:
     s32 m_ChannelNum;      // 0x94c
     IEffectSignal* m_Factory;  // 0x950
 };
+static_assert(sizeof(EffectSignal) == 0x958, "EffectSignal layout");
+static_assert(offsetof(EffectSignal, m_Node) == 0x8a0, "EffectSignal layout");
+static_assert(offsetof(EffectSignal, m_Suffix) == 0x904, "EffectSignal layout");
+static_assert(offsetof(EffectSignal, m_Factory) == 0x950, "EffectSignal layout");
+static_assert(sizeof(EffectSignal::Channel) == 0x80, "EffectSignal::Channel layout");
 
 }  // namespace snd

@@ -46,7 +46,7 @@ s32 PrintCore(bool first, s32* result, s32* state, u32* toge, s32 index, const m
 // Parts of PrintCore (src/msg/message.cpp): points the tail of `message` at the battle unit `unit` names (the
 // counterpart of msg::Message::setTargetChr), points it at a position, and finds where the tail of a message that
 // `unit` speaks points, from the unit.
-// FAKE: names of ours for code main has inlined at the link only (docs/FAKES.md).
+// FAKE: names of ours for code main has inlined at the link only.
 void SetTargetUnit(msg::Message& message, const wld::btl::unit::UnitHandle& unit);
 void PointTogeAt(msg::Message* message, math::Vec3 pos);
 void GetUnitTogeOffset(const wld::btl::unit::BTLUNIT* unit, f32* x, f32* y, f32* z);
@@ -66,6 +66,8 @@ struct WindowParam {
     bool cancelPlusMinus = false; // 0x1a8
     std::string closeSE = "";     // 0x1b0
 };
+static_assert(sizeof(WindowParam) == 0x1c8, "WindowParam layout");
+static_assert(offsetof(WindowParam, closeSE) == 0x1b0, "WindowParam layout");
 
 // Adds the text `label` to the message open in `*window` the first time, then tells whether it is
 // done (0x710096fb90), and the same with insert values (0x71009700a0).

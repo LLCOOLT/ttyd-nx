@@ -104,6 +104,7 @@ void TaskManager::kick() {
     }
 }
 
+// Queues a task for the graphics workers and wakes them. While the queue is full it starts what is waiting first.
 // 0x7100a8dba8
 void TaskManager::push(Task* task) {
     while (m_Count >= QUEUE_SIZE) {
@@ -127,6 +128,7 @@ namespace {
 
 // Run by one worker only, which takes it off the queue up front.
 inline bool IsSingle(const TaskDesc& d) { return !d.m_IsParallel && d.m_IsExclusive; }
+// Whether a task can run beside others.
 inline bool IsShared(const TaskDesc& d) { return d.m_IsParallel || !d.m_IsExclusive; }
 
 // Makes one call of `task` on worker `index`.

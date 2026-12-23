@@ -86,6 +86,8 @@ SsaoObj::~SsaoObj() {
     m_Finalizer.finalize();
 }
 
+// Writes the frame's constants: the screen size, what turns a depth back into a position, and the strength of the
+// occlusion.
 // 0x710038062c
 void SsaoObj::calc() {
     ScreenSpaceObj::calc();
@@ -110,6 +112,7 @@ void SsaoObj::calc() {
     m_UniformBuffer.unmap();
 }
 
+// Draws the darkening of corners and creases for the main scene.
 // 0x7100380770
 void SsaoObj::draw(CommandBuffer& buffer) {
     drawEx(buffer, false);

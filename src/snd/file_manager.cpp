@@ -34,6 +34,7 @@ Handle FileManager::OpenFile(const char* path, s32 flags) {
     return Handle(file);
 }
 
+// Creates an ELF file object for `path`; the file is read when it is told to load.
 // 0x710002b3f0
 Handle FileManager::OpenElfFile(const char* path, s32 flags) {
     target::File* file = g_Proxy->CreateElfFile(m_Owner, path, flags);

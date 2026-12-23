@@ -8,19 +8,13 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "math/vector.h"
+#include "script/field.h"
 #include "script/game.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/system_event.h"
 #include "wld/manager.h"
 #include "wld/res/manager.h"
 #include "wld/res/res.h"
-
-// An entry of the field's parameter table (wld::fld::data::s_data of the field data module).
-struct FieldData {
-    const char* m_Id;
-    f32 m_Float;          // 0x8
-    const char* m_String;  // 0x10
-};
 
 // An entry of the table's index by id (wld::fld::data::s_sorted_id_list), sorted by m_Id.
 struct FieldDataId {
@@ -33,6 +27,7 @@ static inline void* GetFieldSymbol(const char* name) {
     return g_Wld->m_FieldData.getAs<wld::res::ResElf>()->getSymbol(name);
 }
 
+// Compares two rows of the field parameter table by id, for the search.
 static int CompareFieldDataId(const void* a, const void* b) {
     return strcmp(static_cast<const FieldDataId*>(a)->m_Id, static_cast<const FieldDataId*>(b)->m_Id);
 }
@@ -55,12 +50,16 @@ const FieldData* GetParameter(const char* id, s32 offset) {
     return nullptr;
 }
 
+// A number of the field parameter table, 0 when it is missing. `offset` picks a row after the one
+// called `id`.
 static f32 GetFloatParameter(const as::string& id, s32 offset) {
     const FieldData* data = GetParameter(id.c_str(), offset);
     as::Context::current()->done();
     return data != nullptr ? data->m_Float : 0.0f;
 }
 
+// A text of the field parameter table, empty when it is missing. `offset` picks a row after the one
+// called `id`.
 static as::string GetStringParameter(const as::string& id, s32 offset) {
     const FieldData* data = GetParameter(id.c_str(), offset);
     as::Context::current()->done();

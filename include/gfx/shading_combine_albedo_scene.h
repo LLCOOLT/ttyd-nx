@@ -3,6 +3,8 @@
 // gfx::ShadingCombineAlbedoScene (RTTI names): draws the shading pass of a gfx::CombineAlbedoScene
 // as a render object of its own. Member names are invented (NAME_PROVENANCE.md).
 
+#include <stddef.h>
+
 #include "gfx/render_obj.h"
 
 namespace gfx {
@@ -24,5 +26,7 @@ public:
 
     CombineAlbedoScene* m_Scene;  // 0x598: the scene whose shading is drawn
 };
+static_assert(sizeof(ShadingCombineAlbedoScene) == 0x5a0, "ShadingCombineAlbedoScene layout");
+static_assert(offsetof(ShadingCombineAlbedoScene, m_Scene) == 0x598, "ShadingCombineAlbedoScene layout");
 
 }  // namespace gfx

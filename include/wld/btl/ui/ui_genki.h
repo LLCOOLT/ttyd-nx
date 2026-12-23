@@ -3,6 +3,8 @@
 // The display of Sweet Treat (RTTI wld::btl::ui::UIGenki, vtable 0x7100ee3398;
 // src/wld/btl/ui/ui_genki.cpp).
 
+#include <stddef.h>
+
 #include "wld/btl/ui/ui.h"
 
 namespace wld {
@@ -63,6 +65,12 @@ public:
     // GENKI_STATE_*
     s32 m_State = 0;  // 0xa14
 };
+static_assert(sizeof(UIGenki) == 0xa20, "UIGenki layout");
+static_assert(offsetof(UIGenki, m_Base) == 0x1f0, "UIGenki layout");
+static_assert(offsetof(UIGenki, m_PhpText) == 0x42a, "UIGenki layout");
+static_assert(offsetof(UIGenki, m_State) == 0xa14, "UIGenki layout");
+static_assert(sizeof(UIGenki::Target) == 0x30, "UIGenki::Target layout");
+static_assert(offsetof(UIGenki::Target, m_Scale) == 0x20, "UIGenki::Target layout");
 
 // UIGenki::m_State: off, shown, closing (GenkiEnd plays the icons' "AC_SpSkill1_6_HealIcon_Out"),
 // closed.

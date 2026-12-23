@@ -32,7 +32,8 @@ data::UNITFIXDATA unit_faker_mario("ENEMY_FAKER_MARIO_BASIC_PARAM", 0, "ENEMY_FA
                                    "fakerMario_parts", "fakerMario_init_event", faker_mario_data_table);
 
 // The entry of the fake Mario's table for the gullible partner `party` (null for another kind).
-__attribute__((always_inline)) /* FAKE */ static inline FakerParam* GetFakerParam(BTLUNIT* unit, BTLUNIT* party) {
+// FAKE: always_inline: main inlines both calls; clang finds it too large.
+__attribute__((always_inline)) static inline FakerParam* GetFakerParam(BTLUNIT* unit, BTLUNIT* party) {
     FakerParam* params = static_cast<FakerParam*>(unit->m_KindWork);
     if (party->m_Kind == "UNITKIND_ENEMY_GULLIBLE_CHRISTINE") {
         return &params[0];

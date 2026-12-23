@@ -15,6 +15,7 @@
 #include "wld/fld/party/party.h"
 
 // The base state's vtable is the manager's (src/wld/fld/party/party_state_manager.cpp).
+// Kept (possibly original): instantiated in another file, as in main.
 extern template class wld::base::State<wld::fld::party::Party>;
 
 namespace wld {
@@ -33,6 +34,8 @@ public:
 
     bool m_Finished;  // 0x4d (the base's tail padding): set as update changes to the next state; exit tests it
 };
+static_assert(sizeof(BeginSlitMode) == 0x50, "BeginSlitMode layout");
+static_assert(offsetof(BeginSlitMode, m_Finished) == 0x4d, "BeginSlitMode layout");
 
 class Command : public base::State<Party> {
 public:
@@ -49,6 +52,9 @@ public:
     bool m_OnJin10;         // 0x61: the command started on the map jin_10
     u8 pad_62[0x70 - 0x62];
 };
+static_assert(sizeof(Command) == 0x70, "Command layout");
+static_assert(offsetof(Command, m_StartPos) == 0x50, "Command layout");
+static_assert(offsetof(Command, m_OnJin10) == 0x61, "Command layout");
 
 class CommandHint : public base::State<Party> {
 public:
@@ -77,6 +83,8 @@ public:
 
     bool m_FacingLeft;  // 0x4d (the base's tail padding): whether the partner faced left on enter
 };
+static_assert(sizeof(EndSlitMode) == 0x50, "EndSlitMode layout");
+static_assert(offsetof(EndSlitMode, m_FacingLeft) == 0x4d, "EndSlitMode layout");
 
 class Fall : public base::State<Party> {
 public:
@@ -91,6 +99,9 @@ public:
     bool m_ChangeAnime;  // 0x58: the fall animation is still to be set
     u8 pad_59[0x60 - 0x59];
 };
+static_assert(sizeof(Fall) == 0x60, "Fall layout");
+static_assert(offsetof(Fall, m_Time) == 0x50, "Fall layout");
+static_assert(offsetof(Fall, m_ChangeAnime) == 0x58, "Fall layout");
 
 class FallDir : public base::State<Party> {
 public:
@@ -103,6 +114,8 @@ public:
     f32 m_Time;  // 0x50: the time fallen, advanced by the frame time
     u8 pad_54[0x58 - 0x54];
 };
+static_assert(sizeof(FallDir) == 0x58, "FallDir layout");
+static_assert(offsetof(FallDir, m_Time) == 0x50, "FallDir layout");
 
 class Init : public base::State<Party> {
 public:
@@ -168,6 +181,8 @@ public:
 
     std::string m_SubAnime;  // 0x50: the animation last given to the partner's sub model
 };
+static_assert(sizeof(Stop) == 0x68, "Stop layout");
+static_assert(offsetof(Stop, m_SubAnime) == 0x50, "Stop layout");
 
 class Walk : public base::State<Party> {
 public:

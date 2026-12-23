@@ -24,21 +24,13 @@
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 #include "gfx/shapes/text_pane.h"
+#include "script/field.h"
 
 namespace msg {
 // The width and height of the text with this label (0x71002a5780; until msg/text_writer.h
 // declares it so).
 math::Vec2 CalcTextSize(TextWriter* writer, const char* label);
 }  // namespace msg
-
-// An entry of the field's parameter table and its lookup (src/script/field.cpp). FIXME: declared
-// the same way in src/msg/message_file.cpp; move it to a header.
-struct FieldData {
-    const char* m_Id;
-    f32 m_Float;           // 0x8
-    const char* m_String;  // 0x10
-};
-const FieldData* GetParameter(const char* id, s32 offset);
 
 namespace ui {
 namespace hud {

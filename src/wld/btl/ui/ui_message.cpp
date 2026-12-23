@@ -73,6 +73,7 @@ void UIMessage::entry() {
     m_Layout = new UILayer(m_Manager);
     addChild(m_Layout);
     m_Layout->load("Command_Layout", "ui/battle", "Command_Layout");
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
         m_Explains[i].m_Layer = new UILayer(m_Manager);
@@ -84,6 +85,7 @@ void UIMessage::entry() {
     }
 }
 
+// Frees the windows.
 // 0x710078a160
 void UIMessage::release() {
     UIBase::release();
@@ -263,6 +265,7 @@ void UIMessage::announce() {
     }
 }
 
+// Whether any of the windows is open.
 // 0x710078ac20
 bool UIMessage::isOpen() {
     for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
@@ -294,11 +297,13 @@ void UIMessage::setup() {
     m_Ready = true;
 }
 
+// Shows the display.
 void UIMessage::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Layout->show();
 }
 
+// Closes all windows at once.
 void UIMessage::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Layout->hide();

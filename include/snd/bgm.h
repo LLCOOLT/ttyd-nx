@@ -179,12 +179,10 @@ public:
     void CleanStack();
 
     // Whether channel 0, or channel `ch`, of the top music plays (0x7100072c78, 0x7100072cd8),
-    // the play time of channel 0 (0x710007224c), and the volume of the music that is heard
-    // (0x71000740ec).
+    // and the play time of channel 0 (0x710007224c).
     bool IsActive();
     bool IsActive(s32 ch);
     f32 GetPlayTime();
-    f32 GetActiveVolume();
 
     // Stops and removes every piece of music on the stack (0x710006ece8).
     void Clear(f32 fade);
@@ -237,6 +235,13 @@ public:
     // Cleared when Stop pops an entry.
     s32 m_StopCount;
 };
+static_assert(sizeof(BGM::Channel) == 0x70, "BGM::Channel layout");
+static_assert(offsetof(BGM::Channel, m_LpfBase) == 0x50, "BGM::Channel layout");
+static_assert(offsetof(BGM::Channel, m_PlayTime) == 0x6c, "BGM::Channel layout");
+static_assert(sizeof(BGM::Entry) == 0x300, "BGM::Entry layout");
+static_assert(offsetof(BGM::Entry, m_IsTrain) == 0x2a7, "BGM::Entry layout");
+static_assert(offsetof(BGM::Entry, m_MeasureEx) == 0x2cc, "BGM::Entry layout");
+static_assert(offsetof(BGM::Entry, m_Sync) == 0x2ec, "BGM::Entry layout");
 
 namespace bgm {
 

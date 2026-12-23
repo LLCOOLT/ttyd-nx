@@ -71,6 +71,8 @@ public:
     s32 m_WriteSlot;    // 0x1c
     s32 m_CheckSlot;    // 0x20
 };
+static_assert(sizeof(Pouch) == 0x28, "Pouch layout");
+static_assert(offsetof(Pouch, m_CheckSlot) == 0x20, "Pouch layout");
 
 }  // namespace data
 }  // namespace save

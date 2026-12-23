@@ -33,6 +33,7 @@ private:
     u8 m_Type;            // 0x14
     u8 pad_15[0x40 - 0x15];
 };
+static_assert(sizeof(ResUserData) == 0x40, "ResUserData layout");
 
 inline const ResUserData* ResBone::GetUserData(int index) const {
     return &m_pUserDataArray[index];

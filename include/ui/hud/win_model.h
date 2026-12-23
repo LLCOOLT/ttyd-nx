@@ -51,6 +51,7 @@ const s32 WIN_PARTY_CHR_COUNT = 7;
 const s32 WIN_STONE_COUNT = 7;
 
 // The party menu's locators for the partners, by party id ("None" for id 0).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const char* const g_WinPartyLocators[1 + WIN_PARTY_CHR_COUNT];
 
 // One of the seven effects the menu started, at the end of WinModel: an effect and its id, as
@@ -199,11 +200,8 @@ void winMenuIn(WinWork* wp);
 void winMenuOut(WinWork* wp);
 // Puts the star power gauge of Mario's page at `maxSp` and `sp` hundredths (0x7100489d3c).
 void winMarioSpAnim(WinWork* wp, s32 sp, s32 maxSp);
-// Scroll the memo's star piece and shine sprite lists a quarter of the way towards row `row`
-// (0x7100488154, 0x71004888d4), and the art and sound galleries' lists (0x7100ab11b0,
-// 0x7100ab5360). Names invented in the drafting of ui/hud_3; not decompiled yet.
-void winMemoStarPieceScroll(WinWork* wp, f32* scroll, s32* top, s32 row, s32 cursor);
-void winMemoShineScroll(WinWork* wp, f32* scroll, s32* top, s32 row, s32 cursor);
+// Scroll the art and sound galleries' lists a quarter of the way towards their row (0x7100ab11b0,
+// 0x7100ab5360). Names invented.
 void winArtGalleryScroll(WinWork* wp);
 void winSoundGalleryScroll(WinWork* wp);
 

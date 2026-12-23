@@ -71,6 +71,7 @@ void StopCountDownSe() {
 namespace {
 
 // The beat for the seconds left: faster below 60, 30 and 10 seconds; `half` is the half-second beat.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void PlayCountDownSe(s32 sec, bool half, f32 volume) {
     if (sec >= 60) {
         if (!half) {

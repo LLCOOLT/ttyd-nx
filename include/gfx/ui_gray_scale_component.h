@@ -30,5 +30,8 @@ public:
     f32 m_Rate = 0.0f;                        // 0x18: the whole model's, used while not 0
     bool m_IsDirty = false;                   // 0x1c: a rate changed since the last calc
 };
+static_assert(sizeof(UiGrayScaleComponent) == 0x20, "UiGrayScaleComponent layout");
+static_assert(offsetof(UiGrayScaleComponent, m_Model) == 0x8, "UiGrayScaleComponent layout");
+static_assert(offsetof(UiGrayScaleComponent, m_IsDirty) == 0x1c, "UiGrayScaleComponent layout");
 
 }  // namespace gfx

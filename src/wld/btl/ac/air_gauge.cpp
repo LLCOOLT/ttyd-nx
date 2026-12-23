@@ -32,6 +32,7 @@ namespace ac {
 namespace {
 
 // The chance in a hundred that a command played by itself succeeds (none).
+// BUG: a roll of 0 to 99 is tested with `<`, so it never succeeds.
 const s32 AUTO_SUCCESS_RATE = 0;
 
 struct AirGaugeDecayEntry {
@@ -214,6 +215,7 @@ s32 AirGaugeMain() {
                 if (p2 > 3) {
                     goto chk5;
                 }
+                // FAKE: the annotation hides `ac` from the optimiser.
                 reinterpret_cast<ACWork*>(__builtin_annotation(reinterpret_cast<uintptr_t>(ac), "r3"))
                     ->m_OutputParams[0] = 3;
                 goto set_op2;
@@ -225,6 +227,7 @@ s32 AirGaugeMain() {
                 if (p2 > 4) {
                     goto chk6;
                 }
+                // FAKE: the annotation hides `ac` from the optimiser.
                 reinterpret_cast<ACWork*>(__builtin_annotation(reinterpret_cast<uintptr_t>(ac), "r4"))
                     ->m_OutputParams[0] = 4;
                 goto set_op2;
@@ -233,6 +236,7 @@ s32 AirGaugeMain() {
                     ac->m_OutputParams[0] = 4;
                     goto set_op2;
                 }
+                // FAKE: the annotation hides `ac` from the optimiser.
                 reinterpret_cast<ACWork*>(__builtin_annotation(reinterpret_cast<uintptr_t>(ac), "r5"))
                     ->m_OutputParams[0] = 5;
             }

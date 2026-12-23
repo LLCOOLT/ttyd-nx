@@ -28,8 +28,8 @@ const f32 ANIME_STOP_FADE = 33.0f;
 // The output mode (IProxy) at which a channel plays its surround sounds.
 const s32 OUTPUT_MODE_SURROUND = 2;
 
-// FAKE: always_inline (docs/FAKES.md): main inlines it into StopLightAnime, StopEffectAnime and
-// StopVoiceAnime (StopAnime has the body written out).
+// FAKE: always_inline: main inlines it into StopLightAnime, StopEffectAnime and StopVoiceAnime
+// (StopAnime has the body written out).
 // Stops channel `index` of `channels` and forgets its data: its own voice (if it stops with the
 // anime, or if `kill`), its trigger and action sets, its entries' voices and effect emitters. Clears
 // the channel's bit in `mask`; the signal goes idle once no channel of any kind plays.
@@ -164,6 +164,7 @@ SoundSignal::SoundSignal(Manager* owner, const char* name, s32 animeChannelCount
     m_KeepAlive = false;
     s32 ac = animeChannelCount;
     s32 chSize = sizeof(Channel);
+    // FAKE: an empty asm hides `ac` and `chSize` from the optimiser and counts as a write to memory.
     asm volatile("" : "+r"(ac), "+r"(chSize) :: "memory");
     m_AnimeMask = 0;
     m_EffectAnimeMask = 0;
@@ -277,7 +278,7 @@ void SoundSignal::Update() {
             }
         }
         if (finished) {
-            m_Owner->FreeSoundSignal(this);
+            m_Owner->StopSoundSignal(this);
             return;
         }
     }
@@ -798,9 +799,9 @@ void SoundSignal::UpdateLightAnime() {
                         }
                     }
                 }
-                // FAKE: the control names are checked out of line, after the playing code (docs/FAKES.md):
-                // main tests the count against 0 (`cmp #0; b.le`), so the loop's blocks do not follow the
-                // test directly. UpdateAnime has the plain loop.
+                // FAKE: the control names are checked out of line, after the playing code: main tests the
+                // count against 0 (`cmp #0; b.le`), so the loop's blocks do not follow the test directly.
+                // UpdateAnime has the plain loop.
                 if (m_CtrlNameCount > 0) {
                     goto checkCtrlNames;
                 }
@@ -1033,7 +1034,7 @@ void SoundSignal::StartAnime(SoundSignal* signal, SoundSignalTarget* target, con
     }
     Channel* channels = signal->m_AnimeChannels.get();
     Channel& channel = channels[index];
-    // FAKE: (docs/FAKES.md) as in StartLightAnime, main takes the address of channel.data before the stop call.
+    // FAKE: as in StartLightAnime, main takes the address of channel.data before the stop call.
     const data::SoundSignalData*& channelData = channel.data;
     StopAnime(signal, index, false, ANIME_STOP_FADE);
     signal->m_Target = target;
@@ -1188,8 +1189,8 @@ void SoundSignal::StartLightAnime(SoundSignal* signal, SoundSignalTarget* target
     }
     Channel* channels = signal->m_LightChannels.get();
     Channel& channel = channels[index];
-    // FAKE: (docs/FAKES.md) main takes the address of channel.data before the stop call, so the channel's
-    // address is computed there; through `channel.data` later the address is rebuilt after the if.
+    // FAKE: main takes the address of channel.data before the stop call, so the channel's address
+    // is computed there; through `channel.data` later the address is rebuilt after the if.
     const data::SoundSignalData*& channelData = channel.data;
     StopLightAnime(signal, index, false);
     signal->m_Target = target;
@@ -1367,7 +1368,7 @@ void SoundSignal::SetTarget(SoundSignal* signal, SoundSignalTarget* target, cons
             }
         }
     }
-    // FAKE: branch hint (docs/FAKES.md): main places the release block after the return and repeats the
+    // Kept (possibly original): branch hint: main places the release block after the return and repeats the
     // isValid test after the data and voice paths.
     if (__builtin_expect(!channel.voice.isValid() && channel.data == nullptr, 0)) {
         // Nothing to follow: let go of the target and the actor.
@@ -1759,7 +1760,7 @@ void SoundSignal::PlayEntry(Channel* channel, Entry* entry, const data::SoundSig
                 f32 x = 0.0f;
                 f32 y = 0.0f;
                 f32 z = 0.0f;
-                // FAKE: branch weight (docs/FAKES.md): main lays the bone arm out after the offset arm.
+                // FAKE: branch weight: main lays the bone arm out after the offset arm.
                 if (m_VoiceAnimeMask == 0 && __builtin_expect_with_probability(m_EffectAnimeMask == 0, 1, 0.2) &&
                     m_Target != nullptr) {
                     fnd::Vec3 pos = m_Target->getBonePosition(data->boneName);
@@ -1773,7 +1774,7 @@ void SoundSignal::PlayEntry(Channel* channel, Entry* entry, const data::SoundSig
                 PlayParam param(0.0f, 0.0f, 1.0f, false, 0, 0x10001, 0);
                 entry->voice = m_Owner->PlayVoicePos(Handle(), channel->name, name, hash, x, y, z, nullptr, param);
             } else if (__builtin_expect_with_probability(data->atOffset, 1, 0.757)) {
-                // FAKE: branch weight (docs/FAKES.md): main lays the shared PlayVoicePos call out after this arm.
+                // FAKE: branch weight: main lays the shared PlayVoicePos call out after this arm.
                 PlayParam param(0.0f, 0.0f, 1.0f, false, 0, 0x10001, 0);
                 entry->voice = m_Owner->PlayVoicePos(Handle(), channel->name, name, hash,
                                                      data->offsetX, data->offsetY, data->offsetZ, nullptr, param);

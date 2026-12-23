@@ -44,6 +44,8 @@ struct SatelliteSpline {
     math::Vec3 m_Table[5];    // 0x30: and its second derivatives
     f32 m_Frame;              // 0x80: 0..60
 };
+static_assert(sizeof(SatelliteSpline) == 0x90, "SatelliteSpline layout");
+static_assert(offsetof(SatelliteSpline, m_Frame) == 0x80, "SatelliteSpline layout");
 
 // Starts satellite `n`'s move along `path` (false when the slot is empty; 0x7100708990), and
 // moves it one frame (false once it has arrived, or for none; 0x7100708b80).
@@ -77,6 +79,8 @@ struct Chorogun {
     bool m_Reached;  // 0x60
     u8 pad_61[0x70 - 0x61];
 };
+static_assert(sizeof(Chorogun) == 0x70, "Chorogun layout");
+static_assert(offsetof(Chorogun, m_Reached) == 0x60, "Chorogun layout");
 const u32 CHOROGUN_FLAG_ALIVE = 1;
 const s32 CHOROGUN_NUM = 1000;
 // Chorogun::m_State values the natives set or wait for (the GameCube release's numbers).
@@ -95,6 +99,7 @@ const s32 CHOROGUN_STATE_ESCAPE = 60;       // run off the stage (chorogun_escap
 extern const fld::nannpc::Entry chorogun_ext_entries[];
 
 // The Fuzzies (0x71025ba500) and the target of their attack (chorogun_set_target_id).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Chorogun* chorogun;
 extern __attribute__((visibility("hidden"))) s32 chorogun_targetId;
 
@@ -122,6 +127,7 @@ struct FakerParam {
     s16 m_Fp;
     s16 m_MaxFp;
 };
+static_assert(sizeof(FakerParam) == 0x9c, "FakerParam layout");
 // The bodies of _load_param and _save_param: the partner `partyId` takes its values from the
 // fake Mario `id`'s table, or gives them to it (0x710070cb70, 0x710070cd30).
 void FakerMarioLoadParam(u32 id, u32 partyId);

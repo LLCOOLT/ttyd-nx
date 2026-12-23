@@ -58,6 +58,10 @@ public:
     List m_List;          // 0x08
     bool m_Initialized;   // 0x40
 };
+static_assert(sizeof(Crc32List) == 0x48, "Crc32List layout");
+static_assert(offsetof(Crc32List, m_Initialized) == 0x40, "Crc32List layout");
+static_assert(sizeof(Crc32List::List) == 0x38, "Crc32List::List layout");
+static_assert(offsetof(Crc32List::List, m_Mutex) == 0x18, "Crc32List::List layout");
 
 }  // namespace fnd
 

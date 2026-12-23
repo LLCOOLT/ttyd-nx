@@ -66,7 +66,7 @@ void CustomBGM::SetTrackVolume(s32 ch, f32 vol, f32 fade) {
 
 // 0x710084a038
 void CustomBGM::UpdateTrain(Entry& entry) {
-    Listener* listener = Manager::s_Instance->GetListener(-1);
+    Listener* listener = g_Manager->GetListener(-1);
     if (listener == nullptr) {
         return;
     }

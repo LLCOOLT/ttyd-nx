@@ -47,5 +47,9 @@ public:
         s32 m_TargetMonitorId;     // 0x80
     };
 };
+static_assert(sizeof(VirtualRenderComponent) == 0x90, "VirtualRenderComponent layout");
+static_assert(offsetof(VirtualRenderComponent, m_Name) == 0x8, "VirtualRenderComponent layout");
+static_assert(offsetof(VirtualRenderComponent, m_Model) == 0x50, "VirtualRenderComponent layout");
+static_assert(offsetof(VirtualRenderComponent, m_TargetMonitorId) == 0x80, "VirtualRenderComponent layout");
 
 }  // namespace gfx

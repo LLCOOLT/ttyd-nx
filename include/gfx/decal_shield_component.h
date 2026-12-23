@@ -40,5 +40,10 @@ public:
     models::DefaultObj* m_Model = nullptr;  // 0x08
     std::vector<Entry> m_Entries;  // 0x10
 };
+static_assert(sizeof(DecalShieldComponent) == 0x28, "DecalShieldComponent layout");
+static_assert(offsetof(DecalShieldComponent, m_Model) == 0x8, "DecalShieldComponent layout");
+static_assert(offsetof(DecalShieldComponent, m_Entries) == 0x10, "DecalShieldComponent layout");
+static_assert(sizeof(DecalShieldComponent::Entry) == 0x28, "DecalShieldComponent::Entry layout");
+static_assert(offsetof(DecalShieldComponent::Entry, m_Names) == 0x10, "DecalShieldComponent::Entry layout");
 
 }  // namespace gfx

@@ -180,6 +180,8 @@ void Manager::main() {
     }
 }
 
+// FAKE: the event is built field by field in a function of its own: main clears its start only
+// after the renderer is loaded.
 static gfx::SceneDrawEvent makeResetSceneDrawEvent(s32 arg) {
     gfx::SceneDrawEvent ev;
     ev.m_Width = 0.0f;
@@ -458,7 +460,7 @@ void Manager::loadFiles() {
     if (m_MailNotice == nullptr) {
         Incoming* item = new Incoming(this);
         m_Items.push_back(*item);
-        m_MailNotice = reinterpret_cast<MailNotice*>(item);
+        m_MailNotice = item;
     }
 }
 
@@ -468,6 +470,7 @@ struct MenuOpenRequest {
     s32 page;      // MENU_PAGE_*
     bool request;  // true: open
 };
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) MenuOpenRequest g_MenuOpenRequest;
 // The item the item page opens on (0x710255b088).
 extern __attribute__((visibility("hidden"))) std::string g_MenuOpenItem;

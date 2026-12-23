@@ -32,12 +32,13 @@ namespace shadow {
 struct Edge {
     nn::util::Vector3fType m_Points[2];
 };
+static_assert(sizeof(Edge) == 0x20, "Edge layout");
 
 class Shadow : public Finalizer {
 public:
     // Inline; gfx::DepthShadowObj's file emits the copy at 0x710091bd18, and the implicit
     // destructor at 0x710091b878.
-    // FAKE: noinline (docs/FAKES.md).
+    // FAKE: noinline: main calls it out of line, and clang would inline it.
     __attribute__((noinline)) explicit Shadow(Manager* manager) : m_Manager(manager) {}
 
     // Sets the shadow up as number `index` with a `size` x `size` map; `second` adds the second
@@ -87,6 +88,7 @@ public:
     // by its direction, the light's direction, the
     // distances the cascades cover (see DepthShadowObj::calc), and its CasterVolume.
     // The label is the older, invented name of the row in data/functions.csv.
+    // FAKE: declared with the symbol name of the original as an asm label.
     void calcMatrices(const nn::util::MatrixRowMajor4x3fType& cameraView,
                       const nn::util::MatrixRowMajor4x4fType& cameraProjection, const nn::util::Vector3fType& eye,
                       const nn::util::Vector4fType& lightDir, const f32* range,
@@ -135,6 +137,12 @@ public:
     bool m_UsesFilter = false;                  // 0x521
     u8 pad_522[0x530 - 0x522];
 };
+static_assert(sizeof(Shadow) == 0x530, "Shadow layout");
+static_assert(offsetof(Shadow, m_Manager) == 0x18, "Shadow layout");
+static_assert(offsetof(Shadow, m_Viewport) == 0xa8, "Shadow layout");
+static_assert(offsetof(Shadow, m_SecondParams) == 0x2a8, "Shadow layout");
+static_assert(offsetof(Shadow, m_UsesFilter) == 0x521, "Shadow layout");
+static_assert(offsetof(Shadow::Params, m_Direction) == 0x1d0, "Shadow::Params layout");
 
 }  // namespace shadow
 }  // namespace gfx

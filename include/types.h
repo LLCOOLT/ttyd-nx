@@ -3,6 +3,7 @@
 // Fixed-size types used by game code. The game's script engine registers the same names
 // (`f32`, `s32`, ... and `as_f32`, `as_s32`, ...) as typedefs of the AngelScript primitives.
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "fake.h"

@@ -44,6 +44,8 @@ public:
     s32 m_Count;             // 0x30
     s32 m_AlphaIndex = 1;    // 0x34
 };
+static_assert(sizeof(TalkAnim) == 0x38, "TalkAnim layout");
+static_assert(offsetof(TalkAnim, m_AlphaIndex) == 0x34, "TalkAnim layout");
 
 }  // namespace chr
 }  // namespace wld

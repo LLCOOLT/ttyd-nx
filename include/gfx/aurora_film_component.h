@@ -32,5 +32,8 @@ public:
     std::string m_ShadingModel;             // 0x28: the shading model of the shapes animated
     f32 m_Phase = 0.0f;                     // 0x40: random, -100 to 100, set by the factory
 };
+static_assert(sizeof(AuroraFilmComponent) == 0x48, "AuroraFilmComponent layout");
+static_assert(offsetof(AuroraFilmComponent, m_Constants) == 0x8, "AuroraFilmComponent layout");
+static_assert(offsetof(AuroraFilmComponent, m_Phase) == 0x40, "AuroraFilmComponent layout");
 
 }  // namespace gfx

@@ -30,9 +30,9 @@ SilhouetteResolver::SilhouetteResolver(Manager& manager)
     m_Sampler.initialize([](nn::gfx::SamplerInfo& info) {
         info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
     });
-    // FAKE: __builtin_annotation (docs/FAKES.md): computes &m_Color[2] as a single GEP from
-    // `this` before m_Color[0..1] without folding into 0x754 + 8 or losing BasicAA noalias
-    // with BufferInfo, so `add x8, x19, #0x75c` gets x8 and precedes `mov x0, sp`.
+    // FAKE: __builtin_annotation: computes &m_Color[2] as a single GEP from `this` before
+    // m_Color[0..1] without folding into 0x754 + 8 or losing BasicAA noalias with BufferInfo, so
+    // `add x8, x19, #0x75c` gets x8 and precedes `mov x0, sp`.
     s32* p2 = reinterpret_cast<s32*>(
         reinterpret_cast<char*>(this) +
         __builtin_annotation(offsetof(SilhouetteResolver, m_Color[2]), "fake"));
@@ -84,8 +84,8 @@ void SilhouetteResolver::draw(CommandBuffer& buffer) {
         const nn::gfx::ColorTargetView* target = m_Target->m_Targets.get();
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
         buffer.current().SetRenderTargets(1, &target, nullptr);
-        f32 zero = 0.0f;
-        nvnCommandBufferClearColor(buffer.currentNvn(), 0, &zero, 1);
+        u32 zero = 0;
+        nvnCommandBufferClearColorui(buffer.currentNvn(), 0, &zero, 1);
         const nn::gfx::ColorTargetView* nullTarget = nullptr;
         buffer.current().SetRenderTargets(1, &nullTarget, nullptr);
         m_IsTargetCleared = true;

@@ -68,6 +68,8 @@ struct JsonStreamParserSettings {
     int64_t format;                // 0x20: 0 for JSON
     bool strict;                   // 0x28
 };
+static_assert(sizeof(JsonStreamParserSettings) == 0x30, "JsonStreamParserSettings layout");
+static_assert(offsetof(JsonStreamParserSettings, strict) == 0x28, "JsonStreamParserSettings layout");
 
 class JsonStreamParser {
 public:
@@ -106,6 +108,12 @@ public:
     Position m_Position = {};  // 0x10: line -1
     State m_State = {};        // 0x20
 };
+static_assert(sizeof(JsonStreamParser) == 0x30, "JsonStreamParser layout");
+static_assert(offsetof(JsonStreamParser, m_State) == 0x20, "JsonStreamParser layout");
+static_assert(sizeof(JsonStreamParser::Position) == 0x10, "JsonStreamParser::Position layout");
+static_assert(offsetof(JsonStreamParser::Position, offset) == 0x8, "JsonStreamParser::Position layout");
+static_assert(sizeof(JsonStreamParser::State) == 0x10, "JsonStreamParser::State layout");
+static_assert(offsetof(JsonStreamParser::State, flags) == 0x8, "JsonStreamParser::State layout");
 
 }  // namespace msgpack
 }  // namespace nlib

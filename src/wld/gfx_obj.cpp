@@ -255,8 +255,8 @@ void GfxObj::createMemoryPoolSet(Category category) {
     }
 }
 
-// FAKE: always_inline on the helpers below (docs/FAKES.md): main has every one of them inline in
-// initialize, at each use.
+// FAKE: always_inline on the helpers below: main has every one of them inline in initialize, at
+// each use.
 
 // Registers the image views of `texture`, if it has none yet, so that a compute pass can write
 // it (the copy in src/gfx/manager.cpp; only inlined copies exist).
@@ -272,6 +272,7 @@ __attribute__((always_inline)) static inline void EnableImageSlots(gfx::Texture*
 
 // Sets a std::function member from a function made from a lambda (main builds one function,
 // copies it and swaps the copy in at each of these: a setter taking a const reference).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 template <class F>
 __attribute__((always_inline)) static inline void SetFunction(F& member, const typename std::common_type<F>::type& func) {
     member = func;
@@ -285,13 +286,14 @@ __attribute__((always_inline)) static inline void SetFunctionFrom(const typename
 
 // Records the name of render object `name`, makes it as a T from the renderer's manager and
 // `args`, and adds it to the renderer at `priority` (each object of initialize is made so).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 template <class T, class... Args>
 __attribute__((always_inline)) static inline T* AddRenderObj(const char* name, s32 priority, Args... args) {
     AddRenderObjName(name);
     gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
-    // FAKE: the global operator new's body in place of `new` (docs/FAKES.md): main reloads the
-    // members of the GfxObj after stores into the new objects, so their memory was not known to
-    // be unreachable from other pointers when the unit was compiled.
+    // FAKE: the global operator new's body in place of `new`: main reloads the members of the
+    // GfxObj after stores into the new objects, so their memory was not known to be unreachable
+    // from other pointers when the unit was compiled.
     T* obj = new (mem::g_Manager->Alloc(sizeof(T), 0x10, 0)) T(*renderer->m_Manager, args...);
     renderer->add(obj, name, priority);
     return obj;
@@ -303,6 +305,7 @@ __attribute__((always_inline)) static inline T* AddRenderObj(const char* name, s
 #define ADD_RENDER_OBJ_WITH(T, name, priority, ...)                                                        ({                                                                                                         AddRenderObjName(name);                                                                                gfx::Renderer* renderer_ = gfx::g_Manager->m_Renderer;                                                 T* obj_ = new (mem::g_Manager->Alloc(sizeof(T), 0x10, 0)) T(*renderer_->m_Manager, __VA_ARGS__);         renderer_->add(obj_, name, priority);                                                                  obj_;                                                                                              })
 
 // Makes a camera from `arg` and hands it to the manager.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline gfx::Camera* CreateCamera(const gfx::Camera::InitArg& arg) {
     gfx::Manager* manager = gfx::g_Manager;
     gfx::Camera* camera = new gfx::Camera(manager, arg);
@@ -311,6 +314,7 @@ __attribute__((always_inline)) static inline gfx::Camera* CreateCamera(const gfx
 }
 
 // Points `camera` from `eye` at the origin, +Y up.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void LookAt(gfx::Camera* camera, const math::Vec3& eye) {
     gfx::cam::View* view = camera->m_View;
     view->m_At = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -320,6 +324,7 @@ __attribute__((always_inline)) static inline void LookAt(gfx::Camera* camera, co
 }
 
 // Turns the depth test of `scene`'s elements on or off, in all of its depth states.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void SetDepthTest(gfx::SceneObj* scene, bool enable) {
     gfx::element::Manager* elements = scene->m_ElementManager.get();
     elements->m_DepthTest = enable;
@@ -331,6 +336,7 @@ __attribute__((always_inline)) static inline void SetDepthTest(gfx::SceneObj* sc
 
 // Gives `obj` a command buffer of its own, named after it, with `commandSize` bytes of
 // commands and `controlSize` of control memory per block.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void CreateCommandBuffer(gfx::RenderObj* obj, size_t commandSize, size_t controlSize) {
     gfx::CommandBuffer::InitArg arg;
     arg.m_Type = 1;
@@ -344,6 +350,7 @@ __attribute__((always_inline)) static inline void CreateCommandBuffer(gfx::Rende
 }
 
 // The depth buffer of the manager's frame buffer `frameBuffer`.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline gfx::DepthBuffer* GetDepthBuffer(std::shared_ptr<gfx::FrameBuffer> frameBuffer) {
     gfx::DepthBuffer* shared = frameBuffer->m_SharedDepth;
     gfx::DepthBuffer* depth = frameBuffer->m_Depth.get();
@@ -351,6 +358,7 @@ __attribute__((always_inline)) static inline gfx::DepthBuffer* GetDepthBuffer(st
 }
 
 // Sets the frame buffer `scene` draws into.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void SetFrameBuffer(gfx::SceneObj* scene,
                                                                  std::shared_ptr<gfx::FrameBuffer> frameBuffer) {
     scene->m_FrameBuffer = frameBuffer;
@@ -365,6 +373,7 @@ __attribute__((always_inline)) static inline void SetSharedTarget(gfx::SceneObj*
 
 // Makes the 3D scene `name` of the field or a battle: it draws the G-buffer pass (9) of the
 // models collected for it with `camera`.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline gfx::SceneObj* Create3dScene(const char* name, gfx::Camera* camera) {
     gfx::SceneObj* scene = AddRenderObj<gfx::SceneObj>(name, 0x20, 1u);
     scene->m_Camera = camera;
@@ -377,6 +386,7 @@ __attribute__((always_inline)) static inline gfx::SceneObj* Create3dScene(const 
 
 // Makes the 2D scene `name`: it draws the 2D pass (10) of the elements of `collectMask` with
 // `camera` into the shared scene targets.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline gfx::SceneObj* Create2dScene(const char* name, s32 priority, gfx::Camera* camera, u32 collectMask,
                                     bool depthTest) {
     gfx::SceneObj* scene = AddRenderObj<gfx::SceneObj>(name, priority, 0u);
@@ -391,6 +401,7 @@ __attribute__((always_inline)) static inline gfx::SceneObj* Create2dScene(const 
 
 // A camera description with the defaults: perspective, 16:9, from 1 to 10000, the 1920x1080
 // screen centred on the origin.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline gfx::Camera::InitArg MakeCameraArg(f32 fovy) {
     gfx::Camera::InitArg arg;
     arg.m_Name = nullptr;
@@ -411,6 +422,7 @@ __attribute__((always_inline)) static inline gfx::Camera::InitArg MakeCameraArg(
 
 // The orthographic camera of the 2D scenes: the screen (1920x1080 unless given) centred on the
 // origin, depths 0 to 300.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline gfx::Camera::InitArg Make2dCameraArg(const char* name, f32 fovy, f32 left = -960.0f,
                                                    f32 right = 960.0f, f32 bottom = -540.0f, f32 top = 540.0f) {
     gfx::Camera::InitArg arg = MakeCameraArg(fovy);
@@ -426,6 +438,7 @@ __attribute__((always_inline)) static inline gfx::Camera::InitArg Make2dCameraAr
 }
 
 // The perspective camera of the 3D scenes: 45 degrees, from 1 to 10000.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline gfx::Camera::InitArg Make3dCameraArg(const char* name, f32 fovy) {
     gfx::Camera::InitArg arg;
     arg.m_Memory = nullptr;
@@ -445,6 +458,7 @@ __attribute__((always_inline)) static inline gfx::Camera::InitArg Make3dCameraAr
 }
 
 // Sets the frame buffer `obj` draws into.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void SetFrameBuffer(gfx::EffectDrawObj* obj,
                                                                  std::shared_ptr<gfx::FrameBuffer> frameBuffer) {
     obj->m_FrameBuffer = frameBuffer;
@@ -455,6 +469,7 @@ __attribute__((always_inline)) static inline void SetColorCapture(gfx::EffectDra
     obj->m_ColorCapture = obj->m_Manager->findColorBuffer(name);
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void SetDepthCapture(gfx::EffectDrawObj* obj, const char* name) {
     obj->m_DepthCapture = obj->m_Manager->findDepthBuffer(name);
 }
@@ -466,6 +481,7 @@ __attribute__((always_inline)) static inline void SetReplacementDepth(gfx::Effec
 }
 
 // The light group `scene` is lit with.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void SetLightGroup(gfx::SceneObj* scene, gfx::LightGroup* group) {
     scene->m_LightGroup = group;
 }
@@ -477,6 +493,7 @@ __attribute__((always_inline)) static inline void SetOpacitySource(gfx::DecalRen
 }
 
 // The object that `silhouette` is linked to.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void SetLinkedObj(gfx::filters::Silhouette* silhouette, gfx::RenderObj* obj) {
     silhouette->m_LinkedObj = obj;
 }
@@ -1007,6 +1024,7 @@ void GfxObj::initialize() {
         s32* px = &x;
         nn::util::Vector3fType* pscreen = &screen;
         math::Vec3* pworld = reinterpret_cast<math::Vec3*>(worldBuf);
+        // FAKE: an empty asm hides `self`, `py`, `px`, `pscreen` and `pworld` from the optimiser.
         asm volatile("" : "+r"(self), "+r"(py), "+r"(px), "+r"(pscreen), "+r"(pworld));
         gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
         FAKE_BARRIER();
@@ -1485,13 +1503,13 @@ void GfxObj::_refreshScene() {
     btl.m_Scene2dAfter->setHiddenByScript(!(m_SceneIndex != 0));
     m_MapObj->setHiddenByScript(m_SceneIndex != 0);
 
-    // FAKE (docs/FAKES.md): from the first null-checked block on, the index is read through an integer address.
-    // With member access the this+0x480 address has 67 users, more than CodeGenPrepare scans (32), so it is not
-    // sunk into the blocks and ours keeps it in a register; main reads [x0, #0x480] there. Inside the null-checked
-    // blocks the scene objects are read through SCENE_AT(tok), `this` plus a __builtin_constant_p that is only
-    // folded to 0 after GVN, one token per block, so this+0x20/0xc0 are not shared across the blocks and each one
-    // recomputes them like main. The run after the last block reads them through integer addresses (CUR_SCENE_R):
-    // struct GEPs there would share the &m_Scenes[i] nodes with cam3d and pull its adds up.
+    // FAKE: from the first null-checked block on, the index is read through an integer address. With member access
+    // the this+0x480 address has 67 users, more than CodeGenPrepare scans (32), so it is not sunk into the blocks
+    // and ours keeps it in a register; main reads [x0, #0x480] there. Inside the null-checked blocks the scene
+    // objects are read through SCENE_AT(tok), `this` plus a __builtin_constant_p that is only folded to 0 after
+    // GVN, one token per block, so this+0x20/0xc0 are not shared across the blocks and each one recomputes them
+    // like main. The run after the last block reads them through integer addresses (CUR_SCENE_R): struct GEPs
+    // there would share the &m_Scenes[i] nodes with cam3d and pull its adds up.
 #define SCENE_AT(tok) (this + __builtin_constant_p(reinterpret_cast<uintptr_t>(this) + (tok)))
 #define CUR_SCENE_L(tok) \
     (!*reinterpret_cast<bool*>(reinterpret_cast<uintptr_t>(this) + 0x480) ? SCENE_AT(tok)->m_Scenes[0].m_SceneObj \
@@ -1633,10 +1651,10 @@ void GfxObj::_refreshScene() {
     SetPtr(m_Bloom, 0x1300, cam3d);
     SetPtr(m_TracingPaper, 0x650, cam3d);
     SetPtr(m_OverWriteColor, 0x638, cam3d);
-    // FAKE (docs/FAKES.md): the 2D camera is read from &m_Camera3d plus a choice of 0x60/0x100 and a field at +0x10,
-    // main's `add x12, x0, #8; csel(0x60, 0x100); add x, x12, x; ldr [x, #0x10]`. A member read folds into one select
-    // of offsets; FAKE_VALUE on the view pointer keeps instcombine from folding the +0x10 into the offset, so the byte
-    // GEP keeps the base as the add's first operand. Each object, then the index, is read before &m_Camera3d, as in main.
+    // FAKE: the 2D camera is read from &m_Camera3d plus a choice of 0x60/0x100 and a field at +0x10, main's `add x12,
+    // x0, #8; csel(0x60, 0x100); add x, x12, x; ldr [x, #0x10]`. A member read folds into one select of offsets;
+    // FAKE_VALUE on the view pointer keeps instcombine from folding the +0x10 into the offset, so the byte GEP keeps
+    // the base as the add's first operand. Each object, then the index, is read before &m_Camera3d, as in main.
     struct Cam2dView {
         u8 pad[0x10];
         gfx::Camera* m_Camera2d;
@@ -1644,6 +1662,7 @@ void GfxObj::_refreshScene() {
     gfx::EffectDrawObj* eft2dPreHud = m_Eft2dPreHud;
     uintptr_t preHudOff = m_SceneIndex != 0 ? 0x100 : 0x60;
     Cam2dView* preHudView = reinterpret_cast<Cam2dView*>(reinterpret_cast<u8*>(&m_Camera3d) + preHudOff);
+    // FAKE: an empty asm hides `preHudView` from the optimiser.
     FAKE_VALUE(preHudView);
     eft2dPreHud->m_Camera = preHudView->m_Camera2d;
     gfx::EffectDrawObj* eft2dEarly = m_Eft2dEarly;
@@ -1654,6 +1673,7 @@ void GfxObj::_refreshScene() {
     gfx::EffectDrawObj* eft2d = m_Eft2d;
     uintptr_t eft2dOff = m_SceneIndex != 0 ? 0x100 : 0x60;
     Cam2dView* eft2dView = reinterpret_cast<Cam2dView*>(reinterpret_cast<u8*>(&m_Camera3d) + eft2dOff);
+    // FAKE: an empty asm hides `eft2dView` from the optimiser.
     FAKE_VALUE(eft2dView);
     eft2d->m_Camera = eft2dView->m_Camera2d;
 
@@ -1679,8 +1699,8 @@ void GfxObj::_refreshScene() {
 }
 
 // Incomplete: the field's box comes from the map's collision, which is not mapped.
-// FAKE: always_inline (docs/FAKES.md): main inlines it into loadSettings, whose call costs
-// 350 against the threshold of 250 here.
+// FAKE: always_inline: main inlines it into loadSettings, whose call costs 350 against the
+// threshold of 250 here.
 __attribute__((always_inline)) void GfxObj::_refreshShadowVolume(Category category) {
     gfx::CastBoxShadowObj* shadow = m_CastBoxShadow;
     if (shadow == nullptr) {
@@ -1706,6 +1726,7 @@ __attribute__((always_inline)) void GfxObj::_refreshShadowVolume(Category catego
 }
 
 // The body of endFilter, which finalize inlines.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static __attribute__((always_inline)) inline void EndFilterBody(GfxObj* self) {
     if (self->m_PushedEftCategory) {
         eft::g_Manager->popCategory();
@@ -1729,8 +1750,7 @@ static __attribute__((always_inline)) inline void EndFilterBody(GfxObj* self) {
 }
 
 // 0x7100362bd0
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void GfxObj::endFilter() {
     EndFilterBody(this);
 }
@@ -1905,7 +1925,7 @@ void GfxObj::resetScene(Category category, s32 what) {
 }  // namespace wld
 
 namespace gfx {
-// FAKE: out-of-line helpers in src/unknown/71003b9134.cpp for GfxObj::finalize (docs/FAKES.md).
+// FAKE: out-of-line helpers in src/unknown/71003b9134.cpp for GfxObj::finalize.
 void ClearProbeSearchPaths(GridLightProbe* probes);
 void UnloadProbes(GridLightProbe* probes);
 }  // namespace gfx
@@ -1926,7 +1946,7 @@ void GfxObj::finalize() {
     m_Scenes[1].m_SceneObj->m_LightGroup = nullptr;
     {
         std::shared_ptr<gfx::LightProbeManager> probes = gfx::g_Manager->m_LightProbes;
-        // FAKE: an out-of-line helper in another unit (docs/FAKES.md, GfxObj::finalize).
+        // FAKE: an out-of-line helper in another unit (GfxObj::finalize).
         gfx::ClearProbeSearchPaths(probes.get());
     }
     if (std::shared_ptr<gfx::LightProbeManager>(gfx::g_Manager->m_LightProbes)->m_Header != nullptr) {

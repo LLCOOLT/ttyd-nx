@@ -1,5 +1,5 @@
 // wld::chr::KeyField::update and KeyControl's destructor: their own unit in main (0x710041fb74-0x710041fd2c,
-// after the material unit's deferred functions, before chr::Manager's unit). Split from chr.cpp.
+// after the material unit's deferred functions, before chr::Manager's unit).
 
 #include "wld/chr/kind_cast.h"
 #include "wld/chr/chr.h"
@@ -107,6 +107,7 @@ void KeyField::update(KeyState* state) {
     {
         u32 x = pad & hid::PAD_X;
         u64 x64 = static_cast<u64>(x) | (static_cast<u64>(x >> 2) << 12);
+        // FAKE: the annotation hides `x64` from the optimiser.
         keys9 |= static_cast<u32>(__builtin_annotation(x64, "fake")) << 5;
     }
     keys9 += (pad & hid::PAD_B) * 0x80002u;

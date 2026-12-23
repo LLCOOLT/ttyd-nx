@@ -4,8 +4,8 @@
 #include "util/handle.h"
 
 // FAKE: GetHandleObject only reads, so it is declared pure here, and this unit's NpcHandle copies go through
-// it and the out-of-line setLink (npc.h, docs/FAKES.md). Both are inlined only at the link: m_BattleEntries'
-// growth in Manager::entryBattle (0x710054a53c) then has main's shape.
+// it and the out-of-line setLink (npc.h). Both are inlined only at the link: m_BattleEntries' growth in
+// Manager::entryBattle (0x710054a53c) then has main's shape.
 namespace util {
 __attribute__((pure)) HandlePtr* GetHandleObject(const HandleBase& handle);
 }  // namespace util
@@ -237,7 +237,7 @@ NpcHandle Manager::entry(const EntryData* data) {
             }
             npc->m_StateMachine->change(NPC_STATE_DISPOS_PREPARE);
         }
-        // FAKE (docs/FAKES.md): main keeps util::Handle<Npc>'s vtable store on this path only.
+        // FAKE: main keeps util::Handle<Npc>'s vtable store on this path only.
         return NpcHandle(npc, util::Handle<Npc>::DeferredTag());
     }
     npc = new (m_Pool.Alloc()) Npc(this);
@@ -334,8 +334,7 @@ static inline std::string DefeatFlag(const NpcEntry* entry) {
 static inline void AppendNumber(std::string& s, s32 n) { s += std::to_string(n); }
 
 // 0x710054a7f8
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void NpcEntry::setDefeat(bool defeat) {
     const DisposNpc* dispos = reinterpret_cast<const DisposNpc*>(this);
     std::string flag = DefeatFlag(this);
@@ -365,8 +364,7 @@ __attribute__((noinline)) void NpcEntry::setDefeat(bool defeat) {
 }
 
 // 0x710054ab08
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) bool NpcEntry::isDefeated() {
     const DisposNpc* dispos = reinterpret_cast<const DisposNpc*>(this);
     std::string flag = DefeatFlag(this);
@@ -469,7 +467,7 @@ bool IsTalkOffered(const Npc* npc) {
 }
 
 // The player's "." part (its body), or a default shape when it has none.
-// FAKE: always_inline (docs/FAKES.md): main reads the body part at each test.
+// FAKE: always_inline: main reads the body part at each test.
 __attribute__((always_inline)) static inline const collision::hit::ShapeObj* GetBodyPart(const player::Player* player) {
     collision::hit::ShapeObj* part =
         reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->m_Shapes.GetShape(".");
@@ -554,8 +552,7 @@ bool IsLostPlayer(const Npc* npc, const player::Player* player) {
 }
 
 // 0x710054bd00
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Npc::updateFreeFall() {
     if (m_Floating) {
         if (m_FloorOffset == 0.0f) {
@@ -568,9 +565,9 @@ __attribute__((noinline)) void Npc::updateFreeFall() {
         seg.m_End = m_Position - offset;
         CollisionResult res;
         if (g_CollisionScene->checkSegment(&res, seg, nullptr, 0x0210b6c084318b15ULL)) {
-            // FAKE: `this` passed through FAKE_VALUE (docs/FAKES.md): main loads m_FloorOffset as a
-            // scalar (ldr s0); with `this`'s dereferenceable size known, VectorCombine widens the
-            // splat's load to 8 bytes (ldr d0).
+            // FAKE: `this` passed through FAKE_VALUE: main loads m_FloorOffset as a scalar (ldr
+            // s0); with `this`'s dereferenceable size known, VectorCombine widens the splat's load
+            // to 8 bytes (ldr d0).
             Npc* self = this;
             FAKE_VALUE(self);
             self->m_Position = res.m_Hit.m_Pos + math::Vec3Static::UnitY() * self->m_FloorOffset;

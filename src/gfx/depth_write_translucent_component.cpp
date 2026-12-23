@@ -37,6 +37,7 @@ DepthWriteTranslucentComponent::~DepthWriteTranslucentComponent() {
     m_LessState.Finalize(&g_Manager->m_Device);
 }
 
+// Has nothing to update.
 void DepthWriteTranslucentComponent::calc() {}
 
 // 0x710095d778
@@ -58,6 +59,8 @@ void DepthWriteTranslucentComponent::beginShape(CommandBuffer& buffer, u64 shade
     }
 }
 
+// After the shape: puts back the depth-stencil state and, after the depth pass (collect type 0x18), the frame
+// buffer's colour targets.
 // 0x710095d900
 void DepthWriteTranslucentComponent::endShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType,
                                               s32 shapeIndex) {

@@ -4,6 +4,7 @@
 // decompiled so far; their names come from the property sets ("tonemap/triple", "vignette"), the
 // rest of the members are not mapped yet.
 
+#include <stddef.h>
 #include <memory>
 
 #include "gfx/screen_space_obj.h"
@@ -77,6 +78,16 @@ public:
     nn::gfx::DescriptorSlot m_SamplerSlot;  // 0x750: of the screen texture's sampler
     nn::gfx::Sampler m_Sampler;             // 0x758: linear, no mipmaps
 };
+static_assert(sizeof(Tonemap) == 0x7d0, "Tonemap layout");
+static_assert(offsetof(Tonemap, m_LinearShaders) == 0x618, "Tonemap layout");
+static_assert(offsetof(Tonemap, m_Sampler) == 0x758, "Tonemap layout");
+static_assert(sizeof(Tonemap::Curve) == 0x1c, "Tonemap::Curve layout");
+static_assert(offsetof(Tonemap::Curve, m_Exponent) == 0x18, "Tonemap::Curve layout");
+static_assert(sizeof(Tonemap::Vignette) == 0x1c, "Tonemap::Vignette layout");
+static_assert(offsetof(Tonemap::Vignette, m_DitherIntensity) == 0x18, "Tonemap::Vignette layout");
+static_assert(sizeof(Tonemap::Params) == 0x34, "Tonemap::Params layout");
+static_assert(offsetof(Tonemap::Params, m_ShoulderRange) == 0x18, "Tonemap::Params layout");
+static_assert(offsetof(Tonemap::Params, m_DitherIntensity) == 0x30, "Tonemap::Params layout");
 
 }  // namespace post
 }  // namespace gfx

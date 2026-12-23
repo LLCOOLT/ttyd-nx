@@ -28,6 +28,8 @@ public:
     Chr* m_Chr;    // 0x0: the owner
     s32 m_Type;    // 0x8 (PERA_*; 0 for none)
 };
+static_assert(sizeof(StyleMode) == 0x10, "StyleMode layout");
+static_assert(offsetof(StyleMode, m_Type) == 0x8, "StyleMode layout");
 
 }  // namespace chr
 }  // namespace wld

@@ -9,7 +9,7 @@
 #include "wld/fld/map/mri.h"
 
 namespace as {
-// FAKE (docs/FAKES.md): Manager::findScript, which main inlines here at the link (the copy is in
+// FAKE: Manager::findScript, which main inlines here at the link (the copy is in
 // src/as/handle/handle.cpp; the manager's own stays noinline for its other callers).
 ScriptHandle FindScriptAtLink(Manager* manager, const char* name);
 }  // namespace as
@@ -37,7 +37,7 @@ static inline Puni* SearchBattle(Puni* puni, Puni* first, s32 count) {
         if (isnan(distance)) {
             distance = 0.0f;
         }
-        // FAKE: branch weight (docs/FAKES.md): main branches over the update (CodeGenPrepare turns
+        // Kept (possibly original): branch weight: main branches over the update (CodeGenPrepare turns
         // the two selects back into a branch only for a strongly predicted condition).
         if (__builtin_expect(distance < nearest, 0)) {
             nearest = distance;
@@ -65,8 +65,8 @@ void puniModeChangeAttack() {
         case PUNI_MODE_CUSTOM: {
             Puni* opponent;
             if (puni->m_Flags & PUNI_FLAG_Mikata) {
-                // FAKE: PuniNo (docs/FAKES.md): with &g_Punis[MIKATA_NUM] InstCombine sinks the
-                // start's `+1` GEP below the loop phi and LSR then steps the pointer after the count.
+                // FAKE: PuniNo: with &g_Punis[MIKATA_NUM] InstCombine sinks the start's `+1` GEP
+                // below the loop phi and LSR then steps the pointer after the count.
                 opponent = SearchBattle(puni, &PuniNo(TEKI_NUM), TEKI_KAZU);
             } else {
                 opponent = SearchBattle(puni, &PuniNo(MIKATA_NUM), MIKATA_KAZU);

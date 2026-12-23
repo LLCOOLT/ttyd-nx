@@ -2,6 +2,8 @@
 
 // The display of Bobbery's Bomb Squad throws (RTTI wld::btl::ui::UIShot, vtable 0x7100ee3c70).
 
+#include <stddef.h>
+
 #include "wld/btl/ui/ui.h"
 
 namespace wld {
@@ -41,6 +43,9 @@ public:
     // SHOT_STATE_*
     s32 m_State = 0;  // 0x220
 };
+static_assert(sizeof(UIShot) == 0x230, "UIShot layout");
+static_assert(offsetof(UIShot, m_Base) == 0x1f0, "UIShot layout");
+static_assert(offsetof(UIShot, m_State) == 0x220, "UIShot layout");
 
 // UIShot::m_State: off, shown, closing.
 const s32 SHOT_STATE_NONE = 0;

@@ -49,6 +49,7 @@ Fade::Fade(f32 value, f32 time) : m_Storage(), m_Ctrl(nullptr), m_Type(TYPE_TIME
     ctrl->Set(value, time);
 }
 
+// Moves the fade on by `frames` in the way it was set up.
 void Fade::Update(f32 frames) {
     if (m_Ctrl != nullptr) {
         m_Active = m_Ctrl->Update(frames);
@@ -348,7 +349,7 @@ void Fade::CtrlTypeAHDSR::SetRelease(Fade fade, bool force) {
     CtrlTypeTime* time = fade.GetCtrl<CtrlTypeTime>(TYPE_TIME);
     if (time != nullptr) {
         f32 release = time->m_Duration;
-        // FAKE: branch weight (docs/FAKES.md): main lays the release update out after the return.
+        // FAKE: branch weight: main lays the release update out after the return.
         if (__builtin_expect_with_probability(force || release > m_Release, 0, 0.6)) {
             m_Release = release;
             m_ReleaseCurve = time->m_CurrentCurve;

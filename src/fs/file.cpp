@@ -176,7 +176,7 @@ void File::_uncompZst(nn::fs::FileHandle& handle) {
 
     bool enabled = m_Manager->m_CacheEnabled;
     bool mounted = m_Manager->m_CacheMounted;
-    // FAKE: __builtin_unpredictable (docs/FAKES.md): main tests the two flags with one branch.
+    // FAKE: __builtin_unpredictable: main tests the two flags with one branch.
     if (__builtin_unpredictable(mounted && enabled) && !isFlag(FLAG_CACHED) && cacheResult.IsSuccess()) {
         cacheResult = nn::fs::FlushFile(cacheHandle);
         nn::fs::CloseFile(cacheHandle);
@@ -234,8 +234,8 @@ File::~File() { m_Data.reset(); }
 
 }  // namespace fs
 
-// FAKE: main keeps this C++17 copy (0x7100302a8c) out of line for File::_loadingTask and the first
-// cache write of CacheFile::_loadingTask (inlined there from this unit; cache_file.cpp is C++14 and
-// has its own void copy, 0x710093dbec).
+// Kept (possibly original): main keeps this C++17 copy (0x7100302a8c) out of line for File::_loadingTask and the first
+// cache write of CacheFile::_loadingTask (inlined there from this unit; cache_file.cpp is C++14 and has its own void
+// copy, 0x710093dbec).
 template std::list<fs::CacheEntry>::reference std::list<fs::CacheEntry>::emplace_back<fs::CacheEntry::Info&>(
     fs::CacheEntry::Info&);

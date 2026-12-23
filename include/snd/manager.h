@@ -99,6 +99,7 @@ public:
     void Change(s32 mode, const data::BusData* data);
 
     // (0x71024f6d30)
+    // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
     static __attribute__((visibility("hidden"))) Bus* s_Instance;
 
     struct Mode {
@@ -203,6 +204,8 @@ public:
     Handle m_FFT;     // 0x388
 };
 static_assert(sizeof(Effect::Bus) == 0xd0, "Effect::Bus size");
+static_assert(sizeof(Effect) == 0x398, "Effect layout");
+static_assert(offsetof(Effect, m_FFT) == 0x388, "Effect layout");
 
 // How a voice is to be played: its fade-in, delay and volume, the three play parameters of the
 // snd::se functions (`mode`, `flags`, `id`) and whether it is only prepared. The fade is copied
@@ -255,8 +258,8 @@ public:
     // An entry of the play history: a voice's name and what happened to it.
     class PlayList {
     public:
-        // FAKE: the name is cleared by a loop (docs/FAKES.md): while the loop is there, the
-        // flags' bool conversions are sunk to its exit in reverse order, as main has them.
+        // FAKE: the name is cleared by a loop: while the loop is there, the flags' bool conversions
+        // are sunk to its exit in reverse order, as main has them.
         PlayList(const char* name_, bool start_, bool loop_, bool stop_) : start(), loop(), stop() {
             for (s32 i = 0; i < 0x80; i++) {
                 name[i] = 0;
@@ -447,8 +450,7 @@ public:
     void ReleaseEffectSignal(EffectSignal* signal);
     // The 3D values of `voice` for `listener` (0x710003b13c).
     void CalcListenerParam(Listener* listener, Voice* voice);
-    // The play history (0x710003b540, 0x710003b544).
-    void UpdatePlayHistory();
+    // The play history (0x710003b544).
     void AddPlayHistory(const char* name, bool start, bool loop, bool stop);
     // Takes the sound data's settings.
     void CopySetting();
@@ -506,17 +508,11 @@ public:
     Handle CreateFxSpeaker(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
     // A handle to the actor `name` (0x71000379a4); the sound signals take the default one.
     ActorHandle GetActorHandle(const char* name, s32 group, s32 index);
-    // Whether a fixed listener position replaces the listener's own, and that position
-    // (0x710003797c, 0x7100037984).
-    bool IsListenerPosOverridden() const;
-    fnd::Vec3 GetListenerPosOverride() const;
     // Makes a sound signal and starts it (0x710003a0d4); takes one back (0x710003ab48).
     Handle CreateSoundSignal(const char* name = nullptr, s32 group = 1, s32 index = 1);
     void ReleaseSoundSignal(SoundSignal* signal);
     // Takes back the sound signal a handle names (0x710003a2a0).
     void ReleaseSoundSignal(Handle& signal);
-    // Destroys a sound signal (0x7100032514 is DestroyStoppedSoundSignal).
-    void FreeSoundSignal(SoundSignal* signal);
     // The id of a voice, or -1 (0x710003a4cc); an id with ID_SIGNAL_DATA set names signal data
     // (FindSoundSignalData).
     static const u32 ID_SIGNAL_DATA = 1 << 26;
@@ -536,7 +532,7 @@ public:
     // additional one (0x71000333bc). Each takes the back end's lock.
     void CloseArchive(const char* name);
     void RemoveAdditionalArchive(const char* archive, const char* name);
-    // Moves the voices that keep their position (0x710003b540) and those on a velocity path
+    // Called for a voice that keeps its position (0x710003b540, empty), and moves those on a velocity path
     // (0x710003b13c).
     void UpdateFixedPosition(Voice* voice);
     void UpdateVelocity(Voice* voice);

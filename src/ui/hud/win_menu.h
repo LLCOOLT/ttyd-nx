@@ -23,6 +23,7 @@ namespace hud {
 namespace {
 
 // Plays a menu sound effect.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void PlayMenuSe(const char* name) {
     snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
 }

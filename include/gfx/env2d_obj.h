@@ -4,6 +4,7 @@
 // layout of gfx::EnvObj's, each with its IBL textures. Member names are invented after EnvObj's
 // (NAME_PROVENANCE.md).
 
+#include <stddef.h>
 #include <string>
 
 #include "gfx/env_obj.h"
@@ -79,5 +80,10 @@ public:
     nn::gfx::Sampler m_SecondSampler;        // 0xa08: not initialized by the constructor
     nn::gfx::DescriptorSlot m_SecondSamplerSlot;  // 0xa80
 };
+static_assert(sizeof(Env2dObj) == 0xa90, "Env2dObj layout");
+static_assert(offsetof(Env2dObj, m_Base) == 0x598, "Env2dObj layout");
+static_assert(offsetof(Env2dObj, m_SecondSamplerSlot) == 0xa80, "Env2dObj layout");
+static_assert(sizeof(Env2dObj::Env) == 0xa0, "Env2dObj::Env layout");
+static_assert(offsetof(Env2dObj::Env, m_IblSlots) == 0x88, "Env2dObj::Env layout");
 
 }  // namespace gfx

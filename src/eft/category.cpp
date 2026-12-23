@@ -8,8 +8,8 @@ namespace eft {
 
 namespace {
 
-// FAKE: always_inline (docs/FAKES.md): ~Category and reset inline clear(), while Category::clear
-// itself stays noinline so ResourceManager::loadStartup calls it out of line.
+// FAKE: always_inline: ~Category and reset inline clear(), while Category::clear itself stays
+// noinline so ResourceManager::loadStartup calls it out of line.
 __attribute__((always_inline)) static inline void ClearCategory(Category& category) {
     while (!category.m_Effects.empty()) {
         g_Manager->killEffect(&category.m_Effects.front());

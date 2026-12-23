@@ -20,6 +20,7 @@ FxNone::FxNone() {}
 
 FxNone::~FxNone() {}
 
+// Silences one block of sound.
 void FxNone::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     int frameCount = arg.readSampleCount / (arg.sampleCountPerAudioFrame * arg.channelCount);
     NN_ABORT_UNLESS(arg.readSampleCount % (arg.sampleCountPerAudioFrame * arg.channelCount) == 0 &&

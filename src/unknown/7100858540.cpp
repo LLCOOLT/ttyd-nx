@@ -21,8 +21,8 @@ void puniParaAttack(Puni* attacker, Puni* target) {
         range = attacker->m_Hit + target->m_Hit;
     }
     s32 roll = g_PuniSystem->Random();
-    // FAKE: value barrier and branch weight (docs/FAKES.md): main keeps the abs in the entry block
-    // and falls into the counter arm.
+    // FAKE: value barrier and branch weight: main keeps the abs in the entry block and falls into
+    // the counter arm.
     FAKE_VALUE(roll);
     if (__builtin_expect_with_probability(!(target->m_Flags & PUNI_FLAG_Piyori) && roll % range >= hit, 1, 0.6)) {
         if (target->m_DamageCount == 0) {

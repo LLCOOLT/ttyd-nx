@@ -12,6 +12,7 @@
 namespace gfx {
 
 // Copies `name` (or "<noname>") into `dest`, cut to its size.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void CopyName(char* dest, size_t size, const char* name) {
     nn::util::Strlcpy(dest, name ? name : "<noname>", static_cast<int>(size));
 }
@@ -95,9 +96,9 @@ static CommandBuffer* GetOwner(nn::gfx::CommandBuffer* buffer) {
     return static_cast<CommandBuffer*>(buffer->GetUserPtr());
 }
 
+// Called by the graphics library when the frame's command memory is used up: hands it the next block, allocated on
+// first use and kept for later frames.
 // 0x71002496e0
-// The InitArg is cleared before the name is formatted, as in the constructor; the offset and size are
-// read into locals before the buffer is picked (main's order).
 void CommandBuffer::outOfCommandMemory(nn::gfx::CommandBuffer* buffer, const nn::gfx::OutOfMemoryEventArg& arg) {
     CommandBuffer* self = GetOwner(buffer);
     s32 current = self->m_Current;
@@ -125,6 +126,7 @@ void CommandBuffer::outOfCommandMemory(nn::gfx::CommandBuffer* buffer, const nn:
     self->m_Buffers[self->m_Current].AddCommandMemory(&block->m_Pool, offset, size);
 }
 
+// The same for the control memory.
 // 0x7100249900
 void CommandBuffer::outOfControlMemory(nn::gfx::CommandBuffer* buffer, const nn::gfx::OutOfMemoryEventArg& arg) {
     CommandBuffer* self = GetOwner(buffer);

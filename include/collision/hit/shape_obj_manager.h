@@ -42,8 +42,7 @@ public:
 };
 
 // The manager, as wld::Manager makes it (0x7102504c30).
-// FAKE: hidden until wld::Manager's initialisation (0x71002f179c) defines it; data/lto_symbols.txt
-// gives it a stand-in, so the destructor reaches it directly as in main.
+// Kept (possibly original): hidden visibility: the destructor of wld::Manager reaches it directly, as in main.
 extern __attribute__((visibility("hidden"))) ShapeObjManager* g_ShapeObjManager;
 
 }  // namespace hit

@@ -67,6 +67,8 @@ struct TaskDesc {
     TaskFunction m_Main;   // 0x10
     ParallelTaskFunction m_Sub;  // 0x40: the parallel function
 };
+static_assert(sizeof(TaskDesc) == 0x70, "TaskDesc layout");
+static_assert(offsetof(TaskDesc, m_Sub) == 0x40, "TaskDesc layout");
 
 class Task {
 public:
@@ -105,6 +107,8 @@ public:
     std::atomic<s32> m_Begun;       // 0x8c: set once the first call starts
     std::atomic<s32> m_Finishers;   // 0x90: the first to count itself here signals m_Done
 };
+static_assert(sizeof(Task) == 0xa0, "Task layout");
+static_assert(offsetof(Task, m_Finishers) == 0x90, "Task layout");
 
 // The tasks of one render object (std::array's constructor 0x7100a8e5a4, destructor
 // 0x7100a8e754).
@@ -183,6 +187,8 @@ public:
 };
 static_assert(offsetof(TaskManager, m_Mutex) == 0x5e8, "TaskManager layout");
 static_assert(offsetof(TaskManager, m_Exit) == 0xe58, "TaskManager layout");
+static_assert(sizeof(TaskManager::Thread) == 0x1f8, "TaskManager::Thread layout");
+static_assert(offsetof(TaskManager::Thread, m_IsLast) == 0x1f0, "TaskManager::Thread layout");
 
 // The manager in use (0x71025250b0). Defined in a unit not decompiled yet.
 extern TaskManager* g_TaskManager;
@@ -225,6 +231,8 @@ public:
     const WorkerFunction* m_Function = nullptr;  // 0x1e0
     std::atomic<int>* m_Counter = nullptr;       // 0x1e8
 };
+static_assert(sizeof(Worker) == 0x1f0, "Worker layout");
+static_assert(offsetof(Worker, m_Counter) == 0x1e8, "Worker layout");
 
 // The threads that run the scenes' parallel updates (SceneObj::_update).
 class WorkerPool {
@@ -236,6 +244,7 @@ public:
     // A worker's thread: runs the function it is handed until it is woken with none
     // (0x71002f125c).
     // Hidden: main's pool constructor (another unit) takes its address with adrp/add.
+    // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
     __attribute__((visibility("hidden"))) static void WorkerMain(void* arg);
 
     // Hands `function` and `counter` to every worker and wakes it. Only inlined copies exist.
@@ -267,12 +276,14 @@ public:
     u64 m_CoreMask;     // 0x08
     std::vector<std::unique_ptr<Worker> > m_Workers;  // 0x10
 };
+static_assert(sizeof(WorkerPool) == 0x28, "WorkerPool layout");
+static_assert(offsetof(WorkerPool, m_Workers) == 0x10, "WorkerPool layout");
 
 // The pool in use (0x710251c818). Defined in a unit not decompiled yet.
 extern WorkerPool* g_WorkerPool;
 
 // FAKE: always_inline; main inlines all three calls in SceneObj::_update, which clang keeps out of
-// line as too costly (FAKES.md).
+// line as too costly.
 __attribute__((always_inline)) inline void WorkerPool::run(const WorkerFunction& function) {
     std::atomic<int> counter(0);
     g_WorkerPool->start(&function, &counter);

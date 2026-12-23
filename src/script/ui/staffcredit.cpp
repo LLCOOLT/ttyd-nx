@@ -1,8 +1,4 @@
 // The script namespace `ui::staffcredit`: the staff credits.
-//
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// data/lto_symbols.txt gives them stand-ins: the registration records take their addresses with
-// adrp/add, as from this file.
 
 #include <new>
 #include <string>
@@ -22,8 +18,6 @@
 #include "util/color.h"
 #include "util/split.h"
 #include "gfx/scene_obj.h"
-
-#define HIDDEN __attribute__((visibility("hidden")))
 
 using ui::staffcredit::Manager;
 
@@ -93,7 +87,7 @@ static inline void InsertEnd(Manager* manager) {
     end.baseX = 0.0f;
     end.align = ALIGN_CENTER;
     // FAKE: keeps the align store apart from the next two (main stores moveType and animeChannel as one
-    // zero doubleword); no code (docs/FAKES.md).
+    // zero doubleword); no code.
     FAKE_BARRIER();
     end.moveType = 0;
     end.animeChannel = 0;
@@ -101,8 +95,8 @@ static inline void InsertEnd(Manager* manager) {
 }
 
 // 0x71008bad0c
-// FAKE: noinline (docs/FAKES.md): main's Create() calls it; with sys::proc::Manager::find a call at
-// compile time Create is small enough for clang to inline it.
+// FAKE: noinline: main's Create() calls it; with sys::proc::Manager::find a call at compile time
+// Create is small enough for clang to inline it.
 __attribute__((noinline)) void StartProcess() {
     sys::proc::Manager* procs = sys::proc::g_Manager;
     if (procs->find(Manager::NAME) != nullptr) {
@@ -209,6 +203,7 @@ Manager::~Manager() {
 // The layout scenes of the field's 2D and of the fade, which the credits hide.
 // 0x71008bb204
 // Inline hint: main inlines it into the destructor.
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) void Manager::setCreditVisible(bool visible) {
     gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
     gfx::RenderObj* fade = renderer->find<gfx::RenderObj>("fade_scene");
@@ -242,6 +237,7 @@ bool Manager::exec() {
 }
 
 // 0x71008bb394
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) void Manager::reload() {
     m_LoadTime = 0.0f;
     load();

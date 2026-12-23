@@ -17,6 +17,7 @@ CaptureImageUI::~CaptureImageUI() {
     m_Finalizer.finalize();
 }
 
+// Updates the screen pass.
 void CaptureImageUI::calc() {
     ScreenSpaceObj::calc();
 }

@@ -126,9 +126,9 @@ step_true:
     }
 }
 
-// FAKE: a copy of AudienceWork::detectPakkunEatTarget, always_inline and defined outside work.cpp
-// (docs/FAKES.md): checkReactionPerPhase picks a Pakkun with this code inlined at the link, after the
-// member loop took its final form, and calls the function itself when it runs the event.
+// FAKE: a copy of AudienceWork::detectPakkunEatTarget, always_inline and defined outside work.cpp:
+// checkReactionPerPhase picks a Pakkun with this code inlined at the link, after the member loop took its final form,
+// and calls the function itself when it runs the event.
 __attribute__((always_inline)) s32 DetectPakkunEatTargetInline(AudienceWork* self, s32 no) {
     s32 side = wld::Irand(2);
     s32 column = no % AUDIENCE_COLUMNS;

@@ -60,7 +60,7 @@ public:
 
 protected:
     // FAKE: the fields set by a base constructor, so they are stored before the vtable pointer as in
-    // main's Sound3DListenerNX ctor (stp of both, then the vptr); docs/FAKES.md.
+    // main's Sound3DListenerNX ctor (stp of both, then the vptr).
     Sound3DListener(s32 archive, s32 index) : m_Index(index), m_Archive(archive) {}
 
 public:
@@ -68,6 +68,8 @@ public:
     s32 m_Index;    // 0x08
     s32 m_Archive;  // 0x0c
 };
+static_assert(sizeof(Sound3DListener) == 0x10, "Sound3DListener layout");
+static_assert(offsetof(Sound3DListener, m_Archive) == 0xc, "Sound3DListener layout");
 
 class Sound3DListenerNX : public Sound3DListener {
 public:
@@ -92,6 +94,9 @@ public:
     // The listener's matrix, as handed to the toolkit.
     f32 m_Matrix[4][4];  // 0x20
 };
+static_assert(sizeof(Sound3DListenerNX) == 0x60, "Sound3DListenerNX layout");
+static_assert(offsetof(Sound3DListenerNX, m_Listener) == 0x10, "Sound3DListenerNX layout");
+static_assert(offsetof(Sound3DListenerNX, m_Matrix) == 0x20, "Sound3DListenerNX layout");
 
 // A 3D actor of the back end (class names from RTTI; vtable 0x7100e971b8), 0x18 bytes, from
 // BaseNX's pool: the toolkit actor (nn::atk::Sound3DActor) a snd::Actor's voices play through.
@@ -130,6 +135,9 @@ public:
     s32 m_Archive;  // 0x0c
     fnd::UniquePtr<nn::atk::Sound3DActor> m_Actor;  // 0x10
 };
+static_assert(sizeof(Sound3DActorNX) == 0x18, "Sound3DActorNX layout");
+static_assert(offsetof(Sound3DActorNX, m_Index) == 0x8, "Sound3DActorNX layout");
+static_assert(offsetof(Sound3DActorNX, m_Actor) == 0x10, "Sound3DActorNX layout");
 
 // The back end's 3D engine (class names from RTTI); snd::TargetSound3DEngine derives from the NX
 // version.
@@ -309,6 +317,8 @@ public:
     u8 pad_168[0x170 - 0x168];
     char m_StreamPathBuffer[0x100];  // 0x170
 };
+static_assert(sizeof(StartInfoNX::Params) == 0x90, "StartInfoNX::Params layout");
+static_assert(offsetof(StartInfoNX::Params, m_ReadMode) == 0x80, "StartInfoNX::Params layout");
 
 // A voice of the back end (class names from RTTI): a voice slot of the nn::audio renderer that
 // plays queued wave buffers. SoundVoiceNX calls the renderer under the AudioSystem's mutex.
@@ -364,7 +374,7 @@ public:
 class SoundVoiceNX : public SoundVoice {
 public:
     SoundVoiceNX() {
-        // Fake form (docs/FAKES.md): main finds the slots' wave data a slot's size apart from the
+        // FAKE: the addresses are taken in a loop of their own: main finds the slots' wave data a slot's size apart from the
         // first one, all four addresses before any clearing, so the voice and the first wave data
         // are cleared with one memset and the other three after it.
         WaveData* data[4];
@@ -424,6 +434,8 @@ public:
     // The four wave buffers that can be queued at once (free while m_Data.m_Data is null).
     WaveSlot m_WaveSlots[4];  // 0x40
 };
+static_assert(sizeof(SoundVoiceNX::WaveData) == 0x40c, "SoundVoiceNX::WaveData layout");
+static_assert(offsetof(SoundVoiceNX::WaveData, m_WaveBuffer) == 0xc, "SoundVoiceNX::WaveData layout");
 
 static_assert(offsetof(SoundVoiceNX, m_Voice) == 0x38, "SoundVoiceNX::m_Voice");
 static_assert(offsetof(SoundVoiceNX, m_WaveSlots) == 0x40, "SoundVoiceNX::m_WaveSlots");
@@ -472,6 +484,7 @@ public:
     u32 m_SoundId;            // 0x18
     StartInfo* m_StartInfo;   // 0x20
 };
+static_assert(offsetof(SoundHandle, m_StartInfo) == 0x20, "SoundHandle layout");
 
 class SoundHandleNX : public SoundHandle {
 public:
@@ -515,6 +528,9 @@ public:
     bool m_DurationKnown;
     u8 pad_51[0x58 - 0x51];
 };
+static_assert(sizeof(SoundHandleNX) == 0x58, "SoundHandleNX layout");
+static_assert(offsetof(SoundHandleNX, m_Lpf) == 0x30, "SoundHandleNX layout");
+static_assert(offsetof(SoundHandleNX, m_BiquadType) == 0x38, "SoundHandleNX layout");
 
 // The archives' parameters hook (class names from RTTI; vtable 0x7100e979b0), 0x20 bytes. The
 // defaults leave every item's parameters alone; each archive record keeps one, set up with its
@@ -548,6 +564,8 @@ public:
     // Set by Sound3DActorNX::StartSound around its start: the 3D parameters of the voice's data.
     const nn::atk::SoundArchive::Sound3DInfo* m_Sound3DInfo = nullptr;
 };
+static_assert(sizeof(SoundArchiveParametersHook) == 0x20, "SoundArchiveParametersHook layout");
+static_assert(offsetof(SoundArchiveParametersHook, m_Archive) == 0xc, "SoundArchiveParametersHook layout");
 
 // The back end proper (class names from RTTI). Its methods are slots of the vtable at
 // 0x7100e972d0: slots 2-127 are Base's, the rest are declared here without virtual.

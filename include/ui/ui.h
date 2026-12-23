@@ -1,9 +1,9 @@
 #pragma once
 
-// The 2D scene's node list and what hangs on it. The object at 0x7102520578 is RTTI ui::Manager
-// (derived from sys::proc::Proc; destructors 0x71002e8104, 0x71002e8214); the name is still taken
-// by the alias of ui::hud::Manager in ui/manager.h, so the class is SceneNodes here. Its nodes
-// are named; HUD items add their own node when built and remove it when destroyed. A node keeps
+// The 2D scene's node list and what hangs on it. The object at 0x7102520578 is a ui::Manager
+// (RTTI name; derived from sys::proc::Proc; destructors 0x71002e8104, 0x71002e8214), not to be
+// confused with ui::hud::Manager in ui/manager.h, which ui::g_Manager points to. Its nodes are
+// named; HUD items add their own node when built and remove it when destroyed. A node keeps
 // the ui::UI locators put on it (RTTI ui::UI, derived from gfx::lct::Locator; constructor
 // 0x71002e83b8, destructors 0x71002e856c, 0x71002e8658). Member names are invented
 // (NAME_PROVENANCE.md).
@@ -56,6 +56,11 @@ struct UIModelData {
     s32 m_PartCount;     // 0x20
     u8 pad_24[0x28 - 0x24];
 };
+static_assert(sizeof(UIModelData) == 0x28, "UIModelData layout");
+static_assert(offsetof(UIModelData, m_PartCount) == 0x20, "UIModelData layout");
+static_assert(sizeof(UIModelData::Part) == 0x40, "UIModelData::Part layout");
+static_assert(offsetof(UIModelData::Part, m_Hide) == 0x24, "UIModelData::Part layout");
+static_assert(offsetof(UIModelData::Part, m_DrawFlag) == 0x3c, "UIModelData::Part layout");
 
 class UI : public gfx::lct::Locator {
 public:
@@ -87,6 +92,9 @@ public:
     u8 pad_294[0x298 - 0x294];
     UI* m_Next;  // 0x298: the next locator of the node
 };
+static_assert(sizeof(UI) == 0x2a0, "UI layout");
+static_assert(offsetof(UI, m_Callbacks) == 0x180, "UI layout");
+static_assert(offsetof(UI, m_Next) == 0x298, "UI layout");
 
 // A named node of the 2D scene; the layers hang under "root".
 struct SceneNode {
@@ -142,13 +150,14 @@ struct SceneNode {
     u8 m_Priority;      // 0x88: the list is kept in decreasing priority
     UI* m_UIs;          // 0x90
 };
+static_assert(sizeof(SceneNode) == 0x98, "SceneNode layout");
+static_assert(offsetof(SceneNode, m_UIs) == 0x90, "SceneNode layout");
 
-// RTTI ui::Manager (0x7102520578), a process. Only the node list is mapped.
-// FAKE: named SceneNodes while ui::Manager is the alias of ui::hud::Manager, so its members'
-// symbols are SceneNodes'; the rows in functions.csv carry ui::Manager.
-struct SceneNodes : public sys::proc::Proc {
+// The process that keeps the 2D scene's nodes (RTTI name; the object is at 0x7102520578). Only the
+// node list is mapped.
+struct Manager : public sys::proc::Proc {
     // Deletes every node (0x71002e8214; the complete-object one is 0x71002e8104).
-    ~SceneNodes() override;
+    ~Manager() override;
     // Inline: a translation unit that only constructs the class then cannot emit an
     // available_externally copy of the vtable, which would make the vtable preemptible (reached
     // through the GOT) in the destructors' unit.
@@ -164,11 +173,12 @@ struct SceneNodes : public sys::proc::Proc {
 
     SceneNode* m_First;  // 0x58
 };
+static_assert(offsetof(Manager, m_First) == 0x58, "Manager layout");
 
-extern SceneNodes* g_SceneNodes;
+extern Manager* g_SceneNodes;
 
 // Adds the node "root" to a new list (main has it inlined in StartGame: ui::Manager's
 // constructor there).
-void InitSceneNodes(SceneNodes* nodes);
+void InitSceneNodes(Manager* nodes);
 
 }  // namespace ui

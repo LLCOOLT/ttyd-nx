@@ -4,6 +4,7 @@
 // place. Only the parameters are decompiled so far; their names come from the property set
 // ("distortionFilter"), the others are invented (NAME_PROVENANCE.md).
 
+#include <stddef.h>
 #include <memory>
 
 #include "gfx/screen_space_obj.h"
@@ -92,5 +93,11 @@ public:
     f32 m_ClipPosY;                         // 0x854
     f32 m_ClipPosZ;                         // 0x858
 };
+static_assert(sizeof(EventDistortionFilter) == 0x860, "EventDistortionFilter layout");
+static_assert(offsetof(EventDistortionFilter, m_Viewproj) == 0x618, "EventDistortionFilter layout");
+static_assert(offsetof(EventDistortionFilter, m_Center) == 0x800, "EventDistortionFilter layout");
+static_assert(offsetof(EventDistortionFilter, m_Angle) == 0x83c, "EventDistortionFilter layout");
+static_assert(offsetof(EventDistortionFilter, m_ClipPosZ) == 0x858, "EventDistortionFilter layout");
+static_assert(sizeof(EventDistortionFilter::Constants) == 0x40, "EventDistortionFilter::Constants layout");
 
 }  // namespace gfx

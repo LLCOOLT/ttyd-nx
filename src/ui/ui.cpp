@@ -14,8 +14,6 @@
 #include "nn/g3d/g3d_ModelObj.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
 
-#define HIDDEN __attribute__((visibility("hidden")))
-
 namespace ui {
 
 namespace {
@@ -34,10 +32,12 @@ inline const char* GetBoneName(gfx::models::DefaultObj* model, s32 index) {
     return dic != nullptr ? dic->GetKeyString(index) : nullptr;
 }
 
+// The number of bones of a model.
 inline s32 GetBoneCount(gfx::models::DefaultObj* model) {
     return static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetSkeleton()->GetBoneCount();
 }
 
+// Whether `name` starts with the four letters of `prefix`.
 inline bool HasPrefix(const char* name, const char* prefix) {
     return name[0] == prefix[0] && name[1] == prefix[1] && name[2] == prefix[2] && name[3] == prefix[3];
 }
@@ -74,7 +74,7 @@ s32 FontSizeOf(const UIModelData* data, const char* name) {
 }  // namespace
 
 // 0x71002e83b8
-// FAKE: noinline (docs/FAKES.md): main keeps it out of line in SceneNode::addUIs.
+// FAKE: noinline: main keeps it out of line in SceneNode::addUIs.
 __attribute__((noinline)) UI::UI(SceneNode* node, gfx::lct::Manager* manager, s32 boneIndex, u8 priority)
     : gfx::lct::Locator(manager, boneIndex),
       m_Callbacks(),
@@ -95,7 +95,7 @@ __attribute__((noinline)) UI::UI(SceneNode* node, gfx::lct::Manager* manager, s3
 UI::~UI() {}
 
 // 0x71002e8468
-// FAKE: noinline (docs/FAKES.md): main keeps it out of line in SceneNode::addUIs.
+// FAKE: noinline: main keeps it out of line in SceneNode::addUIs.
 __attribute__((noinline)) void UI::createTextPane(s32 fontSize) {
     gfx::Shape* shape = nullptr;
     if (m_ShapeIndex >= 0) {
@@ -105,13 +105,12 @@ __attribute__((noinline)) void UI::createTextPane(s32 fontSize) {
         shape = m_Owner->m_Shapes[index];
     }
     gfx::models::DefaultObj* owner = m_Owner;
-    // FAKE: placement new in the memory manager's storage (docs/FAKES.md): main reloads the
-    // pane's handle fields after the stores into m_TextPane.
+    // FAKE: placement new in the memory manager's storage: main reloads the pane's handle fields
+    // after the stores into m_TextPane.
     gfx::shapes::TextPane* pane = new (mem::g_Manager->Alloc(sizeof(gfx::shapes::TextPane), 0x10, 0))
         gfx::shapes::TextPane(shape, owner, this, fontSize);
     shape->m_Drawers.push_back(*pane);
-    // FAKE: empty barrier (docs/FAKES.md): keeps the shape in x22 and the font size in x21 as
-    // main allocates them.
+    // FAKE: empty barrier: keeps the shape in x22 and the font size in x21 as main allocates them.
     FAKE_VALUE_VOLATILE(shape);
     m_TextPane.assign(pane);
 }
@@ -177,7 +176,7 @@ void SceneNode::addUIs(gfx::models::DefaultObj* model, const UIModelData* data) 
     AddUIs(this, model, [data](const char* name) { return FontSizeOf(data, name); });
 }
 
-SceneNode* SceneNodes::addNode(const char* name, u8 priority) {
+SceneNode* Manager::addNode(const char* name, u8 priority) {
     SceneNode* node = new SceneNode;
     node->m_Priority = priority;
     strcpy(node->m_Name, name);
@@ -197,11 +196,11 @@ SceneNode* SceneNodes::addNode(const char* name, u8 priority) {
     return node;
 }
 
-void InitSceneNodes(SceneNodes* nodes) {
+void InitSceneNodes(Manager* nodes) {
     nodes->addNode("root");
 }
 
-void SceneNodes::removeNode(SceneNode* node) {
+void Manager::removeNode(SceneNode* node) {
     SceneNode* cur = m_First;
     SceneNode* prev = nullptr;
     for (; cur != node && cur != nullptr; cur = cur->m_Next) {

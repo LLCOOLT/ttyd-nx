@@ -99,7 +99,7 @@ inline void ExpandBox(nn::g3d::Aabb* box, const nn::g3d::Aabb& other) {
 }
 
 // Grows `box` to hold `other`, or makes it `other` when nothing is in it yet (`first`).
-// FAKE: `first` is a u32 of which bit 0 is tested, not a bool (docs/FAKES.md).
+// FAKE: `first` is a u32 of which bit 0 is tested, not a bool.
 inline void AddBox(nn::g3d::Aabb* box, const nn::g3d::Aabb& other, u32* first) {
     if ((*first & 1) != 0) {
         *first = 0;
@@ -131,8 +131,7 @@ inline nn::g3d::Aabb TransformSphereBox(const math::Mtx43& worldInv, const nn::g
 // The bounds of the shapes of a model whose bones are visible. One object: main's stack has the
 // members in this order from sp + 0xb0.
 struct ShapeBounds {
-    // FAKE: the empty vector written pointer by pointer, the capacity through an annotated `this`
-    // (docs/FAKES.md).
+    // FAKE: the empty vector written pointer by pointer, the capacity through an annotated `this`.
     ShapeBounds() {
         ShapeBounds* self =
             reinterpret_cast<ShapeBounds*>(__builtin_annotation(reinterpret_cast<uintptr_t>(this), "fake"));
@@ -202,7 +201,7 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
         m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    // FAKE: FAKE_VALUE_FP: rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
     float32x4_t r0 = m.val[0];
     FAKE_VALUE_FP(r0);
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
@@ -355,7 +354,7 @@ bool CalcModelBounds(ModelBounds* bounds, models::DefaultObj* model, bool fromBo
         }
     }
 
-    // FAKE: a copy (docs/FAKES.md), so that the two tests below start with loads of it.
+    // FAKE: a copy, so that the two tests below start with loads of it.
     const math::Mtx43 inverse = worldInv;
     if (!shapes.hasSkinned() && !shapes.hasRigid()) {
         return false;
@@ -368,6 +367,7 @@ bool CalcModelBounds(ModelBounds* bounds, models::DefaultObj* model, bool fromBo
             }
             // The rigid shapes' box, corner by corner. A copy: both corners are loaded before the loop.
             const nn::g3d::Aabb box = shapes.m_RigidBox;
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma unroll
             for (s32 i = 0; i < 8; i++) {
                 const nn::util::Vector3fType& cx = (i & 1) != 0 ? box.max : box.min;

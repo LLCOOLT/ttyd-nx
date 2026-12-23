@@ -39,7 +39,7 @@ class Chr;
 }  // namespace wld
 class CTreeNode;
 class CTreeWiiU;
-// Whether MemAllocator<T>::construct has the FAKE capture below (only wld::chr::HitFaceHit, hit_obj_walk.h).
+// Whether MemAllocator<T>::construct has the capture below (only wld::chr::HitFaceHit, hit_obj_walk.h).
 template <typename T>
 struct MemAllocatorCaptures {
     enum { VALUE = 0 };
@@ -62,15 +62,16 @@ struct MemAllocator {
         return static_cast<T*>(mem::g_Manager->Alloc(size, 0x10, 0));
     }
     void deallocate(T* ptr, size_t) { mem::g_Manager->Free(ptr); }
-    // The moves of a reallocation go through here. FAKE (wld::chr::HitFaceHitList::add, docs/FAKES.md):
-    // reading this allocator's address counts as a capture of the vector, so when push_back is inlined
-    // through a __restrict pointer the moved elements' stores get no noalias scope and m_Hits' begin
-    // is read again after them, as in main. It folds away wherever the vector's alignment is known.
+    // The moves of a reallocation go through here.
+    // FAKE: for wld::chr::HitFaceHitList::add: reading this allocator's address counts as a capture of
+    // the vector, so when push_back is inlined through a __restrict pointer the moved elements' stores
+    // get no noalias scope and m_Hits' begin is read again after them, as in main. It folds away
+    // wherever the vector's alignment is known.
     template <typename U>
     void construct(U* p, U&& v) {
         ::new (static_cast<void*>(p)) U(static_cast<U&&>(v));
         if (MemAllocatorCaptures<U>::VALUE) {
-            FAKE_CAPTURE_ALIGNED16(this);  // FAKE
+            FAKE_CAPTURE_ALIGNED16(this);  // FAKE: counts as a capture of the vector (see above)
         }
     }
 
@@ -179,9 +180,9 @@ public:
     struct FaceLists {
         typedef std::vector<u32> List;
 
-        // FAKE (docs/FAKES.md): the global operator new's body as a class one, as gfx::element's
-        // lists: main keeps the constructor's zero stores and copies the mesh bounds lane by lane
-        // into the new grid (the builtin `new` is known to alias nothing).
+        // FAKE: the global operator new's body as a class one, as gfx::element's lists: main keeps
+        // the constructor's zero stores and copies the mesh bounds lane by lane into the new grid
+        // (the builtin `new` is known to alias nothing).
         static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
 
         // Where a box lies in the tree: how many levels down and the cell's index in that level.
@@ -321,6 +322,9 @@ public:
 };
 static_assert(sizeof(CCollisionScene::PartList) == 0x50, "PartList layout");
 static_assert(offsetof(CCollisionScene, m_Model) == 0x2f0, "CCollisionScene layout");
+static_assert(sizeof(CCollisionScene::FaceLists) == 0x60, "CCollisionScene::FaceLists layout");
+static_assert(offsetof(CCollisionScene::FaceLists, m_Lists) == 0x48, "CCollisionScene::FaceLists layout");
+static_assert(sizeof(CCollisionScene::FaceBox) == 0x20, "CCollisionScene::FaceBox layout");
 
 class CCollisionSceneWiiU : public CCollisionScene {
 public:
@@ -337,6 +341,9 @@ public:
     u8 pad_369[0x370 - 0x369];
     std::vector<u32> m_Buffer;  // 0x370: the CRC-32 of each group node's name
 };
+static_assert(sizeof(CCollisionSceneWiiU) == 0x390, "CCollisionSceneWiiU layout");
+static_assert(offsetof(CCollisionSceneWiiU, m_Marked) == 0x368, "CCollisionSceneWiiU layout");
+static_assert(offsetof(CCollisionSceneWiiU, m_Buffer) == 0x370, "CCollisionSceneWiiU layout");
 
 // The object behind the field's collision (CollisionWorld::m_Scene; the name is invented,
 // NAME_PROVENANCE.md): only the places the player is put back at after falling are mapped
@@ -388,6 +395,10 @@ public:
     util::TypeDispatcher<bool> m_Dispatcher;                          // 0x118
     std::vector<std::function<bool(f32)>> m_Tasks;                    // 0x148
 };
+static_assert(offsetof(CollisionMap, m_SafetyZones) == 0xb0, "CollisionMap layout");
+static_assert(offsetof(CollisionMap, m_Tasks) == 0x148, "CollisionMap layout");
+static_assert(sizeof(CollisionMap::ObjTree) == 0x60, "CollisionMap::ObjTree layout");
+static_assert(offsetof(CollisionMap::ObjTree, m_Cells) == 0x48, "CollisionMap::ObjTree layout");
 
 // The collision tuning values (0x71025027b0; the name is invented). Only what the face filters
 // read is mapped.
@@ -572,7 +583,7 @@ bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit,
                         const nn::util::Vector3fType* velocity, const nn::util::Vector3fType* a,
                         const nn::util::Vector3fType* b, const nn::util::Vector3fType* c,
                         const nn::util::Vector3fType* normal, const nn::util::Vector3fType* up);
-// FAKE (docs/FAKES.md): forwards to HitCapsuleTriangle for CFaceHitQuery::HitCapsule, inlined at link time.
+// FAKE: forwards to HitCapsuleTriangle for CFaceHitQuery::HitCapsule, inlined at link time.
 bool TestCapsuleTriangle(f32 radius, f32 height, __attribute__((noescape)) CapsuleTriangleHit* hit,
                          const nn::util::Vector3fType* velocity, const nn::util::Vector3fType* a,
                          const nn::util::Vector3fType* b, const nn::util::Vector3fType* c,
@@ -659,6 +670,8 @@ struct SegmentHitInfo {
     u32 m_Face;   // 0x0c
     s16 m_Mesh;   // 0x10: -1 for none
 };
+static_assert(sizeof(SegmentHitInfo) == 0x14, "SegmentHitInfo layout");
+static_assert(offsetof(SegmentHitInfo, m_Mesh) == 0x10, "SegmentHitInfo layout");
 
 // The nearest face of the scene's meshes that the segment start-end hits; true when there is one
 // (0x710020a6f0).

@@ -3,6 +3,8 @@
 // The display of the special move whose layouts are AC_SpSkill2 (the button row that the
 // SAC_DEKA_* parameters time; RTTI wld::btl::ui::UIDeka, vtable 0x7100ee40d0).
 
+#include <stddef.h>
+
 #include "wld/btl/ui/ui.h"
 
 namespace wld {
@@ -19,6 +21,7 @@ struct UIDekaPlate {
     // SE_BTL_CMN_Sp_Dekaku_Gauge_Lv*, played while the meter fills.
     snd::VoiceHandle m_GaugeSe;  // 0x30
 };
+static_assert(offsetof(UIDekaPlate, m_GaugeSe) == 0x30, "UIDekaPlate layout");
 
 // The base, the button and the check of one of the display's buttons.
 struct UIDekaKey {
@@ -29,6 +32,8 @@ struct UIDekaKey {
     math::Vec3 m_Offset = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x20
     math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);   // 0x30
 };
+static_assert(sizeof(UIDekaKey) == 0x40, "UIDekaKey layout");
+static_assert(offsetof(UIDekaKey, m_Scale) == 0x30, "UIDekaKey layout");
 
 // The buttons of each plate (the keys are m_Keys[plate * DEKA_PLATE_KEY_MAX + i]).
 const s32 DEKA_PLATE_KEY_MAX = 8;
@@ -75,6 +80,9 @@ public:
     // DEKA_STATE_*
     s32 m_State;  // 0x68c
 };
+static_assert(sizeof(UIDeka) == 0x690, "UIDeka layout");
+static_assert(offsetof(UIDeka, m_Base) == 0x1f0, "UIDeka layout");
+static_assert(offsetof(UIDeka, m_State) == 0x68c, "UIDeka layout");
 
 // UIDeka::m_State: off, shown, closing.
 const s32 DEKA_STATE_NONE = 0;

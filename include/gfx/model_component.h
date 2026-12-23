@@ -66,6 +66,9 @@ public:
     s32 m_ShapeIndex;                       // 0x20
     s32 m_State;                            // 0x24: the callers act only while it is 0
 };
+static_assert(sizeof(ReplaceAlbedoComponent) == 0x28, "ReplaceAlbedoComponent layout");
+static_assert(offsetof(ReplaceAlbedoComponent, m_Model) == 0x8, "ReplaceAlbedoComponent layout");
+static_assert(offsetof(ReplaceAlbedoComponent, m_State) == 0x24, "ReplaceAlbedoComponent layout");
 
 // Clips the model at a height (key 0xf; chr::SetPlaneClipLessThan, SetPlaneClipGreaterThan).
 class PlaneClipComponent : public ModelComponent {
@@ -79,6 +82,8 @@ public:
 
     models::DefaultObj* m_Model = nullptr;  // 0x08
 };
+static_assert(sizeof(PlaneClipComponent) == 0x10, "PlaneClipComponent layout");
+static_assert(offsetof(PlaneClipComponent, m_Model) == 0x8, "PlaneClipComponent layout");
 
 // Clips the model at the ocean's surface (key 0x10; chr::ChangeDisplayTypeToOceanClip*).
 class OceanClipComponent : public ModelComponent {
@@ -94,6 +99,9 @@ public:
     nn::util::Vector3f m_FillColor = {{{1.0f, 1.0f, 1.0f, 0.0f}}};  // 0x10
     s32 m_Mode = 0;  // 0x20: 1 clipped, 2 clipped and filled, 0 off
 };
+static_assert(sizeof(OceanClipComponent) == 0x30, "OceanClipComponent layout");
+static_assert(offsetof(OceanClipComponent, m_Model) == 0x8, "OceanClipComponent layout");
+static_assert(offsetof(OceanClipComponent, m_Mode) == 0x20, "OceanClipComponent layout");
 
 // Gives the shapes of the model's "Coating" materials their gradient.
 class SparklyCoatingComponent : public ModelComponent {
@@ -114,6 +122,9 @@ public:
     nn::util::Vector3f m_GradBegin = {{{0.0f, 0.0f, 0.0f, 0.0f}}};  // 0x10
     nn::util::Vector3f m_GradEnd = {{{0.0f, 1.0f, 0.0f, 0.0f}}};    // 0x20
 };
+static_assert(sizeof(SparklyCoatingComponent) == 0x30, "SparklyCoatingComponent layout");
+static_assert(offsetof(SparklyCoatingComponent, m_Model) == 0x8, "SparklyCoatingComponent layout");
+static_assert(offsetof(SparklyCoatingComponent, m_GradEnd) == 0x20, "SparklyCoatingComponent layout");
 
 class HighlightCoatingComponent : public ModelComponent {
 public:
@@ -132,6 +143,9 @@ public:
     models::DefaultObj* m_Model = nullptr;  // 0x08
     nn::util::Vector3f m_BasePos = {{{0.0f, 0.0f, 0.0f, 0.0f}}};  // 0x10
 };
+static_assert(sizeof(HighlightCoatingComponent) == 0x20, "HighlightCoatingComponent layout");
+static_assert(offsetof(HighlightCoatingComponent, m_Model) == 0x8, "HighlightCoatingComponent layout");
+static_assert(offsetof(HighlightCoatingComponent, m_BasePos) == 0x10, "HighlightCoatingComponent layout");
 
 class ProbeTranslateComponent : public ModelComponent {
 public:
@@ -149,6 +163,9 @@ public:
     // The locator the model's light probe is sampled at (chr::SetLctForProbe).
     lct::Locator* m_Locator;                // 0x10
 };
+static_assert(sizeof(ProbeTranslateComponent) == 0x18, "ProbeTranslateComponent layout");
+static_assert(offsetof(ProbeTranslateComponent, m_Model) == 0x8, "ProbeTranslateComponent layout");
+static_assert(offsetof(ProbeTranslateComponent, m_Locator) == 0x10, "ProbeTranslateComponent layout");
 
 class StarEffectComponent : public ModelComponent {
 public:
@@ -171,6 +188,9 @@ public:
     bool m_IsPaused;              // 0x24: m_Time stands still
     bool m_IsOff;                 // 0x25: the pulse is written as 0
 };
+static_assert(sizeof(StarEffectComponent) == 0x28, "StarEffectComponent layout");
+static_assert(offsetof(StarEffectComponent, m_Model) == 0x8, "StarEffectComponent layout");
+static_assert(offsetof(StarEffectComponent, m_IsOff) == 0x25, "StarEffectComponent layout");
 
 // The extra emission of a model's colour (key 0x27; RTTI gfx::ExtraEmissionComponent). The member
 // names follow chr::SetExEmissionParam.
@@ -189,6 +209,9 @@ public:
     f32 m_Emission = 0.0f;      // 0x14
     f32 m_ColorBlend = 0.0f;    // 0x18
 };
+static_assert(sizeof(ExtraEmissionComponent) == 0x20, "ExtraEmissionComponent layout");
+static_assert(offsetof(ExtraEmissionComponent, m_Model) == 0x8, "ExtraEmissionComponent layout");
+static_assert(offsetof(ExtraEmissionComponent, m_ColorBlend) == 0x18, "ExtraEmissionComponent layout");
 // FIXME: the name the component had before its RTTI name was known.
 typedef ExtraEmissionComponent ExEmissionComponent;
 
@@ -259,6 +282,10 @@ public:
     // Both inlined constructors allocate 0x80 bytes; nothing is known to use the tail.
     u8 pad_78[0x80 - 0x78];
 };
+static_assert(sizeof(PeraShadowComponent) == 0x80, "PeraShadowComponent layout");
+static_assert(offsetof(PeraShadowComponent, m_Model) == 0x8, "PeraShadowComponent layout");
+static_assert(offsetof(PeraShadowComponent, m_Channel) == 0x70, "PeraShadowComponent layout");
+static_assert(offsetof(PeraShadowComponent, m_ClipsToRay) == 0x77, "PeraShadowComponent layout");
 
 // Lights a map's model as it opens: writes the colour, alpha and emission of every shape
 // (member names invented).
@@ -278,6 +305,9 @@ public:
     f32 m_EmissionScale = 1.0f;             // 0x28: effect parameter y while enabled
     f32 m_EmissionOffset = 0.0f;            // 0x2c: effect parameter z while enabled
 };
+static_assert(sizeof(MapOpenComponent) == 0x30, "MapOpenComponent layout");
+static_assert(offsetof(MapOpenComponent, m_Model) == 0x8, "MapOpenComponent layout");
+static_assert(offsetof(MapOpenComponent, m_EmissionOffset) == 0x2c, "MapOpenComponent layout");
 
 // The model's fade in and out (key 6). Only the callbacks chr::ShadowOffOnModelFade installs
 // are mapped; what calls each is not traced.
@@ -313,6 +343,9 @@ public:
     // constants and the shapes' flags (0x71003aa180; called by the models' update).
     void calcFade(f32 frameRate);
 };
+static_assert(offsetof(ModelFadeComponent, m_Model) == 0x8, "ModelFadeComponent layout");
+static_assert(offsetof(ModelFadeComponent, m_Rate) == 0x140, "ModelFadeComponent layout");
+static_assert(offsetof(ModelFadeComponent, m_IsFadeType4) == 0x148, "ModelFadeComponent layout");
 
 // The settings of a model's reflection drawn after the scene (RTTI gfx::AfterReflectionCore, the
 // object AfterReflectionComponent shares with its copies). Members named after the chr and
@@ -367,6 +400,15 @@ struct AfterReflectionCore {
     bool m_Hidden = false;       // 0x32: set by calc
     bool m_DisableTexture = false;  // 0x33
 };
+static_assert(sizeof(AfterReflectionCore) == 0x38, "AfterReflectionCore layout");
+static_assert(offsetof(AfterReflectionCore, m_DisableTexture) == 0x33, "AfterReflectionCore layout");
+static_assert(sizeof(AfterReflectionCore::Link) == 0x10, "AfterReflectionCore::Link layout");
+static_assert(offsetof(AfterReflectionCore::Link, m_Target) == 0x8, "AfterReflectionCore::Link layout");
+static_assert(sizeof(AfterReflectionCore::Link::Target) == 0x168, "AfterReflectionCore::Link::Target layout");
+static_assert(offsetof(AfterReflectionCore::Link::Target, m_Enable) == 0x164,
+              "AfterReflectionCore::Link::Target layout");
+static_assert(sizeof(AfterReflectionCore::InitArg) == 0x28, "AfterReflectionCore::InitArg layout");
+static_assert(offsetof(AfterReflectionCore::InitArg, m_Priority) == 0x24, "AfterReflectionCore::InitArg layout");
 // The name the natives' code uses.
 using AfterReflectionSetting = AfterReflectionCore;
 
@@ -400,6 +442,9 @@ public:
     models::DefaultObj* m_Model = nullptr;      // 0x48
     AfterReflectionSetting::Link* m_Link = nullptr;  // 0x50
 };
+static_assert(sizeof(AfterReflectionComponent) == 0x58, "AfterReflectionComponent layout");
+static_assert(offsetof(AfterReflectionComponent, m_Setting) == 0x8, "AfterReflectionComponent layout");
+static_assert(offsetof(AfterReflectionComponent, m_Link) == 0x50, "AfterReflectionComponent layout");
 
 // A colour drawn over the model (key 0x2d; vtable 0x7100efa9b0). The member names follow the
 // chr natives that set them (SetAlbedoAndEmission, SetBlendType_OverWriteColor).
@@ -441,6 +486,9 @@ public:
     bool m_EnableToTargetNode = false;      // 0xdd: cleared with m_Enable
     u8 pad_de[0xe0 - 0xde];
 };
+static_assert(sizeof(OverWriteColorComponent) == 0xe0, "OverWriteColorComponent layout");
+static_assert(offsetof(OverWriteColorComponent, m_Model) == 0x8, "OverWriteColorComponent layout");
+static_assert(offsetof(OverWriteColorComponent, m_EnableToTargetNode) == 0xdd, "OverWriteColorComponent layout");
 
 // Puts the model in a layer of gfx::EventFilter (key 0x3d; chr::SetEventFilterLayer).
 class EventFilterComponent : public ModelComponent {
@@ -455,6 +503,8 @@ public:
 
     s32 m_LayerId = 0;  // 0x08
 };
+static_assert(sizeof(EventFilterComponent) == 0x10, "EventFilterComponent layout");
+static_assert(offsetof(EventFilterComponent, m_LayerId) == 0x8, "EventFilterComponent layout");
 
 // Key 0x25 (chr::EntryVirtualScene, ui::model::SetTargetMonitorID) is gfx::VirtualRenderComponent
 // (gfx/virtual_render_component.h): its constructor is 0x71009dda34.
@@ -512,6 +562,12 @@ public:
     models::DefaultObj* m_Model = nullptr;  // 0x08
     std::vector<Shape> m_Shapes;  // 0x10
 };
+static_assert(sizeof(ReflectionMapComponent) == 0x28, "ReflectionMapComponent layout");
+static_assert(offsetof(ReflectionMapComponent, m_Model) == 0x8, "ReflectionMapComponent layout");
+static_assert(offsetof(ReflectionMapComponent, m_Shapes) == 0x10, "ReflectionMapComponent layout");
+static_assert(sizeof(ReflectionMapComponent::Shape) == 0x78, "ReflectionMapComponent::Shape layout");
+static_assert(offsetof(ReflectionMapComponent::Shape, m_Range) == 0x14, "ReflectionMapComponent::Shape layout");
+static_assert(offsetof(ReflectionMapComponent::Shape, m_IsCulled) == 0x70, "ReflectionMapComponent::Shape layout");
 
 // The component of a model shown as a monitor, with its filter (key 0x26; RTTI
 // gfx::MonitorComponent, vtable 0x7100ef9690). The member names follow the chr::SetMonitorId and
@@ -548,6 +604,10 @@ public:
     u8 pad_111[0x114 - 0x111];
     s32 m_MonitorId = 0;            // 0x114
 };
+static_assert(sizeof(MonitorComponent) == 0x120, "MonitorComponent layout");
+static_assert(offsetof(MonitorComponent, m_Constants) == 0x8, "MonitorComponent layout");
+static_assert(offsetof(MonitorComponent, m_Model) == 0xe8, "MonitorComponent layout");
+static_assert(offsetof(MonitorComponent, m_MonitorId) == 0x114, "MonitorComponent layout");
 // FIXME: the name the component had before its RTTI name was known.
 typedef MonitorComponent MonitorScreenComponent;
 
@@ -585,7 +645,7 @@ public:
             m_ShapeCaptures[shapeIndex].m_CaptureIndex[!isBeforeTex] = captureIndex;
         });
     }
-    // FAKE: hidden visibility keeps the inlined lambda's __func vtable PC-relative across units.
+    // Kept (possibly original): hidden visibility keeps the inlined lambda's __func vtable PC-relative across units.
     __attribute__((visibility("hidden"))) void setVisible(const std::string& node, bool isVisible) {
         forEachNodeShape(node, [this, isVisible](s32 shapeIndex) {
             m_ShapeCaptures[shapeIndex].m_Visible = isVisible;
@@ -614,8 +674,8 @@ public:
     };
 
     UniformBuffer m_Constants;  // 0x08
-    // FAKE: each Vec2 in an anonymous union (docs/FAKES.md): main's constructor leaves them unset
-    // until its body assigns them (no zeroing stores up front, as Vec2's constructor would give).
+    // FAKE: each Vec2 in an anonymous union: main's constructor leaves them unset until its body
+    // assigns them (no zeroing stores up front, as Vec2's constructor would give).
     union { math::Vec2 m_UvScale; };     // 0xa8
     union { math::Vec2 m_ModelScale; };  // 0xb0
     f32 m_ModelScaleZ;        // 0xb8
@@ -641,7 +701,8 @@ public:
     // "ui"/"offscreen_overwrite_alpha": overWriteAlpha 0, then overWriteAlpha 1 with types 0-3.
     static const s32 SHADER_COUNT = SharpenShaders::SHADER_COUNT;
     SharpenShaders m_Shaders;  // 0x1b0
-    union { math::Vec2 m_SettingSize; };    // 0x200 (FAKE: union, as m_UvScale)
+    // FAKE: the union drops Vec2's clearing from the constructor, as for m_UvScale.
+    union { math::Vec2 m_SettingSize; };    // 0x200
     union { math::Vec2 m_SettingCenter; };  // 0x208: 960 x 540 once the size is set
     // The blend rate of the capture taken before (index 0) and after (index 1) the frame.
     f32 m_BlendRate[2];  // 0x210
@@ -659,5 +720,14 @@ public:
     };
     Clip m_Clip;  // 0x230
 };
+static_assert(sizeof(OffscreenComponent) == 0x260, "OffscreenComponent layout");
+static_assert(offsetof(OffscreenComponent, m_Constants) == 0x8, "OffscreenComponent layout");
+static_assert(offsetof(OffscreenComponent, m_EdgeParams) == 0xf0, "OffscreenComponent layout");
+static_assert(offsetof(OffscreenComponent, m_SettingSize) == 0x200, "OffscreenComponent layout");
+static_assert(offsetof(OffscreenComponent, m_Clip) == 0x230, "OffscreenComponent layout");
+static_assert(sizeof(OffscreenComponent::Constants) == 0x88, "OffscreenComponent::Constants layout");
+static_assert(offsetof(OffscreenComponent::Constants, m_BlendRateSet) == 0x48, "OffscreenComponent::Constants layout");
+static_assert(offsetof(OffscreenComponent::Constants, m_NonBlendPixelAlphaType) == 0x84,
+              "OffscreenComponent::Constants layout");
 
 }  // namespace gfx

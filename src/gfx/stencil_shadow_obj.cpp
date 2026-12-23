@@ -65,6 +65,7 @@ struct EyeAndDir {
     nn::util::Vector3fType m_Dir;
 };
 
+// The camera's position and the direction it looks in, together.
 inline EyeAndDir GetEyeAndDir(const cam::View* view) {
     EyeAndDir result;
     view->getEyeAndDir(static_cast<math::Vec3*>(&result.m_Eye), static_cast<math::Vec3*>(&result.m_Dir));
@@ -86,6 +87,7 @@ void ResetBlock(BoxSkeletonBlock* block) {
     }
 }
 
+// Clears the bones of a shadow shape: no movement and no parameters.
 void ResetBlock(RichShapeSkeletonBlock* block) {
     for (s32 i = 0; i < RichShapeSkeletonBlock::BONE_COUNT; i++) {
         nn::util::MatrixStore(&block->m_Matrices[i], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
@@ -276,6 +278,8 @@ StencilShadowObj::~StencilShadowObj() {
     m_ParamBuffer.finalize();
 }
 
+// Collects the shadow shapes of all visible models of `scene` into `arg`. `type` says which kind is asked for.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void GatherStencilCasters(SceneObj* scene, models::CalcViewArg* arg,
                                                                       models::CalcViewArg::Type type) {
     arg->m_Type = type;
@@ -312,6 +316,7 @@ static inline nn::g3d::Aabb MakeCasterAabb(const math::Vec3& min, const math::Ve
 }
 
 // The world bounds of a caster's unit box.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void ComputeCasterBounds(math::Vec3* min, math::Vec3* max,
                                                                       const nn::util::MatrixRowMajor4x3fType& mtx) {
     float32x4_t minV = {FLT_MAX, FLT_MAX, FLT_MAX, 0.0f};
@@ -333,6 +338,8 @@ static inline __attribute__((always_inline)) void ComputeCasterBounds(math::Vec3
     max->_v = maxV;
 }
 
+// Stores a matrix column by column, as the shaders read it.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void StoreColumnMajor4x3(
     nn::util::FloatColumnMajor4x3* pOutValue, const nn::util::MatrixRowMajor4x3fType& source) {
     float32x4_t r0 = source._m.val[0];
@@ -349,6 +356,7 @@ static inline __attribute__((always_inline)) void StoreColumnMajor4x3(
 }
 
 // How far `p` is from `aabb` on each axis (0 inside).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void OffsetPointAabb(f32 (&d)[3], const math::Vec3& p,
                                                                   const nn::g3d::Aabb& aabb) {
     f32 dx = 0.0f;
@@ -375,6 +383,7 @@ static inline __attribute__((always_inline)) void OffsetPointAabb(f32 (&d)[3], c
 }
 
 // The squared distance from `p` to `aabb` (0 inside).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) f32 DistanceSqPointAabb(const math::Vec3& p, const nn::g3d::Aabb& aabb) {
     f32 d[3];
     OffsetPointAabb(d, p, aabb);
@@ -411,6 +420,7 @@ void StencilShadowObj::calc() {
     m_Camera->calcWorldPos(&nearCorner, math::Vec3(1.0f, -1.0f, 0.0f), 0.0f);
     f32 nearDist = (nearCorner - nearEye).Length();
 
+    // FAKE: always_inline, so that it is inlined at every use, as in main.
     auto fillRichKind = [&](VolumeInstances& vk, models::CalcViewArg* arg, bool isRichBox) __attribute__((always_inline)) {
         vk.m_Count = 0;
         void* blockRaw = vk.m_Skeleton.m_Buffers[vk.m_Skeleton.m_Current].m_Buffer.Map();
@@ -480,7 +490,8 @@ void StencilShadowObj::calc() {
                 f32 blurRad = blur * minR;
                 nn::util::Float4* params3 = &static_cast<nn::util::Float4*>(blockRaw)[vk.m_Count];
                 params3 += 0xa00;
-                // FAKE: FAKE_VALUE (docs/FAKES.md): keeps +0xa000 as add x8, x8, #0xa, lsl #12 instead of folding into str q2, [x8, #0xa000].
+                // FAKE: FAKE_VALUE: keeps +0xa000 as add x8, x8, #0xa, lsl #12 instead of folding into str q2, [x8,
+                // #0xa000].
                 FAKE_VALUE(params3);
                 if (blurRad > 0.0f) {
                     nn::util::VectorStore(params3, math::Vec4(blurRad, 1.0f / blurRad, minR, topOffset));
@@ -604,6 +615,8 @@ void StencilShadowObj::calc() {
     }
 }
 
+// Draws the simple box, circle and ellipse shadows of the map into the shadow texture, and that texture into the
+// scene. Nothing is drawn when no model has any.
 // 0x710036de50
 void StencilShadowObj::draw(CommandBuffer& buffer) {
     if (m_Box.m_Count + m_Circle.m_Count + m_Ellipse.m_Count + m_RichBox.m_Count == 0) {
@@ -670,6 +683,7 @@ void StencilShadowObj::draw(CommandBuffer& buffer) {
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     }
 
+    // FAKE: always_inline, so that it is inlined at every use, as in main.
     auto drawRichPass = [&](const std::shared_ptr<Shader>& stencilShader, const std::shared_ptr<Shader>& shadeShader,
                             const VolumeInstances& kind) __attribute__((always_inline)) {
         if (kind.m_Count < 1) {

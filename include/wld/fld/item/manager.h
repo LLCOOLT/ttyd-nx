@@ -95,8 +95,12 @@ public:
     u8 pad_62[0x68 - 0x62];
     UseEvent m_UseEvents[2];     // 0x68
 };
+static_assert(sizeof(Manager) == 0xc8, "Manager layout");
+static_assert(offsetof(Manager, m_ItemAlloc) == 0x28, "Manager layout");
+static_assert(offsetof(Manager, m_UseEvents) == 0x68, "Manager layout");
 
 // The item manager, while a field is loaded (0x7102579ac8).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 
 }  // namespace item

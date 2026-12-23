@@ -27,6 +27,8 @@ struct BattleData {
     // and "_Max" when null.
     const char* stageSuffix[4];
 };
+static_assert(sizeof(BattleData) == 0x68, "BattleData layout");
+static_assert(offsetof(BattleData, continueFieldBgm) == 0xc, "BattleData layout");
 
 namespace data {
 // The battle data entry called `name`, or null (0x71007ea110).
@@ -126,9 +128,14 @@ public:
     f32 m_SavedMonoPeraLpf;  // 0x2d0
     f32 m_SavedAmbLpf;  // 0x2d4
 };
+static_assert(sizeof(Battle) == 0x2d8, "Battle layout");
+static_assert(offsetof(Battle, m_IntroVoice) == 0x260, "Battle layout");
+static_assert(offsetof(Battle, m_RequestCommand) == 0x2ac, "Battle layout");
+static_assert(offsetof(Battle, m_SavedAmbLpf) == 0x2d4, "Battle layout");
 
 // The battle music, created with the sound manager (0x71025dbb90). Defined with snd::GogoS, whose
 // unit and the natives' reach it directly.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Battle* g_Battle;
 
 // The battle sound data module, "data/data_sndBattle.elf" (0x7100ee30d8; opened by

@@ -139,6 +139,8 @@ void TracingPaperObj::_groupDraw(CommandBuffer& buffer) {
     }
 }
 
+// Draws the tracing paper models collected this frame, in groups when the object uses them. When more was drawn than
+// in the last frame, the groups are worked out again.
 void TracingPaperObj::draw(CommandBuffer& buffer) {
     s32 lastCount = m_DrawCount;
     m_DrawCount = 0;
@@ -218,7 +220,7 @@ void TracingPaperObj::_initializeState() {
     }
     // FAKE: the lighting blend and depth-stencil states are reached through an opaque copy of `this`, so
     // their addresses are taken again here from `this` instead of kept from the member initialisers. The
-    // second barrier only orders two instructions of the next statement (docs/FAKES.md).
+    // second barrier only orders two instructions of the next statement.
     TracingPaperObj* self = this;
     FAKE_VALUE(self);
     FAKE_VALUE(self);
@@ -287,7 +289,7 @@ void TracingPaperObj::exchangeParams(ParamArchive& archive) {
         archive.exchange("backLightAttenFactor3", &back.m_AttenFactor[2], back.m_AttenFactor[2]);
         archive.exchange("backLightEnable", &back.m_Enable, back.m_Enable);
         // FAKE: the lights are counted apart from the name index. With one counter the loop's exit
-        // test and the light's address compile differently from main (docs/FAKES.md).
+        // test and the light's address compile differently from main.
         size_t lightIndex = 0;
         for (s32 i = 0; i < ADD_LIGHT_COUNT; i++) {
             Light& light = m_Lights[LIGHT_COUNT + lightIndex];
@@ -450,6 +452,8 @@ inline void SetLightPosition(TracingPaperObj::LayerConstants* constants, s32 ind
 
 }  // namespace
 
+// Collects the scene's visible tracing paper models and writes the constants of each paper layer: its lights from
+// the front, back, top and bottom.
 // 0x71009d0a98
 void TracingPaperObj::calc() {
     m_Models.erase(m_Models.begin(), m_Models.end());

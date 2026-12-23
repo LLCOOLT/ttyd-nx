@@ -296,7 +296,7 @@ MainCamera::MainCamera(gfx::CameraController* controller)
       m_RoadProjectionNear(1.0f),
       m_Road(nullptr),
       m_Active(true),
-      m_AnimTarget(util::HandleBase::FieldsFirst()),
+      m_AnimTarget(),
       m_Controller(controller) {
     m_Name[0] = '\0';
     m_Road = new RoadCamera();

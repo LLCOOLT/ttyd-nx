@@ -21,5 +21,6 @@ struct SharpenShaders {
     std::shared_ptr<Shader>& copy() { return m_Shaders[0]; }                  // "filter"/"copy"
     std::shared_ptr<Shader>& sharpen(s32 i) { return m_Shaders[1 + i]; }       // "sharpen" 0 to 3
 };
+static_assert(sizeof(SharpenShaders) == 0x50, "SharpenShaders layout");
 
 }  // namespace gfx

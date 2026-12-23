@@ -42,11 +42,11 @@ public:
         u8 pad_18[0x20 - 0x18];
         nn::util::Vector4fType m_Color;     // 0x20: replaced by a cycling hue in rainbow mode
 
-        // FAKE (docs/FAKES.md): a copy constructor that takes the tail's address before the
-        // position and the texture coordinate are copied. In vector growth the newest use of the
-        // new buffer is then the texture coordinate's store, so the inliner's SimplifyCFG drops
-        // libc++'s `cap != 0 ? allocate : nullptr` test as main does.
-        // The move constructor stays trivial, so growth still moves the old elements by memcpy.
+        // FAKE: a copy constructor that takes the tail's address before the position and the
+        // texture coordinate are copied. In vector growth the newest use of the new buffer is then
+        // the texture coordinate's store, so the inliner's SimplifyCFG drops libc++'s `cap != 0 ?
+        // allocate : nullptr` test as main does. The move constructor stays trivial, so growth
+        // still moves the old elements by memcpy.
         Vertex() = default;
         Vertex(Vertex&&) = default;
         Vertex& operator=(const Vertex&) = default;
@@ -120,6 +120,16 @@ public:
     std::vector<Triangle> m_MaskTriangles;  // 0x7b0
     PrimMaskObj* m_Mask;                 // 0x7c8
 };
+static_assert(sizeof(PrimObj) == 0x7d0, "PrimObj layout");
+static_assert(offsetof(PrimObj, m_VertexState) == 0x5d8, "PrimObj layout");
+static_assert(offsetof(PrimObj, m_VertexCount) == 0x798, "PrimObj layout");
+static_assert(offsetof(PrimObj, m_Mask) == 0x7c8, "PrimObj layout");
+static_assert(sizeof(PrimObj::Vertex) == 0x30, "PrimObj::Vertex layout");
+static_assert(offsetof(PrimObj::Vertex, m_Color) == 0x20, "PrimObj::Vertex layout");
+static_assert(sizeof(PrimObj::Triangle) == 0x30, "PrimObj::Triangle layout");
+static_assert(sizeof(PrimObj::CreateArg) == 0x18, "PrimObj::CreateArg layout");
+static_assert(offsetof(PrimObj::CreateArg, m_VertexCount) == 0x8, "PrimObj::CreateArg layout");
+static_assert(offsetof(PrimObj::CreateArg, m_PrimitiveTopology) == 0x14, "PrimObj::CreateArg layout");
 
 class PrimMaskObj : public ModelObj {
 public:
@@ -143,6 +153,9 @@ public:
     u8 pad_6fc[0x700 - 0x6fc];
     PrimObj* m_Owner;                    // 0x700
 };
+static_assert(sizeof(PrimMaskObj) == 0x710, "PrimMaskObj layout");
+static_assert(offsetof(PrimMaskObj, m_VertexState) == 0x5d8, "PrimMaskObj layout");
+static_assert(offsetof(PrimMaskObj, m_Owner) == 0x700, "PrimMaskObj layout");
 
 }  // namespace models
 }  // namespace gfx

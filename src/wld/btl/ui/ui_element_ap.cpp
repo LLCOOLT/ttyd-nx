@@ -62,6 +62,7 @@ static inline void ResetStar(UIElementAP::Star* star) {
     star->m_Alpha = 0;
 }
 
+// Clears the hundred stars that carry star power to the gauge.
 // 0x71007f0734
 void UIElementAP::entry() {
     m_State = 0;
@@ -74,6 +75,7 @@ void UIElementAP::entry() {
     }
 }
 
+// Ends the display.
 void UIElementAP::release() { UIBase::release(); }
 
 // Stops the voice of `se` at once, if it plays.
@@ -96,7 +98,7 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
 
 // Lets one more star leave a member of the audience; the star power it carries (0 when every star
 // is in use, 1 when nobody is seated).
-// FAKE: left with external linkage (docs/FAKES.md), so it is inlined into update only at the link, after
+// FAKE: left with external linkage, so it is inlined into update only at the link, after
 // UpdateStars, which decides the order of update's stack slots.
 s32 AppearStar(UIElementAP* ui) {
     AudienceWork* audience = g_BattleWork->m_Audience;
@@ -291,6 +293,8 @@ static void UpdateStars(UIElementAP* ui) {
     }
 }
 
+// Lets out the stars for the star power the audience gives and flies them to the gauge. When the
+// last one is in, the gauge flashes and the recovery is over.
 // 0x71007f1364
 void UIElementAP::update() {
     UIBase::update();
@@ -382,11 +386,13 @@ void UIElementAP::draw() {
     UIBase::draw();
 }
 
+// Lets the stars be seen.
 // 0x71007f1ed4
 void UIElementAP::show() {
     m_Position = math::Vec3();
 }
 
+// Moves the display out of sight.
 // 0x71007f1edc
 void UIElementAP::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);

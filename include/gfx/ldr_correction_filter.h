@@ -45,5 +45,9 @@ public:
     math::Vec2 m_GradationPos{0.0f, 0.0f};            // 0x708
     math::Vec2 m_GradationSize{1.0f, 1.0f};           // 0x710
 };
+static_assert(sizeof(LdrCorrectionFilter) == 0x720, "LdrCorrectionFilter layout");
+static_assert(offsetof(LdrCorrectionFilter, m_CorrectShader) == 0x618, "LdrCorrectionFilter layout");
+static_assert(offsetof(LdrCorrectionFilter, m_CorrectSize) == 0x6fc, "LdrCorrectionFilter layout");
+static_assert(offsetof(LdrCorrectionFilter, m_GradationSize) == 0x710, "LdrCorrectionFilter layout");
 
 }  // namespace gfx

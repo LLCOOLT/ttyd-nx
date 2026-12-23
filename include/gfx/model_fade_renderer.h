@@ -66,5 +66,10 @@ public:
     void* pad_758 = nullptr;                        // 0x758
     const Speed* m_Speed = nullptr;                 // 0x760: null: one frame per update
 };
+static_assert(sizeof(ModelFadeRenderer) == 0x770, "ModelFadeRenderer layout");
+static_assert(offsetof(ModelFadeRenderer, m_Target) == 0x618, "ModelFadeRenderer layout");
+static_assert(offsetof(ModelFadeRenderer, m_Speed) == 0x760, "ModelFadeRenderer layout");
+static_assert(sizeof(ModelFadeRenderer::Speed) == 0x14, "ModelFadeRenderer::Speed layout");
+static_assert(offsetof(ModelFadeRenderer::Speed, m_FrameRate) == 0x10, "ModelFadeRenderer::Speed layout");
 
 }  // namespace gfx

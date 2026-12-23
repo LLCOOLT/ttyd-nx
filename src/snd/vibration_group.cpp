@@ -68,7 +68,7 @@ void VibrationGroup::Initialize() {
     m_Initialized = true;
 }
 
-// FAKE?: the original releases the last group's files, whichever group has the name.
+// FAKE: the original releases the last group's files, whichever group has the name.
 // 0x7100056278
 void VibrationGroup::Unload(const char* name) {
     for (s32 i = 0; i < m_GroupCount; i++) {
@@ -290,21 +290,23 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
                 level -= dec;
                 distance = unitDist + distance;
             } while (!(level < 0.01f));
-            asm volatile("" :: "w"(distance));
-            asm volatile("" :: "w"(distance));
+            // FAKE: an empty asm reads `distance` here, so that it stays live up to this point.
+            FAKE_USE_FP_VOLATILE(distance);
+            FAKE_USE_FP_VOLATILE(distance);
             distance = maxDist + distance;
         }
     }
     m_Length = distance;
     m_Player = reinterpret_cast<VibrationPlayer*>(g_Proxy->CreateVibration(m_Owner, param.m_Flags));
     Setup(param.m_Volume, param.m_Delay, param.m_Fade);
-    asm volatile("" :: "r"(this));
+    // FAKE: an empty asm reads `this` here, so that it stays live up to this point.
+    FAKE_USE_VOLATILE(this);
 }
 
 // 0x7100056ed8
 VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::VibrationData* vibration,
                    data::VibrationInfo* info, const data::VoiceData* data, const char* subName,
-                   const PlayParam& param, VoiceBase* parent, f32 x, f32 y, f32 z)
+                   f32 x, f32 y, f32 z, const PlayParam& param, VoiceBase* parent)
     : Voice(owner, name, param, parent),
       m_SlotSubNode(),
       m_Buffer(nullptr),
@@ -358,8 +360,8 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
                 level -= dec;
                 distance = unitDist + distance;
             } while (!(level < 0.01f));
-            // FAKE (docs/FAKES.md): as in the other constructor, keeps distance live out of the loop.
-            asm volatile("" :: "w"(distance));
+            // FAKE: as in the other constructor, keeps distance live out of the loop.
+            FAKE_USE_FP_VOLATILE(distance);
             distance = maxDist + distance;
         }
     }
@@ -371,10 +373,10 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
         actor->SetPos(x, y, z);
         m_OwnsActor = true;
     }
-    // FAKE (docs/FAKES.md): the fade passes through an asm, so param's range ends one instruction
-    // before this's and greedy queues this first: this in x19 and param in x20, as in main.
+    // FAKE: the fade passes through an asm, so param's range ends one instruction before this's and
+    // greedy queues this first: this in x19 and param in x20, as in main.
     const auto* fade = &param.m_Fade;
-    asm("" : "+r"(fade));
+    FAKE_VALUE(fade);
     Setup(param.m_Volume, param.m_Delay, *fade);
 }
 

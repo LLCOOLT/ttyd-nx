@@ -49,6 +49,8 @@ public:
 
     Map* m_Map;  // 0x40: the owner again
 };
+static_assert(sizeof(MapStateManager) == 0x48, "MapStateManager layout");
+static_assert(offsetof(MapStateManager, m_Map) == 0x40, "MapStateManager layout");
 
 // The manager of the battle's maps (BattleWork + 0x12d8).
 class Manager : public chr::Manager {
@@ -68,7 +70,11 @@ public:
     Map* m_Main;    // 0x30: "main"
     Map* m_Sub;     // 0x38: "sub", or null
 };
+static_assert(sizeof(Manager) == 0x40, "Manager layout");
+static_assert(offsetof(Manager, m_Group) == 0x28, "Manager layout");
+static_assert(offsetof(Manager, m_Sub) == 0x38, "Manager layout");
 
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 
 class Map : public wld::map::MapBase {
@@ -134,5 +140,5 @@ public:
 // Instantiated in src/wld/btl/map/map.cpp (the manager's destructor reaches the base's vtable
 // through the GOT).
 extern template class wld::base::StateManager<wld::btl::map::Map, wld::btl::map::MapStateId>;
-// FAKE: see wld::chr::StaticChrType.
+// Kept (possibly original): the node is instantiated in one file only (see wld::chr::StaticChrType).
 extern template const wld::chr::ChrType* wld::chr::StaticChrType<wld::btl::map::Map, wld::map::MapBase>();

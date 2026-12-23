@@ -87,6 +87,7 @@ public:
     u8 pad_de0[0xe00 - 0xde0];
     std::string m_Prefix;                               // 0xe00
 };
+static_assert(offsetof(ParamTable, m_Prefix) == 0xe00, "ParamTable layout");
 
 class ParamArchive {
 public:
@@ -114,7 +115,7 @@ public:
     // The same, for the numbered directories of a list ("eventData0").
     // FAKE: a second copy of pushPrefix that reads m_Property plainly. The volatile load of the
     // other is scheduled after the name's c_str() in DarknessFilter::exchangeParams, where main
-    // loads the property first (docs/FAKES.md).
+    // loads the property first.
     void pushItemPrefix(const char* name) {
         fs::ArchiveProperties::Property* property = m_Property;
         if (property != nullptr) {
@@ -168,6 +169,8 @@ public:
     ParamTable* m_Table;                          // 0x08
     bool m_IsReading;                             // 0x10: the object's values are overwritten
 };
+static_assert(sizeof(ParamArchive) == 0x18, "ParamArchive layout");
+static_assert(offsetof(ParamArchive, m_IsReading) == 0x10, "ParamArchive layout");
 
 // An archive over one set of the start-up data (TileBasedObj's dark flame, the renderer's
 // optimization set), filled in by a look-up after it is made. Its push and pop read the

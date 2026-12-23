@@ -62,7 +62,7 @@ void FxCpuI3dl2Reverb::Setup(void* buffer, size_t size) {
     nn::os::LockMutex(&snd::target::AudioSystem::GetInstance()->m_Mutex);
     nn::audio::InitializeAuxI3dl2Reverb(&m_Reverb, m_Buffer, m_BufferSize, m_SampleRate, m_ChannelCount);
     nn::audio::SetAuxI3dl2ReverbInputOutput(&m_Reverb, m_Channels, m_Channels, m_ChannelCount);
-    nn::audio::LoadI3dl2ReverbPreset(&m_Param, 0);
+    nn::audio::LoadI3dl2ReverbPreset(&m_Param, nn::audio::I3dl2ReverbType::Preset_0);
     nn::audio::SetAuxI3dl2ReverbParameters(&m_Reverb, &m_Param);
     nn::os::UnlockMutex(&snd::target::AudioSystem::GetInstance()->m_Mutex);
 }

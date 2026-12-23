@@ -2,6 +2,8 @@
 
 // The display of Power Lift (RTTI wld::btl::ui::UIBakugame, vtable 0x7100ee4198).
 
+#include <stddef.h>
+
 #include "snd/handle_ptr.h"
 #include "wld/btl/ui/ui.h"
 
@@ -54,6 +56,9 @@ public:
     // BAKUGAME_STATE_*
     s32 m_State = 0;  // 0x254
 };
+static_assert(sizeof(UIBakugame) == 0x260, "UIBakugame layout");
+static_assert(offsetof(UIBakugame, m_Base) == 0x1f0, "UIBakugame layout");
+static_assert(offsetof(UIBakugame, m_State) == 0x254, "UIBakugame layout");
 
 // UIBakugame::m_State: off, shown, closing, closed.
 const s32 BAKUGAME_STATE_NONE = 0;

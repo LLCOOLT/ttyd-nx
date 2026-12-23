@@ -48,6 +48,8 @@ public:
     u8 pad_008[0x68 - 0x8];
     u32 m_Flags;  // 0x68: bit 0 asks the object to end
 };
+static_assert(sizeof(FadeObj) == 0x70, "FadeObj layout");
+static_assert(offsetof(FadeObj, m_Flags) == 0x68, "FadeObj layout");
 
 // A fade's entry in the fade data file's table `fade::s_data` (0x58 bytes, ended by the name
 // "END"). Field names are invented (NAME_PROVENANCE.md).
@@ -66,6 +68,9 @@ struct FadeData {
     bool m_LoadsAsync;    // 0x51: the model's file loads in the background (else at once)
     u8 pad_52[0x58 - 0x52];
 };
+static_assert(sizeof(FadeData) == 0x58, "FadeData layout");
+static_assert(offsetof(FadeData, m_Anim) == 0x38, "FadeData layout");
+static_assert(offsetof(FadeData, m_LoadsAsync) == 0x51, "FadeData layout");
 
 // How a fade runs, from FadeData::m_Type.
 enum FadeType {
@@ -152,6 +157,9 @@ public:
     // The process start-up binds as "g_Fade->main": nothing to do (0x710022e78c).
     bool main();
 };
+static_assert(sizeof(Manager) == 0x98, "Manager layout");
+static_assert(offsetof(Manager, m_NextRunMsec) == 0x70, "Manager layout");
+static_assert(offsetof(Manager, m_NoNowLoading) == 0x90, "Manager layout");
 
 // The manager in use (0x7102525060).
 extern Manager* g_Manager;
@@ -189,6 +197,9 @@ public:
     bool m_IsShown;           // 0x6c: the model was created
     u8 pad_6d[0x70 - 0x6d];
 };
+static_assert(sizeof(NowLoading) == 0x70, "NowLoading layout");
+static_assert(offsetof(NowLoading, m_Obj) == 0x58, "NowLoading layout");
+static_assert(offsetof(NowLoading, m_IsShown) == 0x6c, "NowLoading layout");
 
 class FadeSub : public sys::proc::Proc {
 public:
@@ -295,6 +306,10 @@ public:
     bool m_IsKilled;              // 0x95
     s32 m_Frame;                  // 0x98
 };
+static_assert(sizeof(FadeSubColor) == 0xa0, "FadeSubColor layout");
+static_assert(offsetof(FadeSubColor, m_Scene) == 0x58, "FadeSubColor layout");
+static_assert(offsetof(FadeSubColor, m_TimeMs) == 0x70, "FadeSubColor layout");
+static_assert(offsetof(FadeSubColor, m_Frame) == 0x98, "FadeSubColor layout");
 
 class FadeSubModel : public FadeSub {
 public:
@@ -381,6 +396,11 @@ public:
         char m_SoundSignalName[0x40];  // 0xf0
     };
 };
+static_assert(sizeof(FadeSubModel) == 0x130, "FadeSubModel layout");
+static_assert(offsetof(FadeSubModel, m_Name) == 0x58, "FadeSubModel layout");
+static_assert(offsetof(FadeSubModel, m_Scene) == 0xa0, "FadeSubModel layout");
+static_assert(offsetof(FadeSubModel, m_IsKilled) == 0xc1, "FadeSubModel layout");
+static_assert(offsetof(FadeSubModel, m_Work) == 0xf1, "FadeSubModel layout");
 
 class Fade : public sys::proc::Proc {
 public:
@@ -397,6 +417,9 @@ public:
     s32 m_IsWaiting;         // 0x5c
     std::string m_Name;      // 0x60
 };
+static_assert(sizeof(Fade) == 0x78, "Fade layout");
+static_assert(offsetof(Fade, m_Channel) == 0x58, "Fade layout");
+static_assert(offsetof(Fade, m_Name) == 0x60, "Fade layout");
 
 class FadeStandard : public Fade {
 public:
@@ -414,6 +437,9 @@ public:
     FadeSub* m_Sub;          // 0x78
     std::string m_SubName;   // 0x80
 };
+static_assert(sizeof(FadeStandard) == 0x98, "FadeStandard layout");
+static_assert(offsetof(FadeStandard, m_Sub) == 0x78, "FadeStandard layout");
+static_assert(offsetof(FadeStandard, m_SubName) == 0x80, "FadeStandard layout");
 
 inline bool Manager::isBright(u32 ch) const {
     Fade* fade = m_Fades[ch];

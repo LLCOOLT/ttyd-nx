@@ -97,6 +97,14 @@ public:
     u8 pad_6[8 - 6];
     std::vector<Bone*> m_Bones;  // 0x08
 };
+static_assert(sizeof(SyncBones) == 0x20, "SyncBones layout");
+static_assert(offsetof(SyncBones, m_Bones) == 0x8, "SyncBones layout");
+static_assert(offsetof(SyncBones::Body, m_Work) == 0x1a8, "SyncBones::Body layout");
+static_assert(sizeof(SyncBones::ChrState) == 0x10, "SyncBones::ChrState layout");
+static_assert(offsetof(SyncBones::ChrState, m_StyleFlags) == 0xc, "SyncBones::ChrState layout");
+static_assert(sizeof(SyncBones::Bone) == 0x120, "SyncBones::Bone layout");
+static_assert(offsetof(SyncBones::Bone, m_PrevMatrix) == 0x60, "SyncBones::Bone layout");
+static_assert(offsetof(SyncBones::Bone, m_MtxE0) == 0xe0, "SyncBones::Bone layout");
 
 }  // namespace chr
 }  // namespace wld

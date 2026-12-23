@@ -128,8 +128,8 @@ asFREEALIGNEDFUNC_t  userFreeAligned  = alignedFree;
 #endif
 #else
 // Other compilers will just have to rely on luck.
-asALLOCFUNC_t userAlloc = malloc;
-asFREEFUNC_t  userFree  = free;
+asALLOCFUNC_t userAlloc = 0; // TTYD: no default (0x71024f7d08, 0x71024f7d10): the game always sets both
+asFREEFUNC_t  userFree  = 0;
 #ifdef WIP_16BYTE_ALIGN
 asALLOCALIGNEDFUNC_t userAllocAligned = alignedMalloc;
 asFREEALIGNEDFUNC_t  userFreeAligned  = alignedFree;

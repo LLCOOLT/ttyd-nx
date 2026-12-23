@@ -263,6 +263,7 @@ void winLogInit(WinWork* wp) {
         }
         button.playPartAnim("Lct_New", newAnim, 0, false, false, false);
         i++;
+        // FAKE: an empty asm hides `i` from the optimiser.
         FAKE_VALUE(i);
     }
     Explain* explain = g_Manager->m_Explain;
@@ -493,11 +494,11 @@ void winLogMain2(WinWork* wp) {
     }
     case WIN_LOG_PAGE_MEMO:
         if (!wp->memoStarPieces.empty()) {
-            winMemoStarPieceScroll(wp, &wp->memoStarPieceScroll, &wp->memoStarPieceTop, wp->memoStarPieceRow,
+            winMemoStarPieceListScroll(wp, &wp->memoStarPieceScroll, &wp->memoStarPieceTop, wp->memoStarPieceRow,
                                    wp->memoStarPieceIndex);
         }
         if (!wp->memoShines.empty()) {
-            winMemoShineScroll(wp, &wp->memoShineScroll, &wp->memoShineTop, wp->memoShineRow, wp->memoShineIndex);
+            winMemoShineListScroll(wp, &wp->memoShineScroll, &wp->memoShineTop, wp->memoShineRow, wp->memoShineIndex);
         }
         break;
     case WIN_LOG_PAGE_FOOD: {
@@ -568,6 +569,7 @@ void winBadgeCursorMove(WinWork* wp, bool list, s32 from, s32 to) {
     Layer* fromUnit = list ? &g_WinModel.m_BadgeWindowUnits[fromIdx] : &g_WinModel.m_BadgeUnits[fromIdx];
     const char* fromDefault = "Btn_Select_Badge_Default";
     const char* fromDisable = "Btn_Select_Badge_Disable";
+    // FAKE: an empty asm hides `fromDefault` from the optimiser.
     FAKE_VALUE(fromDefault);
     FAKE_VALUE(fromDisable);
     bool toDisabled = winBadgeIsDisabled(wp, list, to);
@@ -703,8 +705,8 @@ inline void ClearNewBadge(pouch::PouchData* pouch, s32 index) {
     pouch->newBadge[index] = false;
 }
 
-// FAKE: called through a member pointer with a mismatched return type, the result kept by FAKE_VALUE (docs/FAKES.md)
-// so ThinLTO keeps the out-of-line call that main has at +0x448 and +0x74c.
+// FAKE: called through a member pointer with a mismatched return type, the result kept by FAKE_VALUE
+// so ThinLTO keeps the out-of-line call that main has.
 inline void UnequipBadgeIndex(pouch::PouchData* pouch, s32 index) {
     auto fn = reinterpret_cast<s32 (pouch::PouchData::*)(s32)>(&pouch::PouchData::unequipBadgeIndex);
     s32 removed = (pouch->*fn)(index);
@@ -712,7 +714,7 @@ inline void UnequipBadgeIndex(pouch::PouchData* pouch, s32 index) {
 }
 
 // FAKE: called through a member pointer with a mismatched return type (as IsArtAllSeen in link_bero_door.cpp)
-// so ThinLTO keeps the out-of-line call that main has at +0xb98.
+// so ThinLTO keeps the out-of-line call that main has.
 inline bool IsWEmblemEquipped(pouch::PouchData* pouch) {
     auto fn = reinterpret_cast<s32 (pouch::PouchData::*)()>(&pouch::PouchData::isWEmblemEquipped);
     return ((pouch->*fn)() & 1) != 0;
@@ -1140,8 +1142,8 @@ void winBadgeDisp(s32 camera, WinWork* wp, s32 sheet) {
     f32 firstY = pos.get_y();
     math::Vec3 second = winGetLocatorPos(wp, WIN_MENU_BADGE, "Lct_Badge01", nullptr);
     f32 rowHeight = firstY - second.get_y();
-    // FAKE: stack slot (docs/FAKES.md): main passes the zero offset in `second`'s slot (a plain
-    // 16-byte copy), and the second call's temporary gets a slot of its own.
+    // FAKE: stack slot: main passes the zero offset in `second`'s slot (a plain 16-byte copy), and
+    // the second call's temporary gets a slot of its own.
     static_cast<nn::util::Vector3f&>(second) = math::Vec3Static::Zero();
     winBadgeListDisp(wp, false, second, rowHeight);
     // The worn badges' window spaces its rows by its own locators (zero for a missing one).
@@ -1149,8 +1151,8 @@ void winBadgeDisp(s32 camera, WinWork* wp, s32 sheet) {
     gfx::lct::Locator* lct0 = window->findLocator("Lct_Badge00");
     nn::util::Vector3f pos0 = lct0 != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(lct0->m_WorldPos)
                                               : nn::util::Vector3f::ConstantZero;
-    // FAKE: dead store (docs/FAKES.md): main stores the window's first locator (W cleared) into the
-    // first locator's slot, which escaped through winGetLocatorPos's return slot.
+    // FAKE: dead store: main stores the window's first locator (W cleared) into the first locator's
+    // slot, which escaped through winGetLocatorPos's return slot.
     pos = math::Vec3(pos0);
     gfx::lct::Locator* lct1 = window->findLocator("Lct_Badge01");
     nn::util::Vector3f pos1 = lct1 != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(lct1->m_WorldPos)

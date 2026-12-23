@@ -7,6 +7,8 @@
 
 using wld::chr::ChrHandle;
 
+// Moves everything attached to a character to where the character is now, without waiting for the
+// next frame.
 static void ForceUpdateMatrix(ChrHandle handle) {
     handle->updateAttached();
     as::Context::current()->done();

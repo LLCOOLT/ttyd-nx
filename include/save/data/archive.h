@@ -115,7 +115,7 @@ public:
             *str = std::string(GetString(object), GetSize(object));
         }
     }
-    // FAKE: always_inline (docs/FAKES.md); main inlines read into JsonReader::load<std::string>.
+    // FAKE: always_inline; main inlines read into JsonReader::load<std::string>.
     __attribute__((always_inline)) static void read(MpObject* object, NameValue<std::string>& field) {
         u32 size = GetSize(object);
         std::string* value = field.m_Value;
@@ -141,6 +141,8 @@ public:
     nn::nlib::msgpack::MpObjectPtr m_Root;  // 0x08: the parsed document
     std::stack<MpObject*> m_Stack;  // 0x10: the objects being read, innermost last
 };
+static_assert(sizeof(JsonReader) == 0x40, "JsonReader layout");
+static_assert(offsetof(JsonReader, m_Stack) == 0x10, "JsonReader layout");
 
 // A class with a serialize template is read and written as an object of its own.
 template <class T>
@@ -294,6 +296,8 @@ public:
     GeneratorPtr m_Generator;  // 0x00
     std::stack<bool> m_Stack;  // 0x08: one entry per open array or map; true for a map
 };
+static_assert(sizeof(JsonWriter) == 0x38, "JsonWriter layout");
+static_assert(offsetof(JsonWriter, m_Stack) == 0x8, "JsonWriter layout");
 
 template <class T>
 void JsonWriter::save(NameValue<T>& field) {

@@ -18,6 +18,7 @@ namespace ui {
 
 UIGaugeTiming::~UIGaugeTiming() {}
 
+// Loads the gauges, the star, the stick and the check mark.
 void UIGaugeTiming::entry() {
     if (isEntried()) {
         return;
@@ -44,12 +45,15 @@ void UIGaugeTiming::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 void UIGaugeTiming::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
+// Readies the display, counts the frames before the stick is shown pushed, and hides it all when
+// its closing animation is over.
 void UIGaugeTiming::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -83,6 +87,7 @@ void UIGaugeTiming::update() {
     }
 }
 
+// Draws the gauge at the place it has reached, the stick as it should be held, and the result.
 void UIGaugeTiming::draw() {
     if (m_State == GAUGE_TIMING_STATE_SHOWN || m_State == GAUGE_TIMING_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -192,6 +197,7 @@ void UIGaugeTiming::draw() {
     UIBase::draw();
 }
 
+// Does nothing: start() opens the display.
 void UIGaugeTiming::show() {}
 
 // 0x71007e99dc
@@ -241,6 +247,7 @@ void UIGaugeTiming::start() {
     m_State = GAUGE_TIMING_STATE_SHOWN;
 }
 
+// Hides the display.
 void UIGaugeTiming::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();

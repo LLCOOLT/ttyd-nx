@@ -29,6 +29,7 @@
 #include "version.h"
 #include "wld/chr/pera_calculator.h"
 #include "wld/chr/handle.h"
+#include "wld/chr/hit_part.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/mobj/mobj.h"
 #include "wld/fld/npc/npc.h"
@@ -44,8 +45,6 @@
 
 using wld::fld::player::GetMario;
 using wld::fld::player::Player;
-
-#define HIDDEN __attribute__((visibility("hidden")))
 
 // The entry of wld::chr::s_jumpData named `name`, or null.
 static const wld::chr::JumpData* FindJumpData(const char* name) {
@@ -79,11 +78,11 @@ static inline bool IsRecoverDangerKind(u8 kind) {
 }
 
 // Returns whether a segment walk along `start -> end` hits a floor face in `g_CollisionScene`.
-// FAKE: always_inline (docs/FAKES.md): main unrolls and inlines all five floor-walk loops into
-// CheckRecoverPos; clang keeps the unrolled helper out of line otherwise.
-// FAKE: each checkSegment result is weighted (docs/FAKES.md): main places the first walk's hit block after
-// its last step and the other four walks' after their first. The first walk's weight is even except for a
-// rounding error: the spill slots follow from it.
+// FAKE: always_inline: main unrolls and inlines all five floor-walk loops into CheckRecoverPos; clang
+// keeps the unrolled helper out of line otherwise.
+// FAKE: each checkSegment result is weighted: main places the first walk's hit block after its last step
+// and the other four walks' after their first. The first walk's weight is even except for a rounding
+// error: the spill slots follow from it.
 template <bool ExpectHit>
 static inline __attribute__((always_inline)) bool CheckFloorSegmentWalk(const math::Vec3& start, const math::Vec3& end,
                                                                       CollisionResult* result) {
@@ -95,6 +94,7 @@ static inline __attribute__((always_inline)) bool CheckFloorSegmentWalk(const ma
     segment.m_Start = start;
     segment.m_End = segment.m_Start;
     bool hit = false;
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 11; i++) {
         if (!(segment.m_End.get_y() > end.get_y())) {
@@ -102,6 +102,7 @@ static inline __attribute__((always_inline)) bool CheckFloorSegmentWalk(const ma
         }
         segment.m_End += dir * 5.0f;
         bool isHit = g_CollisionScene->checkSegment(result, segment, reinterpret_cast<const void*>(IsNotFloorFace));
+        // FAKE: branch weight: it decides the order of the blocks.
         if (ExpectHit ? __builtin_expect_with_probability(isHit, true, 0.53)
                       : __builtin_expect_with_probability(isHit, false, 0.5000002)) {
             hit = true;
@@ -175,7 +176,7 @@ bool CheckRecoverPos(math::Vec3 pos) {
         segment.m_Start = pos + math::Vec3(0.0f, 3.0f, 0.0f);
         segment.m_End = pos + math::Vec3(0.0f, 0.1f, 0.0f);
         if (g_CollisionScene->checkSegment(&result, segment, nullptr)) {
-            FAKE_BARRIER();  // FAKE: a branch here, not a select of the kind (docs/FAKES.md).
+            FAKE_BARRIER();  // FAKE: a branch here, not a select of the kind.
             kind = static_cast<u8>(result.m_Hit.m_Word28);
         }
     }
@@ -206,14 +207,15 @@ bool CheckRecoverPos(math::Vec3 pos) {
 }
 
 // Whether the state is the start or end state of a mode (`start`, the end is next).
-// FAKE: invented helper (docs/FAKES.md); its empty-asm value barrier (`reload`) has main read the
-// id again for the roll pair.
+// FAKE: invented helper; its empty-asm value barrier (`reload`) has main read the id again for the
+// roll pair.
 static inline bool IsModeState(wld::fld::player::State* state, wld::fld::player::PlayerStateId start,
                                bool reload = false) {
     if (state == nullptr) {
         return false;
     }
     if (reload) {
+        // FAKE: an empty asm hides `state` from the optimiser.
         FAKE_VALUE(state);
     }
     return state->m_Id == start || state->m_Id == start + 1;
@@ -222,7 +224,7 @@ static inline bool IsModeState(wld::fld::player::State* state, wld::fld::player:
 // Whether `pos` gives the player no recovery position: tested only while a fall is counted or in
 // the slit or roll mode.
 // Whether the recovery position is checked: a fall is counted or the player is in the slit or roll mode.
-// FAKE: invented helper (docs/FAKES.md), split out so the callers read the position at the call.
+// FAKE: invented helper, split out so the callers read the position at the call.
 static bool IsRecoverCheckState(Player* player, bool reload = true) {
     return player->isCountedFall() || player->m_Pera->m_Type == wld::chr::PERA_SLIT ||
            IsModeState(player->m_StateManager->m_Current, wld::fld::player::STATE_SLIT_MODE_START) ||
@@ -249,8 +251,8 @@ inline bool IsEventStop(const char* name) {
 #endif
 
 // Leaves the running damage or system control event, unless its script is the one that calls (then false).
-// FAKE: always_inline, invented helper (docs/FAKES.md): main has it inlined in _StopPlayer, where the call is
-// too rarely reached for clang to inline it on its own.
+// FAKE: always_inline, invented helper: main has it inlined in _StopPlayer, where the call is too rarely
+// reached for clang to inline it on its own.
 static inline __attribute__((always_inline)) bool LeaveDamageEvent(Player* mario) {
     if (mario->m_InDamageEvent || Player::isRunning(mario->m_DamageEvent) ||
         Player::isRunning(mario->m_SystemCtrlEvent)) {
@@ -272,7 +274,12 @@ void _StopPlayer(as::Context* context, const char* name, bool wait_ground, bool 
                  bool no_hit, bool keepui, bool auto_fall, bool ride_off, bool no_reset) {
     s32& step = as::Context::current()->m_NativeWork.refInt();
     f32& timer = as::Context::current()->m_NativeWork2.refFloat();
+#if TTYD_VERSION >= 101
     as::ContextHandle& waiting = as::Context::current()->m_NativeWorks[0].refHandle();
+#else
+    // 1.0.0 keeps it in the timer's own variable.
+    as::ContextHandle& waiting = as::Context::current()->m_NativeWork2.refHandle();
+#endif
     Player* mario = GetMario();
     wld::fld::party::Party* party = wld::fld::party::g_Manager->m_Following;
     // The menu and stick switches the stop holds while it walks the player to a stop, put back once it has been
@@ -342,7 +349,8 @@ void _StopPlayer(as::Context* context, const char* name, bool wait_ground, bool 
         mario->m_DisableMenuBy[1] = true;
         waiting = as::ContextHandle();
         // $_0: a stopped script puts the switches back (the menu switch twice, as in main).
-        as::Context::current()->m_AbortHandler = [mario] {
+        as::Context* current = as::Context::current();
+        std::function<void()> onAbort = [mario] {
             bool& stickX = mario->m_DisableMoveStickXSys;
             stickX = s_KeepMoveStickX;
             bool& stickY = mario->m_DisableMoveStickYSys;
@@ -352,6 +360,7 @@ void _StopPlayer(as::Context* context, const char* name, bool wait_ground, bool 
             bool& menu2 = mario->m_DisableMenuBy[1];
             menu2 = s_KeepShortcutBy;
         };
+        current->m_AbortHandler = onAbort;
 #endif
     }
     if (step == 0) {
@@ -1227,7 +1236,6 @@ static void ApplyYoshiColor() {
     as::Context::current()->done();
 }
 
-// FAKE: natives not decompiled yet, declared for their registration records.
 static void CustomStop(const as::string& stop_name, bool wait, bool keepui, bool wait_ground, bool no_move, s32 pri,
                        bool wait_state, bool no_hit, bool auto_fall, bool ride_off, bool stay_anim, bool no_reset) {
     as::Context* context = as::Context::current();
@@ -1345,9 +1353,9 @@ static void Restart(const as::string& stop_name, bool return_status_flg) {
 static void AutoRestart(const as::string& stop_name, as::ContextHandle handle) {
     if (handle.get() == nullptr) {
         // handle = as::ContextHandle(as::Context::current()), written out (constructor and operator=).
-        // FAKE (docs/FAKES.md): the entry pointer and the serial's byte offset pass through
-        // FAKE_VALUE, so the pointer is read at [entry, #8] and both serial reads share one
-        // `lsl` offset off the table, as in main (the same as Manager::createContext).
+        // FAKE: the entry pointer and the serial's byte offset pass through FAKE_VALUE, so the pointer
+        // is read at [entry, #8] and both serial reads share one `lsl` offset off the table, as in
+        // main (the same as Manager::createContext).
         as::Context* context = as::Context::current();
         as::Context* ptr = nullptr;
         u32 slot;
@@ -1356,7 +1364,7 @@ static void AutoRestart(const as::string& stop_name, as::ContextHandle handle) {
             slot = context->m_HandleIndex;
             if (slot != as::HandlePtr::INVALID_INDEX) {
                 entry = as::g_HandleTable + slot;
-                FAKE_VALUE(entry);  // FAKE: see above
+                FAKE_VALUE(entry);  // FAKE: the entry pointer stays a value of its own (see above)
                 if (entry->ptr == context) {
                     goto found;
                 }
@@ -1367,7 +1375,7 @@ static void AutoRestart(const as::string& stop_name, as::ContextHandle handle) {
         goto done;
     found: {
         u64 offset = slot * sizeof(as::HandleEntry);
-        FAKE_VALUE(offset);  // FAKE: see above
+        FAKE_VALUE(offset);  // FAKE: both serial reads share one offset (see above)
         const u64* serial =
             reinterpret_cast<const u64*>(reinterpret_cast<const char*>(as::g_HandleTable) + offset);
         u64 value = *serial;
@@ -1663,7 +1671,7 @@ static math::Vec3 GetGroundPos(const math::Vec3& from, const math::Vec3& to) {
     if (hit) {
         std::memcpy(&a, &result.m_Hit.m_Pos, 8);
         std::memcpy(&b, reinterpret_cast<const char*>(&result.m_Hit.m_Pos) + 8, 8);
-        // FAKE (docs/FAKES.md): empty asm barrier, keeps SimplifyCFG from speculating the hit arm into a select.
+        // FAKE: empty asm barrier, keeps SimplifyCFG from speculating the hit arm into a select.
         __asm__ volatile("");
     } else {
         std::memcpy(&a, &to, 8);
@@ -1726,6 +1734,7 @@ static inline math::Vec3 AccumulateDequeVec3(const std::deque<math::Vec3>& q) {
         cur = *mp + (start & 255);
         size_t end_idx = d->size + start;
         size_ptr = &d->size;
+        // FAKE: an empty asm hides `size_ptr` from the optimiser.
         FAKE_VALUE(size_ptr);
         end = *(begin + (end_idx >> 8)) + (end_idx & 255);
     } else {
@@ -1943,7 +1952,7 @@ static bool CheckAccessWaitObject(wld::chr::ChrHandle obj) {
     if (!param->m_AccessWaiting) {
         return false;
     }
-    // FAKE: reads obj's slot index ahead of the first lookup (docs/FAKES.md)
+    // FAKE: reads obj's slot index ahead of the first lookup
     u32 index = obj.m_Index;
     FAKE_VALUE(index);
     return param->m_AccessWait.get() == obj.get();
@@ -1994,6 +2003,7 @@ static void SetMovePower(f32 x, f32 z, bool forPaperModeGame) {
         mario->m_MovePowerForPaperModeGame = false;
     }
     math::Vec3 power(x, 0.0f, z);
+    // FAKE: an empty asm hides `power._v` from the optimiser.
     FAKE_VALUE_FP(power._v);
     power.set_y(0.0f);
     FAKE_VALUE_FP(power._v);
@@ -2028,8 +2038,8 @@ static bool IsKoopaBreath() {
     if (mario == nullptr) {
         return false;
     }
-    wld::chr::HitShape::Part* breath = mario->m_HitShape->findPart("breath_hit");
-    wld::chr::HitShape::Part* root = mario->m_HitShape->findPart("breath_hit_nemoto");
+    wld::chr::HitShape::Part* breath = wld::chr::FindPart(mario->m_HitShape, "breath_hit");
+    wld::chr::HitShape::Part* root = wld::chr::FindPart(mario->m_HitShape, "breath_hit_nemoto");
     if (!breath->reactionActive && !root->reactionActive) {
         return false;
     }

@@ -94,6 +94,8 @@ struct RoadParam {
     u8 pad_14[0x18 - 0x14];
     const f32* m_Values;  // 0x18
 };
+static_assert(sizeof(RoadParam) == 0x20, "RoadParam layout");
+static_assert(offsetof(RoadParam, m_Values) == 0x18, "RoadParam layout");
 
 // The file's "camera" record: the field of view (degrees), near and far.
 struct RoadProjection {
@@ -117,6 +119,8 @@ struct RoadPlayModel {
     bool m_HoldBlend;  // 0x68
     u8 pad_69[0x70 - 0x69];
 };
+static_assert(sizeof(RoadPlayModel) == 0x70, "RoadPlayModel layout");
+static_assert(offsetof(RoadPlayModel, m_HoldBlend) == 0x68, "RoadPlayModel layout");
 
 // A strip of a play model or a group: its first index and its index count.
 struct RoadStrip {
@@ -133,6 +137,8 @@ struct RoadGroup {
     s32 m_StripStart;  // 0x60
     s32 m_StripCount;  // 0x64
 };
+static_assert(sizeof(RoadGroup) == 0x68, "RoadGroup layout");
+static_assert(offsetof(RoadGroup, m_StripCount) == 0x64, "RoadGroup layout");
 
 // Where a point meets a curve (the GC game's CamRoadHit; 0x24 bytes).
 struct RoadHit {
@@ -197,6 +203,9 @@ public:
     const RoadParam* m_AnimCurves;  // 0x130
     RoadPlayModel* m_PlayModels;  // 0x138
 };
+static_assert(sizeof(RoadData) == 0x140, "RoadData layout");
+static_assert(offsetof(RoadData, m_Strips) == 0x108, "RoadData layout");
+static_assert(offsetof(RoadData, m_PlayModels) == 0x138, "RoadData layout");
 
 }  // namespace cam
 }  // namespace wld

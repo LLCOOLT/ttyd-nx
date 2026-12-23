@@ -32,16 +32,17 @@ namespace {
 
 // Not const: main keeps it in .data, so the optimiser can't treat it as constant memory and the copy
 // below loads each 32-byte group before storing it. `used` stands in for whatever kept the original
-// writable (FAKE, docs/FAKES.md).
+// writable.
+// FAKE: `used` on a plain table.
 __attribute__((used)) nn::util::Float3 BOX_VERTICES[8] = {
     {-0.5f, 0.5f, -0.5f},  {-0.5f, 0.5f, 0.5f},  {0.5f, 0.5f, -0.5f},  {0.5f, 0.5f, 0.5f},
     {-0.5f, -0.5f, -0.5f}, {-0.5f, -0.5f, 0.5f}, {0.5f, -0.5f, -0.5f}, {0.5f, -0.5f, 0.5f},
 };
 
-// FAKE (docs/FAKES.md): Dof's parameter block, written through its own pointer. main stores
-// m_OnlyFarOptimization through `this + 0x8b8` (the DAG keeps that base for an i8 store because an i64
-// store already uses it L112), and only when the flag's address exists before the
-// float stores and the flag is written after them.
+// FAKE: Dof's parameter block, written through its own pointer. main stores m_OnlyFarOptimization
+// through `this + 0x8b8` (the DAG keeps that base for an i8 store because an i64 store already uses
+// it), and only when the flag's address exists before the float stores and the flag is written after
+// them.
 struct DofSettings {
     DofSettings() {
         bool& onlyFar = m_OnlyFarOptimization;
@@ -92,8 +93,8 @@ void InitializeStaticBuffer(nn::gfx::Buffer* buffer, nn::gfx::Device* device, Gp
 }
 
 // The NVN state of the object's depth-stencil state.
-// FAKE (docs/FAKES.md): reached by byte offset. main forms the address again in Dof::draw's last block
-// instead of keeping the one it bound earlier; `&m_DepthStencil` is folded into that one.
+// FAKE: reached by byte offset. main forms the address again in Dof::draw's last block instead of
+// keeping the one it bound earlier; `&m_DepthStencil` is folded into that one.
 NVNdepthStencilState* GetNvnState(ScreenSpaceObj* object) {
     return reinterpret_cast<NVNdepthStencilState*>(reinterpret_cast<u8*>(object) +
                                                    offsetof(ScreenSpaceObj, m_DepthStencil));
@@ -225,6 +226,7 @@ void Dof::exchangeParams(ParamArchive& archive) {
     archive.popPrefix();
 }
 
+// Has no parameters in the render parameter files: events set it.
 void EventDof::exchangeParams(ParamArchive& archive) {}
 
 // 0x71009135dc

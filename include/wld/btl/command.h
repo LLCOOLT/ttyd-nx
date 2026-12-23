@@ -89,6 +89,8 @@ struct CommandParty {
     s32 m_Cost;                // 0x38
     s32 m_Count;               // 0x3c
 };
+static_assert(sizeof(CommandParty) == 0x40, "CommandParty layout");
+static_assert(offsetof(CommandParty, m_Count) == 0x3c, "CommandParty layout");
 
 // An entry of the Double and Triple Dip menu (CommandWork::m_MultiItems; makeMultiItemTable).
 struct CommandMultiItem {
@@ -104,6 +106,8 @@ struct CommandMultiItem {
     s32 m_Disable;  // 0x60
     u8 pad_64[0x68 - 0x64];
 };
+static_assert(sizeof(CommandMultiItem) == 0x68, "CommandMultiItem layout");
+static_assert(offsetof(CommandMultiItem, m_Disable) == 0x60, "CommandMultiItem layout");
 
 // An entry of the ring menu (CommandWork::m_Ring).
 struct CommandRingItem {
@@ -117,6 +121,8 @@ struct CommandRingItem {
     s32 m_Disable;  // 0x50
     u8 pad_54[0x58 - 0x54];
 };
+static_assert(sizeof(CommandRingItem) == 0x58, "CommandRingItem layout");
+static_assert(offsetof(CommandRingItem, m_Disable) == 0x50, "CommandRingItem layout");
 
 // An entry of the list of weapons the open menu offers (CommandWork::m_Weapons).
 struct CommandWeapon {
@@ -135,6 +141,8 @@ struct CommandWeapon {
     // star power or the targets are short, 3 to 5 when it has no event).
     s32 m_Disable;  // 0x9c
 };
+static_assert(sizeof(CommandWeapon) == 0xa0, "CommandWeapon layout");
+static_assert(offsetof(CommandWeapon, m_Disable) == 0x9c, "CommandWeapon layout");
 
 // An entry of the tattle list (CommandWork::m_MonosiriList; makeMonosiriTable; btl::command
 // GetMonosiriListId).
@@ -152,6 +160,8 @@ struct CommandMonosiri {
     const char* m_Help;  // 0x50
     const char* m_Icon;  // 0x58
 };
+static_assert(sizeof(CommandMonosiri) == 0x60, "CommandMonosiri layout");
+static_assert(offsetof(CommandMonosiri, m_Icon) == 0x58, "CommandMonosiri layout");
 
 // The selection in a menu: the entry the cursor is on and how many there are.
 struct CommandCursor {
@@ -176,6 +186,8 @@ struct CommandOperation {
     s32 m_Cost;                  // 0x60
     u8 pad_64[0x68 - 0x64];
 };
+static_assert(sizeof(CommandOperation) == 0x68, "CommandOperation layout");
+static_assert(offsetof(CommandOperation, m_Cost) == 0x60, "CommandOperation layout");
 
 // CommandOperation::m_Kind is a seq::ACT_OPERATION_*; m_Disable when the unit cannot do it now.
 const s32 OPERATION_DISABLE_NOW = 3;
@@ -418,9 +430,10 @@ static_assert(offsetof(CommandWork, m_SpecialCursor) ==
                   offsetof(CommandWork, m_MarioActClass) + sizeof(CommandCursor) * (COMMAND_CURSOR_MAX - 1),
               "CommandWork's cursors follow one another");
 static_assert(offsetof(CommandWork, m_FirstActTimer) == 0x1f5c, "CommandWork layout");
+static_assert(offsetof(CommandWork::LvupObject, m_Work44) == 0x44, "CommandWork::LvupObject layout");
 
 // Whether the menus take input now: the menu's event started, or the ring stands still.
-// FAKE: not in main, which inlines it (src/wld/btl/sub.cpp); see docs/FAKES.md.
+// FAKE: not in main, which inlines it (src/wld/btl/sub.cpp).
 __attribute__((visibility("hidden"))) bool BtlIsCommandInputReady();
 
 }  // namespace btl

@@ -451,7 +451,7 @@ void Message::stateSelect() {
         SelectMessage* message = m_SelectMessage.operator->();
         Manager* manager = message->m_Manager;
         // FAKE: a use of the manager here keeps its load in this block (InstCombine sinks a one-use load
-        // into the IsLinked block), so the IsLinked and list-end tests fold into cmp + ccmp as in main
+        // into the IsLinked block), so the IsLinked and list-end tests fold into cmp + ccmp as in main.
         FAKE_USE_VOLATILE(manager);
         if (message->IsLinked()) {
             manager->m_Messages.erase(*message);
@@ -632,14 +632,6 @@ bool GetSkipFlag(const char* label) {
     return std::find(hashes.begin(), hashes.end(), hash) != hashes.end();
 }
 
-// FAKE: noinline (docs/FAKES.md): main keeps vector<u32>::push_back(u32&&) out of line
-// (0x71002b3474 in src/pouch/switch.cpp); with _LIBCPP_HIDE_FROM_ABI_PER_TU, clang gives
-// push_back internal linkage and inlines it here.
-__attribute__((noinline)) static void PushBackFlagHash(
-    std::vector<u32, pouch::detail::scoped_allocator<u32> >& hashes, u32&& hash) {
-    hashes.push_back(std::move(hash));
-}
-
 // 0x710029a994
 void SetReadFlag(const char* label) {
     // The game flag of the label.
@@ -650,11 +642,7 @@ void SetReadFlag(const char* label) {
         return;
     }
     pouch::g_Switch->setGswf(name.c_str(), true);
-    pouch::detail::vector<u32>& hashes = pouch::g_Switch->m_MessageFlagHashes;
-    u32 hash = FlagHash(name.c_str());
-    if (std::find(hashes.begin(), hashes.end(), hash) == hashes.end()) {
-        PushBackFlagHash(hashes, std::move(hash));
-    }
+    pouch::g_Switch->addMessageFlag(name.c_str());
 }
 
 // 0x710029b670
@@ -680,6 +668,7 @@ void ClearSkipFlag(const char* label) {
         if (it != hashes.end()) {
             hashes.erase(it);
         }
+        // FAKE: an empty asm, so that the code before and after it is not merged or moved.
         FAKE_BARRIER();
     }
 }
@@ -1060,8 +1049,8 @@ inline f32 MeasureText(TextWriter* writer, const u16* text, s32 length) {
 }  // namespace
 
 // 0x71002a2f38
-// FAKE: always_inline (docs/FAKES.md): main inlines SetTextStyle into its callers in this TU
-// while keeping SetTextStyle out of line for callers in other units.
+// FAKE: always_inline: main inlines SetTextStyle into its callers in this TU while keeping
+// SetTextStyle out of line for callers in other units.
 static __attribute__((always_inline)) inline void ApplyTextStyle(TextWriter* writer,
                                                                  const char* label) {
     const UIStyleData* style = g_Manager->getStyleData(label);
@@ -1222,8 +1211,8 @@ f32 CalcPageWidth(TextWriter* writer, const u16* text, s32 length, s32 page) {
     s32 printLength;
     while (true) {
         if (end <= p) {
-            // FAKE: (docs/FAKES.md) Extend p's live-range size past end's (814 vs 798 slots) in
-            // RegAllocGreedy so p gets x8 and end gets x9.
+            // FAKE: Extend p's live-range size past end's (814 vs 798 slots) in RegAllocGreedy so p
+            // gets x8 and end gets x9.
             FAKE_USE_VOLATILE(p);
             FAKE_USE_VOLATILE(p);
             FAKE_USE_VOLATILE(p);
@@ -1247,10 +1236,10 @@ f32 CalcPageWidth(TextWriter* writer, const u16* text, s32 length, s32 page) {
 }
 
 // 0x71002a53ac
-// FAKE: (docs/FAKES.md) SetTextStyle + MeasureText written out with the font size, scale, font and
-// final cursor stored through raw writer offsets: main addresses those fields from the TextWriter
-// pointer itself and only uses the TextWriterBase pointer (writer+8) from SetTextColor on; the
-// halved length is computed before the copy (main's schedule).
+// FAKE: SetTextStyle + MeasureText written out with the font size, scale, font and final cursor
+// stored through raw writer offsets: main addresses those fields from the TextWriter pointer itself
+// and only uses the TextWriterBase pointer (writer+8) from SetTextColor on; the halved length is
+// computed before the copy (main's schedule).
 f32 CalcLabelWidth(TextWriter* writer, const char* label) {
     u8* raw = reinterpret_cast<u8*>(writer);
     const UIStyleData* style = g_Manager->getStyleData(label);
@@ -1299,7 +1288,7 @@ f32 CalcCharWidth(TextWriter* writer, const char* label, s32 index, s32 value) {
 }
 
 // 0x71002a5780
-// FAKE: noinline (docs/FAKES.md): main calls it out of line at all four of its call sites.
+// FAKE: noinline: main calls it out of line at all four of its call sites.
 __attribute__((noinline)) math::Vec2 CalcTextSize(TextWriter* writer, const char* label) {
     nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
     const u16* text = g_Manager->getText(label);
@@ -1351,8 +1340,8 @@ inline wld::btl::unit::UNITPARTS* GetTalkParts(wld::btl::unit::BTLUNIT* unit) {
         }
     }
     wld::btl::unit::UNITPARTS* parts = unit->getParts(id);
-    // FAKE: asm barrier (docs/FAKES.md): keep Clang 13 from assuming `parts` is non-null from
-    // `->changeTalkPose()`, which strips the null exits and peels `getParts`.
+    // FAKE: asm barrier: keep Clang 13 from assuming `parts` is non-null from `->changeTalkPose()`,
+    // which strips the null exits and peels `getParts`.
     FAKE_VALUE(parts);
     return parts;
 }
@@ -1380,7 +1369,7 @@ void Message::startTalk() {
         m_TalkEndState = TALK_PLAY;
         const char* anime = m_Toge.m_TalkAnime.c_str();
         if (m_Toge.m_TargetType == TARGET_CHR) {
-            // FAKE: an empty asm with a memory clobber (docs/FAKES.md): main reloads the target handle for the second get().
+            // FAKE: an empty asm with a memory clobber: main reloads the target handle for the second get().
             asm volatile("" ::: "memory");
             wld::chr::Chr* chr = m_Toge.m_TargetChr.get();
             if (chr != nullptr && chr->hasTalkAnime(anime)) {
@@ -1388,7 +1377,7 @@ void Message::startTalk() {
                 m_Toge.m_TalkWait = static_cast<s32>(m_Toge.m_TargetChr.get()->getModelAlpha() * 0.5f * 1.5f);
             }
         } else if (m_Toge.m_TargetType == TARGET_UNIT) {
-            // FAKE: an empty asm with a memory clobber (docs/FAKES.md): main reloads the target handle for the second get().
+            // FAKE: an empty asm with a memory clobber: main reloads the target handle for the second get().
             asm volatile("" ::: "memory");
             wld::btl::unit::BTLUNIT* unit = m_Toge.m_TargetUnit.get();
             if (unit != nullptr) {
@@ -1458,6 +1447,7 @@ const char* const TAIL_NAMES[] = {"Tail_U", "Tail_D", "Tail_L", "Tail_R"};
 
 // 0x71002a3938
 void Toge::createTails() {
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 4; i++) {
         if (m_TailLocators[i] != nullptr) {
@@ -1500,6 +1490,7 @@ inline void ShowTail(gfx::lct::Locator* locator, bool show) {
 const s32 TOGE_FIX_AUTO = 7;
 inline s32 TogeFixFrame(s32 fix) {
     s32 frame = 1;
+    // FAKE: the annotation hides `fix` from the optimiser.
     if (__builtin_annotation(fix, "fake") == 3) frame = 4;
     if (__builtin_annotation(fix, "fake") == 4) frame = 2;
     if (__builtin_annotation(fix, "fake") == 5) frame = 3;
@@ -1507,6 +1498,7 @@ inline s32 TogeFixFrame(s32 fix) {
     if (__builtin_annotation(fix, "fake") == 8) frame = 0;
     if (__builtin_annotation(fix, "fake") == 9) frame = 5;
     if (__builtin_annotation(fix, "fake") == 10) frame = 9;
+    // FAKE: the annotation hides `fix` from the optimiser.
     if (__builtin_annotation(fix, "fake") == 11) frame = 6;
     if (__builtin_annotation(fix, "fake") == 12) frame = 8;
     if (__builtin_annotation(fix, "fake") == 13) frame = 7;
@@ -1522,6 +1514,7 @@ void Toge::updateFixed() {
         gfx::ModelAnimSet* animSet = m_Owner->m_Model->m_AnimSet;
         if (animSet->hasAnime("Tail_Pos")) {
             s32 frame;
+            // FAKE: the annotation hides `m_Fix` from the optimiser.
             if (__builtin_annotation(m_Fix, "fake") != TOGE_FIX_AUTO) {
                 frame = TogeFixFrame(m_Fix);
             } else {
@@ -1541,6 +1534,7 @@ void Toge::updateFixed() {
                     if (camera->calcScreenPosForMessage(&pos, target)) {
                         f32 x = pos.get_x() * 1920.0f * 0.5f + s_ScreenCenter.get_x();
                         f32 y = pos.get_y() * 1080.0f * 0.5f + s_ScreenCenter.get_y();
+                        // FAKE: an empty asm hides `y` from the optimiser.
                         FAKE_VALUE_FP(y);
                         f32 cx = std::fmin(std::fmax(x, -960.0f), 960.0f);
                         f32 cy = std::fmin(std::fmax(y, -360.0f), 360.0f);
@@ -1553,6 +1547,7 @@ void Toge::updateFixed() {
                 }
                 f32 windowX = m_Owner->m_Pos.get_x();
                 Manager* mgr = g_Manager;
+                // FAKE: an empty asm hides `mgr` from the optimiser.
                 FAKE_VALUE(mgr);
                 if (windowX < pos.get_x()) {
                     f32 margin = static_cast<f32>(mgr->m_TogeAutoMargin);
@@ -1613,8 +1608,8 @@ void CalcPaneBox(gfx::shapes::TextPane* pane, math::Vec3* min, math::Vec3* max);
 // The page break and the text addText appends (0x7102505c68).
 static char16_t s_AddText[0x2000];
 
-// FAKE: (docs/FAKES.md) a by-value parameter: the call's temporary has no lifetime markers, so the
-// copy keeps a slot of its own apart from addText's min/max, as in main's frame (0x90).
+// FAKE: a by-value parameter: the call's temporary has no lifetime markers, so the copy keeps a
+// slot of its own apart from addText's min/max, as in main's frame (0x90).
 static inline void SetValue(pm2::InsertValues& values, s32 n, Value v) { values.values[n] = v; }
 
 // 0x71002a2690
@@ -1628,6 +1623,7 @@ void Message::addText(const MessageParam& param) {
         m_Skippable = true;
     }
     SetReadFlag(param.label);
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 n = 0; n < 8; n++) {
         SetValue(m_Values, n, param.values.values[n]);
@@ -1679,8 +1675,8 @@ void Message::addText(const MessageParam& param) {
 }
 
 // The object `handle` names, as the table's HandlePtr (as::Handle<T>::get() before its cast).
-// FAKE: stands in for an untyped accessor of as::Handle (include/as/handle.h is wide): the
-// null result typed as HandlePtr keeps main's null test before the m_Parent store
+// FAKE: stands in for an untyped accessor of as::Handle (include/as/handle.h is wide): the null
+// result typed as HandlePtr keeps main's null test before the m_Parent store.
 static inline as::HandlePtr* GetHandlePtr(const as::ContextHandle& handle) {
     if (handle.m_Index == as::HandlePtr::INVALID_INDEX) {
         return nullptr;
@@ -1728,6 +1724,7 @@ static void RunCallback(as::Context* context, const char* decl) {
     run->m_InheritWork[0].setVariable(context->m_InheritWork[0]);
     run->m_InheritWork[1].setVariable(context->m_InheritWork[1]);
     run->m_InheritData = context->m_InheritData;
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < as::LOCAL_WORK_COUNT; i++) {
         child.get()->m_LocalWork[i].setVariable(context->m_LocalWork[i]);
@@ -2245,7 +2242,7 @@ static inline bool LowerFirstLetter(char16_t* s, s32 len) {
         if (c == 0 || !iswalpha(c)) {
             break;
         }
-        // FAKE: `at` is i: __builtin_constant_p is false and folds only at code generation (docs/FAKES.md), so the
+        // FAKE: `at` is i: __builtin_constant_p is false and folds only at code generation, so the
         // sign extension of i + 1 stays apart from that of i, as in main.
         s32 at = i - __builtin_constant_p(i);
         if (s[i] >= 'A' && s[i] <= 'Z') {
@@ -2278,7 +2275,7 @@ static inline bool UpperFirstLetter(char16_t* s, s32 len) {
         if (c == 0 || !iswalpha(c)) {
             break;
         }
-        // FAKE: as in LowerFirstLetter.
+        // FAKE: __builtin_constant_p is 0 here and keeps `at` a value of its own, as in LowerFirstLetter.
         s32 at = i - __builtin_constant_p(i);
         if (s[i] >= 'a' && s[i] <= 'z') {
             if (language == 8 && at + 1 < len && s[i] == 'i' && s[at + 1] == 'j') {
@@ -2315,7 +2312,7 @@ static inline void LookupIcon(char16_t* p, const u16* name) {
             break;
         }
     }
-    // FAKE: the last icon is compared apart, as an unlikely one (docs/FAKES.md). The function's coldest block sets
+    // FAKE: the last icon is compared apart, as an unlikely one. The function's coldest block sets
     // the scale of all its block frequencies, and only with this one are ExpandText's spills main's.
     if (idx == -1 && __builtin_expect_with_probability(std::strcmp(kExpandIcons[13].name, name8) == 0, 1, 0.009)) {
         idx = 13;
@@ -2402,7 +2399,7 @@ static inline s32 ReadGender(const char* label) {
     return gender;
 }
 
-// FAKE: the same function again with tag 28 in a block of its own; in GenderOfTag it is tag 16 (docs/FAKES.md). The
+// FAKE: the same function again with tag 28 in a block of its own; in GenderOfTag it is tag 16. The
 // blocks are merged only after the block layout, which tells the gender loops of main apart.
 static inline s32 GenderOfValueTag(u16 type, s32 gender) {
     switch (type) {
@@ -2512,7 +2509,7 @@ static inline bool UseVowelParticle(u16 last, const u16* first, const u16* secon
 }
 
 // 0x710029f12c
-// FAKE: noinline (docs/FAKES.md): stub; main calls ExpandText with an unused 5th pointer arg (`mov x4, xzr`).
+// FAKE: noinline: main calls it out of line, with a fifth argument that it doesn't read (`mov x4, xzr`).
 __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t* out, size_t size, const char* label,
                                             const void* reserved) {
     (void)reserved;
@@ -2996,8 +2993,8 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                         u16* first = ReadParamString(&q);
                         u16* second = ReadParamString(&q);
                         bool vowel;
-                        // FAKE: __builtin_constant_p is false here and folds only at code generation (docs/FAKES.md);
-                        // until then the optimiser does not see that an index below 8 is not -1, a test main keeps.
+                        // FAKE: __builtin_constant_p is false here and folds only at code generation; until then
+                        // the optimiser does not see that an index below 8 is not -1, a test main keeps.
                         if (static_cast<u32>(idx) < 8 && *values.values[idx].type == typeid(std::string)
                                 ? (values.values[idx].text == "name_party3_naming") |
                                       (idx - __builtin_constant_p(idx) == -1)
@@ -3014,7 +3011,7 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                             u16 wide[0x100];
                             s32 n = g_Manager->copyLabelText(wide, 0x200, values.values[idx].text.c_str(), false, false,
                                                              false);
-                            // FAKE: the cast of the 64-bit result to s32 stays an extension of its own (docs/FAKES.md).
+                            // FAKE: the cast of the 64-bit result to s32 stays an extension of its own.
                             FAKE_VALUE(n);
                             vowel = UseVowelParticle(wide[n - 1], first, second);
                         } else {
@@ -3528,8 +3525,8 @@ Message::Message(Manager* manager, const MessageParam& param)
 
     s32 styleIdx = static_cast<s32>(g_Manager->getStyleIndex(m_Label));
     Manager* styleManager = g_Manager;
-    // FAKE: the pointer goes through a register (docs/FAKES.md): main reads the file list again for
-    // the second lookup, also when the first one found the list empty.
+    // FAKE: the pointer goes through a register: main reads the file list again for the second
+    // lookup, also when the first one found the list empty.
     FAKE_VALUE(styleManager);
     styleIdx -= static_cast<s32>(styleManager->getStyleIndex("Style_Normal"));
     if (styleIdx < 0) {
@@ -3676,8 +3673,9 @@ Message::~Message() {
     if (m_VoiceHandle.isValid()) {
         snd::se::Stop(m_VoiceHandle, snd::Fade(0.0f));
     }
-    // The selection window's get() written out. FAKE: the likely hint (docs/FAKES.md) makes
-    // MachineCSE hoist g_HandleSlots' GOT address to the entry, kept for the handle destructors.
+    // The selection window's get() written out.
+    // Kept (possibly original): the likely hint makes MachineCSE hoist g_HandleSlots' GOT address
+    // to the entry, kept for the handle destructors.
     if (__builtin_expect(m_SelectMessage.m_Index != util::HANDLE_INDEX_NONE, 1)) {
         util::HandleSlot& slot = util::g_HandleSlots[m_SelectMessage.m_Type][m_SelectMessage.m_Index];
         if (slot.object != nullptr && slot.serial == m_SelectMessage.m_Serial) {
@@ -3690,8 +3688,8 @@ Message::~Message() {
     }
     if (m_Node != nullptr && m_TextLocator != nullptr) {
         m_Node->removeUI(m_TextLocator);
-        // FAKE: empty barrier (docs/FAKES.md): keeps removeUI's exits joined before the next test,
-        // so GVN reuses m_Node on the edge that skipped the removal, as main.
+        // FAKE: empty barrier: keeps removeUI's exits joined before the next test, so GVN reuses
+        // m_Node on the edge that skipped the removal, as main.
         FAKE_BARRIER();
     }
     if (m_Node != nullptr && m_SubTextLocator != nullptr) {
@@ -3950,8 +3948,8 @@ void Message::stateCreate() {
     {
         gfx::shapes::TextPane* pane = getTextPane();
         std::memset(pane->m_CharWork, 0, sizeof(pane->m_CharWork));
-        // FAKE: integer address (docs/FAKES.md): main's copy destination is not an inbounds GEP
-        // (BasicAA's inbounds-offset rule would let the post-RA scheduler hoist g_Manager's load).
+        // FAKE: integer address: main's copy destination is not an inbounds GEP (BasicAA's
+        // inbounds-offset rule would let the post-RA scheduler hoist g_Manager's load).
         std::memcpy(reinterpret_cast<f32*>(reinterpret_cast<uintptr_t>(getTextPane()) +
                                            offsetof(gfx::shapes::TextPane, m_ShaderParams)),
                     SHADER_PARAMS, sizeof(SHADER_PARAMS));
@@ -5007,7 +5005,7 @@ inline void CalcAnimAndSkip(gfx::models::DefaultObj* model) {
 
 /// Advances the window model's animation once and marks it to skip the main pass.
 inline void CalcOwnerAnim(Message* owner) {
-    // FAKE: (docs/FAKES.md) main reloads the model through `owner` here.
+    // FAKE: main reloads the model through `owner` here.
     FAKE_VALUE(owner);
     CalcAnimAndSkip(owner->m_Model);
 }
@@ -5146,7 +5144,7 @@ void Message::update() {
                     if (toge.m_ShownDir == 0 || toge.m_ShownDir == 1) {
                         math::Vec3 from = blnWorld;
                         from.set_z(0.0f);
-                        // FAKE: uninitialized storage (docs/FAKES.md): main skips zero-initializing `hit`.
+                        // FAKE: uninitialized storage: main skips zero-initializing `hit`.
                         nn::util::Vector3f hitBuf;
                         math::Vec3* hit = reinterpret_cast<math::Vec3*>(&hitBuf);
                         f32 height = -tailWorld.get_y();
@@ -5329,6 +5327,7 @@ void Message::update() {
 
     if (StyleEventIcon(m_Style)) {
         s32 count = 0;
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
         for (s32 i = 0; i < 2; i++) {
             if (!m_Icons[i].name.empty()) {
@@ -5345,7 +5344,7 @@ void Message::update() {
                     loc = m_Model->m_Locators->find("Lct_Icon_Event");
                     loc->m_IsEnabled = true;
                 }
-                ui::Manager* uiMgr = ui::g_Manager;
+                ui::hud::Manager* uiMgr = ui::g_Manager;
                 void* texFile = nn::gfx::ResTextureFile::ResCast(uiMgr->m_Files[0]->getData());
                 const nn::gfx::TextureInfo* texInfo =
                     static_cast<const nn::gfx::TextureInfo*>(uiMgr->findTexture(texFile, iconFile));

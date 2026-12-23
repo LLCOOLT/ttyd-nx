@@ -45,9 +45,13 @@ public:
     // (mobj::SetDisableAccessFromPartyAbility).
     bool m_AccessFromPartyDisabled;  // 0x5c
 };
+static_assert(sizeof(Manager) == 0x60, "Manager layout");
+static_assert(offsetof(Manager, m_MobjAlloc) == 0x28, "Manager layout");
+static_assert(offsetof(Manager, m_AccessFromPartyDisabled) == 0x5c, "Manager layout");
 
 // The map object manager, while a field is loaded (0x710257a1b0).
 // FIXME: wld/chr/manager.h documents chr::g_Manager at the same address.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 
 }  // namespace mobj

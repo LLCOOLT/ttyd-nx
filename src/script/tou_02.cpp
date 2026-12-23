@@ -332,8 +332,8 @@ static inline void AddTouch() {
 
 // The walking fans drift towards `center`, the stand-in of the champion.
 void tou_02::ext_fan_gather(const math::Vec3& center) {
-    // FAKE: spare vector locals (docs/FAKES.md): `toward` out here, and `dir` and `step` set after
-    // their declarations.
+    // FAKE: spare vector locals: `toward` out here, and `dir` and `step` set after their
+    // declarations.
     math::Vec3 toward;
     Fan* next = g_FanWork->fans;
     for (s32 i = 0; i < g_FanWork->num; i++, next++) {
@@ -372,7 +372,7 @@ void tou_02::ext_fan_separate(s32 marioIdx, f32 touchDepth) {
             }
             math::Vec3 apart = fan.pos - other.pos;
             if (math::Vec3Static::DistanceSquared(fan.pos, other.pos) < 9.0f) {
-                // FAKE: spare vector locals (docs/FAKES.md): `push`, `dir` and `half`.
+                // FAKE: spare vector locals: `push`, `dir` and `half`.
                 math::Vec3 push;
                 push = apart;
                 push.set_y(0.0f);
@@ -600,7 +600,7 @@ stand_in_done:
                             f32 across = std::fabs(rel.get_x());
                             f32 depth = std::fabs(rel.get_z());
                             if (across < width && depth <= 3.0f) {
-                                // FAKE: the jump only puts this arm's code after the thrown fan's (docs/FAKES.md).
+                                // FAKE: the jump only puts this arm's code after the thrown fan's.
                                 goto blow;
                             }
                         }
@@ -675,8 +675,8 @@ stand_in_done:
         }
         }
 
-        // FAKE: OUT_OF_LINE_ACCESSOR (docs/FAKES.md): a call here that the link inlines to nothing, so
-        // g_FanWork is loaded afresh for the two loops below until the link, as in main.
+        // FAKE: OUT_OF_LINE_ACCESSOR: a call here that the link inlines to nothing, so g_FanWork is
+        // loaded afresh for the two loops below until the link, as in main.
         (void)wld::fld::nannpc::GetMassWorkOutOfLine();
         g_FanWork->count = g_FanWork->num;
         // Each fan's step by its state: 0 walking, 10 thrown along an arc, 20 blown away, 100 gone.
@@ -706,7 +706,7 @@ stand_in_done:
             case 0: {
                 math::Vec3 heading = fan.vel;
                 heading.Normalize();
-                // FAKE: spare vector locals (docs/FAKES.md): `dir`.
+                // FAKE: a spare vector local, `dir`.
                 math::Vec3 dir;
                 dir = heading;
                 fan.vel = dir * 0.1f;
@@ -781,7 +781,7 @@ stand_in_done:
                 fan.timer--;
                 if (fan.timer > 0) {
                     // One coordinate at a time, first the offset, then the place.
-                    // FAKE: a local for each step of the sums (docs/FAKES.md).
+                    // FAKE: a local for each step of the sums.
                     f32 dx = fan.driftX;
                     f32 x = fan.target.get_x();
                     x += dx;

@@ -190,6 +190,11 @@ public:
     s32 m_AnisoLevels[ANISO_ROWS][ANISO_KINDS];  // 0x690
     u8 m_PassBits = 0x3f;  // 0x6e4: six bits set in every scene traced (provisional name)
 };
+static_assert(sizeof(SceneObj) == 0x6f0, "SceneObj layout");
+static_assert(offsetof(SceneObj, m_Renderer) == 0x598, "SceneObj layout");
+static_assert(offsetof(SceneObj, m_Label) == 0x608, "SceneObj layout");
+static_assert(offsetof(SceneObj, m_DrawStep) == 0x670, "SceneObj layout");
+static_assert(offsetof(SceneObj, m_PassBits) == 0x6e4, "SceneObj layout");
 
 class SceneObjForwardOpaque : public SceneObj {
 public:
@@ -216,6 +221,9 @@ public:
     f32 m_ClipDepthMax = 1.0f;   // 0x6f4: the elements picked are nearer
     f32 m_ClipDepthMin = 0.0f;   // 0x6f8: and not nearer than this
 };
+static_assert(sizeof(SceneObjOrthoClipZ) == 0x700, "SceneObjOrthoClipZ layout");
+static_assert(offsetof(SceneObjOrthoClipZ, m_ClipElements) == 0x6e8, "SceneObjOrthoClipZ layout");
+static_assert(offsetof(SceneObjOrthoClipZ, m_ClipDepthMin) == 0x6f8, "SceneObjOrthoClipZ layout");
 
 class SceneObjAfterPP : public SceneObj {
 public:
@@ -227,7 +235,7 @@ public:
     bool drawMain(CommandBuffer& buffer, int taskIndex) override;  // 0x7100333014
     void drawPost(CommandBuffer& buffer) override;                 // 0x710033311c
 
-    u8 pad_6e8[0x6f0 - 0x6e8];
+    u8 pad_6e5[0x6f0 - 0x6e5];
     // Set by SceneObjAfterPP2D::_setup (its lambda has this signature; provisional name).
     std::function<void(CommandBuffer&)> m_DrawHook;  // 0x6f0
     // The constants and their buffer are set up; calc fills them only then (provisional name).
@@ -239,6 +247,9 @@ public:
     // drawMain draws into the manager's cleared "full_d24s8" depth buffer (provisional name).
     bool m_UsesSharedDepth = false;  // 0x810
 };
+static_assert(sizeof(SceneObjAfterPP) == 0x820, "SceneObjAfterPP layout");
+static_assert(offsetof(SceneObjAfterPP, m_DrawHook) == 0x6f0, "SceneObjAfterPP layout");
+static_assert(offsetof(SceneObjAfterPP, m_UsesSharedDepth) == 0x810, "SceneObjAfterPP layout");
 
 class SceneObjAfterPP2D : public SceneObjAfterPP, private UtilMixin {
 public:
@@ -263,6 +274,9 @@ public:
     // Freed by the destructor; its use is not traced (provisional name and element type).
     std::vector<u32> m_Work;  // 0x870
 };
+static_assert(sizeof(SceneObjAfterPP2D) == 0x890, "SceneObjAfterPP2D layout");
+static_assert(offsetof(SceneObjAfterPP2D, m_MaskClear) == 0x830, "SceneObjAfterPP2D layout");
+static_assert(offsetof(SceneObjAfterPP2D, m_Work) == 0x870, "SceneObjAfterPP2D layout");
 
 // The scene drawn only while the renderer draws the reflection pass's follow-up.
 class SceneObjAfterReflection : public SceneObj {

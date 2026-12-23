@@ -32,6 +32,7 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
 
 UIShotTarget::~UIShotTarget() {}
 
+// Loads the aim, the target mark, the stick and the check mark.
 void UIShotTarget::entry() {
     if (isEntried()) {
         return;
@@ -55,12 +56,14 @@ void UIShotTarget::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 void UIShotTarget::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
+// Notes whether the stick is being pushed, and hides the display a moment after the aiming ends.
 void UIShotTarget::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -155,13 +158,16 @@ void UIShotTarget::drawAC() {
     }
 }
 
+// Draws the display as the action command stands.
 void UIShotTarget::draw() {
     drawAC();
     UIBase::draw();
 }
 
+// Does nothing: start() opens the display.
 void UIShotTarget::show() {}
 
+// Hides the display and stops its sound.
 void UIShotTarget::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Aim->hide();

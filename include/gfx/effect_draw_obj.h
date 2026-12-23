@@ -5,6 +5,7 @@
 // members are mapped from the destructors, constructors and state functions and named after what
 // they do (NAME_PROVENANCE.md).
 
+#include <stddef.h>
 #include <memory>
 
 #include "gfx/render_obj.h"
@@ -98,6 +99,10 @@ public:
     bool m_IsMeshMaskEmpty;  // 0x6e2
     u8 pad_6e3;
 };
+static_assert(sizeof(EffectDrawObj) == 0x6f0, "EffectDrawObj layout");
+static_assert(offsetof(EffectDrawObj, m_Camera) == 0x5b0, "EffectDrawObj layout");
+static_assert(offsetof(EffectDrawObj, m_Scene) == 0x660, "EffectDrawObj layout");
+static_assert(offsetof(EffectDrawObj, m_IsMeshMaskEmpty) == 0x6e2, "EffectDrawObj layout");
 
 class EffectDrawObjFakeShadow : public RenderObj, private UtilMixin {
 public:
@@ -120,6 +125,9 @@ public:
     nn::gfx::DepthStencilState m_StencilClearState;       // 0x614
     nn::gfx::BlendState m_BlendState;                    // 0x630
 };
+static_assert(sizeof(EffectDrawObjFakeShadow) == 0x660, "EffectDrawObjFakeShadow layout");
+static_assert(offsetof(EffectDrawObjFakeShadow, m_Camera) == 0x5b0, "EffectDrawObjFakeShadow layout");
+static_assert(offsetof(EffectDrawObjFakeShadow, m_BlendState) == 0x630, "EffectDrawObjFakeShadow layout");
 
 // Draws the effects of draw path 1 into `buffer` (0x71002587e0; wld::GfxObj keeps it as a draw
 // function).

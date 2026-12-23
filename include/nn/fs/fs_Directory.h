@@ -26,6 +26,7 @@ struct DirectoryEntry {
     char reserved2[3];
     int64_t fileSize;
 };
+static_assert(sizeof(DirectoryEntry) == 0x310, "DirectoryEntry layout");
 
 Result OpenDirectory(DirectoryHandle* outValue, const char* path, int mode);
 Result GetDirectoryEntryCount(int64_t* outValue, DirectoryHandle handle);

@@ -514,6 +514,7 @@ end_print:
     return resultWidth;
 }
 
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template class TextWriterBase<char>;
 template class TextWriterBase<uint16_t>;
 

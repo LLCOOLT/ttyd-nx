@@ -511,7 +511,7 @@ void extMain() {
                 }
             } else {
                 // FAKE: keeps the empty-pool path a block of its own after the loop, so the
-                // jump-threaded call block lands after the loop and falls into the call (FAKES.md).
+                // jump-threaded call block lands after the loop and falls into the call.
                 FAKE_VALUE(pc);
             }
         }

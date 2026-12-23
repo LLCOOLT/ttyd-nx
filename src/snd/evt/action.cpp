@@ -28,21 +28,27 @@ void Action::UpdateTime(f32 ms) {}
 // 0x710008b550
 void Action::Release() { m_Manager->ReleaseAction(this); }
 
+// Sets what the action does.
 // 0x710008b55c
 void Action::SetData(const data::ActionData* data) { m_Data = data; }
 
+// Sets the voice that the action works on.
 // 0x710008b564
 void Action::SetVoice(const Handle& voice) { m_Voice = voice; }
 
+// Sets the mixer slot that the action works on.
 // 0x710008b578
 void Action::SetSlot(const Handle& slot) { m_Slot = slot; }
 
+// Sets the actor that the action works on.
 // 0x710008b58c
 void Action::SetActor(const Handle& actor) { m_Actor = actor; }
 
+// Sets the set whose values the action moves.
 // 0x710008b5a0
 void Action::SetActionSet(const Handle& set) { m_ActionSet = set; }
 
+// Sets the number that a trigger must have to run the action.
 // 0x710008b5b4
 void Action::SetTag(s32 tag) { m_Tag = tag; }
 
@@ -54,6 +60,7 @@ s32 Action::GetId() const {
     return 0;
 }
 
+// Sets the action's position.
 // 0x710008b5d4
 void Action::SetPos(const fnd::Vec3& pos) { m_Pos = pos; }
 

@@ -42,6 +42,7 @@ public:
                 files[i].clear();
             }
             std::memset(states, 0, sizeof(states));
+            // FAKE: the assume makes the value known here, without code.
             __builtin_assume(fileCount == 0);
             fileCount = 0;
         }
@@ -91,6 +92,7 @@ public:
 };
 
 // The instance (0x71024f48b0).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) VibrationGroup* g_VibrationGroup;
 
 }  // namespace snd

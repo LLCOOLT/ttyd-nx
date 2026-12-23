@@ -52,7 +52,7 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
         m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    // FAKE: FAKE_VALUE_FP: rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
     float32x4_t r0 = m.val[0];
     FAKE_VALUE_FP(r0);
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
@@ -117,6 +117,8 @@ ModelTranslucentCtrl::ModelTranslucentCtrl()
     m_Renderer = g_Manager->m_Renderer->find<ModelTranslucentRenderer>("ModelTranslucentRenderer");
 }
 
+// Creates what a see-through model needs: two constant buffers and a 512x512 texture with its own memory that the
+// model is drawn into first.
 // 0x7100a89304
 void ModelTranslucentCtrl::initialize(models::DefaultObj* model) {
     MemoryPoolSet* bufferMemory = model->m_BufferMemory;
@@ -261,6 +263,7 @@ void ModelTranslucentComponent::calc() {
                 math::Vec3 max;
                 // A copy: both corners are loaded before the loop.
                 const nn::g3d::Aabb box = bounds.m_ShapeBox;
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma unroll
                 for (s32 i = 0; i < 8; i++) {
                     const nn::util::Vector3fType& cx = (i & 1) != 0 ? box.max : box.min;
@@ -299,8 +302,8 @@ void ModelTranslucentComponent::calc() {
     }
 
     f32 alpha = 1.0f;
-    // FAKE: FAKE_VALUE_FP, FAKE_VALUE and FAKE_NEW_BLOCK (docs/FAKES.md): main sets the default and loads the
-    // flag in a block of its own, scheduled apart from the world matrix's loads.
+    // FAKE: FAKE_VALUE_FP, FAKE_VALUE and FAKE_NEW_BLOCK: main sets the default and loads the flag
+    // in a block of its own, scheduled apart from the world matrix's loads.
     FAKE_VALUE_FP(alpha);
     s32 isOpaque = ctrl->m_IsOpaque;
     FAKE_VALUE(isOpaque);

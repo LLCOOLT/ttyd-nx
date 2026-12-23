@@ -87,6 +87,7 @@ void UILayer::entry() {
     UIModel::entry();
 }
 
+// A frame of the layer.
 void UILayer::update() {
     UIModel::update();
 }
@@ -132,8 +133,8 @@ inline void SetTextAlign(msg::TextWriter* writer, u32 flags) {
     } else {
         writer->SetDrawFlag(0x111);
     }
-    // FAKE: cursor through the writer (docs/FAKES.md): main stores the cursor off the writer itself,
-    // not off its font base (whose address it forms only for StartPrint).
+    // FAKE: cursor through the writer: main stores the cursor off the writer itself, not off its
+    // font base (whose address it forms only for StartPrint).
     f32* cursor = reinterpret_cast<f32*>(reinterpret_cast<u8*>(writer) + 0x1c);
     cursor[0] = writer->m_OriginX;
     cursor[1] = writer->m_OriginY;
@@ -304,6 +305,7 @@ void UILayer::loadFront(const char* name, const char* folder, const char* layout
     m_Layout->addUIs(m_Model->getCurrentObj());
 }
 
+// Loads the layout like load(), and makes its text nodes at once if the model is ready.
 // 0x71006ae4dc
 void UILayer::loadModel(const char* name, const char* folder, const char* layout) {
     UIModel::load(name, folder, layout);
@@ -403,14 +405,14 @@ void UILayer::setText(const char* label, s32 value0, s32 value1, char16_t* buffe
     SetExpandedText(this, label, values, buffer, size, pane, flags, scale);
 }
 
-// FAKE: inline helper (docs/FAKES.md): main allocates the temporary text Value below the insert
-// values on the stack, which the assignment only gets when it is inlined from a helper.
+// FAKE: inline helper: main allocates the temporary text Value below the insert values on the
+// stack, which the assignment only gets when it is inlined from a helper.
 static inline void SetTextValue(msg::pm2::InsertValues& values, s32 index, const char* text) {
     values.values[index] = text;
 }
 
-// FAKE: inline helper (docs/FAKES.md): with the slot as a parameter, the zeroed text of the
-// temporary is cleared through a pointer to the slot, as in main, and not through the insert values.
+// FAKE: inline helper: with the slot as a parameter, the zeroed text of the temporary is cleared
+// through a pointer to the slot, as in main, and not through the insert values.
 static inline void SetIntValue(msg::Value& slot, s32 value) {
     slot = value;
 }

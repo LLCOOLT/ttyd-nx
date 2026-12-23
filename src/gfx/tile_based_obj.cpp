@@ -29,6 +29,7 @@ extern void (*pfnc_nvnCommandBufferSetConservativeRasterDilate)(NVNcommandBuffer
 static inline void nvnCommandBufferSetConservativeRasterEnable(NVNcommandBuffer* commandBuffer, NVNboolean enable) {
     pfnc_nvnCommandBufferSetConservativeRasterEnable(commandBuffer, enable);
 }
+// Widens the triangles for conservative rasterization (the graphics library's function pointer).
 static inline void nvnCommandBufferSetConservativeRasterDilate(NVNcommandBuffer* commandBuffer, float dilate) {
     pfnc_nvnCommandBufferSetConservativeRasterDilate(commandBuffer, dilate);
 }
@@ -756,12 +757,14 @@ void TileBasedObj::calcPost() {
     }
 }
 
+// Lights the main scene.
 // 0x710037d374
 void TileBasedObj::draw(CommandBuffer& buffer) {
     drawEx(buffer, false);
 }
 
 // 0x710037d58c
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
     nn::gfx::ShaderStage stage = afterReflection ? nn::gfx::ShaderStage_Pixel : nn::gfx::ShaderStage_Compute;
     Renderer* renderer = m_Manager->m_Renderer;
@@ -1067,9 +1070,9 @@ bool TileBasedObj::onEvent(s32 event, const void* arg) {
     return ret;
 }
 
-// FAKE: the dark flame's archive made in a helper (no symbol, docs/FAKES.md): its three members are
-// stored one by one, then the property and the name's 32 bytes as one block (main's order; an `{}`
-// initialiser zeroes the archive's padding with them in one run).
+// FAKE: the dark flame's archive made in a helper (no symbol): its three members are stored one by
+// one, then the property and the name's 32 bytes as one block (main's order; an `{}` initialiser
+// zeroes the archive's padding with them in one run).
 static inline StartupParamArchive MakeArchive() {
     StartupParamArchive archive;
     archive.m_Property = nullptr;

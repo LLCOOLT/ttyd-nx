@@ -185,7 +185,7 @@ static u32 CalcBoxCode(const CCollisionScene::FaceLists* lists, const math::Vec3
     if (lists->m_Dimension == 2) {
         maxA = hi.get_z();
         minA = lo.get_z();
-        // FAKE (docs/FAKES.md): main reads the size with one `ldr q` and lane moves.
+        // FAKE: main reads the size with one `ldr q` and lane moves.
         float32x4_t size = lists->m_Size._v;
         FAKE_KEEP_VECTOR(size);
         sizeA = vgetq_lane_f32(size, 2);
@@ -250,8 +250,8 @@ void CCollisionScene::BuildFaceLists() {
             min = mesh->m_Min;
             max = mesh->m_Max;
         } else {
-            // FAKE: main reads the center with one `ldr q` and lane moves (not three scalar
-            // loads), and the radius after it.
+            // FAKE: main reads the center with one `ldr q` and lane moves (not three scalar loads),
+            // and the radius after it.
             float32x4_t center = mesh->m_WorldCenter._v;
             FAKE_KEEP_VECTOR(center);
             f32 radius = mesh->m_Radius;
@@ -316,8 +316,8 @@ CCollisionScene::FaceLists::List CCollisionScene::FaceLists::GetEntries(const ma
 
 // ---- the debug settings ------------------------------------------------------------------------
 
-// FAKE: nn::util::CosEst written out with `y` hidden from the debug info (docs/FAKES.md): its
-// DBG_VALUEs keep the A57 FP load balancing from choosing main's registers in the constructor.
+// FAKE: nn::util::CosEst written out with `y` hidden from the debug info: its DBG_VALUEs keep the
+// A57 FP load balancing from choosing main's registers in the constructor.
 __attribute__((always_inline)) static inline f32 DebugCosEst(f32 radian) {
     f32 sign;
     f32 x = nn::util::detail::ReduceRadian(&sign, radian);
@@ -433,7 +433,7 @@ struct FileWord {
         return __builtin_annotation(hi | (static_cast<u32>(m_Bytes[1]) << 8), "fake") | static_cast<u32>(m_Bytes[0]);
     }
 
-    // FAKE: (docs/FAKES.md) the same value with the partial results hidden (the masks change nothing): it lengthens the
+    // FAKE: the same value with the partial results hidden (the masks change nothing): it lengthens the
     // live range of byte 3 by two instructions, so that it is spilled before byte 2, as in main.
     u32 GetVersion() const {
         u32 value = static_cast<u32>(m_Bytes[2]) << 16;
@@ -556,7 +556,7 @@ void CCollisionSceneWiiU::Load(const void* data) {
     if (kind == 0x10002) {
         u64* masks = m_Parts.m_Attributes;
         u64 words = partCount.Get();
-        // FAKE: (docs/FAKES.md) main tests the low word and leaves for the names at once (no parts, nothing to read).
+        // FAKE: main tests the low word and leaves for the names at once (no parts, nothing to read).
         FAKE_VALUE(words);
         if (static_cast<u32>(words) == 0) {
             goto noParts;
@@ -574,7 +574,7 @@ void CCollisionSceneWiiU::Load(const void* data) {
 
     // The flag words of the parts (the surface material in the version 0x10002 files): read as
     // they come, through a temporary array in 0x10001, and cleared in the older files.
-    // FAKE: (docs/FAKES.md) the version test below is made again after the attributes, as in main (jump threading joins
+    // FAKE: the version test below is made again after the attributes, as in main (jump threading joins
     // the two otherwise).
     FAKE_VALUE(kind);
     if (kind != 0x10001) {
@@ -598,7 +598,7 @@ void CCollisionSceneWiiU::Load(const void* data) {
             m_Parts.m_Flags[i] = flags[i];
         }
         delete[] flags;
-        // FAKE: (docs/FAKES.md) keeps one copy of the release (jump threading makes a second for no parts).
+        // FAKE: keeps one copy of the release (jump threading makes a second for no parts).
         FAKE_BARRIER();
         total = count;
     }
@@ -651,7 +651,7 @@ noParts:
     u32 faceCount = m_Mesh.m_FaceCount;
     if (faceCount == 0) {
         m_FaceWork = nullptr;
-        // FAKE: (docs/FAKES.md) keeps the store of m_FaceWork in each arm.
+        // FAKE: keeps the store of m_FaceWork in each arm.
         FAKE_BARRIER();
     } else {
         u16* words = static_cast<u16*>(mem::g_Manager->Alloc(faceCount * sizeof(u16), 0x10, 0));
@@ -677,7 +677,7 @@ noParts:
             ExtendMax(&max, b);
             ExtendMax(&max, c);
             bounds[face].m_Min = min;
-            // FAKE: (docs/FAKES.md) main clears the w lane of the minimum once more.
+            // FAKE: main clears the w lane of the minimum once more.
             bounds[face].m_Min = bounds[face].m_Min;
             bounds[face].m_Max = max;
         }

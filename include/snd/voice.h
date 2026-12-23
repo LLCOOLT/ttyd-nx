@@ -220,16 +220,19 @@ public:
     bool m_LinkActive;  // 0xa38
     u8 pad_a39[0xa40 - 0xa39];
 };
+static_assert(sizeof(VoiceBase) == 0xa40, "VoiceBase layout");
+static_assert(offsetof(VoiceBase, m_PlayCount) == 0x8a0, "VoiceBase layout");
+static_assert(offsetof(VoiceBase, m_SubSlot) == 0x918, "VoiceBase layout");
+static_assert(offsetof(VoiceBase, m_SlotSerial) == 0x968, "VoiceBase layout");
+static_assert(offsetof(VoiceBase, m_Prepared) == 0x97f, "VoiceBase layout");
+static_assert(offsetof(VoiceBase, m_UseVelocity) == 0x993, "VoiceBase layout");
+static_assert(offsetof(VoiceBase, m_LinkActive) == 0xa38, "VoiceBase layout");
 
 class Voice : public VoiceBase {
 public:
     // Its place in its slot's voice list (Slot::m_Voices); sequence and vibration voices have a
     // second one at 0xa50.
     fnd::LinkNode<Voice> m_SlotNode;  // 0xa40
-    // FIXME: these two are not in the function list; the no-data voice takes a parent
-    // (0x7100059cc4, below).
-    Voice(Manager* owner, const char* name, const PlayParam& param, Listener* listener);
-    Voice(Manager* owner, const char* name, const PlayParam& param, const Handle& listener);
     // A voice with no data (0x7100059cc4), by data name and hash (0x7100059d1c), by data id
     // (0x7100059f78), from a data entry (0x710005a1d4), from a raw copy of one (0x710005a410), and
     // the two kinds played at a position (0x710005a638, 0x710005a8f0).
@@ -244,7 +247,7 @@ public:
     Voice(Manager* owner, Slot* slot, const char* name, const data::VoiceData* data,
           const data::VoiceInfo* info, Actor* actor, const PlayParam& param, VoiceBase* parent);
     Voice(Manager* owner, Slot* slot, const char* name, const char* dataName, u32 hash, f32 x, f32 y,
-          f32 z, const char* subName, const PlayParam& param, VoiceBase* parent);
+          f32 z, const char* subName, const PlayParam& param, VoiceBase* parent = nullptr);
     Voice(f32 x, f32 y, f32 z, Manager* owner, Slot* slot, const char* name,
           const data::VoiceData* data, const data::VoiceInfo* info, const char* subName,
           const PlayParam& param, VoiceBase* parent);
@@ -400,5 +403,7 @@ public:
     void SetOption(u32 index, s32 value);
     bool IsUseSwitch();
 };
+static_assert(sizeof(Voice) == 0xa50, "Voice layout");
+static_assert(offsetof(Voice, m_SlotNode) == 0xa40, "Voice layout");
 
 }  // namespace snd

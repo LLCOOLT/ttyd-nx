@@ -25,6 +25,7 @@
 #include "wld/btl/unit/parts.h"
 
 // Instantiated in src/wld/fld/mobj/mobj.cpp, as in main.
+// Kept (possibly original): instantiated in another file, as in main.
 extern template class gfx::Handle<wld::base::Model>;
 
 using namespace wld::btl;

@@ -47,6 +47,7 @@ private:
     const char* m_pName;  // 0x10
     u8 m_Reserved18[0x28 - 0x18];
 };
+static_assert(sizeof(VertexAttributeStateInfo) == 0x28, "VertexAttributeStateInfo layout");
 
 // One vertex buffer of a vertex state (0x10 bytes): its stride.
 class VertexBufferStateInfo {
@@ -59,6 +60,7 @@ private:
     u32 m_Divisor;  // 0x04
     u8 m_Reserved08[0x10 - 0x08];
 };
+static_assert(sizeof(VertexBufferStateInfo) == 0x10, "VertexBufferStateInfo layout");
 
 // What a vertex state is made from (0x30 bytes): the attribute and buffer arrays.
 class VertexStateInfo {
@@ -81,6 +83,7 @@ private:
     const VertexBufferStateInfo* m_pBufferArray;        // 0x10
     u8 m_Reserved18[0x30 - 0x18];
 };
+static_assert(sizeof(VertexStateInfo) == 0x30, "VertexStateInfo layout");
 
 enum FillMode {
     FillMode_Solid = 2,
@@ -177,6 +180,7 @@ private:
     u16 m_Flag;                  // 0x04
     u8 m_Reserved6[0x40 - 0x06];  // the depth bias, the multisample state and reserved space
 };
+static_assert(sizeof(RasterizerStateInfo) == 0x40, "RasterizerStateInfo layout");
 
 // How the render targets blend: the target descriptions and their number.
 class BlendStateInfo {
@@ -218,6 +222,7 @@ private:
     const BlendTargetStateInfo* m_pBlendTargetStateInfoArray;  // 0x18
     u8 m_Reserved20[0x30 - 0x20];
 };
+static_assert(sizeof(BlendStateInfo) == 0x30, "BlendStateInfo layout");
 
 namespace detail {
 template <class TTarget>
@@ -400,6 +405,7 @@ private:
     u32 m_GpuAccessFlag;  // 0x04
     u8 m_Reserved[8];
 };
+static_assert(sizeof(BufferInfo) == 0x10, "BufferInfo layout");
 
 template <class TTarget>
 class TBuffer {
@@ -449,6 +455,7 @@ private:
     float m_Height;   // 0x0c
     u8 m_Reserved10[0x30 - 0x10];  // the depth range and reserved space, not mapped
 };
+static_assert(sizeof(ViewportStateInfo) == 0x30, "ViewportStateInfo layout");
 
 class ScissorStateInfo {
 public:
@@ -466,6 +473,7 @@ private:
     s32 m_Height;   // 0x0c
     u8 m_Reserved10[0x10];
 };
+static_assert(sizeof(ScissorStateInfo) == 0x20, "ScissorStateInfo layout");
 
 class ViewportScissorStateInfo {
 public:
@@ -495,6 +503,7 @@ private:
     const ScissorStateInfo* m_ScissorArray;    // 0x10
     u8 m_Reserved18[8];
 };
+static_assert(sizeof(ViewportScissorStateInfo) == 0x20, "ViewportScissorStateInfo layout");
 
 namespace util {
 

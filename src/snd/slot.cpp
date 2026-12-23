@@ -23,6 +23,7 @@ inline bool IsPlaying(Voice* voice) {
            !voice->IsEnvelopeDone();
 }
 
+// Whether the voice plays and its start delay is over.
 inline bool IsStarted(Voice* voice) { return IsPlaying(voice) && voice->GetDelay() == 0.0f; }
 
 
@@ -414,8 +415,8 @@ inline s32 Decimate(Voice* voice, Voice* newest, f32& volume, const char* warnin
     return 0;
 }
 
-// FAKE: always_inline (docs/FAKES.md): main inlines it into IsPlayable(Voice*) and IsPlayable(SeqVoice*).
-// The checks of Slot::IsPlayable for a plain or a sequence voice, with the warnings of its kind.
+// FAKE: always_inline: main inlines it into IsPlayable(Voice*) and IsPlayable(SeqVoice*). The
+// checks of Slot::IsPlayable for a plain or a sequence voice, with the warnings of its kind.
 __attribute__((always_inline)) inline bool CheckVoice(Slot* slot, Voice* voice, const s32& index, f32& decimationVolume,
                                                       const char* decimationWarning, const char* firstWarning,
                                                       const char* stopWarning, const char* lowStopWarning,

@@ -67,6 +67,9 @@ public:
 
     fs::ArchivePropertyFile* m_Files[KIND_COUNT];  // 0x00
 };
+static_assert(sizeof(StartupData) == 0x40, "StartupData layout");
+static_assert(sizeof(StartupData::Kind) == 0x28, "StartupData::Kind layout");
+static_assert(offsetof(StartupData::Kind, m_Default) == 0x20, "StartupData::Kind layout");
 
 // The start-up data (0x71025250e0).
 extern StartupData g_StartupDataInstance;

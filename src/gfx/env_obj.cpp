@@ -51,13 +51,14 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
         m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    // FAKE: __builtin_annotation (docs/FAKES.md): rank r0 and r2_yzxw late so Reassociate keeps
-    // (r1_zxyw * r0) * r2_yzxw, without an asm that would hold back the transpose's zips.
+    // FAKE: __builtin_annotation: rank r0 and r2_yzxw late so Reassociate keeps (r1_zxyw * r0) *
+    // r2_yzxw, without an asm that would hold back the transpose's zips.
     uint64x2_t r0Bits = vreinterpretq_u64_f32(m.val[0]);
     uint64x2_t r0Ranked = {__builtin_annotation(vgetq_lane_u64(r0Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r0Bits, 1), "fake")};
     float32x4_t r0 = vreinterpretq_f32_u64(r0Ranked);
     uint64x2_t r2Bits = vreinterpretq_u64_f32(r2_yzxw);
+    // FAKE: the annotation hides `vgetq_lane_u64(r2Bits, 1)` from the optimiser.
     uint64x2_t r2Ranked = {__builtin_annotation(vgetq_lane_u64(r2Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r2Bits, 1), "fake")};
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), vreinterpretq_f32_u64(r2Ranked));
@@ -131,6 +132,7 @@ const char* const sDefaultIblNames[EnvObj::IBL_COUNT] = {
 const s32 SCENE_PARAMS_MATERIALS[2] = {9, 10};
 
 
+// `value` kept within `min` and `max`.
 inline f32 Clamp(f32 value, f32 min, f32 max) {
     return std::min(std::max(value, min), max);
 }
@@ -181,7 +183,7 @@ inline void ExchangeText(ParamArchive& archive, const char* name, char (&text)[0
     } else {
         fs::ArchiveProperties::Value* value = property->get(name, true, false);
         if (!archive.m_IsReading) {
-            // The text is passed as the format, as the original does.
+            // BUG: the text is passed as the format, so a % in it would be read as a format code.
             value->set(text);
         } else if (value->m_Text != nullptr) {
             strncpy(text, value->m_Text.get(), sizeof(text));
@@ -189,7 +191,7 @@ inline void ExchangeText(ParamArchive& archive, const char* name, char (&text)[0
         } else {
             std::memset(text, 0, sizeof(text));
         }
-        // FAKE: volatile read (docs/FAKES.md): keeps this test apart from the one above, as main has it on every path.
+        // FAKE: volatile read: keeps this test apart from the one above, as main has it on every path.
         if (*const_cast<const volatile bool*>(&archive.m_IsReading)) {
             read(true);
         }
@@ -380,6 +382,7 @@ void EnvObj::calc() {
 
 namespace {
 
+// The g3d model behind a model object.
 inline const nn::g3d::ModelObj* GetG3dModel(ModelObj* model) {
     return static_cast<const nn::g3d::ModelObj*>(model->getG3dModel());
 }
@@ -481,7 +484,7 @@ void EnvObj::apply() {
                 continue;
             }
             for (ReflectionMapComponent::Shape& shape : component->m_Shapes) {
-                // FAKE: __builtin_annotation (docs/FAKES.md): keeps the drawn shape as the branch's first successor,
+                // FAKE: __builtin_annotation: keeps the drawn shape as the branch's first successor,
                 // which lets MachineLICM hoist the inverse's table constants out of the loop as in main.
                 s32 isTarget = __builtin_annotation((shape.m_Targets & ReflectionMapComponent::TARGET_BASE) != 0, "fake");
                 if (isTarget == 0 || shape.m_IsCulled) {
@@ -626,7 +629,7 @@ void EnvObj::apply() {
     constants->m_HighLuminanceIntensity = m_HighLuminanceIntensity;
     f32 level = m_HighLuminanceIntensity != 0.0f ? m_HighLuminanceBufferLevel / 255.0f : 0.0f;
     constants->m_HighLuminanceLevel = level;
-    FAKE_BARRIER();  // FAKE (docs/FAKES.md): keeps jump threading from splitting off the 0 case
+    FAKE_BARRIER();  // FAKE: keeps jump threading from splitting off the 0 case
     constants->m_HighLuminanceInvRange = level >= 1.0f ? 1.0f : 1.0f / (1.0f - level);
     constants->m_HighLuminanceInvLevel = level != 0.0f ? 1.0f / level : 1.0f;
     constants->m_DynamicShadowForDiffIbl = m_DynamicShadowForDiffIbl;
@@ -920,7 +923,7 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
 }
 
 // FAKE: ParamArchive::pushPrefix and popPrefix with plain reads, for CaptureParamTable::load in
-// scene_obj.cpp (docs/FAKES.md). Main has no copy of them; they are here to be inlined at the link only.
+// scene_obj.cpp. Main has no copy of them; they are here to be inlined at the link only.
 void EnterParamPrefix(ParamArchive& archive, const char* name) {
     if (fs::ArchiveProperties::Property* property = archive.m_Property) {
         property->pushPrefix(name);
@@ -931,7 +934,7 @@ void EnterParamPrefix(ParamArchive& archive, const char* name) {
     }
 }
 
-// FAKE: always_inline: it is over the link's inline threshold (docs/FAKES.md).
+// FAKE: always_inline: it is over the link's inline threshold.
 __attribute__((always_inline)) void LeaveParamPrefix(ParamArchive& archive) {
     if (fs::ArchiveProperties::Property* property = archive.m_Property) {
         std::string& prefix = property->m_Prefix;

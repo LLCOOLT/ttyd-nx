@@ -33,7 +33,8 @@ typedef void (*UnregisterTextureViewSlot)(gfx::DescriptorSlot* slot,
 class ResFontBase : public Font {
 public:
     NN_FONT_RUNTIME_TYPEINFO(Font)
-    int GetLineFeed() const;  // 0x71001baadc
+    int GetLineFeed() const override;     // 0x71001bab48
+    int GetBaselinePos() const override;  // 0x71001baadc
     // Whether the font is a border (outlined) font: its info's type is 2 (slot 33, 0x710023367c,
     // emitted with font::_ResFont's vtable).
     bool IsBorderEffectEnabled() const override { return m_pFontInfo->fontType == 2; }
@@ -48,13 +49,15 @@ public:
     u8 pad_008[0x20 - 0x8];
     const FontInformation* m_pFontInfo;  // 0x20
 };
+static_assert(offsetof(ResFontBase, m_pFontInfo) == 0x20, "ResFontBase layout");
 
 class ResFont : public ResFontBase {
 public:
     NN_FONT_RUNTIME_TYPEINFO(ResFontBase)  // 0x7100233538 (emitted with font::_ResFont's vtable)
     ResFont();             // 0x71001ba5b8
     virtual ~ResFont();    // 0x71001ba5e8
-    bool SetResource(gfx::TDevice<gfx::DefaultApi>* device, void* resource, void* memoryPool, ptrdiff_t offset,
+    bool SetResource(gfx::TDevice<gfx::DefaultApi>* device, void* resource,
+                     gfx::TMemoryPool<gfx::DefaultApi>* memoryPool, ptrdiff_t offset,
                      size_t size);  // 0x71001ba6a4
     void* RemoveResource(gfx::TDevice<gfx::DefaultApi>* device);  // 0x71001ba668
     void Finalize(gfx::TDevice<gfx::DefaultApi>* device);         // 0x71001ba630
@@ -100,6 +103,8 @@ public:
 
     u8 pad_0000[0x1ed0];
 };
+static_assert(sizeof(TextureCache::InitArg) == 0x172e0, "TextureCache::InitArg layout");
+static_assert(offsetof(TextureCache::InitArg, threadCount) == 0x172bc, "TextureCache::InitArg layout");
 
 class ScalableFont : public Font {
 public:
@@ -120,15 +125,18 @@ public:
 
 namespace font {
 
-// The bitmap font's nn::font::ResFont, with a line feed the manager can set.
+// The bitmap font's nn::font::ResFont, with a baseline position the manager can set.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 class __attribute__((visibility("hidden"))) _ResFont : public nn::font::ResFont {
 public:
     ~_ResFont() override {}  // deleting: 0x7100233608
-    // Its own line feed when one was set, the resource's otherwise (0x7100233664).
-    __attribute__((visibility("default"))) int GetLineFeed() const;
+    // Its own baseline position when one was set, the resource's otherwise (0x7100233664).
+    __attribute__((visibility("default"))) int GetBaselinePos() const override;
 
-    s32 m_LineFeed = 0;  // 0x104 (FontFile::setParameter)
+    s32 m_BaselinePos = 0;  // 0x104 (FontFile::setParameter)
 };
+static_assert(sizeof(_ResFont) == 0x108, "_ResFont layout");
+static_assert(offsetof(_ResFont, m_BaselinePos) == 0x104, "_ResFont layout");
 
 class __attribute__((visibility("hidden"))) BitmapFontFile : public FontFile {
 public:
@@ -146,6 +154,8 @@ public:
 
     _ResFont m_Font;  // 0x3d8
 };
+static_assert(sizeof(BitmapFontFile) == 0x4e0, "BitmapFontFile layout");
+static_assert(offsetof(BitmapFontFile, m_Font) == 0x3d8, "BitmapFontFile layout");
 
 class __attribute__((visibility("hidden"))) ScalableFontFile : public FontFile {
 public:
@@ -177,5 +187,8 @@ public:
     u8 pad_22dc[0x22e0 - 0x22dc];
     std::string m_Text;                    // 0x22e0: freed with the file
 };
+static_assert(sizeof(ScalableFontFile) == 0x2300, "ScalableFontFile layout");
+static_assert(offsetof(ScalableFontFile, m_TextureCache) == 0x3d8, "ScalableFontFile layout");
+static_assert(offsetof(ScalableFontFile, m_Text) == 0x22e0, "ScalableFontFile layout");
 
 }  // namespace font

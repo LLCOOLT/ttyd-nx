@@ -22,8 +22,8 @@ public:
 
     const as::string& GetName() const;                                     // 0x710086ddd4
     // The name is `base`, followed by "_A<ia>", ... for each index that is not negative.
-    // FAKE: hidden until it is decompiled in src/sw/sw.cpp, so the registration takes its address
-    // with adrp/add as from its own file.
+    // Kept (possibly original): hidden visibility: the registration takes its address directly, as
+    // from its own file.
     __attribute__((visibility("hidden"))) void SetName(const as::string& base, s32 ia = -1, s32 ib = -1,
                                                        s32 ic = -1);  // 0x710086ddd8
     bool IsValid() const;                                                  // 0x710086e610

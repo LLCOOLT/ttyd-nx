@@ -38,8 +38,9 @@ void Storage::open(const char* path, int mode) {
                     }
                     i++;
                 } while (i < length);
+                // FAKE: `res` is bound to w0, the register it has in main.
                 register u32 res asm("w0") = *reinterpret_cast<u32*>(&result);
-                asm("" : "+r"(res));
+                FAKE_VALUE(res);
                 *reinterpret_cast<u32*>(&result) = res;
                 if (result.IsFailure()) {
                     return;

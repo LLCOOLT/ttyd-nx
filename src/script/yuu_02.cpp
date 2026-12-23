@@ -13,11 +13,6 @@
 #include <cmath>
 #include <string>
 
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
-// their addresses with adrp/add as from the file that defines them.
-#define HIDDEN __attribute__((visibility("hidden")))
-
 using pouch::g_PouchData;
 
 // 0x7100a2db90
@@ -42,6 +37,7 @@ static void putFloor(wld::fld::item::ItemHandle handle) {
             move = math::Vec3(0.0f, -1.0f, 0.0f) * step;
             math::Vec3 end;
             end = start + move;
+            // FAKE: an empty asm hides `end._v` from the optimiser.
             FAKE_VALUE_FP(end._v);
             CollisionSegment segment;
             FAKE_VALUE_FP(start._v);

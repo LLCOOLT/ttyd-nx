@@ -20,6 +20,8 @@ struct Entry {
     s16 m_No;            // 0x14: its index in the table, its bit in the read flags
     u8 pad_16[0x18 - 0x16];
 };
+static_assert(sizeof(Entry) == 0x18, "Entry layout");
+static_assert(offsetof(Entry, m_No) == 0x14, "Entry layout");
 const u16 ENTRY_READ = 0x1;
 
 // Eight read flags (a byte of Data::m_ReadFlags).
@@ -56,6 +58,8 @@ struct Data {
     u8 pad_5c[0x60 - 0x5c];
     Flags* m_ReadFlags;  // 0x60
 };
+static_assert(sizeof(Data) == 0x68, "Data layout");
+static_assert(offsetof(Data, m_ReadFlags) == 0x60, "Data layout");
 
 extern Data g_Data;
 
@@ -67,6 +71,7 @@ struct NewsEntry {
     const char* list;   // "jketi_list_0000"
     const char* event;  // the story event, "STG0_00"
 };
+static_assert(sizeof(NewsEntry) == 0x20, "NewsEntry layout");
 
 // Keti's news table (0x7100ef5ea0).
 extern NewsEntry g_KetiNews[];

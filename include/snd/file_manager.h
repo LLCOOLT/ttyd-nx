@@ -38,6 +38,7 @@ public:
     void CloseFile(target::File* file);
 
     // The file manager (0x71024d4200).
+    // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
     static __attribute__((visibility("hidden"))) FileManager* s_Instance;
 
     Manager* m_Owner;

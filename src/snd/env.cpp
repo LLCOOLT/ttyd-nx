@@ -16,6 +16,7 @@
 namespace snd {
 namespace fnd {
 
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template class FastAlloc<Env::Group, 0>;
 template class FastAlloc<Env::Element, 0>;
 template class FastAlloc<Env::Pos, 0>;
@@ -203,7 +204,7 @@ void Env::StartGroup(Group* group) {
             // Only the distance across: at the listener's height.
             elementPos.y = pos.y;
             f32 distance = fnd::Distance(pos, elementPos);
-            // FAKE: __builtin_expect (docs/FAKES.md): main branches over the nearest update (no select).
+            // Kept (possibly original): __builtin_expect: main branches over the nearest update (no select).
             if (__builtin_expect(distance < nearestDistance, 0)) {
                 nearest = element;
                 nearestDistance = distance;
@@ -233,7 +234,7 @@ void Env::StartGroup(Group* group) {
             fnd::Vec3 elementPos;
             CalcElementPos(element, elementPos, pos2);
             f32 distance = fnd::Distance(pos2, elementPos);
-            // FAKE: __builtin_expect (docs/FAKES.md): main branches over the nearest update (no select).
+            // Kept (possibly original): __builtin_expect: main branches over the nearest update (no select).
             if (__builtin_expect(distance < nearestDistance, 0)) {
                 nearest = element;
                 nearestDistance = distance;
@@ -269,7 +270,8 @@ void Env::UpdateGroup(Group* group) {
 
     // The music playing quiets the env voices, by up to a quarter.
     f32 envBGMVolume = envbgm::GetInstance()->GetActiveVolume() * 2.0f;
-    f32 bgmVolume = bgm::GetInstance()->GetActiveVolume() * 2.0f;
+    // (BGM::GetStopTime gives the value of the voice's slot 40, as EnvBGM::GetActiveVolume does.)
+    f32 bgmVolume = bgm::GetInstance()->GetStopTime() * 2.0f;
     f32 musicLevel = bgmVolume;
     if (bgmVolume < envBGMVolume) {
         musicLevel = envBGMVolume;
@@ -554,9 +556,9 @@ void Env::PlayGroup(Group* group, const data::EnvData* data, f32 fade) {
     if (group == nullptr) {
         return;
     }
-    // FAKE (docs/FAKES.md): the playing data is read through its neighbour ((&m_Current)[1] is
-    // m_CurrentSub, (&m_CurrentSub)[-1] is m_Current), so the read and the store do not share one
-    // address: main stores the last data directly and the playing one through an address register.
+    // FAKE: the playing data is read through its neighbour ((&m_Current)[1] is m_CurrentSub,
+    // (&m_CurrentSub)[-1] is m_Current), so the read and the store do not share one address: main
+    // stores the last data directly and the playing one through an address register.
     if (strcmp(group->m_Name, GROUP_FIELD_SUB) == 0) {
         const data::EnvData* current = (&m_Current)[1];
         if (current != nullptr && strcmp(current->m_Name, data->m_Name) == 0) {

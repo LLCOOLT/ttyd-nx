@@ -19,8 +19,8 @@ namespace btl {
 
 namespace {
 
-// FAKE: FpOwner (docs/FAKES.md): BTLUNIT::getFp/getMaxFp as they read when inlined here, without
-// the null path that btlunit.cpp's copy keeps.
+// FAKE: FpOwner: BTLUNIT::getFp/getMaxFp as they read when inlined here, without the null path that
+// btlunit.cpp's copy keeps.
 inline unit::BTLUNIT* FpOwner(unit::BTLUNIT* u) {
     if (u->m_KindId != unit::KIND_ID_PARTY) {
         return u;
@@ -28,6 +28,7 @@ inline unit::BTLUNIT* FpOwner(unit::BTLUNIT* u) {
     return g_BattleWork->getMario();
 }
 
+// Whether item `id` is one of the `count` names in `list`.
 inline bool IsAny(const char* id, const char* const* list, s32 count) {
     for (s32 i = 0; i < count; i++) {
         if (strcmp(id, list[i]) == 0) {
@@ -53,6 +54,8 @@ const char* const s_StatusSupportItems[] = {
 
 #define COUNT(a) static_cast<s32>(sizeof(a) / sizeof((a)[0]))
 
+// Collects the targets `unit` could use item `itemName` on: the other side's units, or its own
+// side's, as the item asks (the two are swapped while the unit is confused).
 inline void SampleEnemyItemTargets(unit::BTLUNIT* unit, const char* itemName) {
     const fld::item::ItemData* item = fld::data::GetItemData(itemName);
     data::WEAPON* weapon = item->weapon != nullptr ? data::GetWeapon(item->weapon) : nullptr;
@@ -109,6 +112,7 @@ inline bool CanAct(unit::BTLUNIT* target) {
            !(target->m_StatusFlags & unit::STATUSFLAG_TURN);
 }
 
+// Whether `target` is under status `type`.
 inline bool HasStatus(unit::BTLUNIT* target, s32 type) {
     s32 turn;
     s32 power;
@@ -116,6 +120,7 @@ inline bool HasStatus(unit::BTLUNIT* target, s32 type) {
     return turn != 0;
 }
 
+// The unit at place `i` in the sorted list of targets last collected.
 inline unit::BTLUNIT* SampledTarget(s32 i) {
     return BattleGetUnitPtr(g_BattleWork, g_WeaponTargetWork.m_Targets[g_WeaponTargetWork.m_Order[i]].m_UnitId);
 }
@@ -293,7 +298,7 @@ inline const char* CheckAttackItem(unit::BTLUNIT* unit) {
     return nullptr;
 }
 
-// FAKE: LowWord (docs/FAKES.md): main tests only w0 of the pointer the HP and FP checks return.
+// FAKE: LowWord: main tests only w0 of the pointer the HP and FP checks return.
 inline s32 LowWord(const char* weapon) {
     return static_cast<s32>(reinterpret_cast<intptr_t>(weapon));
 }

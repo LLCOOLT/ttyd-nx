@@ -32,6 +32,7 @@ struct WindPosData {
     f32 start[3];
     f32 end[3];
 };
+static_assert(sizeof(WindPosData) == 0x1c, "WindPosData layout");
 // One wind element (0x3b0 bytes): the voice `name` played through the mixer slot `slotName`,
 // moving along `positions` at `speed`, its speed rate swinging between `rateMin` and `rateMax`
 // percent over `ratePeriod` milliseconds. Type 13 places a sound trigger and an action set of
@@ -48,6 +49,7 @@ struct WindElementData {
     s32 ratePeriod;
     WindPosData positions[32];
 };
+static_assert(sizeof(WindElementData) == 0x3b0, "WindElementData layout");
 struct WindData {
     const char* name;
     const WindElementData* elements;
@@ -104,6 +106,7 @@ struct EnvData {
     const EnvElementData* m_Elements;
     s32 m_ElementCount;
 };
+static_assert(sizeof(EnvData) == 0x18, "EnvData layout");
 
 }  // namespace data
 
@@ -315,6 +318,7 @@ struct EnvBGMData {
     const EnvBGMElementData* m_Elements;
     s32 m_ElementCount;
 };
+static_assert(sizeof(EnvBGMData) == 0x18, "EnvBGMData layout");
 
 }  // namespace data
 
@@ -537,7 +541,7 @@ public:
         // The voice, played as "wind" with the element's name.
         Handle m_Voice;
         std::vector<Pos*> m_Positions;
-        char m_Name[0x40];
+        char m_Name[0x40] = {};
         SlotHandle m_Slot;
         // The voice's reach; out of it the voice stops until the listener comes back.
         f32 m_Range = 0.0f;
@@ -608,6 +612,9 @@ public:
     bool m_Paused;     // 0x124
     u8 pad_125[0x128 - 0x125];
 };
+static_assert(sizeof(Wind::Pos) == 0x38, "Wind::Pos layout");
+static_assert(sizeof(Wind::Element) == 0xe8, "Wind::Element layout");
+static_assert(sizeof(Wind::Group) == 0x58, "Wind::Group layout");
 
 static_assert(offsetof(Wind, m_PosAlloc) == 0x20, "Wind::m_PosAlloc");
 static_assert(offsetof(Wind, m_Current) == 0x110, "Wind::m_Current");

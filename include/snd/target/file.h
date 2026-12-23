@@ -46,6 +46,9 @@ public:
     void* m_Data;       // 0xa0
     s32 m_Type;         // 0xa8
 };
+static_assert(sizeof(File) == 0xb0, "File layout");
+static_assert(offsetof(File, m_Node) == 0x10, "File layout");
+static_assert(offsetof(File, m_Type) == 0xa8, "File layout");
 
 class ElfFile : public File {
 public:

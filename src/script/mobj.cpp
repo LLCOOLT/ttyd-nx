@@ -30,8 +30,6 @@
 using wld::fld::mobj::Mobj;
 using wld::fld::mobj::MobjHandle;
 
-#define HIDDEN __attribute__((visibility("hidden")))
-
 // Script constants (registered by address).
 static const s32 TexColorRED = 0;
 static const s32 TexColorGREEN = 1;
@@ -62,11 +60,14 @@ static void CheckHandle(const MobjHandle& handle) {
     }
 }
 
+// Where item number `index` comes out of a map object.
 static math::Vec3 GetItemLct(MobjHandle handle, s32 index) {
     as::Context::current()->done();
     return handle->getItemLct(index);
 }
 
+// Makes a map object of the kind `kind`, such as a block or a switch, with a position and a
+// rotation.
 // 0x710060acf0
 static MobjHandle Entry(const as::string& name, const as::string& kind, const math::Vec3& pos, const math::Vec3& rot) {
     as::Context::current()->done();
@@ -92,9 +93,10 @@ static MobjHandle Entry(const as::string& name, const as::string& kind, const ma
     manager->m_ChrList.push_back(*mobj);
     return MobjHandle(mobj);
 }
-// FAKE: gfx::Handle::operator-> with the texture name read between the slot's loads and the
-// serial test (main reads it there; see docs/FAKES.md). Not static: an internal helper would have
-// its handle fields promoted to arguments (ArgumentPromotion), loaded at the call in field order.
+// The model a handle points at, and the picture for a colour.
+// FAKE: gfx::Handle::operator-> with the texture name read between the slot's loads and the serial
+// test (main reads it there). Not static: an internal helper would have its handle fields promoted
+// to arguments (ArgumentPromotion), loaded at the call in field order.
 inline wld::base::Model* ModelWithTexture(const gfx::Handle<wld::base::Model>& model, s32 color,
                                                  const char*& texture) {
     u32 index = model.m_Index;
@@ -107,6 +109,7 @@ inline wld::base::Model* ModelWithTexture(const gfx::Handle<wld::base::Model>& m
     return serial == expected ? object : nullptr;
 }
 
+// Gives a map object one of the usual colours (TexColor*).
 // 0x710060af10
 static void SetColor(MobjHandle handle, s32 color) {
     as::Context::current()->done();
@@ -117,16 +120,19 @@ static void SetColor(MobjHandle handle, s32 color) {
     wld::base::Model* model = ModelWithTexture(handle->m_ModelLoads.m_Model, color, texture);
     model->replaceTexture("Main_Albedo", texture);
 }
+// Gives a map object the picture `color_id` on its main surface.
 static void SetUniqueColor(MobjHandle handle, as::string color_id) {
     as::Context::current()->done();
     Mobj* mobj = handle.get();
     wld::base::Model* model = static_cast<wld::base::Model*>(mobj->m_ModelLoads.m_Model.get());
     model->replaceTexture("Main_Albedo", color_id.c_str());
 }
+// Where a map object stood at first.
 static math::Vec3 GetOriginalPos(MobjHandle handle) {
     as::Context::current()->done();
     return handle.get()->m_FirstPos;
 }
+// Sets the position of a map object.
 static void SetOriginalPos(MobjHandle handle, math::Vec3 vec) {
     handle->setPos(vec.get_x(), vec.get_y(), vec.get_z());
     as::Context::current()->done();
@@ -137,11 +143,13 @@ static inline void SetReactionPlayableFlag(Mobj* mobj, bool playable) {
     mobj->m_ReactionPlayable = playable;
 }
 
+// Chooses whether a map object reacts to a hit only while Mario is free to act, or always.
 // 0x710060b3c0
 static void SetReactionPlayable(MobjHandle handle, bool is_reaction_playable) {
     SetReactionPlayableFlag(handle.get(), is_reaction_playable);
     as::Context::current()->done();
 }
+// Locks a map object that is a hole. Guess: from the name.
 static void LockHole(MobjHandle handle) {
     if (Mobj* mobj = handle.get()) {
         mobj->m_StateId = MOBJ_STATE_LOCK_HOLE;
@@ -159,6 +167,8 @@ static inline Mobj* GetMobjBySlot(const wld::fld::mobj::MobjHandle& handle) {
     return static_cast<Mobj*>(util::g_HandleSlots[object->m_Type][index].object);
 }
 
+// One axis of a map object in the world, turned by `angle` degrees. For a paper object it follows
+// the camera.
 static inline math::Vec3 GetMobjAxis(Mobj* mobj, f32 angle, s32 row) {
     switch (mobj->m_Direction.m_PeraType) {
     case 1:
@@ -184,6 +194,7 @@ static inline math::Vec3 GetMobjAxis(Mobj* mobj, f32 angle, s32 row) {
     }
 }
 
+// Whether a character stands to the right of a map object.
 // 0x710060b600
 static bool CheckInRight(wld::fld::mobj::MobjHandle mobj_handle, wld::chr::ChrHandle target_handle) {
     Mobj* mobj = mobj_handle.operator->();
@@ -196,6 +207,7 @@ static bool CheckInRight(wld::fld::mobj::MobjHandle mobj_handle, wld::chr::ChrHa
     return result;
 }
 
+// Whether a character stands in front of a map object.
 // 0x710060b820
 static bool CheckInFront(wld::fld::mobj::MobjHandle mobj_handle, wld::chr::ChrHandle target_handle) {
     math::Vec3 target = target_handle->m_Position;
@@ -207,6 +219,7 @@ static bool CheckInFront(wld::fld::mobj::MobjHandle mobj_handle, wld::chr::ChrHa
     return result;
 }
 
+// Whether a point lies in front of a map object.
 // 0x710060ba40
 static bool CheckInFront(wld::fld::mobj::MobjHandle mobj_handle, math::Vec3 target_pos) {
     // The slot's object without the serial test (main's lookup here).
@@ -221,6 +234,7 @@ static bool CheckInFront(wld::fld::mobj::MobjHandle mobj_handle, math::Vec3 targ
     return inFront;
 }
 
+// Waits until all map objects are ready.
 // 0x710060bc30
 static void WaitIsReady(MobjHandle handle) {
     // Every map object first, then the one asked for.
@@ -243,26 +257,32 @@ static void WaitIsReady(MobjHandle handle) {
     }
     as::Context::current()->done();
 }
+// Whether the saved flag of a map object is set, such as for a block that is used up.
 static bool CheckFlag(MobjHandle handle) {
     as::Context::current()->done();
     return dbg::mobj::GetFlag(handle->m_Dispos);
 }
+// Sets the saved flag of a map object.
 static void SetFlag(MobjHandle handle) {
     as::Context::current()->done();
     dbg::mobj::SetFlag(handle->m_Dispos, true);
 }
+// Clears the saved flag of a map object.
 static void ResetFlag(MobjHandle handle) {
     as::Context::current()->done();
     dbg::mobj::SetFlag(handle->m_Dispos, false);
 }
+// The saved state of a map object that is a switch.
 static s32 CheckSwitch(MobjHandle handle) {
     as::Context::current()->done();
     return dbg::mobj::GetSwitch(handle->m_Dispos);
 }
+// Sets the saved state of a map object that is a switch.
 static void SetSwitch(MobjHandle handle, s32 val) {
     dbg::mobj::SetSwitch(handle->m_Dispos, val);
     as::Context::current()->done();
 }
+// Sets the saved state of a map object that is a switch back to 0.
 static void ResetSwitch(MobjHandle handle) {
     dbg::mobj::SetSwitch(handle->m_Dispos, 0);
     as::Context::current()->done();
@@ -281,6 +301,7 @@ static const wld::fld::item::ItemLotData* FindItemLot(const char* name) {
     return nullptr;
 }
 
+// Whether the next item of a map object is one that there is only once, such as a key.
 // 0x710060c360
 static bool IsNextSetOnceItem(MobjHandle handle) {
     as::Context::current()->done();
@@ -310,6 +331,7 @@ static bool IsNextSetOnceItem(MobjHandle handle) {
     s32 kind = wld::fld::item::GetData(entry->itemId)->kind;
     return static_cast<u32>(kind - 1) < 4;
 }
+// Whether the map gives a map object items of its own.
 static bool IsDisposItemSet(MobjHandle handle) {
     as::Context::current()->done();
     dbg::mobj::ObjectKey* dispos = handle->m_Dispos;
@@ -318,10 +340,12 @@ static bool IsDisposItemSet(MobjHandle handle) {
     }
     return false;
 }
+// How many points a map object has where items come out.
 static s32 GetItemLctCount(MobjHandle handle) {
     as::Context::current()->done();
     return handle->m_ItemLctNames.size();
 }
+// The name of the point number `index` where items come out of a map object.
 static as::string GetItemLctName(MobjHandle handle, s32 index) {
     as::Context::current()->done();
     return handle->m_ItemLctNames.at(index);
@@ -334,6 +358,7 @@ static inline s32 FindItemAppearBone(Mobj* mobj, gfx::lct::Manager*& locators) {
     return gfx::lct::FindBoneIndex(locators->m_Skeleton, name);
 }
 
+// Whether the point where a map object's item appears can be found.
 // 0x710060c930
 static bool CheckItemAppearLct(MobjHandle handle) {
     as::Context::current()->done();
@@ -346,6 +371,7 @@ static bool CheckItemAppearLct(MobjHandle handle) {
     return locators->m_Skeleton->GetWorldMtxArray() != nullptr;
 }
 
+// Where a map object's item appears.
 // 0x710060ca70
 static math::Vec3 GetItemAppearLct(MobjHandle handle) {
     as::Context::current()->done();
@@ -364,6 +390,7 @@ static math::Vec3 GetItemAppearLct(MobjHandle handle) {
     return found ? pos : mobj->m_Position;
 }
 
+// The item list that a map object gives its next item from. Unknown: what `tableNo` does.
 // 0x710060cbe0
 static as::string GetItemSetID(MobjHandle handle, s32 tableNo) {
     Mobj* mobj = handle.operator->();
@@ -384,24 +411,30 @@ static as::string GetItemSetID(MobjHandle handle, s32 tableNo) {
     as::Context::current()->done();
     return as::string("");
 }
+// Counts one more item that a map object has given.
 static void IncItemSetEntryCount(MobjHandle handle) {
     as::Context::current()->done();
     handle->incItemSetEntryCount();
 }
+// Sets the count of the items that a map object has given back to 0.
 static void ResetItemSetEntryCount(MobjHandle handle) {
     as::Context::current()->done();
     handle->resetItemSetEntryCount();
 }
+// Sets the direction in which items come out of a map object, and how far it may differ, in
+// degrees.
 static void SetItemDir(MobjHandle handle, f32 dir, f32 range) {
     Mobj* mobj = handle.operator->();
     mobj->m_ItemDir = dir;
     mobj->m_ItemDirRange = range;
     as::Context::current()->done();
 }
+// Sets the speed at which items come out of a map object.
 static void SetItemSpd(MobjHandle handle, f32 spd) {
     handle->m_ItemSpd = spd;
     as::Context::current()->done();
 }
+// The lower limit of the direction in which items come out of a map object, 0 when none is set.
 static f32 GetItemDirMin(MobjHandle handle) {
     Mobj* mobj = handle.operator->();
     f32 dir = 0.0f;
@@ -415,6 +448,7 @@ static f32 GetItemDirMin(MobjHandle handle) {
     as::Context::current()->done();
     return dir;
 }
+// The upper limit of the direction in which items come out of a map object, 360 when none is set.
 static f32 GetItemDirMax(MobjHandle handle) {
     Mobj* mobj = handle.operator->();
     f32 dir = mobj->m_ItemDir;
@@ -428,6 +462,7 @@ static f32 GetItemDirMax(MobjHandle handle) {
     as::Context::current()->done();
     return dir;
 }
+// The speed at which items come out of a map object, 0.1 when none is set.
 static f32 GetItemSpd(MobjHandle handle) {
     f32 spd = handle->m_ItemSpd;
     as::Context::current()->done();
@@ -436,20 +471,24 @@ static f32 GetItemSpd(MobjHandle handle) {
     }
     return spd;
 }
+// Work variable `index` of a map object, for its script.
 static as::Variable& GetWorkVariable(MobjHandle handle, u32 index) {
     as::Context::current()->done();
     return handle.get()->m_WorkVariables[index];
 }
+// Sets work variable `index` of a map object.
 static void SetWorkVariable(MobjHandle handle, u32 index, as::Variable& value) {
     handle.get()->m_WorkVariables[index].setVariable(value);
     as::Context::current()->done();
 }
+// Whether a map object is still reacting to a hit.
 static bool CheckReaction(MobjHandle handle) {
     CheckHandle(handle);
     as::Context::current()->done();
     as::Context* reaction = handle->m_EndContext.get();
     return reaction != nullptr && reaction->m_State == as::Context::STATE_RUNNING;
 }
+// Waits until a map object has finished reacting to a hit.
 static void WaitReaction(MobjHandle handle) {
     CheckHandle(handle);
     as::NativeResult result = as::NATIVE_DONE;
@@ -459,11 +498,14 @@ static void WaitReaction(MobjHandle handle) {
     }
     as::Context::current()->end(result);
 }
+// Lets a map object react again before its script for the last hit has ended. The next hit then stops
+// that script.
 static void PermitReaction(MobjHandle handle) {
     CheckHandle(handle);
     handle->m_ReactionPermitted = true;
     as::Context::current()->done();
 }
+// Lets a map object react as if it had been hit at `hit_place`.
 static void DirectReaction(MobjHandle handle, s32 hit_place) {
     if (Mobj* mobj = handle.get()) {
         mobj->directReaction(hit_place, true);
@@ -471,15 +513,19 @@ static void DirectReaction(MobjHandle handle, s32 hit_place) {
     }
     as::Context::current()->done();
 }
+// Lets a map object run the script function `action` instead of its usual one when it is hit.
 static void SwitchAction(MobjHandle handle, as::string action) {
     Mobj* mobj = handle.get();
     mobj->setSwitchAction(action.c_str());
     as::Context::current()->done();
 }
+// Lets a map object run its usual script function again when it is hit.
 static void resetSwitchAction(MobjHandle handle) {
     handle.get()->m_SwitchAction.clear();
     as::Context::current()->done();
 }
+// Hides a map object and removes it. With `direct` this happens at once, else by its own way of
+// ending.
 static void Delete(MobjHandle handle, bool direct) {
     if (Mobj* mobj = handle.get()) {
         mobj->m_ModelLoads.m_Model->m_Visible = false;
@@ -493,6 +539,7 @@ static void Delete(MobjHandle handle, bool direct) {
     }
     as::Context::current()->done();
 }
+// Whether a map object vanishes when the camera comes near.
 static bool IsNearHide(wld::fld::mobj::MobjHandle handle) {
     if (Mobj* mobj = handle.get()) {
         return mobj->m_ModelLoads.m_Model->getObj()->m_DisplayType == gfx::models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE;
@@ -500,6 +547,7 @@ static bool IsNearHide(wld::fld::mobj::MobjHandle handle) {
     as::Context::current()->done();
     return false;
 }
+// The script function that the map gives a map object for a moment (CallBack_*).
 static as::string GetCallBack(MobjHandle handle, s32 no) {
     as::string func("");
     if (Mobj* mobj = handle.get()) {
@@ -510,6 +558,7 @@ static as::string GetCallBack(MobjHandle handle, s32 no) {
     as::Context::current()->done();
     return func;
 }
+// Keeps the name of a script function with a map object, in one of five places.
 // 0x710060e3e0
 static void SetReserveScriptFunc(wld::fld::mobj::MobjHandle handle, s32 no, as::string name) {
     as::Context::current()->done();
@@ -521,6 +570,7 @@ static void SetReserveScriptFunc(wld::fld::mobj::MobjHandle handle, s32 no, as::
     }
 }
 
+// The name of the script function kept in place `no` of a map object.
 // 0x710060e5d0
 static as::string GetReserveScriptFunc(wld::fld::mobj::MobjHandle handle, s32 no) {
     as::string name("");
@@ -537,6 +587,7 @@ static inline void SetResultBool(as::Variable* work, bool result) {
     work->refBool() = result;
 }
 
+// Sets the result of a map object's script, as true or false.
 // 0x710060e760
 static void SetResult(MobjHandle handle, bool result) {
     if (Mobj* mobj = handle.get()) {
@@ -544,18 +595,21 @@ static void SetResult(MobjHandle handle, bool result) {
     }
     as::Context::current()->done();
 }
+// Sets the result of a map object's script, as a number.
 static void SetResult(MobjHandle handle, s32 result) {
     if (Mobj* mobj = handle.get()) {
         mobj->m_Works[0]->setInt(result);
     }
     as::Context::current()->done();
 }
+// Lets partners bump into a map object too.
 static void EnableShapeHitMaskParty(MobjHandle handle) {
     if (Mobj* mobj = handle.get()) {
         mobj->m_HitShape->setCollideMask(HIT_MASK_PARTY);
     }
     as::Context::current()->done();
 }
+// Lets only Mario bump into a map object.
 static void EnableShapeHitMaskPlayerOnly(MobjHandle handle) {
     if (Mobj* mobj = handle.get()) {
         mobj->m_HitShape->setCollideMask(HIT_MASK_PLAYER_ONLY);
@@ -568,12 +622,14 @@ static inline void SetAccessFromPartyDisabled(wld::fld::mobj::Manager* manager, 
     manager->m_AccessFromPartyDisabled = disable;
 }
 
+// Keeps the partners' abilities from reaching map objects, or not.
 // 0x710060ecd0
 static void SetDisableAccessFromPartyAbility(bool disable) {
     as::Context::current()->done();
     SetAccessFromPartyDisabled(wld::fld::mobj::g_Manager, disable);
 }
 
+// Whether something stands on a map object.
 // 0x710060ed90
 static bool FloorKururin_Check(wld::fld::mobj::MobjHandle handle) {
     as::Context::current()->done();
@@ -590,6 +646,7 @@ static bool FloorKururin_Check(wld::fld::mobj::MobjHandle handle) {
     return false;
 }
 
+// Changes the additional picture on a map object's model.
 // 0x710060eed0
 static void SetMultimapTexture(wld::fld::mobj::MobjHandle handle, const as::string& textureName) {
     as::Context::current()->done();
@@ -598,6 +655,7 @@ static void SetMultimapTexture(wld::fld::mobj::MobjHandle handle, const as::stri
     }
 }
 
+// Changes the additional picture of one material of a map object's model.
 // 0x710060f0a0
 static void SetMultimapTextureDirect(wld::fld::mobj::MobjHandle handle, const as::string& materialName,
                                      const as::string& textureName) {
@@ -606,18 +664,22 @@ static void SetMultimapTextureDirect(wld::fld::mobj::MobjHandle handle, const as
         mobj->setMultimapTextureDirect(materialName.c_str(), textureName.c_str());
     }
 }
+// Lets the parts of a map object's model that an animation hides shrink to nothing instead. Guess:
+// from the name.
 static void SetVisibilityAnimToScaleFlag(MobjHandle handle, bool enable) {
     as::Context::current()->done();
     if (Mobj* mobj = handle.get()) {
         mobj->m_ModelLoads.m_Model->getObj()->m_VisibilityAnimToScale = enable;
     }
 }
+// Lets a map object react when a shell hits it, or not.
 static void SetKouraHitReaction(MobjHandle handle, bool enable) {
     as::Context::current()->done();
     if (Mobj* mobj = handle.get()) {
         mobj->m_KouraHitReaction = enable;
     }
 }
+// Whether a map object reacts when a shell hits it.
 static bool IsKouraHitReaction(MobjHandle handle) {
     as::Context::current()->done();
     if (Mobj* mobj = handle.get()) {
@@ -625,12 +687,14 @@ static bool IsKouraHitReaction(MobjHandle handle) {
     }
     return false;
 }
+// Whether `name` is the usual name of the function that runs on a hit.
 // 0x7100610380
-// FAKE: noinline (docs/FAKES.md): main calls it from IsHoveChuchurinaItem.
+// FAKE: noinline: main calls it from IsHoveChuchurinaItem.
 __attribute__((noinline)) static bool IsActionName(const std::string& name) {
     return name == "action";
 }
 
+// Whether a map object is one that Ms. Mowz can set off.
 // 0x710060f660
 static bool IsHoveChuchurinaItem(wld::fld::mobj::MobjHandle handle) {
     as::Context::current()->done();
@@ -647,8 +711,8 @@ static bool IsHoveChuchurinaItem(wld::fld::mobj::MobjHandle handle) {
                  std::string(data->funcAction) == "action") ||
                 (std::string(data->script) == "mobj_CloudWind" &&
                  std::string(data->funcAction) == "action") ||
-                // FAKE: branch weight (docs/FAKES.md): makes the Locker arm cold (< 2% of entry), so the
-                // funcAction string's __init stays a call there as in main.
+                // FAKE: branch weight: makes the Locker arm cold (< 2% of entry), so the funcAction
+                // string's __init stays a call there as in main.
                 (__builtin_expect_with_probability(std::string(data->script) == "mobj_Locker", 1, 0.35) &&
                  IsActionName(std::string(data->funcAction)))) {
                 return true;
@@ -657,12 +721,14 @@ static bool IsHoveChuchurinaItem(wld::fld::mobj::MobjHandle handle) {
     }
     return false;
 }
+// Lets a map object react even when Mario is not free to set it off.
 static void SetReactionNoCheckPlayer(MobjHandle handle, bool v) {
     as::Context::current()->done();
     if (Mobj* mobj = handle.get()) {
         mobj->m_ReactionNoCheckPlayer = v;
     }
 }
+// The script function that a map object of this kind runs when it is hit.
 static as::string GetFuncAction(MobjHandle handle) {
     as::string func("");
     if (Mobj* mobj = handle.get()) {

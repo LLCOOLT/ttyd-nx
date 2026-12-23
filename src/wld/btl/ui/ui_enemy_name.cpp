@@ -38,6 +38,7 @@ UIEnemyName::UIEnemyName(Manager* manager) : UIBase(manager), m_Names{} {}
 
 UIEnemyName::~UIEnemyName() {}
 
+// Loads the name plates and cursors.
 // 0x71007d53b8
 void UIEnemyName::entry() {
     m_State = ENEMY_NAME_STATE_NONE;
@@ -54,6 +55,7 @@ void UIEnemyName::createLayouts() {
     addChild(m_Button);
     m_Button->load("Btn_Sub", "ui/battle", "Btn_Sub");
     // Unrolled to match the straight-line layer initialization and inlining in main.
+    // Kept (possibly original): the loop is unrolled as in main.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < ENEMY_NAME_MAX; i++) {
         m_Names[i].m_Layer = new UILayer(m_Manager);
@@ -68,6 +70,7 @@ void UIEnemyName::createLayouts() {
     }
 }
 
+// Frees the name plates and cursors.
 // 0x71007d7d98
 void UIEnemyName::release() {
     UIBase::release();
@@ -81,6 +84,8 @@ void UIEnemyName::release() {
     m_Button = nullptr;
 }
 
+// Brings in the chosen command once the command list has gone, and hides everything when the
+// closing animation is over.
 // 0x71007d7ec4
 void UIEnemyName::update() {
     UIBase::update();
@@ -154,6 +159,8 @@ static const char* GetTargetName(unit::BTLUNIT* unit, unit::UNITPARTS* parts) {
     return parts->m_Name;
 }
 
+// Draws the choice of a target: the finger over each target (or over the chosen one), the names
+// with their number, and the chosen command.
 // 0x71007d7fac
 void UIEnemyName::draw() {
     if (m_State == ENEMY_NAME_STATE_SHOWN) {
@@ -166,7 +173,7 @@ void UIEnemyName::draw() {
             s32 num = 0;
             if (!(command->m_Weapons[cursor->m_Index].m_Weapon->m_TargetFlags & data::WEAPON_TARGET_FLAG_SINGLE)) {
                 // Every target gets a cursor; the names of targets of the same kind are counted.
-                // FAKE (docs/FAKES.md): the test repeats the loop's own; its probability (0.625 without it) decides
+                // FAKE: the test repeats the loop's own; its probability (0.625 without it) decides
                 // which registers `unit` and `parts` get.
                 if (__builtin_expect_with_probability(targets.m_TargetCount > 0, 1, 0.645)) {
                     for (s32 i = 0; i < targets.m_TargetCount; i++) {
@@ -325,12 +332,14 @@ void UIEnemyName::draw() {
     UIBase::draw();
 }
 
+// Shows the window.
 // 0x71007d8c74
 void UIEnemyName::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Layout->show();
 }
 
+// Hides the names, cursors and the chosen command.
 // 0x71007d8c88
 void UIEnemyName::hide() {
     m_Layout->hide();

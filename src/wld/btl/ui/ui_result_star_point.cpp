@@ -17,8 +17,8 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// FAKE: invented helper, not in main (see docs/FAKES.md). Moves the shown star points by `delta`
-// (UIStarPoint::update; inlined at the link).
+// FAKE: invented helper, not in main. Moves the shown star points by `delta` (UIStarPoint::update;
+// inlined at the link).
 void AddShownExp(BattleWork* work, s32 delta) { work->m_ShownExp += delta; }
 
 // 0x71007dd8a8
@@ -26,6 +26,7 @@ UIResultStarPoint::UIResultStarPoint(Manager* manager) : UIBase(manager), m_FlyS
 
 UIResultStarPoint::~UIResultStarPoint() {}
 
+// Loads the window and its stars.
 // 0x71007dde6c
 void UIResultStarPoint::entry() {
     m_State = 0;
@@ -40,6 +41,7 @@ void UIResultStarPoint::entry() {
     UIBase::entry();
 }
 
+// Frees the window and its stars.
 void UIResultStarPoint::release() {
     UIBase::release();
     m_Layout = nullptr;
@@ -48,6 +50,7 @@ void UIResultStarPoint::release() {
     }
 }
 
+// A frame of the window's stage: the result, the bonus, or closing.
 // 0x71007de250
 void UIResultStarPoint::update() {
     UIBase::update();
@@ -77,6 +80,7 @@ void UIResultStarPoint::updateState() {
     }
 }
 
+// Writes the number of Star Points won, or the coins of the boss bonus.
 // 0x71007de3ac
 void UIResultStarPoint::draw() {
     UIBase::draw();
@@ -100,11 +104,13 @@ void UIResultStarPoint::draw() {
     }
 }
 
+// Shows the window.
 void UIResultStarPoint::show() {
     m_Position = math::Vec3();
     m_Layout->show();
 }
 
+// Hides the window and its stars.
 // 0x71007de60c
 void UIResultStarPoint::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
@@ -124,6 +130,7 @@ void UIResultStarPoint::startResult() {
     m_Layout->show();
     m_StarPoints = command->m_ResultStarPoint;
     // The large stars are full size and the small ones half, all in front of the layout.
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < RESULT_STAR_POINT_STAR_MAX; i++) {
         Star& star = m_Stars[i];
@@ -160,6 +167,7 @@ void UIResultStarPoint::startResult() {
     updateState();
 }
 
+// Opens the window with the bonus in coins for a boss; nothing happens without one.
 // 0x71007def30
 void UIResultStarPoint::startBonus() {
     m_Bonus = g_BattleWork->m_Command->m_ResultBonus;
@@ -175,6 +183,7 @@ void UIResultStarPoint::startBonus() {
     updateState();
 }
 
+// Closes the window with the Star Points.
 // 0x71007df00c
 void UIResultStarPoint::endResult() {
     m_Layout->changeAnime("Result_Out", 0, 0, 0.0f);
@@ -182,6 +191,7 @@ void UIResultStarPoint::endResult() {
     m_State = RESULT_STAR_POINT_STATE_OUT;
 }
 
+// Closes the window with the bonus, if it was open.
 // 0x71007df068
 void UIResultStarPoint::endBonus() {
     if (m_Bonus > 0) {
@@ -190,6 +200,8 @@ void UIResultStarPoint::endBonus() {
     }
 }
 
+// Lays out the Star Points won, a large star for every ten and a small one for the rest. Each star
+// that is counted flies to the counter and adds its point there.
 // 0x71007df0d0
 void UIResultStarPoint::updateStars() {
     s32 points = g_BattleWork->m_Command->m_ResultStarPoint;
@@ -368,6 +380,7 @@ void UIResultStarPoint::updateStars() {
     m_Moving = moving;
 }
 
+// Hides the window once it has slid out.
 // 0x71007dfe4c
 void UIResultStarPoint::updateEnd() {
     if (!m_Layout->isAnimeLooped(0)) {

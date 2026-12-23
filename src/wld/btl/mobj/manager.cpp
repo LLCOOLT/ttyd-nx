@@ -13,6 +13,7 @@ namespace wld {
 namespace btl {
 namespace mobj {
 
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) Manager* g_Manager = nullptr;
 
 inline MobjHandle::MobjHandle(Mobj* object) : Handle<Mobj>(object) {}
@@ -94,5 +95,5 @@ MobjHandle Manager::entry(const char* name, const char* modelId) {
 
 // The manager's pool set-up, out of line here; BattleWork::init calls it (0x710079e3bc).
 template void util::FastAllocBase<wld::btl::mobj::Mobj, 0, u16>::Pool::Initialize(u16 capacity, u32 alignment);
-// FAKE: explicit instantiation, the counterpart of the extern template in the field object unit.
+// Kept (possibly original): explicit instantiation, the counterpart of the extern template in the field object unit.
 template class util::FastAllocLite<wld::btl::mobj::Mobj, 0>;

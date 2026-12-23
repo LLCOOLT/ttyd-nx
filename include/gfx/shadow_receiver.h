@@ -6,6 +6,7 @@
 // property set ("receiveShadow"); `_writeDisableSunShadowMask` from a lambda's RTTI; the other
 // member names are invented (NAME_PROVENANCE.md).
 
+#include <stddef.h>
 #include <memory>
 
 #include "gfx/screen_space_obj.h"
@@ -110,5 +111,13 @@ public:
     // object's data runs past 0x8ab4 (operator new is given 0x8ac0).
     u8 pad_8ab4[0x8ab8 - 0x8ab4];
 };
+static_assert(sizeof(ShadowReceiver) == 0x8ac0, "ShadowReceiver layout");
+static_assert(offsetof(ShadowReceiver, m_Camera) == 0x630, "ShadowReceiver layout");
+static_assert(offsetof(ShadowReceiver, m_AllRef80States) == 0x87f8, "ShadowReceiver layout");
+static_assert(offsetof(ShadowReceiver, m_MidRef20States) == 0x89f0, "ShadowReceiver layout");
+static_assert(offsetof(ShadowReceiver, m_UsesDisableSunShadowMask) == 0x8a91, "ShadowReceiver layout");
+static_assert(offsetof(ShadowReceiver, m_NormalOffsetBias) == 0x8ab0, "ShadowReceiver layout");
+static_assert(sizeof(ShadowReceiver::Constants) == 0x3c, "ShadowReceiver::Constants layout");
+static_assert(offsetof(ShadowReceiver::Constants, m_OmniShadowBias) == 0x38, "ShadowReceiver::Constants layout");
 
 }  // namespace gfx

@@ -152,6 +152,10 @@ public:
     f32 m_DefaultAt[3];   // 0x200
     f32 m_DefaultPos[3];  // 0x20c
 };
+static_assert(sizeof(BattleCamera) == 0x220, "BattleCamera layout");
+static_assert(offsetof(BattleCamera, m_ListenerPos) == 0xc0, "BattleCamera layout");
+static_assert(offsetof(BattleCamera, m_ShakePosX) == 0x188, "BattleCamera layout");
+static_assert(offsetof(BattleCamera, m_DefaultPos) == 0x20c, "BattleCamera layout");
 
 }  // namespace btl
 }  // namespace wld

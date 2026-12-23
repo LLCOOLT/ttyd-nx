@@ -19,7 +19,7 @@ namespace ctrl {
 static const s32 DOOR_HIT_TYPE = 0xd;
 
 // FAKE: a second, kept user of GetDefaultExitFunc's switch table, so the link leaves it 8-byte pointers as in
-// main (RelLookupTableConverter only converts a table with one user; docs/FAKES.md).
+// main (RelLookupTableConverter only converts a table with one user).
 __attribute__((used)) static const char* DefaultExitFuncUse(s32 type) { return GetDefaultExitFunc(type); }
 
 // 0x710057a2d0

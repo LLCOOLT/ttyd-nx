@@ -33,6 +33,7 @@ public:
     // Through a setter: the bool is widened at the store, not at entry.
     void setFollowX(bool isFollowX) { m_IsFollowX = isFollowX; }
 
+    // Moves the background along with the camera, each frame.
     // 0x7100ab7630
     void apply() override {
         wld::chr::Chr* chr = m_Chr->get();
@@ -62,7 +63,7 @@ public:
         *m_OwnerDirty = true;
     }
 
-    // FAKE: never destroyed (see util::Unowned).
+    // FAKE: the handle is never destroyed (see util::Unowned).
     util::Unowned<ChrHandle> m_Chr;  // 0x40: the background's character
     f32 m_AnimSpeed;   // 0x60: animation frames per unit of the camera's X; 0 leaves the frame
     bool m_IsFollowX;  // 0x64

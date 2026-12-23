@@ -73,6 +73,7 @@
 #include "wld/manager.h"
 
 // Instantiated in src/wld/fld/mobj/mobj.cpp, as in main.
+// Kept (possibly original): instantiated in another file, as in main.
 extern template class gfx::Handle<wld::base::Model>;
 
 namespace wld {
@@ -435,8 +436,7 @@ bool Manager::isReady() {
 }
 
 // 0x71006a91ac
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) UIBase::UIBase(Manager* manager)
     : HandlePtr(HANDLE_TYPE_WORLD),
       m_Manager(manager),
@@ -475,8 +475,7 @@ UIBase::~UIBase() {
 }
 
 // 0x71006a98f8
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void UIBase::removeChild(UIBase* child) {
     m_Children.remove(child);
 }
@@ -513,6 +512,8 @@ void UIBase::requestDelete() {
     m_DeleteRequested = true;
 }
 
+// Plays the move under way (showing the object first or hiding it last if the move does so), then
+// updates the children.
 void UIBase::update() {
     if (m_MoveState == MOVE_STATE_SHOW && m_MoveFrame == 0.0f) {
         show();
@@ -545,6 +546,7 @@ void UIBase::update() {
     }
 }
 
+// Hands the children their place on the screen and draws them.
 void UIBase::draw() {
     for (UIBase* child : m_Children) {
         child->m_ParentPosition = m_Position + m_MoveOffset;
@@ -556,30 +558,37 @@ void UIBase::draw() {
     }
 }
 
+// Whether entry() has been called.
 bool UIBase::isEntried() {
     return m_Entried;
 }
 
+// Whether the object is loaded and can be used.
 bool UIBase::isReady() {
     return m_Ready;
 }
 
+// Whether the object is to be deleted.
 bool UIBase::isDeleteRequested() {
     return m_DeleteRequested;
 }
 
+// Shows the object.
 void UIBase::show() {
     m_Visible = true;
 }
 
+// Hides the object.
 void UIBase::hide() {
     m_Visible = false;
 }
 
+// Whether the object is shown.
 bool UIBase::isShow() {
     return m_Visible;
 }
 
+// Whether the model has been made.
 bool UIModel::isReady() {
     return m_Ready;
 }
@@ -597,6 +606,7 @@ void UIModel::entry() {
     UIBase::entry();
 }
 
+// Stops the animation on channel `ch` and removes it.
 void UIModel::deleteAnime(s32 ch) {
     s32 index = getAnimeIndex(ch);
     m_AnimeNames[index][0] = '\0';
@@ -634,14 +644,17 @@ void UIModel::release() {
     m_TextureRes.reset();
 }
 
+// The model `h` stands for, or null if it is gone. `otherOut` gets the other of the two animation
+// channels.
 static inline base::Model* GetModelWithOther(const gfx::Handle<base::Model>& h,
                                              const s32& idx, u32 hType, s32& otherOut) {
     ::util::HandleSlot& slot = ::util::g_HandleSlots[hType][h.m_Index];
     base::Model* object = reinterpret_cast<base::Model*>(slot.object);
     u64 slotSerial = slot.serial;
+    // FAKE: `defIdx` is bound to w11, the register it has in main.
     register s32 defIdx asm("w11") = idx;
     register u64 serial asm("x10") = h.m_Serial;
-    asm("" : "+r"(defIdx), "+r"(serial));
+    FAKE_VALUE2(defIdx, serial);
     otherOut = 1 - defIdx;
     return slotSerial == serial ? object : nullptr;
 }
@@ -778,8 +791,8 @@ void UIModel::createModel() {
     char* name = m_Name;
     {
         // FAKE: `m_Model = gfx::Handle<base::Model>(model)` with the serial, index and type copied as
-        // one 16-byte block and the object after it (as SlitModelCtrl's SetModelHandle; FAKES.md):
-        // main sets the null handle's serial before its object.
+        // one 16-byte block and the object after it (as SlitModelCtrl's SetModelHandle): main sets
+        // the null handle's serial before its object.
         gfx::Handle<base::Model> handle(model);
         std::memcpy(&m_Model.m_Serial, &handle.m_Serial,
                     offsetof(util::HandleBase, m_Object) - offsetof(util::HandleBase, m_Serial));
@@ -790,7 +803,7 @@ void UIModel::createModel() {
     s32 hasTexture = 0;
     if (m_TextureRes.get() != nullptr) {
         hasTexture = 1;
-        // FAKE (FAKES.md): main sets the flag with a branch, ours would select it with cset.
+        // FAKE: main sets the flag with a branch, ours would select it with cset.
         FAKE_VALUE(hasTexture);
     }
     m_Model.get()->addObj(name, m_ModelRes.getAs<res::ResModel>(), hasTexture, option);
@@ -921,13 +934,14 @@ void UIModel::changeAnime(const char* anime, s32 ch, s32 mode, f32 frame) {
     }
 }
 
+// Whether the animation on channel `ch` has reached its end; also true when there is none.
 // 0x71006aad8c
 bool UIModel::isAnimeLooped(s32 ch) {
     if (m_ModelCreated) {
         gfx::ModelAnim* anim = getAnime(getAnimeIndex(ch));
         if (anim != nullptr) {
             f32 frame = anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_Frame : 0.0f;
-            // FAKE: value barriers on anim (docs/FAKES.md): main reloads m_FrameCtrl for the end frame and for
+            // FAKE: value barriers on anim: main reloads m_FrameCtrl for the end frame and for
             // isEnd() (no GVN merge), so isEnd's null test stays.
             FAKE_VALUE(anim);
             f32 end = anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_EndFrame : 0.0f;
@@ -941,6 +955,7 @@ bool UIModel::isAnimeLooped(s32 ch) {
     return true;
 }
 
+// Whether the animation on channel `ch` has just looped; also true when there is none.
 bool UIModel::isAnimeLoopTiming(s32 ch) {
     if (m_ModelCreated) {
         gfx::ModelAnim* anim = getAnime(getAnimeIndex(ch));
@@ -951,6 +966,7 @@ bool UIModel::isAnimeLoopTiming(s32 ch) {
     return true;
 }
 
+// Sets the speed of the animation on channel `ch`.
 void UIModel::setAnimeSpeed(f32 speed, s32 ch) {
     if (m_ModelCreated) {
         gfx::ModelAnim* anim = getAnime(getAnimeIndex(ch));
@@ -960,6 +976,7 @@ void UIModel::setAnimeSpeed(f32 speed, s32 ch) {
     }
 }
 
+// Moves the animation on channel `ch` to a frame.
 void UIModel::setAnimeFrame(f32 frame, s32 ch) {
     if (m_ModelCreated) {
         s32 index = getAnimeIndex(ch);
@@ -967,6 +984,7 @@ void UIModel::setAnimeFrame(f32 frame, s32 ch) {
     }
 }
 
+// The frame the animation on channel `ch` is at, 0 when there is none.
 f32 UIModel::getAnimeFrame(s32 ch) {
     if (m_ModelCreated) {
         gfx::ModelAnim* anim = getAnime(getAnimeIndex(ch));
@@ -977,6 +995,7 @@ f32 UIModel::getAnimeFrame(s32 ch) {
     return 0.0f;
 }
 
+// The last frame of the animation on channel `ch`, 0 when there is none.
 f32 UIModel::getAnimeEndFrame(s32 ch) {
     if (m_ModelCreated) {
         gfx::ModelAnim* anim = getAnime(getAnimeIndex(ch));
@@ -1039,6 +1058,7 @@ bool UIModel::isLocatorVisible(const char* name) {
     return boneVisible & hidesByScale;
 }
 
+// Shows the part of the model on bone `name`.
 // 0x71006ab360
 void UIModel::showBone(const char* name) {
     gfx::lct::Locator* locator = findLocator(name);
@@ -1048,6 +1068,7 @@ void UIModel::showBone(const char* name) {
     }
 }
 
+// Hides the part of the model on bone `name`.
 // 0x71006ab420
 void UIModel::hideBone(const char* name) {
     gfx::lct::Locator* locator = findLocator(name);
@@ -1057,6 +1078,7 @@ void UIModel::hideBone(const char* name) {
     }
 }
 
+// Whether the part of the model on bone `name` is shown.
 // 0x71006ab4e0
 bool UIModel::isBoneVisible(const char* name) {
     gfx::lct::Locator* locator = findLocator(name);
@@ -1108,6 +1130,7 @@ void UIModel::setLocatorScale(const char* name, f32 x, f32 y, f32 z) {
     }
 }
 
+// The scale of locator `name`, 0 if there is none.
 // 0x71006ab824
 math::Vec3 UIModel::getLocatorScale(const char* name) {
     gfx::lct::Locator* locator = findLocator(name);
@@ -1117,6 +1140,7 @@ math::Vec3 UIModel::getLocatorScale(const char* name) {
     return reinterpret_cast<const math::Vec3&>(locator->m_Scale->m_Vec);
 }
 
+// Moves locator `name` to a place relative to its bone.
 // 0x71006ab8bc
 void UIModel::setLocatorTranslate(const char* name, const math::Vec3& translate) {
     gfx::lct::Locator* locator = findLocator(name);
@@ -1125,6 +1149,7 @@ void UIModel::setLocatorTranslate(const char* name, const math::Vec3& translate)
     }
 }
 
+// The same with the three coordinates apart.
 // 0x71006ab980
 void UIModel::setLocatorTranslate(const char* name, f32 x, f32 y, f32 z) {
     gfx::lct::Locator* locator = findLocator(name);
@@ -1136,6 +1161,7 @@ void UIModel::setLocatorTranslate(const char* name, f32 x, f32 y, f32 z) {
     }
 }
 
+// The place of locator `name` relative to its bone, 0 if there is none.
 // 0x71006aba34
 math::Vec3 UIModel::getLocatorTranslate(const char* name) {
     gfx::lct::Locator* locator = findLocator(name);
@@ -1145,6 +1171,7 @@ math::Vec3 UIModel::getLocatorTranslate(const char* name) {
     return reinterpret_cast<const math::Vec3&>(locator->m_Translate->m_Vec);
 }
 
+// Turns locator `name`.
 // 0x71006abacc
 void UIModel::setLocatorRotate(const char* name, const math::Vec3& rotate) {
     gfx::lct::Locator* locator = findLocator(name);
@@ -1154,6 +1181,7 @@ void UIModel::setLocatorRotate(const char* name, const math::Vec3& rotate) {
     }
 }
 
+// The same with the three angles apart.
 // 0x71006abb88
 void UIModel::setLocatorRotate(const char* name, f32 x, f32 y, f32 z) {
     gfx::lct::Locator* locator = findLocator(name);
@@ -1165,6 +1193,7 @@ void UIModel::setLocatorRotate(const char* name, f32 x, f32 y, f32 z) {
     }
 }
 
+// The rotation of locator `name`, 0 if there is none.
 // 0x71006abc3c
 math::Vec3 UIModel::getLocatorRotate(const char* name) {
     gfx::lct::Locator* locator = findLocator(name);
@@ -1299,6 +1328,7 @@ void UIModel::disableShadow() {
     }
 }
 
+// Makes the model cast shadows.
 // 0x71006ac6ac
 void UIModel::enableShadow() {
     if (m_ModelCreated) {
@@ -1347,6 +1377,7 @@ void UIModel::enableSoundSignal() {
     }
 }
 
+// Stops the sounds in the model's animations from playing.
 // 0x71006ac8e8
 void UIModel::disableSoundSignal() {
     if (m_ModelCreated) {
@@ -1386,6 +1417,7 @@ void UIModel::showLocator(const char* name) {
     }
 }
 
+// Hides what is on locator `name`.
 void UIModel::hideLocator(const char* name) {
     gfx::lct::Locator* locator = findLocator(name);
     if (locator != nullptr) {
@@ -1408,8 +1440,7 @@ base::Model* UIModel::getModel() {
 UILayer::UILayer(Manager* manager)
     : UIModel(manager), m_Layout(nullptr), m_Scissor(nullptr), m_ScissorOff(nullptr) {}
 
-// FAKE: the casts CommandWork::seqMove and seqAct call out of line (0x71006c4090, 0x71006c5a20);
-// those callers are not written yet.
+// Kept (possibly original): the casts CommandWork::seqMove and seqAct call out of line (0x71006c4090, 0x71006c5a20).
 template UIElementAP* DynamicCast<UIElementAP>(UIBase* ui);
 template UIMessage* DynamicCast<UIMessage>(UIBase* ui);
 

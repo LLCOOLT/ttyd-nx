@@ -4,6 +4,7 @@
 // surfaces. Only the slot 2 override and the parameters are decompiled so far; their names come
 // from the property set ("aurora_film"), the rest of the members are not mapped yet.
 
+#include <stddef.h>
 #include <memory>
 #include <vector>
 
@@ -99,5 +100,18 @@ public:
     nn::gfx::BlendState m_Blend;                         // 0x728
     bool m_IsPaused = false;                             // 0x750: stops m_Params.m_Time
 };
+static_assert(sizeof(AuroraFilmRenderer) == 0x760, "AuroraFilmRenderer layout");
+static_assert(offsetof(AuroraFilmRenderer, m_Scene) == 0x5b0, "AuroraFilmRenderer layout");
+static_assert(offsetof(AuroraFilmRenderer, m_WaterFallUsesUniqueDirLight) == 0x700, "AuroraFilmRenderer layout");
+static_assert(offsetof(AuroraFilmRenderer, m_IsPaused) == 0x750, "AuroraFilmRenderer layout");
+static_assert(sizeof(AuroraFilmRenderer::Params) == 0x90, "AuroraFilmRenderer::Params layout");
+static_assert(offsetof(AuroraFilmRenderer::Params, m_BubbleBlowerWaterFallAnmScale) == 0x38,
+              "AuroraFilmRenderer::Params layout");
+static_assert(offsetof(AuroraFilmRenderer::Params, m_BubbleBlowerShapeNoise) == 0x5c,
+              "AuroraFilmRenderer::Params layout");
+static_assert(offsetof(AuroraFilmRenderer::Params, m_ExtraValues) == 0x78, "AuroraFilmRenderer::Params layout");
+static_assert(sizeof(AuroraFilmRenderer::Constants) == 0xb0, "AuroraFilmRenderer::Constants layout");
+static_assert(offsetof(AuroraFilmRenderer::Constants, m_WaterFall) == 0x50, "AuroraFilmRenderer::Constants layout");
+static_assert(offsetof(AuroraFilmRenderer::Constants, m_Extra) == 0xa0, "AuroraFilmRenderer::Constants layout");
 
 }  // namespace gfx

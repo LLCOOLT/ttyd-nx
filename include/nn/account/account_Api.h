@@ -14,6 +14,7 @@ namespace account {
 struct UserHandle {
     uint64_t _data[3];
 };
+static_assert(sizeof(UserHandle) == 0x18, "UserHandle layout");
 
 void Initialize();
 // Opens the user the application was started with; false when there is none.

@@ -34,8 +34,6 @@
 
 using namespace wld::fld::player;
 
-#define HIDDEN __attribute__((visibility("hidden")))
-
 static bool IsPlaneMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -338,7 +336,6 @@ static void UnetLockerMode() {
     mario->m_ModeMask = 0;
 }
 
-// FAKE: natives not decompiled yet, declared for their registration records.
 static bool IsSlitModeAll() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -800,7 +797,7 @@ void RollWork::updateSpeed(Player* player) {
             std::find_if(units.begin(), units.end(), [](const collision::hit::HitInfoUnit* unit) {
                 return unit->m_Group == 9 && unit->getType() == collision::hit::HIT_TYPE_MESH;
             });
-        // FAKE: the end is read again through the accessor (docs/FAKES.md).
+        // FAKE: the end is read again through the accessor.
         bool ceilFound = ceilIt != infos.getUnits().end();
         if (ceilFound && (player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0) {
             unused3c = true;
@@ -859,7 +856,7 @@ void RollWork::updateSpeed(Player* player) {
             f32 pushX = g_RollUnk538 - push;
             g_RollUnk538 = pushX;
             if (g_RollUnk530 + pushX <= -100.0f) {
-                // FAKE: a block of its own (docs/FAKES.md): one block more before register allocation.
+                // FAKE: a block of its own: one block more before register allocation.
                 FAKE_NEW_BLOCK();
                 g_RollUnk530 = -100.0f - pushX;
             }
@@ -1038,7 +1035,7 @@ void RollWork::updateSpeed(Player* player) {
 }
 
 // 0x71008e6c04
-// FAKE: noinline (docs/FAKES.md): main keeps it out of line from RollWork::follow.
+// FAKE: noinline: main keeps it out of line from RollWork::follow.
 __attribute__((noinline)) void RollWork::updateLct(Player* player) {
     if (collision::dbg::g_DebugFlag.m_ResetSlopeAfterRoll) {
         if (player->m_StateManager->m_Current == nullptr ||
@@ -1119,7 +1116,7 @@ void RollWork::follow(Player* player) {
 }
 
 // 0x71008e72b8
-// FAKE: noinline (docs/FAKES.md): main keeps it out of line from EndRollMode::enter.
+// FAKE: noinline: main keeps it out of line from EndRollMode::enter.
 __attribute__((noinline)) bool RollWork::isLeft(Player* player) {
     f32 camAngle = player->m_ModelLoads.m_Model->getCamAngle();
     f32 dir = player->m_Dir;
@@ -1152,7 +1149,7 @@ void RollWork::updateEnd(Player* player) {
 }
 
 // 0x71008e7574
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from endRollModeImmediate and EndRollMode.
+// FAKE: noinline: main calls it out of line from endRollModeImmediate and EndRollMode.
 __attribute__((noinline)) void RollWork::finish(Player* player) {
     gfx::lct::Locator* lct = FindLocator(player, "Roll_Lct");
     if (lct != nullptr) {
@@ -1167,6 +1164,7 @@ __attribute__((noinline)) void RollWork::finish(Player* player) {
     }
 }
 
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
 
 static f32 StickAngle(f32 x, f32 z) {

@@ -12,9 +12,9 @@ namespace snd {
 static const f32 DISABLED_HEIGHT = -100000.0f;
 
 // 0x710002c894
-// FAKE: (docs/FAKES.md) m_Surround is copied from a temporary: its lifetime markers sit between the
-// m_Target store and m_Surround's zeroing, so the two zero runs stay apart and the late stores keep
-// &m_Surround as their base.
+// FAKE: m_Surround is copied from a temporary: its lifetime markers sit between the m_Target store
+// and m_Surround's zeroing, so the two zero runs stay apart and the late stores keep &m_Surround as
+// their base.
 Listener::Listener(Manager* owner, const char* name, s32 index, s32 type)
     : Obj(owner, name), m_Node(), m_Target(nullptr),
       m_Surround(static_cast<const data::SurroundData&>(data::SurroundData())), m_Front(0.0f, 0.0f, -1.0f), m_TargetPos(),
@@ -85,7 +85,7 @@ void Listener::Apply() {
 
 // 0x710002d760
 f32 Listener::GetMaxVolumeDistance() const {
-    // FAKE: 0x710002d760 calls slot 7 (GetInteriorSize), not slot 8 (GetMaxVolumeDistance).
+    // FAKE: main calls slot 7 (GetInteriorSize), not slot 8 (GetMaxVolumeDistance).
     return m_Target->GetInteriorSize();
 }
 

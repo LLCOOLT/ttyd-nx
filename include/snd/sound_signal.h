@@ -195,5 +195,8 @@ public:
     // Which of the manager's lists holds it (Manager::SignalState).
     s32 m_State;  // 0x9e0
 };
+static_assert(sizeof(SoundSignal) == 0x9e8, "SoundSignal layout");
+static_assert(offsetof(SoundSignal, m_Node) == 0x8a0, "SoundSignal layout");
+static_assert(offsetof(SoundSignal, m_State) == 0x9e0, "SoundSignal layout");
 
 }  // namespace snd

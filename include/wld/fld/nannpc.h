@@ -55,6 +55,9 @@ struct Paper {
     bool fixPeraDir;          // 0xa8 (nannpc::FixPeraDir)
     bool fixPeraDirChanged;   // 0xa9
 };
+static_assert(sizeof(Paper) == 0xb0, "Paper layout");
+static_assert(offsetof(Paper, scale) == 0x80, "Paper layout");
+static_assert(offsetof(Paper, fixPeraDirChanged) == 0xa9, "Paper layout");
 
 // The number of script work values of a crowd NPC (nannpc::GetWork, SetWork).
 const s32 WORK_COUNT = 6;
@@ -112,6 +115,10 @@ struct NanNpc {
     void* userWork;           // 0xd0
     s32 work[WORK_COUNT];     // 0xd8
 };
+static_assert(sizeof(NanNpc) == 0xf0, "NanNpc layout");
+static_assert(offsetof(NanNpc, height) == 0x60, "NanNpc layout");
+static_assert(offsetof(NanNpc, mode) == 0x88, "NanNpc layout");
+static_assert(offsetof(NanNpc, work) == 0xd8, "NanNpc layout");
 
 // One crowd NPC of a map's list (0x18 bytes): its character, motion and motion frame. A null
 // character ends the list.
@@ -120,6 +127,8 @@ struct Entry {
     const char* anime;  // 0x08
     f32 frame;          // 0x10
 };
+static_assert(sizeof(Entry) == 0x18, "Entry layout");
+static_assert(offsetof(Entry, frame) == 0x10, "Entry layout");
 
 // The crowd's set-up (0x710045c600): `count` NPCs from `entries`, with the motion pairs
 // `animeIds` (optional) and the large crowd's init and main hooks (null: the defaults,
@@ -184,6 +193,7 @@ void SetAnimeTable(const Id& id, const s16* table, f32 rate);
 #endif
 // Sets (`clear` 0) or clears the NanNpc::flags `flag` of the NPC `id` (0x710045d250; not
 // decompiled yet).
+// FAKE: noescape: the function doesn't keep the pointer, which clang can't see from here.
 void SetNFlag(__attribute__((noescape)) const Id& id, s32 clear, u32 flag);
 // Sets NanNpc::height and width of the NPC `id` (0x710045cd20; not decompiled yet).
 void SetSize(__attribute__((noescape)) const Id& id, f32 height, f32 width);
@@ -193,6 +203,8 @@ struct SortEntry {
     s32 index;  // 0x0
     f32 depth;  // 0x4: the NPC's position z
 };
+static_assert(sizeof(SortEntry) == 0x8, "SortEntry layout");
+static_assert(offsetof(SortEntry, depth) == 0x4, "SortEntry layout");
 
 // The crowd's work (0x710255aaf0, 0x38 bytes). The crowd's set-up (0x710045c600) clears it,
 // allocates the three tables and installs the hooks; the crowd's update (0x710045cb60) calls
@@ -207,7 +219,10 @@ struct Work {
     void (*mainFunc)();     // 0x28: by default runs each NPC's update; the maps' set-ups replace it
     void (*subFunc)();      // 0x30: set by the maps' subfunc natives
 };
+static_assert(sizeof(Work) == 0x38, "Work layout");
+static_assert(offsetof(Work, subFunc) == 0x30, "Work layout");
 
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Work g_Work;
 // The name buffer the natives format an index into ("%06x", 0x710255ab28). Not part of the
 // work: the set-up clears only 0x38 bytes, and the natives address it on its own.
@@ -253,7 +268,7 @@ struct MassNpc {
     f32 reqRy;  // 0x60
     u8 pad_64[0x70 - 0x64];
     // FAKE: anonymous unions, so Vec3's default constructor does not zero them first: main has only
-    // the constructor's plain copies of the SDK's constants (FAKES.md).
+    // the constructor's plain copies of the SDK's constants.
     union { math::Vec3 pos; };    // 0x70 (bom_01's bom1000_msg)
     union { math::Vec3 scale; };  // 0x80: 1 after the set-up
     f32 offsetX;       // 0x90
@@ -275,6 +290,10 @@ struct MassNpc {
     f32 angle = 0.0f;  // 0xb0: -45 once a moamoa has appeared (rsh_00's evt_moamoa_set_one)
     u8 pad_b4[0xc0 - 0xb4];
 };
+static_assert(sizeof(MassNpc) == 0xc0, "MassNpc layout");
+static_assert(offsetof(MassNpc, scale) == 0x80, "MassNpc layout");
+static_assert(offsetof(MassNpc, pivotY) == 0xa4, "MassNpc layout");
+static_assert(offsetof(MassNpc, angle) == 0xb0, "MassNpc layout");
 
 // The work of the large crowd of SetupWithCount (0x90 bytes; 0x710255ab40). There are two, one
 // for the field and one used while pouch::PouchData::gameoverNoCheck is set; the crowd's release
@@ -303,6 +322,8 @@ struct MassWork {
     bool disp = true;  // 0x80: eki_00's SetMoamoaDisp
     u8 pad_81[0x90 - 0x81];
 };
+static_assert(sizeof(MassWork) == 0x90, "MassWork layout");
+static_assert(offsetof(MassWork, disp) == 0x80, "MassWork layout");
 
 extern __attribute__((visibility("hidden"))) MassWork g_MassWork[2];
 
@@ -310,8 +331,8 @@ extern __attribute__((visibility("hidden"))) MassWork g_MassWork[2];
 inline MassWork& GetMassWork() {
     return pouch::g_PouchData->gameoverNoCheck ? g_MassWork[1] : g_MassWork[0];
 }
-// The same, out of line (no copy left in main: the link inlines it). FAKE: OUT_OF_LINE_ACCESSOR
-// (docs/FAKES.md): the battle Fuzzy Horde's set-up tests its loop with it, so the loop holds a call
+// The same, out of line (no copy left in main: the link inlines it).
+// FAKE: OUT_OF_LINE_ACCESSOR: the battle Fuzzy Horde's set-up tests its loop with it, so the loop holds a call
 // before the link and is not rotated (and so not peeled) there, as in main.
 MassWork& GetMassWorkOutOfLine();
 

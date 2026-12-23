@@ -62,6 +62,8 @@ public:
     f32 m_PrevDir = 0.0f;      // 0x1c: the direction kept while fixPeraDir is set
     s32 m_Side = 0;            // 0x20
 };
+static_assert(sizeof(PeraCalculator) == 0x28, "PeraCalculator layout");
+static_assert(offsetof(PeraCalculator, m_Side) == 0x20, "PeraCalculator layout");
 
 // PeraType_Normal: a model with one face, flipped to the side it turns to.
 class PeraCalculator_Normal : public PeraCalculator {

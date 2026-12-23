@@ -60,6 +60,7 @@ void SetHitSize(Player* player, math::Vec3 size) {
 
 // Sets the player's motion when it has a motion source and the motion differs (Chr::changeMotion
 // inlined).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) void ChangeMotion(Player* player, const char* name) {
     if (player->m_ModelLoads.m_MotionSource == nullptr) {
         return;
@@ -175,8 +176,8 @@ void BeginSlitMode::update(Player* player) {
             ctrl = GetModelFrameCtrl(player);
             if ((ctrl != nullptr ? ctrl->m_Frame : 0.0f) > g_MoveWork.slitBeginCancelFrame) {
                 if (ctrl != nullptr) {
-                    // FAKE: an empty asm with a memory clobber (docs/FAKES.md): main reads the frame again
-                    // after the cancel test.
+                    // FAKE: an empty asm with a memory clobber: main reads the frame again after
+                    // the cancel test.
                     FAKE_CLOBBER();
                     frame = ctrl->m_Frame;
                     end = ctrl->m_EndFrame;

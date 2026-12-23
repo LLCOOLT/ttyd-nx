@@ -136,6 +136,7 @@ void GIVolumes::calc() {
 // the flag through a copy of the manager's shared pointer.
 bool AreProbesLoaded(const GridLightProbe& probes);
 
+// Copies the cleared volumes to the GPU when they have changed, then binds the volumes for the lighting shaders.
 // 0x7100383490
 void GIVolumes::draw(CommandBuffer& buffer) {
     if (m_IsDirty) {
@@ -177,8 +178,8 @@ void GIVolumes::draw(CommandBuffer& buffer) {
         s32 current2 = buffer.m_Current;
         weight = m_Weight->getSlot();
         buffer.m_Buffers[current2].SetTextureAndSampler(16, nn::gfx::ShaderStage_Pixel, weight, m_VolumeSampler.m_Slot);
-        // FAKE: (docs/FAKES.md) the first volume is written out before the loop: main takes
-        // &m_LinearSampler.m_Slot after the first volume's getSlot, where a loop's LICM puts it before.
+        // FAKE: the first volume is written out before the loop: main takes &m_LinearSampler.m_Slot
+        // after the first volume's getSlot, where a loop's LICM puts it before.
         {
             s32 current3 = buffer.m_Current;
             weight = m_Volumes[0]->getSlot();

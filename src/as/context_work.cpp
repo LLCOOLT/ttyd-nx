@@ -124,8 +124,8 @@ void Context::finalize() {
     }
 }
 
-// FAKE: invented (docs/FAKES.md). Leaves `handler` in the context, to run if the script is stopped.
-// Declared where it is used.
+// FAKE: invented. Leaves `handler` in the context, to run if the script is stopped. Declared where
+// it is used.
 void SetAbortHandler(Context* context, const std::function<void()>& handler) {
     context->m_AbortHandler = handler;
 }

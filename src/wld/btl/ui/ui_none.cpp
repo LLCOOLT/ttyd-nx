@@ -8,18 +8,22 @@ namespace ui {
 
 UINone::~UINone() {}
 
+// Marks the object as entered; it shows nothing.
 void UINone::entry() {
     UIBase::entry();
 }
 
+// Ends the object.
 void UINone::release() {
     UIBase::release();
 }
 
+// Does nothing of its own.
 void UINone::update() {
     UIBase::update();
 }
 
+// Draws nothing of its own.
 void UINone::draw() {
     UIBase::draw();
 }

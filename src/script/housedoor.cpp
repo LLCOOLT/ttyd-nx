@@ -119,16 +119,20 @@ static inline void ShowByHouse(wld::chr::Chr* chr) {
     }
 }
 
+// Keeps picture filters from changing everything placed in a house.
 static void MaskFromGfxFilterAllDispos(const as::string& houseId) {
     SetMaskFromGfxFilterAllDispos(houseId, true);
     as::Context::current()->done();
 }
 
+// Lets picture filters change everything placed in a house again.
 static void UnmaskFromGfxFilterAllDispos(const as::string& houseId) {
     SetMaskFromGfxFilterAllDispos(houseId, false);
     as::Context::current()->done();
 }
 
+// Keeps picture filters from changing the objects that follow `root`. With `group` only those whose
+// id contains it.
 // 0x7100a9e740
 static void MaskFromGfxFilterHouseFollow(wld::fld::mobj::MobjHandle root, const as::string& group) {
     as::string rootName(root.get()->m_Name);
@@ -142,6 +146,8 @@ static void MaskFromGfxFilterHouseFollow(wld::fld::mobj::MobjHandle root, const 
     as::Context::current()->done();
 }
 
+// Lets picture filters change the objects that follow `root` again. With `group` only those whose
+// id contains it.
 // 0x7100a9eab0
 static void UnmaskFromGfxFilterHouseFollow(wld::fld::mobj::MobjHandle root, const as::string& group) {
     as::string rootName(root.get()->m_Name);
@@ -449,11 +455,13 @@ static void SetLightAnimAndIntensitySubMulAll(const as::string& houseId, const a
     as::Context::current()->done();
 }
 
+// Sets how bright a light of a house is.
 static void SetLightIntensitySubMul(const as::string& houseId, const as::string& light_name, f32 intensity) {
     lightSetting(houseId, light_name, intensity);
     as::Context::current()->done();
 }
 
+// Sets how bright all lights of a house are.
 static void SetLightIntensitySubMulAll(const as::string& houseId, f32 intensity) {
     lightSetting(houseId, as::string(""), intensity);
     as::Context::current()->done();

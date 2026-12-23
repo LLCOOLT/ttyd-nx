@@ -40,6 +40,11 @@ public:
     // The scissor rectangle in 1920x1080 units: x, y, width, height.
     s32 m_Scissor[4];  // 0x628
 };
+static_assert(sizeof(ScissorObj) == 0x640, "ScissorObj layout");
+static_assert(offsetof(ScissorObj, m_StateMemory) == 0x5d8, "ScissorObj layout");
+static_assert(offsetof(ScissorObj, m_Scissor) == 0x628, "ScissorObj layout");
+static_assert(sizeof(ScissorObj::InitArg) == 0x20, "ScissorObj::InitArg layout");
+static_assert(offsetof(ScissorObj::InitArg, m_Enable) == 0x18, "ScissorObj::InitArg layout");
 
 }  // namespace models
 }  // namespace gfx

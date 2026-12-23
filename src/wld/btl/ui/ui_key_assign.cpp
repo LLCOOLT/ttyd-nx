@@ -15,6 +15,7 @@ namespace ui {
 
 UIKeyAssign::~UIKeyAssign() {}
 
+// Loads the window.
 void UIKeyAssign::entry() {
     m_State = KEY_ASSIGN_STATE_NONE;
     m_Layout = new UILayer(m_Manager);
@@ -23,11 +24,13 @@ void UIKeyAssign::entry() {
     UIBase::entry();
 }
 
+// Frees the window.
 void UIKeyAssign::release() {
     UIBase::release();
     m_Layout = nullptr;
 }
 
+// Hides the window once it has slid out.
 void UIKeyAssign::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -66,11 +69,13 @@ void UIKeyAssign::draw() {
     UIBase::draw();
 }
 
+// Shows the window.
 void UIKeyAssign::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Layout->show();
 }
 
+// Hides the window.
 void UIKeyAssign::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Layout->hide();

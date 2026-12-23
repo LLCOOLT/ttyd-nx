@@ -15,6 +15,7 @@
 
 namespace sys {
 // include/script/game.h.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) nn::settings::Language g_Language;
 extern __attribute__((visibility("hidden"))) nn::settings::LanguageCode g_LanguageCode;
 }  // namespace sys
@@ -23,6 +24,7 @@ extern __attribute__((visibility("hidden"))) nn::settings::LanguageCode g_Langua
 namespace nn {
 namespace g3d {
 
+// The file embedded in the resource under `name`, null when there is none.
 // 0x71002508c4
 ResExternalFile* ResFile::FindExternalFile(const char* name) {
     int index;
@@ -65,7 +67,7 @@ inline bool FindFileTexture(nn::g3d::TextureRef* ref, nn::gfx::ResTextureFile* f
 nn::g3d::TextureRef FindTextureRef(const char* name, void* userData) {
     nn::gfx::ResTextureFile* file = static_cast<nn::gfx::ResTextureFile*>(userData);
     if (file == nullptr) {
-        return g_Manager->m_TextureLibrary->findTextureRef(0, name);
+        return g_Manager->m_TextureLibrary->findTextureOrDefault(0, name);
     }
     int index = file->GetTextureDic()->FindIndex(name);
     if (index != -1) {
@@ -75,7 +77,7 @@ nn::g3d::TextureRef FindTextureRef(const char* name, void* userData) {
         ref.descriptorSlot = texture->GetUserDescriptorSlot();
         return ref;
     }
-    return g_Manager->m_TextureLibrary->findTextureRef(0, name);
+    return g_Manager->m_TextureLibrary->findTextureOrDefault(0, name);
 }
 
 // The same with the model file's texture file and its language's (`userData` holds both).
@@ -83,7 +85,7 @@ nn::g3d::TextureRef FindTextureRef(const char* name, void* userData) {
 nn::g3d::TextureRef FindLocalizedTextureRef(const char* name, void* userData) {
     nn::gfx::ResTextureFile** files = static_cast<nn::gfx::ResTextureFile**>(userData);
     if (files == nullptr) {
-        return g_Manager->m_TextureLibrary->findTextureRef(0, name);
+        return g_Manager->m_TextureLibrary->findTextureOrDefault(0, name);
     }
     nn::gfx::ResTextureFile* file = files[0];
     int index = -1;
@@ -103,17 +105,19 @@ nn::g3d::TextureRef FindLocalizedTextureRef(const char* name, void* userData) {
         ref.descriptorSlot = texture->GetUserDescriptorSlot();
         return ref;
     }
-    return g_Manager->m_TextureLibrary->findTextureRef(0, name);
+    return g_Manager->m_TextureLibrary->findTextureOrDefault(0, name);
 }
 
 }  // namespace
 
+// Makes a loaded texture file ready for use and registers its textures.
 // 0x7100250240
 void InitializeTextureFile(nn::gfx::ResTextureFile* file) {
     file->Initialize(&g_Manager->m_Device);
     g_Manager->registerTextureFile(file);
 }
 
+// Takes back what InitializeTextureFile did, before the file is freed.
 // 0x71002509e0
 void FinalizeTextureFile(nn::gfx::ResTextureFile* file) {
     file->FinalizeEachPass(&g_Manager->m_Device);
@@ -121,8 +125,9 @@ void FinalizeTextureFile(nn::gfx::ResTextureFile* file) {
 }
 
 // A bone's name, read the way the SDK's BinPtr reads it: the pointer word loaded as an integer and
-// cast. FAKE: ResBone::GetName() reads the field as a pointer, and LLVM then folds the bone's address
-// into a fresh one in the name's block; main keeps the bone pointer it computed for the parent check.
+// cast.
+// FAKE: ResBone::GetName() reads the field as a pointer, and LLVM then folds the bone's address into
+// a fresh one in the name's block; main keeps the bone pointer it computed for the parent check.
 static inline const char* GetBoneName(const nn::g3d::ResBone* bone) {
     const uintptr_t name = *reinterpret_cast<const uintptr_t*>(bone);
     return reinterpret_cast<const nn::util::BinString*>(name)->chars;
@@ -305,6 +310,7 @@ void SetRenderTargets(CommandBuffer& buffer, ColorBuffer* color, DepthBuffer* de
     if (setViewport) {
         // A hinted branch, not a select: early if-conversion makes main's `cmp; csel color, depth, ne`.
         Texture* target = color;
+        // Kept (possibly original): branch hint.
         if (__builtin_expect(color == nullptr, 0)) {
             target = depth;
         }

@@ -139,6 +139,7 @@ struct ChildWindow {
     as::string m_Name;
     u32 m_WindowId;
 };
+static_assert(sizeof(ChildWindow) == 0x48, "ChildWindow layout");
 
 // What a registered script callback is for (ScriptCallback::m_Kind).
 enum CallbackKind {
@@ -185,6 +186,7 @@ struct ScriptCallback {
     // function runs in. AddCallback leaves it empty.
     as::ContextHandle m_Context;
 };
+static_assert(sizeof(ScriptCallback) == 0x50, "ScriptCallback layout");
 
 // The script function behind a callback parameter (the funcdef types are AngelScript functions).
 template <class T>
@@ -210,8 +212,7 @@ template <class T>
 void _AddWatch(const as::string& path, const as::string& name, const std::function<T()>& getter,
                ui::ColorType displayColorType);
 
-// FAKE: hidden visibility stands in for the members' definitions in src/script/dbg.cpp, which are
-// not decompiled yet: the registration takes their addresses with adrp/add, as from the file
+// Kept (possibly original): hidden visibility: the registration takes the members' addresses directly, as from the file
 // that defines them.
 class __attribute__((visibility("hidden"))) DebugWindow {
 public:
@@ -610,5 +611,7 @@ public:
     s32 m_RefCount;
     u8 pad_9c[0xa0 - 0x9c];
 };
+static_assert(sizeof(DebugWindow) == 0xa0, "DebugWindow layout");
+static_assert(offsetof(DebugWindow, m_IsCommon) == 0x28, "DebugWindow layout");
 
 }  // namespace dbg

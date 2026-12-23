@@ -256,8 +256,6 @@ void NormalEmitter::resume() {
     }
 }
 
-NormalEmitter::~NormalEmitter() {}
-
 bool NormalEmitter::isLoop() {
     if (!m_Handle.IsValid()) {
         return false;
@@ -282,11 +280,11 @@ void NormalEmitter::setParticleLifeScale(f32 scale) {
 }
 
 void NormalEmitter::setColor0(const float32x4_t* color) {
-    m_Handle.GetEmitterSet()->SetEmitterColor0(color);
+    m_Handle.GetEmitterSet()->SetEmitterColor0(*reinterpret_cast<const nn::util::neon::Vector4fType*>(color));
 }
 
 void NormalEmitter::setColor1(const float32x4_t* color) {
-    m_Handle.GetEmitterSet()->SetEmitterColor1(color);
+    m_Handle.GetEmitterSet()->SetEmitterColor1(*reinterpret_cast<const nn::util::neon::Vector4fType*>(color));
 }
 
 void NormalEmitter::draw() {}
@@ -359,7 +357,7 @@ bool ModelEmitter::calc() {
         m_Model->DefaultObj::calcWorld();
     }
     // FAKE: main addresses m_Model from `this` again after the join (ours keeps the member's
-    // address in a saved register across both arms); no code (docs/FAKES.md).
+    // address in a saved register across both arms); no code.
     ModelEmitter* self = this;
     FAKE_VALUE(self);
     gfx::ModelAnimSet* animSet = self->m_Model->m_AnimSet;
@@ -386,7 +384,7 @@ void ModelEmitter::pause() {
     for (s32 i = 0; i < static_cast<s32>(animSet->m_Anims.size()); i++) {
         auto* slot = &animSet->m_Anims[i];
         if (*slot != nullptr) {
-            // FAKE: empty memory clobber: main reloads the element after its null test (docs/FAKES.md)
+            // FAKE: empty memory clobber: main reloads the element after its null test
             FAKE_CLOBBER();
             (*slot)->m_IsPaused = true;
         }
@@ -401,7 +399,7 @@ void ModelEmitter::resume() {
     for (s32 i = 0; i < static_cast<s32>(animSet->m_Anims.size()); i++) {
         auto* slot = &animSet->m_Anims[i];
         if (*slot != nullptr) {
-            // FAKE: empty memory clobber: main reloads the element after its null test (docs/FAKES.md)
+            // FAKE: empty memory clobber: main reloads the element after its null test
             FAKE_CLOBBER();
             (*slot)->m_IsPaused = false;
         }
@@ -685,7 +683,7 @@ inline nn::util::Vector3fType CalcParticleWorldPosition(nn::vfx::Emitter* vfxEmi
 
 // 0x710092e2c4
 // Makes a point light in the emitter's scene and adds it to the emitter's lights; ids count from 1.
-// FAKE: noinline (docs/FAKES.md): file-local single-caller helper that main keeps out of line.
+// FAKE: noinline: file-local single-caller helper that main keeps out of line.
 __attribute__((noinline)) EmitterLight CreatePointLight(Emitter* emitter) {
     EmitterLight light;
     light.m_PointLight = emitter->m_Scene->m_LightGroup != nullptr ? emitter->m_Scene->m_LightGroup->createPointLight() : gfx::PointLight();
@@ -695,7 +693,7 @@ __attribute__((noinline)) EmitterLight CreatePointLight(Emitter* emitter) {
 }
 
 // 0x710092e7b4
-// FAKE: noinline (docs/FAKES.md): file-local single-caller helper that main keeps out of line.
+// FAKE: noinline: file-local single-caller helper that main keeps out of line.
 __attribute__((noinline)) EmitterLight CreateSpotLight(Emitter* emitter) {
     EmitterLight light;
     light.m_SpotLight = emitter->m_Scene->m_LightGroup != nullptr ? emitter->m_Scene->m_LightGroup->createSpotLight() : gfx::SpotLight();
@@ -908,7 +906,7 @@ void OnEmitterPostCalcPointLight(nn::vfx::EmitterPostCalcArg& arg) {
         if (!light.m_PointLight.isValid()) {
             return;
         }
-        // FAKE (docs/FAKES.md): a self-copy of the handle, which main has here.
+        // FAKE: a self-copy of the handle, which main has here.
         light.m_PointLight = light.m_PointLight;
     }
     nn::util::Vector3fType position;
@@ -1369,8 +1367,7 @@ static s32 RandomFrame(s32 last) {
 // drives the model's animations.
 // HasAnim reads the resource file again for each animation and looks in five dictionaries
 // (scene included).
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) ModelEmitter::ModelEmitter(u32 category, gfx::SceneObj* scene, const char* name, fs::File* file,
                            const EffectData* data)
     : Emitter(category, scene, name, data), m_IsKilled(false) {
@@ -1401,6 +1398,7 @@ __attribute__((noinline)) ModelEmitter::ModelEmitter(u32 category, gfx::SceneObj
         gfx::ModelAnimSet* set = m_Model->m_AnimSet.get();
         if (!playedFirst) {
             // Empties every channel of the animation set before the first one is played.
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
             for (s32 channel = 0; channel < 16; channel++) {
                 if (set->m_Anims[channel] != nullptr) {

@@ -17,6 +17,7 @@
 #include "msg/message.h"
 #include "pouch/switch.h"
 #include "script/game.h"
+#include "script/tou_main.h"
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "ui/hud/selector.h"
@@ -24,39 +25,13 @@
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
-// The tournament's fighters and their lists (src/script/tou_main.cpp declares them; no header has
-// them yet).
-namespace tou_main {
-struct Fighter {
-    u16 won : 1;
-    u16 excluded : 1;
-    u16 inactive : 1;
-    u16 exhibition : 1;
-    u16 pad_4 : 12;
-    s32 id;
-    s16 score;
-    s16 pad_a;
-};
-struct Ranking {
-    s32 count;
-    Fighter* fighters;
-};
-extern __attribute__((visibility("hidden"))) Ranking g_Ranking;  // 0x710260a360
-u32 GetArenaPhase();
-s32 GetPlayerRank();
-s32 GetListFighterCount(bool exhibition);
-bool IsListFighterInactive(s32 index);
-const char* GetListFighterName(s32 index, bool exhibition);
-const char* GetListFighterSelectMsg(s32 index, bool exhibition);
-s32 GetListFighterNo(s32 index);
-}  // namespace tou_main
-
 namespace ui {
 namespace hud {
 
 namespace {
 
 // Stops the rank icon (channel 1) of `unit`.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) void StopRankIcon(Layer& unit) {
     if (!unit.m_Parts.empty()) {
         if (gfx::ModelAnim* anim = unit.m_Model->m_Obj->m_AnimSet->m_Anims[1].get()) {
@@ -66,6 +41,7 @@ inline __attribute__((always_inline)) void StopRankIcon(Layer& unit) {
 }
 
 // Puts the rank icon (channel 1) of `unit` on `frame`.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) void SetRankIconFrame(Layer& unit, f32 frame) {
     if (!unit.m_Parts.empty()) {
         if (gfx::ModelAnim* anim = unit.m_Model->m_Obj->m_AnimSet->m_Anims[1].get()) {
@@ -190,7 +166,7 @@ const char* RankingTypeAnim(s32 row) {
 namespace {
 
 // The keys of `mask` held in `pad`.
-// FAKE (docs/FAKES.md): main tests the masked keys with `and; cbz` and `and; cmp`, not `tst`.
+// FAKE: main tests the masked keys with `and; cbz` and `and; cmp`, not `tst`.
 inline u32 MaskPad(u32 pad, u32 mask) {
     u32 keys = pad & mask;
     FAKE_VALUE(keys);
@@ -198,6 +174,7 @@ inline u32 MaskPad(u32 pad, u32 mask) {
 }
 
 // Shows every part of `layer` (Layer::show inlined).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) void ShowLayer(Layer& layer) {
     for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
         part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
@@ -211,6 +188,7 @@ inline __attribute__((always_inline)) void ShowLayer(Layer& layer) {
 }
 
 // Hides every part of `layer` (Layer::refresh inlined).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) void HideLayer(Layer& layer) {
     for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
         part->m_Obj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
@@ -224,6 +202,7 @@ inline __attribute__((always_inline)) void HideLayer(Layer& layer) {
 }
 
 // The place of locator `part` of `layer`, zero when there is none (Layer::getLocatorPos inlined).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) const nn::util::Vector3f& LocatorPos(Layer& layer, const char* part) {
     gfx::lct::Locator* locator = layer.findLocator(part);
     if (locator == nullptr) {
@@ -341,6 +320,8 @@ void TouRanking::openList() {
     m_State = 2;
 }
 
+// Moves the cursor through the list and scrolls it along. A chooses a fighter of the exhibition list, B closes the
+// window.
 void TouRanking::selectRow() {
     s32 prev = m_Choice;
     u32 repeat = hid::g_Manager->m_PadRepeat;
@@ -423,6 +404,7 @@ void TouRanking::selectRow() {
     }
 }
 
+// Once the window has closed, opens the message that asks about the chosen fighter.
 void TouRanking::openQuestion() {
     // The window closed: the question about the chosen fighter.
     if (!IsWindowAnimEnd(m_Window)) {
@@ -438,7 +420,7 @@ void TouRanking::openQuestion() {
         msg::Manager* manager = msg::g_Manager;
         msg::Message* message = new msg::Message(manager, param);
         manager->m_Messages.push_back(*message);
-        // FAKE: the lookup of msg::Handle::link written out with the type first (docs/FAKES.md).
+        // FAKE: the lookup of msg::Handle::link written out with the type first.
         u32 type = util::HANDLE_TYPE_NONE;
         u32 index = util::HANDLE_INDEX_NONE;
         u64 serial = 0;
@@ -462,6 +444,7 @@ void TouRanking::openQuestion() {
     }
 }
 
+// Once the message has been read, opens the yes and no choice.
 void TouRanking::openAnswer() {
     msg::Message* message = (*m_Message).operator->();
     if (message->m_State != msg::Message::STATE_IDLE) {
@@ -496,6 +479,7 @@ void TouRanking::openAnswer() {
     s4->m_SkipOpenAnim = false;
 }
 
+// Once the player has answered, closes the question. Yes sets the chosen fighter as the window's result.
 void TouRanking::decideAnswer() {
     if (m_Selector->m_State != 4) {
         return;
@@ -515,6 +499,7 @@ void TouRanking::decideAnswer() {
     m_State = 8;
 }
 
+// Ends the window when a fighter was chosen, and opens the list again otherwise.
 void TouRanking::reopen() {
     if (m_Result >= 0) {
         m_Finished = true;
@@ -526,6 +511,7 @@ void TouRanking::reopen() {
     m_State = 2;
 }
 
+// Updates the cursor and the rows, and places the rows by how far the list has scrolled.
 void TouRanking::updateLayers() {
     m_Cursor.update();
     for (s32 i = 0; i < ROW_COUNT; i++) {

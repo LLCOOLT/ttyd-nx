@@ -1,4 +1,4 @@
-// The display of the special move whose layouts are AC_SpSkill7 (unit wld/btl/ui/ui_suki, 0x710082ea08).
+// The display of Showstopper (layouts AC_SpSkill7) (unit wld/btl/ui/ui_suki, 0x710082ea08).
 
 #include "wld/btl/ui/ui_suki.h"
 
@@ -14,6 +14,7 @@ namespace ui {
 
 UISuki::~UISuki() {}
 
+// Loads the two rows of buttons with their check marks.
 void UISuki::entry() {
     if (isEntried()) {
         return;
@@ -39,12 +40,14 @@ void UISuki::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 void UISuki::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
+// Readies the display once it is loaded.
 void UISuki::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -52,8 +55,10 @@ void UISuki::update() {
     }
 }
 
+// Does nothing: the game opens the display itself.
 void UISuki::show() {}
 
+// Hides the display.
 void UISuki::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();

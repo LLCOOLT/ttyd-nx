@@ -24,25 +24,25 @@ public:
     Handle() = default;
     Handle(const Handle& other) = default;
     // A handle to `object` (through its private msg::HandlePtr base; T makes Handle a friend).
-    // FAKE: the lookup runs in util::Handle<T>'s constructor (setLink, inlined at link time); see docs/FAKES.md.
+    // FAKE: the lookup runs in util::Handle<T>'s constructor (setLink, inlined at link time).
     explicit Handle(T* object) : util::Handle<T>(static_cast<msg::HandlePtr*>(object), typename util::Handle<T>::PtrTag()) {}
     // Names `object` in a handle already constructed (empty).
     // FAKE: the same lookup as Handle(T*), after the whole handle is built (setLink inlined at link
-    // time); see docs/FAKES.md.
+    // time).
     void link(T* object) { this->setLink(static_cast<msg::HandlePtr*>(object)); }
 
     // The script's MessageHandle::opAssign (0x7100610fcc, member-wise; defaulted in
     // src/script/msg.cpp, which instantiates it).
-    // FAKE: hidden visibility, so that the registration takes its address with adrp/add.
+    // Kept (possibly original): hidden visibility, so that the registration takes its address with adrp/add.
     __attribute__((visibility("hidden"))) Handle& operator=(const Handle& other);
 
     // The message, or null when it is gone.
     T* get() const { return static_cast<T*>(static_cast<msg::HandlePtr*>(util::HandleBase::get())); }
 
     // operator-> again, for script::WaitMessage's read of the choice (0x7100617f10).
-    // FAKE: the slot's object is read as a 64-bit word (docs/FAKES.md), so GVN does not carry the
-    // object from the earlier operator-> into the merge of WaitMessage's two end tests; main reads
-    // it again there from the slot, with the serial number and the handle's serial carried over.
+    // FAKE: the slot's object is read as a 64-bit word, so GVN does not carry the object from the
+    // earlier operator-> into the merge of WaitMessage's two end tests; main reads it again there
+    // from the slot, with the serial number and the handle's serial carried over.
     T* getSetWord() const {
         u32 index = this->m_Index;
         util::HandleSlot& slot = util::g_HandleSlots[this->m_Type][index];

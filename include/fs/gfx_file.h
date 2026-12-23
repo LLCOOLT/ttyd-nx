@@ -4,6 +4,7 @@
 // _setupTask has registered it with the graphics code on the main thread, and releasing it waits
 // until the GPU is done with the frame. Subclasses: fs::BntxFile, fs::ResFile, fs::LightResFile.
 
+#include <stddef.h>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -13,7 +14,7 @@
 #include "gfx/light_base.h"
 
 namespace gfx {
-class ResFileBindings;
+struct AnimTable;
 }  // namespace gfx
 
 namespace fs {
@@ -55,10 +56,12 @@ public:
 
     // A count at 0x8 and an array of blocks at 0x10, all freed with it.
     BlockTable* m_Blocks;  // 0x3d8
-    gfx::ResFileBindings* m_Bindings;  // 0x3e0
+    gfx::AnimTable* m_AnimTable;  // 0x3e0: the archive's animations by name
     // The ELF modules among the external files (fs::Elf, by name); a node's value is freed at 0x38.
     std::map<std::string, void*> m_EmbeddedFiles;  // 0x3e8
 };
+static_assert(offsetof(ResFile, m_Blocks) == 0x3d8, "ResFile layout");
+static_assert(offsetof(ResFile, m_EmbeddedFiles) == 0x3e8, "ResFile layout");
 
 // One slot per model of the archive, filled when the models are created (gfx::GobjFile's
 // constructor reads the archive from it).
@@ -67,6 +70,8 @@ struct ResFile::BlockTable {
     s32 m_Count;      // 0x08
     void** m_Blocks;  // 0x10
 };
+static_assert(sizeof(ResFile::BlockTable) == 0x18, "ResFile::BlockTable layout");
+static_assert(offsetof(ResFile::BlockTable, m_Blocks) == 0x10, "ResFile::BlockTable layout");
 
 // A light setting archive (.bfres of scene animations): the default lights, read from the
 // "LightParams" user data of its first scene animation's light animations, the scene animations
@@ -102,5 +107,10 @@ public:
     void* m_ExternalFile;  // 0x430
     void* m_ExternalData;  // 0x438
 };
+static_assert(sizeof(LightResFile) == 0x440, "LightResFile layout");
+static_assert(offsetof(LightResFile, m_Lights) == 0x3d8, "LightResFile layout");
+static_assert(offsetof(LightResFile, m_ExternalData) == 0x438, "LightResFile layout");
+static_assert(sizeof(LightResFile::Light) == 0x130, "LightResFile::Light layout");
+static_assert(offsetof(LightResFile::Light, m_Info) == 0x10, "LightResFile::Light layout");
 
 }  // namespace fs

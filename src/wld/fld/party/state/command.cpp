@@ -65,8 +65,8 @@ void Command::enter(Party* party) {
     player::Player* mario = player::g_Manager->find("mario");
     as::Context* hello = mario->m_PartyEvent.get();
     if (hello != nullptr && hello->m_State == as::Context::STATE_RUNNING) {
-        // FAKE: (docs/FAKES.md) stops EarlyCSE/GVN from hoisting &m_PartyEvent before the
-        // serial/state checks (keeps m_Serial loaded from x0 and &m_PartyEvent computed inside).
+        // FAKE: stops EarlyCSE/GVN from hoisting &m_PartyEvent before the serial/state checks
+        // (keeps m_Serial loaded from x0 and &m_PartyEvent computed inside).
         player::Player* m = mario;
         FAKE_VALUE(m);
         const as::ContextHandle& event = m->m_PartyEvent;
@@ -119,8 +119,8 @@ static inline eft::Effect* FindWindbreathEffect() {
     return nullptr;
 }
 
-// FAKE: (docs/FAKES.md) `party->m_Position` with its address computed from an integer, so that it is not merged
-// with the address of the position's loads (main computes `add x1, x20, #0x30` beside each setPos call).
+// FAKE: `party->m_Position` with its address computed from an integer, so that it is not merged with the
+// address of the position's loads (main computes `add x1, x20, #0x30` beside each setPos call).
 #define POSITION_BESIDE_CALL(party) \
     (*reinterpret_cast<const math::Vec3*>(reinterpret_cast<uintptr_t>(party) + offsetof(chr::Chr, m_Position)))
 

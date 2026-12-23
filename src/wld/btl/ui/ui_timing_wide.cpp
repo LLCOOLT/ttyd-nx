@@ -40,6 +40,7 @@ static inline s32 GetKeyCount(const ACWork* ac) {
 // 0x710081ec6c
 UITimingWide::~UITimingWide() {}
 
+// Loads a button for each target, the hammer fire and the stick.
 // 0x710081ecb4
 void UITimingWide::entry() {
     if (isEntried()) {
@@ -63,6 +64,7 @@ void UITimingWide::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 // 0x710081f268
 void UITimingWide::release() {
     if (isEntried()) {
@@ -70,6 +72,7 @@ void UITimingWide::release() {
     }
 }
 
+// Readies the display, and hides it once it has closed.
 // 0x710081f320
 void UITimingWide::update() {
     UIBase::update();
@@ -103,6 +106,7 @@ void UITimingWide::update() {
     }
 }
 
+// Draws the button over the target it is the turn of, or the stick to hold and let go.
 // 0x710081f45c
 void UITimingWide::draw() {
     if (m_State == TIMING_WIDE_STATE_SHOWN) {
@@ -178,9 +182,11 @@ void UITimingWide::draw() {
     UIBase::draw();
 }
 
+// Does nothing: start() opens the display.
 // 0x710081f9c4
 void UITimingWide::show() {}
 
+// Hides the display.
 // 0x710081f9c8
 void UITimingWide::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);

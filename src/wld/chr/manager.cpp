@@ -28,6 +28,7 @@
 namespace wld {
 namespace chr {
 
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) std::list<Chr*> Manager::getChrList() {
     std::list<Chr*> list;
     for (Chr& chr : m_ChrList) {

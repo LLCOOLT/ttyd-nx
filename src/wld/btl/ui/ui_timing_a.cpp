@@ -39,6 +39,7 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
 
 UITimingA::~UITimingA() {}
 
+// Loads the button.
 void UITimingA::entry() {
     if (isEntried()) {
         return;
@@ -56,6 +57,7 @@ void UITimingA::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 void UITimingA::release() {
     if (!isEntried()) {
         return;
@@ -66,6 +68,8 @@ void UITimingA::release() {
     m_Base = nullptr;
 }
 
+// Lights the button after a successful press (longer during the first lessons), and hides it when
+// the display closes.
 void UITimingA::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -97,6 +101,7 @@ void UITimingA::update() {
     }
 }
 
+// Draws the button over the target, down when it should be pressed.
 void UITimingA::draw() {
     if (m_State == UITIMINGA_STATE_SHOWN || m_State == UITIMINGA_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -139,8 +144,10 @@ void UITimingA::draw() {
     UIBase::draw();
 }
 
+// Does nothing: start() opens the display.
 void UITimingA::show() {}
 
+// Hides the display.
 void UITimingA::hide() {
     m_Base->hide();
     m_Button->hide();

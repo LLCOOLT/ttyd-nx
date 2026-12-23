@@ -17,8 +17,6 @@ void Check_HitObjAreaIn::onEntry(Obj* obj) {
     param->m_Inside = false;
 }
 
-#define FAKE_VALUE_FP_DEP(x, dep) asm("" : "+w"(x) : "w"(dep))
-
 template <bool DiffFirst>
 static inline bool IsInAreaLocal(const Check_HitObjAreaIn::Param* param, const math::Vec3& pos) {
     if (const AreaBox* box = param->m_Box; box != nullptr) {
@@ -46,6 +44,7 @@ static inline bool IsInAreaLocal(const Check_HitObjAreaIn::Param* param, const m
         math::Vec3 p = pos;
         if constexpr (DiffFirst) {
             f32 pz2 = p.get_z();
+            // FAKE: an empty asm hides `pz2` from the optimiser.
             FAKE_VALUE_FP(pz2);
             register f32 cz asm("s5") = sphere->m_Center.get_z();
             FAKE_VALUE_FP_DEP(cz, pz2);
@@ -56,6 +55,7 @@ static inline bool IsInAreaLocal(const Check_HitObjAreaIn::Param* param, const m
                     reinterpret_cast<uintptr_t>(sphere), "fake"));
             f32 cx = sphere->m_Center.get_x();
             f32 dx = cx - p.get_x();
+            // FAKE: an empty asm hides `dx` from the optimiser and reads `dz`, which fixes their order.
             FAKE_VALUE_FP_DEP(dx, dz);
             f32 cy = sphere2->m_Center.get_y();
             FAKE_VALUE_FP_DEP(cy, dx);
@@ -63,6 +63,7 @@ static inline bool IsInAreaLocal(const Check_HitObjAreaIn::Param* param, const m
             FAKE_VALUE_FP_DEP(dy, dx);
             asm("" : "+r"(sphere) : "w"(dx), "w"(dy));
             register f32 r asm("s6") = sphere->m_Radius;
+            // FAKE: an empty asm hides `r` from the optimiser and reads `dy`, which fixes their order.
             FAKE_VALUE_FP_DEP(r, dy);
             math::Vec3 d(dx, dy, dz);
             return d.LengthSquared() < r * r;
@@ -70,6 +71,7 @@ static inline bool IsInAreaLocal(const Check_HitObjAreaIn::Param* param, const m
             f32 dx = sphere->m_Center.get_x() - p.get_x();
             f32 cy = sphere->m_Center.get_y();
             register f32 pz asm("s1") = p.get_z();
+            // FAKE: an empty asm hides `pz` from the optimiser.
             FAKE_VALUE_FP(pz);
             f32 py = p.get_y();
             f32 cz = sphere->m_Center.get_z();
@@ -78,6 +80,7 @@ static inline bool IsInAreaLocal(const Check_HitObjAreaIn::Param* param, const m
             f32 dy = cy - py;
             FAKE_VALUE_FP_DEP(dy, r);
             f32 cz2 = cz;
+            // FAKE: an empty asm hides `cz2` from the optimiser and reads `dy`, which fixes their order.
             FAKE_VALUE_FP_DEP(cz2, dy);
             f32 dz = cz2 - pz;
             math::Vec3 d(dx, dy, dz);

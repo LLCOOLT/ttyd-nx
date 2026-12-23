@@ -263,7 +263,7 @@ ScreenSpaceObj::InitArg MakeStencilInitArg(s32 mode, bool test, u8 ref, u8 readM
 }
 
 // The element manager's depth-stencil setup while the layer masks are drawn: each element writes its layer.
-const auto LayerStencilSetup = [](s32 pass, nn::gfx::DepthStencilState& state, const element::Element* e,
+const auto LayerStencilSetup = [](SubRenderPass pass, nn::gfx::DepthStencilState& state, const element::Element* e,
                                   const element::Element* previous, bool first) {
     s32 layer = FindStencilLayer(e);
     state.ToData()->nvnStencilBackRef = layer;
@@ -367,15 +367,15 @@ EventFilter::EventFilter(Manager& manager)
         m_Sampler.Initialize(&g_Manager->m_Device, info);
         m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
     }
-    // FAKE: __builtin_annotation(m_DarkFrames) (docs/FAKES.md): keeps &m_DarkFrames[0]
-    // materialized before the special dark frame's stores so the loop's base and constant are set
-    // up before the flag store as in main (as in EventFilter::reset()).
+    // FAKE: __builtin_annotation(m_DarkFrames): keeps &m_DarkFrames[0] materialized before the
+    // special dark frame's stores so the loop's base and constant are set up before the flag store
+    // as in main (as in EventFilter::reset()).
     DarkFrame* dark = reinterpret_cast<DarkFrame*>(
         __builtin_annotation(reinterpret_cast<uintptr_t>(m_DarkFrames), "fake"));
     m_SpecialDarkColor = {nn::util::neon::VectorZero()};
     m_SpecialDarkAlpha = 1.0f;
     m_UsesSpecialDarkFrame = false;
-    // FAKE: unroll_count(4) (docs/FAKES.md): main's loop is unrolled by 4 from the first frame's
+    // Kept (possibly original): unroll_count(4): main's loop is unrolled by 4 from the first frame's
     // address; the default unroll forms the addresses from the last one.
 #pragma clang loop unroll_count(4)
     for (s32 i = 0; i < DARK_FRAME_MAX; i++) {
@@ -467,8 +467,8 @@ void EventFilter::_writeStencilOnLayerMask(CommandBuffer& buffer, s32 layer) {
 }
 
 // nn::util's MatrixStore (the transpose) for the inverse view of calc.
-// FAKE: the last row before the middle one, and FAKE_BARRIER after the first row and at the end
-// (docs/FAKES.md): two more scheduling nodes give main's order of the two inverses and of these stores.
+// FAKE: the last row before the middle one, and FAKE_BARRIER after the first row and at the end: two more scheduling
+// nodes give main's order of the two inverses and of these stores.
 static inline void StoreInverseView(nn::util::FloatColumnMajor4x3* out,
                                     const nn::util::MatrixRowMajor4x3fType& source) {
     float32x4x2_t xz = vzipq_f32(source._m.val[0], source._m.val[2]);
@@ -476,6 +476,7 @@ static inline void StoreInverseView(nn::util::FloatColumnMajor4x3* out,
     float32x4x2_t col01 = vzipq_f32(xz.val[0], yw.val[0]);
     float32x4x2_t col23 = vzipq_f32(xz.val[1], yw.val[1]);
     vst1q_f32(out->m[0], col01.val[0]);
+    // FAKE: an empty asm, so that the code before and after it is not merged or moved.
     FAKE_BARRIER();
     vst1q_f32(out->m[2], col23.val[0]);
     vst1q_f32(out->m[1], col01.val[1]);

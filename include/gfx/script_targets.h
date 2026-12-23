@@ -92,15 +92,15 @@ public:
         m_DrawStage = 0;
         m_LayerCount = 1;
         m_UsesSpecialDarkFrame = false;
-        // FAKE: __builtin_annotation(m_DarkFrames) (docs/FAKES.md): keeps &m_DarkFrames[0]
-        // materialized before m_SpecialDarkColor so GreedyRA assigns m_EventFilter and
-        // ConstantZero to main's registers and PostGenericScheduler keeps add before str.
+        // FAKE: __builtin_annotation(m_DarkFrames): keeps &m_DarkFrames[0] materialized before
+        // m_SpecialDarkColor so GreedyRA assigns m_EventFilter and ConstantZero to main's registers
+        // and PostGenericScheduler keeps add before str.
         DarkFrame* dark = reinterpret_cast<DarkFrame*>(
             __builtin_annotation(reinterpret_cast<uintptr_t>(m_DarkFrames), "fake"));
         m_SpecialDarkColor = nn::util::Vector3f::ConstantZero;
         m_SpecialDarkAlpha = 1.0f;
         m_DarkFrameCount = -1;
-        // FAKE: unroll_count(4) (docs/FAKES.md): main's loop is unrolled by 4 from the first frame's
+        // Kept (possibly original): unroll_count(4): main's loop is unrolled by 4 from the first frame's
         // address; the default unroll forms the addresses from the last one.
 #pragma clang loop unroll_count(4)
         for (s32 i = 0; i < DARK_FRAME_MAX; i++) {
@@ -165,6 +165,16 @@ public:
     nn::gfx::DescriptorSlot m_SamplerSlot;   // 0x1d38
     s32 m_LayerCount;                             // 0x1d40
 };
+static_assert(sizeof(EventFilter) == 0x1d50, "EventFilter layout");
+static_assert(offsetof(EventFilter, m_Scene) == 0x618, "EventFilter layout");
+static_assert(offsetof(EventFilter, m_LayerAlphas) == 0x7a8, "EventFilter layout");
+static_assert(offsetof(EventFilter, m_AlphaBlend) == 0xb60, "EventFilter layout");
+static_assert(offsetof(EventFilter, m_MaskMode) == 0x1c10, "EventFilter layout");
+static_assert(offsetof(EventFilter, m_LayerCount) == 0x1d40, "EventFilter layout");
+static_assert(sizeof(EventFilter::DarkFrame) == 0x10, "EventFilter::DarkFrame layout");
+static_assert(offsetof(EventFilter::DarkFrame, m_Radius) == 0xc, "EventFilter::DarkFrame layout");
+static_assert(sizeof(EventFilter::Layer) == 0x30, "EventFilter::Layer layout");
+static_assert(offsetof(EventFilter::Layer, m_FillTypeChanged) == 0x2c, "EventFilter::Layer layout");
 
 // The stencil shadows of the map (the world's graphics object keeps one).
 class StencilShadowObj : public ScreenSpaceObj {
@@ -269,6 +279,9 @@ public:
     f32 m_HeightAlphaEnd;     // 0xda8
     f32 m_HeightAlphaBase;    // 0xdac
 };
+static_assert(sizeof(ShapedFog) == 0xdb0, "ShapedFog layout");
+static_assert(offsetof(ShapedFog, m_Mode) == 0xc80, "ShapedFog layout");
+static_assert(offsetof(ShapedFog, m_HeightAlphaBase) == 0xdac, "ShapedFog layout");
 
 // "CaptureImage": copies the scene into an image that a model's material can show.
 class CaptureImage : public ScreenSpaceObj, private UtilMixin {
@@ -367,6 +380,14 @@ public:
     bool m_WritesStencilMask;   // 0xa28
     bool m_UsesViewport;        // 0xa29
 };
+static_assert(sizeof(CaptureImage) == 0xa30, "CaptureImage layout");
+static_assert(offsetof(CaptureImage, m_Scene) == 0x630, "CaptureImage layout");
+static_assert(offsetof(CaptureImage, m_CopyShaders) == 0x710, "CaptureImage layout");
+static_assert(offsetof(CaptureImage, m_CopyType) == 0x860, "CaptureImage layout");
+static_assert(offsetof(CaptureImage, m_IsCleared) == 0x8a0, "CaptureImage layout");
+static_assert(offsetof(CaptureImage, m_UsesViewport) == 0xa29, "CaptureImage layout");
+static_assert(sizeof(CaptureImage::StackTexture) == 0x10, "CaptureImage::StackTexture layout");
+static_assert(offsetof(CaptureImage::StackTexture, m_Slot) == 0x8, "CaptureImage::StackTexture layout");
 
 // "CaptureImageUI": the capture of the 2D layer (src/gfx/capture_image_ui.cpp).
 class CaptureImageUI : public ScreenSpaceObj, private UtilMixin {
@@ -389,6 +410,9 @@ public:
     bool m_IsCaptureRequested;  // 0x640: draw captures once and clears it
     bool m_IsCaptureKept;       // 0x641: draw captures while it is set; nothing seen sets it
 };
+static_assert(sizeof(CaptureImageUI) == 0x650, "CaptureImageUI layout");
+static_assert(offsetof(CaptureImageUI, m_Scene) == 0x630, "CaptureImageUI layout");
+static_assert(offsetof(CaptureImageUI, m_IsCaptureKept) == 0x641, "CaptureImageUI layout");
 
 // "OverWriteColor": paints the scene over with a colour that blends in along a direction.
 class OverWriteColor : public ScreenSpaceObj, private UtilMixin {
@@ -458,6 +482,16 @@ public:
     nn::gfx::DepthStencilState m_DepthEqual;    // 0x844: depth equal, no writes
     util::Sampler m_LinearSampler;              // 0x860
 };
+static_assert(sizeof(OverWriteColor) == 0x8e0, "OverWriteColor layout");
+static_assert(offsetof(OverWriteColor, m_Scene) == 0x630, "OverWriteColor layout");
+static_assert(offsetof(OverWriteColor, m_EnablesBlendEX) == 0x780, "OverWriteColor layout");
+static_assert(offsetof(OverWriteColor, m_LinearSampler) == 0x860, "OverWriteColor layout");
+static_assert(sizeof(OverWriteColor::Params) == 0x40, "OverWriteColor::Params layout");
+static_assert(offsetof(OverWriteColor::Params, m_BlendPower) == 0x1c, "OverWriteColor::Params layout");
+static_assert(offsetof(OverWriteColor::Params, m_FillMode) == 0x34, "OverWriteColor::Params layout");
+static_assert(sizeof(OverWriteColor::Settings) == 0x50, "OverWriteColor::Settings layout");
+static_assert(offsetof(OverWriteColor::Settings, m_WaveFrequency) == 0x20, "OverWriteColor::Settings layout");
+static_assert(offsetof(OverWriteColor::Settings, m_EnablesAxisZBlend) == 0x44, "OverWriteColor::Settings layout");
 
 // "EventFeedbackBlurFilter": the blur the envBlur natives switch on for a time.
 class EventFeedbackBlurFilter : public ScreenSpaceObj {
@@ -495,6 +529,11 @@ public:
     bool m_IsCaptured = false; // 0x765
     bool m_IsStarting = false; // 0x766
 };
+static_assert(sizeof(EventFeedbackBlurFilter) == 0x770, "EventFeedbackBlurFilter layout");
+static_assert(offsetof(EventFeedbackBlurFilter, m_Scene) == 0x618, "EventFeedbackBlurFilter layout");
+static_assert(offsetof(EventFeedbackBlurFilter, m_Msec) == 0x758, "EventFeedbackBlurFilter layout");
+static_assert(offsetof(EventFeedbackBlurFilter, m_IsStarting) == 0x766, "EventFeedbackBlurFilter layout");
+static_assert(sizeof(EventFeedbackBlurFilter::Params) == 0x4, "EventFeedbackBlurFilter::Params layout");
 
 // "DarknessFilter" (darkness with a lit circle around a point) is in gfx/darkness_filter.h.
 
@@ -577,6 +616,12 @@ public:
     f32 m_SavedThresholdBegin;                        // 0x9a8
     f32 m_SavedThresholdEnd;                          // 0x9ac
 };
+static_assert(sizeof(Silhouette) == 0x9b0, "Silhouette layout");
+static_assert(offsetof(Silhouette, m_Scene) == 0x618, "Silhouette layout");
+static_assert(offsetof(Silhouette, m_Alpha) == 0x708, "Silhouette layout");
+static_assert(offsetof(Silhouette, m_FillBlendTargetMemory) == 0x768, "Silhouette layout");
+static_assert(offsetof(Silhouette, m_GetScreenPos) == 0x8e0, "Silhouette layout");
+static_assert(offsetof(Silhouette, m_SavedThresholdEnd) == 0x9ac, "Silhouette layout");
 
 // "FXAA": the anti-aliasing pass, which also applies the sepia filter.
 class Fxaa : public ScreenSpaceObj {
@@ -605,6 +650,9 @@ public:
     nn::util::Vector3fType m_SepiaColor = {{1.3f, 1.0f, 0.65f, 0.0f}};  // 0x770
     f32 m_SepiaAlpha = 0.0f;  // 0x780
 };
+static_assert(sizeof(Fxaa) == 0x790, "Fxaa layout");
+static_assert(offsetof(Fxaa, m_Shaders) == 0x618, "Fxaa layout");
+static_assert(offsetof(Fxaa, m_SepiaAlpha) == 0x780, "Fxaa layout");
 }  // namespace filters
 
 // "fldForwardDefault": the field's forward-rendered scene.
@@ -624,5 +672,8 @@ public:
     bool m_PicksLateElements = false;   // 0x6e7
     nn::gfx::DepthStencilState m_DepthStencil;  // 0x6e8
 };
+static_assert(sizeof(SceneObjForwardDefault) == 0x710, "SceneObjForwardDefault layout");
+static_assert(offsetof(SceneObjForwardDefault, m_DrawsScene) == 0x6e5, "SceneObjForwardDefault layout");
+static_assert(offsetof(SceneObjForwardDefault, m_DepthStencil) == 0x6e8, "SceneObjForwardDefault layout");
 
 }  // namespace gfx

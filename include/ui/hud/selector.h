@@ -165,6 +165,8 @@ static_assert(offsetof(Selector, m_AnswerWait) == 0x730, "Selector layout");
 static_assert(offsetof(Selector, m_RowCount) == 0x720, "Selector layout");
 static_assert(offsetof(Selector, m_Window) == 0xa50, "Selector layout");
 static_assert(offsetof(Selector::Cell, m_Index) == 0x68, "Selector::Cell layout");
+static_assert(sizeof(Selector::Row) == 0x10c, "Selector::Row layout");
+static_assert(offsetof(Selector::Row, m_Monte) == 0x108, "Selector::Row layout");
 
 // Closes the open message windows showing message `msg` (0x710097a7f0; GameCube
 // msgWindow_ForceClose), and whether none shows it any more (0x710097aae0).

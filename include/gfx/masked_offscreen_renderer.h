@@ -39,5 +39,8 @@ public:
     nn::gfx::DepthStencilState m_StencilTest;   // 0x5e4: draws where the stencil bit matches
     nn::gfx::DepthStencilState m_StencilClear;  // 0x600: clears the stencil bit
 };
+static_assert(sizeof(MaskedOffscreenRenderer) == 0x620, "MaskedOffscreenRenderer layout");
+static_assert(offsetof(MaskedOffscreenRenderer, m_Scene) == 0x5b0, "MaskedOffscreenRenderer layout");
+static_assert(offsetof(MaskedOffscreenRenderer, m_StencilClear) == 0x600, "MaskedOffscreenRenderer layout");
 
 }  // namespace gfx

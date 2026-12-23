@@ -93,6 +93,7 @@ void PartySelect::open() {
     mario->m_StopWait->requestStop(mario, "Menu", as::ContextHandle(), true, true, 0x400, true, true, true, true);
 }
 
+// Whether the partner has joined Mario and is not away at the moment.
 static bool InParty(const pouch::PouchParty& member) { return member.joined && !member.away; }
 
 // 0x71009b0320

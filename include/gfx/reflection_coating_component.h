@@ -39,5 +39,11 @@ public:
     std::vector<Coating> m_Coatings;        // 0x10
     util::Sampler m_Sampler;                // 0x28: trilinear
 };
+static_assert(sizeof(ReflectionCoatingComponent) == 0xa8, "ReflectionCoatingComponent layout");
+static_assert(offsetof(ReflectionCoatingComponent, m_Model) == 0x8, "ReflectionCoatingComponent layout");
+static_assert(offsetof(ReflectionCoatingComponent, m_Sampler) == 0x28, "ReflectionCoatingComponent layout");
+static_assert(sizeof(ReflectionCoatingComponent::Coating) == 0x10, "ReflectionCoatingComponent::Coating layout");
+static_assert(offsetof(ReflectionCoatingComponent::Coating, m_TextureSlot) == 0x8,
+              "ReflectionCoatingComponent::Coating layout");
 
 }  // namespace gfx

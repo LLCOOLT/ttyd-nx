@@ -28,5 +28,5 @@ public:
 }  // namespace mobj
 }  // namespace wld
 
-// FAKE: see wld::chr::StaticChrType.
+// Kept (possibly original): the node is instantiated in one file only (see wld::chr::StaticChrType).
 extern template const wld::chr::ChrType* wld::chr::StaticChrType<wld::mobj::MobjBase, wld::chr::Chr>();

@@ -4,6 +4,8 @@
 // the draw view before the models while the renderer asks for it ("distributeEffectFixPreModel")
 // or an event does, and back afterwards. Member names are invented (NAME_PROVENANCE.md).
 
+#include <stddef.h>
+
 #include "gfx/render_obj.h"
 
 namespace gfx {
@@ -40,5 +42,8 @@ public:
     bool m_IsDistributing;       // 0x5aa: cleared by calc
     bool m_ForcesPreModel;       // 0x5ab
 };
+static_assert(sizeof(EffectDistributor) == 0x5b0, "EffectDistributor layout");
+static_assert(offsetof(EffectDistributor, m_DistributeRequested) == 0x5a8, "EffectDistributor layout");
+static_assert(offsetof(EffectDistributor, m_ForcesPreModel) == 0x5ab, "EffectDistributor layout");
 
 }  // namespace gfx

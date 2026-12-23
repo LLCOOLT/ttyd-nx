@@ -23,8 +23,8 @@ public:
                 bool clears)
             : m_BlendMode(mode), m_Stencil{test, ref, readMask, writeMask, function, clears} {}
         // Stencil settings over an argument cleared as a whole (blend mode 0, no stencil clear).
-        // FAKE: invented constructor (docs/FAKES.md): main clears the 16 bytes in place and then
-        // stores these five fields (gfx::post::Dof).
+        // FAKE: invented constructor: main clears the 16 bytes in place and then stores these five
+        // fields (gfx::post::Dof).
         InitArg(bool test, u8 ref, u8 readMask, u8 writeMask, nn::gfx::ComparisonFunction function) {
             std::memset(this, 0, sizeof(*this));
             m_Stencil.m_StencilTest = test;
@@ -36,12 +36,12 @@ public:
 
         s32 m_BlendMode;                                  // 0x00: see util::InitializeBlendState
         struct StencilArg {
-            bool m_StencilTest = false;                                              // 0x04
-            u8 m_StencilRef = 0;                                                     // 0x05
-            u8 m_StencilReadMask = 0xff;                                             // 0x06
-            u8 m_StencilWriteMask = 0xff;                                            // 0x07
-            nn::gfx::ComparisonFunction m_StencilFunction = nn::gfx::ComparisonFunction_Equal;  // 0x08
-            bool m_ClearsStencil = false;  // 0x0c: zero the stencil where the depth test passes
+            bool m_StencilTest = false;                                              // 0x00
+            u8 m_StencilRef = 0;                                                     // 0x01
+            u8 m_StencilReadMask = 0xff;                                             // 0x02
+            u8 m_StencilWriteMask = 0xff;                                            // 0x03
+            nn::gfx::ComparisonFunction m_StencilFunction = nn::gfx::ComparisonFunction_Equal;  // 0x04
+            bool m_ClearsStencil = false;  // 0x08: zero the stencil where the depth test passes
         } m_Stencil;  // 0x04
     };
 
@@ -60,5 +60,13 @@ public:
     s32 m_Width = 0;                            // 0x60c
     s32 m_Height = 0;                           // 0x610
 };
+static_assert(sizeof(ScreenSpaceObj) == 0x620, "ScreenSpaceObj layout");
+static_assert(offsetof(ScreenSpaceObj, m_Blend) == 0x598, "ScreenSpaceObj layout");
+static_assert(offsetof(ScreenSpaceObj, m_Height) == 0x610, "ScreenSpaceObj layout");
+static_assert(sizeof(ScreenSpaceObj::InitArg) == 0x10, "ScreenSpaceObj::InitArg layout");
+static_assert(offsetof(ScreenSpaceObj::InitArg, m_Stencil) == 0x4, "ScreenSpaceObj::InitArg layout");
+static_assert(sizeof(ScreenSpaceObj::InitArg::StencilArg) == 0xc, "ScreenSpaceObj::InitArg::StencilArg layout");
+static_assert(offsetof(ScreenSpaceObj::InitArg::StencilArg, m_ClearsStencil) == 0x8,
+              "ScreenSpaceObj::InitArg::StencilArg layout");
 
 }  // namespace gfx

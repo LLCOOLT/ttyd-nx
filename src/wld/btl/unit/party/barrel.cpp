@@ -96,6 +96,7 @@ s32 ShotMove(bool isFirstCall, u32 id, s32 angle, s32 power, f32* x, f32* y, f32
     return 1;
 }
 
+// FAKE: `used`, so that the optimiser keeps it as it is.
 __attribute__((used)) const char* partyBarrel_weapons[] = {
     "PARTY_WEAPON_PBM_NORMAL",
     "PARTY_WEAPON_PBM_LV1",
@@ -106,6 +107,7 @@ __attribute__((used)) const char* partyBarrel_weapons[] = {
 // Adds the partner's weapons for its rank to the command menu's list from entry `*num` on,
 // counting them in `*num`.
 // 0x7100abb4c0
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) void partyBarrelMakeWeaponTable(CommandWork* work, s32* num) {
     MakePartyWeaponTable(work, num, partyBarrel_weapons);
 }

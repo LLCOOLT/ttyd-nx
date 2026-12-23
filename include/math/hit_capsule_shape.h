@@ -56,5 +56,6 @@ private:
     Vec3 m_AnsVec;       // 0x60
     f32 m_AnsLen;        // 0x70
 };
+static_assert(sizeof(HitCapsuleShape) == 0x80, "HitCapsuleShape layout");
 
 }  // namespace math

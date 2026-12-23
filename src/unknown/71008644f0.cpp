@@ -243,7 +243,7 @@ static bool OnTrapFloor(const math::Vec3& pos) {
 void puniModeBubbleDrift(Puni* puni) {
     switch (puni->m_SubMode) {
     case 0:
-        // FAKE: weak branch weight (docs/FAKES.md): main falls into the trap-floor body.
+        // FAKE: weak branch weight: main falls into the trap-floor body.
         if (g_PuniFallCheckA && __builtin_expect_with_probability(OnTrapFloor(puni->m_Pos), 1, 0.6)) {
             puni->m_Pos = g_PuniSystem->m_HamariPos;
             f32 dx = BubbleRandom() * 0.1f;

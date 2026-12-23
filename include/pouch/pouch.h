@@ -278,8 +278,8 @@ struct PouchStatus {
     s8 majinaiLeft;  // "majinai_turn_count"
     u8 majinaiUsed;  // "majinai_effect_type"
     char yoshiName[YOSHI_NAME_LENGTH];
-    // FAKE (docs/FAKES.md): fills the tail, which main never reuses for `party`; without it the base
-    // gets an IR type of its own and the copy loops of C_Load::setupSlot count in another order.
+    // FAKE: fills the tail, which main never reuses for `party`; without it the base gets an IR
+    // type of its own and the copy loops of C_Load::setupSlot count in another order.
     s32 : 32;
 };
 
@@ -342,6 +342,8 @@ struct EncountEntry {
     s32 attackMode;
     s32 flag;  // 0x28
 };
+static_assert(sizeof(EncountEntry) == 0x30, "EncountEntry layout");
+static_assert(offsetof(EncountEntry, flag) == 0x28, "EncountEntry layout");
 
 struct EncountFlags {
     bool battleFlag;
@@ -438,7 +440,8 @@ struct PouchData : PouchEventName, PouchStatus {
     };
 
     PouchData();  // 0x71002a6fa8
-    // FAKE: hidden, so gsw_event.cpp's static initializer registers it with adrp/add as main does (kept whole by an extern line in data/lto_symbols.txt).
+    // Kept (possibly original): hidden, so gsw_event.cpp's static initializer registers it with adrp/add as main does
+    // (kept whole by an extern line in data/lto_symbols.txt).
     __attribute__((visibility("hidden"))) ~PouchData();  // 0x71002a6a04
     PouchData& operator=(const PouchData& other);  // 0x71002a847c
 

@@ -46,8 +46,8 @@ static inline math::Vec3 GetInstancePosition(gfx::models::BatchObj* batch, s32 i
 }
 
 // Clears an entry's crush state: m_Crushed, the padding after it and m_Time.
-// FAKE: one 8-byte clear in place of `m_Crushed = false; m_Time = 0.0f;`. Main stores the three
-// as one zero doubleword (`stp xzr, name` into the vector's new element), which needs the padding
+// FAKE: one 8-byte clear in place of `m_Crushed = false; m_Time = 0.0f;`. Main stores the three as
+// one zero doubleword (`stp xzr, name` into the vector's new element), which needs the padding
 // bytes written too; two field stores leave them out.
 static inline void ClearCrushState(Gobj::Entry& entry) {
     memset(&entry.m_Crushed, 0, 8);
@@ -127,6 +127,7 @@ void Gobj::Update() {
         }
         // Grown back.
         entry->m_Crushed = false;
+        // FAKE: branch weight: it decides the order of the blocks.
         if (__builtin_expect_with_probability(IsFieldQuiet(), 1, 0.45)) {
             math::Vec3 pos = (*it)->m_Position;
             if ((*it)->m_Kind == KIND_GRASS) {
@@ -254,7 +255,7 @@ void Gobj::Crush(gfx::GobjManager::ModelEntry* model, s32 instance) {
     do {
         Entry& entry = *reinterpret_cast<Entry*>(reinterpret_cast<u8*>(first) + offset);
         offset += sizeof(Entry);
-        // FAKE: FAKE_VALUE (docs/FAKES.md): keep main's byte-offset IV (add x21, begin, off) instead of LSR's pointer IV.
+        // FAKE: FAKE_VALUE: keep main's byte-offset IV (add x21, begin, off) instead of LSR's pointer IV.
         FAKE_VALUE(offset);
         if (DistanceXZ(pos, entry.m_Position) < entry.m_Radius && entry.m_Model == model) {
             if (entry.m_Kind == KIND_GRASS) {

@@ -1,7 +1,7 @@
 // Quat::FromYawPitchRoll, in a unit of its own built without debug information (configure.py
 // NO_DEBUG_INFO): its form was matched before every unit got -g, and src/math/quat.cpp needs -g for
 // Slerp (the A57 FP pass, L253).
-// FAKE (docs/FAKES.md): the split itself; main has it in the quaternion unit.
+// FAKE: the split itself; main has it in the quaternion unit.
 
 #include "math/quat.h"
 
@@ -10,8 +10,8 @@
 namespace math {
 
 // 0x71002861b4
-// FAKE: (docs/FAKES.md) nn::util::SinCosEst with the cosine's first step loading its second
-// coefficient before the product (main's order here; the SDK inline gives the product first).
+// FAKE: nn::util::SinCosEst with the cosine's first step loading its second coefficient before the
+// product (main's order here; the SDK inline gives the product first).
 static inline void SinCosEstQuat(f32* outSin, f32* outCos, f32 radian) {
     f32 sign;
     f32 x = nn::util::detail::ReduceRadian(&sign, radian);

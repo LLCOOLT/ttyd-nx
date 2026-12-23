@@ -79,6 +79,7 @@ Fxaa::~Fxaa() {
     m_Uniform.finalize();
 }
 
+// Smooths the edges of the finished scene frame. A second shader is used while the sepia effect is on.
 // 0x7100255c70
 void Fxaa::draw(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);

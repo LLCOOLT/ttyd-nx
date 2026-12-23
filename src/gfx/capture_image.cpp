@@ -394,8 +394,8 @@ void CaptureImage::draw(CommandBuffer& buffer) {
     SetViewport(m_Manager, buffer, vgetq_lane_f32(vp, 0) * scaleX, vgetq_lane_f32(vp, 1) * scaleY,
                 vgetq_lane_f32(vp, 2) * scaleX, vgetq_lane_f32(vp, 3) * scaleY);
     {
-        const f32 zero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-        nvnCommandBufferClearColor(buffer.currentNvn(), 0, zero, 8);
+        const s32 zero[4] = {0, 0, 0, 0};
+        nvnCommandBufferClearColori(buffer.currentNvn(), 0, zero, 8);
     }
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source, m_Sampler.m_Slot);
     program = m_CopyShaders[m_FlipType]->m_Program;
@@ -437,9 +437,8 @@ void CaptureImage::setToModel(const char* model, const char* scene, const char* 
             for (s32 sampler = 0; sampler < count; sampler++) {
                 if (suffix == nullptr ||
                     std::strcmp(materialObj->GetResource()->GetSamplerName(sampler), suffix) == 0) {
-                    // FAKE: the capture's view and slot are handed over in place as a TextureRef
-                    // (docs/FAKES.md): main reads the new slot only after storing the new view, and
-                    // reads the view again for the change test.
+                    // FAKE: the capture's view and slot are handed over in place as a TextureRef: main reads the new
+                    // slot only after storing the new view, and reads the view again for the change test.
                     materialObj->SetTexture(sampler,
                                             reinterpret_cast<const nn::g3d::TextureRef&>(m_StackTextures[index]));
                 }

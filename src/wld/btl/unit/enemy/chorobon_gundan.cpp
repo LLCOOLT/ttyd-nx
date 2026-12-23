@@ -60,7 +60,7 @@ static inline f32 RandF(f32 range) {
 // The Fuzzy Horde's unit (the GameCube release's chorogun_get_ptr), or null.
 static inline BTLUNIT* GetChorogunUnit(bool clobber = false) {
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        // FAKE: FAKE_CLOBBER (docs/FAKES.md): block GVN load PRE of g_BattleWork in ChorogunEscape.
+        // FAKE: FAKE_CLOBBER: block GVN load PRE of g_BattleWork in ChorogunEscape.
         if (clobber) {
             FAKE_CLOBBER();
         }
@@ -147,8 +147,8 @@ void ChorogunExtMain() {
             }
             f32 vx = ox + c.m_Vel.get_x();
             f32 px = pose->pos.get_x();
-            // FAKE: twenty unused copies of `px` (docs/FAKES.md): no code, but their debug records put more
-            // than 30 instructions between the pose's load and its store, so the store stays a whole vector.
+            // FAKE: twenty unused copies of `px`: no code, but their debug records put more than 30
+            // instructions between the pose's load and its store, so the store stays a whole vector.
             [[maybe_unused]] f32 k0 = px, k1 = px, k2 = px, k3 = px, k4 = px, k5 = px, k6 = px, k7 = px,
                                  k8 = px, k9 = px, k10 = px, k11 = px, k12 = px, k13 = px, k14 = px,
                                  k15 = px, k16 = px, k17 = px, k18 = px, k19 = px;
@@ -352,6 +352,7 @@ void ChorogunExtMain() {
     }
 }
 
+// The Fuzzy horde's unit, or null if it is not in the battle.
 static inline BTLUNIT* GetChorogunUnitDive() {
     u32 i = 0;
     for (;;) {
@@ -359,6 +360,7 @@ static inline BTLUNIT* GetChorogunUnitDive() {
             i++;
             continue;
         }
+        // FAKE: an empty asm that counts as a write to memory, so that values are read again after it.
         FAKE_CLOBBER();
         u32 idx = __builtin_annotation(i, "fake");
         BTLUNIT* unit = g_BattleWork->m_Units[idx];
@@ -368,6 +370,7 @@ static inline BTLUNIT* GetChorogunUnitDive() {
             }
         }
         i++;
+        // FAKE: the annotation hides `i` from the optimiser.
         u32 next = __builtin_annotation(i, "fake");
         if (next != UNIT_MAX) {
             continue;

@@ -47,6 +47,10 @@ struct BattleGroupData {
     const char* bgm;        // 0x60
     u8 pad_68[0x80 - 0x68];
 };
+static_assert(sizeof(BattleGroupData) == 0x80, "BattleGroupData layout");
+static_assert(offsetof(BattleGroupData, bgm) == 0x60, "BattleGroupData layout");
+static_assert(sizeof(BattleGroupData::Unit) == 0x40, "BattleGroupData::Unit layout");
+static_assert(offsetof(BattleGroupData::Unit, itemTable) == 0x38, "BattleGroupData::Unit layout");
 }  // namespace data
 }  // namespace btl
 }  // namespace wld
@@ -164,6 +168,8 @@ public:
 
     Npc* m_Npc;  // 0x40
 };
+static_assert(sizeof(NpcStateManager) == 0x48, "NpcStateManager layout");
+static_assert(offsetof(NpcStateManager, m_Npc) == 0x40, "NpcStateManager layout");
 
 // Npc::m_ExitReason values that pick a state of their own (changeStateExit).
 const s32 EXIT_REASON_FIRST_ATTACK = 3;
@@ -226,6 +232,11 @@ struct NpcData {
     const char* loopEffectLabel;     // 0xf8
     const char* loopStopEffectLabel; // 0x100
 };
+static_assert(sizeof(NpcData) == 0x108, "NpcData layout");
+static_assert(offsetof(NpcData, viewTop) == 0x44, "NpcData layout");
+static_assert(offsetof(NpcData, stampSE) == 0x78, "NpcData layout");
+static_assert(offsetof(NpcData, loopSELabel) == 0xb8, "NpcData layout");
+static_assert(offsetof(NpcData, loopStopEffectLabel) == 0x100, "NpcData layout");
 
 // An area an NPC prowls or traces in (npc::GetProwlParam, GetTraceParam).
 struct NpcArea {
@@ -316,7 +327,7 @@ static_assert(sizeof(NpcProwl) == 0x50, "NpcProwl layout");
 // Npc constructor builds the whole block, then resets every function and name (this constructor,
 // before the members after it).
 struct NpcActions {
-    // FAKE: always_inline (docs/FAKES.md): main builds it inside Npc::Npc.
+    // FAKE: always_inline: main builds it inside Npc::Npc.
     __attribute__((always_inline)) NpcActions() {
         m_ActionType = -1;
         for (s32 i = 0; i < ACTION_TYPE_COUNT; i++) {
@@ -348,6 +359,8 @@ struct NpcView {
     // Turn the fan by the character's direction (Param::m_Dir) rather than its model's angle.
     bool useDir;  // 0x10
 };
+static_assert(sizeof(NpcView) == 0x14, "NpcView layout");
+static_assert(offsetof(NpcView, useDir) == 0x10, "NpcView layout");
 
 // How far `target` lies from the way `npc` faces, in degrees from 0 to 180 (0x7100502580).
 f32 CalcViewAngle(const chr::Chr* npc, const chr::Chr* target, bool useDir);
@@ -380,6 +393,8 @@ public:
     const char* m_EntryFlagPrefix;  // 0x00 (Npc + 0x1100): the start of the pre-entry flag's name
     const char* m_DisposName;       // 0x08 (Npc + 0x1108): dispos.name copy
 };
+static_assert(sizeof(NpcEntry) == 0x10, "NpcEntry layout");
+static_assert(offsetof(NpcEntry, m_DisposName) == 0x8, "NpcEntry layout");
 
 // A running context is held: by the run control of the frame or one it keeps, or by one of the
 // low four flags.
@@ -733,6 +748,13 @@ public:
     bool m_Unused23c4;
     bool m_Unused23c5;
 };
+static_assert(sizeof(Npc) == 0x23d0, "Npc layout");
+static_assert(offsetof(Npc, m_PrevMotion) == 0xf48, "Npc layout");
+static_assert(offsetof(Npc, m_ViewLineDisabled) == 0xf80, "Npc layout");
+static_assert(offsetof(Npc, m_Prowl) == 0x1110, "Npc layout");
+static_assert(offsetof(Npc, m_DisposProwlType) == 0x11dc, "Npc layout");
+static_assert(offsetof(Npc, m_WalkMoveSpeed) == 0x22c0, "Npc layout");
+static_assert(offsetof(Npc, m_Unused23b4) == 0x23b4, "Npc layout");
 
 // The script type npc::Handle: wld/fld/handles.h. Its constructors:
 inline NpcHandle::NpcHandle(Npc* npc) : Handle<Npc>(npc) {}
@@ -740,7 +762,7 @@ inline NpcHandle::NpcHandle(Npc* npc, typename util::Handle<Npc>::DeferredTag ta
     : Handle<Npc>(npc, tag) {}
 #ifdef TTYD_NPC_HANDLE_COPY_DEFERRED
 // FAKE: a unit that defines this copies through the out-of-line util::GetHandleObject and setLink, inlined
-// only at the link (npc::Manager::entryBattle 0x710054a53c). See docs/FAKES.md.
+// only at the link (npc::Manager::entryBattle 0x710054a53c).
 inline NpcHandle::NpcHandle(const NpcHandle& h)
     : Handle<Npc>(static_cast<Npc*>(util::GetHandleObject(h)), typename util::Handle<Npc>::DeferredTag()) {}
 #else
@@ -755,5 +777,5 @@ NpcHandle GetHandle(const char* name, NpcHandle owner);
 }  // namespace fld
 }  // namespace wld
 
-// FAKE: see wld::chr::StaticChrType.
+// Kept (possibly original): the node is instantiated in one file only (see wld::chr::StaticChrType).
 extern template const wld::chr::ChrType* wld::chr::StaticChrType<wld::fld::npc::Npc, wld::chr::Chr>();

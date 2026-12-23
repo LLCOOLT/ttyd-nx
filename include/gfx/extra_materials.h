@@ -131,5 +131,16 @@ public:
     s32 m_Count = 0;                     // 0x110b0
     util::Sampler m_Sampler;             // 0x110b8: the texture handles are made with it
 };
+static_assert(sizeof(ExtraMaterials) == 0x11140, "ExtraMaterials layout");
+static_assert(offsetof(ExtraMaterials, m_Sampler) == 0x110b8, "ExtraMaterials layout");
+static_assert(sizeof(ExtraMaterials::Entry) == 0x110, "ExtraMaterials::Entry layout");
+static_assert(offsetof(ExtraMaterials::Entry, m_Alpha) == 0x1c, "ExtraMaterials::Entry layout");
+static_assert(offsetof(ExtraMaterials::Entry, m_Roughness) == 0x90, "ExtraMaterials::Entry layout");
+static_assert(offsetof(ExtraMaterials::Entry, m_Intensity) == 0xb0, "ExtraMaterials::Entry layout");
+static_assert(offsetof(ExtraMaterials::Entry, m_Name) == 0xf8, "ExtraMaterials::Entry layout");
+static_assert(sizeof(ExtraMaterials::GpuEntry) == 0x80, "ExtraMaterials::GpuEntry layout");
+static_assert(offsetof(ExtraMaterials::GpuEntry, m_FrontZ) == 0x18, "ExtraMaterials::GpuEntry layout");
+static_assert(offsetof(ExtraMaterials::GpuEntry, m_Specular) == 0x3c, "ExtraMaterials::GpuEntry layout");
+static_assert(offsetof(ExtraMaterials::GpuEntry, m_MaskTextureHandle) == 0x78, "ExtraMaterials::GpuEntry layout");
 
 }  // namespace gfx

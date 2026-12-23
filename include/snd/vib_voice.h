@@ -23,6 +23,7 @@ public:
     u8 pad_80[0xc0 - 0x80];
     s32 m_Value;
 };
+static_assert(sizeof(VibrationBuffer) == 0xc4, "VibrationBuffer layout");
 
 // data::VibrationInfo (which table a vibration entry came from and its index there) is in
 // snd/data/data.h.
@@ -90,7 +91,7 @@ public:
              const PlayParam& param, VoiceBase* parent = nullptr);
     VibVoice(Manager* owner, Slot* slot, const char* name, const data::VibrationData* vibration,
              data::VibrationInfo* info, const data::VoiceData* data, const char* subName,
-             const PlayParam& param, VoiceBase* parent, f32 x, f32 y, f32 z);
+             f32 x, f32 y, f32 z, const PlayParam& param, VoiceBase* parent = nullptr);
     // (0x710005725c)
     ~VibVoice() override;
 
@@ -161,5 +162,8 @@ public:
     s32 m_StartDelay;
     s32 m_StopDelay;
 };
+static_assert(sizeof(VibVoice) == 0xaa0, "VibVoice layout");
+static_assert(offsetof(VibVoice, m_SlotSubNode) == 0xa50, "VibVoice layout");
+static_assert(offsetof(VibVoice, m_Buffer) == 0xa60, "VibVoice layout");
 
 }  // namespace snd

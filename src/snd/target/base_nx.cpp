@@ -339,7 +339,7 @@ void* ReplaceBuffer(fnd::UniquePtr<u8>& buffer, size_t size, s32 alignment) {
     return buffer.get();
 }
 
-// FAKE (docs/FAKES.md): a volatile read of a flag, for the readers that main branches to.
+// FAKE: a volatile read of a flag, for the readers that main branches to.
 inline u8 ReadFlag(const u8& flag) { return *const_cast<const volatile u8*>(&flag); }
 
 // The text buffer AddArchive builds the archive's path in (0x71024f48dc).
@@ -1472,7 +1472,7 @@ void* BaseNX::GetFileAddress(u32 id, s32 archive) {
     record.GetSoundArchive()->GetGroupState(id);
     u32 fileId = record.GetSoundArchive()->GetItemFileId(id);
     nn::atk::SoundArchive::FileInfo info;
-    record.GetSoundArchive()->ReadFileInfo(fileId, &info);
+    record.GetSoundArchive()->detail_ReadFileInfo(fileId, &info);
     return const_cast<void*>(info.address);
 }
 
@@ -1490,7 +1490,7 @@ bool BaseNX::IsLoaded(u32 id, s32 archive) {
     Archive& record = m_Archives[archive];
     u32 fileId = record.GetSoundArchive()->GetItemFileId(id);
     nn::atk::SoundArchive::FileInfo info;
-    record.GetSoundArchive()->ReadFileInfo(fileId, &info);
+    record.GetSoundArchive()->detail_ReadFileInfo(fileId, &info);
     return info.address != nullptr;
 }
 
@@ -1741,6 +1741,15 @@ void BaseNX::SetSonicVelocity(f32 velocity, s32 archive, s32 index) {
     nn::os::UnlockMutex(&nn::atk::detail::driver::SoundThread::GetInstance()->m_Mutex);
 }
 
+namespace {
+
+// The toolkit's part of `info`.
+const nn::atk::SoundStartable::StartInfo* GetToolkitStartInfo(StartInfo* info) {
+    return reinterpret_cast<const nn::atk::SoundStartable::StartInfo*>(&static_cast<StartInfoNX*>(info)->m_Flags);
+}
+
+}  // namespace
+
 // 0x710006aad4
 s32 BaseNX::StartSound(SoundHandleNX* handle) {
     nn::atk::SoundThreadLock lock;
@@ -1772,7 +1781,7 @@ s32 BaseNX::PrepareSound(SoundHandleNX* handle, StartInfo* info, Voice* voice) {
         IsLoadedInGroup(handle->m_SoundId, handle->m_Archive, handle->m_GroupName)) {
         return m_Archives[handle->m_Archive].m_Player.PrepareSound(&handle->m_Handle, handle->m_SoundId,
                                                                    handle->m_GroupName,
-                                                                   &static_cast<StartInfoNX*>(info)->m_Flags);
+                                                                   GetToolkitStartInfo(info));
     }
     return 0x80;
 }
@@ -2653,6 +2662,7 @@ s32 SoundArchiveParametersHook::GetDecodeMode(const char* label) { return 0; }
 bool SoundArchiveParametersHook::GetLoopFlag(const char* label) { return false; }
 // 0x710006e0e4
 u32 SoundArchiveParametersHook::GetStartOffset(const char* label, u32 offset) { return offset; }
+// FAKE: declared with the symbol name of the original as an asm label.
 s32 StartInfoNX_GetUserParamCallback(s32* param, void* handle)
     __asm__("_ZN3snd6target11StartInfoNX20GetUserParamCallbackEPiPv");
 
@@ -2698,7 +2708,7 @@ void StartInfoNX::SetSoundInfo(void* handle) {
 // 0x710005fde4
 void StartInfoNX::SetSoundName(s32 id, s32 archive, const char* addon, bool prepare) {
     FindSoundArchive(BaseNX::GetInstance()->m_Archives[archive], addon)
-        ->ReadStreamSoundInfo(&m_Params, id);
+        ->ReadStreamSoundInfo(reinterpret_cast<nn::atk::SoundArchive::StreamSoundInfo*>(&m_Params), id);
     m_Params.m_ReadMode = prepare ? 2 : 1;
 }
 
@@ -2854,23 +2864,23 @@ void SoundHandleNX::Stop(s32 frames) {
 // 0x7100060688
 void SoundHandleNX::SetTrackVolume(u32 tracks, f32 volume, s32 frames) {
     nn::atk::SoundThreadLock lock;
-    nn::atk::detail::SequenceSoundRef sequence(&m_Handle);
-    if (sequence.m_Sound != nullptr) {
-        sequence.m_Sound->SetTrackVolume(volume, tracks, frames);
+    nn::atk::detail::StreamSoundRef stream(&m_Handle);
+    if (stream.m_Sound != nullptr) {
+        stream.m_Sound->SetTrackVolume(volume, tracks, frames);
     }
 }
 
 // 0x710006070c
 f32 SoundHandleNX::GetPlayPosition(s32 offset) {
     nn::atk::SoundThreadLock lock;
-    nn::atk::detail::SequenceSoundRef sequence(&m_Handle);
+    nn::atk::detail::StreamSoundRef stream(&m_Handle);
     nn::atk::SoundInfo info;
-    if (sequence.m_Sound != nullptr) {
-        if (!sequence.m_Sound->ReadSoundInfo(&info)) {
+    if (stream.m_Sound != nullptr) {
+        if (!stream.m_Sound->ReadSoundInfo(&info)) {
             return 0.0f;
         }
         f32 sampleRate = static_cast<f32>(info.sampleRate);
-        s64 pos = sequence.m_Sound != nullptr ? sequence.m_Sound->GetPlaySamplePosition(true) : -1;
+        s64 pos = stream.m_Sound != nullptr ? stream.m_Sound->GetPlaySamplePosition(true) : -1;
         f32 position = static_cast<f32>(pos - offset);
         if (info.isLoop && info.loopEnd != 0) {
             f32 loopEnd = static_cast<f32>(info.loopEnd);
@@ -2880,16 +2890,16 @@ f32 SoundHandleNX::GetPlayPosition(s32 offset) {
         }
         return position / sampleRate * 1000.0f;
     }
-    nn::atk::detail::StreamSoundRef stream(&m_Handle);
-    if (stream.m_Sound == nullptr) {
+    nn::atk::detail::WaveSoundRef wave(&m_Handle);
+    if (wave.m_Sound == nullptr) {
         return 0.0f;
     }
-    // Without the stream information, the time counted so far is all there is.
-    if (!stream.m_Sound->ReadSoundInfo(&info)) {
+    // Without the sound information, the time counted so far is all there is.
+    if (!wave.m_Sound->ReadSoundInfo(&info)) {
         return GetPlayTime();
     }
     f32 sampleRate = static_cast<f32>(info.sampleRate);
-    s64 pos = stream.m_Sound != nullptr ? stream.m_Sound->GetPlaySamplePosition(true) : -1;
+    s64 pos = wave.m_Sound != nullptr ? wave.m_Sound->GetPlaySamplePosition(true) : -1;
     f32 position = static_cast<f32>(pos - offset);
     if (info.isLoop && info.loopEnd != 0) {
         f32 loopEnd = static_cast<f32>(info.loopEnd);
@@ -2905,17 +2915,17 @@ bool SoundHandleNX::IsLoop() {
     nn::atk::SoundInfo info;
     nn::atk::SoundThreadLock lock;
     {
-        nn::atk::detail::StreamSoundRef stream(&m_Handle);
-        if (stream.m_Sound != nullptr) {
-            stream.m_Sound->ReadSoundInfo(&info);
+        nn::atk::detail::WaveSoundRef wave(&m_Handle);
+        if (wave.m_Sound != nullptr) {
+            wave.m_Sound->ReadSoundInfo(&info);
             return info.isLoop;
         }
     }
-    nn::atk::detail::SequenceSoundRef sequence(&m_Handle);
-    if (sequence.m_Sound == nullptr) {
+    nn::atk::detail::StreamSoundRef stream(&m_Handle);
+    if (stream.m_Sound == nullptr) {
         return false;
     }
-    sequence.m_Sound->ReadSoundInfo(&info);
+    stream.m_Sound->ReadSoundInfo(&info);
     return info.isLoop;
 }
 
@@ -2930,18 +2940,18 @@ void SoundHandleNX::ApplyPriority(s32 priority) {
     nn::atk::SoundThreadLock lock;
     nn::atk::SoundArchive* archive =
         FindSoundArchive(BaseNX::GetInstance()->m_Archives[m_Archive], m_GroupName);
-    // TODO: 0x710017fb60 reads as SoundArchive::GetSoundType here (1: wave sound, 3: stream);
+    // TODO: 0x710017fb60 reads as SoundArchive::GetSoundType here (1: sequence, 3: wave sound);
     // the header names it GetGroupState after IsLoadedInGroup's use.
     s32 type = archive->GetGroupState(m_Handle.GetId());
     if (type == 3) {
-        nn::atk::detail::StreamSoundRef stream(&m_Handle);
-        if (stream.m_Sound != nullptr) {
-            stream.m_Sound->SetPlayerPriorityFix(priority);
-        }
-    } else if (type == 1) {
         nn::atk::detail::WaveSoundRef wave(&m_Handle);
         if (wave.m_Sound != nullptr) {
-            wave.m_Sound->SetPlayerPriorityFix(priority);
+            wave.m_Sound->SetChannelPriority(priority);
+        }
+    } else if (type == 1) {
+        nn::atk::detail::SequenceSoundRef sequence(&m_Handle);
+        if (sequence.m_Sound != nullptr) {
+            sequence.m_Sound->SetChannelPriority(priority);
         }
     }
 }
@@ -2958,11 +2968,11 @@ void SoundHandleNX::Update() {
     if (!m_DurationKnown) {
         nn::atk::SoundThreadLock lock;
         nn::atk::SoundInfo info;
-        nn::atk::detail::SequenceSoundRef sequence(&m_Handle);
-        if (sequence.m_Sound != nullptr) {
-            if (sequence.m_Sound->ReadSoundInfo(&info)) {
-                s64 pos = sequence.m_Sound != nullptr
-                              ? sequence.m_Sound->GetPlaySamplePosition(true)
+        nn::atk::detail::StreamSoundRef stream(&m_Handle);
+        if (stream.m_Sound != nullptr) {
+            if (stream.m_Sound->ReadSoundInfo(&info)) {
+                s64 pos = stream.m_Sound != nullptr
+                              ? stream.m_Sound->GetPlaySamplePosition(true)
                               : -1;
                 f32 position = static_cast<f32>(pos);
                 if (m_Duration > position) {
@@ -2971,10 +2981,10 @@ void SoundHandleNX::Update() {
                 m_Duration = position;
             }
         } else {
-            nn::atk::detail::StreamSoundRef stream(&m_Handle);
-            if (stream.m_Sound != nullptr && stream.m_Sound->ReadSoundInfo(&info)) {
+            nn::atk::detail::WaveSoundRef wave(&m_Handle);
+            if (wave.m_Sound != nullptr && wave.m_Sound->ReadSoundInfo(&info)) {
                 s64 pos =
-                    stream.m_Sound != nullptr ? stream.m_Sound->GetPlaySamplePosition(true) : -1;
+                    wave.m_Sound != nullptr ? wave.m_Sound->GetPlaySamplePosition(true) : -1;
                 f32 position = static_cast<f32>(pos);
                 if (m_Duration > position) {
                     m_DurationKnown = true;
@@ -3103,7 +3113,7 @@ Sound3DActorNX::Sound3DActorNX(s32 archive, s32 index) : m_Index(index), m_Archi
     BaseNX::Archive& record = base->m_Archives[m_Archive];
     nn::atk::SoundArchivePlayer* player = &record.m_Player;
     nn::atk::Sound3DManager* manager = &record.m_Sound3DManagers[m_Index];
-    // FAKE: main computes both addresses before the allocation call (ours after it); no code (docs/FAKES.md).
+    // FAKE: main computes both addresses before the allocation call (ours after it); no code.
     FAKE_VALUE2(player, manager);
     m_Actor.reset(new (snd::Alloc(sizeof(nn::atk::Sound3DActor), 0x20)) nn::atk::Sound3DActor(player, manager));
 }
@@ -3152,9 +3162,8 @@ s32 Sound3DActorNX::StartSound(SoundHandle* handle, StartInfo* info, Voice* voic
     }
     BaseNX::Archive* archive = GetOpenArchive(base, m_Archive);
     archive->m_Hook.m_Sound3DInfo = &sound3DInfo;
-    s32 result = m_Actor->StartSound(&static_cast<SoundHandleNX*>(handle)->m_Handle,
-                                     handle->m_SoundId, handle->m_GroupName,
-                                     &static_cast<StartInfoNX*>(info)->m_Flags);
+    s32 result = m_Actor->PrepareSound(&static_cast<SoundHandleNX*>(handle)->m_Handle,
+                                       handle->m_SoundId, handle->m_GroupName, GetToolkitStartInfo(info));
     archive = GetOpenArchive(base, m_Archive);
     archive->m_Hook.m_Sound3DInfo = nullptr;
     return result;
@@ -3321,6 +3330,7 @@ void* SoundVoiceNX::GetReleasedWaveBuffer() {
 
 namespace fnd {
 
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template class FastAlloc<target::SoundVoiceNX, 0>;
 template class FastAlloc<target::Sound3DActorNX, 0>;
 template class FastAlloc<target::Sound3DListenerNX, 0>;

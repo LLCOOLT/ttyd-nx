@@ -258,7 +258,8 @@ void Model::setText(const char* node, const char* msgLabel, const char* value1, 
     values.values[1].type = ti;
     values.values[1].intValue = value2;
     if (hasHeap) {
-        asm volatile("" : : "r"(ti));
+        // FAKE: an empty asm reads `ti` here, so that it stays live up to this point.
+        FAKE_USE_VOLATILE(ti);
         ::operator delete(reinterpret_cast<void* const*>(&values.values[1])[4]);
     }
     reinterpret_cast<u8*>(&values.values[1])[0x10] = 0;
@@ -337,8 +338,8 @@ void Model::setupCoin(s32 num) {
     for (s32 i = 0; i < COIN_DIGIT_COUNT - digits; i++) {
         setCoinDigit(i, -1);
     }
-    // The digit loop comes after the hiding loop, so its early return is the
-    // block right after the bound check (cmp #5; b.ge in main). See docs/FAKES.md.
+    // FAKE: the digit loop comes after the hiding loop, so its early return is the
+    // block right after the bound check (cmp #5; b.ge in main).
     s32 next;
     s32 digit = COIN_DIGIT_COUNT - digits;
     if (coins != 0) {

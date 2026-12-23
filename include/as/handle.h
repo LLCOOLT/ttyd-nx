@@ -131,7 +131,7 @@ public:
     // ScriptHandle(script), out of line (src/as/handle/handle.cpp): ThinLTO inlines it into
     // other units only at the link, so the caller's own optimisation cannot see that a loop
     // that takes a handle to an unregistered script never ends (Manager::destroyScripts).
-    // FAKE (docs/FAKES.md): no symbol of its own in main.
+    // FAKE: no symbol of its own in main.
     static ScriptHandle Make(Script* script);
 };
 
@@ -159,9 +159,9 @@ public:
 
 // A new handle to the object `handle` names: the same as `H(handle.get())`, but every failed test
 // (get's and the constructor's) ends in one block, as in the game's copies of this lookup (the
-// plain form lets AArch64RedundantCopyElimination split off the slot-null exit). FAKE: the empty
-// asm keeps that block (docs/FAKES.md). Only where the game has
-// the shared block: the plain constructor stays everywhere else.
+// plain form lets AArch64RedundantCopyElimination split off the slot-null exit).
+// FAKE: the empty asm keeps that block. Only where the game has the shared block: the plain
+// constructor stays everywhere else.
 template <class H>
 inline H Retake(const H& handle) {
     H result;
@@ -175,6 +175,7 @@ inline H Retake(const H& handle) {
             return result;
         }
     }
+    // FAKE: an empty asm, so that the code before and after it is not merged or moved.
     FAKE_BARRIER();
     result.m_Ptr = ptr;
     return result;

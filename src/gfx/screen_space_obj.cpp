@@ -59,6 +59,7 @@ void ScreenSpaceObj::calc() {
     }
 }
 
+// Covers the screen with one triangle, using the pass's states and whatever shader is loaded.
 void ScreenSpaceObj::draw(CommandBuffer& buffer) {
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetDepthStencilState(&m_DepthStencil);

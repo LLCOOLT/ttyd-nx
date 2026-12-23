@@ -21,14 +21,7 @@
 #include "wld/manager.h"
 #include "wld/res/res.h"
 #include "fs/memory.h"
-
-// An entry of the field's parameter table and its lookup (src/script/field.cpp).
-struct FieldData {
-    const char* m_Id;
-    f32 m_Float;           // 0x8
-    const char* m_String;  // 0x10
-};
-const FieldData* GetParameter(const char* id, s32 offset);
+#include "script/field.h"
 
 namespace msg {
 
@@ -146,7 +139,7 @@ nn::util::Color4u8 Manager::getTextColor(const char* label) {
     nn::util::Color4u8 color;
     s32 index = LMS_GetStyleBaseColorIndex(project, style);
     if (index >= 0) {
-        // FAKE: the LMS colour goes straight into the result (docs/FAKES.md).
+        // FAKE: the LMS colour goes straight into the result.
         LMS_GetColor(project, index, reinterpret_cast<LMS_Color*>(&color));
     } else {
         color = nn::util::Color4u8::ConstantWhite;
@@ -180,7 +173,7 @@ const UIStyleData* Manager::getStyleData(const char* label) {
         if (elf->m_File != nullptr) {
             data = static_cast<const UIStyleData*>(elf->getSymbol("wld::fld::data::s_UIStyleData"));
             if (data != nullptr && data->name != nullptr) {
-                // FAKE: FAKE_VALUE (docs/FAKES.md): keep byte-offset IV [x0, x8] instead of post-index [x8], #0x70.
+                // FAKE: FAKE_VALUE: keep byte-offset IV [x0, x8] instead of post-index [x8], #0x70.
                 s64 off = sizeof(UIStyleData);
                 const char* name;
                 do {
@@ -204,6 +197,7 @@ void LmsFree(void* ptr) { ::operator delete(ptr); }
 
 // The size of the text with this label in the first ready file that has it, or of a space. The
 // copies of a label's text have it in place; the other callers call getTextSize.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) s32 LabelTextSize(const std::vector<Manager::FileEntry>& files,
                                                               const char* label, s32 missing) {
     for (const Manager::FileEntry& entry : files) {
@@ -219,8 +213,7 @@ static inline __attribute__((always_inline)) s32 LabelTextSize(const std::vector
 }
 
 // 0x71002899fc
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) s32 Manager::getTextSize(const char* label) {
     return LabelTextSize(m_Files, label, sizeof(char16_t));
 }
@@ -236,8 +229,7 @@ void Manager::loadMapSlot(const char* fileName) {
 }
 
 // 0x710028a464
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) size_t Manager::copyLabelText(__attribute__((noescape)) u16* out, size_t outSize, const char* label, bool pageBreaks, bool kana,
                               bool unused) {
     const u16* text = getText(label);
@@ -728,8 +720,8 @@ const VoiceEntry s_VoiceTable[20] = {
 }  // namespace
 
 // 0x710028acc8
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from PrintPartyHelp (script/msg.cpp),
-// which would inline it otherwise.
+// FAKE: noinline: main calls it out of line from PrintPartyHelp (script/msg.cpp), which would
+// inline it otherwise.
 __attribute__((noinline)) const char* Manager::getHolder(const char* label) {
     const TextAttr* attr = FindTextAttr(m_Files, label);
     if (attr == nullptr) {
@@ -739,8 +731,7 @@ __attribute__((noinline)) const char* Manager::getHolder(const char* label) {
 }
 
 // 0x710028a88c
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) const char* Manager::getVoice(const char* label) {
     const TextAttr* attr = FindTextAttr(m_Files, label);
     if (attr == nullptr) {
@@ -778,8 +769,7 @@ found:
 }
 
 // 0x710028ae5c
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) u32 Manager::getSortIndex(const char* label) {
     s32 language = sys::g_Language;
     u32 result = 0;

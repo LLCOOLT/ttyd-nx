@@ -53,10 +53,9 @@ public:
     u32 m_Index;
 };
 
-// HandleBase's fields, in a base of their own, so a handle can be built with them stored before
-// its vptr (HandleBase(FieldsFirst); main's order in MainCamera's constructor at 0x71003ca8fc).
+// HandleBase's fields, in a base of their own, so a caller can store them before the handle's vptr
+// (HandleBase(NoInit)).
 struct HandleData {
-    HandleData() : m_Serial(0), m_Index(HANDLE_INDEX_NONE), m_Type(HANDLE_TYPE_NONE), m_Object(nullptr) {}
     // Leaves the fields to the handle's own constructor (the copy constructor clears them after
     // the vptr, as main does).
     struct NoInit {};
@@ -78,11 +77,7 @@ public:
         m_Type = HANDLE_TYPE_NONE;
         m_Object = nullptr;
     }
-    // FAKE: the fields stored before the vptr (main's order in PouchData's constructor); the
-    // default constructor stores them after it, as main does everywhere else. See docs/FAKES.md.
-    struct FieldsFirst {};
-    explicit HandleBase(FieldsFirst) {}
-    // FAKE: the vptr only, for a caller that has stored the fields itself (docs/FAKES.md).
+    // FAKE: the vptr only, for a caller that has stored the fields itself.
     explicit HandleBase(NoInit fields) : HandleData(fields) {}
     // Clears the new handle first, then copies (the script registrations' copy constructors
     // keep both).
@@ -99,8 +94,8 @@ public:
         m_Object = h.m_Object;
         return *this;
     }
-// FAKE (docs/FAKES.md): a unit that defines TTYD_HANDLE_BASE_DTOR_INLINE sees the destructor inline, as
-// main's units did; the rest keep it out of line (src/util/handle.cpp) for the vtable's GOT loads.
+// FAKE: a unit that defines TTYD_HANDLE_BASE_DTOR_INLINE sees the destructor inline, as main's
+// units did; the rest keep it out of line (src/util/handle.cpp) for the vtable's GOT loads.
 #ifdef TTYD_HANDLE_BASE_DTOR_INLINE
     virtual ~HandleBase() {}
 #else
@@ -124,14 +119,14 @@ public:
 
     // Names `object` (nothing when it is null or has no slot): cleared first, then set() when
     // `object` is not null.
-    // FAKE: a name of ours for main's inlined clear + set (docs/FAKES.md); written out in full (not
-    // calling set()) so every caller inlines it at compile time as before.
+    // FAKE: a name of ours for main's inlined clear + set; written out in full (not calling set())
+    // so every caller inlines it at compile time as before.
     void assign(HandlePtr* object);
     // Names `object`, which must not be null, if it still owns its slot; leaves the handle as it
     // is otherwise. Out of line (0x71002f0cf8, util/variance.cpp beside the tables).
     void set(HandlePtr* object);
     // FAKE: out-of-line copy selected via DeferredTag so ThinLTO inlines it at link time after
-    // storing the intermediate Handle<T> vtable instead of dead-store eliminating it (docs/FAKES.md).
+    // storing the intermediate Handle<T> vtable instead of dead-store eliminating it.
     void setLink(HandlePtr* object);
 
     // Names nothing again.

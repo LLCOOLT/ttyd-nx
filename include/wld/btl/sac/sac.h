@@ -26,6 +26,7 @@ class UNITPARTS;
 
 // The heap the special moves' work buffers come from (0x710254cbd8; also defined as
 // s_NodeAllocator in src/unknown/71003fd520.cpp).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) nn::mem::StandardAllocator g_BattleAllocator;
 
 // The damage functions the special moves call (0x71004670f0, 0x7100461150), as battle.h declares

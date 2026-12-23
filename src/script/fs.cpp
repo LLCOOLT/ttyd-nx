@@ -31,6 +31,7 @@ static void DisableAutoPreLoad() {
     as::Context::current()->done();
 }
 
+// Lets the game load the maps that this map's exits lead to ahead of time by itself.
 static void EnableAutoPreLoad() {
     fs::g_Manager->m_AutoPreLoad = true;
     as::Context::current()->done();
@@ -42,6 +43,8 @@ static void PreLoad(const as::string& mapId) {
     as::Context::current()->done();
 }
 
+// Loads the files of a map ahead of time. The flags choose whether its placement data and scripts
+// are included and whether the files are unpacked at once.
 static void PreLoadDetail(const as::string& mapId, bool cludeDispos, bool cludeScript, bool decomped) {
     fs::g_Manager->preLoad(mapId.c_str(), cludeDispos, cludeScript, decomped);
     as::Context::current()->done();
@@ -53,6 +56,7 @@ static void PreLoadFile(const as::string& path) {
     as::Context::current()->done();
 }
 
+// Loads one file ahead of time and unpacks it.
 static void PreLoadFileDecomped(const as::string& path) {
     fs::g_Manager->preLoadFileDecomped(path.c_str(), std::function<void(fs::CacheFile*)>(), &fs::g_Memory);
     as::Context::current()->done();
@@ -69,6 +73,7 @@ static void DisableCache() {
     as::Context::current()->done();
 }
 
+// Keeps loaded files in memory for later use, starting with nothing kept.
 static void EnableCache() {
     {
         fs::Manager* manager = fs::g_Manager;
@@ -112,6 +117,7 @@ struct ConfigRecord {
     s32 configLuigiStory;
     s32 configYoshiColor;
 
+    // The names and values that are written to the settings file and read from it.
     template <class Archive>
     void serialize(Archive& archive) {
         archive & NameValue<s32>("m_lastSaveSlot", saveSlot) & NameValue<s32>("m_rumbleLevel", configVibe) &
@@ -235,6 +241,7 @@ void Config::requestLoad(const char* path) {
 
 // Inlined into their callers (Pouch::save, the settings windows, C_Load).
 void Config::requestSave() { g_Manager->m_Storage->post(std::bind(&Config::save, this), false); }
+// Deletes the settings file in the background.
 void Config::requestRemove() { g_Manager->m_Storage->post(std::bind(&Config::remove, this), false); }
 
 }  // namespace data

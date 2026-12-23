@@ -14,6 +14,7 @@ namespace ui {
 
 UIAudience::~UIAudience() {}
 
+// Loads the window that counts the audience.
 // 0x71007dbe3c
 void UIAudience::entry() {
     m_State = 0;
@@ -28,11 +29,13 @@ void UIAudience::entry() {
     UIBase::entry();
 }
 
+// Frees the window.
 void UIAudience::release() {
     UIBase::release();
     m_Glow = nullptr;
 }
 
+// Moves the count shown towards the real size of the audience, and slides the window with it.
 // 0x71007dc0e0
 void UIAudience::update() {
     UIBase::update();
@@ -65,6 +68,8 @@ void UIAudience::update() {
                           0.0f);
 }
 
+// Draws the window with the size of the audience. It stays hidden until Mario has his first Crystal
+// Star.
 // 0x71007dc22c
 void UIAudience::draw() {
     UIBase::draw();
@@ -97,11 +102,13 @@ void UIAudience::draw() {
     m_Glow->show();
 }
 
+// Shows the window.
 void UIAudience::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Glow->show();
 }
 
+// Hides the window.
 void UIAudience::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Glow->hide();

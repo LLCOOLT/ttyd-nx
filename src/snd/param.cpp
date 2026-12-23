@@ -24,6 +24,7 @@ inline f32 Random(f32 a, f32 b) {
     return low + offset;
 }
 
+// A random value between `min` and `max`.
 inline f32 RandomIfRange(f32 min, f32 max) {
     if (min == max) {
         return min;
@@ -71,28 +72,40 @@ Param::Param()
 
 Param::~Param() {}
 
+// Moves the main volume to `vol` over `fade`. The volumes below are further stages: all of them are multiplied.
 void Param::SetVolume(f32 vol, Fade fade) { m_Volume.Set(vol, fade); }
 
+// Moves the second volume stage over `fade` milliseconds.
 void Param::SetVolumeEx(f32 vol, f32 fade) { m_VolumeEx.Set(vol, fade); }
 
+// Moves the third volume stage over `fade` milliseconds.
 void Param::SetVolumeExEx(f32 vol, f32 fade) { m_VolumeExEx.Set(vol, fade); }
 
+// Moves the volume stage of the element the sound belongs to.
 void Param::SetElementVolume(f32 vol, f32 fade) { m_ElementVolume.Set(vol, fade); }
 
+// Moves the volume stage left to the user.
 void Param::SetUserVolume(f32 vol, f32 fade) { m_UserVolume.Set(vol, fade); }
 
+// Moves the volume stage that fades use.
 void Param::SetFadeVolume(f32 vol, Fade fade) { m_FadeVolume.Set(vol, fade); }
 
+// Moves the sound between left and right.
 void Param::SetPan(f32 pan, f32 fade) { m_Pan.Set(pan, fade); }
 
+// Moves the sound between front and rear.
 void Param::SetSpan(f32 span, f32 fade) { m_Span.Set(span, fade); }
 
+// Moves the pitch to `pitch` over `fade`.
 void Param::SetPitch(f32 pitch, Fade fade) { m_Pitch.Set(pitch, fade); }
 
+// Turns the sound down to `rate` of its volume.
 void Param::Silent(f32 rate, Fade fade) { m_Silent.Set(rate, fade); }
 
+// Moves the volume stage that muting uses.
 void Param::SetMuteVolume(f32 vol, f32 fade) { m_MuteVolume.Set(vol, fade); }
 
+// Moves the volume stage that pausing uses.
 void Param::SetPauseVolume(f32 vol, f32 fade) { m_PauseVolume.Set(vol, fade); }
 
 void Param::SetDelay(f32 time) { m_Delay = ToFrames(time); }
@@ -127,24 +140,33 @@ void Param::SetSpanSwing(f32 min, f32 max, f32 timeMin, f32 timeMax) {
     StartSwing(this, &Param::m_SpanSwing, &Param::m_SpanSwingParam, min, max, timeMin, timeMax);
 }
 
+// Sets how the volume rises, holds, falls to its lasting level and dies away. Times are in milliseconds.
 void Param::SetEnvelope(f32 attack, f32 hold, f32 decay, f32 sustain, f32 release) {
     m_Envelope.Set(attack, hold, decay, sustain, release);
 }
 
+// Moves the strength of the extra (biquad) filter.
 void Param::SetBiquad(f32 pow, f32 fade) { m_Biquad.Set(pow, fade); }
 
+// Moves the high-pass filter.
 void Param::SetHpf(f32 hpf, f32 fade) { m_Hpf.Set(hpf, fade); }
 
+// Moves the low-pass filter.
 void Param::SetLpf(f32 lpf, f32 fade) { m_Lpf.Set(lpf, fade); }
 
+// Moves the second low-pass setting, which is added to the first.
 void Param::SetLpfEx(f32 lpf, f32 fade) { m_LpfEx.Set(lpf, fade); }
 
+// Moves how much of the sound goes to effect bus A.
 void Param::SetSendAuxA(f32 send, f32 fade) { m_SendAuxA.Set(send, fade); }
 
+// Moves how much of the sound goes to effect bus B.
 void Param::SetSendAuxB(f32 send, f32 fade) { m_SendAuxB.Set(send, fade); }
 
+// Moves the second setting for effect bus B, which is added to the first.
 void Param::SetSendAuxBEx(f32 send, f32 fade) { m_SendAuxBEx.Set(send, fade); }
 
+// Moves how much of the sound goes to effect bus C.
 void Param::SetSendAuxC(f32 send, f32 fade) { m_SendAuxC.Set(send, fade); }
 
 void Param::SetOffsetA(f32 value, f32 fade) { m_OffsetA.Set(value, fade); }
@@ -170,13 +192,14 @@ bool Param::IsEnvelopeDone() const { return m_Envelope.m_State == Fade::CtrlType
 // 0x7100041548
 void Param::UpdateDelay(f32 time) {
     f32 frames = ToFrames(time);
-    // FAKE: see docs/FAKES.md (snd::Param::UpdateDelay).
+    // FAKE: a use of `frames`, which keeps the division above the delay test.
     FAKE_USE_FP_VOLATILE(frames);
     if (m_Delay > 0.0f) {
         f32 zero = 0.0f;
         f32 d = m_Delay - frames;
         FAKE_USE_FP_VOLATILE(frames);
         m_Delay = std::max(d, zero);
+        // FAKE: an empty asm reads `zero` here, so that it stays live up to this point.
         FAKE_USE_FP_VOLATILE(zero);
     }
 }
@@ -226,7 +249,8 @@ void Param::Update(f32 frames) {
 
 void Param::UpdateAfterDelay(f32 time) {
     f32 frames = ToFrames(time);
-    asm volatile("" : : "w"(frames));
+    // FAKE: an empty asm reads `frames` here, so that it stays live up to this point.
+    FAKE_USE_FP_VOLATILE(frames);
     if (m_Delay > 0.0f) {
         m_Delay = std::max(m_Delay - frames, 0.0f);
         Update(0.0f);

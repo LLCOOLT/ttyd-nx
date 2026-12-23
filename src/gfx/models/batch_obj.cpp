@@ -325,6 +325,7 @@ BatchObj::Instance& BatchObj::getInstance(s32 index) {
     return m_Instances[index];
 }
 
+// Sets the material values of one instance of the batch.
 void BatchObj::setInstanceMaterial(s32 index, const f32* material) {
     for (size_t i = 0; i < std::size(m_Instances[index].m_Material); i++) {
         m_Instances[index].m_Material[i] = material[i];
@@ -363,6 +364,7 @@ u32 BatchObj::getDrawFlags() const {
     return m_Model != nullptr ? m_Model->getDrawFlags() : 0;
 }
 
+// The number of shapes of the batched model, 0 without a model.
 // 0x710038a588
 s32 BatchObj::getShapeCount() const {
     return m_Model != nullptr ? m_Model->getShapeCount() : 0;

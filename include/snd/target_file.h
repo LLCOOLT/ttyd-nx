@@ -54,6 +54,9 @@ public:
     fs::File* m_File;  // 0xb0
     Memory m_Memory;   // 0xb8
 };
+static_assert(sizeof(TargetFile) == 0xc0, "TargetFile layout");
+static_assert(offsetof(TargetFile, m_File) == 0xb0, "TargetFile layout");
+static_assert(offsetof(TargetFile, m_Memory) == 0xb8, "TargetFile layout");
 
 // An ELF module of the sound data (data/data_snd*.elf), its symbols looked up once it is read.
 class TargetElfFile : public target::ElfFile {
@@ -78,9 +81,12 @@ public:
     Memory m_Memory;          // 0xb8
     fnd::ElfLoader* m_Loader;  // 0xc0
 };
+static_assert(sizeof(TargetElfFile) == 0xc8, "TargetElfFile layout");
+static_assert(offsetof(TargetElfFile, m_File) == 0xb0, "TargetElfFile layout");
+static_assert(offsetof(TargetElfFile, m_Loader) == 0xc0, "TargetElfFile layout");
 
 // The vibration of one controller: a player per motor (left, right) fed from vibration files.
-// FAKE: (docs/FAKES.md) the first fields in a polymorphic base set by its constructor: main stores
+// FAKE: the first fields in a polymorphic base set by its constructor: main stores
 // TargetVibration's vtable after them (the base's own vtable store is dead).
 class TargetVibrationBase {
 public:
@@ -94,6 +100,8 @@ public:
     f32 m_FrequencyRate;   // 0x18
     s32 m_Npad;            // 0x1c
 };
+static_assert(sizeof(TargetVibrationBase) == 0x20, "TargetVibrationBase layout");
+static_assert(offsetof(TargetVibrationBase, m_Npad) == 0x1c, "TargetVibrationBase layout");
 
 class TargetVibration : public TargetVibrationBase {
 public:
@@ -136,6 +144,9 @@ public:
     bool m_IsPaused;  // 0x40
     bool m_IsMuted;   // 0x41
 };
+static_assert(sizeof(TargetVibration) == 0x48, "TargetVibration layout");
+static_assert(offsetof(TargetVibration, m_LeftPlayer) == 0x20, "TargetVibration layout");
+static_assert(offsetof(TargetVibration, m_IsMuted) == 0x41, "TargetVibration layout");
 
 // FIXME: a stand-in TargetFileList (Add 0x710002b328, Remove 0x710002b4b8) was declared here;
 // those are FileManager::OpenFile and FileManager::CloseFile (snd/file_manager.h).

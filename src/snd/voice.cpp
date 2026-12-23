@@ -129,7 +129,7 @@ void Voice::StopRelease(f32 time, bool force) {
         return;
     }
     // FAKE: main forms the envelope's address (kept in a saved register across the frame-time
-    // calls) before materialising the state; no code (docs/FAKES.md).
+    // calls) before materialising the state; no code.
     Fade::CtrlTypeAHDSR* envelope = &m_Envelope;
     FAKE_VALUE_VOLATILE(envelope);
     Fade::CtrlTypeAHDSR::State state = Fade::CtrlTypeAHDSR::STATE_RELEASE;

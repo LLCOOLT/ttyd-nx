@@ -2,13 +2,8 @@
 
 #include "fs/gfx_file.h"
 #include "gfx/manager.h"
+#include "gfx/util/texture.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
-
-namespace gfx {
-// The archive's registration with the graphics code (0x7100250240) and its removal by the manager
-// (0x710030d6c8).
-void RegisterTextureFile(nn::gfx::ResTextureFile* file);
-}  // namespace gfx
 
 namespace fs {
 
@@ -29,7 +24,7 @@ BntxFile::~BntxFile() {
 // 0x7100233fc0
 void BntxFile::_setupTask() {
     if (getData() != nullptr && !isFlag(FLAG_REGISTERED)) {
-        gfx::RegisterTextureFile(nn::gfx::ResTextureFile::ResCast(getData()));
+        gfx::util::InitializeTextureFile(nn::gfx::ResTextureFile::ResCast(getData()));
         onFlag(FLAG_REGISTERED);
     }
     onFlag(FLAG_READY);

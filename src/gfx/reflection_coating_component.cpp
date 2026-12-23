@@ -41,6 +41,7 @@ static inline const nn::g3d::ResUserData* FindMaterialUserData(const nn::g3d::Re
     return &arr[index];
 }
 
+// Splits a "key=value" text at the equals sign.
 static inline void SplitValue(const std::string& entry, std::string& key, std::string& value) {
     std::string* part = &key;
     size_t size = entry.size();

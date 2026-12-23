@@ -12,5 +12,6 @@ class UtilMixin {
 protected:
     Finalizer m_Finalizer;  // 0x00
 };
+static_assert(sizeof(UtilMixin) == 0x18, "UtilMixin layout");
 
 }  // namespace gfx

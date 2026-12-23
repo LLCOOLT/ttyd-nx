@@ -116,6 +116,8 @@ public:
     s32 m_Count;  // 0x50: a frame count that update advances; enter clears it
     u8 pad_54[0x58 - 0x54];
 };
+static_assert(sizeof(EventWait) == 0x58, "EventWait layout");
+static_assert(offsetof(EventWait, m_Count) == 0x50, "EventWait layout");
 
 class Exit : public base::State<Npc> {
 public:
@@ -129,6 +131,8 @@ public:
     s32 m_ActionType;  // 0x50: the action the exit runs
     u8 pad_54[0x58 - 0x54];
 };
+static_assert(sizeof(Exit) == 0x58, "Exit layout");
+static_assert(offsetof(Exit, m_ActionType) == 0x50, "Exit layout");
 
 class ExitByDashAttack : public Exit {
 public:
@@ -156,6 +160,8 @@ public:
     f32 m_Angle;  // 0x50: grows by 3 a frame up to 90 while the NPC falls
     u8 pad_54[0x58 - 0x54];
 };
+static_assert(sizeof(Fall) == 0x58, "Fall layout");
+static_assert(offsetof(Fall, m_Angle) == 0x50, "Fall layout");
 
 class FindPlayer : public base::State<Npc> {
 public:
@@ -213,6 +219,8 @@ public:
     s32 m_Count;  // 0x50: a frame count that postCollision advances; enter clears it
     u8 pad_54[0x58 - 0x54];
 };
+static_assert(sizeof(RangeAction) == 0x58, "RangeAction layout");
+static_assert(offsetof(RangeAction, m_Count) == 0x50, "RangeAction layout");
 
 class Reaction : public base::State<Npc> {
 public:

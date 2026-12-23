@@ -75,9 +75,13 @@ public:
     f32 m_CloudWindPower;           // 0x7c
     f32 m_CloudWindPowerMax;        // 0x80
 };
+static_assert(sizeof(Manager) == 0x88, "Manager layout");
+static_assert(offsetof(Manager, m_PartyAlloc) == 0x28, "Manager layout");
+static_assert(offsetof(Manager, m_CloudWindPowerMax) == 0x80, "Manager layout");
 
 // The partner manager, while a field is loaded (0x7102579af8). Hidden: main reaches it directly
 // from the natives.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 
 // Builds the partners' hint list from the hint table (0x7100aa3180; in src/unknown/7100aa3148.cpp).

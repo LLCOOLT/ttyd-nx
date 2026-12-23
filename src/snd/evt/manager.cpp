@@ -9,6 +9,7 @@
 namespace snd {
 namespace fnd {
 
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template class FastAlloc<evt::Script, 0>;
 template class FastAlloc<evt::EventFlag, 0>;
 template class FastAlloc<evt::Event, 0>;
@@ -20,7 +21,7 @@ namespace evt {
 namespace {
 
 // A handle to `ptr`, made by storing the index before the serial.
-// FAKE: Handle(ptr) stores the serial first (docs/FAKES.md).
+// FAKE: Handle(ptr) stores the serial first.
 template <typename H>
 inline H HandleTo(const HandlePtr* ptr) {
     H handle;

@@ -100,6 +100,7 @@ public:
     void SetRotate(const nn::util::Float4& rotate) { m_Rotate = rotate; }
     void SetTranslate(const nn::util::Float3& translate) { m_Translate = translate; }
 };
+static_assert(sizeof(ResBone) == 0x60, "ResBone layout");
 
 // A skeleton resource.
 class ResSkeleton {
@@ -136,6 +137,7 @@ public:
     // The three vectors of the inverse bind matrix of smooth matrix `mtxIndex`.
     const float* GetInvModelMtx(int mtxIndex) const { return m_pInvModelMtxArray + mtxIndex * 12; }
 };
+static_assert(sizeof(ResSkeleton) == 0x40, "ResSkeleton layout");
 
 // The local transform of a bone (0x60 bytes).
 struct LocalMtx {
@@ -147,6 +149,8 @@ struct LocalMtx {
     nn::util::Vector3fType scale;         // 0x10
     nn::util::MatrixRowMajor4x3fType mtx;  // 0x20
 };
+static_assert(sizeof(LocalMtx) == 0x60, "LocalMtx layout");
+static_assert(offsetof(LocalMtx, mtx) == 0x20, "LocalMtx layout");
 
 // A skeleton instance of a model.
 class SkeletonObj {
@@ -191,6 +195,7 @@ public:
     void SetCalculateWorldCallback(ICalculateWorldCallback* callback) { m_pCallback = callback; }
     void SetCallbackBoneIndex(int boneIndex) { m_CallbackBone = static_cast<u16>(boneIndex); }
 };
+static_assert(sizeof(SkeletonObj) == 0x60, "SkeletonObj layout");
 
 }  // namespace g3d
 }  // namespace nn

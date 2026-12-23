@@ -19,6 +19,7 @@ namespace ui {
 
 UIShot::~UIShot() {}
 
+// Loads the arrow and the three buttons.
 void UIShot::entry() {
     if (isEntried()) {
         return;
@@ -45,12 +46,14 @@ void UIShot::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 void UIShot::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
+// Readies the display once it is loaded, and hides it when its closing animation is over.
 void UIShot::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -65,6 +68,7 @@ void UIShot::update() {
     }
 }
 
+// Draws the arrow while a throw is aimed, and a button for each throw, lit if it was a good one.
 void UIShot::draw() {
     if (m_State == SHOT_STATE_SHOWN || m_State == SHOT_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -108,8 +112,10 @@ void UIShot::draw() {
     UIBase::draw();
 }
 
+// Does nothing: start() opens the display.
 void UIShot::show() {}
 
+// Hides the display.
 void UIShot::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();

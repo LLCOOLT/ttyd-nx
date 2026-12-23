@@ -1,4 +1,4 @@
-// The display of Showstopper (unit wld/btl/ui/ui_zubastar, 0x71008304b8).
+// The display of Supernova (unit wld/btl/ui/ui_zubastar, 0x71008304b8).
 
 #include "wld/btl/ui/ui_zubastar.h"
 
@@ -25,6 +25,7 @@ namespace ui {
 
 UIZubastar::~UIZubastar() {}
 
+// Loads the gauge, the button to mash and the lines of the cuts.
 void UIZubastar::entry() {
     if (isEntried()) {
         return;
@@ -93,6 +94,7 @@ void UIZubastar::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 void UIZubastar::release() {
     if (isEntried()) {
         UIBase::release();
@@ -108,6 +110,7 @@ void UIZubastar::updatePress() {
     }
 }
 
+// Keeps the button lit for 12 frames after each press.
 // 0x7100831e98
 void UIZubastar::update() {
     UIBase::update();
@@ -121,8 +124,10 @@ void UIZubastar::update() {
     }
 }
 
+// Does nothing: start() opens the display.
 void UIZubastar::show() {}
 
+// Hides the display.
 void UIZubastar::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();

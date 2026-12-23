@@ -53,6 +53,7 @@ void EffectDistributor::calc() {
         std::vector<std::unique_ptr<eft::Category> >& categories = eft::g_Manager->m_Categories;
         for (s32 c = static_cast<s32>(categories.size()) - 1; c >= 0; c--) {
             for (eft::Effect& effect : categories[c]->m_Effects) {
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma unroll
                 for (s32 i = 0; i < eft::Effect::EMITTER_MAX; i++) {
                     if (i >= effect.m_EmitterCount) {
@@ -100,6 +101,7 @@ void EffectDistributor::calc() {
     }
 }
 
+// Draws nothing itself: it only hands effects out.
 // 0x710096594c
 void EffectDistributor::draw(CommandBuffer& buffer) {}
 

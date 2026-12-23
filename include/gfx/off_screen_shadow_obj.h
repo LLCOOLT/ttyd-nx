@@ -4,6 +4,7 @@
 // drop shadow drawn from an off-screen view. Only the parameters are decompiled so far; their
 // names come from the property set ("drop_shadow"), the rest of the members are not mapped yet.
 
+#include <stddef.h>
 #include <memory>
 
 #include "gfx/element.h"
@@ -131,5 +132,16 @@ public:
     // draw skips the blur and shadow passes, leaving only the receiver (provisional name).
     bool m_SkipsBlur;         // 0xbcc
 };
+static_assert(sizeof(OffScreenShadowObj) == 0xbd0, "OffScreenShadowObj layout");
+static_assert(offsetof(OffScreenShadowObj, m_ElementManager) == 0x630, "OffScreenShadowObj layout");
+static_assert(offsetof(OffScreenShadowObj, m_LightPos) == 0x690, "OffScreenShadowObj layout");
+static_assert(offsetof(OffScreenShadowObj, m_Scene) == 0x850, "OffScreenShadowObj layout");
+static_assert(offsetof(OffScreenShadowObj, m_BlurSampler) == 0xaa8, "OffScreenShadowObj layout");
+static_assert(offsetof(OffScreenShadowObj, m_SkipsBlur) == 0xbcc, "OffScreenShadowObj layout");
+static_assert(sizeof(OffScreenShadowObj::Params) == 0x80, "OffScreenShadowObj::Params layout");
+static_assert(offsetof(OffScreenShadowObj::Params, m_DropShadowAmount) == 0x28, "OffScreenShadowObj::Params layout");
+static_assert(offsetof(OffScreenShadowObj::Params, m_UsesDistanceBlurFade) == 0x60,
+              "OffScreenShadowObj::Params layout");
+static_assert(offsetof(OffScreenShadowObj::Params, m_UsesHalfBlur) == 0x77, "OffScreenShadowObj::Params layout");
 
 }  // namespace gfx

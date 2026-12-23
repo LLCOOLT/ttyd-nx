@@ -29,10 +29,13 @@ struct ModelReflectionRect {
     // there is none.
     nn::gfx::DescriptorSlot m_ImageSlot;  // 0x130
 };
+static_assert(offsetof(ModelReflectionRect, m_ImageSlot) == 0x130, "ModelReflectionRect layout");
 struct ModelReflectionSource {
     void* pad_00;
     ModelReflectionRect* m_Rect;  // 0x08
 };
+static_assert(sizeof(ModelReflectionSource) == 0x10, "ModelReflectionSource layout");
+static_assert(offsetof(ModelReflectionSource, m_Rect) == 0x8, "ModelReflectionSource layout");
 
 class ModelReflectionCtrl {
 public:
@@ -68,13 +71,16 @@ public:
     util::TextureSet m_Target;                        // 0x80
     bool m_Enable = false;                            // 0x118
 };
+static_assert(sizeof(ModelReflectionCtrl) == 0x120, "ModelReflectionCtrl layout");
+static_assert(offsetof(ModelReflectionCtrl, m_Enable) == 0x118, "ModelReflectionCtrl layout");
+static_assert(offsetof(ModelReflectionCtrl::InitArg, m_Source) == 0x18, "ModelReflectionCtrl::InitArg layout");
 
 class ModelReflectionComponent : public ModelComponent {
 public:
     static const u16 KIND = 8;
 
-    // FAKE: defaulted out of line in src/gfx/model_reflection_component.cpp (docs/FAKES.md): an
-    // implicit inline constructor gives Party::init's unit an available_externally vtable.
+    // FAKE: defaulted out of line in src/gfx/model_reflection_component.cpp: an implicit inline
+    // constructor gives Party::init's unit an available_externally vtable.
     ModelReflectionComponent();
     ~ModelReflectionComponent() override;  // 0x7100a8aa10
 
@@ -89,5 +95,8 @@ public:
     std::shared_ptr<ModelReflectionCtrl> m_Ctrl;  // 0x20
     models::DefaultObj* m_Model = nullptr;        // 0x30
 };
+static_assert(sizeof(ModelReflectionComponent) == 0x38, "ModelReflectionComponent layout");
+static_assert(offsetof(ModelReflectionComponent, m_Finalizer) == 0x8, "ModelReflectionComponent layout");
+static_assert(offsetof(ModelReflectionComponent, m_Model) == 0x30, "ModelReflectionComponent layout");
 
 }  // namespace gfx

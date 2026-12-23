@@ -4,6 +4,7 @@
 // bloom pass. The parameter names come from the property set ("bloom"); the other member names
 // are invented (NAME_PROVENANCE.md).
 
+#include <stddef.h>
 #include <array>
 #include <memory>
 
@@ -76,15 +77,15 @@ public:
     nn::gfx::BlendState m_MaskBlend;            // 0x1230: blend mode 5
     // The "bloom" settings the constant buffer is filled from.
     struct Settings {
-        f32 m_Threshold = 1.0f;              // 0x1258
-        f32 m_Power = 1.0f;                  // 0x125c
-        f32 m_CustomThreshold = 1.0f;        // 0x1260
-        f32 m_CustomPower = 1.0f;            // 0x1264
-        f32 m_BlendFactor = 1.0f;            // 0x1268
-        bool m_IsMaskBinarization = false;   // 0x126c
-        bool m_EnablesFastMode = false;      // 0x126d
-        bool m_EnablesBloom = true;          // 0x126e
-        bool m_EnablesSmoothFilter = false;  // 0x126f
+        f32 m_Threshold = 1.0f;              // 0x00
+        f32 m_Power = 1.0f;                  // 0x04
+        f32 m_CustomThreshold = 1.0f;        // 0x08
+        f32 m_CustomPower = 1.0f;            // 0x0c
+        f32 m_BlendFactor = 1.0f;            // 0x10
+        bool m_IsMaskBinarization = false;   // 0x14
+        bool m_EnablesFastMode = false;      // 0x15
+        bool m_EnablesBloom = true;          // 0x16
+        bool m_EnablesSmoothFilter = false;  // 0x17
     };
     Settings m_Settings;  // 0x1258
     util::Sampler m_PointSampler;        // 0x1270
@@ -99,6 +100,16 @@ public:
     nn::gfx::DepthStencilState m_StencilEqual;   // 0x1344: passes where the stencil is 1, clearing it
     nn::gfx::DepthStencilState m_StencilNotEqual;  // 0x1360: passes where it is not, clearing it
 };
+static_assert(sizeof(Bloom) == 0x1380, "Bloom layout");
+static_assert(offsetof(Bloom, m_BloomShaders) == 0x630, "Bloom layout");
+static_assert(offsetof(Bloom, m_BlurWorkTargets) == 0xf78, "Bloom layout");
+static_assert(offsetof(Bloom, m_Quality) == 0x12f0, "Bloom layout");
+static_assert(offsetof(Bloom, m_StencilNotEqual) == 0x1360, "Bloom layout");
+static_assert(offsetof(Bloom::Params, m_Unused) == 0x20, "Bloom::Params layout");
+static_assert(sizeof(Bloom::BlurParams) == 0x20, "Bloom::BlurParams layout");
+static_assert(offsetof(Bloom::BlurParams, m_TexelStep) == 0x18, "Bloom::BlurParams layout");
+static_assert(sizeof(Bloom::Settings) == 0x18, "Bloom::Settings layout");
+static_assert(offsetof(Bloom::Settings, m_EnablesSmoothFilter) == 0x17, "Bloom::Settings layout");
 
 }  // namespace post
 }  // namespace gfx

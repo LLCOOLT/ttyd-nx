@@ -51,6 +51,7 @@ struct ChorobonWork {
 };
 
 // Defined here, as in main; not static, so the compiler leaves it alone before the link.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) ChorobonWork* g_ChorobonWork = nullptr;  // 0x710260d000
 
 }  // namespace hei_10

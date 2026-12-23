@@ -388,7 +388,7 @@ INSTANCES(MESH_D);
 
 // Not a function of its own in main: inlined at link time into CollisionStep::run, twice.
 // FAKE: defined in this file so that run has two loops less before the link, which lets its loop over the
-// players be unswitched on the debug flag (docs/FAKES.md).
+// players be unswitched on the debug flag.
 void VisitShapePairs(CollisionStep* step, u32 flags) {
     for (ShapeObj* shape : step->m_Shapes) {
         void* object = shape->m_Shape;

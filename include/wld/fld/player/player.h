@@ -49,7 +49,8 @@ class Player;
 
 namespace chr {
 // Player's node inlines Chr's guard and node in its cold path (Check_Door::check,
-// Check_Bero::check). FAKE: see InlinesChrNode in wld/chr/chr.h.
+// Check_Bero::check).
+// FAKE: Player's node is inlined there (see InlinesChrNode in wld/chr/chr.h).
 template <>
 struct InlinesChrNode<fld::player::Player> {
     static constexpr bool value = true;
@@ -220,6 +221,10 @@ struct ActionParam {
     f32 ototoRotY;        // 0x40
     u8 pad_44[0x50 - 0x44];
 };
+static_assert(sizeof(ActionParam) == 0x50, "ActionParam layout");
+static_assert(offsetof(ActionParam, ototoCount) == 0x24, "ActionParam layout");
+static_assert(offsetof(ActionParam, ototoRotY) == 0x40, "ActionParam layout");
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const ActionParam g_ActionParam;
 
 // Values the characters' and the player's movement reads and counts (0x7100ee5180; writable, and
@@ -438,6 +443,8 @@ struct StopRestart {
     s32 mode;                   // 0x30: STOP_RESTART_* (zeroed by the value-initialisation)
     bool restart = false;              // 0x34: StopWait::restart named it; the next update restarts it
 };
+static_assert(sizeof(StopRestart) == 0x38, "StopRestart layout");
+static_assert(offsetof(StopRestart, restart) == 0x34, "StopRestart layout");
 
 class Player;
 
@@ -475,6 +482,8 @@ struct StopWait {
     u8 pad_4a[0x4c - 0x4a];
     s32 stopFrames = 0;  // 0x4c: cleared as a stop is taken (requestStop)
 };
+static_assert(sizeof(StopWait) == 0x50, "StopWait layout");
+static_assert(offsetof(StopWait, stopFrames) == 0x4c, "StopWait layout");
 
 // The stick levels of the player's moves (the object at 0x1010; the class is not mapped; only the
 // members used are named).
@@ -592,6 +601,12 @@ struct SystemCtrl {
     };
     math::Vec3 downDokanPos;  // 0x230: the centre of the pipe's area box
 };
+static_assert(sizeof(SystemCtrl) == 0x240, "SystemCtrl layout");
+static_assert(offsetof(SystemCtrl, staying) == 0x60, "SystemCtrl layout");
+static_assert(offsetof(SystemCtrl, riseSpeed) == 0xc4, "SystemCtrl layout");
+static_assert(offsetof(SystemCtrl, blinkCount) == 0x148, "SystemCtrl layout");
+static_assert(offsetof(SystemCtrl, stopHold) == 0x1c0, "SystemCtrl layout");
+static_assert(offsetof(SystemCtrl, downDokanPos) == 0x230, "SystemCtrl layout");
 
 // Event and outside flags (the object at 0x1018; the class is not mapped).
 struct Flags {
@@ -621,6 +636,9 @@ struct PlayerStyle {
     u32 m_SpeedFrames[3] = {};
     u32 m_KeyMask = 0;  // 0x5c: keys the style ignores (PlayerKey::update)
 };
+static_assert(sizeof(PlayerStyle) == 0x60, "PlayerStyle layout");
+static_assert(offsetof(PlayerStyle, m_WalkSpeed) == 0x40, "PlayerStyle layout");
+static_assert(offsetof(PlayerStyle, m_KeyMask) == 0x5c, "PlayerStyle layout");
 
 // A state of the player's state machine (RTTI wld::base::State<wld::fld::player::Player>).
 typedef base::State<Player> State;
@@ -636,6 +654,8 @@ struct StickSpin {
     // 0x710053e274: one frame of the stick (x, y); returns the turns made.
     f32 update(f32 x, f32 y);
 };
+static_assert(sizeof(StickSpin) == 0x14, "StickSpin layout");
+static_assert(offsetof(StickSpin, done) == 0x10, "StickSpin layout");
 
 // The roll mode's turning (the object at PlayerStateManager + 0x5c; the class name is not known).
 struct RollWork {
@@ -688,6 +708,8 @@ struct RollWork {
     f32 dir;       // 0x38: the direction the angles were made for
     bool unused3c = false;  // 0x3c: set in updateSpeed on group 9 air hit
 };
+static_assert(offsetof(RollWork, sideAngle) == 0x20, "RollWork layout");
+static_assert(offsetof(RollWork, unused3c) == 0x3c, "RollWork layout");
 
 // The player's state machine (RTTI wld::fld::player::PlayerStateManager, the object at 0xff8).
 class PlayerStateManager : public base::StateManager<Player, PlayerStateId> {
@@ -770,6 +792,9 @@ public:
     RollWork m_Roll;  // 0x5c
     StickSpin m_StickSpin;    // 0x9c: the stick's turning (the bellows in Stay, the spring jump)
 };
+static_assert(sizeof(PlayerStateManager) == 0xb0, "PlayerStateManager layout");
+static_assert(offsetof(PlayerStateManager, m_Player) == 0x40, "PlayerStateManager layout");
+static_assert(offsetof(PlayerStateManager, m_StickSpin) == 0x9c, "PlayerStateManager layout");
 
 // The state of the style change (state 0xf), which knows the state it leads to.
 class StyleChangeState : public State {
@@ -781,6 +806,8 @@ public:
 
     s32 m_NextId;  // 0x50
 };
+static_assert(sizeof(StyleChangeState) == 0x58, "StyleChangeState layout");
+static_assert(offsetof(StyleChangeState, m_NextId) == 0x50, "StyleChangeState layout");
 
 // The player's keys (the object at Player + 0xfa8; the class name is not known). FIXME: Player
 // still maps some of its words on its own (m_PartyAbilityButtons, m_Buttons, m_HintFlags,
@@ -798,6 +825,7 @@ struct PlayerKey {
     s32 forceTimer;            // 0x40: frames forceMask is still added to disabled
     u32 forceMask;             // 0x44
 };
+static_assert(offsetof(PlayerKey, forceMask) == 0x44, "PlayerKey layout");
 
 // Bits of PlayerKey::keys and PlayerKey::disabled (named after the player's switches that turn
 // them off).
@@ -1156,7 +1184,7 @@ public:
     bool isJabaraJumpData() const;
     // The jump data is "mario_jumpstand" (src/wld/fld/player/style.cpp).
     bool isJumpStandData() const;
-    // FAKE: the foot flags are read as a whole (a volatile read; see FAKES.md).
+    // FAKE: the foot flags are read as a whole (a volatile read).
     u64 getHitFootFlag() const {
         const volatile u64& flag = m_HitFootFlag;
         return flag;
@@ -1184,7 +1212,7 @@ public:
     }
 
     struct {
-    // FAKE: the array clears them in one piece, apart from the switches after them (docs/FAKES.md).
+    // FAKE: the array clears them in one piece, apart from the switches after them.
     union {
         bool m_ActionSwitches[0xb] = {};  // 0xf20
         struct {
@@ -1327,7 +1355,8 @@ public:
     bool m_MovePowerForPaperModeGame = false;  // 0x1164
     u8 pad_1165[0x1168 - 0x1165];
     f32 m_StickMoveScale = 1.0f;    // 0x1168
-    // 0x116c: negative, positive. FAKE: the union has them cleared one by one (docs/FAKES.md).
+    // 0x116c: negative, positive.
+    // FAKE: the union has them cleared one by one.
     union {
         bool m_DisableMoveX[2];
         struct {
@@ -1419,7 +1448,7 @@ static_assert(offsetof(Player, m_AutoDisposList) == 0x13b0, "Player layout");
 static_assert(offsetof(Player, m_YoshiFlyEndValue) == 0x1480, "Player layout");
 
 // FAKE: false, from another unit (style.cpp): inlined at link time only, it keeps the constructor's
-// clears of the switches in pieces until then (docs/FAKES.md, Player::Player).
+// clears of the switches in pieces until then (Player::Player).
 bool SwitchOff();
 
 // 0x71008e763c: the roll's top speed and acceleration now (RollWork::updateSpeed; name invented).
@@ -1440,5 +1469,5 @@ extern __attribute__((visibility("hidden"))) const char* g_YoshiModels[7][3];
 }  // namespace fld
 }  // namespace wld
 
-// FAKE: see wld::chr::StaticChrType.
+// Kept (possibly original): the node is instantiated in one file only (see wld::chr::StaticChrType).
 extern template const wld::chr::ChrType* wld::chr::StaticChrType<wld::fld::player::Player, wld::chr::Chr>();

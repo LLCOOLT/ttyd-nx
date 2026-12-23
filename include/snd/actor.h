@@ -130,5 +130,9 @@ public:
     Handle m_TriggerSet;
     mutable Handle m_Action;
 };
+static_assert(sizeof(Actor) == 0x958, "Actor layout");
+static_assert(offsetof(Actor, m_Node) == 0x8a0, "Actor layout");
+static_assert(offsetof(Actor, m_IsTargetPosChanged) == 0x905, "Actor layout");
+static_assert(offsetof(Actor, m_Mutex) == 0x918, "Actor layout");
 
 }  // namespace snd

@@ -40,7 +40,7 @@ static __attribute__((always_inline)) inline void LandOnFloor(Puni* puni, math::
                 char name[64];
                 sprintf(name, "GSW_MRI_TRAP_%d", no / 8);
                 // FAKE: `no` passed through an empty asm after the sprintf, so Reassociate ranks the
-                // cleared bit's mask above getGsw's result and keeps it first in the `and` (docs/FAKES.md).
+                // cleared bit's mask above getGsw's result and keeps it first in the `and`.
                 FAKE_VALUE(no);
                 u8 bits = pouch::g_Switch->getGsw(name);
                 // The trap's bit is cleared.
@@ -78,7 +78,7 @@ void puniModeFall(Puni* puni) {
             puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
         } else if (!(puni->m_HitKind[0] == PUNI_HIT_FLOOR || puni->m_HitKind[1] == PUNI_HIT_FLOOR) &&
                    (puni->m_HitKind[0] == PUNI_HIT_UPDRAFT || puni->m_HitKind[1] == PUNI_HIT_UPDRAFT)) {
-            // A floor hit lands below, with every other hit (one LandOnFloor site; see the FAKE above).
+            // A floor hit lands below, with every other hit (one LandOnFloor site; see the comment above).
             puni->m_Anim = POSE_NOM_NUM;
             puni->m_NextMode = PUNI_MODE_PREUPDRAFT;
         } else if (!(puni->m_HitKind[0] == PUNI_HIT_FLOOR || puni->m_HitKind[1] == PUNI_HIT_FLOOR) &&
@@ -211,7 +211,7 @@ void puniModeUpdraft(Puni* puni) {
             math::Vec3 dir;
             dir = away.XY();
             // FAKE: the assume (true: dir's z and w are 0) is a second reader of `dir`, and w is cleared through
-            // the integer view of the lanes, so InstCombine keeps the w = 0 main writes again (docs/FAKES.md).
+            // the integer view of the lanes, so InstCombine keeps the w = 0 main writes again.
             __builtin_assume((unsigned __int128)dir._v != ((unsigned __int128)1 << 127));
             puni->m_MoveStart._v = nn::util::neon::VectorZeroW(dir._v);
             puni->m_JumpB = puni->m_Wind / 100.0f * 0.1f + PUNI_UPDRAFT_XSPEED;
@@ -275,7 +275,7 @@ void puniModeUpdraft(Puni* puni) {
         if (puni->m_HitKind[0] == PUNI_HIT_FLOOR || puni->m_HitKind[1] == PUNI_HIT_FLOOR) {
             // Through floors it rises on regardless.
             // FAKE: w cleared through the integer view of the lanes, then z set again from `pos`. Main keeps
-            // both lane moves; pos's own operator= or set_z folds the second one (docs/FAKES.md).
+            // both lane moves; pos's own operator= or set_z folds the second one.
             math::Vec3 from(nn::util::neon::VectorZeroW(pos._v));
             from._v = vsetq_lane_f32(pos.get_z(), from._v, 2);
             puni->m_Velocity = velocity;

@@ -17,7 +17,9 @@
 #include "script/game.h"
 #include "math/interp.h"
 #include "nn/os/os_Tick.h"
+#include "script/field.h"
 #include "sys/time/manager.h"
+#include "wld/chr/hit_part.h"
 #include "wld/fld/col/manager.h"
 #include "wld/fld/manager.h"
 #include "wld/gfx_obj.h"
@@ -25,14 +27,6 @@
 #include "wld/fld/player/activate_shape.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/state.h"
-
-// An entry of the field's parameter table and its lookup (src/script/field.cpp).
-struct FieldData {
-    const char* m_Id;
-    f32 m_Float;           // 0x8
-    const char* m_String;  // 0x10
-};
-const FieldData* GetParameter(const char* id, s32 offset);
 
 namespace wld {
 namespace fld {
@@ -185,7 +179,7 @@ void HipAttack::update(Player* player) {
         if (static_cast<f32>(m_Time) > wait) {
             m_Time = 0;
             if (player->m_Koopa2D) {
-                // FAKE: the draw flags are read as a whole (a volatile read; see FAKES.md).
+                // FAKE: the draw flags are read as a whole (a volatile read).
                 const volatile u32& drawFlags = player->m_DrawFlags;
                 if (m_PassedSavedY && m_YSaved && (drawFlags & 0x80) == 0) {
                     // Bowser broke through: the fall goes on.
@@ -321,8 +315,8 @@ afterLanding:
 
 // 0x71008e2128
 void HipAttack::exit(Player* player) {
-    player->m_HitShape->findPart("hipattack_shake")->enabled = false;
-    player->m_HitShape->findPart("hipattack_impact")->enabled = false;
+    chr::FindPart(player->m_HitShape, "hipattack_shake")->enabled = false;
+    chr::FindPart(player->m_HitShape, "hipattack_impact")->enabled = false;
     player->m_HitObj->hipAttack = false;
     SetExportOffset(player, 0.0f, false);
     player->m_SucceededHipAttack = true;

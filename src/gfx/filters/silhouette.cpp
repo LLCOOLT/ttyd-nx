@@ -29,8 +29,8 @@ static inline void ClearTarget(SilhouetteResolver* resolver, CommandBuffer& buff
         const nn::gfx::ColorTargetView* target = resolver->m_Target->m_Targets.get();
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
         buffer.current().SetRenderTargets(1, &target, nullptr);
-        f32 zero = 0.0f;
-        nvnCommandBufferClearColor(buffer.currentNvn(), 0, &zero, 1);
+        u32 zero = 0;
+        nvnCommandBufferClearColorui(buffer.currentNvn(), 0, &zero, 1);
         const nn::gfx::ColorTargetView* nullTarget = nullptr;
         buffer.current().SetRenderTargets(1, &nullTarget, nullptr);
         resolver->m_IsTargetCleared = true;
@@ -104,7 +104,7 @@ void Silhouette::draw(CommandBuffer& buffer) {
     }
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
 
-    // FAKE: branch weight (docs/FAKES.md) lays the plain branch out before the resolver's, as main.
+    // FAKE: branch weight lays the plain branch out before the resolver's, as main.
     if (__builtin_expect_with_probability(m_LinkedObj == nullptr || m_LinkedObj->isHidden(), 1, 0.655)) {
         {
             std::shared_ptr<FrameBuffer> shared = m_Manager->m_SharedFrameBuffer;
@@ -155,7 +155,7 @@ void Silhouette::draw(CommandBuffer& buffer) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_SharedDepth = nullptr;
 
-    // FAKE: branch weights (docs/FAKES.md) keep the gbuffer reference's release inline and the arm without
+    // FAKE: branch weights keep the gbuffer reference's release inline and the arm without
     // m_GetScreenPos inside this block, as main.
     if (__builtin_expect_with_probability(!m_IsInBattle, 1, 0.6) && !m_MaskIds.empty() &&
         __builtin_expect_with_probability(m_StencilMask == 0, 1, 0.9)) {
@@ -363,7 +363,7 @@ void Silhouette::calc() {
         } else {
             if (m_FadeState < 1) {
                 m_FadeAlpha = m_Manager->m_Renderer->m_SilhouetteVisibility;
-                // FAKE: weak branch weight (docs/FAKES.md) keeps the mask-id search inline, as main.
+                // FAKE: weak branch weight keeps the mask-id search inline, as main.
                 if (m_ThresholdBegin < 0.01f && __builtin_expect_with_probability(!m_IsInBattle, 1, 0.6) && !m_MaskIds.empty() && m_StencilMask == 0) {
                     u8* data = m_FillUniform.map<u8>();
                     if (data != nullptr) {

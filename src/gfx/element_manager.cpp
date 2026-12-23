@@ -20,6 +20,7 @@ static inline void InsertDebugMarker(CommandBuffer& buffer, const Element* eleme
                                       element->m_Name ? element->m_Name : "(unknown)");
 }
 
+// Adds an element to the list.
 void List::add(const Element* element) {
     m_Elements.emplace_back(element);
 }
@@ -343,6 +344,8 @@ set:
     buffer.m_Buffers[current].SetBlendState(state);
 }
 
+// Sets the blend, rasterizer and depth-stencil states an element needs, only those that differ from the element
+// drawn before it. `stateMask` names states to leave alone (1 blend, 2 rasterizer, 4 depth-stencil).
 // 0x71002411f0
 void Manager::applyStates(CommandBuffer& buffer, const Element* element, const Element* previous, s32 stateMask,
                           s32 drawStep, s32 variant) const {
@@ -360,7 +363,7 @@ void Manager::applyStates(CommandBuffer& buffer, const Element* element, const E
             nn::gfx::DepthStencilState* state =
                 m_DepthStencilOverride ? m_DepthStencilOverride : &m_DepthStencilStates[variant];
             if (m_DepthStencilSetup) {
-                m_DepthStencilSetup(drawStep, *state, element, nullptr, m_DepthTest);
+                m_DepthStencilSetup(static_cast<SubRenderPass>(drawStep), *state, element, nullptr, m_DepthTest);
             } else {
                 SetupDepthStencilState(drawStep, &m_DepthStencilStates[variant], element, m_DepthTest);
             }
@@ -378,7 +381,7 @@ void Manager::applyStates(CommandBuffer& buffer, const Element* element, const E
         }
         if (!(stateMask & 4)) {
             if (m_DepthStencilSetup && m_DepthStencilOverride) {
-                m_DepthStencilSetup(drawStep, *m_DepthStencilOverride, element, previous, m_DepthTest);
+                m_DepthStencilSetup(static_cast<SubRenderPass>(drawStep), *m_DepthStencilOverride, element, previous, m_DepthTest);
                 nn::gfx::DepthStencilState* state = m_DepthStencilOverride;
                 buffer.current().SetDepthStencilState(state);
             } else if (element->m_BlendType != previous->m_BlendType ||
@@ -399,8 +402,7 @@ namespace gfx {
 namespace element {
 
 // 0x7100241624
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) Manager::Manager(const InitArg& arg)
     : m_Capacity(arg.m_Capacity),
       m_Name(arg.m_Name ? arg.m_Name : ""),
@@ -415,11 +417,11 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
       m_TaskStateMask(0),
       m_TaskShaderType(0x25),
       m_IsParallel(arg.m_Flag),
-      // FAKE (docs/FAKES.md): the stacks cleared explicitly, so their null stores' address is an
-      // inbounds field address and the scheduler moves mem::g_Manager's load above them as in main.
+      // FAKE: the stacks cleared explicitly, so their null stores' address is an inbounds field
+      // address and the scheduler moves mem::g_Manager's load above them as in main.
       m_TaskStacks{nullptr, nullptr},
-      // FAKE (docs/FAKES.md): the assume (no code) ends MemCpyOpt's scan after the stacks' clears, so
-      // their memset stays ahead of this store as in main instead of being placed after it.
+      // FAKE: the assume (no code) ends MemCpyOpt's scan after the stacks' clears, so their memset
+      // stays ahead of this store as in main instead of being placed after it.
       m_IsRunning((__builtin_assume(arg.m_FrontFace != -1), false)),
       m_FrontFace(arg.m_FrontFace),
       m_DepthTest(true),
@@ -480,8 +482,8 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
         return;
     }
     // Two worker threads, each recording into its own command buffer.
-    // FAKE: a lambda called in place (docs/FAKES.md): its locals are placed first in the frame,
-    // so the name buffer gets main's slot at the top (fp-0x20) apart from the state infos.
+    // FAKE: a lambda called in place: its locals are placed first in the frame, so the name buffer
+    // gets main's slot at the top (fp-0x20) apart from the state infos.
     [this] {
     CommandBuffer::InitArg bufferArg;
     bufferArg.m_Name = nullptr;
@@ -506,8 +508,8 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
         taskArg->m_Index = i;
         taskArg->m_Manager = this;
         m_TaskStacks[i].reset(static_cast<u8*>(mem::g_Manager->Alloc(0x100000, 0x1000, 0)));
-        // FAKE (docs/FAKES.md): the stack read back through the address one past the task
-        // arguments, so GVN does not share the clear's address with it (spilled otherwise).
+        // FAKE: the stack read back through the address one past the task arguments, so GVN does
+        // not share the clear's address with it (spilled otherwise).
         nn::os::CreateThread(thread, drawTask, &m_TaskArgs[i], reinterpret_cast<std::unique_ptr<u8[]>*>(&m_TaskArgs[TASK_COUNT])[i].get(), 0x100000, 0x10);
         nn::os::SetThreadCoreMask(thread, i, 1 << i);
         char name[0x20];
@@ -525,8 +527,7 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
 }
 
 // 0x7100241f84
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) Manager::~Manager() {
     if (m_IsParallel) {
         m_IsRunning = false;
@@ -641,6 +642,7 @@ void Manager::drawTask(void* arg) {
 
 namespace models {
 
+// Whether the debug element is drawn: never in this version.
 bool IsDebugElementShown() {
     return false;
 }

@@ -22,6 +22,7 @@
 #include "wld/angle.h"
 #include "wld/base/model.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/data/blend_mm.h"
 #include "wld/btl/stage.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/constants.h"
@@ -72,6 +73,7 @@ static inline void ChangePoseType(UNITPARTS* p, s32 type, f32 blend, u32 flags, 
     }
 }
 
+// Whether a unit's part has any of the properties `attr` (PARTSATTR_*).
 static bool CheckPartsAttribute(s32 id, s32 parts, s32 attr) {
     UNITPARTS* p = GetParts(id, parts);
     bool on;
@@ -84,6 +86,7 @@ static bool CheckPartsAttribute(s32 id, s32 parts, s32 attr) {
     return on;
 }
 
+// Gives a unit's part properties (PARTSATTR_*).
 static void OnPartsAttribute(s32 id, s32 parts, s32 attr) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -92,6 +95,7 @@ static void OnPartsAttribute(s32 id, s32 parts, s32 attr) {
     as::Context::current()->done();
 }
 
+// Takes properties from a unit's part (PARTSATTR_*).
 static void OffPartsAttribute(s32 id, s32 parts, s32 attr) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -100,6 +104,7 @@ static void OffPartsAttribute(s32 id, s32 parts, s32 attr) {
     as::Context::current()->done();
 }
 
+// Whether a unit's part hits back in any of the ways `attr`, such as with spikes or fire.
 static bool CheckPartsCounterAttribute(s32 id, s32 parts, s32 attr) {
     UNITPARTS* p = GetParts(id, parts);
     bool on;
@@ -112,6 +117,7 @@ static bool CheckPartsCounterAttribute(s32 id, s32 parts, s32 attr) {
     return on;
 }
 
+// Makes a unit's part hit back in the ways `attr`.
 static void OnPartsCounterAttribute(s32 id, s32 parts, s32 attr) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -120,6 +126,7 @@ static void OnPartsCounterAttribute(s32 id, s32 parts, s32 attr) {
     as::Context::current()->done();
 }
 
+// Stops a unit's part from hitting back in the ways `attr`.
 static void OffPartsCounterAttribute(s32 id, s32 parts, s32 attr) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -128,6 +135,8 @@ static void OffPartsCounterAttribute(s32 id, s32 parts, s32 attr) {
     as::Context::current()->done();
 }
 
+// Sets the defence of a unit's part against each kind of attack: normal, fire, ice, explosion,
+// electric.
 static void ChangeDefence(s32 id, s32 parts, s32 normal, s32 fire, s32 ice, s32 exp, s32 thunder) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -140,6 +149,7 @@ static void ChangeDefence(s32 id, s32 parts, s32 normal, s32 fire, s32 ice, s32 
     as::Context::current()->done();
 }
 
+// Adds to the defence of a unit's part against normal attacks.
 static void AddDefenceNormal(s32 id, s32 parts, s32 point) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -148,6 +158,7 @@ static void AddDefenceNormal(s32 id, s32 parts, s32 point) {
     as::Context::current()->done();
 }
 
+// Adds to the defence of a unit's part against fire.
 static void AddDefenceFire(s32 id, s32 parts, s32 point) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -156,6 +167,7 @@ static void AddDefenceFire(s32 id, s32 parts, s32 point) {
     as::Context::current()->done();
 }
 
+// Adds to the defence of a unit's part against ice.
 static void AddDefenceIce(s32 id, s32 parts, s32 point) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -164,6 +176,7 @@ static void AddDefenceIce(s32 id, s32 parts, s32 point) {
     as::Context::current()->done();
 }
 
+// Adds to the defence of a unit's part against explosions.
 static void AddDefenceExp(s32 id, s32 parts, s32 point) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -172,6 +185,7 @@ static void AddDefenceExp(s32 id, s32 parts, s32 point) {
     as::Context::current()->done();
 }
 
+// Adds to the defence of a unit's part against electricity.
 static void AddDefenceThunder(s32 id, s32 parts, s32 point) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -180,6 +194,7 @@ static void AddDefenceThunder(s32 id, s32 parts, s32 point) {
     as::Context::current()->done();
 }
 
+// The defence of a unit's part against normal attacks.
 static s32 GetDefenceNormal(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     s32 defence;
@@ -192,6 +207,7 @@ static s32 GetDefenceNormal(s32 id, s32 parts) {
     return defence;
 }
 
+// The defence of a unit's part against fire.
 static s32 GetDefenceFire(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     s32 defence;
@@ -204,6 +220,7 @@ static s32 GetDefenceFire(s32 id, s32 parts) {
     return defence;
 }
 
+// The defence of a unit's part against ice.
 static s32 GetDefenceIce(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     s32 defence;
@@ -216,6 +233,7 @@ static s32 GetDefenceIce(s32 id, s32 parts) {
     return defence;
 }
 
+// The defence of a unit's part against explosions.
 static s32 GetDefenceExp(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     s32 defence;
@@ -228,6 +246,7 @@ static s32 GetDefenceExp(s32 id, s32 parts) {
     return defence;
 }
 
+// The defence of a unit's part against electricity.
 static s32 GetDefenceThunder(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     s32 defence;
@@ -240,6 +259,8 @@ static s32 GetDefenceThunder(s32 id, s32 parts) {
     return defence;
 }
 
+// Sets how a unit's part takes each kind of attack (weak, immune, healed and so on): normal, fire,
+// ice, explosion, electric.
 static void ChangeDefenceAttr(s32 id, s32 parts, s32 normal, s32 fire, s32 ice, s32 exp, s32 thunder) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -252,6 +273,7 @@ static void ChangeDefenceAttr(s32 id, s32 parts, s32 normal, s32 fire, s32 ice, 
     as::Context::current()->done();
 }
 
+// Sets how a unit's part takes normal attacks.
 static void ChangeDefenceAttrNormal(s32 id, s32 parts, s32 normal) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -260,6 +282,7 @@ static void ChangeDefenceAttrNormal(s32 id, s32 parts, s32 normal) {
     as::Context::current()->done();
 }
 
+// Sets how a unit's part takes fire.
 static void ChangeDefenceAttrFire(s32 id, s32 parts, s32 fire) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -268,6 +291,7 @@ static void ChangeDefenceAttrFire(s32 id, s32 parts, s32 fire) {
     as::Context::current()->done();
 }
 
+// Sets how a unit's part takes ice.
 static void ChangeDefenceAttrIce(s32 id, s32 parts, s32 ice) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -276,6 +300,7 @@ static void ChangeDefenceAttrIce(s32 id, s32 parts, s32 ice) {
     as::Context::current()->done();
 }
 
+// Sets how a unit's part takes explosions.
 static void ChangeDefenceAttrExp(s32 id, s32 parts, s32 exp) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -284,6 +309,7 @@ static void ChangeDefenceAttrExp(s32 id, s32 parts, s32 exp) {
     as::Context::current()->done();
 }
 
+// Sets how a unit's part takes electricity.
 static void ChangeDefenceAttrThunder(s32 id, s32 parts, s32 thunder) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -292,6 +318,7 @@ static void ChangeDefenceAttrThunder(s32 id, s32 parts, s32 thunder) {
     as::Context::current()->done();
 }
 
+// Whether normal attacks hurt a unit's part in the usual way.
 static bool CheckDefenceAttrNormal(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     bool normal;
@@ -304,6 +331,7 @@ static bool CheckDefenceAttrNormal(s32 id, s32 parts) {
     return normal;
 }
 
+// The width of a unit's part.
 static f32 GetPartsWidth(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     f32 width = 0.0f;
@@ -314,6 +342,7 @@ static f32 GetPartsWidth(s32 id, s32 parts) {
     return width;
 }
 
+// Sets one of the numbers that the scripts keep for a unit's part.
 static void SetPartsWork(s32 id, s32 parts, s32 no, s32 value) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -324,6 +353,7 @@ static void SetPartsWork(s32 id, s32 parts, s32 no, s32 value) {
 }
 
 
+// Adds to one of the numbers that the scripts keep for a unit's part.
 static void AddPartsWork(s32 id, s32 parts, s32 no, s32 value) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -337,6 +367,7 @@ static void AddPartsWork(s32 id, s32 parts, s32 no, s32 value) {
 }
 
 
+// One of the numbers that the scripts keep for a unit's part, with fractions.
 static f32 GetPartsWorkFloat(s32 id, s32 parts, s32 no) {
     UNITPARTS* p = GetParts(id, parts);
     f32 value = 0.0f;
@@ -352,6 +383,7 @@ static f32 GetPartsWorkFloat(s32 id, s32 parts, s32 no) {
 }
 
 
+// Sets one of the numbers that the scripts keep for a unit's part, with fractions.
 static void SetPartsWorkFloat(s32 id, s32 parts, s32 no, f32 value) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -362,6 +394,8 @@ static void SetPartsWorkFloat(s32 id, s32 parts, s32 no, f32 value) {
 }
 
 
+// Adds to one of the numbers that the scripts keep for a unit's part. When it is a whole number,
+// only the whole part is added.
 static void AddPartsWorkFloat(s32 id, s32 parts, s32 no, f32 value) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -375,6 +409,7 @@ static void AddPartsWorkFloat(s32 id, s32 parts, s32 no, f32 value) {
 }
 
 
+// Sets one of the texts that the scripts keep for a unit's part.
 static void SetPartsWorkString(s32 id, s32 parts, s32 no, const as::string& value) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -385,6 +420,7 @@ static void SetPartsWorkString(s32 id, s32 parts, s32 no, const as::string& valu
     as::Context::current()->done();
 }
 
+// Plays the animation `pose` of a unit's part, unless it is playing already.
 static void AnimeChangePose(s32 id, s32 parts, const as::string& pose) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -394,6 +430,7 @@ static void AnimeChangePose(s32 id, s32 parts, const as::string& pose) {
 }
 
 
+// Plays the animation `pose` of a unit's part, blending into it over `blend`.
 static void AnimeChangePoseBlend(s32 id, s32 parts, const as::string& pose, f32 blend) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -403,6 +440,7 @@ static void AnimeChangePoseBlend(s32 id, s32 parts, const as::string& pose, f32 
 }
 
 
+// Plays the animation `pose` of a unit's part from the start, even if it is playing already.
 static void AnimeChangePoseForce(s32 id, s32 parts, const as::string& pose) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -412,6 +450,7 @@ static void AnimeChangePoseForce(s32 id, s32 parts, const as::string& pose) {
 }
 
 
+// Plays the animation `pose` of a unit's part from the start, blending into it over `blend`.
 static void AnimeChangePoseForce(s32 id, s32 parts, const as::string& pose, f32 blend) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -420,6 +459,8 @@ static void AnimeChangePoseForce(s32 id, s32 parts, const as::string& pose, f32 
     as::Context::current()->done();
 }
 
+// Plays the animation that a unit's part has for the situation `type` (POSETYPE_*), unless it is
+// playing already.
 static void AnimeChangePoseType(s32 id, s32 parts, s32 type) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -429,6 +470,8 @@ static void AnimeChangePoseType(s32 id, s32 parts, s32 type) {
 }
 
 
+// Plays the animation that a unit's part has for the situation `type` (POSETYPE_*), blending into
+// it over `blend`.
 static void AnimeChangePoseTypeBlend(s32 id, s32 parts, s32 type, f32 blend) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -438,6 +481,7 @@ static void AnimeChangePoseTypeBlend(s32 id, s32 parts, s32 type, f32 blend) {
 }
 
 
+// Plays the animation that a unit's part has for the situation `type` (POSETYPE_*) from the start.
 static void AnimeChangePoseTypeForce(s32 id, s32 parts, s32 type) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -447,6 +491,8 @@ static void AnimeChangePoseTypeForce(s32 id, s32 parts, s32 type) {
 }
 
 
+// Plays the animation that a unit's part has for the situation `type` (POSETYPE_*) from the start,
+// blending into it over `blend`.
 static void AnimeChangePoseTypeForceBlend(s32 id, s32 parts, s32 type, f32 blend) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -455,6 +501,7 @@ static void AnimeChangePoseTypeForceBlend(s32 id, s32 parts, s32 type, f32 blend
     as::Context::current()->done();
 }
 
+// Sets which part of a unit moves when the unit speaks.
 static void SetTalkBodyId(s32 id, s32 parts) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -463,6 +510,7 @@ static void SetTalkBodyId(s32 id, s32 parts) {
     as::Context::current()->done();
 }
 
+// Sets the animation a unit plays while it speaks.
 static void AnimeSetTalkPose(s32 id, const as::string& anime) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -472,6 +520,7 @@ static void AnimeSetTalkPose(s32 id, const as::string& anime) {
     as::Context::current()->done();
 }
 
+// The animation a unit plays while it speaks, empty when there is no such unit.
 static void AnimeGetTalkPose(s32 id, as::string& anime) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -482,6 +531,7 @@ static void AnimeGetTalkPose(s32 id, as::string& anime) {
     as::Context::current()->done();
 }
 
+// Sets the animation a unit plays after it has spoken.
 static void AnimeSetStayPose(s32 id, const as::string& anime) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -491,6 +541,7 @@ static void AnimeSetStayPose(s32 id, const as::string& anime) {
     as::Context::current()->done();
 }
 
+// Lets the unit's condition choose the animation of its part again.
 static void AnimeChangePoseFromTable(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -500,6 +551,7 @@ static void AnimeChangePoseFromTable(s32 id, s32 parts) {
     as::Context::current()->done();
 }
 
+// Lets the unit's condition choose the animation of its part again, and starts it anew.
 static void AnimeChangePoseFromTableForce(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -509,6 +561,7 @@ static void AnimeChangePoseFromTableForce(s32 id, s32 parts) {
     as::Context::current()->done();
 }
 
+// Lets the unit's condition choose the animation of its part again, blending into it over `blend`.
 static void AnimeChangePoseFromTableBlend(s32 id, s32 parts, f32 blend) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -519,6 +572,7 @@ static void AnimeChangePoseFromTableBlend(s32 id, s32 parts, f32 blend) {
     as::Context::current()->done();
 }
 
+// Sets animation flags of a unit's part.
 static void AnimeFlagOn(s32 id, s32 parts, s32 flag) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -527,6 +581,7 @@ static void AnimeFlagOn(s32 id, s32 parts, s32 flag) {
     as::Context::current()->done();
 }
 
+// Clears animation flags of a unit's part.
 static void AnimeFlagOff(s32 id, s32 parts, s32 flag) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -535,6 +590,7 @@ static void AnimeFlagOff(s32 id, s32 parts, s32 flag) {
     as::Context::current()->done();
 }
 
+// Sets the speed of the animation of a unit's part.
 static void AnimeSetMotionSpeed(s32 id, s32 parts, f32 speed) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -543,6 +599,7 @@ static void AnimeSetMotionSpeed(s32 id, s32 parts, f32 speed) {
     as::Context::current()->done();
 }
 
+// Sets the frame of the animation of a unit's part.
 static void AnimeSetMotionFrame(s32 id, s32 parts, f32 frame) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -569,6 +626,7 @@ static void AnimeSetMotionFrame(s32 id, s32 parts, f32 frame) {
     z = vz;                                   \
     as::Context::current()->done();
 
+// The position of a unit's part, or zero.
 // 0x71007bb810
 static void GetPartsPosition(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     UNITPARTS* p = GetParts(id, parts);
@@ -600,6 +658,8 @@ static void GetPartsPosition(s32 id, s32 parts, f32& x, f32& y, f32& z) {
 }
 
 
+// Sets the position of a unit's part: its place on the stage for a part that moves by itself,
+// otherwise its place on the unit. A value of KEEP leaves that part as it is.
 // 0x71007bb9f0
 static void SetPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
@@ -632,6 +692,8 @@ static void SetPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z) {
 }
 
 
+// Moves a unit's part: its place on the stage for a part that moves by itself, otherwise its place
+// on the unit.
 // 0x71007bbc30
 static void AddPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     UNITPARTS* p = GetParts(id, parts);
@@ -647,10 +709,12 @@ static void AddPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
+// The position a unit's part goes back to.
 static void GetPartsHomePosition(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     GET_PARTS_VEC3(m_HomePosition)
 }
 
+// Sets the position a unit's part goes back to.
 static void SetPartsHomePosition(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -659,6 +723,7 @@ static void SetPartsHomePosition(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
+// Moves the position a unit's part goes back to.
 static void AddPartsHomePosition(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -668,10 +733,12 @@ static void AddPartsHomePosition(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
+// The base rotation of a unit's part.
 static void GetPartsBaseRotate(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     GET_PARTS_VEC3(m_BaseRotate)
 }
 
+// Sets the base rotation of a unit's part.
 static void SetPartsBaseRotate(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -680,10 +747,12 @@ static void SetPartsBaseRotate(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
+// The rotation of a unit's part.
 static void GetPartsRotate(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     GET_PARTS_VEC3(m_Rotate)
 }
 
+// Sets the rotation of a unit's part.
 static void SetPartsRotate(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -692,10 +761,13 @@ static void SetPartsRotate(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
+// The point a unit's part turns about, as an offset.
 static void GetPartsRotateOffset(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     GET_PARTS_VEC3(m_RotateOffset)
 }
 
+// Sets the point a unit's part turns about, as an offset. A value of KEEP leaves that part as it
+// is.
 static void SetPartsRotateOffset(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -712,6 +784,7 @@ static void SetPartsRotateOffset(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
+// Moves the point a unit's part turns about.
 static void AddPartsRotateOffset(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -721,10 +794,12 @@ static void AddPartsRotateOffset(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
+// The base size of a unit's part.
 static void GetPartsBaseScale(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     GET_PARTS_VEC3(m_BaseScale)
 }
 
+// Sets the base size of a unit's part. A value of KEEP leaves that part as it is.
 static void SetPartsBaseScale(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -741,10 +816,12 @@ static void SetPartsBaseScale(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
+// The size of a unit's part.
 static void GetPartsScale(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     GET_PARTS_VEC3(m_Scale)
 }
 
+// Sets the size of a unit's part. A value of KEEP leaves that part as it is.
 static void SetPartsScale(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -774,6 +851,7 @@ static void SetPartsScale(s32 id, s32 parts, f32 x, f32 y, f32 z) {
 }
 
 
+// Adds to the size of a unit's part. A value of KEEP leaves that part as it is.
 static void AddPartsScale(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -790,6 +868,7 @@ static void AddPartsScale(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
+// Turns the paper of a unit's part further by `rot` degrees.
 static void PartsRotDir(s32 id, s32 parts, f32 rot) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr && p->m_Model.get() != nullptr) {
@@ -799,6 +878,7 @@ static void PartsRotDir(s32 id, s32 parts, f32 rot) {
 }
 
 
+// Sets how far the paper of a unit's part is turned, in degrees.
 static void SetPartsRotDir(s32 id, s32 parts, f32 rot) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr && p->m_Model.get() != nullptr) {
@@ -808,6 +888,7 @@ static void SetPartsRotDir(s32 id, s32 parts, f32 rot) {
 }
 
 
+// How far the paper of a unit's part is turned, in degrees.
 static f32 GetPartsRotDir(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     f32 rot = 0.0f;
@@ -819,6 +900,7 @@ static f32 GetPartsRotDir(s32 id, s32 parts) {
 }
 
 
+// Turns the paper of a unit's part back to the front.
 static void ResetPartsRotDir(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr && p->m_Model.get() != nullptr) {
@@ -827,6 +909,7 @@ static void ResetPartsRotDir(s32 id, s32 parts) {
     as::Context::current()->done();
 }
 
+// The place of a unit's part on the unit.
 static void GetPartsOffsetPos(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -840,6 +923,7 @@ static void GetPartsOffsetPos(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
+// Sets the place of a unit's part on the unit. A value of KEEP leaves that part as it is.
 static void SetPartsOffsetPos(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -856,6 +940,7 @@ static void SetPartsOffsetPos(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
+// Sets how far a unit's part is shown from its position. A value of KEEP leaves that part as it is.
 static void SetPartsDispOffset(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -872,6 +957,7 @@ static void SetPartsDispOffset(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
+// How far a unit's part is shown from its position.
 static void GetPartsDispOffset(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -886,6 +972,8 @@ static void GetPartsDispOffset(s32 id, s32 parts, f32& x, f32& y, f32& z) {
 }
 
 
+// Adds to how far a unit's part is shown from its position. A value of KEEP leaves that part as it
+// is.
 static void AddPartsDispOffset(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -902,6 +990,7 @@ static void AddPartsDispOffset(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
+// Which way a unit's part looks: 1 or -1 along the stage.
 static f32 GetPartsFaceDirection(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     f32 dir = 0.0f;
@@ -912,6 +1001,7 @@ static f32 GetPartsFaceDirection(s32 id, s32 parts) {
     return dir;
 }
 
+// Sets which way a unit's part looks: 1 or -1 along the stage.
 static void ChangePartsFaceDirection(s32 id, s32 parts, f32 dir) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -920,6 +1010,7 @@ static void ChangePartsFaceDirection(s32 id, s32 parts, f32 dir) {
     as::Context::current()->done();
 }
 
+// Moves `val` forwards by `param`, in the direction a unit's part looks.
 static void PartsFaceDirectionAdd(s32 id, s32 parts, f32& val, f32 param) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -928,6 +1019,7 @@ static void PartsFaceDirectionAdd(s32 id, s32 parts, f32& val, f32 param) {
     as::Context::current()->done();
 }
 
+// Moves `val` backwards by `param`, against the direction a unit's part looks.
 static void PartsFaceDirectionSub(s32 id, s32 parts, f32& val, f32 param) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -936,6 +1028,7 @@ static void PartsFaceDirectionSub(s32 id, s32 parts, f32& val, f32 param) {
     as::Context::current()->done();
 }
 
+// Sets how solid a unit's part is, from 0 (not to be seen) to 255.
 static void SetAlpha(s32 id, s32 parts, s32 alpha) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -944,6 +1037,7 @@ static void SetAlpha(s32 id, s32 parts, s32 alpha) {
     as::Context::current()->done();
 }
 
+// How solid a unit's part is, from 0 (not to be seen) to 255.
 static s32 GetAlpha(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     s32 alpha;
@@ -956,6 +1050,7 @@ static s32 GetAlpha(s32 id, s32 parts) {
     return alpha;
 }
 
+// Sets the colour of a unit's part.
 static void SetRGB(s32 id, s32 parts, s32 r, s32 g, s32 b) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -966,6 +1061,7 @@ static void SetRGB(s32 id, s32 parts, s32 r, s32 g, s32 b) {
     as::Context::current()->done();
 }
 
+// The colour of a unit's part.
 static void GetRGB(s32 id, s32 parts, s32& r, s32& g, s32& b) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -976,6 +1072,7 @@ static void GetRGB(s32 id, s32 parts, s32& r, s32& g, s32& b) {
     as::Context::current()->done();
 }
 
+// Sets the size of the shadow of a unit's part.
 static void SetPartsShadowScale(s32 id, s32 parts, f32 scale) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -984,6 +1081,7 @@ static void SetPartsShadowScale(s32 id, s32 parts, f32 scale) {
     as::Context::current()->done();
 }
 
+// The size of the shadow of a unit's part.
 static f32 GetPartsShadowScale(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     f32 scale = 0.0f;
@@ -994,6 +1092,7 @@ static f32 GetPartsShadowScale(s32 id, s32 parts) {
     return scale;
 }
 
+// Sets how far to the left and right of a unit's part Bobbery's bomb hits it.
 static void SetBarrelBombHitArea(s32 id, s32 parts, f32 left, f32 right) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1003,25 +1102,30 @@ static void SetBarrelBombHitArea(s32 id, s32 parts, f32 left, f32 right) {
     as::Context::current()->done();
 }
 
+// Does nothing in this version.
 static void SetPartsRunSound(s32 id, s32 parts, const as::string& se1, const as::string& se2, s32 fi, s32 i,
                              s32 i2) {
     as::Context::current()->done();
 }
 
+// Does nothing in this version.
 static void SetPartsWalkSound(s32 id, s32 parts, const as::string& se1, const as::string& se2, s32 fi, s32 i,
                               s32 i2) {
     as::Context::current()->done();
 }
 
+// Does nothing in this version.
 static void SetPartsDiveSound(s32 id, s32 parts, const as::string& se1, const as::string& se2, s32 fi, s32 i,
                               s32 i2) {
     as::Context::current()->done();
 }
 
+// Does nothing in this version.
 static void SetPartsJumpSound(s32 id, s32 parts, const as::string& se1, const as::string& se2) {
     as::Context::current()->done();
 }
 
+// Sets the jump sound of a unit's part. An empty name takes it away.
 static void SetPartsJumpSound(s32 id, s32 parts, const as::string& se) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1037,6 +1141,7 @@ static void SetPartsJumpSound(s32 id, s32 parts, const as::string& se) {
 }
 
 
+// Sets the landing sound of a unit's part. An empty name takes it away.
 static void SetPartsLandSound(s32 id, s32 parts, const as::string& se) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1052,6 +1157,7 @@ static void SetPartsLandSound(s32 id, s32 parts, const as::string& se) {
 }
 
 
+// The landing sound of a unit's part.
 static as::string GetPartsLandSound(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     as::string se("");
@@ -1062,6 +1168,7 @@ static as::string GetPartsLandSound(s32 id, s32 parts) {
     return se;
 }
 
+// Lets the animations of a unit's part play their sounds.
 static void EnableSoundSignal(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1070,6 +1177,7 @@ static void EnableSoundSignal(s32 id, s32 parts) {
     as::Context::current()->done();
 }
 
+// Keeps the animations of a unit's part from playing their sounds.
 static void DisableSoundSignal(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1078,6 +1186,7 @@ static void DisableSoundSignal(s32 id, s32 parts) {
     as::Context::current()->done();
 }
 
+// Sets how fast a unit's part moves along the ground.
 static void SetPartsMoveSpeed(s32 id, s32 parts, f32 speed) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1086,6 +1195,7 @@ static void SetPartsMoveSpeed(s32 id, s32 parts, f32 speed) {
     as::Context::current()->done();
 }
 
+// Sets the upward speed of a unit's part.
 static void SetPartsJumpSpeed(s32 id, s32 parts, f32 speed) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1094,6 +1204,7 @@ static void SetPartsJumpSpeed(s32 id, s32 parts, f32 speed) {
     as::Context::current()->done();
 }
 
+// Sets how fast a unit's part speeds up while falling.
 static void SetPartsFallAccel(s32 id, s32 parts, f32 acc) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1102,6 +1213,7 @@ static void SetPartsFallAccel(s32 id, s32 parts, f32 acc) {
     as::Context::current()->done();
 }
 
+// Sets the time, the moving speed and the fall of the next jump of a unit's part.
 static void JumpPartsSetting(s32 id, s32 parts, f32 count, f32 speed, f32 fallacc) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1112,8 +1224,9 @@ static void JumpPartsSetting(s32 id, s32 parts, f32 count, f32 speed, f32 fallac
     as::Context::current()->done();
 }
 
-// FAKE: wld::Handle::get() with the handle's serial read into a local: the natives that reach
-// a part's model load it before the slot's, as in script/chr_11 (docs/FAKES.md).
+// The object a handle points at, or null once it is gone.
+// FAKE: wld::Handle::get() with the handle's serial read into a local: the natives that reach a
+// part's model load it before the slot's, as in script/chr_11.
 template <class T>
 static T* GetObject(const util::Handle<T>& handle) {
     if (handle.m_Index == util::HANDLE_INDEX_NONE) {
@@ -1126,36 +1239,6 @@ static T* GetObject(const util::Handle<T>& handle) {
     u64 serial = handle.m_Serial;
     return slot.serial == serial ? static_cast<T*>(slot.object) : nullptr;
 }
-
-// One step of a bake fade of the battle data's "wld::btl::data::s_blendMMData" (0x28 bytes), as
-// btl::mobj::BlendMM reads it: at the model's animation frames `start` to `end` the material
-// `material` fades from texture `src` to `dst`; `anime` names the animation the step waits for.
-struct BlendMMStep {
-    const char* anime;
-    const char* material;
-    const char* src;
-    const char* dst;
-    f32 start;
-    f32 end;
-};
-
-// An entry of "wld::btl::data::s_blendMMData" (ended by a null id).
-struct BlendMMData {
-    const char* id;
-    const BlendMMStep* steps;
-    s32 count;
-};
-
-// The steps of a bake fade a BlendMM native is at (the native's work variables between calls).
-enum BlendMMState {
-    BLEND_MM_STATE_WAIT_ANIME = 0,  // waits for the step's animation (ten frames at most)
-    BLEND_MM_STATE_FADE = 1,        // fades between the step's frames
-    BLEND_MM_STATE_NEXT = 2,        // the step is done once its end frame has passed
-};
-
-// FAKE: the battle data module the blend tables are read from (0x7102573b08; as in
-// script/btl/mobj, not decompiled yet).
-extern __attribute__((visibility("hidden"))) wld::res::ResHandle g_BlendMMDataRes;
 
 // The frame of the animation on channel 0 of the part's model (0 without one).
 static inline f32 GetPartsAnimeFrame(UNITPARTS* p) {
@@ -1222,8 +1305,8 @@ static void BlendMM(s32 id, s32 parts, const as::string& id_name) {
             frame = 0.0f;
             noAnime = false;
             waited = 0.0f;
-            // FAKE: __builtin_expect_with_probability, as in btl::mobj's RunBlendMM (docs/FAKES.md): 0.38
-            // against the default 0.375 keeps this done() apart.
+            // FAKE: __builtin_expect_with_probability, as in btl::mobj's RunBlendMM: 0.38 against
+            // the default 0.375 keeps this done() apart.
             if (__builtin_expect_with_probability(found->count == 0, 1, 0.38)) {
                 as::Context::current()->done();
                 return;
@@ -1312,6 +1395,7 @@ static void BlendMM(s32 id, s32 parts, const as::string& id_name) {
     current->done();
 }
 
+// Waits until the model of a unit's part has loaded.
 static void WaitSetupReady(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr && !p->isSetupReady()) {
@@ -1343,7 +1427,7 @@ static void CreateFloatLocator(s32 id, s32 parts, const as::string& locator) {
 
 // The locator `name` of the part's model, enabled, with m_HidesByScale set to `on`; nothing when
 // the skeleton has no such bone.
-// FAKE: always_inline (docs/FAKES.md): main inlines both calls of OffDecalShadow.
+// FAKE: always_inline: main inlines both calls of OffDecalShadow.
 __attribute__((always_inline)) static inline void SetDecalLocator(UNITPARTS* p, const char* name, bool on) {
     Model* model = p->m_Model.get();
     if (model->m_ModelLoads.m_Model->getCurrentObj()->m_Locators->findBoneIndex(name) < 0) {
@@ -1403,6 +1487,7 @@ static void OnDecalShadow(s32 id, s32 parts) {
     as::Context::current()->done();
 }
 
+// Sets when a unit's part is drawn among the translucent things. Waits until its model has loaded.
 static void SetTranslucencyRenderOrder(s32 id, s32 parts, s32 order) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1419,13 +1504,15 @@ static void SetTranslucencyRenderOrder(s32 id, s32 parts, s32 order) {
     as::Context::current()->done();
 }
 
-// FAKE (docs/FAKES.md): calls gfx::FindComponent through a file-local template so SimplifyCFG
-// keeps getCurrentObj()'s empty test and passes a null model into the component search.
+// The component of type `T` of a model, or null.
+// FAKE: calls gfx::FindComponent through a file-local template so SimplifyCFG keeps
+// getCurrentObj()'s empty test and passes a null model into the component search.
 template <class T>
 static T* FindModelComponent(gfx::models::DefaultObj* model) {
     return gfx::FindComponent<T>(model);
 }
 
+// Keeps a unit's part from being shown in reflections. Waits until its model has loaded.
 // 0x71007b2d30
 static void AfterReflectionDisableTexture(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
@@ -1444,6 +1531,7 @@ static void AfterReflectionDisableTexture(s32 id, s32 parts) {
     as::Context::current()->done();
 }
 
+// Whether the model of a unit's part has loaded.
 static bool CheckSetupModel(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     bool ready;
@@ -1465,6 +1553,7 @@ static inline const data::UNITPARTSFIXDATA* FindFixParts(const data::UNITPARTSFI
     return fix;
 }
 
+// Gives a unit's part the defence values of the table `name`.
 static void ChangeDefence(s32 id, s32 parts, const as::string& name) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1475,6 +1564,7 @@ static void ChangeDefence(s32 id, s32 parts, const as::string& name) {
     as::Context::current()->done();
 }
 
+// Gives a unit's part the defence values of the part data called `name`.
 static void ChangeDefenceFromPartsData(s32 id, s32 parts, const as::string& name) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1487,6 +1577,7 @@ static void ChangeDefenceFromPartsData(s32 id, s32 parts, const as::string& name
     as::Context::current()->done();
 }
 
+// Gives a unit's part the defence values of part `fixParts` of the part data called `name`.
 static void ChangeDefenceFromPartsData(s32 id, s32 parts, const as::string& name, s32 fixParts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1500,6 +1591,7 @@ static void ChangeDefenceFromPartsData(s32 id, s32 parts, const as::string& name
     as::Context::current()->done();
 }
 
+// Sets how a unit's part takes each kind of attack, from the table `name`.
 // 0x71007b4ff0
 static void ChangeDefenceAttr(s32 id, s32 parts, const as::string& name) {
     UNITPARTS* p = GetParts(id, parts);
@@ -1523,6 +1615,7 @@ static void ChangeDefenceAttr(s32 id, s32 parts, const as::string& name) {
     as::Context::current()->done();
 }
 
+// Sets how a unit's part takes each kind of attack, from the part data called `name`.
 static void ChangeDefenceAttrFromPartsData(s32 id, s32 parts, const as::string& name) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1535,6 +1628,8 @@ static void ChangeDefenceAttrFromPartsData(s32 id, s32 parts, const as::string& 
     as::Context::current()->done();
 }
 
+// Sets how a unit's part takes each kind of attack, from part `fixParts` of the part data called
+// `name`.
 static void ChangeDefenceAttrFromPartsData(s32 id, s32 parts, const as::string& name, s32 fixParts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1601,6 +1696,7 @@ static as::Variable GetPartsWorkString(s32 id, s32 parts, s32 no) {
     return value;
 }
 
+// One of the sounds that the scripts keep for a unit's part.
 static snd::VoiceHandle GetPartsWorkVoiceHandle(s32 id, s32 parts, s32 no) {
     UNITPARTS* p = GetParts(id, parts);
     snd::VoiceHandle handle;
@@ -1611,6 +1707,7 @@ static snd::VoiceHandle GetPartsWorkVoiceHandle(s32 id, s32 parts, s32 no) {
     return handle;
 }
 
+// Sets one of the sounds that the scripts keep for a unit's part.
 static void SetPartsWorkVoiceHandle(s32 id, s32 parts, s32 no, const snd::VoiceHandle& vh) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1619,6 +1716,7 @@ static void SetPartsWorkVoiceHandle(s32 id, s32 parts, s32 no, const snd::VoiceH
     as::Context::current()->done();
 }
 
+// Plays the animation `pose` of a unit's part on channel `ch`.
 static void AnimeChangePoseCh(s32 id, s32 parts, s32 ch, const as::string& pose) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1641,7 +1739,7 @@ static inline void ChangePoseDirect(BTLUNIT* unit, UNITPARTS* p, const as::strin
     s32 turn;
     s32 power;
     // FAKE: noescape stands for the nocapture that link-time optimisation infers in main from
-    // BTLUNIT::getStatus's body; without it the closing done() is not a tail call (docs/FAKES.md).
+    // BTLUNIT::getStatus's body; without it the closing done() is not a tail call.
     using NoEscapeGetStatus = void (BTLUNIT::*)(s32, __attribute__((noescape)) s32*, __attribute__((noescape)) s32*);
     (unit->*reinterpret_cast<NoEscapeGetStatus>(&BTLUNIT::getStatus))(STATUS_TRANS, &turn, &power);
     if (turn != 0) {
@@ -1649,6 +1747,7 @@ static inline void ChangePoseDirect(BTLUNIT* unit, UNITPARTS* p, const as::strin
     }
 }
 
+// Changes the animation of a unit's part to `pose` at once.
 // 0x71007b84b0
 static void AnimeChangePoseDirect(s32 id, s32 parts, const as::string& pose) {
     BTLUNIT* unit = GetUnit(id);
@@ -1672,6 +1771,7 @@ static void AnimeChangePoseDirect(s32 id, s32 parts, const as::string& pose, f32
     as::Context::current()->done();
 }
 
+// Ends the animation of a unit's part on channel `ch`.
 static void AnimeDeletePoseCh(s32 id, s32 parts, s32 ch) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1736,6 +1836,7 @@ static void AnimeWaitPlayLoopTiming(s32 id, s32 parts) {
     as::Context::current()->done();
 }
 
+// Changes the group of animations a unit's part uses.
 static void AnimeChangeGroup(s32 id, s32 parts, const as::string& group) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1744,6 +1845,8 @@ static void AnimeChangeGroup(s32 id, s32 parts, const as::string& group) {
     as::Context::current()->done();
 }
 
+// Sets the animation a unit plays while it speaks to the one its body has for the situation `type`
+// (POSETYPE_*).
 // 0x71007b9670
 static void AnimeSetTalkPoseType(s32 id, s32 type) {
     BTLUNIT* unit = GetUnit(id);
@@ -1753,6 +1856,8 @@ static void AnimeSetTalkPoseType(s32 id, s32 type) {
     as::Context::current()->done();
 }
 
+// Sets the animation a unit plays after it has spoken to the one its body has for the situation
+// `type` (POSETYPE_*).
 // 0x71007b9880
 static void AnimeSetStayPoseType(s32 id, s32 type) {
     BTLUNIT* unit = GetUnit(id);
@@ -1775,6 +1880,7 @@ static bool AnimeCmpPoseType(s32 id, s32 parts, s32 type1, s32 type2) {
     return differ;
 }
 
+// Gives a unit's part the table `name` of animations for each situation.
 static void AnimeSetPoseTable(s32 id, s32 parts, const as::string& name) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1783,6 +1889,7 @@ static void AnimeSetPoseTable(s32 id, s32 parts, const as::string& name) {
     as::Context::current()->done();
 }
 
+// Gives a unit's part the table of animations of the part data called `name`.
 static void AnimeSetPoseTableFromPartsData(s32 id, s32 parts, const as::string& name) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1795,6 +1902,7 @@ static void AnimeSetPoseTableFromPartsData(s32 id, s32 parts, const as::string& 
     as::Context::current()->done();
 }
 
+// Gives a unit's part the table of animations of part `fixParts` of the part data called `name`.
 static void AnimeSetPoseTableFromPartsData(s32 id, s32 parts, const as::string& name, s32 fixParts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1808,6 +1916,7 @@ static void AnimeSetPoseTableFromPartsData(s32 id, s32 parts, const as::string& 
     as::Context::current()->done();
 }
 
+// The animation that a unit's part has for the situation `type` (POSETYPE_*).
 // 0x71007baa40
 static void AnimeGetNamePoseType(s32 id, s32 parts, s32 type, as::string& anime) {
     UNITPARTS* p = GetParts(id, parts);
@@ -1819,6 +1928,7 @@ static void AnimeGetNamePoseType(s32 id, s32 parts, s32 type, as::string& anime)
     as::Context::current()->done();
 }
 
+// The animation a unit's part is playing.
 static void AnimeGetNameCurrent(s32 id, s32 parts, as::string& anime) {
     UNITPARTS* p = GetParts(id, parts);
     const char* name = "";
@@ -1847,6 +1957,7 @@ static void SetPoseSoundTable(s32 id, s32 parts, const as::string& table) {
     as::Context::current()->done();
 }
 
+// The frame that the animation of a unit's part is at.
 static s32 AnimeGetLocalFrame(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     s32 frame = 0;
@@ -1869,6 +1980,7 @@ static inline void SetChargeEnable(gfx::ChargeComponent* charge, bool enable) {
     charge->m_Enable = enable;
 }
 
+// Turns the glow of a charged-up attack on a unit's part on or off.
 // 0x71007bb5c0
 static void SetGfxCharge(s32 id, s32 parts, bool enable) {
     UNITPARTS* p = GetParts(id, parts);
@@ -1917,6 +2029,7 @@ static void AddPartsRotate(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
+// Moves `val` forwards by `param`, in the direction a unit's part moves, or looks when it stands.
 static void PartsMoveDirectionAdd(s32 id, s32 parts, f32& val, f32 param) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1930,6 +2043,8 @@ static void PartsMoveDirectionAdd(s32 id, s32 parts, f32& val, f32 param) {
     as::Context::current()->done();
 }
 
+// Moves `val` backwards by `param`, against the direction a unit's part moves, or looks when it
+// stands.
 static void PartsMoveDirectionSub(s32 id, s32 parts, f32& val, f32 param) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -1943,6 +2058,7 @@ static void PartsMoveDirectionSub(s32 id, s32 parts, f32& val, f32 param) {
     as::Context::current()->done();
 }
 
+// Whether a unit's part has an animation for the situation `type` (POSETYPE_*).
 static bool CheckDefinePoseType(s32 id, s32 parts, s32 type) {
     UNITPARTS* p = GetParts(id, parts);
     bool defined = false;
@@ -1978,6 +2094,7 @@ static bool CheckDefinePoseType(s32 id, s32 parts, s32 type) {
     return defined;
 }
 
+// Sets the two colours of the trail that a unit's part leaves behind.
 static void SetPartsBlur(s32 id, s32 parts, s32 r0, s32 g0, s32 b0, s32 a0, s32 r1, s32 g1, s32 b1, s32 a1) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -2017,6 +2134,7 @@ static gfx::lct::Locator* FindPartsLocator(UNITPARTS* p, const char* name) {
     return nullptr;
 }
 
+// Where the point `locator` of the model of a unit's part is on the stage.
 static void GetLocatorWorldPos(s32 id, s32 parts, const as::string& locator, f32& x, f32& y, f32& z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -2032,6 +2150,7 @@ static void GetLocatorWorldPos(s32 id, s32 parts, const as::string& locator, f32
     as::Context::current()->done();
 }
 
+// Sets the position of the point `locator` within the model of a unit's part.
 static void SetLocatorPos(s32 id, s32 parts, const as::string& locator, f32 x, f32 y, f32 z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -2043,6 +2162,7 @@ static void SetLocatorPos(s32 id, s32 parts, const as::string& locator, f32 x, f
     as::Context::current()->done();
 }
 
+// The position of the point `locator` within the model of a unit's part.
 static void GetLocatorPos(s32 id, s32 parts, const as::string& locator, f32& x, f32& y, f32& z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -2054,6 +2174,7 @@ static void GetLocatorPos(s32 id, s32 parts, const as::string& locator, f32& x, 
     as::Context::current()->done();
 }
 
+// Sets the size of the point `locator` of the model of a unit's part.
 static void SetLocatorScale(s32 id, s32 parts, const as::string& locator, f32 x, f32 y, f32 z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -2065,6 +2186,7 @@ static void SetLocatorScale(s32 id, s32 parts, const as::string& locator, f32 x,
     as::Context::current()->done();
 }
 
+// The size of the point `locator` of the model of a unit's part.
 static void GetLocatorScale(s32 id, s32 parts, const as::string& locator, f32& x, f32& y, f32& z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -2076,6 +2198,7 @@ static void GetLocatorScale(s32 id, s32 parts, const as::string& locator, f32& x
     as::Context::current()->done();
 }
 
+// Sets the rotation of the point `locator` of the model of a unit's part.
 static void SetLocatorRotate(s32 id, s32 parts, const as::string& locator, f32 x, f32 y, f32 z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -2087,6 +2210,7 @@ static void SetLocatorRotate(s32 id, s32 parts, const as::string& locator, f32 x
     as::Context::current()->done();
 }
 
+// The rotation of the point `locator` of the model of a unit's part.
 static void GetLocatorRotate(s32 id, s32 parts, const as::string& locator, f32& x, f32& y, f32& z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -2098,6 +2222,7 @@ static void GetLocatorRotate(s32 id, s32 parts, const as::string& locator, f32& 
     as::Context::current()->done();
 }
 
+// Turns off the paper turning of a unit's part and sets its rotation to zero.
 static void SetPeraTypeNothing(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -2126,6 +2251,7 @@ static void SetFollow(s32 id, s32 parts, s32 targetId, s32 targetParts, const as
     as::Context::current()->done();
 }
 
+// Makes a unit's part stop following what it follows.
 static void ClearFollow(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -2134,6 +2260,7 @@ static void ClearFollow(s32 id, s32 parts) {
     as::Context::current()->done();
 }
 
+// Keeps picture filters from changing a unit's part.
 static void MaskFromGfxFilter(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -2144,6 +2271,7 @@ static void MaskFromGfxFilter(s32 id, s32 parts) {
     as::Context::current()->done();
 }
 
+// The character object that shows a unit's part.
 static wld::chr::ChrHandle GetChrHandle(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     wld::chr::ChrHandle handle;
@@ -2156,6 +2284,8 @@ static wld::chr::ChrHandle GetChrHandle(s32 id, s32 parts) {
     return handle;
 }
 
+// Sets how solid a unit's part is, from 0 to 255, without its own far side showing through. 255 draws
+// it normally again.
 static void SetDepthWriteTranslucentOpacity(s32 id, s32 parts, s32 opacity) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -2166,6 +2296,7 @@ static void SetDepthWriteTranslucentOpacity(s32 id, s32 parts, s32 opacity) {
     as::Context::current()->done();
 }
 
+// Lets picture filters change a unit's part again.
 static void UnmaskFromGfxFilter(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -2213,6 +2344,8 @@ static void DisableGoldColor(s32 id, s32 parts) {
     as::Context::current()->done();
 }
 
+// How far to the left and right of a unit's part Bobbery's bomb hits it; 50 each when there is no
+// such part.
 static void GetBarrelBombHitArea(s32 id, s32 parts, f32& left, f32& right) {
     UNITPARTS* p = GetParts(id, parts);
     left = 50.0f;
@@ -2224,6 +2357,8 @@ static void GetBarrelBombHitArea(s32 id, s32 parts, f32& left, f32& right) {
     as::Context::current()->done();
 }
 
+// Fades the baked lighting of a material of a unit's part to its second picture, by `rate` from 0
+// to 1.
 static void SetBakeFade(s32 id, s32 parts, const as::string& name, f32 bake_fade) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -2237,6 +2372,7 @@ static void SetBakeFade(s32 id, s32 parts, const as::string& name, f32 bake_fade
     as::Context::current()->done();
 }
 
+// Sets the first picture of the baked lighting of a material of a unit's part.
 static void SetBakeFadeSrcTextureForBattle(s32 id, s32 parts, const as::string& material, const as::string& texture) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -2249,6 +2385,7 @@ static void SetBakeFadeSrcTextureForBattle(s32 id, s32 parts, const as::string& 
     as::Context::current()->done();
 }
 
+// Sets the second picture of the baked lighting of a material of a unit's part.
 static void SetBakeFadeDstTextureForBattle(s32 id, s32 parts, const as::string& material, const as::string& texture) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -2261,6 +2398,7 @@ static void SetBakeFadeDstTextureForBattle(s32 id, s32 parts, const as::string& 
     as::Context::current()->done();
 }
 
+// Sets the detail picture of a material of a unit's part.
 static void SetDetailTextureForBattle(s32 id, s32 parts, const as::string& material, const as::string& texture) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -2285,6 +2423,7 @@ static snd::VoiceHandle PlaySE(s32 id, s32 parts, const as::string& name) {
     return handle;
 }
 
+// Fades out the sounds that the animations of a unit's part have started.
 static void StopSoundSignal(s32 id, s32 parts, f32 fade) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -2293,6 +2432,7 @@ static void StopSoundSignal(s32 id, s32 parts, f32 fade) {
     as::Context::current()->done();
 }
 
+// Sets the text that is added to the sound names of a unit's part.
 static void SetSoundSignalAddName(s32 id, s32 parts, const as::string& name) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -2301,6 +2441,7 @@ static void SetSoundSignalAddName(s32 id, s32 parts, const as::string& name) {
     as::Context::current()->done();
 }
 
+// Takes away the text that is added to the sound names of a unit's part.
 static void ClearSoundSignalAddName(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
@@ -2409,9 +2550,9 @@ static void JumpPartsContinue(s32 id, s32 parts) {
         p->m_MoveMode = MOVEMODE_MOVE;
         SetKeep(p->m_MovePosition, p->m_Position.get_x(), p->m_Position.get_y(), p->m_Position.get_z());
     }
-    // FAKE (docs/FAKES.md): the move's start, current and target positions read as an array, so
-    // the loop's reads of the current position get their own address (main's preheader
-    // `ldr q0, [x20, #0xe0]` before the `add` for MovePos's argument).
+    // FAKE: the move's start, current and target positions read as an array, so the loop's reads of
+    // the current position get their own address (main's preheader `ldr q0, [x20, #0xe0]` before
+    // the `add` for MovePos's argument).
     math::Vec3* moves = &p->m_MoveStartPosition;
     f32 step = pouch::g_PouchData->fieldTimeStep;
     while (step > 0.0f) {
@@ -2636,7 +2777,7 @@ static void DivePartsPosition(s32 id, s32 parts, f32 ex, f32 ey, f32 ez, f32 cou
         const math::Vec3& end = p->m_MoveTargetPosition;
         // The arc: its height is the sine of how far along the move is (0 to 180 degrees).
         // FAKE: the barrier keeps the load of the target out of the test above (the arrival loads it too);
-        // the assume keeps that load whole (docs/FAKES.md).
+        // the assume keeps that load whole.
         FAKE_BARRIER();
         math::Vec3 target = end;
         FAKE_KEEP_VECTOR(target._v);
@@ -2646,7 +2787,7 @@ static void DivePartsPosition(s32 id, s32 parts, f32 ex, f32 ey, f32 ez, f32 cou
         f32 rest = std::sqrt(rz * rz + (rx * rx + ry * ry));
 
         // FAKE: the height is kept as the two terms of its sum, crossed between the arms, for main's operand
-        // order in the add both arms share (docs/FAKES.md).
+        // order in the add both arms share.
         f32 x, y1, y0, z;
         if (linetype != 0) {
             math::Vec3 line = end - start;

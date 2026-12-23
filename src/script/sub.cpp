@@ -169,7 +169,7 @@ static bool IntplFrameGetFloat(f32& val) {
     as::Context* context = as::Context::current();
     f32 start = context->m_NativeWorks[10].getFloat();
     f32 end = context->m_NativeWorks[11].getFloat();
-    // FIXME: the curve is read from m_NativeWorks[9], where IntplFrameInitFloat never writes it
+    // BUG: the curve is read from m_NativeWorks[9], where IntplFrameInitFloat never writes it
     // (it writes m_NativeWork2).
     s32 movetype = context->m_NativeWorks[9].getInt();
     s32 time = static_cast<s32>(context->m_NativeWorks[12].getFloat());

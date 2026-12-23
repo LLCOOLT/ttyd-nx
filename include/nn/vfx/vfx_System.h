@@ -50,6 +50,7 @@ struct DrawParameterArg {
     u8 pad_00[0x30];
     detail::TemporaryBuffer* pTemporaryBuffer;  // 0x30
 };
+static_assert(offsetof(DrawParameterArg, pTemporaryBuffer) == 0x30, "DrawParameterArg layout");
 
 struct RenderStateSetArg {
     nn::gfx::CommandBuffer* pCommandBuffer;  // 0x00
@@ -62,6 +63,8 @@ struct RenderStateSetArg {
     // The emitter's shader of this draw's type; null for type 3 (0x71001c0174).
     detail::Shader* GetShader();
 };
+static_assert(sizeof(RenderStateSetArg) == 0x30, "RenderStateSetArg layout");
+static_assert(offsetof(RenderStateSetArg, pDrawParameterArg) == 0x28, "RenderStateSetArg layout");
 
 typedef void (*DrawPathRenderStateSetCallback)(RenderStateSetArg& arg);
 
@@ -75,11 +78,15 @@ struct ParticleEmitArg {
     u8 pad_08[0x10 - 0x08];
     Emitter* pEmitter;  // 0x10
 };
+static_assert(sizeof(ParticleEmitArg) == 0x18, "ParticleEmitArg layout");
+static_assert(offsetof(ParticleEmitArg, pEmitter) == 0x10, "ParticleEmitArg layout");
 struct ParticleRemoveArg {
     void* pUserData;    // 0x00
     u8 pad_08[0x10 - 0x08];
     Emitter* pEmitter;  // 0x10
 };
+static_assert(sizeof(ParticleRemoveArg) == 0x18, "ParticleRemoveArg layout");
+static_assert(offsetof(ParticleRemoveArg, pEmitter) == 0x10, "ParticleRemoveArg layout");
 struct ParticleCalcArg {
     void* pUserData;    // 0x00
     u8 pad_08[0x10 - 0x08];
@@ -89,11 +96,15 @@ struct ParticleCalcArg {
     s32 particleIndex;  // 0x20: index into the emitter's particle arrays
     u32 pad_24;
 };
+static_assert(sizeof(ParticleCalcArg) == 0x28, "ParticleCalcArg layout");
+static_assert(offsetof(ParticleCalcArg, particleIndex) == 0x20, "ParticleCalcArg layout");
 // What the custom field callback is given.
 struct CustomFieldArg {
     void* pParticle;    // 0x00
     Emitter* pEmitter;  // 0x08
 };
+static_assert(sizeof(CustomFieldArg) == 0x10, "CustomFieldArg layout");
+static_assert(offsetof(CustomFieldArg, pEmitter) == 0x8, "CustomFieldArg layout");
 
 // The callbacks of one custom action or custom shader slot (0x58 bytes, eleven pointers). The game
 // sets the ones it uses and leaves the rest null; only those are named. Slot 0 holds a function
@@ -203,6 +214,9 @@ public:
     bool m_IsEnableComputeShaderBatchProcess;  // 0x4f
     size_t m_GpuBufferSize;         // 0x50
 };
+static_assert(sizeof(Config) == 0x58, "Config layout");
+static_assert(offsetof(Config, m_SuperStripeCount) == 0x30, "Config layout");
+static_assert(offsetof(Config, m_GpuBufferSize) == 0x50, "Config layout");
 
 // The camera the system draws with (built on the stack by eft::Manager::setCamera).
 struct ViewParam {
@@ -281,11 +295,15 @@ struct ViewParam {
     f32 m_Unk138;                                       // 0x138
     u32 m_Unk13c;                                       // 0x13c
 };
+static_assert(sizeof(ViewParam) == 0x140, "ViewParam layout");
+static_assert(offsetof(ViewParam, m_EyePos) == 0x110, "ViewParam layout");
+static_assert(offsetof(ViewParam, m_FarMinusNear) == 0x12c, "ViewParam layout");
 
 // What the emitter culling callback is given.
 struct EmitterCalcLodArg {
     Emitter* pEmitter;  // 0x00
 };
+static_assert(sizeof(EmitterCalcLodArg) == 0x8, "EmitterCalcLodArg layout");
 
 typedef bool (*EmitterCalcLodCallback)(void* arg);
 typedef bool (*RegisterTextureViewSlot)(nn::gfx::DescriptorSlot* slot,
@@ -305,6 +323,7 @@ public:
     u8 pad_00[0x09];
     bool m_IsSetup;  // 0x09
 };
+static_assert(offsetof(Resource, m_IsSetup) == 0x9, "Resource layout");
 
 // Whether Calculate swaps the emitters' GPU buffers (the values are not known).
 enum BufferSwapMode {
@@ -330,6 +349,8 @@ struct ProcessingFlagList {
     s32 m_Count;                 // 0x08
     ProcessingFlags* m_pItems;   // 0x10
 };
+static_assert(sizeof(ProcessingFlagList) == 0x18, "ProcessingFlagList layout");
+static_assert(offsetof(ProcessingFlagList, m_pItems) == 0x10, "ProcessingFlagList layout");
 
 class System {
 public:

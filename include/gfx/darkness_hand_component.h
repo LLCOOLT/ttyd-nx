@@ -26,5 +26,8 @@ public:
     std::shared_ptr<Shader> m_Shader;  // 0x08
     bool m_IsBound = false;            // 0x18
 };
+static_assert(sizeof(DarknessHandComponent) == 0x20, "DarknessHandComponent layout");
+static_assert(offsetof(DarknessHandComponent, m_Shader) == 0x8, "DarknessHandComponent layout");
+static_assert(offsetof(DarknessHandComponent, m_IsBound) == 0x18, "DarknessHandComponent layout");
 
 }  // namespace gfx

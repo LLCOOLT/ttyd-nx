@@ -101,6 +101,8 @@ struct CollectKey {
     const char* flagGroupId;
     u8 pad_40[0x98 - 0x40];
 };
+static_assert(sizeof(CollectKey) == 0x98, "CollectKey layout");
+static_assert(offsetof(CollectKey, firstInvisible) == 0x30, "CollectKey layout");
 
 // The table of collected map objects (the global g_CollectedManager, 0x7102579ac8).
 class CollectedManager {
@@ -110,6 +112,7 @@ public:
 };
 
 // Hidden: defined by the unit that sets it up (not written yet), reached directly.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) CollectedManager* g_CollectedManager;
 
 // The lookups behind the natives (not decompiled yet).

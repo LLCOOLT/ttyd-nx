@@ -61,6 +61,8 @@ struct Target {
     chr::Chr* first = nullptr;   // 0x08
     chr::Chr* second = nullptr;  // 0x10
 };
+static_assert(sizeof(Target) == 0x18, "Target layout");
+static_assert(offsetof(Target, second) == 0x10, "Target layout");
 
 // What a partner floats on (the object at 0x12f0; the class is not mapped).
 struct FloatState {
@@ -81,6 +83,8 @@ struct FloatState {
     u8 pad_39[0x68 - 0x39];
     void* keyControl;  // 0x68: what Party::getKeyControl returns
 };
+static_assert(sizeof(FloatState) == 0x70, "FloatState layout");
+static_assert(offsetof(FloatState, keyControl) == 0x68, "FloatState layout");
 
 class Party;
 class Manager;
@@ -136,6 +140,7 @@ public:
 
     Party* m_Party;  // 0x40
 };
+static_assert(offsetof(PartyStateManager, m_Party) == 0x40, "PartyStateManager layout");
 
 class Party : public chr::Chr {
 public:
@@ -466,6 +471,7 @@ PartyHandle GetHandle(const char* name, PartyHandle owner);
 // The partners' debug names, by party id ("なし", "クリスチーヌ", ...; 0x7100ebe850), and the
 // extra partners', from EXPARTY_NONE (8) on (0x7100ebe8d0). Every unit reaches them directly.
 const s32 EX_PARTY_NAME_COUNT = 13;
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const char* const g_PartyNames[pouch::PARTY_COUNT];
 extern __attribute__((visibility("hidden"))) const char* const g_ExPartyNames[EX_PARTY_NAME_COUNT];
 
@@ -473,5 +479,5 @@ extern __attribute__((visibility("hidden"))) const char* const g_ExPartyNames[EX
 }  // namespace fld
 }  // namespace wld
 
-// FAKE: see wld::chr::StaticChrType.
+// Kept (possibly original): the node is instantiated in one file only (see wld::chr::StaticChrType).
 extern template const wld::chr::ChrType* wld::chr::StaticChrType<wld::fld::party::Party, wld::chr::Chr>();

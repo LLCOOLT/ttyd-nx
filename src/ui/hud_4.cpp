@@ -39,7 +39,7 @@
 
 namespace ui {
 // The name of the animation on channel `channel` of `model`, "" for none (src/ui/ui.cpp, inlined at link time).
-// FAKE: `pure` (it only reads) lets the name loads around the call be kept, as main does (docs/FAKES.md).
+// FAKE: `pure` (it only reads) lets the name loads around the call be kept, as main does.
 __attribute__((pure)) const char* GetPartAnimNameOf(BindModel* model, s32 channel);
 
 namespace hud {
@@ -339,7 +339,7 @@ void StatusCoinReset() {
     }
 }
 
-// FAKE: noinline (docs/FAKES.md): UIElementAP::update calls it out of line, with three constant arguments.
+// FAKE: noinline: UIElementAP::update calls it out of line, with three constant arguments.
 __attribute__((noinline)) void StatusFlash(bool mario, bool party, bool fp, bool sp) {
     Layer* status = g_Manager->findBind("Info_Status");
     if (status == nullptr) {
@@ -413,6 +413,7 @@ static void StatusStepValues() {
             }
         }
 
+        // Kept (possibly original): the loop is unrolled as in main.
         #pragma unroll
         for (s32 i = 0; i < 2; i++) {
             if (inAnim) {
@@ -558,7 +559,7 @@ set_sp_frame:
 // Whether a battle is on, asked of the field manager.
 static inline bool FieldIsBattle() {
     bool battle = wld::fld::g_Manager->isBattle();
-    // FAKE: main loads g_Manager again after isBattle (docs/FAKES.md).
+    // FAKE: main loads g_Manager again after isBattle.
     FAKE_CLOBBER();
     return battle;
 }
@@ -638,7 +639,7 @@ void StatusWindowMain() {
     }
 
 after_io_coin:
-    // FAKE: keeps the jump from the menu branch from being threaded past isBattle (docs/FAKES.md).
+    // FAKE: keeps the jump from the menu branch from being threaded past isBattle.
     FAKE_BARRIER();
     if (!wld::fld::g_Manager->isBattle()) {
         if (close) {
@@ -666,7 +667,7 @@ after_io_coin:
                     playerBusy = (sid == 9 || sid == 0x12);
                 }
             }
-            // FAKE: main tests the managers again here also when they were just found null (docs/FAKES.md).
+            // FAKE: main tests the managers again here also when they were just found null.
             FAKE_BARRIER();
             bool idleMoved;
             if (wld::fld::g_Manager != nullptr && wld::fld::g_Manager->m_PlayerManager != nullptr &&
@@ -906,8 +907,8 @@ after_io_coin:
     }
 
     // The bar waits until the star power gauge's animation has ended.
-    // FAKE: __builtin_expect_with_probability (docs/FAKES.md): the weight of the early return decides which
-    // field addresses keep a register over the texts below, and with them the layout of three far blocks.
+    // FAKE: __builtin_expect_with_probability: the weight of the early return decides which field
+    // addresses keep a register over the texts below, and with them the layout of three far blocks.
     if (__builtin_expect_with_probability(!status->isPartAnimEnd("Lct_Sp", 0), 0, 0.958)) {
         return;
     }
@@ -918,14 +919,15 @@ after_io_coin:
     StatusDrawValues();
 }
 
-// FAKE: noinline (docs/FAKES.md): Bound::update and script natives call it out of line.
+// FAKE: noinline: Bound::update and script natives call it out of line.
 __attribute__((noinline)) void StatusFlashCoin() {
     if (Layer* status = g_Manager->findBind("Info_Status")) {
         PlayStatusAnim(status, "Info_Status_Change_Coin", 5);
     }
 }
 
-void StatusFlashStarPoint() {
+// FAKE: noinline: the script natives of both files call it out of line.
+__attribute__((noinline)) void StatusFlashStarPoint() {
     if (Layer* status = g_Manager->findBind("Info_Status")) {
         PlayStatusAnim(status, "Info_Status_Change_Sp", 7);
     }
@@ -968,8 +970,8 @@ bool StatusWindowCheck() {
     StatusValues& shown = g_StatusWork.shown;
     g_StatusWork.coinOnly = false;
     bool changed = false;
-    // FAKE: the hint tips MachineCSE's block-frequency test so the blink flags' address is hoisted
-    // here as in main (docs/FAKES.md).
+    // Kept (possibly original): the hint tips MachineCSE's block-frequency test so the blink flags' address is hoisted
+    // here as in main.
     if (__builtin_expect(shown.hp != now.hp, 1)) {
         g_StatusWork.blink.changed |= STATUS_BLINK_MARIO_HP;
         changed = true;
@@ -1079,9 +1081,9 @@ bool StatusWindowCheck() {
     return false;
 }
 
-// FAKE: reads a `Layer*` through an integer reference (see docs/FAKES.md). Main reloads the
-// lambda's capture from the second half on through a second address value; with all of its 36
-// reloads on one, CodeGenPrepare's 20-use limit keeps the address in a register.
+// FAKE: reads a `Layer*` through an integer reference. Main reloads the lambda's capture from the
+// second half on through a second address value; with all of its 36 reloads on one,
+// CodeGenPrepare's 20-use limit keeps the address in a register.
 static Layer* LayerBits(Layer* const& layer) {
     return reinterpret_cast<Layer*>(reinterpret_cast<const uintptr_t&>(layer));
 }
@@ -1161,7 +1163,7 @@ void Initialize() {
     s_StatusTexts.clear();
 }
 
-// FAKE: invented helper, not in main (see docs/FAKES.md). Keeps the flags in `keep` and sets `set`
+// FAKE: invented helper, not in main. Keeps the flags in `keep` and sets `set`
 // (BattleWork::updateStatusWindow; inlined at the link).
 void StatusChangeFlags(u16 keep, u16 set) { g_StatusWork.flags = (g_StatusWork.flags & keep) | set; }
 

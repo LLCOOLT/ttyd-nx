@@ -207,6 +207,7 @@ static_assert(offsetof(Effect, m_FollowRotate) == 0xdf0, "m_FollowRotate offset"
 
 // The world matrix of the bone `locator` follows. Not in the unnamed namespace: main reads the
 // bone's index before the matrix array, and the compiler reorders a local function's arguments.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 inline math::Mtx43 __attribute__((always_inline)) LocatorWorldMtx(const gfx::lct::Locator* locator) {
     return math::Mtx43(locator->m_Skeleton->GetWorldMtxArray()[locator->m_BoneIndex]._m);
 }
@@ -246,6 +247,7 @@ inline math::Mtx43 __attribute__((always_inline)) CalcFollowMatrix(const Effect*
     return scale * rot * trans * world;
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 inline void __attribute__((always_inline)) SetMtx43(math::Mtx43& dst, math::Mtx43 src) {
     dst = src;
 }
@@ -257,10 +259,12 @@ inline void __attribute__((always_inline)) CalcAnimOnce(gfx::models::DefaultObj*
     }
 }
 
+// Where a locator is in the world.
 inline math::Vec3 LocatorWorldPos(const gfx::lct::Locator* locator) {
     return math::Vec3(reinterpret_cast<const nn::util::Vector3f&>(locator->m_WorldPos));
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 inline void __attribute__((always_inline)) SetVec3(math::Vec3& dst, math::Vec3 src) {
     dst = src;
 }
@@ -269,12 +273,14 @@ inline f32 __attribute__((always_inline)) WrapDeg360(f32 deg) {
     return 0.0f + std::fmod(std::fmod(deg, 360.0f) + 360.0f, 360.0f);
 }
 
+// Whether the followed effect is neither behind the stage nor hidden.
 inline bool IsTargetNotHidden(const Effect* target) {
     bool isBehind = target->m_IsBehind;
     bool hidden = target->m_Hidden;
     return !isBehind && !hidden;
 }
 
+// Whether the followed effect is shown and was not hidden by what it follows itself.
 inline bool IsTargetFollowVisible(const Effect* target) {
     bool visible = target->m_Visible;
     bool followHidden = target->m_FollowHidden;
@@ -380,7 +386,7 @@ after_follow_effect:
                     SetVec3(m_Position, pos);
                     SetVec3(m_Rot, math::Vec3(rx, ry, rz));
                     // FAKE: (x, y, z, 0) as a lane shuffle over a base with only x and a zero w, which gives
-                    // main's four `ext`s (docs/FAKES.md, as in UILevelUp::draw).
+                    // main's four `ext`s (as in UILevelUp::draw).
                     float32x4_t xw = vsetq_lane_f32(0.0f, __builtin_shufflevector(scale._v, scale._v, 0, -1, -1, -1), 3);
                     m_Scale._v = __builtin_shufflevector(xw, scale._v, 0, 5, 6, 3);
                 }
@@ -639,7 +645,7 @@ after_follow_effect:
             if (emitter != nullptr) {
                 emitter->setWorldMatrix(*followMtx);
                 // FAKE: a new value every pass, so the address is formed once before the loop, as in
-                // main (docs/FAKES.md).
+                // main.
                 FAKE_VALUE(followMtx);
             }
         }
@@ -710,6 +716,7 @@ void Effect::setHold(bool hold) {
     m_Hold = hold;
 }
 
+// Gives all of the effect's emitters the default order of rotation axes.
 // 0x71007abb50
 void Effect::setDefaultRotateOrder() {
     if (!m_Handle.isValid()) {
@@ -736,6 +743,7 @@ void Effect::setDefaultRotateOrder() {
     }
 }
 
+// Draws the effect's model in the layer pass, with the default order of rotation axes.
 // 0x71007abc6c
 void Effect::setDisplayTypeLayer() {
     if (!m_Handle.isValid()) {
@@ -766,6 +774,8 @@ void Effect::setDrawViewLayer() {
     }
 }
 
+// Plays animation `name` on channel `ch` of the effect's model. Nothing happens if it is already
+// playing, unless `force` is set.
 // 0x71007abd98
 void Effect::changeAnime(const char* name, s32 ch, bool force) {
     if (!force && std::strcmp(m_AnimeNames[ch], name) == 0) {
@@ -778,6 +788,7 @@ void Effect::changeAnime(const char* name, s32 ch, bool force) {
     }
 }
 
+// Stops the animation on channel `ch` and removes it from the model.
 // 0x71007abe9c
 void Effect::deleteAnime(s32 ch) {
     m_AnimeNames[ch][0] = '\0';
@@ -794,6 +805,7 @@ void Effect::deleteAnime(s32 ch) {
     set->m_Anims[ch].reset();
 }
 
+// Whether the animation on channel `ch` has ended; also true when there is none.
 // 0x71007abf88
 bool Effect::isAnimeLooped(s32 ch) {
     gfx::ModelAnim* anim = GetAnime(this, ch);
@@ -803,6 +815,7 @@ bool Effect::isAnimeLooped(s32 ch) {
     return anim->isEnd();
 }
 
+// Whether the animation on channel `ch` has just looped; also true when there is none.
 // 0x71007ac05c
 bool Effect::isAnimeLoopTiming(s32 ch) {
     gfx::ModelAnim* anim = GetAnime(this, ch);
@@ -812,6 +825,7 @@ bool Effect::isAnimeLoopTiming(s32 ch) {
     return anim->m_IsLooped;
 }
 
+// Sets the speed of the animation on channel `ch`.
 // 0x71007ac120
 void Effect::setAnimeSpeed(f32 speed, s32 ch) {
     gfx::ModelAnim* anim = GetAnime(this, ch);
@@ -820,6 +834,7 @@ void Effect::setAnimeSpeed(f32 speed, s32 ch) {
     }
 }
 
+// Moves the animation on channel `ch` to a frame.
 // 0x71007ac1e0
 void Effect::setAnimeFrame(f32 frame, s32 ch) {
     gfx::ModelAnim* anim = GetAnime(this, ch);
@@ -828,6 +843,7 @@ void Effect::setAnimeFrame(f32 frame, s32 ch) {
     }
 }
 
+// The frame the animation on channel `ch` is at, 0 when there is none.
 // 0x71007ac2c0
 f32 Effect::getAnimeFrame(s32 ch) {
     gfx::ModelAnim* anim = GetAnime(this, ch);
@@ -837,6 +853,7 @@ f32 Effect::getAnimeFrame(s32 ch) {
     return anim->m_FrameCtrl->m_Frame;
 }
 
+// The last frame of the animation on channel `ch`, 0 when there is none.
 // 0x71007ac38c
 f32 Effect::getAnimeEndFrame(s32 ch) {
     gfx::ModelAnim* anim = GetAnime(this, ch);
@@ -846,6 +863,7 @@ f32 Effect::getAnimeEndFrame(s32 ch) {
     return anim->m_FrameCtrl->m_EndFrame;
 }
 
+// Sets how strongly channel `ch` is blended in, on every model of the effect.
 // 0x71007ac458
 void Effect::setAnimeAlpha(f32 alpha, s32 ch) {
     if (!m_Handle.isValid()) {
@@ -885,8 +903,8 @@ void Effect::setFollowParts(unit::UNITPARTS* parts, const char* locator, bool po
     if (parts->m_Model.get() == nullptr) {
         util::HandleBase handle = HandleOf(parts);
         static_cast<util::HandleBase&>(m_FollowParts) = handle;
-        // FAKE: memset (docs/FAKES.md): main keeps this null store in the branch; a plain
-        // `= nullptr` is sunk into the join with the else branch's store (a phi).
+        // FAKE: memset: main keeps this null store in the branch; a plain `= nullptr` is sunk into
+        // the join with the else branch's store (a phi).
         std::memset(&m_FollowPartsLocator, 0, sizeof(m_FollowPartsLocator));
     } else {
         static_cast<util::HandleBase&>(m_FollowParts) = HandleOfParts(parts);
@@ -1000,9 +1018,11 @@ void* Effect::findLocator(const char* name) {
     return nullptr;
 }
 
+// Does nothing for an effect.
 // 0x71007acba0
 void Effect::showLocator(const char* name) {}
 
+// Does nothing for an effect.
 // 0x71007acba4
 void Effect::hideLocator(const char* name) {}
 
@@ -1011,9 +1031,11 @@ bool Effect::isLocatorVisible(const char* name) {
     return false;
 }
 
+// Does nothing for an effect.
 // 0x71007acbb0
 void Effect::showBone(const char* name) {}
 
+// Does nothing for an effect.
 // 0x71007acbb4
 void Effect::hideBone(const char* name) {}
 
@@ -1032,9 +1054,11 @@ math::Vec3 Effect::getLocatorWorldRotate(const char* name) {
     return math::Vec3::Zero();
 }
 
+// Does nothing for an effect.
 // 0x71007accc8
 void Effect::setLocatorScale(const char* name, const math::Vec3& scale) {}
 
+// Does nothing for an effect.
 // 0x71007acccc
 void Effect::setLocatorScale(const char* name, f32 x, f32 y, f32 z) {}
 
@@ -1043,9 +1067,11 @@ math::Vec3 Effect::getLocatorScale(const char* name) {
     return math::Vec3::Zero();
 }
 
+// Does nothing for an effect.
 // 0x71007acd54
 void Effect::setLocatorTranslate(const char* name, const math::Vec3& pos) {}
 
+// Does nothing for an effect.
 // 0x71007acd58
 void Effect::setLocatorTranslate(const char* name, f32 x, f32 y, f32 z) {}
 
@@ -1054,55 +1080,69 @@ math::Vec3 Effect::getLocatorTranslate(const char* name) {
     return math::Vec3::Zero();
 }
 
+// Does nothing for an effect.
 // 0x71007acde0
 void Effect::setLocatorRotate(const char* name, const math::Vec3& rot) {}
 
+// Does nothing for an effect.
 // 0x71007acde4
 void Effect::setLocatorRotate(const char* name, f32 x, f32 y, f32 z) {}
 
 // 0x71007acde8
 math::Vec3 Effect::getLocatorRotate(const char* name) {
-    // FAKE: main returns at once, without a value; an uninitialised vector stands in (docs/FAKES.md).
+    // FAKE: main returns at once, without a value; an uninitialised vector stands in.
     float32x4_t rotate;
     return math::Vec3(rotate);
 }
 
+// Does nothing for an effect.
 // 0x71007acdec
 void Effect::enableLocator(const char* name) {}
 
+// Does nothing for an effect.
 // 0x71007acdf0
 void Effect::setShaderParam(f32 value, const char* name) {}
 
+// Does nothing for an effect.
 // 0x71007acdf4
 void Effect::setShaderParam(const char* name, const math::Vec3& value) {}
 
+// Does nothing for an effect.
 // 0x71007acdf8
 void Effect::setBoundingTypeDynamic() {}
 
+// Does nothing for an effect.
 // 0x71007acdfc
 void Effect::setBoundingTypeDefault() {}
 
+// Does nothing for an effect.
 // 0x71007ace00
 void Effect::setOpaque() {}
 
+// Does nothing for an effect.
 // 0x71007ace04
 void Effect::disableShadow() {}
 
+// Does nothing for an effect.
 // 0x71007ace08
 void Effect::enableShadow() {}
 
+// Does nothing for an effect.
 // 0x71007ace0c
 void Effect::calcAnimNow() {}
 
+// Does nothing for an effect.
 // 0x71007ace10
 void Effect::enableUpdateOptimize() {}
 
+// Does nothing for an effect.
 // 0x71007ace14
 void Effect::disableUpdateOptimize() {}
 
 // 0x71007ace18
 void Effect::resetUpdateOptimize() {}
 
+// Does nothing for an effect.
 // 0x71007ace1c
 void Effect::setSoundSignalAddName(const char* name) {}
 

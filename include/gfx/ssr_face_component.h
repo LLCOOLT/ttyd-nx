@@ -35,5 +35,10 @@ public:
     models::DefaultObj* m_Model = nullptr;  // 0x10
     std::vector<Shape> m_Shapes;  // 0x18
 };
+static_assert(sizeof(SsrFaceComponent) == 0x30, "SsrFaceComponent layout");
+static_assert(offsetof(SsrFaceComponent, m_Renderer) == 0x8, "SsrFaceComponent layout");
+static_assert(offsetof(SsrFaceComponent, m_Shapes) == 0x18, "SsrFaceComponent layout");
+static_assert(sizeof(SsrFaceComponent::Shape) == 0x8, "SsrFaceComponent::Shape layout");
+static_assert(offsetof(SsrFaceComponent::Shape, m_ApplySsrTexture) == 0x5, "SsrFaceComponent::Shape layout");
 
 }  // namespace gfx

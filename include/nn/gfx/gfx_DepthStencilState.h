@@ -52,6 +52,7 @@ private:
     u8 m_StencilRef;            // 0x04
     u8 m_Reserved5[11];
 };
+static_assert(sizeof(StencilStateInfo) == 0x10, "StencilStateInfo layout");
 
 class DepthStencilStateInfo {
 public:
@@ -86,6 +87,7 @@ private:
     StencilStateInfo m_BackStencil;   // 0x18
     u8 m_Reserved28[0x40 - 0x28];  // the depth bounds and reserved space, not mapped
 };
+static_assert(sizeof(DepthStencilStateInfo) == 0x40, "DepthStencilStateInfo layout");
 
 namespace detail {
 template <class TTarget>

@@ -33,5 +33,10 @@ public:
     models::DefaultObj* m_Model = nullptr;  // 0x08
     std::vector<ShapeFog> m_ShapeFogs;  // 0x10
 };
+static_assert(sizeof(MeshFogComponent) == 0x28, "MeshFogComponent layout");
+static_assert(offsetof(MeshFogComponent, m_Model) == 0x8, "MeshFogComponent layout");
+static_assert(offsetof(MeshFogComponent, m_ShapeFogs) == 0x10, "MeshFogComponent layout");
+static_assert(sizeof(MeshFogComponent::ShapeFog) == 0xc, "MeshFogComponent::ShapeFog layout");
+static_assert(offsetof(MeshFogComponent::ShapeFog, m_End) == 0x8, "MeshFogComponent::ShapeFog layout");
 
 }  // namespace gfx

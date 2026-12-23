@@ -8,7 +8,7 @@ index e8710e3..5642954 100644
    if (config->saveTemps) {
 -    if (!buf[0].empty())
 -      saveBuffer(buf[0], config->outputFile + ".lto.o");
-+    // ttyd-switch: with --thinlto-cache-dir every task's object comes back in
++    // ttyd-nx: with --thinlto-cache-dir every task's object comes back in
 +    // files[] (a cache hit, or a miss committed to the cache) and buf[] stays empty; save those.
 +    auto obj = [&](unsigned i) -> StringRef {
 +      return files[i] ? files[i]->getBuffer() : StringRef(buf[i]);

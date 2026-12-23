@@ -183,6 +183,12 @@ public:
     u64 m_SkipResume;              // 0x218
     f32 m_MasterVolume;            // 0x220
 };
+static_assert(sizeof(Game) == 0x228, "Game layout");
+static_assert(offsetof(Game, m_MuteBGM) == 0x70, "Game layout");
+static_assert(offsetof(Game, m_Effect) == 0x80, "Game layout");
+static_assert(offsetof(Game, m_Triggers) == 0x120, "Game layout");
+static_assert(offsetof(Game, m_ListenerDir) == 0x1f0, "Game layout");
+static_assert(offsetof(Game, m_MasterVolume) == 0x220, "Game layout");
 
 // The number of voices started so far; each voice keeps its own (0x71024f48c8).
 extern u64 g_VoicePlayCount;

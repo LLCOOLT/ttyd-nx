@@ -3,6 +3,8 @@
 // A light setting archive of the world (RTTI wld::res::ResLight): its fs::LightResFile is opened
 // with the default file memory.
 
+#include <stddef.h>
+
 #include "fs/gfx_file.h"
 #include "wld/res/res.h"
 
@@ -26,8 +28,10 @@ public:
 
     fs::LightResFile* m_File;  // 0x128
 };
+static_assert(sizeof(ResLight) == 0x130, "ResLight layout");
+static_assert(offsetof(ResLight, m_File) == 0x128, "ResLight layout");
 
-// FAKE: instantiated in src/wld/res/manager.cpp only (see res.h).
+// Kept (possibly original): instantiated in src/wld/res/manager.cpp only (see res.h).
 extern template const ResType* GetResType<ResLight>();
 
 }  // namespace res

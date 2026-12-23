@@ -87,5 +87,15 @@ public:
     std::vector<Shape> m_Shapes;  // 0x88
     util::Sampler m_Sampler;      // 0xa0
 };
+static_assert(sizeof(GerstnerWaveComponent) == 0x120, "GerstnerWaveComponent layout");
+static_assert(offsetof(GerstnerWaveComponent, m_Model) == 0x8, "GerstnerWaveComponent layout");
+static_assert(offsetof(GerstnerWaveComponent, m_Sampler) == 0xa0, "GerstnerWaveComponent layout");
+static_assert(sizeof(GerstnerWaveComponent::Wave) == 0x1c, "GerstnerWaveComponent::Wave layout");
+static_assert(offsetof(GerstnerWaveComponent::Wave, m_Weight) == 0x18, "GerstnerWaveComponent::Wave layout");
+static_assert(sizeof(GerstnerWaveComponent::Shape) == 0x50, "GerstnerWaveComponent::Shape layout");
+static_assert(offsetof(GerstnerWaveComponent::Shape, m_MeshFogColor) == 0x40, "GerstnerWaveComponent::Shape layout");
+static_assert(sizeof(GerstnerWaveComponent::Constants) == 0xa4, "GerstnerWaveComponent::Constants layout");
+static_assert(offsetof(GerstnerWaveComponent::Constants, m_WaveCount) == 0xa0,
+              "GerstnerWaveComponent::Constants layout");
 
 }  // namespace gfx

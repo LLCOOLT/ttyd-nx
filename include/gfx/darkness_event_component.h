@@ -37,6 +37,9 @@ public:
     // One per shape of the g3d model; 0 for none.
     std::vector<MaskType> m_MaskTypes;  // 0x10
 };
+static_assert(sizeof(DarknessEventComponent) == 0x28, "DarknessEventComponent layout");
+static_assert(offsetof(DarknessEventComponent, m_Model) == 0x8, "DarknessEventComponent layout");
+static_assert(offsetof(DarknessEventComponent, m_MaskTypes) == 0x10, "DarknessEventComponent layout");
 
 inline void DarknessEventComponent::attach(models::DefaultObj* model) {
     s32 count = static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetShapeCount();

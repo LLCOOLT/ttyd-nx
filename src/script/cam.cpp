@@ -2027,7 +2027,7 @@ static void WaitChangeMove() {
         if (ok) {
             if (stillFrames >= CHANGE_MOVE_STILL_FRAMES) {
                 as::Context* context = as::Context::current();
-                // FAKE (docs/FAKES.md): no code; keeps the thread proxy's address live to here, which gives it
+                // FAKE: no code; keeps the thread proxy's address live to here, which gives it
                 // main's register.
                 FAKE_USE_VOLATILE(&as::g_ProxyAS);
                 context->done();
@@ -2073,6 +2073,7 @@ static math::Vec3 GetResultDirFoward() {
 }
 
 // The table the octant arctangent below scales by (0x7100d18094).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
 
 // The angle (0 to 360 degrees) of the direction (dx, dz) on the ground, by the octant
@@ -2682,8 +2683,7 @@ static as::RegisterGlobalProperty s_M_UI_RENDER_WIDTH("cam", "int M_UI_RENDER_WI
 static as::RegisterGlobalProperty s_M_UI_RENDER_HEIGHT("cam", "int M_UI_RENDER_HEIGHT", &M_UI_RENDER_HEIGHT);
 
 // FAKE: the cases natives (src/script/cases.cpp) reach the vtable of their trigger parameters
-// through the GOT, as from a vtable another unit also emits; this use stands in for the cases'
-// own files (wld/fld/cases), which are not decompiled yet.
+// through the GOT, as from a vtable another unit also emits; this use stands in for that other unit.
 #include "script/game.h"
 __attribute__((used)) static void UseHitObjTriggerParam(wld::fld::cases::any_unique& any) {
     any.m_Ptr = new wld::fld::cases::any_unique::any_ptr<wld::fld::cases::Check_HitObjTrigger::Param>(nullptr);

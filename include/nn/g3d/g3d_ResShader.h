@@ -41,12 +41,15 @@ private:
     u8 m_DefaultIndex;               // 0x19
     u8 m_Reserved1a[0x28 - 0x1a];
 };
+static_assert(sizeof(ResShaderOption) == 0x28, "ResShaderOption layout");
 
 // A vertex attribute of a shading model.
 struct ResShaderAttr {
     s8 m_Index;     // 0x0
     s8 m_Location;  // 0x1: the shader's slot
 };
+static_assert(sizeof(ResShaderAttr) == 0x2, "ResShaderAttr layout");
+static_assert(offsetof(ResShaderAttr, m_Location) == 0x1, "ResShaderAttr layout");
 
 // A shading model of an archive (0x100 bytes): its options, programs and samplers.
 class ResShadingModel {
@@ -107,6 +110,7 @@ private:
     u8 m_SamplerCount;                        // 0xed
     u8 m_ReservedEE[0x100 - 0xee];
 };
+static_assert(sizeof(ResShadingModel) == 0x100, "ResShadingModel layout");
 
 // One program of a shading model: the shaders built for a set of option values.
 class ResShaderProgram {
@@ -134,6 +138,7 @@ private:
     const s32* m_pSamplerTable;  // 0x00: Stage_End locations per sampler
     u8 m_Reserved08[0x40 - 0x08];
 };
+static_assert(sizeof(ResShaderProgram) == 0x40, "ResShaderProgram layout");
 
 // Programs are 0x40 bytes apart (Shader::selectProgram indexes the array with a shift by 6).
 inline ResShaderProgram* ResShadingModel::GetShaderProgram(int index) { return &m_pShaderProgramArray[index]; }
@@ -171,6 +176,7 @@ private:
     u8 m_Reserved28[0x40 - 0x28];
     u16 m_ShadingModelCount;                // 0x40
 };
+static_assert(sizeof(ResShaderArchive) == 0x48, "ResShaderArchive layout");
 
 // A shader file's header and its archive.
 class ResShaderFile {
@@ -183,6 +189,7 @@ private:
     u8 m_Reserved00[0x20];
     ResShaderArchive* m_pShaderArchive;  // 0x20
 };
+static_assert(sizeof(ResShaderFile) == 0x28, "ResShaderFile layout");
 
 }  // namespace g3d
 }  // namespace nn

@@ -10,7 +10,7 @@
 
 namespace gfx {
 
-// Out of line (docs/FAKES.md, the components' destructors): inlined into
+// FAKE: defined here and not in the header: inlined into
 // DefaultObj::_createComponents at link time.
 GobjInfluencerComponent::GobjInfluencerComponent() = default;
 
@@ -40,6 +40,7 @@ void GobjInfluencerComponent::calc() {
             u64 hi;
         };
         const U64Pair* zero = reinterpret_cast<const U64Pair*>(&nn::util::Vector3f::Zero());
+        // FAKE: `lo` is bound to x9, the register it has in main.
         register u64 lo asm("x9") = zero->lo;
         register u64 hi asm("x10") = zero->hi;
         s32 b = bone;
@@ -48,6 +49,7 @@ void GobjInfluencerComponent::calc() {
             *reinterpret_cast<const nn::util::MatrixRowMajor4x3fType*>(
                 __builtin_annotation(reinterpret_cast<uintptr_t>(&world[b]), "fake"));
         nn::util::Vector3f position;
+        // FAKE: a volatile access, so that it stays where it is.
         *reinterpret_cast<volatile __uint128_t*>(&position) =
             (static_cast<__uint128_t>(hi) << 64) | lo;
         nn::util::MatrixGetAxisW(&position, mtx);

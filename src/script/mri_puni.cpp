@@ -30,8 +30,8 @@ using mri::Puni;
 
 namespace mri {
 
-// FAKE: out of line (docs/FAKES.md): main inlines it at link time, after the callers' abs of its
-// result became llvm.abs (adds + csel pl); written in the callers, the sign test is folded first.
+// FAKE: out of line: main inlines it at link time, after the callers' abs of its result became
+// llvm.abs (adds + csel pl); written in the callers, the sign test is folded first.
 s32 PuniSystem::Next() {
     m_RandA += m_RandB + 0x1733af91;
     s32 next = m_RandB + m_RandA;
@@ -46,6 +46,7 @@ void UpdatePuniSystem();
 void InitPuniSystem();
 void CreatePunis(s32 count, const char* name, void (*init)(Puni*), void (*update)(Puni*), void (*draw)(Puni*));
 // The callbacks CreatePunis takes (0x7100842a50, 0x7100840b30, 0x7100842fc0).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) void InitPuniCallback(Puni* puni);
 void UpdatePuniCallback(Puni* puni);
 __attribute__((visibility("hidden"))) void DrawPuniCallback(Puni* puni);
@@ -77,7 +78,7 @@ again:
     end = path[length];
     if (end < 0xfffffffe) {
         length++;
-        // FAKE: main's loop keeps its test at the top (docs/FAKES.md).
+        // FAKE: main's loop keeps its test at the top.
         FAKE_GOTO(again);
     }
     *endOut = end;
@@ -126,7 +127,7 @@ void SetPuniMaze(f32 maxY, f32 minY, s32 width, s32 height, s32 size, const u16*
     mri::g_PuniMaze->m_Size = size;
     mri::g_PuniMaze->m_Enabled = 1;
     mri::g_PuniMaze->m_Cells = static_cast<u16*>(g_ScriptAllocator.Allocate(static_cast<size_t>(size), 0x20));
-    // FIXME: main copies the map onto m_Source itself (the same pointer), not into m_Cells.
+    // BUG: this copies the map onto m_Source itself (the same pointer), not into m_Cells.
     std::memcpy(mri::g_PuniMaze->m_Source, source, static_cast<u32>(mri::g_PuniMaze->m_Size));
 }
 
@@ -233,9 +234,9 @@ static void DispInfoSub() {
               static_cast<u32>(pouch::g_Switch->getGswf("GSWF_MRI_GUIDESIS")) +
               static_cast<u32>(pouch::g_Switch->getGswf("GSWF_MRI_RIVAL")) +
               pouch::g_Switch->getGsw("GSW_MRI_PUNI_MAX");
-    // FAKE: (docs/FAKES.md) __builtin_expect_with_probability orders case 12 before case 9 in
-    // SelectionDAG switch lowering, and FAKE_VALUE(hide_val) keeps hide_val as i32 across the
-    // fallthrough (mvn+and+cbz instead of eor+tbz).
+    // FAKE: __builtin_expect_with_probability orders case 12 before case 9 in SelectionDAG switch
+    // lowering, and FAKE_VALUE(hide_val) keeps hide_val as i32 across the fallthrough (mvn+and+cbz
+    // instead of eor+tbz).
     bool hide = false;
     s32 hide_val = 0;
     switch (__builtin_expect_with_probability(static_cast<u32>(mri::g_PuniSystem->m_AreaCode), 12, 0.35)) {
@@ -248,6 +249,7 @@ static void DispInfoSub() {
         hide = false;
         [[fallthrough]];
     case 12:
+        // FAKE: an empty asm hides `hide_val` from the optimiser.
         FAKE_VALUE(hide_val);
         if (!pouch::g_Switch->getGswf("GSWF_MRI_11_WIN") || hide_val != 0) {
             hide = true;
@@ -279,8 +281,8 @@ static void DispInfoSub() {
     as::Context::current()->done();
 }
 
-// FAKE: (docs/FAKES.md) a file-local copy of npc::Manager::getNpcList: main has it inlined here, ours
-// is over the inliner's threshold.
+// FAKE: a file-local copy of npc::Manager::getNpcList: main has it inlined here, ours is over the
+// inliner's threshold.
 static std::list<wld::fld::npc::Npc*> GetNpcList(wld::fld::npc::Manager* manager) {
     std::list<wld::fld::npc::Npc*> list;
     for (wld::chr::Chr& chr : manager->m_ChrList) {
@@ -368,8 +370,8 @@ static const mri::LswData* PackLswData(mri::LswData* data, const math::Vec3& pos
     return data;
 }
 
-// FAKE: (docs/FAKES.md) PuniSystem::nearestFloor written out step by step: Exit reads the second floor
-// before the first difference, and the last floor before the third one is taken as the nearest.
+// FAKE: PuniSystem::nearestFloor written out step by step: Exit reads the second floor before the
+// first difference, and the last floor before the third one is taken as the nearest.
 static inline f32 NearestFloor(const mri::PuniSystem* system, f32 y) {
     f32 floor = system->m_FloorY[0];
     f32 f = system->m_FloorY[1];
@@ -389,8 +391,8 @@ static inline f32 NearestFloor(const mri::PuniSystem* system, f32 y) {
     return distance > d ? last : floor;
 }
 
-// FAKE: (docs/FAKES.md) the zeroing of the data as two overlapping words, the last first: Exit's
-// last loop stores offset 3 before offset 0 (a 7-byte memset is emitted the other way round).
+// FAKE: the zeroing of the data as two overlapping words, the last first: Exit's last loop stores
+// offset 3 before offset 0 (a 7-byte memset is emitted the other way round).
 static inline const mri::LswData* ZeroLswData(mri::LswData* data) {
     const u32 zero = 0;
     std::memcpy(reinterpret_cast<u8*>(data) + 3, &zero, sizeof(zero));
@@ -462,8 +464,8 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
     f32 endY = y;
     if ((system->m_MapFlags & 0xf) != 0) {
         // Through a pipe the punis start a little in front of it.
-        // FAKE: (docs/FAKES.md) four empty statements: they lengthen areaname's live range, which decides
-        // the registers of two constants in the loop below.
+        // FAKE: four empty statements: they lengthen areaname's live range, which decides the
+        // registers of two constants in the loop below.
         FAKE_BARRIER();
         FAKE_BARRIER();
         FAKE_BARRIER();
@@ -525,9 +527,9 @@ static inline wld::fld::npc::Npc* ObjectOf(const wld::fld::npc::NpcHandle& handl
     return static_cast<wld::fld::npc::Npc*>(util::GetHandleObject(handle));
 }
 
-// FAKE: (docs/FAKES.md) wld::fld::maplink::Manager::getPos (0x71005604c8) declared again with noescape on
-// `z`, which it does not keep. Main holds z in a register across the calls and stores the pipe's z ahead
-// of the pipe's fields; x and y are read back from the stack.
+// FAKE: wld::fld::maplink::Manager::getPos (0x71005604c8) declared again with noescape on `z`, which it
+// does not keep. Main holds z in a register across the calls and stores the pipe's z ahead of the pipe's
+// fields; x and y are read back from the stack.
 bool GetLinkPos(wld::fld::maplink::Manager& links, s32 index, f32& x, f32& y, __attribute__((noescape)) f32& z,
                 bool checkGround) __asm__("_ZN3wld3fld7maplink7Manager6getPosEiRfS3_S3_b");
 
@@ -566,7 +568,7 @@ static bool DropToFloor(const math::Vec3& from, math::Vec3& pos) {
         math::Vec3 end = start + math::Vec3(0.0f, -10.0f, 0.0f);
         CollisionSegment segment(math::Vec3(nn::util::neon::VectorZeroW(start._v)),
                                  math::Vec3(nn::util::neon::VectorZeroW(end._v)));
-        // FAKE: (docs/FAKES.md) main clears w of the end point twice.
+        // FAKE: main clears w of the end point twice.
         segment.m_End.set_z(segment.m_End.get_z());
         CollisionResult result;
         if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
@@ -755,7 +757,7 @@ static void Setup(s32 kind, s32 kind2, s32 dir) {
                     puni->m_Mode = mri::PUNI_MODE_ENTER;
                 }
             }
-            // FAKE: (docs/FAKES.md) a second use of `stray` keeps the test above as "not zero", which decides the
+            // FAKE: a second use of `stray` keeps the test above as "not zero", which decides the
             // order of the constants before the loop and with it the registers.
             __builtin_assume(stray || mri::g_PuniSystem != nullptr);
             puni->m_Anim = 0;
@@ -899,6 +901,7 @@ static void InitTeki(s32 num, s32 mode, f32 x, f32 y, f32 z) {
     puni.m_Height = 0.2f;
     u32 flags = puni.m_Flags;
     u32 m = static_cast<u16>(mode);
+    // FAKE: an empty asm hides `m` from the optimiser.
     FAKE_VALUE(m);
     puni.m_Mode = m;
     puni.m_Weight = 0.3f;
@@ -1299,8 +1302,9 @@ static void GetLSWIndex(const as::string& base, s32 index, s32& area, math::Vec3
 
 // 0x7100a94ae0
 // The coordinates are read as floats and stored byte by byte, low byte first; the area is stored
-// between z's two bytes (FAKE, docs/FAKES.md: otherwise the back end merges z's bytes into one
-// unaligned halfword store, where main keeps two).
+// between z's two bytes.
+// FAKE: otherwise the back end merges z's bytes into one unaligned halfword store, where main keeps
+// two.
 static void SetLSWIndex(const as::string& base, s32 index, s32 area, math::Vec3 pos) {
     {
         std::string group(base.c_str());

@@ -78,7 +78,7 @@ inline void SetupGrid(CollisionMap::ObjTree* grid, const math::Vec3& max, const 
     grid->m_Depth = depth;
     grid->m_Width = 1 << depth;
     grid->m_Size = grid->m_Max - grid->m_Min;
-    // FAKE: CountGridCells is defined in another file so that it is inlined at link time (docs/FAKES.md).
+    // FAKE: CountGridCells is defined in another file so that it is inlined at link time.
     u32 count = CountGridCells(depth);
     grid->m_Cells.resize(count);
     for (auto& cell : grid->m_Cells) {
@@ -104,7 +104,7 @@ void CollisionMap::setTree(const std::shared_ptr<collision::hit::CheckCTree>& tr
 void CollisionMap::addMesh(const std::shared_ptr<collision::mesh::MeshData>& mesh) {
     CCollisionSceneWiiU* added = mesh->m_Scene.get();
     CModel* addedModel = &added->m_Model;
-    // FAKE: FAKE_VALUE (docs/FAKES.md): main keeps the added model's address in its own register.
+    // FAKE: FAKE_VALUE: main keeps the added model's address in its own register.
     FAKE_VALUE(addedModel);
     for (u32 i = 0; i < added->m_Model.m_MeshCount; i++) {
         // The mesh array is read before the name, as main does.
@@ -298,7 +298,7 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, f32
         normDir = math::Vec3(0.0f, 0.0f, 1.0f);
     }
     f32 baseAngle = math::CalcDir(normDir.get_x(), normDir.get_z());
-    // FAKE: (docs/FAKES.md) a branch hint next to the compiler's own guess of 0.625: its rounding settles a register tie.
+    // FAKE: a branch hint next to the compiler's own guess of 0.625: its rounding settles a register tie.
     if (__builtin_expect_with_probability(!faces, 0, 0.626)) {
         return 0;
     }
@@ -522,7 +522,7 @@ static bool CheckCeilingSegment(const math::Vec3& start, const math::Vec3& end, 
     return found;
 }
 
-// FAKE: always_inline matches main inlining every call site (two sites stay out of line under plain inline).
+// FAKE: always_inline matches main inlining every call site.
 __attribute__((always_inline)) static inline math::Vec3 CameraSideOffset(f32 offsetX) {
     math::Vec3 offset(offsetX, 0.0f, 0.0f);
     if (::g_Wld != nullptr && ::g_Wld->m_GfxObj != nullptr) {
@@ -544,7 +544,7 @@ static inline void UpdateGroundFlags(wld::chr::Chr* chr, bool landed) {
     }
 }
 
-// FAKE: flatten forces SinCosEst inline into s_Tan45 guard as in main (0x71002179bc).
+// FAKE: flatten forces SinCosEst inline into s_Tan45 guard as in main.
 __attribute__((always_inline, flatten)) static inline f32 TanEstFlat(f32 radian) {
     return nn::util::TanEst(radian);
 }
@@ -564,8 +564,8 @@ struct LastContact {
 static_assert(sizeof(LastContact) == sizeof(collision::walker::HitContactData), "LastContact layout");
 
 // A copy of a shape of the map's collision data.
-// FAKE: stands for CBShapeData::Shape's copy constructor (docs/FAKES.md): main copies every member
-// but the index, which the implicit copy does not do.
+// FAKE: stands for CBShapeData::Shape's copy constructor: main copies every member but the index,
+// which the implicit copy does not do.
 struct ShapeCopy {
     ShapeCopy(const CBShapeData::Shape& o)
         : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute),
@@ -661,7 +661,7 @@ static inline bool IsWallRayFromCeiling(bool enabled) { return enabled && (Colli
 // As in src/collision/hit/collision_step.cpp.
 static inline bool IsOwnerActive(const collision::object::ObjRoot& obj) { return obj.m_Enabled && obj.m_Active; }
 
-// FAKE: (docs/FAKES.md) `v` stays in memory until this call is inlined and the assume is folded: no code.
+// FAKE: `v` stays in memory until this call is inlined and the assume is folded: no code.
 static inline void PromoteLate(const void* v) {
     FAKE_CAPTURE_ALIGNED16(v);
 }
@@ -699,6 +699,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         }
     }
 
+    // FAKE: keeps the bit test as a value of its own for all later tests, as in main.
     bool grounded = __builtin_annotation(((chr->m_HitResultFlags >> 16) & 1) != 0, "fake");
     if (!checkUpper && !checkLower && !flag && !flag9) {
         UpdateGroundFlags(chr, false);
@@ -718,7 +719,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
     bool hitFloatGround = false;
     bool canFloat = isParty && param319;
     if (!canFloat) {
-        FAKE_BARRIER();  // FAKE: (docs/FAKES.md) keeps this empty arm in front of the other one
+        FAKE_BARRIER();  // FAKE: keeps this empty arm in front of the other one
     } else if (party->m_FloatState != nullptr && party->m_FloatState->floating && checkLower) {
         f32 groundY = 0.0f;
         if (chr->m_GroundInfo != nullptr && CollisionParamAt<bool>(0x165) && chr->m_GroundInfo->moving) {
@@ -804,7 +805,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         }
     }
 
-    // FAKE: (docs/FAKES.md) keeps the inverted flag as a value of its own for all later tests, as in main.
+    // FAKE: keeps the inverted flag as a value of its own for all later tests, as in main.
     bool notFlag6 = __builtin_annotation(!flag6, "fake");
     math::Vec3 hitOffset = chr->m_HitOffsetPos;
     math::Vec3 move = footPos - prevFootPos;
@@ -820,7 +821,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
     u64 wallMask = isKoops ? ((mask & ~0x10000ULL) | 0x8000000ULL) : mask;
     math::Vec3 avgWallNormal(0.0f, 0.0f, 0.0f);
     math::Vec3 wallHitPos(0.0f, 0.0f, 0.0f);
-    PromoteLate(&wallHitPos);  // FAKE: (docs/FAKES.md) order of the zero stores before the radial wall loop
+    PromoteLate(&wallHitPos);  // FAKE: order of the zero stores before the radial wall loop
     math::Vec3 wallNormal(1.0f, 0.0f, 0.0f);
 
     u32 hitWallMat = 0;
@@ -838,9 +839,11 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         s32 wallRayCount = CollisionParamAt<s32>(0x108);
         f32 yRangeMin;
         if ((hitCheckFlags & 0x300000u) == 0) {
-            yRangeMin = probeOffsetY;
-            if (!(notFlag5 || grounded != 0 || isKoops || isYoshi ||
-                (party->m_FloatState != nullptr && party->m_FloatState->floating))) {
+            if (notFlag5 || grounded != 0 || isKoops || isYoshi ||
+                (party->m_FloatState != nullptr && party->m_FloatState->floating)) {
+                yRangeMin = probeOffsetY;
+                FAKE_VALUE_FP(yRangeMin);  // FAKE: keeps this arm a block, as in main
+            } else {
                 yRangeMin = 0.1f;
             }
         } else {
@@ -854,11 +857,11 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
             wallBottomY = std::fmin(chrHeight * 0.5f, 0.2f);
             wallStepY = 2.4f;
             remH = (chrHeight - 0.4f) - wallBottomY;
-            __builtin_assume(chrHeight != 3.0f);  // FAKE: (docs/FAKES.md) keeps the arm a branch until codegen
+            __builtin_assume(chrHeight != 3.0f);  // FAKE: keeps the arm a branch until codegen
         }
         f32 wallHeight = std::max(-dy, 0.0f) + remH;
 
-        // FAKE: (docs/FAKES.md) copies of the ray's ends, so that main's values carry over the calls.
+        // FAKE: copies of the ray's ends, so that main's values carry over the calls.
         math::Vec3 wallStart;
         math::Vec3 wallRayEnd;
         wallStart = prevPos;
@@ -883,7 +886,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
             wallRayEnd._v = curPos._v;
             wallRayEnd.set_y(wallY);
         }
-        // FAKE: (docs/FAKES.md) rayEnd = wallRayEnd with an empty asm between setting w and the store: main's order.
+        // FAKE: rayEnd = wallRayEnd with an empty asm between setting w and the store: main's order.
         wallRayEnd._v[3] = 0.0f;
         FAKE_VALUE_FP(wallRayEnd._v);
         rayEnd._v = wallRayEnd._v;
@@ -915,7 +918,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                         wallMat = static_cast<u8>(last.m_Hit.m_Word28);
                         math::Vec3 stopPos;
                         stopPos = math::Vec3(hitPos.get_x(), curPos.get_y(), hitPos.get_z());
-                        // FAKE: (docs/FAKES.md) w 0 set as an integer, with an assume: main builds the vector lane by lane.
+                        // FAKE: w 0 set as an integer, with an assume: main builds the vector lane by lane.
                         reinterpret_cast<int32x4_t&>(stopPos._v)[3] = 0;
                         __builtin_assume(reinterpret_cast<int64x2_t&>(stopPos._v)[1] != 0x7fffffff);
                         curPos._v = stopPos._v;
@@ -948,7 +951,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
             } else {
                 math::Vec3 moveNorm = move;
                 moveNorm.set_y(0.0f);
-                // FAKE: (docs/FAKES.md) the first steps of the normalisation below, computed before countF as in main.
+                // FAKE: the first steps of the normalisation below, computed before countF as in main.
                 const float32x4_t moveSq = vmulq_f32(moveNorm._v, moveNorm._v);
                 const float32x2_t moveSqHigh = vget_high_f32(moveSq);
                 __builtin_assume(__builtin_bit_cast(s64, moveSqHigh) != 0x7fffffff);
@@ -982,15 +985,20 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                     math::Vec3 hNorm(0.0f, 0.0f, 0.0f);
                     bool rayHit =
                         CheckSegmentFiltered(segStart, segEnd, &hitPos, &hNorm, &wallMask, IsNotWallFace);
-                    // FAKE: branch hint (docs/FAKES.md): with even odds one more value is spilled than in main.
                     if (isKoops && rayHit) {
                         math::Vec3 faceNorm = hNorm;
                         math::Vec3 dir = moveNorm;
                         dir.Normalize();
-                        asm("" : "+w"(faceNorm._v), "+w"(dir._v));  // FAKE: (docs/FAKES.md) register order, see there
+                        asm("" : "+w"(faceNorm._v), "+w"(dir._v));  // FAKE: lengthens the two live ranges, for main's register
+                        // order
                         rayHit = !(faceNorm.Dot(dir) > -0.06f);
                     }
                     if (rayHit) {
+                        // FAKE: no code: nine empty asms make the values that live over this loop longer, main's
+                        // registers.
+                        FAKE_BARRIER_VOLATILE(); FAKE_BARRIER_VOLATILE(); FAKE_BARRIER_VOLATILE();
+                        FAKE_BARRIER_VOLATILE(); FAKE_BARRIER_VOLATILE(); FAKE_BARRIER_VOLATILE();
+                        FAKE_BARRIER_VOLATILE(); FAKE_BARRIER_VOLATILE(); FAKE_BARRIER_VOLATILE();
                         chr->m_HitResultFlags |= 0x100000u;
                         const CollisionResult& last =
                             *reinterpret_cast<const CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult);
@@ -1045,7 +1053,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                     }
                 }
 
-                // FAKE: (docs/FAKES.md) the assume is the second use of the flag that keeps the order of the two ways, as in main.
+                // FAKE: the assume is the second use of the flag that keeps the order of the two ways, as in main.
                 const bool anyHit = wallHit;
                 __builtin_assume(anyHit || wallHitCount == 0);
                 if (anyHit) {
@@ -1081,21 +1089,22 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
 
         // Section C: Vivian DownDokan check
         bool inDownDokan = false;
-        // FAKE: written as !(party == nullptr) (docs/FAKES.md): main tests the pointer again.
+        // FAKE: written as !(party == nullptr): main tests the pointer again.
         if (!(party == nullptr) && party->m_PartyMemberType == 6) {
             inDownDokan = SearchDownDokan(resultPos) != 2;
         }
 
         // Second radial wall check (CollisionParam+0x104)
         if (CollisionParamAt<bool>(0x104)) {
-            FAKE_BARRIER();  // FAKE: (docs/FAKES.md) keeps the test of the two flags in a block of its own, as in main
+            FAKE_BARRIER();  // FAKE: keeps the test of the two flags in a block of its own, as in
+            // main
             if (!(notFlag6 & notFlag5) && !inDownDokan) {
                 math::Vec3 segStart = math::Vec3(rayEnd);
                 f32 totalH = chrHeight - wallBottomY;
                 s32 vSteps = flag5 ? static_cast<s32>(std::ceil(totalH / wallStepY) + 1.0f) : 1;
                 s32 total = vSteps * wallRayCount;
                 f32 bestDistSq = __FLT_MAX__;
-                math::Vec3 pushedPos = curPos;  // FAKE: (docs/FAKES.md) stored back once, after the loop
+                math::Vec3 pushedPos = curPos;  // FAKE: stored back once, after the loop
                 for (s32 i = 0; i < total; i++) {
                     s32 hStep = i / wallRayCount;
                     s32 dStep = i % wallRayCount;
@@ -1158,7 +1167,9 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
             }
         }
 
-        // FAKE: (docs/FAKES.md) both flags read as bytes, so that main's `and #1` stays here.
+        // FAKE: both flags read as bytes, so that main's `and #1` stays here.
+        // FAKE: both vectors are in registers here, as main loads them in this block.
+        FAKE_VALUE_USE2_FP(wallMat, wallHitPos._v, resultPos._v);
         hitWall2 = (reinterpret_cast<const u8&>(sideHit) & 1) != 0;
         hitWall = (reinterpret_cast<const u8&>(wallHit) & 1) != 0;
         hitWallFlag = wallFlag;
@@ -1221,11 +1232,11 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         }
 
         bool floatCheckHit = false;
-        // FAKE: written as !(party == nullptr) (docs/FAKES.md), so that it stays a test of its own.
+        // FAKE: written as !(party == nullptr), so that it stays a test of its own.
         if (!(party == nullptr) && party->m_FloatState != nullptr && party->m_FloatState->floating &&
             !(riseTopY >= curY)) {
             math::Vec3 offset = CameraSideOffset(0.0f);
-            // FAKE: (docs/FAKES.md) `center` and `probeStart` are copies that carry over the calls.
+            // FAKE: `center` and `probeStart` are copies that carry over the calls.
             math::Vec3 center = curPos;
             f32 probeX = curPos.get_x() + offset.get_x();
             f32 lowY = curPos.get_y() - 0.1f;
@@ -1329,7 +1340,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
             s32 recordedCount = 0;
             bool retryPrev = false;
             f32 maxGroundY = -65536.0f;
-            // FAKE: (docs/FAKES.md) a use of the address, so that rayStart is read again after each call.
+            // FAKE: a use of the address, so that rayStart is read again after each call.
             __builtin_assume(reinterpret_cast<__UINTPTR_TYPE__>(&rayStart) != 0x1000);
 
             for (s32 i = startProbe; i < maxProbes; i++) {
@@ -1386,8 +1397,8 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                 if (tryCenter) {
                     // The probe through the centre hit: the segment moves over the hit, and the point below it
                     // becomes the result (all three with w 0).
-                    // FAKE: (docs/FAKES.md) written lane by lane, two w's as integers, with two assumes: with the
-                    // vectors' members the compiler folds the lanes into rev64/trn2, main moves them one by one.
+                    // FAKE: written lane by lane, two w's as integers, with two assumes: with the vectors'
+                    // members the compiler folds the lanes into rev64/trn2, main moves them one by one.
                     float32x4_t h = hitPos._v;
                     const s32 hx = reinterpret_cast<int32x4_t&>(h)[0];
                     __builtin_assume(hx != 0x7fffffff);
@@ -1399,6 +1410,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                     float32x4_t s = __builtin_shufflevector(rayStart._v, h, 4, 1, 2, 3);
                     float32x4_t c = __builtin_shufflevector(s, resultPos._v, 0, 5, 2, 3);
                     s = __builtin_shufflevector(s, e, 0, 1, 6, 3);
+                    // FAKE: the assume makes the value known here, without code.
                     __builtin_assume(reinterpret_cast<int64x2_t&>(s)[1] != 0x7fffffff);
                     reinterpret_cast<int32x4_t&>(s)[3] = 0;
                     c = __builtin_shufflevector(c, s, 0, 1, 6, 3);
@@ -1418,7 +1430,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                         groundHit = true;
                         continue;
                     }
-                    // FAKE: (docs/FAKES.md) the assume in the arm keeps it a branch, not three selects.
+                    // FAKE: the assume in the arm keeps it a branch, not three selects.
                     if (CollisionParamAt<f32>(0x84) >= normals[0].get_y()) {
                         recordedCount = 0;
                         bestGroundPart = 0;
@@ -1427,28 +1439,32 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                     }
                 }
                 normals[recordedCount] = hNorm;
-                if (truncHitY > maxGroundY) {
-                    prevProbeRel = bestProbeRel;
-                    bestProbeRel.Set(camOff.get_x(), hitPos.get_y() - rayStart.get_y(), camOff.get_z());
-                    secondMaxGroundY = maxGroundY;
-                    maxGroundY = truncHitY;
-                    const CollisionResult& last =
-                        *reinterpret_cast<const CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult);
-                    s16 mat = static_cast<s16>(last.m_Hit.m_Material);
-                    bestGroundPart = (mat < 0) ? -1 : static_cast<s32>(last.m_Hit.m_Material);
-                    bestGroundFlag = last.m_Hit.m_Attribute;
-                    bestGroundMat = static_cast<u8>(last.m_Hit.m_Word28);
-                    recordedCount++;
-                    groundHit = true;
-                    continue;
-                } else {
+                // FAKE: both ways end in the code at probeDone, which stands in the first one, as in main.
+                if (!(truncHitY > maxGroundY)) {
                     if (secondMaxGroundY < truncHitY) {
                         secondMaxGroundY = truncHitY;
                     }
                     prevProbeRel.Set(camOff.get_x(), hitPos.get_y() - rayStart.get_y(), camOff.get_z());
+                    // FAKE: ends the block of the stores above, so that `groundHit` is set last, as in main.
+                    s32 unused;
+                    FAKE_SET_VOLATILE(unused);
+                    groundHit = __builtin_annotation(true, "fake");
+                probeDone:
+                    recordedCount++;
+                    continue;
                 }
-                recordedCount++;
+                prevProbeRel = bestProbeRel;
+                bestProbeRel.Set(camOff.get_x(), hitPos.get_y() - rayStart.get_y(), camOff.get_z());
+                secondMaxGroundY = maxGroundY;
+                maxGroundY = truncHitY;
+                const CollisionResult& last =
+                    *reinterpret_cast<const CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult);
+                s16 mat = static_cast<s16>(last.m_Hit.m_Material);
+                bestGroundPart = (mat < 0) ? -1 : static_cast<s32>(last.m_Hit.m_Material);
+                bestGroundFlag = last.m_Hit.m_Attribute;
+                bestGroundMat = static_cast<u8>(last.m_Hit.m_Word28);
                 groundHit = true;
+                goto probeDone;
             }
 
             math::Vec3 groundNormal(0.0f, 1.0f, 0.0f);
@@ -1499,10 +1515,11 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                     std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
                     tree->searchAndEntryMeshHit(chr, contact.get(), static_cast<collision::hit::HitPlace>(0), results);
                 }
-                // FAKE: (docs/FAKES.md) a value in an FP register here, so that maxGroundY is reloaded once, as in main.
+                // FAKE: a value in an FP register here, so that maxGroundY is reloaded once, as in main.
                 f32 spare;
                 FAKE_VALUE_FP(spare);
                 FAKE_USE_FP_VOLATILE(spare);
+                FAKE_USE_FP_VOLATILE(spare);  // twice: main's registers in the wall loop
             }
             resultPos.set_y(maxGroundY);
         }
@@ -1511,7 +1528,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
     // Section E: Water surface + Head ceiling + Final writeback
     {
         math::Vec3 topPos = resultPos + math::Vec3(0.0f, chr->m_HitHeight, 0.0f);
-        // FAKE: `*(&chr->m_SetPosPrev - 1)` is m_SetPos (docs/FAKES.md): main has its address anew here.
+        // FAKE: `*(&chr->m_SetPosPrev - 1)` is m_SetPos: main has its address anew here.
         math::Vec3 botPos = (resultPos.get_y() < chr->m_SetPos.get_y()) ? math::Vec3(resultPos) : math::Vec3(*(&chr->m_SetPosPrev - 1));
         std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
         SegmentHit query;
@@ -1604,8 +1621,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
 // The face check of the field's map along start-end with `filter`; `pos` and `normal` get the
 // hit (zero when there is none), and the map keeps the whole result.
 // 0x7100217bf0
-// FAKE: noinline: main calls it at every site; ours, smaller by the result copy (main copies the
-// CollisionResult member by member), is inlined at five of them.
+// FAKE: noinline: main calls it at every site.
 __attribute__((noinline)) static bool CheckSegmentFiltered(const math::Vec3& start, const math::Vec3& end, math::Vec3* pos, math::Vec3* normal,
                                  const u64* mask, FaceFilter filter) {
     math::Vec3 hitPos(0.0f, 0.0f, 0.0f);
@@ -2106,7 +2122,7 @@ bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, c
         v2x = vgetq_lane_f32(d2, 0);
         v2y = vgetq_lane_f32(d2, 1);
         v2z = vgetq_lane_f32(d2, 2);
-        // FAKE: always v2z (docs/FAKES.md); keeps v2z a value of its own until the last SimplifyCFG.
+        // FAKE: always v2z; keeps v2z a value of its own until the last SimplifyCFG.
         v2z = __builtin_constant_p(v2z) ? 0.0f : v2z;
     } else {
         v0x = vgetq_lane_f32(va, 0);
@@ -2318,7 +2334,7 @@ bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vect
             found = true;
         }
     }
-    // FAKE: see docs/FAKES.md (HitSphereTriangle).
+    // FAKE: the empty asm keeps the edge results in their registers after this block.
     FAKE_BARRIER();
     if (db.get_y() * dc.get_y() <= 0.0f) {
         math::Vec3 p = bc * (db.get_y() / (db.get_y() - dc.get_y())) + Load(b);
@@ -2439,7 +2455,7 @@ bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit, const n
     bool sloped = n.get_y() != 0.0f;
     reinterpret_cast<f32*>(&topPos)[1] += height;
     bool flat = flatX && flatZ;
-    // FAKE: branch hint (docs/FAKES.md): main lays the test of the axis out behind the edge loop.
+    // FAKE: branch hint: main lays the test of the axis out behind the edge loop.
     if (__builtin_expect_with_probability(sloped, 0, 0.55)) {
         f32 t = 0.0f;
         if (IntersectSegmentTriangleTwoSided(velocity, &topPos, a, b, c, &t)) {
@@ -2491,7 +2507,7 @@ bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit, const n
             }
             if (v0.get_y() > topY) {
                 math::Vec3 clip = d * std::fabs((v0.get_y() - topY) / d.get_y());
-                FAKE_VALUE_FP(s0._v);  // FAKE: operand order of the sum (docs/FAKES.md)
+                FAKE_VALUE_FP(s0._v);  // FAKE: operand order of the sum
                 s0._v = (clip + s0)._v;
             } else if (above) {
                 s1 -= d * std::fabs((v1.get_y() - topY) / d.get_y());
@@ -2508,7 +2524,7 @@ bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit, const n
             if (dx != 0.0f || dz != 0.0f) {
                 math::Vec3 toP(pos.get_x() - s0.get_x(), 0.0f, pos.get_z() - s0.get_z());
                 math::Vec3 proj;
-                FAKE_VALUE_FP(toP._v);  // FAKE: operand order of the dot product (docs/FAKES.md)
+                FAKE_VALUE_FP(toP._v);  // FAKE: operand order of the dot product
                 ProjectOnto(proj, toP, dir);
                 f32 endSq = (s1.get_x() - pos.get_x()) * (s1.get_x() - pos.get_x()) +
                             (s1.get_z() - pos.get_z()) * (s1.get_z() - pos.get_z());

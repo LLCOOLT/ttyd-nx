@@ -75,6 +75,7 @@ CaptureFloor::~CaptureFloor() {
 static const char* const s_TrainTimeNodes[] = {"Evt_noon", "Evt_evening", "Evt_night", "Evt_moamoa"};
 
 // Hides the train map's nodes `zone` does not show (inlined into applyTrainEnvironment).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void HideTrainNode(const std::string& node) {
     wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
     if (gmap != nullptr) {
@@ -219,9 +220,8 @@ static inline float32x4x4_t MatrixSetRotateXyz(float32x4_t radian) {
     return m;
 }
 
-// The first train map: its animation and nodes for the time of day (GSW_RSH_TIME_ZONE), at noon the moamoa one
-// when the story is at STG6_46. Of its own, as the next two: calc has it inlined, but optimised on its own first
-// (in calc the string of the last ChangeTrainAnime is not known to be short).
+// Dresses the first train map for the time of day (GSW_RSH_TIME_ZONE). At noon it plays the "C5_moamoa" animation
+// while the story is at STG6_46.
 static void ShowTrain00() {
     s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
     if (zone == 0) {
@@ -304,7 +304,7 @@ void CaptureFloor::calc() {
         if (camera->current()->m_UseRoad) {
             camera->current()->m_UseRoad = false;
         }
-        // FAKE: (docs/FAKES.md) the state is read through a volatile pointer: main loads it again after the test above,
+        // FAKE: the state is read through a volatile pointer: main loads it again after the test above,
         // where GVN would reuse the test's.
         wld::cam::MainCamera* state =
             const_cast<wld::cam::MainCamera* volatile*>(camera->m_States)[camera->m_Level];
@@ -483,6 +483,7 @@ static void BindTexture(nn::g3d::MaterialObj* material, s32 sampler, const util:
     material->SetTexture(sampler, ref);
 }
 
+// Frees a texel buffer.
 static void FreeTexels(u8* texels) {
     ::mem::g_Manager->Free(texels);
 }
@@ -605,8 +606,8 @@ void CaptureFloor::initializeTextures() {
             for (s32 sampler = 0; sampler < samplerCount; sampler++) {
                 const nn::g3d::ResMaterial* res = material->GetResource();
                 const char* samplerName = res->GetSamplerDic() != nullptr ? res->GetSamplerName(sampler) : nullptr;
-                // FAKE: (docs/FAKES.md) main keeps the null name of a missing sampler dictionary into strcmp; the
-                // libcall's nonnull arguments let SimplifyCFG drop that path in ours (as gfx::VatComponent::beginShape).
+                // FAKE: main keeps the null name of a missing sampler dictionary into strcmp; the libcall's nonnull
+                // arguments let SimplifyCFG drop that path in ours (as gfx::VatComponent::beginShape).
                 FAKE_VALUE(samplerName);
                 if (std::strcmp(samplerName, "_a0") == 0) {
                     BindTexture(material, sampler, m_Textures[TEXTURE_COLOR][floor]);

@@ -81,6 +81,8 @@ UIAC::UIAC(Manager* manager) : UIBase(manager) {}
 
 UIAC::~UIAC() {}
 
+// Loads the texts: judgements of attacks and guards, "Stylish" and "Lucky", and the mark for a
+// Stylish move.
 // 0x71007fe8e8
 void UIAC::entry() {
     m_State = 0;
@@ -111,6 +113,7 @@ void UIAC::entry() {
     UIBase::entry();
 }
 
+// Frees the texts.
 // 0x71007fec7c
 void UIAC::release() {
     UIBase::release();
@@ -120,6 +123,7 @@ void UIAC::release() {
     m_AcrobatHint = nullptr;
 }
 
+// Slides each text in, holds it for its time and slides it out, always inside the screen.
 // 0x71007fedb0
 void UIAC::update() {
     UIBase::update();
@@ -204,6 +208,7 @@ void UIAC::update() {
 #undef UPDATE_TEXT_STEP
 }
 
+// Writes the texts that are shown.
 // 0x71007ff18c
 void UIAC::draw() {
     if (m_State == 1) {
@@ -264,6 +269,7 @@ void UIAC::draw() {
     UIBase::draw();
 }
 
+// Shows the judgement `type` of an action command at a place in the battle, with its sound.
 // 0x71007ff454
 void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
     f32 scale = g_DispScale;
@@ -502,6 +508,8 @@ void UIAC::showSuccess(s32 type, f32 x, f32 y, f32 z) {
     text->m_Step = AC_TEXT_STEP_IN;
 }
 
+// A text for judging an attack that is not in use, or the oldest one shown. It goes in front of the
+// others.
 // 0x7100800340
 UIAC::Text* UIAC::getAttackText() {
     s32 used = 0;
@@ -552,6 +560,7 @@ UIAC::Text* UIAC::getAttackText() {
     return oldest;
 }
 
+// Hides the texts once all of them are loaded.
 // 0x71008007b0
 void UIAC::setup() {
     for (s32 i = 0; i < AC_TEXT_MAX; i++) {
@@ -571,10 +580,12 @@ void UIAC::setup() {
     m_State = 1;
 }
 
+// Lets the texts be seen.
 void UIAC::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
+// Moves the texts out of sight.
 void UIAC::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
 }

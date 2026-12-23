@@ -36,8 +36,8 @@ static void SetAttribute(nn::gfx::VertexAttributeStateInfo* attribute, s32 slot,
 }
 
 // Inlined into PrimObj's constructor.
-// FAKE (docs/FAKES.md): always_inline forces PrimMaskObj::PrimMaskObj to inline into PrimObj's
-// constructor as in main (plain `inline` stays out of line at ThinLTO --lto-O2).
+// FAKE: always_inline forces PrimMaskObj::PrimMaskObj to inline into PrimObj's constructor as in
+// main (plain `inline` stays out of line at ThinLTO --lto-O2).
 __attribute__((always_inline)) inline PrimMaskObj::PrimMaskObj(Manager* manager, SceneObj* scene, const char* name,
                                                                s32 vertexCount, PrimObj* owner)
     : ModelObj(manager, scene, name), m_VertexBuffer() {
@@ -74,9 +74,9 @@ __attribute__((always_inline)) inline PrimMaskObj::PrimMaskObj(Manager* manager,
 }
 
 // Inlined into PrimObj::PrimObj (same pattern as FillObj::initializeStates).
-// FAKE (docs/FAKES.md): always_inline ensures this helper inlines before PrimMaskObj::PrimMaskObj
-// so InlineFunction prepends PrimMaskObj's allocas above initializeStates()'s, matching main's stack
-// layout (sp+0x40..x29-0x20).
+// FAKE: always_inline ensures this helper inlines before PrimMaskObj::PrimMaskObj so InlineFunction
+// prepends PrimMaskObj's allocas above initializeStates()'s, matching main's stack layout
+// (sp+0x40..x29-0x20).
 __attribute__((always_inline)) inline void PrimObj::initializeStates() {
     // Position, texture coordinate and colour (0x24 bytes a vertex).
     m_VertexBuffer.initialize(m_Memory, m_VertexCount * 0x24, nn::gfx::GpuAccess_VertexBuffer);
@@ -126,7 +126,7 @@ PrimObj::PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
     m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
     m_Vertices.reserve(m_VertexCount);
 
-    // FAKE (docs/FAKES.md): with the plain test's odds the cost of keeping the handle counter's address
+    // Kept (possibly original): with the plain test's odds the cost of keeping the handle counter's address
     // in a register ties with loading it again, and the allocator then does not keep it as main does.
     if (__builtin_expect(arg.m_HasMask, 1)) {
         s32 vertexCount = m_VertexCount;
@@ -241,6 +241,7 @@ void PrimObj::calcWorld() {
     u32 counter = sys::g_Counter;
     for (s32 i = 0; i < count; i++) {
         nn::util::Vector3fType pos = m_Vertices[i].m_Position;
+        // FAKE: the assume keeps the vector load and its lane reads.
         FAKE_KEEP_VECTOR(pos._v);
         nn::util::VectorStore(&out->m_Position, pos);
         vst1_f32(&out->m_TexCoord.x, m_Vertices[i].m_TexCoord._v);
@@ -411,6 +412,7 @@ void PrimMaskObj::calcWorld() {
     m_VertexBuffer.m_Buffers[m_VertexBuffer.m_Current].m_Buffer.Unmap();
 }
 
+// Draws the triangles that the owner has collected for its mask.
 // 0x710094f2c0
 void PrimMaskObj::draw(CommandBuffer& buffer) {
     auto* owner = m_Owner;

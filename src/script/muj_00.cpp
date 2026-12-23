@@ -36,6 +36,7 @@ static void suifu_update(wld::fld::nannpc::NanNpc* npc);
 namespace muj_00 {
 
 // The state of the crowd of NPCs on the ship deck.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) s32 g_ActionMode;     // 0x710260b480
 extern __attribute__((visibility("hidden"))) s32 g_Dai3Anime;      // 0x710260b908: 0 afford, 1 fighting, 2 loser
 // The motion sequences that replace the minions' and the sailors' own (null: their default), as
@@ -46,7 +47,7 @@ extern __attribute__((visibility("hidden"))) const u16* g_SuifuAnimeOverride[OVE
 extern __attribute__((visibility("hidden"))) bool g_AvoidCamera;   // 0x710260b44c
 extern __attribute__((visibility("hidden"))) f32 g_AvoidRadius;    // 0x710260b448
 // The point the sailors' places are measured from (0x710260b120), built by the static initialiser.
-// FAKE: `used` keeps the reads in muj_00_suifu_random_sub: the code that changes it in main is not written.
+// FAKE: `used` keeps the reads in muj_00_suifu_random_sub: link-time optimisation would fold its value into them.
 __attribute__((visibility("hidden"), used)) math::Vec3 g_SuifuOrigin(-141.0f, -3.5f, 0.0f);
 // The camera's eye and line of sight that the flying NPCs keep clear of (0x710260b920, 0x710260b930).
 math::Vec3 g_AvoidEye;
@@ -156,14 +157,19 @@ static void suifu_set_anime_lag(s32 lag, s32 anime) {
     as::Context::current()->done();
 }
 
+// Sets what the crowd on the ships does.
 static void nannpc_set_action_mode(s32 action_mode) { muj_00::g_ActionMode = action_mode; }
 
+// What the crowd on the ships does.
 static s32 nannpc_get_action_mode() { return muj_00::g_ActionMode; }
 
+// Gives the minions the animation in which they take it easy.
 static void nannpc_set_dai3_anime_afford() { muj_00::g_Dai3Anime = 0; }
 
+// Gives the minions the animation in which they fight.
 static void nannpc_set_dai3_anime_fighting() { muj_00::g_Dai3Anime = 1; }
 
+// Gives the minions the animation in which they have lost.
 static void nannpc_set_dai3_anime_loser() { muj_00::g_Dai3Anime = 2; }
 
 // Motion sequences (pairs of motion ids, ended by 0xffff) for the minions' fall and the sailors'
@@ -171,6 +177,7 @@ static void nannpc_set_dai3_anime_loser() { muj_00::g_Dai3Anime = 2; }
 static const u16 s_Dai3FallAnime[] = {0x91, 0x91, 0x92, 0x92, 0x93, 0x93, 0x94, 0x94, 0x95, 0x95, 0xffff};
 static const u16 s_SuifuGladAnime[] = {0xab, 0xab, 0xac, 0xac, 0xad, 0xad, 0xae, 0xae, 0xaf, 0xaf, 0xffff};
 
+// Lets the minions fall over, when `phase` is 1.
 static void nannpc_change_anime_dai3_fall(s32 phase) {
     if (phase == 1) {
         muj_00::g_Dai3AnimeOverride[0] = s_Dai3FallAnime;
@@ -178,6 +185,7 @@ static void nannpc_change_anime_dai3_fall(s32 phase) {
     as::Context::current()->done();
 }
 
+// Lets the sailors be glad, when `phase` is 1.
 static void nannpc_change_anime_suifu_glad(s32 phase) {
     if (phase == 1) {
         muj_00::g_SuifuAnimeOverride[0] = s_SuifuGladAnime;
@@ -195,6 +203,7 @@ static void suifu_kyorokyoro_start(s32 anime) {
     as::Context::current()->done();
 }
 
+// Gives the minions their usual animations again, when `phase` is 1.
 static void nannpc_change_anime_dai3_default(s32 phase) {
     if (phase == 1) {
         muj_00::g_Dai3AnimeOverride[0] = nullptr;
@@ -202,6 +211,7 @@ static void nannpc_change_anime_dai3_default(s32 phase) {
     as::Context::current()->done();
 }
 
+// Gives the sailors their usual animations again, when `phase` is 1.
 static void nannpc_change_anime_suifu_default(s32 phase) {
     if (phase == 1) {
         muj_00::g_SuifuAnimeOverride[0] = nullptr;
@@ -209,12 +219,17 @@ static void nannpc_change_anime_suifu_default(s32 phase) {
     as::Context::current()->done();
 }
 
+namespace {
+
 // The places of the sailors (the crowd's NPCs 10 to 104), in tenths from muj_00::g_SuifuOrigin,
 // and their directions.
 struct SuifuPlace {
     f32 x, y, z;
     f32 dir;
 };
+
+}  // namespace
+
 static const SuifuPlace s_SuifuPlaces[95] = {
     {1289.0f, 35.0f, -419.0f, 270.0f},
     {1214.0f, 35.0f, -335.0f, 90.0f},
@@ -372,6 +387,7 @@ static void muj_00_suifu_random_sub() {
     as::Context::current()->done();
 }
 
+// Keeps the first member of the crowd at Mario's place. It never ends by itself.
 static void muj_00_suifu_random_loop() {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     wld::fld::nannpc::NanNpc* npc = wld::fld::nannpc::g_Work.table;
@@ -389,12 +405,14 @@ static void muj_00_suifu_random_loop() {
     as::Context::running()->wait();
 }
 
+// Sets how strongly each of the five groups of Embers is moved to its place. Guess: from the name.
 static void nannpc_adjus_elmost_init(f32 adjustRate) {
     for (s32 i = 0; i < 5; i++) {
         muj_00::g_AdjustRates[i] = adjustRate;
     }
 }
 
+// Lets those that leap to the other ship keep clear of the camera's view, within `radius`.
 static void tobikakaru_avoid_camera_on(const math::Vec3& eye, const math::Vec3& at, const f32 radius) {
     if (!(eye == at)) {
         math::Vec3 dir = at - eye;
@@ -407,6 +425,7 @@ static void tobikakaru_avoid_camera_on(const math::Vec3& eye, const math::Vec3& 
     }
 }
 
+// Ends tobikakaru_avoid_camera_on.
 static void tobikakaru_avoid_camera_off() { muj_00::g_AvoidCamera = false; }
 
 namespace muj_00 {

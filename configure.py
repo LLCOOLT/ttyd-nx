@@ -104,10 +104,13 @@ ARGTEMP_UNITS = ["ui_bakugame", "ui_power_gauge_lv2", "ui_deka", "ui_button_down
 ARGTEMP_START_ONLY = ["-mllvm", "-clang-argtemp-lifetime=9"]
 AREAS = [
     # -fno-finite-loops: the game keeps empty loops that C++11 forward-progress rules let clang delete.
+    # -fno-builtin-bcmp: as for the game, main has no bcmp. -fno-rtti: the typeinfo slot of every vtable of the
+    # library and its add-ons is empty in main.
     ("lib/angelscript/source/*.cpp", "stubs", ["-DNN_NINTENDO_SDK", "-DNDEBUG", "-fno-finite-loops",
+                                               "-fno-builtin-bcmp", "-fno-rtti",
                                                "-Ilib/angelscript/include"], False),
     # The add-ons keep their asserts: main has their __assert_fail calls with these file names.
-    ("lib/angelscript/add_on/**/*.cpp", "libcxx", ["-DNN_NINTENDO_SDK",
+    ("lib/angelscript/add_on/**/*.cpp", "libcxx", ["-DNN_NINTENDO_SDK", "-fno-builtin-bcmp", "-fno-rtti",
                                                    "-Ilib/angelscript/include",
                                                    f"-fmacro-prefix-map=lib/angelscript/={AS_ORIGINAL_ROOT}"], False),
     # as::string is built with the AngelScript library, outside the LTO set: game code never inlines it.
@@ -205,8 +208,7 @@ NO_DEBUG_INFO = [
 ]
 
 
-# Units built at another level than CODEGEN's -O3, kept here so that they keep their place in the link
-# (an AREAS entry of their own would link them ahead of every src/ unit).
+# Units built at another level than CODEGEN's -O3.
 # curve_editor: the debug curve editor's static tables. Main's initialiser shows -O1: every copy loop
 # of a braced list stays rolled, and the zero stores of a vector stay in front of its allocation.
 OPT_LEVEL = {"src/wld/curve_editor.cpp": ["-O1"]}
@@ -218,6 +220,23 @@ def debug_flags(src):
 
 # Units that are not built yet.
 DISABLED = []
+
+
+def read_link_order(sources):
+    """[(source, bitcode file)] in link order from data/link_order.txt, which must name every LTO source once."""
+    with open(os.path.join(ROOT, "data", "link_order.txt")) as f:
+        lines = [line.split() for line in f if line.strip() and not line.startswith("#")]
+    listed = [f"src/{words[0]}.cpp" for words in lines]
+    # The last name of a line, a second one if there is one, is the bitcode file's.
+    bitcode = [f"build/bc/src/{words[-1]}.bc" for words in lines]
+    problems = [f"{x} is there twice" for x in sorted({x for x in listed if listed.count(x) > 1}
+                                                      | {x for x in bitcode if bitcode.count(x) > 1})]
+    problems += [f"{src} doesn't exist or isn't built with LTO" for src in sorted(set(listed) - set(sources))]
+    problems += [f"{src} is missing (a renamed file keeps its line, a new one goes to the end)"
+                 for src in sorted(set(sources) - set(listed))]
+    if problems:
+        sys.exit("\n".join("data/link_order.txt: " + p for p in problems))
+    return list(zip(listed, bitcode))
 
 
 def posix(p):
@@ -299,13 +318,6 @@ def main():
         if not os.path.isdir(d):
             sys.exit(f"header directory not found: {d}\nSee docs/TOOLCHAIN.md.")
 
-    # LTO units linked ahead of the others (data/link_order.txt, in that order; docs/TOOLCHAIN.md).
-    link_order = {}
-    with open(os.path.join(ROOT, "data", "link_order.txt")) as f:
-        for line in f:
-            if line.strip() and not line.startswith("#"):
-                link_order.setdefault(line.split()[0], len(link_order))
-
     disabled = {posix(p) for pat in DISABLED for p in glob.glob(pat, recursive=True)}
     units = []
     for pat, hdrs, extra, lto in AREAS:
@@ -347,16 +359,16 @@ def main():
                             + f" --version {a.version}",
                generator=True, description="CONFIGURE")
         n.newline()
-        objs, bitcode = [], []
+        link_order = read_link_order([src for src, _, lto in units if lto])
+        bitcode, objs = dict(link_order), []
         for src, extra, lto in units:
             stem = os.path.splitext(src)[0]
             # -MMD leaves system headers out of the depfiles, so name the libc++ configuration explicitly.
             implicit = ["tools/libcxx/__config_site", "tools/libcxx/__config", "tools/libcxx/__locale",
                         "tools/libcxx/__random/uniform_int_distribution.h"] if "tools/libcxx" in extra else []
             if lto:
-                out = "build/bc/" + stem + ".bc"
+                out = bitcode[src]
                 n.build(out, "cc", src, implicit=implicit, variables={"extra": " ".join(extra + [LTO_FLAG])})
-                bitcode.append(out)
             else:
                 out = "build/obj/" + stem + ".o"
                 n.build(out, "cc", src, implicit=implicit, variables={"extra": " ".join(extra)})
@@ -368,10 +380,9 @@ def main():
             n.build("build/lto/stubs.s", "lto_stubs", implicit=["tools/lto.py", "data/lto_symbols.txt"])
             n.build("build/lto/stubs.o", "as", "build/lto/stubs.s")
             # With ThinLTO the first input that defines a linkonce symbol (a vtable, an inline
-            # function) keeps it and the others reach it through the GOT. The units listed in
-            # data/link_order.txt go first, the rest follow in path order.
-            inputs = sorted(bitcode, key=lambda out: link_order.get(out[len("build/bc/src/"):-len(".bc")],
-                                                                    len(link_order)))
+            # function) keeps it and the others reach it through the GOT, so the order is written down
+            # (data/link_order.txt) and doesn't follow from the file names.
+            inputs = [out for _, out in link_order]
             # ThinLTO writes one object per bitcode input, numbered from 1.
             unit_objs = [f"{LTO_OUT}{i}.lto.o" for i in range(1, len(inputs) + 1)]
             n.build(LTO_OUT, "lto_link", inputs + ["build/lto/stubs.o"],

@@ -21,6 +21,8 @@ struct LightAnimResult {
     f32 angleAttn[2];     // 0x24
     f32 color[2][3];      // 0x2c
 };
+static_assert(sizeof(LightAnimResult) == 0x44, "LightAnimResult layout");
+static_assert(offsetof(LightAnimResult, color) == 0x2c, "LightAnimResult layout");
 
 // One light animation of a scene animation (0x58 bytes).
 class ResLightAnim {
@@ -51,6 +53,8 @@ public:
     u8 m_CurveCount;  // 0x52
     u8 pad_53[0x58 - 0x53];
 };
+static_assert(sizeof(ResLightAnim) == 0x58, "ResLightAnim layout");
+static_assert(offsetof(ResLightAnim, m_CurveCount) == 0x52, "ResLightAnim layout");
 
 // A camera animation of a scene animation (0x40 bytes) and a fog animation (0x48 bytes).
 class ResCameraAnim {
@@ -61,6 +65,8 @@ public:
     u8 m_CurveCount;  // 0x3a
     u8 pad_3b[0x40 - 0x3b];
 };
+static_assert(sizeof(ResCameraAnim) == 0x40, "ResCameraAnim layout");
+static_assert(offsetof(ResCameraAnim, m_CurveCount) == 0x3a, "ResCameraAnim layout");
 class ResFogAnim {
 public:
     u8 pad_00[0x4];
@@ -69,6 +75,8 @@ public:
     u8 m_CurveCount;  // 0x42
     u8 pad_43[0x48 - 0x43];
 };
+static_assert(sizeof(ResFogAnim) == 0x48, "ResFogAnim layout");
+static_assert(offsetof(ResFogAnim, m_CurveCount) == 0x42, "ResFogAnim layout");
 
 // A scene animation (0x60 bytes): the camera, light and fog animations of one light setting.
 class ResSceneAnim {
@@ -109,6 +117,9 @@ public:
     u16 m_LightAnimCount;   // 0x5c
     u16 m_FogAnimCount;     // 0x5e
 };
+static_assert(sizeof(ResSceneAnim) == 0x60, "ResSceneAnim layout");
+static_assert(offsetof(ResSceneAnim, m_pFogAnimArray) == 0x38, "ResSceneAnim layout");
+static_assert(offsetof(ResSceneAnim, m_FogAnimCount) == 0x5e, "ResSceneAnim layout");
 
 }  // namespace g3d
 }  // namespace nn

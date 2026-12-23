@@ -3,6 +3,8 @@
 // The display of an action command that presses buttons in time with a gauge (RTTI
 // wld::btl::ui::UIGaugeTiming2, vtable 0x7100ee3e50).
 
+#include <stddef.h>
+
 #include "snd/handle_ptr.h"
 #include "wld/btl/ui/ui.h"
 
@@ -50,6 +52,9 @@ public:
     // The sound of the gauge.
     snd::Handle m_Sound;  // 0x248
 };
+static_assert(sizeof(UIGaugeTiming2) == 0x260, "UIGaugeTiming2 layout");
+static_assert(offsetof(UIGaugeTiming2, m_Base) == 0x1f0, "UIGaugeTiming2 layout");
+static_assert(offsetof(UIGaugeTiming2, m_Sound) == 0x248, "UIGaugeTiming2 layout");
 
 // UIGaugeTiming2::m_State: off, shown, closing.
 const s32 GAUGE_TIMING2_STATE_NONE = 0;

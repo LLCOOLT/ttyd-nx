@@ -35,7 +35,7 @@ namespace hud {
 // 0x71006a0e60
 // The balloon animation of the button `name` shows: A and Y as they are, X pointing at the side
 // of the screen the partner is not on.
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from Balloon::open.
+// FAKE: noinline: main calls it out of line from Balloon::open.
 __attribute__((noinline)) static const char* ButtonAnimeName(const char* name) {
     if (strcmp(name, "Balloon_A") == 0) {
         return "Info_Access_Type_A_S";
@@ -89,9 +89,9 @@ inline UI* FindBalloonUI(SceneNode* node, gfx::models::DefaultObj* model, const 
 }
 
 // FindBalloonUI for the second search in build().
-// FAKE: memory clobber in the owner loop (docs/FAKES.md): main reloads m_ActionUI after this
-// search (ldr before the m_KeyUI store), as if the loop could write memory; without it the
-// stored m_ActionUI is forwarded and the reload/store order differs (127 lines, 744 bytes).
+// FAKE: memory clobber in the owner loop: main reloads m_ActionUI after this search (ldr before the
+// m_KeyUI store), as if the loop could write memory; without it the stored m_ActionUI is forwarded
+// and the reload/store order differs (127 lines, 744 bytes).
 inline UI* FindBalloonUIClobber(SceneNode* node, gfx::models::DefaultObj* model, const char* name) {
     UI* ui = node->m_UIs;
     if (model == nullptr) {
@@ -107,6 +107,7 @@ inline UI* FindBalloonUIClobber(SceneNode* node, gfx::models::DefaultObj* model,
                 return ui;
             }
             ui = ui->m_Next;
+            // FAKE: an empty asm that counts as a write to memory, so that values are read again after it.
             FAKE_CLOBBER();
         }
     }
@@ -155,8 +156,7 @@ inline void MeasureLabel(UI* ui, const char* label) {
 // Shows the balloon of `button` with the message `label`; the size animation (Info_Access_Size_Default
 // or _Far) follows the player's mode. A balloon already showing the same texts stays as it is,
 // else it waits to show anew.
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Balloon::open(const char* button, const char* label, const math::Vec3* pos0, const math::Vec3* pos1) {
     m_Pos0 = *pos0;
     m_Pos1 = *pos1;
@@ -194,6 +194,7 @@ __attribute__((noinline)) void Balloon::open(const char* button, const char* lab
     }
 }
 
+// Takes the balloon's text object off its scene node and deletes it. Does nothing without a node or an object.
 inline void RemoveBalloonUI(SceneNode* node, UI* ui) {
     if (node != nullptr) {
         if (ui != nullptr) {
@@ -251,8 +252,7 @@ Balloon::~Balloon() {
 }
 
 // 0x71006a1420
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Balloon::updatePosition(wld::fld::player::Player* player, math::Vec3 offset, f32 top, f32 bottom) {
     if (wld::fld::g_Manager->isBattle()) {
         m_Model->setTranslate(math::Vec3(0.0f, -1000.0f, 0.0f));

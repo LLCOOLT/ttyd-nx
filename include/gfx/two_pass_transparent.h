@@ -38,5 +38,8 @@ public:
     nn::gfx::DepthStencilState m_DepthEqual;  // 0x614: tests equal, does not write
     UniformBuffer m_Constants;                // 0x630: 0x40 bytes, slot 10 of the pixel stage
 };
+static_assert(sizeof(TwoPassTransparent) == 0x6d0, "TwoPassTransparent layout");
+static_assert(offsetof(TwoPassTransparent, m_Scene) == 0x598, "TwoPassTransparent layout");
+static_assert(offsetof(TwoPassTransparent, m_Constants) == 0x630, "TwoPassTransparent layout");
 
 }  // namespace gfx

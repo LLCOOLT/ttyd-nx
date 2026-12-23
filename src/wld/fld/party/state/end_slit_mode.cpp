@@ -38,6 +38,7 @@ static gfx::AnimFrameCtrl* GetModelFrameCtrl(Party* party) {
 
 // Sets `party`'s motion when it has a motion source and the motion differs (Chr::changeMotion
 // inlined).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void ChangeMotion(Party* party, const char* name) {
     if (party->m_ModelLoads.m_MotionSource == nullptr) {
         return;

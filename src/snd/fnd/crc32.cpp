@@ -55,8 +55,7 @@ const u32 s_Crc32Table[256] = {
 }  // namespace
 
 // 0x7100025150
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) u32 CalcCrc32(const char* str, u32 length) {
     if (str == nullptr || str[0] == '\0') {
         return 0;

@@ -16,19 +16,24 @@ bool ShadingCombineAlbedoScene::destroy() {
     return false;
 }
 
+// Has nothing to update.
 void ShadingCombineAlbedoScene::calc() {}
 
+// Draws the shading of the scene's combined albedo models.
 void ShadingCombineAlbedoScene::draw(CommandBuffer& buffer) {
     m_Scene->drawShading(buffer, -1);
 }
 
+// Has nothing to prepare.
 void ShadingCombineAlbedoScene::prepareDraw() {}
 
+// The same as a worker task's drawing. Always returns true.
 bool ShadingCombineAlbedoScene::drawMain(CommandBuffer& buffer, int taskIndex) {
     m_Scene->drawShading(buffer, taskIndex);
     return true;
 }
 
+// Has nothing to do after the draw.
 void ShadingCombineAlbedoScene::drawPost(CommandBuffer& buffer) {}
 
 }  // namespace gfx

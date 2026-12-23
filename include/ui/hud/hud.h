@@ -94,6 +94,8 @@ struct WinMonosiriEntry {
     u8 pad_30[0x48 - 0x30];
     bool sortLast;       // 0x48: the sort by place puts it after the others of its place
 };
+static_assert(sizeof(WinMonosiriEntry) == 0x50, "WinMonosiriEntry layout");
+static_assert(offsetof(WinMonosiriEntry, sortLast) == 0x48, "WinMonosiriEntry layout");
 
 // A text of the log.
 struct WinLogText {
@@ -102,6 +104,8 @@ struct WinLogText {
     bool enabled;  // 0x20: the log's button for it can be chosen (winLogCursorMove)
     u8 pad_21[0x28 - 0x21];
 };
+static_assert(sizeof(WinLogText) == 0x28, "WinLogText layout");
+static_assert(offsetof(WinLogText, enabled) == 0x20, "WinLogText layout");
 
 // A tab of the pause menu.
 struct WinTab {
@@ -113,6 +117,8 @@ struct WinTab {
     u8 pad_14[0x18 - 0x14];
     const char* msg;   // 0x18: its title ("msg_menu_mario", ...)
 };
+static_assert(sizeof(WinTab) == 0x20, "WinTab layout");
+static_assert(offsetof(WinTab, msg) == 0x18, "WinTab layout");
 
 // A menu's sheet in the pause menu's stack of sheets.
 struct WinSheet {
@@ -122,6 +128,8 @@ struct WinSheet {
     s32 timer;  // 0xc: frames left of its move
     s32 step;   // 0x10: counts the frames of the menu's own steps (winRootMain)
 };
+static_assert(sizeof(WinSheet) == 0x14, "WinSheet layout");
+static_assert(offsetof(WinSheet, step) == 0x10, "WinSheet layout");
 
 // The state of the pause menu that opens menu `menu` (WinWork::state).
 const s32 WIN_STATE_MENU = 11;
@@ -155,6 +163,8 @@ struct WinBadgeEntry {
     s32 slot;   // 0x4: its place among the pouch's badges
     s32 id;     // 0x8: the badge's index in the item table
 };
+static_assert(sizeof(WinBadgeEntry) == 0xc, "WinBadgeEntry layout");
+static_assert(offsetof(WinBadgeEntry, id) == 0x8, "WinBadgeEntry layout");
 
 // The log's art and sound galleries keep one of these for each chapter: where the cursor is and
 // how far the list is scrolled.
@@ -435,6 +445,7 @@ const u16 WIN_HIDDEN = 0x1000;
 // Set with WIN_HIDDEN while gor_02's lecture runs (lectureOn); lectureSetKeyOffFlag sets it.
 const u16 WIN_LECTURE_KEY_OFF = 0x800;
 const u16 WIN_CLOSING = 0x8000;  // set by winMenuOut
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) WinWork g_WinWork;
 
 // The status bar's blinking parts (StatusWork::blink): which parts blink, and for how many frames.
@@ -466,6 +477,7 @@ struct StatusValues {
                      // GetStatusValues)
     s16 maxAp;       // 0x16
 };
+static_assert(offsetof(StatusValues, maxAp) == 0x16, "StatusValues layout");
 
 // Which unit's HP the status bar shows big (StatusWork::hpMode).
 const s32 STATUS_HP_DEFAULT = 0;

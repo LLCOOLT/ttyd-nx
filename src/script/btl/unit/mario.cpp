@@ -45,6 +45,7 @@ static inline void SetVec(math::Vec3& dst, f32 x, f32 y, f32 z) {
     dst._v = v._v;
 }
 
+// Converts degrees to radians.
 static inline f32 DegToRad(f32 deg) {
     return deg * 6.2831855f / 360.0f;
 }
@@ -186,7 +187,7 @@ static void JumpPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
             // Only Mario himself, able to act and not guarding in a shell, bounces.
             if (unit->m_Belong == BTL_BELONG_PLAYER && unit->m_Kind != "UNITKIND_MARIO_KOURA" && unit->canAct() &&
                 unit->m_Hp > 0 && !(unit->m_Attribute & UNITATTR_KouraGuardEnable)) {
-                // FIXME: the jump's height is taken from itself (zero), as in main.
+                // BUG: the bounce's height is taken from itself, so it is always 0.
                 f32 top = unit->m_JumpY;
                 unit->m_FallAccel = 1.8f;
                 unit->m_MoveFrame = 1.0f;

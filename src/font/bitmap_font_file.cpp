@@ -64,7 +64,7 @@ bool BitmapFontFile::_isGpuResource() { return true; }
 bool BitmapFontFile::_needsSetup() { return true; }
 
 // 0x71002334cc
-void BitmapFontFile::setParameter(s32 value) { m_Font.m_LineFeed = value; }
+void BitmapFontFile::setParameter(s32 value) { m_Font.m_BaselinePos = value; }
 
 // 0x71002334d4
 nn::font::Font* BitmapFontFile::getFont() { return &m_Font; }
@@ -78,11 +78,11 @@ void BitmapFontFile::getGlyph(s32 code, void* glyph, void* info) {
 void BitmapFontFile::registerText(const char* text, s32 length) {}
 
 // 0x7100233664
-int _ResFont::GetLineFeed() const {
-    if (m_LineFeed > 0) {
-        return m_LineFeed;
+int _ResFont::GetBaselinePos() const {
+    if (m_BaselinePos > 0) {
+        return m_BaselinePos;
     }
-    return ResFontBase::GetLineFeed();
+    return ResFontBase::GetBaselinePos();
 }
 
 }  // namespace font

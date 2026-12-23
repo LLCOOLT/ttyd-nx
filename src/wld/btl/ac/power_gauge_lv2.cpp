@@ -31,6 +31,7 @@ namespace ac {
 namespace {
 
 // The chance in a hundred that a command played by itself succeeds (none).
+// BUG: a roll of 0 to 99 is tested with `<`, so it never succeeds.
 const s32 AUTO_SUCCESS_RATE = 0;
 
 inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
@@ -50,7 +51,7 @@ s32 PowerGaugeLv2Main() {
         ac->m_ResultAC = 0;
         ac->m_Result = 1;
         // FAKE: the block from m_PowerLv2Time to m_PowerLv2Active is written as one aggregate
-        // (rates zero, set below), as if it were a sub-struct of ACWork (docs/FAKES.md).
+        // (rates zero, set below), as if it were a sub-struct of ACWork.
         struct Init {
             f32 time;
             s32 maxFrames;

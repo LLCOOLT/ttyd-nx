@@ -120,6 +120,7 @@ public:
     void LoadGroup(const char* name);
 
     // The group loader (0x71024d4208).
+    // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
     static __attribute__((visibility("hidden"))) Group* s_Instance;
 
     Level m_Levels[LEVEL_COUNT];

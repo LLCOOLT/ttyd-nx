@@ -12,9 +12,9 @@ namespace math {
 
 f32 SinDeg(f32 degree) { return nn::util::SinEst(nn::util::DegreeToRadian(degree)); }
 f32 CosDeg(f32 degree) { return nn::util::CosEst(nn::util::DegreeToRadian(degree)); }
-// FAKE: OUT_OF_LINE_ACCESSOR (docs/FAKES.md): the sine (also returned) and cosine of an angle already reduced to one
-// turn, for bom_01::updateCrowd's tilt; `lower` is the angle reflected if it is below -pi / 2, the last two are the
-// first coefficients. No copy left in main: the link inlines it.
+// FAKE: OUT_OF_LINE_ACCESSOR: the sine (also returned) and cosine of an angle already reduced to one turn, for
+// bom_01::updateCrowd's tilt; `lower` is the angle reflected if it is below -pi / 2, the last two are the first
+// coefficients. No copy left in main: the link inlines it.
 __attribute__((always_inline)) f32 SinCosReduced(f32* pOutSin, f32* pOutCos, f32 radian, f32 lower, f32 halfPi,
                                                  f32 sin0, f32 cos0) {
     const f32 pi = nn::util::detail::FloatPi;
@@ -47,7 +47,7 @@ __attribute__((always_inline)) f32 SinCosReduced(f32* pOutSin, f32* pOutCos, f32
     return reduced * t;
 }
 
-// FAKE: OUT_OF_LINE_ACCESSOR (docs/FAKES.md): Vec3::set_x, `flags &= ~bits` and `flags |= bits` as calls until the
+// FAKE: OUT_OF_LINE_ACCESSOR: Vec3::set_x, `flags &= ~bits` and `flags |= bits` as calls until the
 // link, for rsh_06::updateCrowd. No copy left in main: the link inlines them.
 void SetXAtLink(math::Vec3& vec, f32 x) { vec.set_x(x); }
 void ClearBitsAtLink(u16& flags, u32 bits) { flags &= ~bits; }
@@ -63,8 +63,8 @@ void TanDeg(f32& pOutSin, f32& pOutCos, f32 degree) {
 
 f32 AtanDeg(f32 x) { return nn::util::RadianToDegree(nn::util::AtanEst(x)); }
 
-// FAKE: nn::util::SinEst written out with `sign` and `y` hidden from the debug info (docs/FAKES.md):
-// their DBG_VALUEs change the A57 FP load balancing in callers (jin_00 Syugo).
+// FAKE: nn::util::SinEst written out with `sign` and `y` hidden from the debug info: their
+// DBG_VALUEs change the A57 FP load balancing in callers (jin_00 Syugo).
 f32 SinRad(f32 radian) {
     __attribute__((nodebug)) float sign;
     float x = nn::util::detail::ReduceRadian(&sign, radian);
@@ -77,8 +77,8 @@ f32 SinRad(f32 radian) {
     y = x2 * y + 1.0f;
     return x * y;
 }
-// FAKE: nn::util::CosEst written out with `sign` and `y` hidden from the debug info (docs/FAKES.md):
-// their DBG_VALUEs change the A57 FP load balancing in callers (jin_07 initTeresa, jin_00 Syugo).
+// FAKE: nn::util::CosEst written out with `sign` and `y` hidden from the debug info: their
+// DBG_VALUEs change the A57 FP load balancing in callers (jin_07 initTeresa, jin_00 Syugo).
 f32 CosRad(f32 radian) {
     __attribute__((nodebug)) float sign;
     float x = nn::util::detail::ReduceRadian(&sign, radian);
@@ -93,6 +93,7 @@ f32 CosRad(f32 radian) {
 }
 // 0x71002d10a0
 // The inline hint lets link-time optimisation inline it as main does (calcCamRoad).
+// FAKE: `used`, so that the optimiser keeps it as it is.
 __attribute__((used)) inline f32 TanRad(f32 radian) { return nn::util::TanEst(radian); }
 
 // 0x71002d11c0

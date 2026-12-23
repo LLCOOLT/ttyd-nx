@@ -48,6 +48,9 @@ public:
     void setLswf(const char* group, const char* name, bool value);   // 0x71002b2334
     void clearGroup(const char* group);                              // 0x71002b0430
     bool hasGsw(const char* name);                                   // 0x71002b33b4
+    // Keeps the hash of the "GF_MSG_..." flag `name`, once. Main has it only inlined into
+    // msg::SetReadFlag (0x710029a994); the vector's push_back it calls stays here (0x71002b3474).
+    void addMessageFlag(const char* name);
     // Empties the global words and flags and the read-message hashes.
     void clearGlobal();                                              // 0x71002b025c
     // Copies the global words named in `words` and the flags named in `flags` into m_SavedGsw

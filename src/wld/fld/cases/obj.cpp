@@ -22,7 +22,7 @@ namespace wld {
 namespace fld {
 namespace cases {
 
-// FAKE: invented helper, not in main (see docs/FAKES.md): the held object's type, inlined at the link
+// FAKE: invented helper, not in main: the held object's type, inlined at the link
 // (Check_Access::ShowBalloon).
 const std::type_info& any_unique::type() const {
     return m_Ptr != nullptr ? m_Ptr->type() : typeid(void);
@@ -64,7 +64,7 @@ miss:
 }  // namespace
 
 // 0x710056d628
-// FAKE: noinline (docs/FAKES.md): main keeps it out of line from cases::Manager::checkPlayer.
+// FAKE: noinline: main keeps it out of line from cases::Manager::checkPlayer.
 __attribute__((noinline)) bool Obj::checkPlayer(player::Player* player) {
     if ((m_Flags & FLAG_NOT_PLAYER) != 0) {
         return false;
@@ -80,7 +80,7 @@ __attribute__((noinline)) bool Obj::checkPlayer(player::Player* player) {
 }
 
 // 0x710056d794
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from fld::Manager::update.
+// FAKE: noinline: main calls it out of line from fld::Manager::update.
 __attribute__((noinline)) bool Obj::checkChr(chr::Chr* chr) {
     if ((~m_Flags & (FLAG_NOT_PLAYER | FLAG_ENABLED)) != 0) {
         return false;
@@ -93,7 +93,7 @@ __attribute__((noinline)) bool Obj::checkChr(chr::Chr* chr) {
 // script argument's object ("void %s(any@ arg)" with m_Arg2, or "void %s(void)") when the case
 // has one, else a global function of the same declarations.
 // 0x710056d8f4
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from fld::Manager::update.
+// FAKE: noinline: main calls it out of line from fld::Manager::update.
 __attribute__((noinline)) void Obj::run() {
     if ((m_Flags & FLAG_HIT) == 0) {
         return;

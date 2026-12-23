@@ -29,8 +29,8 @@ public:
     typedef nn::util::IntrusiveList<Res, nn::util::IntrusiveListBaseNodeTraits<Res> > List;
 
     // FAKE: out of line in src/wld/res/manager.cpp: nothing of main outside the destructors stores the
-    // pool's or the manager's vtable (wld::Manager's initialisation is not written), and a constructor
-    // inlined into it would make them external, reached through the GOT by the destructors.
+    // pool's or the manager's vtable, and a constructor inlined into it would make them external,
+    // reached through the GOT by the destructors.
     Manager();
     virtual ~Manager();  // 0x71003f8850
 
@@ -56,7 +56,8 @@ public:
     // (T::load with `args`) and added when the list has none. Instances: ResModel 0x71003ebcc4,
     // ResTexture 0x71003ebf98, ResFile 0x71003ec26c, ResElf 0x71003ec540, ResLight 0x71003ec814,
     // ResScript 0x71003e91ac, ResScript with the two script flags 0x71003f906c.
-    // FAKE: noinline (docs/FAKES.md): main keeps Manager::load<T> instantiations out of line in callers (B_Title::exec, ModelSet::load, etc.) while ThinLTO inlines them.
+    // FAKE: noinline: main keeps Manager::load<T> instantiations out of line in callers (B_Title::exec, ModelSet::load,
+    // etc.) while ThinLTO inlines them.
     template <class T, class... Args>
     __attribute__((noinline)) ResHandle load(const char* path, Args&&... args) {
         List& list = m_Lists[m_Category];
@@ -75,7 +76,7 @@ public:
     }
     // load() with T::loadNow in place of T::load: the resource is read at once. Instance:
     // ResTexture 0x71004ac838 (emitted in ui/hud_3; name invented in its drafting).
-    // FAKE: noinline (docs/FAKES.md): main keeps Manager::loadNow<T> instantiations out of line in callers while ThinLTO inlines them.
+    // FAKE: noinline: main keeps Manager::loadNow<T> instantiations out of line in callers while ThinLTO inlines them.
     template <class T, class... Args>
     __attribute__((noinline)) ResHandle loadNow(const char* path, Args&&... args) {
         List& list = m_Lists[m_Category];
@@ -120,8 +121,7 @@ public:
 static_assert(sizeof(Manager) == 0x118, "wld::res::Manager layout");
 
 // The resources (0x7102546908).
-// FAKE: hidden until wld::Manager's initialisation (0x71002f179c) defines it; data/lto_symbols.txt
-// gives it a stand-in, so the destructor reaches it directly as in main.
+// Kept (possibly original): hidden visibility: the destructor of wld::Manager reaches it directly, as in main.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 // The resources as the scenes and the common loader reach them (0x71025250a0).
 extern Manager* g_ResManager;

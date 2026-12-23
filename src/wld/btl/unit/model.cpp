@@ -26,6 +26,7 @@
 #include "wld/res/manager.h"
 #include "snd/sound_signal.h"
 
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template class wld::base::StateManager<wld::btl::unit::Model, wld::btl::unit::ModelStateId>;
 
 namespace wld {
@@ -235,15 +236,15 @@ void Model::setup() {
         gfx::util::AddChargeComponent(m_ModelLoads.m_Model->getCurrentObj());
     }
     if (m_ModelData->m_Files->m_Kind == 0) {
-        // FAKE: (docs/FAKES.md) the getter as in setModelFadeModeToOriginalOpacity: it keeps the
-        // empty-list test that main has.
+        // FAKE: the getter as in setModelFadeModeToOriginalOpacity: it keeps the empty-list test
+        // that main has.
         chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->())->addComponent<gfx::TessellationComponent>()->setup(
             chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->()));
     }
     if (m_ModelLoads.m_ModelKind == 1) {
         s32 count = m_ModelLoads.m_Model.get()->m_Objs.size();
         for (s32 i = 0; i < count; i++) {
-            // FAKE: (docs/FAKES.md) the out-of-line handle getter, inlined at the link: main looks the first
+            // FAKE: the out-of-line handle getter, inlined at the link: main looks the first
             // object's model up apart from the count's.
             base::Model* model = static_cast<base::Model*>(util::GetHandleObject(m_ModelLoads.m_Model));
             model->m_Objs[i]->obj->enablePeraShadow(true);
@@ -319,8 +320,8 @@ void Model::setModelFadeModeToOriginalOpacity() {
     // The fade component (component id 6) is made the first time, bound to the model looked up again.
     auto it = obj->m_Components.find(gfx::ModelFadeComponent::KIND);
     if (it == obj->m_Components.end() || it->second == nullptr) {
-        // FAKE: (docs/FAKES.md) the model looked up again through chr.cpp's out-of-line getter: inlined
-        // only at the link, it keeps the empty-list test that main has.
+        // FAKE: the model looked up again through chr.cpp's out-of-line getter: inlined only at the
+        // link, it keeps the empty-list test that main has.
         obj->addComponent<gfx::ModelFadeComponent>()->attach(chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->()));
     }
     GetObj(this)->m_FadeMode = 4;

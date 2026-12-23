@@ -5,6 +5,7 @@
 #include "gfx/darkness_filter.h"
 #include "gfx/manager.h"
 #include "fs/memory.h"
+#include "nn/g3d/g3d_ResFile.h"
 
 namespace gfx {
 
@@ -23,10 +24,10 @@ static nn::gfx::DescriptorSlot SlotOf(const nn::gfx::ResTexture* texture) {
 }
 
 // The view and descriptor slot of `texture`.
-static TextureLibrary::TextureRef RefOf(const nn::gfx::ResTexture* texture) {
-    TextureLibrary::TextureRef ref;
-    ref.m_View = texture->GetTextureView();
-    ref.m_Slot = texture->GetUserDescriptorSlot();
+static nn::g3d::TextureRef RefOf(const nn::gfx::ResTexture* texture) {
+    nn::g3d::TextureRef ref;
+    ref.pTextureView = texture->GetTextureView();
+    ref.descriptorSlot = texture->GetUserDescriptorSlot();
     return ref;
 }
 
@@ -86,6 +87,8 @@ void TextureLibrary::loadMap(s32 group, const char* path) {
     m_MapEntries.emplace_back(entry);
 }
 
+// Starts loading the texture file of a display position set for `group`. A file that is missing or already in that
+// group is skipped.
 // 0x710024b4a8
 void TextureLibrary::loadDispos(s32 group, const char* path) {
     if (!fs::g_Manager->exists(path)) {
@@ -157,8 +160,8 @@ found:
 }
 
 // 0x710024b5f0
-TextureLibrary::TextureRef TextureLibrary::findTextureOrDefault(s32 group, const char* name) {
-    TextureRef ref;
+nn::g3d::TextureRef TextureLibrary::findTextureOrDefault(s32 group, const char* name) {
+    nn::g3d::TextureRef ref = {};
     if (!IsStartupLoaded(*this)) {
         return ref;
     }
@@ -250,8 +253,8 @@ done:
 }
 
 // 0x710024b9a4
-TextureLibrary::TextureRef TextureLibrary::findTexture(s32 group, const std::string& prefix, const std::string& name) {
-    TextureRef ref;
+nn::g3d::TextureRef TextureLibrary::findTexture(s32 group, const std::string& prefix, const std::string& name) {
+    nn::g3d::TextureRef ref = {};
     if (!IsStartupLoaded(*this)) {
         return ref;
     }
@@ -264,8 +267,8 @@ TextureLibrary::TextureRef TextureLibrary::findTexture(s32 group, const std::str
         texture = find(arg, m_DisposEntries.data(), m_DisposEntries.data() + m_DisposEntries.size());
     }
     if (texture != nullptr) {
-        ref.m_Slot = texture->GetUserDescriptorSlot();
-        ref.m_View = texture->GetTextureView();
+        ref.descriptorSlot = texture->GetUserDescriptorSlot();
+        ref.pTextureView = texture->GetTextureView();
     }
     return ref;
 }

@@ -1,5 +1,5 @@
 // The state of the player falling or in the air (wld::fld::player::state::AirDown, 0x71005161f0). AirUp has a unit of
-// its own (state/air_up.cpp). Split from player.cpp.
+// its own (state/air_up.cpp).
 #include "wld/chr/kind_cast.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/state.h"
@@ -118,7 +118,7 @@ void AirDown::enter(Player* player) {
 
     if (!player->isAnime("下から叩く") && !player->isAnime("紙解除")) {
         // FAKE: keeps SimplifyCFG from folding the airborne test into the second isAnime's result,
-        // so jump threading sends both of its false paths straight to the test (FAKES.md).
+        // so jump threading sends both of its false paths straight to the test.
         FAKE_BARRIER_VOLATILE();
         if (!(statusFlags & chr::STATUS_AIRBORNE)) {
             if (player->isYoshiRide() &&

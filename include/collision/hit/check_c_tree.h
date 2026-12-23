@@ -68,6 +68,8 @@ struct SMesh {
     u8 pad_24;
     math::Vec3 m_Center;  // 0x30: of the bounding sphere
 };
+static_assert(sizeof(SMesh) == 0x40, "SMesh layout");
+static_assert(offsetof(SMesh, m_Center) == 0x30, "SMesh layout");
 
 
 namespace result {
@@ -84,7 +86,7 @@ struct ResultHitPlace {
 struct ResultShapes {
     ResultShapes(hit::ShapeObj* self, hit::ShapeObj* other) : m_Self(self), m_Other(other) {}
     ResultShapes(const ResultShapes&) = default;
-    // The copy ResultPair's copy constructor makes: main copies m_Other first, then m_Self, one at a
+    // FAKE: the copy ResultPair's copy constructor makes: main copies m_Other first, then m_Self, one at a
     // time (ldr/str pairs), and with this form CheckCTree::entryMeshHit keeps the vector growth's
     // zero-capacity test as main does (the copy's stores are not the null phi's first user).
     struct Reversed {};
@@ -96,6 +98,8 @@ struct ResultShapes {
     hit::ShapeObj* m_Self;   // 0x00
     hit::ShapeObj* m_Other;  // 0x08
 };
+static_assert(sizeof(ResultShapes) == 0x10, "ResultShapes layout");
+static_assert(offsetof(ResultShapes, m_Other) == 0x8, "ResultShapes layout");
 
 // Two shapes in contact and what the test found (0x30 bytes).
 struct alignas(16) ResultPair : ResultShapes {
@@ -115,6 +119,9 @@ struct alignas(16) ResultPair : ResultShapes {
     Pos m_Pos;  // 0x10
     std::unique_ptr<util::DynamicTuple::DynamicTupleBase> m_Result;  // 0x20
 };
+static_assert(sizeof(ResultPair) == 0x30, "ResultPair layout");
+static_assert(offsetof(ResultPair, m_Pos) == 0x10, "ResultPair layout");
+static_assert(offsetof(ResultPair, m_Result) == 0x20, "ResultPair layout");
 
 }  // namespace result
 
@@ -160,6 +167,7 @@ public:
     std::shared_ptr<mesh::MeshData> m_MeshData;
 };
 
+// FAKE: defined in another file than its callers, so that it is inlined only at the link.
 // The octree of the map's collision (in shape_hit.cpp; main has it only inlined at the link; name invented).
 std::shared_ptr<CheckCTree> GetMapTree();
 

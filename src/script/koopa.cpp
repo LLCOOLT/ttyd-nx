@@ -28,7 +28,7 @@
 using pouch::g_PouchData;
 
 namespace as {
-// FAKE (docs/FAKES.md): ContextHandle::get, inlined only at the link (src/as/handle/handle.cpp).
+// FAKE: ContextHandle::get, inlined only at the link (src/as/handle/handle.cpp).
 Context* GetContextAtLink(const ContextHandle& handle);
 }  // namespace as
 
@@ -83,11 +83,13 @@ static bool AddCoin(u32 num) {
     return false;
 }
 
+// Sets the coins of the Bowser stage.
 static void SetCoin(u32 num) {
     as::Context::current()->done();
     g_PouchData->koopaWork.coin = num;
 }
 
+// The score of the Bowser stage.
 static s32 GetScore() {
     as::Context::current()->done();
     return g_PouchData->koopaWork.score;
@@ -103,6 +105,7 @@ static void AddScore(wld::fld::npc::NpcHandle handle) {
     g_PouchData->koopaWork.score = score + 300;
 }
 
+// Sets the score of the Bowser stage.
 static void SetScore(u32 num) {
     as::Context::current()->done();
     g_PouchData->koopaWork.score = num;

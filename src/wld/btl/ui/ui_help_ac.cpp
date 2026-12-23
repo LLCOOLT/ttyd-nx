@@ -14,6 +14,7 @@ static const u32 BATTLEFLAG_AC_MASTER = 0x200000;
 
 UIHelpAC::~UIHelpAC() {}
 
+// Loads the window.
 void UIHelpAC::entry() {
     m_State = HELP_AC_STATE_NONE;
     m_Layout = new UILayer(m_Manager);
@@ -25,12 +26,14 @@ void UIHelpAC::entry() {
     UIBase::entry();
 }
 
+// Frees the window.
 void UIHelpAC::release() {
     UIBase::release();
     m_Layout = nullptr;
     m_Explain = nullptr;
 }
 
+// Closes the window when its time is over, and hides it once it has slid out.
 void UIHelpAC::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -75,6 +78,7 @@ void UIHelpAC::draw() {
     UIBase::draw();
 }
 
+// Shows the window.
 void UIHelpAC::show() {
     UIBase::show();
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -82,6 +86,7 @@ void UIHelpAC::show() {
     m_Explain->show();
 }
 
+// Hides the window.
 void UIHelpAC::hide() {
     UIBase::hide();
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);

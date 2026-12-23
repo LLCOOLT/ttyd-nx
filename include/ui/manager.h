@@ -10,7 +10,6 @@
 #include "types.h"
 #include "ui/hud/items.h"
 #include "ui/hud/select_window.h"
-#include "ui/mail_notice.h"
 
 namespace as {
 class string;
@@ -107,7 +106,7 @@ public:
     hud::TouRanking* m_TouRanking = nullptr;
     u64 pad_d0 = 0;
 
-    MailNotice* m_MailNotice = nullptr;  // 0xd8
+    hud::Incoming* m_MailNotice = nullptr;  // 0xd8
     u64 pad_e0 = 0;
     // Set by main() once every item has prepared.
     bool m_ItemsPrepared = false;  // 0xe8
@@ -123,12 +122,13 @@ public:
     std::map<std::string, Layer*> m_Binds;  // 0x100
     u16 pad_118 = 0;
 };
+static_assert(sizeof(Manager) == 0x120, "Manager layout");
+static_assert(offsetof(Manager, m_Timer) == 0x98, "Manager layout");
+static_assert(offsetof(Manager, m_Binds) == 0x100, "Manager layout");
 
 }  // namespace hud
 
-using Manager = hud::Manager;
-
-// 0x7102525050.
-extern Manager* g_Manager;
+// 0x7102525050. (ui::Manager is another class, the owner of the scene nodes: ui/ui.h.)
+extern hud::Manager* g_Manager;
 
 }  // namespace ui

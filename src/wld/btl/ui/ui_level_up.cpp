@@ -27,6 +27,7 @@ namespace btl {
 namespace unit {
 // The battle's script that runs the win events (0x7102573bc8; defined in
 // src/wld/btl/seq_phase.cpp's unit).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) res::ResHandle g_WinScript;
 }  // namespace unit
 
@@ -34,7 +35,7 @@ namespace ui {
 
 // The constructor is the first function of this unit in main (after UIResultStarPoint::getType); it
 // stores the vtable directly, so it is defined with the key function (~UILevelUp).
-// FAKE: noinline (docs/FAKES.md): main's Manager::createUIs calls it out of line.
+// FAKE: noinline: main's Manager::createUIs calls it out of line.
 // 0x71007e03c0
 __attribute__((noinline)) UILevelUp::UILevelUp(Manager* manager)
     : UIBase(manager), m_Layout(nullptr), m_Trans(nullptr), m_SelectObjects{},
@@ -69,6 +70,7 @@ static mobj::MobjHandle FindMobj(const char* name) {
 }
 
 // Plays the animation and the light animation `name` on a stage light.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void ChangeLight(mobj::MobjHandle& light, const char* name) {
     if (light.get() == nullptr) {
         return;
@@ -79,6 +81,7 @@ static inline __attribute__((always_inline)) void ChangeLight(mobj::MobjHandle& 
 
 // Whether the light animation of `object`'s model has ended: main reads channel 0's playing flag
 // (+0x10) and its looped flag (+0x5d, kept once a one-shot animation ends).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) bool IsLightAnimeEnd(mobj::Mobj* object) {
     gfx::models::DefaultObj* obj = object->m_ModelLoads.m_Model.get()->getCurrentObj();
     if (obj->m_LightAnim == nullptr) {
@@ -105,6 +108,7 @@ static inline const char* PlateMaterial(s32 select) {
 
 // Turns a stage light that has finished turning on ("C1_ON_C2") to its lit loop ("C2"), and
 // one that has finished turning off to its dark one ("C1").
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void UpdateLight(mobj::MobjHandle& light, bool keepNullPaths = false) {
     mobj::Mobj* object = light.get();
     if (object == nullptr) {
@@ -146,6 +150,7 @@ static inline void CloseHelp() {
 // 0x71007e0570
 UILevelUp::~UILevelUp() {}
 
+// Loads the "Level Up" title and the three blocks for HP, FP and BP.
 // 0x71007e05b8
 void UILevelUp::entry() {
     m_State = LEVEL_UP_STATE_NONE;
@@ -163,11 +168,14 @@ void UILevelUp::entry() {
     UIBase::entry();
 }
 
+// Frees the screen.
 // 0x71007e0c14
 void UILevelUp::release() {
     UIBase::release();
 }
 
+// Moves the chosen block to the middle, where it grows and bounces, and turns the spotlights on and
+// off.
 // 0x71007e0cbc
 void UILevelUp::update() {
     UIBase::update();
@@ -236,6 +244,8 @@ void UILevelUp::update() {
     UpdateLight(*m_Lights[LEVEL_UP_SELECT_BP]);
 }
 
+// Draws the title and the three blocks with their value now and after the choice, and explains the
+// chosen one in the help window.
 // 0x71007e15f8
 void UILevelUp::draw() {
     UIBase::draw();
@@ -254,7 +264,7 @@ void UILevelUp::draw() {
             continue;
         }
         // FAKE: the block's position and the panel's are lane shuffles written out over one base with
-        // only x and w set (docs/FAKES.md).
+        // only x and w set.
         math::Vec3 pos = object.m_Position;
         float32x4_t xw = vsetq_lane_f32(0.0f, __builtin_shufflevector(pos._v, pos._v, 0, -1, -1, -1), 3);
         f32 y = pos.get_y();
@@ -307,9 +317,11 @@ void UILevelUp::draw() {
     g_ACHelpDisp.m_Message = help;
 }
 
+// Does nothing: the screen opens with the curtain.
 // 0x71007e1b5c
 void UILevelUp::show() {}
 
+// Hides the screen and closes the help window.
 // 0x71007e1b60
 void UILevelUp::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
@@ -347,6 +359,8 @@ void UILevelUp::startEntryClose() {
     m_State = LEVEL_UP_STATE_CLOSE;
 }
 
+// Opens the curtain on the level-up choice: sets up the three blocks (5 more HP or FP up to 200, 3
+// more BP up to 99) and their spotlights, still dark.
 // 0x71007e1ecc
 void UILevelUp::startEntryOpen() {
     CommandWork* command = g_BattleWork->m_Command;
@@ -436,6 +450,7 @@ void UILevelUp::selectHP() {
     m_SelectIndex = LEVEL_UP_SELECT_HP;
 }
 
+// Moves the choice to FP, with its spotlight.
 // 0x71007e2a24
 void UILevelUp::selectFP() {
     if (m_SelectIndex != LEVEL_UP_SELECT_FP) {
@@ -474,6 +489,7 @@ void UILevelUp::selectFP() {
     ChangeLight(*m_Lights[LEVEL_UP_SELECT_FP], "C1_ON_C2");
 }
 
+// Moves the choice to BP, with its spotlight.
 // 0x71007e2d3c
 void UILevelUp::selectBP() {
     if (m_SelectIndex != LEVEL_UP_SELECT_BP) {
@@ -541,6 +557,7 @@ done:
                    "btl_win_deside_panel_callback", 0);
 }
 
+// Whether the curtain has closed.
 // 0x71007e33cc
 bool UILevelUp::isEntryCloseEnd() {
     // FIXME: main reads the curtain model's skeletal animation (current render object +0x7a0,
@@ -548,6 +565,7 @@ bool UILevelUp::isEntryCloseEnd() {
     return FindStageObject("curtain_b")->m_Mobj.get()->isAnimeEnd(0);
 }
 
+// Whether the curtain has opened.
 // 0x71007e34ac
 bool UILevelUp::isEntryOpenEnd() {
     // FIXME: as isEntryCloseEnd.

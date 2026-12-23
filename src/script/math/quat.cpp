@@ -24,6 +24,7 @@ namespace math {
 // 0x71002e2c10
 Quat Quat::FromRotationMatrix(const Mtx43& value) { return Quat(nn::util::neon::QuaternionFromMatrix(value._m)); }
 
+// The rotation by an angle about an axis.
 Quat Quat::FromAxisAngle(const Vec3& axis, f32 radian) {
     f32 lengthSquared;
     float32x4_t unitAxis = nn::util::neon::VectorNormalize(&lengthSquared, axis._v);
@@ -33,6 +34,7 @@ Quat Quat::FromAxisAngle(const Vec3& axis, f32 radian) {
     return Quat(vsetq_lane_f32(c, vmulq_n_f32(unitAxis, s), 3));
 }
 
+// The rotation that turns one direction into another.
 Quat Quat::MakeVectorRotation(const Vec3& from, const Vec3& to) {
     return Quat(nn::util::neon::QuaternionMakeVectorRotation(from._v, to._v));
 }
@@ -46,9 +48,11 @@ const Quat& Quat::Zero() {
 
 // Natives of the functions of namespace math::Quat that call the class's out-of-line members.
 static Quat Slerp(const Quat& a, const Quat& b, f32 t) { return Quat::Slerp(a, b, t); }
+// A smooth step between rotations, through four control rotations.
 static Quat Squad(const Quat& a, const Quat& b, const Quat& c, const Quat& d, f32 t) {
     return Quat::Squad(a, b, c, d, t);
 }
+// The rotation made of the three angles yaw, pitch and roll.
 static Quat FromYawPitchRoll(f32 yaw, f32 pitch, f32 roll) { return Quat::FromYawPitchRoll(yaw, pitch, roll); }
 
 // The script API of the value type math::Quat.

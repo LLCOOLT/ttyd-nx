@@ -1,4 +1,4 @@
-// The display of Sweet Treat (unit wld/btl/ui/ui_muki, 0x710082afb4).
+// The display of Power Lift (unit wld/btl/ui/ui_muki, 0x710082afb4).
 
 #include "wld/btl/ui/ui_muki.h"
 
@@ -17,6 +17,7 @@ namespace ui {
 
 UIMuki::~UIMuki() {}
 
+// Loads the two gauges, the nine squares, the cursor and the button.
 void UIMuki::entry() {
     if (isEntried()) {
         return;
@@ -61,12 +62,14 @@ void UIMuki::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 void UIMuki::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
+// Readies the display once it is loaded, and hides it when its closing animation is over.
 void UIMuki::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -81,8 +84,10 @@ void UIMuki::update() {
     }
 }
 
+// Does nothing: start() opens the display.
 void UIMuki::show() {}
 
+// Hides the display.
 void UIMuki::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();
@@ -324,6 +329,7 @@ void UIMuki::start() {
     m_State = MUKI_STATE_SHOWN;
 }
 
+// Ends the game: the squares close (except one that was just hit) and the cursor disappears.
 // 0x710082d1fc
 void UIMuki::end() {
     m_Base->changeAnime("AC_SpSkill4_Layout_Point_Out", 2, 0, 0.0f);

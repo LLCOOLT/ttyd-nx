@@ -136,6 +136,17 @@ public:
     u8 pad_a61[0xa64 - 0xa61];
     f32 m_EmissionScale;                      // 0xa64
 };
+static_assert(sizeof(ExtObj) == 0xa70, "ExtObj layout");
+static_assert(offsetof(ExtObj, m_CullBackRasterizer) == 0x934, "ExtObj layout");
+static_assert(offsetof(ExtObj, m_InstanceMemory) == 0xa20, "ExtObj layout");
+static_assert(offsetof(ExtObj, m_EmissionScale) == 0xa64, "ExtObj layout");
+static_assert(sizeof(ExtObj::InstanceSet) == 0x90, "ExtObj::InstanceSet layout");
+static_assert(offsetof(ExtObj::InstanceSet, m_Textures) == 0x38, "ExtObj::InstanceSet layout");
+static_assert(offsetof(ExtObj::InstanceSet, m_PlayAnime) == 0x80, "ExtObj::InstanceSet layout");
+static_assert(sizeof(ExtObj::Instance) == 0x50, "ExtObj::Instance layout");
+static_assert(offsetof(ExtObj::Instance, m_Alpha) == 0x48, "ExtObj::Instance layout");
+static_assert(sizeof(ExtObj::InitArg) == 0x38, "ExtObj::InitArg layout");
+static_assert(offsetof(ExtObj::InitArg, m_IsLot) == 0x30, "ExtObj::InitArg layout");
 
 }  // namespace models
 }  // namespace gfx

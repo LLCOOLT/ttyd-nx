@@ -61,6 +61,8 @@ public:
     s32 m_Width = 0;                               // 0x90
     s32 m_Height = 0;                              // 0x94
 };
+static_assert(sizeof(TextureSet) == 0x98, "TextureSet layout");
+static_assert(offsetof(TextureSet, m_Height) == 0x94, "TextureSet layout");
 
 }  // namespace util
 

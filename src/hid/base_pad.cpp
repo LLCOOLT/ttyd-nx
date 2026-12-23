@@ -6,9 +6,8 @@
 
 namespace hid {
 
-// The sticks pointer is taken before the source select so that its add comes first, and hold is
-// 8-aligned so that it sits at sp+0x18 as in main. The read call's hold argument is noescape (see
-// base_pad.h): fake, docs/FAKES.md.
+// FAKE: the sticks pointer is taken before the source select so that its add comes first, and hold is
+// 8-aligned so that it sits at sp+0x18 as in main (read's noescape argument: see base_pad.h).
 // 0x71003115c8
 void BasePad::update() {
     auto* sticks = &m_Sticks;

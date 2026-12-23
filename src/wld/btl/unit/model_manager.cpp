@@ -14,6 +14,7 @@ namespace wld {
 namespace btl {
 namespace unit {
 
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) ModelManager* g_ModelManager = nullptr;
 
 // Inlined into ModelManager::entry.
@@ -147,5 +148,5 @@ Model* ModelManager::find(const char* name) {
 
 // The manager's pool set-up, out of line here; BattleWork::init calls it (0x71007a2fc0).
 template void util::FastAllocBase<wld::btl::unit::Model, 0, u16>::Pool::Initialize(u16 capacity, u32 alignment);
-// FAKE: explicit instantiation, the counterpart of the extern template in the field object unit.
+// Kept (possibly original): explicit instantiation, the counterpart of the extern template in the field object unit.
 template class util::FastAllocLite<wld::btl::unit::Model, 0>;

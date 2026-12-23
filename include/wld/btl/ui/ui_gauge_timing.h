@@ -3,6 +3,8 @@
 // The gauge display of an action command that holds and releases the stick (RTTI
 // wld::btl::ui::UIGaugeTiming, vtable 0x7100ee3038).
 
+#include <stddef.h>
+
 #include "wld/btl/ui/ui.h"
 
 namespace wld {
@@ -44,6 +46,9 @@ public:
     // GAUGE_TIMING_STATE_*
     s32 m_State = 0;  // 0x228
 };
+static_assert(sizeof(UIGaugeTiming) == 0x230, "UIGaugeTiming layout");
+static_assert(offsetof(UIGaugeTiming, m_Base) == 0x1f0, "UIGaugeTiming layout");
+static_assert(offsetof(UIGaugeTiming, m_State) == 0x228, "UIGaugeTiming layout");
 
 // UIGaugeTiming::m_State: off, shown, closing.
 const s32 GAUGE_TIMING_STATE_NONE = 0;

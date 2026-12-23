@@ -61,6 +61,7 @@ const u32 KARON_FLAG_BACKWARD = 1;  // faces away from where it walks
 
 // The Karons' states and the event's. Defined here, as in main, so the link internalises them and
 // the update keeps them in registers across its stores (it reloads them only after calls).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) Karon* g_Karons = nullptr;       // 0x7102609a50
 __attribute__((visibility("hidden"))) Senkaron* g_Senkaron = nullptr;  // 0x7102609a58
 
@@ -428,37 +429,44 @@ static void senkaron_entry_event() {
     as::Context::current()->done();
 }
 
+// Lets the thousand Dull Bones run off.
 static void senkaronToEscape() {
     gon_03::g_Senkaron->m_ToEscape = true;
     as::Context::current()->done();
 }
 
+// Lets the Dull Bones stand still while a message is shown.
 static void senkaronFlagOnMesPushing() {
     gon_03::g_Senkaron->m_MesPushing = true;
     as::Context::current()->done();
 }
 
+// Lets the Dull Bones move again after a message.
 static void senkaronFlagOffMesPushing() {
     gon_03::g_Senkaron->m_MesPushing = false;
     as::Context::current()->done();
 }
 
+// Lets the thousand Dull Bones attack.
 static void senkaronAttackStart() {
     gon_03::g_Senkaron->m_AttackStart = true;
     as::Context::current()->done();
 }
 
+// Whether the Dull Bones have pushed Mario.
 static void senkaronGetMarioPushedFlag(bool& bFlag) {
     bFlag = gon_03::g_Senkaron->m_MarioPushed;
     as::Context::current()->done();
 }
 
+// How many Dull Bones Mario has hit with his hammer, and where he last hit one.
 static s32 senkaronGetHammerHitCnt(math::Vec3& pos) {
     pos = math::Vec3(gon_03::g_Senkaron->m_HammerHitX, gon_03::g_Senkaron->m_HammerHitY, gon_03::g_Senkaron->m_HammerHitZ);
     as::Context::current()->done();
     return gon_03::g_Senkaron->m_HammerHitCnt;
 }
 
+// How many Dull Bones are near the place where Mario last hit one with his hammer.
 static s32 senkaronGetIntoBasePoint() {
     as::Context::current()->done();
     return gon_03::g_Senkaron->m_IntoBasePoint;

@@ -7,32 +7,11 @@
 #include "gfx/manager.h"
 #include "gfx/pre_hud.h"
 #include "gfx/shader.h"
+#include "gfx/shader_archive_fields.h"
 #include "gfx/tile_based_obj.h"
 #include "nn/g3d/g3d_ResShader.h"
 
 namespace gfx {
-
-// FAKE (docs/FAKES.md): main inlines the out-of-line ResShaderArchive::FindShadingModel
-// (0x710024fdc8, default_obj.cpp), whose array load stays behind the index test. The header's const
-// inline lets SimplifyCFG hoist it (a dereferenceable `this`), and MachineCSE then shares the
-// zero-length compare. This copy reads the archive through a mirror of its first fields.
-struct ShaderArchiveFields {
-    u8 m_Reserved00[0x10];
-    nn::g3d::ResShadingModel* m_pShadingModelArray;
-    const nn::util::ResDic* m_pShadingModelDic;
-};
-static nn::g3d::ResShadingModel* FindShadingModelOutOfLine(const nn::g3d::ResShaderArchive* archive,
-                                                            const char* name) {
-    const ShaderArchiveFields* fields = reinterpret_cast<const ShaderArchiveFields*>(archive);
-    if (fields->m_pShadingModelDic == nullptr) {
-        return nullptr;
-    }
-    int index = fields->m_pShadingModelDic->FindIndex(name);
-    if (index == -1) {
-        return nullptr;
-    }
-    return &fields->m_pShadingModelArray[index];
-}
 
 // 0x7100a8c310
 void ShaderSelector::initialize(const char* archive, size_t archiveLength, const char* name, size_t nameLength) {

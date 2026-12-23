@@ -38,6 +38,8 @@ u64 ElfLoader::GetSymbolAddress(u32 index, s64 addend) const {
     return value + addend + reinterpret_cast<u64>(image) + sections[symbol->shndx].offset;
 }
 
+// Fills in the addresses of a module's section from its relocation table. Places that already hold a value are left
+// alone.
 void ElfLoader::Relocate(const ElfSection* target, const ElfSection* rela) {
     // Main loads the target section before the relocations, as fs::ElfFile's Relocate takes them.
     if (target == nullptr || rela == nullptr) {

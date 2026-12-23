@@ -14,8 +14,8 @@ public:
     // assignment move only the 0x14 bytes of members (the script's opAssign).
     Handle() : m_Effect(nullptr), m_Id(0) {}
     Handle(Effect* effect, s32 id) : m_Effect(effect), m_Id(id) {}
-    // FAKE: leaves the members as they are (docs/FAKES.md): eft::EffectTarget's handle is
-    // assigned before anything reads it, and main has no store clearing it first.
+    // FAKE: leaves the members as they are: eft::EffectTarget's handle is assigned before anything
+    // reads it, and main has no store clearing it first.
     struct NoInit {};
     explicit Handle(NoInit) {}
 
@@ -25,7 +25,7 @@ public:
 
     // FAKE: the same 0x14-byte copy as `*this = h`, written as a 16-byte and a 4-byte piece: a single
     // copy right after the call that returned `h` comes out tail first; main copies it from the
-    // start (see docs/FAKES.md).
+    // start.
     void assignInPieces(const Handle& h) {
         __builtin_memcpy(this, &h, 0x10);
         __builtin_memcpy(reinterpret_cast<u8*>(this) + 0x10, reinterpret_cast<const u8*>(&h) + 0x10, 4);

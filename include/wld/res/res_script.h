@@ -2,6 +2,7 @@
 
 // A script module of the world (RTTI wld::res::ResScript).
 
+#include <stddef.h>
 #include <string.h>
 
 #include "as/context.h"
@@ -10,7 +11,7 @@
 #include "as/script.h"
 #include "wld/res/res.h"
 
-// FAKE: util::Handle<Res>'s vtable is reached through the GOT, as when another unit defines it.
+// Kept (possibly original): util::Handle<Res>'s vtable is reached through the GOT, as when another unit defines it.
 extern template class util::Handle<wld::res::Res>;
 
 namespace wld {
@@ -36,6 +37,7 @@ public:
         m_Script = as::g_Manager->openScriptNow(path, persistent, globalSearch);
     }
     // The same, loaded and built before it returns.
+    // FAKE: noinline, so that it stays a call, as in main.
     __attribute__((noinline)) void loadNow(const char* path) override;
     // Drops the resource's use of the script.
     void unload() override;
@@ -47,8 +49,10 @@ public:
 
     as::ScriptHandle m_Script;  // 0x128
 };
+static_assert(sizeof(ResScript) == 0x140, "ResScript layout");
+static_assert(offsetof(ResScript, m_Script) == 0x128, "ResScript layout");
 
-// FAKE: instantiated in src/wld/res/manager.cpp only (see res.h).
+// Kept (possibly original): instantiated in src/wld/res/manager.cpp only (see res.h).
 extern template const ResType* GetResType<ResScript>();
 
 }  // namespace res

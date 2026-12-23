@@ -20,6 +20,7 @@ namespace cam {
 // What a scene hands the renderer for each of its passes (0xf0 bytes, copied whole): the
 // camera's g3d view volume, which the projection sets.
 struct RenderView : public nn::g3d::ViewVolume {};
+static_assert(sizeof(RenderView) == 0xf0, "RenderView layout");
 
 // The projection (0xd0 bytes). Each setType* call writes the projection matrix, the
 // view-projection product (view * projection) and the render view's volume.
@@ -110,6 +111,7 @@ public:
     // The projection matrix without the zoom.
     math::Mtx44 m_BaseProjMtx;
 };
+static_assert(sizeof(Projection) == 0xd0, "Projection layout");
 
 // The view (0xf0 bytes): set by any of its parametrisations, after which one of the calc*
 // members works out the others and the matrices. Their callers pass a second argument that
@@ -181,6 +183,7 @@ public:
     RenderView* m_RenderView;
     Projection* m_Projection;
 };
+static_assert(sizeof(View) == 0xf0, "View layout");
 
 // The screen shakes (0x90 bytes): four channels.
 class Shake {
@@ -219,6 +222,7 @@ public:
     bool m_Blurring;
     u8 pad_85[0x90 - 0x85];
 };
+static_assert(sizeof(Shake) == 0x90, "Shake layout");
 
 class Viewproj {
 public:
@@ -253,6 +257,8 @@ public:
     View* m_View;
     Shake* m_Shake;
 };
+static_assert(sizeof(Viewproj) == 0x220, "Viewproj layout");
+static_assert(offsetof(Viewproj, m_RenderView) == 0x110, "Viewproj layout");
 
 }  // namespace cam
 }  // namespace gfx

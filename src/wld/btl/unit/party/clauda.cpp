@@ -10,6 +10,7 @@ namespace unit {
 namespace party {
 
 // The partner's moves (0x7100edf930).
+// FAKE: `used`, so that the optimiser keeps it as it is.
 __attribute__((used)) const char* partyClauda_weapons[] = {
     "PARTY_WEAPON_PWD_NORMAL",
     "PARTY_WEAPON_PWD_LV1",
@@ -20,6 +21,7 @@ __attribute__((used)) const char* partyClauda_weapons[] = {
 // Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting
 // them in `*num`.
 // 0x7100714650
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) void partyClaudaMakeWeaponTable(CommandWork* work, s32* num) {
     MakePartyWeaponTableFlat(work, num, partyClauda_weapons);
 }

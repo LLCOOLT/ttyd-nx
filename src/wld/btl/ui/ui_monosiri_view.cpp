@@ -17,6 +17,7 @@ namespace ui {
 
 UIMonosiriView::~UIMonosiriView() {}
 
+// Loads the picture and the notes.
 void UIMonosiriView::entry() {
     if (isEntried()) {
         return;
@@ -34,12 +35,14 @@ void UIMonosiriView::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 void UIMonosiriView::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
+// Readies the display once it is loaded, and hides it when its closing animation is over.
 void UIMonosiriView::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -88,6 +91,8 @@ static const char* GetPlace(const char* kind) {
     return "menu_monosiri_nara";
 }
 
+// Draws the enemy's picture, name, home, HP, attack and defense; a value may be shown as unknown or
+// as none.
 // 0x71007ee36c
 void UIMonosiriView::draw() {
     if (m_State == MONOSIRI_VIEW_STATE_SHOWN) {
@@ -160,11 +165,13 @@ void UIMonosiriView::open(const data::UNITDATA* data) {
     m_State = MONOSIRI_VIEW_STATE_SHOWN;
 }
 
+// Shows the display.
 void UIMonosiriView::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 80.0f);
     m_Base->show();
 }
 
+// Hides the display.
 void UIMonosiriView::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();

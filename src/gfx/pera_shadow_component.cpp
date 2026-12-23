@@ -20,6 +20,8 @@ namespace {
 const f32 RAD_TO_DEG = 57.29578f;
 const f32 DEG_TO_RAD = 0.017453292f;
 
+// The cross product of two vectors.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline float32x4_t VectorCrossZxyFirst(float32x4_t a, float32x4_t b) {
     using namespace nn::util::neon::detail;
     float32x2_t aZxyLo = vreinterpret_f32_u8(vqtbl1_u8(vreinterpretq_u8_f32(a), SwizzleZX));
@@ -62,6 +64,7 @@ inline float32x4_t BoxCorner(const nn::g3d::Aabb& box, s32 index) {
 
 PeraShadowComponent::~PeraShadowComponent() {}
 
+// Has nothing to update.
 void PeraShadowComponent::calc() {}
 
 // 0x71009eda10
@@ -119,6 +122,7 @@ nn::util::Vector3fType PeraShadowComponent::clampLightDirection(f32 maxAngle, co
     return result;
 }
 
+// Has nothing to bind before a shape is drawn.
 void PeraShadowComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {}
 
 // 0x71009ede04

@@ -9,7 +9,7 @@ namespace {
 
 // `value`: the two tests always agree, whatever `token` is.
 // FAKE: they fold only once the loop below is unrolled. Until then Reassociate ranks `value` above
-// the loaded factors and keeps main's operand order (docs/FAKES.md).
+// the loaded factors and keeps main's operand order.
 inline s32 FoldAfterUnroll(s32 value, size_t token) {
     return value ^ (__builtin_constant_p(token) ^ __builtin_constant_p(token + 1));
 }

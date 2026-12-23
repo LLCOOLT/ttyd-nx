@@ -188,11 +188,11 @@ public:
     u16 m_Flags;
     u8 pad_8ca[0x8d0 - 0x8ca];
     wld::fld::gmap::GmapHandle m_Gmap;                // 0x8d0
-    ::util::Handle<wld::fld::player::Player> m_Player;  // 0x8f0
+    wld::fld::player::PlayerHandle m_Player;          // 0x8f0
     // The characters the script belongs to (npc::GetHandle, party::GetHandle, mobj::GetHandle and
-    // item::GetHandle search among their names; the handles' classes are not known).
-    ::util::Handle<wld::fld::npc::Npc> m_Npc;        // 0x910
-    ::util::Handle<wld::fld::party::Party> m_Party;  // 0x930
+    // item::GetHandle search among their names).
+    wld::fld::npc::NpcHandle m_Npc;                // 0x910
+    wld::fld::party::PartyHandle m_Party;          // 0x930
     wld::fld::mobj::MobjHandle m_Mobj;             // 0x950
     wld::fld::item::ItemHandle m_Item;             // 0x970
     // What a context passes on to the contexts it starts (run, post_run, run_brother).
@@ -219,6 +219,9 @@ public:
     Owned* m_Owned;
     u8 pad_a68[0xa70 - 0xa68];
 };
+static_assert(sizeof(Context) == 0xa70, "Context layout");
+static_assert(offsetof(Context, m_Gmap) == 0x8d0, "Context layout");
+static_assert(offsetof(Context, m_Item) == 0x970, "Context layout");
 
 // Whether `context` is registered in the handle table and runs. main has no copy out of line: its
 // caller unit::IsRunningEvent inlines it at link time.
@@ -226,7 +229,7 @@ bool IsRunningContext(const Context* context);
 
 // Defined here: it reads the context's AngelScript context.
 inline void Manager::pushContext(Context* context) {
-    // FAKE: as in getCurrentContext.
+    // FAKE: the thread's index is taken as unsigned, so that it is zero-extended as in main.
     u32 thread = g_ProxyAS->GetThreadIndex();
     g_Manager->m_ContextDepths[thread]++;
     if (context == nullptr) {

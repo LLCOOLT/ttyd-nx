@@ -17,6 +17,8 @@ bool IsAudienceSeated(s32 no) {
            audience::BATTLE_AUDIENCE_FLAG_ENABLE;
 }
 
+// FAKE: main has no copy of the functions of this file. They are apart from their callers so that
+// the compiler inlines them only at the link.
 f32 GetFieldTimeStep() { return pouch::g_PouchData->fieldTimeStep; }
 
 namespace unit {

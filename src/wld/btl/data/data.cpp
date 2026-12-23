@@ -6,7 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
-// FAKE: see StringFind::Search.
+// FAKE: lets the hash of a search escape, so that calls after it are no tail calls (see StringFind::Search).
 #define SND_FND_STRING_FIND_HASH_ESCAPES
 #include "as/manager.h"
 #include "pouch/pouch.h"
@@ -29,6 +29,7 @@
 namespace snd {
 namespace fnd {
 
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template class StringFind<wld::btl::data::WEAPON>;
 template class StringFindSearchData<wld::btl::data::WEAPON>;
 template class StringFind<wld::btl::data::UNITDATA>;
@@ -67,6 +68,7 @@ namespace btl {
 // unit's static initialiser (0x71004eeb40); the handles' destructors leave no __cxa_atexit.
 namespace data {
 // The battle placements (dispos) of the area and the common ones (0x7102573808, 0x7102573828).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) res::ResHandle g_DisposRes;
 __attribute__((visibility("hidden"))) res::ResHandle g_DisposCommonRes;
 // The unit, parts and pose modules (0x7102573848-0x7102573908).
@@ -515,8 +517,8 @@ void LoadData() {
     for (fld::data::ItemData* item =
              static_cast<fld::data::ItemData*>(
                  g_Wld->m_ItemData.getAs<res::ResElf>()->m_File->getSymbol("wld::fld::data::s_Data"));
-         item->m_Name != nullptr; item++) {
-        g_ItemDataTable.Push(item->m_Name, item, nullptr);
+         item->id != nullptr; item++) {
+        g_ItemDataTable.Push(item->id, item, nullptr);
     }
     if (g_ItemDataTable.m_Sorted != nullptr) {
         g_ItemDataTable.Sort();
@@ -965,6 +967,7 @@ __attribute__((noinline)) void SetupAudienceKindParams(bool baseOnly) {
         param.m_Items = data->m_Items;
         param.m_ItemOffsetX = data->m_ItemOffsetX;
         f32 offsetY = data->m_ItemOffsetY;
+        // FAKE: an empty asm hides `offsetY` from the optimiser.
         FAKE_VALUE_FP(offsetY);
         param.m_ItemOffsetY = offsetY;
         param.m_Anims = data->m_Anims;
@@ -1324,9 +1327,9 @@ void AddBattleData(const char* name, BATTLEDATA* data) { g_BattleDataTable.Add(n
 void AddEntryUnit(const char* name, ENTRYUNIT* data) { g_EntryUnitTable.Add(name, data); }
 
 
-// FAKE (docs/FAKES.md): AudienceWork::clear's reset of its present weapon, in this unit so that it
-// is inlined only after the link. Main clears the fields one by one; the padding between them has
-// no member in unit_data.h yet, so the words are written through casts.
+// FAKE: AudienceWork::clear's reset of its present weapon, in this unit so that it is inlined only
+// after the link. Main clears the fields one by one; the padding between them has no member in
+// unit_data.h yet, so the words are written through casts.
 void ClearWeaponFields(WEAPON* weapon) {
     u64* words = reinterpret_cast<u64*>(weapon);
     words[1] = 0;

@@ -107,6 +107,12 @@ public:
     s32 m_SignalOffsetMode;         // 0x1ac
     s32 m_Options[20];              // 0x1b0
 };
+static_assert(sizeof(VoiceData) == 0x200, "VoiceData layout");
+static_assert(offsetof(VoiceData, m_PositionVolume) == 0x68, "VoiceData layout");
+static_assert(offsetof(VoiceData, m_Pitch) == 0xa4, "VoiceData layout");
+static_assert(offsetof(VoiceData, m_PitchSwing) == 0x10c, "VoiceData layout");
+static_assert(offsetof(VoiceData, m_3DBiquad) == 0x15c, "VoiceData layout");
+static_assert(offsetof(VoiceData, m_Options) == 0x1b0, "VoiceData layout");
 
 // An entry of "snd::data::s_seqVoiceDataList": the sequence's own voice data and its elements.
 class SeqVoiceData {
@@ -152,6 +158,8 @@ public:
         s32 m_ElementCount;
     };  // 0x220
 };
+static_assert(sizeof(SeqVoiceData) == 0x228, "SeqVoiceData layout");
+static_assert(offsetof(SeqVoiceData, flagId) == 0x90, "SeqVoiceData layout");
 
 // The state the library keeps for each voice data entry (0x20 bytes): the decimated volume, the
 // table the entry came from and its index there, the entry whose group this one shares (its own
@@ -176,6 +184,8 @@ public:
     };  // 0x14
     VoiceData* data;  // 0x18
 };
+static_assert(sizeof(VoiceInfo) == 0x20, "VoiceInfo layout");
+static_assert(offsetof(VoiceInfo, data) == 0x18, "VoiceInfo layout");
 
 // The play state of one sequence voice (0x860 bytes): its play order and its elements.
 class SeqVoiceInfo {
@@ -230,6 +240,8 @@ public:
     };  // 0x58
     const SeqVoiceData* data;  // 0x858
 };
+static_assert(sizeof(SeqVoiceInfo) == 0x860, "SeqVoiceInfo layout");
+static_assert(offsetof(SeqVoiceInfo, data) == 0x858, "SeqVoiceInfo layout");
 
 // One sound of a signal's data: played when its anime reaches it, from a bone or at an offset.
 struct SoundSignalEntryData {
@@ -266,6 +278,9 @@ struct SoundSignalEntryData {
     s32 eventFlagValue;         // 0x68
     u32 pad_6c;
 };
+static_assert(sizeof(SoundSignalEntryData) == 0x70, "SoundSignalEntryData layout");
+static_assert(offsetof(SoundSignalEntryData, console) == 0xc, "SoundSignalEntryData layout");
+static_assert(offsetof(SoundSignalEntryData, eventFlagValue) == 0x68, "SoundSignalEntryData layout");
 
 // The sounds of one anime (an entry of "snd::data::s_soundSignalDataList", 0x18 bytes).
 class SoundSignalData {
@@ -274,6 +289,8 @@ public:
     const SoundSignalEntryData* m_Entries;  // 0x08
     s32 m_EntryCount;                       // 0x10
 };
+static_assert(sizeof(SoundSignalData) == 0x18, "SoundSignalData layout");
+static_assert(offsetof(SoundSignalData, m_EntryCount) == 0x10, "SoundSignalData layout");
 
 // One effect of an effect signal (0x70 bytes): started when the target's animation passes
 // `frame`, at a bone or at an offset from the target.
@@ -304,6 +321,7 @@ struct EffectSignalEntry {
     f32 offset[3];
     u8 pad_40[0x70 - 0x40];
 };
+static_assert(sizeof(EffectSignalEntry) == 0x70, "EffectSignalEntry layout");
 
 class EffectSignalData {
 public:
@@ -467,6 +485,7 @@ struct SurroundData {
     f32 heightScale;
     f32 maxBiquadFilterValue;
 };
+static_assert(sizeof(SurroundData) == 0x28, "SurroundData layout");
 // One effect of an effect set-up: the bus and channel it sits on, the share of the return volume it
 // gets, which Fx it is (Effect::FxType) and the parameters it is set up with.
 struct EffectEntry {

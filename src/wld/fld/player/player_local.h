@@ -1,17 +1,11 @@
 #pragma once
-// File-local helpers shared by player.cpp and state_manager.cpp (one source file before split
+// File-local helpers shared by player.cpp and state_manager.cpp (one source file at first, split
 // PlayerStateManager's unit out of it). Include it after the other headers of those two files only.
 
-// An entry of the field's parameter table and its lookup (src/script/field.cpp).
-struct FieldData {
-    const char* m_Id;
-    f32 m_Float;           // 0x8
-    const char* m_String;  // 0x10
-};
-
-const FieldData* GetParameter(const char* id, s32 offset);
+#include "script/field.h"
 
 // The table the field's octant arctangent scales by (0x7100d18094).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
 
 namespace wld {
@@ -51,7 +45,7 @@ bool IsKoopaInWater(Player* player) {
 }
 
 // The entry `name` of wld::chr::s_jumpData, null when there is none.
-// FAKE: always_inline (docs/FAKES.md): main has the table search written out at each use.
+// FAKE: always_inline: main has the table search written out at each use.
 __attribute__((always_inline)) inline const chr::JumpData* FindJumpData(const char* name) {
     const chr::JumpData* data = static_cast<const chr::JumpData*>(
         g_Wld->m_ChrData.getAs<res::ResElf>()->getSymbol("wld::chr::s_jumpData"));
@@ -136,6 +130,7 @@ static inline f32 WrapAngle(f32 angle) {
 namespace state {
 
 // The two-argument change is out of line in the original (0x7100516a30).
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) static bool ChangeForce(PlayerStateManager* manager, PlayerStateId id, bool force) {
     return manager->change(id, force);
 }

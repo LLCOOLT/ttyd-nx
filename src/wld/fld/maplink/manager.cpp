@@ -47,7 +47,7 @@
 #include "wld/res/res_script.h"
 
 namespace as {
-// FAKE (docs/FAKES.md): a copy of Manager::findScript (src/as/handle/handle.cpp) that is inlined only at the link.
+// FAKE: a copy of Manager::findScript (src/as/handle/handle.cpp) that is inlined only at the link.
 ScriptHandle FindScriptAtLink(Manager* manager, const char* name);
 }  // namespace as
 
@@ -159,7 +159,7 @@ bool Manager::getGoalPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
         return false;
     }
     math::Vec3 pos = g_Manager->m_ColManager->getBoundingShapePos(goal);
-    // FAKE: (docs/FAKES.md) the out-of-line handle lookup, inlined only at the link, keeps main's null test.
+    // FAKE: the out-of-line handle lookup, inlined only at the link, keeps main's null test.
     math::Vec3 size = g_Manager->m_ColManager->getBoundingShapeSize(
         static_cast<LinkNode*>(util::GetHandleObject(handle))->goalLocateOrNull());
     if (!checkGround) {
@@ -306,15 +306,15 @@ static inline as::string EventName(const char* map, const char* kind) {
     return as::string(name);
 }
 
-// FAKE: `script`'s address escapes here (docs/FAKES.md; no code), so its fields are read from the stack
-// again after every call, as in main.
+// FAKE: `script`'s address escapes here (no code), so its fields are read from the stack again
+// after every call, as in main.
 static inline void Capture(as::ScriptHandle& script) {
     (void)__builtin_annotation(reinterpret_cast<uintptr_t>(&script), "fake");
 }
 
 // handle = ScriptHandle(script), written out (constructor and operator=).
-// FAKE (docs/FAKES.md): main reads the table entry again in the operator= half. The entry's address goes
-// through FAKE_VALUE and FAKE_CLOBBER() forgets its pointer; the second serial read takes a new offset.
+// FAKE: main reads the table entry again in the operator= half. The entry's address goes through
+// FAKE_VALUE and FAKE_CLOBBER() forgets its pointer; the second serial read takes a new offset.
 static inline __attribute__((always_inline)) void SetScript(as::ScriptHandle& handle, as::Script* script) {
     as::Script* ptr = nullptr;
     u32 slot;
@@ -323,9 +323,9 @@ static inline __attribute__((always_inline)) void SetScript(as::ScriptHandle& ha
         slot = script->m_HandleIndex;
         if (slot != as::HandlePtr::INVALID_INDEX) {
             entry = as::g_HandleTable + slot;
-            FAKE_VALUE(entry);  // FAKE: see above
+            FAKE_VALUE(entry);  // FAKE: the entry pointer stays a value of its own (see above)
             as::HandlePtr* registered = entry->ptr;
-            FAKE_CLOBBER();  // FAKE: see above
+            FAKE_CLOBBER();  // FAKE: memory is read again after this (see above)
             if (registered == script) {
                 goto found;
             }
@@ -341,7 +341,8 @@ found: {
     as::HandlePtr* live = entry->ptr;
     if (live != nullptr) {
         u64 offset = slot * sizeof(as::HandleEntry);
-        FAKE_VALUE2(offset, serial);  // FAKE: see above
+        FAKE_VALUE2(offset, serial);  // FAKE: the offset and the serial stay values of their own
+        // (see above)
         const u64* current =
             reinterpret_cast<const u64*>(reinterpret_cast<const char*>(as::g_HandleTable) + offset);
         ptr = *current == serial ? static_cast<as::Script*>(live) : nullptr;
@@ -352,8 +353,8 @@ done:
 }
 
 // handle = ContextHandle(context), written out (constructor and operator=).
-// FAKE (docs/FAKES.md): the entry's address as an integer and the FAKE_VALUEs keep both pointer reads at
-// [entry, #8] and both serial reads on one offset off the table, as in main.
+// FAKE: the entry's address as an integer and the FAKE_VALUEs keep both pointer reads at [entry,
+// #8] and both serial reads on one offset off the table, as in main.
 static inline __attribute__((always_inline)) void SetContext(as::ContextHandle& handle, as::Context* context) {
     as::Context* ptr = nullptr;
     u32 slot;
@@ -372,12 +373,12 @@ static inline __attribute__((always_inline)) void SetContext(as::ContextHandle& 
     goto done;
 found: {
     u64 offset = slot * sizeof(as::HandleEntry);
-    FAKE_VALUE(offset);  // FAKE: see above
+    FAKE_VALUE(offset);  // FAKE: both serial reads share one offset (see above)
     const u64* current = reinterpret_cast<const u64*>(reinterpret_cast<const char*>(as::g_HandleTable) + offset);
     u64 serial = *current;
     handle.m_Index = slot;
     handle.m_Serial = serial;
-    FAKE_VALUE(entry);  // FAKE: see above
+    FAKE_VALUE(entry);  // FAKE: the entry pointer stays a value of its own (see above)
     as::HandlePtr* live = *reinterpret_cast<as::HandlePtr**>(entry + offsetof(as::HandleEntry, ptr));
     if (live != nullptr) {
         ptr = *current == serial ? static_cast<as::Context*>(live) : nullptr;
@@ -393,7 +394,7 @@ void Manager::exitEvent(gmap::Gmap* gmap, const char* name, s32 priority) {
     if (m_ExitLink.nameOrNull() == nullptr) {
         return;
     }
-    // FAKE: main looks the exit function up once here and drops it (docs/FAKES.md).
+    // FAKE: main looks the exit function up once here and drops it.
     (void)m_ExitLink.getExitFunc();
     if (m_ExitEventContext.get() != nullptr) {
         return;
@@ -504,7 +505,7 @@ void Manager::enterEvent() {
     }
 }
 
-// FAKE: noinline (see FAKES.md): the gmap natives call these two.
+// FAKE: noinline: the gmap natives call these two.
 __attribute__((noinline)) const char* Manager::getExitFadeOut(const char* name) {
     LinkNode* link = find(name);
     if (link == nullptr) {
@@ -514,6 +515,7 @@ __attribute__((noinline)) const char* Manager::getExitFadeOut(const char* name) 
     return *fade != 0 ? fade : nullptr;
 }
 
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) const char* Manager::getNextFadeIn(const char* name) {
     LinkNode* link = find(name);
     if (link == nullptr) {
@@ -544,12 +546,12 @@ void Manager::selectSameLocateLink(const char* name) {
         if (otherLocate != nullptr && strcmp(otherLocate, locate) == 0) {
             const char* otherName = other->nameOrNull();
             const char* func = other->getExitFunc();
-            // FAKE: (docs/FAKES.md) hides nonnull on func so ThinLTO does not inline cases::Manager::cancel.
+            // FAKE: hides nonnull on func so ThinLTO does not inline cases::Manager::cancel.
             FAKE_VALUE(func);
             g_Manager->m_CasesManager->cancel(otherName, nullptr, func);
         }
     }
-    // FAKE: (docs/FAKES.md) out-of-line handle lookup, inlined only at the link, keeps main's null test.
+    // FAKE: out-of-line handle lookup, inlined only at the link, keeps main's null test.
     LinkNode* self = static_cast<LinkNode*>(util::GetHandleObject(handle));
     const char* selfName = self->nameOrNull();
     // The link's own exit function, with the type taken out of line (as main).
@@ -582,7 +584,7 @@ static inline const MapLinkData* FindMapLinksIn(fs::ElfFile* file, const char* m
     return nullptr;
 }
 
-// FAKE: noinline. See docs/FAKES.md.
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) const MapLinkData* FindMapLinks(fs::ElfFile* file, const char* map) {
     if (file == nullptr) {
         return nullptr;
@@ -724,7 +726,7 @@ void Manager::start(fs::ElfFile* file, fs::ElfFile* commonFile, const char* name
             }
         }
         if (!keepLinks) {
-            // FAKE: main reads the map's name once more here and drops it (docs/FAKES.md).
+            // FAKE: main reads the map's name once more here and drops it.
             (void)m_EnterName.c_str_or_null();
         }
         break;
@@ -954,8 +956,8 @@ void Manager::update() {
     }
 }
 
-// FAKE: (docs/FAKES.md) the node read back through the out-of-line handle lookup, inlined only at
-// the link, keeps main's null test of the slot's object before each serial reload.
+// FAKE: the node read back through the out-of-line handle lookup, inlined only at the link, keeps
+// main's null test of the slot's object before each serial reload.
 static inline LinkNode* HandleNode(const wld::Handle<LinkNode>& handle) {
     return static_cast<LinkNode*>(util::GetHandleObject(handle));
 }
@@ -1025,8 +1027,8 @@ bool Manager::getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
     return true;
 }
 
-// FAKE: (docs/FAKES.md) party::Manager::getActivePartyList written out as a local inline copy: main inlines
-// it here (its block frequencies hoist the mem::g_Manager GOT load above the chr-list guard); the
+// FAKE: party::Manager::getActivePartyList written out as a local inline copy: main inlines it here
+// (its block frequencies hoist the mem::g_Manager GOT load above the chr-list guard); the
 // cross-unit call is not inlined in ours.
 static inline std::list<party::Party*> ActivePartyList(party::Manager* manager) {
     std::list<party::Party*> parties;

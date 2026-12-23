@@ -4,6 +4,7 @@
 // function (std::function<void(nn::gfx::DepthStencilStateInfo&)> in main's RTTI), then the state.
 // Only inlined copies exist; the names are invented (NAME_PROVENANCE.md).
 
+#include <stddef.h>
 #include <functional>
 #include <vector>
 
@@ -46,6 +47,10 @@ public:
     std::vector<Attribute> m_Attributes;  // 0x00
     nn::gfx::VertexState m_State;         // 0x18
 };
+static_assert(sizeof(VertexLayout) == 0x38, "VertexLayout layout");
+static_assert(offsetof(VertexLayout, m_State) == 0x18, "VertexLayout layout");
+static_assert(sizeof(VertexLayout::Attribute) == 0x8, "VertexLayout::Attribute layout");
+static_assert(offsetof(VertexLayout::Attribute, m_Format) == 0x4, "VertexLayout::Attribute layout");
 
 // Finalizes a blend state and frees the memory of its target descriptions (src/gfx/util/state.cpp;
 // ThinLTO inlines it everywhere).

@@ -25,6 +25,8 @@ struct KeyState {
     f32 lockDirX;      // 0x28
     f32 lockDirY;      // 0x2c
 };
+static_assert(offsetof(KeyState, keep) == 0x18, "KeyState layout");
+static_assert(offsetof(KeyState, lockDirY) == 0x2c, "KeyState layout");
 
 // KeyState bit of the stick out of its centre (also used to mask the stick).
 const u32 KEY_STICK = 0x10;

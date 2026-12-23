@@ -276,7 +276,7 @@ void GrassDrawObj::calc() {
             // modulo 4.
             f32 bank = static_cast<f32>(slot >= 0 ? slot + 0x10 : (i & 3) | (phase % 4) * 4);
 
-            // FAKE: main defines the 0 of this value before the 1 (docs/FAKES.md).
+            // FAKE: main defines the 0 of this value before the 1.
             f32 off = 0.0f;
             FAKE_USE_FP_VOLATILE(off);
             f32 pattern = (group->m_Behavior & 4) != 0 ? 1.0f : off;

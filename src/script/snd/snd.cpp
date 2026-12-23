@@ -40,7 +40,7 @@ __attribute__((disable_tail_calls)) static void ConstructVoiceHandle(const as::s
 }
 
 // 0x71004f0c00
-// FAKE: as ConstructVoiceHandle.
+// FAKE: disable_tail_calls: the original returns after the call, as ConstructVoiceHandle.
 __attribute__((disable_tail_calls)) static void ConstructSlotHandle(const as::string& name, snd::SlotHandle* self) {
     new (self) snd::SlotHandle(snd::GetSlotHandle(name.c_str()));
 }

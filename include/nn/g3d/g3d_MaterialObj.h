@@ -34,6 +34,7 @@ private:
     u16 m_DependedIndex;  // 0x18
     u8 pad_1a[0x20 - 0x1a];
 };
+static_assert(sizeof(ResShaderParam) == 0x20, "ResShaderParam layout");
 
 // TextureRef (a texture view and its descriptor slot) is in nn/g3d/g3d_ResFile.h.
 
@@ -150,6 +151,7 @@ public:
     const void* GetSrcParam() const { return m_pSrcParam; }
     size_t GetSrcParamSize() const { return m_SrcParamSize; }
 };
+static_assert(sizeof(ResMaterial) == 0xa8, "ResMaterial layout");
 
 // A material instance of a model (0x80 bytes).
 class MaterialObj {
@@ -288,6 +290,7 @@ private:
     u8 pad_40[0x46 - 0x40];
     u16 m_ShaderOptionCount;  // 0x46
 };
+static_assert(sizeof(ResShaderAssign) == 0x48, "ResShaderAssign layout");
 
 }  // namespace g3d
 }  // namespace nn

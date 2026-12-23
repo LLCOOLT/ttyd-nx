@@ -16,7 +16,7 @@ namespace res {
 
 ResScript::~ResScript() { ResScript::unload(); }
 
-// FAKE: noinline (docs/FAKES.md): main keeps ResScript::load and loadNow out of line from Manager::load<ResScript>.
+// FAKE: noinline: main keeps ResScript::load and loadNow out of line from Manager::load<ResScript>.
 __attribute__((noinline)) void ResScript::load(const char* path) { load(path, false, false); }
 
 __attribute__((noinline)) void ResScript::loadNow(const char* path) {
@@ -72,6 +72,7 @@ void Manager::loadCommon() {
     m_CommonLoaded = true;
 }
 
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template ResScript* ResHandle::getAs<ResScript>() const;
 
 }  // namespace res

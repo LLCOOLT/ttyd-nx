@@ -38,17 +38,13 @@
 #include "wld/fld/player/player.h"
 #include "wld/res/res_script.h"
 
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
-// their addresses with adrp/add as from the file that defines them.
-#define HIDDEN __attribute__((visibility("hidden")))
-
 const s32 MOAMOAWORK_FLAG_Active = 1;  // 0x7100d50750
 const s32 MOAMOAWORK_FLAG_Offscreen = 2;  // 0x7100d50754
 const s32 MOAMOAWORK_FLAG_NoHitCheck = 4;  // 0x7100d50758
 const s32 MOAMOAWORK_FLAG_Fusion = 8;  // 0x7100d5075c
 
 // The table the field's octant arctangent scales by (0x7100d18094).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
 
 // Rounded half away from zero.
@@ -578,6 +574,7 @@ static inline const char* GetKindAnime(const eki_00::MoamoaPart* part, const cha
     return anime;
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void SetPartKindAnime(eki_00::Moamoa* moamoa, eki_00::MoamoaPart* part, const char* anime) {
     SetPartAnime(moamoa, part, GetKindChr(part), GetKindAnime(part, anime));
 }
@@ -595,6 +592,8 @@ static inline bool IsInHeight(const math::Vec3& pos, const math::Vec3& at, f32 h
     return !(py > y + 2.0f) && !(y > py + height);
 }
 
+namespace {
+
 // What hit a part (CheckHits).
 enum PartHit {
     PART_HIT_NONE,
@@ -605,6 +604,8 @@ enum PartHit {
     PART_HIT_SHELL,
     PART_HIT_BOMB,
 };
+
+}  // namespace
 
 // Mario's and the partner's hits on `part`: which one hits it (PART_HIT_*). The jump starts its
 // context and counts here, the shell and the gust play their sounds; the caller does the rest.

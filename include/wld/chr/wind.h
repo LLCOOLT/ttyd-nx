@@ -72,6 +72,9 @@ public:
     f32 m_FadeMsec;   // 0x40
     u8 pad_44[0x50 - 0x44];
 };
+static_assert(sizeof(Wind) == 0x50, "Wind layout");
+static_assert(offsetof(Wind, m_Phase) == 0x30, "Wind layout");
+static_assert(offsetof(Wind, m_FadeMsec) == 0x40, "Wind layout");
 
 }  // namespace chr
 }  // namespace wld

@@ -73,6 +73,22 @@ FUNCTIONS_CSV = os.path.join(ROOT, "data", "functions.csv" if VERSION == "1.0.1"
 MAIN_ELF = shared("orig", VERSIONS[VERSION], "main.elf")
 COMPILERS = shared("compilers")
 
+# data/functions.csv and every table made from it are about 1.0.1, whichever version is being built.
+MAIN_ELF_101 = shared("orig", "v101", "main.elf")
+
+# Tables read out of the game's executable. They hold its text, so they are made on your machine
+# (tools/setup.py --tables) and never committed.
+TABLES = os.path.join(ROOT, "build", "tables")
+
+
+def table(name):
+    """Path to a table made by tools/setup.py --tables."""
+    path = shared("build", "tables", name)
+    if not os.path.isfile(path):
+        raise SystemExit(f"build/tables/{name} is missing. Make it from your own copy of the game: python tools/setup.py --tables")
+    return path
+
+
 MAIN_CHECKOUT = _main_checkout()
 # Ghidra project and decompiler drafts (tools/draft.py), shared by all worktrees.
 GHIDRA_WORK = os.path.join(MAIN_CHECKOUT, "build", "ghidra")

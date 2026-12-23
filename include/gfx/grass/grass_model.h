@@ -131,6 +131,16 @@ public:
     // "GobjFitShader": 1 draws with the fit programs.
     s32 m_FitShader;                      // 0xc4c
 };
+static_assert(sizeof(GrassModel) == 0xc50, "GrassModel layout");
+static_assert(offsetof(GrassModel, m_AnimSets) == 0x938, "GrassModel layout");
+static_assert(offsetof(GrassModel, m_UsesNormalMap) == 0xa20, "GrassModel layout");
+static_assert(offsetof(GrassModel, m_BoundingMax) == 0xb10, "GrassModel layout");
+static_assert(offsetof(GrassModel, m_FitShader) == 0xc4c, "GrassModel layout");
+static_assert(sizeof(GrassModel::MaterialParam) == 0x10, "GrassModel::MaterialParam layout");
+static_assert(offsetof(GrassModel::MaterialParam, m_Format) == 0x8, "GrassModel::MaterialParam layout");
+static_assert(sizeof(GrassModel::BonesBlock) == 0x3000, "GrassModel::BonesBlock layout");
+static_assert(sizeof(GrassModel::BonesBlock::Bone) == 0x40, "GrassModel::BonesBlock::Bone layout");
+static_assert(offsetof(GrassModel::BonesBlock::Bone, m_Color) == 0x30, "GrassModel::BonesBlock::Bone layout");
 
 }  // namespace grass
 }  // namespace gfx

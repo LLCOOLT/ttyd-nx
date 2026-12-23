@@ -266,9 +266,9 @@ s32 GetType(const char* id) {
 }
 
 // FAKE: the name is ours and nothing calls it, so the link drops it. Main places
-// std::operator+(const char*, const as::basic_string&) between GetType and UseItem and
-// append(const char*, size_t) at the end of this unit, so a function here built a flag name from an
-// as::string; the suffix gives append a second user, which keeps it out of line (docs/FAKES.md).
+// std::operator+(const char*, const as::basic_string&) between GetType and UseItem and append(const
+// char*, size_t) at the end of this unit, so a function here built a flag name from an as::string;
+// the suffix gives append a second user, which keeps it out of line.
 as::string MakeCollectedFlag(const as::string& id) { return "SysItem_" + id + "_Collected"; }
 
 // FAKE: the body of as::Manager::findScript, which main inlines into UseItem, as in party.cpp.
@@ -288,13 +288,13 @@ static inline as::ScriptHandle FindScript(as::Manager* manager, const char* name
 
 // FAKE: UseItem's argument setters. The string goes by value so the temporary gets no lifetime
 // markers and keeps a stack slot of its own in each branch, as in main; the int form keeps main's
-// load order (docs/FAKES.md).
+// load order.
 static inline void SetArgString(as::Context* context, u32 index, as::string value) {
     context->m_ScriptContext->SetArgObject(index, &value);
 }
 
 // FAKE: the name buffer in its own scope, so it is dead before the context runs and shares its
-// stack slot with executeContext's std::function, as in main (docs/FAKES.md).
+// stack slot with executeContext's std::function, as in main.
 static inline as::string MakeContextName(const std::string& prefix, const char* suffix) {
     char name[256];
     sprintf(name, "%s_%s", prefix.c_str(), suffix);

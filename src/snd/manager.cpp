@@ -60,6 +60,7 @@ namespace snd {
 namespace fnd {
 
 // The manager's pools. Their destructors follow snd::Manager's in main.
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template class FastAlloc<Manager::PlayList, 0>;
 template class FastAlloc<data::VibrationBuffer, 0>;
 template class FastAlloc<data::SeqVoiceBuffer, 0>;
@@ -79,9 +80,6 @@ template EffectSignal* FastAlloc<EffectSignal, 0>::Create<Manager*, IEffectSigna
     Manager*, IEffectSignal*, const char*, s32);
 template Manager::PlayList* FastAlloc<Manager::PlayList, 0>::Create<const char*, bool, bool, bool>(const char*, bool,
                                                                                                     bool, bool);
-// The voice buffers' release (0x710003454c), out of line for PlayVoice, PlayVoiceIndex and
-// PlayVoicePos, which are not written yet (FAKE until they are).
-template void FastAlloc<data::VoiceBuffer, 0>::FreeIndexFirst<data::VoiceBuffer>(data::VoiceBuffer*);
 
 }  // namespace fnd
 
@@ -143,7 +141,7 @@ Manager::Manager()
 
 // 0x710002f2ec
 Manager::~Manager() {
-    target::DestroyTarget();
+    target::BaseNX::Destroy();
     target::g_Target = nullptr;
     m_SlotPool.Finalize();
     m_ListenerPool.Finalize();
@@ -918,7 +916,7 @@ VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char
         voice = m_SeqVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info.seq,
                                       reinterpret_cast<const data::VoiceBuffer*>(sub_name),
                                       const_cast<Handle&>(actor).Get<Actor>(), param,
-                                      const_cast<Handle&>(listener).Get<Listener>());
+                                      const_cast<Handle&>(listener).Get<VoiceBase>());
     } else if ((id & 0x08000000) != 0) {
         const data::VibrationData* data = data::GetVibrationData(id, &info.vib, false);
         voice = m_VibVoicePool.CreateInline(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info.vib, nullptr,
@@ -940,7 +938,7 @@ VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char
                 buf->SetLabels(data);
                 VoiceHandle handle = PlayVoice(owner, name, data->m_SoundLabel, data->m_PlayType,
                                                reinterpret_cast<const char*>(buf), actor, param, listener);
-                m_VoiceBuffers.Free(buf);
+                m_VoiceBuffers.FreeIndexFirst(buf);
                 s_Created->m_Mutex.Unlock();
                 return handle;
             }
@@ -1376,7 +1374,7 @@ VoiceHandle Manager::PlayVoiceData(const Handle& owner, const char* name, const 
         if (buf->m_StreamType != 0) {
             voice = m_SeqVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, seqData, seqInfo, buf,
                                           const_cast<Handle&>(actor).Get<Actor>(), param,
-                                          const_cast<Handle&>(listener).Get<Listener>());
+                                          const_cast<Handle&>(listener).Get<VoiceBase>());
         } else {
             voice = m_VoicePool.CreateInline(this, const_cast<Handle&>(owner).Get<Slot>(), name, voiceData, info,
                                        const_cast<Handle&>(actor).Get<Actor>(), param,
@@ -1441,33 +1439,11 @@ VoiceHandle Manager::PlayVoicePos(const Handle& owner, f32 x, f32 y, f32 z, cons
     return PlayVoicePos(owner, name, flag_name, fnd::CalcCrc32(flag_name, 0), x, y, z, sub_name, param);
 }
 
-// FAKE: PlayVoicePos omits the trailing nullptr_t stack argument when calling the FastAlloc::Create
-// instances (0x7100036f3c, 0x710003705c, 0x710003717c) whose guessed csv names include Dn, and
-// constructs PlayParam by value before Take() without merging the two 0x01000000 PlayParams.
-__attribute__((noinline)) inline Voice* CreateVoicePos(fnd::FastAlloc<Voice, 0>& pool, Manager* mgr, Slot* slot,
-                                                       const char* name, const char* flag_name, u32 flag_hash, f32 x,
-                                                       f32 y, f32 z, const char* sub_name, PlayParam param) {
-    return pool.Create(mgr, slot, name, flag_name, flag_hash, x, y, z, sub_name, param, nullptr);
-}
-__attribute__((noinline)) inline SeqVoice* CreateSeqVoicePos(fnd::FastAlloc<SeqVoice, 0>& pool, Manager* mgr, Slot* slot,
-                                                             const char* name, const data::SeqVoiceData* data,
-                                                             data::SeqVoiceInfo* info, const data::VoiceBuffer* sub,
-                                                             f32 x, f32 y, f32 z, PlayParam param) {
-    return pool.Create(mgr, slot, name, data, info, sub, x, y, z, param, nullptr);
-}
-__attribute__((noinline)) inline VibVoice* CreateVibVoicePos(fnd::FastAlloc<VibVoice, 0>& pool, Manager* mgr, Slot* slot,
-                                                             const char* name, const data::VibrationData* data,
-                                                             data::VibrationInfo* info, std::nullptr_t vd,
-                                                             const char* sub_name, PlayParam param, f32 x, f32 y,
-                                                             f32 z) {
-    return pool.Create(mgr, slot, name, data, info, vd, sub_name, param, nullptr, x, y, z);
-}
-
 static inline VibVoice* ConstructVibVoicePos(Manager* mgr, Slot* slot, const char* name,
                                              const data::VibrationData* vibData, data::VibrationInfo* vibInfo,
                                              const data::VoiceData* data, const char* sub_name, PlayParam param,
                                              VoiceBase* listener, f32 x, f32 y, f32 z, VibVoice* mem) {
-    return new (mem) VibVoice(mgr, slot, name, vibData, vibInfo, data, sub_name, param, listener, x, y, z);
+    return new (mem) VibVoice(mgr, slot, name, vibData, vibInfo, data, sub_name, x, y, z, param, listener);
 }
 
 static inline Voice* ConstructVoicePos(f32 x, f32 y, f32 z, Manager* mgr, Slot* slot, const char* name,
@@ -1488,18 +1464,18 @@ VoiceHandle Manager::PlayVoicePos(const Handle& owner, const char* name, const c
     u32 id = FindData(flag_name, flag_hash);
     Voice* voice = nullptr;
     if (id == static_cast<u32>(-1)) {
-        voice = CreateVoicePos(m_VoicePool, this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, flag_hash,
+        voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, flag_hash,
                                x, y, z, sub_name, param);
     } else if ((id & 0x02000000) != 0) {
         data::SeqVoiceInfo* info;
         const data::SeqVoiceData* data = data::GetSeqVoiceData(id, &info, false);
-        voice = CreateSeqVoicePos(m_SeqVoicePool, this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info,
+        voice = m_SeqVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info,
                                   reinterpret_cast<const data::VoiceBuffer*>(sub_name), x, y, z, param);
     } else if ((id & 0x08000000) != 0) {
         data::VibrationInfo* info;
         const data::VibrationData* data = data::GetVibrationData(id, &info, false);
-        voice = CreateVibVoicePos(m_VibVoicePool, this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info,
-                                  nullptr, sub_name, param, x, y, z);
+        voice = m_VibVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info,
+                                  nullptr, sub_name, x, y, z, param);
     } else if ((id & 0x01000000) != 0) {
         data::VoiceInfo* info;
         const data::VoiceData* data = data::GetVoiceData(id, &info, false);
@@ -1517,7 +1493,7 @@ VoiceHandle Manager::PlayVoicePos(const Handle& owner, const char* name, const c
                 buf->SetLabels(data);
                 VoiceHandle handle = PlayVoicePos(owner, name, data->m_SoundLabel, data->m_PlayType, x, y, z,
                                                   reinterpret_cast<const char*>(buf), param);
-                m_VoiceBuffers.Free(buf);
+                m_VoiceBuffers.FreeIndexFirst(buf);
                 s_Created->m_Mutex.Unlock();
                 return handle;
             }
@@ -1533,7 +1509,7 @@ VoiceHandle Manager::PlayVoicePos(const Handle& owner, const char* name, const c
                                       m_VoicePool.m_List.Take());
         }
     } else {
-        voice = CreateVoicePos(m_VoicePool, this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, flag_hash,
+        voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, flag_name, flag_hash,
                                x, y, z, sub_name, param);
     }
     if (param.m_Prepare) {
@@ -2428,7 +2404,7 @@ const char* Manager::ReplaceName(const char* name, s32 type) {
         const data::ReplaceFlagData* replace = data::FindReplaceFlagData(name, type);
         if (replace != nullptr) {
             // The name and the replacements are one run of pointers; the mode picks from it.
-            // FAKE: keeps `this + type * 4` live across the call, as main does (docs/FAKES.md).
+            // FAKE: keeps `this + type * 4` live across the call, as main does.
             FAKE_VALUE(mode);
             const char* replaced = (&replace->name)[*mode];
             if (replaced != nullptr) {
@@ -2561,6 +2537,7 @@ struct SinEstConstants {
     f32 coefficients[5];
 };
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline f32 SinEst(const SinEstConstants& k, f32 radian) {
     f32 rounding = radian >= 0.0f ? 0.5f : -0.5f;
     f32 turns = static_cast<f32>(static_cast<s32>(radian * k.oneDivided2Pi + rounding));
@@ -2661,7 +2638,7 @@ void Manager::UpdateVelocity(Voice* voice) {
 }
 
 // 0x710003b540
-void Manager::UpdatePlayHistory() {}
+void Manager::UpdateFixedPosition(Voice* voice) {}
 
 // 0x710003b544
 void Manager::AddPlayHistory(const char* name, bool start, bool loop, bool stop) {

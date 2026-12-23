@@ -110,9 +110,9 @@ MovieDrawObj::MovieDrawObj(gfx::Manager& manager, Movie* movie, s32 width, s32 h
     }
 
     // The luma planes, the chroma planes and the colour textures, by pair.
-    // FAKE: the first set of each array through an integer (docs/FAKES.md): with `&m_LumaTextures[0]`
-    // GVN shares the member constructors' addresses and keeps them on the stack until here; main
-    // forms each again at the call.
+    // FAKE: the first set of each array through an integer: with `&m_LumaTextures[0]` GVN shares
+    // the member constructors' addresses and keeps them on the stack until here; main forms each
+    // again at the call.
     typedef gfx::util::TextureSet TextureSet;
     uintptr_t self = reinterpret_cast<uintptr_t>(this);
     reinterpret_cast<TextureSet*>(self + offsetof(MovieDrawObj, m_LumaTextures))
@@ -479,6 +479,7 @@ static inline void SetDecoderEvents(movie::DecoderEvents* events, MovieEvent& in
 // Reads what a track's description or a decoder's output format says and drops it (a debug print's
 // remains; inlined into play and eventThread). Each value is cleared just before it is looked for;
 // the mime type is not.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void ReadMediaData(const movie::MediaData& data) {
     const char* mime;
     data.FindString("mime", &mime);
@@ -500,8 +501,8 @@ static inline __attribute__((always_inline)) void ReadMediaData(const movie::Med
 // into play).
 static inline MovieDrawObj* AddMovieDrawObj(gfx::Renderer* renderer, const char* name, s32 priority, Movie* movie,
                                             const s32& width, const s32& height) {
-    // FAKE: the global operator new's body in place of `new` (docs/FAKES.md): main reads the size
-    // after the allocation, so its memory was not known to be unreachable from other pointers.
+    // FAKE: the global operator new's body in place of `new`: main reads the size after the
+    // allocation, so its memory was not known to be unreachable from other pointers.
     MovieDrawObj* obj = new (mem::g_Manager->Alloc(sizeof(MovieDrawObj), 0x10, 0))
         MovieDrawObj(*renderer->m_Manager, movie, width, height);
     renderer->add(obj, name, priority);
@@ -636,6 +637,7 @@ static void SendEndOfStream(movie::Decoder* decoder, MovieQueue& inputs) {
 // The body of an extractor thread (inlined into both): on each read command, copies the next
 // sample of `track` into a free input buffer of `decoder`; a sample of the other track wakes the
 // other thread once its decoder has a free buffer.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 template <bool IsVideo>
 static inline __attribute__((always_inline)) void RunExtractor(Movie* movie) {
     MovieQueue& commands = IsVideo ? movie->m_VideoCommands : movie->m_AudioCommands;
@@ -708,6 +710,7 @@ void Movie::audioExtractorThread(void* arg) {
 
 // Queues the free input buffers of `decoder` and has the extractor thread fill them (inlined
 // into eventThread).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void TakeInputBuffers(
     const std::unique_ptr<movie::Decoder>& decoder, MovieQueue& inputs, MovieQueue& commands) {
     s32 index = 0;
@@ -738,6 +741,7 @@ static void AddFrame(MovieDrawObj* drawObj, s32 index, s64 time, u32 flags) {
 }
 
 // Reads the output format of `decoder` (inlined into eventThread; nothing is kept).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static void ReadOutputFormat(const std::unique_ptr<movie::Decoder>& decoder) {
     movie::MediaData data;
     decoder->GetOutputFormat(&data);
@@ -782,8 +786,8 @@ void Movie::eventThread(void* arg) {
             nn::os::ClearEvent(&movie->m_VideoDecoderEvent2.m_Event);
             break;
         case 3:
-            // FAKE: the event cleared in both arms, and kept so (docs/FAKES.md): main has the call twice
-            // here and once for the audio decoder below.
+            // FAKE: the event cleared in both arms, and kept so: main has the call twice here and
+            // once for the audio decoder below.
             if (movie->m_VideoDecoder->GetErrorStatus() != 0) {
                 movie->m_IsEnded = true;
                 [[clang::nomerge]] nn::os::ClearEvent(&movie->m_VideoDecoderEvent3.m_Event);

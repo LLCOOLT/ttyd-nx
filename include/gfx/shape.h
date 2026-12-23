@@ -43,6 +43,9 @@ public:
     Shape* m_Shape;               // 0x20: the shape of the model it is drawn on
     models::DefaultObj* m_Model;  // 0x28
 };
+static_assert(sizeof(ShapeObj) == 0x30, "ShapeObj layout");
+static_assert(offsetof(ShapeObj, m_Shape) == 0x20, "ShapeObj layout");
+static_assert(offsetof(ShapeObj, m_Model) == 0x28, "ShapeObj layout");
 
 using ShapeObjList = nn::util::IntrusiveList<ShapeObj, nn::util::IntrusiveListBaseNodeTraits<ShapeObj>>;
 
@@ -85,7 +88,7 @@ public:
     // The shape's vertex buffers, bound before each draw.
     size_t m_VertexBufferSizes[16];                   // 0x120
     ptrdiff_t m_VertexStrides[16];                     // 0x1a0
-    // The addresses of the vertex buffers (an address is 8 bytes here; the registers of the
+    // FAKE: u64 for GpuAddress. The addresses of the vertex buffers (an address is 8 bytes here; the registers of the
     // original pass the GpuAddress as 16).
     u64 m_VertexBufferAddresses[16];  // 0x220
     nn::gfx::GpuAddress vertexBufferAddress(s32 index) const {
@@ -187,6 +190,8 @@ public:
     static const u32 SPECIAL_MASK_MASKED_OFFSCREEN_INVERSE = 0x40;  // chr::SetMaskedOffscreenEnable
     static const u32 SPECIAL_MASK_FOREMOST_COATING = 0x2000;        // chr::SetForemostDrawCoating
 };
+static_assert(sizeof(Shape::CreateArg) == 0x28, "Shape::CreateArg layout");
+static_assert(offsetof(Shape::CreateArg, m_ShadingModel) == 0x20, "Shape::CreateArg layout");
 
 }  // namespace gfx
 

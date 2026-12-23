@@ -4,6 +4,7 @@
 
 #include "wld/fld/npc/state.h"
 
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template class wld::base::StateManager<wld::fld::npc::Npc, wld::fld::npc::NpcStateId>;
 
 namespace wld {

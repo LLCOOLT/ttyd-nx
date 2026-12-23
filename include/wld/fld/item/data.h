@@ -33,6 +33,11 @@ const s32 ITEM_KIND_BADGE_STATUS = 17;
 const s32 ITEM_KIND_BADGE_OTHER = 18;
 const s32 ITEM_KIND_IMMEDIATELY = 19;
 
+}  // namespace item
+
+namespace data {
+
+// A record of the item table (RTTI wld::fld::data::ItemData).
 struct ItemData {
     const char* id;  // the item's name, as the pouch keeps it
     u8 pad_8[0x10 - 0x8];
@@ -81,6 +86,12 @@ struct ItemData {
 };
 static_assert(sizeof(ItemData) == 0xa0, "ItemData layout");
 
+}  // namespace data
+
+namespace item {
+
+using data::ItemData;
+
 // The data of the item called `id`, or null.
 const ItemData* GetData(const char* id);
 // Marks the item `id` collected (0x7100559fb0): whether it was not before.
@@ -119,6 +130,10 @@ struct ItemLotData {
     s32 fixedNum;      // 0x58
     u8 pad_5c[0x60 - 0x5c];
 };
+static_assert(sizeof(ItemLotData) == 0x60, "ItemLotData layout");
+static_assert(offsetof(ItemLotData, fixedNum) == 0x58, "ItemLotData layout");
+static_assert(sizeof(ItemLotData::Entry) == 0x10, "ItemLotData::Entry layout");
+static_assert(offsetof(ItemLotData::Entry, rate) == 0xc, "ItemLotData::Entry layout");
 
 }  // namespace item
 }  // namespace fld

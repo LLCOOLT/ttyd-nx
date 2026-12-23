@@ -132,6 +132,8 @@ inline void AddBlurLevel(Bloom& self, CommandBuffer& buffer, s64 level) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
+// Draws the bloom: picks out the bright parts of the frame, blurs them in up to four sizes and binds the result for
+// the tone mapping.
 void Bloom::draw(CommandBuffer& buffer) {
     {
         s32 current = buffer.m_Current;
@@ -292,6 +294,7 @@ void Bloom::draw(CommandBuffer& buffer) {
     }
 }
 
+// Resizes the blur targets when the screen size changes (event 0, with the new size). True for that event only.
 bool Bloom::onEvent(s32 event, const void* arg) {
     if (event == 0) {
         const nn::util::Float2* size = static_cast<const nn::util::Float2*>(arg);
@@ -307,6 +310,7 @@ bool Bloom::onEvent(s32 event, const void* arg) {
     return event == 0;
 }
 
+// Writes the frame's constants: the bloom's settings and the blur steps of the four sizes.
 void Bloom::calc() {
     ScreenSpaceObj::calc();
     m_ParamBuffer.m_Current ^= 1;

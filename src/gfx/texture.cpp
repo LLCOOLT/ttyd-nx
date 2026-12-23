@@ -8,7 +8,7 @@
 
 namespace gfx {
 
-// FAKE: noinline (docs/FAKES.md): keeps ThinLTO from importing it, so that callers do not see `arg` as only read
+// FAKE: noinline: keeps ThinLTO from importing it, so that callers do not see `arg` as only read
 // and reload its fields after the call, as main does.
 __attribute__((noinline))
 void Texture::initialize(const TextureInitArg& arg) {
@@ -31,7 +31,7 @@ void Texture::initialize(const TextureInitArg& arg) {
     m_GpuOffset = create(~0ull);
 }
 
-// FAKE: noinline, as above.
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline))
 void Texture::initialize(const TextureInitArg& arg, GpuMemory* memory) {
     std::memset(m_DebugLabel, 0, sizeof(m_DebugLabel));

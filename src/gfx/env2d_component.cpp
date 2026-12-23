@@ -7,7 +7,7 @@
 
 namespace gfx {
 
-// Out of line (docs/FAKES.md, the components' destructors): inlined into
+// FAKE: defined here and not in the header: inlined into
 // DefaultObj::_createComponents at link time.
 Env2dComponent::Env2dComponent() = default;
 
@@ -46,6 +46,7 @@ void Env2dComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShad
     obj->setTextures(buffer, obj->m_Envs[it->second]);
 }
 
+// After the shape: binds the first 2D environment's textures and constants again.
 // 0x71009f3cec
 void Env2dComponent::endShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (shaderType != 0x12 && shaderType != 0) {

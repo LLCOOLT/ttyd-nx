@@ -39,6 +39,7 @@
 #include "ui/manager.h"
 #include "util/color.h"
 #include "pouch/switch.h"
+#include "ui/software_keyboard.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/fld/data/item_data.h"
 #include "wld/fld/item/data.h"
@@ -79,7 +80,7 @@ inline msg::TextWriter* GetWriter(UI* ui) { return ui->m_TextPane.get()->m_Write
 
 // The work of a Create native: a new layout item on the HUD's list.
 inline ui::hud::Model* NewModel() {
-    ui::Manager* manager = ui::g_Manager;
+    ui::hud::Manager* manager = ui::g_Manager;
     ui::hud::Model* model = new ui::hud::Model(manager);
     manager->m_Items.push_back(*model);
     return model;
@@ -130,17 +131,6 @@ inline const T* GetUiEntry(const char* name, s32 index) {
     }
     return nullptr;
 }
-
-// What the system keyboard returns: the text typed and whether it was decided.
-struct SoftwareKeyboardResult {
-    std::string text;
-    bool decided = false;
-};
-// Shows the system keyboard for a word of up to `maxLength` characters (0x710093d280; not
-// decompiled yet, name invented). FIXME: the meaning of `mode` is not traced.
-SoftwareKeyboardResult ShowSoftwareKeyboard(s32 mode, s32 maxLength);
-// The language Yoshi's name is typed in (0x710251c740; who sets it is not traced).
-extern __attribute__((visibility("hidden"))) s32 s_KeyboardLanguage;
 
 static bool IsCompleteMonosiri() {
     as::Context::current()->done();
@@ -455,7 +445,7 @@ static void SkipOff() {
 // 0x7100983d00
 static void CreateSkip() {
     if (as::Context::running()->isFirstCall()) {
-        ui::Manager* manager = ui::g_Manager;
+        ui::hud::Manager* manager = ui::g_Manager;
         if (manager->m_Skip == nullptr) {
             ui::hud::Skip* skip = new ui::hud::Skip(manager);
             manager->m_Items.push_back(*skip);
@@ -472,7 +462,7 @@ static void CreateSkip() {
 }
 
 static void DestroySkip() {
-    ui::Manager* manager = ui::g_Manager;
+    ui::hud::Manager* manager = ui::g_Manager;
     ui::hud::Skip* skip = manager->m_Skip;
     if (skip != nullptr) {
         skip->m_Destroy = true;
@@ -584,7 +574,7 @@ static as::string ShowKeyboard() {
 // 0x7100984b70
 static void BeginKeyboard(s32 type) {
     bool first = as::Context::running()->isFirstCall();
-    ui::Manager* manager = ui::g_Manager;
+    ui::hud::Manager* manager = ui::g_Manager;
     ui::hud::Keyboard* keyboard = manager->m_Keyboard;
     if (first) {
         if (keyboard == nullptr) {
@@ -607,7 +597,7 @@ static void BeginKeyboard(s32 type) {
 // 0x7100984d50
 static as::string WaitKeyboard() {
     bool first = as::Context::running()->isFirstCall();
-    ui::Manager* manager = ui::g_Manager;
+    ui::hud::Manager* manager = ui::g_Manager;
     if (first) {
         manager->m_Keyboard->m_Waited = true;
     }
@@ -623,7 +613,7 @@ static as::string WaitKeyboard() {
 }
 
 static void EndKeyboard() {
-    ui::Manager* manager = ui::g_Manager;
+    ui::hud::Manager* manager = ui::g_Manager;
     ui::hud::Keyboard* keyboard = manager->m_Keyboard;
     if (keyboard != nullptr) {
         keyboard->close();
@@ -640,7 +630,7 @@ static void SetupToOffScreenKeyboard() {
 // 0x71009850c0
 static void BeginTouRanking(s32 type) {
     bool first = as::Context::running()->isFirstCall();
-    ui::Manager* manager = ui::g_Manager;
+    ui::hud::Manager* manager = ui::g_Manager;
     ui::hud::TouRanking* ranking = manager->m_TouRanking;
     if (first) {
         if (ranking == nullptr) {
@@ -672,7 +662,7 @@ static s32 WaitTouRanking() {
 }
 
 static void EndTouRanking() {
-    ui::Manager* manager = ui::g_Manager;
+    ui::hud::Manager* manager = ui::g_Manager;
     ui::hud::TouRanking* ranking = manager->m_TouRanking;
     if (ranking != nullptr) {
         ranking->close();
@@ -737,8 +727,8 @@ static void OpenMap(const as::string& mapId) {
 // The index of the item called `name` in the item table, or -1 (wld::fld::data::GetItemIndex,
 // inlined here with the hash on this function's stack).
 inline s32 FindItemIndex(const char* name) {
-    typedef snd::fnd::StringFind<wld::fld::data::ItemData> Table;
-    const Table& table = wld::btl::data::g_ItemDataTable;
+    typedef snd::fnd::StringFind<const wld::fld::item::ItemData> Table;
+    const Table& table = wld::fld::data::g_ItemFind;
     if (table.m_Sorted == nullptr) {
         return -1;
     }
@@ -755,7 +745,7 @@ static void UseItemOpen(const as::string& itemId) {
     ui::hud::UseItem* use = ui::g_Manager->m_UseItem;
     use->m_Item = FindItemIndex(itemId.c_str());
     // Opened from a script, the window sits a little below the item.
-    ui::Manager* manager = ui::g_Manager;
+    ui::hud::Manager* manager = ui::g_Manager;
     use = manager->m_UseItem;
     use->m_WindowOffset = math::Vec3(0.0f, -38.0f, 0.0f);
     if (use->m_Window.m_Model != nullptr) {
@@ -1083,7 +1073,7 @@ static void SetBindText(u64& work, const as::string& lct, const as::string& node
     msg::TextWriter* writer = ui::hud::GetWriter(model->m_Layer.findUI(lctName, nodeName));
     writer->resetCursor();
     writer->StartPrint();
-    writer->printLabel(label);
+    msg::CalcLabelWidth(writer, label);
     writer->EndPrint();
     as::Context::current()->done();
 }
@@ -1334,7 +1324,7 @@ static void Hide(u64& work, const as::string& node) {
     gfx::lct::Locator* locator = model->m_Layer.m_Model->m_Obj->m_Locators->findLocator(name);
     if (locator == nullptr) {
         locator = model->m_Layer.m_Model->m_Obj->m_Locators->createLocator(name);
-        // FAKE: keeps clang from threading this arm past the m_IsEnabled check (docs/FAKES.md)
+        // FAKE: keeps clang from threading this arm past the m_IsEnabled check
         FAKE_BARRIER();
     }
     if (locator != nullptr) {
@@ -1631,7 +1621,8 @@ static void Offscreen_NonBlendPixelAlphaType(u64& work, s32 nonBlendPixelAlphaTy
 }
 
 // Copies a Vec2 as two 32-bit words, as main does for the UV scale (`ldp w9, w10` / `stp w9, w10`);
-// a FAKE (docs/FAKES.md): the float copy gives `ldp s0, s1`, memcpy an 8-byte `ldr x9`.
+// a
+// FAKE: the float copy gives `ldp s0, s1`, memcpy an 8-byte `ldr x9`.
 static inline void CopyVec2Words(math::Vec2& dst, const math::Vec2& src) {
     const u32* from = reinterpret_cast<const u32*>(&src);
     u32 x = from[0];
@@ -1773,8 +1764,8 @@ static void VAT_WaitAnimeEnd(u64& work) {
     bool atStart = vat->m_Frame <= 0.0f;
     bool atEnd = vat->m_Frame >= vat->m_LastFrame;
     s32 ended = speed < 0.0f ? atStart : atEnd;
-    // FAKE: empty asm barrier (docs/FAKES.md): main tests the selected flag with `cmp w8, #1`,
-    // which a bool test folds to `tbz`.
+    // FAKE: empty asm barrier: main tests the selected flag with `cmp w8, #1`, which a bool test
+    // folds to `tbz`.
     FAKE_VALUE(ended);
     if (ended != 1) {
         as::Context::running()->wait();

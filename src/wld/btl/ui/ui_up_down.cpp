@@ -38,9 +38,11 @@ void UIUpDown::entry() {
     UIBase::entry();
 }
 
+// Frees the marks.
 // 0x710086c788
 void UIUpDown::release() {
     UIBase::release();
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < MARK_NUM; i++) {
         m_Marks[i].m_Layer = nullptr;
@@ -56,6 +58,7 @@ void UIUpDown::draw() {
             if (mark.m_State == 0) {
                 continue;
             }
+            // FAKE: branch weight: it decides the order of the blocks.
             if (__builtin_expect_with_probability(mark.m_Kind == 1 || mark.m_Kind == 3, 1, 0.55)) {
                 mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Defense", 0x10004,
                                       1.0f);
@@ -175,6 +178,7 @@ void UIUpDown::entryMark(s32 kind, s32 value, f32 x, f32 y, f32 z) {
 // Once every mark's layer is loaded, hides them and starts following the units.
 // 0x710086d314
 void UIUpDown::setup() {
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < MARK_NUM; i++) {
         if (!m_Marks[i].m_Layer->isReady()) {
@@ -190,6 +194,7 @@ void UIUpDown::setup() {
     m_Mode = 1;
 }
 
+// Keeps the marks over their units, and hides each once its animation is over.
 // 0x710086c8a8
 void UIUpDown::update() {
     UIBase::update();
@@ -222,11 +227,13 @@ void UIUpDown::update() {
     }
 }
 
+// Shows the display.
 // 0x710086cc10
 void UIUpDown::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
+// Hides the display.
 // 0x710086cc18
 void UIUpDown::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);

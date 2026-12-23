@@ -112,6 +112,15 @@ public:
     u8 pad_3184[0x3188 - 0x3184];
     std::vector<Influencer> m_Influencers;  // 0x3188
 };
+static_assert(sizeof(GrassDrawObj) == 0x31a0, "GrassDrawObj layout");
+static_assert(offsetof(GrassDrawObj, m_Scene) == 0x598, "GrassDrawObj layout");
+static_assert(offsetof(GrassDrawObj, m_CurrentMap) == 0x3038, "GrassDrawObj layout");
+static_assert(offsetof(GrassDrawObj, m_InfluenceDepthState) == 0x3148, "GrassDrawObj layout");
+static_assert(offsetof(GrassDrawObj, m_Influencers) == 0x3188, "GrassDrawObj layout");
+static_assert(sizeof(GrassDrawObj::Influencer) == 0x20, "GrassDrawObj::Influencer layout");
+static_assert(offsetof(GrassDrawObj::Influencer, m_Frames) == 0x10, "GrassDrawObj::Influencer layout");
+static_assert(sizeof(GrassDrawObj::GrassConstants) == 0x1c, "GrassDrawObj::GrassConstants layout");
+static_assert(offsetof(GrassDrawObj::GrassConstants, m_Reach) == 0x18, "GrassDrawObj::GrassConstants layout");
 
 class GrassDrawObjOnForward : public RenderObj {
 public:
@@ -127,6 +136,8 @@ public:
 
     GrassDrawObj* m_Owner;  // 0x598
 };
+static_assert(sizeof(GrassDrawObjOnForward) == 0x5a0, "GrassDrawObjOnForward layout");
+static_assert(offsetof(GrassDrawObjOnForward, m_Owner) == 0x598, "GrassDrawObjOnForward layout");
 
 // FAKE: (not a function in main) copies a position for addInfluencer as two 8-byte words with the
 // high word read first, as main's copies do (ldp x10, x9 / stp x10, x9); a plain Vector3f copy

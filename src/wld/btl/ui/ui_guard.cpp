@@ -42,6 +42,7 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
 
 UIGuard::~UIGuard() {}
 
+// Loads the button.
 void UIGuard::entry() {
     if (isEntried()) {
         return;
@@ -59,12 +60,15 @@ void UIGuard::entry() {
     UIBase::entry();
 }
 
+// Frees the button.
 void UIGuard::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
+// Keeps the button lit for 20 frames after a good guard or Superguard, and hides it when the
+// display closes.
 void UIGuard::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -129,6 +133,7 @@ void UIGuard::drawButton(ACWork* ac) {
     }
 }
 
+// Draws the button while the player is being taught to guard or asked to; otherwise hides it.
 void UIGuard::draw() {
     if (m_State == UIGUARD_STATE_SHOWN || m_State == UIGUARD_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -148,8 +153,10 @@ void UIGuard::draw() {
     UIBase::draw();
 }
 
+// Does nothing: start() opens the display.
 void UIGuard::show() {}
 
+// Hides the button.
 void UIGuard::hide() {
     m_Base->hide();
     m_Button->hide();

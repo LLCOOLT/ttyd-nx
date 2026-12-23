@@ -92,7 +92,7 @@ static inline bool StepOverFloor(Puni* puni, CollisionResult* result) {
     end = start + math::Vec3(0.0f, -0.2f, 0.0f);
     CollisionSegment segment;
     segment.m_Start = start;
-    // FAKE: stored twice for main's doubled w clear (docs/FAKES.md).
+    // FAKE: stored twice for main's doubled w clear.
     segment.m_End = end;
     segment.m_End = end;
     return g_CollisionScene->checkSegment(result, segment, nullptr, COLLISION_MASK_FLOOR);
@@ -215,7 +215,7 @@ top:
         // it falls, unless the map holds it at the edge.
         math::Vec3 origPos = puni->m_Pos;
         bool fell = false;
-        // FAKE: the loop over the three steps written out (docs/FAKES.md).
+        // FAKE: the loop over the three steps written out.
         {
             CollisionResult result;
             if (!StepOverFloor(puni, &result) || (result.m_Hit.m_Attribute & 0x80000008) == 0x80000000) {

@@ -137,8 +137,8 @@ public:
         delete[] m_Sorted;
     }
 
-    // FAKE: always_inline (docs/FAKES.md): InitializeVoiceData (its one caller) has the comparator's
-    // slot behind the hash slots of its two inlined Get calls, i.e. the sort was inlined first.
+    // FAKE: always_inline: InitializeVoiceData (its one caller) has the comparator's slot behind
+    // the hash slots of its two inlined Get calls, i.e. the sort was inlined first.
     __attribute__((always_inline)) void Sort() { Sort(m_Sorted, m_Count); }
 
     // Sorts the first `count` entries of an index.

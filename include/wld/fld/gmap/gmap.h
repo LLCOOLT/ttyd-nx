@@ -84,6 +84,8 @@ struct NodeLink {
     s32 next;    // 0x4: the next node under the same parent
     s32 child;   // 0x8: the first node below
 };
+static_assert(sizeof(NodeLink) == 0xc, "NodeLink layout");
+static_assert(offsetof(NodeLink, child) == 0x8, "NodeLink layout");
 
 // The map's action scripts (ActionScripts::m_Funcs; Gmap::init sets them).
 enum GmapAction {
@@ -150,6 +152,9 @@ public:
     // field's map change both test it).
     bool m_ExitActionRun;  // 0x10d9
 };
+static_assert(sizeof(Gmap) == 0x10e0, "Gmap layout");
+static_assert(offsetof(Gmap, m_NodeLinks) == 0xf38, "Gmap layout");
+static_assert(offsetof(Gmap, m_ExitActionRun) == 0x10d9, "Gmap layout");
 
 // The script type gmap::Handle: wld/fld/handles.h. Its constructors:
 inline GmapHandle::GmapHandle(Gmap* gmap) : Handle<Gmap>(gmap) {}
@@ -162,5 +167,5 @@ inline GmapHandle::GmapHandle(const chr::ChrHandle& h) : Handle<Gmap>(chr::Dynam
 }  // namespace fld
 }  // namespace wld
 
-// FAKE: see wld::chr::StaticChrType.
+// Kept (possibly original): the node is instantiated in one file only (see wld::chr::StaticChrType).
 extern template const wld::chr::ChrType* wld::chr::StaticChrType<wld::fld::gmap::Gmap, wld::chr::Chr>();

@@ -54,6 +54,7 @@ public:
     // The graphics type node of the object built (DefaultObj's or PeraChara's).
     const gfx::RuntimeTypeInfo* m_TypeInfo;
 };
+static_assert(sizeof(Node) == 0x10, "Node layout");
 // The name the users of Model::m_Objs know it by.
 typedef Node ModelUnit;
 
@@ -147,6 +148,9 @@ public:
     char m_SignalAddName[0x40];  // 0x148
     u8 pad_188[0x190 - 0x188];
 };
+static_assert(sizeof(Model) == 0x190, "Model layout");
+static_assert(offsetof(Model, m_Scene) == 0xe8, "Model layout");
+static_assert(offsetof(Model, m_SignalAddName) == 0x148, "Model layout");
 
 // Sounds that follow a model: their positions come from the model's bones, or from the named
 // points of the model's resource ("*" + name) collected in m_Points (0x38 bytes).
@@ -186,6 +190,11 @@ public:
     std::vector<Point> m_Points;  // 0x18
     void* m_Owner;  // 0x30
 };
+static_assert(sizeof(SoundSignalTarget) == 0x38, "SoundSignalTarget layout");
+static_assert(offsetof(SoundSignalTarget, m_Model) == 0x8, "SoundSignalTarget layout");
+static_assert(offsetof(SoundSignalTarget, m_Owner) == 0x30, "SoundSignalTarget layout");
+static_assert(sizeof(SoundSignalTarget::Point) == 0x40, "SoundSignalTarget::Point layout");
+static_assert(offsetof(SoundSignalTarget::Point, m_Hash) == 0x30, "SoundSignalTarget::Point layout");
 
 }  // namespace base
 }  // namespace wld

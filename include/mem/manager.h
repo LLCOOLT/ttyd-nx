@@ -54,6 +54,7 @@ private:
     size_t m_FailedFreeSize;
     size_t m_FailedAllocatableSize;
 };
+static_assert(sizeof(Manager) == 0x288, "Manager layout");
 
 // A sub-heap: its name, a kind (1 for "File" only) and its size; 0 leaves the heap without a
 // buffer, so it allocates from the root (0x7100ec0320).

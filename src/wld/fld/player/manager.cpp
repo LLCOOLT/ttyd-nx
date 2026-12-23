@@ -1,7 +1,7 @@
 // wld::fld::player::state::Idle ... Walk (with Player's edge checks for Ototo), PlayerKey::update and
 // wld::fld::player::Manager: one unit in main (0x710051c500-0x7100523420; its basic_string throw stub and
 // FastAlloc<Player>'s deferred members end it). Run::update and Walk::update pass Player::isMoonGravity
-// its argument (another unit). Split from player.cpp.
+// its argument (another unit).
 
 #include "fake.h"
 #include "wld/chr/kind_cast.h"
@@ -122,6 +122,7 @@ namespace wld {
 namespace fld {
 namespace party {
 // The thread "party_hint_command" of the hint script (src/unknown/7100aa3148.cpp).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) as::ContextHandle g_HintContext;
 }  // namespace party
 }  // namespace fld
@@ -219,18 +220,10 @@ namespace state {
 
 namespace {
 
-// FAKE: an annotation on a bool (as u32) that ranks it above later loads in Reassociate; nothing
-// is emitted for it (as in state_manager.cpp).
-#if MATCHING
-#define FAKE_ORDER_FLAG(x) static_cast<bool>(__builtin_annotation(static_cast<u32>(x), "fake"))
-#else
-#define FAKE_ORDER_FLAG(x) (x)
-#endif
-
 // Player::setSlitEnterAnime (0x7100539044, the Player unit) as main inlines it here.
-// FAKE: always_inline (docs/FAKES.md): main inlines the call in Run::enter, Run::update and Walk::enter;
-// ThinLTO's cold call-site threshold (45, cost 100) keeps ours out of line. Walk::update still calls the
-// member: some module must import it, or its strings stay private and its table becomes relative.
+// FAKE: always_inline: main inlines the call in Run::enter, Run::update and Walk::enter; ThinLTO's cold
+// call-site threshold (45, cost 100) keeps ours out of line. Walk::update still calls the member: some
+// module must import it, or its strings stay private and its table becomes relative.
 __attribute__((always_inline)) inline void SetSlitEnterAnime(Player* player) {
     const char* anime;
     switch (g_MoveWork.slitDepth) {
@@ -262,13 +255,14 @@ __attribute__((always_inline)) inline void SetSlitEnterAnime(Player* player) {
 
 // Player::isJabaraJumpData as main has it where ThinLTO inlined it from style.cpp: the name is
 // compared by loads from the literal.
-// FAKE: the opaque literal pointer stands for the cross-unit inlining (docs/FAKES.md).
+// FAKE: the opaque literal pointer stands for the cross-unit inlining.
 inline __attribute__((always_inline)) bool IsJabaraJumpInlined(const Player* player) {
     std::string_view name(player->m_Jump.data->name);
     if (name.size() != 16) {
         return false;
     }
     const char* jabara = "mario_jabarajump";
+    // FAKE: an empty asm hides `jabara` from the optimiser.
     FAKE_VALUE(jabara);
     return std::memcmp(name.data(), jabara, 16) == 0;
 }
@@ -276,6 +270,7 @@ inline __attribute__((always_inline)) bool IsJabaraJumpInlined(const Player* pla
 // The walk's animation: in water in Bowser's stages, the weak Ototo, the slit mode's approach to
 // a gap (and the sub model's walk), and Yoshi's walk under Mario. Walk::enter and Walk::update.
 // `inlineSlit`: see SetSlitEnterAnime (true for Walk::enter only; Walk::update's call is not cold).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) void SetWalkAnime(Player* player, bool inlineSlit) {
     if (IsKoopaInWater(player)) {
         player->changeAnime("歩き(水中床)", 0, 0.0f, false, false);
@@ -333,7 +328,7 @@ void Jump::enter(Player* player) {
 
     bool paperRelease = false;
     if (player->isAnime("紙解除")) {
-        // FAKE: empty asm (docs/FAKES.md): main sets the flag in a block of its own.
+        // FAKE: empty asm: main sets the flag in a block of its own.
         FAKE_BARRIER();
         paperRelease = true;
     }
@@ -414,7 +409,7 @@ void Jump::enter(Player* player) {
     }
 
     // FAKE: FAKE_ORDER_FLAG (the or as airborne | rising) and an even branch weight (the push stays in
-    // line). docs/FAKES.md.
+    // line).
     if (__builtin_expect_with_probability(!(FAKE_ORDER_FLAG(player->m_HitObj->m_Airborne) | player->m_HitObj->m_Rising), 1, 0.5)) {
         SystemCtrl* ctrl = player->m_SystemCtrl.get();
         ctrl->pushSpeed = 0.0f;
@@ -987,7 +982,7 @@ void Stay::enter(Player* player) {
     bool danger = false;
     if (!(player->m_StatusFlags & chr::STATUS_NO_PINCH)) {
         pouch::PouchData* pouch = pouch::g_PouchData;
-        // FAKE: bitwise `&` (docs/FAKES.md): main clears the flag in this block; with `&&` a separate block does.
+        // FAKE: bitwise `&`: main clears the flag in this block; with `&&` a separate block does.
         if ((pouch->hp <= 5 & pouch->hp < pouch->maxHp) && !player->m_DisablePinchAnim) {
             danger = true;
         }
@@ -1249,7 +1244,7 @@ void Walk::enter(Player* player) {
 
 // 0x7100520c70
 void Walk::update(Player* player) {
-    // FAKE: __builtin_expect (docs/FAKES.md): without it SetWalkAnime's isYoshiRide call is a cold site
+    // Kept (possibly original): __builtin_expect: without it SetWalkAnime's isYoshiRide call is a cold site
     // (under 2% of the entry, threshold 45 against its cost 70) and ThinLTO leaves it out of line.
     if (__builtin_expect(player->m_InDamageEvent || Player::isRunning(player->m_DamageEvent) ||
                              Player::isRunning(player->m_SystemCtrlEvent),
@@ -1905,8 +1900,8 @@ void Ototo::postCollision(Player* player) {
 namespace {
 
 // FAKE: main keeps the settings' reset out of line for Manager::entry and ~Manager (0x710052292c,
-// 0x7100521710), which are not matched yet; libc++ marks reset exclude_from_explicit_instantiation,
-// so a used member pointer emits it here (0x71005231c0). Drop once its callers call it.
+// 0x7100521710); libc++ marks reset exclude_from_explicit_instantiation, so a used member pointer
+// emits it here (0x71005231c0).
 __attribute__((used)) void (std::unique_ptr<wld::fld::player::PlayerParam>::*const s_KeepParamReset)(
     wld::fld::player::PlayerParam*) noexcept = &std::unique_ptr<wld::fld::player::PlayerParam>::reset;
 

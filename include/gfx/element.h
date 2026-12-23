@@ -29,7 +29,7 @@ namespace gfx {
 class CommandBuffer;
 enum ModelShaderType : u64;
 
-// A step of a render pass (RTTI names the type in element::Manager's draw hook). Only the value
+// A step of a render pass (RTTI names the type in element::Manager's draw hook and depth-stencil setup). Only the value
 // the hooks compare is named; its name is provisional.
 enum SubRenderPass : s32 {
     SUB_RENDER_PASS_DEPTH = 1,
@@ -49,6 +49,8 @@ public:
     void* m_Object;                // 0x00
     const std::type_info* m_Type;  // 0x08
 };
+static_assert(sizeof(Owner) == 0x10, "Owner layout");
+static_assert(offsetof(Owner, m_Type) == 0x8, "Owner layout");
 
 // Draws an element's model.
 typedef std::function<void(CommandBuffer&, ModelShaderType)> DrawFunc;
@@ -101,6 +103,9 @@ public:
     Owner m_Owner = {};  // 0x68
     u8 pad_78[0x80 - 0x78];
 };
+static_assert(sizeof(Element) == 0x80, "Element layout");
+static_assert(offsetof(Element, m_ShaderType) == 0x4c, "Element layout");
+static_assert(offsetof(Element, m_Owner) == 0x68, "Element layout");
 
 typedef std::function<bool(const Element*)> Filter;
 typedef std::function<bool(const Element*, const Element*)> Compare;
@@ -118,15 +123,19 @@ struct ElementArgHead {
     s32 m_Flags;          // 0x20: Element::m_Flags
     s32 pad_24;           // 0x24: zeroed with the rest, never read
 };
+static_assert(sizeof(ElementArgHead) == 0x28, "ElementArgHead layout");
+static_assert(offsetof(ElementArgHead, m_Flags) == 0x20, "ElementArgHead layout");
 
 // The second part of an ElementArg: where the element sorts (0x10 bytes, its padding a member so
 // the value-initialisation zeroes all 16 bytes).
 struct ElementArgDepth {
-    const math::Vec3* m_Position;  // 0x28: the point the depth is measured to, if any
-    f32 m_Depth;                   // 0x30: the depth without a position
-    bool m_IsSorted;               // 0x34: Element 0x58
-    u8 pad_35[3];                  // 0x35
+    const math::Vec3* m_Position;  // 0x00: the point the depth is measured to, if any
+    f32 m_Depth;                   // 0x08: the depth without a position
+    bool m_IsSorted;               // 0x0c: Element 0x58
+    u8 pad_35[3];                  // 0x0d
 };
+static_assert(sizeof(ElementArgDepth) == 0x10, "ElementArgDepth layout");
+static_assert(offsetof(ElementArgDepth, m_IsSorted) == 0xc, "ElementArgDepth layout");
 
 // What a model's collect gives Manager::add for one element (0x50 bytes; copied into the
 // Element, where the offsets differ). The constructor is out of line (element_manager.cpp): main
@@ -148,9 +157,8 @@ static_assert(sizeof(ElementArg) == 0x50, "ElementArg layout");
 // FAKE: a filter or compare lambda turned into its std::function by a function template with a
 // deduced return type, which clang instantiates (and mangles with the lambda's type) while the
 // caller is parsed. Main numbers such lambdas before the file's other lambdas, the order this
-// gives. The filter is taken by value: a filter
-// lambda with padding (VirtualScene::draw's [this, i]) built in a loop otherwise keeps the
-// previous iteration's padding bits.
+// gives. The filter is taken by value: a filter lambda with padding (VirtualScene::draw's [this,
+// i]) built in a loop otherwise keeps the previous iteration's padding bits.
 template <class F>
 auto MakeFilter(F filter) {
     return Filter(static_cast<F&&>(filter));
@@ -206,7 +214,7 @@ public:
     // Sets the blend, rasterizer and depth-stencil states `element` needs after `previous` (null
     // for the first element drawn); `stateMask` bits 0-2 skip one of the three (0x71002411f0).
     // Sets the blend state of `element` in state set `variant` (inlined into applyStates).
-    // FAKE: always_inline, and the index read before the choice (docs/FAKES.md).
+    // FAKE: always_inline, and the index read before the choice.
     __attribute__((always_inline)) inline void setBlendState(CommandBuffer& buffer, const Element* element,
                                                              s32 variant) const;
     void applyStates(CommandBuffer& buffer, const Element* element, const Element* previous, s32 stateMask,
@@ -266,7 +274,7 @@ public:
     bool m_DepthTest;  // 0xca4: the elements are depth tested
     u8 pad_ca5[0xcb0 - 0xca5];
     // Sets up the depth-stencil state of an element instead of the manager's own rules, when set.
-    std::function<void(s32, nn::gfx::DepthStencilState&, const Element*, const Element*, bool)>
+    std::function<void(SubRenderPass, nn::gfx::DepthStencilState&, const Element*, const Element*, bool)>
         m_DepthStencilSetup;  // 0xcb0
     // The state the setup function is given, instead of the variant's.
     nn::gfx::DepthStencilState* m_DepthStencilOverride;  // 0xce0
@@ -278,6 +286,10 @@ public:
 static_assert(offsetof(Manager, m_Threads) == 0x8e8, "element::Manager layout");
 static_assert(offsetof(Manager, m_StartEvents) == 0xc68, "element::Manager layout");
 static_assert(offsetof(Manager, m_DrawHook) == 0xcf0, "element::Manager layout");
+static_assert(sizeof(Manager::InitArg) == 0x18, "Manager::InitArg layout");
+static_assert(offsetof(Manager::InitArg, m_Name) == 0x10, "Manager::InitArg layout");
+static_assert(sizeof(Manager::TaskArg) == 0x10, "Manager::TaskArg layout");
+static_assert(offsetof(Manager::TaskArg, m_Manager) == 0x8, "Manager::TaskArg layout");
 
 // The elements a scene picked from a manager, in draw order.
 class List {
@@ -299,6 +311,8 @@ public:
     s32 m_DrawStep = 0;                  // 0x20: the manager's when they were picked
     bool m_IsDrawn = false;              // 0x24: cleared by each pickup (provisional name)
 };
+static_assert(sizeof(List) == 0x28, "List layout");
+static_assert(offsetof(List, m_IsDrawn) == 0x24, "List layout");
 
 }  // namespace element
 }  // namespace gfx

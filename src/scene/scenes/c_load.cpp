@@ -171,6 +171,7 @@ inline void SetSlot(save::data::Pouch* pouch, s32 slot) {
 }
 
 // Puts the cursor on slot `slot`'s "Lct_C_".
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void PutCursor(C_Load& self, s32 slot) {
     const nn::util::Vector3f& pos = LocatorPos(self.m_SlotLayers[slot], "Lct_C_");
     if (self.m_CursorLayer.m_Model != nullptr) {
@@ -180,6 +181,7 @@ __attribute__((always_inline)) inline void PutCursor(C_Load& self, s32 slot) {
 
 // Opens the yes/no question `label` at `pos` with the cursor on row `row`; the "play" question
 // has a decide sound of its own.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void OpenSelector(C_Load& self, const char* label, const math::Vec3& pos, s32 row, bool start) {
     ui::hud::Manager* hud = ui::g_Manager;
     ui::hud::Selector* selector = new ui::hud::Selector(hud);
@@ -235,7 +237,7 @@ inline void OpenMessage(C_Load& self, const msg::MessageParam& param) {
 // The same for the delete question.
 // FAKE: a copy of OpenMessage that builds the handle empty and links it, always inlined (so before
 // OpenMessage's call): main allocates the handle's values in other registers at the two calls and
-// does not share their code (docs/FAKES.md).
+// does not share their code.
 __attribute__((always_inline)) inline void OpenDeleteMessage(C_Load& self, const msg::MessageParam& param) {
     msg::Manager* manager = msg::g_Manager;
     msg::Message* message = new msg::Message(manager, param);
@@ -248,9 +250,9 @@ __attribute__((always_inline)) inline void OpenDeleteMessage(C_Load& self, const
 }
 
 // The description of a message, everything but the flag empty.
-// FAKE (docs/FAKES.md): the unit handle's object is cleared once more, after its vtable's store: main schedules
-// MODE_COPY_ASK's stores as in that order. A function of its own, so that the clears of the first values are gone
-// before the link and the parameter's memsets stay in their order.
+// FAKE: the unit handle's object is cleared once more, after its vtable's store: main schedules MODE_COPY_ASK's
+// stores as in that order. A function of its own, so that the clears of the first values are gone before the link
+// and the parameter's memsets stay in their order.
 inline msg::MessageParam MakeMessageParam() {
     msg::MessageParam param = {};
     param.unit.m_Object = nullptr;
@@ -277,6 +279,7 @@ inline void CloseMessage(const msg::Handle<msg::Message>& handle) {
 }
 
 // The delete was cancelled: the slots go back into the window.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void CancelDelete(C_Load& self) {
     self.changeMode(C_Load::MODE_SELECT);
     self.m_SlotLayers[self.m_Cursor].playAnim("SaveSlot_State_DecideToSelect", SLOT_STATE_CHANNEL, false, false,
@@ -497,7 +500,7 @@ void C_Load::updateSelect() {
     case MODE_SELECT: {
         // Picking the slot to play, copy or delete.
         // FAKE: the branch weight here and in MODE_COPY_SELECT: main lays the buttons' code out after
-        // the window texts, so its cursor test counts as taken less than half the time (docs/FAKES.md).
+        // the window texts, so its cursor test counts as taken less than half the time.
         if ((m_SubStep > 3 || m_SubStep == 1) && __builtin_expect_with_probability(!moveCursor(), true, 0.27)) {
             u32 trigger = pouch::g_PouchData->buttonTrigger;
             if ((trigger & BUTTON_DECIDE) != 0) {
@@ -577,6 +580,7 @@ void C_Load::updateSelect() {
         break;
     case MODE_COPY_SELECT:
         // Picking the slot to copy to.
+        // FAKE: branch weight: it decides the order of the blocks.
         if ((m_SubStep > 3 || m_SubStep == 1) && __builtin_expect_with_probability(!moveCursor(), true, 0.27)) {
             if ((pouch::g_PouchData->buttonTrigger & BUTTON_DECIDE) != 0) {
                 changeMode(MODE_COPY_DECIDE);
@@ -1044,8 +1048,9 @@ void C_Load::openKeyGuide(bool sound) {
 bool C_Load::moveCursor() {
     s32 prev;
     s32 next;
+    // FAKE: `btn` is bound to w10, the register it has in main.
     register u32 btn asm("w10") = pouch::g_PouchData->buttonTrigger;
-    asm("" : "+r"(btn));
+    FAKE_VALUE(btn);
     if ((btn & BUTTON_LEFT_RIGHT) != 0) {
         prev = m_Cursor;
     do_lr:
@@ -1054,6 +1059,7 @@ bool C_Load::moveCursor() {
         m_Cursor = next;
     } else {
         u32 stick = pouch::g_PouchData->stickTrigger;
+        // FAKE: the annotation hides `(btn & BUTTON_UP_DOWN) != 0` from the optimiser.
         bool ud = __builtin_annotation((btn & BUTTON_UP_DOWN) != 0, "fake");
         prev = m_Cursor;
         if (ud) {
@@ -1077,6 +1083,7 @@ done_move:
     if (m_Mode == MODE_KEY_TYPE_M) {
         // The slot being copied cannot be picked.
         if (next == m_Target) {
+            // FAKE: the annotation hides `prev` from the optimiser.
             next = __builtin_annotation(prev, "fake");
             m_Cursor = prev;
         }
@@ -1085,6 +1092,7 @@ done_move:
         }
     }
     s32 cur = m_Cursor;
+    // FAKE: the annotation hides `cur` from the optimiser.
     s32 retCur = __builtin_annotation(cur, "fake");
     if (prev != cur) {
         m_SlotLayers[prev].playAnim("SaveSlot_State_SelectToDefault", SLOT_STATE_CHANNEL, false, false, false);
@@ -1193,6 +1201,7 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
             if (w <= 0) {
                 marioFrame = isGold ? 5 : 0;
             } else {
+                // FAKE: an empty asm, so that the code before and after it is not merged or moved.
                 FAKE_BARRIER();
                 marioFrame = isGold ? 7 : 2;
             }
@@ -1303,7 +1312,7 @@ void C_Load::changeMode(s32 mode) {
     m_NextMode = mode;
     m_Timer = 0.0f;
     m_CursorLayer.refresh();
-    // FAKE: the cursor's address kept apart (docs/FAKES.md): main reads it from a base of its own.
+    // FAKE: the cursor's address kept apart: main reads it from a base of its own.
     s32* cursor = &m_Cursor;
     FAKE_VALUE(cursor);
     switch (m_NextMode) {

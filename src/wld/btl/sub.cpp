@@ -21,7 +21,7 @@
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "snd/actor.h"
-#include "snd/game.h"
+#include "snd/gogo_s.h"
 #include "snd/manager.h"
 #include "snd/snd.h"
 #include "snd/sound_signal.h"
@@ -80,19 +80,17 @@ inline void ShiftHistory(BtlPad* pad) {
 
 }  // namespace
 
-// FAKE: defined here, out of the battle menus' unit, so that it is only inlined at the link (see
-// docs/FAKES.md).
+// FAKE: defined here, out of the battle menus' unit, so that it is only inlined at the link.
 u32 BtlPadGetTrigger(s32 pad) {
     return g_BtlPads[pad].m_Trigger[0];
 }
 
-// FAKE: defined here for the same reason: the action commands' step loops call it until the link
-// (docs/FAKES.md).
+// FAKE: defined here for the same reason: the action commands' step loops call it until the link.
 u32 BtlPadCheckNow(u32 keys) {
     return g_BtlPads[0].m_Hold[0] & keys;
 }
 
-// FAKE: defined here for the same reason: CommandWork::mainRing calls it until the link (docs/FAKES.md).
+// FAKE: defined here for the same reason: CommandWork::mainRing calls it until the link.
 bool BtlIsCommandInputReady() {
     CommandWork* command = g_BattleWork->m_Command;
     return command->m_EventStarted != 0 || command->m_RingTurning;
@@ -203,6 +201,7 @@ const char* SearchPoseTable(const data::BATTLEPOSE* table, s32 type) {
 
 // The colour the units' rainbow cycles through, a step of 6 (0x71025d6ac0, 0x7100ee01d0,
 // 0x7100ee01d4, 0x7100ee01d8).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) u8 g_RainbowStep;
 extern __attribute__((visibility("hidden"))) u8 g_RainbowR;
 extern __attribute__((visibility("hidden"))) u8 g_RainbowG;
@@ -394,8 +393,8 @@ s32 BattleTransID(as::Context* context, s64 id) {
     return id;
 }
 
-// FAKE: invented helper, not in main (see docs/FAKES.md). False when the partner attacks and stands left of
-// Mario: the layouts then go behind (UIShot::start; inlined at the link).
+// FAKE: invented helper, not in main. False when the partner attacks and stands left of Mario: the
+// layouts then go behind (UIShot::start; inlined at the link).
 bool IsLayoutFront() {
     unit::BTLUNIT* mario = g_BattleWork->getMario();
     unit::BTLUNIT* party = g_BattleWork->getParty();
@@ -480,7 +479,7 @@ void SplineMakeTable(s32 n, math::Vec3* points, f32* times, math::Vec3* table) {
 }
 
 // 0x7100451ea0
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from BarriernSatelliteToMain and UpdateSatelliteMove.
+// FAKE: noinline: main calls it out of line from BarriernSatelliteToMain and UpdateSatelliteMove.
 __attribute__((noinline)) void SplineGetValue(math::Vec3* out, f32 t, s32 n, math::Vec3* points, f32* times, math::Vec3* table) {
     if (n == 2) {
         out->set_x(points[0].get_x() + (points[1].get_x() - points[0].get_x()) * t);
@@ -657,7 +656,7 @@ void GetFirstAttackUnit(unit::BTLUNIT** __attribute__((noescape)) attacker,
     default:
         // The monster struck first, at Mario.
         second = work->getMario();
-        // FAKE: keeps the inlined getMario's result in its own block before the stores (docs/FAKES.md).
+        // FAKE: keeps the inlined getMario's result in its own block before the stores.
         FAKE_BARRIER();
         break;
     }
@@ -1111,10 +1110,10 @@ void CameraModeLose(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, 
 void CameraModeEscape(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ);
 
 // Gives the sound its listener: the field's only in a battle, the battle's always.
-// FAKE (docs/FAKES.md): x, y, z and the game are read again in the arm of the calls only; main keeps the
-// values it has on the other path.
+// FAKE: x, y, z and the game are read again in the arm of the calls only; main keeps the values it
+// has on the other path.
 static inline void SetListener(const math::Vec3& pos, f32 x, f32 y, f32 z, f32 dir) {
-    snd::Game* game = snd::Game::s_Instance;
+    snd::Game* game = snd::g_GogoS;
     wld::fld::Manager* field = wld::fld::g_Manager;
     if (field != nullptr && field->isBattle()) {
         game->snd::Game::SetListener(x, y, z, dir);
@@ -1122,7 +1121,7 @@ static inline void SetListener(const math::Vec3& pos, f32 x, f32 y, f32 z, f32 d
         x = pos.get_x();
         y = pos.get_y();
         z = pos.get_z();
-        game = snd::Game::s_Instance;
+        game = snd::g_GogoS;
     }
     game->SetSubListener(x, y, z, dir);
 }
@@ -1501,7 +1500,7 @@ void SamplingEnemy(WeaponTargetWork* work) {
         s32 groups = unit->m_FixData->m_Group;
         for (s32 n = 0; n < groups; n++, parts = parts->m_Next) {
             // FAKE: an empty asm, one more instruction on the loop's trace, so that AArch64StorePairSuppress leaves the
-            // position and aim stores unpaired (docs/FAKES.md).
+            // position and aim stores unpaired.
             FAKE_BARRIER();
             if (parts->m_Attribute & 0x10000) {
                 continue;
@@ -1621,7 +1620,7 @@ void SamplingEnemy(WeaponTargetWork* work) {
     }
 
     // FAKE: the count is copied into a local declared after the index: the order of the loop's phis, and so its
-    // registers, follows the declarations (docs/FAKES.md).
+    // registers, follows the declarations.
     s32 index = 0;
     s32 rest = count;
     for (; index < rest; index++) {
@@ -1667,8 +1666,8 @@ void SamplingEnemy(WeaponTargetWork* work) {
     }
 }
 
-// FAKE: GetUnitFp, GetUnitMaxFp (docs/FAKES.md): BTLUNIT::getFp and getMaxFp without the null path that
-// btlunit.cpp's copies keep; weak, so that they are inlined at the link only, as the getters are in main.
+// FAKE: GetUnitFp, GetUnitMaxFp: BTLUNIT::getFp and getMaxFp without the null path that btlunit.cpp's
+// copies keep; weak, so that they are inlined at the link only, as the getters are in main.
 __attribute__((weak)) s32 GetUnitFp(unit::BTLUNIT* unit) {
     unit::BTLUNIT* owner = unit->m_KindId == unit::KIND_ID_PARTY ? g_BattleWork->getMario() : unit;
     return owner->m_Fp;

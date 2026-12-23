@@ -1,6 +1,6 @@
 // wld::chr::Bound, StyleMode::update and Wind: the unit after chr::Manager's in main (0x7100421288-
 // 0x710042216c, between the two units' basic_string throw stubs; the wind tables' initialiser with it).
-// Split from manager.cpp.
+//
 
 #include <math.h>
 #include <list>

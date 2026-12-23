@@ -3,6 +3,7 @@
 // nn::os::SystemEventType from the NintendoSDK, its imports and the SDK's inline wrapper class.
 // The sizes are those snd::target::BaseNX's layout gives (0x30 with the wrapper's flag).
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "nn/os/os_Tick.h"
@@ -40,6 +41,8 @@ public:
     // Set once the event is set up (the destructor checks it).
     bool m_IsInitialized;  // 0x28
 };
+static_assert(sizeof(SystemEvent) == 0x30, "SystemEvent layout");
+static_assert(offsetof(SystemEvent, m_IsInitialized) == 0x28, "SystemEvent layout");
 
 }  // namespace os
 }  // namespace nn

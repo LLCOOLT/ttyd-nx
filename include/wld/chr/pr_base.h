@@ -60,6 +60,11 @@ public:
     bool m_UseCos;   // 0x49: the cosine of the angle rather than its sine
     bool m_Ended;    // 0x4a: more than 10 frames passed
 };
+static_assert(sizeof(PrBase) == 0x50, "PrBase layout");
+static_assert(offsetof(PrBase, m_Time) == 0x30, "PrBase layout");
+static_assert(offsetof(PrBase, m_Ended) == 0x4a, "PrBase layout");
+static_assert(sizeof(PrBase::Bone) == 0xe0, "PrBase::Bone layout");
+static_assert(offsetof(PrBase::Bone, ownMtx) == 0xa0, "PrBase::Bone layout");
 
 }  // namespace chr
 }  // namespace wld

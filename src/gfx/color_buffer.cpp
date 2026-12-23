@@ -38,6 +38,7 @@ void ColorBuffer::finalize() {
     Texture::finalize(true);
 }
 
+// Releases the render target views of the buffer.
 void ColorBuffer::finalizeTargets() {
     nn::gfx::Device* device = &m_Manager->m_Device;
     for (s32 i = 0; i < m_TargetCount; i++) {

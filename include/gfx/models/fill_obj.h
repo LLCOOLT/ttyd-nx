@@ -57,6 +57,9 @@ public:
     std::shared_ptr<Shader> m_Shader;           // 0x7c8
     GpuMemory* m_Memory;                        // 0x7d8
 };
+static_assert(sizeof(FillObj) == 0x7e0, "FillObj layout");
+static_assert(offsetof(FillObj, m_VertexState) == 0x5d8, "FillObj layout");
+static_assert(offsetof(FillObj, m_Memory) == 0x7d8, "FillObj layout");
 
 }  // namespace models
 }  // namespace gfx

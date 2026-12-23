@@ -3,6 +3,8 @@
 // The display of the wide timing action command (RTTI wld::btl::ui::UITimingWide, vtable
 // 0x7100ee3f90).
 
+#include <stddef.h>
+
 #include "wld/btl/ui/ui.h"
 
 namespace wld {
@@ -51,6 +53,9 @@ public:
     // TIMING_WIDE_STATE_*
     s32 m_State = 0;  // 0x2a8
 };
+static_assert(sizeof(UITimingWide) == 0x2b0, "UITimingWide layout");
+static_assert(offsetof(UITimingWide, m_Keys) == 0x1f0, "UITimingWide layout");
+static_assert(offsetof(UITimingWide, m_State) == 0x2a8, "UITimingWide layout");
 
 // UITimingWide::m_State: off, shown, closing.
 const s32 TIMING_WIDE_STATE_NONE = 0;

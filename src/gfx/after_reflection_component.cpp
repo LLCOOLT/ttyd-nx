@@ -23,8 +23,9 @@ AfterReflectionComponent::AfterReflectionComponent() = default;
 // 0x7100a8ca14
 AfterReflectionComponent::~AfterReflectionComponent() {}
 
-// 0x7100a8d5a0. Main reads g_Manager->m_Renderer at each use, keeps the two m_Hidden = true stores
-// in their branches and tests the stored m_Hidden at the link (loaded, not a local).
+// Decides each frame whether the model is drawn in the after reflection: its setting and its category must be on and
+// it must be inside the reflection camera's view. Passes the result on to the linked texture, if there is one.
+// 0x7100a8d5a0
 void AfterReflectionComponent::calc() {
     models::DefaultObj* model = m_Model;
     if (model->isHidden()) {

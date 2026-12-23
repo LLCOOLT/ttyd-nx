@@ -11,34 +11,40 @@
 #include "math/random.h"
 #include "pouch/pouch.h"
 #include "snd/snd.h"
+#include "ui/hud/win_mario_rank.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/seq/constants.h"
 #include "wld/btl/ui/ui.h"
 
 using namespace wld::btl;
 
+// Whether the battle is in phase `phase`.
 static bool CheckPhase(s32 phase) {
     s32 now = g_BattleWork->m_Phase;
     as::Context::current()->done();
     return now == phase;
 }
 
+// Makes the next unit wait before it acts. Guess: from the name.
 static void ForceWaitNextUnitAction() {
     g_BattleWork->m_BattleFlags |= 0x2000;
     as::Context::current()->done();
 }
 
+// Whether the player is choosing a target.
 static bool IsPhaseSelectTarget() {
     u32 flags = g_BattleWork->m_Command->m_Flags;
     as::Context::current()->done();
     return (flags & COMMAND_FLAG_SELECT_TARGET) != 0;
 }
 
+// Sets which of HP, FP and BP the cursor of the level-up screen is on.
 static void _set_lvup_status_cursor(s32 cursor) {
     g_BattleWork->m_Command->m_LvupStatusCursor = cursor;
     as::Context::current()->done();
 }
 
+// Sets or clears display flags of the level-up screen.
 static void _lvup_disp_flag_onoff(bool onoff, s32 flag) {
     CommandWork* command = g_BattleWork->m_Command;
     if (onoff) {
@@ -49,6 +55,7 @@ static void _lvup_disp_flag_onoff(bool onoff, s32 flag) {
     as::Context::current()->done();
 }
 
+// Whether the player is at the command ring.
 static bool IsSelectRingCommand() {
     CommandWork* command = g_BattleWork->m_Command;
     as::Context::current()->done();
@@ -56,6 +63,7 @@ static bool IsSelectRingCommand() {
     return static_cast<u32>(state) < 6;
 }
 
+// Whether the player is choosing an attack or item.
 static bool IsSelectWeapon() {
     CommandWork* command = g_BattleWork->m_Command;
     as::Context::current()->done();
@@ -63,6 +71,7 @@ static bool IsSelectWeapon() {
     return state >= 6 && state < 12;
 }
 
+// Whether the player is choosing the target of an attack or item.
 static bool IsSelectWeaponTarget() {
     CommandWork* command = g_BattleWork->m_Command;
     as::Context::current()->done();
@@ -70,6 +79,7 @@ static bool IsSelectWeaponTarget() {
     return state >= 12 && state < 14;
 }
 
+// Whether the player is choosing a tactic such as Appeal or running away.
 static bool IsSelectOperation() {
     CommandWork* command = g_BattleWork->m_Command;
     as::Context::current()->done();
@@ -77,6 +87,7 @@ static bool IsSelectOperation() {
     return state >= 22 && state < 28;
 }
 
+// Whether the player is choosing a partner to switch to.
 static bool IsSelectChangeParty() {
     CommandWork* command = g_BattleWork->m_Command;
     as::Context::current()->done();
@@ -84,39 +95,46 @@ static bool IsSelectChangeParty() {
     return state >= 28 && state < 31;
 }
 
+// Puts the cursor of Mario's command ring back on the first entry.
 static void ResetMarioRingCommand() {
     g_BattleWork->m_Command->m_MarioActClass.m_Index = 0;
     as::Context::current()->done();
 }
 
+// Puts the cursor of the partner's command ring back on the first entry.
 static void ResetPartyRingCommand() {
     g_BattleWork->m_Command->m_PartyActClass.m_Index = 0;
     as::Context::current()->done();
 }
 
+// The unit the player is choosing a command for.
 static s32 GetSelectCommandUnit() {
     as::Context::current()->done();
     return g_BattleWork->m_AttackUnitId;
 }
 
+// How many partners the list of partners shows.
 static s32 GetSelectChangePartyNum() {
     CommandWork* command = g_BattleWork->m_Command;
     as::Context::current()->done();
     return command->m_ChangePartyCursor.m_Num;
 }
 
+// Which entry of the list of partners the cursor is on.
 static s32 GetSelectChangePartyIndex() {
     CommandWork* command = g_BattleWork->m_Command;
     as::Context::current()->done();
     return command->m_ChangePartyCursor.m_Index;
 }
 
+// Whether the partner under the cursor can be chosen.
 static bool GetSelectChangePartyEnable() {
     CommandWork* command = g_BattleWork->m_Command;
     as::Context::current()->done();
     return command->m_ChangeParty[command->m_ChangePartyCursor.m_Index].m_Enable;
 }
 
+// The kind of command the cursor of the command ring is on.
 static s32 GetSelectRingCommand() {
     BattleWork* work = g_BattleWork;
     CommandWork* command = work->m_Command;
@@ -126,6 +144,7 @@ static s32 GetSelectRingCommand() {
     return command->m_Ring[actClass->m_Index].m_Kind;
 }
 
+// Puts the cursor of Mario's command ring on the command of kind `kind`, if it is there.
 static void SetMarioRingCommand(s32 kind) {
     CommandWork* command = g_BattleWork->m_Command;
     for (s32 i = 0; i < command->m_MarioActClass.m_Num; i++) {
@@ -137,6 +156,7 @@ static void SetMarioRingCommand(s32 kind) {
     as::Context::current()->done();
 }
 
+// Puts the cursor of the partner's command ring on the command of kind `kind`, if it is there.
 static void SetPartyRingCommand(s32 kind) {
     CommandWork* command = g_BattleWork->m_Command;
     for (s32 i = 0; i < command->m_PartyActClass.m_Num; i++) {
@@ -148,6 +168,7 @@ static void SetPartyRingCommand(s32 kind) {
     as::Context::current()->done();
 }
 
+// How many entries the list of tactics has.
 static s32 GetSelectOperationNum() {
     BattleWork* work = g_BattleWork;
     CommandWork* command = work->m_Command;
@@ -157,6 +178,7 @@ static s32 GetSelectOperationNum() {
     return operation->m_Num;
 }
 
+// Which entry of the list of tactics the cursor is on.
 static s32 GetSelectOperationIndex() {
     BattleWork* work = g_BattleWork;
     CommandWork* command = work->m_Command;
@@ -166,6 +188,7 @@ static s32 GetSelectOperationIndex() {
     return operation->m_Index;
 }
 
+// The kind of tactic the cursor is on.
 static s32 GetSelectOperationKind() {
     BattleWork* work = g_BattleWork;
     CommandWork* command = work->m_Command;
@@ -175,6 +198,7 @@ static s32 GetSelectOperationKind() {
     return command->m_Operations[operation->m_Index].m_Kind;
 }
 
+// Whether the tactic under the cursor can be chosen.
 static bool GetSelectOperationEnable() {
     BattleWork* work = g_BattleWork;
     CommandWork* command = work->m_Command;
@@ -229,6 +253,7 @@ static inline void DoneOrWait(bool end) {
     }
 }
 
+// Does nothing in this version.
 // 0x71007adb40
 static void GoNextUnitAction(s32 id) {
     // The unit's index is worked out and not used.
@@ -236,6 +261,7 @@ static void GoNextUnitAction(s32 id) {
     as::Context::current()->done();
 }
 
+// Whether the battle is decided.
 // 0x71007add10
 static bool CheckConcluded() {
     bool concluded = g_BattleWork->m_Command->checkConcluded(false);
@@ -243,6 +269,7 @@ static bool CheckConcluded() {
     return concluded;
 }
 
+// Closes the picture that opens the level-up screen and waits until it has closed.
 // 0x71007adea0
 static void _fade_entry_close() {
     if (as::Context::running()->isFirstCall()) {
@@ -252,18 +279,21 @@ static void _fade_entry_close() {
     DoneOrWait(end);
 }
 
+// Starts the audience's celebration of a level-up.
 // 0x71007adfe0
 static void _lvup_ap_recover_full() {
     g_BattleWork->m_Audience->m_LevelUpFever = true;
     as::Context::current()->done();
 }
 
+// Hides the enemies for the level-up screen.
 // 0x71007ae0b0
 static void _disable_enemy_unit_disp() {
     DisableEnemyUnitDisp();
     as::Context::current()->done();
 }
 
+// Does nothing visible in this version: it only looks up the level-up screen.
 // 0x71007ae170
 static void _lvup_select_object_init() {
     // The level-up screen is only looked up.
@@ -271,6 +301,7 @@ static void _lvup_select_object_init() {
     as::Context::current()->done();
 }
 
+// Opens the picture that starts the level-up screen and waits until it is open.
 // 0x71007ae240
 static void _fade_entry_open() {
     if (as::Context::running()->isFirstCall()) {
@@ -280,6 +311,7 @@ static void _fade_entry_open() {
     DoneOrWait(end);
 }
 
+// Shows the new values on the three choices of the level-up screen.
 // 0x71007ae450
 static void _lvup_select_obj_lvup_param_disp() {
     CommandWork* command = g_BattleWork->m_Command;
@@ -289,6 +321,7 @@ static void _lvup_select_obj_lvup_param_disp() {
     as::Context::current()->done();
 }
 
+// Moves the choice between HP, FP and BP on the level-up screen and waits until the move is done.
 // 0x71007ae600
 static void _lvup_object_select_move() {
     if (as::Context::running()->isFirstCall()) {
@@ -308,6 +341,7 @@ static void _lvup_object_select_move() {
     }
 }
 
+// Plays the bounce of the chosen object of the level-up screen.
 // 0x71007ae770
 static void _lvup_object_decide_bound() {
     // The first-call flag is read and not used.
@@ -316,27 +350,13 @@ static void _lvup_object_decide_bound() {
     as::Context::current()->done();
 }
 
-namespace ui {
-namespace hud {
-// A rank of Mario's: from level `level` on (0x7100edcb70; the table ends with a negative
-// level). FIXME: src/ui/hud_3.cpp declares the same table as WinMarioRank with only the title
-// mapped; the rank-up message is the field after it.
-struct MarioRankEntry {
-    s32 level;
-    s32 rank;
-    const char* title;      // 0x08: msg_menu_mario_name_*
-    const char* rankUpMsg;  // 0x10: butai_*
-};
-extern const MarioRankEntry g_WinMarioRanks[];
-}  // namespace hud
-}  // namespace ui
-
+// The message for the rank Mario gets at his present level.
 // 0x71007ae8c0
 static as::string _get_rank_up_msg() {
     // The entry is re-addressed from its index each step (an index and a pointer stepping
     // together keep the loop rotated, with the first entry tested before it).
     s32 i = 0;
-    const ::ui::hud::MarioRankEntry* rank = ::ui::hud::g_WinMarioRanks;
+    const ::ui::hud::WinMarioRank* rank = ::ui::hud::g_WinMarioRanks;
     while (rank->level != pouch::g_PouchData->level) {
         rank = &::ui::hud::g_WinMarioRanks[++i];
     }
@@ -345,6 +365,7 @@ static as::string _get_rank_up_msg() {
     return as::string(msg);
 }
 
+// The shell that guards the unit (Koops's Shell Shield), or -1 when there is none.
 // 0x71007ae9b0
 static s32 _check_guard_koura(s32 id) {
     s32 index = BattleTransID(as::Context::current(), id);
@@ -358,6 +379,7 @@ static s32 _check_guard_koura(s32 id) {
     return koura;
 }
 
+// Gives every unit with the lucky start badge one of its good effects at random.
 // 0x71007af4d0
 static void _set_effect_luck() {
     // The lucky weapon takes one of the status effects of the base weapon at random.
@@ -475,6 +497,7 @@ __attribute__((used)) static const char* const s_CmdErrorMsgs[] = {
     "btl_msg_cmderror_no_select_ex_monosiri",
 };
 
+// The message that says why the chosen command cannot be used.
 // 0x71007aeed0
 static as::string _get_msg() {
     u32 error = g_BattleWork->m_Command->m_CmdError - 1;
@@ -490,6 +513,7 @@ static as::string _get_msg() {
     return as::string(msg);
 }
 
+// Whether the battle is waiting for the player's command.
 // 0x71007aefd0
 static bool IsSeqCommand() {
     as::Context::current()->done();
@@ -497,6 +521,7 @@ static bool IsSeqCommand() {
     return (u32)(g_BattleWork->m_SeqAct - 0x6000001) < 2;
 }
 
+// How many entries the list of attacks or items has; 0 when no list is open.
 // 0x71007afa10
 static s32 GetSelectWeaponNum() {
     CommandWork* command = g_BattleWork->m_Command;
@@ -505,6 +530,7 @@ static s32 GetSelectWeaponNum() {
     return cursor != nullptr ? cursor->m_Num : 0;
 }
 
+// Which entry of the list of attacks or items the cursor is on; -1 when no list is open.
 // 0x71007afba0
 static s32 GetSelectWeaponIndex() {
     CommandWork* command = g_BattleWork->m_Command;
@@ -513,6 +539,7 @@ static s32 GetSelectWeaponIndex() {
     return cursor != nullptr ? cursor->m_Index : -1;
 }
 
+// Whether the attack or item under the cursor can be chosen.
 // 0x71007afd30
 static bool GetSelectWeaponEnable() {
     CommandWork* command = g_BattleWork->m_Command;
@@ -521,6 +548,7 @@ static bool GetSelectWeaponEnable() {
     return cursor != nullptr ? command->m_Weapons[cursor->m_Index].m_Enable : false;
 }
 
+// Whether Mario and his partner can swap places now.
 // 0x71007b0500
 static bool CheckChangePositionEnable() {
     bool enable = g_BattleWork->m_Command->checkChangePositionEnable();
@@ -528,6 +556,7 @@ static bool CheckChangePositionEnable() {
     return enable;
 }
 
+// Makes it the enemies' turn to attack.
 // 0x71007b05d0
 static void ChangeSeqAttackEnemy() {
     g_BattleWork->m_Phase = 0x4000003;
@@ -535,6 +564,7 @@ static void ChangeSeqAttackEnemy() {
     as::Context::current()->done();
 }
 
+// Makes it the player's turn to attack.
 // 0x71007b06a0
 static void ChangeSeqAttackPlayer() {
     g_BattleWork->m_Phase = 0x4000001;

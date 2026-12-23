@@ -5,6 +5,8 @@
 // 0x710092f698, deleting destructor 0x7100930a8c); the member name is invented
 // (NAME_PROVENANCE.md).
 
+#include <stddef.h>
+
 #include "gfx/models/default_obj.h"
 
 namespace eft {
@@ -36,6 +38,8 @@ public:
 
     eft::ModelEmitter* m_Emitter;  // 0x938: the emitter showing the model
 };
+static_assert(sizeof(EffectModelObj) == 0x940, "EffectModelObj layout");
+static_assert(offsetof(EffectModelObj, m_Emitter) == 0x938, "EffectModelObj layout");
 
 }  // namespace models
 }  // namespace gfx

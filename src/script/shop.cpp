@@ -1,8 +1,4 @@
 // The script namespace `shop`: the shops (shop::g_ShopWork) and their script types.
-//
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// data/lto_symbols.txt gives them stand-ins: the registration records take their addresses with
-// adrp/add, as from this file.
 
 #include <string>
 
@@ -75,6 +71,7 @@ static inline const wld::fld::item::ItemData* FindItemData(const char* id) {
 namespace ui {
 namespace hud {
 // Hidden: main reaches it directly (adrp/ldrb), as from its own unit.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) bool g_CounterReady;
 }  // namespace hud
 }  // namespace ui
@@ -87,7 +84,6 @@ static void PointWinDisp(shop::WinEntry* win);
 
 namespace shop {
 
-// FAKE: hidden declarations with `direct` stand-ins, as for the natives (not decompiled yet).
 // Shows or hides the price of the goods (the layers Unit_Price0 to Unit_Price9).
 // 0x7100683f10
 void DispUnitPrice(bool show) {
@@ -241,11 +237,11 @@ void UpdateShopInfo1() {
 
 // Opens a window of `desc` in the first free counter entry: its index.
 static s32 OpenWindow(const ui::hud::CounterDesc* desc) {
-    // FAKE: the flag read as a byte compared with 1 (main's cmp #1), as OpenCounter (docs/FAKES.md).
+    // FAKE: the flag read as a byte compared with 1 (main's cmp #1), as OpenCounter.
     ui::hud::CounterEntry* entry = ui::hud::g_CounterEntries;
     s32 count = *reinterpret_cast<const u8*>(&ui::hud::g_CounterReady) == 1 ? ui::hud::COUNTER_ENTRY_COUNT : 0;
     s32 index = 0;
-    // FAKE: loop pragma (docs/FAKES.md): main keeps this search a loop unrolled twice; clang would
+    // Kept (possibly original): loop pragma: main keeps this search a loop unrolled twice; clang would
     // unroll it fully and then keep the caller's loop over the windows rolled.
 #pragma clang loop unroll_count(2)
     for (; index < count; index++, entry++) {
@@ -402,8 +398,8 @@ void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::Shoppe
         param.pos = math::Vec3(mtx._m.val[3]);
         param.noTypeSetup = true;
         wld::fld::item::Item* item = wld::fld::g_Manager->m_ItemManager->entry(&param).get();
-        // FAKE: main keeps get()'s null paths; without the barrier the first store through the
-        // item drops them (docs/FAKES.md).
+        // FAKE: main keeps get()'s null paths; without the barrier the first store through the item
+        // drops them.
         FAKE_BARRIER();
         item->m_GetEventType = 2;
         item->m_StateManager->change(static_cast<wld::fld::item::ItemStateId>(8));
@@ -505,7 +501,7 @@ void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::Shoppe
         data.m_Param.m_Ptr = holder;
         ParamHolder* accessHolder = new ParamHolder(access);
         // FAKE: main knows the first holder's type and content when it deletes it; written as
-        // `data.m_Param = any_unique(access)` the delete is a virtual call (docs/FAKES.md).
+        // `data.m_Param = any_unique(access)` the delete is a virtual call.
         __builtin_assume(holder->m_Ptr == none);
         holder->ParamHolder::~any_ptr();
         ::operator delete(holder);
@@ -879,8 +875,8 @@ namespace shop {
 static void SetPriceText(ui::Layer* layer, s32 price);
 
 // The item `handle` names, or null.
-// FAKE (docs/FAKES.md): the index is tested here and the slot by the out-of-line GetHandleObject, inlined only
-// at the link: main keeps the missing index on an edge of its own and lets the other failed tests share one.
+// FAKE: the index is tested here and the slot by the out-of-line GetHandleObject, inlined only at the link:
+// main keeps the missing index on an edge of its own and lets the other failed tests share one.
 static inline wld::fld::item::Item* FindItem(const wld::fld::item::ItemHandle& handle) {
     if (handle.m_Index == util::HANDLE_INDEX_NONE) {
         return nullptr;
@@ -891,8 +887,7 @@ static inline wld::fld::item::Item* FindItem(const wld::fld::item::ItemHandle& h
 // Shows the price unit "Unit_Price<i>" over each goods, bound to its item "shp<i>": a unit not
 // bound yet is set up in the scene "fldScene3d" under "root" and shown once it is built ($_1).
 // 0x7100680bc0
-// FAKE: noinline (docs/FAKES.md): ShopMain, its other caller in main, is not written yet, so the
-// one call left would be inlined.
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void name_disp_all() {
     for (s32 i = 0; i < g_ShopWork.m_GoodsCount; i++) {
         u8 show = g_ShopWork.m_PriceVisible;
@@ -1167,8 +1162,8 @@ static void ShopMain() {
     wld::fld::player::Manager* players = wld::fld::g_Manager->m_PlayerManager;
     if (access) {
         // FAKE: its load keeps the settings' two loads (here for m_Unk13c, below for m_ShellTime) from
-        // being hoisted into one above the test by the last SimplifyCFG (docs/FAKES.md). Unlike
-        // badgeshop's FAKE_BARRIER it is no memory writer: g_Manager stays known up to the balloon.
+        // being hoisted into one above the test by the last SimplifyCFG. Unlike badgeshop's
+        // FAKE_BARRIER it is no memory writer: g_Manager stays known up to the balloon.
         __builtin_assume(mario->m_StatusFlags != 0xffffffffu);
     } else {
         if (players->m_Param->m_ShellTime > 0.0f) {
@@ -1245,8 +1240,8 @@ static void ShopMain() {
                 g_ShopWork.m_Unknown144 = -1;
                 g_ShopWork.m_Flags |= 2u;
                 g_ShopWork.m_BuyItem = "ITEM_NULL";
-                // FAKE: something after the call in its block, as badgeshop's (docs/FAKES.md): the string's
-                // address is then set up before m_BuyItem's, as in main.
+                // FAKE: something after the call in its block, as badgeshop's: the string's address
+                // is then set up before m_BuyItem's, as in main.
                 FAKE_BARRIER();
             }
         }
@@ -1320,8 +1315,7 @@ static void ShopMain() {
 // Starts the shop's layout: the info panels, the price units and the processes "ShopMain" and,
 // for a shop with goods on map objects (`usu` false), "ItemLctMain".
 // 0x7100681570
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void UIStartLayout(bool usu) {
     if (pouch::g_PouchData->side == 0) {
         ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & ~0x8) | 0x404;
@@ -1357,6 +1351,7 @@ static inline sys::proc::Proc* FindProcNoCse(sys::proc::Manager* mgr, const char
     }
     if (!mgr->m_Lists[1].empty()) {
         const char* n = name;
+        // FAKE: an empty asm hides `n` from the optimiser.
         FAKE_VALUE(n);
         for (sys::proc::Proc& proc : mgr->m_Lists[1]) {
             const char* s = proc.m_Name;

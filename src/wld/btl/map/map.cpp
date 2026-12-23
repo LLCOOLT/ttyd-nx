@@ -14,6 +14,7 @@
 #include "wld/res/manager.h"
 #include "wld/res/res_script.h"
 
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template class wld::base::StateManager<wld::btl::map::Map, wld::btl::map::MapStateId>;
 
 namespace wld {
@@ -29,7 +30,7 @@ struct MatchBoneIndex {
 
 // The locator of the model's group `name`: the one on the bone if there is one, else one made
 // for it; null when the model has no such bone or no render object.
-// FAKE: always_inline (docs/FAKES.md): main inlines it into both showGrp and hideGrp.
+// FAKE: always_inline: main inlines it into both showGrp and hideGrp.
 __attribute__((always_inline)) inline gfx::lct::Locator* FindGrpLocator(Map* map, const char* name) {
     gfx::lct::Locator* locator = nullptr;
     if (gfx::models::DefaultObj* obj = map->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -55,7 +56,7 @@ __attribute__((always_inline)) inline gfx::lct::Locator* FindGrpLocator(Map* map
 
 // The members after the state manager start empty.
 // 0x71007a8210
-// FAKE: noinline (docs/FAKES.md): main calls it from BattleWork::init.
+// FAKE: noinline: main calls it from BattleWork::init.
 __attribute__((noinline)) Map::Map(Manager* manager, void* group)
     : MapBase(reinterpret_cast<chr::Owner*>(manager)), m_Group(group), m_StateManager(this), m_ModelName(""), m_InitDone(false), m_IsSub(false) {}
 

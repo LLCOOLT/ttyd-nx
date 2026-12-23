@@ -40,6 +40,8 @@ public:
     nn::gfx::Sampler m_Sampler;     // 0x00
     nn::gfx::DescriptorSlot m_Slot;  // 0x78
 };
+static_assert(sizeof(Sampler) == 0x80, "Sampler layout");
+static_assert(offsetof(Sampler, m_Slot) == 0x78, "Sampler layout");
 
 }  // namespace util
 }  // namespace gfx

@@ -32,6 +32,7 @@ class SceneObj;
 class ModelTranslucentCtrl {
 public:
     ModelTranslucentCtrl();                       // 0x7100a891b8
+    // FAKE: always_inline, so that it is inlined at every use, as in main.
     __attribute__((always_inline)) ~ModelTranslucentCtrl() {
         if (m_Memory != nullptr) {
             m_Finalizer.finalize();
@@ -97,6 +98,10 @@ public:
     // Each may change the opacity CalcModelAlpha computes.
     std::vector<std::function<void(f32*)>> m_AlphaModifiers;  // 0x258
 };
+static_assert(offsetof(ModelTranslucentCtrl, m_BlendAlpha) == 0x190, "ModelTranslucentCtrl layout");
+static_assert(offsetof(ModelTranslucentCtrl, m_AlphaModifiers) == 0x258, "ModelTranslucentCtrl layout");
+static_assert(sizeof(ModelTranslucentCtrl::InitArg) == 0x10, "ModelTranslucentCtrl::InitArg layout");
+static_assert(offsetof(ModelTranslucentCtrl::InitArg, m_Counts) == 0x8, "ModelTranslucentCtrl::InitArg layout");
 
 // The component of a model drawn by ModelTranslucentRenderer (RTTI name).
 class ModelTranslucentComponent : public ModelComponent {
@@ -137,6 +142,9 @@ public:
     models::DefaultObj* m_Model = nullptr;          // 0x18
     class ModelTranslucentRenderer* m_Renderer = nullptr;  // 0x20
 };
+static_assert(sizeof(ModelTranslucentComponent) == 0x28, "ModelTranslucentComponent layout");
+static_assert(offsetof(ModelTranslucentComponent, m_Ctrl) == 0x8, "ModelTranslucentComponent layout");
+static_assert(offsetof(ModelTranslucentComponent, m_Renderer) == 0x20, "ModelTranslucentComponent layout");
 
 class ModelTranslucentRenderer : public ScreenSpaceObj, private UtilMixin {
 public:
@@ -166,5 +174,9 @@ public:
     SceneObj* m_Scene = nullptr;                     // 0x7a8: whose models are resolved
     Camera* m_Camera = nullptr;                      // 0x7b0
 };
+static_assert(sizeof(ModelTranslucentRenderer) == 0x7c0, "ModelTranslucentRenderer layout");
+static_assert(offsetof(ModelTranslucentRenderer, m_Shaders) == 0x630, "ModelTranslucentRenderer layout");
+static_assert(offsetof(ModelTranslucentRenderer, m_DepthTarget) == 0x710, "ModelTranslucentRenderer layout");
+static_assert(offsetof(ModelTranslucentRenderer, m_Camera) == 0x7b0, "ModelTranslucentRenderer layout");
 
 }  // namespace gfx

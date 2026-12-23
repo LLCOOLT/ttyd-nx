@@ -34,6 +34,8 @@ public:
     s32 m_Step;         // 0x4c
     bool m_Locked;      // 0x50
 };
+static_assert(sizeof(Seq) == 0x58, "Seq layout");
+static_assert(offsetof(Seq, m_Locked) == 0x50, "Seq layout");
 
 template <class Id>
 class SeqManager {

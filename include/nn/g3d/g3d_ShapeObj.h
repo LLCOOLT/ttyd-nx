@@ -51,6 +51,7 @@ private:
     u8 m_BufferIndex;                    // 0x0e
     u8 pad_f[0x10 - 0x0f];
 };
+static_assert(sizeof(ResVertexAttr) == 0x10, "ResVertexAttr layout");
 
 // A vertex resource: the attributes and buffers of a shape's vertices.
 class ResVertex {
@@ -85,6 +86,7 @@ private:
     const BufferInfo* m_pVertexBufferInfoArray;           // 0x30
     const BufferState* m_pVertexBufferStateArray;         // 0x38
 };
+static_assert(sizeof(ResVertex) == 0x40, "ResVertex layout");
 
 // A shape resource (0x60 bytes).
 class ResShape {
@@ -117,6 +119,7 @@ private:
     u8 m_MeshCount;     // 0x5b
     u8 pad_5c[0x60 - 0x5c];
 };
+static_assert(sizeof(ResShape) == 0x60, "ResShape layout");
 
 class ViewVolume;
 
@@ -129,6 +132,8 @@ struct SubMeshRange {
     s32 m_Count = 0;  // 0x0c: the submeshes of the run
     s32 m_Unk10 = 0;  // 0x10
 };
+static_assert(sizeof(SubMeshRange) == 0x14, "SubMeshRange layout");
+static_assert(offsetof(SubMeshRange, m_Count) == 0xc, "SubMeshRange layout");
 
 // A shape instance of a model (0x70 bytes).
 class ShapeObj {
@@ -172,6 +177,7 @@ private:
     Aabb* m_pSubMeshBounding;   // 0x40
     u8 pad_48[0x70 - 0x48];
 };
+static_assert(sizeof(ShapeObj) == 0x70, "ShapeObj layout");
 
 }  // namespace g3d
 }  // namespace nn

@@ -17,13 +17,14 @@
 using namespace wld::btl;
 using namespace wld::btl::unit;
 
-// FAKE: hidden redeclarations: main reaches the nannpc set-ups' callbacks and tables with adrp/add (docs/FAKES.md).
+// FAKE: hidden redeclarations: main reaches the nannpc set-ups' callbacks and tables with adrp/add.
 namespace wld::btl::unit::enemy {
 __attribute__((visibility("hidden"))) void ChorogunExtInit();
 __attribute__((visibility("hidden"))) void ChorogunExtMain();
 __attribute__((visibility("hidden"))) void TeresaExtInit();
 __attribute__((visibility("hidden"))) void TeresaExtMain();
 __attribute__((visibility("hidden"))) extern const fld::nannpc::Entry chorogun_ext_entries[];
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) extern const fld::nannpc::Entry teresa_ext_entries[];
 }  // namespace wld::btl::unit::enemy
 
@@ -73,6 +74,7 @@ static inline void CopyHpAndSize(BTLUNIT* src, BTLUNIT* dst) {
     dst->m_HpGaugeRateTo = (f32)hp / (f32)maxHp;
 }
 
+// Gives a new Fuzzy the HP and size of the one it split from.
 // 0x71007c8530
 static void chorobon_copy_status(s32 srcId, s32 dstId) {
     as::Context* context = as::Context::current();
@@ -82,6 +84,7 @@ static void chorobon_copy_status(s32 srcId, s32 dstId) {
     as::Context::current()->done();
 }
 
+// Sets up the horde of Fuzzies.
 // 0x71007c86b0
 static void chorogun_entry() {
     wld::fld::nannpc::SetupWithCount(enemy::CHOROGUN_NUM, enemy::chorogun_ext_entries, enemy::ChorogunExtInit,
@@ -127,12 +130,14 @@ static void chorogun_escape_all() {
     as::Context::current()->done();
 }
 
+// Lets the horde of Fuzzies leave the stage.
 // 0x71007c8ae0
 static void chorogun_escape() {
     enemy::ChorogunEscape();
     as::Context::current()->done();
 }
 
+// How many Fuzzies of the horde are left.
 // 0x71007c8ba0
 static s32 chorogun_get_alive_num() {
     s32 alive = 0;
@@ -145,6 +150,7 @@ static s32 chorogun_get_alive_num() {
     return alive;
 }
 
+// Sets the unit that the horde of Fuzzies attacks.
 // 0x71007c8d00
 static void chorogun_set_target_id(s32 id) {
     enemy::chorogun_targetId = id;
@@ -182,6 +188,7 @@ static void chorogun_approach_target() {
     context->done();
 }
 
+// Lets one Fuzzy of the horde dive at the target within `frame` frames, and returns which one.
 // 0x71007c8fd0
 static s32 chorogun_dive_target(s32 frame) {
     s32 no = enemy::ChorogunDiveTarget(as::Context::running()->isFirstCall(), frame);
@@ -189,12 +196,14 @@ static s32 chorogun_dive_target(s32 frame) {
     return no;
 }
 
+// Knocks Fuzzy `no` of the horde away after a superguard.
 // 0x71007c90d0
 static void chorogun_counterd(s32 no) {
     enemy::chorogun[no].m_State = enemy::CHOROGUN_STATE_COUNTERED;
     as::Context::current()->done();
 }
 
+// Lets Fuzzy `no` of the horde bounce off the target.
 // 0x71007c91a0
 static void chorogun_bound_target(s32 no) {
     enemy::chorogun[no].m_State = enemy::CHOROGUN_STATE_BOUND;
@@ -214,6 +223,7 @@ static void chorogun_after_attack() {
     as::Context::current()->done();
 }
 
+// Gives a new flame enemy (Lava Bubble and its kin) the HP and size of the one it split from.
 // 0x71007c93c0
 static void bubble_copy_status(s32 unitIdSrc, s32 unitIdDst) {
     as::Context* context = as::Context::current();
@@ -241,6 +251,7 @@ static void get_id(s32& id1, s32& id2) {
     as::Context::current()->done();
 }
 
+// Whether the Yoshi has joined Mario.
 static s32 yoshi_exist() {
     s32 exist = pouch::g_PouchData->party[pouch::PARTY_YOSHI].joined;
     as::Context::current()->done();
@@ -273,7 +284,7 @@ static s32 togenoko_getnum(s32 kind) {
         num = 0;
         for (s32 i = 0; i < UNIT_MAX; i++) {
             // FAKE: main reloads g_BattleWork at the top of every iteration (ours PREs the load into
-            // the compare call's path); no code (docs/FAKES.md).
+            // the compare call's path); no code.
             FAKE_CLOBBER();
             BTLUNIT* unit = g_BattleWork->m_Units[i];
             if (unit != nullptr && unit->m_Kind == "UNITKIND_ENEMY_TOGENOKO") {
@@ -284,7 +295,7 @@ static s32 togenoko_getnum(s32 kind) {
         num = 0;
         for (s32 i = 0; i < UNIT_MAX; i++) {
             // FAKE: main reloads g_BattleWork at the top of every iteration (ours PREs the load into
-            // the compare call's path); no code (docs/FAKES.md).
+            // the compare call's path); no code.
             FAKE_CLOBBER();
             BTLUNIT* unit = g_BattleWork->m_Units[i];
             if (unit != nullptr && unit->m_Kind == "UNITKIND_ENEMY_TOGENOKO_ACE") {
@@ -298,6 +309,7 @@ static s32 togenoko_getnum(s32 kind) {
     return num;
 }
 
+// Sets up the small Boos of the Atomic Boo.
 // 0x71007c9ae0
 static void teresa_entry() {
     wld::fld::nannpc::SetupWithCount(enemy::ATM_TERESA_NUM, enemy::teresa_ext_entries, enemy::TeresaExtInit,
@@ -305,12 +317,14 @@ static void teresa_entry() {
     as::Context::current()->done();
 }
 
+// Notes which unit is the Atomic Boo.
 // 0x71007c9bc0
 static void atmic_teresa_id_set(s32 unitId) {
     enemy::atmic_teresa_id = BattleTransID(as::Context::current(), unitId);
     as::Context::current()->done();
 }
 
+// Notes the unit and the part that the Atomic Boo attacks.
 // 0x71007c9cc0
 static void target_id_set(s32 unitId, s32 partsId) {
     enemy::target_unit_id = BattleTransID(as::Context::current(), unitId);
@@ -382,6 +396,7 @@ static void teresa_appear_breath(bool hit) {
     as::Context::current()->done();
 }
 
+// Waits for the first step of the small Boos' breath attack to end.
 // 0x71007ca2a0
 static void teresa_wait_breath() {
     s32 result = enemy::TeresaWaitBreath();
@@ -393,6 +408,7 @@ static void teresa_wait_breath() {
     context->done();
 }
 
+// Waits for the second step of the small Boos' breath attack to end.
 // 0x71007ca370
 static void teresa_wait_breath2() {
     s32 result = enemy::TeresaWaitBreath2();
@@ -404,6 +420,7 @@ static void teresa_wait_breath2() {
     context->done();
 }
 
+// Gives a Spiny the size change of the unit it comes from.
 // 0x71007ca440
 static void togezo_copy_status(s32 unitIdSrc, s32 unitIdDst) {
     as::Context* context = as::Context::current();
@@ -416,12 +433,14 @@ static void togezo_copy_status(s32 unitIdSrc, s32 unitIdDst) {
     as::Context::current()->done();
 }
 
+// Drops the item a Bandit has stolen when it is beaten. `reg` gets the item.
 // 0x71007ca590
 static void _drop_item(s32 id, as::string& reg) {
     enemy::BorodoDropItem(id, reg);
     as::Context::current()->done();
 }
 
+// Draws the small satellites of an X-Yux in to its body, and waits until they are there.
 // 0x71007ca650
 static void barriernSatelliteToInside(s32 unitId) {
     s32 result = enemy::BarriernSatelliteToInside(as::Context::running()->isFirstCall(), unitId);
@@ -433,6 +452,7 @@ static void barriernSatelliteToInside(s32 unitId) {
     context->done();
 }
 
+// Sends the `num` small satellites of an X-Yux back out around it, and waits until they are there.
 // 0x71007ca770
 static void barriernSatelliteToOutside(s32 unitId, s32 num) {
     s32 result = enemy::BarriernSatelliteToOutside(as::Context::running()->isFirstCall(), unitId, num);
@@ -444,6 +464,7 @@ static void barriernSatelliteToOutside(s32 unitId, s32 num) {
     context->done();
 }
 
+// Works out the paths on which the `num` small satellites of an X-Yux fly out.
 // 0x71007ca8b0
 static void outSplineTableSet(s32 unitId, s32 num) {
     enemy::BarriernOutSplineTableSet(unitId, num);

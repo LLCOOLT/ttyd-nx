@@ -25,6 +25,7 @@ const s32 RULE_KEEP_KEPT = 6;
 // A bound of 0xff and up stands for none.
 const u32 RULE_PARAM_NONE = 0xff;
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline u32 MarioActions(BattleWork* wp) {
     return wp->m_MarioJumpMoves + wp->m_MarioHammerMoves + wp->m_MarioSpecialAttacks +
            wp->m_MarioSpecialSupports + wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount +
@@ -37,6 +38,7 @@ __attribute__((always_inline)) inline u32 PartyActions(BattleWork* wp) {
            wp->m_PartySuperCharges + wp->m_Escapes[1];
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void CheckWaitRule(BattleWork* wp, FieldBattleInfo* rec, u32 count) {
     if (wp->m_TurnCount <= rec->m_RuleParam2 || rec->m_RuleParam2 >= RULE_PARAM_NONE) {
         rec->m_RuleKeepResult = count == 0 ? RULE_KEEP_LOOSE : RULE_KEEP_BROKEN;

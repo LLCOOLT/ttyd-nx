@@ -28,6 +28,7 @@ void TwoPassTransparent::calc() {
     m_Constants.m_Buffers[m_Constants.m_Current].m_Buffer.Unmap();
 }
 
+// Draws the two-pass transparent models: their depth first, then their colour where they are the nearest.
 // 0x71003ad9ec
 void TwoPassTransparent::draw(CommandBuffer& buffer) {
     m_Manager->setScreenViewport(buffer);
@@ -110,6 +111,7 @@ TwoPassTransparent::~TwoPassTransparent() {
     m_DepthEqual.Finalize(&manager->m_Device);
 }
 
+// Takes no events.
 // 0x71003adefc
 bool TwoPassTransparent::onEvent(s32 event, const void* arg) {
     return false;

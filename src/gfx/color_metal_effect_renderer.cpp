@@ -42,6 +42,8 @@ void ColorMetalEffectRenderer::calc() {
     m_Constants.unmap();
 }
 
+// Draws the scene's colour-metal elements into the frame buffer, nearest first, with the rainbow and metallic
+// textures. Nothing is drawn until both textures are loaded.
 // 0x71003aad58
 void ColorMetalEffectRenderer::draw(CommandBuffer& buffer) {
     if (!m_RainbowLut.IsValid() || !m_MetallicNormal.IsValid()) {

@@ -43,6 +43,7 @@ void Sound3DEngineGogoS::UpdateAmbientParam(nn::atk::SoundAmbientParam* out,
         if (listeners != 1) {
             updateFlags &= ~nn::atk::SOUND3D_UPDATE_PITCH;
         }
+        // FAKE: the annotation hides `updateFlags` from the optimiser.
         updateFlags = __builtin_annotation(updateFlags, "fake");
         // The pan follows the listener only when one listener counts.
         s32 counted = 0;
@@ -52,6 +53,7 @@ void Sound3DEngineGogoS::UpdateAmbientParam(nn::atk::SoundAmbientParam* out,
         }
         single = counted == 1;
     }
+    // FAKE: the annotation hides `updateFlags` from the optimiser.
     updateFlags = __builtin_annotation(updateFlags, "fake");
 
     for (Sound3DManager::ListenerList::const_iterator it = listenersList.begin();
@@ -93,6 +95,7 @@ void Sound3DEngineGogoS::UpdateAmbientParam(nn::atk::SoundAmbientParam* out,
         }
 
         if (updateFlags & (nn::atk::SOUND3D_UPDATE_PAN | nn::atk::SOUND3D_UPDATE_SPAN)) {
+            // FAKE: the annotation hides `rawFlags` from the optimiser.
             u32 flags = __builtin_annotation(rawFlags, "fake1") & 1;
             FAKE_VALUE(flags);
             if ((flags & single) == 1) {

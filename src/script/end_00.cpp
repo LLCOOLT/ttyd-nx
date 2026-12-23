@@ -61,6 +61,7 @@ public:
     s32 get_Count() const { return m_Map.size(); }
     bool get_IsEmpty() const { return m_Map.empty(); }
 
+    // All keys of the dictionary, in order.
     CScriptArray* get_Keys() {
         CScriptArray* keys = CScriptArray::Create(as::g_ScriptEngine->GetTypeInfoByDecl("array<string>"), m_Map.size());
         u32 i = 0;
@@ -70,10 +71,13 @@ public:
         return keys;
     }
 
+    // Empties the dictionary.
     void Clear() { m_Map.clear(); }
 
+    // Removes `key`. Returns whether it was there.
     bool Remove(const as::string& key) { return m_Map.erase(key) != 0; }
 
+    // Removes `key` and gives its value. Returns whether it was there.
     bool Remove(const as::string& key, u64& value) {
         if (m_Map.count(key) == 0) {
             return false;
@@ -82,12 +86,14 @@ public:
         return m_Map.erase(key) != 0;
     }
 
+    // Adds `key` with a value, unless it is there already.
     void Add(const as::string& key, const u64& value) {
         if (m_Map.count(key) == 0) {
             m_Map.insert(Map::value_type(key, value));
         }
     }
 
+    // Adds `key` with a value. Returns false when it is there already.
     bool TryAdd(const as::string& key, const u64& value) {
         if (m_Map.count(key) != 0) {
             return false;
@@ -96,9 +102,12 @@ public:
         return true;
     }
 
+    // Adds nothing in spite of its name: it only tells whether `key` is there.
     bool TryAdd(const as::string& key) { return m_Map.count(key) != 0; }
 
+    // The first entry of the dictionary.
     DictionaryStrU64Iterator begin() { return DictionaryStrU64Iterator(m_Map.begin()); }
+    // The end of the dictionary, behind the last entry.
     DictionaryStrU64Iterator end() { return DictionaryStrU64Iterator(m_Map.end()); }
 
     u64& opIndex(const as::string& key) { return m_Map.at(key); }
@@ -153,6 +162,7 @@ public:
     s32 get_Count() const { return m_Map.size(); }
     bool get_IsEmpty() const { return m_Map.empty(); }
 
+    // All keys of the dictionary, in order.
     CScriptArray* get_Keys() {
         CScriptArray* keys = CScriptArray::Create(as::g_ScriptEngine->GetTypeInfoByDecl("array<string>"), m_Map.size());
         u32 i = 0;
@@ -162,10 +172,13 @@ public:
         return keys;
     }
 
+    // Empties the dictionary.
     void Clear() { m_Map.clear(); }
 
+    // Removes `key`. Returns whether it was there.
     bool Remove(const as::string& key) { return m_Map.erase(key) != 0; }
 
+    // Removes `key` and gives its value. Returns whether it was there.
     bool Remove(const as::string& key, s32& value) {
         if (m_Map.count(key) == 0) {
             return false;
@@ -174,6 +187,7 @@ public:
         return m_Map.erase(key) != 0;
     }
 
+    // Adds `key` with a value, unless it is there already.
     // 0x71008c246c
     void Add(const as::string& key, const s32& value) {
         if (m_Map.count(key) == 0) {
@@ -181,6 +195,7 @@ public:
         }
     }
 
+    // Adds `key` with a value. Returns false when it is there already.
     // 0x71008c262c
     bool TryAdd(const as::string& key, const s32& value) {
         if (m_Map.count(key) != 0) {
@@ -190,9 +205,12 @@ public:
         return true;
     }
 
+    // Adds nothing in spite of its name: it only tells whether `key` is there.
     bool TryAdd(const as::string& key) { return m_Map.count(key) != 0; }
 
+    // The first entry of the dictionary.
     DictionaryStrS32Iterator begin() { return DictionaryStrS32Iterator(m_Map.begin()); }
+    // The end of the dictionary, behind the last entry.
     DictionaryStrS32Iterator end() { return DictionaryStrS32Iterator(m_Map.end()); }
 
     s32& opIndex(const as::string& key) { return m_Map.at(key); }
@@ -611,6 +629,7 @@ static const s16* GetAnimeEnd(const s16* table) {
     return p;
 }
 
+// Sets up the crowd of the ending with `nanNpcChrNum` characters.
 // 0x71008c2970
 static void nannpc_mode_setup(s32 nanNpcChrNum) {
     s_NpcNum = nanNpcChrNum;
@@ -632,6 +651,8 @@ static void nannpc_mode_setup(s32 nanNpcChrNum) {
     as::Context::current()->done();
 }
 
+// Makes member `index` of the crowd a character of kind `ext_npc_id` with the animation
+// `ext_anime_id`, unless that animation is playing already.
 // 0x71008c3620
 static void nannpc_change_anime(s32 index, s32 ext_npc_id, s32 ext_anime_id) {
     NanNpc* npc = Search(index);
@@ -653,6 +674,8 @@ static void nannpc_change_anime(s32 index, s32 ext_npc_id, s32 ext_anime_id) {
     as::Context::current()->done();
 }
 
+// Makes member `index` of the crowd a character of kind `ext_npc_id` with the animation
+// `ext_anime_id`, from the start and at the given speed.
 static void nannpc_change_anime_force(s32 index, s32 ext_npc_id, s32 ext_anime_id, f32 anime_frame_rate) {
     NanNpc* npc = Find(index);
     npc->mode = ext_npc_id;
@@ -665,18 +688,21 @@ static void nannpc_change_anime_force(s32 index, s32 ext_npc_id, s32 ext_anime_i
     as::Context::current()->done();
 }
 
+// The kind of character that member `index` of the crowd is.
 static s32 nannpc_get_npc_id(s32 index) {
     NanNpc* npc = Search(index);
     as::Context::current()->done();
     return npc->mode;
 }
 
+// The animation that member `index` of the crowd plays.
 static s32 nannpc_get_anime_id(s32 index) {
     NanNpc* npc = Search(index);
     as::Context::current()->done();
     return npc->subMode;
 }
 
+// Sets how solid member `index` of the crowd is, from 0 (not to be seen) to 255.
 static void nannpc_set_alpha(s32 index, u8 alpha) {
     wld::fld::nannpc::Paper* paper = Find(index)->paper;
     paper->alpha = alpha / 255.0f;

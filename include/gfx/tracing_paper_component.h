@@ -43,5 +43,8 @@ public:
     s32 m_Layer = -1;                                // 0x40: not traced
     std::vector<s32> m_LayerShapes;                  // 0x48: the shapes that have a shader
 };
+static_assert(sizeof(TracingPaperComponent) == 0x60, "TracingPaperComponent layout");
+static_assert(offsetof(TracingPaperComponent, m_Mode) == 0x8, "TracingPaperComponent layout");
+static_assert(offsetof(TracingPaperComponent, m_LayerShapes) == 0x48, "TracingPaperComponent layout");
 
 }  // namespace gfx

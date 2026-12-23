@@ -28,5 +28,8 @@ public:
     std::vector<s32> m_Shapes;              // 0x10
     bool m_Enable = false;                  // 0x28
 };
+static_assert(sizeof(ChargeComponent) == 0x30, "ChargeComponent layout");
+static_assert(offsetof(ChargeComponent, m_Model) == 0x8, "ChargeComponent layout");
+static_assert(offsetof(ChargeComponent, m_Enable) == 0x28, "ChargeComponent layout");
 
 }  // namespace gfx

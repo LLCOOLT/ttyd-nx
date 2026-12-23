@@ -104,7 +104,7 @@ void VibVoice::StopRelease(f32 time, bool force) {
         return;
     }
     // FAKE: main forms the envelope's address (kept in a saved register across the frame-time
-    // calls) before materialising the state; no code (docs/FAKES.md).
+    // calls) before materialising the state; no code.
     Fade::CtrlTypeAHDSR* envelope = &m_Envelope;
     FAKE_VALUE_VOLATILE(envelope);
     Fade::CtrlTypeAHDSR::State state = Fade::CtrlTypeAHDSR::STATE_RELEASE;
@@ -713,7 +713,7 @@ VoiceBase::VoiceBase(Manager* owner, const char* name, bool restart, u32 playFla
       m_UseVelocity(false), m_PlayFlags(playFlags), m_UserParam(0), m_PendingUserParam(0),
       m_UserId(userId), m_StopTime(0.0f), m_Flags(0), m_Mutex(), m_BiquadType(0), m_EffectSignal(),
       m_Event(), m_EventVolume(1.0f, 1.0f, 0.0f), m_Link(), m_LinkActive(false) {
-    m_Data = m_Owner->m_VoiceBuffers.Alloc();
+    m_Data = m_Owner->m_VoiceBuffers.Create();
     m_HasParent = m_Parent.isValid();
 }
 
@@ -1020,7 +1020,7 @@ static void SetUpSound(Voice* voice) {
     const char* subLabel = voice->m_Data->m_Name;
     if (subLabel[0] == '\0') {
         subLabel = voice->m_Data->m_LabelName;
-        // FAKE: keeps the branch (SimplifyCFG would fold it into a csel); no code (docs/FAKES.md).
+        // FAKE: keeps the branch (SimplifyCFG would fold it into a csel); no code.
         FAKE_VALUE(subLabel);
     }
     voice->m_SubLabel = subLabel;

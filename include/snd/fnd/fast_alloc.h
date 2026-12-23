@@ -71,7 +71,7 @@ public:
         }
 
         // Takes a free slot; aborts when none is left.
-        // FAKE: noinline (docs/FAKES.md): main keeps List::Take out of line for its two callers in snd/manager.cpp.
+        // FAKE: noinline: main keeps List::Take out of line for its two callers in snd/manager.cpp.
         template <typename U = T>
         __attribute__((noinline)) U* Take() {
             nn::os::LockMutex(&m_Mutex);
@@ -266,8 +266,8 @@ public:
         return new (item) T(args...);
     }
 
-    // FAKE (docs/FAKES.md): Create forced inline, for snd::Manager::PlayVoiceData, where
-    // main inlines the voice pools' instances that it keeps out of line elsewhere.
+    // FAKE: Create forced inline, for snd::Manager::PlayVoiceData, where main inlines the voice
+    // pools' instances that it keeps out of line elsewhere.
     template <typename... Args>
     __attribute__((always_inline)) T* CreateInline(Args... args) {
         nn::os::LockMutex(&m_List.m_Mutex);
@@ -304,6 +304,7 @@ public:
     }
 
     // The slot of a new object: locks, aborts when no slot is free (unlocking first), unlocks.
+    // FAKE: always_inline, so that it is inlined at every use, as in main.
     __attribute__((always_inline)) T* TakeSlot() {
         nn::os::LockMutex(&m_List.m_Mutex);
         if (!HasFree()) {

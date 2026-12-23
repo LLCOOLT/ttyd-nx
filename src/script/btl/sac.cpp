@@ -76,6 +76,7 @@ static void sac_wao() {
 }
 
 
+// Opens the help text of a special move's action command.
 static void sac_ac_help_on() {
     if (g_ACHelpDisp.m_State != ACHELP_STATE_SHOWN) {
         g_ACHelpDisp.m_Closing = false;
@@ -86,6 +87,7 @@ static void sac_ac_help_on() {
 }
 
 
+// Hides the help text of a special move's action command.
 static void sac_ac_help_off() {
     if (g_ACHelpDisp.m_State != ACHELP_STATE_HIDDEN) {
         g_ACHelpDisp.m_State = ACHELP_STATE_HIDDEN;
@@ -106,6 +108,7 @@ static void sac_enemy_slide_go() {
     sac::RunEnemySlideEvent("slide_go", "enemy_slide_go_evt");
     as::Context::current()->done();
 }
+// Brings the enemies back onto the stage after a special move.
 // 0x71007f4c10
 static void sac_enemy_slide_return() {
     sac::RunEnemySlideEvent("slide_return", "enemy_slide_return_evt");
@@ -117,23 +120,28 @@ static void sac_koura_hide() {
     sac::RunKouraEvent("koura_hide", "koura_hide_evt");
     as::Context::current()->done();
 }
+// Shows the shell that guards Mario again.
 // 0x71007f4ed0
 static void sac_koura_show() {
     sac::RunKouraEvent("koura_show", "koura_show_evt");
     as::Context::current()->done();
 }
+// Hides the stand-in NPC (UNITKIND_NPC_BOMZOU) for a special move.
 static void sac_bomzou_hide() {
     sac::BomzouHide();
     as::Context::current()->done();
 }
+// Shows the stand-in NPC (UNITKIND_NPC_BOMZOU) again.
 static void sac_bomzou_show() {
     sac::BomzouShow();
     as::Context::current()->done();
 }
+// Hides a Whacka's bumps for a special move.
 static void sac_tankobu_hide() {
     sac::TankobuHide();
     as::Context::current()->done();
 }
+// Shows a Whacka's bumps again.
 static void sac_tankobu_show() {
     sac::TankobuShow();
     as::Context::current()->done();
@@ -165,6 +173,7 @@ static void sac_cheer(s32 unused) {
     }
     context->done();
 }
+// Ends the cheering that sac_cheer keeps going.
 // 0x71007f5780
 static void sac_cheer_end() {
     s_CheerActive = false;
@@ -197,11 +206,14 @@ static void sac_handbeat() {
     }
     context->done();
 }
+// Ends the clapping that sac_handbeat keeps going.
 // 0x71007f5a30
 static void sac_handbeat_end() {
     s_HandbeatActive = false;
     as::Context::current()->done();
 }
+// Runs the game of Sweet Treat and Sweet Feast until it is over. `party_id` is the partner's unit,
+// `mode` says which of the two it is.
 // 0x71007f5af0
 static void main_genki(s32 party_id, s32 mode) {
     s32 result = sac::MainGenki(as::Context::running()->isFirstCall(), party_id, mode);
@@ -233,10 +245,12 @@ static void end_genki() {
     }
     as::Context::current()->wait();
 }
+// Starts the game of Sweet Treat after its introduction.
 static void start_game_genki() {
     g_BattleWork->m_AC->m_GenkiStep = 1;
     as::Context::current()->done();
 }
+// Waits until the game of Sweet Treat has ended.
 static void wait_game_end_genki() {
     s32 step = g_BattleWork->m_AC->m_GenkiStep;
     as::Context* context = as::Context::current();
@@ -246,6 +260,7 @@ static void wait_game_end_genki() {
     }
     context->done();
 }
+// What the player won in Sweet Treat: HP for Mario, FP, and HP for the partner (`php`).
 static void get_score_genki(s32& hp, s32& fp, s32& php) {
     ACWork* ac = g_BattleWork->m_AC;
     hp = ac->m_GenkiHp;
@@ -253,6 +268,7 @@ static void get_score_genki(s32& hp, s32& fp, s32& php) {
     fp = ac->m_GenkiFp;
     as::Context::current()->done();
 }
+// Shows the stars that Mario throws in Sweet Treat.
 static void star_appear_genki() {
     ACWork* ac = g_BattleWork->m_AC;
     for (s32 i = 0; i < SAC_GENKI_STAR_MAX; i++) {
@@ -261,6 +277,7 @@ static void star_appear_genki() {
     }
     as::Context::current()->done();
 }
+// Shows the Crystal Star of Sweet Treat in place of the first star to throw.
 static void star_stone_appear_genki() {
     ACWork* ac = g_BattleWork->m_AC;
     ac->m_GenkiStars[0].m_Active = 1;
@@ -286,10 +303,12 @@ static void recover_cmd_disable_genki() {
     }
     as::Context::current()->done();
 }
+// Prepares the game of Clock Out.
 static void init_bakugame() {
     sac::BakuGameInit();
     as::Context::current()->done();
 }
+// Moves the Crystal Star of Clock Out until it has finished.
 static void main_star() {
     s32 finished = sac::MainStar();
     as::Context* context = as::Context::current();
@@ -299,10 +318,13 @@ static void main_star() {
     }
     context->done();
 }
+// Makes the Crystal Star of Clock Out appear.
 static void star_stone_appear() {
     g_BattleWork->m_AC->m_BakuStarStone.m_Step = 1;
     as::Context::current()->done();
 }
+// Runs the game of Clock Out until the bomb goes off. `holder` gets the side that held it, `gauge`
+// how full the gauge was, `level` the level reached (-1 for none).
 // 0x71007f66e0
 static void bakuGameMain(s32& holder, s32& gauge, s32& level) {
     as::Context::current();
@@ -324,10 +346,12 @@ static void bakuGameMain(s32& holder, s32& gauge, s32& level) {
     }
     context->done();
 }
+// Cleans up after the game of Clock Out.
 static void end_bakugame() {
     sac::BakuGameEnd();
     as::Context::current()->done();
 }
+// Has the Shy Guy of Clock Out drop to the floor and walk off, and waits until it is gone.
 // 0x71007f69b0
 static void bakuGameHeihoReturn() {
     s32 result = sac::BakuGameHeihoReturn(as::Context::running()->isFirstCall());
@@ -355,11 +379,13 @@ static as::string bakuGameDecideWeapon(s32 unused, s32 turn) {
     as::Context::current()->done();
     return as::string("MARIO_WEAPON_BAKUGAME");
 }
+// The result of the game of Earth Tremor.
 static s32 get_result() {
     s32 value = g_BattleWork->m_AC->m_DekaResult;
     as::Context::current()->done();
     return value;
 }
+// Waits until the Crystal Star of Earth Tremor has been taken.
 static void wait_star_stone_take_on() {
     s32 step = g_BattleWork->m_AC->m_DekaStarStoneStep;
     as::Context* context = as::Context::current();
@@ -369,10 +395,12 @@ static void wait_star_stone_take_on() {
     }
     context->done();
 }
+// Starts the game of Earth Tremor after its introduction.
 static void start_game_deka() {
     g_BattleWork->m_AC->m_DekaStep = 1;
     as::Context::current()->done();
 }
+// Waits until the game of Earth Tremor has ended.
 static void wait_game_end() {
     s32 step = g_BattleWork->m_AC->m_DekaStep;
     as::Context* context = as::Context::current();
@@ -432,6 +460,7 @@ static void yuka_end() {
     }
     as::Context::current()->wait();
 }
+// Runs the game of Earth Tremor for unit `id` until it is over.
 // 0x71007f73b0
 static void main_deka(s32 id) {
     u32 unit = BattleTransID(as::Context::current(), id);
@@ -443,6 +472,7 @@ static void main_deka(s32 id) {
     }
     context->done();
 }
+// Removes the floor that Earth Tremor laid over the stage.
 // 0x71007f7510
 static void end_deka() {
     DeleteHandleObject(g_BattleWork->m_AC->m_DekaYuka);
@@ -462,18 +492,22 @@ static void get_ride_pos(s32 side, f32& x, f32& y, f32& z) {
     z = ac->m_DekaStarStonePos.get_z() + 5.0f + ac->m_DekaStarStoneScale.get_z() * 4.0f;
     as::Context::current()->done();
 }
+// Makes the Crystal Star of Earth Tremor appear.
 static void star_stone_appear_deka() {
     g_BattleWork->m_AC->m_DekaStarStoneStep = 1;
     as::Context::current()->done();
 }
+// Makes the Crystal Star of Power Lift appear.
 static void star_stone_appear_muki() {
     g_BattleWork->m_AC->m_MukiStarStoneStep = 1;
     as::Context::current()->done();
 }
+// Starts the game of Power Lift after its introduction.
 static void start_game_muki() {
     g_BattleWork->m_AC->m_MukiStep = 1;
     as::Context::current()->done();
 }
+// Waits until the game of Power Lift has ended and gives the attack and defence won.
 static void wait_game_end_muki(s32& pow, s32& def) {
     ACWork* ac = g_BattleWork->m_AC;
     s32 step = ac->m_MukiStep;
@@ -495,6 +529,8 @@ static inline void SetChange(s32& rate, s32& turn, s32& strength, s32 power) {
     turn = 3;
     strength = power;
 }
+// Prepares the weapon that raises attack (`type` 0) or defence (1) by `power` after Power Lift, and
+// returns its name.
 // 0x71007f7ae0
 static as::string set_weapon(s32 type, s32 power) {
     data::WEAPON* weapon = data::g_WeaponTable.Find("MARIO_WEAPON_MUKI");
@@ -512,11 +548,13 @@ static as::string set_weapon(s32 type, s32 power) {
     as::Context::current()->done();
     return as::string("MARIO_WEAPON_MUKI");
 }
+// Removes the model that Power Lift used.
 // 0x71007f7c50
 static void end_muki() {
     DeleteHandleObject(g_BattleWork->m_AC->m_MukiObject);
     as::Context::current()->done();
 }
+// Runs the game of Power Lift for unit `id` until it is over.
 // 0x71007f7d70
 static void main_muki(s32 id) {
     u32 unit = BattleTransID(as::Context::current(), id);
@@ -528,10 +566,12 @@ static void main_muki(s32 id) {
     }
     context->done();
 }
+// Prepares the game of Supernova.
 static void zubastar_init() {
     sac::ZubaStarInit();
     as::Context::current()->done();
 }
+// Moves the Crystal Star of Supernova until it has finished.
 static void main_star_zubastar() {
     s32 finished = sac::MainStarZubaStar();
     as::Context* context = as::Context::current();
@@ -541,10 +581,12 @@ static void main_star_zubastar() {
     }
     context->done();
 }
+// Makes the Crystal Star of Supernova appear.
 static void star_stone_appear_zubastar() {
     g_BattleWork->m_AC->m_ZubaStarStarStone.m_Step = 1;
     as::Context::current()->done();
 }
+// Waits until the Crystal Star of Supernova has risen.
 static void wait_star_stone_up() {
     s32 step = g_BattleWork->m_AC->m_ZubaStarStarStone.m_Step;
     as::Context* context = as::Context::current();
@@ -554,6 +596,7 @@ static void wait_star_stone_up() {
     }
     context->done();
 }
+// Runs the game of Supernova until it is over.
 // 0x71007f8210
 static void zubastar_main() {
     s32 result = sac::ZubaStarMain(as::Context::running()->isFirstCall());
@@ -564,11 +607,13 @@ static void zubastar_main() {
     }
     context->done();
 }
+// How many of the timed presses of Supernova succeeded.
 static s32 zubastar_ac_count() {
     s32 value = g_BattleWork->m_AC->m_ZubaStarACCount;
     as::Context::current()->done();
     return value;
 }
+// Shows the explosion of Supernova and waits until it is over.
 // 0x71007f8400
 static void zubastar_bomb() {
     s32 result = sac::ZubaStarBomb(as::Context::running()->isFirstCall());
@@ -579,14 +624,17 @@ static void zubastar_bomb() {
     }
     context->done();
 }
+// Cleans up after the game of Supernova.
 static void zubastar_end() {
     sac::ZubaStarEnd();
     as::Context::current()->done();
 }
+// Prepares the game of Art Attack.
 static void scissor_init() {
     sac::ScissorInit();
     as::Context::current()->done();
 }
+// Moves the Crystal Star of Art Attack until it has finished.
 static void star_control_scissor() {
     s32 finished = sac::StarControlScissor();
     as::Context* context = as::Context::current();
@@ -596,10 +644,12 @@ static void star_control_scissor() {
     }
     context->done();
 }
+// Makes the Crystal Star of Art Attack appear.
 static void star_stone_appear_scissor() {
     g_BattleWork->m_AC->m_ScissorStarStone.m_Step = 1;
     as::Context::current()->done();
 }
+// Waits until the Crystal Star of Art Attack is ready to draw.
 static void wait_star_standby_scissor() {
     s32 step = g_BattleWork->m_AC->m_ScissorStarStone.m_Step;
     as::Context* context = as::Context::current();
@@ -609,6 +659,7 @@ static void wait_star_standby_scissor() {
     }
     context->done();
 }
+// The time left in Art Attack. Below 60 the Crystal Star starts to leave.
 static s32 scissor_timer_get() {
     ACWork* ac = g_BattleWork->m_AC;
     s32 time = ac->m_ScissorTimer;
@@ -618,6 +669,7 @@ static s32 scissor_timer_get() {
     as::Context::current()->done();
     return time;
 }
+// Runs the clock of Art Attack until the time is up.
 static void scissor_timer_main() {
     s32 finished = sac::ScissorTimerMain();
     as::Context* context = as::Context::current();
@@ -627,6 +679,7 @@ static void scissor_timer_main() {
     }
     context->done();
 }
+// Lets the player draw in Art Attack until the drawing ends.
 // 0x71007f8ad0
 static void scissor_control() {
     s32 result = sac::ScissorControl(as::Context::running()->isFirstCall());
@@ -648,6 +701,7 @@ static void scissor_tess() {
     sac::Tess(points, ac->m_ScissorPointCount);
     as::Context::current()->done();
 }
+// The corners of the box around the loop drawn in Art Attack, in screen units from -1 to 1.
 static void scissor_offscreen(math::Vec3& min, math::Vec3& max) {
     sac::ScissorOffscreen(min, max);
     as::Context::current()->done();
@@ -662,26 +716,31 @@ static s32 scissor_ofscreen_ok() {
     as::Context::current()->done();
     return flags & 1;
 }
+// The damage that the loop drawn in Art Attack would do, before the hit.
 static s32 scissor_pre_damage() {
     s32 damage = sac::ScissorDamage(true);
     as::Context::current()->done();
     return damage;
 }
+// Hits the enemies inside the loop drawn in Art Attack and returns the damage.
 static s32 scissor_damage() {
     s32 damage = sac::ScissorDamage(false);
     as::Context::current()->done();
     return damage;
 }
+// Cleans up after the game of Art Attack.
 static void scissor_end() {
     sac::ScissorEnd();
     as::Context::current()->done();
 }
+// Shows the audience, or hides it when `onoff` is 0.
 static void aud_set_draw(s32 onoff) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     audience->m_BaseFlags = (audience->m_BaseFlags & ~AUDIENCE_BASE_FLAG_NO_DRAW) |
                             (onoff == 0 ? AUDIENCE_BASE_FLAG_NO_DRAW : 0);
     as::Context::current()->done();
 }
+// Runs the game of Showstopper until it is over.
 // 0x71007f91a0
 static void main_suki(s32 arg) {
     s32 result = sac::MainSuki(as::Context::running()->isFirstCall(), arg);
@@ -692,10 +751,12 @@ static void main_suki(s32 arg) {
     }
     context->done();
 }
+// Makes the Crystal Star of Showstopper appear.
 static void star_stone_appear_suki() {
     g_BattleWork->m_AC->m_Suki.m_StarStone.m_Step = 1;
     as::Context::current()->done();
 }
+// Waits until the Crystal Star of Showstopper has risen.
 static void wait_star_stone_up_end() {
     s32 step = g_BattleWork->m_AC->m_Suki.m_StarStone.m_Step;
     as::Context* context = as::Context::current();
@@ -705,10 +766,12 @@ static void wait_star_stone_up_end() {
     }
     context->done();
 }
+// Starts the game of Showstopper after its introduction.
 static void start_game_suki() {
     g_BattleWork->m_AC->m_Suki.m_Step = 1;
     as::Context::current()->done();
 }
+// Waits until the game of Showstopper has ended. Returns how well it went, 1 or more.
 static s32 wait_game_end_suki() {
     ACWork* ac = g_BattleWork->m_AC;
     s32 step = ac->m_Suki.m_Step;
@@ -728,6 +791,8 @@ static s32 wait_game_end_suki() {
 // 0x7100d298c4).
 static const s8 s_SukiKillRates[] = {50, 60, 70, 80, 90, 100};
 
+// Gives the weapon `name` its chance to defeat an enemy at once in Showstopper: 50% for a `count`
+// of 1, up to 100% for 6. Returns the name.
 // 0x71007f9630
 static as::string set_weapon_suki(s32 count, const as::string& name) {
     const char* id = name.c_str();
@@ -736,6 +801,7 @@ static as::string set_weapon_suki(s32 count, const as::string& name) {
     as::Context::current()->done();
     return as::string(id);
 }
+// The point that the Crystal Star of Showstopper attacks for hit `count`.
 static void star_stone_get_attack_point(s32 count, f32& x, f32& y, f32& z) {
     math::Vec3& point = g_BattleWork->m_AC->m_Suki.m_AttackPoints[count];
     x = point.get_x();
@@ -743,6 +809,7 @@ static void star_stone_get_attack_point(s32 count, f32& x, f32& y, f32& z) {
     z = point.get_z();
     as::Context::current()->done();
 }
+// The name of picture `index` of Showstopper.
 // 0x71007f9830
 static as::string get_img_name(s32 index) {
     ACWork* ac = g_BattleWork->m_AC;
@@ -767,6 +834,7 @@ static void star_stone_attack_suki(s32 index) {
     ac->m_Suki.m_StarStone.m_End = eye;
     as::Context::current()->done();
 }
+// Waits until the attack of the Crystal Star of Showstopper has ended.
 static void wait_star_stone_attack_end() {
     s32 step = g_BattleWork->m_AC->m_Suki.m_StarStone.m_Step;
     as::Context* context = as::Context::current();
@@ -776,6 +844,7 @@ static void wait_star_stone_attack_end() {
     }
     context->done();
 }
+// Removes the Crystal Star of Showstopper.
 // 0x71007f9b70
 static void end_suki() {
     DeleteHandleObject(g_BattleWork->m_AC->m_Suki.m_StarStone.m_Star);

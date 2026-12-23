@@ -49,6 +49,7 @@ void ClearKeepVoices();
 }  // namespace env
 
 // The battle music (0x71025dbb90), made by GogoS::Initialize.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) Battle* g_Battle;
 
 // The game's other two sound objects (0x71025e13a8, 0x71025e1478), made by GogoS::Initialize.
@@ -101,7 +102,7 @@ const char* GetNextMapName() {
 // Runs `func` on every voice, sequence voice and vibration voice of every slot.
 template <typename Func>
 void ForEachVoice(Func func) {
-    for (Slot* slot = g_Manager->m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+    for (Slot* slot = Manager::s_Instance->m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
         for (Voice* voice = slot->m_Voices.Front(); voice != nullptr; voice = voice->m_SlotNode.next) {
             func(voice);
         }
@@ -118,7 +119,7 @@ void ForEachVoice(Func func) {
 
 template <typename Pred>
 void StopVoicesIf(f32 fade, bool force, Pred pred) {
-    for (Slot* slot = g_Manager->m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+    for (Slot* slot = Manager::s_Instance->m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
         for (Voice* voice = slot->m_Voices.Front(); voice != nullptr; voice = voice->m_SlotNode.next) {
             if (pred(voice)) {
                 voice->Stop(Fade(fade), force);
@@ -140,7 +141,7 @@ void StopVoicesIf(f32 fade, bool force, Pred pred) {
 // Runs `func` on every active sound signal.
 template <typename Func>
 void ForEachSignal(Func func) {
-    for (SoundSignal* signal = g_Manager->m_ReleasedSignals.Front(); signal != nullptr;
+    for (SoundSignal* signal = Manager::s_Instance->m_ReleasedSignals.Front(); signal != nullptr;
          signal = signal->m_Node.next) {
         func(signal);
     }
@@ -451,7 +452,7 @@ void GogoS::UpdateEnv() {
         f32 se = fminf(m_SilentTalkField.m_SE.m_Value, 1.0f);
         se = (se > m_SilentCinema.m_SE.m_Value) ? m_SilentCinema.m_SE.m_Value : se;
         se = (se > m_SilentHouse.m_SE.m_Value) ? m_SilentHouse.m_SE.m_Value : se;
-        for (Slot* slot = g_Manager->m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+        for (Slot* slot = Manager::s_Instance->m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
             for (Voice* voice = slot->m_Voices.Front(); voice != nullptr; voice = voice->m_SlotNode.next) {
                 if (m_SilentPause.m_BGM.m_Value <= m_BGMVolume) {
                     if (voice->IsFlags(1)) {
@@ -582,7 +583,7 @@ void GogoS::ReleaseMap() {
 }
 
 // 0x71003c3304
-// FAKE: noinline (docs/FAKES.md): main keeps it out of line from wld::fld::Manager::exitMap.
+// FAKE: noinline: main keeps it out of line from wld::fld::Manager::exitMap.
 __attribute__((noinline)) void GogoS::Reset() {
     GogoSWork* work = m_Work;
     for (GogoSWork::Entry& entry : work->m_Entries) {
@@ -885,8 +886,8 @@ void GogoS::SetVolumeForCrossFade(s32 ch, f32 vol, f32 fade) {
         BGM::Entry& entry = *TopEntry(bgm);
         if (IsMergedEntry(entry)) {
             // The first channel plays them all at the loudest volume asked for.
-            // FAKE: byte offset from the entry (docs/FAKES.md), as in SetTrackVolume: GetChannel(ch) folds
-            // into the vector's end pointer where main indexes from the entry's register.
+            // FAKE: byte offset from the entry, as in SetTrackVolume: GetChannel(ch) folds into the
+            // vector's end pointer where main indexes from the entry's register.
             reinterpret_cast<BGM::Channel*>(reinterpret_cast<u8*>(&entry) + static_cast<u32>(ch) * sizeof(BGM::Channel))->m_Volume = vol;
             f32 loudest = entry.m_Channels[0].m_Voice.GetPtr() != nullptr
                               ? fmaxf(entry.m_Channels[0].m_Volume, 0.0f)
@@ -947,7 +948,7 @@ static inline BGM::Entry* TopEntry(CustomBGM* bgm) {
 
 // 0x71003c5868
 void GogoS::SetTrackVolume(s32 ch, f32 vol, f32 fade) {
-    // FAKE: register hint (docs/FAKES.md): main keeps `ch` in x20 and the second channel in x21.
+    // FAKE: register hint: main keeps `ch` in x20 and the second channel in x21.
     FAKE_VALUE(ch);
     if (!m_BadgeBGMPM2 || GetBGM()->m_Stack.size() == 0) {
         GetBGM()->BGM::SetTrackVolume(ch, vol, fade);
@@ -956,8 +957,8 @@ void GogoS::SetTrackVolume(s32 ch, f32 vol, f32 fade) {
     {
         BGM::Entry& entry = *TopEntry(GetBGM());
         if (IsMergedEntry(entry)) {
-            // FAKE: byte offset (docs/FAKES.md): main indexes the channel from the entry's register
-            // (`umaddl` on x19, `str [x8, #0x58]`); `entry.GetChannel(ch)` folds into the end pointer.
+            // FAKE: byte offset: main indexes the channel from the entry's register (`umaddl` on x19,
+            // `str [x8, #0x58]`); `entry.GetChannel(ch)` folds into the end pointer.
             reinterpret_cast<BGM::Channel*>(reinterpret_cast<u8*>(entry.m_Channels) +
                                             static_cast<u32>(ch) * sizeof(BGM::Channel))
                 ->m_TrackVolume = vol;

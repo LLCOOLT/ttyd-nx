@@ -13,6 +13,7 @@ namespace ui {
 
 UIScissor::~UIScissor() {}
 
+// Loads the stick, the cursor and its trail.
 void UIScissor::entry() {
     if (isEntried()) {
         return;
@@ -42,12 +43,14 @@ void UIScissor::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 void UIScissor::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
+// Shows the stick once the cursor can be moved.
 void UIScissor::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -65,6 +68,7 @@ void UIScissor::update() {
     }
 }
 
+// Draws the cursor with its trail behind it.
 // 0x710082e280
 void UIScissor::draw() {
     if (m_State == SCISSOR_STATE_SHOWN) {
@@ -90,6 +94,7 @@ void UIScissor::draw() {
             };
             ChangeAnimeFn fn = reinterpret_cast<VTablePtr*>(cursor0)->ptr[14];
             const char* s = "SpSkill5_Cursor_Glow";
+            // FAKE: an empty asm hides `s` from the optimiser.
             asm("" : "+r"(s) : : "d0");
             fn(cursor0, s, 2, 0, 0.0f);
         }
@@ -132,8 +137,10 @@ void UIScissor::open() {
     m_State = SCISSOR_STATE_SHOWN;
 }
 
+// Does nothing: open() opens the display.
 void UIScissor::show() {}
 
+// Hides the display.
 void UIScissor::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();

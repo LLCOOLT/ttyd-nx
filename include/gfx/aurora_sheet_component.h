@@ -35,5 +35,9 @@ public:
     f32 m_ClipY = 0.0f;                     // 0x44
     s32 m_EffectX = 0;                      // 0x48: written as a float
 };
+static_assert(sizeof(AuroraSheetComponent) == 0x50, "AuroraSheetComponent layout");
+static_assert(offsetof(AuroraSheetComponent, m_Name) == 0x8, "AuroraSheetComponent layout");
+static_assert(offsetof(AuroraSheetComponent, m_Model) == 0x28, "AuroraSheetComponent layout");
+static_assert(offsetof(AuroraSheetComponent, m_EffectX) == 0x48, "AuroraSheetComponent layout");
 
 }  // namespace gfx

@@ -32,5 +32,8 @@ public:
     nn::gfx::BlendState m_Blend;           // 0x640: alpha blending
     nn::gfx::DepthStencilState m_DepthTest;  // 0x668: tested, not written
 };
+static_assert(sizeof(MeshFogRenderer) == 0x690, "MeshFogRenderer layout");
+static_assert(offsetof(MeshFogRenderer, m_Scene) == 0x5b0, "MeshFogRenderer layout");
+static_assert(offsetof(MeshFogRenderer, m_DepthTest) == 0x668, "MeshFogRenderer layout");
 
 }  // namespace gfx

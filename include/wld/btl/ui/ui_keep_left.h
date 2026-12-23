@@ -3,6 +3,8 @@
 // The display of an action command that holds the stick to the left (RTTI
 // wld::btl::ui::UIKeepLeft, vtable 0x7100ee2e28).
 
+#include <stddef.h>
+
 #include "wld/btl/ui/ui.h"
 
 namespace wld {
@@ -16,6 +18,8 @@ struct UIKeepLeftPoint {
     math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x10
     math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x20
 };
+static_assert(sizeof(UIKeepLeftPoint) == 0x30, "UIKeepLeftPoint layout");
+static_assert(offsetof(UIKeepLeftPoint, m_Scale) == 0x20, "UIKeepLeftPoint layout");
 
 class UIKeepLeft : public UIBase {
 public:
@@ -57,6 +61,10 @@ public:
     // KEEP_LEFT_STATE_*
     s32 m_State = 0;  // 0x3f8
 };
+static_assert(sizeof(UIKeepLeft) == 0x400, "UIKeepLeft layout");
+static_assert(offsetof(UIKeepLeft, m_Base) == 0x1f0, "UIKeepLeft layout");
+static_assert(offsetof(UIKeepLeft, m_Star) == 0x3b0, "UIKeepLeft layout");
+static_assert(offsetof(UIKeepLeft, m_State) == 0x3f8, "UIKeepLeft layout");
 
 // UIKeepLeft::m_State: off, shown, closing.
 const s32 KEEP_LEFT_STATE_NONE = 0;

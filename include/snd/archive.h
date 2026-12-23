@@ -61,6 +61,7 @@ public:
     void Open(const char* name, const char* path, bool add);
 
     // The instance (0x71024f4880).
+    // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
     static __attribute__((visibility("hidden"))) Archive* s_Instance;
 
     Group m_Groups[GROUP_COUNT];

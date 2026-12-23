@@ -37,6 +37,7 @@ bool IsAnimeAtEnd(Player* player) {
 
 // Sets the player's motion when it has a motion source and the motion differs (Chr::changeMotion
 // inlined).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) void ChangeMotion(Player* player, const char* name) {
     if (player->m_ModelLoads.m_MotionSource == nullptr) {
         return;

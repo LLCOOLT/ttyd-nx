@@ -24,6 +24,9 @@ public:
     gfx::SrtOrderVec3* m_RotateOffset;      // 0x98: 回転前のオフセット
     u8 pad_a0[0xa8 - 0xa0];                 // 0xa0: cleared by the constructor
 };
+static_assert(sizeof(Srt) == 0xb0, "Srt layout");
+static_assert(offsetof(Srt, m_Pos) == 0x78, "Srt layout");
+static_assert(offsetof(Srt, m_RotateOffset) == 0x98, "Srt layout");
 
 }  // namespace base
 }  // namespace wld

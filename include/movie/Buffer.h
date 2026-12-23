@@ -62,6 +62,8 @@ struct DecoderEvents {
     nn::os::EventType* m_FormatChangedEvent;    // 0x10
     nn::os::EventType* m_ErrorEvent;            // 0x18
 };
+static_assert(sizeof(DecoderEvents) == 0x20, "DecoderEvents layout");
+static_assert(offsetof(DecoderEvents, m_ErrorEvent) == 0x18, "DecoderEvents layout");
 
 enum ContainerType : int32_t {
     ContainerType_Mpeg4 = 1,  // FIXME: the values play passes, not checked against the SDK

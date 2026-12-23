@@ -44,6 +44,7 @@ static inline unit::BTLUNIT* FindGenkiMario() {
 // 0x71007f1f9c
 UIGenki::~UIGenki() {}
 
+// Loads the recovery icons, the falling items, the arrow and the stick.
 // 0x71007f1fe4
 void UIGenki::entry() {
     if (isEntried()) {
@@ -53,6 +54,7 @@ void UIGenki::entry() {
     m_Base = new UILayer(m_Manager);
     addChild(m_Base);
     m_Base->load("base", "ui/battle", "AC_SpSkill1_6_Layout");
+    // Kept (possibly original): the loop is unrolled as in main.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < TARGET_MAX; i++) {
         m_Targets[i].m_Icon = new UILayer(m_Manager);
@@ -77,6 +79,7 @@ void UIGenki::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 // 0x71007f3394
 void UIGenki::release() {
     if (!isEntried()) {
@@ -94,6 +97,8 @@ void UIGenki::release() {
     m_Arrow = nullptr;
 }
 
+// Follows the pushes of the stick for the picture of it, and hides the display once the recovery
+// icons have gone out.
 // 0x71007f3488
 void UIGenki::update() {
     UIBase::update();
@@ -207,6 +212,8 @@ static inline void DrawHealIcons(UIGenki* genki, ACWork* ac, unit::BTLUNIT* part
     }
 }
 
+// Draws the recovery totals, each falling item (heart, partner's face, flower or poison mushroom),
+// the arrow Mario aims with and the stick.
 // 0x71007f3630
 void UIGenki::draw() {
     if (m_State == GENKI_STATE_SHOWN) {
@@ -330,9 +337,11 @@ void UIGenki::draw() {
     UIBase::draw();
 }
 
+// Does nothing: start() opens the display.
 // 0x71007f423c
 void UIGenki::show() {}
 
+// Hides the display.
 // 0x71007f4240
 void UIGenki::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
@@ -383,6 +392,7 @@ void UIGenki::open() {
         s32 m_State;
     };
     Split* s = reinterpret_cast<Split*>(this);
+    // FAKE: an empty asm hides `s` from the optimiser.
     FAKE_VALUE(s);
     if (!s->m_HasParty) {
         s->m_Base->changeAnime("AC_SpSkill1_6_Layout_1chara", 0, 0, 0.0f);
@@ -442,6 +452,7 @@ void UIGenki::setup() {
         m_Arrow->createLocator("Export");
         m_Arrow->enableLocator("Export");
         m_Base->hide();
+// Kept (possibly original): the loop stays rolled, as in main.
 #pragma clang loop unroll(disable)
         for (s32 i = 0; i < TARGET_MAX; i++) {
             m_Targets[i].m_Icon->hide();

@@ -15,6 +15,7 @@
 namespace snd {
 namespace fnd {
 
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template class FastAlloc<evt::TriggerSet, 0>;
 template class FastAlloc<evt::Trigger, 0>;
 
@@ -54,6 +55,7 @@ TriggerManager* TriggerManager::Create(snd::Manager* owner) {
 // 0x7100094b0c
 void TriggerManager::Initialize() {}
 
+// Removes a trigger set and frees it.
 // 0x7100094b10
 void TriggerManager::DestroyTriggerSet(TriggerSet* set) {
     nn::os::LockMutex(&m_Mutex);
@@ -62,6 +64,7 @@ void TriggerManager::DestroyTriggerSet(TriggerSet* set) {
     m_TriggerSetPool.FreeIndexFirst(set);
 }
 
+// Removes a trigger and frees it.
 // 0x7100094bf0
 void TriggerManager::DestroyTrigger(Trigger* trigger) {
     nn::os::LockMutex(&m_Mutex);
@@ -108,6 +111,7 @@ void TriggerManager::Collect() {
     }
 }
 
+// The frame's work of all triggers and trigger sets.
 // 0x7100094da0
 void TriggerManager::Update(f32 frames) {
     Trigger* trigger = m_Triggers.GetFirst();
@@ -124,9 +128,11 @@ void TriggerManager::Update(f32 frames) {
     }
 }
 
+// Makes the sound trigger called `name` in the sound data.
 // 0x7100094eb8
 Handle TriggerManager::CreateTrigger(const char* name) { return CreateTrigger(data::GetTriggerData(name)); }
 
+// Makes a sound trigger and tells the actions about it. An empty handle without data.
 // 0x7100094eec
 Handle TriggerManager::CreateTrigger(const data::TriggerData* data) {
     if (data == nullptr) {
@@ -143,6 +149,7 @@ Handle TriggerManager::CreateTrigger(const data::TriggerData* data) {
     return handle;
 }
 
+// Removes the trigger behind a handle, if it still exists.
 // 0x7100094ff8
 void TriggerManager::DestroyTrigger(Handle& handle) {
     Trigger* trigger = handle.Get<Trigger>();
@@ -151,6 +158,7 @@ void TriggerManager::DestroyTrigger(Handle& handle) {
     }
 }
 
+// Removes all triggers.
 // 0x7100095034
 void TriggerManager::DestroyAllTriggers() {
     Trigger* trigger = m_Triggers.GetFirst();
@@ -161,11 +169,13 @@ void TriggerManager::DestroyAllTriggers() {
     }
 }
 
+// Makes the trigger set called `name` in the sound data.
 // 0x7100095070
 Handle TriggerManager::CreateTriggerSet(const char* name, const char* set_name) {
     return CreateTriggerSet(data::GetTriggerSetData(name), set_name);
 }
 
+// Makes a trigger set called `set_name`. An empty handle without data.
 // 0x71000950b4
 Handle TriggerManager::CreateTriggerSet(const data::TriggerSetData* data, const char* set_name) {
     if (data == nullptr) {
@@ -179,6 +189,7 @@ Handle TriggerManager::CreateTriggerSet(const data::TriggerSetData* data, const 
     return Handle(set);
 }
 
+// Removes the trigger set behind a handle, if it still exists.
 // 0x7100095244
 void TriggerManager::DestroyTriggerSet(Handle& handle) {
     TriggerSet* set = handle.Get<TriggerSet>();
@@ -187,6 +198,7 @@ void TriggerManager::DestroyTriggerSet(Handle& handle) {
     }
 }
 
+// Removes all trigger sets.
 // 0x7100095280
 void TriggerManager::DestroyAllTriggerSets() {
     TriggerSet* set = m_TriggerSets.GetFirst();
@@ -265,9 +277,11 @@ f32 TriggerManager::GetNearestDistanceInBox(f32 width, f32 depth, f32 min_y, f32
     return nearest;
 }
 
+// Removes a trigger that asked for it.
 // 0x7100095574
 void TriggerManager::ReleaseTrigger(Trigger* trigger) { DestroyTrigger(trigger); }
 
+// Removes a trigger set that asked for it.
 // 0x7100095578
 void TriggerManager::ReleaseTriggerSet(TriggerSet* set) { DestroyTriggerSet(set); }
 

@@ -26,8 +26,6 @@
 #include <cmath>
 #include <list>
 
-#define HIDDEN __attribute__((visibility("hidden")))
-
 namespace gor_00 {
 
 // The minions' behaviour while they run to their places (0x71006717d0).
@@ -177,8 +175,8 @@ static s16 s_GundanWaitAnime[] = {
 
 // A minion's run to its place: one step along its direction, then, once its frames are over, its
 // place and the wait motions.
-// FAKE: a helper of ours (docs/FAKES.md): inlined, its x and z come before the function's own 8-byte
-// temporaries in the frame, so z takes the slot next to fp and x shares the lower one, as main.
+// FAKE: a helper of ours: inlined, its x and z come before the function's own 8-byte temporaries in
+// the frame, so z takes the slot next to fp and x shares the lower one, as main.
 static inline void RunGundanNpc(wld::fld::nannpc::NanNpc* npc) {
     f32 step = pouch::g_PouchData->fieldTimeStep;
     f32 move = step * npc->speed;
@@ -610,6 +608,7 @@ static void gundan1000tai_circle_pos_func(math::Vec3& pos) {
     as::Context::current()->done();
 }
 
+// Sets up the 400 minions of the army on the plaza.
 static void gundan1000tai_nannpc_init() {
     wld::fld::nannpc::Setup(s_GundanEntries, nullptr, nullptr, nullptr, 400);
     wld::fld::nannpc::g_Work.mainFunc = wld::fld::nannpc::UpdateWithAnime;
@@ -682,6 +681,7 @@ static void gundan1000tai_init() {
     as::Context::current()->done();
 }
 
+// Lets the army charge.
 static void gundan1000tai_totsugeki() {
     for (s32 i = 0; i < wld::fld::nannpc::g_Work.tableSize; i++) {
         wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
@@ -729,6 +729,7 @@ static void gundan1000tai_areacheck(f32& mario_x, f32& party_x) {
     as::Context::current()->done();
 }
 
+// Ends the charge: the minions go back to their places.
 static void gundan1000tai_totsuend() {
     for (s32 i = 0; i < wld::fld::nannpc::g_Work.tableSize; i++) {
         wld::fld::nannpc::g_Work.table[i].work[1] = 1;
@@ -794,6 +795,7 @@ static void suifu100taikikan_init() {
     as::Context::current()->done();
 }
 
+// Lets the sailors walk away.
 static void suifu100taikikan_away() {
     for (s32 i = 0; i < wld::fld::nannpc::g_Work.tableSize; i++) {
         wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];

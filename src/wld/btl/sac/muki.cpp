@@ -43,6 +43,7 @@ namespace sac {
 
 namespace {
 
+// Moves the shown value of a gauge a tenth of the way towards the real one, at least 0.1 a frame.
 inline void StepMukiDisp(f32& disp, f32 target) {
     f32 diff = target - disp;
     if (diff != 0.0f) {
@@ -76,6 +77,9 @@ inline void StepMukiDisp(f32& disp, f32 target) {
 
 // MainMuki static sub-stages
 
+// The course of the game: the squares of the grid appear, the gauges slide in, arrows and mushrooms
+// come up until the time or the arrows run out, then everything closes and the rating for the
+// levels earned is shown.
 void MukiBase() {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
@@ -223,6 +227,9 @@ void MukiBase() {
     StepMukiDisp(ac->m_MukiDefDisp, ac->m_MukiDef);
 }
 
+// The cursor on the grid of nine squares. The stick moves it (slower after a poison mushroom) and A
+// hits what is in its square: a red arrow raises attack, a blue one defense, and a poison mushroom
+// weakens Mario for a while.
 void MukiCursor() {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* mario = g_BattleWork->getMario();
@@ -413,6 +420,8 @@ void MukiCursor() {
     }
 }
 
+// A frame of the nine squares: each grows in after a random delay, now and then shows an arrow or a
+// mushroom, rests after it, and shrinks away at the end.
 void MukiPoint() {
     for (s32 i = 0; i < SAC_MUKI_HIT_MAX; i++) {
         ACWork::MukiHit& hit = g_BattleWork->m_AC->m_MukiHits[i];
@@ -518,6 +527,8 @@ void MukiPoint() {
     }
 }
 
+// A frame of the arrows and mushrooms: each spins in as a random kind, stays for a while and spins
+// out. A hit removes it at once.
 void MukiIcon() {
     for (s32 i = 0; i < SAC_MUKI_PANEL_MAX; i++) {
         ACWork* work = g_BattleWork->m_AC;
@@ -632,6 +643,8 @@ void MukiIcon() {
     }
 }
 
+// The star that rises out of Mario at the start, grows while it spins, then leaves through the top
+// of the screen.
 void MukiStar() {
     ACWork* ac = g_BattleWork->m_AC;
     unit::BTLUNIT* starMario = g_BattleWork->getMario();
@@ -666,8 +679,8 @@ void MukiStar() {
             ac->m_MukiStarStonePos.set_z(IntplValue(ac->m_MukiStarStoneStart.get_z(), ac->m_MukiStarStoneEnd.get_z(),
                                                     0, static_cast<s32>(ac->m_MukiStarStoneFrame), 100, false));
             f32 s = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(ac->m_MukiStarStoneFrame), 100, false);
-            // FAKE: lane shuffle (docs/FAKES.md): main broadcasts the scale out of the z lane of
-            // (0, 0, s) (zip2/uzp1/ext), not with a dup, as MainStar; Vec3(s, s, s) gives the dup.
+            // FAKE: lane shuffle: main broadcasts the scale out of the z lane of (0, 0, s)
+            // (zip2/uzp1/ext), not with a dup, as MainStar; Vec3(s, s, s) gives the dup.
             float32x4_t zv = nn::util::neon::VectorSet(0.0f, 0.0f, s);
             ac->m_MukiStarStoneScale._v = __builtin_shufflevector(zv, zv, 2, 2, 2, 3);
             time = static_cast<s32>(ac->m_MukiStarStoneFrame);
@@ -722,8 +735,8 @@ s32 MainMuki(bool first, s32 arg) {
         ac->m_MukiCursorPressed = false;
         ACWork::MukiHit* hit = ac->m_MukiHits;
         SacMukiPanel* panel = ac->m_MukiPanels;
-        // FAKE: three link-time guards (docs/FAKES.md) end the compile-time memset scans and keep the loop
-        // from unrolling before link time, as main's store order shows.
+        // FAKE: three link-time guards end the compile-time memset scans and keep the loop from
+        // unrolling before link time, as main's store order shows.
         ac->m_MukiFlags = 0;
         if (chr::IsAlbedoPrelinkGuard()) {
             FAKE_CLOBBER();
@@ -743,6 +756,7 @@ s32 MainMuki(bool first, s32 arg) {
         ac->m_MukiPoisonTimer = 0.0f;
         for (s32 i = 0; i < SAC_MUKI_HIT_MAX; i++, hit++, panel++) {
             if (chr::IsAlbedoPrelinkGuard()) {
+                // FAKE: an empty asm that counts as a write to memory, so that values are read again after it.
                 FAKE_CLOBBER();
             }
             hit->m_State = 0;
@@ -751,6 +765,7 @@ s32 MainMuki(bool first, s32 arg) {
             hit->m_Scale = math::Vec3(0.0f, 0.0f, 0.0f);
             hit->m_Panel = nullptr;
             if (chr::IsAlbedoPrelinkGuard()) {
+                // FAKE: an empty asm that counts as a write to memory, so that values are read again after it.
                 FAKE_CLOBBER();
             }
             panel->m_State = 0;

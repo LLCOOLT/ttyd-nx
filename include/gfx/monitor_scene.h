@@ -39,5 +39,8 @@ public:
     SceneObj* m_SourceScene = nullptr;  // 0x780: whose models show m_Target
     bool m_Enable = false;             // 0x788: m_Target exists
 };
+static_assert(sizeof(MonitorScene) == 0x790, "MonitorScene layout");
+static_assert(offsetof(MonitorScene, m_Target) == 0x6e8, "MonitorScene layout");
+static_assert(offsetof(MonitorScene, m_Enable) == 0x788, "MonitorScene layout");
 
 }  // namespace gfx

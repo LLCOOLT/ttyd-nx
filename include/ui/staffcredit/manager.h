@@ -36,6 +36,7 @@ struct Credit {
     s32 moveType;
     s32 animeChannel;
 };
+static_assert(sizeof(Credit) == 0x58, "Credit layout");
 
 class Manager : public sys::proc::Proc {
 public:
@@ -97,6 +98,11 @@ public:
     bool m_UseDebugRegion;
     bool m_CreditVisible;  // 0x12d
 };
+static_assert(sizeof(Manager) == 0x130, "Manager layout");
+static_assert(offsetof(Manager, m_Loaded) == 0x58, "Manager layout");
+static_assert(offsetof(Manager, m_CompanyHeight) == 0xa0, "Manager layout");
+static_assert(offsetof(Manager, m_OnePersonBaseX) == 0xc8, "Manager layout");
+static_assert(offsetof(Manager, m_CreditVisible) == 0x12d, "Manager layout");
 
 // Starts the credits' process unless it runs already (0x71008bad0c).
 void StartProcess();

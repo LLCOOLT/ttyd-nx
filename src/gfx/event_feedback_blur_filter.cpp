@@ -109,6 +109,7 @@ void EventFeedbackBlurFilter::draw(CommandBuffer& buffer) {
     }
 }
 
+// Takes no events.
 // 0x710095125c
 bool EventFeedbackBlurFilter::onEvent(s32 event, const void* arg) {
     return false;

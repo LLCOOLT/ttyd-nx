@@ -15,7 +15,7 @@ GaussianFilter::GaussianFilter(Manager& manager) {
     for (s32 type = 0; type < TYPE_COUNT; type++) {
         for (s32 phase = 0; phase < PHASE_COUNT; phase++) {
             // FAKE: the phase's set picked by a select instead of a pointer array, so the member address is
-            // formed after the shader is made (docs/FAKES.md).
+            // formed after the shader is made.
             ShaderSet& set = phase == 0 ? m_Phase0 : phase == 1 ? m_Phase1 : m_Phase2;
             set.m_Shaders[type] = std::make_shared<Shader>("filter", "gaussianFilter_cs");
             std::shared_ptr<Shader>& shader = set.m_Shaders[type];
@@ -24,8 +24,7 @@ GaussianFilter::GaussianFilter(Manager& manager) {
             shader->selectProgram();
         }
     }
-    // FAKE: m_Work's address through a byte offset so its GEP is made here, not hoisted to the entry
-    // (docs/FAKES.md).
+    // FAKE: m_Work's address through a byte offset so its GEP is made here, not hoisted to the entry.
     util::TextureSet* workSet = reinterpret_cast<util::TextureSet*>(reinterpret_cast<uintptr_t>(this) + 0x1b8);
     GpuMemory* bufferMemory = manager.m_BufferMemory;
     m_ParamBuffer.initialize(bufferMemory, sizeof(Params));

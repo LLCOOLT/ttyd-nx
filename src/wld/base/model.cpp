@@ -159,6 +159,7 @@ void Model::calc() {
 }
 
 // 0x71003c8404
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) void Model::updateShow() {
     // Only the current model object is shown, and only while the model is; the others are hidden
     // and their light animations stopped.
@@ -207,7 +208,7 @@ void Model::changeAnime(const char* name, s32 index, u64 flags) {
 
 // The name of the animation in slot `index` of the render object shown now, "" for none (name invented; declared
 // in ModelCtrl's unit). No copy in main: ModelCtrl::changeAnime gets it inlined at link time.
-// FAKE: out of line here so that its "" is this unit's string (docs/FAKES.md).
+// FAKE: out of line here so that its "" is this unit's string.
 const char* GetAnimeNameOf(Model* model, s32 index) {
     gfx::ModelAnim* anim = model->getObj()->m_AnimSet->m_Anims[index].get();
     return anim != nullptr ? anim->m_Name : "";

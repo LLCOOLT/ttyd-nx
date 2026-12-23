@@ -144,6 +144,8 @@ struct AudienceMoveTrack {
     math::Vec3 m_Position;  // 0x10
     math::Vec3 m_Target;    // 0x20
 };
+static_assert(sizeof(AudienceMoveTrack) == 0x30, "AudienceMoveTrack layout");
+static_assert(offsetof(AudienceMoveTrack, m_Target) == 0x20, "AudienceMoveTrack layout");
 
 // One audience member.
 struct AudienceMember {
@@ -329,6 +331,8 @@ struct AudienceSound {
     // Whether the fever loop's slot was at full volume when it started (soundFever).
     bool m_FeverFullVolume;
 };
+static_assert(sizeof(AudienceSound) == 0x1d0, "AudienceSound layout");
+static_assert(offsetof(AudienceSound, m_EffectLevel) == 0x1c4, "AudienceSound layout");
 
 // Stops the crisis voices at once and the reaction voices with a long fade (0x71006d7540).
 void StopCrisisVoices();
@@ -370,6 +374,9 @@ struct AudienceItem {
     // The sound the item makes in flight.
     snd::Handle m_Sound;  // 0xd0
 };
+static_assert(sizeof(AudienceItem) == 0xe0, "AudienceItem layout");
+static_assert(offsetof(AudienceItem, m_TargetUnit) == 0x60, "AudienceItem layout");
+static_assert(offsetof(AudienceItem, m_Sound) == 0xd0, "AudienceItem layout");
 
 // AudienceWork::m_BaseFlags: the audience is not drawn (btl::sac::aud_set_draw).
 const u32 AUDIENCE_BASE_FLAG_NO_DRAW = 1u << 17;
@@ -395,7 +402,7 @@ const u32 AUDIENCE_BASE_FLAG_KILL_ENEMY = 0x1000;
 const u32 AUDIENCE_BASE_FLAG_SP_GAINED = 0x2;
 const u32 AUDIENCE_BASE_FLAG_MULTI_ITEM = 0x800000;
 
-// The AP report of the audience (0x24 bytes; GameCube TTYD's StarPowerInfo): what an act earns
+// The AP report of the audience (0x28 bytes; GameCube TTYD's StarPowerInfo): what an act earns
 // in star power (AudienceWork::inviteApInfoReport reads the rates and the bingo chance).
 struct AudienceApInfoReport {
     // The weapon of the last successful action command (BattleActionCommandDeclareACResult).
@@ -410,6 +417,8 @@ struct AudienceApInfoReport {
     s32 m_BingoRate;  // 0x1c
     s32 m_Count;      // 0x20
 };
+static_assert(sizeof(AudienceApInfoReport) == 0x28, "AudienceApInfoReport layout");
+static_assert(offsetof(AudienceApInfoReport, m_Count) == 0x20, "AudienceApInfoReport layout");
 
 class AudienceWork {
 public:

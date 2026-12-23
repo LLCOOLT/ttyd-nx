@@ -22,7 +22,7 @@ static inline bool IsLive(const chr::Chr& obj) {
 }
 
 // FAKE: the home is a guess: any unit but work.cpp, whose StageWork::init inlines it at the link
-// only (docs/FAKES.md).
+// only.
 mobj::Mobj* FindStageMobj(const char* name) {
     for (chr::Chr& chr : g_BattleWork->m_MobjManager->m_ChrList) {
         mobj::Mobj* found = chr::DynamicCast<mobj::Mobj>(&chr);
@@ -36,6 +36,7 @@ mobj::Mobj* FindStageMobj(const char* name) {
 extern const char* const s_AudienceKindNames[AUDIENCE_KIND_NUM];
 extern const char* const s_AudienceStageSetSuffix[];
 
+// The audience data called `name`, or null.
 static const AudienceData* FindAudienceData(const char* name) {
     const AudienceData* data = static_cast<const AudienceData*>(
         data::g_AudienceDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_data"));
@@ -62,6 +63,7 @@ __attribute__((always_inline)) const AudienceData* FindAudienceKindDataFake(s64 
     if (data == nullptr) {
         data = FindAudienceData(s_AudienceKindNames[kind]);
         if (data == nullptr) {
+            // FAKE: an empty asm hides `data` from the optimiser.
             FAKE_VALUE(data);
         }
     }

@@ -123,7 +123,7 @@ bool D_GamePlay::exec() {
         wld::fld::Manager* field = wld::fld::g_Manager;
         if (field->m_ExitRequest || field->m_GameOverEnd) {
             m_Step = STEP_END;
-        } else if (*reinterpret_cast<const volatile bool*>(&field->m_ReturnTitle) ||
+        } else if (*reinterpret_cast<const volatile bool*>(&field->m_ReturnTitle) ||  // FAKE: a volatile access, so that it stays where it is.
                    *reinterpret_cast<const volatile bool*>(&field->m_ReturnStaffCredit)) {
             if (!*reinterpret_cast<const volatile bool*>(&field->m_ReturnTitle) &&
                 !*reinterpret_cast<const volatile bool*>(&field->m_ReturnStaffCredit)) {

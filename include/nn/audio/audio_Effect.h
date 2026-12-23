@@ -41,6 +41,13 @@ struct AuxI3dl2ReverbType {
 };
 
 // The I3DL2 reverb parameters (the SDK's names).
+struct I3dl2ReverbType {
+    // The first preset is the one the game loads (value names not known).
+    enum Preset {
+        Preset_0,
+    };
+};
+
 struct I3dl2ReverbParameterSet {
     float roomGain;
     float roomHfGain;
@@ -61,7 +68,7 @@ size_t GetRequiredBufferSizeForAuxI3dl2Reverb(int sampleRate, int channelCountMa
 void InitializeAuxI3dl2Reverb(AuxI3dl2ReverbType* reverb, void* buffer, size_t size, int sampleRate,
                               int channelCountMax);
 void SetAuxI3dl2ReverbInputOutput(AuxI3dl2ReverbType* reverb, const int8_t* input, const int8_t* output, int count);
-void LoadI3dl2ReverbPreset(I3dl2ReverbParameterSet* parameters, int preset);
+void LoadI3dl2ReverbPreset(I3dl2ReverbParameterSet* parameters, I3dl2ReverbType::Preset preset);
 void SetAuxI3dl2ReverbParameters(AuxI3dl2ReverbType* reverb, const I3dl2ReverbParameterSet* parameters);
 
 struct AuxDelayType {

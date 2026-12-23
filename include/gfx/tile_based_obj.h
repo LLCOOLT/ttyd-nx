@@ -58,6 +58,10 @@ public:
     std::vector<s32> m_OptionCounts;                  // 0x18: the values each option takes
     const nn::g3d::ResShadingModel* m_ShadingModel = nullptr;  // 0x30
 };
+static_assert(sizeof(ShaderSelector) == 0x38, "ShaderSelector layout");
+static_assert(offsetof(ShaderSelector, m_ShadingModel) == 0x30, "ShaderSelector layout");
+static_assert(sizeof(ShaderSelector::OptionValue) == 0x18, "ShaderSelector::OptionValue layout");
+static_assert(offsetof(ShaderSelector::OptionValue, m_Value) == 0x10, "ShaderSelector::OptionValue layout");
 
 class TileBasedObj : public RenderObj, private UtilMixin {
 public:

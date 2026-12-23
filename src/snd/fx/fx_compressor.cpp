@@ -135,7 +135,7 @@ bool EffectCompressor::IsRemovable() const {
     }
     nn::os::LockMutex(GetAudioMutex());
     bool removable = false;
-    if (nn::audio::IsCompressorRemovable(const_cast<nn::audio::CompressorType*>(&m_Compressor))) {
+    if (nn::audio::IsCompressorRemovable(&m_Compressor)) {
         removable = m_AddedFrame < snd::target::AudioSystem::GetInstance()->GetFrameCount();
     }
     nn::os::UnlockMutex(GetAudioMutex());

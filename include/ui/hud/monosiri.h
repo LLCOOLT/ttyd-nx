@@ -35,6 +35,7 @@ struct MonosiriData {
     bool placeEtc;      // 0x48
     bool placeFixed;    // 0x49: the place is not looked up from the maps
 };
+static_assert(offsetof(MonosiriData, placeFixed) == 0x49, "MonosiriData layout");
 
 // A place of the tattle log: its map code and the message of its name.
 struct MonosiriPlace {
@@ -43,6 +44,7 @@ struct MonosiriPlace {
 };
 
 // The places, from index 1 on (0x7100ee0778).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const MonosiriPlace g_MonosiriPlaces[];
 
 // The tattle data of the unit kind called `kind` ("UNITKIND_ENEMY_..."), or null (0x7100790090).

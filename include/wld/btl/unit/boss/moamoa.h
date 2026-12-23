@@ -59,6 +59,9 @@ struct ExtMoamoa {
     f32 blinkTime;      // 0x94
     u8 pad_98[0xa0 - 0x98];
 };
+static_assert(sizeof(ExtMoamoa) == 0xa0, "ExtMoamoa layout");
+static_assert(offsetof(ExtMoamoa, type) == 0x58, "ExtMoamoa layout");
+static_assert(offsetof(ExtMoamoa, blinkTime) == 0x94, "ExtMoamoa layout");
 
 // ExtMoamoaWork::chainModels: the body, tentacles C, B and A, and the mouth.
 enum ExtMoamoaModelSlot {
@@ -82,6 +85,8 @@ struct ExtMoamoaGroup {
     s32 start;        // 0x24
     s32 num;          // 0x28
 };
+static_assert(sizeof(ExtMoamoaGroup) == 0x2c, "ExtMoamoaGroup layout");
+static_assert(offsetof(ExtMoamoaGroup, num) == 0x28, "ExtMoamoaGroup layout");
 
 // The swarm's work.
 struct ExtMoamoaWork {
@@ -116,8 +121,12 @@ struct ExtMoamoaWork {
     s32 stage;          // 0x974
     u8 pad_978[0x980 - 0x978];
 };
+static_assert(sizeof(ExtMoamoaWork) == 0x980, "ExtMoamoaWork layout");
+static_assert(offsetof(ExtMoamoaWork, bodyWork) == 0x938, "ExtMoamoaWork layout");
+static_assert(offsetof(ExtMoamoaWork, stage) == 0x974, "ExtMoamoaWork layout");
 
 // The swarm's work (0x71025b7a90).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) ExtMoamoaWork* moamoa_work;
 // The random numbers of the natives (0x71025b70c8), seeded from a random device.
 extern __attribute__((visibility("hidden"))) std::mt19937 moamoa_random_engine;

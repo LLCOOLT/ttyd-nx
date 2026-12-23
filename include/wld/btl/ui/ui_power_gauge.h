@@ -3,6 +3,8 @@
 // The gauge display of an action command that holds a button (RTTI wld::btl::ui::UIPowerGauge,
 // vtable 0x7100ee3bd0).
 
+#include <stddef.h>
+
 #include "snd/handle_ptr.h"
 #include "wld/btl/ui/ui.h"
 
@@ -50,6 +52,9 @@ public:
     // POWER_GAUGE_STATE_*
     s32 m_State = 0;  // 0x234
 };
+static_assert(sizeof(UIPowerGauge) == 0x240, "UIPowerGauge layout");
+static_assert(offsetof(UIPowerGauge, m_Base) == 0x1f0, "UIPowerGauge layout");
+static_assert(offsetof(UIPowerGauge, m_State) == 0x234, "UIPowerGauge layout");
 
 // UIPowerGauge::m_State: off, shown, shown without the gauge's sound, closing.
 const s32 POWER_GAUGE_STATE_NONE = 0;

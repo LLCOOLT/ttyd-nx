@@ -37,7 +37,7 @@ struct Range {
         s32 index = begin < 0 ? 0 : std::min(begin, static_cast<s32>(entries.size()));
         // The index is taken before the count's test (ternary): the size it is limited to and the
         // end test's are computed apart. The end is an int sum widened once (the sign test of num
-        // stays a tst on bit 31 and the begin index is sign-extended again: lane IRCHOICE).
+        // stays a tst on bit 31 and the begin index is sign-extended again).
         s32 stop = index + num;
         if (num < 0) {
             last = entries.end();
@@ -486,6 +486,7 @@ bool Manager::NoticeInOrder(s32 type, NoticeOrder order, s32 begin_index, s32 nu
                 run->m_InheritWork[0].setVariable(source->m_InheritWork[0]);
                 run->m_InheritWork[1].setVariable(source->m_InheritWork[1]);
                 run->m_InheritData = source->m_InheritData;
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
                 for (s32 i = 0; i < as::LOCAL_WORK_COUNT; i++) {
                     m_NoticeContext.get()->m_LocalWork[i].setVariable(as::Context::current()->m_LocalWork[i]);

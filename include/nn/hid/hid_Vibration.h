@@ -91,6 +91,7 @@ public:
 private:
     unsigned char _storage[0x40];
 } __attribute__((aligned(8)));
+static_assert(sizeof(VibrationWriter) == 0x40, "VibrationWriter layout");
 
 class VibrationNodeConnection {
 public:

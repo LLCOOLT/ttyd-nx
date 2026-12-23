@@ -88,6 +88,7 @@ private:
     s32 m_Count;      // 0x4
     Entry m_Entries[1];  // 0x8
 };
+static_assert(sizeof(ResDic) == 0x18, "ResDic layout");
 
 }  // namespace util
 }  // namespace nn

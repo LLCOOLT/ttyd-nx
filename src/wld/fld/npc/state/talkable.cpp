@@ -91,7 +91,7 @@ void Talkable::update(Npc* npc) {
 
 // Whether the NPC can still be talked to: its access offers a talk, or the player touches it
 // (DRAW flags 0x9004 with the status bit 3) and no reaction takes it.
-// FAKE: always_inline; main inlines both uses (docs/FAKES.md).
+// FAKE: always_inline; main inlines both uses.
 __attribute__((always_inline)) static inline bool IsStillTalkable(Npc* npc) {
     const chr::Access* access = npc->m_Access;
     if (access != nullptr) {

@@ -80,6 +80,7 @@ static_assert(sizeof(BreakSlotWork) == 0x220, "BreakSlotWork layout");
 // The slot (0x7100ee0970). FIXME: wld/btl/ui/ui.h declares three of its members as globals of
 // their own (ui::g_BreakSlotFlags, g_BreakSlotBreakTurn, g_BreakSlotBingoIn), which the script
 // natives use.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) BreakSlotWork g_BreakSlotWork;
 
 // The script module the slot's events run from (0x7102573b88: "breakslot", "breakslot_msg";

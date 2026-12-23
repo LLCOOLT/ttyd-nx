@@ -127,7 +127,7 @@ bool HitObj::collectNearFaces(const CTreeWiiU* tree, const CCollisionSceneWiiU* 
     f32 radius = extent.get_x() < extent.get_z() ? extent.get_z() : extent.get_x();
     extent.set_x(radius);
     extent.set_z(radius);
-    // FAKE: branch weight (docs/FAKES.md): main falls into the ground's arm.
+    // FAKE: branch weight: main falls into the ground's arm.
     if (__builtin_expect_with_probability(!(m_Airborne || m_Rising), 1, 0.6)) {
         extent.set_y(offsetY + extent.get_y());
         start.set_y(start.get_y() + (extent.get_y() - offsetY));
@@ -136,7 +136,7 @@ bool HitObj::collectNearFaces(const CTreeWiiU* tree, const CCollisionSceneWiiU* 
         extent.set_y(extent.get_y() + half);
         start.set_y(start.get_y() + extent.get_y());
     }
-    // FAKE: computed here, not where it is used (docs/FAKES.md): its place in main's order.
+    // FAKE: computed here, not where it is used: its place in main's order.
     f32 grownHeight = extent.get_y() * 1.01f;
     math::Vec3 move = pos - nextPos;
 
@@ -156,7 +156,7 @@ bool HitObj::collectNearFaces(const CTreeWiiU* tree, const CCollisionSceneWiiU* 
     // The move's box: the body's box, a little higher, at both ends.
     math::Vec3 grown = extent;
     grown.set_y(grownHeight);
-    grown.set_z(extent.get_z());  // FAKE: the copy already has it (docs/FAKES.md)
+    grown.set_z(extent.get_z());  // FAKE: the copy already has it
     math::Vec3 low = start - grown;
     math::Vec3 high = start + grown;
     PointBounds box;
@@ -230,7 +230,7 @@ bool HitObj::collectNearFaces(const CTreeWiiU* tree, const CCollisionSceneWiiU* 
         // The faces whose triangle meets the move's box (grown by a tenth of the radius across and
         // a fifth of the grown height) are noted for the debug display.
         prevMoveResult = moveResult;
-        // FAKE: the two lanes read with 64-bit indices (docs/FAKES.md).
+        // FAKE: the two lanes read with 64-bit indices.
         const u64 laneX = 0;
         const u64 laneZ = 2;
         query.m_Half = math::Vec3(extent._v[laneX] * 0.1f + boxHalf.get_x(), grown.get_y() * 0.2f + boxHalf.get_y(),
@@ -317,8 +317,8 @@ inline void SelectCeilings(const HitObj* obj, const CCollisionScene& scene, cons
     indices[count] = -1;
 }
 
-// FAKE: nn::util::CosEst written out with `y` hidden from the debug info (docs/FAKES.md): its
-// DBG_VALUEs keep the A57 FP load balancing from choosing main's registers in GroundRing::check.
+// FAKE: nn::util::CosEst written out with `y` hidden from the debug info: its DBG_VALUEs keep the
+// A57 FP load balancing from choosing main's registers in GroundRing::check.
 __attribute__((always_inline)) static inline f32 RingCosEst(f32 radian) {
     f32 sign;
     f32 x = nn::util::detail::ReduceRadian(&sign, radian);
@@ -572,7 +572,7 @@ bool HitObj::checkHeadBump(f32 floorY, const CTreeWiiU* tree, const CCollisionSc
         start.set_y(startY);
         start.set_z(delta.get_z());
         // FAKE: `query`'s storage is declared before the test, so that its lifetime ends with those of
-        // `start` and `end` and the loop keeps a single join block (docs/FAKES.md).
+        // `start` and `end` and the loop keeps a single join block.
         alignas(FaceHit) u8 storage[sizeof(FaceHit)];
         if (startY >= end.get_y()) {
             continue;
@@ -594,7 +594,7 @@ bool HitObj::checkHeadBump(f32 floorY, const CTreeWiiU* tree, const CCollisionSc
 }
 
 // 0x7100903e20
-// FAKE: noinline (docs/FAKES.md): main calls it three times out of line from HitObj::walk.
+// FAKE: noinline: main calls it three times out of line from HitObj::walk.
 __attribute__((noinline)) void HitObj::updateRidePos(const CCollisionSceneWiiU* scene) {
     isResolved = false;
     if (m_Airborne || m_Rising) {
@@ -754,6 +754,7 @@ bool SweepProbes(f32 rise, CeilingHit* out, HitObj* obj, const CCollisionSceneWi
     f32 clear = bottom;
     f32 blocked = top;
     f32 height = top;
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 5; i++) {
         HitFaceHitList list = MakeHitList();
@@ -788,6 +789,7 @@ bool SweepProbes(f32 rise, CeilingHit* out, HitObj* obj, const CCollisionSceneWi
 
 // Notes in obj->moveResult the side `push` moved the object to, along its largest axis: 1 or 2
 // for -x or +x, 4 or 8 for -y or +y, 0x10 or 0x20 for -z or +z.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void NotePushSide(HitObj* obj, const math::Vec3& push) {
     f32 x = push.get_x();
     f32 y = push.get_y();
@@ -940,8 +942,8 @@ bool PushOutOfWalls(HitObj* obj, const math::Vec3& moveDir, const math::Vec3* pr
         list.sweepSphere(radius, center, IsGrounded(obj), selection, 0);
         across = false;
         if (!list.m_Hits.empty() && list.m_FirstTime < 1.0f) {
-            // Left by the `break` after a push. FAKE: every other way out clears `across` again, which it
-            // already is (docs/FAKES.md).
+            // Left by the `break` after a push.
+            // FAKE: every other way out clears `across` again, which it already is.
             do {
                 list.sortHits(moveDir, prevPos == nullptr);
                 AddFirstHit(&obj->walls, list);
@@ -1192,7 +1194,7 @@ void ResolveWalls(bool* shrunk, math::Vec3* shrunkSize, HitObj* obj, const CColl
                 center.set_y(center.get_y() + offsetY);
                 list.sweepSphere(obj->maxRadius, center, IsGrounded(obj), walls, 0);
                 if (!list.m_Hits.empty() && list.m_FirstTime < 1.0f) {
-                    // FAKE: cleared as bytes, two 8-byte stores where the constructor gives four of 4 (docs/FAKES.md).
+                    // FAKE: cleared as bytes, two 8-byte stores where the constructor gives four of 4.
                     math::Vec3 none;
                     memset(&none, 0, sizeof(none));
                     list.sortHits(none, true);
@@ -1245,9 +1247,9 @@ void ResolveWalls(bool* shrunk, math::Vec3* shrunkSize, HitObj* obj, const CColl
         steps = std::fmin(std::fmax(steps, 1.0f), 8.0f);
         s8 count = static_cast<s8>(steps);
         math::Vec3 step = flatMove / static_cast<f32>(static_cast<s32>(steps));
-        math::Vec3 subStep = step;  // FAKE: a copy, `step` is not used again (docs/FAKES.md).
+        math::Vec3 subStep = step;  // FAKE: a copy, `step` is not used again.
         math::Vec3 push(0.0f, 0.0f, 0.0f);
-        const math::Vec3* prevPtr;  // FAKE: declared outside the loop (docs/FAKES.md).
+        const math::Vec3* prevPtr;  // FAKE: declared outside the loop, for main's registers.
         bool clearAtStart = false;
         s32 halvings = 0;
         s32 extra = 0;
@@ -1518,8 +1520,8 @@ void CollectSceneFaces(HitFaceCollect* collect, CFaceList* out, HitFaceBounds* b
             continue;
         }
         // The face, and its back too for the two-sided kinds (bit 5); `behind` notes that the
-        // box's centre lies behind the side written. (-0.0f keeps the store's compare apart from
-        // the one checkFace gets, as main has it; see docs/FAKES.md.)
+        // box's centre lies behind the side written. 
+        // FAKE: -0.0f keeps the store's compare apart from the one checkFace gets, as main has it.
         f32 side = (center - a).Dot(normal);
         u32 partCount = scene->m_Parts.m_Count;
         u32 word = scene->m_Parts.m_Flags[partCount > part ? part : partCount - 1];

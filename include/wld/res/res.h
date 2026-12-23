@@ -56,7 +56,7 @@ inline const ResType* ResParent<T>::get() {
     return GetResType<Res>();
 }
 
-// FAKE: the type nodes are instantiated in src/wld/res/manager.cpp only (see the end of the file).
+// Kept (possibly original): the type nodes are instantiated in src/wld/res/manager.cpp only (see the end of the file).
 extern template const ResType* GetResType<Res>();
 
 // A resource, kept in one of the resource manager's lists (its node at 0x10) and in a slot of its
@@ -106,6 +106,8 @@ public:
 
     fs::ElfFile* m_File;  // 0x128
 };
+static_assert(sizeof(ResElf) == 0x130, "ResElf layout");
+static_assert(offsetof(ResElf, m_File) == 0x128, "ResElf layout");
 
 class ResHandle : public Handle<Res> {
 public:
@@ -113,7 +115,7 @@ public:
     // unit that builds a handle would emit an available_externally copy of the vtable, which
     // takes dso_local from it, and Manager::loadNow<ResElf> would store it through the GOT.
     ResHandle();
-    // FAKE: the vptr only, for BTLUNIT's constructor, which stores the fields itself (docs/FAKES.md).
+    // FAKE: the vptr only, for BTLUNIT's constructor, which stores the fields itself.
     explicit ResHandle(NoInit fields);
     explicit ResHandle(Res* res);
     // FAKE: tag selecting HandleBase::setLink() for Manager::load/loadNow existing-hit returns.
@@ -130,7 +132,7 @@ public:
     T* getAs() const;
 };
 
-// FAKE: the type nodes are instantiated in src/wld/res/manager.cpp only, so that every other
+// Kept (possibly original): the type nodes are instantiated in src/wld/res/manager.cpp only, so that every other
 // unit reaches them through the GOT, as main does (they sit in the resource manager's data).
 extern template const ResType* GetResType<ResElf>();
 

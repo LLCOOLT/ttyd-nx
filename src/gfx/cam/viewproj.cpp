@@ -18,6 +18,7 @@ static math::Vec3 DegreeToRadian(const nn::util::Vector3f& deg) {
                       nn::util::DegreeToRadian(v.get_z()));
 }
 
+// The three angles of a vector, in degrees instead of radians.
 static math::Vec3 RadianToDegree(const nn::util::Vector3f& rad) {
     math::Vec3 v(rad);
     return math::Vec3(nn::util::RadianToDegree(v.get_x()), nn::util::RadianToDegree(v.get_y()),
@@ -83,12 +84,14 @@ static void ViewProjMtx(nn::util::MatrixRowMajor4x4fType* out, float32x4x4_t vie
     out->_m = r;
 }
 
-// FAKE: noinline (docs/FAKES.md): main calls it out of line; with the zoom built lane by lane it
-// becomes cheap enough for setTypeToOrtho to inline.
+// Narrows the projection's window to the screen zoom, blended in by m_ZoomAlpha. With m_ZoomClipping the zoomed part
+// is kept inside the screen. m_ZoomResult keeps the zoom's centre and half size.
+// FAKE: noinline: main calls it out of line; with the zoom built lane by lane it becomes cheap enough for
+// setTypeToOrtho to inline.
 __attribute__((noinline)) void Projection::calcZoom(f32* left, f32* right, f32* bottom, f32* top) {
     if (m_ZoomAlpha == 0.0f || (m_ZoomCenterX == 0.0f && m_ZoomCenterY == 0.0f && m_ZoomScale == 1.0f)) {
         m_ZoomResult = math::Vec3(0.0f, 0.0f, 1.0f);
-        // FAKE: FAKE_BARRIER (docs/FAKES.md): main stores the no-zoom result in its own block.
+        // FAKE: FAKE_BARRIER: main stores the no-zoom result in its own block.
         FAKE_BARRIER();
         return;
     }
@@ -318,7 +321,7 @@ void Shake::calc(f32 step) {
     f32 height = 0.0f;
     f32 width = 0.0f;
     f32 maxHeight = 0.0f;
-    // FAKE: unroll(disable) (docs/FAKES.md): main keeps the loop over the channels rolled.
+    // FAKE: unroll(disable): main keeps the loop over the channels rolled.
     // FAKE: iterate via Channel* p alongside s32 i so IndVarSimplify does not widen i to i64
     // (keeping LSR's cmp w8, #0x60), and use congruent IV j on m_Time so FE LICM/LoopUnswitch
     // sees MayAlias on g_SystemFlags while SCEV/IndVarSimplify folds j - i -> 0 for BE LICM.
@@ -355,6 +358,7 @@ void Shake::calc(f32 step) {
         f32 w = std::fabs(chW) * rate;
         if (maxWidth < w) {
             maxWidth = w;
+            // FAKE: a volatile access, so that it stays where it is.
             width = rate * *const_cast<volatile f32*>(&channel.m_Width);
         }
         f32 h = std::fabs(chH) * rate;
@@ -362,6 +366,7 @@ void Shake::calc(f32 step) {
             maxHeight = h;
             height = rate * *const_cast<volatile f32*>(&channel.m_Height);
         }
+        // FAKE: a volatile access, so that it stays where it is.
         f32 count = *const_cast<volatile f32*>(&channel.m_Count);
         if (count > 0.0f) {
             count -= step;
@@ -456,14 +461,15 @@ static inline float32x4_t InverseTranslation(float32x4x4_t m) {
     float32x4_t r2_zxyw = vcombine_f32(r2_zx, r2_yw);
     float32x4_t r2_yzxw = vcombine_f32(r2_yz, r2_xw);
     float32x4_t p0 = vmulq_f32(vmulq_f32(m.val[0], r1_yzxw), r2_zxyw);
-    // FAKE: __builtin_annotation (docs/FAKES.md): rank r0 after r1_zxyw and r2_yzxw after
-    // (r1_zxyw * r0) so Reassociate keeps (r1_zxyw * r0) * r2_yzxw without INLINEASM
-    // scheduling effects (as MatrixInverse4x3 does).
+    // FAKE: __builtin_annotation: rank r0 after r1_zxyw and r2_yzxw after (r1_zxyw * r0) so
+    // Reassociate keeps (r1_zxyw * r0) * r2_yzxw without INLINEASM scheduling effects (as
+    // MatrixInverse4x3 does).
     uint64x2_t m0u = vreinterpretq_u64_f32(m.val[0]);
     uint64x2_t m0u_ann = {__builtin_annotation(vgetq_lane_u64(m0u, 0), "fake"),
                           __builtin_annotation(vgetq_lane_u64(m0u, 1), "fake")};
     float32x4_t r0 = vreinterpretq_f32_u64(m0u_ann);
     uint64x2_t r2u = vreinterpretq_u64_f32(r2_yzxw);
+    // FAKE: the annotation hides `vgetq_lane_u64(r2u, 1)` from the optimiser.
     uint64x2_t r2u_ann = {__builtin_annotation(vgetq_lane_u64(r2u, 0), "fake"),
                           __builtin_annotation(vgetq_lane_u64(r2u, 1), "fake")};
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), vreinterpretq_f32_u64(r2u_ann));
@@ -539,15 +545,14 @@ void View::getEyeAndDir(math::Vec3* eye, math::Vec3* dir) const {
     dir->_v = Normalized(math::Vec3(lookAt) - math::Vec3(lookEye))._v;
 }
 
-// Defined here, not in the header: main's callers inline it only after the link.
+// The direction the camera looks in.
 nn::util::Vector3fType View::getDir() const {
     nn::util::Vector3fType eyeAndDir[2];
     getEyeAndDir(static_cast<math::Vec3*>(&eyeAndDir[0]), static_cast<math::Vec3*>(&eyeAndDir[1]));
     return eyeAndDir[1];
 }
 
-// The SDK's MatrixInverse4x3 (0 for a singular matrix) with the transposed rotation's
-// products in main's order.
+// The inverse of a 4x3 matrix, all zero for a singular one.
 static inline float32x4x4_t InvLocal(float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
         m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
@@ -559,7 +564,7 @@ static inline float32x4x4_t InvLocal(float32x4x4_t m) {
         m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    // FAKE: FAKE_VALUE_FP (docs/FAKES.md): rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    // FAKE: FAKE_VALUE_FP: rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
     float32x4_t r0 = m.val[0];
     FAKE_VALUE_FP(r0);
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
@@ -630,10 +635,12 @@ static inline void LookAlong(float32x4x4_t* out, float32x4_t eye, float32x4_t ba
     MatrixTranspose4x3(out, axisX, axisY, axisZ);
 }
 
+// The view matrix of a camera at `eye` that looks at `target`.
 static inline void LookAt(float32x4x4_t* out, float32x4_t eye, float32x4_t target, float32x4_t up) {
     LookAlong(out, eye, vsubq_f32(eye, target), up);
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) void View::updateMatrices() {
     if (m_ShakeOffset != nullptr) {
         m_ViewMtx->set_axis_w(m_ViewMtx->get_axis_w() + *m_ShakeOffset);
@@ -726,7 +733,7 @@ static inline float Poly(float x) {
 }
 
 // nn::util::Atan2Est with the polynomial written out in each octant.
-// FAKE: always_inline (docs/FAKES.md), as for AtanEst: eight polynomial copies.
+// FAKE: always_inline, as for AtanEst: eight polynomial copies.
 __attribute__((always_inline)) static inline float Atan2L(float y, float x) {
     if (x == 0.0f && y == 0.0f) {
         return 0.0f;
@@ -952,8 +959,10 @@ bool Viewproj::calcScreenPosForMessage(math::Vec3* screen, const math::Vec3& wor
     return CalcScreenPosIfVisible(screen, point + dir, *this);
 }
 
+// The point in the world behind a position on the screen, `depth` being 0 to 1 between the near and the far plane.
+// Always returns true.
 // 0x71002408ec
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from GetScreenToWorldPos and ScissorOffscreen.
+// FAKE: noinline: main calls it out of line from GetScreenToWorldPos and ScissorOffscreen.
 __attribute__((noinline)) bool Viewproj::calcWorldPos(math::Vec3* world, const math::Vec3& screen, f32 depth) {
     // Through the inverse of view * projection, divided by w.
     math::Mtx44 viewProj;
@@ -993,11 +1002,12 @@ static math::Vec3 NearestAngle(const math::Vec3& from, const nn::util::Vector3f&
     return to;
 }
 
-// main lerps a vector with one fused multiply-add (fmla).
+// The vector between `from` and `to` at `rate` (0 to 1).
 static math::Vec3 Lerp(const nn::util::Vector3f& from, const nn::util::Vector3f& to, f32 rate) {
     return math::Vec3(vfmaq_f32(from._v, vdupq_n_f32(rate), vsubq_f32(to._v, from._v)));
 }
 
+// The number between `from` and `to` at `rate` (0 to 1).
 static f32 Lerp(f32 from, f32 to, f32 rate) {
     return (1.0f - rate) * from + to * rate;
 }

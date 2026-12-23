@@ -22,8 +22,8 @@ namespace fld {
 namespace cases {
 
 // A copy of a shape of the map's data.
-// FAKE: stands for CBShapeData::Shape's copy constructor (docs/FAKES.md): main copies every member
-// but the index, which the implicit copy does not do.
+// FAKE: stands for CBShapeData::Shape's copy constructor: main copies every member but the index,
+// which the implicit copy does not do.
 struct ShapeCopy {
     ShapeCopy(const CBShapeData::Shape& o)
         : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute),

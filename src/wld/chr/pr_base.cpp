@@ -1,6 +1,5 @@
 // wld::chr::PrBase::entry and calc: their own unit in main (0x71008df8ec-0x71008e1228, between the
-// StyleChange state's unit, ended by its throw stub, and the throw stubs before HipAttack). Split from
-// state/style_change.cpp.
+// StyleChange state's unit, ended by its throw stub, and the throw stubs before HipAttack).
 
 #include <algorithm>
 #include <cmath>

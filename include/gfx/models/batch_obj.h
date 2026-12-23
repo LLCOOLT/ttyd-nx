@@ -99,6 +99,14 @@ public:
     nn::util::Vector4fType m_Offset;  // 0x790: added to every instance's position
     s32 m_CollectType;    // 0x7a0: of the draw element (1)
 };
+static_assert(sizeof(BatchObj) == 0x7b0, "BatchObj layout");
+static_assert(offsetof(BatchObj, m_Memory) == 0x5d8, "BatchObj layout");
+static_assert(offsetof(BatchObj, m_InstanceCount) == 0x628, "BatchObj layout");
+static_assert(offsetof(BatchObj, m_CollectType) == 0x7a0, "BatchObj layout");
+static_assert(sizeof(BatchObj::Group) == 0x14, "BatchObj::Group layout");
+static_assert(offsetof(BatchObj::Group, m_Flag) == 0x10, "BatchObj::Group layout");
+static_assert(sizeof(BatchObj::Instance) == 0xb0, "BatchObj::Instance layout");
+static_assert(offsetof(BatchObj::Instance, m_IsVisible) == 0xa0, "BatchObj::Instance layout");
 
 }  // namespace models
 }  // namespace gfx

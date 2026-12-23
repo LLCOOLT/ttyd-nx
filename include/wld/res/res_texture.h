@@ -2,6 +2,8 @@
 
 // A texture file (.bntx) of the world (RTTI wld::res::ResTexture): its fs::BntxFile is opened with the default file memory.
 
+#include <stddef.h>
+
 #include "fs/file.h"
 #include "wld/res/res.h"
 
@@ -22,8 +24,10 @@ public:
 
     fs::File* m_File;  // 0x128
 };
+static_assert(sizeof(ResTexture) == 0x130, "ResTexture layout");
+static_assert(offsetof(ResTexture, m_File) == 0x128, "ResTexture layout");
 
-// FAKE: instantiated in src/wld/res/manager.cpp only (see res.h).
+// Kept (possibly original): instantiated in src/wld/res/manager.cpp only (see res.h).
 extern template const ResType* GetResType<ResTexture>();
 
 }  // namespace res

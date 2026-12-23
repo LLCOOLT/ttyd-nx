@@ -17,8 +17,6 @@
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
 
-#define HIDDEN __attribute__((visibility("hidden")))
-
 // The screen extent the test allows past the edges (-1 to 1 across the screen).
 static const f32 SCREEN_MARGIN = 1.05f;
 
@@ -63,6 +61,7 @@ bool IsInScreen(ChrHandle handle, f32 expand_w, f32 expand_h) {
     return !out;
 }
 
+// Whether a character is within the picture.
 static bool IsInScreen(ChrHandle handle) {
     return IsInScreen(handle, 0.0f, 0.0f);
 }

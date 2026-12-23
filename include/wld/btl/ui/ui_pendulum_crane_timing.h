@@ -3,6 +3,8 @@
 // The display of the timed press on a swinging gauge (RTTI wld::btl::ui::UIPendulumCraneTiming,
 // vtable 0x7100ee3d10).
 
+#include <stddef.h>
+
 #include "wld/btl/ui/ui.h"
 
 namespace wld {
@@ -39,6 +41,9 @@ public:
     // PENDULUM_CRANE_TIMING_STATE_*
     s32 m_State = 0;  // 0x210
 };
+static_assert(sizeof(UIPendulumCraneTiming) == 0x220, "UIPendulumCraneTiming layout");
+static_assert(offsetof(UIPendulumCraneTiming, m_Base) == 0x1f0, "UIPendulumCraneTiming layout");
+static_assert(offsetof(UIPendulumCraneTiming, m_State) == 0x210, "UIPendulumCraneTiming layout");
 
 // UIPendulumCraneTiming::m_State: off, shown, closing.
 const s32 PENDULUM_CRANE_TIMING_STATE_NONE = 0;

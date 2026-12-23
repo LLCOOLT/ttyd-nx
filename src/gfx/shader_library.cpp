@@ -70,7 +70,7 @@ void ShaderLibrary::load(const char* name) {
 
 // FAKE: a construction that makes this unit emit `std::__shared_ptr_emplace<Shader>` (its vtable and
 // members), which main places after ShaderLibrary::load; with the unit early in data/link_order.txt
-// the shader users reach the vtable through the GOT, as in main (docs/FAKES.md).
+// the shader users reach the vtable through the GOT, as in main.
 std::shared_ptr<Shader> MakeShader() { return std::make_shared<Shader>("", ""); }
 
 }  // namespace gfx

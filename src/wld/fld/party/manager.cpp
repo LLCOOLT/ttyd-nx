@@ -13,6 +13,7 @@
 #include "gfx/cam/viewproj.h"
 #include "gfx/scene_obj.h"
 #include "wld/chr/chr.h"
+#include "wld/chr/hit_part.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/party/active.h"
 #include "wld/fld/party/manager.h"
@@ -26,13 +27,12 @@ namespace fld {
 namespace party {
 
 // FAKE: Manager::getPartyList() for Party::updateMove (party.cpp), where main inlines it at the link; the other callers
-// need the copy that party.cpp defines (docs/FAKES.md).
+// need the copy that party.cpp defines.
 std::list<Party*> GetPartyListCopy(const Manager* manager) {
     return manager->m_PartyList;
 }
 
-// FAKE: the reset of a function's context for Party::init (party.cpp), where main inlines it only at the link
-// (docs/FAKES.md).
+// FAKE: the reset of a function's context for Party::init (party.cpp), where main inlines it only at the link.
 void ResetFuncAtLink(chr::ScriptFunc* func) {
     func->m_Context.reset();
 }
@@ -250,6 +250,7 @@ static inline void FollowMario(Party* party) {
     }
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void AddPartyLast(Manager* mgr, Party* party) {
     (void)std::distance(mgr->m_PartyList.begin(), mgr->m_PartyList.end());
     player::Player* mario = player::g_Manager->find("mario");
@@ -268,6 +269,7 @@ __attribute__((always_inline)) static inline void AddPartyLast(Manager* mgr, Par
         Target* target = &party->m_Target;
         target->first = tail;
         Party** nextFollowerPtr = &tail->m_NextFollower;
+        // FAKE: an empty asm hides `nextFollowerPtr` from the optimiser.
         FAKE_VALUE_VOLATILE(nextFollowerPtr);
         FAKE_USE_VOLATILE(tail);
         target->isSecond = false;
@@ -303,6 +305,7 @@ void Manager::addParty(Party* party, bool last) {
             } while (next != nullptr);
         }
         Party** nextFollowerPtr = &tail->m_NextFollower;
+        // FAKE: an empty asm hides `nextFollowerPtr` from the optimiser.
         FAKE_VALUE_VOLATILE(nextFollowerPtr);
         Target* target = &party->m_Target;
         FAKE_VALUE_VOLATILE(target);
@@ -357,6 +360,7 @@ PartyHandle Manager::create(const EntryParam& param) {
             changed = false;
         }
         if (changed) {
+            // FAKE: an empty asm that counts as a write to memory, so that values are read again after it.
             FAKE_CLOBBER();
             party->m_PosChangeFrame = sys::g_Counter;
         }
@@ -461,7 +465,7 @@ void Manager::startCloudWind() {
         return;
     }
     Party* party = g_Manager->m_Following;
-    chr::HitShape::Part* wind = party->m_HitShape->findPart("wind_hit");
+    chr::HitShape::Part* wind = chr::FindPart(party->m_HitShape, "wind_hit");
     f32 power = m_CloudWindPower;
     m_CloudWindTime = 0.0f;
     m_CloudWindPowerMax = power;
@@ -493,7 +497,7 @@ void Manager::addCloudWindTime(f32 time) {
         return;
     }
     Party* party = g_Manager->m_Following;
-    chr::HitShape::Part* wind = party->m_HitShape->findPart("wind_hit");
+    chr::HitShape::Part* wind = chr::FindPart(party->m_HitShape, "wind_hit");
     f32 next = m_CloudWindTime + time;
     f32 power = (next / m_CloudWindTimeMax) * 0.8f + 0.2f;
     if (power > m_CloudWindPowerMax) {
@@ -509,7 +513,7 @@ bool Manager::isInCloudWind(const math::Vec3& pos) {
     if (!IsBlowingWind()) {
         return false;
     }
-    chr::HitShape::Part* wind = g_Manager->m_Following->m_HitShape->findPart("wind_hit");
+    chr::HitShape::Part* wind = chr::FindPart(g_Manager->m_Following->m_HitShape, "wind_hit");
     math::Vec3 p = pos;
     player::Player* mario = player::g_Manager->find("mario");
     if (wind->shape != nullptr && !wind->shape->isEnabled()) {
@@ -546,7 +550,7 @@ bool Manager::isInCloudWindFix(const math::Vec3& pos) {
     if (!IsBlowingWind()) {
         return false;
     }
-    chr::HitShape::Part* wind = g_Manager->m_Following->m_HitShape->findPart("wind_hit");
+    chr::HitShape::Part* wind = chr::FindPart(g_Manager->m_Following->m_HitShape, "wind_hit");
     math::Vec3 p = pos;
     player::Player* mario = player::g_Manager->find("mario");
     if (wind->shape != nullptr && !wind->shape->isEnabled()) {

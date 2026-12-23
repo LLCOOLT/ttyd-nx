@@ -405,6 +405,7 @@ void GlowFilter::draw(CommandBuffer& buffer) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
+// Resizes the blur targets when the screen size changes (event 0, with the new size). True for that event only.
 bool GlowFilter::onEvent(s32 event, const void* arg) {
     if (event == 0) {
         const nn::util::Float2* size = static_cast<const nn::util::Float2*>(arg);
@@ -420,6 +421,7 @@ bool GlowFilter::onEvent(s32 event, const void* arg) {
     return event == 0;
 }
 
+// Writes the frame's constants: the glow's strength and the blur steps of the four sizes.
 void GlowFilter::calc() {
     ScreenSpaceObj::calc();
     SetElementView(m_Elements[0].get(), m_CharaCamera, true);
@@ -453,6 +455,7 @@ void GlowFilter::calc() {
     }
 }
 
+// Has no parameters in the render parameter files.
 void GlowFilter::exchangeParams(ParamArchive& archive) {}
 
 }  // namespace gfx

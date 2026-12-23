@@ -23,7 +23,7 @@ int AddCompressor(AudioRendererConfig* config, CompressorType* compressor, Final
 int AddCompressor(AudioRendererConfig* config, CompressorType* compressor, SubMixType* mix, int channelCount);
 void RemoveCompressor(AudioRendererConfig* config, CompressorType* compressor, FinalMixType* mix);
 void RemoveCompressor(AudioRendererConfig* config, CompressorType* compressor, SubMixType* mix);
-bool IsCompressorRemovable(CompressorType* compressor);
+bool IsCompressorRemovable(const CompressorType* compressor);
 void SetCompressorInputOutput(CompressorType* compressor, const int8_t* input, const int8_t* output, int count);
 void SetCompressorAttackTime(CompressorType* compressor, TimeSpan time);
 void SetCompressorReleaseTime(CompressorType* compressor, TimeSpan time);

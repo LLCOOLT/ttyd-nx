@@ -1,8 +1,4 @@
 // The script namespace `window`: the select window (ui::hud::SelectWindow) and the HUD counters.
-//
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// data/lto_symbols.txt gives them stand-ins: the registration records take their addresses with
-// adrp/add, as from this file.
 
 #include "../add_on/scriptarray/scriptarray.h"
 #include "as/context.h"
@@ -11,6 +7,7 @@
 #include "as/variable.h"
 #include "pouch/pouch.h"
 #include "wld/btl/constants.h"
+#include "script/badgeshop.h"
 #include "script/game.h"
 #include "ui/hud/select_window.h"
 #include "ui/hud/selector.h"
@@ -20,8 +17,6 @@
 #include "wld/fld/item/data.h"
 #include "wld/manager.h"
 #include "wld/res/res.h"
-
-#define HIDDEN __attribute__((visibility("hidden")))
 
 using pouch::g_PouchData;
 
@@ -59,6 +54,8 @@ static void ChangeKind(ui::hud::SelectWindow* window, s32 type) {
 
 // The items ItemSelect offers (indices into the item table, -1 after the last; 0x71025b19a0).
 static s32 s_ItemSelectItems[64];
+// The items ItemSelect_Create offers, in the same form (0x71025b1aa0).
+static s32 s_ItemSelectCreateItems[64];
 
 // The name of item `index` of the item table.
 static const char* ItemName(s32 index) {
@@ -202,11 +199,11 @@ static void ItemSelect_Create(CScriptArray& array) {
             return;
         }
         for (s32 i = 0; i < 64; i++) {
-            s_ItemSelectItems[i] = -1;
+            s_ItemSelectCreateItems[i] = -1;
         }
         for (u32 i = 0; i < array.GetSize(); i++) {
             as::string name = *static_cast<as::string*>(array.At(i));
-            s_ItemSelectItems[i] = FindItemIndex(name.c_str());
+            s_ItemSelectCreateItems[i] = FindItemIndex(name.c_str());
         }
         ChangeKind(ui::g_Manager->m_SelectWindow, 0);
     }
@@ -215,7 +212,7 @@ static void ItemSelect_Create(CScriptArray& array) {
         return;
     }
     // std::string(""): main zeroes the temporary with one strh.
-    ui::hud::OpenItemSelectWindow(s_ItemSelectItems, std::string(""));
+    ui::hud::OpenItemSelectWindow(s_ItemSelectCreateItems, std::string(""));
     as::Context::current()->done();
 }
 
@@ -520,7 +517,7 @@ static void SelectIndex_Close() {
 }
 
 static void TeresaBadgeItemListInit() {
-    ui::hud::InitTeresaBadgeItemList();
+    badgeshop::TeresaBadgeItemListInit();
     as::Context::current()->done();
 }
 

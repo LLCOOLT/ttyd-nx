@@ -18,6 +18,8 @@ static void evt_StatusOpen() {
     as::Context::current()->done();
 }
 
+// Closes the status display at the top of the screen, but only while Mario is played, not Peach or
+// Bowser.
 static void evt_StatusClose() {
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
         u32 flags = ui::hud::g_StatusWork.flags;
@@ -37,12 +39,14 @@ static void evt_StatusClose() {
     as::Context::current()->done();
 }
 
+// Starts the lesson in which the menu is opened and explained.
 static void lectureOn() {
     ui::hud::g_WinWork.flags |= ui::hud::WIN_LECTURE_KEY_OFF | ui::hud::WIN_HIDDEN;
     ui::hud::g_WinWork.lectureStep = 0;
     as::Context::current()->done();
 }
 
+// Whether the lesson about the menu is still going on.
 static bool lectureCheck() {
     u16 flags = ui::hud::g_WinWork.flags;
     if (!(flags & ui::hud::WIN_HIDDEN)) {
@@ -52,12 +56,14 @@ static bool lectureCheck() {
     return (flags & ui::hud::WIN_HIDDEN) != 0;
 }
 
+// Locks or unlocks the buttons during the lesson about the menu.
 static void lectureSetKeyOffFlag(bool isOn) {
     ui::hud::g_WinWork.flags =
         (ui::hud::g_WinWork.flags & ~ui::hud::WIN_LECTURE_KEY_OFF) | (isOn ? ui::hud::WIN_LECTURE_KEY_OFF : 0);
     as::Context::current()->done();
 }
 
+// Waits until the lesson about the menu has come to step `seq`. The buttons work only meanwhile.
 static void lectureWait(s32 seq) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::g_WinWork.flags &= ~ui::hud::WIN_LECTURE_KEY_OFF;
@@ -72,6 +78,7 @@ static void lectureWait(s32 seq) {
     as::Context::current()->done();
 }
 
+// Whether the enemy `kind` has been tattled on.
 static bool is_monosiri(as::string kind) {
     char name[128];
     sprintf(name, "GSWF_BTL_MONOSIRI_%s", kind.c_str());
@@ -79,6 +86,7 @@ static bool is_monosiri(as::string kind) {
     return pouch::g_Switch->getGswf(name);
 }
 
+// Notes that the enemy `kind` has been tattled on.
 static inline void set_monosiri(as::string kind) {
     char name[128];
     sprintf(name, "GSWF_BTL_MONOSIRI_%s", kind.c_str());
@@ -86,6 +94,7 @@ static inline void set_monosiri(as::string kind) {
     as::Context::current()->done();
 }
 
+// Notes that the enemy `kind` has been tattled on, and returns its name for a message.
 static as::string monosiri_on(as::string kind) {
     set_monosiri(kind);
     const ui::hud::MonosiriData* data = ui::hud::GetMonosiriData(kind.c_str());

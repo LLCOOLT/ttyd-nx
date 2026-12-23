@@ -21,6 +21,7 @@ inline f32 GetFloatArg(Script* script, f32 arg) {
 
 }  // namespace
 
+// Sets the name of the sound to play.
 // 0x7100092838
 void ScriptFuncPlay::SetName(const char* name) {
     if (name != nullptr) {
@@ -28,6 +29,7 @@ void ScriptFuncPlay::SetName(const char* name) {
     }
 }
 
+// Plays the sound, at the script's actor when it has one.
 // 0x7100092848
 ScriptFuncBase::Result ScriptFuncPlay::Execute(bool first) {
     if (m_Name[0] == '\0') {
@@ -45,6 +47,7 @@ ScriptFuncBase::Result ScriptFuncPlay::Execute(bool first) {
     return RESULT_NEXT;
 }
 
+// Sets the name of the music to play.
 // 0x71000929e8
 void ScriptFuncBgmPlay::SetName(const char* name) {
     if (name != nullptr) {
@@ -52,6 +55,7 @@ void ScriptFuncBgmPlay::SetName(const char* name) {
     }
 }
 
+// Plays the music. The step's volume is in percent.
 // 0x71000929f8
 ScriptFuncBase::Result ScriptFuncBgmPlay::Execute(bool first) {
     if (m_Name[0] != '\0') {
@@ -62,24 +66,28 @@ ScriptFuncBase::Result ScriptFuncBgmPlay::Execute(bool first) {
     return RESULT_NEXT;
 }
 
+// Stops the music.
 // 0x7100092ab8
 ScriptFuncBase::Result ScriptFuncBgmStop::Execute(bool first) {
     bgm::Stop(GetFloatArg(m_Script, m_Fade));
     return RESULT_NEXT;
 }
 
+// Pauses the music.
 // 0x7100092b08
 ScriptFuncBase::Result ScriptFuncBgmPause::Execute(bool first) {
     bgm::Pause(GetFloatArg(m_Script, m_Fade));
     return RESULT_NEXT;
 }
 
+// Goes on with paused music.
 // 0x7100092b58
 ScriptFuncBase::Result ScriptFuncBgmResume::Execute(bool first) {
     bgm::ResumePause(GetFloatArg(m_Script, m_Fade));
     return RESULT_NEXT;
 }
 
+// Turns the music down to the step's percentage.
 // 0x7100092ba8
 ScriptFuncBase::Result ScriptFuncBgmSilent::Execute(bool first) {
     f32 rate = GetFloatArg(m_Script, m_Rate);
@@ -88,6 +96,7 @@ ScriptFuncBase::Result ScriptFuncBgmSilent::Execute(bool first) {
     return RESULT_NEXT;
 }
 
+// Sets the name of the mixer slot.
 // 0x7100092c50
 void ScriptFuncSlotVol::SetName(const char* name) {
     if (name != nullptr) {
@@ -95,6 +104,7 @@ void ScriptFuncSlotVol::SetName(const char* name) {
     }
 }
 
+// Sets the volume of the mixer slot, in percent.
 // 0x7100092c60
 ScriptFuncBase::Result ScriptFuncSlotVol::Execute(bool first) {
     if (m_Name[0] != '\0') {
@@ -105,6 +115,7 @@ ScriptFuncBase::Result ScriptFuncSlotVol::Execute(bool first) {
     return RESULT_NEXT;
 }
 
+// Sets the name of the mixer slot.
 // 0x7100092d18
 void ScriptFuncSlotLpf::SetName(const char* name) {
     if (name != nullptr) {
@@ -112,6 +123,7 @@ void ScriptFuncSlotLpf::SetName(const char* name) {
     }
 }
 
+// Sets the low-pass filter of the mixer slot, in percent.
 // 0x7100092d28
 ScriptFuncBase::Result ScriptFuncSlotLpf::Execute(bool first) {
     if (m_Name[0] != '\0') {
@@ -122,6 +134,7 @@ ScriptFuncBase::Result ScriptFuncSlotLpf::Execute(bool first) {
     return RESULT_NEXT;
 }
 
+// Sets the name of the event to run.
 // 0x7100092de0
 void ScriptFuncEvent::SetName(const char* name) {
     if (name != nullptr) {
@@ -129,6 +142,7 @@ void ScriptFuncEvent::SetName(const char* name) {
     }
 }
 
+// Runs another event.
 // 0x7100092df0
 ScriptFuncBase::Result ScriptFuncEvent::Execute(bool first) {
     if (m_Name[0] != '\0') {
@@ -137,12 +151,14 @@ ScriptFuncBase::Result ScriptFuncEvent::Execute(bool first) {
     return RESULT_NEXT;
 }
 
+// Sets the time to wait.
 // 0x7100092e1c
 void ScriptFuncWait::SetTime(s32 arg) {
     m_Arg = arg;
     m_Time = static_cast<f32>(m_Script->GetVar(arg));
 }
 
+// Waits until the time has passed. It is counted in frames.
 // 0x7100092e4c
 ScriptFuncBase::Result ScriptFuncWait::Execute(bool first) {
     if (first) {
@@ -165,6 +181,7 @@ void ScriptFuncIf::SetLhs(s32 lhs) { m_Lhs = lhs; }
 // 0x7100093078
 void ScriptFuncIf::SetRhs(s32 rhs) { m_Rhs = rhs; }
 
+// Jumps back to the start of the loop until it has run the given number of times.
 ScriptFuncBase::Result ScriptFuncLoop::Execute(bool first) {
     if (first && !m_Script->PopLoop()) {
         m_Count = m_Script->GetVar(m_Arg);
@@ -230,18 +247,23 @@ ScriptFuncBase::Result ScriptFuncIf::Execute(bool first) {
     }
 }
 
+// Sets the variable to write.
 void ScriptFuncSet::SetVar(s32 var) { m_Var = var; }
 
+// Sets the value to write.
 void ScriptFuncSet::SetValue(s32 value) { m_Value = value; }
 
+// Stores the value in the variable.
 ScriptFuncBase::Result ScriptFuncSet::Execute(bool first) {
     s32 value = m_Script->GetVar(m_Value);
     m_Script->SetVar(m_Var, value);
     return RESULT_NEXT;
 }
 
+// Sets the variable to write.
 void ScriptFuncAdd::SetVar(s32 var) { m_Var = var; }
 
+// Sets the value to add.
 void ScriptFuncAdd::SetValue(s32 value) { m_Value = value; }
 
 // The variable is read but not used: the game's Add (and Sub) store the plain value, as Set does.
@@ -252,10 +274,13 @@ ScriptFuncBase::Result ScriptFuncAdd::Execute(bool first) {
     return RESULT_NEXT;
 }
 
+// Sets the variable to write.
 void ScriptFuncSub::SetVar(s32 var) { m_Var = var; }
 
+// Sets the value to subtract.
 void ScriptFuncSub::SetValue(s32 value) { m_Value = value; }
 
+// Stores the plain value, as Add does: nothing is subtracted.
 ScriptFuncBase::Result ScriptFuncSub::Execute(bool first) {
     m_Script->GetVar(m_Var);
     s32 value = m_Script->GetVar(m_Value);

@@ -3,6 +3,7 @@
 // gfx::PeraObjShadow (RTTI names): the shadows of the paper characters ("pera"). Only part of
 // the members are mapped.
 
+#include <stddef.h>
 #include <array>
 #include <map>
 #include <memory>
@@ -52,6 +53,7 @@ public:
 
     UniformBuffer m_Buffer;  // 0x00
 };
+static_assert(sizeof(Volume) == 0xa0, "Volume layout");
 
 class PeraObjShadow : public RenderObj, private UtilMixin {
 public:
@@ -252,6 +254,31 @@ public:
     bool m_UsesSmallTexture;                // 0x8a17
     bool m_DisableScaleOffsetVolumeForNpc;  // 0x8a18
 };
+static_assert(sizeof(PeraObjShadow) == 0x8a20, "PeraObjShadow layout");
+static_assert(offsetof(PeraObjShadow, m_Mesh) == 0x5b0, "PeraObjShadow layout");
+static_assert(offsetof(PeraObjShadow, m_MaskBlend) == 0xda8, "PeraObjShadow layout");
+static_assert(offsetof(PeraObjShadow, m_BorderLinearSampler) == 0xf90, "PeraObjShadow layout");
+static_assert(offsetof(PeraObjShadow, m_ShadowTexture) == 0x88a0, "PeraObjShadow layout");
+static_assert(offsetof(PeraObjShadow, m_Flag8a10) == 0x8a10, "PeraObjShadow layout");
+static_assert(offsetof(PeraObjShadow, m_DisableScaleOffsetVolumeForNpc) == 0x8a18, "PeraObjShadow layout");
+static_assert(sizeof(PeraObjShadow::CasterModel) == 0xe0, "PeraObjShadow::CasterModel layout");
+static_assert(offsetof(PeraObjShadow::CasterModel, m_Model) == 0xd8, "PeraObjShadow::CasterModel layout");
+static_assert(sizeof(PeraObjShadow::Caster) == 0x230, "PeraObjShadow::Caster layout");
+static_assert(offsetof(PeraObjShadow::Caster, m_View) == 0xe0, "PeraObjShadow::Caster layout");
+static_assert(offsetof(PeraObjShadow::Caster, m_Kind) == 0x21c, "PeraObjShadow::Caster layout");
+static_assert(offsetof(PeraObjShadow::Caster, m_IsMassInstanced) == 0x22a, "PeraObjShadow::Caster layout");
+static_assert(sizeof(PeraObjShadow::Channel) == 0x70, "PeraObjShadow::Channel layout");
+static_assert(offsetof(PeraObjShadow::Channel, m_SunShadowToOcclusion) == 0x1c, "PeraObjShadow::Channel layout");
+static_assert(offsetof(PeraObjShadow::Channel, m_Azimuth) == 0x38, "PeraObjShadow::Channel layout");
+static_assert(offsetof(PeraObjShadow::Channel, m_IgnoreMinimumVariance) == 0x64, "PeraObjShadow::Channel layout");
+static_assert(sizeof(PeraObjShadow::SizeLevel) == 0x140, "PeraObjShadow::SizeLevel layout");
+static_assert(offsetof(PeraObjShadow::SizeLevel, m_Gaussian) == 0x138, "PeraObjShadow::SizeLevel layout");
+static_assert(sizeof(PeraObjShadow::ReceiveConstants) == 0xc0, "PeraObjShadow::ReceiveConstants layout");
+static_assert(offsetof(PeraObjShadow::ReceiveConstants, m_BlurMinRate) == 0x90,
+              "PeraObjShadow::ReceiveConstants layout");
+static_assert(offsetof(PeraObjShadow::ReceiveConstants, m_Mapping) == 0xb0, "PeraObjShadow::ReceiveConstants layout");
+static_assert(sizeof(PeraObjShadow::CasterConstants) == 0x6c, "PeraObjShadow::CasterConstants layout");
+static_assert(offsetof(PeraObjShadow::CasterConstants, m_Center) == 0x60, "PeraObjShadow::CasterConstants layout");
 
 // Read off its unique_ptr reset (0x71009e4240): both buffers are finalized with m_Device, then the
 // layout's vertex state (and its memory).
@@ -277,5 +304,7 @@ struct PeraObjShadow::Mesh {
     Count m_IndexCount = Count();    // 0xd8
     s32 m_IndexBufferSize;           // 0xdc
 };
+static_assert(sizeof(PeraObjShadow::Mesh) == 0xe0, "PeraObjShadow::Mesh layout");
+static_assert(offsetof(PeraObjShadow::Mesh, m_IndexBufferSize) == 0xdc, "PeraObjShadow::Mesh layout");
 
 }  // namespace gfx

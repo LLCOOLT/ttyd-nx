@@ -50,6 +50,8 @@ public:
     ModelAnimSet* m_AnimSet;                 // 0x00
     nn::g3d::SkeletalAnimBlender m_Blender;  // 0x08 (the object is 0x30 bytes)
 };
+static_assert(sizeof(SkeletalBlend) == 0x30, "SkeletalBlend layout");
+static_assert(offsetof(SkeletalBlend, m_Blender) == 0x8, "SkeletalBlend layout");
 
 }  // namespace anim
 }  // namespace gfx

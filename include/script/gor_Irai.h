@@ -22,7 +22,12 @@ struct IraiWork {
 };
 static_assert(sizeof(IraiWork) == 0x6b4, "IraiWork layout");
 
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) IraiWork* g_Work;  // 0x710260cf10
 extern __attribute__((visibility("hidden"))) s32 g_Wrk00;       // 0x710260cf18: the request chosen
+
+// The tip of each request (GSW_IRI_NUM) at each hint level from 1, as the pause menu's log shows it
+// (0x7100f005a8).
+extern __attribute__((visibility("hidden"))) const char* const g_HintTips[IRAI_MAX + 1][7];
 
 }  // namespace gor_Irai

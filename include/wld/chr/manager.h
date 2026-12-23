@@ -62,6 +62,8 @@ public:
     // vtable in every derived destructor, which main does not.
     cam::RoadData* m_Road;
 };
+static_assert(sizeof(Manager) == 0x28, "Manager layout");
+static_assert(offsetof(Manager, m_Road) == 0x20, "Manager layout");
 
 // The characters' manager (0x710257a1b0, reached directly).
 extern Manager* g_Manager;

@@ -23,6 +23,7 @@ struct ResultMeshHit {
     u64 flags;         // 0x48: the mesh's attribute bits
     u32 attribute;     // 0x50
 };
+static_assert(offsetof(ResultMeshHit, attribute) == 0x50, "ResultMeshHit layout");
 
 }  // namespace result
 }  // namespace collision
@@ -46,6 +47,8 @@ struct hammerHitResult {
     bool isShake;   // 0x46
     bool passes;    // 0x47: the shape does not stop the swing
 };
+static_assert(sizeof(hammerHitResult) == 0x50, "hammerHitResult layout");
+static_assert(offsetof(hammerHitResult, passes) == 0x47, "hammerHitResult layout");
 
 }  // namespace col
 
@@ -113,6 +116,10 @@ public:
     f32 m_ShakeHeight = 0.0f;  // 0x100
     u8 pad_104[0x110 - 0x104];
 };
+static_assert(sizeof(Hammer) == 0x110, "Hammer layout");
+static_assert(offsetof(Hammer, m_HitFlags) == 0x40, "Hammer layout");
+static_assert(offsetof(Hammer, m_Silent) == 0x92, "Hammer layout");
+static_assert(offsetof(Hammer, m_ShakeHeight) == 0x100, "Hammer layout");
 
 }  // namespace player
 }  // namespace fld

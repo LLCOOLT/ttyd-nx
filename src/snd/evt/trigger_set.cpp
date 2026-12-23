@@ -24,6 +24,7 @@ void TriggerSet::Collect() {}
 // 0x7100095c60
 void TriggerSet::Update(f32 frames) {}
 
+// Hands the set back to its manager.
 // 0x7100095c64
 void TriggerSet::Release() { m_Manager->ReleaseTriggerSet(this); }
 
@@ -82,6 +83,7 @@ void TriggerSet::SetSeqVoice(const Handle& voice) {
     }
 }
 
+// Gives every trigger of the set all actions of an action set.
 // 0x71000960c0
 void TriggerSet::AttachActionSet(Handle& handle) {
     ActionSet* set = handle.Get<ActionSet>();
@@ -150,6 +152,7 @@ void TriggerSet::SetString(const char* str) {
     }
 }
 
+// Runs the actions that the set's triggers keep for their end.
 // 0x71000963ec
 void TriggerSet::FireOnRelease() {
     for (s32 i = 0; i < m_TriggerCount; i++) {
@@ -182,6 +185,7 @@ const f32 ATAN_SCALE[91] = {
     1.00809705f, 1.00404298f, 1.0f,
 };
 
+// The nearest whole number.
 inline s32 Round(f32 value) {
     if (value >= 0.0f) {
         return static_cast<s32>(value + 0.5f);
@@ -224,6 +228,7 @@ inline f32 AngleOf(f32 dx, f32 dz) {
     return 360.0f - angle;
 }
 
+// An angle in degrees, in radians.
 inline f32 ToRadians(f32 degrees) { return degrees * 3.1415927f / 180.0f; }
 
 }  // namespace
@@ -276,6 +281,7 @@ void AddPolar(f32 distance, f32 angle, f32* x, f32* z) {
     *z = zv - cos * distance;
 }
 
+// Turns (x, z) by `angle` degrees.
 // 0x7100097630
 void Rotate(f32 angle, f32* x, f32* z) {
     f32 rad = ToRadians(angle);

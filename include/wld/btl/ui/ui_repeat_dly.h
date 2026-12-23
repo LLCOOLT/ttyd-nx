@@ -3,6 +3,8 @@
 // The display of an action command that mashes a button to escape (RTTI wld::btl::ui::UIRepeatDly,
 // vtable 0x7100ee3118).
 
+#include <stddef.h>
+
 #include "snd/handle_ptr.h"
 #include "wld/btl/ui/ui.h"
 
@@ -53,6 +55,10 @@ public:
     // REPEAT_DLY_STATE_*
     s32 m_State = 0;  // 0x268
 };
+static_assert(sizeof(UIRepeatDly) == 0x270, "UIRepeatDly layout");
+static_assert(offsetof(UIRepeatDly, m_Base) == 0x1f0, "UIRepeatDly layout");
+static_assert(offsetof(UIRepeatDly, m_CheckScale) == 0x240, "UIRepeatDly layout");
+static_assert(offsetof(UIRepeatDly, m_State) == 0x268, "UIRepeatDly layout");
 
 // ACWork::m_Params[0] of the two-button game.
 const s32 REPEAT_DLY_MODE_TWO_KEYS = 16;

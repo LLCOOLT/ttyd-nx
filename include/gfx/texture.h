@@ -29,6 +29,8 @@ struct TextureInitArg {
     s32 m_TileMode;           // 0x1c
     s32 m_MultisampleCount;   // 0x20
 };
+static_assert(sizeof(TextureInitArg) == 0x24, "TextureInitArg layout");
+static_assert(offsetof(TextureInitArg, m_MultisampleCount) == 0x20, "TextureInitArg layout");
 
 class Texture {
 public:
@@ -97,6 +99,9 @@ public:
     char m_DebugLabel[0x20];                         // 0xa1
     u8 pad_c1[0xc8 - 0xc1];
 };
+static_assert(sizeof(Texture) == 0xc8, "Texture layout");
+static_assert(offsetof(Texture, m_ArrayViews) == 0x40, "Texture layout");
+static_assert(offsetof(Texture, m_DebugLabel) == 0xa1, "Texture layout");
 
 class ColorBuffer : public Texture {
 public:
@@ -112,6 +117,8 @@ public:
 
     std::unique_ptr<nn::gfx::ColorTargetView[]> m_Targets;  // 0xc8
 };
+static_assert(sizeof(ColorBuffer) == 0xd0, "ColorBuffer layout");
+static_assert(offsetof(ColorBuffer, m_Targets) == 0xc8, "ColorBuffer layout");
 
 class DepthBuffer : public Texture {
 public:
@@ -127,5 +134,7 @@ public:
 
     std::unique_ptr<nn::gfx::DepthStencilView[]> m_Targets;  // 0xc8
 };
+static_assert(sizeof(DepthBuffer) == 0xd0, "DepthBuffer layout");
+static_assert(offsetof(DepthBuffer, m_Targets) == 0xc8, "DepthBuffer layout");
 
 }  // namespace gfx

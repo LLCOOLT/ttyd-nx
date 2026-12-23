@@ -17,54 +17,10 @@
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
 #include "script/game.h"
+#include "script/tou_main.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/fld/npc/npc.h"
 #include "wld/res/res.h"
-
-namespace tou_main {
-
-// One fighter of the tournament (0xc bytes).
-struct Fighter {
-    u16 won : 1;         // 0: the last match was won
-    u16 excluded : 1;    // 1: not counted in the ranking
-    u16 inactive : 1;    // 2: not in the exhibition list
-    u16 exhibition : 1;  // 3: takes part in exhibition matches
-    u16 pad_4 : 12;
-    s32 id;              // 0x4
-    union {
-        s16 score;       // 0x8: the ranking sorts by it
-        u8 points[2];    // GSW_TOU_MATCH_POINT_R%02d_%1d
-    };
-    s16 pad_a;
-};
-
-struct Ranking {
-    s32 count;
-    Fighter* fighters;
-};
-
-// The fighters. Hidden: the ranking's code, not decompiled yet, is in this file in main.
-extern __attribute__((visibility("hidden"))) Ranking g_Ranking;  // 0x710260a360
-
-// Brings the ranking up to date after a match (0x7100a37c60).
-void UpdateRanking();
-
-// The rank of the player: the fighters ranked above the first one out of the ranking.
-s32 GetPlayerRank();
-// How far the story of the arena is: 4 after the reentry of chapter 5, 3 after the return from
-// Glitzville's end, 2 from the event STG3_32 on, 1 from STG3_04 on, else 0.
-u32 GetArenaPhase();
-// The fighter `index` of the member selection list (`exhibition`: the exhibition list) and its
-// name, its name in the window, and its index in the fighter table (-1: none).
-const char* GetListFighterName(s32 index, bool exhibition);
-const char* GetListFighterSelectMsg(s32 index, bool exhibition);
-s32 GetListFighterNo(s32 index);
-// How many fighters the list has, and whether its fighter `index` is out of the ranking (the
-// player's row). Only copies inlined at the link exist (TouRanking::update).
-s32 GetListFighterCount(bool exhibition);
-bool IsListFighterInactive(s32 index);
-
-}  // namespace tou_main
 
 // What the script says about a fighter (0x40 bytes).
 struct FighterData {
@@ -203,7 +159,7 @@ static inline bool IsListed(const tou_main::Fighter& fighter, bool exhibition) {
 // 0x7100a34920
 const char* tou_main::GetListFighterName(s32 index, bool exhibition) {
     s32 n = 0;
-    // FAKE: a 64-bit counter and a 32-bit index for the found entry.
+    // FAKE: a 64-bit counter and a 32-bit index for the found entry (as in GetListFighterSelectMsg).
     for (s64 i = 0; i < g_Ranking.count; i++) {
         if (IsListed(g_Ranking.fighters[i], exhibition)) {
             if (n == index) {
@@ -294,7 +250,7 @@ u32 tou_main::GetArenaPhase() {
     if (pouch::g_Switch->getGswf("GSWF_TOU_RE_RETURN_GOR")) {
         return 3;
     }
-    // FAKE: as in GetFighters.
+    // FAKE: CompareNo never reads its object and main passes none, so `event` is never set.
     const pouch::GswEvent* event;
     if (static_cast<u32>(event->CompareNo(as::string("STG3_32").c_str())) < 2) {
         return 2;
@@ -304,9 +260,9 @@ u32 tou_main::GetArenaPhase() {
 }
 
 // Marks the points as set up and who joins the ranking at this point of the story.
-// FAKE: inline helper (docs/FAKES.md): inlined, its blocks follow the arena phase test in order,
-// so the early-phase joins fall through after `cmp #2; b.hi` as in main; written in rankingInit
-// they come after the loop's exit block and the branch is reversed (`cmp #3; b.hs`).
+// FAKE: inline helper: inlined, its blocks follow the arena phase test in order, so the early-phase
+// joins fall through after `cmp #2; b.hi` as in main; written in rankingInit they come after the
+// loop's exit block and the branch is reversed (`cmp #3; b.hs`).
 static inline void JoinLaterFighters() {
     pouch::g_Switch->setGswf("GSWF_TOU_MATCH_POINT_INIT", true);
 
@@ -521,6 +477,7 @@ void tou_main::UpdateRanking() {
         PlaceEntryAt(others, otherNum, 0x400, 19);
         PlaceEntryAt(others, otherNum, 0x100, 14);
         // The loser of the last match goes to the bottom.
+        // BUG: the list holds positions in the ranking, but the word holds a fighter's id.
         if (pouch::g_Switch->getGswf("GSWF_TOU_MATCH_RESULT_OK")) {
             s32 loser = 0;
             for (; loser < otherNum; loser++) {
@@ -566,6 +523,7 @@ void tou_main::UpdateRanking() {
             }
         }
         // The winner of the last match goes to the top.
+        // BUG: a position is compared with an id, as for the loser above.
         if (pouch::g_Switch->getGswf("GSWF_TOU_MATCH_RESULT_OK")) {
             for (s32 i = 0; i < winnerNum; i++) {
                 if (winners[i] == pouch::g_Switch->getGsw("GSW_TOU_WINLOSE_FIGHTER")) {
@@ -644,7 +602,7 @@ static void evt_rankingReset() {
 }
 
 // The battle group of the fighter `index` (its btlID), searched without an end check.
-// FAKE: always_inline (docs/FAKES.md): main has the search inside each caller.
+// FAKE: always_inline: main has the search inside each caller.
 __attribute__((always_inline)) static inline const wld::btl::data::BattleGroupData* FindFighterGroup(s32 index) {
     const char* btlID = GetFighters()[index].btlID;
     fs::ElfFile* file = wld::btl::data::g_DisposRes.get() != nullptr
@@ -845,9 +803,9 @@ static const s32 RULE_EXHIBITION = 18;
 static const s32 RULE_HISTORY_NUM = 20;
 
 // The sum of a team's 19 rule weights.
-// FAKE: not a function of main (no symbol in either; always inlined into evt_tou_get_rule_info).
-// A function of its own so that its loop is unrolled before it is inlined: the caller's
-// Reassociate then rewrites the whole chain (main's `add total, total, weight`). docs/FAKES.md.
+// FAKE: not a function of main (no symbol in either; always inlined into evt_tou_get_rule_info). A
+// function of its own so that its loop is unrolled before it is inlined: the caller's Reassociate
+// then rewrites the whole chain (main's `add total, total, weight`).
 static inline s32 GetRuleWeightTotal(const s32* weights) {
     s32 total = 0;
     for (s32 i = 0; i < 19; i++) {
@@ -862,7 +820,7 @@ static inline s32 GetRuleWeightTotal(const s32* weights) {
 // 0x7100a366f0
 static void evt_tou_get_rule_info(s32 index, as::string& msg, s32& rule_id, s32& p0, s32& p1) {
     s32 league;
-    // FAKE: as in GetFighters.
+    // FAKE: CompareNo never reads its object and main passes none, so `event` is never set.
     const pouch::GswEvent* event;
     if (event->CompareNo(as::string("STG3_34").c_str()) == -1) {
         league = tou_main::GetPlayerRank() < 11;
@@ -1055,7 +1013,7 @@ static as::string evt_tou_get_rule_msg2(s32 rule_id, s32 p0, s32 p1) {
         index = 0;
     }
     const char* msg;
-    // FAKE: as in GetFighters.
+    // FAKE: CompareNo never reads its object and main passes none, so `event` is never set.
     const pouch::GswEvent* event;
     if (event->CompareNo(as::string("STG3_34").c_str()) != -1) {
         msg = s_Rules[index].msg[2][1];
@@ -1129,7 +1087,7 @@ static s32 evt_tou_get_exhibition_list_size() {
     as::Context::current()->done();
     s32 size = 0;
     // FAKE: the guard keeps the list's load out of the count's block, so the two are addressed
-    // separately as in main (see docs/FAKES.md)
+    // separately as in main
     if (tou_main::g_Ranking.count > 0) {
         const tou_main::Fighter* fighters = tou_main::g_Ranking.fighters;
         for (s32 i = 0; i < tou_main::g_Ranking.count; i++) {

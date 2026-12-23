@@ -239,6 +239,7 @@ fnd::Vec3 Actor::GetVelocity() const {
     return fnd::Vec3(x, y, z);
 }
 
+// Sets a free number on the actor's sound in the back end.
 // 0x7100028c20
 void Actor::SetUserParam(s32 param) { m_Target->SetUserParam(param); }
 
@@ -262,18 +263,22 @@ f32 Actor::CalcLpf() const {
 
 // 0x7100028db4: GetRuntimeTypeInfo, from SND_RUNTIME_TYPEINFO_ROOT in the class.
 
+// Sets all flags of the actor. They start out as the number of output channels.
 // 0x7100028e14
 void Actor::SetFlags(u32 flags) { m_Flags = flags; }
 
 // 0x7100028e1c
 u32 Actor::GetFlags() const { return m_Flags; }
 
+// Sets the given flags of the actor and leaves the others.
 // 0x7100028e24
 void Actor::OnFlags(u32 flags) { m_Flags |= flags; }
 
+// Clears the given flags of the actor.
 // 0x7100028e34
 void Actor::OffFlags(u32 flags) { m_Flags &= ~flags; }
 
+// Whether any of the given flags is set.
 // 0x7100028e44
 bool Actor::IsFlags(u32 flags) const { return (m_Flags & flags) != 0; }
 

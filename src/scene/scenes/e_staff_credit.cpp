@@ -86,8 +86,8 @@ enum {
 
 // Whether the script context of `thread` still runs.
 bool IsRunning(const ScriptThread& thread) {
-    // FAKE: the thread read as the as::ContextHandle it is laid out as (docs/FAKES.md): get() loads the
-    // serial only after the slot tests, so main reloads it instead of reusing RunScript's store.
+    // FAKE: the thread read as the as::ContextHandle it is laid out as: get() loads the serial only
+    // after the slot tests, so main reloads it instead of reusing RunScript's store.
     as::Context* context = reinterpret_cast<const as::ContextHandle&>(thread).get();
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
@@ -231,7 +231,7 @@ bool E_StaffCredit::exec() {
         m_Step = STEP_WAIT_END;
         return true;
     case STEP_WAIT_END:
-        // FAKE: __builtin_expect (docs/FAKES.md): without it this block is under 2% of the entry's
+        // Kept (possibly original): __builtin_expect: without it this block is under 2% of the entry's
         // frequency and the link keeps fade::Manager::clear a call (cold call site); main inlines it.
         if (gfx::g_Manager->m_DelayQueue.m_List.empty() && __builtin_expect(wld::res::g_ResManager->isLoaded(), 1)) {
             fade::g_Manager->clear(0);

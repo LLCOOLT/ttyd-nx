@@ -57,6 +57,8 @@ struct KeyboardConfig {
     bool isUseTextCheck;        // 0x4c1
     u8 pad_4c2[0x4d0 - 0x4c2];
 };
+static_assert(sizeof(KeyboardConfig) == 0x4d0, "KeyboardConfig layout");
+static_assert(offsetof(KeyboardConfig, isUseTextCheck) == 0x4c1, "KeyboardConfig layout");
 
 struct ShowKeyboardArg {
     KeyboardConfig keyboardConfig;  // 0x000
@@ -67,6 +69,8 @@ struct ShowKeyboardArg {
     void* customizeDicBuf;          // 0x4f0: the user dictionary (not used by the game)
     size_t customizeDicBufSize;     // 0x4f8
 };
+static_assert(sizeof(ShowKeyboardArg) == 0x500, "ShowKeyboardArg layout");
+static_assert(offsetof(ShowKeyboardArg, customizeDicBufSize) == 0x4f8, "ShowKeyboardArg layout");
 
 void InitializeKeyboardConfig(KeyboardConfig* config);
 void MakePreset(KeyboardConfig* config, Preset preset);

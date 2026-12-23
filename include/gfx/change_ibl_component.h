@@ -46,5 +46,10 @@ public:
     std::vector<Shape> m_Shapes;  // 0x10
     bool m_IsDisabled = false;    // 0x28: the textures are not bound while set
 };
+static_assert(sizeof(ChangeIblComponent) == 0x30, "ChangeIblComponent layout");
+static_assert(offsetof(ChangeIblComponent, m_Environment) == 0x8, "ChangeIblComponent layout");
+static_assert(offsetof(ChangeIblComponent, m_IsDisabled) == 0x28, "ChangeIblComponent layout");
+static_assert(sizeof(ChangeIblComponent::Shape) == 0x50, "ChangeIblComponent::Shape layout");
+static_assert(offsetof(ChangeIblComponent::Shape, m_MetalSpecularName) == 0x38, "ChangeIblComponent::Shape layout");
 
 }  // namespace gfx

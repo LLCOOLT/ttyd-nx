@@ -27,6 +27,7 @@ void Damage::enter(Npc* npc) {
     idx = ctx->m_HandleIndex;
     if (idx == as::HandlePtr::INVALID_INDEX) goto empty_event;
     entry = &as::g_HandleTable[idx];
+    // FAKE: an empty asm hides `entry` from the optimiser.
     FAKE_VALUE(entry);
     if (entry->ptr == ctx) goto valid_event;
 empty_event:
@@ -36,6 +37,7 @@ empty_event:
     goto join_event;
 valid_event:
     {
+        // FAKE: the annotation hides `as::g_HandleTable` from the optimiser.
         const u8* tbl2 = reinterpret_cast<const u8*>(
             __builtin_annotation(reinterpret_cast<u64>(as::g_HandleTable), "fake"));
         u64 serial = *reinterpret_cast<const u64*>(tbl2 + (static_cast<u64>(idx) << 4));
@@ -43,6 +45,7 @@ valid_event:
         npc->m_DamageEvent.m_Index = idx;
         as::HandlePtr* p = entry->ptr;
         if (p != nullptr) {
+            // FAKE: the annotation hides `as::g_HandleTable` from the optimiser.
             const u8* tbl3 = reinterpret_cast<const u8*>(
                 __builtin_annotation(reinterpret_cast<u64>(as::g_HandleTable), "fake"));
             res = (*reinterpret_cast<const u64*>(tbl3 + (static_cast<u64>(idx) << 4)) == serial)

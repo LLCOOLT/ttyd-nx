@@ -123,7 +123,7 @@ MaskedOffscreenRenderer::MaskedOffscreenRenderer(Manager& manager) : RenderObj(m
 }
 
 namespace {
-const auto StencilSetup = [](s32, nn::gfx::DepthStencilState& state, const element::Element* e, const element::Element*, bool) {
+const auto StencilSetup = [](SubRenderPass, nn::gfx::DepthStencilState& state, const element::Element* e, const element::Element*, bool) {
     bool masked = (e->m_Flags & 0x40) != 0;
     // The NVN entry points are called directly: the function pointer is loaded before the
     // stencil function is chosen.

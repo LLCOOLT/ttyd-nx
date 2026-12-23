@@ -57,6 +57,7 @@
 
 namespace sys {
 // The game's language (0x710251c740; also declared with the system flags in script/game.h).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) nn::settings::Language g_Language;
 }  // namespace sys
 
@@ -72,8 +73,8 @@ namespace fld {
 
 // Inline in wld::Manager::initialize in main (0x238 bytes, then the state manager of 14 states).
 // TODO: the floats in the pads (0x88: -200, 0x1c4: 1, 0x224..0x238: the limits) have no names yet.
-// FAKE: always_inline (docs/FAKES.md): main has the constructor inline in wld::Manager::initialize; its
-// vtable is read directly here, so it must stay in this unit and be imported there.
+// FAKE: always_inline: main has the constructor inline in wld::Manager::initialize; its vtable is
+// read directly here, so it must stay in this unit and be imported there.
 __attribute__((always_inline)) Manager::Manager()
     : m_Initialized(false),
       m_ExitRequest(false),
@@ -656,6 +657,7 @@ inline s32 GetIconLanguage() {
 
 // Counts the collection entries of table `tableName` in map group `area`; with `got`, only the
 // found ones.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline std::string GetAreaNameString(s32 area) {
     switch (area) {
     case 0: return "gor";
@@ -688,6 +690,7 @@ __attribute__((always_inline)) inline std::string GetAreaNameString(s32 area) {
     }
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline std::string GetChapterNameString(s32 chapter, bool special) {
     switch (chapter) {
     case 0: return "ゴロツキタウン";
@@ -704,8 +707,8 @@ __attribute__((always_inline)) inline std::string GetChapterNameString(s32 chapt
     }
 }
 
-// FAKE: always_inline (docs/FAKES.md); main inlines CountCollect and IsCollectAllGot into the
-// Starpiece and Shine wrappers.
+// FAKE: always_inline; main inlines CountCollect and IsCollectAllGot into the Starpiece and Shine
+// wrappers.
 __attribute__((always_inline)) inline s32 CountCollect(const char* tableName, s32 area, bool got) {
     std::string name = GetAreaNameString(area);
     if (name.empty()) {
@@ -725,6 +728,7 @@ __attribute__((always_inline)) inline s32 CountCollect(const char* tableName, s3
 }
 
 // Whether every collection entry of table `tableName` in chapter `chapter` is found.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline bool IsCollectAllGot(const char* tableName, s32 chapter) {
     std::string name = GetChapterNameString(chapter, true);
     if (name.empty()) {
@@ -797,6 +801,7 @@ s32 GetShopPrice(const char* shop, s32 itemIndex) {
                     return first[static_cast<u32>(i)].price;
                 }
                 i++;
+                // FAKE: the annotation hides `rem - 1` from the optimiser.
                 rem = __builtin_annotation(rem - 1, "fake");
             } while (rem != 0);
         }

@@ -23,6 +23,7 @@ static_assert(offsetof(ModelTranslucentRenderer, m_Blend) == 0x6e8, "");
 static_assert(offsetof(ModelTranslucentRenderer, m_Sampler) == 0x720, "");
 static_assert(offsetof(ModelTranslucentRenderer, m_Scene) == 0x7a8, "");
 
+// Has nothing to update.
 void ModelTranslucentRenderer::calc() {}
 
 // 0x7100a88468
@@ -183,6 +184,7 @@ ModelTranslucentRenderer::ModelTranslucentRenderer(Manager& manager)
 // The finalizer's own destructor finalizes what the constructor handed it.
 ModelTranslucentRenderer::~ModelTranslucentRenderer() {}
 
+// Takes no events.
 bool ModelTranslucentRenderer::onEvent(s32 event, const void* arg) {
     return false;
 }

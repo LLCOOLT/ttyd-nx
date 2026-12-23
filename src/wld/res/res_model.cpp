@@ -12,7 +12,7 @@ namespace res {
 
 ResModel::~ResModel() { ResModel::unload(); }
 
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from Res::Manager::load<ResModel> and loadModels.
+// FAKE: noinline: main calls it out of line from Res::Manager::load<ResModel> and loadModels.
 __attribute__((noinline)) void ResModel::load(const char* path) {
     strcpy(m_Name, path);
     m_File = fs::g_Manager->open(path, &fs::g_Memory);

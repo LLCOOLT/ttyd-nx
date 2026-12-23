@@ -165,8 +165,7 @@ void Mtx43::SetRotate(const Vec3& v) {
 }
 
 // 0x7100282afc
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) Mtx43 Mtx43::MakeRotation(const Vec3& radian) {
     Mtx43 m;
     m._m.val[3] = nn::util::neon::VectorZero();

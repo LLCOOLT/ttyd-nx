@@ -44,7 +44,7 @@ static inline bool IsLeaderInReach(Puni* puni, wld::fld::player::Player* mario, 
     }
     f32 distance = puni->m_LeaderDistance;
     if (distance > PUNI_PARENT_HAGURE_DIST) {
-        // FAKE: the barrier keeps a branch for each of the two tests, as in main (docs/FAKES.md).
+        // FAKE: the barrier keeps a branch for each of the two tests, as in main.
         if (!g_PuniLongReach || ({
                 FAKE_BARRIER();
                 distance > 30.0f;
@@ -244,7 +244,7 @@ void puniModeParent(Puni* puni) {
         puni->m_Speed = PUNI_WALK_MAX_SPEED;
         math::Vec3 velocity = puni->m_Velocity + toward * 0.1f;
         puni->m_Velocity = velocity;
-        // FAKE: main reads m_LeaderDistance again after the store (docs/FAKES.md).
+        // FAKE: main reads m_LeaderDistance again after the store.
         FAKE_CLOBBER();
         if (leader->m_Random == 0 || !(puni->m_LeaderDistance < radius + reach) ||
             !(puni->m_LeaderDistance > step * velocity.XZ_Length())) {
@@ -254,7 +254,7 @@ void puniModeParent(Puni* puni) {
     } else {
         math::Vec3 velocity = puni->m_Velocity;
         puni->m_Velocity = velocity;
-        // FAKE: as above.
+        // FAKE: memory is read again after this, as above.
         FAKE_CLOBBER();
         if (leader->m_Random == 0 || !(puni->m_LeaderDistance > step * velocity.XZ_Length())) {
             puni->m_PrevMode = PUNI_MODE_PARENT_MAIN;

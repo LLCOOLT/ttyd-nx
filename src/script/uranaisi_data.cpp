@@ -68,7 +68,7 @@ inline s32 FindFlag(const char* flag, const char* const* flags, s32 num) {
     while (std::strcmp(flag, f) != 0) {
         // Like main, this reads flags[num] before the bound test (the arrays are followed by more data).
         f = flags[++i];
-        // FAKE: keeps the next name a latch load, so the first stays a constant (docs/FAKES.md)
+        // FAKE: keeps the next name a latch load, so the first stays a constant
         FAKE_VALUE(f);
         if (i >= num) {
             return -1;

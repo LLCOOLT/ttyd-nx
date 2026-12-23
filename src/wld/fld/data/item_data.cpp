@@ -77,10 +77,8 @@ const item::ItemData* GetItemData(const char* id) {
     return g_ItemFind.Get(id);
 }
 
-// GetItemIndex with the 64-bit result main's inlined copies have; the index of a name the table does not
-// have is -1 as a u32.
-// FAKE: a second copy of GetItemIndex (docs/FAKES.md): ui::hud::OpenSelectWindow
-// merges the two results at 64 bits.
+// The place of the item called `id` in the index; -1 as a u32 for a name the table does not have. The callers that
+// have the search inline merge the two results at 64 bits.
 static inline size_t FindItemIndex(const char* id) {
     if (g_ItemFind.m_Sorted == nullptr) {
         return static_cast<u32>(-1);
@@ -95,12 +93,14 @@ static inline size_t FindItemIndex(const char* id) {
     return static_cast<size_t>(entry - base) / sizeof(ItemFind::SearchData);
 }
 
-s32 GetItemIndexWide(const char* id) {
+// 0x7100400100
+s32 GetItemIndex(const char* id) {
     return static_cast<s32>(FindItemIndex(id));
 }
 
-// 0x7100400100
-s32 GetItemIndex(const char* id) {
+// FAKE: a second copy of GetItemIndex: inlined into badgeshop::GetSpecialZaikoCount, where main
+// merges the two results at 32 bits.
+s32 GetItemIndexNarrow(const char* id) {
     if (g_ItemFind.m_Sorted == nullptr) {
         return -1;
     }

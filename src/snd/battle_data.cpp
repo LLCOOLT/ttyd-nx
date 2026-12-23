@@ -9,6 +9,7 @@
 
 namespace snd {
 
+// The sound data of the battle `name`, null when there is none or the battle data has none of that name.
 // 0x71007ea110
 const BattleData* data::GetBattleData(const char* name) {
     const DataList<BattleData>* list = static_cast<const DataList<BattleData>*>(

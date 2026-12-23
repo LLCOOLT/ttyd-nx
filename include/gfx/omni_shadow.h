@@ -42,6 +42,8 @@ struct ShadowLightInfo {
     s32 m_Layers[2];                    // 0x38: of the shadow map (a point light uses both)
     f32 m_ClipDistance;                 // 0x40: OmniShadow::m_ClipDistance (point lights)
 };
+static_assert(sizeof(ShadowLightInfo) == 0x50, "ShadowLightInfo layout");
+static_assert(offsetof(ShadowLightInfo, m_ClipDistance) == 0x40, "ShadowLightInfo layout");
 
 // The base of the shadow renderers (vtable: calc, draw, blur, deactivate).
 class OmniShadowRendererBase {
@@ -70,6 +72,8 @@ public:
     // The light's view matrix (a point light's first face).
     nn::util::MatrixRowMajor4x3fType m_ViewMatrix;  // 0x40
 };
+static_assert(sizeof(OmniShadowRendererBase) == 0x80, "OmniShadowRendererBase layout");
+static_assert(offsetof(OmniShadowRendererBase, m_ViewMatrix) == 0x40, "OmniShadowRendererBase layout");
 
 class PointLightShadowRenderer : public OmniShadowRendererBase {
 public:
@@ -107,6 +111,15 @@ public:
     // The square of this is the least depth an element is drawn at (ShadowLightInfo::m_ClipDistance).
     f32 m_ClipDistance = 0.0f;      // 0x488
 };
+static_assert(sizeof(PointLightShadowRenderer) == 0x490, "PointLightShadowRenderer layout");
+static_assert(offsetof(PointLightShadowRenderer, m_BackViewMatrix) == 0x80, "PointLightShadowRenderer layout");
+static_assert(offsetof(PointLightShadowRenderer, m_ClipDistance) == 0x488, "PointLightShadowRenderer layout");
+static_assert(sizeof(PointLightShadowRenderer::ShadowBlock) == 0x3c, "PointLightShadowRenderer::ShadowBlock layout");
+static_assert(offsetof(PointLightShadowRenderer::ShadowBlock, m_Layer) == 0x38,
+              "PointLightShadowRenderer::ShadowBlock layout");
+static_assert(sizeof(PointLightShadowRenderer::BlurBlock) == 0xc, "PointLightShadowRenderer::BlurBlock layout");
+static_assert(offsetof(PointLightShadowRenderer::BlurBlock, m_Layer) == 0x8,
+              "PointLightShadowRenderer::BlurBlock layout");
 
 class SpotLightShadowRenderer : public OmniShadowRendererBase {
 public:
@@ -135,6 +148,12 @@ public:
     f32 m_Angles[2] = {0.0f, 0.0f};   // 0x270: azimuth, altitude
     f32 m_Cones[2] = {90.0f, 90.0f};  // 0x278: across, down (the constructor then sets 45, 45)
 };
+static_assert(sizeof(SpotLightShadowRenderer) == 0x280, "SpotLightShadowRenderer layout");
+static_assert(offsetof(SpotLightShadowRenderer, m_Shadow) == 0x80, "SpotLightShadowRenderer layout");
+static_assert(offsetof(SpotLightShadowRenderer, m_Cones) == 0x278, "SpotLightShadowRenderer layout");
+static_assert(sizeof(SpotLightShadowRenderer::ShadowBlock) == 0x44, "SpotLightShadowRenderer::ShadowBlock layout");
+static_assert(offsetof(SpotLightShadowRenderer::ShadowBlock, m_Layer) == 0x40,
+              "SpotLightShadowRenderer::ShadowBlock layout");
 
 // The lights whose depth is drawn this frame (0xd0 bytes).
 class OmniShadowCasters {
@@ -173,6 +192,10 @@ public:
     s32 m_PointCount;    // 0xc4
     s32 m_SpotCount;     // 0xc8
 };
+static_assert(sizeof(OmniShadowCasters) == 0xd0, "OmniShadowCasters layout");
+static_assert(offsetof(OmniShadowCasters, m_SpotCount) == 0xc8, "OmniShadowCasters layout");
+static_assert(sizeof(OmniShadowCasters::Entry) == 0x60, "OmniShadowCasters::Entry layout");
+static_assert(offsetof(OmniShadowCasters::Entry, m_Index) == 0x5c, "OmniShadowCasters::Entry layout");
 
 class OmniShadow : public RenderObj, private UtilMixin {
 public:
@@ -225,7 +248,7 @@ public:
     std::unique_ptr<OmniShadowCasters> m_Casters;  // 0x760
     nn::gfx::DepthStencilState m_NoDepthState;  // 0x768: no depth test or write
     nn::gfx::RasterizerState m_Rasterizer;      // 0x784
-    u8 pad_784[0x7b8 - 0x784 - sizeof(nn::gfx::RasterizerState)];
+    u8 pad_7b4[0x7b8 - 0x7b4];
     std::shared_ptr<Shader> m_BlurShader;  // 0x7b8: "filter" / "blur_depth2_layer"
     Caster m_Picked[2];                    // 0x7c8
     bool m_HasShadow = false;              // 0x7e8: a light was picked this frame
@@ -235,5 +258,14 @@ public:
     f32 m_ClipDistance = 0.5f;               // 0x7f4
     bool m_OffsetsOmniCameraDir = false;     // 0x7f8: "offsetOmniCameraDir"
 };
+static_assert(sizeof(OmniShadow) == 0x800, "OmniShadow layout");
+static_assert(offsetof(OmniShadow, m_Renderer) == 0x5b0, "OmniShadow layout");
+static_assert(offsetof(OmniShadow, m_SpotRenderers) == 0x730, "OmniShadow layout");
+static_assert(offsetof(OmniShadow, m_Rasterizer) == 0x784, "OmniShadow layout");
+static_assert(offsetof(OmniShadow, m_OffsetsOmniCameraDir) == 0x7f8, "OmniShadow layout");
+static_assert(sizeof(OmniShadow::Candidate) == 0xc, "OmniShadow::Candidate layout");
+static_assert(offsetof(OmniShadow::Candidate, m_DistanceSq) == 0x8, "OmniShadow::Candidate layout");
+static_assert(sizeof(OmniShadow::Caster) == 0x10, "OmniShadow::Caster layout");
+static_assert(offsetof(OmniShadow::Caster, m_Type) == 0xc, "OmniShadow::Caster layout");
 
 }  // namespace gfx

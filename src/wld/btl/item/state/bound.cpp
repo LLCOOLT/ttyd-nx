@@ -24,6 +24,7 @@ namespace state {
 
 Bound::Bound(const char* name, s32 id) : ItemState(name, id) {}
 
+// Throws the item off with its entry speed and height. It bounces for at most 60 frames.
 // 0x7100799f58
 void Bound::enter(Item* item) {
     item->getBound().start(item->m_EntrySpeed, 0.0f, item->m_EntryHeight);
@@ -96,7 +97,7 @@ void Bound::update(Item* item) {
             frames = item->m_Owner->m_Clock->m_Frames;
         }
         // FAKE: the bound again through the address of the whole buffer (not getBound's first word),
-        // so GVN does not merge it with the loop's: main forms it in this block (docs/FAKES.md).
+        // so GVN does not merge it with the loop's: main forms it in this block.
         chr::Bound& end = *reinterpret_cast<chr::Bound*>(&item->m_BoundBuffer);
         end.time -= frames;
         if (((end.chr->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0 || speed > 0.0f) &&

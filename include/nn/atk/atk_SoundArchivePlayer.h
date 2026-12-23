@@ -47,6 +47,8 @@ public:
     // The toolkit asks the hook only while this is set (SoundArchive's readers check it).
     bool m_IsEnabled = true;  // 0x08
 };
+static_assert(sizeof(SoundArchiveParametersHook) == 0x10, "SoundArchiveParametersHook layout");
+static_assert(offsetof(SoundArchiveParametersHook, m_IsEnabled) == 0x8, "SoundArchiveParametersHook layout");
 }  // namespace detail
 // SoundHandle is in nn/atk/atk_SoundHandle.h.
 
@@ -85,7 +87,6 @@ public:
     // item's sound info (0x710017fbd8) and release (0x710017feec).
     ItemId GetItemId(const char* label) const;
     uint32_t GetItemFileId(ItemId id) const;
-    bool ReadFileInfo(uint32_t fileId, FileInfo* info) const;
     bool detail_ReadFileInfo(uint32_t fileId, FileInfo* info) const;
     int32_t GetGroupState(ItemId id) const;
     bool ReadSoundInfo(SoundInfo* info, ItemId id) const;
@@ -95,7 +96,8 @@ public:
     // StartInfoNX::Params).
     const char* GetItemLabel(ItemId id) const;
     bool ReadSoundUserParam(uint32_t* value, ItemId id, int index) const;
-    bool ReadStreamSoundInfo(void* info, ItemId id) const;
+    struct StreamSoundInfo;
+    bool ReadStreamSoundInfo(StreamSoundInfo* info, ItemId id) const;
 
     // The slots of its vtable (0x7100eb5170); only the ones the add-on archive overrides are
     // named.
@@ -111,6 +113,7 @@ public:
     void* pad_08;
     detail::SoundArchiveParametersHook* m_ParametersHook;  // 0x10
 };
+static_assert(sizeof(SoundArchive::Sound3DInfo) == 0xc, "SoundArchive::Sound3DInfo layout");
 
 namespace detail {
 struct SoundArchiveFile {
@@ -181,13 +184,15 @@ static_assert(sizeof(AddonSoundArchive) == 0x2f0, "AddonSoundArchive size");
 
 // The archive's player: its update (0x7100181024), the memory it needs (0x7100181edc,
 // 0x7100180b7c, 0x7100180b74, 0x7100180b38, 0x7100180aa8) and its set-up (0x7100181f04,
-// 0x71001806dc), and the three ways to start a sound (0x7100183784, 0x71001837e0, 0x7100183888).
-class SoundArchivePlayer {
+// 0x71001806dc).
+class SoundArchivePlayer : public SoundStartable {
 public:
     // Its constructor (0x71001805ac).
     SoundArchivePlayer();
     // Out of line in the library (0x710018062c).
-    ~SoundArchivePlayer();
+    ~SoundArchivePlayer() override;
+    int32_t detail_SetupSound(SoundHandle* handle, uint32_t id, bool hold, const char* addon,
+                              const StartInfo* startInfo) override;  // 0x7100181df8
     struct InitializeParam {
         const SoundArchive* soundArchive = nullptr;
         const void* soundDataManager = nullptr;
@@ -220,13 +225,21 @@ public:
     void AddAddonSoundArchive(const char* name, const AddonSoundArchive* archive, const void* dataManager);
     // Takes it off again (0x71001811e8).
     void RemoveAddonSoundArchive(const AddonSoundArchive* archive);
-    int32_t StartSound(SoundHandle* handle, SoundArchive::ItemId id, const char* addon, const void* startInfo);
-    int32_t HoldSound(SoundHandle* handle, SoundArchive::ItemId id, const char* addon, const void* startInfo);
-    int32_t PrepareSound(SoundHandle* handle, SoundArchive::ItemId id, const char* addon, const void* startInfo);
 
-    uint8_t pad_00[0x310];
+    uint8_t pad_08[0x310 - 0x08];
 };
 
+
+namespace detail {
+// The heap a sound heap keeps its data in (0x71001a5ff8, 0x71001a5fe8).
+class FrameHeap {
+public:
+    size_t GetFreeSize() const;
+    size_t GetSize() const;
+
+    void* m_Handle;
+};
+}  // namespace detail
 
 // The sound heap's level (0x71001828d0, 0x7100182910) and sizes (0x71001a5ff8, 0x71001a5fe8,
 // under its mutex).
@@ -244,13 +257,11 @@ public:
 
     uint8_t pad_00[0x08];
     nn::os::MutexType m_Mutex;  // 0x08
-    struct FrameHeap {
-        size_t GetFreeSize() const;
-        size_t GetSize() const;
-        void* m_Handle;
-    } m_FrameHeap;  // 0x28
+    detail::FrameHeap m_FrameHeap;  // 0x28
     uint8_t pad_30[0x50 - 0x30];
 };
+static_assert(sizeof(SoundHeap) == 0x50, "SoundHeap layout");
+static_assert(offsetof(SoundHeap, m_FrameHeap) == 0x28, "SoundHeap layout");
 
 // The loader part of a data manager: whether an item is loaded (0x710018cad8) and loading it
 // (0x710018b5e4).
@@ -262,14 +273,15 @@ public:
     uint8_t pad_00[0x228];
 };
 
-// The data manager of an archive (0x240 bytes; its loader 0x18 bytes in): the memory it needs,
-// its set-up and its end (0x7100181edc, 0x7100181f04, 0x7100181ff0), and loading into a heap
-// (0x7100182334, 0x71001823f8).
+// What comes before the loader in a SoundDataManager.
 class SoundDataManagerBase {
 public:
     void* pad_00[3];
 };
 
+// The data manager of an archive (0x240 bytes; its loader 0x18 bytes in): the memory it needs,
+// its set-up and its end (0x7100181edc, 0x7100181f04, 0x7100181ff0), and loading into a heap
+// (0x7100182334, 0x71001823f8).
 class SoundDataManager : public SoundDataManagerBase, public SoundArchiveLoader {
 public:
     // Its constructor (0x7100181e2c).
@@ -282,6 +294,7 @@ public:
     bool LoadData(int32_t* id, void* heap);
     void LoadData(void* heap, void* data);
 };
+static_assert(sizeof(SoundDataManager) == 0x240, "SoundDataManager layout");
 
 class Sound3DEngine;
 
@@ -315,14 +328,16 @@ public:
     int32_t m_BiquadFilterType;      // 0x4c
     uint8_t pad_50[0x60 - 0x50];
 };
+static_assert(sizeof(Sound3DManager) == 0x60, "Sound3DManager layout");
+static_assert(offsetof(Sound3DManager, m_BiquadFilterType) == 0x4c, "Sound3DManager layout");
 
 // What a sub mix mixes into: another sub mix or the final mix (the back end's AudioSystem keeps
 // the final mix 0x558 bytes in).
 class OutputReceiver {
 public:
-    virtual int GetReceiverType() const;
-    virtual int GetChannelCount() const;
-    virtual int GetBusCount() const;
+    virtual int GetReceiverType() const = 0;
+    virtual int GetChannelCount() const = 0;
+    virtual int GetBusCount() const = 0;
 };
 
 // The receivers that mix (RTTI: the base of SubMix and FinalMix; vtable 0x7100eb6bc8). Neither
@@ -333,10 +348,16 @@ class OutputMixer : public OutputReceiver {
 public:
     nn::os::Mutex m_Mutex;  // 0x08
 };
+static_assert(sizeof(OutputMixer) == 0x28, "OutputMixer layout");
+static_assert(offsetof(OutputMixer, m_Mutex) == 0x8, "OutputMixer layout");
 
 // The final mix (RTTI; 0x58 bytes in the back end's AudioSystem).
 class FinalMix : public OutputMixer {
 public:
+    int GetReceiverType() const override;  // 0x71001b3734
+    int GetChannelCount() const override;  // 0x71001b373c
+    int GetBusCount() const override;      // 0x71001b3744
+
     uint8_t pad_28[0x48 - 0x28];
     nn::audio::FinalMixType m_FinalMixType;  // 0x48
 };
@@ -405,6 +426,7 @@ struct SoundProfile {
     uint8_t m_Samples[0xc08] = {};
     uint8_t pad_ca8[0xfa8 - 0xca8];
 };
+static_assert(sizeof(SoundProfile) == 0xfa8, "SoundProfile layout");
 
 class ProfileReader {
 public:
@@ -496,6 +518,12 @@ public:
     static size_t GetCircularBufferSinkBufferSize();
     static void StopCircularBufferSink();
 };
+static_assert(sizeof(SoundSystem::SoundSystemParam) == 0x88, "SoundSystem::SoundSystemParam layout");
+static_assert(offsetof(SoundSystem::SoundSystemParam, voiceCountMax) == 0x48, "SoundSystem::SoundSystemParam layout");
+static_assert(offsetof(SoundSystem::SoundSystemParam, enableSoundThread) == 0x68,
+              "SoundSystem::SoundSystemParam layout");
+static_assert(offsetof(SoundSystem::SoundSystemParam, enableSubMixOutput) == 0x81,
+              "SoundSystem::SoundSystemParam layout");
 
 namespace detail {
 namespace driver {

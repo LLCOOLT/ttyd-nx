@@ -150,6 +150,7 @@ UICommandList::UICommandList(Manager* manager)
             new (&m_Buttons[0].m_Position) math::Vec3(0.0f, 0.0f, 0.0f);
             m_Layout = nullptr;
             m_Cursor = nullptr;
+            // FAKE: the annotation hides `0` from the optimiser.
             m_Buttons[0].m_Layout = reinterpret_cast<UILayer*>(__builtin_annotation(0, "fake"));
         }
         new (&m_Buttons[i].m_Scale) math::Vec3(1.0f, 1.0f, 1.0f);
@@ -189,6 +190,7 @@ const UIType* UICommandList::getType() {
     return GetStaticType();
 }
 
+// Loads the list's window, finger cursor, scroll arrows and buttons.
 // 0x71007d0584
 void UICommandList::entry() {
     m_State = 0;
@@ -228,6 +230,7 @@ void UICommandList::entry() {
     UIBase::entry();
 }
 
+// Frees the list.
 // 0x71007d0bc0
 void UICommandList::release() {
     UIBase::release();
@@ -240,6 +243,7 @@ void UICommandList::release() {
     m_Cursor = nullptr;
 }
 
+// A frame of the list that is open. A closing list disappears once its animations are over.
 // 0x71007d0c8c
 void UICommandList::update() {
     UIBase::update();
@@ -295,12 +299,13 @@ void UICommandList::update() {
     }
 }
 
-// FAKE (docs/FAKES.md): the gray scale component of a button's model, looked up through a file-local function
-// so SimplifyCFG keeps getCurrentObj()'s empty test and passes a null model into the component search.
+// FAKE: the gray scale component of a button's model, looked up through a file-local function so
+// SimplifyCFG keeps getCurrentObj()'s empty test and passes a null model into the component search.
 static gfx::UiGrayScaleComponent* FindGrayScale(gfx::models::DefaultObj* model) {
     return gfx::FindComponent<gfx::UiGrayScaleComponent>(model);
 }
 
+// Draws the open list: its buttons with icon, name and cost, the cursor and the scroll arrows.
 // 0x71007d0ed0
 void UICommandList::draw() {
     CommandCursor* cursor;
@@ -584,6 +589,7 @@ base_draw:
     UIBase::draw();
 }
 
+// Hides the list at once.
 // 0x71007d1ca4
 void UICommandList::hide() {
     m_Layout->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
@@ -596,7 +602,7 @@ void UICommandList::hide() {
 }
 
 // 0x71007d1d6c
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from CommandWork::openWeaponList.
+// FAKE: noinline: main calls it out of line from CommandWork::openWeaponList.
 __attribute__((noinline)) void UICommandList::open(CommandCursor* cursor, CommandWeapon* weapons, s32 mode) {
     BattleWork* wp = g_BattleWork;
     CommandWork* command = wp->m_Command;
@@ -707,6 +713,7 @@ void UICommandList::updateWeapon() {
     data::WEAPON* selected = m_Weapons[cursor->m_Index].m_Weapon;
     updateScroll();
     bool changed = false;
+    // Kept (possibly original): the loop stays rolled, as in main.
     #pragma clang loop unroll(disable)
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
         UICommandListButton& button = m_Buttons[i];
@@ -738,6 +745,7 @@ void UICommandList::updateWeapon() {
     if (changed) {
         // The buttons' enables changed: take every entry again, with fresh texts.
         updateScroll();
+        // Kept (possibly original): the loop stays rolled, as in main.
         #pragma clang loop unroll(disable)
         for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
             UICommandListButton& button = m_Buttons[i];
@@ -778,6 +786,7 @@ void UICommandList::updateOperation() {
     CommandWork* command = g_BattleWork->m_Command;
     CommandCursor* cursor = m_Entries;
     updateScroll();
+    // Kept (possibly original): the loop stays rolled, as in main.
     #pragma clang loop unroll(disable)
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
         UICommandListButton& button = m_Buttons[i];
@@ -791,7 +800,7 @@ void UICommandList::updateOperation() {
         }
         CommandOperation& entry = command->m_Operations[index];
         button.m_Enable = entry.m_Enable;
-        // FIXME: main tests the icon of the operation at the button's index, not the entry's.
+        // BUG: this tests the icon of the operation at the button's index, not the entry's.
         const char* icon = std::strcmp(command->m_Operations[i].m_Icon, "ICON_ID_NONE") == 0 ? "ICON_ID_ITEM_COIN"
                                                                                             : entry.m_Icon;
         button.m_Icon = icon;
@@ -815,6 +824,7 @@ void UICommandList::updateChangeParty() {
     CommandCursor* cursor = m_Entries;
     updateScroll();
     bool changed = false;
+    // Kept (possibly original): the loop stays rolled, as in main.
     #pragma clang loop unroll(disable)
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
         UICommandListButton& button = m_Buttons[i];
@@ -844,6 +854,7 @@ void UICommandList::updateChangeParty() {
     }
     if (changed) {
         updateScroll();
+        // Kept (possibly original): the loop stays rolled, as in main.
         #pragma clang loop unroll(disable)
         for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
             UICommandListButton& button = m_Buttons[i];
@@ -871,6 +882,7 @@ void UICommandList::updateMultiItem() {
     CommandWork* command = g_BattleWork->m_Command;
     CommandCursor* cursor = m_Entries;
     updateScroll();
+    // Kept (possibly original): the loop stays rolled, as in main.
     #pragma clang loop unroll(disable)
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
         UICommandListButton& button = m_Buttons[i];
@@ -884,7 +896,7 @@ void UICommandList::updateMultiItem() {
         }
         CommandMultiItem& entry = command->m_MultiItems[index];
         button.m_Enable = entry.m_Enable;
-        // FIXME: as in updateOperation, main tests the icon of the entry at the button's index.
+        // BUG: as in updateOperation, this tests the icon of the entry at the button's index.
         const char* icon = std::strcmp(command->m_MultiItems[i].m_Icon, "ICON_ID_NONE") == 0 ? "ICON_ID_ITEM_COIN"
                                                                                             : entry.m_Icon;
         button.m_Icon = icon;
@@ -930,7 +942,7 @@ void UICommandList::updateMonosiri() {
         }
         CommandMonosiri& entry = command->m_MonosiriList[index];
         button.m_Enable = entry.m_Enable;
-        // FIXME: as in updateOperation, main tests the icon of the entry at the button's index.
+        // BUG: as in updateOperation, this tests the icon of the entry at the button's index.
         const char* icon = std::strcmp(command->m_MonosiriList[i].m_Icon, "ICON_ID_NONE") == 0 ? "ICON_ID_ITEM_COIN"
                                                                                               : entry.m_Icon;
         button.m_Icon = icon;
@@ -984,6 +996,7 @@ void UICommandList::end(s32 mode) {
     *reinterpret_cast<u64_a4*>(reinterpret_cast<u8*>(&p[(0x67a4 - 0x210) / 16]) + 4) = 0;
     __builtin_assume(mode != 0x7ffffffe);
     *reinterpret_cast<u64_a4*>(reinterpret_cast<u8*>(&p[(0x679c - 0x210) / 16 - 100]) + 1612) = 0;
+    // FAKE: the assume makes the value known here, without code.
     __builtin_assume(mode != 0x7ffffffc);
     *reinterpret_cast<u64_a4*>(reinterpret_cast<u8*>(&p[(0x6794 - 0x210) / 16]) + 4) = 0;
     m_ButtonState[0] = COMMAND_LIST_BUTTON_OUT;

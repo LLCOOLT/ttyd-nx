@@ -18,11 +18,6 @@
 #include "script/game.h"
 #include "wld/chr/handle.h"
 
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
-// their addresses with adrp/add as from the file that defines them.
-#define HIDDEN __attribute__((visibility("hidden")))
-
 using eft::g_Manager;
 
 static void HandleConstruct(eft::Handle* self) { new (self) eft::Handle(); }

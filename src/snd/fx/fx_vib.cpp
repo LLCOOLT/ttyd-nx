@@ -97,6 +97,7 @@ static const float LEVEL_LOG_FULL = 4.516f;
         lastY2 = y2;                                                                                  \
     } while (0)
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void FxVib::MeasureLevel(int channel, int index, const int32_t* first,
                                                              const int32_t* second, int count, float& level) {
     if (second != nullptr) {

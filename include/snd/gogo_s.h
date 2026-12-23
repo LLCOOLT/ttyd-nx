@@ -90,6 +90,12 @@ public:
     bool m_Unk1228 = false;  // only cleared, by the constructor
     u8 pad_1229[0x1230 - 0x1229];
 };
+static_assert(sizeof(RayVoice) == 0x1230, "RayVoice layout");
+static_assert(offsetof(RayVoice, m_LengthMax) == 0x1224, "RayVoice layout");
+static_assert(sizeof(RayVoice::Point) == 0x20, "RayVoice::Point layout");
+static_assert(offsetof(RayVoice::Point, m_Enabled) == 0x10, "RayVoice::Point layout");
+static_assert(sizeof(RayVoice::Entry) == 0x120, "RayVoice::Entry layout");
+static_assert(offsetof(RayVoice::Entry, m_State) == 0x110, "RayVoice::Entry layout");
 
 // FIXME: the name GogoS's code knew the object by before its RTTI was matched.
 typedef RayVoice GogoSWork;
@@ -341,6 +347,13 @@ public:
     Handle m_PauseSlot;  // 0x530
     bool m_MapChangeFadeSameCourceMode;  // 0x540
 };
+static_assert(sizeof(GogoS) == 0x548, "GogoS layout");
+static_assert(offsetof(GogoS, m_DisposName) == 0x228, "GogoS layout");
+static_assert(offsetof(GogoS, m_DisableSilentCinemaIn) == 0x2dc, "GogoS layout");
+static_assert(offsetof(GogoS, m_FxFFT) == 0x390, "GogoS layout");
+static_assert(offsetof(GogoS, m_FxSpeaker) == 0x470, "GogoS layout");
+static_assert(offsetof(GogoS, m_FxMonoBGM) == 0x500, "GogoS layout");
+static_assert(offsetof(GogoS, m_MapChangeFadeSameCourceMode) == 0x540, "GogoS layout");
 
 // The music channels RefreshBGMChannels saved (0x7102546128).
 extern std::vector<GogoS::SavedEntry> g_SavedBGMEntries;

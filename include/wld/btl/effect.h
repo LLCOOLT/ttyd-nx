@@ -80,9 +80,12 @@ public:
         };
     };
 };
+static_assert(sizeof(Manager) == 0x48, "Manager layout");
+static_assert(offsetof(Manager, m_EffectMax) == 0x3a, "Manager layout");
 // The name the rest of the battle code knows the manager by.
 typedef Manager EffectManager;
 
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 
 // Effect::m_MoveMode: no move, a move of the btl::effect move natives.
@@ -327,6 +330,13 @@ public:
     s32 m_MoveMode;  // 0xea0
     u8 pad_ea4[0xeb0 - 0xea4];
 };
+static_assert(sizeof(Effect) == 0xeb0, "Effect layout");
+static_assert(offsetof(Effect, m_Owner) == 0x6a8, "Effect layout");
+static_assert(offsetof(Effect, m_UseFollowMtx) == 0xc60, "Effect layout");
+static_assert(offsetof(Effect, m_FollowPartsLocator) == 0xce8, "Effect layout");
+static_assert(offsetof(Effect, m_FollowOther1Locator) == 0xd48, "Effect layout");
+static_assert(offsetof(Effect, m_FollowPos) == 0xe00, "Effect layout");
+static_assert(offsetof(Effect, m_MoveMode) == 0xea0, "Effect layout");
 
 // Starts the effect `label` under the name `name` at `pos` (display units), rotated by `rot`,
 // scaled by `scale` (0x71007ad14c).

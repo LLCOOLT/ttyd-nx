@@ -22,8 +22,7 @@ void Init::enter(Item* item) {
 }
 
 // FAKE: the handle copied with its object read first and the fields stored in assign()'s order
-// (index, serial, type, object); a plain assignment orders the merged values the other way round
-// (see docs/FAKES.md).
+// (index, serial, type, object); a plain assignment orders the merged values the other way round.
 static inline void CopyHandleObjectFirst(util::HandleBase& dst, const util::HandleBase& h) {
     util::HandlePtr* object = h.m_Object;
     u32 index = h.m_Index;

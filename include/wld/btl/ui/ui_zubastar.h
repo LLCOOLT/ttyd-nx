@@ -2,6 +2,8 @@
 
 // The display of Showstopper (RTTI wld::btl::ui::UIZubastar, vtable 0x7100ee4418).
 
+#include <stddef.h>
+
 #include "snd/fade.h"
 #include "snd/handle_ptr.h"
 #include "snd/snd.h"
@@ -23,6 +25,8 @@ struct UIZubastarLine {
     f32 m_ToY = 0.0f;    // 0x18
     s32 m_Step = 0;
 };
+static_assert(sizeof(UIZubastarLine) == 0x20, "UIZubastarLine layout");
+static_assert(offsetof(UIZubastarLine, m_ToY) == 0x18, "UIZubastarLine layout");
 
 const s32 ZUBASTAR_LINE_MAX = 16;
 
@@ -79,6 +83,10 @@ public:
     // The sound of the gauge.
     snd::Handle m_Sound;  // 0x430
 };
+static_assert(sizeof(UIZubastar) == 0x440, "UIZubastar layout");
+static_assert(offsetof(UIZubastar, m_Base) == 0x1f0, "UIZubastar layout");
+static_assert(offsetof(UIZubastar, m_OriginScreenPos) == 0x410, "UIZubastar layout");
+static_assert(offsetof(UIZubastar, m_Sound) == 0x430, "UIZubastar layout");
 
 // UIZubastar::m_State: off, shown, closing.
 const s32 ZUBASTAR_STATE_NONE = 0;

@@ -227,6 +227,11 @@ public:
     std::string m_Name;                    // 0x90
 };
 static_assert(sizeof(CBShapeData) == 0xa8, "CBShapeData layout");
+static_assert(sizeof(CBShapeData::Obb) == 0x80, "CBShapeData::Obb layout");
+static_assert(offsetof(CBShapeData::Obb, m_Translate) == 0x70, "CBShapeData::Obb layout");
+static_assert(sizeof(CBShapeData::Aabb) == 0x40, "CBShapeData::Aabb layout");
+static_assert(offsetof(CBShapeData::Aabb, m_Radius) == 0x30, "CBShapeData::Aabb layout");
+static_assert(sizeof(CBShapeData::Shape) == 0x50, "CBShapeData::Shape layout");
 
 class CBShapeDataWiiU : public CBShapeData {
 public:

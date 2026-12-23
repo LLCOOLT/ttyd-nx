@@ -106,6 +106,7 @@ void LdrCorrectionFilter::calc() {
     m_Manager->m_Renderer->sendEvent(7, &event);
 }
 
+// Draws the colour correction over its rectangle of the screen and, when asked for, the preview of its gradation.
 // 0x71003af1d4
 void LdrCorrectionFilter::draw(CommandBuffer& buffer) {
     if (!m_Enable && !m_ShowsGradation) {

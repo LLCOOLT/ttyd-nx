@@ -30,6 +30,7 @@ static_assert(offsetof(EventMonitorFilter, m_StencilClear) == 0x8e0, "");
 
 namespace {
 
+// Makes the viewport and the scissor rectangle cover the whole of `target`.
 inline void SetTargetViewport(Manager* manager, CommandBuffer& buffer, ColorBuffer* target) {
     f32 w = static_cast<f32>(target->m_Info->GetWidth());
     f32 h = static_cast<f32>(target->m_Info->GetHeight());
@@ -57,7 +58,7 @@ struct RawSlot {
 };
 
 // Writes the slot of the frame buffer's first colour buffer, read through a copy of the pointer.
-// FAKE: the test for a control block (docs/FAKES.md): both arms do what the plain
+// FAKE: the test for a control block: both arms do what the plain
 // `std::shared_ptr<FrameBuffer>(f)->getColorTextureSlot(0)` does, but the copy without a control block then
 // comes last in the function's block order, as in main.
 inline void LoadFrameSlot(const std::shared_ptr<FrameBuffer>& f, nn::gfx::DescriptorSlot* slot) {
@@ -97,6 +98,8 @@ bool EventMonitorFilter::_drawStencil(CommandBuffer& buffer) {
     return true;
 }
 
+// Copies the frame aside and draws it back with the monitor effect. Nothing is drawn until the start-up has got far
+// enough.
 // 0x7100947bf0
 void EventMonitorFilter::draw(CommandBuffer& buffer) {
     if ((m_Manager->m_StartupMask & 8) == 0) {
@@ -352,6 +355,7 @@ void EventMonitorFilter::calc() {
     m_UniformBuffer.unmap();
 }
 
+// Takes no events.
 bool EventMonitorFilter::onEvent(s32 event, const void* arg) {
     return false;
 }

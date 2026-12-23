@@ -12,6 +12,7 @@
 #include "as/handle.h"
 #include "as/variable.h"
 #include "types.h"
+#include "wld/chr/chr_handle.h"
 #include "wld/handle.h"
 
 class CScriptAny;
@@ -33,7 +34,7 @@ public:
         m_Context.reset();
         m_Started = false;
     }
-    // FAKE: the same with the category cleared too (docs/FAKES.md): Party's m_InitFunc only.
+    // FAKE: the same with the category cleared too: Party's m_InitFunc only.
     struct ClearBoth {};
     explicit ScriptFunc(ClearBoth) {
         m_Category.clear();
@@ -128,7 +129,7 @@ public:
         std::memset(m_RunWords, 0, sizeof(m_RunWords));
     }
 
-    Handle<Chr> m_Owner;          // 0x00: the character
+    ChrHandle m_Owner;            // 0x00: the character
     as::ContextHandle m_Stopped;  // 0x20: the context of the action stopped last
     ScriptFunc* m_Funcs;  // 0x38: by action type
     // FIXME: one table mapped twice. stop, releaseEnded and request keep the flag of action `type`
@@ -141,8 +142,8 @@ public:
     u32 m_Num;            // 0x80: the number of action types
     ScriptFunc* m_Last;   // 0x88: an entry that keeps the table busy once the search reaches it
     as::Variable m_Args[3];       // 0x90: the arguments of the pending action (request)
-    // FAKE: in a union (docs/FAKES.md) so that the constructor leaves it unconstructed, as main's
-    // owners do (request and start treat it as raw memory).
+    // FAKE: in a union so that the constructor leaves it unconstructed, as main's owners do
+    // (request and start treat it as raw memory).
     union {
         as::ContextHandle m_Pending;  // 0x108: cleared by request
     };

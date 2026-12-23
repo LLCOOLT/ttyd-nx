@@ -418,6 +418,7 @@ struct PuniModel {
     u8 pad_4[0x34 - 0x4];
     bool m_Visible;  // 0x34: set from Puni::m_Chr->isVisible()
 };
+static_assert(offsetof(PuniModel, m_Visible) == 0x34, "PuniModel layout");
 
 // m_Flags of a PuniModel.
 const u32 PUNI_MODEL_FLAG_PERA = 2;  // drawn flat (PeraOn, PeraOff)
@@ -789,10 +790,14 @@ struct PuniSystem {
     // The next random number of the system, from 0 up.
     s32 Random() { return std::abs(Next()); }
 };
+static_assert(offsetof(PuniSystem, m_AnimNames) == 0x1e8, "PuniSystem layout");
+static_assert(sizeof(PuniSystem::PathTable) == 0xf0, "PuniSystem::PathTable layout");
+static_assert(offsetof(PuniSystem::PathTable, m_Ends) == 0xb4, "PuniSystem::PathTable layout");
 
 extern PuniSystem* g_PuniSystem;
 // The point lists Init gives the system (0x7100ee3578, 0x7100ee35f0). Hidden: main reaches
 // them directly.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const u32* const g_PuniPathsA[PuniSystem::PATH_TABLE_COUNT];
 extern __attribute__((visibility("hidden"))) const u32* const g_PuniPathsB[PuniSystem::PATH_TABLE_COUNT];
 
@@ -858,6 +863,8 @@ struct PuniMaze {
         return (info & 0xff) == 0 ? 0xffff : info;
     }
 };
+static_assert(sizeof(PuniMaze) == 0x30, "PuniMaze layout");
+static_assert(offsetof(PuniMaze, m_Source) == 0x18, "PuniMaze layout");
 // Defined with the maze code (wld/btl/ui/ui_caption.cpp); main reaches it through the GOT from
 // every other unit.
 extern PuniMaze* g_PuniMaze;
@@ -897,6 +904,7 @@ struct PuniPose {
     math::Mtx43* m_Mtx;  // 0x18: its translation is where the character is drawn
     s32 m_TexId;  // 0x20: the frame of its animation
 };
+static_assert(offsetof(PuniPose, m_TexId) == 0x20, "PuniPose layout");
 
 // An entry of the puni counter's texture table (0x44 bytes; MakePuniTexBuf; provisional names).
 struct PuniTexEntry {
@@ -904,6 +912,8 @@ struct PuniTexEntry {
     char m_Texture[0x20];  // 0x20
     f32 m_Index;           // 0x40
 };
+static_assert(sizeof(PuniTexEntry) == 0x44, "PuniTexEntry layout");
+static_assert(offsetof(PuniTexEntry, m_Index) == 0x40, "PuniTexEntry layout");
 // The table (0x71025e1f40) and the names it is filled from: separate std::string globals from
 // 0x71025de908 to 0x71025deb30, 0x18 apart (MakePuniTexBuf reaches each by its own address), set
 // up by a static initializer not traced; provisional names, numbered in address order.
@@ -1083,6 +1093,11 @@ struct PuniScriptWork {
     gfx::ModelAnimSet* m_LightAnimSet;  // 0x78
     void* m_LightWork;                  // 0x80
 };
+static_assert(offsetof(PuniScriptWork, m_Draw) == 0x30, "PuniScriptWork layout");
+static_assert(offsetof(PuniScriptWork, m_LightWork) == 0x80, "PuniScriptWork layout");
+static_assert(sizeof(PuniScriptWork::Entry) == 0x38, "PuniScriptWork::Entry layout");
+static_assert(offsetof(PuniScriptWork::Entry, m_Matrix) == 0x18, "PuniScriptWork::Entry layout");
+static_assert(offsetof(PuniScriptWork::Entry, m_SnapDir) == 0x34, "PuniScriptWork::Entry layout");
 
 extern __attribute__((visibility("hidden"))) PuniScriptWork g_PuniScriptWork;
 

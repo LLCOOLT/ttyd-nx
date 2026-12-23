@@ -1,6 +1,6 @@
 // wld::fld::player::state::Damage, Fall and Hammer with Player's hammer members (updateHammerDir,
 // updateHammerHit, endHammer, getMoveStickAngle) and HitShape::addCylinder: one unit in main
-// (0x7100518400-0x710051c500, ended by its basic_string throw stub). Split from player.cpp.
+// (0x7100518400-0x710051c500, ended by its basic_string throw stub).
 
 #include "wld/chr/kind_cast.h"
 #include "wld/fld/player/player.h"
@@ -26,6 +26,7 @@
 #include "gfx/models/pera_chara.h"
 #include "gfx/script_targets.h"
 #include "wld/chr/color.h"
+#include "wld/chr/hit_part.h"
 #include "wld/chr/pera_model.h"
 #include "wld/chr/slit_model_ctrl.h"
 #include "math/math.h"
@@ -196,19 +197,13 @@ static inline math::Vec3 GetBatchInstanceWorldPos(const gfx::GobjManager::ModelE
 
 }  // namespace
 
-// The hit shape's part `name`. FIXME: chr::HitShape is the collision::object::ObjRoot it wraps.
-static inline chr::HitShape::Part* FindPart(chr::HitShape* shape, std::string_view name) {
-    return reinterpret_cast<chr::HitShape::Part*>(
-        reinterpret_cast<collision::object::ObjRoot*>(shape)->FindShape(name));
-}
-
 // FAKE: pouch::PouchData::getHammerLv's out-of-line copy (0x71002a7fa8). The header's definition is always_inline, but
-// updateHammerHit calls it in three of its four branches; the \001 gives the declaration an IR name of its own, so the
-// call is not inlined, for the same symbol (docs/FAKES.md).
+// updateHammerHit calls it in three of its four branches; the asm label gives the declaration an IR name of its own, so
+// the call is not inlined, for the same symbol.
 s32 GetHammerLvOutOfLine(pouch::PouchData* pouch) __asm__("\001_ZN5pouch9PouchData11getHammerLvEv");
 
 // FAKE: math::Quat::SetRotationArc under an IR name of its own, for the same reason: updateHammerHit calls it, ours
-// inlines it (docs/FAKES.md).
+// inlines it.
 math::Quat SetRotationArcOutOfLine(const math::Vec3& from, const math::Vec3& to)
     __asm__("\001_ZN4math4Quat14SetRotationArcERKNS_4Vec3ES3_");
 
@@ -746,9 +741,10 @@ void Player::updateHammerHit() {
     if (hammer->m_Silent && !hammer->m_SilentStarted) {
         hammer->m_SilentStarted = true;
     }
-    chr::HitShape::Part* hammerPart = FindPart(m_HitShape, "hammer");
+    chr::HitShape::Part* hammerPart = chr::FindPart(m_HitShape, "hammer");
     HitShapeContacts* shape = reinterpret_cast<HitShapeContacts*>(m_HitShape);
-    u32 hit = 0;  // FAKE: a word, 0 or 1, tested as `hit & 1`: main keeps it as one through the loop (docs/FAKES.md).
+    u32 hit = 0;  // FAKE: a word, 0 or 1, tested as `hit & 1`: main keeps it as one through the
+    // loop.
     bool passed = false;
     u8 attribute = 0;
     for (std::vector<HitContact*>::iterator it = shape->contacts.begin(); it != shape->contacts.end(); ++it) {
@@ -789,14 +785,14 @@ void Player::updateHammerHit() {
             attribute = meshHit != nullptr ? *reinterpret_cast<const u8*>(&meshHit->attribute) : 0;
         }
         u32 reached = 0;
-        FAKE_VALUE(reached);  // FAKE: keeps the zero before the tests (docs/FAKES.md).
+        FAKE_VALUE(reached);  // FAKE: keeps the zero before the tests.
         if (!(hit & 1) && hammer->m_SwingTime != 0.0f) {
             reached = (hammer->m_HitFrame - g_CollisionParam.m_HammerEarlyHitFrames) <= hammer->m_SwingTime;
         }
         if (!result->passes || reached) {
             hammer->m_HitFlags |= HAMMER_HIT;
             hammer->m_HitStep = 2;
-            FindPart(m_HitShape, "hammer")->enabled = false;
+            chr::FindPart(m_HitShape, "hammer")->enabled = false;
         } else {
             reinterpret_cast<HammerPart*>(hammerPart)->swingPassed = true;
             hammer->m_SwingTime = hammer->m_SwingTime < result->frame ? result->frame : hammer->m_SwingTime;
@@ -807,7 +803,7 @@ void Player::updateHammerHit() {
         }
         hit = 1;
     }
-    // FAKE: the odds keep the hit's block first (docs/FAKES.md).
+    // FAKE: the odds keep the hit's block first.
     if (__builtin_expect_with_probability(hit & 1, 1, 0.51)) {
         m_SystemCtrl->hammerHitAttribute = attribute;
         snd::Handle& signal = m_ModelLoads.m_Model.get()->m_SoundSignal;
@@ -815,11 +811,11 @@ void Player::updateHammerHit() {
             snd::SoundSignal::Stop(signal.Get<snd::SoundSignal>(), 0.0f);
         }
     } else {
-        chr::HitShape::Part* shake = FindPart(m_HitShape, "hammer_shake");
+        chr::HitShape::Part* shake = chr::FindPart(m_HitShape, "hammer_shake");
         if (shake->reactionActive) {
             shake->enabled = false;
         }
-        chr::HitShape::Part* impact = FindPart(m_HitShape, "hammer_impact");
+        chr::HitShape::Part* impact = chr::FindPart(m_HitShape, "hammer_impact");
         if (impact->reactionActive) {
             impact->enabled = false;
         }
@@ -849,7 +845,7 @@ void Player::updateHammerHit() {
     }
 
     u32 stopped = 0;
-    FAKE_VALUE(stopped);  // FAKE: one zero before the tests, not one per branch (docs/FAKES.md).
+    FAKE_VALUE(stopped);  // FAKE: one zero before the tests, not one per branch.
     f32 endFrame = hammer->m_EndFrame;
     f32 frame = hammer->m_Frame;
     u32 hitFlags = hammer->m_HitFlags;
@@ -874,9 +870,9 @@ void Player::updateHammerHit() {
         setSlideVec(math::Vec3Static::Zero());
     }
     s32 state = hammer->m_State;
-    // FAKE: one 0.5 for the swing, the slope and the damage radius (docs/FAKES.md).
+    // FAKE: one 0.5 for the swing, the slope and the damage radius.
     FAKE_USE_FP_VOLATILE(0.5f);
-    FAKE_VALUE(hitFlags);  // FAKE: the flag is masked again below (docs/FAKES.md).
+    FAKE_VALUE(hitFlags);  // FAKE: the flag is masked again below.
     bool triggerHit = stopped != 0;
     switch (state) {
     case HAMMER_STATE_SWING:
@@ -902,7 +898,7 @@ void Player::updateHammerHit() {
         if (hammer->m_Frame >= hammer->m_HitFrame) {
             u32 landed = hitFlags & HAMMER_HIT;
             s32 next = HAMMER_STATE_STOP;
-            FAKE_VALUE2(landed, next);  // FAKE: main's mask, constant, `orr`, store order (docs/FAKES.md).
+            FAKE_VALUE2(landed, next);  // FAKE: main's mask, constant, `orr`, store order.
             hammer->m_State = next;
             triggerHit = ((stopped | landed >> 2) & 1) != 0;
         }
@@ -998,7 +994,7 @@ void Player::updateHammerHit() {
                     ::util::HandleSlot& slot = slots[index];
                     u64 slotSerial = slot.serial;
                     u64 serial = handle.m_Serial;
-                    FAKE_BARRIER_VOLATILE();  // FAKE: main reads the object again here (docs/FAKES.md).
+                    FAKE_BARRIER_VOLATILE();  // FAKE: main reads the object again here.
                     base::Model* object = reinterpret_cast<base::Model*>(slot.object);
                     base::Model* model = slotSerial == serial ? object : nullptr;
                     model->setAnimeFrame(0.0f, 0);
@@ -1030,7 +1026,7 @@ void Player::updateHammerHit() {
                 pos.set_y(hammer->m_HitPos.get_y());
                 mtx = math::Mtx43::Identity();
                 f32 scale = m_HammerEffectScale;
-                __builtin_assume(scale == scale);  // FAKE: keeps the plain float load (docs/FAKES.md).
+                __builtin_assume(scale == scale);  // FAKE: keeps the plain float load.
                 mtx *= scale;
                 mtx.set_axis_w(pos);
                 playHammerHitEffect(mtx, false);
@@ -1046,7 +1042,7 @@ void Player::updateHammerHit() {
                 }
                 math::Mtx43 mtx = math::Mtx43::MakeRotation(rot);
                 f32 scale = m_HammerEffectScale;
-                __builtin_assume(scale == scale);  // FAKE: as above
+                __builtin_assume(scale == scale);  // FAKE: keeps the plain float load, as above
                 mtx *= scale;
                 mtx.set_axis_w(hammer->m_HitFrom);
                 playHammerHitEffect(mtx, onSlope);
@@ -1085,7 +1081,7 @@ void Player::updateHammerHit() {
             gfx::GrassDrawObj* grass =
                 gobjManager->m_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass");
             if (grass != nullptr) {
-                FAKE_USE_VOLATILE(gobjManager);  // FAKE: live on this path too (docs/FAKES.md).
+                FAKE_USE_VOLATILE(gobjManager);  // FAKE: live on this path too.
                 grass->addInfluencer(reinterpret_cast<const nn::util::Float3&>(hammer->m_HitFrom), grassRadius, 4);
             }
 
@@ -1123,7 +1119,8 @@ void Player::updateHammerHit() {
                         }
                         math::Vec3 hitFrom = hammer->m_HitFrom;
                         f32 extraRadius = g_CollisionParam.m_HammerCrushRadius;
-                        FAKE_VALUE_FP(extraRadius);  // FAKE: lengthens the ranges here (docs/FAKES.md).
+                        FAKE_VALUE_FP(extraRadius);  // FAKE: lengthens the live ranges over this
+                        // point.
                         math::Vec3 instPos = GetBatchInstanceWorldPos(entry, i);
                         if ((instPos - hitFrom).LengthSquared() <
                             (shapeRadius + extraRadius) * (shapeRadius + extraRadius)) {
@@ -1182,10 +1179,9 @@ HitShape::Part* HitShape::addCylinder(std::string_view name, const collision::sh
 namespace fld {
 namespace player {
 
-// FAKE: wld::fld::item::SetupParam with the position's address taken ahead of SetupZeroPos's
-// guard, which main's EmitGobjItem computes before the guard and keeps in a register (as
-// script/item.cpp's RecycleSetupParam; docs/FAKES.md). Same layout; handed to the manager as a
-// SetupParam.
+// FAKE: wld::fld::item::SetupParam with the position's address taken ahead of SetupZeroPos's guard,
+// which main's EmitGobjItem computes before the guard and keeps in a register (as script/item.cpp's
+// RecycleSetupParam). Same layout; handed to the manager as a SetupParam.
 static inline const math::Vec3& GobjSetupEarlyPos(math::Vec3* pos) {
     FAKE_USE_VOLATILE(pos);
     return item::SetupZeroPos();
@@ -1269,10 +1265,10 @@ static void EmitGobjItem(const math::Vec3& pos) {
 
 // 0x710051bcc0
 void Player::endHammer() {
-    FindPart(m_HitShape, "hammer")->enabled = false;
-    FindPart(m_HitShape, "hammer_shake")->enabled = false;
-    FindPart(m_HitShape, "hammer_impact")->enabled = false;
-    FindPart(m_HitShape, "hammer_damage")->enabled = false;
+    chr::FindPart(m_HitShape, "hammer")->enabled = false;
+    chr::FindPart(m_HitShape, "hammer_shake")->enabled = false;
+    chr::FindPart(m_HitShape, "hammer_impact")->enabled = false;
+    chr::FindPart(m_HitShape, "hammer_damage")->enabled = false;
     bool isLeft = m_Direction.isFrontFace();
     bool isTurnStyle = false;
     if (chr::PeraCalculator* pera = m_Direction.m_Pera.get()) {
@@ -1282,6 +1278,7 @@ void Player::endHammer() {
     m_Hammer->m_HitFlags = 0;
     m_Flags->action &= ~0x2u;
     m_SystemCtrl->stickSide = 0;
+    // FAKE: the annotation hides `this` from the optimiser.
     Player* self = reinterpret_cast<Player*>(__builtin_annotation(reinterpret_cast<uintptr_t>(this), "fake"));
     if (m_ModelLoads.m_ModelKind == 1 && m_ModelLoads.hasBackModel()) {
         self->m_Direction.setPeraType(2);
@@ -1306,7 +1303,7 @@ void Player::endHammer() {
 
 // FAKE: the inverse of Player::isPlainStage as a unit-local helper, so the `||` is formed inside the inlined
 // body; with `!isPlainStage()` in the caller InstCombine swaps the select instead and the fcsel polarity
-// flips (as state_manager.cpp; docs/FAKES.md).
+// flips (as state_manager.cpp).
 static inline bool IsFlatStage(const Player& player) {
     s32 type = player.m_Pera->m_Type;
     bool koopa = player.m_Koopa2D;
@@ -1353,7 +1350,7 @@ f32 Player::getMoveStickAngle(bool raw) {
     }
     // FAKE: the two tests held as negated bools ("skip" sense), so SimplifyCFG folds the chain as an `||` to the skip
     // block with no `not` of `releasing` (main tests it with tbnz), and the merge block is too costly for
-    // JumpThreading to thread the raw path past the test (docs/FAKES.md).
+    // JumpThreading to thread the raw path past the test.
     bool steep = !(std::fabs(dx) > std::fabs(dy));
     bool far = !(std::fabs(dy) < 0.375f);
     if (!releasing && !steep && !far) {

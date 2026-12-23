@@ -3,6 +3,8 @@
 // The aiming display of Goombella's Tattle (RTTI wld::btl::ui::UIMonosiriTarget, vtable
 // 0x7100ee2f98).
 
+#include <stddef.h>
+
 #include "snd/handle_ptr.h"
 #include "wld/btl/ui/ui.h"
 
@@ -57,6 +59,10 @@ public:
     // MONOSIRI_TARGET_STATE_*
     s32 m_State = 0;  // 0x25c
 };
+static_assert(sizeof(UIMonosiriTarget) == 0x260, "UIMonosiriTarget layout");
+static_assert(offsetof(UIMonosiriTarget, m_Button) == 0x1f0, "UIMonosiriTarget layout");
+static_assert(offsetof(UIMonosiriTarget, m_CheckScale) == 0x230, "UIMonosiriTarget layout");
+static_assert(offsetof(UIMonosiriTarget, m_State) == 0x25c, "UIMonosiriTarget layout");
 
 // UIMonosiriTarget::m_State: off, shown, closing.
 const s32 MONOSIRI_TARGET_STATE_NONE = 0;

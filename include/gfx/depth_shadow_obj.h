@@ -166,7 +166,7 @@ public:
     };
 
     // The boxes "fixedSceneAabbPreset" picks: "Manual" and "Battle" (0x7102603560).
-    // FAKE: hidden visibility (docs/FAKES.md): main reads the vector's data pointer directly
+    // Kept (possibly original): hidden visibility: main reads the vector's data pointer directly
     // (adrp+ldr) from other units, not through the GOT.
     __attribute__((visibility("hidden"))) static std::vector<FixedSceneAabb> s_FixedSceneAabbs;
 
@@ -342,5 +342,28 @@ public:
     u8 pad_163a[0x1640 - 0x163a];
     Aabb m_FixedShadowVolume{};       // 0x1640: the box the cascades cover with m_UsesFixedSceneAabb
 };
+static_assert(sizeof(DepthShadowObj) == 0x1660, "DepthShadowObj layout");
+static_assert(offsetof(DepthShadowObj, m_Renderer) == 0x598, "DepthShadowObj layout");
+static_assert(offsetof(DepthShadowObj, m_RecordDoneEvents) == 0x9c0, "DepthShadowObj layout");
+static_assert(offsetof(DepthShadowObj, m_ExtraCasters) == 0xbb0, "DepthShadowObj layout");
+static_assert(offsetof(DepthShadowObj, m_HasSavedParams) == 0xe8c, "DepthShadowObj layout");
+static_assert(offsetof(DepthShadowObj, m_BorderPointSampler) == 0x1588, "DepthShadowObj layout");
+static_assert(offsetof(DepthShadowObj, m_FixedShadowVolume) == 0x1640, "DepthShadowObj layout");
+static_assert(sizeof(DepthShadowObj::RecordThreadArg) == 0x10, "DepthShadowObj::RecordThreadArg layout");
+static_assert(offsetof(DepthShadowObj::RecordThreadArg, m_Owner) == 0x8, "DepthShadowObj::RecordThreadArg layout");
+static_assert(sizeof(DepthShadowObj::CascadePreset) == 0x24, "DepthShadowObj::CascadePreset layout");
+static_assert(offsetof(DepthShadowObj::CascadePreset, m_UsesMapAabbForSceneAabb) == 0x23,
+              "DepthShadowObj::CascadePreset layout");
+static_assert(sizeof(DepthShadowObj::Aabb) == 0x20, "DepthShadowObj::Aabb layout");
+static_assert(offsetof(DepthShadowObj::Aabb, m_Size) == 0x10, "DepthShadowObj::Aabb layout");
+static_assert(sizeof(DepthShadowObj::FixedSceneAabb) == 0x40, "DepthShadowObj::FixedSceneAabb layout");
+static_assert(offsetof(DepthShadowObj::FixedSceneAabb, m_Aabb) == 0x20, "DepthShadowObj::FixedSceneAabb layout");
+static_assert(sizeof(DepthShadowObj::Params) == 0x24, "DepthShadowObj::Params layout");
+static_assert(offsetof(DepthShadowObj::Params, m_CascadeAutoSplitRate) == 0x10, "DepthShadowObj::Params layout");
+static_assert(offsetof(DepthShadowObj::Params, m_CascadePreset) == 0x20, "DepthShadowObj::Params layout");
+static_assert(sizeof(DepthShadowObj::CasterVolume) == 0xd0, "DepthShadowObj::CasterVolume layout");
+static_assert(offsetof(DepthShadowObj::CasterVolume, m_BoxShapes) == 0x60, "DepthShadowObj::CasterVolume layout");
+static_assert(offsetof(DepthShadowObj::CasterVolume, m_SkipsNegativeLayers) == 0xc5,
+              "DepthShadowObj::CasterVolume layout");
 
 }  // namespace gfx

@@ -2,6 +2,8 @@
 
 // The display of Art Attack's drawing (RTTI wld::btl::ui::UIScissor, vtable 0x7100ee42d8).
 
+#include <stddef.h>
+
 #include "wld/btl/ui/ui.h"
 
 namespace wld {
@@ -40,6 +42,9 @@ public:
     // SCISSOR_STATE_*
     s32 m_State = 0;  // 0x228
 };
+static_assert(sizeof(UIScissor) == 0x230, "UIScissor layout");
+static_assert(offsetof(UIScissor, m_Base) == 0x1f0, "UIScissor layout");
+static_assert(offsetof(UIScissor, m_State) == 0x228, "UIScissor layout");
 
 // UIScissor::m_State: off, shown, closing.
 const s32 SCISSOR_STATE_NONE = 0;

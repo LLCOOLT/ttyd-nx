@@ -465,7 +465,7 @@ ExtObj::ExtObj(void* sceneData, SceneObj* scene, const InitArg& arg)
             set.m_MaterialBlocks[j].initialize(m_InstanceMemory, m_G3dModel.GetMaterial(j)->GetMaterialBlockSize());
         }
         set.m_ShapeVisible.reset(new bool[m_G3dModel.GetShapeCount()]());
-        // FAKE (docs/FAKES.md): an assumption without code: the heap manager is read before the materials are
+        // FAKE: an assumption without code: the heap manager is read before the materials are
         // counted, as in main.
         __builtin_assume(mem::g_Manager != nullptr);
         set.m_Textures.reset(new std::vector<nn::g3d::TextureRef>[m_G3dModel.GetMaterialCount()]());
@@ -593,7 +593,7 @@ void ExtObj::calcWorld() {
 
         if (!set.m_PlayAnime) {
             ModelAnim* anim = set.m_AnimSet->m_Anims[0].get();
-            // FAKE (docs/FAKES.md): the constant_p test (always true) goes away only in the link; until then
+            // FAKE: the constant_p test (always true) goes away only in the link; until then
             // RewindAnim's null test is not folded with isEnd()'s.
             if (anim != nullptr && anim->isEnd() &&
                 !__builtin_constant_p(reinterpret_cast<uintptr_t>(anim->m_FrameCtrl))) {
@@ -747,7 +747,7 @@ inline void setDepthFunc(NVNdepthStencilState* state, NVNdepthFunc func) {
     }
 }
 
-inline void setDepthTestEnable(NVNdepthStencilState* state, NVNboolean enable) {
+inline void setDepthWriteEnable(NVNdepthStencilState* state, NVNboolean enable) {
     if (nvnPrivate0) {
         u32* data = reinterpret_cast<u32*>(state);
         if (enable) {
@@ -756,11 +756,11 @@ inline void setDepthTestEnable(NVNdepthStencilState* state, NVNboolean enable) {
             *data &= ~2u;
         }
     } else {
-        pfnc_nvnDepthStencilStateSetDepthTestEnable(state, enable);
+        pfnc_nvnDepthStencilStateSetDepthWriteEnable(state, enable);
     }
 }
 
-inline void setDepthWriteEnable(NVNdepthStencilState* state, NVNboolean enable) {
+inline void setDepthTestEnable(NVNdepthStencilState* state, NVNboolean enable) {
     if (nvnPrivate0) {
         u32* data = reinterpret_cast<u32*>(state);
         if (enable) {
@@ -769,7 +769,7 @@ inline void setDepthWriteEnable(NVNdepthStencilState* state, NVNboolean enable) 
             *data &= ~1u;
         }
     } else {
-        pfnc_nvnDepthStencilStateSetDepthWriteEnable(state, enable);
+        pfnc_nvnDepthStencilStateSetDepthTestEnable(state, enable);
     }
 }
 
@@ -792,8 +792,8 @@ void ExtObj::draw(CommandBuffer& buffer) {
     NVNdepthStencilState dsState;
     nvnDepthStencilStateSetDefaults(&dsState);
     setDepthFunc(&dsState, NVN_DEPTH_FUNC_LESS);
-    setDepthTestEnable(&dsState, 1);
     setDepthWriteEnable(&dsState, 1);
+    setDepthTestEnable(&dsState, 1);
     nvnCommandBufferBindDepthStencilState(buffer.current().GetNvnCommandBuffer(), &dsState);
 
     drawInstances(buffer, 1);
@@ -803,8 +803,8 @@ void ExtObj::draw(CommandBuffer& buffer) {
 
     nvnDepthStencilStateSetDefaults(&dsState);
     setDepthFunc(&dsState, NVN_DEPTH_FUNC_EQUAL);
-    setDepthTestEnable(&dsState, 0);
-    setDepthWriteEnable(&dsState, 1);
+    setDepthWriteEnable(&dsState, 0);
+    setDepthTestEnable(&dsState, 1);
     nvnDepthStencilStateSetStencilTestEnable(&dsState, 1);
     nvnDepthStencilStateSetStencilOp(&dsState, NVN_FACE_FRONT_AND_BACK, NVN_STENCIL_OP_KEEP, NVN_STENCIL_OP_KEEP,
                                      NVN_STENCIL_OP_REPLACE);
@@ -817,8 +817,8 @@ void ExtObj::draw(CommandBuffer& buffer) {
 
     nvnDepthStencilStateSetDefaults(&dsState);
     setDepthFunc(&dsState, NVN_DEPTH_FUNC_LESS);
-    setDepthTestEnable(&dsState, 1);
     setDepthWriteEnable(&dsState, 1);
+    setDepthTestEnable(&dsState, 1);
     nvnCommandBufferBindDepthStencilState(buffer.current().GetNvnCommandBuffer(), &dsState);
 }
 
@@ -910,6 +910,7 @@ void ExtObj::drawInstances(CommandBuffer& buffer, u32 shaderType) {
 }
 
 // 0x7100942ab4
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) void ExtObj::bindInstanceTextures(CommandBuffer& buffer, s32 shapeIndex,
                                                             const InstanceSet* set) const {
     const nn::g3d::ResShape* resShape = m_G3dModel.GetShape(shapeIndex)->GetResource();

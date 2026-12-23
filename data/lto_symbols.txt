@@ -2209,7 +2209,6 @@ extern _ZN3snd6target12SoundVoiceNX13SetChannelPanEif
 extern _ZN3snd6target10SoundVoice13SetChannelPanEif
 direct _ZN3wld3btl4unit5enemy20chorogun_ext_entriesE
 direct _ZN3wld3btl4unit5enemy18teresa_ext_entriesE
-direct _ZN2ui3hud14g_IraiHintTipsE
 direct _ZN3wld3btl4unit11entry_kouraE
 direct _ZN3wld3btl4unit24partyBarrel_entry_bomzouE
 direct _ZN3wld3btl4unit17data_table_kuriboE
@@ -2332,7 +2331,7 @@ extern _ZNSt3__15arrayIN3wld3fld5party5Trace10TracePointELm64EEC2Ev
 # vector<nn::g3d::Aabb>::__append (0x71005cf800): called by VirtualRenderComponent::calcBounds and
 # other units of main, so it stays out of line.
 extern _ZNSt3__16vectorIN2nn3g3d4AabbENS_9allocatorIS3_EEE8__appendEm
-extern _ZNSt3__16__treeINS_12basic_stringIcNS_11char_traitsIcEEN2as15StringAllocatorIcEEEENS_4lessIS7_EENS_9allocatorIS7_EEE7destroyEPNS_11__tree_nodeIS7_PvEE
+extern _ZNSt3__16__treeIN2as6stringENS_4lessIS2_EENS_9allocatorIS2_EEE7destroyEPNS_11__tree_nodeIS2_PvEE
 extern _ZNSt3__16__treeINS_12__value_typeIiNS_6vectorIN2as6stringENS_9allocatorIS4_EEEEEENS_19__map_value_compareIiS8_NS_4lessIiEELb1EEENS5_IS8_EEE7destroyEPNS_11__tree_nodeIS8_PvEE
 extern _ZN14CScriptBuilder13SMetadataDeclD2Ev
 direct _ZN2ui3hud17g_WinMarioCursorsE
@@ -2523,3 +2522,5 @@ extern _ZN5pouch9PouchDataD2Ev
 extern _ZN3gfx6models11CalcViewArgaSEOS1_
 # wld::btl::CommandWork::isPhaseEnd: main's CommandWork::seqAct sets x0 (which it does not read) at each call.
 extern _ZN3wld3btl11CommandWork10isPhaseEndEb
+# CombineAlbedoScene::_drawCore: its last flag is never read, and main's callers leave w4 unset.
+local _ZNK3gfx18CombineAlbedoScene9_drawCoreERNS_13CommandBufferEibb

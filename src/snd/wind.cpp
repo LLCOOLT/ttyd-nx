@@ -18,37 +18,8 @@
 namespace snd {
 namespace fnd {
 
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template class FastAlloc<Wind::Group, 0>;
-
-// FAKE: `Wind::Element::m_Name` lacks `{}` in `include/snd/env.h`; mirror `Element` with
-// `char m_Name[0x40]{}` here so `Alloc()` matches without modifying the shared header.
-template <>
-Wind::Element* FastAlloc<Wind::Element, 0>::Alloc() {
-    struct ElementInit {
-        s32 m_Type = 1;
-        Handle m_Voice;
-        std::vector<Wind::Pos*> m_Positions;
-        char m_Name[0x40]{};
-        SlotHandle m_Slot;
-        f32 m_Range = 0.0f;
-        bool m_OutOfRange = false;
-        s32 m_State = 0;
-        s32 m_PosIndex = 0;
-        Vec3 m_Pos;
-        f32 m_Speed = 0.5f;
-        f32 m_RateMin = 1.0f;
-        f32 m_RateMax = 1.0f;
-        f32 m_RatePeriod = 0.0f;
-        f32 m_Rate = 1.0f;
-        f32 m_RateStep = 0.0f;
-        Handle m_TriggerSet;
-        Handle m_ActionSet;
-        s32 m_Tag = 0;
-    };
-    Wind::Element* obj = TakeSlot();
-    new (obj) ElementInit();
-    return obj;
-}
 
 template class FastAlloc<Wind::Element, 0>;
 template class FastAlloc<Wind::Pos, 0>;
@@ -83,8 +54,8 @@ fnd::Vec3 GetListenerPos() {
     Handle listener = Manager::GetInstance()->GetListenerHandle();
     if (listener.isValid()) {
         pos = listener.Get<Listener>()->GetPosition();
-        if (pos.y > NO_HEIGHT && Manager::GetInstance()->IsListenerPosOverridden()) {
-            pos = Manager::GetInstance()->GetListenerPosOverride();
+        if (pos.y > NO_HEIGHT && Manager::GetInstance()->IsListenerOffset()) {
+            pos = Manager::GetInstance()->GetListenerOffset();
         }
     }
     return pos;
@@ -188,7 +159,7 @@ void Wind::Play(const data::WindData* data) {
         if (elementData.name == nullptr) {
             continue;
         }
-        Element* element = m_ElementAlloc.Create();
+        Element* element = m_ElementAlloc.Alloc();
         element->m_Type = elementData.type;
         element->m_Speed = elementData.speed;
         element->m_RateMin = elementData.rateMin / 100.0f;

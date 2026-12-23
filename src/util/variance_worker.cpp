@@ -8,8 +8,8 @@ namespace gfx {
 // 0x71002f125c
 void WorkerPool::WorkerMain(void* arg) {
     Worker* worker = static_cast<Worker*>(arg);
-    // The member addresses are taken before the null check, so all four are formed in the
-    // entry block and the first m_Function load keeps its register base. See docs/FAKES.md.
+    // FAKE: the member addresses are taken before the null check, so all four are formed in the
+    // entry block and the first m_Function load keeps its register base.
     nn::os::LightEventType* start = &worker->m_Start.m_Event;
     nn::os::LightEventType* idle = &worker->m_Idle.m_Event;
     const WorkerFunction** function = &worker->m_Function;

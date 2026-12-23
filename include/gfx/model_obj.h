@@ -151,6 +151,9 @@ public:
     // The model's components by kind (created by 0x7100260558; deleted with the model).
     std::map<u16, ModelComponent*> m_Components;  // 0x5b8
 };
+static_assert(sizeof(ModelObj) == 0x5d0, "ModelObj layout");
+static_assert(offsetof(ModelObj, m_Scene) == 0x5a8, "ModelObj layout");
+static_assert(offsetof(ModelObj, m_Components) == 0x5b8, "ModelObj layout");
 
 // The component of type T of `model`, or null when it has none (T::KIND is its key). A free
 // function: the natives call it on a model they have not tested for null.

@@ -140,7 +140,7 @@ hit::ShapeObj* ShapeList::AddShape(std::unique_ptr<hit::ShapeObj>&& shape) {
 }
 
 // 0x71008cbe5c
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from its cross-TU callers.
+// FAKE: noinline: main calls it out of line from its cross-TU callers.
 __attribute__((noinline)) hit::ShapeObj* ShapeList::GetShape(std::string_view name) {
     auto it = FindByName(m_Items.begin(), m_Items.end(), name);
     if (it == m_Items.end()) {

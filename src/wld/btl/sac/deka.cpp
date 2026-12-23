@@ -1,4 +1,4 @@
-// The Deka (Power Lift) special move (unit ui/hud_3): the GameCube release's sac_deka.c.
+// The Deka (Earth Tremor) special move (unit ui/hud_3): the GameCube release's sac_deka.c.
 
 #include <math.h>
 #include <stdio.h>
@@ -725,7 +725,7 @@ static void DekaRounds() {
             if (ac->m_DekaGauge > ac->m_DekaGaugeLen) {
                 ac->m_DekaGauge = ac->m_DekaGaugeLen;
             }
-            // FAKE: keeps the next read of the result apart from the one above until the link (docs/FAKES.md).
+            // FAKE: keeps the next read of the result apart from the one above until the link.
             chr::IsAlbedoPrelinkGuard();
             snd::VoiceHandle& se = ac->m_DekaGaugeSe;
             f32 gauge = ac->m_DekaGauge;
@@ -882,7 +882,7 @@ static void DekaGaugeDisp() {
         ac->m_DekaDispAlpha = 0xff;
         // fall through
     case 2:
-        // FAKE: keeps this load apart from case 1's zero until the link (docs/FAKES.md).
+        // FAKE: keeps this load apart from case 1's zero until the link.
         chr::IsAlbedoPrelinkGuard();
         ac->m_DekaDispFrame += pouch::g_PouchData->fieldTimeStep;
         ac->m_DekaDispPos.set_x(IntplValue(-1000.0f, 0.0f, 4, static_cast<s32>(ac->m_DekaDispFrame), 30, false));
@@ -948,7 +948,7 @@ static void DekaTimingDisp() {
     }
 }
 
-// Runs a frame of the deka game (main_deka; Power Lift's GameCube counterpart is Earth Tremor):
+// Runs a frame of the deka game (main_deka; Earth Tremor):
 // rounds of buttons on a running gauge (the gauge's sound rises with it), the "nice" event for
 // each round, the gauge's display, the timings' displays, the star stone and the quake. 2 when
 // the game is over (or its wave buffer is missing), 0 otherwise.
@@ -1084,7 +1084,7 @@ s32 DekaMain(bool first, s32 arg) {
 
 namespace weapon {
 
-// The power of the Deka (Power Lift) game's result.
+// The power of the Deka (Earth Tremor) game's result.
 // (In this unit in main, between the game's functions.)
 s32 weaponGetPower_Deka(unit::BTLUNIT* attacker, data::WEAPON* weapon, unit::BTLUNIT* target, unit::UNITPARTS* parts) {
     return g_BattleWork->m_AC->m_DekaResult + 1;

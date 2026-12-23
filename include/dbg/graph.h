@@ -42,8 +42,9 @@ struct GraphData {
     f32 m_LevelEnd;
     bool m_IsDisp;
 };
+static_assert(sizeof(GraphData) == 0xf0, "GraphData layout");
 
-// FAKE: hidden visibility stands in for the members' definitions in src/script/dbg.cpp (see
+// Kept (possibly original): hidden visibility: src/script/dbg.cpp takes the members' addresses directly (see
 // dbg::DebugWindow).
 class __attribute__((visibility("hidden"))) Graph {
 public:

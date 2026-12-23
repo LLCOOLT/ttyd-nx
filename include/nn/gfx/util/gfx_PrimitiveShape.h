@@ -37,6 +37,7 @@ public:
 private:
     u8 m_Reserved[0x38];  // 0x08: the format, the counts and the buffers' sizes
 };
+static_assert(sizeof(PrimitiveShape) == 0x40, "PrimitiveShape layout");
 
 // A cone of `divCount` slices, apex up, base closed (0x710017cf98 builds one, 0x48 bytes).
 class ConeShape : public PrimitiveShape {
@@ -47,6 +48,7 @@ public:
 private:
     s32 m_DivCount;  // 0x40
 };
+static_assert(sizeof(ConeShape) == 0x48, "ConeShape layout");
 
 }  // namespace util
 }  // namespace gfx

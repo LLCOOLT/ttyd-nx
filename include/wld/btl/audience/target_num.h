@@ -7,12 +7,14 @@
 namespace wld {
 namespace btl {
 
-// AudienceWork::stepTargetNum's loop. FAKE (docs/FAKES.md): a second copy, for the callers main inlines it into at
-// link time (stepTargetNum itself is noinline).
+// AudienceWork::stepTargetNum's loop.
+// FAKE: a second copy, for the callers main inlines it into at link time (stepTargetNum itself is
+// noinline).
 void StepTargetNum(AudienceWork& audience, f32 num);
 
-// AudienceWork::addTargetNum's body. FAKE: always_inline (docs/FAKES.md): main inlines addTargetNum
-// into AudienceWork::perAct and calls it everywhere else in the audience's code.
+// AudienceWork::addTargetNum's body.
+// FAKE: always_inline: main inlines addTargetNum into AudienceWork::perAct and calls it everywhere
+// else in the audience's code.
 static inline __attribute__((always_inline)) void AddTargetNum(AudienceWork& audience, f32 num, f32 exNum) {
     audience.m_TargetExtraNum += exNum;
     if (audience.m_TargetExtraNum > 0.0f && num < 0.0f) {

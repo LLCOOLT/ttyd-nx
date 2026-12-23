@@ -70,7 +70,7 @@ const u32 WIN_KEY_L = 0x10;
 const u32 WIN_KEY_R = 0x20;
 
 // The heard flag of tune slot `slot` in the normal and in the arranged list.
-// FAKE: read through a PouchStatus reference parameter (docs/FAKES.md), as ArtOpen in link_bero_door.cpp.
+// FAKE: read through a PouchStatus reference parameter, as ArtOpen in link_bero_door.cpp.
 inline bool& SoundOpen(pouch::PouchStatus& status, s64 slot) {
     return status.gallerySoundOpen[slot];
 }
@@ -169,7 +169,7 @@ inline void ChapterExplainSet(WinWork* wp, s32 chapter, bool sound) {
     const char* text2;
     if (IsChapterOpen(chapter, sound)) {
         text = sound ? "msg_menu_kiroku_soundgallery_open" : "msg_menu_kiroku_artgallery_open";
-        // FAKE: both FAKE_VALUEs (docs/FAKES.md): main keeps each arm's texts in a block of its own.
+        // FAKE: both FAKE_VALUEs: main keeps each arm's texts in a block of its own.
         FAKE_VALUE(text);
         text2 = "";
     } else {
@@ -177,7 +177,7 @@ inline void ChapterExplainSet(WinWork* wp, s32 chapter, bool sound) {
         const char* stg = chapter == 8 ? "msg_menu_kiroku_gallery_unopen_stg8" : unopen;
         text = chapter == 0 ? (sound ? "msg_menu_kiroku_soundgallery_unopen_1" : "msg_menu_kiroku_artgallery_unopen_1") : stg;
         text2 = sound ? "MainMenuMario_Info3_04" : "MainMenuMario_Info3_03";
-        // FAKE: FAKE_VALUE (docs/FAKES.md): main keeps the second text apart in this arm.
+        // FAKE: FAKE_VALUE: main keeps the second text apart in this arm.
         FAKE_VALUE(text2);
     }
     winExplainSet(wp, 0, text, label, text2, -1);
@@ -186,7 +186,7 @@ inline void ChapterExplainSet(WinWork* wp, s32 chapter, bool sound) {
 }  // namespace
 
 // The button of gallery chapter `index`.
-// FAKE: weak (docs/FAKES.md): it is inlined only at the link, so the art gallery's loop keeps its s32 index until then.
+// FAKE: weak: it is inlined only at the link, so the art gallery's loop keeps its s32 index until then.
 __attribute__((weak)) Layer& winGalleryButton(s32 index) {
     return g_WinModel.m_GalleryButtons[index];
 }
@@ -209,14 +209,14 @@ static inline void ShowLayer(Layer& layer) {
 
 // Shows the chapter buttons of the art or sound gallery, `current` selected: open, locked or
 // hidden past the story, each with its new mark.
-// FAKE: always_inline (docs/FAKES.md); main inlines it into winLogArtOpen and winLogSoundOpen.
-// The sound gallery's copy counts with an s64 index (main's winLogSoundOpen keeps it 64-bit).
+// FAKE: always_inline; main inlines it into winLogArtOpen and winLogSoundOpen. The sound gallery's
+// copy counts with an s64 index (main's winLogSoundOpen keeps it 64-bit).
 template <typename Index, typename Current = s32>
 __attribute__((always_inline)) inline void ChapterButtonsShow(WinWork* wp, Current current, bool sound) {
-    // FAKE: the call takes `wp` (docs/FAKES.md): main has the window in x0 at this call, which takes nothing.
+    // FAKE: the call takes `wp`: main has the window in x0 at this call, which takes nothing.
     s32 chapters = reinterpret_cast<s32 (*)(WinWork*)>(&winGetChapter)(wp);
     for (Index i = 0; i < GALLERY_CHAPTER_COUNT; i++) {
-        // FAKE: the art gallery's buttons are looked up once per arm through winGalleryButton (docs/FAKES.md).
+        // FAKE: the art gallery's buttons are looked up once per arm through winGalleryButton.
         if (!sound && i >= chapters) {
             [[clang::nomerge]] winGalleryButton(i).refresh();
             continue;
@@ -456,7 +456,7 @@ s32 winArtViewMain(WinWork* wp) {
         f32 fit;
         if (!(texWidth > 1920)) {
             fit = 1.0f;
-            // FAKE: keeps this arm a block of its own (docs/FAKES.md).
+            // FAKE: keeps this arm a block of its own.
             FAKE_BARRIER();
         } else {
             fit = 1920.0f / width;
@@ -473,7 +473,7 @@ s32 winArtViewMain(WinWork* wp) {
         view->m_Scale->setY(fit * height);
     }
     bool* seen = pouch::g_PouchData->galleryArtOpen + (chapter * GALLERY_CHAPTER_SIZE + next);
-    // FAKE: keeps the slot's address (docs/FAKES.md).
+    // FAKE: hides the slot's address, so that the load and the store share it.
     FAKE_VALUE(seen);
     if (!*seen) {
         *seen = true;
@@ -532,7 +532,7 @@ s32 winArtViewZoomMain(WinWork* wp) {
         wp->galleryState = 3;
         scale = zoomed ? zoomScale + 1.0f : 1.0f;
         const math::Vec3* src = zoomed ? &wp->logPos : &math::Vec3::Zero();
-        // FAKE: main reloads the position through the picked pointer (docs/FAKES.md).
+        // FAKE: main reloads the position through the picked pointer.
         FAKE_VALUE(src);
         pos = *src;
     }
@@ -569,8 +569,8 @@ void winArtGalleryScroll(WinWork* wp) {
     gfx::lct::Locator* lct = gallery.findLocator("Lct_ArtTmb_1");
     math::Vec3 first = math::Vec3((lct != nullptr ? lct->m_WorldPos : nn::util::Vector3f::ConstantZero)._v);
     lct = gallery.findLocator("Lct_ArtTmb_2");
-    // FAKE (run10-7, docs/FAKES.md): x read as a plain float, so it is loaded here (a lane of the vector
-    // load would be sunk past the next call and the vector spilled).
+    // FAKE: x read as a plain float, so it is loaded here (a lane of the vector load would be sunk
+    // past the next call and the vector spilled).
     f32 secondX = *reinterpret_cast<const f32*>(&(lct != nullptr ? lct->m_WorldPos : nn::util::Vector3f::ConstantZero));
     lct = gallery.findLocator("Lct_ArtTmb_3");
     f32 thirdY = lct != nullptr ? lct->m_WorldPos.GetY() : nn::util::Vector3f::ConstantZero.GetY();
@@ -609,8 +609,8 @@ void winArtGalleryScroll(WinWork* wp) {
         if (std::abs(top - row) < 2) {
             u32 selected = cursor - top * ART_COLUMN_COUNT + ART_COLUMN_COUNT;
             u32 prev = wp->artLists[wp->artChapter].selected;
-            // FAKE (run10-7, docs/FAKES.md): the old unit's reset written in both arms of the new one's
-            // test, as main's blocks are laid out; the first arm's test negated for its branch sense.
+            // FAKE: the old unit's reset written in both arms of the new one's test, as main's blocks
+            // are laid out; the first arm's test negated for its branch sense.
             if (selected >= WIN_ART_UNIT_COUNT) {
                 if (!(prev >= WIN_ART_UNIT_COUNT)) {
                     g_WinModel.m_ArtUnits[prev].playAnim("Unit_ArtGallery_Default", 0, false, false, false);
@@ -823,8 +823,8 @@ void winSoundButtonsUpdate(WinWork* wp, s32 top) {
         if (button.m_Parts.empty()) {
             continue;
         }
-        // FAKE: the double negation (docs/FAKES.md): main widens the button number signed, as the tune's
-        // sign extension asks; `firstTune + i` has the button's address decide first.
+        // FAKE: the double negation: main widens the button number signed, as the tune's sign
+        // extension asks; `firstTune + i` has the button's address decide first.
         s32 tune = firstTune - (-i);
         if (tune < 0 || tune >= count) {
             button.refresh();
@@ -849,7 +849,7 @@ void winSoundButtonsUpdate(WinWork* wp, s32 top) {
         }
         bool hidden = false;
         if (sound->flag != nullptr && !pouch::g_Switch->getGswf(sound->flag)) {
-            // FAKE: FAKE_BARRIER_VOLATILE (docs/FAKES.md): main keeps this arm as a branch, not `eor #1`.
+            // FAKE: FAKE_BARRIER_VOLATILE: main keeps this arm as a branch, not `eor #1`.
             hidden = true;
             FAKE_BARRIER_VOLATILE();
         }
@@ -995,8 +995,8 @@ s32 winSoundChapterMain(WinWork* wp) {
         }
         g_WinModel.m_LogButtons[WIN_LOG_BUTTON_SOUND].playPartAnim("Lct_New", isNew ? "Info_New_On" : "Info_New_Off",
                                                                     0, false, false, false);
-        // FAKE: the choice that did not move is reached here by goto (docs/FAKES.md), which puts it before
-        // the moves for the register coalescer.
+        // FAKE: the choice that did not move is reached here by goto, which puts it before the
+        // moves for the register coalescer.
     stay:
         button = &g_WinModel.m_GalleryButtons[chapter];
     } else if (trigger & WIN_KEY_PAD_LEFT) {
@@ -1086,6 +1086,7 @@ inline void ExplainShow() {
 }
 
 // The cursor moved by `step`: it stops at either end, or goes round from there with a key pressed again.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline s32 ListCursorUp(WinWork* wp, const s32& cursor, s32 count, s32 step, u32 key) {
     u32 repeat = wp->repeat;
     if (repeat & key) {
@@ -1101,6 +1102,7 @@ __attribute__((always_inline)) static inline s32 ListCursorUp(WinWork* wp, const
     return next;
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline s32 ListCursorDown(WinWork* wp, const s32& cursor, s32 count, s32 step, u32 key) {
     u32 repeat = wp->repeat;
     if (repeat & key) {

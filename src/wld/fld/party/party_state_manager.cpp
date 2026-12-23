@@ -18,6 +18,7 @@
 #include "wld/fld/player/player.h"
 #include "wld/system.h"
 
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template class wld::base::State<wld::fld::party::Party>;
 template class wld::base::StateManager<wld::fld::party::Party, wld::fld::party::PartyStateId>;
 
@@ -142,7 +143,7 @@ void Party::checkStep() {
             f32 firstDistance;
             {
                 CollisionResult res;
-                // FAKE: __builtin_expect_with_probability (docs/FAKES.md): just above 1/2, for main's spills.
+                // FAKE: __builtin_expect_with_probability: just above 1/2, for main's spills.
                 steep = __builtin_expect_with_probability(
                             CheckStepRay(res, start, start + dir * (m_HitWidth * 0.75f)), 1, 0.6) &&
                         res.m_Hit.m_Normal.get_y() < 0.8f;
@@ -156,7 +157,7 @@ void Party::checkStep() {
                 steep = CheckStepRay(res, pos, to);
                 if (steep) {
                     math::Vec3 normal = res.m_Hit.m_Normal;
-                    FAKE_USE_FP_VOLATILE(normal._v);  // FAKE: main loads the whole vector (docs/FAKES.md)
+                    FAKE_USE_FP_VOLATILE(normal._v);  // FAKE: main loads the whole vector
                     steep = normal.get_y() < 0.8f && std::fabs(firstDistance - res.m_Distance) > 0.2f;
                 }
             }

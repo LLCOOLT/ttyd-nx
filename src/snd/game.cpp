@@ -14,8 +14,8 @@
 #include "snd/file_stream_manager.h"
 #include "snd/fx/fx_base.h"
 #include "snd/fx/final_mix_data.h"
-// FAKE: FxFinalMix hidden in this unit only (docs/FAKES.md): main's Handle::DynamicCast<FxFinalMix>
-// reaches FxFinalMix's type identity directly (adrp/add) and FxBase's through the GOT, while
+// FAKE: FxFinalMix hidden in this unit only: main's Handle::DynamicCast<FxFinalMix> reaches
+// FxFinalMix's type identity directly (adrp/add) and FxBase's through the GOT, while
 // fx_final_mix.cpp reaches the same object through the GOT.
 #pragma GCC visibility push(hidden)
 #include "snd/fx/fx_final_mix.h"
@@ -523,7 +523,7 @@ void Game::SetListener(f32 x, f32 y, f32 z, f32 dir) {
         }
         if (!m_Jumping) {
             f32 dist = fnd::Distance(x, y, z, m_ListenerPos.x, m_ListenerPos.y, m_ListenerPos.z);
-            // FAKE: branch weight (docs/FAKES.md): main lays the jump arm out as the fall-through.
+            // Kept (possibly original): branch weight: main lays the jump arm out as the fall-through.
             if (dist < JUMP_DIST_MAX && __builtin_expect(dist >= m_JumpDist, 1)) {
                 amb->SetVolumeEx(m_JumpVolume, JUMP_FADE_OUT);
                 m_Jumping = true;
@@ -541,7 +541,7 @@ void Game::SetListener(f32 x, f32 y, f32 z, f32 dir) {
 
 // 0x7100087a28
 void Game::SetSubListener(f32 x, f32 y, f32 z, f32 dir) {
-    snd::SetSubListener(x, y, z, 360.0f - dir);
+    snd::SetSurroundCenter(x, y, z, 360.0f - dir);
 }
 
 // 0x7100087a38

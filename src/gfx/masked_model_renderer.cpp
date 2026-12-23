@@ -133,6 +133,7 @@ MaskedModelRenderer::~MaskedModelRenderer() {
     m_MaskClear.Finalize(&manager->m_Device);
 }
 
+// Has nothing to update.
 void MaskedModelRenderer::calc() {}
 
 bool MaskedModelRenderer::destroy() {

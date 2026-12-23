@@ -20,6 +20,7 @@ namespace state {
 
 Get::Get(const char* name, s32 id) : ItemState(name, id) {}
 
+// Makes the coin that was got hop up; it waits 30 frames once it comes down again.
 // 0x710079a7cc
 void Get::enter(Item* item) {
     chr::Bound& bound = item->getBound();
@@ -30,6 +31,8 @@ void Get::enter(Item* item) {
     item->m_ModelLoads.m_Model->getObj()->m_CastStencilShadow = false;
 }
 
+// A frame of the hop. At its end the coins are added to Mario's (up to the most he can hold) with a
+// sparkle and a sound, and the item goes away.
 // 0x710079a82c
 void Get::update(Item* item) {
     chr::Bound& bound = item->getBound();

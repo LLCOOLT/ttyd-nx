@@ -28,6 +28,7 @@ FxMSCtrl::FxMSCtrl() : m_Level(0) {}
 
 FxMSCtrl::~FxMSCtrl() {}
 
+// Measures the mean level of the front pair in one block of sound. The sound itself is not changed.
 void FxMSCtrl::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     if (arg.channelCount < 2) {
         return;

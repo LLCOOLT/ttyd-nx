@@ -1,4 +1,5 @@
-// The menu's effect helpers that main inlines at link time only (it has no copy of them).
+// FAKE: the menu's helpers that main has no copy of. They are in a file of their own so that they
+// are inlined only at the link.
 
 #include "eft/emitter.h"
 #include "snd/fade.h"

@@ -80,6 +80,8 @@ static s32 GetDataMinigame_Paper_FanNum(const as::string& elfId) {
     return num != nullptr ? *num : 0;
 }
 
+// The four chances of the paper airplane game for the entry `dataId` of a map's data. Guess: that
+// they are chances, from their names.
 static void GetDataMinigame_Paper_Aiper(const as::string& elfId, const as::string& dataId, f32& perA, f32& perB,
                                         f32& perC, f32& perD) {
     as::Context::current()->done();
@@ -95,6 +97,8 @@ static void GetDataMinigame_Paper_Aiper(const as::string& elfId, const as::strin
     perD = data->m_PerD;
 }
 
+// The four chances of the paper airplane game for entry number `idx` of a map's data. Guess: that
+// they are chances, from their names.
 static void GetDataMinigame_Paper_Aiper(const as::string& elfId, s32 idx, f32& perA, f32& perB, f32& perC,
                                         f32& perD) {
     as::Context::current()->done();
@@ -107,6 +111,7 @@ static void GetDataMinigame_Paper_Aiper(const as::string& elfId, s32 idx, f32& p
     perD = data->m_PerD;
 }
 
+// How many entries a map's data has for the paper airplane game.
 static s32 GetDataMinigame_Paper_AiperNum(const as::string& elfId) {
     as::Context::current()->done();
     const s32* num = static_cast<const s32*>(

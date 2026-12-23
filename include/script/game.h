@@ -36,6 +36,7 @@ namespace sys {
 
 // The game's language (0x710251c740) and its IETF tag, as last made by sys::GetLanguageIETF
 // (0x710251c748).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) nn::settings::Language g_Language;
 extern __attribute__((visibility("hidden"))) nn::settings::LanguageCode g_LanguageCode;
 
@@ -197,6 +198,11 @@ public:
     bool m_DisconnectPending;               // 0x493
     bool m_OperationMode;                   // 0x494
 };
+static_assert(sizeof(Manager) == 0x4a0, "Manager layout");
+static_assert(offsetof(Manager, m_IsConsoleMode) == 0x490, "Manager layout");
+static_assert(offsetof(Manager, m_OperationMode) == 0x494, "Manager layout");
+static_assert(sizeof(Manager::Pads) == 0x3f0, "Manager::Pads layout");
+static_assert(offsetof(Manager::Pads, m_DebugInput) == 0x2e0, "Manager::Pads layout");
 
 // 0x7102525058.
 extern Manager* g_Manager;
@@ -379,6 +385,11 @@ public:
     const char* getEnterFunc();
     const char* getExitFunc();
 };
+static_assert(sizeof(LinkNode) == 0x1d8, "LinkNode layout");
+static_assert(offsetof(LinkNode, m_NextMap) == 0x28, "LinkNode layout");
+static_assert(offsetof(LinkNode, m_DirSub) == 0xf8, "LinkNode layout");
+static_assert(offsetof(LinkNode, m_DokanAnimIndex) == 0x160, "LinkNode layout");
+static_assert(offsetof(LinkNode, m_Option) == 0x1d0, "LinkNode layout");
 
 // The kinds of link (the script's gmap::LinkType_* constants, and the default enter and exit
 // functions).
@@ -627,6 +638,10 @@ public:
     // The link the player enters by when the map has none (a copy of the save link).
     LinkNode m_DefaultLink;  // 0xea8
 };
+static_assert(sizeof(Manager) == 0x1080, "Manager layout");
+static_assert(offsetof(Manager, m_Script) == 0x818, "Manager layout");
+static_assert(offsetof(Manager, m_DownDokanCount) == 0xe20, "Manager layout");
+static_assert(offsetof(Manager, m_DefaultLink) == 0xea8, "Manager layout");
 
 
 inline s32 LinkNode::getType() {
@@ -732,6 +747,8 @@ struct CollisionHitInfo {
     u16 m_Material;              // 0x10: the mesh hit (SegmentHit::m_Mesh); CollisionHit sets it
     u8 pad_12[0x18 - 0x12];
 };
+static_assert(sizeof(CollisionHitInfo) == 0x18, "CollisionHitInfo layout");
+static_assert(offsetof(CollisionHitInfo, m_Material) == 0x10, "CollisionHitInfo layout");
 
 // The hit of a CollisionResult: the face's info as a base (main copies it apart from the
 // distance after it), then where the segment met the face.
@@ -744,6 +761,9 @@ struct CollisionHit : CollisionHitInfo {
     math::Vec3 m_Pos;            // 0x30
     math::Vec3 m_Contact;        // 0x40
 };
+static_assert(sizeof(CollisionHit) == 0x50, "CollisionHit layout");
+static_assert(offsetof(CollisionHit, m_HitDistance) == 0x18, "CollisionHit layout");
+static_assert(offsetof(CollisionHit, m_Contact) == 0x40, "CollisionHit layout");
 
 // The collision test of a segment against the field's collision (0x7100212f34, beside the
 // CCollisionScene code). Only what the natives use is mapped.
@@ -765,12 +785,13 @@ struct CollisionSegment {
     math::Vec3 m_End;
 };
 
-// A non-virtual wrapper around the field's collision; the name is invented (NAME_PROVENANCE.md),
-// the class has no RTTI.
+// A non-virtual wrapper around the field's collision. The class has no RTTI of its own; its name is in
+// the type of the std::bind that StartGame makes of its main (0x7100ec0958).
 class CollisionMap;  // global/c_collision_scene.h
 struct FaceHitList;  // global/c_collision_scene.h
 struct FaceHitListDeleter;
-class CollisionWorld {
+namespace collision {
+class Manager {
 public:
     // True when `segment` hits something of the kinds in `mask`; `result` gets the nearest hit.
     bool checkSegment(CollisionResult* result, const CollisionSegment& segment, const void* ignore, u64 mask);
@@ -793,10 +814,6 @@ public:
     bool checkShapes(const void* a, const void* b, const void* dataA, const void* dataB, math::Vec3* pos);
     // The collision step of the frame for the characters `chrs` (0x71002142a4).
     void update(const std::vector<wld::chr::Chr*>& chrs);
-    // Tests `segment` against the scene's mesh (with `filter` null) or the faces of `*filter`,
-    // and keeps the hit in `result` when it is nearer than what `result` holds (0x710021f3d8).
-    bool checkSegmentScene(const CollisionSegment& segment, CollisionResult* result, const u64* filter,
-                           const void* ignore, u64 mask, u64 exclude);
     // The faces of kinds `mask` the segment from `start` to `end` meets, at most `max`; null when
     // there are none (0x710021f664).
     std::unique_ptr<FaceHitList, FaceHitListDeleter> collectFaces(const math::Vec3& start, const math::Vec3& end,
@@ -805,6 +822,11 @@ public:
     CollisionMap* m_Scene;       // 0x00
     wld::chr::HitShape* m_MapHitShape;  // 0x08
 };
+static_assert(sizeof(Manager) == 0x10, "Manager layout");
+static_assert(offsetof(Manager, m_MapHitShape) == 0x8, "Manager layout");
+}  // namespace collision
+// The name most of the code knows it by.
+typedef collision::Manager CollisionWorld;
 
 // The collision kinds the field's floor tests use.
 const u64 COLLISION_MASK_FLOOR = 0x0210b6c004318b15;
@@ -891,6 +913,8 @@ public:
         return &s_Instance;
     }
 };
+static_assert(sizeof(Check_HitObjTrigger::Param) == 0x2, "Check_HitObjTrigger::Param layout");
+static_assert(offsetof(Check_HitObjTrigger::Param, m_Pending) == 0x1, "Check_HitObjTrigger::Param layout");
 
 // A character crosses the centre of a hit object along X.
 class Check_CrossObjCenterX : public ObjCheck {
@@ -909,6 +933,8 @@ public:
         return &s_Instance;
     }
 };
+static_assert(sizeof(Check_CrossObjCenterX::Param) == 0x3, "Check_CrossObjCenterX::Param layout");
+static_assert(offsetof(Check_CrossObjCenterX::Param, m_Side) == 0x2, "Check_CrossObjCenterX::Param layout");
 
 // A character leaves a hit object.
 class Check_HitObjRelease : public ObjCheck {
@@ -932,6 +958,8 @@ public:
         return &s_Instance;
     }
 };
+static_assert(sizeof(Check_HitObjRelease::Param) == 0x2, "Check_HitObjRelease::Param layout");
+static_assert(offsetof(Check_HitObjRelease::Param, m_Pending) == 0x1, "Check_HitObjRelease::Param layout");
 
 // A character pushes against a hit object for a time.
 class Check_HitObjPushMsec : public ObjCheck {
@@ -977,10 +1005,13 @@ struct AreaBox {
     const math::Vec3* m_Center;  // 0x10
     const f32 (*m_Rows)[4];      // 0x18: three rows of a 3x4 matrix, the translation last
 };
+static_assert(offsetof(AreaBox, m_Rows) == 0x18, "AreaBox layout");
 struct AreaSphere {
     math::Vec3 m_Center;
     f32 m_Radius;  // 0x10
 };
+static_assert(sizeof(AreaSphere) == 0x20, "AreaSphere layout");
+static_assert(offsetof(AreaSphere, m_Radius) == 0x10, "AreaSphere layout");
 
 // A character enters the area of a hit object.
 class Check_HitObjAreaIn : public ObjCheck {
@@ -1002,6 +1033,8 @@ public:
         return &s_Instance;
     }
 };
+static_assert(sizeof(Check_HitObjAreaIn::Param) == 0x20, "Check_HitObjAreaIn::Param layout");
+static_assert(offsetof(Check_HitObjAreaIn::Param, m_Inside) == 0x18, "Check_HitObjAreaIn::Param layout");
 
 // A character leaves the area of a hit object.
 class Check_HitObjAreaOut : public ObjCheck {
@@ -1067,6 +1100,8 @@ public:
         return &s_Instance;
     }
 };
+static_assert(sizeof(Check_VariableIsTrue::Param) == 0x60, "Check_VariableIsTrue::Param layout");
+static_assert(offsetof(Check_VariableIsTrue::Param, m_Done) == 0x5a, "Check_VariableIsTrue::Param layout");
 
 // The player talks to a character: the access balloon shows over it.
 class Check_Access : public ObjCheck {
@@ -1110,6 +1145,8 @@ struct CounterWork {
     u32 frame;  // 0x8: the value moves on odd frames (CounterDisp)
     s32 kind;  // COUNTER_*
 };
+static_assert(sizeof(CounterWork) == 0x10, "CounterWork layout");
+static_assert(offsetof(CounterWork, frame) == 0x8, "CounterWork layout");
 
 // One counter window of the HUD (0x68 bytes).
 struct CounterDesc;
@@ -1135,6 +1172,9 @@ struct CounterEntry {
     };
     u8 pad_60[0x68 - 0x60];
 };
+static_assert(sizeof(CounterEntry) == 0x68, "CounterEntry layout");
+static_assert(offsetof(CounterEntry, desc) == 0x28, "CounterEntry layout");
+static_assert(offsetof(CounterEntry, lines) == 0x5c, "CounterEntry layout");
 // What kind of window an entry is (GC WinMgrDesc; 0x7100ef2d00 for the counters).
 struct CounterDesc {
     s32 openStyle;  // 0x00: 0 slides, 1 fades, 2 appears at once
@@ -1145,6 +1185,8 @@ struct CounterDesc {
     void (*main)(CounterEntry* entry);  // 0x20
     void (*disp)(CounterEntry* entry);  // 0x28
 };
+static_assert(sizeof(CounterDesc) == 0x30, "CounterDesc layout");
+static_assert(offsetof(CounterDesc, disp) == 0x28, "CounterDesc layout");
 const s32 COUNTER_ENTRY_COUNT = 32;
 const u32 COUNTER_ENTRY_ACTIVE = 0x1;
 const u32 COUNTER_ENTRY_SHOWN = 0x2;
@@ -1158,8 +1200,6 @@ extern __attribute__((visibility("hidden"))) CounterEntry* g_CounterEntries;
 
 // Opens the counter of `kind` and gives its work (0x71009710d0).
 void OpenCounter(s32 kind, CounterWork** work);
-// Builds the item list of the badge-exchange window (0x71009b99e0).
-void InitTeresaBadgeItemList();
 // Opens the select window of `kind` and gives its work (0x7100971d10).
 // Runs the item select window over the items `items` (indices into the item table, -1 ends the
 // list), creating it first when `create`; true once an item is chosen, given in `item` and `cursor`

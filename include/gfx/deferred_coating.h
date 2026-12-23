@@ -101,5 +101,13 @@ public:
     std::string m_EnvTexture;                  // 0x858: the "Environment" object's texture, if set
     DepthBuffer* m_Depth;                      // 0x870: "full_d24s8"
 };
+static_assert(sizeof(DeferredCoating) == 0x880, "DeferredCoating layout");
+static_assert(offsetof(DeferredCoating, m_Scene) == 0x598, "DeferredCoating layout");
+static_assert(offsetof(DeferredCoating, m_DepthEqual) == 0x770, "DeferredCoating layout");
+static_assert(offsetof(DeferredCoating, m_Range) == 0x810, "DeferredCoating layout");
+static_assert(offsetof(DeferredCoating, m_Depth) == 0x870, "DeferredCoating layout");
+static_assert(sizeof(DeferredCoating::Constants) == 0x40, "DeferredCoating::Constants layout");
+static_assert(offsetof(DeferredCoating::Constants, m_Saturation) == 0x2c, "DeferredCoating::Constants layout");
+static_assert(offsetof(DeferredCoating::Constants, m_FresnelBias) == 0x3c, "DeferredCoating::Constants layout");
 
 }  // namespace gfx

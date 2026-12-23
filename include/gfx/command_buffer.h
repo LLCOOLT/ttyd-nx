@@ -76,6 +76,8 @@ struct GpuMemory {
     u8 pad_199[0x1a0 - 0x199];
 };
 static_assert(sizeof(GpuMemory) == 0x1a0, "GpuMemory size");
+static_assert(sizeof(GpuMemory::InitArg) == 0x18, "GpuMemory::InitArg layout");
+static_assert(offsetof(GpuMemory::InitArg, m_Size) == 0x10, "GpuMemory::InitArg layout");
 
 class CommandBuffer {
 public:
@@ -136,5 +138,11 @@ public:
     // std::array: the destructor calls its out-of-line destructor (0x7100249c30).
     std::array<Memory, BUFFER_COUNT> m_Memory;  // 0x218
 };
+static_assert(sizeof(CommandBuffer) == 0x298, "CommandBuffer layout");
+static_assert(offsetof(CommandBuffer, m_Memory) == 0x218, "CommandBuffer layout");
+static_assert(sizeof(CommandBuffer::Memory) == 0x40, "CommandBuffer::Memory layout");
+static_assert(offsetof(CommandBuffer::Memory, m_Used) == 0x30, "CommandBuffer::Memory layout");
+static_assert(sizeof(CommandBuffer::InitArg) == 0x20, "CommandBuffer::InitArg layout");
+static_assert(offsetof(CommandBuffer::InitArg, m_ControlSize) == 0x18, "CommandBuffer::InitArg layout");
 
 }  // namespace gfx

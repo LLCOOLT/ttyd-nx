@@ -1,8 +1,6 @@
 #pragma once
 
 // The badge shops' stock: what each seller has, two bits per badge, in pouch::BadgeShopWork.
-// FIXME: src/script/badgeshop.cpp defines the same Data, ItemKey and GetKind itself; it should
-// include this header instead.
 
 #include <stdint.h>
 
@@ -15,7 +13,7 @@ namespace badgeshop {
 // byte, in tables of 0x80 bytes.
 // FIXME: this is pouch::BadgeShopWork (PouchData::badgeShopWork) seen through g_Data.
 struct Data {
-    u8 specialKinds[0x80];      // 0x00: the special badges (badgeshop.cpp's copy calls it pad_0)
+    u8 specialKinds[0x80];      // 0x00: the special badges
     u8 throwKinds[0x80];        // 0x80: the thrown items on sale and how many of each
     u8 starmaniacKinds[0x80];   // 0x100
     u8 bottakuruZaiko[0x80];    // 0x180
@@ -26,6 +24,8 @@ struct Data {
     // The thrown badges in stock (BadgeShopWork::badgeThrowSu).
     s32 throwKindNum;           // 0x484
 };
+static_assert(sizeof(Data) == 0x488, "Data layout");
+static_assert(offsetof(Data, throwKindNum) == 0x484, "Data layout");
 
 // The shop's data while it runs (0x7102607ed8; Init points it at the pouch's).
 extern Data* g_Data;
@@ -114,9 +114,9 @@ void UpdateBottakuruTable();
 void TeresaBadgeItemListInit();
 // The stock changes of each seller (0x71009ba220 onward).
 void ThrowInc(const ItemKey& item);
-// ThrowInc for the item called `id`. FAKE: defined in src/script/muj_10.cpp, so that the key
-// on the caller's stack appears only when link-time optimisation inlines it (Item::~Item keeps
-// its closing tail call).
+// ThrowInc for the item called `id`.
+// FAKE: defined in src/script/muj_10.cpp, so that the key on the caller's stack appears only when
+// link-time optimisation inlines it (Item::~Item keeps its closing tail call).
 void ThrowIncByName(const char* id);
 void ThrowDec(const ItemKey& item);
 void SpecialInc(const ItemKey& item);
@@ -129,12 +129,12 @@ void BunnyTeresaInc(const ItemKey& item);
 void BunnyTeresaDec(const ItemKey& item);
 // How many kinds the Bottakuru (the badge seller of Rogueport) has (0x71009bb4d0).
 s32 GetBottakuruKinds();
-// The two bits of badge `index` in `bits`. FAKE: defined in src/script/muj_10.cpp, so that
-// OpenSelectWindow gets it from link-time inlining (docs/FAKES.md).
+// The two bits of badge `index` in `bits`.
+// FAKE: defined in src/script/muj_10.cpp, so that OpenSelectWindow gets it from link-time inlining.
 s32 GetKindAt(const u8* bits, s32 index);
 // The price of badge `item` at the Bunny Teresa's: the first of his tables that has it gives it, else
-// it is two thirds of the item's own price, rounded up. FAKE: defined in src/script/muj_10.cpp, so
-// that OpenSelectWindow gets it from link-time inlining (docs/FAKES.md).
+// it is two thirds of the item's own price, rounded up.
+// FAKE: defined in src/script/muj_10.cpp, so that OpenSelectWindow gets it from link-time inlining.
 s32 GetBteresaPrice(s32 item);
 // How many of the special badge `item` are in stock (0x71009bb5b0).
 s32 GetSpecialZaikoCount(const ItemKey& item);

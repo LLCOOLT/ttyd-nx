@@ -20,6 +20,7 @@ struct FrameRateSource {
     u8 pad_0[0x10];
     f32 m_FrameRate;  // 0x10: frames this frame stands for
 };
+static_assert(offsetof(FrameRateSource, m_FrameRate) == 0x10, "FrameRateSource layout");
 
 class ColorMetalEffectRenderer : public RenderObj {
 public:
@@ -51,5 +52,9 @@ public:
     f32 m_Time = 0.0f;                          // 0x758: frames, wrapped at 60
     FrameRateSource* m_FrameRate;               // 0x760
 };
+static_assert(sizeof(ColorMetalEffectRenderer) == 0x770, "ColorMetalEffectRenderer layout");
+static_assert(offsetof(ColorMetalEffectRenderer, m_Scene) == 0x598, "ColorMetalEffectRenderer layout");
+static_assert(offsetof(ColorMetalEffectRenderer, m_FrameRate) == 0x760, "ColorMetalEffectRenderer layout");
+static_assert(sizeof(ColorMetalEffectRenderer::Constants) == 0x10, "ColorMetalEffectRenderer::Constants layout");
 
 }  // namespace gfx

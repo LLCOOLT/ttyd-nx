@@ -35,6 +35,7 @@
 #include "wld/res/res_model.h"
 
 // Instantiated in src/wld/fld/mobj/mobj.cpp, as in main.
+// Kept (possibly original): instantiated in another file, as in main.
 extern template class gfx::Handle<wld::base::Model>;
 
 namespace wld {
@@ -138,7 +139,7 @@ inline void ResumeBodyAnime(BTLUNIT* unit) {
 }
 
 // Advances one frame of Mario's or the partner's occasional hop while Mario's side holds the bomb.
-// FAKE: always_inline (docs/FAKES.md) so the cold hop loop inlines both calls; unitVel._v writes the vector directly.
+// FAKE: always_inline so the cold hop loop inlines both calls; unitVel._v writes the vector directly.
 __attribute__((always_inline)) static inline void HopUnit(ACWork* ac, BTLUNIT* unit, math::Vec4& unitVel, f32 step) {
     math::Vec3 pos = unit->m_Position;
     f32 y = pos.get_y();
@@ -178,8 +179,7 @@ __attribute__((always_inline)) static inline void HopUnit(ACWork* ac, BTLUNIT* u
 inline void RunKindEvent(const char* kind, const char* event, const char* func, bool shared, bool once) {
     for (s32 i = 0; i < UNIT_MAX; i++) {
         // FAKE: with the one at the end of the body, main's reload of g_BattleWork at the top of
-        // every iteration (ours PREs it into the event path) and its byte-offset loop; no code
-        // (docs/FAKES.md).
+        // every iteration (ours PREs it into the event path) and its byte-offset loop; no code.
         FAKE_CLOBBER();
         BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit == nullptr) {
@@ -199,6 +199,7 @@ inline void RunKindEvent(const char* kind, const char* event, const char* func, 
         if (once) {
             return;
         }
+        // FAKE: an empty asm that counts as a write to memory, so that values are read again after it.
         FAKE_CLOBBER();
     }
 }
@@ -250,7 +251,7 @@ void TankobuShow() {
 }
 
 // The frames the bomb burns at the least (SAC_BAKUGAME_BASE_BOMB_TIME; read by BakuGameInit).
-static s32 s_BaseBombTime;
+static s32 s_BaseBombTime = 600;
 
 // The star stone's rise over Mario's head (main_star): it appears and grows as it rises and
 // spins, then flies up out of sight; in the action-command master mode the black Shy Guy comes
@@ -286,8 +287,8 @@ s32 MainStar() {
             ac->m_BakuStarStone.m_Pos.set_z(IntplValue(ac->m_BakuStarStone.m_Start.get_z(), ac->m_BakuStarStone.m_End.get_z(), 0,
                                                static_cast<s32>(ac->m_BakuStarStone.m_Frame), 100, false));
             f32 scale = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(ac->m_BakuStarStone.m_Frame), 100, false);
-            // FAKE: lane shuffle (docs/FAKES.md): main broadcasts the scale out of the z lane of
-            // (0, 0, scale) (zip2/uzp1/ext), not with a dup; Vec4(scale, scale, scale, 0.0f) gives the dup.
+            // FAKE: lane shuffle: main broadcasts the scale out of the z lane of (0, 0, scale)
+            // (zip2/uzp1/ext), not with a dup; Vec4(scale, scale, scale, 0.0f) gives the dup.
             float32x4_t zv = nn::util::neon::VectorSet(0.0f, 0.0f, scale);
             ac->m_BakuStarStone.m_Scale._v = __builtin_shufflevector(zv, zv, 2, 2, 2, 3);
             time = static_cast<s32>(ac->m_BakuStarStone.m_Frame);
@@ -446,7 +447,7 @@ static bool bakuGamePartyExist(BTLUNIT* unit) {
 
 // Lets Mario's and the partner's bodies move again after their surprise.
 // 0x71004c6280
-// FAKE: used (docs/FAKES.md) keeps ArgumentPromotion from passing mario->m_Parts for mario.
+// FAKE: used keeps ArgumentPromotion from passing mario->m_Parts for mario.
 __attribute__((used)) static void bakuGameMarioSurpriseReset(BTLUNIT* mario, BTLUNIT* party) {
     ResumeBodyAnime(mario);
     if (bakuGamePartyExist(party)) {
@@ -483,6 +484,7 @@ static void bakuGameEnemySurpriseReset() {
                 };
                 char* head_bytes = reinterpret_cast<char*>(
                     __builtin_annotation(reinterpret_cast<uintptr_t>(head), "fake"));
+                // FAKE: the annotation hides `"N_Head_WaitA1"` from the optimiser.
                 const char* pose = reinterpret_cast<const char*>(
                     __builtin_annotation(reinterpret_cast<uintptr_t>("N_Head_WaitA1"), "fake"));
                 UnalignedU64 lo = *reinterpret_cast<const UnalignedU64*>(pose);
@@ -523,7 +525,7 @@ static void bakuGameAudienceSurpriseReset() {
 
 // Mario and the partner, if it can act, jump in surprise when the bomb lands on their side.
 // 0x71004c5e20
-// FAKE: used (docs/FAKES.md) keeps ArgumentPromotion from passing mario->m_Parts for mario.
+// FAKE: used keeps ArgumentPromotion from passing mario->m_Parts for mario.
 // FAKE: the null test and the 0.9 hint set how many kind compares are inlined before the link.
 // Main inlines five there (the Barrel and Chuchurina calls are under 2% of the entry, so cold)
 // and the last two in the link, where the hint keeps them warm; that leaves the Barrel test
@@ -628,7 +630,7 @@ static void bakuGameEnemySurprise() {
 const s32 AUDIENCE_ANIME_JUMP_BACK = 3;
 const s32 AUDIENCE_ANIME_RUN_FRONT = 7;
 
-// FAKE (docs/FAKES.md): stores an angle's bits as an integer. Main keeps the two angle stores of
+// FAKE: stores an angle's bits as an integer. Main keeps the two angle stores of
 // bakuGameAudienceSurprise apart (a branch, not a select); with two float stores clang merges them.
 static inline void SetDirBits(AudienceMember& member, u32 dirBits) {
     *reinterpret_cast<u32*>(&member.m_Dir) = dirBits;
@@ -679,8 +681,8 @@ static void bakuGameAudienceSurprise() {
 }
 
 // FAKE: gfx::Handle::operator-> with the stand-in's animation name read between the slot's loads
-// and the serial test, where main reads it (see docs/FAKES.md). Not static, so ArgumentPromotion
-// does not load the handle's fields at the call.
+// and the serial test, where main reads it. Not static, so ArgumentPromotion does not load the
+// handle's fields at the call.
 inline base::Model* HeihoWithAnime(const gfx::Handle<base::Model>& model, s32 index, const char*& anime) {
     u32 slotIndex = model.m_Index;
     ::util::HandleSlot* slots = ::util::g_HandleSlots[model.m_Type];
@@ -775,7 +777,7 @@ s32 BakuGameHeihoReturn(bool first) {
 
 // The orders the A, B and X buttons can aim at the three sides in (SAC_BAKU_SIDE_* each).
 static const s32 s_ButtonOrders[6][SAC_BAKU_BUTTON_MAX] = {
-    {0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {2, 0, 1}, {1, 2, 0}, {2, 1, 0},
+    {0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0},
 };
 
 // Shuffles which of A, B and X aims at Mario's side, the enemies and the audience (one of the
@@ -1560,7 +1562,7 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
             } else {
                 for (s32 i = 0; i < AUDIENCE_MAX + AUDIENCE_GUEST_MAX; i++) {
                     // FAKE: keeps the g_BattleWork load at the top of the iteration, ahead of the
-                    // seat test, where main reloads it every pass (docs/FAKES.md); no code.
+                    // seat test, where main reloads it every pass; no code.
                     BattleWork* work = g_BattleWork;
                     FAKE_VALUE(work);
                     if (!IsThrowSeat(i)) {
@@ -1737,7 +1739,7 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
             } else {
                 for (s32 i = 0; i < AUDIENCE_MAX + AUDIENCE_GUEST_MAX; i++) {
                     // FAKE: keeps the g_BattleWork load at the top of the iteration, ahead of the
-                    // seat test, where main reloads it every pass (docs/FAKES.md); no code.
+                    // seat test, where main reloads it every pass; no code.
                     BattleWork* work = g_BattleWork;
                     FAKE_VALUE(work);
                     if (!IsThrowSeat(i)) {
@@ -1818,7 +1820,7 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
             ShakeCameraH(ac->m_BakuBombScale, 10, 10.0f);
             f32 scale = ui::g_DispScale;
             math::Vec4 bombPos = ac->m_BakuBombPos;
-            if (!snd::Manager::s_Instance->GetVoiceHandle("SE_BTL_CMN_Sp_Jikan_Bomb_Landing").isValid()) {
+            if (!snd::g_Manager->GetVoiceHandle("SE_BTL_CMN_Sp_Jikan_Bomb_Landing").isValid()) {
                 math::Vec4 sePos = bombPos * scale;
                 snd::se::PlayPos("SE_BTL_CMN_Sp_Jikan_Bomb_Landing", "SE_BTL_CMN_Sp_Jikan_Bomb_Landing", sePos.get_x(),
                                  sePos.get_y(), sePos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);

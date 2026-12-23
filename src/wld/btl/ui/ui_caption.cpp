@@ -15,6 +15,7 @@ namespace ui {
 
 UICaption::~UICaption() {}
 
+// Loads the caption that tells who got the first strike.
 // 0x7100800da8
 void UICaption::entry() {
     if (m_Entried) {
@@ -27,11 +28,13 @@ void UICaption::entry() {
     UIBase::entry();
 }
 
+// Frees the caption.
 void UICaption::release() {
     UIBase::release();
     m_Layer = nullptr;
 }
 
+// Slides the caption in, holds it for its time (120 frames), then slides it out.
 void UICaption::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -62,6 +65,7 @@ void UICaption::update() {
     }
 }
 
+// Writes the caption's text while it is up.
 void UICaption::draw() {
     if (m_State == CAPTION_STATE_READY &&
         (m_Step == CAPTION_STEP_IN || m_Step == CAPTION_STEP_WAIT || m_Step == CAPTION_STEP_OUT)) {
@@ -70,10 +74,12 @@ void UICaption::draw() {
     UIBase::draw();
 }
 
+// Lets the caption be drawn.
 void UICaption::show() {
     UIBase::show();
 }
 
+// Stops drawing the caption.
 void UICaption::hide() {
     UIBase::hide();
 }
@@ -90,6 +96,7 @@ void UICaption::startReceived() {
     m_WaitAnime = "Trans_Battle_Firstmove_Loop_Received";
 }
 
+// Starts the caption of a first strike by Mario's side.
 void UICaption::startSuccess() {
     m_Layer->changeAnime("Trans_Battle_Firstmove_In", 1, false, 0.0f);
     m_Layer->changeAnime("Trans_Battle_Firstmove_Success", 0, false, 0.0f);
@@ -279,6 +286,8 @@ void puniMapPos2Blk(f32 x, f32 z, s32* bx, s32* bz) {
     }
 }
 
+// The place on the floor (`x`, `z`) of block `bx`, `bz` of the maze the Punies walk in; -100 for a
+// block that does not exist.
 // 0x7100801a40
 void puniMapBlk2Pos(s32 bx, s32 bz, f32* x, f32* z) {
     switch (g_PuniSystem->m_MazeMode) {
@@ -492,7 +501,7 @@ void puniMapFindbuff(const math::Vec3& pos) {
     s32 bz;
     s32 start;
     s32* active;
-    // FAKE: __builtin_expect (docs/FAKES.md): keeps the inactive return block inline here.
+    // Kept (possibly original): __builtin_expect: keeps the inactive return block inline here.
     if (__builtin_expect(g_PuniMaze->m_MaxY < pos.get_y() || g_PuniMaze->m_MinY > pos.get_y(), 1)) {
         active = &g_PuniMaze->m_Active;
         goto inactive;
@@ -530,7 +539,7 @@ void puniMapFindbuff(const math::Vec3& pos) {
             u32 w = static_cast<u32>(g_PuniMaze->m_Width);
             SpreadLevel(cells[i - w], layer, level, changed);
             u64 downIdx = static_cast<u32>(w + i);
-            // FAKE: FAKE_VALUE (docs/FAKES.md): keeps `ldrh` on `x18, lsl #1` instead of `w18, uxtw #1`.
+            // FAKE: FAKE_VALUE: keeps `ldrh` on `x18, lsl #1` instead of `w18, uxtw #1`.
             FAKE_VALUE(downIdx);
             u16& down = cells[downIdx];
             u16& left = cells[i - 1];

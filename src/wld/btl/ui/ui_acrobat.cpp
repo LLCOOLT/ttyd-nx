@@ -13,6 +13,7 @@ namespace ui {
 // 0x71008331f4
 UIAcrobat::~UIAcrobat() {}
 
+// Loads the mark that shows when to press the button for a Stylish move.
 // 0x710083323c
 void UIAcrobat::entry() {
     m_State = ACROBAT_UI_STATE_NONE;
@@ -22,12 +23,14 @@ void UIAcrobat::entry() {
     UIBase::entry();
 }
 
+// Frees the mark.
 // 0x71008333d4
 void UIAcrobat::release() {
     UIBase::release();
     m_Icon = nullptr;
 }
 
+// Readies the mark once it is loaded.
 // 0x7100833480
 void UIAcrobat::update() {
     UIBase::update();
@@ -66,9 +69,11 @@ void UIAcrobat::draw() {
     UIBase::draw();
 }
 
+// Does nothing: draw() shows the mark on the frames it is asked for.
 // 0x71008336a0
 void UIAcrobat::show() {}
 
+// Hides the mark.
 // 0x71008336a4
 void UIAcrobat::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);

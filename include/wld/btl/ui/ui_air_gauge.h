@@ -3,6 +3,8 @@
 // The gauge display of an action command that mashes a button (RTTI wld::btl::ui::UIAirGauge,
 // vtable 0x7100ee3a90).
 
+#include <stddef.h>
+
 #include "snd/handle_ptr.h"
 #include "wld/btl/ui/ui.h"
 
@@ -53,6 +55,10 @@ public:
     // AIR_GAUGE_STATE_*
     s32 m_State = 0;  // 0x250
 };
+static_assert(sizeof(UIAirGauge) == 0x260, "UIAirGauge layout");
+static_assert(offsetof(UIAirGauge, m_Base) == 0x1f0, "UIAirGauge layout");
+static_assert(offsetof(UIAirGauge, m_CheckScale) == 0x220, "UIAirGauge layout");
+static_assert(offsetof(UIAirGauge, m_State) == 0x250, "UIAirGauge layout");
 
 // UIAirGauge::m_State: off, shown, closing.
 const s32 AIR_GAUGE_STATE_NONE = 0;

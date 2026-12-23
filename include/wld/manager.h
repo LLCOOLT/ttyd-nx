@@ -105,12 +105,10 @@ static_assert(sizeof(Manager) == 0x398, "wld::Manager layout");
 
 // The world's render objects (0x71025250c0) and the field (0x7102546900), as the initialisation
 // (0x71002f179c) makes them.
-// FAKE: hidden until wld::Manager's initialisation (0x71002f179c) defines it; data/lto_symbols.txt
-// gives it a stand-in, so the destructor reaches it directly as in main.
+// Kept (possibly original): hidden visibility: the destructor of wld::Manager reaches it directly, as in main.
 extern __attribute__((visibility("hidden"))) GfxObj* g_GfxObj;
 namespace fld {
-// FAKE: hidden until wld::Manager's initialisation (0x71002f179c) defines it; data/lto_symbols.txt
-// gives it a stand-in, so the destructor reaches it directly as in main.
+// Kept (possibly original): hidden visibility: the destructor of wld::Manager reaches it directly, as in main.
 extern __attribute__((visibility("hidden"))) Manager* g_Instance;
 }
 

@@ -69,6 +69,7 @@ struct BATTLEDATA {
 };
 
 // The data tables by name (0x7102573d40); see unit_data.h.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<BATTLEDATA> g_BattleDataTable;
 // Adds a data table unless one has the name already (0x71004e2fc0).
 void AddBattleData(const char* name, BATTLEDATA* data);
@@ -214,6 +215,7 @@ public:
 
     // The body: the first part with PARTSATTR_Body (the first part when there is none). A unit
     // always has a part, and the body's id is in the list.
+    // FAKE: always_inline, so that it is inlined at every use, as in main.
     __attribute__((always_inline)) UNITPARTS* getBodyParts() {
         s32 id = -1;
         UNITPARTS* body = m_Parts;
@@ -236,6 +238,7 @@ public:
 
     // The body (as getBodyParts), or null when no part has the body's id or the unit has no
     // part.
+    // FAKE: always_inline, so that it is inlined at every use, as in main.
     __attribute__((always_inline)) UNITPARTS* findBodyParts() {
         s32 id = -1;
         for (UNITPARTS* parts = m_Parts; parts != nullptr; parts = parts->m_Next) {

@@ -2,7 +2,7 @@
 //
 // Lambda numbers (main's, from its typeinfo names): the element filters and compares are made at parse
 // time through element::MakeFilter/MakeCompare: _drawCore $_0-$_1, _drawCoreExBlend $_2-$_3 and two more
-// ($_4-$_5, PickupHidden below, FAKE). Then the std::function lambdas in function order: the constructor
+// ($_4-$_5, PickupHidden below). Then the std::function lambdas in function order: the constructor
 // $_6-$_11 (so it is defined first), then _drawCoreExBlend's decal filter $_12.
 
 #include "nn/util/util_VectorApi.h"
@@ -269,7 +269,7 @@ void OverWriteColor::calc() {
 }
 
 // FAKE: main numbers two more parse-time element lambdas ($_4-$_5, a filter and a compare) here, in a
-// function that LTO dropped; what it is is unknown. Nothing calls this (docs/FAKES.md).
+// function that LTO dropped; what it is is unknown. Nothing calls this.
 [[maybe_unused]] static s32 PickupHidden(element::Manager* elements, element::List* list) {
     return elements->pickup(
         list, element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 0x28; }),

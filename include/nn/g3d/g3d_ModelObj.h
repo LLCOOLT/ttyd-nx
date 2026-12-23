@@ -222,6 +222,11 @@ public:
           m_IsBlockBufferValid(false), m_LodCount(0) {}
 };
 static_assert(sizeof(ModelObj) == 0x90, "ModelObj size");
+static_assert(sizeof(ModelObj::InitializeArgument) == 0x168, "ModelObj::InitializeArgument layout");
+static_assert(sizeof(ModelObj::InitializeArgument::MemoryBlock) == 0x20,
+              "ModelObj::InitializeArgument::MemoryBlock layout");
+static_assert(offsetof(ModelObj::InitializeArgument::MemoryBlock, m_Offset) == 0x18,
+              "ModelObj::InitializeArgument::MemoryBlock layout");
 
 }  // namespace g3d
 }  // namespace nn

@@ -337,7 +337,7 @@ MovieStatus MovieAudioOutputHandler::open(movie::Decoder* decoder, s32 sampleRat
 
     s32 capacity;
     f64 ms;
-    // FAKE: weak branch weights (docs/FAKES.md) lay the surround-sound arm out first, as main.
+    // FAKE: weak branch weights lay the surround-sound arm out first, as main.
     if (__builtin_expect_with_probability(channelCount <= 2, 0, 0.6)) {
         capacity = m_ChunkCapacity;
         ms = 10.0;
@@ -349,7 +349,7 @@ MovieStatus MovieAudioOutputHandler::open(movie::Decoder* decoder, s32 sampleRat
     s32 chunkSize = (s32)((f32)sampleRate * 16.0 * 0.125 / 1000.0 * ms * (f32)channelCount) & ~0x3f;
     m_ChunkSize = capacity < chunkSize ? capacity : chunkSize;
     s32 count;
-    // FAKE: weak branch weights (docs/FAKES.md): main falls into the fixed-count arm.
+    // FAKE: weak branch weights: main falls into the fixed-count arm.
     if (__builtin_expect_with_probability((flags & 1) != 0, 1, 0.6)) {
         count = 0x30;
         m_ChunkCount = 0x30;

@@ -19,6 +19,7 @@ namespace unit {
 
 // The unit kind's entry (0x71025b32c0). Hidden: the battle data module reaches it with adrp/add
 // (src/wld/btl/data/main_units.cpp).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) data::ENTRYUNIT entry_batten_satellite = {"バツバリアン", 1, 0x4000004, math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
 namespace boss {
@@ -165,6 +166,7 @@ static math::Vec3 s_SatelliteOutPath9[5] = {math::Vec3(0.0f, 45.0f, -5.0f),
     math::Vec3(-45.600002f, 7.0f, -5.0f),
     math::Vec3(-38.0f, 7.0f, 25.0f)};
 
+// Whether a value of the unit's data is -1, which means "none", whatever its type.
 static inline bool IsNoUnitWork(const UnitWork& work) {
     switch (work.m_Type) {
     case UNITWORK_POINTER:
@@ -273,6 +275,7 @@ s32 BattenSatelliteToInside(bool isFirstCall, s32 unitId, s32 num) {
     (void)num;
     BTLUNIT* leader = GetUnit(unitId);
     if (isFirstCall) {
+// Kept (possibly original): the loop stays rolled, as in main.
 #pragma clang loop unroll(disable)
         for (s32 i = 0; i < 4; i++) {
             if (IsNoUnitWork(leader->m_UnitWork[i + 10])) {
@@ -290,6 +293,7 @@ s32 BattenSatelliteToInside(bool isFirstCall, s32 unitId, s32 num) {
         }
     }
     u8 moving = 0;
+// Kept (possibly original): the loop stays rolled, as in main.
 #pragma clang loop unroll(disable)
     for (s32 i = 0; i < 4; i++) {
         if (UpdateSatelliteMove(leader, i)) {
@@ -330,6 +334,7 @@ s32 BattenSatelliteToOutside(bool isFirstCall, s32 unitId, s32 num) {
         }
     }
     u8 moving = 0;
+// Kept (possibly original): the loop stays rolled, as in main.
 #pragma clang loop unroll(disable)
     for (s32 i = 0; i < 4; i++) {
         if (UpdateSatelliteMove(leader, i)) {

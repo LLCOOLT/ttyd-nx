@@ -6,6 +6,7 @@
 namespace snd {
 namespace fnd {
 
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template class FastAlloc<EnvBGM::Group, 0>;
 template class FastAlloc<EnvBGM::Element, 0>;
 template class FastAlloc<EnvBGM::Pos, 0>;
@@ -70,7 +71,7 @@ inline void AddPositions(EnvBGM* envBGM, EnvBGM::Element* element, const data::E
 }
 
 // A new element for `elementData`.
-// FAKE: always_inline (docs/FAKES.md): main inlines it into Play and Change.
+// FAKE: always_inline: main inlines it into Play and Change.
 __attribute__((always_inline)) inline EnvBGM::Element* NewElement(EnvBGM* envBGM, const data::EnvBGMElementData& elementData) {
     EnvBGM::Element* element = envBGM->m_ElementAlloc.Alloc();
     element->m_Type = elementData.m_Type;
@@ -964,6 +965,7 @@ void EnvBGM::SetMuteVolumeGroup(Group* group, f32 vol, f32 fade) {
     }
 }
 
+// Pauses the environment music over `fade` milliseconds.
 // 0x710008055c
 void EnvBGM::Pause(f32 fade) {
     for (Group* group : m_Groups) {
@@ -974,6 +976,7 @@ void EnvBGM::Pause(f32 fade) {
     }
 }
 
+// Mutes the environment music over `fade` milliseconds; it plays on unheard.
 // 0x710008066c
 void EnvBGM::Mute(f32 fade) {
     for (Group* group : m_Groups) {
@@ -994,6 +997,7 @@ void EnvBGM::MuteForFF(f32 fade) {
     }
 }
 
+// Goes on with paused environment music.
 // 0x710008088c
 void EnvBGM::ResumePause(f32 fade) {
     for (Group* group : m_Groups) {
@@ -1004,6 +1008,7 @@ void EnvBGM::ResumePause(f32 fade) {
     }
 }
 
+// Takes Mute back, except for groups that a fanfare still mutes.
 // 0x7100080984
 void EnvBGM::ResumeMute(f32 fade) {
     for (Group* group : m_Groups) {
@@ -1017,6 +1022,7 @@ void EnvBGM::ResumeMute(f32 fade) {
     }
 }
 
+// Takes a fanfare's mute back, except for groups that are still muted otherwise.
 // 0x7100080a84
 void EnvBGM::ResumeMuteForFF(f32 fade) {
     for (Group* group : m_Groups) {
@@ -1327,6 +1333,7 @@ EnvBGM* Create() {
     return envBGM;
 }
 
+// Deletes the library's environment music object.
 void Destroy() {
     delete s_Instance;
     s_Instance = nullptr;
@@ -1355,6 +1362,7 @@ void Stop(f32 fade) {
     s_Instance->Stop(fade, false);
 }
 
+// Plays the environment music again that played last.
 void Resume() {
     EnvBGM* envBGM = s_Instance;
     if (envBGM->m_Last != nullptr) {
@@ -1362,6 +1370,7 @@ void Resume() {
     }
 }
 
+// Turns the environment music down to `rate` of its volume.
 // 0x7100081d80
 void Silent(f32 rate, f32 fade) {
     s_Instance->Silent(rate, fade);
@@ -1375,18 +1384,22 @@ void SetMuteVolume(f32 vol, f32 fade) {
     }
 }
 
+// Pauses the environment music.
 void Pause(f32 fade) {
     s_Instance->Pause(fade);
 }
 
+// Goes on with paused environment music.
 void ResumePause(f32 fade) {
     s_Instance->ResumePause(fade);
 }
 
+// Mutes the environment music.
 void Mute(f32 fade) {
     s_Instance->Mute(fade);
 }
 
+// Takes the mute back.
 void ResumeMute(f32 fade) {
     s_Instance->ResumeMute(fade);
 }
@@ -1410,22 +1423,27 @@ void SetVolume(s32 ch, f32 vol, f32 fade) {
     }
 }
 
+// Starts the element `name` of the environment music again after StopElement.
 void PlayElement(const char* name, f32 fade) {
     s_Instance->PlayElement(name, fade);
 }
 
+// Stops the element `name` of the environment music until PlayElement.
 void StopElement(const char* name, f32 fade) {
     s_Instance->StopElement(name, fade);
 }
 
+// Sets the volume of the element `name`.
 void SetVolumeElement(const char* name, f32 vol, f32 fade) {
     s_Instance->SetVolumeElement(name, vol, fade);
 }
 
+// Sets the low-pass filter of the element `name`. The fade has no effect.
 void SetLPFElement(const char* name, f32 lpf, f32 fade) {
     s_Instance->SetLPFElement(name, lpf, fade);
 }
 
+// Puts the volumes of the music's first track, which the environment music's zones change, back to 1.
 // 0x7100081fa0
 void ResetBGM(f32 fade) {
     bgm::GetInstance()->SetVolume(0, 1.0f, fade);
@@ -1435,8 +1453,7 @@ void ResetBGM(f32 fade) {
 }  // namespace envbgm
 
 // 0x71000825c4
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) Wind::Wind() : m_Current(nullptr), m_Last(nullptr), m_SpeedScale(1.0f), m_Paused(false) {
     m_PosAlloc.Setup(128);
     m_ElementAlloc.Initialize(64);

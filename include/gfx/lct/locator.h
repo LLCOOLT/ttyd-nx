@@ -72,6 +72,11 @@ public:
     nn::util::Vector3fType m_BoundsMin;  // 0x160
     nn::util::Vector3fType m_BoundsMax;  // 0x170
 };
+static_assert(sizeof(Locator) == 0x180, "Locator layout");
+static_assert(offsetof(Locator, m_Manager) == 0x88, "Locator layout");
+static_assert(offsetof(Locator, m_LocalPos) == 0xe0, "Locator layout");
+static_assert(offsetof(Locator, m_KeepsBounds) == 0xf5, "Locator layout");
+static_assert(offsetof(Locator, m_BoundsMax) == 0x170, "Locator layout");
 
 typedef nn::util::IntrusiveList<Locator, nn::util::IntrusiveListBaseNodeTraits<Locator> >
     LocatorList;
@@ -174,6 +179,10 @@ public:
     WorldCallback m_Callback;  // 0x10
     LocatorList m_Locators;  // 0x20
 };
+static_assert(sizeof(Manager) == 0x30, "Manager layout");
+static_assert(offsetof(Manager, m_Locators) == 0x20, "Manager layout");
+static_assert(sizeof(Manager::WorldCallback) == 0x10, "Manager::WorldCallback layout");
+static_assert(offsetof(Manager::WorldCallback, m_Manager) == 0x8, "Manager::WorldCallback layout");
 
 // The locator on bone `boneIndex` of `manager`, or null (Manager::findLocator out of line;
 // gfx/lct/locator.cpp).

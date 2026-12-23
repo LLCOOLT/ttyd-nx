@@ -15,10 +15,12 @@ static void CameraYure(const s32 times) {
     as::Context::running()->wait();
 }
 
+// Does nothing in this version.
 static void Zoom(math::Vec3& v, math::Vec3& at) {
     as::Context::current()->done();
 }
 
+// Does nothing in this version.
 static void CamR(const s32 r) {
     as::Context::current()->done();
 }

@@ -3,6 +3,8 @@
 // The button display of the guard and the counter while their lecture or practice shows the
 // input (RTTI wld::btl::ui::UIGuard, vtable 0x7100f07a70).
 
+#include <stddef.h>
+
 #include "wld/btl/ui/ui.h"
 
 namespace wld {
@@ -49,6 +51,9 @@ public:
     // UIGUARD_STATE_*
     s32 m_State = 0;  // 0x238
 };
+static_assert(sizeof(UIGuard) == 0x240, "UIGuard layout");
+static_assert(offsetof(UIGuard, m_Base) == 0x1f0, "UIGuard layout");
+static_assert(offsetof(UIGuard, m_State) == 0x238, "UIGuard layout");
 
 // UIGuard::m_State: off, shown, closing (hidden once the layout's animation ends).
 const s32 UIGUARD_STATE_NONE = 0;

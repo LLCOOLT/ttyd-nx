@@ -81,6 +81,7 @@ void TargetVibration::Load(const void* left, s32 leftSize, const void* right, s3
     }
 }
 
+// Sets whether both vibrations repeat.
 // 0x71003c1678
 void TargetVibration::SetLoop(bool loop) {
     m_LeftPlayer->m_Player.SetLoop(loop);
@@ -111,6 +112,7 @@ void TargetVibration::PlayRight() {
     right.Play();
 }
 
+// Whether the left or the right vibration still plays.
 // 0x71003c1764
 bool TargetVibration::IsPlaying() {
     if (m_LeftPlayer->m_Player.IsPlaying()) {
@@ -155,18 +157,23 @@ void TargetVibration::SetCurrentPositions(s32 left, s32 right) {
     m_RightPlayer->m_Player.SetCurrentPosition(right);
 }
 
+// Has nothing to set up.
 // 0x71003c18a0
 void TargetVibration::Initialize() {}
 
+// Has nothing to take down.
 // 0x71003c18a4
 void TargetVibration::Finalize() {}
 
+// Sets the strength of the left motor.
 // 0x71003c18a8
 void TargetVibration::SetLeftScale(f32 scale) { m_LeftScale = scale; }
 
+// Sets the strength of the right motor.
 // 0x71003c18b0
 void TargetVibration::SetRightScale(f32 scale) { m_RightScale = scale; }
 
+// Sets the factor of the vibration's frequencies.
 // 0x71003c18b8
 void TargetVibration::SetFrequencyRate(f32 rate) { m_FrequencyRate = rate; }
 

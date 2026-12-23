@@ -119,8 +119,8 @@ static inline void MoveLine(ZakoGun& zako, const math::Vec3& end, bool y) {
                               (s32)zako.timerMax, false));
 }
 
-// FAKE: `zako.pos = from` after a move, as LandOnTarget of gundan_zako_group1.cpp (docs/FAKES.md): main rebuilds
-// (x, y, z, 0) with `mov; mov v.s[3], wzr` and four `ext`s; the assignment operator folds to one `mov`.
+// FAKE: `zako.pos = from` after a move, as LandOnTarget of gundan_zako_group1.cpp: main rebuilds (x, y,
+// z, 0) with `mov; mov v.s[3], wzr` and four `ext`s; the assignment operator folds to one `mov`.
 static inline void PlaceAt(ZakoGun& zako, const math::Vec3& from) {
     float32x4_t lanes = from._v;
     float32x4_t xyz0 = vsetq_lane_f32(0.0f, lanes, 3);
@@ -138,7 +138,7 @@ void ZakogunExtMain3() {
     u8 allInLine = 1; // 1 while every member seen so far stands in line (state 15)
     // The display offsets (of a member on the ball, of one off it) are read only into components that are
     // not POSITION_KEEP: as in main, they start unset and keep the previous member's values.
-    // FAKE: declared z, y, x (docs/FAKES.md), as in the second formation: the order decides the loop's registers.
+    // FAKE: declared z, y, x, as in the second formation: the order decides the loop's registers.
     f32 offsetZ, offsetY, offsetX;
     f32 ballOffsetZ, ballOffsetY, ballOffsetX;
     fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();

@@ -11,9 +11,9 @@ How the game registers its script API:
 
 This tool emulates every static constructor (constant propagation over adrp/add/mov/movk/ldr/str,
 with .bss starting zeroed), follows each list from its head, and separately scans for direct
-engine calls through the asIScriptEngine vtable. It writes data/script_api.csv, one row per
-registration, and with --apply puts a mangled C++ name on each native whose name can be derived
-without guessing (see derive_name). --verify compiles every derived name with clang and compares.
+engine calls through the asIScriptEngine vtable. It writes build/tables/script_api.csv (never
+committed; tools/setup.py --tables makes it), one row per registration,
+and with --apply puts a mangled C++ name on each native whose name can be derived without guessing (see derive_name). --verify compiles every derived name with clang and compares.
 
 Usage:
   python tools/name_registrations.py [--apply] [--verify]
@@ -40,7 +40,7 @@ BASE = 0x7100000000
 
 
 class Image:
-    def __init__(self, path=paths.MAIN_ELF):
+    def __init__(self, path=paths.MAIN_ELF_101):
         f = open(path, "rb")
         e = ELFFile(f)
         self.segs = []
@@ -339,7 +339,7 @@ LISTS = {
 SLOT_KIND = {v[0]: k for k, v in LISTS.items()}
 # The walker passes these calling conventions itself (mov w3, wzr for global functions).
 FIXED_CALLCONV = {"GlobalFunction": 0}
-WALKER = 0x2F37BC  # the function that drains the lists into the engine
+WALKER = "_ZN2as7Manager10initializeEv"  # the function that drains the lists into the engine
 
 CALLCONV = ["asCALL_CDECL", "asCALL_STDCALL", "asCALL_THISCALL_ASGLOBAL", "asCALL_THISCALL",
             "asCALL_CDECL_OBJLAST", "asCALL_CDECL_OBJFIRST", "asCALL_GENERIC",
@@ -375,13 +375,13 @@ _DECL_RE = re.compile(r"^[\w:<>@&\[\], ]*?[\w\]>@&]\s*[&@]?\s*~?\w+\s*\(.*\)[\w 
 _PROP_RE = re.compile(r"^(const\s+)?[\w:<>@]+[&@]?\s+\w+$")
 
 
-def find_list_heads(img, size):
+def find_list_heads(img, size, walker):
     """Map list head address -> kind by reading the walker: each loop loads its head through the GOT,
     then calls SetDefaultNamespace (0x168) and one engine method, which gives the kind."""
     heads = {}
     order = []
     adrp = {}
-    insns = list(img.disasm(WALKER, size[WALKER]))
+    insns = list(img.disasm(walker, size[walker]))
     for k, ins in enumerate(insns):
         if ins.mnemonic == "adrp":
             adrp[ins.operands[0].reg] = ins.operands[1].imm
@@ -402,13 +402,13 @@ def find_list_heads(img, size):
     return heads
 
 
-def walk_lists(img, size):
+def walk_lists(img, size, walker):
     """Emulate every static constructor in .init_array order, then follow each list from its head."""
     mem = {}
     emu = Emu(img, mem, zero_bss=True)
     for f in img.init_array:
         emu.run(f, size.get(f, 0))
-    heads = find_list_heads(img, size)
+    heads = find_list_heads(img, size, walker)
     records = []
     broken = []
     for head, kind in heads.items():
@@ -438,7 +438,7 @@ def walk_lists(img, size):
     return heads, records, broken
 
 
-def scan_direct(img, size, starts):
+def scan_direct(img, size, starts, walker):
     """Direct engine->Register*() calls (add-ons, typedefs). Candidate functions contain
     `ldr Xt, [Xn, #slot]; ... blr Xt` for a registration slot; a function counts as registering
     when at least one of its calls passes a string that reads as a script declaration."""
@@ -451,7 +451,7 @@ def scan_direct(img, size, starts):
                 if h + k < len(w) and (w[h + k] & 0xFFFFFC1F) == 0xD63F0000 and ((w[h + k] >> 5) & 31) == rt:
                     cand.add(starts[bisect.bisect_right(starts, h * 4) - 1])
                     break
-    cand.discard(WALKER)
+    cand.discard(walker)
     emu = Emu(img)
     out = []
     for f in sorted(cand):
@@ -827,7 +827,7 @@ LIBRARY_RANGE = (0xB0000, 0x190000)
 # Script namespaces whose natives are named while they are decompiled in src/; unnamed rows
 # there are left for that work.
 HAND_NAMED_NS = ("math",)
-API_CSV = os.path.join(ROOT, "data", "script_api.csv")
+API_CSV = os.path.join(paths.TABLES, "script_api.csv")
 API_HEADER = ["Address", "Kind", "Namespace", "ObjectType", "Declaration", "CallConv", "CallSite",
               "Detail", "Name", "Notes"]
 
@@ -869,10 +869,13 @@ def const_value(img, decl, ptr, typedefs):
 def collect(img, rows):
     size = {int(r[0], 16) - BASE: int(r[2]) for r in rows}
     starts = sorted(size)
-    heads, recs, broken = walk_lists(img, size)
+    walker = next((int(r[0], 16) - BASE for r in rows if r[3] == WALKER), None)
+    if walker is None:
+        sys.exit(f"{WALKER} is not in data/functions.csv; set WALKER to the function that registers the script API")
+    heads, recs, broken = walk_lists(img, size, walker)
     for r in recs:
         r["source"] = "list"
-    direct = scan_direct(img, size, starts)
+    direct = scan_direct(img, size, starts, walker)
     for r in direct:
         r["source"] = "call"
     return recs + direct, broken, size
@@ -1001,6 +1004,7 @@ def build(img, header, rows):
 
 
 def write_api(out):
+    os.makedirs(paths.TABLES, exist_ok=True)
     with open(API_CSV, "w", newline="\n", encoding="utf-8") as f:
         w = csv.writer(f, lineterminator="\n")
         w.writerow(API_HEADER)

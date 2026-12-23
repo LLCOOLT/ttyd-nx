@@ -3,10 +3,6 @@
 // only end the call: they report "off" (false, 0, an empty string) and do nothing. The input
 // natives read the game's pad, and the natives that press a button for a number of frames
 // still wait out that count.
-//
-// FAKE: the natives this file does not decompile yet, and the members of dbg::DebugWindow and
-// dbg::Graph that are defined here in main, are declared with hidden visibility (HIDDEN): the
-// registration records take their addresses with adrp/add, as from the file that defines them.
 
 #include <math.h>
 
@@ -25,8 +21,6 @@
 #include "dbg/mobj_key.h"
 #include "math/vector.h"
 #include "script/game.h"
-
-#define HIDDEN __attribute__((visibility("hidden")))
 
 namespace dbg {
 
@@ -85,8 +79,8 @@ __attribute__((always_inline)) inline T Getter<G*>::Call(asIScriptFunction* gett
     return *value;
 }
 
-// FAKE: the game reaches the new context's AngelScript context through three unchecked handle
-// table lookups, probably an accessor of the as/context unit that is not decompiled yet.
+// FAKE: the game reaches the new context's AngelScript context through three unchecked handle table
+// lookups, probably an accessor of the as/context unit.
 inline asIScriptContext* ArgScriptContext(const as::ContextHandle& handle) {
     as::HandlePtr* ptr = as::g_HandleTable[handle.m_Index].ptr;
     ptr = as::g_HandleTable[ptr->m_HandleIndex].ptr;
@@ -183,6 +177,7 @@ std::string Getter<as::string>::Call<std::string>(asIScriptFunction* getter, con
     return ToStdString(value);
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 template <>
 template <>
 __attribute__((always_inline)) inline std::string Getter<as::string*>::Call<std::string>(asIScriptFunction* getter, const as::ScriptHandle& script) {
@@ -486,7 +481,7 @@ void DebugWindow::Release() {
 }
 
 // 0x7100880b30
-// FAKE: used (docs/FAKES.md).
+// FAKE: `used` keeps the empty member, which main has too, though nothing refers to it.
 __attribute__((used)) void DebugWindow::Update() {}
 
 // 0x7100899110
@@ -562,10 +557,11 @@ void DebugWindow::AddSimpleButton(const as::string& button_name, asIScriptFuncti
                            }
                            as::ScriptHandle* root = script;
                            // The button's next context: empty unless the script is loaded and its
-                           // new context is registered. FAKE: the handle is filled field by field
-                           // (Handle(T*) inlined by hand, without its m_Ptr, which the assignment
-                           // below looks up again) so both ends share the final store and the
-                           // serial and slot take the game's registers (docs/FAKES.md).
+                           // new context is registered.
+                           // FAKE: the handle is filled field by field (Handle(T*) inlined by hand,
+                           // without its m_Ptr, which the assignment below looks up again) so both
+                           // ends share the final store and the serial and slot take the game's
+                           // registers.
                            as::ContextHandle next;
                            if (root->get() != nullptr) {
                                asIScriptFunction* func = (*button)->m_Func;
@@ -1020,6 +1016,7 @@ void DebugWindow::AddEditCore(const as::string& button_name, asIScriptFunction* 
     CallbackIterator set = AddCallback(button_name, CALLBACK_EDIT_SET, setter, nullptr, displayColorType);
     as::ScriptHandle* script = &GetScriptRoot()->m_Script;
     AddEdit(
+        // FAKE: always_inline, so that it is inlined at every use, as in main.
         button_name, std::function<T()>([get, script]() -> T { return CallGetter<T, G>((*get)->m_Func, *script); }),
         std::function<void(const T&)>([set, script](auto value) __attribute__((always_inline)) { CallSetter<T, S>((*set)->m_Func, *script, value); }), displayColorType);
     getter->Release();
@@ -1033,6 +1030,7 @@ void DebugWindow::AddEditCore(const as::string& button_name, asIScriptFunction* 
     CallbackIterator set = AddCallback(button_name, CALLBACK_EDIT_SET, setter, nullptr, displayColorType);
     as::ScriptHandle* script = &GetScriptRoot()->m_Script;
     AddEdit(
+        // FAKE: always_inline, so that it is inlined at every use, as in main.
         button_name, std::function<T()>([get, script]() -> T { return CallGetter<T, G>((*get)->m_Func, *script); }),
         std::function<void(const T&)>([set, script](auto value) __attribute__((always_inline)) { CallSetter<T, S>((*set)->m_Func, *script, value); }), min, max,
         displayColorType);
@@ -1048,6 +1046,7 @@ void DebugWindow::AddFColorEditCore(const as::string& button_name, asIScriptFunc
     CallbackIterator set = AddCallback(button_name, CALLBACK_COLOR_SET, setter, nullptr, displayColorType);
     as::ScriptHandle* script = &GetScriptRoot()->m_Script;
     AddFColorEdit(
+        // FAKE: always_inline, so that it is inlined at every use, as in main.
         button_name, [get, script]() -> T { return CallGetter<T, G>((*get)->m_Func, *script); },
         [set, script](auto value) __attribute__((always_inline)) { CallSetter<T, S>((*set)->m_Func, *script, value); }, displayColorType,
         editableChecker);
@@ -1062,6 +1061,7 @@ void DebugWindow::AddFColorEditCore(const as::string& button_name, asIScriptFunc
     CallbackIterator set = AddCallback(button_name, CALLBACK_COLOR_SET, setter, nullptr, displayColorType);
     as::ScriptHandle* script = &GetScriptRoot()->m_Script;
     AddFColorEdit(
+        // FAKE: always_inline, so that it is inlined at every use, as in main.
         button_name, [get, script]() -> T { return CallGetter<T, G>((*get)->m_Func, *script); },
         [set, script](auto value) __attribute__((always_inline)) { CallSetter<T, S>((*set)->m_Func, *script, value); }, displayColorType,
         is_editable);
@@ -2078,6 +2078,7 @@ static bool ArrowHead(math::Vec3 start, math::Vec3 end, math::Vec4 color, f32 sc
 // Adds an entry of the calling script to the system root menu: a new script root window of the
 // script, held by a child window entry that runs `func` with `funcArg`. The entries of the script
 // "dbg_common" go to their own list.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void AddSystemRootEntry(
     const char* name, const as::string* buttonName, asIScriptFunction* func, CScriptAny* funcArg,
     dbg::ui::ColorType displayColorType, u32 windowId, bool simple = false) {

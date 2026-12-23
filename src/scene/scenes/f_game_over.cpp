@@ -34,8 +34,8 @@ namespace scenes {
 namespace {
 
 bool IsRunning(const ScriptThread& thread) {
-    // FAKE: the thread read as the as::ContextHandle it is laid out as (docs/FAKES.md): get() loads the
-    // serial only after the slot tests, as main.
+    // FAKE: the thread read as the as::ContextHandle it is laid out as: get() loads the serial only
+    // after the slot tests, as main.
     as::Context* context = reinterpret_cast<const as::ContextHandle&>(thread).get();
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
@@ -68,7 +68,7 @@ bool OpenSelector(void*& object) {
     if (!hasTemp && missing) {
         return false;
     }
-    ui::Manager* hud = ui::g_Manager;
+    ui::hud::Manager* hud = ui::g_Manager;
     if (hud->m_Explain == nullptr) {
         ui::hud::Explain* explain = new ui::hud::Explain(hud);
         hud->m_Items.push_back(*explain);
@@ -306,7 +306,7 @@ bool F_GameOver::exec() {
             static_cast<ui::hud::Selector*>(m_Object)->close();
         }
         m_Object = nullptr;
-        if (ui::Manager* hud = ui::g_Manager; hud->m_Explain != nullptr) {
+        if (ui::hud::Manager* hud = ui::g_Manager; hud->m_Explain != nullptr) {
             hud->m_Explain->close();
             hud->m_Explain = nullptr;
         }
@@ -333,7 +333,7 @@ bool F_GameOver::exec() {
             static_cast<ui::hud::Selector*>(m_Object)->close();
         }
         m_Object = nullptr;
-        if (ui::Manager* hud = ui::g_Manager; hud->m_Explain != nullptr) {
+        if (ui::hud::Manager* hud = ui::g_Manager; hud->m_Explain != nullptr) {
             hud->m_Explain->close();
             hud->m_Explain = nullptr;
         }
@@ -354,7 +354,7 @@ bool F_GameOver::exec() {
             static_cast<ui::hud::Selector*>(m_Object)->close();
         }
         m_Object = nullptr;
-        if (ui::Manager* hud = ui::g_Manager; hud->m_Explain != nullptr) {
+        if (ui::hud::Manager* hud = ui::g_Manager; hud->m_Explain != nullptr) {
             hud->m_Explain->close();
             hud->m_Explain = nullptr;
         }

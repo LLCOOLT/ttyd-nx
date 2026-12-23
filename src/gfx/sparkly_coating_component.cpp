@@ -48,6 +48,7 @@ static inline void SetShapeClipParams(models::DefaultObj* model, size_t shapeInd
     draw->m_ParamsWriteCount = 2;
 }
 
+// Hands the two ends of the coating's gradient to every sparkly shape of the model.
 void SparklyCoatingComponent::calc() {
     for (size_t i = 0; i < static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetShapeCount(); i++) {
         if (m_Model->m_Shapes[i]->m_RenderCategory == RENDER_CATEGORY) {

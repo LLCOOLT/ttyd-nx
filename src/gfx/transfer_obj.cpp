@@ -26,6 +26,7 @@ bool TransferObj::destroy() {
     return true;
 }
 
+// Runs the owner's update function, if it set one.
 // 0x7100a8bdd4
 void TransferObj::calc() {
     if (m_Calc) {
@@ -33,6 +34,7 @@ void TransferObj::calc() {
     }
 }
 
+// Runs the owner's draw function, if it set one.
 // 0x7100a8bdec
 void TransferObj::draw(CommandBuffer& buffer) {
     if (m_Draw) {
@@ -40,6 +42,7 @@ void TransferObj::draw(CommandBuffer& buffer) {
     }
 }
 
+// Runs the owner's function for the time before the drawing, if it set one.
 // 0x7100a8be04
 void TransferObj::prepareDraw() {
     if (m_PrepareDraw) {
@@ -47,6 +50,7 @@ void TransferObj::prepareDraw() {
     }
 }
 
+// Runs the owner's draw task function. True when there is none.
 // 0x7100a8be1c
 bool TransferObj::drawMain(CommandBuffer& buffer, int taskIndex) {
     if (!m_DrawMain) {
@@ -55,6 +59,7 @@ bool TransferObj::drawMain(CommandBuffer& buffer, int taskIndex) {
     return m_DrawMain(buffer, taskIndex);
 }
 
+// Runs the owner's function for the time after the drawing, if it set one.
 // 0x7100a8be5c
 void TransferObj::drawPost(CommandBuffer& buffer) {
     if (m_DrawPost) {
@@ -62,6 +67,7 @@ void TransferObj::drawPost(CommandBuffer& buffer) {
     }
 }
 
+// Adds a shader option with `count` possible values, which multiplies the number of variations.
 // 0x7100a8be74
 void ShaderVariations::addOption(const char* name, size_t length, s32 count) {
     // FAKE: mirror std::vector fast path and extend name/length liveness so RegAllocGreedy assigns
@@ -71,8 +77,9 @@ void ShaderVariations::addOption(const char* name, size_t length, s32 count) {
         Option* end = vec[1];
         *end = Option{name, length, count};
         vec[1] = end + 1;
-        asm volatile("" :: "r"(name));
-        asm volatile("" :: "r"(length));
+        FAKE_USE_VOLATILE(name);
+        // FAKE: an empty asm reads `length` here, so that it stays live up to this point.
+        FAKE_USE_VOLATILE(length);
     } else {
         m_Options.emplace_back(Option{name, length, count});
     }
@@ -118,7 +125,7 @@ void ShaderVariations::setOptions(const Combination& combination, s32 level) {
     }
 }
 
-// FAKE: out of line here, so that ReflectionObj::draw inlines it only at the link (docs/FAKES.md).
+// FAKE: out of line here, so that ReflectionObj::draw inlines it only at the link.
 void ShaderVariations::Combination::add(s32 value, s32 count) {
     m_Values[m_Depth++] = value;
     m_Index += m_Stride * value;

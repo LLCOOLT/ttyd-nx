@@ -11,6 +11,7 @@
 namespace snd {
 
 namespace {
+// The null back end that the pointer starts out with.
 target::Base* NoTarget() { return nullptr; }
 }  // namespace
 

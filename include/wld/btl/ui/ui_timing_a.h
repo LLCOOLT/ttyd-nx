@@ -3,6 +3,8 @@
 // The action command display for one timed button press (RTTI wld::btl::ui::UITimingA, vtable
 // 0x7100ee2d80).
 
+#include <stddef.h>
+
 #include "wld/btl/ui/ui.h"
 
 namespace wld {
@@ -47,6 +49,9 @@ public:
     // UITIMINGA_STATE_*
     s32 m_State = 0;  // 0x23c
 };
+static_assert(sizeof(UITimingA) == 0x240, "UITimingA layout");
+static_assert(offsetof(UITimingA, m_Base) == 0x1f0, "UITimingA layout");
+static_assert(offsetof(UITimingA, m_State) == 0x23c, "UITimingA layout");
 
 // UITimingA::m_State: off, shown, closing (hidden once the layout's animation ends).
 const s32 UITIMINGA_STATE_NONE = 0;

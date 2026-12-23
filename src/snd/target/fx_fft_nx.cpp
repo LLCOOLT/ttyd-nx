@@ -135,7 +135,7 @@ void FxFFTNX::UpdateTime(f32 time) {
 }
 
 // Takes the band edges and the user values of `eq`'s coefficients into `link`.
-// FAKE: always_inline (docs/FAKES.md).
+// FAKE: always_inline: main has it inlined, and clang would keep a call.
 __attribute__((always_inline)) static inline void SetLink(FxFFTNX::EQLink* link, FxEQNX* eq) {
     nn::atk::FxEQ::BiQuad4* filters = eq->GetEffect()->m_Filters.get();
     for (s32 i = 0; i < nn::atk::FxEQ::BAND_COUNT; i++) {

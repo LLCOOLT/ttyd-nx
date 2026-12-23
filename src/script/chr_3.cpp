@@ -48,6 +48,7 @@ enum MovePosMode {
 // (work 6: a math::MOVE_TYPE_* or the curve; work 7: the power).
 
 // On the first call: the target, from x, y and z or the end of `rnsPos`.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void SetMovePosTarget(s32 mode, const ChrHandle& handle, math::RoundedNonuniformSpline* rnsPos, f32 x,
                                     f32 y, f32 z) {
     if (rnsPos != nullptr) {
@@ -66,9 +67,9 @@ __attribute__((always_inline)) static inline void SetMovePosTarget(s32 mode, con
 }
 
 // On the first call: the duration and the start; false for a move of no time, which is done at once.
-// FAKE: always_inline (docs/FAKES.md): with plain inline clang delays it ("increases the cost of
-// inlining") and keeps an out-of-line as::Variable::setInt here, which makes the copy next to the
-// variable registrations lose dso_local; their initialiser then takes its address through the GOT.
+// FAKE: always_inline: with plain inline clang delays it ("increases the cost of inlining") and
+// keeps an out-of-line as::Variable::setInt here, which makes the copy next to the variable
+// registrations lose dso_local; their initialiser then takes its address through the GOT.
 __attribute__((always_inline)) static inline bool SetMovePosStart(Chr* chr, s32 duration) {
     if (duration == 0) {
         return false;
@@ -82,6 +83,7 @@ __attribute__((always_inline)) static inline bool SetMovePosStart(Chr* chr, s32 
 }
 
 // The target kept, relative to `target` when it names a character.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline math::Vec3 GetMovePosTarget(ChrHandle& target) {
     math::Vec3 pos(as::Context::current()->m_NativeWorks[3].getFloat(),
                    as::Context::current()->m_NativeWorks[4].getFloat(),
@@ -92,6 +94,7 @@ __attribute__((always_inline)) static inline math::Vec3 GetMovePosTarget(ChrHand
     return pos;
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline math::Vec3 GetMovePosStart() {
     return math::Vec3(as::Context::current()->m_NativeWorks[0].getFloat(),
                       as::Context::current()->m_NativeWorks[1].getFloat(),
@@ -100,6 +103,7 @@ __attribute__((always_inline)) static inline math::Vec3 GetMovePosStart() {
 
 // Puts the character `rate` of the way from `start` to `target` (or along `rnsPos`) on the axes
 // of `mode`, then waits for the next frame.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void ApplyMovePos(s32 mode, Chr* chr, math::RoundedNonuniformSpline* rnsPos, const math::Vec3& start,
                                 const math::Vec3& target, f32 rate) {
     switch (mode) {
@@ -137,6 +141,7 @@ __attribute__((always_inline)) static inline void ApplyMovePos(s32 mode, Chr* ch
 }
 
 // Puts the character on the target on the axes of `mode`; the move is done.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void FinishMovePos(s32 mode, Chr* chr, const math::Vec3& target) {
     switch (mode) {
     case MOVE_POS_XYZ:
@@ -161,6 +166,7 @@ __attribute__((always_inline)) static inline void FinishMovePos(s32 mode, Chr* c
 }
 
 // The milliseconds the move has run, kept for the next call; the first call starts at 0.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline f32 LinearRate(f32 start, f32 end, s32 totalInt, f32 time, f32 total) {
     if (totalInt == 0) {
         return end;
@@ -581,7 +587,7 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
                 landing = result.m_Hit.m_Pos - offset;
                 landed = true;
             } else {
-                // FAKE: one more block for the register allocator, which spills `landing` where main does (docs/FAKES.md).
+                // FAKE: one more block for the register allocator, which spills `landing` where main does.
                 FAKE_NEW_BLOCK();
                 segment.m_Start = chrPos + math::Vec3(0.0f, chr->m_HitHeight * 0.8f, 0.0f);
                 segment.m_End = next + math::Vec3(0.0f, chr->m_HitHeight * 0.8f, 0.0f);
@@ -723,8 +729,7 @@ HIDDEN void WalkCore(const ChrHandle& handle, const math::Vec3& pos, math::Round
 
 // The walk in `msec`: as WalkCore, but the character keeps its direction when `fixDir`.
 // 0x710058e2e0
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) HIDDEN void WalkMSecCore(ChrHandle handle, f32 msec, const math::Vec3& pos, math::RoundedNonuniformSpline* rnsPos,
                          bool height, bool alwaysWalk, const char* walkAnime, const char* runAnime, bool fixDir) {
     math::Vec3 target = pos;
@@ -805,9 +810,9 @@ HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSp
         as::Context::current()->m_NativeWorks[4].setFloat(targetY);
         f32 targetZ = pos.get_z();
         as::Context::current()->m_NativeWorks[5].setFloat(targetZ);
-        // FAKE: shared tail Variable* (docs/FAKES.md): keeps the final `setFloat` cleanup merged
-        // across `rnsPos == nullptr` (`m_NativeWorks[0]`) and `rnsPos != nullptr` (`m_NativeWork`),
-        // matching main's 10 `FreeString`/`Release` calls instead of duplicating it to 11.
+        // FAKE: shared tail Variable*: keeps the final `setFloat` cleanup merged across `rnsPos ==
+        // nullptr` (`m_NativeWorks[0]`) and `rnsPos != nullptr` (`m_NativeWork`), matching main's
+        // 10 `FreeString`/`Release` calls instead of duplicating it to 11.
         as::Variable* dirWork;
         f32 dirVal;
         if (rnsPos != nullptr) {
@@ -1153,7 +1158,7 @@ static void FlattenPath(ChrHandle handle, math::RoundedNonuniformSpline& path) {
         path.build();
         return;
     }
-    // FAKE: local UninitVec3 + UninitVec3Alloc + FAKE_BARRIER (docs/FAKES.md):
+    // FAKE: local UninitVec3 + UninitVec3Alloc + FAKE_BARRIER:
     // - UninitVec3 has an empty default constructor so std::vector skips memset-zeroing.
     // - UninitVec3Alloc::allocate calls mem::g_Manager->Alloc directly (non-builtin) so
     //   path.clearNodes() reloads m_Nodes after allocation.
@@ -1166,6 +1171,7 @@ static void FlattenPath(ChrHandle handle, math::RoundedNonuniformSpline& path) {
     struct UninitVec3Alloc {
         typedef UninitVec3 value_type;
         value_type* allocate(size_t n) {
+            // FAKE: an empty asm, so that the code before and after it is not merged or moved.
             FAKE_BARRIER();
             return static_cast<value_type*>(mem::g_Manager->Alloc(n * sizeof(value_type), 0x10, 0));
         }
@@ -1419,7 +1425,7 @@ static bool TrailToSpeed_Anime(ChrHandle handle, s32& work, f32 move_speed, ChrH
     const as::string* p = &runAnime;
     return TrailToTarget(handle, work, target, false,
                          ({
-                             // FAKE: register allocation
+                             // FAKE: keeps `always_walk` and the name's address live here, for main's registers.
                              FAKE_VALUE2(always_walk, p);
                              always_walk;
                          }),
@@ -1436,7 +1442,7 @@ static bool TrailToSpeed_Height_Anime(ChrHandle handle, s32& work, f32 move_spee
     const as::string* p = &runAnime;
     return TrailToTarget(handle, work, target, true,
                          ({
-                             // FAKE: register allocation
+                             // FAKE: keeps `always_walk` and the name's address live here, for main's registers.
                              FAKE_VALUE2(always_walk, p);
                              always_walk;
                          }),
@@ -2050,7 +2056,7 @@ static void MovePosXZ_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rns
 class VerticalJumpParam : public as::Context::WorkMemoryBase {
 public:
     // 0x71005a0cd8
-    // FAKE: noinline (docs/FAKES.md).
+    // FAKE: noinline: main calls it out of line, and clang would inline it.
     __attribute__((noinline)) VerticalJumpParam() {}
     // Declared, so that the abort handler's parameters are copied into the std::function, not moved.
     ~VerticalJumpParam() {}
@@ -2110,7 +2116,7 @@ public:
 static_assert(sizeof(VerticalJumpParam) == 0x210, "VerticalJumpParam size");
 
 // 0x71005a0b28
-// FAKE: noinline (docs/FAKES.md).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void VerticalJumpParam::set(ChrHandle handle, s32 type, const math::Vec3& endPos, f32 move, f32 startAdjustBaseY,
                             f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate,
                             s32 startFormCurveType, s32 endFormCurveType, s32 startMoveCurveType,
@@ -2150,7 +2156,7 @@ static inline bool NotEqual(const math::Vec3& a, const math::Vec3& b) {
 
 // FAKE: the same test with every component compared before the results are combined, for the two end
 // nodes picked between locals. With NotEqual main's node = &fallStart / &riseEnd blocks go to the end
-// of the function (docs/FAKES.md).
+// of the function.
 static inline bool NotEqualAll(const math::Vec3& a, const math::Vec3& b) {
     const bool x = a.get_x() != b.get_x();
     const bool y = a.get_y() != b.get_y();
@@ -2269,7 +2275,7 @@ static inline void AddPathNodes(VerticalJumpParam& param) {
 // 0x7100590550
 static inline math::Vec3 GetPosition(const Chr* chr);
 
-// FAKE: invented, in as/context_work.cpp (docs/FAKES.md).
+// FAKE: invented, in as/context_work.cpp.
 namespace as {
 void SetAbortHandler(Context* context, const std::function<void()>& handler);
 }
@@ -2439,7 +2445,7 @@ HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
 
 // On a native's first call: the context's work memory becomes a new jump to `endPos` (`type` 0 at
 // a speed, 1 over a time in milliseconds) with the curves and limits given.
-// FAKE: always_inline (docs/FAKES.md).
+// FAKE: always_inline: main has it inlined, and clang would keep a call.
 static __attribute__((always_inline)) inline void StartVerticalJump(const ChrHandle& handle, s32 type, const math::Vec3& endPos, f32 move, f32 startAdjustBaseY,
                               f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate,
                               s32 startFormCurveType, s32 endFormCurveType, s32 startMoveCurveType,
@@ -2524,8 +2530,7 @@ HIDDEN void JumpSubLanding(ChrHandle handle) {
 // height of a half sine over the flight, `type` the interpolation of the move. Called once a
 // frame until it is there; the first call keeps the direction in the native work.
 // 0x710059a180
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 static inline math::Vec3 GetPosition(const Chr* chr) {
     math::Vec3 pos;
     pos = chr->m_Position;
@@ -2536,6 +2541,7 @@ static inline void SetPosition(Chr* chr, const math::Vec3& pos) {
     chr->m_Position = pos;
 }
 
+// FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) HIDDEN void _FlyPos(const ChrHandle& handle, const math::Vec3& tpos, f32 spd, f32 ms, bool fixedDir, f32 mode,
                     f32 slide, s32 type, bool syncAnime) {
     Chr* chr = handle.get();

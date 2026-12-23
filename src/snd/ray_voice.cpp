@@ -152,8 +152,8 @@ void RayVoice::Add(Handle& voiceHandle, Handle& actorHandle, f32 width, f32 heig
     }
     Entry* entry = &m_Entries[idx];
     // FAKE: the voice's handle is copied member by member, with the height of the first point computed
-    // between the load and the store of its serial (docs/FAKES.md): main's instruction order needs
-    // 0.2 to be used first there.
+    // between the load and the store of its serial: main's instruction order needs 0.2 to be used
+    // first there.
     u64 serial = voiceHandle.m_Serial;
     f32 bottom = (height * 0.0f) / 3.0f + 0.2f;
     entry->m_Voice.m_Serial = serial;

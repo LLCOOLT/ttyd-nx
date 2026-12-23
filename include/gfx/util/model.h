@@ -75,6 +75,8 @@ struct ModelBounds {
     nn::util::Vector4fType m_Size;     // 0x40: m_Box's extent
     nn::util::Vector4fType m_Center;   // 0x50: m_Box's centre
 };
+static_assert(sizeof(ModelBounds) == 0x60, "ModelBounds layout");
+static_assert(offsetof(ModelBounds, m_Center) == 0x50, "ModelBounds layout");
 // The bounds of the shapes of `model` whose bones are visible, with `fromBones` from the bones'
 // matrices instead of the skinned ones; false when there are none (0x7100a8b148;
 // ModelTranslucentComponent and ModelReflectionComponent fit their screen rectangles with it).

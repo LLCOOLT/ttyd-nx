@@ -21,6 +21,7 @@ class ResScript;
 namespace btl {
 
 // The stage's script module (0x7102573b28, defined in data.cpp).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) res::ResHandle g_StageScript;
 // The audience's script module (0x7102573b48, defined in data.cpp).
 extern __attribute__((visibility("hidden"))) res::ResHandle g_AudienceScript;
@@ -113,6 +114,7 @@ struct StageObjectBakeFade {
     f32 m_EndFrame;
     const char* m_Materials[4];   // null or empty: unused
 };
+static_assert(sizeof(StageObjectBakeFade) == 0x30, "StageObjectBakeFade layout");
 const s32 STAGE_OBJECT_BAKE_FADE_MAX = 7;
 
 // The fixed data of a stage object (0x1f0 bytes): an entry of a stage data's object list
@@ -221,9 +223,11 @@ struct StageFallData {
     const char* m_ObjectWeapons[9];  // 0x98: by BTLFALLOBJECT_KIND_*
     u8 pad_e0[0x128 - 0xe0];
 };
+static_assert(sizeof(StageFallData) == 0x128, "StageFallData layout");
+static_assert(offsetof(StageFallData, m_ObjectWeapons) == 0x98, "StageFallData layout");
 
 // The context of one of the stage's scripts.
-// FAKE (docs/FAKES.md): cleared again member by member, with the pointer's address taken first: it sets where
+// FAKE: cleared again member by member, with the pointer's address taken first: it sets where
 // BattleWork::init makes the address of the last event's pointer.
 struct StageEvent : public as::ContextHandle {
     StageEvent() {

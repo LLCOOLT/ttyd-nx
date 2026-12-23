@@ -58,7 +58,8 @@ void SunlightObj::apply() {
             if (pos.get_z() < m_LimitZ) {
                 pos.set_z(m_LimitZ);
             }
-            asm("" : "+w"(pos._v));
+            // FAKE: an empty asm hides `pos._v` from the optimiser.
+            FAKE_VALUE_FP(pos._v);
             for (u32 i = 0; i < static_cast<u32>(effect.m_EmitterCount); i++) {
                 if (effect.m_EmitterCount <= static_cast<s32>(i)) {
                     continue;
@@ -80,7 +81,7 @@ void SunlightObj::apply() {
 static void Setup(wld::chr::ChrHandle handle, const as::string& id, f32 dist, f32 limit_z, const math::Vec3& offset) {
     wld::base::Model* model = handle.get()->m_ModelLoads.m_Model.get();
     gfx::Srt* srt = &model->getSrt();
-    // FAKE: __builtin_assume (docs/FAKES.md): main forms the order's owner before the allocation.
+    // FAKE: __builtin_assume: main forms the order's owner before the allocation.
     __builtin_assume(srt != nullptr);
     sunlight::SunlightObj* order = new sunlight::SunlightObj(srt);
     model->getSrt().m_Orders.push_back(*order);

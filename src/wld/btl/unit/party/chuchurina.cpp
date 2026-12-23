@@ -29,6 +29,7 @@ __attribute__((used)) const char* partyChuchurina_weapons[] = {
 // Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting
 // them in `*num`.
 // 0x71007140b0
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) void partyChuchurinaMakeWeaponTable(CommandWork* work, s32* num) {
     MakePartyWeaponTable(work, num, "PARTY_WEAPON_PCR_NORMAL_L_LAST", partyChuchurina_weapons, 2, 1, 3);
 }

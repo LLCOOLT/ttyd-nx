@@ -65,7 +65,7 @@ static inline Puni* SearchBattle(Puni* puni, Puni* first, s32 count) {
         if (isnan(distance)) {
             distance = 0.0f;
         }
-        // FAKE: branch weight (docs/FAKES.md, as in puniModeChangeAttack).
+        // Kept (possibly original): branch weight (as in puniModeChangeAttack).
         if (__builtin_expect(distance < nearest, 0)) {
             nearest = distance;
             found = other;
@@ -174,7 +174,7 @@ static bool CheckMoveSegment(Puni* puni, CollisionResult* result) {
     math::Vec3 end;
     end = puni->m_Pos + puni->m_Velocity;
     segment.m_Start = puni->m_Pos;
-    // FAKE: stored twice for main's doubled w clear (docs/FAKES.md).
+    // FAKE: stored twice for main's doubled w clear.
     segment.m_End = end;
     segment.m_End = end;
     return g_CollisionScene->checkSegment(result, segment, nullptr, COLLISION_MASK_FLOOR);
@@ -273,7 +273,7 @@ void puniModeDamage(Puni* puni) {
     }
     case 3: {
         f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
-        // FAKE: ranks the speed's load level with `step`, so the product keeps its operand order (docs/FAKES.md).
+        // FAKE: ranks the speed's load level with `step`, so the product keeps its operand order.
         __builtin_assume(step <= 2.0f);
         f32 y = step * puni->m_YSpeed + puni->m_Pos.get_y();
         puni->m_Pos.set_y(y);

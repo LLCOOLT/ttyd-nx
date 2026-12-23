@@ -6,6 +6,8 @@
 // copies the message windows make of a writer. The names of the print brackets are invented
 // (NAME_PROVENANCE.md).
 
+#include <stddef.h>
+
 #include "nn/font/font_Font.h"
 #include "nn/gfx/gfx_Variation.h"
 #include "nn/util/util_Color.h"
@@ -39,6 +41,11 @@ struct DispStringBuffer {
     uint8_t pad_31[0x34 - 0x31];
     float m_Alpha;   // 0x34
 };
+static_assert(sizeof(DispStringBuffer) == 0x38, "DispStringBuffer layout");
+static_assert(offsetof(DispStringBuffer, m_Alpha) == 0x34, "DispStringBuffer layout");
+static_assert(sizeof(DispStringBuffer::InitializeArg) == 0x18, "DispStringBuffer::InitializeArg layout");
+static_assert(offsetof(DispStringBuffer::InitializeArg, charCountMax) == 0x10,
+              "DispStringBuffer::InitializeArg layout");
 
 class CharWriter {
 public:
@@ -137,6 +144,7 @@ protected:
     uint8_t m_Reserved62;   // 0x62
     uint8_t pad_63[0x68 - 0x63];
 };
+static_assert(sizeof(CharWriter) == 0x68, "CharWriter layout");
 
 }  // namespace font
 }  // namespace nn

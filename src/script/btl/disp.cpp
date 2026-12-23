@@ -16,6 +16,7 @@
 
 using namespace wld::btl;
 
+// Turns a position of the battle into one of the drawn picture's scale.
 // 0x710075c590
 static void ConvertToDispPosition(f32& x, f32& y, f32& z) {
     x = wld::btl::ui::g_DispScale * x;
@@ -24,12 +25,14 @@ static void ConvertToDispPosition(f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
+// Turns a position of the battle into one of the drawn picture's scale.
 // 0x710075c680
 static void ConvertToDispPosition(math::Vec3& pos) {
     pos *= wld::btl::ui::g_DispScale;
     as::Context::current()->done();
 }
 
+// Turns a position of the drawn picture's scale back into one of the battle.
 // 0x710075c750
 static void ConvertFromDispPosition(f32& x, f32& y, f32& z) {
     x /= wld::btl::ui::g_DispScale;
@@ -38,6 +41,7 @@ static void ConvertFromDispPosition(f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
+// Turns a position of the drawn picture's scale back into one of the battle.
 // 0x710075c840
 static void ConvertFromDispPosition(math::Vec3& pos) {
     pos /= wld::btl::ui::g_DispScale;
@@ -83,30 +87,35 @@ static void DispItemIcon(f32 x, f32 y, f32 z, const as::string& itemId, f32 fram
     as::Context::current()->done();
 }
 
+// Shows the effects of status changes on the units.
 // 0x710075cc70
 static void OnStatusEffect() {
     g_BattleWork->m_BattleFlags2 |= BATTLE_FLAG2_STATUS_EFFECT;
     as::Context::current()->done();
 }
 
+// Hides the effects of status changes on the units.
 // 0x710075cd40
 static void OffStatusEffect() {
     g_BattleWork->m_BattleFlags2 &= ~BATTLE_FLAG2_STATUS_EFFECT;
     as::Context::current()->done();
 }
 
+// Shows the signs of low HP (danger and peril) again.
 // 0x710075ce10
 static void OnPinchDanger() {
     g_BattleWork->m_BattleFlags2 &= ~BATTLE_FLAG2_NO_PINCH_DANGER;
     as::Context::current()->done();
 }
 
+// Hides the signs of low HP (danger and peril).
 // 0x710075cee0
 static void OffPinchDanger() {
     g_BattleWork->m_BattleFlags2 |= BATTLE_FLAG2_NO_PINCH_DANGER;
     as::Context::current()->done();
 }
 
+// Whether the battle leaves out the additional render settings.
 // 0x710075cfb0
 static bool IsDispFlagNoGfxSubParam() {
     u32 flags = g_BattleWork->m_BattleFlags2;

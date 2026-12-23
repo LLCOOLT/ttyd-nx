@@ -53,5 +53,8 @@ public:
     UniformBuffer m_Constants;         // 0x38
     UniformBuffer m_SecondConstants;   // 0xd8
 };
+static_assert(sizeof(LodChangeComponent) == 0x178, "LodChangeComponent layout");
+static_assert(offsetof(LodChangeComponent, m_Model) == 0x8, "LodChangeComponent layout");
+static_assert(offsetof(LodChangeComponent, m_SecondConstants) == 0xd8, "LodChangeComponent layout");
 
 }  // namespace gfx

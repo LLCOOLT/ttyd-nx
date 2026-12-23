@@ -30,6 +30,7 @@
 #include "save/data/pouch.h"
 #include "save/manager.h"
 #include "scene/startup_data.h"
+#include "script/field.h"
 #include "script/game.h"
 #include "snd/battle.h"
 #include "snd/data/data.h"
@@ -79,21 +80,15 @@
 #include "wld/res/manager.h"
 #include "wld/system.h"
 
-struct FieldData {
-    const char* m_Id;
-    f32 m_Float;
-    const char* m_String;
-};
-const FieldData* GetParameter(const char* id, s32 offset);
-
 namespace gfx {
-// FAKE: an out-of-line helper in src/unknown/71003b9134.cpp (docs/FAKES.md).
+// FAKE: an out-of-line helper in src/unknown/71003b9134.cpp.
 void SetProbeLevelId(GridLightProbe* probes, const char* id);
 }  // namespace gfx
 
 namespace wld {
 namespace btl {
 extern __attribute__((visibility("hidden"))) nn::mem::StandardAllocator g_BattleAllocator;
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) void* g_BattleHeap;
 }  // namespace btl
 }  // namespace wld
@@ -126,8 +121,7 @@ s32 s_BattleNpcCount = 0;
 const char* s_BattleNpcNames[64];
 npc::NpcData* s_BattleNpcData[64];
 snd::fnd::Vec3 s_SavedListenerPos;
-// FAKE: used (docs/FAKES.md): main reads it as a variable; its writer is not decompiled, so
-// link-time optimisation would fold it to 0.
+// FAKE: `used`: main reads it as a variable; link-time optimisation would fold it to 0.
 s32 s_BattleEncountStop = 0;
 bool s_BattleHideParty = false;
 math::Vec3 s_SavedPartyPos;
@@ -344,7 +338,7 @@ static inline bool LoadModelTextures(StateEnterField* state, const char* model) 
         }
     }
     // FAKE: main keeps the result as an integer (cbz w20); without this InstCombine folds the test into its
-    // constants and it becomes a bool (tbz w20, #0). See docs/FAKES.md.
+    // constants and it becomes a bool (tbz w20, #0).
     FAKE_VALUE(missing);
     return missing == 0;
 }
@@ -835,12 +829,12 @@ void StateExitField::update() {
             }
             // Timed on the root timer (m_Timers[0]: main reads 0x48).
             s64 startTick = sys::time::g_TimeManager->m_Timers[0].m_TotalTicks;
-            ui::Manager* manager = ui::g_Manager;
+            ui::hud::Manager* manager = ui::g_Manager;
             ui::hud::SaveEffect* current = reinterpret_cast<ui::hud::SaveEffect*&>(manager->pad_e0);
             if (current != nullptr) {
                 current->m_Destroy = true;
             }
-            auto startSaveEffect = [](ui::Manager* manager) {
+            auto startSaveEffect = [](ui::hud::Manager* manager) {
                 ui::hud::SaveEffect* effect = new ui::hud::SaveEffect(manager, false);
                 manager->m_Items.push_back(*effect);
                 reinterpret_cast<ui::hud::SaveEffect*&>(manager->pad_e0) = effect;
@@ -898,7 +892,7 @@ void StateExitField::update() {
         break;
     case 12: {
         fade::Fade* fade = fade::g_Manager->getFade(fade::CH_Field);
-        // FAKE: __builtin_expect (docs/FAKES.md): changeState below is a cold call in main.
+        // Kept (possibly original): __builtin_expect: changeState below is a cold call in main.
         if (fade != nullptr && __builtin_expect(!fade->isEnd(), 1)) {
             return;
         }
@@ -1009,8 +1003,7 @@ void StateFieldMain::update() {
         return;
     }
     if (player->isEnableMenu() && canOpenFieldMenu()) {
-        ui::hud::Incoming* incoming =
-            reinterpret_cast<ui::hud::Incoming*>(ui::g_Manager->m_MailNotice);
+        ui::hud::Incoming* incoming = ui::g_Manager->m_MailNotice;
         // The mail's item while its notice is up (openItemMenu stores it as a std::string).
         std::string item =
             (incoming->m_State & ~1) == 2 ? incoming->m_Items[0].m_Id : std::string("");
@@ -1141,7 +1134,7 @@ void StateFieldEncount::update() {
         snd::wind::Stop(fadeInSe);
         snd::PauseFieldSE(fadeInSe);
         s_SavedListenerPos =
-            snd::Manager::s_Instance->GetListenerHandle(-1).Get<snd::Listener>()->GetListenerPos();
+            snd::g_Manager->GetListenerHandle(-1).Get<snd::Listener>()->GetListenerPos();
         return;
     }
     case 10: {
@@ -1163,9 +1156,9 @@ void StateFieldEncount::update() {
 static inline void RestoreBattleSound(f32 fade) {
     snd::Battle* battle = snd::g_Battle;
     snd::slot::SetVolume("BGM", battle->m_SavedBgmVolume, fade);
-    static_cast<snd::GogoS*>(snd::Game::s_Instance)
+    snd::g_GogoS
         ->SetMonoBgmEffectParam(battle->m_SavedMonoBgmRate, battle->m_SavedMonoBgmLpf, fade);
-    static_cast<snd::GogoS*>(snd::Game::s_Instance)
+    snd::g_GogoS
         ->SetMonoPeraEffectParam(battle->m_SavedMonoPeraRate, battle->m_SavedMonoPeraLpf, fade);
     snd::slot::SetLPF("AMB_Master", battle->m_SavedAmbLpf, fade);
 }
@@ -1248,12 +1241,12 @@ void EndBattle() {
     }
     g_BattleEntryPending = false;
 
-    snd::Game::s_Instance->RestoreSurround();
-    snd::Game::s_Instance->RestoreEffect();
+    snd::g_GogoS->RestoreSurround();
+    snd::g_GogoS->RestoreEffect();
     // The effect handles are copied from the game's sound manager (Game::s_Instance) first.
-    snd::Handle(static_cast<snd::GogoS*>(snd::Game::s_Instance)->m_FxEQ).DynamicCast<snd::fx::FxEQ>()->SetData("FXEQ");
-    snd::Handle(static_cast<snd::GogoS*>(snd::Game::s_Instance)->m_FxEQ2).DynamicCast<snd::fx::FxEQ>()->SetData("FXEQ");
-    snd::Handle(static_cast<snd::GogoS*>(snd::Game::s_Instance)->m_FxFFT).DynamicCast<snd::fx::FxFFT>()->Apply();
+    snd::Handle(snd::g_GogoS->m_FxEQ).DynamicCast<snd::fx::FxEQ>()->SetData("FXEQ");
+    snd::Handle(snd::g_GogoS->m_FxEQ2).DynamicCast<snd::fx::FxEQ>()->SetData("FXEQ");
+    snd::Handle(snd::g_GogoS->m_FxFFT).DynamicCast<snd::fx::FxFFT>()->Apply();
 
     f32 fadeOut = snd::data::GetDefineData("SND_FADE_BATTLE_OUT")->value.f;
     f32 fadeOutSe = snd::data::GetDefineData("SND_FADE_BATTLE_OUT_SE")->value.f;
@@ -1266,10 +1259,9 @@ void EndBattle() {
     if (isStg2Event) {
         f32 fade = snd::data::GetDefineData("SND_FADE_BATTLE_OUT")->value.f;
         RestoreBattleSound(fade);
-        // Through Game::s_Instance (main's GOT slot), not snd::g_GogoS.
-        static_cast<snd::GogoS*>(snd::Game::s_Instance)
+        snd::g_GogoS
             ->SetVolumeForCrossFade(0, 1.0f, snd::data::GetDefineData("SND_FADE_NORMAL")->value.f);
-        static_cast<snd::GogoS*>(snd::Game::s_Instance)
+        snd::g_GogoS
             ->SetVolumeForCrossFade(1, 0.0f, snd::data::GetDefineData("SND_FADE_NORMAL")->value.f);
         snd::envbgm::ResumeMute(0.0f);
         snd::env::Resume();
@@ -1721,12 +1713,12 @@ void StateBattle::update() {
         }
 
         const char* reverbName = GetReverbName(pouchData->batStageSet);
-        snd::Game::s_Instance->SetupEffect(reverbName);
+        snd::g_GogoS->SetupEffect(reverbName);
         snd::effect::SetParam(0, snd::effect::PARAM_RETURN_GAIN, 1.0f, 0.0f);
-        snd::Game::s_Instance->ChangeSurround("DEFAULT_BATTLE", "VIBRATION_BATTLE");
-        snd::Handle(static_cast<snd::GogoS*>(snd::Game::s_Instance)->m_FxEQ).DynamicCast<snd::fx::FxEQ>()->SetData("FXEQ_Battle");
-        snd::Handle(static_cast<snd::GogoS*>(snd::Game::s_Instance)->m_FxEQ2).DynamicCast<snd::fx::FxEQ>()->SetData("FXEQ_Battle");
-        snd::Handle(static_cast<snd::GogoS*>(snd::Game::s_Instance)->m_FxFFT).DynamicCast<snd::fx::FxFFT>()->Apply();
+        snd::g_GogoS->ChangeSurround("DEFAULT_BATTLE", "VIBRATION_BATTLE");
+        snd::Handle(snd::g_GogoS->m_FxEQ).DynamicCast<snd::fx::FxEQ>()->SetData("FXEQ_Battle");
+        snd::Handle(snd::g_GogoS->m_FxEQ2).DynamicCast<snd::fx::FxEQ>()->SetData("FXEQ_Battle");
+        snd::Handle(snd::g_GogoS->m_FxFFT).DynamicCast<snd::fx::FxFFT>()->Apply();
         snd::slot::SetVolume("SE_Voice_Audience", 1.0f, 0.0f);
         snd::slot::SetVolume("SE_Voice_Audience_Chara", 1.0f, 0.0f);
 
@@ -1823,9 +1815,9 @@ void StateBattle::update() {
         }
         EndBattle();
         snd::Listener* listener =
-            static_cast<snd::Listener*>(snd::Manager::s_Instance->GetListenerHandle(-1).GetPtr());
+            static_cast<snd::Listener*>(snd::g_Manager->GetListenerHandle(-1).GetPtr());
         listener->SetPos(s_SavedListenerPos);
-        snd::Manager::s_Instance->SetListenerOffset(s_SavedListenerPos.x, s_SavedListenerPos.y,
+        snd::g_Manager->SetListenerOffset(s_SavedListenerPos.x, s_SavedListenerPos.y,
                                                       s_SavedListenerPos.z);
 
         pouch::PouchData* pouchData = pouch::g_PouchData;
@@ -1997,4 +1989,5 @@ void StateBattle::update() {
 }  // namespace fld
 }  // namespace wld
 
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template class wld::base::SeqManager<wld::fld::StateId>;

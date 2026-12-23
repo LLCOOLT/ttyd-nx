@@ -34,6 +34,8 @@ public:
 
     Item* m_Item;  // 0x40: the owner again
 };
+static_assert(sizeof(ItemStateManager) == 0x48, "ItemStateManager layout");
+static_assert(offsetof(ItemStateManager, m_Item) == 0x40, "ItemStateManager layout");
 
 // 0x1060 bytes (the manager's pool slots, 0x710079c440).
 class Manager;
@@ -43,7 +45,7 @@ struct ItemBaseNode {
     static const chr::ChrType* GetStaticType() { return chr::StaticChrType<wld::item::ItemBase, chr::Chr>(); }
 };
 
-class Item : public chr::Chr {
+class Item : public wld::item::ItemBase {
 public:
     // Made in a slot of the manager's pool (inlined into the Manager::entry functions).
     explicit Item(Manager* manager);
@@ -110,6 +112,11 @@ public:
     s32 m_MoveMode;  // 0x1050
     u8 pad_1054[0x1060 - 0x1054];
 };
+static_assert(sizeof(Item) == 0x1060, "Item layout");
+static_assert(offsetof(Item, m_Group) == 0xf20, "Item layout");
+static_assert(offsetof(Item, m_BoundCount) == 0xfa0, "Item layout");
+static_assert(offsetof(Item, m_MoveFrame) == 0x1000, "Item layout");
+static_assert(offsetof(Item, m_MoveMode) == 0x1050, "Item layout");
 
 // Gives the current model of `chr` the fade that keeps its own opacity (fade type 4;
 // 0x710079ba38, sac::DekaMain).
@@ -121,6 +128,7 @@ void SetOriginalOpacityFade(chr::Chr* chr);
 
 // Instantiated in src/wld/btl/item/item.cpp (the manager's destructor reaches the base's vtable
 // through the GOT).
+// Kept (possibly original): instantiated in another file, as in main.
 extern template class wld::base::StateManager<wld::btl::item::Item, wld::btl::item::ItemStateId>;
 
 namespace wld {

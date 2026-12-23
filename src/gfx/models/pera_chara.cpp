@@ -47,11 +47,10 @@ PeraChara::PeraChara(Manager& manager, SceneObj* scene, const CreateArg& arg) : 
 
 PeraChara::~PeraChara() {}
 
+// The frame update of a paper character: its animation, what is attached to it, and the shader parameters of its
+// materials (the paper effects, the white-back value, the size). Its shapes get its position as their effect
+// parameters.
 // 0x710036ff40
-// TODO: 1284 bytes against 1456. Main re-reads the material count and array after every parameter
-// write (the loops here keep the count in a register), builds the yflip mask with an immediate
-// and tests bit 4 with the component lookup inlined as here, and does the PeraSize look-up through
-// an inlined user data dictionary search.
 void PeraChara::calc() {
     m_CollectCount = 0;
     if (!m_SkipsAnim) {
@@ -117,7 +116,7 @@ void PeraChara::calc() {
 
     // Every shape's effect parameters are the model's position.
     float32x4_t position = m_Srt->m_WorldMatrix._m.val[3];
-    // FAKE (docs/FAKES.md): keeps main's ldr q + lane moves.
+    // FAKE: keeps main's ldr q + lane moves.
     FAKE_KEEP_VECTOR(position);
     for (s32 i = 0; i < m_G3dModel.GetShapeCount(); i++) {
         setShapeEffectParams(i, vgetq_lane_f32(position, 0), vgetq_lane_f32(position, 1), vgetq_lane_f32(position, 2));
@@ -155,6 +154,7 @@ static nn::gfx::DescriptorSlot DefaultTextureSlot(const TextureLibrary* library)
     return defaults->m_Archive->GetResTexture(0)->GetUserDescriptorSlot();
 }
 
+// Binds the textures of the shape's material, and the rainbow and gold textures the paper effects need.
 // 0x71003704f8
 void PeraChara::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeIndex) {
     s32 materialIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
@@ -179,8 +179,8 @@ void PeraChara::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeI
             continue;
         }
         const char* name = shadingModel->GetSamplerDic() != nullptr ? shadingModel->GetSamplerName(i) : nullptr;
-        // FAKE: (docs/FAKES.md) main keeps the null name of a missing dictionary into strcmp; the libcall's
-        // nonnull arguments let SimplifyCFG drop that path in ours (as VatComponent::bindTextures).
+        // FAKE: main keeps the null name of a missing dictionary into strcmp; the libcall's nonnull
+        // arguments let SimplifyCFG drop that path in ours (as VatComponent::bindTextures).
         FAKE_VALUE(name);
         nn::g3d::TextureRef texture = materialObj->GetTexture(slot);
         nn::gfx::DescriptorSlot textureSlot = texture.descriptorSlot;
@@ -226,8 +226,8 @@ void PeraChara::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeI
         }
     }
 
-    // FAKE: (docs/FAKES.md) the flag is written again in both arms: main keeps the null test of the first
-    // condition apart and carries its result into the second one, where a plain `env != nullptr` is shared.
+    // FAKE: the flag is written again in both arms: main keeps the null test of the first condition apart
+    // and carries its result into the second one, where a plain `env != nullptr` is shared.
     bool hasEnv = env != nullptr;
     if (m_YFlipBits[2]) {
         if (env != nullptr) {

@@ -36,6 +36,7 @@ void DepthBuffer::finalize() {
     Texture::finalize(true);
 }
 
+// Releases the depth target views of the buffer.
 void DepthBuffer::finalizeTargets() {
     nn::gfx::Device* device = &m_Manager->m_Device;
     for (s32 i = 0; i < m_TargetCount; i++) {

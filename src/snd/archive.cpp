@@ -31,6 +31,7 @@ Archive* Archive::Create(Manager* manager) {
     return archive;
 }
 
+// Marks the archives as set up, once.
 // 0x710003d374
 void Archive::Initialize() {
     if (m_Initialized) {
@@ -39,6 +40,7 @@ void Archive::Initialize() {
     m_Initialized = true;
 }
 
+// The additional archive called `name` in a group, null when it is not there.
 Archive::Entry* Archive::FindAdditional(Group& group, const char* name) {
     for (s32 i = 1; i < ENTRY_COUNT; i++) {
         Entry& entry = group.m_Entries[i];

@@ -3,8 +3,8 @@
 // The check of the cases npc::EntryOtherTalk sets up (RTTI
 // wld::fld::cases::Check_NpcOtherTalk): an NPC talks to another character; the case runs when
 // the player talks to the NPC.
-// FIXME: src/script/cases.cpp declares the same class locally (with a run override main does
-// not have: slot 4 of its vtable is ObjCheck::run); it should include this header instead.
+
+#include <stddef.h>
 
 #include "wld/chr/handle.h"
 #include "wld/fld/cases/obj.h"
@@ -30,6 +30,8 @@ public:
         return &s_Instance;
     }
 };
+static_assert(sizeof(Check_NpcOtherTalk::Param) == 0x48, "Check_NpcOtherTalk::Param layout");
+static_assert(offsetof(Check_NpcOtherTalk::Param, m_ByChr) == 0x40, "Check_NpcOtherTalk::Param layout");
 
 }  // namespace cases
 }  // namespace fld

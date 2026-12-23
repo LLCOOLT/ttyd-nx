@@ -34,7 +34,7 @@ static_assert(offsetof(CombineAlbedoCore, m_Camera) == 0x148, "");
 // buffer the size of the core's texture (a spare one of the scene's three, or the manager's shared
 // one), the result is copied into the core's texture, and its mips are made.
 // 0x7100a81990
-bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool first) const {
+bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool first, bool) const {
     SceneObj* scene;
     if (first) {
         scene = m_Scene;
@@ -314,6 +314,7 @@ namespace {
 
 // Tells the renderer a scene is drawn (event 12) and binds the extra material buffer to the pixel
 // stage's storage slot 3, as SceneObj::drawMain does.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static __attribute__((always_inline)) inline void BeginSceneDraw(CombineAlbedoScene* scene, CommandBuffer& buffer) {
     {
         SceneDrawEvent event;
@@ -349,7 +350,7 @@ static __attribute__((always_inline)) inline void BeginSceneDraw(CombineAlbedoSc
 // 0x7100a81630
 bool CombineAlbedoScene::drawMain(CommandBuffer& buffer, int taskIndex) {
     BeginSceneDraw(this, buffer);
-    if (_drawCore(buffer, taskIndex, false)) {
+    if (_drawCore(buffer, taskIndex, false, false)) {
         CLEAR_SHARED_FRAMEBUFFER(m_Manager, buffer);
     }
     return true;
@@ -361,7 +362,7 @@ bool CombineAlbedoScene::drawMain(CommandBuffer& buffer, int taskIndex) {
 void CombineAlbedoScene::drawShading(CommandBuffer& buffer, int taskIndex) {
     s32 clamped = std::max(taskIndex, 0);
     BeginSceneDraw(this, buffer);
-    if (_drawCore(buffer, clamped, true)) {
+    if (_drawCore(buffer, clamped, true, false)) {
         CLEAR_SHARED_FRAMEBUFFER(m_Manager, buffer);
     }
 }

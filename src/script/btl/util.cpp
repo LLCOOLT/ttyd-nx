@@ -36,6 +36,7 @@ static bool CheckThroughPosition(s32 id, f32 check_x, f32 x1, f32 x2) {
     return result;
 }
 
+// Moves a point by `speed` in the direction `dir`, in degrees.
 // 0x71007636e0
 static void MovePos(math::Vec3& pos, f32 speed, f32 dir) {
     wld::btl::MovePos(speed, dir, pos);
@@ -187,16 +188,22 @@ static as::string StealBadge() {
     return as::string(result.c_str());
 }
 
+// One of Mario's badges with the steal priority 1, chosen at random, for an enemy thief to take;
+// ITEM_NULL when he has none.
 // 0x71007637a0
 static as::string _steal_pri0() {
     return StealBadge<1>();
 }
 
+// One of Mario's badges with the steal priority 2, chosen at random, for an enemy thief to take;
+// ITEM_NULL when he has none.
 // 0x7100763c10
 static as::string _steal_pri1() {
     return StealBadge<2>();
 }
 
+// One of Mario's badges with the steal priority 3, chosen at random, for an enemy thief to take;
+// ITEM_NULL when he has none.
 // 0x7100764080
 static as::string _steal_pri2() {
     return StealBadge<3>();

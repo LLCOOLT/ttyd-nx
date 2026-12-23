@@ -23,6 +23,7 @@ inline f32 ToLinear(f32 value) {
     return std::pow((value + 0.055f) / 1.055f, 2.4f);
 }
 
+// Gives the effect parameters of one shape, sent to the GPU for the next two frames.
 inline void SetShapeEffectParams64(models::DefaultObj* model, f32 x, s64 shapeIndex, f32 y, f32 z) {
     models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
     draw->m_Params->m_EffectParams[0] = x;
@@ -31,6 +32,7 @@ inline void SetShapeEffectParams64(models::DefaultObj* model, f32 x, s64 shapeIn
     draw->m_ParamsWriteCount = 2;
 }
 
+// Gives the clip parameters of one shape, sent to the GPU for the next two frames.
 inline void SetShapeClipParams64(models::DefaultObj* model, s64 shapeIndex, f32 x, f32 y, f32 z, f32 w) {
     models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
     draw->m_Params->m_ClipParams[0] = x;
@@ -56,9 +58,10 @@ void MapOpenComponent::calc() {
             s32 param = material->FindShaderParamIndex("emission");
             f32 base = 0.0f;
             if (param >= 0) {
+                // FAKE: `res` is bound to x8, the register it has in main.
                 register const nn::g3d::ResMaterial* res asm("x8") = material->GetResource();
                 register const u8* src asm("x10") = static_cast<const u8*>(material->GetSrcParam());
-                asm("" : "+r"(res), "+r"(src));
+                FAKE_VALUE2(res, src);
                 base = *reinterpret_cast<const f32*>(src + res->GetShaderParam(param)->GetSrcOffset());
             }
             f32 scale = m_EmissionScale;
@@ -70,6 +73,7 @@ void MapOpenComponent::calc() {
             materialIndex = g3dModel->GetShape(i)->GetResource()->GetMaterialIndex();
             const auto& materials = m_Model->m_Materials;
             util::SetMaterialParam(m_Model, materials[materialIndex]->m_Res->GetName(), "emission", value);
+            // FAKE: branch weight: it decides the order of the blocks.
             if (__builtin_expect_with_probability(m_IsEnabled, 1, 0.6)) {
                 p0 = 1.0f;
                 idx = i;
@@ -79,7 +83,8 @@ void MapOpenComponent::calc() {
         } else {
             idx = i;
         }
-        asm("");
+        // FAKE: an empty asm, so that the code before and after it is not merged or moved.
+        FAKE_BARRIER();
         p0 = 0.0f;
     apply:
         SetShapeEffectParams64(m_Model, p0, idx, 0.0f, 0.0f);
@@ -90,6 +95,7 @@ void MapOpenComponent::calc() {
     }
 }
 
+// The same helper again for the functions below.
 inline void SetShapeEffectParams64(models::DefaultObj* model, f32 x, s64 shapeIndex, f32 y, f32 z) {
     models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
     draw->m_Params->m_EffectParams[0] = x;
@@ -98,6 +104,7 @@ inline void SetShapeEffectParams64(models::DefaultObj* model, f32 x, s64 shapeIn
     draw->m_ParamsWriteCount = 2;
 }
 
+// The same helper again for the functions below.
 inline void SetShapeClipParams64(models::DefaultObj* model, s64 shapeIndex, f32 x, f32 y, f32 z, f32 w) {
     models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
     draw->m_Params->m_ClipParams[0] = x;

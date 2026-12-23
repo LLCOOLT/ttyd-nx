@@ -93,8 +93,9 @@ public:
         m_Ptr = nullptr;
     }
 
-    // The held object's type (typeid(void) when empty). FAKE: invented out-of-line helper
-    // (src/wld/fld/cases/obj.cpp, docs/FAKES.md): the callers see it only at link time.
+    // The held object's type (typeid(void) when empty).
+    // FAKE: invented out-of-line helper (src/wld/fld/cases/obj.cpp): the callers see it only at
+    // link time.
     const std::type_info& type() const;
 
     // The object, which is a T. The release build keeps the type() call of the check.
@@ -143,6 +144,9 @@ struct EntryData {
     CScriptAny* m_Arg;    // 0x58: the script argument of the function
     CScriptAny* m_Arg2;   // 0x60
 };
+static_assert(sizeof(EntryData) == 0x68, "EntryData layout");
+static_assert(offsetof(EntryData, m_Count) == 0x40, "EntryData layout");
+static_assert(offsetof(EntryData, m_Arg2) == 0x60, "EntryData layout");
 
 class Obj : public HandlePtr {
 public:
@@ -211,6 +215,11 @@ public:
     math::Vec3 m_HitPos;  // 0x1d0
     bool m_Done;  // 0x1e0
 };
+static_assert(sizeof(Obj) == 0x1f0, "Obj layout");
+static_assert(offsetof(Obj, m_CaseType) == 0x10, "Obj layout");
+static_assert(offsetof(Obj, m_Script) == 0xe8, "Obj layout");
+static_assert(offsetof(Obj, m_Arg) == 0x170, "Obj layout");
+static_assert(offsetof(Obj, m_Done) == 0x1e0, "Obj layout");
 
 // A handle to a case (RTTI wld::fld::cases::ObjHandle).
 class ObjHandle : public Handle<Obj> {

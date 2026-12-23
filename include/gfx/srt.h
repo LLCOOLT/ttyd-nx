@@ -19,6 +19,7 @@ class Srt;
 
 // Keeps every transform dirty after a set world matrix (0x7102504ec8; a debug switch, the name is
 // invented).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) bool g_SrtAlwaysDirty;
 
 // One step in rebuilding a transform's world matrix. An order either comes from the heap (and
@@ -40,6 +41,8 @@ public:
     s32 m_PlacementSize;                       // 0x38: 0 for an order from the heap
     u8 pad_3c[4];
 };
+static_assert(offsetof(SrtOrder, m_Owner) == 0x18, "SrtOrder layout");
+static_assert(offsetof(SrtOrder, m_PlacementSize) == 0x38, "SrtOrder layout");
 
 // An order with one vector operand (a translation, a scale).
 class SrtOrderVec3 : public SrtOrder {
@@ -72,7 +75,7 @@ public:
         }
     }
     // Sets the three components one by one (each compared with the vector read anew).
-    // FAKE: always_inline (docs/FAKES.md): main inlines it into every caller (e.g. Balloon::updatePosition).
+    // FAKE: always_inline: main inlines it into every caller (e.g. Balloon::updatePosition).
     __attribute__((always_inline)) void set(const nn::util::Vector3fType& value) {
         if (m_Vec[0] != value._v[0]) {
             m_Vec[0] = value._v[0];
@@ -93,6 +96,8 @@ public:
 
     float32x4_t m_Vec;  // 0x40
 };
+static_assert(sizeof(SrtOrderVec3) == 0x50, "SrtOrderVec3 layout");
+static_assert(offsetof(SrtOrderVec3, m_Vec) == 0x40, "SrtOrderVec3 layout");
 
 // An order with a rotation (m_Vec, angles in degrees) and the axis order it is applied in.
 class SrtOrderRotateVec3 : public SrtOrderVec3 {
@@ -102,6 +107,8 @@ public:
     s32 m_AxisOrder;  // 0x50
     u8 pad_54[0x60 - 0x54];
 };
+static_assert(sizeof(SrtOrderRotateVec3) == 0x60, "SrtOrderRotateVec3 layout");
+static_assert(offsetof(SrtOrderRotateVec3, m_AxisOrder) == 0x50, "SrtOrderRotateVec3 layout");
 
 // An order that uses the vector of another order.
 class SrtOrderVec3Ref : public SrtOrder {
@@ -111,6 +118,8 @@ public:
 
     const SrtOrderVec3* m_Ref;  // 0x40 (0x48 bytes in all: wld::base::Srt allocates 0x48)
 };
+static_assert(sizeof(SrtOrderVec3Ref) == 0x48, "SrtOrderVec3Ref layout");
+static_assert(offsetof(SrtOrderVec3Ref, m_Ref) == 0x40, "SrtOrderVec3Ref layout");
 
 // An order with a matrix operand.
 class SrtOrderMtx43 : public SrtOrder {
@@ -120,6 +129,8 @@ public:
 
     nn::util::MatrixRowMajor4x3fType m_Mtx;  // 0x40
 };
+static_assert(sizeof(SrtOrderMtx43) == 0x80, "SrtOrderMtx43 layout");
+static_assert(offsetof(SrtOrderMtx43, m_Mtx) == 0x40, "SrtOrderMtx43 layout");
 
 // An order that follows a bone of a model object. Only eft::SrtBind derives from it; its
 // construction (0x710093158c) puts a wld::chr::ChrHandle at 0x70, so this class ends there.
@@ -139,6 +150,8 @@ public:
     bool m_FollowsChr;         // 0x6b: the model is the one a character shows (eft::SrtBind)
     u8 pad_6c[0x70 - 0x6c];
 };
+static_assert(offsetof(SrtOrderModelObjBind, m_Model) == 0x40, "SrtOrderModelObjBind layout");
+static_assert(offsetof(SrtOrderModelObjBind, m_FollowsChr) == 0x6b, "SrtOrderModelObjBind layout");
 
 typedef nn::util::IntrusiveList<SrtOrder, nn::util::IntrusiveListBaseNodeTraits<SrtOrder> >
     SrtOrderList;
@@ -225,6 +238,8 @@ public:
     s32 m_BillboardType;      // 0x70
     u8 pad_74[0x78 - 0x74];
 };
+static_assert(sizeof(Srt) == 0x80, "Srt layout");
+static_assert(offsetof(Srt, m_BillboardType) == 0x70, "Srt layout");
 
 inline SrtOrder::SrtOrder(Srt* owner)
     : m_Owner(owner), m_Matrix(&owner->m_WorldMatrix), m_OwnerDirty(&owner->m_IsDirty),

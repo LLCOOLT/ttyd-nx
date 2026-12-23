@@ -5,8 +5,8 @@
 namespace util {
 
 // 0x710022a740
-// FAKE: noinline (docs/FAKES.md): ThinLTO would import it into its callers, which then know it does not
-// capture `out`; main's callers reload the vector after their next call (winGetLocatorPos, loadMapSlot).
+// FAKE: noinline: ThinLTO would import it into its callers, which then know it does not capture `out`;
+// main's callers reload the vector after their next call (winGetLocatorPos, loadMapSlot).
 __attribute__((noinline)) void Split(std::vector<std::string>& out, const std::string& str, char separator) {
     std::string piece;
     for (char c : str) {

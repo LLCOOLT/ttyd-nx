@@ -101,6 +101,7 @@ inline void SetMenuPosRef(s32 menu, const f32& x, const f32& y, f32 z) {
 
 // Pushes the sheets back and puts the open tab's on top, `timer` frames from its place; then
 // places the two top sheets' menus, flips the sheets with `anim` and plays the tab's sound.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void PushSheet(WinWork* wp, s32 timer, const char* anim) {
     for (s32 i = 5; i > 0; i--) {
         wp->sheets[i] = wp->sheets[i - 1];
@@ -110,7 +111,7 @@ __attribute__((always_inline)) inline void PushSheet(WinWork* wp, s32 timer, con
     top.menu = wp->tabs[wp->tab].menu;
     winTabSelect(wp, wp->tabs[wp->tab].menu);
     // FAKE: x's address is held opaque so it stays `&sheets[0] + 4` (the register kept across
-    // winTabSelect) and both loads stay in the store block (ld1 lanes). See docs/FAKES.md.
+    // winTabSelect) and both loads stay in the store block (ld1 lanes).
     const f32* xp = &top.x;
     FAKE_VALUE(xp);
     SetMenuPosRef(top.menu, *xp, wp->sheets[0].y, 0.0f);
@@ -231,6 +232,7 @@ void winRootDisp(s32 camera, WinWork* wp) {
     }
     // Back to front. A sheet is drawn unless it is not used (timer -1), the one in front of it is
     // still coming in (100), or it is turning over (10, 11).
+    // Kept (possibly original): the loop is unrolled as in main.
     #pragma clang loop unroll(full)
     for (s32 sheet = 5; sheet >= 0; sheet--) {
         const WinSheet& at = wp->sheets[sheet];
@@ -278,8 +280,9 @@ namespace {
 inline s32& TabState(WinTab& t) { return t.state; }
 inline s32& TabTimer(WinTab& t) { return t.timer; }
 inline s32& SheetStep(WinSheet& s) { return s.step; }
-// The partners in the party. FAKE: the first two are counted apart, with opaque values: main reads both flags of
-// the first at once and extends its count before it tests the second (docs/FAKES.md).
+// The partners in the party.
+// FAKE: the first two are counted apart, with opaque values: main reads both flags of the first at
+// once and extends its count before it tests the second.
 inline s32 CountParty() {
     const pouch::PouchParty& first = pouch::g_PouchData->party[1];
     bool joined = first.joined;
@@ -288,6 +291,7 @@ inline s32 CountParty() {
         in = 0;
     }
     s32 count = in;
+    // FAKE: an empty asm hides `count` from the optimiser.
     FAKE_VALUE(count);
     if (pouch::g_PouchData->party[2].joined) {
         s32 here = !pouch::g_PouchData->party[2].away;
@@ -325,8 +329,8 @@ s32 winRootExit(WinWork* wp) {
         *reinterpret_cast<void**>(wp->pad_34 + 4) = nullptr;
         *reinterpret_cast<bool*>(wp->pad_34 + 12) = false;
     }
-    if (!g_WinModel.m_Fade.m_Parts.empty()) {
-        gfx::ModelAnim* anim = g_WinModel.m_Fade.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
+    if (!g_WinModel.m_Common.m_Parts.empty()) {
+        gfx::ModelAnim* anim = g_WinModel.m_Common.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
         if (anim != nullptr && !anim->isEnd()) {
             return 0;
         }
@@ -368,8 +372,9 @@ static gfx::SceneDrawEvent MakeResetSceneDrawEvent(s32 arg) {
     return ev;
 }
 
-// Where a tab and the help text wait outside the screen. FAKE: copied whole for the last tab and the text, whose
-// two floats main stores as one constant held in a register (docs/FAKES.md).
+// Where a tab and the help text wait outside the screen.
+// FAKE: copied whole for the last tab and the text, whose two floats main stores as one constant
+// held in a register.
 struct AwayPlace {
     f32 x, y;
 };
@@ -480,12 +485,13 @@ s32 winRootMain(WinWork* wp) {
         }
 
         wp->logWindowOffset = 160.0f;
+        // Kept (possibly original): the loop is unrolled as in main.
         #pragma clang loop unroll(full)
         for (s32 i = 0; i < 6; i++) {
             wp->sheets[i].timer = -1;
             wp->sheets[i].menu = -1;
         }
-        // FAKE: as in PushSheet, x's address is held opaque.
+        // FAKE: hides the address of x, as in PushSheet.
         const f32* sheetX = &wp->sheets[0].x;
         FAKE_VALUE(sheetX);
         wp->sheets[0].x = 0.0f;
@@ -521,6 +527,7 @@ s32 winRootMain(WinWork* wp) {
         wp->sortY = -1000.0f;
         wp->sortToX = -1000.0f;
         wp->sortToY = -1000.0f;
+        // Kept (possibly original): the loop is unrolled as in main.
         #pragma clang loop unroll(full)
         for (s32 i = 0; i < 4; i++) {
             wp->sortUsed[i] = false;
@@ -684,6 +691,7 @@ s32 winRootMain(WinWork* wp) {
         for (s32 i = 0; i < wp->tabCount; i++) {
             TabState(wp->tabs[i]) = 10;
         }
+        // Kept (possibly original): the loop is unrolled as in main.
         #pragma clang loop unroll(full)
         for (s32 i = 0; i < 6; i++) {
             wp->sheets[i].timer = 10;
@@ -707,8 +715,8 @@ s32 winRootMain(WinWork* wp) {
         break;
     }
     case 21: {
-        if (!g_WinModel.m_Fade.m_Parts.empty()) {
-            gfx::ModelAnim* anim = g_WinModel.m_Fade.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
+        if (!g_WinModel.m_Common.m_Parts.empty()) {
+            gfx::ModelAnim* anim = g_WinModel.m_Common.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
             if (anim != nullptr && !anim->isEnd()) {
                 break;
             }
@@ -884,6 +892,7 @@ s32 winRootMain(WinWork* wp) {
     }
 
     wp->partyAngle += (wp->partyAngleTo - wp->partyAngle) / 3.0f;
+    // Kept (possibly original): the loop is unrolled as in main.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < 2; i++) {
         wp->itemScrollTo[i] = wp->itemRowHeight * static_cast<f32>(wp->itemTop[i]);
@@ -1405,7 +1414,8 @@ s32 winCompNameItemReverse2(const void* a, const void* b) {
 // 0x71004a3800
 void winSortLogBadgeAiueo(WinWork* wp) {
     bool desc = wp->sortDescending != 0;
-    // As winSortLogFoodAiueo. FAKE: IsSortTableLanguage as a bit test (docs/FAKES.md).
+    // As winSortLogFoodAiueo.
+    // FAKE: IsSortTableLanguage as a bit test.
     u32 lang = sys::g_Language - 6;
     bool byTable = lang < 11 && ((0x623u >> lang) & 1) != 0;
     s32 n = wp->logBadgeCount;
@@ -1421,8 +1431,9 @@ void winSortLogBadgeAiueo(WinWork* wp) {
 // 0x71004a4510
 void winSortLogFoodAiueo(WinWork* wp) {
     bool desc = wp->sortDescending != 0;
-    // IsSortTableLanguage as a bit test (languages 6, 7, 11, 15 and 16). FAKE: the switch gives two lookup
-    // tables of the compare functions; main tests the language as one bitmap and picks with csel (docs/FAKES.md).
+    // IsSortTableLanguage as a bit test (languages 6, 7, 11, 15 and 16).
+    // FAKE: the switch gives two lookup tables of the compare functions; main tests the language as
+    // one bitmap and picks with csel.
     u32 lang = sys::g_Language - 6;
     bool byTable = lang < 11 && ((0x623u >> lang) & 1) != 0;
     // SortItemList written out: the count is read before the compare functions are picked, as in main.
@@ -1719,8 +1730,7 @@ static std::string winSortButtonName(s32 count, s32 index) {
 
 namespace {
 
-// FAKE: always_inline (docs/FAKES.md): shared body inlined into winSortCheck while winSortClose
-// stays out of line.
+// FAKE: always_inline: shared body inlined into winSortCheck while winSortClose stays out of line.
 __attribute__((always_inline)) inline void SortCloseBody() {
     Layer* sort = g_Manager->findBind("Wdw_Sort");
     if (sort != nullptr) {
@@ -1731,8 +1741,8 @@ __attribute__((always_inline)) inline void SortCloseBody() {
 
 }  // namespace
 
-// FAKE: noinline (docs/FAKES.md): main keeps winSortClose out of line in winItemMain/winLogMain/
-// winBadgeMain, while winSortCheck still inlines SortCloseBody.
+// FAKE: noinline: main keeps winSortClose out of line in winItemMain/winLogMain/ winBadgeMain,
+// while winSortCheck still inlines SortCloseBody.
 __attribute__((noinline)) void winSortClose(WinWork* wp) {
     SortCloseBody();
 }
@@ -1863,6 +1873,7 @@ void winSortEntry(WinWork* wp, s32 kind, f32 x, f32 y) {
 
 // The sound of a sort. Inlined as one call: its Fade temporaries get lifetime markers around the whole
 // call, so they stay apart from each other and the first two share the chosen and button strings' slots.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void winSortSe(WinWork* wp) {
     switch (wp->sheets[0].menu) {
     case WIN_MENU_ITEM:

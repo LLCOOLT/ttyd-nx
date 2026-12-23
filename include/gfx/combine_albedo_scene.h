@@ -126,6 +126,12 @@ public:
     bool m_IsDrawnShading = false;     // 0x165
     bool m_IsSuppressed = false;       // 0x166: the core is not drawn while it is set (provisional name)
 };
+static_assert(offsetof(CombineAlbedoCore, m_VolumeMtx) == 0x50, "CombineAlbedoCore layout");
+static_assert(offsetof(CombineAlbedoCore, m_Camera) == 0x148, "CombineAlbedoCore layout");
+static_assert(offsetof(CombineAlbedoCore, m_IsSuppressed) == 0x166, "CombineAlbedoCore layout");
+static_assert(sizeof(CombineAlbedoCore::InitArg) == 0x30, "CombineAlbedoCore::InitArg layout");
+static_assert(offsetof(CombineAlbedoCore::InitArg, m_Category) == 0x20, "CombineAlbedoCore::InitArg layout");
+static_assert(offsetof(CombineAlbedoCore::InitArg, m_FollowModel) == 0x2e, "CombineAlbedoCore::InitArg layout");
 
 // The component of a model drawn by CombineAlbedoScene (RTTI name; its destructor is in
 // src/gfx/combine_albedo_component.cpp). Only the members the destructor and the calc read are
@@ -154,6 +160,8 @@ public:
     ModelObj* m_Model;                          // 0x18
     std::string m_Name;                         // 0x20
 };
+static_assert(offsetof(CombineAlbedoComponent, m_Core) == 0x8, "CombineAlbedoComponent layout");
+static_assert(offsetof(CombineAlbedoComponent, m_Name) == 0x20, "CombineAlbedoComponent layout");
 
 class CombineAlbedoScene : public SceneObj, private UtilMixin {
 public:
@@ -176,8 +184,9 @@ public:
     // Draws the models of the scene that combine albedo, each into a frame buffer of its size (or
     // the shared one) and then makes its mips; returns whether the shared frame buffer was drawn
     // into, which the caller clears. `first` draws the models of m_Scene instead of its own
-    // (0x7100a81990).
-    bool _drawCore(CommandBuffer& buffer, int taskIndex, bool first) const;
+    // (0x7100a81990). The last flag is known from the lambda's type name only: nothing reads it, and
+    // main's callers leave its register unset.
+    bool _drawCore(CommandBuffer& buffer, int taskIndex, bool first, bool) const;
     // Makes the mips of the component's combined albedo with m_MipmapShader (0x7100a82734).
     void _makeMipmap(CommandBuffer& buffer, const CombineAlbedoComponent* component) const;
     // The component called `name` of the first visible model that has one, or null (inlined into
@@ -210,5 +219,9 @@ public:
     // The mips of the results are not made (provisional name).
     bool m_SkipsMipmaps = false;                 // 0x905
 };
+static_assert(sizeof(CombineAlbedoScene) == 0x910, "CombineAlbedoScene layout");
+static_assert(offsetof(CombineAlbedoScene, m_Scene) == 0x700, "CombineAlbedoScene layout");
+static_assert(offsetof(CombineAlbedoScene, m_Sampler) == 0x7e0, "CombineAlbedoScene layout");
+static_assert(offsetof(CombineAlbedoScene, m_SkipsMipmaps) == 0x905, "CombineAlbedoScene layout");
 
 }  // namespace gfx

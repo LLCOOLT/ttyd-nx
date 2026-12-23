@@ -9,19 +9,19 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "fade/fade.h"
 #include "script/game.h"
 #include "wld/fld/cases/manager.h"
 #include "wld/fld/cases/obj.h"
 #include "wld/fld/find_function.h"
 #include "wld/fld/gmap/gmap.h"
 #include "wld/chr/handle.h"
+#include "wld/fld/cases/check_npc_other_talk.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/npc/npc.h"
 #include "wld/res/res_script.h"
 
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
-// their addresses with adrp/add as from the file that defines them.
+// Kept (possibly original): hidden visibility: main reaches these directly, as from the file that defines them.
 #define HIDDEN __attribute__((visibility("hidden")))
 
 using wld::fld::cases::Check_Access;
@@ -47,26 +47,6 @@ ObjHandle& ObjHandle::operator=(const ObjHandle& h) {
     assign(h.get());
     return *this;
 }
-
-// Declared here, where the handles are complete.
-// An NPC talks to another character: the case runs when the player talks to the NPC.
-class Check_NpcOtherTalk : public ObjCheck {
-public:
-    struct Param {
-        Param() : m_ByChr(false) {}
-        npc::NpcHandle m_Npc;  // 0x00: the NPC that talks
-        chr::ChrHandle m_Chr;  // 0x20: the character it talks to
-        // Set when the character is given by handle; otherwise the case's hit object names it.
-        bool m_ByChr;  // 0x40
-    };
-
-    bool check(Obj* obj, chr::Chr* chr) override;
-    void run(Obj* obj, chr::Chr* chr) override;
-    static Check_NpcOtherTalk* instance() {
-        static Check_NpcOtherTalk s_Instance;
-        return &s_Instance;
-    }
-};
 
 }  // namespace cases
 }  // namespace fld
@@ -1117,13 +1097,6 @@ static ObjHandle EntryAccessArg(const as::string& name, const as::string& hit_na
 }
 
 // The NPC `talk_npc` talks to the character `target_chr` when the player talks to the NPC.
-namespace fade {
-class Manager {
-public:
-    bool main();
-};
-}  // namespace fade
-
 // 0x710057d6e0
 ObjHandle EntryNpcOtherTalkCore(const as::string& name, NpcHandle talk_npc, ChrHandle target_chr,
                                 CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg) {

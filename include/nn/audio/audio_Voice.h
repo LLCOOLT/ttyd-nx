@@ -29,7 +29,7 @@ struct VoiceType {
 struct SubMixType {
     u8 storage[8];
 };
-// A buffer of samples a voice plays (0x30 bytes).
+// A buffer of samples a voice plays (0x40 bytes).
 struct WaveBuffer {
     const void* buffer;
     size_t size;
@@ -42,6 +42,7 @@ struct WaveBuffer {
     size_t contextSize;
     u8 pad_30[0x10];
 };
+static_assert(sizeof(WaveBuffer) == 0x40, "WaveBuffer layout");
 
 enum SampleFormat : s32 {
     SampleFormat_Invalid = 0,

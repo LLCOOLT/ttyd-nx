@@ -22,6 +22,7 @@ namespace puni {
 
 // The frames mri::UpdatePuniCallback has counted (0x71026098b0 in 1.0.1). move tests one side of a puni
 // on even frames and the other on odd ones.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) u32 g_FrameCount;
 
 class Manager {

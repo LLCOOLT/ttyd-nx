@@ -16,6 +16,7 @@ namespace ui {
 
 UIButtonDown::~UIButtonDown() {}
 
+// Loads the plate and its seven buttons with their check marks.
 void UIButtonDown::entry() {
     if (isEntried()) {
         return;
@@ -72,12 +73,14 @@ void UIButtonDown::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 void UIButtonDown::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
+// Readies the display once it is loaded, and hides it when its closing animation is over.
 void UIButtonDown::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -92,6 +95,8 @@ void UIButtonDown::update() {
     }
 }
 
+// Draws the row of buttons to press: right ones get a circle, and the first wrong or missed one a
+// cross.
 // 0x710081dec8
 void UIButtonDown::draw() {
     if (m_State == BUTTON_DOWN_STATE_SHOWN || m_State == BUTTON_DOWN_STATE_END) {
@@ -178,8 +183,10 @@ void UIButtonDown::draw() {
     UIBase::draw();
 }
 
+// Does nothing: start() opens the display.
 void UIButtonDown::show() {}
 
+// Hides the display.
 void UIButtonDown::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Base->hide();

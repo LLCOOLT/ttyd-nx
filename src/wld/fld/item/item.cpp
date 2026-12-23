@@ -155,6 +155,7 @@ inline void StartJump(Item* item, const chr::JumpData* data) {
 }
 
 // The table the octant arctangent below scales by (0x7100d18094).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
 
 // The direction (degrees, 0 along -Z, 90 along +X) of the vector (dx, dz) on the XZ plane, by
@@ -209,7 +210,7 @@ inline as::string ContextName(const char* name, const char* suffix) {
 }
 
 // FAKE: the body of as::Manager::findScript, which main inlines into Item::setup; the manager's own
-// is kept out of line for its other callers (docs/FAKES.md).
+// is kept out of line for its other callers.
 inline as::ScriptHandle FindScript(as::Manager* manager, const char* name) {
     if (name != nullptr && name[0] != '\0') {
         manager->m_ScriptMutex.Lock();
@@ -237,7 +238,7 @@ inline std::string VoidFuncDecl(const char* name) {
 
 // 0x7100457428
 Item::Item(Manager* manager)
-    : Chr(reinterpret_cast<chr::Owner*>(manager), nullptr),
+    : ItemBase(reinterpret_cast<chr::Owner*>(manager), nullptr),
       m_StateManager(new ItemStateManager(this)),
       m_Data(nullptr),
       m_Dispos(nullptr),
@@ -643,7 +644,7 @@ void Item::setup(const SetupParam* param) {
     }
 
     if (!m_SoundActor.isValid()) {
-        m_SoundActor = snd::Manager::s_Instance->GetActorHandle(m_Name, 0, -1);
+        m_SoundActor = snd::g_Manager->GetActorHandle(m_Name, 0, -1);
     }
 
     if (std::string_view(m_ModelLoads.m_AnimeNames[0].c_str()) != "取得" &&
@@ -716,8 +717,7 @@ void Item::runGetEvent(const char* name, bool async) {
 }
 
 // 0x71004591d0
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Item::runGetFuncForMobj() {
     if (m_GetFuncForMobjEvent.get() != nullptr) {
         return;
@@ -791,8 +791,7 @@ bool Item::getItem(bool useEffect, bool useSe) {
 }
 
 // 0x7100459ac8
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Item::playGetEffect(bool useEffect, bool useSe) {
     if (useEffect) {
         player::Player* mario = player::GetMario();
@@ -818,8 +817,7 @@ __attribute__((noinline)) void Item::playGetEffect(bool useEffect, bool useSe) {
 }
 
 // 0x7100459c70
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) bool Item::getItemManual() {
     if (!(m_ItemFlags & ITEM_FLAG_CHECK_GET)) {
         m_GetItem = true;
@@ -849,8 +847,7 @@ void Item::setEntryJump() {
 }
 
 // 0x7100459e3c
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void Item::moveForward() {
     if (!isVisible()) {
         return;
@@ -915,7 +912,7 @@ void Item::setEscapeJump() {
 }
 
 // 0x710045a4f0
-// FAKE: noinline (docs/FAKES.md): main keeps it out of line from EscapeBound::postCollision.
+// FAKE: noinline: main keeps it out of line from EscapeBound::postCollision.
 __attribute__((noinline)) void Item::setDirAwayFromPlayer() {
     player::Player* mario = player::GetMario();
     math::Vec3 marioPos = mario->m_Position;

@@ -52,6 +52,7 @@ const size_t NODE_HEAP_SIZE = 0x200000;
 
 // The buffer of g_ScriptAllocator (0x710254cc20). Hidden: main reaches it directly from
 // wld::fld::Manager::releaseMap.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) void* g_ScriptHeap;
 
 // How long a block of g_WorkBlocks lives.
@@ -64,6 +65,7 @@ struct WorkBlock {
     void* ptr;
     s32 lifetime;  // WORK_BLOCK_*
 };
+static_assert(sizeof(WorkBlock) == 0x10, "WorkBlock layout");
 const s32 WORK_BLOCK_NUM = 0x800;
 extern __attribute__((visibility("hidden"))) WorkBlock g_WorkBlocks[WORK_BLOCK_NUM];
 

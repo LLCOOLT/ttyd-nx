@@ -106,7 +106,7 @@ ObjHandle Manager::entry(EntryData& data) {
     if (obj != nullptr) {
         obj->m_TypeMask |= 1u << data.m_Type;
         // FAKE: main's handle reloads obj->m_Index after its stores; without the clobber GVN's load
-        // PRE forwards find()'s load on this path. See docs/FAKES.md.
+        // PRE forwards find()'s load on this path.
         FAKE_CLOBBER();
     } else {
         m_FreeCount--;

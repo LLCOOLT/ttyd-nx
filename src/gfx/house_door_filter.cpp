@@ -276,6 +276,7 @@ static models::DefaultObj* GetMapModel() {
     return wld::fld::g_Manager->m_GmapManager->getGmap()->m_ModelLoads.m_Model->getCurrentObj();
 }
 
+// Shows every shape of a model.
 static void ShowAllShapes(models::DefaultObj* model) {
     s32 count = GetResShapeCount(model);
     for (s32 i = 0; i < count; i++) {
@@ -283,6 +284,7 @@ static void ShowAllShapes(models::DefaultObj* model) {
     }
 }
 
+// Hides every shape of a model except those that serve as the filter's mask.
 static void HideShapesNotCaptureMask(models::DefaultObj* model) {
     s32 count = GetResShapeCount(model);
     for (s32 i = 0; i < count; i++) {

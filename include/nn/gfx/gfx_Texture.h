@@ -72,6 +72,7 @@ public:
     // The u16 at 0x04 (gfx::util::CopyTextureMemory compares it; see the FIXME on the names below).
     s32 GetMipCountField() const { return m_MipCount; }
 };
+static_assert(sizeof(TextureInfo) == 0x40, "TextureInfo layout");
 
 // What TextureInfo's storage dimension byte holds (gfx::Texture::create reads the byte at 0x01,
 // m_TileMode above, as one of these: FIXME, the TextureInfo member names may be off by one).
@@ -102,6 +103,7 @@ private:
     u16 m_MipCount;     // 0x02
     u8 m_Reserved4[0x10 - 0x4];
 };
+static_assert(sizeof(TextureMipRange) == 0x10, "TextureMipRange layout");
 
 // The array layers a view covers (0x10 bytes).
 class TextureArrayRange {
@@ -114,6 +116,7 @@ private:
     u32 m_ArrayLength;     // 0x04
     u8 m_Reserved8[0x10 - 0x8];
 };
+static_assert(sizeof(TextureArrayRange) == 0x10, "TextureArrayRange layout");
 
 class TextureSubresourceRange {
 public:
@@ -124,6 +127,7 @@ private:
     TextureMipRange m_MipRange;      // 0x00
     TextureArrayRange m_ArrayRange;  // 0x10
 };
+static_assert(sizeof(TextureSubresourceRange) == 0x20, "TextureSubresourceRange layout");
 
 // What a texture view is made from (0x40 bytes; the layout is read off SetDefault and
 // gfx::Texture::create).
@@ -156,6 +160,7 @@ private:
     const void* m_pTexture;        // 0x30
     u8 m_Reserved38[0x40 - 0x38];
 };
+static_assert(sizeof(TextureViewInfo) == 0x40, "TextureViewInfo layout");
 
 // What a color or depth view covers: a range of array layers of one mip level.
 class TargetViewInfo {
@@ -179,6 +184,7 @@ private:
     const void* m_pTexture;  // 0x18
     u8 m_Reserved20[0x30 - 0x20];
 };
+static_assert(sizeof(TargetViewInfo) == 0x30, "TargetViewInfo layout");
 
 class ColorTargetViewInfo : public TargetViewInfo {
 public:
@@ -205,6 +211,7 @@ private:
     u16 m_Reserved = 0;    // 0x02
     s32 m_ArrayIndex = 0;  // 0x04
 };
+static_assert(sizeof(TextureSubresource) == 0x8, "TextureSubresource layout");
 
 // The part of a texture a copy reads or writes.
 class TextureCopyRegion {
@@ -258,6 +265,7 @@ private:
     s32 m_BufferImageHeight = 0;            // 0x08
     TextureCopyRegion m_TextureCopyRegion;  // 0x0c
 };
+static_assert(sizeof(BufferTextureCopyRegion) == 0x30, "BufferTextureCopyRegion layout");
 
 namespace detail {
 template <class TTarget>
@@ -423,6 +431,8 @@ public:
 private:
     const nn::g3d::ResDic* m_pUserDataDic;  // 0x98
 };
+static_assert(sizeof(ResTexture) == 0xa0, "ResTexture layout");
+static_assert(offsetof(ResTexture, userDescriptorSlot) == 0x90, "ResTexture layout");
 // The SDK's name for the texture's data (gfx::Manager::registerTextureFile).
 typedef ResTexture ResTextureData;
 
@@ -434,6 +444,7 @@ public:
 
     // Builds the file's memory pool, textures and views on `device`, and destroys them (only
     // inlined copies exist).
+    // FAKE: always_inline, so that it is inlined at every use, as in main.
     __attribute__((always_inline)) void Initialize(TDevice<DefaultApi>* device) {
         {
             MemoryPoolInfo info = {};
@@ -500,7 +511,7 @@ public:
     ResTexture* GetResTexture(int index) const { return m_pTextureArray[index]; }
     const g3d::ResDic* GetTextureDic() const { return m_pTextureDic; }
     // The index of the texture called `name`, or -1.
-    // FAKE: always_inline (docs/FAKES.md): main inlines it into every caller.
+    // FAKE: always_inline: main inlines it into every caller.
     __attribute__((always_inline)) int FindTextureIndex(const char* name) const {
         return m_pTextureDic->FindIndex(name);
     }
@@ -516,6 +527,7 @@ private:
     TMemoryPool<DefaultApi>* m_pMemoryPool;       // 0x48
     u32 m_InitializedCount;                       // 0x50
 };
+static_assert(sizeof(ResTextureFile) == 0x58, "ResTextureFile layout");
 
 }  // namespace gfx
 }  // namespace nn

@@ -17,6 +17,8 @@ RenderObj::~RenderObj() {
     }
 }
 
+// Starts the object's update as a worker task, in the way m_UpdateMode says. An object without an update task starts
+// none.
 void RenderObj::makeUpdateTask() {
     Task& task = m_Tasks[0];
     m_TaskCount = 0;

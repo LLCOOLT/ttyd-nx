@@ -4,6 +4,7 @@
 // an actor's place into the volume, pan, pitch and filter of its sound. Only what the game's
 // engine (snd::Sound3DEngineGogoS) uses is declared; the layouts are the ones its code reads.
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "nn/atk/atk_SoundArchivePlayer.h"
@@ -29,6 +30,8 @@ struct Sound3DParam {
     // Byte 1 (bits 8 to 15) holds the game's distance rate in percent (100: as is).
     uint32_t soundUserParam;  // 0x20
 };
+static_assert(sizeof(Sound3DParam) == 0x24, "Sound3DParam layout");
+static_assert(offsetof(Sound3DParam, soundUserParam) == 0x20, "Sound3DParam layout");
 
 // What the engine computes for one sound.
 struct SoundAmbientParam {
@@ -43,6 +46,8 @@ struct SoundAmbientParam {
     float pan;     // 0x24
     float span;    // 0x28
 };
+static_assert(sizeof(SoundAmbientParam) == 0x2c, "SoundAmbientParam layout");
+static_assert(offsetof(SoundAmbientParam, span) == 0x28, "SoundAmbientParam layout");
 
 // The toolkit's per-listener calculations (0x710017e854, 0x710017e914, 0x710017e988,
 // 0x710017ea80).
@@ -81,6 +86,8 @@ public:
 
     Sound3DCalculator::CalcPanParam m_CalcPanParam;  // 0x08
 };
+static_assert(sizeof(Sound3DEngine) == 0x18, "Sound3DEngine layout");
+static_assert(offsetof(Sound3DEngine, m_CalcPanParam) == 0x8, "Sound3DEngine layout");
 
 }  // namespace atk
 }  // namespace nn

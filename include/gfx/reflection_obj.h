@@ -298,5 +298,12 @@ public:
     f32 m_RmapBakeShadowIntensity;           // 0x1334
     f32 m_RmapDynamicShadowIntensity;        // 0x1338
 };
+static_assert(sizeof(ReflectionObj) == 0x1340, "ReflectionObj layout");
+static_assert(offsetof(ReflectionObj, m_Scene) == 0x630, "ReflectionObj layout");
+static_assert(offsetof(ReflectionObj, m_Blend0) == 0xa00, "ReflectionObj layout");
+static_assert(offsetof(ReflectionObj, m_ModelUniforms) == 0xe98, "ReflectionObj layout");
+static_assert(offsetof(ReflectionObj, m_IsCharaColorIntensityEnabled) == 0x11cc, "ReflectionObj layout");
+static_assert(offsetof(ReflectionObj, m_ModelUsesCharaFront) == 0x1258, "ReflectionObj layout");
+static_assert(offsetof(ReflectionObj, m_RmapDynamicShadowIntensity) == 0x1338, "ReflectionObj layout");
 
 }  // namespace gfx

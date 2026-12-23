@@ -46,7 +46,11 @@ public:
     // Counts the unnamed items, for their "item%d" names.
     s32 m_EntryCount;  // 0x58
 };
+static_assert(sizeof(Manager) == 0x60, "Manager layout");
+static_assert(offsetof(Manager, m_Group) == 0x28, "Manager layout");
+static_assert(offsetof(Manager, m_EntryCount) == 0x58, "Manager layout");
 
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 
 }  // namespace item

@@ -565,7 +565,7 @@ void resetRace() {
             }
         }
         if (!found) {
-            // FAKE: main keeps the "not found" ways together in a block of their own (docs/FAKES.md).
+            // FAKE: main keeps the "not found" ways together in a block of their own.
             FAKE_BARRIER();
         }
     }
@@ -694,7 +694,7 @@ void resetRace() {
     // on), a special one its own pattern and loop.
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     Runner* runner = g_Race.m_Runners;
-    // FAKE: OUT_OF_LINE_ACCESSOR (docs/FAKES.md): the loop is not rotated before the link, as in main.
+    // FAKE: OUT_OF_LINE_ACCESSOR: the loop is not rotated before the link, as in main.
     for (s32 i = 0; i < wld::fld::nannpc::GetMassWorkOutOfLine().num; i++, npc++, runner++) {
         npc->flags |= 7;
         memset(runner, 0, sizeof(Runner));
@@ -1010,7 +1010,7 @@ void updateRace() {
             obj->MarkChanged();
             const collision::shape::OBB& src = obj->GetShape<collision::shape::OBB>();
             math::Mtx43 local = math::Mtx43::MakeTranspose(src.matrix);
-            // FAKE: main runs the guard of Zero()'s static here and drops the vector (docs/FAKES.md).
+            // FAKE: main runs the guard of Zero()'s static here and drops the vector.
             math::Vec3::Zero();
             collision::shape::OBB box(src);
             g_Fans.emplace(entry.first, Fan(box, local));
@@ -1245,7 +1245,7 @@ void updateRace() {
                             default:
                                 goto keep;
                             }
-                            // FAKE: `_v`, not `=`, which would clear w again (docs/FAKES.md).
+                            // FAKE: `_v`, not `=`, which would clear w again.
                             dir._v = turn._v;
                         }
                     keep:
@@ -1296,7 +1296,7 @@ void updateRace() {
                             f32 ground = GetCourseHeight(now.get_x(), now.get_z());
                             if (now.get_y() > ground) {
                                 if (ground <= -50.0f) {
-                                    // FAKE: one copy of the jump's start, as in main (docs/FAKES.md).
+                                    // FAKE: one copy of the jump's start, as in main.
                                     goto jump;
                                 } else {
                                     runner->m_Wait = 0.0f;
@@ -1433,7 +1433,7 @@ void updateRace() {
             }
             // A runner brushing past Mario shakes the controller.
             if (__builtin_fabsf(diff.get_x()) <= touch.get_x() && __builtin_fabsf(diff.get_z()) <= touch.get_z()) {
-                // FAKE: the tests read into bools first, for main's blocks (docs/FAKES.md).
+                // FAKE: the tests read into bools first, for main's blocks.
                 bool nearY = __builtin_fabsf(y - marioPos.get_y()) <= touch.get_y();
                 bool before = marioPos.get_x() < 302.0f;
                 bool above = marioPos.get_y() >= -10.0f;
@@ -1444,7 +1444,7 @@ void updateRace() {
             }
         }
     }
-    // FAKE: the empty arm: main tests `count < 1` (docs/FAKES.md).
+    // FAKE: the empty arm: main tests `count < 1`.
     if (g_TouchCount <= 0) {
     } else {
         if ((g_TouchCount & 1) == 0) {

@@ -35,6 +35,7 @@ void VivianHideStart() {
 }
 
 // The partner's moves (0x7100edf978).
+// FAKE: `used`, so that the optimiser keeps it as it is.
 __attribute__((used)) const char* partyVivian_weapons[] = {
     "PARTY_WEAPON_PTR_NORMAL",
     "PARTY_WEAPON_PTR_LV1",
@@ -45,6 +46,7 @@ __attribute__((used)) const char* partyVivian_weapons[] = {
 // Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting
 // them in `*num`.
 // 0x7100715420
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) void partyVivianMakeWeaponTable(CommandWork* work, s32* num) {
     MakePartyWeaponTable(work, num, partyVivian_weapons);
 }

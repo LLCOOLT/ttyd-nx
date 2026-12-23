@@ -8,8 +8,7 @@ namespace gfx {
 namespace element {
 
 // FAKE: in main another unit emits gfx::Shape's std::type_info, so the element filters reach it
-// through the GOT. Until that unit is decompiled, this list gives it a definition linked before
-// the filters' units.
+// through the GOT. This list gives it a definition linked before the filters' units.
 extern const std::type_info* const g_OwnerTypes[] = {
     &typeid(Shape),
 };

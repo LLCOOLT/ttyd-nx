@@ -20,8 +20,7 @@
 
 namespace gor_Irai {
 
-// FAKE: `used` keeps its loads while the functions that set it are not built (0x710260cf20): the
-// chosen request's title.
+// FAKE: `used` keeps its loads (0x710260cf20): the chosen request's title.
 __attribute__((used)) const char* g_Wrk12;
 extern __attribute__((visibility("hidden"))) s32 g_Wrk11;      // 0x710260cf28
 
@@ -47,6 +46,7 @@ static const wld::btl::unit::UnitWork s_IraiClients[gor_Irai::IRAI_MAX] = {
     "irai_client_26", "irai_client_27", "irai_client_28", "irai_client_29", "irai_client_30",
 };
 // Read by the select window (ui::hud::SelectWindow::drawRow).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) extern const wld::btl::unit::UnitWork s_IraiContents[gor_Irai::IRAI_MAX] = {
     "irai_contents_01", "irai_contents_02", "irai_contents_03", "irai_contents_04", "irai_contents_05",
     "irai_contents_06", "irai_contents_07", "irai_contents_08", "irai_contents_09", "irai_contents_10",
@@ -103,7 +103,45 @@ const char* gor_Irai::GetIraiClient(s32 no) {
     return GetIraiStr(s_IraiClients[no - 1]);
 }
 
-// The hint message of each request (GSW_IRI_NUM) at each hint level from 1.
+namespace gor_Irai {
+
+const char* const g_HintTips[IRAI_MAX + 1][7] = {
+    {"", "", "", "", "", "", ""},  // 0
+    {"", "irai_hint_ui_01_00", "", "", "", "", ""},  // 1
+    {"", "", "", "", "", "", ""},  // 2
+    {"", "", "", "", "", "", ""},  // 3
+    {"", "irai_hint_ui_04_00", "irai_hint_ui_04_01", "irai_hint_ui_04_02", "", "", ""},  // 4
+    {"", "", "", "", "", "", ""},  // 5
+    {"", "", "", "", "", "", ""},  // 6
+    {"irai_hint_ui_07_00", "", "", "", "", "", ""},  // 7
+    {"", "", "", "", "", "", ""},  // 8
+    {"", "irai_hint_ui_09_00", "", "", "", "", ""},  // 9
+    {"irai_hint_ui_10_00", "", "", "", "", "", ""},  // 10
+    {"", "", "", "", "", "", ""},  // 11
+    {"irai_hint_ui_12_00", "", "", "", "", "", ""},  // 12
+    {"", "irai_hint_ui_13_01", "", "", "", "", ""},  // 13
+    {"irai_hint_ui_14_00", "irai_hint_ui_14_01", "irai_hint_ui_14_02", "", "", "", ""},  // 14
+    {"", "irai_hint_ui_15_00", "irai_hint_ui_15_01", "", "", "", ""},  // 15
+    {"irai_hint_ui_16_00", "irai_hint_ui_16_01", "", "", "", "", ""},  // 16
+    {"", "irai_hint_ui_17_00", "irai_hint_ui_17_01", "irai_hint_ui_17_02", "", "", ""},  // 17
+    {"", "irai_hint_ui_18_00", "", "", "", "", ""},  // 18
+    {"", "irai_hint_ui_19_00", "", "", "", "", ""},  // 19
+    {"", "", "", "", "", "", ""},  // 20
+    {"irai_hint_ui_21_00", "irai_hint_ui_21_01", "", "", "", "", ""},  // 21
+    {"irai_hint_ui_22_00", "", "", "", "", "", ""},  // 22
+    {"", "", "", "", "", "", ""},  // 23
+    {"", "irai_hint_ui_24_00", "", "", "", "", ""},  // 24
+    {"", "", "irai_hint_ui_25_01", "irai_hint_ui_25_02", "irai_hint_ui_25_03", "", ""},  // 25
+    {"irai_hint_ui_26_00", "", "", "", "", "", ""},  // 26
+    {"", "irai_hint_ui_27_00", "", "", "", "", ""},  // 27
+    {"", "", "", "", "", "", ""},  // 28
+    {"", "irai_hint_ui_29_00", "irai_hint_ui_29_01", "irai_hint_ui_29_02", "irai_hint_ui_29_03", "", ""},  // 29
+    {"", "irai_hint_ui_30_00", "", "", "", "", ""},  // 30
+};
+
+}  // namespace gor_Irai
+
+// The hint message of each request at each hint level from 1, as the scripts read it.
 static const char* const s_HintMsg[31][7] = {
     {"", "", "", "", "", "", ""},  // 0
     {"", "irai_hint_012", "", "", "", "", ""},  // 1
@@ -143,7 +181,7 @@ const char* gor_Irai::GetHintMsg() {
     PrepareHintLevel();
     s32 num = pouch::g_Switch->getGsw("GSW_IRI_NUM");
     s32 level = pouch::g_Switch->getGsw("GSW_IRI_HINT_LEVEL");
-    return level > 0 ? s_HintMsg[num][level - 1] : "";
+    return level > 0 ? g_HintTips[num][level - 1] : "";
 }
 
 static void irai_start_func() {
@@ -600,7 +638,7 @@ void gor_Irai::StartIrai() {
     pouch::g_Switch->setGswf("GSWF_IRI_16_CLOUD", false);
     pouch::g_Switch->setGswf("GSWF_IRI_16_BADGE", false);
     // The pikkyoro's collected flag, so that it can be found again.
-    // FAKE: lambda defers loading `pouch::g_Switch` until after `GetCollectedFlag` returns,
+    // FAKE: the lambda defers loading `pouch::g_Switch` until after `GetCollectedFlag` returns,
     // matching `main` where ThinLTO did not hoist the load across the call.
     ([](const char* f) { pouch::g_Switch->setGswf(f, false); })(
         wld::fld::item::GetCollectedFlag("ITEM_KEY_PIKKYORO_B2").c_str());

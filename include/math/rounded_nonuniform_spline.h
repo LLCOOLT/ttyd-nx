@@ -49,5 +49,8 @@ private:
     std::shared_ptr<std::vector<Node>> m_Nodes;  // 0x00
     f32 m_Distance;                              // 0x10: the sum of the node lengths
 };
+static_assert(sizeof(RoundedNonuniformSpline) == 0x18, "RoundedNonuniformSpline layout");
+static_assert(sizeof(RoundedNonuniformSpline::Node) == 0x30, "RoundedNonuniformSpline::Node layout");
+static_assert(offsetof(RoundedNonuniformSpline::Node, length) == 0x20, "RoundedNonuniformSpline::Node layout");
 
 }  // namespace math

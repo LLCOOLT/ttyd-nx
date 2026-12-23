@@ -8,7 +8,7 @@
 #include "as/string.h"
 #include "math/vector.h"
 #include "script/game.h"
-// FAKE (docs/FAKES.md, nannpc.h): the natives' ids do not escape SetAnimeTable, as in main.
+// FAKE: the natives' ids do not escape SetAnimeTable, as in main.
 #define WLD_FLD_NANNPC_ANIME_ID_NOESCAPE
 #include "wld/fld/nannpc.h"
 
@@ -145,6 +145,7 @@ static void TorinokoSuifu_nannpc_init() {
     as::Context::current()->done();
 }
 
+// Makes sailor `index` of those left behind part of the crowd.
 // 0x7100a47480
 static void TorinokoSuifu_nannpc_entry(s32 index) {
     wld::fld::nannpc::Id id;
@@ -153,11 +154,13 @@ static void TorinokoSuifu_nannpc_entry(s32 index) {
     as::Context::current()->done();
 }
 
+// Stops sailor `index` of those left behind from moving by itself.
 static void TorinokoSuifu_nannpc_set_func_null(s32 index) {
     wld::fld::nannpc::g_Work.table[index].update = nullptr;
     as::Context::current()->done();
 }
 
+// Gives sailor `index` of those left behind one of three sets of animations.
 // 0x7100a47650
 static void TorinokoSuifu_nannpc_animtbl(s32 index, s32 number) {
     // The cases jump past the declarations: the three ids keep their own stack slots, as in main.
@@ -181,6 +184,8 @@ static void TorinokoSuifu_nannpc_animtbl(s32 index, s32 number) {
     as::Context::current()->done();
 }
 
+// Makes sailor `index` of those left behind part of the crowd, without a shadow of the crowd's own,
+// and sets its size. Guess: the shadow.
 // 0x7100a477d0
 static void TorinokoSuifu_nannpc_entry_flag_size(s32 index) {
     wld::fld::nannpc::Id id0;
@@ -196,6 +201,7 @@ static void TorinokoSuifu_nannpc_entry_flag_size(s32 index) {
     as::Context::current()->done();
 }
 
+// Sets up the crowd of 101 sailors that cross over.
 static void WatarikiriSuifu_nannpc_init() {
     wld::fld::nannpc::Setup(s_SuifuEntries, nullptr, nullptr, nullptr, 101);
     wld::fld::nannpc::g_Work.mainFunc = wld::fld::nannpc::UpdateWithAnime;
@@ -203,6 +209,7 @@ static void WatarikiriSuifu_nannpc_init() {
     as::Context::current()->done();
 }
 
+// Makes sailor `index` of those that cross over part of the crowd, standing still.
 // 0x7100a47ab0
 static void WatarikiriSuifu_nannpc_entry(s32 index) {
     wld::fld::nannpc::Id id0;
@@ -216,6 +223,7 @@ static void WatarikiriSuifu_nannpc_entry(s32 index) {
     as::Context::current()->done();
 }
 
+// Sets the flags and the size of sailor `index` of those that cross over.
 // 0x7100a47bf0
 static void WatarikiriSuifu_nannpc_flag_size(s32 index) {
     wld::fld::nannpc::Id id0;
@@ -227,6 +235,7 @@ static void WatarikiriSuifu_nannpc_flag_size(s32 index) {
     as::Context::current()->done();
 }
 
+// Makes sailor `index` of those that cross over part of the crowd, and sets its flags and size.
 // 0x7100a47d40
 static void WatarikiriSuifu_nannpc_entry_flag_size(s32 index) {
     wld::fld::nannpc::Id id0;
@@ -242,6 +251,8 @@ static void WatarikiriSuifu_nannpc_entry_flag_size(s32 index) {
     as::Context::current()->done();
 }
 
+// Lets the sailors on the floating island keep apart from each other, and sets their flags and
+// sizes.
 // 0x7100a47f30
 static void Ukishima_nannpc_subfunc_flag_size() {
     wld::fld::nannpc::g_Work.subFunc = wld::fld::nannpc::Separate;
@@ -254,13 +265,14 @@ static void Ukishima_nannpc_subfunc_flag_size() {
     as::Context::current()->done();
 }
 
+// Stops the sailors from keeping apart from each other, once the wall is blown up.
 static void Bombwall_after_nannpc_set_subfunc() {
     wld::fld::nannpc::g_Work.subFunc = nullptr;
     as::Context::current()->done();
 }
 
 // A position the natives place things from (the map's base point).
-// FAKE: `used` keeps the store in the initialiser while the natives that read it are not written.
+// FAKE: `used` keeps the store in the initialiser.
 __attribute__((used)) static math::Vec3 s_BasePos(-40.0f, -1.5f, 0.0f);
 
 // The script API of namespace `dou_11`.

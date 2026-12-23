@@ -4,6 +4,7 @@
 // names). The parameter names come from the property set ("dof"); the other members are only
 // mapped where the decompiled code uses them, with invented names (NAME_PROVENANCE.md).
 
+#include <stddef.h>
 #include <memory>
 
 #include "gfx/screen_space_obj.h"
@@ -32,6 +33,8 @@ struct DofBuffer {
     std::unique_ptr<ColorBuffer> m_Coc;   // 0x08: the CoC pass's target (R16G16 float: depth key, coc)
     ColorBuffer* m_Blur1;                  // 0x10: the first blur's target ("full_r11g11b10")
 };
+static_assert(sizeof(DofBuffer) == 0x18, "DofBuffer layout");
+static_assert(offsetof(DofBuffer, m_Blur1) == 0x10, "DofBuffer layout");
 
 class Dof : public ScreenSpaceObj {
 public:
@@ -100,6 +103,12 @@ public:
     u8 pad_8cd[0x8d0 - 0x8cd];
     std::shared_ptr<DofBuffer> m_Buffer;  // 0x8d0: the blur's targets, shared with wld::GfxObj
 };
+static_assert(sizeof(Dof) == 0x8e0, "Dof layout");
+static_assert(offsetof(Dof, m_Camera) == 0x618, "Dof layout");
+static_assert(offsetof(Dof, m_VertexCount) == 0x878, "Dof layout");
+static_assert(offsetof(Dof, m_Buffer) == 0x8d0, "Dof layout");
+static_assert(sizeof(Dof::Params) == 0x20, "Dof::Params layout");
+static_assert(offsetof(Dof::Params, m_FarDiagonal) == 0x1c, "Dof::Params layout");
 
 class EventDof : public Dof {
 public:
@@ -115,6 +124,8 @@ public:
     // wld::GfxObj::initialize allocates 0x8e0 bytes for a Dof and 0x8f0 for an EventDof.
     bool m_IgnoresTranslucent;  // 0x8e0: set by the Dof_SetEnableIgnoreTranslucent native
 };
+static_assert(sizeof(EventDof) == 0x8f0, "EventDof layout");
+static_assert(offsetof(EventDof, m_IgnoresTranslucent) == 0x8e0, "EventDof layout");
 
 }  // namespace post
 }  // namespace gfx

@@ -3,7 +3,7 @@
 // FAKE: ItemHandle copies keep the base vtable store (include/wld/fld/item/item.h).
 #define TTYD_ITEM_HANDLE_COPY_DEFERRED
 // FAKE: HandleBase's destructor is inline in this unit (include/util/handle.h), as main's was: with it
-// visibly empty, name_disp_all's std::function deleting destructor drops its vptr store (docs/FAKES.md).
+// visibly empty, name_disp_all's std::function deleting destructor drops its vptr store.
 #define TTYD_HANDLE_BASE_DTOR_INLINE
 
 #include <cstdio>
@@ -30,6 +30,7 @@
 #include "nn/util/util_CharacterEncoding.h"
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
+#include "script/badgeshop.h"
 #include "script/game.h"
 #include "shop/shop.h"
 #include "sys/proc/proc.h"
@@ -51,57 +52,6 @@
 #include "wld/res/res.h"
 
 namespace badgeshop {
-
-// The badges on sale, as the shop's undecompiled code keeps them: two bits per badge (512 of
-// them), four to a byte, in tables of 0x80 bytes.
-// FIXME: this is pouch::BadgeShopWork (PouchData::badgeShopWork) seen through g_Data.
-struct Data {
-    u8 pad_0[0x80];
-    u8 throwKinds[0x80];        // 0x80: the thrown items on sale and how many of each
-    u8 starmaniacKinds[0x80];   // 0x100
-    u8 bottakuruZaiko[0x80];    // 0x180
-    u8 bunnyTeresaKinds[0x80];  // 0x200
-    u8 pad_280[0x480 - 0x280];
-    // The special badges in stock (BadgeShopWork::badgeSpecialSu); GetBargainKind compares with it.
-    s32 bargainKindNum;         // 0x480
-};
-
-// The shop's data while it runs.
-extern Data* g_Data;
-
-// How many kinds the Bottakuru (the badge seller of Rogueport) has (0x71009bb4d0).
-s32 GetBottakuruKinds();
-void UpdateSpecialTable();
-void UpdateBottakuruTable();
-
-// The two bits of badge `index` in `bits`.
-inline s32 GetKind(const u8* bits, s32 index) {
-    s32 slot = index & 3;
-    s32 shift = slot * 2;
-    u16 mask = static_cast<u16>(0x00c00030000c0003ULL >> (slot * 16));
-    return (bits[(s16)index / 4] & mask) >> shift;
-}
-
-// An item as the badge stock functions take it: its id, with the value tag of a string.
-struct ItemKey {
-    s32 type;  // ITEM_KEY_STRING
-    const char* id;
-};
-const s32 ITEM_KEY_STRING = -260000000;
-
-// The stock changes of each seller (0x71009ba220 onward; not decompiled yet).
-void ThrowInc(const ItemKey& item);
-void ThrowDec(const ItemKey& item);
-void SpecialInc(const ItemKey& item);
-void SpecialDec(const ItemKey& item);
-void StarmaniacInc(const ItemKey& item);
-void StarmaniacDec(const ItemKey& item);
-void BottakuruInc(const ItemKey& item);
-void BottakuruDec(const ItemKey& item);
-void BunnyTeresaInc(const ItemKey& item);
-void BunnyTeresaDec(const ItemKey& item);
-// How many of the special badge `item` are in stock (0x71009bb5b0; not decompiled yet).
-s32 GetSpecialZaikoCount(const ItemKey& item);
 
 // The number of goods of the badge shop (its price units "Unit_Price0" to "Unit_Price4").
 const s32 GOODS_MAX = 5;
@@ -149,6 +99,7 @@ inline const wld::fld::item::ItemData* CurrentGoods() {
 using badgeshop::ItemKey;
 using badgeshop::s_Work;
 
+// Adds one of badge `item_id` to the badges that were thrown away and are for sale again.
 // 0x71006751a0
 static void ThrowInc(as::string item_id) {
     const char* name = item_id.c_str();
@@ -157,6 +108,7 @@ static void ThrowInc(as::string item_id) {
     as::Context::current()->done();
 }
 
+// Takes one of badge `item_id` out of the thrown-away badges for sale.
 // 0x7100675280
 static void ThrowDec(as::string item_id) {
     const char* name = item_id.c_str();
@@ -165,6 +117,7 @@ static void ThrowDec(as::string item_id) {
     as::Context::current()->done();
 }
 
+// Adds one of badge `item_id` to the special badges in stock.
 // 0x7100675360
 static void SpecialInc(as::string item_id) {
     const char* name = item_id.c_str();
@@ -173,6 +126,7 @@ static void SpecialInc(as::string item_id) {
     as::Context::current()->done();
 }
 
+// Takes one of badge `item_id` out of the special badges in stock.
 // 0x7100675440
 static void SpecialDec(as::string item_id) {
     const char* name = item_id.c_str();
@@ -181,6 +135,7 @@ static void SpecialDec(as::string item_id) {
     as::Context::current()->done();
 }
 
+// Adds one of badge `item_id` to Dazzle's stock (the Star Piece collector).
 // 0x7100675520
 static void StarmaniacInc(as::string item_id) {
     const char* name = item_id.c_str();
@@ -189,6 +144,7 @@ static void StarmaniacInc(as::string item_id) {
     as::Context::current()->done();
 }
 
+// Takes one of badge `item_id` out of Dazzle's stock.
 // 0x7100675600
 static void StarmaniacDec(as::string item_id) {
     const char* name = item_id.c_str();
@@ -197,6 +153,7 @@ static void StarmaniacDec(as::string item_id) {
     as::Context::current()->done();
 }
 
+// Adds one of badge `item_id` to Charlieton's stock.
 // 0x71006756e0
 static void BottakuruInc(as::string item_id) {
     const char* name = item_id.c_str();
@@ -205,6 +162,7 @@ static void BottakuruInc(as::string item_id) {
     as::Context::current()->done();
 }
 
+// Takes one of badge `item_id` out of Charlieton's stock.
 // 0x71006757c0
 static void BottakuruDec(as::string item_id) {
     const char* name = item_id.c_str();
@@ -213,6 +171,7 @@ static void BottakuruDec(as::string item_id) {
     as::Context::current()->done();
 }
 
+// Adds one of badge `item_id` to the Pianta Parlor's stock.
 // 0x7100675890
 static void BunnyTeresaInc(as::string item_id) {
     const char* name = item_id.c_str();
@@ -221,6 +180,7 @@ static void BunnyTeresaInc(as::string item_id) {
     as::Context::current()->done();
 }
 
+// Takes one of badge `item_id` out of the Pianta Parlor's stock.
 // 0x7100675970
 static void BunnyTeresaDec(as::string item_id) {
     const char* name = item_id.c_str();
@@ -229,10 +189,20 @@ static void BunnyTeresaDec(as::string item_id) {
     as::Context::current()->done();
 }
 
+// The two bits of badge `index` in `bits`.
+// FAKE: a unit-local copy of badgeshop::GetKind with the mask read out of one constant: with the shared one's
+// switch the three counting loops below don't match.
+static inline s32 GetStockKind(const u8* bits, s32 index) {
+    s32 slot = index & 3;
+    s32 shift = slot * 2;
+    u16 mask = static_cast<u16>(0x00c00030000c0003ULL >> (slot * 16));
+    return (bits[(s16)index / 4] & mask) >> shift;
+}
+
+// How many of the badge at `index` the table `bits` holds, 0 to 3.
 // FAKE: a unit-local copy of badgeshop::GetKind returning u16 (shift declared before mask). The u16 result
 // reaches the caller as a zext, so InstCombine puts `count` first in the add, and the switch becomes its
-// lookup late with the shift map first; with the shared GetKind the add operands come out swapped
-// (docs/FAKES.md).
+// lookup late with the shift map first; with the shared GetKind the add operands come out swapped.
 static inline u16 GetThrowKind(const u8* bits, s32 index) {
     s32 slot = index & 3;
     s32 shift;
@@ -260,6 +230,7 @@ static inline u16 GetThrowKind(const u8* bits, s32 index) {
     return (bits[(s16)index / 4] & mask) >> shift;
 }
 
+// How many thrown-away badges are for sale, copies included.
 // 0x7100675a50
 static s32 GetThrowKindCount() {
     as::Context::current()->done();
@@ -270,47 +241,52 @@ static s32 GetThrowKindCount() {
     return count;
 }
 
+// How many kinds of badge Charlieton can sell.
 static s32 GetBottakuruKindCount() {
     as::Context::current()->done();
     return badgeshop::GetBottakuruKinds();
 }
 
+// How many kinds of badge Charlieton has in stock.
 // 0x7100675c10
 static s32 GetBottakuruZaikoKindCount() {
     as::Context::current()->done();
     s32 count = 0;
     for (s64 i = 0; i != 0x200; i++) {
-        if (badgeshop::GetKind(badgeshop::g_Data->bottakuruZaiko, i) != 0) {
+        if (GetStockKind(badgeshop::g_Data->bottakuruZaiko, i) != 0) {
             count++;
         }
     }
     return count;
 }
 
+// How many kinds of badge the Pianta Parlor has in stock.
 // 0x7100675d20
 static s32 GetBunnyTeresaKindCount() {
     as::Context::current()->done();
     s32 count = 0;
     for (s64 i = 0; i != 0x200; i++) {
-        if (badgeshop::GetKind(badgeshop::g_Data->bunnyTeresaKinds, i) != 0) {
+        if (GetStockKind(badgeshop::g_Data->bunnyTeresaKinds, i) != 0) {
             count++;
         }
     }
     return count;
 }
 
+// How many kinds of badge Dazzle has in stock.
 // 0x7100675e30
 static s32 GetStarmaniacKindCount() {
     as::Context::current()->done();
     s32 count = 0;
     for (s64 i = 0; i != 0x200; i++) {
-        if (badgeshop::GetKind(badgeshop::g_Data->starmaniacKinds, i) != 0) {
+        if (GetStockKind(badgeshop::g_Data->starmaniacKinds, i) != 0) {
             count++;
         }
     }
     return count;
 }
 
+// How many of the special badge `item_id` are in stock.
 // 0x7100675f40
 static s32 GetSpecialZaikoCount(as::string item_id) {
     as::Context::current()->done();
@@ -355,6 +331,7 @@ static void GetSelectValue(as::string& name, as::string& item_no, s32& bargain_p
     as::Context::current()->done();
 }
 
+// Notes which badge the player is buying.
 // 0x7100676430
 static void SetBuyItem(const as::string& item_id) {
     s_Work.buyItem = item_id;
@@ -370,17 +347,18 @@ static void PointWinDisp(shop::WinEntry* win);
 namespace ui {
 namespace hud {
 // Hidden: main reaches it directly (adrp/ldrb), as from its own unit.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) bool g_CounterReady;
 }  // namespace hud
 }  // namespace ui
 
 // Opens a window of `desc` in the first free counter entry: its index.
 static s32 OpenWindow(const ui::hud::CounterDesc* desc) {
-    // FAKE: the flag read as a byte compared with 1 (main's cmp #1), as OpenCounter (docs/FAKES.md).
+    // FAKE: the flag read as a byte compared with 1 (main's cmp #1), as OpenCounter.
     ui::hud::CounterEntry* entry = ui::hud::g_CounterEntries;
     s32 count = *reinterpret_cast<const u8*>(&ui::hud::g_CounterReady) == 1 ? ui::hud::COUNTER_ENTRY_COUNT : 0;
     s32 index = 0;
-    // FAKE: loop pragma (docs/FAKES.md): main keeps this search a loop unrolled twice; clang would
+    // Kept (possibly original): loop pragma: main keeps this search a loop unrolled twice; clang would
     // unroll it fully and then keep the caller's loop over the windows rolled.
 #pragma clang loop unroll_count(2)
     for (; index < count; index++, entry++) {
@@ -403,7 +381,7 @@ static s32 OpenWindow(const ui::hud::CounterDesc* desc) {
 }
 
 // Layer::show() and Layer::hide(), written out for name_disp_all.
-// FAKE (docs/FAKES.md): FAKE_NEW_BLOCK keeps the end of the loop and the scissor tests in two blocks until the
+// FAKE: FAKE_NEW_BLOCK keeps the end of the loop and the scissor tests in two blocks until the
 // registers are given out; without it the reload of the price has no better place than a block later.
 static inline void ShowLayer(ui::Layer* layer) {
     for (const std::unique_ptr<ui::BindModel>& part : layer->m_Parts) {
@@ -418,10 +396,12 @@ static inline void ShowLayer(ui::Layer* layer) {
     }
 }
 
+// Hides every part of a window's layer.
 static inline void HideLayer(ui::Layer* layer) {
     for (const std::unique_ptr<ui::BindModel>& part : layer->m_Parts) {
         part->m_Obj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
     }
+    // FAKE: what follows stays a block of its own.
     FAKE_NEW_BLOCK();
     if (layer->m_ScissorTop != nullptr) {
         layer->m_ScissorTop->m_Flags |= ui::Layer::OBJECT_DIRTY;
@@ -432,8 +412,8 @@ static inline void HideLayer(ui::Layer* layer) {
 }
 
 // The item in the slot of `handle`, or null. The slot is known to be taken: no test for an empty handle.
-// FAKE (docs/FAKES.md): outside the anonymous namespace. There, argument promotion moves the read of the
-// handle's serial number in front of the slot's; main reads the slot's address first and the object last.
+// FAKE: outside the anonymous namespace. There, argument promotion moves the read of the handle's serial
+// number in front of the slot's; main reads the slot's address first and the object last.
 inline wld::fld::item::Item* GetSlotItem(const wld::fld::item::ItemHandle& handle) {
     u32 index = handle.m_Index;
     const util::HandleSlot& slot = util::g_HandleSlots[handle.m_Type][index];
@@ -525,8 +505,8 @@ void name_disp_all() {
             float32x4_t pos = vsetq_lane_f32(0.0f, item.get()->m_Position._v, 3);
             ui::Layer* l = layer;
             ui::BindModel* m = l->m_Model;
-            // FAKE (as shop's $_1), so GVN cannot forward the tested null into the scale
-            // store and drop the test; __builtin_annotation avoids INLINEASM scheduling effects.
+            // FAKE: the annotation hides the pointer (as in shop's $_1), so GVN cannot forward the tested null into the
+            // scale store and drop the test; __builtin_annotation avoids INLINEASM scheduling effects.
             l = reinterpret_cast<ui::Layer*>(__builtin_annotation(reinterpret_cast<uintptr_t>(l), "fake"));
             if (m != nullptr) {
                 m->m_Translate = pos;
@@ -550,7 +530,7 @@ inline void PrintPriceText(msg::TextWriter* writer, const char16_t* text, s32 le
 
 // Writes `price` with the message "Shop_00" into the "Txt_Price" pane of `layer`.
 // 0x7100679500
-// FAKE: noinline (docs/FAKES.md).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void SetPriceText(ui::Layer* layer, s32 price) {
     msg::pm2::InsertValues values;
     values.values[0] = price;
@@ -624,7 +604,7 @@ static void Setup() {
                 param.noTypeSetup = true;
                 wld::fld::item::Item* item = wld::fld::g_Manager->m_ItemManager->entry(&param).get();
                 // FAKE: main keeps get()'s null paths; without the barrier the first store through the
-                // item drops them (docs/FAKES.md).
+                // item drops them.
                 FAKE_BARRIER();
                 item->m_GetEventType = 2;
                 item->m_StateManager->change(static_cast<wld::fld::item::ItemStateId>(8));
@@ -856,6 +836,7 @@ static inline void OpenCounterEntry(s32 index) {
     }
 }
 
+// Starts closing one of the shop's counter windows if it is open.
 static inline void CloseCounterEntry(s32 index) {
     ui::hud::CounterEntry& entry = ui::hud::g_CounterEntries[index];
     if (entry.flags & ui::hud::COUNTER_ENTRY_ACTIVE) {
@@ -864,6 +845,7 @@ static inline void CloseCounterEntry(s32 index) {
     }
 }
 
+// The loaded script called `name`, or an empty handle.
 // FAKE: the body of as::Manager::findScript, which main inlines into ShopMain's purchase (the
 // badge box's lookup calls it); the manager's own is kept out of line for its other callers
 // (src/as/context.cpp; as src/wld/fld/party/party.cpp).
@@ -1008,8 +990,8 @@ static void ShopMain() {
             s_Work.selected = -1;
             s_Work.flags |= 2u;
             s_Work.buyItem = "ITEM_NULL";
-            // FAKE: something after the call in its block (docs/FAKES.md): the string's address is then
-            // set up before buyItem's, as in main.
+            // FAKE: something after the call in its block: the string's address is then set up
+            // before buyItem's, as in main.
             FAKE_BARRIER();
         }
         cur = s_Work.selected;
@@ -1071,8 +1053,8 @@ static void ShopMain() {
         std::sprintf(name, "bdg%d", static_cast<s32>(i));
         wld::fld::item::ItemHandle item = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
         wld::fld::item::Item* p = item.get();
-        // FAKE (as in name_disp_all), so the handle's validity tests are not threaded past
-        // the sold test.
+        // FAKE: the annotation hides the pointer (as in name_disp_all), so the handle's validity tests are not threaded
+        // past the sold test.
         p = reinterpret_cast<wld::fld::item::Item*>(__builtin_annotation(reinterpret_cast<uintptr_t>(p), "fake"));
         if ((s_Work.soldOut[i] & 1) && p != nullptr) {
             p->hide();

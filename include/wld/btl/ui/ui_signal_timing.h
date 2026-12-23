@@ -3,6 +3,8 @@
 // The display of an action command that answers signal lights (RTTI wld::btl::ui::UISignalTiming,
 // vtable 0x7100ee3b30).
 
+#include <stddef.h>
+
 #include "wld/btl/ui/ui.h"
 
 namespace wld {
@@ -16,6 +18,8 @@ struct UISignalTimingSignal {
     math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x10
     math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x20
 };
+static_assert(sizeof(UISignalTimingSignal) == 0x30, "UISignalTimingSignal layout");
+static_assert(offsetof(UISignalTimingSignal, m_Scale) == 0x20, "UISignalTimingSignal layout");
 
 // The stick, the button and the check of one of the display's inputs.
 struct UISignalTimingKey {
@@ -26,6 +30,8 @@ struct UISignalTimingKey {
     math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x20
     math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x30
 };
+static_assert(sizeof(UISignalTimingKey) == 0x40, "UISignalTimingKey layout");
+static_assert(offsetof(UISignalTimingKey, m_Scale) == 0x30, "UISignalTimingKey layout");
 
 class UISignalTiming : public UIBase {
 public:
@@ -63,6 +69,10 @@ public:
     // SIGNAL_TIMING_STATE_*
     s32 m_State = 0;  // 0x374
 };
+static_assert(sizeof(UISignalTiming) == 0x380, "UISignalTiming layout");
+static_assert(offsetof(UISignalTiming, m_Base) == 0x1f0, "UISignalTiming layout");
+static_assert(offsetof(UISignalTiming, m_Keys) == 0x2a0, "UISignalTiming layout");
+static_assert(offsetof(UISignalTiming, m_State) == 0x374, "UISignalTiming layout");
 
 // UISignalTiming::m_State: off, shown, closing.
 const s32 SIGNAL_TIMING_STATE_NONE = 0;

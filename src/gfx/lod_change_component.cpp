@@ -67,7 +67,7 @@ void LodChangeComponent::calc() {
     if (!m_Enable) {
         return;
     }
-    m_Time += sys::time::g_Manager->m_Timers[sys::time::TIMER_FIELD].m_Rate / 60.0f;
+    m_Time += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate / 60.0f;
     f32 rate = m_Time / m_Duration;
 
     // The fade and its complement, with 0 then 1 in the third lane for the second buffer.

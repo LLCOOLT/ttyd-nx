@@ -44,13 +44,13 @@ inline void ReleaseAnimObj(T& anim) {
     FreeAnimBuffer(anim.m_pBufferPtr);
 }
 
-// Puts a bone's local transform back to its bind pose: the resource's flags (the rotation
-// mode and identity bits), scale, Euler rotation and translation (g3d's inline LocalMtx set
-// from a ResBone).
+// Loads three floats into a vector, with 0 in the fourth lane.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline float32x4_t LoadFloat3(const float* p) {
     return vcombine_f32(vld1_f32(p), vreinterpret_f32_u64(vcreate_u64(*reinterpret_cast<const u32*>(p + 2))));
 }
 
+// The sine and cosine of four angles in radians at once (the SDK's polynomial estimate).
 inline void VectorSinCosEstLocal(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
@@ -90,6 +90,10 @@ inline void VectorSinCosEstLocal(float32x4_t* pOutSin, float32x4_t* pOutCos, flo
     *pOutCos = c;
 }
 
+// Puts a bone's local transform back to its bind pose: the resource's flags (the rotation
+// mode and identity bits), scale, Euler rotation and translation (g3d's inline LocalMtx set
+// from a ResBone).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void ResetLocalMtx(nn::g3d::LocalMtx* local,
                                                            const nn::g3d::ResBone& bone) {
     local->flag = bone.GetFlag() & 0x0f870000;
@@ -109,7 +113,7 @@ __attribute__((always_inline)) inline void ResetLocalMtx(nn::g3d::LocalMtx* loca
     f32 cy = vgetq_lane_f32(c, 1);
     float32x4_t row0 = vcombine_f32(vmul_f32(czsz, float32x2_t{cy, cy}), vmul_f32(float32x2_t{sy, 0.0f}, float32x2_t{-1.0f, 0.0f}));
     // FAKE: an annotation on {sy, sy} keeps q's product as czsz * {sy, sy} (InstCombine otherwise
-    // commutes it; main's `fmul v10, v29, v10`). docs/FAKES.md.
+    // commutes it; main's `fmul v10, v29, v10`).
 #if MATCHING
     float32x2_t sysy = vreinterpret_f32_u64(
         vcreate_u64(__builtin_annotation(vget_lane_u64(vreinterpret_u64_f32(float32x2_t{sy, sy}), 0), "fake")));
@@ -163,6 +167,7 @@ inline void PlayAnim(nn::g3d::SkeletalAnimObj& anim, nn::g3d::ModelObj* model, n
     anim.SetResource(res);
     anim.BindFast(model->GetResource());
 }
+// Starts a bone visibility animation on `model`: sizes and allocates its work buffer, then binds it to the model.
 inline void PlayAnim(nn::g3d::BoneVisibilityAnimObj& anim, nn::g3d::ModelObj* model,
                      nn::g3d::ResBoneVisibilityAnim* res) {
     nn::g3d::BoneVisibilityAnimObj::InitializeArgument arg;
@@ -177,6 +182,7 @@ inline void PlayAnim(nn::g3d::BoneVisibilityAnimObj& anim, nn::g3d::ModelObj* mo
     anim.SetResource(res);
     anim.BindFast(model->GetResource());
 }
+// The same for a material animation.
 inline void PlayAnim(nn::g3d::MaterialAnimObj& anim, nn::g3d::ModelObj* model, nn::g3d::ResMaterialAnim* res) {
     nn::g3d::MaterialAnimObj::InitializeArgument arg;
     arg.m_MaxMatCount = model->GetResource()->GetMaterialCount();
@@ -192,6 +198,7 @@ inline void PlayAnim(nn::g3d::MaterialAnimObj& anim, nn::g3d::ModelObj* model, n
     anim.SetResource(res);
     anim.BindFast(model->GetResource());
 }
+// The same for a shape animation.
 inline void PlayAnim(nn::g3d::ShapeAnimObj& anim, nn::g3d::ModelObj* model, nn::g3d::ResShapeAnim* res) {
     nn::g3d::ShapeAnimObj::InitializeArgument arg;
     arg.m_MaxShapeCount = model->GetResource()->GetShapeCount();
@@ -360,7 +367,7 @@ Anim::~Anim() {
     delete[] cameras;
 }
 
-// Evaluates `anim` if it has a resource (through its vtable, as main calls it).
+// Evaluates `anim` for the current frame if it has a resource.
 template <class T>
 static inline void CalculateIfBound(T& anim) {
     if (anim.HasResource()) {
@@ -476,9 +483,8 @@ ModelAnimSet::ModelAnimSet(const CreateArg& arg)
       m_Alphas(16, 1.0f),
       m_SkeletalBlend(),
       m_Callbacks(),
-      m_Timer(&sys::time::g_Manager->m_Timers[1]),
-      m_Table(arg.m_Model->m_File != nullptr ? reinterpret_cast<AnimTable*>(arg.m_Model->m_File->m_Bindings)
-                                             : nullptr) {
+      m_Timer(&sys::time::g_TimeManager->m_Timers[1]),
+      m_Table(arg.m_Model->m_File != nullptr ? arg.m_Model->m_File->m_AnimTable : nullptr) {
     if (m_Table == nullptr) {
         m_Table = new AnimTable(nullptr, arg.m_Model->m_G3dFile);
     }
@@ -532,8 +538,8 @@ void ModelAnimSet::calc() {
             bool atStart = frame <= ctrl->m_StartFrame;
             bool atEnd = frame >= end;
             s32 ended = speed < 0.0f ? atStart : atEnd;
-            // FAKE: (docs/FAKES.md) main tests the selected flag with `cmp w10, #1`, which a bool
-            // test folds to `tbnz` (as VAT_WaitAnimeEnd).
+            // FAKE: main tests the selected flag with `cmp w10, #1`, which a bool test folds to
+            // `tbnz` (as VAT_WaitAnimeEnd).
             FAKE_VALUE(ended);
             if (ended == 1) {
                 anim->m_IsEnded = true;
@@ -580,6 +586,7 @@ ModelAnim* ModelAnimSet::play(const char* name, s32 index, u64 flags) {
     if (it == m_Table->m_Entries.end()) {
         return nullptr;
     }
+    // FAKE: an empty asm reads `static_cast<u64>(hash)` here, so that it stays live up to this point.
     FAKE_USE_VOLATILE(static_cast<u64>(hash));
     if ((flags & 1) == 0) {
         arg.m_SkeletalIndex = it->second->m_StartFrame;
@@ -618,7 +625,7 @@ ModelAnim* ModelAnimSet::play(const char* name, s32 index, u64 flags) {
     return m_Anims[index].get();
 }
 
-// SkeletalBlend::calculate (src/gfx/final_obj.cpp) gets this inlined at the link.
+// The animation playing on layer `index`, null when there is none.
 ModelAnim* ModelAnimSet::getAnime(s32 index) const {
     return m_Anims[index].get();
 }
@@ -643,6 +650,8 @@ bool ModelAnimSet::hasCollectBox(s32 index) const {
     return boxes[index].m_IsValid;
 }
 
+// Reads the collect box of shape `index` in the animation playing on the first layer: its lowest corner into box[0],
+// its highest into box[1]. `box` is left alone when the animation has no such box.
 // 0x710023a6ac
 void ModelAnimSet::getCollectBox(math::Vec3* box, s32 index) const {
     const ModelAnim* anim = m_Anims[0].get();
@@ -688,16 +697,17 @@ namespace {
 // One blended vector of the camera controller (CameraController::VectorBlend).
 struct CameraLook : public CameraController::VectorBlend {};
 
-// 0x710023bd20
-// Takes the view's look-at point when it moved on its own, then, while the free camera is
-// driving this blender (`state` is its input), moves the offset by the input: up with the
-// lift, otherwise along the camera's right and forward directions on the ground.
-// `v` times half of `step`. FAKE (docs/FAKES.md): nodebug, so no variable location is recorded
-// between the two multiplies; main's code is scheduled as if the half had no debug value there.
+// `v` times half of `step`.
+// FAKE: nodebug, so no variable location is recorded between the two multiplies; main's code is
+// scheduled as if the half had no debug value there.
 __attribute__((nodebug)) static inline f32 HalfStepTimes(f32 v, f32 step) {
     return (step * 0.5f) * v;
 }
 
+// 0x710023bd20
+// Takes the view's look-at point when it moved on its own, then, while the free camera is
+// driving this blender (`state` is its input), moves the offset by the input: up with the
+// lift, otherwise along the camera's right and forward directions on the ground.
 void UpdateCameraLook(CameraLook* look, const Camera* camera, const void* state, f32 step) {
     look->follow(camera->m_View->m_At);
     if (!look->m_Blending || state == nullptr) {
@@ -809,15 +819,18 @@ inline f32 LookTurn(f32 look, f32 turn) {
     f32 amount = turn * twice;
     return amount;
 }
+// Adds `amount` to a vector's x.
 inline void AddX(math::Vec3& v, f32 amount) {
     f32 x = v.get_x();
     x += amount;
     v.set_x(x);
 }
+// Turns a vector's x by the look input.
 inline void AddLook(math::Vec3& v, f32 look, f32 turn) {
     f32 amount = LookTurn(look, turn);
     AddX(v, amount);
 }
+// Adds `amount` to a vector's y.
 inline void AddY(math::Vec3& v, f32 amount) {
     f32 y = v.get_y() + amount;
     v.set_y(y);
@@ -966,6 +979,9 @@ void CameraController::update(f32 step) {
     }
 }
 
+// One frame of the camera controller: moves the blended offsets by the free camera's input, lets the camera state
+// move the view, then puts target and offset together back on the camera. The view and the projection are rebuilt
+// only when a value was off its target.
 inline void CameraController::updateFromState(f32 step, f32 frameStep) {
     Input* input = m_Target;
     // The free camera moves the look-at point, or aims it when FLAG_AIM is set.

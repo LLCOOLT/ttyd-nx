@@ -29,9 +29,11 @@ FinalObj::~FinalObj() {
     m_Sampler.Finalize(&m_Manager->m_Device);
 }
 
+// Has nothing to update.
 // 0x7100358cac
 void FinalObj::calc() {}
 
+// Copies the finished scene into the picture that goes to the display.
 // 0x7100358cb0
 void FinalObj::draw(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
@@ -48,6 +50,7 @@ void FinalObj::draw(CommandBuffer& buffer) {
     ScreenSpaceObj::draw(buffer);
 }
 
+// Takes no events.
 // 0x7100358efc
 bool FinalObj::onEvent(s32 event, const void* arg) {
     return false;
@@ -57,10 +60,10 @@ namespace anim {
 
 namespace {
 
-// FAKE (docs/FAKES.md): SkeletalAnimBlender::ApplyTo with its member function pointer called as the
-// raw {function, adjustment} pair. Main has no virtual-bit test on the call (`ldp x8, x9; add x0,
-// x19, x9, asr #1; blr x8`): its LTO module sees the SDK's s_pFuncApplyTo entries and folds the
-// test; ours only declares the table.
+// FAKE: SkeletalAnimBlender::ApplyTo with its member function pointer called as the raw {function,
+// adjustment} pair. Main has no virtual-bit test on the call (`ldp x8, x9; add x0, x19, x9, asr #1;
+// blr x8`): its LTO module sees the SDK's s_pFuncApplyTo entries and folds the test; ours only
+// declares the table.
 inline void ApplyBlended(const nn::g3d::SkeletalAnimBlender& blender, nn::g3d::SkeletonObj* skeleton) {
     struct RawMemberFunction {
         void (*function)(const void* object, nn::g3d::SkeletonObj* skeleton);
@@ -72,6 +75,7 @@ inline void ApplyBlended(const nn::g3d::SkeletalAnimBlender& blender, nn::g3d::S
     blender.m_Flag |= 4;
 }
 
+// Adds one animation to a blend with `weight`. Without an animation the bind pose is added.
 inline void BlendAnim(nn::g3d::SkeletalAnimBlender& blender, nn::g3d::SkeletalAnimObj* anim, f32 weight) {
     blender.m_Flag &= ~4;
     u32 resFlag = anim != nullptr ? anim->m_pRes->m_Flag
@@ -83,6 +87,7 @@ inline void BlendAnim(nn::g3d::SkeletalAnimBlender& blender, nn::g3d::SkeletalAn
     (blender.*nn::g3d::SkeletalAnimBlender::s_pFuncBlend[idx])(anim, weight);
 }
 
+// Starts a blend over from the bind pose.
 inline void ClearBlenderResult(nn::g3d::SkeletalAnimBlender& blender) {
     blender.m_Flag |= 0xc;
     std::memset(blender.m_pResultBuffer, 0, sizeof(u8) * 0x50 * blender.m_BoneCount);
@@ -146,9 +151,9 @@ void SkeletalBlend::calculate() {
         }
         f32 weight = m_AnimSet->getAnime(i) != nullptr ? m_AnimSet->m_Alphas[i] : 0.0f;
         m_Blender.m_Flag &= ~4;
-        // FAKE: FAKE_VALUE (docs/FAKES.md): keeps `anim` from folding `skel->m_pRes` with
-        // `HasResource()` across `Calculate()`, matching main's pre-index `[x20, #0x88]!` and
-        // `[x20, #0x68]` without spilling `x24`.
+        // FAKE: FAKE_VALUE: keeps `anim` from folding `skel->m_pRes` with `HasResource()` across
+        // `Calculate()`, matching main's pre-index `[x20, #0x88]!` and `[x20, #0x68]` without
+        // spilling `x24`.
         FAKE_VALUE(anim);
         nn::g3d::SkeletalAnimObj* skel = &anim->m_SkeletalAnim;
         skel->Calculate();

@@ -155,7 +155,7 @@ static const math::Vec3 s_HeadSideFine[25] = {
 
 // Builds the head's pose at each sample (the axis across the swing, the side, the direction and
 // the position in the swing's plane) and the swept head from them.
-// FAKE: g_HammerSweepReady is `used` below; nothing reads it (docs/FAKES.md).
+// FAKE: g_HammerSweepReady is `used` below; nothing reads it.
 static void BuildHammerSweep() {
     g_HammerSweepReady = false;
     std::vector<math::Mtx43> poses;
@@ -380,8 +380,8 @@ static f32 GetSweepStep(s32 frame) {
     const HammerSweepFrame& next = g_HammerSweep.m_Frames[frame + 1];
     f32 moveSq = 0.0f;
     for (s32 k = 0; k < HAMMER_HEAD_POINTS; k++) {
-        // FIXME: main measures each point against itself (fsub v, v, v), so this is always 0 and a
-        // sample takes one step.
+        // BUG: each point is measured against itself, so this is always 0 and a sample takes one
+        // step.
         math::Vec3 move = next.m_Head[k] - next.m_Head[k];
         moveSq = std::max(moveSq, move.LengthSquared());
     }
@@ -447,8 +447,8 @@ inline void HammerHitCheck::testCapsule(const SweepCursor& cursor) {
     math::Vec3 end = LerpPoint(a, b, cursor.m_To);
     start += m_Pos;
     end += m_Pos;
-    // FAKE: a spare copy for HitCapsule's reference (docs/FAKES.md): main keeps `start` itself in a register
-    // across the test.
+    // FAKE: a spare copy for HitCapsule's reference: main keeps `start` itself in a register across
+    // the test.
     math::Vec3 capsulePos = start;
     math::Vec3 delta = end - start;
     math::Vec3 swing = delta;
@@ -497,7 +497,7 @@ inline void HammerHitCheck::testCapsule(const SweepCursor& cursor) {
     f32 distance = (math::Vec3(query.m_Pos._v) - start).Length();
     const char* object = sceneMesh->GetName();
     const char* shape;
-    // FAKE: the cast (docs/FAKES.md): -1, compared as main does, with 0xffff.
+    // FAKE: the cast: -1, compared as main does, with 0xffff.
     if (static_cast<u16>(query.m_Info.m_Mesh) == 0xffff) {
         shape = scene->GetFacePartName(query.m_Info.m_Face);
     } else if (query.m_Info.m_Mesh < 0) {
@@ -665,8 +665,8 @@ void HammerHitCheck::checkShapes(const CollisionSegment& segment, const SweepCur
     probe.m_ShapeKind = collision::hit::SHAPE_KIND_SEGMENT;
     probe.m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<collision::shape::Segment>::s_Instance;
     const std::vector<ShapeObj*>& others = *m_Others;
-    // FAKE: the assume reads through `self` between the two stores of the group (docs/FAKES.md): main keeps
-    // the constructor's clear group, stored with the mask as one word, and stores the group 0x20 after it.
+    // FAKE: the assume reads through `self` between the two stores of the group: main keeps the
+    // constructor's clear group, stored with the mask as one word, and stores the group 0x20 after it.
     FAKE_ASSUME_NONNEG(self->m_ShapeKind);
     probe.m_Group = 0x20;
     std::vector<ShapeObj*>::const_iterator it = others.begin();
@@ -676,8 +676,8 @@ void HammerHitCheck::checkShapes(const CollisionSegment& segment, const SweepCur
         if (self == other) {
             continue;
         }
-        // FAKE: the branch probability (docs/FAKES.md) gives the loop's block frequencies main's spills and
-        // split ranges need.
+        // FAKE: the branch probability gives the loop's block frequencies main's spills and split
+        // ranges need.
         if (__builtin_expect_with_probability(!CanObjectsMeet(self, other), 0, 0.64)) {
             continue;
         }
@@ -843,8 +843,8 @@ void HammerHitCheck::entryShapeHit(f32 frame, ShapeObj* other) {
     }
 
     HammerHit hit = {};
-    // FAKE: the frame is stored before the result is cleared again (docs/FAKES.md): main clears the result
-    // after the mesh part.
+    // FAKE: the frame is stored before the result is cleared again: main clears the result after
+    // the mesh part.
     hit.m_Result.frame = hitFrame;
     hit.m_Result = hammerHitResult();
     SetFloat3(hit.m_Result.normal, math::Vec3(0.0f, 1.0f, 0.0f));

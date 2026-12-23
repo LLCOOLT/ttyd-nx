@@ -22,7 +22,7 @@
 #include "wld/fld/nannpc.h"
 
 namespace math {
-// FAKE: OUT_OF_LINE_ACCESSOR (docs/FAKES.md): src/math/math.cpp; bom_01::updateCrowd's tilt.
+// FAKE: OUT_OF_LINE_ACCESSOR: src/math/math.cpp; bom_01::updateCrowd's tilt.
 f32 SinCosReduced(f32* pOutSin, f32* pOutCos, f32 radian, f32 lower, f32 halfPi, f32 sin0, f32 cos0);
 }  // namespace math
 
@@ -87,6 +87,7 @@ struct Bom {
 };
 
 // 0x710260c160. Hidden: the bob-ombs' code is in this file in main.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Bom* g_Bom;
 // FIXME: the script nodes' table, whose layout src/unknown/71003fd520.cpp gives as 0x20 bytes.
 extern __attribute__((visibility("hidden"))) Bom g_ScriptNodes[0x400];
@@ -136,6 +137,7 @@ static void SetRandomAnime(wld::fld::nannpc::MassNpc& npc, const char* anime) {
 }
 
 // Takes a free script node for the bob-ombs' work and groups the crowd's entries by motion.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 static __attribute__((always_inline)) inline bom_01::BomWork* AllocWork() {
     s32 i = 0;
     while (bom_01::g_ScriptNodes[i].m_Disp != nullptr) {
@@ -176,6 +178,8 @@ static __attribute__((always_inline)) inline bom_01::BomWork* AllocWork() {
     return work;
 }
 
+// Drops the whole crowd of bob-ombs: each starts falling from a random point of the box between
+// `vPosA` and `vPosB`, facing left or right at random.
 // 0x7100a48ee0
 static void bom_fall(const math::Vec3& vPosA, const math::Vec3& vPosB) {
     bom_01::BomWork* work = bom_01::g_Bom->m_Disp;
@@ -214,9 +218,10 @@ static void evt_bom1000() {
     as::Context::current()->done();
 }
 
+// Whether every bob-omb of the crowd is standing still.
 // 0x7100a48d90
-// FAKE: (docs/FAKES.md) the loop sits in its own inlined helper: written inline, LLVM keeps the
-// counter phi on both exits; through the helper the full exit reads the count.
+// FAKE: the loop sits in its own inlined helper: written inline, LLVM keeps the counter phi on both
+// exits; through the helper the full exit reads the count.
 static bool bom_all_stay(bom_01::BomWork* work) {
     for (s32 i = 0; i < work->m_Num; i++) {
         if (work->m_Boms[i].m_State != bom_01::BOM_STATE_STAY) {
@@ -225,6 +230,7 @@ static bool bom_all_stay(bom_01::BomWork* work) {
     }
     return true;
 }
+// Whether all 1000 bob-ombs have come to rest.
 static bool check_bom1000_all_stay() {
     as::Context::current()->done();
     return bom_all_stay(bom_01::g_Bom->m_Disp);
@@ -246,11 +252,13 @@ static void bom1000_msg(s32& mode, s32& x, math::Vec3& vPos) {
     as::Context::current()->done();
 }
 
+// Marks the bob-omb crowd as not shown; its jumps are then silent too.
 static void bom_01_bom_disp_off() {
     bom_01::g_Bom->m_Disp->m_Flags |= bom_01::BOM_DISP_OFF;
     as::Context::current()->done();
 }
 
+// Shows the bob-omb crowd again.
 static void bom_01_bom_disp_on() {
     bom_01::g_Bom->m_Disp->m_Flags &= ~bom_01::BOM_DISP_OFF;
     as::Context::current()->done();
@@ -298,6 +306,7 @@ static void bom1000_minnnanokoe() {
     as::Context::current()->done();
 }
 
+// Removes the bob-omb crowd.
 // 0x7100a494a0
 static void evt_ext_reset() {
     wld::fld::nannpc::ReleaseWithCount();
@@ -324,9 +333,11 @@ static inline void ResetBom(bom_01::BomOne* boms, s32 index) {
     boms[index].m_Gravity = 0.0f;
     boms[index].m_State = 0;
 }
+// Sets what bob-omb `index` is doing (BOM_STATE_*).
 static inline void SetState(bom_01::BomOne* boms, s32 index, u8 state) {
     boms[index].m_State = state;
 }
+// Sets how long bob-omb `index` waits.
 static inline void SetWait(bom_01::BomOne* boms, s32 index, f32 wait) {
     boms[index].m_Wait = wait;
 }
@@ -498,8 +509,8 @@ static inline math::Vec3 NearestPointOnLineSegment(f32 x, f32 y, f32 z, const ma
 // 0x7100a4a500
 void bom_01::updateCrowd() {
     BomWork* work = g_Bom->m_Disp;
-    // FAKE: (docs/FAKES.md) case 3's math::SinDeg(-40.0f) and math::CosDeg(-40.0f) written out: the SDK's constants read
-    // in this order and the angle reduced before the test of m_Num, the rest in the case (math::SinCosReduced).
+    // FAKE: case 3's math::SinDeg(-40.0f) and math::CosDeg(-40.0f) written out: the SDK's constants read in
+    // this order and the angle reduced before the test of m_Num, the rest in the case (math::SinCosReduced).
     const f32 pi = nn::util::detail::FloatPi;
     const f32 degree180 = nn::util::detail::FloatDegree180;
     const f32 minusPi = -pi;
@@ -571,7 +582,7 @@ void bom_01::updateCrowd() {
             f32 height = RandStep(36.0f, 37.0f);
             f32 offset = height - 26.0f;
             // The ring of points is tilted 40 degrees.
-            // FAKE: (docs/FAKES.md) both are math::SinDeg(-40.0f), and c is math::CosDeg(-40.0f).
+            // FAKE: both are math::SinDeg(-40.0f), and c is math::CosDeg(-40.0f).
             f32 c;
             f32 s2;
             const f32 s = math::SinCosReduced(&s2, &c, turned, lower, halfPi, sin0, cos0);

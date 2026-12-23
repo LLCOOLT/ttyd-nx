@@ -109,5 +109,13 @@ public:
     bool m_UsesExtAlphaFade = false;      // 0x84c
     bool m_Unk84d = true;                 // 0x84d
 };
+static_assert(sizeof(HouseDoorFilter) == 0x850, "HouseDoorFilter layout");
+static_assert(offsetof(HouseDoorFilter, m_Scene) == 0x630, "HouseDoorFilter layout");
+static_assert(offsetof(HouseDoorFilter, m_FadeType) == 0x7c4, "HouseDoorFilter layout");
+static_assert(offsetof(HouseDoorFilter, m_UsesExtAlphaFade) == 0x84c, "HouseDoorFilter layout");
+static_assert(sizeof(HouseDoorFilter::Params) == 0x8, "HouseDoorFilter::Params layout");
+static_assert(offsetof(HouseDoorFilter::Params, m_Alpha) == 0x4, "HouseDoorFilter::Params layout");
+static_assert(sizeof(HouseDoorFilter::Fade) == 0x14, "HouseDoorFilter::Fade layout");
+static_assert(offsetof(HouseDoorFilter::Fade, m_IsActive) == 0x10, "HouseDoorFilter::Fade layout");
 
 }  // namespace gfx

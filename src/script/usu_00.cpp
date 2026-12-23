@@ -10,11 +10,6 @@
 #include "script/game.h"
 #include "wld/fld/nannpc.h"
 
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
-// their addresses with adrp/add as from the file that defines them.
-#define HIDDEN __attribute__((visibility("hidden")))
-
 namespace usu_00_native {
 }  // namespace usu_00_native
 
@@ -22,7 +17,7 @@ using namespace usu_00_native;
 
 
 // A position the natives place things from (the map's base point).
-// FAKE: `used` keeps the store in the initialiser while the natives that read it are not written.
+// FAKE: `used` keeps the store in the initialiser.
 __attribute__((used)) static math::Vec3 s_BasePos(25.0f, 0.0f, -13.0f);
 
 namespace usu_00 {
@@ -116,7 +111,7 @@ void usu_00::prepareCrowd() {
     math::Vec3 base = basePos + math::Vec3(8.5f, 0.0f, 7.5f);
     f32 baseX = base.get_x();
     f32 baseZ = base.get_z();
-    // FAKE: see docs/FAKES.md (prepareCrowd): `n` counts along with `i`.
+    // FAKE: a second, 64-bit counter: `n` counts along with `i`.
     s32 i = 0;
     for (s64 n = 0; n < wld::fld::nannpc::GetMassWork().num; n++, i++, npcs++) {
         wld::fld::nannpc::MassNpc& npc = *npcs;

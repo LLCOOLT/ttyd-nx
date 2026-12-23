@@ -85,6 +85,8 @@ public:
     ShapeList m_Hammers;                              // 0x50: SHAPE_CATEGORY_HAMMER
     std::vector<result::ResultPair> m_Results;  // 0x68
 };
+static_assert(sizeof(CollisionStep) == 0x80, "CollisionStep layout");
+static_assert(offsetof(CollisionStep, m_Results) == 0x68, "CollisionStep layout");
 
 // Enters the contact of `self` with `other` in the hit records of `self`'s object
 // (0x71008c708c, src/collision/hit/shape_hit.cpp).

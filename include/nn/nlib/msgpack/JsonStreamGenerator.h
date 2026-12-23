@@ -55,6 +55,7 @@ public:
 
     void* m_Impl;  // 0x00
 };
+static_assert(sizeof(JsonStreamGenerator) == 0x8, "JsonStreamGenerator layout");
 
 }  // namespace msgpack
 }  // namespace nlib

@@ -94,7 +94,7 @@ public:
     }
 
 private:
-    // RayVoice::Add copies a handle member by member (docs/FAKES.md).
+    // FAKE: friend: RayVoice::Add copies a handle member by member.
     friend class RayVoice;
 
     u64 m_Serial;
@@ -104,17 +104,16 @@ private:
 // The handle types of the script (snd::VoiceHandle, SlotHandle, ActorHandle, EventHandle): one
 // class each, as their script constructors and assignments are separate functions.
 //
-// FAKE: their script `opEquals` (0x71004f0b08, 0x71004f0c48, 0x71004f0d28, 0x71004f0e08) is not
-// decompiled yet: it is the same code as the field handles' opEquals, which reads the handle as a
-// util::HandleBase. The operators are declared hidden, and data/lto_symbols.txt gives them stand-ins,
-// so that the snd registration takes their addresses with adrp/add as from the file that defines
-// them.
+// FAKE: their script `opEquals` (0x71004f0b08, 0x71004f0c48, 0x71004f0d28, 0x71004f0e08) is the same code as the field
+// handles' opEquals, which reads the handle as a util::HandleBase. The operators are declared hidden, so that the snd
+// registration takes their addresses with adrp/add as from the file that defines them.
 class VoiceHandle : public Handle {
 public:
     __attribute__((visibility("hidden"))) bool operator==(const VoiceHandle& handle) const;
 };
 class SlotHandle : public Handle {
 public:
+    // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
     __attribute__((visibility("hidden"))) bool operator==(const SlotHandle& handle) const;
 };
 class ActorHandle : public Handle {

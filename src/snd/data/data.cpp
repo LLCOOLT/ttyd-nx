@@ -23,6 +23,7 @@ namespace snd {
 namespace fnd {
 
 // The name indexes of the sound data lists.
+// Kept (possibly original): instantiated here, the file that has the code in main.
 template class StringFind<data::SlotData>;
 template class StringFindSearchData<data::SlotData>;
 template class StringFind<data::VoiceData, data::VoiceInfo>;
@@ -64,6 +65,7 @@ inline Find* CreateFind(s32 capacity) {
     return new (Alloc(sizeof(Find), ALLOC_ALIGNMENT)) Find(capacity);
 }
 
+// Deletes a name index and clears the pointer to it.
 template <typename Find>
 inline void DestroyFind(Find*& find) {
     Find* old = find;
@@ -147,7 +149,7 @@ inline bool FindLinkIndex(const s32& flagId, s32& out) {
 
 // 0x710001b1b0
 // Resets the play order of a sequence voice: in order, or shuffled for ORDER_RANDOM.
-// FAKE: noinline (docs/FAKES.md).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void ShuffleOrder(const SeqVoiceData* data, SeqVoiceInfo* info) {
     info->orderPos = 0;
     info->orderRate = 1.0f;
@@ -308,6 +310,7 @@ s32 GetSlotDataNum() {
 // 0x7100018d10
 static inline s32 RegisterFlagName(const char* name, const s32* id);
 
+// Builds the name index of all voices: those of both sound archives, for every language that is loaded.
 void InitializeVoiceData() {
     if (s_VoiceFind != nullptr) {
         return;
@@ -432,9 +435,11 @@ void InitializeVoiceData() {
     }
 }
 
+// Frees the name index of the voices.
 // 0x7100019d20
 void FinalizeVoiceData() { DestroyFind(s_VoiceFind); }
 
+// The voice called `name`, null when there is none. `info` receives its present state.
 // 0x7100019d80
 VoiceData* FindVoiceData(const char* name, VoiceInfo** info) {
     if (s_VoiceFind == nullptr) {
@@ -451,6 +456,7 @@ VoiceData* FindVoiceData(const char* name, VoiceInfo** info) {
     return (*found)->m_Data;
 }
 
+// The same with the name's hash already worked out.
 // 0x7100019e30
 VoiceData* FindVoiceData(const char* name, u32 hash, VoiceInfo** info) {
     if (s_VoiceFind == nullptr) {
@@ -467,8 +473,10 @@ VoiceData* FindVoiceData(const char* name, u32 hash, VoiceInfo** info) {
     return (*found)->m_Data;
 }
 
+// The position of the voice in the index, -1 when there is none.
 // 0x7100019ed0
 s32 GetVoiceDataIndex(const char* name, u32 hash) {
+    // Kept (possibly original): branch hint.
     if (__builtin_expect(s_VoiceFind == nullptr, 0)) {
         InitializeVoiceData();
     }
@@ -478,6 +486,8 @@ s32 GetVoiceDataIndex(const char* name, u32 hash) {
     return IndexOf(s_VoiceFind, s_VoiceFind->SearchHash(name, hash));
 }
 
+// The voice at the position in the low 24 bits of `id`, with its state in `info`. `unsorted` counts in the order of
+// the data instead of the index.
 // 0x7100019f70
 VoiceData* GetVoiceData(u32 id, VoiceInfo** info, bool unsorted) {
     if (s_VoiceFind == nullptr) {
@@ -596,6 +606,7 @@ void InitializeSeqVoiceData() {
     }
 }
 
+// Gives a name a number in the table of flag names, adding it when it is new. -1 for an empty name.
 static inline s32 RegisterFlagName(const char* name, const s32* id) {
     s32 hash = *id;
     if (name == nullptr || name[0] == '\0') {
@@ -665,6 +676,7 @@ void FinalizeSeqVoiceData() { DestroyFind(s_SeqVoiceFind); }
 
 // 0x710001b040
 s32 GetSeqVoiceDataIndex(const char* name, u32 hash) {
+    // Kept (possibly original): branch hint.
     if (__builtin_expect(s_SeqVoiceFind == nullptr, 0)) {
         InitializeSeqVoiceData();
     }
@@ -787,6 +799,7 @@ void FinalizeSoundSignalData() { DestroyFind(s_SoundSignalFind); }
 
 // 0x710001b9e0
 s32 GetSoundSignalDataIndex(const char* name, u32 hash) {
+    // Kept (possibly original): branch hint.
     if (__builtin_expect(s_SoundSignalFind == nullptr, 0)) {
         InitializeSoundSignalData();
     }
@@ -859,6 +872,7 @@ void FinalizeEffectSignalData() { DestroyFind(s_EffectSignalFind); }
 
 // 0x710001be60
 s32 GetEffectSignalDataIndex(const char* name, u32 hash) {
+    // Kept (possibly original): branch hint.
     if (__builtin_expect(s_EffectSignalFind == nullptr, 0)) {
         InitializeEffectSignalData();
     }
@@ -900,6 +914,7 @@ const FinalMixData* FindFinalMixData(const char* name) {
     return nullptr;
 }
 
+// The general settings of the sound data.
 // 0x710001c040
 const SettingData* GetSettingData() {
     return static_cast<const SettingData*>(
@@ -1003,6 +1018,7 @@ namespace {
 
 // Builds the index of table `table` of the replacement data, a pair of lists (the badge and
 // moon modes).
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void CreateReplaceFlagFind(s32 table) {
     const DataList<ReplaceFlagData>* const* lists = static_cast<const DataList<ReplaceFlagData>* const*>(
         g_Target->FindDataList("snd::data::s_replaceFlagDataList", nullptr, nullptr, nullptr));
@@ -1126,8 +1142,10 @@ s32 GetEventDataNum() {
     return list != nullptr ? list->num : 0;
 }
 
+// Gives every name in the trigger and action data its number in the table of flag names, once, so that they can be
+// compared as numbers.
 // 0x710001cfb0
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from Get*Data.
+// FAKE: noinline: main calls it out of line from Get*Data.
 __attribute__((noinline)) void InitializeTriggerData() {
     DataList<TriggerData>* triggerList =
         const_cast<DataList<TriggerData>*>(FindList<TriggerData>("snd::data::s_triggerDataList"));
@@ -1135,6 +1153,7 @@ __attribute__((noinline)) void InitializeTriggerData() {
         for (s32 i = 0; i < triggerList->num; i++) {
             *reinterpret_cast<s32*>(triggerList->data[i].pad_08) = RegisterFlagName(
                 triggerList->data[i].name, reinterpret_cast<s32*>(triggerList->data[i].pad_08));
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma unroll
             for (s32 j = 0; j < 4; j++) {
                 triggerList->data[i].actions[j] = RegisterFlagName(
@@ -1148,6 +1167,7 @@ __attribute__((noinline)) void InitializeTriggerData() {
         const_cast<DataList<TriggerSetData>*>(FindList<TriggerSetData>("snd::data::s_triggerSetDataList"));
     if (triggerSetList != nullptr) {
         for (s32 i = 0; i < triggerSetList->num; i++) {
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma unroll
             for (s32 j = 0; j < TriggerSetData::TRIGGER_COUNT; j++) {
                 *reinterpret_cast<s32*>(triggerSetList->data[i].triggers[j].pad_08) =
@@ -1171,6 +1191,7 @@ __attribute__((noinline)) void InitializeTriggerData() {
         for (s32 i = 0; i < actionSetList->num; i++) {
             *reinterpret_cast<s32*>(actionSetList->data[i].pad_08) = RegisterFlagName(
                 actionSetList->data[i].name, reinterpret_cast<s32*>(actionSetList->data[i].pad_08));
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma unroll
             for (s32 j = 0; j < ActionSetData::ACTION_COUNT; j++) {
                 *reinterpret_cast<s32*>(actionSetList->data[i].actions[j].pad_08) =
@@ -1183,6 +1204,7 @@ __attribute__((noinline)) void InitializeTriggerData() {
     s_IsTriggerDataReady = true;
 }
 
+// The sound trigger called `name`, null when there is none.
 // 0x710001e7c0
 const TriggerData* GetTriggerData(const char* name) {
     if (!s_IsTriggerDataReady) {
@@ -1200,6 +1222,7 @@ const TriggerData* GetTriggerData(const char* name) {
     return nullptr;
 }
 
+// The set of sound triggers called `name`, null when there is none.
 // 0x710001e870
 const TriggerSetData* GetTriggerSetData(const char* name) {
     if (!s_IsTriggerDataReady) {
@@ -1217,6 +1240,7 @@ const TriggerSetData* GetTriggerSetData(const char* name) {
     return nullptr;
 }
 
+// The sound action called `name`, null when there is none.
 // 0x710001e920
 const ActionData* GetActionData(const char* name) {
     if (!s_IsTriggerDataReady) {
@@ -1234,6 +1258,7 @@ const ActionData* GetActionData(const char* name) {
     return nullptr;
 }
 
+// The set of sound actions called `name`, null when there is none.
 // 0x710001e9d0
 const ActionSetData* GetActionSetData(const char* name) {
     if (!s_IsTriggerDataReady) {

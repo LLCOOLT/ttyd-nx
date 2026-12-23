@@ -161,8 +161,8 @@ void CombineAlbedoComponent::setup(models::DefaultObj* model, const CombineAlbed
     m_Name.assign(arg.m_Name);
 }
 
-// Inlined into CombineAlbedoComponent::setup in main (by ThinLTO: the call is a tail-call candidate
-// there, which an inline definition in this unit's own bitcode would have prevented).
+// Creates what the model's combined albedo needs: a texture with its own memory, and an orthographic camera that the
+// model is drawn into it with. `arg` gives its size, centre and category.
 void CombineAlbedoCore::setup(::util::PtrHolder<models::DefaultObj> model, const InitArg& arg) {
     // FAKE: a lambda that takes the number $_0 of main's first one, which is gone after inlining.
     StandIn([] {});

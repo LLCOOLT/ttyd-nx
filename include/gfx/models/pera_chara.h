@@ -63,6 +63,9 @@ public:
     // The indices of the shader parameters (Param) of each material, -1 for a missing one.
     std::vector<std::vector<s32>> m_ParamIndices;  // 0x950
 };
+static_assert(sizeof(PeraChara) == 0x970, "PeraChara layout");
+static_assert(offsetof(PeraChara, m_Flag) == 0x934, "PeraChara layout");
+static_assert(offsetof(PeraChara, m_ParamIndices) == 0x950, "PeraChara layout");
 
 }  // namespace models
 }  // namespace gfx

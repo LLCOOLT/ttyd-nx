@@ -332,6 +332,7 @@ void Shape::_collectVertexBuffers() {
 
 }
 
+// Describes the shape's vertex data to the GPU: which buffer and format each input of its shader reads.
 void Shape::_initializeVertexState() {
     m_VertexStateInfo.SetDefault();
     const s32 activeCount = 16 - std::count(m_VertexAttrs, m_VertexAttrs + 16, nullptr);

@@ -25,6 +25,7 @@
 #include "snd/handle_ptr.h"
 #include "sys/system.h"
 #include "types.h"
+#include "wld/chr/chr_handle.h"
 #include "wld/chr/model.h"
 #include "wld/chr/pera_calculator.h"
 #include "wld/chr/pr_base.h"
@@ -94,7 +95,6 @@ namespace chr {
 // The character as a camera target (include/wld/cam/target.h).
 class Target;
 class Chr;
-class ChrHandle;  // include/wld/chr/handle.h
 
 // Which way a character faces (the object at 0x8a0, 0x88 bytes; the class name is not known).
 class Direction {
@@ -242,6 +242,10 @@ public:
     // How the paper model turns; made by setPeraType (null for PERA_TYPE_NOTHING).
     std::unique_ptr<PeraCalculator> m_Pera;  // 0x80
 };
+static_assert(sizeof(Direction) == 0x88, "Direction layout");
+static_assert(offsetof(Direction, m_BaseAngle) == 0x38, "Direction layout");
+static_assert(offsetof(Direction, m_CorrectAngleMax) == 0x54, "Direction layout");
+static_assert(offsetof(Direction, m_Pera) == 0x80, "Direction layout");
 
 // Bits of Direction::m_Flags.
 // Cleared and set again by setPeraType (bits 5-8; the types that turn by flipping set them all).
@@ -277,13 +281,13 @@ const u32 DIRECTION_DIR_OVERRIDE = 0x2000000;
 // Direction::setPeraType: no paper turning.
 const s32 PERA_TYPE_NOTHING = 0;
 
+struct HitObj;
+struct GroundInfo;
+
 // What a character is and how it moves (RTTI wld::chr::Param; battle effects have one too). The
 // offsets are the character's (Param starts at 0x20). Where it ends is not known: it reaches at
 // least m_HitChrs (Param::addHitChr), so the members up to 0x290 are placed here; the battle
 // effect's own members start at 0x6a8, so it may run that far.
-struct HitObj;
-struct GroundInfo;
-
 class Param {
 public:
     Param();   // 0x710040fb44
@@ -365,14 +369,14 @@ public:
     math::Vec3 m_HitMapSidePos;    // 0x230
     math::Vec3 m_HitMapSideNormal; // 0x240
     u8 pad_250[0x258 - 0x250];
-    Handle<Chr> m_HitChr;  // 0x258: the character hit last (chr::GetHitChr, IsHitChrPlayer)
+    ChrHandle m_HitChr;  // 0x258: the character hit last (chr::GetHitChr, IsHitChrPlayer)
     // The characters hit this frame (addHitChr).
     std::vector<ChrHandle> m_HitChrs;  // 0x278
 
     // The map object the character stands on (set on Mario by Mobj::updateBefore).
-    Handle<Chr> m_StandMobj;       // 0x290
+    ChrHandle m_StandMobj;       // 0x290
     // The NPC Mario is talking to (set by the NPC's talking state).
-    Handle<Chr> m_TalkNpc;         // 0x2b0
+    ChrHandle m_TalkNpc;         // 0x2b0
     u8 pad_2d0[0x2d8 - 0x2d0];
     u64 m_HitFootFlag;             // 0x2d8
     u32 m_HitFootMaterials[2];     // 0x2e0 (chr::GetFootCollisionMaterial)
@@ -472,6 +476,11 @@ public:
     s32 m_SlitFrame;  // 0x6a0: cleared when the player's stop state starts
     u8 pad_6a4[0x6a8 - 0x6a4];
 };
+static_assert(offsetof(Param, m_RotOrder) + 0x20 == 0x160, "Param layout");
+static_assert(offsetof(Param, m_HitShapeKind) + 0x20 == 0x20c, "Param layout");
+static_assert(offsetof(Param, m_FixAnime) + 0x20 == 0x35c, "Param layout");
+static_assert(offsetof(Param, m_OutSELabel) + 0x20 == 0x588, "Param layout");
+static_assert(offsetof(Param, m_SlitFrame) + 0x20 == 0x6a0, "Param layout");
 
 // What the collision object's ground and ceiling tests return (include/wld/chr/hit_obj_walk.h).
 struct GroundHit;
@@ -479,8 +488,8 @@ struct HeadBumpHit;
 struct FaceHit;
 
 // A face the collision object's walk met (0x40 bytes; name invented).
-// FAKE: the two vectors are copied in a loop (docs/FAKES.md): HitObj's copy constructor unrolls the
-// copy of all 16 walls only when the second vector's address is taken from the first's.
+// FAKE: the two vectors are copied in a loop: HitObj's copy constructor unrolls the copy of all 16
+// walls only when the second vector's address is taken from the first's.
 struct MapContact {
     MapContact() {
         for (s32 i = 0; i < 2; i++) {
@@ -542,8 +551,8 @@ struct ContactList : ContactBuffer<T> {
 };
 
 // A pointer into one of HitObj's buffers and its size (16 bytes; name invented).
-// FAKE: the copy constructor is written out (docs/FAKES.md): HitObj's copy constructor copies
-// the two members and not the 4 bytes after them.
+// FAKE: the copy constructor is written out: HitObj's copy constructor copies the two members and
+// not the 4 bytes after them.
 template <typename T>
 struct HitObjSpan {
     HitObjSpan() : data(nullptr), size(0) {}
@@ -565,8 +574,8 @@ struct ExtraContact {
     u64 value;
 };
 
-// FAKE: an empty member with its own copy constructor (docs/FAKES.md): it keeps HitObj's copy
-// constructor from copying the members before and after it as one run of bytes.
+// FAKE: an empty member with its own copy constructor: it keeps HitObj's copy constructor from
+// copying the members before and after it as one run of bytes.
 struct HitObjCopyFence {
     HitObjCopyFence() = default;
     HitObjCopyFence(const HitObjCopyFence&) {}
@@ -835,6 +844,7 @@ static_assert(offsetof(HitObj, ceilings) == 0x17eb0, "HitObj layout");
 static_assert(offsetof(HitObj, floors) == 0x17ee0, "HitObj layout");
 static_assert(offsetof(HitObj, extras) == 0x17f38, "HitObj layout");
 static_assert(offsetof(HitObj, shrinkWhenStuck) == 0x17f5b, "HitObj layout");
+static_assert(offsetof(HitObj::ContactRay, dir) == 0x10, "HitObj::ContactRay layout");
 
 // HitObj::moveResult.
 const u32 HIT_OBJ_MOVE_HEAD_BUMP = 4;  // the head hit a ceiling while rising
@@ -924,8 +934,6 @@ struct HitShape {
         bool isHitMap(f32 scale, Part* part);
     };
 
-    // The shape called `name` (0x71008cb710).
-    Part* findPart(std::string_view name);
     // A box: its half size and its placement (0x50 bytes; the class name is not known).
     struct Box {
         math::Vec3 halfSize;
@@ -1008,6 +1016,16 @@ struct HitShape {
     // Both flags set (chr::IsEnabledHit).
     bool isEnabled() const { return enabled && active; }
 };
+static_assert(sizeof(HitShape) == 0x110, "HitShape layout");
+static_assert(offsetof(HitShape, active) == 0x10c, "HitShape layout");
+static_assert(sizeof(HitShape::Part) == 0xa8, "HitShape::Part layout");
+static_assert(offsetof(HitShape::Part, reaction) == 0xa4, "HitShape::Part layout");
+static_assert(offsetof(HitShape::Part::Shape, active) == 0x10c, "HitShape::Part::Shape layout");
+static_assert(sizeof(HitShape::Box) == 0x50, "HitShape::Box layout");
+static_assert(sizeof(HitShape::PartDesc) == 0x40, "HitShape::PartDesc layout");
+static_assert(offsetof(HitShape::PartDesc, extra) == 0x30, "HitShape::PartDesc layout");
+static_assert(sizeof(HitShape::Contact) == 0x18, "HitShape::Contact layout");
+static_assert(offsetof(HitShape::Contact, place) == 0x14, "HitShape::Contact layout");
 
 // What registers the parts of a character's HitShape (the object at 0xaf8; the class is not
 // mapped).
@@ -1052,10 +1070,10 @@ struct Tail {
 };
 static_assert(sizeof(Tail) == 0x80, "Tail layout");
 
-// FAKE (docs/FAKES.md): main's Chr::m_Tail is a std::unique_ptr<Tail>, freed with the members
-// (after the one at 0xb18, before m_CamTarget). m_Tail stays a plain pointer here, because a
-// member call on it lets SimplifyCFG drop the tail natives' null paths of the handle; this empty
-// member, declared after it, frees it at that point instead.
+// FAKE: main's Chr::m_Tail is a std::unique_ptr<Tail>, freed with the members (after the one at
+// 0xb18, before m_CamTarget). m_Tail stays a plain pointer here, because a member call on it lets
+// SimplifyCFG drop the tail natives' null paths of the handle; this empty member, declared after
+// it, frees it at that point instead.
 struct TailOwner {
     inline ~TailOwner();
 };
@@ -1114,6 +1132,12 @@ public:
     s64 m_LastStepTicks;            // 0x458: the field timer's total when the last print went down
     bool m_Initialized;             // 0x460
 };
+static_assert(sizeof(Footprints) == 0x470, "Footprints layout");
+static_assert(offsetof(Footprints, m_Initialized) == 0x460, "Footprints layout");
+static_assert(sizeof(Footprints::Print) == 0x40, "Footprints::Print layout");
+static_assert(offsetof(Footprints::Print, m_Model) == 0x30, "Footprints::Print layout");
+static_assert(sizeof(Footprints::Data) == 0x28, "Footprints::Data layout");
+static_assert(offsetof(Footprints::Data, m_StepMinMsec) == 0x24, "Footprints::Data layout");
 
 // The access balloon and state of a character (the object at 0xb08; the class is not mapped).
 struct Access {
@@ -1156,6 +1180,9 @@ struct Access {
     s32 field_48;  // 0x48: cleared by the constructor
     u8 pad_4c[0x50 - 0x4c];
 };
+static_assert(sizeof(Access) == 0x50, "Access layout");
+static_assert(offsetof(Access, balloonSubType) == 0x18, "Access layout");
+static_assert(offsetof(Access, field_48) == 0x48, "Access layout");
 
 // An entry of the table the executable exports as "wld::chr::s_actionballoonData" (0x18 bytes).
 struct ActionBalloonData {
@@ -1165,6 +1192,8 @@ struct ActionBalloonData {
     s32 subType;  // 0x10: the default of Access::balloonSubType
     u8 pad_14[0x18 - 0x14];
 };
+static_assert(sizeof(ActionBalloonData) == 0x18, "ActionBalloonData layout");
+static_assert(offsetof(ActionBalloonData, subType) == 0x10, "ActionBalloonData layout");
 
 // The access shape a character asks for (Chr::setupAccessShape; built on the stack by updateHit).
 struct AccessShape {
@@ -1172,6 +1201,8 @@ struct AccessShape {
     f32 size[3];    // 0x4: width, height, depth
     f32 offset[3];  // 0x10
 };
+static_assert(sizeof(AccessShape) == 0x1c, "AccessShape layout");
+static_assert(offsetof(AccessShape, offset) == 0x10, "AccessShape layout");
 
 // How Chr::setFollow attaches the character (the natives SetFollow build it on the stack).
 struct FollowParam {
@@ -1182,6 +1213,8 @@ struct FollowParam {
     // Follow the bone's matrix in the space of its parent bone (Ride::boneLocal).
     bool boneLocal;       // 0xb
 };
+static_assert(sizeof(FollowParam) == 0x10, "FollowParam layout");
+static_assert(offsetof(FollowParam, boneLocal) == 0xb, "FollowParam layout");
 
 // What Chr::setFollow hands Ride::attach: the follow parameters, the rider's position and the
 // placement to keep (null for none).
@@ -1190,6 +1223,8 @@ struct RideRequest {
     math::Vec3 pos;               // 0x10
     const math::Mtx43* relative;  // 0x20
 };
+static_assert(sizeof(RideRequest) == 0x30, "RideRequest layout");
+static_assert(offsetof(RideRequest, relative) == 0x20, "RideRequest layout");
 
 // How a character jumps: an entry of the table the executable exports as the symbol
 // "wld::chr::s_jumpData" (0x48 bytes each, ended by a null name; the class name is not known).
@@ -1211,6 +1246,8 @@ struct JumpData {
     bool slow;  // 0x40: the jump steps two frames for each one, at half the height
     u8 pad_41[0x48 - 0x41];
 };
+static_assert(sizeof(JumpData) == 0x48, "JumpData layout");
+static_assert(offsetof(JumpData, slow) == 0x40, "JumpData layout");
 
 // A resource handle of the model loads with the path it was asked for (0x40 bytes; the class
 // name is invented: one template instantiation per resource class, all compiler-made).
@@ -1321,6 +1358,10 @@ struct ModelSet {
     std::vector<Load> loads;                           // 0x0
     std::map<s32, ResSlot<res::ResTexture>> textures;  // 0x18: by render object
 };
+static_assert(sizeof(ModelSet) == 0x30, "ModelSet layout");
+static_assert(offsetof(ModelSet, textures) == 0x18, "ModelSet layout");
+static_assert(sizeof(ModelSet::Load) == 0x100, "ModelSet::Load layout");
+static_assert(offsetof(ModelSet::Load, extra) == 0xc0, "ModelSet::Load layout");
 
 // The model data a character's models and motions come from (ModelCtrl::m_MotionSource; the
 // class is not mapped).
@@ -1369,6 +1410,18 @@ struct ModelData {
     const MotionData* motions;   // 0x88
     u32 motionCount;             // 0x90
 };
+static_assert(sizeof(ModelData) == 0x98, "ModelData layout");
+static_assert(offsetof(ModelData, motionCount) == 0x90, "ModelData layout");
+static_assert(sizeof(ModelData::Model) == 0x20, "ModelData::Model layout");
+static_assert(offsetof(ModelData::Model, slitPart) == 0x1c, "ModelData::Model layout");
+static_assert(sizeof(ModelData::Anime) == 0x10, "ModelData::Anime layout");
+static_assert(offsetof(ModelData::Anime, anime) == 0x8, "ModelData::Anime layout");
+static_assert(sizeof(ModelData::ModelAnimes) == 0x18, "ModelData::ModelAnimes layout");
+static_assert(offsetof(ModelData::ModelAnimes, animeCount) == 0x10, "ModelData::ModelAnimes layout");
+static_assert(sizeof(ModelData::StyleAnimes) == 0x18, "ModelData::StyleAnimes layout");
+static_assert(offsetof(ModelData::StyleAnimes, modelCount) == 0x10, "ModelData::StyleAnimes layout");
+static_assert(sizeof(ModelData::MotionData) == 0x18, "ModelData::MotionData layout");
+static_assert(offsetof(ModelData::MotionData, styleCount) == 0x10, "ModelData::MotionData layout");
 
 // Which of a character's models ModelCtrl::setup loads: those the function accepts, every one
 // when it is empty (the entries pass an empty one).
@@ -1469,12 +1522,20 @@ public:
     std::vector<Motion> m_Motions;               // 0x148
 };
 static_assert(sizeof(ModelCtrl) == 0x160, "ModelCtrl size");
+static_assert(sizeof(ModelCtrl::AnimeEntry) == 0x38, "ModelCtrl::AnimeEntry layout");
+static_assert(offsetof(ModelCtrl::AnimeEntry, style) == 0x34, "ModelCtrl::AnimeEntry layout");
+static_assert(sizeof(ModelCtrl::Motion) == 0xa8, "ModelCtrl::Motion layout");
+static_assert(offsetof(ModelCtrl::Motion, styles) == 0x18, "ModelCtrl::Motion layout");
+static_assert(sizeof(ModelCtrl::Variant) == 0x10, "ModelCtrl::Variant layout");
+static_assert(offsetof(ModelCtrl::Variant, objBase) == 0x8, "ModelCtrl::Variant layout");
 
 // The clock a character's owner runs by (the class is not mapped).
 struct FrameClock {
     u8 pad_0[0x10];
     f32 m_Frames;  // 0x10: frames since the last update
 };
+static_assert(sizeof(FrameClock) == 0x14, "FrameClock layout");
+static_assert(offsetof(FrameClock, m_Frames) == 0x10, "FrameClock layout");
 
 // What a character belongs to (the object Chr + 0x6a8 points at; the class is not mapped).
 struct Owner {
@@ -1486,6 +1547,8 @@ struct Owner {
     u8 pad_8[0x20 - 0x8];
     FrameClock* m_Clock;  // 0x20
 };
+static_assert(sizeof(Owner) == 0x28, "Owner layout");
+static_assert(offsetof(Owner, m_Clock) == 0x20, "Owner layout");
 
 // The ground contact of a character (the object at 0x350; the class is not mapped).
 class Chr;
@@ -1525,6 +1588,8 @@ struct Bound {
     f32 bounce;   // 0x98
     u8 pad_9c[0xa0 - 0x9c];
 };
+static_assert(offsetof(Bound, landCount) == 0x80, "Bound layout");
+static_assert(offsetof(Bound, bounce) == 0x98, "Bound layout");
 
 // A flight of the character to a point (_FlyPos, 0x710059a180), kept in the words of the bound
 // (Chr + 0xa10). Main addresses its members from the character, not from the bound's start.
@@ -1541,6 +1606,8 @@ struct Flight {
     f32 elapsed;   // 0x64: frames flown
     f32 duration;  // 0x68: frames the flight takes
 };
+static_assert(sizeof(Flight) == 0x70, "Flight layout");
+static_assert(offsetof(Flight, duration) == 0x68, "Flight layout");
 
 // What a character rides on (the object at 0xde0; the class is not mapped). Chr::updateAttached
 // recurses into the character it names.
@@ -1559,6 +1626,7 @@ struct RiderSrt {
     // Which parts of the parent's transform the model takes (set by apply; not traced further).
     bool applyFlags[4];  // 0xf6
 };
+static_assert(offsetof(RiderSrt, applyFlags) == 0xf6, "RiderSrt layout");
 
 struct Ride {
     // Nothing ridden, with identity matrices (0x7100503388; 0x1d0 bytes, made by Chr::setFollow).
@@ -1582,7 +1650,7 @@ struct Ride {
     // The matrix followed on `rideModel` (inlined into attach and update).
     const nn::util::MatrixRowMajor4x3fType* getFollowMtx(base::Model* rideModel);
 
-    Handle<Chr> chr;  // the character ridden
+    ChrHandle chr;  // the character ridden
     base::Model* model;  // 0x20: its model when the locator was looked up
     base::ModelUnit* unit;  // 0x28: and the model's render unit
     char locator[0x40];  // 0x30: the locator followed, empty for the model itself
@@ -1611,11 +1679,17 @@ struct Ride {
     f32 flipDir;    // 0x1c8: the ridden model's flip direction
     f32 flipScale;  // 0x1cc: its flip scale (negative: the rider's model is flipped)
 };
+static_assert(sizeof(Ride) == 0x1d0, "Ride layout");
+static_assert(offsetof(Ride, boneIndex) == 0x70, "Ride layout");
+static_assert(offsetof(Ride, localMtx) == 0xc0, "Ride layout");
+static_assert(offsetof(Ride, flipScale) == 0x1cc, "Ride layout");
 
 // Extended Ride layout whose trailing pointer at 0x1d0 is read by Ride::apply.
 struct Rider : Ride {
     RiderSrt* riderSrt;  // 0x1d0
 };
+static_assert(sizeof(Rider) == 0x1e0, "Rider layout");
+static_assert(offsetof(Rider, riderSrt) == 0x1d0, "Rider layout");
 
 // The characters riding one (Chr::updateRide builds it on the stack around the character).
 struct RiderScope {
@@ -1627,6 +1701,8 @@ struct RiderScope {
     Chr* chr;    // 0x0
     Chr* owner;  // 0x8
 };
+static_assert(sizeof(RiderScope) == 0x10, "RiderScope layout");
+static_assert(offsetof(RiderScope, owner) == 0x8, "RiderScope layout");
 
 // A character's jump (Chr::m_Jump, 0x9a0; the class name is not known).
 struct Jump {
@@ -1653,6 +1729,7 @@ struct Jump {
     const JumpData* data;  // 0x18: an entry of wld::chr::s_jumpData (player::ChangeJumpParamOnce)
     f32 scale;        // 0x20: the gravity scale
 };
+static_assert(offsetof(Jump, scale) == 0x20, "Jump layout");
 
 struct GroundInfo {
     bool isResolved;        // 0x00
@@ -1670,6 +1747,8 @@ struct GroundInfo {
     nn::util::MatrixRowMajor4x3fType invMatrix;  // 0x40
     u8 pad_80[0xa0 - 0x80];
 };
+static_assert(sizeof(GroundInfo) == 0xa0, "GroundInfo layout");
+static_assert(offsetof(GroundInfo, invMatrix) == 0x40, "GroundInfo layout");
 
 // The per-player action counts read by GetPlayerDirCount, GetPlayerHammerCount and
 // GetPlayerJumpCount (0xab4 onward).
@@ -1803,12 +1882,11 @@ public:
 };
 
 // The node of class T, whose base class is B (NoBase for Chr): a function-local static.
-// FAKE: always_inline (docs/FAKES.md). main has no out-of-line copy of it or of the GetStaticType
-// functions; a unit with cold GetStaticType calls makes clang defer inlining it into them.
-// Whether T's node inlines Chr's guard and node in its cold path instead of calling
-// Chr::GetStaticType. FAKE (docs/FAKES.md): main does this for Player's node (Check_Door::check,
-// Check_Bero::check) and calls it for the others (btl::mobj::Mobj's, fld::mobj::Mobj's);
-// wld/fld/player/player.h specialises it.
+// FAKE: always_inline. main has no out-of-line copy of it or of the GetStaticType functions; a unit
+// with cold GetStaticType calls makes clang defer inlining it into them. Whether T's node inlines
+// Chr's guard and node in its cold path instead of calling Chr::GetStaticType.
+// FAKE: main does this for Player's node (Check_Door::check, Check_Bero::check) and calls it for
+// the others (btl::mobj::Mobj's, fld::mobj::Mobj's); wld/fld/player/player.h specialises it.
 struct NoBase;
 
 template <class T>
@@ -1816,6 +1894,7 @@ struct InlinesChrNode {
     static constexpr bool value = false;
 };
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 template <class T, class B>
 __attribute__((always_inline)) inline const ChrType* StaticChrType() {
     if constexpr (!InlinesChrNode<T>::value) {
@@ -1863,6 +1942,8 @@ struct EmotionBalloon {
     // Fades the balloon's effect out (inlined in Chr's destructor; defined in chr.cpp).
     inline ~EmotionBalloon();
 };
+static_assert(sizeof(EmotionBalloon) == 0x28, "EmotionBalloon layout");
+static_assert(offsetof(EmotionBalloon, m_Effect) == 0x10, "EmotionBalloon layout");
 
 // The damage event script's context: stopped when the character goes (main's Chr destructor
 // stops a running one; defined in chr.cpp).
@@ -1891,6 +1972,8 @@ struct ChrEvent {
         return type == &typeid(T) ? static_cast<const T*>(data) : nullptr;
     }
 };
+static_assert(sizeof(ChrEvent) == 0x10, "ChrEvent layout");
+static_assert(offsetof(ChrEvent, type) == 0x8, "ChrEvent layout");
 
 class Chr : public nn::util::IntrusiveListBaseNode<Chr>, public Param, public Object {
 public:
@@ -2192,8 +2275,8 @@ public:
     // FIXME: the swing (PrBase, 0x50 bytes) starts here and overlaps the bounce members below;
     // only its two lists are members, so the destructor frees them in main's place.
     struct PrBaseLists {
-        std::vector<gfx::models::DefaultObj*> m_Models;  // 0x928
-        std::vector<PrBase::Bone> m_Bones;               // 0x940
+        std::vector<gfx::models::DefaultObj*> m_Models;  // 0x00
+        std::vector<PrBase::Bone> m_Bones;               // 0x18
     } m_PrBaseLists;
     PrBase& getPrBase() { return *reinterpret_cast<PrBase*>(&m_PrBaseLists); }
     // The squash of the model as the character lands (set by updateBefore and the partner's
@@ -2222,7 +2305,7 @@ public:
     u8 pad_9c9[0x9cc - 0x9c9];
     s32 m_DamageEventCount;     // 0x9cc
     DamageEventContext m_DamageEvent;  // 0x9d0: the damage event script (party::SetDamageEvent)
-    Handle<Chr> m_DamageHitChr;       // 0x9e8
+    ChrHandle m_DamageHitChr;       // 0x9e8
     u8 pad_a08[0xa10 - 0xa08];
     // The bound lives in a buffer of 8-byte words (0xa10) and is reached through a cast: main
     // addresses its members at odd multiples of 4 from the buffer's start and the others from
@@ -2284,7 +2367,7 @@ public:
     bool m_LockLook;             // 0xcdc: chr::LockLook, UnlockLook
     u8 pad_cdd[0xce0 - 0xcdd];
     math::Vec3 m_LockLookPos;    // 0xce0: the position chr::LockLook keeps the character facing
-    Handle<Chr> m_LockLookTarget;  // 0xcf0: the character chr::LockLook keeps it facing
+    ChrHandle m_LockLookTarget;  // 0xcf0: the character chr::LockLook keeps it facing
     bool m_WasWalkSpeed;                 // 0xd10
     bool m_WasFlowAttr;                  // 0xd11
     u8 pad_d12[0xd18 - 0xd12];
@@ -2320,8 +2403,9 @@ public:
     u8 pad_f04[0xf08 - 0xf04];
     eft::Handle m_BomBreathEffect;  // 0xf08
 };
+static_assert(offsetof(Chr::PrBaseLists, m_Bones) == 0x18, "Chr::PrBaseLists layout");
 
-// FAKE: the nodes are reached through the GOT, as when another unit defines them; the
+// Kept (possibly original): the nodes are reached through the GOT, as when another unit defines them; the
 // instantiations are in src/wld/chr/chr_handle.cpp and src/wld/fld/handles.cpp.
 extern template const ChrType* StaticChrType<Chr, NoBase>();
 
@@ -2357,6 +2441,11 @@ static_assert(offsetof(Chr, m_CheckGroundShadow) == 0xddc, "Chr layout");
 static_assert(offsetof(Chr, m_OverrideMaterialSet) == 0xddd, "Chr layout");
 static_assert(sizeof(TailOwner) == 1, "no storage in Chr (no_unique_address)");
 
+inline ChrHandle& ChrHandle::operator=(const ChrHandle& h) {
+    assign(h.get());
+    return *this;
+}
+
 // Frees the owning character's tail (see TailOwner).
 inline TailOwner::~TailOwner() {
     Chr* chr = reinterpret_cast<Chr*>(reinterpret_cast<char*>(this) - offsetof(Chr, m_TailOwner));
@@ -2377,10 +2466,10 @@ void SetupItemAfterReflection(Chr* chr);
 void EnablePeraShadow(Chr* chr, bool castShadow);
 void SetupMapTextures(Chr* chr);
 
-// FAKE helpers (docs/FAKES.md): bodies of the chr/npc natives kept out of line in another unit, so
-// that ThinLTO inlines them only at the link, after the native's handle lookup (its null path stays
-// in front of their accesses). Direction::finishTurn (chr::FinishPera) and the animation slot
-// teardown (chr::DestroyAnime) are in pera_calculator_have_back_model.cpp; the paused-script test
+// FAKE: helpers with the bodies of the chr/npc natives kept out of line in another unit, so that
+// ThinLTO inlines them only at the link, after the native's handle lookup (its null path stays in
+// front of their accesses). Direction::finishTurn (chr::FinishPera) and the animation slot teardown
+// (chr::DestroyAnime) are in pera_calculator_have_back_model.cpp; the paused-script test
 // (npc::IsPausedAction) in pera_calculator_no_flip_for_pera_dir_check.cpp.
 void FinishDirectionTurn(Direction& direction);
 void DestroyModelAnime(ModelCtrl& ctrl, s32 index);

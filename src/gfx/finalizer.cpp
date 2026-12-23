@@ -10,7 +10,8 @@
 
 namespace gfx {
 
-// g_Manager's device, out of line in src/gfx/manager.cpp (FAKE, docs/FAKES.md: see the sampler's lambda).
+// g_Manager's device, out of line in src/gfx/manager.cpp.
+// FAKE: see the sampler's lambda.
 nn::gfx::Device* GetManagerDevice();
 
 Finalizer::~Finalizer() {
@@ -37,7 +38,7 @@ void Finalizer::operator+=(nn::gfx::DepthStencilState* state) {
 void Finalizer::operator+=(nn::gfx::Sampler* sampler) {
     // FAKE: the device from an accessor of another unit, read first and inlined only at the link: the
     // call keeps the capture's load in the lambda (-O3's ArgumentPromotion would hoist it into the
-    // caller), so it follows g_Manager's load as in main (docs/FAKES.md).
+    // caller), so it follows g_Manager's load as in main.
     m_Functions.emplace_back([sampler]() {
         nn::gfx::Device* device = GetManagerDevice();
         sampler->Finalize(device);

@@ -64,6 +64,8 @@ inline void SetRotateOffset(unit::BTLUNIT* unit, f32 x, f32 y, f32 z) {
     unit::SetPositionKeep(unit->m_RotateOffset, x, y, z);
 }
 
+// Turns the pendulum's angle (degrees, any turn) into its place on the gauge: 0 at 45 degrees to
+// one side, 50 hanging straight down, 100 at 45 degrees to the other.
 inline f32 GetPendulumPct(f32 angle) {
     if (std::fabs(angle) >= 180.0f) {
         if (angle < 0.0f) {
@@ -203,6 +205,7 @@ s32 PendulumCraneTimingMain() {
         f32 pct = GetPendulumPct(ac->m_PendulumAngle);
         (void)g_BattleWork->m_UIManager->getUI<ui::UIPendulumCraneTiming>();
         u16 val;
+// Kept (possibly original): the loop stays rolled, as in main.
 #pragma clang loop unroll(disable)
         for (const PendulumThreshold* p = s_PendulumThresholds;; p++) {
             if (static_cast<f32>(p->threshold) / 100.0f < pct) {

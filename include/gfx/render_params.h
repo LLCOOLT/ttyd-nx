@@ -188,6 +188,12 @@ struct RenderParams {
     char m_IblNameDiff[0x40];  // 0x3ed: "iblName_diff"
     char m_IblNameMetal[0x40];  // 0x42d: "iblName_metal"
 };
+static_assert(sizeof(RenderParams) == 0x470, "RenderParams layout");
+static_assert(offsetof(RenderParams, m_ExpFogHeightFogEnd) == 0xe4, "RenderParams layout");
+static_assert(offsetof(RenderParams, m_TonemapBlackPedestal) == 0x1d4, "RenderParams layout");
+static_assert(offsetof(RenderParams, m_SsrColorIntensityLinearRatio) == 0x240, "RenderParams layout");
+static_assert(offsetof(RenderParams, m_SsrFaceTargetEye) == 0x2e0, "RenderParams layout");
+static_assert(offsetof(RenderParams, m_IblNameMetal) == 0x42d, "RenderParams layout");
 
 inline void RenderParams::init() {
     m_IsLoaded = false;
@@ -363,5 +369,8 @@ struct RenderParamsBlend : public RenderParams {
     const RenderParams* m_To;    // 0x478
     f32 m_Rate;                  // 0x480
 };
+static_assert(sizeof(RenderParamsBlend) == 0x490, "RenderParamsBlend layout");
+static_assert(offsetof(RenderParamsBlend, m_From) == 0x470, "RenderParamsBlend layout");
+static_assert(offsetof(RenderParamsBlend, m_Rate) == 0x480, "RenderParamsBlend layout");
 
 }  // namespace gfx

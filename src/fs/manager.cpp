@@ -49,7 +49,7 @@ const AlignmentRule s_AlignmentRules[] = {
 }  // namespace
 
 // 0x7100ebffd8
-// FAKE: no_destroy (docs/FAKES.md): main registers no destructor for it (no exit-time code).
+// FAKE: no_destroy: main registers no destructor for it (no exit-time code).
 [[clang::no_destroy]] Memory g_Memory;
 
 // nn::fs's own work memory comes from the default heap.
@@ -228,7 +228,7 @@ void MakeZstPath(char* out, const char* path) {
 }
 
 bool CacheExistsZst(const char* path) {
-    // FAKE: u64 out-param (docs/FAKES.md): main's slot for the entry type is 8 bytes.
+    // FAKE: u64 out-param: main's slot for the entry type is 8 bytes.
     u64 typeStorage;
     nn::fs::DirectoryEntryType& type = *reinterpret_cast<nn::fs::DirectoryEntryType*>(&typeStorage);
     char zstPath[FilePath::LENGTH];
@@ -358,15 +358,10 @@ size_t Manager::getAlignment(const char* name) {
 
 }  // namespace fs
 
-// FAKE: instantiates the string sort and unique of the map preload (0x7100305448), which main
-// keeps out of line; the preload draft below would inline them.
+// Kept (possibly original): instantiates the string sort and unique of the map preload (0x7100305448), which main
+// keeps out of line; the preload below would inline them.
 template std::string* std::unique<std::string*, std::__equal_to<std::string, std::string> >(
     std::string*, std::string*, std::__equal_to<std::string, std::string>);
-// FAKE: the __wrap_iter unique of Renderer::endOtherRenderParams keeps its copy here (the preload lambdas
-// used it before they called the pointer form; without this copy the renderer's back end inlines more).
-template std::__wrap_iter<std::string*> std::unique<std::__wrap_iter<std::string*>,
-                                                    std::__equal_to<std::string, std::string> >(
-    std::__wrap_iter<std::string*>, std::__wrap_iter<std::string*>, std::__equal_to<std::string, std::string>);
 template void std::__sort<std::__less<std::string, std::string>&, std::string*>(
     std::string*, std::string*, std::__less<std::string, std::string>&);
 

@@ -3,6 +3,8 @@
 // The aiming display of Koops's and Bobbery's shots (RTTI wld::btl::ui::UIShotTarget, vtable
 // 0x7100ee3950).
 
+#include <stddef.h>
+
 #include "snd/handle_ptr.h"
 #include "wld/btl/ui/ui.h"
 
@@ -53,6 +55,10 @@ public:
     // SHOT_TARGET_STATE_*
     s32 m_State = 0;  // 0x234
 };
+static_assert(sizeof(UIShotTarget) == 0x240, "UIShotTarget layout");
+static_assert(offsetof(UIShotTarget, m_Aim) == 0x1f0, "UIShotTarget layout");
+static_assert(offsetof(UIShotTarget, m_OnTarget) == 0x230, "UIShotTarget layout");
+static_assert(offsetof(UIShotTarget, m_State) == 0x234, "UIShotTarget layout");
 
 // UIShotTarget::m_State: off, shown, closing, closed.
 const s32 SHOT_TARGET_STATE_NONE = 0;

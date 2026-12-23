@@ -9,6 +9,7 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "math/vector.h"
+#include "collision/hit/check_c_tree.h"
 #include "collision/hit/hit_info.h"
 #include "collision/hit/relay_point.h"
 #include "collision/hit/shape_obj.h"
@@ -24,8 +25,6 @@
 #include "wld/fld/player/player.h"
 
 using wld::fld::player::GetMario;
-
-#define HIDDEN __attribute__((visibility("hidden")))
 
 // Script constants (registered by address).
 static const s32 HIT_PLACE_NONE = -1;
@@ -247,15 +246,17 @@ static inline RelayPoint* FindStayPoint(RelayTable& table, u32 group) {
     return found;
 }
 
-// FindStayPoint as IsGroupHit inlines it. FAKE: a memory barrier on the stay break (docs/FAKES.md):
-// main reloads the found point's m_Info at the loop top instead of load-PREing it from this loop's
-// load (the latch's next->m_Info still is PRE'd into the back edge).
+// FindStayPoint as IsGroupHit inlines it.
+// FAKE: a memory barrier on the stay break: main reloads the found point's m_Info at the loop top
+// instead of load-PREing it from this loop's load (the latch's next->m_Info still is PRE'd into the
+// back edge).
 static inline RelayPoint* FindStayPointReload(RelayTable& table, u32 group) {
     RelayPoint* found = nullptr;
     for (RelayPoint* point = table.m_Lists[group]; point != nullptr; point = point->m_Next) {
         if (point->m_Info->m_Group == group) {
             found = point;
             if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
+                // FAKE: an empty asm that counts as a write to memory, so that values are read again after it.
                 FAKE_CLOBBER();
                 break;
             }
@@ -498,14 +499,13 @@ static bool CheckLineSegment(as::string& name, as::string& mesh_name, math::Vec3
 // The distance to the nearest hit of `segment` on the map's own mesh (the object at 0x20 of the
 // field's CollisionMap, its octree m_Tree), 0 without one. The result is constructed before the
 // mesh is looked up (main's stack order and stores).
-// FIXME: CheckCTree is not a CollisionWorld; the class main calls checkSegmentScene on is not mapped.
 // Not `static`: with internal linkage the inlined loads are scheduled before the result's stores.
 inline f32 MapMeshHitLength(CollisionWorld* world, const CollisionSegment& segment) {
     CollisionResult result;
-    CollisionWorld* scene = reinterpret_cast<CollisionWorld*>(world->m_Scene->m_Tree.get());
-    if (scene != nullptr) {
+    const collision::hit::CheckCTree* tree = world->m_Scene->m_Tree.get();
+    if (tree != nullptr) {
         u64 filter = 0;
-        scene->checkSegmentScene(segment, &result, &filter, nullptr, 0, 0);
+        tree->checkSegmentScene(segment, &result, &filter, nullptr, 0, 0);
         if (result.m_Object != nullptr) {
             return result.m_Distance;
         }
@@ -547,8 +547,8 @@ static bool IsHitCollision(const as::string& mesh_owner, const as::string& mesh_
         return false;
     }
     for (RelayPoint* point = FindStayPoint(table, hitplace); point != nullptr; point = NextInGroup(point)) {
-        // FAKE (docs/FAKES.md): m_Info read as its base class, the type NextInGroup's load of the next info
-        // has. GVN then finds that load in the latch and carries the info to the next pass, as in main.
+        // FAKE: m_Info read as its base class, the type NextInGroup's load of the next info has. GVN
+        // then finds that load in the latch and carries the info to the next pass, as in main.
         const collision::hit::HitContact* contact =
             *reinterpret_cast<const collision::hit::HitContact* const*>(&point->m_Info);
         if (point->m_Shape != nullptr) {
@@ -575,9 +575,9 @@ static bool IsHitCollision(wld::chr::ChrHandle mesh_owner, const as::string& mes
         }
         return false;
     }
-    // FAKE: FindStayPointReload (docs/FAKES.md): blocks reusing FindStayPoint's m_Info load across
-    // the stay break so GVN Load-PRE hoists point->m_Info into the preheader after the LICM-hoisted
-    // globals, matching main's preheader order and register allocation.
+    // FAKE: FindStayPointReload: blocks reusing FindStayPoint's m_Info load across the stay break
+    // so GVN Load-PRE hoists point->m_Info into the preheader after the LICM-hoisted globals,
+    // matching main's preheader order and register allocation.
     RelayPoint* point = FindStayPointReload(table, hitplace);
     if (point == nullptr) {
         return false;
@@ -652,15 +652,15 @@ static as::string GetHitMeshName(wld::chr::ChrHandle mesh_owner, s32 hitplace) {
     }
     RelayPoint* point = FindStayPoint(table, hitplace);
     if (point != nullptr) {
-        // FAKE (docs/FAKES.md): an assume that reads the owner's handle index before the info. Nothing of it
-        // is emitted, but the link's lookup reuses that load, so the index is loaded first and its range
-        // outranks the info's for greedy: index in x9, info in x10 as in main.
+        // FAKE: an assume that reads the owner's handle index before the info. Nothing of it is emitted,
+        // but the link's lookup reuses that load, so the index is loaded first and its range outranks
+        // the info's in register allocation: index in x9, info in x10 as in main.
         __builtin_assume(mesh_owner.m_Index != 0xFFFFFFFFu);
         // The info is carried to the next pass (main reads next->m_Info once).
         const collision::hit::HitInfo* info = point->m_Info;
         for (;;) {
-            // FAKE: (docs/FAKES.md) the out-of-line GetHandleObject is inlined only at the link, so the
-            // lookup stays in the loop ahead of the state test (inline get() is unswitched).
+            // FAKE: the out-of-line GetHandleObject is inlined only at the link, so the lookup
+            // stays in the loop ahead of the state test (inline get() is unswitched).
             bool sameOwner =
                 reinterpret_cast<util::HandlePtr*>(point->m_Shape) == util::GetHandleObject(mesh_owner);
             if (info->m_State != collision::hit::HIT_STATE_LEAVE && sameOwner) {
@@ -691,8 +691,8 @@ static bool CheckHitWaterSurface(wld::chr::ChrHandle handle) {
     if (segment.m_End.get_y() < segment.m_Start.get_y()) {
         CollisionResult result;
         bool hit = g_CollisionScene->checkSegment(&result, segment, nullptr, 0x1000000000002);
-        // FAKE: (docs/FAKES.md) __builtin_annotation keeps the null-object check separate so
-        // SimplifyCFG folds !hit || attr >= 0 into a select and routes null-object to the early return.
+        // FAKE: __builtin_annotation keeps the null-object check separate so SimplifyCFG folds !hit ||
+        // attr >= 0 into a select and routes null-object to the early return.
         if (__builtin_annotation(reinterpret_cast<uintptr_t>(result.m_Object), "fake") != 0) {
             if (__builtin_expect(!hit || static_cast<s32>(result.m_Hit.m_Attribute) >= 0, 0)) {
             } else {

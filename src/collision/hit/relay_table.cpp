@@ -316,9 +316,9 @@ RelayPoint* RelayTable::findNext(const RelayPoint* prev, u32 group, const wld::c
 }
 
 // FAKE: unit-local copy of RelayPoint::getPlace() with [[likely]] on the 9 switch cases and
-// __builtin_expect(..., 1) on both case-0 m_Result null checks (docs/FAKES.md) so
-// MachineBlockPlacement tail-duplicates the match check into the unconditional arms without
-// regressing RelayPoint::getPlace().
+// __builtin_expect(..., 1) on both case-0 m_Result null checks so MachineBlockPlacement
+// tail-duplicates the match check into the unconditional arms without regressing
+// RelayPoint::getPlace().
 static inline s32 getPlaceFindKind(const RelayPoint* point) {
     switch (point->m_ShapeGroup) {
     [[likely]] case 0: {
@@ -328,6 +328,7 @@ static inline s32 getPlaceFindKind(const RelayPoint* point) {
         if (area != nullptr) {
             return area->m_Type == 2 ? RELAY_PLACE_MESH : (area->m_Type == 3 ? RELAY_PLACE_MESH_SIDE : RELAY_PLACE_NONE);
         }
+        // Kept (possibly original): branch hint.
         const result::ResultMeshHit* mesh =
             __builtin_expect(info->m_Result != nullptr, 1) ? info->GetResult<result::ResultMeshHit>() : nullptr;
         return mesh != nullptr ? RELAY_PLACE_MESH : RELAY_PLACE_NONE;
@@ -336,6 +337,7 @@ static inline s32 getPlaceFindKind(const RelayPoint* point) {
         return RELAY_PLACE_OTHER;
     [[likely]] case 8:
         return RELAY_PLACE_SHAPE;
+    // Kept (possibly original): branch hint.
     [[likely]] case 0x10:
         return 3;
     [[likely]] case 0x100:
@@ -344,6 +346,7 @@ static inline s32 getPlaceFindKind(const RelayPoint* point) {
         return RELAY_PLACE_MESH_SIDE;
     [[likely]] case 0x800:
         return RELAY_PLACE_SHAPE;
+    // Kept (possibly original): branch hint.
     [[likely]] case 0x4000:
     [[likely]] case 0x8000:
         return RELAY_PLACE_OTHER;

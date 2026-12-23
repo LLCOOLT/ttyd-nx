@@ -13,7 +13,7 @@ namespace collision {
 namespace shape {
 
 // FAKE: start-up's unit emits the shapes' std::type_info first in main, so the hit-test table reaches
-// them through the GOT. Until it is decompiled, this list gives them a definition outside that table.
+// them through the GOT. This list gives them a definition outside that table.
 extern const std::type_info* const g_ShapeTypes[] = {
     &typeid(Point), &typeid(Segment), &typeid(Sphere), &typeid(AABB),
     &typeid(AACylinder), &typeid(YAOBB), &typeid(OBB), &typeid(Ellipse),
@@ -517,6 +517,7 @@ bool HitCylinderYAOBB(const math::Vec3& center, f32 radius, f32 height, const ma
     f32 cy = boxCenter.get_y() + dist0 * axis0.get_y();
     f32 cz = boxCenter.get_z() + dist0 * axis0.get_z();
 
+    // FAKE: `a1x` is bound to s6, the register it has in main.
     register f32 a1x asm("s6") = matrix._m.val[1][0];
     f32 a1y = matrix._m.val[1][1];
     f32 dist1 = a1x * diff.get_x() + a1y * diff.get_y();
@@ -865,8 +866,7 @@ bool HitBoxBox(const math::Vec3& extentA, const math::Vec3& centerA, const math:
 }
 
 // 0x7100229480
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) bool HitSphereAABB(const math::Vec3& center, const f32& radius, const math::Vec3& boxCenter, math::Vec3 extent) {
     if ((boxCenter - center).LengthSquared() < radius * radius) {
         return true;
@@ -876,6 +876,7 @@ __attribute__((noinline)) bool HitSphereAABB(const math::Vec3& center, const f32
     math::Vec3 axis1 = BoxAxis(matrix, 1);
     math::Vec3 axis2 = BoxAxis(matrix, 2);
     math::Vec3 d = center - boxCenter;
+    // FAKE: `qy` is bound to s17, the register it has in main.
     register f32 qy asm("s17") = boxCenter.get_y();
     FAKE_VALUE_FP(qy);
     math::Vec3 m0(vmulq_f32(axis0._v, d._v));
@@ -883,6 +884,7 @@ __attribute__((noinline)) bool HitSphereAABB(const math::Vec3& center, const f32
     register f32 axis0_z asm("s16") = axis0.get_z();
     f32 xy0 = m0.get_x() + axis0_y * d.get_y();
     f32 dist0 = xy0 + axis0_z * d.get_z();
+    // FAKE: an empty asm hides `axis0_y` from the optimiser.
     FAKE_VALUE_FP(axis0_y);
     FAKE_VALUE_FP(axis0_z);
     if (dist0 > extent.get_x()) {
@@ -928,16 +930,16 @@ __attribute__((noinline)) bool HitSphereAABB(const math::Vec3& center, const f32
 }
 
 // 0x71002296a0
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) bool HitSphereBox(const math::Vec3& center, const f32& radius, math::Vec3 extent, const math::Vec3& boxCenter,
                   const math::Mtx43& matrix) {
     if ((boxCenter - center).LengthSquared() < radius * radius) {
         return true;
     }
     math::Vec3 axis0 = BoxAxis(matrix, 0);
+    // FAKE: `axis0_v` is bound to v6, the register it has in main.
     register float32x4_t axis0_v asm("v6") = axis0._v;
-    asm("" : "+w"(axis0_v));
+    FAKE_VALUE_FP(axis0_v);
     axis0._v = axis0_v;
     math::Vec3 d = center;
     d -= boxCenter;

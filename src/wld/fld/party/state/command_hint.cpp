@@ -17,10 +17,11 @@ namespace party {
 // Starts the hint script (src/unknown/7100aa3148.cpp, 0x7100aa3700).
 void StartHintCommand();
 // The thread "party_hint_command" of the hint script (0x7102616c78).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) as::ContextHandle g_HintContext;
 
 // Three steps of SelectHint's script condition (src/unknown/7100aa3148.cpp, 0x7100aa4360).
-// FAKE (docs/FAKES.md): in this unit because main inlines them only at the link; their unit is not known.
+// FAKE: in this unit because main inlines them only at the link; their unit is not known.
 as::Script* FindHintScript(const as::ScriptHandle& handle);
 as::ScriptHandle GetHintScript(const as::ScriptHandle& handle);
 void RunHintContext(const as::ContextHandle& context, bool* result);
@@ -37,7 +38,7 @@ as::Script* FindHintScript(const as::ScriptHandle& handle) {
             goto none;
         }
         u32 index = script->m_HandleIndex;
-        // FAKE (docs/FAKES.md): its own return; the other failed tests share the exit below.
+        // FAKE: its own return; the other failed tests share the exit below.
         if (index == as::HandlePtr::INVALID_INDEX) {
             return nullptr;
         }

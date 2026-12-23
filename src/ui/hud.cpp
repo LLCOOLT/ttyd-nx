@@ -55,8 +55,8 @@
 #include "wld/res/res.h"
 #include "wld/system.h"
 
-// FAKE: msg/message.h (which the drafts here need) declares msg::Handle<Message> extern, so
-// nothing would emit its deleting destructor; main has it among this unit's code (0x71004901d4).
+// Kept (possibly original): msg/message.h declares msg::Handle<Message> extern, so nothing would
+// emit its deleting destructor; main has it among this unit's code (0x71004901d4).
 template class msg::Handle<msg::Message>;
 
 namespace ui {
@@ -433,14 +433,14 @@ void winSheetIn(s32 sheet) {
             }
         }
         // FAKE: the two assumptions (true of any flags in use) keep both values used twice, so that the choice stays a
-        // csel; it becomes a bit insert otherwise (docs/FAKES.md).
+        // csel; it becomes a bit insert otherwise.
         u16 flags = g_WinWork.flags;
         u16 hidden = flags | WIN_CLOSING;
         u16 shown = flags & ~WIN_CLOSING;
         __builtin_assume(static_cast<s16>(hidden) < -5);
         __builtin_assume(shown != 0x7fff);
         g_WinWork.flags = count < 1 ? hidden : shown;
-    } else if (g_WinWork.useItem - 201U >= 2) {
+    } else if (g_WinWork.itemState - 201U >= 2) {
         g_WinWork.flags &= ~WIN_CLOSING;
     }
 }
@@ -1109,10 +1109,10 @@ static void CopyHandle(WinSlot& slot, const eft::Handle& handle) {
     std::memcpy(&slot, &handle, 0x14);
 }
 
-// FAKE (docs/FAKES.md): the sparkle-binding loops as a helper that takes the model handle by value.
-// The handle is then a call-argument temporary, which gets no lifetime markers, so the sound handle
-// earlier in winLogStarStoneOpen shares the effect handle's stack slot as in main. The caller reads
-// the stone's model, then the effect pointer, then builds the handle, in main's order.
+// FAKE: the sparkle-binding loops as a helper that takes the model handle by value. The handle is
+// then a call-argument temporary, which gets no lifetime markers, so the sound handle earlier in
+// winLogStarStoneOpen shares the effect handle's stack slot as in main. The caller reads the
+// stone's model, then the effect pointer, then builds the handle, in main's order.
 static void BindStoneEffect(WinSlot& slot, eft::Effect* effect, gfx::Handle<gfx::models::DefaultObj> stoneModel) {
     for (u32 j = 0; j < static_cast<u32>(effect->m_EmitterCount); j++) {
         if (eft::Emitter* emitter = effect->m_Emitters[j]) {
@@ -1265,7 +1265,7 @@ void winLogStoneCenterSet(WinWork* wp, const nn::util::Vector3f& pos) {
     }
 }
 
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from winLogStarStoneMain.
+// FAKE: noinline: main calls it out of line from winLogStarStoneMain.
 __attribute__((noinline)) void winLogStarStoneCenterUpdate(WinWork* wp) {
     Layer& page = g_WinModel.m_LogStarStone;
     if (page.m_Parts.empty() || !page.isShown()) {
@@ -1471,8 +1471,8 @@ static const bool s_SortUsedReset[8] = {false, false, false, false, true, true, 
 // the log's lists). Called on map setup and release.
 // 0x710047751c
 void winReInit(WinWork* wp) {
-    // FAKE (docs/FAKES.md): the address taken here and the eight flags copied as one value below give
-    // main's `add x8, x0, #0x204` in the entry block and its single 8-byte store.
+    // FAKE: the address taken here and the eight flags copied as one value below give main's `add
+    // x8, x0, #0x204` in the entry block and its single 8-byte store.
     bool* used = wp->sortUsed;
     wp->flags = 0;
     wp->hold = 0;
@@ -1530,7 +1530,7 @@ void winReInit(WinWork* wp) {
     wp->sortBusy = 0;
     wp->sortDescending = 0;
     wp->sortKind = 0;
-    // FAKE (docs/FAKES.md): the last four kinds before the flags, the first four after (main's store order).
+    // FAKE: the last four kinds before the flags, the first four after (main's store order).
     for (s32 i = 4; i < 8; i++) {
         wp->sortTypes[i] = 0;
     }
@@ -1632,7 +1632,7 @@ void winReInit(WinWork* wp) {
         wp->stoneVoices[i] = snd::Handle();
     }
     wp->stoneDecideVoice = snd::Handle();
-    wp->stoneVoices[6] = snd::Handle();  // FAKE (docs/FAKES.md): apart from the loop, main's store order
+    wp->stoneVoices[6] = snd::Handle();  // FAKE: apart from the loop, main's store order
     std::memset(&wp->logBadgeCount, 0, offsetof(WinWork, logEnemies) - offsetof(WinWork, logBadgeCount));
     wp->logEnemies.clear();
     wp->memoState = 0;
@@ -1704,7 +1704,7 @@ void winReInit(WinWork* wp) {
 
 // Fades out the menu's thin black fade, if its layout is up.
 // 0x7100477e60
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from winMarioMain.
+// FAKE: noinline: main calls it out of line from winMarioMain.
 __attribute__((noinline)) void winFadeThinOut() {
     if (!g_WinModel.m_Fade.m_Parts.empty()) {
         g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
@@ -1713,7 +1713,7 @@ __attribute__((noinline)) void winFadeThinOut() {
 
 // The world matrix of the locator on bone `name` of `layer`, or null. When there is none yet, the
 // model's bones are calculated, the locator is made and looked up again. Name of ours.
-// FAKE: always_inline (docs/FAKES.md), so that the menu loop below holds a copy per menu as in main.
+// FAKE: always_inline, so that the menu loop below holds a copy per menu as in main.
 inline __attribute__((always_inline)) const nn::util::MatrixRowMajor4x3fType* GetLocatorWorldMtx(Layer& layer, const char* name) {
     BindModel* model = layer.m_Model;
     if (model != nullptr) {
@@ -1723,7 +1723,7 @@ inline __attribute__((always_inline)) const nn::util::MatrixRowMajor4x3fType* Ge
         }
         model = layer.m_Model;
     }
-    // FAKE: main tests the model again on the path where it was null (docs/FAKES.md).
+    // FAKE: main tests the model again on the path where it was null.
     FAKE_VALUE(model);
     if (model != nullptr) {
         static_cast<nn::g3d::ModelObj*>(model->m_Obj->getG3dModel())
@@ -1751,6 +1751,7 @@ void winModelUpdate() {
     }
     model.m_Common.update();
 
+    // Kept (possibly original): the loop is unrolled as in main.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < WIN_MENU_COUNT; i++) {
         const char* sheet = g_WinWork.shownMenus[1] == i ? "Lct_Sheet_Out" : "Lct_Sheet";
@@ -1761,6 +1762,7 @@ void winModelUpdate() {
     }
     model.m_SystemKey.update();
 
+    // Kept (possibly original): the loop is unrolled as in main.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < WIN_SOUND_BUTTON_COUNT; i++) {
         Layer& btn = model.m_SoundButtons[i];
@@ -2142,8 +2144,7 @@ inline void PrintMenuText(msg::TextWriter* writer, const char16_t* text, s32 len
 
 // Sets menu `menu`'s text `node` ("part/node" too) from message `msgLabel` with two values.
 // 0x7100480ff0
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void winMenuSetText(WinWork* wp, s32 menu, const char* node, const char* msgLabel, s32 value0, s32 value1) {
     (void)wp;
     Layer& layer = g_WinModel.m_Menus[menu];
@@ -2234,7 +2235,7 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
             return;
         }
         ui = layer->findUI(layer->m_Model, node.c_str());
-        // FAKE: stops SimplifyCFG sinking the two arms' common tail; no code (docs/FAKES.md).
+        // FAKE: stops SimplifyCFG sinking the two arms' common tail; no code.
         FAKE_BARRIER();
     } else {
         size_t slash = node.find("/");
@@ -2291,7 +2292,7 @@ void winLogStarStonePlace(WinWork*, f32 angle) {
     for (s32 i = 0; i < 7; i++) {
         Layer& stone = model.m_Stones[i];
         // FAKE: isShown() out of line, inlined only at the link: the unit's own GVN then makes i + 1 on
-        // the skip path too, and the counter stays the loop's only induction variable (docs/FAKES.md).
+        // the skip path too, and the counter stays the loop's only induction variable.
         if (!stone.isVisible()) {
             continue;
         }
@@ -2340,7 +2341,7 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
             return;
         }
         ui = layer->findUI(layer->m_Model, node.c_str());
-        // FAKE: stops SimplifyCFG sinking the two arms' common tail; no code (docs/FAKES.md).
+        // FAKE: stops SimplifyCFG sinking the two arms' common tail; no code.
         FAKE_BARRIER();
     } else {
         size_t slash = node.find("/");
@@ -2367,7 +2368,7 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
             return;
         }
         ui = layer->findUI(layer->m_Model, node.c_str());
-        // FAKE: stops SimplifyCFG sinking the two arms' common tail; no code (docs/FAKES.md).
+        // FAKE: stops SimplifyCFG sinking the two arms' common tail; no code.
         FAKE_BARRIER();
     } else {
         size_t slash = node.find("/");
@@ -2551,8 +2552,8 @@ void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 row, s32
         s32 pages = (count - 1) / visible + 1;
         winScrollBar(layer.findPartModel("Lct_Scroll"), row, pages, rows, "Scroll_L");
         s32 distance = newTop - row;
-        // FAKE: branch weights (docs/FAKES.md). Main lays the unchanged-row path out first and this
-        // body last, and spills list, cursor and top; both come out only with 3/4 and 2/3 here.
+        // FAKE: branch weights. Main lays the unchanged-row path out first and this body last, and
+        // spills list, cursor and top; both come out only with 3/4 and 2/3 here.
         bool near = (distance < 0 ? 0u - static_cast<u32>(distance) : static_cast<u32>(distance)) <= 1;
         if (__builtin_expect_with_probability(near, 1, 0.75) &&
             __builtin_expect_with_probability(static_cast<u32>(g_WinWork.logState) - 9 >= 2, 1, 0.667)) {
@@ -2598,9 +2599,9 @@ inline const wld::fld::item::ItemData* WinItemData(s32 id) {
 }  // namespace
 
 // The data of the letter called `name`, or null.
-// FAKE: `weak` with external linkage (docs/FAKES.md): the compile-time inliner leaves it alone and the link inlines
-// it, so the name string's c_str() appears in the callers only then (main hoists the name's inline-data address
-// after the label strings' in winMailListUpdate / winMailUnitsSet). It takes the string, not its characters.
+// FAKE: `weak` with external linkage: the compile-time inliner leaves it alone and the link inlines it, so the
+// name string's c_str() appears in the callers only then (main hoists the name's inline-data address after the
+// label strings' in winMailListUpdate / winMailUnitsSet). It takes the string, not its characters.
 __attribute__((weak)) const wld::fld::data::UIMailData* WinFindMailData(const std::string& text) {
     const char* name = text.c_str();
     if (name == nullptr) {
@@ -2893,6 +2894,7 @@ void winMemoPrintText(WinWork* wp, const std::string& node, const std::string& l
             ui->m_TextPane.get()->m_Writer->m_Pane->m_NarrowStyle = false;
         } else {
             gfx::shapes::TextPane** pane = &writer->m_Pane;
+            // FAKE: an empty asm hides `pane` from the optimiser.
             FAKE_VALUE(pane);
             (*pane)->m_NarrowStyle = true;
         }
@@ -3159,6 +3161,7 @@ bool winSoundGalleryHasNew(WinWork* wp, s32 chapter) {
     }
     u64 countU = static_cast<u64>(static_cast<u32>(count));
     s64 off = static_cast<s64>(offsetof(pouch::PouchData, gallerySoundNostalgicOpen)) + chapter * 50;
+    // FAKE: the annotation hides `off + 1` from the optimiser.
     for (u64 i = 0; i < countU; i++, off = __builtin_annotation(off + 1, "fake")) {
         const wld::fld::data::UIGallerySoundData* sound =
             wld::fld::data::GetGallerySound(chapter, musicBadges > 0, static_cast<s32>(i));
@@ -3172,6 +3175,7 @@ bool winSoundGalleryHasNew(WinWork* wp, s32 chapter) {
             continue;
         }
         const bool* p1 = reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(pouch::g_PouchData) + off);
+        // FAKE: an empty asm hides `p1` from the optimiser.
         FAKE_VALUE(p1);
         const bool* p2 = p1 - 500;
         FAKE_VALUE(p2);
@@ -3230,9 +3234,9 @@ void winItemUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, Layer* unit,
     }
     SetItemIcon(*unit, id);
     unit->show();
-    // FAKE: (docs/FAKES.md) both m_Model null tests read the field as a u64: GVN then has no pointer
-    // equality to propagate, so the merged model keeps the loaded value on the null edges (main's x25)
-    // and the grey-scale lookup's dereference does not make the tests dead.
+    // FAKE: both m_Model null tests read the field as a u64: GVN then has no pointer equality to
+    // propagate, so the merged model keeps the loaded value on the null edges (main's x25) and the
+    // grey-scale lookup's dereference does not make the tests dead.
     if (*reinterpret_cast<const u64*>(&unit->m_Model) != 0) {
         reinterpret_cast<nn::util::Vector3f&>(unit->m_Model->m_Translate) = pos;
     }
@@ -3269,6 +3273,7 @@ void winItemListUnitSet(WinWork* wp, s32 list, s32 index, const math::Vec3& pos,
 // 0x710048a3e0
 void winBadgeUnitsShow(WinWork* wp, bool show) {
     WinModel& model = g_WinModel;
+    // Kept (possibly original): the loop is unrolled as in main.
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < WIN_BADGE_UNIT_COUNT; i++) {
         if (show) {
@@ -3354,6 +3359,7 @@ namespace {
 
 // Shows letter `index` of the mail list on mail unit `unit`: its number, title and sender, the
 // letter's kind and its completion icon.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) void SetMailUnit(Layer& unit, s32 index) {
     std::string name = g_WinWork.mails[index].name;
     const wld::fld::data::UIMailData* data = WinFindMailData(name);
@@ -3400,7 +3406,7 @@ inline __attribute__((always_inline)) void SetMailUnit(Layer& unit, s32 index) {
 // 0x710048c398
 void winMailUnitsSet(WinWork* wp) {
     WinModel& model = g_WinModel;
-    if (model.m_MailOpenWindow.m_Parts.empty()) {
+    if (model.m_Menus[WIN_MENU_ITEM].m_Parts.empty()) {
         return;
     }
     for (s32 i = 0; i < WIN_MAIL_UNIT_COUNT; i++) {
@@ -3502,7 +3508,7 @@ inline f32 MailBodyHeight(const wld::fld::data::UIMailData* mail, msg::TextWrite
 
 // The letter's text pane's UI, with the model and root tests kept as two branches: main does not
 // speculate the root load into the model test's block (as winMailScrollMax).
-// FAKE: empty asm barrier between the tests (docs/FAKES.md).
+// FAKE: empty asm barrier between the tests.
 inline UI* FindMailBody(Layer& layer) {
     BindModel* model = layer.m_Model;
     if (model == nullptr) {
@@ -3516,8 +3522,8 @@ inline UI* FindMailBody(Layer& layer) {
 }
 
 // The UI of the node path `node` of `layer` ("part/node", or a node of the layer's own model).
-// FAKE: two empty asm barriers (docs/FAKES.md): one between the model and root tests, as in
-// FindMailBody, and one that stops SimplifyCFG sinking the two paths' common tail.
+// FAKE: two empty asm barriers: one between the model and root tests, as in FindMailBody, and one
+// that stops SimplifyCFG sinking the two paths' common tail.
 inline UI* FindNodeUI(Layer& layer, const std::string& node) {
     if (node.find("/") == std::string::npos) {
         // Read before the barrier, so it is the pointer find() already used.
@@ -3526,6 +3532,7 @@ inline UI* FindNodeUI(Layer& layer, const std::string& node) {
         if (model == nullptr) {
             return nullptr;
         }
+        // FAKE: an empty asm, so that the code before and after it is not merged or moved.
         FAKE_BARRIER_VOLATILE();
         if (layer.m_Root == nullptr) {
             return nullptr;
@@ -3738,8 +3745,8 @@ f32 winMailScrollMax(WinWork* wp, const wld::fld::data::UIMailData* mail) {
     f32 height = -650.0f;
     Layer& layer = g_WinModel.m_MailOpenWindow;
     if (BindModel* model = layer.m_Model) {
-        // FAKE: empty asm barrier (docs/FAKES.md): main tests m_Model and m_Root with two
-        // branches to the shared tail; without it SimplifyCFG speculates the root load (ccmp).
+        // FAKE: empty asm barrier: main tests m_Model and m_Root with two branches to the shared
+        // tail; without it SimplifyCFG speculates the root load (ccmp).
         FAKE_BARRIER_VOLATILE();
         if (layer.m_Root != nullptr) {
             UI* ui = layer.findUI(model, "Txt_MailBody");

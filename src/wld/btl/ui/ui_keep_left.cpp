@@ -18,6 +18,7 @@ namespace ui {
 
 UIKeepLeft::~UIKeepLeft() {}
 
+// Loads the hammer, the row of lights, the star, the stick and the check mark.
 void UIKeepLeft::entry() {
     if (isEntried()) {
         return;
@@ -68,12 +69,14 @@ void UIKeepLeft::entry() {
     UIBase::entry();
 }
 
+// Frees the display.
 void UIKeepLeft::release() {
     if (isEntried()) {
         UIBase::release();
     }
 }
 
+// Finds the last light that is lit, and hides the display when its closing animation is over.
 void UIKeepLeft::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -143,7 +146,7 @@ void UIKeepLeft::drawAC() {
                 }
                 m_Points[i].m_Layer->show();
             }
-            // FAKE: branch weight (docs/FAKES.md): main places the star's time test out of line.
+            // Kept (possibly original): branch weight: main places the star's time test out of line.
             if (lights > count && __builtin_expect(lights - 1 <= count, 0)) {
                 UILayer* star = m_Star;
                 if (!(static_cast<f32>(ac->m_Params[5]) - ac->m_KeepLeftStarTime < 0.0f)) {
@@ -171,12 +174,14 @@ void UIKeepLeft::drawAC() {
     }
 }
 
+// Draws the display as the action command stands.
 // 0x71007e6afc
 void UIKeepLeft::draw() {
     drawAC();
     UIBase::draw();
 }
 
+// Does nothing: start() opens the display.
 void UIKeepLeft::show() {}
 
 // The locators of the lights and the star for each length of the row (0x7100ee2eb0).
@@ -247,6 +252,7 @@ void UIKeepLeft::start() {
     m_State = KEEP_LEFT_STATE_SHOWN;
 }
 
+// Hides the display.
 void UIKeepLeft::hide() {
     m_Base->clearFollowAll();
     m_Hammer->clearFollowAll();

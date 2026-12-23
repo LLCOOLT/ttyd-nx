@@ -1,7 +1,7 @@
 // The pouch script natives and pouch::GswEvent (script type sw::GswEvent).
 
-// FAKE (docs/FAKES.md): as in src/wld/btl/data/data.cpp, the searches let the hash escape, so
-// SetGswEvent's strcpy after them is no tail call.
+// FAKE: as in src/wld/btl/data/data.cpp, the searches let the hash escape, so SetGswEvent's strcpy
+// after them is no tail call.
 #define SND_FND_STRING_FIND_HASH_ESCAPES
 
 #include <stdio.h>
@@ -25,6 +25,7 @@ const s32 GSW_EVENT_COUNT = 406;
 }  // namespace
 
 // The numbers of the story events by name (0x71025a2cd0); filled with the names.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) snd::fnd::StringFind<s32> s_GswEventTable(GSW_EVENT_COUNT);
 
 // The name of every story event, by number (0x71025a2cf0). Filled from the field data at start.
@@ -51,7 +52,7 @@ inline s32 GetCurrentEventNo() {
 }  // namespace
 
 // The warning print, compiled out in the release build.
-// FAKE: the message is passed by value, so the string is still built and its size store kept (docs/FAKES.md).
+// FAKE: the message is passed by value, so the string is still built and its size store kept.
 static void PrintWarning(std::string) {}
 
 // 0x71006591c4

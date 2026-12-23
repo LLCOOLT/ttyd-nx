@@ -76,6 +76,7 @@ bool IsHit(const AACylinder& a, const Point& b) {
         return false;
     }
     f32 radius = a.radius;
+    // FAKE: `radiusSquared` is bound to s4, the register it has in main.
     register f32 radiusSquared asm("s4") = radius * radius;
     FAKE_VALUE_FP(radiusSquared);
     register f32 dy2 asm("s3") = d.get_y() * d.get_y();
@@ -83,6 +84,7 @@ bool IsHit(const AACylinder& a, const Point& b) {
     f32 xy = d.get_x() * d.get_x() + dy2;
     f32 dz = b.pos.get_z() - bottom.get_z();
     f32 z2 = dz * dz;
+    // FAKE: `t2` is bound to s2, the register it has in main.
     register f32 t2 asm("s2") = t * t;
     FAKE_VALUE_FP(t2);
     f32 tt = t2 / lengthSquared;
@@ -175,7 +177,7 @@ bool IsHit(const Segment& a, const YAOBB& b) {
 }
 
 bool IsHit(const Segment& a, const OBB& b) {
-    // FAKE: as above.
+    // FAKE: `end` is bound and the extent copied as for YAOBB, for main's register order.
     const math::Vec3& end = a.end;
     math::Vec3 center = b.GetCenter();
     return HitSegmentBox(a.start, end, math::Vec3(b.extent._v), center, b.matrix);
@@ -208,7 +210,7 @@ bool IsHit(const Sphere& a, const AACylinder& b) {
         }
     }
     f32 radius = a.radius;
-    // FAKE: the branch hint makes the early-out edges cold enough that block placement lays the
+    // Kept (possibly original): the branch hint makes the early-out edges cold enough that block placement lays the
     // `return true` block out right before the shared epilogue, as main.
     if (__builtin_expect(radius > 0.0f, 1)) {
         if (std::fabs(d.get_y()) <= radius) {
@@ -267,7 +269,7 @@ bool IsHit(const AABB& a, const YAOBB& b) {
 }
 
 bool IsHit(const AABB& a, const OBB& b) {
-    // FAKE: as above.
+    // FAKE: `center` is bound first as for YAOBB, for main's register order.
     const math::Vec3& center = a.center;
     math::Mtx43 rotation;
     math::Vec3 boxCenter = b.GetCenter();

@@ -7,7 +7,7 @@
 
 namespace gfx {
 
-// Out of line (docs/FAKES.md, the components' destructors): inlined into
+// FAKE: defined here and not in the header: inlined into
 // DefaultObj::_createComponents at link time.
 AnisoCoatingComponent::AnisoCoatingComponent() = default;
 

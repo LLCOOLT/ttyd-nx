@@ -32,6 +32,8 @@ struct SelectValue {
         const char* string;  // SELECT_VALUE_STRING
     } value;  // 0x8
 };
+static_assert(sizeof(SelectValue) == 0x10, "SelectValue layout");
+static_assert(offsetof(SelectValue, value) == 0x8, "SelectValue layout");
 
 // One entry of the window kinds' table (wld::fld::data::s_UISelectWindowData in data_ui.elf).
 struct UISelectWindowData {
@@ -51,6 +53,9 @@ struct UISelectWindowData {
     s32 rowCount;  // 0x60: rows shown before the list scrolls
     u8 pad_64[0x68 - 0x64];
 };
+static_assert(sizeof(UISelectWindowData) == 0x68, "UISelectWindowData layout");
+static_assert(offsetof(UISelectWindowData, nameNode) == 0x38, "UISelectWindowData layout");
+static_assert(offsetof(UISelectWindowData, rowCount) == 0x60, "UISelectWindowData layout");
 
 // The state of the select window's list (the object at SelectWindow + 0xa50; the class name is
 // not known).
@@ -113,6 +118,8 @@ struct SelectWork {
     SelectValue kind;  // 0x9c8
 };
 static_assert(offsetof(SelectWork, kind) == 0x9c8, "SelectWork layout");
+static_assert(sizeof(SelectWork::Item) == 0x8, "SelectWork::Item layout");
+static_assert(offsetof(SelectWork::Item, value) == 0x4, "SelectWork::Item layout");
 // Empties the work of a selection window, its kind the integer 0.
 void ResetSelectWork(SelectWork* work);
 

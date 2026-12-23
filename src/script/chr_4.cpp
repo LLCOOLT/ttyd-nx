@@ -31,6 +31,7 @@ using wld::chr::ChrHandle;
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
+// The object a handle points at, or null once it is gone.
 // FAKE: the unchecked lookup reading the serial first, as some natives' code does.
 static Chr* LookupSerialFirst(const ChrHandle& handle) {
     u64 serial = handle.m_Serial;
@@ -40,50 +41,59 @@ static Chr* LookupSerialFirst(const ChrHandle& handle) {
     return slot.serial == serial ? chr : nullptr;
 }
 
+// Keeps the back of a paper character from being drawn.
 static void DisableBackFace(ChrHandle handle) {
     handle->disableBackFace();
     as::Context::current()->done();
 }
 
+// Lets the back of a paper character be drawn again.
 static void EnableBackFace(ChrHandle handle) {
     handle->enableBackFace();
     as::Context::current()->done();
 }
 
+// The direction a character faces, in degrees.
 static f32 GetDir(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_Dir;
 }
 
+// Lets the game turn a character again.
 static void EnableSetDir(ChrHandle handle) {
     handle->m_SetDirDisabled = false;
     as::Context::current()->done();
 }
 
+// Keeps the game from turning a character.
 static void DisableSetDir(ChrHandle handle) {
     handle->m_SetDirDisabled = true;
     as::Context::current()->done();
 }
 
+// The rotation of a character's model, in degrees.
 static math::Vec3 GetRot(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_Rot;
 }
 
+// The rotation of a character's model about the vertical axis, in degrees.
 static f32 GetRotY(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_Rot.get_y();
 }
 
+// The rotation of a character's model about the z axis, in degrees.
 static f32 GetRotZ(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_Rot.get_z();
 }
 
+// Sets the rotation of a character's model about the x axis, in degrees.
 static void SetRotX(ChrHandle handle, f32 x) {
     Chr* chr = LookupSerialFirst(handle);
     chr->m_Rot.set_x(x);
@@ -91,6 +101,7 @@ static void SetRotX(ChrHandle handle, f32 x) {
     as::Context::current()->done();
 }
 
+// Sets the rotation of a character's model about the vertical axis, in degrees.
 static void SetRotY(ChrHandle handle, f32 y) {
     Chr* chr = LookupSerialFirst(handle);
     chr->m_Rot.set_y(y);
@@ -98,6 +109,7 @@ static void SetRotY(ChrHandle handle, f32 y) {
     as::Context::current()->done();
 }
 
+// Sets the rotation of a character's model about the z axis, in degrees.
 static void SetRotZ(ChrHandle handle, f32 z) {
     Chr* chr = handle.operator->();
     chr->m_Rot.set_z(z);
@@ -105,35 +117,41 @@ static void SetRotZ(ChrHandle handle, f32 z) {
     as::Context::current()->done();
 }
 
+// The point a character's model turns around.
 static math::Vec3 GetRotCenter(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_RotCenter;
 }
 
+// Sets the order in which the three rotations of a character are applied (ROTATE_*).
 static void SetRotOrder(ChrHandle handle, s32 order) {
     handle->m_RotOrder = order;
     as::Context::current()->done();
 }
 
+// The second rotation of a character's model, which is added to the first, in degrees.
 static math::Vec3 Get2ndRot(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_2ndRot;
 }
 
+// The second rotation of a character's model about the vertical axis, in degrees.
 static f32 Get2ndRotY(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_2ndRot.get_y();
 }
 
+// The second rotation of a character's model about the z axis, in degrees.
 static f32 Get2ndRotZ(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_2ndRot.get_z();
 }
 
+// Sets the second rotation of a character's model about the x axis, in degrees.
 static void Set2ndRotX(ChrHandle handle, f32 deg) {
     Chr* chr = handle.operator->();
     chr->m_2ndRot.set_x(deg);
@@ -141,6 +159,7 @@ static void Set2ndRotX(ChrHandle handle, f32 deg) {
     chr->updateAttached();
 }
 
+// Sets the second rotation of a character's model about the vertical axis, in degrees.
 static void Set2ndRotY(ChrHandle handle, f32 deg) {
     Chr* chr = handle.operator->();
     chr->m_2ndRot.set_y(deg);
@@ -155,41 +174,51 @@ static void Set2ndRotZOf(Chr* chr, f32 deg) {
     chr->updateAttached();
 }
 
+// Sets the second rotation of a character's model about the z axis, in degrees.
 // 0x71005a71f0
 static void Set2ndRotZ(ChrHandle handle, f32 deg) {
     Set2ndRotZOf(handle.get(), deg);
 }
 
+// Sets the rotation about the x axis without moving what is attached to the character.
 static void SetRotX_Fast(ChrHandle handle, f32 x) {
     handle->m_Rot.set_x(x);
     as::Context::current()->done();
 }
 
+// Sets the rotation about the vertical axis without moving what is attached to the character.
 static void SetRotY_Fast(ChrHandle handle, f32 y) {
     handle->m_Rot.set_y(y);
     as::Context::current()->done();
 }
 
+// Sets the rotation about the z axis without moving what is attached to the character.
 static void SetRotZ_Fast(ChrHandle handle, f32 z) {
     handle->m_Rot.set_z(z);
     as::Context::current()->done();
 }
 
+// Sets the second rotation about the x axis without moving what is attached to the character.
 static void Set2ndRotX_Fast(ChrHandle handle, f32 x) {
     handle->m_2ndRot.set_x(x);
     as::Context::current()->done();
 }
 
+// Sets the second rotation about the vertical axis without moving what is attached to the
+// character.
 static void Set2ndRotY_Fast(ChrHandle handle, f32 y) {
     handle->m_2ndRot.set_y(y);
     as::Context::current()->done();
 }
 
+// Sets the second rotation about the z axis without moving what is attached to the character.
 static void Set2ndRotZ_Fast(ChrHandle handle, f32 z) {
     handle->m_2ndRot.set_z(z);
     as::Context::current()->done();
 }
 
+// Whether characters of the turning kind `check_pera_type` (PeraType_*) turn by a direction rather
+// than by a rotation of the model.
 static bool IsConvertPeraDir(s32 check_pera_type) {
     as::Context::current()->done();
     switch (check_pera_type) {
@@ -205,16 +234,19 @@ static bool IsConvertPeraDir(s32 check_pera_type) {
     }
 }
 
+// Mirrors the picture of a character, or not.
 static void SetImageFlip(ChrHandle handle, bool flip) {
     handle->setImageFlip(flip);
     as::Context::current()->done();
 }
 
+// Whether the direction of a paper character is held fixed.
 static bool IsFixPeraDir(ChrHandle handle) {
     as::Context::current()->done();
     return (handle->m_Direction.m_Flags & wld::chr::DIRECTION_FIX_PERA_DIR) != 0;
 }
 
+// Flips a paper character to its left side at once, unless it has a model of its own for the back.
 static void FlipLeft(ChrHandle handle) {
     Chr* chr = LookupSerialFirst(handle);
     if (chr->m_Direction.m_PeraType != wld::chr::PeraType_HaveBackModel) {
@@ -223,6 +255,7 @@ static void FlipLeft(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// Flips a paper character to its right side at once, unless it has a model of its own for the back.
 static void FlipRight(ChrHandle handle) {
     Chr* chr = LookupSerialFirst(handle);
     if (chr->m_Direction.m_PeraType != wld::chr::PeraType_HaveBackModel) {
@@ -231,34 +264,40 @@ static void FlipRight(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// The rotation of a character's model about the x axis, in degrees.
 static f32 GetRotX(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_Rot.get_x();
 }
 
+// The second rotation of a character's model about the x axis, in degrees.
 static f32 Get2ndRotX(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_2ndRot.get_x();
 }
 
+// How a character turns (PeraType_*), such as by flipping its paper or as a solid model.
 static s32 GetPeraType(ChrHandle handle) {
     s32 type = LookupSerialFirst(handle)->m_Direction.m_PeraType;
     as::Context::current()->done();
     return type;
 }
 
+// Sets how a character turns (PeraType_*), such as by flipping its paper or as a solid model.
 static void SetPeraType(ChrHandle handle, s32 type) {
     handle.get()->m_Direction.setPeraType(type);
     as::Context::current()->done();
 }
 
+// Sets how many degrees a character may turn in one step while it chases or flees.
 static void SetCorrectAngleMax(ChrHandle handle, f32 max) {
     handle->m_Direction.m_CorrectAngleMax = max;
     as::Context::current()->done();
 }
 
+// Sets the rotation of a character's model, in degrees.
 static void SetRot(ChrHandle handle, math::Vec3& rot) {
     Chr* chr = handle.operator->();
     chr->m_Rot = rot;
@@ -266,11 +305,13 @@ static void SetRot(ChrHandle handle, math::Vec3& rot) {
     as::Context::current()->done();
 }
 
+// Sets the point a character's model turns around.
 static void SetRotCenter(ChrHandle handle, math::Vec3 center) {
     handle->m_RotCenter = center;
     as::Context::current()->done();
 }
 
+// Sets the second rotation of a character's model, in degrees.
 static void Set2ndRot(ChrHandle handle, math::Vec3& rot) {
     Chr* chr = handle.operator->();
     chr->m_2ndRot = rot;
@@ -278,23 +319,26 @@ static void Set2ndRot(ChrHandle handle, math::Vec3& rot) {
     as::Context::current()->done();
 }
 
+// Sets the rotation without moving what is attached to the character.
 static void SetRot_Fast(ChrHandle handle, const math::Vec3& rot) {
     handle->m_Rot = rot;
     as::Context::current()->done();
 }
 
+// Sets the second rotation without moving what is attached to the character.
 static void Set2ndRot_Fast(ChrHandle handle, const math::Vec3& rot) {
     handle->m_2ndRot = rot;
     as::Context::current()->done();
 }
 
+// The direction a character faces, as a vector.
 static math::Vec3 GetDirVec(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->getDirVec();
 }
 
-// FAKE: natives not decompiled yet, declared for their registration records.
+// Turns a character by `rot` degrees from where it faces now. With `direct` it does so at once.
 static void Rot(ChrHandle handle, f32 rot, bool direct) {
     Chr* chr = LookupSerialFirst(handle);
     chr->m_Dir = wld::chr::WrapDeg(chr->m_Dir + rot);
@@ -322,14 +366,16 @@ static void FixPeraDir(ChrHandle handle, bool is_fix, bool reset_internal_dir) {
             if (left) {
                 if (front) {
                     offset = 210.0f;
-                    asm("");
+                    // FAKE: an empty asm, so that the code before and after it is not merged or moved.
+                    FAKE_BARRIER();
                 } else {
                     offset = 330.0f;
                 }
             } else {
                 if (front) {
                     offset = 150.0f;
-                    asm("");
+                    // FAKE: an empty asm, so that the code before and after it is not merged or moved.
+                    FAKE_BARRIER();
                 } else {
                     offset = 20.0f;
                 }
@@ -350,6 +396,7 @@ static void FixPeraDir(ChrHandle handle, bool is_fix, bool reset_internal_dir) {
     as::Context::current()->done();
 }
 
+// Lets a paper character always show its front, turned by `angle` degrees.
 // 0x71005a38d0
 static void FixFrontDir(ChrHandle handle, f32 angle) {
     Chr* chr = handle.operator->();
@@ -357,6 +404,7 @@ static void FixFrontDir(ChrHandle handle, f32 angle) {
     as::Context::current()->done();
 }
 
+// Ends FixFrontDir, so that a character turns as before.
 static void UnfixFrontDir(ChrHandle handle) {
     Chr* chr = handle.get();
     chr->m_Direction.m_FixFrontAngle = 0.0f;
@@ -365,21 +413,26 @@ static void UnfixFrontDir(ChrHandle handle) {
     }
     as::Context::current()->done();
 }
+// Does nothing in this version.
 static void FaceFront(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// Does nothing in this version.
 static void FaceBack(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// Draws a character flat, or not.
 // 0x71005a3e60
 static void SetFlat(ChrHandle handle, bool flat) {
     handle.get()->m_ModelLoads.setFlat(flat);
     as::Context::current()->done();
 }
 
-// FAKE (HIDDEN): the core of Look and LookSetMayaRotY (main passes the rotation last: its argument
+// The direction for an angle seen from the camera, with either the camera of the game or the camera
+// angle `mayaRotY`.
+// FAKE: hidden visibility: the core of Look and LookSetMayaRotY (main passes the rotation last: its argument
 // copies come out in that order): turns the character to the direction
 // `dir` (0 to 5) off the camera's angle, or off the rotation `mayaRotY` when `setMayaRotY`.
 // Directions 4 and 5 keep the side a turning paper model shows.
@@ -388,6 +441,9 @@ static inline f32 LookAngle(Chr* chr, f32 mayaRotY, f32 offset, bool setMayaRotY
                        : chr->m_ModelLoads.m_Model.operator->()->getCameraAngle() + offset;
 }
 
+// Turns a character towards a side of the screen: 0 and 2 are left, 1 and 3 are right; 4 and 5 are
+// the two directions along the view, and keep the side a turning paper shows. With `setMayaRotY` the
+// camera angle is given instead of read. Unknown: which of 4 and 5 faces the viewer.
 // 0x71005a3160
 HIDDEN void LookCore(Chr* chr, s32 dir, bool flag, bool setMayaRotY, f32 mayaRotY) {
     switch (dir) {
@@ -441,6 +497,7 @@ HIDDEN void LookCore(Chr* chr, s32 dir, bool flag, bool setMayaRotY, f32 mayaRot
     chr->applyDir(flag, false);
 }
 
+// Turns a character towards a side of the screen. With `flag` it does so at once.
 // 0x71005a3f60
 static void Look(ChrHandle handle, s32 dir, bool flag) {
     Chr* chr = wld::GetSerialFirst(handle);
@@ -450,6 +507,8 @@ static void Look(ChrHandle handle, s32 dir, bool flag) {
     as::Context::current()->done();
 }
 
+// Turns a character towards a side of the screen, as seen by a camera with the angle `maya_rot_y`.
+// With `flag` it does so at once.
 static void LookSetMayaRotY(ChrHandle handle, const f32 maya_rot_y, s32 dir, bool flag) {
     LookCore(handle.get(), dir, flag, true, maya_rot_y);
     as::Context::current()->done();
@@ -506,12 +565,15 @@ static inline void LookToSide(Chr* chr, const math::Vec3& pos, bool direct) {
     chr->applyDir(direct, false);
 }
 
+// Turns a character left or right, to the side where a point is. With `direct` it does so at once.
 // 0x71005a4940
 static void LookTo(ChrHandle handle, const math::Vec3& target_pos, bool direct) {
     LookToSide(LookupSerialFirst(handle), target_pos, direct);
     as::Context::current()->done();
 }
 
+// Turns a character left or right, to the side where another one is. With `direct` it does so at
+// once.
 // 0x71005a4b10
 static void LookTo(ChrHandle handle, ChrHandle target, bool direct) {
     // The character's handle read in place, interleaved with the target's position (its serial first,
@@ -559,6 +621,7 @@ static void LookToByCamDir(ChrHandle handle, ChrHandle target, bool direct) {
     chr->applyDir(direct, false);
     as::Context::current()->done();
 }
+// Lets a character keep looking at another one.
 static void LockLook(ChrHandle handle, ChrHandle target) {
     Chr* chr = handle.operator->();
     ChrHandle lookTarget = target;
@@ -567,6 +630,7 @@ static void LockLook(ChrHandle handle, ChrHandle target) {
     as::Context::current()->done();
 }
 
+// Lets a character keep looking at a point.
 static void LockLook(ChrHandle handle, const math::Vec3& target_pos) {
     Chr* chr = handle.operator->();
     chr->m_LockLook = true;
@@ -574,6 +638,7 @@ static void LockLook(ChrHandle handle, const math::Vec3& target_pos) {
     as::Context::current()->done();
 }
 
+// Ends LockLook.
 static void UnlockLook(ChrHandle handle) {
     Chr* chr = handle.operator->();
     chr->m_LockLook = false;
@@ -602,6 +667,7 @@ static inline f32 GetDirFromCamera(Chr* chr) {
     return wld::chr::WrapDeg(dir + chr->m_ModelLoads.m_Model.operator->()->getCameraAngle());
 }
 
+// Whether a character shows its front.
 // 0x71005a5370
 static bool CheckLookFront(ChrHandle handle) {
     as::Context::current()->done();
@@ -613,6 +679,7 @@ static bool CheckLookFront(ChrHandle handle) {
     return handle.get()->m_Direction.isFrontFace();
 }
 
+// Whether a character faces left on the screen.
 // 0x71005a56b0
 static bool CheckLookLeft(ChrHandle handle) {
     as::Context::current()->done();
@@ -632,11 +699,13 @@ static bool IsPeraFlipping(Chr* chr) {
     return (chr->m_Direction.m_Flags & wld::chr::DIRECTION_PERA_FLIP) != 0;
 }
 
+// Whether a paper character is flipping to its other side now.
 // 0x71005a5980
 static bool IsDoingPeraFlip(ChrHandle handle) {
     as::Context::current()->done();
     return IsPeraFlipping(handle.get());
 }
+// Turns a character to the direction `dir` in degrees. With `direct` it does so at once.
 static void SetDir(ChrHandle handle, f32 dir, bool direct) {
     Chr* chr = LookupSerialFirst(handle);
     chr->m_Dir = dir;
@@ -655,6 +724,7 @@ static math::Vec3 CalcRotVec(ChrHandle handle, math::Vec3& vec) {
     return math::Vec3(nn::util::neon::VectorTransformNormal(vec._v, m));
 }
 
+// Waits until a paper character has finished flipping.
 static void WaitPeraEnd(ChrHandle handle) {
     Chr* chr = handle.get();
     if (chr != nullptr && !chr->m_Direction.isPeraEnd()) {
@@ -691,6 +761,8 @@ static bool IsConvertPeraRotY(s32 check_pera_type) {
     }
 }
 
+// Converts a rotation of a model to a direction for the turning kind `check_pera_type`. Returns
+// false when that kind turns by a rotation.
 static bool RotYConvertPeraDir(f32 input_dir, s32 check_pera_type, float& dir) {
     as::Context::current()->done();
     switch (check_pera_type) {
@@ -707,6 +779,8 @@ static bool RotYConvertPeraDir(f32 input_dir, s32 check_pera_type, float& dir) {
     }
 }
 
+// Converts a direction to a rotation of a model. Returns false when the turning kind
+// `check_pera_type` turns by a direction.
 static bool DirConvertPeraRotY(f32 input_dir, s32 check_pera_type, float& rot_y) {
     as::Context::current()->done();
     if (check_pera_type == wld::chr::PeraType_Nothing) {
@@ -714,6 +788,8 @@ static bool DirConvertPeraRotY(f32 input_dir, s32 check_pera_type, float& rot_y)
     }
     return check_pera_type == wld::chr::PeraType_Nothing;
 }
+// Whether the turning kind `type` (PeraType_*) turns by a direction rather than by a rotation of
+// the model.
 static bool HasPeraDir(s32 type) {
     switch (type) {
     case wld::chr::PeraType_Normal:
@@ -728,6 +804,8 @@ static bool HasPeraDir(s32 type) {
     }
 }
 
+// Where a character faces, as a direction for the turning kind `check_pera_type`. Returns false
+// when that kind turns by a rotation.
 static bool ChrConvertPeraDir(ChrHandle handle, s32 check_pera_type, float& dir) {
     Chr* chr = handle.get();
     as::Context::current()->done();
@@ -746,6 +824,8 @@ static bool ChrConvertPeraDir(ChrHandle handle, s32 check_pera_type, float& dir)
     return false;
 }
 
+// Where a character faces, as a rotation for the turning kind `check_pera_type`. Returns false when
+// it cannot be converted.
 static bool ChrConvertPeraRotY(ChrHandle handle, s32 check_pera_type, float& rot_y) {
     Chr* chr = handle.get();
     as::Context::current()->done();
@@ -773,6 +853,7 @@ static bool ChrConvertPeraRotY(ChrHandle handle, s32 check_pera_type, float& rot
     return converted;
 }
 
+// Lets a character lean with the slope of the ground it stands on, or not.
 // 0x71005a87b0
 static void SetUseFootNormal(ChrHandle handle, bool use) {
     Chr* chr = handle.get();
@@ -794,8 +875,8 @@ static void SpinYFrame(ChrHandle handle, f32 spin, f32 frame, s32 type) {
         f32 endRotY = spin * 360.0f + startRotY;
         as::Context::current()->m_NativeWork.setPointer(chr);
         as::Context::current()->m_NativeWork2.setInt(chr->m_Direction.m_PeraType);
-        // FAKE: empty asm barrier (docs/FAKES.md): main forms &chr->m_Direction at the setPeraType
-        // call; without it the address is computed early and kept in a callee-saved register.
+        // FAKE: empty asm barrier: main forms &chr->m_Direction at the setPeraType call; without it
+        // the address is computed early and kept in a callee-saved register.
         FAKE_VALUE(chr);
         as::Context::current()->m_NativeWorks[0].refFloat() = startRotY;
         as::Context::current()->m_NativeWorks[1].setFloat(endRotY);
@@ -984,6 +1065,8 @@ static void SpinLandMSec(ChrHandle handle, f32 spin_num, f32 spin_msec, const ma
     SpinLandCore(handle, spin_num, spin_frame, dest_pos, dest_up_pos, interp_type, interp_pow);
 }
 
+// Lets a character spin `spin_num` times within `spin_frame` frames and end upright on the ground
+// at `dest_pos`.
 static void SpinLandFrame(ChrHandle handle, f32 spin_num, f32 spin_frame, const math::Vec3& dest_pos,
                           const math::Vec3& dest_up_pos, s32 interp_type, f32 interp_pow) {
     SpinLandCore(handle, spin_num, spin_frame, dest_pos, dest_up_pos, interp_type, interp_pow);
@@ -1067,8 +1150,9 @@ static inline bool LimitTurn(Chr* chr, f32& angle) {
     return limited;
 }
 
+// Limits a turn to the most a character may turn in one step. Returns whether it had to be limited.
 // FAKE: LimitTurn with the limit read between the two wrap loops, as RunAway does in main; the
-// chase natives need the limit read after them (docs/FAKES.md).
+// chase natives need the limit read after them.
 static inline bool LimitTurnAway(Chr* chr, f32& angle) {
     f32 dir = chr->m_Dir;
     f32 diff = angle - dir;
@@ -1217,6 +1301,7 @@ static void ChaseForward(ChrHandle handle, ChrHandle t_handle, f32 dist, f32 ran
     }
     as::Context::running()->wait();
 }
+// Gets a character ready for ChaseLoop: starts its walk or run animation, by its speed.
 static void ChaseLoopInit(ChrHandle handle) {
     Chr* chr = LookupSerialFirst(handle);
     if (!chr->m_FixAnime) {
@@ -1269,6 +1354,7 @@ HIDDEN bool ChaseLoopCore(Chr* chr, Chr* target) {
     return dist != 0.0f;
 }
 
+// Moves a character one step towards another one. Returns false once it is there or was stopped.
 static bool ChaseLoop(ChrHandle handle, ChrHandle t_handle) {
     // True while the chase goes on.
     bool chasing = ChaseLoopCore(handle.get(), t_handle.get());

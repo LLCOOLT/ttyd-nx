@@ -38,6 +38,7 @@
 #include "math/vector.h"
 #include "pouch/switch.h"
 #include "script/badgeshop.h"
+#include "script/field.h"
 #include "script/gor_Irai.h"
 #include "sys/qqsort.h"
 #include "wld/fld/data/item_data.h"
@@ -46,13 +47,6 @@
 #include "wld/fld/manager.h"
 #include "wld/res/res.h"
 #include "wld/system.h"
-
-struct FieldData {
-    const char* m_Id;
-    f32 m_Float;
-    const char* m_String;
-};
-const FieldData* GetParameter(const char* id, s32 offset);
 
 using pouch::g_PouchData;
 
@@ -98,6 +92,7 @@ inline s32 FindSelectItem(const std::string& name) {
 // counter the window natives open (0x7102604840), and the frames before the next coin sound
 // (0x7102604850; GC coinwin_se_wait).
 // Hidden: main defines them in this unit and reaches them directly.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) bool g_CounterReady;
 extern __attribute__((visibility("hidden"))) CounterWork g_CounterWork;
 extern __attribute__((visibility("hidden"))) s32 g_CounterSEWait;
@@ -120,7 +115,7 @@ static inline ui::hud::MessageWindow& WindowOf(s32* window) {
 }
 
 // 0x7100970c90
-// FAKE: noinline (docs/FAKES.md): keeps ThinLTO from inlining or inferring constant return.
+// FAKE: noinline: keeps ThinLTO from inlining or inferring constant return.
 __attribute__((noinline)) s32 SelectCore(bool first, s32* window, s32* result, s32 reserved,
                                            const char* label, s32 cursor, const WindowParam* param,
                                            const math::Vec3* pos) {
@@ -142,7 +137,7 @@ __attribute__((noinline)) s32 SelectCore(bool first, s32* window, s32* result, s
             ownerLabel = "DIRECT";
         }
         WindowParam* mutableParam = const_cast<WindowParam*>(param);
-        // FAKE (docs/FAKES.md): the param stores inside the copy's initializer, after its lifetime starts, so the
+        // FAKE: the param stores inside the copy's initializer, after its lifetime starts, so the
         // copy's load of the label is forwarded from the store (main stores the register, no reload).
         {
             WindowParam copy = (mutableParam->label = ownerLabel, mutableParam->reserved0 = 5,
@@ -180,7 +175,7 @@ __attribute__((noinline)) s32 SelectCore(bool first, s32* window, s32* result, s
     }
     if ((WindowOf(window).m_Flags & ui::hud::MessageWindow::FLAG_OPEN) != 0) {
         ui::hud::MessageWindow& win = WindowOf(window);
-        // FAKE (docs/FAKES.md): an owner slot is 0x10 bytes (the owner, then a u32 EntryMessage sets to 1).
+        // FAKE: an owner slot is 0x10 bytes (the owner, then a u32 EntryMessage sets to 1).
         if (ui::hud::MessageWindowOwner** slot = win.m_Owner) {
             delete *slot;
             *slot = nullptr;
@@ -199,8 +194,8 @@ namespace ui {
 namespace hud {
 
 // 0x7100970770
-// FAKE: noinline (docs/FAKES.md): keeps ThinLTO from importing it, so ItemSelect_Create does not
-// learn that it only reads `addItem` and keeps the temporary's destructor as main does.
+// FAKE: noinline: keeps ThinLTO from importing it, so ItemSelect_Create does not learn that it only
+// reads `addItem` and keeps the temporary's destructor as main does.
 __attribute__((noinline)) void OpenItemSelectWindow(const s32* items, std::string addItem) {
     s32 item = FindSelectItem(addItem);
     SelectValue kind;
@@ -210,7 +205,7 @@ __attribute__((noinline)) void OpenItemSelectWindow(const s32* items, std::strin
 }
 
 // 0x7100970860
-// FAKE: noinline (docs/FAKES.md): main keeps it out of line from ItemSelectIndex_Create/CreateDiscard.
+// FAKE: noinline: main keeps it out of line from ItemSelectIndex_Create/CreateDiscard.
 __attribute__((noinline)) void OpenItemSelectIndexWindow(void** work, s32 type, std::string addItem) {
     s32 item = FindSelectItem(addItem);
     SelectValue kind;
@@ -281,6 +276,7 @@ struct SelectKindOfWork {
     s32 operator()() const { return GetSelectWork()->getKindIndex(); }
 };
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 template <typename GetKind>
 static inline __attribute__((always_inline)) void AssignSelectLabel(const SelectValue* results, s32 state,
                                                                     std::string* label, GetKind getKind) {
@@ -412,9 +408,9 @@ void OpenCounter(s32 kind, CounterWork** work) {
     entry->param = 0;
     g_CounterWork.entry = index;
     g_CounterWork.frame = 0;
-    // FAKE: (docs/FAKES.md) each branch keeps its own g_PouchData load and field address (main's
-    // per-case `add`, then one shared ldrsh); without the FAKE_VALUEs the three offsets become a table.
-    // The coin case comes first so it is the block after the tests.
+    // FAKE: each branch keeps its own g_PouchData load and field address (main's per-case `add`, then
+    // one shared ldrsh); without the FAKE_VALUEs the three offsets become a table. The coin case comes
+    // first so it is the block after the tests.
     {
         const s16* src;
         if (kind == COUNTER_COIN) {
@@ -422,6 +418,7 @@ void OpenCounter(s32 kind, CounterWork** work) {
             FAKE_VALUE(src);
         } else if (kind == COUNTER_STAR_PIECE) {
             src = &pouch::g_PouchData->starPiece;
+            // FAKE: an empty asm hides `src` from the optimiser.
             FAKE_VALUE(src);
         } else if (kind == COUNTER_SHINE) {
             src = &pouch::g_PouchData->superCoin;
@@ -930,11 +927,11 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
             work->items[work->itemCount++].itemId = arg1;
         }
         for (s32 i = 0; i < pouch::KEY_ITEM_COUNT; i++) {
-            s32 id = wld::fld::data::GetItemIndexWide(std::string(g_PouchData->keyItems[i]).c_str());
+            s32 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->keyItems[i]).c_str());
             if (static_cast<u16>(id) != 0) {
                 bool hidden = false;
                 for (s32 j = 0; j < static_cast<s32>(sizeof(g_HiddenKeyItems) / sizeof(g_HiddenKeyItems[0])); j++) {
-                    if (wld::fld::data::GetItemIndexWide(g_HiddenKeyItems[j]) == static_cast<u16>(id)) {
+                    if (wld::fld::data::GetItemIndex(g_HiddenKeyItems[j]) == static_cast<u16>(id)) {
                         hidden = true;
                         break;
                     }
@@ -953,7 +950,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
             work->items[work->itemCount++].itemId = arg1;
         }
         for (s32 i = 0; i < pouch::HAVE_ITEM_COUNT; i++) {
-            s32 id = wld::fld::data::GetItemIndexWide(std::string(g_PouchData->haveItems[i]).c_str());
+            s32 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->haveItems[i]).c_str());
             if (static_cast<u16>(id) != 0) {
                 SelectWork::Item& item = work->items[work->itemCount];
                 item.itemId = id;
@@ -971,11 +968,11 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
             work->items[work->itemCount++].itemId = arg1;
         }
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-            s32 id = wld::fld::data::GetItemIndexWide(std::string(g_PouchData->haveBadges[i]).c_str());
+            s32 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->haveBadges[i]).c_str());
             if (static_cast<u16>(id) != 0) {
                 s32 kindIdx = work->getKindIndex();
                 if (kindIdx == 28 || kindIdx == 13) {
-                    s32 equipped = static_cast<u16>(wld::fld::data::GetItemIndexWide(std::string(g_PouchData->equipBadges[i]).c_str()));
+                    s32 equipped = static_cast<u16>(wld::fld::data::GetItemIndex(std::string(g_PouchData->equipBadges[i]).c_str()));
                     if (static_cast<u16>(id) == equipped) {
                         work->items[work->itemCount].flags |= 8;
                     }
@@ -994,7 +991,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
     case 25: {
         work->itemCount = 0;
         for (s32 i = 0; i < pouch::HAVE_ITEM_COUNT; i++) {
-            s32 id = wld::fld::data::GetItemIndexWide(std::string(g_PouchData->haveItems[i]).c_str());
+            s32 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->haveItems[i]).c_str());
             if (static_cast<u16>(id) != 0) {
                 work->items[work->itemCount++].itemId = id;
             }
@@ -1008,7 +1005,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
             work->items[work->itemCount++].itemId = arg1;
         }
         for (s32 i = 0; i < pouch::KEEP_ITEM_COUNT; i++) {
-            s32 id = wld::fld::data::GetItemIndexWide(std::string(g_PouchData->keepItems[i]).c_str());
+            s32 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->keepItems[i]).c_str());
             if (static_cast<u16>(id) != 0) {
                 work->items[work->itemCount++].itemId = id;
             }
@@ -1123,9 +1120,9 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
     case 13: {
         work->itemCount = 0;
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-            s32 id = wld::fld::data::GetItemIndexWide(std::string(g_PouchData->haveBadges[i]).c_str());
+            s32 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->haveBadges[i]).c_str());
             if (static_cast<u16>(id) != 0) {
-                s32 equipped = static_cast<u16>(wld::fld::data::GetItemIndexWide(std::string(g_PouchData->equipBadges[i]).c_str()));
+                s32 equipped = static_cast<u16>(wld::fld::data::GetItemIndex(std::string(g_PouchData->equipBadges[i]).c_str()));
                 if (static_cast<u16>(id) == equipped) {
                     work->items[work->itemCount].flags |= 8;
                 }
@@ -1167,7 +1164,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
             s32 slot = pouch::g_Switch->getGsw(flag);
             if (slot < shopCount) {
                 const wld::fld::data::UIShopData& entry = shopData[slot];
-                s32 itemId = wld::fld::data::GetItemIndexWide(entry.item);
+                s32 itemId = wld::fld::data::GetItemIndex(entry.item);
                 s32 price = entry.price;
                 work->items[work->itemCount].itemId = itemId;
                 if (price <= 0) {
@@ -1186,7 +1183,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
         work->itemCount = 0;
         for (s32 i = 0; i < count; i++) {
             const wld::fld::data::UIShopData& entry = shopData[i];
-            s32 itemId = wld::fld::data::GetItemIndexWide(entry.item);
+            s32 itemId = wld::fld::data::GetItemIndex(entry.item);
             work->items[work->itemCount].itemId = itemId;
             s32 price;
             if (entry.price > 0) {
@@ -1211,7 +1208,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
         work->itemCount = 0;
         for (s32 i = 0; i < count; i++) {
             const wld::fld::data::UIShopData& entry = shopData[i];
-            s32 itemId = wld::fld::data::GetItemIndexWide(entry.item);
+            s32 itemId = wld::fld::data::GetItemIndex(entry.item);
             s32 price = entry.price;
             work->items[work->itemCount].itemId = itemId;
             if (price <= 0) {
@@ -1228,7 +1225,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
         work->itemCount = 0;
         for (s32 i = 0; i < count; i++) {
             const wld::fld::data::UIShopData& entry = shopData[i];
-            s32 itemId = wld::fld::data::GetItemIndexWide(entry.item);
+            s32 itemId = wld::fld::data::GetItemIndex(entry.item);
             s32 price = entry.price;
             work->items[work->itemCount].itemId = itemId;
             if (price <= 0) {
@@ -1441,10 +1438,10 @@ inline void SetSelectString(SelectValue& value, const char* string) {
 }  // namespace
 
 // 0x71009752f0
-// FAKE: weak (docs/FAKES.md): main does not inline it into RunSelectWindow or RunOpenedSelectWindow,
-// and their calls still load the ignored work argument (`ldr x0, [..]`), as for a function of another
-// unit. A plain definition here lets dead-argument elimination drop that load; a weak one is neither
-// inlined nor changed at its call sites.
+// FAKE: weak: main does not inline it into RunSelectWindow or RunOpenedSelectWindow, and their calls
+// still load the ignored work argument (`ldr x0, [..]`), as for a function of another unit. A plain
+// definition here lets dead-argument elimination drop that load; a weak one is neither inlined nor
+// changed at its call sites.
 __attribute__((weak)) s32 GetSelectResult(void* work, SelectValue* results) {
     (void)work;
     SelectWork* select = GetSelectWork();
@@ -1455,13 +1452,13 @@ __attribute__((weak)) s32 GetSelectResult(void* work, SelectValue* results) {
         return -1;
     }
     johoya::Flags* johoyaFlags = johoya::g_Data.m_ReadFlags;
-    // FAKE: __builtin_constant_p is false here and folds only at the link (docs/FAKES.md), which puts
-    // the uses of itemId in source order, as for a value from a getter inlined at the link. The order
-    // decides which case converts the index from its 32-bit copy (main's `mov w8, w21` in case 27).
+    // FAKE: __builtin_constant_p is false here and folds only at the link, which puts the uses of
+    // itemId in source order, as for a value from a getter inlined at the link. The order decides
+    // which case converts the index from its 32-bit copy (main's `mov w8, w21` in case 27).
     u16 item = static_cast<u16>(select->items[select->cursor].itemId);
     u16 itemId = __builtin_constant_p(item) ? 0 : item;
     s32 kind = select->getKindIndex();
-    static const char* const s_StatNames[3] = {"HP", "FP", "BP"};
+    static const char* const s_StatNames[3] = {"ＨＰ", "ＦＰ", "ＢＰ"};
     static const s32 s_StatSteps[3] = {5, 5, 3};
 
     // Cases 15, 17, 18 and 19 are written out one by one: their code is the same and is merged only
@@ -1644,8 +1641,8 @@ __attribute__((weak)) s32 GetSelectResult(void* work, SelectValue* results) {
 // 0x7100976fd0
 void PlaySelectDecideSE();
 
-// FAKE: u32-argument alias of SelectWork::updateCursorPos (docs/FAKES.md): the signature
-// mismatch keeps ThinLTO from inlining the call, so it stays out-of-line as in main.
+// FAKE: u32-argument alias of SelectWork::updateCursorPos: the signature mismatch keeps ThinLTO
+// from inlining the call, so it stays out-of-line as in main.
 void SelectWorkUpdateCursorPos(SelectWork* work, u32 immediate) asm("_ZN2ui3hud10SelectWork15updateCursorPosEb");
 
 // The positions of the window's first two rows, (0, 0, 0) while the window is not built.
@@ -1819,7 +1816,7 @@ void SelectMain() {
         s32 itemCount = work->itemCount;
         if (work->cursor >= itemCount) {
             if (prev == itemCount - 1) {
-                // FAKE: __builtin_expect_with_probability (docs/FAKES.md): keeps wrap-to-top inline at +0x6f4 matching main.
+                // FAKE: __builtin_expect_with_probability: keeps wrap-to-top inline at +0x6f4 matching main.
                 if (__builtin_expect_with_probability((downTrig || (trig & 0x20)), 1, 0.55)) {
                     work->cursor = 0;
                     work->top = 0;
@@ -1829,7 +1826,8 @@ void SelectMain() {
             }
         } else if (work->cursor < 0) {
             if (prev == 0) {
-                // FAKE: __builtin_expect_with_probability (docs/FAKES.md): keeps the wrap-to-bottom block inline at +0x690 without inlining getWindowData.
+                // FAKE: __builtin_expect_with_probability: keeps the wrap-to-bottom block inline at +0x690 without
+                // inlining getWindowData.
                 if (__builtin_expect_with_probability((upTrig || (trig & 0x10)), 1, 0.55)) {
                     work->cursor = itemCount - 1;
                     if (itemCount >= work->getWindowData()->rowCount) {
@@ -2200,7 +2198,7 @@ inline msg::Message* GetWindowMessage(s32 window) {
 // NPC named as the speaker (0x7100977870; GameCube msgSetStayPose).
 // 0x7100977870
 static void SetStayPose(MessageWindowOwner** owner) {
-    // FAKE: (docs/FAKES.md) keeps `owner` in its argument register at the entry.
+    // FAKE: keeps `owner` in its argument register at the entry.
     FAKE_VALUE(owner);
     MessageWindowOwner* data = *owner;
     if (data->m_Flags & MessageWindowOwner::FLAG_BATTLE_UNIT) {
@@ -2222,15 +2220,16 @@ static void SetStayPose(MessageWindowOwner** owner) {
 
 // 0x71009779c0
 void SetMessageVoice(s32 window, const char* voice) {
-    // FAKE: FAKE_VALUE(idx) after the handle checks keeps `sext(window)` in the entry block so
-    // ISel sinks `sxtw` and emits `madd` instead of `smaddl`; `__builtin_expect_with_probability`
-    // places the early-return block inline after the handle/voice check (docs/FAKES.md).
+    // FAKE: FAKE_VALUE(idx) after the handle checks keeps `sext(window)` in the entry block so ISel
+    // sinks `sxtw` and emits `madd` instead of `smaddl`; `__builtin_expect_with_probability` places
+    // the early-return block inline after the handle/voice check.
     s64 idx = window;
     MessageWindowManager* manager = g_MessageWindowManager;
     MessageWindow& slot = manager->m_Windows[idx];
     if (manager == nullptr) {
         return;
     }
+    // FAKE: branch weight: it decides the order of the blocks.
     if (slot.m_Message.get() == nullptr || __builtin_expect_with_probability(voice == nullptr, 1, 0.6)) {
         return;
     }
@@ -2277,7 +2276,7 @@ inline u32 TicksToMsec(s64 ticks) {
 }
 
 // Whether X counts as a key for the message, like A and B.
-// FAKE: always_inline (docs/FAKES.md): MessageMain has it inlined at a cold call too.
+// FAKE: always_inline: MessageMain has it inlined at a cold call too.
 __attribute__((always_inline)) inline bool IsKeyX(MessageWindowOwner** owner) {
     if ((*owner)->m_Flags & MessageWindowOwner::FLAG_KEY_X) {
         return true;
@@ -2553,7 +2552,7 @@ s32 EntryMessage(const char* label, MessageCallback callback, s16 priority, cons
 namespace {
 
 // Moves a talk window to its tail (what the open animation would be is computed and dropped).
-// FAKE: always_inline (docs/FAKES.md): the FAKE_NEW_BLOCK in it keeps it out of line otherwise.
+// FAKE: always_inline: the FAKE_NEW_BLOCK in it keeps it out of line otherwise.
 __attribute__((always_inline)) inline void UpdateTail(MessageWindow* window) {
     s32 type = window->m_Type;
     switch (type) {
@@ -2580,9 +2579,9 @@ __attribute__((always_inline)) inline void UpdateTail(MessageWindow* window) {
         type = window->m_Type;
     }
     const math::Vec3 tail = pos;
-    // FAKE: (docs/FAKES.md) the position is stored in a block of its own, before the type is compared.
+    // FAKE: the position is stored in a block of its own, before the type is compared.
     FAKE_NEW_BLOCK();
-    // FAKE: (docs/FAKES.md) the two terms of the middle, the other way round in the second case.
+    // FAKE: the two terms of the middle, the other way round in the second case.
     f32 left;
     f32 half;
     switch (type) {
@@ -3134,6 +3133,7 @@ bool IsMessageClosed(const char* msg) {
     return true;
 }
 
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline void InitMessageWindowsImpl() {
     MessageWindowManager* manager =
         static_cast<MessageWindowManager*>(mem::g_Manager->Alloc(sizeof(MessageWindowManager), 0x10, 0));
@@ -3156,6 +3156,7 @@ void ReInitMessageWindows() {
     if (g_MessageWindowManager == nullptr) {
         InitMessageWindowsImpl();
     }
+// Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (MessageWindow& window : g_MessageWindowManager->m_Windows) {
         // clearAll's fields, with both handles reset() field by field (index, serial, type).
@@ -3385,6 +3386,7 @@ namespace {
 // numbers (0x710097caec; name invented).
 // 0x710097caec
 // Copies `writer` to advance a temporary cursor across `length` chars of `text` and syncs back.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline void PrintTextWriter(msg::TextWriter* writer, const char16_t* text, s32 length) {
     nn::font::TextWriterBase<u16> printer = *writer;
     printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
@@ -3408,7 +3410,7 @@ void SetButtonNumber(UI* ui, s32 value) {
 }  // namespace
 
 // Gives button `row` (on locator `parent`) of an exchange selection its Monte and coins.
-// FAKE: external linkage of this and the next (docs/FAKES.md): main inlines them at the link only (the row number is
+// FAKE: external linkage of this and the next: main inlines them at the link only (the row number is
 // sign-extended again inside them); a static function is inlined before the row loop's counter is widened.
 void SetupExchangeRow(Selector* selector, s32 row, std::string parent) {
     selector->playButtonAnim(row, "Btn_Select_Talk_View_Exchange", 3);

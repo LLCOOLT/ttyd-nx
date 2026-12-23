@@ -17,8 +17,6 @@
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
 
-#define HIDDEN __attribute__((visibility("hidden")))
-
 namespace wld {
 namespace chr {
 // Makes `chr` follow `target` with a FollowParam of these fields (src/wld/chr/chr.cpp; declared
@@ -69,6 +67,8 @@ static inline bool GetBonePos(Chr* chr, const char* name, math::Vec3* pos) {
         self->m_Position = goal - offset;                               \
     } while (0)
 
+// Makes a character follow the point `lct_name` of another one. It keeps its distance with
+// `keep_relative`, and does not turn with it with `only_translate`.
 // 0x71005b9520
 static void SetFollow(ChrHandle handle, ChrHandle target, const as::string& lct_name, bool keep_relative,
                       bool only_translate) {
@@ -76,6 +76,7 @@ static void SetFollow(ChrHandle handle, ChrHandle target, const as::string& lct_
     as::Context::current()->done();
 }
 
+// Makes a character follow another one, keeping its distance if `keep_relative` is set.
 // 0x71005b9670
 static void SetFollow(ChrHandle handle, ChrHandle target, bool keep_relative) {
     wld::chr::FollowChr(handle.unchecked(), target, nullptr, keep_relative, false);
@@ -140,12 +141,14 @@ static void ForceEnableFollowFade(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// Puts a following character exactly on what it follows, without any distance or turn of its own.
 static void ClearRelativeFollowMtx(ChrHandle handle) {
     wld::chr::Ride* ride = handle->m_Ride;
     ride->relativeMtx = math::Mtx43::Identity();
     as::Context::current()->done();
 }
 
+// Puts a following character at the point of what it follows, but keeps the way it is turned.
 static void ClearRelativeFollowTranslate(ChrHandle handle) {
     handle->m_Ride->relativeMtx.SetTranslate(math::Vec3Static::Zero());
     as::Context::current()->done();
@@ -168,10 +171,13 @@ static void ClearFollow(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// Makes a character follow another one so that its own point `my_lct` sits on it. With
+// `only_translate` it does not turn with it.
 static void SetFollow(ChrHandle handle, const as::string& my_lct, ChrHandle target, bool only_translate) {
     SetFollow(handle, my_lct, target, as::string(""), only_translate);
 }
 
+// Lets a following character stay visible while the one it follows is hidden, or not.
 static void SetIgnoreVisibleOfFollow(ChrHandle handle, bool ignore) {
     if (wld::chr::Ride* follow = handle->m_Ride) {
         follow->ignoreVisible = ignore;
@@ -179,6 +185,7 @@ static void SetIgnoreVisibleOfFollow(ChrHandle handle, bool ignore) {
     as::Context::current()->done();
 }
 
+// Lets a following character still collide with the map, or not.
 static void SetIgnoreHitOfFollow(ChrHandle handle, bool ignore) {
     if (wld::chr::Ride* follow = handle->m_Ride) {
         follow->keepHitMap = ignore;

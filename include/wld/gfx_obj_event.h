@@ -4,6 +4,7 @@
 // shadow request, defined inline: its native (src/script/gfx.cpp) has the argument on its own
 // stack, where the stop blur requests are calls into src/wld/gfx_obj.cpp.
 
+#include <stddef.h>
 #include <string>
 
 #include "gfx/manager.h"
@@ -26,6 +27,8 @@ struct RenderEventArg {
     u8 pad_30[0x38 - 0x30] = {};
     std::string m_Name;      // 0x38
 };
+static_assert(sizeof(RenderEventArg) == 0x50, "RenderEventArg layout");
+static_assert(offsetof(RenderEventArg, m_Name) == 0x38, "RenderEventArg layout");
 
 // The argument of the stop blur event (0xe): the same 0x50 bytes as RenderEventArg, but its
 // tail (8 unknown bytes and a name) is built by its own constructor; main clears that 0x20
@@ -34,6 +37,7 @@ struct StopBlurEventName {
     u8 pad_00[8] = {};    // 0x00
     std::string m_Name;   // 0x08
 };
+static_assert(offsetof(StopBlurEventName, m_Name) == 0x8, "StopBlurEventName layout");
 
 struct StopBlurEventArg {
     f32 m_Rate = 0.0f;       // 0x00
@@ -46,6 +50,8 @@ struct StopBlurEventArg {
     u8 pad_2c[4];            // 0x2c: never initialised
     StopBlurEventName m_Name;  // 0x30
 };
+static_assert(sizeof(StopBlurEventArg) == 0x50, "StopBlurEventArg layout");
+static_assert(offsetof(StopBlurEventArg, m_Name) == 0x30, "StopBlurEventArg layout");
 
 // The renderer's events (provisional names).
 const s32 EVENT_UPDATE_STATIC_OBJ_SHADOW = 4;

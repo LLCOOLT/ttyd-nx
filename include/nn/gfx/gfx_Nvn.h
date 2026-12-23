@@ -51,15 +51,29 @@ inline void nvnCommandBufferBarrier(NVNcommandBuffer* commandBuffer, int barrier
     pfnc_nvnCommandBufferBarrier(commandBuffer, barrier);
 }
 
-// Clears the channels of colour target `index` that `mask` picks (1 red ... 8 alpha). Taken to be
-// nvnCommandBufferClearColor from its arguments (gfx::CaptureImage::draw clears the alpha).
+// Clears the channels of colour target `index` that `mask` picks (1 red ... 8 alpha), one function
+// for each kind of target: float, signed and unsigned integer. The loader (0x7100200240) asks the
+// driver for the three by name.
 typedef void (*PFNNVNCOMMANDBUFFERCLEARCOLORPROC)(NVNcommandBuffer* commandBuffer, int index, const float* color,
                                                   int mask);
+typedef void (*PFNNVNCOMMANDBUFFERCLEARCOLORIPROC)(NVNcommandBuffer* commandBuffer, int index, const int* color,
+                                                   int mask);
+typedef void (*PFNNVNCOMMANDBUFFERCLEARCOLORUIPROC)(NVNcommandBuffer* commandBuffer, int index,
+                                                    const unsigned int* color, int mask);
 
-extern PFNNVNCOMMANDBUFFERCLEARCOLORPROC pfnc_nvnCommandBufferClearColor;  // 0x7102502058
+extern PFNNVNCOMMANDBUFFERCLEARCOLORPROC pfnc_nvnCommandBufferClearColor;      // 0x7102502050
+extern PFNNVNCOMMANDBUFFERCLEARCOLORIPROC pfnc_nvnCommandBufferClearColori;    // 0x7102502058
+extern PFNNVNCOMMANDBUFFERCLEARCOLORUIPROC pfnc_nvnCommandBufferClearColorui;  // 0x7102502060
 
 inline void nvnCommandBufferClearColor(NVNcommandBuffer* commandBuffer, int index, const float* color, int mask) {
     pfnc_nvnCommandBufferClearColor(commandBuffer, index, color, mask);
+}
+inline void nvnCommandBufferClearColori(NVNcommandBuffer* commandBuffer, int index, const int* color, int mask) {
+    pfnc_nvnCommandBufferClearColori(commandBuffer, index, color, mask);
+}
+inline void nvnCommandBufferClearColorui(NVNcommandBuffer* commandBuffer, int index, const unsigned int* color,
+                                         int mask) {
+    pfnc_nvnCommandBufferClearColorui(commandBuffer, index, color, mask);
 }
 
 // Called with a command buffer and a name before each draw element (element::Manager::drawPicked).
@@ -74,7 +88,7 @@ inline void nvnCommandBufferInsertDebugMarker(NVNcommandBuffer* commandBuffer, c
 
 // The NVN states at the start of nn::gfx's rasterizer and depth-stencil state objects. The game
 // changes them in place between draws (element::Manager::applyStates). The pointers' names are
-// taken from what the arguments do, not checked against the SDK's table.
+// those main's loader asks the driver for.
 struct NVNpolygonState;
 typedef unsigned char NVNboolean;
 struct NVNdepthStencilState {
@@ -236,6 +250,7 @@ inline void nvnCommandBufferCopyTextureToTexture(NVNcommandBuffer* commandBuffer
 struct NVNsampler {
     char reserved[64];
 };
+static_assert(sizeof(NVNsampler) == 0x40, "NVNsampler layout");
 struct NVNsamplerBuilder {
     char reserved[64];
 };

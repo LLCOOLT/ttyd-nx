@@ -44,6 +44,8 @@ public:
     size_t m_Size = 0;                        // 0x08: of each buffer
     Slot m_Buffers[BUFFER_COUNT];             // 0x10
 };
+static_assert(sizeof(UniformBufferBase) == 0xa0, "UniformBufferBase layout");
+static_assert(offsetof(UniformBufferBase, m_Buffers) == 0x10, "UniformBufferBase layout");
 
 class UniformBuffer : public UniformBufferBase {
 public:

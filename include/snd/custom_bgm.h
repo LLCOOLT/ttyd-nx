@@ -62,5 +62,8 @@ public:
     u8 pad_69[0x70 - 0x69];
     std::list<PendingVoice*> m_PendingVoices;  // 0x70
 };
+static_assert(sizeof(CustomBGM) == 0x90, "CustomBGM layout");
+static_assert(offsetof(CustomBGM, m_MusicBox) == 0x58, "CustomBGM layout");
+static_assert(offsetof(CustomBGM, m_PendingVoices) == 0x70, "CustomBGM layout");
 
 }  // namespace snd

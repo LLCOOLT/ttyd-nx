@@ -55,8 +55,8 @@ inline f32 AngleDiff(f32 a, f32 b) {
 }
 
 // The cosine ease of a blend (the GC game's hokanRate with no offsets): 0 to 1, slow at both ends.
-// FAKE: the constant_p test is always false and folds only after the link's last Reassociate
-// (docs/FAKES.md); until then it keeps `half` on the right of the sum.
+// FAKE: the constant_p test is always false and folds only after the link's last Reassociate; until then it keeps
+// `half` on the right of the sum.
 inline f32 BlendRate(f32 t) {
     f32 start = math::CosRad(0.0f);
     f32 scale = 2.0f / (start + 1.0f);
@@ -76,6 +76,7 @@ inline f32 DistanceXZ(const math::Vec3& a, const math::Vec3& b) {
 }  // namespace
 
 // 0x71003d5390
+// FAKE: noinline, so that it stays a call, as in main.
 static __attribute__((noinline)) static __attribute__((noinline)) s32 collisionTri_simple(f32 px, f32 py, f32 pz, f32 ax, f32 ay, f32 az,
                                                        f32 bx, f32 by, f32 bz, f32 cx, f32 cy, f32 cz, f32* dist)
     __asm__("_ZN3wld3camL19collisionTri_simpleEN4math4Vec3ES2_S2_S2_Pf");
@@ -164,6 +165,7 @@ inline bool CollisionStrips(const RoadData* data, s32 vertexBase, s32 stripStart
 // The play models under `pos` (those g_HiddenPlayModels does not hide); the highest goes into
 // `out` and its height into `dist`.
 // 0x71003d23d4
+// FAKE: noinline, so that it stays a call, as in main.
 static __attribute__((noinline)) bool collisionPlayModels(RoadHitWork* work, const math::Vec3* pos, f32* dist,
                                 const RoadPlayModel** out) {
     const RoadData* data = work->m_Data;
@@ -207,6 +209,7 @@ static __attribute__((noinline)) bool collisionPlayModels(RoadHitWork* work, con
 
 // The floor shapes of `curve` under `pos`; the highest hit goes into `dist`.
 // 0x71003d257c
+// FAKE: noinline, so that it stays a call, as in main.
 static __attribute__((noinline)) bool collisionGroup(RoadHitWork* work, const math::Vec3* pos, const CRCurve* curve, f32* dist) {
     s32 shapeCount = curve->m_ShapeCount;
     if (shapeCount < 1) {
@@ -261,7 +264,7 @@ static f32 getParamValue(f32 x, const RoadParam* param) {
             return values[0];
         }
         f32 value = values[i << 1];
-        // FAKE: branch weight (docs/FAKES.md): main falls into `return value` and puts the blend last.
+        // FAKE: branch weight: main falls into `return value` and puts the blend last.
         if (__builtin_expect_with_probability(values[(i << 1) + 1] == 0.0f, 0, 0.6)) {
             f32 next = values[(i + 1) << 1];   // read before t is reduced
             t -= static_cast<f32>(i);
@@ -312,6 +315,7 @@ bool RoadData::hitCurve(const CRCurve* curve, const math::Vec3* pos, RoadHit* hi
         f32 z = onCurve.m_Pos[1];
         math::Vec3 point(x, 1e8f, z);
         bool hitArea = collisionCurve(1, area, &point, &inArea);
+        // FAKE: `x_s0` is bound to s0, the register it has in main.
         register f32 x_s0 asm("s0") = x;
         register f32 z_s1 asm("s1") = z;
         asm volatile("" : "+w"(z_s1), "+w"(x_s0));
@@ -326,6 +330,7 @@ bool RoadData::hitCurve(const CRCurve* curve, const math::Vec3* pos, RoadHit* hi
         point = math::Vec3(inArea.m_Pos[0], 1e8f, inArea.m_Pos[1]);
         hit->m_LimitFlags |= inArea.m_LimitFlags;
         bool hitCurve2 = collisionCurve(0, curve, &point, &onCurve);
+        // FAKE: `inX_s0` is bound to s0, the register it has in main.
         register f32 inX_s0 asm("s0") = inArea.m_Pos[0];
         register f32 inZ_s1 asm("s1") = inArea.m_Pos[1];
         asm volatile("" : "+w"(inZ_s1), "+w"(inX_s0));
@@ -381,7 +386,7 @@ inline f32 SideLimit(const RoadData* data, f32 value, s32 anim, s32 useAnim, f32
 // 0x71003d5620
 bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos, RoadHit* out) const {
     // FAKE: the order of these declarations, of the start's and end's below and of footZ gives main's
-    // registers (docs/FAKES.md).
+    // registers.
     const RoadVertex* dirs;
     const RoadVertex* points;
     f32 limitB;
@@ -496,7 +501,7 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
         f32 z1 = points[end].z;
         f32 dx1 = px - x1;
         // How far the point lies past the segment's end.
-        // FAKE: the sum in two steps around dz1 gives main's registers (docs/FAKES.md).
+        // FAKE: the sum in two steps around dz1 gives main's registers.
         f32 past1 = endDirX * dx1;
         f32 dz1 = pz - z1;
         past1 += endDirZ * dz1;

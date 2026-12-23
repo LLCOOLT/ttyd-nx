@@ -98,5 +98,13 @@ public:
     Walker m_Mario;   // 0x50
     Walker m_Party;   // 0x80
 };
+static_assert(sizeof(Gobj) == 0xb0, "Gobj layout");
+static_assert(offsetof(Gobj, m_Party) == 0x80, "Gobj layout");
+static_assert(sizeof(Gobj::Entry) == 0x40, "Gobj::Entry layout");
+static_assert(offsetof(Gobj::Entry, m_Name) == 0x30, "Gobj::Entry layout");
+static_assert(sizeof(Gobj::Cell) == 0x40, "Gobj::Cell layout");
+static_assert(offsetof(Gobj::Cell, m_Entries) == 0x20, "Gobj::Cell layout");
+static_assert(sizeof(Gobj::Walker) == 0x30, "Gobj::Walker layout");
+static_assert(offsetof(Gobj::Walker, m_Time) == 0x20, "Gobj::Walker layout");
 
 }  // namespace snd

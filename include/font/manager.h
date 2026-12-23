@@ -65,6 +65,8 @@ public:
     s32 m_ExtraMode;      // 0x354: -1; 0 pairs the extra file into pair font 1
     FontFile* m_ExtraFile;  // 0x358
 };
+static_assert(sizeof(Manager) == 0x360, "Manager layout");
+static_assert(offsetof(Manager, m_ExtraFile) == 0x358, "Manager layout");
 
 // The manager (0x7102525080).
 extern Manager* g_Manager;
@@ -83,6 +85,7 @@ struct LanguageFonts {
 const s32 LANGUAGE_FONTS_COUNT = 17;
 
 // The font files of each language (0x7100eba018); languages that share a script share files.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const LanguageFonts g_LanguageFonts[LANGUAGE_FONTS_COUNT];
 
 // The fonts of `language`, or of the first entry for a language the table does not have.

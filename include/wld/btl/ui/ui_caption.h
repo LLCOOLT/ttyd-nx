@@ -3,6 +3,8 @@
 // The caption that opens a battle (the first strike's banner, layout Trans_Battle_Firstmove; RTTI
 // wld::btl::ui::UICaption, vtable 0x7100ee34d8).
 
+#include <stddef.h>
+
 #include "wld/btl/ui/ui.h"
 
 namespace wld {
@@ -29,6 +31,7 @@ public:
     void startReceived();
     // The same for the player's first strike, "Battle_Trans_01". Main has no copy of it: it is inlined at
     // the link into fld::StateBattle::update (name invented after its animation).
+    // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
     __attribute__((visibility("hidden"))) void startSuccess();
 
     static const UIType* GetStaticType() {
@@ -48,6 +51,9 @@ public:
     // CAPTION_STATE_*
     s32 m_State = 0;  // 0x210
 };
+static_assert(sizeof(UICaption) == 0x220, "UICaption layout");
+static_assert(offsetof(UICaption, m_Layer) == 0x1f0, "UICaption layout");
+static_assert(offsetof(UICaption, m_State) == 0x210, "UICaption layout");
 
 // UICaption::m_State: not loaded yet, ready.
 const s32 CAPTION_STATE_NONE = 0;

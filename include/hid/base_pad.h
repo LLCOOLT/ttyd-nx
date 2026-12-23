@@ -20,7 +20,8 @@ public:
     BasePad() : m_Hold(0), m_Repeat(), m_Trigger(0), m_Release(0), m_HoldFrames(), m_RepeatFrames(), m_Sticks(), m_Source(nullptr) {}
 
     // hold is noescape so BasicAA knows the call's vtable loads can't touch it: the post-RA
-    // scheduler then puts update()'s `add x1` before the `str wzr` as main does (fake, run 10-2).
+    // scheduler then puts update()'s `add x1` before the `str wzr` as main does.
+    // FAKE: noescape.
     virtual void read(u32* hold __attribute__((noescape)), f32 (*sticks)[4]) = 0;
 
     // Reads the buttons and works out which were pressed, released and repeated since the last
@@ -38,6 +39,8 @@ public:
     f32 m_Sticks[4];                   // 0xf0
     BasePad* m_Source;                 // 0x100: reads for this pad, if not null
 };
+static_assert(sizeof(BasePad) == 0x108, "BasePad layout");
+static_assert(offsetof(BasePad, m_Source) == 0x100, "BasePad layout");
 
 // The controllers the console reads through nn::hid (RTTI hid::JoyPad; 0x130 bytes). The member
 // names are invented.
@@ -58,6 +61,9 @@ public:
     bool m_IsFullKey;          // 0x112: a Pro Controller is read
     u8 pad_113[0x130 - 0x113];
 };
+static_assert(sizeof(JoyPad) == 0x130, "JoyPad layout");
+static_assert(offsetof(JoyPad, m_Device) == 0x108, "JoyPad layout");
+static_assert(offsetof(JoyPad, m_IsFullKey) == 0x112, "JoyPad layout");
 
 // The debug controller (RTTI hid::DebugPad): reads nothing in this build.
 class DebugPad : public BasePad {
@@ -71,6 +77,8 @@ public:
     bool m_IsConnected = false;  // 0x191
     u8 pad_192[0x1b0 - 0x192];
 };
+static_assert(sizeof(DebugPad) == 0x1b0, "DebugPad layout");
+static_assert(offsetof(DebugPad, m_IsConnected) == 0x191, "DebugPad layout");
 
 // Another pad that reads nothing in this build (RTTI hid::DebugInput).
 class DebugInput : public BasePad {

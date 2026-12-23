@@ -24,5 +24,7 @@ public:
     char m_Name[0x20];  // 0x08
     u32 m_State;        // 0x28: cleared by the constructor
 };
+static_assert(sizeof(UpdateObj) == 0x30, "UpdateObj layout");
+static_assert(offsetof(UpdateObj, m_State) == 0x28, "UpdateObj layout");
 
 }  // namespace gfx

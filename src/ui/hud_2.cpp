@@ -278,7 +278,7 @@ const char* const s_AcImgTypes[WIN_PARTY_ENTRY_COUNT] = {
 };
 
 // The weapon of the party move called `name` (g_WinPartyEntries[entry].skills[skill]).
-// FAKE: a copy of winGetWeapon in the unit (docs/FAKES.md): party_skill_guide_disp's callback keeps the null test,
+// FAKE: a copy of winGetWeapon in the unit: party_skill_guide_disp's callback keeps the null test,
 // which the linked-in winGetWeapon loses there.
 inline const wld::btl::data::WEAPON* PartySkillWeapon(const char* name) {
     const snd::fnd::StringFind<wld::btl::data::WEAPON>& table = wld::btl::data::g_WeaponTable;
@@ -289,7 +289,7 @@ inline const wld::btl::data::WEAPON* PartySkillWeapon(const char* name) {
 }
 
 // The party menu entry of partner `id`.
-// FAKE: always_inline (docs/FAKES.md): main has it inlined at each of the four turns of the wheel.
+// FAKE: always_inline: main has it inlined at each of the four turns of the wheel.
 inline __attribute__((always_inline)) void SetPartyEntry(WinWork* wp, s32 id) {
     for (s32 i = 0; i < WIN_PARTY_ENTRY_COUNT; i++) {
         if (g_WinPartyEntries[i].id == id) {
@@ -673,7 +673,7 @@ s32 winPartyMain(WinWork* wp) {
             if (!__builtin_isnan(x) && !__builtin_isnan(y)) {
                 if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
                     x = std::fmax(std::min(x, 1920.0f), -1920.0f);
-                    y = std::fmax(std::min(x, 1080.0f), -1080.0f);
+                    y = std::fmax(std::min(x, 1080.0f), -1080.0f);  // BUG: from x, not y
                 }
                 wp->cursorX = x;
                 wp->cursorY = y;
@@ -782,7 +782,7 @@ void winPartyDisp(s32 camera, WinWork* wp, s32 sheet) {
     HidePartner(5);
     HidePartner(6);
     HidePartner(7);
-    // FAKE (docs/FAKES.md): partyIds, reached from the member before it: main keeps the array's address in a register
+    // FAKE: partyIds, reached from the member before it: main keeps the array's address in a register
     // of its own, and an access through the array folds into the loop's address.
     const s32* ids = &wp->partyChanged + 1;
     for (s32 i = 0; i < wp->partyCount; i++) {
@@ -795,7 +795,7 @@ void winPartyDisp(s32 camera, WinWork* wp, s32 sheet) {
         math::Vec3 pos = tilt.Transform(turn.Transform(math::Vec3(0.0f, 0.0f, 100.0f)));
         s32 id = ids[i];
         if (i == wp->partyCursor) {
-            // FAKE (docs/FAKES.md): no partner has the id 0. Main keeps a lookup in each arm; without a difference
+            // FAKE: no partner has the id 0. Main keeps a lookup in each arm; without a difference
             // here the compiler shares them.
             __builtin_assume(id != 0);
             f32 dx = pos.get_x() * 3.0f;
@@ -803,7 +803,7 @@ void winPartyDisp(s32 camera, WinWork* wp, s32 sheet) {
             gfx::lct::Locator* locator = PartyLocators()->findLocator(g_WinPartyLocators[id]);
             locator->m_Translate->set(math::Vec3(x + dx, y + dy, pos.get_z() / 10.0f + 10.0f));
             // The cloud is drawn smaller.
-            // FAKE (docs/FAKES.md): 0.9f (0x3f666666). The annotation only keeps the constant's place, before the
+            // FAKE: 0.9f (0x3f666666). The annotation only keeps the constant's place, before the
             // partner's model and the test of the id.
             f32 small = __builtin_bit_cast(f32, __builtin_annotation(0x3f666666, ""));
             const math::Vec3 smallScale(small, small, small);

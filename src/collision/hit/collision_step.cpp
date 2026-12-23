@@ -92,7 +92,7 @@ inline u32 CalcBoxCode(const CollisionMap::ObjTree& grid, const math::Vec3& min,
     if (grid.m_Plane == 2) {
         maxA = hi.get_z();
         minA = lo.get_z();
-        // FAKE (docs/FAKES.md): main reads the size with one `ldr q` and lane moves.
+        // FAKE: main reads the size with one `ldr q` and lane moves.
         float32x4_t size = grid.m_Size._v;
         FAKE_KEEP_VECTOR(size);
         sizeA = vgetq_lane_f32(size, 2);
@@ -166,7 +166,7 @@ inline bool TestsMap(wld::chr::Chr* chr) { return chr->isCheckToHitMap() || chr-
 
 // Not a function of its own in main: the number of cells of a map grid with `depth` levels below the whole map.
 // Inlined at link time into CollisionMap::setTree (src/math/vec3.cpp), its only caller.
-// FAKE: defined in this file so that setTree's count is a constant only after the first value-range pass (docs/FAKES.md).
+// FAKE: defined in this file so that setTree's count is a constant only after the first value-range pass.
 u32 CountGridCells(u32 depth) {
     u32 count = 0;
     u32 level = 1;
@@ -723,23 +723,24 @@ void CollisionStep::checkPair(ShapeObj* a, ShapeObj* b, u32 flags) {
     if (position) {
         // Both must take the other in by their hit indices 2 and 3 (the masks of the position
         // tests).
-        // FAKE: the probabilities, here and below (docs/FAKES.md): 0.83 to 0.87 gives checkShapes, which inlines
+        // FAKE: the probabilities, here and below: 0.83 to 0.87 gives checkShapes, which inlines
         // this, main's registers and stack slots.
         if (__builtin_expect_with_probability((a->m_HitIndices[2] & b->m_Group) == 0, 0, 0.85)) {
             return;
         }
         u32 m2 = static_cast<u32>(b->m_HitIndices[3]) & a->m_Group;
-        asm("" : "+r"(m2));
+        FAKE_VALUE(m2);
         if (__builtin_expect_with_probability(m2 == 0, 0, 0.85)) {
             return;
         }
         u32 m3 = static_cast<u32>(b->m_HitIndices[2]) & a->m_Group;
-        asm("" : "+r"(m3));
+        // FAKE: an empty asm hides `m3` from the optimiser.
+        FAKE_VALUE(m3);
         if (__builtin_expect_with_probability(m3 == 0, 0, 0.85)) {
             return;
         }
         u32 m4 = static_cast<u32>(a->m_HitIndices[3]) & b->m_Group;
-        asm("" : "+r"(m4));
+        FAKE_VALUE(m4);
         if (__builtin_expect_with_probability(m4 == 0, 0, 0.85)) {
             return;
         }

@@ -18,14 +18,19 @@
 
 namespace wld {
 namespace fld {
+namespace data {
+struct ItemData;
+}
+
 namespace item {
 
 class Item;
 class Manager;
-struct ItemData;
+using data::ItemData;
 
 // The zero vector the item set-ups start their position from (a function-local static,
 // guard 0x710251c960; main reaches the same one from several files).
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) inline const math::Vec3& SetupZeroPos() {
     static const math::Vec3 s_Zero = nn::util::Vector3f::ConstantZero;
     return s_Zero;
@@ -64,6 +69,8 @@ struct SetupParam {
     u8 pad_6e[0x70 - 0x6e];
     s32 entryCount = 1;             // 0x70: 1 from the script entries
 };
+static_assert(offsetof(SetupParam, entryKind) == 0x4c, "SetupParam layout");
+static_assert(offsetof(SetupParam, entryCount) == 0x70, "SetupParam layout");
 // What the item manager keeps for each item type (RTTI wld::fld::item::Action, abstract; the
 // derived ones are wld::fld::item::action::IconAction, KeyItemAction and PouchAction;
 // 0x7100558f9c gives it by type). Its own slots are defined in wld/fld/item/action.cpp.
@@ -125,6 +132,8 @@ public:
 
     Item* m_Item;  // 0x40
 };
+static_assert(sizeof(ItemStateManager) == 0x48, "ItemStateManager layout");
+static_assert(offsetof(ItemStateManager, m_Item) == 0x40, "ItemStateManager layout");
 
 // The bit of Item::m_ItemFlags that Display sets and Undisplay clears.
 const u32 ITEM_FLAG_DISPLAY = 0x40;
@@ -141,7 +150,7 @@ const u32 ITEM_FLAG_NO_GET_WAIT = 0x100;
 const u32 ITEM_FLAG_ON_GROUND = 0x4000;
 const u32 ITEM_FLAG_ANY_PLAYER_STATE = 0x40000;
 
-class Item : public chr::Chr {
+class Item : public wld::item::ItemBase {
 public:
     // The vanishing of a dropped item: a frame count to the start of the blinking, the blinking
     // and the change to the Zombie state once it is over.
@@ -242,11 +251,11 @@ public:
         // Runs a frame of the vanishing of `item` (0x710045a62c).
         void update(Item* item);
 
-        bool active = false;       // 0xf98
-        Timer timer = {};       // 0xf9c: frames to the start of the blinking
-        BlinkSpan blink = {};   // 0xfa4: how long it blinks, and the period of a blink
-        Timer blinkTimer = {};  // 0xfac: the frame in the period, and the frame it shows at
-        s32 hideFrame = 0;     // 0xfb4: the frame in the period it hides at
+        bool active = false;       // 0x00
+        Timer timer = {};       // 0x04: frames to the start of the blinking
+        BlinkSpan blink = {};   // 0x0c: how long it blinks, and the period of a blink
+        Timer blinkTimer = {};  // 0x14: the frame in the period, and the frame it shows at
+        s32 hideFrame = 0;     // 0x1c: the frame in the period it hides at
     } m_Vanish;
     s32 m_GetEventType;     // 0xfb8: 1 once item::SetItemGetEvent names an event
     bool m_GetItem;         // 0xfbc (item::IsGetItem)
@@ -267,6 +276,14 @@ public:
     bool m_FirstInvisible;         // 0x1088 (item::IsFirstInvisible)
     bool m_CheckWaitFall;   // 0x1089 (item::SetCheckWaitFall)
 };
+static_assert(sizeof(Item) == 0x1090, "Item layout");
+static_assert(offsetof(Item, m_StateManager) == 0xf20, "Item layout");
+static_assert(offsetof(Item, m_EntrySpeed) == 0xf70, "Item layout");
+static_assert(offsetof(Item, m_VanishState) == 0xf94, "Item layout");
+static_assert(offsetof(Item, m_GetFunc) == 0xff8, "Item layout");
+static_assert(offsetof(Item, m_CheckWaitFall) == 0x1089, "Item layout");
+static_assert(sizeof(Item::Vanish) == 0x20, "Item::Vanish layout");
+static_assert(offsetof(Item::Vanish, hideFrame) == 0x1c, "Item::Vanish layout");
 
 }  // namespace item
 }  // namespace fld
@@ -287,8 +304,8 @@ inline ItemHandle::ItemHandle(Item* item, typename util::Handle<Item>::DeferredT
 #ifdef TTYD_ITEM_HANDLE_COPY_DEFERRED
 // FAKE: a unit that defines this copies with the out-of-line setLink (inlined only at link time), so
 // the copy keeps util::Handle<Item>'s vtable store before ItemHandle's, as main does in badgeshop's
-// name_disp_all lambda __clone (0x710067a060). Not the default: script GetItemHandle (0x7100585370)
-// loses its owner's base vtable store when every unit copies this way. See docs/FAKES.md.
+// name_disp_all lambda __clone (0x710067a060). Not the default: the script native GetItemHandle
+// loses its owner's base vtable store when every unit copies this way.
 inline ItemHandle::ItemHandle(const ItemHandle& h)
     : Handle<Item>(h.get(), typename util::Handle<Item>::DeferredTag()) {}
 #else
@@ -308,5 +325,5 @@ bool GetVanishTime(const Item* item, std::string& out);
 }  // namespace fld
 }  // namespace wld
 
-// FAKE: see wld::chr::StaticChrType.
+// Kept (possibly original): the node is instantiated in one file only (see wld::chr::StaticChrType).
 extern template const wld::chr::ChrType* wld::chr::StaticChrType<wld::fld::item::Item, wld::item::ItemBase>();

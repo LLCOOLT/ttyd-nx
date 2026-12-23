@@ -314,6 +314,7 @@ bool EventFog::onEvent(s32 event, const void* arg) {
     return event == 1;
 }
 
+// Has no parameters of its own in the render parameter files.
 void EventFog::exchangeParams(ParamArchive& archive) {}
 
 // 0x71003882c8

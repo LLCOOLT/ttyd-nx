@@ -28,6 +28,7 @@ struct EntryMgr {
 };
 
 // 0x710260b950. Hidden: main reaches it directly.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) EntryMgr* g_EntryMgr;
 
 }  // namespace dou_10
@@ -40,6 +41,7 @@ static s32 get_MAX_WAVE_NUM() {
     return 30;
 }
 
+// Makes an empty list with room for `nEntnum` numbers, each with three values.
 static void evt_sub_entrymgr_init(s32 nEntnum) {
     dou_10::g_EntryMgr = static_cast<dou_10::EntryMgr*>(g_ScriptAllocator.Allocate(0x30, 0x20));
     dou_10::g_EntryMgr->m_Count = nEntnum;
@@ -48,6 +50,7 @@ static void evt_sub_entrymgr_init(s32 nEntnum) {
     as::Context::current()->done();
 }
 
+// Puts the number `data` on the list. Returns false when the list is full.
 static bool evt_sub_entrymgr_entry(s32 data) {
     s32 count = dou_10::g_EntryMgr->m_Count;
     Entry* entry = dou_10::g_EntryMgr->m_Entries;
@@ -64,6 +67,7 @@ static bool evt_sub_entrymgr_entry(s32 data) {
     return found;
 }
 
+// Takes the number `data` off the list. Returns whether it was there.
 static bool evt_sub_entrymgr_delete(s32 data) {
     s32 count = dou_10::g_EntryMgr->m_Count;
     Entry* entry = dou_10::g_EntryMgr->m_Entries;
@@ -80,6 +84,7 @@ static bool evt_sub_entrymgr_delete(s32 data) {
     return found;
 }
 
+// Whether the number `data` is on the list.
 static bool evt_sub_entrymgr_check(s32 data) {
     s32 count = dou_10::g_EntryMgr->m_Count;
     Entry* entry = dou_10::g_EntryMgr->m_Entries;
@@ -95,6 +100,7 @@ static bool evt_sub_entrymgr_check(s32 data) {
 }
 
 // The entry of `data`, or the one past the last.
+// BUG: the callers do not check for that one, so a missing `data` uses memory past the entries.
 static Entry* FindEntry(s32 data) {
     Entry* entry = dou_10::g_EntryMgr->m_Entries;
     for (s32 i = 0; i < dou_10::g_EntryMgr->m_Count; i++, entry++) {
@@ -105,6 +111,7 @@ static Entry* FindEntry(s32 data) {
     return entry;
 }
 
+// Sets the three values kept with the number `data`.
 static void evt_sub_entrymgr_setreg(s32 data, f32 r0, f32 r1, f32 r2) {
     Entry* entry = FindEntry(data);
     entry->m_Reg[0] = r0;
@@ -113,6 +120,7 @@ static void evt_sub_entrymgr_setreg(s32 data, f32 r0, f32 r1, f32 r2) {
     as::Context::current()->done();
 }
 
+// The three values kept with the number `data`.
 static void evt_sub_entrymgr_getreg(s32 data, f32& r0, f32& r1, f32& r2) {
     Entry* entry = FindEntry(data);
     r0 = entry->m_Reg[0];
@@ -132,7 +140,7 @@ static f32 nami_running_yure_func() {
 }
 
 // A position the natives place things from (the map's base point).
-// FAKE: `used` keeps the store in the initialiser while the natives that read it are not written.
+// FAKE: `used` keeps the store in the initialiser.
 __attribute__((used)) static math::Vec3 s_BasePos(5.0f, -5.0f, 10.5f);
 
 // The script API of namespace `dou_10`.

@@ -36,8 +36,8 @@ Vec4 ToVec4(const nn::util::Vector3f& v) { return Vec4(v.GetX(), v.GetY(), v.Get
 inline Vec3 GetOnCubic(const Mtx44& basis, const nn::util::Vector3f& startPos, const Vec3& startVel,
                 const nn::util::Vector3f& endPos, const Vec3& endVel, f32 time) {
     f32 time2 = time * time;
-    // FAKE: inline Vector4Transform/matrix build (docs/FAKES.md): Mtx44::Set and Mtx44::Transform
-    // live in matrix.cpp (in main they share this unit); keeping them out of line leaves 140 IR
+    // FAKE: inline Vector4Transform/matrix build: Mtx44::Set and Mtx44::Transform live in
+    // matrix.cpp (in main they share this unit); keeping them out of line leaves 140 IR
     // instructions in getPosition/getVelocity/getAcceleration, above ThinLTO's 100-inst import
     // limit, blocking inlining into script/chr_3.cpp.
     Vec4 weights(nn::util::neon::Vector4Transform(Vec4(time * time2, time2, time, 1.0f)._v, basis._m));
@@ -130,8 +130,7 @@ Vec3 RoundedNonuniformSpline::getVelocity(f32 time) {
 }
 
 // 0x7100277a90
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
+// FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) f32 RoundedNonuniformSpline::getLength(s32 division) {
     size_t count = m_Nodes->size();
     size_t samples = count + (count - 1) * (division - 1);

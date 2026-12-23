@@ -37,6 +37,7 @@ EffectSignal::EffectSignal(Manager* owner, IEffectSignal* factory, const char* n
         channel.m_ElementNum = 0;
         channel.m_IsLooped = false;
         channel.m_IsRestarted = false;
+        // FAKE: the annotation hides `0` from the optimiser.
         channel.m_Label[0] = static_cast<char>(__builtin_annotation(0, "fake"));
         channel.m_Data = nullptr;
         channel.m_Elements = nullptr;
@@ -67,6 +68,7 @@ EffectSignal::~EffectSignal() {
     }
 }
 
+// Gives the stopped signal back to its manager.
 // 0x710002a56c
 void EffectSignal::Release() {
     if (m_Owner != nullptr) {
@@ -74,6 +76,7 @@ void EffectSignal::Release() {
     }
 }
 
+// The frame's work: runs the active channels, or stops the signal once its release was asked for.
 // 0x710002a580
 void EffectSignal::Update() {
     if (m_IsReleasing) {
@@ -290,7 +293,7 @@ void EffectSignal::StartAnime(EffectSignal* signal, SoundSignalTarget* target, c
         return;
     }
     Channel* channel = &signal->m_Channels[index];
-    // FAKE: main forms the channel's address before StopAnime (ours after it); no code (docs/FAKES.md).
+    // FAKE: main forms the channel's address before StopAnime (ours after it); no code.
     FAKE_VALUE(channel);
     StopAnime(signal, index, false);
     signal->m_Target = target;
