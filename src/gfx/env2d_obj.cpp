@@ -19,7 +19,7 @@ static_assert(offsetof(Env2dObj, m_Sampler) == 0x980, "");
 
 namespace {
 
-// The IBL textures an environment falls back on (0x7100efac18; EnvObj's).
+/** The IBL textures an environment falls back on (EnvObj's). */
 const char* const sDefaultIblNames[Env2dObj::IBL_COUNT] = {
     "Env0_Specular-CC",
     "Env0_Diffuse-CC",
@@ -28,7 +28,6 @@ const char* const sDefaultIblNames[Env2dObj::IBL_COUNT] = {
 
 }  // namespace
 
-// 0x71009ef2b4
 Env2dObj::Env2dObj(Manager& manager) : RenderObj(manager), m_Base(nullptr) {
     auto* memory = m_Manager->m_BufferMemory;
     for (s32 i = 0; i < ENV_COUNT; i++) {
@@ -70,7 +69,6 @@ Env2dObj::Env2dObj(Manager& manager) : RenderObj(manager), m_Base(nullptr) {
     m_Envs[2].m_Params.y = 0.0f;
 }
 
-// 0x71009ef9f0
 Env2dObj::~Env2dObj() {
     Manager* manager = g_Manager;
     m_Sampler.m_Sampler.Finalize(&manager->m_Device);
@@ -79,14 +77,14 @@ Env2dObj::~Env2dObj() {
     }
 }
 
-// 0x71009efd48
+/** Writes the three environments. */
 void Env2dObj::calc() {
     apply(0, m_Envs[0]);
     apply(1, m_Envs[1]);
     apply(2, m_Envs[2]);
 }
 
-// 0x71009efd8c
+/** Writes environment `index` into its constants, over a copy of m_Base's when there is one. */
 void Env2dObj::apply(s32 index, const Env& env) {
     // The tables are indexed with the index zero-extended (as unsigned).
     u32 envIndex = index;
@@ -154,7 +152,7 @@ void Env2dObj::apply(s32 index, const Env& env) {
     }
 }
 
-// 0x71009effec
+/** Binds the first environment's constants and textures. */
 void Env2dObj::draw(CommandBuffer& buffer) {
     bindConstants(buffer, 0);
     setTextures(buffer, m_Envs[0]);
@@ -164,6 +162,7 @@ void Env2dObj::draw(CommandBuffer& buffer) {
     }
 }
 
+/** Binds the constants of environment `index` at slot 0 of every stage. */
 void Env2dObj::bindConstants(CommandBuffer& buffer, s32 index) const {
     nn::gfx::GpuAddress address;
     m_Uniforms[index].getGpuAddress(&address);
@@ -173,7 +172,7 @@ void Env2dObj::bindConstants(CommandBuffer& buffer, s32 index) const {
     buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Domain, address, sizeof(Constants));
 }
 
-// 0x71009f011c
+/** Binds the IBL textures of `env` to slots 13, 30 and 28 (also Env2dComponent's). */
 void Env2dObj::setTextures(CommandBuffer& buffer, const Env& env) {
     nn::gfx::DescriptorSlot slot = env.m_IblSlots[0];
     if (slot.IsValid()) {
@@ -192,13 +191,14 @@ void Env2dObj::setTextures(CommandBuffer& buffer, const Env& env) {
     }
 }
 
+/** Hands the object to the manager's delayed deletion. */
 bool Env2dObj::destroy() {
     m_Manager->delayDelete(this);
     return false;
 }
 
 
-// Replaces the first `from` in `text` with `to`.
+/** Replaces the first `from` in `text` with `to`. */
 static inline void ReplaceFirst(std::string& text, const char* fromName, const char* toName) {
     std::string from = fromName;
     std::string to = toName;
@@ -208,7 +208,10 @@ static inline void ReplaceFirst(std::string& text, const char* fromName, const c
     }
 }
 
-// 0x71009f0320
+/**
+ * Looks IBL texture `index` of `env` up by its name; an empty name takes the specular one's, the diffuse one
+ * with "Diffuse-CC" for "Specular-CC" (as EnvObj::setIblTexture).
+ */
 void Env2dObj::setIblTexture(Env& env, s32 index) {
     // The tables are indexed with the index zero-extended (as unsigned).
     u32 slotIndex = index;
@@ -236,7 +239,7 @@ void Env2dObj::setIblTexture(Env& env, s32 index) {
     }
 }
 
-// 0x71009f0658
+/** Events 2 and 8 look the IBL textures up again, 9 clears their names. */
 bool Env2dObj::onEvent(s32 event, const void* arg) {
     if (event == 2 || event == 8) {
         // Looks the textures up again under their names.

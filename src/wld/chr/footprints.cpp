@@ -22,7 +22,7 @@
 namespace wld {
 namespace chr {
 
-// The kinds of footprints (0x7100eef6b0); defined with the data of a unit not decompiled yet.
+/** The kinds of footprints. */
 // FAKE: declared as a scalar array (with cast below) rather than Footprints::Data[], because Clang
 // withholds `constant` from extern declarations of C++ record types (isTypeConstant ExcludeCtor=false),
 // which adds a GOT barrier edge against s_FootprintsData loads in PostGenericScheduler.
@@ -30,12 +30,12 @@ extern __attribute__((visibility("hidden"))) const u64 s_FootprintsData[];
 
 namespace {
 
-// The scene the world draws its models in now (the battle's in a battle).
+/** The scene the world draws its models in now (the battle's in a battle). */
 inline gfx::SceneObj* GetWorldScene() {
     return g_Wld->m_GfxObj->getSceneObj();
 }
 
-// The SDK's MatrixSetRotateXyz as Mtx43::SetRotate builds it (cos(y) times (1, 0) a real fmul).
+/** The SDK's MatrixSetRotateXyz as Mtx43::SetRotate builds it (cos(y) times (1, 0) a real fmul). */
 inline float32x4x4_t RotateXyz(float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
@@ -93,6 +93,7 @@ inline float32x4x4_t RotateXyz(float32x4_t radian) {
     return m;
 }
 
+/** The table of the kinds of footprints. */
 inline const Footprints::Data* GetFootprintsData() {
     return reinterpret_cast<const Footprints::Data*>(s_FootprintsData);
 }
@@ -126,12 +127,11 @@ static_assert(offsetof(FootprintsImpl, m_Initialized) == offsetof(Footprints, m_
 
 }  // namespace
 
-// The footprints of `chr` (Chr's constructor, which takes it from this unit at the link; provisional name).
+/** The footprints of `chr`. */
 Footprints* CreateFootprints(Chr* chr) {
     return reinterpret_cast<Footprints*>(new FootprintsImpl(chr));
 }
 
-// 0x71009456c8
 Footprints::~Footprints() {
     for (s32 i = 0; i < PRINT_COUNT; i++) {
         if (m_Prints[i].m_Model != nullptr) {
@@ -146,7 +146,6 @@ Footprints::~Footprints() {
     // m_Shown and m_Free are freed by their destructors.
 }
 
-// 0x7100945924
 void Footprints::init(u32 type) {
     const fld::gmap::MapData* map = fld::g_Manager->m_MapData;
     if (strcmp(map->m_CourseId, "bom") != 0 && strcmp(map->m_MapId, "tik_22") != 0) {
@@ -179,7 +178,6 @@ void Footprints::init(u32 type) {
     m_Initialized = true;
 }
 
-// 0x7100945b14
 void Footprints::updateHit(const math::Vec3& pos, f32 dir, f32 speed) {
     if (!m_Initialized) {
         return;
@@ -207,7 +205,6 @@ void Footprints::updateHit(const math::Vec3& pos, f32 dir, f32 speed) {
     // A free print, else the oldest shown one (placed before it leaves the shown list).
     auto place = [&](Print* p) {
         p->m_IsLeft = m_NextIsLeft;
-        // main copies the 16 bytes of the vector (the base copy), not the lanes (math::Vec3::operator=)
         static_cast<nn::util::Vector3f&>(p->m_Pos) = pos;
         p->m_Angle = 360.0f - dir;
         p->m_Time = 0.0f;
@@ -257,7 +254,6 @@ void Footprints::updateHit(const math::Vec3& pos, f32 dir, f32 speed) {
     m_LastStepTicks = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_TotalTicks;
 }
 
-// 0x710094615c
 void Footprints::update() {
     if (!m_Initialized) {
         return;

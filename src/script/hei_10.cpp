@@ -22,13 +22,13 @@
 
 namespace hei_10 {
 
-// The chorobons' hooks of the crowd.
-void prepareChorobons();  // 0x7100a504b0
-void updateChorobons();   // 0x7100a50900
+/** The chorobons' hooks of the crowd. */
+void prepareChorobons();
+void updateChorobons();
 
-// One chorobon of the crowd (0x40 bytes). Only what the natives use is mapped.
+/** One chorobon of the crowd (0x40 bytes). Only what the natives use is mapped. */
 struct Chorobon {
-    u16 m_Unk0;   // 0x0
+    u16 reserved_0;  // set to 0 and never read
     s16 m_State;  // 1: run away (evt_chorobon_escape); 99: gone (evt_chorobon_wait); 100: jumping
     u16 m_Timer;  // 0x4
     u8 pad_6[0x10 - 0x6];
@@ -43,20 +43,19 @@ struct Chorobon {
 };
 static_assert(sizeof(Chorobon) == 0x40, "Chorobon layout");
 
-// The chorobons (0x710260d000; the hooks allocate it).
+/** The chorobons (the hooks allocate it). */
 struct ChorobonWork {
     u8 pad_0[0x4];
     s32 m_Count;
     Chorobon* m_Chorobons;
 };
 
-// Defined here, as in main; not static, so the compiler leaves it alone before the link.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
-__attribute__((visibility("hidden"))) ChorobonWork* g_ChorobonWork = nullptr;  // 0x710260d000
+// The chorobons' work.
+__attribute__((visibility("hidden"))) ChorobonWork* g_ChorobonWork = nullptr;
 
 }  // namespace hei_10
 
-// The chorobons of the crowd (0x7100f014e0).
+/** The chorobons of the crowd. */
 static const wld::fld::nannpc::Entry s_ChorobonEntries[] = {
     {"チョロボン", "N_WaitA1", 0.0f},
     {"チョロボン", "N_WaitA1", 2.0f},
@@ -81,13 +80,14 @@ static const wld::fld::nannpc::Entry s_ChorobonEntries[] = {
     {nullptr, nullptr, 0.0f},
 };
 
+/** Puts `pose_num` chorobons on the map. */
 static void evt_ext_entry(s32 pose_num) {
     wld::fld::nannpc::SetupWithCount(pose_num, s_ChorobonEntries, hei_10::prepareChorobons,
                                      hei_10::updateChorobons, nullptr);
     as::Context::current()->done();
 }
 
-// Every chorobon runs away.
+/** Every chorobon runs away. */
 static void evt_chorobon_escape() {
     hei_10::ChorobonWork* work = hei_10::g_ChorobonWork;
     hei_10::Chorobon* chorobon = work->m_Chorobons;
@@ -97,7 +97,7 @@ static void evt_chorobon_escape() {
     }
 }
 
-// Once every chorobon is gone, releases the crowd.
+/** Once every chorobon is gone, releases the crowd. */
 static void evt_chorobon_wait() {
     hei_10::ChorobonWork* work = hei_10::g_ChorobonWork;
     hei_10::Chorobon* chorobon = work->m_Chorobons;
@@ -110,11 +110,10 @@ static void evt_chorobon_wait() {
 }
 
 
-// A position the natives place things from (the map's base point; 0x710260cf30).
+/** A position the natives place things from (the map's base point). */
 static math::Vec3 s_BasePos(0.0f, 1.5f, 0.0f);
 
-// The chorobons are scattered over the field, 23 by 10 round the centre.
-// 0x7100a504b0
+/** The chorobons are scattered over the field, 23 by 10 round the centre. */
 void hei_10::prepareChorobons() {
     ChorobonWork* work = static_cast<ChorobonWork*>(g_ScriptAllocator.Allocate(sizeof(ChorobonWork), 0x20));
     g_ChorobonWork = work;
@@ -136,7 +135,7 @@ void hei_10::prepareChorobons() {
         npc->pos.set_x(math::Randf(-230.0f, 230.0f) * 0.1f);
         npc->pos.set_y(s_BasePos.get_y() - 1.5f);
         npc->pos.set_z(math::Randf(-100.0f, 100.0f) * 0.1f);
-        chorobon->m_Unk0 = 0;
+        chorobon->reserved_0 = 0;
         chorobon->m_State = 0;
         chorobon->m_Timer = 0;
         i++;
@@ -145,14 +144,16 @@ void hei_10::prepareChorobons() {
     } while (i < g_ChorobonWork->m_Count);
 }
 
-// A random number from `min` to `max`.
+/** A random number from `min` to `max`. */
 static inline f32 RandRange(f32 min, f32 max) {
     s32 r = std::uniform_int_distribution<s32>(0, 0x7ffe)(math::g_RandomEngine);
     return (static_cast<f32>(r) / 32767.0f) * (max - min) + min;
 }
 
-// Starts the jump of `chorobon` (shown by `npc`) to (x, y, z) at `speed` with `gravity`; it goes on
-// to state `next` once landed.
+/**
+ * Starts the jump of `chorobon` (shown by `npc`) to (x, y, z) at `speed` with `gravity`; it goes on to state
+ * `next` once landed.
+ */
 static inline void StartJump(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld::nannpc::MassNpc* npc,
                              hei_10::Chorobon* chorobon, u16 next) {
     chorobon->m_Target = math::Vec3(x, y, z);
@@ -168,9 +169,10 @@ static inline void StartJump(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::f
     chorobon->m_State = 100;
 }
 
-// The chorobons hop about (state 0, kept on the field) until the script lets them run away from
-// Mario (state 1); 80 from him they are gone (99). State 100 is the jump of either.
-// 0x7100a50900
+/**
+ * The chorobons hop about (state 0, kept on the field) until the script lets them run away from Mario (state
+ * 1); 80 from him they are gone (99). State 100 is the jump of either.
+ */
 void hei_10::updateChorobons() {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     if (g_ChorobonWork->m_Count <= 0) {
@@ -252,7 +254,7 @@ void hei_10::updateChorobons() {
     } while (i < g_ChorobonWork->m_Count);
 }
 
-// The script API of namespace `hei_10`.
+/** The script API of namespace `hei_10`. */
 static as::RegisterGlobalFunction s_evt_ext_entry("hei_10", asFUNCTION(evt_ext_entry), "void evt_ext_entry(int pose_num)");
 static as::RegisterGlobalFunction s_evt_chorobon_escape("hei_10", asFUNCTION(evt_chorobon_escape), "void evt_chorobon_escape()");
 static as::RegisterGlobalFunction s_evt_chorobon_wait("hei_10", asFUNCTION(evt_chorobon_wait), "void evt_chorobon_wait()");

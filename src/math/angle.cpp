@@ -12,8 +12,10 @@ namespace math {
 
 namespace {
 
-// atan correction: for t = 45 * ratio (ratio in [0, 1]), atan(ratio) in degrees is
-// t * sAtanFactor[round(2 * t)].
+/**
+ * atan correction: for t = 45 * ratio (ratio in [0, 1]), atan(ratio) in degrees is
+ * t * sAtanFactor[round(2 * t)].
+ */
 const f32 sAtanFactor[91] = {
     1.0f,      1.273187f, 1.27303f,  1.272768f, 1.272402f, 1.271932f, 1.271358f, 1.270681f, 1.269902f, 1.269021f,
     1.268038f, 1.266956f, 1.265774f, 1.264494f, 1.263116f, 1.261643f, 1.260075f, 1.258413f, 1.256659f, 1.254815f,
@@ -27,18 +29,18 @@ const f32 sAtanFactor[91] = {
     1.0f,
 };
 
-// Rounds half away from zero.
+/** Rounds half away from zero. */
 inline s32 RoundToInt(f32 value) {
     return value >= 0.0f ? static_cast<s32>(value + 0.5f) : -static_cast<s32>(0.5f - value);
 }
 
-// atan(ratio) in degrees, for ratio in [0, 1].
+/** atan(ratio) in degrees, for ratio in [0, 1]. */
 inline f32 AtanDegTable(f32 ratio) {
     f32 angle = ratio * 45.0f;
     return angle * sAtanFactor[RoundToInt(angle + angle)];
 }
 
-// `value` wrapped into [min, max).
+/** `value` wrapped into [min, max). */
 inline f32 Wrap(f32 value, f32 min, f32 max) {
     f32 range = max - min;
     return min + std::fmod(std::fmod(value - min, range) + range, range);
@@ -126,26 +128,28 @@ f32 CompareAngle(f32 d1, f32 d2) {
 using math::HitCapsuleShape;
 using math::Vec3;
 
-// Natives of the vector versions, whose bodies live in another file.
+/** Natives of the vector versions, whose bodies live in another file. */
 static f32 AngleABf(const Vec3& va, const Vec3& vb) { return math::AngleABf(va, vb); }
 static void MoveDir(f32& x, f32& z, f32 spd, f32 dir) { math::MoveDir(x, z, spd, dir); }
 static void MoveDir(Vec3& pos, f32 spd, f32 dir) { math::MoveDir(pos, spd, dir); }
 
-// Natives of the script constructors and destructor of math::HitCapsuleShape
-// (asCALL_CDECL_OBJLAST: the object comes last).
+/**
+ * Natives of the script constructors and destructor of math::HitCapsuleShape
+ * (asCALL_CDECL_OBJLAST: the object comes last).
+ */
 static void ConstructHitCapsuleShape(HitCapsuleShape* self) { new (self) HitCapsuleShape(); }
-// 0x71002e4420
 static void ConstructHitCapsuleShapeSphere(Vec3 pos, f32 r, HitCapsuleShape* self) {
     new (self) HitCapsuleShape(pos, r);
 }
-// 0x71002e4470
 static void ConstructHitCapsuleShapeCapsule(Vec3 pos1, Vec3 pos2, f32 r, HitCapsuleShape* self) {
     new (self) HitCapsuleShape(pos1, pos2, r);
 }
 static void DestructHitCapsuleShape(HitCapsuleShape* self) { self->~HitCapsuleShape(); }
 
-// The script API of the angle functions, math::HitCapsuleShape and the constants of namespace
-// `math`.
+/**
+ * The script API of the angle functions, math::HitCapsuleShape and the constants of namespace
+ * `math`.
+ */
 static as::RegisterGlobalFunction s_CalcDir("math", asFUNCTIONPR(math::CalcDir, (f32, f32), f32), "as_f32 CalcDir(as_f32 x, as_f32 z)");
 static as::RegisterGlobalFunction s_AngleABf("math", asFUNCTIONPR(math::AngleABf, (f32, f32, f32, f32), f32), "as_f32 AngleABf(as_f32 ax, as_f32 az, as_f32 bx, as_f32 bz)");
 static as::RegisterGlobalFunction s_AngleABf2("math", asFUNCTIONPR(AngleABf, (const Vec3&, const Vec3&), f32), "as_f32 AngleABf(const Vec3& va, const Vec3& vb)");

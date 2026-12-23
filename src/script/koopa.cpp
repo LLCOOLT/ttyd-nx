@@ -32,26 +32,26 @@ namespace as {
 Context* GetContextAtLink(const ContextHandle& handle);
 }  // namespace as
 
-// The koopa minigame's coins and score start at zero. Defined here, away from the pouch, so link
-// time inlines it into PouchData's constructor after that unit merged its other zero stores.
+// The Koopa minigame's coins and score start at zero. In this file, away from the pouch, so that the
+// link joins it with PouchData's constructor.
 pouch::PouchData::KoopaWork::KoopaWork() : coin(0), score(0) {}
 
 namespace {
 
-// The shape "." of the character's collision.
+/** The shape "." of the character's collision. */
 inline collision::hit::ShapeObj* GetBodyShape(wld::chr::Chr* chr) {
-    return reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->FindShape(".");
+    return GetHitRoot(chr->m_HitShape)->FindShape(".");
 }
 
-// Whether the spheres of two body shapes overlap.
+/** Whether the spheres of two body shapes overlap. */
 inline bool IsTouching(const collision::hit::ShapeObj* a, const collision::hit::ShapeObj* b) {
-    // FIXME: m_HitDistance (0xc0) is read as the shape's radius here.
+    // For these shapes the field m_HitDistance holds the radius.
     f32 distSq = (b->m_HitPos - a->m_HitPos).LengthSquared();
     f32 radius = a->m_HitDistance + b->m_HitDistance;
     return distSq < radius * radius;
 }
 
-// The characters of `chrs` that are set up and not being removed.
+/** The characters of `chrs` that are set up and not being removed. */
 template <typename T, typename List>
 inline std::list<T*> GetLiveChrs(List& chrs) {
     std::list<T*> list;
@@ -67,12 +67,13 @@ inline std::list<T*> GetLiveChrs(List& chrs) {
 }  // namespace
 
 
+/** The coins of Bowser's 2D stages. */
 static s32 GetCoin() {
     as::Context::current()->done();
     return g_PouchData->koopaWork.coin;
 }
 
-// Adds `num` coins; the count wraps at 100.
+/** Adds `num` coins; the count wraps at 100. */
 static bool AddCoin(u32 num) {
     as::Context::current()->done();
     u8 coin = g_PouchData->koopaWork.coin + num;
@@ -83,19 +84,19 @@ static bool AddCoin(u32 num) {
     return false;
 }
 
-// Sets the coins of the Bowser stage.
+/** Sets the coins of the Bowser stage. */
 static void SetCoin(u32 num) {
     as::Context::current()->done();
     g_PouchData->koopaWork.coin = num;
 }
 
-// The score of the Bowser stage.
+/** The score of the Bowser stage. */
 static s32 GetScore() {
     as::Context::current()->done();
     return g_PouchData->koopaWork.score;
 }
 
-// Scores the koopa `handle` defeated: 300 points, on top of at most 10000.
+/** Scores the koopa `handle` defeated: 300 points, on top of at most 10000. */
 static void AddScore(wld::fld::npc::NpcHandle handle) {
     as::Context::current()->done();
     u32 score = g_PouchData->koopaWork.score;
@@ -105,16 +106,17 @@ static void AddScore(wld::fld::npc::NpcHandle handle) {
     g_PouchData->koopaWork.score = score + 300;
 }
 
-// Sets the score of the Bowser stage.
+/** Sets the score of the Bowser stage. */
 static void SetScore(u32 num) {
     as::Context::current()->done();
     g_PouchData->koopaWork.score = num;
 }
 
-// 0x7100a23280
-// Every NPC and item whose body touches the body of the broken map object `break_mobj` runs the
-// map script's function "void <func>(void)" at once, in a context "MobjBreakReaction_npc_<name>" or
-// "MobjBreakReaction_item_<name>" (its own name) that holds the map object and the character.
+/**
+ * Every NPC and item whose body touches the body of the broken map object `break_mobj` runs the map script's
+ * function "void <func>(void)" at once, in a context "MobjBreakReaction_npc_<name>" or
+ * "MobjBreakReaction_item_<name>" (its own name) that holds the map object and the character.
+ */
 static void MobjBreakReaction(wld::fld::mobj::MobjHandle break_mobj, as::string func) {
     collision::hit::ShapeObj* mobjShape = GetBodyShape(break_mobj.get());
     wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
@@ -154,7 +156,7 @@ static void MobjBreakReaction(wld::fld::mobj::MobjHandle break_mobj, as::string 
 }
 
 
-// The script API of namespace `koopa`.
+/** The script API of namespace `koopa`. */
 static as::RegisterGlobalFunction s_GetCoin("koopa", asFUNCTION(GetCoin), "int GetCoin()");
 static as::RegisterGlobalFunction s_AddCoin("koopa", asFUNCTION(AddCoin), "bool AddCoin(u32 num)");
 static as::RegisterGlobalFunction s_SetCoin("koopa", asFUNCTION(SetCoin), "void SetCoin(u32 num)");

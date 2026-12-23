@@ -18,10 +18,10 @@ namespace gfx {
 static_assert(offsetof(TessellationComponent, m_Constants) == 0x30, "");
 static_assert(offsetof(TessellationComponent, m_Factor) == 0xd8, "");
 
-// The shader stages the tessellation shaders replace (hull and domain).
+/** The shader stages the tessellation shaders replace (hull and domain). */
 static const s32 TESSELLATION_STAGE_BITS = 6;
 
-// The yflip bit the tessellation follows on a paper model (bit 4).
+/** The yflip bit the tessellation follows on a paper model (bit 4). */
 static bool UsesTessellation(TessellationComponent* component) {
     if (component->m_Model->isBatched()) {
         return static_cast<models::PeraChara*>(component->m_Model)->m_YFlipBits[4];
@@ -31,15 +31,14 @@ static bool UsesTessellation(TessellationComponent* component) {
 
 TessellationComponent::TessellationComponent() = default;
 
-// 0x71009560f4
 TessellationComponent::~TessellationComponent() {
     m_Constants.finalize();
 }
 
-// The tessellation shader of material shader assignment `assign`.
+/** The tessellation shader of material shader assignment `assign`. */
 // FAKE: weak, so that it is inlined into setup only at the ThinLTO back end, after `operator new` became a
-// plain mem::Manager::Alloc call (main tests the shared_ptr's control block before releasing it, keeps the
-// allocator's GOT address across the loop and reloads the vector's begin/end in the growth path).
+// plain mem::Manager::Alloc call (the original tests the shared_ptr's control block before releasing it,
+// keeps the allocator's GOT address across the loop and reloads the vector's begin/end in the growth path).
 __attribute__((weak)) std::shared_ptr<Shader> CreateTessellationShader(const nn::g3d::ResShaderAssign* assign, const char* name) {
     std::shared_ptr<Shader> shader = std::make_shared<Shader>("tessellation", name);
     if (shader->m_ShadingModel != nullptr) {
@@ -52,7 +51,10 @@ __attribute__((weak)) std::shared_ptr<Shader> CreateTessellationShader(const nn:
     return shader;
 }
 
-// 0x7100956340
+/**
+ * Creates a "tessellation" shader for each material of `model`, named "<archive>_<model>" of the material's
+ * shader and given its options, and the constants.
+ */
 void TessellationComponent::setup(models::DefaultObj* model) {
     m_Model = model;
     nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
@@ -67,14 +69,14 @@ void TessellationComponent::setup(models::DefaultObj* model) {
     m_Constants.zero();
 }
 
-// The program of the tessellation shader of shape `shapeIndex`'s material (the material has one).
+/** The program of the tessellation shader of shape `shapeIndex`'s material (the material has one). */
 static nn::g3d::ResShaderProgram* FindShapeProgram(TessellationComponent* component, s32 shapeIndex) {
     nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel());
     s32 materialIndex = g3d->GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
     return component->m_Shaders[materialIndex]->m_Program;
 }
 
-// 0x71009566cc
+/** Writes the constants. */
 void TessellationComponent::calc() {
     Constants* constants = m_Constants.map<Constants>();
     float32x4_t position = m_Model->m_Translate->m_Vec;
@@ -93,14 +95,17 @@ void TessellationComponent::calc() {
     m_Constants.unmap();
 }
 
-// The camera's constants (slot 2) for the domain stage.
+/** The camera's constants for the domain stage. */
 static void SetCameraConstants(CommandBuffer& buffer, const Camera* camera) {
     nn::gfx::GpuAddress address;
     camera->m_Uniform.getGpuAddress(&address);
     buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Domain, address, 0x1f0);
 }
 
-// 0x71009567c0
+/**
+ * Binds the material's tessellation shader, the patch and levels and the constants for the draws of type 9
+ * and 11.
+ */
 void TessellationComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (!m_Enabled || (collectType & ~2ull) != 9) {
         return;
@@ -131,7 +136,7 @@ void TessellationComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Mo
     }
 }
 
-// 0x7100956a08
+/** Unbinds the hull and domain shaders again. */
 void TessellationComponent::endShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (!m_Enabled || (collectType & ~2ull) != 9) {
         return;

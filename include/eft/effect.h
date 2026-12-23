@@ -1,8 +1,8 @@
 #pragma once
 
-// One running effect: what an eft::Handle points to. It owns up to EMITTER_MAX emitters (effect
-// emitters on the vfx runtime, or model emitters) and, while a sound follows it, the sound signal
-// target. The class has no RTTI; its name and member names are invented (NAME_PROVENANCE.md).
+// One running effect: what an eft::Handle points to. It owns up to EMITTER_MAX emitters (effect emitters on
+// the vfx runtime, or model emitters) and, while a sound follows it, the sound signal target. The class has
+// no RTTI; its name and member names are invented.
 
 #include <string>
 
@@ -38,10 +38,11 @@ public:
     // The system flags that pause an effect by default (sys::SYSTEM_FLAG_MENU).
     static const u32 PAUSE_FLAGS_DEFAULT = 0x10;
 
-    // A reused effect's state (initialize constructs it in place): flags, name and an empty group
-    // id; m_Id, m_Category and m_Data are set by the manager first, and initialize gives it its sound
-    // signal target.
-    // The manager's pool comes from the memory manager (defined in eft/manager.cpp).
+    /**
+     * A reused effect's state (initialize constructs it in place): flags, name and an empty group id; m_Id,
+     * m_Category and m_Data are set by the manager first, and initialize gives it its sound signal target.
+     * The manager's pool comes from the memory manager (defined in eft/manager.cpp).
+     */
     static void* operator new[](size_t size);
 
     struct Fresh {};
@@ -57,7 +58,7 @@ public:
         m_Name[0] = '\0';
     }
 
-    // The state of a new effect in the manager's pool.
+    /** The state of a new effect in the manager's pool. */
     Effect()
         : m_Id(0),
           m_Data(nullptr),
@@ -77,30 +78,24 @@ public:
         }
     }
 
-    // Resets the effect and creates its emitters with `drawObj`, at the origin (0x710092c320) or
-    // at `pos` (0x710092c9e0).
+    /** Resets the effect and creates its emitters with `drawObj`, at the origin or at `pos`. */
     void initialize(void* drawObj);
     void initialize(void* drawObj, const nn::util::Vector3fType& pos,
                     const nn::util::Vector3fType& rot, f32 scale, bool noSound);
-    // The same on the bone `bone` of a model (0x710092cea0) or of a character's model
-    // (0x710092d5c0), offset by `offset`.
+    /** The same on the bone `bone` of a model or of a character's model, offset by `offset`. */
     void initialize(u8 bindFlags, gfx::Handle<gfx::models::DefaultObj> model, const char* bone,
                     const nn::util::Vector3fType& offset, f32 scale);
     void initialize(u8 bindFlags, wld::chr::ChrHandle chr, const char* bone,
                     const nn::util::Vector3fType& offset, f32 scale);
-    // Creates the effect's vfx or model emitter (0x710092c488) and its second emitter
-    // (0x710092c7cc) with `drawObj`.
+    /** Creates the effect's vfx or model emitter and its second emitter with `drawObj`. */
     Emitter* createEmitter(void* drawObj);
     Emitter* createSubEmitter(void* drawObj);
 
-    // Places a new emitter in the next slot (createEmitter, createSubEmitter).
+    /** Places a new emitter in the next slot (createEmitter, createSubEmitter). */
     void addEmitter(Emitter* emitter);
-    // The emitter in slot `index`, or null past the last one. Out of line: the script natives
-    // that loop over the emitters keep the loop's shape from before link-time inlining.
+    /** The emitter in slot `index`, or null past the last one. */
     Emitter* getEmitter(s32 index) const;
-    // Forgets the emitter in slot `index`; the effect is empty once every slot is null. The scan
-    // tests slot 0 apart, ends when the next index reaches the count, and tests the index against
-    // the count again after a slot in use (main keeps that `i < count` as a b.lo).
+    /** Forgets the emitter in slot `index`; the effect is empty once every slot is null. */
     void removeEmitter(s32 index) {
         m_Emitters[index] = nullptr;
         u32 count = m_EmitterCount;
@@ -124,16 +119,16 @@ public:
         }
         m_IsEmpty = true;
     }
-    // Shown by its script and by its group. Both flags are read before either is tested.
+    /** Shown by its script and by its group. Both flags are read before either is tested. */
     bool isShown() const { return m_IsVisible && m_IsGroupVisible; }
-    // Set the scale of every emitter (0x710092dd60), its x alone (0x710092de04) or the y of
-    // their rotation (0x710092de64; wld::chr::Chr::updateHit turns effects with these).
+    /**
+     * Set the scale of every emitter, its x alone or the y of their rotation (wld::chr::Chr::updateHit turns
+     * effects with these).
+     */
     void setScale(f32 x, f32 y, f32 z);
     void setScaleX(f32 x);
     void setRotateY(f32 y);
-    // Set the translation, the scale or the rotation of every emitter (eft/manager.cpp).
-    // wld::btl::effect::Effect::update inlines them at link time only: main's loops read the count
-    // again on every pass, and two of them skip that when they are written in the caller.
+    /** Set the translation, the scale or the rotation of every emitter. */
     void setTranslate(const nn::util::Vector3fType& translate);
     void setScale(const nn::util::Vector3fType& scale);
     void setRotate(const nn::util::Vector3fType& rotate);

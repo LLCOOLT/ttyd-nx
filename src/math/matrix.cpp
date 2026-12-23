@@ -38,8 +38,10 @@ void Mtx43::SetTranslate(const Vec3& v) { _m.val[3] = v._v; }
 
 namespace {
 
-// The SDK's VectorSinCosEst with its coefficient vectors and polynomial steps in the order
-// main's code schedules them for SetRotate (sine steps first, cosine after).
+/**
+ * The SDK's VectorSinCosEst with its coefficient vectors and polynomial steps in another order (sine steps
+ * first, cosine after).
+ */
 inline void VectorSinCosEstLocal(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
@@ -93,13 +95,14 @@ const uint8x8_t Shuffle73 = {28, 29, 30, 31, 12, 13, 14, 15};
 const uint8x8_t Shuffle77 = {28, 29, 30, 31, 28, 29, 30, 31};
 const uint8x8_t SwizzleZZ = {8, 9, 10, 11, 8, 9, 10, 11};
 
-// Two lanes of the eight in `a` and `b`, picked by a byte-index table.
+/** Two lanes of the eight in `a` and `b`, picked by a byte-index table. */
 inline float32x2_t VectorShuffle2(float32x4_t a, float32x4_t b, uint8x8_t index) {
     uint8x8x4_t table = {{vreinterpret_u8_f32(vget_low_f32(a)), vreinterpret_u8_f32(vget_high_f32(a)),
                           vreinterpret_u8_f32(vget_low_f32(b)), vreinterpret_u8_f32(vget_high_f32(b))}};
     return vreinterpret_f32_u8(vtbl4_u8(table, index));
 }
 
+/** Picks bytes of `a` and `b` for the low and the high half. */
 inline float32x4_t VectorShuffle(float32x4_t a, float32x4_t b, uint8x8_t low, uint8x8_t high) {
     return vcombine_f32(VectorShuffle2(a, b, low), VectorShuffle2(a, b, high));
 }
@@ -135,9 +138,10 @@ void Mtx43::SetRotate(const Quat& v) {
     _m.val[2] = VectorShuffle(diagonal, row2, Shuffle45, Shuffle23);
 }
 
-// 0x71002827c4
-// The rotation part from angles in radians about x, then y, then z (the SDK's
-// MatrixSetRotateXyz, inlined); the translation stays.
+/**
+ * The rotation part from angles in radians about x, then y, then z (the SDK's MatrixSetRotateXyz); the
+ * translation stays.
+ */
 void Mtx43::SetRotate(const Vec3& v) {
     float32x4_t s, c;
     VectorSinCosEstLocal(&s, &c, v._v);
@@ -164,7 +168,6 @@ void Mtx43::SetRotate(const Vec3& v) {
     _m.val[2] = row2;
 }
 
-// 0x7100282afc
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) Mtx43 Mtx43::MakeRotation(const Vec3& radian) {
     Mtx43 m;
@@ -186,8 +189,7 @@ void SetRotateAxisAngle(Mtx43& m, const Vec3& axis, f32 degree) {
     f32 xx = ux * ux;
     f32 yy = uy * uy;
     f32 zz = uz * uz;
-    // Every entry first, column by column, then the three rows: the row builds and stores then end each
-    // switch arm alike, so all three are sunk into the shared tail (as in main) and none is left in the arms.
+    // Every entry first, column by column, then the three rows.
     f32 m00 = c + t * xx;
     f32 m10 = t * ux * uy - s * uz;
     f32 m20 = t * ux * uz + s * uy;
@@ -203,9 +205,10 @@ void SetRotateAxisAngle(Mtx43& m, const Vec3& axis, f32 degree) {
     m._m.val[3] = nn::util::neon::VectorZero();
 }
 
-// 0x7100283430
-// The identity, then a rotation by `degree` about the axis 'x', 'y' or 'z' (either case); any
-// other axis leaves the identity.
+/**
+ * The identity, then a rotation by `degree` about the axis 'x', 'y' or 'z' (either case); any other axis
+ * leaves the identity.
+ */
 void Mtx43::SetRotateAxis(char axis, f32 degree) {
     *this = Identity();
     switch (static_cast<u8>(axis)) {
@@ -243,7 +246,6 @@ bool Mtx43::operator==(const Mtx43& m) const {
 
 Mtx44 Mtx43::operator*(const Mtx44& m) const { return Mtx44(nn::util::neon::MatrixMultiply4x3(_m, m._m)); }
 
-// 0x7100282cd4
 Mtx43 Mtx43::LookAtRightHanded(const Vec3& position, const Vec3& target, const Vec3& upward) {
     using namespace nn::util::neon;
     float32x4_t eye = position._v;

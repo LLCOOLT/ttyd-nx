@@ -463,7 +463,6 @@ inline void HammerHitCheck::testCapsule(const SweepCursor& cursor) {
     }
     f32 height = axis.get_y() < 0.0f ? delta.Length() : 0.0f;
     math::Vec3 up = axis.get_y() < 0.0f ? axis * -1.0f : axis;
-    // The debug flag 0x27c turns the capsule the other way.
     math::Vec3 dir = collision::dbg::g_DebugFlag.m_HammerCapsuleFlip != 0 ? up * -1.0f : up;
     math::Quat rot(nn::util::neon::QuaternionMakeVectorRotation(math::Vec3(0.0f, 1.0f, 0.0f)._v, dir._v));
     rot.Normalize();
@@ -507,7 +506,7 @@ inline void HammerHitCheck::testCapsule(const SweepCursor& cursor) {
     }
     if (query.m_Info.m_Mesh >= 0) {
         CMeshWiiU* mesh = scene->GetMesh(query.m_Info.m_Mesh);
-        object = reinterpret_cast<const std::string*>(reinterpret_cast<const u8*>(mesh) + 0x1b0)->c_str();
+        object = mesh->m_ObjectName.c_str();
     }
     std::memcpy(&result.m_Hit.m_Attribute, &query.m_Info, sizeof(CFaceHitQuery::FaceInfo));
     result.m_Hit.m_HitDistance = query.m_Time;
@@ -585,8 +584,7 @@ void HammerHitCheck::checkScene(const CollisionSegment& segment,
     result = CollisionResult();
     {
         std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
-        // The address of `faces` is the filter (its FaceHitList, or null for the whole map).
-        tree->checkSegmentScene(segment, &result, reinterpret_cast<const u64*>(&faces), nullptr, mask, 0);
+        tree->checkSegmentScene(segment, &result, ListOf(faces), nullptr, mask, 0);
     }
     if (result.m_Object == nullptr) {
         return;
@@ -744,7 +742,7 @@ void HammerHitCheck::entryMeshHit(const CollisionResult& result, f32 frame) {
     SetFloat3(hit.m_Result.pos, result.m_Hit.m_Pos);
     SetFloat3(hit.m_Result.normal, result.m_Hit.m_Normal);
     hit.m_Result.frame = frame;
-    hit.m_Result.pad_44 = 0;
+    hit.m_Result.reserved_44 = 0;
     hit.m_Result.isDamage = false;
     hit.m_Result.isShake = false;
     hit.m_Result.passes = (result.m_Hit.m_Attribute & 0x80001000) != 0;
@@ -758,7 +756,7 @@ void HammerHitCheck::entryMeshHit(const CollisionResult& result, f32 frame) {
     hit.m_Mesh.pos = result.m_Hit.m_Pos;
     hit.m_Mesh.normal = result.m_Hit.m_Normal;
     hit.m_Mesh.flags = result.m_Hit.m_Attribute;
-    hit.m_Mesh.attribute = result.m_Hit.m_Word28;
+    hit.m_Mesh.attribute = result.m_Hit.m_PartWord;
     m_Hits.push_back(hit);
     m_HitFrame = frame;
 }
@@ -773,7 +771,7 @@ void HammerHitCheck::entryShapeHit(f32 frame, ShapeObj* other) {
         // A character: where the head's last point comes down to the character's top is the frame of
         // the hit, and the player is shaken by how far the character's top lies above him.
         fld::player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
-        chr::Chr* chr = static_cast<chr::Chr*>(other->m_Owner->m_User);
+        chr::Chr* chr = other->m_Owner->m_Chr;
         bool hidden = chr->isHidden();
         // 0x10000000 of the attribute flags: the character keeps its own height.
         bool limited = !hidden && (chr->m_AttributeFlags & 0x10000000) == 0;
@@ -849,7 +847,7 @@ void HammerHitCheck::entryShapeHit(f32 frame, ShapeObj* other) {
     hit.m_Result = hammerHitResult();
     SetFloat3(hit.m_Result.normal, math::Vec3(0.0f, 1.0f, 0.0f));
     hit.m_Result.frame = hitFrame;
-    hit.m_Result.pad_44 = 0;
+    hit.m_Result.reserved_44 = 0;
     hit.m_Result.passes = false;
     math::Vec3 headPos;
     math::Vec3 headDir;

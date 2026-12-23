@@ -17,13 +17,11 @@
 
 namespace wld {
 namespace chr {
-// The model's current render object when it is a paper character, or null (chr.cpp, out of line
-// and inlined at link time, as ForEachModel's getters).
+/** The model's current render object when it is a paper character, or null (chr.cpp). */
 gfx::models::PeraChara* ForEachPeraCharaGetObj(base::Model* model);
 
 namespace pera_model {
 
-// 0x7100a808c0. The index is size_t so the bound test is the 32-bit `cmp w22, w10` of main.
 void ForEachPeraChara(ModelCtrl* ctrl, const std::function<void(gfx::models::PeraChara*)>& func) {
     if (ctrl == nullptr || ctrl->m_ModelKind != 1) {
         return;

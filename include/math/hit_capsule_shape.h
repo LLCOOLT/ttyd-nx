@@ -1,8 +1,8 @@
 #pragma once
 
-// The script value type math::HitCapsuleShape (registered size 0x80): a capsule from `pos` to
-// `endPos` with radius `r`, and the closest points of the last hit test (`Ans*`).
-// The hit tests: Hit (0x7100287188), Length (0x71002871c0) and Line_Pos_Length (0x71002876e8).
+// The script value type math::HitCapsuleShape (registered size 0x80): a capsule from `pos` to `endPos` with
+// radius `r`, and the closest points of the last hit test (`Ans*`). The hit tests: Hit, Length and
+// Line_Pos_Length.
 
 #include "math/vector.h"
 #include "types.h"
@@ -15,7 +15,7 @@ public:
     HitCapsuleShape(Vec3 pos, f32 r) { SetParam(pos, r); }
     HitCapsuleShape(Vec3 pos1, Vec3 pos2, f32 r) { SetParam(pos1, pos2, r); }
 
-    // A sphere at `pos` (a capsule of length 0), or the capsule from `pos1` to `pos2`.
+    /** A sphere at `pos` (a capsule of length 0), or the capsule from `pos1` to `pos2`. */
     void SetParam(Vec3 pos, f32 r);
     void SetParam(Vec3 pos1, Vec3 pos2, f32 r);
 
@@ -29,7 +29,7 @@ public:
     f32 GetLenSquared() const;
     f32 GetR() const;
 
-    // The length and direction of the axis, computed on first use.
+    /** The length and direction of the axis, computed on first use. */
     f32 GetLen();
     Vec3 GetUnitVec();
 

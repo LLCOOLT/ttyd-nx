@@ -2,8 +2,7 @@
 
 // gfx::TransferObj (RTTI names): a render object whose updates and drawing are std::functions set
 // by its owner (wld::GfxObj::initialize hands it other objects' draw functions: "ApplyProbeShadow",
-// "AR_DeferredDecal", ...). Member names are invented after the virtuals that call them
-// (NAME_PROVENANCE.md).
+// "AR_DeferredDecal", ...). Member names are invented after the virtuals that call them.
 
 #include <stddef.h>
 #include <functional>
@@ -14,23 +13,22 @@ namespace gfx {
 
 class TransferObj : public RenderObj {
 public:
-    // Inlined into wld::GfxObj::initialize.
+    /** Inlined into wld::GfxObj::initialize. */
     explicit TransferObj(Manager& manager);
-    ~TransferObj() override;  // 0x7100a8bb4c
-    // Nothing to wait for: the caller may delete the object at once (0x7100a8bdcc).
+    ~TransferObj() override;
+    /** Nothing to wait for: the caller may delete the object at once. */
     bool destroy() override;
-    void calc() override;                                    // 0x7100a8bdd4
-    void draw(CommandBuffer& buffer) override;               // 0x7100a8bdec
-    void prepareDraw() override;                             // 0x7100a8be04
-    bool drawMain(CommandBuffer& buffer, int taskIndex) override;  // 0x7100a8be1c
-    void drawPost(CommandBuffer& buffer) override;           // 0x7100a8be5c
+    void calc() override;
+    void draw(CommandBuffer& buffer) override;
+    void prepareDraw() override;
+    bool drawMain(CommandBuffer& buffer, int taskIndex) override;
+    void drawPost(CommandBuffer& buffer) override;
 
     void setDraw(const std::function<void(CommandBuffer&)>& func) { m_Draw = func; }
     void setDrawMain(const std::function<bool(CommandBuffer&, int)>& func) { m_DrawMain = func; }
     void setDrawPost(const std::function<void(CommandBuffer&)>& func) { m_DrawPost = func; }
 
-    // Called by calc (0x7100a8bdd4), draw (0x7100a8bdec), prepareDraw (0x7100a8be04), drawMain
-    // (0x7100a8be1c; true without one) and drawPost (0x7100a8be5c) when set.
+    /** Called by calc, draw, prepareDraw, drawMain (true without one) and drawPost when set. */
     std::function<void()> m_Calc;                         // 0x5a0
     std::function<void(CommandBuffer&)> m_Draw;           // 0x5d0
     std::function<void()> m_PrepareDraw;                  // 0x600

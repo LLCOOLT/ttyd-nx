@@ -938,7 +938,8 @@ __attribute__((noinline)) void StatusFlashCoin() {
 }
 
 /** Flashes the status bar's star points. */
-void StatusFlashStarPoint() {
+// FAKE: noinline (docs/FAKES.md): the script natives of both files call it out of line.
+__attribute__((noinline)) void StatusFlashStarPoint() {
     if (Layer* status = g_Manager->findBind("Info_Status")) {
         PlayStatusAnim(status, "Info_Status_Change_Sp", 7);
     }

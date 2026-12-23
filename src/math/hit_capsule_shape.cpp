@@ -2,7 +2,6 @@
 
 namespace math {
 
-// 0x71002870d8
 void HitCapsuleShape::SetParam(Vec3 pos1, Vec3 pos2, f32 r) {
     m_Pos = pos1;
     m_EndPos = pos2;
@@ -12,15 +11,14 @@ void HitCapsuleShape::SetParam(Vec3 pos1, Vec3 pos2, f32 r) {
     m_LenValid = false;
 }
 
-// 0x7100287150
 void HitCapsuleShape::SetParam(Vec3 pos, f32 r) { SetParam(pos, pos, r); }
 
-// 0x7100287188
 bool HitCapsuleShape::Hit(HitCapsuleShape& b) { return Length(b) <= m_R + b.m_R; }
 
-// 0x71002871c0
-// The distance between the axes of the two capsules. Each capsule's m_AnsPos gets its point
-// closest to the other; this one's m_AnsVec and m_AnsLen get the vector between the two.
+/**
+ * The distance between the axes of the two capsules. Each capsule's m_AnsPos gets its point closest to the
+ * other; this one's m_AnsVec and m_AnsLen get the vector between the two.
+ */
 f32 HitCapsuleShape::Length(HitCapsuleShape& b) {
     if (b.m_LenSquared == 0.0f) {
         if (m_LenSquared == 0.0f) {
@@ -108,8 +106,7 @@ f32 HitCapsuleShape::Length(HitCapsuleShape& b) {
     }
 }
 
-// 0x71002876e8
-// The point of the axis closest to `b_pos`.
+/** The point of the axis closest to `b_pos`. */
 Vec3 HitCapsuleShape::Line_Pos_Length(Vec3 b_pos) {
     f32 t = m_Vec.Dot(b_pos - m_Pos) / m_LenSquared;
     Vec3 res;

@@ -11,7 +11,7 @@
 
 namespace gfx {
 
-// The archives under contents:/shaders/.
+/** The archives under contents:/shaders/. */
 static const char* const s_ArchiveNames[] = {
     "basic",  "base",      "base_ex",      "chara",        "forward",
     "shadow", "lighting",  "reflection",   "posteft",      "tonemap",
@@ -21,7 +21,7 @@ static const char* const s_ArchiveNames[] = {
     "change_layer", "receive_shadow",
 };
 
-// Builds the programs of every shading model of `archive`.
+/** Builds the programs of every shading model of `archive`. */
 static void SetupPrograms(nn::g3d::ResShaderArchive* const& archive, nn::gfx::Device* device) {
     s32 modelCount = archive->GetShadingModelCount();
     for (s32 i = 0; i < modelCount; i++) {
@@ -33,7 +33,7 @@ static void SetupPrograms(nn::g3d::ResShaderArchive* const& archive, nn::gfx::De
     }
 }
 
-// 0x710024c2c8
+/** Opens the archive `name`, or every archive of the game's list when null, and adds it. */
 void ShaderLibrary::load(const char* name) {
     for (const char* const* entry = s_ArchiveNames; entry != std::end(s_ArchiveNames); entry++) {
         if (name != nullptr && strcmp(*entry, name) != 0) {
@@ -69,8 +69,8 @@ void ShaderLibrary::load(const char* name) {
 }
 
 // FAKE: a construction that makes this unit emit `std::__shared_ptr_emplace<Shader>` (its vtable and
-// members), which main places after ShaderLibrary::load; with the unit early in data/link_order.txt
-// the shader users reach the vtable through the GOT, as in main.
+// members), which the original places after ShaderLibrary::load; with the unit early in data/link_order.txt
+// the shader users reach the vtable through the GOT, as in the original.
 std::shared_ptr<Shader> MakeShader() { return std::make_shared<Shader>("", ""); }
 
 }  // namespace gfx

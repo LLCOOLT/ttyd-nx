@@ -100,7 +100,7 @@ struct EntryParam {
     // The placement's word at 0x98 (data::DisposMobj::extra; fld::Manager::disposMap), 0 from
     // mobj::Entry; its reader is not traced.
     u64 extra;         // 0x38
-    bool pad_40;       // 0x40: cleared by fld::Manager::disposMap
+    bool reserved_40;  // 0x40: cleared by fld::Manager::disposMap
     u8 pad_41[0x48 - 0x41];
     // The map's placement record (data::DisposMobj) the object comes from, or null; init reads
     // its words at 0xd8, 0xec and 0xf0.

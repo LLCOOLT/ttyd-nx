@@ -1,8 +1,7 @@
 #pragma once
 
-// The bodies of a resource attached to a character that follow the character's "Sync_<n>" bones
-// (the 0x20-byte object at Chr + 0x6f0; no RTTI). Every name here is invented
-// (NAME_PROVENANCE.md).
+// The bodies of a resource attached to a character that follow the character's "Sync_<n>" bones (the
+// 0x20-byte object at Chr + 0x6f0). Every name here is invented.
 
 #include <vector>
 
@@ -21,7 +20,7 @@ namespace chr {
 
 class SyncBones {
 public:
-    // A body of the attached resource (0x1d0 bytes there; only these members are read).
+    /** A body of the attached resource (0x1d0 bytes there; only these members are read). */
     struct Body {
         virtual ~Body();
         virtual void vfunc2();
@@ -38,22 +37,21 @@ public:
         const math::Mtx43* m_Work;  // 0x1a8: CMeshWiiU::m_Work, cleared when the body is moved by hand
     };
 
-    // The flags of the character SyncBones reads (Chr + 0x97c).
+    /** The flags of the character SyncBones reads (Chr + 0x97c). */
     struct ChrState {
         u8 pad_0[8];
         u32 m_StatusFlags;  // 0x8: Chr::m_StatusFlags
         u32 m_StyleFlags;   // 0xc: Chr::m_StyleFlags
     };
 
-    // One body and the bone it follows (0x120 bytes).
+    /** One body and the bone it follows (0x120 bytes). */
     struct Bone {
-        Bone();  // 0x71003d7830
-        // Takes the bone's matrix (or `mtx`) when it moved or with `force`; true when it moved
-        // (0x71003d7af0).
+        Bone();
+        /** Takes the bone's matrix (or `mtx`) when it moved or with `force`; true when it moved. */
         bool setMatrix(const math::Mtx43* mtx, bool force);
-        // Moves the body to the bone (0x71003d7d48).
+        /** Moves the body to the bone. */
         void calc();
-        // The first bone of the chain.
+        /** The first bone of the chain. */
         Bone* getRoot() {
             Bone* root = this;
             while (root->m_Parent != nullptr) {
@@ -77,18 +75,18 @@ public:
     };
 
     SyncBones() : m_Frame(0), m_Setup(false), m_VisibleMode(0) {}
-    // Frees the bones (inline in Chr::~Chr and Mobj::init).
+    /** Frees the bones (Chr::~Chr and Mobj::init). */
     ~SyncBones() {
         for (size_t i = 0; i < m_Bones.size(); i++) {
             delete m_Bones[i];
         }
     }
 
-    // Pairs the bodies of `source` with the "Sync_<n>" bones of `model` (0x71003d7ec4).
+    /** Pairs the bodies of `source` with the "Sync_<n>" bones of `model`. */
     void setup(const void* source, gfx::ModelObj* model);
-    // Once a frame: the bodies follow their bones (0x71003d83b8).
+    /** Once a frame: the bodies follow their bones. */
     void update(const void* matrices, bool sleep, bool force);
-    // Shows or hides the bodies as the character and their bones are shown (0x71003d87a8).
+    /** Shows or hides the bodies as the character and their bones are shown. */
     void updateVisible(const void* chrState, bool hidden);
 
     s32 m_Frame;          // 0x00: the frame of the last update

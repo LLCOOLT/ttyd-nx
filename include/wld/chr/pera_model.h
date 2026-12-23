@@ -11,22 +11,18 @@
 namespace wld {
 namespace chr {
 
-// The object at Chr + 0x740 (wld/chr/chr.h).
+/** The object at Chr + 0x740 (wld/chr/chr.h). */
 class ModelCtrl;
 
 namespace pera_model {
 
-// Calls `func` with each render object of the control's model that is a paper character
-// (0x7100a7fed0).
+/** Calls `func` with each render object of the control's model that is a paper character. */
 void ForEachPeraChara(ModelCtrl* ctrl, const std::function<void(gfx::models::PeraChara*)>& func);
 
-// Switches effect `type` of the paper models on or off, except on the models that keep their
-// yflip bits (the lambda is 0x7100a800a4; main
-// reaches it through the callers, which ThinLTO inlines it into).
+/** Switches effect `type` of the paper models on or off, except on the models that keep their yflip bits. */
 void SetEffectEnable(ModelCtrl* ctrl, gfx::models::PeraChara::EffectType type, bool enable);
 
-// Sets the effect parameter (param_0f) of the paper models (the lambda is
-// 0x7100a801b0).
+/** Sets the effect parameter (param_0f) of the paper models. */
 void SetEffectParam(ModelCtrl* ctrl, f32 param);
 
 }  // namespace pera_model

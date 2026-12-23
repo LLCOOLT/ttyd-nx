@@ -13,7 +13,7 @@
 using math::Quat;
 using math::Vec3;
 
-// Natives of the script constructors and destructor (asCALL_CDECL_OBJLAST: the object comes last).
+/** Natives of the script constructors and destructor (asCALL_CDECL_OBJLAST: the object comes last). */
 static void ConstructQuat(Quat* self) { new (self) Quat(); }
 static void ConstructQuatFromArray(const f32& pv, Quat* self) { new (self) Quat(&pv); }
 static void ConstructQuatFromXYZW(f32 x, f32 y, f32 z, f32 w, Quat* self) { new (self) Quat(x, y, z, w); }
@@ -21,10 +21,9 @@ static void DestructQuat(Quat* self) { self->~Quat(); }
 
 namespace math {
 
-// 0x71002e2c10
 Quat Quat::FromRotationMatrix(const Mtx43& value) { return Quat(nn::util::neon::QuaternionFromMatrix(value._m)); }
 
-// The rotation by an angle about an axis.
+/** The rotation by an angle about an axis. */
 Quat Quat::FromAxisAngle(const Vec3& axis, f32 radian) {
     f32 lengthSquared;
     float32x4_t unitAxis = nn::util::neon::VectorNormalize(&lengthSquared, axis._v);
@@ -34,11 +33,12 @@ Quat Quat::FromAxisAngle(const Vec3& axis, f32 radian) {
     return Quat(vsetq_lane_f32(c, vmulq_n_f32(unitAxis, s), 3));
 }
 
-// The rotation that turns one direction into another.
+/** The rotation that turns one direction into another. */
 Quat Quat::MakeVectorRotation(const Vec3& from, const Vec3& to) {
     return Quat(nn::util::neon::QuaternionMakeVectorRotation(from._v, to._v));
 }
 
+/** The quaternion whose parts are all 0. */
 const Quat& Quat::Zero() {
     static const Quat identity(nn::util::Quaternion::ConstantIdentity);
     return identity;
@@ -46,16 +46,16 @@ const Quat& Quat::Zero() {
 
 }  // namespace math
 
-// Natives of the functions of namespace math::Quat that call the class's out-of-line members.
+/** Natives of the functions of namespace math::Quat that call the class's out-of-line members. */
 static Quat Slerp(const Quat& a, const Quat& b, f32 t) { return Quat::Slerp(a, b, t); }
-// A smooth step between rotations, through four control rotations.
+/** A smooth step between rotations, through four control rotations. */
 static Quat Squad(const Quat& a, const Quat& b, const Quat& c, const Quat& d, f32 t) {
     return Quat::Squad(a, b, c, d, t);
 }
-// The rotation made of the three angles yaw, pitch and roll.
+/** The rotation made of the three angles yaw, pitch and roll. */
 static Quat FromYawPitchRoll(f32 yaw, f32 pitch, f32 roll) { return Quat::FromYawPitchRoll(yaw, pitch, roll); }
 
-// The script API of the value type math::Quat.
+/** The script API of the value type math::Quat. */
 static as::RegisterObjectType s_TypeQuat("math", "Quat", sizeof(Quat), asOBJ_VALUE | asOBJ_APP_CLASS_CDAK);
 static as::RegisterObjectBehaviour s_QuatConstruct("math", "Quat", asFUNCTION(ConstructQuat), "void f()", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
 static as::RegisterObjectBehaviour s_QuatConstruct2("math", "Quat", asFUNCTION(ConstructQuatFromArray), "void f(const f32& pv)", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
@@ -92,18 +92,12 @@ static as::RegisterObjectMethod s_Quat_ToAxisAngle("math", "Quat", asMETHOD(Quat
 static as::RegisterObjectMethod s_Quat_ToEulerianAngle("math", "Quat", asMETHODPR(Quat, ToEulerianAngle, () const, Vec3), "Vec3 ToEulerianAngle() const", asCALL_THISCALL);
 static as::RegisterObjectMethod s_Quat_ToEulerianAngle2("math", "Quat", asMETHODPR(Quat, ToEulerianAngle, (f32&, f32&, f32&) const, void), "void ToEulerianAngle(as_f32& yaw, as_f32& pitch, as_f32& roll) const", asCALL_THISCALL);
 static as::RegisterGlobalFunction s_Dot("math::Quat", asFUNCTIONPR(Quat::Dot, (const Quat&, const Quat&), f32), "f32 Dot(const Quat& a, const Quat& b)");
-// Quat::Normalize(const Quat&) is emitted here from its inline definition in math/quat.h:
-// 0x71002e2910 (Quat::Normalize(const Quat&))
 static as::RegisterGlobalFunction s_Normalize("math::Quat", asFUNCTIONPR(Quat::Normalize, (const Quat&), Quat), "Quat Normalize(const Quat& value)");
 static as::RegisterGlobalFunction s_Inverse("math::Quat", asFUNCTIONPR(Quat::Inverse, (const Quat&), Quat), "Quat Inverse(const Quat& value)");
 static as::RegisterGlobalFunction s_Lerp("math::Quat", asFUNCTION(Quat::Lerp), "Quat Lerp(const Quat& a, const Quat& b, f32 t)");
 static as::RegisterGlobalFunction s_Slerp("math::Quat", asFUNCTION(Slerp), "Quat Slerp(const Quat& a, const Quat& b, f32 t)");
 static as::RegisterGlobalFunction s_Squad("math::Quat", asFUNCTION(Squad), "Quat Squad(const Quat& a, const Quat& b, const Quat& c, const Quat& d, f32 t)");
 static as::RegisterGlobalFunction s_FromYawPitchRoll("math::Quat", asFUNCTION(FromYawPitchRoll), "Quat FromYawPitchRoll(f32 yaw, f32 pitch, f32 roll)");
-// Quat::FromEulerianAngle(f32, f32, f32) and Quat::FromEulerianAngle(const Vec3&) are emitted
-// here from their inline definitions in math/quat.h:
-// 0x71002e2a10 (Quat::FromEulerianAngle(f32, f32, f32))
-// 0x71002e2b10 (Quat::FromEulerianAngle(const Vec3&))
 static as::RegisterGlobalFunction s_FromEulerianAngle("math::Quat", asFUNCTIONPR(Quat::FromEulerianAngle, (f32, f32, f32), Quat), "Quat FromEulerianAngle(const f32 yaw, const f32 pitch, const f32 roll)");
 static as::RegisterGlobalFunction s_FromEulerianAngle2("math::Quat", asFUNCTIONPR(Quat::FromEulerianAngle, (const Vec3&), Quat), "Quat FromEulerianAngle(const Vec3& rot)");
 static as::RegisterGlobalFunction s_FromRotationMatrix("math::Quat", asFUNCTION(Quat::FromRotationMatrix), "Quat FromRotationMatrix(const Mtx43& value)");

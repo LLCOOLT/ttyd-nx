@@ -1,8 +1,8 @@
 #pragma once
 
-// gfx::EffectDistributor (RTTI names): moves the effect emitters of the distributable kind into
-// the draw view before the models while the renderer asks for it ("distributeEffectFixPreModel")
-// or an event does, and back afterwards. Member names are invented (NAME_PROVENANCE.md).
+// gfx::EffectDistributor (RTTI names): moves the effect emitters of the distributable kind into the draw view
+// before the models while the renderer asks for it ("distributeEffectFixPreModel") or an event does, and back
+// afterwards. Member names are invented.
 
 #include <stddef.h>
 
@@ -21,19 +21,18 @@ public:
     static const s32 DRAW_VIEW_DISTRIBUTED = 3;
     static const s32 DRAW_VIEW_FIXED = 8;
 
-    // Inlined into wld::GfxObj::initialize ("EffectDistributor").
+    /** Inlined into wld::GfxObj::initialize ("EffectDistributor"). */
     explicit EffectDistributor(Manager& manager)
         : RenderObj(manager), pad_598(), m_DistributeRequested(true), m_RestorePending(true),
           m_IsDistributing(true), m_ForcesPreModel(false) {}
-    ~EffectDistributor() override;  // 0x7100964fa4
+    ~EffectDistributor() override;
 
-    // Nothing to wait for: the caller may delete the object at once (0x710096596c).
+    /** Nothing to wait for: the caller may delete the object at once. */
     bool destroy() override;
-    // Sets the draw view of every distributable emitter of every effect, newest category first
-    // (0x7100965054).
+    /** Sets the draw view of every distributable emitter of every effect, newest category first. */
     void calc() override;
-    void draw(CommandBuffer& buffer) override;  // 0x710096594c: nothing
-    // EVENT_DISTRIBUTE sets m_DistributeRequested (0x7100965950).
+    void draw(CommandBuffer& buffer) override;  // nothing
+    /** EVENT_DISTRIBUTE sets m_DistributeRequested. */
     bool onEvent(s32 event, const void* arg) override;
 
     u8 pad_598[0x5a8 - 0x598];

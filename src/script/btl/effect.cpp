@@ -24,7 +24,7 @@ using namespace wld::btl;
 
 namespace {
 
-// The floor under a move of the effect: the audience area's height behind the stage, else 0.
+/** The floor under a move of the effect: the audience area's height behind the stage, else 0. */
 inline f32 GetFloorY(f32 z) {
     StageData* stage = g_BattleWork->m_StageData;
     return z <= stage->m_Depth ? 0.0f : stage->m_AudienceAreaHeight;
@@ -32,8 +32,7 @@ inline f32 GetFloorY(f32 z) {
 
 }  // namespace
 
-// Starts the effect `id` under the name `name` at the origin.
-// 0x7100834d70
+/** Starts the effect `id` under the name `name` at the origin. */
 static effect::EffectHandle Entry(const as::string& name, const as::string& id) {
     effect::EffectHandle handle = effect::Entry(g_BattleWork->m_EffectManager, name.c_str(), id.c_str(),
                                                 math::Vec3(0.0f, 0.0f, 0.0f), 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
@@ -41,8 +40,7 @@ static effect::EffectHandle Entry(const as::string& name, const as::string& id) 
     return handle;
 }
 
-// Starts effect `id` at a point. `name` is what scripts find it by.
-// 0x7100834e80
+/** Starts effect `id` at a point. `name` is what scripts find it by. */
 static effect::EffectHandle Entry(const as::string& name, const as::string& id, f32 x, f32 y, f32 z) {
     effect::EffectHandle handle = effect::Entry(g_BattleWork->m_EffectManager, name.c_str(), id.c_str(),
                                                 math::Vec3(x, y, z), 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
@@ -50,8 +48,7 @@ static effect::EffectHandle Entry(const as::string& name, const as::string& id, 
     return handle;
 }
 
-// Starts effect `id` at a point. `name` is what scripts find it by.
-// 0x7100834fb0
+/** Starts effect `id` at a point. `name` is what scripts find it by. */
 static effect::EffectHandle Entry(const as::string& name, const as::string& id, const math::Vec3& pos) {
     effect::EffectHandle handle = effect::Entry(g_BattleWork->m_EffectManager, name.c_str(), id.c_str(), pos, 1.0f,
                                                 math::Vec3(0.0f, 0.0f, 0.0f));
@@ -59,8 +56,7 @@ static effect::EffectHandle Entry(const as::string& name, const as::string& id, 
     return handle;
 }
 
-// Starts effect `id` at a point, with a size. `name` is what scripts find it by.
-// 0x71008350c0
+/** Starts effect `id` at a point, with a size. `name` is what scripts find it by. */
 static effect::EffectHandle Entry(const as::string& name, const as::string& id, f32 x, f32 y, f32 z, f32 scale) {
     effect::EffectHandle handle = effect::Entry(g_BattleWork->m_EffectManager, name.c_str(), id.c_str(),
                                                 math::Vec3(x, y, z), scale, math::Vec3(0.0f, 0.0f, 0.0f));
@@ -68,8 +64,7 @@ static effect::EffectHandle Entry(const as::string& name, const as::string& id, 
     return handle;
 }
 
-// Starts effect `id` at a point, with a size. `name` is what scripts find it by.
-// 0x7100835200
+/** Starts effect `id` at a point, with a size. `name` is what scripts find it by. */
 static effect::EffectHandle Entry(const as::string& name, const as::string& id, const math::Vec3& pos, f32 scale) {
     effect::EffectHandle handle = effect::Entry(g_BattleWork->m_EffectManager, name.c_str(), id.c_str(), pos, scale,
                                                 math::Vec3(0.0f, 0.0f, 0.0f));
@@ -77,8 +72,7 @@ static effect::EffectHandle Entry(const as::string& name, const as::string& id, 
     return handle;
 }
 
-// Starts the effect on the locator `locator` of the part `parts` of the unit `unit`.
-// 0x7100835320
+/** Starts the effect on the locator `locator` of the part `parts` of the unit `unit`. */
 static effect::EffectHandle Entry(const as::string& name, const as::string& id, s32 unit, s32 parts,
                                   const as::string& locator) {
     unit::BTLUNIT* target = GetUnit(unit);
@@ -89,8 +83,7 @@ static effect::EffectHandle Entry(const as::string& name, const as::string& id, 
     return handle;
 }
 
-// Removes an effect.
-// 0x71008354e0
+/** Removes an effect. */
 static void Delete(const effect::EffectHandle& handle) {
     effect::Effect* effect = handle.get();
     if (effect != nullptr) {
@@ -99,8 +92,7 @@ static void Delete(const effect::EffectHandle& handle) {
     as::Context::current()->done();
 }
 
-// Fades the eft effect out.
-// 0x71008355e0
+/** Fades the eft effect out. */
 static void Stop(const effect::EffectHandle& handle) {
     effect::Effect* effect = handle.get();
     if (effect != nullptr && effect->m_Handle.isValid()) {
@@ -110,8 +102,7 @@ static void Stop(const effect::EffectHandle& handle) {
     as::Context::current()->done();
 }
 
-// Ends the eft effect at once.
-// 0x7100835700
+/** Ends the eft effect at once. */
 static void Kill(const effect::EffectHandle& handle) {
     effect::Effect* effect = handle.get();
     if (effect != nullptr && effect->m_Handle.isValid()) {
@@ -121,8 +112,7 @@ static void Kill(const effect::EffectHandle& handle) {
     as::Context::current()->done();
 }
 
-// Sets the position of an effect.
-// 0x7100835820
+/** Sets the position of an effect. */
 static void SetPosition(const effect::EffectHandle& handle, f32 x, f32 y, f32 z) {
     effect::Effect* effect = handle.get();
     if (effect != nullptr) {
@@ -131,8 +121,7 @@ static void SetPosition(const effect::EffectHandle& handle, f32 x, f32 y, f32 z)
     as::Context::current()->done();
 }
 
-// The position of an effect. Nothing is written when the effect is gone.
-// 0x7100835920
+/** The position of an effect. Nothing is written when the effect is gone. */
 static void GetPosition(const effect::EffectHandle& handle, f32& x, f32& y, f32& z) {
     effect::Effect* effect = handle.get();
     if (effect != nullptr) {
@@ -143,8 +132,7 @@ static void GetPosition(const effect::EffectHandle& handle, f32& x, f32& y, f32&
     as::Context::current()->done();
 }
 
-// Sets how far an effect is drawn from its position.
-// 0x7100835a30
+/** Sets how far an effect is drawn from its position. */
 static void SetOffsetPosition(const effect::EffectHandle& handle, f32 x, f32 y, f32 z) {
     effect::Effect* effect = handle.get();
     if (effect != nullptr) {
@@ -153,8 +141,7 @@ static void SetOffsetPosition(const effect::EffectHandle& handle, f32 x, f32 y, 
     as::Context::current()->done();
 }
 
-// Sets the rotation of an effect.
-// 0x7100835b30
+/** Sets the rotation of an effect. */
 static void SetRotate(const effect::EffectHandle& handle, f32 x, f32 y, f32 z) {
     effect::Effect* effect = handle.get();
     if (effect != nullptr) {
@@ -163,8 +150,7 @@ static void SetRotate(const effect::EffectHandle& handle, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets the size of an effect.
-// 0x7100835c30
+/** Sets the size of an effect. */
 static void SetScale(const effect::EffectHandle& handle, f32 x, f32 y, f32 z) {
     effect::Effect* effect = handle.get();
     if (effect != nullptr) {
@@ -173,8 +159,7 @@ static void SetScale(const effect::EffectHandle& handle, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// The size of an effect. Nothing is written when the effect is gone.
-// 0x7100835d30
+/** The size of an effect. Nothing is written when the effect is gone. */
 static void GetScale(const effect::EffectHandle& handle, f32& x, f32& y, f32& z) {
     effect::Effect* effect = handle.get();
     if (effect != nullptr) {
@@ -185,8 +170,7 @@ static void GetScale(const effect::EffectHandle& handle, f32& x, f32& y, f32& z)
     as::Context::current()->done();
 }
 
-// Shows an effect.
-// 0x7100835e40
+/** Shows an effect. */
 static void Show(const effect::EffectHandle& handle) {
     effect::Effect* effect = handle.get();
     if (effect != nullptr) {
@@ -195,8 +179,7 @@ static void Show(const effect::EffectHandle& handle) {
     as::Context::current()->done();
 }
 
-// Hides an effect.
-// 0x7100835f40
+/** Hides an effect. */
 static void Hide(const effect::EffectHandle& handle) {
     effect::Effect* effect = handle.get();
     if (effect != nullptr) {
@@ -205,14 +188,12 @@ static void Hide(const effect::EffectHandle& handle) {
     as::Context::current()->done();
 }
 
-// Whether an effect still exists.
-// 0x7100836030
+/** Whether an effect still exists. */
 static bool IsAlive(const effect::EffectHandle& handle) {
     return handle.get() != nullptr;
 }
 
-// Makes the effect follow the unit `id`; `pos_only` keeps its own scale.
-// 0x7100836080
+/** Makes the effect follow the unit `id`; `pos_only` keeps its own scale. */
 static void SetFollow(const effect::EffectHandle& handle, s32 id, bool pos_only) {
     as::Context* context = as::Context::current();
     effect::Effect* effect = handle.get();
@@ -224,8 +205,7 @@ static void SetFollow(const effect::EffectHandle& handle, s32 id, bool pos_only)
     as::Context::current()->done();
 }
 
-// Makes the effect follow the locator `locator` of the part `parts` of the unit `id`.
-// 0x7100836260
+/** Makes the effect follow the locator `locator` of the part `parts` of the unit `id`. */
 static void SetFollow(const effect::EffectHandle& handle, s32 id, s32 parts, const as::string& locator,
                       bool pos_only) {
     as::Context* context = as::Context::current();
@@ -247,9 +227,7 @@ static void SetFollow(const effect::EffectHandle& handle, s32 id, s32 parts, con
     as::Context::current()->done();
 }
 
-// Makes an effect follow the point `locator` of an item. With `pos_only` it does not turn with the
-// item.
-// 0x71008364c0
+/** Makes an effect follow the point `locator` of an item. With `pos_only` it does not turn with the item. */
 static void SetFollow(const effect::EffectHandle& handle, const item::ItemHandle& item, const as::string& locator,
                       bool pos_only) {
     effect::Effect* effect = handle.get();
@@ -259,9 +237,10 @@ static void SetFollow(const effect::EffectHandle& handle, const item::ItemHandle
     as::Context::current()->done();
 }
 
-// Makes an effect follow the point `locator` of a map object. With `pos_only` it does not turn with
-// the object.
-// 0x7100836620
+/**
+ * Makes an effect follow the point `locator` of a map object. With `pos_only` it does not turn with the
+ * object.
+ */
 static void SetFollow(const effect::EffectHandle& handle, const mobj::MobjHandle& mobj, const as::string& locator,
                       bool pos_only) {
     effect::Effect* effect = handle.get();
@@ -271,8 +250,7 @@ static void SetFollow(const effect::EffectHandle& handle, const mobj::MobjHandle
     as::Context::current()->done();
 }
 
-// Sets the offset from the thing an effect follows.
-// 0x7100836780
+/** Sets the offset from the thing an effect follows. */
 static void SetFollowPos(const effect::EffectHandle& handle, math::Vec3& pos) {
     effect::Effect* effect = handle.get();
     if (effect != nullptr) {
@@ -281,8 +259,7 @@ static void SetFollowPos(const effect::EffectHandle& handle, math::Vec3& pos) {
     as::Context::current()->done();
 }
 
-// Sets how strongly an effect takes over the size of the thing it follows.
-// 0x71008368a0
+/** Sets how strongly an effect takes over the size of the thing it follows. */
 static void SetFollowScale(const effect::EffectHandle& handle, math::Vec3& scale) {
     effect::Effect* effect = handle.get();
     if (effect != nullptr) {
@@ -291,8 +268,7 @@ static void SetFollowScale(const effect::EffectHandle& handle, math::Vec3& scale
     as::Context::current()->done();
 }
 
-// Sets how fast an effect moves along the ground.
-// 0x71008369c0
+/** Sets how fast an effect moves along the ground. */
 static void SetMoveSpeed(const effect::EffectHandle& handle, f32 spd) {
     effect::Effect* effect = handle.get();
     if (effect != nullptr) {
@@ -301,8 +277,7 @@ static void SetMoveSpeed(const effect::EffectHandle& handle, f32 spd) {
     as::Context::current()->done();
 }
 
-// Sets the upward speed of an effect.
-// 0x7100836ab0
+/** Sets the upward speed of an effect. */
 static void SetJumpSpeed(const effect::EffectHandle& handle, f32 spd) {
     effect::Effect* effect = handle.get();
     if (effect != nullptr) {
@@ -311,8 +286,7 @@ static void SetJumpSpeed(const effect::EffectHandle& handle, f32 spd) {
     as::Context::current()->done();
 }
 
-// Sets how fast an effect speeds up while falling.
-// 0x7100836ba0
+/** Sets how fast an effect speeds up while falling. */
 static void SetFallAccel(const effect::EffectHandle& handle, f32 spd) {
     effect::Effect* effect = handle.get();
     if (effect != nullptr) {
@@ -321,9 +295,10 @@ static void SetFallAccel(const effect::EffectHandle& handle, f32 spd) {
     as::Context::current()->done();
 }
 
-// Jumps the effect to (ex, ey, ez) in `count` frames (0: at its move speed), falling at its fall
-// acceleration.
-// 0x7100836c90
+/**
+ * Jumps the effect to (ex, ey, ez) in `count` frames (0: at its move speed), falling at its fall
+ * acceleration.
+ */
 static void JumpPosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
     effect::Effect* effect = handle.get();
     as::Context* context = as::Context::current();
@@ -403,8 +378,7 @@ static void JumpPosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32
     context->done();
 }
 
-// Keeps the effect's jump going (in its direction, at its speeds) until it falls to the floor.
-// 0x7100837210
+/** Keeps the effect's jump going (in its direction, at its speeds) until it falls to the floor. */
 static void JumpContinue(const effect::EffectHandle& handle) {
     effect::Effect* effect = handle.get();
     as::Context* context = as::Context::current();
@@ -446,9 +420,10 @@ static void JumpContinue(const effect::EffectHandle& handle) {
     as::Context::running()->wait();
 }
 
-// Drops the effect onto (ex, ey, ez) in `count` frames (0: at its move speed), starting with no
-// vertical speed.
-// 0x7100837540
+/**
+ * Drops the effect onto (ex, ey, ez) in `count` frames (0: at its move speed), starting with no vertical
+ * speed.
+ */
 static void FallPosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
     effect::Effect* effect = handle.get();
     as::Context* context = as::Context::current();
@@ -474,7 +449,6 @@ static void FallPosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32
             effect->m_MoveDirection = -1;
         }
         f32 frame = effect->m_MoveFrame;
-        // The speed arm comes last (main's block order): `!(frame != 0)`, not `frame == 0`.
         if (!(frame != 0.0f)) {
             if (effect->m_MoveSpeed == 0.0f) {
                 effect->m_MoveSpeed = 1.0f;
@@ -520,8 +494,7 @@ static void FallPosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32
     as::Context::running()->wait();
 }
 
-// Slides the effect along the ground to (ex, ey, ez) in `count` frames (0: at its move speed).
-// 0x7100837a50
+/** Slides the effect along the ground to (ex, ey, ez) in `count` frames (0: at its move speed). */
 static void MovePosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
     effect::Effect* effect = handle.get();
     as::Context* context = as::Context::current();
@@ -580,8 +553,9 @@ static void MovePosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32
     as::Context::running()->wait();
 }
 
-// The phase of the dive's arch (radians, 0 to pi) for `rest` units still to go; a zero distance
-// counts as 1.
+/**
+ * The phase of the dive's arch (radians, 0 to pi) for `rest` units still to go; a zero distance counts as 1.
+ */
 static inline f32 DivePhase(effect::Effect* effect, f32 rest) {
     if (rest == 0.0f) {
         rest = 1.0f;
@@ -592,7 +566,7 @@ static inline f32 DivePhase(effect::Effect* effect, f32 rest) {
     return nn::util::DegreeToRadian((1.0f - rest / effect->m_MoveDistance) * 180.0f);
 }
 
-// The offset of the arch along `dir` (nothing at height 0).
+/** The offset of the arch along `dir` (nothing at height 0). */
 static inline math::Vec2 DiveOffset(const math::Vec2& dir, f32 wave, f32 height, s32 mode) {
     if (mode == 0) {
         return math::Vec2(0.0f, 0.0f);
@@ -600,9 +574,10 @@ static inline math::Vec2 DiveOffset(const math::Vec2& dir, f32 wave, f32 height,
     return math::Vec2(dir.y, dir.x) * wave * height;
 }
 
-// A move along IntplSub's curve `type` (from 100 on, stopping at the
-// floor), bowed by a half sine of height `mode`: upward, or across the line when `linetype` is set.
-// 0x7100837ee0
+/**
+ * A move along IntplSub's curve `type` (from 100 on, stopping at the floor), bowed by a half sine of height
+ * `mode`: upward, or across the line when `linetype` is set.
+ */
 static void DivePosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s32 type,
                          s32 linetype) {
     effect::Effect* effect = handle.get();
@@ -676,8 +651,8 @@ static void DivePosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32
                 f32 rest = std::sqrt(rz * rz + (rx * rx + ry * ry));
                 float32x4_t pos;
                 f32 x;
-                // FAKE: the two terms of the new y, crossed between the arms (position + offset here,
-                // offset + position there): main's operand order and registers in the shared add.
+                // FAKE: the two terms of the new y are crossed between the arms (position + offset
+                // here, offset + position there), which decides the operand order of their common add.
                 f32 y0;
                 f32 y1;
                 if (linetype != 0) {
@@ -768,4 +743,3 @@ static as::RegisterGlobalFunction s_JumpContinue("btl::effect", asFUNCTION(JumpC
 static as::RegisterGlobalFunction s_FallPosition("btl::effect", asFUNCTION(FallPosition), "void FallPosition(const EffectHandle& handle, as_f32 ex, as_f32 ey, as_f32 ez, as_f32 count)");
 static as::RegisterGlobalFunction s_MovePosition("btl::effect", asFUNCTION(MovePosition), "void MovePosition(const EffectHandle& handle, as_f32 ex, as_f32 ey, as_f32 ez, as_f32 count)");
 static as::RegisterGlobalFunction s_DivePosition("btl::effect", asFUNCTION(DivePosition), "void DivePosition(const EffectHandle& handle, as_f32 ex, as_f32 ey, as_f32 ez, as_f32 count, as_s32 mode, as_s32 type, as_s32 linetype)");
-// 0x7100838880 is this file's static initialiser (the records above).

@@ -1,7 +1,6 @@
 #pragma once
 
-// gfx::DecalRenderer, gfx::DecalRendererOnShadow (RTTI names). Only the slot 2 override is decompiled so far; the members are not
-// mapped yet.
+// gfx::DecalRenderer, gfx::DecalRendererOnShadow (RTTI names): draw the decals of the scene's models.
 
 #include <stddef.h>
 #include <array>
@@ -30,15 +29,21 @@ class ColorBuffer;
 class SceneObj;
 class Shader;
 
-// The variations of one shader of the "decal" archive and the number of values of each of its
-// options, which give a variation's index (provisional names; NAME_PROVENANCE.md).
+/**
+ * The variations of one shader of the "decal" archive and the number of values of each of its options, which
+ * give a variation's index.
+ */
 struct DecalShader {
-    // Finds the shader `name` in the "decal" archive, records its options' value counts and
-    // loads its variations (0x710039a94c).
+    /**
+     * Finds the shader `name` in the "decal" archive, records its options' value counts and loads its
+     * variations.
+     */
     void load(const std::string& name);
 
-    // The variation of the option values `values` (one per option, in the options' order): the
-    // variations are stored by the values as digits of the options' counts.
+    /**
+     * The variation of the option values `values` (one per option, in the options' order): the variations are
+     * stored by the values as digits of the options' counts.
+     */
     const std::shared_ptr<Shader>& find(const std::vector<s32>& values) const {
         s32 index = 0;
         s32 stride = 1;
@@ -51,8 +56,7 @@ struct DecalShader {
         return m_Variations[index];
     }
 
-    // The same, out of line (decal_shader.cpp): main's draws keep the vector of the option values,
-    // so it was opaque to them until the link.
+    /** The same for a vector of option values. */
     const std::shared_ptr<Shader>& select(const std::vector<s32>& values) const;
 
     std::vector<std::shared_ptr<Shader>> m_Variations;  // 0x00
@@ -63,21 +67,24 @@ static_assert(offsetof(DecalShader, m_OptionCounts) == 0x18, "DecalShader layout
 
 class DecalRenderer : public RenderObj, private UtilMixin {
 public:
-    // The receive-mask states are built for each of these (provisional name).
+    // The receive-mask states are built for each of these.
     static const s32 MASK_VARIANT_COUNT = 4;
 
-    explicit DecalRenderer(Manager& manager);  // 0x710039ae04
-    ~DecalRenderer() override;                 // 0x710039d28c
-    // Gathers the decals of the scene's models and writes their constants (0x710039ef84).
+    explicit DecalRenderer(Manager& manager);
+    ~DecalRenderer() override;
+    /** Gathers the decals of the scene's models and writes their constants. */
     void calc() override;
-    // Binds the G-buffer's colour buffers as textures 2-4 of the pixel stage (0x71003a396c; also
-    // DecalRendererOnOcclusion::draw).
+    /**
+     * Binds the G-buffer's colour buffers as textures 2-4 of the pixel stage (also
+     * DecalRendererOnOcclusion::draw).
+     */
     void bindGBuffer(CommandBuffer& buffer);
-    // Binds the textures and constants of decal `index` and draws it: `mode` 0 draws the box
-    // (the indexed unit box of m_BoxVertices), 1 a triangle over the whole screen (the camera
-    // is inside the box) (0x71003a3c04; the name is older than what is known of it).
-    void bindTextures(CommandBuffer& buffer, s32 index, s32 mode);
-    // Which decals drawEx draws (RTTI names the type; the values are invented after their callers).
+    /**
+     * Binds the textures and constants of decal `index` and draws it: `mode` 0 draws the box (the indexed
+     * unit box of m_BoxVertices), 1 a triangle over the whole screen (the camera is inside the box).
+     */
+    void drawDecal(CommandBuffer& buffer, s32 index, s32 mode);
+    /** Which decals drawEx draws (RTTI names the type; the values are invented after their callers). */
     enum DrawPass : s32 {
         DRAW_PASS_DEFAULT = 0,          // draw's
         DRAW_PASS_KURURIN = 1,          // "KururinDecal"
@@ -88,11 +95,13 @@ public:
         DRAW_PASS_FORWARD = 6,          // "ForwardDecal"
         DRAW_PASS_OVERRIDE = 7,         // OverWriteColor::draw's, into m_OverrideTarget
     };
-    // m_BoxIndices' triangles: two per face of the unit box (main's 0x7100d231c8).
+    // m_BoxIndices' triangles: two per face of the unit box.
     static const u32 BOX_INDICES[36];
 
-    // The kinds of decal (the "kind" DecalParams value is not this: calc maps each decal's kind
-    // name to it), in the order of the "decal" shader archive's models (provisional names).
+    /**
+     * The kinds of decal (the "kind" DecalParams value is not this: calc maps each decal's kind name to it),
+     * in the order of the "decal" shader archive's models.
+     */
     enum Kind : s32 {
         KIND_ANY = 0,              // "_any": the name calc maps every other name to
         KIND_BASE = 1,             // "base": an albedo sticker (alpha-blended into the G-buffer albedo)
@@ -108,16 +117,18 @@ public:
         KIND_DARK_FLAME = 11,      // "dark_flame": an alpha-blended colour like "base"
         KIND_COUNT = 12,
     };
-    // One decal the scene's models have this frame, as calc writes it (0x1d0 bytes); drawEx
-    // passes it to its filter. The box is the decal's unit square (on the bone's x-z plane) and
-    // its height along the bone's y axis, scaled by DecalParams 1-3 (provisional names).
+    /**
+     * One decal the scene's models have this frame, as calc writes it (0x1d0 bytes); drawEx passes it to its
+     * filter. The box is the decal's unit square (on the bone's x-z plane) and its height along the bone's y
+     * axis, scaled by DecalParams 1-3.
+     */
     struct LocalData {
         static const s32 TEXTURE_COUNT = 4;
         struct TextureSlot {
             nn::gfx::DescriptorSlot m_Texture;
             nn::gfx::DescriptorSlot m_Sampler;
         };
-        // A point left as it is by default: the constructor clears the first corner only.
+        /** A point left as it is by default: the constructor clears the first corner only. */
         struct Corner : nn::util::Vector3f {
             Corner() {}
             Corner(const nn::util::Vector3f& v) : nn::util::Vector3f(v) {}
@@ -156,7 +167,7 @@ public:
         s32 m_LightParam = 0;      // 0x184: DecalComponent::Decal's
         bool m_UsesDistanceAtten = false;  // 0x188
         std::vector<std::string> m_Shields;  // 0x190: the decal's "Decal_Shield" tags
-        // The decal's "Decal_Tag" tags ("owc_mask", ...; provisional name).
+        // The decal's "Decal_Tag" tags ("owc_mask", ...).
         std::vector<std::string> m_Kinds;  // 0x1a8
         // 1 when one of m_Shields named a shield this frame.
         s32 m_UsesDecalShield = 0;  // 0x1c0: the "use_decal_shield" option value
@@ -165,17 +176,16 @@ public:
     // At most this many shields are kept per frame, and this many reach one decal.
     static const s32 SHIELD_COUNT = 16;
     static const s32 DECAL_SHIELD_COUNT = 12;
-    // The number of decals the renderer holds (provisional: the space between the records and
-    // the next member).
+    // The number of decals the renderer holds: what fits between the records and the next member.
     static const s32 DECAL_TABLE_COUNT = 80;
-    // The "detail" decals' options, by decal (the decal's DecalComponent::Decal flags).
+    /** The "detail" decals' options, by decal (the decal's DecalComponent::Decal flags). */
     struct DetailOptions {
         bool m_UsesAlbedo;       // 0x00
         bool m_UsesNormal;       // 0x01
         bool m_UsesDetail;       // 0x02
         bool m_AppliesEmission;  // 0x03
     };
-    // What drawEx last set on the command buffer, so that it sets each state once per change.
+    /** What drawEx last set on the command buffer, so that it sets each state once per change. */
     struct DrawCache {
         const nn::gfx::BlendState* m_Blend = nullptr;      // 0x00
         const nn::gfx::DepthStencilState* m_DepthStencil = nullptr;  // 0x08
@@ -186,9 +196,11 @@ public:
         bool m_UsesReceiveMask = false;  // 0x20
         bool m_TestsStencil = false;     // 0x21
     };
-    // The "kururin" states (provisional names). drawEx draws with the first two when it uses the
-    // receive mask, marks the mask with the third, and clears it with the last four. They are one
-    // object: the constructor and the destructor address them from its start.
+    /**
+     * The "kururin" states. drawEx draws with the first two when it uses the receive mask, marks the mask
+     * with the third, and clears it with the last four. They are one object: the constructor and the
+     * destructor address them from its start.
+     */
     struct KururinStates {
         nn::gfx::RasterizerState m_Rasterizer;      // 0x00
         nn::gfx::DepthStencilState m_MaskWrite;     // 0x30
@@ -196,27 +208,32 @@ public:
         nn::gfx::BlendState m_Blend;                // 0x68
         nn::gfx::RasterizerState m_DrawRasterizer;  // 0x90
         nn::gfx::DepthStencilState m_Draw;          // 0xc0
-        // The shader of the screen triangle that clears the receive mask (provisional name).
+        // The shader of the screen triangle that clears the receive mask.
         std::shared_ptr<Shader> m_MaskClearShader;  // 0xe0
     };
-    // Nothing to wait for: the caller may delete the object at once (0x71003a57cc).
+    /** Nothing to wait for: the caller may delete the object at once. */
     bool destroy() override;
-    // The "decal" parameters, with the "kururin" ones inside (0x71003a3e54).
+    /** The "decal" parameters, with the "kururin" ones inside. */
     void exchangeParams(ParamArchive& archive) override;
-    // Draws the default pass, without a filter (0x71003a156c).
+    /** Draws the default pass, without a filter. */
     void draw(CommandBuffer& buffer) override;
 
-    // Draws the decals of `pass` that `filter` accepts, or all of them without one; with
-    // `usesReceiveMask` only on the elements that receive decals (marked in the stencil first),
-    // with `testsStencil` only where the stencil bit 8 is set (0x71003a159c).
+    /**
+     * Draws the decals of `pass` that `filter` accepts, or all of them without one; with `usesReceiveMask`
+     * only on the elements that receive decals (marked in the stencil first), with `testsStencil` only where
+     * the stencil bit 8 is set.
+     */
     void drawEx(CommandBuffer& buffer, DrawPass pass, bool usesReceiveMask, bool testsStencil,
                 std::function<bool(const LocalData&)> filter);
-    // Draws the decals of `pass` unless the renderer is hidden, without a filter (the transfer
-    // objects' draw lambdas of wld::GfxObj; defined in the .cpp, where the empty filter's destructor
-    // folds away, and inlined into them at the link; provisional name).
+    /**
+     * Draws the decals of `pass` unless the renderer is hidden, without a filter (for the transfer objects of
+     * wld::GfxObj).
+     */
     void drawPassIfShown(CommandBuffer& buffer, DrawPass pass);
-    // Draws the decals of `pass` that `filter` accepts into `target` with `blend`, unless the
-    // renderer is hidden (inlined into OverWriteColor::draw; provisional name).
+    /**
+     * Draws the decals of `pass` that `filter` accepts into `target` with `blend`, unless the renderer is
+     * hidden.
+     */
     void drawOverriddenIfShown(CommandBuffer& buffer, DrawPass pass, ColorBuffer* target,
                                const nn::gfx::BlendState* blend,
                                std::function<bool(const LocalData&)> filter) {
@@ -228,19 +245,19 @@ public:
             m_OverrideBlend = nullptr;
         }
     }
-    // Marks the elements that receive the decals in the stencil bit 1 of the depth buffer of the
-    // frame buffer (`onFrameBuffer`) or of the G-buffer; returns how many there are (inlined into
-    // drawEx).
+    /**
+     * Marks the elements that receive the decals in the stencil bit 1 of the depth buffer of the frame buffer
+     * (`onFrameBuffer`) or of the G-buffer; returns how many there are.
+     */
     s32 _drawReceiveMask(CommandBuffer& buffer, bool onFrameBuffer);
 
     SceneObj* m_Scene;  // 0x5b0: whose elements receive the decals
     Camera* m_Camera;   // 0x5b8: whose constants the decals are drawn with
     // "full_r8g8b8a8": the target of the shadow pass.
     ColorBuffer* m_ShadowTarget = nullptr;  // 0x5c0
-    // A target and blend state OverWriteColor::draw sets around its drawEx (provisional names).
+    // A target and blend state OverWriteColor::draw sets around its drawEx.
     ColorBuffer* m_OverrideTarget = nullptr;  // 0x5c8
-    // Separate members, not arrays: main's destructor destroys them without an array's base
-    // address (the same for the rasterizer, depth-stencil and receive-mask states below).
+    // The blend states of the passes.
     nn::gfx::BlendState m_BaseBlend;              // 0x5d0: "base" and fake reflection decals
     nn::gfx::BlendState m_GBufferBlend;           // 0x5f8: detail (no emission), kururin, dark flame
     nn::gfx::BlendState m_OcclusionBlend;         // 0x620
@@ -249,19 +266,18 @@ public:
     nn::gfx::BlendState m_ShadowForwardBlend;     // 0x698
     nn::gfx::BlendState m_MultimapForwardBlend;   // 0x6c0: into the albedo when forward
     nn::gfx::BlendState m_LightBlend;             // 0x6e8
-    nn::gfx::BlendState m_UnusedBlend;            // 0x710: initialized, not read yet
+    nn::gfx::BlendState m_UnusedBlend;            // 0x710: initialized, never read
     nn::gfx::BlendState m_EmissionBlend;          // 0x738: detail with emission
     nn::gfx::BlendState m_EmissionNormalBlend;    // 0x760: detail with emission and normal
     const nn::gfx::BlendState* m_OverrideBlend = nullptr;  // 0x788: see m_OverrideTarget
     nn::gfx::RasterizerState m_Rasterizer;          // 0x790: the default
     nn::gfx::RasterizerState m_CullBackRasterizer;  // 0x7c0
     nn::gfx::DepthStencilState m_StencilWrite;         // 0x7f0: writes the stencil reference 4
-    nn::gfx::DepthStencilState m_UnusedDepthStencil;   // 0x80c: not initialized or read yet
-    // The receive-mask states, by what the decal is kept off, each in MASK_VARIANT_COUNT variants
-    // (provisional names).
+    nn::gfx::DepthStencilState m_UnusedDepthStencil;   // 0x80c: neither initialized nor read
+    // The receive-mask states, by what the decal is kept off, each in MASK_VARIANT_COUNT variants.
     std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskAll;  // 0x828: excludes nothing
-    std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskBits;  // 0x898: provisional name
-    std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskBit7;  // 0x908: provisional name
+    std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskBits;  // 0x898
+    std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskBit7;  // 0x908
     std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskNoMap;  // 0x978
     std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskNoObj;  // 0x9e8
     std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskNoChara;  // 0xa58
@@ -277,12 +293,10 @@ public:
     nn::gfx::Buffer m_BoxIndices;     // 0xd40: 32-bit triangle list
     s32 m_BoxVertexCount;             // 0xd88: 8
     s32 m_BoxIndexCount;              // 0xd8c: 36
-    DecalShader m_DecalShader;  // 0xd90: "base" (provisional name)
-    // Two more shaders the destructor releases (after the kind shaders, in reverse); their use is
-    // not traced yet.
+    DecalShader m_DecalShader;  // 0xd90: "base"
+    // Unknown: two more shaders, which are only released by the destructor.
     std::shared_ptr<Shader> m_ExtraShaders[2];  // 0xdc0
-    // The shaders of the other kinds of decal (provisional names). Separate members, not an array:
-    // main's constructor keeps the address of each from their initialization to their load.
+    // The shaders of the other kinds of decal.
     DecalShader m_OcclusionShader;    // 0xde0
     DecalShader m_DetailShader;       // 0xe10
     DecalShader m_ShadowShader;       // 0xe40
@@ -293,17 +307,16 @@ public:
     DecalShader m_DarkFlameShader;    // 0xf30
     // "fill", by paste type, screen quad (2) and for-forward (4) option.
     std::array<std::shared_ptr<Shader>, 8> m_FillShaders;  // 0xf60
-    // "fake_reflection" by paste type, then "pass", the stencil-only shader. One array (provisional name): main's
-    // constructor does not keep the address of the last one, as it does for a member of its own.
+    // "fake_reflection" by paste type, then "pass", the stencil-only shader.
     static const s32 PASS_SHADER = 2;
     std::array<std::shared_ptr<Shader>, 3> m_ScreenShaders;  // 0xfe0
-    // The sampler of the G-buffer textures and of the depth texture (provisional name).
+    // The sampler of the G-buffer textures and of the depth texture.
     util::Sampler m_GBufferSampler;  // 0x1010
-    // Each decal's constants (UniformBlocks; bindTextures binds decal i's).
+    // Each decal's constants (UniformBlocks; drawDecal binds decal i's).
     UniformBuffer m_DecalConstants[DECAL_TABLE_COUNT];  // 0x1090
     LocalData m_Decals[DECAL_TABLE_COUNT];  // 0x4290
     DetailOptions m_DetailOptions[DECAL_TABLE_COUNT];  // 0xd390
-    // ExtraBlocks: one with an opacity of 1, one with m_OnForwardShadowOpacity (provisional names).
+    // ExtraBlocks: one with an opacity of 1, one with m_OnForwardShadowOpacity.
     UniformBuffer m_OpaqueExtra;  // 0xd4d0
     UniformBuffer m_ShadowExtra;  // 0xd570
     f32 m_OnForwardShadowOpacity = 0.5f;  // 0xd610: "OnForward_ShadowOpacity"
@@ -311,11 +324,10 @@ public:
     DrawCache m_DrawCache;         // 0xd618 (0x28 bytes)
     KururinStates m_Kururin;  // 0xd640
     f32 m_KururinEdgeColor = 1.0f; // 0xd730: "kururin/EdgeColor"
-    // Cleared by the constructor and never set in the code seen so far (provisional names).
-    // Clear: every decal is drawn with the "base" shader, and only in the default and forward
-    // passes; set: by its kind's shader in the passes of its kind, and calc gives
-    // "fake_reflection" decals their parameters over the box height and "kururin" decals the
-    // edge colour.
+    // Cleared by the constructor and never set in the code seen so far. Clear: every decal is drawn with the
+    // "base" shader, and only in the default and forward passes; set: by its kind's shader in the passes of
+    // its kind, and calc gives "fake_reflection" decals their parameters over the box height and "kururin"
+    // decals the edge colour.
     bool m_UsesKindShaders = false;  // 0xd734
     // Set: calc culls the decals by the camera's view volume.
     bool m_CullsDecals = false;  // 0xd735
@@ -340,24 +352,26 @@ static_assert(offsetof(DecalRenderer::KururinStates, m_MaskClearShader) == 0xe0,
 
 class DecalRendererOnShadow : public RenderObj, private UtilMixin {
 public:
-    // Draws the shadow pass of `renderer` (0x71003a40b8).
+    /** Draws the shadow pass of `renderer`. */
     DecalRendererOnShadow(Manager& manager, ::util::PtrHolder<DecalRenderer> renderer);
-    ~DecalRendererOnShadow() override;  // 0x71003a422c
-    // Nothing to wait for: the caller may delete the object at once (0x71003a57d4).
+    ~DecalRendererOnShadow() override;
+    /** Nothing to wait for: the caller may delete the object at once. */
     bool destroy() override;
-    // Nothing to update (0x71003a444c).
+    /** Nothing to update. */
     void calc() override;
-    // Draws the shadow pass of the decal renderer it belongs to (0x71003a4450).
+    /** Draws the shadow pass of the decal renderer it belongs to. */
     void draw(CommandBuffer& buffer) override;
 
-    // Draws the decals of the shadow pass and their receive masks; `skipsSecond` leaves out the
-    // second drawEx (0x71003a4458; provisional name).
+    /**
+     * Draws the decals of the shadow pass and their receive masks; `skipsSecond` leaves out the second
+     * drawEx.
+     */
     void drawShadow(CommandBuffer& buffer, bool skipsSecond);
 
     DecalRenderer* m_Renderer;  // 0x5b0: the decal renderer it belongs to
-    void* m_Reserved;           // 0x5b8: set to null by the constructor, never read
+    void* reserved_5b8;           // 0x5b8: set to null by the constructor, never read
     // The shadow texture bound to texture slot 11 after the decals, with m_ShadowSampler
-    // (provisional names; the use of m_Sampler is not traced).
+    // (the use of m_Sampler is unknown).
     Texture* m_ShadowTexture;       // 0x5c0
     util::Sampler m_Sampler;        // 0x5c8
     util::Sampler m_ShadowSampler;  // 0x648

@@ -6,6 +6,7 @@
 #include <string>
 
 #include "gfx/models/default_obj.h"
+#include "gfx/util/shader_param.h"
 #include "nn/g3d/g3d_MaterialObj.h"
 #include "nn/g3d/g3d_ModelObj.h"
 #include "nn/g3d/g3d_ResUserData.h"
@@ -16,11 +17,9 @@ namespace gfx {
 
 DecalShieldComponent::DecalShieldComponent() = default;
 
-// 0x71009f0d68
 DecalShieldComponent::~DecalShieldComponent() {}
 
-// ResBone::FindUserData as main inlines it here. A free function: with a member's `this`, which is known to be
-// dereferenceable, the load of the array moves above the test of the index (name invented).
+/** The user data `name` of `bone`, or null (the SDK's ResBone::FindUserData). */
 static inline const nn::g3d::ResUserData* FindBoneUserData(const nn::g3d::ResBone* bone, const char* name) {
     if (bone->GetUserDataDic() == nullptr) {
         return nullptr;
@@ -29,7 +28,7 @@ static inline const nn::g3d::ResUserData* FindBoneUserData(const nn::g3d::ResBon
     return index == -1 ? nullptr : bone->GetUserData(index);
 }
 
-// The value after "key=" in `entry`, split as the bone's "DecalShield" user data values are.
+/** The value after "key=" in `entry`, split as the bone's "DecalShield" user data values are. */
 static inline void SplitValue(const std::string& entry, std::string& key, std::string& value) {
     std::string* part = &key;
     size_t length = entry.size();
@@ -44,7 +43,7 @@ static inline void SplitValue(const std::string& entry, std::string& key, std::s
     }
 }
 
-// 0x71009f1004
+/** Adds shape `shapeIndex` of `model` with the tags of its bone (called by DefaultObj::_createComponents). */
 void DecalShieldComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     if (m_Model == nullptr) {
         m_Model = model;
@@ -98,21 +97,17 @@ void DecalShieldComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     m_Entries.emplace_back(shield);
 }
 
-// 0x71009f1e2c
+/** The "opacity" shader parameter of the entry's material, 1 without one (called by DecalRenderer::calc). */
 f32 DecalShieldComponent::getOpacity(const Entry& entry) const {
     nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
     s32 materialIndex = g3dModel->GetShape(entry.m_ShapeIndex)->GetResource()->GetMaterialIndex();
     nn::g3d::MaterialObj* material = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetMaterial(materialIndex);
-    // The lookup is inline here (main inlines the dictionary search).
     const nn::g3d::ResDic* dic = material->GetResource()->GetShaderParamDic();
     f32 opacity = 1.0f;
     if (dic != nullptr) {
         s32 param = dic->FindIndex("opacity");
         if (param >= 0) {
-            // Load the shader parameter table before the source buffer so register allocation matches main.
-            const nn::g3d::ResShaderParam* params = material->GetResource()->GetShaderParam(0);
-            const u8* src = static_cast<const u8*>(const_cast<nn::g3d::MaterialObj*>(material)->GetSrcParam());
-            opacity = *reinterpret_cast<const f32*>(src + params[param].GetSrcOffset());
+            opacity = util::GetSourceParam<f32>(material, param);
         }
     }
     return opacity;

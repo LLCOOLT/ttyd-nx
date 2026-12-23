@@ -10,11 +10,6 @@
 #include "script/game.h"
 #include "wld/fld/nannpc.h"
 
-namespace usu_00_native {
-}  // namespace usu_00_native
-
-using namespace usu_00_native;
-
 
 // A position the natives place things from (the map's base point).
 // FAKE: `used` keeps the store in the initialiser.
@@ -22,11 +17,11 @@ __attribute__((used)) static math::Vec3 s_BasePos(25.0f, 0.0f, -13.0f);
 
 namespace usu_00 {
 
-// The crowd's hooks.
-void prepareCrowd();  // 0x7100a57e40
-void updateCrowd();   // 0x7100a584b0
+/** The crowd's hooks. */
+void prepareCrowd();
+void updateCrowd();
 
-// One soldier of Bowser's army in the crowd (0x40 bytes).
+/** One soldier of Bowser's army in the crowd (0x40 bytes). */
 struct Soldier {
     // 0: gather (KpaSenZakoSyugo, KpaSenTogeSyugo), after m_Count frames; 1: running;
     // SOLDIER_ARRIVED; SOLDIER_IDLE before the call.
@@ -53,12 +48,12 @@ const s8 SOLDIER_IDLE = -1;
 const s32 ZAKO_NUM = 100;
 const s32 TOGE_NUM = 100;
 
-// The soldiers (0x710260fd30; the hooks allocate them).
+// The soldiers (the hooks allocate them).
 static Soldier* g_Soldiers;
 
 }  // namespace usu_00
 
-// The crowd (0x7100f016d8).
+/** The crowd. */
 static const wld::fld::nannpc::Entry s_CrowdEntries[] = {
     {"軍団ザコ敵", "N_WaitA1", 0.0f},
     {"軍団ザコ敵", "N_WaitA1", 8.0f},
@@ -101,9 +96,10 @@ static const wld::fld::nannpc::Entry s_CrowdEntries[] = {
     {nullptr, nullptr, 0.0f},
 };
 
-// The soldiers line up off stage: ten rows of minions on the right and of spinies on the left,
-// each row starting three frames after the one before.
-// 0x7100a57e40
+/**
+ * The soldiers line up off stage: ten rows of minions on the right and of spinies on the left, each row
+ * starting three frames after the one before.
+ */
 void usu_00::prepareCrowd() {
     wld::fld::nannpc::MassNpc* npcs = wld::fld::nannpc::GetMassWork().table.get();
     math::Vec3 basePos = s_BasePos;
@@ -218,8 +214,7 @@ void usu_00::prepareCrowd() {
     }
 }
 
-// Each soldier waits out its count, then runs to its place and stands.
-// 0x7100a584b0
+/** Each soldier waits out its count, then runs to its place and stands. */
 void usu_00::updateCrowd() {
     if (wld::fld::nannpc::GetMassWork().num <= 0) {
         return;
@@ -283,12 +278,13 @@ void usu_00::updateCrowd() {
     }
 }
 
+/** Puts the crowd of 200 on the map. */
 static void ExtEntry() {
     wld::fld::nannpc::SetupWithCount(200, s_CrowdEntries, usu_00::prepareCrowd, usu_00::updateCrowd, nullptr);
     as::Context::current()->done();
 }
 
-// The minions gather.
+/** The minions gather. */
 static void KpaSenZakoSyugo() {
     usu_00::Soldier* soldiers = usu_00::g_Soldiers;
     for (s32 i = 0; i < usu_00::ZAKO_NUM; i++) {
@@ -297,7 +293,7 @@ static void KpaSenZakoSyugo() {
     as::Context::current()->done();
 }
 
-// The spinies gather.
+/** The spinies gather. */
 static void KpaSenTogeSyugo() {
     usu_00::Soldier* soldiers = usu_00::g_Soldiers;
     for (s32 i = usu_00::ZAKO_NUM; i < usu_00::ZAKO_NUM + usu_00::TOGE_NUM; i++) {
@@ -306,7 +302,7 @@ static void KpaSenTogeSyugo() {
     as::Context::current()->done();
 }
 
-// The script API of namespace `usu_00`.
+/** The script API of namespace `usu_00`. */
 static as::RegisterGlobalFunction s_ExtEntry("usu_00", asFUNCTION(ExtEntry), "void ExtEntry(void)");
 static as::RegisterGlobalFunction s_KpaSenZakoSyugo("usu_00", asFUNCTION(KpaSenZakoSyugo), "void KpaSenZakoSyugo()");
 static as::RegisterGlobalFunction s_KpaSenTogeSyugo("usu_00", asFUNCTION(KpaSenTogeSyugo), "void KpaSenTogeSyugo()");

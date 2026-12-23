@@ -35,9 +35,6 @@ __attribute__((visibility("hidden"))) void QueenHandInit();
 __attribute__((visibility("hidden"))) void QueenHandMain();
 }  // namespace wld::btl::unit::boss
 
-// FIXME: the swarm of small hands and its work are file-local to
-// src/wld/btl/unit/boss/black_peach.cpp (QueenHand, QueenHandWork, s_QueenHand at 0x71025b4840);
-// queen_hand_small_1000hand_set_offset_evt needs them from a shared header.
 struct QueenHandWork;
 
 namespace wld {
@@ -45,8 +42,10 @@ namespace btl {
 namespace unit {
 namespace boss {
 
-// The crowd entries the swarm of small hands is set up from (0x71025b4380; defined in
-// src/wld/btl/unit/boss/black_peach.cpp).
+/**
+ * The crowd entries the swarm of small hands is set up from (defined in
+ * src/wld/btl/unit/boss/black_peach.cpp).
+ */
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) fld::nannpc::Entry g_QueenHandEntries[15];
 
@@ -55,7 +54,7 @@ extern __attribute__((visibility("hidden"))) fld::nannpc::Entry g_QueenHandEntri
 }  // namespace btl
 }  // namespace wld
 
-// 0x7100807dd0
+/** Fills the table of the Shadow Queen's thousand small hands. */
 static void shadow_queen_1000() {
     // The swarm's crowd entries: seven waiting hands and seven stopped ones, 8 frames apart.
     fld::nannpc::Entry* entry = g_QueenHandEntries;
@@ -79,10 +78,12 @@ static void shadow_queen_1000() {
     fld::nannpc::SetupWithCount(100, g_QueenHandEntries, QueenHandInit, QueenHandMain, nullptr);
     as::Context::current()->done();
 }
+/** Clears the audience away for the Shadow Queen. */
 static void queen_kankyaku_delete_evt() {
     wld::btl::unit::boss::QueenKankyakuDeleteEvt();
     as::Context::current()->done();
 }
+/** Lets the small hands come out and waits for them. */
 static void queen_hand_small_entry_evt() {
     s32 result = wld::btl::unit::boss::QueenHandSmallEntryEvt(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -92,6 +93,7 @@ static void queen_hand_small_entry_evt() {
     }
     context->end(as::NATIVE_SUSPEND);
 }
+/** Lets the small hands come back and waits for them. */
 static void queen_hand_small_recovery_evt() {
     s32 result = wld::btl::unit::boss::QueenHandSmallRecoveryEvt(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -101,6 +103,7 @@ static void queen_hand_small_recovery_evt() {
     }
     context->end(as::NATIVE_SUSPEND);
 }
+/** Lets the small hands die and waits for them. */
 static void queen_hand_small_dead_evt() {
     s32 result = wld::btl::unit::boss::QueenHandSmallDeadEvt(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -110,11 +113,12 @@ static void queen_hand_small_dead_evt() {
     }
     context->end(as::NATIVE_SUSPEND);
 }
-// 0x7100808330
+/** Moves the whole swarm of small hands. */
 static void queen_hand_small_1000hand_set_offset_evt(f32 x, f32 y, f32 z) {
     wld::btl::unit::boss::QueenHandSmallSetOffset(x, y, z);
     as::Context::current()->done();
 }
+/** The first step of the Shadow Queen's draining of the audience. */
 static void queen_hp_drain_1_evt() {
     s32 result = wld::btl::unit::boss::QueenHpDrain1Evt(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -124,7 +128,7 @@ static void queen_hp_drain_1_evt() {
     }
     context->end(as::NATIVE_SUSPEND);
 }
-// 0x7100808550
+/** The second step of the draining. */
 static void queen_hp_drain_2_evt() {
     // The native's work variable holds the count (an int, kept between calls).
     // The first lookup tests the thread's slot but not the proxy.
@@ -140,6 +144,7 @@ static void queen_hp_drain_2_evt() {
     }
     context->end(as::NATIVE_SUSPEND);
 }
+/** The third step of the draining. */
 static void queen_hp_drain_3_evt() {
     s32 result = wld::btl::unit::boss::QueenHpDrain3Evt(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -149,6 +154,7 @@ static void queen_hp_drain_3_evt() {
     }
     context->end(as::NATIVE_SUSPEND);
 }
+/** The fifth step of the draining. */
 static void queen_hp_drain_5_evt() {
     s32 result = wld::btl::unit::boss::QueenHpDrain5Evt(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -158,6 +164,7 @@ static void queen_hp_drain_5_evt() {
     }
     context->end(as::NATIVE_SUSPEND);
 }
+/** The first step of the small hands' dragging. */
 static void queen_hand_small_drag_1_evt() {
     s32 result = wld::btl::unit::boss::QueenHandSmallDrag1Evt(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -167,6 +174,7 @@ static void queen_hand_small_drag_1_evt() {
     }
     context->end(as::NATIVE_SUSPEND);
 }
+/** The second step of the dragging. */
 static void queen_hand_small_drag_2_evt() {
     s32 result = wld::btl::unit::boss::QueenHandSmallDrag2Evt(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -176,6 +184,7 @@ static void queen_hand_small_drag_2_evt() {
     }
     context->end(as::NATIVE_SUSPEND);
 }
+/** The third step of the dragging. */
 static void queen_hand_small_drag_3_evt() {
     s32 result = wld::btl::unit::boss::QueenHandSmallDrag3Evt(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -185,6 +194,7 @@ static void queen_hand_small_drag_3_evt() {
     }
     context->end(as::NATIVE_SUSPEND);
 }
+/** The first step of the thousand hands' attack. */
 static void queen_hand_small_1000hand_1_evt() {
     s32 result = wld::btl::unit::boss::QueenHandSmall1000hand1Evt(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -194,6 +204,7 @@ static void queen_hand_small_1000hand_1_evt() {
     }
     context->end(as::NATIVE_SUSPEND);
 }
+/** The second step of the thousand hands' attack. */
 static void queen_hand_small_1000hand_2_evt() {
     s32 result = wld::btl::unit::boss::QueenHandSmall1000hand2Evt(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -203,6 +214,7 @@ static void queen_hand_small_1000hand_2_evt() {
     }
     context->end(as::NATIVE_SUSPEND);
 }
+/** The step in which the thousand hands drag Peach into the dark. */
 static void peach_hand1000_dark_drag_1_evt() {
     s32 result = wld::btl::unit::boss::PeachHand1000DarkDrag1Evt(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -212,12 +224,12 @@ static void peach_hand1000_dark_drag_1_evt() {
     }
     context->end(as::NATIVE_SUSPEND);
 }
-// 0x7100809030
+/** Makes the script's unit the body of the moamoa swarm. */
 static void evt_moamoa() {
     MoamoaOn(as::Context::running()->m_BattleUnitId);
     as::Context::current()->done();
 }
-// 0x7100809120
+/** Fits the size of the swarm to its unit and waits for it. */
 static void moamoa_set_bodyScale() {
     s32 result = MoamoaSetBodyScale(as::Context::running()->m_BattleUnitId);
     as::Context* context = as::Context::current();
@@ -227,16 +239,18 @@ static void moamoa_set_bodyScale() {
     }
     context->done();
 }
-// 0x7100809230
+/** Forgets the unit that is the swarm's body. */
 static void evt_moamoa_mainUnitIdClear() {
     moamoa_work->bodyWork.m_Type = UNITWORK_INT;
     moamoa_work->bodyWork.m_Value.i = -1;
     as::Context::current()->done();
 }
+/** Lets the swarm circle. */
 static void moamoa_guruguru() {
     wld::btl::unit::boss::MoamoaGuruguru();
     as::Context::current()->done();
 }
+/** Scatters the swarm like a bomb and waits for the end. */
 static void moamoa_bomb() {
     s32 result = wld::btl::unit::boss::MoamoaBomb(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -246,38 +260,90 @@ static void moamoa_bomb() {
     }
     context->done();
 }
+/** Moves the swarm onto the tentacles. */
 static void moamoa1_on() {
     wld::btl::unit::boss::Moamoa1On();
     as::Context::current()->done();
 }
+/** Moves the swarm onto the mouth. */
 static void moamoa2_on() {
     wld::btl::unit::boss::Moamoa2On();
     as::Context::current()->done();
 }
-// The horde's crowd entries (0x7100ede770).
+/** The crowd's poses: the character, its motion and the motion's frame. */
 static const fld::nannpc::Entry s_ZakogunEntries[] = {
-    // TODO: the entries of the table at 0x7100ede770 ("c_zako_n", ...).
-    {"c_zako_n", nullptr, 0.0f},
+    {"c_zako_n", "N_WaitA1", 0.0f},
+    {"c_zako_n", "N_WaitA1", 2.0f},
+    {"c_zako_n", "N_WaitA1", 4.0f},
+    {"c_zako_n", "N_WaitA1", 6.0f},
+    {"c_zako_n", "N_WaitA1", 8.0f},
+    {"c_zako_n", "N_WaitA1", 10.0f},
+    {"c_zako_n", "N_WaitA1", 12.0f},
+    {"c_zako_n", "N_WaitA1", 14.0f},
+    {"c_zako_n", "N_WaitA1", 16.0f},
+    {"c_zako_n", "N_WaitA1", 18.0f},
+    {"c_zako_n", "N_WaitA1", 20.0f},
+    {"c_zako_n", "N_WaitA1", 22.0f},
+    {"c_zako_n", "N_WaitA1", 24.0f},
+    {"c_zako_n", "N_WaitA1", 26.0f},
+    {"c_zako_n", "N_WaitA1", 28.0f},
+    {"c_zako_n", "N_WaitA1", 30.0f},
+    {"c_zako_n", "N_WaitA1", 32.0f},
+    {"c_zako_n", "N_WaitA1", 34.0f},
+    {"c_zako_n", "N_WaitA1", 36.0f},
+    {"c_zako_n", "N_WaitA1", 38.0f},
+    {"c_zako_n", "N_StopB1", 0.0f},
+    {"c_zako_n", "N_StopC1", 0.0f},
+    {"c_zako_n", "N_RunA1", 0.0f},
+    {"c_zako_n", "N_RunA1", 1.0f},
+    {"c_zako_n", "N_RunA1", 2.0f},
+    {"c_zako_n", "N_RunA1", 3.0f},
+    {"c_zako_n", "N_RunA1", 4.0f},
+    {"c_zako_n", "N_RunA1", 5.0f},
+    {"c_zako_n", "N_RunA1", 6.0f},
+    {"c_zako_n", "N_RunA1", 7.0f},
+    {"c_zako_n", "N_RunA1", 8.0f},
+    {"c_zako_n", "N_RunA1", 9.0f},
+    {"c_zako_n", "N_AttackC1", 0.0f},
+    {"c_zako_n", "N_DamageA1", 0.0f},
+    {"c_zako_n", "N_DamageA1", 3.0f},
+    {"c_zako_n", "N_DamageA1", 6.0f},
+    {"c_zako_n", "N_JumpA1", 0.0f},
+    {"c_zako_n", "N_Hanging_WaitA1", 0.0f},
+    {"c_zako_n", "N_Hanging_WaitA1", 10.0f},
+    {"c_zako_n", "N_Hanging_WaitA1", 20.0f},
+    {"c_zako_n", "N_Hanging_WaitA1", 30.0f},
+    {"c_zako_n", "N_Hanging_AttackA1", 0.0f},
+    {"c_zako_n", "N_Hanging_AttackA1", 8.0f},
+    {"c_zako_n", "N_Hanging_AttackA1", 12.0f},
+    {"c_zako_n", "N_AttackB1", 0.0f},
+    {"c_zako_n", "N_Hanging_DamageA1", 0.0f},
+    {"c_zako_n", "N_Hanging_DamageA1", 2.0f},
+    {"c_zako_n", "N_Hanging_DamageA1", 4.0f},
     {nullptr, nullptr, 0.0f},
 };
 
-// 0x7100809660
+/** Puts the crowd of X-Nauts of Lord Crump's battles on the stage. */
 static void zakogun_entry() {
     fld::nannpc::SetupWithCount(ZAKOGUN_MAX, s_ZakogunEntries, ZakogunExtInit, ZakogunExtMain, nullptr);
     as::Context::current()->done();
 }
+/** Sets the crowd up for the first battle. */
 static void zakogun_ext_init1() {
     wld::btl::unit::boss::ZakogunExtInit1();
     as::Context::current()->done();
 }
+/** Sets the crowd up for the second battle. */
 static void zakogun_ext_init2() {
     wld::btl::unit::boss::ZakogunExtInit2();
     as::Context::current()->done();
 }
+/** Sets the crowd up for the third battle. */
 static void zakogun_ext_init3() {
     wld::btl::unit::boss::ZakogunExtInit3();
     as::Context::current()->done();
 }
+/** Raises the ceiling and waits for it. */
 static void up_ceil() {
     s32 result = wld::btl::unit::boss::UpCeil(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -287,6 +353,7 @@ static void up_ceil() {
     }
     context->done();
 }
+/** Lowers the ceiling and waits for it. */
 static void down_ceil() {
     s32 result = wld::btl::unit::boss::DownCeil(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -296,6 +363,7 @@ static void down_ceil() {
     }
     context->done();
 }
+/** Lets the first group flee and waits for it. */
 static void zakogun_escape1() {
     s32 result = wld::btl::unit::boss::ZakogunEscape1(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -305,6 +373,7 @@ static void zakogun_escape1() {
     }
     context->done();
 }
+/** Lets the second group flee and waits for it. */
 static void zakogun_escape2() {
     s32 result = wld::btl::unit::boss::ZakogunEscape2(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -314,7 +383,7 @@ static void zakogun_escape2() {
     }
     context->done();
 }
-// 0x7100809e00
+/** Lets the third group flee and waits for it. */
 static void zakogun_escape3() {
     // Every member of the third formation leaves; done once all have gone.
     if (as::Context::running()->isFirstCall()) {
@@ -340,7 +409,7 @@ static void zakogun_escape3() {
     }
     context->done();
 }
-// 0x7100809f90
+/** Lets the crowd flinch. */
 static void zakogun_damage_pose() {
     // The members show their damage pose (0x21 for formations 0 and 2, 0x2d for formation 1).
     if (as::Context::running()->isFirstCall()) {
@@ -363,16 +432,17 @@ static void zakogun_damage_pose() {
     }
     as::Context::current()->done();
 }
+/** Opens a gap in the crowd. */
 static void zakogun_start_sukima(s32 arg) {
     wld::btl::unit::boss::ZakogunStartSukima(arg);
     as::Context::current()->done();
 }
-// 0x710080a200
+/** Ends the flinching of the crowd. */
 static void zakogun_damage_pose_cancel() {
     ZakogunDamagePoseCancel(as::Context::running()->isFirstCall());
     as::Context::current()->done();
 }
-// 0x710080a300
+/** Closes the gap in the first group. */
 static void zakogun_end_sukima() {
     // The soldiers not dead (80-89) take their place in line again.
     for (s32 i = 0; i < ZAKOGUN_GROUP1_NUM; i++) {
@@ -383,33 +453,33 @@ static void zakogun_end_sukima() {
     }
     as::Context::current()->done();
 }
-// 0x710080a450
+/** Lets the first group die. */
 static void zakogun_dead1() {
     for (s32 i = 0; i < ZAKOGUN_GROUP1_NUM; i++) {
         zakogun[i].state = 80;
     }
     as::Context::current()->done();
 }
-// 0x710080a530
+/** Lets the second group die. */
 static void zakogun_dead2() {
     for (s32 i = 0; i < ZAKOGUN_GROUP2_NUM; i++) {
         zakogun[i].state = 80;
     }
     as::Context::current()->done();
 }
-// 0x710080a660
+/** Lets the third group die. */
 static void zakogun_dead3() {
     for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM; i++) {
         zakogun[i].state = 80;
     }
     as::Context::current()->done();
 }
-// 0x710080a750
+/** Sets the unit the crowd attacks. */
 static void zakogun_set_target_id(s32 id) {
     zakogun_work->targetId = BattleTransID(as::Context::current(), id);
     as::Context::current()->done();
 }
-// 0x710080a860
+/** The attack of the first group; waits until all are back. */
 static void zakogun_attack1() {
     // The first formation attacks; done once all six are back in line (20).
     if (as::Context::running()->isFirstCall()) {
@@ -430,6 +500,7 @@ static void zakogun_attack1() {
     }
     context->done();
 }
+/** The attack of the second group; waits for its end. */
 static void zakogun_attack2() {
     s32 result = wld::btl::unit::boss::ZakogunAttack2(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -439,6 +510,7 @@ static void zakogun_attack2() {
     }
     context->done();
 }
+/** The shaking in the second group's attack; waits for its end. */
 static void zakogun_attack2_yusuri() {
     s32 result = wld::btl::unit::boss::ZakogunAttack2Yusuri(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -448,7 +520,7 @@ static void zakogun_attack2_yusuri() {
     }
     context->done();
 }
-// 0x710080ac50
+/** Shakes the ceiling. */
 static void shake_ceil() {
     bool isFirstCall = as::Context::running()->isFirstCall();
     // The ceiling is the stage object "if_body".
@@ -480,7 +552,7 @@ static void shake_ceil() {
     }
     context->wait();
 }
-// The index of the unit of UNITKIND_ENEMY_KANBU3 (the last one), or -1.
+/** The index of the unit of UNITKIND_ENEMY_KANBU3 (the last one), or -1. */
 static inline s32 FindKanbu3() {
     s32 found = -1;
     for (s32 i = 0; i < UNIT_MAX; i++) {
@@ -492,12 +564,12 @@ static inline s32 FindKanbu3() {
     return found;
 }
 
-// 0x710080ae80
+/** The unit of Lord Crump in the third battle. */
 static s32 zakogun_get_kanbu_id_evtcmd() {
     as::Context::current()->done();
     return FindKanbu3();
 }
-// 0x710080afc0
+/** The first step of the third group's attack: the crowd gathers to a ball. */
 static void zakogun_attack3_1() {
     // The third formation gathers into the ball; done once all are in it (40).
     if (as::Context::running()->isFirstCall()) {
@@ -523,6 +595,7 @@ static void zakogun_attack3_1() {
     }
     context->done();
 }
+/** The second step of the third group's attack. */
 static void zakogun_attack3_2() {
     s32 result = wld::btl::unit::boss::ZakogunAttack32(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -532,7 +605,7 @@ static void zakogun_attack3_2() {
     }
     context->done();
 }
-// 0x710080b290
+/** The last step of the third group's attack: waits until all are back. */
 static void zakogun_attack3_3() {
     // The ball breaks apart; done once every member is back (15).
     if (as::Context::running()->isFirstCall()) {
@@ -553,10 +626,9 @@ static void zakogun_attack3_3() {
     }
     context->done();
 }
-// 0x710080b410
+/** Puts Lord Crump on top of the ball. */
 static void zakogun_kanbu_on_ball() {
-    // The X-Naut leader stands 45 above the ball. The search is FindKanbu3's, written out: inlined
-    // from the helper, the loop is rotated with its test after the increment.
+    // The X-Naut leader stands 45 above the ball. The search is FindKanbu3's, written out.
     BattleWork* work = g_BattleWork;
     s32 found = -1;
     for (s32 i = 0; i < UNIT_MAX; i++) {
@@ -570,11 +642,10 @@ static void zakogun_kanbu_on_ball() {
     kanbu->m_Position = math::Vec3(ball.get_x(), ball.get_y() + 45.0f, ball.get_z());
     as::Context::current()->done();
 }
-// The partners the fake Mario copies (enemy::FakerParam's order): Goombella, Koops, Flurrie
-// and Yoshi.
+/** The partners the fake Mario copies (enemy::FakerParam's order): Goombella, Koops, Flurrie and Yoshi. */
 static const s32 s_GulliblePartyIds[4] = {1, 2, 5, 4};
 
-// 0x710080b5a0
+/** Makes the values of the four partners the false Mario copies: full HP and FP without badges. */
 static void _gullible_party_init() {
     u32 id = as::Context::running()->m_BattleUnitId;
     pouch::PouchData* pouch = pouch::g_PouchData;
@@ -597,7 +668,7 @@ static void _gullible_party_init() {
     }
     as::Context::current()->done();
 }
-// 0x710080b850
+/** Loads the values of one of the false Mario's partners into unit `id`. */
 static void _load_param(s32 data_unit_id, s32 id) {
     as::Context* context = as::Context::current();
     u32 dataUnit = BattleTransID(context, data_unit_id);
@@ -605,7 +676,7 @@ static void _load_param(s32 data_unit_id, s32 id) {
     enemy::FakerMarioLoadParam(dataUnit, party);
     as::Context::current()->done();
 }
-// 0x710080b990
+/** Saves unit `id` as one of the false Mario's partners. */
 static void _save_param(s32 data_unit_id, s32 id) {
     as::Context* context = as::Context::current();
     u32 dataUnit = BattleTransID(context, data_unit_id);
@@ -613,9 +684,8 @@ static void _save_param(s32 data_unit_id, s32 id) {
     enemy::FakerMarioSaveParam(dataUnit, party);
     as::Context::current()->done();
 }
-// 0x710080bad0
+/** Orders the three Shadow Sirens' ids by their HP, the most first. */
 static void majo3_sort(s32 hp0, s32 hp1, s32 hp2, s32& id0, s32& id1, s32& id2) {
-    // Orders the three Shadow Sirens' ids by their HP, the most first.
     struct Entry {
         s32 id;
         s32 hp;
@@ -637,7 +707,7 @@ static void majo3_sort(s32 hp0, s32 hp1, s32 hp2, s32& id0, s32& id1, s32& id2) 
     id2 = e2.id;
     as::Context::current()->done();
 }
-// 0x710080bbe0
+/** Moves the satellites of Magnus von Grapple 2.0 in and waits for them. */
 static void battenSatelliteToInside(s32 unitId, s32 num) {
     s32 result = BattenSatelliteToInside(as::Context::running()->isFirstCall(), unitId, num);
     as::Context* context = as::Context::current();
@@ -647,7 +717,7 @@ static void battenSatelliteToInside(s32 unitId, s32 num) {
     }
     context->done();
 }
-// 0x710080bd20
+/** Moves `num` satellites of Magnus von Grapple 2.0 out and waits for them. */
 static void battenSatelliteToOutside(s32 unitId, s32 num) {
     s32 result = BattenSatelliteToOutside(as::Context::running()->isFirstCall(), unitId, num);
     as::Context* context = as::Context::current();

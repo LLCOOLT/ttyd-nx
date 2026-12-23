@@ -18,7 +18,7 @@ void puniModeNormal(Puni* puni) {
                                               0.0f, 1.0f);
         }
         puni->m_SubMode = 0;
-    } else if (searchMario(puni)) {
+    } else if (puniCheckJoin(puni)) {
         puni->m_Mode = PUNI_MODE_PARENT;
     }
 }

@@ -69,7 +69,7 @@ void CollectModelFaces(HitFaceCollect* collect, CFaceList* faces, HitFaceBounds*
  * keeps the hit in `result` when it is nearer than what `result` holds.
  */
 bool collision::hit::CheckCTree::checkSegmentScene(const CollisionSegment& segment, CollisionResult* result,
-                                                   const u64* filter, const void* ignore, u64 exclude,
+                                                   const FaceHitList* const* list, FaceFilter filter, u64 exclude,
                                                    u64 mask) const {
     CCollisionScene* scene = m_MeshData->m_Scene.get();
     CMeshT* sceneMesh = &scene->m_Mesh;
@@ -77,17 +77,16 @@ bool collision::hit::CheckCTree::checkSegmentScene(const CollisionSegment& segme
     CFaceList faces;
     SegmentHit hit;
     bool found;
-    if (*filter == 0) {
+    if (*list == nullptr) {
         found = HitSegmentMeshes(&segment.m_Start, &end, reinterpret_cast<CFaceHitQuery*>(&hit),
                                  m_MeshData->m_Tree.get(), m_MeshData->m_Scene.get(), false, exclude, mask, nullptr,
-                                 reinterpret_cast<FaceFilter>(const_cast<void*>(ignore)));
+                                 filter);
     } else {
-        const CFaceList* src = reinterpret_cast<const CFaceList*>(*filter);
+        const FaceHitList* src = *list;
         faces.m_Faces = src->m_Faces;
-        faces.m_Count = src->m_Count;
+        faces.m_Count = src->m_FaceCount;
         found = HitSegmentFaceList(segment.m_Start, end, reinterpret_cast<CFaceHitQuery*>(&hit),
-                                   &faces, false, exclude, reinterpret_cast<FaceFilter>(const_cast<void*>(ignore)),
-                                   mask);
+                                   &faces, false, exclude, filter, mask);
     }
     if (!found || !(hit.m_Distance < result->m_Distance)) {
         return false;
@@ -106,7 +105,7 @@ bool collision::hit::CheckCTree::checkSegmentScene(const CollisionSegment& segme
     }
     if (hit.m_Mesh >= 0) {
         CMeshWiiU* mesh = m_MeshData->m_Scene.get()->GetMesh(hit.m_Mesh);
-        object = mesh->m_Str.c_str();
+        object = mesh->m_ObjectName.c_str();
     }
     std::memcpy(&result->m_Hit.m_Attribute, &hit, sizeof(CFaceHitQuery::FaceInfo));
     result->m_Hit.m_HitDistance = hit.m_Distance;

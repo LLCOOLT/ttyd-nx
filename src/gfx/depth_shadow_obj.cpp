@@ -1,9 +1,5 @@
-// gfx::DepthShadowObj.
-//
-// Lambda numbers: main numbers the element filters of _drawCommon $_0-$_3 and the constructor's
-// state lambdas $_4-$_7, so
-// the constructor comes after _drawCommon here. _drawBlur's pass helper is $_8 and its three
-// constant buffer set-ups $_9-$_11.
+// gfx::DepthShadowObj: the cascaded shadow maps of the sun. The constructor comes after _drawCommon because
+// the game's lambda types are numbered in that order.
 
 #include "gfx/depth_shadow_obj.h"
 
@@ -51,8 +47,10 @@ static_assert(offsetof(Renderer, m_SunShadowDepthCorrection) == 0x24f4, "");
 
 namespace {
 
-// The depth map size of each cascade for each preset (0x7100d43968). It has 13 rows: the folded
-// "< 1024" test in onEvent covers preset 12 (its bit masks 0x1fa0 and 9..12 have 13 entries).
+/**
+ * The depth map size of each cascade for each preset. It has 13 rows: the folded "< 1024" test in onEvent
+ * covers preset 12 (its bit masks 0x1fa0 and 9..12 have 13 entries).
+ */
 const s32 s_PresetMapSizes[13][3] = {
     {2048, 2048, 1024}, {2048, 1536, 1024}, {2048, 1024, 1024}, {1536, 1024, 1024},
     {1536, 1024, 768},  {1536, 768, 768},   {1024, 1024, 1024}, {1024, 768, 768},
@@ -60,7 +58,7 @@ const s32 s_PresetMapSizes[13][3] = {
     {256, 128, 128},
 };
 
-// The cascade settings "flags" w picks (0x7100d43a1c); the first row stands for the archive's own.
+/** The cascade settings "flags" w picks; the first row stands for the archive's own. */
 const DepthShadowObj::CascadePreset s_CascadePresets[21] = {
     {"Manual", 2.5f, {1.0f, 100.0f}, 0.5f, true, true, false, false},
     {"1.BattleM", 2.5f, {5.0f, 400.0f}, 0.4f, false, true, false, false},
@@ -85,7 +83,7 @@ const DepthShadowObj::CascadePreset s_CascadePresets[21] = {
     {"BattleMap(New)", 2.5f, {1.0f, 600.0f}, 0.25f, false, true, false, false},
 };
 
-// Binds `params` as constant buffer 4 of the pixel and compute stages (the blur passes).
+/** Binds `params` as constant buffer 4 of the pixel and compute stages (the blur passes). */
 void SetBlurParams(CommandBuffer& buffer, const UniformBuffer& params) {
     {
         s32 current = buffer.m_Current;
@@ -99,14 +97,13 @@ void SetBlurParams(CommandBuffer& buffer, const UniformBuffer& params) {
     }
 }
 
-// The camera's position and direction, by value: calc copies them into its own local after the
-// call, as main does.
+/** The camera's position and direction. */
 struct EyeAndDir {
     nn::util::Vector3fType m_Eye;
     nn::util::Vector3fType m_Dir;
 };
 
-// The camera's position and the direction it looks in, together.
+/** The camera's position and the direction it looks in, together. */
 inline EyeAndDir GetEyeAndDir(const cam::View* view) {
     EyeAndDir result;
     view->getEyeAndDir(static_cast<math::Vec3*>(&result.m_Eye), static_cast<math::Vec3*>(&result.m_Dir));
@@ -115,8 +112,7 @@ inline EyeAndDir GetEyeAndDir(const cam::View* view) {
 
 }  // namespace
 
-// Draws the element filters' picks and the extra casters of cascade `index`.
-// 0x7100919248
+/** Draws the element filters' picks and the extra casters of cascade `index`. */
 void DepthShadowObj::_drawCommon(CommandBuffer& buffer, int index, bool skips, bool) {
     u64 drawFlags = m_UsesExtNewMethod ? 2 : 0x25;
     shadow::Shadow* cascade = m_Cascades[index].get();
@@ -241,8 +237,8 @@ void DepthShadowObj::_drawCommon(CommandBuffer& buffer, int index, bool skips, b
                 if (drawnCount > 0) {
                     cascade->m_IsCleared = false;
                 }
-                // FAKE: an int rather than a bool: the flag stays a byte-wide value that is stored
-                // and passed as it is and only tested against zero for the `||`, as in main.
+                // FAKE: an int rather than a bool: the flag stays a byte-wide value that is stored and passed
+                // as it is and only tested against zero for the `||`, as in the original.
                 s32 isNonBaseDrawn = drawnCount != 0;
                 for (s32 i = 0; i < EXTRA_CASTER_COUNT; i++) {
                     std::function<bool(CommandBuffer&)>& caster = extraCaster(index, i);
@@ -286,20 +282,24 @@ void DepthShadowObj::_drawCommon(CommandBuffer& buffer, int index, bool skips, b
     cascade->bindMap(buffer, false);
 }
 
+/**
+ * Cascade `index` is drawn this frame: the renderer and the object draw the depth shadow and the cascade is
+ * one of the m_UseCascadeCount used.
+ */
 inline bool DepthShadowObj::isCascadeDrawn(s32 index) const {
     return m_Renderer->m_EnablesDepthShadow && m_IsEnabled && m_UseCascadeCount > index;
 }
 
-// The inverse of a 4x4 matrix; false for a singular one, whose inverse is 0. After nn::util::MatrixInverse.
+/**
+ * The inverse of a 4x4 matrix; false for a singular one, whose inverse is 0. After nn::util::MatrixInverse.
+ */
 inline bool MatrixInverse(nn::util::MatrixRowMajor4x4fType* pOutValue, const nn::util::MatrixRowMajor4x4fType& source) {
     f32 determinant;
     pOutValue->_m = nn::util::neon::MatrixInverse4x4(&determinant, source._m);
     return determinant != 0.0f;
 }
 
-// Hands the receivers their constants through the renderer's constants. The inverses' single-use parts
-// sit after the colour's branch in main: InstCombine sinks them into the block that ends with this
-// function's return, before it is inlined into calc.
+/** Hands the receivers their constants through the renderer's constants. */
 inline void DepthShadowObj::updateReceiverParams(f32 split0, f32 split1, f32 split2) {
     // One over each cascade's map side.
     const s32* sizes = s_PresetMapSizes[getMapSizePreset()];
@@ -320,8 +320,8 @@ inline void DepthShadowObj::updateReceiverParams(f32 split0, f32 split1, f32 spl
     MatrixInverse(&inverses[1], m_CascadeViewProj[1]);
 
     // The shadow's colour: the event shadow light's (each channel 0 to 1), else m_ShadowColor.
-    // FAKE: stored in both arms: one store after the `if` changes the register allocation of the
-    // whole function.
+    // FAKE: stored in both arms: one store after the `if` changes the register allocation of the whole
+    // function.
     Renderer* target = m_Renderer;
     Renderer* renderer = m_Manager->m_Renderer;
     nn::util::Vector4fType color;
@@ -363,9 +363,10 @@ inline void DepthShadowObj::updateReceiverParams(f32 split0, f32 split1, f32 spl
     target->m_SunShadowDepthCorrection = m_DepthDiffDarknessDepthCorrection;
 }
 
-// 0x7100917fd0
-// Fits both cascades to the camera and the casters, and hands the receivers their constants
-// (updateReceiverParams).
+/**
+ * Fits both cascades to the camera and the casters, and hands the receivers their constants
+ * (updateReceiverParams).
+ */
 void DepthShadowObj::calc() {
     // Each cascade's casters are drawn with depth clipping only when m_Params.m_SplitsManually is
     // set (clamped to the map's depth range otherwise), viewed with the cascade's matrices.
@@ -477,8 +478,8 @@ void DepthShadowObj::calc() {
             weight = 0.0f;
         }
         filter->m_Spread = count;
-        filter->m_Param3d0 = intensity;
-        filter->m_Param3d4 = bias;
+        filter->m_Intensity = intensity;
+        filter->m_Bias = bias;
         if (count >= 1) {
             f32 total = 0.0f;
             for (s32 i = 0; i < count; i++) {
@@ -507,6 +508,7 @@ void DepthShadowObj::calc() {
     m_CasterCounts[2] = casterCount;
 }
 
+/** Resets the statistics and lets the casters of each cascade drawn this frame collect their elements . */
 void DepthShadowObj::prepareDraw() {
     for (s32 i = 0; i < 3; i++) {
         m_DrawnNonBaseCounts[i] = 0;
@@ -530,12 +532,14 @@ void DepthShadowObj::prepareDraw() {
     }
 }
 
+/** Draws the map of cascade `index`, or only marks it done when it is not drawn this frame. */
 inline void DepthShadowObj::drawCascade(CommandBuffer& buffer, s32 index) {
     bool skips = !isCascadeDrawn(index);
     m_Renderer->clearDrawCache();
     _drawCommon(buffer, index, skips, false);
 }
 
+/** Draws both cascades' maps. */
 bool DepthShadowObj::drawMain(CommandBuffer& buffer, int) {
     for (s32 i = 0; i < CASCADE_COUNT; i++) {
         drawCascade(buffer, i);
@@ -543,7 +547,7 @@ bool DepthShadowObj::drawMain(CommandBuffer& buffer, int) {
     return true;
 }
 
-// 0x7100918b00
+/** Draws the maps, from the cascade threads' command buffers when the manager records them on threads. */
 void DepthShadowObj::draw(CommandBuffer& buffer) {
     Renderer* renderer = m_Renderer;
     if (renderer->m_EnablesDepthShadow && m_IsEnabled && (m_Manager->m_UpdateFlags & 0x20) != 0) {
@@ -571,6 +575,7 @@ void DepthShadowObj::draw(CommandBuffer& buffer) {
     drawPost(buffer);
 }
 
+/** Records each cascade's map into its own command buffer and calls them from `buffer`. */
 void DepthShadowObj::drawCascades(CommandBuffer& buffer) {
     for (s32 i = 0; i < CASCADE_COUNT; i++) {
         m_CascadeBuffers[i]->reset();
@@ -586,7 +591,10 @@ void DepthShadowObj::drawCascades(CommandBuffer& buffer) {
     }
 }
 
-// 0x710091a0f0
+/**
+ * The entry of the recording threads: records cascade `arg`'s map each time draw signals its start event,
+ * until m_IsRecording is cleared.
+ */
 void DepthShadowObj::recordThread(void* arg) {
     RecordThreadArg* thread = static_cast<RecordThreadArg*>(arg);
     DepthShadowObj* self = thread->m_Owner;
@@ -608,16 +616,18 @@ void DepthShadowObj::recordThread(void* arg) {
     }
 }
 
-// The value itself, for the searches below.
+/** The value itself, for the searches below. */
 static inline bool IsBoolTrue(bool value) { return value; }
 
-// Something was drawn into a base map.
+/** Something was drawn into a base map. */
 static inline bool HasBaseDrawn(const DepthShadowObj& obj) {
     return std::any_of(obj.m_IsBaseDrawn, obj.m_IsBaseDrawn + 3, IsBoolTrue);
 }
 
-// Something was drawn into a non-base map; as drawPost, the base casters of a done cascade count
-// as non-base ones.
+/**
+ * Something was drawn into a non-base map; as drawPost, the base casters of a done cascade count as non-base
+ * ones.
+ */
 static inline bool HasNonBaseDrawn(const DepthShadowObj& obj) {
     bool hasNonBase = std::any_of(obj.m_IsNonBaseDrawn, obj.m_IsNonBaseDrawn + 3, IsBoolTrue);
     if (!hasNonBase) {
@@ -630,7 +640,10 @@ static inline bool HasNonBaseDrawn(const DepthShadowObj& obj) {
     return hasNonBase;
 }
 
-// 0x710091adb8
+/**
+ * Nothing was drawn into the maps, or both kinds of casters were and every cascade is done
+ * (ShadowReceiver::drawEx).
+ */
 bool DepthShadowObj::isFullyDrawn() const {
     if (!HasBaseDrawn(*this) && !HasNonBaseDrawn(*this)) {
         return true;
@@ -641,19 +654,26 @@ bool DepthShadowObj::isFullyDrawn() const {
     return m_Cascades[0]->m_IsDone && m_Cascades[1]->m_IsDone;
 }
 
+/**
+ * The map size preset in use: the object's or the manager's for the console mode, whichever is the smaller
+ * map.
+ */
 inline s32 DepthShadowObj::getMapSizePreset() const {
     return std::max(m_Manager->getShadowMapSizeSet(), m_Preset);
 }
 
+/** The side of the blur textures: half the first cascade's map, 256 at least. */
 inline s32 DepthShadowObj::getBlurMapSize() const {
     return std::max(s_PresetMapSizes[getMapSizePreset()][0] / 2, 0x100);
 }
 
-// The size of the cascade's map: its own size, or the blur map's (the map is then scaled up). The
-// caller passes both sizes; the checks read the table again (the game folds the second read into a
-// bit test on the preset). Every "keep the size" path ends at one shared return, as in the game.
+/**
+ * The size of the cascade's map: its own size, or the blur map's (the map is then scaled up). The caller
+ * passes both sizes; the checks read the table again (the game folds the second read into a bit test on the
+ * preset). Every "keep the size" path ends at one shared return, as in the game.
+ */
 inline s32 DepthShadowObj::getCascadeMapSize(s32 index, s32 size, s32 blurSize) const {
-    // FAKE: weak branch weight keeps the blur path out of line, as main.
+    // FAKE: weak branch weight keeps the blur path out of line, as the original.
     if (__builtin_expect_with_probability(m_BlurSamplingCount >= 2, 0, 0.6)) {
         if (s_PresetMapSizes[getMapSizePreset()][index] == getBlurMapSize()) {
             return blurSize;
@@ -671,8 +691,8 @@ inline s32 DepthShadowObj::getCascadeMapSize(s32 index, s32 size, s32 blurSize) 
     return size;
 }
 
-// Changes the size of one shadow cascade: its maps, its viewport and the buffers of its blur passes.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Changes the size of one shadow cascade: its maps, its viewport and the buffers of its blur passes. */
+// FAKE: always_inline, so that it is inlined at every use.
 static inline __attribute__((always_inline)) void ResizeCascade(DepthShadowObj* self, const s32* sizes, s32 blurSize, s32 index) {
     s32 size = sizes[index];
     shadow::Shadow* cascade = self->m_Cascades[index].get();
@@ -700,13 +720,13 @@ static inline __attribute__((always_inline)) void ResizeCascade(DepthShadowObj* 
     self->rowMap(3, index).resize(blurSize, 1);
 }
 
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Resizes everything that follows the map of cascade `index`. */
+// FAKE: always_inline, so that it is inlined at every use.
 inline __attribute__((always_inline)) void DepthShadowObj::resizeCascade(s32 index) {
     ResizeCascade(this, s_PresetMapSizes[getMapSizePreset()], getBlurMapSize(), index);
 }
 
-// Main computes the blur map size once and resizes the first cascade's four row textures before the second's.
-// 0x7100919898
+/** Event 0, a change of the screen size: resizes the shadow maps and their blur targets. */
 bool DepthShadowObj::onEvent(s32 event, const void*) {
     if (event == 0) {
         s32 preset = getMapSizePreset();
@@ -716,14 +736,14 @@ bool DepthShadowObj::onEvent(s32 event, const void*) {
         ResizeCascade(this, sizes, blurSize, 1);
         m_PassMaps[0].resize(blurSize, blurSize);
         m_BlurMap.resize(blurSize, blurSize);
-        // FAKE: an empty asm adds one instruction to the store-pair suppression trace, so the first
-        // cascade's viewport floats are stored one at a time and the second's paired, as in main.
+        // FAKE: an empty asm adds one instruction to the store-pair suppression trace, so the first cascade's
+        // viewport floats are stored one at a time and the second's paired, as in the original.
         FAKE_BARRIER();
     }
     return event == 0;
 }
 
-// 0x71009197f0
+/** Tells the renderer whether anything was drawn into the maps. */
 void DepthShadowObj::drawPost(CommandBuffer&) {
     Renderer* renderer = m_Manager->m_Renderer;
     bool hasBase = false;
@@ -735,7 +755,7 @@ void DepthShadowObj::drawPost(CommandBuffer&) {
     renderer->m_HasDepthShadowNonBase = hasNonBase;
 }
 
-// Has a binding slot made for every view of `texture`.
+/** Has a binding slot made for every view of `texture`. */
 static inline void EnableImageSlots(ColorBuffer* texture) {
     texture->m_HasImageSlots = true;
     if (texture->m_ImageSlots.empty() && texture->m_ViewCount != 0) {
@@ -746,8 +766,7 @@ static inline void EnableImageSlots(ColorBuffer* texture) {
     }
 }
 
-// The caster frame buffers' description: a depth buffer only. Only the arrays are cleared (main leaves the
-// padding after m_HasDepth untouched).
+/** The caster frame buffers' description: a depth buffer only. */
 static inline void SetCasterFrameInfo(FrameBuffer::Info& info, s32 size) {
     info.m_Width = size;
     info.m_Height = size;
@@ -762,7 +781,6 @@ static inline void SetCasterFrameInfo(FrameBuffer::Info& info, s32 size) {
     info.m_DepthFormat = static_cast<nn::gfx::ImageFormat>(0xa07);
 }
 
-// 0x7100915f00
 DepthShadowObj::DepthShadowObj(Manager& manager, int mapFlags)
     : RenderObj(manager), m_Renderer(m_Manager->m_Renderer), m_CasterFrames{nullptr, nullptr},
       m_Elements{nullptr, nullptr}, m_MapFlags(mapFlags) {
@@ -882,7 +900,7 @@ DepthShadowObj::DepthShadowObj(Manager& manager, int mapFlags)
         info.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);
         info.SetAddressW(nn::gfx::TextureAddressMode_ClampToEdge);
     };
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma unroll
     for (s32 c = 0; c < CASCADE_COUNT; c++) {
         rowMap(0, c).initialize(firstSize, 1, nn::gfx::ImageFormat_R16_G16_Float, nullptr, initRowSampler);
@@ -914,7 +932,6 @@ DepthShadowObj::DepthShadowObj(Manager& manager, int mapFlags)
     util::InitializeRasterizerState(&m_BlurRasterizer, nullptr);
 }
 
-// 0x71009174d4
 DepthShadowObj::~DepthShadowObj() {
     // Lets the recording threads run out and ends them.
     m_IsRecording = false;
@@ -940,7 +957,7 @@ DepthShadowObj::~DepthShadowObj() {
     for (s32 i = 0; i < CASCADE_COUNT; i++) {
         // FAKE: the first frame read as a raw word through its slot's own address, so the address of
         // m_CasterFrames[0] stays a value of its own that the member destructor's reset reuses; register
-        // allocation then keeps it in x20 from the m_Elements resets on, as main does.
+        // allocation then keeps it in x20 from the m_Elements resets on, as the original does.
         FrameBuffer* frame = i == 0 ? reinterpret_cast<FrameBuffer*>(*reinterpret_cast<const uintptr_t*>(&m_CasterFrames[i]))
                                     : m_CasterFrames[i].get();
         frame->finalize();
@@ -963,11 +980,11 @@ DepthShadowObj::~DepthShadowObj() {
     m_BlurMap.finalize();
 }
 
-// Runs one blur pass from `source` into `target`.
-// FAKE: the pass's shader and set-up are taken by value here (`always_inline`) and handed on by
-// reference to `drawPass` (marked `noinline` so it stays out of line with its `const&` mangling),
-// so each call site keeps its own temporaries' stack slots (by-value arguments get no lifetime
-// markers), as in main, whose frame holds one slot per pass.
+/** Runs one blur pass from `source` into `target`. */
+// FAKE: the pass's shader and set-up are taken by value here (`always_inline`) and handed on by reference to
+// `drawPass` (marked `noinline` so it stays out of line with its `const&` mangling), so each call site keeps
+// its own temporaries' stack slots (by-value arguments get no lifetime markers), as in the original, whose
+// frame holds one slot per pass.
 template <class Pass>
 __attribute__((always_inline)) static inline void DrawBlurPass(const Pass& pass, CommandBuffer& buffer,
                                                                nn::gfx::DescriptorSlot source, ColorBuffer* target,
@@ -976,10 +993,10 @@ __attribute__((always_inline)) static inline void DrawBlurPass(const Pass& pass,
     pass(buffer, source, target, shader, phase, setup, option);
 }
 
-// 0x710091a280
-// Filters the depth map of cascade `index` into the shadow map: in one pass for the simple maps,
-// else through the blur maps (optionally pre-filtered into m_BlurMap) and back, up-scaled
-// when the blur maps are smaller. Not compared yet.
+/**
+ * Filters the depth map of cascade `index` into the shadow map: in one pass for the simple maps, else through
+ * the blur maps (optionally pre-filtered into m_BlurMap) and back, up-scaled when the blur maps are smaller.
+ */
 void DepthShadowObj::_drawBlur(CommandBuffer& buffer, int index, bool drawn, bool late, bool) {
     s32 samplingCount = m_BlurSamplingCount;
     shadow::Shadow* cascade = m_Cascades[index].get();
@@ -1007,10 +1024,9 @@ void DepthShadowObj::_drawBlur(CommandBuffer& buffer, int index, bool drawn, boo
     FrameBuffer* const* framePtr = late ? reinterpret_cast<FrameBuffer* const*>(&cascade->m_FrameBuffer1)
                                         : reinterpret_cast<FrameBuffer* const*>(&cascade->m_FrameBuffer0);
     Texture* depthBuffer = m_CasterFrames[index]->getDepthBuffer();
-    // 0x710091a87c
-    // Draws one full-screen pass from `source` into `target` with `shader`, or with the Gaussian
-    // filter's program for `phase` and `option` when it is empty.
-    // FAKE: noinline, so that it stays a call, as in main.
+    // Draws one full-screen pass from `source` into `target` with `shader`, or with the Gaussian filter's
+    // program for `phase` and `option` when it is empty.
+    // FAKE: noinline, so that it stays a call.
     auto drawPass = [this, cascade](CommandBuffer& buffer, nn::gfx::DescriptorSlot source, ColorBuffer* target,
                                     const std::shared_ptr<Shader>& shader, s32 phase,
                                     const std::function<void(CommandBuffer&)>& setup, bool option) __attribute__((noinline)) {
@@ -1094,11 +1110,13 @@ void DepthShadowObj::_drawBlur(CommandBuffer& buffer, int index, bool drawn, boo
     }
 }
 
+/** Hands the object to the manager's delayed deletion. */
 bool DepthShadowObj::destroy() {
     m_Manager->delayDelete(this);
     return false;
 }
 
+/** Takes the settings of the preset m_Params.m_CascadePreset names: automatic splits over its range. */
 inline void DepthShadowObj::applyCascadePreset() {
     const CascadePreset& preset = s_CascadePresets[m_Params.m_CascadePreset];
     m_Params.m_SplitsManually = false;
@@ -1112,7 +1130,7 @@ inline void DepthShadowObj::applyCascadePreset() {
     m_Params.m_UsesMapAabbForSceneAabb = preset.m_UsesMapAabbForSceneAabb;
 }
 
-// 0x710091aae8
+/** Switches to the shadow preset `name`. */
 void DepthShadowObj::changePreset(const char* name) {
     if (std::strcmp(name, "Default") == 0) {
         m_Params = m_AppliedParams;
@@ -1129,8 +1147,10 @@ void DepthShadowObj::changePreset(const char* name) {
     }
 }
 
-// Reads or writes the "depthShadow" parameters of a render parameter file. After reading, the older "bias3" and
-// "flags" values are turned into the present settings.
+/**
+ * Reads or writes the "depthShadow" parameters of a render parameter file. After reading, the older "bias3"
+ * and "flags" values are turned into the present settings.
+ */
 void DepthShadowObj::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         m_UseCascadeCount = 2;
@@ -1230,7 +1250,6 @@ void DepthShadowObj::exchangeParams(ParamArchive& archive) {
     }
 }
 
-// 0x7102603560, built by the static initialiser 0x710091c970.
 std::vector<DepthShadowObj::FixedSceneAabb> DepthShadowObj::s_FixedSceneAabbs = {
     {"Manual", {{{0.0f, 0.0f, 0.0f, 0.0f}}, {{50.0f, 50.0f, 50.0f, 0.0f}}}},
     {"Battle", {{{0.0f, 16.0f, -10.0f, 0.0f}}, {{71.0f, 40.8f, 40.0f, 0.0f}}}},

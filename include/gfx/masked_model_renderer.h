@@ -1,9 +1,7 @@
 #pragma once
 
-// gfx::MaskedModelRenderer (RTTI names): draws the scene's elements of shader type 0x10 into a
-// stencil mask, then those of shader type 0x27 where the mask is set, each farthest first. Only
-// the members that decompiled code uses are mapped; their names are invented
-// (NAME_PROVENANCE.md).
+// gfx::MaskedModelRenderer (RTTI names): draws the scene's elements of shader type 0x10 into a stencil mask,
+// then those of shader type 0x27 where the mask is set, each farthest first.
 
 #include "gfx/render_obj.h"
 #include "gfx/util_mixin.h"
@@ -17,13 +15,13 @@ class SceneObj;
 
 class MaskedModelRenderer : public RenderObj, private UtilMixin {
 public:
-    explicit MaskedModelRenderer(Manager& manager);  // 0x710094f694
-    ~MaskedModelRenderer() override;                 // 0x710094f924
+    explicit MaskedModelRenderer(Manager& manager);
+    ~MaskedModelRenderer() override;
 
-    // Nothing to wait for: the caller may delete the object at once (0x71009502bc).
+    /** Nothing to wait for: the caller may delete the object at once. */
     bool destroy() override;
-    void calc() override;                       // 0x710094faac: empty
-    void draw(CommandBuffer& buffer) override;  // 0x710094fab0
+    void calc() override;  // empty
+    void draw(CommandBuffer& buffer) override;
 
     SceneObj* m_Scene = nullptr;  // 0x5b0: whose elements are drawn
     Camera* m_Camera = nullptr;   // 0x5b8: whose constants the draws take

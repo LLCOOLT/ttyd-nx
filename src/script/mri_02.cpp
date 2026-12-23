@@ -18,7 +18,7 @@ using wld::fld::mobj::Mobj;
 
 namespace {
 
-// The switch's map object.
+/** The switch's map object. */
 inline Mobj* FindSwitch() {
     auto& list = wld::fld::g_Manager->m_MobjManager->m_ChrList;
     for (auto it = list.begin(); it != list.end(); ++it) {
@@ -31,8 +31,7 @@ inline Mobj* FindSwitch() {
 
 }  // namespace
 
-// Moves the switch down towards the depth the punis' weight gives it, a step a frame.
-// 0x7100a560d0
+/** Moves the switch down towards the depth the punis' weight gives it, a step a frame. */
 static void moveSwitch() {
     mri::SwitchWork* work = mri::g_SwitchWork;
     if (as::Context::running()->isFirstCall()) {
@@ -82,20 +81,20 @@ static void moveSwitch() {
     as::Context::running()->wait();
 }
 
-// The number of punis on the switch.
+/** The number of punis on the switch. */
 static void setPuniWeight(f32 y) {
     mri::g_SwitchWork->m_Weight = y;
     as::Context::current()->done();
 }
 
-// Whether the switch is pressed down.
+/** Whether the switch is pressed down. */
 static bool getSwitch() {
     f32 depth = mri::g_SwitchWork->m_Depth;
     as::Context::current()->done();
     return depth >= 1.0f;
 }
 
-// The script API of namespace `mri_02`.
+/** The script API of namespace `mri_02`. */
 static as::RegisterGlobalFunction s_moveSwitch("mri_02", asFUNCTION(moveSwitch), "void moveSwitch(void)");
 static as::RegisterGlobalFunction s_setPuniWeight("mri_02", asFUNCTION(setPuniWeight), "void setPuniWeight(f32 y)");
 static as::RegisterGlobalFunction s_getSwitch("mri_02", asFUNCTION(getSwitch), "int getSwitch(void)");

@@ -1,8 +1,8 @@
 #pragma once
 
-// gfx::GerstnerWaveComponent: moves the vertices of a model's water shapes with a sum of four
-// Gerstner waves (RTTI name). Each shape gets its own uniform buffer, and its bone's
-// "WaveHeightFog" and "WaveMeshFog" user values. Member names are invented (NAME_PROVENANCE.md).
+// gfx::GerstnerWaveComponent: moves the vertices of a model's water shapes with a sum of four Gerstner waves
+// (RTTI name). Each shape gets its own uniform buffer, and its bone's "WaveHeightFog" and "WaveMeshFog" user
+// values. Member names are invented.
 
 #include <vector>
 
@@ -21,14 +21,16 @@ public:
     // The size of a shape's constants.
     static const size_t CONSTANTS_SIZE = 0xa4;
 
-    // A direction of the water's surface.
+    /** A direction of the water's surface. */
     struct Direction {
         f32 m_X;
         f32 m_Y;
     };
 
-    // One wave, as the map's "wave<n>" parameters give it ("amp", "freq", "steep", "speed",
-    // "dir_x", "dir_y", "noise").
+    /**
+     * One wave, as the map's "wave<n>" parameters give it ("amp", "freq", "steep", "speed", "dir_x", "dir_y",
+     * "noise").
+     */
     struct Wave {
         f32 m_Amplitude;       // 0x00: amp
         f32 m_Frequency;       // 0x04: freq
@@ -38,7 +40,7 @@ public:
         f32 m_Weight;          // 0x18: noise
     };
 
-    // A shape that moves with the waves (added by addShape).
+    /** A shape that moves with the waves (added by addShape). */
     struct Shape {
         s32 m_ShapeIndex;          // 0x00
         UniformBuffer* m_Uniform;  // 0x08: owned
@@ -51,7 +53,7 @@ public:
         f32 m_MeshFogColor[4];     // 0x40
     };
 
-    // A shape's constants (CONSTANTS_SIZE bytes).
+    /** A shape's constants (CONSTANTS_SIZE bytes). */
     struct Constants {
         struct PaddedWave {
             Wave m_Wave;
@@ -63,17 +65,17 @@ public:
         s32 m_WaveCount;                 // 0xa0
     };
 
-    GerstnerWaveComponent();            // 0x7100955204
-    ~GerstnerWaveComponent() override;  // 0x7100955348
+    GerstnerWaveComponent();
+    ~GerstnerWaveComponent() override;
 
-    // Adds shape `shapeIndex` of `model` (the model the component is first given) with the fog
-    // values of the shape's bone, and reads the waves from the map's parameters (0x71009554cc).
+    /**
+     * Adds shape `shapeIndex` of `model` (the model the component is first given) with the fog values of the
+     * shape's bone, and reads the waves from the map's parameters.
+     */
     void addShape(models::DefaultObj* model, s32 shapeIndex);
-    // Writes the waves and the fogs into each shape's constants and its draw's parameters
-    // (slot 2, 0x7100955c10).
+    /** Writes the waves and the fogs into each shape's constants and its draw's parameters . */
     void calc() override;
-    // Binds the shape's constants and the scene's depth for the draws of type 9 (slot 3,
-    // 0x7100955e4c).
+    /** Binds the shape's constants and the scene's depth for the draws of type 9. */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     models::DefaultObj* m_Model = nullptr;  // 0x08

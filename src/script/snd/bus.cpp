@@ -5,6 +5,7 @@
 #include "as/string.h"
 #include "snd/snd.h"
 
+/** Changes to the sound settings `id`. */
 static void Change(const as::string& id) {
     snd::bus::Change(id.c_str(), 1);
     as::Context::current()->done();

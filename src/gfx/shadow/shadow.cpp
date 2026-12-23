@@ -29,13 +29,15 @@ static_assert(offsetof(Shadow, m_RenderView) == 0x380, "");
 static_assert(offsetof(Shadow, m_GetTextureSlot) == 0x4f0, "");
 static_assert(sizeof(Shadow) == 0x530, "");
 
-// Takes the function by value: its argument keeps a stack slot of its own in main.
+/** Sets the function that gives the slot of a cascade's texture. */
 static inline void SetGetTextureSlot(Shadow& shadow, std::function<int(int)> getTextureSlot) {
     shadow.m_GetTextureSlot = getTextureSlot;
 }
 
-// Builds the shadow's `size` x `size` frame buffers (the second one with `second`), cleared to white, and
-// hands them to the finalizer.
+/**
+ * Builds the shadow's `size` x `size` frame buffers (the second one with `second`), cleared to white, and
+ * hands them to the finalizer.
+ */
 static inline void InitializeFrameBuffers(Shadow& shadow, int size, bool second) {
     FrameBuffer::Info info;
     info.m_Width = size;
@@ -85,7 +87,7 @@ static inline void InitializeFrameBuffers(Shadow& shadow, int size, bool second)
     }
 }
 
-// 0x71009201e8
+/** Sets the shadow up as number `index` with a `size` x `size` map; `second` adds the second frame buffer. */
 void Shadow::initialize(int index, int size, bool second, bool usesAltFormat, bool usesColor) {
     m_Index = index;
     m_UsesAltFormat = usesAltFormat;
@@ -144,6 +146,10 @@ void Shadow::initialize(int index, int size, bool second, bool usesAltFormat, bo
     }
 }
 
+/**
+ * Binds the depth map (of the second frame buffer with `second`) as texture m_GetTextureSlot(m_Index) of the
+ * pixel and compute stages.
+ */
 void Shadow::bindMap(CommandBuffer& buffer, bool second) {
     if (!m_GetTextureSlot) {
         return;
@@ -164,6 +170,7 @@ void Shadow::bindMap(CommandBuffer& buffer, bool second) {
     buffer.current().SetTextureAndSampler(slot, nn::gfx::ShaderStage_Compute, textureSlot, m_SamplerSlot);
 }
 
+/** Sets the viewport and scissor to the size of `target`. */
 void Shadow::setViewport(CommandBuffer& buffer, const FrameBuffer* target) {
     f32 width = target->m_Width;
     f32 height = target->m_Height;
@@ -182,10 +189,10 @@ void Shadow::setViewport(CommandBuffer& buffer, const FrameBuffer* target) {
     buffer.current().SetViewportScissorState(&state);
 }
 
-// Not matched: in the colour clear, main sets up the command buffer's size (0xe0) after loading the
-// colour target, in another register; the rest is identical. The uniform binding lives in
-// UniformBuffer::bindVertexPixel (another file, inlined only by LTO) to keep the closing tail call.
-// 0x7100920de0
+/**
+ * Starts the drawing of a shadow map: sets the render target `target`, its viewport and states, clears it
+ * when `clears`, and binds the shadow's constants.
+ */
 void Shadow::beginDraw(CommandBuffer& buffer, FrameBuffer* target, bool clears) {
     m_IsDone = false;
     m_Params.bindVertexPixel(buffer, 2, sizeof(Params));
@@ -219,7 +226,10 @@ void Shadow::beginDraw(CommandBuffer& buffer, FrameBuffer* target, bool clears) 
     buffer.current().SetViewportScissorState(&m_Viewport.Get());
 }
 
-// 0x71009210c4
+/**
+ * Sets up the second frame buffer's draw: the states, and as render target `target`'s depth (with its size as
+ * the viewport) or the cleared second frame buffer.
+ */
 void Shadow::beginSecondDraw(CommandBuffer& buffer, FrameBuffer* target) {
     if (!m_FrameBuffer1) {
         return;
@@ -244,11 +254,13 @@ void Shadow::beginSecondDraw(CommandBuffer& buffer, FrameBuffer* target) {
 
 namespace {
 
-// A convex body: its faces, each a polygon of points.
+/** A convex body: its faces, each a polygon of points. */
 typedef std::vector<std::vector<nn::util::Vector3fType>> Body;
 
-// The corners of the cube from -1 to 1 the light's volume starts from, before UnprojectCorners
-// takes them into the world.
+/**
+ * The corners of the cube from -1 to 1 the light's volume starts from, before UnprojectCorners takes them
+ * into the world.
+ */
 const f32 VOLUME_CORNERS[8][3] = {
     {-1.0f, 1.0f, 0.0f}, {-1.0f, -1.0f, 0.0f}, {1.0f, -1.0f, 0.0f}, {1.0f, 1.0f, 0.0f},
     {-1.0f, 1.0f, 1.0f}, {-1.0f, -1.0f, 1.0f}, {1.0f, -1.0f, 1.0f}, {1.0f, 1.0f, 1.0f},
@@ -258,21 +270,21 @@ const f32 VOLUME_CORNERS[8][3] = {
 
 namespace {
 
-// Clip space with depth from 0 to 1 into the one with depth from -1 to 1 (z' = 2z - w).
+/** Clip space with depth from 0 to 1 into the one with depth from -1 to 1 (z' = 2z - w). */
 const float32x4x4_t DEPTH_TO_SYMMETRIC = {{
     {1.0f, 0.0f, 0.0f, 0.0f},
     {0.0f, 1.0f, 0.0f, 0.0f},
     {0.0f, 0.0f, 2.0f, 0.0f},
     {0.0f, 0.0f, -1.0f, 1.0f},
 }};
-// The light's space into the one the warp works in, which looks along y: (x, y, z) to (x, -z, y).
+/** The light's space into the one the warp works in, which looks along y: (x, y, z) to (x, -z, y). */
 const float32x4x4_t NORMAL_TO_LIGHT_SPACE = {{
     {1.0f, 0.0f, 0.0f, 0.0f},
     {0.0f, 0.0f, 1.0f, 0.0f},
     {0.0f, -1.0f, 0.0f, 0.0f},
     {0.0f, 0.0f, 0.0f, 1.0f},
 }};
-// And back, with the depth from -1 to 1 taken to 0 to 1: (x, y, z) to (x, z, y / 2 + 1 / 2).
+/** And back, with the depth from -1 to 1 taken to 0 to 1: (x, y, z) to (x, z, y / 2 + 1 / 2). */
 const float32x4x4_t LIGHT_SPACE_TO_NORMAL = {{
     {1.0f, 0.0f, 0.0f, 0.0f},
     {0.0f, 0.0f, 0.5f, 0.0f},
@@ -286,22 +298,25 @@ const float32x4x4_t IDENTITY = {{
     {0.0f, 0.0f, 0.0f, 1.0f},
 }};
 
-// Corners closer than this on every axis are the same point.
+/** Corners closer than this on every axis are the same point. */
 const f32 POINT_TOLERANCE = 0.001f;
-// From this cosine between the camera's and the light's directions on, the warp's distance is
-// stretched (up to 21 times when they are parallel).
+/**
+ * From this cosine between the camera's and the light's directions on, the warp's distance is stretched (up
+ * to 21 times when they are parallel).
+ */
 const f32 PARALLEL_COSINE = 0.9f;
 
+/** The scalar product of two vectors. */
 inline f32 Dot(float32x4_t a, float32x4_t b) { return vget_lane_f32(nn::util::neon::VectorDot(a, b), 0); }
 
-// nn::util::neon's VectorTransform and Vector4Transform with each lane's splat taken first (main's
-// operand order where a splat is used from another block).
+/** nn::util::neon's VectorTransform and Vector4Transform with each lane's splat taken first. */
 inline float32x4_t TransformBy(float32x4_t v, const float32x4x4_t& m) {
     float32x4_t r = vmulq_f32(m.val[0], vdupq_laneq_f32(v, 0));
     r = vfmaq_f32(r, m.val[1], vdupq_laneq_f32(v, 1));
     r = vfmaq_f32(r, m.val[2], vdupq_laneq_f32(v, 2));
     return vaddq_f32(m.val[3], r);
 }
+/** `v` times the matrix `m`, with all four components. */
 inline float32x4_t Transform4By(float32x4_t v, const float32x4x4_t& m) {
     float32x4_t r = vmulq_f32(m.val[0], vdupq_laneq_f32(v, 0));
     r = vfmaq_f32(r, m.val[1], vdupq_laneq_f32(v, 1));
@@ -309,8 +324,7 @@ inline float32x4_t Transform4By(float32x4_t v, const float32x4x4_t& m) {
     return vfmaq_f32(r, m.val[3], vdupq_laneq_f32(v, 3));
 }
 
-// nn::util::neon::MatrixInverse4x4 with the rows scaled before the determinant is compared with 0
-// (as MatrixInverse4x3 does; main's order here).
+/** nn::util::neon::MatrixInverse4x4 with the rows scaled before the determinant is compared with 0. */
 inline float32x4x4_t MatrixInverse(float* pOutDeterminant, const float32x4x4_t& matrix) {
     float32x4_t r0 = matrix.val[0];
     float32x4_t r1 = matrix.val[1];
@@ -392,7 +406,7 @@ inline float32x4x4_t MatrixInverse(float* pOutDeterminant, const float32x4x4_t& 
     return inv;
 }
 
-// (x, y, z, 1) through all four rows, divided by its w (w becomes 0).
+/** (x, y, z, 1) through all four rows, divided by its w (w becomes 0). */
 inline float32x4_t TransformPoint(float32x4_t v, const float32x4x4_t& m) {
     float32x4_t t = Transform4By(
         nn::util::neon::VectorSet(vgetq_lane_f32(v, 0), vgetq_lane_f32(v, 1), vgetq_lane_f32(v, 2), 1.0f), m);
@@ -401,21 +415,26 @@ inline float32x4_t TransformPoint(float32x4_t v, const float32x4x4_t& m) {
     return point;
 }
 
-// The outward plane of a box side: its unit normal and the distance that puts `point` on it.
+/** The outward plane of a box side: its unit normal and the distance that puts `point` on it. */
 inline nn::util::Vector4fType MakePlane(f32 x, f32 y, f32 z, float32x4_t point) {
     nn::util::Vector4fType plane;
     plane._v = nn::util::neon::VectorSet(x, y, z, -Dot(point, nn::util::neon::VectorSet(x, y, z, 0.0f)));
     return plane;
 }
 
-// The view depth of `point`: how far the camera's eye (`position`) is ahead of it along the camera's `direction`.
+/**
+ * The view depth of `point`: how far the camera's eye (`position`) is ahead of it along the camera's
+ * `direction`.
+ */
 inline f32 ViewDepth(float32x4_t position, float32x4_t direction, float32x4_t point) {
     return Dot(direction, vsubq_f32(position, point));
 }
 
-// The point of the edge from `nearCorner` to `farCorner` (whose view depths, the depths along the
-// camera's direction, negative in front of it, are `nearDepth` and `farDepth`) at view depth
-// `depth` clamped to the slice from `nearZ` to `farZ`.
+/**
+ * The point of the edge from `nearCorner` to `farCorner` (whose view depths, the depths along the camera's
+ * direction, negative in front of it, are `nearDepth` and `farDepth`) at view depth `depth` clamped to the
+ * slice from `nearZ` to `farZ`.
+ */
 inline float32x4_t PointInSlice(float32x4_t nearCorner, float32x4_t farCorner, f32 depth, f32 nearZ, f32 farZ,
                                 f32 nearDepth, f32 farDepth) {
     f32 length = nearDepth - farDepth;
@@ -429,16 +448,14 @@ inline float32x4_t PointInSlice(float32x4_t nearCorner, float32x4_t farCorner, f
 
 }  // namespace
 
-// 0x710091e9e4
-// Adds a copy of `face` to `body`. Not static: main has it between ClipBody and CalcLiSPSMMatrices, before the
-// link-once functions, and as a function of the file its arguments are known not to escape.
+/** Adds a copy of `face` to `body`. */
 void AddPolygon(Body* body, const std::vector<nn::util::Vector3fType>& face) {
     body->push_back(face);
 }
 
 namespace {
 
-// A polygon of the body (its storage is reserved for 16 points).
+/** A polygon of the body (its storage is reserved for 16 points). */
 inline void AddFace(Body* body, float32x4_t a, float32x4_t b, float32x4_t c, float32x4_t d) {
     std::vector<nn::util::Vector3fType> face;
     face.reserve(16);
@@ -454,7 +471,7 @@ inline void AddFace(Body* body, float32x4_t a, float32x4_t b, float32x4_t c, flo
     AddPolygon(body, face);
 }
 
-// The point of `points` with the greatest z in the space of `view` (the nearest to its eye).
+/** The point of `points` with the greatest z in the space of `view` (the nearest to its eye). */
 inline float32x4_t NearestPoint(const std::vector<nn::util::Vector3fType>& points, const float32x4x4_t& view) {
     float32x4_t nearest = points[0]._v;
     float32x4_t nearestInView = TransformBy(nearest, view);
@@ -468,7 +485,7 @@ inline float32x4_t NearestPoint(const std::vector<nn::util::Vector3fType>& point
     return nearest;
 }
 
-// The box of `points` taken through `m` (each divided by its w).
+/** The box of `points` taken through `m` (each divided by its w). */
 inline void CalcBox(float32x4_t* min, float32x4_t* max, const std::vector<nn::util::Vector3fType>& points,
                     const float32x4x4_t& m) {
     *min = nn::util::neon::VectorSet(FLT_MAX, FLT_MAX, FLT_MAX, 0.0f);
@@ -482,7 +499,7 @@ inline void CalcBox(float32x4_t* min, float32x4_t* max, const std::vector<nn::ut
 
 }  // namespace
 
-// The distance of `point` from `plane`, positive on the side the normal points to.
+/** The distance of `point` from `plane`, positive on the side the normal points to. */
 inline f32 PlaneSide(const nn::util::Vector4fType& plane, const nn::util::Vector3fType& point) {
     float32x4_t normal = nn::util::neon::VectorClearW(plane._v);
     f32 distance = vgetq_lane_f32(plane._v, 3);
@@ -491,7 +508,7 @@ inline f32 PlaneSide(const nn::util::Vector4fType& plane, const nn::util::Vector
 
 namespace {
 
-// Where the ray from `origin` along `direction` meets `plane`, when it does in front of the origin.
+/** Where the ray from `origin` along `direction` meets `plane`, when it does in front of the origin. */
 inline bool IntersectRay(nn::util::Vector3fType* hit, const nn::util::Vector3fType& origin, float32x4_t direction,
                          const nn::util::Vector4fType& plane) {
     f32 denominator = Dot(direction, nn::util::neon::VectorClearW(plane._v));
@@ -506,8 +523,10 @@ inline bool IntersectRay(nn::util::Vector3fType* hit, const nn::util::Vector3fTy
     return true;
 }
 
-// Where the ray from `origin` along `direction` meets the plane of unit `normal` and `distance`,
-// when it does in front of the origin.
+/**
+ * Where the ray from `origin` along `direction` meets the plane of unit `normal` and `distance`, when it does
+ * in front of the origin.
+ */
 inline bool IntersectRay(float32x4_t* hit, float32x4_t origin, float32x4_t direction, float32x4_t normal,
                          f32 distance) {
     f32 denominator = Dot(normal, direction);
@@ -522,7 +541,7 @@ inline bool IntersectRay(float32x4_t* hit, float32x4_t origin, float32x4_t direc
     return true;
 }
 
-// Points closer than POINT_TOLERANCE on every axis (OGRE's positionEquals).
+/** Points closer than POINT_TOLERANCE on every axis (OGRE's positionEquals). */
 inline bool IsSamePoint(float32x4_t a, float32x4_t b) {
     float32x4_t difference = vsubq_f32(a, b);
     return !(std::fabs(vgetq_lane_f32(difference, 0)) > POINT_TOLERANCE ||
@@ -530,18 +549,19 @@ inline bool IsSamePoint(float32x4_t a, float32x4_t b) {
              std::fabs(vgetq_lane_f32(difference, 2)) > POINT_TOLERANCE);
 }
 
-// Takes the first edge with an end at `point` out of `edges`, its other end into `*next`.
+/** Takes the first edge with an end at `point` out of `edges`, its other end into `*next`. */
 inline bool TakeEdgeFrom(nn::util::Vector3fType* next, const nn::util::Vector3fType& point, std::vector<Edge>* edges,
                          const char* scope = nullptr) {
     // FAKE: the loop below leaves by itself when there is no edge. A second way to `false` puts the block
-    // behind `scope`'s end away from the count's test, which then is main's `cmp #1; b.lt`. No code of its own.
+    // behind `scope`'s end away from the count's test, which then is the original's `cmp #1; b.lt`. No code
+    // of its own.
     if (scope != nullptr && edges->empty()) {
         return false;
     }
     s32 count = static_cast<s32>(edges->size());
     for (s32 i = 0; i < count; i++) {
-        // FAKE: never entered, `at` below throws in that case: the one use of ClipBody's `scope`, which
-        // keeps the object until the code generator and has no code.
+        // FAKE: never entered, `at` below throws in that case: the one use of ClipBody's `scope`, which keeps
+        // the object until the code generator and has no code.
         if (static_cast<size_t>(i) >= edges->size()) {
             __builtin_assume(((reinterpret_cast<uintptr_t>(scope) >> 6) & 1) == 0);
         }
@@ -561,7 +581,7 @@ inline bool TakeEdgeFrom(nn::util::Vector3fType* next, const nn::util::Vector3fT
 
 }  // namespace
 
-// nn::g3d::Aabb::Set (0x71001f2ad0) written out: main inlines it into Shadow::calcMatrices.
+/** (x, y, z) as a vector. */
 inline float32x4_t MakeVector3(f32 x, f32 y, f32 z) {
     float32x4_t v = nn::util::neon::VectorZero();
     v = vsetq_lane_f32(x, v, 0);
@@ -570,13 +590,14 @@ inline float32x4_t MakeVector3(f32 x, f32 y, f32 z) {
     return v;
 }
 
+/** The box around `count` points. */
 inline void SetAabb(nn::g3d::Aabb* box, const nn::util::Vector3fType* points, int count) {
     float32x4_t min = points[0]._v;
     float32x4_t max = points[0]._v;
     // FAKE: FAKE_VALUE: base the loop on points + 1 so LSR uses index 0..0x70.
     const nn::util::Vector3fType* p = points + 1;
     FAKE_VALUE(p);
-    // Kept (possibly original): unroll(disable): nn::g3d::Aabb::Set is inlined at link time in main and stays rolled.
+    // FAKE: unroll(disable): nn::g3d::Aabb::Set is inlined at link time in the original and stays rolled.
 #pragma clang loop unroll(disable)
     for (int i = 0; i < count - 1; i++) {
         float32x4_t point = p[i]._v;
@@ -594,18 +615,18 @@ inline void SetAabb(nn::g3d::Aabb* box, const nn::util::Vector3fType* points, in
     box->max._v = max;
 }
 
-// 0x710091d500
-// Takes the eight corners from clip space into the world: each through the inverse of
-// `view` * `projection`, divided by its w.
-// FAKE: noinline: main calls it out of line from Shadow::calcMatrices.
+/**
+ * Takes the eight corners from clip space into the world: each through the inverse of `view` * `projection`,
+ * divided by its w.
+ */
+// FAKE: noinline: the original calls it out of line from Shadow::calcMatrices.
 __attribute__((noinline)) static void UnprojectCorners(nn::util::Vector3fType* corners, const nn::util::MatrixRowMajor4x3fType& view,
                              const nn::util::MatrixRowMajor4x4fType& projection) {
     float32x4x4_t viewProjection = nn::util::neon::MatrixMultiply4x3(view._m, projection._m);
     f32 determinant;
     float32x4x4_t inverse = nn::util::neon::MatrixInverse4x4(&determinant, viewProjection);
     for (s32 i = 0; i < 8; i++) {
-        // (x, y, z, 1) through all four rows (main's fmul/fmla over row 3 and its 8-wide
-        // `mov v.s[0]` lane setup), not VectorTransform's vaddq of row 3.
+        // (x, y, z, 1) through all four rows.
         float32x4_t c = corners[i]._v;
         float32x4_t t = nn::util::neon::Vector4Transform(
             nn::util::neon::VectorSet(vgetq_lane_f32(c, 0), vgetq_lane_f32(c, 1), vgetq_lane_f32(c, 2), 1.0f), inverse);
@@ -618,6 +639,7 @@ __attribute__((noinline)) static void UnprojectCorners(nn::util::Vector3fType* c
 
 namespace {
 
+/** An empty vector with room for `count` elements. */
 template <typename T>
 inline std::vector<T> MakeReserved(size_t count) {
     std::vector<T> list;
@@ -625,8 +647,10 @@ inline std::vector<T> MakeReserved(size_t count) {
     return list;
 }
 
-// Puts the part of `face` on the kept side of `plane` into `clipped`, and adds the points where its
-// edges cross the plane to `crossings`.
+/**
+ * Puts the part of `face` on the kept side of `plane` into `clipped`, and adds the points where its edges
+ * cross the plane to `crossings`.
+ */
 inline void ClipFace(std::vector<nn::util::Vector3fType>& clipped, std::vector<nn::util::Vector3fType>& crossings,
                      const std::vector<nn::util::Vector3fType>& face, const nn::util::Vector4fType& plane) {
     using namespace nn::util::neon;
@@ -672,21 +696,23 @@ inline void ClipFace(std::vector<nn::util::Vector3fType>& clipped, std::vector<n
 
 }  // namespace
 
-// Both are always false. Linked once, so that the early constant propagation leaves the calls alone.
+/** Both are always false. Linked once, so that the early constant propagation leaves the calls alone. */
 inline bool Never() {
     return false;
 }
 
+/** Clears a flag. */
 inline void StoreFalse(bool* flag) {
     *flag = false;
 }
 
-// 0x710091d900
-// Cuts the convex `body` by `plane`, keeping the side the normal points away from (OGRE's
-// ConvexBody::clip): each face with at least three points keeps its points on that side (or on
-// the plane) and gains the points where its edges cross the plane; a face left with three
-// points or more stays. The two crossings of a face make one edge, and when three or more were
-// made they are joined into the closing face, wound so that it faces along the plane's normal.
+/**
+ * Cuts the convex `body` by `plane`, keeping the side the normal points away from (OGRE's ConvexBody::clip):
+ * each face with at least three points keeps its points on that side (or on the plane) and gains the points
+ * where its edges cross the plane; a face left with three points or more stays. The two crossings of a face
+ * make one edge, and when three or more were made they are joined into the closing face, wound so that it
+ * faces along the plane's normal.
+ */
 void ClipBody(Body* body, const nn::util::Vector4fType& plane) {
     using namespace nn::util::neon;
     Body source;
@@ -696,8 +722,9 @@ void ClipBody(Body* body, const nn::util::Vector4fType& plane) {
     edges.reserve(32);
     std::vector<nn::util::Vector3fType> clipped = MakeReserved<nn::util::Vector3fType>(16);
     std::vector<nn::util::Vector3fType> crossings = MakeReserved<nn::util::Vector3fType>(16);
-    // FAKE: the read through a choice that is always `crossings`: SROA then puts crossings' end before its begin
-    // and capacity in mem2reg's list, which gives the loops' phis main's order. No code is left of it.
+    // FAKE: the read through a choice that is always `crossings`: SROA then puts crossings' end before its
+    // begin and capacity in mem2reg's list, which gives the loops' phis the original's order. No code is left
+    // of it.
     bool pickClipped;
     StoreFalse(&pickClipped);
     if (Never() && (pickClipped ? clipped : crossings).capacity() == 0) {
@@ -725,8 +752,8 @@ void ClipBody(Body* body, const nn::util::Vector4fType& plane) {
     nn::util::Vector3fType second;
     nn::util::Vector3fType next;
     {
-        // FAKE: an object nothing is stored in: the end of its life gives each return below a block of
-        // its own while registers are assigned. No code and no stack slot is left of it.
+        // FAKE: an object nothing is stored in: the end of its life gives each return below a block of its
+        // own while registers are assigned. No code and no stack slot is left of it.
         char scope;
         // FAKE: the odds make `edges` weigh more than `source` in the register allocator.
         if (__builtin_expect_with_probability(edges.size() < 3, 1, .3)) {
@@ -771,15 +798,14 @@ void ClipBody(Body* body, const nn::util::Vector4fType& plane) {
 }
 
 // FAKE: orders nothing and emits nothing: 64 fences the alias walks have to step over, so that
-// CalcLiSPSMMatrices' cleanup reads the body's faces again as main's does.
+// CalcLiSPSMMatrices' cleanup reads the body's faces again as the original's does.
 #define ALIAS_FENCE_4() \
     __atomic_signal_fence(__ATOMIC_SEQ_CST); __atomic_signal_fence(__ATOMIC_SEQ_CST); \
     __atomic_signal_fence(__ATOMIC_SEQ_CST); __atomic_signal_fence(__ATOMIC_SEQ_CST)
 #define ALIAS_FENCE_16() ALIAS_FENCE_4(); ALIAS_FENCE_4(); ALIAS_FENCE_4(); ALIAS_FENCE_4()
 #define ALIAS_FENCE_64() ALIAS_FENCE_16(); ALIAS_FENCE_16(); ALIAS_FENCE_16(); ALIAS_FENCE_16()
 
-// What CalcLiSPSMMatrices is told and what it leaves behind; Shadow::calcMatrices keeps one on
-// the stack (names invented).
+/** What CalcLiSPSMMatrices is told and what it leaves behind; Shadow::calcMatrices keeps one on the stack. */
 struct LiSPSMState {
     // Warp the light's projection by the light space perspective; false (DepthShadowObj's
     // "extNewMethod") fits the light's box only.
@@ -789,8 +815,10 @@ struct LiSPSMState {
     nn::util::Vector3fType m_NearLightPoint;  // 0x10
 };
 
-// The body's corners, each also moved by `extrudeDist` towards the light (what the map has to cover), into
-// `*bodyPointsOut`; returns the slice's corners, each once.
+/**
+ * The body's corners, each also moved by `extrudeDist` towards the light (what the map has to cover), into
+ * `*bodyPointsOut`; returns the slice's corners, each once.
+ */
 static std::vector<nn::util::Vector3fType> CollectPoints(std::vector<nn::util::Vector3fType>* bodyPointsOut,
                                                          const Body& body,
                                                          const nn::util::Vector4fType* lightDir, f32 extrudeDist) {
@@ -816,11 +844,10 @@ static std::vector<nn::util::Vector3fType> CollectPoints(std::vector<nn::util::V
     return slicePoints;
 }
 
-// The slice's points nearest the camera (into `*nearCamera`) and the light (into `*state`), and the turn of the
-// light's space about y; false when the slice has no `points`. Inline but not in the unnamed namespace: main kept
-// it a function of its own until the link, which inlined it into CalcLiSPSMMatrices, its one caller. Before the
-// link the slice's points then escape after the point loops only, so that the loops read their pointers once and
-// still store them, as in main.
+/**
+ * The slice's points nearest the camera (into `*nearCamera`) and the light (into `*state`), and the turn of
+ * the light's space about y; false when the slice has no `points`.
+ */
 inline bool TurnLightSpace(LiSPSMState* state, nn::util::Vector3fType* nearCamera,
                            nn::util::MatrixRowMajor4x4fType* projection,
                            const std::vector<nn::util::Vector3fType>& points,
@@ -861,25 +888,26 @@ inline bool TurnLightSpace(LiSPSMState* state, nn::util::Vector3fType* nearCamer
     return true;
 }
 
-// 0x710091e2a8
-// The light's view and projection of cascade `index`: a light space perspective shadow map (the
-// LiSPSM of Wimmer et al., in the form of OGRE's LiSPSMShadowCameraSetup).
-// 1. The light's view `view` looks from the camera's eye along the light, its up the camera's
-//    direction (an axis when the two are within 5 degrees).
-// 2. The body: the slice of the camera's view volume the cascade covers (cascade 0 from range[0]
-//    to range[1] + 0.5, cascade 1 from range[1] - 0.5 to range[2] + 0.5, a third from
-//    range[2] - 0.5 to range[3]), clipped to the volume's box when it has one. Its corners, each
-//    also moved the extrude distance towards the light, are what the map has to cover; the
-//    corners alone (each once) are the slice's.
-// 3. `projection` turns the light space so that the camera's direction, projected, is its depth.
-// 4. With m_UsesPerspective, the perspective warp along it: its centre lies n_opt behind the
-//    slice's point nearest the camera, n_opt = near + sqrt(z0 z1) (stretched when the camera
-//    looks along the light), z0 and z1 being the camera depths where the camera's plane through
-//    that point meets the far and near sides of the body's box. No warp when they lie on both
-//    sides of the camera.
-// 5. The body's box fitted to the unit cube, with depth from 0 to 1.
-// False when the slice is empty.
-// FAKE: noinline: main calls it out of line from Shadow::calcMatrices.
+/**
+ * The light's view and projection of cascade `index`: a light space perspective shadow map (the
+ * LiSPSM of Wimmer et al., in the form of OGRE's LiSPSMShadowCameraSetup).
+ * 1. The light's view `view` looks from the camera's eye along the light, its up the camera's
+ *    direction (an axis when the two are within 5 degrees).
+ * 2. The body: the slice of the camera's view volume the cascade covers (cascade 0 from range[0]
+ *    to range[1] + 0.5, cascade 1 from range[1] - 0.5 to range[2] + 0.5, a third from
+ *    range[2] - 0.5 to range[3]), clipped to the volume's box when it has one. Its corners, each
+ *    also moved the extrude distance towards the light, are what the map has to cover; the
+ *    corners alone (each once) are the slice's.
+ * 3. `projection` turns the light space so that the camera's direction, projected, is its depth.
+ * 4. With m_UsesPerspective, the perspective warp along it: its centre lies n_opt behind the
+ *    slice's point nearest the camera, n_opt = near + sqrt(z0 z1) (stretched when the camera
+ *    looks along the light), z0 and z1 being the camera depths where the camera's plane through
+ *    that point meets the far and near sides of the body's box. No warp when they lie on both
+ *    sides of the camera.
+ * 5. The body's box fitted to the unit cube, with depth from 0 to 1.
+ * False when the slice is empty.
+ */
+// FAKE: noinline: the original calls it out of line from Shadow::calcMatrices.
 __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32 index, nn::util::MatrixRowMajor4x3fType* view,
                                nn::util::MatrixRowMajor4x4fType* projection, const nn::util::Vector4fType* lightDir,
                                const nn::util::Vector4fType* range, const nn::util::MatrixRowMajor4x3fType* cameraView,
@@ -960,7 +988,7 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
     float32x4_t far2 = TransformPoint(VectorSet(-1.0f, -1.0f, 1.0f, 0.0f), worldFromClip);
     float32x4_t far3 = TransformPoint(VectorSet(1.0f, -1.0f, 1.0f, 0.0f), worldFromClip);
     float32x4_t eyePosition = eye[0]._v;
-    // FAKE: FAKE_BARRIER: one place more between the two loads, for main's registers.
+    // FAKE: FAKE_BARRIER: one place more between the two loads, for the original's registers.
     FAKE_BARRIER();
     float32x4_t eyeDirection = eye[1]._v;
     // The view depths of the volume's near and far sides, taken at the first edge.
@@ -1111,7 +1139,14 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
     return true;
 }
 
-// 0x7100920ac4
+/**
+ * Works out the light's view and projection for this frame (a light space perspective shadow map unless the
+ * shadow is number 3), the view-projection into `viewProj`, the corners and planes of the light's volume
+ * (m_Vectors, m_RenderView), and writes the matrices to m_Params. What DepthShadowObj::calc passes: the
+ * camera's view and projection matrices, its eye followed by its direction, the light's direction, the
+ * distances the cascades cover (see DepthShadowObj::calc), and its CasterVolume. The label is the older,
+ * invented name of the row in data/functions.csv.
+ */
 void Shadow::calcMatrices(const nn::util::MatrixRowMajor4x3fType& cameraView,
                           const nn::util::MatrixRowMajor4x4fType& cameraProjection, const nn::util::Vector3fType& eye,
                           const nn::util::Vector4fType& lightDir, const f32* range,
@@ -1130,8 +1165,6 @@ void Shadow::calcMatrices(const nn::util::MatrixRowMajor4x3fType& cameraView,
     viewProj->_m = nn::util::neon::MatrixMultiply4x3(m_View._m, m_Projection._m);
 
     // The light's volume: the cube's corners in the world, their box and the six sides.
-    // Still U: main's box loop runs over corners 1-7 (the first corner's pass dropped) and loads
-    // the stack argument `volume` inside the branch; ours runs all eight and loads it up front.
     for (s32 i = 0; i < 8; i++) {
         m_Vectors[i]._v = nn::util::neon::VectorSet(VOLUME_CORNERS[i][0], VOLUME_CORNERS[i][1], VOLUME_CORNERS[i][2], 0.0f);
     }

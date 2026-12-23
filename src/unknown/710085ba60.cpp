@@ -249,7 +249,7 @@ void puniModeDamage(Puni* puni) {
             CollisionResult result;
             bool wall = false;
             if (CheckMoveSegment(puni, &result) &&
-                !(result.m_Hit.m_Attribute & 8) && static_cast<char>(result.m_Hit.m_Word28) != 'c') {
+                !(result.m_Hit.m_Attribute & 8) && static_cast<char>(result.m_Hit.m_PartWord) != 'c') {
                 wall = !(result.m_Hit.m_Attribute & 0x80000000);
             }
             s32 count = 0;
@@ -505,7 +505,7 @@ static inline void ReturnFromTrap(Puni*& puni) {
         segment.m_End = math::Vec3(nn::util::neon::VectorZeroW(end._v));
         CollisionResult result;
         onTrap = g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR) &&
-                 !(result.m_Hit.m_Attribute & 8) && static_cast<char>(result.m_Hit.m_Word28) != 'c' &&
+                 !(result.m_Hit.m_Attribute & 8) && static_cast<char>(result.m_Hit.m_PartWord) != 'c' &&
                  (result.m_Hit.m_Attribute & 0x80000000);
     }
     if (onTrap) {

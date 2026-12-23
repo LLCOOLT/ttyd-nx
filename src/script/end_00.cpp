@@ -15,7 +15,7 @@
 
 using wld::fld::nannpc::NanNpc;
 
-// An iterator over a DictionaryStrU64 (script type DictionaryStrU64Iterator).
+/** An iterator over a DictionaryStrU64 (script type DictionaryStrU64Iterator). */
 class DictionaryStrU64Iterator : private std::map<as::string, u64>::iterator {
 public:
     typedef std::map<as::string, u64>::iterator Base;
@@ -24,26 +24,32 @@ public:
     DictionaryStrU64Iterator(const Base& it) : Base(it) {}
     virtual ~DictionaryStrU64Iterator() {}
 
+    /** Makes the iterator stand where `other` stands. */
     DictionaryStrU64Iterator& opAssign(const DictionaryStrU64Iterator& other) {
         Base::operator=(other);
         return *this;
     }
+    /** Whether both iterators stand at the same entry. */
     bool opEquals(const DictionaryStrU64Iterator& other) {
         const Base it = other;
         return static_cast<const Base&>(*this) == it;
     }
+    /** Goes to the next entry. */
     DictionaryStrU64Iterator& opPreInc() {
         Base::operator++();
         return *this;
     }
+    /** The same. The script gets this iterator, not a copy of the old one. */
     DictionaryStrU64Iterator& opPostInc() {
         Base::operator++(0);
         return *this;
     }
+    /** Goes back one entry. */
     DictionaryStrU64Iterator& opPreDec() {
         Base::operator--();
         return *this;
     }
+    /** The same. The script gets this iterator, not a copy of the old one. */
     DictionaryStrU64Iterator& opPostDec() {
         Base::operator--(0);
         return *this;
@@ -53,7 +59,7 @@ public:
     u64 get_Value() { return (*this)->second; }
 };
 
-// A dictionary of u64 values by string (script type DictionaryStrU64).
+/** A dictionary of u64 values by string (script type DictionaryStrU64). */
 class DictionaryStrU64 {
 public:
     typedef std::map<as::string, u64> Map;
@@ -61,7 +67,7 @@ public:
     s32 get_Count() const { return m_Map.size(); }
     bool get_IsEmpty() const { return m_Map.empty(); }
 
-    // All keys of the dictionary, in order.
+    /** All keys of the dictionary, in order. */
     CScriptArray* get_Keys() {
         CScriptArray* keys = CScriptArray::Create(as::g_ScriptEngine->GetTypeInfoByDecl("array<string>"), m_Map.size());
         u32 i = 0;
@@ -71,13 +77,13 @@ public:
         return keys;
     }
 
-    // Empties the dictionary.
+    /** Empties the dictionary. */
     void Clear() { m_Map.clear(); }
 
-    // Removes `key`. Returns whether it was there.
+    /** Removes `key`. Returns whether it was there. */
     bool Remove(const as::string& key) { return m_Map.erase(key) != 0; }
 
-    // Removes `key` and gives its value. Returns whether it was there.
+    /** Removes `key` and gives its value. Returns whether it was there. */
     bool Remove(const as::string& key, u64& value) {
         if (m_Map.count(key) == 0) {
             return false;
@@ -86,14 +92,14 @@ public:
         return m_Map.erase(key) != 0;
     }
 
-    // Adds `key` with a value, unless it is there already.
+    /** Adds `key` with a value, unless it is there already. */
     void Add(const as::string& key, const u64& value) {
         if (m_Map.count(key) == 0) {
             m_Map.insert(Map::value_type(key, value));
         }
     }
 
-    // Adds `key` with a value. Returns false when it is there already.
+    /** Adds `key` with a value. Returns false when it is there already. */
     bool TryAdd(const as::string& key, const u64& value) {
         if (m_Map.count(key) != 0) {
             return false;
@@ -102,12 +108,12 @@ public:
         return true;
     }
 
-    // Adds nothing in spite of its name: it only tells whether `key` is there.
+    /** Adds nothing in spite of its name: it only tells whether `key` is there. */
     bool TryAdd(const as::string& key) { return m_Map.count(key) != 0; }
 
-    // The first entry of the dictionary.
+    /** The first entry of the dictionary. */
     DictionaryStrU64Iterator begin() { return DictionaryStrU64Iterator(m_Map.begin()); }
-    // The end of the dictionary, behind the last entry.
+    /** The end of the dictionary, behind the last entry. */
     DictionaryStrU64Iterator end() { return DictionaryStrU64Iterator(m_Map.end()); }
 
     u64& opIndex(const as::string& key) { return m_Map.at(key); }
@@ -116,7 +122,7 @@ public:
     Map m_Map;
 };
 
-// An iterator over a DictionaryStrS32 (script type DictionaryStrS32Iterator).
+/** An iterator over a DictionaryStrS32 (script type DictionaryStrS32Iterator). */
 class DictionaryStrS32Iterator : private std::map<as::string, s32>::iterator {
 public:
     typedef std::map<as::string, s32>::iterator Base;
@@ -125,26 +131,32 @@ public:
     DictionaryStrS32Iterator(const Base& it) : Base(it) {}
     virtual ~DictionaryStrS32Iterator() {}
 
+    /** Makes the iterator stand where `other` stands. */
     DictionaryStrS32Iterator& opAssign(const DictionaryStrS32Iterator& other) {
         Base::operator=(other);
         return *this;
     }
+    /** Whether both iterators stand at the same entry. */
     bool opEquals(const DictionaryStrS32Iterator& other) {
         const Base it = other;
         return static_cast<const Base&>(*this) == it;
     }
+    /** Goes to the next entry. */
     DictionaryStrS32Iterator& opPreInc() {
         Base::operator++();
         return *this;
     }
+    /** The same. The script gets this iterator, not a copy of the old one. */
     DictionaryStrS32Iterator& opPostInc() {
         Base::operator++(0);
         return *this;
     }
+    /** Goes back one entry. */
     DictionaryStrS32Iterator& opPreDec() {
         Base::operator--();
         return *this;
     }
+    /** The same. The script gets this iterator, not a copy of the old one. */
     DictionaryStrS32Iterator& opPostDec() {
         Base::operator--(0);
         return *this;
@@ -154,7 +166,7 @@ public:
     s32 get_Value() { return (*this)->second; }
 };
 
-// A dictionary of s32 values by string (script type DictionaryStrS32).
+/** A dictionary of s32 values by string (script type DictionaryStrS32). */
 class DictionaryStrS32 {
 public:
     typedef std::map<as::string, s32> Map;
@@ -162,7 +174,7 @@ public:
     s32 get_Count() const { return m_Map.size(); }
     bool get_IsEmpty() const { return m_Map.empty(); }
 
-    // All keys of the dictionary, in order.
+    /** All keys of the dictionary, in order. */
     CScriptArray* get_Keys() {
         CScriptArray* keys = CScriptArray::Create(as::g_ScriptEngine->GetTypeInfoByDecl("array<string>"), m_Map.size());
         u32 i = 0;
@@ -172,13 +184,13 @@ public:
         return keys;
     }
 
-    // Empties the dictionary.
+    /** Empties the dictionary. */
     void Clear() { m_Map.clear(); }
 
-    // Removes `key`. Returns whether it was there.
+    /** Removes `key`. Returns whether it was there. */
     bool Remove(const as::string& key) { return m_Map.erase(key) != 0; }
 
-    // Removes `key` and gives its value. Returns whether it was there.
+    /** Removes `key` and gives its value. Returns whether it was there. */
     bool Remove(const as::string& key, s32& value) {
         if (m_Map.count(key) == 0) {
             return false;
@@ -187,16 +199,14 @@ public:
         return m_Map.erase(key) != 0;
     }
 
-    // Adds `key` with a value, unless it is there already.
-    // 0x71008c246c
+    /** Adds `key` with a value, unless it is there already. */
     void Add(const as::string& key, const s32& value) {
         if (m_Map.count(key) == 0) {
             m_Map.insert(std::make_pair(key, value));
         }
     }
 
-    // Adds `key` with a value. Returns false when it is there already.
-    // 0x71008c262c
+    /** Adds `key` with a value. Returns false when it is there already. */
     bool TryAdd(const as::string& key, const s32& value) {
         if (m_Map.count(key) != 0) {
             return false;
@@ -205,12 +215,12 @@ public:
         return true;
     }
 
-    // Adds nothing in spite of its name: it only tells whether `key` is there.
+    /** Adds nothing in spite of its name: it only tells whether `key` is there. */
     bool TryAdd(const as::string& key) { return m_Map.count(key) != 0; }
 
-    // The first entry of the dictionary.
+    /** The first entry of the dictionary. */
     DictionaryStrS32Iterator begin() { return DictionaryStrS32Iterator(m_Map.begin()); }
-    // The end of the dictionary, behind the last entry.
+    /** The end of the dictionary, behind the last entry. */
     DictionaryStrS32Iterator end() { return DictionaryStrS32Iterator(m_Map.end()); }
 
     s32& opIndex(const as::string& key) { return m_Map.at(key); }
@@ -229,89 +239,91 @@ static void ConstructDictionaryStrS32(DictionaryStrS32* self) { new (self) Dicti
 static void DestructDictionaryStrS32(DictionaryStrS32* self) { self->~DictionaryStrS32(); }
 
 // Script constants (registered by address).
-const s32 ExtNpcID_KRNG = 0;  // 0x7100d3d3a8
-const s32 ExtNpcID_GDNN = 1;  // 0x7100d3d3ac
-const s32 ExtNpcID_GDNM = 2;  // 0x7100d3d3b0
-const s32 ExtNpcID_GDNE = 3;  // 0x7100d3d3b4
-const s32 ExtNpcID_PNI = 4;  // 0x7100d3d3b8
-const s32 ExtNpcID_TGE = 5;  // 0x7100d3d3bc
-const s32 ExtNpcID_BOM = 6;  // 0x7100d3d3c0
-const s32 ExtNpcID_TRS = 7;  // 0x7100d3d3c4
-const s32 ExtNpcID_KNPSF_Boro = 8;  // 0x7100d3d3c8
-const s32 ExtNpcID_MOA = 9;  // 0x7100d3d3cc
-const s32 ExtNpcID_num = 10;  // 0x7100d3d3d0
-const s32 ExtAnimeID_Stay = 0;  // 0x7100d3d3d4
-const s32 ExtAnimeID_Walk = 1;  // 0x7100d3d3d8
-const s32 ExtAnimeID_Run = 2;  // 0x7100d3d3dc
-const s32 ExtAnimeID_num = 3;  // 0x7100d3d3e0
-const s32 ExtAnimeID_KNP_Audience_WaitFront = 3;  // 0x7100d3d3e4
-const s32 ExtAnimeID_BOMHY_Audience_WaitFront = 4;  // 0x7100d3d3e8
-const s32 ExtAnimeID_BRSH_Audience_WaitFront = 5;  // 0x7100d3d3ec
-const s32 ExtAnimeID_GDNN_Audience_WaitFront = 6;  // 0x7100d3d3f0
-const s32 ExtAnimeID_HEIBL_Audience_WaitFront = 7;  // 0x7100d3d3f4
-const s32 ExtAnimeID_HEI_Audience_WaitFront = 8;  // 0x7100d3d3f8
-const s32 ExtAnimeID_KRNG_Audience_WaitFront = 9;  // 0x7100d3d3fc
-const s32 ExtAnimeID_KUR_Audience_WaitFront = 10;  // 0x7100d3d400
-const s32 ExtAnimeID_LUG_Audience_WaitFront = 11;  // 0x7100d3d404
-const s32 ExtAnimeID_NOK_Audience_WaitFront = 12;  // 0x7100d3d408
-const s32 ExtAnimeID_PKF_Audience_WaitFront = 13;  // 0x7100d3d40c
-const s32 ExtAnimeID_PNI_Audience_WaitFront = 14;  // 0x7100d3d410
-const s32 ExtAnimeID_PNS_Audience_WaitFront = 15;  // 0x7100d3d414
-const s32 ExtAnimeID_TRS_Audience_WaitFront = 16;  // 0x7100d3d418
-const s32 ExtAnimeID_KNP_Audience_WaitBack = 17;  // 0x7100d3d41c
-const s32 ExtAnimeID_BOMHY_Audience_WaitBack = 18;  // 0x7100d3d420
-const s32 ExtAnimeID_BRSH_Audience_WaitBack = 19;  // 0x7100d3d424
-const s32 ExtAnimeID_GDNN_Audience_WaitBack = 20;  // 0x7100d3d428
-const s32 ExtAnimeID_HEIBL_Audience_WaitBack = 21;  // 0x7100d3d42c
-const s32 ExtAnimeID_HEI_Audience_WaitBack = 22;  // 0x7100d3d430
-const s32 ExtAnimeID_KRNG_Audience_WaitBack = 23;  // 0x7100d3d434
-const s32 ExtAnimeID_KUR_Audience_WaitBack = 24;  // 0x7100d3d438
-const s32 ExtAnimeID_LUG_Audience_WaitBack = 25;  // 0x7100d3d43c
-const s32 ExtAnimeID_NOK_Audience_WaitBack = 26;  // 0x7100d3d440
-const s32 ExtAnimeID_PKF_Audience_WaitBack = 27;  // 0x7100d3d444
-const s32 ExtAnimeID_PNI_Audience_WaitBack = 28;  // 0x7100d3d448
-const s32 ExtAnimeID_PNS_Audience_WaitBack = 29;  // 0x7100d3d44c
-const s32 ExtAnimeID_TRS_Audience_WaitBack = 30;  // 0x7100d3d450
-const s32 ExtAnimeID_KNP_Audience_JumpFront = 31;  // 0x7100d3d454
-const s32 ExtAnimeID_BOMHY_Audience_JumpFront = 32;  // 0x7100d3d458
-const s32 ExtAnimeID_BRSH_Audience_JumpFront = 33;  // 0x7100d3d45c
-const s32 ExtAnimeID_GDNN_Audience_JumpFront = 34;  // 0x7100d3d460
-const s32 ExtAnimeID_HEIBL_Audience_JumpFront = 35;  // 0x7100d3d464
-const s32 ExtAnimeID_HEI_Audience_JumpFront = 36;  // 0x7100d3d468
-const s32 ExtAnimeID_KRNG_Audience_JumpFront = 37;  // 0x7100d3d46c
-const s32 ExtAnimeID_KUR_Audience_JumpFront = 38;  // 0x7100d3d470
-const s32 ExtAnimeID_LUG_Audience_JumpFront = 39;  // 0x7100d3d474
-const s32 ExtAnimeID_NOK_Audience_JumpFront = 40;  // 0x7100d3d478
-const s32 ExtAnimeID_PKF_Audience_JumpFront = 41;  // 0x7100d3d47c
-const s32 ExtAnimeID_PNI_Audience_JumpFront = 42;  // 0x7100d3d480
-const s32 ExtAnimeID_PNS_Audience_JumpFront = 43;  // 0x7100d3d484
-const s32 ExtAnimeID_TRS_Audience_JumpFront = 44;  // 0x7100d3d488
-const s32 ExtAnimeID_KNP_Audience_JumpBack = 45;  // 0x7100d3d48c
-const s32 ExtAnimeID_BOMHY_Audience_JumpBack = 46;  // 0x7100d3d490
-const s32 ExtAnimeID_BRSH_Audience_JumpBack = 47;  // 0x7100d3d494
-const s32 ExtAnimeID_GDNN_Audience_JumpBack = 48;  // 0x7100d3d498
-const s32 ExtAnimeID_HEIBL_Audience_JumpBack = 49;  // 0x7100d3d49c
-const s32 ExtAnimeID_HEI_Audience_JumpBack = 50;  // 0x7100d3d4a0
-const s32 ExtAnimeID_KRNG_Audience_JumpBack = 51;  // 0x7100d3d4a4
-const s32 ExtAnimeID_KUR_Audience_JumpBack = 52;  // 0x7100d3d4a8
-const s32 ExtAnimeID_LUG_Audience_JumpBack = 53;  // 0x7100d3d4ac
-const s32 ExtAnimeID_NOK_Audience_JumpBack = 54;  // 0x7100d3d4b0
-const s32 ExtAnimeID_PKF_Audience_JumpBack = 55;  // 0x7100d3d4b4
-const s32 ExtAnimeID_PNI_Audience_JumpBack = 56;  // 0x7100d3d4b8
-const s32 ExtAnimeID_PNS_Audience_JumpBack = 57;  // 0x7100d3d4bc
-const s32 ExtAnimeID_TRS_Audience_JumpBack = 58;  // 0x7100d3d4c0
-const s32 ExtAnimeID_ELM1 = 59;  // 0x7100d3d4c4
-const s32 ExtAnimeID_ELM2 = 60;  // 0x7100d3d4c8
-const s32 ExtAnimeID_ELM3 = 61;  // 0x7100d3d4cc
-const s32 ExtAnimeID_ELM4 = 62;  // 0x7100d3d4d0
-const s32 ExtAnimeID_PNI_Bubble = 63;  // 0x7100d3d4d4
-const s32 ExtAnimeID_KNPSF_Boro_LiftUp1 = 64;  // 0x7100d3d4d8
-const s32 ExtAnimeID_KNPSF_Boro_LiftUp2 = 65;  // 0x7100d3d4dc
-const s32 ExtAnimeID_KNPSF_Boro_LiftUp3 = 66;  // 0x7100d3d4e0
-const s32 ExtAnimeID_KNPSF_Boro_LiftUp4 = 67;  // 0x7100d3d4e4
+const s32 ExtNpcID_KRNG = 0;
+const s32 ExtNpcID_GDNN = 1;
+const s32 ExtNpcID_GDNM = 2;
+const s32 ExtNpcID_GDNE = 3;
+const s32 ExtNpcID_PNI = 4;
+const s32 ExtNpcID_TGE = 5;
+const s32 ExtNpcID_BOM = 6;
+const s32 ExtNpcID_TRS = 7;
+const s32 ExtNpcID_KNPSF_Boro = 8;
+const s32 ExtNpcID_MOA = 9;
+const s32 ExtNpcID_num = 10;
+const s32 ExtAnimeID_Stay = 0;
+const s32 ExtAnimeID_Walk = 1;
+const s32 ExtAnimeID_Run = 2;
+const s32 ExtAnimeID_num = 3;
+const s32 ExtAnimeID_KNP_Audience_WaitFront = 3;
+const s32 ExtAnimeID_BOMHY_Audience_WaitFront = 4;
+const s32 ExtAnimeID_BRSH_Audience_WaitFront = 5;
+const s32 ExtAnimeID_GDNN_Audience_WaitFront = 6;
+const s32 ExtAnimeID_HEIBL_Audience_WaitFront = 7;
+const s32 ExtAnimeID_HEI_Audience_WaitFront = 8;
+const s32 ExtAnimeID_KRNG_Audience_WaitFront = 9;
+const s32 ExtAnimeID_KUR_Audience_WaitFront = 10;
+const s32 ExtAnimeID_LUG_Audience_WaitFront = 11;
+const s32 ExtAnimeID_NOK_Audience_WaitFront = 12;
+const s32 ExtAnimeID_PKF_Audience_WaitFront = 13;
+const s32 ExtAnimeID_PNI_Audience_WaitFront = 14;
+const s32 ExtAnimeID_PNS_Audience_WaitFront = 15;
+const s32 ExtAnimeID_TRS_Audience_WaitFront = 16;
+const s32 ExtAnimeID_KNP_Audience_WaitBack = 17;
+const s32 ExtAnimeID_BOMHY_Audience_WaitBack = 18;
+const s32 ExtAnimeID_BRSH_Audience_WaitBack = 19;
+const s32 ExtAnimeID_GDNN_Audience_WaitBack = 20;
+const s32 ExtAnimeID_HEIBL_Audience_WaitBack = 21;
+const s32 ExtAnimeID_HEI_Audience_WaitBack = 22;
+const s32 ExtAnimeID_KRNG_Audience_WaitBack = 23;
+const s32 ExtAnimeID_KUR_Audience_WaitBack = 24;
+const s32 ExtAnimeID_LUG_Audience_WaitBack = 25;
+const s32 ExtAnimeID_NOK_Audience_WaitBack = 26;
+const s32 ExtAnimeID_PKF_Audience_WaitBack = 27;
+const s32 ExtAnimeID_PNI_Audience_WaitBack = 28;
+const s32 ExtAnimeID_PNS_Audience_WaitBack = 29;
+const s32 ExtAnimeID_TRS_Audience_WaitBack = 30;
+const s32 ExtAnimeID_KNP_Audience_JumpFront = 31;
+const s32 ExtAnimeID_BOMHY_Audience_JumpFront = 32;
+const s32 ExtAnimeID_BRSH_Audience_JumpFront = 33;
+const s32 ExtAnimeID_GDNN_Audience_JumpFront = 34;
+const s32 ExtAnimeID_HEIBL_Audience_JumpFront = 35;
+const s32 ExtAnimeID_HEI_Audience_JumpFront = 36;
+const s32 ExtAnimeID_KRNG_Audience_JumpFront = 37;
+const s32 ExtAnimeID_KUR_Audience_JumpFront = 38;
+const s32 ExtAnimeID_LUG_Audience_JumpFront = 39;
+const s32 ExtAnimeID_NOK_Audience_JumpFront = 40;
+const s32 ExtAnimeID_PKF_Audience_JumpFront = 41;
+const s32 ExtAnimeID_PNI_Audience_JumpFront = 42;
+const s32 ExtAnimeID_PNS_Audience_JumpFront = 43;
+const s32 ExtAnimeID_TRS_Audience_JumpFront = 44;
+const s32 ExtAnimeID_KNP_Audience_JumpBack = 45;
+const s32 ExtAnimeID_BOMHY_Audience_JumpBack = 46;
+const s32 ExtAnimeID_BRSH_Audience_JumpBack = 47;
+const s32 ExtAnimeID_GDNN_Audience_JumpBack = 48;
+const s32 ExtAnimeID_HEIBL_Audience_JumpBack = 49;
+const s32 ExtAnimeID_HEI_Audience_JumpBack = 50;
+const s32 ExtAnimeID_KRNG_Audience_JumpBack = 51;
+const s32 ExtAnimeID_KUR_Audience_JumpBack = 52;
+const s32 ExtAnimeID_LUG_Audience_JumpBack = 53;
+const s32 ExtAnimeID_NOK_Audience_JumpBack = 54;
+const s32 ExtAnimeID_PKF_Audience_JumpBack = 55;
+const s32 ExtAnimeID_PNI_Audience_JumpBack = 56;
+const s32 ExtAnimeID_PNS_Audience_JumpBack = 57;
+const s32 ExtAnimeID_TRS_Audience_JumpBack = 58;
+const s32 ExtAnimeID_ELM1 = 59;
+const s32 ExtAnimeID_ELM2 = 60;
+const s32 ExtAnimeID_ELM3 = 61;
+const s32 ExtAnimeID_ELM4 = 62;
+const s32 ExtAnimeID_PNI_Bubble = 63;
+const s32 ExtAnimeID_KNPSF_Boro_LiftUp1 = 64;
+const s32 ExtAnimeID_KNPSF_Boro_LiftUp2 = 65;
+const s32 ExtAnimeID_KNPSF_Boro_LiftUp3 = 66;
+const s32 ExtAnimeID_KNPSF_Boro_LiftUp4 = 67;
 
-// The ending's crowd: each character's three motions (stay, walk, run or its own), then the
-// audience's and the parade's motions from ExtAnimeID_KNP_Audience_WaitFront on.
+/**
+ * The ending's crowd: each character's three motions (stay, walk, run or its own), then the audience's and
+ * the parade's motions from ExtAnimeID_KNP_Audience_WaitFront on.
+ */
 static const wld::fld::nannpc::Entry s_Entries[] = {
     {"ホネノコ", "N_WaitA1", 0.0f},
     {"ホネノコ", "N_WaitA1", 6.0f},
@@ -501,8 +513,10 @@ static const wld::fld::nannpc::Entry s_Entries[] = {
     {nullptr, nullptr, 0.0f},
 };
 
-// The motion ids of each character (ExtNpcID_*) and motion (ExtAnimeID_Stay, _Walk, _Run), ended
-// by -1. Not const: main counts the ids at run time, so the optimiser did not see them as constant.
+/**
+ * The motion ids of each character (ExtNpcID_*) and motion (ExtAnimeID_Stay, _Walk, _Run), ended by -1. Not
+ * const: the original counts the ids at run time.
+ */
 static s16 s_NpcAnime[10][3][5] = {
     {{0, 1, 2, 3, -1}, {4, 5, 6, 7, -1}, {8, 9, 10, 11, -1}},
     {{12, 13, 14, 15, -1}, {16, 17, 18, 19, -1}, {20, 21, 22, 23, -1}},
@@ -516,7 +530,7 @@ static s16 s_NpcAnime[10][3][5] = {
     {{108, 109, 110, 111, -1}, {112, 113, 114, 115, -1}, {116, 117, 118, 119, -1}},
 };
 
-// The motion ids of ExtAnimeID_KNP_Audience_WaitFront (3) onward.
+/** The motion ids of ExtAnimeID_KNP_Audience_WaitFront (3) onward. */
 static s16 s_ExtAnime[65][5] = {
     {120, 120, 120, 120, -1},  // 3
     {121, 121, 121, 121, -1},  // 4
@@ -588,7 +602,7 @@ static s16 s_ExtAnime[65][5] = {
 // The number of crowd NPCs set up (nannpc_mode_setup).
 static s32 s_NpcNum;
 
-// The crowd NPC of a script index (-250000000: the first), or null.
+/** The crowd NPC of a script index (-250000000: the first), or null. */
 static NanNpc* Search(s32 index) {
     if (index == -250000000) {
         index = 0;
@@ -603,7 +617,7 @@ static NanNpc* Search(s32 index) {
     return nullptr;
 }
 
-// The crowd NPC of a script index, which must exist.
+/** The crowd NPC of a script index, which must exist. */
 static NanNpc* Find(s32 index) {
     if (index == -250000000) {
         index = 0;
@@ -617,8 +631,7 @@ static NanNpc* Find(s32 index) {
     return &table[i - 1];
 }
 
-// The end (-1) of a motion table, looked for in its first 256 ids. A pointer that steps with the count
-// (main's loop steps a 32-bit byte offset, compared with 0x200, and returns table + 0x200 at the end).
+/** The end (-1) of a motion table, looked for in its first 256 ids. */
 static const s16* GetAnimeEnd(const s16* table) {
     const s16* p = table;
     for (s32 i = 0; i < 0x100; i++, p++) {
@@ -629,8 +642,7 @@ static const s16* GetAnimeEnd(const s16* table) {
     return p;
 }
 
-// Sets up the crowd of the ending with `nanNpcChrNum` characters.
-// 0x71008c2970
+/** Sets up the crowd of the ending with `nanNpcChrNum` characters. */
 static void nannpc_mode_setup(s32 nanNpcChrNum) {
     s_NpcNum = nanNpcChrNum;
     wld::fld::nannpc::Setup(s_Entries, nullptr, nullptr, nullptr, nanNpcChrNum);
@@ -651,15 +663,15 @@ static void nannpc_mode_setup(s32 nanNpcChrNum) {
     as::Context::current()->done();
 }
 
-// Makes member `index` of the crowd a character of kind `ext_npc_id` with the animation
-// `ext_anime_id`, unless that animation is playing already.
-// 0x71008c3620
+/**
+ * Makes member `index` of the crowd a character of kind `ext_npc_id` with the animation `ext_anime_id`,
+ * unless that animation is playing already.
+ */
 static void nannpc_change_anime(s32 index, s32 ext_npc_id, s32 ext_anime_id) {
     NanNpc* npc = Search(index);
     npc->mode = ext_npc_id;
     npc->subMode = ext_anime_id;
-    // A new motion unless the NPC already plays one of the table (the tables end apart). Each arm takes
-    // its table first, so the arms differ from their first instruction and the animeTable load is not hoisted.
+    // A new motion unless the NPC already plays one of the table (the tables end apart).
     if (ext_anime_id < ExtAnimeID_num) {
         const s16* table = s_NpcAnime[ext_npc_id][ext_anime_id];
         if (GetAnimeEnd(npc->animeTable) != GetAnimeEnd(table)) {
@@ -674,8 +686,10 @@ static void nannpc_change_anime(s32 index, s32 ext_npc_id, s32 ext_anime_id) {
     as::Context::current()->done();
 }
 
-// Makes member `index` of the crowd a character of kind `ext_npc_id` with the animation
-// `ext_anime_id`, from the start and at the given speed.
+/**
+ * Makes member `index` of the crowd a character of kind `ext_npc_id` with the animation `ext_anime_id`, from
+ * the start and at the given speed.
+ */
 static void nannpc_change_anime_force(s32 index, s32 ext_npc_id, s32 ext_anime_id, f32 anime_frame_rate) {
     NanNpc* npc = Find(index);
     npc->mode = ext_npc_id;
@@ -688,27 +702,27 @@ static void nannpc_change_anime_force(s32 index, s32 ext_npc_id, s32 ext_anime_i
     as::Context::current()->done();
 }
 
-// The kind of character that member `index` of the crowd is.
+/** The kind of character that member `index` of the crowd is. */
 static s32 nannpc_get_npc_id(s32 index) {
     NanNpc* npc = Search(index);
     as::Context::current()->done();
     return npc->mode;
 }
 
-// The animation that member `index` of the crowd plays.
+/** The animation that member `index` of the crowd plays. */
 static s32 nannpc_get_anime_id(s32 index) {
     NanNpc* npc = Search(index);
     as::Context::current()->done();
     return npc->subMode;
 }
 
-// Sets how solid member `index` of the crowd is, from 0 (not to be seen) to 255.
+/** Sets how solid member `index` of the crowd is, from 0 (not to be seen) to 255. */
 static void nannpc_set_alpha(s32 index, u8 alpha) {
     wld::fld::nannpc::Paper* paper = Find(index)->paper;
     paper->alpha = alpha / 255.0f;
 }
 
-// The script API of namespace `end_00`.
+/** The script API of namespace `end_00`. */
 static as::RegisterObjectType s_Type_DictionaryStrU64Iterator("end_00", "DictionaryStrU64Iterator", 0x10, 0x1f02);
 static as::RegisterObjectBehaviour s_DictionaryStrU64Iterator_Construct("end_00", "DictionaryStrU64Iterator", asFUNCTION(ConstructDictionaryStrU64Iterator), "void f()", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
 static as::RegisterObjectBehaviour s_DictionaryStrU64Iterator_Destruct("end_00", "DictionaryStrU64Iterator", asFUNCTION(DestructDictionaryStrU64Iterator), "void f()", asBEHAVE_DESTRUCT, asCALL_CDECL_OBJLAST);

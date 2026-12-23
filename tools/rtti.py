@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """Recover classes, base classes and vtables from the Itanium RTTI in main.
 
-Usage: python -I tools/rtti.py [--elf main.elf] [--check] [--vtables-only]
+  python tools/rtti.py [--elf main.elf] [--check] [--vtables-only]
 
 Writes data/classes.csv and build/tables/vtables.csv (never committed; tools/setup.py --tables makes it with
---vtables-only). Addresses use the 0x7100000000 base of
-data/functions.csv. Reads the relocation table, since typeinfo objects and vtables in the
-file are zeros that the loader fills in.
+--vtables-only). Addresses use the 0x7100000000 base of data/functions.csv. Reads the relocation
+table, since typeinfo objects and vtables in the file are zeros that the loader fills in.
 
 classes.csv
   Class          demangled name
@@ -48,7 +47,7 @@ from elftools.elf.elffile import ELFFile  # noqa: E402
 
 BASE = 0x7100000000
 # Traps that stand for a deleting destructor that can never run (abstract class): brk #1, and
-# the 0xe7ffdefe word this build emits for the same purpose.
+# the word 0xe7ffdefe, which the game's compiler writes instead.
 TRAPS = (struct.pack("<I", 0xD4200020), struct.pack("<I", 0xE7FFDEFE))
 R_ABS64, R_GLOB_DAT, R_JUMP_SLOT, R_RELATIVE = 257, 1025, 1026, 1027
 TI_VTABLES = {
@@ -822,7 +821,7 @@ def base_name(b):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--elf", default=paths.MAIN_ELF_101)
+    ap.add_argument("--elf", default=paths.MAIN_ELF_101, help="the executable to read (default: 1.0.1)")
     ap.add_argument("--out", default=os.path.join(paths.ROOT, "data"), help="folder for classes.csv")
     ap.add_argument("--tables", default=paths.TABLES, help="folder for vtables.csv")
     ap.add_argument("--vtables-only", action="store_true", help="leave classes.csv alone")

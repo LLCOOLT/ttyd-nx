@@ -220,7 +220,9 @@ public:
     bool m_BattleStarting;  // 0x1cc
     // Zeroed by the constructor up to 0x1ee; 0x1ee-0x1ef is left as it is (main's memset ends at
     // 0x1ee), so those two bytes are alignment padding before m_GameOverFrame.
-    u8 pad_1cd[0x1ee - 0x1cd];
+    // While set the menu does not open (ui::hud::winMain) and its model is not updated. Only cleared (disposMap).
+    bool m_NoMenu;  // 0x1cd
+    u8 pad_1ce[0x1ee - 0x1ce];
     u8 pad_1ee[0x1f0 - 0x1ee];
     u64 m_GameOverFrame;
     u8 pad_1f8[0x200 - 0x1f8];
@@ -242,7 +244,8 @@ public:
     // gmap::DisablePushDeathGroupLog: the next map change keeps no log of the death groups.
     bool m_DisablePushDeathGroupLog;  // 0x20c
     u8 pad_20d[0x210 - 0x20d];
-    u64 m_Unk210;  // 0 from the constructor; no reader found
+    // The table "wld::btl::data::btlsetup_tbl" of the test map (loadBattleSetup); nothing reads it.
+    void* m_BtlSetupTable;  // 0x210
     // The gobj item settings of the map (its own, else "default"; disposMap), or null.
     data::GobjItemParam* m_GobjItemParam;  // 0x218
     // fs::DisableCpuBoost: the field leaves the CPU boost off.

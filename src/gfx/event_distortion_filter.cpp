@@ -21,7 +21,6 @@
 
 namespace gfx {
 
-// 0x7100966308
 EventDistortionFilter::EventDistortionFilter(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}),
       m_Viewproj(nullptr) {
@@ -84,7 +83,6 @@ EventDistortionFilter::EventDistortionFilter(Manager& manager)
     m_ScreenCenter = nn::util::Vector3f::ConstantZero;
 }
 
-// 0x71009667b4
 EventDistortionFilter::~EventDistortionFilter() {
     nn::gfx::Device* device = &m_Manager->m_Device;
     m_Sampler.Finalize(device);
@@ -92,10 +90,10 @@ EventDistortionFilter::~EventDistortionFilter() {
     m_Constants.finalize();
 }
 
-// 0x7100966968
+/** Projects m_Center onto the screen and writes the constants. */
 void EventDistortionFilter::calc() {
     ScreenSpaceObj::calc();
-    // Main switches to the other buffer before projecting (map() below has no flip of its own).
+    // Switches to the other buffer before projecting (map() below has no flip of its own).
     m_Constants.m_Current ^= 1;
     nn::util::Vector3f screen;
     math::Vec3 world = math::Vec3(m_Center._v) + math::Vec3(0.0f, 2.0f, 0.0f);
@@ -128,7 +126,6 @@ void EventDistortionFilter::calc() {
     vst1q_f32(&constants->m_Angle, nn::util::neon::VectorSet(nn::util::FloatPi * m_Angle / 180.0f, m_AmplitudeBasePosZ,
                                                              m_AmplitudeMaxPosZ, amplitudeMax * m_Intensity));
     const cam::Projection* proj = ::g_Wld->m_GfxObj->getCamera3d()->m_Projection;
-    // The load order sets main's float registers.
     Manager* manager = m_Manager;
     f32 dx = proj->m_OrthoRight - proj->m_OrthoLeft;
     f32 top = proj->m_OrthoTop;
@@ -142,7 +139,9 @@ void EventDistortionFilter::calc() {
     m_Constants.unmap();
 }
 
-// 0x7100966c44
+/**
+ * Copies the screen and draws the distortion over it while the filter is shown and the amplitude is not zero.
+ */
 void EventDistortionFilter::draw(CommandBuffer& buffer) {
     if ((m_Manager->m_StartupMask & 8) == 0) {
         return;
@@ -193,11 +192,12 @@ void EventDistortionFilter::draw(CommandBuffer& buffer) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
-// 0x7100967500
+/** Takes no event. */
 bool EventDistortionFilter::onEvent(s32 event, const void* arg) {
     return false;
 }
 
+/** The "distortionFilter" parameters; they are exchanged when the filter is visible or kept for an event. */
 void EventDistortionFilter::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         m_IgnoresRadius = false;
@@ -240,7 +240,7 @@ void EventDistortionFilter::exchangeParams(ParamArchive& archive) {
     archive.popPrefix();
 }
 
-// 0x7100967508
+/** The 3-vector entry of `hash`, or null. */
 ParamTable::Vector3Entry* ParamTable::findVector3(u32 hash) {
     for (s32 i = 0; i < VECTOR3_ENTRY_COUNT; i++) {
         if (m_Vector3Entries[i].m_Hash == hash) {
@@ -250,14 +250,17 @@ ParamTable::Vector3Entry* ParamTable::findVector3(u32 hash) {
     return nullptr;
 }
 
-// 0x7100967788
+/** The CRC-32 of the prefix followed by `name`. */
 u32 ParamTable::getHash(const char* name) const {
     std::string key = m_Prefix + name;
     const char* text = key.c_str();
     return crc32(0, text, strlen(text));
 }
 
-// 0x71009678ec
+/**
+ * Sets the text of `name` to `value`, adding an entry while there is room. The callers pass the size of their
+ * buffer, which the copy does not use.
+ */
 void ParamTable::setString(const char* name, const char* value, size_t size) {
     u32 hash = getHash(name);
     for (StringEntry& found : m_StringEntries) {

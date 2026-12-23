@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inputs for the link-time-optimised build of the game code.
+"""Inputs for the link-time-optimised build of the game code (docs/COMPILER.md).
 
   python tools/lto.py exports <out.map>   # version script: keep every function main has (but the
                                           # "local" ones of data/lto_symbols.txt), hide the rest
@@ -7,8 +7,8 @@
 
 The game units are linked with ThinLTO as one executable, the way main was. LTO internalises
 whatever the version script leaves local, so template instances and helpers are inlined or dropped
-as in the original, while every function named in data/functions.csv stays out of line for the
-checker.
+as in the original, while every function named in data/functions.csv stays out of line for
+tools/check.py.
 """
 import csv
 import os

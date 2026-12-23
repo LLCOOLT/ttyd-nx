@@ -1,5 +1,4 @@
-// gfx::anim::Anim, gfx::ModelAnimSet and gfx::CameraController (one unit in main: 0x7100237fa4-
-// 0x710023bf84).
+// gfx::anim::Anim, gfx::ModelAnimSet and gfx::CameraController.
 
 #include "fake.h"
 #include "gfx/anim/anim_set.h"
@@ -30,27 +29,27 @@ namespace anim {
 
 namespace {
 
-// Frees a model animation work buffer (they come from the manager second heap).
+/** Frees a model animation work buffer (they come from the manager second heap). */
 inline void FreeAnimBuffer(void* buffer) {
     if (buffer != nullptr) {
         mem::g_Manager->GetAllocator(3)->Free(buffer);
     }
 }
 
-// Unbinds a non-skeletal model animation and frees its buffer.
+/** Unbinds a non-skeletal model animation and frees its buffer. */
 template <class T>
 inline void ReleaseAnimObj(T& anim) {
     anim.ResetResource();
     FreeAnimBuffer(anim.m_pBufferPtr);
 }
 
-// Loads three floats into a vector, with 0 in the fourth lane.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Loads three floats into a vector, with 0 in the fourth lane. */
+// FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) inline float32x4_t LoadFloat3(const float* p) {
     return vcombine_f32(vld1_f32(p), vreinterpret_f32_u64(vcreate_u64(*reinterpret_cast<const u32*>(p + 2))));
 }
 
-// The sine and cosine of four angles in radians at once (the SDK's polynomial estimate).
+/** The sine and cosine of four angles in radians at once (the SDK's polynomial estimate). */
 inline void VectorSinCosEstLocal(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
@@ -90,10 +89,11 @@ inline void VectorSinCosEstLocal(float32x4_t* pOutSin, float32x4_t* pOutCos, flo
     *pOutCos = c;
 }
 
-// Puts a bone's local transform back to its bind pose: the resource's flags (the rotation
-// mode and identity bits), scale, Euler rotation and translation (g3d's inline LocalMtx set
-// from a ResBone).
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/**
+ * Puts a bone's local transform back to its bind pose: the resource's flags (the rotation mode and identity
+ * bits), scale, Euler rotation and translation.
+ */
+// FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) inline void ResetLocalMtx(nn::g3d::LocalMtx* local,
                                                            const nn::g3d::ResBone& bone) {
     local->flag = bone.GetFlag() & 0x0f870000;
@@ -113,7 +113,7 @@ __attribute__((always_inline)) inline void ResetLocalMtx(nn::g3d::LocalMtx* loca
     f32 cy = vgetq_lane_f32(c, 1);
     float32x4_t row0 = vcombine_f32(vmul_f32(czsz, float32x2_t{cy, cy}), vmul_f32(float32x2_t{sy, 0.0f}, float32x2_t{-1.0f, 0.0f}));
     // FAKE: an annotation on {sy, sy} keeps q's product as czsz * {sy, sy} (InstCombine otherwise
-    // commutes it; main's `fmul v10, v29, v10`).
+    // swaps the two).
 #if MATCHING
     float32x2_t sysy = vreinterpret_f32_u64(
         vcreate_u64(__builtin_annotation(vget_lane_u64(vreinterpret_u64_f32(float32x2_t{sy, sy}), 0), "fake")));
@@ -130,7 +130,7 @@ __attribute__((always_inline)) inline void ResetLocalMtx(nn::g3d::LocalMtx* loca
     local->mtx._m.val[3] = translate;
 }
 
-// Frees the buffers of `count` animations of a scene.
+/** Frees the buffers of `count` animations of a scene. */
 template <class T>
 inline void ReleaseSceneAnims(T*& anims, const s32& count) {
     for (s32 i = 0; i < count; i++) {
@@ -144,7 +144,7 @@ inline void ReleaseSceneAnims(T*& anims, const s32& count) {
 
 namespace {
 
-// The animations of one Anim run on one frame controller, the first one's.
+/** The animations of one Anim run on one frame controller, the first one's. */
 inline void ShareFrameCtrl(AnimFrameCtrl** shared, nn::g3d::AnimObj& anim) {
     if (*shared != nullptr) {
         anim.m_pFrameCtrl = *shared;
@@ -153,7 +153,7 @@ inline void ShareFrameCtrl(AnimFrameCtrl** shared, nn::g3d::AnimObj& anim) {
     }
 }
 
-// Makes `anim` over a buffer of the manager's second heap, playing `res` on `model`.
+/** Makes `anim` over a buffer of the manager's second heap, playing `res` on `model`. */
 inline void PlayAnim(nn::g3d::SkeletalAnimObj& anim, nn::g3d::ModelObj* model, nn::g3d::ResSkeletalAnim* res) {
     nn::g3d::SkeletalAnimObj::InitializeArgument arg;
     arg.m_MaxBoneCount = model->GetResource()->GetSkeleton()->GetBoneCount();
@@ -167,7 +167,10 @@ inline void PlayAnim(nn::g3d::SkeletalAnimObj& anim, nn::g3d::ModelObj* model, n
     anim.SetResource(res);
     anim.BindFast(model->GetResource());
 }
-// Starts a bone visibility animation on `model`: sizes and allocates its work buffer, then binds it to the model.
+/**
+ * Starts a bone visibility animation on `model`: sizes and allocates its work buffer, then binds it to the
+ * model.
+ */
 inline void PlayAnim(nn::g3d::BoneVisibilityAnimObj& anim, nn::g3d::ModelObj* model,
                      nn::g3d::ResBoneVisibilityAnim* res) {
     nn::g3d::BoneVisibilityAnimObj::InitializeArgument arg;
@@ -182,7 +185,7 @@ inline void PlayAnim(nn::g3d::BoneVisibilityAnimObj& anim, nn::g3d::ModelObj* mo
     anim.SetResource(res);
     anim.BindFast(model->GetResource());
 }
-// The same for a material animation.
+/** The same for a material animation. */
 inline void PlayAnim(nn::g3d::MaterialAnimObj& anim, nn::g3d::ModelObj* model, nn::g3d::ResMaterialAnim* res) {
     nn::g3d::MaterialAnimObj::InitializeArgument arg;
     arg.m_MaxMatCount = model->GetResource()->GetMaterialCount();
@@ -198,7 +201,7 @@ inline void PlayAnim(nn::g3d::MaterialAnimObj& anim, nn::g3d::ModelObj* model, n
     anim.SetResource(res);
     anim.BindFast(model->GetResource());
 }
-// The same for a shape animation.
+/** The same for a shape animation. */
 inline void PlayAnim(nn::g3d::ShapeAnimObj& anim, nn::g3d::ModelObj* model, nn::g3d::ResShapeAnim* res) {
     nn::g3d::ShapeAnimObj::InitializeArgument arg;
     arg.m_MaxShapeCount = model->GetResource()->GetShapeCount();
@@ -214,7 +217,7 @@ inline void PlayAnim(nn::g3d::ShapeAnimObj& anim, nn::g3d::ModelObj* model, nn::
     anim.BindFast(model->GetResource());
 }
 
-// The same for a camera, light or fog animation, which is bound to nothing.
+/** The same for a camera, light or fog animation, which is bound to nothing. */
 template <class T, class Res>
 inline void PlaySceneAnim(T& anim, const Res* res) {
     typename T::Builder builder;
@@ -226,7 +229,7 @@ inline void PlaySceneAnim(T& anim, const Res* res) {
     anim.SetResource(res);
 }
 
-// Replaces the array `anims` (as std::unique_ptr's reset).
+/** Replaces the array `anims` (as std::unique_ptr's reset). */
 template <class T>
 inline void ResetAnims(T*& anims, T* newAnims) {
     T* old = anims;
@@ -236,7 +239,6 @@ inline void ResetAnims(T*& anims, T* newAnims) {
 
 }  // namespace
 
-// 0x7100237fa4
 Anim::Anim(const CreateArg& arg)
     : m_Owner(arg.m_Owner),
       m_Model(arg.m_Model),
@@ -346,7 +348,6 @@ Anim::Anim(const CreateArg& arg)
     }
 }
 
-// 0x7100238c9c
 Anim::~Anim() {
     ReleaseSceneAnims(m_FogAnims, m_FogAnimCount);
     ReleaseSceneAnims(m_LightAnims, m_LightAnimCount);
@@ -367,7 +368,7 @@ Anim::~Anim() {
     delete[] cameras;
 }
 
-// Evaluates `anim` for the current frame if it has a resource.
+/** Evaluates `anim` for the current frame if it has a resource. */
 template <class T>
 static inline void CalculateIfBound(T& anim) {
     if (anim.HasResource()) {
@@ -375,7 +376,7 @@ static inline void CalculateIfBound(T& anim) {
     }
 }
 
-// 0x7100238f98
+/** Evaluates the bound non-skeletal animations. */
 void Anim::calc() {
     CalculateIfBound(m_BoneVisibilityAnim);
     CalculateIfBound(m_MaterialAnim);
@@ -397,7 +398,7 @@ void Anim::calc() {
     }
 }
 
-// 0x71002390e8
+/** Takes the animation off its model before it is deleted. */
 void Anim::unbind() {
     if (m_SkeletalAnim.HasResource() && m_ModelObj->GetSkeleton() != nullptr) {
         s32 bindCount = m_SkeletalAnim.m_BindCount;
@@ -458,7 +459,7 @@ void Anim::unbind() {
     }
 }
 
-// 0x710023986c
+/** Undoes the bone visibility animation on the model. */
 void Anim::unbindVisibleBones() {
     s32 bindCount = m_BoneVisibilityAnim.m_BindCount;
     for (s32 i = 0; i < bindCount; i++) {
@@ -474,7 +475,6 @@ void Anim::unbindVisibleBones() {
 
 }  // namespace anim
 
-// 0x7100239b40
 ModelAnimSet::ModelAnimSet(const CreateArg& arg)
     : m_Model(arg.m_Model),
       m_ResFile(arg.m_ResFile),
@@ -505,14 +505,13 @@ ModelAnimSet::ModelAnimSet(const CreateArg& arg)
     }
 }
 
-// 0x7100239ebc
 ModelAnimSet::~ModelAnimSet() {
     if (m_Model->m_File == nullptr) {
         delete m_Table;
     }
 }
 
-// 0x710023a0ac
+/** Steps each channel frame, then runs the channel callbacks. */
 void ModelAnimSet::calc() {
     for (const std::unique_ptr<ModelAnim>& slot : m_Anims) {
         ModelAnim* anim = slot.get();
@@ -538,7 +537,7 @@ void ModelAnimSet::calc() {
             bool atStart = frame <= ctrl->m_StartFrame;
             bool atEnd = frame >= end;
             s32 ended = speed < 0.0f ? atStart : atEnd;
-            // FAKE: main tests the selected flag with `cmp w10, #1`, which a bool test folds to
+            // FAKE: the original tests the selected flag with `cmp w10, #1`, which a bool test folds to
             // `tbnz` (as VAT_WaitAnimeEnd).
             FAKE_VALUE(ended);
             if (ended == 1) {
@@ -563,7 +562,10 @@ void ModelAnimSet::calc() {
     }
 }
 
-// 0x710023a224
+/**
+ * Plays the animation called `name` on channel `index` (bits 0-4 of `flags` keep the resource frame range and
+ * flags instead of the table ones).
+ */
 ModelAnim* ModelAnimSet::play(const char* name, s32 index, u64 flags) {
     static_cast<nn::g3d::ModelObj*>(m_ModelObj)->GetSkeleton()->ClearLocalMtx();
     if (m_Anims[index] != nullptr) {
@@ -589,19 +591,19 @@ ModelAnim* ModelAnimSet::play(const char* name, s32 index, u64 flags) {
     // FAKE: an empty asm reads `static_cast<u64>(hash)` here, so that it stays live up to this point.
     FAKE_USE_VOLATILE(static_cast<u64>(hash));
     if ((flags & 1) == 0) {
-        arg.m_SkeletalIndex = it->second->m_StartFrame;
+        arg.m_SkeletalIndex = it->second->m_Indices[AnimTableEntry::KIND_SKELETAL];
     }
     if ((flags & 2) == 0) {
-        arg.m_BoneVisibilityIndex = it->second->m_EndFrame;
+        arg.m_BoneVisibilityIndex = it->second->m_Indices[AnimTableEntry::KIND_BONE_VISIBILITY];
     }
     if ((flags & 4) == 0) {
-        arg.m_MaterialIndex = it->second->m_LoopFrame;
+        arg.m_MaterialIndex = it->second->m_Indices[AnimTableEntry::KIND_MATERIAL];
     }
     if ((flags & 8) == 0) {
-        arg.m_ShapeIndex = it->second->m_BlendFrame;
+        arg.m_ShapeIndex = it->second->m_Indices[AnimTableEntry::KIND_SHAPE];
     }
     if ((flags & 0x10) == 0) {
-        arg.m_SceneIndex = it->second->m_Flags;
+        arg.m_SceneIndex = it->second->m_Indices[AnimTableEntry::KIND_SCENE];
     }
     m_Alphas[index] = 1.0f;
     ModelAnim* anim = new ModelAnim(arg);
@@ -625,18 +627,18 @@ ModelAnim* ModelAnimSet::play(const char* name, s32 index, u64 flags) {
     return m_Anims[index].get();
 }
 
-// The animation playing on layer `index`, null when there is none.
+/** The animation playing on layer `index`, null when there is none. */
 ModelAnim* ModelAnimSet::getAnime(s32 index) const {
     return m_Anims[index].get();
 }
 
-// 0x710023a4fc
+/** Whether the model has an animation called `name`. */
 bool ModelAnimSet::hasAnime(const char* name) {
     u32 hash = crc32(0, name, strlen(name));
     return m_Table->m_Entries.find(hash) != m_Table->m_Entries.end();
 }
 
-// 0x710023a634
+/** Whether the first channel animation has collect box `index`, and the box. */
 bool ModelAnimSet::hasCollectBox(s32 index) const {
     const ModelAnim* anim = m_Anims[0].get();
     if (anim == nullptr || anim->m_CollectBoxIndex < 0 ||
@@ -650,9 +652,10 @@ bool ModelAnimSet::hasCollectBox(s32 index) const {
     return boxes[index].m_IsValid;
 }
 
-// Reads the collect box of shape `index` in the animation playing on the first layer: its lowest corner into box[0],
-// its highest into box[1]. `box` is left alone when the animation has no such box.
-// 0x710023a6ac
+/**
+ * Reads the collect box of shape `index` in the animation playing on the first layer: its lowest corner into
+ * box[0], its highest into box[1]. `box` is left alone when the animation has no such box.
+ */
 void ModelAnimSet::getCollectBox(math::Vec3* box, s32 index) const {
     const ModelAnim* anim = m_Anims[0].get();
     if (anim == nullptr || anim->m_CollectBoxIndex < 0 ||
@@ -671,7 +674,7 @@ void ModelAnimSet::getCollectBox(math::Vec3* box, s32 index) const {
     box[1].Set(collectBox.m_Max[0], collectBox.m_Max[1], collectBox.m_Max[2]);
 }
 
-// 0x710023a760
+/** Resizes the channels. */
 void ModelAnimSet::setChannelCount(s32 count) {
     m_Anims.resize(count);
     m_Anims.shrink_to_fit();
@@ -679,8 +682,10 @@ void ModelAnimSet::setChannelCount(s32 count) {
     m_Alphas.shrink_to_fit();
 }
 
-// Zooms by scaling the distance, never to nothing. Outside the unnamed namespace: ArgumentPromotion
-// would hand it the view's distance by value otherwise.
+/**
+ * Zooms by scaling the distance, never to nothing. Outside the unnamed namespace: ArgumentPromotion would
+ * hand it the view's distance by value otherwise.
+ */
 inline void UpdateDistance(CameraController::ScalarBlend& blend, const Camera* camera,
                            const CameraController::Input* input, f32 step) {
     blend.follow(camera->m_View->m_TargetDistance);
@@ -694,20 +699,21 @@ inline void UpdateDistance(CameraController::ScalarBlend& blend, const Camera* c
 
 namespace {
 
-// One blended vector of the camera controller (CameraController::VectorBlend).
+/** One blended vector of the camera controller (CameraController::VectorBlend). */
 struct CameraLook : public CameraController::VectorBlend {};
 
-// `v` times half of `step`.
-// FAKE: nodebug, so no variable location is recorded between the two multiplies; main's code is
-// scheduled as if the half had no debug value there.
+/** `v` times half of `step`. */
+// FAKE: nodebug, so that no variable location is recorded between the two multiplies, which would change
+// their order.
 __attribute__((nodebug)) static inline f32 HalfStepTimes(f32 v, f32 step) {
     return (step * 0.5f) * v;
 }
 
-// 0x710023bd20
-// Takes the view's look-at point when it moved on its own, then, while the free camera is
-// driving this blender (`state` is its input), moves the offset by the input: up with the
-// lift, otherwise along the camera's right and forward directions on the ground.
+/**
+ * Takes the view's look-at point when it moved on its own, then, while the free camera is driving this
+ * blender (`state` is its input), moves the offset by the input: up with the lift, otherwise along the
+ * camera's right and forward directions on the ground.
+ */
 void UpdateCameraLook(CameraLook* look, const Camera* camera, const void* state, f32 step) {
     look->follow(camera->m_View->m_At);
     if (!look->m_Blending || state == nullptr) {
@@ -745,8 +751,10 @@ void UpdateCameraLook(CameraLook* look, const Camera* camera, const void* state,
     look->m_Offset._v = offset._v;
 }
 
-// The blended look-at point, target rotation and distance, remade from the view after it was
-// rebuilt: the offsets absorb the change.
+/**
+ * The blended look-at point, target rotation and distance, remade from the view after it was rebuilt: the
+ * offsets absorb the change.
+ */
 inline void TakeViewLook(CameraController* controller) {
     controller->m_Blend->m_At.m_Value = controller->m_Camera->m_View->m_At;
     controller->m_Blend->m_TargetRot.m_Value = controller->m_Camera->m_View->m_TargetRotDeg;
@@ -759,31 +767,35 @@ inline void TakeViewLook(CameraController* controller) {
         controller->m_Blend->m_Distance.m_Value / controller->m_Blend->m_Distance.m_Target;
 }
 
-// Each puts a blended value back on the camera and tells whether it is off its target.
+/** Each puts a blended value back on the camera and tells whether it is off its target. */
 inline bool IsMoved(const CameraController::VectorBlend& blend) {
     return nn::util::neon::VectorLengthSquared(vsubq_f32(blend.m_Target._v, blend.m_Value._v)) != 0.0f;
 }
+/** Moves the camera's target point; whether the controller has changed it. */
 inline bool ApplyAt(CameraController::VectorBlend& blend, Camera* camera) {
     blend.compose();
     static_cast<nn::util::Vector3fType&>(camera->m_View->m_At) = blend.m_Value;
     return IsMoved(blend);
 }
+/** Sets the camera's rotation around the target; whether the controller has changed it. */
 inline bool ApplyTargetRot(CameraController::VectorBlend& blend, Camera* camera) {
     blend.compose();
     static_cast<nn::util::Vector3fType&>(camera->m_View->m_TargetRotDeg) = blend.m_Value;
     return IsMoved(blend);
 }
+/** Sets the camera's own rotation; whether the controller has changed it. */
 inline bool ApplyRot(CameraController::VectorBlend& blend, Camera* camera) {
     blend.compose();
     static_cast<nn::util::Vector3fType&>(camera->m_View->m_RotDeg) = blend.m_Value;
     return IsMoved(blend);
 }
+/** Sets the distance to the target; whether the controller has changed it. */
 inline bool ApplyDistance(CameraController::ScalarBlend& blend, Camera* camera) {
     blend.m_Value = blend.m_Target * blend.m_Adjust;
     camera->m_View->m_TargetDistance = blend.m_Value;
     return blend.m_Target != blend.m_Value;
 }
-// The fovy stays within 1 to 180 degrees.
+/** The fovy stays within 1 to 180 degrees. */
 inline bool ApplyFovy(CameraController::ScalarBlend& blend, Camera* camera) {
     f32 fovy = blend.m_Target + blend.m_Adjust;
     if (fovy <= 0.0f) {
@@ -797,46 +809,48 @@ inline bool ApplyFovy(CameraController::ScalarBlend& blend, Camera* camera) {
     camera->m_Projection->m_FovyDeg = blend.m_Value;
     return blend.m_Target != blend.m_Value;
 }
+/** Sets the near plane; whether the controller has changed it. */
 inline bool ApplyNear(CameraController::ScalarBlend& blend, Camera* camera) {
     blend.m_Value = blend.m_Target + blend.m_Adjust;
     camera->m_Projection->m_Near = blend.m_Value;
     return blend.m_Target != blend.m_Value;
 }
+/** Sets the far plane; whether the controller has changed it. */
 inline bool ApplyFar(CameraController::ScalarBlend& blend, Camera* camera) {
     blend.m_Value = blend.m_Target + blend.m_Adjust;
     camera->m_Projection->m_Far = blend.m_Value;
     return blend.m_Target != blend.m_Value;
 }
-// Makes the view's vector the target, with no offset.
+/** Makes the view's vector the target, with no offset. */
 inline void Restart(CameraController::VectorBlend& blend, const nn::util::Vector3f& view) {
     blend.m_Target = view;
     blend.reset();
 }
 
-// What a turn speed makes of one axis of the look input.
+/** What a turn speed makes of one axis of the look input. */
 inline f32 LookTurn(f32 look, f32 turn) {
     f32 twice = look * 2.0f;
     f32 amount = turn * twice;
     return amount;
 }
-// Adds `amount` to a vector's x.
+/** Adds `amount` to a vector's x. */
 inline void AddX(math::Vec3& v, f32 amount) {
     f32 x = v.get_x();
     x += amount;
     v.set_x(x);
 }
-// Turns a vector's x by the look input.
+/** Turns a vector's x by the look input. */
 inline void AddLook(math::Vec3& v, f32 look, f32 turn) {
     f32 amount = LookTurn(look, turn);
     AddX(v, amount);
 }
-// Adds `amount` to a vector's y.
+/** Adds `amount` to a vector's y. */
 inline void AddY(math::Vec3& v, f32 amount) {
     f32 y = v.get_y() + amount;
     v.set_y(y);
 }
 
-// Turns the camera around the look-at point; the pitch stays within 89 degrees.
+/** Turns the camera around the look-at point; the pitch stays within 89 degrees. */
 inline void UpdateTargetRot(CameraController::VectorBlend& blend, const Camera* camera,
                             const CameraController::Input* input, f32 step) {
     typedef CameraController::Input Input;
@@ -866,7 +880,7 @@ inline void UpdateTargetRot(CameraController::VectorBlend& blend, const Camera* 
     }
 }
 
-// Turns the camera on the spot.
+/** Turns the camera on the spot. */
 inline void UpdateRot(CameraController::VectorBlend& blend, const Camera* camera,
                       const CameraController::Input* input, f32 step) {
     typedef CameraController::Input Input;
@@ -888,7 +902,7 @@ inline void UpdateRot(CameraController::VectorBlend& blend, const Camera* camera
     }
 }
 
-// The view's rotation in radians from the one in degrees, then the rest from it.
+/** The view's rotation in radians from the one in degrees, then the rest from it. */
 inline void CalcRotCamDeg(cam::View* view) {
     view->m_RotRad._v = nn::util::neon::VectorSetLanes(nn::util::DegreeToRadian(view->m_RotDeg.GetX()),
                                                        nn::util::DegreeToRadian(view->m_RotDeg.GetY()),
@@ -896,7 +910,7 @@ inline void CalcRotCamDeg(cam::View* view) {
     view->calcRotCam();
 }
 
-// Makes the projection again from its fovy, near and far.
+/** Makes the projection again from its fovy, near and far. */
 inline void CalcProjection(cam::Projection* projection) {
     if (projection->m_IsPerspective) {
         projection->m_FovyRad = nn::util::DegreeToRadian(projection->m_FovyDeg);
@@ -908,7 +922,10 @@ inline void CalcProjection(cam::Projection* projection) {
 
 }  // namespace
 
-// 0x710023ad80
+/**
+ * Called with 2 when the field camera takes the controller: mode 2 blends toward the state, 0, 1 and 3 jump
+ * to it.
+ */
 void CameraController::setMode(u32 mode) {
     m_Mode = mode;
     switch (mode) {
@@ -946,7 +963,7 @@ void CameraController::setMode(u32 mode) {
     m_Blend->m_Far.reset();
 }
 
-// 0x710023af60
+/** Moves the camera to its state, by `step` frames. */
 void CameraController::update(f32 step) {
     f32 frameStep = sys::time::g_TimeManager->m_Timers[0].m_Rate;
     if (m_IsBlending && m_Target != nullptr) {
@@ -979,9 +996,11 @@ void CameraController::update(f32 step) {
     }
 }
 
-// One frame of the camera controller: moves the blended offsets by the free camera's input, lets the camera state
-// move the view, then puts target and offset together back on the camera. The view and the projection are rebuilt
-// only when a value was off its target.
+/**
+ * One frame of the camera controller: moves the blended offsets by the free camera's input, lets the camera
+ * state move the view, then puts target and offset together back on the camera. The view and the projection
+ * are rebuilt only when a value was off its target.
+ */
 inline void CameraController::updateFromState(f32 step, f32 frameStep) {
     Input* input = m_Target;
     // The free camera moves the look-at point, or aims it when FLAG_AIM is set.

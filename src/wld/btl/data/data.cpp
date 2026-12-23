@@ -271,7 +271,7 @@ static s32 s_EnemyCortezDefenceMode2UpperHead[unit::DEFENCE_MAX] = {1, 1, 1, 1, 
 static s32 s_EnemyCortezDefenceAttrMode2UpperHead[unit::DEFENCE_MAX];  // 0x7102573fe4
 static s32 s_EnemyCortezDefenceMode2UpperRibOpen[unit::DEFENCE_MAX];  // 0x7102573ff8
 static s32 s_EnemyCortezDefenceAttrMode2UpperRibOpen[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed1ff4
-static s32 s_EnemyCortezDefenceMode2UpperRibClose[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed1ff4
+static s32 s_EnemyCortezDefenceMode2UpperRibClose[unit::DEFENCE_MAX] = {3, 3, 3, 3, 3};
 static s32 s_EnemyCortezDefenceAttrMode2UpperRibClose[unit::DEFENCE_MAX];  // 0x710257400c
 static s32 s_EnemyCortezDefenceMode2MiddleHead[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};  // 0x7100ed201c
 static s32 s_EnemyCortezDefenceAttrMode2MiddleHead[unit::DEFENCE_MAX];  // 0x7102574020
@@ -485,7 +485,7 @@ void LoadData() {
          w->m_Name != nullptr; w++) {
         AddWeapon(w->m_Name, w);
     }
-    for (WEAPON* w = static_cast<WEAPON*>(GetModuleSymbol(g_WeaponMarioDataRes, "wld::btl::data::s_weaponData"));
+    for (WEAPON* w = static_cast<WEAPON*>(GetModuleSymbol(g_WeaponItemDataRes, "wld::btl::data::s_weaponData"));
          w->m_Name != nullptr; w++) {
         AddWeapon(w->m_Name, w);
     }
@@ -493,11 +493,11 @@ void LoadData() {
          w->m_Name != nullptr; w++) {
         AddWeapon(w->m_Name, w);
     }
-    for (WEAPON* w = static_cast<WEAPON*>(GetModuleSymbol(g_WeaponItemDataRes, "wld::btl::data::s_weaponData"));
+    for (WEAPON* w = static_cast<WEAPON*>(GetModuleSymbol(g_WeaponOtherDataRes, "wld::btl::data::s_weaponData"));
          w->m_Name != nullptr; w++) {
         AddWeapon(w->m_Name, w);
     }
-    for (WEAPON* w = static_cast<WEAPON*>(GetModuleSymbol(g_WeaponOtherDataRes, "wld::btl::data::s_weaponData"));
+    for (WEAPON* w = static_cast<WEAPON*>(GetModuleSymbol(g_WeaponMarioDataRes, "wld::btl::data::s_weaponData"));
          w->m_Name != nullptr; w++) {
         AddWeapon(w->m_Name, w);
     }

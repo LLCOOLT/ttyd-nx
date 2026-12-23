@@ -10,7 +10,7 @@
 
 namespace {
 
-// The route's points as x, z pairs, in tenths of a unit from mri::s_Position2.
+/** The route's points as x, z pairs, in tenths of a unit from mri::s_Position2. */
 const s32 s_Route[] = {
     -83, -216, -153, -195, -205, -154, -241, -95, -220, -25, -190, 0, -160, 40,
 };
@@ -20,8 +20,7 @@ const s32 ROUTE_LAST = 6;
 
 }  // namespace
 
-// Point `index` of the route, spread sideways by the character's random number (0 to 20).
-// Not file-local: `puni` would be turned into the number itself, read before the table (main reads it after).
+/** Point `index` of the route, spread sideways by the character's random number (0 to 20). */
 inline math::Vec3 RoutePos(const math::Vec3& base, s32 index, const mri::Puni* puni) {
     math::Vec3 pos;
     math::Vec3 offset;
@@ -31,9 +30,10 @@ inline math::Vec3 RoutePos(const math::Vec3& base, s32 index, const mri::Puni* p
     return pos;
 }
 
-// The state function puni_parent gives a puni: walk to the nearest of the route's first points,
-// then along it, then (puni_away) away from the parent.
-// 0x7100a52d30
+/**
+ * The state function puni_parent gives a puni: walk to the nearest of the route's first points, then along
+ * it, then (puni_away) away from the parent.
+ */
 static void WalkRoute(mri::Puni* puni) {
     const math::Vec3& base = mri::s_Position2;
     switch (puni->m_SubMode) {
@@ -97,7 +97,7 @@ static void WalkRoute(mri::Puni* puni) {
             step = flat * 0.07f;
             puni->m_Speed = 0.21f;
             puni->m_Velocity = puni->m_Velocity + step;
-            // Nothing reads the vector; main still builds it here.
+            // The vector is made and not used.
             wld::fld::item::SetupZeroPos();
             wld::fld::g_Manager->m_PuniManager->move(puni, 0);
             return;
@@ -116,8 +116,10 @@ static void WalkRoute(mri::Puni* puni) {
     }
 }
 
-// Sends puni `num` along the route on its side of the map; the context's local work 11 and 12
-// count the punis sent each way.
+/**
+ * Sends puni `num` along the route on its side of the map; the context's local work 11 and 12 count the
+ * punis sent each way.
+ */
 static void puni_parent(s32 num) {
     mri::Puni& puni = mri::g_Punis[num];
     s32 side;
@@ -144,12 +146,12 @@ static void puni_parent(s32 num) {
     as::Context::current()->done();
 }
 
-// Sends puni `num` away from its parent.
+/** Sends puni `num` away from its parent. */
 static void puni_away(s32 num) {
     mri::g_Punis[num].m_SubMode = 5;
     as::Context::current()->done();
 }
 
-// The script API of namespace `mri_03`.
+/** The script API of namespace `mri_03`. */
 static as::RegisterGlobalFunction s_puni_parent("mri_03", asFUNCTION(puni_parent), "void puni_parent(int num)");
 static as::RegisterGlobalFunction s_puni_away("mri_03", asFUNCTION(puni_away), "void puni_away(int num)");

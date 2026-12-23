@@ -32,7 +32,7 @@ struct HammerShape {
     f32 m_StartFrame = 0.0f;    // 0x1c
     f32 m_EndFrame = 0.0f;      // 0x20: 6 at most
     f32 m_ReachedFrame = 0.0f;  // 0x24: where the swing first meets a wall (0 until tested)
-    u8 pad_28 = 0;
+    bool m_Passed = false;      // 0x28: the swing went through something this frame
     bool m_PassThrough = false;  // 0x29: the faces of the kind 0x80000000 count as well
 };
 static_assert(offsetof(HammerShape, m_PassThrough) == 0x29, "HammerShape layout");

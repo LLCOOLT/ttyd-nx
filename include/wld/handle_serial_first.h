@@ -1,15 +1,14 @@
 #pragma once
 
-// The handle lookup of util::Handle<T>::get() with the handle's own serial number read between the
-// slot's object test and the slot's serial (main reads it there in the script natives that take a
-// handle by value: chr::ResetCameraTarget, fld::npc::PlayEncountAnim, ...). util::Handle<T>::get()
-// reads the slot's serial first.
+// The handle lookup of util::Handle<T>::get() with the handle's own serial number read between the slot's
+// object test and the slot's serial. util::Handle<T>::get() reads the slot's serial first.
 
 #include "types.h"
 #include "util/handle.h"
 
 namespace wld {
 
+/** The handle's object, or null when it is gone; the handle's serial is read before the slot. */
 template <class H>
 auto GetSerialFirst(const H& handle) -> decltype(handle.get()) {
     if (handle.m_Index == util::HANDLE_INDEX_NONE) {

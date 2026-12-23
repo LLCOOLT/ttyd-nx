@@ -27,7 +27,6 @@
 
 namespace gfx {
 
-// 0x71009da8c0
 VirtualScene::VirtualScene(Manager& manager)
     : SceneObj(manager), m_MonitorDepth(), m_Spare(), m_SourceScene(nullptr), m_SourceOrthoScene(nullptr),
       m_IsResolutionChanged(false), m_Bounds(), m_CameraType(1),
@@ -76,10 +75,9 @@ VirtualScene::VirtualScene(Manager& manager)
         &m_Finalizer);
 }
 
-// 0x71009dc8dc
 VirtualScene::~VirtualScene() {}
 
-// 0x71009db268
+/** Finalizes the monitors, the depth buffer and the constants, then the scene. */
 bool VirtualScene::destroy() {
     for (s32 i = 0; i < MONITOR_COUNT; i++) {
         m_Monitors[i].finalize();
@@ -97,10 +95,11 @@ bool VirtualScene::destroy() {
     return false;
 }
 
-// The aspect of the screen of the first monitor model of `scene`: its rigid shape's box, width
-// over height (or the other sides when that is not positive); 0 without one.
+/**
+ * The aspect of the screen of the first monitor model of `scene`: its rigid shape's box, width over height
+ * (or the other sides when that is not positive); 0 without one.
+ */
 static f32 FindMonitorAspect(SceneObj* scene) {
-    // By reference: main reloads the element after the virtual calls and null-checks it for the dynamic_cast.
     for (auto& model : scene->m_Models) {
         if (model->isHidden()) {
             continue;
@@ -146,16 +145,17 @@ static f32 FindMonitorAspect(SceneObj* scene) {
     return 0.0f;
 }
 
-// (x, y, z, 0) from a Float3: x and y as one 8-byte load, z zero-extended into the upper half
-// (main's form here; nn::util::VectorLoad's lane loads give another).
+/** (x, y, z, 0) from a Float3: x and y as one 8-byte load, z in the upper half. */
 static inline float32x4_t LoadFloat3(const nn::util::Float3& value) {
     u32 z;
     std::memcpy(&z, &value.z, sizeof(z));
     return vcombine_f32(vld1_f32(&value.x), vcreate_f32(static_cast<u64>(z)));
 }
 
-// Moves the eye to `eye`; the target follows across the view plane (the part of the move off
-// the view axis). Inlined into calc.
+/**
+ * Moves the eye to `eye`; the target follows across the view plane (the part of the move off the view axis).
+ * Inlined into calc.
+ */
 static inline void MoveEye(VirtualScene* scene, const nn::util::Vector3fType& eye) {
     float32x4_t current = LoadFloat3(scene->m_CameraParam.m_Eye);
     float32x4_t delta = vsubq_f32(eye._v, current);
@@ -167,7 +167,7 @@ static inline void MoveEye(VirtualScene* scene, const nn::util::Vector3fType& ey
     nn::util::VectorStore(&scene->m_CameraParam.m_At, at);
 }
 
-// The elements are viewed through the camera's matrices.
+/** The elements are viewed through the camera's matrices. */
 static inline void SetElementCamera(element::Manager* elements, const Camera* camera) {
     elements->m_ViewMode = 0;
     if (camera != nullptr) {
@@ -177,13 +177,13 @@ static inline void SetElementCamera(element::Manager* elements, const Camera* ca
     }
 }
 
-// The elements are viewed from `eye`.
+/** The elements are viewed from `eye`. */
 static inline void SetElementEye(element::Manager* elements, float32x4_t eye) {
     elements->m_ViewMode = 1;
     elements->m_Eye._v = eye;
 }
 
-// The box around the models' virtual render boxes.
+/** The box around the models' virtual render boxes. */
 static inline nn::g3d::Aabb CalcBounds(const std::vector<ModelObj*>& models) {
     nn::g3d::Aabb bounds;
     size_t count = models.size();
@@ -202,7 +202,7 @@ static inline nn::g3d::Aabb CalcBounds(const std::vector<ModelObj*>& models) {
     return bounds;
 }
 
-// 0x71009db3e0
+/** Collects the models with a virtual render component, frames the camera and refills the constants. */
 void VirtualScene::calc() {
     if (!m_Models.empty()) {
         m_Models.clear();
@@ -211,7 +211,7 @@ void VirtualScene::calc() {
         return;
     }
 
-    // The blur's weights (inlined from the filter).
+    // The blur's weights.
     s32 count = m_BlurSamplingCount;
     f32 intensity = m_BlurIntensity;
     f32 bias = m_BlurBias;
@@ -220,13 +220,13 @@ void VirtualScene::calc() {
         filter->m_Weights[i] = 0.0f;
     }
     filter->m_Spread = count;
-    filter->m_Param3d0 = intensity;
-    filter->m_Param3d4 = bias;
+    filter->m_Intensity = intensity;
+    filter->m_Bias = bias;
     if (count > 0) {
         f32 total = 0.0f;
         for (s32 i = 0; i < count; i++) {
             // The exponent is worked in double (the filter's -0.5 is a double literal).
-            f32 weight = std::exp(static_cast<f32>(static_cast<f32>(i * i) * -0.5 / filter->m_Param3d4));
+            f32 weight = std::exp(static_cast<f32>(static_cast<f32>(i * i) * -0.5 / filter->m_Bias));
             filter->m_Weights[i] = weight;
             total += i != 0 ? weight + weight : weight;
         }
@@ -286,8 +286,9 @@ void VirtualScene::calc() {
             float32x4_t offset = vmulq_f32(vaddq_f32(m_Bounds.m_Min._v, m_Bounds.m_Max._v), vdupq_n_f32(0.5f));
             float32x4_t extent = vsubq_f32(m_Bounds.m_Max._v, offset);
             f32 distance = length / sine;
-            // FAKE: emit nothing: fifteen places in the allocator's numbering between the last use of `length` and
-            // that of `dir`. The longer of the two is spilled first, which decides their stack slots.
+            // FAKE: emit nothing: fifteen places in the allocator's numbering between the last use of
+            // `length` and that of `dir`. The longer of the two is spilled first, which decides their stack
+            // slots.
             FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER();
             FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER();
             FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER();
@@ -386,7 +387,7 @@ void VirtualScene::calc() {
     }
 }
 
-// 0x71009dc160
+/** Draws each monitor's models into its texture, blurred when m_EnablesPostEffect is set. */
 void VirtualScene::draw(CommandBuffer& buffer) {
     if (!m_IsBegun || m_Models.empty()) {
         return;
@@ -525,7 +526,7 @@ void VirtualScene::draw(CommandBuffer& buffer) {
     m_ElementManager->m_ElementCount = 0;
 }
 
-// Inlined into the constructor.
+/** Inlined into the constructor. */
 // FAKE: always_inline puts it into the constructor before the link, ahead of the state helpers. The link would
 // inline it after them, and its std::function locals would then take the stack slot above theirs.
 __attribute__((always_inline)) void VirtualScene::_initializeResource() {
@@ -563,7 +564,7 @@ __attribute__((always_inline)) void VirtualScene::_initializeResource() {
     arg.m_TileMode = 2;
     arg.m_MemoryIndex = 2;
     arg.m_GpuAccessFlags = 0x120;
-    arg.m_Format = static_cast<nn::gfx::ImageFormat>(0xa07);  // FIXME: the depth format's enum name
+    arg.m_Format = static_cast<nn::gfx::ImageFormat>(0xa07);  // D16
     arg.m_ArrayLength = 1;
     m_MonitorDepth.reset(new DepthBuffer(manager));
     DepthBuffer* depth = m_MonitorDepth.get();
@@ -571,10 +572,10 @@ __attribute__((always_inline)) void VirtualScene::_initializeResource() {
     depth->createTargets(arg.m_ArrayLength);
 }
 
-// 0x71009dc15c
+/** Nothing to collect. */
 void VirtualScene::prepareDraw() {}
 
-// 0x71009dc70c
+/** Event 1 makes the camera use the screen's aspect. */
 bool VirtualScene::onEvent(s32 event, const void* arg) {
     if (event == 1) {
         m_UsesScreenAspect = true;
@@ -582,6 +583,7 @@ bool VirtualScene::onEvent(s32 event, const void* arg) {
     return event == 1;
 }
 
+/** The "virtual_scene" parameters. */
 void VirtualScene::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix("virtual_scene");
     archive.exchange("captureRangeScale", &m_CaptureRangeScale, m_CaptureRangeScale);

@@ -17,8 +17,8 @@
 #include "wld/gfx_obj.h"
 #include "wld/res/manager.h"
 
-// The globals the initialisation fills are defined with it in a unit not decompiled yet;
-// data/lto_symbols.txt gives them hidden definitions, so that nothing here assumes them null.
+/** Builds the story event tables (src/pouch/script.cpp). */
+void SetupDataCounts();
 
 namespace wld {
 
@@ -45,38 +45,34 @@ Manager::~Manager() {
     m_NodeAlloc.Finalize();
 }
 
-// Called here, in units not decompiled yet; the names are placeholders until those units are
-// named.
+// Not declared in a header yet: their files belong to other areas.
 namespace base {
-// Allocates the two 2 MB buffers of the node heaps (0x71003ffa90).
+/** Allocates the two 2 MB buffers of the node heaps. */
 void InitializeNodeHeaps();
 }  // namespace base
 namespace fld {
 namespace data {
-// Reads the tables of "wld::fld::data::s_Data" after loadData (0x71003ffe70).
+/** Reads the tables of "wld::fld::data::s_Data" after loadData. */
 void SetupData();
 }  // namespace data
 }  // namespace fld
-// Reads the "wld::fld::data::kNum" counts (0x7100659928).
-void SetupDataCounts();
+namespace btl {
+namespace data {
+extern __attribute__((visibility("hidden"))) res::ResHandle g_ResourceDataRes;  // src/wld/btl/data/data.cpp
+}  // namespace data
+}  // namespace btl
 
-// The battle's resources, loaded by startStaffCredit (0x7102573a68).
-static res::ResHandle g_BattleResource;
-
-// 0x71002f12fc
 Manager::Manager()
-    : m_GfxObj(nullptr), m_ResManager(nullptr), m_FldManager(nullptr), m_Unk28(nullptr), m_CamManager(nullptr),
+    : m_GfxObj(nullptr), m_ResManager(nullptr), m_FldManager(nullptr), reserved_28(nullptr), m_CamManager(nullptr),
       m_ShapeObjManager(nullptr), m_DataLoaded(false), m_Initialized(false), m_InGame(false) {
     m_NodeAlloc.Initialize(0xa80, 0x20);
     base::InitializeNodeHeaps();
 }
 
-// 0x71002f179c
 void Manager::initialize() {
     if (m_Initialized) {
         return;
     }
-    // TODO: GfxObj's constructor (0x550 bytes) is inline here and not declared yet.
     GfxObj* gfxObj = new GfxObj();
     g_GfxObj = gfxObj;
     m_GfxObj = gfxObj;
@@ -87,8 +83,6 @@ void Manager::initialize() {
     res::g_Manager = resManager;
     resManager->start();
 
-    // TODO: fld::Manager's constructor (0x238 bytes, with its StateManager of 14 states) is
-    // inline here and not declared yet; 0x71003e2b4c is its set-up.
     fld::Manager* field = new fld::Manager();
     fld::g_Instance = field;
     m_FldManager = field;
@@ -102,7 +96,6 @@ void Manager::initialize() {
     m_Initialized = true;
 }
 
-// 0x71002f1ac4
 void Manager::loadData() {
     if (m_DataLoaded) {
         res::g_ResManager->unloadCategory(9, false);
@@ -134,7 +127,7 @@ void Manager::loadData() {
     m_GobjData = m_ResManager->loadNow<res::ResElf>("contents:/data/param/data_param_gobj.elf");
     m_GobjItemData = m_ResManager->loadNow<res::ResElf>("contents:/data/param/data_param_gobj_item.elf");
     m_HouseDoorData = m_ResManager->loadNow<res::ResElf>("contents:/data/param/data_param_housedoor.elf");
-    SetupDataCounts();
+    ::SetupDataCounts();
 
     m_NpcData.getAs<res::ResElf>()->m_File->buildLookup<fld::npc::NpcData>("wld::fld::data::s_npcData");
     m_PartyData.getAs<res::ResElf>()->m_File->buildLookup<fld::data::PartyData>(
@@ -161,7 +154,6 @@ void Manager::loadData() {
     m_DataLoaded = true;
 }
 
-// 0x71002f2460
 void Manager::main() {
     if (!m_Initialized) {
         return;
@@ -178,11 +170,12 @@ void Manager::main() {
     m_FldManager->updateLate();
 }
 
-// 0x71002f24ec
 void Manager::debugMain() {}
 
-// The field camera of a game: made on the 3D camera, with its projection (25 degrees, 16:9,
-// from 1 to 1000).
+/**
+ * The field camera of a game: made on the 3D camera, with its projection (25 degrees, 16:9,
+ * from 1 to 1000).
+ */
 inline void Manager::startCamera() {
     m_GfxObj->initialize();
     cam::Manager* camera = new cam::Manager(m_GfxObj->getCamera3d()->m_Controller);
@@ -199,7 +192,6 @@ inline void Manager::startCamera() {
     projection->setTypeToPerspective(false);
 }
 
-// 0x71002f24f0
 void Manager::startGame() {
     if (m_InGame) {
         return;
@@ -209,7 +201,6 @@ void Manager::startGame() {
     m_InGame = true;
 }
 
-// 0x71002f2624
 void Manager::startStaffCredit() {
     if (m_InGame) {
         return;
@@ -218,7 +209,7 @@ void Manager::startStaffCredit() {
     res::PushCategory(3);
     char path[256];
     std::strcpy(path, "contents:/data/battle/data_Resource.elf");
-    g_BattleResource = res::g_ResManager->loadNow<res::ResElf>(path);
+    btl::data::g_ResourceDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
     res::g_ResManager->popCategory();
     m_InGame = true;
 }

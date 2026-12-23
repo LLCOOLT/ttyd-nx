@@ -14,33 +14,31 @@ namespace gfx {
 
 namespace {
 
-// The name of the collect box user data of a skeletal animation.
+/** The name of the collect box user data of a skeletal animation. */
 const char* const COLLECT_BOX_USER_DATA = "FskShapeBbox";
 
-// One collect box as the user data holds it: a validity flag and two corners.
+/** One collect box as the user data holds it: a validity flag and two corners. */
 struct CollectBoxData {
     s32 m_Type;  // 1: valid
     f32 m_Min[3];
     f32 m_Max[3];
 };
 
-// The name of animation `index` in `dic`, or null without a dictionary.
+/** The name of animation `index` in `dic`, or null without a dictionary. */
 inline const char* GetAnimName(const nn::g3d::ResDic* dic, s32 index) {
     return dic != nullptr ? dic->GetKeyString(index) : nullptr;
 }
 
 }  // namespace
 
-// Orders the table's entries by name.
-// 0x7100922d90
+/** Orders the table's entries by name. */
 static bool CompareAnimNames(const AnimTableEntry& a, const AnimTableEntry& b) {
     return strcmp(a.m_Name.c_str(), b.m_Name.c_str()) < 0;
 }
 
-// An empty table (inlined into the constructor below).
+/** An empty table. */
 AnimTable::AnimTable(fs::ResFile* file) : m_File(file), pad_20(), m_AnimCount(0), m_EntryCount(0) {}
 
-// 0x7100921608
 AnimTable::AnimTable(fs::ResFile* file, nn::g3d::ResFile* res) : AnimTable(file) {
     if (res == nullptr) {
         res = nn::g3d::ResFile::ResCast(file->getData());
@@ -112,18 +110,17 @@ AnimTable::AnimTable(fs::ResFile* file, nn::g3d::ResFile* res) : AnimTable(file)
     }
 }
 
-// 0x7100922664
 AnimTable::~AnimTable() {}
 
-// 0x7100922124
+/** Adds animation `index` of kind `kind` (AnimTableEntry::Kind) under `name` up to its first '.'. */
 void AnimTable::addAnim(const char* name, u64 kind, s32 index) {
     s32 end = 0;
     for (;;) {
         if (name[end] == '.') {
             break;
         }
-        // Kept (possibly original): [[unlikely]] weights the switch SimplifyCFG builds from the two tests so the back
-        // end tests '.' first (cmp + ccmp, loop unrotated as main); without it the tests are lowered 0-first.
+        // FAKE: [[unlikely]] weights the switch SimplifyCFG builds from the two tests so the back end tests
+        // '.' first (cmp + ccmp, loop unrotated as the original); without it the tests are lowered 0-first.
         if (name[end] == '\0') [[unlikely]] {
             break;
         }

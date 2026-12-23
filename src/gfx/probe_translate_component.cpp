@@ -10,7 +10,10 @@ namespace gfx {
 
 ProbeTranslateComponent::~ProbeTranslateComponent() {}
 
-// 0x71009659a0
+/**
+ * While the model is shown, moves the renderer's probe follow position: to zero in follow mode 0, to the
+ * locator in mode 1.
+ */
 void ProbeTranslateComponent::calc() {
     if (m_Model == nullptr || (m_Model->m_HideFlags & 7) != 0) {
         return;
@@ -18,7 +21,7 @@ void ProbeTranslateComponent::calc() {
     Renderer* renderer = g_Manager->m_Renderer;
     if (renderer->m_ProbeFollowMode != 0) {
         if (renderer->m_ProbeFollowMode == 1) {
-            // FAKE: main copies the 16 bytes from the locator's world position on.
+            // FAKE: the original copies the 16 bytes from the locator's world position on.
             renderer->m_ProbeFollowPosition = *reinterpret_cast<const nn::util::Vector3fType*>(&m_Locator->m_WorldPos);
         }
     } else {

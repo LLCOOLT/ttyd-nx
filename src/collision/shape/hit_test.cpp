@@ -6,8 +6,10 @@
 namespace collision {
 namespace shape {
 
-// The point `p` in the box's local frame: the rotation part of `matrix`, transposed, applied to
-// `p - center`.
+/**
+ * The point `p` in the box's local frame: the rotation part of `matrix`, transposed, applied to
+ * `p - center`.
+ */
 static inline math::Vec3 ToBoxSpace(const math::Mtx43& matrix, const math::Vec3& center, const math::Vec3& p) {
     math::Vec3 d = p - center;
     math::Mtx43 inverse = matrix;
@@ -15,8 +17,10 @@ static inline math::Vec3 ToBoxSpace(const math::Mtx43& matrix, const math::Vec3&
     return inverse.Transform(d);
 }
 
-// Whether `p` lies in the elliptic cylinder with the frame `matrix`, the radii `radiusX` and
-// `radiusZ` and the height `height`.
+/**
+ * Whether `p` lies in the elliptic cylinder with the frame `matrix`, the radii `radiusX` and
+ * `radiusZ` and the height `height`.
+ */
 static inline bool HitEllipsePoint(const math::Mtx43& matrix, f32 radiusX, f32 radiusZ, f32 height,
                                    const math::Vec3& p) {
     math::Mtx43 inverse = matrix;
@@ -34,7 +38,6 @@ static inline bool HitEllipsePoint(const math::Mtx43& matrix, f32 radiusX, f32 r
     return false;
 }
 
-// 0x71008cce10
 bool IsHit(const Sphere& a, const Point& b) {
     math::Vec3 pos = b.pos;
     f32 r = a.radius;
@@ -61,7 +64,6 @@ bool IsHit(const AABB& a, const Point& b) {
     return true;
 }
 
-// 0x71008cdf90
 bool IsHit(const AACylinder& a, const Point& b) {
     const math::Vec3& bottom = a.center;
     f32 lengthSquared = a.height * a.height;
@@ -193,7 +195,6 @@ bool IsHit(const Sphere& a, const Sphere& b) {
 
 bool IsHit(const Sphere& a, const AABB& b) { return HitSphereAABB(a.center, a.radius, b.center, b.extent); }
 
-// 0x71008cf780
 bool IsHit(const Sphere& a, const AACylinder& b) {
     const math::Vec3& center = b.center;
     f32 top = b.height + center.get_y();

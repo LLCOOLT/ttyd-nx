@@ -1,8 +1,8 @@
 #pragma once
 
-// collision::hit::CheckNwMesh (RTTI; derived from collision::mesh::MeshData): a collision mesh
-// that also owns an array of model meshes. Only the empty mesh a map without collision gets is
-// seen built; the member name is invented (NAME_PROVENANCE.md).
+// collision::hit::CheckNwMesh, derived from collision::mesh::MeshData: a collision mesh that also owns an
+// array of model meshes. Only the empty mesh of a map without collision is ever built. The member name is
+// invented.
 
 #include <stddef.h>
 #include <memory>
@@ -16,7 +16,7 @@ namespace hit {
 class CheckNwMesh : public mesh::MeshData {
 public:
     CheckNwMesh() {}
-    ~CheckNwMesh() override;  // 0x710093b3cc
+    ~CheckNwMesh() override;
 
     std::unique_ptr<CMeshWiiU[]> m_Meshes;  // 0x78
 };

@@ -12,6 +12,7 @@
 #include "gfx/anim/anim_set.h"
 #include "gfx/manager.h"
 #include "gfx/models/default_obj.h"
+#include "gfx/util/shader_param.h"
 #include "nn/g3d/g3d_MaterialObj.h"
 #include "nn/g3d/g3d_ModelObj.h"
 #include "nn/g3d/g3d_ShapeObj.h"
@@ -22,7 +23,6 @@ static_assert(offsetof(LasStarPlaneComponent, m_Uniforms) == 0x38, "");
 static_assert(offsetof(LasStarPlaneComponent, m_Sampler) == 0x540, "");
 static_assert(sizeof(LasStarPlaneComponent::Constants) == 0x414, "");
 
-// 0x71009f1fd4
 LasStarPlaneComponent::LasStarPlaneComponent() : m_MinEmission(FLT_MAX), m_MaxEmission(-FLT_MAX) {
     m_Sampler.initialize([](nn::gfx::SamplerInfo& info) {
         info.SetAddressU(nn::gfx::TextureAddressMode_Repeat);
@@ -30,7 +30,6 @@ LasStarPlaneComponent::LasStarPlaneComponent() : m_MinEmission(FLT_MAX), m_MaxEm
     });
 }
 
-// 0x71009f21c0
 LasStarPlaneComponent::~LasStarPlaneComponent() {
     m_Sampler.finalize();
     for (s32 i = 0; i < m_UniformCount; i++) {
@@ -38,7 +37,7 @@ LasStarPlaneComponent::~LasStarPlaneComponent() {
     }
 }
 
-// 0x71009f23a0
+/** Writes the emission table and the frame of every plane while "C1" plays. */
 void LasStarPlaneComponent::calc() {
     anim::Anim* anim = m_Model->m_AnimSet != nullptr ? m_Model->m_AnimSet->m_Anims[0].get() : nullptr;
     bool playsC1 = false;
@@ -65,7 +64,7 @@ void LasStarPlaneComponent::calc() {
             constants->m_FrameCount = frameCount;
             constants->m_MinEmission = minEmission;
             constants->m_MaxEmission = maxEmission;
-            // unmap() written out: main reads the size after the buffer's index here.
+            // UniformBuffer::unmap written out.
             nn::gfx::Buffer& mapped = uniform.m_Buffers[uniform.m_Current].m_Buffer;
             mapped.FlushMappedRange(0, uniform.m_Size);
             mapped.Unmap();
@@ -78,7 +77,7 @@ void LasStarPlaneComponent::calc() {
     }
 }
 
-// 0x71009f2a14
+/** Binds the plane's texture and constants for variant 0. */
 void LasStarPlaneComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (shaderType != 0) {
         return;
@@ -101,7 +100,7 @@ void LasStarPlaneComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Mo
     buffer.m_Buffers[current].SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, sizeof(Constants));
 }
 
-// 0x71009f2b34
+/** Plays "C1" and samples the planes' emission over its frames (called by DefaultObj::_createComponents). */
 void LasStarPlaneComponent::initialize(models::DefaultObj* model) {
     m_Model = model;
     m_IsReady = true;
@@ -170,10 +169,7 @@ void LasStarPlaneComponent::initialize(models::DefaultObj* model) {
             if (dic != nullptr) {
                 s32 param = dic->FindIndex("emission");
                 if (param >= 0) {
-                    const nn::g3d::ResShaderParam* shaderParam = material->GetResource()->GetShaderParam(param);
-                    const void* srcParam = material->GetSrcParam();
-                    f32 emission =
-                        *reinterpret_cast<const f32*>(static_cast<const u8*>(srcParam) + shaderParam->GetSrcOffset());
+                    f32 emission = util::GetSourceParam<f32>(material, param);
                     m_Planes[shapeIndex].m_Emission[frame] = emission;
                     m_MaxEmission = m_MaxEmission < emission ? emission : m_MaxEmission;
                     m_MinEmission = emission < m_MinEmission ? emission : m_MinEmission;
@@ -183,7 +179,7 @@ void LasStarPlaneComponent::initialize(models::DefaultObj* model) {
     }
 }
 
-// 0x71009f365c
+/** Adds shape `shapeIndex` as a plane. */
 void LasStarPlaneComponent::addShape(s32 shapeIndex) {
     m_Shapes.push_back(shapeIndex);
 }

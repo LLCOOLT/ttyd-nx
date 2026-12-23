@@ -31,40 +31,42 @@ static_assert(sizeof(BatchObj::Instance) == 0xb0, "");
 
 namespace {
 
-// What the vertex and pixel shaders read at slot 9: each instance's world matrix and the matrix
-// its normals are turned by (main's RTTI names the type).
+/**
+ * What the vertex and pixel shaders read at slot 9: each instance's world matrix and the matrix its normals
+ * are turned by (RTTI name).
+ */
 struct MatricesBlock {
     // 0x0000: the world matrices, INSTANCE_MAX of them; 0x6000: the normals' matrices, as many.
-    // One array: calcWorld reaches a normal matrix by its index (main adds 0x6000 at the store).
     nn::util::FloatColumnMajor4x3 m_Matrices[BatchObj::INSTANCE_MAX * 2];
 };
 
-// Slot 10: three rows of material constants per instance.
+/** Slot 10: three rows of material constants per instance. */
 struct MaterialsBlock {
     nn::util::Float4 m_Rows[BatchObj::INSTANCE_MAX][3];  // 0x0000
 };
 
-// The m_UpdateFlags bits calcWorld culls by (provisional names).
+/** The m_UpdateFlags bits calcWorld culls by. */
 const u64 UPDATE_CULLS_BY_DISTANCE = 1 << 13;
 const u64 UPDATE_CULLS_BY_FRUSTUM = 1 << 14;
 
-// The collect type the batch draws for.
+/** The collect type the batch draws for. */
 const CollectType COLLECT_BATCH = static_cast<CollectType>(9);
 
-// Whether `str` starts with `prefix` (the callers build the string: it is destroyed after the test).
+/** Whether `str` starts with `prefix` (the callers build the string: it is destroyed after the test). */
 bool StartsWith(const std::string& str, const char* prefix) {
     return str.find(prefix) == 0;
 }
 
-// Four lanes picked by byte index (0-15 from `a`, 16-31 from `b`), two lanes per half.
+/** Four lanes picked by byte index (0-15 from `a`, 16-31 from `b`), two lanes per half. */
 float32x4_t Lookup(float32x4_t a, float32x4_t b, uint8x8_t low, uint8x8_t high) {
     uint8x16x2_t table = {{vreinterpretq_u8_f32(a), vreinterpretq_u8_f32(b)}};
     return vcombine_f32(vreinterpret_f32_u8(vqtbl2_u8(table, low)), vreinterpret_f32_u8(vqtbl2_u8(table, high)));
 }
 
-// The rotation matrix of a unit quaternion as three rows, built with whole-vector operations
-// (the vectorised form of nn::util::neon::MatrixFromQuaternion that main has inlined here). The
-// same as ExponentialFog::calc's, but that one's statement order differs: neither order gives both.
+/**
+ * The rotation matrix of a unit quaternion as three rows, built with whole-vector operations;
+ * ExponentialFog::calc has the same steps in another order.
+ */
 void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& row1, float32x4_t& row2) {
     using namespace nn::util::neon;
     const uint32x4_t xyzMask = {0xffffffffu, 0xffffffffu, 0xffffffffu, 0u};
@@ -108,7 +110,6 @@ void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& row1, float32x4
 
 }  // namespace
 
-// 0x7100388aec
 BatchObj::BatchObj(Manager& manager, ::util::PtrHolder<SceneObj> scene, const ModelObj::InitArg& arg)
     : ModelObj(manager, scene.get(), arg),
       m_Memory(nullptr), m_Source(nullptr), m_Model(nullptr), m_Radius(1.0f),
@@ -121,7 +122,7 @@ BatchObj::BatchObj(Manager& manager, ::util::PtrHolder<SceneObj> scene, const Mo
     {
         GpuMemory::InitArg memoryArg;
         memoryArg.m_Name = "Pool_BatchObj";
-        memoryArg.m_Property = 0x22;
+        memoryArg.m_PoolProperty = 0x22;
         memoryArg.m_Size = 0x24000;
         Manager* gfxManager = m_Manager;
         GpuMemory* memory = new GpuMemory(gfxManager, memoryArg);
@@ -146,19 +147,18 @@ BatchObj::BatchObj(Manager& manager, ::util::PtrHolder<SceneObj> scene, const Mo
     });
 }
 
-// 0x71003890fc
 BatchObj::~BatchObj() {
     m_Matrices.finalize();
     m_Materials.finalize();
     m_Memory->destroy();
 }
 
-// 0x71003892f0
+/** Starts a new frame with no instances. */
 void BatchObj::calc() {
     m_InstanceCount = 0;
 }
 
-// 0x7100389300
+/** Writes the matrices and materials of the instances that pass the culling. */
 void BatchObj::calcWorld() {
     // Both buffers move on even when nothing is written.
     m_Matrices.m_Current ^= 1;
@@ -266,7 +266,7 @@ void BatchObj::calcWorld() {
     m_Materials.unmap();
 }
 
-// 0x71003899dc
+/** Draws the instances added this frame. */
 void BatchObj::draw(CommandBuffer& buffer) {
     if (m_Model == nullptr || m_InstanceCount == 0) {
         return;
@@ -279,7 +279,7 @@ void BatchObj::draw(CommandBuffer& buffer) {
     m_Model->drawShapes(buffer, m_InstanceCount);
 }
 
-// 0x7100389c94
+/** Adds the batch's one draw element for collect type 9. */
 bool BatchObj::collect(element::Manager& manager, CollectType type) const {
     if (type == COLLECT_BATCH) {
         element::DrawFunc draw = [this](CommandBuffer& buffer, ModelShaderType shaderType) {
@@ -294,7 +294,10 @@ bool BatchObj::collect(element::Manager& manager, CollectType type) const {
     return true;
 }
 
-// 0x7100389d5c
+/**
+ * Adds an instance of shape `shape`, in the run of the last group when that group has the same shape, else in
+ * a new group.
+ */
 void BatchObj::addInstance(s32 shape, const nn::util::MatrixRowMajor4x3fType& matrix,
                            const nn::util::Vector4fType& userData, const nn::util::Vector4fType& sway) {
     if (m_Groups.empty() || m_Groups.back().m_Shape != shape) {
@@ -311,7 +314,7 @@ void BatchObj::addInstance(s32 shape, const nn::util::MatrixRowMajor4x3fType& ma
     }
     Instance instance;
     std::memmove(&instance.m_Matrix, &matrix, sizeof(instance.m_Matrix));
-    // Main clears the group index and the material rows (0x40-0x74) with one memset.
+    // The group index and the material rows (0x40-0x74) are cleared together.
     std::memset(&instance.m_Group, 0, offsetof(Instance, pad_74) - offsetof(Instance, m_Group));
     instance.m_Group = static_cast<s32>(m_Groups.size()) - 1;
     instance.m_UserData = userData;
@@ -320,19 +323,21 @@ void BatchObj::addInstance(s32 shape, const nn::util::MatrixRowMajor4x3fType& ma
     m_Instances.emplace_back(instance);
 }
 
-// No symbol in main: inlined at link time (also setInstanceMaterial).
 BatchObj::Instance& BatchObj::getInstance(s32 index) {
     return m_Instances[index];
 }
 
-// Sets the material values of one instance of the batch.
+/** Sets the material values of one instance of the batch. */
 void BatchObj::setInstanceMaterial(s32 index, const f32* material) {
     for (size_t i = 0; i < std::size(m_Instances[index].m_Material); i++) {
         m_Instances[index].m_Material[i] = material[i];
     }
 }
 
-// 0x710038a140
+/**
+ * Gives every group whose shape's bone name starts with `bonePrefix` a cull distance; with `opaqueOnly` only
+ * when the source model is opaque.
+ */
 void BatchObj::setCullDistance(const char* bonePrefix, f32 distance, bool opaqueOnly) {
     if (m_Source == nullptr || (opaqueOnly && !m_Source->isOpaque())) {
         return;
@@ -346,7 +351,7 @@ void BatchObj::setCullDistance(const char* bonePrefix, f32 distance, bool opaque
     }
 }
 
-// 0x710038a368
+/** Sets Group::m_Flag of the groups whose bone name starts with `bonePrefix`. */
 void BatchObj::setGroupFlag(const char* bonePrefix, bool flag) {
     if (m_Source == nullptr) {
         return;
@@ -359,13 +364,12 @@ void BatchObj::setGroupFlag(const char* bonePrefix, bool flag) {
     }
 }
 
-// 0x710038a570
+/** Slots 14 and 15: those of the model drawn, 0 without one. */
 u32 BatchObj::getDrawFlags() const {
     return m_Model != nullptr ? m_Model->getDrawFlags() : 0;
 }
 
-// The number of shapes of the batched model, 0 without a model.
-// 0x710038a588
+/** The number of shapes of the batched model, 0 without a model. */
 s32 BatchObj::getShapeCount() const {
     return m_Model != nullptr ? m_Model->getShapeCount() : 0;
 }

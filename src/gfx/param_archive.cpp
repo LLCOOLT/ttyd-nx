@@ -1,10 +1,10 @@
-// gfx::RenderObj::exchangeVisible. Only inlined copies exist (ThinLTO inlines it into each
-// exchangeParams).
+// gfx::RenderObj::exchangeVisible.
 
 #include "gfx/param_archive.h"
 
 namespace gfx {
 
+/** Exchanges the "visible" parameter as hide flag 1; true when the object is visible. */
 bool RenderObj::exchangeVisible(ParamArchive& archive) {
     if (!archive.m_IsReading) {
         bool visible = !isHiddenByParams();

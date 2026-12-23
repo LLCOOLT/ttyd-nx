@@ -1,9 +1,9 @@
 #pragma once
 
-// util::FastAllocBase<T, N, Index> and its two forms (RTTI: util::FastAllocLite<T, N> with u16
-// indices, util::FastAllocMini<T, N> with u8 indices): a fixed pool of T-sized slots with a free
-// list of slot indices. The collision objects and hit records are its instances here; the field
-// and battle managers use the same template (wld::fld::npc::Npc, wld::btl::unit::BTLUNIT, ...).
+// util::FastAllocBase<T, N, Index> and its two forms (util::FastAllocLite<T, N> with u16 indices,
+// util::FastAllocMini<T, N> with u8 indices): a fixed pool of T-sized slots with a free list of slot indices.
+// The collision objects and hit records are its instances here; the field and battle managers use the same
+// template (wld::fld::npc::Npc, wld::btl::unit::BTLUNIT, ...).
 
 #include <stddef.h>
 
@@ -17,14 +17,16 @@ namespace util {
 template <class T, u32 N, class Index>
 class FastAllocBase {
 public:
-    // The size of a slot: a T and N more bytes, so that one pool can hold any class derived from
-    // T that adds at most N bytes (wld::res::Res's pool has 64, every other pool 0).
-    // (A function, so that T may still be incomplete where the pool is declared.)
+    /**
+     * The size of a slot: a T and N more bytes, so that one pool can hold any class derived from
+     * T that adds at most N bytes (wld::res::Res's pool has 64, every other pool 0).
+     * (A function, so that T may still be incomplete where the pool is declared.)
+     */
     static constexpr size_t SlotSize() { return sizeof(T) + N; }
 
-    // The storage: slots of SlotSize() bytes and the indices of the free ones.
+    /** The storage: slots of SlotSize() bytes and the indices of the free ones. */
     struct Pool {
-        // Called by the pool's owner after the pool was cleared (0x7100227570 for ObjRoot).
+        /** Called by the pool's owner after the pool was cleared. */
         // FAKE: main keeps it out of line where clang inlines it.
         __attribute__((noinline)) ~Pool() { Clear(); }
 
@@ -61,7 +63,7 @@ public:
         }
     }
 
-    // Allocates room for `capacity` objects aligned to `alignment`.
+    /** Allocates room for `capacity` objects aligned to `alignment`. */
     void Initialize(Index capacity, u32 alignment) {
         m_Pool.Initialize(capacity, alignment);
         m_Initialized = true;
@@ -72,14 +74,14 @@ public:
         m_Initialized = false;
     }
 
-    // Takes a free slot (wld::res::Manager::load constructs the resource in it).
+    /** Takes a free slot (wld::res::Manager::load constructs the resource in it). */
     void* Alloc() {
         Index slot = m_Pool.m_FreeList[m_Pool.m_Used];
         m_Pool.m_FreeList[m_Pool.m_Used++] = static_cast<Index>(-1);
         return m_Pool.m_Buffer.get() + slot * SlotSize();
     }
 
-    // Gives the slot of `object` back (its destructor has run).
+    /** Gives the slot of `object` back (its destructor has run). */
     void Free(T* object) {
         Index slot = static_cast<size_t>(reinterpret_cast<u8*>(object) - m_Pool.m_Buffer.get()) / SlotSize();
         m_Pool.m_FreeList[--m_Pool.m_Used] = slot;

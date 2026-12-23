@@ -5,6 +5,7 @@
 #include "as/string.h"
 #include "snd/data/data.h"
 
+/** The sound setting `name` as a number, 0 when there is none. */
 static f32 GetDefineValue(const as::string& name) {
     const snd::data::DefineData* data = snd::data::GetDefineData(name.c_str());
     f32 value = data != nullptr ? data->value.f : 0.0f;

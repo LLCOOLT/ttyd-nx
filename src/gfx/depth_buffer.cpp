@@ -6,6 +6,7 @@
 
 namespace gfx {
 
+/** One depth view of every layer, then one per layer. */
 void DepthBuffer::createTargets(s32 arrayLength) {
     nn::gfx::Device* device = &m_Manager->m_Device;
     m_Targets.reset(new nn::gfx::DepthStencilView[m_TargetCount]);
@@ -27,6 +28,7 @@ void DepthBuffer::createTargets(s32 arrayLength) {
     }
 }
 
+/** Destroys the views and the texture. */
 void DepthBuffer::finalize() {
     nn::gfx::Device* device = &m_Manager->m_Device;
     for (s32 i = 0; i < m_TargetCount; i++) {
@@ -36,7 +38,7 @@ void DepthBuffer::finalize() {
     Texture::finalize(true);
 }
 
-// Releases the depth target views of the buffer.
+/** Releases the depth target views of the buffer. */
 void DepthBuffer::finalizeTargets() {
     nn::gfx::Device* device = &m_Manager->m_Device;
     for (s32 i = 0; i < m_TargetCount; i++) {

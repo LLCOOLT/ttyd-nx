@@ -1,4 +1,4 @@
-// wld::res::ResModel (0x71003f9b20).
+// wld::res::ResModel.
 
 #include "wld/res/res_model.h"
 

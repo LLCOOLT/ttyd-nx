@@ -21,22 +21,20 @@ class TextureSet;
 
 class Finalizer {
 public:
-    ~Finalizer();  // 0x7100a7b450
+    ~Finalizer();
 
-    // Runs the functions, last first, and forgets them. No copy of its own is left: the
-    // destructor and the owners' destructors inline it (theirs call this file's
-    // __throw_bad_function_call, 0x7100a7c7a0).
+    /** Runs the functions, last first, and forgets them. */
     void finalize();
 
-    void operator+=(nn::gfx::BlendState* state);         // 0x7100a7b5b8
-    void operator+=(nn::gfx::DepthStencilState* state);  // 0x7100a7b7b4
-    void operator+=(nn::gfx::Sampler* sampler);          // 0x7100a7b9b0
-    void operator+=(nn::gfx::RasterizerState* state);    // 0x7100a7bbac
-    void operator+=(util::Sampler* sampler);             // 0x7100a7bda8
-    void operator+=(nn::gfx::util::ViewportScissorStateHolder<1>* holder);  // 0x7100a7bfa4
-    void operator+=(UniformBuffer* buffer);              // 0x7100a7c1a0
-    void operator+=(FrameBuffer* frameBuffer);           // 0x7100a7c39c
-    void operator+=(util::TextureSet* textureSet);       // 0x7100a7c598
+    void operator+=(nn::gfx::BlendState* state);
+    void operator+=(nn::gfx::DepthStencilState* state);
+    void operator+=(nn::gfx::Sampler* sampler);
+    void operator+=(nn::gfx::RasterizerState* state);
+    void operator+=(util::Sampler* sampler);
+    void operator+=(nn::gfx::util::ViewportScissorStateHolder<1>* holder);
+    void operator+=(UniformBuffer* buffer);
+    void operator+=(FrameBuffer* frameBuffer);
+    void operator+=(util::TextureSet* textureSet);
 
     std::vector<std::function<void()> > m_Functions;
 };

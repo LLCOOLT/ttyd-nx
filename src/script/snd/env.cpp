@@ -5,51 +5,61 @@
 #include "as/string.h"
 #include "snd/snd.h"
 
+/** Starts the environment sound `flag_name`. */
 static void Play(const as::string& flag_name) {
     snd::env::Play(flag_name.c_str(), 0.0f);
     as::Context::current()->done();
 }
 
+/** The same, faded in over `fade`. */
 static void Play(const as::string& flag_name, f32 fade) {
     snd::env::Play(flag_name.c_str(), fade);
     as::Context::current()->done();
 }
 
+/** Starts `flag_name` as a second environment sound beside the first. */
 static void PlaySub(const as::string& flag_name) {
     snd::env::PlaySub(flag_name.c_str());
     as::Context::current()->done();
 }
 
+/** Stops the environment sound over `fade`. */
 static void Stop(f32 fade) {
     snd::env::Stop(fade, false);
     as::Context::current()->done();
 }
 
+/** Stops the environment sound over `fade`, without its release. */
 static void ForceStop(f32 fade) {
     snd::env::Stop(fade, true);
     as::Context::current()->done();
 }
 
+/** Goes on with the stopped environment sound. */
 static void Resume() {
     snd::env::Resume();
     as::Context::current()->done();
 }
 
+/** Turns the environment sound down to `rate` of its volume. */
 static void Silent(f32 rate, f32 fade) {
     snd::env::Silent(rate, fade);
     as::Context::current()->done();
 }
 
+/** Stops one part of the environment sound. */
 static void StopElement(const as::string& name, f32 fade) {
     snd::env::StopElement(name.c_str(), fade);
     as::Context::current()->done();
 }
 
+/** Starts one part of the environment sound. */
 static void PlayElement(const as::string& name, f32 fade) {
     snd::env::PlayElement(name.c_str(), fade);
     as::Context::current()->done();
 }
 
+/** Asks for the environment sound to be stopped by force. */
 static void ForceStopRequest() {
     snd::env::ForceStopRequest();
     as::Context::current()->done();

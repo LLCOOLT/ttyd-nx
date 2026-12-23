@@ -9,27 +9,27 @@
 
 using fade::g_Manager;
 
-// Whether a fade is under way on channel `ch`.
+/** Whether a fade is under way on channel `ch`. */
 static bool IsRun(s32 ch) {
     as::Context::current()->done();
     fade::Fade* fade = g_Manager->getFade(ch);
     return fade != nullptr ? !fade->isEnd() : false;
 }
 
-// Whether the fade of channel `ch` is over, or there is none.
+/** Whether the fade of channel `ch` is over, or there is none. */
 static bool IsEnd(s32 ch) {
     as::Context::current()->done();
     fade::Fade* fade = g_Manager->getFade(ch);
     return fade != nullptr ? fade->isEnd() : true;
 }
 
-// Whether channel `ch` has a fade, finished or not.
+/** Whether channel `ch` has a fade, finished or not. */
 static bool IsExec(s32 ch) {
     as::Context::current()->done();
     return g_Manager->getFade(ch) != nullptr;
 }
 
-// Waits until the fade of channel `ch` is over.
+/** Waits until the fade of channel `ch` is over. */
 static void WaitFade(s32 ch) {
     fade::Fade* fade = g_Manager->getFade(ch);
     bool running = fade != nullptr ? !fade->isEnd() : false;
@@ -41,13 +41,13 @@ static void WaitFade(s32 ch) {
     }
 }
 
-// Ends the fade of channel `ch` at once.
+/** Ends the fade of channel `ch` at once. */
 static void Clear(s32 ch) {
     g_Manager->clear(ch);
     as::Context::current()->done();
 }
 
-// Takes away what the fade of channel `ch` draws, but keeps the fade.
+/** Takes away what the fade of channel `ch` draws, but keeps the fade. */
 static void Hide(s32 ch) {
     fade::Manager* manager = g_Manager;
     if (manager->getFade(ch) != nullptr && manager->getFade(ch)->getSub() != nullptr) {
@@ -56,37 +56,37 @@ static void Hide(s32 ch) {
     as::Context::current()->done();
 }
 
-// Fades the screen to black within `msec` milliseconds, around the point `center`.
+/** Fades the screen to black within `msec` milliseconds, around the point `center`. */
 static void Fadeout(s32 ch, s32 msec, math::Vec3 center) {
     g_Manager->runOrNext(ch, "black_out", msec, center);
     as::Context::current()->done();
 }
 
-// Fades the screen in from black within `msec` milliseconds, around the point `center`.
+/** Fades the screen in from black within `msec` milliseconds, around the point `center`. */
 static void Fadein(s32 ch, s32 msec, math::Vec3& center) {
     g_Manager->runOrNext(ch, "black_in", msec, center);
     as::Context::current()->done();
 }
 
-// Runs the fade `name` within `msec` milliseconds, around the point `center`.
+/** Runs the fade `name` within `msec` milliseconds, around the point `center`. */
 static void Run(s32 ch, const as::string& name, s32 msec, math::Vec3 center) {
     g_Manager->runOrNext(ch, name.c_str(), msec, center);
     as::Context::current()->done();
 }
 
-// Chooses the fade that the next fade on channel `ch` is replaced with.
+/** Chooses the fade that the next fade on channel `ch` is replaced with. */
 static void NextRun(s32 ch, const as::string& name, s32 msec) {
     g_Manager->setNextRun(ch, name.c_str(), msec);
     as::Context::current()->done();
 }
 
-// How long the fade of channel `ch` takes.
+/** How long the fade of channel `ch` takes. */
 static f32 GetFadeLength(s32 ch) {
     fade::Fade* fade = g_Manager->getFade(ch);
     return fade != nullptr ? fade->getTime() : 0.0f;
 }
 
-// Lets the fade of channel `ch` skip to its end.
+/** Lets the fade of channel `ch` skip to its end. */
 static void cancel(s32 ch) {
     fade::Fade* fade = g_Manager->getFade(ch);
     if (fade != nullptr) {
@@ -94,13 +94,13 @@ static void cancel(s32 ch) {
     }
 }
 
-// Whether the fade of channel `ch` is being skipped, in spite of the name.
+/** Whether the fade of channel `ch` is being skipped, in spite of the name. */
 static bool isLoop(s32 ch) {
     fade::Fade* fade = g_Manager->getFade(ch);
     return fade != nullptr ? fade->isSkipping() : false;
 }
 
-// Sets the point around which the fade of channel `ch` runs.
+/** Sets the point around which the fade of channel `ch` runs. */
 static void SetCenter(s32 ch, math::Vec3 center) {
     fade::Fade* fade = g_Manager->getFade(ch);
     if (fade != nullptr) {
@@ -109,10 +109,10 @@ static void SetCenter(s32 ch, math::Vec3 center) {
     as::Context::current()->done();
 }
 
-// Whether no fade covers the screen.
+/** Whether no fade covers the screen. */
 static bool isBright() { return g_Manager->isBright(); }
 
-// Whether channel `ch` does not cover the screen.
+/** Whether channel `ch` does not cover the screen. */
 static bool isBright(s32 ch) {
     fade::Fade* fade = g_Manager->getFade(ch);
     if (fade == nullptr || (fade->m_IsWaiting == 0 && fade->isEnd())) {
@@ -121,7 +121,7 @@ static bool isBright(s32 ch) {
     return false;
 }
 
-// The name of the fade on channel `ch`, empty when there is none.
+/** The name of the fade on channel `ch`, empty when there is none. */
 static as::string getName(s32 ch) {
     fade::Fade* fade = g_Manager->getFade(ch);
     if (fade != nullptr) {
@@ -130,13 +130,13 @@ static as::string getName(s32 ch) {
     return as::string("");
 }
 
-// Keeps the "now loading" sign away the next time the game loads behind a fade.
+/** Keeps the "now loading" sign away the next time the game loads behind a fade. */
 static void DisableNextNowLoading() {
     g_Manager->m_NoNowLoading = true;
     as::Context::current()->done();
 }
 
-// The script API.
+/** The script API. */
 static as::RegisterGlobalProperty s_CH_Field("fade", "const as_s32 CH_Field", &fade::CH_Field);
 static as::RegisterGlobalProperty s_CH_System("fade", "const as_s32 CH_System", &fade::CH_System);
 static as::RegisterGlobalProperty s_CH_Cinema("fade", "const as_s32 CH_Cinema", &fade::CH_Cinema);

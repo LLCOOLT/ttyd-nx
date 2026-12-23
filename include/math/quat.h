@@ -65,6 +65,7 @@ public:
         return *this;
     }
 
+    /** Turns the rotation round: x, y and z change sign. */
     void Conjugate() {
         set_x(-get_x());
         set_y(-get_y());
@@ -75,23 +76,25 @@ public:
     f32 Dot(const Quat& q) const;
     void Inverse();
 
-    // Scales to length 1; false (and zero) when the length is below the SDK's epsilon.
+    /** Scales to length 1; false (and zero) when the length is below the SDK's epsilon. */
     bool Normalize();
 
-    // `v` rotated: q * v * q^-1 for a unit quaternion.
+    /** `v` rotated: q * v * q^-1 for a unit quaternion. */
     Vec3 Rotate(const Vec3& v) const;
 
-    // The rotation axis scaled by the angle (0x71002838f8).
+    /** The rotation axis scaled by the angle. */
     Vec3 ToAxisAngle() const;
-    // Yaw, pitch and roll (0x7100284b8c and 0x7100284c7c).
+    /** Yaw, pitch and roll. */
     void ToEulerianAngle(f32& yaw, f32& pitch, f32& roll) const;
     Vec3 ToEulerianAngle() const;
 
-    // Returns the shortest rotation that turns the unit vector `from` into `to` (0x71002864b0); the
-    // identity when they point opposite ways.
+    /**
+     * Returns the shortest rotation that turns the unit vector `from` into `to`; the identity when they point
+     * opposite ways.
+     */
     static Quat SetRotationArc(const Vec3& from, const Vec3& to);
 
-    // Script namespace `math::Quat`.
+    /** Script namespace `math::Quat`. */
     static f32 Dot(const Quat& a, const Quat& b) { return vget_lane_f32(nn::util::neon::VectorDot(a._v, b._v), 0); }
     static Quat Normalize(const Quat& value) {
         f32 lengthSquared;
@@ -102,22 +105,21 @@ public:
         return Quat(nn::util::neon::VectorLerp(a._v, b._v, t));
     }
 
-    // Spherical interpolation (0x7100284d7c) and spherical cubic interpolation through `b` and
-    // `c` (0x710028523c).
+    /** Spherical interpolation and spherical cubic interpolation through `b` and `c`. */
     static Quat Slerp(const Quat& a, const Quat& b, f32 t);
     static Quat Squad(const Quat& a, const Quat& b, const Quat& c, const Quat& d, f32 t);
-    // The rotation by roll (z), then pitch (x), then yaw (y), in radians (0x71002861b4).
+    /** The rotation by roll (z), then pitch (x), then yaw (y), in radians. */
     static Quat FromYawPitchRoll(f32 yaw, f32 pitch, f32 roll);
 
-    // In double precision with libm's sin and cos.
+    /** In double precision with libm's sin and cos. */
     static Quat FromEulerianAngle(f32 yaw, f32 pitch, f32 roll);
     static Quat FromEulerianAngle(const Vec3& rot);
 
-    // Defined with the script natives.
+    /** Defined with the script natives. */
     static Quat FromRotationMatrix(const Mtx43& value);
     static Quat FromAxisAngle(const Vec3& axis, f32 radian);
     static Quat MakeVectorRotation(const Vec3& from, const Vec3& to);
-    // The identity rotation (registered as `Zero`).
+    /** The identity rotation (registered as `Zero`). */
     static const Quat& Zero();
 };
 

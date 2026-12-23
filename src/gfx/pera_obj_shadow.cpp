@@ -31,11 +31,12 @@
 
 namespace gfx {
 
-// Element::FILTER_FLAG_NO_SUN_SHADOW in the whole flag word (the sun shadow masks' filters test
-// the word, which the back end narrows to a byte load and a shift).
+/**
+ * Element::FILTER_FLAG_NO_SUN_SHADOW in the whole flag word (the sun shadow masks' filters test the word,
+ * which the back end narrows to a byte load and a shift).
+ */
 static const u32 ELEMENT_FLAG_NO_SUN_SHADOW = static_cast<u32>(element::Element::FILTER_FLAG_NO_SUN_SHADOW) << 8;
 
-// 0x71009e1e9c
 PeraObjShadow::PeraObjShadow(Manager& manager)
     : RenderObj(manager),
       m_CasterScene(nullptr),
@@ -156,7 +157,6 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
     _initializeDepthStencilState();
 
     util::InitializeRasterizerState(&m_Rasterizer, nullptr, &m_Finalizer);
-    // 0x71009e94ac
     util::InitializeRasterizerState(
         &m_ScissorRasterizer,
         [](nn::gfx::RasterizerStateInfo& info) {
@@ -169,7 +169,6 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
         },
         &m_Finalizer);
 
-    // 0x71009e95b4, 0x71009e9684 and 0x71009e9764
     m_ShadowSampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear); },
         &m_Finalizer);
@@ -239,8 +238,8 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
     m_Channels[1].m_IgnoreMinimumVariance = false;
 }
 
-// The buffers with the mesh's device, then the layout's vertex state and its memory.
-// FAKE: always_inline: main inlines it into the out-of-line reset (0x71009e4240); ours keeps a call.
+/** The buffers with the mesh's device, then the layout's vertex state and its memory. */
+// FAKE: always_inline: the original inlines it into the out-of-line reset; without it a call stays.
 __attribute__((always_inline)) inline PeraObjShadow::Mesh::~Mesh() {
     nn::gfx::VertexState* state = &m_Layout.m_State;
     nn::gfx::Device* device = m_Device;
@@ -254,9 +253,7 @@ __attribute__((always_inline)) inline PeraObjShadow::Mesh::~Mesh() {
     }
 }
 
-// The volumes' destructors finalize their buffers (Volume::~Volume, inlined here); the depth-stencil
-// pairs are destroyed as two element arrays.
-// 0x71009e3b30
+/** The volumes finalize their buffers in their own destructors. */
 PeraObjShadow::~PeraObjShadow() {
     m_Casters.clear();
     m_Levels[0].m_Maps[0].finalize();
@@ -273,28 +270,36 @@ PeraObjShadow::~PeraObjShadow() {
 
 namespace {
 
-// The shadow maps come in four sizes (PeraObjShadow::TEXTURE_SIZES: 128, 64, 256 and 512 texels
-// square); calc picks one per caster by its index.
+/**
+ * The shadow maps come in four sizes (PeraObjShadow::TEXTURE_SIZES: 128, 64, 256 and 512 texels square); calc
+ * picks one per caster by its index.
+ */
 const s32 SMALL_TEXTURE_INDEX = 1;
 const s32 MIDDLE_TEXTURE_INDEX = 2;
 const s32 LARGE_TEXTURE_INDEX = 3;
 
-// Casters of the field kind (PeraShadowComponent kind 2) are sized by the area of their shadow
-// volume: a small one gets the 128 map, a large one the 512 map.
+/**
+ * Casters of the field kind (PeraShadowComponent kind 2) are sized by the area of their shadow volume: a
+ * small one gets the 128 map, a large one the 512 map.
+ */
 const f32 SMALL_VOLUME_AREA = 75.0f;
 const f32 LARGE_VOLUME_AREA = 4900.0f;
 
-// The corners of clip space the shadow volume is the world image of (depth 0 to 1): the near face
-// from the top left and round, then the far one (the order g3d's volume planes are built in).
+/**
+ * The corners of clip space the shadow volume is the world image of (depth 0 to 1): the near face from the
+ * top left and round, then the far one (the order g3d's volume planes are built in).
+ */
 const f32 VOLUME_CORNERS[8][3] = {
     {-1.0f, 1.0f, 0.0f}, {-1.0f, -1.0f, 0.0f}, {1.0f, -1.0f, 0.0f}, {1.0f, 1.0f, 0.0f},
     {-1.0f, 1.0f, 1.0f}, {-1.0f, -1.0f, 1.0f}, {1.0f, -1.0f, 1.0f}, {1.0f, 1.0f, 1.0f},
 };
 
-// The mesh the shadow volume is drawn with (m_Mesh) is the cube from -0.5 to 0.5; this places it
-// on the light's view volume: twice as wide and high (the map's cross-section), and its depth
-// (0.5 to -0.5) onto light depth 0 to 100, so the volume runs from the shadow camera's eye down the
-// light for 100 times the far distance.
+/**
+ * The mesh the shadow volume is drawn with (m_Mesh) is the cube from -0.5 to 0.5; this places it on the
+ * light's view volume: twice as wide and high (the map's cross-section), and its depth (0.5 to -0.5) onto
+ * light depth 0 to 100, so the volume runs from the shadow camera's eye down the light for 100 times the far
+ * distance.
+ */
 const float32x4x4_t VOLUME_MESH_TO_CLIP = {{
     {2.0f, 0.0f, 0.0f, 0.0f},
     {0.0f, 2.0f, 0.0f, 0.0f},
@@ -302,20 +307,22 @@ const float32x4x4_t VOLUME_MESH_TO_CLIP = {{
     {0.0f, 0.0f, 50.0f, 1.0f},
 }};
 
-// The weights of the blur of the shadow maps: a Gaussian of variance `bias` over `count` taps (the
-// middle one counts once, the others twice), normalized. The filter hands `intensity` and `bias` on
-// to its shader as they are.
+/**
+ * The weights of the blur of the shadow maps: a Gaussian of variance `bias` over `count` taps (the middle one
+ * counts once, the others twice), normalized. The filter hands `intensity` and `bias` on to its shader as
+ * they are.
+ */
 void SetBlur(GaussianFilter* filter, s32 count, f32 intensity, f32 bias) {
     for (s32 i = 0; i < GaussianFilter::WEIGHT_COUNT; i++) {
         filter->m_Weights[i] = 0.0f;
     }
-    filter->m_Param3d0 = intensity;
-    filter->m_Param3d4 = bias;
+    filter->m_Intensity = intensity;
+    filter->m_Bias = bias;
     filter->m_Spread = count;
     if (count > 0) {
         f32 sum = 0.0f;
         for (s32 i = 0; i < count; i++) {
-            f32 weight = std::exp(static_cast<f32>(static_cast<f32>(i * i) * -0.5 / filter->m_Param3d4));
+            f32 weight = std::exp(static_cast<f32>(static_cast<f32>(i * i) * -0.5 / filter->m_Bias));
             filter->m_Weights[i] = weight;
             sum += i == 0 ? weight : weight + weight;
         }
@@ -326,9 +333,12 @@ void SetBlur(GaussianFilter* filter, s32 count, f32 intensity, f32 bias) {
     }
 }
 
-// nn::util::neon::MatrixInverse4x3 in the order main computes it here: the determinant and its reciprocal first,
-// then each cofactor row with its swizzles (as in pera_calculator_have_back_model.cpp). rankLast: the annotation
-// below on the last factor too; main has the other operand order in the second inverse.
+/**
+ * nn::util::neon::MatrixInverse4x3 in another order: the determinant and its reciprocal first, then each
+ * cofactor row with its swizzles.
+ */
+// FAKE: rankLast puts the annotation below on the last factor too, which turns the operands round for the
+// second inverse.
 template <bool rankLast>
 inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
@@ -341,8 +351,8 @@ inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
         m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    // FAKE: __builtin_annotation: rank r0 and r2_yzxw late so Reassociate keeps (r1_zxyw * r0) *
-    // r2_yzxw, without an asm that would hold back the transpose's zips.
+    // FAKE: __builtin_annotation: rank r0 and r2_yzxw late so Reassociate keeps
+    // (r1_zxyw * r0) * r2_yzxw, without an asm that would hold back the transpose's zips.
     uint64x2_t r0Bits = vreinterpretq_u64_f32(m.val[0]);
     uint64x2_t r0Ranked = {__builtin_annotation(vgetq_lane_u64(r0Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r0Bits, 1), "fake")};
@@ -400,7 +410,7 @@ inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     return inverse;
 }
 
-// nn::util::neon::MatrixInverse4x4 with the four rows scaled before the test of the determinant.
+/** nn::util::neon::MatrixInverse4x4 with the four rows scaled before the test of the determinant. */
 // FAKE: row0Last: calc scales the first row last in its first inverse and first in its second.
 template <bool row0Last>
 inline float32x4x4_t MatrixInverse4x4Local(float* pOutDeterminant, const float32x4x4_t& matrix) {
@@ -491,9 +501,11 @@ inline float32x4x4_t MatrixInverse4x4Local(float* pOutDeterminant, const float32
     return inv;
 }
 
-// The light frame the casters' boxes are fitted in: x = normalize(cross(Y, -lightDir)),
-// y = cross(-lightDir, x) and z = lightDir, with no translation, so a world point p goes to
-// (p.x, p.y, p.lightDir). A pure rotation.
+/**
+ * The light frame the casters' boxes are fitted in: x = normalize(cross(Y, -lightDir)), y = cross(-lightDir,
+ * x) and z = lightDir, with no translation, so a world point p goes to (p.x, p.y, p.lightDir). A pure
+ * rotation.
+ */
 nn::util::MatrixRowMajor4x4fType MakeLightRotation(const nn::util::Vector3fType& lightDir) {
     float32x4x4_t lookAt;
     nn::util::neon::MatrixLookAtRightHanded(&lookAt, vdupq_n_f32(0.0f), lightDir._v,
@@ -515,14 +527,13 @@ nn::util::MatrixRowMajor4x4fType MakeLightRotation(const nn::util::Vector3fType&
     return rotation;
 }
 
-// The camera's position and direction, by value: calc copies them into its own local after the
-// call, as main does.
+/** The camera's position and direction. */
 struct EyeAndDir {
     nn::util::Vector3fType m_Eye;
     nn::util::Vector3fType m_Dir;
 };
 
-// The camera's position and the direction it looks in, together.
+/** The camera's position and the direction it looks in, together. */
 inline EyeAndDir GetEyeAndDir(const cam::View* view) {
     EyeAndDir result;
     view->getEyeAndDir(static_cast<math::Vec3*>(&result.m_Eye), static_cast<math::Vec3*>(&result.m_Dir));
@@ -533,14 +544,14 @@ inline EyeAndDir GetEyeAndDir(const cam::View* view) {
 
 const s32 PeraObjShadow::TEXTURE_SIZES[PeraObjShadow::TEXTURE_SIZE_COUNT] = {128, 64, 256, 512};
 
-// 0x71009e4468
-// An object found by name whose type is not told (never defined).
+/** An object found by name whose type is not told (never defined). */
 struct FoundObj;
 
-// Every frame the paper characters' shadows are rebuilt from nothing. A caster is made for each
-// model of the caster scene that has a PeraShadowComponent that casts (at most 64); its light
-// direction, its light-space camera and its constants are worked out here, and _drawCore draws the
-// maps afterwards.
+/**
+ * Every frame the paper characters' shadows are rebuilt from nothing. A caster is made for each model of the
+ * caster scene that has a PeraShadowComponent that casts (at most 64); its light direction, its light-space
+ * camera and its constants are worked out here, and _drawCore draws the maps afterwards.
+ */
 void PeraObjShadow::calc() {
     m_CasterCounts[0] = 0;
     m_CasterCounts[1] = 0;
@@ -569,7 +580,7 @@ void PeraObjShadow::calc() {
         // The NPC kind (and any kind but 0 and 2) casts only in limit break mode.
         s32 kind = component->kind();
         s32 channel = component->m_Channel;
-        bool flag75 = component->m_Flag75;
+        bool castsAfterReflection = component->m_CastsAfterReflection;
         bool usesDarknessFade = component->m_UsesDarknessFade;
         if (kind != 0 && kind != 2 && !m_LimitBreakMode) {
             continue;
@@ -586,7 +597,7 @@ void PeraObjShadow::calc() {
         m_Casters[name].m_IsMainKind = kind == 0 || kind == 2;
         m_Casters[name].m_Kind = kind;
         m_Casters[name].m_Channel = channel;
-        m_Casters[name].m_Flag228 = flag75;
+        m_Casters[name].m_CastsAfterReflection = castsAfterReflection;
         m_Casters[name].m_UsesDarknessFade = usesDarknessFade;
         m_Casters[name].m_IsMassInstanced = isMassInstanced;
         if (isMassInstanced) {
@@ -613,7 +624,6 @@ void PeraObjShadow::calc() {
                                          : renderer->m_ManualSunEnable      ? renderer->m_GlobalLight.m_Handle
                                                                             : renderer->m_BakeSunLight.m_Handle;
 
-    // The iterator is declared before the loop: main's loop keeps a preheader block of its own.
     std::map<std::string, Caster>::iterator it = m_Casters.begin();
     for (; it != m_Casters.end(); it++) {
         Caster& caster = it->second;
@@ -677,7 +687,7 @@ void PeraObjShadow::calc() {
         }
         nn::util::Vector3fType center = component->m_ShadowCenter;
         m_CasterCounts[0]++;
-        if (caster.m_Flag228) {
+        if (caster.m_CastsAfterReflection) {
             m_CasterCounts[1]++;
         }
         // The light's view-projection and its inverse.
@@ -722,8 +732,8 @@ void PeraObjShadow::calc() {
             m_SlotConstants[caster.m_Slot]->update(world, worldInverse);
         }
 
-        // FAKE: FAKE_VALUE on a pointer of an unknown type, as in Renderer::applyRenderParams: the members are
-        // then reached through a cast, which CodeGenPrepare does not split into a base past 0xfff.
+        // FAKE: FAKE_VALUE on a pointer of an unknown type, as in Renderer::applyRenderParams: the members
+        // are then reached through a cast, which CodeGenPrepare does not split into a base past 0xfff.
         FoundObj* found =
             reinterpret_cast<FoundObj*>(m_Manager->m_Renderer->find<ShadowReceiver>("ShadowReceiver"));
         FAKE_VALUE(found);
@@ -845,27 +855,26 @@ void PeraObjShadow::calc() {
     }
 }
 
+/** Hands the object to the manager's delayed deletion. */
 bool PeraObjShadow::destroy() {
     m_Manager->delayDelete(this);
     return false;
 }
 
-// Draws the shadows of the paper characters and binds the result for the lighting.
+/** Draws the shadows of the paper characters and binds the result for the lighting. */
 void PeraObjShadow::draw(CommandBuffer& buffer) {
     drawMain(buffer, -1);
     drawPost(buffer);
 }
 
-// Draws the shadows of the paper characters, those before the reflection. Always returns true.
+/** Draws the shadows of the paper characters, those before the reflection. Always returns true. */
 bool PeraObjShadow::drawMain(CommandBuffer& buffer, int taskIndex) {
     _drawCore(buffer, taskIndex, false);
     return true;
 }
 
-// Draws the elements with the no-sun-shadow flag into the depth buffer's stencil (inlined into
-// _drawCore).
+/** Draws the elements with the no-sun-shadow flag into the depth buffer's stencil. */
 void PeraObjShadow::_createDisableSunShadowMask(CommandBuffer& buffer, bool afterReflection) {
-    // 0x71009e97e4
     s32 picked = m_CasterScene->m_ElementManager->pickup(
         element::MakeFilter([afterReflection](const element::Element* elem) {
             if (afterReflection) {
@@ -890,8 +899,10 @@ void PeraObjShadow::_createDisableSunShadowMask(CommandBuffer& buffer, bool afte
     }
 }
 
-// Gathers the elements of `manager` that `filter` accepts into `list`, in the manager's order, and returns
-// their number (element::Manager::pickup(List*, ...) without the sort; only the copy inlined below exists).
+/**
+ * Gathers the elements of `manager` that `filter` accepts into `list`, in the manager's order, and returns
+ * their number (element::Manager::pickup without the sort).
+ */
 static inline s32 PickToList(const element::Manager& manager, element::List* list, const element::Filter& filter) {
     list->m_Elements.clear();
     list->m_Manager = &manager;
@@ -906,8 +917,10 @@ static inline s32 PickToList(const element::Manager& manager, element::List* lis
     return static_cast<s32>(list->m_Elements.size());
 }
 
-// The last step of a caster: a full-screen triangle (3 vertices from the vertex id) through the stencil
-// mask, darkening the scene where the shadow map holds a blocker.
+/**
+ * The last step of a caster: a full-screen triangle (3 vertices from the vertex id) through the stencil mask,
+ * darkening the scene where the shadow map holds a blocker.
+ */
 void PeraObjShadow::_drawReceive(CommandBuffer& buffer, DepthBuffer* sceneDepth, s32 casterIndex, s32 sizeIndex,
                                  s32 channel, bool usesDarknessFade, bool afterReflection, bool isLast) {
     nvnCommandBufferBarrier(buffer.currentNvn(),
@@ -916,7 +929,7 @@ void PeraObjShadow::_drawReceive(CommandBuffer& buffer, DepthBuffer* sceneDepth,
     nn::gfx::DescriptorSlot mapSlot = m_Levels[sizeIndex].m_BlurBuffer->m_Colors[0]->getSlot();
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, depthSlot, m_ShadowSampler.m_Slot);
     {
-        bool usesPoint = !m_Flag8a13;
+        bool usesPoint = !m_ReceivesLinear;
         s32 current = buffer.m_Current;
         const nn::gfx::DescriptorSlot& mapSampler =
             usesPoint ? m_BorderPointSampler.m_Slot : m_BorderLinearSampler.m_Slot;
@@ -937,7 +950,7 @@ void PeraObjShadow::_drawReceive(CommandBuffer& buffer, DepthBuffer* sceneDepth,
     s32 blurVariant = (!ignoresVariance || m_BlurSamplingCount < 2) ? 0 : 2;
     m_Shaders[blurVariant | fadeVariant]->m_Program->Load(&buffer.current());
 
-    const nn::gfx::DepthStencilView* depthTarget = m_Flag8a11 ? sceneDepth->m_Targets.get() : nullptr;
+    const nn::gfx::DepthStencilView* depthTarget = m_TestsDepth ? sceneDepth->m_Targets.get() : nullptr;
     const nn::gfx::ColorTargetView* colorTarget = static_cast<ColorBuffer*>(m_ShadowTexture)->m_Targets.get();
     buffer.current().SetBlendState(&m_MaskBlend);
     buffer.current().SetRenderTargets(1, &colorTarget, depthTarget);
@@ -945,11 +958,11 @@ void PeraObjShadow::_drawReceive(CommandBuffer& buffer, DepthBuffer* sceneDepth,
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
-// 0x71009e6f10
+/** Draws the shadows, before or after the reflection; always returns true (name from its lambdas). */
 bool PeraObjShadow::_drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterReflection) {
     s32 activeCount = m_CasterCounts[afterReflection];
     if (activeCount > 0) {
-        // The cast is made even when nothing is found, as in main (find<ShadowReceiver> would skip it).
+        // The cast is made even when nothing is found.
         ShadowReceiver* receiver =
             dynamic_cast<ShadowReceiver*>(m_Manager->m_Renderer->find<RenderObj>("ShadowReceiver"));
         if (receiver->m_UsesDisableSunShadowMask) {
@@ -966,7 +979,7 @@ bool PeraObjShadow::_drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterRe
     s32 drawTask = std::max(taskIndex, 0);
     for (std::map<std::string, Caster>::iterator it = m_Casters.begin(); it != m_Casters.end(); ++it) {
         Caster& caster = it->second;
-        if (afterReflection && !caster.m_Flag228) {
+        if (afterReflection && !caster.m_CastsAfterReflection) {
             continue;
         }
 
@@ -1022,7 +1035,6 @@ bool PeraObjShadow::_drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterRe
                     buffer.current().SetVertexBuffer(0, vertices, sizeof(nn::util::Float4), mesh.m_VertexBufferSize);
                 }
                 {
-                    // The mesh is read before the slot's constants, as in main (one inlined call given both).
                     Mesh& mesh = *m_Mesh;
                     const UniformBuffer& constants = m_SlotConstants[caster.m_Slot]->m_Buffer;
                     {
@@ -1039,8 +1051,7 @@ bool PeraObjShadow::_drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterRe
             }
 
             // 2. The caster's shadow map: cleared to 1 (lit), then the caster's elements drawn into
-            // it with the light camera's constants at slot 11. (Main extends the index without its sign
-            // here and in step 3, with it in _drawReceive.)
+            // it with the light camera's constants at slot 11.
             u32 mapLevel = sizeIndex;
             FrameBuffer* map = m_Levels[mapLevel].m_BlurBuffer.get();
             buffer.current().ClearColor(const_cast<nn::gfx::ColorTargetView*>(map->m_ColorTargets[0]), 1.0f, 1.0f,
@@ -1058,16 +1069,16 @@ bool PeraObjShadow::_drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterRe
                 picked.draw(buffer, drawTask, 0, 0x25);
             }
 
-            // 3. The blur of the map (copy, two Gaussian phases, copy back).
-            // The sampler is chosen again at each pass, as in main.
-            if (m_Flag8a10) {
+            // 3. The blur of the map (copy, two Gaussian phases, copy back). The sampler is chosen again at
+            // each pass.
+            if (m_BlursMap) {
                 // The value the map is cleared to around the blur (1, lit), captured by the clears.
                 f32 lit = 1.0f;
 
                 util::DrawFullScreen(
                     buffer, m_Levels[mapLevel].m_BlurBuffer->m_Colors[0].get(),
                     m_Levels[mapLevel].m_Maps[0].m_Texture.get(),
-                    m_Flag8a14 ? m_BorderLinearSampler : m_BorderPointSampler,
+                    m_BlursLinear ? m_BorderLinearSampler : m_BorderPointSampler,
                     [this, lit](CommandBuffer& buf, nn::gfx::ColorTargetView* view) {
                         buf.current().ClearColor(view, lit, lit, lit, lit, nullptr);
                         // Shader::load with the program read before the command buffer.
@@ -1084,7 +1095,7 @@ bool PeraObjShadow::_drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterRe
 
                 util::DrawFullScreen(
                     buffer, m_Levels[mapLevel].m_Maps[0].m_Texture.get(), m_Levels[mapLevel].m_Maps[1].m_Texture.get(),
-                    m_Flag8a14 ? m_BorderLinearSampler : m_BorderPointSampler,
+                    m_BlursLinear ? m_BorderLinearSampler : m_BorderPointSampler,
                     [this, sizeIndex, lit](CommandBuffer& buf, nn::gfx::ColorTargetView* view) {
                         f32 value = lit;
                         buf.current().ClearColor(view, value, value, value, value, nullptr);
@@ -1106,9 +1117,8 @@ bool PeraObjShadow::_drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterRe
 
                 util::DrawFullScreen(
                     buffer, m_Levels[mapLevel].m_Maps[1].m_Texture.get(), m_Levels[mapLevel].m_Maps[0].m_Texture.get(),
-                    m_Flag8a14 ? m_BorderLinearSampler : m_BorderPointSampler,
+                    m_BlursLinear ? m_BorderLinearSampler : m_BorderPointSampler,
                     [this, sizeIndex](CommandBuffer& buf, nn::gfx::ColorTargetView*) {
-                        // Main picks the program before it loads the filter for the buffer.
                         m_Levels[sizeIndex].m_Gaussian->loadProgram(buf, 4, 1, false, false, false);
                         GaussianFilter* filter = m_Levels[sizeIndex].m_Gaussian.get();
                         {
@@ -1128,7 +1138,7 @@ bool PeraObjShadow::_drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterRe
                 util::DrawFullScreen(
                     buffer, m_Levels[mapLevel].m_Maps[0].m_Texture.get(),
                     m_Levels[mapLevel].m_BlurBuffer->m_Colors[0].get(),
-                    m_Flag8a14 ? m_BorderLinearSampler : m_BorderPointSampler,
+                    m_BlursLinear ? m_BorderLinearSampler : m_BorderPointSampler,
                     [this, lit](CommandBuffer& buf, nn::gfx::ColorTargetView* view) {
                         // The captured value read before the command buffer's element address.
                         f32 value = lit;
@@ -1148,9 +1158,8 @@ bool PeraObjShadow::_drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterRe
     return true;
 }
 
-// 0x71009e8dec (the identity fill; its lambda is $_2)
+/** (the identity fill; its lambda is $_2) */
 Volume::Volume(Manager& manager) {
-    // Made before the buffer is initialized, as in main (its slot is written first).
     std::function<void(Data*)> setup = MakeFunction<void(Data*)>([](Data* data) {
         nn::util::MatrixStore(&data->m_World, nn::util::MatrixRowMajor4x3f::ConstantIdentity);
         nn::util::MatrixStore(&data->m_Inverse, nn::util::MatrixRowMajor4x3f::ConstantIdentity);
@@ -1159,7 +1168,7 @@ Volume::Volume(Manager& manager) {
     m_Buffer.fill<Data>(setup);
 }
 
-// 0x71009e8f30 (the lambda is $_3)
+/** Writes the other buffer. */
 void Volume::update(const nn::util::MatrixRowMajor4x3f& world, const nn::util::MatrixRowMajor4x3f& inverse) {
     std::function<void(Data*)> setup = MakeFunction<void(Data*)>([world, inverse](Data* data) {
         nn::util::MatrixStore(&data->m_World, world);
@@ -1169,24 +1178,26 @@ void Volume::update(const nn::util::MatrixRowMajor4x3f& world, const nn::util::M
     m_Buffer.unmap();
 }
 
-// FAKE: the depth-stencil states reached by byte offset: with their members' names GVN shares the addresses the
-// member constructors formed (kept in the frame over the whole constructor); main forms each again at its call.
+// FAKE: the depth-stencil states reached by byte offset: with their members' names GVN shares the addresses
+// the member constructors formed (kept in the frame over the whole constructor); the original forms each
+// again at its call.
 static inline nn::gfx::DepthStencilState* GetState(PeraObjShadow* object, size_t offset, s32 index) {
     return reinterpret_cast<nn::gfx::DepthStencilState*>(reinterpret_cast<uintptr_t>(object) +
                                                            (offset + index * sizeof(nn::gfx::DepthStencilState)));
 }
 
-// FAKE: the same for the finalizer, with `index` (0 or 1, so the masked term is 0) in the address: main forms it after
-// the first state is built, a plain address is moved out of the loop over the pairs.
+// FAKE: the same for the finalizer, with `index` (0 or 1, so the masked term is 0) in the address: the
+// original forms it after the first state is built, a plain address is moved out of the loop over the pairs.
 static inline Finalizer* GetFinalizer(PeraObjShadow* object, size_t offset, s32 index) {
     return reinterpret_cast<Finalizer*>(reinterpret_cast<uintptr_t>(object) + (offset + (index & 2)));
 }
 
-// The states are built by the constructor in main (inlined there).
-// Eight depth-stencil states over the stencil buffer's bits. Six come in pairs, for the passes
-// before and after the reflection (the second of each pair also takes the bit 8): m_VolumeMaskDs
-// marks the shadow volume's cube, m_ReceiveDs and m_LastReceiveDs are the two receive draws;
-// m_ReceiverDs and m_ClearDs are the unpaired ones.
+/**
+ * Eight depth-stencil states over the stencil buffer's bits. Six come in pairs, for the passes before and
+ * after the reflection (the second of each pair also takes the bit 8): m_VolumeMaskDs marks the shadow
+ * volume's cube, m_ReceiveDs and m_LastReceiveDs are the two receive draws; m_ReceiverDs and m_ClearDs are
+ * the unpaired ones.
+ */
 void PeraObjShadow::_initializeDepthStencilState() {
     static const u8 AFTER_REFLECTION_BIT[2] = {0, 8};
     for (s32 i = 0; i < 2; i++) {
@@ -1194,7 +1205,7 @@ void PeraObjShadow::_initializeDepthStencilState() {
         u8 shadowBit = 1;
         u8 maskBit = 0x40;
         u8 reflectionBit = AFTER_REFLECTION_BIT[i];
-        // 0x71009ea424 (the volume's cube: written where it is in front of the depth)
+        // (the volume's cube: written where it is in front of the depth)
         *GetFinalizer(this, offsetof(PeraObjShadow, m_Finalizer), i) += util::InitializeDepthStencilState(
             GetState(this, offsetof(PeraObjShadow, m_VolumeMaskDs), i),
             [receiverBit, shadowBit, maskBit, reflectionBit](nn::gfx::DepthStencilStateInfo& info) {
@@ -1214,7 +1225,6 @@ void PeraObjShadow::_initializeDepthStencilState() {
                 back.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
                 back.SetStencilRef(stencilRef);
             });
-        // 0x71009ea564
         *GetFinalizer(this, offsetof(PeraObjShadow, m_Finalizer), i) += util::InitializeDepthStencilState(
             GetState(this, offsetof(PeraObjShadow, m_ReceiveDs), i),
             [shadowBit, reflectionBit](nn::gfx::DepthStencilStateInfo& info) {
@@ -1234,7 +1244,6 @@ void PeraObjShadow::_initializeDepthStencilState() {
                 back.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
                 back.SetStencilRef(shadowBit | reflectionBit);
             });
-        // 0x71009ea6b0
         *GetFinalizer(this, offsetof(PeraObjShadow, m_Finalizer), i) += util::InitializeDepthStencilState(
             GetState(this, offsetof(PeraObjShadow, m_LastReceiveDs), i),
             [shadowBit, receiverBit, reflectionBit](nn::gfx::DepthStencilStateInfo& info) {
@@ -1257,7 +1266,6 @@ void PeraObjShadow::_initializeDepthStencilState() {
                 back.SetStencilRef(shadowBit | reflectionBit);
             });
     }
-    // 0x71009ea7ec
     u8 receiverBit = 2;
     *GetFinalizer(this, offsetof(PeraObjShadow, m_Finalizer), 0) += util::InitializeDepthStencilState(
         GetState(this, offsetof(PeraObjShadow, m_ReceiverDs), 0),
@@ -1277,7 +1285,6 @@ void PeraObjShadow::_initializeDepthStencilState() {
             back.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
             back.SetStencilRef(receiverBit);
         });
-    // 0x71009ea8fc
     *GetFinalizer(this, offsetof(PeraObjShadow, m_Finalizer), 0) += util::InitializeDepthStencilState(
         GetState(this, offsetof(PeraObjShadow, m_ClearDs), 0),
         [](nn::gfx::DepthStencilStateInfo& info) {
@@ -1287,7 +1294,7 @@ void PeraObjShadow::_initializeDepthStencilState() {
         });
 }
 
-// 0x71009e806c
+/** Copies the views to the renderer and collects each enabled caster's model. */
 void PeraObjShadow::prepareDraw() {
     m_ElementManager->m_ElementCount = 0;
     std::vector<ModelObj*> models;
@@ -1306,9 +1313,10 @@ void PeraObjShadow::prepareDraw() {
     }
 }
 
-// 0x71009e82a4
-// Stays U: main computes the command buffer's address after the texture slot is read (4 bytes
-// shorter); the same two calls in DecalRendererOnShadow::drawShadow do not match either.
+/**
+ * Binds the shadow texture and its sampler to texture slot 11 of the pixel and compute stages (slot 10,
+ * called by the "AR_PeraObjShadow" transfer object).
+ */
 void PeraObjShadow::drawPost(CommandBuffer& buffer) {
     {
         s32 current = buffer.m_Current;
@@ -1323,8 +1331,7 @@ void PeraObjShadow::drawPost(CommandBuffer& buffer) {
     }
 }
 
-// 0x71009e8374
-// Stays U (2528 bytes): x27 and x28 exchanged in the channel loop.
+/** The "pera_shadow" parameters. */
 void PeraObjShadow::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix("pera_shadow");
     bool visible = !isHiddenByParams();
@@ -1348,8 +1355,7 @@ void PeraObjShadow::exchangeParams(ParamArchive& archive) {
         archive.exchange(("blurMinRate" + suffix).c_str(), &channel.m_BlurMinRate, channel.m_BlurMinRate);
         archive.exchange(("blurMaxRate" + suffix).c_str(), &channel.m_BlurMaxRate, channel.m_BlurMaxRate);
         archive.exchange(("usePeraShadowDarkness" + suffix).c_str(), &channel.m_UsesDarkness, channel.m_UsesDarkness);
-        // Two copies of the call (merged again before the link): the reading test keeps the body ahead of
-        // the join, the order main's registers come from.
+        // FAKE: the call written twice, which keeps the body ahead of the code after it.
         if (!archive.m_IsReading) {
             if (channel.m_UsesDarkness) {
                 archive.exchange(("peraShadowDarkness" + suffix).c_str(), &channel.m_Darkness, channel.m_Darkness);
@@ -1371,7 +1377,7 @@ void PeraObjShadow::exchangeParams(ParamArchive& archive) {
     }
     if (archive.m_IsReading) {
         archive.exchange("disableScaleOffsetVolumeForNPC", &m_DisableScaleOffsetVolumeForNpc, false);
-        // FAKE: keeps the reading arm's call apart from the writing arm's (main does not join them).
+        // FAKE: keeps the reading arm's call apart from the writing arm's (the original does not join them).
         FAKE_BARRIER();
     } else if (m_DisableScaleOffsetVolumeForNpc) {
         archive.exchange("disableScaleOffsetVolumeForNPC", &m_DisableScaleOffsetVolumeForNpc,
@@ -1385,7 +1391,7 @@ void PeraObjShadow::exchangeParams(ParamArchive& archive) {
     archive.popPrefix();
 }
 
-// 0x71009e8d54
+/** Event 1 forgets every caster and resets each channel's occlusion. */
 bool PeraObjShadow::onEvent(s32 event, const void* arg) {
     if (event == 1) {
         m_Casters.clear();
@@ -1395,18 +1401,4 @@ bool PeraObjShadow::onEvent(s32 event, const void* arg) {
     return event == 1;
 }
 
-}  // namespace gfx
-
-namespace gfx {
-namespace {
-
-// FAKE: main keeps these resets out of line for the constructor and destructor (0x71009e1e9c,
-// 0x71009e3b30); libc++ marks reset exclude_from_explicit_instantiation, so a used member pointer
-// emits them instead.
-__attribute__((used)) void (std::unique_ptr<PeraObjShadow::Mesh>::*const s_KeepMeshReset)(
-    PeraObjShadow::Mesh*) noexcept = &std::unique_ptr<PeraObjShadow::Mesh>::reset;  // 0x71009e4240
-__attribute__((used)) void (std::unique_ptr<FrameBuffer>::*const s_KeepFrameBufferReset)(
-    FrameBuffer*) noexcept = &std::unique_ptr<FrameBuffer>::reset;  // 0x71009e9134
-
-}  // namespace
 }  // namespace gfx

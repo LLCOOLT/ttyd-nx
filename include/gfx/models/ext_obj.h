@@ -1,9 +1,8 @@
 #pragma once
 
-// gfx::models::ExtObj (RTTI; derived from gfx::models::DefaultObj): a model that is also drawn
-// as instances (one constant buffer of matrices per instance set) and with extra shader passes
-// of its own. Only what collect's lambdas use is mapped so far; the names are invented
-// (NAME_PROVENANCE.md).
+// gfx::models::ExtObj (RTTI; derived from gfx::models::DefaultObj): a model that is also drawn as instances
+// (one constant buffer of matrices per instance set) and with extra shader passes of its own. Only what
+// collect's lambdas use is mapped so far.
 
 #include <vector>
 
@@ -26,7 +25,7 @@ namespace models {
 
 class ExtObj : public DefaultObj {
 public:
-    // A set of instances of the model (0x90 bytes).
+    /** A set of instances of the model (0x90 bytes). */
     struct InstanceSet {
         InstanceSet() = default;
         InstanceSet(InstanceSet&&) = default;
@@ -53,10 +52,12 @@ public:
         bool m_PlayAnime;                // 0x80: nannpc::SetEntryAnimePlay
     };
 
-    // One instance drawn this frame (0x50 bytes; wld::base::extMain fills them).
+    /** One instance drawn this frame (0x50 bytes; wld::base::extMain fills them). */
     struct Instance {
-        // A matrix with the empty constructor the SDK's class has (ours only on MatrixRowMajor4x4f): with it,
-        // `new Instance[n]()` clears the instances one by one, as in main.
+        /**
+         * A matrix with an empty constructor, as the SDK's class has: `new Instance[n]()` clears the
+         * instances one by one.
+         */
         struct Matrix : nn::util::MatrixRowMajor4x3f {
             Matrix() {}
             using nn::util::MatrixRowMajor4x3f::operator=;
@@ -70,7 +71,7 @@ public:
         u8 pad_4c[0x50 - 0x4c];
     };
 
-    // What nannpc::SetupWithCount makes one from (names invented).
+    /** What nannpc::SetupWithCount makes one from. */
     struct InitArg {
         const char* m_Name = nullptr;   // 0x00: the character
         fs::ResFile* m_File = nullptr;  // 0x08
@@ -83,35 +84,36 @@ public:
         bool m_IsLot = false;      // 0x30: a "_Lot" or paper model
     };
 
-    // Makes the crowd's instance sets and its "ext" shaders (0x710093df7c); `sceneData` is the graphics
-    // manager (the scene's m_Manager), and `arg` starts with DefaultObj's description.
+    /**
+     * Makes the crowd's instance sets and its "ext" shaders; `sceneData` is the graphics manager (the scene's
+     * m_Manager), and `arg` starts with DefaultObj's description.
+     */
     ExtObj(void* sceneData, SceneObj* scene, const InitArg& arg);
-    ~ExtObj() override;  // 0x7100940260
+    ~ExtObj() override;
 
-    // Adds the model's elements: the normal draw, one element per visible instance and shape,
-    // and the extra passes (0x7100941844).
+    /**
+     * Adds the model's elements: the normal draw, one element per visible instance and shape, and the extra
+     * passes.
+     */
     bool collect(element::Manager& manager, CollectType type) const override;
-    void draw(CommandBuffer& buffer) override;  // 0x710094216c
-    // Marks the decals to be placed again (0x7100940828).
+    void draw(CommandBuffer& buffer) override;
+    /** Marks the decals to be placed again. */
     void calc() override;
-    // Places the instances of every set and updates their animations and matrices
-    // (0x71009408c8).
+    /** Places the instances of every set and updates their animations and matrices. */
     void calcWorld() override;
-    // Adds the boxes of the visible instances to a bounds query (0x7100941fd4).
+    /** Adds the boxes of the visible instances to a bounds query. */
     void calcView(const void* view) override;
-    // The instances are drawn with their own shape setup and materials: nothing here
-    // (0x7100943414, 0x7100943418).
+    /** The instances are drawn with their own shape setup and materials: nothing here. */
     void setupShape(CommandBuffer& buffer, CollectType type, s32 shapeIndex) override;
     void bindMaterial(CommandBuffer& buffer, CollectType type, s32 shapeIndex) override;
 
-    // Draws every visible instance with shader `shaderType` (0x710094265c).
+    /** Draws every visible instance with shader `shaderType`. */
     void drawInstances(CommandBuffer& buffer, u32 shaderType);
-    // Binds the textures and samplers of shape `shapeIndex`'s material that `set` replaces
-    // (0x7100942ab4).
+    /** Binds the textures and samplers of shape `shapeIndex`'s material that `set` replaces. */
     void bindInstanceTextures(CommandBuffer& buffer, s32 shapeIndex, const InstanceSet* set) const;
-    // Draws every shape with shader `shaderType` (0x7100942cc4).
+    /** Draws every shape with shader `shaderType`. */
     void drawShapes(CommandBuffer& buffer, ModelShaderType shaderType) const;
-    // Draws shape `shapeIndex` of instance `index` of `set` (0x7100943074).
+    /** Draws shape `shapeIndex` of instance `index` of `set`. */
     void drawInstance(CommandBuffer& buffer, s32 shapeIndex, const InstanceSet* set, s32 index) const;
 
     nn::gfx::RasterizerState m_CullBackRasterizer;          // 0x934
@@ -122,7 +124,7 @@ public:
     std::vector<std::shared_ptr<Shader>> m_BaseShaders;     // 0x9b8
     std::vector<std::shared_ptr<Shader>> m_InstanceShaders; // 0x9d0
     std::vector<std::shared_ptr<Shader>> m_AltShaders;      // 0x9e8
-    std::vector<std::shared_ptr<Shader>> m_ExtraShaders;    // 0xa00 (provisional name)
+    std::vector<std::shared_ptr<Shader>> m_ExtraShaders;  // 0xa00
     std::unique_ptr<Instance[]> m_Instances;                // 0xa18
     GpuMemory* m_InstanceMemory;              // 0xa20
     std::vector<InstanceSet> m_InstanceSets;  // 0xa28

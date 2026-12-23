@@ -797,12 +797,12 @@ bool PlayerParam::hasAccess(std::string_view name) {
 // none.
 // 0x71008f4540
 chr::ChrHandle PlayerParam::getFrontMobj() {
-    if (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().findKind(2, 0)) {
+    if (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().findObjType(2, 0)) {
         if (mobj::Mobj* mobj = chr::DynamicCast<mobj::Mobj>(cases::ContactChr(point))) {
             return chr::ChrHandle(mobj, util::Handle<chr::Chr>::DeferredTag{});
         }
     }
-    if (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().findKind(0, 0)) {
+    if (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().findObjType(0, 0)) {
         if (mobj::Mobj* mobj = chr::DynamicCast<mobj::Mobj>(cases::ContactChr(point))) {
             return chr::ChrHandle(mobj);
         }

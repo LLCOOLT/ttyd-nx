@@ -22,23 +22,27 @@
 using namespace wld::fld::player;
 
 
+/** Turns Mario into a paper plane that flies in the direction `dir`. */
 static void ToPlaneMode(f32 dir) {
     GetMario()->toPlaneMode(dir);
     as::Context::current()->done();
 }
 
+/** Whether Mario is a paper boat. */
 static bool IsShipMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
     return mario->m_Pera->m_Type == wld::chr::PERA_SHIP;
 }
 
+/** Rolls Mario up at once. */
 static void ToRollModeImmediate() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->toRollModeImmediate();
 }
 
+/** Seats Mario on Yoshi. */
 static void BeginYoshiRide() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -48,6 +52,7 @@ static void BeginYoshiRide() {
     }
 }
 
+/** Takes Mario off Yoshi. */
 static void EndYoshiRide() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -57,6 +62,7 @@ static void EndYoshiRide() {
     }
 }
 
+/** Lets Mario carry a barrel. */
 static void BeginBarrelLift() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -66,6 +72,7 @@ static void BeginBarrelLift() {
     }
 }
 
+/** Ends the carrying of a barrel. */
 static void EndBarrelLift() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -75,26 +82,31 @@ static void EndBarrelLift() {
     }
 }
 
+/** Lets Vivian pull Mario into the shadows. */
 static void BeginVivianHide() {
     GetMario()->beginVivianHide();
     as::Context::current()->done();
 }
 
+/** Lets Mario out of the shadows. */
 static void EndVivianHide() {
     GetMario()->endVivianHide();
     as::Context::current()->done();
 }
 
+/** Whether the button of the partner's ability is still held. */
 static bool IsKeepPartyAbilityButton() {
     as::Context::current()->done();
     return (GetMario()->m_PartyAbilityButtons & PARTY_ABILITY_BUTTON_KEEP) != 0;
 }
 
+/** Holds Mario still while the partner uses its ability. */
 static void BeginPartyAbilityStop() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->m_StateManager->change(STATE_PARTY_ABILITY);
 }
+/** Ends BeginPartyAbilityStop. */
 static void EndPartyAbilityStop() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -109,8 +121,7 @@ static void EndPartyAbilityStop() {
         }
     }
 }
-// Waits until the plane mode has reached its PLANE_STEP_SHORTCUT step.
-// 0x71008ec490
+/** Waits until the plane mode has reached its PLANE_STEP_SHORTCUT step. */
 static void WaitStartPlaneMode() {
     Player* mario = GetMario();
     bool started = false;
@@ -126,9 +137,9 @@ static void WaitStartPlaneMode() {
         context->wait();
     }
 }
-// Starts the ship mode, the ship heading to `toPos` and turned to `dir`; waits while the start
-// state runs.
-// 0x71008ec5a0
+/**
+ * Starts the ship mode, the ship heading to `toPos` and turned to `dir`; waits while the start state runs.
+ */
 static void ToShipMode(const math::Vec3& toPos, f32 dir) {
     Player* mario = GetMario();
     if (as::Context::running()->isFirstCall()) {
@@ -149,9 +160,7 @@ static void ToShipMode(const math::Vec3& toPos, f32 dir) {
     as::Context::current()->done();
 }
 
-// Ends the ship mode, the ship landing at `toPos` turned to `dir`; waits while the end state
-// runs.
-// 0x71008ec820
+/** Ends the ship mode, the ship landing at `toPos` turned to `dir`; waits while the end state runs. */
 static void EndShipMode(const math::Vec3& toPos, f32 dir) {
     Player* mario = GetMario();
     if (as::Context::running()->isFirstCall()) {
@@ -171,6 +180,7 @@ static void EndShipMode(const math::Vec3& toPos, f32 dir) {
     }
     as::Context::current()->done();
 }
+/** Whether Mario is charging the spin with the hammer. */
 static bool IsKaitenHammerCharge() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -180,8 +190,7 @@ static bool IsKaitenHammerCharge() {
     return static_cast<state::HammerKaiten*>(mario->m_StateManager->m_States[STATE_KAITEN_HAMMER_START].get())
                ->m_Step > 0;
 }
-// Neither a paper mode (slit, roll, ship, plane) nor a style change or the jabara grab runs.
-// 0x71008ecf50
+/** Neither a paper mode (slit, roll, ship, plane) nor a style change or the jabara grab runs. */
 static bool IsNormalMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -242,11 +251,13 @@ static bool IsNormalMode() {
     __builtin_assume(special || (uintptr_t)mario != 0x1234);
     return !special;
 }
+/** Stops the rolling Mario. */
 static void RollModeMoveReset() {
     Player* mario = GetMario();
     as::Context::current()->done();
     mario->getStateManager()->m_Roll.reset(mario);
 }
+/** Whether the rolled-up Mario has no room to unroll. */
 static bool IsRollNarrowArea() {
     as::Context::current()->done();
     Player* mario = GetMario();
@@ -256,9 +267,10 @@ static bool IsRollNarrowArea() {
     }
     return false;
 }
-// Ends the paper mode, the plane, the ship or the jabara grab with its animation; the partner
-// says hello afterwards when the mode asked for it.
-// 0x71008edd50
+/**
+ * Ends the paper mode, the plane, the ship or the jabara grab with its animation; the partner says hello
+ * afterwards when the mode asked for it.
+ */
 static void ToNormalMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -317,9 +329,7 @@ clear:
     mario->m_SystemCtrl->shipModeEnded = false;
 }
 
-// Waits while a mode change, the style change or the plane runs, or a partner is in the slit
-// mode.
-// 0x71008ed840
+/** Waits while a mode change, the style change or the plane runs, or a partner is in the slit mode. */
 static void WaitToNormalMode() {
     Player* mario = GetMario();
     State* current = mario->m_StateManager->m_Current;
@@ -344,8 +354,8 @@ static void WaitToNormalMode() {
     as::Context::current()->done();
 }
 
-// Sets the character's motion when it has a motion source and the motion differs (Chr::changeMotion
-// inlined, as main has it here).
+// Sets the character's motion when it has a motion source and the motion differs, as Chr::changeMotion
+// does.
 // FAKE: always_inline (Chr::changeMotion is noinline for its other callers).
 __attribute__((always_inline)) static inline void ChangeMotionInline(wld::chr::Chr* chr, const char* name) {
     if (chr->m_ModelLoads.m_MotionSource == nullptr) {
@@ -358,9 +368,10 @@ __attribute__((always_inline)) static inline void ChangeMotionInline(wld::chr::C
     chr->m_ModelLoads.reload();
 }
 
-// Ends the paper mode, the plane, the ship, the jabara and the spin hammer at once; without
-// `noPartyHello` the partner says hello at once when the mode asked for it.
-// 0x71008ee560
+/**
+ * Ends the paper mode, the plane, the ship, the jabara and the spin hammer at once; without `noPartyHello`
+ * the partner says hello at once when the mode asked for it.
+ */
 static void ToNormalModeImmediateEx(bool noPartyHello) {
     Player* mario = GetMario();
     wld::fld::party::Party* party = wld::fld::party::g_Manager->m_Following;
@@ -421,16 +432,14 @@ __attribute__((always_inline)) static inline wld::chr::HitShape::Part* FindPart(
     return reinterpret_cast<wld::chr::HitShape::Part*>(shape);
 }
 
-// The player's collision shape is in the group of Vivian's hiding.
-// 0x71008ee700
+/** The player's collision shape is in the group of Vivian's hiding. */
 static bool IsVivianShadow() {
     Player* mario = GetMario();
     as::Context::current()->done();
     return FindPart(mario->m_HitShape, ".")->group == VIVIAN_HIDE_GROUP;
 }
 
-// The same, or the player's actions are turned off (ACTION_NO_ACT).
-// 0x71008ee880
+/** The same, or the player's actions are turned off (ACTION_NO_ACT). */
 static bool IsVivianShadowAll() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -439,10 +448,12 @@ static bool IsVivianShadowAll() {
     }
     return (mario->m_Flags->action & ACTION_NO_ACT) != 0;
 }
+/** Sets whether Mario must stay paper-thin. */
 static void SetFixedSlitMode(bool fixed) {
     g_MoveWork.fixedSlitMode = fixed;
     as::Context::current()->done();
 }
+/** Whether the paper-thin Mario has no room to turn back. */
 static bool IsSlitNarrowArea() {
     as::Context::current()->done();
     Player* mario = GetMario();
@@ -452,12 +463,14 @@ static bool IsSlitNarrowArea() {
     }
     return false;
 }
+/** Whether the partner is still coming out. */
 static bool IsBusyPartyHello() {
     Player* mario = GetMario();
     as::Context::current()->done();
     as::Context* context = mario->m_PartyEvent.get();
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
+/** Stops the partner's coming out. */
 static void CancelPartyHello() {
     Player* mario = GetMario();
     as::Context* context = mario->m_PartyEvent.get();
@@ -467,8 +480,7 @@ static void CancelPartyHello() {
     }
     as::Context::current()->done();
 }
-// The player's model faces left of the camera's view (the roll mode then ends towards the left).
-// 0x71008ef1a0
+/** The player's model faces left of the camera's view (the roll mode then ends towards the left). */
 static bool CheckLeftForEndRollMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -488,12 +500,14 @@ static bool CheckLeftForEndRollMode() {
     return dir - camera > 0.0f;
 }
 
+/** Turns Mario into a paper boat where he stands. */
 static void ToShipMode() {
     Player* mario = GetMario();
     math::Vec3 pos = mario->m_Position;
     ToShipMode(pos, mario->m_Dir);
 }
 
+/** Whether Mario is a paper boat, or turning into or out of one. */
 static bool IsShipModeAll() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -504,22 +518,26 @@ static bool IsShipModeAll() {
     return current != nullptr && (current->m_Id & ~1) == STATE_SHIP_MODE_START;
 }
 
+/** Turns Mario back to normal at once. */
 static void ToNormalModeImmediate() {
     ToNormalModeImmediateEx(false);
 }
 
+/** Whether Mario rides Yoshi. */
 static bool IsYoshiRide() {
     Player* mario = GetMario();
     as::Context::current()->done();
     return mario->isYoshiRide();
 }
 
+/** Whether Mario carries a barrel. */
 static bool IsBarrelLift() {
     Player* mario = GetMario();
     as::Context::current()->done();
     return mario->isBarrelLift();
 }
 
+/** Whether Mario is changing his form. */
 static bool IsStyleChanging() {
     State* current = GetMario()->m_StateManager->m_Current;
     bool changing = false;
@@ -540,6 +558,7 @@ static bool IsStyleChanging() {
     return changing;
 }
 
+/** Whether Mario is charging the hammer spin or the spring jump. */
 static bool IsStyleCharging() {
     State* current = GetMario()->m_StateManager->m_Current;
     bool charging = false;
@@ -550,6 +569,7 @@ static bool IsStyleCharging() {
     return charging;
 }
 
+/** Waits until the change of partner is over. */
 static void WaitPartyChange() {
     u32 event = GetMario()->m_Flags->event;
     as::Context* context = as::Context::current();
@@ -560,7 +580,7 @@ static void WaitPartyChange() {
     }
 }
 
-// 0x71008ecc30
+/** Whether Mario grabs something as a spring, also while he changes into it or is held still. */
 static bool IsJabaraGrab() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -582,6 +602,7 @@ static bool IsJabaraGrab() {
     return false;
 }
 
+/** The same without the change into the spring. */
 static bool IsJabaraGrabMove() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -597,6 +618,7 @@ static bool IsJabaraGrabMove() {
     return current->m_Id == STATE_JABARA_GRAB;
 }
 
+/** Sets whether the A button cannot access things while the partner uses its ability. */
 static void SetDisableAAccessFromPartyAbility(bool disable) {
     g_Manager->m_Param->m_DisableAAccessFromPartyAbility = disable;
     as::Context::current()->done();

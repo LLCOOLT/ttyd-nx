@@ -12,11 +12,13 @@ namespace font {
 
 namespace {
 
-// The path of the font file being opened (0x7102504d94).
+/** The path of the font file being opened. */
 char s_Path[0x100];
 
-// Whether the style fonts 2 to 6 (and their aliases) of `language` are the pair fonts of its own
-// script (nn::settings::Language 6, 7, 11, 15 and 16).
+/**
+ * Whether the style fonts 2 to 6 (and their aliases) of `language` are the pair fonts of its own script
+ * (nn::settings::Language 6, 7, 11, 15 and 16).
+ */
 bool UsesPairFonts(s32 language) {
     switch (language) {
     case 6:
@@ -30,7 +32,7 @@ bool UsesPairFonts(s32 language) {
     }
 }
 
-// The first and last characters a scalable font keeps for one range.
+/** The first and last characters a scalable font keeps for one range. */
 inline void SetCodeRange(FontFile* file, s32 count, u32* first, u32* last) { file->getGlyph(count, first, last); }
 
 // Pairs the scalable font `file` (limited to the CJK ideographs) with the bitmap font `base`.
@@ -54,7 +56,6 @@ inline void SetCodeRange(FontFile* file, s32 count, u32* first, u32* last) { fil
 
 }  // namespace
 
-// 0x7100232398
 Manager::Manager() : m_Files{} {
     m_IsReady = false;
     m_IsExtraReady = false;
@@ -62,7 +63,7 @@ Manager::Manager() : m_Files{} {
     m_ExtraFile = nullptr;
 }
 
-// 0x7100232438
+/** Opens the font files of the game's language. */
 void Manager::load() {
     for (s32 i = 0; i < FONT_FILE_COUNT; i++) {
         const FontFileEntry& entry = GetLanguageFonts(sys::g_Language).files[i];
@@ -74,10 +75,10 @@ void Manager::load() {
         size_t length = strlen(s_Path);
         // FAKE: ptrtoint + add with length on the left to match `add x8, x0, x20`.
         if (strcmp(reinterpret_cast<const char*>(length + reinterpret_cast<uintptr_t>(s_Path)) - 6, ".bffnt") == 0) {
-            s32 param = entry.param;
+            s32 baselinePos = entry.param;
             BitmapFontFile* file = fs::g_Manager->open<BitmapFontFile>(s_Path, &fs::g_Memory);
             m_Files[i] = file;
-            file->setParameter(param);
+            file->setBaselinePos(baselinePos);
         } else {
             m_Files[i] = fs::g_Manager->open<ScalableFontFile>(s_Path, &fs::g_Memory);
         }
@@ -85,7 +86,7 @@ void Manager::load() {
     m_IsReady = false;
 }
 
-// 0x71002329fc
+/** Once every font file is ready, builds the fonts the messages and menus use. */
 void Manager::main() {
     if (!m_IsReady) {
         bool ready = true;
@@ -157,7 +158,7 @@ void Manager::main() {
     }
 }
 
-// 0x710023320c
+/** The font of style font `index`. */
 const nn::font::Font* Manager::getFont(u32 index) {
     // The style fonts 10-17 are drawn with the first two files.
     switch (index) {

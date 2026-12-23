@@ -17,7 +17,6 @@ static_assert(offsetof(EventFeedbackBlurFilter, m_Capture) == 0x6b0, "");
 static_assert(offsetof(EventFeedbackBlurFilter, m_UniformBuffer) == 0x6b8, "");
 static_assert(offsetof(EventFeedbackBlurFilter, m_Msec) == 0x758, "");
 
-// 0x7100950924
 EventFeedbackBlurFilter::EventFeedbackBlurFilter(Manager& manager)
     : ScreenSpaceObj(manager, InitArg(1)) {
     nn::gfx::Device* device = &m_Manager->m_Device;
@@ -34,13 +33,12 @@ EventFeedbackBlurFilter::EventFeedbackBlurFilter(Manager& manager)
     m_Capture = m_Manager->findColorBuffer("capture_r10g10b10a2");
 }
 
-// 0x7100950bdc
 EventFeedbackBlurFilter::~EventFeedbackBlurFilter() {
     m_Sampler.Finalize(&m_Manager->m_Device);
     m_UniformBuffer.finalize();
 }
 
-// 0x7100950cf0
+/** Follows the screen size and, while the blur runs, writes its strength. */
 void EventFeedbackBlurFilter::calc() {
     ScreenSpaceObj::calc();
     if (!m_IsActive || !m_IsCaptured) {
@@ -66,7 +64,7 @@ void EventFeedbackBlurFilter::calc() {
     m_UniformBuffer.unmap();
 }
 
-// 0x7100950e44
+/** Blends the last capture over the frame, then captures the frame. */
 void EventFeedbackBlurFilter::draw(CommandBuffer& buffer) {
     if (!m_IsActive) {
         return;
@@ -109,13 +107,12 @@ void EventFeedbackBlurFilter::draw(CommandBuffer& buffer) {
     }
 }
 
-// Takes no events.
-// 0x710095125c
+/** Takes no events. */
 bool EventFeedbackBlurFilter::onEvent(s32 event, const void* arg) {
     return false;
 }
 
-// 0x7100951264
+/** Stops the blur and hides the filter when reading. */
 void EventFeedbackBlurFilter::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         m_IsActive = false;

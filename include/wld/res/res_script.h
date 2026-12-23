@@ -1,6 +1,6 @@
 #pragma once
 
-// A script module of the world (RTTI wld::res::ResScript).
+// A script module of the world (wld::res::ResScript).
 
 #include <stddef.h>
 #include <string.h>
@@ -19,32 +19,34 @@ namespace res {
 
 class ResScript : public Res {
 public:
-    ~ResScript() override;  // 0x71003fa458
+    ~ResScript() override;
 
-    const ResType* getType() const override;  // 0x71003fb238
-    // The script named by the path, loaded in the background (with both flags false).
+    const ResType* getType() const override;
+    /** The script named by the path, loaded in the background (with both flags false). */
     // FAKE: noinline (main calls these from Manager::load/loadNow<ResScript>; see res_light.h).
     __attribute__((noinline)) void load(const char* path) override;
-    // The same with the script's m_Persistent and m_GlobalSearch (wld::res::Manager::load).
+    /** The same with the script's m_Persistent and m_GlobalSearch (wld::res::Manager::load). */
     void load(const char* path, bool persistent, bool globalSearch) {
         strcpy(m_Name, path);
         m_Script = as::g_Manager->openScript(path, persistent, globalSearch);
     }
-    // The same with the script's m_Persistent and m_GlobalSearch, read at once but not built
-    // (wld::res::Manager::loadNow).
+    /**
+     * The same with the script's m_Persistent and m_GlobalSearch, read at once but not built
+     * (wld::res::Manager::loadNow).
+     */
     void loadNow(const char* path, bool persistent, bool globalSearch) {
         strcpy(m_Name, path);
         m_Script = as::g_Manager->openScriptNow(path, persistent, globalSearch);
     }
-    // The same, loaded and built before it returns.
+    /** The same, loaded and built before it returns. */
     // FAKE: noinline, so that it stays a call, as in main.
     __attribute__((noinline)) void loadNow(const char* path) override;
-    // Drops the resource's use of the script.
+    /** Drops the resource's use of the script. */
     void unload() override;
-    // Loads and builds the script as far as it can; true once it is built.
+    /** Loads and builds the script as far as it can; true once it is built. */
     bool isLoaded() const override;
 
-    // A new handle to the script.
+    /** A new handle to the script. */
     as::ScriptHandle getScript() const { return as::ScriptHandle(m_Script.get()); }
 
     as::ScriptHandle m_Script;  // 0x128

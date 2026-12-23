@@ -1,8 +1,7 @@
 #pragma once
 
-// The graphics library's worker tasks: a function the task manager's three worker threads run,
-// with a light event that is signalled when the task is done. No RTTI names them; the names are
-// invented (NAME_PROVENANCE.md).
+// The graphics library's worker tasks: a function the task manager's three worker threads run, with a light
+// event that is signalled when the task is done. No RTTI names them; the names are invented.
 
 #include <array>
 #include <atomic>
@@ -20,21 +19,25 @@
 
 namespace gfx {
 
-// What a task runs: called with the index of the worker running it.
+/** What a task runs: called with the index of the worker running it. */
 typedef std::function<void(int)> TaskFunction;
-// What a parallel task runs: every worker that runs the task calls it with the task's shared
-// counter, from which the calls take the indices of their items.
+/**
+ * What a parallel task runs: every worker that runs the task calls it with the task's shared counter, from
+ * which the calls take the indices of their items.
+ */
 typedef std::function<void(std::atomic<int>&)> ParallelTaskFunction;
 
-// A light event finalized with its owner (the shape of nn::os::LightEvent; include/nn here
-// only declares the C functions).
+/**
+ * A light event finalized with its owner (the shape of nn::os::LightEvent; include/nn here only declares
+ * the C functions).
+ */
 class TaskEvent {
 public:
     TaskEvent() { nn::os::InitializeLightEvent(&m_Event, false, nn::os::EventClearMode_ManualClear); }
     TaskEvent(bool signaled, nn::os::EventClearMode clearMode) {
         nn::os::InitializeLightEvent(&m_Event, signaled, clearMode);
     }
-    // Zeroed only; initialize() sets it up (the pool's workers, in their constructor's body).
+    /** Zeroed only; initialize() sets it up (the pool's workers, in their constructor's body). */
     struct ZeroTag {};
     explicit TaskEvent(ZeroTag) : m_Event() {}
     ~TaskEvent() { nn::os::FinalizeLightEvent(&m_Event); }
@@ -51,7 +54,7 @@ public:
     nn::os::LightEventType m_Event;
 };
 
-// The work of one task.
+/** The work of one task. */
 struct TaskDesc {
     TaskDesc() : m_IsExclusive(false), m_IsParallel(true) {}
     TaskDesc(bool exclusive, bool parallel) : m_IsExclusive(exclusive), m_IsParallel(parallel) {}
@@ -75,16 +78,16 @@ public:
     Task() : m_Counter(0), m_Entered(0), m_Completed(0), m_Begun(0), m_Finishers(0) { m_Done.signal(); }
     ~Task() { wait(); }
 
-    // Waits for the task, then makes it run `function` (0x7100a8e050).
+    /** Waits for the task, then makes it run `function`. */
     void set(const TaskFunction& function);
-    // The same, as an exclusive task (0x7100a8e214).
+    /** The same, as an exclusive task. */
     void setExclusive(const TaskFunction& function);
-    // The same, as an exclusive task that runs `function` in parallel (0x7100a8e3dc).
+    /** The same, as an exclusive task that runs `function` in parallel. */
     void setParallel(const ParallelTaskFunction& function);
 
     bool hasFunction() const { return m_Desc.m_Main != nullptr || m_Desc.m_Sub != nullptr; }
 
-    // Makes the task ready to be queued again.
+    /** Makes the task ready to be queued again. */
     void reset() {
         m_Counter = 0;
         m_Entered = 0;
@@ -95,7 +98,7 @@ public:
     }
 
     void wait() { m_Done.wait(); }
-    // True when the task is done; does not block.
+    /** True when the task is done; does not block. */
     bool tryWait() { return m_Done.tryWait(); }
 
     TaskEvent m_Done;               // 0x00
@@ -110,14 +113,15 @@ public:
 static_assert(sizeof(Task) == 0xa0, "Task layout");
 static_assert(offsetof(Task, m_Finishers) == 0x90, "Task layout");
 
-// The tasks of one render object (std::array's constructor 0x7100a8e5a4, destructor
-// 0x7100a8e754).
+/** The tasks of one render object. */
 typedef std::array<Task, 8> TaskArray;
 
 // Queues tasks for the worker threads ("gfx::ParallelManager", one per core).
 class TaskManager;
-// Makes the manager the one in use (g_TaskManager) before its members are made, and clears it
-// after they are destroyed.
+/**
+ * Makes the manager the one in use (g_TaskManager) before its members are made, and clears it after they are
+ * destroyed.
+ */
 struct TaskManagerSelf {
     explicit TaskManagerSelf(TaskManager* manager);
     ~TaskManagerSelf();
@@ -129,9 +133,9 @@ public:
     static const s32 QUEUE_SIZE = 0x100;
     static const size_t STACK_SIZE = 0x80000;
 
-    // A worker thread (0x1f8 bytes).
+    /** A worker thread (0x1f8 bytes). */
     struct Thread {
-        // Frees a thread's stack.
+        /** Frees a thread's stack. */
         struct StackDeleter {
             void operator()(void* stack) const { mem::g_Manager->Free(stack); }
         };
@@ -151,26 +155,25 @@ public:
         bool m_IsLast = false;                        // 0x1f0
     };
 
-    // Clears the manager and makes it the one in use (0x7100a8d574).
+    /** Clears the manager and makes it the one in use. */
     TaskManager();
-    // Flushes the queue and ends the threads (0x7100a8d6a8).
+    /** Flushes the queue and ends the threads. */
     ~TaskManager();
-    // Starts the worker threads (0x7100a8d870).
+    /** Starts the worker threads. */
     void startThreads();
-    void push(Task* task);  // 0x7100a8dba8
-    // Wakes the workers, waits until they have run everything pushed and empties the queue
-    // (0x7100a8da40; provisional name).
+    void push(Task* task);
+    /** Wakes the workers, waits until they have run everything pushed and empties the queue. */
     void kick();
-    // A worker thread's loop (0x7100a8dc90).
+    /** A worker thread's loop. */
     static void ThreadMain(void* arg);
 
     std::array<Thread, THREAD_COUNT> m_Threads;  // 0x000
-    // The queue's mutex, made with the manager's members.
+    /** The queue's mutex, made with the manager's members. */
     struct QueueMutex : nn::os::MutexType {
         QueueMutex() { nn::os::InitializeMutex(this, false, 0); }
         ~QueueMutex() { nn::os::FinalizeMutex(this); }
     };
-    // The flush event.
+    /** The flush event. */
     struct FlushEvent : nn::os::EventType {
         FlushEvent() { nn::os::InitializeEvent(this, false, nn::os::EventClearMode_ManualClear); }
     };
@@ -190,34 +193,39 @@ static_assert(offsetof(TaskManager, m_Exit) == 0xe58, "TaskManager layout");
 static_assert(sizeof(TaskManager::Thread) == 0x1f8, "TaskManager::Thread layout");
 static_assert(offsetof(TaskManager::Thread, m_IsLast) == 0x1f0, "TaskManager::Thread layout");
 
-// The manager in use (0x71025250b0). Defined in a unit not decompiled yet.
+/** The manager in use. */
 extern TaskManager* g_TaskManager;
 
-// What the workers of a WorkerPool run: called by each with the run's shared counter, from
-// which the calls take the indices of their items.
+/**
+ * What the workers of a WorkerPool run: called by each with the run's shared counter, from which the calls
+ * take the indices of their items.
+ */
 typedef std::function<void(std::atomic<int>*)> WorkerFunction;
 
-// A thread of the worker pool (0x1f0 bytes, made by the pool's constructor).
+/** A thread of the worker pool (0x1f0 bytes, made by the pool's constructor). */
 class Worker {
 public:
     static const size_t STACK_SIZE = 0x40000;
 
-    // Frees a worker's stack.
+    /** Frees a worker's stack. */
     struct StackDeleter {
         void operator()(void* stack) const { mem::g_Manager->Free(stack); }
     };
 
-    // Inline in the pool's constructor.
-    // The events are zeroed with the other members and set up in the body.
+    /**
+     * Inline in the pool's constructor. The events are zeroed with the other members and set up in the body.
+     */
     Worker() : m_Stack(mem::g_Manager->Alloc(STACK_SIZE, 0x1000, 0)) {
-        // FAKE: main keeps the second event's address in a saved register across the first call.
+        // FAKE: the original keeps the second event's address in a saved register across the first call.
         TaskEvent* idle = &m_Idle;
         FAKE_VALUE_VOLATILE(idle);
         m_Start.initialize(false, nn::os::EventClearMode_AutoClear);
         idle->initialize(true, nn::os::EventClearMode_ManualClear);
     }
-    // Wakes the thread with no function, which ends it; the events and the stack go with the
-    // members. Inline in the pool's constructor (the vector's reallocation).
+    /**
+     * Wakes the thread with no function, which ends it; the events and the stack go with the members. Inline
+     * in the pool's constructor (the vector's reallocation).
+     */
     ~Worker() {
         m_Start.signal();
         nn::os::WaitThread(&m_Thread);
@@ -234,20 +242,20 @@ public:
 static_assert(sizeof(Worker) == 0x1f0, "Worker layout");
 static_assert(offsetof(Worker, m_Counter) == 0x1e8, "Worker layout");
 
-// The threads that run the scenes' parallel updates (SceneObj::_update).
+/** The threads that run the scenes' parallel updates (SceneObj::_update). */
 class WorkerPool {
 public:
-    // Starts a worker on every core the thread may run on other than the current one
-    // (0x71002f0f70; the threads are named "UTIL_Variance").
+    /**
+     * Starts a worker on every core the thread may run on other than the current one (the threads are named
+     * "UTIL_Variance").
+     */
     WorkerPool();
 
-    // A worker's thread: runs the function it is handed until it is woken with none
-    // (0x71002f125c).
-    // Hidden: main's pool constructor (another unit) takes its address with adrp/add.
-    // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+    /** A worker's thread: runs the function it is handed until it is woken with none. */
+    // Kept (possibly original): hidden, as the pool's constructor takes its address directly.
     __attribute__((visibility("hidden"))) static void WorkerMain(void* arg);
 
-    // Hands `function` and `counter` to every worker and wakes it. Only inlined copies exist.
+    /** Hands `function` and `counter` to every worker and wakes it. */
     void start(const WorkerFunction* function, std::atomic<int>* counter) {
         size_t count = m_Workers.size();
         for (size_t i = 0; i < count; i++) {
@@ -259,7 +267,7 @@ public:
             worker->m_Start.signal();
         }
     }
-    // Waits until every worker is idle again. Only inlined copies exist.
+    /** Waits until every worker is idle again. */
     void waitIdle() {
         size_t count = m_Workers.size();
         for (size_t i = 0; i < count; i++) {
@@ -267,8 +275,10 @@ public:
         }
     }
 
-    // Runs `function` on every worker of the pool in use and on the calling thread, and waits
-    // for the workers (defined after g_WorkerPool). Only inlined copies exist.
+    /**
+     * Runs `function` on every worker of the pool in use and on the calling thread, and waits for the workers
+     * (defined after g_WorkerPool).
+     */
     static void run(const WorkerFunction& function);
 
     // The core the pool was made on, which runs no worker, and the cores the thread may use.
@@ -279,10 +289,10 @@ public:
 static_assert(sizeof(WorkerPool) == 0x28, "WorkerPool layout");
 static_assert(offsetof(WorkerPool, m_Workers) == 0x10, "WorkerPool layout");
 
-// The pool in use (0x710251c818). Defined in a unit not decompiled yet.
+/** The pool in use. */
 extern WorkerPool* g_WorkerPool;
 
-// FAKE: always_inline; main inlines all three calls in SceneObj::_update, which clang keeps out of
+// FAKE: always_inline; the original inlines all three calls in SceneObj::_update, which clang keeps out of
 // line as too costly.
 __attribute__((always_inline)) inline void WorkerPool::run(const WorkerFunction& function) {
     std::atomic<int> counter(0);

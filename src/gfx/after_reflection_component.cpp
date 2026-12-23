@@ -13,27 +13,25 @@
 
 namespace gfx {
 
-// The renderer's category switch for a setting's kind (src/gfx/scene_obj.cpp; main inlines it
-// only at the link, so the kind names are loaded from memory).
+/** The renderer's category switch for a setting's kind (src/gfx/scene_obj.cpp). */
 s32 GetAfterReflectionCategory(std::string_view kind);
 
 AfterReflectionComponent::AfterReflectionComponent() = default;
 
-// The vectors and the shared setting destroy themselves.
-// 0x7100a8ca14
+/** The vectors and the shared setting destroy themselves. */
 AfterReflectionComponent::~AfterReflectionComponent() {}
 
-// Decides each frame whether the model is drawn in the after reflection: its setting and its category must be on and
-// it must be inside the reflection camera's view. Passes the result on to the linked texture, if there is one.
-// 0x7100a8d5a0
+/**
+ * Decides each frame whether the model is drawn in the after reflection: its setting and its category must be
+ * on and it must be inside the reflection camera's view. Passes the result on to the linked texture, if there
+ * is one.
+ */
 void AfterReflectionComponent::calc() {
     models::DefaultObj* model = m_Model;
     if (model->isHidden()) {
         return;
     }
     AfterReflectionSetting* setting = m_Setting.get();
-    // An int, not a bool: the "!categoryOn" test then folds early into the
-    // m_Enable branch and keeps the category flag positive, as in the original.
     s32 categoryOn = setting->m_IgnoreCategoryFlag ||
                      g_Manager->m_Renderer->m_AfterReflectionCategories[GetAfterReflectionCategory(setting->m_Kind)];
     bool shown = false;
@@ -62,7 +60,7 @@ void AfterReflectionComponent::calc() {
     }
 }
 
-// 0x7100a8ce1c
+/** Binds the component to `model`, sharing `source`'s setting or making one from `arg`. */
 void AfterReflectionComponent::attach(models::DefaultObj* model, const AfterReflectionComponent* source,
                                       const AfterReflectionSetting::InitArg& arg) {
     if (m_Model != nullptr) {
@@ -87,7 +85,7 @@ void AfterReflectionComponent::attach(models::DefaultObj* model, const AfterRefl
     m_Link = arg.m_Link;
 }
 
-// 0x7100a8cf84
+/** Adds shape `shapeIndex` to m_Shapes, or to m_AlternateShapes. */
 void AfterReflectionComponent::addShape(s32 shapeIndex, bool alternate) {
     if (shapeIndex < 0) {
         return;
@@ -99,8 +97,7 @@ void AfterReflectionComponent::addShape(s32 shapeIndex, bool alternate) {
     }
 }
 
-// An alternate shape is never drawn; with no shapes listed every other shape is.
-// 0x7100a8d16c
+/** An alternate shape is never drawn; with no shapes listed every other shape is. */
 bool AfterReflectionComponent::isShapeDrawn(s32 shapeIndex) const {
     for (s32 shape : m_AlternateShapes) {
         if (shape == shapeIndex) {
@@ -118,7 +115,7 @@ bool AfterReflectionComponent::isShapeDrawn(s32 shapeIndex) const {
     return false;
 }
 
-// 0x7100a8d1c0
+/** Whether the reflection is on and its category is drawn. */
 bool AfterReflectionComponent::isEnabled() const {
     if (m_Model->isHidden()) {
         return false;
@@ -129,6 +126,7 @@ bool AfterReflectionComponent::isEnabled() const {
     return setting->m_Enable && categoryOn;
 }
 
+/** The flags of the setting the component shares. */
 s32 AfterReflectionComponent::getFlags() const {
     return m_Setting->m_Flags;
 }

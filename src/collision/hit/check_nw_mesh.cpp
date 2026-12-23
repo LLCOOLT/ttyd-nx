@@ -4,9 +4,7 @@ namespace collision {
 
 namespace mesh {
 
-// The mesh of a map without collision files: an empty scene and tree, named "コリジョンなし"
-// (no collision).
-// 0x710093b0c0
+/** The mesh of a map without collision files: an empty scene and tree, named "コリジョンなし" (no collision). */
 std::shared_ptr<MeshData> MeshData::CreateEmpty() {
     std::shared_ptr<MeshData> mesh = std::make_shared<hit::CheckNwMesh>();
     // FAKE: placement new into mem::g_Manager->Alloc: main reloads the members after the
@@ -21,7 +19,6 @@ std::shared_ptr<MeshData> MeshData::CreateEmpty() {
 
 namespace hit {
 
-// 0x710093b3cc
 CheckNwMesh::~CheckNwMesh() {}
 
 }  // namespace hit

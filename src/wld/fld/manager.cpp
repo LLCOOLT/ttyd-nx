@@ -114,7 +114,7 @@ __attribute__((always_inline)) Manager::Manager()
       m_PrevSkip(false),
       m_RequestGameOver(false),
       m_BattleStarting(false),
-      pad_1cd(),
+      m_NoMenu(), pad_1ce(),
       m_GameOverFrame(0),
       pad_1f8(),
       m_CinemaIn(false),
@@ -130,7 +130,7 @@ __attribute__((always_inline)) Manager::Manager()
       m_HouseChanged(false),
       m_DisableNoAutoCinema(false),
       m_DisablePushDeathGroupLog(false),
-      m_Unk210(0),
+      m_BtlSetupTable(nullptr),
       m_GobjItemParam(nullptr),
       m_DisableCpuBoost(false),
       m_Unk224{-1000.0f, 1000.0f, -1000.0f, 1000.0f},
@@ -283,7 +283,7 @@ void Manager::update() {
         ui::hud::winMain();
         ui::hud::StatusWindowMain();
         if ((ui::hud::g_WinWork.flags & ui::hud::WIN_OPEN_DISABLED) ||
-            (wld::GetSeq() == 2 && !g_Manager->pad_1cd[0] && !g_Manager->m_BattleStarting &&
+            (wld::GetSeq() == 2 && !g_Manager->m_NoMenu && !g_Manager->m_BattleStarting &&
              !g_Manager->m_RequestGameOver)) {
             ui::hud::winModelUpdate();
         }

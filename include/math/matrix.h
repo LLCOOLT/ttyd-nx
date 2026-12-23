@@ -49,26 +49,26 @@ public:
     void set_axis_w(const Vec3& v);
     void Set(const Vec3& x, const Vec3& y, const Vec3& z, const Vec3& w);
 
-    // The scale `v` on the diagonal; the translation stays.
+    /** The scale `v` on the diagonal; the translation stays. */
     void SetScale(const Vec3& v);
     void SetTranslate(const Vec3& v);
-    // The rotation part from a quaternion, or from rotation angles in radians (0x71002827c4).
+    /** The rotation part from a quaternion, or from rotation angles in radians. */
     void SetRotate(const Quat& v);
     void SetRotate(const Vec3& v);
-    // The identity, then a rotation by `degree` about the axis 'x', 'y' or 'z' (0x7100283430).
+    /** The identity, then a rotation by `degree` about the axis 'x', 'y' or 'z'. */
     void SetRotateAxis(char axis, f32 degree);
 
-    // Transposes the rotation part; the translation becomes 0.
+    /** Transposes the rotation part; the translation becomes 0. */
     void Transpose();
-    // Inverts the matrix; false (and the zero matrix) when it is singular.
+    /** Inverts the matrix; false (and the zero matrix) when it is singular. */
     inline bool Inverse();
-    // The inverse, transposed: the matrix that transforms normals.
+    /** The inverse, transposed: the matrix that transforms normals. */
     inline bool InverseTranspose();
 
-    // The point `v` transformed: v.x * x + v.y * y + v.z * z + w.
+    /** The point `v` transformed: v.x * x + v.y * y + v.z * z + w. */
     Vec3 Transform(const Vec3& v) const;
 
-    // The direction `v` transformed (no translation).
+    /** The direction `v` transformed (no translation). */
     Vec3 TransformNormal(const Vec3& v) const;
 
     Mtx43& operator=(const Mtx43& m);
@@ -109,7 +109,7 @@ public:
         return *this;
     }
 
-    // Script namespace `math::Mtx43`.
+    /** Script namespace `math::Mtx43`. */
     static Mtx43 MakeTranslation(const Vec3& value) {
         const float32x4_t axisX = {1.0f, 0.0f, 0.0f, 0.0f};
         const float32x4_t axisY = {0.0f, 1.0f, 0.0f, 0.0f};
@@ -168,7 +168,7 @@ public:
     void Set(const Vec4& x, const Vec4& y, const Vec4& z, const Vec4& w);
 
     void Transpose();
-    // Inverts the matrix; false (and the zero matrix) when it is singular.
+    /** Inverts the matrix; false (and the zero matrix) when it is singular. */
     inline bool Inverse();
     bool InverseTranspose();
 
@@ -176,7 +176,7 @@ public:
 
     Vec4 Transform(const Vec4& v) const;
 
-    // The point `v` transformed and divided by the resulting w.
+    /** The point `v` transformed and divided by the resulting w. */
     Vec3 TransformCoord(const Vec3& v) const;
 
     Mtx44& operator=(const Mtx44& m);
@@ -191,7 +191,7 @@ public:
         float32x4x4_t other = m._m;
         return Mtx44(nn::util::neon::MatrixMultiply4x4(_m, other));
     }
-    // This matrix times a 4x3 one, extended by the column (0, 0, 0, 1).
+    /** This matrix times a 4x3 one, extended by the column (0, 0, 0, 1). */
     Mtx44 operator*(const Mtx43& m) const;
     Mtx44 operator*(f32 f) const { return Mtx44(nn::util::neon::MatrixMultiply(_m, f)); }
     Mtx44 operator/(f32 f) const { return Mtx44(nn::util::neon::MatrixMultiply(_m, 1.0f / f)); }
@@ -218,7 +218,7 @@ public:
         return *this;
     }
 
-    // Script namespace `math::Mtx44`.
+    /** Script namespace `math::Mtx44`. */
     static Mtx44 MakeTranspose(const Mtx44& value);
     static Mtx44 PerspectiveRightHanded(f32 width, f32 height, f32 nearClip, f32 farClip);
     static Mtx44 PerspectiveFieldOfViewRightHanded(f32 fieldOfView, f32 aspectRatio, f32 nearClip, f32 farClip);
@@ -251,6 +251,7 @@ inline Mtx44 Mtx43::ToMatrix4x4f(const Mtx43& value) {
     return m;
 }
 
+/** The inverse of `m`; `pOutDeterminant` gets its determinant. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline float32x4x4_t Mtx44::InverseNeon(float* pOutDeterminant,
                                                                       const float32x4x4_t& m) {

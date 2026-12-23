@@ -24,8 +24,10 @@
 
 namespace dbg {
 
-// Runs a getter script function in a new context of `script` until the context ends. G is the
-// script's return type: a value (nothing runs without a script) or a pointer to one.
+/**
+ * Runs a getter script function in a new context of `script` until the context ends. G is the script's
+ * return type: a value (nothing runs without a script) or a pointer to one.
+ */
 template <class G>
 struct Getter {
     template <class T>
@@ -38,6 +40,7 @@ struct Getter<G*> {
     static T Call(asIScriptFunction* getter, const as::ScriptHandle& script);
 };
 
+/** Calls a script getter that returns a G and gives its value as a T, 0 when the script is gone. */
 template <class G>
 template <class T>
 T Getter<G>::Call(asIScriptFunction* getter, const as::ScriptHandle& script) {
@@ -88,11 +91,12 @@ inline asIScriptContext* ArgScriptContext(const as::ContextHandle& handle) {
     return static_cast<as::Context*>(ptr)->m_ScriptContext;
 }
 
-// The setter's argument, by the value type.
+/** The setter's argument, by the value type. */
 inline void SetArg(asIScriptContext* context, bool value) {
     context->SetArgByte(0, value);
 }
 
+/** Hands a new value to a script setter, as its first argument. */
 inline void SetArg(asIScriptContext* context, s32 value) {
     context->SetArgDWord(0, value);
 }
@@ -105,8 +109,10 @@ inline void SetArg(asIScriptContext* context, const math::Vec3& value) {
     context->SetArgObject(0, const_cast<math::Vec3*>(&value));
 }
 
-// Runs `setter` with `value` in a new context of `script` until the context ends (S is the
-// script's parameter type); nothing runs without a script.
+/**
+ * Runs `setter` with `value` in a new context of `script` until the context ends (S is the script's
+ * parameter type); nothing runs without a script.
+ */
 // FAKE: always_inline; the game inlines every setter into its lambda.
 template <class T, class S>
 __attribute__((always_inline)) inline void CallSetter(asIScriptFunction* setter, const as::ScriptHandle& script, const T& value) {
@@ -127,8 +133,7 @@ __attribute__((always_inline)) inline void CallSetter(asIScriptFunction* setter,
     }
 }
 
-// A vector getter starts from the zero vector.
-// 0x710089cc80
+/** A vector getter starts from the zero vector. */
 template <>
 template <>
 math::Vec3 Getter<math::Vec3>::Call<math::Vec3>(asIScriptFunction* getter, const as::ScriptHandle& script) {
@@ -149,13 +154,13 @@ math::Vec3 Getter<math::Vec3>::Call<math::Vec3>(asIScriptFunction* getter, const
     return math::Vec3(value._v);
 }
 
-// A script string's copy as a C++ string.
+/** A script string's copy as a C++ string. */
 static inline std::string ToStdString(as::string str) {
     as::string text = str;
     return std::string(text.data(), text.size());
 }
 
-// A script string getter's value as the C++ string the watch shows.
+/** A script string getter's value as the C++ string the watch shows. */
 template <>
 template <>
 std::string Getter<as::string>::Call<std::string>(asIScriptFunction* getter, const as::ScriptHandle& script) {
@@ -209,23 +214,24 @@ namespace dbg {
 
 std::vector<GraphData*> g_Graphs;
 
-// The windows and buttons that EntryWindow, EntryButton and EntrySimpleButton add to the system
-// root menu: those of the script "dbg_common" (0x71025f2d08) and those of the other scripts
-// (0x71025f2d20).
-// FAKE: the lists' element type is DebugWindow* (the only std::list instantiation in the binary,
-// 0x710088055c), though the entries are ChildWindows; the casts below are ours.
+// The windows and buttons that EntryWindow, EntryButton and EntrySimpleButton add to the system root
+// menu: those of the script "dbg_common" and those of the other scripts
+// FAKE: the lists' element type is DebugWindow* although the entries are ChildWindows, so the code
+// below has to cast them.
 static std::list<DebugWindow*> s_CommonEntries;
 static std::list<DebugWindow*> s_Entries;
 
-// The release build keeps only the path of an entry with a function: it builds the path and drops
-// the function.
+/**
+ * The release build keeps only the path of an entry with a function: it builds the path and drops the
+ * function.
+ */
 static void AddButtonEntry(const std::string& path, std::function<void()> func) {}
 static void AddLabelEntry(const std::string& path, std::function<void(ui::CanvasRenderer*)> draw) {}
+/** Adds a window to the debug menu. Does nothing in the release build. */
 static void AddWindowEntry(const std::string& path, const std::string& name, const std::function<void()>& open,
                            std::function<void(ui::Window*)> close) {}
 
-// Empties the system root menu (0x71008805f0; wld::fld::Manager::releaseMap calls it).
-// 0x71008805f0
+/** Empties the system root menu (wld::fld::Manager::releaseMap calls it). */
 void ClearEntries() {
     for (std::list<DebugWindow*>::iterator it = s_CommonEntries.begin(); it != s_CommonEntries.end(); ++it) {
         delete reinterpret_cast<ChildWindow*>(*it);
@@ -237,9 +243,10 @@ void ClearEntries() {
     s_Entries.clear();
 }
 
-// Runs a child window's function (or its destructor callback) with the window and its argument in
-// a new context of `script`, until the context ends.
-// 0x7100898b40
+/**
+ * Runs a child window's function (or its destructor callback) with the window and its argument in a new
+ * context of `script`, until the context ends.
+ */
 void CallWindowFunc(asIScriptFunction* func, const as::ScriptHandle& script, DebugWindow* const& window,
                     CScriptAny* const& arg) {
     if (script.get() == nullptr) {
@@ -317,36 +324,38 @@ ChildWindow::ChildWindow(asIScriptFunction* func, ui::ColorType displayColorType
 const u32 DebugWindow::ScriptRootWindowID = 0;
 const u32 DebugWindow::InvalidWindowID = 0xffffffff;
 
-// The release build keeps only the entries' paths: each entry builds its path and drops it.
+/** The release build keeps only the entries' paths: each entry builds its path and drops it. */
 static void AddEntry(const char* path) {
     std::string entry(path);
 }
 
+/** Adds a row that shows a value. */
 template <class T>
 void _AddWatch(const as::string& path, const as::string& name, const std::function<T()>& getter,
                ui::ColorType displayColorType) {
     AddEntry((path + name).c_str());
 }
 
-// The entry of a vector component; the release build drops it.
+/** The entry of a vector component; the release build drops it. */
 static void AddComponentEntry(const std::string& path, const std::function<f32()>& getter) {}
 
-// The entry of a colour editor, on the SDK vector type; the release build drops it.
+/** The entry of a colour editor, on the SDK vector type; the release build drops it. */
 static void AddColorEditEntry(const std::string& path, std::function<nn::util::Vector3f()> getter,
                               std::function<void(const nn::util::Vector3f&)> setter,
                               std::function<bool()> editable) {}
 
-// The entries of a colour editor on a vector of the caller's; the release build drops them.
+/** The entries of a colour editor on a vector of the caller's; the release build drops them. */
 static void AddColorEditEntry(const std::string& path, nn::util::Vector3f& value,
                               const ui::ColorType& displayColorType, std::function<bool()> editable) {}
+/** Adds a row that edits a colour. Does nothing in the release build. */
 static void AddColorEditEntry(const std::string& path, nn::util::Vector3f& value,
                               const ui::ColorType& displayColorType) {}
 
-// The entry of a colour editor that can always be edited; the release build drops it.
+/** The entry of a colour editor that can always be edited; the release build drops it. */
 static void AddColorEditEntry(const std::string& path, std::function<nn::util::Vector3f()> getter,
                               std::function<void(const nn::util::Vector3f&)> setter) {}
 
-// A vector watch also adds an entry for each component, next to the vector's own entry.
+/** A vector watch also adds an entry for each component, next to the vector's own entry. */
 template <>
 inline void _AddWatch<math::Vec3>(const as::string& path, const as::string& name,
                            const std::function<math::Vec3()>& getter, ui::ColorType displayColorType) {
@@ -368,13 +377,13 @@ static void AddColorEntry(const char* path, const ui::ColorType& displayColorTyp
     std::string entry(path);
 }
 
-// A usage entry also takes the format its value is shown with; the release build reads it and drops
-// it.
+/** A usage entry also takes the format its value is shown with; the release build reads it and drops it. */
 static void AddUsageEntry(const char* path, const as::string& fmt) {
     std::string entry(path);
     fmt.c_str();
 }
 
+/** Adds a row that shows how much of a maximum is used. */
 void _AddUsage(const as::string& path, const as::string& name, const as::string& fmt,
                const std::function<s32()>& getter, const std::function<s32()>& max_getter,
                ui::ColorType displayColorType) {
@@ -385,19 +394,20 @@ void _AddUsage(const as::string& path, const as::string& name, const as::string&
     }
 }
 
-// A watch or usage entry of a value the script passes by reference.
+/** A watch or usage entry of a value the script passes by reference. */
 template <class T>
 inline void _AddWatch(const as::string& path, const as::string& name, T& value, ui::ColorType displayColorType) {
     AddEntry((path + name).c_str());
 }
 
-// A string watch also reads the string.
+/** A string watch also reads the string. */
 template <>
 inline void _AddWatch<as::string>(const as::string& path, const as::string& name, as::string& value,
                                   ui::ColorType displayColorType) {
     AddUsageEntry((path + name).c_str(), value);
 }
 
+/** Adds a row that shows a vector. */
 template <>
 inline void _AddWatch<math::Vec3>(const as::string& path, const as::string& name, math::Vec3& value,
                                   ui::ColorType displayColorType) {
@@ -412,7 +422,7 @@ inline void _AddWatch<math::Vec3>(const as::string& path, const as::string& name
     AddComponentEntry(std::string((path + dir + "z").c_str()), [&value]() { return value.get_z(); });
 }
 
-// 0x7100899f60
+/** Adds a row that shows how much of a maximum is used. */
 void _AddUsage(const as::string& path, const as::string& name, const as::string& fmt, s32& value, s32& max_value,
                ui::ColorType displayColorType) {
     if (fmt != "") {
@@ -422,6 +432,7 @@ void _AddUsage(const as::string& path, const as::string& name, const as::string&
     }
 }
 
+/** Adds one of several buttons of which the pressed one sets a number, through functions. */
 inline void DebugWindow::AddRadioButton(const as::string& button_name, s32 index,
                                  const std::function<s32()>& getter,
                                  const std::function<void(const s32&)>& setter,
@@ -436,7 +447,6 @@ DebugWindow::DebugWindow() : m_ParentDebugWindow(nullptr) {
     m_IsDeleted = false;
 }
 
-// 0x7100880c78
 DebugWindow::DebugWindow(const as::string& windowName, u32 windowId)
     : m_ParentDebugWindow(nullptr) {
     m_WindowId = windowId;
@@ -448,20 +458,20 @@ DebugWindow::DebugWindow(const as::string& windowName, u32 windowId)
     m_IsDeleted = false;
 }
 
+/** Makes a debug window; the one with a name is a window of its own. */
 DebugWindow* DebugWindow::Create() {
     return new DebugWindow();
 }
 
-// 0x7100881300
 DebugWindow* DebugWindow::Create(const as::string& windowName) {
     return new DebugWindow(windowName, InvalidWindowID);
 }
 
+/** Counts one more user. */
 void DebugWindow::AddRef() {
     m_RefCount++;
 }
 
-// 0x7100880b44
 ChildWindow::~ChildWindow() {
     m_Func->Release();
     if (m_Arg != nullptr) {
@@ -473,18 +483,16 @@ ChildWindow::~ChildWindow() {
     m_Window->Release();
 }
 
-// 0x7100880bfc
+/** Counts one user less; the last one deletes the window. */
 void DebugWindow::Release() {
     if (--m_RefCount == 0) {
         delete this;
     }
 }
 
-// 0x7100880b30
 // FAKE: `used` keeps the empty member, which main has too, though nothing refers to it.
 __attribute__((used)) void DebugWindow::Update() {}
 
-// 0x7100899110
 DebugWindow::~DebugWindow() {
     for (std::list<ChildWindow*>::iterator it = m_ChildWindows.begin(); it != m_ChildWindows.end(); ++it) {
         delete *it;
@@ -498,7 +506,7 @@ DebugWindow::~DebugWindow() {
     AddEntry((GetFullPath() + "_f").c_str());
 }
 
-// 0x71008988c0
+/** Keeps a script function with its argument, for a row of the window. */
 DebugWindow::CallbackIterator DebugWindow::AddCallback(const as::string& name, s32 kind, asIScriptFunction* func,
                                                        CScriptAny* arg, ui::ColorType displayColorType) {
     CallbackIterator it = m_Callbacks.begin();
@@ -525,7 +533,7 @@ DebugWindow::CallbackIterator DebugWindow::AddCallback(const as::string& name, s
     return --m_Callbacks.end();
 }
 
-// 0x71008807a0
+/** Adds a button that calls a script function with an argument. */
 void DebugWindow::AddButton(const as::string& button_name, asIScriptFunction* func, CScriptAny* func_arg,
                             ui::ColorType displayColorType) {
     CallbackIterator button = AddCallback(button_name, 0, func, func_arg, displayColorType);
@@ -540,7 +548,7 @@ void DebugWindow::AddButton(const as::string& button_name, asIScriptFunction* fu
     }
 }
 
-// 0x710088090c
+/** Adds a button that calls a script function without arguments. */
 void DebugWindow::AddSimpleButton(const as::string& button_name, asIScriptFunction* simple_func,
                                   ui::ColorType displayColorType) {
     CallbackIterator button = AddCallback(button_name, 0, simple_func, nullptr, displayColorType);
@@ -585,8 +593,7 @@ void DebugWindow::AddSimpleButton(const as::string& button_name, asIScriptFuncti
     simple_func->Release();
 }
 
-// The label shows the name's last part, after its last '/'.
-// 0x710088165c
+/** The label shows the name's last part, after its last '/'. */
 void DebugWindow::AddLabelEx(const as::string& button_name, nn::util::Color4f color, f32 scale) {
     as::string label = button_name;
     size_t slash = label.find_last_of('/');
@@ -602,9 +609,10 @@ void DebugWindow::AddLabelEx(const as::string& button_name, nn::util::Color4f co
                   });
 }
 
-// Adds (or replaces, keeping its ID) the child window named `window_name`; InvalidWindowID when the
-// window cannot be a child.
-// 0x7100883a9c
+/**
+ * Adds (or replaces, keeping its ID) the child window named `window_name`; InvalidWindowID when the window
+ * cannot be a child.
+ */
 u32 DebugWindow::AddChildWindow(const as::string& window_name, asIScriptFunction* func, CScriptAny* func_arg,
                                 asIScriptFunction* destructor_callback, ui::ColorType displayColorType) {
     AddEntry((GetFullPath() + "_f").c_str());
@@ -662,15 +670,17 @@ u32 DebugWindow::AddChildWindow(const as::string& window_name, asIScriptFunction
     return (*child)->m_Window->m_WindowId;
 }
 
+/** The name of the window. */
 as::string DebugWindow::GetWindowName() const {
     return m_WindowName;
 }
 
+/** Whether this is the scripts' own root window. */
 bool DebugWindow::IsScriptRoot() const {
     return m_WindowId == ScriptRootWindowID;
 }
 
-// The path of the window's menu: the path names of its parents and its own, joined by '>'.
+/** The path of the window's menu: the path names of its parents and its own, joined by '>'. */
 as::string DebugWindow::GetFullPath() const {
     if (m_WindowId == ScriptRootWindowID) {
         return m_PathName;
@@ -678,11 +688,12 @@ as::string DebugWindow::GetFullPath() const {
     return m_ParentDebugWindow->GetFullPath() + ">" + GetPathName();
 }
 
+/** The path of the row `button_name` in the debug menu. */
 as::string DebugWindow::GetButtonPath(const as::string& button_name) const {
     return GetFullPath() + "/" + button_name;
 }
 
-// The next window ID of the script root, skipping the root's ID and the invalid one.
+/** The next window ID of the script root, skipping the root's ID and the invalid one. */
 u32 DebugWindow::GenerateWindowID() {
     DebugWindow* root = GetScriptRoot();
     u32 id = root->m_LastWindowId;
@@ -693,20 +704,24 @@ u32 DebugWindow::GenerateWindowID() {
     return id;
 }
 
+/** Takes the window out of the debug menu. Does nothing in the release build. */
 void DebugWindow::DeleteWindow() {
     AddEntry(GetFullPath().c_str());
 }
 
+/** Whether the window is in the debug menu; never in the release build. */
 bool DebugWindow::IsCreateWindow() {
     AddEntry(GetFullPath().c_str());
     return false;
 }
 
+/** Adds one of several buttons of which the pressed one sets a number, kept in a variable. */
 void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, s32& value,
                                  ui::ColorType displayColorType) {
     AddEntry(GetButtonPath(button_name).c_str());
 }
 
+/** Adds a line of text. Does nothing in the release build. */
 void DebugWindow::AddLabel(const as::string& button_name) {
     AddLabel(button_name, ui::COLOR_TYPE_NUM);
 }
@@ -715,6 +730,7 @@ void DebugWindow::AddLabel(const as::string& button_name, ui::ColorType displayC
     AddColorEntry(GetButtonPath(button_name).c_str(), displayColorType);
 }
 
+/** Adds a line between rows. Does nothing in the release build. */
 void DebugWindow::AddSeparator(const as::string& path_name) {
     AddSeparator(path_name, ui::COLOR_TYPE_NUM);
 }
@@ -723,6 +739,7 @@ void DebugWindow::AddSeparator(const as::string& path_name, ui::ColorType displa
     AddColorEntry(GetButtonPath(path_name).c_str(), displayColorType);
 }
 
+/** Adds a long line between rows. Does nothing in the release build. */
 void DebugWindow::AddSeparatorLong(const as::string& path_name) {
     AddSeparatorLong(path_name, ui::COLOR_TYPE_NUM);
 }
@@ -731,6 +748,7 @@ void DebugWindow::AddSeparatorLong(const as::string& path_name, ui::ColorType di
     AddColorEntry(GetButtonPath(path_name).c_str(), displayColorType);
 }
 
+/** Starts a new line. Does nothing in the release build. */
 void DebugWindow::AddBr(const as::string& path_name) {
     AddBr(path_name, ui::COLOR_TYPE_NUM);
 }
@@ -739,6 +757,7 @@ void DebugWindow::AddBr(const as::string& path_name, ui::ColorType displayColorT
     AddColorEntry(GetButtonPath(path_name).c_str(), displayColorType);
 }
 
+/** Adds a row that shows a value, kept in a variable. */
 void DebugWindow::AddWatch(const as::string& button_name, bool& value, ui::ColorType displayColorType) {
     _AddWatch(GetButtonPath(""), button_name, value, displayColorType);
 }
@@ -751,7 +770,6 @@ void DebugWindow::AddWatch(const as::string& button_name, f32& value, ui::ColorT
     _AddWatch(GetButtonPath(""), button_name, value, displayColorType);
 }
 
-// 0x7100882060
 void DebugWindow::AddWatch(const as::string& button_name, math::Vec3& value, ui::ColorType displayColorType) {
     _AddWatch(GetButtonPath(""), button_name, value, displayColorType);
 }
@@ -760,16 +778,19 @@ void DebugWindow::AddWatch(const as::string& button_name, as::string& value, ui:
     _AddWatch(GetButtonPath(""), button_name, value, displayColorType);
 }
 
+/** Adds a row that shows how much of a maximum is used, kept in a variable. */
 void DebugWindow::AddUsage(const as::string& button_name, s32& value, s32& max_value,
                            ui::ColorType displayColorType) {
     _AddUsage(GetButtonPath(""), button_name, "", value, max_value, displayColorType);
 }
 
+/** Adds a row that shows how much of a maximum is used, in the format `fmt`, kept in a variable. */
 void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, s32& value, s32& max_value,
                            ui::ColorType displayColorType) {
     _AddUsage(GetButtonPath(""), button_name, fmt, value, max_value, displayColorType);
 }
 
+/** Adds a row that edits a value, kept in a variable. */
 void DebugWindow::AddEdit(const as::string& button_name, bool& value, ui::ColorType displayColorType) {
     AddEntry(GetButtonPath(button_name).c_str());
 }
@@ -786,6 +807,7 @@ void DebugWindow::AddEdit(const as::string& button_name, math::Vec3& value, ui::
     AddEntry(GetButtonPath(button_name).c_str());
 }
 
+/** Adds a row that edits a value between `min` and `max`, kept in a variable. */
 void DebugWindow::AddEdit(const as::string& button_name, s32& value, s32 min, s32 max,
                           ui::ColorType displayColorType) {
     AddEntry(GetButtonPath(button_name).c_str());
@@ -801,7 +823,7 @@ void DebugWindow::AddEdit(const as::string& button_name, math::Vec3& value, math
     AddEntry(GetButtonPath(button_name).c_str());
 }
 
-// The radio buttons behind the script callback overloads.
+/** The radio buttons behind the script callback overloads. */
 template <class G, class S>
 void DebugWindow::AddRadioButtonCore(const as::string& button_name, s32 index, asIScriptFunction* getter,
                                      asIScriptFunction* setter, ui::ColorType displayColorType) {
@@ -814,6 +836,10 @@ void DebugWindow::AddRadioButtonCore(const as::string& button_name, s32 index, a
     setter->Release();
 }
 
+/**
+ * Adds one of several buttons of which the pressed one sets a number, through script functions. The
+ * overloads take each way in which they can hand the value over.
+ */
 void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, Callback::GetS32* getter, Callback::SetS32* setter, ui::ColorType displayColorType) {
     AddRadioButtonCore<s32, s32>(button_name, index, AsFunction(getter), AsFunction(setter), displayColorType);
 }
@@ -878,16 +904,19 @@ void DebugWindow::AddRadioButton(const as::string& button_name, s32 index, Callb
     AddRadioButtonCore<s32*, s32*>(button_name, index, AsFunction(getter), AsFunction(setter), displayColorType);
 }
 
+/** Adds a row that shows how much of a maximum is used, through functions. */
 void DebugWindow::AddUsage(const as::string& button_name, const std::function<s32()>& getter,
                            const std::function<s32()>& max_getter, ui::ColorType displayColorType) {
     _AddUsage(GetButtonPath(""), button_name, "", getter, max_getter, displayColorType);
 }
 
+/** Adds a row that shows how much of a maximum is used, in the format `fmt`, through functions. */
 void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, const std::function<s32()>& getter,
                            const std::function<s32()>& max_getter, ui::ColorType displayColorType) {
     _AddUsage(GetButtonPath(""), button_name, fmt, getter, max_getter, displayColorType);
 }
 
+/** Adds a row that edits a value, through functions. */
 void DebugWindow::AddEdit(const as::string& button_name, const std::function<bool()>& getter,
                           const std::function<void(const bool&)>& setter, ui::ColorType displayColorType) {
     AddEntry(GetButtonPath(button_name).c_str());
@@ -908,6 +937,7 @@ void DebugWindow::AddEdit(const as::string& button_name, const std::function<mat
     AddEntry(GetButtonPath(button_name).c_str());
 }
 
+/** Adds a row that edits a value between `min` and `max`, through functions. */
 void DebugWindow::AddEdit(const as::string& button_name, const std::function<s32()>& getter,
                           const std::function<void(const s32&)>& setter, s32 min, s32 max,
                           ui::ColorType displayColorType) {
@@ -926,7 +956,7 @@ inline void DebugWindow::AddEdit(const as::string& button_name, const std::funct
     AddEntry(GetButtonPath(button_name).c_str());
 }
 
-// 0x71008aaee8
+/** Adds a row that edits a colour, through functions. */
 inline void DebugWindow::AddFColorEdit(const as::string& button_name, const std::function<math::Vec3()>& getter,
                                        const std::function<void(const math::Vec3&)>& setter,
                                        ui::ColorType displayColorType, bool& is_editable) {
@@ -934,7 +964,6 @@ inline void DebugWindow::AddFColorEdit(const as::string& button_name, const std:
                       [&is_editable]() { return is_editable; });
 }
 
-// 0x71008acf78
 inline void DebugWindow::AddFColorEdit(const as::string& button_name, const std::function<math::Vec3()>& getter,
                                        const std::function<void(const math::Vec3&)>& setter,
                                        ui::ColorType displayColorType, asIScriptFunction* editableChecker) {
@@ -951,16 +980,17 @@ inline void DebugWindow::AddFColorEdit(const as::string& button_name, const std:
 }
 
 // The entries behind the script callback overloads. Each registers the script functions in the
-// window's callback list and passes lambdas that run them, in the script of the window's root,
-// to the entry of the value type.
+// window's callback list and passes lambdas that run them, in the script of the window's root, to the
+// entry of the value type.
 
-// A watch entry for a value read through `getter`.
+/** A watch entry for a value read through `getter`. */
 template <class T>
 inline void DebugWindow::AddWatch(const as::string& button_name, const std::function<T()>& getter,
                                   ui::ColorType displayColorType) {
     _AddWatch<T>(GetButtonPath(""), button_name, getter, displayColorType);
 }
 
+/** Adds a row that shows what a script getter returns. */
 template <class T, class G>
 void DebugWindow::AddWatchCore(const as::string& button_name, asIScriptFunction* getter,
                                ui::ColorType displayColorType) {
@@ -981,6 +1011,7 @@ void DebugWindow::AddWatchCore(const as::string& button_name, asIScriptFunction*
     getter->Release();
 }
 
+/** Adds a row that shows how much of a maximum is used, from two script getters. */
 template <class G, class M>
 void DebugWindow::AddUsageCore(const as::string& button_name, asIScriptFunction* getter,
                                asIScriptFunction* max_getter, ui::ColorType displayColorType) {
@@ -1023,6 +1054,7 @@ void DebugWindow::AddEditCore(const as::string& button_name, asIScriptFunction* 
     setter->Release();
 }
 
+/** Adds a row that edits a value through a script getter and setter. */
 template <class T, class G, class S>
 void DebugWindow::AddEditCore(const as::string& button_name, asIScriptFunction* getter, asIScriptFunction* setter,
                               T min, T max, ui::ColorType displayColorType) {
@@ -1038,6 +1070,7 @@ void DebugWindow::AddEditCore(const as::string& button_name, asIScriptFunction* 
     setter->Release();
 }
 
+/** Adds a row that edits a colour through a script getter and setter. */
 template <class T, class G, class S>
 void DebugWindow::AddFColorEditCore(const as::string& button_name, asIScriptFunction* getter,
                                     asIScriptFunction* setter, ui::ColorType displayColorType,
@@ -1070,6 +1103,10 @@ void DebugWindow::AddFColorEditCore(const as::string& button_name, asIScriptFunc
 }
 
 
+/**
+ * Adds a row that shows a bool, through script functions. The overloads take each way in which they can hand
+ * the value over.
+ */
 void DebugWindow::AddWatch(const as::string& button_name, Callback::GetBool* getter, ui::ColorType displayColorType) {
     AddWatchCore<bool, bool>(button_name, AsFunction(getter), displayColorType);
 }
@@ -1086,6 +1123,10 @@ void DebugWindow::AddWatch(const as::string& button_name, Callback::GetConstPtrB
     AddWatchCore<bool, bool*>(button_name, AsFunction(getter), displayColorType);
 }
 
+/**
+ * Adds a row that shows a whole number, through script functions. The overloads take each way in which they
+ * can hand the value over.
+ */
 void DebugWindow::AddWatch(const as::string& button_name, Callback::GetS32* getter, ui::ColorType displayColorType) {
     AddWatchCore<int, int>(button_name, AsFunction(getter), displayColorType);
 }
@@ -1102,6 +1143,10 @@ void DebugWindow::AddWatch(const as::string& button_name, Callback::GetConstPtrS
     AddWatchCore<int, int*>(button_name, AsFunction(getter), displayColorType);
 }
 
+/**
+ * Adds a row that shows a number, through script functions. The overloads take each way in which they can
+ * hand the value over.
+ */
 void DebugWindow::AddWatch(const as::string& button_name, Callback::GetF32* getter, ui::ColorType displayColorType) {
     AddWatchCore<f32, f32>(button_name, AsFunction(getter), displayColorType);
 }
@@ -1118,6 +1163,10 @@ void DebugWindow::AddWatch(const as::string& button_name, Callback::GetConstPtrF
     AddWatchCore<f32, f32*>(button_name, AsFunction(getter), displayColorType);
 }
 
+/**
+ * Adds a row that shows a vector, through script functions. The overloads take each way in which they can
+ * hand the value over.
+ */
 void DebugWindow::AddWatch(const as::string& button_name, Callback::GetVec3* getter, ui::ColorType displayColorType) {
     AddWatchCore<math::Vec3, math::Vec3>(button_name, AsFunction(getter), displayColorType);
 }
@@ -1134,6 +1183,10 @@ void DebugWindow::AddWatch(const as::string& button_name, Callback::GetConstPtrV
     AddWatchCore<math::Vec3, math::Vec3*>(button_name, AsFunction(getter), displayColorType);
 }
 
+/**
+ * Adds a row that shows a text, through script functions. The overloads take each way in which they can hand
+ * the value over.
+ */
 void DebugWindow::AddWatch(const as::string& button_name, Callback::GetString* getter, ui::ColorType displayColorType) {
     AddWatchCore<std::string, as::string>(button_name, AsFunction(getter), displayColorType);
 }
@@ -1150,6 +1203,10 @@ void DebugWindow::AddWatch(const as::string& button_name, Callback::GetConstPtrS
     AddWatchCore<std::string, as::string*>(button_name, AsFunction(getter), displayColorType);
 }
 
+/**
+ * Adds a row that shows how much of a maximum is used, through script functions. The overloads take each way
+ * in which they can hand the value over.
+ */
 void DebugWindow::AddUsage(const as::string& button_name, Callback::GetS32* getter, Callback::GetS32* max_getter, ui::ColorType displayColorType) {
     AddUsageCore<int, int>(button_name, AsFunction(getter), AsFunction(max_getter), displayColorType);
 }
@@ -1214,6 +1271,10 @@ void DebugWindow::AddUsage(const as::string& button_name, Callback::GetConstPtrS
     AddUsageCore<int*, int*>(button_name, AsFunction(getter), AsFunction(max_getter), displayColorType);
 }
 
+/**
+ * Adds a row that shows how much of a maximum is used, in the format `fmt`, through script functions. The
+ * overloads take each way in which they can hand the value over.
+ */
 void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt, Callback::GetS32* getter, Callback::GetS32* max_getter, ui::ColorType displayColorType) {
     AddUsageCore<int, int>(button_name, fmt, AsFunction(getter), AsFunction(max_getter), displayColorType);
 }
@@ -1278,6 +1339,10 @@ void DebugWindow::AddUsage(const as::string& button_name, const as::string& fmt,
     AddUsageCore<int*, int*>(button_name, fmt, AsFunction(getter), AsFunction(max_getter), displayColorType);
 }
 
+/**
+ * Adds a row that edits a bool, through script functions. The overloads take each way in which they can hand
+ * the value over.
+ */
 void DebugWindow::AddEdit(const as::string& button_name, Callback::GetBool* getter, Callback::SetBool* setter, ui::ColorType displayColorType) {
     AddEditCore<bool, bool, bool>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
 }
@@ -1342,6 +1407,10 @@ void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrBo
     AddEditCore<bool, bool*, bool*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
 }
 
+/**
+ * Adds a row that edits a whole number, through script functions. The overloads take each way in which they
+ * can hand the value over.
+ */
 void DebugWindow::AddEdit(const as::string& button_name, Callback::GetS32* getter, Callback::SetS32* setter, ui::ColorType displayColorType) {
     AddEditCore<int, int, int>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
 }
@@ -1406,6 +1475,10 @@ void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrS3
     AddEditCore<int, int*, int*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
 }
 
+/**
+ * Adds a row that edits a number, through script functions. The overloads take each way in which they can
+ * hand the value over.
+ */
 void DebugWindow::AddEdit(const as::string& button_name, Callback::GetF32* getter, Callback::SetF32* setter, ui::ColorType displayColorType) {
     AddEditCore<f32, f32, f32>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
 }
@@ -1470,6 +1543,10 @@ void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrF3
     AddEditCore<f32, f32*, f32*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
 }
 
+/**
+ * Adds a row that edits a vector, through script functions. The overloads take each way in which they can
+ * hand the value over.
+ */
 void DebugWindow::AddEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetVec3* setter, ui::ColorType displayColorType) {
     AddEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
 }
@@ -1534,6 +1611,10 @@ void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrVe
     AddEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), displayColorType);
 }
 
+/**
+ * Adds a row that edits a whole number between `min` and `max`, through script functions. The overloads take
+ * each way in which they can hand the value over.
+ */
 void DebugWindow::AddEdit(const as::string& button_name, Callback::GetS32* getter, Callback::SetS32* setter, s32 min, s32 max, ui::ColorType displayColorType) {
     AddEditCore<int, int, int>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
 }
@@ -1598,6 +1679,10 @@ void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrS3
     AddEditCore<int, int*, int*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
 }
 
+/**
+ * Adds a row that edits a number between `min` and `max`, through script functions. The overloads take each
+ * way in which they can hand the value over.
+ */
 void DebugWindow::AddEdit(const as::string& button_name, Callback::GetF32* getter, Callback::SetF32* setter, f32 min, f32 max, ui::ColorType displayColorType) {
     AddEditCore<f32, f32, f32>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
 }
@@ -1662,6 +1747,10 @@ void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrF3
     AddEditCore<f32, f32*, f32*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
 }
 
+/**
+ * Adds a row that edits a vector between `min` and `max`, through script functions. The overloads take each
+ * way in which they can hand the value over.
+ */
 void DebugWindow::AddEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetVec3* setter, math::Vec3 min, math::Vec3 max, ui::ColorType displayColorType) {
     AddEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
 }
@@ -1726,6 +1815,7 @@ void DebugWindow::AddEdit(const as::string& button_name, Callback::GetConstPtrVe
     AddEditCore<math::Vec3, math::Vec3*, math::Vec3*>(button_name, AsFunction(getter), AsFunction(setter), min, max, displayColorType);
 }
 
+/** Adds a row that edits a colour, kept in a variable. */
 inline void DebugWindow::AddFColorEdit(const as::string& button_name, math::Vec3& value,
                                        ui::ColorType displayColorType, bool& is_editable) {
     AddColorEditEntry(std::string(GetButtonPath(button_name).c_str()), value, displayColorType,
@@ -1750,10 +1840,18 @@ inline void DebugWindow::AddFColorEdit(const as::string& button_name, math::Vec3
     }
 }
 
+/**
+ * Adds a row that edits a colour, through script functions. The overloads take each way in which they can
+ * hand the value over.
+ */
 void DebugWindow::AddFColorEdit(const as::string& button_name, math::Vec3& value, Callback::GetBool* editableChecker) {
     AddFColorEdit(button_name, value, ui::COLOR_TYPE_NUM, AsFunction(editableChecker));
 }
 
+/**
+ * Adds a row that edits a colour, through script functions. The overloads take each way in which they can
+ * hand the value over.
+ */
 void DebugWindow::AddFColorEdit(const as::string& button_name, Callback::GetVec3* getter, Callback::SetVec3* setter, ui::ColorType displayColorType, bool& is_editable) {
     AddFColorEditCore<math::Vec3, math::Vec3, math::Vec3>(button_name, AsFunction(getter), AsFunction(setter), displayColorType, is_editable);
 }
@@ -2019,23 +2117,28 @@ const s32 SpotMode_Connect = 1;
 }  // namespace Spot
 }  // namespace dbg
 
+/** Whether enemies start no battles; never in the release build. */
 static bool IsNoEncount() {
     as::Context::current()->done();
     return false;
 }
 
+/** Whether Mario takes no damage; never in the release build. */
 static bool IsNoDamage() {
     as::Context::current()->done();
     return false;
 }
 
+/** Whether enemies do not see Mario; never in the release build. */
 static bool IsNoEnemyFind() {
     as::Context::current()->done();
     return false;
 }
 
-// The style of Line, with the colour read from the caller's argument at the last store (the arrow head's
-// call reads it after the other three).
+/**
+ * The style of Line, with the colour read from the caller's argument at the last store (the arrow head's
+ * call reads it after the other three).
+ */
 static inline void SetLineStyle(const math::Vec4& color) {
     dbg::g_DrawManager->m_Style->m_Enabled = true;
     dbg::g_DrawManager->m_Style->m_Segments = 5;
@@ -2043,8 +2146,7 @@ static inline void SetLineStyle(const math::Vec4& color) {
     dbg::g_DrawManager->m_Style->m_Color._v = color._v;
 }
 
-// The release build draws nothing: the natives only set the style of the line.
-// 0x7100881110
+/** The release build draws nothing: the natives only set the style of the line. */
 static void Line(math::Vec3 start, math::Vec3 end, math::Vec4 color) {
     float32x4_t value = color._v;
     dbg::g_DrawManager->m_Style->m_Enabled = true;
@@ -2053,7 +2155,7 @@ static void Line(math::Vec3 start, math::Vec3 end, math::Vec4 color) {
     dbg::g_DrawManager->m_Style->m_Color._v = value;
 }
 
-// 0x7100881160
+/** Draws a line on the screen. */
 static void Line2D(math::Vec3 start, math::Vec3 end, math::Vec4 color) {
     float32x4_t value = color._v;
     dbg::g_DrawManager->m_Style2D->m_Enabled = false;
@@ -2061,8 +2163,7 @@ static void Line2D(math::Vec3 start, math::Vec3 end, math::Vec4 color) {
     dbg::g_DrawManager->m_Style2D->m_Color._v = value;
 }
 
-// False when the arrow has no length.
-// 0x71008811a0
+/** False when the arrow has no length. */
 static bool ArrowHead(math::Vec3 start, math::Vec3 end, math::Vec4 color, f32 scale, f32 dirDeg) {
     math::Vec3 dir = end - start;
     f32 angle = fmodf(fmodf(dirDeg, 360.0f) + 360.0f, 360.0f);
@@ -2108,472 +2209,564 @@ __attribute__((always_inline)) static inline void AddSystemRootEntry(
     window->Release();
 }
 
-// 0x7100884660
+/** Adds the rows that `func` makes to the root of the debug menu. */
 static void EntryWindow(asIScriptFunction* func, CScriptAny* funcArg) {
     AddSystemRootEntry(nullptr, nullptr, func, funcArg, dbg::ui::COLOR_TYPE_NUM, 0);
 }
 
-// 0x7100884a00
+/** Adds a button to the root of the debug menu. */
 static void EntryButton(const as::string& buttonName, asIScriptFunction* func, CScriptAny* funcArg,
                         dbg::ui::ColorType displayColorType) {
     AddSystemRootEntry(nullptr, &buttonName, func, funcArg, displayColorType, 1);
 }
 
-// 0x7100884db0
+/** Adds a button without an argument to the root of the debug menu. */
 static void EntrySimpleButton(const as::string& buttonName, asIScriptFunction* simpleFunc,
                               dbg::ui::ColorType displayColorType) {
     AddSystemRootEntry(nullptr, &buttonName, simpleFunc, nullptr, displayColorType, 2, true);
 }
 
+/** Whether the debug menu shows; never in the release build. */
 static bool IsShowSystemRootMenu() {
     as::Context::current()->done();
     return false;
 }
 
+/** Shows the debug menu. Does nothing in the release build. */
 static void ShowSystemRootMenu() {
     as::Context::current()->done();
 }
 
+/** Hides the debug menu. Does nothing in the release build. */
 static void HideSystemRootMenu() {
     as::Context::current()->done();
 }
 
+/** Goes to a chapter. Does nothing in the release build. */
 static void SetChapter() {
     as::Context::current()->done();
 }
 
+/** Whether scenes are skipped; never in the release build. */
 static bool IsSkip() {
     as::Context::current()->done();
     return false;
 }
 
+/** Whether every scene can be skipped; never in the release build. */
 static bool IsForceEnableEvtSkip() {
     as::Context::current()->done();
     return false;
 }
 
+/** Clears the debug spots. Does nothing in the release build. */
 static void Initialize() {
     as::Context::current()->done();
 }
 
+/** Adds a debug spot; false in the release build. */
 static bool SetPos(math::Vec3 pos) {
     as::Context::current()->done();
     return false;
 }
 
+/** Adds debug spots; false in the release build. */
 static bool SetPos(const CScriptArray& positions, s32 pos, s32 n) {
     as::Context::current()->done();
     return false;
 }
 
+/** Forgets all debug spots. Does nothing in the release build. */
 static void ClearAllPos() {
     as::Context::current()->done();
 }
 
+/** Sets the mode of the debug spots. Does nothing in the release build. */
 static void SetMode(s32 spot_mode) {
     as::Context::current()->done();
 }
 
+/** The mode of the debug spots; 0 in the release build. */
 static s32 GetMode() {
     as::Context::current()->done();
     return 0;
 }
 
+/** Whether A is held. */
 static bool IsButtonA() {
     as::Context::current()->done();
     return hid::g_Manager->m_Hold.a;
 }
 
+/** Whether A is held, with key repeat. */
 static bool IsRepeatA() {
     as::Context::current()->done();
     return hid::g_Manager->m_Repeat.a;
 }
 
+/** Whether A was just pressed. */
 static bool IsTrigA() {
     as::Context::current()->done();
     return hid::g_Manager->m_Trigger.a;
 }
 
+/** Whether A was just released. */
 static bool IsReleaseA() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.a;
 }
 
+/** Whether B is held. */
 static bool IsButtonB() {
     as::Context::current()->done();
     return hid::g_Manager->m_Hold.b;
 }
 
+/** Whether B is held, with key repeat. */
 static bool IsRepeatB() {
     as::Context::current()->done();
     return hid::g_Manager->m_Repeat.b;
 }
 
+/** Whether B was just pressed. */
 static bool IsTrigB() {
     as::Context::current()->done();
     return hid::g_Manager->m_Trigger.b;
 }
 
+/** Whether B was just released. */
 static bool IsReleaseB() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.b;
 }
 
+/** Whether X is held. */
 static bool IsButtonX() {
     as::Context::current()->done();
     return hid::g_Manager->m_Hold.x;
 }
 
+/** Whether X is held, with key repeat. */
 static bool IsRepeatX() {
     as::Context::current()->done();
     return hid::g_Manager->m_Repeat.x;
 }
 
+/** Whether X was just pressed. */
 static bool IsTrigX() {
     as::Context::current()->done();
     return hid::g_Manager->m_Trigger.x;
 }
 
+/** Whether X was just released. */
 static bool IsReleaseX() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.x;
 }
 
+/** Whether Y is held. */
 static bool IsButtonY() {
     as::Context::current()->done();
     return hid::g_Manager->m_Hold.y;
 }
 
+/** Whether Y is held, with key repeat. */
 static bool IsRepeatY() {
     as::Context::current()->done();
     return hid::g_Manager->m_Repeat.y;
 }
 
+/** Whether Y was just pressed. */
 static bool IsTrigY() {
     as::Context::current()->done();
     return hid::g_Manager->m_Trigger.y;
 }
 
+/** Whether Y was just released. */
 static bool IsReleaseY() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.y;
 }
 
+/** Whether ZL is held. */
 static bool IsButtonZL() {
     as::Context::current()->done();
     return hid::g_Manager->m_Hold.zL;
 }
 
+/** Whether ZL is held, with key repeat. */
 static bool IsRepeatZL() {
     as::Context::current()->done();
     return hid::g_Manager->m_Repeat.zL;
 }
 
+/** Whether ZL was just pressed. */
 static bool IsTrigZL() {
     as::Context::current()->done();
     return hid::g_Manager->m_Trigger.zL;
 }
 
+/** Whether ZL was just released. */
 static bool IsReleaseZL() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.zL;
 }
 
+/** Whether ZR is held. */
 static bool IsButtonZR() {
     as::Context::current()->done();
     return hid::g_Manager->m_Hold.zR;
 }
 
+/** Whether ZR is held, with key repeat. */
 static bool IsRepeatZR() {
     as::Context::current()->done();
     return hid::g_Manager->m_Repeat.zR;
 }
 
+/** Whether ZR was just pressed. */
 static bool IsTrigZR() {
     as::Context::current()->done();
     return hid::g_Manager->m_Trigger.zR;
 }
 
+/** Whether ZR was just released. */
 static bool IsReleaseZR() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.zR;
 }
 
+/** Whether L is held. */
 static bool IsButtonL() {
     as::Context::current()->done();
     return hid::g_Manager->m_Hold.l;
 }
 
+/** Whether L is held, with key repeat. */
 static bool IsRepeatL() {
     as::Context::current()->done();
     return hid::g_Manager->m_Repeat.l;
 }
 
+/** Whether L was just pressed. */
 static bool IsTrigL() {
     as::Context::current()->done();
     return hid::g_Manager->m_Trigger.l;
 }
 
+/** Whether L was just released. */
 static bool IsReleaseL() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.l;
 }
 
+/** Whether R is held. */
 static bool IsButtonR() {
     as::Context::current()->done();
     return hid::g_Manager->m_Hold.r;
 }
 
+/** Whether R is held, with key repeat. */
 static bool IsRepeatR() {
     as::Context::current()->done();
     return hid::g_Manager->m_Repeat.r;
 }
 
+/** Whether R was just pressed. */
 static bool IsTrigR() {
     as::Context::current()->done();
     return hid::g_Manager->m_Trigger.r;
 }
 
+/** Whether R was just released. */
 static bool IsReleaseR() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.r;
 }
 
+/** Whether up on the control pad is held. */
 static bool IsButtonUp() {
     as::Context::current()->done();
     return hid::g_Manager->m_Hold.up;
 }
 
+/** Whether up on the control pad is held, with key repeat. */
 static bool IsRepeatUp() {
     as::Context::current()->done();
     return hid::g_Manager->m_Repeat.up;
 }
 
+/** Whether up on the control pad was just pressed. */
 static bool IsTrigUp() {
     as::Context::current()->done();
     return hid::g_Manager->m_Trigger.up;
 }
 
+/** Whether up on the control pad was just released. */
 static bool IsReleaseUp() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.up;
 }
 
+/** Whether down on the control pad is held. */
 static bool IsButtonDown() {
     as::Context::current()->done();
     return hid::g_Manager->m_Hold.down;
 }
 
+/** Whether down on the control pad is held, with key repeat. */
 static bool IsRepeatDown() {
     as::Context::current()->done();
     return hid::g_Manager->m_Repeat.down;
 }
 
+/** Whether down on the control pad was just pressed. */
 static bool IsTrigDown() {
     as::Context::current()->done();
     return hid::g_Manager->m_Trigger.down;
 }
 
+/** Whether down on the control pad was just released. */
 static bool IsReleaseDown() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.down;
 }
 
+/** Whether left on the control pad is held. */
 static bool IsButtonLeft() {
     as::Context::current()->done();
     return hid::g_Manager->m_Hold.left;
 }
 
+/** Whether left on the control pad is held, with key repeat. */
 static bool IsRepeatLeft() {
     as::Context::current()->done();
     return hid::g_Manager->m_Repeat.left;
 }
 
+/** Whether left on the control pad was just pressed. */
 static bool IsTrigLeft() {
     as::Context::current()->done();
     return hid::g_Manager->m_Trigger.left;
 }
 
+/** Whether left on the control pad was just released. */
 static bool IsReleaseLeft() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.left;
 }
 
+/** Whether right on the control pad is held. */
 static bool IsButtonRight() {
     as::Context::current()->done();
     return hid::g_Manager->m_Hold.right;
 }
 
+/** Whether right on the control pad is held, with key repeat. */
 static bool IsRepeatRight() {
     as::Context::current()->done();
     return hid::g_Manager->m_Repeat.right;
 }
 
+/** Whether right on the control pad was just pressed. */
 static bool IsTrigRight() {
     as::Context::current()->done();
     return hid::g_Manager->m_Trigger.right;
 }
 
+/** Whether right on the control pad was just released. */
 static bool IsReleaseRight() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.right;
 }
 
+/** Whether the left stick up is held. */
 static bool IsButtonLsUp() {
     as::Context::current()->done();
     return hid::g_Manager->m_Hold.lsUp;
 }
 
+/** Whether the left stick up is held, with key repeat. */
 static bool IsRepeatLsUp() {
     as::Context::current()->done();
     return hid::g_Manager->m_Repeat.lsUp;
 }
 
+/** Whether the left stick up was just pressed. */
 static bool IsTrigLsUp() {
     as::Context::current()->done();
     return hid::g_Manager->m_Trigger.lsUp;
 }
 
+/** Whether the left stick up was just released. */
 static bool IsReleaseLsUp() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.lsUp;
 }
 
+/** Whether the left stick down is held. */
 static bool IsButtonLsDown() {
     as::Context::current()->done();
     return hid::g_Manager->m_Hold.lsDown;
 }
 
+/** Whether the left stick down is held, with key repeat. */
 static bool IsRepeatLsDown() {
     as::Context::current()->done();
     return hid::g_Manager->m_Repeat.lsDown;
 }
 
+/** Whether the left stick down was just pressed. */
 static bool IsTrigLsDown() {
     as::Context::current()->done();
     return hid::g_Manager->m_Trigger.lsDown;
 }
 
+/** Whether the left stick down was just released. */
 static bool IsReleaseLsDown() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.lsDown;
 }
 
+/** Whether the left stick to the left is held. */
 static bool IsButtonLsLeft() {
     as::Context::current()->done();
     return hid::g_Manager->m_Hold.lsLeft;
 }
 
+/** Whether the left stick to the left is held, with key repeat. */
 static bool IsRepeatLsLeft() {
     as::Context::current()->done();
     return hid::g_Manager->m_Repeat.lsLeft;
 }
 
+/** Whether the left stick to the left was just pressed. */
 static bool IsTrigLsLeft() {
     as::Context::current()->done();
     return hid::g_Manager->m_Trigger.lsLeft;
 }
 
+/** Whether the left stick to the left was just released. */
 static bool IsReleaseLsLeft() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.lsLeft;
 }
 
+/** Whether the left stick to the right is held. */
 static bool IsButtonLsRight() {
     as::Context::current()->done();
     return hid::g_Manager->m_Hold.lsRight;
 }
 
+/** Whether the left stick to the right is held, with key repeat. */
 static bool IsRepeatLsRight() {
     as::Context::current()->done();
     return hid::g_Manager->m_Repeat.lsRight;
 }
 
+/** Whether the left stick to the right was just pressed. */
 static bool IsTrigLsRight() {
     as::Context::current()->done();
     return hid::g_Manager->m_Trigger.lsRight;
 }
 
+/** Whether the left stick to the right was just released. */
 static bool IsReleaseLsRight() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.lsRight;
 }
 
+/** Whether the right stick up is held. */
 static bool IsButtonRsUp() {
     as::Context::current()->done();
     return hid::g_Manager->m_Hold.rsUp;
 }
 
+/** Whether the right stick up is held, with key repeat. */
 static bool IsRepeatRsUp() {
     as::Context::current()->done();
     return hid::g_Manager->m_Repeat.rsUp;
 }
 
+/** Whether the right stick up was just pressed. */
 static bool IsTrigRsUp() {
     as::Context::current()->done();
     return hid::g_Manager->m_Trigger.rsUp;
 }
 
+/** Whether the right stick up was just released. */
 static bool IsReleaseRsUp() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.rsUp;
 }
 
+/** Whether the right stick down is held. */
 static bool IsButtonRsDown() {
     as::Context::current()->done();
     return hid::g_Manager->m_Hold.rsDown;
 }
 
+/** Whether the right stick down is held, with key repeat. */
 static bool IsRepeatRsDown() {
     as::Context::current()->done();
     return hid::g_Manager->m_Repeat.rsDown;
 }
 
+/** Whether the right stick down was just pressed. */
 static bool IsTrigRsDown() {
     as::Context::current()->done();
     return hid::g_Manager->m_Trigger.rsDown;
 }
 
+/** Whether the right stick down was just released. */
 static bool IsReleaseRsDown() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.rsDown;
 }
 
+/** Whether the right stick to the left is held. */
 static bool IsButtonRsLeft() {
     as::Context::current()->done();
     return hid::g_Manager->m_Hold.rsLeft;
 }
 
+/** Whether the right stick to the left is held, with key repeat. */
 static bool IsRepeatRsLeft() {
     as::Context::current()->done();
     return hid::g_Manager->m_Repeat.rsLeft;
 }
 
+/** Whether the right stick to the left was just pressed. */
 static bool IsTrigRsLeft() {
     as::Context::current()->done();
     return hid::g_Manager->m_Trigger.rsLeft;
 }
 
+/** Whether the right stick to the left was just released. */
 static bool IsReleaseRsLeft() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.rsLeft;
 }
 
+/** Whether the right stick to the right is held. */
 static bool IsButtonRsRight() {
     as::Context::current()->done();
     return hid::g_Manager->m_Hold.rsRight;
 }
 
+/** Whether the right stick to the right is held, with key repeat. */
 static bool IsRepeatRsRight() {
     as::Context::current()->done();
     return hid::g_Manager->m_Repeat.rsRight;
 }
 
+/** Whether the right stick to the right was just pressed. */
 static bool IsTrigRsRight() {
     as::Context::current()->done();
     return hid::g_Manager->m_Trigger.rsRight;
 }
 
+/** Whether the right stick to the right was just released. */
 static bool IsReleaseRsRight() {
     as::Context::current()->done();
     return hid::g_Manager->m_Release.rsRight;
@@ -2581,7 +2774,7 @@ static bool IsReleaseRsRight() {
 
 namespace dbg {
 
-// 0x7100889580
+/** Makes a graph and adds it to those that are drawn. */
 Graph* Graph::Create() {
     Graph* graph = new Graph;
     graph->m_Data = new GraphData;
@@ -2595,10 +2788,12 @@ Graph* Graph::Create() {
     return graph;
 }
 
+/** Counts one more user. */
 void Graph::AddRef() {
     asAtomicInc(m_RefCount);
 }
 
+/** Counts one user less; the last one deletes the graph. */
 void Graph::Release() {
     if (asAtomicDec(m_RefCount) != 0) {
         return;
@@ -2613,7 +2808,7 @@ void Graph::Release() {
 }
 
 // FAKE: weak. Otherwise function-attribute inference marks `this` readonly here and Graph::Create
-// (0x7100889f70) keeps m_Data across the call: main reloads it and keeps the null test.
+// keeps m_Data across the call: main reloads it and keeps the null test.
 __attribute__((weak)) void Graph::Initialize() {
     DispOff();
     ClearTitle();
@@ -2631,85 +2826,101 @@ __attribute__((weak)) void Graph::Initialize() {
     SetLevelLimit(0.0f, 3.0f);
 }
 
+/** Shows the graph. */
 void Graph::DispOn() {
     m_Data->m_IsDisp = true;
 }
 
+/** Hides the graph. */
 void Graph::DispOff() {
     m_Data->m_IsDisp = false;
 }
 
+/** Whether the graph shows. */
 bool Graph::IsDisp() {
     return m_Data->m_IsDisp;
 }
 
+/** Takes the title away. */
 void Graph::ClearTitle() {
     m_Data->m_Title = "";
 }
 
+/** Sets the title. */
 void Graph::SetTitle(as::string title_name) {
     m_Data->m_Title = title_name;
 }
 
+/** Takes the name of the time axis away. */
 void Graph::ClearTimeName() {
     SetTimeName("");
 }
 
+/** Sets the name of the time axis. */
 void Graph::SetTimeName(as::string time_name) {
     m_Data->m_TimeName = time_name;
 }
 
+/** Takes the name of the value axis away. */
 void Graph::ClearLevelName() {
     SetLevelName("");
 }
 
+/** Sets the name of the value axis. */
 void Graph::SetLevelName(as::string level_name) {
     m_Data->m_LevelName = level_name;
 }
 
+/** Sets the place and the size of the graph on the screen. */
 void Graph::SetGraphOutline(f32 x, f32 y, f32 width, f32 height) {
     m_Data->m_Pos = math::Vec2(x, y);
     m_Data->m_Size = math::Vec2(width, height);
 }
 
+/** Sets the marks of the time axis, their parts and their decimal places. */
 void Graph::SetTimeScaleMarks(f32 time_tick, s32 time_tick_divide, s32 time_after_decimal_point) {
     m_Data->m_TimeTick = time_tick;
     m_Data->m_TimeTickDivide = time_tick_divide;
     m_Data->m_TimeAfterDecimalPoint = time_after_decimal_point;
 }
 
+/** Sets the marks of the value axis, their parts and their decimal places. */
 void Graph::SetLevelScaleMarks(f32 level_tick, s32 level_tick_divide, s32 level_after_decimal_point) {
     m_Data->m_LevelTick = level_tick;
     m_Data->m_LevelTickDivide = level_tick_divide;
     m_Data->m_LevelAfterDecimalPoint = level_after_decimal_point;
 }
 
-// The colours are drawn opaque.
+/** The colours are drawn opaque. */
 void Graph::SetLineColor(nn::util::Color4f line_color) {
     m_Data->m_LineColor = line_color;
     m_Data->m_LineColor.v[3] = 1.0f;
 }
 
+/** Sets the colour of the title. */
 void Graph::SetTitleColor(nn::util::Color4f line_color) {
     m_Data->m_TitleColor = line_color;
     m_Data->m_TitleColor.v[3] = 1.0f;
 }
 
+/** Sets the colour of the time axis. */
 void Graph::SetTimeColor(nn::util::Color4f line_color) {
     m_Data->m_TimeColor = line_color;
     m_Data->m_TimeColor.v[3] = 1.0f;
 }
 
+/** Sets the colour of the value axis. */
 void Graph::SetLevelColor(nn::util::Color4f line_color) {
     m_Data->m_LevelColor = line_color;
     m_Data->m_LevelColor.v[3] = 1.0f;
 }
 
+/** Takes all points out of the graph. */
 void Graph::ClearAllPoint() {
     m_Data->m_Points.clear();
 }
 
-// Sets the level at `time`, or adds a point there, keeping the points sorted by time.
+/** Sets the level at `time`, or adds a point there, keeping the points sorted by time. */
 void Graph::AddPoint(f32 time, f32 level) {
     std::vector<std::pair<f32, f32> >& points = m_Data->m_Points;
     std::vector<std::pair<f32, f32> >::iterator it = points.begin();
@@ -2727,11 +2938,13 @@ void Graph::AddPoint(f32 time, f32 level) {
     points.insert(it, std::pair<f32, f32>(time, level));
 }
 
+/** Sets the first and the last time shown. */
 void Graph::SetTimeLimit(f32 time_start, f32 time_end) {
     m_Data->m_TimeStart = time_start;
     m_Data->m_TimeEnd = time_end;
 }
 
+/** Sets the least and the greatest value shown. */
 void Graph::SetLevelLimit(f32 level_start, f32 level_end) {
     m_Data->m_LevelStart = level_start;
     m_Data->m_LevelEnd = level_end;
@@ -2739,10 +2952,12 @@ void Graph::SetLevelLimit(f32 level_start, f32 level_end) {
 
 }  // namespace dbg
 
+/** Presses A. Does nothing in the release build. */
 static void PressButtonA() {
     as::Context::current()->done();
 }
 
+/** Presses A for `tick` frames. The release build only waits that long. */
 static void PressButtonA(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -2758,14 +2973,17 @@ static void PressButtonA(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of A. Does nothing in the release build. */
 static void ReleaseButtonA() {
     as::Context::current()->done();
 }
 
+/** Presses B. Does nothing in the release build. */
 static void PressButtonB() {
     as::Context::current()->done();
 }
 
+/** Presses B for `tick` frames. The release build only waits that long. */
 static void PressButtonB(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -2781,14 +2999,17 @@ static void PressButtonB(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of B. Does nothing in the release build. */
 static void ReleaseButtonB() {
     as::Context::current()->done();
 }
 
+/** Presses X. Does nothing in the release build. */
 static void PressButtonX() {
     as::Context::current()->done();
 }
 
+/** Presses X for `tick` frames. The release build only waits that long. */
 static void PressButtonX(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -2804,14 +3025,17 @@ static void PressButtonX(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of X. Does nothing in the release build. */
 static void ReleaseButtonX() {
     as::Context::current()->done();
 }
 
+/** Presses Y. Does nothing in the release build. */
 static void PressButtonY() {
     as::Context::current()->done();
 }
 
+/** Presses Y for `tick` frames. The release build only waits that long. */
 static void PressButtonY(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -2827,14 +3051,17 @@ static void PressButtonY(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of Y. Does nothing in the release build. */
 static void ReleaseButtonY() {
     as::Context::current()->done();
 }
 
+/** Presses L. Does nothing in the release build. */
 static void PressButtonL() {
     as::Context::current()->done();
 }
 
+/** Presses L for `tick` frames. The release build only waits that long. */
 static void PressButtonL(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -2850,14 +3077,17 @@ static void PressButtonL(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of L. Does nothing in the release build. */
 static void ReleaseButtonL() {
     as::Context::current()->done();
 }
 
+/** Presses R. Does nothing in the release build. */
 static void PressButtonR() {
     as::Context::current()->done();
 }
 
+/** Presses R for `tick` frames. The release build only waits that long. */
 static void PressButtonR(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -2873,14 +3103,17 @@ static void PressButtonR(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of R. Does nothing in the release build. */
 static void ReleaseButtonR() {
     as::Context::current()->done();
 }
 
+/** Presses ZL. Does nothing in the release build. */
 static void PressButtonZL() {
     as::Context::current()->done();
 }
 
+/** Presses ZL for `tick` frames. The release build only waits that long. */
 static void PressButtonZL(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -2896,14 +3129,17 @@ static void PressButtonZL(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of ZL. Does nothing in the release build. */
 static void ReleaseButtonZL() {
     as::Context::current()->done();
 }
 
+/** Presses ZR. Does nothing in the release build. */
 static void PressButtonZR() {
     as::Context::current()->done();
 }
 
+/** Presses ZR for `tick` frames. The release build only waits that long. */
 static void PressButtonZR(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -2919,14 +3155,17 @@ static void PressButtonZR(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of ZR. Does nothing in the release build. */
 static void ReleaseButtonZR() {
     as::Context::current()->done();
 }
 
+/** Presses Minus. Does nothing in the release build. */
 static void PressButtonMinus() {
     as::Context::current()->done();
 }
 
+/** Presses Minus for `tick` frames. The release build only waits that long. */
 static void PressButtonMinus(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -2942,14 +3181,17 @@ static void PressButtonMinus(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of Minus. Does nothing in the release build. */
 static void ReleaseButtonMinus() {
     as::Context::current()->done();
 }
 
+/** Presses Plus. Does nothing in the release build. */
 static void PressButtonPlus() {
     as::Context::current()->done();
 }
 
+/** Presses Plus for `tick` frames. The release build only waits that long. */
 static void PressButtonPlus(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -2965,14 +3207,17 @@ static void PressButtonPlus(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of Plus. Does nothing in the release build. */
 static void ReleaseButtonPlus() {
     as::Context::current()->done();
 }
 
+/** Presses up on the control pad. Does nothing in the release build. */
 static void PressButtonUp() {
     as::Context::current()->done();
 }
 
+/** Presses up on the control pad for `tick` frames. The release build only waits that long. */
 static void PressButtonUp(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -2988,14 +3233,17 @@ static void PressButtonUp(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of up on the control pad. Does nothing in the release build. */
 static void ReleaseButtonUp() {
     as::Context::current()->done();
 }
 
+/** Presses down on the control pad. Does nothing in the release build. */
 static void PressButtonDown() {
     as::Context::current()->done();
 }
 
+/** Presses down on the control pad for `tick` frames. The release build only waits that long. */
 static void PressButtonDown(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3011,14 +3259,17 @@ static void PressButtonDown(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of down on the control pad. Does nothing in the release build. */
 static void ReleaseButtonDown() {
     as::Context::current()->done();
 }
 
+/** Presses left on the control pad. Does nothing in the release build. */
 static void PressButtonLeft() {
     as::Context::current()->done();
 }
 
+/** Presses left on the control pad for `tick` frames. The release build only waits that long. */
 static void PressButtonLeft(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3034,14 +3285,17 @@ static void PressButtonLeft(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of left on the control pad. Does nothing in the release build. */
 static void ReleaseButtonLeft() {
     as::Context::current()->done();
 }
 
+/** Presses right on the control pad. Does nothing in the release build. */
 static void PressButtonRight() {
     as::Context::current()->done();
 }
 
+/** Presses right on the control pad for `tick` frames. The release build only waits that long. */
 static void PressButtonRight(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3057,14 +3311,17 @@ static void PressButtonRight(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of right on the control pad. Does nothing in the release build. */
 static void ReleaseButtonRight() {
     as::Context::current()->done();
 }
 
+/** Presses the left stick up. Does nothing in the release build. */
 static void PressButtonLsUp() {
     as::Context::current()->done();
 }
 
+/** Presses the left stick up for `tick` frames. The release build only waits that long. */
 static void PressButtonLsUp(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3080,14 +3337,17 @@ static void PressButtonLsUp(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of the left stick up. Does nothing in the release build. */
 static void ReleaseButtonLsUp() {
     as::Context::current()->done();
 }
 
+/** Presses the left stick down. Does nothing in the release build. */
 static void PressButtonLsDown() {
     as::Context::current()->done();
 }
 
+/** Presses the left stick down for `tick` frames. The release build only waits that long. */
 static void PressButtonLsDown(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3103,14 +3363,17 @@ static void PressButtonLsDown(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of the left stick down. Does nothing in the release build. */
 static void ReleaseButtonLsDown() {
     as::Context::current()->done();
 }
 
+/** Presses the left stick to the left. Does nothing in the release build. */
 static void PressButtonLsLeft() {
     as::Context::current()->done();
 }
 
+/** Presses the left stick to the left for `tick` frames. The release build only waits that long. */
 static void PressButtonLsLeft(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3126,14 +3389,17 @@ static void PressButtonLsLeft(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of the left stick to the left. Does nothing in the release build. */
 static void ReleaseButtonLsLeft() {
     as::Context::current()->done();
 }
 
+/** Presses the left stick to the right. Does nothing in the release build. */
 static void PressButtonLsRight() {
     as::Context::current()->done();
 }
 
+/** Presses the left stick to the right for `tick` frames. The release build only waits that long. */
 static void PressButtonLsRight(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3149,14 +3415,17 @@ static void PressButtonLsRight(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of the left stick to the right. Does nothing in the release build. */
 static void ReleaseButtonLsRight() {
     as::Context::current()->done();
 }
 
+/** Presses the right stick up. Does nothing in the release build. */
 static void PressButtonRsUp() {
     as::Context::current()->done();
 }
 
+/** Presses the right stick up for `tick` frames. The release build only waits that long. */
 static void PressButtonRsUp(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3172,14 +3441,17 @@ static void PressButtonRsUp(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of the right stick up. Does nothing in the release build. */
 static void ReleaseButtonRsUp() {
     as::Context::current()->done();
 }
 
+/** Presses the right stick down. Does nothing in the release build. */
 static void PressButtonRsDown() {
     as::Context::current()->done();
 }
 
+/** Presses the right stick down for `tick` frames. The release build only waits that long. */
 static void PressButtonRsDown(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3195,14 +3467,17 @@ static void PressButtonRsDown(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of the right stick down. Does nothing in the release build. */
 static void ReleaseButtonRsDown() {
     as::Context::current()->done();
 }
 
+/** Presses the right stick to the left. Does nothing in the release build. */
 static void PressButtonRsLeft() {
     as::Context::current()->done();
 }
 
+/** Presses the right stick to the left for `tick` frames. The release build only waits that long. */
 static void PressButtonRsLeft(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3218,14 +3493,17 @@ static void PressButtonRsLeft(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of the right stick to the left. Does nothing in the release build. */
 static void ReleaseButtonRsLeft() {
     as::Context::current()->done();
 }
 
+/** Presses the right stick to the right. Does nothing in the release build. */
 static void PressButtonRsRight() {
     as::Context::current()->done();
 }
 
+/** Presses the right stick to the right for `tick` frames. The release build only waits that long. */
 static void PressButtonRsRight(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3241,14 +3519,17 @@ static void PressButtonRsRight(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of the right stick to the right. Does nothing in the release build. */
 static void ReleaseButtonRsRight() {
     as::Context::current()->done();
 }
 
+/** Presses A of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonA() {
     as::Context::current()->done();
 }
 
+/** Presses A of the debug pad for `tick` frames. The release build only waits that long. */
 static void PressDbgButtonA(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3264,14 +3545,17 @@ static void PressDbgButtonA(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of A of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonA() {
     as::Context::current()->done();
 }
 
+/** Presses B of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonB() {
     as::Context::current()->done();
 }
 
+/** Presses B of the debug pad for `tick` frames. The release build only waits that long. */
 static void PressDbgButtonB(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3287,14 +3571,17 @@ static void PressDbgButtonB(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of B of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonB() {
     as::Context::current()->done();
 }
 
+/** Presses X of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonX() {
     as::Context::current()->done();
 }
 
+/** Presses X of the debug pad for `tick` frames. The release build only waits that long. */
 static void PressDbgButtonX(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3310,14 +3597,17 @@ static void PressDbgButtonX(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of X of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonX() {
     as::Context::current()->done();
 }
 
+/** Presses Y of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonY() {
     as::Context::current()->done();
 }
 
+/** Presses Y of the debug pad for `tick` frames. The release build only waits that long. */
 static void PressDbgButtonY(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3333,14 +3623,17 @@ static void PressDbgButtonY(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of Y of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonY() {
     as::Context::current()->done();
 }
 
+/** Presses L of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonL() {
     as::Context::current()->done();
 }
 
+/** Presses L of the debug pad for `tick` frames. The release build only waits that long. */
 static void PressDbgButtonL(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3356,14 +3649,17 @@ static void PressDbgButtonL(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of L of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonL() {
     as::Context::current()->done();
 }
 
+/** Presses R of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonR() {
     as::Context::current()->done();
 }
 
+/** Presses R of the debug pad for `tick` frames. The release build only waits that long. */
 static void PressDbgButtonR(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3379,14 +3675,17 @@ static void PressDbgButtonR(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of R of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonR() {
     as::Context::current()->done();
 }
 
+/** Presses ZL of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonZL() {
     as::Context::current()->done();
 }
 
+/** Presses ZL of the debug pad for `tick` frames. The release build only waits that long. */
 static void PressDbgButtonZL(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3402,14 +3701,17 @@ static void PressDbgButtonZL(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of ZL of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonZL() {
     as::Context::current()->done();
 }
 
+/** Presses ZR of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonZR() {
     as::Context::current()->done();
 }
 
+/** Presses ZR of the debug pad for `tick` frames. The release build only waits that long. */
 static void PressDbgButtonZR(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3425,14 +3727,17 @@ static void PressDbgButtonZR(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of ZR of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonZR() {
     as::Context::current()->done();
 }
 
+/** Presses Select of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonSelect() {
     as::Context::current()->done();
 }
 
+/** Presses Select of the debug pad for `tick` frames. The release build only waits that long. */
 static void PressDbgButtonSelect(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3448,14 +3753,17 @@ static void PressDbgButtonSelect(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of Select of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonSelect() {
     as::Context::current()->done();
 }
 
+/** Presses Start of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonStart() {
     as::Context::current()->done();
 }
 
+/** Presses Start of the debug pad for `tick` frames. The release build only waits that long. */
 static void PressDbgButtonStart(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3471,14 +3779,19 @@ static void PressDbgButtonStart(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of Start of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonStart() {
     as::Context::current()->done();
 }
 
+/** Presses up on the control pad of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonUp() {
     as::Context::current()->done();
 }
 
+/**
+ * Presses up on the control pad of the debug pad for `tick` frames. The release build only waits that long.
+ */
 static void PressDbgButtonUp(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3494,14 +3807,20 @@ static void PressDbgButtonUp(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of up on the control pad of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonUp() {
     as::Context::current()->done();
 }
 
+/** Presses down on the control pad of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonDown() {
     as::Context::current()->done();
 }
 
+/**
+ * Presses down on the control pad of the debug pad for `tick` frames. The release build only waits that
+ * long.
+ */
 static void PressDbgButtonDown(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3517,14 +3836,20 @@ static void PressDbgButtonDown(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of down on the control pad of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonDown() {
     as::Context::current()->done();
 }
 
+/** Presses left on the control pad of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonLeft() {
     as::Context::current()->done();
 }
 
+/**
+ * Presses left on the control pad of the debug pad for `tick` frames. The release build only waits that
+ * long.
+ */
 static void PressDbgButtonLeft(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3540,14 +3865,20 @@ static void PressDbgButtonLeft(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of left on the control pad of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonLeft() {
     as::Context::current()->done();
 }
 
+/** Presses right on the control pad of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonRight() {
     as::Context::current()->done();
 }
 
+/**
+ * Presses right on the control pad of the debug pad for `tick` frames. The release build only waits that
+ * long.
+ */
 static void PressDbgButtonRight(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3563,14 +3894,17 @@ static void PressDbgButtonRight(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of right on the control pad of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonRight() {
     as::Context::current()->done();
 }
 
+/** Presses the left stick up of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonLsUp() {
     as::Context::current()->done();
 }
 
+/** Presses the left stick up of the debug pad for `tick` frames. The release build only waits that long. */
 static void PressDbgButtonLsUp(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3586,14 +3920,17 @@ static void PressDbgButtonLsUp(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of the left stick up of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonLsUp() {
     as::Context::current()->done();
 }
 
+/** Presses the left stick down of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonLsDown() {
     as::Context::current()->done();
 }
 
+/** Presses the left stick down of the debug pad for `tick` frames. The release build only waits that long. */
 static void PressDbgButtonLsDown(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3609,14 +3946,20 @@ static void PressDbgButtonLsDown(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of the left stick down of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonLsDown() {
     as::Context::current()->done();
 }
 
+/** Presses the left stick to the left of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonLsLeft() {
     as::Context::current()->done();
 }
 
+/**
+ * Presses the left stick to the left of the debug pad for `tick` frames. The release build only waits that
+ * long.
+ */
 static void PressDbgButtonLsLeft(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3632,14 +3975,20 @@ static void PressDbgButtonLsLeft(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of the left stick to the left of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonLsLeft() {
     as::Context::current()->done();
 }
 
+/** Presses the left stick to the right of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonLsRight() {
     as::Context::current()->done();
 }
 
+/**
+ * Presses the left stick to the right of the debug pad for `tick` frames. The release build only waits that
+ * long.
+ */
 static void PressDbgButtonLsRight(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3655,14 +4004,17 @@ static void PressDbgButtonLsRight(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of the left stick to the right of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonLsRight() {
     as::Context::current()->done();
 }
 
+/** Presses the right stick up of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonRsUp() {
     as::Context::current()->done();
 }
 
+/** Presses the right stick up of the debug pad for `tick` frames. The release build only waits that long. */
 static void PressDbgButtonRsUp(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3678,14 +4030,19 @@ static void PressDbgButtonRsUp(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of the right stick up of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonRsUp() {
     as::Context::current()->done();
 }
 
+/** Presses the right stick down of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonRsDown() {
     as::Context::current()->done();
 }
 
+/**
+ * Presses the right stick down of the debug pad for `tick` frames. The release build only waits that long.
+ */
 static void PressDbgButtonRsDown(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3701,14 +4058,20 @@ static void PressDbgButtonRsDown(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of the right stick down of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonRsDown() {
     as::Context::current()->done();
 }
 
+/** Presses the right stick to the left of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonRsLeft() {
     as::Context::current()->done();
 }
 
+/**
+ * Presses the right stick to the left of the debug pad for `tick` frames. The release build only waits that
+ * long.
+ */
 static void PressDbgButtonRsLeft(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3724,14 +4087,20 @@ static void PressDbgButtonRsLeft(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of the right stick to the left of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonRsLeft() {
     as::Context::current()->done();
 }
 
+/** Presses the right stick to the right of the debug pad. Does nothing in the release build. */
 static void PressDbgButtonRsRight() {
     as::Context::current()->done();
 }
 
+/**
+ * Presses the right stick to the right of the debug pad for `tick` frames. The release build only waits that
+ * long.
+ */
 static void PressDbgButtonRsRight(s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3747,18 +4116,22 @@ static void PressDbgButtonRsRight(s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of the right stick to the right of the debug pad. Does nothing in the release build. */
 static void ReleaseDbgButtonRsRight() {
     as::Context::current()->done();
 }
 
+/** Moves the left stick for `tick` frames. The release build only waits that long. */
 static void Stick(f32 x, f32 y) {
     as::Context::current()->done();
 }
 
+/** Moves the left stick of the debug pad for `tick` frames. The release build only waits that long. */
 static void DbgStick(f32 x, f32 y) {
     as::Context::current()->done();
 }
 
+/** Moves the left stick for `tick` frames. The release build only waits that long. */
 static void Stick(f32 x, f32 y, s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3774,6 +4147,7 @@ static void Stick(f32 x, f32 y, s32 tick) {
     as::Context::current()->done();
 }
 
+/** Moves the left stick of the debug pad for `tick` frames. The release build only waits that long. */
 static void DbgStick(f32 x, f32 y, s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3789,14 +4163,17 @@ static void DbgStick(f32 x, f32 y, s32 tick) {
     as::Context::current()->done();
 }
 
+/** Moves the right stick for `tick` frames. The release build only waits that long. */
 static void RightStick(f32 x, f32 y) {
     as::Context::current()->done();
 }
 
+/** Moves the right stick of the debug pad for `tick` frames. The release build only waits that long. */
 static void DbgRightStick(f32 x, f32 y) {
     as::Context::current()->done();
 }
 
+/** Moves the right stick for `tick` frames. The release build only waits that long. */
 static void RightStick(f32 x, f32 y, s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3812,6 +4189,7 @@ static void RightStick(f32 x, f32 y, s32 tick) {
     as::Context::current()->done();
 }
 
+/** Moves the right stick of the debug pad for `tick` frames. The release build only waits that long. */
 static void DbgRightStick(f32 x, f32 y, s32 tick) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(tick);
@@ -3827,20 +4205,24 @@ static void DbgRightStick(f32 x, f32 y, s32 tick) {
     as::Context::current()->done();
 }
 
+/** Lets go of every button the scripts press. Does nothing in the release build. */
 static void ClearInput() {
     as::Context::current()->done();
 }
 
+/** Lets go of every button of the debug pad the scripts press. Does nothing in the release build. */
 static void ClearDbgInput() {
     as::Context::current()->done();
 }
 
+/** The key of a map object's flags: its map, its id and, if there is one, its flag group. */
 static void FillKey(dbg::mobj::ObjectKey& key, const as::string& mapId, const as::string& disposId, const as::string& flagGroupId) {
     key.mapId = mapId.c_str();
     key.disposId = disposId.c_str();
     key.flagGroupId = flagGroupId.length() != 0 ? flagGroupId.c_str() : nullptr;
 }
 
+/** Whether a map object's flag is set. */
 static bool CheckFlag(as::string mapId, as::string disposId, as::string flagGroupId) {
     as::Context::current()->done();
     dbg::mobj::ObjectKey key;
@@ -3848,6 +4230,7 @@ static bool CheckFlag(as::string mapId, as::string disposId, as::string flagGrou
     return dbg::mobj::GetFlag(&key);
 }
 
+/** Sets a map object's flag. */
 static void SetFlag(as::string mapId, as::string disposId, as::string flagGroupId) {
     as::Context::current()->done();
     dbg::mobj::ObjectKey key;
@@ -3855,6 +4238,7 @@ static void SetFlag(as::string mapId, as::string disposId, as::string flagGroupI
     dbg::mobj::SetFlag(&key, true);
 }
 
+/** Clears a map object's flag. */
 static void ResetFlag(as::string mapId, as::string disposId, as::string flagGroupId) {
     as::Context::current()->done();
     dbg::mobj::ObjectKey key;
@@ -3862,6 +4246,7 @@ static void ResetFlag(as::string mapId, as::string disposId, as::string flagGrou
     dbg::mobj::SetFlag(&key, false);
 }
 
+/** The number saved for a map object. */
 static s32 CheckSwitch(as::string mapId, as::string disposId, as::string flagGroupId) {
     as::Context::current()->done();
     dbg::mobj::ObjectKey key;
@@ -3869,6 +4254,7 @@ static s32 CheckSwitch(as::string mapId, as::string disposId, as::string flagGro
     return dbg::mobj::GetSwitch(&key);
 }
 
+/** Saves a number for a map object. */
 static void SetSwitch(as::string mapId, as::string disposId, as::string flagGroupId, s32 value) {
     dbg::mobj::ObjectKey key;
     FillKey(key, mapId, disposId, flagGroupId);
@@ -3876,6 +4262,7 @@ static void SetSwitch(as::string mapId, as::string disposId, as::string flagGrou
     as::Context::current()->done();
 }
 
+/** Sets the number saved for a map object to 0. */
 static void ResetSwitch(as::string mapId, as::string disposId, as::string flagGroupId) {
     dbg::mobj::ObjectKey key;
     FillKey(key, mapId, disposId, flagGroupId);
@@ -3883,6 +4270,7 @@ static void ResetSwitch(as::string mapId, as::string disposId, as::string flagGr
     as::Context::current()->done();
 }
 
+/** Marks a map object as collected. */
 static void Collected(as::string mapId, as::string disposId, as::string flagGroupId) {
     as::Context::current()->done();
     dbg::mobj::CollectKey key;
@@ -3892,69 +4280,84 @@ static void Collected(as::string mapId, as::string disposId, as::string flagGrou
     dbg::mobj::g_CollectedManager->collect(&key);
 }
 
+/** Notes the house whose door is open. Does nothing in the release build. */
 static void SetHouseDoorId(const as::string& id) {
     as::Context::current()->done();
 }
 
+/** Forgets that house. Does nothing in the release build. */
 static void ResetHouseDoorId() {
     as::Context::current()->done();
 }
 
+/** The id of that house; "" in the release build. */
 static as::string GetHouseDoorId() {
     as::string id("");
     as::Context::current()->done();
     return id;
 }
 
+/** Loads a debug picture. Does nothing in the release build. */
 static void Create(as::string dbgImageName, as::string dbgFilePath) {
     as::Context::current()->done();
 }
 
+/** Deletes a debug picture. Does nothing in the release build. */
 static void Destroy(as::string dbgImageName) {
     as::Context::current()->done();
 }
 
+/** Deletes all debug pictures. Does nothing in the release build. */
 static void DestroyAll() {
     as::Context::current()->done();
 }
 
+/** Moves a debug picture. Does nothing in the release build. */
 static void SetPos(as::string dbgImageName, math::Vec3 pos) {
     as::Context::current()->done();
 }
 
+/** Shows a debug picture. Does nothing in the release build. */
 static void Show(as::string dbgImageName) {
     as::Context::current()->done();
 }
 
+/** Hides a debug picture. Does nothing in the release build. */
 static void Hide(as::string dbgImageName) {
     as::Context::current()->done();
 }
 
+/** Sets the size of a debug picture. Does nothing in the release build. */
 static void SetScale(as::string dbgImageName, f32 scale) {
     as::Context::current()->done();
 }
 
+/** Sets how solid a debug picture is. Does nothing in the release build. */
 static void SetAlpha(as::string dbgImageName, f32 alpha) {
     as::Context::current()->done();
 }
 
+/** Whether the debug menu gives everything; never in the release build. */
 static bool IsComplete() {
     return false;
 }
 
+/** The Yoshi colour set in the debug menu; 0 in the release build. */
 static s32 GetYoshiColor() {
     return 0;
 }
 
+/** Gives everything, with a Yoshi of this colour. Does nothing in the release build. */
 static void EnableComplete(s32 yoshi_color) {
     as::Context::current()->done();
 }
 
+/** Ends EnableComplete. Does nothing in the release build. */
 static void DisableComplete() {
     as::Context::current()->done();
 }
 
-// The script API.
+/** The script API. */
 static as::RegisterGlobalFunction s_IsNoEncount("dbg", asFUNCTION(IsNoEncount), "bool IsNoEncount()");
 static as::RegisterGlobalFunction s_IsNoDamage("dbg", asFUNCTION(IsNoDamage), "bool IsNoDamage()");
 static as::RegisterGlobalFunction s_IsNoEnemyFind("dbg", asFUNCTION(IsNoEnemyFind), "bool IsNoEnemyFind()");

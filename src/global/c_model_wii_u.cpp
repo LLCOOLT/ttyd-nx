@@ -39,7 +39,7 @@ CMeshT* CModelWiiU::GetMesh() {
         s_Dummy.SetName("DummyMesh");
         s_Dummy.m_Disabled = 1;
         s_Dummy.m_Kind = 1;
-        s_Dummy.m_Str = "";
+        s_Dummy.m_ObjectName = "";
     }
     return &s_Dummy;
 }

@@ -310,14 +310,14 @@ namespace {
  * keep testing each entry's type against -1 (a const table folds the tests away).
  */
 StatusIconDef s_StatusIconDefs[] = {
-    {STATUS_SLEEP, CheckStatusIcon, 6.0f, 1},
+    {STATUS_SLEEP, CheckStatusIcon, 7.0f, 1},
     {STATUS_POISON, CheckStatusIcon, 15.0f, 1},
     {STATUS_COUNTER, CheckStatusIcon, 5.0f, 1},
     {STATUS_STAN, CheckStatusIcon, 4.0f, 1},
     {STATUS_FIRE, CheckStatusIcon, 12.0f, 1},
     {STATUS_FREEZE, CheckStatusIcon, 9.0f, 1},
     {STATUS_QUICK, CheckStatusIcon, 13.0f, 1},
-    {STATUS_SLOW, CheckStatusIcon, 7.0f, 1},
+    {STATUS_SLOW, CheckStatusIcon, 6.0f, 1},
     {STATUS_HARD, CheckStatusIcon, 11.0f, 1},
     {STATUS_SOFT, CheckStatusIcon, 14.0f, 1},
     {STATUS_DODGE, CheckStatusIcon, 1.0f, 1},

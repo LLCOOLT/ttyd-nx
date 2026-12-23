@@ -1,5 +1,5 @@
-// The script namespace `muj_10`, with the code main keeps beside it: the "skip" prompt of cut
-// scenes (ui::hud::Skip), the news sellers' data (johoya) and the badge shops' stock (badgeshop).
+// The script namespace `muj_10`, and the code that belongs to it: the "skip" prompt of cut scenes
+// (ui::hud::Skip), the news sellers' data (johoya) and the badge shops' stock (badgeshop).
 
 #include <stdio.h>
 #include <string.h>
@@ -48,7 +48,7 @@ extern HIDDEN snd::fnd::StringFind<s32> s_GswEventTable;
 
 namespace {
 
-// The number of the story event called `name`, which must exist.
+/** The number of the story event called `name`, which must exist. */
 inline s32 GetEventNo(const char* name) {
     u32 hash = snd::fnd::CalcCrc32(name, 0);
     return *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted, pouch::s_GswEventTable.m_Count,
@@ -56,7 +56,7 @@ inline s32 GetEventNo(const char* name) {
                 ->m_Data;
 }
 
-// The index of the item called `name` in the item table, or -1.
+/** The index of the item called `name` in the item table, or -1. */
 inline s32 GetItemIndex(const char* name) {
     typedef snd::fnd::StringFind<const wld::fld::item::ItemData> Table;
     const Table& table = wld::fld::data::g_ItemFind;
@@ -72,14 +72,16 @@ inline s32 GetItemIndex(const char* name) {
     return static_cast<size_t>(reinterpret_cast<const u8*>(*found) - first) / sizeof(Table::SearchData);
 }
 
-// The milliseconds of os ticks `ticks`.
+/** The milliseconds of os ticks `ticks`. */
 inline s32 TicksToMsec(s64 ticks) {
     nn::os::Tick tick = {static_cast<int64_t>(ticks)};
     return nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
 }
 
-// The first item of the shop `shop` of data_ui.elf's shop table, and the number of its items in
-// `count`; null and 0 without the table.
+/**
+ * The first item of the shop `shop` of data_ui.elf's shop table, and the number of its items in `count`;
+ * null and 0 without the table.
+ */
 inline const wld::fld::data::UIShopData* FindShop(const char* shop, s32* count) {
     wld::res::ResElf* elf = ::g_Wld->m_UiData.getAs<wld::res::ResElf>();
     *count = 0;
@@ -104,8 +106,7 @@ inline const wld::fld::data::UIShopData* FindShop(const char* shop, s32* count) 
     return first;
 }
 
-// FindShop as BottakuruDec inlines it: the same search, giving the count and the first item through
-// `items`.
+/** The same search as FindShop, giving the count and the first item through `items`. */
 inline s32 FindShopCount(const char* shop, const wld::fld::data::UIShopData** items) {
     wld::res::ResElf* elf = ::g_Wld->m_UiData.getAs<wld::res::ResElf>();
     *items = nullptr;
@@ -137,25 +138,21 @@ inline s32 FindShopCount(const char* shop, const wld::fld::data::UIShopData** it
 namespace ui {
 namespace hud {
 
-// 0x71009b60a4
 Skip::Skip(Manager* manager) : Item(manager) {
     m_Node = g_SceneNodes->addNode("Skip");
     gfx::SceneObj* scene = gfx::g_Manager->m_Renderer->find<gfx::SceneObj>("fade_scene");
     m_Layer.setup("Info_System_Key", m_Node, scene, false);
 }
 
-// 0x71009b62b0
 Skip::~Skip() {
     m_Layer.finalize();
     g_SceneNodes->removeNode(m_Node);
 }
 
-// Does nothing.
-// 0x71009b65a0
+/** Does nothing. */
 void Skip::close() {}
 
-// Builds the sign for skipping a scene once its files have loaded. Returns whether it is ready.
-// 0x71009b65a4
+/** Builds the sign for skipping a scene once its files have loaded. Returns whether it is ready. */
 bool Skip::prepare() {
     if (m_Prepared) {
         return true;
@@ -173,7 +170,7 @@ bool Skip::prepare() {
     return true;
 }
 
-// 0x71009b665c
+/** Shows the skip key's picture and text. */
 void Skip::on() {
     m_Layer.show();
     m_Layer.playAnim("Info_System_Key_On", 0, false, false, false);
@@ -185,8 +182,7 @@ void Skip::on() {
     writer->EndPrint();
 }
 
-// Moves the sign for skipping a scene, each frame.
-// 0x71009b67dc
+/** Moves the sign for skipping a scene, each frame. */
 void Skip::update() {
     if (prepare()) {
         m_Layer.update();
@@ -201,10 +197,8 @@ void Skip::update() {
 
 namespace johoya {
 
-// 0x7102607e70
 Data g_Data;
 
-// 0x7100ef5c80
 extern NewsEntry g_PerfectNews[] = {
     {"jperfect_code_0000", "jperfect_title_0000", "jperfect_list_0000", "STG0_00"},
     {"jperfect_code_0001", "jperfect_title_0001", "jperfect_list_0001", "STG4_15"},
@@ -283,7 +277,6 @@ static const NewsEntry s_LuigiNews[] = {
 
 // Counts the news of the table of `meshead` the story has reached, or with `fill` enters them
 // into g_Data's entries; returns their number.
-// 0x71009b6900
 // FAKE: used: main passes the table name, which interprocedural constant propagation would
 // otherwise fold into the body and drop from the calls.
 __attribute__((used)) s32 MakeEntries(const char* meshead, bool fill) {
@@ -326,7 +319,7 @@ __attribute__((used)) s32 MakeEntries(const char* meshead, bool fill) {
 
 }  // namespace
 
-// 0x71009b6820
+/** Makes the list of the news a seller can tell now; `meshead` picks the table. */
 void DataAlloc(as::string& meshead) {
     nn::util::Strlcpy(g_Data.m_Prefix, meshead.c_str(), PREFIX_LENGTH);
     g_Data.m_Count = MakeEntries(g_Data.m_Prefix, false);
@@ -337,7 +330,7 @@ void DataAlloc(as::string& meshead) {
     MakeEntries(g_Data.m_Prefix, true);
 }
 
-// 0x71009b6b40
+/** Flag `no` of `flags`, 0 or 1. */
 s32 GetFlag(const Flags* flags, s16 no) {
     // The bit's mask and position, then one test after the switch.
     // FAKE: the u16 cast of the result makes InstCombine do the tail in 16 bits, so the i16 shift
@@ -383,8 +376,7 @@ s32 GetFlag(const Flags* flags, s16 no) {
     return static_cast<u16>((mask & reinterpret_cast<const u8*>(flags)[no / 8]) >> shift);
 }
 
-// The `labelIndex`th of Keti's news not read yet: its label, title and price.
-// 0x71009b6be0
+/** The `labelIndex`th of Keti's news not read yet: its label, title and price. */
 bool MakeKetiNewjohoLabel(s32 labelIndex, as::string& retLabel, as::string& retTitle, s32& retCostCoin) {
     s32 n = 0;
     for (s32 i = 0; i < g_Data.m_Count; i++) {
@@ -406,9 +398,7 @@ bool MakeKetiNewjohoLabel(s32 labelIndex, as::string& retLabel, as::string& retT
     return false;
 }
 
-// The label ("<prefix>_<no>") of the `labelIndex`th news read before and not told again on this
-// visit.
-// 0x71009b6d90
+/** The label ("<prefix>_<no>") of the `labelIndex`th news read before and not told again on this visit. */
 as::string GetKetiOldjohoLabel(s32 labelIndex) {
     s32 n = 0;
     for (s32 i = 0; i < g_Data.m_Count; i++) {
@@ -433,14 +423,11 @@ as::string GetKetiOldjohoLabel(s32 labelIndex) {
 
 namespace badgeshop {
 
-// 0x7102607ed8
-Data* g_Data;
+pouch::BadgeShopWork* g_Data;
 
 namespace {
 
-// The item table index of `item`: 0 for a key of another kind. The name lookup is the item data's own
-// function: it is inlined only at link time, so the callers here stay small enough to be imported by the
-// script natives (whose key then stays on the stack only for the call).
+/** The item table index of `item`: 0 for a key of another kind. */
 inline s32 ItemIndex(const ItemKey& item) {
     switch (item.type) {
     case ITEM_KEY_INDEX:
@@ -453,7 +440,7 @@ inline s32 ItemIndex(const ItemKey& item) {
     }
 }
 
-// The name of `item`, for a key that holds one.
+/** The name of `item`, for a key that holds one. */
 inline const char* ItemName(const ItemKey& item) {
     if (item.type == ITEM_KEY_INDEX || item.type == ITEM_KEY_STRING) {
         return item.id;
@@ -466,7 +453,7 @@ inline const char* ItemName(const ItemKey& item) {
     return nullptr;
 }
 
-// Adds `add` (clamped to [0, KIND_MAX]) to badge `index` in `bits`; the new count.
+/** Adds `add` (clamped to [0, KIND_MAX]) to badge `index` in `bits`; the new count. */
 inline s16 AddKind(u8* bits, s32 index, s32 add) {
     s32 slot = index & 3;
     u16 mask;
@@ -502,14 +489,14 @@ inline s16 AddKind(u8* bits, s32 index, s32 add) {
     return kind;
 }
 
-// One more of badge `index` in `bits` (at most KIND_MAX), and one less (at least 0).
+/** One more of badge `index` in `bits` (at most KIND_MAX), and one less (at least 0). */
 inline void IncKind(u8* bits, s32 index) { AddKind(bits, index, 1); }
-// One badge less of the kind `index`.
+/** One badge less of the kind `index`. */
 inline void DecKind(u8* bits, s32 index) { AddKind(bits, index, -1); }
 
-// Adds one of each item of the shop `shop` to `bits`.
+/** Adds one of each item of the shop `shop` to `bits`. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
-template <u8 (Data::*Kinds)[0x80]>
+template <u8 (pouch::BadgeShopWork::*Kinds)[0x80]>
 __attribute__((always_inline)) inline void StockShop(const char* shop) {
     s32 count;
     const wld::fld::data::UIShopData* items = FindShop(shop, &count);
@@ -518,9 +505,10 @@ __attribute__((always_inline)) inline void StockShop(const char* shop) {
     }
 }
 
-// The story event `name` has been reached.
-// Main calls GswEvent::CompareNo with the name's characters in the place of the object
-// (the comparison does not read it), as src/fs/manager.cpp does.
+/**
+ * The story event `name` has been reached. GswEvent::CompareNo is called with the name in the place of the
+ * object, which it does not read (as in src/fs/manager.cpp).
+ */
 inline bool IsEventReached(const char* name) {
     as::string v(name);
     const char* s = v.c_str();
@@ -533,7 +521,7 @@ const char* const BOTTAKURU_SLOT = "GSW_GOR_BOTAKURU0_%d";
 const s32 BOTTAKURU_SLOTS = 4;
 const s32 BOTTAKURU_SOLD = 0x1f;
 
-// The index of the item called `name` in the item table, or -1 as a u32.
+/** The index of the item called `name` in the item table, or -1 as a u32. */
 // FAKE: wld::fld::data::GetItemIndex written in the unit returning size_t: main merges its "none"
 // (0xffffffff) with the 64-bit quotient before UpdateBottakuruTable's comparison.
 inline size_t FindItemIndex(const char* name) {
@@ -551,7 +539,7 @@ inline size_t FindItemIndex(const char* name) {
     return static_cast<size_t>(reinterpret_cast<const u8*>(*found) - first) / sizeof(Table::SearchData);
 }
 
-// A badge of the Bottakuru's stock with the random rank UpdateBottakuruTable sorts by.
+/** A badge of the Bottakuru's stock with the random rank UpdateBottakuruTable sorts by. */
 struct BottakuruPick {
     s32 item;
     s32 rank;
@@ -560,29 +548,30 @@ const s32 BOTTAKURU_PICKS = 32;
 
 }  // namespace
 
-// 0x71009b6ee0
+/** Clears the badge shops' stock and fills it from the shop tables. */
 void Init() {
     pouch::PouchData* pouch = pouch::g_PouchData;
-    g_Data = reinterpret_cast<Data*>(&pouch->badgeShopWork);
+    g_Data = &pouch->badgeShopWork;
     pouch->badgeShopWork.badgeBteresaHead = 0;
     pouch->badgeShopWork.badgeBteresaNext = 0;
     memset(&pouch->badgeShopWork, 0, offsetof(pouch::BadgeShopWork, badgeTableFlag));
     pouch->badgeShopWork.badgeTableFlag = 1;
-    StockShop<&Data::specialKinds>("badge_special_table");
-    StockShop<&Data::starmaniacKinds>("badge_starmaniac_table");
-    StockShop<&Data::bottakuruZaiko>("badge_bottakuru_table");
+    StockShop<&pouch::BadgeShopWork::badgeTableSpecial>("badge_special_table");
+    StockShop<&pouch::BadgeShopWork::badgeTableStarmaniac>("badge_starmaniac_table");
+    StockShop<&pouch::BadgeShopWork::badgeItemTableBottakuru>("badge_bottakuru_table");
     UpdateSpecialTable();
     UpdateBottakuruTable();
-    StockShop<&Data::bunnyTeresaKinds>("badge_bteresa_table");
+    StockShop<&pouch::BadgeShopWork::badgeItemTableBteresa>("badge_bteresa_table");
 }
 
-// 0x71009b7610
 s16 AddCount(u8* bits, const ItemKey& item, s32 add) { return AddKind(bits, ItemIndex(item), add); }
 
 const s32 BADGE_TABLE_BYTES = 0x80;
 
-// One less of badge `index` in `bits`, for an index from the script: its default value stands
-// for the first badge, and 0 for none.
+/**
+ * One less of badge `index` in `bits`, for an index from the script: its default value stands for the first
+ * badge, and 0 for none.
+ */
 static inline void DecScriptKind(u8* bits, s32 index) {
     u16 mask;
     s32 at;
@@ -627,7 +616,7 @@ static inline void DecScriptKind(u8* bits, s32 index) {
     byte += static_cast<u16>(kind) << shift;
 }
 
-// Save flag `name` is set.
+/** Save flag `name` is set. */
 static inline bool IsFlagSet(const char* name) { return pouch::g_Switch->getGswf(name); }
 
 // Puts badge `id` on offer when the shop has it and the player has not picked it up yet.
@@ -636,7 +625,7 @@ __attribute__((always_inline)) /* FAKE: main inlines every call */ static inline
     if (IsFlagSet(wld::fld::item::GetCollectedFlag(id).c_str())) {
         return;
     }
-    const u8* bits = g_Data->specialKinds;
+    const u8* bits = g_Data->badgeTableSpecial;
     // The script's default value reads the first badge's kind.
     s32 at;
     s32 shift;
@@ -669,12 +658,12 @@ __attribute__((always_inline)) /* FAKE: main inlines every call */ static inline
         }
     }
     if (((bits[(s16)at / 4] & mask) >> shift) != 0) {
-        g_Data->bargainItems[g_Data->bargainKindNum].itemNo = index;
-        g_Data->bargainKindNum++;
+        g_Data->badgeTableBargain[g_Data->badgeSpecialSu].itemNo = index;
+        g_Data->badgeSpecialSu++;
     }
 }
 
-// The two bits of badge `index` in `bits`, with the masks as one 64-bit map (as main's lookup reads it).
+/** The two bits of badge `index` in `bits`. */
 static inline s32 KindAt(const u8* bits, s64 index) {
     s32 slot = index & 3;
     s32 shift = slot * 2;
@@ -682,10 +671,10 @@ static inline s32 KindAt(const u8* bits, s64 index) {
     return (bits[(s16)index / 4] & mask) >> shift;
 }
 
-// Badge `index` is already on offer.
+/** Badge `index` is already on offer. */
 static inline bool IsOffered(s64 index) {
-    s32 count = g_Data->bargainKindNum;
-    const pouch::BadgeBargain* item = g_Data->bargainItems;
+    s32 count = g_Data->badgeSpecialSu;
+    const pouch::BadgeBargain* item = g_Data->badgeTableBargain;
     if (count > 0) {
         for (u64 n = count; n != 0; n--, item++) {
             if (static_cast<u32>(item->itemNo) == index) {
@@ -696,32 +685,32 @@ static inline bool IsOffered(s64 index) {
     return false;
 }
 
-// 0x71009b7770
+/** Adds the special badges of each stage that was cleared, once each. */
 void UpdateSpecialTable() {
     // The special badges of each stage, once the story is past the stage's end.
     if (IsEventReached("STG1_16") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_1_CLEAR")) {
         pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_1_CLEAR", true);
-        StockShop<&Data::specialKinds>("badge_special_table_stage_1_clear");
+        StockShop<&pouch::BadgeShopWork::badgeTableSpecial>("badge_special_table_stage_1_clear");
     }
     if (IsEventReached("STG2_25") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_2_CLEAR")) {
         pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_2_CLEAR", true);
-        StockShop<&Data::specialKinds>("badge_special_table_stage_2_clear");
+        StockShop<&pouch::BadgeShopWork::badgeTableSpecial>("badge_special_table_stage_2_clear");
     }
     if (IsEventReached("STG3_32") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_3_CLEAR")) {
         pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_3_CLEAR", true);
-        StockShop<&Data::specialKinds>("badge_special_table_stage_3_clear");
+        StockShop<&pouch::BadgeShopWork::badgeTableSpecial>("badge_special_table_stage_3_clear");
     }
     if (IsEventReached("STG4_15_02") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_4_CLEAR")) {
         pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_4_CLEAR", true);
-        StockShop<&Data::specialKinds>("badge_special_table_stage_4_clear");
+        StockShop<&pouch::BadgeShopWork::badgeTableSpecial>("badge_special_table_stage_4_clear");
     }
     if (IsEventReached("STG5_33") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_5_CLEAR")) {
         pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_5_CLEAR", true);
-        StockShop<&Data::specialKinds>("badge_special_table_stage_5_clear");
+        StockShop<&pouch::BadgeShopWork::badgeTableSpecial>("badge_special_table_stage_5_clear");
     }
     if (IsEventReached("STG6_53") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_6_CLEAR")) {
         pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_6_CLEAR", true);
-        StockShop<&Data::specialKinds>("badge_special_table_stage_6_clear");
+        StockShop<&pouch::BadgeShopWork::badgeTableSpecial>("badge_special_table_stage_6_clear");
     }
     if (IsEventReached("STG7_20") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_7_CLEAR")) {
         pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_7_CLEAR", true);
@@ -738,13 +727,13 @@ void UpdateSpecialTable() {
         pouch::g_Switch->setGswf(flag.c_str(), false);
     }
     u8 picked[0x80];
-    g_Data->bargainKindNum = 0;
-    g_Data->throwKindNum = 0;
+    g_Data->badgeSpecialSu = 0;
+    g_Data->badgeThrowSu = 0;
     std::memset(picked, 0, sizeof(picked));
 // Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 5; i++) {
-        g_Data->bargainItems[i].itemNo = 0;
+        g_Data->badgeTableBargain[i].itemNo = 0;
     }
     OfferUnlessCollected("ITEM_BADGE_MUSIC_CHANGE");
     OfferUnlessCollected("ITEM_BADGE_YATTUKE_ATTACK");
@@ -753,17 +742,16 @@ void UpdateSpecialTable() {
     s16 left = 0;
     s16 rare = 0;
     for (s64 i = 0; i != 0x200; i++) {
-        if (KindAt(g_Data->specialKinds, i) != 0 && !IsOffered(i)) {
+        if (KindAt(g_Data->badgeTableSpecial, i) != 0 && !IsOffered(i)) {
             SetKind(picked, i, 1);
             left++;
             total++;
         }
     }
     s16 want = total < 5 ? total : 5;
-    // Past the third pick only badges that are not rare. The pick is skipped inside the loop, not with
-    // `continue`: a continue path that stores nothing becomes an endless inner loop in ours.
-    while (g_Data->bargainKindNum + g_Data->throwKindNum < want) {
-        if (g_Data->bargainKindNum < 3 || rare == 0) {
+    // Past the third pick only badges that are not rare.
+    while (g_Data->badgeSpecialSu + g_Data->badgeThrowSu < want) {
+        if (g_Data->badgeSpecialSu < 3 || rare == 0) {
             s32 pick = 0;
             if (left != 0) {
                 std::uniform_int_distribution<s32> dist(0, static_cast<u16>(left < 0 ? -left : left) - 1);
@@ -774,8 +762,8 @@ void UpdateSpecialTable() {
                 if ((KindAt(picked, i) & 1) != 0) {
                     if (n == pick) {
                         s32 kind = KindAt(picked, i);
-                        g_Data->bargainItems[g_Data->bargainKindNum].itemNo = i;
-                        g_Data->bargainKindNum++;
+                        g_Data->badgeTableBargain[g_Data->badgeSpecialSu].itemNo = i;
+                        g_Data->badgeSpecialSu++;
                         SetKind(picked, i, 0);
                         left -= kind & 1;
                         if ((kind & 2) != 0) {
@@ -790,26 +778,25 @@ void UpdateSpecialTable() {
     }
     // FAKE: the first byte copied before the loop. Main's copy loop has its first iteration peeled
     // and the rest unrolled by two with the exit test in the middle.
-    g_Data->throwKinds[0] = g_Data->specialKinds[0];
+    g_Data->badgeTableThrow[0] = g_Data->badgeTableSpecial[0];
     for (s32 i = 1; i < BADGE_TABLE_BYTES; i++) {
-        g_Data->throwKinds[i] = g_Data->specialKinds[i];
+        g_Data->badgeTableThrow[i] = g_Data->badgeTableSpecial[i];
     }
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 5; i++) {
-        DecScriptKind(g_Data->throwKinds, g_Data->bargainItems[i].itemNo);
+        DecScriptKind(g_Data->badgeTableThrow, g_Data->badgeTableBargain[i].itemNo);
     }
     for (s64 i = 0; i != 0x200; i++) {
-        if (KindAt(g_Data->specialKinds, i) != 0) {
+        if (KindAt(g_Data->badgeTableSpecial, i) != 0) {
             ::g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data");
         }
     }
-    for (s64 i = 0; i < g_Data->bargainKindNum; i++) {
+    for (s64 i = 0; i < g_Data->badgeSpecialSu; i++) {
         ::g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data");
     }
 }
 
-// The order of two picks by rank.
-// 0x71009b99c0
+/** The order of two picks by rank. */
 static s32 CompareRank(const void* a, const void* b) {
     const BottakuruPick* left = static_cast<const BottakuruPick*>(a);
     const BottakuruPick* right = static_cast<const BottakuruPick*>(b);
@@ -819,19 +806,18 @@ static s32 CompareRank(const void* a, const void* b) {
     return left->rank > right->rank;
 }
 
-// Puts four of the Bottakuru's badges, drawn at random from his stock, on his shelf.
-// 0x71009b92a0
+/** Puts four of the Bottakuru's badges, drawn at random from his stock, on his shelf. */
 void UpdateBottakuruTable() {
     BottakuruPick picks[BOTTAKURU_PICKS];
     for (s32 i = 0; i < BOTTAKURU_PICKS; i++) {
         picks[i].rank = 200;
         picks[i].item = 0;
     }
-    // GetKind written out: main's mask is a 64-bit shift and its shift is set first.
+    // GetKind written out.
     s64 badge = 0;
     s32 count = 0;
     for (; badge != 0x200; badge++) {
-        const u8* bits = g_Data->bottakuruZaiko;
+        const u8* bits = g_Data->badgeItemTableBottakuru;
         s32 slot = badge & 3;
         s32 shift = slot * 2;
         u16 mask = static_cast<u16>(0x00c00030000c0003ULL >> (slot * 16));
@@ -870,11 +856,11 @@ sort:
 __attribute__((always_inline)) inline void StockCard(const char* item, const char* flag, const char* shop) {
     if (pouch::g_PouchData->checkItem(item) != 0 && !pouch::g_Switch->getGswf(flag)) {
         pouch::g_Switch->setGswf(flag, true);
-        StockShop<&Data::bunnyTeresaKinds>(shop);
+        StockShop<&pouch::BadgeShopWork::badgeItemTableBteresa>(shop);
     }
 }
 
-// 0x71009b99e0
+/** Adds the badges that each casino card opens to the Bunny Teresa's stock. */
 void TeresaBadgeItemListInit() {
     StockCard("ITEM_KEY_MINIGAME1CARD", "GSWF_EVT_YUUGI_CARD_SPECIAL", "badge_bteresa_table_card_special");
     StockCard("ITEM_KEY_MINIGAME4CARD", "GSWF_EVT_YUUGI_CARD_SILVER", "badge_bteresa_table_card_silver");
@@ -882,10 +868,10 @@ void TeresaBadgeItemListInit() {
     StockCard("ITEM_KEY_MINIGAME2CARD", "GSWF_EVT_YUUGI_CARD_PLATINUM", "badge_bteresa_table_card_platinum");
 }
 
-// 0x71009ba220
+/** One more of `item` among the thrown and the special badges. */
 void ThrowInc(const ItemKey& item) {
-    IncKind(g_Data->throwKinds, ItemIndex(item));
-    IncKind(g_Data->specialKinds, ItemIndex(item));
+    IncKind(g_Data->badgeTableThrow, ItemIndex(item));
+    IncKind(g_Data->badgeTableSpecial, ItemIndex(item));
 }
 
 // FAKE: the thrown badge's key built here, not in ~Item: inlined only at link time, so the key's
@@ -895,41 +881,33 @@ void ThrowIncByName(const char* id) {
     ThrowInc(key);
 }
 
-// Takes a badge off the list of those thrown away and off the stock of the special shop.
-// 0x71009ba4a0
+/** Takes a badge off the list of those thrown away and off the stock of the special shop. */
 void ThrowDec(const ItemKey& item) {
-    DecKind(g_Data->throwKinds, ItemIndex(item));
-    DecKind(g_Data->specialKinds, ItemIndex(item));
+    DecKind(g_Data->badgeTableThrow, ItemIndex(item));
+    DecKind(g_Data->badgeTableSpecial, ItemIndex(item));
 }
 
-// Adds a badge to the stock of the special shop.
-// 0x71009ba730
-void SpecialInc(const ItemKey& item) { IncKind(g_Data->specialKinds, ItemIndex(item)); }
+/** Adds a badge to the stock of the special shop. */
+void SpecialInc(const ItemKey& item) { IncKind(g_Data->badgeTableSpecial, ItemIndex(item)); }
 
-// Takes a badge off the stock of the special shop.
-// 0x71009ba880
-void SpecialDec(const ItemKey& item) { DecKind(g_Data->specialKinds, ItemIndex(item)); }
+/** Takes a badge off the stock of the special shop. */
+void SpecialDec(const ItemKey& item) { DecKind(g_Data->badgeTableSpecial, ItemIndex(item)); }
 
-// Adds a badge to the stock of the Star Maniac.
-// 0x71009ba9e0
-void StarmaniacInc(const ItemKey& item) { IncKind(g_Data->starmaniacKinds, ItemIndex(item)); }
+/** Adds a badge to the stock of the Star Maniac. */
+void StarmaniacInc(const ItemKey& item) { IncKind(g_Data->badgeTableStarmaniac, ItemIndex(item)); }
 
-// Takes a badge off the stock of the Star Maniac.
-// 0x71009bab30
-void StarmaniacDec(const ItemKey& item) { DecKind(g_Data->starmaniacKinds, ItemIndex(item)); }
+/** Takes a badge off the stock of the Star Maniac. */
+void StarmaniacDec(const ItemKey& item) { DecKind(g_Data->badgeTableStarmaniac, ItemIndex(item)); }
 
-// Adds a badge to the stock of the overpriced shop.
-// 0x71009bac90
-void BottakuruInc(const ItemKey& item) { IncKind(g_Data->bottakuruZaiko, ItemIndex(item)); }
+/** Adds a badge to the stock of the overpriced shop. */
+void BottakuruInc(const ItemKey& item) { IncKind(g_Data->badgeItemTableBottakuru, ItemIndex(item)); }
 
-// One less in the Bottakuru's stock; a slot of his shelf that showed the badge is sold.
-// 0x71009bade0
+/** One less in the Bottakuru's stock; a slot of his shelf that showed the badge is sold. */
 void BottakuruDec(const ItemKey& item) {
-    DecKind(g_Data->bottakuruZaiko, ItemIndex(item));
+    DecKind(g_Data->badgeItemTableBottakuru, ItemIndex(item));
     const wld::fld::data::UIShopData* items;
     s32 itemCount = FindShopCount("badge_bottakuru_table", &items);
     char name[0x40];
-    // FIXME: main unrolls this loop (four copies).
 // Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
     for (s32 slot = 0; slot < BOTTAKURU_SLOTS; slot++) {
@@ -942,16 +920,13 @@ void BottakuruDec(const ItemKey& item) {
     }
 }
 
-// Adds a badge to the stock of the bunny Boo.
-// 0x71009bb220
-void BunnyTeresaInc(const ItemKey& item) { IncKind(g_Data->bunnyTeresaKinds, ItemIndex(item)); }
+/** Adds a badge to the stock of the bunny Boo. */
+void BunnyTeresaInc(const ItemKey& item) { IncKind(g_Data->badgeItemTableBteresa, ItemIndex(item)); }
 
-// Takes a badge off the stock of the bunny Boo.
-// 0x71009bb370
-void BunnyTeresaDec(const ItemKey& item) { DecKind(g_Data->bunnyTeresaKinds, ItemIndex(item)); }
+/** Takes a badge off the stock of the bunny Boo. */
+void BunnyTeresaDec(const ItemKey& item) { DecKind(g_Data->badgeItemTableBteresa, ItemIndex(item)); }
 
-// The Bottakuru's shelf slots that hold goods.
-// 0x71009bb4d0
+/** The Bottakuru's shelf slots that hold goods. */
 s32 GetBottakuruKinds() {
     s32 itemCount = wld::fld::data::GetShopItemCount("badge_bottakuru_table");
     char name[0x40];
@@ -965,12 +940,11 @@ s32 GetBottakuruKinds() {
     return kinds;
 }
 
-// 0x71009bb5b0
 // FAKE: noinline: main keeps it out of line from badgeshop::GetSpecialZaikoCount(as::string). Written
 // out (not GetKind): main reads the table before the index, keeps the slot switch on a 64-bit index
 // (shift 0 is its own constant there, not the switched value) and sets the shift before the mask.
 __attribute__((noinline)) s32 GetSpecialZaikoCount(const ItemKey& item) {
-    const u8* bits = g_Data->specialKinds;
+    const u8* bits = g_Data->badgeTableSpecial;
     s64 index = ItemIndex(item);
     s32 shift;
     u16 mask;
@@ -1003,8 +977,10 @@ __attribute__((noinline)) s32 GetSpecialZaikoCount(const ItemKey& item) {
 // muj_10: the crowd of sailors and Elmos on the ship
 
 namespace muj_10 {
-// The update of the elmos that set_elmosalpha_func installs, and of the sailors that step back
-// (suifu_stepping_back).
+/**
+ * The update of the elmos that set_elmosalpha_func installs, and of the sailors that step back
+ * (suifu_stepping_back).
+ */
 void updateElmosAlpha(wld::fld::nannpc::NanNpc* npc);
 void updateSteppingBack(wld::fld::nannpc::NanNpc* npc);
 }  // namespace muj_10
@@ -1019,10 +995,10 @@ static const s32 STEPPING_BACK_START = 50;
 static const s32 STEP_MOVE = 100;
 static const s32 STEP_DONE = 110;
 
-// A position the natives place things from (the map's base point; 0x7102607ee0).
+/** A position the natives place things from (the map's base point). */
 static math::Vec3 s_BasePos(45.0f, -2.5f, 0.0f);
 
-// The crowd: the sailors' motions (wait, run), then the elmos'.
+/** The crowd: the sailors' motions (wait, run), then the elmos'. */
 static const wld::fld::nannpc::Entry s_Entries[] = {
     {"ボロ水夫", "N_WaitA1", 0.0f},  {"ボロ水夫", "N_WaitA1", 2.0f},  {"ボロ水夫", "N_WaitA1", 4.0f},
     {"ボロ水夫", "N_WaitA1", 6.0f},  {"ボロ水夫", "N_WaitA1", 8.0f},  {"ボロ水夫", "N_WaitA1", 10.0f},
@@ -1042,8 +1018,10 @@ static const wld::fld::nannpc::Entry s_Entries[] = {
     {nullptr, nullptr, 0.0f},
 };
 
-// The motion sequences (entries of s_Entries in pairs, ended by -1): the sailors' run and wait,
-// and the elmos' wait (0x7100ef64a0, 0x7100ef64ca, 0x7100ef68f8).
+/**
+ * The motion sequences (entries of s_Entries in pairs, ended by -1): the sailors' run and wait, and the
+ * elmos' wait.
+ */
 static const s16 s_SuifuRunAnime[] = {30, 30, 31, 31, 32, 32, 33, 33, 34, 34, 35, 35, 36, 36, 37, 37, 38, 38, 39, 39, -1};
 static const s16 s_SuifuWaitAnime[] = {
     0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9,
@@ -1054,7 +1032,7 @@ static const s16 s_ElmosAnime[] = {20, 20, 21, 21, 22, 22, 23, 23, 24, 24, 25, 2
 
 namespace {
 
-// Where each sailor and elmo stands, in tenths from s_BasePos, and the sailors' directions.
+/** Where each sailor and elmo stands, in tenths from s_BasePos, and the sailors' directions. */
 struct SuifuPlace {
     s16 x, y, z;
     s16 dir;
@@ -1094,7 +1072,7 @@ static const ElmosPlace s_ElmosPlaces[ELMOS_END - SUIFU_NUM] = {
     {-132, 252, -275}, {-147, 252, -280}, {-149, 250, -305}, {-126, 257, -242},
 };
 
-// The crowd NPC `index` as the crowd's functions name it.
+/** The crowd NPC `index` as the crowd's functions name it. */
 static inline wld::fld::nannpc::Id MakeId(s32 index) {
     wld::fld::nannpc::Id id;
     id.kind = wld::fld::nannpc::ID_INDEX;
@@ -1102,7 +1080,7 @@ static inline wld::fld::nannpc::Id MakeId(s32 index) {
     return id;
 }
 
-// A random step of the motion sequence `table`.
+/** A random step of the motion sequence `table`. */
 static void SetRandomAnime(wld::fld::nannpc::NanNpc* npc, const s16* table) {
     s32 count = -1;
     const s16* step = table;
@@ -1123,8 +1101,7 @@ static void SetRandomAnime(wld::fld::nannpc::NanNpc* npc, const s16* table) {
     npc->animeTable = table;
 }
 
-// Fades an elmo in after a random wait of up to a second, over half a second.
-// 0x71009bb6e0
+/** Fades an elmo in after a random wait of up to a second, over half a second. */
 void muj_10::updateElmosAlpha(wld::fld::nannpc::NanNpc* npc) {
     switch (npc->mode) {
     case 0:
@@ -1155,8 +1132,7 @@ void muj_10::updateElmosAlpha(wld::fld::nannpc::NanNpc* npc) {
     }
 }
 
-// Lets a sailor step back a little, to the left.
-// 0x71009bb840
+/** Lets a sailor step back a little, to the left. */
 void muj_10::updateSteppingBack(wld::fld::nannpc::NanNpc* npc) {
     if (npc->mode != STEP_MOVE) {
         if (npc->mode != 0) {
@@ -1193,7 +1169,7 @@ void muj_10::updateSteppingBack(wld::fld::nannpc::NanNpc* npc) {
     }
 }
 
-// Keeps the sailors' positions as the base of suifu_option_func.
+/** Keeps the sailors' positions as the base of suifu_option_func. */
 static void suifu_option_init_func() {
     for (s32 i = 0; i < SUIFU_NUM; i++) {
         wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
@@ -1201,7 +1177,7 @@ static void suifu_option_init_func() {
     }
 }
 
-// Raises the sailors by `ypos` from their kept positions.
+/** Raises the sailors by `ypos` from their kept positions. */
 static void suifu_option_func(f32 ypos) {
     for (s32 i = 0; i < SUIFU_NUM; i++) {
         wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
@@ -1210,9 +1186,10 @@ static void suifu_option_func(f32 ypos) {
     }
 }
 
-// Sets the crowd up: the sailors at their places in their wait motion, the elmos at theirs,
-// invisible until set_elmosalpha_func fades them in.
-// 0x71009bbcd0
+/**
+ * Sets the crowd up: the sailors at their places in their wait motion, the elmos at theirs, invisible until
+ * set_elmosalpha_func fades them in.
+ */
 static void nannpc_senin_event_init() {
     wld::fld::nannpc::Setup(s_Entries, nullptr, nullptr, nullptr, ELMOS_END);
     wld::fld::nannpc::g_Work.mainFunc = wld::fld::nannpc::UpdateWithAnime;
@@ -1252,8 +1229,7 @@ static void nannpc_senin_event_init() {
     }
 }
 
-// Lets the Embers of the crowd fade.
-// 0x71009bbf40
+/** Lets the Embers of the crowd fade. */
 static void set_elmosalpha_func() {
 // Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll_count(3)
@@ -1262,8 +1238,7 @@ static void set_elmosalpha_func() {
     }
 }
 
-// The sailors 50 to 93 step back.
-// 0x71009bbf90
+/** The sailors 50 to 93 step back. */
 static void suifu_stepping_back() {
     for (s32 i = STEPPING_BACK_START; i < SUIFU_NUM; i++) {
         wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
@@ -1273,7 +1248,7 @@ static void suifu_stepping_back() {
     as::Context::current()->done();
 }
 
-// The script API of namespace `muj_10`.
+/** The script API of namespace `muj_10`. */
 static as::RegisterGlobalFunction s_suifu_option_init_func("muj_10", asFUNCTION(suifu_option_init_func), "void suifu_option_init_func()");
 static as::RegisterGlobalFunction s_suifu_option_func("muj_10", asFUNCTION(suifu_option_func), "void suifu_option_func(as_f32 ypos)");
 static as::RegisterGlobalFunction s_nannpc_senin_event_init("muj_10", asFUNCTION(nannpc_senin_event_init), "void nannpc_senin_event_init()");
@@ -1282,7 +1257,7 @@ static as::RegisterGlobalFunction s_suifu_stepping_back("muj_10", asFUNCTION(sui
 
 namespace badgeshop {
 
-// Declared in script/badgeshop.h.
+/** Declared in script/badgeshop.h. */
 s32 GetKindAt(const u8* bits, s32 index) {
     s32 slot = index & 3;
     s32 shift = slot * 2;

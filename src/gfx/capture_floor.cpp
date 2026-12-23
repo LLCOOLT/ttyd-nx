@@ -39,7 +39,6 @@ namespace gfx {
 static_assert(offsetof(CaptureFloor, m_Textures) == 0x5c0, "");
 static_assert(sizeof(util::TextureSet) * CaptureFloor::BUFFER_COUNT == 0x130, "");
 
-// 0x7100949e00
 CaptureFloor::CaptureFloor(Manager& manager) : RenderObj(manager) {
     for (s32 i = 0; i < BUFFER_COUNT; i++) {
         m_Textures[TEXTURE_COLOR][i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr, [](TextureInitArg& arg) {
@@ -71,11 +70,11 @@ CaptureFloor::~CaptureFloor() {
     m_Finalizer.finalize();
 }
 
-// The time-of-day nodes of the train's map models, by GSW_RSH_TIME_ZONE.
+/** The time-of-day nodes of the train's map models, by GSW_RSH_TIME_ZONE. */
 static const char* const s_TrainTimeNodes[] = {"Evt_noon", "Evt_evening", "Evt_night", "Evt_moamoa"};
 
-// Hides the train map's nodes `zone` does not show (inlined into applyTrainEnvironment).
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Hides the train map's nodes `zone` does not show. */
+// FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) static inline void HideTrainNode(const std::string& node) {
     wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
     if (gmap != nullptr) {
@@ -83,14 +82,14 @@ __attribute__((always_inline)) static inline void HideTrainNode(const std::strin
     }
 }
 
-// 0x710094b150
-// Shows the train's time of day (GSW_RSH_TIME_ZONE: noon, evening, night, or from STG6_46 to
-// just before STG6_48 the moamoa scene) by hiding the other nodes. On rsh_00 there is no
-// moamoa node and the moamoa zone shows noon.
+/**
+ * Shows the train's time of day (GSW_RSH_TIME_ZONE: noon, evening, night, or from STG6_46 to just before
+ * STG6_48 the moamoa scene) by hiding the other nodes. On rsh_00 there is no moamoa node and the moamoa zone
+ * shows noon.
+ */
 static void applyTrainEnvironment() {
     s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
     std::string map(pouch::g_PouchData->mapName.c_str());
-    // One event for the whole function: main keeps its vtable store (a block-scoped event loses it).
     pouch::GswEvent event;
     if (event.CompareBW(as::string("STG6_46"), pouch::GetGswEventNo("STG6_48", -1))) {
         if (event.CompareBW(as::string("STG6_46"), pouch::GetGswEventNo("STG6_48", -1))) {
@@ -143,7 +142,7 @@ static void applyTrainEnvironment() {
     }
 }
 
-// Plays the train map's animation `name` (inlined into ShowTrain00, 02 and 07).
+/** Plays the train map's animation `name`. */
 static void ChangeTrainAnime(const char* name) {
     std::string anime = name;
     wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
@@ -152,7 +151,7 @@ static void ChangeTrainAnime(const char* name) {
     }
 }
 
-// The SDK's VectorSinCosEst, with the sine's polynomial before the cosine's as calc has it.
+/** The SDK's VectorSinCosEst, with the sine's polynomial before the cosine's as calc has it. */
 static inline void VectorSinCosEst(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
@@ -184,9 +183,10 @@ static inline void VectorSinCosEst(float32x4_t* pOutSin, float32x4_t* pOutCos, f
     *pOutCos = c;
 }
 
-// The SDK's MatrixSetRotateXyz (angles in radians about x, then y, then z) with no translation, as
-// calc has it inlined; main multiplies the (cy, 0) pair by (1, 0) as well. The statement order is main's:
-// it decides the schedule and the registers of the whole block.
+/**
+ * The SDK's MatrixSetRotateXyz: the rotation by angles in radians about x, then y, then z, with no
+ * translation.
+ */
 static inline float32x4x4_t MatrixSetRotateXyz(float32x4_t radian) {
     float32x4_t s, c;
     VectorSinCosEst(&s, &c, radian);
@@ -220,15 +220,17 @@ static inline float32x4x4_t MatrixSetRotateXyz(float32x4_t radian) {
     return m;
 }
 
-// Dresses the first train map for the time of day (GSW_RSH_TIME_ZONE). At noon it plays the "C5_moamoa" animation
-// while the story is at STG6_46.
+/**
+ * Dresses the first train map for the time of day (GSW_RSH_TIME_ZONE). At noon it plays the "C5_moamoa"
+ * animation while the story is at STG6_46.
+ */
 static void ShowTrain00() {
     s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
     if (zone == 0) {
         ChangeTrainAnime("C1_noon");
         pouch::GswEvent event;
         if (event.CompareBW(as::string("STG6_45"), pouch::GetGswEventNo("STG6_48", -1))) {
-            // FIXME: as in hud::Manager::openBadgeMenu, main passes CompareNo no GswEvent object.
+            // CompareNo doesn't use its object, so none is set.
             const pouch::GswEvent* gsw;
             if (static_cast<u32>(gsw->CompareNo(as::string("STG6_46").c_str())) <= 1) {
                 ChangeTrainAnime("C5_moamoa");
@@ -242,7 +244,7 @@ static void ShowTrain00() {
     applyTrainEnvironment();
 }
 
-// The same for rsh_02, whose moamoa scene plays from STG6_46 to just before STG6_48.
+/** The same for rsh_02, whose moamoa scene plays from STG6_46 to just before STG6_48. */
 static void ShowTrain02() {
     s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
     if (zone == 0) {
@@ -264,7 +266,7 @@ static void ShowTrain02() {
     applyTrainEnvironment();
 }
 
-// The same for rsh_07, which has no evening and only two nodes.
+/** The same for rsh_07, which has no evening and only two nodes. */
 static void ShowTrain07() {
     s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
     if (zone != 1) {
@@ -278,9 +280,10 @@ static void ShowTrain07() {
     }
 }
 
-// 0x710094a690
-// The capture steps: 1 points the camera down at the current floor, 2 waits for the camera to
-// get there, 3 lets draw copy the frame, 4 brings the camera back and moves on to the next floor.
+/**
+ * The capture steps: 1 points the camera down at the current floor, 2 waits for the camera to get there, 3
+ * lets draw copy the frame, 4 brings the camera back and moves on to the next floor.
+ */
 void CaptureFloor::calc() {
     wld::cam::Manager* camera = wld::cam::GetManager();
     s32 next = 4;
@@ -304,8 +307,8 @@ void CaptureFloor::calc() {
         if (camera->current()->m_UseRoad) {
             camera->current()->m_UseRoad = false;
         }
-        // FAKE: the state is read through a volatile pointer: main loads it again after the test above,
-        // where GVN would reuse the test's.
+        // FAKE: the state is read through a volatile pointer: the original loads it again after the test
+        // above, where GVN would reuse the test's.
         wld::cam::MainCamera* state =
             const_cast<wld::cam::MainCamera* volatile*>(camera->m_States)[camera->m_Level];
         state->m_View->m_Eye._v = eye;
@@ -346,8 +349,7 @@ void CaptureFloor::calc() {
     m_State = next;
 }
 
-// 0x710094b920
-// Once the floor is drawn (state 3), copies the G-buffer's colours into the current pair.
+/** Once the floor is drawn (state 3), copies the G-buffer's colours into the current pair. */
 void CaptureFloor::draw(CommandBuffer& buffer) {
     if (m_State != 3) {
         return;
@@ -384,8 +386,10 @@ void CaptureFloor::draw(CommandBuffer& buffer) {
                 std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[2]->m_Texture.get(), region);
 }
 
-// One map object of the map's placement data ("wld::fld::data::s_disposMobj", 0x158 bytes; only
-// what findFloorMobjs reads is mapped).
+/**
+ * One map object of the map's placement data ("wld::fld::data::s_disposMobj", 0x158 bytes; only what
+ * findFloorMobjs reads is mapped).
+ */
 struct DisposMobj {
     u8 pad_0[0x8];
     const char* m_Name;  // 0x08: of the map object
@@ -395,7 +399,10 @@ struct DisposMobj {
     u8 pad_30[0x158 - 0x30];
 };
 
-// 0x710094bdc4
+/**
+ * Finds the turning floors ("クルリン床通常", "クルリン床金属") among the map's objects and keeps their positions and
+ * rotations, and the size of the first one.
+ */
 void CaptureFloor::findFloorMobjs() {
     m_FloorCount = 0;
     m_BufferIndex = 0;
@@ -455,12 +462,12 @@ void CaptureFloor::findFloorMobjs() {
     }
 }
 
-// The NVN texture of `set`.
+/** The NVN texture of `set`. */
 static const NVNtexture* NvnTexture(const util::TextureSet& set) {
     return set.m_Texture->m_Texture->ToData()->pNvnTexture;
 }
 
-// Reads the texels of `set` into a new buffer of `pixelSize` bytes a pixel.
+/** Reads the texels of `set` into a new buffer of `pixelSize` bytes a pixel. */
 static u8* ReadTexels(const util::TextureSet& set, const NVNcopyRegion& region, s32 size) {
     u8* texels = static_cast<u8*>(::mem::g_Manager->Alloc(size, 0x10, 0));
     memset(texels, 0, size);
@@ -469,13 +476,13 @@ static u8* ReadTexels(const util::TextureSet& set, const NVNcopyRegion& region, 
     return texels;
 }
 
-// Writes `texels` back into `set`.
+/** Writes `texels` back into `set`. */
 static void WriteTexels(const util::TextureSet& set, const NVNcopyRegion& region, const u8* texels) {
     nvnTextureWriteTexels(NvnTexture(set), nullptr, &region, texels);
     nvnTextureFlushTexels(NvnTexture(set), nullptr, &region);
 }
 
-// Binds `set` as texture `sampler` of `material`.
+/** Binds `set` as texture `sampler` of `material`. */
 static void BindTexture(nn::g3d::MaterialObj* material, s32 sampler, const util::TextureSet& set) {
     nn::g3d::TextureRef ref;
     ref.pTextureView = set.m_Texture->m_Views.get();
@@ -483,12 +490,12 @@ static void BindTexture(nn::g3d::MaterialObj* material, s32 sampler, const util:
     material->SetTexture(sampler, ref);
 }
 
-// Frees a texel buffer.
+/** Frees a texel buffer. */
 static void FreeTexels(u8* texels) {
     ::mem::g_Manager->Free(texels);
 }
 
-// The region of the whole of `set`.
+/** The region of the whole of `set`. */
 static NVNcopyRegion WholeRegion(const util::TextureSet& set) {
     NVNcopyRegion region;
     region.xoffset = 0;
@@ -500,12 +507,12 @@ static NVNcopyRegion WholeRegion(const util::TextureSet& set) {
     return region;
 }
 
-// 0x710094c0d4
-// Fills the textures from the captured ones: the masks' second channel is inverted, and each
-// second colour gets the colour's alpha, then the inverted third colour's blue split at the
-// environment's high-luminance level (below it scaled into green, above it into blue). Then binds
-// the colours, masks and second colours to the samplers _a0, _d0 and _m0 of the floors' materials
-// (Mt_FloorKururin, Mt_FloorKururinMetal).
+/**
+ * Fills the textures from the captured ones: the masks' second channel is inverted, and each second colour
+ * gets the colour's alpha, then the inverted third colour's blue split at the environment's high-luminance
+ * level (below it scaled into green, above it into blue). Then binds the colours, masks and second colours to
+ * the samplers _a0, _d0 and _m0 of the floors' materials (Mt_FloorKururin, Mt_FloorKururinMetal).
+ */
 void CaptureFloor::initializeTextures() {
     s32 level;
     EnvObj* env = m_Manager->m_Renderer->find<EnvObj>("Environment");
@@ -606,8 +613,9 @@ void CaptureFloor::initializeTextures() {
             for (s32 sampler = 0; sampler < samplerCount; sampler++) {
                 const nn::g3d::ResMaterial* res = material->GetResource();
                 const char* samplerName = res->GetSamplerDic() != nullptr ? res->GetSamplerName(sampler) : nullptr;
-                // FAKE: main keeps the null name of a missing sampler dictionary into strcmp; the libcall's nonnull
-                // arguments let SimplifyCFG drop that path in ours (as gfx::VatComponent::beginShape).
+                // FAKE: the original keeps the null name of a missing sampler dictionary into strcmp; the
+                // libcall's nonnull arguments let SimplifyCFG drop that path here (as
+                // gfx::VatComponent::beginShape).
                 FAKE_VALUE(samplerName);
                 if (std::strcmp(samplerName, "_a0") == 0) {
                     BindTexture(material, sampler, m_Textures[TEXTURE_COLOR][floor]);
@@ -625,6 +633,7 @@ void CaptureFloor::initializeTextures() {
     }
 }
 
+/** Nothing to wait for: the caller may delete the object at once. */
 bool CaptureFloor::destroy() {
     return true;
 }

@@ -1,10 +1,8 @@
 #pragma once
 
-// util::type_traits::SpecialFunctions: a type's special member functions behind a vtable, so that
-// a buffer can hold any one of several types (RTTI: SpecialFunctions and
-// SpecialFunctionsTemplate<T>). The collision objects keep their shape this way; every instance in
-// main is a collision type (the shapes, collision::SMesh, user::HammerShape). Each type has one
-// constant instance, reached through the GOT from every file.
+// util::type_traits::SpecialFunctions: a type's special member functions behind a vtable, so that a buffer
+// can hold any one of several types. The collision objects keep their shape this way; every instance is a
+// collision type (the shapes, collision::SMesh, user::HammerShape). Each type has one constant instance.
 
 #include <new>
 #include <utility>
@@ -26,9 +24,13 @@ class SpecialFunctionsTemplate : public SpecialFunctions {
 public:
     virtual void CopyConstruct(void* dst, const void* src) const { new (dst) T(*static_cast<const T*>(src)); }
     virtual void MoveConstruct(void* dst, void* src) const { new (dst) T(std::move(*static_cast<T*>(src))); }
+
+    /** Copies the T at `src` over the one at `dst`. */
     virtual void CopyAssign(void* dst, const void* src) const {
         *static_cast<T*>(dst) = *static_cast<const T*>(src);
     }
+
+    /** Moves the T at `src` over the one at `dst`. */
     virtual void MoveAssign(void* dst, void* src) const {
         *static_cast<T*>(dst) = std::move(*static_cast<T*>(src));
     }

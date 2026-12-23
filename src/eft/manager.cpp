@@ -28,7 +28,7 @@ namespace eft {
 
 namespace {
 
-// Takes the effect out of its category and puts it back on the free list.
+/** Takes the effect out of its category and puts it back on the free list. */
 inline void ReleaseEffect(Manager* manager, Effect* effect) {
     manager->m_Categories[effect->m_Category]->m_Effects.erase(*effect);
     effect->m_Id = 0;
@@ -46,6 +46,7 @@ inline void ReleaseEffect(Manager* manager, Effect* effect) {
 
 }  // namespace
 
+/** Requests the resource files the effect `label` needs, unless they are all loaded already. */
 void RequestResources(const char* label) {
     Manager* manager = g_Manager;
     const EffectData* data = manager->m_DataTable->find(label);
@@ -71,6 +72,7 @@ void RequestResources(const char* label) {
     }
 }
 
+/** Starts the effect `label`, or at `pos`, rotated by `rot`; an empty handle when every effect is in use. */
 Handle Manager::entry(const char* label) {
     RequestResources(label);
     const EffectData* data = m_DataTable->get(label);
@@ -112,6 +114,10 @@ Handle Manager::entry(const char* label) {
     return handle;
 }
 
+/**
+ * Starts the effect `label` at `pos`, turned by `rot` and scaled by `scale`. The effect's data picks the
+ * scene it is drawn in.
+ */
 Handle Manager::entry(const char* label, const nn::util::Vector3fType& pos,
                       const nn::util::Vector3fType& rot, f32 scale, bool flag) {
     RequestResources(label);
@@ -154,6 +160,10 @@ Handle Manager::entry(const char* label, const nn::util::Vector3fType& pos,
     return handle;
 }
 
+/**
+ * entry() with the variant of `label` for the current map (label_<map>) or course (label_<course>) when the
+ * data has one (the script's EntryByMap).
+ */
 Handle Manager::entryByMap(const char* label, const nn::util::Vector3fType& pos,
                            const nn::util::Vector3fType& rot, f32 scale, bool flag) {
     std::string name = label;
@@ -170,6 +180,7 @@ Handle Manager::entryByMap(const char* label, const nn::util::Vector3fType& pos,
     return entry(name.c_str(), pos, rot, scale, flag);
 }
 
+/** Starts the effect `label` on the bone `bone` of a model or of a character's model, offset by `offset`. */
 Handle Manager::entry(const char* label, const gfx::Handle<gfx::models::DefaultObj>& model, const char* bone,
                       const nn::util::Vector3fType& offset, f32 scale) {
     RequestResources(label);
@@ -202,7 +213,10 @@ Handle Manager::entry(const char* label, const gfx::Handle<gfx::models::DefaultO
     return handle;
 }
 
-// 0x710022cec0
+/**
+ * Starts the effect `label` on the bone `bone` of the character `chr`, offset by `offset` and scaled by
+ * `scale`.
+ */
 Handle Manager::entry(const char* label, const wld::chr::ChrHandle& chr, const char* bone,
                       const nn::util::Vector3fType& offset, f32 scale) {
     RequestResources(label);
@@ -236,6 +250,7 @@ Handle Manager::entry(const char* label, const wld::chr::ChrHandle& chr, const c
     return handle;
 }
 
+/** Suspends the last category and adds a new one drawn with the given draw objects. */
 void Manager::pushCategory(void* drawObj0, void* drawObj1, void* drawObj2) {
     if (!m_Categories.empty()) {
         m_Categories.back()->suspend();
@@ -243,6 +258,7 @@ void Manager::pushCategory(void* drawObj0, void* drawObj1, void* drawObj2) {
     m_Categories.push_back(std::unique_ptr<Category>(new Category(drawObj0, drawObj1, drawObj2)));
 }
 
+/** Resets the last two categories and removes the last one. */
 void Manager::popCategory() {
     size_t count = m_Categories.size();
     if (count > 1) {
@@ -253,6 +269,7 @@ void Manager::popCategory() {
     m_Categories.shrink_to_fit();
 }
 
+/** Detaches the effect's emitters and lets them fade out, then frees the effect. */
 void Manager::fadeEffect(Effect* effect) {
     if (effect == nullptr) {
         return;
@@ -270,7 +287,7 @@ void Manager::fadeEffect(Effect* effect) {
     ReleaseEffect(this, effect);
 }
 
-// FAKE: noinline: main calls it out of line.
+// FAKE: noinline: the original calls it out of line.
 __attribute__((noinline)) void Manager::killEffect(Effect* effect) {
     if (effect == nullptr) {
         return;
@@ -293,6 +310,7 @@ __attribute__((noinline)) void Manager::killEffect(Effect* effect) {
 }
 
 
+/** Show or hide every effect of the group `groupId`, or every effect of the other groups. */
 void Manager::showGroup(const std::string& groupId) {
     std::for_each(m_Categories.begin(), m_Categories.end(), [groupId](const std::unique_ptr<Category>& category) {
         for (Effect& effect : category->m_Effects) {
@@ -303,6 +321,7 @@ void Manager::showGroup(const std::string& groupId) {
     });
 }
 
+/** Hides the effects of the group `groupId`. */
 void Manager::hideGroup(const std::string& groupId) {
     std::for_each(m_Categories.begin(), m_Categories.end(), [groupId](const std::unique_ptr<Category>& category) {
         for (Effect& effect : category->m_Effects) {
@@ -313,6 +332,7 @@ void Manager::hideGroup(const std::string& groupId) {
     });
 }
 
+/** Shows the effects of every group but `groupId`. */
 void Manager::showOtherGroup(const std::string& groupId) {
     std::for_each(m_Categories.begin(), m_Categories.end(), [groupId](const std::unique_ptr<Category>& category) {
         for (Effect& effect : category->m_Effects) {
@@ -323,6 +343,7 @@ void Manager::showOtherGroup(const std::string& groupId) {
     });
 }
 
+/** Hides the effects of every group but `groupId`. */
 void Manager::hideOtherGroup(const std::string& groupId) {
     std::for_each(m_Categories.begin(), m_Categories.end(), [groupId](const std::unique_ptr<Category>& category) {
         for (Effect& effect : category->m_Effects) {
@@ -335,7 +356,7 @@ void Manager::hideOtherGroup(const std::string& groupId) {
 
 namespace {
 
-// The model animations of a model emitter, or null for an effect emitter.
+/** The model animations of a model emitter, or null for an effect emitter. */
 inline gfx::ModelAnimSet* GetAnimSet(Emitter* emitter) {
     ModelEmitter* model = dynamic_cast<ModelEmitter*>(emitter);
     if (model == nullptr) {
@@ -346,7 +367,9 @@ inline gfx::ModelAnimSet* GetAnimSet(Emitter* emitter) {
 
 }  // namespace
 
-// 0x710022ab80
+/**
+ * Whether the animation on channel `index` of every model of the effect has ended; true without an effect.
+ */
 bool IsAnimeEnd(const Handle& handle, s32 index) {
     if (!handle.isValid()) {
         return true;
@@ -383,7 +406,10 @@ bool IsAnimeEnd(const Handle& handle, s32 index) {
     return true;
 }
 
-// 0x710022acf0
+/**
+ * What the script's natives call on a handle's effect: the frame of the animation `index` of its model
+ * emitters, whether that animation ended, detaching it from what it follows and its sound signal.
+ */
 void SetAnimeFrame(const Handle& handle, f32 frame, s32 index) {
     if (!handle.isValid()) {
         return;
@@ -405,7 +431,7 @@ void SetAnimeFrame(const Handle& handle, f32 frame, s32 index) {
     }
 }
 
-// 0x710022ae00
+/** Stops the effect from following a bone; with `replace` its emitters stay where the bone last put them. */
 void ClearBind(const Handle& handle, bool replace) {
     if (!handle.isValid()) {
         return;
@@ -427,7 +453,7 @@ void ClearBind(const Handle& handle, bool replace) {
     }
 }
 
-// 0x710022af70
+/** Gives the effect a sound signal or takes it away. */
 void SetSoundSignal(const Handle& handle, bool enable) {
     if (!handle.isValid()) {
         return;
@@ -444,7 +470,7 @@ void SetSoundSignal(const Handle& handle, bool enable) {
     }
 }
 
-// 0x710022b070
+/** Sets the draw view flag of every vfx emitter set of `effect`. */
 void SetDrawViewFlag(Effect* effect, s32 flag) {
     for (s32 i = 0; i < Effect::EMITTER_MAX; i++) {
         Emitter* base = effect->getEmitter(i);
@@ -473,15 +499,14 @@ void SetDrawViewFlag(Effect* effect, s32 flag) {
     }
 }
 
-// The vfx system's descriptor callbacks: the texture and sampler slots come from gfx::Manager.
-// 0x710022b380
+/** The vfx system's descriptor callbacks: the texture and sampler slots come from gfx::Manager. */
 bool RegisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view,
                          void* userData) {
     *slot = gfx::g_Manager->registerTextureView(const_cast<nn::gfx::TextureView*>(&view));
     return true;
 }
 
-// 0x710022b3c0
+/** Gives a texture's descriptor slot back, for the vfx system. */
 void UnregisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view,
                            void* userData) {
     gfx::g_Manager->unregisterTextureView(const_cast<nn::gfx::TextureView*>(&view));
@@ -489,13 +514,13 @@ void UnregisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextur
 
 namespace {
 
-// 0x710022b3d0
+/** Gives a sampler a descriptor slot, for the vfx system. */
 bool RegisterSampler(nn::gfx::DescriptorSlot* slot, const nn::gfx::Sampler& sampler, void* userData) {
     *slot = gfx::g_Manager->registerSampler(&sampler);
     return true;
 }
 
-// Points `owner` at `object` and deletes what it held (an inlined std::unique_ptr::reset).
+/** Points `owner` at `object` and deletes what it held. */
 template <typename T>
 inline void ReplaceOwned(T*& owner, T* object) {
     T* old = owner;
@@ -503,9 +528,10 @@ inline void ReplaceOwned(T*& owner, T* object) {
     delete old;
 }
 
-// 0x710022b410
-// The vfx system's emitter culling callback: an emitter with a cull depth is drawn only while it
-// lies farther than that ahead of the 3D camera, measured along the camera's horizontal heading.
+/**
+ * The vfx system's emitter culling callback: an emitter with a cull depth is drawn only while it lies farther
+ * than that ahead of the 3D camera, measured along the camera's horizontal heading.
+ */
 bool CheckEmitterCulling(void* arg) {
     nn::vfx::EmitterSet* emitterSet = static_cast<nn::vfx::EmitterCalcLodArg*>(arg)->pEmitter->m_pEmitterSet;
     const Emitter* emitter = static_cast<const Emitter*>(emitterSet->m_pUserData);
@@ -533,9 +559,13 @@ bool CheckEmitterCulling(void* arg) {
 
 }  // namespace
 
+/**
+ * A reused effect's state (initialize constructs it in place): flags, name and an empty group id; m_Id,
+ * m_Category and m_Data are set by the manager first, and initialize gives it its sound signal target. The
+ * manager's pool comes from the memory manager (defined in eft/manager.cpp).
+ */
 void* Effect::operator new[](size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
 
-// 0x710022b688
 Manager::Manager()
     : m_EffectCount(EFFECT_COUNT),
       m_Heap(nullptr),
@@ -564,7 +594,7 @@ Manager::Manager()
     m_FreeEffects[m_EffectCount - 1].m_NextFree = nullptr;
 }
 
-// 0x710022b844
+/** Creates the vfx system, the data table and the resource manager; effects run on the timers of `time`. */
 void Manager::initialize(sys::time::Manager* time) {
     m_Time = time;
     ReplaceOwned(m_Heap, static_cast<nn::vfx::Heap*>(new VfxHeap()));
@@ -599,7 +629,10 @@ void Manager::initialize(sys::time::Manager* time) {
     ReplaceOwned(m_EffectSignal, signal);
 }
 
-// 0x710022bdd8
+/**
+ * Once a frame: loads the data table when it is ready, kills the empty effects, steps the emitters and the
+ * vfx system.
+ */
 void Manager::main() {
     if (m_DataTable->m_Data == nullptr) {
         m_DataTable->load();
@@ -668,7 +701,10 @@ void Manager::main() {
     m_HasStreamOut = m_System->m_HasStreamOutEmitter;
 }
 
-// 0x710022c0a4
+/**
+ * Draws the emitters of the draw paths in `drawPathFlag` into `cmd`, `drawObj` being the render object they
+ * are drawn for.
+ */
 bool Manager::draw(nn::gfx::CommandBuffer* cmd, u64 drawPathFlag, bool flag, gfx::RenderObj* drawObj) {
     if (m_IsHidden) {
         return false;
@@ -692,8 +728,8 @@ bool Manager::draw(nn::gfx::CommandBuffer* cmd, u64 drawPathFlag, bool flag, gfx
     return true;
 }
 
-// 0x710022c268
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it out of line; clang would inline it.
+// (smaller than the original, or another shape).
 __attribute__((noinline)) void Manager::setCamera(const nn::util::MatrixRowMajor4x3fType& viewMtx,
                         const nn::util::MatrixRowMajor4x4fType& projMtx, const gfx::cam::View* view, f32 near,
                         f32 far) {
@@ -762,6 +798,7 @@ __attribute__((noinline)) void Manager::setCamera(const nn::util::MatrixRowMajor
     m_System->SetViewParam(0, &viewParam);
 }
 
+/** Set the translation, the scale or the rotation of every emitter. */
 void Effect::setTranslate(const nn::util::Vector3fType& translate) {
     for (u32 i = 0; i < static_cast<u32>(m_EmitterCount); i++) {
         Emitter* emitter = getEmitter(i);
@@ -771,6 +808,7 @@ void Effect::setTranslate(const nn::util::Vector3fType& translate) {
     }
 }
 
+/** Sets the scale of every emitter. */
 void Effect::setScale(const nn::util::Vector3fType& scale) {
     for (u32 i = 0; i < static_cast<u32>(m_EmitterCount); i++) {
         Emitter* emitter = getEmitter(i);
@@ -780,6 +818,7 @@ void Effect::setScale(const nn::util::Vector3fType& scale) {
     }
 }
 
+/** Sets the rotation of every emitter. */
 void Effect::setRotate(const nn::util::Vector3fType& rotate) {
     for (u32 i = 0; i < static_cast<u32>(m_EmitterCount); i++) {
         Emitter* emitter = getEmitter(i);
@@ -789,18 +828,16 @@ void Effect::setRotate(const nn::util::Vector3fType& rotate) {
     }
 }
 
-// The effect runtime's heap is defined here, next to its only user: main reaches its vtable
-// directly from Manager::initialize and emits its members right after the manager's.
+// The effect runtime's heap.
 
-// 0x710022de84
 VfxHeap::~VfxHeap() {}
 
-// 0x710022de44
+/** Allocates from the general heap. */
 void* VfxHeap::Alloc(size_t size, size_t alignment) {
     return mem::g_Manager->Alloc(size, alignment, 0);
 }
 
-// 0x710022de58
+/** Frees a block of Alloc. */
 void VfxHeap::Free(void* ptr) { operator delete(ptr); }
 
 }  // namespace eft

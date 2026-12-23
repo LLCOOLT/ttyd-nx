@@ -62,23 +62,25 @@ const s32 UseItemResult_Decide = 1;
 const s32 UseItemResult_Cancel = 2;
 const s32 UseItemResult_Menu = 3;
 
-// The numbers the status bar would show now (0x710096c9c0, src/ui/hud_4.cpp).
+/** The numbers the status bar would show now (src/ui/hud_4.cpp). */
 void GetStatusValues(StatusValues* values);
 
-// The index of icon `name` in the HUD's icon archive (src/ui/hud.cpp).
+/** The index of icon `name` in the HUD's icon archive (src/ui/hud.cpp). */
 s32 IconGetIndex(const char* name, bool is3d);
 
-// The scene called `name` of the renderer, or null (src/ui/hud/select_window.cpp: inlined only at
-// the link, so the member addresses computed before the call stay before its loop).
+/** The scene called `name` of the renderer, or null (src/ui/hud/select_window.cpp). */
 gfx::SceneObj* FindScene(const char* name);
 
-// The text writer of locator `ui`'s pane (also in src/ui/hud/model.cpp).
+/** The text writer of locator `ui`'s pane (also in src/ui/hud/model.cpp). */
 inline msg::TextWriter* GetWriter(UI* ui) { return ui->m_TextPane.get()->m_Writer.get(); }
 
 }  // namespace hud
 }  // namespace ui
 
-// The work of a Create native: a new layout item on the HUD's list.
+/** The layout item a script's `work` stands for: the scripts keep its address as a number. */
+inline ui::hud::Model* GetModel(u64 work) { return reinterpret_cast<ui::hud::Model*>(work); }
+
+/** The work of a Create native: a new layout item on the HUD's list. */
 inline ui::hud::Model* NewModel() {
     ui::hud::Manager* manager = ui::g_Manager;
     ui::hud::Model* model = new ui::hud::Model(manager);
@@ -86,8 +88,10 @@ inline ui::hud::Model* NewModel() {
     return model;
 }
 
-// Starts loading layout `modelID` of `model` into `scene`, as the CreateTo* natives do.
-// `scene` returns the scene; it is read after the name is set.
+/**
+ * Starts loading layout `modelID` of `model` into `scene`, as the CreateTo* natives do. `scene` returns the
+ * scene; it is read after the name is set.
+ */
 template <class Scene>
 inline void SetupModel(ui::hud::Model* model, const as::string& modelID, Scene scene) {
     const char* name = modelID.c_str();
@@ -96,8 +100,10 @@ inline void SetupModel(ui::hud::Model* model, const as::string& modelID, Scene s
     model->m_Loading = true;
 }
 
-// The end of every Create native: waits until the model the native work keeps is prepared,
-// then hands it to `work`.
+/**
+ * The end of every Create native: waits until the model the native work keeps is prepared, then hands it to
+ * `work`.
+ */
 inline void WaitModel(u64& work) {
     ui::hud::Model* model = static_cast<ui::hud::Model*>(as::Context::running()->m_NativeWork.getPointer());
     if (!model->prepare()) {
@@ -108,8 +114,7 @@ inline void WaitModel(u64& work) {
     as::Context::current()->done();
 }
 
-// The table `name` of data_ui.elf, or null while the module is not loaded (as in the field's
-// manager).
+/** The table `name` of data_ui.elf, or null while the module is not loaded (as in the field's manager). */
 template <class T>
 inline const T* GetUiTable(const char* name) {
     wld::res::ResElf* elf = g_Wld->m_UiData.getAs<wld::res::ResElf>();
@@ -119,9 +124,11 @@ inline const T* GetUiTable(const char* name) {
     return static_cast<const T*>(elf->getSymbol(name));
 }
 
-// The entry `index` of the table `name` of data_ui.elf, or null while the module is not loaded or
-// the table is missing. The two tests are one condition: that keeps the result a three-way merge
-// (no select of the address), as in the original.
+/**
+ * The entry `index` of the table `name` of data_ui.elf, or null while the module is not loaded or the table
+ * is missing. The two tests are one condition: that keeps the result a three-way merge (no select of the
+ * address), as in the original.
+ */
 template <class T>
 inline const T* GetUiEntry(const char* name, s32 index) {
     wld::res::ResElf* elf = g_Wld->m_UiData.getAs<wld::res::ResElf>();
@@ -132,32 +139,38 @@ inline const T* GetUiEntry(const char* name, s32 index) {
     return nullptr;
 }
 
+/** Whether the Tattle Log is complete. */
 static bool IsCompleteMonosiri() {
     as::Context::current()->done();
     return ui::hud::IsCompleteMonosiri();
 }
 
+/** Whether every badge was found. */
 static bool IsCompleteBadge() {
     as::Context::current()->done();
     return ui::hud::IsCompleteBadge();
 }
 
+/** Whether every dish was cooked. */
 static bool IsCompleteCooking() {
     as::Context::current()->done();
     return ui::hud::IsCompleteCooking();
 }
 
+/** Lets the menu open. */
 static void WinOpenEnable() {
     ui::hud::g_WinWork.openRequested = false;
     ui::hud::g_WinWork.flags &= ~ui::hud::WIN_OPEN_DISABLED;
     as::Context::current()->done();
 }
 
+/** Keeps the menu from opening. */
 static void WinOpenDisable() {
     ui::hud::g_WinWork.flags |= ui::hud::WIN_OPEN_DISABLED;
     as::Context::current()->done();
 }
 
+/** Waits until the status bar rests. */
 static void WaitStatus() {
     bool idle = ui::hud::StatusIsIdle();
     as::Context* context = as::Context::current();
@@ -168,6 +181,7 @@ static void WaitStatus() {
     context->done();
 }
 
+/** Whether the menu is about to open. */
 static bool WinCheck() {
     as::Context::current()->done();
     if (ui::hud::g_WinWork.flags & ui::hud::WIN_HIDDEN) {
@@ -179,7 +193,7 @@ static bool WinCheck() {
     return ui::hud::g_WinWork.openRequested;
 }
 
-// 0x7100982000
+/** Shows the numbers of the status bar as they are, without counting up to them. */
 static void StatusForceUpdate() {
     as::Context::current()->done();
     ui::hud::StatusValues values;
@@ -200,7 +214,7 @@ static void StatusForceUpdate() {
     }
 }
 
-// Whether the animation on channel `channel` of the layout has ended, true when it has none.
+/** Whether the animation on channel `channel` of the layout has ended, true when it has none. */
 static bool IsLayoutAnimEnd(ui::Layer* layer, s32 channel) {
     if (layer->m_Parts.empty()) {
         return true;
@@ -209,7 +223,7 @@ static bool IsLayoutAnimEnd(ui::Layer* layer, s32 channel) {
     return anim == nullptr || anim->isEnd();
 }
 
-// 0x7100982100
+/** Whether the coins of the status bar have been counted up. */
 static bool StatusCoinIsStabled() {
     as::Context::current()->done();
     ui::hud::StatusValues values;
@@ -224,7 +238,7 @@ static bool StatusCoinIsStabled() {
     return IsLayoutAnimEnd(status, 5) & IsLayoutAnimEnd(status, 10);
 }
 
-// 0x7100982280
+/** Holds the coins shown in the status bar, or lets them go on. */
 static void StatusCoinHold(bool flag) {
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
         u16 flags = ui::hud::g_StatusWork.flags &
@@ -239,6 +253,7 @@ static void StatusCoinHold(bool flag) {
     as::Context::current()->done();
 }
 
+/** Shows the status bar at once. */
 static void StatusForceOpen() {
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
         ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & 0xff05) | (ui::hud::STATUS_OPENED | ui::hud::STATUS_FORCE_OPEN);
@@ -246,6 +261,7 @@ static void StatusForceOpen() {
     as::Context::current()->done();
 }
 
+/** Lets the status bar open anew. */
 static void StatusForceOff() {
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
         u32 flags = ui::hud::g_StatusWork.flags;
@@ -265,6 +281,7 @@ static void StatusForceOff() {
     as::Context::current()->done();
 }
 
+/** Hides the status bar at once. */
 static void StatusForceClose() {
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
         ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & 0xff0a) | (ui::hud::STATUS_CLOSED | ui::hud::STATUS_FORCE_CLOSE);
@@ -272,6 +289,7 @@ static void StatusForceClose() {
     as::Context::current()->done();
 }
 
+/** Shows the windows of the status bar. */
 static void StatusWinDispOn() {
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
         ui::hud::g_StatusWork.flags = ui::hud::g_StatusWork.flags & ~ui::hud::STATUS_WIN_HIDDEN;
@@ -279,6 +297,7 @@ static void StatusWinDispOn() {
     as::Context::current()->done();
 }
 
+/** Hides the windows of the status bar. */
 static void StatusWinDispOff() {
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
         ui::hud::g_StatusWork.flags = ui::hud::g_StatusWork.flags | ui::hud::STATUS_WIN_HIDDEN;
@@ -286,31 +305,37 @@ static void StatusWinDispOff() {
     as::Context::current()->done();
 }
 
+/** Whether the status bar is closed or closes. */
 static bool StatusIsClose() {
     as::Context::current()->done();
     return (ui::hud::g_StatusWork.flags & (ui::hud::STATUS_CLOSING | ui::hud::STATUS_CLOSED)) != 0;
 }
 
+/** Opens the status bar without the rest. */
 static void StatusOpenStatusOnly() {
     ui::hud::g_StatusWork.flags |= ui::hud::STATUS_STATUS_ONLY;
     as::Context::current()->done();
 }
 
+/** Lets parts of the status bar flash: Mario's HP, the partner's HP, FP, Star Power. */
 static void StatusFlash(bool mario, bool party, bool fp, bool sp) {
     ui::hud::StatusFlash(mario, party, fp, sp);
     as::Context::current()->done();
 }
 
+/** Lets the coins of the status bar flash. */
 static void StatusFlashCoin() {
     ui::hud::StatusFlashCoin();
     as::Context::current()->done();
 }
 
+/** Lets the Star Points of the status bar flash. */
 static void StatusFlashStarPoint() {
     ui::hud::StatusFlashStarPoint();
     as::Context::current()->done();
 }
 
+/** Waits until the status bar no longer flashes. */
 static void StatusFlashWait() {
     bool ended = ui::hud::StatusFlashIsEnd();
     as::Context* context = as::Context::current();
@@ -321,11 +346,13 @@ static void StatusFlashWait() {
     context->done();
 }
 
+/** Shows the casino medals. */
 static void StatusMonteOn(bool onlyLayout) {
     ui::g_Manager->m_Status->monteOn(true, onlyLayout);
     as::Context::current()->done();
 }
 
+/** Hides the casino medals. */
 static void StatusMonteOff() {
     ui::hud::Status* status = ui::g_Manager->m_Status;
     status->m_Layer.playPartAnim("Lct_Info_Token", "Info_Token_Type_Monte", 0, false, false, false);
@@ -336,17 +363,20 @@ static void StatusMonteOff() {
     as::Context::current()->done();
 }
 
+/** Whether the number of casino medals still counts. */
 static s32 StatusMonteGetChanging() {
     s32 changing = ui::g_Manager->m_Status->m_MonteChanging;
     as::Context::current()->done();
     return changing;
 }
 
+/** Shows the number of Shine Sprites. */
 static void StatusShineOn() {
     ui::g_Manager->m_Status->shineOn();
     as::Context::current()->done();
 }
 
+/** Hides the number of Shine Sprites. */
 static void StatusShineOff() {
     ui::hud::Status* status = ui::g_Manager->m_Status;
     if (status->m_TokenState != 0) {
@@ -356,11 +386,13 @@ static void StatusShineOff() {
     as::Context::current()->done();
 }
 
+/** Shows the number of Star Pieces. */
 static void StatusStarPieceOn() {
     ui::g_Manager->m_Status->starPieceOn();
     as::Context::current()->done();
 }
 
+/** Hides the number of Star Pieces. */
 static void StatusStarPieceOff() {
     ui::hud::Status* status = ui::g_Manager->m_Status;
     if (status->m_TokenState != 0) {
@@ -370,16 +402,19 @@ static void StatusStarPieceOff() {
     as::Context::current()->done();
 }
 
+/** Shows the shop's item window. */
 static void StatusItemOn() {
     ui::g_Manager->m_Status->itemOn(0);
     as::Context::current()->done();
 }
 
+/** Hides the shop's item window. */
 static void StatusItemOff() {
     ui::g_Manager->m_Status->m_Layer.playPartAnim("Lct_Info_Shop_01", "Info_Shop_Out", 1, false, false, false);
     as::Context::current()->done();
 }
 
+/** Shows the item window in the Pianta Parlor. */
 static void StatusItemOn_yuu() {
     ui::hud::Status* status = ui::g_Manager->m_Status;
     status->m_ShopItemOn = true;
@@ -389,6 +424,7 @@ static void StatusItemOn_yuu() {
     as::Context::current()->done();
 }
 
+/** Hides the item window in the Pianta Parlor. */
 static void StatusItemOff_yuu() {
     ui::hud::Status* status = ui::g_Manager->m_Status;
     status->m_ShopItemOn = false;
@@ -396,7 +432,7 @@ static void StatusItemOff_yuu() {
     as::Context::current()->done();
 }
 
-// 0x7100983720
+/** Sets the item that the window at the bottom explains. */
 static void ExplainSetItem(const as::string& itemId) {
     const wld::fld::item::ItemData* item = wld::fld::data::GetItemData(itemId.c_str());
     ui::hud::Explain* explain = ui::g_Manager->m_Explain;
@@ -412,6 +448,7 @@ static void ExplainSetItem(const as::string& itemId) {
     as::Context::current()->done();
 }
 
+/** Shows the window that explains an item. */
 static void ExplainIn() {
     ui::hud::Explain* explain = ui::g_Manager->m_Explain;
     explain->m_InRequested = true;
@@ -421,28 +458,31 @@ static void ExplainIn() {
     as::Context::current()->done();
 }
 
+/** Hides the window that explains an item. */
 static void ExplainOut() {
     ui::g_Manager->m_Explain->out(0);
     as::Context::current()->done();
 }
 
+/** Sets whether the window that explains an item takes buttons. */
 static void ExplainEnableControl(bool enable) {
     ui::g_Manager->m_Explain->m_ControlEnabled = enable;
     as::Context::current()->done();
 }
 
+/** Shows that the scene can be skipped. */
 static void SkipOn() {
     ui::g_Manager->m_Skip->on();
     as::Context::current()->done();
 }
 
-// 0x7100983bf0
+/** Hides that the scene can be skipped. */
 static void SkipOff() {
     ui::g_Manager->m_Skip->m_Layer.hide();
     as::Context::current()->done();
 }
 
-// 0x7100983d00
+/** Loads the sign for skipping a scene and waits for it. */
 static void CreateSkip() {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::Manager* manager = ui::g_Manager;
@@ -461,6 +501,7 @@ static void CreateSkip() {
     ctx->done();
 }
 
+/** Deletes the sign for skipping a scene. */
 static void DestroySkip() {
     ui::hud::Manager* manager = ui::g_Manager;
     ui::hud::Skip* skip = manager->m_Skip;
@@ -471,33 +512,38 @@ static void DestroySkip() {
     as::Context::current()->done();
 }
 
+/** Shows the notice of new mail as a scene needs it. */
 static void StartDemoIncomingMail() {
     ui::g_Manager->m_MailNotice->m_DemoMode = 1;
     as::Context::current()->done();
 }
 
+/** Ends StartDemoIncomingMail. */
 static void EndDemoIncomingMail() {
     ui::g_Manager->m_MailNotice->m_DemoMode = 0;
     as::Context::current()->done();
 }
 
-// 0x7100984110
+/** The name of the place, as the caption shows it. */
 static as::string GetCaptionCourseName() {
     as::Context::current()->done();
     std::string name = ui::g_Manager->m_Caption->getCourseName();
     return as::string(name.c_str());
 }
 
+/** Shows the caption with the name of the place. */
 static void OpenCaption() {
     ui::g_Manager->m_Caption->open(1, 0, false);
     as::Context::current()->done();
 }
 
+/** The same for a scene. */
 static void OpenCaptionEvent() {
     ui::g_Manager->m_Caption->open(1, 0, true);
     as::Context::current()->done();
 }
 
+/** Sets the text of the caption and the one that stays. */
 static void SetCaption(const as::string& msgLabel, const as::string& stayMsgLabel, bool overwrite, bool openRequest) {
     bool hasStay = !stayMsgLabel.empty();
     ui::hud::Caption* caption = ui::g_Manager->m_Caption;
@@ -507,6 +553,7 @@ static void SetCaption(const as::string& msgLabel, const as::string& stayMsgLabe
     as::Context::current()->done();
 }
 
+/** The same with one text for both. */
 static void SetCaption(const as::string& msgLabel, bool overwrite, bool openRequest) {
     ui::hud::Caption* caption = ui::g_Manager->m_Caption;
     const char* msg = msgLabel.c_str();
@@ -515,6 +562,7 @@ static void SetCaption(const as::string& msgLabel, bool overwrite, bool openRequ
     as::Context::current()->done();
 }
 
+/** Closes the caption. */
 static void CloseCaption() {
     ui::hud::Caption* caption = ui::g_Manager->m_Caption;
     if (caption->m_State < ui::hud::CAPTION_STATE_CLOSE) {
@@ -523,12 +571,13 @@ static void CloseCaption() {
     as::Context::current()->done();
 }
 
+/** Holds the caption, or lets it go on. */
 static void StopCaption(bool stop) {
     ui::g_Manager->m_Caption->m_Stopped = stop;
     as::Context::current()->done();
 }
 
-// 0x71009847c0
+/** Shows a line of text for `msec` milliseconds. */
 static void OpenTelop(const as::string& msgLabel, s32 posIndex, s32 msec) {
     ui::hud::Telop* telop = ui::g_Manager->m_Telop;
     const char* label = msgLabel.c_str();
@@ -553,12 +602,13 @@ done:
     as::Context::current()->done();
 }
 
+/** How long the lecture waits. */
 static s32 GetLectureWait() {
     as::Context::current()->done();
     return msg::g_Manager->m_LectureWait;
 }
 
-// 0x71009849d0
+/** Shows the console's keyboard until a name is entered, and gives the name. */
 static as::string ShowKeyboard() {
     s32 language = s_KeyboardLanguage;
     pouch::g_Switch->setGsw("GSW_YOSHI_NAME_LANGUAGE", language);
@@ -571,7 +621,7 @@ static as::string ShowKeyboard() {
     return as::string(result.text.c_str());
 }
 
-// 0x7100984b70
+/** Opens the game's own keyboard and waits until it is loaded. */
 static void BeginKeyboard(s32 type) {
     bool first = as::Context::running()->isFirstCall();
     ui::hud::Manager* manager = ui::g_Manager;
@@ -594,7 +644,7 @@ static void BeginKeyboard(s32 type) {
     as::Context::current()->done();
 }
 
-// 0x7100984d50
+/** Waits for the word entered on the game's keyboard. */
 static as::string WaitKeyboard() {
     bool first = as::Context::running()->isFirstCall();
     ui::hud::Manager* manager = ui::g_Manager;
@@ -612,6 +662,7 @@ static as::string WaitKeyboard() {
     return as::string(word.c_str());
 }
 
+/** Closes the game's keyboard. */
 static void EndKeyboard() {
     ui::hud::Manager* manager = ui::g_Manager;
     ui::hud::Keyboard* keyboard = manager->m_Keyboard;
@@ -622,12 +673,13 @@ static void EndKeyboard() {
     as::Context::current()->done();
 }
 
+/** Draws the game's keyboard into a picture of its own. */
 static void SetupToOffScreenKeyboard() {
     ui::g_Manager->m_Keyboard->setupToOffScreen();
     as::Context::current()->done();
 }
 
-// 0x71009850c0
+/** Opens the ranking of the Glitz Pit and waits until it is loaded. */
 static void BeginTouRanking(s32 type) {
     bool first = as::Context::running()->isFirstCall();
     ui::hud::Manager* manager = ui::g_Manager;
@@ -650,6 +702,7 @@ static void BeginTouRanking(s32 type) {
     as::Context::current()->done();
 }
 
+/** Waits until the ranking is left, and gives its answer. */
 static s32 WaitTouRanking() {
     bool finished = ui::g_Manager->m_TouRanking->m_Finished;
     as::Context* context = as::Context::current();
@@ -661,6 +714,7 @@ static s32 WaitTouRanking() {
     return ui::g_Manager->m_TouRanking->m_Result;
 }
 
+/** Closes the ranking of the Glitz Pit. */
 static void EndTouRanking() {
     ui::hud::Manager* manager = ui::g_Manager;
     ui::hud::TouRanking* ranking = manager->m_TouRanking;
@@ -671,7 +725,7 @@ static void EndTouRanking() {
     as::Context::current()->done();
 }
 
-// 0x7100985470
+/** What the action command master says about entry `dex`. */
 static as::string GetAcMasterMessage(s32 dex) {
     const wld::fld::data::UIAcMasterData* data =
         GetUiEntry<wld::fld::data::UIAcMasterData>("wld::fld::data::s_UIAcMasterData", dex);
@@ -679,7 +733,7 @@ static as::string GetAcMasterMessage(s32 dex) {
     return as::string(data->message);
 }
 
-// 0x7100985570
+/** Whether every entry of the action command master is open. */
 static bool IsAcMasterAllOpen() {
     const wld::fld::data::UIAcMasterData* table =
         GetUiTable<wld::fld::data::UIAcMasterData>("wld::fld::data::s_UIAcMasterData");
@@ -697,12 +751,13 @@ static bool IsAcMasterAllOpen() {
     return opened == count;
 }
 
+/** Marks the open entries of the action command master as seen. */
 static void AcMasterSetFlag() {
     ui::hud::SetAcMasterFlag();
     as::Context::current()->done();
 }
 
-// 0x7100985770
+/** The picture of entry `dex` of the action command master. */
 static s32 GetAcMasterPictureIndex(s32 dex) {
     const wld::fld::data::UIAcMasterData* data =
         GetUiEntry<wld::fld::data::UIAcMasterData>("wld::fld::data::s_UIAcMasterData", dex);
@@ -710,7 +765,7 @@ static s32 GetAcMasterPictureIndex(s32 dex) {
     return data->pictureIndex;
 }
 
-// 0x7100985860
+/** Shows the world map and notes that the area of `mapId` is known. */
 static void OpenMap(const as::string& mapId) {
     {
         std::string area(mapId.c_str());
@@ -723,9 +778,7 @@ static void OpenMap(const as::string& mapId) {
     as::Context::current()->done();
 }
 
-// 0x7100985a10
-// The index of the item called `name` in the item table, or -1 (wld::fld::data::GetItemIndex,
-// inlined here with the hash on this function's stack).
+/** The index of the item called `name` in the item table, or -1 (as wld::fld::data::GetItemIndex). */
 inline s32 FindItemIndex(const char* name) {
     typedef snd::fnd::StringFind<const wld::fld::item::ItemData> Table;
     const Table& table = wld::fld::data::g_ItemFind;
@@ -741,6 +794,7 @@ inline s32 FindItemIndex(const char* name) {
     return static_cast<size_t>(reinterpret_cast<const u8*>(*found) - first) / sizeof(Table::SearchData);
 }
 
+/** Asks whether to use an item. */
 static void UseItemOpen(const as::string& itemId) {
     ui::hud::UseItem* use = ui::g_Manager->m_UseItem;
     use->m_Item = FindItemIndex(itemId.c_str());
@@ -755,6 +809,7 @@ static void UseItemOpen(const as::string& itemId) {
     as::Context::current()->done();
 }
 
+/** Waits until that question is answered. */
 static void UseItemWait() {
     s32 busy = ui::g_Manager->m_UseItem->m_Busy;
     as::Context* context = as::Context::current();
@@ -765,17 +820,19 @@ static void UseItemWait() {
     context->done();
 }
 
+/** The answer to that question. */
 static s32 UseItemGetResult() {
     as::Context::current()->done();
     return ui::g_Manager->m_UseItem->m_Result;
 }
 
+/** Closes that question. */
 static void UseItemClose() {
     ui::g_Manager->m_UseItem->close();
     as::Context::current()->done();
 }
 
-// 0x7100985df0
+/** Loads a model and waits for it. */
 static void Create(u64& work, const as::string& modelID, bool priority) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
@@ -785,7 +842,7 @@ static void Create(u64& work, const as::string& modelID, bool priority) {
     WaitModel(work);
 }
 
-// 0x71009860c0
+/** The same, giving the model back. */
 static u64 Create(const as::string& modelID, bool priority) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
@@ -801,7 +858,7 @@ static u64 Create(const as::string& modelID, bool priority) {
     return reinterpret_cast<u64>(model);
 }
 
-// 0x7100986360
+/** Loads a model for the 2D scene that is drawn early. */
 static void CreateToEarlyScene(u64& work, const as::string& modelID) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
@@ -811,18 +868,18 @@ static void CreateToEarlyScene(u64& work, const as::string& modelID) {
     WaitModel(work);
 }
 
-// 0x7100986680
+/** Loads a model for the scene of the monitors. */
 static void CreateToMonitorScene(u64& work, const as::string& modelID) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
-        // FIXME: GfxObj + 0x340 is mapped as the provisional m_MapObj; here it is the monitor's scene.
+        // The monitor's scene (its member still has another name).
         SetupModel(model, modelID, [] { return static_cast<gfx::SceneObj*>(g_Wld->m_GfxObj->m_MapObj); });
         as::Context::current()->m_NativeWork.refPointer() = model;
     }
     WaitModel(work);
 }
 
-// 0x71009869a0
+/** Loads a model for the map's 3D scene. */
 static void CreateTo3DScene(u64& work, const as::string& modelID) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
@@ -832,7 +889,7 @@ static void CreateTo3DScene(u64& work, const as::string& modelID) {
     WaitModel(work);
 }
 
-// 0x7100986cd0
+/** Loads a model for the picture that is drawn apart. */
 static void CreateToOffScreenScene(u64& work, const as::string& modelID) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
@@ -842,12 +899,13 @@ static void CreateToOffScreenScene(u64& work, const as::string& modelID) {
     WaitModel(work);
 }
 
+/** Whether the debug menu hides the balloons of scenes. */
 static bool IsDebugHideDemoBln() {
     as::Context::current()->done();
     return msg::g_Manager->m_DebugHideDemoBalloon;
 }
 
-// 0x71009870b0
+/** Loads a model for the scene of the fades. */
 static void CreateToFadeScene(u64& work, const as::string& modelID) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
@@ -857,7 +915,7 @@ static void CreateToFadeScene(u64& work, const as::string& modelID) {
     WaitModel(work);
 }
 
-// 0x7100987370
+/** Loads a model for the virtual scene. */
 static void CreateToVirtualScene(u64& work, const as::string& modelID) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
@@ -874,18 +932,21 @@ static void CreateToVirtualScene(u64& work, const as::string& modelID) {
     WaitModel(work);
 }
 
+/** Shows a model. */
 static void Show(u64& work) {
-    reinterpret_cast<ui::hud::Model*>(work)->m_Visible = true;
+    GetModel(work)->m_Visible = true;
     as::Context::current()->done();
 }
 
+/** Hides a model. */
 static void Hide(u64& work) {
-    reinterpret_cast<ui::hud::Model*>(work)->m_Visible = false;
+    GetModel(work)->m_Visible = false;
     as::Context::current()->done();
 }
 
+/** Moves a model. */
 static void SetPos(u64& work, f32 x, f32 y, f32 z) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -894,8 +955,9 @@ static void SetPos(u64& work, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
+/** Moves a model. */
 static void SetPos(u64& work, math::Vec3& pos) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -905,8 +967,9 @@ static void SetPos(u64& work, math::Vec3& pos) {
     as::Context::current()->done();
 }
 
+/** Moves a part of a model. */
 static void SetPos(u64& work, const as::string& node, math::Vec3& pos) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -917,8 +980,9 @@ static void SetPos(u64& work, const as::string& node, math::Vec3& pos) {
     as::Context::current()->done();
 }
 
+/** Sets the size of a model. */
 static void SetScale(u64& work, math::Vec3& scale) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -928,8 +992,9 @@ static void SetScale(u64& work, math::Vec3& scale) {
     as::Context::current()->done();
 }
 
+/** Turns a model. */
 static void SetRot(u64& work, f32 x, f32 y, f32 z) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -938,8 +1003,9 @@ static void SetRot(u64& work, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
+/** Turns a model. */
 static void SetRot(u64& work, math::Vec3& rotate) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -948,8 +1014,9 @@ static void SetRot(u64& work, math::Vec3& rotate) {
     as::Context::current()->done();
 }
 
+/** Turns a part of a model. */
 static void SetRot(u64& work, const as::string& node, math::Vec3& rotate) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -960,8 +1027,9 @@ static void SetRot(u64& work, const as::string& node, math::Vec3& rotate) {
     as::Context::current()->done();
 }
 
+/** Sets the height of the lines of a text. */
 static void SetTextLineHeight(u64& work, const as::string& node, s32 height) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -970,8 +1038,9 @@ static void SetTextLineHeight(u64& work, const as::string& node, s32 height) {
     as::Context::current()->done();
 }
 
+/** Moves the start of a text. */
 static void SetTextCursor(u64& work, const as::string& node, f32 x, f32 y) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -980,8 +1049,9 @@ static void SetTextCursor(u64& work, const as::string& node, f32 x, f32 y) {
     as::Context::current()->done();
 }
 
+/** Sets a text flush left. */
 static void SetTextDrawFlagLeft(u64& work, const as::string& node) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -990,8 +1060,9 @@ static void SetTextDrawFlagLeft(u64& work, const as::string& node) {
     as::Context::current()->done();
 }
 
+/** Sets the text of a part of a model. */
 static void SetText(u64& work, const as::string& node, const as::string& msgLabel) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1000,8 +1071,9 @@ static void SetText(u64& work, const as::string& node, const as::string& msgLabe
     as::Context::current()->done();
 }
 
+/** Sets the text of a part of a model, with a number in it. */
 static void SetText(u64& work, const as::string& node, const as::string& msgLabel, s32 value) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1010,8 +1082,9 @@ static void SetText(u64& work, const as::string& node, const as::string& msgLabe
     as::Context::current()->done();
 }
 
+/** Sets the text of a part of a model, with two numbers in it. */
 static void SetText(u64& work, const as::string& node, const as::string& msgLabel, s32 value1, s32 value2) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1020,8 +1093,9 @@ static void SetText(u64& work, const as::string& node, const as::string& msgLabe
     as::Context::current()->done();
 }
 
+/** Sets the text of a part of a model, with three numbers in it. */
 static void SetText(u64& work, const as::string& node, const as::string& msgLabel, s32 value1, s32 value2, s32 value3) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1030,8 +1104,9 @@ static void SetText(u64& work, const as::string& node, const as::string& msgLabe
     as::Context::current()->done();
 }
 
+/** Sets the text of a part of a model, with a text and a number in it. */
 static void SetText(u64& work, const as::string& node, const as::string& msgLabel, const as::string& value1, s32 value2) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1040,9 +1115,9 @@ static void SetText(u64& work, const as::string& node, const as::string& msgLabe
     as::Context::current()->done();
 }
 
-// 0x7100988da0
+/** Shows the first `count` letters of a text in a part, and gives their width. */
 static f32 SetBindTextChar(u64& work, const as::string& lct, const as::string& node, const as::string& msgLabel, s32 count, s32 value0) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return 0.0f;
@@ -1060,9 +1135,9 @@ static f32 SetBindTextChar(u64& work, const as::string& lct, const as::string& n
     return width;
 }
 
-// 0x7100988f90
+/** Sets the text of a part of the model bound to `lct`. */
 static void SetBindText(u64& work, const as::string& lct, const as::string& node, const as::string& msgLabel) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1078,8 +1153,9 @@ static void SetBindText(u64& work, const as::string& lct, const as::string& node
     as::Context::current()->done();
 }
 
+/** Sets the text of a part of the model bound to `lct`, with three numbers in it. */
 static void SetBindText(u64& work, const as::string& lct, const as::string& node, const as::string& msgLabel, s32 value, s32 value1, s32 value2) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1088,8 +1164,9 @@ static void SetBindText(u64& work, const as::string& lct, const as::string& node
     as::Context::current()->done();
 }
 
+/** How wide a text is. */
 static s32 CalcTextWidth(u64& work, const as::string& node, const as::string& msgLabel) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     bool ready = model->prepare();
     as::Context* context = as::Context::current();
     if (!ready) {
@@ -1100,8 +1177,9 @@ static s32 CalcTextWidth(u64& work, const as::string& node, const as::string& ms
     return model->calcTextWidth(node.c_str(), msgLabel.c_str());
 }
 
+/** Starts a motion of a model. */
 static void ChangeAnime(u64& work, const as::string& anime, s32 index, bool force) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1112,8 +1190,9 @@ static void ChangeAnime(u64& work, const as::string& anime, s32 index, bool forc
     as::Context::current()->done();
 }
 
+/** Starts a motion of the model bound to `lct`. */
 static void ChangeAnime(u64& work, const as::string& lct, const as::string& anime, s32 index, bool force) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1125,8 +1204,9 @@ static void ChangeAnime(u64& work, const as::string& lct, const as::string& anim
     as::Context::current()->done();
 }
 
+/** Sets how fast the motion of a model plays. */
 static void SetAnimeSpeed(u64& work, f32 speed, s32 index) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1140,8 +1220,9 @@ static void SetAnimeSpeed(u64& work, f32 speed, s32 index) {
     as::Context::current()->done();
 }
 
+/** Sets how fast the motion of the model bound to `lct` plays. */
 static void SetAnimeSpeed(u64& work, const as::string& lct, f32 step, s32 dex) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1156,8 +1237,9 @@ static void SetAnimeSpeed(u64& work, const as::string& lct, f32 step, s32 dex) {
     as::Context::current()->done();
 }
 
+/** Sets the frame of the motion of a model. */
 static void SetAnimeFrame(u64& work, f32 frame, s32 index) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1174,8 +1256,9 @@ static void SetAnimeFrame(u64& work, f32 frame, s32 index) {
     as::Context::current()->done();
 }
 
+/** Sets the frame of the motion of the model bound to `lct`. */
 static void SetAnimeFrame(u64& work, const as::string& lct, f32 frame, s32 dex) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1185,8 +1268,9 @@ static void SetAnimeFrame(u64& work, const as::string& lct, f32 frame, s32 dex) 
     as::Context::current()->done();
 }
 
+/** The last frame of the motion of a model. */
 static f32 GetAnimeFrameNum(u64& work, s32 index) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     f32 frameNum = 0.0f;
     if (model->prepare() && !model->m_Layer.m_Parts.empty()) {
         gfx::ModelAnim* anim = model->m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[index].get();
@@ -1198,8 +1282,9 @@ static f32 GetAnimeFrameNum(u64& work, s32 index) {
     return frameNum;
 }
 
+/** The last frame of the motion of the model bound to `lct`. */
 static f32 GetAnimeFrameNum(u64& work, const as::string& lct, s32 dex) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     f32 frameNum = 0.0f;
     if (model->prepare()) {
         ui::BindModel* bound = model->m_Layer.findPartModel(lct.c_str());
@@ -1214,8 +1299,9 @@ static f32 GetAnimeFrameNum(u64& work, const as::string& lct, s32 dex) {
     return frameNum;
 }
 
+/** Whether a model has the motion `name`. */
 static bool HasAnime(u64& work, const as::string& name) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return false;
@@ -1226,8 +1312,9 @@ static bool HasAnime(u64& work, const as::string& name) {
     return result;
 }
 
+/** Waits until the motion of a model has ended. */
 static void WaitAnimeEnd(u64& work, s32 dex) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1248,8 +1335,9 @@ static void WaitAnimeEnd(u64& work, s32 dex) {
     as::Context::current()->done();
 }
 
+/** Waits until the motion of the model bound to `lct` has ended. */
 static void WaitAnimeEnd(u64& work, const as::string& lct, s32 dex) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1271,8 +1359,9 @@ static void WaitAnimeEnd(u64& work, const as::string& lct, s32 dex) {
     as::Context::current()->done();
 }
 
+/** Changes the picture of a model. */
 static void ChangeImage(u64& work, const as::string& label) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1282,8 +1371,9 @@ static void ChangeImage(u64& work, const as::string& label) {
     as::Context::current()->done();
 }
 
+/** Shows an item's picture on a model. */
 static void ItemTextureReplace(u64& work, const as::string& itemId) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1292,9 +1382,9 @@ static void ItemTextureReplace(u64& work, const as::string& itemId) {
     as::Context::current()->done();
 }
 
-// 0x710098a710
+/** Shows a part of a model. */
 static void Show(u64& work, const as::string& node) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1313,9 +1403,9 @@ static void Show(u64& work, const as::string& node) {
     as::Context::current()->done();
 }
 
-// 0x710098a8f0
+/** Hides a part of a model. */
 static void Hide(u64& work, const as::string& node) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1336,12 +1426,14 @@ static void Hide(u64& work, const as::string& node) {
     as::Context::current()->done();
 }
 
+/** The drawn model behind a script's model. */
 static gfx::models::DefaultObj* GetObj(u64& work) {
-    return reinterpret_cast<ui::hud::Model*>(work)->m_Layer.m_Model->m_Obj;
+    return GetModel(work)->m_Layer.m_Model->m_Obj;
 }
 
+/** Draws a model with the layers of the screen. */
 static void ChangeLayer(u64& work) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1350,8 +1442,9 @@ static void ChangeLayer(u64& work) {
     as::Context::current()->done();
 }
 
+/** Shows a number of coins on a model. */
 static void SetupCoin(u64& work, s32 num) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1360,8 +1453,9 @@ static void SetupCoin(u64& work, s32 num) {
     as::Context::current()->done();
 }
 
+/** Makes the point `node` of a model ready for use. */
 static void CreateLocator(u64& work, const as::string& node) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1371,8 +1465,9 @@ static void CreateLocator(u64& work, const as::string& node) {
     as::Context::current()->done();
 }
 
+/** Makes the point `node` on the model bound to `lctNode` ready for use. */
 static void CreateLocator(u64& work, const as::string& node, const as::string& lctNode) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1381,9 +1476,9 @@ static void CreateLocator(u64& work, const as::string& node, const as::string& l
     as::Context::current()->done();
 }
 
-// 0x710098afd0
+/** Where the point `node` of a model is, or the zero vector. */
 static math::Vec3 GetLocatorWorldPos(u64& work, const as::string& node) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     bool ready = model->prepare();
     as::Context* context = as::Context::current();
     if (!ready) {
@@ -1399,9 +1494,9 @@ static math::Vec3 GetLocatorWorldPos(u64& work, const as::string& node) {
     return math::Vec3Static::Zero();
 }
 
-// 0x710098b1d0
+/** Where the point `node` on the model bound to `lctNode` is, or the zero vector. */
 static math::Vec3 GetLocatorWorldPos(u64& work, const as::string& node, const as::string& lctNode) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     bool ready = model->prepare();
     as::Context* context = as::Context::current();
     if (!ready) {
@@ -1412,9 +1507,9 @@ static math::Vec3 GetLocatorWorldPos(u64& work, const as::string& node, const as
     return model->getLocatorWorldPos(node.c_str(), lctNode.c_str());
 }
 
-// 0x710098b340
+/** Moves a point of a model. */
 static void SetLocatorPos(u64& work, const as::string& node, const math::Vec3& pos) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (model->prepare()) {
         gfx::lct::Locator* locator = model->m_Layer.m_Model->findLocator(node.c_str());
         if (locator != nullptr) {
@@ -1426,9 +1521,9 @@ static void SetLocatorPos(u64& work, const as::string& node, const math::Vec3& p
     as::Context::current()->done();
 }
 
-// 0x710098b510
+/** Turns a point of a model. */
 static void SetLocatorRotate(u64& work, const as::string& node, const math::Vec3& rot) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (model->prepare()) {
         gfx::lct::Locator* locator = model->m_Layer.m_Model->findLocator(node.c_str());
         if (locator == nullptr) {
@@ -1445,8 +1540,9 @@ static void SetLocatorRotate(u64& work, const as::string& node, const math::Vec3
     as::Context::current()->done();
 }
 
+/** Lets a model always face the camera. */
 static void SetBillboard(u64& work) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (!model->prepare()) {
         as::Context::running()->wait();
         return;
@@ -1455,8 +1551,9 @@ static void SetBillboard(u64& work) {
     as::Context::current()->done();
 }
 
+/** Closes a model. */
 static void Close(u64& work) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     if (model == nullptr) {
         as::Context::current()->done();
         return;
@@ -1469,55 +1566,63 @@ static void Close(u64& work) {
     as::Context::current()->done();
 }
 
+/** Draws a model with the layers, after the bright colours are brought down. */
 static void ChangeLayer_Ldr(u64& work) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     model->m_Layer.m_Model->m_Obj->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
     model->m_Layer.m_Model->m_Obj->m_RenderPass = gfx::models::DefaultObj::RENDER_PASS_LDR;
     as::Context::current()->done();
 }
 
+/** Draws a model with the layers, after the 2D effects. */
 static void ChangeLayer_AfterPP2D(u64& work) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     model->m_Layer.m_Model->m_Obj->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
     model->m_Layer.m_Model->m_Obj->m_RenderPass = gfx::models::DefaultObj::RENDER_PASS_AFTER_PP_2D;
     as::Context::current()->done();
 }
 
+/** Draws a model with the layers, after the late effects. */
 static void ChangeLayer_AfterPPLate(u64& work) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     model->m_Layer.m_Model->m_Obj->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
     model->m_Layer.m_Model->m_Obj->m_RenderPass = gfx::models::DefaultObj::RENDER_PASS_AFTER_PP_LATE;
     as::Context::current()->done();
 }
 
+/** Draws a model where it was at first. */
 static void ChangeLayer_Default(u64& work) {
     GetObj(work)->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_DEFAULT;
     as::Context::current()->done();
 }
 
+/** Lets the layers count from 0 for a model. */
 static void SetBaseToChangeLayer(u64& work) {
     GetObj(work)->m_ChangeLayerBase = nullptr;
     as::Context::current()->done();
 }
 
+/** Keeps the filters of scenes off a model. */
 static void MaskFromGfxFilter(u64& work) {
     GetObj(work)->m_MaskFromGfxFilter = true;
     as::Context::current()->done();
 }
 
+/** Lets the filters of scenes work on a part of a model. */
 static void UnmaskFromGfxFilter_Node(u64& work, const as::string& node) {
     const as::basic_string& name = node;
     gfx::util::SetNodeCategory(GetObj(work), std::string(name.data(), name.size()), gfx::models::NODE_CATEGORY_NONE);
     as::Context::current()->done();
 }
 
+/** Keeps a part of a model out of what is drawn after the interface. */
 static void MaskFromAfterUI_Node(u64& work, const as::string& node) {
     const as::basic_string& name = node;
     gfx::util::SetNodeCategory(GetObj(work), std::string(name.data(), name.size()), gfx::models::NODE_CATEGORY_AFTER_UI);
     as::Context::current()->done();
 }
 
-// 0x710098c220
+/** Lets a part of a model glow, or not. */
 static void ApplyGlowFilter(u64& work, const as::string& nodeName, bool apply) {
     gfx::models::DefaultObj* obj = GetObj(work);
     // 0x4000: the glow filter's bit of the shapes' special mask.
@@ -1525,8 +1630,9 @@ static void ApplyGlowFilter(u64& work, const as::string& nodeName, bool apply) {
     as::Context::current()->done();
 }
 
+/** Sets the monitor that a model shows. */
 static void SetTargetMonitorID(u64& work, s32 targetMonitorId) {
-    ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
+    ui::hud::Model* model = GetModel(work);
     for (size_t i = 0; i < model->m_Layer.m_Parts.size(); i++) {
         gfx::VirtualRenderComponent* monitor =
             gfx::FindComponent<gfx::VirtualRenderComponent>(model->m_Layer.m_Parts[i]->m_Obj);
@@ -1537,7 +1643,7 @@ static void SetTargetMonitorID(u64& work, s32 targetMonitorId) {
     as::Context::current()->done();
 }
 
-// 0x710098c530
+/** Shows a captured picture on a part of a model. */
 static void OffScreenBindCaptureTex(u64& work, const as::string& node, s32 captureIndex, bool isBeforeTex) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1548,7 +1654,7 @@ static void OffScreenBindCaptureTex(u64& work, const as::string& node, s32 captu
     as::Context::current()->done();
 }
 
-// 0x710098c7e0
+/** Shows or hides a part of a model that is drawn apart. */
 static void OffScreenSetVisible(u64& work, const as::string& node, bool isVisible) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1559,6 +1665,7 @@ static void OffScreenSetVisible(u64& work, const as::string& node, bool isVisibl
     as::Context::current()->done();
 }
 
+/** Sets how a model that is drawn apart is drawn. */
 static void OffscreenChangeRenderType(u64& work, s32 renderType) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1569,6 +1676,7 @@ static void OffscreenChangeRenderType(u64& work, s32 renderType) {
     as::Context::current()->done();
 }
 
+/** Sets how the depth of a model that is drawn apart is compared. */
 static void OffscreenChangeDepthCompType(u64& work, s32 depthCompType) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1579,6 +1687,7 @@ static void OffscreenChangeDepthCompType(u64& work, s32 depthCompType) {
     as::Context::current()->done();
 }
 
+/** Sets how strongly a captured picture shows. */
 static void Offscreen_BlendCaptureTex(u64& work, f32 blendRate, bool isBeforeTex) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1590,6 +1699,7 @@ static void Offscreen_BlendCaptureTex(u64& work, f32 blendRate, bool isBeforeTex
     as::Context::current()->done();
 }
 
+/** Sets whether the model is mixed with the picture on the screen. */
 static void Offscreen_EnableBlendToFrameBuffer(u64& work, bool enable) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1600,6 +1710,7 @@ static void Offscreen_EnableBlendToFrameBuffer(u64& work, bool enable) {
     as::Context::current()->done();
 }
 
+/** Sets the pattern of the pixels that are mixed. */
 static void Offscreen_BlendPixelPattern(u64& work, s32 blendPixelPattern) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1610,6 +1721,7 @@ static void Offscreen_BlendPixelPattern(u64& work, s32 blendPixelPattern) {
     as::Context::current()->done();
 }
 
+/** Sets how solid the pixels are that are not mixed. */
 static void Offscreen_NonBlendPixelAlphaType(u64& work, s32 nonBlendPixelAlphaType) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1620,8 +1732,7 @@ static void Offscreen_NonBlendPixelAlphaType(u64& work, s32 nonBlendPixelAlphaTy
     as::Context::current()->done();
 }
 
-// Copies a Vec2 as two 32-bit words, as main does for the UV scale (`ldp w9, w10` / `stp w9, w10`);
-// a
+// Copies a Vec2 as two whole words.
 // FAKE: the float copy gives `ldp s0, s1`, memcpy an 8-byte `ldr x9`.
 static inline void CopyVec2Words(math::Vec2& dst, const math::Vec2& src) {
     const u32* from = reinterpret_cast<const u32*>(&src);
@@ -1632,7 +1743,7 @@ static inline void CopyVec2Words(math::Vec2& dst, const math::Vec2& src) {
     to[1] = y;
 }
 
-// 0x710098d2c0
+/** Scales the picture on a model that is drawn apart. */
 static void OffscreenSetUVScale(u64& work, math::Vec2 mulUvScale) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1643,7 +1754,7 @@ static void OffscreenSetUVScale(u64& work, math::Vec2 mulUvScale) {
     as::Context::current()->done();
 }
 
-// 0x710098d420
+/** Scales a model that is drawn apart. */
 static void OffscreenSetModelScale(u64& work, math::Vec2 mulUvScale) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1654,6 +1765,7 @@ static void OffscreenSetModelScale(u64& work, math::Vec2 mulUvScale) {
     as::Context::current()->done();
 }
 
+/** Scales the depth of a model that is drawn apart. */
 static void OffscreenSetModelScaleZ(u64& work, f32 mulModelScaleZ) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1664,7 +1776,7 @@ static void OffscreenSetModelScaleZ(u64& work, f32 mulModelScaleZ) {
     as::Context::current()->done();
 }
 
-// 0x710098d6e0
+/** Sets the size of the picture drawn apart. */
 static void OffscreenSettingSize(u64& work, math::Vec2 offscreenSize) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1676,7 +1788,7 @@ static void OffscreenSettingSize(u64& work, math::Vec2 offscreenSize) {
     as::Context::current()->done();
 }
 
-// 0x710098d850
+/** Draws only what is in the box at `pos` of the size `scale`. */
 static void OffscreenClip(u64& work, math::Vec3 pos, math::Vec3 scale, bool isCalcEveryTime) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1693,7 +1805,7 @@ static void OffscreenClip(u64& work, math::Vec3 pos, math::Vec3 scale, bool isCa
     as::Context::current()->done();
 }
 
-// 0x710098d9d0
+/** The same with the two corners of the box. */
 static void OffscreenClip_AABB(u64& work, math::Vec3 aabbMax, math::Vec3 aabbMin, bool isCalcEveryTime) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1711,11 +1823,11 @@ static void OffscreenClip_AABB(u64& work, math::Vec3 aabbMax, math::Vec3 aabbMin
 }
 
 namespace gfx {
-// The component's translation for the world position `pos` (src/gfx/offscreen_component.cpp).
+/** The component's translation for the world position `pos` (src/gfx/offscreen_component.cpp). */
 void SetOffscreenTranslate(OffscreenComponent* part, const math::Vec3& pos);
 }  // namespace gfx
 
-// 0x710098db60
+/** Moves a model that is drawn apart. */
 static void OffscreenClip_Translate(u64& work, math::Vec3 pos) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1726,6 +1838,7 @@ static void OffscreenClip_Translate(u64& work, math::Vec3 pos) {
     as::Context::current()->done();
 }
 
+/** Plays the motion kept in a texture from its start. */
 static void VAT_Play(u64& work, f32 timeScale) {
     gfx::VatComponent* vat = gfx::FindComponent<gfx::VatComponent>(GetObj(work));
     if (vat == nullptr) {
@@ -1739,7 +1852,7 @@ static void VAT_Play(u64& work, f32 timeScale) {
     as::Context::current()->done();
 }
 
-// 0x710098ded0
+/** Shows only the part `animName` of a model, and its background. */
 static void VAT_ChangeAnime(u64& work, const as::string& animName) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {
@@ -1753,7 +1866,7 @@ static void VAT_ChangeAnime(u64& work, const as::string& animName) {
     as::Context::current()->done();
 }
 
-// 0x710098e280
+/** Waits until the motion kept in a texture has ended. */
 static void VAT_WaitAnimeEnd(u64& work) {
     gfx::VatComponent* vat = gfx::FindComponent<gfx::VatComponent>(GetObj(work));
     if (vat == nullptr) {
@@ -1774,6 +1887,7 @@ static void VAT_WaitAnimeEnd(u64& work) {
     as::Context::current()->done();
 }
 
+/** Sets the frame of the motion kept in a texture. */
 static void VAT_SetFrame(u64& work, f32 frame) {
     gfx::VatComponent* vat = gfx::FindComponent<gfx::VatComponent>(GetObj(work));
     if (vat != nullptr) {
@@ -1782,6 +1896,7 @@ static void VAT_SetFrame(u64& work, f32 frame) {
     as::Context::current()->done();
 }
 
+/** The frame of the motion kept in a texture. */
 static f32 VAT_CurFrame(u64& work) {
     gfx::VatComponent* vat = gfx::FindComponent<gfx::VatComponent>(GetObj(work));
     if (vat == nullptr) {
@@ -1792,6 +1907,7 @@ static f32 VAT_CurFrame(u64& work) {
     return vat->m_Frame;
 }
 
+/** The last frame of the motion kept in a texture. */
 static f32 VAT_EndFrame(u64& work) {
     gfx::VatComponent* vat = gfx::FindComponent<gfx::VatComponent>(GetObj(work));
     if (vat == nullptr) {
@@ -1802,12 +1918,13 @@ static f32 VAT_EndFrame(u64& work) {
     return vat->m_LastFrame;
 }
 
+/** Shows the display of Bowser's 2D stages. */
 static void Show() {
     ui::g_Manager->m_KpaUI->show();
     as::Context::current()->done();
 }
 
-// 0x710098e880
+/** Hides the display of Bowser's 2D stages. */
 static void Hide() {
     ui::hud::KpaUI* kpa = ui::g_Manager->m_KpaUI;
     kpa->m_KeyLayer.hide();
@@ -1815,36 +1932,43 @@ static void Hide() {
     as::Context::current()->done();
 }
 
+/** Hides the buttons shown in Bowser's 2D stages. */
 static void KeySettingHide() {
     ui::g_Manager->m_KpaUI->keySettingHide();
     as::Context::current()->done();
 }
 
+/** Shows the buttons for the ground. */
 static void KeySettingGround() {
     ui::g_Manager->m_KpaUI->keySettingGround();
     as::Context::current()->done();
 }
 
+/** Shows the buttons for the water. */
 static void KeySettingSea() {
     ui::g_Manager->m_KpaUI->keySettingSea();
     as::Context::current()->done();
 }
 
+/** Shows the buttons for the paper form. */
 static void KeySettingPaper() {
     ui::g_Manager->m_KpaUI->keySettingPaper();
     as::Context::current()->done();
 }
 
+/** Shows the buttons for the rolled-up form. */
 static void KeySettingRoll() {
     ui::g_Manager->m_KpaUI->keySettingRoll();
     as::Context::current()->done();
 }
 
+/** Shows the buttons for the plane. */
 static void KeySettingPlane() {
     ui::g_Manager->m_KpaUI->keySettingPlane();
     as::Context::current()->done();
 }
 
+/** Shows the score of Bowser's 2D stages. */
 static void SetScore(s32 score) {
     ui::Layer& body = ui::g_Manager->m_KpaUI->m_KeyLayer;
     body.setText("Txt_Score_Num", "KPA_Info_Score_Num", score, 0, 0, 0, 0);
@@ -1852,6 +1976,7 @@ static void SetScore(s32 score) {
     as::Context::current()->done();
 }
 
+/** Shows the coins of Bowser's 2D stages. */
 static void SetCoin(s32 coin) {
     ui::Layer& body = ui::g_Manager->m_KpaUI->m_KeyLayer;
     body.setText("Txt_Coin_Num", "KPA_Info_Coin_Num", coin, 0, 0, 0, 0);
@@ -1859,6 +1984,7 @@ static void SetCoin(s32 coin) {
     as::Context::current()->done();
 }
 
+/** Sets how fast the motion of the display of Bowser's 2D stages plays. */
 static void SetAnimeSpeed(f32 speed) {
     ui::hud::KpaUI* kpa = ui::g_Manager->m_KpaUI;
     if (!kpa->m_KeyLayer.m_Parts.empty()) {
@@ -1870,6 +1996,7 @@ static void SetAnimeSpeed(f32 speed) {
     as::Context::current()->done();
 }
 
+/** Shows the time of Bowser's 2D stages. */
 static void SetTime(s32 time) {
     ui::Layer& body = ui::g_Manager->m_KpaUI->m_KeyLayer;
     body.setText("Txt_Time_Num", "KPA_Info_Time_Num", time, 0, 0, 0, 0);
@@ -1877,6 +2004,7 @@ static void SetTime(s32 time) {
     as::Context::current()->done();
 }
 
+/** Shows the world and the stage of Bowser's 2D stages. */
 static void SetWorld(s32 world, s32 stage) {
     ui::Layer& body = ui::g_Manager->m_KpaUI->m_KeyLayer;
     body.setText("Txt_World_Num", "KPA_Info_World_Num", world, stage, 0, 0, 0);
@@ -1884,6 +2012,7 @@ static void SetWorld(s32 world, s32 stage) {
     as::Context::current()->done();
 }
 
+/** Shows or hides the lives of Bowser's 2D stages. */
 static void DispLife(bool enable) {
     ui::hud::KpaUI* kpa = ui::g_Manager->m_KpaUI;
     kpa->m_LifeShown = enable;
@@ -1897,7 +2026,7 @@ static void DispLife(bool enable) {
     as::Context::current()->done();
 }
 
-// The script API.
+/** The script API. */
 static as::RegisterNamespace s_Namespace("ui::hud");
 static as::RegisterGlobalProperty s_GOR2EKI("ui::hud", "const as_s32 GOR2EKI", &ui::hud::GOR2EKI);
 static as::RegisterGlobalProperty s_EKI2PIK("ui::hud", "const as_s32 EKI2PIK", &ui::hud::EKI2PIK);

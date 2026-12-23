@@ -7,7 +7,10 @@
 namespace gfx {
 namespace util {
 
-// 0x71002510a0
+/**
+ * Builds `state` (one target description per render target, allocated from the manager's heap) for blend mode
+ * `mode`, then lets `setup` change each target.
+ */
 void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount, u8 channelMask,
                           bool independentBlend,
                           const std::function<void(nn::gfx::BlendTargetStateInfo&, int)>& setup) {
@@ -179,12 +182,12 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
     delete[] targets;
 }
 
-// 0x7100251714
+/** Adds an attribute after the others. */
 void VertexLayout::addAttribute(s32 location, nn::gfx::AttributeFormat format) {
     m_Attributes.push_back(Attribute{location, format});
 }
 
-// 0x710025185c
+/** Builds the vertex state from the attributes, one buffer of `stride` bytes. */
 void VertexLayout::initialize(size_t stride) {
     nn::gfx::Device* device = &g_Manager->m_Device;
     nn::gfx::VertexStateInfo info = {};
@@ -230,6 +233,7 @@ void VertexLayout::initialize(size_t stride) {
     delete[] attributes;
 }
 
+/** Finalizes a blend state and frees the memory of its target descriptions. */
 void FinalizeBlendState(nn::gfx::BlendState* state) {
     void* memory = state->GetMemory();
     state->Finalize(&g_Manager->m_Device);

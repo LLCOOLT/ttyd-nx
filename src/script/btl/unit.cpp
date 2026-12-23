@@ -39,14 +39,14 @@ using namespace wld::btl::unit;
 static const s32 KEEP = -250000000;
 static const f32 KEEP_F = -250000000.0f;
 
-// Empties a context handle (the slot first, as::Handle::reset stores the serial first).
+/** Empties a context handle (the slot first, as::Handle::reset stores the serial first). */
 static inline void ClearHandle(as::ContextHandle& handle) {
     handle.m_Index = as::HandlePtr::INVALID_INDEX;
     handle.m_Serial = 0;
     handle.m_Ptr = nullptr;
 }
 
-// Sets the components of `v` that are not KEEP_F.
+/** Sets the components of `v` that are not KEEP_F. */
 static inline void SetKeep(math::Vec3& v, f32 x, f32 y, f32 z) {
     if (x != KEEP_F) {
         v.set_x(x);
@@ -59,19 +59,19 @@ static inline void SetKeep(math::Vec3& v, f32 x, f32 y, f32 z) {
     }
 }
 
-// Does nothing in this version.
+/** Does nothing in this version. */
 static void DebugAddAttackKind(s32 id, const as::string& kind) {
     as::Context::current()->done();
 }
 
-// Always gives an empty text in this version.
+/** Always gives an empty text in this version. */
 static as::string DebugGetSelectAttackKind(s32 id) {
     as::string kind("");
     as::Context::current()->done();
     return kind;
 }
 
-// Drops the status `status` from the list of status changes that a unit still has to announce.
+/** Drops the status `status` from the list of status changes that a unit still has to announce. */
 static void StatusChangeInfoResetAnnouce(s32 id, s32 status) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -84,7 +84,7 @@ static void StatusChangeInfoResetAnnouce(s32 id, s32 status) {
     as::Context::current()->done();
 }
 
-// Sets the text that is added to the names of a unit's sounds.
+/** Sets the text that is added to the names of a unit's sounds. */
 static void SetSoundSignalAddName(s32 id, const as::string& name) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -93,7 +93,7 @@ static void SetSoundSignalAddName(s32 id, const as::string& name) {
     as::Context::current()->done();
 }
 
-// Moves a point by the offset at which a unit's Star Points come out.
+/** Moves a point by the offset at which a unit's Star Points come out. */
 static void _add_star_point_disp_offset(s32 id, f32& x, f32& y, f32& z) {
     u32 index = BattleTransID(as::Context::current(), id);
     BTLUNIT* unit = g_BattleWork->m_Units[index];
@@ -103,7 +103,7 @@ static void _add_star_point_disp_offset(s32 id, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Shows a unit.
+/** Shows a unit. */
 static void Show(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -112,7 +112,7 @@ static void Show(s32 id) {
     as::Context::current()->done();
 }
 
-// Hides a unit.
+/** Hides a unit. */
 static void Hide(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -121,7 +121,7 @@ static void Hide(s32 id) {
     as::Context::current()->done();
 }
 
-// Turns a relative unit id into the real one, or BTLID_INVALID when that unit is gone.
+/** Turns a relative unit id into the real one, or BTLID_INVALID when that unit is gone. */
 static s32 GetUnitId(s32 id) {
     s32 index = BattleTransID(as::Context::current(), id);
     BTLUNIT* unit = g_BattleWork->getUnit(index);
@@ -133,7 +133,7 @@ static s32 GetUnitId(s32 id) {
     return result;
 }
 
-// The kind of a unit, or UNITKIND_NULL.
+/** The kind of a unit, or UNITKIND_NULL. */
 static as::string GetUnitKind(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     as::string kind("UNITKIND_NULL");
@@ -144,7 +144,7 @@ static as::string GetUnitKind(s32 id) {
     return kind;
 }
 
-// The base kind that a unit's kind was made from, or UNITKIND_NULL.
+/** The base kind that a unit's kind was made from, or UNITKIND_NULL. */
 static as::string GetUnitKindBase(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     as::string kind("UNITKIND_NULL");
@@ -155,7 +155,7 @@ static as::string GetUnitKindBase(s32 id) {
     return kind;
 }
 
-// Sets the kind under which Goombella's Tattle looks up a unit.
+/** Sets the kind under which Goombella's Tattle looks up a unit. */
 static void SetUnitKindMonosiri(s32 id, const as::string& kind) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -164,7 +164,7 @@ static void SetUnitKindMonosiri(s32 id, const as::string& kind) {
     as::Context::current()->done();
 }
 
-// The number of a unit's kind (KIND_ID_*), or 0.
+/** The number of a unit's kind (KIND_ID_*), or 0. */
 static s32 GetUnitKindId(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 kind;
@@ -177,7 +177,7 @@ static s32 GetUnitKindId(s32 id) {
     return kind;
 }
 
-// The unit that fights beside this one: the partner for Mario, and Mario for everyone else.
+/** The unit that fights beside this one: the partner for Mario, and Mario for everyone else. */
 static s32 GetPartnerId(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 partner = BTLID_INVALID;
@@ -196,8 +196,7 @@ static s32 GetPartnerId(s32 id) {
     return partner;
 }
 
-// The Mario on the same side as a unit, or BTLID_INVALID.
-// 0x71007284b0
+/** The Mario on the same side as a unit, or BTLID_INVALID. */
 static s32 GetMarioId(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 mario = BTLID_INVALID;
@@ -212,8 +211,7 @@ static s32 GetMarioId(s32 id) {
 }
 
 
-// The partner on the same side as a unit, or BTLID_INVALID.
-// 0x7100728630
+/** The partner on the same side as a unit, or BTLID_INVALID. */
 static s32 GetPartyId(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 party = BTLID_INVALID;
@@ -227,7 +225,7 @@ static s32 GetPartyId(s32 id) {
     return party;
 }
 
-// Sets the level of a unit, which counts for the Star Points it gives.
+/** Sets the level of a unit, which counts for the Star Points it gives. */
 static void SetRank(s32 id, s32 rank) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -236,7 +234,7 @@ static void SetRank(s32 id, s32 rank) {
     as::Context::current()->done();
 }
 
-// The level of a unit, which counts for the Star Points it gives, or 0.
+/** The level of a unit, which counts for the Star Points it gives, or 0. */
 static s32 GetRank(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 rank;
@@ -249,7 +247,7 @@ static s32 GetRank(s32 id) {
     return rank;
 }
 
-// Makes the unit `target` protect a unit: it takes the hits instead.
+/** Makes the unit `target` protect a unit: it takes the hits instead. */
 static void SetGuard(s32 id, s32 target) {
     as::Context* context = as::Context::current();
     BTLUNIT* unit = GetUnit(context, id);
@@ -259,7 +257,7 @@ static void SetGuard(s32 id, s32 target) {
     as::Context::current()->done();
 }
 
-// The unit that protects this one, or BTLID_INVALID.
+/** The unit that protects this one, or BTLID_INVALID. */
 static s32 GetProtectId(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 protect;
@@ -272,7 +270,7 @@ static s32 GetProtectId(s32 id) {
     return protect;
 }
 
-// The shell that guards a unit (Koops's Shell Shield), or BTLID_INVALID.
+/** The shell that guards a unit (Koops's Shell Shield), or BTLID_INVALID. */
 static s32 GetGuardKouraId(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 koura;
@@ -286,7 +284,7 @@ static s32 GetGuardKouraId(s32 id) {
     return koura;
 }
 
-// The number of a unit's body part.
+/** The number of a unit's body part. */
 static s32 GetBodyId(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 body = 0;
@@ -303,7 +301,7 @@ static s32 GetBodyId(s32 id) {
     return body;
 }
 
-// Whether any of the unit flags `flag` (UNITFLAG_*) is set.
+/** Whether any of the unit flags `flag` (UNITFLAG_*) is set. */
 static bool CheckUnitFlag(s32 id, s32 flag) {
     BTLUNIT* unit = GetUnit(id);
     bool on;
@@ -316,7 +314,7 @@ static bool CheckUnitFlag(s32 id, s32 flag) {
     return on;
 }
 
-// Sets unit flags (UNITFLAG_*).
+/** Sets unit flags (UNITFLAG_*). */
 static void OnUnitFlag(s32 id, s32 flag) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -325,7 +323,7 @@ static void OnUnitFlag(s32 id, s32 flag) {
     as::Context::current()->done();
 }
 
-// Clears unit flags (UNITFLAG_*).
+/** Clears unit flags (UNITFLAG_*). */
 static void OffUnitFlag(s32 id, s32 flag) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -334,7 +332,7 @@ static void OffUnitFlag(s32 id, s32 flag) {
     as::Context::current()->done();
 }
 
-// Whether any of a unit's state marks `flag` (UNITTOKEN_*) is set.
+/** Whether any of a unit's state marks `flag` (UNITTOKEN_*) is set. */
 static bool CheckToken(s32 id, s32 flag) {
     BTLUNIT* unit = GetUnit(id);
     bool on;
@@ -347,7 +345,7 @@ static bool CheckToken(s32 id, s32 flag) {
     return on;
 }
 
-// Sets state marks of a unit (UNITTOKEN_*).
+/** Sets state marks of a unit (UNITTOKEN_*). */
 static void OnToken(s32 id, s32 flag) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -356,7 +354,7 @@ static void OnToken(s32 id, s32 flag) {
     as::Context::current()->done();
 }
 
-// Clears state marks of a unit (UNITTOKEN_*).
+/** Clears state marks of a unit (UNITTOKEN_*). */
 static void OffToken(s32 id, s32 flag) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -365,7 +363,7 @@ static void OffToken(s32 id, s32 flag) {
     as::Context::current()->done();
 }
 
-// Whether a unit has any of the properties `attr` (UNITATTR_*).
+/** Whether a unit has any of the properties `attr` (UNITATTR_*). */
 static bool CheckAttribute(s32 id, s32 attr) {
     BTLUNIT* unit = GetUnit(id);
     bool on;
@@ -378,7 +376,7 @@ static bool CheckAttribute(s32 id, s32 attr) {
     return on;
 }
 
-// Gives a unit properties (UNITATTR_*).
+/** Gives a unit properties (UNITATTR_*). */
 static void OnAttribute(s32 id, s32 attr) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -387,7 +385,7 @@ static void OnAttribute(s32 id, s32 attr) {
     as::Context::current()->done();
 }
 
-// Takes properties from a unit (UNITATTR_*).
+/** Takes properties from a unit (UNITATTR_*). */
 static void OffAttribute(s32 id, s32 attr) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -396,7 +394,7 @@ static void OffAttribute(s32 id, s32 attr) {
     as::Context::current()->done();
 }
 
-// Changes the kind of a unit.
+/** Changes the kind of a unit. */
 static void ChangeKind(s32 id, const as::string& kind) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -405,7 +403,7 @@ static void ChangeKind(s32 id, const as::string& kind) {
     as::Context::current()->done();
 }
 
-// Changes the number of a unit's kind (KIND_ID_*).
+/** Changes the number of a unit's kind (KIND_ID_*). */
 static void ChangeKindId(s32 id, s32 kind) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -414,7 +412,7 @@ static void ChangeKindId(s32 id, s32 kind) {
     as::Context::current()->done();
 }
 
-// The HP of a unit.
+/** The HP of a unit. */
 static s32 GetHP(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 hp;
@@ -427,7 +425,7 @@ static s32 GetHP(s32 id) {
     return hp;
 }
 
-// The FP of a unit. The partner uses Mario's.
+/** The FP of a unit. The partner uses Mario's. */
 static s32 GetFP(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 fp;
@@ -444,7 +442,7 @@ static s32 GetFP(s32 id) {
     return fp;
 }
 
-// The highest HP of a unit.
+/** The highest HP of a unit. */
 static s32 GetMaxHP(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 hp;
@@ -457,7 +455,7 @@ static s32 GetMaxHP(s32 id) {
     return hp;
 }
 
-// The highest FP of a unit. The partner uses Mario's.
+/** The highest FP of a unit. The partner uses Mario's. */
 static s32 GetMaxFP(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 fp;
@@ -473,7 +471,7 @@ static s32 GetMaxFP(s32 id) {
     return fp;
 }
 
-// Sets the HP of a unit.
+/** Sets the HP of a unit. */
 static void SetHP(s32 id, s32 hp) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -482,7 +480,7 @@ static void SetHP(s32 id, s32 hp) {
     as::Context::current()->done();
 }
 
-// Sets the FP of a unit. For the partner it sets Mario's.
+/** Sets the FP of a unit. For the partner it sets Mario's. */
 static void SetFP(s32 id, s32 fp) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -494,7 +492,7 @@ static void SetFP(s32 id, s32 fp) {
     as::Context::current()->done();
 }
 
-// Sets the highest HP of a unit.
+/** Sets the highest HP of a unit. */
 static void SetMaxHP(s32 id, s32 hp) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -503,7 +501,7 @@ static void SetMaxHP(s32 id, s32 hp) {
     as::Context::current()->done();
 }
 
-// Sets the highest FP of a unit. For the partner it sets Mario's.
+/** Sets the highest FP of a unit. For the partner it sets Mario's. */
 static void SetMaxFP(s32 id, s32 fp) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -516,7 +514,7 @@ static void SetMaxFP(s32 id, s32 fp) {
 }
 
 
-// The part of a unit that was hit last, or 0.
+/** The part of a unit that was hit last, or 0. */
 static s32 GetDamagePartsId(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 parts;
@@ -529,7 +527,7 @@ static s32 GetDamagePartsId(s32 id) {
     return parts;
 }
 
-// The HP a unit lost in the last hit.
+/** The HP a unit lost in the last hit. */
 static s32 GetHpDamage(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 damage;
@@ -542,7 +540,7 @@ static s32 GetHpDamage(s32 id) {
     return damage;
 }
 
-// The HP a unit lost in all hits of the attack together.
+/** The HP a unit lost in all hits of the attack together. */
 static s32 GetTotalHpDamage(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 damage;
@@ -555,7 +553,7 @@ static s32 GetTotalHpDamage(s32 id) {
     return damage;
 }
 
-// The FP damage of the last hit on a unit.
+/** The FP damage of the last hit on a unit. */
 static s32 GetFpDamage(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 damage;
@@ -568,7 +566,7 @@ static s32 GetFpDamage(s32 id) {
     return damage;
 }
 
-// The FP damage of all hits of the attack on a unit together.
+/** The FP damage of all hits of the attack on a unit together. */
 static s32 GetTotalFpDamage(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 damage;
@@ -581,7 +579,7 @@ static s32 GetTotalFpDamage(s32 id) {
     return damage;
 }
 
-// The FP that the last hit really took from a unit.
+/** The FP that the last hit really took from a unit. */
 static s32 GetFpRealDamage(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 damage;
@@ -594,14 +592,13 @@ static s32 GetFpRealDamage(s32 id) {
     return damage;
 }
 
-// Always 2 in this version.
+/** Always 2 in this version. */
 static s32 GetTotalFpRealDamage(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     return 2;
 }
 
-// Gives a unit HP back.
-// 0x710072b7b0
+/** Gives a unit HP back. */
 static void RecoverHP(s32 id, s32 hp) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -610,7 +607,7 @@ static void RecoverHP(s32 id, s32 hp) {
     as::Context::current()->done();
 }
 
-// How many HP a unit's draining badges give back after its attack: no more than the damage it did.
+/** How many HP a unit's draining badges give back after its attack: no more than the damage it did. */
 static s32 _get_heart_suitoru_point(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 point;
@@ -623,7 +620,7 @@ static s32 _get_heart_suitoru_point(s32 id) {
     return point;
 }
 
-// How many FP a unit's draining badges give back after its attack: no more than the damage it did.
+/** How many FP a unit's draining badges give back after its attack: no more than the damage it did. */
 static s32 _get_flower_suitoru_point(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 point;
@@ -637,7 +634,7 @@ static s32 _get_flower_suitoru_point(s32 id) {
 }
 
 
-// How many coins a defeated unit leaves: a fixed number, and more by chance.
+/** How many coins a defeated unit leaves: a fixed number, and more by chance. */
 static s32 GetCoin(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 coin;
@@ -655,8 +652,10 @@ static s32 GetCoin(s32 id) {
     return coin;
 }
 
-// Whether a unit can use an action command now: it is on the player's side, alive, able to act and
-// not guarding in a shell.
+/**
+ * Whether a unit can use an action command now: it is on the player's side, alive, able to act and not
+ * guarding in a shell.
+ */
 static bool GetACPossibility(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     bool possible = false;
@@ -669,7 +668,7 @@ static bool GetACPossibility(s32 id) {
     return possible;
 }
 
-// The width of a unit.
+/** The width of a unit. */
 static f32 GetWidth(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     f32 width = 0.0f;
@@ -680,7 +679,7 @@ static f32 GetWidth(s32 id) {
     return width;
 }
 
-// The height of a unit.
+/** The height of a unit. */
 static f32 GetHeight(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     f32 height = 0.0f;
@@ -691,7 +690,7 @@ static f32 GetHeight(s32 id) {
     return height;
 }
 
-// Sets the width of a unit.
+/** Sets the width of a unit. */
 static void SetWidth(s32 id, f32 width) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -700,7 +699,7 @@ static void SetWidth(s32 id, f32 width) {
     as::Context::current()->done();
 }
 
-// Sets the height of a unit.
+/** Sets the height of a unit. */
 static void SetHeight(s32 id, f32 height) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -709,7 +708,7 @@ static void SetHeight(s32 id, f32 height) {
     as::Context::current()->done();
 }
 
-// How many times its usual size a unit is, through status effects.
+/** How many times its usual size a unit is, through status effects. */
 static f32 GetStatusMg(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     f32 mg = 1.0f;
@@ -720,7 +719,7 @@ static f32 GetStatusMg(s32 id) {
     return mg;
 }
 
-// Sets where a unit's HP gauge is shown. A value of KEEP leaves that part as it is.
+/** Sets where a unit's HP gauge is shown. A value of KEEP leaves that part as it is. */
 static void SetHPGaugeOffset(s32 id, f32 x, f32 y) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -734,7 +733,7 @@ static void SetHPGaugeOffset(s32 id, f32 x, f32 y) {
     as::Context::current()->done();
 }
 
-// Where a unit's HP gauge is shown.
+/** Where a unit's HP gauge is shown. */
 static void GetHPGaugeOffset(s32 id, f32& x, f32& y) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -744,7 +743,7 @@ static void GetHPGaugeOffset(s32 id, f32& x, f32& y) {
     as::Context::current()->done();
 }
 
-// One of the numbers that a unit's scripts keep; 0 when it does not hold a whole number.
+/** One of the numbers that a unit's scripts keep; 0 when it does not hold a whole number. */
 static s32 GetUnitWorkInt(s32 id, s32 no) {
     BTLUNIT* unit = GetUnit(id);
     s32 value;
@@ -758,7 +757,7 @@ static s32 GetUnitWorkInt(s32 id, s32 no) {
 }
 
 
-// Sets one of the numbers that a unit's scripts keep.
+/** Sets one of the numbers that a unit's scripts keep. */
 static void SetUnitWork(s32 id, s32 no, s32 value) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -769,7 +768,7 @@ static void SetUnitWork(s32 id, s32 no, s32 value) {
 }
 
 
-// Adds to one of the numbers that a unit's scripts keep.
+/** Adds to one of the numbers that a unit's scripts keep. */
 static void AddUnitWork(s32 id, s32 no, s32 value) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -783,7 +782,7 @@ static void AddUnitWork(s32 id, s32 no, s32 value) {
 }
 
 
-// One of the numbers that a unit's scripts keep, with fractions.
+/** One of the numbers that a unit's scripts keep, with fractions. */
 static f32 GetUnitWorkFloat(s32 id, s32 no) {
     BTLUNIT* unit = GetUnit(id);
     f32 value = 0.0f;
@@ -799,7 +798,7 @@ static f32 GetUnitWorkFloat(s32 id, s32 no) {
 }
 
 
-// Sets one of the numbers that a unit's scripts keep, with fractions.
+/** Sets one of the numbers that a unit's scripts keep, with fractions. */
 static void SetUnitWorkFloat(s32 id, s32 no, f32 value) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -810,8 +809,10 @@ static void SetUnitWorkFloat(s32 id, s32 no, f32 value) {
 }
 
 
-// Adds to one of the numbers that a unit's scripts keep. When it is a whole number, only the whole
-// part is added.
+/**
+ * Adds to one of the numbers that a unit's scripts keep. When it is a whole number, only the whole part is
+ * added.
+ */
 static void AddUnitWorkFloat(s32 id, s32 no, f32 value) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -825,8 +826,7 @@ static void AddUnitWorkFloat(s32 id, s32 no, f32 value) {
 }
 
 
-// One of the texts that a unit's scripts keep.
-// 0x710072dee0
+/** One of the texts that a unit's scripts keep. */
 static as::string GetUnitWorkString(s32 id, s32 no) {
     BTLUNIT* unit = GetUnit(id);
     as::string value;
@@ -849,7 +849,7 @@ static as::string GetUnitWorkString(s32 id, s32 no) {
 }
 
 
-// Sets one of the texts that a unit's scripts keep.
+/** Sets one of the texts that a unit's scripts keep. */
 static void SetUnitWorkString(s32 id, s32 no, const as::string& value) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -861,7 +861,7 @@ static void SetUnitWorkString(s32 id, s32 no, const as::string& value) {
 }
 
 
-// One of the positions that a unit's scripts keep.
+/** One of the positions that a unit's scripts keep. */
 static math::Vec3 GetUnitWorkVec3(s32 id, s32 no) {
     BTLUNIT* unit = GetUnit(id);
     math::Vec3 value;
@@ -873,7 +873,7 @@ static math::Vec3 GetUnitWorkVec3(s32 id, s32 no) {
 }
 
 
-// Sets one of the positions that a unit's scripts keep.
+/** Sets one of the positions that a unit's scripts keep. */
 static void SetUnitWorkVec3(s32 id, s32 no, const math::Vec3& value) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -882,7 +882,7 @@ static void SetUnitWorkVec3(s32 id, s32 no, const math::Vec3& value) {
     as::Context::current()->done();
 }
 
-// For how many turns a unit lies on its back.
+/** For how many turns a unit lies on its back. */
 static s32 GetOverTurnCount(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 count;
@@ -895,7 +895,7 @@ static s32 GetOverTurnCount(s32 id) {
     return count;
 }
 
-// Sets for how many turns a unit lies on its back.
+/** Sets for how many turns a unit lies on its back. */
 static void SetOverTurnCount(s32 id, s32 turn) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -904,7 +904,7 @@ static void SetOverTurnCount(s32 id, s32 turn) {
     as::Context::current()->done();
 }
 
-// Adds to the turns for which a unit lies on its back.
+/** Adds to the turns for which a unit lies on its back. */
 static void AddOverTurnCount(s32 id, s32 turn) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -913,7 +913,7 @@ static void AddOverTurnCount(s32 id, s32 turn) {
     as::Context::current()->done();
 }
 
-// Sets the script a unit runs when it is hit.
+/** Sets the script a unit runs when it is hit. */
 static void SetEventDamage(s32 id, const as::string& func) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -923,7 +923,7 @@ static void SetEventDamage(s32 id, const as::string& func) {
 }
 
 
-// Sets the script a unit runs while it waits.
+/** Sets the script a unit runs while it waits. */
 static void SetEventWait(s32 id, const as::string& func) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -933,7 +933,7 @@ static void SetEventWait(s32 id, const as::string& func) {
 }
 
 
-// Sets the script a unit runs when it comes onto the stage.
+/** Sets the script a unit runs when it comes onto the stage. */
 static void SetEventEntry(s32 id, const as::string& func) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -943,7 +943,7 @@ static void SetEventEntry(s32 id, const as::string& func) {
 }
 
 
-// Sets the script a unit runs at the change of a phase.
+/** Sets the script a unit runs at the change of a phase. */
 static void SetEventPhase(s32 id, const as::string& func) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -953,7 +953,7 @@ static void SetEventPhase(s32 id, const as::string& func) {
 }
 
 
-// Sets the script a unit runs at the change of a phase together with the others.
+/** Sets the script a unit runs at the change of a phase together with the others. */
 static void SetEventUnisonPhase(s32 id, const as::string& func) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -963,7 +963,7 @@ static void SetEventUnisonPhase(s32 id, const as::string& func) {
 }
 
 
-// Sets the script a unit runs to attack.
+/** Sets the script a unit runs to attack. */
 static void SetEventAttack(s32 id, const as::string& func) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -973,7 +973,7 @@ static void SetEventAttack(s32 id, const as::string& func) {
 }
 
 
-// Sets the script a unit runs when it is confused.
+/** Sets the script a unit runs when it is confused. */
 static void SetEventConfusion(s32 id, const as::string& func) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -983,8 +983,7 @@ static void SetEventConfusion(s32 id, const as::string& func) {
 }
 
 
-
-// Sets the script a unit runs when it falls from the ceiling. An empty name takes it away.
+/** Sets the script a unit runs when it falls from the ceiling. An empty name takes it away. */
 static void SetEventCeilFall(s32 id, const as::string& func) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -998,7 +997,7 @@ static void SetEventCeilFall(s32 id, const as::string& func) {
     as::Context::current()->done();
 }
 
-// Sets the script a unit runs after it has acted.
+/** Sets the script a unit runs after it has acted. */
 static void SetEventActEnd(s32 id, const as::string& func) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1007,7 +1006,7 @@ static void SetEventActEnd(s32 id, const as::string& func) {
     as::Context::current()->done();
 }
 
-// Starts the waiting script of a unit that is alive.
+/** Starts the waiting script of a unit that is alive. */
 static void StartWaitEvent(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr && unit->m_Hp >= 1 && !(unit->m_UnitFlags & UNITFLAG_Broken)) {
@@ -1016,7 +1015,7 @@ static void StartWaitEvent(s32 id) {
     as::Context::current()->done();
 }
 
-// Stops the waiting script of a unit.
+/** Stops the waiting script of a unit. */
 static void StopWaitEvent(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1030,7 +1029,7 @@ static void StopWaitEvent(s32 id) {
     as::Context::current()->done();
 }
 
-// Whether the waiting script of a unit is running.
+/** Whether the waiting script of a unit is running. */
 static bool CheckWaitEvent(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     bool running = unit != nullptr && IsEventRunning(unit->m_WaitEventContext);
@@ -1039,9 +1038,7 @@ static bool CheckWaitEvent(s32 id) {
 }
 
 
-
-
-// Starts a second script beside the waiting script of a unit.
+/** Starts a second script beside the waiting script of a unit. */
 static void StartWaitSubEvent(s32 id, const as::string& func) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1050,8 +1047,10 @@ static void StartWaitSubEvent(s32 id, const as::string& func) {
     as::Context::current()->done();
 }
 
-// Stops the second script beside the waiting script of a unit. It only does so while the waiting
-// script itself is running.
+/**
+ * Stops the second script beside the waiting script of a unit. It only does so while the waiting script
+ * itself is running.
+ */
 static void StopWaitSubEvent(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1065,7 +1064,7 @@ static void StopWaitSubEvent(s32 id) {
     as::Context::current()->done();
 }
 
-// Whether the second script beside the waiting script of a unit is running.
+/** Whether the second script beside the waiting script of a unit is running. */
 static bool CheckWaitSubEvent(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     bool running = unit != nullptr && IsEventRunning(unit->m_WaitSubEventContext);
@@ -1074,7 +1073,7 @@ static bool CheckWaitSubEvent(s32 id) {
 }
 
 
-// Waits until the second script beside the waiting script of a unit has ended.
+/** Waits until the second script beside the waiting script of a unit has ended. */
 static void WaitWaitSubEvent(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr && IsEventRunning(unit->m_WaitSubEventContext)) {
@@ -1084,7 +1083,7 @@ static void WaitWaitSubEvent(s32 id) {
     as::Context::current()->done();
 }
 
-// Waits until a unit has come onto the stage.
+/** Waits until a unit has come onto the stage. */
 static void WaitEntryEvent(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr && IsEventRunning(unit->m_EntryEventContext)) {
@@ -1095,8 +1094,7 @@ static void WaitEntryEvent(s32 id) {
 }
 
 
-
-// Whether a unit is still coming onto the stage.
+/** Whether a unit is still coming onto the stage. */
 static bool CheckEntryEvent(s32 id) {
     // The index is not translated (BTLID_* values give no unit).
     BTLUNIT* unit = g_BattleWork->getUnit(id);
@@ -1105,7 +1103,7 @@ static bool CheckEntryEvent(s32 id) {
     return running;
 }
 
-// Waits until a unit's attack script has ended.
+/** Waits until a unit's attack script has ended. */
 static void WaitAttackEnd(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr && IsEventRunning(unit->m_AttackEventContext)) {
@@ -1115,7 +1113,7 @@ static void WaitAttackEnd(s32 id) {
     as::Context::current()->done();
 }
 
-// Whether a unit is still reacting to a hit.
+/** Whether a unit is still reacting to a hit. */
 static bool CheckDamageEvent(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     bool running = unit != nullptr && IsEventRunning(unit->m_DamageEventContext);
@@ -1124,8 +1122,7 @@ static bool CheckDamageEvent(s32 id) {
 }
 
 
-
-// Waits until a unit has reacted to a hit.
+/** Waits until a unit has reacted to a hit. */
 static void WaitDamageEnd(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr && IsEventRunning(unit->m_DamageEventContext)) {
@@ -1136,7 +1133,7 @@ static void WaitDamageEnd(s32 id) {
 }
 
 
-// Waits until a unit has neither an attack nor a reaction to a hit running.
+/** Waits until a unit has neither an attack nor a reaction to a hit running. */
 static void WaitAttackDamageEvent(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1152,7 +1149,7 @@ static void WaitAttackDamageEvent(s32 id) {
     as::Context::current()->done();
 }
 
-// Whether a unit's attack script is running.
+/** Whether a unit's attack script is running. */
 static bool CheckAttackEvent(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     bool running = unit != nullptr && IsEventRunning(unit->m_AttackEventContext);
@@ -1160,7 +1157,7 @@ static bool CheckAttackEvent(s32 id) {
     return running;
 }
 
-// Sets flags of a unit's HP gauge.
+/** Sets flags of a unit's HP gauge. */
 static void HpGaugeFlagOn(s32 id, s32 flag) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1169,7 +1166,7 @@ static void HpGaugeFlagOn(s32 id, s32 flag) {
     as::Context::current()->done();
 }
 
-// Clears flags of a unit's HP gauge.
+/** Clears flags of a unit's HP gauge. */
 static void HpGaugeFlagOff(s32 id, s32 flag) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1178,7 +1175,7 @@ static void HpGaugeFlagOff(s32 id, s32 flag) {
     as::Context::current()->done();
 }
 
-// Sets the position of a unit. A value of KEEP leaves that part as it is.
+/** Sets the position of a unit. A value of KEEP leaves that part as it is. */
 static void SetWorldPosition(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1199,7 +1196,7 @@ static void SetWorldPosition(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// The position of a unit, or zero.
+/** The position of a unit, or zero. */
 static void GetWorldPosition(s32 id, f32& x, f32& y, f32& z) {
     BTLUNIT* unit = GetUnit(id);
     x = 0.0f;
@@ -1213,7 +1210,7 @@ static void GetWorldPosition(s32 id, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// The position of a unit, or zero.
+/** The position of a unit, or zero. */
 static void GetPosition(s32 id, f32& x, f32& y, f32& z) {
     BTLUNIT* unit = GetUnit(id);
     f32 px = 0.0f;
@@ -1230,7 +1227,7 @@ static void GetPosition(s32 id, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// The position of a unit, or zero; the same as GetPosition.
+/** The position of a unit, or zero; the same as GetPosition. */
 static void GetPositionFloat(s32 id, f32& x, f32& y, f32& z) {
     BTLUNIT* unit = GetUnit(id);
     f32 px = 0.0f;
@@ -1247,7 +1244,7 @@ static void GetPositionFloat(s32 id, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Sets the position of a unit. A value of KEEP leaves that part as it is.
+/** Sets the position of a unit. A value of KEEP leaves that part as it is. */
 static void SetPosition(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1268,7 +1265,7 @@ static void SetPosition(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Moves a unit by the given amount.
+/** Moves a unit by the given amount. */
 static void AddPosition(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1278,7 +1275,7 @@ static void AddPosition(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// The position a unit goes back to after its turn, or zero.
+/** The position a unit goes back to after its turn, or zero. */
 static void GetHomePosition(s32 id, f32& x, f32& y, f32& z) {
     BTLUNIT* unit = GetUnit(id);
     f32 px, py, pz;
@@ -1297,7 +1294,7 @@ static void GetHomePosition(s32 id, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Sets the position a unit goes back to after its turn.
+/** Sets the position a unit goes back to after its turn. */
 static void SetHomePosition(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1306,7 +1303,7 @@ static void SetHomePosition(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Moves the position a unit goes back to after its turn.
+/** Moves the position a unit goes back to after its turn. */
 static void AddHomePosition(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1316,7 +1313,7 @@ static void AddHomePosition(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets the point of a unit's part that attacks aim at, as an offset.
+/** Sets the point of a unit's part that attacks aim at, as an offset. */
 static void SetHitOffset(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1328,7 +1325,7 @@ static void SetHitOffset(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets where the target cursor points at a unit's part, as an offset.
+/** Sets where the target cursor points at a unit's part, as an offset. */
 static void SetHitCursorOffset(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1340,7 +1337,7 @@ static void SetHitCursorOffset(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Shifts the place of a unit's part in the order in which targets are chosen.
+/** Shifts the place of a unit's part in the order in which targets are chosen. */
 static void SetHitSortOffset(s32 id, s32 parts, s32 x) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1352,7 +1349,7 @@ static void SetHitSortOffset(s32 id, s32 parts, s32 x) {
     as::Context::current()->done();
 }
 
-// Sets where the effects of status changes appear on a unit, as an offset.
+/** Sets where the effects of status changes appear on a unit, as an offset. */
 static void SetStatusEffectOffset(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1361,7 +1358,7 @@ static void SetStatusEffectOffset(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets where the effect of sleep appears on a unit, as an offset.
+/** Sets where the effect of sleep appears on a unit, as an offset. */
 static void SetSleepEffectOffset(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1370,7 +1367,7 @@ static void SetSleepEffectOffset(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets where the ice of a frozen unit appears, as an offset.
+/** Sets where the ice of a frozen unit appears, as an offset. */
 static void SetFreezeEffectOffset(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1379,7 +1376,7 @@ static void SetFreezeEffectOffset(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets the size of the ice of a frozen unit.
+/** Sets the size of the ice of a frozen unit. */
 static void SetFreezeEffectScale(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1388,7 +1385,7 @@ static void SetFreezeEffectScale(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets where the sparks of an electrified unit appear, as an offset.
+/** Sets where the sparks of an electrified unit appear, as an offset. */
 static void SetBiribiriEffectOffset(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1397,7 +1394,7 @@ static void SetBiribiriEffectOffset(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets where the mark over a confused unit appears, as an offset.
+/** Sets where the mark over a confused unit appears, as an offset. */
 static void SetConfuseBikkuriOffset(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1406,7 +1403,7 @@ static void SetConfuseBikkuriOffset(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Where the mark over a confused unit appears, as an offset.
+/** Where the mark over a confused unit appears, as an offset. */
 static void GetConfuseBikkuriOffset(s32 id, f32& x, f32& y, f32& z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1417,7 +1414,7 @@ static void GetConfuseBikkuriOffset(s32 id, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// How far from a unit's part a jump attack starts.
+/** How far from a unit's part a jump attack starts. */
 static f32 GetJumpOffset(s32 id, s32 parts) {
     BTLUNIT* unit = GetUnit(id);
     f32 offset = 0.0f;
@@ -1431,7 +1428,7 @@ static f32 GetJumpOffset(s32 id, s32 parts) {
     return offset;
 }
 
-// How far from a unit's part a hammer attack stands.
+/** How far from a unit's part a hammer attack stands. */
 static f32 GetHammerOffset(s32 id, s32 parts) {
     BTLUNIT* unit = GetUnit(id);
     f32 offset = 0.0f;
@@ -1445,7 +1442,7 @@ static f32 GetHammerOffset(s32 id, s32 parts) {
     return offset;
 }
 
-// The base rotation of a unit, or zero.
+/** The base rotation of a unit, or zero. */
 static void GetBaseRotate(s32 id, f32& x, f32& y, f32& z) {
     BTLUNIT* unit = GetUnit(id);
     f32 rx = 0.0f;
@@ -1462,7 +1459,7 @@ static void GetBaseRotate(s32 id, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Sets the base rotation of a unit. A value of KEEP leaves that part as it is.
+/** Sets the base rotation of a unit. A value of KEEP leaves that part as it is. */
 static void SetBaseRotate(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1485,7 +1482,7 @@ static void SetBaseRotate(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// The rotation of a unit, or zero.
+/** The rotation of a unit, or zero. */
 static void GetRotate(s32 id, f32& x, f32& y, f32& z) {
     BTLUNIT* unit = GetUnit(id);
     f32 rx = 0.0f;
@@ -1502,7 +1499,7 @@ static void GetRotate(s32 id, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Sets the rotation of a unit. A value of KEEP leaves that part as it is.
+/** Sets the rotation of a unit. A value of KEEP leaves that part as it is. */
 static void SetRotate(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1524,7 +1521,7 @@ static void SetRotate(s32 id, f32 x, f32 y, f32 z) {
 }
 
 
-// Sets the rotation of a unit about the x axis.
+/** Sets the rotation of a unit about the x axis. */
 static void SetRotX(s32 id, f32 x) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1534,7 +1531,7 @@ static void SetRotX(s32 id, f32 x) {
 }
 
 
-// Sets the rotation of a unit about the y axis.
+/** Sets the rotation of a unit about the y axis. */
 static void SetRotY(s32 id, f32 y) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1544,7 +1541,7 @@ static void SetRotY(s32 id, f32 y) {
 }
 
 
-// Sets the rotation of a unit about the z axis.
+/** Sets the rotation of a unit about the z axis. */
 static void SetRotZ(s32 id, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1554,8 +1551,7 @@ static void SetRotZ(s32 id, f32 z) {
 }
 
 
-// Turns a unit further by the given angles.
-// 0x7100735af0
+/** Turns a unit further by the given angles. */
 static void AddRotate(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1591,7 +1587,7 @@ static void AddRotate(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// The point a unit turns about, as an offset.
+/** The point a unit turns about, as an offset. */
 static void GetRotateOffset(s32 id, f32& x, f32& y, f32& z) {
     BTLUNIT* unit = GetUnit(id);
     f32 rx = 0.0f;
@@ -1608,8 +1604,10 @@ static void GetRotateOffset(s32 id, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Sets the point a unit turns about, as an offset. A value of KEEP takes the unit's present
-// rotation angle instead of the old offset.
+/**
+ * Sets the point a unit turns about, as an offset. A value of KEEP takes the unit's present rotation angle
+ * instead of the old offset.
+ */
 static void SetRotateOffset(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1631,7 +1629,7 @@ static void SetRotateOffset(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Moves the point a unit turns about.
+/** Moves the point a unit turns about. */
 static void AddRotateOffset(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1641,7 +1639,7 @@ static void AddRotateOffset(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Makes a unit turn about its middle.
+/** Makes a unit turn about its middle. */
 static void SetRotateOffsetFromCenterOffset(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1662,7 +1660,7 @@ static void SetRotateOffsetFromCenterOffset(s32 id) {
     as::Context::current()->done();
 }
 
-// Sets the middle of a unit, which it can turn about.
+/** Sets the middle of a unit, which it can turn about. */
 static void SetRotateOffsetCenter(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1671,7 +1669,7 @@ static void SetRotateOffsetCenter(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets the base size of a unit. A value of KEEP leaves that part as it is.
+/** Sets the base size of a unit. A value of KEEP leaves that part as it is. */
 static void SetBaseScale(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1688,7 +1686,7 @@ static void SetBaseScale(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// The size of a unit, or zero.
+/** The size of a unit, or zero. */
 static void GetScale(s32 id, f32& x, f32& y, f32& z) {
     BTLUNIT* unit = GetUnit(id);
     f32 sx = 0.0f;
@@ -1706,7 +1704,7 @@ static void GetScale(s32 id, f32& x, f32& y, f32& z) {
 }
 
 
-// Sets the size of a unit. A value of KEEP leaves that part as it is.
+/** Sets the size of a unit. A value of KEEP leaves that part as it is. */
 static void SetScale(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1727,7 +1725,7 @@ static void SetScale(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Adds to the size of a unit. A value of KEEP leaves that part as it is.
+/** Adds to the size of a unit. A value of KEEP leaves that part as it is. */
 static void AddScale(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1744,7 +1742,7 @@ static void AddScale(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Turns the paper of a unit's body further by `rot` degrees.
+/** Turns the paper of a unit's body further by `rot` degrees. */
 static void RotDir(s32 id, f32 rot) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr && unit->getBodyParts()->m_Model.get() != nullptr) {
@@ -1754,7 +1752,7 @@ static void RotDir(s32 id, f32 rot) {
 }
 
 
-// Sets how far the paper of a unit's body is turned, in degrees.
+/** Sets how far the paper of a unit's body is turned, in degrees. */
 static void SetRotDir(s32 id, f32 rot) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr && unit->getBodyParts()->m_Model.get() != nullptr) {
@@ -1764,7 +1762,7 @@ static void SetRotDir(s32 id, f32 rot) {
 }
 
 
-// How far the paper of a unit's body is turned, in degrees.
+/** How far the paper of a unit's body is turned, in degrees. */
 static f32 GetRotDir(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     f32 rot = 0.0f;
@@ -1776,7 +1774,7 @@ static f32 GetRotDir(s32 id) {
 }
 
 
-// Turns the paper of a unit's body back to the front.
+/** Turns the paper of a unit's body back to the front. */
 static void ResetRotDir(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr && unit->getBodyParts()->m_Model.get() != nullptr) {
@@ -1785,7 +1783,7 @@ static void ResetRotDir(s32 id) {
     as::Context::current()->done();
 }
 
-// Sets how far a unit is shown from its position. A value of KEEP leaves that part as it is.
+/** Sets how far a unit is shown from its position. A value of KEEP leaves that part as it is. */
 static void SetDispOffset(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1802,7 +1800,7 @@ static void SetDispOffset(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Where a unit holds an item, as an offset.
+/** Where a unit holds an item, as an offset. */
 static void GetPositionItemOffset(s32 id, f32& x, f32& y, f32& z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1813,7 +1811,7 @@ static void GetPositionItemOffset(s32 id, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Sets where a unit holds an item, as an offset. A value of KEEP leaves that part as it is.
+/** Sets where a unit holds an item, as an offset. A value of KEEP leaves that part as it is. */
 static void SetPositionItemOffset(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1830,7 +1828,7 @@ static void SetPositionItemOffset(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// The base of the point where a unit holds an item.
+/** The base of the point where a unit holds an item. */
 static void GetPositionItemBaseOffset(s32 id, f32& x, f32& y, f32& z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1841,7 +1839,7 @@ static void GetPositionItemBaseOffset(s32 id, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Sets the base of the point where a unit holds an item. A value of KEEP leaves that part as it is.
+/** Sets the base of the point where a unit holds an item. A value of KEEP leaves that part as it is. */
 static void SetPositionItemBaseOffset(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1858,7 +1856,7 @@ static void SetPositionItemBaseOffset(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets where Flurrie's kiss hits a unit, as an offset. A value of KEEP leaves that part as it is.
+/** Sets where Flurrie's kiss hits a unit, as an offset. A value of KEEP leaves that part as it is. */
 static void SetKissHitOffset(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1875,7 +1873,7 @@ static void SetKissHitOffset(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Where Flurrie's kiss hits a unit, as an offset.
+/** Where Flurrie's kiss hits a unit, as an offset. */
 static void GetKissHitOffset(s32 id, f32& x, f32& y, f32& z) {
     BTLUNIT* unit = GetUnit(id);
     x = 0.0f;
@@ -1889,7 +1887,7 @@ static void GetKissHitOffset(s32 id, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Sets where the area begins in which Art Attack can cut a unit, as an offset.
+/** Sets where the area begins in which Art Attack can cut a unit, as an offset. */
 static void SetCutBaseOffset(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1898,7 +1896,7 @@ static void SetCutBaseOffset(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets the width of the area in which Art Attack can cut a unit.
+/** Sets the width of the area in which Art Attack can cut a unit. */
 static void SetCutWidth(s32 id, f32 width) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1907,7 +1905,7 @@ static void SetCutWidth(s32 id, f32 width) {
     as::Context::current()->done();
 }
 
-// Sets the height of the area in which Art Attack can cut a unit.
+/** Sets the height of the area in which Art Attack can cut a unit. */
 static void SetCutHeight(s32 id, f32 height) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1916,7 +1914,7 @@ static void SetCutHeight(s32 id, f32 height) {
     as::Context::current()->done();
 }
 
-// Sets where a slap hits a unit, as an offset.
+/** Sets where a slap hits a unit, as an offset. */
 static void SetBintaHitOffset(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1925,7 +1923,7 @@ static void SetBintaHitOffset(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Where a slap hits a unit, as an offset.
+/** Where a slap hits a unit, as an offset. */
 static void GetBintaHitOffset(s32 id, f32& x, f32& y, f32& z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1936,7 +1934,7 @@ static void GetBintaHitOffset(s32 id, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Sets where a unit's status icons are shown. A value of KEEP leaves that part as it is.
+/** Sets where a unit's status icons are shown. A value of KEEP leaves that part as it is. */
 static void SetStatusIconOffset(s32 id, f32 x, f32 y) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1950,7 +1948,7 @@ static void SetStatusIconOffset(s32 id, f32 x, f32 y) {
     as::Context::current()->done();
 }
 
-// How far a unit is shown from its position.
+/** How far a unit is shown from its position. */
 static void GetDispOffset(s32 id, f32& x, f32& y, f32& z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1964,8 +1962,7 @@ static void GetDispOffset(s32 id, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Sets where a unit's speech bubble points, as an offset. A value of KEEP leaves that part as it
-// is.
+/** Sets where a unit's speech bubble points, as an offset. A value of KEEP leaves that part as it is. */
 static void SetMsgOffset(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1982,7 +1979,7 @@ static void SetMsgOffset(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets over how many frames a unit's animations blend into each other.
+/** Sets over how many frames a unit's animations blend into each other. */
 static void SetAnimeAutoBlendFrame(s32 id, f32 frame) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1991,7 +1988,7 @@ static void SetAnimeAutoBlendFrame(s32 id, f32 frame) {
     as::Context::current()->done();
 }
 
-// Sets where a unit's spike is, as an offset. A value of KEEP leaves that part as it is.
+/** Sets where a unit's spike is, as an offset. A value of KEEP leaves that part as it is. */
 static void SetTogeOffset(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2008,10 +2005,7 @@ static void SetTogeOffset(s32 id, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Damages a unit's part without an attacker or a weapon. `wakeup` is whether a sleeping unit wakes
-// up.
-// 0x7100739180
-// Damages the part `parts` as the system (no attacker), keeping the statuses before the damage.
+/** Hurts a part of a unit by `damage` HP, whatever its defence. */
 static void DamageDirect(s32 id, s32 parts, s32 damage, s32 code, s32 pattern, bool wakeup) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2024,13 +2018,13 @@ static void DamageDirect(s32 id, s32 parts, s32 damage, s32 code, s32 pattern, b
     as::Context::current()->done();
 }
 
-// Plays the damage motion of a part: a damage of nothing with the motion pattern.
+/** Plays the damage motion of a part: a damage of nothing with the motion pattern. */
 static void DamageMotion(s32 id, s32 parts) {
     DamageDirect(id, parts, 0, 0, wld::btl::weapon::ATTACKPATTERN_DAMAGE_MOTION, false);
     as::Context::current()->done();
 }
 
-// The HP a unit lost in the last hit; the same as GetHpDamage.
+/** The HP a unit lost in the last hit; the same as GetHpDamage. */
 static s32 GetDamage(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 damage;
@@ -2043,7 +2037,7 @@ static s32 GetDamage(s32 id) {
     return damage;
 }
 
-// The HP a unit lost in all hits of the attack together; the same as GetTotalHpDamage.
+/** The HP a unit lost in all hits of the attack together; the same as GetTotalHpDamage. */
 static s32 GetTotalDamage(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 damage;
@@ -2056,7 +2050,7 @@ static s32 GetTotalDamage(s32 id) {
     return damage;
 }
 
-// How many times a unit was hit.
+/** How many times a unit was hit. */
 static s32 GetHpDamageCount(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 count;
@@ -2069,7 +2063,7 @@ static s32 GetHpDamageCount(s32 id) {
     return count;
 }
 
-// What happened to a unit in the last hit (DAMAGE_CODE_*).
+/** What happened to a unit in the last hit (DAMAGE_CODE_*). */
 static s32 GetDamageCode(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 code;
@@ -2082,7 +2076,7 @@ static s32 GetDamageCode(s32 id) {
     return code;
 }
 
-// Whether the result of the last hit on a unit has any of the bits `code`.
+/** Whether the result of the last hit on a unit has any of the bits `code`. */
 static bool CheckDamageCode(s32 id, u32 code) {
     BTLUNIT* unit = GetUnit(id);
     bool on;
@@ -2095,7 +2089,7 @@ static bool CheckDamageCode(s32 id, u32 code) {
     return on;
 }
 
-// Whether the last hit on a unit was of the pattern `pattern`.
+/** Whether the last hit on a unit was of the pattern `pattern`. */
 static bool CheckDamagePattern(s32 id, s32 pattern) {
     BTLUNIT* unit = GetUnit(id);
     bool on;
@@ -2108,7 +2102,7 @@ static bool CheckDamagePattern(s32 id, s32 pattern) {
     return on;
 }
 
-// The unit that hit this one last, or BTLID_INVALID.
+/** The unit that hit this one last, or BTLID_INVALID. */
 static s32 GetDamageUnitId(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 damage;
@@ -2121,7 +2115,7 @@ static s32 GetDamageUnitId(s32 id) {
     return damage;
 }
 
-// The weapon that hit a unit last.
+/** The weapon that hit a unit last. */
 static as::string GetDamageWeaponId(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     as::string weapon("");
@@ -2132,7 +2126,7 @@ static as::string GetDamageWeaponId(s32 id) {
     return weapon;
 }
 
-// The weapon a unit attacks with.
+/** The weapon a unit attacks with. */
 static as::string GetAttackWeaponId(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     as::string weapon("");
@@ -2143,7 +2137,7 @@ static as::string GetAttackWeaponId(s32 id) {
     return weapon;
 }
 
-// How often a unit has attacked.
+/** How often a unit has attacked. */
 static s32 GetAttackCount(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 count;
@@ -2156,7 +2150,7 @@ static s32 GetAttackCount(s32 id) {
     return count;
 }
 
-// Sets a unit's count of attacks to 0.
+/** Sets a unit's count of attacks to 0. */
 static void ResetAttackCount(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2165,7 +2159,7 @@ static void ResetAttackCount(s32 id) {
     as::Context::current()->done();
 }
 
-// Takes one off a unit's count of attacks, down to 0.
+/** Takes one off a unit's count of attacks, down to 0. */
 static void RestoreAttackCount(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2174,7 +2168,7 @@ static void RestoreAttackCount(s32 id) {
     as::Context::current()->done();
 }
 
-// How a unit takes being swallowed by Yoshi's Gulp.
+/** How a unit takes being swallowed by Yoshi's Gulp. */
 static s32 GetSwallowParam(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 param;
@@ -2187,7 +2181,7 @@ static s32 GetSwallowParam(s32 id) {
     return param;
 }
 
-// Sets how a unit takes being swallowed by Yoshi's Gulp.
+/** Sets how a unit takes being swallowed by Yoshi's Gulp. */
 static void SetSwallowParam(s32 id, s32 param) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2196,7 +2190,7 @@ static void SetSwallowParam(s32 id, s32 param) {
     as::Context::current()->done();
 }
 
-// A unit's properties for being swallowed (SWALLOWATTR_*).
+/** A unit's properties for being swallowed (SWALLOWATTR_*). */
 static s32 GetSwallowAttribute(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 attr;
@@ -2209,7 +2203,7 @@ static s32 GetSwallowAttribute(s32 id) {
     return attr;
 }
 
-// Sets a unit's properties for being swallowed (SWALLOWATTR_*).
+/** Sets a unit's properties for being swallowed (SWALLOWATTR_*). */
 static void SetSwallowAttribute(s32 id, s32 attr) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2218,7 +2212,7 @@ static void SetSwallowAttribute(s32 id, s32 attr) {
     as::Context::current()->done();
 }
 
-// Whether a unit has any of the properties `attr` for being swallowed (SWALLOWATTR_*).
+/** Whether a unit has any of the properties `attr` for being swallowed (SWALLOWATTR_*). */
 static bool CheckSwallowAttribute(s32 id, s32 attr) {
     BTLUNIT* unit = GetUnit(id);
     bool on;
@@ -2231,7 +2225,7 @@ static bool CheckSwallowAttribute(s32 id, s32 attr) {
     return on;
 }
 
-// Sets how many moves a unit can have in a turn, and lowers those it has left to that number.
+/** Sets how many moves a unit can have in a turn, and lowers those it has left to that number. */
 static void SetMaxMoveCount(s32 id, s32 count) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2243,7 +2237,7 @@ static void SetMaxMoveCount(s32 id, s32 count) {
     as::Context::current()->done();
 }
 
-// How many moves a unit has left in this turn.
+/** How many moves a unit has left in this turn. */
 static s32 GetMoveCount(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 count;
@@ -2256,7 +2250,7 @@ static s32 GetMoveCount(s32 id) {
     return count;
 }
 
-// Sets how many moves a unit has left in this turn. Without any the unit is shown dimmed.
+/** Sets how many moves a unit has left in this turn. Without any the unit is shown dimmed. */
 static void SetMoveCount(s32 id, s32 count) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2272,7 +2266,7 @@ static void SetMoveCount(s32 id, s32 count) {
     as::Context::current()->done();
 }
 
-// How many items a unit may still use one after the other in this move (Double Dip and Triple Dip).
+/** How many items a unit may still use one after the other in this move (Double Dip and Triple Dip). */
 static s32 GetMultiItemCount(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 count = 0;
@@ -2299,7 +2293,7 @@ static s32 GetMultiItemCount(s32 id) {
     return count;
 }
 
-// Sets how many moves a unit has in the present turn.
+/** Sets how many moves a unit has in the present turn. */
 static void SetThisTurnMaxMoveCount(s32 id, s32 count) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2308,7 +2302,7 @@ static void SetThisTurnMaxMoveCount(s32 id, s32 count) {
     as::Context::current()->done();
 }
 
-// Whether any of a unit's status flags `flag` (STATUSFLAG_*) is set.
+/** Whether any of a unit's status flags `flag` (STATUSFLAG_*) is set. */
 static bool CheckStatusFlag(s32 id, s32 flag) {
     BTLUNIT* unit = GetUnit(id);
     bool on;
@@ -2321,7 +2315,7 @@ static bool CheckStatusFlag(s32 id, s32 flag) {
     return on;
 }
 
-// Sets status flags of a unit (STATUSFLAG_*).
+/** Sets status flags of a unit (STATUSFLAG_*). */
 static void OnStatusFlag(s32 id, s32 flag) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2330,7 +2324,7 @@ static void OnStatusFlag(s32 id, s32 flag) {
     as::Context::current()->done();
 }
 
-// Clears status flags of a unit (STATUSFLAG_*).
+/** Clears status flags of a unit (STATUSFLAG_*). */
 static void OffStatusFlag(s32 id, s32 flag) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2339,7 +2333,7 @@ static void OffStatusFlag(s32 id, s32 flag) {
     as::Context::current()->done();
 }
 
-// Which way a unit looks: 1 or -1 along the stage.
+/** Which way a unit looks: 1 or -1 along the stage. */
 static f32 GetFaceDirection(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     f32 dir = 0.0f;
@@ -2350,7 +2344,7 @@ static f32 GetFaceDirection(s32 id) {
     return dir;
 }
 
-// Sets which way a unit looks: 1 or -1 along the stage.
+/** Sets which way a unit looks: 1 or -1 along the stage. */
 static void ChangeFaceDirection(s32 id, f32 dir) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2359,7 +2353,7 @@ static void ChangeFaceDirection(s32 id, f32 dir) {
     as::Context::current()->done();
 }
 
-// Makes a unit look the way its side does.
+/** Makes a unit look the way its side does. */
 static void ResetFaceDirection(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2368,7 +2362,7 @@ static void ResetFaceDirection(s32 id) {
     as::Context::current()->done();
 }
 
-// Moves `val` forwards by `param`, in the direction the unit looks.
+/** Moves `val` forwards by `param`, in the direction the unit looks. */
 static void FaceDirectionAdd(s32 id, f32& val, f32 param) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2377,7 +2371,7 @@ static void FaceDirectionAdd(s32 id, f32& val, f32 param) {
     as::Context::current()->done();
 }
 
-// Moves `val` backwards by `param`, against the direction the unit looks.
+/** Moves `val` backwards by `param`, against the direction the unit looks. */
 static void FaceDirectionSub(s32 id, f32& val, f32 param) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2387,7 +2381,7 @@ static void FaceDirectionSub(s32 id, f32& val, f32 param) {
 }
 
 
-// Moves `val` forwards by `param`, in the direction the unit moves, or looks when it stands.
+/** Moves `val` forwards by `param`, in the direction the unit moves, or looks when it stands. */
 static void MoveDirectionAdd(s32 id, f32& val, f32 param) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2402,7 +2396,7 @@ static void MoveDirectionAdd(s32 id, f32& val, f32 param) {
 }
 
 
-// Moves `val` backwards by `param`, against the direction the unit moves, or looks when it stands.
+/** Moves `val` backwards by `param`, against the direction the unit moves, or looks when it stands. */
 static void MoveDirectionSub(s32 id, f32& val, f32 param) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2416,7 +2410,7 @@ static void MoveDirectionSub(s32 id, f32& val, f32 param) {
     as::Context::current()->done();
 }
 
-// Sets how fast a unit moves along the ground.
+/** Sets how fast a unit moves along the ground. */
 static void SetMoveSpeed(s32 id, f32 speed) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2425,7 +2419,7 @@ static void SetMoveSpeed(s32 id, f32 speed) {
     as::Context::current()->done();
 }
 
-// Sets the upward speed of a unit.
+/** Sets the upward speed of a unit. */
 static void SetJumpSpeed(s32 id, f32 speed) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2434,7 +2428,7 @@ static void SetJumpSpeed(s32 id, f32 speed) {
     as::Context::current()->done();
 }
 
-// Sets how fast a unit speeds up while falling.
+/** Sets how fast a unit speeds up while falling. */
 static void SetFallAccel(s32 id, f32 accel) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2443,7 +2437,7 @@ static void SetFallAccel(s32 id, f32 accel) {
     as::Context::current()->done();
 }
 
-// The side a unit fights on (BTL_BELONG_*).
+/** The side a unit fights on (BTL_BELONG_*). */
 static s32 GetBelong(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 belong;
@@ -2456,8 +2450,7 @@ static s32 GetBelong(s32 id) {
     return belong;
 }
 
-// The side that is a unit's enemy (BTL_BELONG_*).
-// 0x710073ef70
+/** The side that is a unit's enemy (BTL_BELONG_*). */
 static s32 GetEnemyBelong(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     // No unit counts as a monster's.
@@ -2474,7 +2467,7 @@ static s32 GetEnemyBelong(s32 id) {
     return belong;
 }
 
-// The side that is a unit's friend: its own.
+/** The side that is a unit's friend: its own. */
 static s32 GetFriendBelong(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 belong;
@@ -2487,7 +2480,7 @@ static s32 GetFriendBelong(s32 id) {
     return belong;
 }
 
-// Moves a point by the offset at which a unit's Star Points come out.
+/** Moves a point by the offset at which a unit's Star Points come out. */
 static void AddStarPointDispOffset(s32 id, f32& x, f32& y, f32& z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2498,7 +2491,7 @@ static void AddStarPointDispOffset(s32 id, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// The width of the zone that counts as a hit on the gauge for stealing an item from a unit.
+/** The width of the zone that counts as a hit on the gauge for stealing an item from a unit. */
 static s32 GetItemStealSuccessGaugeWidth(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 width;
@@ -2511,7 +2504,7 @@ static s32 GetItemStealSuccessGaugeWidth(s32 id) {
     return width;
 }
 
-// Whether a unit has a list of items it may hold.
+/** Whether a unit has a list of items it may hold. */
 static bool HasItemList(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     bool has;
@@ -2524,7 +2517,7 @@ static bool HasItemList(s32 id) {
     return has;
 }
 
-// The item a unit holds, or ITEM_NULL.
+/** The item a unit holds, or ITEM_NULL. */
 static as::string GetPossessionItem(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     as::string item("ITEM_NULL");
@@ -2535,7 +2528,7 @@ static as::string GetPossessionItem(s32 id) {
     return item;
 }
 
-// Sets the item a unit holds.
+/** Sets the item a unit holds. */
 static void SetPossessionItem(s32 id, const as::string& item) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2544,7 +2537,7 @@ static void SetPossessionItem(s32 id, const as::string& item) {
     as::Context::current()->done();
 }
 
-// The item a unit has stolen, or ITEM_NULL.
+/** The item a unit has stolen, or ITEM_NULL. */
 static as::string GetStolenItem(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     as::string item("ITEM_NULL");
@@ -2555,7 +2548,7 @@ static as::string GetStolenItem(s32 id) {
     return item;
 }
 
-// Sets the item a unit has stolen.
+/** Sets the item a unit has stolen. */
 static void SetStolenItem(s32 id, const as::string& item) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2564,7 +2557,7 @@ static void SetStolenItem(s32 id, const as::string& item) {
     as::Context::current()->done();
 }
 
-// Sets how many coins a unit has stolen.
+/** Sets how many coins a unit has stolen. */
 static void SetStolenCoin(s32 id, s32 coin) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2573,7 +2566,7 @@ static void SetStolenCoin(s32 id, s32 coin) {
     as::Context::current()->done();
 }
 
-// How many coins a unit has stolen.
+/** How many coins a unit has stolen. */
 static s32 GetStolenCoin(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 coin;
@@ -2586,7 +2579,7 @@ static s32 GetStolenCoin(s32 id) {
     return coin;
 }
 
-// The place of a unit in its enemy group, or -1.
+/** The place of a unit in its enemy group, or -1. */
 static s32 GetPartyNumber(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 number;
@@ -2599,7 +2592,7 @@ static s32 GetPartyNumber(s32 id) {
     return number;
 }
 
-// How likely a unit is to be blown away.
+/** How likely a unit is to be blown away. */
 static s32 GetRegistBlow(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 blow;
@@ -2612,7 +2605,7 @@ static s32 GetRegistBlow(s32 id) {
     return blow;
 }
 
-// The brightness a unit is changing to.
+/** The brightness a unit is changing to. */
 static s32 GetMoveColorLvTarget(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 lv;
@@ -2625,7 +2618,7 @@ static s32 GetMoveColorLvTarget(s32 id) {
     return lv;
 }
 
-// Sets the brightness a unit changes to.
+/** Sets the brightness a unit changes to. */
 static void SetMoveColorLvTarget(s32 id, s32 lv) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2634,7 +2627,7 @@ static void SetMoveColorLvTarget(s32 id, s32 lv) {
     as::Context::current()->done();
 }
 
-// How far a unit is moved when it comes out of the shadows, sideways and up. Guess: from the names.
+/** How far a unit is moved when it comes out of the shadows, sideways and up. Guess: from the names. */
 static void GetKageNukeOffset(s32 id, f32& x, f32& y) {
     BTLUNIT* unit = GetUnit(id);
     x = 0.0f;
@@ -2646,7 +2639,7 @@ static void GetKageNukeOffset(s32 id, f32& x, f32& y) {
     as::Context::current()->done();
 }
 
-// Whether a unit wears the badge All or Nothing.
+/** Whether a unit wears the badge All or Nothing. */
 static bool CheckBadgeIchikaBachika(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     bool on;
@@ -2659,27 +2652,27 @@ static bool CheckBadgeIchikaBachika(s32 id) {
     return on;
 }
 
-// Does nothing in this version.
+/** Does nothing in this version. */
 static void SetRunSound(s32 id, const as::string& se1, const as::string& se2, s32 a, s32 b, s32 c) {
     as::Context::current()->done();
 }
 
-// Does nothing in this version.
+/** Does nothing in this version. */
 static void SetWalkSound(s32 id, const as::string& se1, const as::string& se2, s32 a, s32 b, s32 c) {
     as::Context::current()->done();
 }
 
-// Does nothing in this version.
+/** Does nothing in this version. */
 static void SetDiveSound(s32 id, const as::string& se1, const as::string& se2, s32 a, s32 b, s32 c) {
     as::Context::current()->done();
 }
 
-// Does nothing in this version.
+/** Does nothing in this version. */
 static void SetJumpSound(s32 id, const as::string& se1, const as::string& se2) {
     as::Context::current()->done();
 }
 
-// Sets the sound of a unit's jump. An empty name takes it away.
+/** Sets the sound of a unit's jump. An empty name takes it away. */
 static void SetJumpSound(s32 id, const as::string& se) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2695,7 +2688,7 @@ static void SetJumpSound(s32 id, const as::string& se) {
 }
 
 
-// Sets the sound of a unit's landing. An empty name takes it away.
+/** Sets the sound of a unit's landing. An empty name takes it away. */
 static void SetLandSound(s32 id, const as::string& se) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2711,7 +2704,7 @@ static void SetLandSound(s32 id, const as::string& se) {
 }
 
 
-// The sound of a unit's landing.
+/** The sound of a unit's landing. */
 static as::string GetLandSound(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     as::string se("");
@@ -2723,7 +2716,7 @@ static as::string GetLandSound(s32 id) {
 }
 
 
-// The sound of a unit's defeat.
+/** The sound of a unit's defeat. */
 static as::string GetDeadSound(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     as::string se("");
@@ -2734,14 +2727,14 @@ static as::string GetDeadSound(s32 id) {
     return se;
 }
 
-// Does nothing in this version.
+/** Does nothing in this version. */
 static void SetMoveSoundCurrentData(s32 id, const as::string& se1, const as::string& se2, s32 a, s32 b, s32 c,
                                     s32 d, s32 e) {
     as::Context::current()->done();
 }
 
 
-// Sets the sound of a unit's voice. An empty name takes it away.
+/** Sets the sound of a unit's voice. An empty name takes it away. */
 static void SetTalkSound(s32 id, const as::string& se) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2756,7 +2749,7 @@ static void SetTalkSound(s32 id, const as::string& se) {
 }
 
 
-// The sound of a unit's voice.
+/** The sound of a unit's voice. */
 static as::string GetTalkSound(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     as::string se("");
@@ -2767,8 +2760,10 @@ static as::string GetTalkSound(s32 id) {
     return se;
 }
 
-// Moves a unit to a point in a straight line and waits until it is there. `count` is the time in
-// frames; with 0 it follows from the unit's moving speed.
+/**
+ * Moves a unit to a point in a straight line and waits until it is there. `count` is the time in frames;
+ * with 0 it follows from the unit's moving speed.
+ */
 static void MovePosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 se_mode, s32 se_type) {
     BTLUNIT* unit = GetUnit(id);
     as::Context* context = as::Context::current();
@@ -2834,7 +2829,7 @@ static void MovePosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 se_mode,
     as::Context::running()->wait();
 }
 
-// Sets the time, the moving speed and the fall of a unit's next jump.
+/** Sets the time, the moving speed and the fall of a unit's next jump. */
 static void JumpSetting(s32 id, f32 count, f32 speed, f32 fallacc) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2846,8 +2841,7 @@ static void JumpSetting(s32 id, f32 count, f32 speed, f32 fallacc) {
 }
 
 
-
-// Announces a unit's attack on one target, so that the target can prepare for it.
+/** Announces a unit's attack on one target, so that the target can prepare for it. */
 static void AttackDeclare(s32 id, s32& t_unit, s32& t_parts) {
     as::Context* context = as::Context::current();
     BattleTransID(context, id);
@@ -2856,19 +2850,19 @@ static void AttackDeclare(s32 id, s32& t_unit, s32& t_parts) {
     as::Context::current()->done();
 }
 
-// Announces a unit's attack on all its targets.
+/** Announces a unit's attack on all its targets. */
 static void AttackDeclareAll(s32 id) {
     BattleAttackDeclareAll(BattleTransID(as::Context::current(), id));
     as::Context::current()->done();
 }
 
-// Ends the announcement of a unit's attack on all its targets.
+/** Ends the announcement of a unit's attack on all its targets. */
 static void AttackEndAll(s32 id) {
     BattleAttackEndAll(BattleTransID(as::Context::current(), id));
     as::Context::current()->done();
 }
 
-// Gives a unit the status `status` (STATUS_*) for `turn` turns with the strength `power`.
+/** Gives a unit the status `status` (STATUS_*) for `turn` turns with the strength `power`. */
 static void SetStatus(s32 id, u32 status, s32 turn, s32 power) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2877,7 +2871,7 @@ static void SetStatus(s32 id, u32 status, s32 turn, s32 power) {
     as::Context::current()->done();
 }
 
-// For how many more turns a unit has the status `status` (STATUS_*).
+/** For how many more turns a unit has the status `status` (STATUS_*). */
 static s32 GetStatusTurn(s32 id, u32 status) {
     BTLUNIT* unit = GetUnit(id);
     s32 turn = 0;
@@ -2890,7 +2884,7 @@ static s32 GetStatusTurn(s32 id, u32 status) {
 }
 
 
-// Whether a unit has the status `status` (STATUS_*). Being electrified by a badge counts too.
+/** Whether a unit has the status `status` (STATUS_*). Being electrified by a badge counts too. */
 static bool CheckStatus(s32 id, u32 status) {
     BTLUNIT* unit = GetUnit(id);
     bool result = false;
@@ -2906,7 +2900,7 @@ static bool CheckStatus(s32 id, u32 status) {
     return result;
 }
 
-// Takes the status `status` (STATUS_*) from a unit.
+/** Takes the status `status` (STATUS_*) from a unit. */
 static void ClearStatus(s32 id, u32 status) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2915,7 +2909,7 @@ static void ClearStatus(s32 id, u32 status) {
     as::Context::current()->done();
 }
 
-// Takes all status effects from a unit.
+/** Takes all status effects from a unit. */
 static void ClearAllStatus(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2925,7 +2919,7 @@ static void ClearAllStatus(s32 id) {
 }
 
 
-// Whether a unit's status effects let it act.
+/** Whether a unit's status effects let it act. */
 static bool CheckActStatus(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     bool result;
@@ -2939,7 +2933,7 @@ static bool CheckActStatus(s32 id) {
 }
 
 
-// Whether a unit had the status `status` (STATUS_*) before the last hit.
+/** Whether a unit had the status `status` (STATUS_*) before the last hit. */
 static bool CheckPrevStatus(s32 id, u32 status) {
     BTLUNIT* unit = GetUnit(id);
     bool result = false;
@@ -2955,7 +2949,7 @@ static bool CheckPrevStatus(s32 id, u32 status) {
     return result;
 }
 
-// Stops the script that a unit started from its data table.
+/** Stops the script that a unit started from its data table. */
 static void StopDataEventChild(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2965,7 +2959,7 @@ static void StopDataEventChild(s32 id) {
     as::Context::current()->done();
 }
 
-// Whether a unit's data table has an entry with the number `index`.
+/** Whether a unit's data table has an entry with the number `index`. */
 static bool CheckDataOfDataTable(s32 id, s32 index) {
     BTLUNIT* unit = GetUnit(id);
     bool found = false;
@@ -2984,7 +2978,7 @@ static bool CheckDataOfDataTable(s32 id, s32 index) {
     return found;
 }
 
-// Tells a unit that its script for the change of a phase starts.
+/** Tells a unit that its script for the change of a phase starts. */
 static void PhaseEventStartDeclare(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -2993,13 +2987,13 @@ static void PhaseEventStartDeclare(s32 id) {
     as::Context::current()->done();
 }
 
-// Makes a unit jump to a point and waits until it lands. `count` is the time in frames; with 0 it
-// follows from the unit's moving speed.
-// 0x7100744120
+/**
+ * Makes a unit jump to a point and waits until it lands. `count` is the time in frames; with 0 it follows
+ * from the unit's moving speed.
+ */
 static void JumpPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 se_mode) {
     BTLUNIT* unit = GetUnit(id);
     as::Context* context = as::Context::current();
-    // The null unit's done() is written last, so it isn't tail-merged with the others.
     if (unit != nullptr) {
         if (context->isFirstCall()) {
             unit->m_MoveMode = MOVEMODE_MOVE;
@@ -3073,7 +3067,7 @@ static void JumpPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 se_mode)
     context->done();
 }
 
-// Whether a unit is hidden in the shadows (Vivian's Veil).
+/** Whether a unit is hidden in the shadows (Vivian's Veil). */
 static bool CheckShadowGuard(s32 id) {
     u32 index = BattleTransID(as::Context::current(), id);
     BTLUNIT* unit = g_BattleWork->m_Units[index];
@@ -3082,7 +3076,7 @@ static bool CheckShadowGuard(s32 id) {
     return guard;
 }
 
-// The target now chosen for the attack.
+/** The target now chosen for the attack. */
 static s32 GetDetectId() {
     WeaponTargetWork* work = &g_WeaponTargetWork;
     s32 index = work->m_Order[work->m_Current];
@@ -3090,7 +3084,7 @@ static s32 GetDetectId() {
     return work->m_Targets[index].m_UnitId;
 }
 
-// The body part of the target now chosen for the attack.
+/** The body part of the target now chosen for the attack. */
 static s32 GetDetectPartsId() {
     WeaponTargetWork* work = &g_WeaponTargetWork;
     s32 index = work->m_Order[work->m_Current];
@@ -3098,7 +3092,7 @@ static s32 GetDetectPartsId() {
     return work->m_Targets[index].m_PartsId;
 }
 
-// The next target of the attack and its body part; `id` is -1 after the last one.
+/** The next target of the attack and its body part; `id` is -1 after the last one. */
 static void GetDetectNext(s32& id, s32& parts) {
     WeaponTargetWork* work = &g_WeaponTargetWork;
     s32 current = ++work->m_Current;
@@ -3113,13 +3107,13 @@ static void GetDetectNext(s32& id, s32& parts) {
     as::Context::current()->done();
 }
 
-// Chooses target number `no` of the attack.
+/** Chooses target number `no` of the attack. */
 static void SetSelectDetectTblNo(s32 no) {
     g_WeaponTargetWork.m_Current = no;
     as::Context::current()->done();
 }
 
-// One of the sounds that a unit's scripts keep.
+/** One of the sounds that a unit's scripts keep. */
 static snd::VoiceHandle GetUnitWorkVoiceHandle(s32 id, s32 no) {
     BTLUNIT* unit = GetUnit(id);
     snd::VoiceHandle handle;
@@ -3130,7 +3124,7 @@ static snd::VoiceHandle GetUnitWorkVoiceHandle(s32 id, s32 no) {
     return handle;
 }
 
-// Sets one of the sounds that a unit's scripts keep.
+/** Sets one of the sounds that a unit's scripts keep. */
 static void SetUnitWorkVoiceHandle(s32 id, s32 no, const snd::VoiceHandle& vh) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -3139,7 +3133,7 @@ static void SetUnitWorkVoiceHandle(s32 id, s32 no, const snd::VoiceHandle& vh) {
     as::Context::current()->done();
 }
 
-// One of the items that a unit's scripts keep.
+/** One of the items that a unit's scripts keep. */
 static item::ItemHandle GetUnitWorkItemHandle(s32 id, s32 no) {
     BTLUNIT* unit = GetUnit(id);
     item::ItemHandle handle;
@@ -3150,7 +3144,7 @@ static item::ItemHandle GetUnitWorkItemHandle(s32 id, s32 no) {
     return handle;
 }
 
-// Sets one of the items that a unit's scripts keep.
+/** Sets one of the items that a unit's scripts keep. */
 static void SetUnitWorkItemHandle(s32 id, s32 no, const item::ItemHandle& ih) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -3159,7 +3153,7 @@ static void SetUnitWorkItemHandle(s32 id, s32 no, const item::ItemHandle& ih) {
     as::Context::current()->done();
 }
 
-// One of the battle effects that a unit's scripts keep.
+/** One of the battle effects that a unit's scripts keep. */
 static effect::EffectHandle GetUnitWorkEffectHandle(s32 id, s32 no) {
     BTLUNIT* unit = GetUnit(id);
     effect::EffectHandle handle;
@@ -3170,7 +3164,7 @@ static effect::EffectHandle GetUnitWorkEffectHandle(s32 id, s32 no) {
     return handle;
 }
 
-// Sets one of the battle effects that a unit's scripts keep.
+/** Sets one of the battle effects that a unit's scripts keep. */
 static void SetUnitWorkEffectHandle(s32 id, s32 no, const effect::EffectHandle& eh) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -3179,8 +3173,10 @@ static void SetUnitWorkEffectHandle(s32 id, s32 no, const effect::EffectHandle& 
     as::Context::current()->done();
 }
 
-// The unit's fixed data `fix`'s part `parts`: its entries are consecutive, and the part is known
-// to be among them.
+/**
+ * The unit's fixed data `fix`'s part `parts`: its entries are consecutive, and the part is known to be among
+ * them.
+ */
 static inline const data::UNITPARTSFIXDATA* FindFixParts(const data::UNITPARTSFIXDATA* fix, s32 parts) {
     while (fix->m_Id != parts) {
         fix++;
@@ -3188,7 +3184,7 @@ static inline const data::UNITPARTSFIXDATA* FindFixParts(const data::UNITPARTSFI
     return fix;
 }
 
-// Takes the offset of a unit's part from the part data called `name`.
+/** Takes the offset of a unit's part from the part data called `name`. */
 static void SetPosOffsetFromPartsData(s32 id, s32 parts, const as::string& name) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -3202,7 +3198,7 @@ static void SetPosOffsetFromPartsData(s32 id, s32 parts, const as::string& name)
     as::Context::current()->done();
 }
 
-// Takes the point of a unit's part that attacks aim at from the part data called `name`.
+/** Takes the point of a unit's part that attacks aim at from the part data called `name`. */
 static void SetHitOffsetFromPartsData(s32 id, s32 parts, const as::string& name) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -3217,8 +3213,9 @@ static void SetHitOffsetFromPartsData(s32 id, s32 parts, const as::string& name)
     as::Context::current()->done();
 }
 
-// Takes the point of a unit's part that attacks aim at from part `fixParts` of the part data called
-// `name`.
+/**
+ * Takes the point of a unit's part that attacks aim at from part `fixParts` of the part data called `name`.
+ */
 static void SetHitOffsetFromPartsData(s32 id, s32 parts, const as::string& name, s32 fixParts) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -3234,7 +3231,7 @@ static void SetHitOffsetFromPartsData(s32 id, s32 parts, const as::string& name,
     as::Context::current()->done();
 }
 
-// Gives a unit the data table called `name`.
+/** Gives a unit the data table called `name`. */
 static void ChangeDataTable(s32 id, const as::string& name) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -3243,7 +3240,7 @@ static void ChangeDataTable(s32 id, const as::string& name) {
     as::Context::current()->done();
 }
 
-// Gives a unit the table of status resistances called `name`.
+/** Gives a unit the table of status resistances called `name`. */
 static void ChangeRegist(s32 id, const as::string& name) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -3252,8 +3249,10 @@ static void ChangeRegist(s32 id, const as::string& name) {
     as::Context::current()->done();
 }
 
-// The frames a move to (ex, ez) takes at `speed` (the unit's move speed for 0, or 1 when that
-// is 0 too); at least one.
+/**
+ * The frames a move to (ex, ez) takes at `speed` (the unit's move speed for 0, or 1 when that is 0 too); at
+ * least one.
+ */
 static f32 GetMoveFrame(s32 id, f32 ex, f32 ey, f32 ez, f32 speed) {
     BTLUNIT* unit = GetUnit(id);
     f32 frame = 0.0f;
@@ -3276,7 +3275,7 @@ static f32 GetMoveFrame(s32 id, f32 ex, f32 ey, f32 ez, f32 speed) {
     return frame;
 }
 
-// Keeps the calling context as the unit's attack sub-event.
+/** Keeps the calling context as the unit's attack sub-event. */
 static void SetSaveUnitAction(s32 id) {
     as::Context* context = as::Context::current();
     s32 index = BattleTransID(context, id);
@@ -3287,8 +3286,10 @@ static void SetSaveUnitAction(s32 id) {
     as::Context::current()->done();
 }
 
-// How many jumps the unit's chained jump reaches: at least its kind's count; past it, each
-// further jump continues with RENZOKU_COUNT_CONTINUE_RATE percent, up to twice the count.
+/**
+ * How many jumps the unit's chained jump reaches: at least its kind's count; past it, each further jump
+ * continues with RENZOKU_COUNT_CONTINUE_RATE percent, up to twice the count.
+ */
 static s32 GetRenzokuJumpCountMax(s32 id, s32 now_count) {
     BTLUNIT* unit = GetUnit(id);
     s32 max = 0;
@@ -3307,9 +3308,10 @@ static s32 GetRenzokuJumpCountMax(s32 id, s32 now_count) {
     return max;
 }
 
-// Puts a unit in the list of those that react after the attack, with the entry `dataindex` of its
-// data table. A unit is entered only once.
-// 0x71007292e0
+/**
+ * Puts a unit in the list of those that react after the attack, with the entry `dataindex` of its data
+ * table. A unit is entered only once.
+ */
 static void AfterReactionEntry(s32 id, s32 dataindex) {
     s32 index = BattleTransID(as::Context::current(), id);
     AfterReaction* entries = g_BattleWork->m_AfterReactions;
@@ -3336,10 +3338,11 @@ static void AfterReactionEntry(s32 id, s32 dataindex) {
     as::Context::current()->done();
 }
 
-// 0x7100729f10
-// Gives the part `old_parts` the fixed data of part `new_parts` of the parts table `new_data`
-// (its attributes, defences and offsets, with the turns and the script offsets cleared), sets
-// the models up again, and waits until the part's model is ready.
+/**
+ * Gives the part `old_parts` the fixed data of part `new_parts` of the parts table `new_data` (its
+ * attributes, defences and offsets, with the turns and the script offsets cleared), sets the models up
+ * again, and waits until the part's model is ready.
+ */
 static void ReplaceParts(s32 id, s32 old_parts, const as::string& new_data, s32 new_parts) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -3349,7 +3352,8 @@ static void ReplaceParts(s32 id, s32 old_parts, const as::string& new_data, s32 
             const data::UNITPARTSFIXDATA* fix =
                 name != nullptr ? data::g_UnitPartsFixDataTable.Find(name) : nullptr;
             if (fix != nullptr) {
-                // Main never steps the pointer: a part id other than the first spins forever.
+                // BUG: the pointer is never moved on, so a part id other than the first one never ends
+                // the loop.
                 while (fix->m_Id != new_parts) {
                 }
                 p->m_Data = fix;
@@ -3378,8 +3382,7 @@ static void ReplaceParts(s32 id, s32 old_parts, const as::string& new_data, s32 
     }
     as::Context::current()->done();
 }
-// 0x710072b940
-// The partner's FP are Mario's: they go to him, up to his maximum.
+/** The partner's FP are Mario's: they go to him, up to his maximum. */
 static void RecoverFP(s32 id, s32 fp) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -3400,9 +3403,10 @@ static void RecoverFP(s32 id, s32 fp) {
     }
     as::Context::current()->done();
 }
-// The star points a defeated unit gives: its kind's base, plus half its levels above Mario's
-// scaled by the battle group's rate.
-// 0x710072bf30
+/**
+ * The star points a defeated unit gives: its kind's base, plus half its levels above Mario's scaled by the
+ * battle group's rate.
+ */
 static s32 GetExp(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 exp = 0;
@@ -3442,16 +3446,15 @@ static const f32 BACK_ITEM_HEIGHT = 90.0f;
 // The frames between the coins.
 static const f32 BACK_COIN_INTERVAL = 8.0f;
 
-// The battle's item manager (read at each use).
+/** The battle's item manager (read at each use). */
 static inline wld::btl::item::Manager* BackItems() {
     return static_cast<wld::btl::item::Manager*>(g_BattleWork->m_ItemManager);
 }
 
-// Places the returned item `handle` at the unit.
+/** Places the returned item `handle` at the unit. */
 static inline void PlaceBackItem(const item::ItemHandle& handle, BTLUNIT* unit) {
     wld::btl::item::Item* item = handle.get();
     if (item != nullptr) {
-        // Main reads the unit's position before the scale.
         f32 x = unit->m_Position.get_x();
         f32 y = unit->m_Position.get_y();
         f32 z = unit->m_Position.get_z();
@@ -3459,16 +3462,18 @@ static inline void PlaceBackItem(const item::ItemHandle& handle, BTLUNIT* unit) 
     }
 }
 
-// A copy of `handle` (no copy of its own in main; name invented).
-// FAKE: weak: inlined only at the link, so GetBackItem's loop keeps the last coin's fields twice, as main does.
+// A copy of `handle` (the name is invented).
+// FAKE: weak: inlined only at the link, so GetBackItem's loop keeps the last coin's fields twice, as
+// main does.
 __attribute__((weak)) item::ItemHandle CopyHandle(const item::ItemHandle& handle) {
     return handle;
 }
 
-// 0x710072c0c0
-// Gives back what was stolen from the unit: the coins (bouncing from it one after another) or
-// the item, which is lost when there is no room for it ("ITEM_NULL"; a badge that does not fit
-// goes elsewhere). The item's name.
+/**
+ * Gives back what was stolen from the unit: the coins (bouncing from it one after another) or the item,
+ * which is lost when there is no room for it ("ITEM_NULL"; a badge that does not fit goes elsewhere). The
+ * item's name.
+ */
 static as::string GetBackItem(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     std::string item = "ITEM_NULL";
@@ -3520,7 +3525,7 @@ static as::string GetBackItem(s32 id) {
     as::Context::current()->done();
     return as::string(item.c_str());
 }
-// `src` and `dst` are unit indices here, not script ids.
+/** `src` and `dst` are unit indices here, not script ids. */
 static void CopyStatus(s32 src, s32 dst) {
     BTLUNIT* from = g_BattleWork->getUnit(src);
     BTLUNIT* to = g_BattleWork->getUnit(dst);
@@ -3530,7 +3535,7 @@ static void CopyStatus(s32 src, s32 dst) {
     as::Context::current()->done();
 }
 
-// Gives the unit `dst` the same size change (Huge or Tiny) as the unit `src`.
+/** Gives the unit `dst` the same size change (Huge or Tiny) as the unit `src`. */
 static void CopyDekaMiniStatus(s32 src, s32 dst) {
     as::Context* context = as::Context::current();
     s32 fromIndex = BattleTransID(context, src);
@@ -3544,8 +3549,7 @@ static void CopyDekaMiniStatus(s32 src, s32 dst) {
     as::Context::current()->done();
 }
 
-// 0x710072d3d0
-// The unit work `no` as a script value of its type (0 for an unknown type).
+/** The unit work `no` as a script value of its type (0 for an unknown type). */
 static as::Variable GetUnitWork(s32 id, s32 no) {
     BTLUNIT* unit = GetUnit(id);
     as::Variable value;
@@ -3572,8 +3576,7 @@ static as::Variable GetUnitWork(s32 id, s32 no) {
     as::Context::current()->done();
     return value;
 }
-// One of the visual effects that a unit's scripts keep.
-// 0x710072ea30
+/** One of the visual effects that a unit's scripts keep. */
 static eft::Handle GetUnitWorkEftHandle(s32 id, s32 no) {
     BTLUNIT* unit = GetUnit(id);
     eft::Handle handle;
@@ -3583,8 +3586,7 @@ static eft::Handle GetUnitWorkEftHandle(s32 id, s32 no) {
     as::Context::current()->done();
     return handle;
 }
-// Sets one of the visual effects that a unit's scripts keep.
-// 0x710072eba0
+/** Sets one of the visual effects that a unit's scripts keep. */
 static void SetUnitWorkEftHandle(s32 id, s32 no, const eft::Handle& eh) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -3592,7 +3594,7 @@ static void SetUnitWorkEftHandle(s32 id, s32 no, const eft::Handle& eh) {
     }
     as::Context::current()->done();
 }
-// Whether the unit has the status `type` (any turns left).
+/** Whether the unit has the status `type` (any turns left). */
 static inline bool HasStatusTurn(BTLUNIT* unit, s32 type) {
     s32 turn;
     s32 power;
@@ -3600,9 +3602,10 @@ static inline bool HasStatusTurn(BTLUNIT* unit, s32 type) {
     return turn != 0;
 }
 
-// Whether the unit can play its guard motion: not asleep, stopped, frozen, shrunk, knocked out
-// or transparent, and not done for the turn. True for no unit.
-// 0x7100731630
+/**
+ * Whether the unit can play its guard motion: not asleep, stopped, frozen, shrunk, knocked out or
+ * transparent, and not done for the turn. True for no unit.
+ */
 static bool CheckGuardMotionEnable(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     bool enable = true;
@@ -3617,9 +3620,11 @@ static bool CheckGuardMotionEnable(s32 id) {
     return enable;
 }
 
-// The hit position of `p` from `own` (the part's own position, for an independent part) or from
-// its offset to `unit_pos`, the unit's: the hit offsets scaled by the unit's size and, along x,
-// turned to its side's facing.
+/**
+ * The hit position of `p` from `own` (the part's own position, for an independent part) or from its offset
+ * to `unit_pos`, the unit's: the hit offsets scaled by the unit's size and, along x, turned to its side's
+ * facing.
+ */
 static inline void CalcHitPosition(BTLUNIT* unit, UNITPARTS* p, const math::Vec3& own,
                                    const math::Vec3& unit_pos, f32& x, f32& y, f32& z) {
     s32 dir = g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection;
@@ -3651,8 +3656,7 @@ static inline void CalcHitPosition(BTLUNIT* unit, UNITPARTS* p, const math::Vec3
     z = rz;
 }
 
-// Where an attack hits a unit's part when the unit stands at its home position.
-// 0x71007329a0
+/** Where an attack hits a unit's part when the unit stands at its home position. */
 static void GetHitHomePosition(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -3663,8 +3667,7 @@ static void GetHitHomePosition(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     }
     as::Context::current()->done();
 }
-// Where an attack hits a unit's part now.
-// 0x7100732bd0
+/** Where an attack hits a unit's part now. */
 static void GetHitPosition(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -3675,7 +3678,7 @@ static void GetHitPosition(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     }
     as::Context::current()->done();
 }
-// The object a handle points at, or null once it is gone.
+/** The object a handle points at, or null once it is gone. */
 // FAKE: wld::Handle::get() with the handle's serial read into a local, as in
 // src/script/btl/unit_2.cpp: the natives that reach the body's model load it before the slot's.
 template <class T>
@@ -3691,7 +3694,7 @@ static T* GetObject(const util::Handle<T>& handle) {
     return slot.serial == serial ? static_cast<T*>(slot.object) : nullptr;
 }
 
-// The model of the unit's body, or null.
+/** The model of the unit's body, or null. */
 static Model* GetBodyModel(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -3702,7 +3705,7 @@ static Model* GetBodyModel(s32 id) {
     return nullptr;
 }
 
-// Turns the character's tail on or off, if it has one, and clears the points it trails.
+/** Turns the character's tail on or off, if it has one, and clears the points it trails. */
 static void SetTailEnabled(wld::chr::Chr* chr, bool enable) {
     if (chr->m_Tail != nullptr) {
         chr->m_Tail->enabled = enable;
@@ -3710,7 +3713,7 @@ static void SetTailEnabled(wld::chr::Chr* chr, bool enable) {
     }
 }
 
-// Turns the movement of Vivian's tail on or off.
+/** Turns the movement of Vivian's tail on or off. */
 static void SetVivianTailEnable(s32 id, bool enable) {
     if (Model* model = GetBodyModel(id)) {
         SetTailEnabled(model, enable);
@@ -3718,7 +3721,7 @@ static void SetVivianTailEnable(s32 id, bool enable) {
     as::Context::current()->done();
 }
 
-// Sets the height of the floor for Vivian's tail. Guess: from the field's name.
+/** Sets the height of the floor for Vivian's tail. Guess: from the field's name. */
 static void SetVivianTailPosY(s32 id, f32 y) {
     Model* model = GetBodyModel(id);
     if (model != nullptr) {
@@ -3730,7 +3733,7 @@ static void SetVivianTailPosY(s32 id, f32 y) {
     as::Context::current()->done();
 }
 
-// Fixes Vivian's tail at a point.
+/** Fixes Vivian's tail at a point. */
 static void SetVivianTailFixPos(s32 id, const math::Vec3& pos) {
     Model* model = GetBodyModel(id);
     if (model != nullptr) {
@@ -3743,7 +3746,7 @@ static void SetVivianTailFixPos(s32 id, const math::Vec3& pos) {
     as::Context::current()->done();
 }
 
-// Lets Vivian's tail find its height by itself again.
+/** Lets Vivian's tail find its height by itself again. */
 static void SetVivianTailAutoPosY(s32 id) {
     Model* model = GetBodyModel(id);
     if (model != nullptr && model->m_Tail != nullptr) {
@@ -3752,7 +3755,7 @@ static void SetVivianTailAutoPosY(s32 id) {
     as::Context::current()->done();
 }
 
-// Lets go of Vivian's tail after SetVivianTailFixPos.
+/** Lets go of Vivian's tail after SetVivianTailFixPos. */
 static void ResetVivianTailFixPos(s32 id) {
     Model* model = GetBodyModel(id);
     if (model != nullptr && model->m_Tail != nullptr) {
@@ -3766,10 +3769,10 @@ static const s32 DAMAGE_CODE_AC_AVOID = 0x28;
 // The text UIAC::showSuccess shows for it.
 static const s32 AC_SUCCESS_AVOID = 10;
 
-// 0x7100738d50
-// The unit dodges: its damage is "AVOID" from itself, a dodge by the action command shows its
-// text over the unit (higher when the other player unit stands in front), and the unit's damage
-// event runs for `code`.
+/**
+ * The unit dodges: its damage is "AVOID" from itself, a dodge by the action command shows its text over the
+ * unit (higher when the other player unit stands in front), and the unit's damage event runs for `code`.
+ */
 static inline BTLUNIT* GetMarioLocal(wld::btl::BattleWork* bw) {
     // FAKE: opaque annotation keeps bw->m_Units (+0x38) out of SCEV so LSR emits add x11, x8, #0x38.
     register BTLUNIT* const* units asm("x11") = reinterpret_cast<BTLUNIT* const*>(
@@ -3785,7 +3788,7 @@ static inline BTLUNIT* GetMarioLocal(wld::btl::BattleWork* bw) {
     return nullptr;
 }
 
-// The player's partner, or null.
+/** The player's partner, or null. */
 static inline BTLUNIT* GetPartyLocal(wld::btl::BattleWork* bw) {
     // FAKE: opaque annotation keeps bw->m_Units (+0x38) out of SCEV so LSR emits add x11, x8, #0x38.
     bw = reinterpret_cast<wld::btl::BattleWork*>(__builtin_annotation(reinterpret_cast<uintptr_t>(bw), "fake2"));
@@ -3803,8 +3806,10 @@ static inline BTLUNIT* GetPartyLocal(wld::btl::BattleWork* bw) {
     return nullptr;
 }
 
-// Makes a unit dodge an attack: the sign for an evaded hit appears if an action command did it, and
-// the unit's script for being hit runs.
+/**
+ * Makes a unit dodge an attack: the sign for an evaded hit appears if an action command did it, and the
+ * unit's script for being hit runs.
+ */
 static void StartAvoid(s32 id, s32 code) {
     s32 index = BattleTransID(as::Context::current(), id);
     BTLUNIT* unit = g_BattleWork->getUnit(index);
@@ -3844,8 +3849,7 @@ static void StartAvoid(s32 id, s32 code) {
     }
     as::Context::current()->done();
 }
-// 0x7100739020
-// Runs `func` as the unit's damage event for the damage code `code`, marked direct.
+/** Runs `func` as the unit's damage event for the damage code `code`, marked direct. */
 static void RunHitEventDirect(s32 id, s32 code, const as::string& func) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -3859,8 +3863,7 @@ static void RunHitEventDirect(s32 id, s32 code, const as::string& func) {
 // The first serial number of the data events.
 static const s32 DATA_EVENT_SERIAL_MIN = 100;
 
-// 0x710073bc30
-// Runs the data table entry `index` of the unit as a child event and waits for it to end.
+/** Runs the data table entry `index` of the unit as a child event and waits for it to end. */
 static void RunDataEventChild(s32 id, s32 index) {
     as::Context* context = as::Context::current();
     s32 unit_index = BattleTransID(context, id);
@@ -3917,8 +3920,7 @@ static void RunDataEventChild(s32 id, s32 index) {
     }
     as::Context::current()->done();
 }
-// 0x710073c730
-// Starts the data table entry `index` of the unit as an event of its own and goes on.
+/** Starts the data table entry `index` of the unit as an event of its own and goes on. */
 static void RunDataEvent(s32 id, s32 index) {
     as::Context* context = as::Context::current();
     s32 unit_index = BattleTransID(context, id);
@@ -3958,9 +3960,10 @@ static void RunDataEvent(s32 id, s32 index) {
     }
     as::Context::current()->done();
 }
-// 0x710073d100
-// The entry `index` of the unit's data table as a script value: an int 0 when it has none, and
-// nothing for a null pointer or an unknown type.
+/**
+ * The entry `index` of the unit's data table as a script value: an int 0 when it has none, and nothing for a
+ * null pointer or an unknown type.
+ */
 static as::Variable GetDataFromDataTable(s32 id, s32 index) {
     BTLUNIT* unit = GetUnit(id);
     as::Variable value;
@@ -4006,9 +4009,7 @@ static const s32 CONFUSE_STEP_RUN_WEAPON = 30;
 // The tries at choosing an act before the confused unit is just flustered.
 static const u32 CONFUSE_CHOOSE_TRIES = 20;
 
-// Frees an owned string or `any` of `value` without marking it empty (Variable::clear() without
-// its TYPE_NONE stores): main has no type store before the TYPE_INT of GetAndRunConfuseActEvent
-// and EnemyItemUse.
+/** Frees an owned string or `any` of `value` without marking it empty. */
 static inline void DropOwnedValue(as::Variable& value) {
     if (value.m_Type == as::Variable::TYPE_STRING) {
         as::string* str = value.m_Value.str;
@@ -4021,9 +4022,10 @@ static inline void DropOwnedValue(as::Variable& value) {
     }
 }
 
-// 0x710073d480
-// Chooses what the confused unit does (an event, or a weapon's attack event, loading the
-// weapon's sub script first when it has one) and runs it as the unit's confusion event.
+/**
+ * Chooses what the confused unit does (an event, or a weapon's attack event, loading the weapon's sub script
+ * first when it has one) and runs it as the unit's confusion event.
+ */
 static void GetAndRunConfuseActEvent(s32 id) {
     as::Context* context = as::Context::current();
     // The step is kept as an int (an owned value is dropped, any other is read as one).
@@ -4103,8 +4105,7 @@ static void GetAndRunConfuseActEvent(s32 id) {
     }
     as::Context::current()->wait();
 }
-// 0x710073dd10
-// The level of the partner unit `id` from the pouch (0 for a unit that is not a partner).
+/** The level of the partner unit `id` from the pouch (0 for a unit that is not a partner). */
 static s32 GetPartyLv(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 lv;
@@ -4125,7 +4126,7 @@ static const s32 FACEDIR_MOVE = 8;
 static const s32 FACEDIR_TO_UNIT = 0x10;
 static const s32 FACEDIR_REVERSE = 0x100;
 
-// The x position of the part `p` of `unit` (the unit's own without a part).
+/** The x position of the part `p` of `unit` (the unit's own without a part). */
 static inline f32 GetPartsX(BTLUNIT* unit, UNITPARTS* p) {
     math::Vec3 pos = unit->m_Position;
     if (p == nullptr) {
@@ -4137,9 +4138,10 @@ static inline f32 GetPartsX(BTLUNIT* unit, UNITPARTS* p) {
     return pos.get_x() + p->m_OffsetPos.get_x();
 }
 
-// 0x710073deb0
-// The direction (1 or -1) the unit's part faces, from the facing, the side's facing or the
-// move direction, or toward the target or an x position.
+/**
+ * The direction (1 or -1) the unit's part faces, from the facing, the side's facing or the move direction,
+ * or toward the target or an x position.
+ */
 static f32 CalculateFaceDirection(s32 id, s32 parts, s32 t_unit, s32 t_parts, s32 type) {
     as::Context* ctx = as::Context::current();
     BTLUNIT* unit = GetUnit(ctx, id);
@@ -4187,17 +4189,19 @@ static f32 CalculateFaceDirection(s32 id, s32 parts, s32 t_unit, s32 t_parts, s3
     }
     return static_cast<f32>(face);
 }
-// The item id as plain text.
+/** The item id as plain text. */
 static inline const char* ItemCStr(const char* item) {
     return item;
 }
-// The item id as plain text.
+/** The item id as plain text. */
 static inline const char* ItemCStr(const as::string& item) {
     return item.c_str();
 }
 
-// The coins the Refund badges give back for using `item`: the base rate and a rate per badge of
-// the item's price, in hundredths, up to the purse's maximum.
+/**
+ * The coins the Refund badges give back for using `item`: the base rate and a rate per badge of the item's
+ * price, in hundredths, up to the purse's maximum.
+ */
 template <typename ItemT>
 static inline void RefundItemCoins(BTLUNIT* unit, const ItemT& item) {
     if (unit->m_BadgeCoinModoru == 0) {
@@ -4219,7 +4223,7 @@ static inline void RefundItemCoins(BTLUNIT* unit, const ItemT& item) {
     }
 }
 
-// An enemy gives up the item it held, which the battle set forgets too.
+/** An enemy gives up the item it held, which the battle set forgets too. */
 static inline void DropPossessionItem(BTLUNIT* unit) {
     unit->m_HeldItem = unit->m_PossessionItem;
     if (unit->m_PartyNumber >= 0) {
@@ -4228,7 +4232,6 @@ static inline void DropPossessionItem(BTLUNIT* unit) {
     unit->m_PossessionItem = "ITEM_NULL";
 }
 
-// 0x710073f1e0
 // Sets the item a player unit will use aside (in the first free one of the battle's reserved
 // items, unless it is there already; the pouch gives it up at the end of the battle) and pays the
 // Refund badges' coins for it. An enemy gives up its item only for a Life Shroom.
@@ -4263,7 +4266,6 @@ __attribute__((disable_tail_calls)) static void ConsumeItemReserve(s32 id, const
     as::Context::current()->done();
 }
 
-// 0x710073f860
 // Uses up the item the unit used: a player unit's leaves the pouch (and the Refund badges give
 // coins back for it); an enemy gives up the item it held.
 // FAKE: disable_tail_calls stands for the item search's hash escaping in main (its search is not
@@ -4287,8 +4289,7 @@ __attribute__((disable_tail_calls)) static void ConsumeItem(s32 id) {
     }
     as::Context::current()->done();
 }
-// 0x710073ffd0
-// An item drawn from the unit's item list by weight, "ITEM_NULL" when it has none.
+/** An item drawn from the unit's item list by weight, "ITEM_NULL" when it has none. */
 static as::string PickupItem(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     as::string item("ITEM_NULL");
@@ -4314,8 +4315,10 @@ static as::string PickupItem(s32 id) {
     as::Context::current()->done();
     return item;
 }
-// The badges of Mario (his own and the item badges, bit 1) or of the partner (bit 2, the _P
-// badges); other units take only the shared ones.
+/**
+ * The badges of Mario (his own and the item badges, bit 1) or of the partner (bit 2, the _P badges); other
+ * units take only the shared ones.
+ */
 static void EquipItem(s32 id, const as::string& item_no) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -4325,7 +4328,7 @@ static void EquipItem(s32 id, const as::string& item_no) {
     as::Context::current()->done();
 }
 
-// Takes the badge `item_no` off a unit.
+/** Takes the badge `item_no` off a unit. */
 static void UnEquipItem(s32 id, const as::string& item_no) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -4335,8 +4338,7 @@ static void UnEquipItem(s32 id, const as::string& item_no) {
     as::Context::current()->done();
 }
 
-// 0x71007413b0
-// The event of the item the unit uses this turn, "" for none.
+/** The event of the item the unit uses this turn, "" for none. */
 static as::string EnemyItemUseCheck(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     as::string event("");
@@ -4355,8 +4357,7 @@ static const s32 ENEMY_ITEM_STEP_LOAD = 0;
 static const s32 ENEMY_ITEM_STEP_RUN = 1;
 static const s32 ENEMY_ITEM_STEP_WAIT = 2;
 
-// The weapon an enemy uses the item weapon `weapon` with: `enemy` (its "_E" variant) when there
-// is one.
+/** The weapon an enemy uses the item weapon `weapon` with: `enemy` (its "_E" variant) when there is one. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) data::WEAPON* FindEnemyItemWeapon(const as::string& enemy,
                                                                             const as::string& weapon) {
@@ -4367,7 +4368,7 @@ static inline __attribute__((always_inline)) data::WEAPON* FindEnemyItemWeapon(c
     return found;
 }
 
-// Keeps the script that was started for an item.
+/** Keeps the script that was started for an item. */
 // FAKE: `handle = from` written out, the pointer looked up from `from` (as::Handle::operator= is
 // out of line and inlined only at link time): main drops the assignment's index test together with
 // the get() after it on the path where the store through get() would be undefined.
@@ -4377,9 +4378,10 @@ static inline void AssignItemEvent(as::ContextHandle& handle, const as::ContextH
     handle.m_Ptr = from.get();
 }
 
-// 0x7100741530
-// An enemy uses the item weapon `weapon`: loads the weapon's item script, runs its attack event
-// as the unit's and waits for it to end.
+/**
+ * An enemy uses the item weapon `weapon`: loads the weapon's item script, runs its attack event as the
+ * unit's and waits for it to end.
+ */
 static void EnemyItemUse(s32 id, const as::string& weapon) {
     as::Context* context = as::Context::current();
     s32 index = wld::btl::BattleTransID(context, id);
@@ -4426,8 +4428,7 @@ static void EnemyItemUse(s32 id, const as::string& weapon) {
     }
     as::Context::current()->wait();
 }
-// 0x7100741eb0
-// Plays the sound `flag` from the unit's body.
+/** Plays the sound `flag` from the unit's body. */
 static snd::VoiceHandle PlaySE(s32 id, const as::string& flag) {
     BTLUNIT* unit = GetUnit(id);
     snd::VoiceHandle handle;
@@ -4438,8 +4439,7 @@ static snd::VoiceHandle PlaySE(s32 id, const as::string& flag) {
     as::Context::current()->done();
     return handle;
 }
-// 0x7100742090
-// Plays the sound `flag` at the unit itself.
+/** Plays the sound `flag` at the unit itself. */
 static snd::VoiceHandle PlaySEInside(s32 id, const as::string& flag) {
     BTLUNIT* unit = GetUnit(id);
     snd::VoiceHandle handle;
@@ -4449,8 +4449,7 @@ static snd::VoiceHandle PlaySEInside(s32 id, const as::string& flag) {
     as::Context::current()->done();
     return handle;
 }
-// Fades out the sound `flag` over `fade`. The unit makes no difference.
-// 0x7100742200
+/** Fades out the sound `flag` over `fade`. The unit makes no difference. */
 static void StopSE(s32 id, const as::string& flag, f32 fade) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -4458,10 +4457,11 @@ static void StopSE(s32 id, const as::string& flag, f32 fade) {
     }
     as::Context::current()->done();
 }
-// 0x7100743710
-// Moves the unit to (ex, ey, ez) along half an ellipse on the XZ plane: its axis is the line
-// from where it started, `width` is its half-width across, and the angle along it runs from 0 to
-// 180 degrees by the interpolation `type` over `count` frames (or at the move speed).
+/**
+ * Moves the unit to (ex, ey, ez) along half an ellipse on the XZ plane: its axis is the line from where it
+ * started, `width` is its half-width across, and the angle along it runs from 0 to 180 degrees by the
+ * interpolation `type` over `count` frames (or at the move speed).
+ */
 static void EllipseMovePosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, f32 width, s32 type) {
     BTLUNIT* unit = GetUnit(id);
     as::Context* context = as::Context::current();
@@ -4523,9 +4523,10 @@ static void EllipseMovePosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, f32 w
     }
     context->done();
 }
-// 0x7100744720
-// Keeps the unit's jump going (its speeds as JumpPosition left them) until it falls to the
-// ground: the stage's floor, or the audience's area beyond the stage's depth.
+/**
+ * Keeps the unit's jump going (its speeds as JumpPosition left them) until it falls to the ground: the
+ * stage's floor, or the audience's area beyond the stage's depth.
+ */
 static void JumpContinue(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     as::Context* context = as::Context::current();
@@ -4567,9 +4568,10 @@ static void JumpContinue(s32 id) {
         as::Context::current()->wait();
     }
 }
-// 0x7100744a90
-// Moves the unit to (ex, ey, ez) in `count` frames (or at its move speed) along a fall: it
-// starts with no rise and speeds up downward to land at ey.
+/**
+ * Moves the unit to (ex, ey, ez) in `count` frames (or at its move speed) along a fall: it starts with no
+ * rise and speeds up downward to land at ey.
+ */
 static void FallPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count) {
     BTLUNIT* unit = GetUnit(id);
     as::Context* context = as::Context::current();
@@ -4631,8 +4633,9 @@ static void FallPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count) {
 }
 // DivePosition's `type` from this value on also stops the move on the ground.
 static const s32 DIVE_TYPE_GROUND_STOP = 100;
-// The phase of the dive's arc (degrees, 0 to 180) for `rest` units still to go; a zero distance
-// counts as 1.
+/**
+ * The phase of the dive's arc (degrees, 0 to 180) for `rest` units still to go; a zero distance counts as 1.
+ */
 static inline f32 DivePhase(BTLUNIT* unit, f32 rest) {
     if (unit->m_MoveDistance == 0.0f) {
         unit->m_MoveDistance = 1.0f;
@@ -4640,10 +4643,11 @@ static inline f32 DivePhase(BTLUNIT* unit, f32 rest) {
     return (1.0f - rest / unit->m_MoveDistance) * 180.0f;
 }
 
-// 0x7100745030
-// Moves the unit to (ex, ey, ez) in `count` frames (or at the move speed) by the interpolation
-// `type` (modulo 100), with an arc of height `mode` up (linetype 0) or across the line of the move
-// (other linetypes). The ground stops it unless the end is below it. `se_mode` is not read.
+/**
+ * Moves the unit to (ex, ey, ez) in `count` frames (or at the move speed) by the interpolation `type`
+ * (modulo 100), with an arc of height `mode` up (linetype 0) or across the line of the move (other
+ * linetypes). The ground stops it unless the end is below it. `se_mode` is not read.
+ */
 static void DivePosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s32 type, s32 linetype,
                          s32 se_mode) {
     BTLUNIT* unit = GetUnit(id);
@@ -4729,8 +4733,8 @@ static void DivePosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
         f32 rest = std::sqrt(rz * rz + (rx * rx + ry * ry));
         if (linetype != 0) {
             math::Vec3 line = end - start;
-            // As in main, a move to the left counts as one to the front too (the part, model and item
-            // copies of this function turn it round).
+            // A move to the left counts as one to the front too (the part, model and item copies of
+            // this function turn it round).
             bool front;
             if (line.get_x() > 0.0f) {
                 front = true;
@@ -4788,7 +4792,7 @@ static void DivePosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
     }
     context->done();
 }
-// The x of the hit position of the part `p` of `unit` (as CalcHitPosition).
+/** The x of the hit position of the part `p` of `unit` (as CalcHitPosition). */
 static inline f32 GetHitX(BTLUNIT* unit, UNITPARTS* p) {
     f32 x;
     s32 dir = g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection;
@@ -4810,10 +4814,11 @@ static const u32 TAKEOFF_ATTACK_FLAGS = 0x1010000;
 // ChoiceSamplingEnemy's flag for the nearest target.
 static const u32 CHOICE_NEAREST = 4;
 
-// 0x7100745ba0
-// Where the unit takes off to jump at the part `t_parts` of `t_unit`: at the target's hit
-// position (or the nearest target's, when it is nearer), stepped back from it by the target's
-// jump offset (a confused unit's step is turned round).
+/**
+ * Where the unit takes off to jump at the part `t_parts` of `t_unit`: at the target's hit position (or the
+ * nearest target's, when it is nearer), stepped back from it by the target's jump offset (a confused unit's
+ * step is turned round).
+ */
 static void GetTakeoffPosition(s32 id, s32 t_unit, s32 t_parts, f32& x, f32& y, f32& z) {
     as::Context* context = as::Context::current();
     s32 index = BattleTransID(context, id);
@@ -4928,7 +4933,7 @@ static void GetTakeoffPosition(s32 id, s32 t_unit, s32 t_parts, f32& x, f32& y, 
 // The model kind of a paper character (chr::Chr::m_ModelKind).
 static const s32 MODEL_KIND_PAPER = 1;
 
-// Shows every paper object of the model in silhouette (the white back value at full).
+/** Shows every paper object of the model in silhouette (the white back value at full). */
 // FAKE: a separate helper taking the looked-up model: with the loop written after get() in one
 // function, clang drops the lookup's null tests; main keeps them.
 static void SetModelKage(wld::base::Model* base) {
@@ -4955,7 +4960,7 @@ static void SetModelKage(wld::base::Model* base) {
     base->m_CurrentObj = current;
 }
 
-// Shows the part's paper objects in silhouette.
+/** Shows the part's paper objects in silhouette. */
 static inline void SetPartsKage(UNITPARTS* p) {
     Model* model = p->m_Model.get();
     if (model == nullptr || model->m_ModelLoads.m_ModelKind != MODEL_KIND_PAPER) {
@@ -4964,8 +4969,7 @@ static inline void SetPartsKage(UNITPARTS* p) {
     SetModelKage(model->m_ModelLoads.m_Model.get());
 }
 
-// Shows a unit's body as a shadow.
-// 0x71007460d0
+/** Shows a unit's body as a shadow. */
 static void SetKageMode(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr && unit->m_Parts != nullptr) {
@@ -4976,8 +4980,7 @@ static void SetKageMode(s32 id) {
     }
     as::Context::current()->done();
 }
-// Shows one part of a unit as a shadow.
-// 0x7100746360
+/** Shows one part of a unit as a shadow. */
 static void SetPartsKageMode(s32 id, s32 parts) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {

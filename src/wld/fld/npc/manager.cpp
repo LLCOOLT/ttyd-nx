@@ -406,7 +406,7 @@ static inline const void* GetShapeOwner(const collision::hit::ShapeObj* shape) {
     if (shape == nullptr || shape->m_Owner == nullptr) {
         return nullptr;
     }
-    return shape->m_Owner->m_User;
+    return shape->m_Owner->m_Chr;
 }
 
 // 0x710054b730
@@ -426,7 +426,7 @@ bool IsBlocked(const Npc* npc, const player::Player* player) {
         const collision::hit::HitInfo* hit = obj->m_HitInfos.find(
             [player](const collision::hit::HitInfo& info) {
                 bool owned = GetShapeOwner(info.m_Other) == player;
-                bool inGroup = ((1u << (info.m_Group & 0x1f)) & 0xc) != 0;
+                bool inGroup = ((1u << (info.m_Place & 0x1f)) & 0xc) != 0;
                 return owned && inGroup;
             });
         if (hit != nullptr) {

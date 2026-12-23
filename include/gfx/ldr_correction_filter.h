@@ -1,9 +1,8 @@
 #pragma once
 
-// gfx::LdrCorrectionFilter (RTTI names): the low dynamic range correction of the screen, a
-// "filter"/"correct" pass over the "pre_hud" colour buffer whose strength steps with a level, and
-// a "filter"/"gradation" preview; each is drawn in a rectangle given in 1920x1080 units. Member
-// names are invented (NAME_PROVENANCE.md).
+// gfx::LdrCorrectionFilter (RTTI names): the low dynamic range correction of the screen, a "filter"/"correct"
+// pass over the "pre_hud" colour buffer whose strength steps with a level, and a "filter"/"gradation"
+// preview; each is drawn in a rectangle given in 1920x1080 units. Member names are invented.
 
 #include <memory>
 
@@ -19,13 +18,15 @@ class ColorBuffer;
 
 class LdrCorrectionFilter : public ScreenSpaceObj {
 public:
-    explicit LdrCorrectionFilter(Manager& manager);  // 0x71003aebc8
-    ~LdrCorrectionFilter() override;                 // 0x71003aeef8
+    explicit LdrCorrectionFilter(Manager& manager);
+    ~LdrCorrectionFilter() override;
 
-    // Follows the screen size, works out m_Strength from m_Level, writes it to the constants and
-    // tells the render objects (event 7; 0x71003af020).
+    /**
+     * Follows the screen size, works out m_Strength from m_Level, writes it to the constants and tells the
+     * render objects (event 7).
+     */
     void calc() override;
-    void draw(CommandBuffer& buffer) override;  // 0x71003af1d4
+    void draw(CommandBuffer& buffer) override;
 
     std::shared_ptr<Shader> m_CorrectShader;          // 0x618: "filter"/"correct"
     UniformBuffer m_Constants;                        // 0x628: 0x10 bytes, slot 4 of the pixel stage
@@ -36,9 +37,7 @@ public:
     f32 m_MaxStrength = 0.75f;                        // 0x6e8: at level 4
     f32 m_MinStrength = 1.25f;                        // 0x6ec: at level -4
     bool m_Enable = false;                            // 0x6f0
-    // The rectangles in 1920x1080 units, as a corner and a size. Two members each, not one
-    // rectangle struct: the corner and the size are addressed from the object, which gives main's
-    // separate address for each half of the correction rectangle in the constructor.
+    // The rectangles in 1920x1080 units, as a corner and a size.
     math::Vec2 m_CorrectPos{0.0f, 0.0f};              // 0x6f4
     math::Vec2 m_CorrectSize{1.0f, 1.0f};             // 0x6fc
     bool m_ShowsGradation = false;                    // 0x704

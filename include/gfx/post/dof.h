@@ -1,8 +1,7 @@
 #pragma once
 
-// gfx::post::Dof, the depth of field pass, and gfx::post::EventDof, the one the events drive (RTTI
-// names). The parameter names come from the property set ("dof"); the other members are only
-// mapped where the decompiled code uses them, with invented names (NAME_PROVENANCE.md).
+// gfx::post::Dof, the depth of field pass, and gfx::post::EventDof, the one the events drive (RTTI names).
+// The parameters are named after the property set "dof".
 
 #include <stddef.h>
 #include <memory>
@@ -21,11 +20,12 @@ namespace gfx {
 class Camera;
 namespace post {
 
-// The targets of the depth of field's blur, at the screen's size (RTTI name, from
-// std::shared_ptr<gfx::post::DofBuffer>; wld::GfxObj builds it and hands it to both Dof objects).
-// Member names are invented.
+/**
+ * The targets of the depth of field's blur, at the screen's size (RTTI name, from
+ * std::shared_ptr<gfx::post::DofBuffer>; wld::GfxObj builds it and hands it to both Dof objects).
+ */
 struct DofBuffer {
-    // Made by wld::GfxObj::initialize (std::make_shared); creates the targets (inlined there).
+    /** Made by wld::GfxObj::initialize (std::make_shared); creates the targets. */
     explicit DofBuffer(Manager* manager);
     ~DofBuffer() { m_Coc->finalize(); }
 
@@ -38,15 +38,15 @@ static_assert(offsetof(DofBuffer, m_Blur1) == 0x10, "DofBuffer layout");
 
 class Dof : public ScreenSpaceObj {
 public:
-    explicit Dof(Manager& manager);  // 0x7100912390
+    explicit Dof(Manager& manager);
 
-    // The "dof" parameters (0x7100913664).
+    /** The "dof" parameters. */
     void exchangeParams(ParamArchive& archive) override;
-    void draw(CommandBuffer& buffer) override;  // 0x7100912d04
-    // Writes the constant buffer (0x7100912be4).
+    void draw(CommandBuffer& buffer) override;
+    /** Writes the constant buffer. */
     void calc() override;
 
-    // The constant buffer (provisional names).
+    /** The constant buffer. */
     struct Params {
         f32 m_NearStart;     // 0x00
         f32 m_NearScale;     // 0x04: one over the near range (at least 0.1)
@@ -67,8 +67,8 @@ public:
         m_FarEnd = end;
     }
 
-    ~Dof() override;  // 0x71009138ec
-    // Event 0 (the screen size changed): resizes the blur buffer (0x71009135dc).
+    ~Dof() override;
+    /** Event 0 (the screen size changed): resizes the blur buffer. */
     bool onEvent(s32 event, const void* arg) override;
 
     // The shaders of the passes ("posteft/dof" phases 0 to 3): the far-only stencil mask, the CoC
@@ -112,13 +112,13 @@ static_assert(offsetof(Dof::Params, m_FarDiagonal) == 0x1c, "Dof::Params layout"
 
 class EventDof : public Dof {
 public:
-    // Inlined into wld::GfxObj::initialize ("EventDOF").
+    /** Inlined into wld::GfxObj::initialize ("EventDOF"). */
     explicit EventDof(Manager& manager) : Dof(manager) { m_IgnoresTranslucent = false; }
-    // Exchanges nothing (0x71009138d8).
+    /** Exchanges nothing. */
     void exchangeParams(ParamArchive& archive) override;
-    // Event 1 hides the object as the scripts' Disable does (0x71009138b8).
+    /** Event 1 hides the object as the scripts' Disable does. */
     bool onEvent(s32 event, const void* arg) override;
-    // Draws unless the translucent models are to be left sharp (0x71009138dc).
+    /** Draws unless the translucent models are to be left sharp. */
     void draw(CommandBuffer& buffer) override;
 
     // wld::GfxObj::initialize allocates 0x8e0 bytes for a Dof and 0x8f0 for an EventDof.

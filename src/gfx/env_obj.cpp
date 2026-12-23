@@ -32,14 +32,16 @@
 
 namespace gfx {
 
-// The bindless handle of `texture` read with `sampler`.
+/** The bindless handle of `texture` read with `sampler`. */
 inline u64 TextureHandle(Manager* manager, const nn::gfx::DescriptorSlot& texture,
                          const nn::gfx::DescriptorSlot& sampler) {
     return nvnDeviceGetTextureHandle(manager->m_Device.ToNvnDevice(), texture.GetIndex(), sampler.GetIndex());
 }
 
-// nn::util::neon::MatrixInverse4x3 with its steps in the order apply has them (the copy in
-// wld/chr/pera_calculator_have_back_model.cpp).
+/**
+ * nn::util::neon::MatrixInverse4x3 with its steps in the order apply has them (the copy in
+ * wld/chr/pera_calculator_have_back_model.cpp).
+ */
 static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
         m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
@@ -51,8 +53,8 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
         m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    // FAKE: __builtin_annotation: rank r0 and r2_yzxw late so Reassociate keeps (r1_zxyw * r0) *
-    // r2_yzxw, without an asm that would hold back the transpose's zips.
+    // FAKE: __builtin_annotation: rank r0 and r2_yzxw late so Reassociate keeps
+    // (r1_zxyw * r0) * r2_yzxw, without an asm that would hold back the transpose's zips.
     uint64x2_t r0Bits = vreinterpretq_u64_f32(m.val[0]);
     uint64x2_t r0Ranked = {__builtin_annotation(vgetq_lane_u64(r0Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r0Bits, 1), "fake")};
@@ -112,37 +114,38 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
 
 namespace {
 
-// What sendEvent passes with event 13: the texture slot to bind, as a float (TileBasedObj::drawEx
-// sends 12), and the command buffer (provisional layout; the scenes' event 12 has the buffer at
-// the same place).
+/**
+ * What sendEvent passes with event 13: the texture slot to bind, as a float (TileBasedObj::drawEx sends 12),
+ * and the command buffer (the scenes' event 12 has the buffer at the same place).
+ */
 struct TextureSlotEvent {
     f32 m_Slot;
     u8 pad_4[0x30 - 0x4];
     CommandBuffer* m_Buffer;  // 0x30
 };
 
-// The textures an IBL slot falls back on when its name is not found.
+/** The textures an IBL slot falls back on when its name is not found. */
 const char* const sDefaultIblNames[EnvObj::IBL_COUNT] = {
     "Env0_Specular-CC",
     "Env0_Diffuse-CC",
     "nok_01_Specular-CC",
 };
 
-// The extra material slots apply gives "sceneParams" to (clamped: xyz to 0-100, w to 0-1).
+/** The extra material slots apply gives "sceneParams" to (clamped: xyz to 0-100, w to 0-1). */
 const s32 SCENE_PARAMS_MATERIALS[2] = {9, 10};
 
 
-// `value` kept within `min` and `max`.
+/** `value` kept within `min` and `max`. */
 inline f32 Clamp(f32 value, f32 min, f32 max) {
     return std::min(std::max(value, min), max);
 }
 
-// Stores a member vector, read once.
+/** Stores a member vector, read once. */
 inline void StoreVector(nn::util::Float3* out, nn::util::Vector3fType vector) {
     nn::util::VectorStore(out, vector);
 }
 
-// One sRGB channel to linear.
+/** One sRGB channel to linear. */
 inline f32 SrgbToLinear(f32 value) {
     if (!(value <= 0.04045f)) {
         return powf((value + 0.055f) / 1.055f, 2.4f);
@@ -150,7 +153,7 @@ inline f32 SrgbToLinear(f32 value) {
     return value / 12.92f;
 }
 
-// The slot of the IBL texture `name`, invalid for an empty name.
+/** The slot of the IBL texture `name`, invalid for an empty name. */
 inline nn::gfx::DescriptorSlot FindIblTexture(TextureLibrary* library, const std::string& name) {
     if (name.empty() && name == "") {
         return nn::gfx::DescriptorSlot();
@@ -158,8 +161,10 @@ inline nn::gfx::DescriptorSlot FindIblTexture(TextureLibrary* library, const std
     return library->findTexture(1, name.c_str());
 }
 
-// Reads or writes the text `name` of the archive through `text` (64 characters; the original
-// has this inlined at each of its four keys), then calls `read` when reading.
+/**
+ * Reads or writes the text `name` of the archive through `text` (64 characters), then calls `read` when
+ * reading.
+ */
 template <typename Read>
 inline void ExchangeText(ParamArchive& archive, const char* name, char (&text)[0x40], Read read) {
     fs::ArchiveProperties::Property* property = archive.m_Property;
@@ -191,7 +196,8 @@ inline void ExchangeText(ParamArchive& archive, const char* name, char (&text)[0
         } else {
             std::memset(text, 0, sizeof(text));
         }
-        // FAKE: volatile read: keeps this test apart from the one above, as main has it on every path.
+        // FAKE: volatile read: keeps this test apart from the one above, as the original has it on every
+        // path.
         if (*const_cast<const volatile bool*>(&archive.m_IsReading)) {
             read(true);
         }
@@ -200,7 +206,7 @@ inline void ExchangeText(ParamArchive& archive, const char* name, char (&text)[0
 
 }  // namespace
 
-// The light cookie's texture by name, "Cmn_Dummy_LightCookie" when it is missing.
+/** The light cookie's texture by name, "Cmn_Dummy_LightCookie" when it is missing. */
 inline void EnvObj::setLightCookie(const char* name, bool fromProperty) {
     TextureLibrary* library = m_Manager->m_TextureLibrary;
     m_LightCookie.m_Name = name;
@@ -208,8 +214,8 @@ inline void EnvObj::setLightCookie(const char* name, bool fromProperty) {
     if (!cookie.IsValid()) {
         name = "Cmn_Dummy_LightCookie";
         cookie = library->findTexture(0, name);
-        // FAKE: the annotation keeps the copy inlined on the property path apart from the table path's, as main's
-        // register choices need; the stored value does not change.
+        // FAKE: the annotation keeps the copy inlined on the property path apart from the table path's, as
+        // the original's register choices need; the stored value does not change.
         if (fromProperty) {
             cookie.ToData()->value = __builtin_annotation(cookie.ToData()->value, "fake");
         }
@@ -218,13 +224,12 @@ inline void EnvObj::setLightCookie(const char* name, bool fromProperty) {
     m_LightCookieSlot = cookie;
 }
 
-// 0x710032aa74
-// The constants' buffers (zeroed), the sun's and the effect light's defaults handed to the
-// renderer's lights (as exchangeParams does on reading), the IBL cubes' sampler, the default cubes
-// and the light cookie.
+/**
+ * The constants' buffers (zeroed), the sun's and the effect light's defaults handed to the renderer's lights
+ * (as exchangeParams does on reading), the IBL cubes' sampler, the default cubes and the light cookie.
+ */
 EnvObj::EnvObj(Manager& manager) : RenderObj(manager) {
-    // Taken at the top: main computes the address before the sampler, not at the assignment.
-    nn::util::Vector4fType& reserved = m_Reserved950;
+    nn::util::Vector4fType& reserved = reserved_950;
     m_SceneParams._v = nn::util::neon::VectorZero();
 
     m_Uniform.initialize(m_Manager->m_BufferMemory, sizeof(Constants));
@@ -278,15 +283,14 @@ EnvObj::EnvObj(Manager& manager) : RenderObj(manager) {
         setIblTexture("", i);
     }
     setLightCookie("", false);
-    m_Reserved980 = -0.5f;
+    reserved_980 = -0.5f;
     m_AppliedExposureBias = 0.0f;
     m_GlobalExposureBias = 0.0f;
     m_FixedReflectance = 0.04f;
     m_FixedGlossiness = 1.0f;
-    m_Reserved710 = -1.0f;
+    reserved_710 = -1.0f;
 }
 
-// 0x710032b65c
 EnvObj::~EnvObj() {
     Manager* manager = g_Manager;
     m_Sampler.m_Sampler.Finalize(&manager->m_Device);
@@ -294,7 +298,7 @@ EnvObj::~EnvObj() {
 }
 
 
-// Replaces the first `from` in `text` with `to`.
+/** Replaces the first `from` in `text` with `to`. */
 static inline void ReplaceFirst(std::string& text, const char* fromName, const char* toName) {
     std::string from = fromName;
     std::string to = toName;
@@ -304,7 +308,10 @@ static inline void ReplaceFirst(std::string& text, const char* fromName, const c
     }
 }
 
-// 0x710032b334
+/**
+ * Names the IBL texture `index` (0: specular, 1: diffuse, 2: metal) and looks it up; an empty name takes the
+ * specular one's, the diffuse one with "Diffuse-CC" for "Specular-CC".
+ */
 void EnvObj::setIblTexture(const char* name, s32 index) {
     TextureLibrary* library = m_Manager->m_TextureLibrary;
     std::string& texture = m_IblNames[index];
@@ -330,7 +337,7 @@ void EnvObj::setIblTexture(const char* name, s32 index) {
     }
 }
 
-// 0x710032b900
+/** Advances the time of day and takes the renderer's lights and the screen size. */
 void EnvObj::calc() {
     f32 dt = m_Timer->m_Rate * 0.0167f;
     f32 time = m_Time + dt;
@@ -382,21 +389,21 @@ void EnvObj::calc() {
 
 namespace {
 
-// The g3d model behind a model object.
+/** The g3d model behind a model object. */
 inline const nn::g3d::ModelObj* GetG3dModel(ModelObj* model) {
     return static_cast<const nn::g3d::ModelObj*>(model->getG3dModel());
 }
 
 }  // namespace
 
-// The IBL texture `index` of the ReflectionMap shape in use, by name (none for an empty name).
+/** The IBL texture `index` of the ReflectionMap shape in use, by name (none for an empty name). */
 inline void EnvObj::setCaptureIbl(const char* name, s32 index) {
     TextureLibrary* library = m_Manager->m_TextureLibrary;
     m_CaptureIblNames[index] = name;
     m_CaptureIblSlots[index] = FindIblTexture(library, m_CaptureIblNames[index]);
 }
 
-// 0x710032bce4
+/** Writes the constants (Renderer::calc calls it on the "Environment" object each frame). */
 void EnvObj::apply() {
     // The probe grid: where the probe textures are sampled. The shader gets it in (x, z, y)
     // order.
@@ -484,8 +491,8 @@ void EnvObj::apply() {
                 continue;
             }
             for (ReflectionMapComponent::Shape& shape : component->m_Shapes) {
-                // FAKE: __builtin_annotation: keeps the drawn shape as the branch's first successor,
-                // which lets MachineLICM hoist the inverse's table constants out of the loop as in main.
+                // FAKE: __builtin_annotation: keeps the drawn shape as the branch's first successor, which
+                // lets MachineLICM hoist the inverse's table constants out of the loop as in the original.
                 s32 isTarget = __builtin_annotation((shape.m_Targets & ReflectionMapComponent::TARGET_BASE) != 0, "fake");
                 if (isTarget == 0 || shape.m_IsCulled) {
                     continue;
@@ -555,10 +562,10 @@ void EnvObj::apply() {
     nn::util::VectorStore(&constants->m_DiffuseIbl, ibl);
     constants->m_CharaProbeShadowIntensity = renderer->m_PeraCharaProbeShadowIntensity;
     constants->m_CharaEmission = renderer->m_PeraCharaEmission;
-    constants->m_Reserved8c = m_Reserved980;
+    constants->reserved_8c = reserved_980;
     constants->m_MetalIblAlpha = renderer->m_SpecAmbientMetalAlpha;
     constants->m_DiffuseIblAlpha = renderer->m_DiffIblAlpha;
-    nn::util::VectorStore(&constants->m_Reserved40, m_Reserved950);
+    nn::util::VectorStore(&constants->reserved_40, reserved_950);
     constants->m_TimeOfDay = m_Time;
     constants->m_ProbeShadowIntensity = renderer->m_ProbeShadowIntensityAsBright ? -probeShadow : probeShadow;
     constants->m_ProbeShadowEnhanceLow = renderer->m_ProbeShadowEnhanceLow;
@@ -581,7 +588,7 @@ void EnvObj::apply() {
         nn::util::VectorSet(&screenSize, width, height, 1.0f / width, 1.0f / height);
         nn::util::VectorStore(&constants->m_ScreenSize, screenSize);
     }
-    // Main copies the probes once more and does nothing with them.
+    // The probes are copied once more, and nothing is done with the copy.
     if (IsProbeHeaderLoaded(*std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes))) {
         std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
     }
@@ -603,7 +610,7 @@ void EnvObj::apply() {
     nn::util::VectorSet(&linear, SrgbToLinear(clear._v[0]), SrgbToLinear(clear._v[1]), SrgbToLinear(clear._v[2]));
     nn::util::VectorMultiply(&linear, linear, 1.0f / exposure);
     nn::util::VectorStore(&constants->m_ClearColor, linear);
-    constants->m_ClearAlpha = m_Reserved6fc;
+    constants->m_ClearAlpha = m_ClearAlpha;
 
     constants->m_AoMixAlbedo = m_AoMixAlbedo;
     if (m_UsesFixedReflectance) {
@@ -613,7 +620,7 @@ void EnvObj::apply() {
         constants->m_FixedReflectance = -1.0f;
         constants->m_FixedGlossiness = -1.0f;
     }
-    constants->m_Reserved1dc = m_Reserved710;
+    constants->reserved_1dc = reserved_710;
     constants->m_EdgeColorCorrectionNear = m_EdgeColorCorrectionNear;
     constants->m_UsesDistanceEdgeColorCorrection = m_UsesDistanceEdgeColorCorrection ? 1.0f : 0.0f;
     f32 usesAngle = m_UsesAngleEdgeColorCorrection ? 1.0f : 0.0f;
@@ -639,7 +646,7 @@ void EnvObj::apply() {
     m_DirtyCount = m_DirtyCount > 0 ? m_DirtyCount - 1 : 0;
 }
 
-// 0x710032cf38
+/** Binds the constants, the IBL cubes and the "PreDFG" table for the frame. */
 void EnvObj::draw(CommandBuffer& buffer) {
     nn::gfx::GpuAddress address;
     m_Uniform.getGpuAddress(&address);
@@ -652,9 +659,10 @@ void EnvObj::draw(CommandBuffer& buffer) {
     buffer.current().SetTextureAndSampler(31, nn::gfx::ShaderStage_Compute, m_PreDfgSlot, m_Sampler.m_Slot);
 }
 
-// 0x710032d058
-// TODO: same size as main; the ReflectionMap capture's slots (m_CaptureIblSlots) replace each
-// cube in main, the draft only tests the first.
+/**
+ * Binds the three textures of the image based lighting for the pixel and compute stages; the first one can
+ * come from a reflection map capture.
+ */
 void EnvObj::setTextures(CommandBuffer& buffer) {
     nn::gfx::DescriptorSlot slot = m_IblSlots[0];
     if (m_CaptureIblSlots[0].IsValid()) {
@@ -672,12 +680,16 @@ void EnvObj::setTextures(CommandBuffer& buffer) {
     buffer.current().SetTextureAndSampler(28, nn::gfx::ShaderStage_Compute, slot, m_Sampler.m_Slot);
 }
 
+/** Hands the object to the manager's delayed deletion. */
 bool EnvObj::destroy() {
     m_Manager->delayDelete(this);
     return false;
 }
 
-// 0x710032d238
+/**
+ * Event 8 looks the IBL textures up again, 9 clears them, 13 binds the light cookie at the slot the event
+ * names.
+ */
 bool EnvObj::onEvent(s32 event, const void* arg) {
     bool ret = false;
     switch (event) {
@@ -707,12 +719,11 @@ bool EnvObj::onEvent(s32 event, const void* arg) {
     return ret;
 }
 
-// 0x710032d378
-// The four text keys are inlined in main (ExchangeText here).
-//
-// The "env" lights are not EnvObj's own: reading them sets the renderer's lights ("Sun
-// Directional Light", "Effect Directional Light" and the ambient and IBL multipliers), which
-// calc reads back every frame. The probe settings go to the renderer too.
+/**
+ * The "env" lights are not EnvObj's own: reading them sets the renderer's lights ("Sun Directional Light",
+ * "Effect Directional Light" and the ambient and IBL multipliers), which calc reads back every frame. The
+ * probe settings go to the renderer too.
+ */
 void EnvObj::exchangeParams(ParamArchive& archive) {
     Renderer* renderer = m_Manager->m_Renderer;
     const LightData* sun = renderer->m_GlobalLight.m_Handle.m_Light;
@@ -923,7 +934,7 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
 }
 
 // FAKE: ParamArchive::pushPrefix and popPrefix with plain reads, for CaptureParamTable::load in
-// scene_obj.cpp. Main has no copy of them; they are here to be inlined at the link only.
+// scene_obj.cpp. They are in this file to be inlined at the link only.
 void EnterParamPrefix(ParamArchive& archive, const char* name) {
     if (fs::ArchiveProperties::Property* property = archive.m_Property) {
         property->pushPrefix(name);

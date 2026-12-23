@@ -2,8 +2,7 @@
 
 // gfx::RenderObj, the base of everything the renderer updates and draws (RTTI: 73 classes derive
 // from it). An object can run its update and its drawing as worker tasks; drawing records into
-// the object's own command buffer. Member and method names are invented except where noted
-// (NAME_PROVENANCE.md).
+// the object's own command buffer. Member and method names are invented except where noted.
 
 #include <cstring>
 
@@ -17,7 +16,7 @@ namespace gfx {
 class Manager;
 class ParamArchive;
 
-// The part of an object that the manager's delayed deletion refers to.
+/** The part of an object that the manager's delayed deletion refers to. */
 class DelayDelete {
 public:
     s64 m_Serial = -1;  // -1 until the object is queued for deletion
@@ -25,7 +24,7 @@ public:
 
 class RenderObj : public DelayDelete {
 public:
-    // How the update runs.
+    /** How the update runs. */
     enum UpdateMode {
         UPDATE_MODE_TASK = 0,            // as a task
         UPDATE_MODE_EXCLUSIVE_TASK = 1,  // as an exclusive task
@@ -33,42 +32,49 @@ public:
     };
 
     explicit RenderObj(Manager& manager);
-    // The same with the object's name, "<noname>" for none (inlined into the model objects'
-    // constructors).
+    /** The same with the object's name, "<noname>" for none. */
     RenderObj(Manager& manager, const char* name) : m_Manager(&manager) {
         nn::util::Strlcpy(m_Name, name != nullptr ? name : "<noname>", static_cast<int>(sizeof(m_Name)));
     }
-    virtual ~RenderObj();  // 0x71003580b8
-    // Queues the object for deletion by the manager (slot 2).
+    virtual ~RenderObj();
+    /** Queues the object for deletion by the manager. */
     virtual bool destroy() = 0;
-    // The per-frame update (slot 3); the update task calls it.
+    /** The per-frame update; the update task calls it. */
     virtual void calc() = 0;
-    // Slot 4, empty in the base (0x7100255fd8); its callers are not traced.
+    /** Empty in the base. Unknown: its callers. */
     virtual void calcPost() {}
-    virtual void makeUpdateTask();  // 0x71003580f8
-    // Waits for the update tasks (0x71003583f8).
+    virtual void makeUpdateTask();
+    /** Waits for the update tasks. */
     virtual void waitUpdateTask();
     virtual void draw(CommandBuffer& buffer) = 0;
-    // Called for each object before the draw tasks are made (slot 8, empty in the base).
+    /** Called for each object before the draw tasks are made (slot 8, empty in the base). */
     virtual void prepareDraw() {}
-    // Records the object's drawing; `taskIndex` is the worker's, -1 outside a task. True when
-    // something was drawn (slot 9).
+    /**
+     * Records the object's drawing; `taskIndex` is the worker's, -1 outside a task. True when something was
+     * drawn.
+     */
     virtual bool drawMain(CommandBuffer& buffer, int taskIndex) { return false; }
-    // Called by the renderer after it has played the commands a draw task recorded (slot 10,
-    // empty in the base; provisional name).
+    /**
+     * Called by the renderer after it has played the commands a draw task recorded (slot 10, empty in the
+     * base).
+     */
     virtual void drawPost(CommandBuffer& buffer) {}
-    // Called by the renderer instead of draw for an object not shown whose m_SkipsHidden is
-    // clear (slot 11, empty in the base; provisional name).
+    /**
+     * Called by the renderer instead of draw for an object not shown whose m_SkipsHidden is clear (slot 11,
+     * empty in the base).
+     */
     virtual void drawHidden(CommandBuffer& buffer) {}
-    // Slot 12: empty, overridden by no class, and not called by the renderer.
+    /** Slot 12: empty, overridden by no class, and not called by the renderer. */
     virtual void reserved() {}
-    // An event the renderer passes to every object (0x710034d214), with its argument; true when
-    // the object handled it (slot 13).
+    /**
+     * An event the renderer passes to every object, with its argument; true when the object handled it (slot
+     * 13).
+     */
     virtual bool onEvent(s32 event, const void* arg) { return false; }
-    // Reads or writes the object's parameters through `archive` (slot 14).
+    /** Reads or writes the object's parameters through `archive`. */
     virtual void exchangeParams(ParamArchive& archive) {}
 
-    // Records drawMain into the next of the object's command buffers, as a task (0x710035823c).
+    /** Records drawMain into the next of the object's command buffers, as a task. */
     void makeDrawTask();
 
     // Hide flag 0: a script switched the object off (the gfx natives' Disable* of the fog, depth
@@ -81,12 +87,12 @@ public:
     void setHiddenByScript(bool hidden) { m_HideFlags = (m_HideFlags & ~HIDE_BY_SCRIPT) | hidden; }
     bool isHiddenByParams() const { return (m_HideFlags & HIDE_BY_PARAMS) != 0; }
     void setHiddenByParams(bool hidden) { m_HideFlags = (m_HideFlags & ~HIDE_BY_PARAMS) | (hidden << 1); }
-    // Any of the three hide flags is set.
+    /** Any of the three hide flags is set. */
     bool isHidden() const { return (m_HideFlags & 7) != 0; }
-    // Exchanges the "visible" parameter as hide flag 1; true when the object is visible.
+    /** Exchanges the "visible" parameter as hide flag 1; true when the object is visible. */
     bool exchangeVisible(ParamArchive& archive);
 
-    // Queues every task that holds a function.
+    /** Queues every task that holds a function. */
     void startTasks() {
         for (s32 i = 0; i < m_TaskCount; i++) {
             Task& task = m_Tasks[i];

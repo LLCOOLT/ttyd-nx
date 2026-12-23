@@ -1,5 +1,4 @@
-// The character whose blend phase the field camera follows (wld::cam::CharacterBlend; its
-// update sits after the map object state manager in main).
+// The character whose blend phase the field camera follows (wld::cam::CharacterBlend).
 
 #include <cmath>
 
@@ -16,12 +15,13 @@ namespace cam {
 // The conversion of milliseconds to frames (60 a second).
 static const f32 MS_TO_FRAMES = 0.06f;
 
+/** Copies a Vec2 into two floats. */
 static void SetPair(nn::util::Float2& pair, const math::Vec2& value) {
     pair.x = value.x;
     pair.y = value.y;
 }
 
-// The zoom Manager::update hands to the bottom state's projection.
+/** The zoom Manager::update hands to the bottom state's projection. */
 static void SetZoom(CharacterBlend* b, f32 x, f32 y, f32 scale, f32 alpha) {
     b->m_ZoomCenterX = x;
     b->m_ZoomCenterY = y;
@@ -29,7 +29,6 @@ static void SetZoom(CharacterBlend* b, f32 x, f32 y, f32 scale, f32 alpha) {
     b->m_ZoomAlpha = alpha;
 }
 
-// 0x710056b4c8
 CharacterBlend::CharacterBlend() {
     m_ZoomCenterX = 0.0f;
     m_ZoomCenterY = 0.0f;
@@ -97,8 +96,10 @@ CharacterBlend::CharacterBlend() {
     m_Points[2]._v = nn::util::neon::VectorSet(0.5f, 0.1f, 0.0f, 0.0f);
 }
 
-// The height of the curve through `from` and `to` (the x of each is the height on the screen, the
-// y the zoom and the z the slope's angle in degrees) at `height`, between the two.
+/**
+ * The height of the curve through `from` and `to` (the x of each is the height on the screen, the
+ * y the zoom and the z the slope's angle in degrees) at `height`, between the two.
+ */
 // FAKE: always_inline, as the game has it inlined at its calls.
 __attribute__((always_inline)) static f32 EvalPointCurve(float32x4_t fromPoint, float32x4_t toPoint, f32 height) {
     math::Vec4 from(fromPoint);
@@ -162,7 +163,7 @@ __attribute__((always_inline)) static f32 EvalHighPointCurve(float32x4_t fromPoi
     return base + total;
 }
 
-// The follow curve: HermiteSpan::eval(), written out for the follow value.
+/** The follow curve: HermiteSpan::eval(), written out for the follow value. */
 // FAKE: always_inline, the statement order and the FAKE_VALUE_FP marks. The marks give main's operand order
 // (Reassociate ranks the marked values by position) and its schedule; no instruction comes from them.
 __attribute__((always_inline)) static void EvalFollow(HermiteSpan& c, f32 t, f32 span) {
@@ -218,7 +219,6 @@ __attribute__((always_inline)) static void EvalFollow(HermiteSpan& c, f32 t, f32
     c.m_Out.y = total / span;
 }
 
-// 0x710056b988
 void CharacterBlend::update(f32 step, MainCamera* camera) {
     // The body sits inside `step != 0` (an early `return` puts the bare `ret` first in the
     // layout), and the head's screen position is declared at its top: its lifetime end gives the
@@ -336,17 +336,16 @@ void CharacterBlend::update(f32 step, MainCamera* camera) {
             return;
         }
 
-        // Mario's head and feet on the screen.
-        // The feet's vector is built only after the head's call (main reloads the position there).
+        // Mario's head and feet on the screen. The feet's vector is built only after the head's call.
         if (!camera->calcScreenPosNoEft(
-                reinterpret_cast<math::Vec3*>(&headScreen),
+                static_cast<math::Vec3*>(&headScreen),
                 math::Vec3(mario->m_Position.get_x(), mario->m_Position.get_y() + mario->m_HitHeight,
                            mario->m_Position.get_z()))) {
             return;
         }
         nn::util::Vector3fType feetScreen;
         if (!camera->calcScreenPosNoEft(
-                reinterpret_cast<math::Vec3*>(&feetScreen),
+                static_cast<math::Vec3*>(&feetScreen),
                 math::Vec3(mario->m_Position.get_x(), mario->m_Position.get_y(), mario->m_Position.get_z()))) {
             return;
         }

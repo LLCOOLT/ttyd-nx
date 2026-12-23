@@ -14,14 +14,14 @@ namespace font {
 
 namespace {
 
-// 0x7100233cb0
+/** Frees a block of the glyph cache. */
 void FreeMemory(void* ptr, void* userData) {
     if (ptr != nullptr) {
         mem::g_Manager->GetAllocator(0)->Free(ptr);
     }
 }
 
-// 0x7100233ce0
+/** Gives the glyph cache's texture slot back. */
 void UnregisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view,
                            void* userData) {
     s32 index = gfx::g_Manager->m_TexturePool.GetDescriptorSlotIndex(*slot);
@@ -30,12 +30,12 @@ void UnregisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextur
     mgr->m_TextureSlotBits.release(index - mgr->m_TextureSlotBase);
 }
 
-// 0x7100233d64
+/** Allocates a block for the glyph cache. */
 void* AllocateMemory(size_t size, size_t alignment, void* userData) {
     return mem::g_Manager->Alloc(size, alignment, 0);
 }
 
-// 0x7100233d80
+/** Gives the glyph cache's texture a slot in the texture descriptor pool. */
 bool RegisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view,
                          void* userData) {
     gfx::Manager* mgr = gfx::g_Manager;
@@ -52,7 +52,7 @@ bool RegisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextureV
     return true;
 }
 
-// The font face the texture cache renders for a font file name, by its extension.
+/** The font face the texture cache renders for a font file name, by its extension. */
 inline u32 GetFontFormat(const char* name) {
     const char* end = name + strlen(name);
     u32 format = 0;
@@ -71,12 +71,11 @@ inline u32 GetFontFormat(const char* name) {
     return format;
 }
 
-// The languages whose scalable fonts draw borders (nn::settings::Language 6, 7, 11, 15, 16).
+/** The languages whose scalable fonts draw borders (nn::settings::Language 6, 7, 11, 15, 16). */
 inline bool IsBorderLanguage(u32 language) { return language <= 0x10 && ((1u << language) & 0x188c0) != 0; }
 
 }  // namespace
 
-// 0x7100233828 (deleting: 0x71002338f4)
 ScalableFontFile::~ScalableFontFile() {
     if (getData() != nullptr && isFlag(fs::File::FLAG_REGISTERED)) {
         nn::gfx::TDevice<nn::gfx::DefaultApi>* device = gfx::g_Manager->getDevice();
@@ -85,7 +84,7 @@ ScalableFontFile::~ScalableFontFile() {
     }
 }
 
-// 0x7100233938
+/** Once the file is read: makes the glyph cache, with a thread per free core, and the font on it. */
 void ScalableFontFile::_setupTask() {
     if (getData() != nullptr && !isFlag(fs::File::FLAG_DISCARD | fs::File::FLAG_REGISTERED)) {
         nn::gfx::TDevice<nn::gfx::DefaultApi>* device = gfx::g_Manager->getDevice();
@@ -161,22 +160,22 @@ void ScalableFontFile::_setupTask() {
     onFlag(fs::File::FLAG_READY);
 }
 
-// 0x7100233c20
+/** The glyph cache's texture is read by the GPU. */
 bool ScalableFontFile::_isGpuResource() { return true; }
 
-// 0x7100233c28
+/** The font has to be set up after the file is read. */
 bool ScalableFontFile::_needsSetup() { return true; }
 
-// 0x7100233c30
-void ScalableFontFile::setParameter(s32 value) { m_Parameter = value; }
+/** Keeps the baseline of the font, which nothing reads. */
+void ScalableFontFile::setBaselinePos(s32 value) { m_BaselinePos = value; }
 
-// 0x7100233c38
+/** The font the text writers use. */
 nn::font::Font* ScalableFontFile::getFont() { return &m_Font; }
 
-// 0x7100233534
+/** Not used for a scalable font. */
 void ScalableFontFile::getGlyph(s32 code, void* glyph, void* info) {}
 
-// 0x7100233c44
+/** Draws the characters of `text` into the glyph cache's texture, if the font is ready. */
 void ScalableFontFile::registerText(const char* text, s32 length) {
     if (isFlag(fs::File::FLAG_READY) &&
         m_GlyphCache->RegisterGlyphsWithLength(text, -1, m_FontFace, m_LockGroup, length, m_NoPlot) > 0) {

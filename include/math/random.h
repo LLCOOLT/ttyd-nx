@@ -8,8 +8,7 @@
 
 namespace math {
 
-// The shared generator behind every script random call. Both objects are reached through the GOT,
-// so they have external linkage; they sit next to each other in .bss (device first).
+// The shared generator behind every script random call, and the device that seeds it.
 extern std::random_device g_RandomDevice;
 extern std::mt19937 g_RandomEngine;
 

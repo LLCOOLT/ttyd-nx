@@ -1,8 +1,6 @@
 #pragma once
 
-// gfx::MeshFogRenderer (RTTI names): draws the fog meshes (the scene's elements of shader type
-// 0x26). Only the members that decompiled code uses are mapped; their names are invented
-// (NAME_PROVENANCE.md).
+// gfx::MeshFogRenderer (RTTI names): draws the fog meshes (the scene's elements of shader type 0x26).
 
 #include "gfx/render_obj.h"
 #include "gfx/util/sampler.h"
@@ -18,13 +16,13 @@ class SceneObj;
 
 class MeshFogRenderer : public RenderObj, private UtilMixin {
 public:
-    explicit MeshFogRenderer(Manager& manager);  // 0x7100946324
-    ~MeshFogRenderer() override;                 // 0x7100946568
+    explicit MeshFogRenderer(Manager& manager);
+    ~MeshFogRenderer() override;
 
-    // Nothing to wait for: the caller may delete the object at once (0x7100946b20).
+    /** Nothing to wait for: the caller may delete the object at once. */
     bool destroy() override;
-    void calc() override;                       // 0x7100946890: empty
-    void draw(CommandBuffer& buffer) override;  // 0x7100946894
+    void calc() override;  // empty
+    void draw(CommandBuffer& buffer) override;
 
     SceneObj* m_Scene = nullptr;           // 0x5b0: whose fog meshes are drawn
     Camera* m_Camera = nullptr;            // 0x5b8: the view the fog meshes are drawn from

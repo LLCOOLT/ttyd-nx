@@ -27,23 +27,24 @@ namespace gfx {
 
 namespace {
 
-// The width and height of the shadow view at each resolution level (m_BufferIndex).
+/** The width and height of the shadow view at each resolution level (m_BufferIndex). */
 const s32 s_ShadowViewSizes[2] = {180, 720};
 
-// What a frame buffer with colour buffers of one mip level is built from: `colorFormat` is that of the
-// first one, the others have none yet. Only inlined copies exist.
+/**
+ * What a frame buffer with colour buffers of one mip level is built from: `colorFormat` is that of the first
+ * one, the others have none yet.
+ */
 FrameBuffer::Info MakeFrameBufferInfo(s32 width, s32 height, nn::gfx::ImageFormat colorFormat,
                                       nn::gfx::ImageFormat depthFormat, bool hasDepth, s32 colorCount) {
     return {width, height, {colorFormat}, depthFormat, true, hasDepth, colorCount, 1, {1}};
 }
 
-// A frame buffer of `manager`, not initialized yet. Only inlined copies exist.
+/** A frame buffer of `manager`, not initialized yet. */
 std::unique_ptr<FrameBuffer> CreateFrameBuffer(Manager* manager) {
     return std::make_unique<FrameBuffer>(manager);
 }
 
-// Registers the image views of `texture`, if it has none yet, so that a compute pass can write
-// it. Only inlined copies exist.
+/** Registers the image views of `texture`, if it has none yet, so that a compute pass can write it. */
 void EnableImageSlots(Texture* texture) {
     texture->m_HasImageSlots = true;
     if (texture->m_ImageSlots.empty() && texture->m_ViewCount != 0) {
@@ -54,16 +55,17 @@ void EnableImageSlots(Texture* texture) {
     }
 }
 
-// What m_Constants holds: the receivers' constant buffer 12.
+/** What m_Constants holds: the receivers' constant buffer 12. */
 struct Constants {
     nn::util::Float4 m_Fade;         // 0x00: start, end, whether it is used, the darkness correction
     nn::util::Float4 m_Translate;    // 0x10: the scene's shadow offset (x, y), whether it is used
     nn::util::Float4 m_ShadowColor;  // 0x20
 };
 
-// Where the locator `name` of the model that `component` draws is, the origin without the bone or
-// without a locator on it.
-// Only inlined copies exist.
+/**
+ * Where the locator `name` of the model that `component` draws is, the origin without the bone or without a
+ * locator on it.
+ */
 math::Vec3 GetLocatorPos(OffscreenComponent* component, const char* name) {
     nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(component->m_TargetModel->getG3dModel());
     if (g3dModel->GetSkeleton()->GetResource()->FindBoneIndex(name) < 0) {
@@ -76,8 +78,10 @@ math::Vec3 GetLocatorPos(OffscreenComponent* component, const char* name) {
     return locator->m_WorldPos;
 }
 
-// The z of the "Lct_Play" locator of the models that offscreen components of `scene` draw (the
-// last one found), 0 when there is none.
+/**
+ * The z of the "Lct_Play" locator of the models that offscreen components of `scene` draw (the last one
+ * found), 0 when there is none.
+ */
 f32 FindPlayDepth(SceneObj* scene) {
     f32 depth = 0.0f;
     for (ModelObj* model : scene->m_Models) {
@@ -89,7 +93,7 @@ f32 FindPlayDepth(SceneObj* scene) {
     return depth;
 }
 
-// Binds a constant buffer of the Gaussian filter to slot 4 of the pixel and compute stages.
+/** Binds a constant buffer of the Gaussian filter to slot 4 of the pixel and compute stages. */
 void BindFilterParams(CommandBuffer& buffer, const UniformBuffer& params) {
     {
         s32 current = buffer.m_Current;
@@ -105,7 +109,7 @@ void BindFilterParams(CommandBuffer& buffer, const UniformBuffer& params) {
 
 }  // namespace
 
-// 0x71009d8a74
+/** Draws the casters from the off-screen view, blurs them and lays the shadow over the scene. */
 void OffScreenShadowObj::draw(CommandBuffer& buffer) {
     SceneObjOffscreen* scene = m_Scene;
     scene->waitUpdateTask();
@@ -254,9 +258,7 @@ void OffScreenShadowObj::draw(CommandBuffer& buffer) {
     }
 }
 
-// The parameters' defaults are Params' initialisers; the stores of all three copies come first.
-// The light position is set late, lane by lane (main stores x, y and z only).
-// 0x71009d663c
+/** The light position's x, y and z are set late; its w stays unset. */
 OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manager, InitArg(0)) {
     m_IsEnabled = true;
     m_OverwritesParams = false;
@@ -341,7 +343,7 @@ OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manage
                                                      nn::gfx::ImageFormat_D24_Unorm_S8_Uint, true, 2);
         info.m_ColorFormats[0] = nn::gfx::ImageFormat_R16_G16_Float;
         info.m_ColorFormats[1] = nn::gfx::ImageFormat_R8_Unorm;
-        info.m_DepthFormat = static_cast<nn::gfx::ImageFormat>(0xa07);  // FIXME: D16, not in the enum yet
+        info.m_DepthFormat = static_cast<nn::gfx::ImageFormat>(0xa07);  // D16
         m_ShadowBuffers[i] = CreateFrameBuffer(m_Manager);
         m_ShadowBuffers[i]->initialize(info, nullptr);
         std::memset(m_ShadowBuffers[i]->m_ClearColor, 0, sizeof(m_ShadowBuffers[i]->m_ClearColor));
@@ -399,7 +401,6 @@ OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manage
     m_Constants.zero();
 }
 
-// 0x71009d7558
 OffScreenShadowObj::~OffScreenShadowObj() {
     if (m_BlurImagesA[0]) {
         m_BlurImagesA[0]->finalize();
@@ -421,9 +422,10 @@ OffScreenShadowObj::~OffScreenShadowObj() {
     m_Constants.finalize();
 }
 
-// The off-screen view and its projection are worked out on the stack and only their product
-// reaches the renderer.
-// 0x71009d7c50
+/**
+ * The off-screen view and its projection are worked out on the stack and only their product reaches the
+ * renderer.
+ */
 void OffScreenShadowObj::calc() {
     ScreenSpaceObj::calc();
     CaptureParams capture;
@@ -552,7 +554,7 @@ void OffScreenShadowObj::calc() {
     nn::util::Float4 light = {m_LightDir._v[0], m_LightDir._v[1], m_LightDir._v[2],
                               m_FrameParams.m_LightingBlendRate};
     reinterpret_cast<nn::util::Float4&>(renderer->m_DropShadowLightDir) = light;  // with the blend rate
-    nn::util::MatrixStore(reinterpret_cast<nn::util::FloatColumnMajor4x4*>(renderer->m_DropShadowViewProj), viewProj);
+    nn::util::MatrixStore(&renderer->m_DropShadowViewProj, viewProj);
 
     // The receivers' constants.
     Constants* constants = m_Constants.map<Constants>();
@@ -576,7 +578,7 @@ void OffScreenShadowObj::calc() {
     m_Constants.unmap();
 }
 
-// 0x71009d9c80
+/** Event 0 ends the overwrite of the parameters. */
 bool OffScreenShadowObj::onEvent(s32 event, const void* arg) {
     if (event == 0) {
         m_OverwritesParams = false;
@@ -584,7 +586,10 @@ bool OffScreenShadowObj::onEvent(s32 event, const void* arg) {
     return event == 0;
 }
 
-// 0x71009d98e0
+/**
+ * A full-screen blur pass from `source`'s colours (with `fromDepth`, its depth in place of colour 0) into
+ * `target`, cleared first; at half size with `half`, as a strip with `strip`.
+ */
 void OffScreenShadowObj::_drawBlurPass(CommandBuffer& buffer, FrameBuffer* source, FrameBuffer* target,
                                        const util::Sampler& sampler, bool strip, bool fromDepth, bool half) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
@@ -613,6 +618,7 @@ void OffScreenShadowObj::_drawBlurPass(CommandBuffer& buffer, FrameBuffer* sourc
     }
 }
 
+/** The "drop_shadow" parameters, then applies them. */
 void OffScreenShadowObj::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix("drop_shadow");
     Params& params = m_Params;

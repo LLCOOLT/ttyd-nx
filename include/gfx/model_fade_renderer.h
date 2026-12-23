@@ -1,10 +1,9 @@
 #pragma once
 
-// gfx::ModelFadeRenderer (RTTI: derived from gfx::ScreenSpaceObj): draws the fading models (the
-// elements of shader type 0x18) into a 1600x900 texture of its own, then resolves the texture onto
-// the frame buffer with the "forward"/"resolve_fade" shader. It steps every ModelFadeComponent of
-// its scene's models each frame. The method names with an underscore come from the lambdas' RTTI;
-// member names are invented (NAME_PROVENANCE.md).
+// gfx::ModelFadeRenderer (RTTI: derived from gfx::ScreenSpaceObj): draws the fading models (the elements of
+// shader type 0x18) into a 1600x900 texture of its own, then resolves the texture onto the frame buffer with
+// the "forward"/"resolve_fade" shader. It steps every ModelFadeComponent of its scene's models each frame.
+// The method names with an underscore come from the lambdas' RTTI; member names are invented.
 
 #include <memory>
 
@@ -22,36 +21,35 @@ class SceneObj;
 
 class ModelFadeRenderer : public ScreenSpaceObj {
 public:
-    // What the fade's speed is read from (the class is not mapped).
+    /** What the fade's speed is read from. */
     struct Speed {
         u8 pad_0[0x10];
         f32 m_FrameRate;  // 0x10: the frames the fades step by each update
     };
 
-    explicit ModelFadeRenderer(Manager& manager);  // 0x710095dd18
-    ~ModelFadeRenderer() override;                 // 0x710095ea1c
+    explicit ModelFadeRenderer(Manager& manager);
+    ~ModelFadeRenderer() override;
 
-    // Finalizes the texture and the states; true: the object may be deleted at once
-    // (0x710095e0ac).
+    /** Finalizes the texture and the states; true: the object may be deleted at once. */
     bool destroy() override;
-    // Steps the fade of every model of m_Scene (0x710095e198).
+    /** Steps the fade of every model of m_Scene. */
     void calc() override;
-    // Draws the fading elements into m_Target and resolves it (0x710095e25c).
+    /** Draws the fading elements into m_Target and resolves it. */
     void draw(CommandBuffer& buffer) override;
-    // Event 0 (the screen size changed) resizes m_Target (0x710095e950).
+    /** Event 0 (the screen size changed) resizes m_Target. */
     bool onEvent(s32 event, const void* arg) override;
 
 private:
-    // Picks the opaque fading elements and draws them into m_Target; true when there were any.
-    // Only inlined copies exist.
+    /** Picks the opaque fading elements and draws them into m_Target; true when there were any. */
     bool _drawOpaque(CommandBuffer& buffer);
-    // The same for the blended ones; `targetSet` is _drawOpaque's result (m_Target is already
-    // cleared and bound). Only inlined copies exist.
-    // Returns how many elements it drew.
+    /**
+     * The same for the blended ones; `targetSet` is _drawOpaque's result (m_Target is already cleared and
+     * bound). Returns how many elements it drew.
+     */
     s32 _drawTranslucency(CommandBuffer& buffer, bool targetSet);
-    // Builds the depth-stencil and blend states (inlined into the constructor).
+    /** Builds the depth-stencil and blend states. */
     void _initializeState();
-    // Clears m_Target and makes it the render target with the frame buffer's depth.
+    /** Clears m_Target and makes it the render target with the frame buffer's depth. */
     void bindTarget(CommandBuffer& buffer);
 
 public:

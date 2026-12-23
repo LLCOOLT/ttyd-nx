@@ -1,7 +1,7 @@
 #pragma once
 
-// gfx::ChangeIblComponent (RTTI name): shapes of a model drawn with image-based lighting
-// textures of their own. Member names are invented (NAME_PROVENANCE.md).
+// gfx::ChangeIblComponent (RTTI name): shapes of a model drawn with image-based lighting textures of their
+// own. Member names are invented.
 
 #include <string>
 #include <vector>
@@ -17,28 +17,26 @@ class ChangeIblComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x21;
 
-    // Takes the scene's "Environment" render object (inlined into DefaultObj::getComponent).
+    /** Takes the scene's "Environment" render object. */
     inline void attach(models::DefaultObj* model);
-    // Gives shape `shapeIndex` the three textures, an empty name for each null one (0x7100a7da7c).
+    /** Gives shape `shapeIndex` the three textures, an empty name for each null one. */
     void addShape(s32 shapeIndex, const char* specular, const char* diffuse, const char* metalSpecular);
-    // One shape's textures (0x50 bytes), bound at slots 0xd, 0x1e and 0x1c when named.
+    /** One shape's textures (0x50 bytes), bound at slots 0xd, 0x1e and 0x1c when named. */
     struct Shape {
         s32 m_ShapeIndex;                 // 0x00
-        // Three members, not an array: main's copy has no array-copy loop (pos + 0x50 shared
-        // with the new vector end in addShape).
         std::string m_SpecularName;       // 0x08
         std::string m_DiffuseName;        // 0x20
         std::string m_MetalSpecularName;  // 0x38
     };
 
-    // FAKE: out of line in src/gfx/change_ibl_component.cpp: main inlines the construction (DefaultObj::getComponent), and a
-    // constructor inline in the header gives that unit an available_externally copy of the vtable,
-    // which then loses dso_local and the destructors reach it through the GOT instead of directly.
+    // FAKE: out of line in src/gfx/change_ibl_component.cpp: the original inlines the construction
+    // (DefaultObj::getComponent), and a constructor inline in the header gives that unit an
+    // available_externally copy of the vtable, which then loses dso_local and the destructors reach it
+    // through the GOT instead of directly.
     ChangeIblComponent();
-    ~ChangeIblComponent() override;  // 0x7100a7d5ec
+    ~ChangeIblComponent() override;
 
-    // Binds the shape's textures in place of the environment's (0x7100a7d85c), and the
-    // environment's again after it (0x7100a7da64).
+    /** Binds the shape's textures in place of the environment's, and the environment's again after it. */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
     void endShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 

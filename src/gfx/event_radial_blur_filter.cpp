@@ -11,13 +11,12 @@ static_assert(offsetof(EventRadialBlurFilter, m_Sampler) == 0x648, "");
 static_assert(offsetof(EventRadialBlurFilter, m_UniformBuffer) == 0x6f0, "");
 static_assert(offsetof(EventRadialBlurFilter, m_CenterX) == 0x790, "");
 
-// 0x710094974c
 EventRadialBlurFilter::~EventRadialBlurFilter() {
     m_Sampler.Finalize(&m_Manager->m_Device);
     m_UniformBuffer.finalize();
 }
 
-// 0x7100949da4
+/** Event 1 resets the parameters and hides the filter. */
 bool EventRadialBlurFilter::onEvent(s32 event, const void* arg) {
     if (event == 1) {
         resetParams();
@@ -26,13 +25,13 @@ bool EventRadialBlurFilter::onEvent(s32 event, const void* arg) {
     return event == 1;
 }
 
-// 0x7100949de8
+/** Hides the filter when reading; nothing is exchanged. */
 void EventRadialBlurFilter::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         setHiddenByParams(true);
     }
 }
-// 0x71009498ac
+/** Writes the parameters to the constants. */
 void EventRadialBlurFilter::calc() {
     ScreenSpaceObj::calc();
     Params* params = m_UniformBuffer.map<Params>();
@@ -44,10 +43,9 @@ void EventRadialBlurFilter::calc() {
     m_UniformBuffer.unmap();
 }
 
-// 0x71009493dc
 EventRadialBlurFilter::EventRadialBlurFilter(Manager& manager)
     : ScreenSpaceObj(manager, InitArg(1)),
-      unk_618(nullptr) {
+      reserved_618(nullptr) {
     resetParams();
     nn::gfx::Device* device = &m_Manager->m_Device;
     m_Shader = std::make_shared<Shader>("filter", "event_radialblur");
@@ -65,7 +63,7 @@ EventRadialBlurFilter::EventRadialBlurFilter(Manager& manager)
     m_UniformBuffer.zero();
 }
 
-// 0x7100949964
+/** Blurs the screen towards the centre and copies it back. */
 void EventRadialBlurFilter::draw(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(),
                             NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);

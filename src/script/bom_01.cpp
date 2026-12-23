@@ -22,20 +22,20 @@
 #include "wld/fld/nannpc.h"
 
 namespace math {
-// FAKE: OUT_OF_LINE_ACCESSOR: src/math/math.cpp; bom_01::updateCrowd's tilt.
+// FAKE: defined in src/math/math.cpp, so that updateCrowd's tilt inlines it only at the link.
 f32 SinCosReduced(f32* pOutSin, f32* pOutCos, f32 radian, f32 lower, f32 halfPi, f32 sin0, f32 cos0);
 }  // namespace math
 
 namespace bom_01 {
 
-// The bob-ombs' motions: each distinct motion of the crowd's entries, and the entries that use it.
+/** The bob-ombs' motions: each distinct motion of the crowd's entries, and the entries that use it. */
 struct BomAnime {
     char m_Name[0xc];
     s32 m_First;  // 0xc
     s32 m_Last;   // 0x10
 };
 
-// One bob-omb of the crowd (0x50 bytes), next to its MassNpc.
+/** One bob-omb of the crowd (0x50 bytes), next to its MassNpc. */
 struct BomOne {
     s8 m_State;      // 0x0: BOM_STATE_*
     u8 m_NextState;  // 0x1: taken when a jump lands
@@ -66,7 +66,7 @@ const u8 BOM_STATE_FALL = 0x7f;   // falling in (bom_fall)
 const s32 BOM_MAX = 1000;
 const s32 BOM_ANIME_MAX = 8;
 
-// The bob-ombs' work (0x13930 bytes; the crowd's set-up allocates it).
+/** The bob-ombs' work (0x13930 bytes; the crowd's set-up allocates it). */
 struct BomWork {
     u16 m_Flags;  // BOM_DISP_OFF hides them
     u8 pad_2[0x4 - 0x2];
@@ -80,33 +80,34 @@ static_assert(sizeof(BomWork) == 0x13930, "BomWork layout");
 
 const u16 BOM_DISP_OFF = 1;
 
-// A block of the script nodes' table (0x710254cc30, 0x10 bytes each).
+/** A block of the script nodes' table (0x10 bytes each). */
 struct Bom {
     BomWork* m_Disp;
     s32 m_Used;
 };
 
-// 0x710260c160. Hidden: the bob-ombs' code is in this file in main.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility. The original defines the bob-ombs in this file.
 extern __attribute__((visibility("hidden"))) Bom* g_Bom;
-// FIXME: the script nodes' table, whose layout src/unknown/71003fd520.cpp gives as 0x20 bytes.
+/** Unknown: this is the script nodes' table, whose blocks have 0x20 bytes where they are set up. */
 extern __attribute__((visibility("hidden"))) Bom g_ScriptNodes[0x400];
 
-// The crowd's hooks (evt_bom1000 and bom1000_minnnanokoe).
+/** The crowd's hooks (evt_bom1000 and bom1000_minnnanokoe). */
 void prepareCrowd();
 void updateCrowd();
 void prepareStayCrowd();
-// Jumps bob-omb `index` to (`x`, `y`, `z`) at `speed`, then it takes the state `next`.
+/** Jumps bob-omb `index` to (`x`, `y`, `z`) at `speed`, then it takes the state `next`. */
 void JumpTo(f32 x, f32 y, f32 z, f32 speed, f32 gravity, s32 index, u8 next);
-// Jumps bob-omb `index` in place, then it stays.
+/** Jumps bob-omb `index` in place, then it stays. */
 void Hop(s32 index);
 
 }  // namespace bom_01
 
-// The crowd's entries (0x710260c168), filled by the events that set the crowd up.
+/** The crowd's entries, filled by the events that set the crowd up. */
 static wld::fld::nannpc::Entry s_Entries[51];
-// The point the staying bob-ombs gather round (0x710260be30; initialised first, as in main), and
-// the route the walking ones go round (0x710260be40), ended by a zero point.
+/**
+ * The point the staying bob-ombs gather round, and the route the walking ones go round, ended by a zero
+ * point.
+ */
 static math::Vec3 s_StayCenter(44.5f, 0.0f, 0.0f);
 static math::Vec3 s_Route[] = {
     math::Vec3(-4.3f, 0.0f, 20.2f),  math::Vec3(-4.3f, 0.0f, -20.2f), math::Vec3(24.3f, 0.0f, -48.85f),
@@ -118,12 +119,12 @@ static math::Vec3 s_Route[] = {
 static const char* const BOM_NAME = "ボム兵";
 static const char* const PARA_BOM_NAME = "パラシュートボム";
 
-// A random number from `min` to `max` in 32768 steps.
+/** A random number from `min` to `max` in 32768 steps. */
 static inline f32 RandStep(f32 min, f32 max) {
     return (math::Randi(0, 0x7fff) * (max - min)) / 32767.0f + min;
 }
 
-// A random frame of motion `anime` for the crowd NPC `npc`.
+/** A random frame of motion `anime` for the crowd NPC `npc`. */
 static void SetRandomAnime(wld::fld::nannpc::MassNpc& npc, const char* anime) {
     bom_01::BomWork* work = bom_01::g_Bom->m_Disp;
     bom_01::BomAnime* e = work->m_Animes;
@@ -136,7 +137,7 @@ static void SetRandomAnime(wld::fld::nannpc::MassNpc& npc, const char* anime) {
     }
 }
 
-// Takes a free script node for the bob-ombs' work and groups the crowd's entries by motion.
+/** Takes a free script node for the bob-ombs' work and groups the crowd's entries by motion. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 static __attribute__((always_inline)) inline bom_01::BomWork* AllocWork() {
     s32 i = 0;
@@ -178,9 +179,10 @@ static __attribute__((always_inline)) inline bom_01::BomWork* AllocWork() {
     return work;
 }
 
-// Drops the whole crowd of bob-ombs: each starts falling from a random point of the box between
-// `vPosA` and `vPosB`, facing left or right at random.
-// 0x7100a48ee0
+/**
+ * Drops the whole crowd of bob-ombs: each starts falling from a random point of the box between `vPosA` and
+ * `vPosB`, facing left or right at random.
+ */
 static void bom_fall(const math::Vec3& vPosA, const math::Vec3& vPosB) {
     bom_01::BomWork* work = bom_01::g_Bom->m_Disp;
     if (work->m_Num > 0) {
@@ -200,8 +202,7 @@ static void bom_fall(const math::Vec3& vPosA, const math::Vec3& vPosB) {
     as::Context::current()->done();
 }
 
-// Sets up the crowd of 1000 walking bob-ombs.
-// 0x7100a489f0
+/** Sets up the crowd of 1000 walking bob-ombs. */
 static void evt_bom1000() {
     std::memset(&s_Entries[0].frame, 0, sizeof(s_Entries) - 0x10);
     for (s32 i = 0; i < 10; i++) {
@@ -218,10 +219,8 @@ static void evt_bom1000() {
     as::Context::current()->done();
 }
 
-// Whether every bob-omb of the crowd is standing still.
-// 0x7100a48d90
-// FAKE: the loop sits in its own inlined helper: written inline, LLVM keeps the counter phi on both
-// exits; through the helper the full exit reads the count.
+/** Whether every bob-omb of the crowd is standing still. */
+// FAKE: the loop sits in a helper of its own; written in place, both exits keep its counter.
 static bool bom_all_stay(bom_01::BomWork* work) {
     for (s32 i = 0; i < work->m_Num; i++) {
         if (work->m_Boms[i].m_State != bom_01::BOM_STATE_STAY) {
@@ -230,15 +229,17 @@ static bool bom_all_stay(bom_01::BomWork* work) {
     }
     return true;
 }
-// Whether all 1000 bob-ombs have come to rest.
+/** Whether all 1000 bob-ombs have come to rest. */
 static bool check_bom1000_all_stay() {
     as::Context::current()->done();
     return bom_all_stay(bom_01::g_Bom->m_Disp);
 }
 
 
-// The position of the bob-omb that speaks next, from the left (`mode` 0) or right half of the
-// crowd, and the next speaker of that half (`x`, among 14).
+/**
+ * The position of the bob-omb that speaks next, from the left (`mode` 0) or right half of the crowd, and the
+ * next speaker of that half (`x`, among 14).
+ */
 static void bom1000_msg(s32& mode, s32& x, math::Vec3& vPos) {
     s32 base = 42;
     if (mode != 0) {
@@ -252,20 +253,19 @@ static void bom1000_msg(s32& mode, s32& x, math::Vec3& vPos) {
     as::Context::current()->done();
 }
 
-// Marks the bob-omb crowd as not shown; its jumps are then silent too.
+/** Marks the bob-omb crowd as not shown; its jumps are then silent too. */
 static void bom_01_bom_disp_off() {
     bom_01::g_Bom->m_Disp->m_Flags |= bom_01::BOM_DISP_OFF;
     as::Context::current()->done();
 }
 
-// Shows the bob-omb crowd again.
+/** Shows the bob-omb crowd again. */
 static void bom_01_bom_disp_on() {
     bom_01::g_Bom->m_Disp->m_Flags &= ~bom_01::BOM_DISP_OFF;
     as::Context::current()->done();
 }
 
-// A random bob-omb that is not jumping hops.
-// 0x7100a49020
+/** A random bob-omb that is not jumping hops. */
 static void bom1000_jump() {
     bom_01::BomWork* work = bom_01::g_Bom->m_Disp;
     s32 index = math::Randi(0, 0x7fff) % work->m_Num;
@@ -275,8 +275,7 @@ static void bom1000_jump() {
     as::Context::current()->done();
 }
 
-// Every `nDivide`th bob-omb from `nNumber` that is not jumping hops.
-// 0x7100a49120
+/** Every `nDivide`th bob-omb from `nNumber` that is not jumping hops. */
 static void bom1000_all_jump(const s32& nDivide, const s32& nNumber) {
     bom_01::BomWork* work = bom_01::g_Bom->m_Disp;
     if (work->m_Num > nNumber) {
@@ -291,8 +290,7 @@ static void bom1000_all_jump(const s32& nDivide, const s32& nNumber) {
     as::Context::current()->done();
 }
 
-// Sets up the crowd of 250 bob-ombs gathered round the centre.
-// 0x7100a49240
+/** Sets up the crowd of 250 bob-ombs gathered round the centre. */
 static void bom1000_minnnanokoe() {
     std::memset(&s_Entries[0].frame, 0, sizeof(s_Entries) - 0x10);
     for (s32 i = 0; i < 10; i++) {
@@ -306,19 +304,18 @@ static void bom1000_minnnanokoe() {
     as::Context::current()->done();
 }
 
-// Removes the bob-omb crowd.
-// 0x7100a494a0
+/** Removes the bob-omb crowd. */
 static void evt_ext_reset() {
     wld::fld::nannpc::ReleaseWithCount();
     as::Context::current()->done();
 }
 
-// The route ends at a zero point.
+/** The route ends at a zero point. */
 static inline bool IsRouteEnd(const math::Vec3& p) {
     return p.get_x() == 0.0f && p.get_y() == 0.0f && p.get_z() == 0.0f;
 }
 
-// The distance between two route points.
+/** The distance between two route points. */
 static inline f32 RouteDistance(const math::Vec3& a, const math::Vec3& b) {
     f32 dx = b.get_x() - a.get_x();
     f32 dy = b.get_y() - a.get_y();
@@ -326,24 +323,22 @@ static inline f32 RouteDistance(const math::Vec3& a, const math::Vec3& b) {
     return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
-// Bob-omb `index`'s fields by index (provisional helpers: main computes the bob-omb's address anew
-// after a call, so the accesses do not share a reference).
+/** Clears the fall and the state of bob-omb `index`. */
 static inline void ResetBom(bom_01::BomOne* boms, s32 index) {
     boms[index].m_SpeedY = 0.0f;
     boms[index].m_Gravity = 0.0f;
     boms[index].m_State = 0;
 }
-// Sets what bob-omb `index` is doing (BOM_STATE_*).
+/** Sets what bob-omb `index` is doing (BOM_STATE_*). */
 static inline void SetState(bom_01::BomOne* boms, s32 index, u8 state) {
     boms[index].m_State = state;
 }
-// Sets how long bob-omb `index` waits.
+/** Sets how long bob-omb `index` waits. */
 static inline void SetWait(bom_01::BomOne* boms, s32 index, f32 wait) {
     boms[index].m_Wait = wait;
 }
 
-// Each bob-omb walks round the route from a random point of it, hidden below the map.
-// 0x7100a49560
+/** Each bob-omb walks round the route from a random point of it, hidden below the map. */
 void bom_01::prepareCrowd() {
     BomWork* work = AllocWork();
     wld::fld::nannpc::MassNpc* npcs = wld::fld::nannpc::GetMassWork().table.get();
@@ -415,7 +410,7 @@ void bom_01::prepareCrowd() {
     }
 }
 
-// `angle` wrapped into [0, 360) by whole turns.
+/** `angle` wrapped into [0, 360) by whole turns. */
 static inline f32 Turn360(f32 angle) {
     if (angle < 0.0f) {
         for (;;) {
@@ -435,7 +430,7 @@ static inline f32 Turn360(f32 angle) {
     return angle;
 }
 
-// An angle in [0, 360) as one in [-180, 180).
+/** An angle in [0, 360) as one in [-180, 180). */
 static inline f32 Signed180(f32 angle) {
     if (angle >= 180.0f) {
         angle -= 360.0f;
@@ -443,9 +438,11 @@ static inline f32 Signed180(f32 angle) {
     return angle;
 }
 
-// The direction a bob-omb jumps in round the stay point, from the direction it stands in: a random
-// one in a window `Half` wide to either side of the arc's middle (`End` + its curve, which rises to
-// `Reach` over `Span` degrees; `Pass` is where the curve's input is cut, 0 for none).
+/**
+ * The direction a bob-omb jumps in round the stay point, from the direction it stands in: a random one in a
+ * window `Half` wide to either side of the arc's middle (`End` + its curve, which rises to `Reach` over
+ * `Span` degrees; `Pass` is where the curve's input is cut, 0 for none).
+ */
 template <s32 Reach, s32 Span, s32 End, s32 Half, s32 Pass>
 static inline f32 JumpDirection(f32 angle) {
     f32 start = Turn360(angle - 60.0f);
@@ -488,7 +485,10 @@ static inline f32 JumpDirection(f32 angle) {
     return Turn360(from + RandStep(0.0f, Turn360(to - from)));
 }
 
-// Returns the closest point on [a, b] to (x, y, z), or sentinel (99999.9f) if projection lies outside [0, 1].
+/**
+ * Returns the closest point on [a, b] to (x, y, z), or sentinel (99999.9f) if projection lies outside [0,
+ * 1].
+ */
 static inline math::Vec3 NearestPointOnLineSegment(f32 x, f32 y, f32 z, const math::Vec3& a, const math::Vec3& b) {
     f32 dx = b.get_x() - a.get_x();
     f32 dy = b.get_y() - a.get_y();
@@ -506,11 +506,11 @@ static inline math::Vec3 NearestPointOnLineSegment(f32 x, f32 y, f32 z, const ma
     return math::Vec3(a.get_x() + t * dx, a.get_y() + t * dy, a.get_z() + t * dz);
 }
 
-// 0x7100a4a500
+/** One frame of the crowd of Bob-ombs. */
 void bom_01::updateCrowd() {
     BomWork* work = g_Bom->m_Disp;
-    // FAKE: case 3's math::SinDeg(-40.0f) and math::CosDeg(-40.0f) written out: the SDK's constants read in
-    // this order and the angle reduced before the test of m_Num, the rest in the case (math::SinCosReduced).
+    // FAKE: case 3's math::SinDeg(-40.0f) and math::CosDeg(-40.0f) are written out: the constants are
+    // read here and the angle is reduced before the test of m_Num.
     const f32 pi = nn::util::detail::FloatPi;
     const f32 degree180 = nn::util::detail::FloatDegree180;
     const f32 minusPi = -pi;
@@ -582,7 +582,7 @@ void bom_01::updateCrowd() {
             f32 height = RandStep(36.0f, 37.0f);
             f32 offset = height - 26.0f;
             // The ring of points is tilted 40 degrees.
-            // FAKE: both are math::SinDeg(-40.0f), and c is math::CosDeg(-40.0f).
+            // FAKE: s and c are math::SinDeg(-40.0f) and math::CosDeg(-40.0f), written out.
             f32 c;
             f32 s2;
             const f32 s = math::SinCosReduced(&s2, &c, turned, lower, halfPi, sin0, cos0);
@@ -708,7 +708,7 @@ void bom_01::updateCrowd() {
     }
 }
 
-// 0x7100a4bed0
+/** Lets Bob-omb `index` jump to a point, where it goes on with state `next`. */
 void bom_01::JumpTo(f32 x, f32 y, f32 z, f32 speed, f32 gravity, s32 index, u8 next) {
     BomWork* work = g_Bom->m_Disp;
     BomOne& bom = work->m_Boms[index];
@@ -722,8 +722,7 @@ void bom_01::JumpTo(f32 x, f32 y, f32 z, f32 speed, f32 gravity, s32 index, u8 n
     f32 dist = std::sqrt(dx * dx + dz * dz);
     bom.m_Turn = false;
     s16 frames = static_cast<s16>(dist / bom.m_Speed);
-    // The fall term first, kept in m_SpeedY rather than a named local: a local's debug value after the
-    // product stops the A57 FP balancing pass from moving it to an odd register (s7) as main has it.
+    // The fall's share first, kept in m_SpeedY and not in a local variable.
     bom.m_SpeedY = bom.m_Gravity * frames * 0.5f;
     bom.m_NextState = next;
     bom.m_State = BOM_STATE_JUMP;
@@ -737,7 +736,7 @@ void bom_01::JumpTo(f32 x, f32 y, f32 z, f32 speed, f32 gravity, s32 index, u8 n
     }
 }
 
-// 0x7100a4c1d0
+/** Lets Bob-omb `index` hop on the spot. */
 void bom_01::Hop(s32 index) {
     wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[index];
     BomOne& bom = g_Bom->m_Disp->m_Boms[index];
@@ -757,8 +756,7 @@ void bom_01::Hop(s32 index) {
     }
 }
 
-// Each bob-omb stays round the centre, 7 to 20.5 away, apart from the ones before it.
-// 0x7100a4c350
+/** Each bob-omb stays round the centre, 7 to 20.5 away, apart from the ones before it. */
 void bom_01::prepareStayCrowd() {
     BomWork* work = AllocWork();
     math::Vec3 center = s_StayCenter;
@@ -801,7 +799,7 @@ void bom_01::prepareStayCrowd() {
 }
 
 
-// The script API of namespace `bom_01`.
+/** The script API of namespace `bom_01`. */
 static as::RegisterGlobalFunction s_bom_01_bom_disp_off("bom_01", asFUNCTION(bom_01_bom_disp_off), "void bom_01_bom_disp_off()");
 static as::RegisterGlobalFunction s_bom_01_bom_disp_on("bom_01", asFUNCTION(bom_01_bom_disp_on), "void bom_01_bom_disp_on()");
 static as::RegisterGlobalFunction s_bom_fall("bom_01", asFUNCTION(bom_fall), "void bom_fall(const math::Vec3& vPosA, const math::Vec3& vPosB)");

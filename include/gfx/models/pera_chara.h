@@ -1,8 +1,7 @@
 #pragma once
 
 // gfx::models::PeraChara (RTTI; derived from gfx::models::DefaultObj): a paper character's model.
-// It is drawn batched and binds textures of its own. Member names are invented
-// (NAME_PROVENANCE.md).
+// It is drawn batched and binds textures of its own. Member names are invented.
 
 #include <vector>
 
@@ -14,7 +13,7 @@ namespace models {
 
 class PeraChara : public DefaultObj {
 public:
-    // The shader parameters PeraChara sets on every material, in m_ParamIndices order.
+    /** The shader parameters PeraChara sets on every material, in m_ParamIndices order. */
     enum Param {
         PARAM_YFLIP,
         PARAM_WHITE_BACK,
@@ -23,7 +22,7 @@ public:
         PARAM_COUNT,
     };
 
-    // The effects of the paper model: each is one of the yflip bits (m_YFlipBits).
+    /** The effects of the paper model: each is one of the yflip bits (m_YFlipBits). */
     enum EffectType {
         EFFECT_TYPE_GRAY = 3,   // chr::SetEffectGray
         EFFECT_TYPE_GOLD = 6,   // chr::SetBadgeGold
@@ -33,16 +32,16 @@ public:
     // The kind of the component (not identified) whose presence clears yflip bit 4 (calc).
     static const u16 COMPONENT_KIND_HIDES_YFLIP_BIT4 = 0x34;
 
-    // 0x710036f9d4 (created by 0x71002ea6f0 and 0x7100295784).
     PeraChara(Manager& manager, SceneObj* scene, const CreateArg& arg);
-    ~PeraChara() override;  // 0x710036fbc0
-    void calc() override;   // 0x710036ff40
-    // Slot 20 (0x71003709b4).
+    ~PeraChara() override;
+    void calc() override;
+    /** Slot 20. */
     bool isBatched() const override { return true; }
-    void bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeIndex) override;  // 0x71003704f8
-    // Once the model's components are added: its translucent pass, if any, draws it at half
-    // opacity while it is shown with yflip bit 5 set (inlined into Party::init and Player::init;
-    // the lambda's function object is at 0x7100370c00).
+    void bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeIndex) override;
+    /**
+     * Once the model's components are added: its translucent pass, if any, draws it at half opacity while it
+     * is shown with yflip bit 5 set.
+     */
     void postAddComponent();
 
     // Members from 0x934, in DefaultObj's tail padding. calc writes them to the materials'
@@ -54,7 +53,7 @@ public:
     bool m_UsesWhiteBackValue = false;   // 0x936
     f32 m_WhiteBackValue = 0.0f;         // 0x938
     // yflip: these flags as the bits 0-9 of a float (bit 4 dropped while the model has component
-    // 0x34). Cleared by the constructor unless m_KeepsYFlipBits is set; 0x71002ea6f0 sets bit 7.
+    // 0x34). Cleared by the constructor unless m_KeepsYFlipBits is set.
     bool m_YFlipBits[10];                // 0x93c
     bool m_KeepsYFlipBits = false;       // 0x946
     f32 m_Param0f = 0.0f;                // 0x948: param_0f, -1 after the constructor

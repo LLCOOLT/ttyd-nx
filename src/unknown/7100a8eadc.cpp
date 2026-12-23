@@ -14,6 +14,7 @@
 #include "gfx/models/ext_obj.h"
 #include "gfx/scene_obj.h"
 #include "math/matrix.h"
+#include "math/sin_table.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "sys/system.h"
@@ -24,8 +25,6 @@
 #include "wld/manager.h"
 #include "wld/system.h"
 
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
-extern __attribute__((visibility("hidden"))) const f32 g_SinTableDeg[];
 
 namespace mri {
 
@@ -129,7 +128,7 @@ void CreatePunis(s32 count, const PuniMotionFrame* frames, void (*init)(), void 
             if (anim0 != nullptr && anim0->m_FrameCtrl != nullptr) {
                 anim0->setFrame(frame->m_Frame);
             }
-            if (std::strcmp(frame->m_Model, TOGESTRING.c_str()) == 0 && std::strcmp(animName, TOGEANIM_DWN.c_str()) == 0) {
+            if (std::strcmp(frame->m_Model, PUNIGROUP_HAGURE.c_str()) == 0 && std::strcmp(animName, PUNIANIM_HAG.c_str()) == 0) {
                 it->second->m_InstanceSets[setIdx].m_AnimSet->play("N_Light_WaitA1", 1, 0);
                 f32 lightFrame = secondHalf ? 0.0f : 20.0f;
                 gfx::ModelAnim* anim1 = it->second->m_InstanceSets[setIdx].m_AnimSet->m_Anims[1].get();
@@ -299,9 +298,9 @@ draw:
             dispDir -= 360.0f;
         }
         // FAKE: volatile reads of the table: main loads each value before m_Matrix.
-        f32 c = const_cast<const volatile f32*>(g_SinTableDeg)[static_cast<s32>(dispDir + 90.0f)];
+        f32 c = const_cast<const volatile f32*>(s_SinTableDeg)[static_cast<s32>(dispDir + 90.0f)];
         reinterpret_cast<math::Vec3&>(entry.m_Matrix->_m.val[2]).set_z(c);
-        f32 s = const_cast<const volatile f32*>(g_SinTableDeg)[static_cast<s32>(dispDir)];
+        f32 s = const_cast<const volatile f32*>(s_SinTableDeg)[static_cast<s32>(dispDir)];
         reinterpret_cast<math::Vec3&>(entry.m_Matrix->_m.val[0]).set_x(c);
         reinterpret_cast<math::Vec3&>(entry.m_Matrix->_m.val[2]).set_x(s);
         reinterpret_cast<math::Vec3&>(entry.m_Matrix->_m.val[0]).set_z(-s);

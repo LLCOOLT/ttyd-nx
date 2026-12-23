@@ -64,7 +64,7 @@ const s32 TYPE_PRESSED = 0x13;
 // The hit place of an NPC that talks to a character.
 const s32 TYPE_NPC_OTHER_TALK = 0xd;
 
-// Gives the case `param`.
+/** Gives the case `param`. */
 template <class T>
 void SetParam(EntryData& data, T* param) {
     any_unique any;
@@ -72,12 +72,12 @@ void SetParam(EntryData& data, T* param) {
     data.m_Param = static_cast<any_unique&&>(any);
 }
 
-// The script handle of `context`: the cases run their function in the context's script.
+/** The script handle of `context`: the cases run their function in the context's script. */
 inline void SetScript(EntryData& data, as::Context* context) {
     data.m_Script = context->m_Script;
 }
 
-// Adds the hit places of a body to the case `handle` names.
+/** Adds the hit places of a body to the case `handle` names. */
 inline void AddBodyPlaces(ObjHandle& handle) {
     if (Obj* obj = handle.get()) {
         obj->m_TypeMask |= 1 << 3;
@@ -86,11 +86,12 @@ inline void AddBodyPlaces(ObjHandle& handle) {
     }
 }
 
+/** The field's cases. */
 wld::fld::cases::Manager* CasesManager() {
     return wld::fld::g_Manager->m_CasesManager;
 }
 
-// The enabled case called `name`, or null.
+/** The enabled case called `name`, or null. */
 inline Obj* FindEnabled(const char* name) {
     wld::fld::cases::Manager* manager = CasesManager();
     for (u32 i = 0; i < wld::fld::cases::Manager::OBJ_NUM; i++) {
@@ -102,7 +103,7 @@ inline Obj* FindEnabled(const char* name) {
     return nullptr;
 }
 
-// Whether `context` still owns its slot of the handle table.
+/** Whether `context` still owns its slot of the handle table. */
 inline bool IsRegistered(as::Context* context) {
     u32 index = context->m_HandleIndex;
     return index != as::HandlePtr::INVALID_INDEX && as::g_HandleTable[index].ptr == context;
@@ -118,7 +119,7 @@ static void DestructObjHandle(ObjHandle* self) {
     self->~ObjHandle();
 }
 
-// The enabled case called `name`, or an empty handle.
+/** The enabled case called `name`, or an empty handle. */
 static ObjHandle GetHandle(const as::string& name) {
     const char* str = name.c_str();
     wld::fld::cases::Manager* manager = CasesManager();
@@ -133,12 +134,13 @@ static ObjHandle GetHandle(const as::string& name) {
     return ObjHandle(found);
 }
 
-// Runs the case at once.
+/** Runs the case at once. */
 static void ForceExecute(ObjHandle& handle) {
     as::Context::current()->done();
     handle->m_Done = true;
 }
 
+/** Makes a test case. With `class_obj` the function is a method of that object, and `arg` is handed to it. */
 ObjHandle DbgEntryTestCore(const as::string& name, CScriptAny* class_obj, const as::string& func_name,
                                   CScriptAny* arg) {
     as::Context* context = as::Context::current();
@@ -159,23 +161,31 @@ ObjHandle DbgEntryTestCore(const as::string& name, CScriptAny* class_obj, const 
     return CasesManager()->entry(data);
 }
 
+/** Makes a test case that runs a method of an object. */
 static ObjHandle DbgEntryTest(const as::string& name, CScriptAny* class_obj, const as::string& func_name) {
     return DbgEntryTestCore(name, class_obj, func_name, nullptr);
 }
 
+/** The same with a function of the script. */
 static ObjHandle DbgEntryTest(const as::string& name, const as::string& func_name) {
     return DbgEntryTestCore(name, nullptr, func_name, nullptr);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle DbgEntryTestArg(const as::string& name, CScriptAny* class_obj, const as::string& func_name,
                                  CScriptAny* arg) {
     return DbgEntryTestCore(name, class_obj, func_name, arg);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle DbgEntryTestArg(const as::string& name, const as::string& func_name, CScriptAny* arg) {
     return DbgEntryTestCore(name, nullptr, func_name, arg);
 }
 
+/**
+ * Makes a case that runs `func_name` when the player touches the hit object `hit_name`. With `class_obj` the
+ * function is a method of that object, and `arg` is handed to it.
+ */
 ObjHandle EntryHitCore(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                               const as::string& func_name, CScriptAny* arg, s32 hit_place) {
     as::Context* context = as::Context::current();
@@ -198,26 +208,37 @@ ObjHandle EntryHitCore(const as::string& name, const as::string& hit_name, CScri
     return CasesManager()->entry(data);
 }
 
+/**
+ * Makes a case that runs the method `func_name` of an object when the player touches the hit object
+ * `hit_name`.
+ */
 static ObjHandle EntryHit(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                           const as::string& func_name, s32 hit_place) {
     return EntryHitCore(name, hit_name, class_obj, func_name, nullptr, hit_place);
 }
 
+/** The same with a function of the script. */
 static ObjHandle EntryHit(const as::string& name, const as::string& hit_name, const as::string& func_name,
                           s32 hit_place) {
     return EntryHitCore(name, hit_name, nullptr, func_name, nullptr, hit_place);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle EntryHitArg(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                              const as::string& func_name, CScriptAny* arg, s32 hit_place) {
     return EntryHitCore(name, hit_name, class_obj, func_name, arg, hit_place);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle EntryHitArg(const as::string& name, const as::string& hit_name, const as::string& func_name,
                              CScriptAny* arg, s32 hit_place) {
     return EntryHitCore(name, hit_name, nullptr, func_name, arg, hit_place);
 }
 
+/**
+ * Makes a case that runs `func_name` when the player touches the map's hit object `hit_name`. With
+ * `class_obj` the function is a method of that object, and `arg` is handed to it.
+ */
 ObjHandle EntryMapHitCore(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                                  const as::string& func_name, CScriptAny* arg, s32 hit_place) {
     as::Context* context = as::Context::current();
@@ -242,26 +263,37 @@ ObjHandle EntryMapHitCore(const as::string& name, const as::string& hit_name, CS
     return CasesManager()->entry(data);
 }
 
+/**
+ * Makes a case that runs the method `func_name` of an object when the player touches the map's hit object
+ * `hit_name`.
+ */
 static ObjHandle EntryMapHit(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                              const as::string& func_name, s32 hit_place) {
     return EntryMapHitCore(name, hit_name, class_obj, func_name, nullptr, hit_place);
 }
 
+/** The same with a function of the script. */
 static ObjHandle EntryMapHit(const as::string& name, const as::string& hit_name, const as::string& func_name,
                              s32 hit_place) {
     return EntryMapHitCore(name, hit_name, nullptr, func_name, nullptr, hit_place);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle EntryMapHitArg(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                                 const as::string& func_name, CScriptAny* arg, s32 hit_place) {
     return EntryMapHitCore(name, hit_name, class_obj, func_name, arg, hit_place);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle EntryMapHitArg(const as::string& name, const as::string& hit_name, const as::string& func_name,
                                 CScriptAny* arg, s32 hit_place) {
     return EntryMapHitCore(name, hit_name, nullptr, func_name, arg, hit_place);
 }
 
+/**
+ * Makes a case that runs `func_name` when the player touches the hit object `hit_name` with any part of the
+ * body. With `class_obj` the function is a method of that object, and `arg` is handed to it.
+ */
 ObjHandle EntryHitBodyCore(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                                   const as::string& func_name, CScriptAny* arg) {
     as::Context* context = as::Context::current();
@@ -287,25 +319,36 @@ ObjHandle EntryHitBodyCore(const as::string& name, const as::string& hit_name, C
     return handle;
 }
 
+/**
+ * Makes a case that runs the method `func_name` of an object when the player touches the hit object
+ * `hit_name` with any part of the body.
+ */
 static ObjHandle EntryHitBody(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                               const as::string& func_name) {
     return EntryHitBodyCore(name, hit_name, class_obj, func_name, nullptr);
 }
 
+/** The same with a function of the script. */
 static ObjHandle EntryHitBody(const as::string& name, const as::string& hit_name, const as::string& func_name) {
     return EntryHitBodyCore(name, hit_name, nullptr, func_name, nullptr);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle EntryHitBodyArg(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                                  const as::string& func_name, CScriptAny* arg) {
     return EntryHitBodyCore(name, hit_name, class_obj, func_name, arg);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle EntryHitBodyArg(const as::string& name, const as::string& hit_name, const as::string& func_name,
                                  CScriptAny* arg) {
     return EntryHitBodyCore(name, hit_name, nullptr, func_name, arg);
 }
 
+/**
+ * Makes a case that runs `func_name` when the player crosses the middle of the hit object `hit_name` from
+ * side to side. With `class_obj` the function is a method of that object, and `arg` is handed to it.
+ */
 ObjHandle EntryCrossCenterXCore(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                                 const as::string& func_name, CScriptAny* arg) {
     as::Context* context = as::Context::current();
@@ -331,6 +374,10 @@ ObjHandle EntryCrossCenterXCore(const as::string& name, const as::string& hit_na
     return handle;
 }
 
+/**
+ * Makes a case that runs `func_name` when the player leaves the hit object `hit_name`. With `class_obj` the
+ * function is a method of that object, and `arg` is handed to it.
+ */
 ObjHandle EntryReleaseCore(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                            const as::string& func_name, CScriptAny* arg, s32 hit_place) {
     as::Context* context = as::Context::current();
@@ -354,6 +401,10 @@ ObjHandle EntryReleaseCore(const as::string& name, const as::string& hit_name, C
     return CasesManager()->entry(data);
 }
 
+/**
+ * Makes a case that runs `func_name` when the player pushes the hit object `hit_name` for `push_msec`
+ * milliseconds. With `class_obj` the function is a method of that object, and `arg` is handed to it.
+ */
 ObjHandle EntryPushMsecCore(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                             const as::string& func_name, CScriptAny* arg, f32 push_msec) {
     as::Context* context = as::Context::current();
@@ -377,6 +428,10 @@ ObjHandle EntryPushMsecCore(const as::string& name, const as::string& hit_name, 
     return CasesManager()->entry(data);
 }
 
+/**
+ * Makes a case that runs `func_name` when the player leaves the map's hit object `hit_name`. With
+ * `class_obj` the function is a method of that object, and `arg` is handed to it.
+ */
 ObjHandle EntryMapReleaseCore(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                               const as::string& func_name, CScriptAny* arg, s32 hit_place) {
     as::Context* context = as::Context::current();
@@ -435,7 +490,10 @@ struct FakeEntryDataUninitFlags {
 
 }  // namespace
 
-// 0x710057e970
+/**
+ * Makes a case that runs `func_name` when the hit object `hit_name` crushes the player. With `class_obj` the
+ * function is a method of that object, and `arg` is handed to it.
+ */
 ObjHandle EntryPlayerCrushedCore(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                                  const as::string& func_name, CScriptAny* arg) {
     as::Context* context = as::Context::current();
@@ -457,6 +515,10 @@ ObjHandle EntryPlayerCrushedCore(const as::string& name, const as::string& hit_n
     return CasesManager()->entry(data);
 }
 
+/**
+ * Makes a case that runs `func_name` when the hit object `hit_name` presses on the player. With `class_obj`
+ * the function is a method of that object, and `arg` is handed to it.
+ */
 ObjHandle EntryPlayerPressedCore(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                                  const as::string& func_name, CScriptAny* arg) {
     as::Context* context = as::Context::current();
@@ -480,6 +542,10 @@ ObjHandle EntryPlayerPressedCore(const as::string& name, const as::string& hit_n
     return CasesManager()->entry(data);
 }
 
+/**
+ * Makes a case that runs `func_name` when the player opens the menu. With `class_obj` the function is a
+ * method of that object, and `arg` is handed to it.
+ */
 ObjHandle EntryCallMenuCore(const as::string& name, CScriptAny* class_obj, const as::string& func_name,
                             CScriptAny* arg) {
     as::Context* context = as::Context::current();
@@ -499,6 +565,10 @@ ObjHandle EntryCallMenuCore(const as::string& name, CScriptAny* class_obj, const
     return CasesManager()->entry(data);
 }
 
+/**
+ * Makes a case that runs `func_name` when the player calls the partner. With `class_obj` the function is a
+ * method of that object, and `arg` is handed to it.
+ */
 ObjHandle EntryCallPartyCore(const as::string& name, CScriptAny* class_obj, const as::string& func_name,
                              CScriptAny* arg) {
     as::Context* context = as::Context::current();
@@ -518,6 +588,10 @@ ObjHandle EntryCallPartyCore(const as::string& name, CScriptAny* class_obj, cons
     return CasesManager()->entry(data);
 }
 
+/**
+ * Makes a case that runs `func_name` when the player enters the area `hit_name`. With `class_obj` the
+ * function is a method of that object, and `arg` is handed to it.
+ */
 ObjHandle EntryAreaInCore(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                           const as::string& func_name, CScriptAny* arg, s32 hit_place) {
     as::Context* context = as::Context::current();
@@ -540,6 +614,10 @@ ObjHandle EntryAreaInCore(const as::string& name, const as::string& hit_name, CS
     return CasesManager()->entry(data);
 }
 
+/**
+ * Makes a case that runs `func_name` when the player leaves the area `hit_name`. With `class_obj` the
+ * function is a method of that object, and `arg` is handed to it.
+ */
 ObjHandle EntryAreaOutCore(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                            const as::string& func_name, CScriptAny* arg, s32 hit_place) {
     as::Context* context = as::Context::current();
@@ -562,6 +640,10 @@ ObjHandle EntryAreaOutCore(const as::string& name, const as::string& hit_name, C
     return CasesManager()->entry(data);
 }
 
+/**
+ * Makes a case that runs `func_name` when a script variable is true. With `class_obj` the function is a
+ * method of that object, and `arg` is handed to it.
+ */
 ObjHandle EntryVariableIsTrueCore(const as::string& name, CScriptAny* class_obj, const as::string& func_name,
                                   CScriptAny* arg, bool& flag) {
     as::Context* context = as::Context::current();
@@ -582,6 +664,10 @@ ObjHandle EntryVariableIsTrueCore(const as::string& name, CScriptAny* class_obj,
     return CasesManager()->entry(data);
 }
 
+/**
+ * Makes a case that runs `func_name` when a variant script variable is true. With `class_obj` the function
+ * is a method of that object, and `arg` is handed to it.
+ */
 ObjHandle EntryVariableIsTrueVariableCore(const as::string& name, CScriptAny* class_obj,
                                           const as::string& func_name, CScriptAny* arg, as::Variable& flag) {
     as::Context* context = as::Context::current();
@@ -602,6 +688,10 @@ ObjHandle EntryVariableIsTrueVariableCore(const as::string& name, CScriptAny* cl
     return CasesManager()->entry(data);
 }
 
+/**
+ * Makes a case that runs `func_name` when a script function returns true. With `class_obj` the function is a
+ * method of that object, and `arg` is handed to it.
+ */
 ObjHandle EntryVariableIsTrueGetterCore(const as::string& name, CScriptAny* class_obj,
                                         const as::string& func_name, CScriptAny* arg,
                                         asIScriptFunction* getter) {
@@ -625,232 +715,306 @@ ObjHandle EntryVariableIsTrueGetterCore(const as::string& name, CScriptAny* clas
     return handle;
 }
 
+/**
+ * Makes a case that runs the method `func_name` of an object when the player crosses the middle of the hit
+ * object `hit_name` from side to side.
+ */
 static ObjHandle EntryCrossCenterX(const as::string& name, const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name) {
     return EntryCrossCenterXCore(name, hit_name, class_obj, func_name, nullptr);
 }
 
+/** The same with a function of the script. */
 static ObjHandle EntryCrossCenterX(const as::string& name, const as::string& hit_name, const as::string& func_name) {
     return EntryCrossCenterXCore(name, hit_name, nullptr, func_name, nullptr);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle EntryCrossCenterXArg(const as::string& name, const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg) {
     return EntryCrossCenterXCore(name, hit_name, class_obj, func_name, arg);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle EntryCrossCenterXArg(const as::string& name, const as::string& hit_name, const as::string& func_name, CScriptAny* arg) {
     return EntryCrossCenterXCore(name, hit_name, nullptr, func_name, arg);
 }
 
+/**
+ * Makes a case that runs the method `func_name` of an object when the player leaves the hit object
+ * `hit_name`.
+ */
 static ObjHandle EntryRelease(const as::string& name, const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name, s32 hit_place) {
     return EntryReleaseCore(name, hit_name, class_obj, func_name, nullptr, hit_place);
 }
 
+/** The same with a function of the script. */
 static ObjHandle EntryRelease(const as::string& name, const as::string& hit_name, const as::string& func_name, s32 hit_place) {
     return EntryReleaseCore(name, hit_name, nullptr, func_name, nullptr, hit_place);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle EntryReleaseArg(const as::string& name, const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg, s32 hit_place) {
     return EntryReleaseCore(name, hit_name, class_obj, func_name, arg, hit_place);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle EntryReleaseArg(const as::string& name, const as::string& hit_name, const as::string& func_name, CScriptAny* arg, s32 hit_place) {
     return EntryReleaseCore(name, hit_name, nullptr, func_name, arg, hit_place);
 }
 
+/**
+ * Makes a case that runs the method `func_name` of an object when the player pushes the hit object
+ * `hit_name` for `push_msec` milliseconds.
+ */
 static ObjHandle EntryPushMsec(const as::string& name, const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name, f32 push_msec) {
     return EntryPushMsecCore(name, hit_name, class_obj, func_name, nullptr, push_msec);
 }
 
+/** The same with a function of the script. */
 static ObjHandle EntryPushMsec(const as::string& name, const as::string& hit_name, const as::string& func_name, f32 push_msec) {
     return EntryPushMsecCore(name, hit_name, nullptr, func_name, nullptr, push_msec);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle EntryPushMsecArg(const as::string& name, const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg, f32 push_msec) {
     return EntryPushMsecCore(name, hit_name, class_obj, func_name, arg, push_msec);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle EntryPushMsecArg(const as::string& name, const as::string& hit_name, const as::string& func_name, CScriptAny* arg, f32 push_msec) {
     return EntryPushMsecCore(name, hit_name, nullptr, func_name, arg, push_msec);
 }
 
+/**
+ * Makes a case that runs the method `func_name` of an object when the player leaves the map's hit object
+ * `hit_name`.
+ */
 static ObjHandle EntryMapRelease(const as::string& name, const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name, s32 hit_place) {
     return EntryMapReleaseCore(name, hit_name, class_obj, func_name, nullptr, hit_place);
 }
 
+/** The same with a function of the script. */
 static ObjHandle EntryMapRelease(const as::string& name, const as::string& hit_name, const as::string& func_name, s32 hit_place) {
     return EntryMapReleaseCore(name, hit_name, nullptr, func_name, nullptr, hit_place);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle EntryMapReleaseArg(const as::string& name, const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg, s32 hit_place) {
     return EntryMapReleaseCore(name, hit_name, class_obj, func_name, arg, hit_place);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle EntryMapReleaseArg(const as::string& name, const as::string& hit_name, const as::string& func_name, CScriptAny* arg, s32 hit_place) {
     return EntryMapReleaseCore(name, hit_name, nullptr, func_name, arg, hit_place);
 }
 
+/**
+ * Makes a case that runs the method `func_name` of an object when the hit object `hit_name` crushes the
+ * player.
+ */
 static ObjHandle EntryPlayerCrushed(const as::string& name, const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name) {
     return EntryPlayerCrushedCore(name, hit_name, class_obj, func_name, nullptr);
 }
 
+/** The same with a function of the script. */
 static ObjHandle EntryPlayerCrushed(const as::string& name, const as::string& hit_name, const as::string& func_name) {
     return EntryPlayerCrushedCore(name, hit_name, nullptr, func_name, nullptr);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle EntryPlayerCrushedArg(const as::string& name, const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg) {
     return EntryPlayerCrushedCore(name, hit_name, class_obj, func_name, arg);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle EntryPlayerCrushedArg(const as::string& name, const as::string& hit_name, const as::string& func_name, CScriptAny* arg) {
     return EntryPlayerCrushedCore(name, hit_name, nullptr, func_name, arg);
 }
 
+/**
+ * Makes a case that runs the method `func_name` of an object when the hit object `hit_name` presses on the
+ * player.
+ */
 static ObjHandle EntryPlayerPressed(const as::string& name, const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name) {
     return EntryPlayerPressedCore(name, hit_name, class_obj, func_name, nullptr);
 }
 
+/** The same with a function of the script. */
 static ObjHandle EntryPlayerPressed(const as::string& name, const as::string& hit_name, const as::string& func_name) {
     return EntryPlayerPressedCore(name, hit_name, nullptr, func_name, nullptr);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle EntryPlayerPressedArg(const as::string& name, const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg) {
     return EntryPlayerPressedCore(name, hit_name, class_obj, func_name, arg);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle EntryPlayerPressedArg(const as::string& name, const as::string& hit_name, const as::string& func_name, CScriptAny* arg) {
     return EntryPlayerPressedCore(name, hit_name, nullptr, func_name, arg);
 }
 
+/** Makes a case that runs the method `func_name` of an object when the player opens the menu. */
 static ObjHandle EntryCallMenu(const as::string& name, CScriptAny* class_obj, const as::string& func_name) {
     return EntryCallMenuCore(name, class_obj, func_name, nullptr);
 }
 
+/** The same with a function of the script. */
 static ObjHandle EntryCallMenu(const as::string& name, const as::string& func_name) {
     return EntryCallMenuCore(name, nullptr, func_name, nullptr);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle EntryCallMenuArg(const as::string& name, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg) {
     return EntryCallMenuCore(name, class_obj, func_name, arg);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle EntryCallMenuArg(const as::string& name, const as::string& func_name, CScriptAny* arg) {
     return EntryCallMenuCore(name, nullptr, func_name, arg);
 }
 
+/** Makes a case that runs the method `func_name` of an object when the player calls the partner. */
 static ObjHandle EntryCallParty(const as::string& name, CScriptAny* class_obj, const as::string& func_name) {
     return EntryCallPartyCore(name, class_obj, func_name, nullptr);
 }
 
+/** The same with a function of the script. */
 static ObjHandle EntryCallParty(const as::string& name, const as::string& func_name) {
     return EntryCallPartyCore(name, nullptr, func_name, nullptr);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle EntryCallPartyArg(const as::string& name, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg) {
     return EntryCallPartyCore(name, class_obj, func_name, arg);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle EntryCallPartyArg(const as::string& name, const as::string& func_name, CScriptAny* arg) {
     return EntryCallPartyCore(name, nullptr, func_name, arg);
 }
 
+/** Makes a case that runs the method `func_name` of an object when the player enters the area `hit_name`. */
 static ObjHandle EntryAreaIn(const as::string& name, const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name, s32 hit_place) {
     return EntryAreaInCore(name, hit_name, class_obj, func_name, nullptr, hit_place);
 }
 
+/** The same with a function of the script. */
 static ObjHandle EntryAreaIn(const as::string& name, const as::string& hit_name, const as::string& func_name, s32 hit_place) {
     return EntryAreaInCore(name, hit_name, nullptr, func_name, nullptr, hit_place);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle EntryAreaInArg(const as::string& name, const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg, s32 hit_place) {
     return EntryAreaInCore(name, hit_name, class_obj, func_name, arg, hit_place);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle EntryAreaInArg(const as::string& name, const as::string& hit_name, const as::string& func_name, CScriptAny* arg, s32 hit_place) {
     return EntryAreaInCore(name, hit_name, nullptr, func_name, arg, hit_place);
 }
 
+/** Makes a case that runs the method `func_name` of an object when the player leaves the area `hit_name`. */
 static ObjHandle EntryAreaOut(const as::string& name, const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name, s32 hit_place) {
     return EntryAreaOutCore(name, hit_name, class_obj, func_name, nullptr, hit_place);
 }
 
+/** The same with a function of the script. */
 static ObjHandle EntryAreaOut(const as::string& name, const as::string& hit_name, const as::string& func_name, s32 hit_place) {
     return EntryAreaOutCore(name, hit_name, nullptr, func_name, nullptr, hit_place);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle EntryAreaOutArg(const as::string& name, const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg, s32 hit_place) {
     return EntryAreaOutCore(name, hit_name, class_obj, func_name, arg, hit_place);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle EntryAreaOutArg(const as::string& name, const as::string& hit_name, const as::string& func_name, CScriptAny* arg, s32 hit_place) {
     return EntryAreaOutCore(name, hit_name, nullptr, func_name, arg, hit_place);
 }
 
+/** Makes a case that runs the method `func_name` of an object when a script variable is true. */
 static ObjHandle EntryVariableIsTrue(const as::string& name, CScriptAny* class_obj, const as::string& func_name, bool& flag) {
     return EntryVariableIsTrueCore(name, class_obj, func_name, nullptr, flag);
 }
 
+/** The same with a function of the script. */
 static ObjHandle EntryVariableIsTrue(const as::string& name, const as::string& func_name, bool& flag) {
     return EntryVariableIsTrueCore(name, nullptr, func_name, nullptr, flag);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle EntryVariableIsTrueArg(const as::string& name, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg, bool& flag) {
     return EntryVariableIsTrueCore(name, class_obj, func_name, arg, flag);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle EntryVariableIsTrueArg(const as::string& name, const as::string& func_name, CScriptAny* arg, bool& flag) {
     return EntryVariableIsTrueCore(name, nullptr, func_name, arg, flag);
 }
 
+/** The same with a variant. */
 static ObjHandle EntryVariableIsTrue(const as::string& name, CScriptAny* class_obj, const as::string& func_name, as::Variable& flag) {
     return EntryVariableIsTrueVariableCore(name, class_obj, func_name, nullptr, flag);
 }
 
+/** The same with a function of the script. */
 static ObjHandle EntryVariableIsTrue(const as::string& name, const as::string& func_name, as::Variable& flag) {
     return EntryVariableIsTrueVariableCore(name, nullptr, func_name, nullptr, flag);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle EntryVariableIsTrueArg(const as::string& name, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg, as::Variable& flag) {
     return EntryVariableIsTrueVariableCore(name, class_obj, func_name, arg, flag);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle EntryVariableIsTrueArg(const as::string& name, const as::string& func_name, CScriptAny* arg, as::Variable& flag) {
     return EntryVariableIsTrueVariableCore(name, nullptr, func_name, arg, flag);
 }
 
+/** The same with a script function that returns the value. */
 static ObjHandle EntryVariableIsTrue(const as::string& name, CScriptAny* class_obj, const as::string& func_name, asIScriptFunction* getter) {
     return EntryVariableIsTrueGetterCore(name, class_obj, func_name, nullptr, getter);
 }
 
+/** The same with a function of the script. */
 static ObjHandle EntryVariableIsTrue(const as::string& name, const as::string& func_name, asIScriptFunction* getter) {
     return EntryVariableIsTrueGetterCore(name, nullptr, func_name, nullptr, getter);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle EntryVariableIsTrueArg(const as::string& name, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg, asIScriptFunction* getter) {
     return EntryVariableIsTrueGetterCore(name, class_obj, func_name, arg, getter);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle EntryVariableIsTrueArg(const as::string& name, const as::string& func_name, CScriptAny* arg, asIScriptFunction* getter) {
     return EntryVariableIsTrueGetterCore(name, nullptr, func_name, arg, getter);
 }
 
+/** Makes a case that runs the method `func_name` of an object when a constant script variable is true. */
 static ObjHandle EntryVariableIsTrueConst(const as::string& name, CScriptAny* class_obj, const as::string& func_name, asIScriptFunction* getter) {
     return EntryVariableIsTrueGetterCore(name, class_obj, func_name, nullptr, getter);
 }
 
+/** The same with a function of the script. */
 static ObjHandle EntryVariableIsTrueConst(const as::string& name, const as::string& func_name, asIScriptFunction* getter) {
     return EntryVariableIsTrueGetterCore(name, nullptr, func_name, nullptr, getter);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle EntryVariableIsTrueConstArg(const as::string& name, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg, asIScriptFunction* getter) {
     return EntryVariableIsTrueGetterCore(name, class_obj, func_name, arg, getter);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle EntryVariableIsTrueConstArg(const as::string& name, const as::string& func_name, CScriptAny* arg, asIScriptFunction* getter) {
     return EntryVariableIsTrueGetterCore(name, nullptr, func_name, arg, getter);
 }
 
 
-// Lets the case answer to the hit place `hit_place` too.
+/** Lets the case answer to the hit place `hit_place` too. */
 static void AddHitPlace(ObjHandle handle, s32 hit_place) {
     if (Obj* obj = handle.get()) {
         obj->m_TypeMask |= 1 << hit_place;
@@ -858,7 +1022,7 @@ static void AddHitPlace(ObjHandle handle, s32 hit_place) {
     as::Context::current()->done();
 }
 
-// Disables the cases called `name` that run `func_name` (all of them for an empty name).
+/** Disables the cases called `name` that run `func_name` (all of them for an empty name). */
 static void Cancel(as::string& name, CScriptAny* class_obj, as::string& func_name) {
     bool has_func = func_name.c_str()[0] != '\0';
     const char* str = name.c_str();
@@ -867,6 +1031,7 @@ static void Cancel(as::string& name, CScriptAny* class_obj, as::string& func_nam
     as::Context::current()->done();
 }
 
+/** Disables the cases called `name` that run `func_name` (all of them for an empty name). */
 static void Cancel(as::string& name, as::string& func_name) {
     bool has_func = func_name.c_str()[0] != '\0';
     const char* str = name.c_str();
@@ -875,6 +1040,7 @@ static void Cancel(as::string& name, as::string& func_name) {
     as::Context::current()->done();
 }
 
+/** Disables one case, unless it is marked to be kept. */
 static void Cancel(ObjHandle handle) {
     if (Obj* obj = handle.get()) {
         if ((obj->m_Flags & Obj::FLAG_KEEP) == 0) {
@@ -885,6 +1051,7 @@ static void Cancel(ObjHandle handle) {
     as::Context::current()->done();
 }
 
+/** Enables an object's cases called `name` that run `func_name` again. */
 static void Uncancel(const as::string& name, CScriptAny* class_obj, const as::string& func_name) {
     bool has_func = func_name.c_str()[0] != '\0';
     const char* str = name.c_str();
@@ -893,6 +1060,7 @@ static void Uncancel(const as::string& name, CScriptAny* class_obj, const as::st
     as::Context::current()->done();
 }
 
+/** Enables the cases called `name` that run `func_name` again. */
 static void Uncancel(const as::string& name, const as::string& func_name) {
     bool has_func = func_name.c_str()[0] != '\0';
     const char* str = name.c_str();
@@ -901,6 +1069,7 @@ static void Uncancel(const as::string& name, const as::string& func_name) {
     as::Context::current()->done();
 }
 
+/** Enables one case again. */
 static void Uncancel(ObjHandle handle) {
     if (Obj* obj = handle.get()) {
         obj->m_Flags |= Obj::FLAG_ENABLED;
@@ -909,7 +1078,7 @@ static void Uncancel(ObjHandle handle) {
     as::Context::current()->done();
 }
 
-// Sets `flag` on the enabled case called `name`.
+/** Sets `flag` on the enabled case called `name`. */
 static void EnableFlag(const as::string& name, s32 flag) {
     const char* str = name.c_str();
     if (Obj* obj = FindEnabled(str)) {
@@ -918,6 +1087,7 @@ static void EnableFlag(const as::string& name, s32 flag) {
     as::Context::current()->done();
 }
 
+/** Sets `flag` on one case. */
 static void EnableFlag(ObjHandle handle, s32 flag) {
     if (Obj* obj = handle.get()) {
         obj->m_Flags |= flag;
@@ -925,7 +1095,7 @@ static void EnableFlag(ObjHandle handle, s32 flag) {
     as::Context::current()->done();
 }
 
-// Where the access balloon of the case shows, relative to the character.
+/** Where the access balloon of the case shows, relative to the character. */
 static void SetAccessBalloonOffset(ObjHandle handle, math::Vec3 offset) {
     if (Obj* obj = handle.get()) {
         obj->m_Pos = offset;
@@ -933,7 +1103,7 @@ static void SetAccessBalloonOffset(ObjHandle handle, math::Vec3 offset) {
     as::Context::current()->done();
 }
 
-// Shows the access balloon of the case at `worldpos` instead.
+/** Shows the access balloon of the case at `worldpos` instead. */
 static void SetAccessBalloonFixedPos(ObjHandle handle, const math::Vec3& worldpos) {
     if (Obj* obj = handle.get()) {
         obj->m_HasPos = true;
@@ -942,6 +1112,7 @@ static void SetAccessBalloonFixedPos(ObjHandle handle, const math::Vec3& worldpo
     as::Context::current()->done();
 }
 
+/** Puts the access balloon of the case back over its object. */
 static void UnsetAccessBalloonFixedPos(ObjHandle handle) {
     if (Obj* obj = handle.get()) {
         obj->m_HasPos = false;
@@ -949,8 +1120,7 @@ static void UnsetAccessBalloonFixedPos(ObjHandle handle) {
     as::Context::current()->done();
 }
 
-// The label the access balloon of the case shows.
-// 0x7100581100
+/** The label the access balloon of the case shows. */
 static void SetAccessMonoshiriLabel(ObjHandle handle, const as::string& label) {
     if (Obj* obj = handle.get()) {
         const as::basic_string& text = label;
@@ -961,6 +1131,7 @@ static void SetAccessMonoshiriLabel(ObjHandle handle, const as::string& label) {
     as::Context::current()->done();
 }
 
+/** Takes the label off the access balloon of the case. */
 static void UnsetAccessMonoshiriLabel(ObjHandle handle) {
     if (Obj* obj = handle.get()) {
         obj->m_Text = "";
@@ -968,7 +1139,7 @@ static void UnsetAccessMonoshiriLabel(ObjHandle handle) {
     as::Context::current()->done();
 }
 
-// Stops the case's function if it is running.
+/** Stops the case's function if it is running. */
 static void Kill(ObjHandle handle) {
     if (Obj* obj = handle.get()) {
         as::Context* context = obj->m_Running.get();
@@ -980,7 +1151,7 @@ static void Kill(ObjHandle handle) {
     }
 }
 
-// The declaration of the case's function `func`: it takes the argument when there is one.
+/** The declaration of the case's function `func`: it takes the argument when there is one. */
 static inline as::string CaseFunctionDecl(const char* func, CScriptAny* arg) {
     if (func != nullptr) {
         char decl[256];
@@ -990,7 +1161,7 @@ static inline as::string CaseFunctionDecl(const char* func, CScriptAny* arg) {
     return as::string("");
 }
 
-// Moves the parameters of a case from `from` to `to`.
+/** Moves the parameters of a case from `from` to `to`. */
 inline void MoveParam(any_unique& to, any_unique& from) {
     if (&from != &to) {
         delete to.m_Ptr;
@@ -999,7 +1170,7 @@ inline void MoveParam(any_unique& to, any_unique& from) {
     }
 }
 
-// Sets the check of a case and moves its parameters `param` in, through `local`.
+/** Sets the check of a case and moves its parameters `param` in, through `local`. */
 template <class T>
 inline void SetCaseCheck(EntryData& data, any_unique& param, any_unique local) {
     MoveParam(local, param);
@@ -1007,12 +1178,11 @@ inline void SetCaseCheck(EntryData& data, any_unique& param, any_unique local) {
     MoveParam(data.m_Param, local);
 }
 
-// Fills in a case of the check T with the parameters `param`. The function runs in the calling
-// script's map when the map's script has it (a method of the class of `class_obj` when one is
-// given), in the calling script otherwise.
-// static: EntryAccessCore's call is the only one with Check_Access, so the compiler inlines it before the
-// link, as in main; the two calls with Check_NpcOtherTalk keep one copy out of line.
-// 0x710057da60 (T = Check_NpcOtherTalk)
+/**
+ * Fills in a case of the check T with the parameters `param`. The function runs in the calling script's map
+ * when the map's script has it (a method of the class of `class_obj` when one is given), in the calling
+ * script otherwise.
+ */
 template <class T>
 static void SetupCase(as::Context* context, EntryData& data, any_unique&& param, const as::string& name,
                const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg,
@@ -1062,9 +1232,10 @@ static void SetupCase(as::Context* context, EntryData& data, any_unique&& param,
     SetCaseCheck<T>(data, param, any_unique());
 }
 
-// A case the player starts by talking: the access balloon of type `balloon_type` shows when the
-// player stands in the hit place `hit_place`.
-// 0x710057cff0
+/**
+ * A case the player starts by talking: the access balloon of type `balloon_type` shows when the player
+ * stands in the hit place `hit_place`.
+ */
 ObjHandle EntryAccessCore(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                           const as::string& func_name, CScriptAny* arg, s32 balloon_type, s32 hit_place) {
     as::Context* context = as::Context::current();
@@ -1076,28 +1247,34 @@ ObjHandle EntryAccessCore(const as::string& name, const as::string& hit_name, CS
     return handle;
 }
 
+/**
+ * Makes a case that runs the method `func_name` of an object when the player accesses the hit object
+ * `hit_name`.
+ */
 static ObjHandle EntryAccess(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                              const as::string& func_name, s32 balloon_type, s32 hit_place) {
     return EntryAccessCore(name, hit_name, class_obj, func_name, nullptr, balloon_type, hit_place);
 }
 
+/** The same with a function of the script. */
 static ObjHandle EntryAccess(const as::string& name, const as::string& hit_name, const as::string& func_name,
                              s32 balloon_type, s32 hit_place) {
     return EntryAccessCore(name, hit_name, nullptr, func_name, nullptr, balloon_type, hit_place);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle EntryAccessArg(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
                                 const as::string& func_name, CScriptAny* arg, s32 balloon_type, s32 hit_place) {
     return EntryAccessCore(name, hit_name, class_obj, func_name, arg, balloon_type, hit_place);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle EntryAccessArg(const as::string& name, const as::string& hit_name, const as::string& func_name,
                                 CScriptAny* arg, s32 balloon_type, s32 hit_place) {
     return EntryAccessCore(name, hit_name, nullptr, func_name, arg, balloon_type, hit_place);
 }
 
-// The NPC `talk_npc` talks to the character `target_chr` when the player talks to the NPC.
-// 0x710057d6e0
+/** The NPC `talk_npc` talks to the character `target_chr` when the player talks to the NPC. */
 ObjHandle EntryNpcOtherTalkCore(const as::string& name, NpcHandle talk_npc, ChrHandle target_chr,
                                 CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg) {
     as::Context* context = as::Context::current();
@@ -1117,28 +1294,34 @@ ObjHandle EntryNpcOtherTalkCore(const as::string& name, NpcHandle talk_npc, ChrH
     return CasesManager()->entry(data);
 }
 
+/**
+ * Makes a case that runs the method `func_name` of an object when the NPC `talk_npc` talks to another
+ * character.
+ */
 static ObjHandle EntryNpcOtherTalk(const as::string& name, NpcHandle talk_npc, ChrHandle target_chr,
                                    CScriptAny* class_obj, const as::string& func_name) {
     return EntryNpcOtherTalkCore(name, talk_npc, target_chr, class_obj, func_name, nullptr);
 }
 
+/** The same with a function of the script. */
 static ObjHandle EntryNpcOtherTalk(const as::string& name, NpcHandle talk_npc, ChrHandle target_chr,
                                    const as::string& func_name) {
     return EntryNpcOtherTalkCore(name, talk_npc, target_chr, nullptr, func_name, nullptr);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle EntryNpcOtherTalkArg(const as::string& name, NpcHandle talk_npc, ChrHandle target_chr,
                                       CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg) {
     return EntryNpcOtherTalkCore(name, talk_npc, target_chr, class_obj, func_name, arg);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle EntryNpcOtherTalkArg(const as::string& name, NpcHandle talk_npc, ChrHandle target_chr,
                                       const as::string& func_name, CScriptAny* arg) {
     return EntryNpcOtherTalkCore(name, talk_npc, target_chr, nullptr, func_name, arg);
 }
 
-// The same with the character named by the hit object `target_name` and its hit place.
-// 0x710057e380
+/** The same with the character named by the hit object `target_name` and its hit place. */
 ObjHandle EntryNpcOtherTalkCore(const as::string& name, NpcHandle talk_npc, const as::string& target_name,
                                 s32 hit_place, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg) {
     as::Context* context = as::Context::current();
@@ -1153,30 +1336,32 @@ ObjHandle EntryNpcOtherTalkCore(const as::string& name, NpcHandle talk_npc, cons
     return CasesManager()->entry(data);
 }
 
+/** The same with the character named by its hit object. */
 static ObjHandle EntryNpcOtherTalk(const as::string& name, NpcHandle talk_npc, const as::string& target_name,
                                    s32 hit_place, CScriptAny* class_obj, const as::string& func_name) {
     return EntryNpcOtherTalkCore(name, talk_npc, target_name, hit_place, class_obj, func_name, nullptr);
 }
 
+/** The same with a function of the script. */
 static ObjHandle EntryNpcOtherTalk(const as::string& name, NpcHandle talk_npc, const as::string& target_name,
                                    s32 hit_place, const as::string& func_name) {
     return EntryNpcOtherTalkCore(name, talk_npc, target_name, hit_place, nullptr, func_name, nullptr);
 }
 
+/** The same with a method of an object and an argument. */
 static ObjHandle EntryNpcOtherTalkArg(const as::string& name, NpcHandle talk_npc, const as::string& target_name,
                                       s32 hit_place, CScriptAny* class_obj, const as::string& func_name,
                                       CScriptAny* arg) {
     return EntryNpcOtherTalkCore(name, talk_npc, target_name, hit_place, class_obj, func_name, arg);
 }
 
+/** The same with an argument for the function. */
 static ObjHandle EntryNpcOtherTalkArg(const as::string& name, NpcHandle talk_npc, const as::string& target_name,
                                       s32 hit_place, const as::string& func_name, CScriptAny* arg) {
     return EntryNpcOtherTalkCore(name, talk_npc, target_name, hit_place, nullptr, func_name, arg);
 }
 
-// Natives not decompiled yet.
-// Lets a VariableIsTrue case run again once its value turns true.
-// 0x71005802d0
+/** Lets a VariableIsTrue case run again once its value turns true. */
 HIDDEN void ResetVariableIsTrue(ObjHandle handle) {
     Obj* obj = handle.get();
     if (obj != nullptr) {
@@ -1210,7 +1395,7 @@ const s32 FLG_PLAYER_NEAR = 0x8000;
 const s32 CasesObjLWArg_ObjName = 0;
 const s32 CasesObjLWArg_HitName = 1;
 
-// The script API of namespace `cases`.
+/** The script API of namespace `cases`. */
 static as::RegisterObjectType s_ObjHandle("cases", "ObjHandle", 0x20, 0x1f02);
 static as::RegisterObjectBehaviour s_ObjHandle__construct("cases", "ObjHandle", asFUNCTION(ConstructObjHandle), "void f()", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
 static as::RegisterObjectBehaviour s_ObjHandle__destruct("cases", "ObjHandle", asFUNCTION(DestructObjHandle), "void f()", asBEHAVE_DESTRUCT, asCALL_CDECL_OBJLAST);

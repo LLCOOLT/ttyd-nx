@@ -12,7 +12,6 @@
 namespace wld {
 namespace cam {
 
-// 0x71008682a4
 void PartyShift::reset() {
     m_Value = 0.0f;
     m_Speed = 0.0f;
@@ -31,12 +30,12 @@ void PartyShift::reset() {
 // The partner type whose gust (Flurrie's cloud wind) turns the shift to her facing.
 const s32 PARTY_MEMBER_TYPE_CLOUD = 5;
 
-// The shift that follows the party: like Shift::update, but the shift moves its value towards
-// its speed (the damped maximum, scaled by `rate`) and is returned as a share of `rate`. The
-// damping decays by m_DampRate a frame, over step * 1.7 frames, and starts again from
-// m_DampStart while the following partner blows her gust; then the drive is her facing.
-// `maxSpeed` is not read.
-// 0x71008682d8
+/**
+ * The shift that follows the party: like Shift::update, but the shift moves its value towards its speed (the
+ * damped maximum, scaled by `rate`) and is returned as a share of `rate`. The damping decays by m_DampRate a
+ * frame, over step * 1.7 frames, and starts again from m_DampStart while the following partner blows her
+ * gust; then the drive is her facing. `maxSpeed` is not read.
+ */
 f32 PartyShift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool reset, const math::Mtx43* viewMtx) {
     (void)maxSpeed;
     if (m_Paused) {
@@ -218,10 +217,8 @@ f32 PartyShift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool re
     return value / rate;
 }
 
-// 0x7100868984
 f32 PartyShift::getValue() { return -m_Value; }
 
-// 0x7100868980
 void PartyShift::calc() {}
 
 }  // namespace cam

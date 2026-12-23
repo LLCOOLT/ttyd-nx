@@ -13,19 +13,18 @@ namespace models {
 static_assert(offsetof(ScissorObj, m_State) == 0x5e0, "");
 static_assert(offsetof(ScissorObj, m_Scissor) == 0x628, "");
 
-// 0x71009609cc
 ScissorObj::ScissorObj(Manager* manager, SceneObj* scene, const InitArg& arg)
     : ModelObj(*manager, scene, reinterpret_cast<const ModelObj::InitArg&>(arg)) {
     u8* memory = m_StateMemory;
     // FAKE: m_State is built here in the body (it is in an anonymous union, so not by the member
-    // initialisers), after the address of its memory is taken: main computes that address before the
+    // initialisers), after the address of its memory is taken: the original computes that address before the
     // state's constructor call and keeps it in x22 across it.
     new (&m_State) nn::gfx::ViewportScissorState;
     m_Scissor[0] = arg.m_Scissor[0];
     m_Scissor[1] = arg.m_Scissor[1];
     m_Scissor[2] = arg.m_Scissor[2];
     m_Scissor[3] = arg.m_Scissor[3];
-    // TODO: main constructs and destroys a second, unused state on the stack here.
+    // A second state that nothing uses.
     nn::gfx::ViewportScissorState unused;
     f32 width = m_Scene->getWidth();
     f32 height = m_Scene->getHeight();
@@ -56,18 +55,16 @@ ScissorObj::ScissorObj(Manager* manager, SceneObj* scene, const InitArg& arg)
     m_State.Initialize(device, info);
 }
 
-// 0x7100960d28
 ScissorObj::~ScissorObj() {
     m_State.Finalize(&m_Manager->m_Device);
     // m_State is in an anonymous union (see the constructor), so its destructor is called here.
     m_State.~TViewportScissorState();
 }
 
-// Has nothing to update.
-// 0x7100960ea8
+/** Has nothing to update. */
 void ScissorObj::calc() {}
 
-// 0x7100960eb0
+/** Sets the viewport and scissor. */
 void ScissorObj::draw(CommandBuffer& buffer) {
     f32 width = m_Scene->getWidth();
     f32 height = m_Scene->getHeight();

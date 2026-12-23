@@ -11,7 +11,7 @@
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
 
-// Hides a character.
+/** Hides a character. */
 static void Hide(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
         chr->hide();
@@ -19,7 +19,7 @@ static void Hide(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Shows a character.
+/** Shows a character. */
 static void Show(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
         chr->show();
@@ -27,8 +27,7 @@ static void Show(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Hides a character for the game itself, as houses do. It does not touch what Hide and Show have
-// set.
+/** Hides a character for the game itself, as houses do. It does not touch what Hide and Show have set. */
 static void SystemHide(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
         chr->clearHouseOut();
@@ -36,8 +35,7 @@ static void SystemHide(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Shows a character for the game itself, as houses do. It does not touch what Hide and Show have
-// set.
+/** Shows a character for the game itself, as houses do. It does not touch what Hide and Show have set. */
 static void SystemShow(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
         chr->setHouseOut();
@@ -45,21 +43,23 @@ static void SystemShow(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Whether a character's model is shown.
+/** Whether a character's model is shown. */
 static bool IsShow(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_ModelLoads.m_Model->m_Visible;
 }
 
-// Tells apart what hides a character: `visible` is what Show and Hide have set, `houseOut` what
-// SystemShow and SystemHide have set.
+/**
+ * Tells apart what hides a character: `visible` is what Show and Hide have set, `houseOut` what SystemShow
+ * and SystemHide have set.
+ */
 static void GetAdvancedShowParam(ChrHandle handle, bool& visible, bool& houseOut) {
     visible = handle->isVisible();
     houseOut = handle->isHouseOut();
     as::Context::current()->done();
 }
 
-// Lets the effects of a character appear even while it is hidden.
+/** Lets the effects of a character appear even while it is hidden. */
 static void EnableForceShowEffect(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
         chr->m_ForceShowEffect = true;
@@ -67,7 +67,7 @@ static void EnableForceShowEffect(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Lets the effects of a character appear only while it is shown.
+/** Lets the effects of a character appear only while it is shown. */
 static void DisableForceShowEffect(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
         chr->m_ForceShowEffect = false;
@@ -75,31 +75,31 @@ static void DisableForceShowEffect(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Lets a character be hidden while it is far away.
+/** Lets a character be hidden while it is far away. */
 static void EnableDistanceHide(ChrHandle handle) {
     handle->m_DisableDistanceHide = false;
     as::Context::current()->done();
 }
 
-// Keeps a character from being hidden while it is far away.
+/** Keeps a character from being hidden while it is far away. */
 static void DisableDistanceHide(ChrHandle handle) {
     handle->m_DisableDistanceHide = true;
     as::Context::current()->done();
 }
 
-// Whether a character is hidden because it is far away.
+/** Whether a character is hidden because it is far away. */
 static bool IsDistanceHide(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_DistanceHidden;
 }
 
-// Sets how far away a character has to be to be hidden.
+/** Sets how far away a character has to be to be hidden. */
 static void SetDistanceHideLength(ChrHandle handle, f32 length) {
     handle->m_DistanceHideLength = length;
     as::Context::current()->done();
 }
 
-// Sets how far a character is drawn from its position.
+/** Sets how far a character is drawn from its position. */
 static void SetDispOffsetPos(ChrHandle handle, const math::Vec3& pos) {
     wld::fld::player::Player* mario = wld::fld::player::GetMario();
     Chr* chr = handle.get();

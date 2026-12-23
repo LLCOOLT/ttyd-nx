@@ -95,6 +95,8 @@ def functions(elf_path):
 
 
 def main():
+    if len(sys.argv) != 3:
+        sys.exit(__doc__.strip())
     funcs = functions(sys.argv[1])
     with open(sys.argv[2], "w") as o:
         o.write("Address,Size\n")

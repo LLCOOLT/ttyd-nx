@@ -1,7 +1,7 @@
 #pragma once
 
-// gfx::MeshFogComponent (RTTI name): a fog range for some of a model's shapes, written to their
-// effect parameters each frame. Member names are invented (NAME_PROVENANCE.md).
+// gfx::MeshFogComponent (RTTI name): a fog range for some of a model's shapes, written to their effect
+// parameters each frame. Member names are invented.
 
 #include <vector>
 
@@ -14,20 +14,18 @@ class MeshFogComponent : public ModelComponent {
 public:
     // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
     static const u16 KIND = 0x2b;
-    // The fog of one shape (12 bytes).
+    /** The fog of one shape (12 bytes). */
     struct ShapeFog {
         u32 m_ShapeIndex;  // 0x0
         f32 m_Start;       // 0x4
         f32 m_End;         // 0x8
     };
 
-    // Only inlined in main (DefaultObj::_createComponents builds it); declared so that the
-    // vtable stays its own unit's.
     MeshFogComponent();
-    ~MeshFogComponent() override;  // 0x7100948ff8
-    // Writes each listed shape's range (0x71009490ac).
+    ~MeshFogComponent() override;
+    /** Writes each listed shape's range. */
     void calc() override;
-    // Adds the fog of a shape from the "MeshFogParams" user data of the shape's bone (0x7100949174).
+    /** Adds the fog of a shape from the "MeshFogParams" user data of the shape's bone. */
     void addShape(models::DefaultObj* model, s32 shapeIndex);
 
     models::DefaultObj* m_Model = nullptr;  // 0x08

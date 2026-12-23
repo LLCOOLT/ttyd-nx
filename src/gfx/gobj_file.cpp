@@ -1,5 +1,4 @@
-// gfx::GobjFile: the gobj data of a model archive. A unit of its own in main (0x7100925e74, ended by
-// its own basic_string throw stub before gfx::GobjManager).
+// gfx::GobjFile: the gobj data of a model archive.
 
 #include <cstddef>
 #include <map>
@@ -12,7 +11,6 @@
 
 namespace gfx {
 
-// 0x7100925e74
 GobjFile::GobjFile(fs::ResFile::BlockTable* blocks) : m_Data(nullptr) {
     fs::ResFile* file = blocks->m_File;
     std::map<std::string, void*> modules = file->m_EmbeddedFiles;

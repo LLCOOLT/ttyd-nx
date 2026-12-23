@@ -30,8 +30,7 @@ using gfx::models::DefaultObj;
 
 namespace wld {
 namespace chr {
-// Makes `chr` follow `target`'s locator (src/wld/chr/chr.cpp, declared here as in
-// src/script/chr_8.cpp because wld/chr/chr.h is wide); inlined here only after the link.
+/** Makes `chr` follow `target`'s locator (src/wld/chr/chr.cpp). */
 void FollowChr(Chr* chr, const ChrHandle& target, const char* locator, bool keepRelative, bool ignoreHit);
 }  // namespace chr
 }  // namespace wld
@@ -42,19 +41,18 @@ static const s32 DIVE_TYPE_FLOOR = 100;
 // The special mask bit of the glow filter (ApplyGlowFilter).
 static const u32 SPECIAL_MASK_GLOW = 0x4000;
 
-// The height of the floor under the depth `z`: the audience's area behind the stage, else zero.
+/** The height of the floor under the depth `z`: the audience's area behind the stage, else zero. */
 static inline f32 GetFloorY(f32 z) {
     StageData* stage = g_BattleWork->m_StageData;
     return z <= stage->m_Depth ? 0.0f : stage->m_AudienceAreaHeight;
 }
 
-// The animation in slot `ch` of the model's current render object.
+/** The animation in slot `ch` of the model's current render object. */
 static inline gfx::ModelAnim* GetAnime(Model* model, s32 ch) {
     return model->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[ch].get();
 }
 
-// Makes an additional model for a unit, without a shadow. `name` is what scripts find it by.
-// 0x710084ad00
+/** Makes an additional model for a unit, without a shadow. `name` is what scripts find it by. */
 static ModelHandle Entry(const as::string& name, const as::string& model_id) {
     unit::ModelManager* manager = g_BattleWork->m_UnitModelManager;
     ModelHandle handle = manager->entry(name.c_str(), model_id.c_str());
@@ -65,8 +63,7 @@ static ModelHandle Entry(const as::string& name, const as::string& model_id) {
     return handle;
 }
 
-// Removes a model.
-// 0x710084ae40
+/** Removes a model. */
 static void Delete(ModelHandle handle) {
     if (Model* model = handle.get()) {
         model->attach();
@@ -74,8 +71,7 @@ static void Delete(ModelHandle handle) {
     as::Context::current()->done();
 }
 
-// Whether a model has loaded.
-// 0x710084af40
+/** Whether a model has loaded. */
 static bool IsReady(ModelHandle handle) {
     Model* model = handle.get();
     bool ready = model != nullptr && model->m_StateReady;
@@ -83,8 +79,7 @@ static bool IsReady(ModelHandle handle) {
     return ready;
 }
 
-// Waits until a model has loaded.
-// 0x710084b040
+/** Waits until a model has loaded. */
 static void WaitIsReady(ModelHandle handle) {
     Model* model = handle.get();
     if (model == nullptr || !model->m_StateReady) {
@@ -94,8 +89,7 @@ static void WaitIsReady(ModelHandle handle) {
     as::Context::current()->done();
 }
 
-// Shows a model.
-// 0x710084b190
+/** Shows a model. */
 static void Show(ModelHandle handle) {
     if (Model* model = handle.get()) {
         model->show();
@@ -103,8 +97,7 @@ static void Show(ModelHandle handle) {
     as::Context::current()->done();
 }
 
-// Hides a model.
-// 0x710084b290
+/** Hides a model. */
 static void Hide(ModelHandle handle) {
     if (Model* model = handle.get()) {
         model->hide();
@@ -112,8 +105,7 @@ static void Hide(ModelHandle handle) {
     as::Context::current()->done();
 }
 
-// Sets the position of a model.
-// 0x710084b390
+/** Sets the position of a model. */
 static void SetPosition(ModelHandle handle, const math::Vec3& pos) {
     if (Model* model = handle.get()) {
         model->m_Position.set_x(pos.get_x());
@@ -123,8 +115,7 @@ static void SetPosition(ModelHandle handle, const math::Vec3& pos) {
     as::Context::current()->done();
 }
 
-// Sets the position of a model.
-// 0x710084b4b0
+/** Sets the position of a model. */
 static void SetPosition(ModelHandle handle, f32 x, f32 y, f32 z) {
     if (Model* model = handle.get()) {
         model->m_Position = math::Vec3(x, y, z);
@@ -132,8 +123,7 @@ static void SetPosition(ModelHandle handle, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets the size of a model.
-// 0x710084b5b0
+/** Sets the size of a model. */
 static void SetScale(ModelHandle handle, const math::Vec3& scale) {
     if (Model* model = handle.get()) {
         model->m_Scale.set_x(scale.get_x());
@@ -143,8 +133,7 @@ static void SetScale(ModelHandle handle, const math::Vec3& scale) {
     as::Context::current()->done();
 }
 
-// Sets the size of a model.
-// 0x710084b6d0
+/** Sets the size of a model. */
 static void SetScale(ModelHandle handle, f32 x, f32 y, f32 z) {
     if (Model* model = handle.get()) {
         model->m_Scale = math::Vec3(x, y, z);
@@ -152,8 +141,7 @@ static void SetScale(ModelHandle handle, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets the rotation of a model.
-// 0x710084b7d0
+/** Sets the rotation of a model. */
 static void SetRotate(ModelHandle handle, const math::Vec3& rot) {
     if (Model* model = handle.get()) {
         model->m_Rot.set_x(rot.get_x());
@@ -163,8 +151,7 @@ static void SetRotate(ModelHandle handle, const math::Vec3& rot) {
     as::Context::current()->done();
 }
 
-// Sets the rotation of a model.
-// 0x710084b8f0
+/** Sets the rotation of a model. */
 static void SetRotate(ModelHandle handle, f32 x, f32 y, f32 z) {
     if (Model* model = handle.get()) {
         model->m_Rot = math::Vec3(x, y, z);
@@ -172,8 +159,7 @@ static void SetRotate(ModelHandle handle, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Plays an animation of a model, unless it is playing already.
-// 0x710084b9f0
+/** Plays an animation of a model, unless it is playing already. */
 static void ChangeAnime(ModelHandle handle, const as::string& anime) {
     if (Model* model = handle.get()) {
         model->changeAnime(anime.c_str(), 0, 0.0f, false, false);
@@ -181,8 +167,7 @@ static void ChangeAnime(ModelHandle handle, const as::string& anime) {
     as::Context::current()->done();
 }
 
-// Plays an animation of a model on channel `ch`, unless it is playing already.
-// 0x710084bb00
+/** Plays an animation of a model on channel `ch`, unless it is playing already. */
 static void ChangeAnime(ModelHandle handle, const as::string& anime, s32 ch) {
     if (Model* model = handle.get()) {
         model->changeAnime(anime.c_str(), ch, 0.0f, false, false);
@@ -190,8 +175,7 @@ static void ChangeAnime(ModelHandle handle, const as::string& anime, s32 ch) {
     as::Context::current()->done();
 }
 
-// Plays an animation of a model from the start, even if it is playing already.
-// 0x710084bc20
+/** Plays an animation of a model from the start, even if it is playing already. */
 static void ChangeAnimeForce(ModelHandle handle, const as::string& anime) {
     if (Model* model = handle.get()) {
         model->changeAnime(anime.c_str(), 0, 0.0f, true, false);
@@ -199,8 +183,7 @@ static void ChangeAnimeForce(ModelHandle handle, const as::string& anime) {
     as::Context::current()->done();
 }
 
-// Plays an animation of a model on channel `ch` from the start, even if it is playing already.
-// 0x710084bd30
+/** Plays an animation of a model on channel `ch` from the start, even if it is playing already. */
 static void ChangeAnimeForce(ModelHandle handle, const as::string& anime, s32 ch) {
     if (Model* model = handle.get()) {
         model->changeAnime(anime.c_str(), ch, 0.0f, true, false);
@@ -208,13 +191,13 @@ static void ChangeAnimeForce(ModelHandle handle, const as::string& anime, s32 ch
     as::Context::current()->done();
 }
 
-// True while `anim` has a frame control and has not ended (a reference: both fields are read
-// before the test, one `ccmp`).
+/**
+ * True while `anim` has a frame control and has not ended (a reference: both fields are read before the
+ * test, one `ccmp`).
+ */
 static inline bool IsAnimeRunning(const gfx::ModelAnim& anim) { return anim.m_FrameCtrl != nullptr && !anim.m_IsEnded; }
 
-// Waits while the animation in slot 0 plays and has not ended (the body written in each native:
-// a shared inline helper drops the done path's null tests).
-// 0x710084be50
+/** Waits while the animation in slot 0 plays and has not ended. */
 static void WaitAnimeLooped(ModelHandle handle) {
     if (Model* model = handle.get()) {
         gfx::ModelAnim* anim = GetAnime(model, 0);
@@ -226,8 +209,7 @@ static void WaitAnimeLooped(ModelHandle handle) {
     as::Context::current()->done();
 }
 
-// Waits until a model's animation on channel `ch` has played through.
-// 0x710084bff0
+/** Waits until a model's animation on channel `ch` has played through. */
 static void WaitAnimeLooped(ModelHandle handle, s32 ch) {
     if (Model* model = handle.get()) {
         gfx::ModelAnim* anim = GetAnime(model, ch);
@@ -239,8 +221,7 @@ static void WaitAnimeLooped(ModelHandle handle, s32 ch) {
     as::Context::current()->done();
 }
 
-// Sets the frame of a model's animation.
-// 0x710084c190
+/** Sets the frame of a model's animation. */
 static void SetFrameAnime(ModelHandle handle, f32 frame) {
     if (Model* model = handle.get()) {
         model->m_ModelLoads.m_Model->setAnimeFrame(frame, 0);
@@ -248,8 +229,7 @@ static void SetFrameAnime(ModelHandle handle, f32 frame) {
     as::Context::current()->done();
 }
 
-// Sets the speed of a model's animation.
-// 0x710084c2b0
+/** Sets the speed of a model's animation. */
 static void SetSpeedAnime(ModelHandle handle, f32 speed) {
     if (Model* model = handle.get()) {
         gfx::ModelAnim* anim = GetAnime(model, 0);
@@ -260,9 +240,7 @@ static void SetSpeedAnime(ModelHandle handle, f32 speed) {
     as::Context::current()->done();
 }
 
-// Turns off the paper turning of a model, so that it is not flipped with the camera or its
-// direction.
-// 0x710084c3e0
+/** Turns off the paper turning of a model, so that it is not flipped with the camera or its direction. */
 static void SetPeraTypeNothing(ModelHandle handle) {
     if (Model* model = handle.get()) {
         model->m_Direction.setPeraType(wld::chr::PERA_TYPE_NOTHING);
@@ -270,8 +248,7 @@ static void SetPeraTypeNothing(ModelHandle handle) {
     as::Context::current()->done();
 }
 
-// Keeps picture filters from changing a model.
-// 0x710084c4e0
+/** Keeps picture filters from changing a model. */
 static void MaskFromGfxFilter(ModelHandle handle) {
     if (Model* model = handle.get()) {
         model->m_ModelLoads.m_Model->getObj()->m_MaskFromGfxFilter = true;
@@ -279,9 +256,10 @@ static void MaskFromGfxFilter(ModelHandle handle) {
     as::Context::current()->done();
 }
 
-// The layer materials (or all of them, for a model drawn in the layer pass) are drawn
-// translucent with depth writes.
-// 0x710084c610
+/**
+ * The layer materials (or all of them, for a model drawn in the layer pass) are drawn translucent with depth
+ * writes.
+ */
 static void ChangeDrawTranslucent(ModelHandle handle) {
     if (Model* model = handle.get()) {
         if (DefaultObj* obj = model->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -300,8 +278,7 @@ static void ChangeDrawTranslucent(ModelHandle handle) {
     as::Context::current()->done();
 }
 
-// Makes a model fade from the opacity its materials have, instead of from fully solid.
-// 0x710084c790
+/** Makes a model fade from the opacity its materials have, instead of from fully solid. */
 static void SetModelFadeModeToOriginalOpacity(ModelHandle handle) {
     if (Model* model = handle.get()) {
         model->setModelFadeModeToOriginalOpacity();
@@ -309,8 +286,7 @@ static void SetModelFadeModeToOriginalOpacity(ModelHandle handle) {
     as::Context::current()->done();
 }
 
-// The model is drawn in the layer pass, without a base to change the layer of.
-// 0x710084c890
+/** The model is drawn in the layer pass, without a base to change the layer of. */
 static void SetModelMajinaiMode(ModelHandle handle) {
     if (Model* model = handle.get()) {
         DefaultObj* obj = model->m_ModelLoads.m_Model->getObj();
@@ -321,8 +297,7 @@ static void SetModelMajinaiMode(ModelHandle handle) {
     as::Context::current()->done();
 }
 
-// Gives a part of a model a glow, or takes it away.
-// 0x710084c9c0
+/** Gives a part of a model a glow, or takes it away. */
 static void ApplyGlowFilter(ModelHandle handle, const as::string& node_name, bool apply) {
     if (Model* model = handle.get()) {
         DefaultObj* obj = model->m_ModelLoads.m_Model->getCurrentObj();
@@ -332,10 +307,7 @@ static void ApplyGlowFilter(ModelHandle handle, const as::string& node_name, boo
     as::Context::current()->done();
 }
 
-// Makes the model follow the target model's locator `node` (moving only, when pos_only).
-// The parameter block is FollowChr's, inlined after the link: its alloca comes before the
-// temporary ChrHandle's and its clearing after the c_str call.
-// 0x710084cc10
+/** Makes the model follow the target model's locator `node` (moving only, when pos_only). */
 static void SetFollow(ModelHandle handle, ModelHandle target, const as::string& node, bool pos_only) {
     if (Model* model = handle.get()) {
         wld::chr::FollowChr(model, wld::chr::ChrHandle(target.get()), node.c_str(), true, pos_only);
@@ -343,8 +315,7 @@ static void SetFollow(ModelHandle handle, ModelHandle target, const as::string& 
     as::Context::current()->done();
 }
 
-// Sets how fast a model moves along the ground.
-// 0x710084cde0
+/** Sets how fast a model moves along the ground. */
 static void SetMoveSpeed(const ModelHandle& handle, f32 spd) {
     if (Model* model = handle.get()) {
         model->m_MoveSpeed = spd;
@@ -352,8 +323,7 @@ static void SetMoveSpeed(const ModelHandle& handle, f32 spd) {
     as::Context::current()->done();
 }
 
-// Sets the upward speed of a model.
-// 0x710084ced0
+/** Sets the upward speed of a model. */
 static void SetJumpSpeed(const ModelHandle& handle, f32 spd) {
     if (Model* model = handle.get()) {
         model->m_JumpSpeed = spd;
@@ -361,8 +331,7 @@ static void SetJumpSpeed(const ModelHandle& handle, f32 spd) {
     as::Context::current()->done();
 }
 
-// Sets how fast a model speeds up while falling.
-// 0x710084cfc0
+/** Sets how fast a model speeds up while falling. */
 static void SetFallAccel(const ModelHandle& handle, f32 spd) {
     if (Model* model = handle.get()) {
         model->m_FallAccel = spd;
@@ -370,9 +339,10 @@ static void SetFallAccel(const ModelHandle& handle, f32 spd) {
     as::Context::current()->done();
 }
 
-// The move natives below follow btl::item's; the models keep the same move members 0x20 bytes
-// earlier than the items do.
-// 0x710084d0b0
+/**
+ * The move natives below follow btl::item's; the models keep the same move members 0x20 bytes earlier than
+ * the items do.
+ */
 static void JumpPosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
     Model* model = handle.get();
     as::Context* context = as::Context::current();
@@ -452,8 +422,7 @@ static void JumpPosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
     context->done();
 }
 
-// The jump on with the speeds it has, until it lands on the floor.
-// 0x710084d630
+/** The jump on with the speeds it has, until it lands on the floor. */
 static void JumpContinue(const ModelHandle& handle) {
     Model* model = handle.get();
     as::Context* context = as::Context::current();
@@ -495,9 +464,10 @@ static void JumpContinue(const ModelHandle& handle) {
     as::Context::running()->wait();
 }
 
-// Lets a model fall to a point, without a jump first, and waits until it is there. `count` is the
-// time in frames; with 0 it follows from the model's moving speed.
-// 0x710084d960
+/**
+ * Lets a model fall to a point, without a jump first, and waits until it is there. `count` is the time in
+ * frames; with 0 it follows from the model's moving speed.
+ */
 static void FallPosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
     Model* model = handle.get();
     as::Context* context = as::Context::current();
@@ -523,7 +493,6 @@ static void FallPosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
             model->m_MoveDirection = -1;
         }
         f32 frame = model->m_MoveFrame;
-        // The speed arm comes last (main's block order): `!(frame != 0)`, not `frame == 0`.
         if (!(frame != 0.0f)) {
             if (model->m_MoveSpeed == 0.0f) {
                 model->m_MoveSpeed = 1.0f;
@@ -568,9 +537,10 @@ static void FallPosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
     as::Context::running()->wait();
 }
 
-// Moves a model to a point in a straight line and waits until it is there. `count` is the time in
-// frames; with 0 it follows from the model's moving speed.
-// 0x710084de70
+/**
+ * Moves a model to a point in a straight line and waits until it is there. `count` is the time in frames;
+ * with 0 it follows from the model's moving speed.
+ */
 static void MovePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
     Model* model = handle.get();
     as::Context* context = as::Context::current();
@@ -629,8 +599,9 @@ static void MovePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
     as::Context::running()->wait();
 }
 
-// The phase of the dive's arch (radians, 0 to pi) for `rest` units still to go; a zero distance
-// counts as 1.
+/**
+ * The phase of the dive's arch (radians, 0 to pi) for `rest` units still to go; a zero distance counts as 1.
+ */
 static inline f32 DivePhase(Model* model, f32 rest) {
     if (model->m_MoveDistance == 0.0f) {
         model->m_MoveDistance = 1.0f;
@@ -638,9 +609,10 @@ static inline f32 DivePhase(Model* model, f32 rest) {
     return nn::util::DegreeToRadian((1.0f - rest / model->m_MoveDistance) * 180.0f);
 }
 
-// A move along IntplSub's curve `type` (from DIVE_TYPE_FLOOR on, stopping at the
-// floor), bowed by a half sine of height `mode`: upward, or across the line when `linetype` is set.
-// 0x710084e300
+/**
+ * A move along IntplSub's curve `type` (from DIVE_TYPE_FLOOR on, stopping at the floor), bowed by a half
+ * sine of height `mode`: upward, or across the line when `linetype` is set.
+ */
 static void DivePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s32 type,
                          s32 linetype) {
     Model* model = handle.get();
@@ -713,8 +685,7 @@ static void DivePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
                 f32 ry = target.get_y() - cur.get_y();
                 f32 rz = target.get_z() - cur.get_z();
                 f32 rest = std::sqrt(rz * rz + (rx * rx + ry * ry));
-                // FAKE: the height is kept as the two terms of its sum, in the order main adds them in each
-                // arm; the declaration order is main's register choice
+                // FAKE: the height is kept as the two terms of its sum, in another order in each arm.
                 float32x4_t pos;
                 f32 x, y1, y0;
                 if (linetype != 0) {
@@ -738,7 +709,7 @@ static void DivePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
                     if (!front) {
                         angle += 180.0f;
                     }
-                    // FAKE: nodebug, main's FP register choice
+                    // FAKE: nodebug, which changes the choice of registers.
                     __attribute__((nodebug)) f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
                     f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
                     f32 offsetX = 0.0f;

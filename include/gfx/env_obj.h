@@ -1,12 +1,11 @@
 #pragma once
 
 // gfx::EnvObj (RTTI names): the "Environment" render object. It holds the scene's environment
-// (the sun and the effect light, the ambient and image-based lighting, exposure, the clear
-// colour, the shadow and probe controls) and writes it every frame into one constant buffer,
-// slot 0 of every stage, that the deferred lighting (gfx::TileBasedObj) and the forward shaders
-// read. Layout from the constructor (0x710032aa74), apply and exchangeParams. The parameter
-// names follow the keys of the "env", "exposure", "edgeColorCorrection" and "light" property
-// sets; the others are invented (NAME_PROVENANCE.md).
+// (the sun and the effect light, the ambient and image-based lighting, exposure, the clear colour, the shadow
+// and probe controls) and writes it every frame into one constant buffer, slot 0 of every stage, that the
+// deferred lighting (gfx::TileBasedObj) and the forward shaders read. Layout from the constructor, apply and
+// exchangeParams. The parameter names follow the keys of the "env", "exposure", "edgeColorCorrection" and
+// "light" property sets; the others are invented.
 
 #include <stddef.h>
 #include <string>
@@ -24,9 +23,11 @@ namespace gfx {
 
 class EnvObj : public RenderObj {
 public:
-    // The constant buffer apply writes (0x1e0 bytes, slot 0 of the vertex, pixel, compute and
-    // domain stages). Colours are linear; "×π" marks a light colour multiplied by π so that the
-    // shader's Lambert term needs no 1/π.
+    /**
+     * The constant buffer apply writes (0x1e0 bytes, slot 0 of the vertex, pixel, compute and domain stages).
+     * Colours are linear; "×π" marks a light colour multiplied by π so that the shader's Lambert term needs
+     * no 1/π.
+     */
     struct Constants {
         nn::util::Float3 m_SunDirection;    // 0x000: unit vector the sun shines along
         // The renderer's "probeShadowIntensity" when the probes have a "shadowLight" texture,
@@ -39,7 +40,7 @@ public:
         // "globalLightSpecAmbient" times "specIblExposure".
         nn::util::Float3 m_SpecularIbl;      // 0x030
         f32 m_CharaEmission;                 // 0x03c: the character parameters' emission
-        nn::util::Float4 m_Reserved40;       // 0x040: m_Reserved950 (zero; no writer found)
+        nn::util::Float4 reserved_40;       // 0x040: reserved_950 (zero; no writer found)
         // The screen: width, height, 1/width, 1/height.
         nn::util::Float4 m_ScreenSize;       // 0x050
         // The probe grid, in (x, z, y) order: minus its origin, one over its extent (one over
@@ -49,7 +50,7 @@ public:
         nn::util::Float3 m_ProbeGridScale;   // 0x070
         f32 m_IndirectSaturation;            // 0x07c: the renderer's "indirectSaturation"
         nn::util::Float3 m_ProbeGridHalfTexel;  // 0x080
-        f32 m_Reserved8c;                    // 0x08c: m_Reserved980 (-0.5)
+        f32 reserved_8c;                    // 0x08c: reserved_980 (-0.5)
         // 2^"exposure/bias", 1, 0, 1.
         nn::util::Float4 m_Exposure;         // 0x090
         // "sceneParams" (z: the lit neon's distance, w: its width).
@@ -67,7 +68,7 @@ public:
         nn::util::FloatColumnMajor4x3 m_CaptureMatrix;  // 0x0e0
         nn::util::FloatColumnMajor4x3 m_CaptureInverseMatrix;  // 0x110
         nn::util::Float4 m_CapturePoint;             // 0x140
-        // The manager's "clearColor", sRGB to linear, over the exposure; w m_Reserved6fc (1).
+        // The manager's "clearColor", sRGB to linear, over the exposure; w m_ClearAlpha (1).
         nn::util::Float3 m_ClearColor;       // 0x150
         f32 m_ClearAlpha;                    // 0x15c
         nn::util::Float3 m_EffectLightDirection;  // 0x160
@@ -98,38 +99,38 @@ public:
         // m_FixedReflectance, m_FixedGlossiness when m_UsesFixedReflectance, else -1 and -1.
         f32 m_FixedReflectance;              // 0x1d4
         f32 m_FixedGlossiness;               // 0x1d8
-        f32 m_Reserved1dc;                   // 0x1dc: m_Reserved710 (-1)
+        f32 reserved_1dc;                   // 0x1dc: reserved_710 (-1)
     };
 
-    explicit EnvObj(Manager& manager);  // 0x710032aa74
-    ~EnvObj() override;                 // 0x710032b65c
-    // Hands the object to the manager's delayed deletion (0x710032d170).
+    explicit EnvObj(Manager& manager);
+    ~EnvObj() override;
+    /** Hands the object to the manager's delayed deletion. */
     bool destroy() override;
-    // Advances the time of day and takes the renderer's lights and the screen size
-    // (0x710032b900).
+    /** Advances the time of day and takes the renderer's lights and the screen size. */
     void calc() override;
-    // Binds the constants, the IBL cubes and the "PreDFG" table for the frame (0x710032cf38).
+    /** Binds the constants, the IBL cubes and the "PreDFG" table for the frame. */
     void draw(CommandBuffer& buffer) override;
-    // Event 8 looks the IBL textures up again, 9 clears them, 13 binds the light cookie at the
-    // slot the event names (0x710032d238).
+    /**
+     * Event 8 looks the IBL textures up again, 9 clears them, 13 binds the light cookie at the slot the event
+     * names.
+     */
     bool onEvent(s32 event, const void* arg) override;
-    // The "env", "exposure", "edgeColorCorrection" and "light" parameters (0x710032d378).
+    /** The "env", "exposure", "edgeColorCorrection" and "light" parameters. */
     void exchangeParams(ParamArchive& archive) override;
 
-    // Names the IBL texture `index` (0: specular, 1: diffuse, 2: metal) and looks it up; an
-    // empty name takes the specular one's, the diffuse one with "Diffuse-CC" for "Specular-CC"
-    // (0x710032b334).
+    /**
+     * Names the IBL texture `index` (0: specular, 1: diffuse, 2: metal) and looks it up; an empty name takes
+     * the specular one's, the diffuse one with "Diffuse-CC" for "Specular-CC".
+     */
     void setIblTexture(const char* name, s32 index);
-    // The name Renderer::applyIblTextures calls setIblTexture by.
+    /** The name Renderer::applyIblTextures calls setIblTexture by. */
     void loadCubeMap(const char* name, s32 index) { setIblTexture(name, index); }
-    // Names the light cookie and looks it up (inlined in the constructor and exchangeParams). `fromProperty` is
-    // only for a fake in the body.
+    /** Names the light cookie and looks it up. `fromProperty` is only for a fake in the body. */
     void setLightCookie(const char* name, bool fromProperty);
     void setCaptureIbl(const char* name, s32 index);
-    // Writes the constants (0x710032bad4; Renderer::calc calls it on the "Environment" object
-    // each frame).
+    /** Writes the constants (Renderer::calc calls it on the "Environment" object each frame). */
     void apply();
-    // Binds the specular, diffuse and metal cubes to slots 13, 30 and 28 (0x710032d058).
+    /** Binds the specular, diffuse and metal cubes to slots 13, 30 and 28. */
     void setTextures(CommandBuffer& buffer);
 
     static const s32 IBL_COUNT = 3;
@@ -157,15 +158,15 @@ public:
     f32 m_IblRotateV = 0.0f;         // 0x6f0
     f32 m_IblRotateHMetal = 0.0f;    // 0x6f4
     f32 m_IblRotateVMetal = 0.0f;    // 0x6f8
-    // Constants without a writer found besides the constructor (provisional names).
-    f32 m_Reserved6fc = 1.0f;        // 0x6fc: 1, the clear colour's w
+    // Constants without a writer found besides the constructor.
+    f32 m_ClearAlpha = 1.0f;        // 0x6fc: 1, the clear colour's w
     f32 m_AoMixAlbedo = 0.5f;        // 0x700: "aoMixAlbedo"
-    bool m_Reserved704 = false;       // 0x704: false, not read
+    bool reserved_704 = false;       // 0x704: false, not read
     bool m_UsesFixedReflectance = false;  // 0x705: false
     u8 pad_706[0x708 - 0x706];
     f32 m_FixedReflectance;   // 0x708: 0.04
     f32 m_FixedGlossiness;    // 0x70c: 1
-    f32 m_Reserved710;        // 0x710: -1
+    f32 reserved_710;        // 0x710: -1
     // The manager's screen size when calc last looked.
     s32 m_ScreenWidth = 0;   // 0x714
     s32 m_ScreenHeight = 0;  // 0x718
@@ -204,7 +205,7 @@ public:
     f32 m_AppliedExposureBias = 0.0f;  // 0x944: m_GlobalExposureBias as apply last took it
     f32 m_GlobalExposureBias = 0.0f;   // 0x948: "exposure/bias" (EV)
     u8 pad_94c[0x950 - 0x94c];
-    nn::util::Vector4fType m_Reserved950;  // 0x950: zero (provisional name)
+    nn::util::Vector4fType reserved_950;  // 0x950: zero
     // Seconds of the day, advanced by m_Timer.
     f32 m_Time = 0.0f;                  // 0x960
     sys::time::Timer* m_Timer;   // 0x968
@@ -218,7 +219,7 @@ public:
             f32 m_LitNeonZWidth;  // 0x97c
         };
     };
-    f32 m_Reserved980 = 0.0f;  // 0x980: -0.5 (provisional name)
+    f32 reserved_980 = 0.0f;  // 0x980: -0.5
 };
 static_assert(sizeof(EnvObj::LightCookie) == 0x30, "EnvObj::LightCookie layout");
 static_assert(offsetof(EnvObj::LightCookie, m_Texture) == 0x18, "EnvObj::LightCookie layout");
@@ -235,4 +236,4 @@ static_assert(offsetof(gfx::EnvObj, m_DirtyCount) == 0x940, "EnvObj layout");
 static_assert(offsetof(gfx::EnvObj, m_GlobalExposureBias) == 0x948, "EnvObj layout");
 static_assert(offsetof(gfx::EnvObj, m_Timer) == 0x968, "EnvObj layout");
 static_assert(offsetof(gfx::EnvObj, m_LitNeonZDist) == 0x978, "EnvObj layout");
-static_assert(offsetof(gfx::EnvObj, m_Reserved980) == 0x980, "EnvObj layout");
+static_assert(offsetof(gfx::EnvObj, reserved_980) == 0x980, "EnvObj layout");

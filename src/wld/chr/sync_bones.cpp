@@ -20,7 +20,7 @@ namespace chr {
 
 namespace {
 
-// The number after "Sync_" in `name`, or -1.
+/** The number after "Sync_" in `name`, or -1. */
 s32 GetSyncIndex(const char* name) {
     if (strncmp(name, "Sync_", 5) != 0) {
         return -1;
@@ -39,17 +39,16 @@ static inline const math::Mtx43& GetIdentityMtx() {
     return s_Identity;
 }
 
-// 0x71003d7830
 SyncBones::Bone::Bone()
     : m_Locator(nullptr), m_Body(nullptr), m_Parent(nullptr), m_Mode(0), m_Settled(false), m_WasActive(false),
       m_Fixed(false), m_Matrix(GetIdentityMtx()), m_PrevMatrix(GetIdentityMtx()), m_PrevInvMatrix(GetIdentityMtx()),
       m_MtxE0(GetIdentityMtx()) {}
 
+/** Whether two rows of a matrix differ in x, y or z. */
 static inline bool RowDiffers(const math::Vec3& a, const math::Vec3& b) {
     return a.get_x() != b.get_x() || a.get_y() != b.get_y() || a.get_z() != b.get_z();
 }
 
-// 0x71003d7af0
 bool SyncBones::Bone::setMatrix(const math::Mtx43* mtx, bool force) {
     math::Mtx43 local;
     if (m_Mode == 0 && m_Locator != nullptr) {
@@ -147,7 +146,6 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     return inverse;
 }
 
-// 0x71003d7d48
 // FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) void SyncBones::Bone::calc() {
     if (m_Parent != nullptr) {
@@ -160,12 +158,12 @@ __attribute__((noinline)) void SyncBones::Bone::calc() {
     m_PrevInvMatrix = m_PrevMatrix;
 }
 
-// The collision scene whose meshes are the bodies: the second pointer of the object `source` points to.
+/** The collision scene whose meshes are the bodies: the second pointer of the object `source` points to. */
 static inline const CCollisionScene* GetScene(const void* source) {
     return static_cast<const CCollisionScene* const*>(*static_cast<const void* const*>(source))[1];
 }
 
-// The name of bone `index` of `model`'s skeleton, or null without a name table.
+/** The name of bone `index` of `model`'s skeleton, or null without a name table. */
 static inline const char* GetBoneName(gfx::ModelObj* model, s32 index) {
     const nn::g3d::ResSkeleton* skeleton =
         static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetSkeleton()->GetResource();
@@ -173,8 +171,7 @@ static inline const char* GetBoneName(gfx::ModelObj* model, s32 index) {
     return dic != nullptr ? dic->GetKeyString(index) : nullptr;
 }
 
-// The bone of `model` named with the sync index of `mesh`, or -1. External: main inlines it only
-// at the link, after the body's own GetSyncIndex (the three index slots' order).
+/** The bone of `model` named with the sync index of `mesh`, or -1. */
 s32 FindSyncBone(gfx::ModelObj* model, CMeshWiiU* mesh) {
     s32 syncIdx = GetSyncIndex(mesh->GetName());
     if (syncIdx != -1) {
@@ -188,7 +185,6 @@ s32 FindSyncBone(gfx::ModelObj* model, CMeshWiiU* mesh) {
     return -1;
 }
 
-// 0x71003d7ec4
 void SyncBones::setup(const void* source, gfx::ModelObj* model) {
     if (m_Setup) {
         for (size_t i = 0; i < m_Bones.size(); i++) {
@@ -238,7 +234,7 @@ void SyncBones::setup(const void* source, gfx::ModelObj* model) {
     }
 }
 
-// Moves a body to a matrix: the position from its last row, then the rest.
+/** Moves a body to a matrix: the position from its last row, then the rest. */
 static inline void SetBodyMatrix(SyncBones::Body* body, const math::Mtx43& matrix) {
     math::Mtx43 mtx = matrix;
     CMeshWiiU* mesh = reinterpret_cast<CMeshWiiU*>(body);
@@ -246,12 +242,11 @@ static inline void SetBodyMatrix(SyncBones::Body* body, const math::Mtx43& matri
     mesh->SetMatrix(mtx);
 }
 
-// A body takes the work matrix of the body it follows.
+/** A body takes the work matrix of the body it follows. */
 static inline void CopyWork(SyncBones::Body* from, SyncBones::Body* body) {
     body->m_Work = static_cast<const math::Mtx43*>(reinterpret_cast<CMeshWiiU*>(from)->GetWork());
 }
 
-// 0x71003d83b8
 void SyncBones::update(const void* matrices, bool sleep, bool force) {
     bool newFrame = m_Frame != static_cast<s32>(sys::g_Counter);
     m_Frame = static_cast<s32>(sys::g_Counter);
@@ -321,7 +316,6 @@ void SyncBones::update(const void* matrices, bool sleep, bool force) {
     }
 }
 
-// 0x71003d87a8
 void SyncBones::updateVisible(const void* chrState, bool hidden) {
     const ChrState* state = static_cast<const ChrState*>(chrState);
     bool hide;

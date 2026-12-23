@@ -13,9 +13,10 @@
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/util/constants.h"
 
-// True when the unit `id`, facing the way it does, has reached or passed the span between x1 and
-// x2 at check_x.
-// 0x7100763560
+/**
+ * True when the unit `id`, facing the way it does, has reached or passed the span between x1 and x2 at
+ * check_x.
+ */
 static bool CheckThroughPosition(s32 id, f32 check_x, f32 x1, f32 x2) {
     wld::btl::unit::BTLUNIT* unit = wld::btl::GetUnit(id);
     bool result = false;
@@ -36,20 +37,19 @@ static bool CheckThroughPosition(s32 id, f32 check_x, f32 x1, f32 x2) {
     return result;
 }
 
-// Moves a point by `speed` in the direction `dir`, in degrees.
-// 0x71007636e0
+/** Moves a point by `speed` in the direction `dir`, in degrees. */
 static void MovePos(math::Vec3& pos, f32 speed, f32 dir) {
     wld::btl::MovePos(speed, dir, pos);
     as::Context::current()->done();
 }
 
-// A badge and how readily the thieves (_steal_pri0 to 2) take it: 1, 2 or 3 (0 never).
+/** A badge and how readily the thieves (_steal_pri0 to 2) take it: 1, 2 or 3 (0 never). */
 struct StealPriority {
     const char* m_Item;
     s32 m_Priority;
 };
 
-// 0x7100edfc28, ended by a null entry
+/** The badges the thieves can take, ended by a null entry. */
 static const StealPriority s_StealPriorities[] = {
     {"ITEM_BADGE_GATSUN_JUMP", 2},
     {"ITEM_BADGE_TUGITUGI_JUMP", 2},
@@ -142,11 +142,10 @@ static const StealPriority s_StealPriorities[] = {
     {nullptr, 0},
 };
 
-// A badge Mario has of steal priority `pri`, "ITEM_NULL" for none: the badges are shuffled, and
-// from a random one on the first of that priority is taken. A badge not in the table ends the
-// search.
-// One copy per priority, each inlined into its one thief; the three copies' push_back calls keep
-// vector<string>::push_back out of line, as main has it.
+/**
+ * A badge Mario has of steal priority `pri`, "ITEM_NULL" for none: the badges are shuffled, and from a
+ * random one on the first of that priority is taken. A badge not in the table ends the search.
+ */
 template <s32 pri>
 static as::string StealBadge() {
     std::string result = "ITEM_NULL";
@@ -188,23 +187,26 @@ static as::string StealBadge() {
     return as::string(result.c_str());
 }
 
-// One of Mario's badges with the steal priority 1, chosen at random, for an enemy thief to take;
-// ITEM_NULL when he has none.
-// 0x71007637a0
+/**
+ * One of Mario's badges with the steal priority 1, chosen at random, for an enemy thief to take; ITEM_NULL
+ * when he has none.
+ */
 static as::string _steal_pri0() {
     return StealBadge<1>();
 }
 
-// One of Mario's badges with the steal priority 2, chosen at random, for an enemy thief to take;
-// ITEM_NULL when he has none.
-// 0x7100763c10
+/**
+ * One of Mario's badges with the steal priority 2, chosen at random, for an enemy thief to take; ITEM_NULL
+ * when he has none.
+ */
 static as::string _steal_pri1() {
     return StealBadge<2>();
 }
 
-// One of Mario's badges with the steal priority 3, chosen at random, for an enemy thief to take;
-// ITEM_NULL when he has none.
-// 0x7100764080
+/**
+ * One of Mario's badges with the steal priority 3, chosen at random, for an enemy thief to take; ITEM_NULL
+ * when he has none.
+ */
 static as::string _steal_pri2() {
     return StealBadge<3>();
 }

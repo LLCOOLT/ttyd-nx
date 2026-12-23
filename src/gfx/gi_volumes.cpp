@@ -8,7 +8,6 @@
 
 namespace gfx {
 
-// 0x71003821a8
 GIVolumes::GIVolumes(Manager& manager) : RenderObj(manager) {
     m_LinearSampler.initialize([](nn::gfx::SamplerInfo& info) {
         info.SetBorderColorType(nn::gfx::TextureBorderColorType_TransparentBlack);
@@ -95,7 +94,6 @@ GIVolumes::GIVolumes(Manager& manager) : RenderObj(manager) {
     m_IsDirty = true;
 }
 
-// 0x7100382ef4
 GIVolumes::~GIVolumes() {
     for (std::unique_ptr<Texture>& volume : m_Volumes) {
         volume->finalize(true);
@@ -115,11 +113,13 @@ GIVolumes::~GIVolumes() {
     m_VolumeSampler.finalize();
 }
 
+/** Hands the object to the manager's delayed deletion. */
 bool GIVolumes::destroy() {
     m_Manager->delayDelete(this);
     return false;
 }
 
+/** Clears the volumes when a reset was asked for. */
 void GIVolumes::calc() {
     if (m_ResetRequest > 0) {
         for (s32 i = 0; i < VOLUME_COUNT; i++) {
@@ -132,12 +132,13 @@ void GIVolumes::calc() {
     }
 }
 
-// The probes have their data and textures loaded (src/unknown/71003b9134.cpp). The callers read
-// the flag through a copy of the manager's shared pointer.
+/** Whether the probes have their data and textures loaded. */
 bool AreProbesLoaded(const GridLightProbe& probes);
 
-// Copies the cleared volumes to the GPU when they have changed, then binds the volumes for the lighting shaders.
-// 0x7100383490
+/**
+ * Copies the cleared volumes to the GPU when they have changed, then binds the volumes for the lighting
+ * shaders.
+ */
 void GIVolumes::draw(CommandBuffer& buffer) {
     if (m_IsDirty) {
         nn::gfx::BufferTextureCopyRegion region;
@@ -178,7 +179,7 @@ void GIVolumes::draw(CommandBuffer& buffer) {
         s32 current2 = buffer.m_Current;
         weight = m_Weight->getSlot();
         buffer.m_Buffers[current2].SetTextureAndSampler(16, nn::gfx::ShaderStage_Pixel, weight, m_VolumeSampler.m_Slot);
-        // FAKE: the first volume is written out before the loop: main takes &m_LinearSampler.m_Slot
+        // FAKE: the first volume is written out before the loop: the original takes &m_LinearSampler.m_Slot
         // after the first volume's getSlot, where a loop's LICM puts it before.
         {
             s32 current3 = buffer.m_Current;
@@ -251,6 +252,7 @@ void GIVolumes::draw(CommandBuffer& buffer) {
     std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes);
 }
 
+/** Events 1 and 2 ask for the volumes to be cleared. */
 bool GIVolumes::onEvent(s32 event, const void* arg) {
     switch (event) {
     case 1:
@@ -261,7 +263,10 @@ bool GIVolumes::onEvent(s32 event, const void* arg) {
     return false;
 }
 
-// 0x710038409c
+/**
+ * Applies the volumes' probe shadow (wld::GfxObj hands it to the "ApplyProbeShadow" and "AR_ApplyProbeShadow"
+ * render objects).
+ */
 void GIVolumes::applyProbeShadow(CommandBuffer& buffer) {
     std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes);
     bool loaded = AreProbesLoaded(*std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes));

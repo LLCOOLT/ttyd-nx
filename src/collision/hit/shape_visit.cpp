@@ -1,6 +1,5 @@
-// The per-shape instances of the shape visits (include/collision/hit/shape_visit.h): main has one
-// out-of-line copy of each function for each of the 11 shape kinds, reached through the tables
-// 0x7100eea428-0x7100eea738 and 0x7100eecd60-0x7100eecf10 (0x71008c7324-0x71008dc558).
+// The functions of the shape visits (include/collision/hit/shape_visit.h), each instantiated for the 11 shape
+// kinds.
 
 #include "collision/hit/shape_visit.h"
 #include "fake.h"
@@ -22,7 +21,7 @@ void ShapeObj::ClearShape() {
 
 ShapeObj::~ShapeObj() { ClearShape(); }
 
-// ShapeObj's bounding sphere, which the instance of CalcShapeBounds fills.
+/** ShapeObj's bounding sphere, which the instance of CalcShapeBounds fills. */
 static inline ShapeObj& BoundsOf(void* context) { return **static_cast<ShapeObj**>(context); }
 
 template <>
@@ -120,9 +119,11 @@ void CalcShapeBounds(user::HammerKaitenShape&, void* context) {
 }
 
 
-// The owner's matrix with every axis scaled to length 1 (an axis without length becomes the
-// coordinate axis it stands for): the shapes are placed by its rotation and translation only.
-// The four rows are read before any axis is normalised.
+/**
+ * The owner's matrix with every axis scaled to length 1 (an axis without length becomes the
+ * coordinate axis it stands for): the shapes are placed by its rotation and translation only.
+ * The four rows are read before any axis is normalised.
+ */
 class OwnerFrame {
 public:
     explicit OwnerFrame(const PlaceContext& context) : OwnerFrame(context.obj->m_Owner->m_Matrix) {}
@@ -134,7 +135,7 @@ public:
           m_Z(Axis(z, math::Vec3(0.0f, 0.0f, 1.0f))),
           m_W(w) {}
 
-    // The point `p` in the world.
+    /** The point `p` in the world. */
     math::Vec3 Place(const math::Vec3& p) const {
         float32x4_t r = vmulq_n_f32(m_X._v, p.get_x());
         r = vfmaq_n_f32(r, m_Y._v, p.get_y());
@@ -142,7 +143,7 @@ public:
         return math::Vec3(vsetq_lane_f32(0.0f, vaddq_f32(m_W._v, r), 3));
     }
 
-    // The frame as a 4x3 matrix's rows.
+    /** The frame as a 4x3 matrix's rows. */
     float32x4x4_t Rows() const {
         float32x4x4_t r;
         r.val[0] = m_X._v;
@@ -152,7 +153,7 @@ public:
         return r;
     }
 
-    // Scales the axes to length 1 again (the matrix shapes' rotation).
+    /** Scales the axes to length 1 again (the matrix shapes' rotation). */
     void NormalizeAxes() {
         m_X._v = Axis(m_X, math::Vec3(1.0f, 0.0f, 0.0f))._v;
         m_Y._v = AxisY(m_Y, math::Vec3(0.0f, 1.0f, 0.0f))._v;
@@ -160,8 +161,7 @@ public:
     }
 
 private:
-    // Axis() for the Y axis: nn::util::neon::VectorNormalize with the scaling done before the zero
-    // mask (main's order for this axis only).
+    /** Axis() for the Y axis: nn::util::neon::VectorNormalize with the scaling done before the zero mask. */
     static math::Vec3 AxisY(math::Vec3 axis, const math::Vec3& fallback) {
         float32x4_t v = axis._v;
         float32x2_t dot = nn::util::neon::VectorDot(v, v);
@@ -177,6 +177,8 @@ private:
         }
         return axis;
     }
+
+    /** `axis` as a unit vector, or `fallback` when it has no length. */
     static math::Vec3 Axis(math::Vec3 axis, const math::Vec3& fallback) {
         if (!axis.Normalize()) {
             return fallback;
@@ -190,12 +192,12 @@ private:
     math::Vec3 m_W;
 };
 
-// The placing of each shape by its owner's frame (the four visits share these bodies).
+/** The placing of each shape by its owner's frame (the four visits share these bodies). */
 static inline void PlaceOnOwner(SMesh& shape, const PlaceContext& place) {
     shape.m_Offset += place.obj->m_Owner->m_Matrix.get_axis_w();
 }
 
-// The shapes that start with their position (the point and the hammers).
+/** The shapes that start with their position (the point and the hammers). */
 template <class T>
 static inline void PlaceAtStart(T& shape, const PlaceContext& place) {
     math::Vec3& pos = *reinterpret_cast<math::Vec3*>(&shape);
@@ -207,8 +209,10 @@ static inline void PlaceOnOwner(user::HammerKaitenShape& shape, const PlaceConte
     PlaceAtStart(shape, place);
 }
 
-// The matrix of a box or an ellipse in the world: its rows turned by the owner's rotation, its
-// translation placed.
+/**
+ * The matrix of a box or an ellipse in the world: its rows turned by the owner's rotation, its
+ * translation placed.
+ */
 static inline void PlaceMatrix(math::Mtx43& matrix, const PlaceContext& place) {
     OwnerFrame frame(place);
     frame.NormalizeAxes();
@@ -245,7 +249,7 @@ static inline void PlaceOnOwner(shape::Ellipse& shape, const PlaceContext& place
     shape.radiusZ += scale;
 }
 
-// A centre and a radius, which grows by the scale.
+/** A centre and a radius, which grows by the scale. */
 template <class T>
 static inline void PlaceRound(T& shape, const PlaceContext& place) {
     shape.center = OwnerFrame(place).Place(shape.center);
@@ -271,7 +275,7 @@ void PlacePartB(T& shape, void* context) {
     PlaceOnOwner(shape, *static_cast<PlaceContext*>(context));
 }
 
-// What kind of shape the step files an entry under: the map, the shapes, the hammers.
+/** What kind of shape the step files an entry under: the map, the shapes, the hammers. */
 template <class T>
 struct ShapeCategoryOf {
     static const u8 value = 2;
@@ -310,7 +314,7 @@ void CheckShapePairs(T&, void* context) {
     }
 }
 
-// Only the hammers test meshes: the others' visits are empty.
+/** Only the hammers test meshes: the others' visits are empty. */
 template <class T>
 void CheckHitMeshA(T&, void*) {}
 template <class T>
@@ -386,7 +390,7 @@ PLACED(PART_B);
 INSTANCES(MESH_B);
 INSTANCES(MESH_D);
 
-// Not a function of its own in main: inlined at link time into CollisionStep::run, twice.
+/** Tests every shape of `step` against the ones after it (CollisionStep::run, both passes). */
 // FAKE: defined in this file so that run has two loops less before the link, which lets its loop over the
 // players be unswitched on the debug flag.
 void VisitShapePairs(CollisionStep* step, u32 flags) {

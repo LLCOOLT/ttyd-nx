@@ -1,8 +1,8 @@
 #pragma once
 
 // gfx::CharaEnvObj (RTTI name): looks up the character effect textures ("Cmn_CharacterRainbow",
-// "Cmn_MAR_gold") each frame and keeps the two samplers they are read with. It draws nothing
-// itself. Member names are invented (NAME_PROVENANCE.md).
+// "Cmn_MAR_gold") each frame and keeps the two samplers they are read with. It draws nothing itself. Member
+// names are invented.
 
 #include <stddef.h>
 
@@ -15,14 +15,14 @@ namespace gfx {
 
 class CharaEnvObj : public RenderObj, private UtilMixin {
 public:
-    explicit CharaEnvObj(Manager& manager);  // 0x7100a801ec
-    ~CharaEnvObj() override;                 // 0x7100a803f8
+    explicit CharaEnvObj(Manager& manager);
+    ~CharaEnvObj() override;
 
-    // Hands the object to the manager's delayed deletion (0x7100a80618).
+    /** Hands the object to the manager's delayed deletion. */
     bool destroy() override;
-    // Looks the two textures up again (0x7100a806e0).
+    /** Looks the two textures up again. */
     void calc() override;
-    void draw(CommandBuffer& buffer) override;  // 0x7100a80734
+    void draw(CommandBuffer& buffer) override;
 
     util::Sampler m_RainbowSampler;            // 0x5b0: anisotropic
     nn::gfx::DescriptorSlot m_RainbowTexture;  // 0x630

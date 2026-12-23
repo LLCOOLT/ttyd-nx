@@ -21,8 +21,7 @@ const s32 PERA_DOT = 8;         // player::IsDotMode
 
 class StyleMode {
 public:
-    // Re-reads the character's style flags and switches the mode to match, leaving the old one
-    // first (0x71004215f8).
+    /** Re-reads the character's style flags and switches the mode to match, leaving the old one first. */
     void update();
 
     Chr* m_Chr;    // 0x0: the owner

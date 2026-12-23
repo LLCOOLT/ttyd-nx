@@ -1,8 +1,8 @@
 #pragma once
 
-// gfx::TwoPassTransparent (RTTI names): draws the scene's elements of shader type 0x17 (the
-// two-pass transparent models) farthest first, in two passes: their depth alone, then their colour
-// where the depth is equal. Member names are invented (NAME_PROVENANCE.md).
+// gfx::TwoPassTransparent (RTTI names): draws the scene's elements of shader type 0x17 (the two-pass
+// transparent models) farthest first, in two passes: their depth alone, then their colour where the depth is
+// equal. Member names are invented.
 
 #include "gfx/render_obj.h"
 #include "gfx/uniform_buffer.h"
@@ -20,15 +20,15 @@ public:
     // The shader type of the elements drawn.
     static const s32 SHADER_TYPE = 0x17;
 
-    explicit TwoPassTransparent(Manager& manager);  // 0x71003ad40c
-    ~TwoPassTransparent() override;                 // 0x71003ad7e4
+    explicit TwoPassTransparent(Manager& manager);
+    ~TwoPassTransparent() override;
 
-    // Nothing to wait for: the caller may delete the object at once (0x71003adf04).
+    /** Nothing to wait for: the caller may delete the object at once. */
     bool destroy() override;
-    // Clears the constants (0x71003ad998).
+    /** Clears the constants. */
     void calc() override;
-    void draw(CommandBuffer& buffer) override;          // 0x71003ad9ec
-    bool onEvent(s32 event, const void* arg) override;  // 0x71003adefc: false
+    void draw(CommandBuffer& buffer) override;
+    bool onEvent(s32 event, const void* arg) override;  // false
 
     SceneObj* m_Scene = nullptr;              // 0x598: whose elements are drawn
     Camera* m_Camera = nullptr;               // 0x5a0

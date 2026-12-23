@@ -10,144 +10,145 @@
 using lottery::Lottery;
 using pouch::g_PouchData;
 
+/** Whether all flags `v` of the lottery are set. */
 static bool IsFlgOn(u16 v) {
     as::Context::current()->done();
     return (v & ~g_PouchData->lottery.flag) == 0;
 }
 
-// Sets flags of the lottery.
+/** Sets flags of the lottery. */
 static void FlgOn(u16 v) {
     g_PouchData->lottery.flag |= v;
     as::Context::current()->done();
 }
 
-// Clears flags of the lottery.
+/** Clears flags of the lottery. */
 static void FlgOff(u16 v) {
     g_PouchData->lottery.flag &= ~v;
     as::Context::current()->done();
 }
 
-// All flags of the lottery.
+/** All flags of the lottery. */
 static u16 GetFlg() {
     as::Context::current()->done();
     return g_PouchData->lottery.flag;
 }
 
-// Replaces all flags of the lottery.
+/** Replaces all flags of the lottery. */
 static void SetFlg(u16 v) {
     g_PouchData->lottery.flag = v;
     as::Context::current()->done();
 }
 
-// The time kept for today's draw of the lottery.
+/** The time kept for today's draw of the lottery. */
 static u64 GetTodayTime() {
     as::Context::current()->done();
     return g_PouchData->lottery.todaytime;
 }
 
-// Sets the time kept for today's draw of the lottery.
+/** Sets the time kept for today's draw of the lottery. */
 static void SetTodayTime(u64 v) {
     g_PouchData->lottery.todaytime = v;
     as::Context::current()->done();
 }
 
-// The number drawn today.
+/** The number drawn today. */
 static s16 GetTodayNum() {
     as::Context::current()->done();
     return g_PouchData->lottery.todaynum;
 }
 
-// Sets the number drawn today.
+/** Sets the number drawn today. */
 static void SetTodayNum(s16 v) {
     g_PouchData->lottery.todaynum = v;
     as::Context::current()->done();
 }
 
-// When Mario bought his lottery ticket.
+/** When Mario bought his lottery ticket. */
 static u64 GetBuyTime() {
     as::Context::current()->done();
     return g_PouchData->lottery.buytime;
 }
 
-// Sets when Mario bought his lottery ticket.
+/** Sets when Mario bought his lottery ticket. */
 static void SetBuyTime(u64 v) {
     g_PouchData->lottery.buytime = v;
     as::Context::current()->done();
 }
 
-// The number on Mario's lottery ticket.
+/** The number on Mario's lottery ticket. */
 static s16 GetBuyNum() {
     as::Context::current()->done();
     return g_PouchData->lottery.buynum;
 }
 
-// Sets the number on Mario's lottery ticket.
+/** Sets the number on Mario's lottery ticket. */
 static void SetBuyNum(s16 v) {
     g_PouchData->lottery.buynum = v;
     as::Context::current()->done();
 }
 
-// The winning number for the first prize.
+/** The winning number for the first prize. */
 static s16 GetFirst() {
     as::Context::current()->done();
     return g_PouchData->lottery.first;
 }
 
-// Sets the winning number for the first prize.
+/** Sets the winning number for the first prize. */
 static void SetFirst(s16 v) {
     g_PouchData->lottery.first = v;
     as::Context::current()->done();
 }
 
-// The winning number for the second prize.
+/** The winning number for the second prize. */
 static s16 GetSecond() {
     as::Context::current()->done();
     return g_PouchData->lottery.second;
 }
 
-// Sets the winning number for the second prize.
+/** Sets the winning number for the second prize. */
 static void SetSecond(s16 v) {
     g_PouchData->lottery.second = v;
     as::Context::current()->done();
 }
 
-// The winning number for the third prize.
+/** The winning number for the third prize. */
 static s16 GetThird() {
     as::Context::current()->done();
     return g_PouchData->lottery.third;
 }
 
-// Sets the winning number for the third prize.
+/** Sets the winning number for the third prize. */
 static void SetThird(s16 v) {
     g_PouchData->lottery.third = v;
     as::Context::current()->done();
 }
 
-// The winning number for the fourth prize.
+/** The winning number for the fourth prize. */
 static s16 GetForth() {
     as::Context::current()->done();
     return g_PouchData->lottery.forth;
 }
 
-// Sets the winning number for the fourth prize.
+/** Sets the winning number for the fourth prize. */
 static void SetForth(s16 v) {
     g_PouchData->lottery.forth = v;
     as::Context::current()->done();
 }
 
-// When the lottery was last checked in the way `index` (LOTTERY_ACCESS_TYPE_*). Guess: from the names.
+/** When the lottery was last checked in the way `index` (LOTTERY_ACCESS_TYPE_*). Guess: from the names. */
 static u64 GetAccessTime(s32 index) {
     as::Context::current()->done();
     return g_PouchData->lottery.accesstime[index];
 }
 
-// Sets when the lottery was last checked in the way `index`. Guess: from the names.
+/** Sets when the lottery was last checked in the way `index`. Guess: from the names. */
 static void SetAccessTime(s32 index, u64 v) {
     as::Context::current()->done();
     g_PouchData->lottery.accesstime[index] = v;
 }
 
-// The factory of the script type `Lottery`: the pouch's lottery.
+/** The factory of the script type `Lottery`: the pouch's lottery. */
 static Lottery* GetLottery() { return &g_PouchData->lottery; }
 
 namespace lottery {
@@ -160,7 +161,7 @@ void Lottery::set_accesstime(s32 index, u64 v) { accesstime[index] = v; }
 
 using namespace lottery;
 
-// The script API of namespace `lottery`.
+/** The script API of namespace `lottery`. */
 static as::RegisterGlobalFunction s_IsFlgOn("lottery", asFUNCTION(IsFlgOn), "bool IsFlgOn(as_u16 v)");
 static as::RegisterGlobalFunction s_FlgOn("lottery", asFUNCTION(FlgOn), "void FlgOn(as_u16 v)");
 static as::RegisterGlobalFunction s_FlgOff("lottery", asFUNCTION(FlgOff), "void FlgOff(as_u16 v)");

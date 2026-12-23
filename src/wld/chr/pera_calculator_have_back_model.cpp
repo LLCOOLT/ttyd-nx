@@ -55,6 +55,8 @@ namespace res {
 // the direct null branch. A file-local specialization gives this unit its own copy.
 namespace {
 __attribute__((noinline)) ResTexture* GetAsTextureLocal(const ResHandle* h) asm("_ZNK3wld3res9ResHandle5getAsINS0_10ResTextureEEEPT_v");
+
+/** The resource of the handle as a texture, or null. */
 ResTexture* GetAsTextureLocal(const ResHandle* h) {
     Res* res = h->get();
     if (res != nullptr && res->getType()->isKindOf(GetResType<ResTexture>())) {
@@ -71,7 +73,7 @@ ResTexture* GetAsTextureLocal(const ResHandle* h) {
 
 namespace wld {
 namespace base {
-// The name of the animation in slot `index` (src/wld/base/model.cpp; inlined at link time).
+/** The name of the animation in slot `index` (src/wld/base/model.cpp). */
 const char* GetAnimeNameOf(Model* model, s32 index);
 }  // namespace base
 
@@ -79,7 +81,7 @@ namespace chr {
 
 namespace {
 
-// The turn still to make on reaching a side (clang makes the switches below lookup tables).
+/** The turn still to make on reaching a side. */
 inline f32 SideTurnAngle(s32 side) {
     switch (side) {
     case 0: return 90.0f;
@@ -92,7 +94,7 @@ inline f32 SideTurnAngle(s32 side) {
     }
 }
 
-// The model's angle on a side.
+/** The model's angle on a side. */
 inline f32 SideAngle(s32 side) {
     switch (side) {
     case 0: return 90.0f;
@@ -105,7 +107,7 @@ inline f32 SideAngle(s32 side) {
     }
 }
 
-// The side a paper-mode model shows when it is turned away from the camera.
+/** The side a paper-mode model shows when it is turned away from the camera. */
 inline s32 TurnedAwaySide(s32 side) {
     switch (side) {
     case 0: return 1;
@@ -118,7 +120,7 @@ inline s32 TurnedAwaySide(s32 side) {
     }
 }
 
-// The side a hammer model shows when it is turned away from the camera.
+/** The side a hammer model shows when it is turned away from the camera. */
 inline s32 HammerTurnedAwaySide(s32 side) {
     switch (side) {
     case 0: return 2;
@@ -131,13 +133,13 @@ inline s32 HammerTurnedAwaySide(s32 side) {
     }
 }
 
-// Puts a model on `side` at once (both the side shown and the one turned to).
+/** Puts a model on `side` at once (both the side shown and the one turned to). */
 inline void SetSides(s32& current, s32& target, s32 side) {
     current = side;
     target = side;
 }
 
-// What a hammer model's side adds to the angle from the camera.
+/** What a hammer model's side adds to the angle from the camera. */
 inline f32 HammerSideOffset(s32 side) {
     switch (side) {
     case 0:
@@ -153,7 +155,7 @@ inline f32 HammerSideOffset(s32 side) {
     }
 }
 
-// The flip direction of a side: 1 for the left sides (1 and 2), else -1.
+/** The flip direction of a side: 1 for the left sides (1 and 2), else -1. */
 inline f32 SideFlipDir(PeraCalculator* pera) {
     if (pera->getSide() != 1 && pera->getSide() != 2) {
         return -1.0f;
@@ -245,7 +247,7 @@ void PeraCalculator_PaperMode::calc(f32 camDir, f32 dir, f32, f32, f32 baseAngle
     }
 }
 
-// The same as PaperMode.
+/** The same as PaperMode. */
 void PeraCalculator_DotMode::calc(f32 camDir, f32 dir, f32, f32, f32 baseAngle, f32,
                                   bool fixPeraDir, bool) {
     if (m_First) {
@@ -310,7 +312,6 @@ void PeraCalculator_NoFlip_ForPeraDirCheck::calc(f32 camDir, f32 dir, f32, f32, 
     m_RotY = -((camDir - baseAngle) + 0.0f);
 }
 
-// 0x710050e4c4
 void PeraCalculator_Hammer::calc(f32 camDir, f32 dir, f32, f32, f32 baseAngle, f32, bool fixPeraDir,
                                  bool) {
     if (m_First) {
@@ -377,8 +378,10 @@ void PeraCalculator_Hammer::calc(f32 camDir, f32 dir, f32, f32, f32 baseAngle, f
 
 namespace {
 
-// The side a model at `diff` from the camera turns to: 3 and 0 on the near half (to 80 and to
-// 180 degrees), 1 and 2 on the far half.
+/**
+ * The side a model at `diff` from the camera turns to: 3 and 0 on the near half (to 80 and to
+ * 180 degrees), 1 and 2 on the far half.
+ */
 inline s32 QuarterSide(f32 diff) {
     f32 angle = WrapDeg(diff);
     if (angle >= 0.0f && angle < 80.0f) {
@@ -396,8 +399,10 @@ inline s32 QuarterSide(f32 diff) {
     return 1;
 }
 
-// How far a model at `diff` from the camera leans: toward the camera on the sides 0 and 2 of
-// QuarterSide, away from it on the others.
+/**
+ * How far a model at `diff` from the camera leans: toward the camera on the sides 0 and 2 of
+ * QuarterSide, away from it on the others.
+ */
 inline f32 LeanAngle(f32 diff, f32 correctAngle) {
     switch (QuarterSide(diff)) {
     case 0:
@@ -408,7 +413,7 @@ inline f32 LeanAngle(f32 diff, f32 correctAngle) {
     }
 }
 
-// `to` moved by a whole turn to lie within a half turn of `from`, less `from`.
+/** `to` moved by a whole turn to lie within a half turn of `from`, less `from`. */
 inline f32 WrappedDiff(f32 from, f32 to) {
     from = WrapDeg(from);
     to = WrapDeg(to);
@@ -422,7 +427,7 @@ inline f32 WrappedDiff(f32 from, f32 to) {
     return to - from;
 }
 
-// The side a model with a back face shows when it is turned away from the camera.
+/** The side a model with a back face shows when it is turned away from the camera. */
 inline s32 BackTurnedAwaySide(s32 side) {
     switch (side) {
     case 0: return 2;
@@ -437,9 +442,10 @@ inline s32 BackTurnedAwaySide(s32 side) {
 
 }  // namespace
 
-// The first step stores the direction in the same block as a step without fixPeraDir: the back end
-// weighs its conversions of the range tests on the path through here.
-// 0x710050d638
+/**
+ * The first step stores the direction in the same block as a step without fixPeraDir: the back end weighs its
+ * conversions of the range tests on the path through here.
+ */
 void PeraCalculator_HaveBackModel::calc(f32 camDir, f32 dir, f32, f32 correctAngle, f32 baseAngle,
                                         f32 frameStep, bool fixPeraDir, bool keepSide) {
     bool jump = keepSide;
@@ -600,20 +606,22 @@ void Direction::calcNoFlip(f32, f32, f32 viewAngle, const math::Vec3&, const mat
 
 namespace {
 
-// Direction::m_TargetAngle on each side, for the types that flip (calcNormal).
+/** Direction::m_TargetAngle on each side, for the types that flip (calcNormal). */
 const f32 s_FlipSideAngle[6] = {90.0f, 270.0f, 270.0f, 90.0f, 0.0f, 180.0f};
 
-// The same for a model with a back face, which goes round twice (calcHaveBackModel).
+/** The same for a model with a back face, which goes round twice (calcHaveBackModel). */
 const f32 s_BackSideAngle[6] = {90.0f, 270.0f, 450.0f, 630.0f, 90.0f, 630.0f};
 
-// Which way the angle goes round from one side to another: 1 downward, -1 upward.
+/** Which way the angle goes round from one side to another: 1 downward, -1 upward. */
 const s32 s_TurnDir[6][6] = {
     {0, 1, -1, -1, 1, -1}, {-1, 0, 1, 1, -1, 1}, {-1, -1, 0, 1, -1, 1},
     {1, 1, -1, 0, 1, -1},  {-1, 1, 1, -1, 0, -1}, {1, -1, -1, 1, 1, 0},
 };
 
-// `angle` lies in the turn that shows the other face, for a model turning to `target`: past a
-// whole turn when the target is, else outside the first turn.
+/**
+ * `angle` lies in the turn that shows the other face, for a model turning to `target`: past a
+ * whole turn when the target is, else outside the first turn.
+ */
 inline bool IsTurned(f32 angle, f32 target) {
     if (target > 360.0f) {
         return angle > 360.0f && angle < 720.0f;
@@ -623,7 +631,6 @@ inline bool IsTurned(f32 angle, f32 target) {
 
 }  // namespace
 
-// 0x710050d130
 u32 Direction::calcSide(f32 angle) const {
     if (m_Flags & DIRECTION_FIX_PERA_DIR) {
         return m_Side;
@@ -634,9 +641,7 @@ u32 Direction::calcSide(f32 angle) const {
     return cos < limit ? (!(sin >= 0.0f) ? 1 : 0) : (!(sin >= 0.0f) ? 2 : 3);
 }
 
-// 0x710050d310
-// The sign tests are `!(x >= 0)` (main's `lt`, true for NaN) and the unchanged tests are written as
-// `!=` tests: in that form main's early returns branch to the one return at the end.
+/** The sign tests are also true for a NaN. */
 void Direction::updateFlip() {
     f32 prev = m_FlipScale;
     if (m_Flags & DIRECTION_SIDE_FROM_ANGLE) {
@@ -661,8 +666,10 @@ void Direction::updateFlip() {
     m_Flags = (m_Flags & ~DIRECTION_FLIP_MASK) | 1;
 }
 
-// The target angle of a model at `angle` from the camera: its side's angle in `sideAngles`,
-// leaning by m_CorrectAngle when the camera is far enough round.
+/**
+ * The target angle of a model at `angle` from the camera: its side's angle in `sideAngles`,
+ * leaning by m_CorrectAngle when the camera is far enough round.
+ */
 inline f32 Direction::calcFlipTarget(f32 angle, const f32* sideAngles) const {
     u32 side = m_Side;
     if (m_Flags & DIRECTION_FREE_TARGET) {
@@ -705,7 +712,7 @@ inline f32 Direction::calcFlipTarget(f32 angle, const f32* sideAngles) const {
     }
 }
 
-// Moves the angle toward its target: three tenths of the way on a frame that steps.
+/** Moves the angle toward its target: three tenths of the way on a frame that steps. */
 inline void Direction::stepTurn() {
     if (m_StopTurn || (m_Flags & DIRECTION_NO_TURN)) {
         return;
@@ -795,8 +802,10 @@ void Direction::calcNormal(f32 camDir, f32, f32 viewAngle, const math::Vec3&, co
     m_Dir = WrapDeg(270.0f - (m_Angle + viewAngle));
 }
 
-// The flip of a model with a back face: its direction from the turn the angle is in, and which
-// face shows when that changes.
+/**
+ * The flip of a model with a back face: its direction from the turn the angle is in, and which
+ * face shows when that changes.
+ */
 inline void Direction::updateBackFlip() {
     f32 angle = m_Angle;
     f32 target = m_TargetAngle;
@@ -978,7 +987,6 @@ void Direction::calcFixFront(f32 camDir, f32 dir, f32, const math::Vec3& pos, co
     }
 }
 
-// 0x710050caa0
 void Direction::update(Chr* chr, const math::Vec3& pos, f32 camDir, f32 dir, f32 viewAngle,
                        const math::Vec3& view, bool fixPeraDir, bool paused) {
     if (!paused) {
@@ -1190,9 +1198,9 @@ bool Direction::isTargetLeft() const {
 }  // namespace chr
 }  // namespace wld
 
-// The other members of the characters' parts that main keeps in this unit: the access state, the
-// partner's timed effect, the talk animation, the NPC's view and area, the emotion balloon, the
-// ride, the jump, the model loads and their containers.
+// The other members of the characters' parts: the access state, the partner's timed effect, the talk
+// animation, the NPC's view and area, the emotion balloon, the ride, the jump, the model loads and their
+// containers.
 
 
 
@@ -1201,12 +1209,12 @@ namespace chr {
 
 namespace {
 
-// The player's settings, through the world's field.
+/** The player's settings, through the world's field. */
 inline fld::player::PlayerParam* GetPlayerParam() {
     return g_Wld->m_FldManager->m_PlayerManager->m_Param.get();
 }
 
-// Marks the access entries of `chr` as ended.
+/** Marks the access entries of `chr` as ended. */
 inline void EndAccessEntries(Chr* chr) {
     for (fld::player::AccessEntry& entry : GetPlayerParam()->m_AccessList) {
         if (entry.chr == chr) {
@@ -1215,12 +1223,12 @@ inline void EndAccessEntries(Chr* chr) {
     }
 }
 
-// The animations of the model `chr` shows now.
+/** The animations of the model `chr` shows now. */
 inline gfx::ModelAnimSet* GetAnimSet(Chr* chr) {
     return chr->m_ModelLoads.m_Model->getObj()->m_AnimSet;
 }
 
-// Sets the blend alpha of channel `index` when an animation plays there.
+/** Sets the blend alpha of channel `index` when an animation plays there. */
 inline void SetAnimeAlpha(Chr* chr, s32 index, f32 alpha) {
     // The object is indexed through data() in one expression (the table index loads first).
     gfx::ModelAnimSet* set = chr->m_ModelLoads.m_Model->m_Objs
@@ -1230,7 +1238,7 @@ inline void SetAnimeAlpha(Chr* chr, s32 index, f32 alpha) {
     }
 }
 
-// Removes the animation of channel `index` when one was played there.
+/** Removes the animation of channel `index` when one was played there. */
 inline void ClearAnime(Chr* chr, s32 index) {
     std::string& name = chr->m_ModelLoads.m_AnimeNames[index];
     if (!name.empty()) {
@@ -1239,7 +1247,7 @@ inline void ClearAnime(Chr* chr, s32 index) {
     }
 }
 
-// Whether the animation of channel `index` still plays.
+/** Whether the animation of channel `index` still plays. */
 inline bool IsAnimePlaying(Chr* chr, s32 index) {
     gfx::ModelAnimSet* set = chr->m_ModelLoads.m_Model->m_Objs
                                  .data()[chr->m_ModelLoads.m_Model->m_CurrentObj]->obj->m_AnimSet;
@@ -1249,8 +1257,12 @@ inline bool IsAnimePlaying(Chr* chr, s32 index) {
 
 }  // namespace
 
-// Makes `name` the motion of `chr` when it follows one and it differs (Chr::changeMotion without
-// the test for animations; inlined into the Affect members).
+/**
+ * Makes `name` the motion of `chr` when it follows one and it differs (Chr::changeMotion without the test for
+ * animations; the Affect members).
+ */
+
+/** Changes the motion to `name` and loads its animations, unless it is the one playing. */
 inline void ChangeMotion(Chr* chr, const char* name) {
     if (chr->m_ModelLoads.m_MotionSource != nullptr && std::strcmp(chr->m_ModelLoads.m_MotionName.c_str(), name) != 0) {
         chr->m_ModelLoads.m_MotionName = name;
@@ -1258,17 +1270,16 @@ inline void ChangeMotion(Chr* chr, const char* name) {
     }
 }
 
-// 0x7100501720
 void Access::update(Chr* player) {
     if (balloonSubType == 0) {
         return;
     }
     bool disabled = state & (1u << (balloonSubType & 0x1f));
-    if (field_8 != 1) {
-        if (field_8 == 0 && !disabled && (chr->m_DrawFlags & DRAW_FLAG_ACCESS) &&
+    if (offerState != 1) {
+        if (offerState == 0 && !disabled && (chr->m_DrawFlags & DRAW_FLAG_ACCESS) &&
             GetPlayerParam()->entryAccess(chr)) {
-            field_48 = 0;
-            field_8 = 1;
+            reserved_48 = 0;
+            offerState = 1;
             offered = true;
         }
         return;
@@ -1277,7 +1288,7 @@ void Access::update(Chr* player) {
         Chr* owner = chr;
         if (owner->m_DrawFlags & (DRAW_FLAG_HIDDEN | DRAW_FLAG_CULLED)) {
             offered = false;
-            field_8 = 2;
+            offerState = 2;
             EndAccessEntries(owner);
             return;
         }
@@ -1286,12 +1297,12 @@ void Access::update(Chr* player) {
             return;
         }
     }
-    field_8 = 0;
+    offerState = 0;
     offered = false;
     EndAccessEntries(chr);
 }
 
-// The fade-in of the talk animation's channel (inlined into update).
+/** The fade-in of the talk animation's channel (update). */
 inline void TalkAnim::fadeIn(f32 step, Chr* chr) {
     m_Frame += step;
     if (m_Frame >= m_ChangeFrame) {
@@ -1305,7 +1316,6 @@ inline void TalkAnim::fadeIn(f32 step, Chr* chr) {
     }
 }
 
-// 0x7100501c40
 void TalkAnim::update(f32 step, Chr* chr) {
     switch (m_Type) {
     case TYPE_WAIT:
@@ -1357,7 +1367,6 @@ void TalkAnim::update(f32 step, Chr* chr) {
     m_State = 2;
 }
 
-// 0x7100502158
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void TalkAnim::start(Chr* chr, const char* name) {
     if (m_FadeState != 0) {
@@ -1374,7 +1383,6 @@ __attribute__((noinline)) void TalkAnim::start(Chr* chr, const char* name) {
     m_State = 0;
 }
 
-// 0x7100502238
 void TalkAnim::startLoop(Chr* chr, const char* name) {
     if (m_State != 0) {
         return;
@@ -1407,7 +1415,6 @@ void TalkAnim::startLoop(Chr* chr, const char* name) {
     m_FadeState = 0;
 }
 
-// 0x71005023a4
 void TalkAnim::cancel(Chr* chr) {
     if (m_FadeState != 0 || m_State != 0) {
         s32 index = m_AlphaIndex;
@@ -1422,7 +1429,6 @@ void TalkAnim::cancel(Chr* chr) {
     m_FadeState = 0;
 }
 
-// 0x7100503214
 void EmotionBalloon::start(f32 frame, s32 type, EmotionBalloonViewType view, bool deferred) {
     if (m_Effect.isValid()) {
         eft::g_Manager->killEffect(m_Effect.m_Effect);
@@ -1448,8 +1454,6 @@ void EmotionBalloon::start(f32 frame, s32 type, EmotionBalloonViewType view, boo
         label = view == EMOTION_BALLOON_VIEW_UPSIDE_DOWN ? "Eff_CMN_FLD_Fukidashi_Question_02"
                                                          : "Eff_CMN_FLD_Fukidashi_Question";
     }
-    // The handle's 0x14 bytes copied as two words and the id word, so &m_Effect is not kept in a
-    // register for a memcpy (main addresses every access from this).
     eft::Handle effect = eft::g_Manager->entry(label.c_str());
     u64* dst = reinterpret_cast<u64*>(&m_Effect);
     const u64* src = reinterpret_cast<const u64*>(&effect);
@@ -1464,8 +1468,6 @@ void EmotionBalloon::start(f32 frame, s32 type, EmotionBalloonViewType view, boo
     m_Elapsed = 0;
 }
 
-// Main has no copy out of line: DirectEmotionBalloonCtrl (script/chr_7.cpp) inlines it at link
-// time, and calls setWorldMatrix because that is one import further away.
 void EmotionBalloon::setAngle(f32 angle) {
     math::Mtx43 mtx;
     mtx.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(angle + 360.0f), 0.0f));
@@ -1478,8 +1480,7 @@ void EmotionBalloon::setAngle(f32 angle) {
     }
 }
 
-// Counts the balloon's time and kills its effect once it is up (Chr::updateShadow
-// takes it from this unit at the link; provisional name).
+/** Counts the balloon's time and kills its effect once it is up (Chr::updateShadow). */
 void UpdateEmotionBalloon(EmotionBalloon* balloon) {
     if (balloon->m_Effect.isValid() && !balloon->m_Deferred) {
         balloon->m_Elapsed += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
@@ -1497,14 +1498,12 @@ void UpdateEmotionBalloon(EmotionBalloon* balloon) {
 namespace fld {
 namespace party {
 
-// 0x71005018ac
 Affect::Affect() : m_Type(0), m_BaseType(0), m_Disabled(false), m_Frames(-1), m_Work() {
     for (std::string& motion : m_Motions) {
         motion = "";
     }
 }
 
-// 0x710050196c
 void Affect::start(chr::Chr* owner, s32 type, s32 frames) {
     if (m_Disabled) {
         return;
@@ -1518,7 +1517,6 @@ void Affect::start(chr::Chr* owner, s32 type, s32 frames) {
     m_Frames = frames;
 }
 
-// 0x7100501a58
 void Affect::update(chr::Chr* owner) {
     if (m_Disabled || m_Frames == -1 || --m_Frames != 0) {
         return;
@@ -1533,7 +1531,6 @@ void Affect::update(chr::Chr* owner) {
     m_Frames = -1;
 }
 
-// 0x7100501b54
 void Affect::stop(chr::Chr* owner) {
     if (m_Disabled || m_Frames != -1) {
         return;
@@ -1552,7 +1549,6 @@ void Affect::stop(chr::Chr* owner) {
 
 namespace npc {
 
-// 0x7100502580
 f32 CalcViewAngle(const chr::Chr* npc, const chr::Chr* target, bool useDir) {
     f32 dir = useDir ? npc->m_Dir : npc->m_Direction.m_Angle;
     if (dir < -180.0f) {
@@ -1574,7 +1570,6 @@ f32 CalcViewAngle(const chr::Chr* npc, const chr::Chr* target, bool useDir) {
     return std::fabs(diff);
 }
 
-// 0x71005024cc
 bool IsInsideView(NpcView view, const chr::Chr* npc, const chr::Chr* target) {
     math::Vec3 diff = target->m_Position - npc->m_Position;
     if (view.top != 0.0f || view.bottom != 0.0f) {
@@ -1588,15 +1583,16 @@ bool IsInsideView(NpcView view, const chr::Chr* npc, const chr::Chr* target) {
     return diff.LengthSquared() <= view.dist * view.dist;
 }
 
-// The origin the view's lines are drawn from (the draw calls are compiled out).
+/** The origin the view's lines are drawn from (the draw calls are compiled out). */
 static inline const math::Vec3& ViewOrigin() {
     static const math::Vec3 s_Zero(nn::util::Vector3f::ConstantZero);
     return s_Zero;
 }
 
-// 0x71005029dc
-// The view's fan in the debug build; the release build keeps the colours and the
-// segment matrices without drawing them.
+/**
+ * The view's fan in the debug build; the release build keeps the colours and the segment matrices without
+ * drawing them.
+ */
 void DrawView(const NpcView& view, const chr::Chr* npc, f32 r, f32 g, f32 b) {
     f32 angle = view.angle;
     f32 segments = (angle + 4.0f) / 5.0f;
@@ -1638,7 +1634,6 @@ void DrawView(const NpcView& view, const chr::Chr* npc, f32 r, f32 g, f32 b) {
     }
 }
 
-// 0x7100502d98
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) bool IsInsideArea(NpcArea area, const chr::Chr* chr) {
     if (area.size.x == 0.0f && area.size.z == 0.0f) {
@@ -1661,9 +1656,10 @@ __attribute__((noinline)) bool IsInsideArea(NpcArea area, const chr::Chr* chr) {
     return -area.size.z <= diff.get_z() && diff.get_z() <= area.size.z;
 }
 
-// The area's box in the debug build; the release build keeps the colour and the
-// box matrix without drawing it.
-// 0x7100502f84
+/**
+ * The area's box in the debug build; the release build keeps the colour and the box matrix without drawing
+ * it.
+ */
 void DrawArea(f32 r, f32 g, f32 b, const NpcArea& area) {
     math::Mtx43 mtx = math::Mtx43::Identity();
     mtx.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(area.rot), 0.0f));
@@ -1682,11 +1678,10 @@ void DrawArea(f32 r, f32 g, f32 b, const NpcArea& area) {
 namespace wld {
 namespace chr {
 
-// 0x7100503388
 Ride::Ride()
     : model(nullptr), unit(nullptr), boneIndex(-1), ignoreVisible(false), keepHitMap(false),
       keepFollowFlag(true), keepRelative(false), relativeFirst(false), moveOnly(false),
-      boneLocal(false), field_7b(false), field_7c(false), localMtx(math::Mtx43::Identity()),
+      boneLocal(false), hasLocalMtx(false), keepLocalMtx(false), localMtx(math::Mtx43::Identity()),
       mtx(math::Mtx43::Identity()), flipMtx(math::Mtx43::Identity()) {
     locator[0] = '\0';
     locatorMtx = nullptr;
@@ -1694,7 +1689,6 @@ Ride::Ride()
     flipScale = 1.0f;
 }
 
-// 0x7100503e90
 void Ride::detach() {
     if (Chr* ridden = chr.get()) {
         ridden->m_Ridden = false;
@@ -1702,13 +1696,12 @@ void Ride::detach() {
     *this = Ride();
 }
 
-// The matrix the rider follows on `ridden`: its bone `boneIndex` (world, or local with
-// boneLocal), or the model's world matrix without a bone. Null for a bone past the skeleton.
+/**
+ * The matrix the rider follows on `ridden`: its bone `boneIndex` (world, or local with
+ * boneLocal), or the model's world matrix without a bone. Null for a bone past the skeleton.
+ */
 inline const nn::util::MatrixRowMajor4x3fType* Ride::getFollowMtx(base::Model* rideModel) {
     if (boneIndex >= 0) {
-        // Main reloads model->obj->locators inside each arm (no common load above the boneLocal
-        // test): the boneLocal arm starts with `local`'s lifetime, which stops SimplifyCFG from
-        // hoisting the shared loads.
         if (boneLocal) {
             nn::util::MatrixRowMajor4x3fType local;
             if (const nn::util::MatrixRowMajor4x3fType* bone =
@@ -1736,15 +1729,14 @@ __attribute__((always_inline, flatten)) static inline const math::Mtx43& RideIde
     return math::Mtx43::Identity();
 }
 
-// The model's render unit shown now, or null.
+/** The model's render unit shown now, or null. */
 // FAKE: a helper: main keeps the null paths of the handle lookup before it, which clang drops when
 // the member reads are written in Ride::attach itself.
 static inline base::ModelUnit* GetCurrentUnit(const base::Model* model) {
     return model->m_Objs.empty() ? nullptr : model->m_Objs[model->m_CurrentObj];
 }
 
-// nn::util::neon::MatrixInverse4x3 with its steps in the order Ride::attach's inlined copy has them
-// (as gfx/lct/locator.cpp's).
+/** nn::util::neon::MatrixInverse4x3 with its steps in another order (as in gfx/lct/locator.cpp). */
 static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
         m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
@@ -1815,7 +1807,6 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     return inverse;
 }
 
-// 0x71005035dc
 bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
     detach();
     Chr* ridden = target.get();
@@ -1886,8 +1877,8 @@ bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
         }
     }
     base = math::Mtx43(follow->_m);
-    // FIXME: main tests 0x78 (relativeFirst, FollowParam+0x9) here for the position-only placement,
-    // which the names of 0x78 and 0x79 do not fit.
+    // Unknown: 0x78 (relativeFirst) is tested here for the position-only placement, which the names of 0x78
+    // and 0x79 do not fit.
     if (relativeFirst) {
         if (relative != nullptr) {
             pos = math::Mtx43(*relative).get_axis_w();
@@ -1934,7 +1925,6 @@ bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
     return true;
 }
 
-// 0x7100504174
 bool Ride::isFlipped() const {
     Chr* ridden = chr.get();
     if (ridden != nullptr && ridden->m_ModelLoads.m_ModelKind == 1) {
@@ -1943,7 +1933,6 @@ bool Ride::isFlipped() const {
     return false;
 }
 
-// 0x71005041cc
 void Ride::update() {
     locatorMtx = nullptr;
     Chr* ridden = chr.get();
@@ -1967,7 +1956,6 @@ void Ride::update() {
         }
     } else {
         base::Model* rideModel = ridden->m_ModelLoads.m_Model.get();
-        // Compared as the handle's object: main keeps that pointer apart from the model's.
         gfx::HandlePtr* rideObject = rideModel;
         base::ModelUnit* rideUnit = rideModel == nullptr || rideModel->m_Objs.empty()
                                   ? nullptr
@@ -1999,8 +1987,6 @@ void Ride::update() {
         rot.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(180.0f), 0.0f));
     }
     if (flipVal < 0.0f) {
-        // Negated from the values computed above (main's `fneg s0, s8` / `fneg s1, s9`), not
-        // reloaded from the members.
         flipDir = -dir;
         flipScale = -(dir * flipVal);
     }
@@ -2012,7 +1998,6 @@ void Ride::update() {
     }
 }
 
-// 0x7100504718
 const math::Mtx43& Ride::getMtx() {
     math::Mtx43& out = mtx;
     if (locatorMtx == nullptr) {
@@ -2036,8 +2021,7 @@ const math::Mtx43& Ride::getMtx() {
     return out;
 }
 
-// Places the rider's model on what it follows.
-// 0x710050494c
+/** Places the rider's model on what it follows. */
 void Ride::apply() {
     if (chr.get() == nullptr) {
         return;
@@ -2073,8 +2057,7 @@ void Ride::apply() {
     }
 }
 
-// Whether the character carries any rider.
-// 0x7100504b84
+/** Whether the character carries any rider. */
 bool RiderScope::hasRiders() const {
     for (Ride* rider : owner->m_Riders) {
         if (rider != nullptr) {
@@ -2084,8 +2067,7 @@ bool RiderScope::hasRiders() const {
     return false;
 }
 
-// Places every rider of the character.
-// 0x7100504c98
+/** Places every rider of the character. */
 void RiderScope::updateRiders() {
     for (u32 i = 0; i < sizeof(chr->m_Riders) / sizeof(chr->m_Riders[0]); ++i) {
         if (chr->m_Riders[i] != nullptr) {
@@ -2094,8 +2076,7 @@ void RiderScope::updateRiders() {
     }
 }
 
-// 0x7100504ebc: how far the jump rises this frame on top of `y`; `fixed` keeps the speed,
-// `noRise` reports no rise.
+/** How far the jump rises this frame on top of `y`; `fixed` keeps the speed, `noRise` reports no rise. */
 f32 Jump::calcHeight(f32 y, Chr* chr, bool noRise, bool fixed) {
     const JumpData* data = this->data;
     bool slow = data->slow;
@@ -2151,8 +2132,7 @@ f32 Jump::calcHeight(f32 y, Chr* chr, bool noRise, bool fixed) {
     return rise + y;
 }
 
-// Moves the jump on until its speed falls under `speed`.
-// 0x7100504ffc
+/** Moves the jump on until its speed falls under `speed`. */
 void Jump::skipTo(f32 target) {
     if (!falling) {
         speed() = (target * 30.0f) / 60.0f;
@@ -2180,21 +2160,21 @@ void Jump::skipTo(f32 target) {
 }  // namespace chr
 }  // namespace wld
 
-// The model loads. FIXME: ModelCtrl spans Chr 0x740 to 0x8a0 (0x160 bytes) in main, and the
-// members Chr declares from 0x7d0 to 0x888 (m_Model to m_MotionName) are its members; the
-// functions below use the names of include/wld/chr/chr.h's ModelCtrl comment.
+// The model loads. ModelCtrl spans Chr 0x740 to 0x8a0, and the members Chr declares from 0x7d0 to 0x888
+// (m_Model to m_MotionName) are its members; the functions below use the names of include/wld/chr/chr.h's
+// ModelCtrl comment.
 
 namespace wld {
 namespace chr {
 
 namespace {
 
-// The animations of the render object shown now of `model`.
+/** The animations of the render object shown now of `model`. */
 inline gfx::ModelAnimSet* GetObjAnimSet(base::Model* model) {
     return model->m_Objs.data()[model->m_CurrentObj]->obj->m_AnimSet;
 }
 
-// Whether `name` is the animation `motion` names (an empty one matches an empty motion).
+/** Whether `name` is the animation `motion` names (an empty one matches an empty motion). */
 inline bool SameName(const std::string& name, std::string_view other) {
     return name.size() == other.size() &&
            (other.empty() || std::memcmp(name.data(), other.data(), other.size()) == 0);
@@ -2208,11 +2188,10 @@ inline bool SameName(const char* name, std::string_view other) {
 
 }  // namespace
 
-// 0x7100505070
 ModelCtrl::ModelCtrl(gfx::SceneObj* scene)
-    // The unmapped members at 0xf8 to 0x110 are cleared as well.
+    /** The unmapped members at 0xf8 to 0x110 are cleared as well. */
     : m_Variants(), m_Variant(0), m_Model(), m_ModelKind(0), m_Scene(nullptr), m_ModelStyle(0), m_Flat(false),
-      m_AnimeNames(16), m_LightAnimeNames(2), m_UnkF8(), m_MotionSource(nullptr), m_ObjIndices(),
+      m_AnimeNames(16), m_LightAnimeNames(2), m_SavedAnime(), m_MotionSource(nullptr), m_ObjIndices(),
       m_MotionName(), m_Motions() {
     m_Set.reset(new ModelSet());
     if (scene != nullptr) {
@@ -2224,12 +2203,10 @@ ModelCtrl::ModelCtrl(gfx::SceneObj* scene)
     }
 }
 
-// 0x71005051d4
 ModelCtrl::~ModelCtrl() {
     if (base::Model* model = m_Model.get()) {
         for (s64 i = 0; static_cast<s32>(i) < static_cast<s32>(model->m_Objs.size()); i++) {
             model->m_CurrentObj = i;
-            // main tests the list for emptiness and the unit, not the unit's object.
             if (!model->m_Objs.empty()) {
                 if (base::ModelUnit* unit = model->m_Objs[i]) {
                     gfx::models::DefaultObj* obj = unit->obj;
@@ -2244,9 +2221,10 @@ ModelCtrl::~ModelCtrl() {
     }
 }
 
-// The motions of the loads' data: for each, the animations of every model style, keyed by the
-// names the motion asks for. Not static: main inlines it into setup only at the link, so setup's
-// null check of m_MotionSource is not merged with the loads here.
+/**
+ * The motions of the loads' data: for each, the animations of every model style, keyed by the names the
+ * motion asks for.
+ */
 void BuildMotions(ModelCtrl* loads) {
     loads->m_Motions = std::vector<ModelCtrl::Motion>();
     for (u32 i = 0; i < loads->m_MotionSource->motionCount; i++) {
@@ -2275,9 +2253,10 @@ void BuildMotions(ModelCtrl* loads) {
     }
 }
 
-// Loads the models of `data` (their files under each model's directory) and builds
-// the motion table from its animation lists.
-// 0x7100505a84
+/**
+ * Loads the models of `data` (their files under each model's directory) and builds the motion table from its
+ * animation lists.
+ */
 void ModelCtrl::setup(const ModelData* data, bool now, const char* textureSuffix, bool noLight,
                        const ModelFilter& filter) {
     m_MotionSource = data;
@@ -2329,8 +2308,10 @@ void ModelCtrl::setup(const ModelData* data, bool now, const char* textureSuffix
     }
 }
 
-// The slot's resource is released and its handle emptied (the destructor's and the move
-// assignment's first part).
+/**
+ * The slot's resource is released and its handle emptied (the destructor's and the move
+ * assignment's first part).
+ */
 static inline void ReleaseSlotHandle(res::ResHandle& handle) {
     if (handle.get() != nullptr) {
         res::g_ResManager->release(res::ResHandle(handle.get()));
@@ -2365,7 +2346,6 @@ __attribute__((noinline)) ResSlot<res::ResLight>::~ResSlot() {
     }
 }
 
-// 0x710050989c
 // FAKE: noinline: main calls it out of line from the move constructor of the texture slot.
 template <>
 __attribute__((noinline)) ResSlot<res::ResTexture>& ResSlot<res::ResTexture>::operator=(ResSlot&& other) {
@@ -2379,7 +2359,6 @@ __attribute__((noinline)) ResSlot<res::ResTexture>& ResSlot<res::ResTexture>::op
     return *this;
 }
 
-// 0x71005092a8 for ResTexture (inline in ModelSet::load for the others)
 template <class T>
 ResSlot<T>::ResSlot(const char* path, bool now) : name(path) {
     res::ResHandle h;
@@ -2403,8 +2382,10 @@ __attribute__((noinline)) ResSlot<res::ResTexture>::ResSlot(const char* path, bo
     handle = h;
 }
 
-// The slot's resource when the handle names a T. A slot is ready once it names one; a loaded
-// file is set up first (ResCast).
+/**
+ * The slot's resource when the handle names a T. A slot is ready once it names one; a loaded
+ * file is set up first (ResCast).
+ */
 template <class T>
 static inline T* SlotResource(const res::ResHandle& handle) {
     res::Res* res = handle.get();
@@ -2414,7 +2395,6 @@ static inline T* SlotResource(const res::ResHandle& handle) {
     return static_cast<T*>(res);
 }
 
-// 0x7100509fa4
 template <>
 bool ResSlot<res::ResModel>::isReady() {
     res::ResModel* res = SlotResource<res::ResModel>(handle);
@@ -2427,7 +2407,6 @@ bool ResSlot<res::ResModel>::isReady() {
     return true;
 }
 
-// 0x710050a0f8
 template <>
 bool ResSlot<res::ResTexture>::isReady() {
     res::ResTexture* res = SlotResource<res::ResTexture>(handle);
@@ -2440,7 +2419,6 @@ bool ResSlot<res::ResTexture>::isReady() {
     return true;
 }
 
-// 0x710050a24c
 template <>
 bool ResSlot<res::ResLight>::isReady() {
     res::ResLight* res = SlotResource<res::ResLight>(handle);
@@ -2452,9 +2430,10 @@ bool ResSlot<res::ResLight>::isReady() {
 }
 
 
-// The move constructor is inline in the files' constructor: the empty slot takes the other's
-// handle and name, and leaves the other empty. The texture slot's goes through its assignment
-// (0x710050989c).
+/**
+ * The move constructor is inline in the files' constructor: the empty slot takes the other's handle and name,
+ * and leaves the other empty. The texture slot's goes through its assignment.
+ */
 template <class T>
 ResSlot<T>::ResSlot(ResSlot&& other) {
     if (&other != this) {
@@ -2470,7 +2449,7 @@ ResSlot<res::ResTexture>::ResSlot(ResSlot&& other) {
     *this = std::move(other);
 }
 
-// The same move with the test made by the files' move constructor.
+/** The same move with the test made by the files' move constructor. */
 template <class T>
 ResSlot<T>::ResSlot(ResSlot&& other, bool isSelf) {
     if (!isSelf) {
@@ -2481,7 +2460,7 @@ ResSlot<T>::ResSlot(ResSlot&& other, bool isSelf) {
     }
 }
 
-// Whether a files' move takes from itself (the light's and the extra model's test).
+/** Whether a files' move takes from itself (the light's and the extra model's test). */
 // FAKE: the annotated zero: main compares the two entries of vector's growth loop themselves; plain
 // pointers fold to the loop's own pointers, one entry further.
 static inline bool IsSameLoad(const ModelSet::Load* self, const ModelSet::Load* other) {
@@ -2496,7 +2475,6 @@ inline ModelSet::Load::Load(Load&& other, bool isSelf)
       light(std::move(other.light), isSelf),
       extra(std::move(other.extra), isSelf) {}
 
-// 0x710050971c
 ModelSet::Load::Load(ResSlot<res::ResModel>&& model, ResSlot<res::ResTexture>&& texture,
                      ResSlot<res::ResLight>&& light, ResSlot<res::ResModel>&& extra)
     : model(std::move(model)),
@@ -2504,7 +2482,6 @@ ModelSet::Load::Load(ResSlot<res::ResModel>&& model, ResSlot<res::ResTexture>&& 
       light(std::move(light)),
       extra(std::move(extra)) {}
 
-// 0x7100506808
 void ModelSet::load(const char* model, const char* texture, const char* light, const char* extra,
                     bool now) {
     bool hasTexture = texture != nullptr && texture[0] != '\0';
@@ -2521,8 +2498,7 @@ void ModelSet::load(const char* model, const char* texture, const char* light, c
                        std::move(extraRes));
 }
 
-// Loads one model `name` of `dir` with the texture and model variants given.
-// 0x7100506f0c
+/** Loads one model `name` of `dir` with the texture and model variants given. */
 void ModelCtrl::request(const char* dir, const char* name, bool now, bool noTexture,
                       const char* textureSuffix, const char* extraSuffix) {
     m_MotionSource = nullptr;
@@ -2552,7 +2528,6 @@ void ModelCtrl::request(const char* dir, const char* name, bool now, bool noText
     m_Set->load(modelPath, texturePath, lightPath, extraPath, now);
 }
 
-// 0x71005070d0
 bool ModelSet::isDone() const {
     for (const Load& load : loads) {
         if (!const_cast<Load&>(load).model.isReady()) {
@@ -2578,9 +2553,10 @@ bool ModelSet::isDone() const {
     return true;
 }
 
-// Copies the textures of the first load's extra model into the same-named
-// textures of `model`'s render object, then lets the extra model go (gmap::state::Prepare).
-// 0x7100507210
+/**
+ * Copies the textures of the first load's extra model into the same-named textures of `model`'s render
+ * object, then lets the extra model go (gmap::state::Prepare).
+ */
 void ModelSet::copyExtraTextures(base::Model* model) {
     ResSlot<res::ResModel>& extra = loads.at(0).extra;
     res::Res* res = extra.handle.get();
@@ -2614,7 +2590,7 @@ void ModelSet::copyExtraTextures(base::Model* model) {
 
 namespace color {
 
-// wld::chr::color's texture request (see color.h).
+/** wld::chr::color's texture request (see color.h). */
 void RequestMarioTexture(ModelCtrl& loads, s32 index, const char* texture) {
     char path[0x80] = {};
     std::snprintf(path, sizeof(path), "contents:/%s/%s.bntx", "character/pera", texture);
@@ -2625,9 +2601,10 @@ void RequestMarioTexture(ModelCtrl& loads, s32 index, const char* texture) {
 
 }  // namespace color
 
-// Asks for the texture `name` of render object `index` (chr::SetBadgeColor);
-// applyTextures puts it on once it has loaded.
-// 0x7100507450
+/**
+ * Asks for the texture `name` of render object `index` (chr::SetBadgeColor); applyTextures puts it on once it
+ * has loaded.
+ */
 void ModelSet::requestTexture(u32 index, std::string_view name, bool now) {
     std::string path(name);
     ResSlot<res::ResTexture> texture =
@@ -2635,8 +2612,7 @@ void ModelSet::requestTexture(u32 index, std::string_view name, bool now) {
     textures[index] = std::move(texture);
 }
 
-// Puts the textures asked for on `model` once they have loaded.
-// 0x71005076a8
+/** Puts the textures asked for on `model` once they have loaded. */
 void ModelSet::applyTextures(base::Model* model) {
     for (auto& entry : textures) {
         s32 index = entry.first;
@@ -2681,8 +2657,7 @@ void DestroyModelAnime(ModelCtrl& ctrl, s32 index) {
     }
 }
 
-// Takes the texture of render object `index` off.
-// 0x7100507904
+/** Takes the texture of render object `index` off. */
 void ModelCtrl::resetTexture(u32 index) {
     ModelSet* set = m_Set.get();
     base::Model* model = static_cast<base::Model*>(util::GetHandleObject(m_Model));
@@ -2706,6 +2681,7 @@ void ModelCtrl::resetTexture(u32 index) {
     set->loads[static_cast<s32>(index)].texture = ResSlot<res::ResTexture>();
 }
 
+/** Sets m_Flag of a paper character; a change also sets the first of its m_FirstCalcFlags. */
 // FAKE: an inline setter, so that `flip`'s bool conversion is made where it is used.
 inline void SetPeraFlag(gfx::models::PeraChara* pera, bool flag) {
     if (pera->m_Flag != flag) {
@@ -2714,8 +2690,7 @@ inline void SetPeraFlag(gfx::models::PeraChara* pera, bool flag) {
     pera->m_Flag = flag;
 }
 
-// Flips the paper model with the ride (Chr::applyRideMtx).
-// 0x7100507ad8
+/** Flips the paper model with the ride (Chr::applyRideMtx). */
 void ModelCtrl::setFlip(bool flip) {
     if (m_ModelKind != 1) {
         return;
@@ -2730,7 +2705,6 @@ void ModelCtrl::setFlip(bool flip) {
     SetPeraFlag(pera, flip);
 }
 
-// 0x7100507b4c
 void ModelCtrl::reload(bool) {
     for (size_t i = 0; m_AnimeNames.size() > i; i++) {
         std::string& name = m_AnimeNames[i];
@@ -2763,9 +2737,10 @@ void ModelCtrl::reload(bool) {
     }
 }
 
-// Makes `name` the motion; with `check`, nothing changes when it already is. The
-// animations of every channel are removed. Whether the model follows motions.
-// 0x7100507d68
+/**
+ * Makes `name` the motion; with `check`, nothing changes when it already is. The animations of every channel
+ * are removed. Whether the model follows motions.
+ */
 bool ModelCtrl::setMotion(const char* name, bool check) {
     if (m_MotionSource == nullptr) {
         return false;
@@ -2784,8 +2759,7 @@ bool ModelCtrl::setMotion(const char* name, bool check) {
     return true;
 }
 
-// The number of animation channels (chr::ResizeCh, the battle set-ups).
-// 0x7100507e78
+/** The number of animation channels (chr::ResizeCh, the battle set-ups). */
 void ModelCtrl::resizeCh(s32 count) {
     m_AnimeNames.resize(count);
     m_AnimeNames.shrink_to_fit();
@@ -2795,8 +2769,10 @@ void ModelCtrl::resizeCh(s32 count) {
     }
 }
 
-// The render object of the motion entry `anime` shown, switching to it (with every channel's
-// animation removed but channel `index`) when another is shown.
+/**
+ * The render object of the motion entry `anime` shown, switching to it (with every channel's
+ * animation removed but channel `index`) when another is shown.
+ */
 inline void ModelCtrl::selectObj(const AnimeEntry* anime, s32 index) {
     if (static_cast<s32>(m_Model.get()->m_CurrentObj) ==
         anime->objIndex + m_Variants[m_Variant].objBase) {
@@ -2817,9 +2793,10 @@ inline void ModelCtrl::selectObj(const AnimeEntry* anime, s32 index) {
     model->m_CurrentObj = anime->objIndex + m_Variants[m_Variant].objBase;
 }
 
-// Plays the animation `name` of the motion on channel `index`; 1 when it already
-// plays and `force` is not set, else 0.
-// 0x7100507f98
+/**
+ * Plays the animation `name` of the motion on channel `index`; 1 when it already plays and `force` is not
+ * set, else 0.
+ */
 s32 ModelCtrl::changeAnime(const char* name, s32 index, bool force, u64 flags) {
     if (!force && m_AnimeNames[index] == name) {
         return 1;
@@ -2841,7 +2818,7 @@ s32 ModelCtrl::changeAnime(const char* name, s32 index, bool force, u64 flags) {
         // FAKE: main reloads slot.object from &slot.object after strcmp while reusing the serial check.
         util::HandlePtr** objPtr = &util::g_HandleSlots[m_Model.m_Type][m_Model.m_Index].object;
         FAKE_VALUE(objPtr);
-        base::Model* obj = reinterpret_cast<base::Model*>(*objPtr);
+        base::Model* obj = static_cast<base::Model*>(*objPtr);
         base::Model* model =
             util::g_HandleSlots[m_Model.m_Type][m_Model.m_Index].serial == m_Model.m_Serial
                 ? obj
@@ -2859,7 +2836,6 @@ s32 ModelCtrl::changeAnime(const char* name, s32 index, bool force, u64 flags) {
     return 0;
 }
 
-// 0x7100508570
 const ModelCtrl::AnimeEntry* ModelCtrl::findAnime(std::string_view motion, s32 style,
                                                      std::string_view name, bool fallback) {
     auto it = m_Motions.begin();
@@ -2928,9 +2904,10 @@ const ModelCtrl::AnimeEntry* ModelCtrl::findAnime(std::string_view motion, s32 s
     }
 }
 
-// Turns the material animation of the model's "Pera" material on or off in every
-// animation playing (chr::SetFlat).
-// 0x7100508588
+/**
+ * Turns the material animation of the model's "Pera" material on or off in every animation playing
+ * (chr::SetFlat).
+ */
 void ModelCtrl::setFlat(bool flat) {
     m_Flat = flat;
     gfx::models::DefaultObj* obj = m_Model->getObj();
@@ -2956,8 +2933,7 @@ void ModelCtrl::setFlat(bool flat) {
     }
 }
 
-// The index of the model called `name` in `data`, or -1. No copy in main: SlitModelCtrl::update
-// inlines it at the link (its own search loop is unswitched before that).
+/** The index of the model called `name` in `data`, or -1. */
 s32 FindModelIndex(const ModelData* data, std::string_view name) {
     for (u32 i = 0; i < static_cast<u32>(data->modelCount); i++) {
         if (name.empty() ? data->models[i].name[0] == '\0' : SameName(data->models[i].name, name)) {
@@ -2967,9 +2943,10 @@ s32 FindModelIndex(const ModelData* data, std::string_view name) {
     return -1;
 }
 
-// Plays animation `name` of the render object `model` on channel `index`; 0 when
-// played, 1 when it already plays on that object, 2 when there is no such object.
-// 0x7100508794
+/**
+ * Plays animation `name` of the render object `model` on channel `index`; 0 when played, 1 when it already
+ * plays on that object, 2 when there is no such object.
+ */
 s32 ModelCtrl::changeObjAnime(std::string_view model, std::string_view name, s32 index) {
     std::string anime(name);
     const char* animeStr = anime.c_str();
@@ -3021,7 +2998,7 @@ s32 ModelCtrl::changeObjAnime(std::string_view model, std::string_view name, s32
     // FAKE: a hidden copy of the slot index, which keeps the two reads of the slot apart.
     size_t objIdx = idx;
     FAKE_VALUE(objIdx);
-    wld::base::Model* objPtr = reinterpret_cast<wld::base::Model*>(slots[objIdx].object);
+    wld::base::Model* objPtr = static_cast<wld::base::Model*>(slots[objIdx].object);
     wld::base::Model* target = serial == m_Model.m_Serial ? objPtr : nullptr;
     FAKE_VALUE(target);
     target->changeAnime(animeStr, index, 0);
@@ -3031,9 +3008,10 @@ s32 ModelCtrl::changeObjAnime(std::string_view model, std::string_view name, s32
     return 0;
 }
 
-// Whether playing `name` on channel `index` would switch the render object
-// (Chr::changeAnime asks before it plays).
-// 0x7100508b60
+/**
+ * Whether playing `name` on channel `index` would switch the render object (Chr::changeAnime asks before it
+ * plays).
+ */
 bool ModelCtrl::changesObj(const char* name, s32 index) {
     if (m_AnimeNames[index] == name) {
         return false;
@@ -3056,19 +3034,17 @@ bool ModelCtrl::changesObj(const char* name, s32 index) {
     return true;
 }
 
-// 0x7100508ce0
 bool ModelCtrl::hasAnime(const char* name, s32 style, bool fallback) {
     const AnimeEntry* anime = findAnime(m_MotionName, style, name, fallback);
     if (anime != nullptr && !anime->name.empty()) {
         return true;
     }
-    // The slot array is read before the slot index (main's order of the two loads).
     base::Model* model = m_Model.get();
     base::ModelUnit* const* objs = model->m_Objs.data();
     return objs[model->m_CurrentObj]->obj->m_AnimSet->hasAnime(name);
 }
 
-// The motion entry of the current motion, or end (inlined into the style tests).
+/** The motion entry of the current motion, or end (the style tests). */
 static inline std::vector<ModelCtrl::Motion>::const_iterator FindMotionIt(
     const std::vector<ModelCtrl::Motion>& motions, const std::string& name) {
     if (motions.empty()) {
@@ -3087,38 +3063,31 @@ inline const ModelCtrl::Motion* ModelCtrl::findMotion() const {
     return it != m_Motions.end() ? &*it : nullptr;
 }
 
-// 0x7100508dd0
 bool ModelCtrl::hasBackModel() {
     auto it = FindMotionIt(m_Motions, m_MotionName);
     return it != m_Motions.end() && !it->styles[1].empty();
 }
 
-// 0x7100508ec8
 bool ModelCtrl::hasNoBackModel() {
     auto it = FindMotionIt(m_Motions, m_MotionName);
     return it != m_Motions.end() && !it->styles[2].empty();
 }
 
-// 0x7100508fc0
 bool ModelCtrl::hasAltModel() {
     auto it = FindMotionIt(m_Motions, m_MotionName);
     return it != m_Motions.end() && !it->styles[3].empty();
 }
 
-// 0x71005090b8
 bool ModelCtrl::hasAltBackModels() {
     auto it = FindMotionIt(m_Motions, m_MotionName);
     return it != m_Motions.end() && !it->styles[4].empty() && !it->styles[5].empty();
 }
 
-// 0x71005091bc
 bool ModelCtrl::hasMotion() {
     return FindMotionIt(m_Motions, m_MotionName) != m_Motions.end();
 }
 
-// Adds a render object for each load that has loaded to `model`, with its texture
-// and its light animations.
-// 0x710050a65c
+/** Adds a render object for each load that has loaded to `model`, with its texture and its light animations. */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void ModelSet::build(base::Model* model, const char* name, s32 type, const s32& option) {
     for (auto it = loads.begin(); it != loads.end(); ++it) {
@@ -3172,7 +3141,7 @@ __attribute__((noinline)) void ModelSet::build(base::Model* model, const char* n
     model->m_CurrentObj = 0;
 }
 
-// build() with the default option, for callers in other units.
+/** build() with the default option, for callers in other units. */
 // FAKE: invented out-of-line helper, not in main: the option temporary is 8 bytes aligned and only
 // reaches the caller's frame when this body is inlined at the link.
 void BuildModelSet(ModelSet* set, base::Model* model, const char* name, s32 type) {

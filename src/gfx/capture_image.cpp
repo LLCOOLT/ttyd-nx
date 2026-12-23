@@ -1,7 +1,5 @@
-// gfx::CaptureImage.
-//
-// Lambda numbers: main numbers _writeStencilMask's element filter $_0, then the constructor's
-// sampler and state lambdas $_1-$_7, so _writeStencilMask comes before the constructor here.
+// gfx::CaptureImage: copies of the frame that the menus, the transitions and the battle draw.
+// _writeStencilMask comes before the constructor because the game's lambda types are numbered in that order.
 
 #include <cstring>
 
@@ -30,10 +28,10 @@ static_assert(offsetof(CaptureImage, m_UsesViewport) == 0xa29, "");
 
 namespace {
 
-// The barrier between the copies: the primitives drawn, then the textures read again.
+/** The barrier between the copies: the primitives drawn, then the textures read again. */
 const int COPY_BARRIER = NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT;
 
-// The first view of `buffer` and its slot.
+/** The first view of `buffer` and its slot. */
 CaptureImage::StackTexture MakeStackTexture(ColorBuffer* buffer) {
     CaptureImage::StackTexture texture;
     texture.m_View = buffer->m_Views.get();
@@ -41,8 +39,7 @@ CaptureImage::StackTexture MakeStackTexture(ColorBuffer* buffer) {
     return texture;
 }
 
-// Sets the viewport and the scissor rectangle to `x`, `y`, `width`, `height` (Manager::setViewport
-// at an origin; inlined).
+/** Sets the viewport and the scissor rectangle to `x`, `y`, `width`, `height`. */
 void SetViewport(Manager* manager, CommandBuffer& buffer, f32 x, f32 y, f32 width, f32 height) {
     nn::gfx::ViewportScissorState& state = manager->m_ViewportStates[manager->getDrawThreadIndex()].m_State;
     nn::gfx::ViewportScissorState::Data* data = state.ToData();
@@ -61,7 +58,7 @@ void SetViewport(Manager* manager, CommandBuffer& buffer, f32 x, f32 y, f32 widt
 
 }  // namespace
 
-// 0x71009cdbc0
+/** Writes the stencil mask of the scene's elements of model shader 0xd (name from its lambda's RTTI). */
 void CaptureImage::_writeStencilMask(CommandBuffer& buffer) {
     if (!m_WritesStencilMask) {
         return;
@@ -90,7 +87,7 @@ void CaptureImage::_writeStencilMask(CommandBuffer& buffer) {
     } else {
         buffer.current().SetDepthStencilState(&m_MaskDepthStencil);
     }
-    // FIXME: pass 11 of the renderer's views, which drawPicked culls against; not traced.
+    // Pass 11 of the renderer's views, which drawPicked culls against.
     Manager* manager = m_Manager;
     manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
     m_Manager->m_Renderer->clearDrawCache();
@@ -98,10 +95,9 @@ void CaptureImage::_writeStencilMask(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
 }
 
-// The screen size the viewport is given in, stored as one vector.
-static const float32x2_t kScreenSize = {1600.0f, 900.0f};
+/** The screen size the viewport is given in, stored as one vector. */
+static const float32x2_t SCREEN_SIZE = {1600.0f, 900.0f};
 
-// 0x71009cc56c
 CaptureImage::CaptureImage(Manager& manager)
     : ScreenSpaceObj(manager, InitArg(0)),
       m_StackBuffers{},
@@ -128,7 +124,7 @@ CaptureImage::CaptureImage(Manager& manager)
     m_CopyShaders[1]->selectProgram();
 
     m_Viewport = math::Vec4(0.0f, 0.0f, 1600.0f, 900.0f);
-    vst1_f32(m_ViewportScreen, kScreenSize);
+    vst1_f32(m_ViewportScreen, SCREEN_SIZE);
     m_StackBuffers[0] = m_Manager->findColorBuffer("capture_r10g10b10a2");
     m_StackTextures[0] = MakeStackTexture(m_StackBuffers[0]);
     m_StackBuffers[1] = m_Manager->findColorBuffer("capture_r10g10b10a2-1");
@@ -242,12 +238,14 @@ CaptureImage::CaptureImage(Manager& manager)
     util::InitializeBlendState(&m_AlphaBlend, 0, 1, 8, false, &m_Finalizer);
 }
 
-// 0x71009ccfb4
 CaptureImage::~CaptureImage() {
     m_Finalizer.finalize();
 }
 
-// 0x71009cd21c
+/**
+ * Starts a requested capture while m_HoldsCapture is set, follows the screen size and gives the monitor
+ * components of the scene's models the viewport.
+ */
 void CaptureImage::calc() {
     if (m_HoldsCapture) {
         if (!m_IsCaptureRequested) {
@@ -268,7 +266,6 @@ void CaptureImage::calc() {
     }
     s32 width = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Width;
     s32 height = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Height;
-    // The screen size read as one pair (main: ldr d, lane 1 moved out).
     float32x2_t screen = vld1_f32(m_ViewportScreen);
     f32 x = vgetq_lane_f32(m_Viewport._v, 0);
     f32 y = vgetq_lane_f32(m_Viewport._v, 1);
@@ -286,10 +283,10 @@ void CaptureImage::calc() {
     f32 yRate = scaledY / screenHeight;
     f32 widthRate = scaledWidth / screenWidth;
     f32 heightRate = scaledHeight / screenHeight;
-    f32 param0 = 1.0f / widthRate;
-    f32 param2 = ((-x * scaleX) / screenWidth) * param0;
-    f32 param1 = 1.0f / heightRate;
-    f32 param3 = param1 * (yRate + heightRate - 1.0f);
+    f32 scaleU = 1.0f / widthRate;
+    f32 offsetU = ((-x * scaleX) / screenWidth) * scaleU;
+    f32 scaleV = 1.0f / heightRate;
+    f32 offsetV = scaleV * (yRate + heightRate - 1.0f);
     for (ModelObj* model : scene->m_Models) {
         if (model == nullptr) {
             continue;
@@ -298,14 +295,14 @@ void CaptureImage::calc() {
         if (monitor == nullptr) {
             continue;
         }
-        monitor->m_ScreenParams[0] = param0;
-        monitor->m_ScreenParams[1] = param1;
-        monitor->m_ScreenParams[2] = param2;
-        monitor->m_ScreenParams[3] = param3;
+        monitor->m_ScreenParams[0] = scaleU;
+        monitor->m_ScreenParams[1] = scaleV;
+        monitor->m_ScreenParams[2] = offsetU;
+        monitor->m_ScreenParams[3] = offsetV;
     }
 }
 
-// 0x71009cd484
+/** Clears the captures when asked, then copies the frame into the capture. */
 void CaptureImage::draw(CommandBuffer& buffer) {
     if (m_IsCleared) {
         for (s32 i = 0; i < 2; i++) {
@@ -313,7 +310,7 @@ void CaptureImage::draw(CommandBuffer& buffer) {
             nn::gfx::ColorTargetView* clearTarget = m_StackBuffers[i]->m_Targets.get();
             buffer.m_Buffers[current].ClearColor(clearTarget, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
             m_Viewport = math::Vec4(0.0f, 0.0f, 1600.0f, 900.0f);
-            vst1_f32(m_ViewportScreen, kScreenSize);
+            vst1_f32(m_ViewportScreen, SCREEN_SIZE);
             nvnCommandBufferBarrier(buffer.currentNvn(), COPY_BARRIER);
         }
         m_IsCleared = false;
@@ -348,7 +345,6 @@ void CaptureImage::draw(CommandBuffer& buffer) {
     if (m_ExtMaskType == 0) {
         const nn::gfx::DepthStencilState* states[] = {&m_InsideMaskDepthStencil, &m_OutsideMaskDepthStencil,
                                                       &m_DepthStencil};
-        // The buffer index, the state, then the buffer (main).
         s32 bufferIndex = buffer.m_Current;
         const nn::gfx::DepthStencilState* state = states[m_CopyType];
         buffer.m_Buffers[bufferIndex].SetDepthStencilState(state);
@@ -384,8 +380,7 @@ void CaptureImage::draw(CommandBuffer& buffer) {
         }
         buffer.current().SetRenderTargets(1, &target, depth);
     }
-    // The screen size read as one pair (main: ldr d, lane 1 moved out).
-    // The width, the screen, then the viewport between the two sizes (main: viewport lanes first in each fmul).
+    // The size of the stacked picture on the screen.
     f32 width = static_cast<f32>(m_StackBuffers[index]->m_Info->GetWidth());
     float32x2_t screen = vld1_f32(m_ViewportScreen);
     f32 scaleX = width / vget_lane_f32(screen, 0);
@@ -411,17 +406,17 @@ void CaptureImage::draw(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), COPY_BARRIER);
 }
 
-// 0x71009ce89c
+/**
+ * Shows the captured image on material `material` (all of them when null) of model `model` in scene `scene`.
+ */
 void CaptureImage::setToModel(const char* model, const char* scene, const char* material, const char* suffix,
                               bool useStackTex) {
-    // 64-bit: main sign-extends the index on its own (`sxtw`), not folded into the address add.
     s64 index = useStackTex ? 1 - m_StackIndex : m_StackIndex;
     SceneObj* target = m_Manager->m_Renderer->find<SceneObj>(scene);
     if (target == nullptr) {
         return;
     }
     target->waitUpdateTask();
-    // By reference: main reads each model pointer from the vector again after every call.
     for (auto& obj : target->m_Models) {
         if (std::strcmp(model, obj->m_Name) != 0) {
             continue;
@@ -437,8 +432,9 @@ void CaptureImage::setToModel(const char* model, const char* scene, const char* 
             for (s32 sampler = 0; sampler < count; sampler++) {
                 if (suffix == nullptr ||
                     std::strcmp(materialObj->GetResource()->GetSamplerName(sampler), suffix) == 0) {
-                    // FAKE: the capture's view and slot are handed over in place as a TextureRef: main reads the new
-                    // slot only after storing the new view, and reads the view again for the change test.
+                    // FAKE: the capture's view and slot are handed over in place as a TextureRef : the
+                    // original reads the new slot only after storing the new view, and reads the view again
+                    // for the change test.
                     materialObj->SetTexture(sampler,
                                             reinterpret_cast<const nn::g3d::TextureRef&>(m_StackTextures[index]));
                 }
@@ -447,7 +443,7 @@ void CaptureImage::setToModel(const char* model, const char* scene, const char* 
     }
 }
 
-// 0x71009ce278
+/** Event 1 ends the viewport. */
 bool CaptureImage::onEvent(s32 event, const void* arg) {
     bool ret = false;
     switch (event) {
@@ -462,7 +458,7 @@ bool CaptureImage::onEvent(s32 event, const void* arg) {
     return ret;
 }
 
-// 0x71009ce29c
+/** Draws the captured image over the scene, inside the stencil mask when `masked` is set. */
 void CaptureImage::drawBlend(CommandBuffer& buffer, bool masked) {
     s32 index = m_StackIndex;
     std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->setRenderTargets(buffer);

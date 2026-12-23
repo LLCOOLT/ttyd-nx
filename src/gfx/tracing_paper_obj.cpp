@@ -1,8 +1,5 @@
-// gfx::TracingPaperObj.
-//
-// Lambda numbers: _simpleDraw's filter and sort function are $_0 and $_1, _groupDraw's $_2-$_5,
-// then the constructor's $_6 and _initializeState's $_7 and $_8, so the functions come in that
-// order here.
+// gfx::TracingPaperObj: shapes seen as shadows behind paper. The functions stand in the order in which the
+// game's lambda types are numbered.
 
 #include "gfx/tracing_paper_obj.h"
 
@@ -25,12 +22,12 @@ namespace gfx {
 
 namespace {
 
-// `prefix` followed by `index`.
+/** `prefix` followed by `index`. */
 std::string IndexedName(const std::string& prefix, s32 index) {
     return prefix + std::to_string(index);
 }
 
-// Builds `state` for one render target, described by the default description changed by `setup`.
+/** Builds `state` for one render target, described by the default description changed by `setup`. */
 template <class F>
 void InitializeBlendTarget(nn::gfx::BlendState* state, F&& setup) {
     nn::gfx::BlendStateInfo info = {};
@@ -62,6 +59,7 @@ static_assert(offsetof(TracingPaperObj, m_LayerAlphaScale) == 0xd04, "");
 static_assert(offsetof(TracingPaperObj, m_IsDirty) == 0xd19, "");
 static_assert(offsetof(TracingPaperObj, m_LastEmptyLayer) == 0xd24, "");
 
+/** Draws every tracing paper element as one layer. */
 void TracingPaperObj::_simpleDraw(CommandBuffer& buffer) {
     s32 count = m_ElementManager->pickup(
         [](const element::Element* e) { return e->m_CollectType != 0x400 && e->m_ShaderType == 0x22; },
@@ -76,6 +74,10 @@ void TracingPaperObj::_simpleDraw(CommandBuffer& buffer) {
     m_DrawCount += count;
 }
 
+/**
+ * Draws the elements group by group, then those without a group. Draws them as one layer when no group has
+ * elements.
+ */
 void TracingPaperObj::_groupDraw(CommandBuffer& buffer) {
     m_HasGroups = false;
     m_HasUngrouped = false;
@@ -139,8 +141,10 @@ void TracingPaperObj::_groupDraw(CommandBuffer& buffer) {
     }
 }
 
-// Draws the tracing paper models collected this frame, in groups when the object uses them. When more was drawn than
-// in the last frame, the groups are worked out again.
+/**
+ * Draws the tracing paper models collected this frame, in groups when the object uses them. When more was
+ * drawn than in the last frame, the groups are worked out again.
+ */
 void TracingPaperObj::draw(CommandBuffer& buffer) {
     s32 lastCount = m_DrawCount;
     m_DrawCount = 0;
@@ -171,8 +175,6 @@ void TracingPaperObj::draw(CommandBuffer& buffer) {
     }
 }
 
-// InitArg(0) (blending mode 0, the stencil settings' defaults) builds main's argument store by store.
-// 0x71009cef28
 TracingPaperObj::TracingPaperObj(Manager& manager)
     : ScreenSpaceObj(manager, InitArg(0)) {
     element::Manager::InitArg arg;
@@ -207,6 +209,7 @@ TracingPaperObj::TracingPaperObj(Manager& manager)
     _initializeState();
 }
 
+/** Builds the sampler and the pipeline states. */
 void TracingPaperObj::_initializeState() {
     {
         std::function<void(nn::gfx::SamplerInfo&)> setup = [](nn::gfx::SamplerInfo& info) {
@@ -261,6 +264,7 @@ TracingPaperObj::~TracingPaperObj() {
     util::FinalizeBlendState(&m_LayerBlend);
 }
 
+/** Event 1 asks for a new drawing; only event 0 is reported as handled. */
 bool TracingPaperObj::onEvent(s32 event, const void* arg) {
     if (event == 1) {
         m_DrawCount = 0;
@@ -269,6 +273,7 @@ bool TracingPaperObj::onEvent(s32 event, const void* arg) {
     return event == 0;
 }
 
+/** The "layerLighting" parameters. */
 void TracingPaperObj::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix("layerLighting");
     if (exchangeVisible(archive)) {
@@ -288,8 +293,8 @@ void TracingPaperObj::exchangeParams(ParamArchive& archive) {
         archive.exchange("backLightAttenFactor2", &back.m_AttenFactor[1], back.m_AttenFactor[1]);
         archive.exchange("backLightAttenFactor3", &back.m_AttenFactor[2], back.m_AttenFactor[2]);
         archive.exchange("backLightEnable", &back.m_Enable, back.m_Enable);
-        // FAKE: the lights are counted apart from the name index. With one counter the loop's exit
-        // test and the light's address compile differently from main.
+        // FAKE: the lights are counted apart from the name index. With one counter the loop's exit test and
+        // the light's address compile differently from the original.
         size_t lightIndex = 0;
         for (s32 i = 0; i < ADD_LIGHT_COUNT; i++) {
             Light& light = m_Lights[LIGHT_COUNT + lightIndex];
@@ -316,6 +321,7 @@ void TracingPaperObj::exchangeParams(ParamArchive& archive) {
     archive.popPrefix();
 }
 
+/** Draws the picked elements into the layer buffer. */
 void TracingPaperObj::_drawLayer(CommandBuffer& buffer) {
     nn::gfx::ColorTargetView* target = m_LayerBuffer->m_Targets.get();
     nn::gfx::DepthStencilView* depth;
@@ -339,6 +345,7 @@ void TracingPaperObj::_drawLayer(CommandBuffer& buffer) {
     }
 }
 
+/** Lights the layer buffer with the constants of `layer`. */
 void TracingPaperObj::_drawLighting(CommandBuffer& buffer, s32 layer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     {
@@ -358,6 +365,7 @@ void TracingPaperObj::_drawLighting(CommandBuffer& buffer, s32 layer) {
     m_ElementManager->drawPicked(buffer, 1, 0x25);
 }
 
+/** Gives the tracing paper component of every model the shader. */
 void TracingPaperObj::_setShader(std::shared_ptr<Shader> shader) {
     for (ModelObj* model : m_Models) {
         TracingPaperComponent* component = FindComponent<TracingPaperComponent>(model);
@@ -367,13 +375,14 @@ void TracingPaperObj::_setShader(std::shared_ptr<Shader> shader) {
     }
 }
 
+/** Nothing to wait for: the caller may delete the object at once. */
 bool TracingPaperObj::destroy() {
     return true;
 }
 
 namespace {
 
-// The sRGB `value` made linear.
+/** The sRGB `value` made linear. */
 f32 SrgbToLinear(f32 value) {
     if (value <= 0.04045f) {
         return value / 12.92f;
@@ -381,7 +390,7 @@ f32 SrgbToLinear(f32 value) {
     return powf((value + 0.055f) / 1.055f, 2.4f);
 }
 
-// Writes `light` (lit along `direction`) as light `index` of `constants`.
+/** Writes `light` (lit along `direction`) as light `index` of `constants`. */
 void SetSceneLight(TracingPaperObj::SceneConstants* constants, s32 index, const TracingPaperObj::Light& light,
                    f32 x, f32 y, f32 z) {
     f32 intensity = light.m_Enable ? light.m_Intensity : 0.0f;
@@ -405,13 +414,13 @@ void SetSceneLight(TracingPaperObj::SceneConstants* constants, s32 index, const 
     constants->m_LightAttens[index][3] = 0.0f;
 }
 
-// The corners of the cube from -1 to 1: around the front face (z 1), then around the back face.
+/** The corners of the cube from -1 to 1: around the front face (z 1), then around the back face. */
 const f32 BOX_CORNERS[8][3] = {
     {-1.0f, 1.0f, 1.0f},  {-1.0f, -1.0f, 1.0f},  {1.0f, -1.0f, 1.0f},  {1.0f, 1.0f, 1.0f},
     {-1.0f, 1.0f, -1.0f}, {-1.0f, -1.0f, -1.0f}, {1.0f, -1.0f, -1.0f}, {1.0f, 1.0f, -1.0f},
 };
 
-// The corners of `box`: the cube scaled by the half size, unrotated, moved to the middle.
+/** The corners of `box`: the cube scaled by the half size, unrotated, moved to the middle. */
 inline void CalcBoxCorners(nn::util::Vector3fType corners[8], const nn::g3d::Aabb& box) {
     using namespace nn::util::neon;
     float32x4_t center = vmulq_n_f32(vaddq_f32(box.min._v, box.max._v), 0.5f);
@@ -435,14 +444,14 @@ inline void CalcBoxCorners(nn::util::Vector3fType corners[8], const nn::g3d::Aab
     }
 }
 
-// The middle of a face, between its opposite corners `a` and `b`, moved by `offset` along `direction`.
+/** The middle of a face, between its opposite corners `a` and `b`, moved by `offset` along `direction`. */
 inline float32x4_t CalcLightPosition(const nn::util::Vector3fType& a, const nn::util::Vector3fType& b,
                                      float32x4_t direction, f32 offset) {
     float32x4_t middle = vmulq_n_f32(vaddq_f32(a._v, b._v), 0.5f);
     return vaddq_f32(middle, vmulq_n_f32(direction, offset));
 }
 
-// Writes light position `index` of `constants`.
+/** Writes light position `index` of `constants`. */
 inline void SetLightPosition(TracingPaperObj::LayerConstants* constants, s32 index,
                              float32x4_t position) {
     nn::util::Vector3fType vector = {position};
@@ -452,9 +461,10 @@ inline void SetLightPosition(TracingPaperObj::LayerConstants* constants, s32 ind
 
 }  // namespace
 
-// Collects the scene's visible tracing paper models and writes the constants of each paper layer: its lights from
-// the front, back, top and bottom.
-// 0x71009d0a98
+/**
+ * Collects the scene's visible tracing paper models and writes the constants of each paper layer: its lights
+ * from the front, back, top and bottom.
+ */
 void TracingPaperObj::calc() {
     m_Models.erase(m_Models.begin(), m_Models.end());
     if (m_IsDirty) {

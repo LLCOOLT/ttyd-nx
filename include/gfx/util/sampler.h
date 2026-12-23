@@ -1,8 +1,7 @@
 #pragma once
 
 // gfx::util::Sampler (RTTI name, from the Finalizer's lambdas): an nn::gfx sampler and the slot
-// the manager gave it in the sampler descriptor pool. Member names are invented
-// (NAME_PROVENANCE.md).
+// the manager gave it in the sampler descriptor pool. Member names are invented.
 
 #include <functional>
 
@@ -17,8 +16,10 @@ namespace util {
 
 class Sampler {
 public:
-    // Builds the sampler from the default description changed by `setup` and registers it; with
-    // a finalizer, also hands the sampler to it. Only inlined copies exist.
+    /**
+     * Builds the sampler from the default description changed by `setup` and registers it; with a finalizer,
+     * also hands the sampler to it.
+     */
     void initialize(const std::function<void(nn::gfx::SamplerInfo&)>& setup, Finalizer* finalizer = nullptr) {
         nn::gfx::SamplerInfo info = {};
         info.SetDefault();

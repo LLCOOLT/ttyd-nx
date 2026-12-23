@@ -43,14 +43,9 @@
 // Kept (possibly original): hidden visibility: main reaches these directly, as from the file that defines them.
 #define HIDDEN __attribute__((visibility("hidden")))
 
-namespace rsh_05_native {
-}  // namespace rsh_05_native
-
-using namespace rsh_05_native;
-
 namespace rsh_05 {
 
-// A part of Moamoa (0x80 bytes): one moamoa of the swarm.
+/** A part of Moamoa (0x80 bytes): one moamoa of the swarm. */
 struct MoamoaPart {
     u16 m_Flags;  // MOAMOA_PART_FLAG_*
     s16 m_State;  // its step (MOAMOA_PART_STATE_*)
@@ -120,8 +115,7 @@ const u16 MOAMOA_PART_STATE_CIRCLE = 0x33;   // circles its place
 const u16 MOAMOA_PART_STATE_GONE = 0x3e;  // gone (its passenger was already rescued)
 const u16 MOAMOA_PART_STATE_BLOWN = 0x3f;   // blown away
 
-// An animation of the crowd's entries (0x30 bytes): the run of entries with one character and
-// animation.
+/** An animation of the crowd's entries (0x30 bytes): the run of entries with one character and animation. */
 struct MoamoaAnim {
     char m_Chr[16];   // 0x00
     char m_Anim[16];  // 0x10
@@ -132,14 +126,16 @@ struct MoamoaAnim {
     s32 m_Num;        // 0x2c: the number of entries
 };
 
-// Moamoa (the boss; 0xa10 bytes). Only what the natives use is mapped.
+/** Moamoa (the boss; 0xa10 bytes). Only what the natives use is mapped. */
 struct Moamoa {
     u16 m_Flags;  // MOAMOAWORK_FLAG_* (SetMoamoaFlag)
     u8 pad_2[0x4 - 0x2];
     s32 m_PartCount;
     MoamoaPart* m_Parts;  // 0x80 bytes each
-    // The places the parts gather at: 0 and 1 are the conductor's and the waitress's, the two
-    // places the player can hit (MoamoaTargetOff), then three fixed ones.
+    /**
+     * The places the parts gather at: 0 and 1 are the conductor's and the waitress's, the two places the
+     * player can hit (MoamoaTargetOff), then three fixed ones.
+     */
     math::Vec3 m_Places[5];  // 0x10
     math::Vec3 m_PlaceZero;  // 0x60: cleared by prepareCrowd
     math::Vec3 m_StampPos;  // 0x70: where the stamp is
@@ -168,14 +164,13 @@ struct Moamoa {
     s32 m_FrameHits;          // 0x9f4: the parts knocked away this frame
     snd::Handle m_Se;         // 0x9f8: the sound of the swarm leaving
     s32 m_Nearest;            // 0xa08: the part nearest to (5, 0) once both targets are off
-    s32 m_UnkA0c;             // 0xa0c: cleared by prepareCrowd
+    s32 reserved_a0c;           // cleared by prepareCrowd and never read
 };
 
 // m_Flags of Moamoa: target 0 or 1 is off (MoamoaTargetOff).
 const u16 MOAMOAWORK_FLAG_Target0Off = 0x1000;
 const u16 MOAMOAWORK_FLAG_Target1Off = 0x2000;
 
-// 0x71026106e8. Hidden: the boss's code, not decompiled yet, is in this file in main.
 extern __attribute__((visibility("hidden"))) Moamoa* g_Moamoa;
 __attribute__((visibility("hidden"))) Moamoa* g_Moamoa = nullptr;
 
@@ -183,13 +178,13 @@ __attribute__((visibility("hidden"))) Moamoa* g_Moamoa = nullptr;
 
 namespace rsh_05 {
 
-// The crowd's hooks (hidden: they are in this file in main).
-HIDDEN void prepareCrowd();  // 0x7100a61280
-HIDDEN void updateCrowd();   // 0x7100a619f0
+/** The crowd's hooks. */
+HIDDEN void prepareCrowd();
+HIDDEN void updateCrowd();
 
 }  // namespace rsh_05
 
-// The crowd (0x7100f02050).
+/** The crowd. */
 static wld::fld::nannpc::Entry s_CrowdEntries[] = {
     {"モアモア", "N_WaitC1", 0.0f},
     {"モアモア", "N_WaitC1", 2.0f},
@@ -217,17 +212,19 @@ static wld::fld::nannpc::Entry s_CrowdEntries[] = {
     {nullptr, nullptr, 0.0f},
 };
 
+/** Puts the swarm of 300 moamoas on the map. */
 static void ExtEntry() {
     wld::fld::nannpc::SetupWithCount(300, s_CrowdEntries, rsh_05::prepareCrowd, rsh_05::updateCrowd, nullptr);
     as::Context::current()->done();
 }
 
-// The distance on the XZ plane between `a` and `b`.
+/** The distance on the XZ plane between `a` and `b`. */
 static inline f32 DistXZ(const math::Vec3& a, const math::Vec3& b) {
     math::Vec3 d = a - b;
     return std::sqrt(d.get_x() * d.get_x() + d.get_z() * d.get_z());
 }
 
+/** Sets or clears the flags `flag` of Moamoa. */
 static void SetMoamoaFlag(bool f, u32 flag) {
     rsh_05::Moamoa* moamoa = rsh_05::g_Moamoa;
     if (f) {
@@ -238,7 +235,7 @@ static void SetMoamoaFlag(bool f, u32 flag) {
     as::Context::current()->done();
 }
 
-// Turns target `no` off: it takes the place of the other one.
+/** Turns target `no` off: it takes the place of the other one. */
 static void MoamoaTargetOff(s32 no) {
     if (no <= 1) {
         rsh_05::Moamoa* moamoa = rsh_05::g_Moamoa;
@@ -253,12 +250,13 @@ static void MoamoaTargetOff(s32 no) {
     as::Context::current()->done();
 }
 
+/** Takes the swarm off the map. */
 static void MoamoaExit() {
     wld::fld::nannpc::ReleaseWithCount();
     as::Context::current()->done();
 }
 
-// Waits until every part of Moamoa has finished its end.
+/** Waits until every part of Moamoa has finished its end. */
 static void MoamoaEndWait() {
     rsh_05::Moamoa* moamoa = rsh_05::g_Moamoa;
     rsh_05::MoamoaPart* part = moamoa->m_Parts;
@@ -271,18 +269,18 @@ static void MoamoaEndWait() {
     as::Context::current()->done();
 }
 
+/** Where Moamoa stamps. */
 static math::Vec3 MoamoaGetStampPos() {
     as::Context::current()->done();
     return rsh_05::g_Moamoa->m_StampPos;
 }
 
-const s32 MOAMOAWORK_FLAG_Active = 1;  // 0x7100d50618
-const s32 MOAMOAWORK_FLAG_Offscreen = 2;  // 0x7100d5061c
-const s32 MOAMOAWORK_FLAG_NoHitCheck = 4;  // 0x7100d50620
-const s32 MOAMOAWORK_FLAG_Fusion = 8;  // 0x7100d50624
+const s32 MOAMOAWORK_FLAG_Active = 1;
+const s32 MOAMOAWORK_FLAG_Offscreen = 2;
+const s32 MOAMOAWORK_FLAG_NoHitCheck = 4;
+const s32 MOAMOAWORK_FLAG_Fusion = 8;
 
-// Turns every crowd NPC of the boss back to the front.
-// 0x7100a60ce0
+/** Turns every crowd NPC of the boss back to the front. */
 static void MoamoaRYReset() {
     auto* moamoa = rsh_05::g_Moamoa;
     if (moamoa->m_PartCount > 0) {
@@ -296,7 +294,7 @@ static void MoamoaRYReset() {
     as::Context::current()->done();
 }
 
-// A random number from `min` to `max`.
+/** A random number from `min` to `max`. */
 static inline f32 RandRange(f32 min, f32 max) {
     std::uniform_int_distribution<s32> dist(0, 0x7fff);
     return min + (max - min) * (dist(math::g_RandomEngine) / 32767.0f);
@@ -304,8 +302,10 @@ static inline f32 RandRange(f32 min, f32 max) {
 
 namespace {
 
-// What a part looks like once MOAMOA_PART_FLAG_KIND is set: the character and its waiting
-// animation, by MoamoaPart::m_Kind (0x7100f02290).
+/**
+ * What a part looks like once MOAMOA_PART_FLAG_KIND is set: the character and its waiting animation, by
+ * MoamoaPart::m_Kind.
+ */
 struct MoamoaKind {
     const char* chr;
     const char* anime;
@@ -327,7 +327,7 @@ namespace rsh_05 {
 void PlayFlyOffSe(math::Vec3 pos);
 }
 
-// The index of the animation `anim` of `chr` in Moamoa::m_Anims, or -1.
+/** The index of the animation `anim` of `chr` in Moamoa::m_Anims, or -1. */
 static inline s32 FindAnim(const char* chr, const char* anim) {
     rsh_05::Moamoa* moamoa = rsh_05::g_Moamoa;
     rsh_05::MoamoaAnim* entry = moamoa->m_Anims;
@@ -339,7 +339,7 @@ static inline s32 FindAnim(const char* chr, const char* anim) {
     return -1;
 }
 
-// Gives `part` the animation `anim` of `chr`, restarting it if it changes.
+/** Gives `part` the animation `anim` of `chr`, restarting it if it changes. */
 static inline void SetPartAnim(rsh_05::MoamoaPart* part, const char* chr, const char* anim) {
     s32 index = FindAnim(chr, anim);
     if (index >= 0 && part->m_Anim != index) {
@@ -362,7 +362,7 @@ __attribute__((always_inline)) static inline void SetPartKindAnim(rsh_05::Moamoa
     SetPartAnim(part, chr, anim);
 }
 
-// The distance on the XZ plane from `a` to (x, z).
+/** The distance on the XZ plane from `a` to (x, z). */
 static inline f32 DistXZ(const math::Vec3& a, f32 x, f32 z) {
     f32 ax = a.get_x();
     f32 az = a.get_z();
@@ -371,9 +371,10 @@ static inline f32 DistXZ(const math::Vec3& a, f32 x, f32 z) {
     return std::sqrt(dx * dx + dz * dz);
 }
 
-// Knocks away every part the following partner's shell touches (within 3), counting the hits
-// at each target; with any hit (at most 5 a frame), the fly-off sound at the shell.
-// 0x7100a60f20
+/**
+ * Knocks away every part the following partner's shell touches (within 3), counting the hits at each target;
+ * with any hit (at most 5 a frame), the fly-off sound at the shell.
+ */
 static void MoamoaKouraHitCheck() {
     const math::Vec3& shellPos = wld::fld::party::g_Manager->m_Following->m_Position;
     math::Vec3 shell = shellPos;
@@ -415,7 +416,7 @@ static void MoamoaKouraHitCheck() {
     }
 }
 
-// The first floor from (x, y, z) in the direction (dx, dy, dz): its position, if there is one.
+/** The first floor from (x, y, z) in the direction (dx, dy, dz): its position, if there is one. */
 static inline bool HitCheckVec(f32 x, f32 y, f32 z, f32 dx, f32 dy, f32 dz, f32* hitX, f32* hitY,
                                f32* hitZ) {
     math::Vec3 start(x, y, z);
@@ -437,7 +438,7 @@ static inline bool HitCheckVec(f32 x, f32 y, f32 z, f32 dx, f32 dy, f32 dz, f32*
     return true;
 }
 
-// The segment from `start` to `distance` along `dir`.
+/** The segment from `start` to `distance` along `dir`. */
 static inline CollisionSegment MakeSegment(const math::Vec3& start, const math::Vec3& dir, f32 distance) {
     CollisionSegment segment;
     segment.m_Start._v = nn::util::neon::VectorZeroW(start._v);
@@ -449,7 +450,7 @@ static inline CollisionSegment MakeSegment(const math::Vec3& start, const math::
     return segment;
 }
 
-// The same up to `*distance` away, which then gets the distance to the hit.
+/** The same up to `*distance` away, which then gets the distance to the hit. */
 static inline bool HitCheckVec(f32 x, f32 y, f32 z, f32 dx, f32 dy, f32 dz, f32* hitX, f32* hitY,
                                f32* hitZ, f32* distance) {
     math::Vec3 start(x, y, z);
@@ -470,7 +471,7 @@ static inline bool HitCheckVec(f32 x, f32 y, f32 z, f32 dx, f32 dy, f32 dz, f32*
     return true;
 }
 
-// The same, with the position as a vector.
+/** The same, with the position as a vector. */
 static inline bool HitCheckVec(f32 x, f32 y, f32 z, f32 dx, f32 dy, f32 dz, math::Vec3* hit, f32* distance) {
     math::Vec3 start(x, y, z);
     math::Vec3 dir(dx, dy, dz);
@@ -488,10 +489,11 @@ static inline bool HitCheckVec(f32 x, f32 y, f32 z, f32 dx, f32 dy, f32 dz, math
     return true;
 }
 
-// Sets up the swarm: the conductor's and the waitress's places and three fixed ones, the
-// animations of the entries, and each part at its place (60, 60, 30, 60 and 30 parts, the rest
-// scattered), dropped onto the floor; the parts of a passenger already rescued are gone.
-// 0x7100a61280
+/**
+ * Sets up the swarm: the conductor's and the waitress's places and three fixed ones, the animations of the
+ * entries, and each part at its place (60, 60, 30, 60 and 30 parts, the rest scattered), dropped onto the
+ * floor; the parts of a passenger already rescued are gone.
+ */
 void rsh_05::prepareCrowd() {
     wld::fld::g_Manager->m_GmapManager->getGmap();
     g_Moamoa = static_cast<Moamoa*>(g_ScriptAllocator.Allocate(sizeof(Moamoa), 0x20));
@@ -605,14 +607,15 @@ void rsh_05::prepareCrowd() {
         } while (static_cast<s32>(i) < g_Moamoa->m_PartCount);
     }
     g_Moamoa->m_Nearest = 0;
-    g_Moamoa->m_UnkA0c = 0;
+    g_Moamoa->reserved_a0c = 0;
 }
 
-// Sends `part` (crowd NPC `npc`) jumping to (x, y, z) at `speed` a frame (scaled to the
-// distance) under `gravity`, then to step `next`; with `ground`, the goal is first dropped onto
-// the floor (from 7.5 or 10.5 above, by z) and kept a unit from the walls on -x, +x and -z, and a
-// goal 3 to 6 below lowers the speed and raises the gravity a little.
-// 0x7100a66600
+/**
+ * Sends `part` (crowd NPC `npc`) jumping to (x, y, z) at `speed` a frame (scaled to the distance) under
+ * `gravity`, then to step `next`; with `ground`, the goal is first dropped onto the floor (from 7.5 or 10.5
+ * above, by z) and kept a unit from the walls on -x, +x and -z, and a goal 3 to 6 below lowers the speed and
+ * raises the gravity a little.
+ */
 static void MoamoaJumpSet(wld::fld::nannpc::MassNpc* npc, rsh_05::MoamoaPart* part, f32 x, f32 y, f32 z, f32 speed,
                           f32 gravity, s32 next, s32 ground) {
     f32 dist = DistXZ(npc->pos, x, z);
@@ -672,8 +675,7 @@ static void MoamoaJumpSet(wld::fld::nannpc::MassNpc* npc, rsh_05::MoamoaPart* pa
     npc->flags = (npc->flags & ~4) | 0x10;
 }
 
-// The fly-off sound at `pos`, louder the more parts were hit this frame.
-// 0x7100a67030
+/** The fly-off sound at `pos`, louder the more parts were hit this frame. */
 void rsh_05::PlayFlyOffSe(math::Vec3 pos) {
     s32 hits = rsh_05::g_Moamoa->m_FrameHits;
     if (hits < 2) {
@@ -697,7 +699,7 @@ void rsh_05::PlayFlyOffSe(math::Vec3 pos) {
     }
 }
 
-// The script API of namespace `rsh_05`.
+/** The script API of namespace `rsh_05`. */
 static as::RegisterGlobalProperty s_MOAMOAWORK_FLAG_Active("rsh_05", "as_s32 MOAMOAWORK_FLAG_Active", &MOAMOAWORK_FLAG_Active);
 static as::RegisterGlobalProperty s_MOAMOAWORK_FLAG_Offscreen("rsh_05", "as_s32 MOAMOAWORK_FLAG_Offscreen", &MOAMOAWORK_FLAG_Offscreen);
 static as::RegisterGlobalProperty s_MOAMOAWORK_FLAG_NoHitCheck("rsh_05", "as_s32 MOAMOAWORK_FLAG_NoHitCheck", &MOAMOAWORK_FLAG_NoHitCheck);
@@ -711,34 +713,37 @@ static as::RegisterGlobalFunction s_MoamoaEndWait("rsh_05", asFUNCTION(MoamoaEnd
 static as::RegisterGlobalFunction s_MoamoaKouraHitCheck("rsh_05", asFUNCTION(MoamoaKouraHitCheck), "void MoamoaKouraHitCheck(void)");
 static as::RegisterGlobalFunction s_MoamoaGetStampPos("rsh_05", asFUNCTION(MoamoaGetStampPos), "math::Vec3 MoamoaGetStampPos(void)");
 
-// `deg` in radians.
+/** `deg` in radians. */
 static inline f32 DegToRad(f32 deg) { return deg * 6.2831855f / 360.0f; }
 
-// Whether the context of `handle` is running.
+/** Whether the context of `handle` is running. */
 static inline bool IsRunning(const as::ContextHandle& handle) {
     as::Context* context = handle.get();
     return context != nullptr && context->m_State == 1;
 }
 
-// Whether the shapes of `root` are switched on.
+/** Whether the shapes of `root` are switched on. */
 static inline bool IsRootOn(const collision::object::ObjRoot& root) {
     return root.m_Enabled && root.m_Active;
 }
 
-// Whether the shape is switched on, with its owner.
+/** Whether the shape is switched on, with its owner. */
 static inline bool IsShapeOn(const collision::hit::ShapeObj* shape) {
     return (shape->m_Owner == nullptr || IsRootOn(*shape->m_Owner)) && shape->m_Enabled && shape->m_Active;
 }
 
-// The table the field's octant arctangent scales by (0x7100d18094).
+// The table the field's octant arctangent scales by.
 extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
 
+/** Rounds to the nearest whole number. */
 static inline s32 OctantRoundToInt(f32 value) {
     return value >= 0.0f ? static_cast<s32>(value + 0.5f) : -static_cast<s32>(0.5f - value);
 }
 
-// The angle (0 to 360 degrees) of the direction (x, z), by the octant approximation the field
-// uses where it reads Mario's move.
+/**
+ * The angle (0 to 360 degrees) of the direction (x, z), by the octant approximation the field uses where it
+ * reads Mario's move.
+ */
 static inline f32 MoveAngle(f32 x, f32 z) {
     f32 ax = std::fabs(x);
     f32 az = std::fabs(z);
@@ -773,13 +778,13 @@ static inline f32 MoveAngle(f32 x, f32 z) {
     return 360.0f - angle;
 }
 
-// The direction from `from` to `to` on the ground.
+/** The direction from `from` to `to` on the ground. */
 static inline f32 DirXZ(const math::Vec3& from, const math::Vec3& to) {
     math::Vec3 d = to - from;
     return wld::AngleABf(0.0f, 0.0f, d.get_x(), d.get_z());
 }
 
-// Counts a hit on `part` at its target.
+/** Counts a hit on `part` at its target. */
 static inline void CountTargetHit(rsh_05::Moamoa* moamoa, const rsh_05::MoamoaPart* part) {
     if (part->m_Group == 0) {
         moamoa->m_TargetCounts[0]++;
@@ -789,35 +794,35 @@ static inline void CountTargetHit(rsh_05::Moamoa* moamoa, const rsh_05::MoamoaPa
     }
 }
 
-// Knocks `part` away.
+/** Knocks `part` away. */
 static inline void KnockAway(rsh_05::MoamoaPart* part) {
     part->m_Flags |= rsh_05::MOAMOA_PART_FLAG_HIT;
     part->m_State = rsh_05::MOAMOA_PART_STATE_HIT;
 }
 
-// Puts the gust at `x` on the ground.
+/** Puts the gust at `x` on the ground. */
 static inline void SetWindX(rsh_05::Moamoa* moamoa, f32 x) {
     moamoa->m_WindPos.set_x(x);
     moamoa->m_WindPos.set_y(0.0f);
 }
 
-// Puts the gust at `z`.
+/** Puts the gust at `z`. */
 static inline void SetWindZ(rsh_05::Moamoa* moamoa, f32 z) {
     moamoa->m_WindPos.set_z(z);
 }
 
-// The map's script.
+/** The map's script. */
 static inline as::ScriptHandle GetMapScript() {
     return wld::fld::g_Manager->m_GmapManager->getGmap()->m_ScriptRes.getAs<wld::res::ResScript>()->getScript();
 }
 
-// Runs the map script's event `decl` (one of the targets' escapes).
+/** Runs the map script's event `decl` (one of the targets' escapes). */
 static inline void RunEscape(const char* decl) {
     as::ContextHandle context = as::g_Manager->createNamedContext("rsh_05", GetMapScript(), decl, 0, 0x8000, 2);
     as::g_Manager->executeContext(context);
 }
 
-// Whether `part` can be hit in this frame: the groups 2 to 4 take only every other part.
+/** Whether `part` can be hit in this frame: the groups 2 to 4 take only every other part. */
 static inline bool CanHit(rsh_05::MoamoaPart* part, u32 i) {
     u16 group = part->m_Group;
     return group == 0 || group == 1 || group == 5 || (static_cast<u16>(group - 2) < 3 && (i & 1) != 0);
@@ -825,7 +830,7 @@ static inline bool CanHit(rsh_05::MoamoaPart* part, u32 i) {
 
 namespace {
 
-// What CheckHits leaves to its caller.
+/** What CheckHits leaves to its caller. */
 enum PartHit {
     PART_HIT_DONE,   // Nothing: no hit, or a hit that is dealt with.
     PART_HIT_SHELL,  // The partner's shell knocks the part away.
@@ -834,9 +839,11 @@ enum PartHit {
 
 }  // namespace
 
-// Mario's and the partner's hits on `part`: the partner's bomb, Mario's jump, the hammer's head and the
-// spinning hammer are dealt with here, the partner's shell and gust by the caller. `stop` tells whether the
-// rest of the parts wait a frame; it is not set for the shell and the gust.
+/**
+ * Mario's and the partner's hits on `part`: the partner's bomb, Mario's jump, the hammer's head and the
+ * spinning hammer are dealt with here, the partner's shell and gust by the caller. `stop` tells whether the
+ * rest of the parts wait a frame; it is not set for the shell and the gust.
+ */
 static inline PartHit CheckHits(rsh_05::MoamoaPart* part, wld::fld::nannpc::MassNpc* npc, u32 i, s32& stop) {
     using namespace rsh_05;
     Moamoa* moamoa;
@@ -855,7 +862,7 @@ static inline PartHit CheckHits(rsh_05::MoamoaPart* part, wld::fld::nannpc::Mass
         // The partner's bomb.
         if (partner->m_PartyMemberType == 3) {
             collision::object::ObjRoot* partnerRoot =
-                reinterpret_cast<collision::object::ObjRoot*>(partner->m_HitShape);
+                GetHitRoot(partner->m_HitShape);
             if (IsShapeOn(partnerRoot->FindShape("blast_hit"))) {
                 f32 distance = (partner->m_Position - math::Vec3(npc->pos.get_x(), npc->pos.get_y(), npc->pos.get_z())).Length();
                 if (std::isnan(distance)) {
@@ -904,7 +911,7 @@ static inline PartHit CheckHits(rsh_05::MoamoaPart* part, wld::fld::nannpc::Mass
                 moamoa->m_JumpCount = 0;
             }
             // The hammer's head.
-            if (IsShapeOn(reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)
+            if (IsShapeOn(GetHitRoot(player->m_HitShape)
                               ->FindShape("hammer_impact")) &&
                 (player->m_Flags->action & 2) != 0) {
                 if (DistXZ(player->m_SystemCtrl->hammerHeadPos, npc->pos) < 3.5f) {
@@ -919,7 +926,7 @@ static inline PartHit CheckHits(rsh_05::MoamoaPart* part, wld::fld::nannpc::Mass
                 }
             }
             // The spinning hammer.
-            if (IsShapeOn(reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)
+            if (IsShapeOn(GetHitRoot(player->m_HitShape)
                               ->FindShape("hammer_kaiten"))) {
                 math::Vec3 pos = npc->pos;
                 if (DistXZ(player->m_Position, pos) < 6.5f) {
@@ -937,7 +944,7 @@ static inline PartHit CheckHits(rsh_05::MoamoaPart* part, wld::fld::nannpc::Mass
             // The partner's shell.
             if (partner->m_PartyMemberType == 2) {
                 collision::object::ObjRoot* partnerRoot =
-                    reinterpret_cast<collision::object::ObjRoot*>(partner->m_HitShape);
+                    GetHitRoot(partner->m_HitShape);
                 if (IsShapeOn(partnerRoot->FindShape("koura_hit"))) {
                     f32 distance = (partner->m_Position - math::Vec3(npc->pos.get_x(), npc->pos.get_y(), npc->pos.get_z())).Length();
                     if (std::isnan(distance)) {
@@ -975,8 +982,10 @@ static inline PartHit CheckHits(rsh_05::MoamoaPart* part, wld::fld::nannpc::Mass
     return PART_HIT_DONE;
 }
 
-// Runs a part's state (MoamoaPart::m_State). (marioX, marioZ) is Mario's place on the ground.
-// Returns `touching`, or true if an idle or near part is close enough to Mario to touch him.
+/**
+ * Runs a part's state (MoamoaPart::m_State). (marioX, marioZ) is Mario's place on the ground. Returns
+ * `touching`, or true if an idle or near part is close enough to Mario to touch him.
+ */
 static inline bool UpdateState(wld::fld::nannpc::MassNpc* npc, rsh_05::MoamoaPart* part, u32 i, f32 marioX, f32 marioZ,
                                bool touching) {
     using namespace rsh_05;
@@ -1274,11 +1283,11 @@ static inline bool UpdateState(wld::fld::nannpc::MassNpc* npc, rsh_05::MoamoaPar
     return touching;
 }
 
-// The swarm's frame: the time Mario has stood still, the partner's gust, the escapes of the
-// targets once hit enough, the swarm leaving once both are off; then each part: Mario's and the
-// partner's hits, Mario pushed out of it, its step, kept within the room; the animations, the
-// fly-off sounds and the pad's shake.
-// 0x7100a619f0
+/**
+ * The swarm's frame: the time Mario has stood still, the partner's gust, the escapes of the targets once hit
+ * enough, the swarm leaving once both are off; then each part: Mario's and the partner's hits, Mario pushed
+ * out of it, its step, kept within the room; the animations, the fly-off sounds and the pad's shake.
+ */
 void rsh_05::updateCrowd() {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     wld::fld::party::Party* party = wld::fld::g_Manager->m_PartyManager->m_Following;
@@ -1310,10 +1319,10 @@ void rsh_05::updateCrowd() {
         moamoa->m_WindDir = -1.0f;
         moamoa->m_WindPower = -0.1f;
         if (party->m_PartyMemberType == 5) {
-            if (IsShapeOn(reinterpret_cast<collision::object::ObjRoot*>(party->m_HitShape)->FindShape("wind_hit"))) {
+            if (IsShapeOn(GetHitRoot(party->m_HitShape)->FindShape("wind_hit"))) {
                 math::Vec3 pos = party->m_Position;
                 collision::hit::ShapeObj* wind =
-                    reinterpret_cast<collision::object::ObjRoot*>(party->m_HitShape)->FindShape("wind_hit");
+                    GetHitRoot(party->m_HitShape)->FindShape("wind_hit");
                 wind->MarkChanged();
                 pos = pos + wind->GetShape<collision::shape::OBB>().GetCenter();
                 f32 dir = party->m_Direction.isLeft() ? 270.0f : 90.0f;
@@ -1601,7 +1610,7 @@ void rsh_05::updateCrowd() {
     }
 
     if (g_Moamoa->m_FrameHits > 0) {
-        collision::object::ObjRoot* marioRoot = reinterpret_cast<collision::object::ObjRoot*>(mario->m_HitShape);
+        collision::object::ObjRoot* marioRoot = GetHitRoot(mario->m_HitShape);
         if (IsShapeOn(marioRoot->FindShape("hammer_impact"))) {
             const math::Vec3& head = mario->m_SystemCtrl->hammerHeadPos;
             math::Vec3 pos = head;

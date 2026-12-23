@@ -16,7 +16,6 @@
 
 namespace gfx {
 
-// 0x71009d544c
 AuroraFilmRenderer::AuroraFilmRenderer(Manager& manager) : RenderObj(manager) {
     element::Manager::InitArg arg;
     arg.m_Flag = false;
@@ -36,17 +35,14 @@ AuroraFilmRenderer::AuroraFilmRenderer(Manager& manager) : RenderObj(manager) {
     m_Params.m_BubbleBlowerColorNoise[1] = 0.4f;
 }
 
-// 0x71009d5850
 AuroraFilmRenderer::~AuroraFilmRenderer() {
     m_Finalizer.finalize();
 }
 
-// 0x71009d5a00
+/** Refills the constants and gives them to the aurora film component of every shown model of m_Scene. */
 void AuroraFilmRenderer::calc() {
     m_Models.erase(m_Models.begin(), m_Models.end());
     if (!m_IsPaused) {
-        // FIXME: main reads the rate at 0xa0 of the object the GOT slot 0x7100f0bea0 points to;
-        // which timer that is has not been checked.
         m_Params.m_Time += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * 0.0167f;
     }
     Constants* constants = m_Constants.map<Constants>();
@@ -100,7 +96,7 @@ void AuroraFilmRenderer::calc() {
     m_ElementManager->m_ViewMode = 2;
 }
 
-// 0x71009d5dd0
+/** Draws the elements of model shader 0x23. */
 void AuroraFilmRenderer::draw(CommandBuffer& buffer) {
     if (m_Models.empty()) {
         return;
@@ -119,15 +115,17 @@ void AuroraFilmRenderer::draw(CommandBuffer& buffer) {
     m_ElementManager->drawPicked(buffer, 1, 0x25);
 }
 
+/** Nothing to wait for: the caller may delete the object at once. */
 bool AuroraFilmRenderer::destroy() {
     return true;
 }
 
-// 0x71009d6054
+/** Handles no event. */
 bool AuroraFilmRenderer::onEvent(s32 event, const void* arg) {
     return false;
 }
 
+/** The "aurora_film" parameters. */
 void AuroraFilmRenderer::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix("aurora_film");
     if (exchangeVisible(archive)) {

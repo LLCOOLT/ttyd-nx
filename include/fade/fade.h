@@ -2,8 +2,7 @@
 
 // Screen fades. A fade::Fade runs on one channel (fade::CH_Field, CH_System, ...) and drives a
 // fade::FadeSub, the process that draws the fade: a colour (FadeSubColor) or a model
-// (FadeSubModel). Class names come from the RTTI; method and member names are invented
-// (NAME_PROVENANCE.md).
+// (FadeSubModel). Class names come from the RTTI; method and member names are invented.
 
 #include <arm_neon.h>
 
@@ -38,7 +37,7 @@ namespace fade {
 class Fade;
 class NowLoading;
 
-// The objects a FadeSub shows (graphics objects whose classes have no header yet).
+/** The objects a FadeSub shows (graphics objects whose classes have no header yet). */
 class FadeObj {
 public:
     virtual ~FadeObj();
@@ -51,8 +50,10 @@ public:
 static_assert(sizeof(FadeObj) == 0x70, "FadeObj layout");
 static_assert(offsetof(FadeObj, m_Flags) == 0x68, "FadeObj layout");
 
-// A fade's entry in the fade data file's table `fade::s_data` (0x58 bytes, ended by the name
-// "END"). Field names are invented (NAME_PROVENANCE.md).
+/**
+ * A fade's entry in the fade data file's table `fade::s_data` (0x58 bytes, ended by the name "END"). Field
+ * names are invented.
+ */
 struct FadeData {
     u8 pad_00[0x8];
     const char* m_Name;   // 0x08
@@ -72,7 +73,7 @@ static_assert(sizeof(FadeData) == 0x58, "FadeData layout");
 static_assert(offsetof(FadeData, m_Anim) == 0x38, "FadeData layout");
 static_assert(offsetof(FadeData, m_LoadsAsync) == 0x51, "FadeData layout");
 
-// How a fade runs, from FadeData::m_Type.
+/** How a fade runs, from FadeData::m_Type. */
 enum FadeType {
     FADE_TYPE_IN = 0,
     FADE_TYPE_OUT = 1,
@@ -90,31 +91,34 @@ inline u32 GetFadeType(const char* name) {
     return type;
 }
 
-// The fade::Manager: the fade running on each channel.
+/** The fade::Manager: the fade running on each channel. */
 class Manager {
 public:
     // The channels (the script's fade::CH_Field ... CH_Event).
     static const u32 CHANNEL_COUNT = 6;
 
-    // The fade running on channel `ch`, or null.
+    /** The fade running on channel `ch`, or null. */
     Fade* getFade(u32 ch) const { return m_Fades[ch]; }
-    // True when channel `ch` runs no fade, or one that ended and is not waiting.
+    /** True when channel `ch` runs no fade, or one that ended and is not waiting. */
     bool isBright(u32 ch) const;
-    // isBright for every channel (0x710022fecc; the script's isBright()).
+    /** isBright for every channel (the script's isBright()). */
     bool isBright() const;
-    // Ends the fade of channel `ch` and its sub-process at once (0x710022f75c).
+    /** Ends the fade of channel `ch` and its sub-process at once. */
     void clear(u32 ch);
-    // Queues the fade `name` of `msec` to run next on channel `ch`; the field channel's is also
-    // kept in the pouch (0x710022f564; the script's NextRun).
+    /**
+     * Queues the fade `name` of `msec` to run next on channel `ch`; the field channel's is also kept in the
+     * pouch (the script's NextRun).
+     */
     void setNextRun(s32 ch, const char* name, s32 msec);
-    // Runs the fade `name` (a FadeData entry) of `msec` on channel `ch` around `center`; a fade
-    // already running there is restarted with it when it shows the same thing (0x710022e814; the
-    // script's Run, Fadein and Fadeout).
-    // FAKE: noescape stands for what LTO infers from main's definition (the script natives'
-    // closing calls after it are tail calls).
+    /**
+     * Runs the fade `name` (a FadeData entry) of `msec` on channel `ch` around `center`; a fade already
+     * running there is restarted with it when it shows the same thing (the script's Run, Fadein and Fadeout).
+     */
+    // FAKE: noescape stands for what LTO infers from the original's definition (the script natives' closing
+    // calls after it are tail calls).
     void run(u32 ch, const char* name, s32 msec, __attribute__((noescape)) const math::Vec3& center);
 
-    // The entry called `name` in the fade data, or null.
+    /** The entry called `name` in the fade data, or null. */
     const FadeData* findData(const char* name) {
         const FadeData* data = static_cast<const FadeData*>(m_DataFile->getSymbol("fade::s_data"));
         if (data != nullptr) {
@@ -128,12 +132,15 @@ public:
         return data;
     }
 
-    // Runs the fade queued for channel `ch` by setNextRun if there is one, `name` otherwise (the
-    // script's Fadeout, Fadein and Run; 0x710022e794).
+    /**
+     * Runs the fade queued for channel `ch` by setNextRun if there is one, `name` otherwise (the script's
+     * Fadeout, Fadein and Run).
+     */
     void runOrNext(s32 ch, const char* name, s32 msec, math::Vec3 center);
 
-    // Opens the fade data and creates the fade camera and scenes, then starts the field
-    // channel's first fade (0x710022df28).
+    /**
+     * Opens the fade data and creates the fade camera and scenes, then starts the field channel's first fade.
+     */
     Manager();
 
     Fade* m_Fades[CHANNEL_COUNT];  // 0x00
@@ -151,20 +158,21 @@ public:
     NowLoading* m_NowLoading;      // 0x88: the "now loading" process of the last wait
     bool m_NoNowLoading;        // 0x90: the next wait shows no "now loading" model
 
-    // Starts the "now loading" process, shown after `delay` (0x710022f7e0), unless the next
-    // wait was marked to show none.
+    /**
+     * Starts the "now loading" process, shown after `delay`, unless the next wait was marked to show none.
+     */
     void startNowLoading(f32 delay);
-    // The process start-up binds as "g_Fade->main": nothing to do (0x710022e78c).
+    /** Bound at start-up as the process's main function; does nothing. */
     bool main();
 };
 static_assert(sizeof(Manager) == 0x98, "Manager layout");
 static_assert(offsetof(Manager, m_NextRunMsec) == 0x70, "Manager layout");
 static_assert(offsetof(Manager, m_NoNowLoading) == 0x90, "Manager layout");
 
-// The manager in use (0x7102525060).
+/** The manager in use. */
 extern Manager* g_Manager;
 
-// The channels as the script names them (`const as_s32 fade::CH_Field`, ...).
+/** The channels as the script names them (`const as_s32 fade::CH_Field`, ...). */
 const s32 CH_Field = 0;
 const s32 CH_System = 1;
 const s32 CH_Cinema = 2;
@@ -172,20 +180,21 @@ const s32 CH_Skip = 3;
 const s32 CH_Event = 5;
 const s32 CH_Max = 6;
 
-// Fade lengths in msec the scripts use (`int fade::FADE_TIME_SLOW`, ...; 0x7100eb9d20...,
-// FADE_TIME_IMMEDIATE 0x7102504d90).
+/** The fade lengths the scripts use, in milliseconds. */
 extern s32 FADE_TIME_SLOW;
 extern s32 FADE_TIME_NORMAL;
 extern s32 FADE_TIME_FAST;
 extern s32 FADE_TIME_VERY_FAST;
 extern s32 FADE_TIME_IMMEDIATE;
 
-// The "now loading" process: shows the loading-screen model (contents:/ui/cmn/Info_Load.bfres)
-// while a channel waits (created by 0x710022f7e0).
+/**
+ * The "now loading" process: shows the loading-screen model (contents:/ui/cmn/Info_Load.bfres) while a
+ * channel waits.
+ */
 class NowLoading : public sys::proc::Proc {
 public:
-    ~NowLoading() override;   // 0x710022fb88
-    bool exec() override;     // 0x710022fc7c
+    ~NowLoading() override;
+    bool exec() override;
 
     NowLoading() : m_Obj(nullptr), m_File(nullptr), m_Delay(0.0f), m_IsShown(false) {
         m_File = fs::g_Manager->open<fs::ResFile>("contents:/ui/cmn/Info_Load.bfres", &fs::g_Memory);
@@ -204,14 +213,14 @@ static_assert(offsetof(NowLoading, m_IsShown) == 0x6c, "NowLoading layout");
 class FadeSub : public sys::proc::Proc {
 public:
     virtual bool isEnd() = 0;
-    // The fade's name (FadeData::m_Name).
+    /** The fade's name (FadeData::m_Name). */
     virtual const char* getParam() = 0;
-    // A model fade's file name; null for a colour fade.
+    /** A model fade's file name; null for a colour fade. */
     virtual const char* getParam2() = 0;
-    // The name of the render object it is drawn in.
+    /** The name of the render object it is drawn in. */
     virtual const char* getName() = 0;
     virtual f32 getTime() = 0;
-    // Runs again as the fade `data` of `msec` around `center`.
+    /** Runs again as the fade `data` of `msec` around `center`. */
     virtual void start(const FadeData* data, s32 msec, math::Vec3 center) = 0;
     virtual void finish() = 0;
     virtual bool skip() = 0;
@@ -219,7 +228,7 @@ public:
     virtual void kill() = 0;
 };
 
-// The depths of the channels' fill objects: the field's behind the others.
+/** The depths of the channels' fill objects: the field's behind the others. */
 extern const f32 c_FillDepthField;
 extern const f32 c_FillDepthSystem;
 extern const f32 c_FillDepthCinema;
@@ -254,7 +263,7 @@ public:
         m_StartTicks = sys::time::g_TimeManager->m_Timers[1].m_TotalTicks;
         exec();
     }
-    // The colour called `color` ("black", "white" or "gray"); others leave it.
+    /** The colour called `color` ("black", "white" or "gray"); others leave it. */
     void setColor(const char* color) {
         if (strcmp(color, "black") == 0) {
             m_Color = nn::util::Color4f::ConstantBlack;
@@ -265,7 +274,7 @@ public:
             m_Color.v = gray;
         }
     }
-    // `x` limited to 0 to 1.
+    /** `x` limited to 0 to 1. */
     static f32 Clamp01(f32 x) {
         f32 res = x;
         if (x < 0.0f) {
@@ -275,25 +284,25 @@ public:
         }
         return res;
     }
-    // The colour's red, green and blue limited to 0 to 1, with alpha `alpha` (limited too).
+    /** The colour's red, green and blue limited to 0 to 1, with alpha `alpha` (limited too). */
     void setAlpha(f32 alpha) {
         m_Color.v[0] = Clamp01(m_Color.v[0]);
         m_Color.v[1] = Clamp01(m_Color.v[1]);
         m_Color.v[2] = Clamp01(m_Color.v[2]);
         m_Color.v[3] = Clamp01(alpha);
     }
-    ~FadeSubColor() override;               // 0x7100230618
-    bool exec() override;                   // 0x71002306e4
-    bool isEnd() override;                  // 0x71002308b0
-    const char* getParam() override;        // 0x71002308b8
-    const char* getParam2() override;       // 0x71002308c0
-    const char* getName() override;         // 0x71002308c8
-    f32 getTime() override;                 // 0x71002308d4
-    void start(const FadeData* data, s32 msec, math::Vec3 center) override;  // 0x71002308f0
-    void finish() override;                 // 0x7100230a00
-    bool skip() override;                   // 0x7100230a0c
-    void setCenter(const f32* center) override;  // 0x7100230a14
-    void kill() override;                   // 0x7100230a18
+    ~FadeSubColor() override;
+    bool exec() override;
+    bool isEnd() override;
+    const char* getParam() override;
+    const char* getParam2() override;
+    const char* getName() override;
+    f32 getTime() override;
+    void start(const FadeData* data, s32 msec, math::Vec3 center) override;
+    void finish() override;
+    bool skip() override;
+    void setCenter(const f32* center) override;
+    void kill() override;
 
     gfx::SceneObj* m_Scene;       // 0x58
     nn::util::Color4f m_Color;    // 0x60
@@ -334,24 +343,24 @@ public:
         m_IsFileReady = false;
         prepareModel();
     }
-    ~FadeSubModel() override;               // 0x7100230cb0
-    bool exec() override;                   // 0x7100230ed4
-    bool isEnd() override;                  // 0x71002310ec
-    const char* getParam() override;        // 0x71002310f4
-    const char* getParam2() override;       // 0x71002310fc
-    const char* getName() override;         // 0x7100231104
-    f32 getTime() override;                 // 0x7100231110
-    void start(const FadeData* data, s32 msec, math::Vec3 center) override;  // 0x7100231164
-    void finish() override;                 // 0x710023165c
-    bool skip() override;                   // 0x7100231668
-    void setCenter(const f32* center) override;  // 0x7100231690
-    void kill() override;                   // 0x7100231704
+    ~FadeSubModel() override;
+    bool exec() override;
+    bool isEnd() override;
+    const char* getParam() override;
+    const char* getParam2() override;
+    const char* getName() override;
+    f32 getTime() override;
+    void start(const FadeData* data, s32 msec, math::Vec3 center) override;
+    void finish() override;
+    bool skip() override;
+    void setCenter(const f32* center) override;
+    void kill() override;
 
-    // Creates the model once its file is loaded (0x7100231728).
+    /** Creates the model once its file is loaded. */
     void initModel();
-    // Places the model: at its depth, or over Mario for a fade that follows him (0x7100231e7c).
+    /** Places the model: at its depth, or over Mario for a fade that follows him. */
     void updateModel();
-    // Whether the model exists, creating it if its file has loaded.
+    /** Whether the model exists, creating it if its file has loaded. */
     bool prepareModel() {
         if (!m_IsModelCreated) {
             if (!m_ModelFile->isFlag(fs::File::FLAG_READY)) {
@@ -387,8 +396,10 @@ public:
     snd::Handle m_Sound;     // 0xd0
     snd::Handle m_Sound2;    // 0xe0
     union {
-        // FIXME: the destructor copies the sound signal's last label to 0xf0, where the
-        // constructor clears a flag and work bytes; which view is right is not traced.
+        /**
+         * The constructor clears a flag and work bytes here; the destructor copies the sound signal's last
+         * label over them. Unknown: which of the two views is right.
+         */
         struct {
             bool m_IsFileReady;       // 0xf0
             u8 m_Work[0x130 - 0xf1];  // 0xf1
@@ -405,13 +416,13 @@ static_assert(offsetof(FadeSubModel, m_Work) == 0xf1, "FadeSubModel layout");
 class Fade : public sys::proc::Proc {
 public:
     Fade(u32 ch, const char* name) : m_Channel(ch), m_IsWaiting(-1), m_Name(name) {}
-    ~Fade() override;                       // 0x7100230590
+    ~Fade() override;
     virtual bool isEnd() = 0;
     virtual FadeSub* getSub() = 0;
     virtual f32 getTime() = 0;
     virtual void skip() = 0;
     virtual bool isSkipping() = 0;
-    virtual void setCenter(const f32* center) {}  // 0x7100230614
+    virtual void setCenter(const f32* center) {}
 
     u32 m_Channel;           // 0x58
     s32 m_IsWaiting;         // 0x5c
@@ -423,16 +434,16 @@ static_assert(offsetof(Fade, m_Name) == 0x60, "Fade layout");
 
 class FadeStandard : public Fade {
 public:
-    // Starts the fade `data` as a sub-process (inlined into Manager::run).
+    /** Starts the fade `data` as a sub-process. */
     FadeStandard(u32 ch, const char* name, const FadeData* data, s32 msec, math::Vec3 center);
-    ~FadeStandard() override;               // 0x71002300d8
-    bool exec() override;                   // 0x710023025c
-    bool isEnd() override;                  // 0x71002302c0
-    FadeSub* getSub() override;             // 0x71002303b0
-    f32 getTime() override;                 // 0x7100230484
-    void skip() override;                   // 0x71002304cc
-    bool isSkipping() override;             // 0x7100230538
-    void setCenter(const f32* center) override;  // 0x7100230580
+    ~FadeStandard() override;
+    bool exec() override;
+    bool isEnd() override;
+    FadeSub* getSub() override;
+    f32 getTime() override;
+    void skip() override;
+    bool isSkipping() override;
+    void setCenter(const f32* center) override;
 
     FadeSub* m_Sub;          // 0x78
     std::string m_SubName;   // 0x80

@@ -9,7 +9,7 @@
 
 namespace gfx {
 
-// 0x7100915844
+/** Builds the buffers `info` describes, in `memory` if given. */
 void FrameBuffer::initialize(const Info& info, void* memory) {
     for (s32 i = 0; i < COLOR_COUNT_MAX; i++) {
         m_ColorTargets[i] = nullptr;
@@ -31,7 +31,7 @@ void FrameBuffer::initialize(const Info& info, void* memory) {
             arg.m_Width = info.m_Width;
             arg.m_Height = info.m_Height;
             arg.m_ArrayLength = info.m_ViewKind;
-            // FIXME: the last field of the arg takes the mip count here.
+            // The mip count goes into the field named for the sample count.
             arg.m_MultisampleCount = info.m_MipCounts[i] < 2 ? 1 : info.m_MipCounts[i];
             if (static_cast<GpuMemory*>(memory) != nullptr) {
                 color->initialize(arg, static_cast<GpuMemory*>(memory));
@@ -67,7 +67,7 @@ void FrameBuffer::initialize(const Info& info, void* memory) {
     }
 }
 
-// 0x7100915b20
+/** Recreates every buffer at a new size. */
 void FrameBuffer::resize(s32 width, s32 height) {
     for (s32 i = 0; i < m_ColorCount; i++) {
         if (m_Colors[i]) {
@@ -82,6 +82,7 @@ void FrameBuffer::resize(s32 width, s32 height) {
     m_Height = height;
 }
 
+/** Makes every colour buffer and the depth buffer the render targets. */
 void FrameBuffer::setRenderTargets(CommandBuffer& buffer) {
     DepthBuffer* sharedDepth = m_SharedDepth;
     nn::gfx::DepthStencilView* depth = SelectDepthTarget(m_Depth.get(), sharedDepth);
@@ -90,13 +91,14 @@ void FrameBuffer::setRenderTargets(CommandBuffer& buffer) {
     buffer.current().SetRenderTargets(count, targets, depth);
 }
 
+/** Makes colour buffer `index` and the depth buffer the render targets. */
 void FrameBuffer::setRenderTarget(CommandBuffer& buffer, s32 index) {
     nn::gfx::DepthStencilView* depth = getDepthTarget();
     const nn::gfx::ColorTargetView* target = m_ColorTargets[index];
     buffer.current().SetRenderTargets(1, &target, depth);
 }
 
-// 0x7100915ce0
+/** Makes the depth view the only render target, if there is one. */
 void FrameBuffer::setDepthTarget(CommandBuffer& buffer) {
     DepthBuffer* sharedDepth = m_SharedDepth;
     nn::gfx::DepthStencilView* depth = SelectDepthTarget(m_Depth.get(), sharedDepth);
@@ -106,6 +108,7 @@ void FrameBuffer::setDepthTarget(CommandBuffer& buffer) {
     }
 }
 
+/** Clears the depth buffer to 1 and its stencil to 0. */
 void FrameBuffer::clearDepthStencil(CommandBuffer& buffer) {
     nn::gfx::DepthStencilView* depth = getDepthTarget();
     if (depth != nullptr) {
@@ -113,6 +116,7 @@ void FrameBuffer::clearDepthStencil(CommandBuffer& buffer) {
     }
 }
 
+/** Clears the first colour buffer to m_ClearColor and the others to zero. */
 void FrameBuffer::clearColors(CommandBuffer& buffer) {
     if (m_ColorCount > 0) {
         buffer.current().ClearColor(const_cast<nn::gfx::ColorTargetView*>(m_ColorTargets[0]), m_ClearColor[0],
@@ -124,18 +128,19 @@ void FrameBuffer::clearColors(CommandBuffer& buffer) {
     }
 }
 
-// 0x7100915d70
+/** Sets the viewport and the scissor rectangle of the frame buffer's size. */
 void FrameBuffer::setViewport(CommandBuffer& buffer) {
     f32 width = m_Width;
     f32 height = m_Height;
     m_Manager->setViewport(buffer, width, height);
 }
 
+/** The descriptor slot of colour buffer `index`. */
 nn::gfx::DescriptorSlot FrameBuffer::getColorSlot(s32 index) const {
     // ColorBuffer::getSlot() spelled out.
     const ColorBuffer* color = m_Colors[index].get();
-    // FAKE: __builtin_expect_with_probability: the two weights order the copies' blocks in
-    // SsaoObj::drawEx and GlowFilter::draw as main has them.
+    // FAKE: __builtin_expect_with_probability: the two weights order the copies' blocks in SsaoObj::drawEx
+    // and GlowFilter::draw as the original has them.
     if (__builtin_expect_with_probability(color->m_ViewSlots.empty(), 0, 0.6) ||
         __builtin_expect_with_probability(color->m_ViewCount < 1, 0, 0.665)) {
         return nn::gfx::DescriptorSlot();
@@ -143,18 +148,25 @@ nn::gfx::DescriptorSlot FrameBuffer::getColorSlot(s32 index) const {
     return color->m_ViewSlots[0];
 }
 
+/**
+ * The same without getColorSlot's branch weight, for the callers whose block layout does not have it
+ * (filters::Silhouette::draw).
+ */
 nn::gfx::DescriptorSlot FrameBuffer::getColorTextureSlot(s32 index) const {
     return m_Colors[index]->getSlot();
 }
 
+/** The slot colour buffer `index` is bound as an image with. */
 nn::gfx::DescriptorSlot FrameBuffer::getColorImageSlot(s32 index) const {
     return m_Colors[index]->getImageSlot(0);
 }
 
+/** The descriptor slot of the depth buffer the frame buffer is drawn with. */
 nn::gfx::DescriptorSlot FrameBuffer::getDepthSlot() const {
     return getDepthBuffer()->getSlot();
 }
 
+/** Makes the target of colour buffer `index`, if it has one, and `depth` the render targets. */
 void FrameBuffer::setColorTarget(CommandBuffer& buffer, s32 index, const nn::gfx::DepthStencilView* depth) const {
     // The current buffer's index is read first, then the target; the buffer is taken last.
     s32 current = buffer.m_Current;

@@ -39,7 +39,6 @@ static_assert(offsetof(MovieDrawObj, m_Sampler) == 0xa68, "");
 static_assert(offsetof(MovieDrawObj, m_Frames) == 0xb18, "");
 static_assert(offsetof(MovieDrawObj, m_IsDone) == 0xb30, "");
 
-// 0x7100951954
 MovieDrawObj::MovieDrawObj(gfx::Manager& manager, Movie* movie, s32 width, s32 height)
     : gfx::ScreenSpaceObj(manager, gfx::ScreenSpaceObj::InitArg(0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false)), m_Movie(movie), m_VideoWidth(width), m_VideoHeight(height), m_FramesMutex(true) {
     // The screen shaders by chromakey mask (bit 0) and gamma (bit 1), then the one that draws
@@ -70,7 +69,7 @@ MovieDrawObj::MovieDrawObj(gfx::Manager& manager, Movie* movie, s32 width, s32 h
     u32 bufferSize = width * height * 3 / 2;
     {
         gfx::GpuMemory::InitArg bufferArg;
-        bufferArg.m_Property = 0x22;
+        bufferArg.m_PoolProperty = 0x22;
         bufferArg.m_Size = bufferSize;
         bufferArg.m_Name = "movie:buffer";
         gfx::GpuMemory* bufferMemory = new gfx::GpuMemory(gfxManager, bufferArg);
@@ -91,7 +90,7 @@ MovieDrawObj::MovieDrawObj(gfx::Manager& manager, Movie* movie, s32 width, s32 h
     {
         gfx::GpuMemory::InitArg textureArg;
         textureArg.m_Name = nullptr;
-        textureArg.m_Property = 0xa1;
+        textureArg.m_PoolProperty = 0xa1;
         textureArg.m_Size = 0;
         halfWidth = width / 2;
         halfHeight = height / 2;
@@ -110,9 +109,9 @@ MovieDrawObj::MovieDrawObj(gfx::Manager& manager, Movie* movie, s32 width, s32 h
     }
 
     // The luma planes, the chroma planes and the colour textures, by pair.
-    // FAKE: the first set of each array through an integer: with `&m_LumaTextures[0]` GVN shares
-    // the member constructors' addresses and keeps them on the stack until here; main forms each
-    // again at the call.
+    // FAKE: the first set of each array through an integer: with `&m_LumaTextures[0]` GVN shares the member
+    // constructors' addresses and keeps them on the stack until here; the original forms each again at the
+    // call.
     typedef gfx::util::TextureSet TextureSet;
     uintptr_t self = reinterpret_cast<uintptr_t>(this);
     reinterpret_cast<TextureSet*>(self + offsetof(MovieDrawObj, m_LumaTextures))
@@ -139,12 +138,12 @@ MovieDrawObj::~MovieDrawObj() {
     m_BufferMemory->destroy();
 }
 
+/** Follows the manager's screen size. */
 void MovieDrawObj::calc() {
     gfx::ScreenSpaceObj::calc();
 }
 
-// Gives the textures called `name` of the materials of `model` the colour texture `ref`
-// (inlined into draw).
+/** Gives the textures called `name` of the materials of `model` the colour texture `ref`. */
 static void BindMovieTexture(nn::g3d::ModelObj* model, const std::string& name, const nn::g3d::TextureRef& ref) {
     s32 materialCount = model->GetMaterialCount();
     for (s32 i = 0; i < materialCount; i++) {
@@ -158,7 +157,10 @@ static void BindMovieTexture(nn::g3d::ModelObj* model, const std::string& name, 
     }
 }
 
-// 0x7100952664
+/**
+ * Copies the next decoded frame into its planes and draws it to the screen, or into the colour texture the
+ * rendering targets' materials take.
+ */
 void MovieDrawObj::draw(gfx::CommandBuffer& buffer) {
     if (m_Movie->m_Param.m_Held) {
         return;
@@ -298,15 +300,13 @@ static_assert(offsetof(Movie, m_SeHandle) == 0xb0, "");
 static_assert(offsetof(Movie, m_VideoDecoderEvent0) == 0xe0, "");
 static_assert(offsetof(Movie, m_QuitEvent) == 0x240, "");
 
-// 0x7100952dc4
 Movie::Movie() {}
 
-// 0x7100952f20
 Movie::~Movie() {
     stop();
 }
 
-// Pauses the audio output and forgets the clock's times (inlined into stop and restart).
+/** Pauses the audio output and forgets the clock's times. */
 static void PauseAudio(MovieAudioOutputHandler* handler) {
     nn::os::LockMutex(&handler->m_Mutex);
     handler->m_Paused = true;
@@ -314,20 +314,20 @@ static void PauseAudio(MovieAudioOutputHandler* handler) {
     nn::os::UnlockMutex(&handler->m_Mutex);
 }
 
-// Throws away the messages of `queue` (inlined into play and restart).
+/** Throws away the messages of `queue`. */
 static void ClearQueue(MovieQueue& queue) {
     uintptr_t message;
     while (nn::os::TryReceiveLightMessageQueue(&message, &queue.m_Queue)) {
     }
 }
 
-// Waits for `thread` to end and destroys it (inlined into stop).
+/** Waits for `thread` to end and destroys it. */
 static void JoinThread(MovieThread& thread) {
     nn::os::WaitThread(&thread.m_Thread);
     nn::os::DestroyThread(&thread.m_Thread);
 }
 
-// Gives `material` every texture of its resource again.
+/** Gives `material` every texture of its resource again. */
 static void ResetTextures(nn::g3d::MaterialObj* material) {
     s32 textureCount = material->GetResource()->GetTextureCount();
     for (s32 j = 0; j < textureCount; j++) {
@@ -335,8 +335,10 @@ static void ResetTextures(nn::g3d::MaterialObj* material) {
     }
 }
 
-// Gives every material of `model` the textures of its resource again: each material is reset
-// once per texture it has.
+/**
+ * Gives every material of `model` the textures of its resource again: each material is reset once per texture
+ * it has.
+ */
 static inline void RestoreTextures(nn::g3d::ModelObj* model) {
     s32 materialCount = model->GetMaterialCount();
     for (s32 i = 0; i < materialCount; i++) {
@@ -348,7 +350,7 @@ static inline void RestoreTextures(nn::g3d::ModelObj* model) {
     }
 }
 
-// 0x71009531d8
+/** Stops the threads and the decoders, gives the targets their textures back and releases the file. */
 void Movie::stop() {
     // The characters' textures, or else the target's.
     if (!m_Param.m_RenderingTargets.empty()) {
@@ -402,16 +404,17 @@ void Movie::stop() {
     snd::se::Stop(m_SeHandle, snd::Fade(0.0f));
 }
 
+/** Whether the picture or the sound is still playing. */
 bool Movie::isPlaying() const {
     MovieDrawObj* draw = m_DrawObj;
     if (draw != nullptr && !draw->m_IsDone) {
         return true;
     }
-    MovieSound* sound = m_Sound.get();
+    MovieAudioOutputHandler* sound = m_Sound.get();
     return sound != nullptr && !sound->m_EndOfStream;
 }
 
-// 0x7100953738
+/** Plays the movie again from its start once it has ended. */
 void Movie::restart() {
     if (m_Sound != nullptr) {
         PauseAudio(m_Sound.get());
@@ -456,9 +459,7 @@ void Movie::restart() {
     }
 }
 
-// Creates `thread` running `function` on the movie with a new stack, on any core, and starts it
-// (inlined into play).
-// Inline hint (325 > its cost 275): main has no copy and inlines its three calls in play.
+/** Creates `thread` running `function` on the movie with a new stack, on any core, and starts it. */
 inline static void StartMovieThread(MovieThread& thread, nn::os::ThreadFunction function, Movie* movie, const char* name) {
     thread.m_Stack.reset(static_cast<u8*>(mem::g_Manager->Alloc(Movie::THREAD_STACK_SIZE, 0x1000, 0)));
     nn::os::CreateThread(&thread.m_Thread, function, movie, thread.m_Stack.get(), Movie::THREAD_STACK_SIZE, 0x10);
@@ -467,7 +468,7 @@ inline static void StartMovieThread(MovieThread& thread, nn::os::ThreadFunction 
     nn::os::StartThread(&thread.m_Thread);
 }
 
-// Points `events` at the four events its decoder signals (inlined into play).
+/** Points `events` at the four events its decoder signals. */
 static inline void SetDecoderEvents(movie::DecoderEvents* events, MovieEvent& input, MovieEvent& output,
                                     MovieEvent& format, MovieEvent& error) {
     events->m_InputAvailableEvent = &input.m_Event;
@@ -476,10 +477,11 @@ static inline void SetDecoderEvents(movie::DecoderEvents* events, MovieEvent& in
     events->m_ErrorEvent = &error.m_Event;
 }
 
-// Reads what a track's description or a decoder's output format says and drops it (a debug print's
-// remains; inlined into play and eventThread). Each value is cleared just before it is looked for;
-// the mime type is not.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/**
+ * Reads what a track's description or a decoder's output format says and drops it (a debug print's remains).
+ * Each value is cleared just before it is looked for; the mime type is not.
+ */
+// FAKE: always_inline, so that it is inlined at every use.
 static inline __attribute__((always_inline)) void ReadMediaData(const movie::MediaData& data) {
     const char* mime;
     data.FindString("mime", &mime);
@@ -497,11 +499,10 @@ static inline __attribute__((always_inline)) void ReadMediaData(const movie::Med
     data.FindInt32("height", &height);
 }
 
-// Makes the draw object of `movie` and has the renderer draw it as `name` at `priority` (inlined
-// into play).
+/** Makes the draw object of `movie` and has the renderer draw it as `name` at `priority`. */
 static inline MovieDrawObj* AddMovieDrawObj(gfx::Renderer* renderer, const char* name, s32 priority, Movie* movie,
                                             const s32& width, const s32& height) {
-    // FAKE: the global operator new's body in place of `new`: main reads the size after the
+    // FAKE: the global operator new's body in place of `new`: the original reads the size after the
     // allocation, so its memory was not known to be unreachable from other pointers.
     MovieDrawObj* obj = new (mem::g_Manager->Alloc(sizeof(MovieDrawObj), 0x10, 0))
         MovieDrawObj(*renderer->m_Manager, movie, width, height);
@@ -509,10 +510,11 @@ static inline MovieDrawObj* AddMovieDrawObj(gfx::Renderer* renderer, const char*
     return obj;
 }
 
-// 0x7100953968
-// Opens the file, picks the first VP9 or AVC track and the first Vorbis track (unless the audio
-// is disabled), creates their decoders and extractor threads, the draw object of the video and
-// the audio output, then the event thread, and starts the decoders.
+/**
+ * Opens the file, picks the first VP9 or AVC track and the first Vorbis track (unless the audio is disabled),
+ * creates their decoders and extractor threads, the draw object of the video and the audio output, then the
+ * event thread, and starts the decoders.
+ */
 void Movie::play(const char* path, const PlayParam& param) {
     m_Path = path;
     m_Param = param;
@@ -623,8 +625,7 @@ void Movie::play(const char* path, const PlayParam& param) {
     }
 }
 
-// Hands each free input buffer of `decoder` in `inputs` back as the end of the stream (inlined
-// into the extractor threads).
+/** Hands each free input buffer of `decoder` in `inputs` back as the end of the stream. */
 static void SendEndOfStream(movie::Decoder* decoder, MovieQueue& inputs) {
     uintptr_t index;
     while (nn::os::TryReceiveLightMessageQueue(&index, &inputs.m_Queue)) {
@@ -634,10 +635,11 @@ static void SendEndOfStream(movie::Decoder* decoder, MovieQueue& inputs) {
     }
 }
 
-// The body of an extractor thread (inlined into both): on each read command, copies the next
-// sample of `track` into a free input buffer of `decoder`; a sample of the other track wakes the
-// other thread once its decoder has a free buffer.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/**
+ * The body of an extractor thread: on each read command, copies the next sample of `track` into a free input
+ * buffer of `decoder`; a sample of the other track wakes the other thread once its decoder has a free buffer.
+ */
+// FAKE: always_inline, so that it is inlined at every use.
 template <bool IsVideo>
 static inline __attribute__((always_inline)) void RunExtractor(Movie* movie) {
     MovieQueue& commands = IsVideo ? movie->m_VideoCommands : movie->m_AudioCommands;
@@ -698,19 +700,18 @@ static inline __attribute__((always_inline)) void RunExtractor(Movie* movie) {
     }
 }
 
-// 0x7100954458
+/** The threads (`arg` is the movie). */
 void Movie::videoExtractorThread(void* arg) {
     RunExtractor<true>(static_cast<Movie*>(arg));
 }
 
-// 0x71009546d4
+/** The thread that hands the sound samples to the decoder. */
 void Movie::audioExtractorThread(void* arg) {
     RunExtractor<false>(static_cast<Movie*>(arg));
 }
 
-// Queues the free input buffers of `decoder` and has the extractor thread fill them (inlined
-// into eventThread).
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Queues the free input buffers of `decoder` and has the extractor thread fill them. */
+// FAKE: always_inline, so that it is inlined at every use.
 static inline __attribute__((always_inline)) void TakeInputBuffers(
     const std::unique_ptr<movie::Decoder>& decoder, MovieQueue& inputs, MovieQueue& commands) {
     s32 index = 0;
@@ -729,7 +730,7 @@ static inline __attribute__((always_inline)) void TakeInputBuffers(
     }
 }
 
-// Adds a decoded frame to the draw object's list (inlined into eventThread).
+/** Adds a decoded frame to the draw object's list. */
 static void AddFrame(MovieDrawObj* drawObj, s32 index, s64 time, u32 flags) {
     drawObj->m_FramesMutex.Lock();
     MovieDrawObj::Frame frame;
@@ -740,18 +741,18 @@ static void AddFrame(MovieDrawObj* drawObj, s32 index, s64 time, u32 flags) {
     drawObj->m_FramesMutex.Unlock();
 }
 
-// Reads the output format of `decoder` (inlined into eventThread; nothing is kept).
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Reads the output format of `decoder`. */
+// FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) static void ReadOutputFormat(const std::unique_ptr<movie::Decoder>& decoder) {
     movie::MediaData data;
     decoder->GetOutputFormat(&data);
     ReadMediaData(data);
 }
 
-// 0x7100954950
-// Waits for any of the decoders' events or the quit event and handles it: free input buffers
-// go to the extractor threads, decoded video frames to the draw object and decoded audio to the
-// audio output.
+/**
+ * Waits for any of the decoders' events or the quit event and handles it: free input buffers go to the
+ * extractor threads, decoded video frames to the draw object and decoded audio to the audio output.
+ */
 void Movie::eventThread(void* arg) {
     Movie* movie = static_cast<Movie*>(arg);
     for (;;) {
@@ -786,7 +787,7 @@ void Movie::eventThread(void* arg) {
             nn::os::ClearEvent(&movie->m_VideoDecoderEvent2.m_Event);
             break;
         case 3:
-            // FAKE: the event cleared in both arms, and kept so: main has the call twice here and
+            // FAKE: the event cleared in both arms, and kept so: the original has the call twice here and
             // once for the audio decoder below.
             if (movie->m_VideoDecoder->GetErrorStatus() != 0) {
                 movie->m_IsEnded = true;

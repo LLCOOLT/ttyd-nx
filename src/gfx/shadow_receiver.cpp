@@ -21,8 +21,10 @@
 
 namespace gfx {
 
-// Element::FILTER_FLAG_NO_SUN_SHADOW in the whole flag word (the sun shadow masks' filters test
-// the word, which the back end narrows to a byte load and a shift).
+/**
+ * Element::FILTER_FLAG_NO_SUN_SHADOW in the whole flag word (the sun shadow masks' filters test the word,
+ * which the back end narrows to a byte load and a shift).
+ */
 static const u32 ELEMENT_FLAG_NO_SUN_SHADOW = static_cast<u32>(element::Element::FILTER_FLAG_NO_SUN_SHADOW) << 8;
 
 static_assert(offsetof(ShadowReceiver, m_Shaders) == 0x640, "");
@@ -31,7 +33,6 @@ static_assert(offsetof(ShadowReceiver, m_AllRef80States) == 0x87f8, "");
 static_assert(offsetof(ShadowReceiver, m_MaskBlend) == 0x8a48, "");
 static_assert(sizeof(ShadowReceiver::Constants) == 0x3c, "");
 
-// 0x7100961068
 ShadowReceiver::ShadowReceiver(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
     m_HasLocalLights = false;
@@ -53,8 +54,7 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
     m_NormalOffsetBias = 0.2f;
     for (s32 i = 0; i < SHADER_COUNT; i++) {
         m_Shaders[i] = std::make_shared<Shader>("receive_shadow", "receive_shadows");
-        // One option per bit of the variation index (written out: with the options in a loop the
-        // last bit keeps its `& 1`, main's range analysis drops it).
+        // One option per bit of the variation index.
         m_Shaders[i]->addOption("calc_sun_static", i & 1);
         m_Shaders[i]->addOption("calc_sun_dynamic", (i >> 1) & 1);
         m_Shaders[i]->addOption("calc_pointLight0", (i >> 2) & 1);
@@ -74,13 +74,11 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
     m_Constants.initialize(m_Manager->m_BufferMemory, sizeof(Constants));
     m_Constants.clear<Constants>();
     m_Finalizer += &m_Constants;
-    // Spare lambda for main's $_0 (numbers m_LinearSampler..m_MaskWriteState as $_1..$_14).
+    // FAKE: an empty lambda that only takes the first number of the game's lambda types here.
     []() {}();
-    // 0x7100963ebc
     m_LinearSampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear); },
         &m_Finalizer);
-    // 0x7100963f90
     m_PointSampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint); },
         &m_Finalizer);
@@ -90,7 +88,6 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
         u8 bit = i == 0 ? 0 : 8;
         u8 all = 0xa1;
         u8 one = 1;
-        // 0x710096408c
         util::InitializeDepthStencilState(&m_AllRef80States[i], [all, bit, one](nn::gfx::DepthStencilStateInfo& info) {
             info.SetDepthTestEnabled(false);
             info.SetDepthWriteEnabled(false);
@@ -108,7 +105,6 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
             info.EditBackStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
             info.EditBackStencilStateInfo().SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
         }, &m_Finalizer);
-        // 0x71009641e4
         util::InitializeDepthStencilState(&m_AllRef20States[i], [all, bit, one](nn::gfx::DepthStencilStateInfo& info) {
             info.SetDepthTestEnabled(false);
             info.SetDepthWriteEnabled(false);
@@ -126,7 +122,6 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
             info.EditBackStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
             info.EditBackStencilStateInfo().SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
         }, &m_Finalizer);
-        // 0x710096433c
         util::InitializeDepthStencilState(&m_AllRef00States[i], [all, bit, one](nn::gfx::DepthStencilStateInfo& info) {
             info.SetDepthTestEnabled(false);
             info.SetDepthWriteEnabled(false);
@@ -144,7 +139,6 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
             info.EditBackStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
             info.EditBackStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
         }, &m_Finalizer);
-        // 0x7100964480
         util::InitializeDepthStencilState(&m_SecondBitStates[i], [bit](nn::gfx::DepthStencilStateInfo& info) {
             info.SetDepthTestEnabled(false);
             info.SetDepthWriteEnabled(false);
@@ -154,7 +148,6 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
             info.EditFrontStencilStateInfo().SetStencilRef(bit);
         }, &m_Finalizer);
         u8 lit = 0x41;
-        // 0x71009645a0
         util::InitializeDepthStencilState(&m_LitStates[i], [lit, bit](nn::gfx::DepthStencilStateInfo& info) {
             info.SetDepthTestEnabled(false);
             info.SetDepthWriteEnabled(false);
@@ -164,7 +157,6 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
             info.EditFrontStencilStateInfo().SetStencilRef(bit | 0x40);
         }, &m_Finalizer);
         u8 base = 0x01;
-        // 0x71009646c8
         util::InitializeDepthStencilState(&m_BaseStates[i], [base, bit, one](nn::gfx::DepthStencilStateInfo& info) {
             info.SetDepthTestEnabled(false);
             info.SetDepthWriteEnabled(false);
@@ -183,7 +175,6 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
             info.EditBackStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
         }, &m_Finalizer);
         u8 high = 0x81;
-        // 0x7100964818
         util::InitializeDepthStencilState(&m_HighRef80States[i], [high, bit, one](nn::gfx::DepthStencilStateInfo& info) {
             info.SetDepthTestEnabled(false);
             info.SetDepthWriteEnabled(false);
@@ -201,7 +192,6 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
             info.EditBackStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
             info.EditBackStencilStateInfo().SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
         }, &m_Finalizer);
-        // 0x7100964970
         util::InitializeDepthStencilState(&m_HighRef00States[i], [high, bit, one](nn::gfx::DepthStencilStateInfo& info) {
             info.SetDepthTestEnabled(false);
             info.SetDepthWriteEnabled(false);
@@ -220,7 +210,6 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
             info.EditBackStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
         }, &m_Finalizer);
         u8 mid = 0x21;
-        // 0x7100964ac0
         util::InitializeDepthStencilState(&m_MidRef00States[i], [mid, bit, one](nn::gfx::DepthStencilStateInfo& info) {
             info.SetDepthTestEnabled(false);
             info.SetDepthWriteEnabled(false);
@@ -238,7 +227,6 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
             info.EditBackStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
             info.EditBackStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
         }, &m_Finalizer);
-        // 0x7100964c10
         util::InitializeDepthStencilState(&m_MidRef20States[i], [mid, bit, one](nn::gfx::DepthStencilStateInfo& info) {
             info.SetDepthTestEnabled(false);
             info.SetDepthWriteEnabled(false);
@@ -257,7 +245,6 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
             info.EditBackStencilStateInfo().SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
         }, &m_Finalizer);
     }
-    // 0x7100964d3c
     util::InitializeDepthStencilState(&m_MaskTestState, [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthTestEnabled(false);
         info.SetDepthWriteEnabled(false);
@@ -266,7 +253,6 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
         info.EditFrontStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
         info.EditFrontStencilStateInfo().SetStencilRef(8);
     }, &m_Finalizer);
-    // 0x7100964e24
     util::InitializeDepthStencilState(&m_MaskWriteState, [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthTestEnabled(true);
         info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
@@ -288,18 +274,15 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
     m_SunShadowToOcclusion = 0;
 }
 
-// 0x71009620c8 (the deleting destructor is 0x710096239c)
 ShadowReceiver::~ShadowReceiver() {
     m_Finalizer.finalize();
 }
 
-// 0x71009623e0
-// The camera's view is read before the frame's flags are reset (main loads m_Camera in the first block,
-// so the load did not sink to the loop). Each group's light count is taken once (a count-down loop) and
-// the slot is read at each test. The point test comes before the spot one and slot 0 before slot 1:
-// main's tests run 2 then 1 and 1 then 0, the order switch lowering gives when the first body follows.
-// The constants are stored as vectors (q stores built from halves), and a failed map skips only them:
-// the renderer's copies are written either way, so the two 1.0 constants are not shared across calls.
+/**
+ * Picks the variation of the frame and writes the constants of the lights' shadows: up to two shadows of each
+ * kind, the point lights' and the spot lights'. A failed map skips only the buffer; the renderer's copies are
+ * written either way.
+ */
 void ShadowReceiver::calc() {
     s32 width = g_Manager->m_Width;
     s32 height = g_Manager->m_Height;
@@ -330,7 +313,6 @@ void ShadowReceiver::calc() {
                 !(light->m_IntensitySubMul > 0.0f)) {
                 continue;
             }
-            // FIXME: m_BoneIndex is read as the light's shadow slot (0 or 1).
             if (light->m_Type == LightInfo::TYPE_POINT) {
                 nn::g3d::Sphere sphere;
                 sphere.center = light->m_Position;
@@ -344,21 +326,21 @@ void ShadowReceiver::calc() {
                     }
                     sphere.radius = radius > limit ? limit : radius;
                 }
-                if (light->m_BoneIndex == 0) {
+                if (light->m_ShadowSlot == 0) {
                     if (view.TestIntersection(sphere)) {
                         m_UsesPointLight[0] = true;
                         pointLight0 = light->m_Position;
                     }
-                } else if (light->m_BoneIndex == 1) {
+                } else if (light->m_ShadowSlot == 1) {
                     if (view.TestIntersection(sphere)) {
                         m_UsesPointLight[1] = true;
                         pointLight1 = light->m_Position;
                     }
                 }
             } else if (light->m_Type == LightInfo::TYPE_SPOT) {
-                if (light->m_BoneIndex == 0) {
+                if (light->m_ShadowSlot == 0) {
                     m_UsesSpotLight[0] = true;
-                } else if (light->m_BoneIndex == 1) {
+                } else if (light->m_ShadowSlot == 1) {
                     m_UsesSpotLight[1] = true;
                 }
             }
@@ -380,7 +362,6 @@ void ShadowReceiver::calc() {
                             std::min(std::max(1.0f - m_PointLightShadowDarkness * 0.01f, 0.0f), 1.0f),
                             m_NormalOffsetBias, std::min(std::max(m_SunShadowToOcclusion * 0.01f, 0.0f), 1.0f));
         nn::util::VectorStore(&constants->m_Darkness, darkness);
-        // Main finds the SSAO object through g_Manager (m_Manager elsewhere) and divides before storing.
         if (SsaoObj* ssao = g_Manager->m_Renderer->find<SsaoObj>("SSAO")) {
             f32 x = 0.5f / ssao->m_Occlusion.m_Width;
             f32 y = 0.5f / ssao->m_Occlusion.m_Height;
@@ -397,26 +378,24 @@ void ShadowReceiver::calc() {
     renderer->m_SunShadowStrength = std::min(std::max(m_SunShadowDarkness * -0.01f + 1.0f, 0.0f), 1.0f);
 }
 
-// Draws the shadows onto the scene.
-// 0x71009627dc
+/** Draws the shadows onto the scene. */
 void ShadowReceiver::draw(CommandBuffer& buffer) {
     drawEx(buffer, -1, false);
 }
 
-// The same as a worker task's drawing. Always returns true.
-// 0x71009627e8
+/** The same as a worker task's drawing. Always returns true. */
 bool ShadowReceiver::drawMain(CommandBuffer& buffer, int taskIndex) {
     drawEx(buffer, taskIndex, false);
     return true;
 }
 
-// 0x7100962804
+/** Nothing to draw afterwards. */
 void ShadowReceiver::drawPost(CommandBuffer& buffer) {}
 
-// 0x7100962808
+/** Nothing to collect. */
 void ShadowReceiver::prepareDraw() {}
 
-// Inlined into drawEx.
+/** Inlined into drawEx. */
 bool ShadowReceiver::_writeDisableSunShadowMask(CommandBuffer& buffer, int taskIndex, bool afterReflection) const {
     element::List list;
     s32 count = m_Scene->m_ElementManager->pickupUnsorted(&list, [afterReflection](const element::Element* e) {
@@ -453,13 +432,15 @@ bool ShadowReceiver::_writeDisableSunShadowMask(CommandBuffer& buffer, int taskI
 
 namespace {
 
-// Covers the screen with one triangle.
+/** Covers the screen with one triangle. */
 void DrawScreenTriangle(CommandBuffer& buffer) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
-// The shader options of a pass over the depth shadows: 2 for the cascades' map (`usesMap`), 1 on the pass behind a
-// reflection with a normal offset applied above `appliedType`.
+/**
+ * The shader options of a pass over the depth shadows: 2 for the cascades' map (`usesMap`), 1 on the pass
+ * behind a reflection with a normal offset applied above `appliedType`.
+ */
 inline s32 SunOptions(const Renderer* renderer, bool usesMap, bool afterReflection, s32 appliedType) {
     s32 index = 0;
     if (renderer->m_EnablesDepthShadow) {
@@ -471,7 +452,7 @@ inline s32 SunOptions(const Renderer* renderer, bool usesMap, bool afterReflecti
     return index;
 }
 
-// `index` with the options of the local lights' shadows.
+/** `index` with the options of the local lights' shadows. */
 inline s32 LocalLightOptions(const ShadowReceiver& receiver, s32 index, bool localShadows, s32 omniMode) {
     if (receiver.m_HasLocalLights && localShadows) {
         if (receiver.m_UsesPointLight[0]) {
@@ -493,7 +474,7 @@ inline s32 LocalLightOptions(const ShadowReceiver& receiver, s32 index, bool loc
     return index;
 }
 
-// Binds the maps of the dynamic objects' shadow.
+/** Binds the maps of the dynamic objects' shadow. */
 inline void BindDynamic(CommandBuffer& buffer, const DepthShadowObj* dynamic, bool binds) {
     if (binds) {
         dynamic->m_Cascades[0]->bindMap(buffer, !dynamic->m_Cascades[0]->m_IsDone);
@@ -501,21 +482,23 @@ inline void BindDynamic(CommandBuffer& buffer, const DepthShadowObj* dynamic, bo
     }
 }
 
-// Sets the depth-stencil state of a pass: `states` has one for the screen and one for behind a reflection.
+/**
+ * Sets the depth-stencil state of a pass: `states` has one for the screen and one for behind a reflection.
+ */
 inline void SetPassState(CommandBuffer& buffer, const nn::gfx::DepthStencilState* states, bool afterReflection) {
     s32 current = buffer.m_Current;
     u64 pass = afterReflection;
     buffer.m_Buffers[current].SetDepthStencilState(&states[pass]);
 }
 
-// The address of a uniform buffer's current copy, by value.
+/** The address of a uniform buffer's current copy, by value. */
 inline nn::gfx::GpuAddress GetGpuAddress(const UniformBuffer& uniform) {
     nn::gfx::GpuAddress address;
     uniform.getGpuAddress(&address);
     return address;
 }
 
-// Loads the shader of a pass with the options `index`, the normal offset's and, without occlusion, 0x400.
+/** Loads the shader of a pass with the options `index`, the normal offset's and, without occlusion, 0x400. */
 inline void LoadPass(const ShadowReceiver& receiver, CommandBuffer& buffer, s32 index, bool skipsSsao) {
     if (receiver.m_Manager->m_Renderer->m_UsesNormalOffset) {
         index |= 0x80;
@@ -535,7 +518,10 @@ inline void LoadPass(const ShadowReceiver& receiver, CommandBuffer& buffer, s32 
 
 }  // namespace
 
-// 0x710096280c
+/**
+ * Draws the receivers' shadows; draw passes -1 and false, drawMain its task index and false, the
+ * after-reflection copy -1 and true.
+ */
 void ShadowReceiver::drawEx(CommandBuffer& buffer, s32 taskIndex, bool afterReflection) {
     Renderer* renderer = m_Manager->m_Renderer;
     bool localShadows = false;
@@ -691,7 +677,7 @@ void ShadowReceiver::drawEx(CommandBuffer& buffer, s32 taskIndex, bool afterRefl
     }
 }
 
-// 0x7100963984
+/** Loads the variation for the lights and settings in use. */
 void ShadowReceiver::loadShader(CommandBuffer& buffer, bool sunStatic, bool sunDynamic, bool localLights, s32 omniMode,
                                 bool usesSsao) {
     s32 index = sunStatic && sunDynamic ? 2 : 0;
@@ -728,7 +714,7 @@ void ShadowReceiver::loadShader(CommandBuffer& buffer, bool sunStatic, bool sunD
     program->Load(&buffer.current());
 }
 
-// 0x7100963a58
+/** Event 10 marks the next draw as the one after the reflection. */
 bool ShadowReceiver::onEvent(s32 event, const void* arg) {
     if (event == 10) {
         m_IsAfterReflection = true;
@@ -736,7 +722,7 @@ bool ShadowReceiver::onEvent(s32 event, const void* arg) {
     return event == 10;
 }
 
-// 0x7100963a78
+/** The "receiveShadow" parameters. Three of them are the renderer's. */
 void ShadowReceiver::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         m_ReversesPeraCharaNormalOffset = false;

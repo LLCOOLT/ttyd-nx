@@ -15,13 +15,13 @@
 
 using namespace wld::btl;
 
-// Always 0 in this version.
+/** Always 0 in this version. */
 static s32 GetWeaponPower(const as::string& weapon) {
     as::Context::current()->done();
     return 0;
 }
 
-// The weapon called `name` (taken to exist).
+/** The weapon called `name` (taken to exist). */
 static inline data::WEAPON* GetWeapon(const as::string& name) {
     const char* str = name.c_str();
     u32 hash = snd::fnd::CalcCrc32(str, 0);
@@ -29,72 +29,72 @@ static inline data::WEAPON* GetWeapon(const as::string& name) {
     return (*snd::fnd::StringFind<data::WEAPON>::Search(table.m_Sorted, table.m_Count, hash, str, 0))->m_Data;
 }
 
-// Whether an attack hits more than one target.
+/** Whether an attack hits more than one target. */
 static bool CheckWeaponPluralTarget(const as::string& name) {
     u32 flags = GetWeapon(name)->m_TargetFlags;
     as::Context::current()->done();
     return (flags & data::WEAPON_TARGET_FLAG_SINGLE) == 0;
 }
 
-// Whether an attack is a jump.
+/** Whether an attack is a jump. */
 static bool CheckWeaponJumpAttack(const as::string& name) {
     u32 flags = GetWeapon(name)->m_AttackFlags;
     as::Context::current()->done();
     return (flags & data::WEAPON_ATTACK_FLAG_JUMP) != 0;
 }
 
-// Whether an attack is a hammer attack.
+/** Whether an attack is a hammer attack. */
 static bool CheckWeaponHammerAttack(const as::string& name) {
     u32 flags = GetWeapon(name)->m_AttackFlags;
     as::Context::current()->done();
     return (flags & data::WEAPON_ATTACK_FLAG_HAMMER) != 0;
 }
 
-// The level of an attack's action command.
+/** The level of an attack's action command. */
 static s32 GetWeaponActionLv(const as::string& name) {
     s32 level = GetWeapon(name)->m_ActionLv;
     as::Context::current()->done();
     return level;
 }
 
-// One of the power values in an attack's data, before badges and status effects.
+/** One of the power values in an attack's data, before badges and status effects. */
 static s32 GetWeaponRawPower(const as::string& name, s32 index) {
     s64 power = GetWeapon(name)->m_RawPower[index];
     as::Context::current()->done();
     return power;
 }
 
-// Sets the chance that an attack makes its target dizzy.
+/** Sets the chance that an attack makes its target dizzy. */
 static void UpdateWeaponAddStatusGuruguruRate(const as::string& name, s32 value) {
     GetWeapon(name)->m_GuruguruRate = value;
     as::Context::current()->done();
 }
 
-// Sets the chance that an attack blows its target away.
+/** Sets the chance that an attack blows its target away. */
 static void UpdateWeaponAddStatusBlowRate(const as::string& name, s32 value) {
     GetWeapon(name)->m_BlowRate = value;
     as::Context::current()->done();
 }
 
-// Sets for how many turns an attack makes its target Dodgy.
+/** Sets for how many turns an attack makes its target Dodgy. */
 static void UpdateWeaponAddStatusYokeyokeTurn(const as::string& name, s32 value) {
     GetWeapon(name)->m_YokeyokeTurn = value;
     as::Context::current()->done();
 }
 
-// Sets for how many turns an attack makes its target answer hits with an explosion.
+/** Sets for how many turns an attack makes its target answer hits with an explosion. */
 static void UpdateWeaponAddStatusBombCounterTurn(const as::string& name, s32 value) {
     GetWeapon(name)->m_BombCounterTurn = value;
     as::Context::current()->done();
 }
 
-// Sets for how many turns an attack burns its target.
+/** Sets for how many turns an attack burns its target. */
 static void UpdateWeaponAddStatusFireTurn(const as::string& name, s32 value) {
     GetWeapon(name)->m_FireTurn = value;
     as::Context::current()->done();
 }
 
-// The action command parameters of weapon `name` (taken to exist).
+/** The action command parameters of weapon `name` (taken to exist). */
 static inline data::WeaponAC* GetWeaponAC(const as::string& name) {
     const char* str = name.c_str();
     u32 hash = snd::fnd::CalcCrc32(str, 0);
@@ -102,45 +102,47 @@ static inline data::WeaponAC* GetWeaponAC(const as::string& name) {
     return (*snd::fnd::StringFind<data::WeaponAC>::Search(table.m_Sorted, table.m_Count, hash, str, 0))->m_Data;
 }
 
-// One number of an attack's action command at the difficulty `level`.
+/** One number of an attack's action command at the difficulty `level`. */
 static void GetACParam(const as::string& name, s32 level, s32 index, s32& param) {
     s32* params = &GetWeaponAC(name)->m_Params[level][index];
     param = params[0];
     as::Context::current()->done();
 }
 
-// Two numbers in a row of an attack's action command at the difficulty `level`.
-static void GetACParam2(const as::string& name, s32 level, s32 index, s32& param1, s32& param2) {
+/** Two numbers in a row of an attack's action command at the difficulty `level`. */
+static void GetACParam2(const as::string& name, s32 level, s32 index, s32& first, s32& second) {
     s32* params = &GetWeaponAC(name)->m_Params[level][index];
-    param1 = params[0];
-    param2 = params[1];
+    first = params[0];
+    second = params[1];
     as::Context::current()->done();
 }
 
-// Three numbers in a row of an attack's action command at the difficulty `level`.
-static void GetACParam3(const as::string& name, s32 level, s32 index, s32& param1, s32& param2, s32& param3) {
+/** Three numbers in a row of an attack's action command at the difficulty `level`. */
+static void GetACParam3(const as::string& name, s32 level, s32 index, s32& first, s32& second, s32& third) {
     s32* params = &GetWeaponAC(name)->m_Params[level][index];
-    param1 = params[0];
-    param2 = params[1];
-    param3 = params[2];
+    first = params[0];
+    second = params[1];
+    third = params[2];
     as::Context::current()->done();
 }
 
-// The four numbers of the gauge of an attack's action command.
-static void GetACGaugeParam4(const as::string& name, s32& param1, s32& param2, s32& param3, s32& param4) {
+/** The four numbers of the gauge of an attack's action command. */
+static void GetACGaugeParam4(const as::string& name, s32& first, s32& second, s32& third, s32& fourth) {
     s32* params = GetWeaponAC(name)->m_GaugeParams;
-    param1 = params[0];
-    param2 = params[1];
-    param3 = params[2];
-    param4 = params[3];
+    first = params[0];
+    second = params[1];
+    third = params[2];
+    fourth = params[3];
     as::Context::current()->done();
 }
 
-// The weapon called `name`, or null.
+/** The weapon called `name`, or null. */
 static inline data::WEAPON* FindWeapon(const as::string& name) { return data::g_WeaponTable.Find(name.c_str()); }
 
-// The part `id` of `unit`: its first part for a negative id, else the part with that id (the
-// last part when none has it).
+/**
+ * The part `id` of `unit`: its first part for a negative id, else the part with that id (the last part when
+ * none has it).
+ */
 static inline unit::UNITPARTS* GetTargetParts(unit::BTLUNIT* unit, s32 id) {
     unit::UNITPARTS* parts = unit->m_Parts;
     if (id >= 0 && parts->m_Next != nullptr) {
@@ -161,9 +163,7 @@ static const u32 WEAPON_TARGET_SIDE_OTHER = 0x200;
 // The attack flag that keeps the weapon facing the side's own way.
 static const u32 WEAPON_ATTACK_FLAG_SAME_DIR = 0x10000000;
 
-// 0x710074b180
-// Fills the battle's target table with the parts on side `belong` the weapon of unit `id` can
-// target.
+/** Fills the battle's target table with the parts on side `belong` the weapon of unit `id` can target. */
 static void SamplingEnemy(s32 id, s32 belong, const as::string& weapon) {
     s32 index = BattleTransID(as::Context::current(), id);
     data::WEAPON* data = FindWeapon(weapon);
@@ -190,8 +190,7 @@ static void SamplingEnemy(s32 id, s32 belong, const as::string& weapon) {
     wld::btl::SamplingEnemy(&work);
     as::Context::current()->done();
 }
-// 0x710074b390
-// The unit and part to target from the table SamplingEnemy filled, by the weapon's choice flags.
+/** The unit and part to target from the table SamplingEnemy filled, by the weapon's choice flags. */
 static void ChoiceSamplingEnemy(const as::string& weapon, s32& unit, s32& parts) {
     s32 choice_unit;
     s32 choice_parts;
@@ -201,17 +200,19 @@ static void ChoiceSamplingEnemy(const as::string& weapon, s32& unit, s32& parts)
     parts = choice_parts;
     as::Context::current()->done();
 }
-// Lets an attack shake the stage: it can knock over the backdrop, blow away fog, turn the nozzles
-// or make things fall.
-// 0x710074b4c0
+/**
+ * Lets an attack shake the stage: it can knock over the backdrop, blow away fog, turn the nozzles or make
+ * things fall.
+ */
 static void Aftereffect(const as::string& weapon) {
     data::WEAPON* data = FindWeapon(weapon);
     g_BattleWork->m_StageWork->aftereffect(data);
     as::Context::current()->done();
 }
-// 0x710074b5e0
-// Whether the weapon of unit `id` would hit part `t_parts` of `t_unit` (BattlePreCheckDamage);
-// the script is stopped when it would not.
+/**
+ * Whether the weapon of unit `id` would hit part `t_parts` of `t_unit` (BattlePreCheckDamage); the script is
+ * stopped when it would not.
+ */
 static s32 PreCheckDamage(s32 id, s32 t_unit, s32 t_parts, const as::string& weapon, s32 mode) {
     as::Context* context = as::Context::current();
     s32 attackerId = BattleTransID(context, id);
@@ -241,8 +242,7 @@ static s32 PreCheckDamage(s32 id, s32 t_unit, s32 t_parts, const as::string& wea
     as::g_Manager->stopContext(handle, true);
     return result;
 }
-// 0x710074b880
-// The counter part `t_parts` of `t_unit` gives the weapon of unit `id` (BattleCheckCounter).
+/** The counter part `t_parts` of `t_unit` gives the weapon of unit `id` (BattleCheckCounter). */
 static s32 PreCheckCounter(s32 id, s32 t_unit, s32 t_parts, const as::string& weapon) {
     as::Context* context = as::Context::current();
     CounterWork work = {};
@@ -253,8 +253,7 @@ static s32 PreCheckCounter(s32 id, s32 t_unit, s32 t_parts, const as::string& we
     unit::BTLUNIT* target = g_BattleWork->m_Units[static_cast<u32>(targetId)];
     unit::UNITPARTS* parts = GetTargetParts(target, t_parts);
     u32 flags;
-    // FindWeapon written out: its hash local and the stop's ContextHandle are the function's last
-    // locals (the lowest stack slots) in main, not the first as an inlined helper's would be.
+    // FindWeapon written out.
     data::WEAPON* found = nullptr;
     const char* name = weapon.c_str();
     if (name != nullptr && data::g_WeaponTable.m_Sorted != nullptr) {
@@ -271,9 +270,10 @@ static s32 PreCheckCounter(s32 id, s32 t_unit, s32 t_parts, const as::string& we
     as::g_Manager->stopContext(handle, true);
     return result;
 }
-// 0x710074bb00
-// Deals the weapon of unit `id` to part `t_parts` of `t_unit` (BattleCheckDamage); the script is
-// stopped when it misses.
+/**
+ * Deals the weapon of unit `id` to part `t_parts` of `t_unit` (BattleCheckDamage); the script is stopped
+ * when it misses.
+ */
 static s32 CheckDamage(s32 id, s32 t_unit, s32 t_parts, const as::string& weapon, s32 mode) {
     as::Context* context = as::Context::current();
     s32 attackerId = BattleTransID(context, id);
@@ -281,8 +281,7 @@ static s32 CheckDamage(s32 id, s32 t_unit, s32 t_parts, const as::string& weapon
     s32 targetId = BattleTransID(context, t_unit);
     unit::BTLUNIT* target = g_BattleWork->m_Units[static_cast<u32>(targetId)];
     unit::UNITPARTS* parts = GetTargetParts(target, t_parts);
-    // FindWeapon written out: its hash local and the stop's ContextHandle are the function's last
-    // locals (the lowest stack slots) in main, not the first as an inlined helper's would be.
+    // FindWeapon written out.
     data::WEAPON* found = nullptr;
     const char* name = weapon.c_str();
     if (name != nullptr && data::g_WeaponTable.m_Sorted != nullptr) {
@@ -304,8 +303,7 @@ static s32 CheckDamage(s32 id, s32 t_unit, s32 t_parts, const as::string& weapon
     as::g_Manager->stopContext(handle, true);
     return result;
 }
-// 0x710074c0a0
-// Whether the unit has the FP (Mario's for the partner) and the star power the weapon takes.
+/** Whether the unit has the FP (Mario's for the partner) and the star power the weapon takes. */
 static bool CheckWeaponCost(s32 id, const as::string& weapon) {
     unit::BTLUNIT* unit = GetUnit(id);
     bool enough = false;
@@ -321,8 +319,7 @@ static bool CheckWeaponCost(s32 id, const as::string& weapon) {
     as::Context::current()->done();
     return enough;
 }
-// Makes a unit pay the cost of an attack (FP or star power).
-// 0x710074c2c0
+/** Makes a unit pay the cost of an attack (FP or star power). */
 static void PayWeaponCost(s32 id, const as::string& weapon) {
     unit::BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {

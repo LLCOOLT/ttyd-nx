@@ -23,12 +23,12 @@ VirtualRenderComponent::VirtualRenderComponent() {
 
 VirtualRenderComponent::~VirtualRenderComponent() {}
 
-// Has nothing to update.
+/** Has nothing to update. */
 void VirtualRenderComponent::calc() {}
 
-// The shader for the material's shading model: pera and mario by their thickness option.
-// FAKE: an invented function with external linkage and one caller, inlined only at the link; in beginShape itself the
-// string compares would cost the tail call.
+/** The shader for the material's shading model: pera and mario by their thickness option. */
+// FAKE: an invented function with external linkage and one caller, inlined only at the link; in beginShape
+// itself the string compares would cost the tail call.
 std::shared_ptr<Shader> SelectVirtualShader(const VirtualRenderComponent* component,
                                             const nn::g3d::ResShaderAssign* assign) {
     std::string archive(assign->GetShaderArchiveName());
@@ -43,7 +43,10 @@ std::shared_ptr<Shader> SelectVirtualShader(const VirtualRenderComponent* compon
     return component->m_PeraShaders[0];
 }
 
-// 0x71009dddc0
+/**
+ * For type 0x14 while m_Enable is set: loads the "virtual" shader for the shape's material, picked by its
+ * shading model ("pera" and "mario" by their "thickness" option) and archive ("base").
+ */
 void VirtualRenderComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (collectType != 0x14 || !m_Enable) {
         return;
@@ -55,7 +58,10 @@ void VirtualRenderComponent::beginShape(CommandBuffer& buffer, u64 shaderType, M
     shader->load(buffer.current());
 }
 
-// 0x71009de134
+/**
+ * Merges the submesh boxes of the model's rigid shapes, moved by each shape's offset, into m_Bounds and
+ * returns it (called by gfx::VirtualScene).
+ */
 const nn::g3d::Aabb& VirtualRenderComponent::calcBounds() {
     nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
     int count = g3dModel->GetShapeCount();

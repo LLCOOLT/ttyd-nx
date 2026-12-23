@@ -3,15 +3,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TTYD Switch decomp progress</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<meta name="description" content="Progress map of the matching decompilation of Paper Mario: The Thousand-Year Door for Nintendo Switch. A treemap with one cell per recovered source file, sized by code and green where it matches. Pick an area to zoom in; bars and a table give bytes and functions.">
 <style>
 /* Layout: one column, summary bars on top, full-width treemap of main's code below, region table last */
 :root {
   --bg: #f6f7f5; --panel: #ffffff; --fg: #1b1f1c; --muted: #5d665f; --line: #dde2dc;
   --done: #2f8f4e; --near: #e0b84a; --track: #e6eae5; --accent: #2f8f4e;
-  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #121513; --panel: #1a1e1b; --fg: #e7ebe7; --muted: #9aa49c; --line: #2b322d;
@@ -80,7 +79,7 @@ td.mini { width: 30%; min-width: 120px; }
     <span id="cellnote">Each cell is a 64 KiB slice of main's code; size = code bytes. Hover a cell for details.</span>
   </div>
   <div id="map" role="img" aria-label="Treemap of main's code by match percent"></div>
-  <p class="note">Matching means the function compiles to the same instructions as the original. Not every reference to data is proven yet. Percentages count code bytes, not functions. SDK and C++ library code is excluded. No game files are included. Not affiliated with Nintendo.</p>
+  <p class="note">Matching means the function compiles to the same instructions as the original. Not every reference to data can be proven. Percentages count code bytes, not functions. SDK and C++ library code is excluded. No game files are included. Not affiliated with Nintendo.</p>
   <p class="note" id="todo"></p>
   <div class="groups"><table id="gt"></table></div>
 </div>

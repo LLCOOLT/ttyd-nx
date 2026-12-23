@@ -1,8 +1,7 @@
 #pragma once
 
-// gfx::OffScreenShadowObj (RTTI name; gfx::ScreenSpaceObj, private gfx::UtilMixin at 0x618): the
-// drop shadow drawn from an off-screen view. Only the parameters are decompiled so far; their
-// names come from the property set ("drop_shadow"), the rest of the members are not mapped yet.
+// gfx::OffScreenShadowObj (RTTI name; gfx::ScreenSpaceObj, private gfx::UtilMixin at 0x618): the drop shadow
+// drawn from an off-screen view. The parameter names come from the property set ("drop_shadow").
 
 #include <stddef.h>
 #include <memory>
@@ -24,14 +23,14 @@ class SceneObjOffscreen;
 
 class OffScreenShadowObj : public ScreenSpaceObj, private UtilMixin {
 public:
-    // The "drop_shadow" parameters.
+    /** The "drop_shadow" parameters. */
     struct Params {
         // FAKE: a user-provided constructor makes Params non-POD, so its assignment copies only
         // the data size. The default member initialisers are the constructor's stores.
         Params() {}
 
         s32 m_BlurSamplingCount = 10;           // 0x00
-        // Not properties: handed to the Gaussian filter's two passes by calc (provisional name).
+        // Not properties: handed to the Gaussian filter's two passes by calc.
         s32 m_BlurTaps[2] = {8, 8};             // 0x04
         f32 m_BlurIntensity = 1.0f;             // 0x0c
         f32 m_BlurBias = 0.0f;                  // 0x10
@@ -62,22 +61,24 @@ public:
         bool m_UsesHalfBlur = true;             // 0x77: "useHalfBlur"
     };
 
-    explicit OffScreenShadowObj(Manager& manager);  // 0x71009d663c
-    ~OffScreenShadowObj() override;                 // 0x71009d7558
-    // Works out the frame's parameters, the off-screen view and the blur weights, and hands the
-    // light to the renderer (0x71009d7c50).
+    explicit OffScreenShadowObj(Manager& manager);
+    ~OffScreenShadowObj() override;
+    /**
+     * Works out the frame's parameters, the off-screen view and the blur weights, and hands the light to the
+     * renderer.
+     */
     void calc() override;
-    // Draws the casters from the off-screen view, blurs them and lays the shadow over the scene
-    // (0x71009d8a74).
+    /** Draws the casters from the off-screen view, blurs them and lays the shadow over the scene. */
     void draw(CommandBuffer& buffer) override;
-    // A full-screen blur pass from `source`'s colours (with `fromDepth`, its depth in place of
-    // colour 0) into `target`, cleared first; at half size with `half`, as a strip with `strip`
-    // (0x71009d98e0).
+    /**
+     * A full-screen blur pass from `source`'s colours (with `fromDepth`, its depth in place of colour 0) into
+     * `target`, cleared first; at half size with `half`, as a strip with `strip`.
+     */
     static void _drawBlurPass(CommandBuffer& buffer, FrameBuffer* source, FrameBuffer* target,
                               const util::Sampler& sampler, bool strip, bool fromDepth, bool half);
-    // Event 0 ends the overwrite of the parameters (0x71009d9c80).
+    /** Event 0 ends the overwrite of the parameters. */
     bool onEvent(s32 event, const void* arg) override;
-    // The "drop_shadow" parameters, then applies them (0x71009d9c94).
+    /** The "drop_shadow" parameters, then applies them. */
     void exchangeParams(ParamArchive& archive) override;
 
     std::unique_ptr<element::Manager> m_ElementManager;  // 0x630: "OffScreenShadow"
@@ -85,16 +86,16 @@ public:
     s32 m_BufferIndex = 1;   // 0x63c: which of each buffer pair is drawn this frame
     // The shadow casters' view: colour 0 cleared to 0, colour 1 to 1, and a depth buffer.
     std::unique_ptr<FrameBuffer> m_ShadowBuffers[2];  // 0x640
-    // Reset by the destructor, never built (provisional name).
+    // Reset by the destructor, never built.
     std::unique_ptr<FrameBuffer> m_SpareBuffers[2];   // 0x650
-    // The two blur targets the passes ping-pong between (provisional names).
+    // The two blur targets the passes ping-pong between.
     std::unique_ptr<FrameBuffer> m_BlurBuffers[2];    // 0x660
     std::unique_ptr<FrameBuffer> m_BlurImagesA[2];    // 0x670: written by the compute blur
     std::unique_ptr<FrameBuffer> m_BlurImagesB[2];    // 0x680: written by the compute blur
-    // The off-screen view's eye and the light direction calc works out (provisional names).
+    // The off-screen view's eye and the light direction calc works out.
     nn::util::Float3 m_LightPos;        // 0x690
     nn::util::Vector3fType m_LightDir;  // 0x6a0
-    // Set to Params::m_Far's default by the constructor; no reader found (provisional name).
+    // Set to Params::m_Far's default by the constructor; no reader found.
     f32 m_DefaultFar = 1584.0f;  // 0x6b0
     u8 pad_6b4[0x6c0 - 0x6b4];
     Params m_Params;         // 0x6c0
@@ -103,11 +104,11 @@ public:
     // (m_FrameParams.m_UsesDistanceFade picks the "use_distance_fade" variation,
     // m_FrameParams.m_EnablesFrameBufferShadow the receiver pass).
     Params m_FrameParams;    // 0x7c0
-    // Cleared by the constructor with m_ReversesLightDir; no reader found (provisional names).
+    // Cleared by the constructor with m_ReversesLightDir; no reader found.
     s32 m_ReservedWord = 0;           // 0x840
     bool m_ReversesLightDir = false;  // 0x844: the OffscreenShadow_SetReverseLightDir native
-    bool m_ReservedFlag = false;      // 0x845
-    bool m_ReservedFlag2 = false;     // 0x846
+    bool reserved_845 = false;      // 0x845
+    bool reserved_846 = false;     // 0x846
     u8 pad_847;
     std::unique_ptr<GaussianFilter> m_GaussianFilter;  // 0x848
     SceneObjOffscreen* m_Scene = nullptr;        // 0x850: "offScreenScene", set by wld::GfxObj
@@ -126,10 +127,10 @@ public:
     bool m_IsEnabled;         // 0xbc8: OffscreenShadow_SetEnabled
     bool m_OverwritesParams;  // 0xbc9: OffscreenShadow_EnableOverwriteParams
     bool m_TightClipsFar;     // 0xbca: OffscreenShadow_TightClipFar
-    // Set by the constructor: calc fits the off-screen view to the scene camera's field of view
-    // instead of looking from the origin along the light (provisional name).
+    // Set by the constructor: calc fits the off-screen view to the scene camera's field of view instead of
+    // looking from the origin along the light.
     bool m_FitsCameraView;    // 0xbcb
-    // draw skips the blur and shadow passes, leaving only the receiver (provisional name).
+    // draw skips the blur and shadow passes, leaving only the receiver.
     bool m_SkipsBlur;         // 0xbcc
 };
 static_assert(sizeof(OffScreenShadowObj) == 0xbd0, "OffScreenShadowObj layout");

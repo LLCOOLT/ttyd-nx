@@ -6,6 +6,7 @@
 #include <cmath>
 #include <string.h>
 
+#include "collision/dbg/debug_flag.h"
 #include "fake.h"
 #include "fs/crc32.h"
 #include "global/c_collision_scene.h"

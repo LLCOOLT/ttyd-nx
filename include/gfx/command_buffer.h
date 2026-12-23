@@ -1,8 +1,6 @@
 #pragma once
 
-// gfx::CommandBuffer, the double-buffered nn::gfx command buffer a render object records into
-// (named in the lambda signatures of main, e.g. `void (gfx::CommandBuffer&, gfx::ModelShaderType)`).
-// Member names are invented (NAME_PROVENANCE.md).
+// gfx::CommandBuffer (RTTI name), the double-buffered nn::gfx command buffer a render object records into.
 
 #include <stddef.h>
 
@@ -17,44 +15,41 @@
 
 namespace gfx {
 
-// The shader a model is drawn with in a pass (values not mapped yet). 64 bits wide: the draw
-// lambdas load it with `ldr x` (DefaultObj::collect's) and element::Manager::drawPicked passes a
-// u64.
+/**
+ * The shader a model is drawn with in a pass: a slot of ModelMaterial::m_Shaders (the values are listed in
+ * models/default_obj.h). 64 bits wide: the draw lambdas load it
+ * with `ldr x` (DefaultObj::collect's) and element::Manager::drawPicked passes a u64.
+ */
 enum ModelShaderType : u64;
 
 class Manager;
 
-// A block of GPU memory carved from a memory pool (0x1a0 bytes).
+/** A block of GPU memory carved from a memory pool (0x1a0 bytes). */
 struct GpuMemory {
-    // What a block is created from.
+    /** What a block is created from. */
     struct InitArg {
         const char* m_Name;  // 0x00: "<noname>" when null
-        // FIXME: one member under two names.
-        union {
-            s32 m_Property;      // 0x08: the pool's nn::gfx::MemoryPoolProperty bits
-            s32 m_PoolProperty;
-        };
+        s32 m_PoolProperty;  // 0x08: the pool's nn::gfx::MemoryPoolProperty bits
         size_t m_Size;       // 0x10
     };
     // gfx::Manager::initialize creates "Pool_Uncached", "Pool_Cached" and "Pool_Invisible".
 
-    // Allocates the memory (rounded up to the pool granularity) from heap 3 and makes the pool
-    // over it (0x710024a1bc).
+    /** Allocates the memory (rounded up to the pool granularity) from heap 3 and makes the pool over it. */
     GpuMemory(Manager* manager, const InitArg& arg);
-    // Finalizes the pool and frees the memory (0x710024a5f4).
+    /** Finalizes the pool and frees the memory. */
     ~GpuMemory();
 
-    // Removes the memory from the manager's list and frees it (0x710024a7fc).
+    /** Removes the memory from the manager's list and frees it. */
     void destroy();
 
-    // Takes `size` bytes at the next offset aligned to `alignment`; returns the offset.
+    /** Takes `size` bytes at the next offset aligned to `alignment`; returns the offset. */
     ptrdiff_t allocate(size_t alignment, size_t size) {
         ptrdiff_t offset = (m_Offset + alignment - 1) & -alignment;
         m_Offset = offset + size;
         return offset;
     }
 
-    // Goes back to the offset pushMemoryOffsets saved last.
+    /** Goes back to the offset pushMemoryOffsets saved last. */
     void popOffset() {
         m_Offset = m_SavedOffsets.back();
         m_SavedOffsets.pop_back();
@@ -70,8 +65,8 @@ struct GpuMemory {
     // The offsets gfx::Manager::pushMemoryOffsets saved, popped by popMemoryOffsets (emptied by
     // the destructor).
     std::deque<ptrdiff_t> m_SavedOffsets;  // 0x168
-    // Set for the manager's three memories at the end of wld::GfxObj::initialize, after the
-    // world's render objects took their memory; its reader is not traced (provisional name).
+    // Set for the manager's three memories at the end of wld::GfxObj::initialize, after the world's render
+    // objects took their memory; no reader is known.
     bool m_IsSetUp;                        // 0x198
     u8 pad_199[0x1a0 - 0x199];
 };
@@ -83,7 +78,7 @@ class CommandBuffer {
 public:
     static const s32 BUFFER_COUNT = 2;
 
-    // The memory one of the buffers records into.
+    /** The memory one of the buffers records into. */
     struct Memory {
         // The blocks of command and control memory; the buffer records into the first ones
         // (~CommandBuffer frees both lists).
@@ -94,7 +89,7 @@ public:
         u64 m_Used[2];         // 0x30
     };
 
-    // What a command buffer is created from.
+    /** What a command buffer is created from. */
     struct InitArg {
         const char* m_Name;   // 0x00: "<noname>" when null
         s32 m_Type;           // 0x08: nn::gfx::CommandBufferType
@@ -102,28 +97,30 @@ public:
         size_t m_ControlSize;  // 0x18: of each block of control memory
     };
 
-    // Makes both buffers, each with one block of command memory ("CmdBuf_<name><index>") and one
-    // of control memory (0x7100248ed0).
+    /**
+     * Makes both buffers, each with one block of command memory ("CmdBuf_<name><index>") and one of control
+     * memory.
+     */
     CommandBuffer(Manager* manager, const InitArg& arg);
-    ~CommandBuffer();  // 0x7100249aec
+    ~CommandBuffer();
 
-    // The nn::gfx out-of-memory callbacks: they give the buffer the next block of its memory
-    // (0x71002496e0, 0x7100249900).
+    /** The nn::gfx out-of-memory callbacks: they give the buffer the next block of its memory. */
     static void outOfCommandMemory(nn::gfx::CommandBuffer* buffer, const nn::gfx::OutOfMemoryEventArg& arg);
     static void outOfControlMemory(nn::gfx::CommandBuffer* buffer, const nn::gfx::OutOfMemoryEventArg& arg);
 
     nn::gfx::CommandBuffer& current() { return m_Buffers[m_Current]; }
     NVNcommandBuffer* currentNvn() { return m_NvnBuffers[m_Current]; }
-    // Switches to the other buffer and gives it its first blocks of memory, before recording
-    // (include/gfx/manager.h; only inlined copies exist).
+    /**
+     * Switches to the other buffer and gives it its first blocks of memory, before recording
+     * (include/gfx/manager.h).
+     */
     inline void reset();
-    // Marks what the next commands of the current buffer draw, for a graphics debugger.
+    /** Marks what the next commands of the current buffer draw, for a graphics debugger. */
     void insertDebugMarker(const char* name) {
         nvnCommandBufferInsertDebugMarker(current().GetNvnCommandBuffer(), name);
     }
 
-    // Removes the buffer from the manager and frees it (0x7100249db8; LTO inlines it into the
-    // render objects' destructors, which then call the manager).
+    /** Removes the buffer from the manager and frees it. */
     void destroy();
 
     Manager* m_Manager;         // 0x00
@@ -135,7 +132,7 @@ public:
     u8 pad_44[0x48 - 0x44];
     nn::gfx::CommandBuffer m_Buffers[BUFFER_COUNT];  // 0x48
     NVNcommandBuffer* m_NvnBuffers[BUFFER_COUNT];     // 0x208: the NVN objects behind them
-    // std::array: the destructor calls its out-of-line destructor (0x7100249c30).
+    // std::array: the destructor calls its out-of-line destructor.
     std::array<Memory, BUFFER_COUNT> m_Memory;  // 0x218
 };
 static_assert(sizeof(CommandBuffer) == 0x298, "CommandBuffer layout");

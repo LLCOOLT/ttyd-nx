@@ -12,7 +12,7 @@ namespace filters {
 
 namespace {
 
-// The constant buffer of the pass (0x30 bytes, the size bound in draw).
+/** The constant buffer of the pass (0x30 bytes, the size bound in draw). */
 struct FxaaParams {
     f32 m_TexelSize[4];    // 0x00: x and y
     f32 m_LumaWeights[4];  // 0x10: r, g and b
@@ -23,8 +23,10 @@ struct FxaaParams {
 
 namespace {
 
-// Writes the constants of the pass into `params`, for a screen whose texel is `texelWidth` x
-// `texelHeight` (the reciprocals of its size).
+/**
+ * Writes the constants of the pass into `params`, for a screen whose texel is `texelWidth` x `texelHeight`
+ * (the reciprocals of its size).
+ */
 inline void WriteFxaaParams(FxaaParams* params, const Fxaa* fxaa, f32 texelWidth, f32 texelHeight) {
     params->m_TexelSize[0] = texelWidth * fxaa->m_TexelScaleX;
     params->m_TexelSize[1] = texelHeight * fxaa->m_TexelScaleY;
@@ -45,7 +47,6 @@ inline void WriteFxaaParams(FxaaParams* params, const Fxaa* fxaa, f32 texelWidth
 
 }  // namespace
 
-// 0x7100255490
 Fxaa::Fxaa(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
     m_Shaders[0] = std::make_shared<Shader>("aa", "fxaa");
@@ -63,7 +64,7 @@ Fxaa::Fxaa(Manager& manager)
         WriteFxaaParams(static_cast<FxaaParams*>(m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.Map()), this,
                         texelWidth, texelHeight);
         m_Uniform.unmap();
-        // Main maps the current buffer and switches after writing (UniformBuffer::map switches first).
+        // Maps the current buffer and switches after writing (UniformBuffer::map switches first).
         m_Uniform.m_Current ^= 1;
     }
     nn::gfx::Device* device = &m_Manager->m_Device;
@@ -73,14 +74,12 @@ Fxaa::Fxaa(Manager& manager)
     m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
 }
 
-// 0x710025595c
 Fxaa::~Fxaa() {
     m_Sampler.Finalize(&m_Manager->m_Device);
     m_Uniform.finalize();
 }
 
-// Smooths the edges of the finished scene frame. A second shader is used while the sepia effect is on.
-// 0x7100255c70
+/** Smooths the edges of the finished scene frame. A second shader is used while the sepia effect is on. */
 void Fxaa::draw(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     {
@@ -109,7 +108,7 @@ void Fxaa::draw(CommandBuffer& buffer) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
-// 0x7100255ab4
+/** Writes the next constant buffer: the texel size of the screen, the luma weights and the sepia colour. */
 void Fxaa::calc() {
     ScreenSpaceObj::calc();
     m_Uniform.m_Current ^= 1;

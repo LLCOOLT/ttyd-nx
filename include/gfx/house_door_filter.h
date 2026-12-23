@@ -1,9 +1,8 @@
 #pragma once
 
 // gfx::HouseDoorFilter (RTTI: gfx::ScreenSpaceObj, private gfx::UtilMixin at 0x618): blends the
-// "CaptureImage" render object's picture over the scene through a stencil mask of the house-door
-// shapes ("housedoor"/"blend_capture" shader). Only the members that decompiled code uses are
-// mapped; their names are invented (NAME_PROVENANCE.md).
+// "CaptureImage" render object's picture over the scene through a stencil mask of the house-door shapes
+// ("housedoor"/"blend_capture" shader).
 
 #include <memory>
 #include <string>
@@ -28,14 +27,16 @@ class DefaultObj;
 
 class HouseDoorFilter : public ScreenSpaceObj, private UtilMixin {
 public:
-    // The constant buffer of the shader (not mapped yet).
+    /** The constant buffer of the shader. */
     struct Params {
         f32 m_Unused;  // 0x00
         f32 m_Alpha;   // 0x04: multiplied into the alpha of the captured picture
     };
 
-    // A fade of the filter's alpha from m_BeginAlpha to m_EndAlpha (0x14 bytes; end() resets
-    // both with a fresh one).
+    /**
+     * A fade of the filter's alpha from m_BeginAlpha to m_EndAlpha (0x14 bytes; end() resets both with a
+     * fresh one).
+     */
     struct Fade {
         f32 m_BeginAlpha = 0.0f;  // 0x00
         f32 m_EndAlpha = 1.0f;    // 0x04
@@ -54,35 +55,40 @@ public:
     static const s32 FADE_NORMAL = 1;
     static const s32 FADE_BAKE = 2;
 
-    explicit HouseDoorFilter(Manager& manager);  // 0x7100a794b4
-    ~HouseDoorFilter() override;                 // 0x7100a79a48
+    explicit HouseDoorFilter(Manager& manager);
+    ~HouseDoorFilter() override;
 
-    void draw(CommandBuffer& buffer) override;  // 0x7100a7a00c
-    // Advances the fades and writes the alpha to the constants (0x7100a79dc0).
+    void draw(CommandBuffer& buffer) override;
+    /** Advances the fades and writes the alpha to the constants. */
     void calc() override;
-    // EVENT_RESET ends the filter at once (without showing the map again) (0x7100a79cf4).
+    /** EVENT_RESET ends the filter at once (without showing the map again). */
     bool onEvent(s32 event, const void* arg) override;
 
     // The render object event onEvent handles.
     static const s32 EVENT_RESET = 1;
 
-    // Bake-fades the materials of `model` whose shader has "use_bake_blend" (0x7100a7a710).
+    /** Bake-fades the materials of `model` whose shader has "use_bake_blend". */
     void setBakeFadeModel(models::DefaultObj* model);
-    // Shows the shapes of `model` bound to the bone `bone` or a bone under it (all of them for
-    // the root); nothing when either is null, and `this` is not read (0x7100a7ad9c).
+    /**
+     * Shows the shapes of `model` bound to the bone `bone` or a bone under it (all of them for the root);
+     * nothing when either is null, and `this` is not read.
+     */
     void showBoneShapes(models::DefaultObj* model, const char* bone);
-    // Shows the shapes of the bone `bone` on the map model `mapModel` and then on the door
-    // (script HouseDoorFilterShowMapShape; inlined there).
+    /**
+     * Shows the shapes of the bone `bone` on the map model `mapModel` and then on the door (script
+     * HouseDoorFilterShowMapShape).
+     */
     void showMapShape(models::DefaultObj* mapModel, const char* bone);
-    // Shows the whole map again (0x7100a7ab24).
+    /** Shows the whole map again. */
     void showMapAll();
-    // Hides the map shapes outside the capture mask (0x7100a7ac88).
+    /** Hides the map shapes outside the capture mask. */
     void hideMapShapeNotCaptureMask();
-    // Ends the filter: the fades are reset, the map shown again and the bake fades of
-    // m_BakeFadeModel undone (0x7100a7a9f0).
+    /**
+     * Ends the filter: the fades are reset, the map shown again and the bake fades of m_BakeFadeModel undone.
+     */
     void end();
 
-    // Writes the stencil mask where the scene's elements of shader type 13 are (inlined into draw).
+    /** Writes the stencil mask where the scene's elements of shader type 13 are. */
     void _writeStencilMask(CommandBuffer& buffer);
 
     SceneObj* m_Scene = nullptr;          // 0x630: the scene whose elements make the mask
@@ -107,7 +113,7 @@ public:
     nn::gfx::DepthStencilState m_MaskNotEqual; // 0x82c: draws where the stencil is not 1, clearing it
     f32 m_ExtAlphaExponent = 1.0f;        // 0x848
     bool m_UsesExtAlphaFade = false;      // 0x84c
-    bool m_Unk84d = true;                 // 0x84d
+    bool reserved_84d = true;                 // 0x84d
 };
 static_assert(sizeof(HouseDoorFilter) == 0x850, "HouseDoorFilter layout");
 static_assert(offsetof(HouseDoorFilter, m_Scene) == 0x630, "HouseDoorFilter layout");

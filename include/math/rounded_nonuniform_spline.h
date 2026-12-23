@@ -1,11 +1,8 @@
 #pragma once
 
-// The script value type math::RoundedNonuniformSpline (registered size 0x18): a spline through
-// a list of nodes, sampled by distance along it. The node list is shared between copies (a
-// std::shared_ptr, so script copies are cheap). The class name and math::RoundedNonuniformSpline::Node
-// come from the RTTI of the shared_ptr's control block.
-//
-// The members that do the work are in src/math/rounded_nonuniform_spline.cpp.
+// The script value type math::RoundedNonuniformSpline (registered size 0x18): a spline through a list of
+// nodes, sampled by distance along it. The node list is shared between copies (a std::shared_ptr, so script
+// copies are cheap). The names of the class and of math::RoundedNonuniformSpline::Node are the game's.
 
 #include <memory>
 #include <vector>
@@ -17,8 +14,10 @@ namespace math {
 
 class RoundedNonuniformSpline {
 public:
-    // The vectors are the SDK type: build() stores whole results into them (w included), where
-    // Vec3's assignment would clear w.
+    /**
+     * The vectors are the SDK type: build() stores whole results into them (w included), where
+     * Vec3's assignment would clear w.
+     */
     struct Node {
         explicit Node(const Vec3& pos) : position(pos), tangent(Vec3()), length(0.0f) {}
 
@@ -29,20 +28,20 @@ public:
 
     RoundedNonuniformSpline() : m_Nodes(new std::vector<Node>()), m_Distance(0.0f) {}
 
-    // Appends a node and adds its distance from the previous one to the total.
+    /** Appends a node and adds its distance from the previous one to the total. */
     void addNode(const Vec3& pos);
     void build();
     Vec3 getPosition(f32 time);
     Vec3 getAcceleration(f32 time);
     Vec3 getVelocity(f32 time);
     f32 getDistance() { return m_Distance; }
-    // The nodes, and their removal (the chr natives' FlattenPath rebuilds a path from them).
+    /** The nodes, and their removal (the chr natives' FlattenPath rebuilds a path from them). */
     std::vector<Node>& getNodes() { return *m_Nodes; }
     void clearNodes() {
         m_Nodes->clear();
         m_Distance = 0.0f;
     }
-    // The length of the curve, summed over `division` chords per node span (0x7100277a90).
+    /** The length of the curve, summed over `division` chords per node span. */
     f32 getLength(s32 division);
 
 private:

@@ -1,8 +1,8 @@
 #pragma once
 
-// gfx::LdrCorrectionComponent (RTTI name): draws one shape of a model with the "correct_preview"
-// filter shader, reading the "pre_hud" colour buffer and the "LdrCorrectionFilter" render
-// object's constants. Member names are invented (NAME_PROVENANCE.md).
+// gfx::LdrCorrectionComponent (RTTI name): draws one shape of a model with the "correct_preview" filter
+// shader, reading the "pre_hud" colour buffer and the "LdrCorrectionFilter" render object's constants. Member
+// names are invented.
 
 #include <memory>
 
@@ -16,11 +16,11 @@ class ColorBuffer;
 
 class LdrCorrectionComponent : public ModelComponent {
 public:
-    LdrCorrectionComponent();            // 0x710095862c
-    ~LdrCorrectionComponent() override;  // 0x7100958714
-    void calc() override;                // 0x71009587fc (empty)
-    // Loads m_Shader and binds the filter's constants and m_PreHud for shape m_ShapeIndex.
-    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;  // 0x7100958800
+    LdrCorrectionComponent();
+    ~LdrCorrectionComponent() override;
+    void calc() override;  // (empty)
+    /** Loads m_Shader and binds the filter's constants and m_PreHud for shape m_ShapeIndex. */
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     models::DefaultObj* m_Model = nullptr;  // 0x08: not read by the component's functions
     s32 m_ShapeIndex;                       // 0x10: the shape drawn with the filter

@@ -1,9 +1,9 @@
 #pragma once
 
-// The script types HandleIterator (0x10 bytes, a value) and HandleList (reference counted) of the
-// `npc`, `party`, `item` and `mobj` namespaces: a snapshot of a manager's characters and a
-// position in it. RTTI: wld::chr::HandleIterator derives from std::list<Chr*>::iterator (after its
-// vtable), wld::chr::HandleList from std::list<Chr*>; each namespace derives its own.
+// The script types HandleIterator (0x10 bytes, a value) and HandleList (reference counted) of the `npc`,
+// `party`, `item` and `mobj` namespaces: a snapshot of a manager's characters and a position in it.
+// wld::chr::HandleIterator derives from std::list<Chr*>::iterator (after its vtable), wld::chr::HandleList
+// from std::list<Chr*>; each namespace derives its own.
 
 #include <list>
 
@@ -19,7 +19,7 @@ public:
     HandleIterator() {}
     explicit HandleIterator(std::list<Chr*>::iterator it) : std::list<Chr*>::iterator(it) {}
     virtual ~HandleIterator() {}
-    // The character at the position.
+    /** The character at the position. */
     virtual Chr* get() const { return **this; }
 
     bool operator==(const HandleIterator& it) const {
@@ -30,7 +30,7 @@ public:
         std::list<Chr*>::iterator::operator++();
         return *this;
     }
-    // The script's opPostInc returns the iterator itself, as opPreInc does.
+    /** The script's opPostInc returns the iterator itself, as opPreInc does. */
     HandleIterator& operator++(int) {
         std::list<Chr*>::iterator::operator++();
         return *this;

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Map the functions of one main.elf version onto another (1.0.0 -> 1.0.1) and classify them.
 
-  python -I tools/vermap.py [--old orig/v100/main.elf] [--new orig/v101/main.elf] [--out DIR]
-  python -I tools/vermap.py --csv data/functions_100.csv --csv-out data/functions.csv --diff-out data/version_diff.csv
-  python -I tools/vermap.py --remap data/classes.csv [...]   # rewrite 1.0.0 addresses in these files to 1.0.1
+  python tools/vermap.py [--old orig/v100/main.elf] [--new orig/v101/main.elf] [--out DIR]
+  python tools/vermap.py --csv-out FILE --diff-out data/version_diff.csv
+  python tools/vermap.py --remap FILE [...]   # rewrite 1.0.0 addresses in these files to 1.0.1
 
-Function bounds come from each ELF's .eh_frame FDEs (tools/funcindex.py, as data/functions.csv
-was made). Each function is reduced to its instruction words with every PC-relative field masked
+Function bounds come from each ELF's .eh_frame FDEs (tools/funcindex.py, as in
+data/functions.csv). Each function is reduced to its instruction words with every PC-relative field masked
 (b/bl, b.cond, cb(n)z, tb(n)z, adr, adrp, ldr literal, and the :lo12: immediate of an add/ldr/str
 whose base register comes from an adrp); the references those fields encode are kept apart.
 Functions are paired by aligning the two FDE lists on that masked shape (difflib), then inside
@@ -25,10 +25,12 @@ counts, new/dropped calls and strings), DIR/changed/<old address>.diff (the inst
 CHANGED pair, references shown by name), DIR/rodata.tsv (changed rodata regions with the strings in
 them; switch tables of offsets relative to themselves that only moved are left out) and DIR/data.tsv
 (.data slots whose relocation or bytes changed). --csv-out writes the new version's functions.csv:
-names and qualities carried over for IDENTICAL/SHIFTED-DATA rows, CHANGED rows U (L stays L).
+names and qualities carried over for IDENTICAL/SHIFTED-DATA rows, CHANGED rows U (L stays L). Don't
+write it over data/functions.csv: the functions that changed would no longer count as matching.
 --diff-out writes data/version_diff.csv (tools/vershift.py): the shift ranges and the CHANGED rows.
---remap rewrites every 0x71xxxxxxxx token of the given text files in place: .text addresses through
-the function map (function start + offset), .rodata through the rodata map, .data/.bss unchanged.
+--remap rewrites every 0x71xxxxxxxx token of the given text files in place (so run it only once on a
+file): .text addresses through the function map (function start + offset), .rodata through the rodata
+map, .data/.bss unchanged.
 Only reads the two ELFs and the old functions.csv (names, qualities). 1.0.0 -> 1.0.1 takes ~15 s.
 """
 import argparse

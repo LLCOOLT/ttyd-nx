@@ -1,8 +1,5 @@
-// gfx::CombineAlbedoScene.
-//
-// Lambda numbers: _drawCore's element filter is $_0 and the constructor's lambdas $_1-$_5
-// so the constructor comes
-// last here.
+// gfx::CombineAlbedoScene: draws the combined albedo of the models that ask for one. The functions stand in
+// the order in which the game's lambda types are numbered.
 
 #include "gfx/combine_albedo_scene.h"
 
@@ -29,11 +26,12 @@ static_assert(offsetof(CombineAlbedoScene, m_SkipsMipmaps) == 0x905, "");
 static_assert(offsetof(CombineAlbedoCore, m_IsSuppressed) == 0x166, "");
 static_assert(offsetof(CombineAlbedoCore, m_Camera) == 0x148, "");
 
-// The cores are drawn one after the other: for every model of the scene that has a drawn
-// CombineAlbedoComponent, the elements the component owns are picked and drawn into a frame
-// buffer the size of the core's texture (a spare one of the scene's three, or the manager's shared
-// one), the result is copied into the core's texture, and its mips are made.
-// 0x7100a81990
+/**
+ * The cores are drawn one after the other: for every model of the scene that has a drawn
+ * CombineAlbedoComponent, the elements the component owns are picked and drawn into a frame buffer the size
+ * of the core's texture (a spare one of the scene's three, or the manager's shared one), the result is copied
+ * into the core's texture, and its mips are made.
+ */
 bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool first, bool) const {
     SceneObj* scene;
     if (first) {
@@ -62,7 +60,7 @@ bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool fi
         if (!component->m_Core->isDrawn() || component->m_Core->isSuppressed()) {
             continue;
         }
-        bool unk1a = component->m_Core->m_Unk1a;
+        bool forAfterReflection = component->m_Core->m_ForAfterReflection;
         // The elements of this component.
         element::List list;
         s32 count = elements->pickup(&list, element::MakeFilter([component](const element::Element* e) {
@@ -117,7 +115,7 @@ bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool fi
         buffer.current().SetBlendState(&m_AlphaMaxBlend);
         m_Manager->m_Renderer->clearDrawCache();
         if (count > 0) {
-            u64 shaderType = unk1a ? 0x1b : 0x1a;
+            u64 shaderType = forAfterReflection ? 0x1b : 0x1a;
             buffer.current().SetDepthStencilState(&m_DepthTestWrite);
             list.draw(buffer, variant, 5, shaderType);
             if (!usesShared) {
@@ -167,7 +165,6 @@ bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool fi
     return drewShared;
 }
 
-// 0x7100a80928
 CombineAlbedoScene::CombineAlbedoScene(Manager& manager) : SceneObj(manager) {
     {
         nn::gfx::RasterizerStateInfo info = {};
@@ -242,7 +239,7 @@ CombineAlbedoScene::CombineAlbedoScene(Manager& manager) : SceneObj(manager) {
     auto addTarget = [this](std::string_view name, s32 width, s32 height) {
         Target& target = m_Targets[m_TargetCount];
         target.m_Name = name;
-        // Only the arrays are cleared (as DepthShadowObj's caster frames); main's stores follow this order.
+        // Only the arrays are cleared.
         FrameBuffer::Info info;
         info.m_Width = width;
         info.m_Height = height;
@@ -265,25 +262,23 @@ CombineAlbedoScene::CombineAlbedoScene(Manager& manager) : SceneObj(manager) {
     addTarget("128x128", 128, 128);
 }
 
-// The finalizer's own destructor finalizes the states.
-// 0x7100a812ac
+/** The finalizer's own destructor finalizes the states. */
 CombineAlbedoScene::~CombineAlbedoScene() {}
 
+/** Finalizes the states, then SceneObj::destroy; never deleted at once. */
 bool CombineAlbedoScene::destroy() {
     m_Finalizer.finalize();
     SceneObj::destroy();
     return false;
 }
 
+/** Draws the scene outside the worker tasks. */
 void CombineAlbedoScene::draw(CommandBuffer& buffer) {
     drawMain(buffer, -1);
     drawPost(buffer);
 }
 
-// Collects the scene's models with the manager's update flag 0x40 cleared for the time.
-// Stays U: main loads the camera before the renderer and the pass (as in SceneObj::prepareDraw,
-// also U); here the camera load is scheduled last.
-// 0x7100a815bc
+/** Collects the scene's models with the manager's update flag 0x40 cleared for the time. */
 void CombineAlbedoScene::prepareDraw() {
     m_Manager->m_UpdateFlags &= ~0x40ull;
     setRendererView();
@@ -291,7 +286,7 @@ void CombineAlbedoScene::prepareDraw() {
     m_Manager->m_UpdateFlags |= 0x40;
 }
 
-// 0x7100a82734
+/** Makes the mips of the component's combined albedo with m_MipmapShader. */
 void CombineAlbedoScene::_makeMipmap(CommandBuffer& buffer, const CombineAlbedoComponent* component) const {
     if (component->m_Core->m_Target.m_Texture->m_ViewCount <= 1) {
         return;
@@ -312,9 +307,11 @@ void CombineAlbedoScene::_makeMipmap(CommandBuffer& buffer, const CombineAlbedoC
 
 namespace {
 
-// Tells the renderer a scene is drawn (event 12) and binds the extra material buffer to the pixel
-// stage's storage slot 3, as SceneObj::drawMain does.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/**
+ * Tells the renderer a scene is drawn (event 12) and binds the extra material buffer to the pixel stage's
+ * storage slot 3, as SceneObj::drawMain does.
+ */
+// FAKE: always_inline, so that it is inlined at every use.
 static __attribute__((always_inline)) inline void BeginSceneDraw(CombineAlbedoScene* scene, CommandBuffer& buffer) {
     {
         SceneDrawEvent event;
@@ -345,9 +342,10 @@ static __attribute__((always_inline)) inline void BeginSceneDraw(CombineAlbedoSc
 
 }  // namespace
 
-// The albedo pass: every model that combines albedo is drawn into its own target (_drawCore),
-// then the shared frame buffer the scene drew over is cleared again.
-// 0x7100a81630
+/**
+ * The albedo pass: every model that combines albedo is drawn into its own target (_drawCore), then the shared
+ * frame buffer the scene drew over is cleared again.
+ */
 bool CombineAlbedoScene::drawMain(CommandBuffer& buffer, int taskIndex) {
     BeginSceneDraw(this, buffer);
     if (_drawCore(buffer, taskIndex, false, false)) {
@@ -356,9 +354,10 @@ bool CombineAlbedoScene::drawMain(CommandBuffer& buffer, int taskIndex) {
     return true;
 }
 
-// The shading pass of the models that combine albedo, for ShadingCombineAlbedoScene: the same
-// as drawMain with the shading variant of the core pass.
-// 0x7100a823d8
+/**
+ * The shading pass of the models that combine albedo, for ShadingCombineAlbedoScene: the same as drawMain
+ * with the shading variant of the core pass.
+ */
 void CombineAlbedoScene::drawShading(CommandBuffer& buffer, int taskIndex) {
     s32 clamped = std::max(taskIndex, 0);
     BeginSceneDraw(this, buffer);
@@ -367,6 +366,7 @@ void CombineAlbedoScene::drawShading(CommandBuffer& buffer, int taskIndex) {
     }
 }
 
+/** The component called `name` of the first visible model that has one, or null. */
 const CombineAlbedoComponent* CombineAlbedoScene::findComponent(std::string_view name) const {
     for (ModelObj* model : m_Models) {
         if (model->isHidden()) {

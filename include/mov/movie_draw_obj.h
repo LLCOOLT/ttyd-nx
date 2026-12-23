@@ -1,8 +1,7 @@
 #pragma once
 
 // mov::MovieDrawObj (RTTI name): the render object that draws the frames of a movie. Only the
-// members its destructor, calc and draw's first steps use are mapped; their names are invented
-// (NAME_PROVENANCE.md).
+// members its destructor, calc and draw's first steps use are mapped; their names are invented.
 
 #include <list>
 #include <memory>
@@ -24,14 +23,12 @@ namespace mov {
 
 class Movie;
 
-// `offset` aligned for a texture of `width` x `height` in `format`, plus the memory it needs (only
-// inlined copies exist in main, in the constructor below; defined in manager.cpp, as main has it
-// inlined at link time only).
+/** `offset` aligned for a texture of `width` x `height` in `format`, plus the memory it needs. */
 size_t AddTextureSize(size_t offset, s32 width, s32 height, nn::gfx::ImageFormat format);
 
 class MovieDrawObj : public gfx::ScreenSpaceObj {
 public:
-    // A decoded frame waiting to be drawn.
+    /** A decoded frame waiting to be drawn. */
     struct Frame {
         s32 m_Index;  // 0x00: of the decoder's buffer that holds it
         u8 pad_04[0x08 - 0x04];
@@ -43,15 +40,18 @@ public:
     static const s32 PLANE_COUNT = 2;
     static const s32 SHADER_COUNT = 5;
 
-    // The draw object of `movie`'s video of `width` x `height`: the shaders, the buffer a decoded
-    // frame is copied into and the two pairs of planes (luma, chroma) and colour textures
-    // (0x7100951954).
+    /**
+     * The draw object of `movie`'s video of `width` x `height`: the shaders, the buffer a decoded frame is
+     * copied into and the two pairs of planes (luma, chroma) and colour textures.
+     */
     MovieDrawObj(gfx::Manager& manager, Movie* movie, s32 width, s32 height);
-    ~MovieDrawObj() override;  // 0x7100952264
-    // Follows the manager's screen size (0x710095262c).
+    ~MovieDrawObj() override;
+    /** Follows the manager's screen size. */
     void calc() override;
-    // Copies the next decoded frame into its planes and draws it to the screen, or into the
-    // colour texture the rendering targets' materials take (0x7100952664).
+    /**
+     * Copies the next decoded frame into its planes and draws it to the screen, or into the colour texture
+     * the rendering targets' materials take.
+     */
     void draw(gfx::CommandBuffer& buffer) override;
 
     Movie* m_Movie;  // 0x618

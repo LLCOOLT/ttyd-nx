@@ -19,7 +19,6 @@
 
 namespace gfx {
 
-// 0x71009deffc
 OffscreenComponent::OffscreenComponent()
     : m_TargetModel(nullptr), m_RenderType(0), m_DepthCompType(0), m_BlendPixelPattern(0),
       m_NonBlendPixelAlphaType(0) {
@@ -32,7 +31,7 @@ OffscreenComponent::OffscreenComponent()
     m_Shaders.m_Shaders[0] = std::make_shared<Shader>("ui", "offscreen_overwrite_alpha");
     m_Shaders.m_Shaders[0]->addOption("overWriteAlpha", 0);
     m_Shaders.m_Shaders[0]->selectProgram();
-    // Kept (possibly original): unroll(disable): main keeps this loop rolled.
+    // FAKE: unroll(disable): the original keeps this loop rolled.
 #pragma clang loop unroll(disable)
     for (s32 i = 1; i < SHADER_COUNT; i++) {
         m_Shaders.m_Shaders[i] = std::make_shared<Shader>("ui", "offscreen_overwrite_alpha");
@@ -82,19 +81,18 @@ OffscreenComponent::OffscreenComponent()
     m_UvScale = math::Vec2(1.0f, 1.0f);
     m_ModelScale = math::Vec2(1.0f, 1.0f);
     m_ModelScaleZ = 1.0f;
-    m_MulColor[0] = 1.0f;
-    m_MulColor[1] = 1.0f;
-    m_MulColor[2] = 1.0f;
-    m_AddColor[0] = 1.0f;
-    m_AddColor[1] = 1.0f;
-    m_AddColor[2] = 1.0f;
+    m_EdgeColor[0] = 1.0f;
+    m_EdgeColor[1] = 1.0f;
+    m_EdgeColor[2] = 1.0f;
+    m_DirLightColor[0] = 1.0f;
+    m_DirLightColor[1] = 1.0f;
+    m_DirLightColor[2] = 1.0f;
     m_EdgeParams[0] = 0.04f;
     m_EdgeParams[1] = 0.1f;
     m_EdgeParams[2] = 0.0f;
     m_EdgeParams[3] = 1.0f;
 }
 
-// 0x71009df460
 OffscreenComponent::~OffscreenComponent() {
     m_Constants.finalize();
     util::FinalizeBlendState(&m_AlphaBlend);
@@ -105,20 +103,20 @@ OffscreenComponent::~OffscreenComponent() {
     m_DepthAlways.Finalize(&manager->m_Device);
 }
 
-// 0x71009df614
+/** Updates the clip and writes the constants. */
 void OffscreenComponent::calc() {
     updateClip();
     nn::util::Vector3fType scale = nn::util::MakeVector3fType(
         m_ClipScale[0] * m_ModelScale.x, m_ClipScale[1] * m_ModelScale.y, m_ClipScale[2] * m_ModelScaleZ);
     math::Vec2 uvScale(m_ClipScale[0] * m_UvScale.x, m_ClipScale[1] * m_UvScale.y);
     nn::util::Vector3fType translate = nn::util::MakeVector3fType(m_Translate.x, -m_Translate.y, 0.0f);
-    static const uint32x4_t kMaskX = {0xffffffff, 0, 0, 0};
-    static const uint32x4_t kMaskY = {0, 0xffffffff, 0, 0};
-    static const uint32x4_t kMaskZ = {0, 0, 0xffffffff, 0};
+    static const uint32x4_t MASK_X = {0xffffffff, 0, 0, 0};
+    static const uint32x4_t MASK_Y = {0, 0xffffffff, 0, 0};
+    static const uint32x4_t MASK_Z = {0, 0, 0xffffffff, 0};
     nn::util::MatrixRowMajor4x3fType mtx;
-    mtx._m.val[0] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale._v), kMaskX));
-    mtx._m.val[1] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale._v), kMaskY));
-    mtx._m.val[2] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale._v), kMaskZ));
+    mtx._m.val[0] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale._v), MASK_X));
+    mtx._m.val[1] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale._v), MASK_Y));
+    mtx._m.val[2] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale._v), MASK_Z));
     mtx._m.val[3] = translate._v;
     math::Vec2 translateRate = m_TranslateRate;
     f32 blendRate0 = m_BlendRate[0];
@@ -126,7 +124,7 @@ void OffscreenComponent::calc() {
     f32 blendRateSet = m_BlendRateSet ? 1.0f : 0.0f;
     f32 blendToFrameBuffer = m_BlendToFrameBuffer ? 1.0f : 0.0f;
     Constants* constants = m_Constants.map<Constants>();
-    nn::util::MatrixStore(reinterpret_cast<nn::util::FloatColumnMajor4x3*>(constants->m_Transform), mtx);
+    nn::util::MatrixStore(&constants->m_Transform, mtx);
     constants->m_UvScale = uvScale;
     constants->m_TranslateRate = translateRate;
     constants->m_BlendRate[0] = blendRate0;
@@ -135,15 +133,15 @@ void OffscreenComponent::calc() {
     constants->m_BlendToFrameBuffer = blendToFrameBuffer;
     // FAKE: the first two multiply colors go through a local copy so they are loaded with the third before the stores
     f32 mul[2];
-    std::memcpy(mul, m_MulColor, 2 * sizeof(f32));
-    f32 mul2 = m_MulColor[2];
-    std::memcpy(constants->m_MulColor, mul, 2 * sizeof(f32));
-    constants->m_MulColor[2] = mul2;
-    constants->m_MulColor[3] = 1.0f;
-    f32 add2 = m_AddColor[2];
-    std::memcpy(constants->m_AddColor, m_AddColor, 2 * sizeof(f32));
-    constants->m_AddColor[2] = add2;
-    constants->m_AddColor[3] = 1.0f;
+    std::memcpy(mul, m_EdgeColor, 2 * sizeof(f32));
+    f32 mul2 = m_EdgeColor[2];
+    std::memcpy(constants->m_EdgeColor, mul, 2 * sizeof(f32));
+    constants->m_EdgeColor[2] = mul2;
+    constants->m_EdgeColor[3] = 1.0f;
+    f32 add2 = m_DirLightColor[2];
+    std::memcpy(constants->m_DirLightColor, m_DirLightColor, 2 * sizeof(f32));
+    constants->m_DirLightColor[2] = add2;
+    constants->m_DirLightColor[3] = 1.0f;
     f32 edge2 = m_EdgeParams[2];
     f32 edge3 = m_EdgeParams[3];
     std::memcpy(constants->m_EdgeParams, m_EdgeParams, 2 * sizeof(f32));
@@ -154,7 +152,7 @@ void OffscreenComponent::calc() {
     m_Constants.unmap();
 }
 
-// 0x71009e01c0
+/** Updates the clip from m_ClipPos and m_ClipScale. */
 void OffscreenComponent::updateClip() {
     if (!m_Clip.m_Dirty) {
         return;
@@ -215,17 +213,17 @@ void OffscreenComponent::updateClip() {
     }
 }
 
-// FAKE: invented helper: main tests `find(...) != npos` as and(ne, ne). Written in isShapeVisible
-// itself, InstCombine turns the one-use `icmp ne` under the branch into `icmp eq` with the successors
-// swapped before find is inlined, giving or(eq, eq); a separate function returns the compare, so it
-// is folded into and(ne, ne) before it reaches the branch. Also used by beginShape.
+// FAKE: invented helper: the original tests `find(...) != npos` as and(ne, ne). Written in isShapeVisible
+// itself, InstCombine turns the one-use `icmp ne` under the branch into `icmp eq` with the successors swapped
+// before find is inlined, giving or(eq, eq); a separate function returns the compare, so it is folded into
+// and(ne, ne) before it reaches the branch. Also used by beginShape.
 static bool ContainsText(const std::string& text, const char* part) {
     return text.find(part) != std::string::npos;
 }
 
-// Whether the shading model of the material of shape `shapeIndex` of `model` names an "offscreen"
-// material; `assign` gets its shader. A statement expression: as a lambda, main's and(ne, ne) of the
-// find result (computed before the strings are freed, tested after) becomes two branches.
+// Whether the shading model of the material of shape `shapeIndex` of `model` names an "offscreen" material;
+// `assign` gets its shader.
+// FAKE: a statement expression: a lambda turns the test of the find result into two branches.
 #define IsOffscreenMaterial(model, shapeIndex, assignPtr)                                       \
     ({                                                                                          \
         const nn::g3d::ResModel* resModel =                                                     \
@@ -237,7 +235,10 @@ static bool ContainsText(const std::string& text, const char* part) {
         ContainsText(shadingModel, "offscreen");                                                \
     })
 
-// 0x71009dfa24
+/**
+ * Binds the constants, the states and the shader of m_RenderType for the shape's material, and the
+ * "CaptureImage" captures bound to the shape.
+ */
 void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     {
         s32 current = buffer.m_Current;
@@ -339,7 +340,6 @@ void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
         nn::gfx::DescriptorSlot slot = capture->m_StackBuffers[before]->getSlot();
         buffer.m_Buffers[index].SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, slot, capture->m_Sampler.m_Slot);
     }
-    // Read again after the call (main reloads the vector and the index).
     s32 second = m_ShapeCaptures[shapeIndex].m_CaptureIndex[1];
     if (second != -1) {
         s32 index = buffer.m_Current;
@@ -348,7 +348,7 @@ void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
     }
 }
 
-// 0x71009e059c
+/** Takes the model drawn off screen, one capture binding per shape and the constants. */
 void OffscreenComponent::initialize(models::DefaultObj* model) {
     m_TargetModel = model;
     const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(model->getResFile());
@@ -357,7 +357,7 @@ void OffscreenComponent::initialize(models::DefaultObj* model) {
     m_Constants.zero();
 }
 
-// 0x71009e0690
+/** Calls `func` with each shape that follows node `node` (every shape for an empty name). */
 void OffscreenComponent::forEachNodeShape(const std::string& node, const std::function<void(s32)>& func) {
     const nn::g3d::ResSkeleton* skeleton =
         static_cast<const nn::g3d::ResModel*>(static_cast<models::DefaultObj*>(m_TargetModel)->getResFile())
@@ -365,7 +365,7 @@ void OffscreenComponent::forEachNodeShape(const std::string& node, const std::fu
     s32 nodeIndex = 0;
     if (!node.empty()) {
         nodeIndex = skeleton->FindBoneIndex(node.c_str());
-        // FAKE: main reads the name again after the lookup (for `node == ""` below); ours knows
+        // FAKE: the original reads the name again after the lookup (for `node == ""` below); the compiler knows
         // FindBoneIndex only reads memory and keeps the first read.
         FAKE_BARRIER();
         if (nodeIndex == -1) {
@@ -392,7 +392,7 @@ void OffscreenComponent::forEachNodeShape(const std::string& node, const std::fu
             continue;
         }
         for (s32 bone = shape->GetBoneIndex(); bone != nn::g3d::ResBone::InvalidIndex;) {
-            // The first shape under the node is the only one: main returns after it.
+            // The first shape under the node is the only one.
             if (bone == nodeIndex) {
                 func(i);
                 return;
@@ -405,7 +405,7 @@ void OffscreenComponent::forEachNodeShape(const std::string& node, const std::fu
     }
 }
 
-// 0x71009e0874
+/** Whether shape `shapeIndex` is drawn with `type`: only visible "offscreen" materials, by m_RenderType. */
 bool OffscreenComponent::isShapeVisible(s32 shapeIndex, ModelShaderType type) {
     if (!m_ShapeCaptures[shapeIndex].m_Visible) {
         return false;
@@ -450,17 +450,18 @@ bool OffscreenComponent::isShapeVisible(s32 shapeIndex, ModelShaderType type) {
     if (*albedoAlpha == '1') {
         return true;
     }
-    // Branches in main (mov w19, #1 blocks), not a bool computed with csets.
     if (edgeArea != nullptr && *edgeArea == '0' && *albedoAlpha == '0') {
         return true;
     }
     return false;
 }
 
-// The screen offset of the world position `pos` (from the centre of a 1920 x 1080 screen, y up)
-// as the component's translation and its rate (ui::model::OffscreenClip_Translate).
-// FAKE: invented helper in this unit: the escaping position copies were in a function inlined only
-// at the link, so that the native's last call stays a tail call.
+/**
+ * The screen offset of the world position `pos` (from the centre of a 1920 x 1080 screen, y up) as the
+ * component's translation and its rate (ui::model::OffscreenClip_Translate).
+ */
+// FAKE: invented helper in this unit: the escaping position copies were in a function inlined only at the
+// link, so that the native's last call stays a tail call.
 void SetOffscreenTranslate(OffscreenComponent* part, const math::Vec3& pos) {
     nn::util::Vector3fType screen;
     math::Vec3 world(pos);

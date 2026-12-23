@@ -1,8 +1,8 @@
 #pragma once
 
 // gfx::ColorMetalEffectRenderer (RTTI names): draws the scene's elements of shader type 0x1c (the
-// colour-metal coating) nearest first, with a rainbow lookup texture scrolled over 60 frames and a
-// metallic normal map. Member names are invented (NAME_PROVENANCE.md).
+// colour-metal coating) nearest first, with a rainbow lookup texture scrolled over 60 frames and a metallic
+// normal map. Member names are invented.
 
 #include "gfx/render_obj.h"
 #include "gfx/uniform_buffer.h"
@@ -15,7 +15,7 @@ namespace gfx {
 class Camera;
 class SceneObj;
 
-// What gives the renderer its frame rate (only the rate is read).
+/** What gives the renderer its frame rate (only the rate is read). */
 struct FrameRateSource {
     u8 pad_0[0x10];
     f32 m_FrameRate;  // 0x10: frames this frame stands for
@@ -27,20 +27,20 @@ public:
     // The shader type of the elements drawn.
     static const s32 SHADER_TYPE = 0x1c;
 
-    // The constants (0x10 bytes, slot 0xc of the pixel stage).
+    /** The constants (0x10 bytes, slot 0xc of the pixel stage). */
     struct Constants {
         f32 m_Scroll;  // 0x00: m_Time / 60, clamped to [0, 1]
         u8 pad_4[0x10 - 0x4];
     };
 
-    explicit ColorMetalEffectRenderer(Manager& manager);  // 0x71003aa730
-    ~ColorMetalEffectRenderer() override;                 // 0x71003aaa54
+    explicit ColorMetalEffectRenderer(Manager& manager);
+    ~ColorMetalEffectRenderer() override;
 
-    // Nothing to wait for: the caller may delete the object at once (0x71003ab080).
+    /** Nothing to wait for: the caller may delete the object at once. */
     bool destroy() override;
-    // Looks the textures up until they are found and advances the scroll (0x71003aac34).
+    /** Looks the textures up until they are found and advances the scroll. */
     void calc() override;
-    void draw(CommandBuffer& buffer) override;  // 0x71003aad58
+    void draw(CommandBuffer& buffer) override;
 
     SceneObj* m_Scene = nullptr;                // 0x598: whose elements are drawn
     Camera* m_Camera = nullptr;                 // 0x5a0: whose constants the draw binds

@@ -37,7 +37,7 @@
 
 namespace wld {
 namespace fld {
-// Defined in src/wld/fld/manager.cpp: main inlines it only at the link.
+/** Defined in src/wld/fld/manager.cpp. */
 bool IsGameoverNoCheck();
 }  // namespace fld
 
@@ -45,9 +45,7 @@ namespace chr {
 
 namespace {
 
-// FIXME: Tail in include/wld/chr/chr.h only declares up to `enabled` (0x40) and types `points`
-// as std::vector<math::Vec3> for callers that call clear(). Keep chr.h untouched and cast here
-// until Chr::Chr / Chr::~Chr map the full 0x80-byte object.
+/** The whole tail; chr.h's Tail declares it only up to `enabled` (0x40). */
 struct TailImpl {
     explicit TailImpl(Chr* chr)
         : m_Chr(chr), m_Frame(0), m_Points(), m_HasPosY(false), m_HasFixPos(false), m_PosY(0.0f), m_FixPos(),
@@ -79,18 +77,7 @@ static_assert(offsetof(TailImpl, m_ModelName) == 0x60, "TailImpl layout");
 static_assert(offsetof(TailImpl, m_CheckedMobjOrItem) == 0x79, "TailImpl layout");
 static_assert(sizeof(TailImpl) == 0x80, "TailImpl layout");
 
-struct GroundInfoEx {
-    bool isResolved;
-    bool moving;
-    u8 pad_2[2];
-    s32 part;
-    u8 pad_8[0x10 - 0x8];
-    math::Vec3 pos;
-    math::Vec3 delta;
-    u8 pad_30[0xa0 - 0x30];
-};
-
-// gfx::Srt::setWorldMatrix with the matrix copied whole.
+/** gfx::Srt::setWorldMatrix with the matrix copied whole. */
 inline void SetWorldMatrix(gfx::lct::Locator* locator, const nn::util::MatrixRowMajor4x3fType& matrix) {
     locator->m_IsDirty = true;
     locator->m_IsMatrixSet = true;
@@ -106,8 +93,7 @@ inline void SetWorldMatrix(gfx::lct::Locator* locator, const nn::util::MatrixRow
                             r3[0] == 0.0f && r3[1] == 0.0f && r3[2] == 0.0f;
 }
 
-// The SDK's MatrixSetRotateXyz (angles in radians about x, then y, then z) as main has it inlined: the whole
-// sine before the cosine, and the (cy, 0) pair multiplied by (1, 0) as well.
+/** The SDK's MatrixSetRotateXyz (angles in radians about x, then y, then z), written out. */
 inline float32x4x4_t RotateXyz(float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
@@ -167,12 +153,12 @@ inline float32x4x4_t RotateXyz(float32x4_t radian) {
 
 }  // namespace
 
-// The tail of `chr` (Chr's constructor, which takes it from this unit at the link; provisional name).
+/** The tail of `chr`. */
 Tail* CreateTail(Chr* chr) {
     return reinterpret_cast<Tail*>(new TailImpl(chr));
 }
 
-// The model `chr` shows is one that has a tail (inlined in update at the link; provisional name).
+/** The model `chr` shows is one that has a tail. */
 bool HasTailModel(Chr* chr) {
     base::Model* model = chr->m_ModelLoads.m_Model.get();
     if (model == nullptr || model->getCurrentObj() == nullptr) {
@@ -188,14 +174,16 @@ bool HasTailModel(Chr* chr) {
     return false;
 }
 
-// (x, y, z, 0) from a row of floats: x and y as one pair (provisional name).
+/** (x, y, z, 0) from a row of floats: x and y as one pair (provisional name). */
 inline float32x4_t LoadRow(const nn::util::Float3& row) {
     return vcombine_f32(vld1_f32(&row.x), float32x2_t{row.z, 0.0f});
 }
 
-// Moves `targetPos` (the model's position) and `upNormal` to the ground below the character, or to the position the
-// tail is kept at (inlined in update when it is compiled: TailImpl makes it local to this file; provisional name).
-void CalcGround(TailImpl* self, const math::Vec3& modelPos, const math::Vec3& botPos, const GroundInfoEx* ground,
+/**
+ * Moves `targetPos` (the model's position) and `upNormal` to the ground below the character, or to the
+ * position the tail is kept at.
+ */
+void CalcGround(TailImpl* self, const math::Vec3& modelPos, const math::Vec3& botPos, const GroundInfo* ground,
                 bool hasGround, math::Vec3* targetPos, math::Vec3* upNormal) {
     if (!fld::g_Manager->m_InBattle) {
         math::Vec3 top(modelPos + math::Vec3(0.0f, 0.5f, 0.0f));
@@ -265,7 +253,7 @@ void CalcGround(TailImpl* self, const math::Vec3& modelPos, const math::Vec3& bo
         }
         if (found) {
             if (hasGround) {
-                bestPos.set_y(bestPos.get_y() + ground->delta.get_y());
+                bestPos.set_y(bestPos.get_y() + ground->move.get_y());
             }
             targetPos->_v = bestPos._v;
             upNormal->_v = bestNormal._v;
@@ -284,8 +272,10 @@ void CalcGround(TailImpl* self, const math::Vec3& modelPos, const math::Vec3& bo
     }
 }
 
-// Moves the tail's joints from where they were towards `targets`, writes them to the locators and keeps them for the
-// next frame (inlined in update at the link; provisional name).
+/**
+ * Moves the tail's joints from where they were towards `targets`, writes them to the locators and keeps them
+ * for the next frame.
+ */
 void PlaceLocators(Tail* tail, std::vector<gfx::lct::Locator*>::iterator locators,
                    std::vector<gfx::lct::Locator*>::iterator locatorsEnd,
                    std::vector<nn::util::MatrixRowMajor4x3fType> targets,
@@ -367,7 +357,6 @@ void PlaceLocators(Tail* tail, std::vector<gfx::lct::Locator*>::iterator locator
     self->m_IsFront = self->m_Chr->m_Direction.isFrontFace();
 }
 
-// 0x7100943984
 void Tail::update() {
     TailImpl* self = reinterpret_cast<TailImpl*>(this);
 
@@ -421,7 +410,7 @@ void Tail::update() {
     }
 
     Chr* chr = self->m_Chr;
-    GroundInfoEx* ground = reinterpret_cast<GroundInfoEx*>(chr->m_GroundInfo);
+    GroundInfo* ground = chr->m_GroundInfo;
     bool hasGround = ground != nullptr && ground->isResolved;
 
     base::Srt& srt = self->m_Chr->m_ModelLoads.m_Model->getSrt();

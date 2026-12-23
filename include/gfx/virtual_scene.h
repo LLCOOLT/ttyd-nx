@@ -1,9 +1,8 @@
 #pragma once
 
-// gfx::VirtualScene (RTTI: `gfx::VirtualScene : gfx::SceneObj, private gfx::UtilMixin`): draws the
-// models with a gfx::VirtualRenderComponent into the monitor textures that the field's monitor
-// models show. Parameter names come from the property set ("virtual_scene"); the other member
-// names are invented (NAME_PROVENANCE.md).
+// gfx::VirtualScene (RTTI: `gfx::VirtualScene : gfx::SceneObj, private gfx::UtilMixin`): draws the models
+// with a gfx::VirtualRenderComponent into the monitor textures that the field's monitor models show.
+// Parameter names come from the property set ("virtual_scene"); the other member names are invented.
 
 #include <stddef.h>
 #include <memory>
@@ -24,11 +23,11 @@ class GaussianFilter;
 
 class VirtualScene : public SceneObj, private UtilMixin {
 public:
-    // Empty (0x71009dc15c).
+    /** Empty. */
     void prepareDraw() override;
-    // Event 1 makes the camera use the screen's aspect (0x71009dc70c).
+    /** Event 1 makes the camera use the screen's aspect. */
     bool onEvent(s32 event, const void* arg) override;
-    // The "virtual_scene" parameters (0x71009dc728).
+    /** The "virtual_scene" parameters. */
     void exchangeParams(ParamArchive& archive) override;
 
     // The camera kinds of SetVirtualSceneCamera and SetVirtualSceneCameraOrtho.
@@ -38,18 +37,18 @@ public:
     // The monitors drawn into (SetVirtualSceneMonitorCount; MonitorComponent::m_MonitorId picks one).
     static const s32 MONITOR_COUNT = 2;
     // The camera kinds calc handles besides those: 0 frames the models, 1 moves to the framed
-    // position, 3 leaves the camera as it is (provisional reading).
+    // position, 3 leaves the camera as it is.
     static const s32 CAMERA_FRAME = 0;
     static const s32 CAMERA_FRAMED = 1;
     static const s32 CAMERA_KEEP = 3;
 
-    // What m_Constants holds (0x4c bytes; slot 11 of the vertex and pixel stages).
+    /** What m_Constants holds (0x4c bytes; slot 11 of the vertex and pixel stages). */
     struct Constants {
         nn::util::FloatColumnMajor4x4 m_ViewProj;  // 0x00: m_ViewProjMtx transposed
         nn::util::Float3 m_Eye;                    // 0x40
     };
 
-    // The monitors' camera (names invented). One sub-object: main reaches m_Fovy through its address.
+    /** The monitors' camera. */
     struct CameraParam {
         nn::util::Float3 m_Eye;              // 0x00
         nn::util::Float3 m_At;               // 0x0c
@@ -64,26 +63,23 @@ public:
         f32 m_OrthoRight = 1.0f;             // 0x40
     };
 
-    // The box around the models, filled by the framing camera. One sub-object: main reaches m_Dir through its address.
+    /** The box around the models, filled by the framing camera. */
     struct BoundsParam {
         nn::util::Vector3fType m_Min;  // 0x00
         nn::util::Vector3fType m_Max;  // 0x10
         nn::util::Vector3fType m_Dir;  // 0x20: zeroed by calc
     };
 
-    explicit VirtualScene(Manager& manager);  // 0x71009da8c0
-    ~VirtualScene() override;                 // 0x71009dc8dc
-    // Finalizes the monitors, the depth buffer and the constants, then the scene (0x71009db268).
+    explicit VirtualScene(Manager& manager);
+    ~VirtualScene() override;
+    /** Finalizes the monitors, the depth buffer and the constants, then the scene. */
     bool destroy() override;
-    // Collects the models with a virtual render component, frames the camera and refills the
-    // constants (0x71009db3e0).
+    /** Collects the models with a virtual render component, frames the camera and refills the constants. */
     void calc() override;
-    // Draws each monitor's models into its texture, blurred when m_EnablesPostEffect is set
-    // (0x71009dc160).
+    /** Draws each monitor's models into its texture, blurred when m_EnablesPostEffect is set. */
     void draw(CommandBuffer& buffer) override;
 
-    // Creates the monitor textures and the depth buffer (inlined into the constructor; the RTTI
-    // names a lambda of it).
+    /** Creates the monitor textures and the depth buffer. */
     void _initializeResource();
 
     util::TextureSet m_Monitors[MONITOR_COUNT];   // 0x700: 1024 x 1024
@@ -91,9 +87,9 @@ public:
     std::unique_ptr<DepthBuffer> m_MonitorDepth;  // 0x8c8: 1024 x 1024, shared by the monitors
     s32 m_ResolutionType;                         // 0x8d0
     u8 pad_8d4[0x8d8 - 0x8d4];
-    std::vector<void*> m_Spare;                   // 0x8d8: freed by the destructor, not traced
-    // The scenes whose models are drawn (set by wld::GfxObj; provisional names): the field's and,
-    // for the orthographic camera, the 2D layer's.
+    std::vector<void*> m_Spare;                   // 0x8d8: freed by the destructor; use unknown
+    // The scenes whose models are drawn (set by wld::GfxObj): the field's and, for the orthographic camera,
+    // the 2D layer's.
     SceneObj* m_SourceScene;                      // 0x8f0
     SceneObj* m_SourceOrthoScene;                 // 0x8f8
     CameraParam m_CameraParam;                    // 0x900
@@ -114,14 +110,14 @@ public:
     bool m_EnablesPostEffect;                     // 0xac1
     bool m_UsesScreenAspect;                      // 0xac2
     u8 pad_ac3[0xac8 - 0xac3];
-    std::unique_ptr<RenderObj> m_Spare2;          // 0xac8: cleared by the constructor, not traced
+    std::unique_ptr<RenderObj> m_Spare2;          // 0xac8: cleared by the constructor; use unknown
     s32 m_MonitorCount;                           // 0xad0
     s32 m_BlurSamplingCount;                      // 0xad4
     f32 m_BlurIntensity;                          // 0xad8
     f32 m_BlurBias;                               // 0xadc
     std::unique_ptr<GaussianFilter> m_GaussianFilter;  // 0xae0
     std::shared_ptr<Shader> m_CopyShader;         // 0xae8: "filter"/"copy"
-    std::shared_ptr<Shader> m_Spare3;             // 0xaf8: not traced
+    std::shared_ptr<Shader> m_Spare3;             // 0xaf8; use unknown
     nn::gfx::DepthStencilState m_DepthStencil;    // 0xb08: no depth test or write
     nn::gfx::RasterizerState m_Rasterizer;        // 0xb24
     util::Sampler m_Sampler;                      // 0xb58: linear, what the blur reads with

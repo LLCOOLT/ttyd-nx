@@ -65,16 +65,16 @@ static const s32 HITOBJTYPE_ITEM = 3;
 static const s32 HITOBJTYPE_PARTY = 4;
 static const s32 HITOBJTYPE_MAP = 5;
 static const s32 HITOBJTYPE_AREA = 6;
-static const u64 COL_FLAG_IGNORE_TOMEI = 2;
-static const u64 COL_FLAG_IGNORE_KAKURE = 2097152;
-static const u64 COL_FLAG_IGNORE_WATERSURFACE = 2147483648;
-static const u64 COL_FLAG_IGNORE_OUTLINE = 68719476736;
-static const u64 COL_FLAG_IGNORE_PLAYER_MASK = 148819863040756509;
-static const u64 COL_FLAG_IGNORE_HAMMER_MASK = 149101404589493019;
-static const u64 COL_FLAG_IGNORE_NPC_MASK = 148819725671041813;
-static const u64 COL_FLAG_IGNORE_NPCWEAPON_MASK = 149066222434093855;
-static const u64 COL_FLAG_IGNORE_PARTY_MASK = 149382812996307725;
-static const u64 COL_FLAG_IGNORE_ITEM_MASK = 148819725603408669;
+static const u64 COL_FLAG_IGNORE_TOMEI = 1ull << 1;
+static const u64 COL_FLAG_IGNORE_KAKURE = 1ull << 21;
+static const u64 COL_FLAG_IGNORE_WATERSURFACE = 1ull << 31;
+static const u64 COL_FLAG_IGNORE_OUTLINE = 1ull << 36;
+static const u64 COL_FLAG_IGNORE_PLAYER_MASK = 0x210b6e080110b1dull;
+static const u64 COL_FLAG_IGNORE_HAMMER_MASK = 0x211b6f000118b1bull;
+static const u64 COL_FLAG_IGNORE_NPC_MASK = 0x210b6c084318b15ull;
+static const u64 COL_FLAG_IGNORE_NPCWEAPON_MASK = 0x21196f084318b1full;
+static const u64 COL_FLAG_IGNORE_PARTY_MASK = 0x212b6e080318b0dull;
+static const u64 COL_FLAG_IGNORE_ITEM_MASK = 0x210b6c080298b1dull;
 static const s32 COL_MATERIAL_PLAIN = 0;
 static const s32 COL_MATERIAL_TURF = 1;
 static const s32 COL_MATERIAL_GRASS = 2;
@@ -191,36 +191,44 @@ static const s32 COL_MATERIAL_GOLDCOIN = 112;
 static const s32 COL_MATERIAL_LIQUIDSTICKY = 113;
 static const s32 COL_MATERIAL_ANOTHERDIMENSION = 114;
 
+/** The reaction flag of the hit place `hit_place`. */
 static u32 ConvertReactionFlg(s32 hit_place) {
     as::Context::current()->done();
     return 1 << hit_place;
 }
 
+/** Whether the hammer hit the mesh `mesh_name`. */
 static bool IsHammerHitNode(as::string& mesh_name) {
     return std::strcmp(GetMario()->m_Hammer->m_HitNode.c_str(), mesh_name.c_str()) == 0;
 }
 
+/** Whether the hammer hit something. */
 static bool IsHammerHitAny() {
     return (GetMario()->m_Hammer->m_HitFlags & wld::fld::player::HAMMER_HIT) != 0;
 }
 
+/** Whether the hammer is being swung. */
 static bool IsHammerSwingAny() {
     return GetMario()->m_Hammer->m_SwingTime > 0.0f;
 }
 
+/** The name of the mesh the hammer hit. */
 static as::string GetHammerHitNode() {
     as::string name;  // constructed and destroyed unused, as in the original
     return as::string(GetMario()->m_Hammer->m_HitNode.c_str());
 }
 
+/** Where the hammer hit. */
 static math::Vec3 GetHammerHitPos() {
     return GetMario()->m_Hammer->m_HitPos;
 }
 
+/** The direction of the face the hammer hit. */
 static math::Vec3 GetHammerHitNormal() {
     return GetMario()->m_Hammer->m_HitNormal;
 }
 
+/** The material of the ground under a character. */
 static u32 GetFootMaterial(wld::chr::ChrHandle handle) {
     as::Context::current()->done();
     return handle.operator->()->getFootMaterial();
@@ -231,12 +239,11 @@ using collision::hit::HitInfo;
 using collision::hit::RelayPoint;
 using collision::hit::RelayTable;
 
-// The first point of group `group` the player is still in (RelayTable::find without a path; the
-// natives inline it).
+/** The first point of group `group` the player is still in (RelayTable::find without a path). */
 static inline RelayPoint* FindStayPoint(RelayTable& table, u32 group) {
     RelayPoint* found = nullptr;
     for (RelayPoint* point = table.m_Lists[group]; point != nullptr; point = point->m_Next) {
-        if (point->m_Info->m_Group == group) {
+        if (point->m_Info->m_Place == group) {
             found = point;
             if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
                 break;
@@ -246,14 +253,14 @@ static inline RelayPoint* FindStayPoint(RelayTable& table, u32 group) {
     return found;
 }
 
-// FindStayPoint as IsGroupHit inlines it.
+/** The same as FindStayPoint, for IsGroupHit. */
 // FAKE: a memory barrier on the stay break: main reloads the found point's m_Info at the loop top
 // instead of load-PREing it from this loop's load (the latch's next->m_Info still is PRE'd into the
 // back edge).
 static inline RelayPoint* FindStayPointReload(RelayTable& table, u32 group) {
     RelayPoint* found = nullptr;
     for (RelayPoint* point = table.m_Lists[group]; point != nullptr; point = point->m_Next) {
-        if (point->m_Info->m_Group == group) {
+        if (point->m_Info->m_Place == group) {
             found = point;
             if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
                 // FAKE: an empty asm that counts as a write to memory, so that values are read again after it.
@@ -265,40 +272,40 @@ static inline RelayPoint* FindStayPointReload(RelayTable& table, u32 group) {
     return found;
 }
 
-// The point after `point` when it is of the same group, else null.
+/** The point after `point` when it is of the same group, else null. */
 static inline RelayPoint* NextInGroup(const RelayPoint* point) {
     RelayPoint* next = point->m_Next;
-    if (next == nullptr || point->m_Info->m_Group != next->m_Info->m_Group) {
+    if (next == nullptr || point->m_Info->m_Place != next->m_Info->m_Place) {
         return nullptr;
     }
     return next;
 }
 
-// Whether a point of group `group` is a contact that has not ended and is not a mesh's side.
+/** Whether a point of group `group` is a contact that has not ended and is not a mesh's side. */
 static inline bool IsGroupHit(RelayTable& table, u32 group) {
     for (RelayPoint* point = FindStayPointReload(table, group); point != nullptr; point = NextInGroup(point)) {
         if (point->m_Info->m_State != collision::hit::HIT_STATE_LEAVE &&
-            point->getPlace() != collision::hit::RELAY_PLACE_MESH_SIDE) {
+            point->getObjType() != collision::hit::HITOBJTYPE_AREA) {
             return true;
         }
     }
     return false;
 }
 
-// The name a point is known by: its own name when it has a shape, else the hit record's.
+/** The name a point is known by: its own name when it has a shape, else the hit record's. */
 static inline const std::string& GetPointName(const RelayPoint* point) {
-    return point->m_Shape != nullptr ? point->m_Name : point->m_Info->getName();
+    return point->m_Chr != nullptr ? point->m_Name : point->m_Info->getName();
 }
 
-// The same as characters: each kind's own c_str().
+/** The same as characters: each kind's own c_str(). */
 static inline const char* GetPointNameText(const RelayPoint* point) {
-    if (point->m_Shape != nullptr) {
+    if (point->m_Chr != nullptr) {
         return point->m_Name.c_str();
     }
     return point->m_Info->getName().c_str();
 }
 
-// 0x71005fd6f0
+/** Whether the player's head touches something. */
 static bool IsPlayerHeadHitAny() {
     RelayTable& table = GetRelayTable();
     if (IsGroupHit(table, HIT_PLACE_HEAD)) {
@@ -307,12 +314,15 @@ static bool IsPlayerHeadHitAny() {
     return IsGroupHit(table, HIT_PLACE_KNOCKUP);
 }
 
-// 0x71005fd890
+/** Whether the player's feet touch something. */
 static bool IsPlayerFootHitAny() {
     return IsGroupHit(GetRelayTable(), HIT_PLACE_FOOT);
 }
 
-// 0x71005fdbc0
+/**
+ * Whether the player touches the character `col_name` ("name/shape") of kind `targetHitObjType` with
+ * `hitplace`; `begin_match` compares only the start of the name.
+ */
 static bool IsHitChr(s32 hitplace, as::string col_name, s32 targetHitObjType, bool begin_match) {
     RelayTable& table = GetRelayTable();
     RelayPoint* point = FindStayPoint(table, hitplace);
@@ -332,7 +342,7 @@ static bool IsHitChr(s32 hitplace, as::string col_name, s32 targetHitObjType, bo
     }
     bool hit = false;
     for (; point != nullptr; point = NextInGroup(point)) {
-        if (point->getPlace() != targetHitObjType) {
+        if (point->getObjType() != targetHitObjType) {
             continue;
         }
         if (owner.size() != 0 && point->m_Info->getMeshName().c_str() != std::string("")) {
@@ -355,7 +365,7 @@ static bool IsHitChr(s32 hitplace, as::string col_name, s32 targetHitObjType, bo
     return hit;
 }
 
-// 0x71005fe1f0
+/** The same for any kind of character. */
 static bool IsHitChr(s32 hitplace, as::string col_name, bool begin_match) {
     // Any of the kinds from HITOBJTYPE_MOBJ to HITOBJTYPE_AREA.
     if (IsHitChr(hitplace, col_name, HITOBJTYPE_MOBJ, begin_match)) {
@@ -379,7 +389,7 @@ static bool IsHitChr(s32 hitplace, as::string col_name, bool begin_match) {
     return IsHitChr(hitplace, col_name, HITOBJTYPE_AREA, begin_match);
 }
 
-// 0x71005fe3f0
+/** The same for any place of the player. */
 static bool IsHitChr(as::string col_name, bool begin_match) {
     // The places from HIT_PLACE_FOOT to 5, all of them tested.
     bool foot = IsHitChr(HIT_PLACE_FOOT, col_name, begin_match);
@@ -396,19 +406,18 @@ static bool IsHitChr(as::string col_name, bool begin_match) {
 // operand order: state & self, then other, then the group.
 static inline bool AllOf(bool a, bool b, bool c, bool d) { return a && b && c && d; }
 
-// 0x71005fe5b0
-// Whether a contact of the chr's shapes with Mario's, in place `hitplace`, has not ended.
+/** Whether a contact of the chr's shapes with Mario's, in place `hitplace`, has not ended. */
 static bool IsHitChrHandle(s32 hitplace, wld::chr::ChrHandle handle) {
     wld::chr::Chr* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
-    collision::object::ObjRoot* obj = reinterpret_cast<collision::object::ObjRoot*>(handle->m_HitShape);
-    collision::object::ObjRoot* marioObj = reinterpret_cast<collision::object::ObjRoot*>(mario->m_HitShape);
+    collision::object::ObjRoot* obj = GetHitRoot(handle->m_HitShape);
+    collision::object::ObjRoot* marioObj = GetHitRoot(mario->m_HitShape);
     std::vector<collision::hit::HitInfoUnit*>& units = obj->m_HitInfos.m_Units;
     for (std::vector<collision::hit::HitInfoUnit*>::iterator it = units.begin(); it != units.end(); ++it) {
         const HitInfo* info = *it;
         collision::object::ObjRoot* self = info->m_Self != nullptr ? info->m_Self->m_Owner : nullptr;
         collision::object::ObjRoot* other = info->m_Other != nullptr ? info->m_Other->m_Owner : nullptr;
         bool marioHit = other == marioObj;
-        bool inPlace = info->m_Group == static_cast<u32>(hitplace);
+        bool inPlace = info->m_Place == static_cast<u32>(hitplace);
         bool live = info->m_State != collision::hit::HIT_STATE_LEAVE;
         bool ownHit = self == obj;
         bool hit = AllOf(live, ownHit, marioHit, inPlace);
@@ -419,12 +428,14 @@ static bool IsHitChrHandle(s32 hitplace, wld::chr::ChrHandle handle) {
     return false;
 }
 
-// 0x71005fe690
-// Whether a contact of the chr's shapes with Mario's, in any of the places from HIT_PLACE_FOOT to 5, has not ended.
+/**
+ * Whether a contact of the chr's shapes with Mario's, in any of the places from HIT_PLACE_FOOT to 5, has not
+ * ended.
+ */
 static bool IsHitChrHandle(wld::chr::ChrHandle handle) {
     wld::chr::Chr* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
-    collision::object::ObjRoot* obj = reinterpret_cast<collision::object::ObjRoot*>(handle->m_HitShape);
-    collision::object::ObjRoot* marioObj = reinterpret_cast<collision::object::ObjRoot*>(mario->m_HitShape);
+    collision::object::ObjRoot* obj = GetHitRoot(handle->m_HitShape);
+    collision::object::ObjRoot* marioObj = GetHitRoot(mario->m_HitShape);
     std::vector<collision::hit::HitInfoUnit*>& units = obj->m_HitInfos.m_Units;
     for (std::vector<collision::hit::HitInfoUnit*>::iterator it = units.begin(); it != units.end(); ++it) {
         const HitInfo* info = *it;
@@ -432,7 +443,7 @@ static bool IsHitChrHandle(wld::chr::ChrHandle handle) {
         collision::object::ObjRoot* other = info->m_Other != nullptr ? info->m_Other->m_Owner : nullptr;
         bool ownHit = self == obj;
         bool marioHit = other == marioObj;
-        bool inPlace = info->m_Group < 6;
+        bool inPlace = info->m_Place < 6;
         bool live = info->m_State != collision::hit::HIT_STATE_LEAVE;
         bool hit = AllOf(live, ownHit, marioHit, inPlace);
         if (hit) {
@@ -442,7 +453,7 @@ static bool IsHitChrHandle(wld::chr::ChrHandle handle) {
     return false;
 }
 
-// 0x71005fe770
+/** Whether the map lies between two points; gives where, and the direction of the face. */
 static bool CheckLineSegment(math::Vec3& out_normal, math::Vec3& out_hit_pos, const math::Vec3& start,
                              const math::Vec3& end, u64 ignore_flag) {
     as::Context::current()->done();
@@ -458,7 +469,7 @@ static bool CheckLineSegment(math::Vec3& out_normal, math::Vec3& out_hit_pos, co
     return hit;
 }
 
-// 0x71005fe8c0
+/** The same for the parts of the map that move. */
 static bool CheckDynamicCollisionLineSegment(math::Vec3& out_normal, math::Vec3& out_hit_pos, const math::Vec3& start,
                                              const math::Vec3& end, u64 ignore_flag) {
     as::Context::current()->done();
@@ -472,10 +483,10 @@ static bool CheckDynamicCollisionLineSegment(math::Vec3& out_normal, math::Vec3&
     out_normal = result.m_Hit.m_Normal;
     out_hit_pos = result.m_Hit.m_Pos;
     // The static map has no mesh index; the dynamic collisions do.
-    return static_cast<s16>(result.m_Hit.m_Material) >= 0;
+    return static_cast<s16>(result.m_Hit.m_Mesh) >= 0;
 }
 
-// 0x71005fea20
+/** CheckLineSegment that also gives the object, the mesh and the material hit. */
 static bool CheckLineSegment(as::string& name, as::string& mesh_name, math::Vec3& out_normal, math::Vec3& hit_pos,
                              s32& material, const math::Vec3& start, const math::Vec3& end, u64 ignore_flag) {
     as::Context::current()->done();
@@ -487,24 +498,22 @@ static bool CheckLineSegment(as::string& name, as::string& mesh_name, math::Vec3
     if (hit) {
         out_normal = result.m_Hit.m_Normal;
         hit_pos = result.m_Hit.m_Pos;
-        // FIXME: which CollisionResult members hold the object's and the mesh's names (two
-        // const char* the native copies) is not mapped; m_Shape is the mesh part's.
+        // Unknown: the real type of `m_Object`; the native reads it as the object's name.
         name = static_cast<const char*>(result.m_Object);
         mesh_name = result.m_Shape;
-        material = static_cast<u8>(result.m_Hit.m_Word28);
+        material = static_cast<u8>(result.m_Hit.m_PartWord);
     }
     return hit;
 }
 
-// The distance to the nearest hit of `segment` on the map's own mesh (the object at 0x20 of the
-// field's CollisionMap, its octree m_Tree), 0 without one. The result is constructed before the
-// mesh is looked up (main's stack order and stores).
-// Not `static`: with internal linkage the inlined loads are scheduled before the result's stores.
+/**
+ * The distance to the nearest hit of `segment` on the map's own mesh (CollisionMap::m_Tree), 0 without one.
+ */
 inline f32 MapMeshHitLength(CollisionWorld* world, const CollisionSegment& segment) {
     CollisionResult result;
     const collision::hit::CheckCTree* tree = world->m_Scene->m_Tree.get();
     if (tree != nullptr) {
-        u64 filter = 0;
+        const FaceHitList* filter = nullptr;
         tree->checkSegmentScene(segment, &result, &filter, nullptr, 0, 0);
         if (result.m_Object != nullptr) {
             return result.m_Distance;
@@ -513,7 +522,7 @@ inline f32 MapMeshHitLength(CollisionWorld* world, const CollisionSegment& segme
     return 0.0f;
 }
 
-// 0x71005febb0
+/** How far it is from `start` to the map, on the way to `end`. */
 static f32 CheckLineSegmentLen(const math::Vec3& start, const math::Vec3& end) {
     as::Context::current()->done();
     CollisionSegment segment;
@@ -523,7 +532,7 @@ static f32 CheckLineSegmentLen(const math::Vec3& start, const math::Vec3& end) {
     return MapMeshHitLength(g_CollisionScene, segment);
 }
 
-// 0x71005fed00
+/** The same, without the meshes of `ignore_flag`. */
 static f32 CheckLineSegmentLen(const math::Vec3& start, const math::Vec3& end, u64 ignore_flag) {
     as::Context::current()->done();
     CollisionSegment segment;
@@ -534,12 +543,12 @@ static f32 CheckLineSegmentLen(const math::Vec3& start, const math::Vec3& end, u
     return hit ? result.m_Distance : 0.0f;
 }
 
-// 0x71005fee30
+/** Whether the player touches the mesh `mesh_name` of the object `mesh_owner` with `hitplace`. */
 static bool IsHitCollision(const as::string& mesh_owner, const as::string& mesh_name, s32 hitplace) {
     RelayTable& table = GetRelayTable();
     if (hitplace == HIT_PLACE_NONE) {
         // Every group.
-        for (s32 place = 0; place < static_cast<s32>(RelayTable::GROUP_MAX); place++) {
+        for (s32 place = 0; place < static_cast<s32>(RelayTable::PLACE_MAX); place++) {
             if (IsHitCollision(mesh_owner, mesh_name, place)) {
                 return true;
             }
@@ -551,9 +560,8 @@ static bool IsHitCollision(const as::string& mesh_owner, const as::string& mesh_
         // then finds that load in the latch and carries the info to the next pass, as in main.
         const collision::hit::HitContact* contact =
             *reinterpret_cast<const collision::hit::HitContact* const*>(&point->m_Info);
-        if (point->m_Shape != nullptr) {
-            // FIXME: RelayPoint::m_Shape is the character the shape belongs to here (its m_Name).
-            const wld::chr::Chr* owner = reinterpret_cast<const wld::chr::Chr*>(point->m_Shape);
+        if (point->m_Chr != nullptr) {
+            const wld::chr::Chr* owner = point->m_Chr;
             bool sameOwner = mesh_owner.compare(owner->m_Name) == 0;
             if (contact->m_State != collision::hit::HIT_STATE_LEAVE && sameOwner &&
                 mesh_name.compare(static_cast<const collision::hit::HitInfo*>(contact)->getMeshName().c_str()) == 0) {
@@ -564,11 +572,11 @@ static bool IsHitCollision(const as::string& mesh_owner, const as::string& mesh_
     return false;
 }
 
-// 0x71005ff370
+/** The same with the object's handle. */
 static bool IsHitCollision(wld::chr::ChrHandle mesh_owner, const as::string& mesh_name, s32 hitplace) {
     RelayTable& table = GetRelayTable();
     if (hitplace == HIT_PLACE_NONE) {
-        for (s32 place = 0; place < static_cast<s32>(RelayTable::GROUP_MAX); place++) {
+        for (s32 place = 0; place < static_cast<s32>(RelayTable::PLACE_MAX); place++) {
             if (IsHitCollision(mesh_owner, mesh_name, place)) {
                 return true;
             }
@@ -583,12 +591,12 @@ static bool IsHitCollision(wld::chr::ChrHandle mesh_owner, const as::string& mes
         return false;
     }
     for (;;) {
-        // FIXME: RelayPoint::m_Shape is the character the shape belongs to here.
-        // State is read before mesh_owner.get() and joined with & so GVN Load-PRE hoists m_Info
-        // into the preheader from NextInGroup's latch load.
+        // m_Shape is read as the character that the shape belongs to.
+        // FAKE: the state is read before the owner, and both tests are joined with `&`, so that the
+        // compiler keeps the order in which the game reads them.
         bool notLeave = point->m_Info->m_State != collision::hit::HIT_STATE_LEAVE;
         wld::chr::Chr* owner = mesh_owner.get();
-        if (notLeave & (reinterpret_cast<wld::chr::Chr*>(point->m_Shape) == owner) &&
+        if (notLeave & (point->m_Chr == owner) &&
             mesh_name.compare(point->m_Info->getMeshName().c_str()) == 0) {
             return true;
         }
@@ -599,12 +607,12 @@ static bool IsHitCollision(wld::chr::ChrHandle mesh_owner, const as::string& mes
     }
 }
 
-// 0x71005ff650
+/** The mesh of the object `mesh_owner` the player touches with `hitplace`, or "". */
 static as::string GetHitMeshName(const as::string& mesh_owner, s32 hitplace) {
     RelayTable& table = GetRelayTable();
     if (hitplace == HIT_PLACE_NONE) {
         // The first place with a hit.
-        for (s32 place = 0; place < static_cast<s32>(RelayTable::GROUP_MAX); place++) {
+        for (s32 place = 0; place < static_cast<s32>(RelayTable::PLACE_MAX); place++) {
             as::string name = GetHitMeshName(mesh_owner, place);
             if (name.size() != 0) {
                 return name;
@@ -616,8 +624,8 @@ static as::string GetHitMeshName(const as::string& mesh_owner, s32 hitplace) {
     if (point != nullptr) {
         const collision::hit::HitInfo* info = point->m_Info;
         for (;;) {
-            if (point->m_Shape != nullptr) {
-                const wld::chr::Chr* owner = reinterpret_cast<const wld::chr::Chr*>(point->m_Shape);
+            if (point->m_Chr != nullptr) {
+                const wld::chr::Chr* owner = point->m_Chr;
                 bool sameOwner = mesh_owner.compare(owner->m_Name) == 0;
                 if (info->m_State != collision::hit::HIT_STATE_LEAVE && sameOwner) {
                     return as::string(info->getMeshName().c_str());
@@ -628,7 +636,7 @@ static as::string GetHitMeshName(const as::string& mesh_owner, s32 hitplace) {
                 break;
             }
             const collision::hit::HitInfo* nextInfo = next->m_Info;
-            if (info->m_Group != nextInfo->m_Group) {
+            if (info->m_Place != nextInfo->m_Place) {
                 break;
             }
             point = next;
@@ -638,11 +646,11 @@ static as::string GetHitMeshName(const as::string& mesh_owner, s32 hitplace) {
     return as::string("");
 }
 
-// 0x71005ff900
+/** The same with the object's handle. */
 static as::string GetHitMeshName(wld::chr::ChrHandle mesh_owner, s32 hitplace) {
     RelayTable& table = GetRelayTable();
     if (hitplace == HIT_PLACE_NONE) {
-        for (s32 place = 0; place < static_cast<s32>(RelayTable::GROUP_MAX); place++) {
+        for (s32 place = 0; place < static_cast<s32>(RelayTable::PLACE_MAX); place++) {
             as::string name = GetHitMeshName(mesh_owner, place);
             if (name.size() != 0) {
                 return name;
@@ -656,13 +664,12 @@ static as::string GetHitMeshName(wld::chr::ChrHandle mesh_owner, s32 hitplace) {
         // but the link's lookup reuses that load, so the index is loaded first and its range outranks
         // the info's in register allocation: index in x9, info in x10 as in main.
         __builtin_assume(mesh_owner.m_Index != 0xFFFFFFFFu);
-        // The info is carried to the next pass (main reads next->m_Info once).
         const collision::hit::HitInfo* info = point->m_Info;
         for (;;) {
             // FAKE: the out-of-line GetHandleObject is inlined only at the link, so the lookup
             // stays in the loop ahead of the state test (inline get() is unswitched).
             bool sameOwner =
-                reinterpret_cast<util::HandlePtr*>(point->m_Shape) == util::GetHandleObject(mesh_owner);
+                point->m_Chr == util::GetHandleObject(mesh_owner);
             if (info->m_State != collision::hit::HIT_STATE_LEAVE && sameOwner) {
                 return as::string(info->getMeshName().c_str());
             }
@@ -670,7 +677,7 @@ static as::string GetHitMeshName(wld::chr::ChrHandle mesh_owner, s32 hitplace) {
             if (next == nullptr) {
                 break;
             }
-            if (info->m_Group != next->m_Info->m_Group) {
+            if (info->m_Place != next->m_Info->m_Place) {
                 break;
             }
             point = next;
@@ -680,7 +687,7 @@ static as::string GetHitMeshName(wld::chr::ChrHandle mesh_owner, s32 hitplace) {
     return as::string("");
 }
 
-// 0x71005ffbc0
+/** Whether the character fell into water on its last move. */
 static bool CheckHitWaterSurface(wld::chr::ChrHandle handle) {
     wld::chr::Chr* chr = handle.operator->();
     // From the position last set down to the current one, against the water surfaces only.
@@ -704,7 +711,7 @@ static bool CheckHitWaterSurface(wld::chr::ChrHandle handle) {
     return landed;
 }
 
-// 0x71005ffcb0
+/** Looks for places around `base_pos` where Mario can stand. */
 static bool SearchSafetyZone(const math::Vec3& base_pos, f32 length) {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     if (mario == nullptr) {
@@ -719,16 +726,19 @@ static bool SearchSafetyZone(const math::Vec3& base_pos, f32 length) {
                                               mask, 0) != 0;
 }
 
+/** The first place SearchSafetyZone found. */
 static math::Vec3 GetSafetyZone() {
     as::Context::current()->done();
     return g_CollisionScene->m_Scene->m_SafetyZones[0];
 }
 
+/** How many places SearchSafetyZone found. */
 static s32 GetSafetyZoneNum() {
     as::Context::current()->done();
     return g_CollisionScene->m_Scene->m_SafetyZones.size();
 }
 
+/** Place `index` that SearchSafetyZone found. */
 static math::Vec3 GetSafetyZone(s32 index) {
     as::Context::current()->done();
     return g_CollisionScene->m_Scene->m_SafetyZones[index];

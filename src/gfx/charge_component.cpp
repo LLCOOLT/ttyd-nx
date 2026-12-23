@@ -1,5 +1,4 @@
-// gfx::ChargeComponent, and the graphics worker tasks main has after it (gfx::TaskManager,
-// gfx::Task).
+// gfx::ChargeComponent, and the graphics worker tasks (gfx::TaskManager, gfx::Task).
 
 #include "gfx/charge_component.h"
 
@@ -15,7 +14,9 @@ ChargeComponent::ChargeComponent() : m_Model(nullptr) {}
 
 ChargeComponent::~ChargeComponent() {}
 
-// 0x7100a8d46c
+/**
+ * While on, binds the "CharaEnv" object's rainbow texture for the shapes of m_Shapes drawn with variant 0x23.
+ */
 void ChargeComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (!m_Enable || shaderType != 0x23) {
         return;
@@ -38,7 +39,6 @@ void ChargeComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelSha
     buffer.current().SetTextureAndSampler(5, nn::gfx::ShaderStage_Pixel, texture, sampler);
 }
 
-// 0x7100a8d574
 TaskManagerSelf::TaskManagerSelf(TaskManager* manager) {
     g_TaskManager = manager;
 }
@@ -50,7 +50,6 @@ TaskManagerSelf::~TaskManagerSelf() {
 TaskManager::TaskManager()
     : TaskManagerSelf(this), m_Threads(), m_Queue(), m_Count(), m_Remaining(), m_Next(), m_Shared(), m_Exit() {}
 
-// 0x7100a8d6a8
 TaskManager::~TaskManager() {
     kick();
     m_Exit.store(1, std::memory_order_release);
@@ -61,7 +60,7 @@ TaskManager::~TaskManager() {
     nn::os::FinalizeEvent(&m_Flushed);
 }
 
-// 0x7100a8d870
+/** Starts the worker threads. */
 void TaskManager::startThreads() {
     for (s32 i = 0; i < THREAD_COUNT; i++) {
         Thread& thread = m_Threads[i];
@@ -74,7 +73,7 @@ void TaskManager::startThreads() {
     }
 }
 
-// 0x7100a8da40
+/** Wakes the workers, waits until they have run everything pushed and empties the queue. */
 void TaskManager::kick() {
     if (m_Count <= 0) {
         return;
@@ -104,8 +103,10 @@ void TaskManager::kick() {
     }
 }
 
-// Queues a task for the graphics workers and wakes them. While the queue is full it starts what is waiting first.
-// 0x7100a8dba8
+/**
+ * Queues a task for the graphics workers and wakes them. While the queue is full it starts what is waiting
+ * first.
+ */
 void TaskManager::push(Task* task) {
     while (m_Count >= QUEUE_SIZE) {
         kick();
@@ -126,12 +127,12 @@ void TaskManager::push(Task* task) {
 
 namespace {
 
-// Run by one worker only, which takes it off the queue up front.
+/** Run by one worker only, which takes it off the queue up front. */
 inline bool IsSingle(const TaskDesc& d) { return !d.m_IsParallel && d.m_IsExclusive; }
-// Whether a task can run beside others.
+/** Whether a task can run beside others. */
 inline bool IsShared(const TaskDesc& d) { return d.m_IsParallel || !d.m_IsExclusive; }
 
-// Makes one call of `task` on worker `index`.
+/** Makes one call of `task` on worker `index`. */
 void RunTask(Task* task, s32 index) {
     if (!task->m_Desc.m_IsParallel) {
         task->m_Desc.m_Main(index);
@@ -142,11 +143,10 @@ void RunTask(Task* task, s32 index) {
 
 }  // namespace
 
-// 0x7100a8dc90
+/** A worker thread's loop. */
 void TaskManager::ThreadMain(void* arg) {
     Thread* thread = static_cast<Thread*>(arg);
     TaskManager* manager = g_TaskManager;
-    // The slot is taken before the call (main loads g_Manager and the index first).
     Manager* gfxManager = g_Manager;
     s32 index = thread->m_Index;
     gfxManager->m_DrawThreads[index] = nn::os::GetCurrentThread();
@@ -232,21 +232,21 @@ void TaskManager::ThreadMain(void* arg) {
     }
 }
 
-// 0x7100a8e050
+/** Waits for the task, then makes it run `function`. */
 void Task::set(const TaskFunction& function) {
     wait();
     TaskDesc desc(false, false, function);
     m_Desc = std::move(desc);
 }
 
-// 0x7100a8e214
+/** The same, as an exclusive task. */
 void Task::setExclusive(const TaskFunction& function) {
     wait();
     TaskDesc desc(true, false, function);
     m_Desc = std::move(desc);
 }
 
-// 0x7100a8e3dc
+/** The same, as an exclusive task that runs `function` in parallel. */
 void Task::setParallel(const ParallelTaskFunction& function) {
     wait();
     TaskDesc desc(true, true, function);

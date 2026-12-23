@@ -22,13 +22,12 @@ HologramComponent::HologramComponent() {
     });
 }
 
-// 0x71009514e0
 HologramComponent::~HologramComponent() {
     m_Sampler.finalize();
     m_UniformBuffer.finalize();
 }
 
-// 0x710095163c
+/** Finds the "hologram" texture, advances the fade and writes the constants. */
 void HologramComponent::calc() {
     if (!m_TextureSlot.IsValid()) {
         nn::gfx::DescriptorSlot slot = g_Manager->m_TextureLibrary->findTexture(3, "hologram");
@@ -61,7 +60,7 @@ void HologramComponent::calc() {
     m_UniformBuffer.unmap();
 }
 
-// 0x7100951794
+/** Binds the shader, the texture and the constants for the draws of type 9 and 11. */
 void HologramComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if ((collectType & ~2ull) != 9) {
         return;
@@ -70,7 +69,7 @@ void HologramComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelS
     if (m_UsesFadePass && shaderType == 1 && collectType == 11) {
         shader = m_FadeShader.get();
     } else {
-        // FIXME: main compares the shader type, not the collect type, with 11 here.
+        // This tests the shader type, not the collect type.
         shader = shaderType == 11 ? m_FadeShader.get() : m_Shader.get();
     }
     shader->m_Program->Load(&buffer.current());

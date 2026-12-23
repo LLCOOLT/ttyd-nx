@@ -1,3 +1,7 @@
+ld.lld --save-temps also writes the objects that come from the ThinLTO cache.
+Changes parts of LLVM 13.0.1, which is under the Apache License v2.0 with LLVM Exceptions
+(docs/THIRD_PARTY.md). tools/llvm13/build.sh and build.bat apply it.
+
 diff --git a/lld/ELF/LTO.cpp b/lld/ELF/LTO.cpp
 index e8710e3..5642954 100644
 --- a/lld/ELF/LTO.cpp

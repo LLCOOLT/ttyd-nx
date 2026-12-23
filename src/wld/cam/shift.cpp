@@ -8,7 +8,6 @@
 namespace wld {
 namespace cam {
 
-// 0x71003d723c
 void Shift::reset() {
     m_Value = 0.0f;
     m_Speed = 0.0f;
@@ -21,7 +20,6 @@ void Shift::reset() {
     m_Velocity._v = vsetq_lane_f32(0.0f, m_Velocity._v, 1);
 }
 
-// 0x71003d7264
 f32 Shift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool reset, const math::Mtx43* viewMtx) {
     // A shift that is off, or told to reset, runs back towards zero.
     bool stopped = !m_Use || reset;
@@ -185,10 +183,8 @@ moved:
     return m_Value / rate;
 }
 
-// 0x71003d7824
 void Shift::calc() {}
 
-// 0x71003d7828
 f32 Shift::getValue() { return m_Value; }
 
 }  // namespace cam

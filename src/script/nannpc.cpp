@@ -25,8 +25,7 @@ using wld::fld::nannpc::NanNpc;
 using wld::fld::nannpc::Paper;
 
 namespace mri {
-// Show and hide the punis' models of the Great Tree (0x7100a8f840 and 0x7100a8fa80; not
-// decompiled yet).
+/** Shows and hides the punis' models of the Great Tree. */
 void ExtDispOn();
 void ExtDispOff();
 }  // namespace mri
@@ -40,17 +39,17 @@ static const s32 NANNPC_FLAG_HitCheck = 1;
 static const s32 NANNPC_FLAG_NoDisp = 2;
 static const s32 NANNPC_FLAG_Option = 4;
 static const s32 NANNPC_FLAG_NoWallCheck = 8;
-static const s32 EXTPOSE_FLAG_DispOn = 1;
-static const s32 EXTPOSE_FLAG_Pera = 2;
-static const s32 EXTPOSE_FLAG_ShadowOff = 4;
-static const s32 EXTPOSE_FLAG_DirectMtx = 8;
-static const s32 EXTPOSE_FLAG_ShadowFix = 16;
+static const s32 EXTPOSE_FLAG_DispOn = 1 << 0;
+static const s32 EXTPOSE_FLAG_Pera = 1 << 1;
+static const s32 EXTPOSE_FLAG_ShadowOff = 1 << 2;
+static const s32 EXTPOSE_FLAG_DirectMtx = 1 << 3;
+static const s32 EXTPOSE_FLAG_ShadowFix = 1 << 4;
 static const s32 NANNPCWORK_FLAG_Alpha = 1;
 
 // The script's default index (the first crowd NPC).
 static const s32 INDEX_DEFAULT = -250000000;
 
-// The crowd NPC of a script index; the index must exist (the setters' lookup).
+/** The crowd NPC of a script index; the index must exist (the setters' lookup). */
 static NanNpc* Find(s32 index) {
     if (index == INDEX_DEFAULT) {
         index = 0;
@@ -64,7 +63,7 @@ static NanNpc* Find(s32 index) {
     return &table[i - 1];
 }
 
-// The crowd NPC of a script index, or null (the getters' lookup).
+/** The crowd NPC of a script index, or null (the getters' lookup). */
 static NanNpc* Search(s32 index) {
     if (index == INDEX_DEFAULT) {
         index = 0;
@@ -79,13 +78,13 @@ static NanNpc* Search(s32 index) {
     return nullptr;
 }
 
-// How many members the crowd has.
+/** How many members the crowd has. */
 static s32 GetMaxNum() {
     as::Context::current()->done();
     return wld::fld::nannpc::g_Work.tableSize;
 }
 
-// Sets the position of a member of the crowd.
+/** Sets the position of a member of the crowd. */
 static void SetPos(s32 index, const math::Vec3& pos) {
     NanNpc* npc = Find(index);
     npc->pos = pos;
@@ -93,14 +92,14 @@ static void SetPos(s32 index, const math::Vec3& pos) {
     as::Context::current()->done();
 }
 
-// The position of a member of the crowd.
+/** The position of a member of the crowd. */
 static math::Vec3 GetPos(s32 index) {
     math::Vec3 pos = Search(index)->pos;
     as::Context::current()->done();
     return pos;
 }
 
-// Sets the size of a member of the crowd.
+/** Sets the size of a member of the crowd. */
 static void SetScale(s32 index, const math::Vec3& scale) {
     NanNpc* npc = Find(index);
     npc->paper->scale.set_x(scale.get_x());
@@ -109,25 +108,25 @@ static void SetScale(s32 index, const math::Vec3& scale) {
     as::Context::current()->done();
 }
 
-// Sets the size of a member of the crowd along the x axis.
+/** Sets the size of a member of the crowd along the x axis. */
 static void SetScaleX(s32 index, const f32 sx) {
     Find(index)->paper->scale.set_x(sx);
     as::Context::current()->done();
 }
 
-// Sets the size of a member of the crowd along the y axis.
+/** Sets the size of a member of the crowd along the y axis. */
 static void SetScaleY(s32 index, const f32 sy) {
     Find(index)->paper->scale.set_y(sy);
     as::Context::current()->done();
 }
 
-// Sets the size of a member of the crowd along the z axis.
+/** Sets the size of a member of the crowd along the z axis. */
 static void SetScaleZ(s32 index, const f32 sz) {
     Find(index)->paper->scale.set_z(sz);
     as::Context::current()->done();
 }
 
-// Sets the size of `num` members of the crowd from `start_index` on.
+/** Sets the size of `num` members of the crowd from `start_index` on. */
 static void ArraySetScale(s32 start_index, s32 num, const math::Vec3& scale) {
     // FAKE: guard and zero-extended bound steer the loop's widened counter
     if (num > 0) {
@@ -141,7 +140,7 @@ static void ArraySetScale(s32 start_index, s32 num, const math::Vec3& scale) {
     as::Context::current()->done();
 }
 
-// Sets the size of `num` members of the crowd from `start_index` on, along the x axis.
+/** Sets the size of `num` members of the crowd from `start_index` on, along the x axis. */
 static void ArraySetScaleX(s32 start_index, s32 num, const f32 sx) {
     // FAKE: guard and zero-extended bound steer the loop's widened counter
     if (num > 0) {
@@ -152,7 +151,7 @@ static void ArraySetScaleX(s32 start_index, s32 num, const f32 sx) {
     as::Context::current()->done();
 }
 
-// Sets the size of `num` members of the crowd from `start_index` on, along the y axis.
+/** Sets the size of `num` members of the crowd from `start_index` on, along the y axis. */
 static void ArraySetScaleY(s32 start_index, s32 num, const f32 sy) {
     // FAKE: guard and zero-extended bound steer the loop's widened counter
     if (num > 0) {
@@ -163,7 +162,7 @@ static void ArraySetScaleY(s32 start_index, s32 num, const f32 sy) {
     as::Context::current()->done();
 }
 
-// Sets the size of `num` members of the crowd from `start_index` on, along the z axis.
+/** Sets the size of `num` members of the crowd from `start_index` on, along the z axis. */
 static void ArraySetScaleZ(s32 start_index, s32 num, const f32 sz) {
     // FAKE: guard and zero-extended bound steer the loop's widened counter
     if (num > 0) {
@@ -174,13 +173,13 @@ static void ArraySetScaleZ(s32 start_index, s32 num, const f32 sz) {
     as::Context::current()->done();
 }
 
-// Sets the rotation of a member of the crowd about the x axis.
+/** Sets the rotation of a member of the crowd about the x axis. */
 static void SetRotX(s32 index, const f32 rx) {
     Find(index)->paper->rotX = rx;
     as::Context::current()->done();
 }
 
-// Sets the rotation of `num` members of the crowd from `start_index` on about the x axis.
+/** Sets the rotation of `num` members of the crowd from `start_index` on about the x axis. */
 static void ArraySetRotX(s32 start_index, s32 num, const f32 rx) {
     // FAKE: guard and zero-extended bound steer the loop's widened counter
     if (num > 0) {
@@ -191,13 +190,13 @@ static void ArraySetRotX(s32 start_index, s32 num, const f32 rx) {
     as::Context::current()->done();
 }
 
-// Sets the rotation of a member of the crowd about the z axis.
+/** Sets the rotation of a member of the crowd about the z axis. */
 static void SetRotZ(s32 index, const f32 rz) {
     Find(index)->paper->rotZ = rz;
     as::Context::current()->done();
 }
 
-// Sets the rotation of `num` members of the crowd from `start_index` on about the z axis.
+/** Sets the rotation of `num` members of the crowd from `start_index` on about the z axis. */
 static void ArraySetRotZ(s32 start_index, s32 num, const f32 rz) {
     // FAKE: guard and zero-extended bound steer the loop's widened counter
     if (num > 0) {
@@ -208,28 +207,27 @@ static void ArraySetRotZ(s32 start_index, s32 num, const f32 rz) {
     as::Context::current()->done();
 }
 
-// The rotation of a member of the crowd about the x axis.
+/** The rotation of a member of the crowd about the x axis. */
 static f32 GetRotX(s32 index) {
     NanNpc* npc = Search(index);
     as::Context::current()->done();
     return npc->paper->rotX;
 }
 
-// The rotation of a member of the crowd about the z axis.
+/** The rotation of a member of the crowd about the z axis. */
 static f32 GetRotZ(s32 index) {
     NanNpc* npc = Search(index);
     as::Context::current()->done();
     return npc->paper->rotZ;
 }
 
-// Sets the x position of the point a member of the crowd turns around.
+/** Sets the x position of the point a member of the crowd turns around. */
 static void SetRotCenterX(s32 index, const f32 x) {
     Find(index)->paper->rotCenterX = x;
     as::Context::current()->done();
 }
 
-// Sets the x position of the point that `num` members of the crowd from `start_index` on turn
-// around.
+/** Sets the x position of the point that `num` members of the crowd from `start_index` on turn around. */
 static void ArraySetRotCenterX(s32 start_index, s32 num, const f32 x) {
     // FAKE: guard and zero-extended bound steer the loop's widened counter
     if (num > 0) {
@@ -240,14 +238,13 @@ static void ArraySetRotCenterX(s32 start_index, s32 num, const f32 x) {
     as::Context::current()->done();
 }
 
-// Sets the y position of the point a member of the crowd turns around.
+/** Sets the y position of the point a member of the crowd turns around. */
 static void SetRotCenterY(s32 index, const f32 y) {
     Find(index)->paper->rotCenterY = y;
     as::Context::current()->done();
 }
 
-// Sets the y position of the point that `num` members of the crowd from `start_index` on turn
-// around.
+/** Sets the y position of the point that `num` members of the crowd from `start_index` on turn around. */
 static void ArraySetRotCenterY(s32 start_index, s32 num, const f32 y) {
     // FAKE: guard and zero-extended bound steer the loop's widened counter
     if (num > 0) {
@@ -258,27 +255,27 @@ static void ArraySetRotCenterY(s32 start_index, s32 num, const f32 y) {
     as::Context::current()->done();
 }
 
-// The x position of the point a member of the crowd turns around.
+/** The x position of the point a member of the crowd turns around. */
 static f32 GetRotCenterX(s32 index) {
     NanNpc* npc = Search(index);
     as::Context::current()->done();
     return npc->paper->rotCenterX;
 }
 
-// The y position of the point a member of the crowd turns around.
+/** The y position of the point a member of the crowd turns around. */
 static f32 GetRotCenterY(s32 index) {
     NanNpc* npc = Search(index);
     as::Context::current()->done();
     return npc->paper->rotCenterY;
 }
 
-// Sets the x position of the base point of a member of the crowd.
+/** Sets the x position of the base point of a member of the crowd. */
 static void SetBasePosX(s32 index, const f32 x) {
     Find(index)->paper->basePosX = x;
     as::Context::current()->done();
 }
 
-// Sets the x position of the base point of `num` members of the crowd from `start_index` on.
+/** Sets the x position of the base point of `num` members of the crowd from `start_index` on. */
 static void ArraySetBasePosX(s32 start_index, s32 num, const f32 x) {
     // FAKE: guard and zero-extended bound steer the loop's widened counter
     if (num > 0) {
@@ -289,13 +286,13 @@ static void ArraySetBasePosX(s32 start_index, s32 num, const f32 x) {
     as::Context::current()->done();
 }
 
-// Sets the y position of the base point of a member of the crowd.
+/** Sets the y position of the base point of a member of the crowd. */
 static void SetBasePosY(s32 index, const f32 y) {
     Find(index)->paper->basePosY = y;
     as::Context::current()->done();
 }
 
-// Sets the y position of the base point of `num` members of the crowd from `start_index` on.
+/** Sets the y position of the base point of `num` members of the crowd from `start_index` on. */
 static void ArraySetBasePosY(s32 start_index, s32 num, const f32 y) {
     // FAKE: guard and zero-extended bound steer the loop's widened counter
     if (num > 0) {
@@ -306,27 +303,27 @@ static void ArraySetBasePosY(s32 start_index, s32 num, const f32 y) {
     as::Context::current()->done();
 }
 
-// The x position of the base point of a member of the crowd.
+/** The x position of the base point of a member of the crowd. */
 static f32 GetBasePosX(s32 index) {
     NanNpc* npc = Search(index);
     as::Context::current()->done();
     return npc->paper->basePosX;
 }
 
-// The y position of the base point of a member of the crowd.
+/** The y position of the base point of a member of the crowd. */
 static f32 GetBasePosY(s32 index) {
     NanNpc* npc = Search(index);
     as::Context::current()->done();
     return npc->paper->basePosY;
 }
 
-// Sets the home position of a member of the crowd, to which it goes back.
+/** Sets the home position of a member of the crowd, to which it goes back. */
 static void SetHPos(s32 index, const math::Vec3& pos) {
     Find(index)->hpos = pos;
     as::Context::current()->done();
 }
 
-// Sets the width and height of a member of the crowd, for keeping it apart from others.
+/** Sets the width and height of a member of the crowd, for keeping it apart from others. */
 static void SetSize(s32 index, const f32 w, const f32 h) {
     NanNpc* npc = Find(index);
     npc->width = w;
@@ -334,47 +331,47 @@ static void SetSize(s32 index, const f32 w, const f32 h) {
     as::Context::current()->done();
 }
 
-// Work value `no` of a member of the crowd.
+/** Work value `no` of a member of the crowd. */
 static s32 GetWork(s32 index, s32 no) {
     NanNpc* npc = Search(index);
     as::Context::current()->done();
     return npc->work[no];
 }
 
-// Sets work value `no` of a member of the crowd.
+/** Sets work value `no` of a member of the crowd. */
 static void SetWork(s32 index, s32 no, s32 value) {
     Find(index)->work[no] = value;
     as::Context::current()->done();
 }
 
-// The direction in which a member of the crowd walks, in degrees.
+/** The direction in which a member of the crowd walks, in degrees. */
 static f32 GetDir(s32 index) {
     NanNpc* npc = Search(index);
     as::Context::current()->done();
     return npc->dir;
 }
 
-// Sets the direction in which a member of the crowd walks, in degrees.
+/** Sets the direction in which a member of the crowd walks, in degrees. */
 static void SetDir(s32 index, f32 deg) {
     Find(index)->dir = deg;
     as::Context::current()->done();
 }
 
-// How far the paper of a member of the crowd is turned now, in degrees.
+/** How far the paper of a member of the crowd is turned now, in degrees. */
 static f32 GetPaperRy(s32 index) {
     NanNpc* npc = Search(index);
     as::Context::current()->done();
     return npc->paper->ry;
 }
 
-// How far the paper of a member of the crowd shall be turned, in degrees.
+/** How far the paper of a member of the crowd shall be turned, in degrees. */
 static f32 GetPaperReqRy(s32 index) {
     NanNpc* npc = Search(index);
     as::Context::current()->done();
     return npc->paper->reqRy;
 }
 
-// Turns the paper of a member of the crowd at once.
+/** Turns the paper of a member of the crowd at once. */
 static void SetPaperReqRy(s32 index, f32 deg) {
     NanNpc* npc = Find(index);
     npc->paper->reqRy = deg;
@@ -382,13 +379,13 @@ static void SetPaperReqRy(s32 index, f32 deg) {
     as::Context::current()->done();
 }
 
-// Sets flags of a member of the crowd.
+/** Sets flags of a member of the crowd. */
 static void NFlagOn(s32 index, s32 flag) {
     Find(index)->flags |= flag;
     as::Context::current()->done();
 }
 
-// Sets flags of `num` members of the crowd from `start_index` on.
+/** Sets flags of `num` members of the crowd from `start_index` on. */
 static void ArrayNFlagOn(s32 start_index, s32 num, s32 flag) {
     // FAKE: guard and zero-extended bound steer the loop's widened counter
     if (num > 0) {
@@ -399,13 +396,13 @@ static void ArrayNFlagOn(s32 start_index, s32 num, s32 flag) {
     as::Context::current()->done();
 }
 
-// Clears flags of a member of the crowd.
+/** Clears flags of a member of the crowd. */
 static void NFlagOff(s32 index, s32 flag) {
     Find(index)->flags &= ~flag;
     as::Context::current()->done();
 }
 
-// Clears flags of `num` members of the crowd from `start_index` on.
+/** Clears flags of `num` members of the crowd from `start_index` on. */
 static void ArrayNFlagOff(s32 start_index, s32 num, s32 flag) {
     // FAKE: guard and zero-extended bound steer the loop's widened counter
     if (num > 0) {
@@ -418,13 +415,13 @@ static void ArrayNFlagOff(s32 start_index, s32 num, s32 flag) {
     as::Context::current()->done();
 }
 
-// Sets flags of the paper of a member of the crowd.
+/** Sets flags of the paper of a member of the crowd. */
 static void PpFlagOn(s32 index, s32 flag) {
     Find(index)->paper->flags |= flag;
     as::Context::current()->done();
 }
 
-// Sets flags of the paper of `num` members of the crowd from `start_index` on.
+/** Sets flags of the paper of `num` members of the crowd from `start_index` on. */
 static void ArrayPpFlagOn(s32 start_index, s32 num, s32 flag) {
     // FAKE: guard and zero-extended bound steer the loop's widened counter
     if (num > 0) {
@@ -435,13 +432,13 @@ static void ArrayPpFlagOn(s32 start_index, s32 num, s32 flag) {
     as::Context::current()->done();
 }
 
-// Clears flags of the paper of a member of the crowd.
+/** Clears flags of the paper of a member of the crowd. */
 static void PpFlagOff(s32 index, s32 flag) {
     Find(index)->paper->flags &= ~flag;
     as::Context::current()->done();
 }
 
-// Clears flags of the paper of `num` members of the crowd from `start_index` on.
+/** Clears flags of the paper of `num` members of the crowd from `start_index` on. */
 static void ArrayPpFlagOff(s32 start_index, s32 num, s32 flag) {
     const s32 mask = ~flag;
     // FAKE: guard and zero-extended bound steer the loop's widened counter
@@ -453,41 +450,41 @@ static void ArrayPpFlagOff(s32 start_index, s32 num, s32 flag) {
     as::Context::current()->done();
 }
 
-// Whether a member of the crowd has all the flags `flag_mask`.
+/** Whether a member of the crowd has all the flags `flag_mask`. */
 static bool NFlagCheck(s32 index, s32 flag_mask) {
     NanNpc* npc = Search(index);
     as::Context::current()->done();
     return (flag_mask & ~npc->flags) == 0;
 }
 
-// Sets flags of the whole crowd.
+/** Sets flags of the whole crowd. */
 static void WorkFlagOn(s32 flag) {
     wld::fld::nannpc::g_Work.flags |= flag;
     as::Context::current()->done();
 }
 
-// Clears flags of the whole crowd.
+/** Clears flags of the whole crowd. */
 static void WorkFlagOff(s32 flag) {
     wld::fld::nannpc::g_Work.flags &= ~flag;
     as::Context::current()->done();
 }
 
-// The field clock the timed moves run on: the checked one, or the plain one while
-// gameoverNoCheck is set.
+/** The field clock the timed moves run on: the checked one, or the plain one while gameoverNoCheck is set. */
 static s64 MoveClock() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     return pouch->gameoverNoCheck ? pouch->fieldTime : pouch->fieldTimeChecked;
 }
 
-// The milliseconds of os ticks `ticks`.
+/** The milliseconds of os ticks `ticks`. */
 static s32 TicksToMsec(s64 ticks) {
     nn::os::Tick tick = {static_cast<int64_t>(ticks)};
     return nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
 }
 
-// Moves the crowd NPC `index` to `pos` at `secspeed` units a second; `trg` is set by the script
-// for the first call and cleared here.
-// 0x710066b9e0
+/**
+ * Moves the crowd NPC `index` to `pos` at `secspeed` units a second; `trg` is set by the script for the
+ * first call and cleared here.
+ */
 static void MovePosition2(bool& trg, s32 index, math::Vec3& pos, f32 secspeed) {
     NanNpc* npc = Search(index);
     s64 now = MoveClock();
@@ -517,8 +514,7 @@ static void MovePosition2(bool& trg, s32 index, math::Vec3& pos, f32 secspeed) {
     as::Context::current()->done();
 }
 
-// Jumps the crowd NPC `index` to `pos` in `msec` milliseconds, `height` high at the top.
-// 0x710066bd20
+/** Jumps the crowd NPC `index` to `pos` in `msec` milliseconds, `height` high at the top. */
 static void JumpPosition(bool& trg, s32 index, math::Vec3& pos, f32 msec, f32 height) {
     NanNpc* npc = Search(index);
     math::Vec3 target = pos;
@@ -549,7 +545,7 @@ static void JumpPosition(bool& trg, s32 index, math::Vec3& pos, f32 msec, f32 he
     as::Context::current()->done();
 }
 
-// Puts the shadow of a member of the crowd at a height of its own.
+/** Puts the shadow of a member of the crowd at a height of its own. */
 static void SetShadowPos(s32 index, f32 shadowY) {
     NanNpc* npc = Find(index);
     npc->paper->flags |= 0x10;
@@ -557,7 +553,7 @@ static void SetShadowPos(s32 index, f32 shadowY) {
     as::Context::current()->done();
 }
 
-// Keeps the paper of a member of the crowd from turning, or lets it turn again.
+/** Keeps the paper of a member of the crowd from turning, or lets it turn again. */
 static void FixPeraDir(s32 index, bool is_fix) {
     Paper* paper = Find(index)->paper;
     if (paper->fixPeraDir != is_fix) {
@@ -567,7 +563,7 @@ static void FixPeraDir(s32 index, bool is_fix) {
     as::Context::current()->done();
 }
 
-// Keeps a paper from turning, or lets it turn again.
+/** Keeps a paper from turning, or lets it turn again. */
 static inline void SetPeraDirFix(Paper* paper, bool fix) {
     if (paper->fixPeraDir != fix) {
         paper->fixPeraDir = fix;
@@ -575,9 +571,9 @@ static inline void SetPeraDirFix(Paper* paper, bool fix) {
     }
 }
 
-// Keeps the paper of `num` members of the crowd from `start_index` on from turning, or lets it turn
-// again.
-// 0x710066c320
+/**
+ * Keeps the paper of `num` members of the crowd from `start_index` on from turning, or lets it turn again.
+ */
 static void ArrayFixPeraDir(s32 start_index, s32 num, bool is_fix) {
     // FAKE: guard and zero-extended bound steer the loop's widened counter
     if (num > 0) {
@@ -589,24 +585,23 @@ static void ArrayFixPeraDir(s32 start_index, s32 num, bool is_fix) {
     as::Context::current()->done();
 }
 
-// The directions of the script's codeLook values, as camera-relative angles.
-static const f32 s_LookDirs[4] = {-90.0f, 90.0f, -90.0f, 90.0f};  // 0x7100c35470
+/** The directions of the script's codeLook values, as camera-relative angles. */
+static const f32 s_LookDirs[4] = {-90.0f, 90.0f, -90.0f, 90.0f};
 
-// The view of the 3D camera in use.
+/** The view of the 3D camera in use. */
 static const gfx::cam::View* CameraView() {
     return ::g_Wld->m_GfxObj->getCamera3d()->m_View;
 }
 
-// The direction in degrees, 0 to 360, of code `codeLook` seen from a camera turned `camRy`.
+/** The direction in degrees, 0 to 360, of code `codeLook` seen from a camera turned `camRy`. */
 static f32 WrapDir(f32 dir) {
     dir = std::fmod(dir, 360.0f);
     return std::fmod(dir + 360.0f, 360.0f) + 0.0f;
 }
 
-// The direction the camera looks in on the XZ plane, in degrees from 0 to 360.
+/** The direction the camera looks in on the XZ plane, in degrees from 0 to 360. */
 static f32 CameraYaw() {
     const gfx::cam::View* view = CameraView();
-    // Main works out the z part first (its lane extract comes before the x part's negate).
     f32 dz = -(view->m_At.GetZ() - view->m_Eye.GetZ());
     f32 dx = -(view->m_At.GetX() - view->m_Eye.GetX());
     f32 yaw = wld::Atan2(dx, dz) * 57.29579f;
@@ -619,13 +614,9 @@ static f32 CameraYaw() {
     return yaw;
 }
 
-// Turns the crowd NPC `index` to `codeLook` (0 to 3); `direct` turns its paper at once.
-// 0x710066c4a0
+/** Turns the crowd NPC `index` to `codeLook` (0 to 3); `direct` turns its paper at once. */
 static void Look(s32 index, s32 codeLook, bool direct) {
     f32 camRy = CameraView()->m_RotDeg.GetY();
-    // A switch, not a read of s_LookDirs: main's table load keeps the sign extension (sxtw) and
-    // branches over the body on `codeLook > 3`, the shape of a switch that the back end turns into
-    // a lookup table after CorrelatedValuePropagation has run.
     f32 base;
     switch (codeLook) {
     case 0:
@@ -660,7 +651,6 @@ static void Look(s32 index, s32 codeLook, bool direct) {
         f32 ry;
         if ((diff > 90.0f && diff <= 270.0f) || (diff < -90.0f && diff >= -270.0f)) {
             ry = yaw + 180.0f;
-            // Main wraps `diff` here, not `ry` (ry is stored unwrapped); the loops are kept as in main.
             while (diff < -360.0f) {
                 diff += 360.0f;
             }
@@ -676,11 +666,7 @@ static void Look(s32 index, s32 codeLook, bool direct) {
     as::Context::current()->done();
 }
 
-// Turns `num` crowd NPCs from `start_index` to `codeLook` (0 to 3).
-// 0x710066d130. In main the range test is the `!(a && b)` form (the `||` form lays the early return
-// out after the test), the camera is the scene-0-first ternary (getCamera3d's order swaps the csel),
-// and the code's direction is a switch read after the camera, so its table load keeps the sxtw and
-// comes after the camera loads; the 64-bit counter compares with the guarded (zero-extended) count.
+/** Turns `num` crowd NPCs from `start_index` to `codeLook` (0 to 3). */
 static void ArrayLook(s32 start_index, s32 num, s32 codeLook) {
     if (!(codeLook >= 0 && codeLook < 4)) {
         return;
@@ -714,7 +700,7 @@ static void ArrayLook(s32 start_index, s32 num, s32 codeLook) {
     as::Context::current()->done();
 }
 
-// A fixed pseudo-random rate, 0 to 0.99, of crowd NPC `index`: when it turns in ArrayLookWait.
+/** A fixed pseudo-random rate, 0 to 0.99, of crowd NPC `index`: when it turns in ArrayLookWait. */
 static f32 LookWaitRate(s32 index) {
     u32 a = index < 0 ? -index : index;
     u32 v;
@@ -735,16 +721,16 @@ static f32 LookWaitRate(s32 index) {
     return static_cast<u16>(v % 100) / 100.0f;
 }
 
-// The frames of game time per frame of the context's timer (its own, or the base timer).
+/** The frames of game time per frame of the context's timer (its own, or the base timer). */
 static f32 GetFrameRate(as::Context* context) {
     return context->m_Timer != nullptr ? context->m_Timer->m_Rate
                                        : sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate;
 }
 
-// Turns `num` crowd NPCs from `start_index` to `codeLook` (0 to 3) one after another over
-// `delay_msec` milliseconds, each at its own LookWaitRate; the frames passed are kept in
-// m_NativeWork.
-// 0x710066ca80
+/**
+ * Turns `num` crowd NPCs from `start_index` to `codeLook` (0 to 3) one after another over `delay_msec`
+ * milliseconds, each at its own LookWaitRate; the frames passed are kept in m_NativeWork.
+ */
 static void ArrayLookWait(s32 start_index, s32 num, f32 delay_msec, s32 codeLook) {
     f32 total = std::ceil((delay_msec * 0.06f + 1.0f) * 0.5f);
     total += total;
@@ -786,8 +772,7 @@ static void ArrayLookWait(s32 start_index, s32 num, f32 delay_msec, s32 codeLook
     }
 }
 
-// Shows the large crowd (the Great Tree's punis on the mri maps).
-// 0x710066d0a0
+/** Shows the large crowd (the Great Tree's punis on the mri maps). */
 static void ext_disp_on() {
     if (std::strcmp(pouch::g_PouchData->courseName.c_str(), "mri") == 0) {
         mri::ExtDispOn();
@@ -797,8 +782,7 @@ static void ext_disp_on() {
     as::Context::current()->done();
 }
 
-// Hides the large crowd (the Great Tree's punis on the mri maps).
-// 0x710066d1b0
+/** Hides the large crowd (the Great Tree's punis on the mri maps). */
 static void ext_disp_off() {
     if (std::strcmp(pouch::g_PouchData->courseName.c_str(), "mri") == 0) {
         mri::ExtDispOff();

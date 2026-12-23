@@ -1,7 +1,6 @@
-// FAKE: the vector registration (src/math/vector.cpp) reaches these inline members through the
-// GOT: in `main` their out-of-line copies come from other units (0x7100217de0, 0x7100312390 and
-// onward), which makes ThinLTO export them. Those units are not known; these references stand in
-// for theirs.
+// FAKE: the vector registration (src/math/vector.cpp) reaches these inline members through the GOT: in `main`
+// their out-of-line copies come from other units (0x7100312390 and onward), which makes ThinLTO export them.
+// Those units are not known; these references stand in for theirs.
 
 #include "math/vector.h"
 
@@ -32,7 +31,6 @@ __attribute__((used)) f32 (Vec4::*const sVec4Binary[])(const Vec4&) const = {&Ve
 
 namespace math {
 
-// 0x7100312ee8
 const Vec3& Vec3::Zero() {
     static const Vec3 zero(nn::util::Vector3f::ConstantZero);
     return zero;

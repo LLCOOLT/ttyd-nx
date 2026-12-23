@@ -428,7 +428,7 @@ void Jump::enter(Player* player) {
                     if (tree) {
                         CCollisionSceneWiiU* scene = tree->m_MeshData->m_Scene.get();
                         CMeshWiiU* mesh = scene->GetMesh(player->m_HitObj->rideMesh);
-                        mobj::MobjHandle handle = mobj::GetHandle(mesh->m_Str.c_str(), mobj::MobjHandle());
+                        mobj::MobjHandle handle = mobj::GetHandle(mesh->m_ObjectName.c_str(), mobj::MobjHandle());
                         mobj::Mobj* mobj = handle.get();
                         boost = mobj != nullptr && (mobj->m_AttributeFlags & 0x40000000u) != 0;
                     }
@@ -548,7 +548,7 @@ bool Player::checkEdgeGround(math::Vec3* pos) {
     s32 count = 0;
     for (const collision::hit::HitInfo* info : m_HitShape->hitInfos().m_Units) {
         const collision::result::ResultMeshHit* mesh = info->GetResult<collision::result::ResultMeshHit>();
-        if (mesh != nullptr && (mesh->flags & 0x40) != 0 && (info->m_Group == 8 || info->m_Group == 2)) {
+        if (mesh != nullptr && (mesh->flags & 0x40) != 0 && (info->m_Place == 8 || info->m_Place == 2)) {
             const collision::result::ResultMeshHit* hit = info->GetResult<collision::result::ResultMeshHit>();
             sum += hit != nullptr ? hit->normal : math::Vec3(0.0f, 0.0f, 0.0f);
             count++;
@@ -590,7 +590,7 @@ s32 Player::checkEdge() {
     if (stop->isStop() || stop->request) {
         return 0;
     }
-    if ((m_SystemFlag & (g_KeyLockRelease & ~g_KeyLock)) != 0) {
+    if ((m_SystemFlag & (g_KeyLock & ~g_KeyLockRelease)) != 0) {
         return 0;
     }
     if ((getKey().keys.hold & KEY_WALK) == 0) {

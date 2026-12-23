@@ -1,8 +1,7 @@
 #pragma once
 
-// gfx::GIVolumes (RTTI name): the volumes of global illumination, kept in 1x1x1 volume textures
-// that the GPU accumulates into, with the constant buffers that clear them. Member names are
-// invented (NAME_PROVENANCE.md).
+// gfx::GIVolumes (RTTI name): the volumes of global illumination, kept in 1x1x1 volume textures that the GPU
+// accumulates into, with the constant buffers that clear them. Member names are invented.
 
 #include <memory>
 
@@ -18,18 +17,20 @@ class GIVolumes : public RenderObj {
 public:
     static const s32 VOLUME_COUNT = 4;
 
-    explicit GIVolumes(Manager& manager);  // 0x71003821a8
-    ~GIVolumes() override;                 // 0x7100382ef4
+    explicit GIVolumes(Manager& manager);
+    ~GIVolumes() override;
 
-    // Hands the object to the manager's delayed deletion (0x71003832c8).
+    /** Hands the object to the manager's delayed deletion. */
     bool destroy() override;
-    // Clears the volumes when a reset was asked for (0x7100383390).
+    /** Clears the volumes when a reset was asked for. */
     void calc() override;
-    void draw(CommandBuffer& buffer) override;  // 0x7100383490
-    // Events 1 and 2 ask for the volumes to be cleared (0x710038407c).
+    void draw(CommandBuffer& buffer) override;
+    /** Events 1 and 2 ask for the volumes to be cleared. */
     bool onEvent(s32 event, const void* arg) override;
-    // Applies the volumes' probe shadow (wld::GfxObj hands it to the "ApplyProbeShadow" and
-    // "AR_ApplyProbeShadow" render objects; 0x710038409c, provisional name).
+    /**
+     * Applies the volumes' probe shadow (wld::GfxObj hands it to the "ApplyProbeShadow" and
+     * "AR_ApplyProbeShadow" render objects).
+     */
     void applyProbeShadow(CommandBuffer& buffer);
 
     u64 pad_598[2] = {};                              // 0x598: zeroed, not read by the object's functions

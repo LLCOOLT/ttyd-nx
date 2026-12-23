@@ -3,7 +3,7 @@
 #include "as/context.h"
 #include "as/register.h"
 
-// Waits (the native is called again) while `flag` is non-zero.
+/** Waits (the native is called again) while `flag` is non-zero. */
 static void HALT(s32& flag) {
     s32 halt = flag;
     as::Context* context = as::Context::current();
@@ -14,6 +14,6 @@ static void HALT(s32& flag) {
     }
 }
 
-// The script API of namespace `gogo2`.
+/** The script API of namespace `gogo2`. */
 static as::RegisterNamespace s_Namespace("gogo2");
 static as::RegisterGlobalFunction s_HALT("gogo2", asFUNCTION(HALT), "void HALT(s32 &flag)");

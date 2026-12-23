@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "collision/dbg/debug_flag.h"
 #include "collision/dynamic_tuple.h"
 #include "collision/hit/hit_info.h"
 #include "collision/hit/shape_obj.h"
@@ -50,9 +51,6 @@ namespace collision {
 
 namespace hit {
 
-// ---- the hit records' results ------------------------------------------------------------------
-
-// 0x7100221910
 const std::string& HitInfo::getMeshName() const {
     const result::ResultMeshHit* mesh = GetResult<result::ResultMeshHit>();
     const std::string* name = &mesh->node;
@@ -71,7 +69,6 @@ const ResultAreaHit* HitContact::GetResult<ResultAreaHit>() const {
     return static_cast<const ResultAreaHit*>(m_Result->Get(typeid(ResultAreaHit)));
 }
 
-// 0x71002219ac
 s32 HitInfo::getType() const {
     const ResultAreaHit* area = GetResult<ResultAreaHit>();
     if (area != nullptr) {
@@ -80,13 +77,12 @@ s32 HitInfo::getType() const {
     return GetResult<result::ResultMeshHit>() != nullptr ? HIT_TYPE_MESH : HIT_TYPE_SHAPE;
 }
 
-// 0x7100221a24
 const std::string& HitContact::getName() const {
     const ResultAreaHit* area = GetResult<ResultAreaHit>();
     if (area != nullptr) {
         return area->m_Name;
     }
-    if (m_Self != nullptr && m_Self->m_Group == 0x200) {
+    if (m_Self != nullptr && m_Self->m_Group == SHAPE_GROUP_AREA) {
         return m_Self->m_Name;
     }
     if (m_Other != nullptr && m_Other->m_Owner != nullptr) {
@@ -96,9 +92,7 @@ const std::string& HitContact::getName() const {
     return s_Empty;
 }
 
-// ---- the map checks ----------------------------------------------------------------------------
-
-// The name of what `contact` hit: a part of the scene's mesh or a mesh of the model.
+/** The name of what `contact` hit: a part of the scene's mesh or a mesh of the model. */
 static inline const char* GetContactName(const CCollisionScene* scene, const walker::HitContactData& contact) {
     if (static_cast<u16>(contact.m_Mesh) == 0xffff) {
         return scene->GetFacePartName(contact.m_Face);
@@ -109,10 +103,10 @@ static inline const char* GetContactName(const CCollisionScene* scene, const wal
     return scene->GetMesh(contact.m_Mesh)->GetName();
 }
 
-// Whether the "mesh" shape of `obj` is a SMesh that holds `data`.
+/** Whether the "mesh" shape of `obj` is a SMesh that holds `data`. */
 static bool HoldsMeshData(object::ObjRoot* obj, const std::shared_ptr<mesh::MeshData>& data) {
     ShapeObj* shape = obj->FindShape("mesh");
-    if (shape->m_ShapeKind != 0) {
+    if (shape->m_ShapeKind != SHAPE_KIND_SMESH) {
         return false;
     }
     ShapeObj* meshShape = obj->FindShape("mesh");
@@ -121,15 +115,8 @@ static bool HoldsMeshData(object::ObjRoot* obj, const std::shared_ptr<mesh::Mesh
     return held == data;
 }
 
-// The object name of a model mesh (the std::string at CMeshWiiU + 0x1b0, not mapped in its header).
-static const std::string& GetMeshObjectName(const CMeshWiiU* mesh) {
-    return *reinterpret_cast<const std::string*>(reinterpret_cast<const u8*>(mesh) + 0x1b0);
-}
-
-// Inlined at the link in CollisionWorld::setMesh (main has no copy of its own).
 CheckCTree::CheckCTree(const std::shared_ptr<mesh::MeshData>& meshData) : m_MeshData(meshData) {}
 
-// 0x710021f864
 void CheckCTree::entryMeshHit(wld::chr::Chr* chr, object::ObjRoot* mesh, const char* name, HitPlace place,
                               u64 attribute, u32 word, const nn::util::Float3& pos, const nn::util::Float3& normal,
                               std::vector<result::ResultPair>& results) {
@@ -152,7 +139,6 @@ void CheckCTree::entryMeshHit(wld::chr::Chr* chr, object::ObjRoot* mesh, const c
     results.push_back(pair);
 }
 
-// 0x710021fb38
 void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const HitContactList& contacts,
                                        std::function<HitPlace(const walker::HitContactData&)> place,
                                        std::vector<result::ResultPair>& results) const {
@@ -163,7 +149,7 @@ void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const HitContactList&
         // FAKE: stands in for the fourth lambda main numbers before the single-contact overload's $_4
         // (the lookups below take three); what it is in the original is unknown.
         auto enter = [&](object::ObjRoot* obj, const char* name) {
-            entryMeshHit(chr, obj, name, hitPlace, contact.m_Attribute, contact.m_Word08, contact.m_Pos,
+            entryMeshHit(chr, obj, name, hitPlace, contact.m_Attribute, contact.m_PartWord, contact.m_Pos,
                          contact.m_Normal, results);
         };
         std::vector<object::ObjRoot*>::iterator found;
@@ -171,7 +157,7 @@ void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const HitContactList&
         if (contact.m_Mesh >= 0) {
             // A model mesh with an object name is entered for the object of that name.
             CMeshWiiU* mesh = m_MeshData->m_Scene->GetMesh(contact.m_Mesh);
-            const char* objectName = GetMeshObjectName(mesh).c_str();
+            const char* objectName = mesh->m_ObjectName.c_str();
             const char* meshName = mesh->GetName();
             if (*objectName != '\0') {
                 found = std::find_if(objects.begin(), objects.end(), [objectName](object::ObjRoot* obj) {
@@ -205,7 +191,6 @@ void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const HitContactList&
     }
 }
 
-// 0x710021ff94
 void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const walker::HitContactData& contact, HitPlace place,
                                        std::vector<result::ResultPair>& results) const {
     HitContactList contacts;
@@ -214,7 +199,6 @@ void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const walker::HitCont
     searchAndEntryMeshHit(chr, contacts, [place](const walker::HitContactData&) { return place; }, results);
 }
 
-// 0x710022000c
 void CheckCTree::_checkWaterSurface(wld::chr::Chr* chr, bool react) const {
     wld::fld::player::Player* player = wld::chr::DynamicCast<wld::fld::player::Player>(chr);
     wld::chr::HitObj* hitObj = chr->m_HitObj;
@@ -271,18 +255,18 @@ void CheckCTree::_checkWaterSurface(wld::chr::Chr* chr, bool react) const {
                 chr->m_OnSurface = false;
             }
             chr->m_SurfaceHeight = depth;
-            chr->m_SurfaceMaterial = static_cast<u8>(hit.m_Word08);
+            chr->m_SurfaceMaterial = static_cast<u8>(hit.m_PartWord);
             chr->m_SurfaceMove = move;
         react_to_surface:
             if (react) {
-                u32 mat = hit.m_Word08;
-                if (mat == 99 && player->m_Pera->m_Type != wld::chr::PERA_SHIP) {
+                u32 material = hit.m_PartWord;
+                if (material == MATERIAL_WATERDEEP && player->m_Pera->m_Type != wld::chr::PERA_SHIP) {
                     player->startWaterFall();
                 }
                 if ((hit.m_Attribute & (1ULL << 53)) != 0) {
                     player->startAbyssFall();
                 }
-                if (mat == 24) {
+                if (material == MATERIAL_LAVA) {
                     player->startLavaFall();
                 }
             }
@@ -293,7 +277,7 @@ void CheckCTree::_checkWaterSurface(wld::chr::Chr* chr, bool react) const {
     chr->m_OnSurface = false;
 }
 
-// Enters the face of `contact` in `floors` unless the buffer is full.
+/** Enters the face of `contact` in `floors` unless the buffer is full. */
 static inline void AddFloor(wld::chr::ContactList<wld::chr::MapContact>& floors,
                             const wld::chr::HitObj::Contact& contact) {
     s32 capacity = floors.capacity;
@@ -309,8 +293,7 @@ static inline void AddFloor(wld::chr::ContactList<wld::chr::MapContact>& floors,
     mc.normal = contact.normal;
 }
 
-// The body of HitObj::setPos, which main inlines here only (its other callers call it out of
-// line; hit_obj.cpp keeps it noinline).
+/** The body of HitObj::setPos. */
 // FAKE: a copy of wld::chr::HitObj::setPos, so that it is inlined here although setPos is noinline.
 static inline void ResetHitObj(wld::chr::HitObj* hitObj, math::Vec3 p) {
     hitObj->pos = p;
@@ -328,12 +311,11 @@ static inline void ResetHitObj(wld::chr::HitObj* hitObj, math::Vec3 p) {
     hitObj->groundContact.reset();
 }
 
-// 0x71002203c0
 void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& results) const {
     wld::fld::player::Player* player = wld::chr::DynamicCast<wld::fld::player::Player>(chr);
     u64 exclude = chr->getCollisionMask();
     wld::chr::HitObj* hitObj = chr->m_HitObj;
-    if (collision::dbg::g_DebugFlag.m_NoPlayerMapHit && player != nullptr) {
+    if (dbg::g_DebugFlag.m_NoPlayerMapHit && player != nullptr) {
         ResetHitObj(hitObj, chr->m_Position);
         return;
     }
@@ -352,7 +334,7 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
     math::Vec3 move(nn::util::neon::VectorMaskW((chr->m_Position - hitObj->pos)._v));
     f32 rate = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
     hitObj->begin(hitObj->pos + move, m_MeshData->m_Scene.get(), 0, rate);
-    collision::dbg::g_DebugFlag.m_NearFaceLimit = collision::dbg::g_DebugFlag.m_NearFaceLimitBase;
+    dbg::g_DebugFlag.m_NearFaceLimit = dbg::g_DebugFlag.m_NearFaceLimitBase;
     hitObj->walk(m_MeshData->m_Tree.get(), m_MeshData->m_Scene.get(), exclude);
     hitObj->pos.set_y(math::TruncateToPow2(hitObj->pos.get_y(), -16));
     hitObj = chr->m_HitObj;
@@ -406,7 +388,7 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
         if (found != objects.end()) {
             const char* name = GetContactName(m_MeshData->m_Scene.get(),
                                               reinterpret_cast<const walker::HitContactData&>(bestContact.info));
-            entryMeshHit(chr, *found, name, HIT_PLACE_FLOOR, bestContact.attribute,
+            entryMeshHit(chr, *found, name, HIT_PLACE_ONGROUND, bestContact.attribute,
                          static_cast<u32>(bestContact.faceWord),
                          reinterpret_cast<const nn::util::Float3&>(bestContact.pos),
                          reinterpret_cast<const nn::util::Float3&>(bestContact.normal), results);
@@ -442,34 +424,34 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
                     chr, list,
                     [player](const walker::HitContactData&) -> HitPlace {
                         if (player == nullptr) {
-                            return static_cast<HitPlace>(0);
+                            return HIT_PLACE_FOOT;
                         }
                         bool koopa = player->m_Koopa2D;
                         wld::fld::player::PlayerStateManager* stateMgr = player->getStateManager();
                         wld::base::State<wld::fld::player::Player>* current = stateMgr->m_Current;
                         if (koopa) {
                             if (current == nullptr || current->m_Id != wld::fld::player::STATE_HIP_ATTACK) {
-                                return static_cast<HitPlace>(0);
+                                return HIT_PLACE_FOOT;
                             }
                             const auto* hipAttack = static_cast<const wld::fld::player::state::HipAttack*>(
                                 stateMgr->m_States[wld::fld::player::STATE_HIP_ATTACK].get());
                             if (hipAttack->m_Step != 1 && hipAttack->m_Step != 2 &&
                                 (hipAttack->m_Step != 3 || hipAttack->m_Time > 50)) {
-                                return static_cast<HitPlace>(0);
+                                return HIT_PLACE_FOOT;
                             }
                         } else {
                             if (current == nullptr || current->m_Id != wld::fld::player::STATE_HIP_ATTACK) {
-                                return static_cast<HitPlace>(0);
+                                return HIT_PLACE_FOOT;
                             }
                             if ((player->m_StatusFlags & wld::chr::STATUS_FALL) == 0) {
-                                return static_cast<HitPlace>(0);
+                                return HIT_PLACE_FOOT;
                             }
                         }
-                        return static_cast<HitPlace>(0x15);
+                        return HIT_PLACE_HIPATTACK;
                     },
                     results);
                 searchAndEntryMeshHit(
-                    chr, list, [](const walker::HitContactData&) -> HitPlace { return HIT_PLACE_FLOOR; }, results);
+                    chr, list, [](const walker::HitContactData&) -> HitPlace { return HIT_PLACE_ONGROUND; }, results);
             }
         }
     }
@@ -478,9 +460,9 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
     wallsList.m_Data = reinterpret_cast<const walker::HitContactData*>(chr->m_HitObj->walls.begin());
     wallsList.m_Count = static_cast<s32>(chr->m_HitObj->walls.count);
     searchAndEntryMeshHit(
-        chr, wallsList, [](const walker::HitContactData&) -> HitPlace { return static_cast<HitPlace>(2); }, results);
+        chr, wallsList, [](const walker::HitContactData&) -> HitPlace { return HIT_PLACE_FRONT; }, results);
     searchAndEntryMeshHit(
-        chr, wallsList, [](const walker::HitContactData&) -> HitPlace { return static_cast<HitPlace>(8); }, results);
+        chr, wallsList, [](const walker::HitContactData&) -> HitPlace { return HIT_PLACE_ONWALL; }, results);
 
     chr->m_HitMapFlag = 0;
     if (wallsList.m_Count != 0) {
@@ -497,11 +479,11 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
     searchAndEntryMeshHit(
         chr, ceilingsList,
         [chr](const walker::HitContactData&) -> HitPlace {
-            return static_cast<HitPlace>(chr->m_HitObj->headBlocked ? 0x13 : 1);
+            return chr->m_HitObj->headBlocked ? HIT_PLACE_PRESSED : HIT_PLACE_HEAD;
         },
         results);
     searchAndEntryMeshHit(
-        chr, ceilingsList, [](const walker::HitContactData&) -> HitPlace { return static_cast<HitPlace>(9); },
+        chr, ceilingsList, [](const walker::HitContactData&) -> HitPlace { return HIT_PLACE_ONCEIL; },
         results);
 
     _checkWaterSurface(chr, true);
@@ -514,11 +496,11 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
         }
     };
     wld::chr::HitObj* obj = chr->m_HitObj;
-    updateTimer(obj->stuckInWalls, collision::dbg::g_DebugFlag.m_StuckInWallsTimer);
-    updateTimer(obj->stuckWater, collision::dbg::g_DebugFlag.m_StuckWaterTimer);
-    updateTimer(obj->stuckKind15, collision::dbg::g_DebugFlag.m_StuckKind15Timer);
-    updateTimer(obj->wallWater, collision::dbg::g_DebugFlag.m_WallWaterTimer);
-    updateTimer(obj->wallKind15, collision::dbg::g_DebugFlag.m_WallKind15Timer);
+    updateTimer(obj->stuckInWalls, dbg::g_DebugFlag.m_StuckInWallsTimer);
+    updateTimer(obj->stuckWater, dbg::g_DebugFlag.m_StuckWaterTimer);
+    updateTimer(obj->stuckKind15, dbg::g_DebugFlag.m_StuckKind15Timer);
+    updateTimer(obj->wallWater, dbg::g_DebugFlag.m_WallWaterTimer);
+    updateTimer(obj->wallKind15, dbg::g_DebugFlag.m_WallKind15Timer);
 }
 
 }  // namespace hit

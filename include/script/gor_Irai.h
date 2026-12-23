@@ -7,7 +7,7 @@ namespace gor_Irai {
 // The number of requests on the board.
 const s32 IRAI_MAX = 30;
 
-// The request (irai) board's work (0x6b4 bytes from the script allocator; irai_init_func).
+/** The request (irai) board's work (0x6b4 bytes from the script allocator; irai_init_func). */
 struct IraiWork {
     s32 m_State;                      // 0x0
     s32 m_Num;                        // 0x4: the requests listed
@@ -23,11 +23,10 @@ struct IraiWork {
 static_assert(sizeof(IraiWork) == 0x6b4, "IraiWork layout");
 
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
-extern __attribute__((visibility("hidden"))) IraiWork* g_Work;  // 0x710260cf10
-extern __attribute__((visibility("hidden"))) s32 g_Wrk00;       // 0x710260cf18: the request chosen
+extern __attribute__((visibility("hidden"))) IraiWork* g_Work;
+extern __attribute__((visibility("hidden"))) s32 g_Wrk00;       // the request chosen
 
-// The tip of each request (GSW_IRI_NUM) at each hint level from 1, as the pause menu's log shows it
-// (0x7100f005a8).
+/** The tip of each request (GSW_IRI_NUM) at each hint level from 1, as the pause menu's log shows it. */
 extern __attribute__((visibility("hidden"))) const char* const g_HintTips[IRAI_MAX + 1][7];
 
 }  // namespace gor_Irai

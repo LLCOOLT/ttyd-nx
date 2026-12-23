@@ -18,12 +18,10 @@ LdrCorrectionComponent::LdrCorrectionComponent() {
 
 LdrCorrectionComponent::~LdrCorrectionComponent() {}
 
-// Has nothing to update.
+/** Has nothing to update. */
 void LdrCorrectionComponent::calc() {}
 
-// 0x7100958800
-// TODO: stays U: main keeps the command buffer in x19 and loads the shader before its index; ours
-// swaps the two registers (same instructions otherwise, one more saved pair).
+/** Loads m_Shader and binds the filter's constants and m_PreHud for shape m_ShapeIndex. */
 void LdrCorrectionComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (m_ShapeIndex != shapeIndex) {
         return;

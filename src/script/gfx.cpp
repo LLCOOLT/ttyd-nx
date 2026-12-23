@@ -54,7 +54,7 @@
 #include "wld/gfx_obj_event.h"
 #include "wld/manager.h"
 
-// The renderer's object called `name`, if it is a T.
+/** The renderer's object called `name`, if it is a T. */
 template <class T>
 static T* FindRenderObj(const char* name) {
     return gfx::g_Manager->m_Renderer->find<T>(name);
@@ -84,16 +84,19 @@ static void DestructSpotLight(gfx::SpotLight* self) {
     self->~SpotLight();
 }
 
+/** Loads the picture settings `id` ahead of time. */
 static void PreLoadRenderParams(const as::string& id) {
     g_Wld->m_GfxObj->preLoadRenderParams(id.c_str());
     as::Context::current()->done();
 }
 
+/** Changes to the picture settings `id`. */
 static void ChangeRenderParams(const as::string& id, bool inheritProbe) {
     g_Wld->m_GfxObj->changeRenderParams(id.c_str(), inheritProbe);
     as::Context::current()->done();
 }
 
+/** The same, with those of the characters, items and effects if they exist. */
 static void ChangeRenderParamsAndTryOther(const as::string& id, bool inheritProbe) {
     g_Wld->m_GfxObj->changeRenderParams(id.c_str(), inheritProbe);
     const char* name = id.c_str();
@@ -103,41 +106,49 @@ static void ChangeRenderParamsAndTryOther(const as::string& id, bool inheritProb
     as::Context::current()->done();
 }
 
+/** Uses the picture settings `id` until EndOtherRenderParams. */
 static void BeginOtherRenderParams(const as::string& id, bool inheritProbe) {
     g_Wld->m_GfxObj->beginOtherRenderParams(id.c_str(), inheritProbe);
     as::Context::current()->done();
 }
 
+/** Goes back to the picture settings from before BeginOtherRenderParams. */
 static void EndOtherRenderParams() {
     gfx::g_Manager->m_Renderer->endOtherRenderParams();
     as::Context::current()->done();
 }
 
+/** Changes to the second picture settings `id` over `msec` milliseconds. */
 static void ChangeSubRenderParams(const as::string& id, f32 msec) {
     gfx::g_Manager->m_Renderer->changeSubRenderParams(std::string(id.c_str()), msec * 0.001f, 0, 0);
     as::Context::current()->done();
 }
 
+/** The same, slow at the start and the end. */
 static void ChangeSubRenderParamsEaseInOut(const as::string& id, f32 msec) {
     gfx::g_Manager->m_Renderer->changeSubRenderParams(std::string(id.c_str()), msec * 0.001f, 0, 16);
     as::Context::current()->done();
 }
 
+/** Changes to the second picture settings of the place `place` over `msec` milliseconds. */
 static void ChangeSubRenderParamsByPlace(const as::string& place, f32 msec) {
     gfx::g_Manager->m_Renderer->changeSubRenderParamsByPlace(std::string(place.c_str()), msec * 0.001f);
     as::Context::current()->done();
 }
 
+/** Mixes the second picture settings `id` in at `rate`. */
 static void ChangeSubRenderParamsDirect(const as::string& id, f32 rate) {
     gfx::g_Manager->m_Renderer->changeSubRenderParamsDirect(std::string(id.c_str()), rate, false);
     as::Context::current()->done();
 }
 
+/** The same without ending the change at the full rate. */
 static void ChangeSubRenderParamsDirectNoFinish(const as::string& id, f32 rate) {
     gfx::g_Manager->m_Renderer->changeSubRenderParamsDirect(std::string(id.c_str()), rate, true);
     as::Context::current()->done();
 }
 
+/** Changes to the light probes `id`. */
 static void ChangeGridLightProbe(const as::string& id) {
     gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
     const char* name = id.c_str();
@@ -145,16 +156,19 @@ static void ChangeGridLightProbe(const as::string& id) {
     as::Context::current()->done();
 }
 
+/** Sets the state of a place that has second picture settings. */
 static void SetSubSettingPlaceState(const as::string& place, s32 state) {
     gfx::g_Manager->m_Renderer->setSubSettingPlaceState(std::string(place.c_str()), state);
     as::Context::current()->done();
 }
 
+/** Sets whether reflections are drawn afterwards. */
 static void SetEnableAfterReflection(bool enable) {
     gfx::g_Manager->m_Renderer->m_EnablesAfterReflection = enable;
     as::Context::current()->done();
 }
 
+/** Sets the colour of the sun. */
 static void SetGlobalLightColor(const math::Vec3& color) {
     gfx::DirectionalLight& light = gfx::g_Manager->m_Renderer->m_GlobalLight.m_Handle;
     if (light.isValid()) {
@@ -163,6 +177,7 @@ static void SetGlobalLightColor(const math::Vec3& color) {
     as::Context::current()->done();
 }
 
+/** Sets the direction of the sun. */
 static void SetGlobalLightDirection(f32 azimuth, f32 altitude) {
     gfx::DirectionalLight& light = gfx::g_Manager->m_Renderer->m_GlobalLight.m_Handle;
     if (light.isValid()) {
@@ -173,6 +188,7 @@ static void SetGlobalLightDirection(f32 azimuth, f32 altitude) {
     as::Context::current()->done();
 }
 
+/** Makes a light that shines in all directions. */
 static gfx::PointLight CreatePointLight(const math::Vec3& pos, f32 radius) {
     gfx::PointLight light = g_Wld->m_GfxObj->getLightGroup()->createPointLight();
     if (light.isValid()) {
@@ -186,18 +202,18 @@ static gfx::PointLight CreatePointLight(const math::Vec3& pos, f32 radius) {
     return light;
 }
 
+/** Deletes a light that shines in all directions. */
 static void DestroyLight(gfx::PointLight handle) {
     g_Wld->m_GfxObj->getLightGroup()->destroyLight(handle);
     as::Context::current()->done();
 }
 
-// The light's visibility setter, inline in the original: the bool is converted where it is stored, after
-// the light is checked and loaded.
+/** Shows or hides a light. */
 static inline void SetLightDataVisible(gfx::LightData* light, bool visible) {
     light->m_Visible = visible;
 }
 
-// 0x71005dc7d0
+/** Turns a light that shines in all directions on or off. */
 static void SetLightVisible(gfx::PointLight handle, bool visible) {
     if (handle.isValid()) {
         SetLightDataVisible(handle.m_Light, visible);
@@ -205,6 +221,7 @@ static void SetLightVisible(gfx::PointLight handle, bool visible) {
     as::Context::current()->done();
 }
 
+/** Names a light that shines in all directions. */
 static void SetLightName(gfx::PointLight handle, const as::string& name) {
     if (handle.isValid()) {
         handle.m_Light->setName(name.c_str());
@@ -212,6 +229,7 @@ static void SetLightName(gfx::PointLight handle, const as::string& name) {
     as::Context::current()->done();
 }
 
+/** Sets the colour of a light that shines in all directions. */
 static void SetLightColor(gfx::PointLight handle, const math::Vec3& color) {
     if (handle.isValid()) {
         handle.m_Light->m_Color = color;
@@ -219,6 +237,7 @@ static void SetLightColor(gfx::PointLight handle, const math::Vec3& color) {
     as::Context::current()->done();
 }
 
+/** Moves a light that shines in all directions. */
 static void SetLightPosition(gfx::PointLight handle, const math::Vec3& pos) {
     if (handle.isValid()) {
         handle.m_Light->m_Position = pos;
@@ -226,6 +245,7 @@ static void SetLightPosition(gfx::PointLight handle, const math::Vec3& pos) {
     as::Context::current()->done();
 }
 
+/** Sets how far a light shines. */
 static void SetLightRadius(gfx::PointLight handle, f32 radius) {
     if (handle.isValid()) {
         handle.m_Light->m_InnerRadius = radius;
@@ -234,6 +254,7 @@ static void SetLightRadius(gfx::PointLight handle, f32 radius) {
     as::Context::current()->done();
 }
 
+/** Sets how far a light shines at full strength, and at all. */
 static void SetLightInOutRadius(gfx::PointLight handle, f32 innerRadius, f32 outerRadius) {
     if (handle.isValid()) {
         handle.m_Light->m_InnerRadius = innerRadius;
@@ -244,6 +265,7 @@ static void SetLightInOutRadius(gfx::PointLight handle, f32 innerRadius, f32 out
     as::Context::current()->done();
 }
 
+/** Sets how strong a light is. */
 static void SetLightIntensity(gfx::PointLight handle, f32 intensity) {
     if (handle.isValid()) {
         handle.m_Light->m_Intensity = intensity;
@@ -251,6 +273,7 @@ static void SetLightIntensity(gfx::PointLight handle, f32 intensity) {
     as::Context::current()->done();
 }
 
+/** Makes a spotlight. */
 static gfx::SpotLight CreateSpotLight(const math::Vec3& pos, f32 length) {
     gfx::SpotLight light = g_Wld->m_GfxObj->getLightGroup()->createSpotLight();
     if (light.isValid()) {
@@ -264,12 +287,13 @@ static gfx::SpotLight CreateSpotLight(const math::Vec3& pos, f32 length) {
     return light;
 }
 
+/** Deletes a spotlight. */
 static void DestroyLight(gfx::SpotLight handle) {
     g_Wld->m_GfxObj->getLightGroup()->destroyLight(handle);
     as::Context::current()->done();
 }
 
-// 0x71005dd2f0
+/** Turns a spotlight on or off. */
 static void SetLightVisible(gfx::SpotLight handle, bool visible) {
     if (handle.isValid()) {
         SetLightDataVisible(handle.m_Light, visible);
@@ -277,6 +301,7 @@ static void SetLightVisible(gfx::SpotLight handle, bool visible) {
     as::Context::current()->done();
 }
 
+/** Names a spotlight. */
 static void SetLightName(gfx::SpotLight handle, const as::string& name) {
     if (handle.isValid()) {
         handle.m_Light->setName(name.c_str());
@@ -284,6 +309,7 @@ static void SetLightName(gfx::SpotLight handle, const as::string& name) {
     as::Context::current()->done();
 }
 
+/** Sets the colour of a spotlight. */
 static void SetLightColor(gfx::SpotLight handle, const math::Vec3& color) {
     if (handle.isValid()) {
         handle.m_Light->m_Color = color;
@@ -291,6 +317,7 @@ static void SetLightColor(gfx::SpotLight handle, const math::Vec3& color) {
     as::Context::current()->done();
 }
 
+/** Moves a spotlight. */
 static void SetLightPosition(gfx::SpotLight handle, const math::Vec3& pos) {
     if (handle.isValid()) {
         handle.m_Light->m_Position = pos;
@@ -298,6 +325,7 @@ static void SetLightPosition(gfx::SpotLight handle, const math::Vec3& pos) {
     as::Context::current()->done();
 }
 
+/** Turns a spotlight. */
 static void setLightDirection(gfx::SpotLight handle, f32 azimuth, f32 altitude) {
     if (handle.isValid()) {
         handle.m_Light->m_Azimuth = azimuth;
@@ -307,6 +335,7 @@ static void setLightDirection(gfx::SpotLight handle, f32 azimuth, f32 altitude) 
     as::Context::current()->done();
 }
 
+/** Sets how far a spotlight shines. */
 static void setLightLength(gfx::SpotLight handle, f32 length) {
     if (handle.isValid()) {
         handle.m_Light->m_InnerRadius = 0.0f;
@@ -315,6 +344,7 @@ static void setLightLength(gfx::SpotLight handle, f32 length) {
     as::Context::current()->done();
 }
 
+/** Sets how far a spotlight shines at full strength, and at all. */
 static void setLightLength(gfx::SpotLight handle, f32 near, f32 far) {
     if (handle.isValid()) {
         handle.m_Light->m_InnerRadius = near;
@@ -323,6 +353,7 @@ static void setLightLength(gfx::SpotLight handle, f32 near, f32 far) {
     as::Context::current()->done();
 }
 
+/** Sets how wide a spotlight is, at full strength and at all. */
 static void setLightConeAngle(gfx::SpotLight handle, f32 innerConeAngle, f32 outerConeAngle) {
     if (handle.isValid()) {
         handle.m_Light->m_InnerConeAngle = innerConeAngle;
@@ -331,10 +362,8 @@ static void setLightConeAngle(gfx::SpotLight handle, f32 innerConeAngle, f32 out
     as::Context::current()->done();
 }
 
-// The first light of `group` called `name`, or null (inlined into each native below). The natives
-// below pass no lambda: the first closure of this unit in main is EnableDistFog's ($_0).
 
-// 0x71005ddc60
+/** Sets whether the lights called `name` throw shadows. */
 static void SetLightCastShadow(const as::string& name, bool flag) {
     for (const std::shared_ptr<gfx::LightGroup>& group : gfx::g_Manager->m_Renderer->m_LightGroups) {
         if (!group->m_IsEnabled) {
@@ -351,7 +380,7 @@ static void SetLightCastShadow(const as::string& name, bool flag) {
     as::Context::current()->done();
 }
 
-// 0x71005dde20
+/** Lets the lights called `name` throw shadows as at first. */
 static void SetLightCastShadowToDefault(const as::string& name) {
     for (const std::shared_ptr<gfx::LightGroup>& group : gfx::g_Manager->m_Renderer->m_LightGroups) {
         if (!group->m_IsEnabled) {
@@ -368,7 +397,7 @@ static void SetLightCastShadowToDefault(const as::string& name) {
     as::Context::current()->done();
 }
 
-// 0x71005ddfd0
+/** Scales how strong the lights called `name` are. */
 static void SetLightIntensitySubMul(const as::string& name, f32 intensity) {
     for (const std::shared_ptr<gfx::LightGroup>& group : gfx::g_Manager->m_Renderer->m_LightGroups) {
         if (!group->m_IsEnabled) {
@@ -385,11 +414,13 @@ static void SetLightIntensitySubMul(const as::string& name, f32 intensity) {
     as::Context::current()->done();
 }
 
+/** Sets whether the lights that throw shadows stay the same. */
 static void SetFixedModeForLightCastShadow(bool isFixedMode) {
     gfx::g_Manager->m_Renderer->m_LightCastShadowMode = isFixedMode;
     as::Context::current()->done();
 }
 
+/** Sets how dark the stencil shadows are. */
 static void SetStencilShadowDarkness(f32 darkness) {
     if (gfx::StencilShadowObj* shadow = g_Wld->m_GfxObj->m_StencilShadow) {
         shadow->m_Darkness = std::min(std::max(darkness, 0.0f), 1.0f);
@@ -397,24 +428,27 @@ static void SetStencilShadowDarkness(f32 darkness) {
     as::Context::current()->done();
 }
 
+/** Moves all light probes. */
 static void SetLightProbeBaseOffsetDirect(math::Vec3 pos) {
     gfx::g_Manager->m_Renderer->m_LightProbeBaseOffset = pos;
     as::Context::current()->done();
 }
 
-// 0x71005de410
+/** Puts all light probes back. */
 static void ResetLightProbeBaseOffsetDirect() {
     gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
     renderer->m_LightProbeBaseOffset = math::Vec3Static::Zero();
     as::Context::current()->done();
 }
 
+/** The colour the picture starts with. */
 static math::Vec3 GetClearColor() {
     float32x4_t color = gfx::g_Manager->m_ClearColor._v;
     as::Context::current()->done();
     return math::Vec3(color);
 }
 
+/** Sets what the filter of a scene works on. */
 static void SetFilterPassMode(s32 filterPassMode) {
     if (gfx::EventFilter* filter = FindRenderObj<gfx::EventFilter>("EventFilter")) {
         filter->m_PassMode = filterPassMode;
@@ -422,6 +456,7 @@ static void SetFilterPassMode(s32 filterPassMode) {
     as::Context::current()->done();
 }
 
+/** Sets what the filter of a scene leaves out. */
 static void SetFilterMaskMode(s32 maskMode) {
     if (gfx::EventFilter* filter = FindRenderObj<gfx::EventFilter>("EventFilter")) {
         filter->m_MaskMode = maskMode;
@@ -429,6 +464,7 @@ static void SetFilterMaskMode(s32 maskMode) {
     as::Context::current()->done();
 }
 
+/** Sets whether what the filter leaves out is drawn without a look at the depth. */
 static void SetFilterNoDepthTestWhenMask(bool enable) {
     if (gfx::EventFilter* filter = FindRenderObj<gfx::EventFilter>("EventFilter")) {
         filter->m_NoDepthTestWhenMask = enable;
@@ -436,14 +472,16 @@ static void SetFilterNoDepthTestWhenMask(bool enable) {
     as::Context::current()->done();
 }
 
-// Shows the event filter with its layers, masks and dark frames reset (inlined into the
-// BeginFilter natives; the same reset as EventFilter::onEvent's event 1, without the hiding).
+/**
+ * Shows the event filter with its layers, masks and dark frames reset (the same reset as
+ * EventFilter::onEvent's event 1, without the hiding).
+ */
 static inline void ResetEventFilter(wld::GfxObj* gfx) {
     gfx->m_EventFilter->setHiddenByScript(false);
     gfx->m_EventFilter->reset();
 }
 
-// 0x71005de9d0
+/** Starts the filter of a scene, with effects of its own. */
 static void BeginFilter() {
     wld::GfxObj* gfx = g_Wld->m_GfxObj;
     ResetEventFilter(gfx);
@@ -454,7 +492,7 @@ static void BeginFilter() {
     as::Context::current()->done();
 }
 
-// 0x71005deb90
+/** The same without effects of its own. */
 static void BeginFilter_NoPushEffect() {
     wld::GfxObj* gfx = g_Wld->m_GfxObj;
     ResetEventFilter(gfx);
@@ -462,8 +500,7 @@ static void BeginFilter_NoPushEffect() {
     as::Context::current()->done();
 }
 
-// The same as BeginFilter_NoPushEffect (the effect scene is kept).
-// 0x71005ded20
+/** The same as BeginFilter_NoPushEffect (the effect scene is kept). */
 static void BeginFilterKeepEffectScene() {
     wld::GfxObj* gfx = g_Wld->m_GfxObj;
     ResetEventFilter(gfx);
@@ -471,6 +508,7 @@ static void BeginFilterKeepEffectScene() {
     as::Context::current()->done();
 }
 
+/** Sets how many layers the filter of a scene has. */
 static void SetEventFilterLayerCount(s32 layerCount) {
     if (gfx::EventFilter* filter = FindRenderObj<gfx::EventFilter>("EventFilter")) {
         filter->m_LayerCount = layerCount;
@@ -478,11 +516,13 @@ static void SetEventFilterLayerCount(s32 layerCount) {
     as::Context::current()->done();
 }
 
+/** Ends the filter of a scene. */
 static void EndFilter() {
     g_Wld->m_GfxObj->endFilter();
     as::Context::current()->done();
 }
 
+/** Sets how bright the filter's first layer is, from -8 to 8. */
 static void FilterBrightness(f32 brightness) {
     gfx::EventFilter::Layer& layer = g_Wld->m_GfxObj->m_EventFilter->m_Layers[0];
     layer.m_Brightness = std::min(std::max(brightness, -8.0f), 8.0f);
@@ -490,6 +530,7 @@ static void FilterBrightness(f32 brightness) {
     as::Context::current()->done();
 }
 
+/** Fills a layer of the filter with a colour. */
 static void FilterFillColorForLayer(f32 r, f32 g, f32 b, s32 layer) {
     gfx::EventFilter::Layer& fill = g_Wld->m_GfxObj->m_EventFilter->m_Layers[layer];
     fill.m_FillType = gfx::EventFilter::FILL_COLOR;
@@ -497,6 +538,7 @@ static void FilterFillColorForLayer(f32 r, f32 g, f32 b, s32 layer) {
     as::Context::current()->done();
 }
 
+/** Sets how solid the colour of a layer of the filter is. */
 static void FilterFillAlphaForLayer(f32 a, s32 layer) {
     gfx::EventFilter::Layer& fill = g_Wld->m_GfxObj->m_EventFilter->m_Layers[layer];
     fill.m_Alpha = a;
@@ -504,6 +546,7 @@ static void FilterFillAlphaForLayer(f32 a, s32 layer) {
     as::Context::current()->done();
 }
 
+/** Fills the filter's first layer with a colour. */
 static void FilterFillColor(f32 r, f32 g, f32 b) {
     gfx::EventFilter::Layer& fill = g_Wld->m_GfxObj->m_EventFilter->m_Layers[0];
     fill.m_FillType = gfx::EventFilter::FILL_COLOR;
@@ -511,6 +554,7 @@ static void FilterFillColor(f32 r, f32 g, f32 b) {
     as::Context::current()->done();
 }
 
+/** Sets how solid the colour of the filter's first layer is. */
 static void FilterFillAlpha(f32 a) {
     gfx::EventFilter::Layer& fill = g_Wld->m_GfxObj->m_EventFilter->m_Layers[0];
     fill.m_Alpha = a;
@@ -521,9 +565,10 @@ static void FilterFillAlpha(f32 a) {
 // The fade channel the event filter's background fills are drawn by.
 static const u32 FADE_CH_FILTER_BG = 4;
 
-// Fills layer 0 with the background fade `id` (run on the fade channel 4, or the fade queued
-// there by NextRun).
-// 0x71005df520
+/**
+ * Fills layer 0 with the background fade `id` (run on the fade channel 4, or the fade queued there by
+ * NextRun).
+ */
 static void FilterFillBg(const as::string& id) {
     fade::g_Manager->runOrNext(FADE_CH_FILTER_BG, id.c_str(), 0, math::Vec3());
     gfx::EventFilter::Layer& fill = g_Wld->m_GfxObj->m_EventFilter->m_Layers[0];
@@ -532,7 +577,7 @@ static void FilterFillBg(const as::string& id) {
     as::Context::current()->done();
 }
 
-// 0x71005df680
+/** Fills the filter's first layer with the background `id`. */
 static void FilterFillBg(const as::string& id, f32 a) {
     fade::g_Manager->runOrNext(FADE_CH_FILTER_BG, id.c_str(), 0, math::Vec3());
     gfx::EventFilter::Layer& fill = g_Wld->m_GfxObj->m_EventFilter->m_Layers[0];
@@ -541,21 +586,25 @@ static void FilterFillBg(const as::string& id, f32 a) {
     as::Context::current()->done();
 }
 
+/** Sets whether the filter works out anew which characters it leaves out. */
 static void FilterDynamicPeraMaskFlag(bool flag) {
     g_Wld->m_GfxObj->m_UsesDynamicPeraMask = flag;
     as::Context::current()->done();
 }
 
+/** Turns the fog of a scene on. */
 static void EnableDistFog() {
     g_Wld->m_GfxObj->applyEventFog([](gfx::EventFog& fog) { fog.m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT; });
     as::Context::current()->done();
 }
 
+/** Turns the fog of a scene off. */
 static void DisableDistFog() {
     g_Wld->m_GfxObj->applyEventFog([](gfx::EventFog& fog) { fog.m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT; });
     as::Context::current()->done();
 }
 
+/** Sets the colour of the fog. */
 static void DistFogColor(f32 r, f32 g, f32 b) {
     g_Wld->m_GfxObj->applyEventFog([r, g, b](gfx::EventFog& fog) {
         math::Vec3 color;
@@ -567,6 +616,7 @@ static void DistFogColor(f32 r, f32 g, f32 b) {
     as::Context::current()->done();
 }
 
+/** Sets how thick the fog is, up to 100. */
 static void DistFogIntensity(f32 intensity) {
     g_Wld->m_GfxObj->applyEventFog([intensity](gfx::EventFog& fog) {
         fog.m_Params.m_Intensity = std::min(std::max(intensity, 0.0f), 100.0f);
@@ -574,6 +624,7 @@ static void DistFogIntensity(f32 intensity) {
     as::Context::current()->done();
 }
 
+/** Sets where the fog begins and where it is full. */
 static void DistFogBeginEnd(f32 begin, f32 end) {
     g_Wld->m_GfxObj->applyEventFog([begin, end](gfx::EventFog& fog) {
         fog.setDistFogRange(begin, end);
@@ -581,30 +632,32 @@ static void DistFogBeginEnd(f32 begin, f32 end) {
     as::Context::current()->done();
 }
 
+/** Sets how the fog is mixed with the picture. */
 static void DistFogBlendType(s32 type) {
     g_Wld->m_GfxObj->applyEventFog([type](gfx::EventFog& fog) { fog.m_Params.m_Blend = type; });
     as::Context::current()->done();
 }
 
+/** Turns the blur of near and far things on. */
 static void EnableDof() {
     g_Wld->m_GfxObj->applyEventDof([](gfx::post::EventDof& dof) { dof.m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT; });
     as::Context::current()->done();
 }
 
+/** Turns the blur of near and far things off. */
 static void DisableDof() {
     g_Wld->m_GfxObj->applyEventDof([](gfx::post::EventDof& dof) { dof.m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT; });
     as::Context::current()->done();
 }
 
+/** Sets whether that blur takes no notice of translucent things. */
 static void Dof_SetEnableIgnoreTranslucent(bool enable) {
-    // The lambda
-    // 0x71005ee6bc
-    // The closure keeps the flag as the byte the script engine passed.
     u8 flag = enable;
     g_Wld->m_GfxObj->applyEventDof([flag](gfx::post::EventDof& dof) { dof.m_IgnoresTranslucent = flag; });
     as::Context::current()->done();
 }
 
+/** Sets where the blur of near things begins and is full. */
 static void DofNearBeginEnd(f32 begin, f32 end) {
     g_Wld->m_GfxObj->applyEventDof([begin, end](gfx::post::EventDof& dof) {
         dof.setNearRange(begin, end);
@@ -612,6 +665,7 @@ static void DofNearBeginEnd(f32 begin, f32 end) {
     as::Context::current()->done();
 }
 
+/** Sets where the blur of far things begins and is full. */
 static void DofFarBeginEnd(f32 begin, f32 end) {
     g_Wld->m_GfxObj->applyEventDof([begin, end](gfx::post::EventDof& dof) {
         dof.setFarRange(begin, end);
@@ -619,30 +673,34 @@ static void DofFarBeginEnd(f32 begin, f32 end) {
     as::Context::current()->done();
 }
 
+/** Sets how strong that blur is. */
 static void DofBlurSize(f32 size) {
     g_Wld->m_GfxObj->applyEventDof([size](gfx::post::EventDof& dof) { dof.m_BlurSize = size; });
     as::Context::current()->done();
 }
 
+/** Turns the glow around bright things on. */
 static void EnableBloom() {
     g_Wld->m_GfxObj->applyBloom([](gfx::post::Bloom& bloom) { bloom.m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT; });
     as::Context::current()->done();
 }
 
+/** Turns the glow around bright things off. */
 static void DisableBloom() {
     g_Wld->m_GfxObj->applyBloom([](gfx::post::Bloom& bloom) { bloom.m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT; });
     as::Context::current()->done();
 }
 
+/** A model's component of kind T, or null. */
 template <class T>
 static T* FindModelComponent(gfx::models::DefaultObj* model) {
     return gfx::FindComponent<T>(model);
 }
 
-// 0x71005e06f0
+/** Sets how a map object shines by itself. */
 static void SetExEmissionParam(wld::fld::mobj::MobjHandle handle, f32 colorBlend, f32 emission) {
     gfx::models::DefaultObj* model = handle->m_ModelLoads.m_Model->getCurrentObj();
-    if (gfx::ExEmissionComponent* ex = FindModelComponent<gfx::ExEmissionComponent>(model)) {
+    if (gfx::ExtraEmissionComponent* ex = FindModelComponent<gfx::ExtraEmissionComponent>(model)) {
         ex->m_Emission = emission;
         ex->m_ColorBlend = colorBlend;
         ex->m_Enable = true;
@@ -650,52 +708,54 @@ static void SetExEmissionParam(wld::fld::mobj::MobjHandle handle, f32 colorBlend
     as::Context::current()->done();
 }
 
-// 0x71005e0860
+/** Draws the shadows of things that do not move anew. */
 static void UpdateStaticObjShadow() {
     g_Wld->m_GfxObj->updateStaticObjShadow();
     as::Context::current()->done();
 }
 
+/** Stops the motion of the map's own objects. */
 static void PauseGobjAnime() {
     gfx::g_Manager->m_GobjManager->m_IsAnimePaused = true;
     as::Context::current()->done();
 }
 
+/** Lets the map's own objects move again. */
 static void ResumeGobjAnime() {
     gfx::g_Manager->m_GobjManager->m_IsAnimePaused = false;
     as::Context::current()->done();
 }
 
-// The setter of the flag, inline in the original: the bool is converted where it is stored, after the
-// manager is loaded.
+/** Turns the drawing of map object models on or off. */
 static inline void SetDrawsModel(gfx::GobjManager* gobj, bool draws) {
     gobj->m_DrawsModel = draws;
 }
 
-// 0x71005e0b20
+/** Shows or hides the map's own objects. */
 static void SetGobjDrawModelEnable(bool enable) {
     SetDrawsModel(gfx::g_Manager->m_GobjManager, enable);
 }
 
+/** Does nothing in this version. */
 static void SetWaterAlbedoFilterLut(const as::string& name) {
     // The release build only reads the name.
     name.c_str();
     as::Context::current()->done();
 }
 
-// Freezes the screen into a blur: the early 2D scenes are hidden while it shows.
-// 0x71005e0c00
+/** Freezes the screen into a blur: the early 2D scenes are hidden while it shows. */
 static void RequestStopBlurFilter(s32 blurLevel, s32 frame, bool enableFade, f32 alphaTo) {
     g_Wld->m_GfxObj->requestStopBlur(blurLevel, frame, enableFade, alphaTo);
     as::Context::current()->done();
 }
 
-// 0x71005e0d90
+/** Ends the blur of the paused picture. */
 static void ReleaseStopBlurFilter() {
     g_Wld->m_GfxObj->releaseStopBlur();
     as::Context::current()->done();
 }
 
+/** Shows or hides the player's outline behind things. */
 static void SetPlayerSilhouetteVisibility(bool flag) {
     gfx::filters::Silhouette* silhouette = g_Wld->m_GfxObj->m_PlayerSilhouette;
     // Shown again: the silhouette fades in.
@@ -709,16 +769,19 @@ static void SetPlayerSilhouetteVisibility(bool flag) {
     as::Context::current()->done();
 }
 
+/** Shows or hides the outline that scenes use. */
 static void SetEventSilhouetteVisibility(bool flag) {
     g_Wld->m_GfxObj->m_EventSilhouette->setHiddenByScript(!flag);
     as::Context::current()->done();
 }
 
+/** Shows or hides the second outline that scenes use. */
 static void SetEventSilhouette2Visibility(bool flag) {
     g_Wld->m_GfxObj->m_EventSilhouette2->setHiddenByScript(!flag);
     as::Context::current()->done();
 }
 
+/** Sets from when on the player's outline shows. */
 static void ChangePlayerSilhouetteThreshold(f32 threshold) {
     if (gfx::filters::Silhouette* silhouette = FindRenderObj<gfx::filters::Silhouette>("PlayerSilhouette")) {
         silhouette->setThreshold(threshold);
@@ -726,6 +789,7 @@ static void ChangePlayerSilhouetteThreshold(f32 threshold) {
     as::Context::current()->done();
 }
 
+/** Shows or hides all outlines. */
 static void SetSilhouetteResolverVisibility(bool flag) {
     if (gfx::RenderObj* resolver = g_Wld->m_GfxObj->m_SilhouetteResolver) {
         resolver->m_HideFlags = (resolver->m_HideFlags & ~gfx::RenderObj::HIDE_BY_SCRIPT) | !flag;
@@ -733,6 +797,7 @@ static void SetSilhouetteResolverVisibility(bool flag) {
     as::Context::current()->done();
 }
 
+/** Keeps the player's outline as it is, or lets it change again. */
 static void FixPlayerSilhouette(bool flag) {
     gfx::filters::Silhouette* silhouette = g_Wld->m_GfxObj->m_PlayerSilhouette;
     if (flag) {
@@ -743,6 +808,7 @@ static void FixPlayerSilhouette(bool flag) {
     as::Context::current()->done();
 }
 
+/** Shows or hides the fog over the sea. */
 static void SetOceanFogVisible(bool flag) {
     if (gfx::ShapedFog* fog = FindRenderObj<gfx::ShapedFog>("OceanFog")) {
         fog->m_HideFlags = (fog->m_HideFlags & ~gfx::RenderObj::HIDE_BY_SCRIPT) | !flag;
@@ -750,7 +816,7 @@ static void SetOceanFogVisible(bool flag) {
     as::Context::current()->done();
 }
 
-// 0x71005e1630
+/** Sets the kind of the fog over the sea. */
 static void SetOceanFogMode(s32 mode) {
     gfx::ShapedFog* fog = FindRenderObj<gfx::ShapedFog>("OceanFog");
     if (fog != nullptr) {
@@ -763,6 +829,7 @@ static void SetOceanFogMode(s32 mode) {
     as::Context::current()->done();
 }
 
+/** Sets how solid the fog over the sea is. */
 static void SetOceanFogAlpha(f32 alpha) {
     gfx::ShapedFog* fog = FindRenderObj<gfx::ShapedFog>("OceanFog");
     if (fog != nullptr && fog->m_Mode == gfx::ShapedFog::MODE_ALPHA) {
@@ -771,6 +838,7 @@ static void SetOceanFogAlpha(f32 alpha) {
     as::Context::current()->done();
 }
 
+/** Sets how much the height counts in the fog over the sea. */
 static void SetOceanFogHeightAlpha(f32 alpha) {
     gfx::ShapedFog* fog = FindRenderObj<gfx::ShapedFog>("OceanFog");
     if (fog != nullptr && fog->m_Mode == gfx::ShapedFog::MODE_ALPHA) {
@@ -780,6 +848,7 @@ static void SetOceanFogHeightAlpha(f32 alpha) {
     as::Context::current()->done();
 }
 
+/** Sets how far away the neon lights are lit. */
 static void SetLitNeonZDist(f32 distance) {
     if (gfx::EnvObj* env = FindRenderObj<gfx::EnvObj>("Environment")) {
         env->m_LitNeonZDist = distance;
@@ -787,6 +856,7 @@ static void SetLitNeonZDist(f32 distance) {
     as::Context::current()->done();
 }
 
+/** Sets over which distance the neon lights come on. */
 static void SetLitNeonZWidth(f32 width) {
     if (gfx::EnvObj* env = FindRenderObj<gfx::EnvObj>("Environment")) {
         env->m_LitNeonZWidth = width;
@@ -794,30 +864,35 @@ static void SetLitNeonZWidth(f32 width) {
     as::Context::current()->done();
 }
 
+/** Turns the wavy picture on. */
 static void EnableDistortionFilter() {
     g_Wld->m_GfxObj->applyDistortionFilter(
         [](gfx::EventDistortionFilter& filter) { filter.m_HideFlags &= ~gfx::RenderObj::HIDE_BY_PARAMS; });
     as::Context::current()->done();
 }
 
+/** Turns the wavy picture off. */
 static void DisableDistortionFilter() {
     g_Wld->m_GfxObj->applyDistortionFilter(
         [](gfx::EventDistortionFilter& filter) { filter.m_HideFlags |= gfx::RenderObj::HIDE_BY_PARAMS; });
     as::Context::current()->done();
 }
 
+/** Sets how far the waves go. */
 static void SetDistortionAmplitude(f32 amplitude) {
     g_Wld->m_GfxObj->applyDistortionFilter(
         [amplitude](gfx::EventDistortionFilter& filter) { filter.m_Amplitude = amplitude; });
     as::Context::current()->done();
 }
 
+/** Sets how strong the waves are. */
 static void SetDistortionIntesity(f32 intensity) {
     g_Wld->m_GfxObj->applyDistortionFilter(
         [intensity](gfx::EventDistortionFilter& filter) { filter.m_Intensity = intensity; });
     as::Context::current()->done();
 }
 
+/** Sets how many waves there are. */
 static void SetHorizontalDistortionCycleUV(f32 u, f32 v) {
     g_Wld->m_GfxObj->applyDistortionFilter([u, v](gfx::EventDistortionFilter& filter) {
         filter.setHorizontalDistortionCycle(u, v);
@@ -825,11 +900,13 @@ static void SetHorizontalDistortionCycleUV(f32 u, f32 v) {
     as::Context::current()->done();
 }
 
+/** Sets how fast the waves run. */
 static void SetDistortionSpeed(f32 speed) {
     g_Wld->m_GfxObj->applyDistortionFilter([speed](gfx::EventDistortionFilter& filter) { filter.m_Speed = speed; });
     as::Context::current()->done();
 }
 
+/** Turns the blur around a point on, in the middle of the screen. */
 static void EnableEventRadialBlurFilter() {
     g_Wld->m_GfxObj->applyRadialBlurFilter([](gfx::EventRadialBlurFilter& filter) {
         filter.m_CenterX = 0.5f;
@@ -842,28 +919,33 @@ static void EnableEventRadialBlurFilter() {
     as::Context::current()->done();
 }
 
+/** Turns the blur around a point off. */
 static void DisableEventRadialBlurFilter() {
     g_Wld->m_GfxObj->applyRadialBlurFilter(
         [](gfx::EventRadialBlurFilter& filter) { filter.m_HideFlags |= gfx::RenderObj::HIDE_BY_PARAMS; });
     as::Context::current()->done();
 }
 
+/** Sets how far that blur goes. */
 static void SetEventRadialBlurFilterRadius(f32 radius) {
     g_Wld->m_GfxObj->applyRadialBlurFilter([radius](gfx::EventRadialBlurFilter& filter) { filter.m_Radius = radius; });
     as::Context::current()->done();
 }
 
+/** Sets how solid that blur is. */
 static void SetEventRadialBlurFilterAlpha(f32 alpha) {
     g_Wld->m_GfxObj->applyRadialBlurFilter([alpha](gfx::EventRadialBlurFilter& filter) { filter.m_Alpha = alpha; });
     as::Context::current()->done();
 }
 
+/** Sets how fine that blur is. */
 static void SetEventRadialBlurFilterSampling(s32 sampling) {
     g_Wld->m_GfxObj->applyRadialBlurFilter(
         [sampling](gfx::EventRadialBlurFilter& filter) { filter.m_Sampling = sampling; });
     as::Context::current()->done();
 }
 
+/** Sets the point of that blur. */
 static void SetEventRadialBlurFilterCenter(f32 x, f32 y) {
     g_Wld->m_GfxObj->applyRadialBlurFilter([x, y](gfx::EventRadialBlurFilter& filter) {
         filter.setCenter(x, y);
@@ -871,6 +953,7 @@ static void SetEventRadialBlurFilterCenter(f32 x, f32 y) {
     as::Context::current()->done();
 }
 
+/** Changes to the shadow settings `presetName`. */
 static void ChangeSunShadowPreset(const as::string& presetName) {
     if (gfx::DepthShadowObj* shadow = FindRenderObj<gfx::DepthShadowObj>("DynamicObjShadow")) {
         shadow->changePreset(presetName.c_str());
@@ -878,8 +961,7 @@ static void ChangeSunShadowPreset(const as::string& presetName) {
     as::Context::current()->done();
 }
 
-// Shows the monitor scene and creates its texture the first time.
-// 0x71005e2a10
+/** Shows the monitor scene and creates its texture the first time. */
 static void StartupMonitorScene() {
     if (gfx::MonitorScene* scene = FindRenderObj<gfx::MonitorScene>("monitorScene")) {
         if ((scene->m_HideFlags & (gfx::RenderObj::HIDE_BY_SCRIPT | gfx::RenderObj::HIDE_BY_PARAMS |
@@ -891,6 +973,7 @@ static void StartupMonitorScene() {
     as::Context::current()->done();
 }
 
+/** Starts the virtual scene, whose picture the monitors show. */
 static void BeginVirtualScene() {
     if (gfx::VirtualScene* scene = FindRenderObj<gfx::VirtualScene>("virtualScene")) {
         scene->m_IsBegun = true;
@@ -898,6 +981,7 @@ static void BeginVirtualScene() {
     as::Context::current()->done();
 }
 
+/** Sets whether the virtual scene starts see-through. */
 static void VirtualScene_ClearAlphaZero(bool enable) {
     if (gfx::VirtualScene* scene = FindRenderObj<gfx::VirtualScene>("virtualScene")) {
         scene->m_ClearsAlphaZero = enable;
@@ -905,6 +989,7 @@ static void VirtualScene_ClearAlphaZero(bool enable) {
     as::Context::current()->done();
 }
 
+/** Sets how many monitors show the virtual scene. */
 static void SetVirtualSceneMonitorCount(s32 monitorCount) {
     if (gfx::VirtualScene* scene = FindRenderObj<gfx::VirtualScene>("virtualScene")) {
         scene->m_MonitorCount = monitorCount;
@@ -912,8 +997,7 @@ static void SetVirtualSceneMonitorCount(s32 monitorCount) {
     as::Context::current()->done();
 }
 
-// Ends the virtual scene: the source scene's shown models get their own albedo back.
-// 0x71005e2f90
+/** Ends the virtual scene: the source scene's shown models get their own albedo back. */
 static void EndVirtualScene() {
     if (gfx::VirtualScene* scene = FindRenderObj<gfx::VirtualScene>("virtualScene")) {
         if (scene->m_IsBegun) {
@@ -935,6 +1019,7 @@ static void EndVirtualScene() {
     as::Context::current()->done();
 }
 
+/** Sets how fine the virtual scene is. */
 static void SetVirtualSceneResolutionType(s32 resolutionType) {
     gfx::VirtualScene* scene = FindRenderObj<gfx::VirtualScene>("virtualScene");
     if (scene != nullptr && scene->m_ResolutionType != resolutionType) {
@@ -944,6 +1029,7 @@ static void SetVirtualSceneResolutionType(s32 resolutionType) {
     as::Context::current()->done();
 }
 
+/** Sets the camera of the virtual scene; an `aspect` of 0 takes that of the screen. */
 static void SetVirtualSceneCamera(const math::Vec3& cameraPos, f32 aspect) {
     if (gfx::VirtualScene* scene = FindRenderObj<gfx::VirtualScene>("virtualScene")) {
         scene->m_CameraPos._v = cameraPos._v;
@@ -957,12 +1043,14 @@ static void SetVirtualSceneCamera(const math::Vec3& cameraPos, f32 aspect) {
     as::Context::current()->done();
 }
 
+/** Does nothing in this version. */
 static void VirtualScene_EnableEditMode(bool enableEditMode) {
     // The edit mode is a debug feature: the release build only looks the scene up.
     FindRenderObj<gfx::VirtualScene>("virtualScene");
     as::Context::current()->done();
 }
 
+/** Lets the camera of the virtual scene show no perspective. */
 static void SetVirtualSceneCameraOrtho() {
     if (gfx::VirtualScene* scene = FindRenderObj<gfx::VirtualScene>("virtualScene")) {
         scene->m_CameraType = gfx::VirtualScene::CAMERA_ORTHO;
@@ -970,6 +1058,7 @@ static void SetVirtualSceneCameraOrtho() {
     as::Context::current()->done();
 }
 
+/** Turns the shading of corners on or off. */
 static void SetSSAOVisible(bool visible) {
     if (gfx::SsaoObj* ssao = FindRenderObj<gfx::SsaoObj>("SSAO")) {
         ssao->m_IsHidden = !visible;
@@ -977,6 +1066,7 @@ static void SetSSAOVisible(bool visible) {
     as::Context::current()->done();
 }
 
+/** Sets how strong the shading of corners is. */
 static void SetSSAOAlpha(f32 alpha) {
     if (gfx::SsaoObj* ssao = FindRenderObj<gfx::SsaoObj>("SSAO")) {
         ssao->m_Intensity = std::min(std::max(alpha, 0.0f), 1.0f);
@@ -984,6 +1074,7 @@ static void SetSSAOAlpha(f32 alpha) {
     as::Context::current()->done();
 }
 
+/** Sets whether only characters are shaded so. */
 static void SetSSAOFlagOnlyChara(bool flag) {
     if (gfx::SsaoObj* ssao = FindRenderObj<gfx::SsaoObj>("SSAO")) {
         ssao->m_AppliesOnlyToChara = flag;
@@ -991,6 +1082,7 @@ static void SetSSAOFlagOnlyChara(bool flag) {
     as::Context::current()->done();
 }
 
+/** Sets whether that shading works only on the material's own shading. */
 static void SetSSAOApplyOnlyAR(bool applyOnlyAr) {
     if (gfx::SsaoObj* ssao = FindRenderObj<gfx::SsaoObj>("SSAO")) {
         ssao->m_AppliesOnlyToAR = applyOnlyAr;
@@ -998,14 +1090,17 @@ static void SetSSAOApplyOnlyAR(bool applyOnlyAr) {
     as::Context::current()->done();
 }
 
+/** Does nothing in this version. */
 static void StopFieldTimeForCaptureScene() {
     as::Context::current()->done();
 }
 
+/** Does nothing in this version. */
 static void StartFieldTimeForCaptureScene() {
     as::Context::current()->done();
 }
 
+/** Sets which captured picture is used. */
 static void SetCaptureImageIndex(s32 index) {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->m_CaptureIndex = index;
@@ -1013,6 +1108,7 @@ static void SetCaptureImageIndex(s32 index) {
     as::Context::current()->done();
 }
 
+/** Clears the captured pictures. */
 static void ClearCaptureImage() {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->m_StackIndex = 0;
@@ -1021,6 +1117,7 @@ static void ClearCaptureImage() {
     as::Context::current()->done();
 }
 
+/** Changes between the two captured pictures. */
 static void PushCaptureImage() {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->m_StackIndex = 1 - capture->m_StackIndex;
@@ -1028,6 +1125,7 @@ static void PushCaptureImage() {
     as::Context::current()->done();
 }
 
+/** Sets the outside mask of the captured picture. */
 static void SetCaptureExtMaskType(s32 extMaskType) {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->m_ExtMaskType = extMaskType;
@@ -1035,6 +1133,7 @@ static void SetCaptureExtMaskType(s32 extMaskType) {
     as::Context::current()->done();
 }
 
+/** Sets the mask made with the captured picture. */
 static void SetCaptureCreateMaskType(s32 createMaskType) {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->m_CreateMaskType = createMaskType;
@@ -1042,6 +1141,7 @@ static void SetCaptureCreateMaskType(s32 createMaskType) {
     as::Context::current()->done();
 }
 
+/** Sets the part of the screen that is captured. */
 static void CaptureSetViewport(f32 x, f32 y, f32 width, f32 height) {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->m_UsesViewport = true;
@@ -1050,6 +1150,7 @@ static void CaptureSetViewport(f32 x, f32 y, f32 width, f32 height) {
     as::Context::current()->done();
 }
 
+/** The part of the screen that was captured. */
 static math::Vec4 GetCurrentCaptureRange() {
     gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage");
     math::Vec4 range(0.0f, 0.0f, 0.0f, 0.0f);
@@ -1060,6 +1161,7 @@ static math::Vec4 GetCurrentCaptureRange() {
     return range;
 }
 
+/** Captures the picture, as `copyType` says. */
 static void CaptureScene(s32 copyType) {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->requestCapture(copyType);
@@ -1067,6 +1169,7 @@ static void CaptureScene(s32 copyType) {
     as::Context::current()->done();
 }
 
+/** Captures only what is in the mask. */
 static void CaptureSceneOnlyMask() {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->requestCapture(0);
@@ -1074,6 +1177,7 @@ static void CaptureSceneOnlyMask() {
     as::Context::current()->done();
 }
 
+/** Captures everything but what is in the mask. */
 static void CaptureSceneExcludeMask() {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->requestCapture(1);
@@ -1081,6 +1185,7 @@ static void CaptureSceneExcludeMask() {
     as::Context::current()->done();
 }
 
+/** Captures the whole picture. */
 static void CaptureSceneAll() {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->requestCapture(2);
@@ -1088,6 +1193,7 @@ static void CaptureSceneAll() {
     as::Context::current()->done();
 }
 
+/** Captures the picture with the interface. */
 static void CaptureSceneUI() {
     gfx::CaptureImageUI* captureUi = FindRenderObj<gfx::CaptureImageUI>("CaptureImageUI");
     gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage");
@@ -1099,6 +1205,7 @@ static void CaptureSceneUI() {
     as::Context::current()->done();
 }
 
+/** Captures the picture after the scene that is drawn apart. */
 static void CaptureScene_AfterOffscreen() {
     if (gfx::SceneObjOffscreen* scene = FindRenderObj<gfx::SceneObjOffscreen>("offScreenScene")) {
         scene->m_CapturesAfterDraw = true;
@@ -1106,6 +1213,7 @@ static void CaptureScene_AfterOffscreen() {
     as::Context::current()->done();
 }
 
+/** Shows the captured picture on a model of the scene that is drawn apart. */
 static void CaptureSet(const as::string& modelName) {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->setToModel(modelName.c_str(), "offScreenScene", nullptr, "_a0", false);
@@ -1113,6 +1221,7 @@ static void CaptureSet(const as::string& modelName) {
     as::Context::current()->done();
 }
 
+/** Shows the captured picture on a model of the map. */
 static void CaptureSet_Fld3D(const as::string& modelName) {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->setToModel(modelName.c_str(), "fldScene3d", nullptr, "_a0", false);
@@ -1120,6 +1229,7 @@ static void CaptureSet_Fld3D(const as::string& modelName) {
     as::Context::current()->done();
 }
 
+/** Shows the captured picture on a model of the battle. */
 static void CaptureSet_Btl3D(const as::string& modelName) {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->setToModel(modelName.c_str(), "btlScene3d", nullptr, "_a0", false);
@@ -1127,6 +1237,7 @@ static void CaptureSet_Btl3D(const as::string& modelName) {
     as::Context::current()->done();
 }
 
+/** The same on one material. */
 static void CaptureSet_Fld3D(const as::string& modelName, const as::string& materialName) {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->setToModel(modelName.c_str(), "fldScene3d", materialName.c_str(), "_a0", false);
@@ -1134,6 +1245,7 @@ static void CaptureSet_Fld3D(const as::string& modelName, const as::string& mate
     as::Context::current()->done();
 }
 
+/** The same on one material. */
 static void CaptureSet_Btl3D(const as::string& modelName, const as::string& materialName) {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->setToModel(modelName.c_str(), "btlScene3d", materialName.c_str(), "_a0", false);
@@ -1141,6 +1253,7 @@ static void CaptureSet_Btl3D(const as::string& modelName, const as::string& mate
     as::Context::current()->done();
 }
 
+/** Shows one of the two captured pictures on a model of the scene that is drawn apart. */
 static void CaptureSet(const as::string& modelName, bool useStackTex) {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->setToModel(modelName.c_str(), "offScreenScene", nullptr, "_a0", useStackTex);
@@ -1148,6 +1261,7 @@ static void CaptureSet(const as::string& modelName, bool useStackTex) {
     as::Context::current()->done();
 }
 
+/** The same on one material. */
 static void CaptureSet(const as::string& modelName, const as::string& materialName, bool useStackTex) {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->setToModel(modelName.c_str(), "offScreenScene", materialName.c_str(), "_a0", useStackTex);
@@ -1155,6 +1269,7 @@ static void CaptureSet(const as::string& modelName, const as::string& materialNa
     as::Context::current()->done();
 }
 
+/** Lets the scene that is drawn apart mix with the captured picture. */
 static void Offscreen_BeginBlendCaptureImage() {
     if (gfx::SceneObjOffscreen* scene = FindRenderObj<gfx::SceneObjOffscreen>("offScreenScene")) {
         scene->m_BlendsCaptureImage = true;
@@ -1163,6 +1278,7 @@ static void Offscreen_BeginBlendCaptureImage() {
     as::Context::current()->done();
 }
 
+/** Ends that mix. */
 static void Offscreen_EndBlendCaptureImage() {
     if (gfx::SceneObjOffscreen* scene = FindRenderObj<gfx::SceneObjOffscreen>("offScreenScene")) {
         scene->m_CaptureImageAlpha = 0.0f;
@@ -1171,6 +1287,7 @@ static void Offscreen_EndBlendCaptureImage() {
     as::Context::current()->done();
 }
 
+/** Sets how solid the captured picture is in that mix. */
 static void Offscreen_SetBlendCaptureImageAlpha(f32 alpha) {
     if (gfx::SceneObjOffscreen* scene = FindRenderObj<gfx::SceneObjOffscreen>("offScreenScene")) {
         scene->m_CaptureImageAlpha = alpha;
@@ -1178,6 +1295,7 @@ static void Offscreen_SetBlendCaptureImageAlpha(f32 alpha) {
     as::Context::current()->done();
 }
 
+/** Marks the scene that is drawn apart as one of the tutorial. */
 static void Offscreen_SetTutorialEventFlag(bool tutorialEvetFlag) {
     if (gfx::SceneObjOffscreen* scene = FindRenderObj<gfx::SceneObjOffscreen>("offScreenScene")) {
         scene->m_IsTutorialEvent = tutorialEvetFlag;
@@ -1185,6 +1303,7 @@ static void Offscreen_SetTutorialEventFlag(bool tutorialEvetFlag) {
     as::Context::current()->done();
 }
 
+/** Sets how much the light counts in the scene that is drawn apart. */
 static void Offscreen_SetBlendLightingRate(f32 blendRate) {
     if (gfx::OffScreenShadowObj* shadow = FindRenderObj<gfx::OffScreenShadowObj>("dropShadowObj")) {
         shadow->m_Params.m_LightingBlendRate = blendRate;
@@ -1192,6 +1311,7 @@ static void Offscreen_SetBlendLightingRate(f32 blendRate) {
     as::Context::current()->done();
 }
 
+/** Lets the shadows of that scene have settings of their own. */
 static void OffscreenShadow_EnableOverwriteParams() {
     if (gfx::OffScreenShadowObj* shadow = FindRenderObj<gfx::OffScreenShadowObj>("dropShadowObj")) {
         shadow->m_OverwritesParams = true;
@@ -1199,6 +1319,7 @@ static void OffscreenShadow_EnableOverwriteParams() {
     as::Context::current()->done();
 }
 
+/** Ends the shadows' own settings. */
 static void OffscreenShadow_DisableOverwriteParams() {
     if (gfx::OffScreenShadowObj* shadow = FindRenderObj<gfx::OffScreenShadowObj>("dropShadowObj")) {
         shadow->m_OverwritesParams = false;
@@ -1206,6 +1327,7 @@ static void OffscreenShadow_DisableOverwriteParams() {
     as::Context::current()->done();
 }
 
+/** Sets whether the shadows of that scene end close behind it. */
 static void OffscreenShadow_TightClipFar(bool enable) {
     if (gfx::OffScreenShadowObj* shadow = FindRenderObj<gfx::OffScreenShadowObj>("dropShadowObj")) {
         shadow->m_TightClipsFar = enable;
@@ -1213,6 +1335,7 @@ static void OffscreenShadow_TightClipFar(bool enable) {
     as::Context::current()->done();
 }
 
+/** Turns the shadows of that scene on or off. */
 static void OffscreenShadow_SetEnabled(bool enable) {
     if (gfx::OffScreenShadowObj* shadow = FindRenderObj<gfx::OffScreenShadowObj>("dropShadowObj")) {
         shadow->m_IsEnabled = enable;
@@ -1220,6 +1343,7 @@ static void OffscreenShadow_SetEnabled(bool enable) {
     as::Context::current()->done();
 }
 
+/** Lets the scene that is drawn apart have settings of its own. */
 static void Offscreen_EnableOverwriteParams() {
     if (gfx::SceneObjOffscreen* scene = FindRenderObj<gfx::SceneObjOffscreen>("offScreenScene")) {
         scene->m_OverwritesParams = true;
@@ -1227,6 +1351,7 @@ static void Offscreen_EnableOverwriteParams() {
     as::Context::current()->done();
 }
 
+/** Ends that scene's own settings. */
 static void Offscreen_DisableOverwriteParams() {
     if (gfx::SceneObjOffscreen* scene = FindRenderObj<gfx::SceneObjOffscreen>("offScreenScene")) {
         scene->m_OverwritesParams = false;
@@ -1234,6 +1359,7 @@ static void Offscreen_DisableOverwriteParams() {
     as::Context::current()->done();
 }
 
+/** Sets how near and how far that scene is drawn. */
 static void Offscreen_SetCameraParam(f32 near, f32 far) {
     if (gfx::SceneObjOffscreen* scene = FindRenderObj<gfx::SceneObjOffscreen>("offScreenScene")) {
         scene->m_CameraNear = near;
@@ -1243,6 +1369,7 @@ static void Offscreen_SetCameraParam(f32 near, f32 far) {
     as::Context::current()->done();
 }
 
+/** Sets whether the light of that scene comes from the other side. */
 static void OffscreenShadow_SetReverseLightDir(bool enable) {
     if (gfx::OffScreenShadowObj* shadow = FindRenderObj<gfx::OffScreenShadowObj>("dropShadowObj")) {
         shadow->m_ReversesLightDir = enable;
@@ -1250,6 +1377,7 @@ static void OffscreenShadow_SetReverseLightDir(bool enable) {
     as::Context::current()->done();
 }
 
+/** Takes the door's shape away, so that the whole map shows. */
 static void HouseDoorFilterBegin_Map(math::Vec3 clearColor) {
     if (gfx::HouseDoorFilter* filter = FindRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter")) {
         filter->m_DoorShape = nullptr;
@@ -1257,8 +1385,7 @@ static void HouseDoorFilterBegin_Map(math::Vec3 clearColor) {
     as::Context::current()->done();
 }
 
-// Starts the filter on the door of the map object `handle` (`clearColor` is not read).
-// 0x71005e69f0
+/** Starts the filter on the door of the map object `handle` (`clearColor` is not read). */
 static void HouseDoorFilterBegin(const math::Vec3& clearColor, wld::fld::mobj::MobjHandle handle) {
     if (gfx::HouseDoorFilter* filter = FindRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter")) {
         gfx::models::DefaultObj* door = handle->m_ModelLoads.m_Model->getCurrentObj();
@@ -1270,6 +1397,7 @@ static void HouseDoorFilterBegin(const math::Vec3& clearColor, wld::fld::mobj::M
     as::Context::current()->done();
 }
 
+/** Sets the mask used when a house opens. */
 static void HouseDoorFilterSetMask(s32 stencilMaskMode) {
     if (gfx::HouseDoorFilter* filter = FindRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter")) {
         filter->m_StencilMaskMode = stencilMaskMode;
@@ -1277,6 +1405,7 @@ static void HouseDoorFilterSetMask(s32 stencilMaskMode) {
     as::Context::current()->done();
 }
 
+/** Starts the fade between the inside and the outside of a house. */
 static void HouseDoorFilterFadeStart(f32 fadetimeSec, f32 beginAlpha, f32 endAlpha) {
     if (gfx::HouseDoorFilter* filter = FindRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter")) {
         filter->m_UsesExtAlphaFade = false;
@@ -1291,6 +1420,7 @@ static void HouseDoorFilterFadeStart(f32 fadetimeSec, f32 beginAlpha, f32 endAlp
     as::Context::current()->done();
 }
 
+/** Sets the curve of that fade. */
 static void HouseDoorFilterSetExtAlphaFade(f32 expornent) {
     if (gfx::HouseDoorFilter* filter = FindRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter")) {
         filter->m_ExtAlphaExponent = expornent;
@@ -1299,6 +1429,7 @@ static void HouseDoorFilterSetExtAlphaFade(f32 expornent) {
     as::Context::current()->done();
 }
 
+/** Ends that fade. */
 static void HouseDoorFilterFadeEnd() {
     if (gfx::HouseDoorFilter* filter = FindRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter")) {
         filter->m_IsFading = false;
@@ -1317,6 +1448,7 @@ static void HouseDoorFilterFadeEnd() {
     as::Context::current()->done();
 }
 
+/** Starts the fade of the light baked into the map. */
 static void HouseDoorFilterBakeFadeStart(f32 fadetimeSec, f32 beginAlpha, f32 endAlpha) {
     if (gfx::HouseDoorFilter* filter = FindRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter")) {
         filter->m_UsesExtAlphaFade = false;
@@ -1331,6 +1463,7 @@ static void HouseDoorFilterBakeFadeStart(f32 fadetimeSec, f32 beginAlpha, f32 en
     as::Context::current()->done();
 }
 
+/** Shows the whole map again. */
 static void HouseDoorFilterShowMapAll() {
     if (gfx::HouseDoorFilter* filter = FindRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter")) {
         filter->showMapAll();
@@ -1338,8 +1471,7 @@ static void HouseDoorFilterShowMapAll() {
     as::Context::current()->done();
 }
 
-// Shows the shapes of the node `nodeName` on the map and on the door.
-// 0x71005e73b0
+/** Shows the shapes of the node `nodeName` on the map and on the door. */
 static void HouseDoorFilterShowMapShape(const as::string& nodeName) {
     if (gfx::HouseDoorFilter* filter = FindRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter")) {
         const char* name = nodeName.c_str();
@@ -1349,6 +1481,7 @@ static void HouseDoorFilterShowMapShape(const as::string& nodeName) {
     as::Context::current()->done();
 }
 
+/** Hides the parts of the map that the mask does not capture. */
 static void HouseDoorFilterHideMapShape_NotCaptureMask() {
     if (gfx::HouseDoorFilter* filter = FindRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter")) {
         filter->hideMapShapeNotCaptureMask();
@@ -1356,6 +1489,7 @@ static void HouseDoorFilterHideMapShape_NotCaptureMask() {
     as::Context::current()->done();
 }
 
+/** Ends the view into a house. */
 static void HouseDoorFilterEnd() {
     if (gfx::HouseDoorFilter* filter = FindRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter")) {
         filter->end();
@@ -1363,16 +1497,19 @@ static void HouseDoorFilterEnd() {
     as::Context::current()->done();
 }
 
+/** Lets the picture start at the filters. */
 static void SetStartDrawPriotiryToFilter() {
     gfx::g_Manager->m_Renderer->m_StartDrawPriority = 208;
     as::Context::current()->done();
 }
 
+/** Lets the picture start at the interface. */
 static void SetStartDrawPriotiryToHudUi() {
     gfx::g_Manager->m_Renderer->m_StartDrawPriority = 224;
     as::Context::current()->done();
 }
 
+/** Shows or hides the drawing step `name`. */
 static void SetRenderObjVisible(const as::string& name, bool visible) {
     gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
     if (gfx::RenderObj* obj = renderer->findObj(name.c_str())) {
@@ -1381,6 +1518,7 @@ static void SetRenderObjVisible(const as::string& name, bool visible) {
     as::Context::current()->done();
 }
 
+/** Turns the picture of an old monitor on. */
 static void EnableEventMonitorFilter() {
     g_Wld->m_GfxObj->applyMonitorFilter([](gfx::EventMonitorFilter& filter) {
         filter.m_ScrollElapsed = 0.0f;
@@ -1389,17 +1527,17 @@ static void EnableEventMonitorFilter() {
     as::Context::current()->done();
 }
 
+/** Turns the picture of an old monitor off. */
 static void DisableEventMonitorFilter() {
     g_Wld->m_GfxObj->applyMonitorFilter(
         [](gfx::EventMonitorFilter& filter) { filter.m_HideFlags |= gfx::RenderObj::HIDE_BY_PARAMS; });
     as::Context::current()->done();
 }
 
+/** Sets whether that filter works before the bright colours are brought down. */
 static void SetEventMonitorFilterHdrPass(bool enable) {
     // The filter is drawn before the HDR passes when it is one of them, else after the 2D layer.
     gfx::g_Manager->m_Renderer->setDrawPriority("EventMonitorFilter", enable ? 142 : 233);
-    // The lambda
-    // 0x71005ef8b8
     u8 flag = enable;
     g_Wld->m_GfxObj->applyMonitorFilter([flag](gfx::EventMonitorFilter& filter) {
         bool hdr = flag;
@@ -1409,6 +1547,7 @@ static void SetEventMonitorFilterHdrPass(bool enable) {
     as::Context::current()->done();
 }
 
+/** Sets how far the red and the blue of that picture are moved. */
 static void SetEventMonitorCromaticAberration(bool enable, f32 ur, f32 vr, f32 ub, f32 vb) {
     g_Wld->m_GfxObj->applyMonitorFilter([enable, ur, vr, ub, vb](gfx::EventMonitorFilter& filter) {
         filter.m_EnablesCromaticAberration = enable;
@@ -1417,6 +1556,7 @@ static void SetEventMonitorCromaticAberration(bool enable, f32 ur, f32 vr, f32 u
     as::Context::current()->done();
 }
 
+/** Sets how strong the colours of that picture are. */
 static void SetEventMonitorSaturation(bool enable, f32 scale) {
     g_Wld->m_GfxObj->applyMonitorFilter([enable, scale](gfx::EventMonitorFilter& filter) {
         filter.m_EnablesSaturation = enable;
@@ -1425,6 +1565,7 @@ static void SetEventMonitorSaturation(bool enable, f32 scale) {
     as::Context::current()->done();
 }
 
+/** Sets how bright that picture is. */
 static void SetEventMonitorValue(bool enable, f32 scale) {
     g_Wld->m_GfxObj->applyMonitorFilter([enable, scale](gfx::EventMonitorFilter& filter) {
         filter.m_EnablesValue = enable;
@@ -1433,6 +1574,7 @@ static void SetEventMonitorValue(bool enable, f32 scale) {
     as::Context::current()->done();
 }
 
+/** Sets how much the frames of that picture run into each other. */
 static void SetEventMonitorMotionBlur(bool enable, f32 alpha) {
     g_Wld->m_GfxObj->applyMonitorFilter([enable, alpha](gfx::EventMonitorFilter& filter) {
         filter.setMotionBlurEnabled(enable);
@@ -1441,6 +1583,7 @@ static void SetEventMonitorMotionBlur(bool enable, f32 alpha) {
     as::Context::current()->done();
 }
 
+/** Sets the lines of that picture. */
 static void SetEventMonitorScanline(bool enable, f32 alpha) {
     g_Wld->m_GfxObj->applyMonitorFilter([enable, alpha](gfx::EventMonitorFilter& filter) {
         filter.m_EnablesScanline = enable;
@@ -1449,6 +1592,7 @@ static void SetEventMonitorScanline(bool enable, f32 alpha) {
     as::Context::current()->done();
 }
 
+/** Sets the noise of that picture. */
 static void SetEventMonitorNoise(bool enable, f32 alpha) {
     g_Wld->m_GfxObj->applyMonitorFilter([enable, alpha](gfx::EventMonitorFilter& filter) {
         filter.m_EnablesNoise = enable;
@@ -1457,6 +1601,7 @@ static void SetEventMonitorNoise(bool enable, f32 alpha) {
     as::Context::current()->done();
 }
 
+/** Sets the colour bars of that picture. */
 static void SetEventMonitorColorbar(bool enable, f32 alpha) {
     g_Wld->m_GfxObj->applyMonitorFilter([enable, alpha](gfx::EventMonitorFilter& filter) {
         filter.m_EnablesColorbar = enable;
@@ -1465,6 +1610,7 @@ static void SetEventMonitorColorbar(bool enable, f32 alpha) {
     as::Context::current()->done();
 }
 
+/** Sets how that picture runs up or down. */
 static void SetEventMonitorScroll(bool enable, f32 speed, f32 threshold, f32 time) {
     g_Wld->m_GfxObj->applyMonitorFilter([enable, speed, threshold, time](gfx::EventMonitorFilter& filter) {
         filter.m_EnablesScroll = enable;
@@ -1475,11 +1621,13 @@ static void SetEventMonitorScroll(bool enable, f32 speed, f32 threshold, f32 tim
     as::Context::current()->done();
 }
 
+/** Starts that run anew. */
 static void ResetEventMonitorScrollTime() {
     g_Wld->m_GfxObj->applyMonitorFilter([](gfx::EventMonitorFilter& filter) { filter.m_ScrollElapsed = 0.0f; });
     as::Context::current()->done();
 }
 
+/** Sets how round that picture is. */
 static void SetEventMonitorCurve(bool enable, f32 rate) {
     g_Wld->m_GfxObj->applyMonitorFilter([enable, rate](gfx::EventMonitorFilter& filter) {
         filter.m_EnablesCurve = enable;
@@ -1488,6 +1636,7 @@ static void SetEventMonitorCurve(bool enable, f32 rate) {
     as::Context::current()->done();
 }
 
+/** Sets whether the picture is made sharper in another way. */
 static void SetSharpFilterExMode(bool enable) {
     if (gfx::PreHUD* preHud = FindRenderObj<gfx::PreHUD>("PreHUD")) {
         preHud->m_UsesSharpFilterExMode = enable;
@@ -1495,6 +1644,7 @@ static void SetSharpFilterExMode(bool enable) {
     as::Context::current()->done();
 }
 
+/** Starts the blur that mixes the last pictures in, over `msec` milliseconds. */
 static void envBlurOn(s32 msec) {
     gfx::EventFeedbackBlurFilter* filter = FindRenderObj<gfx::EventFeedbackBlurFilter>("EventFeedbackBlurFilter");
     if (as::Context::running()->isFirstCall()) {
@@ -1518,6 +1668,7 @@ static void envBlurOn(s32 msec) {
     as::Context::running()->wait();
 }
 
+/** The same once. */
 static void envBlurOnceOn(s32 msec) {
     gfx::EventFeedbackBlurFilter* filter = FindRenderObj<gfx::EventFeedbackBlurFilter>("EventFeedbackBlurFilter");
     if (as::Context::running()->isFirstCall()) {
@@ -1541,6 +1692,7 @@ static void envBlurOnceOn(s32 msec) {
     as::Context::running()->wait();
 }
 
+/** Ends that blur. */
 static void envBlurStop() {
     gfx::EventFeedbackBlurFilter* filter = dynamic_cast<gfx::EventFeedbackBlurFilter*>(
         gfx::g_Manager->m_Renderer->findObj("EventFeedbackBlurFilter"));
@@ -1549,6 +1701,7 @@ static void envBlurStop() {
     as::Context::current()->done();
 }
 
+/** Sets how brown the picture is. */
 static void SetSepiaColorFilter(f32 alpha) {
     if (gfx::filters::Fxaa* fxaa = FindRenderObj<gfx::filters::Fxaa>("FXAA")) {
         fxaa->m_SepiaAlpha = alpha;
@@ -1556,36 +1709,43 @@ static void SetSepiaColorFilter(f32 alpha) {
     as::Context::current()->done();
 }
 
+/** Changes to the characters' settings `id`. */
 static void ChangeCharaParams(const as::string& id) {
     const char* name = id.c_str();
     gfx::g_Manager->m_Renderer->changeCharaParams(name, strlen(name), true, false);
     as::Context::current()->done();
 }
 
+/** The characters' settings in use. */
 static as::string GetCurrentCharaParamsId() {
     return as::string(gfx::g_Manager->m_Renderer->m_CharaParamsId.c_str());
 }
 
+/** Changes to the items' settings `id`. */
 static void ChangeItemParams(const as::string& id) {
     const char* name = id.c_str();
     gfx::g_Manager->m_Renderer->changeItemParams(name, strlen(name), true, false, false);
     as::Context::current()->done();
 }
 
+/** The items' settings in use. */
 static as::string GetCurrentItemParamsId() {
     return as::string(gfx::g_Manager->m_Renderer->m_ItemParamsId.c_str());
 }
 
+/** Changes to the effects' settings `id`. */
 static void ChangeEffectParams(const as::string& id) {
     const char* name = id.c_str();
     gfx::g_Manager->m_Renderer->m_EffectParams->change(name, strlen(name), true, false);
     as::Context::current()->done();
 }
 
+/** The effects' settings in use. */
 static as::string GetCurrentEffectParamsId() {
     return as::string(gfx::g_Manager->m_Renderer->m_EffectParams->m_Id.c_str());
 }
 
+/** Changes to the settings `id` of the characters, items and effects, if they exist. */
 static void TryChangeOtherParams(const as::string& id) {
     const char* name = id.c_str();
     gfx::g_Manager->m_Renderer->changeCharaParams(name, strlen(name), true, true);
@@ -1594,6 +1754,7 @@ static void TryChangeOtherParams(const as::string& id) {
     as::Context::current()->done();
 }
 
+/** Sets how much the shadow works on the decals with the tag `tag`. */
 static void SetApplyRateToDecalWithTag_Shadow(const as::string& tag, f32 applyRate) {
     gfx::SceneObj* scene = g_Wld->m_GfxObj->getSceneObj();
     scene->waitUpdateTask();
@@ -1612,6 +1773,7 @@ static void SetApplyRateToDecalWithTag_Shadow(const as::string& tag, f32 applyRa
     as::Context::current()->done();
 }
 
+/** Sets how much the shading of corners works on the decals with the tag `tag`. */
 static void SetApplyRateToDecalWithTag_Occlusion(const as::string& tag, f32 applyRate) {
     gfx::SceneObj* scene = g_Wld->m_GfxObj->getSceneObj();
     scene->waitUpdateTask();
@@ -1630,6 +1792,7 @@ static void SetApplyRateToDecalWithTag_Occlusion(const as::string& tag, f32 appl
     as::Context::current()->done();
 }
 
+/** Sets how much the light works on the decals with the tag `tag`. */
 static void SetApplyRateToDecalWithTag_Light(const as::string& tag, f32 applyRate) {
     gfx::SceneObj* scene = g_Wld->m_GfxObj->getSceneObj();
     scene->waitUpdateTask();
@@ -1649,6 +1812,7 @@ static void SetApplyRateToDecalWithTag_Light(const as::string& tag, f32 applyRat
     as::Context::current()->done();
 }
 
+/** Sets where the shadow maps begin when they are divided by themselves. */
 static void SetCascadeAutoSplitNear_DynamicObjShadow(f32 autoSplitNear) {
     if (gfx::DepthShadowObj* shadow = FindRenderObj<gfx::DepthShadowObj>("DynamicObjShadow")) {
         shadow->m_CascadeAutoSplitNear = autoSplitNear;
@@ -1656,6 +1820,7 @@ static void SetCascadeAutoSplitNear_DynamicObjShadow(f32 autoSplitNear) {
     as::Context::current()->done();
 }
 
+/** Sets where the shadow maps end when they are divided by themselves. */
 static void SetCascadeAutoSplitFar_DynamicObjShadow(f32 autoSplitFar) {
     if (gfx::DepthShadowObj* shadow = FindRenderObj<gfx::DepthShadowObj>("DynamicObjShadow")) {
         shadow->m_CascadeAutoSplitFar = autoSplitFar;
@@ -1663,6 +1828,7 @@ static void SetCascadeAutoSplitFar_DynamicObjShadow(f32 autoSplitFar) {
     as::Context::current()->done();
 }
 
+/** Sets whether the shadow maps are divided by themselves. */
 static void SetAutoSplitCascade_DynamicObjShadow(bool enable) {
     if (gfx::DepthShadowObj* shadow = FindRenderObj<gfx::DepthShadowObj>("DynamicObjShadow")) {
         shadow->m_AutoSplitsCascade = enable;
@@ -1670,6 +1836,7 @@ static void SetAutoSplitCascade_DynamicObjShadow(bool enable) {
     as::Context::current()->done();
 }
 
+/** Sets where the near shadow map changes to the middle one. */
 static void SetCascadeSplitNearMiddle_DynamicObjShadow(f32 splitNearMiddle) {
     if (gfx::DepthShadowObj* shadow = FindRenderObj<gfx::DepthShadowObj>("DynamicObjShadow")) {
         shadow->m_CascadeSplitNearMiddle = splitNearMiddle;
@@ -1677,6 +1844,7 @@ static void SetCascadeSplitNearMiddle_DynamicObjShadow(f32 splitNearMiddle) {
     as::Context::current()->done();
 }
 
+/** Sets where the middle shadow map changes to the far one. */
 static void SetCascadeSplitMiddleFar_DynamicObjShadow(f32 splitMiddleFar) {
     if (gfx::DepthShadowObj* shadow = FindRenderObj<gfx::DepthShadowObj>("DynamicObjShadow")) {
         shadow->m_CascadeSplitMiddleFar = splitMiddleFar;
@@ -1684,6 +1852,7 @@ static void SetCascadeSplitMiddleFar_DynamicObjShadow(f32 splitMiddleFar) {
     as::Context::current()->done();
 }
 
+/** Sets where the far shadow map fades out. */
 static void SetCascadeSplitFarFadeOut_DynamicObjShadow(f32 splitFarFadeOut) {
     if (gfx::DepthShadowObj* shadow = FindRenderObj<gfx::DepthShadowObj>("DynamicObjShadow")) {
         shadow->m_CascadeSplitFarFadeOut = splitFarFadeOut;
@@ -1691,6 +1860,7 @@ static void SetCascadeSplitFarFadeOut_DynamicObjShadow(f32 splitFarFadeOut) {
     as::Context::current()->done();
 }
 
+/** Sets how soft the shadows are. */
 static void SetBlurIntensity_DynamicObjShadow(f32 blurIntenisty) {
     if (gfx::DepthShadowObj* shadow = FindRenderObj<gfx::DepthShadowObj>("DynamicObjShadow")) {
         shadow->m_BlurIntensity = blurIntenisty;
@@ -1698,6 +1868,7 @@ static void SetBlurIntensity_DynamicObjShadow(f32 blurIntenisty) {
     as::Context::current()->done();
 }
 
+/** Sets the depth offset of the soft shadows. */
 static void SetBlurBias_DynamicObjShadow(f32 blurBias) {
     if (gfx::DepthShadowObj* shadow = FindRenderObj<gfx::DepthShadowObj>("DynamicObjShadow")) {
         shadow->m_BlurBias = blurBias;
@@ -1705,6 +1876,7 @@ static void SetBlurBias_DynamicObjShadow(f32 blurBias) {
     as::Context::current()->done();
 }
 
+/** Sets how far the shadow volumes reach. */
 static void SetVolumeExtrudeDist_DynamicObjShadow(f32 volumeExtrudeDist) {
     if (gfx::DepthShadowObj* shadow = FindRenderObj<gfx::DepthShadowObj>("DynamicObjShadow")) {
         shadow->m_VolumeExtrudeDist = volumeExtrudeDist;
@@ -1712,6 +1884,7 @@ static void SetVolumeExtrudeDist_DynamicObjShadow(f32 volumeExtrudeDist) {
     as::Context::current()->done();
 }
 
+/** Sets a direction of their own for the shadows. */
 static void SetCustomLightDir_DynamicObjShadow(f32 azimuth, f32 altitude) {
     if (gfx::DepthShadowObj* shadow = FindRenderObj<gfx::DepthShadowObj>("DynamicObjShadow")) {
         shadow->m_CustomLightAzimuth = azimuth;
@@ -1721,6 +1894,7 @@ static void SetCustomLightDir_DynamicObjShadow(f32 azimuth, f32 altitude) {
     as::Context::current()->done();
 }
 
+/** Lets the scene draw its late models. */
 static void SetEnablePostDraw_ForwardDefault() {
     if (gfx::SceneObjForwardDefault* scene = FindRenderObj<gfx::SceneObjForwardDefault>("fldForwardDefault")) {
         scene->m_EnablesPostDraw = true;
@@ -1728,6 +1902,7 @@ static void SetEnablePostDraw_ForwardDefault() {
     as::Context::current()->done();
 }
 
+/** Keeps the scene from drawing its late models. */
 static void SetDisablePostDraw_ForwardDefault() {
     if (gfx::SceneObjForwardDefault* scene = FindRenderObj<gfx::SceneObjForwardDefault>("fldForwardDefault")) {
         scene->m_EnablesPostDraw = false;
@@ -1735,6 +1910,7 @@ static void SetDisablePostDraw_ForwardDefault() {
     as::Context::current()->done();
 }
 
+/** Sets whether the shadows of NPCs are finer. */
 static void SetHighQualityPeraShadowForNPC(bool useHighQuality) {
     if (gfx::PeraObjShadow* shadow = FindRenderObj<gfx::PeraObjShadow>("PeraObjShadow")) {
         shadow->m_UsesHighQualityForNpc = useHighQuality;
@@ -1742,6 +1918,7 @@ static void SetHighQualityPeraShadowForNPC(bool useHighQuality) {
     as::Context::current()->done();
 }
 
+/** Sets how dark the characters' shadows of a channel are. */
 static void SetPeraShadowDarkness(s32 channel, s32 peraShadowDarkness) {
     if (gfx::PeraObjShadow* shadow = FindRenderObj<gfx::PeraObjShadow>("PeraObjShadow")) {
         shadow->m_Channels[channel].m_Darkness = peraShadowDarkness;
@@ -1749,6 +1926,7 @@ static void SetPeraShadowDarkness(s32 channel, s32 peraShadowDarkness) {
     as::Context::current()->done();
 }
 
+/** How dark the characters' shadows of a channel are, or -1. */
 static s32 GetPeraShadowDarkness(s32 channel) {
     s32 darkness = -1;
     if (gfx::PeraObjShadow* shadow = FindRenderObj<gfx::PeraObjShadow>("PeraObjShadow")) {
@@ -1758,6 +1936,7 @@ static s32 GetPeraShadowDarkness(s32 channel) {
     return darkness;
 }
 
+/** Sets how much the sun's shadow counts as shading, for a channel. */
 static void SetSunShadowToOcclusionIntensity(s32 channel, f32 intensity) {
     if (gfx::PeraObjShadow* shadow = FindRenderObj<gfx::PeraObjShadow>("PeraObjShadow")) {
         shadow->m_Channels[channel].m_SunShadowToOcclusion = static_cast<s32>(intensity);
@@ -1765,7 +1944,7 @@ static void SetSunShadowToOcclusionIntensity(s32 channel, f32 intensity) {
     as::Context::current()->done();
 }
 
-// 0x71005eb370
+/** Copies the shadow settings of one channel to another. */
 static void CopyPeraShadowParams(s32 dstChannel, s32 srcChannel) {
     if (gfx::PeraObjShadow* shadow = FindRenderObj<gfx::PeraObjShadow>("PeraObjShadow")) {
         shadow->m_Channels[dstChannel] = shadow->m_Channels[srcChannel];
@@ -1773,6 +1952,7 @@ static void CopyPeraShadowParams(s32 dstChannel, s32 srcChannel) {
     as::Context::current()->done();
 }
 
+/** Sets whether the characters' shadows of a channel have a direction of their own. */
 static void SetEnablePeraShadowDir(s32 channel, bool enable) {
     if (gfx::PeraObjShadow* shadow = FindRenderObj<gfx::PeraObjShadow>("PeraObjShadow")) {
         shadow->m_Channels[channel].m_UsesDir = enable;
@@ -1780,6 +1960,7 @@ static void SetEnablePeraShadowDir(s32 channel, bool enable) {
     as::Context::current()->done();
 }
 
+/** Sets that direction. */
 static void SetPeraShadowDir(s32 channel, f32 azimuth, f32 altitude) {
     if (gfx::PeraObjShadow* shadow = FindRenderObj<gfx::PeraObjShadow>("PeraObjShadow")) {
         gfx::PeraObjShadow::Channel& params = shadow->m_Channels[channel];
@@ -1789,6 +1970,7 @@ static void SetPeraShadowDir(s32 channel, f32 azimuth, f32 altitude) {
     as::Context::current()->done();
 }
 
+/** Sets how dark the sun's shadows are. */
 static void SetSunShadowDarkness(s32 sunShadowDarkness) {
     if (gfx::ShadowReceiver* receiver = FindRenderObj<gfx::ShadowReceiver>("ShadowReceiver")) {
         receiver->m_SunShadowDarkness = sunShadowDarkness;
@@ -1796,6 +1978,7 @@ static void SetSunShadowDarkness(s32 sunShadowDarkness) {
     as::Context::current()->done();
 }
 
+/** How dark the sun's shadows are, or -1. */
 static s32 GetSunShadowDarkness() {
     s32 darkness = -1;
     if (gfx::ShadowReceiver* receiver = FindRenderObj<gfx::ShadowReceiver>("ShadowReceiver")) {
@@ -1805,6 +1988,7 @@ static s32 GetSunShadowDarkness() {
     return darkness;
 }
 
+/** Sets how much the sun's shadow counts as shading. */
 static void SetSunShadowToOcclusion(s32 sunShadowToOcclusion) {
     if (gfx::ShadowReceiver* receiver = FindRenderObj<gfx::ShadowReceiver>("ShadowReceiver")) {
         receiver->m_SunShadowToOcclusion = sunShadowToOcclusion;
@@ -1812,6 +1996,7 @@ static void SetSunShadowToOcclusion(s32 sunShadowToOcclusion) {
     as::Context::current()->done();
 }
 
+/** How much the sun's shadow counts as shading, or -1. */
 static s32 GetSunShadowToOcclusion() {
     s32 occlusion = -1;
     if (gfx::ShadowReceiver* receiver = FindRenderObj<gfx::ShadowReceiver>("ShadowReceiver")) {
@@ -1821,46 +2006,54 @@ static s32 GetSunShadowToOcclusion() {
     return occlusion;
 }
 
+/** Sets how much the paper characters shine in direct light. */
 static void SetPeraCharaDirectSpecularScale(f32 peraCharaDirectSpecularScale) {
     gfx::g_Manager->m_Renderer->m_PeraCharaDirectSpecularScale = peraCharaDirectSpecularScale;
     as::Context::current()->done();
 }
 
+/** How much the paper characters shine in direct light. */
 static f32 GetPeraCharaDirectSpecularScale() {
     as::Context::current()->done();
     return gfx::g_Manager->m_Renderer->m_PeraCharaDirectSpecularScale;
 }
 
+/** Turns the glow on. */
 static void EnableGlowFilter() {
     g_Wld->m_GfxObj->applyGlowFilter(
         [](gfx::GlowFilter& filter) { filter.m_HideFlags &= ~gfx::RenderObj::HIDE_BY_PARAMS; });
     as::Context::current()->done();
 }
 
+/** Sets how strong the glow is. */
 static void SetPowerGlowFilter(f32 power) {
     g_Wld->m_GfxObj->applyGlowFilter([power](gfx::GlowFilter& filter) { filter.m_Power = power; });
     as::Context::current()->done();
 }
 
+/** Sets how much of the glow is mixed in. */
 static void SetBlendFactorGlowFilter(f32 blendfactor) {
     g_Wld->m_GfxObj->applyGlowFilter([blendfactor](gfx::GlowFilter& filter) { filter.m_BlendFactor = blendfactor; });
     as::Context::current()->done();
 }
 
+/** Turns the glow off. */
 static void DisableGlowFilter() {
     g_Wld->m_GfxObj->applyGlowFilter(
         [](gfx::GlowFilter& filter) { filter.m_HideFlags |= gfx::RenderObj::HIDE_BY_PARAMS; });
     as::Context::current()->done();
 }
 
+/** Turns the dark flame on or off. */
 static void SetEnableDarkFlame(bool enable) {
     gfx::g_Manager->m_Renderer->m_EnablesDarkFlame = enable;
     as::Context::current()->done();
 }
 
-// Starts the darkness filter: loads its hand texture once, takes the saved state back and
-// restarts its events.
-// 0x71005ec350
+/**
+ * Starts the darkness filter: loads its hand texture once, takes the saved state back and restarts its
+ * events.
+ */
 static void StartDarknessFilter() {
     if (gfx::DarknessFilter* filter = FindRenderObj<gfx::DarknessFilter>("DarknessFilter")) {
         gfx::DarknessFilter::LoadedFile* file = filter->m_LoadedFile.get();
@@ -1877,8 +2070,7 @@ static void StartDarknessFilter() {
     as::Context::current()->done();
 }
 
-// Switches the filter's mode between fill (7) and normal (3), then skips its events ahead.
-// 0x71005ec520
+/** Switches the filter's mode between fill (7) and normal (3), then skips its events ahead. */
 static void SetFillMode_DarknssFilter(bool enable) {
     if (gfx::DarknessFilter* filter = FindRenderObj<gfx::DarknessFilter>("DarknessFilter")) {
         s32 mode = enable ? 7 : 3;
@@ -1894,6 +2086,7 @@ static void SetFillMode_DarknssFilter(bool enable) {
     as::Context::current()->done();
 }
 
+/** Moves the lit spot of the dark picture. */
 static void SetLightnessPosition_DarknssFilter(const math::Vec3& pos) {
     if (gfx::DarknessFilter* filter = FindRenderObj<gfx::DarknessFilter>("DarknessFilter")) {
         filter->m_Lights[0].m_Position = pos;
@@ -1901,6 +2094,7 @@ static void SetLightnessPosition_DarknssFilter(const math::Vec3& pos) {
     as::Context::current()->done();
 }
 
+/** Sets how big the lit spot of the dark picture is. */
 static void SetLightnessRadius_DarknssFilter(f32 radius) {
     if (gfx::DarknessFilter* filter = FindRenderObj<gfx::DarknessFilter>("DarknessFilter")) {
         filter->m_Lights[0].m_Radius = radius;
@@ -1908,6 +2102,7 @@ static void SetLightnessRadius_DarknssFilter(f32 radius) {
     as::Context::current()->done();
 }
 
+/** Sets how strong the lit spot of the dark picture is. */
 static void SetLightnessIntensity_DarknssFilter(f32 lightIntensity) {
     if (gfx::DarknessFilter* filter = FindRenderObj<gfx::DarknessFilter>("DarknessFilter")) {
         filter->m_LightIntensity = lightIntensity;
@@ -1915,6 +2110,7 @@ static void SetLightnessIntensity_DarknssFilter(f32 lightIntensity) {
     as::Context::current()->done();
 }
 
+/** Turns the other mix of the colour that covers the map on. */
 static void EnableBlendEX_OverWriteColor() {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_EnablesBlendEX = true;
@@ -1922,6 +2118,7 @@ static void EnableBlendEX_OverWriteColor() {
     as::Context::current()->done();
 }
 
+/** Turns that other mix off. */
 static void DisableBlendEX_OverWriteColor() {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_EnablesBlendEX = false;
@@ -1929,6 +2126,7 @@ static void DisableBlendEX_OverWriteColor() {
     as::Context::current()->done();
 }
 
+/** Sets where the colour that covers the map begins. */
 static void SetPosition_OverWriteColor(const math::Vec3& pos) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_Settings.m_Position = pos;
@@ -1936,6 +2134,7 @@ static void SetPosition_OverWriteColor(const math::Vec3& pos) {
     as::Context::current()->done();
 }
 
+/** Where that colour begins. */
 static math::Vec3 GetPosition_OverWriteColor() {
     gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor");
     math::Vec3 pos;
@@ -1946,6 +2145,7 @@ static math::Vec3 GetPosition_OverWriteColor() {
     return pos;
 }
 
+/** Sets the direction in which that colour covers the map. */
 static void SetDirection_OverWriteColor(f32 azimuth, f32 altitude) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_Settings.m_Azimuth = azimuth;
@@ -1954,6 +2154,7 @@ static void SetDirection_OverWriteColor(f32 azimuth, f32 altitude) {
     as::Context::current()->done();
 }
 
+/** Sets how wide and how sharp its edge is. */
 static void SetBlendParams_OverWriteColor(f32 blendWidth, f32 blendPower) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_Settings.m_BlendPower = blendPower;
@@ -1962,6 +2163,7 @@ static void SetBlendParams_OverWriteColor(f32 blendWidth, f32 blendPower) {
     as::Context::current()->done();
 }
 
+/** Sets the waves of its edge. */
 static void SetBlendWave_OverWriteColor(f32 frequency, f32 amplitude, f32 speed) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_Settings.m_WaveFrequency = frequency;
@@ -1971,6 +2173,7 @@ static void SetBlendWave_OverWriteColor(f32 frequency, f32 amplitude, f32 speed)
     as::Context::current()->done();
 }
 
+/** Moves its edge. */
 static void SetPositionOffset_OverWriteColor(f32 positionOffset) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_Settings.m_PositionOffset = positionOffset;
@@ -1978,6 +2181,7 @@ static void SetPositionOffset_OverWriteColor(f32 positionOffset) {
     as::Context::current()->done();
 }
 
+/** Sets whether its edge uses a texture. */
 static void SetEnableBlendTexture_OverWriteColor(bool enable) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_EnablesBlendTexture = enable;
@@ -1985,6 +2189,7 @@ static void SetEnableBlendTexture_OverWriteColor(bool enable) {
     as::Context::current()->done();
 }
 
+/** Sets whether it is mixed along z too. */
 static void SetEnableAxisZBlend_OverWriteColor(bool enable) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_Settings.m_EnablesAxisZBlend = enable;
@@ -1992,6 +2197,7 @@ static void SetEnableAxisZBlend_OverWriteColor(bool enable) {
     as::Context::current()->done();
 }
 
+/** Moves the pattern of its edge. */
 static void SetSeedOffset_OverWriteColor(const math::Vec3& seedOffset) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_Settings.m_SeedOffset._v = seedOffset._v;
@@ -1999,6 +2205,7 @@ static void SetSeedOffset_OverWriteColor(const math::Vec3& seedOffset) {
     as::Context::current()->done();
 }
 
+/** Sets whether it covers everything. */
 static void SetFillMode_OverWriteColor(bool enable) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_IsFillMode = enable;
@@ -2006,14 +2213,15 @@ static void SetFillMode_OverWriteColor(bool enable) {
     as::Context::current()->done();
 }
 
-static bool SaveLoad_DarkFrameTestParam(bool isSave, const math::Vec4& param1, const math::Vec4& param2,
-                                        const math::Vec4& param3, const math::Vec4& param4,
-                                        const math::Vec4& param5) {
+/** Does nothing in this version; false. */
+static bool SaveLoad_DarkFrameTestParam(bool isSave, const math::Vec4&, const math::Vec4&, const math::Vec4&,
+                                        const math::Vec4&, const math::Vec4&) {
     // A debug feature: the release build saves and loads nothing.
     as::Context::current()->done();
     return false;
 }
 
+/** Darkens the picture but for the spots of AddDarkFrameData. */
 static void SetSpecialDarkFrame(const math::Vec3& color, f32 alpha) {
     if (gfx::EventFilter* filter = FindRenderObj<gfx::EventFilter>("EventFilter")) {
         filter->m_UsesSpecialDarkFrame = true;
@@ -2023,7 +2231,7 @@ static void SetSpecialDarkFrame(const math::Vec3& color, f32 alpha) {
     as::Context::current()->done();
 }
 
-// 0x71005edbc0
+/** Adds a spot that stays bright, and gives its number, or -1. */
 static s32 AddDarkFrameData(const math::Vec3& pos, f32 initRadius) {
     s32 index = -1;
     if (gfx::EventFilter* filter = FindRenderObj<gfx::EventFilter>("EventFilter")) {
@@ -2037,6 +2245,7 @@ static s32 AddDarkFrameData(const math::Vec3& pos, f32 initRadius) {
     return index;
 }
 
+/** Sets how big spot `index` is. */
 static void EditSpecialDarkFrame_Radius(s32 index, f32 radius) {
     if (gfx::EventFilter* filter = FindRenderObj<gfx::EventFilter>("EventFilter")) {
         filter->m_DarkFrames[index].m_Radius = radius;

@@ -1,6 +1,6 @@
 #pragma once
 
-// The result of a character entering an area (RTTI: collision::hit::ResultAreaHit), kept in a
+// The result of a character entering an area (collision::hit::ResultAreaHit), kept in a
 // util::DynamicTuple::DynamicTupleCore<ResultAreaHit>.
 
 #include <string>

@@ -1,7 +1,7 @@
 #pragma once
 
 // gfx::UseCombineAlbedoComponent (RTTI name): shapes of a model drawn with the albedo that a
-// gfx::CombineAlbedoScene combined. Member names are invented (NAME_PROVENANCE.md).
+// gfx::CombineAlbedoScene combined. Member names are invented.
 
 #include <string>
 #include <string_view>
@@ -14,7 +14,7 @@ namespace gfx {
 
 class UseCombineAlbedoComponent : public ModelComponent {
 public:
-    // One shape and the names it uses (0x38 bytes).
+    /** One shape and the names it uses (0x38 bytes). */
     struct Shape {
         s32 m_ShapeIndex;    // 0x00
         std::string m_Name;     // 0x08: the combined albedo's name
@@ -23,18 +23,20 @@ public:
 
     static const u16 KIND = 0x30;
 
-    ~UseCombineAlbedoComponent() override;  // 0x7100a841f4
-    // Binds the component to `model` and adds the shape `shapeIndex` combining the albedo
-    // `name` (0x7100a84934; DefaultObj::_createComponents, from the material's options).
+    ~UseCombineAlbedoComponent() override;
+    /**
+     * Binds the component to `model` and adds the shape `shapeIndex` combining the albedo `name`
+     * (DefaultObj::_createComponents, from the material's options).
+     */
     void addShape(models::DefaultObj* model, s32 shapeIndex, std::string_view name,
                   std::string_view sub);
-    // Replaces the first `from` in each shape's first name by `to` (0x7100a84c2c;
-    // wld::chr::SlitModelCtrl::useDotTexture).
+    /**
+     * Replaces the first `from` in each shape's first name by `to` (wld::chr::SlitModelCtrl::useDotTexture).
+     */
     void replaceName(const std::string& from, const std::string& to);
-    // Follows the combined albedo named by each shape (0x7100a8440c; partly drafted).
+    /** Follows the combined albedo named by each shape. */
     void calc() override;
-    // Binds the combined texture of the shape's name at slot 7 of the pixel stage
-    // (0x7100a846dc).
+    /** Binds the combined texture of the shape's name at slot 7 of the pixel stage. */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     models::DefaultObj* m_Model = nullptr;  // 0x08

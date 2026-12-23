@@ -21,17 +21,20 @@
 
 namespace jin_07 {
 
-// The state of the event. Hidden: the event, not decompiled yet, is in this file in main.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
-extern __attribute__((visibility("hidden"))) s32 g_OutBoxNum;   // 0x7102610378
-extern __attribute__((visibility("hidden"))) s32 g_EndProcNum;  // 0x710261037c
+// The state of the event.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its
+// own file.
+extern __attribute__((visibility("hidden"))) s32 g_OutBoxNum;
+extern __attribute__((visibility("hidden"))) s32 g_EndProcNum;
 
-// The crowd's set-up and update (0x7100a5eac0, 0x7100a5ef50).
+/** The crowd's set-up and update. */
 HIDDEN void initTeresa();
 HIDDEN void updateTeresa();
 
-// A Boo of the crowd (0x40 bytes): it waits `m_Delay`, comes out of the box, then flies along a
-// Hermite curve from `m_Start` to `m_Goal`.
+/**
+ * A Boo of the crowd (0x40 bytes): it waits `m_Delay`, comes out of the box, then flies along a Hermite
+ * curve from `m_Start` to `m_Goal`.
+ */
 struct Teresa {
     math::Vec3 m_Start;  // 0x00
     math::Vec3 m_Goal;   // 0x10
@@ -48,13 +51,12 @@ const u8 TERESA_STATE_WAIT = 0;  // waiting in the box
 const u8 TERESA_STATE_FLY = 1;   // flying along the curve
 const u8 TERESA_STATE_END = 99;  // arrived
 
-// The Boos, one per crowd NPC (0x7102610370). Internal to this file: main keeps the pointer in a
-// register across updateTeresa's stores (its address never escapes).
+// The Boos, one per crowd NPC.
 static Teresa* g_Teresas;
 
 }  // namespace jin_07
 
-// The Boos of the crowd.
+/** The Boos of the crowd. */
 static const wld::fld::nannpc::Entry s_Entries[] = {
     {"TRS_Lot", "N_WalkA1", 1.0f},
     {"TRS_Lot", "N_WalkA1", 2.0f},
@@ -63,43 +65,43 @@ static const wld::fld::nannpc::Entry s_Entries[] = {
     {nullptr, nullptr, 0.0f},
 };
 
-// The point the late Boo's path bends around, and where the path starts and ends.
+/** The point the late Boo's path bends around, and where the path starts and ends. */
 static const math::Vec3 s_OkureCenter(-24.0f, 0.0f, -5.5f);
 static math::Vec3 s_OkureStart;
 static math::Vec3 s_OkureGoal;
 
-// Sets up the crowd of 200 Boos that come out of the box.
+/** Sets up the crowd of 200 Boos that come out of the box. */
 static void ExtEntry() {
     wld::fld::nannpc::SetupWithCount(200, s_Entries, jin_07::initTeresa, jin_07::updateTeresa, nullptr);
     as::Context::current()->done();
 }
 
-// How many Boos have arrived.
+/** How many Boos have arrived. */
 static s32 GetEndProcNum() {
     as::Context::current()->done();
     return jin_07::g_EndProcNum;
 }
 
-// How many Boos have come out of the box.
+/** How many Boos have come out of the box. */
 static s32 GetOutBoxNum() {
     as::Context::current()->done();
     return jin_07::g_OutBoxNum;
 }
 
-// Sets where the path of the Boo that comes late starts and ends.
+/** Sets where the path of the Boo that comes late starts and ends. */
 static void OkureMoveInit(const math::Vec3& start, const math::Vec3& goal) {
     s_OkureStart = start;
     s_OkureGoal = goal;
     as::Context::current()->done();
 }
 
-// Sets the position of the Boo that comes late.
+/** Sets the position of the Boo that comes late. */
 // FAKE: invented helper: the store through a reference-taking helper gives main's schedule.
 static void SetOkurePosition(wld::fld::npc::Npc*& npc, const f32& x, const f32& y, const f32& z) {
     npc->m_Position = math::Vec3(x, y, z);
 }
 
-// Moves the Boo that comes late along its path, by a rate from 0 to 1. It grows as it rises.
+/** Moves the Boo that comes late along its path, by a rate from 0 to 1. It grows as it rises. */
 static void OkureMove(f32 step) {
     wld::fld::npc::Npc* npc = wld::fld::npc::GetHandle("テレサ", wld::fld::npc::NpcHandle()).operator->();
     math::Vec3 tanStart = s_OkureCenter + math::Vec3(10.0f, 25.0f, 0.0f);
@@ -123,15 +125,16 @@ static void OkureMove(f32 step) {
     as::Context::current()->done();
 }
 
-// A random number from `min` to `max`.
+/** A random number from `min` to `max`. */
 static inline f32 RandRange(f32 min, f32 max) {
     std::uniform_int_distribution<s32> dist(0, 0x7fff);
     return min + (max - min) * (dist(math::g_RandomEngine) / 32767.0f);
 }
 
-// Sets up the Boos: each starts in the box at (-24, 0, 2.5), hidden, and is given a goal past the
-// late Boo's centre, a start tangent and the time it waits before it comes out.
-// 0x7100a5eac0
+/**
+ * Sets up the Boos: each starts in the box at (-24, 0, 2.5), hidden, and is given a goal past the late Boo's
+ * centre, a start tangent and the time it waits before it comes out.
+ */
 void jin_07::initTeresa() {
     wld::fld::nannpc::MassWork& work = wld::fld::nannpc::GetMassWork();
     wld::fld::nannpc::MassNpc* npc = work.table.get();
@@ -167,9 +170,10 @@ void jin_07::initTeresa() {
     g_EndProcNum = 0;
 }
 
-// Moves the Boos: each comes out of the box once its time has passed, then flies its curve,
-// growing as it rises; the crowd is released once all of them have arrived.
-// 0x7100a5ef50
+/**
+ * Moves the Boos: each comes out of the box once its time has passed, then flies its curve, growing as it
+ * rises; the crowd is released once all of them have arrived.
+ */
 void jin_07::updateTeresa() {
     wld::fld::nannpc::MassWork& work = wld::fld::nannpc::GetMassWork();
     s32 num = work.num;
@@ -220,9 +224,9 @@ void jin_07::updateTeresa() {
     }
 }
 
-const s32 NUM_TERESA = 200;  // 0x7100d5058c
+const s32 NUM_TERESA = 200;
 
-// The script API of namespace `jin_07`.
+/** The script API of namespace `jin_07`. */
 static as::RegisterGlobalProperty s_NUM_TERESA("jin_07", "as_s32 NUM_TERESA", &NUM_TERESA);
 static as::RegisterGlobalFunction s_ExtEntry("jin_07", asFUNCTION(ExtEntry), "void ExtEntry(void)");
 static as::RegisterGlobalFunction s_GetEndProcNum("jin_07", asFUNCTION(GetEndProcNum), "int GetEndProcNum(void)");

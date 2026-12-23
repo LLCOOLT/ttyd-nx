@@ -19,7 +19,7 @@
 namespace nn {
 namespace g3d {
 
-// The bone's user data called `name`, null when it has none.
+/** The bone's user data called `name`, null when it has none. */
 inline const ResUserData* ResBone::FindUserDataInline(const char* name) const {
     if (m_pUserDataDic == nullptr) {
         return nullptr;
@@ -37,7 +37,7 @@ namespace gfx {
 
 ReflectionMapComponent::~ReflectionMapComponent() {}
 
-// 0x7100a7f1e8
+/** Culls the shapes with OPTION_VIEW_CULLING outside the scene camera's view. */
 void ReflectionMapComponent::calc() {
     for (Shape& shape : m_Shapes) {
         shape.m_IsCulled = false;
@@ -58,7 +58,7 @@ void ReflectionMapComponent::calc() {
     }
 }
 
-// The value after "key=" in `entry`, split as the bone's "ReflectionMap" user data values are.
+/** The value after "key=" in `entry`, split as the bone's "ReflectionMap" user data values are. */
 static inline void SplitValue(const std::string& entry, std::string& key, std::string& value) {
     std::string* part = &key;
     size_t length = entry.size();
@@ -73,7 +73,10 @@ static inline void SplitValue(const std::string& entry, std::string& key, std::s
     }
 }
 
-// 0x7100a7e10c
+/**
+ * Adds shape `shapeIndex` of `model` with the "ReflectionMap" user data of the shape's bone (only the
+ * TYPE_PLANE "_a0" sampler is looked up in its material).
+ */
 void ReflectionMapComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     if (m_Model == nullptr) {
         m_Model = model;
@@ -91,14 +94,14 @@ void ReflectionMapComponent::addShape(models::DefaultObj* model, s32 shapeIndex)
     shape.m_ShapeIndex = shapeIndex;
     shape.m_Targets = TARGET_BASE | TARGET_COATING;
     // FAKE: the names and the flag are already empty and false here. Clearing them again after the two stores
-    // above replaces the constructor's clear, and its place there decides main's registers.
+    // above replaces the constructor's clear, and its place there decides the original's registers.
     for (std::string& name : shape.m_TextureNames) {
         new (&name) std::string();
     }
     shape.m_IsCulled = false;
 
     bool targetSet = false;
-    // No test for a bone without the data: main reads the count through the null pointer too.
+    // BUG: no test for a bone without the data: the count is read through the null pointer.
     for (s32 i = 0; i < data->GetCount(); i++) {
         std::string entry(data->GetString()[i]->chars);
         std::string key;
@@ -198,7 +201,7 @@ void ReflectionMapComponent::addShape(models::DefaultObj* model, s32 shapeIndex)
     m_Shapes.emplace_back(shape);
 }
 
-// The correction of the octant approximation per half degree (the table at 0x7100d18094).
+/** The correction of the octant approximation per half degree. */
 static const f32 angleABTBL[] = {
     1.0f,       1.273187f,  1.27303f,   1.272768f,  1.272402f,  1.271932f,  1.271358f,  1.270681f,
     1.269902f,  1.269021f,  1.268038f,  1.266956f,  1.265774f,  1.2644939f, 1.263116f,  1.2616431f,
@@ -214,7 +217,7 @@ static const f32 angleABTBL[] = {
     1.0080971f, 1.004043f,  1.0f,
 };
 
-// Rounds half away from zero.
+/** Rounds half away from zero. */
 static inline s32 RoundHalfAway(f32 x) {
     if (x >= 0.0f) {
         return (s32)(x + 0.5f);
@@ -222,7 +225,7 @@ static inline s32 RoundHalfAway(f32 x) {
     return -(s32)(0.5f - x);
 }
 
-// The direction of (x, z) in degrees, 0 to 360, from a table as angleABf does it.
+/** The direction of (x, z) in degrees, 0 to 360, from a table as angleABf does it. */
 static inline f32 DirectionAngle(f32 x, f32 z) {
     f32 xabs = std::fabs(x);
     f32 zabs = std::fabs(z);
@@ -258,7 +261,7 @@ static inline f32 DirectionAngle(f32 x, f32 z) {
     return corrected + 270.0f;
 }
 
-// The angle about y of the matrix's -z axis.
+/** The angle about y of the matrix's -z axis. */
 static inline f32 GetForwardAngle(const nn::util::MatrixRowMajor4x3fType& mtx) {
     float32x4x4_t rows = mtx._m;
     float32x4_t forward = nn::util::neon::VectorNegate(nn::util::Vector3f::ConstantUnitZ._v);
@@ -266,14 +269,16 @@ static inline f32 GetForwardAngle(const nn::util::MatrixRowMajor4x3fType& mtx) {
     return DirectionAngle(vgetq_lane_f32(direction, 0), vgetq_lane_f32(direction, 2));
 }
 
-// The same for a bone's local matrix, whose rows the compiler loads after the direction.
+/** The same for a bone's local matrix. */
 static inline f32 GetLocalForwardAngle(const nn::util::MatrixRowMajor4x3fType& mtx) {
     float32x4_t forward = nn::util::neon::VectorNegate(nn::util::Vector3f::ConstantUnitZ._v);
     float32x4_t direction = nn::util::neon::VectorTransformNormal(forward, mtx._m);
     return DirectionAngle(vgetq_lane_f32(direction, 0), vgetq_lane_f32(direction, 2));
 }
 
-// 0x7100a7f2b0
+/**
+ * The position of the shape's capture bone (xyz) and the angle between it and its parent bone about y (w).
+ */
 float32x4_t ReflectionMapComponent::getCapturePoint(const Shape& shape) const {
     const s32 capture = shape.m_CaptureBone;
     const nn::g3d::SkeletonObj* skeleton =

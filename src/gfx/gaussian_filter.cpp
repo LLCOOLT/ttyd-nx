@@ -9,7 +9,6 @@
 
 namespace gfx {
 
-// 0x71009d414c
 GaussianFilter::GaussianFilter(Manager& manager) {
     m_Selector.initialize("filter", 6, "gaussianFilter");
     for (s32 type = 0; type < TYPE_COUNT; type++) {
@@ -49,18 +48,13 @@ GaussianFilter::GaussianFilter(Manager& manager) {
     }
 }
 
-// 0x71009d4788
-// TODO: stays U: main rematerialises the members' addresses for their destructors, ours keeps
-// them in saved registers.
 GaussianFilter::~GaussianFilter() {
     m_Work.finalize();
     m_ParamBuffer.finalize();
     m_LateParamBuffer.finalize();
 }
 
-// 0x71009d4b00
-// TODO: stays U: only the register of the last flushed buffer differs (x20 here, x19 in main;
-// flushing through a local buffer reference does not change it).
+/** Rewrites both passes' constants for a `width` x `height` source. */
 void GaussianFilter::updateParams(f32 width, f32 height) {
     Params* params = m_ParamBuffer.map<Params>();
     std::memcpy(params->m_Weights, m_Weights, sizeof(m_Weights));
@@ -73,8 +67,8 @@ void GaussianFilter::updateParams(f32 width, f32 height) {
     params->m_InvSize[1] = 1.0f / height;
     params->m_Spread = m_Spread;
     params->m_Radius = m_Radius;
-    params->m_Param108 = m_Param3d0;
-    params->m_Param10c = m_Param3d4;
+    params->m_Intensity = m_Intensity;
+    params->m_Bias = m_Bias;
     params->m_Scale = 1.0f;
     m_ParamBuffer.unmap();
 
@@ -89,22 +83,23 @@ void GaussianFilter::updateParams(f32 width, f32 height) {
     params->m_InvSize[1] = 1.0f / height;
     params->m_Spread = m_Spread;
     params->m_Radius = m_LateRadius;
-    params->m_Param108 = m_Param3d0;
-    params->m_Param10c = m_Param3d4;
+    params->m_Intensity = m_Intensity;
+    params->m_Bias = m_Bias;
     params->m_Scale = m_LateScale;
     m_LateParamBuffer.unmap();
 }
 
-// Not a function of its own in main (inlined at link time).
+/** Loads the program of the pixel shader for the option values given, in the options' order. */
 void GaussianFilter::loadProgram(CommandBuffer& buffer, s32 type, s32 phase, bool usesRangeCheck,
                                  bool usesDistanceFade, bool usesHalfBlur) const {
     s32 options[5] = {type, phase, usesRangeCheck, usesDistanceFade, usesHalfBlur};
     m_Selector.find(options, 5)->m_Program->Load(&buffer.current());
 }
 
-// 0x71009d4de8
-// TODO: stays U: main loads the command buffer's index for the first call after the shader's
-// pointer, ours before it (the first four instructions and the frame offsets follow from it).
+/**
+ * Runs the compute blur of type `type` from `source` (texture 1) and `sourceB` (texture 2) into the work
+ * texture, then binds the result to texture 3 of the vertex stage.
+ */
 void GaussianFilter::blur(CommandBuffer& buffer, s32 type, nn::gfx::DescriptorSlot source,
                           nn::gfx::DescriptorSlot sourceB) {
     nn::g3d::ResShaderProgram* program = m_Phase2.m_Shaders[static_cast<u32>(type)]->m_Program;

@@ -29,14 +29,16 @@
 #include "wld/res/res.h"
 
 
-// The script type housedoor::HouseDoorData: a record of the field's house door table
-// (wld::fld::data::s_data, 0x60 bytes each); the script reaches its fields by offset.
+/**
+ * The script type housedoor::HouseDoorData: a record of the field's house door table
+ * (wld::fld::data::s_data, 0x60 bytes each); the script reaches its fields by offset.
+ */
 struct HouseDoorData {
     const char* houseId;
     u8 pad_8[0x60 - 0x8];
 };
 
-// The record of the house `house_id`, or the first one.
+/** The record of the house `house_id`, or the first one. */
 static HouseDoorData* FindHouseDoorData(as::string house_id) {
     fs::ElfFile* file = g_Wld->m_HouseDoorData.getAs<wld::res::ResElf>()->m_File;
     const s32* num = static_cast<const s32*>(file->getSymbol("wld::fld::data::s_data_num"));
@@ -50,15 +52,15 @@ static HouseDoorData* FindHouseDoorData(as::string house_id) {
     return data;
 }
 
-// Masks or unmasks every dispos of a house from the graphics filter (0x7100aa1cb0).
+/** Masks or unmasks every dispos of a house from the graphics filter. */
 void SetMaskFromGfxFilterAllDispos(const as::string& houseId, bool mask);
 
 namespace {
-// Sets the intensity of a house's light (0x7100aa24d0); an empty light name stands for all of them.
+/** Sets the intensity of a house's light; an empty light name stands for all of them. */
 void lightSetting(const as::string& houseId, const as::string& lightName, f32 intensity);
 }  // namespace
 
-// The map objects that are set up and not removed (the natives build the list each time).
+/** The map objects that are set up and not removed (the natives build the list each time). */
 static inline std::list<wld::fld::mobj::Mobj*> GetMobjList() {
     auto& chrList = wld::fld::g_Manager->m_MobjManager->m_ChrList;
     std::list<wld::fld::mobj::Mobj*> list;
@@ -71,7 +73,7 @@ static inline std::list<wld::fld::mobj::Mobj*> GetMobjList() {
     return list;
 }
 
-// The items that are set up and not removed.
+/** The items that are set up and not removed. */
 static inline std::list<wld::fld::item::Item*> GetItemList() {
     auto& chrList = wld::fld::g_Manager->m_ItemManager->m_ChrList;
     std::list<wld::fld::item::Item*> list;
@@ -84,13 +86,15 @@ static inline std::list<wld::fld::item::Item*> GetItemList() {
     return list;
 }
 
-// Whether `chr` is shown as the house doors see it: visible, and not riding on something whose
-// visibility it takes.
+/**
+ * Whether `chr` is shown as the house doors see it: visible, and not riding on something whose visibility it
+ * takes.
+ */
 static inline bool IsHouseVisible(wld::chr::Chr* chr) {
     return chr->isVisible() && (chr->m_Ride == nullptr || chr->m_Ride->ignoreVisible);
 }
 
-// The model object a character shows now, or null.
+/** The model object a character shows now, or null. */
 static inline gfx::models::DefaultObj* GetCurrentObj(wld::chr::Chr* chr) {
     return chr->m_ModelLoads.m_Model->getCurrentObj();
 }
@@ -104,13 +108,13 @@ static inline gfx::models::DefaultObj* GetCurrentObj(wld::chr::Chr* chr) {
         continue;                                                                                           \
     }
 
-// One more hide of `chr` by a house door.
+/** One more hide of `chr` by a house door. */
 static inline void HideByHouse(wld::chr::Chr* chr) {
     chr->m_HouseDoorRefCnt++;
     chr->clearHouseOut();
 }
 
-// One hide of `chr` taken back; shown again once none is left.
+/** One hide of `chr` taken back; shown again once none is left. */
 static inline void ShowByHouse(wld::chr::Chr* chr) {
     s32 count = chr->m_HouseDoorRefCnt--;
     if (count - 1 == 0 || count < 1) {
@@ -119,21 +123,22 @@ static inline void ShowByHouse(wld::chr::Chr* chr) {
     }
 }
 
-// Keeps picture filters from changing everything placed in a house.
+/** Keeps picture filters from changing everything placed in a house. */
 static void MaskFromGfxFilterAllDispos(const as::string& houseId) {
     SetMaskFromGfxFilterAllDispos(houseId, true);
     as::Context::current()->done();
 }
 
-// Lets picture filters change everything placed in a house again.
+/** Lets picture filters change everything placed in a house again. */
 static void UnmaskFromGfxFilterAllDispos(const as::string& houseId) {
     SetMaskFromGfxFilterAllDispos(houseId, false);
     as::Context::current()->done();
 }
 
-// Keeps picture filters from changing the objects that follow `root`. With `group` only those whose
-// id contains it.
-// 0x7100a9e740
+/**
+ * Keeps picture filters from changing the objects that follow `root`. With `group` only those whose id
+ * contains it.
+ */
 static void MaskFromGfxFilterHouseFollow(wld::fld::mobj::MobjHandle root, const as::string& group) {
     as::string rootName(root.get()->m_Name);
     std::list<wld::fld::mobj::Mobj*> mobjs = GetMobjList();
@@ -146,9 +151,10 @@ static void MaskFromGfxFilterHouseFollow(wld::fld::mobj::MobjHandle root, const 
     as::Context::current()->done();
 }
 
-// Lets picture filters change the objects that follow `root` again. With `group` only those whose
-// id contains it.
-// 0x7100a9eab0
+/**
+ * Lets picture filters change the objects that follow `root` again. With `group` only those whose id
+ * contains it.
+ */
 static void UnmaskFromGfxFilterHouseFollow(wld::fld::mobj::MobjHandle root, const as::string& group) {
     as::string rootName(root.get()->m_Name);
     std::list<wld::fld::mobj::Mobj*> mobjs = GetMobjList();
@@ -161,9 +167,10 @@ static void UnmaskFromGfxFilterHouseFollow(wld::fld::mobj::MobjHandle root, cons
     as::Context::current()->done();
 }
 
-// Hides what stands outside the house `houseId` (its own dispos, `house` and a shop's wares
-// stay), and turns the map's other bounding shapes off.
-// 0x7100a9ee10
+/**
+ * Hides what stands outside the house `houseId` (its own dispos, `house` and a shop's wares stay), and turns
+ * the map's other bounding shapes off.
+ */
 static void HideHouseExcept(const as::string& houseId, wld::fld::mobj::MobjHandle house) {
     gfx::g_Manager->m_GobjManager->m_DrawsModel = false;
 
@@ -214,8 +221,7 @@ static void HideHouseExcept(const as::string& houseId, wld::fld::mobj::MobjHandl
     as::Context::current()->done();
 }
 
-// Hides what stands inside the house `houseId` (but `house`) and turns its bounding shapes off.
-// 0x7100a9f6f0
+/** Hides what stands inside the house `houseId` (but `house`) and turns its bounding shapes off. */
 static void HideHouseOnly(const as::string& houseId, wld::fld::mobj::MobjHandle house) {
     std::list<wld::fld::mobj::Mobj*> mobjs = GetMobjList();
     for (wld::fld::mobj::Mobj* mobj : mobjs) {
@@ -263,9 +269,10 @@ static void HideHouseOnly(const as::string& houseId, wld::fld::mobj::MobjHandle 
     as::Context::current()->done();
 }
 
-// Takes back a hide of what stands outside the house `houseId`; `gobj_show` draws the map's
-// graphics objects again.
-// 0x7100a9ffb0
+/**
+ * Takes back a hide of what stands outside the house `houseId`; `gobj_show` draws the map's graphics objects
+ * again.
+ */
 static void ShowHouseExcept(const as::string& houseId, bool gobj_show) {
     if (gobj_show) {
         gfx::g_Manager->m_GobjManager->m_DrawsModel = true;
@@ -294,8 +301,7 @@ static void ShowHouseExcept(const as::string& houseId, bool gobj_show) {
     as::Context::current()->done();
 }
 
-// Shows what stands inside the house `houseId` at once and turns its bounding shapes on.
-// 0x7100aa0530
+/** Shows what stands inside the house `houseId` at once and turns its bounding shapes on. */
 static void ShowHouseOnly(const as::string& houseId) {
     std::list<wld::fld::mobj::Mobj*> mobjs = GetMobjList();
     for (wld::fld::mobj::Mobj* mobj : mobjs) {
@@ -329,9 +335,10 @@ static void ShowHouseOnly(const as::string& houseId) {
     as::Context::current()->done();
 }
 
-// Hides the map objects that follow `root` (those of `group`, unless it is empty); a follower
-// riding on something keeps its own visibility from then on.
-// 0x7100aa0b00
+/**
+ * Hides the map objects that follow `root` (those of `group`, unless it is empty); a follower riding on
+ * something keeps its own visibility from then on.
+ */
 static void HideHouseFollow(wld::fld::mobj::MobjHandle root, as::string group) {
     as::string rootName(root.get()->m_Name);
     std::list<wld::fld::mobj::Mobj*> mobjs = GetMobjList();
@@ -347,8 +354,7 @@ static void HideHouseFollow(wld::fld::mobj::MobjHandle root, as::string group) {
     as::Context::current()->done();
 }
 
-// Takes back a hide of the map objects that follow `root`.
-// 0x7100aa0e60
+/** Takes back a hide of the map objects that follow `root`. */
 static void ShowHouseFollow(wld::fld::mobj::MobjHandle root, as::string group) {
     as::string rootName(root.get()->m_Name);
     std::list<wld::fld::mobj::Mobj*> mobjs = GetMobjList();
@@ -375,10 +381,9 @@ static void ShowHouseFollow(wld::fld::mobj::MobjHandle root, as::string group) {
     as::Context::current()->done();
 }
 
-// The lambda numbers: lightSetting's comes first in main, so the function is defined before the others.
 namespace {
 
-// 0x7100aa24d0
+/** Sets how bright the light `lightName` is in every map object of the house `houseId`. */
 void lightSetting(const as::string& houseId, const as::string& lightName, f32 intensity) {
     std::list<wld::fld::mobj::Mobj*> mobjs = GetMobjList();
     for (wld::fld::mobj::Mobj* mobj : mobjs) {
@@ -387,7 +392,6 @@ void lightSetting(const as::string& houseId, const as::string& lightName, f32 in
         }
         if (gfx::models::DefaultObj* model = GetCurrentObj(mobj)) {
             std::string name = lightName.c_str();
-            // 0x7100aa2a68: the lambda
             model->forEachLight([name, intensity](const std::string& light, gfx::LightInfo& info) {
                 if (light == name || name == "") {
                     info.m_IntensitySubMul = intensity;
@@ -399,10 +403,11 @@ void lightSetting(const as::string& houseId, const as::string& lightName, f32 in
 
 }  // namespace
 
-// Plays the light animation `light_anm_name` (or its variant with the dispos's own suffix, when
-// the light file has one) on every map object of the house `houseId`, at full intensity; a model
-// whose file has neither takes `intensity` instead.
-// 0x7100aa11b0
+/**
+ * Plays the light animation `light_anm_name` (or its variant with the dispos's own suffix, when the light
+ * file has one) on every map object of the house `houseId`, at full intensity; a model whose file has
+ * neither takes `intensity` instead.
+ */
 static void SetLightAnimAndIntensitySubMulAll(const as::string& houseId, const as::string& light_anm_name, f32 intensity) {
     std::list<wld::fld::mobj::Mobj*> mobjs = GetMobjList();
     for (wld::fld::mobj::Mobj* mobj : mobjs) {
@@ -439,7 +444,6 @@ static void SetLightAnimAndIntensitySubMulAll(const as::string& houseId, const a
                     continue;
                 }
                 if (model->m_LightAnim->play(anim.c_str(), 0)) {
-                    // 0x7100aa23ac: the lambda
                     model->forEachLight(
                         [](const std::string& light, gfx::LightInfo& info) { info.m_IntensitySubMul = 1.0f; });
                     model->updateLightAnim();
@@ -447,7 +451,6 @@ static void SetLightAnimAndIntensitySubMulAll(const as::string& houseId, const a
                 continue;
             }
         }
-        // 0x7100aa2498: the lambda
         model->forEachLight([intensity](const std::string& light, gfx::LightInfo& info) {
             info.m_IntensitySubMul = intensity;
         });
@@ -455,20 +458,19 @@ static void SetLightAnimAndIntensitySubMulAll(const as::string& houseId, const a
     as::Context::current()->done();
 }
 
-// Sets how bright a light of a house is.
+/** Sets how bright a light of a house is. */
 static void SetLightIntensitySubMul(const as::string& houseId, const as::string& light_name, f32 intensity) {
     lightSetting(houseId, light_name, intensity);
     as::Context::current()->done();
 }
 
-// Sets how bright all lights of a house are.
+/** Sets how bright all lights of a house are. */
 static void SetLightIntensitySubMulAll(const as::string& houseId, f32 intensity) {
     lightSetting(houseId, as::string(""), intensity);
     as::Context::current()->done();
 }
 
-// 0x7100aa26a0: every store branches on mask (a plain `= mask` keeps one zext at entry and
-// moves the handle-table load into each loop).
+/** Turns the graphics filter's mask on or off for every map object of a house. */
 void SetMaskFromGfxFilterAllDispos(const as::string& houseId, bool mask) {
     std::list<wld::fld::mobj::Mobj*> mobjs = GetMobjList();
     for (wld::fld::mobj::Mobj* mobj : mobjs) {

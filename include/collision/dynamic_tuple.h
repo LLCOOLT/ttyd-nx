@@ -1,10 +1,9 @@
 #pragma once
 
-// util::DynamicTuple: a tuple of values behind a vtable, so that a list can hold results of
-// different kinds (RTTI: util::DynamicTuple::DynamicTupleBase, DynamicTupleCore<Ts...> and the
-// util::type_traits::typelist<Ts...> each one names). Every instance in main holds collision
-// results (collision::hit::ResultAreaHit, collision::result::ResultMeshHit, wld::col's hammer
-// results).
+// util::DynamicTuple: a tuple of values behind a vtable, so that a list can hold results of different kinds.
+// The names are the game's (its type names): DynamicTupleBase, DynamicTupleCore<Ts...> and the
+// util::type_traits::typelist<Ts...> each one gives. Every instance holds collision results
+// (collision::hit::ResultAreaHit, collision::result::ResultMeshHit, wld::col's hammer results).
 
 #include <stddef.h>
 
@@ -28,13 +27,13 @@ namespace DynamicTuple {
 class DynamicTupleBase {
 public:
     virtual ~DynamicTupleBase() {}
-    // The value of type `type`, or null when the tuple holds none.
+    /** The value of type `type`, or null when the tuple holds none. */
     virtual void* Get(const std::type_info& type) = 0;
     virtual const void* Get(const std::type_info& type) const = 0;
     virtual std::unique_ptr<DynamicTupleBase> Clone() const = 0;
-    // typeid(util::type_traits::typelist<Ts...>).
+    /** typeid(util::type_traits::typelist<Ts...>). */
     virtual const std::type_info& GetTypeList() const = 0;
-    // Whether `other` holds the same types and equal values.
+    /** Whether `other` holds the same types and equal values. */
     virtual bool Equals(const DynamicTupleBase* other) const = 0;
     virtual u32 GetCount() const = 0;
 };
@@ -45,9 +44,10 @@ public:
     explicit DynamicTupleCore(const Ts&... values) : m_Values(values...) {}
     virtual ~DynamicTupleCore() {}
 
-    // The value of type `type`: the types are searched in order and the value is read through a
-    // table of the Find<I> members (main calls Find<I> through the table: with two or more types
-    // the slot index is a phi after the search loop is unrolled, so the call stays indirect).
+    /**
+     * The value of type `type`: the types are searched in order and the value is read through a table of the
+     * Find<I> members.
+     */
     virtual void* Get(const std::type_info& type) {
         return GetAt(type, std::index_sequence_for<Ts...>());
     }
@@ -66,7 +66,7 @@ public:
 
     std::tuple<Ts...> m_Values;
 
-    // The value in slot I (the instances are 8 bytes in main: the type is not read).
+    /** The value in slot I (the type is not read). */
     template <size_t I>
     void* Find(const std::type_info&) {
         return &std::get<I>(m_Values);
@@ -107,7 +107,7 @@ private:
         return (this->*find)();
     }
 
-    // The first value of type `type` from slot I on.
+    /** The first value of type `type` from slot I on. */
     template <size_t I>
     void* Search(const std::type_info& type) {
         if constexpr (I == sizeof...(Ts)) {

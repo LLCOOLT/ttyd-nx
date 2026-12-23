@@ -1,7 +1,5 @@
-// gfx::MaskedOffscreenRenderer.
-//
-// Lambda numbers: draw's filters and sort functions are $_0-$_4, the constructor's lambdas
-// $_5-$_7 and the depth-stencil setup at namespace scope $_8, so draw comes first here.
+// gfx::MaskedOffscreenRenderer: draws an off-screen picture where models have set a mask. The functions stand
+// in the order in which the game's lambda types are numbered.
 
 #include "gfx/masked_offscreen_renderer.h"
 
@@ -27,7 +25,7 @@ static_assert(offsetof(MaskedOffscreenRenderer, m_Elements) == 0x5c0, "");
 static_assert(offsetof(MaskedOffscreenRenderer, m_StencilWrite) == 0x5c8, "");
 static_assert(offsetof(MaskedOffscreenRenderer, m_StencilClear) == 0x600, "");
 
-// Binds the camera's constants to slot 2 of the vertex and pixel stages.
+/** Binds the camera's constants to slot 2 of the vertex and pixel stages. */
 static void BindCamera(CommandBuffer& buffer, Camera* camera) {
     nn::gfx::GpuAddress address;
     camera->m_Uniform.getGpuAddress(&address);
@@ -36,14 +34,13 @@ static void BindCamera(CommandBuffer& buffer, Camera* camera) {
     current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, sizeof(Camera::Uniform));
 }
 
-// Forgets what the draw thread bound last, so that the next draws bind their states again.
+/** Forgets what the draw thread bound last, so that the next draws bind their states again. */
 static void ResetDrawCache(Manager* manager) {
     Renderer* renderer = manager->m_Renderer;
     renderer->m_DrawCaches[renderer->m_Manager->getDrawThreadIndex()] = {};
 }
 
-// Sets the render type of the off-screen components of `models` to `type`, leaving those of
-// type 1 (inlined into draw).
+/** Sets the render type of the off-screen components of `models` to `type`, leaving those of type 1. */
 static void SetOffscreenRenderType(const std::vector<ModelObj*>& models, s32 type) {
     for (ModelObj* model : models) {
         OffscreenComponent* component = FindComponent<OffscreenComponent>(model);
@@ -53,7 +50,6 @@ static void SetOffscreenRenderType(const std::vector<ModelObj*>& models, s32 typ
     }
 }
 
-// 0x7100956aec
 MaskedOffscreenRenderer::MaskedOffscreenRenderer(Manager& manager) : RenderObj(manager) {
     util::InitializeDepthStencilState(&m_StencilWrite, [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthTestEnabled(false);
@@ -134,20 +130,21 @@ const auto StencilSetup = [](SubRenderPass, nn::gfx::DepthStencilState& state, c
 };
 }
 
-// Sets the depth-stencil state and setup that drawPicked applies to `elements`.
+/** Sets the depth-stencil state and setup that drawPicked applies to `elements`. */
 static void SetDepthStencil(element::Manager* elements, nn::gfx::DepthStencilState* state,
                             decltype(elements->m_DepthStencilSetup) setup) {
     elements->m_DepthStencilOverride = state;
     elements->m_DepthStencilSetup = setup;
 }
 
-// 0x7100956fe4
-// The opaque models of the off-screen scene mark the stencil, the elements of shader type 0x2b
-// of m_Scene are drawn with the stencil test (those without flag 0x40, then those with it), and
-// the stencil is cleared again.
+/**
+ * The opaque models of the off-screen scene mark the stencil, the elements of shader type 0x2b of m_Scene are
+ * drawn with the stencil test (those without flag 0x40, then those with it), and the stencil is cleared
+ * again.
+ */
 void MaskedOffscreenRenderer::draw(CommandBuffer& buffer) {
-    // FAKE: the scene is looked up as a RenderObj and cast here, so that the cast takes the null of
-    // a failed lookup (main calls __dynamic_cast on both paths, without a null check).
+    // FAKE: the scene is looked up as a RenderObj and cast here, so that the cast takes the null of a failed
+    // lookup (the original calls __dynamic_cast on both paths, without a null check).
     SceneObjOffscreen* offscreen =
         dynamic_cast<SceneObjOffscreen*>(m_Manager->m_Renderer->find<RenderObj>("offScreenScene"));
     offscreen->waitUpdateTask();
@@ -192,8 +189,8 @@ void MaskedOffscreenRenderer::draw(CommandBuffer& buffer) {
             if (!isStencilWritten && hasMask) {
                 isStencilWritten = true;
                 SceneObjOffscreen* maskScene = m_Manager->m_Renderer->find<SceneObjOffscreen>("offScreenScene");
-                // FAKE: the models are named before the camera is read, which keeps the null check of
-                // the lookup (main loads the camera first, from the null of a failed lookup too).
+                // FAKE: the models are named before the camera is read, which keeps the null check of the
+                // lookup (the original loads the camera first, from the null of a failed lookup too).
                 const std::vector<ModelObj*>& maskModels = maskScene->m_Models;
                 Camera* camera = maskScene->m_Camera;
                 std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setDepthTarget(buffer);
@@ -233,7 +230,6 @@ void MaskedOffscreenRenderer::draw(CommandBuffer& buffer) {
     }
 }
 
-// 0x7100956e00
 MaskedOffscreenRenderer::~MaskedOffscreenRenderer() {
     Manager* manager = g_Manager;
     m_StencilWrite.Finalize(&manager->m_Device);
@@ -243,7 +239,7 @@ MaskedOffscreenRenderer::~MaskedOffscreenRenderer() {
     m_StencilClear.Finalize(&manager->m_Device);
 }
 
-// 0x7100956f30
+/** Views m_Elements from the off-screen scene's camera. */
 void MaskedOffscreenRenderer::calc() {
     SceneObjOffscreen* offscreen = m_Manager->m_Renderer->find<SceneObjOffscreen>("offScreenScene");
     if (offscreen != nullptr) {
@@ -257,6 +253,7 @@ void MaskedOffscreenRenderer::calc() {
     }
 }
 
+/** Nothing to wait for: the caller may delete the object at once. */
 bool MaskedOffscreenRenderer::destroy() {
     return true;
 }

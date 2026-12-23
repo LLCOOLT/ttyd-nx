@@ -1,7 +1,5 @@
-// gfx::filters::Silhouette (gfx::Shader is the unit before it in main: src/gfx/shader.cpp).
-//
-// Lambda numbers: draw's element filters are $_0 and $_1, the constructor's state lambdas $_2-$_5,
-// so draw comes before the constructor here.
+// gfx::filters::Silhouette: the outline of characters that stand behind something. draw comes before the
+// constructor because the game's lambda types are numbered in that order.
 
 #include <cmath>
 #include <cstring>
@@ -22,8 +20,10 @@ namespace gfx {
 
 namespace filters {
 
-// Clears the resolver's target once per frame, before the first silhouette drawn to it (the same
-// steps open SilhouetteResolver::draw; the name is invented).
+/**
+ * Clears the resolver's target once per frame, before the first silhouette drawn to it (the same steps open
+ * SilhouetteResolver::draw).
+ */
 static inline void ClearTarget(SilhouetteResolver* resolver, CommandBuffer& buffer) {
     if (!resolver->m_IsTargetCleared) {
         const nn::gfx::ColorTargetView* target = resolver->m_Target->m_Targets.get();
@@ -37,12 +37,12 @@ static inline void ClearTarget(SilhouetteResolver* resolver, CommandBuffer& buff
     }
 }
 
-// 0x71003692dc
-// Hands a view to the renderer for the elements collected as `type` (the name is invented).
+/** Hands a view to the renderer for the elements collected as `type`. */
 static inline void SetRendererView(Renderer& renderer, s64 type, const cam::RenderView& view) {
     renderer.m_Views[type] = view;
 }
 
+/** Marks where the characters are hidden in the stencil and paints the silhouettes there. */
 void Silhouette::draw(CommandBuffer& buffer) {
     if (m_Manager->m_Renderer->m_DisablePlayerSil) {
         return;
@@ -52,7 +52,6 @@ void Silhouette::draw(CommandBuffer& buffer) {
     m_Manager->setScreenViewport(buffer);
 
     if (m_HiddenMaskFlag != 0) {
-        // 0x710036a5d4
         s32 picked = m_Scene->m_ElementManager->pickup(
             [this](const element::Element* e) { return m_HiddenMaskFlag == e->m_ShaderType; }, 0);
         if (picked == 0) {
@@ -71,7 +70,6 @@ void Silhouette::draw(CommandBuffer& buffer) {
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
     }
 
-    // 0x710036a6d4
     s32 picked = m_Scene->m_ElementManager->pickup(
         [this](const element::Element* e) { return m_MaskFlag == e->m_ShaderType; }, 0);
     if (picked == 0) {
@@ -104,7 +102,7 @@ void Silhouette::draw(CommandBuffer& buffer) {
     }
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
 
-    // FAKE: branch weight lays the plain branch out before the resolver's, as main.
+    // FAKE: branch weight lays the plain branch out before the resolver's, as the original.
     if (__builtin_expect_with_probability(m_LinkedObj == nullptr || m_LinkedObj->isHidden(), 1, 0.655)) {
         {
             std::shared_ptr<FrameBuffer> shared = m_Manager->m_SharedFrameBuffer;
@@ -155,8 +153,8 @@ void Silhouette::draw(CommandBuffer& buffer) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_SharedDepth = nullptr;
 
-    // FAKE: branch weights keep the gbuffer reference's release inline and the arm without
-    // m_GetScreenPos inside this block, as main.
+    // FAKE: branch weights keep the gbuffer reference's release inline and the arm without m_GetScreenPos
+    // inside this block, as the original.
     if (__builtin_expect_with_probability(!m_IsInBattle, 1, 0.6) && !m_MaskIds.empty() &&
         __builtin_expect_with_probability(m_StencilMask == 0, 1, 0.9)) {
         nn::gfx::BufferTextureCopyRegion region;
@@ -180,7 +178,7 @@ void Silhouette::draw(CommandBuffer& buffer) {
 
 namespace {
 
-// The arguments as main builds them for a stencil-tested filter: cleared as a whole, then set.
+/** The arguments of a stencil-tested filter. */
 ScreenSpaceObj::InitArg MakeStencilInitArg(s32 mode, bool test, u8 ref, u8 readMask, u8 writeMask, bool clears) {
     ScreenSpaceObj::InitArg arg = {};
     arg.m_BlendMode = mode;
@@ -193,7 +191,7 @@ ScreenSpaceObj::InitArg MakeStencilInitArg(s32 mode, bool test, u8 ref, u8 readM
     return arg;
 }
 
-// The constants calc writes: the colour in linear light and its opacity.
+/** The constants calc writes: the colour in linear light and its opacity. */
 struct Constants {
     f32 m_Color[3];
     f32 m_Alpha;
@@ -201,7 +199,6 @@ struct Constants {
 
 }  // namespace
 
-// 0x7100368318
 Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFlag maskFlag,
                        SpecialMaskFlag hiddenMaskFlag, s32 stencilMask, bool drawsFill)
     : ScreenSpaceObj(manager, MakeStencilInitArg(1, true, 0x03, 0x07, 0x07, true)), m_DrawsFill(drawsFill),
@@ -249,7 +246,6 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
         m_FillBlend.SetMemory(memory, size);
         m_FillBlend.Initialize(device, info);
     }
-    // 0x710036a16c
     // Marks the visible fragments with 1.
     util::InitializeDepthStencilState(&m_MaskWrite, [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetStencilWriteMask(1);
@@ -267,7 +263,6 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
         back.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
         back.SetStencilRef(1);
     });
-    // 0x710036a2a4
     // Marks with 3 the fragments that fail the depth test (the hidden parts).
     util::InitializeDepthStencilState(&m_MaskTest, [this](nn::gfx::DepthStencilStateInfo& info) {
         const SpecialMaskFlag& hiddenMaskFlag = m_HiddenMaskFlag;
@@ -287,7 +282,6 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
         back.SetStencilRef(3);
         info.SetStencilWriteMask(mask);
     });
-    // 0x710036a3d4
     // The fragments behind a surface; with a stencil mask, only behind surfaces without its bits.
     util::InitializeDepthStencilState(&m_StencilTest, [stencilMask](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthWriteEnabled(false);
@@ -311,7 +305,6 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
     m_FillUniform.initialize(bufferMemory, 4, nn::gfx::GpuAccess_Write);
     m_FillUniform.zero();
     {
-        // 0x710036a4e8
         // The sampler's description: the default with point filtering.
         std::function<void(nn::gfx::SamplerInfo&)> samplerSetup = [](nn::gfx::SamplerInfo& info) {
             info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
@@ -326,7 +319,6 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
     }
 }
 
-// 0x7100368be8
 Silhouette::~Silhouette() {
     auto* dev0 = &g_Manager->m_Device;
     m_Sampler.Finalize(dev0);
@@ -339,7 +331,7 @@ Silhouette::~Silhouette() {
     m_Uniform.finalize();
 }
 
-// Converts an 8-bit sRGB channel to linear.
+/** Converts an 8-bit sRGB channel to linear. */
 static f32 SrgbToLinear(s32 value) {
     f32 c = value / 255.0f;
     if (c <= 0.04045f) {
@@ -348,9 +340,9 @@ static f32 SrgbToLinear(s32 value) {
     return std::pow((c + 0.055f) / 1.055f, 2.4f);
 }
 
-// 0x7100368efc
+/** Follows the screen size and runs the fade. */
 void Silhouette::calc() {
-    if (m_Manager->m_Renderer->m_IsCalcPaused) {
+    if (m_Manager->m_Renderer->m_DisablePlayerSil) {
         return;
     }
     ScreenSpaceObj::calc();
@@ -363,7 +355,7 @@ void Silhouette::calc() {
         } else {
             if (m_FadeState < 1) {
                 m_FadeAlpha = m_Manager->m_Renderer->m_SilhouetteVisibility;
-                // FAKE: weak branch weight keeps the mask-id search inline, as main.
+                // FAKE: weak branch weight keeps the mask-id search inline, as the original.
                 if (m_ThresholdBegin < 0.01f && __builtin_expect_with_probability(!m_IsInBattle, 1, 0.6) && !m_MaskIds.empty() && m_StencilMask == 0) {
                     u8* data = m_FillUniform.map<u8>();
                     if (data != nullptr) {
@@ -410,12 +402,12 @@ void Silhouette::calc() {
     m_Uniform.unmap();
 }
 
-// 0x7100369f68
+/** Adds a mask id to the ones draw lets through. */
 void Silhouette::addMaskId(s32 id) {
     m_MaskIds.push_back(id);
 }
 
-// 0x710036a090
+/** Event 1 (a scene change) releases the fix and resets the threshold. */
 bool Silhouette::onEvent(s32 event, const void* arg) {
     if (event == 1) {
         m_FixMode = 0;

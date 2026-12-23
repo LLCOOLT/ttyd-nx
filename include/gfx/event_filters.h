@@ -1,9 +1,9 @@
 #pragma once
 
 // Screen filters the event scripts switch on and drive through the gfx natives (RTTI names:
-// gfx::EventRadialBlurFilter and gfx::EventMonitorFilter derive from gfx::ScreenSpaceObj;
-// gfx::GlowFilter from gfx::ScreenSpaceObj and, privately, gfx::UtilMixin). Only the members the
-// natives set are mapped; their names follow the natives (NAME_PROVENANCE.md).
+// gfx::EventRadialBlurFilter and gfx::EventMonitorFilter derive from gfx::ScreenSpaceObj; gfx::GlowFilter
+// from gfx::ScreenSpaceObj and, privately, gfx::UtilMixin). Only the members the natives set are mapped;
+// their names follow the natives.
 
 #include <array>
 #include <memory>
@@ -27,10 +27,10 @@ namespace gfx {
 class Camera;
 class SceneObj;
 
-// A radial blur around a point of the screen.
+/** A radial blur around a point of the screen. */
 class EventRadialBlurFilter : public ScreenSpaceObj {
 public:
-    // The shader's constants (names invented).
+    /** The shader's constants. */
     struct Params {
         f32 m_CenterX;   // 0x00
         f32 m_CenterY;   // 0x04
@@ -39,20 +39,22 @@ public:
         s32 m_Sampling;  // 0x10
     };
 
-    // Loads the shaders, makes the sampler and the blend state and takes the manager's
-    // "full_r11g11b10" target (0x71009493dc).
+    /**
+     * Loads the shaders, makes the sampler and the blend state and takes the manager's "full_r11g11b10"
+     * target.
+     */
     explicit EventRadialBlurFilter(Manager& manager);
-    ~EventRadialBlurFilter() override;  // 0x710094974c
-    // Writes the parameters to the constants (0x71009498ac).
+    ~EventRadialBlurFilter() override;
+    /** Writes the parameters to the constants. */
     void calc() override;
-    // Blurs the screen towards the centre and copies it back (0x7100949964).
+    /** Blurs the screen towards the centre and copies it back. */
     void draw(CommandBuffer& buffer) override;
-    // Event 1 resets the parameters and hides the filter (0x7100949da4).
+    /** Event 1 resets the parameters and hides the filter. */
     bool onEvent(s32 event, const void* arg) override;
-    // Hides the filter when reading; nothing is exchanged (0x7100949de8).
+    /** Hides the filter when reading; nothing is exchanged. */
     void exchangeParams(ParamArchive& archive) override;
 
-    // The parameters' defaults (inlined into onEvent).
+    /** The parameters' defaults. */
     void resetParams() {
         m_CenterX = 0.5f;
         m_CenterY = 0.5f;
@@ -67,7 +69,7 @@ public:
     }
 
     u8 pad_614[0x618 - 0x614];
-    void* unk_618;                          // 0x618
+    void* reserved_618;                          // 0x618
     std::shared_ptr<Shader> m_Shader;       // 0x620: "filter"/"event_radialblur"
     std::shared_ptr<Shader> m_CopyShader;   // 0x630: "filter"/"copy"
     nn::gfx::DescriptorSlot m_SamplerSlot;  // 0x640
@@ -88,8 +90,10 @@ static_assert(offsetof(EventRadialBlurFilter, m_Sampling) == 0x7a0, "EventRadial
 static_assert(sizeof(EventRadialBlurFilter::Params) == 0x14, "EventRadialBlurFilter::Params layout");
 static_assert(offsetof(EventRadialBlurFilter::Params, m_Sampling) == 0x10, "EventRadialBlurFilter::Params layout");
 
-// The "monitor" look of event scenes (a picture on an old screen): its effects are switched on
-// one by one, each with its strength.
+/**
+ * The "monitor" look of event scenes (a picture on an old screen): its effects are switched on one by one,
+ * each with its strength.
+ */
 class EventMonitorFilter : public ScreenSpaceObj {
 public:
     void setCromaticAberration(f32 ur, f32 vr, f32 ub, f32 vb) {
@@ -98,7 +102,7 @@ public:
         m_CromaticAberrationUB = ub;
         m_CromaticAberrationVB = vb;
     }
-    // Switching the motion blur on starts it without the previous frames.
+    /** Switching the motion blur on starts it without the previous frames. */
     void setMotionBlurEnabled(bool enable) {
         if (!m_EnablesMotionBlur && enable) {
             m_HasMotionBlurHistory = false;
@@ -106,8 +110,10 @@ public:
         m_EnablesMotionBlur = enable;
     }
 
-    // The constant buffer of the shader (0x44 bytes): each effect's values, or the neutral ones
-    // while the effect is off.
+    /**
+     * The constant buffer of the shader (0x44 bytes): each effect's values, or the neutral ones while the
+     * effect is off.
+     */
     struct Params {
         f32 m_CromaticAberration[4];  // 0x00: UR, VR, UB, VB
         f32 m_MotionBlurAlpha;        // 0x10
@@ -123,22 +129,23 @@ public:
         f32 m_ScrollElapsed;          // 0x40
     };
 
-    explicit EventMonitorFilter(Manager& manager);  // 0x7100947170
-    ~EventMonitorFilter() override;                 // 0x71009477dc
+    explicit EventMonitorFilter(Manager& manager);
+    ~EventMonitorFilter() override;
 
-    // Follows the screen size and writes the constant buffer (0x71009479f0).
+    /** Follows the screen size and writes the constant buffer. */
     void calc() override;
-    void draw(CommandBuffer& buffer) override;          // 0x7100947bf0
-    bool onEvent(s32 event, const void* arg) override;  // 0x7100948b40
-    // Resets the parameters and hides the filter when reading; nothing is exchanged
-    // (0x7100948b48).
+    void draw(CommandBuffer& buffer) override;
+    bool onEvent(s32 event, const void* arg) override;
+    /** Resets the parameters and hides the filter when reading; nothing is exchanged. */
     void exchangeParams(ParamArchive& archive) override;
 
-    // Marks the stencil where the scene's elements of shader type 13 are, with its camera; false when
-    // none is picked (inlined into draw).
+    /**
+     * Marks the stencil where the scene's elements of shader type 13 are, with its camera; false when none is
+     * picked.
+     */
     bool _drawStencil(CommandBuffer& buffer);
 
-    // The parameters' defaults (inlined into the constructor and exchangeParams).
+    /** The parameters' defaults. */
     void resetParams() {
         m_EnablesCromaticAberration = false;
         m_CromaticAberrationUR = 0.0012f;
@@ -181,7 +188,7 @@ public:
     nn::gfx::Sampler m_HistorySampler;      // 0x780
     nn::gfx::DescriptorSlot m_HistorySamplerSlot;  // 0x7f8
     nn::gfx::DescriptorSlot m_HistorySlot;         // 0x800
-    void* pad_808 = nullptr;                // 0x808: zeroed, not read by the decompiled functions
+    void* reserved_808 = nullptr;                // 0x808: zeroed, never read
     bool m_HasMotionBlurHistory;          // 0x810: cleared when the motion blur is switched on
     bool m_IsHdrPass = false;             // 0x811
     u8 pad_812[0x814 - 0x812];
@@ -228,11 +235,13 @@ static_assert(sizeof(EventMonitorFilter::Params) == 0x44, "EventMonitorFilter::P
 static_assert(offsetof(EventMonitorFilter::Params, m_NoiseAlpha) == 0x28, "EventMonitorFilter::Params layout");
 static_assert(offsetof(EventMonitorFilter::Params, m_ScrollElapsed) == 0x40, "EventMonitorFilter::Params layout");
 
-// A glow around the bright parts of the screen: the bloom shader's passes blur the screen at
-// four sizes, and two scenes' models mask where the glow is applied.
+/**
+ * A glow around the bright parts of the screen: the bloom shader's passes blur the screen at four sizes, and
+ * two scenes' models mask where the glow is applied.
+ */
 class GlowFilter : public ScreenSpaceObj, private UtilMixin {
 public:
-    // The constant buffer of the glow shader (only the values the constructor writes are mapped).
+    /** The constant buffer of the glow shader (only the values the constructor writes are mapped). */
     struct Params {
         Params() : m_Threshold{3.5f, 1.0f, 3.5f, 1.0f}, m_Blend{0.2f, 1.0f} {}
 
@@ -240,26 +249,27 @@ public:
         nn::util::Float2 m_Blend;      // 0x10: the blend factor, 1
         u8 pad_18[0x28 - 0x18];
     };
-    // The constant buffer of one blur pass: a 9-tap Gaussian (the outer weights first, the
-    // centre weight twice) and the step between the taps.
+    /**
+     * The constant buffer of one blur pass: a 9-tap Gaussian (the outer weights first, the centre weight
+     * twice) and the step between the taps.
+     */
     struct BlurParams {
         f32 m_Weights[6];   // 0x00
         f32 m_TexelStep[2];  // 0x18
     };
 
-    explicit GlowFilter(Manager& manager);  // 0x71009f3f58
-    ~GlowFilter() override;                 // 0x71009f4fc0
+    explicit GlowFilter(Manager& manager);
+    ~GlowFilter() override;
 
-    void calc() override;                                // 0x71009f5684
-    void draw(CommandBuffer& buffer) override;           // 0x71009f5ac8
-    bool onEvent(s32 event, const void* arg) override;   // 0x71009f6c14
-    // Exchanges nothing (0x71009f70fc).
+    void calc() override;
+    void draw(CommandBuffer& buffer) override;
+    bool onEvent(s32 event, const void* arg) override;
+    /** Exchanges nothing. */
     void exchangeParams(ParamArchive& archive) override;
 
-    // Draws the masking models into the stencil (inlined into draw).
+    /** Draws the masking models into the stencil. */
     void _applyStencilMask(CommandBuffer& buffer);
-    // Draws the glow source, the frame's colour under the mask, into the HDR buffer (inlined into
-    // draw; the name is invented).
+    /** Draws the glow source, the frame's colour under the mask, into the HDR buffer. */
     void _drawGlowSource(CommandBuffer& buffer);
 
     std::array<std::shared_ptr<Shader>, 10> m_BloomShaders;  // 0x630: "shader_pass" 0 to 9
@@ -289,7 +299,7 @@ public:
     nn::gfx::DepthStencilState m_StencilWrite;   // 0x12e8: writes 1 where the mask is drawn
     nn::gfx::DepthStencilState m_StencilTest;    // 0x1304: passes where the stencil is 1, clearing it
     std::unique_ptr<element::Manager> m_Elements[2];  // 0x1320: for m_Scene and m_CharaScene
-    std::vector<void*> m_Pending;                // 0x1330 (not read by the decompiled code)
+    std::vector<void*> m_Pending;                // 0x1330: never read
 };
 static_assert(sizeof(GlowFilter) == 0x1350, "GlowFilter layout");
 static_assert(offsetof(GlowFilter, m_BloomShaders) == 0x630, "GlowFilter layout");

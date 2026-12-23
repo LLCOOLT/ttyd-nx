@@ -23,11 +23,10 @@
 
 namespace eft {
 
-// 0x7100eee9c8 (.data): the entry for a label the table does not have.
+/** the entry for a label the table does not have. */
 EffectData g_DefaultEffectData = {"invalid", "Unknown", 0,  {}, nullptr, {}, 0, false, {}, {1, 0, 0, 0},
                                   0,         0,         EffectData::DRAW_TYPE_0, {}, {1.0f, 0.0f, 0.0f}};
 
-// 0x7100928ccc
 DataTable::~DataTable() {
     if (m_File != nullptr) {
         m_File->m_Manager->release(m_File);
@@ -36,7 +35,7 @@ DataTable::~DataTable() {
 
 namespace {
 
-// Orders the table's entries against a name, as the table is sorted.
+/** Orders the table's entries against a name, as the table is sorted. */
 struct EntryNameLess {
     size_t m_Length;
     bool operator()(const EffectData& entry, const char* name) const { return strncmp(entry.m_Name, name, m_Length) < 0; }
@@ -45,7 +44,10 @@ struct EntryNameLess {
 
 }  // namespace
 
-// 0x7100927e84
+/**
+ * The entry range called `name` through m_Cache, or g_DefaultEffectData (with `orDefault`) or null
+ * (wld::chr::Chr::playMaterialEffect).
+ */
 std::pair<const EffectData*, const EffectData*> DataTable::findCached(const char* name, bool orDefault) {
     if (m_Data == nullptr) {
         const EffectData* notFound = orDefault ? &g_DefaultEffectData : nullptr;
@@ -78,6 +80,7 @@ std::pair<const EffectData*, const EffectData*> DataTable::findCached(const char
     return {nullptr, nullptr};
 }
 
+/** Reads the tables from the data file once it is ready; true when it did. */
 bool DataTable::load() {
     if (m_Data != nullptr || !m_File->isFlag(fs::File::FLAG_READY)) {
         return false;
@@ -93,6 +96,7 @@ bool DataTable::load() {
     return true;
 }
 
+/** Resets the effect and creates its emitters with `drawObj`, at the origin or at `pos`. */
 void Effect::initialize(void* drawObj) {
     new (this) Effect(Fresh());
     m_SoundSignalTarget = new SoundSignalTarget(this);
@@ -108,7 +112,7 @@ void Effect::initialize(void* drawObj) {
 
 namespace {
 
-// Sets the three lanes of an order's vector from `v`, marking the owner dirty for each change.
+/** Sets the three lanes of an order's vector from `v`, marking the owner dirty for each change. */
 inline void SetOrder(gfx::SrtOrderVec3* order, const nn::util::Vector3fType& v) {
     if (order->m_Vec[0] != v._v[0]) {
         order->m_Vec[0] = v._v[0];
@@ -127,7 +131,7 @@ inline void SetOrder(gfx::SrtOrderVec3* order, const nn::util::Vector3fType& v) 
     }
 }
 
-// Places an emitter at `pos`, rotated by `rot` and scaled by `scale`.
+/** Places an emitter at `pos`, rotated by `rot` and scaled by `scale`. */
 inline void PlaceEmitter(Emitter* emitter, const nn::util::Vector3fType& pos,
                          const nn::util::Vector3fType& rot, f32 scale) {
     SetOrder(emitter->m_Translate, pos);
@@ -140,7 +144,10 @@ inline void PlaceEmitter(Emitter* emitter, const nn::util::Vector3fType& pos,
 
 }  // namespace
 
-// 0x710092c9e0
+/**
+ * Resets the effect and places its emitters at `pos`, turned by `rot` and scaled by `scale`; it gets a sound
+ * signal unless `noSound`.
+ */
 void Effect::initialize(void* drawObj, const nn::util::Vector3fType& pos,
                         const nn::util::Vector3fType& rot, f32 scale, bool noSound) {
     new (this) Effect(Fresh());
@@ -163,7 +170,7 @@ void Effect::initialize(void* drawObj, const nn::util::Vector3fType& pos,
 
 namespace {
 
-// The translation of bone `bone` of `obj`, or null when it has no such bone.
+/** The translation of bone `bone` of `obj`, or null when it has no such bone. */
 inline const float32x4_t* FindBonePosition(gfx::models::DefaultObj* obj, const char* bone) {
     const nn::g3d::SkeletonObj* skeleton =
         static_cast<nn::g3d::ModelObj*>(obj->getG3dModel())->GetSkeleton();
@@ -174,8 +181,10 @@ inline const float32x4_t* FindBonePosition(gfx::models::DefaultObj* obj, const c
     return &skeleton->GetWorldMtxArray()[static_cast<u32>(index)]._m.val[3];
 }
 
-// The translation of bone `bone` of the model a character shows, or the character's position
-// when it has no such bone.
+/**
+ * The translation of bone `bone` of the model a character shows, or the character's position when it has no
+ * such bone.
+ */
 inline const float32x4_t* ChrBonePosition(wld::chr::Chr* object, const char* bone) {
     if (bone != nullptr && bone[0] != 0) {
         const nn::g3d::SkeletonObj* skeleton =
@@ -189,7 +198,7 @@ inline const float32x4_t* ChrBonePosition(wld::chr::Chr* object, const char* bon
     return &object->m_Position._v;
 }
 
-// Places an emitter at `pos` with scale `scale`.
+/** Places an emitter at `pos` with scale `scale`. */
 inline void PlaceEmitter(Emitter* emitter, const nn::util::Vector3fType& pos, f32 scale) {
     SetOrder(emitter->m_Translate, pos);
     gfx::SrtOrderVec3* scaleOrder = emitter->m_Scale;
@@ -200,6 +209,7 @@ inline void PlaceEmitter(Emitter* emitter, const nn::util::Vector3fType& pos, f3
 
 }  // namespace
 
+/** The same on the bone `bone` of a model or of a character's model, offset by `offset`. */
 void Effect::initialize(u8 bindFlags, gfx::Handle<gfx::models::DefaultObj> model,
                         const char* bone, const nn::util::Vector3fType& offset, f32 scale) {
     new (this) Effect(Fresh());
@@ -254,6 +264,10 @@ void Effect::initialize(u8 bindFlags, gfx::Handle<gfx::models::DefaultObj> model
     m_SoundSignalTarget->m_IsActive = true;
 }
 
+/**
+ * Resets the effect and creates its emitters on the bone `bone` of the character `chr`, offset by `offset`.
+ * `bindFlags` tells what they follow; with none they are only placed there.
+ */
 void Effect::initialize(u8 bindFlags, wld::chr::ChrHandle chr, const char* bone,
                         const nn::util::Vector3fType& offset, f32 scale) {
     new (this) Effect(Fresh());
@@ -299,6 +313,10 @@ void Effect::initialize(u8 bindFlags, wld::chr::ChrHandle chr, const char* bone,
 
 namespace eft {
 
+/**
+ * Set the scale of every emitter, its x alone or the y of their rotation (wld::chr::Chr::updateHit turns
+ * effects with these).
+ */
 void Effect::setScale(f32 x, f32 y, f32 z) {
     for (u32 i = 0; i < static_cast<u32>(m_EmitterCount); i++) {
         Emitter* emitter = getEmitter(i);
@@ -311,6 +329,7 @@ void Effect::setScale(f32 x, f32 y, f32 z) {
     }
 }
 
+/** Sets the x scale of every emitter. */
 void Effect::setScaleX(f32 x) {
     for (u32 i = 0; i < static_cast<u32>(m_EmitterCount); i++) {
         Emitter* emitter = getEmitter(i);
@@ -320,6 +339,7 @@ void Effect::setScaleX(f32 x) {
     }
 }
 
+/** Sets the y rotation of every emitter. */
 void Effect::setRotateY(f32 y) {
     for (u32 i = 0; i < static_cast<u32>(m_EmitterCount); i++) {
         Emitter* emitter = getEmitter(i);
@@ -335,8 +355,8 @@ namespace eft {
 
 namespace {
 
-// A vector with the three floats of `value` and 0 in w.
-// FAKE: z goes in as the bits of a 64-bit lane (main loads it with an integer `ldr w`).
+/** A vector with the three floats of `value` and 0 in w. */
+// FAKE: z goes in as the bits of a 64-bit lane (the original loads it with an integer `ldr w`).
 inline nn::util::Vector3fType LoadVector3(const nn::util::Float3& value) {
     nn::util::Vector3fType vector;
     vector._v = vcombine_f32(vld1_f32(&value.x),
@@ -344,8 +364,10 @@ inline nn::util::Vector3fType LoadVector3(const nn::util::Float3& value) {
     return vector;
 }
 
-// The id of the first registered vfx resource the effect needs, in each 64-bit word of the masks
-// (a later word wins), or 0xff.
+/**
+ * The id of the first registered vfx resource the effect needs, in each 64-bit word of the masks (a later
+ * word wins), or 0xff.
+ */
 inline s32 FindResourceId(const EffectData* data, const ResourceManager* resources) {
     s32 resourceId = 0xff;
     for (s32 word = 0; word < 4; word++) {
@@ -368,9 +390,11 @@ inline s32 FindResourceId(const EffectData* data, const ResourceManager* resourc
 
 }  // namespace
 
-// Places a new emitter in the next slot, names the effect after it and adds it to the last
-// category's emitters.
-// FAKE: always_inline; main has this tail in both creators.
+/**
+ * Places a new emitter in the next slot, names the effect after it and adds it to the last category's
+ * emitters.
+ */
+// FAKE: always_inline; the original has this tail in both creators.
 __attribute__((always_inline)) inline void Effect::addEmitter(Emitter* emitter) {
     nn::util::Vector3fType translate = LoadVector3(m_Data->m_Translate);
     nn::util::Vector3fType rotate = LoadVector3(m_Data->m_Rotate);
@@ -390,6 +414,7 @@ __attribute__((always_inline)) inline void Effect::addEmitter(Emitter* emitter) 
     g_Manager->m_Categories.back()->m_Emitters.push_back(*emitter);
 }
 
+/** Creates the effect's vfx or model emitter and its second emitter with `drawObj`. */
 Emitter* Effect::createEmitter(void* drawObj) {
     gfx::SceneObj* scene = static_cast<gfx::SceneObj*>(drawObj);
     Emitter* emitter;
@@ -410,6 +435,10 @@ Emitter* Effect::createEmitter(void* drawObj) {
     return emitter;
 }
 
+/**
+ * Creates the effect's second emitter, if its data names one: a model emitter when the model's file is
+ * loaded, else one without particles.
+ */
 Emitter* Effect::createSubEmitter(void* drawObj) {
     if (m_Data->m_SetName == nullptr || m_Data->m_ModelName == nullptr) {
         return nullptr;
@@ -428,6 +457,7 @@ Emitter* Effect::createSubEmitter(void* drawObj) {
     return emitter;
 }
 
+/** The emitter in slot `index`, or null past the last one. */
 Emitter* Effect::getEmitter(s32 index) const {
     if (index >= m_EmitterCount) {
         return nullptr;
@@ -435,9 +465,9 @@ Emitter* Effect::getEmitter(s32 index) const {
     return m_Emitters[index];
 }
 
-// A copy of the emitter's light `id`, or an empty light.
-// FAKE: in this file rather than emitter.cpp, so that it is inlined into the light callbacks at the
-// link only.
+/** A copy of the emitter's light `id`, or an empty light. */
+// FAKE: in this file rather than emitter.cpp, so that it is inlined into the light callbacks at the link
+// only.
 EmitterLight FindLight(const Emitter* emitter, u64 id) {
     auto it = std::find_if(emitter->m_Lights.begin(), emitter->m_Lights.end(),
                            [id](const EmitterLight& entry) { return entry.m_Id == id; });

@@ -1,9 +1,8 @@
 #pragma once
 
-// The controllers that build and move a character's collision shape (RTTI:
-// collision::hit::ShapeObjCtrl and one subclass per shape kind). The shape manager keeps one
-// controller per kind; each one stores its shape in the object's "Assign" entry. The sizes and
-// offsets come from the character's hit parameters (wld::chr::Param).
+// The controllers that build and move a character's collision shape, one subclass per shape kind. The shape
+// manager keeps one controller per kind; each one stores its shape in the object's "Assign" entry. The sizes
+// and offsets come from the character's hit parameters (wld::chr::Param).
 
 #include "types.h"
 
@@ -20,20 +19,20 @@ class ObjRoot;
 
 namespace hit {
 
-// An entry of a collision object: one named shape (not mapped yet).
+/** An entry of a collision object: one named shape (shape_obj.h). */
 struct ShapeObj;
 
 class ShapeObjCtrl {
 public:
     virtual ~ShapeObjCtrl() {}
-    // Creates the shape from the character's hit size (width, height, depth) and hit offset.
+    /** Creates the shape from the character's hit size (width, height, depth) and hit offset. */
     virtual void Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) = 0;
     virtual void Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                         f32 offsetZ) = 0;
-    // Rebuilds the stored shape for a new size and offset.
+    /** Rebuilds the stored shape for a new size and offset. */
     virtual void Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                         f32 offsetZ) = 0;
-    // Places the shape at the hit offset of the character.
+    /** Places the shape at the hit offset of the character. */
     virtual void Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) = 0;
     virtual void Move(object::ObjRoot* obj, const wld::chr::Chr& chr) = 0;
 };
@@ -64,7 +63,7 @@ COLLISION_SHAPE_OBJ_CTRL(UndefinedCtrl);
 
 #undef COLLISION_SHAPE_OBJ_CTRL
 
-// The box rotated about the vertical axis keeps whether its matrix was set up.
+/** The box rotated about the vertical axis keeps whether its matrix was set up. */
 class YAOBBCtrl : public ShapeObjCtrl {
 public:
     // FAKE: declared first, so that it is the key function and the vtable is emitted with it in
@@ -78,7 +77,7 @@ public:
                         f32 offsetZ);
     virtual void Move(object::ObjRoot* obj, f32 x, f32 y, f32 z);
 
-    // Gives `obj` an empty box entry "." unless it has one (0x71002250f0).
+    /** Gives `obj` an empty box entry "." unless it has one. */
     static void Create(object::ObjRoot* obj);
 
     bool m_Initialized;

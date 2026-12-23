@@ -21,7 +21,6 @@ namespace wld {
 namespace chr {
 namespace color {
 
-// 0x710095c500
 void SetBadgeColor(ChrHandle handle) {
     if (pouch::g_PouchData->isLWEmblemEquipped()) {
         SetBadgeColor(handle, COLOR_LW);
@@ -34,7 +33,6 @@ void SetBadgeColor(ChrHandle handle) {
     }
 }
 
-// 0x710095c710
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void SetBadgeColor(ChrHandle handle, Color color) {
     Chr* chr = handle.get();
@@ -42,9 +40,8 @@ __attribute__((noinline)) void SetBadgeColor(ChrHandle handle, Color color) {
     if (chr == nullptr) {
         goto done;
     }
-    // 0x710095ca5c
     chr->notifyEvent([color](ModelCtrl& loads) {
-        // FIXME: ModelCtrl is not mapped; m_Set and m_Model are the names of its FIXME (0x0, 0x90).
+        // The model set and the model of ModelCtrl.
         base::Model* model = loads.m_Model.get();
         s32 count = model->m_Objs.size();
         for (s32 i = 0; i < count; i++) {
@@ -81,7 +78,7 @@ done:
     return;
 }
 
-// 0x710095c850
+/** The colour of the emblem badge Mario wears: both together, L's or W's. */
 Color GetBadgeColor() {
     if (pouch::g_PouchData->isLWEmblemEquipped()) {
         return COLOR_LW;
@@ -94,26 +91,27 @@ Color GetBadgeColor() {
 
 namespace {
 
-// Whether the lookup found the texture.
+/** Whether the lookup found the texture. */
 bool IsValid(const nn::g3d::TextureRef& ref) {
     return ref.pTextureView != nullptr && ref.descriptorSlot.IsValid();
 }
 
-// Whether `name` starts with `prefix`.
+/** Whether `name` starts with `prefix`. */
 bool StartsWith(std::string_view name, std::string_view prefix) {
     return name.size() >= prefix.size() && name.compare(0, prefix.size(), prefix) == 0;
 }
 
 }  // namespace
 
-// Gives the paper model's plane, ship and transform objects the "_gold" textures while the gold
-// emblem badge is equipped. Only inlined copies exist (the state that starts the ship mode).
+/**
+ * Gives the paper model's plane, ship and transform objects the "_gold" textures while the gold emblem badge
+ * is equipped (the state that starts the ship mode).
+ */
 void SetGoldTexture(ChrHandle handle) {
     Chr* chr = handle.get();
     if (chr == nullptr) {
         return;
     }
-    // 0x710095cd98
     chr->notifyEvent([](ModelCtrl& loads) {
         // FAKE: `loads` escapes, so ArgumentPromotion does not turn the handle's fields into values
         // loaded at the call; main loads them in the lookup's order.

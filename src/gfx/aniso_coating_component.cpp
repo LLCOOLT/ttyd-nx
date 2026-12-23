@@ -7,12 +7,12 @@
 
 namespace gfx {
 
-// FAKE: defined here and not in the header: inlined into
-// DefaultObj::_createComponents at link time.
+// FAKE: defined here and not in the header: inlined into DefaultObj::_createComponents at link time.
 AnisoCoatingComponent::AnisoCoatingComponent() = default;
 
 AnisoCoatingComponent::~AnisoCoatingComponent() {}
 
+/** Writes the settings of each shape's material, if it has some. */
 void AnisoCoatingComponent::calc() {
     for (size_t i = 0; i < static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetShapeCount(); i++) {
         const nn::g3d::ResModel* res = static_cast<const nn::g3d::ResModel*>(m_Model->getResFile());
@@ -32,7 +32,10 @@ void AnisoCoatingComponent::calc() {
     }
 }
 
-// 0x71009e1bf0
+/**
+ * Binds the component to `model` and reads the settings of shape `shapeIndex`'s material, once per material
+ * (DefaultObj::_createComponents).
+ */
 void AnisoCoatingComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     m_Model = model;
     const nn::g3d::ResModel* res = static_cast<const nn::g3d::ResModel*>(model->getResFile());
@@ -79,7 +82,7 @@ void AnisoCoatingComponent::addShape(models::DefaultObj* model, s32 shapeIndex) 
     params.m_Clip[1] = endAngle;
     params.m_Clip[2] = directSpecularIntensity;
     params.m_Clip[3] = fakeViewIntensity;
-    params.m_Reserved = 0.0f;
+    params.reserved_1c = 0.0f;
 }
 
 }  // namespace gfx

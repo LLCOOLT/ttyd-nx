@@ -24,7 +24,7 @@ using namespace wld::btl;
 using wld::btl::item::Item;
 using wld::btl::item::ItemHandle;
 
-// The battle's item manager.
+/** The battle's item manager. */
 static inline item::Manager* GetItemManager() {
     return static_cast<item::Manager*>(g_BattleWork->m_ItemManager);
 }
@@ -32,14 +32,13 @@ static inline item::Manager* GetItemManager() {
 // The type of DivePosition from which the item stops at the floor (the rest is IntplSub's mode).
 static const s32 DIVE_TYPE_FLOOR = 100;
 
-// The height of the floor under the depth `z`: the audience's area behind the stage, else zero.
+/** The height of the floor under the depth `z`: the audience's area behind the stage, else zero. */
 static inline f32 GetFloorY(f32 z) {
     StageData* stage = g_BattleWork->m_StageData;
     return z <= stage->m_Depth ? 0.0f : stage->m_AudienceAreaHeight;
 }
 
-// Makes an item on the battle stage. `name` is what scripts find it by, `id` says which item it is.
-// 0x71007fab60
+/** Makes an item on the battle stage. `name` is what scripts find it by, `id` says which item it is. */
 static ItemHandle Entry(const as::string& name, const as::string& id) {
     item::Manager* manager = GetItemManager();
     ItemHandle handle = manager->entry(0.0f, name.c_str(), id.c_str());
@@ -47,8 +46,7 @@ static ItemHandle Entry(const as::string& name, const as::string& id) {
     return handle;
 }
 
-// Makes an item that falls onto the battle stage.
-// 0x71007fac60
+/** Makes an item that falls onto the battle stage. */
 static ItemHandle EntryFall(const as::string& name, const as::string& id) {
     item::Manager* manager = GetItemManager();
     ItemHandle handle = manager->entryFall(0.0f, name.c_str(), id.c_str());
@@ -56,8 +54,7 @@ static ItemHandle EntryFall(const as::string& name, const as::string& id) {
     return handle;
 }
 
-// Makes an item that falls onto the battle stage and is then picked up.
-// 0x71007fad60
+/** Makes an item that falls onto the battle stage and is then picked up. */
 static ItemHandle EntryFallGet(const as::string& name, const as::string& id) {
     item::Manager* manager = GetItemManager();
     ItemHandle handle = manager->entryFallGet(0.0f, name.c_str(), id.c_str());
@@ -65,8 +62,7 @@ static ItemHandle EntryFallGet(const as::string& name, const as::string& id) {
     return handle;
 }
 
-// Waits until an item has loaded.
-// 0x71007fae60
+/** Waits until an item has loaded. */
 static void WaitEntry(const ItemHandle& handle) {
     Item* item = handle.get();
     if (item != nullptr && !item->m_StateReady) {
@@ -76,8 +72,7 @@ static void WaitEntry(const ItemHandle& handle) {
     as::Context::current()->done();
 }
 
-// Removes an item from the battle stage.
-// 0x71007fafb0
+/** Removes an item from the battle stage. */
 static void Delete(const ItemHandle& handle) {
     if (Item* item = handle.get()) {
         item->attach();
@@ -85,8 +80,7 @@ static void Delete(const ItemHandle& handle) {
     as::Context::current()->done();
 }
 
-// Sets the point where a falling item bounces first.
-// 0x71007fb0b0
+/** Sets the point where a falling item bounces first. */
 static void SetFirstBoundPos(const ItemHandle& handle, f32 x, f32 y, f32 z) {
     if (Item* item = handle.get()) {
         item->m_FirstBoundPos = math::Vec3(x, y, z);
@@ -94,8 +88,7 @@ static void SetFirstBoundPos(const ItemHandle& handle, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets the position of an item.
-// 0x71007fb1b0
+/** Sets the position of an item. */
 static void SetPosition(const ItemHandle& handle, f32 x, f32 y, f32 z) {
     if (Item* item = handle.get()) {
         item->m_Position = math::Vec3(x, y, z);
@@ -103,8 +96,7 @@ static void SetPosition(const ItemHandle& handle, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets the position of an item.
-// 0x71007fb2b0
+/** Sets the position of an item. */
 static void SetPosition(const ItemHandle& handle, const math::Vec3& pos) {
     if (Item* item = handle.get()) {
         item->m_Position.set_x(pos.get_x());
@@ -114,8 +106,7 @@ static void SetPosition(const ItemHandle& handle, const math::Vec3& pos) {
     as::Context::current()->done();
 }
 
-// The position of an item. Nothing is written when the item is gone.
-// 0x71007fb3d0
+/** The position of an item. Nothing is written when the item is gone. */
 static void GetPosition(const ItemHandle& handle, f32& x, f32& y, f32& z) {
     if (Item* item = handle.get()) {
         x = item->m_Position.get_x();
@@ -125,23 +116,21 @@ static void GetPosition(const ItemHandle& handle, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// The position of an item, or zero when it is gone.
-// 0x71007fb4e0
+/** The position of an item, or zero when it is gone. */
 static math::Vec3 GetPosition(const ItemHandle& handle) {
     math::Vec3 pos;
     if (Item* item = handle.get()) {
         pos = item->m_Position;
     } else {
         pos = math::Vec3(0.0f, 0.0f, 0.0f);
-        // FAKE: keeps SimplifyCFG from sinking the two result stores into one.
+        // FAKE: keeps the two stores of the result apart.
         FAKE_BARRIER();
     }
     as::Context::current()->done();
     return pos;
 }
 
-// Sets the size of an item.
-// 0x71007fb5e0
+/** Sets the size of an item. */
 static void SetScale(const ItemHandle& handle, f32 x, f32 y, f32 z) {
     if (Item* item = handle.get()) {
         item->m_Scale = math::Vec3(x, y, z);
@@ -149,8 +138,7 @@ static void SetScale(const ItemHandle& handle, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets the size of an item.
-// 0x71007fb6e0
+/** Sets the size of an item. */
 static void SetScale(const ItemHandle& handle, const math::Vec3& scale) {
     if (Item* item = handle.get()) {
         item->m_Scale.set_x(scale.get_x());
@@ -160,8 +148,7 @@ static void SetScale(const ItemHandle& handle, const math::Vec3& scale) {
     as::Context::current()->done();
 }
 
-// The size of an item. Nothing is written when the item is gone.
-// 0x71007fb800
+/** The size of an item. Nothing is written when the item is gone. */
 static void GetScale(const ItemHandle& handle, f32& x, f32& y, f32& z) {
     if (Item* item = handle.get()) {
         x = item->m_Scale.get_x();
@@ -171,8 +158,7 @@ static void GetScale(const ItemHandle& handle, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Shows an item.
-// 0x71007fb910
+/** Shows an item. */
 static void Show(const ItemHandle& handle) {
     if (Item* item = handle.get()) {
         item->show();
@@ -180,8 +166,7 @@ static void Show(const ItemHandle& handle) {
     as::Context::current()->done();
 }
 
-// Hides an item.
-// 0x71007fba10
+/** Hides an item. */
 static void Hide(const ItemHandle& handle) {
     if (Item* item = handle.get()) {
         item->hide();
@@ -189,8 +174,7 @@ static void Hide(const ItemHandle& handle) {
     as::Context::current()->done();
 }
 
-// Whether a falling item has bounced yet.
-// 0x71007fbb10
+/** Whether a falling item has bounced yet. */
 static bool IsBound(const ItemHandle& handle) {
     Item* item = handle.get();
     bool bound = item != nullptr ? item->m_BoundCount > 0 : false;
@@ -198,16 +182,14 @@ static bool IsBound(const ItemHandle& handle) {
     return bound;
 }
 
-// Whether an item still exists.
-// 0x71007fbc10
+/** Whether an item still exists. */
 static bool IsAlive(const ItemHandle& handle) {
     Item* item = handle.get();
     as::Context::current()->done();
     return item != nullptr;
 }
 
-// Sets the speed of an item's animation.
-// 0x71007fbd10
+/** Sets the speed of an item's animation. */
 static void SetAnimeSpeed(const ItemHandle& handle, f32 speed) {
     if (Item* item = handle.get()) {
         gfx::ModelAnim* anim = item->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
@@ -218,8 +200,7 @@ static void SetAnimeSpeed(const ItemHandle& handle, f32 speed) {
     as::Context::current()->done();
 }
 
-// Sets the frame of an item's animation.
-// 0x71007fbe40
+/** Sets the frame of an item's animation. */
 static void SetAnimeFrame(const ItemHandle& handle, f32 frame) {
     if (Item* item = handle.get()) {
         item->m_ModelLoads.m_Model->setAnimeFrame(frame, 0);
@@ -227,9 +208,7 @@ static void SetAnimeFrame(const ItemHandle& handle, f32 frame) {
     as::Context::current()->done();
 }
 
-// 0x71007fbf60
-// The game drops the voice Play returns: the script always gets an empty handle back. The actor
-// handle goes through a copy (main builds it on the stack after the flag's c_str).
+/** The game drops the voice Play returns: the script always gets an empty handle back.  */
 static snd::VoiceHandle PlaySE(const ItemHandle& handle, const as::string& flag) {
     Item* item = handle.get();
     snd::VoiceHandle voice;
@@ -241,8 +220,7 @@ static snd::VoiceHandle PlaySE(const ItemHandle& handle, const as::string& flag)
     return voice;
 }
 
-// Sets how fast an item moves along the ground.
-// 0x71007fc0d0
+/** Sets how fast an item moves along the ground. */
 static void SetMoveSpeed(const ItemHandle& handle, f32 spd) {
     if (Item* item = handle.get()) {
         item->m_MoveSpeed = spd;
@@ -250,8 +228,7 @@ static void SetMoveSpeed(const ItemHandle& handle, f32 spd) {
     as::Context::current()->done();
 }
 
-// Sets the upward speed of an item.
-// 0x71007fc1c0
+/** Sets the upward speed of an item. */
 static void SetJumpSpeed(const ItemHandle& handle, f32 spd) {
     if (Item* item = handle.get()) {
         item->m_JumpSpeed = spd;
@@ -259,8 +236,7 @@ static void SetJumpSpeed(const ItemHandle& handle, f32 spd) {
     as::Context::current()->done();
 }
 
-// Sets how fast an item speeds up while falling.
-// 0x71007fc2b0
+/** Sets how fast an item speeds up while falling. */
 static void SetFallAccel(const ItemHandle& handle, f32 spd) {
     if (Item* item = handle.get()) {
         item->m_FallAccel = spd;
@@ -268,9 +244,10 @@ static void SetFallAccel(const ItemHandle& handle, f32 spd) {
     as::Context::current()->done();
 }
 
-// Makes an item jump to a point and waits until it lands. `count` is the time in frames; with 0 it
-// follows from the item's moving speed.
-// 0x71007fc3a0
+/**
+ * Makes an item jump to a point and waits until it lands. `count` is the time in frames; with 0 it follows
+ * from the item's moving speed.
+ */
 static void JumpPosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
     Item* item = handle.get();
     as::Context* context = as::Context::current();
@@ -350,8 +327,7 @@ static void JumpPosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
     context->done();
 }
 
-// The jump on with the speeds it has, until it lands on the floor.
-// 0x71007fc920
+/** The jump on with the speeds it has, until it lands on the floor. */
 static void JumpContinue(const ItemHandle& handle) {
     Item* item = handle.get();
     as::Context* context = as::Context::current();
@@ -393,9 +369,10 @@ static void JumpContinue(const ItemHandle& handle) {
     as::Context::running()->wait();
 }
 
-// Lets an item fall to a point, without a jump first, and waits until it is there. `count` is the
-// time in frames; with 0 it follows from the item's moving speed.
-// 0x71007fcc50
+/**
+ * Lets an item fall to a point, without a jump first, and waits until it is there. `count` is the time in
+ * frames; with 0 it follows from the item's moving speed.
+ */
 static void FallPosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
     Item* item = handle.get();
     as::Context* context = as::Context::current();
@@ -421,7 +398,6 @@ static void FallPosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
             item->m_MoveDirection = -1;
         }
         f32 frame = item->m_MoveFrame;
-        // The speed arm comes last (main's block order): `!(frame != 0)`, not `frame == 0`.
         if (!(frame != 0.0f)) {
             if (item->m_MoveSpeed == 0.0f) {
                 item->m_MoveSpeed = 1.0f;
@@ -466,9 +442,10 @@ static void FallPosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
     as::Context::running()->wait();
 }
 
-// Moves an item to a point in a straight line and waits until it is there. `count` is the time in
-// frames; with 0 it follows from the item's moving speed.
-// 0x71007fd160
+/**
+ * Moves an item to a point in a straight line and waits until it is there. `count` is the time in frames;
+ * with 0 it follows from the item's moving speed.
+ */
 static void MovePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
     Item* item = handle.get();
     as::Context* context = as::Context::current();
@@ -527,8 +504,9 @@ static void MovePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
     as::Context::running()->wait();
 }
 
-// The phase of the dive's arch (radians, 0 to pi) for `rest` units still to go; a zero distance
-// counts as 1.
+/**
+ * The phase of the dive's arch (radians, 0 to pi) for `rest` units still to go; a zero distance counts as 1.
+ */
 static inline f32 DivePhase(Item* item, f32 rest) {
     if (item->m_MoveDistance == 0.0f) {
         item->m_MoveDistance = 1.0f;
@@ -536,9 +514,10 @@ static inline f32 DivePhase(Item* item, f32 rest) {
     return nn::util::DegreeToRadian((1.0f - rest / item->m_MoveDistance) * 180.0f);
 }
 
-// A move along IntplSub's curve `type` (from DIVE_TYPE_FLOOR on, stopping at the
-// floor), bowed by a half sine of height `mode`: upward, or across the line when `linetype` is set.
-// 0x71007fd5f0
+/**
+ * A move along IntplSub's curve `type` (from DIVE_TYPE_FLOOR on, stopping at the floor), bowed by a half
+ * sine of height `mode`: upward, or across the line when `linetype` is set.
+ */
 static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s32 type,
                          s32 linetype) {
     Item* item = handle.get();
@@ -611,8 +590,7 @@ static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                 f32 ry = target.get_y() - cur.get_y();
                 f32 rz = target.get_z() - cur.get_z();
                 f32 rest = std::sqrt(rz * rz + (rx * rx + ry * ry));
-                // FAKE: the height is kept as the two terms of its sum, in the order main adds them in each
-                // arm; the declaration order is main's register choice
+                // FAKE: the height is kept as the two terms of its sum, in another order in each arm.
                 float32x4_t pos;
                 f32 x, y1, y0;
                 if (linetype != 0) {
@@ -636,7 +614,7 @@ static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                     if (!front) {
                         angle += 180.0f;
                     }
-                    // FAKE: nodebug, main's FP register choice
+                    // FAKE: nodebug, which changes the choice of registers.
                     __attribute__((nodebug)) f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
                     f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
                     f32 offsetX = 0.0f;

@@ -22,18 +22,20 @@ LightBase::~LightBase() {
     m_Data.reset();
 }
 
+/** The light still exists (the script's isValid). */
 bool LightBase::isValid() const {
     std::shared_ptr<LightData> data = m_Data.lock();
     return data != nullptr;
 }
 
+/** The setters of a model's bone lights. */
 void LightBase::setColor(const nn::util::Vector3fType& color) {
     if (isValid()) {
         m_Light->m_Color = color;
     }
 }
 
-// Sets how far the light reaches: full strength up to `inner`, none beyond `outer`.
+/** Sets how far the light reaches: full strength up to `inner`, none beyond `outer`. */
 void LightBase::setRadius(f32 outer, f32 inner) {
     if (isValid()) {
         m_Light->m_OuterRadius = outer;
@@ -41,21 +43,21 @@ void LightBase::setRadius(f32 outer, f32 inner) {
     }
 }
 
-// Sets the distance up to which the light has its full strength.
+/** Sets the distance up to which the light has its full strength. */
 void LightBase::setInnerRadius(f32 radius) {
     if (isValid()) {
         m_Light->m_InnerRadius = radius;
     }
 }
 
-// Sets the distance beyond which the light has no effect.
+/** Sets the distance beyond which the light has no effect. */
 void LightBase::setOuterRadius(f32 radius) {
     if (isValid()) {
         m_Light->m_OuterRadius = radius;
     }
 }
 
-// Sets the inner and outer cone angles of a spot light.
+/** Sets the inner and outer cone angles of a spot light. */
 void LightBase::setConeAngles(f32 inner, f32 outer) {
     if (isValid()) {
         m_Light->m_InnerConeAngle = inner;
@@ -63,7 +65,7 @@ void LightBase::setConeAngles(f32 inner, f32 outer) {
     }
 }
 
-// Switches the light's shadows on or off, also as the default that scripts return to.
+/** Switches the light's shadows on or off, also as the default that scripts return to. */
 void LightBase::setCastShadow(bool cast) {
     if (isValid()) {
         m_Light->m_CastShadow = cast;
@@ -71,49 +73,49 @@ void LightBase::setCastShadow(bool cast) {
     }
 }
 
-// Names the light, for finding it later.
+/** Names the light, for finding it later. */
 void LightBase::setName(const char* name) {
     if (isValid()) {
         snprintf(m_Light->m_Name, sizeof(m_Light->m_Name), "%s", name);
     }
 }
 
-// Moves the light.
+/** Moves the light. */
 void LightBase::setPosition(const nn::util::Vector3fType& position) {
     if (isValid()) {
         m_Light->m_Position = position;
     }
 }
 
-// Sets the light's strength.
+/** Sets the light's strength. */
 void LightBase::setIntensity(f32 intensity) {
     if (isValid()) {
         m_Light->m_Intensity = intensity;
     }
 }
 
-// Sets the factor of the light's strength that light animations and fades change.
+/** Sets the factor of the light's strength that light animations and fades change. */
 void LightBase::setAnimIntensity(f32 intensity) {
     if (isValid()) {
         m_Light->m_AnimIntensity = intensity;
     }
 }
 
-// Sets whether the light's colour follows the brightness of the map's light probes.
+/** Sets whether the light's colour follows the brightness of the map's light probes. */
 void LightBase::setScalesWithProbes(bool enable) {
     if (isValid()) {
         m_Light->m_ScalesWithProbes = enable;
     }
 }
 
-// Sets whether the light also shines on the back of surfaces.
+/** Sets whether the light also shines on the back of surfaces. */
 void LightBase::setApplyBackSurface(bool enable) {
     if (isValid()) {
         m_Light->m_ApplyBackSurface = enable;
     }
 }
 
-// 0x7100375230
+/** The unit vector a directional light shines along, from its azimuth and altitude in degrees. */
 nn::util::Vector3fType CalcLightDirection(f32 azimuth, f32 altitude) {
     f32 sinAzimuth, cosAzimuth;
     nn::util::SinCosEst(&sinAzimuth, &cosAzimuth, nn::util::DegreeToRadian(azimuth));
@@ -127,7 +129,10 @@ nn::util::Vector3fType CalcLightDirection(f32 azimuth, f32 altitude) {
     return direction;
 }
 
-// 0x710037545c
+/**
+ * Places the light at the translation of `mtx` and points it along its row 2, keeping the matrix while the
+ * light follows a bone (DefaultObj::calcAttachments).
+ */
 void LightBase::setMatrix(const nn::util::MatrixRowMajor4x3fType& mtx) {
     if (!isValid()) {
         return;
@@ -154,8 +159,7 @@ void LightBase::setMatrix(const nn::util::MatrixRowMajor4x3fType& mtx) {
     }
 }
 
-// 0x71003756a4
-LightGroup::LightGroup(const char* name) : m_NextLightId(0), m_IsEnabled(true), pad_58(0) {
+LightGroup::LightGroup(const char* name) : m_NextLightId(0), m_IsEnabled(true), reserved_58(0) {
     char* dst = m_Name;
     const char* src = name;
     for (size_t i = 0; i < sizeof(m_Name) - 1 && *src != '\0'; i++) {
@@ -167,14 +171,13 @@ LightGroup::LightGroup(const char* name) : m_NextLightId(0), m_IsEnabled(true), 
     }
 }
 
-// 0x71003759c0
 LightGroup::~LightGroup() {
     clear();
 }
 
 namespace {
 
-// A new light of `type` with the defaults (LightInfo::LightInfo).
+/** A new light of `type` with the defaults (LightInfo::LightInfo). */
 std::shared_ptr<LightInfo> MakeLightInfo(s32 type) {
     std::shared_ptr<LightInfo> info = std::make_shared<LightInfo>();
     info->m_Type = type;
@@ -183,7 +186,7 @@ std::shared_ptr<LightInfo> MakeLightInfo(s32 type) {
 
 }  // namespace
 
-// 0x7100375b10
+/** A new point light, named "light<n>". */
 PointLight LightGroup::createPointLight() {
     std::shared_ptr<LightInfo> info = MakeLightInfo(LightInfo::TYPE_POINT);
     std::string name = std::string("light") + std::to_string(m_NextLightId++);
@@ -195,7 +198,7 @@ PointLight LightGroup::createPointLight() {
     return light;
 }
 
-// 0x7100375f98
+/** A new spot light, named "light<n>". */
 SpotLight LightGroup::createSpotLight() {
     std::shared_ptr<LightInfo> info = MakeLightInfo(LightInfo::TYPE_SPOT);
     std::string name = std::string("light") + std::to_string(m_NextLightId++);
@@ -207,7 +210,7 @@ SpotLight LightGroup::createSpotLight() {
     return light;
 }
 
-// 0x7100376254
+/** Removes the light from the group. */
 void LightGroup::destroyLight(const LightBase& light) {
     LightInfo* target = light.m_Light;
     m_Lights.erase(std::remove_if(m_Lights.begin(), m_Lights.end(),
@@ -215,13 +218,13 @@ void LightGroup::destroyLight(const LightBase& light) {
                    m_Lights.end());
 }
 
-// 0x710037640c
+/** Records that `model` takes its lights from `setting` and makes them. */
 void LightGroup::addLightAnim(models::DefaultObj* model, LightSetting* setting) {
     m_LightAnims.push_back(std::make_pair(model, setting));
     model->createLights(*setting);
 }
 
-// 0x7100376534
+/** Frees the light animations of `model`, forgets it and releases their file. */
 void LightGroup::removeLightAnim(models::DefaultObj* model) {
     LightAnimSet* anims = model->m_LightAnim;
     fs::File* file = anims->m_File;
@@ -234,17 +237,19 @@ void LightGroup::removeLightAnim(models::DefaultObj* model) {
     file->m_Manager->release(file);
 }
 
+/** The number of lights in the group. */
 size_t LightGroup::getLightCount() const {
     return m_Lights.size();
 }
 
+/** Whether the light is called `name`. */
 bool LightInfo::isNamed(const as::basic_string& name) const {
     return name == m_Name;
 }
 
-// FAKE: GetLightOuterRadius and GetLightInnerRadius are invented out-of-line helpers for SceneObjAfterPP::calc
-// 0x71003328cc: calls before the link, inlined by ThinLTO.
-// A lamp's outer radius; one that follows its bone's scale is kept within a range.
+// FAKE: GetLightOuterRadius and GetLightInnerRadius are invented helpers of SceneObjAfterPP::calc, in this file so
+// that they are inlined at the link only. A lamp's outer radius; one that follows its bone's scale is kept
+// within a range.
 f32 GetLightOuterRadius(const LightInfo& light) {
     if (!light.m_RadiusScale) {
         return light.m_OuterRadius;
@@ -254,7 +259,7 @@ f32 GetLightOuterRadius(const LightInfo& light) {
     return radius > limit ? limit : radius;
 }
 
-// A lamp's inner radius, kept inside the outer one in the same case.
+/** A lamp's inner radius, kept inside the outer one in the same case. */
 f32 GetLightInnerRadius(const LightInfo& light) {
     if (!light.m_RadiusScale) {
         return light.m_InnerRadius;

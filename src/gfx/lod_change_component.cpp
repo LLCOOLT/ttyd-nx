@@ -15,13 +15,15 @@ namespace gfx {
 
 LodChangeComponent::LodChangeComponent() : m_Model(nullptr), m_Time(0.0f), m_Duration(0.1f), m_Enable(false) {}
 
-// 0x7100965b60
 LodChangeComponent::~LodChangeComponent() {
     m_Constants.finalize();
     m_SecondConstants.finalize();
 }
 
-// 0x7100965d58
+/**
+ * Binds m_SecondConstants for type 0x12 and m_Constants for the others, for the draws with variant 0x15 while
+ * m_Enable is set.
+ */
 void LodChangeComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (shaderType != 0x15 || !m_Enable) {
         return;
@@ -33,7 +35,9 @@ void LodChangeComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
     buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, CONSTANTS_SIZE);
 }
 
-// 0x7100965de0
+/**
+ * Takes the model, sets up both constant buffers and lists the materials that have a shader of SHADER_TYPE.
+ */
 void LodChangeComponent::attach(models::DefaultObj* model) {
     m_Model = model;
     MemoryPoolSet* memory = model->m_BufferMemory;
@@ -51,7 +55,7 @@ void LodChangeComponent::attach(models::DefaultObj* model) {
     }
 }
 
-// 0x71009660c0
+/** Whether the material of shape `shapeIndex` is one that fades. */
 bool LodChangeComponent::isChanging(s32 shapeIndex) const {
     // The range is taken before the model is asked for its resource.
     return std::find(m_Lods.begin(), m_Lods.end(),
@@ -60,7 +64,9 @@ bool LodChangeComponent::isChanging(s32 shapeIndex) const {
                          ->GetMaterialIndex()) != m_Lods.end();
 }
 
-// 0x710096613c
+/**
+ * Advances m_Time by the frame time and writes the fade to both constant buffers; at the end clears m_Enable.
+ */
 void LodChangeComponent::calc() {
     m_Constants.m_Current ^= 1;
     m_SecondConstants.m_Current ^= 1;

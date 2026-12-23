@@ -1,10 +1,10 @@
 #pragma once
 
-// gfx::GrassDrawObj, gfx::GrassDrawObjOnForward (RTTI names): the grass of the map's graphics
-// objects (GobjManager), drawn in the deferred pass and again, through GrassDrawObjOnForward, in
-// the forward pass. Things that touch the grass (GobjInfluencerComponent) leave influencers that
-// bend it for a number of frames. Member names are invented (NAME_PROVENANCE.md); the members the
-// constructor sets up are mapped from it, their use is not all traced.
+// gfx::GrassDrawObj, gfx::GrassDrawObjOnForward (RTTI names): the grass of the map's graphics objects
+// (GobjManager), drawn in the deferred pass and again, through GrassDrawObjOnForward, in the forward pass.
+// Things that touch the grass (GobjInfluencerComponent) leave influencers that bend it for a number of
+// frames. Member names are invented; the members the constructor sets up are mapped from it, their use is not
+// all traced.
 
 #include <array>
 #include <memory>
@@ -26,14 +26,14 @@ class Shader;
 
 class GrassDrawObj : public RenderObj {
 public:
-    // Something that bends the grass around it (0x20 bytes).
+    /** Something that bends the grass around it (0x20 bytes). */
     struct Influencer {
         nn::util::Vector4fType m_PositionRadius;  // 0x00: x, y, z of the centre and the radius
         s32 m_Frames = 0;                         // 0x10: left; the influencer is dropped at 0
     };
     static const size_t INFLUENCER_COUNT = 64;
 
-    // What the grass vertex shader reads at slot 11 (0x1c bytes; calc writes it).
+    /** What the grass vertex shader reads at slot 11 (0x1c bytes; calc writes it). */
     struct GrassConstants {
         f32 m_MapOrigin[2];  // 0x00: the influence map's corner, negated: added to a world x, z
         f32 m_MapScale;      // 0x08: one over the 128 units the map covers
@@ -42,34 +42,37 @@ public:
         f32 m_Reach;         // 0x18: how far from an influencer's height the grass still bends
     };
 
-    // The draw passes of drawGrass (a GobjGroup's m_GrassPass).
+    /** The draw passes of drawGrass (a grass::GrassModel's m_FitShader). */
     enum Pass {
         PASS_DEFERRED = 0,
         PASS_FORWARD = 1,
     };
 
-    // Loads the "grass" shaders (shader_pass 0 and 1), the constant buffers, the two 256x256
-    // textures and the render states (0x7100376674; written in part).
+    /**
+     * Loads the "grass" shaders (shader_pass 0 and 1), the constant buffers, the two 256x256 textures and the
+     * render states (written in part).
+     */
     explicit GrassDrawObj(Manager& manager);
-    ~GrassDrawObj() override;  // 0x71003772b4
-    // Nothing to wait for: the caller may delete the object at once (0x710037a4c4).
+    ~GrassDrawObj() override;
+    /** Nothing to wait for: the caller may delete the object at once. */
     bool destroy() override;
-    // Writes the influencers to their constant buffers (0x71003788f0; written in part).
+    /** Writes the influencers to their constant buffers (written in part). */
     void calc() override;
-    // Draws the deferred grass (0x710037948c; written in part).
+    /** Draws the deferred grass (written in part). */
     void draw(CommandBuffer& buffer) override;
-    // Ages the influencers by a frame and drops the spent ones (0x7100379f04).
+    /** Ages the influencers by a frame and drops the spent ones. */
     void drawHidden(CommandBuffer& buffer) override;
-    // Event 1 sets m_EventFlag; true when handled (0x710037a298).
+    /** Event 1 sets m_EventFlag; true when handled. */
     bool onEvent(s32 event, const void* arg) override;
 
-    // Draws the grass into a shadow map; true when something was drawn (0x710037a008;
-    // provisional name, the flag is not traced).
+    /** Draws the grass into a shadow map; true when something was drawn. */
     bool drawShadowCaster(CommandBuffer& buffer, s32 shadowMap);
-    // Binds the camera, the render states of `pass` and the grass constants, then draws the
-    // grass models of this scene whose group is drawn in `pass` (0x7100379cb8).
+    /**
+     * Binds the camera, the render states of `pass` and the grass constants, then draws the grass models of
+     * this scene whose group is drawn in `pass`.
+     */
     void drawGrass(CommandBuffer& buffer, s32 pass);
-    // Adds an influencer, unless INFLUENCER_COUNT are already alive (0x710037a13c).
+    /** Adds an influencer, unless INFLUENCER_COUNT are already alive. */
     void addInfluencer(const nn::util::Float3& position, f32 radius, s32 frames);
 
     SceneObj* m_Scene = nullptr;       // 0x598: the grass models drawn are those of this scene
@@ -107,7 +110,7 @@ public:
     // Set by event 1: the maps are cleared at the next draw.
     bool m_EventFlag = false;          // 0x3179
     u8 pad_317a[0x317c - 0x317a];
-    // The grass constants' second row (the shader's use of it is not traced).
+    // The grass constants' second row. Unknown: what the shader uses it for.
     f32 m_GrassParams[2] = {0.0f, 0.8f};  // 0x317c: 0 and 0.8
     u8 pad_3184[0x3188 - 0x3184];
     std::vector<Influencer> m_Influencers;  // 0x3188
@@ -124,14 +127,14 @@ static_assert(offsetof(GrassDrawObj::GrassConstants, m_Reach) == 0x18, "GrassDra
 
 class GrassDrawObjOnForward : public RenderObj {
 public:
-    // Inlined into wld::GfxObj::initialize ("GrassForward").
+    /** Inlined into wld::GfxObj::initialize ("GrassForward"). */
     GrassDrawObjOnForward(Manager& manager, GrassDrawObj* owner) : RenderObj(manager), m_Owner(owner) {}
-    ~GrassDrawObjOnForward() override;  // 0x710037a2b8
-    // Nothing to wait for: the caller may delete the object at once (0x710037a4cc).
+    ~GrassDrawObjOnForward() override;
+    /** Nothing to wait for: the caller may delete the object at once. */
     bool destroy() override;
-    // Nothing to update (0x710037a368).
+    /** Nothing to update. */
     void calc() override;
-    // Draws the owner's forward grass (0x710037a36c).
+    /** Draws the owner's forward grass. */
     void draw(CommandBuffer& buffer) override;
 
     GrassDrawObj* m_Owner;  // 0x598
@@ -139,9 +142,8 @@ public:
 static_assert(sizeof(GrassDrawObjOnForward) == 0x5a0, "GrassDrawObjOnForward layout");
 static_assert(offsetof(GrassDrawObjOnForward, m_Owner) == 0x598, "GrassDrawObjOnForward layout");
 
-// FAKE: (not a function in main) copies a position for addInfluencer as two 8-byte words with the
-// high word read first, as main's copies do (ldp x10, x9 / stp x10, x9); a plain Vector3f copy
-// reads the low word first (npc Return/FindPlayer::postCollision, JabaraHitFall::update).
+// FAKE: (not a function in the original) copies a position for addInfluencer as two 8-byte words with the
+// high word read first; a plain Vector3f copy reads the low word first.
 inline void CopyInfluencerPos(nn::util::Vector3f& to, const nn::util::Vector3f& from) {
     const u64* words = reinterpret_cast<const u64*>(&from);
     u64 high = words[1];

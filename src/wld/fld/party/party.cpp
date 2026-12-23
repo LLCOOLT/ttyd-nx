@@ -17,6 +17,7 @@
 #include "fake.h"
 #include "as/manager.h"
 #include "as/string.h"
+#include "collision/dbg/debug_flag.h"
 #include "collision/hit/check_c_tree.h"
 #include "collision/hit/shape_obj.h"
 #include "collision/hit/shape_obj_manager.h"
@@ -497,7 +498,7 @@ static inline bool CheckMapSegment(const CollisionSegment& segment, CollisionRes
     if (map->m_Tree == nullptr) {
         return false;
     }
-    u64 filter = 0;
+    const FaceHitList* filter = nullptr;
     map->m_Tree->checkSegmentScene(segment, result, &filter, nullptr, 0, 0);
     return result->m_Object != nullptr;
 }
@@ -607,7 +608,7 @@ static inline bool CheckSceneSegment(const CollisionSegment& segment, CollisionW
     if (map->m_Tree == nullptr) {
         return false;
     }
-    u64 filter = 0;
+    const FaceHitList* filter = nullptr;
     map->m_Tree->checkSegmentScene(segment, &result, &filter, nullptr, 0, 0);
     return result.m_Object != nullptr;
 }
@@ -1135,7 +1136,7 @@ static bool IsUnsafeGround(math::Vec3 pos, math::Vec3* groundPos) {
     {
         std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
         std::unique_ptr<FaceHitList, FaceHitListDeleter> work;
-        tree->checkSegmentScene(segment, &result, reinterpret_cast<const u64*>(&work), nullptr, PARTY_COLLISION_MASK, 0);
+        tree->checkSegmentScene(segment, &result, ListOf(work), nullptr, PARTY_COLLISION_MASK, 0);
     }
     if (result.m_Object == nullptr) {
         return true;
@@ -1161,7 +1162,7 @@ static bool IsUnsafeGround(math::Vec3 pos, math::Vec3* groundPos) {
         return true;
     }
     // The floor types 0x18, 0x1c, 0x29 and 0x41 and the kinds 0x20011080800080 (not named).
-    switch (static_cast<u8>(result.m_Hit.m_Word28)) {
+    switch (static_cast<u8>(result.m_Hit.m_PartWord)) {
     case 0x18:
     case 0x1c:
     case 0x29:
@@ -2392,7 +2393,7 @@ after_follow_move:
                     if (((getCollisionMask() | 0x10000000080ULL) & attribute) != 0) {
                         return false;
                     }
-                    floorType = res.m_Hit.m_Word28;
+                    floorType = res.m_Hit.m_PartWord;
                     if (!IsBadHomeFloor(floorType)) {
                         foundPos = res.m_Hit.m_Pos;
                     }
@@ -3436,7 +3437,7 @@ void Party::updateHit() {
             seg.m_Start = m_Position + math::Vec3(0.0f, 1.0f, 0.0f);
             seg.m_End = m_Position;
             if (g_CollisionScene->checkSegment(&res, seg, nullptr, getCollisionMask()) &&
-                static_cast<s16>(res.m_Hit.m_Material) >= 0) {
+                static_cast<s16>(res.m_Hit.m_Mesh) >= 0) {
                 m_Position.set_y(res.m_Hit.m_Pos.get_y());
             }
         }
@@ -3456,11 +3457,11 @@ void Party::updateHit() {
     for (collision::hit::HitInfoUnit* pair : hitRoot->m_HitInfos.m_Units) {
         if (pair->m_Other != nullptr && pair->m_Other->m_Name == KOURA_HIT && pair->m_Self != nullptr &&
             pair->m_Self->m_Owner != nullptr) {
-            m_KouraHitChr.assign(static_cast<chr::Chr*>(pair->m_Self->m_Owner->m_User));
+            m_KouraHitChr.assign(pair->m_Self->m_Owner->m_Chr);
         }
         if (pair->m_Self != nullptr && pair->m_Self->m_Name == KOURA_HIT && pair->m_Other != nullptr &&
             pair->m_Other->m_Owner != nullptr) {
-            m_KouraHitChr.assign(static_cast<chr::Chr*>(pair->m_Other->m_Owner->m_User));
+            m_KouraHitChr.assign(pair->m_Other->m_Owner->m_Chr);
         }
     }
 

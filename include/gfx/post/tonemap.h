@@ -1,8 +1,7 @@
 #pragma once
 
-// gfx::post::Tonemap (RTTI name): the tone mapping and vignette pass. Only the parameters are
-// decompiled so far; their names come from the property sets ("tonemap/triple", "vignette"), the
-// rest of the members are not mapped yet.
+// gfx::post::Tonemap (RTTI name): the tone mapping and vignette pass. The parameter names come from the
+// property sets ("tonemap/triple", "vignette").
 
 #include <stddef.h>
 #include <memory>
@@ -16,7 +15,7 @@ namespace post {
 
 class Tonemap : public ScreenSpaceObj {
 public:
-    // The curve of the "tonemap/triple" parameters.
+    /** The curve of the "tonemap/triple" parameters. */
     struct Curve {
         f32 m_MaxBrightness = 1.0f;        // 0x00
         f32 m_Contrast = 1.0f;             // 0x04
@@ -27,7 +26,7 @@ public:
         f32 m_Exponent = 1.0f;             // 0x18
     };
 
-    // The "vignette" parameters.
+    /** The "vignette" parameters. */
     struct Vignette {
         bool m_IsVisible = false;       // 0x00: "visible"
         s32 m_Type = 0;                     // 0x04
@@ -38,14 +37,16 @@ public:
         f32 m_DitherIntensity = 0.0f;   // 0x18
     };
 
-    explicit Tonemap(Manager& manager);  // 0x7100913ddc
-    ~Tonemap() override;                 // 0x7100914228
+    explicit Tonemap(Manager& manager);
+    ~Tonemap() override;
 
-    // The parameters (0x71009147fc).
+    /** The parameters. */
     void exchangeParams(ParamArchive& archive) override;
 
-    // The constant buffer: the curve in the form the shader evaluates (Uchimura's filmic curve) and
-    // the vignette (provisional names).
+    /**
+     * The constant buffer: the curve in the form the shader evaluates (Uchimura's filmic curve) and the
+     * vignette.
+     */
     struct Params {
         f32 m_MaxBrightness;     // 0x00
         f32 m_Contrast;          // 0x04
@@ -62,9 +63,9 @@ public:
         f32 m_DitherIntensity;   // 0x30
     };
 
-    // Writes the constant buffer (0x710091447c).
+    /** Writes the constant buffer. */
     void calc() override;
-    void draw(CommandBuffer& buffer) override;  // 0x71009145ac
+    void draw(CommandBuffer& buffer) override;
 
     // The shader of each vignette variant (none, the type 0 vignette, the others), for a curve
     // exponent of 1 and for the others.

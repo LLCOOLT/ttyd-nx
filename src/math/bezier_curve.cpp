@@ -18,8 +18,10 @@ const f32 DefaultBackRatio = 2.0f;
 const f32 DefaultElasticRatio = 4.0f;
 const s32 DefaultBounceNum = 4;
 
-// The polynomial curves: Bezier curves of degree 2 to 5 from `p0` to the last argument after it,
-// with the control values after that. Relative to `p0`.
+/**
+ * The polynomial curves: Bezier curves of degree 2 to 5 from `p0` to the last argument after it,
+ * with the control values after that. Relative to `p0`.
+ */
 template <typename T>
 T Quadratic(f32 t, T p0, T p2, T p1) {
     T d2 = p2 - p0;
@@ -28,6 +30,7 @@ T Quadratic(f32 t, T p0, T p2, T p1) {
     return d1 * (t * (u * 2)) + d2 * (t * t);
 }
 
+/** The value at `t` (0 to 1) along a cubic curve through the control values. */
 template <typename T>
 T Cubic(f32 t, T p0, T p3, T p1, T p2) {
     T d3 = p3 - p0;
@@ -37,6 +40,7 @@ T Cubic(f32 t, T p0, T p3, T p1, T p2) {
     return d1 * (3 * u * u * t) + d2 * (3 * u * t * t) + d3 * (t * t * t);
 }
 
+/** The value at `t` (0 to 1) along a curve of the fourth power through the control values. */
 template <typename T>
 T Quartic(f32 t, T p0, T p4, T p1, T p2, T p3) {
     T d4 = p4 - p0;
@@ -49,7 +53,7 @@ T Quartic(f32 t, T p0, T p4, T p1, T p2, T p3) {
     return d1 * (4 * u2 * u * t) + d2 * (6 * u2 * t2) + d3 * (4 * u * t * t2) + d4 * (t2 * t2);
 }
 
-// 0x710027eab0 (Vec2)
+/** The value at `t` (0 to 1) along a curve of the fifth power through the control values. */
 template <typename T>
 T Quintic(f32 t, T p0, T p5, T p1, T p2, T p3, T p4) {
     T d5 = p5 - p0;
@@ -64,8 +68,7 @@ T Quintic(f32 t, T p0, T p5, T p1, T p2, T p3, T p4) {
            (t * t2 * t2) * d5;
 }
 
-// The other curves blend the start, one control value `p1` and the end `p2`.
-// 0x710027eee0 (Vec2)
+/** The other curves blend the start, one control value `p1` and the end `p2`. */
 template <typename T>
 T Sine(f32 t, T p0, T p2, T p1) {
     T d2 = p2 - p0;
@@ -85,6 +88,7 @@ T Sine(f32 t, T p0, T p2, T p1) {
     return d1 * (cos + sin - 1.0f) + d2 * (1.0f - cos);
 }
 
+/** The value at `t` (0 to 1) along an exponential curve through the control values. */
 template <typename T>
 T Exponential(f32 t, T p0, T p2, T p1) {
     T d2 = p2 - p0;
@@ -95,6 +99,7 @@ T Exponential(f32 t, T p0, T p2, T p1) {
     return d1 * (1.0f - out - in) + d2 * in;
 }
 
+/** The value at `t` (0 to 1) along an arc of a circle through the control values. */
 template <typename T>
 T Circular(f32 t, T p0, T p2, T p1) {
     T d2 = p2 - p0;
@@ -106,8 +111,7 @@ T Circular(f32 t, T p0, T p2, T p1) {
     return d1 * (in + out - 1.0f) - d2 * (in - 1.0f);
 }
 
-// `ratio`: how far the curve swings back.
-// 0x710027fb40 (Vec2)
+/** `ratio`: how far the curve swings back. */
 template <typename T>
 T Back(f32 t, T p0, T p2, T p1, f32 ratio) {
     T d2 = p2 - p0;
@@ -115,7 +119,7 @@ T Back(f32 t, T p0, T p2, T p1, f32 ratio) {
     return (d1 * ((1.0f - t) * ratio - t * 3 + 3) + d2 * (t * (t + (t - 1.0f) * ratio))) * t;
 }
 
-// `ratio` (clamped to 2..4): the frequency of the oscillation.
+/** `ratio` (clamped to 2..4): the frequency of the oscillation. */
 template <typename T>
 T Elastic(f32 t, T p0, T p2, T p1, f32 ratio) {
     T d2 = p2 - p0;
@@ -140,8 +144,10 @@ T Elastic(f32 t, T p0, T p2, T p1, f32 ratio) {
     return d1 * ((out - in) * scale + 1.0f) + d2 * (in * scale);
 }
 
-// The bounce from 0 to 1 that ends on the ground: after 2 bounces for a `count` below 3, after 3
-// for 3, after 4 otherwise.
+/**
+ * The bounce from 0 to 1 that ends on the ground: after 2 bounces for a `count` below 3, after 3
+ * for 3, after 4 otherwise.
+ */
 f32 BounceOut(f32 t, s32 count) {
     if (count < 3) {
         t *= 8.0f / 11.0f;
@@ -165,6 +171,7 @@ f32 BounceOut(f32 t, s32 count) {
 
 inline f32 BounceIn(f32 t, s32 count) { return 1.0f - BounceOut(1.0f - t, count); }
 
+/** The value at `t` (0 to 1) along a curve that bounces through the control values. */
 template <typename T>
 T Bounce(f32 t, T p0, T p2, T p1, s32 count) {
     f32 out = BounceOut(t, count);
@@ -174,9 +181,11 @@ T Bounce(f32 t, T p0, T p2, T p1, s32 count) {
     return d1 * (out - in) + d2 * in;
 }
 
-// Each curve eased in (the control values at the start), eased out (at the end), and eased in
-// over the first half and out over the second, through the midpoint. Relative to `start`, apart
-// from the second half of EaseInOut, which adds the midpoint.
+/**
+ * Each curve eased in (the control values at the start), eased out (at the end), and eased in
+ * over the first half and out over the second, through the midpoint. Relative to `start`, apart
+ * from the second half of EaseInOut, which adds the midpoint.
+ */
 template <typename T>
 T QuadraticEaseIn(f32 t, T start, T end) {
     return Quadratic(t, start, end, start);
@@ -185,10 +194,9 @@ template <typename T>
 T QuadraticEaseOut(f32 t, T start, T end) {
     return Quadratic(t, start, end, end);
 }
-// 0x710027e140 (Vec2)
 template <typename T>
 T QuadraticEaseInOut(f32 t, T start, T end) {
-    T s = start;   // both read before the halves are taken (the four loads first)
+    T s = start;  // both read before the halves are taken
     T e = end;
     T mid = s * 0.5f + e * 0.5f;
     if (t < 0.5f) {
@@ -197,15 +205,19 @@ T QuadraticEaseInOut(f32 t, T start, T end) {
     return mid + QuadraticEaseOut((t - 0.5f) * 2, mid, end);
 }
 
+/** The value at `t` (0 to 1) from `start` to `end`, along a cubic curve, starting slowly. */
 template <typename T>
 T CubicEaseIn(f32 t, T start, T end) {
     return Cubic(t, start, end, start, start);
 }
+
+/** The value at `t` (0 to 1) from `start` to `end`, along a cubic curve, ending slowly. */
 template <typename T>
 T CubicEaseOut(f32 t, T start, T end) {
     return Cubic(t, start, end, end, end);
 }
-// 0x710027e2e0 (Vec2)
+
+/** The value at `t` (0 to 1) from `start` to `end`, along a cubic curve, starting and ending slowly. */
 template <typename T>
 T CubicEaseInOut(f32 t, T start, T end) {
     T mid = start * 0.5f + end * 0.5f;
@@ -215,17 +227,19 @@ T CubicEaseInOut(f32 t, T start, T end) {
     return mid + CubicEaseOut((t - 0.5f) * 2, mid, end);
 }
 
-// 0x710027e460 (Vec2)
+/** The value at `t` (0 to 1) from `start` to `end`, along a curve of the fourth power, starting slowly. */
 template <typename T>
 T QuarticEaseIn(f32 t, T start, T end) {
     return Quartic(t, start, end, start, start, start);
 }
-// 0x710027e500 (Vec2)
+
+/** The value at `t` (0 to 1) from `start` to `end`, along a curve of the fourth power, ending slowly. */
 template <typename T>
 T QuarticEaseOut(f32 t, T start, T end) {
     return Quartic(t, start, end, end, end, end);
 }
-// 0x710027e590 (Vec2)
+
+/** The value at `t` (0 to 1) from `start` to `end`, along a curve of the fourth power, starting and ending slowly. */
 template <typename T>
 T QuarticEaseInOut(f32 t, T start, T end) {
     T mid = start * 0.5f + end * 0.5f;
@@ -235,17 +249,19 @@ T QuarticEaseInOut(f32 t, T start, T end) {
     return mid + QuarticEaseOut((t - 0.5f) * 2, mid, end);
 }
 
-// 0x710027e7a0 (Vec2)
+/** The value at `t` (0 to 1) from `start` to `end`, along a curve of the fifth power, starting slowly. */
 template <typename T>
 T QuinticEaseIn(f32 t, T start, T end) {
     return Quintic(t, start, end, start, start, start, start);
 }
-// 0x710027e860 (Vec2)
+
+/** The value at `t` (0 to 1) from `start` to `end`, along a curve of the fifth power, ending slowly. */
 template <typename T>
 T QuinticEaseOut(f32 t, T start, T end) {
     return Quintic(t, start, end, end, end, end, end);
 }
-// 0x710027e910 (Vec2)
+
+/** The value at `t` (0 to 1) from `start` to `end`, along a curve of the fifth power, starting and ending slowly. */
 template <typename T>
 T QuinticEaseInOut(f32 t, T start, T end) {
     T mid = start * 0.5f + end * 0.5f;
@@ -255,16 +271,19 @@ T QuinticEaseInOut(f32 t, T start, T end) {
     return mid + QuinticEaseOut((t - 0.5f) * 2, mid, end);
 }
 
-// 0x710027eb90 (Vec2)
+/** The value at `t` (0 to 1) from `start` to `end`, along a sine curve, starting slowly. */
 template <typename T>
 T SineEaseIn(f32 t, T start, T end) {
     return Sine(t, start, end, start);
 }
-// 0x710027ec70 (Vec2)
+
+/** The value at `t` (0 to 1) from `start` to `end`, along a sine curve, ending slowly. */
 template <typename T>
 T SineEaseOut(f32 t, T start, T end) {
     return Sine(t, start, end, end);
 }
+
+/** The value at `t` (0 to 1) from `start` to `end`, along a sine curve, starting and ending slowly. */
 template <typename T>
 T SineEaseInOut(f32 t, T start, T end) {
     T mid = start * 0.5f + end * 0.5f;
@@ -274,14 +293,19 @@ T SineEaseInOut(f32 t, T start, T end) {
     return mid + SineEaseOut((t - 0.5f) * 2, mid, end);
 }
 
+/** The value at `t` (0 to 1) from `start` to `end`, along an exponential curve, starting slowly. */
 template <typename T>
 T ExponentialEaseIn(f32 t, T start, T end) {
     return Exponential(t, start, end, start);
 }
+
+/** The value at `t` (0 to 1) from `start` to `end`, along an exponential curve, ending slowly. */
 template <typename T>
 T ExponentialEaseOut(f32 t, T start, T end) {
     return Exponential(t, start, end, end);
 }
+
+/** The value at `t` (0 to 1) from `start` to `end`, along an exponential curve, starting and ending slowly. */
 template <typename T>
 T ExponentialEaseInOut(f32 t, T start, T end) {
     T mid = start * 0.5f + end * 0.5f;
@@ -291,16 +315,19 @@ T ExponentialEaseInOut(f32 t, T start, T end) {
     return mid + ExponentialEaseOut((t - 0.5f) * 2, mid, end);
 }
 
-// 0x710027f470 (Vec2)
+/** The value at `t` (0 to 1) from `start` to `end`, along an arc of a circle, starting slowly. */
 template <typename T>
 T CircularEaseIn(f32 t, T start, T end) {
     return Circular(t, start, end, start);
 }
+
+/** The value at `t` (0 to 1) from `start` to `end`, along an arc of a circle, ending slowly. */
 template <typename T>
 T CircularEaseOut(f32 t, T start, T end) {
     return Circular(t, start, end, end);
 }
-// 0x710027f680 (Vec2)
+
+/** The value at `t` (0 to 1) from `start` to `end`, along an arc of a circle, starting and ending slowly. */
 template <typename T>
 T CircularEaseInOut(f32 t, T start, T end) {
     T mid = start * 0.5f + end * 0.5f;
@@ -310,16 +337,19 @@ T CircularEaseInOut(f32 t, T start, T end) {
     return mid + CircularEaseOut((t - 0.5f) * 2, mid, end);
 }
 
-// 0x710027f9d0 (Vec2)
+/** The value at `t` (0 to 1) from `start` to `end`, along a curve that overshoots, starting slowly. */
 template <typename T>
 T BackEaseIn(f32 t, T start, T end, f32 ratio) {
     return Back(t, start, end, start, ratio);
 }
+
+/** The value at `t` (0 to 1) from `start` to `end`, along a curve that overshoots, ending slowly. */
 template <typename T>
 T BackEaseOut(f32 t, T start, T end, f32 ratio) {
     return Back(t, start, end, end, ratio);
 }
-// 0x710027fa40 (Vec2)
+
+/** The value at `t` (0 to 1) from `start` to `end`, along a curve that overshoots, starting and ending slowly. */
 template <typename T>
 T BackEaseInOut(f32 t, T start, T end, f32 ratio) {
     T mid = start * 0.5f + end * 0.5f;
@@ -329,14 +359,22 @@ T BackEaseInOut(f32 t, T start, T end, f32 ratio) {
     return mid + BackEaseOut((t - 0.5f) * 2, mid, end, ratio);
 }
 
+/** The value at `t` (0 to 1) from `start` to `end`, along a curve that swings like a spring, starting slowly. */
 template <typename T>
 T ElasticEaseIn(f32 t, T start, T end, f32 ratio) {
     return Elastic(t, start, end, start, ratio);
 }
+
+/** The value at `t` (0 to 1) from `start` to `end`, along a curve that swings like a spring, ending slowly. */
 template <typename T>
 T ElasticEaseOut(f32 t, T start, T end, f32 ratio) {
     return Elastic(t, start, end, end, ratio);
 }
+
+/**
+ * The value at `t` (0 to 1) from `start` to `end`, along a curve that swings like a spring, starting and ending
+ * slowly.
+ */
 template <typename T>
 T ElasticEaseInOut(f32 t, T start, T end, f32 ratio) {
     T mid = start * 0.5f + end * 0.5f;
@@ -346,15 +384,20 @@ T ElasticEaseInOut(f32 t, T start, T end, f32 ratio) {
     return mid + ElasticEaseOut((t - 0.5f) * 2, mid, end, ratio);
 }
 
+/** The value at `t` (0 to 1) from `start` to `end`, along a curve that bounces, starting slowly. */
 template <typename T>
 T BounceEaseIn(f32 t, T start, T end, s32 count) {
     return (end - start) * BounceIn(t, count);
 }
+
+/** The value at `t` (0 to 1) from `start` to `end`, along a curve that bounces, ending slowly. */
 template <typename T>
 T BounceEaseOut(f32 t, T start, T end, s32 count) {
     T d = end - start;
     return d * BounceOut(t, count);
 }
+
+/** The value at `t` (0 to 1) from `start` to `end`, along a curve that bounces, starting and ending slowly. */
 template <typename T>
 T BounceEaseInOut(f32 t, T start, T end, s32 count) {
     T mid = start * 0.5f + end * 0.5f;
@@ -364,7 +407,9 @@ T BounceEaseInOut(f32 t, T start, T end, s32 count) {
     return mid + BounceEaseOut((t - 0.5f) * 2, mid, end, count);
 }
 
-// How Evaluate ends a curve.
+/**
+ * How Evaluate ends a curve.
+ */
 // FAKE: the Vec3 instance leaves through one shared exit for a length of 0 and one for every value,
 // which gives the start and the end main's registers (q3, q2); the f32 and Vec2 instances match
 // with a return of their own per curve.
@@ -415,9 +460,11 @@ struct CurveExit<Vec3> {
     }                                    \
     CURVE_RESULT_EXIT(value, zero_fallback)
 
-// Every case reads its control values first, then returns the start itself for a curve of length 0
-// (the curve's value relative to the start, divided by the length, otherwise). The curves with
-// more control values than the list holds fall back to EaseIn.
+/**
+ * Every case reads its control values first, then returns the start itself for a curve of length 0
+ * (the curve's value relative to the start, divided by the length, otherwise). The curves with
+ * more control values than the list holds fall back to EaseIn.
+ */
 template <typename T>
 T Evaluate(f32 time, f32 time_s, const EasingParam& p) {
     if (time_s <= 0.0f) {
@@ -637,6 +684,7 @@ done:
 #undef CURVE_RESULT
 #undef CURVE_RESULT_EXIT
 
+/** The value at `time` of `time_s` seconds on a curve through the values of `list`. */
 static inline f32 EvaluateListF32(f32 time, f32 time_s, const CScriptArray& list) {
     if (time_s <= 0.0f) {
         return CurveValue<f32>::Zero();
@@ -696,15 +744,18 @@ static inline f32 EvaluateListF32(f32 time, f32 time_s, const CScriptArray& list
            length;
 }
 
+/** The same, written to `out`; the vector kinds do nothing. */
 static inline void DispatchF32(f32 time, f32 time_s, const CScriptArray& list, f32* out) {
     *out = EvaluateListF32(time, time_s, list);
 }
 static inline void DispatchF32(f32, f32, const CScriptArray&, Vec2*) {}
 static inline void DispatchF32(f32, f32, const CScriptArray&, Vec3*) {}
 
-// A list of curves: each one runs for its share of the total time rate; the result adds the deltas
-// of the curves already passed to the current one's value, scaled by its length, over the total
-// length.
+/**
+ * A list of curves: each one runs for its share of the total time rate; the result adds the deltas
+ * of the curves already passed to the current one's value, scaled by its length, over the total
+ * length.
+ */
 template <typename T>
 T Evaluate(f32 time, f32 time_s, const CScriptArray& list) {
     if (sizeof(T) == sizeof(f32)) {
@@ -788,9 +839,7 @@ T EvaluateLoop(f32 time, f32 time_s, const CScriptArray& list) {
 // Kept (possibly original): instantiated here, the file that has the code in main.
 template f32 Evaluate<f32>(f32 time, f32 time_s, const EasingParam& p);
 template Vec2 Evaluate<Vec2>(f32 time, f32 time_s, const EasingParam& p);
-// 0x710027b070
 template Vec3 Evaluate<Vec3>(f32 time, f32 time_s, const EasingParam& p);
-// 0x7100279600
 template f32 Evaluate<f32>(f32 time, f32 time_s, const CScriptArray& list);
 template Vec2 Evaluate<Vec2>(f32 time, f32 time_s, const CScriptArray& list);
 template Vec3 Evaluate<Vec3>(f32 time, f32 time_s, const CScriptArray& list);

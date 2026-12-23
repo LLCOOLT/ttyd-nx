@@ -15,7 +15,11 @@ Scripts for setup, building, checking and reporting. Run them from the repositor
 | `python tools/check.py --promote` | Marks functions that now match as `O` |
 | `python tools/disasm.py <name or address>` | Disassembles a function of the original, with callee names, strings and GOT targets |
 | `python tools/xref.py <name or address>` | Lists what refers to a function in the original: callers, tail calls, address-takers and vtable slots |
-| `python configure.py --cc-cache DIR` | Shares a compile cache between worktrees, so a rebuild after a rebase skips unchanged units. `--cc-cache ''` turns it off. |
+| `python configure.py --cc-cache DIR` | Keeps compiled files in `DIR` and uses them again when nothing they depend on changed. Several checkouts can share one. `--cc-cache ''` turns it off |
+| `python tools/draft.py <name or address>` | Prints Ghidra's decompiled C of a function of the original. Needs Ghidra ([docs/BUILDING.md](../docs/BUILDING.md)) |
+| `python tools/progress.py` | Prints how much of the code matches, by status |
+| `python tools/progress_map.py` | Draws the progress map (`docs/progress.svg`, `build/progress.html`) |
+| `python tools/units.py` | Works out which functions share a source file and writes `data/units.csv` |
+| `python tools/vermap.py` | Maps the functions of 1.0.0 to those of 1.0.1 |
+| `python tools/vershift.py to101 <address>` | Translates a 1.0.0 address to 1.0.1; `to100` goes the other way |
 | `python tools/update_readme.py` | Refreshes the README figures and the progress map. `--check` only says whether the README figures are up to date |
-
-The tools for matching work are described in [](../).

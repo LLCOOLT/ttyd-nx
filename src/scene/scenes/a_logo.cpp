@@ -104,7 +104,7 @@ A_Logo::A_Logo(Manager* manager)
         cameraArg.m_FovyRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180 * 45.0f;
         cameraArg.m_Aspect = 16.0f / 9.0f;
         cameraArg.m_Right = 960.0f;
-        cameraArg.m_Unk2c = 0.0f;
+        cameraArg.reserved_2c = 0.0f;
         cameraArg.m_Left = -960.0f;
         cameraArg.m_Name = "logo_camera";
         cameraArg.m_Memory = nullptr;

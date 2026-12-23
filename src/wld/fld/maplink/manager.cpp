@@ -285,7 +285,14 @@ void Manager::exit(const char* name, bool start) {
     }
 }
 
-// The link every map has: the one the player arrives by after loading a save.
+/** The link a map without links is entered by. */
+static LinkData s_DebugLink = {
+    "__debug", "__debug", "__debug", "__debug:__debug", false,  "マリオ", "ベロ",         "__debug", 0.0f,  "none",
+    "none",    "",        "",        "",                false,  "none",   0,              false,     false, "",
+    "",        "",        0,         false,             "none", "none",   {false, false}, "OFF",
+};
+
+/** The link every map has: the one the player arrives by after loading a save. */
 static LinkData s_SaveLink = {
     "map_default", "__save", "map_default", "",    false,  "マリオ", "セーブ",       "",    0.0f,  "none",
     "none",        "",       "",            "",    false,  "none",   0,              false, false, "",
@@ -447,14 +454,14 @@ void Manager::enterEvent() {
     mario->m_StopWait->requestStop(mario, "MapEntry Stop", as::ContextHandle(), false, true, 800, false, true,
                                false, true);
     mario->m_SystemCtrl->type = player::SYSTEM_CTRL_MAP_ENTRY;
-    // The link the player enters by: the one named, else the map's first, else the save link.
+    // The link the player enters by: the one named, else the map's first, else the debug link.
     LinkNode* link = find(m_EntryBeroName.c_str_or_null());
     bool save = false;
     if (link == nullptr) {
         if (m_Count != 0) {
             link = m_Links[0];
         } else {
-            m_DefaultLink = LinkNode(s_SaveLink);
+            m_DefaultLink = LinkNode(s_DebugLink);
             link = &m_DefaultLink;
         }
     } else {

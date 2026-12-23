@@ -16,8 +16,7 @@
 
 using namespace wld::btl;
 
-// Turns a position of the battle into one of the drawn picture's scale.
-// 0x710075c590
+/** Turns a position of the battle into one of the drawn picture's scale. */
 static void ConvertToDispPosition(f32& x, f32& y, f32& z) {
     x = wld::btl::ui::g_DispScale * x;
     y = wld::btl::ui::g_DispScale * y;
@@ -25,15 +24,13 @@ static void ConvertToDispPosition(f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Turns a position of the battle into one of the drawn picture's scale.
-// 0x710075c680
+/** Turns a position of the battle into one of the drawn picture's scale. */
 static void ConvertToDispPosition(math::Vec3& pos) {
     pos *= wld::btl::ui::g_DispScale;
     as::Context::current()->done();
 }
 
-// Turns a position of the drawn picture's scale back into one of the battle.
-// 0x710075c750
+/** Turns a position of the drawn picture's scale back into one of the battle. */
 static void ConvertFromDispPosition(f32& x, f32& y, f32& z) {
     x /= wld::btl::ui::g_DispScale;
     y /= wld::btl::ui::g_DispScale;
@@ -41,23 +38,25 @@ static void ConvertFromDispPosition(f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Turns a position of the drawn picture's scale back into one of the battle.
-// 0x710075c840
+/** Turns a position of the drawn picture's scale back into one of the battle. */
 static void ConvertFromDispPosition(math::Vec3& pos) {
     pos /= wld::btl::ui::g_DispScale;
     as::Context::current()->done();
 }
 
-// An object that is set up and not being removed (read through a reference, so both fields are
-// loaded before the test).
+/**
+ * An object that is set up and not being removed (read through a reference, so both fields are loaded before
+ * the test).
+ */
 template <class T>
 static bool IsLive(const T& object) {
     return object.m_ExistState != wld::chr::EXIST_STATE_REMOVED && object.m_StateReady;
 }
 
-// Shows the icon of item `itemId` at the battle position (x, y, z) for `frame` frames (of the
-// field clock), then removes it.
-// 0x710075c920
+/**
+ * Shows the icon of item `itemId` at the battle position (x, y, z) for `frame` frames (of the field clock),
+ * then removes it.
+ */
 static void DispItemIcon(f32 x, f32 y, f32 z, const as::string& itemId, f32 frame) {
     f32& left = as::Context::current()->m_NativeWork.refFloat();
     if (as::Context::current()->isFirstCall()) {
@@ -87,36 +86,31 @@ static void DispItemIcon(f32 x, f32 y, f32 z, const as::string& itemId, f32 fram
     as::Context::current()->done();
 }
 
-// Shows the effects of status changes on the units.
-// 0x710075cc70
+/** Shows the effects of status changes on the units. */
 static void OnStatusEffect() {
     g_BattleWork->m_BattleFlags2 |= BATTLE_FLAG2_STATUS_EFFECT;
     as::Context::current()->done();
 }
 
-// Hides the effects of status changes on the units.
-// 0x710075cd40
+/** Hides the effects of status changes on the units. */
 static void OffStatusEffect() {
     g_BattleWork->m_BattleFlags2 &= ~BATTLE_FLAG2_STATUS_EFFECT;
     as::Context::current()->done();
 }
 
-// Shows the signs of low HP (danger and peril) again.
-// 0x710075ce10
+/** Shows the signs of low HP (danger and peril) again. */
 static void OnPinchDanger() {
     g_BattleWork->m_BattleFlags2 &= ~BATTLE_FLAG2_NO_PINCH_DANGER;
     as::Context::current()->done();
 }
 
-// Hides the signs of low HP (danger and peril).
-// 0x710075cee0
+/** Hides the signs of low HP (danger and peril). */
 static void OffPinchDanger() {
     g_BattleWork->m_BattleFlags2 |= BATTLE_FLAG2_NO_PINCH_DANGER;
     as::Context::current()->done();
 }
 
-// Whether the battle leaves out the additional render settings.
-// 0x710075cfb0
+/** Whether the battle leaves out the additional render settings. */
 static bool IsDispFlagNoGfxSubParam() {
     u32 flags = g_BattleWork->m_BattleFlags2;
     as::Context::current()->done();

@@ -17,8 +17,7 @@
 #include "wld/fld/npc/manager.h"
 #include "wld/fld/npc/npc.h"
 
-// The NPCs that are set up and not removed, as Manager::getNpcList makes them (main has the list
-// made here, not a call).
+/** The NPCs that are set up and not removed, as Manager::getNpcList makes them. */
 static std::list<wld::fld::npc::Npc*> GetNpcList(wld::fld::npc::Manager* manager) {
     std::list<wld::fld::npc::Npc*> list;
     for (wld::chr::Chr& chr : manager->m_ChrList) {
@@ -35,24 +34,25 @@ static std::list<wld::fld::npc::Npc*> GetNpcList(wld::fld::npc::Manager* manager
     return list;
 }
 
-// The character is set up and not removed.
+/** The character is set up and not removed. */
 static bool IsActive(const wld::chr::Chr& chr) {
     return chr.m_ExistState != wld::chr::EXIST_STATE_REMOVED && chr.m_StateReady;
 }
 
-// The name of the animation of the NPC's damage: its own one, else "ダメージ".
+/** The name of the animation of the NPC's damage: its own one, else "ダメージ". */
 static const char* GetDamageAnimName(wld::fld::npc::Npc* npc) {
     bool empty = npc->m_DamageAnim.empty();
     const char* name = npc->m_DamageAnim.c_str();
     return empty ? "ダメージ" : name;
 }
 
-// Sets the system's event flag (sys::SetSystemFlag(4, on)) and holds the field's shown NPCs while
-// it is set. An enemy's main action is paused, and resumed when the flag is cleared, unless the enemy
-// is in a reaction, locked or kept out of the event wait. Another NPC that walks ("歩き"), runs
-// ("走り") or plays its damage animation stands still ("静止"), and the animation's name is kept:
-// clearing the flag plays it again, unless it was the damage one.
-// 0x710086ffc0
+/**
+ * Sets the system's event flag (sys::SetSystemFlag(4, on)) and holds the field's shown NPCs while it is set.
+ * An enemy's main action is paused, and resumed when the flag is cleared, unless the enemy is in a reaction,
+ * locked or kept out of the event wait. Another NPC that walks ("歩き"), runs ("走り") or plays its damage
+ * animation stands still ("静止"), and the animation's name is kept: clearing the flag plays it again, unless
+ * it was the damage one.
+ */
 static void SetSystemFlag_Event(bool on) {
     sys::SetSystemFlag(4, on);
     std::list<wld::fld::npc::Npc*> npcs = GetNpcList(wld::fld::g_Manager->m_NpcManager);
@@ -82,13 +82,13 @@ static void SetSystemFlag_Event(bool on) {
                 as::string anim(npc->m_ModelLoads.m_AnimeNames[0].c_str());
                 if (anim == "歩き" || anim == "走り" ||
                     anim == GetDamageAnimName(npc)) {
-                    npc->m_ModelLoads.m_UnkF8 = npc->m_ModelLoads.m_AnimeNames[0];
+                    npc->m_ModelLoads.m_SavedAnime = npc->m_ModelLoads.m_AnimeNames[0];
                     npc->changeAnime("静止", 0, 0.0f, false, false);
                 } else {
-                    npc->m_ModelLoads.m_UnkF8.clear();
+                    npc->m_ModelLoads.m_SavedAnime.clear();
                 }
             } else {
-                const char* prevName = npc->m_ModelLoads.m_UnkF8.c_str();
+                const char* prevName = npc->m_ModelLoads.m_SavedAnime.c_str();
                 if (prevName != nullptr && !as::string(prevName).empty() &&
                     as::string(prevName) != GetDamageAnimName(npc)) {
                     npc->changeAnime(prevName, 0, 0.0f, false, false);
@@ -100,11 +100,13 @@ static void SetSystemFlag_Event(bool on) {
 }
 
 
+/** Sets or clears system flags. */
 static void SetSystemFlag(u32 flag, bool on) {
     sys::SetSystemFlag(flag, on);
     as::Context::current()->done();
 }
 
+/** Whether one of the system flags `flag` is set and counts. */
 static bool CheckSystemFlag(u32 flag) {
     u32 flags = sys::g_SystemFlags;
     u32 ignored = sys::g_SystemFlagsIgnored;
@@ -112,22 +114,26 @@ static bool CheckSystemFlag(u32 flag) {
     return (flags & flag & ~ignored) != 0;
 }
 
+/** The number of frames since the game started. */
 static s32 GetCounter() {
     as::Context::current()->done();
     return sys::g_Counter;
 }
 
+/** Sets how fast time passes on the field. */
 static void SetFieldTimeStepScale(f32 scale) {
     sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Scale = scale;
     as::Context::current()->done();
 }
 
+/** The IETF tag of the game's language, such as "en-US". */
 static as::string GetLanguageIETF() {
     as::Context::current()->done();
     sys::g_LanguageCode = nn::settings::LanguageCode::Make(sys::g_Language);
     return as::string(sys::g_LanguageCode.string);
 }
 
+/** Whether the game's language is an Asian one. */
 static bool IsLanguageAsia() {
     as::Context::current()->done();
     switch (sys::g_Language) {
@@ -143,16 +149,19 @@ static bool IsLanguageAsia() {
     }
 }
 
+/** Asks for the title screen. */
 static void ReturnTitle() {
     wld::fld::g_Manager->m_ReturnTitle = true;
     as::Context::current()->done();
 }
 
+/** Asks for the staff credits. */
 static void ReturnStaffCredit() {
     wld::fld::g_Manager->m_ReturnStaffCredit = true;
     as::Context::current()->done();
 }
 
+/** Sets whether the console waits longer before it dims the screen. */
 static void SetUserInactivityDetectionTimeExtended(bool isExtended) {
     bool extended = nn::oe::IsUserInactivityDetectionTimeExtended();
     if (isExtended) {
@@ -166,16 +175,19 @@ static void SetUserInactivityDetectionTimeExtended(bool isExtended) {
     as::Context::current()->done();
 }
 
+/** Brings in the black bars of a cutscene. */
 static void CinemaIn() {
     wld::fld::g_Manager->m_CinemaIn = true;
     as::Context::current()->done();
 }
 
+/** Takes the black bars away. */
 static void CinemaOut() {
     wld::fld::g_Manager->m_CinemaOut = true;
     as::Context::current()->done();
 }
 
+/** Brings in the black bars at once. */
 static void CinemaInQuick() {
     wld::fld::Manager* field = wld::fld::g_Manager;
     field->m_CinemaIn = true;
@@ -183,6 +195,7 @@ static void CinemaInQuick() {
     as::Context::current()->done();
 }
 
+/** Takes the black bars away at once. */
 static void CinemaOutQuick() {
     wld::fld::Manager* field = wld::fld::g_Manager;
     field->m_CinemaOut = true;
@@ -190,21 +203,25 @@ static void CinemaOutQuick() {
     as::Context::current()->done();
 }
 
+/** Whether the black bars are gone. */
 static bool IsCinemaOut() {
     as::Context::current()->done();
     return wld::fld::g_Manager->m_CinemaIsOut;
 }
 
+/** Darkens the outside as Mario enters a house. */
 static void HouseIn() {
     wld::fld::g_Manager->m_HouseIn = true;
     as::Context::current()->done();
 }
 
+/** Ends HouseIn as Mario leaves a house. */
 static void HouseOut() {
     wld::fld::g_Manager->m_HouseOut = true;
     as::Context::current()->done();
 }
 
+/** HouseIn at once. */
 static void HouseInQuick() {
     wld::fld::Manager* field = wld::fld::g_Manager;
     field->m_HouseIn = true;
@@ -212,6 +229,7 @@ static void HouseInQuick() {
     as::Context::current()->done();
 }
 
+/** HouseOut at once. */
 static void HouseOutQuick() {
     wld::fld::Manager* field = wld::fld::g_Manager;
     field->m_HouseOut = true;
@@ -219,11 +237,13 @@ static void HouseOutQuick() {
     as::Context::current()->done();
 }
 
+/** Whether the effect of HouseIn is over. */
 static bool IsHouseOut() {
     as::Context::current()->done();
     return wld::fld::g_Manager->m_HouseIsOut;
 }
 
+/** Asks for the game over. */
 static void RequestGameOver() {
     wld::fld::Manager* field = wld::fld::g_Manager;
     field->m_RequestGameOver = true;
@@ -231,6 +251,7 @@ static void RequestGameOver() {
     as::Context::current()->done();
 }
 
+/** The date and time of the console. */
 static void GetCurrentTime(s16& year, s8& month, s8& day, s8& hour, s8& minute, s8& second) {
     as::Context::current()->done();
     nn::time::PosixTime now;
@@ -246,6 +267,7 @@ static void GetCurrentTime(s16& year, s8& month, s8& day, s8& hour, s8& minute, 
     second = calendar.second;
 }
 
+/** The date of the console as a number of days. */
 static s32 GetCurrentTimeToDays() {
     as::Context::current()->done();
     nn::time::PosixTime now;
@@ -256,6 +278,7 @@ static s32 GetCurrentTimeToDays() {
     return nn::time::DateToDays(calendar.year, calendar.month, calendar.day);
 }
 
+/** The date of a number of days. */
 static void GetDaysToDate(s16& year, s8& month, s8& day, u64 days) {
     as::Context::current()->done();
     int y, m, d;
@@ -265,23 +288,27 @@ static void GetDaysToDate(s16& year, s8& month, s8& day, u64 days) {
     day = d;
 }
 
+/** The system's tick count. */
 static u64 OSGetTime() {
     as::Context::current()->done();
     return nn::os::GetSystemTick().m_Value;
 }
 
+/** Seconds as system ticks. */
 static u64 OSSecondsToTicks(u64 s) {
     as::Context::current()->done();
     nn::TimeSpan span = {static_cast<int64_t>(s * 1000000000)};
     return nn::os::ConvertToTick(span).m_Value;
 }
 
+/** System ticks as seconds. */
 static u32 OSTicksToSeconds(u64 s) {
     as::Context::current()->done();
     nn::os::Tick tick = {static_cast<int64_t>(s)};
     return nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000000;
 }
 
+/** The date of `time`, in Japan's time zone. */
 static void OSTicksToCalendarTime(u64 time, s16& year, s8& month, s8& day) {
     as::Context::current()->done();
     nn::time::PosixTime posix = {static_cast<int64_t>(time + 9 * 60 * 60) / (24 * 60 * 60) + 25569};
@@ -292,7 +319,7 @@ static void OSTicksToCalendarTime(u64 time, s16& year, s8& month, s8& day) {
     day = calendar.day;
 }
 
-// The script API of namespace `sys` (the namespace itself is registered elsewhere).
+/** The script API of namespace `sys` (the namespace itself is registered elsewhere). */
 static as::RegisterGlobalProperty s_STOP("sys", "const as_s32 STOP", &sys::SYSTEM_FLAG_STOP);
 static as::RegisterGlobalProperty s_BERO("sys", "const as_s32 BERO", &sys::SYSTEM_FLAG_BERO);
 static as::RegisterGlobalProperty s_EVENT("sys", "const as_s32 EVENT", &sys::SYSTEM_FLAG_EVENT);

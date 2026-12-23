@@ -35,7 +35,7 @@ GerstnerWaveComponent::~GerstnerWaveComponent() {
     m_Sampler.finalize();
 }
 
-// The scope's property and name from the startup data; the archive reads it.
+/** The scope's property and name from the startup data; the archive reads it. */
 template <typename Scope>
 static inline void FindWaveProperty(Scope& scope, const char* id, size_t length) {
     std::string& name = scope.name;
@@ -49,7 +49,10 @@ static inline void FindWaveProperty(Scope& scope, const char* id, size_t length)
     }
 }
 
-// 0x71009554cc
+/**
+ * Adds shape `shapeIndex` of `model` (the model the component is first given) with the fog values of the
+ * shape's bone, and reads the waves from the map's parameters.
+ */
 void GerstnerWaveComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     if (m_Model == nullptr) {
         m_Model = model;
@@ -132,7 +135,7 @@ void GerstnerWaveComponent::addShape(models::DefaultObj* model, s32 shapeIndex) 
     }
 }
 
-// 0x7100955c10
+/** Writes the waves and the fogs into each shape's constants and its draw's parameters . */
 void GerstnerWaveComponent::calc() {
     for (Shape& shape : m_Shapes) {
         shape.m_Uniform->m_Current ^= 1;
@@ -155,7 +158,7 @@ void GerstnerWaveComponent::calc() {
         constants->m_HeightFog[2] = shape.m_HeightFog[2];
         constants->m_HeightFog[3] = 0.0f;
         float32x4_t color = vld1q_f32(shape.m_HeightFogColor);
-        // A four-lane splat of the blue (main's dup v.4s), its low half used.
+        // The height fog's strength times the blue.
         float32x4_t intensity = vsetq_lane_f32(shape.m_HeightFog[3], vdupq_n_f32(vgetq_lane_f32(color, 2)), 1);
         vst1q_f32(constants->m_HeightFogColor, vcombine_f32(vget_low_f32(color), vget_low_f32(intensity)));
         shape.m_Uniform->unmap();
@@ -169,7 +172,7 @@ void GerstnerWaveComponent::calc() {
     }
 }
 
-// 0x7100955e4c
+/** Binds the shape's constants and the scene's depth for the draws of type 9. */
 void GerstnerWaveComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (collectType != 9) {
         return;

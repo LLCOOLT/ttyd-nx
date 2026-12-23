@@ -43,18 +43,19 @@
 namespace msg {
 namespace pm2 {
 
-// The script function a Print*Callback message calls when it closes (0x71025af6f8).
+// The script function a Print*Callback message calls when it closes.
 std::string g_CallbackFunc = "";
-// Where the balloon's tail points (TogeSetPos, TogeNoneSetPos2D; 0x71025af710).
+// Where the balloon's tail points (TogeSetPos, TogeNoneSetPos2D).
 __attribute__((used)) math::Vec3 g_TogePos;  // FAKE: `used` keeps its stores (see
-// READ_BY_UNDECOMPILED)
-// The voice the next message speaks with (SetVoice; 0x71025af720).
+// KEEP_STORES)
+// The voice the next message speaks with (SetVoice).
 std::string g_Voice = "";
-// The sound a selection window plays when it closes (SettingSelectCloseSE; 0x71025af738).
+// The sound a selection window plays when it closes (SettingSelectCloseSE).
 std::string g_SelectCloseSE = "";
-// Message indices the field's update walks (0x71025af750).
+// Message indices the field's update walks.
 __attribute__((visibility("hidden"))) std::vector<s32> g_MessageIndices;
 
+/** Closes every message window of the battle. */
 void CloseBattleMessages() {
     if (g_MessageIndices.size() == 0) {
         return;
@@ -88,20 +89,20 @@ const u32 TOGE_FIXED = 0x80000000; // a fixed side (left unless TOGE_RIGHT)
 
 // The settings the natives make for the next message.
 // FAKE: `used` keeps their stores, which link-time optimisation would delete.
-#define READ_BY_UNDECOMPILED __attribute__((used))
-READ_BY_UNDECOMPILED static f32 s_VoicePan;
-READ_BY_UNDECOMPILED static s32 s_SelectCursorDisable = -1;
-READ_BY_UNDECOMPILED static s32 s_SelectCursorDefault;
-// A byte, not a bool: the Select natives test it with `== 1` (`cmp w, #1`) and copy the byte.
-READ_BY_UNDECOMPILED static u8 s_SelectCancelPlusMinus;
-READ_BY_UNDECOMPILED static u32 s_TogeFlags;
+#define KEEP_STORES __attribute__((used))
+KEEP_STORES static f32 s_VoicePan;
+KEEP_STORES static s32 s_SelectCursorDisable = -1;
+KEEP_STORES static s32 s_SelectCursorDefault;
+// A byte, not a bool: the Select natives test it with `== 1` and copy the byte.
+KEEP_STORES static u8 s_SelectCancelPlusMinus;
+KEEP_STORES static u32 s_TogeFlags;
 // Where the next message window goes (IndexSet*: one of the fixed positions).
-READ_BY_UNDECOMPILED static s32 s_Index;
-// The coins and Monte (star points) a selection window shows by each choice.
-// Separate variables: the natives store each with its own adrp, which an array merges into stp.
-READ_BY_UNDECOMPILED static s32 s_SelectCoin0, s_SelectCoin1, s_SelectCoin2, s_SelectCoin3, s_SelectCoin4,
+KEEP_STORES static s32 s_Index;
+// The coins and Monte (star points) a selection window shows by each choice. Separate variables, as
+// the original stores each on its own.
+KEEP_STORES static s32 s_SelectCoin0, s_SelectCoin1, s_SelectCoin2, s_SelectCoin3, s_SelectCoin4,
     s_SelectCoin5, s_SelectCoin6, s_SelectCoin7;
-READ_BY_UNDECOMPILED static s32 s_SelectMonte0, s_SelectMonte1, s_SelectMonte2, s_SelectMonte3, s_SelectMonte4,
+KEEP_STORES static s32 s_SelectMonte0, s_SelectMonte1, s_SelectMonte2, s_SelectMonte3, s_SelectMonte4,
     s_SelectMonte5, s_SelectMonte6, s_SelectMonte7;
 
 namespace msg {
@@ -118,54 +119,64 @@ const s32 MSGCB_TYPE_CELL = 5;
 }  // namespace pm2
 }  // namespace msg
 
+/** Sets the speaker's motions while it talks and while the message waits. */
 static void SetTalkPose(as::string& talk, const as::string& stay) {
     s32 window = as::Context::current()->m_InheritWork[0].refInt();
     ui::hud::SetMessageTalkPose(window, talk.c_str(), stay.c_str());
     as::Context::current()->done();
 }
 
+/** Sets the voice the next message speaks with. */
 static void SetVoice(const as::string& voice) {
     const as::basic_string& text = voice;
     msg::pm2::g_Voice.assign(text.data(), text.size());
     as::Context::current()->done();
 }
 
+/** Lets the next message speak without a voice. */
 static void DisableVoice() {
     msg::pm2::g_Voice = "Disable";
     as::Context::current()->done();
 }
 
+/** Gives the next message its usual voice. */
 static void EnableVoice() {
     msg::pm2::g_Voice = "Enable";
     as::Context::current()->done();
 }
 
+/** Sets how far left or right the next voice is heard. */
 static void SetVoicePan(f32 pan) {
     s_VoicePan = pan;
     as::Context::current()->done();
 }
 
+/** Sets the answer that cannot be chosen in the next selection. */
 static void SettingSelectCursorDisable(s32 cursorDisable) {
     s_SelectCursorDisable = cursorDisable;
     as::Context::current()->done();
 }
 
+/** Sets the answer the cursor starts on in the next selection. */
 static void SettingSelectCursorDefault(s32 cursorDefault) {
     s_SelectCursorDefault = cursorDefault;
     as::Context::current()->done();
 }
 
+/** Lets the plus and minus buttons cancel the next selection. */
 static void SettingSelectCancelPlusMinus() {
     s_SelectCancelPlusMinus = true;
     as::Context::current()->done();
 }
 
+/** Sets the sound the next selection makes when it closes. */
 static void SettingSelectCloseSE(const as::string& closeSE) {
     const as::basic_string& text = closeSE;
     msg::pm2::g_SelectCloseSE.assign(text.data(), text.size());
     as::Context::current()->done();
 }
 
+/** Sets the coin prices beside the answers of the next selection. */
 static void SettingSelectCoin(s32 coin0, s32 coin1, s32 coin2, s32 coin3, s32 coin4, s32 coin5, s32 coin6,
                               s32 coin7) {
     s_SelectCoin0 = coin0;
@@ -179,6 +190,7 @@ static void SettingSelectCoin(s32 coin0, s32 coin1, s32 coin2, s32 coin3, s32 co
     as::Context::current()->done();
 }
 
+/** Sets the prices in casino medals beside the answers of the next selection. */
 static void SettingSelectMonte(s32 monte0, s32 monte1, s32 monte2, s32 monte3, s32 monte4, s32 monte5,
                                s32 monte6, s32 monte7) {
     s_SelectMonte0 = monte0;
@@ -192,7 +204,10 @@ static void SettingSelectMonte(s32 monte0, s32 monte1, s32 monte2, s32 monte3, s
     as::Context::current()->done();
 }
 
-// Ends a native that waits on a message: called again until `closed`.
+/** The tail flags a Print native keeps in its work, as PrintCore takes them. */
+static inline u32* TogeFlags(s32& toge) { return reinterpret_cast<u32*>(&toge); }
+
+/** Ends a native that waits on a message: called again until `closed`. */
 static inline void EndPrint(s32 closed) {
     as::Context* context = as::Context::current();
     if (!closed) {
@@ -202,7 +217,7 @@ static inline void EndPrint(s32 closed) {
     context->done();
 }
 
-// 0x7100684dc0
+/** Shows the message `msg` and waits until it closes. */
 static void Print(const as::string& msg) {
     const char* label = msg.c_str();
     s32& result = as::Context::current()->m_InheritWork[0].refInt();
@@ -234,15 +249,16 @@ static void Print(const as::string& msg) {
     }
     bool first = as::Context::running()->isFirstCall();
     math::Vec3 pos(x, y, z);
-    s32 closed = msg::pm2::PrintCore(first, &result, &state, reinterpret_cast<u32*>(&toge), index, &pos, false,
+    s32 closed = msg::pm2::PrintCore(first, &result, &state, TogeFlags(toge), index, &pos, false,
                                      label, nullptr, nullptr, wld::chr::ChrHandle(), msg::pm2::PrintValues(),
                                      voice.c_str(), "会話", "静止", pan);
     EndPrint(closed);
 }
 
-// Runs the script function the last Print*Callback native named, "void <name>(int type)", in the
-// map's script (0x7100693290). The message calls it with a MSGCB_TYPE_*.
-// 0x7100693290
+/**
+ * Runs the script function the last Print*Callback native named, "void <name>(int type)", in the map's
+ * script. The message calls it with a MSGCB_TYPE_*.
+ */
 static void MsgCallback(s32 type) {
     char decl[0x100];
     sprintf(decl, "void %s(int type)", msg::pm2::g_CallbackFunc.c_str());
@@ -258,25 +274,27 @@ static void MsgCallback(s32 type) {
     as::g_Manager->executeContext(handle);
 }
 
-// Fills the first `num` insert values from the natives' arguments: a string inserts the text with
-// that label, the other types their value as an s32.
+/**
+ * Fills the first `num` insert values from the natives' arguments: a string inserts the text with that
+ * label, the other types their value as an s32.
+ */
 // FAKE: always_inline: main has this helper inlined in its callers.
-static inline __attribute__((always_inline)) void SetInsertValues(msg::pm2::InsertValues& values, s32 num, const as::Variable& arg0,
-                                   const as::Variable& arg1, const as::Variable& arg2, const as::Variable& arg3) {
+static inline __attribute__((always_inline)) void SetInsertValues(msg::pm2::InsertValues& values, s32 num, const as::Variable& insertFirst,
+                                   const as::Variable& insertSecond, const as::Variable& insertThird, const as::Variable& insertFourth) {
     for (s32 i = 0; i < num; i++) {
         const as::Variable* arg;
         switch (i) {
         case 0:
-            arg = &arg0;
+            arg = &insertFirst;
             break;
         case 1:
-            arg = &arg1;
+            arg = &insertSecond;
             break;
         case 2:
-            arg = &arg2;
+            arg = &insertThird;
             break;
         case 3:
-            arg = &arg3;
+            arg = &insertFourth;
             break;
         default:
             arg = nullptr;
@@ -313,15 +331,14 @@ static inline const math::Vec3* TailCopy(math::Vec3 tail) {
 }
 
 // The body of the *Insert Print natives: on the first call the message takes the insert values
-// from the arguments, then it opens and the native waits until it closes (0x7100693450).
-// 0x7100693450
+// from the arguments, then it opens and the native waits until it closes.
 // FAKE: noinline: main calls it out of line from PrintInsert, PrintNpcInsert and PrintCallbackInsert.
 // `pan` is the last parameter: PrintCallbackInsert reads s_VoicePan only after it copies the voice string.
 __attribute__((noinline)) static s32 PrintInsertCore(bool first, const as::string& msg, u32* toge,
                                                      const math::Vec3* pos, msg::pm2::PrintCallbackFunc callback,
                                                      const char* speaker, wld::chr::ChrHandle chr, s32 num,
-                                                     const as::Variable& arg0, const as::Variable& arg1,
-                                                     const as::Variable& arg2, const as::Variable& arg3,
+                                                     const as::Variable& insertFirst, const as::Variable& insertSecond,
+                                                     const as::Variable& insertThird, const as::Variable& insertFourth,
                                                      std::string voice, f32 pan) {
     const char* label = msg.c_str();
     s32& result = as::Context::current()->m_InheritWork[0].refInt();
@@ -333,15 +350,17 @@ __attribute__((noinline)) static s32 PrintInsertCore(bool first, const as::strin
         state = 0;
         index = s_Index;
         s_Index = 0;
-        SetInsertValues(values.values, num, arg0, arg1, arg2, arg3);
+        SetInsertValues(values.values, num, insertFirst, insertSecond, insertThird, insertFourth);
     }
     return msg::pm2::PrintCore(first, &result, &state, toge, index, TailCopy(*pos), msg::pm2::PRINT_FIELD, label,
                                callback, speaker, chr, values, voice, "会話", "静止", pan);
 }
 
-// The body of the field Print natives that name a speaker: on the first call the message takes
-// the settings the Toge*, Index* and voice natives made (and `callbackFunc`, when given, as the
-// script function it calls), then it opens and the native waits until it closes.
+/**
+ * The body of the field Print natives that name a speaker: on the first call the message takes the settings
+ * the Toge*, Index* and voice natives made (and `callbackFunc`, when given, as the script function it
+ * calls), then it opens and the native waits until it closes.
+ */
 // FAKE: always_inline: main has this helper inlined in all callers.
 static inline __attribute__((always_inline)) void PrintField(const as::string& msg, const as::string* callbackFunc,
                                                              bool speakerFromChr, const wld::chr::ChrHandle& chr,
@@ -378,7 +397,7 @@ static inline __attribute__((always_inline)) void PrintField(const as::string& m
     bool first = as::Context::running()->isFirstCall();
     math::Vec3 pos(x, y, z);
     s32 closed = msg::pm2::PrintCore(
-        first, &result, &state, reinterpret_cast<u32*>(&toge), index, &pos, msg::pm2::PRINT_FIELD, label,
+        first, &result, &state, TogeFlags(toge), index, &pos, msg::pm2::PRINT_FIELD, label,
         callbackFunc != nullptr ? MsgCallback : nullptr, speaker, chr, msg::pm2::PrintValues(), voice.c_str(),
         talk != nullptr ? std::string(static_cast<const as::basic_string&>(*talk).data(),
                                       static_cast<const as::basic_string&>(*talk).size())
@@ -390,14 +409,14 @@ static inline __attribute__((always_inline)) void PrintField(const as::string& m
     EndPrint(closed);
 }
 
-// 0x7100685690
+/** The same; calls the script function `callbackFunc` as the message closes. */
 static void PrintCallback(const as::string& msg, const as::string& callbackFunc) {
     PrintField(msg, &callbackFunc, false, wld::chr::ChrHandle(), nullptr, nullptr);
 }
 
-// 0x7100685f90
-static void PrintCallbackInsert(const as::string& msg, const as::string& callbackFunc, s32 num, as::Variable arg0,
-                                as::Variable arg1, as::Variable arg2, as::Variable arg3) {
+/** The same with values put into the text. */
+static void PrintCallbackInsert(const as::string& msg, const as::string& callbackFunc, s32 num, as::Variable insertFirst,
+                                as::Variable insertSecond, as::Variable insertThird, as::Variable insertFourth) {
     s32& toge = as::Context::current()->m_NativeWork2.refInt();
     f32& x = as::Context::current()->m_NativeWorks[0].refFloat();
     f32& y = as::Context::current()->m_NativeWorks[1].refFloat();
@@ -414,8 +433,8 @@ static void PrintCallbackInsert(const as::string& msg, const as::string& callbac
     }
     bool first = as::Context::running()->isFirstCall();
     math::Vec3 pos(x, y, z);
-    s32 closed = PrintInsertCore(first, msg, reinterpret_cast<u32*>(&toge), &pos, MsgCallback, nullptr,
-                                 wld::chr::ChrHandle(), num, arg0, arg1, arg2, arg3, msg::pm2::g_Voice, s_VoicePan);
+    s32 closed = PrintInsertCore(first, msg, TogeFlags(toge), &pos, MsgCallback, nullptr,
+                                 wld::chr::ChrHandle(), num, insertFirst, insertSecond, insertThird, insertFourth, msg::pm2::g_Voice, s_VoicePan);
     if (!closed) {
         as::Context::current()->wait();
         return;
@@ -425,7 +444,7 @@ static void PrintCallbackInsert(const as::string& msg, const as::string& callbac
     as::Context::current()->done();
 }
 
-// 0x7100686540
+/** Shows the message `msg` as spoken by a character and waits until it closes. */
 static void Print(wld::chr::ChrHandle handle, const as::string& msg) {
     const char* label = msg.c_str();
     const char* speaker = handle.get()->m_Name;
@@ -455,42 +474,41 @@ static void Print(wld::chr::ChrHandle handle, const as::string& msg) {
     }
     bool first = as::Context::running()->isFirstCall();
     math::Vec3 pos(x, y, z);
-    s32 closed = msg::pm2::PrintCore(first, &result, &state, reinterpret_cast<u32*>(&toge), index, &pos,
+    s32 closed = msg::pm2::PrintCore(first, &result, &state, TogeFlags(toge), index, &pos,
                                      msg::pm2::PRINT_FIELD, label, nullptr, speaker, handle, msg::pm2::PrintValues(),
                                      voice.c_str(), std::string("会話"), std::string("静止"), pan);
     EndPrint(closed);
 }
 
-// 0x7100686e80
+/** The same with the motions for talking and for waiting. */
 static void Print(wld::chr::ChrHandle handle, const as::string& msg, const as::string& talk,
                   const as::string& stay) {
     PrintField(msg, nullptr, true, handle, &talk, &stay);
 }
 
-// 0x71006878a0
+/** The same; calls the script function `callbackFunc` as the message closes. */
 static void Print(wld::chr::ChrHandle handle, const as::string& msg, const as::string& callbackFunc) {
     PrintField(msg, &callbackFunc, true, handle, nullptr, nullptr);
 }
 
-// 0x71006881f0
+/** Shows the message `msg` as spoken by the player. */
 static void PrintPlayer(wld::fld::player::PlayerHandle handle, const as::string& msg) {
     Print(wld::chr::ChrHandle(handle), msg);
 }
 
-// 0x7100688230
+/** The same with the motions for talking and for waiting. */
 static void PrintPlayer(wld::fld::player::PlayerHandle handle, const as::string& msg, const as::string& talk,
                         const as::string& stay) {
     Print(wld::chr::ChrHandle(handle), msg, talk, stay);
 }
 
-// 0x7100688290
+/** The same; calls the script function `callbackFunc` as the message closes. */
 static void PrintPlayer(wld::fld::player::PlayerHandle handle, const as::string& msg,
                         const as::string& callbackFunc) {
     Print(wld::chr::ChrHandle(handle), msg, callbackFunc);
 }
 
-// Makes the message window of the NPC `handle` the one the following Add natives print to.
-// 0x71006882e0
+/** Makes the message window of the NPC `handle` the one the following Add natives print to. */
 static void ChangePrintTarget(wld::fld::npc::NpcHandle handle) {
     s32 window = ui::hud::FindMessageWindow(handle.get()->m_Name);
     if (window >= 0) {
@@ -499,7 +517,7 @@ static void ChangePrintTarget(wld::fld::npc::NpcHandle handle) {
     as::Context::current()->done();
 }
 
-// Gives the message window `window` the voice and pan the voice natives set, once.
+/** Gives the message window `window` the voice and pan the voice natives set, once. */
 static inline void TakeVoice(s32& window) {
     if (!msg::pm2::g_Voice.empty()) {
         ui::hud::SetMessageVoice(window, msg::pm2::g_Voice.c_str());
@@ -515,7 +533,7 @@ static inline void TakeVoice(s32& window) {
     s_VoicePan = 0.0f;
 }
 
-// 0x71006884b0
+/** Shows `msg` in the window that is still open and waits until it closes. */
 static void PrintAdd(const as::string& msg) {
     const char* label = msg.c_str();
     s32& window = as::Context::current()->m_InheritWork[0].refInt();
@@ -527,9 +545,9 @@ static void PrintAdd(const as::string& msg) {
     EndPrint(closed);
 }
 
-// 0x71006887a0
-static void PrintInsert(const as::string& msg, s32 num, as::Variable arg0, as::Variable arg1, as::Variable arg2,
-                        as::Variable arg3) {
+/** Print with values put into the text. */
+static void PrintInsert(const as::string& msg, s32 num, as::Variable insertFirst, as::Variable insertSecond, as::Variable insertThird,
+                        as::Variable insertFourth) {
     s32& toge = as::Context::current()->m_NativeWork2.refInt();
     f32& x = as::Context::current()->m_NativeWorks[0].refFloat();
     f32& y = as::Context::current()->m_NativeWorks[1].refFloat();
@@ -548,14 +566,14 @@ static void PrintInsert(const as::string& msg, s32 num, as::Variable arg0, as::V
     }
     bool first = as::Context::running()->isFirstCall();
     math::Vec3 pos(x, y, z);
-    s32 closed = PrintInsertCore(first, msg, reinterpret_cast<u32*>(&toge), &pos, nullptr, nullptr,
-                                 wld::chr::ChrHandle(), num, arg0, arg1, arg2, arg3, voice, pan);
+    s32 closed = PrintInsertCore(first, msg, TogeFlags(toge), &pos, nullptr, nullptr,
+                                 wld::chr::ChrHandle(), num, insertFirst, insertSecond, insertThird, insertFourth, voice, pan);
     EndPrint(closed);
 }
 
-// 0x7100688de0
-static void PrintNpcInsert(wld::fld::npc::NpcHandle handle, const as::string& msg, s32 num, as::Variable arg0,
-                           as::Variable arg1, as::Variable arg2, as::Variable arg3) {
+/** Shows `msg` as spoken by an NPC, with values put into the text. */
+static void PrintNpcInsert(wld::fld::npc::NpcHandle handle, const as::string& msg, s32 num, as::Variable insertFirst,
+                           as::Variable insertSecond, as::Variable insertThird, as::Variable insertFourth) {
     wld::fld::npc::Npc* npc = handle.get();
     s32& toge = as::Context::current()->m_NativeWork2.refInt();
     f32& x = as::Context::current()->m_NativeWorks[0].refFloat();
@@ -579,14 +597,14 @@ static void PrintNpcInsert(wld::fld::npc::NpcHandle handle, const as::string& ms
     }
     bool first = as::Context::running()->isFirstCall();
     math::Vec3 pos(x, y, z);
-    s32 closed = PrintInsertCore(first, msg, reinterpret_cast<u32*>(&toge), &pos, nullptr, npc->m_Name,
-                                 wld::chr::ChrHandle(handle), num, arg0, arg1, arg2, arg3, voice, pan);
+    s32 closed = PrintInsertCore(first, msg, TogeFlags(toge), &pos, nullptr, npc->m_Name,
+                                 wld::chr::ChrHandle(handle), num, insertFirst, insertSecond, insertThird, insertFourth, voice, pan);
     EndPrint(closed);
 }
 
-// 0x7100689480
-static void PrintAddInsert(const as::string& msg, s32 num, as::Variable arg0, as::Variable arg1, as::Variable arg2,
-                           as::Variable arg3) {
+/** PrintAdd with values put into the text. */
+static void PrintAddInsert(const as::string& msg, s32 num, as::Variable insertFirst, as::Variable insertSecond, as::Variable insertThird,
+                           as::Variable insertFourth) {
     bool first = as::Context::running()->isFirstCall();
     const char* label = msg.c_str();
     s32& window = as::Context::current()->m_InheritWork[0].refInt();
@@ -597,15 +615,17 @@ static void PrintAddInsert(const as::string& msg, s32 num, as::Variable arg0, as
         if (first) {
             TakeVoice(window);
             s_TogeFlags = 0;
-            SetInsertValues(param.values.values, num, arg0, arg1, arg2, arg3);
+            SetInsertValues(param.values.values, num, insertFirst, insertSecond, insertThird, insertFourth);
         }
         closed = msg::pm2::AddInsertCore(first, &window, false, label, &param);
     }
     EndPrint(closed);
 }
 
-// Gives a selection window the settings the SettingSelect* natives made: the coins and star
-// points each time, the cursor, cancel and close sound on the first call.
+/**
+ * Gives a selection window the settings the SettingSelect* natives made: the coins and star points each
+ * time, the cursor, cancel and close sound on the first call.
+ */
 // FAKE: always_inline: main has this helper inlined in all Select* callers.
 static inline __attribute__((always_inline)) void TakeSelectSettings(msg::pm2::WindowParam& param) {
     param.coins[0] = s_SelectCoin0;
@@ -660,7 +680,7 @@ static inline __attribute__((always_inline)) void TakeSelectSettings(msg::pm2::W
     }
 }
 
-// Ends a Select native: the choice once made, -1 while it waits.
+/** Ends a Select native: the choice once made, -1 while it waits. */
 static inline s32 EndSelect(s32 chosen, const s32& result) {
     as::Context* context = as::Context::current();
     if (!chosen) {
@@ -671,7 +691,7 @@ static inline s32 EndSelect(s32 chosen, const s32& result) {
     return result;
 }
 
-// 0x71006899f0
+/** Lets the player choose one of the answers of `msg`; `sel0` to `sel7` tell which of them show. */
 static s32 SelectFilter(const as::string& msg, bool sel0, bool sel1, bool sel2, bool sel3, bool sel4, bool sel5,
                         bool sel6, bool sel7) {
     s32 result;
@@ -693,7 +713,6 @@ static s32 SelectFilter(const as::string& msg, bool sel0, bool sel1, bool sel2, 
     s32 chosen = msg::pm2::SelectCore(first, &window, &result, 0, label, -1, &param, &at);
     if (as::Context::running()->isFirstCall()) {
         // If the script is stopped, the window is emptied.
-        // 0x7100693c64
         as::Context* context = as::Context::current();
         std::function<void()> onAbort = [&window]() {
             if (ui::hud::g_MessageWindowManager != nullptr) {
@@ -705,11 +724,12 @@ static s32 SelectFilter(const as::string& msg, bool sel0, bool sel1, bool sel2, 
     return EndSelect(chosen, result);
 }
 
+/** Lets the player choose one of the answers of `msg` and gives its index. */
 static s32 Select(const as::string& msg) {
     return SelectFilter(msg, true, true, true, true, true, true, true, true);
 }
 
-// 0x710068a090
+/** The same with the window at `pos`. */
 static s32 Select(const as::string& msg, const math::Vec3& pos) {
     s32 result;
     s32& window = as::Context::current()->m_InheritWork[1].refInt();
@@ -720,7 +740,6 @@ static s32 Select(const as::string& msg, const math::Vec3& pos) {
     math::Vec3 at = pos;
     s32 chosen = msg::pm2::SelectCore(first, &window, &result, 0, label, -1, &param, &at);
     if (as::Context::running()->isFirstCall()) {
-        // 0x7100693dc8
         as::Context* context = as::Context::current();
         std::function<void()> onAbort = [&window]() {
             if (ui::hud::g_MessageWindowManager != nullptr) {
@@ -732,14 +751,14 @@ static s32 Select(const as::string& msg, const math::Vec3& pos) {
     return EndSelect(chosen, result);
 }
 
-// 0x710068a650
-static s32 SelectInsert(const as::string& msg, s32 num, as::Variable arg0, as::Variable arg1, as::Variable arg2,
-                        as::Variable arg3) {
+/** The same with values put into the text. */
+static s32 SelectInsert(const as::string& msg, s32 num, as::Variable insertFirst, as::Variable insertSecond, as::Variable insertThird,
+                        as::Variable insertFourth) {
     s32 result;
     s32& window = as::Context::current()->m_InheritWork[1].refInt();
     msg::pm2::WindowParam param;
     param.label = msg.c_str();
-    SetInsertValues(param.values.values, num, arg0, arg1, arg2, arg3);
+    SetInsertValues(param.values.values, num, insertFirst, insertSecond, insertThird, insertFourth);
     TakeSelectSettings(param);
     bool first = as::Context::running()->isFirstCall();
     const char* label = msg.c_str();
@@ -747,7 +766,6 @@ static s32 SelectInsert(const as::string& msg, s32 num, as::Variable arg0, as::V
     math::Vec3 at = s_Pos;
     s32 chosen = msg::pm2::SelectCore(first, &window, &result, 0, label, -1, &param, &at);
     if (as::Context::running()->isFirstCall()) {
-        // 0x7100693f28
         as::Context* context = as::Context::current();
         std::function<void()> onAbort = [&window]() {
             if (ui::hud::g_MessageWindowManager != nullptr) {
@@ -759,7 +777,7 @@ static s32 SelectInsert(const as::string& msg, s32 num, as::Variable arg0, as::V
     return EndSelect(chosen, result);
 }
 
-// Lets the message in window `window` print on (the first call); whether it is still printing.
+/** Lets the message in window `window` print on (the first call); whether it is still printing. */
 static inline bool ContinueWindow(s32& window) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::MessageWindowManager* manager = ui::hud::g_MessageWindowManager;
@@ -780,7 +798,7 @@ static inline bool ContinueWindow(s32& window) {
     return ui::hud::g_MessageWindowManager->m_Windows[w].m_Flags & ui::hud::MessageWindow::FLAG_BUSY;
 }
 
-// 0x710068ae30
+/** Lets the open message go on and waits until it closes. */
 static void Continue() {
     s32& window = as::Context::current()->m_InheritWork[0].refInt();
     if (as::Context::running()->isFirstCall()) {
@@ -790,6 +808,7 @@ static void Continue() {
     EndPrint(!busy);
 }
 
+/** Closes the message `msg` and waits until it is gone. */
 static void Close(const as::string& msg) {
     bool first = as::Context::running()->isFirstCall();
     const char* name = msg.c_str();
@@ -799,14 +818,17 @@ static void Close(const as::string& msg) {
     as::Context::current()->done();
 }
 
+/** Whether the message `msg` is closed. */
 static bool IsClose(const as::string& msg) {
     bool closed = ui::hud::IsMessageClosed(msg.c_str());
     as::Context::current()->done();
     return closed;
 }
 
-// The body of the Print natives of a partner: as PrintField, but the tail settings stay in place
-// for the next message.
+/**
+ * The body of the Print natives of a partner: as PrintField, but the tail settings stay in place for the
+ * next message.
+ */
 // FAKE: always_inline: main has this helper inlined in all callers.
 static inline __attribute__((always_inline)) void PrintPartner(const as::string& msg, const as::string* callbackFunc,
                                                                bool exParty, const as::string* talk,
@@ -885,52 +907,49 @@ static inline __attribute__((always_inline)) void PrintPartner(const as::string&
     }
 }
 
-// 0x710068b390
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void PrintParty(const as::string& msg, const as::string& talk, const as::string& stay) {
     PrintPartner(msg, nullptr, false, &talk, &stay);
 }
 
+/** Shows the message `msg` as spoken by the partner, with the usual motions. */
 static void PrintParty(const as::string& msg) {
     PrintParty(msg, "会話", "静止");
 }
 
-// 0x710068bb90
+/** The same; calls the script function `callbackFunc` as the message closes. */
 static void PrintPartyCallback(const as::string& msg, const as::string& callbackFunc) {
     PrintPartner(msg, &callbackFunc, false, nullptr, nullptr);
 }
 
-// The suffix of the following party member's messages, by party id (0x7100edc0c8).
+/** The suffix of the following party member's messages, by party id. */
 // FAKE: used. Otherwise link-time optimisation sees the table is never written and turns it into
 // one of relative offsets; the game indexes absolute pointers.
 __attribute__((used)) static const char* s_PartyMessageSuffix[] = {
     "", "_kur", "_nok", "_bom", "_yos", "_win", "_viv", "_chu",
 };
 
-// The message of the following party member (msg + its suffix) is built here (0x71025b0b7c), and
-// the battle partner's (0x71025b0bbc).
+/** The message of the following party member (msg + its suffix) is built here, and the battle partner's. */
 static char s_PartyMessage[0x40];
 static char s_BattlePartyMessage[0x40];
 
-// The suffix of the battle partner's messages, by party id (0x7100d31cdc, relative offsets).
-// FIXME: the strings are taken to be those of s_PartyMessageSuffix; not checked.
+/** The suffix of the battle partner's messages, by TransPartyId, whose order is not that of the party ids. */
 static const char* const s_BattlePartyMessageSuffix[] = {
     "", "_kur", "_nok", "_bom", "_yos", "_win", "_viv", "_chu",
 };
 
-// A party member's version of a message (`suffix` from s_PartyMessageSuffix).
+/** A party member's version of a message (`suffix` from s_PartyMessageSuffix). */
 static as::string PartyMessage(const as::string& msg, const char* suffix) {
     return msg + suffix;
 }
 
-// 0x710068c280
+/** PrintAdd with the partner's own version of the message `msg`. */
 static void PrintAddPartyAuto(const as::string& msg) {
-    // The suffix is read before the message temporaries begin: the string's zeroing then follows
-    // their lifetime start directly (main's order of its three 8-byte stores).
     const char* suffix = s_PartyMessageSuffix[pouch::g_PouchData->followingParty];
     PrintAdd(PartyMessage(msg, suffix));
 }
 
+/** PrintParty with the partner's own version of the message `msg`. */
 static void PrintPartyAuto(const as::string& msg, const as::string& talk, const as::string& stay) {
     const char* text = msg.c_str();
     s32 party = pouch::g_PouchData->followingParty;
@@ -939,39 +958,41 @@ static void PrintPartyAuto(const as::string& msg, const as::string& talk, const 
     PrintParty(as::string(s_PartyMessage), talk, stay);
 }
 
+/** The same with the usual motions. */
 static void PrintPartyAuto(const as::string& msg) {
     PrintPartyAuto(msg, "会話", "静止");
 }
 
-// 0x710068c640
+/** Shows the message `msg` as spoken by the extra partner. */
 static void PrintExParty(const as::string& msg) {
     PrintPartner(msg, nullptr, true, nullptr, nullptr);
 }
 
-// 0x710068ccf0
+/** The same with the motions for talking and for waiting. */
 static void PrintExParty(const as::string& msg, const as::string& talk, const as::string& stay) {
     PrintPartner(msg, nullptr, true, &talk, &stay);
 }
 
-// 0x710068d480
+/** The same; calls the script function `callbackFunc` as the message closes. */
 static void PrintExPartyCallback(const as::string& msg, const as::string& callbackFunc) {
     PrintPartner(msg, &callbackFunc, true, nullptr, nullptr);
 }
 
+/** The next balloon has no tail and stands at the screen position `pos`. */
 static void TogeNoneSetPos2D(const math::Vec3& pos) {
     msg::pm2::g_TogePos = pos;
     s_TogeFlags = TOGE_NONE | TOGE_POS | TOGE_2D;
     as::Context::current()->done();
 }
 
+/** The next balloon has no tail. */
 static void TogeNone() {
     msg::pm2::g_TogePos = math::Vec3();
     s_TogeFlags = TOGE_NONE;
     as::Context::current()->done();
 }
 
-// No tail when the speaker's head is above the screen's border (UI_PARAM_TOGE_CHECK_BORDER_Y).
-// 0x710068dd00
+/** No tail when the speaker's head is above the screen's border (UI_PARAM_TOGE_CHECK_BORDER_Y). */
 static void TogeNoneWhenOverlap(wld::chr::ChrHandle handle) {
     wld::chr::ChrHandle chr(handle);
     if (msg::g_Manager->isTogeOverLimit(chr)) {
@@ -980,6 +1001,7 @@ static void TogeNoneWhenOverlap(wld::chr::ChrHandle handle) {
     as::Context::current()->done();
 }
 
+/** Puts the tail of the next balloon to the right for `dir` 1, else to the left. */
 static void TogeLR(s32 dir) {
     if (dir == 1) {
         s_TogeFlags |= TOGE_FIXED | TOGE_RIGHT;
@@ -989,69 +1011,81 @@ static void TogeLR(s32 dir) {
     as::Context::current()->done();
 }
 
+/** Puts the tail of the next balloon to the left. */
 static void TogeLeft() {
     s_TogeFlags |= TOGE_FIXED;
     as::Context::current()->done();
 }
 
+/** Puts the tail of the next balloon to the right. */
 static void TogeRight() {
     s_TogeFlags |= TOGE_FIXED | TOGE_RIGHT;
     as::Context::current()->done();
 }
 
+/** Puts the tail of the next balloon into the left corner. */
 static void TogeLeftCorner() {
     s_TogeFlags |= TOGE_FIXED | TOGE_CORNER;
     as::Context::current()->done();
 }
 
+/** Puts the tail of the next balloon into the right corner. */
 static void TogeRightCorner() {
     s_TogeFlags |= TOGE_FIXED | TOGE_RIGHT | TOGE_CORNER;
     as::Context::current()->done();
 }
 
+/** Puts the tail of the next balloon on the left side. */
 static void TogeLeftSide() {
     s_TogeFlags |= TOGE_FIXED | TOGE_SIDE;
     as::Context::current()->done();
 }
 
+/** Puts the tail of the next balloon on the right side. */
 static void TogeRightSide() {
     s_TogeFlags |= TOGE_FIXED | TOGE_RIGHT | TOGE_SIDE;
     as::Context::current()->done();
 }
 
+/** Puts the tail of the next balloon on top, to the left. */
 static void TogeUpLeft() {
     s_TogeFlags |= TOGE_FIXED | TOGE_UP;
     as::Context::current()->done();
 }
 
+/** Puts the tail of the next balloon on top, to the right. */
 static void TogeUpRight() {
     s_TogeFlags |= TOGE_FIXED | TOGE_RIGHT | TOGE_UP;
     as::Context::current()->done();
 }
 
+/** Puts the tail of the next balloon into the upper left corner. */
 static void TogeUpLeftCorner() {
     s_TogeFlags |= TOGE_FIXED | TOGE_UP | TOGE_CORNER;
     as::Context::current()->done();
 }
 
+/** Puts the tail of the next balloon into the upper right corner. This one drops the flags set before. */
 static void TogeUpRightCorner() {
     s_TogeFlags = TOGE_FIXED | TOGE_RIGHT | TOGE_UP | TOGE_CORNER;
     as::Context::current()->done();
 }
 
+/** Points the tail of the next balloon at a place of the map. */
 static void TogeSetPos(const math::Vec3& pos) {
     msg::pm2::g_TogePos = pos;
     s_TogeFlags |= TOGE_POS;
     as::Context::current()->done();
 }
 
+/** Points the tail of the next balloon at a place of the screen. */
 static void TogeSetPos2D(const math::Vec3& pos) {
     msg::pm2::g_TogePos = pos;
     s_TogeFlags |= TOGE_POS | TOGE_2D;
     as::Context::current()->done();
 }
 
-// Applies the Toge* settings to the open window `slot`.
+/** Applies the Toge* settings to the open window `slot`. */
 static void UpdateToge(ui::hud::MessageWindow& slot) {
     using ui::hud::MessageWindow;
     slot.m_TogeStyle = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED;
@@ -1165,7 +1199,7 @@ static void UpdateToge(ui::hud::MessageWindow& slot) {
     }
 }
 
-// The Toge* settings made since the message opened, applied to its window now.
+/** The Toge* settings made since the message opened, applied to its window now. */
 static void TogeSetUpdate() {
     using ui::hud::MessageWindow;
     s32 window = as::Context::current()->m_InheritWork[0].refInt();
@@ -1181,66 +1215,79 @@ static void TogeSetUpdate() {
     as::Context::current()->done();
 }
 
+/** Puts the next message window at the fixed place `index`. */
 static void SetIndex(s32 index) {
     s_Index = index;
     as::Context::current()->done();
 }
 
+/** Puts the next message window at place 1. */
 static void IndexSet1() {
     s_Index = 1;
     as::Context::current()->done();
 }
 
+/** Puts the next message window at place 2. */
 static void IndexSet2() {
     s_Index = 2;
     as::Context::current()->done();
 }
 
+/** Puts the next message window at place 3. */
 static void IndexSet3() {
     s_Index = 3;
     as::Context::current()->done();
 }
 
+/** Puts the next message window at place 4. */
 static void IndexSet4() {
     s_Index = 4;
     as::Context::current()->done();
 }
 
+/** Puts the next message window at place 5. */
 static void IndexSet5() {
     s_Index = 5;
     as::Context::current()->done();
 }
 
+/** Puts the next message window at place 6. */
 static void IndexSet6() {
     s_Index = 6;
     as::Context::current()->done();
 }
 
+/** Puts the next message window at place 7. */
 static void IndexSet7() {
     s_Index = 7;
     as::Context::current()->done();
 }
 
+/** Puts the next message window at place 8. */
 static void IndexSet8() {
     s_Index = 8;
     as::Context::current()->done();
 }
 
+/** Puts the next message window at place 9. */
 static void IndexSet9() {
     s_Index = 9;
     as::Context::current()->done();
 }
 
+/** Puts the next message window under the status bar. */
 static void IndexSetUnderStatus() {
     s_Index = 10;
     as::Context::current()->done();
 }
 
+/** Puts the next message window on TEC's monitor. */
 static void IndexSetInTecMonitor() {
     s_Index = 11;
     as::Context::current()->done();
 }
 
+/** Puts the next message window where the mail tutorial needs it. */
 static void IndexSetTutorialMail() {
     s_Index = 12;
     as::Context::current()->done();
@@ -1249,7 +1296,7 @@ static void IndexSetTutorialMail() {
 using wld::btl::unit::BTLUNIT;
 using wld::btl::unit::UNITPARTS;
 
-// The part of `unit` that talks: its talk body, else its body.
+/** The part of `unit` that talks: its talk body, else its body. */
 static inline UNITPARTS* GetTalkParts(BTLUNIT* unit) {
     s32 id = unit->m_TalkBodyId;
     if (id == -1) {
@@ -1267,20 +1314,22 @@ static inline UNITPARTS* GetTalkParts(BTLUNIT* unit) {
     return parts;
 }
 
-// Puts the blend's pose back on the talking part of `unit` while its automatic blend runs.
+/** Puts the blend's pose back on the talking part of `unit` while its automatic blend runs. */
 static inline void KeepAutoBlendPose(BTLUNIT* unit) {
     if (unit->m_AnimeAutoBlend) {
         GetTalkParts(unit)->changeTalkPose(unit->m_AnimeAutoBlendPose, 0, false);
     }
 }
 
-// The speaker argument of a battle message: the speaking unit's index.
+/** The speaker argument of a battle message: the speaking unit's index. */
 static inline const char* BattleSpeaker(s32 index) {
     return reinterpret_cast<const char*>(static_cast<intptr_t>(index));
 }
 
-// The message index work of the plain PrintBattle: `indexVar` becomes an integer (as refInt), and the
-// speaker index and the window's work are taken again just before its type is set.
+/**
+ * The message index work of the plain PrintBattle: `indexVar` becomes an integer (as refInt), and the
+ * speaker index and the window's work are taken again just before its type is set.
+ */
 // FAKE: Variable::refInt written out around an asm barrier: main takes the window's address and the
 // sxtw of `idx` between the clear and the store of the type.
 static inline s32& RefBattleIndex(as::Variable& indexVar, as::Variable& windowVar, s32 index, s64& idx, s32*& window) {
@@ -1292,7 +1341,7 @@ static inline s32& RefBattleIndex(as::Variable& indexVar, as::Variable& windowVa
     return indexVar.m_Value.i;
 }
 
-// The same for the frame count of the PrintBattle that waits: `frameVar` becomes a float (as refFloat).
+/** The same for the frame count of the PrintBattle that waits: `frameVar` becomes a float (as refFloat). */
 // FAKE: as RefBattleIndex: main takes the sxtw of `idx` and the window's address between the clear and
 // the store of the type.
 static inline f32& RefBattleFrame(as::Variable& frameVar, as::Variable& windowVar, s32 index, s64& idx, s32*& window) {
@@ -1304,9 +1353,11 @@ static inline f32& RefBattleFrame(as::Variable& frameVar, as::Variable& windowVa
     return frameVar.m_Value.f;
 }
 
-// The work of the battle Print natives: on the first call the message takes the settings of the
-// Toge*, Index* and voice natives, then it opens as unit `index`'s and its window is added to
-// g_MessageIndices, waiting until it closes (or for `waitFrame` frames when `HasWaitFrame`).
+/**
+ * The work of the battle Print natives: on the first call the message takes the settings of the Toge*,
+ * Index* and voice natives, then it opens as unit `index`'s and its window is added to g_MessageIndices,
+ * waiting until it closes (or for `waitFrame` frames when `HasWaitFrame`).
+ */
 // FAKE: always_inline: main has this helper inlined in all battle Print callers.
 template <bool AutoBlend, bool IsParty, bool HasWaitFrame>
 static inline __attribute__((always_inline)) void PrintBattleCore(s32 index, const char* label, bool isFirst,
@@ -1344,8 +1395,7 @@ static inline __attribute__((always_inline)) void PrintBattleCore(s32 index, con
     s32* plainWindow = nullptr;
     s32& plainIndex =
         Plain ? RefBattleIndex(as::Context::current()->m_NativeWorks[3], windowVar, index, idx, plainWindow) : otherIndex;
-    // The plain PrintBattle takes the work references from the variables again here (after
-    // `idx`), so the adds of their addresses follow the sxtw as in main.
+    // The plain PrintBattle takes the work references from the variables again here.
     s32& window1 = Plain ? *plainWindow : window0;
     s32& state1 = Plain ? stateVar.m_Value.i : state0;
     s32& toge1 = Plain ? togeVar.m_Value.i : toge0;
@@ -1407,7 +1457,7 @@ static inline __attribute__((always_inline)) void PrintBattleCore(s32 index, con
         {
             bool first = as::Context::running()->isFirstCall();
             math::Vec3 pos(x, y, z);
-            closed = msg::pm2::PrintCore(first, &window, &state, reinterpret_cast<u32*>(&toge), msgIndex, &pos,
+            closed = msg::pm2::PrintCore(first, &window, &state, TogeFlags(toge), msgIndex, &pos,
                                          msg::pm2::PRINT_BATTLE, label, nullptr, speaker, wld::chr::ChrHandle(),
                                          msg::pm2::PrintValues(), voice.c_str(), "会話", "静止", pan);
         }
@@ -1442,37 +1492,35 @@ static inline __attribute__((always_inline)) void PrintBattleCore(s32 index, con
     }
 }
 
-// 0x710068f9c0
+/** Shows the message `msg` as spoken by the battle unit `id` and waits until it closes. */
 static void PrintBattle(s32 id, const as::string& msg) {
     s32 index = wld::btl::BattleTransID(as::Context::current(), id);
     const char* label = msg.c_str();
     PrintBattleCore<false, false, false>(index, label, false, 0.0f);
 }
 
-// The message, then `waitFrame` frames more (counted from the first call).
-// 0x71006905c0
+/** The message, then `waitFrame` frames more (counted from the first call). */
 static void PrintBattle(s32 id, const as::string& msg, f32 waitFrame) {
     s32 index = wld::btl::BattleTransID(as::Context::current(), id);
     const char* label = msg.c_str();
     PrintBattleCore<false, false, true>(index, label, false, waitFrame);
 }
 
-// 0x71006914a0
+/** The same with the unit's motions blended into each other. */
 static void PrintBattleAutoBlend(s32 id, const as::string& msg, bool isFirst) {
     s32 index = wld::btl::BattleTransID(as::Context::current(), id);
     const char* label = msg.c_str();
     PrintBattleCore<true, false, false>(index, label, isFirst, 0.0f);
 }
 
-// The partner's version of the message (msg + its suffix).
-// 0x7100692100
+/** The partner's version of the message (msg + its suffix). */
 static void PrintBattleParty(const as::string& msg) {
     s32 index = wld::btl::BattleTransID(as::Context::current(), wld::btl::unit::BTLID_PARTY);
     const char* text = msg.c_str();
     PrintBattleCore<false, true, false>(index, text, false, 0.0f);
 }
 
-// 0x7100692ca0
+/** Lets the open battle message go on, with blended motions. */
 static void ContinueBattleAutoBlend(s32 id) {
     s32 index = wld::btl::BattleTransID(as::Context::current(), id);
     BTLUNIT* unit = wld::btl::g_BattleWork->getUnit(index);
@@ -1490,7 +1538,7 @@ static void ContinueBattleAutoBlend(s32 id) {
     as::Context::current()->done();
 }
 
-// 0x7100693160
+/** Lets the player choose an answer in battle, with blended motions. */
 static s32 SelectBattleAutoBlend(s32 id, const as::string& msg) {
     s32 index = wld::btl::BattleTransID(as::Context::current(), id);
     BTLUNIT* unit = wld::btl::g_BattleWork->getUnit(index);
@@ -1504,7 +1552,7 @@ static s32 SelectBattleAutoBlend(s32 id, const as::string& msg) {
     return result;
 }
 
-// The script API.
+/** The script API. */
 static as::RegisterGlobalProperty s_MSGCB_TYPE_START("msg::pm2", "const as_s32 MSGCB_TYPE_START", &msg::pm2::MSGCB_TYPE_START);
 static as::RegisterGlobalProperty s_MSGCB_TYPE_END("msg::pm2", "const as_s32 MSGCB_TYPE_END", &msg::pm2::MSGCB_TYPE_END);
 static as::RegisterGlobalProperty s_MSGCB_TYPE_BEFOREKEY("msg::pm2", "const as_s32 MSGCB_TYPE_BEFOREKEY", &msg::pm2::MSGCB_TYPE_BEFOREKEY);

@@ -13,17 +13,20 @@
 
 using namespace wld::btl;
 
+/** The kind of action chosen in the command menu. */
 static s32 GetActKind() {
     CommandWork* command = g_BattleWork->m_Command;
     as::Context::current()->done();
     return command->m_ActKind;
 }
 
+/** Sets the cursor of Mario's row of action kinds. */
 static void SetCommandActClassCursor(s32 pos) {
     g_BattleWork->m_Command->m_MarioActClass.m_Index = pos;
     as::Context::current()->done();
 }
 
+/** The unit and part aimed at first, -1 for none. */
 static void GetSelectEnemy(s32& id, s32& parts) {
     WeaponTargetWork* work = &g_WeaponTargetWork;
     s32 current = work->m_Current;
@@ -39,6 +42,7 @@ static void GetSelectEnemy(s32& id, s32& parts) {
     as::Context::current()->done();
 }
 
+/** The next unit and part of the targets, -1 after the last. */
 static void GetSelectNextEnemy(s32& id, s32& parts) {
     WeaponTargetWork* work = &g_WeaponTargetWork;
     s32 current = ++work->m_Current;
@@ -53,16 +57,19 @@ static void GetSelectNextEnemy(s32& id, s32& parts) {
     as::Context::current()->done();
 }
 
+/** How many targets the attack can reach. */
 static s32 GetTargetEnemyNum() {
     as::Context::current()->done();
     return g_WeaponTargetWork.m_TargetCount;
 }
 
+/** The index of the target the cursor is on. */
 static s32 GetTargetEnemySelectNo() {
     as::Context::current()->done();
     return g_WeaponTargetWork.m_Selected;
 }
 
+/** The unit and part of target `no`, -1 past the last. */
 static void GetTargetEnemy(s32 no, s32& id, s32& parts) {
     WeaponTargetWork* work = &g_WeaponTargetWork;
     if (no < work->m_TargetCount) {
@@ -76,6 +83,7 @@ static void GetTargetEnemy(s32 no, s32& id, s32& parts) {
     as::Context::current()->done();
 }
 
+/** Whether unit `id` is Mario or a partner. */
 static bool CheckCommandUnit(s32 id) {
     unit::BTLUNIT* unit = GetUnit(id);
     bool result = unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY);
@@ -83,6 +91,7 @@ static bool CheckCommandUnit(s32 id) {
     return result;
 }
 
+/** Takes one of Mario's commands away for `turn` turns and gives its icon. */
 static as::string DisableMarioCommand(s32 kind, s32 turn) {
     as::string icon("ICON_ID_NONE");
     if (kind == 0) {
@@ -99,6 +108,7 @@ static as::string DisableMarioCommand(s32 kind, s32 turn) {
     return icon;
 }
 
+/** Takes one of a partner's commands away for `turn` turns and gives its icon. */
 static as::string DisablePartyCommand(s32 id, s32 kind, s32 turn) {
     unit::BTLUNIT* unit = GetUnit(id);
     as::string icon("ICON_ID_NONE");
@@ -115,7 +125,7 @@ static as::string DisablePartyCommand(s32 id, s32 kind, s32 turn) {
     return icon;
 }
 
-// The cursor of menu `kind` (CommandWork::m_ActKind) for the attacking unit, or null.
+/** The cursor of menu `kind` (CommandWork::m_ActKind) for the attacking unit, or null. */
 static inline CommandCursor* GetCursor(CommandWork* command, s32 kind) {
     unit::BTLUNIT* unit = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
     switch (kind) {
@@ -149,8 +159,7 @@ static inline CommandCursor* GetCursor(CommandWork* command, s32 kind) {
     return nullptr;
 }
 
-// The weapon under the cursor of the menu the attacking unit has open, or null outside the
-// weapon menus.
+/** The weapon under the cursor of the menu the attacking unit has open, or null outside the weapon menus. */
 static inline data::WEAPON* GetSelectWeapon() {
     CommandWork* command = g_BattleWork->m_Command;
     CommandCursor* cursor = GetCursor(command, command->m_ActKind);
@@ -160,14 +169,14 @@ static inline data::WEAPON* GetSelectWeapon() {
     return command->m_Weapons[cursor->m_Index].m_Weapon;
 }
 
-// 0x710075e030
+/** The difficulty of the chosen attack's action command. */
 static s32 GetWeaponActionLv() {
     s32 level = GetSelectWeapon()->m_ActionLv;
     as::Context::current()->done();
     return level;
 }
 
-// 0x710075e760
+/** Whether the chosen attack hits more than one target. */
 static bool CheckWeaponPluralTarget() {
     data::WEAPON* weapon = GetSelectWeapon();
     bool plural = weapon != nullptr && (weapon->m_TargetFlags & data::WEAPON_TARGET_FLAG_SINGLE) == 0;
@@ -175,7 +184,7 @@ static bool CheckWeaponPluralTarget() {
     return plural;
 }
 
-// 0x710075e900
+/** Whether the chosen attack is a jump. */
 static bool CheckWeaponJumpAttack() {
     data::WEAPON* weapon = GetSelectWeapon();
     bool jump = weapon != nullptr && (weapon->m_AttackFlags & data::WEAPON_ATTACK_FLAG_JUMP) != 0;
@@ -183,36 +192,28 @@ static bool CheckWeaponJumpAttack() {
     return jump;
 }
 
-// 0x710075eaa0
+/** Whether the chosen attack is made with the hammer. */
 static bool CheckWeaponHammerAttack() {
     u32 flags = GetSelectWeapon()->m_AttackFlags;
     as::Context::current()->done();
     return (flags & data::WEAPON_ATTACK_FLAG_HAMMER) != 0;
 }
 
-namespace wld {
-namespace btl {
-namespace unit {
-// Pays the FP and star power `weapon` takes out of `unit` (out of Mario for his partner), and
-// counts them for the battle's results (0x710071c278; the GameCube release's
-// BtlUnit_PayWeaponCost; not decompiled yet).
-void BtlUnit_PayWeaponCost(BTLUNIT* unit, data::WEAPON* weapon);
-}  // namespace unit
-}  // namespace btl
-}  // namespace wld
-
+/** Whether `unit` is Mario or a partner. */
 static inline bool IsCommandUnit(const unit::BTLUNIT* unit) {
     return unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY;
 }
 
-// The weapon of the item an enemy holds (looked up without null checks).
+/** The weapon of the item an enemy holds (looked up without null checks). */
 static inline data::WEAPON* GetPossessionItemWeapon(unit::BTLUNIT* unit) {
     const wld::fld::item::ItemData* item = wld::fld::data::GetItemData(unit->m_PossessionItem.c_str());
     return data::GetWeapon(item->weapon);
 }
 
-// Part `partsId` of `target`: its first part for a negative id, else the part with that id (the
-// last part when none has it).
+/**
+ * Part `partsId` of `target`: its first part for a negative id, else the part with that id (the last part
+ * when none has it).
+ */
 static inline unit::UNITPARTS* GetTargetParts(unit::BTLUNIT* target, s32 partsId) {
     unit::UNITPARTS* parts = target->m_Parts;
     if (partsId >= 0 && parts->m_Next != nullptr) {
@@ -226,7 +227,7 @@ static inline unit::UNITPARTS* GetTargetParts(unit::BTLUNIT* target, s32 partsId
     return parts;
 }
 
-// 0x710075d3c0
+/** Keeps the command menu from putting the cursor back where it was. */
 static void DisableRestoreCommandCursor() {
     BattleWork* wp = g_BattleWork;
     // The cursor is kept through a multi-item use (its states 6 to 10).
@@ -239,9 +240,10 @@ static void DisableRestoreCommandCursor() {
     as::Context::current()->done();
 }
 
-// The name of the weapon unit `id` attacks with: the one under the menu's cursor for Mario and
-// his partner, the one of the item it holds for an enemy.
-// 0x710075d930
+/**
+ * The name of the weapon unit `id` attacks with: the one under the menu's cursor for Mario and his partner,
+ * the one of the item it holds for an enemy.
+ */
 static as::string GetWeaponAddress(s32 id) {
     unit::BTLUNIT* unit = GetUnit(id);
     as::string address("");
@@ -261,9 +263,10 @@ static as::string GetWeaponAddress(s32 id) {
     return address;
 }
 
-// The item unit `id` uses: the one under the menu's cursor for Mario and his partner, the item
-// of the weapon of the item it holds for an enemy ("ITEM_NULL" for none).
-// 0x710075dc20
+/**
+ * The item unit `id` uses: the one under the menu's cursor for Mario and his partner, the item of the weapon
+ * of the item it holds for an enemy ("ITEM_NULL" for none).
+ */
 static as::string GetWeaponItemId(s32 id) {
     unit::BTLUNIT* unit = GetUnit(id);
     as::string item("ITEM_NULL");
@@ -282,7 +285,7 @@ static as::string GetWeaponItemId(s32 id) {
     return item;
 }
 
-// 0x710075def0
+/** The item that belongs to the attack `name`, "ITEM_NULL" for none. */
 static as::string GetWeaponItemId(const as::string& name) {
     data::WEAPON* weapon = data::g_WeaponTable.Find(name.c_str());
     as::string item("ITEM_NULL");
@@ -293,9 +296,10 @@ static as::string GetWeaponItemId(const as::string& name) {
     return item;
 }
 
-// The item unit `id` throws: the one under the item menu's cursor for Mario and his partner,
-// the one it holds for an enemy.
-// 0x710075e2f0
+/**
+ * The item unit `id` throws: the one under the item menu's cursor for Mario and his partner, the one it
+ * holds for an enemy.
+ */
 static as::string GetFlyItem(s32 id) {
     unit::BTLUNIT* unit = GetUnit(id);
     as::string item("ITEM_NULL");
@@ -311,8 +315,7 @@ static as::string GetFlyItem(s32 id) {
     return item;
 }
 
-// The item under the item menu's cursor.
-// 0x710075e490
+/** The item under the item menu's cursor. */
 static as::string GetConsumeItem() {
     CommandWork* command = g_BattleWork->m_Command;
     s32 index = command->m_ItemCursor.m_Index;
@@ -320,18 +323,19 @@ static as::string GetConsumeItem() {
     return as::string(command->m_Weapons[index].m_ItemId);
 }
 
-// 0x710075e570
+/** Takes the cost of the chosen attack from unit `id`. */
 static void PayWeaponCost(s32 id) {
     unit::BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        unit::BtlUnit_PayWeaponCost(unit, GetSelectWeapon());
+        unit->payWeaponCost(GetSelectWeapon());
     }
     as::Context::current()->done();
 }
 
-// Whether the selected weapon of unit `id` would hit part `partsId` of `targetId`
-// (BattlePreCheckDamage); the script is stopped when it would not.
-// 0x710075ec30
+/**
+ * Whether the selected weapon of unit `id` would hit part `partsId` of `targetId` (BattlePreCheckDamage);
+ * the script is stopped when it would not.
+ */
 static s32 PreCheckDamage(s32 id, s32 targetId, s32 partsId, s32 mode) {
     as::Context* context = as::Context::current();
     s32 attackerId = BattleTransID(context, id);
@@ -354,9 +358,10 @@ static s32 PreCheckDamage(s32 id, s32 targetId, s32 partsId, s32 mode) {
     return result;
 }
 
-// The counter part `partsId` of `targetId` gives the selected weapon of unit `id`
-// (BattleCheckCounter; `code` is not read).
-// 0x710075ef30
+/**
+ * The counter part `partsId` of `targetId` gives the selected weapon of unit `id` (BattleCheckCounter;
+ * `code` is not read).
+ */
 static s32 PreCheckCounter(s32 id, s32 targetId, s32 partsId, s32 code) {
     as::Context* context = as::Context::current();
     CounterWork work = {};
@@ -378,9 +383,10 @@ static s32 PreCheckCounter(s32 id, s32 targetId, s32 partsId, s32 code) {
     return result;
 }
 
-// Deals the selected weapon of unit `id` to part `partsId` of `targetId` (BattleCheckDamage);
-// the script is stopped when it misses.
-// 0x710075f210
+/**
+ * Deals the selected weapon of unit `id` to part `partsId` of `targetId` (BattleCheckDamage); the script is
+ * stopped when it misses.
+ */
 static s32 CheckDamage(s32 id, s32 targetId, s32 partsId, s32 mode) {
     as::Context* context = as::Context::current();
     s32 attackerId = BattleTransID(context, id);
@@ -403,9 +409,9 @@ static s32 CheckDamage(s32 id, s32 targetId, s32 partsId, s32 mode) {
     return result;
 }
 
-// The tattle list entry under the special menu's cursor, for Mario and his partner (0 for any
-// other unit).
-// 0x710075f990
+/**
+ * The tattle list entry under the special menu's cursor, for Mario and his partner (0 for any other unit).
+ */
 static s32 GetMonosiriListId(s32 id) {
     unit::BTLUNIT* unit = GetUnit(id);
     s32 list = 0;

@@ -16,7 +16,7 @@
 #include "snd/snd.h"
 #include "util/handle.h"
 
-// The script behaviours of the handle types.
+/** The script behaviours of the handle types. */
 template <class T>
 static void Construct(T* self) {
     new (self) T;
@@ -39,58 +39,56 @@ __attribute__((disable_tail_calls)) static void ConstructVoiceHandle(const as::s
     new (self) snd::VoiceHandle(snd::GetVoiceHandle(name.c_str()));
 }
 
-// 0x71004f0c00
 // FAKE: disable_tail_calls: the original returns after the call, as ConstructVoiceHandle.
 __attribute__((disable_tail_calls)) static void ConstructSlotHandle(const as::string& name, snd::SlotHandle* self) {
     new (self) snd::SlotHandle(snd::GetSlotHandle(name.c_str()));
 }
 
-// The script opEquals of the handle types: whether both name the same object. The code reads
-// each handle as a util::HandleBase (serial at 0x8, index at 0x10, table at 0x14), the same body as
-// the field handles' opEquals.
-// FAKE: snd::Handle is laid out differently in include/snd/handle_ptr.h; the casts keep the
-// original's loads until the script handle types are mapped.
+// The script opEquals of the handle types: whether both name the same object.
+// FAKE: the handles are read as a util::HandleBase, whose layout the original's code uses; snd::Handle
+// is declared with another one.
 namespace {
+/** Whether two handles name the same object. */
 inline bool SameObject(const void* a, const void* b) {
     return static_cast<const util::HandleBase*>(a)->get() ==
            static_cast<const util::HandleBase*>(b)->get();
 }
 }  // namespace
 
-// 0x71004f0b08
 bool snd::VoiceHandle::operator==(const VoiceHandle& handle) const {
     return SameObject(this, &handle);
 }
 
-// 0x71004f0c48
 bool snd::SlotHandle::operator==(const SlotHandle& handle) const {
     return SameObject(this, &handle);
 }
 
-// 0x71004f0d28
 bool snd::ActorHandle::operator==(const ActorHandle& handle) const {
     return SameObject(this, &handle);
 }
 
-// 0x71004f0e08
 bool snd::EventHandle::operator==(const EventHandle& handle) const {
     return SameObject(this, &handle);
 }
 
+/** Whether the sound data has an entry called `label`. */
 static bool IsExistLabel(const as::string& label) {
     return snd::IsExistLabel(label.c_str());
 }
 
+/** The handle of the voice called `name`. */
 static snd::VoiceHandle GetVoiceHandle(const as::string& name) {
     as::Context::current()->done();
     return snd::GetVoiceHandle(name.c_str());
 }
 
+/** The handle of the mixer slot called `name`. */
 static snd::SlotHandle GetSlotHandle(const as::string& name) {
     as::Context::current()->done();
     return snd::GetSlotHandle(name.c_str());
 }
 
+/** Fades the field's sounds out as the map changes. A fade of 0 takes the times set for map changes. */
 static void ExitField(f32 fade) {
     f32 seFade = fade;
     if (fade == 0.0f) {
@@ -104,73 +102,85 @@ static void ExitField(f32 fade) {
     as::Context::current()->done();
 }
 
+/** Turns the check that stops the music off. */
 static void DisableCheckStopBGM() {
     snd::DisableCheckStopBGM();
     as::Context::current()->done();
 }
 
+/** Turns the check that stops the music on. */
 static void EnableCheckStopBGM() {
     snd::EnableCheckStopBGM();
     as::Context::current()->done();
 }
 
+/** A map change inside a course fades the sound like any other. */
 static void DisableMapChangeFadeSameCourceMode() {
     snd::g_GogoS->m_MapChangeFadeSameCourceMode = false;
     as::Context::current()->done();
 }
 
+/** A map change inside a course has its own fade of the sound. */
 static void EnableMapChangeFadeSameCourceMode() {
     snd::g_GogoS->m_MapChangeFadeSameCourceMode = true;
     as::Context::current()->done();
 }
 
+/** Where the listener of a sound is. */
 static void GetListenerPos(snd::VoiceHandle& handle, math::Vec3& pos) {
     snd::fnd::Vec3 v = snd::GetListenerPos(handle);
     pos = math::Vec3(v.x, v.y, v.z);
     as::Context::current()->done();
 }
 
+/** Loads the streams of `label` into the cache used everywhere. */
 static void CacheLoadCommon(const as::string& label) {
     snd::CacheLoadCommon(label.c_str());
     as::Context::current()->done();
 }
 
+/** Empties the cache used everywhere. */
 static void CacheUnloadCommonFull() {
     snd::CacheUnloadCommonFull();
     as::Context::current()->done();
 }
 
+/** Loads the streams of `label` into the field's cache. */
 static void CacheLoadField(const as::string& label) {
     snd::CacheLoadField(label.c_str());
     as::Context::current()->done();
 }
 
+/** Empties the field's cache. */
 static void CacheUnloadFieldFull() {
     snd::CacheUnloadFieldFull();
     as::Context::current()->done();
 }
 
+/** Loads the streams of `label` into the battle's cache. */
 static void CacheLoadBattle(const as::string& label) {
     snd::CacheLoadBattle(label.c_str());
     as::Context::current()->done();
 }
 
+/** Empties the battle's cache. */
 static void CacheUnloadBattleFull() {
     snd::CacheUnloadBattleFull();
     as::Context::current()->done();
 }
 
+/** Whether the streams asked for are in the cache. */
 static bool IsReadyCache() {
     as::Context::current()->done();
     return snd::IsReadyCache();
 }
 
-// The volumes the talking, cinema and house silencing lower the music, ambience and sound
-// effects to.
+/** The volumes the talking, cinema and house silencing lower the music, ambience and sound effects to. */
 static f32 GetDefineVolume(const char* name) {
     return snd::data::GetDefineData(name)->value.f;
 }
 
+/** Turns music, surroundings and sounds down as a talk in the field begins. */
 static void SilentTalkInField(f32 fade) {
     snd::GogoS::Silent& silent = snd::g_GogoS->m_SilentTalkField;
     silent.m_BGM.m_Target = GetDefineVolume("SND_VOLUME_TALKING_BGM");
@@ -180,6 +190,7 @@ static void SilentTalkInField(f32 fade) {
     as::Context::current()->done();
 }
 
+/** Brings the volumes back as a talk in the field ends. */
 static void SilentTalkOutField(f32 fade) {
     snd::GogoS::Silent& silent = snd::g_GogoS->m_SilentTalkField;
     silent.SetTargets(1.0f);
@@ -187,16 +198,19 @@ static void SilentTalkOutField(f32 fade) {
     as::Context::current()->done();
 }
 
+/** Lets a talk turn the music down. */
 static void SilentTalkEnableBGM() {
     snd::g_GogoS->m_SilentTalkDisableBGM = false;
     as::Context::current()->done();
 }
 
+/** Keeps a talk from turning the music down. */
 static void SilentTalkDisableBGM() {
     snd::g_GogoS->m_SilentTalkDisableBGM = true;
     as::Context::current()->done();
 }
 
+/** Turns music, surroundings and sounds down as a talk in battle begins. */
 static void SilentTalkInBattle(f32 fade) {
     snd::GogoS::Silent& silent = snd::g_GogoS->m_SilentTalkBattle;
     silent.m_BGM.m_Target = GetDefineVolume("SND_VOLUME_TALKING_BGM");
@@ -206,6 +220,7 @@ static void SilentTalkInBattle(f32 fade) {
     as::Context::current()->done();
 }
 
+/** Brings the volumes back as a talk in battle ends. */
 static void SilentTalkOutBattle(f32 fade) {
     snd::GogoS::Silent& silent = snd::g_GogoS->m_SilentTalkBattle;
     silent.SetTargets(1.0f);
@@ -213,11 +228,13 @@ static void SilentTalkOutBattle(f32 fade) {
     as::Context::current()->done();
 }
 
+/** Turns the sound down as a cutscene begins. */
 static void SilentCinemaIn(f32 fade) {
     snd::SilentCinemaIn(fade);
     as::Context::current()->done();
 }
 
+/** Brings the volumes back as a cutscene ends, unless SetDisableSilentCinemaOut keeps them down. */
 static void SilentCinemaOut(f32 fade) {
     snd::GogoS* gogo = snd::g_GogoS;
     if (!gogo->m_DisableSilentCinemaOut) {
@@ -228,11 +245,13 @@ static void SilentCinemaOut(f32 fade) {
     as::Context::current()->done();
 }
 
+/** Sets whether SilentCinemaOut does nothing. */
 static void SetDisableSilentCinemaOut(bool disable) {
     snd::g_GogoS->m_DisableSilentCinemaOut = disable;
     as::Context::current()->done();
 }
 
+/** Turns music, surroundings and sounds down as Mario enters a house. */
 static void SilentHouseIn(f32 fade) {
     snd::GogoS::Silent& silent = snd::g_GogoS->m_SilentHouse;
     silent.m_BGM.m_Target = GetDefineVolume("SND_VOLUME_HOUSE_BGM");
@@ -242,6 +261,7 @@ static void SilentHouseIn(f32 fade) {
     as::Context::current()->done();
 }
 
+/** Brings the volumes back as Mario leaves a house. */
 static void SilentHouseOut(f32 fade) {
     snd::GogoS::Silent& silent = snd::g_GogoS->m_SilentHouse;
     silent.SetTargets(1.0f);
@@ -249,143 +269,171 @@ static void SilentHouseOut(f32 fade) {
     as::Context::current()->done();
 }
 
+/** Loads the sound data `name`. */
 static void LoadData(const as::string& name) {
     snd::LoadData(name.c_str());
     as::Context::current()->done();
 }
 
+/** Turns the volume control for cutscenes on. */
 static void EnableCutSceneChangeVolCtrl() {
     snd::EnableCutSceneChangeVolCtrl();
     as::Context::current()->done();
 }
 
+/** Turns the volume control for cutscenes off. */
 static void DisableCutSceneChangeVolCtrl() {
     snd::DisableCutSceneChangeVolCtrl();
     as::Context::current()->done();
 }
 
+/** Turns the pitch control of the music on. */
 static void EnablePitchCtrlBGM() {
     snd::EnablePitchCtrlBGM();
     as::Context::current()->done();
 }
 
+/** Turns the pitch control of the music off. */
 static void DisablePitchCtrlBGM() {
     snd::DisablePitchCtrlBGM();
     as::Context::current()->done();
 }
 
+/** Turns the pitch control of the sound effects on. */
 static void EnablePitchCtrlSE() {
     snd::EnablePitchCtrlSE();
     as::Context::current()->done();
 }
 
+/** Turns the pitch control of the sound effects off. */
 static void DisablePitchCtrlSE() {
     snd::DisablePitchCtrlSE();
     as::Context::current()->done();
 }
 
+/** Turns the pitch control of the fanfares on. */
 static void EnablePitchCtrlFF() {
     snd::EnablePitchCtrlFF();
     as::Context::current()->done();
 }
 
+/** Turns the pitch control of the fanfares off. */
 static void DisablePitchCtrlFF() {
     snd::DisablePitchCtrlFF();
     as::Context::current()->done();
 }
 
+/** Notes the sounds from here on, for a scene that can be skipped. */
 static void StartSkipPoint() {
     snd::StartSkipPoint();
     as::Context::current()->done();
 }
 
+/** Stops noting the sounds for a while. */
 static void PauseSkipPoint() {
     snd::PauseSkipPoint();
     as::Context::current()->done();
 }
 
+/** Goes on noting the sounds. */
 static void ResumeSkipPoint() {
     snd::ResumeSkipPoint();
     as::Context::current()->done();
 }
 
+/** Brings the sound to where the skipped scene ends, over two seconds. */
 static void DoneSkip() {
     snd::DoneSkip(2000.0f);
     as::Context::current()->done();
 }
 
+/** The same over `fade`. */
 static void DoneSkip(f32 fade) {
     snd::DoneSkip(fade);
     as::Context::current()->done();
 }
 
+/** Stops the sounds that are left after a skipped scene. */
 static void StopAfterSkip(f32 fade) {
     snd::g_GogoS->StopAfterSkip(fade);
     as::Context::current()->done();
 }
 
+/** Pauses the sounds as the menu opens; the music goes on at `bgm_vol`. */
 static void PauseMenuIn(f32 fade, f32 bgm_vol) {
     snd::g_GogoS->PauseMenuIn(fade, bgm_vol);
     as::Context::current()->done();
 }
 
+/** Goes on with the sounds as the menu closes. */
 static void ResumeMenuOut(f32 fade) {
     snd::g_GogoS->ResumeMenuOut(fade);
     as::Context::current()->done();
 }
 
+/** Pauses the world's sounds; the music goes to `bgm_vol` over `bgm_fade`. */
 static void PauseWorldIn(f32 fade, f32 bgm_vol, f32 bgm_fade) {
     snd::g_GogoS->PauseWorldIn(fade, bgm_vol, bgm_fade);
     as::Context::current()->done();
 }
 
+/** Goes on with the world's sounds. */
 static void ResumeWorldOut(f32 fade) {
     snd::g_GogoS->ResumeWorldOut(fade);
     as::Context::current()->done();
 }
 
+/** The number called `name` of the sound settings. */
 static f32 GetDefineFloat(const as::string& name) {
     f32 result = snd::GetDefineFloat(name.c_str());
     as::Context::current()->done();
     return result;
 }
 
+/** The whole number called `name` of the sound settings. */
 static s32 GetDefineInt(const as::string& name) {
     s32 result = snd::GetDefineInt(name.c_str());
     as::Context::current()->done();
     return result;
 }
 
+/** Sets the sound sequence `label` back to its start. */
 static void ResetSeqVoice(const as::string& label) {
     snd::ResetSeqVoice(label.c_str());
     as::Context::current()->done();
 }
 
+/** Ends the way sounds are heard on the moon. */
 static void ChangeMoonToNormal() {
     snd::g_Manager->m_MoonMode = 0;
     as::Context::current()->done();
 }
 
+/** Makes sounds be heard as on the moon. */
 static void ChangeNormalToMoon() {
     snd::g_Manager->m_MoonMode = 1;
     as::Context::current()->done();
 }
 
+/** Puts the group `group_name` on top of the control `ctrl_name`. */
 static void GroupCtrlPush(const as::string& ctrl_name, const as::string& group_name) {
     snd::GroupCtrlPush(ctrl_name.c_str(), group_name.c_str());
     as::Context::current()->done();
 }
 
+/** Puts the group `group_name` on top of the control in use. */
 static void GroupCtrlPushCurrent(const as::string& group_name) {
     snd::GroupCtrlPushCurrent(group_name.c_str());
     as::Context::current()->done();
 }
 
+/** Takes the top group off the control `ctrl_name`. */
 static void GroupCtrlPop(const as::string& ctrl_name) {
     snd::GroupCtrlPop(ctrl_name.c_str());
     as::Context::current()->done();
 }
 
+/** Changes the music to the version of the GameCube game (the badge's effect). */
 static void ChangeBadgeBGMtoPM2() {
     if (!snd::g_GogoS->m_BadgeBGMPM2) {
         snd::g_GogoS->RefreshBGMChannels();
@@ -402,6 +450,7 @@ static void ChangeBadgeBGMtoPM2() {
     as::Context::current()->done();
 }
 
+/** Changes the music back to this game's version. */
 static void ChangeBadgeBGMtoGogoS() {
     if (snd::g_GogoS->m_BadgeBGMPM2) {
         snd::g_GogoS->RefreshBGMChannels();
@@ -418,6 +467,7 @@ static void ChangeBadgeBGMtoGogoS() {
     as::Context::current()->done();
 }
 
+/** Sets the volume of all sound. */
 static void SetMasterVolume(f32 vol) {
     snd::g_GogoS->m_MasterVolume = vol;
     as::Context::current()->done();

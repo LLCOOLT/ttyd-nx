@@ -9,15 +9,15 @@ namespace fade {
 
 SoundSignalTarget::~SoundSignalTarget() {}
 
-// 0x7100868e10
+/** A fade's model lives as long as its target. */
 bool SoundSignalTarget::isAlive() { return true; }
 
-// 0x7100868e18
+/** True while the model is shown. */
 bool SoundSignalTarget::isDisp() { return (m_Model->m_HideFlags & 7) == 0; }
 
 bool SoundSignalTarget::isEffect() { return false; }
 
-// 0x7100868e2c
+/** The current frame of the animation on channel `index`, 0 without one. */
 f32 SoundSignalTarget::getAnimeFrame(s32 index) {
     gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
@@ -26,7 +26,7 @@ f32 SoundSignalTarget::getAnimeFrame(s32 index) {
     return 0.0f;
 }
 
-// 0x7100868e54
+/** The end frame of the animation on channel `index`, 0 without one. */
 f32 SoundSignalTarget::getAnimeEndFrame(s32 index) {
     gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
@@ -35,31 +35,30 @@ f32 SoundSignalTarget::getAnimeEndFrame(s32 index) {
     return 0.0f;
 }
 
-// 0x7100868e7c
+/** A fade's model has no light animation. */
 f32 SoundSignalTarget::getLightAnimeFrame(s32 index) { return 0.0f; }
 
-// 0x7100868e84
+/** A fade's model has no light animation. */
 f32 SoundSignalTarget::getLightAnimeEndFrame(s32 index) { return 0.0f; }
 
-// 0x7100868e8c
+/** Always true for a fade's model. */
 bool SoundSignalTarget::isAnimeLooped(s32 index) { return true; }
 
-// 0x7100868e94
 const char* SoundSignalTarget::getName() { return m_Model->m_Name; }
 
-// 0x7100868ea0
+/** The name of the first model of the model's file. */
 const char* SoundSignalTarget::getAnimeName() {
     const nn::g3d::ResDic* dic = m_Model->m_G3dFile->GetModelDic();
     return dic != nullptr ? dic->GetKeyString(0) : nullptr;
 }
 
-// 0x7100868ec4
+/** Where the model is. */
 snd::fnd::Vec3 SoundSignalTarget::getPosition() {
     const float32x4_t& pos = m_Model->m_Translate->m_Vec;
     return snd::fnd::Vec3(pos[0], pos[1], pos[2]);
 }
 
-// 0x7100868eec
+/** Where the bone `bone` is, or the model for a name that is not a bone's or starts with '*'. */
 snd::fnd::Vec3 SoundSignalTarget::getBonePosition(const char* bone) {
     if (bone[0] != '*') {
         if (gfx::lct::FindBoneIndex(m_Model->m_Locators->m_Skeleton, bone) != -1) {
@@ -77,10 +76,10 @@ snd::fnd::Vec3 SoundSignalTarget::getBonePosition(const char* bone) {
     return snd::fnd::Vec3();
 }
 
-// 0x7100868ffc
+/** Runs the model's animation now, so that its bones are up to date. */
 void SoundSignalTarget::updateBones() { m_Model->calcAnimOnce(); }
 
-// 0x7100869030
+/** Nothing to update. */
 void SoundSignalTarget::update() {}
 
 }  // namespace fade

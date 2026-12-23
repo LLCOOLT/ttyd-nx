@@ -20,9 +20,10 @@ f32 Quat::Dot(const Quat& q) const { return vget_lane_f32(nn::util::neon::Vector
 
 namespace {
 
-// The sine of two angles at once: VectorSinCosEst's range reduction and sine polynomial on a
-// float32x2_t, without the cosine. Main's Slerp/Squad compute sin((1 - t) * theta) and
-// sin(t * theta) this way (fcmge/bsl rounding, fmls by 2*pi, two bit selects, an fmla chain).
+/**
+ * The sine of two angles at once: VectorSinCosEst's range reduction and sine polynomial on a float32x2_t,
+ * without the cosine. Slerp and Squad compute sin((1 - t) * theta) and sin(t * theta) this way.
+ */
 // FAKE: an invented local helper standing for the SDK's 2-lane form.
 inline float32x2_t SinEst2(float32x2_t radian) {
     using namespace ::nn::util::detail;
@@ -47,7 +48,6 @@ inline float32x2_t SinEst2(float32x2_t radian) {
 
 }  // namespace
 
-// 0x7100284b8c
 void Quat::ToEulerianAngle(f32& yaw, f32& pitch, f32& roll) const {
     // FAKE: the assume (x is not NaN) sits between the first vector load and its lane extracts, so
     // VectorCombine keeps main's ldr q + lane moves for the first block only.
@@ -66,7 +66,6 @@ void Quat::ToEulerianAngle(f32& yaw, f32& pitch, f32& roll) const {
     yaw = std::atan2(t3, t4);
 }
 
-// 0x7100284c7c
 Vec3 Quat::ToEulerianAngle() const {
     f32 yaw;
     f32 pitch;
@@ -75,7 +74,6 @@ Vec3 Quat::ToEulerianAngle() const {
     return Vec3(roll, pitch, yaw);
 }
 
-// 0x7100284d7c
 Quat Quat::Slerp(const Quat& a, const Quat& b, f32 t) {
     float32x4_t va = a._v;
     float32x4_t vb = b._v;
@@ -100,6 +98,7 @@ Quat Quat::Slerp(const Quat& a, const Quat& b, f32 t) {
 
 namespace {
 
+/** The rotation `t` of the way from `a` to `b`, the shorter way round. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) inline Quat SlerpInline(const Quat& a, const Quat& b, f32 t) {
     float32x4_t va = a._v;
@@ -150,7 +149,6 @@ __attribute__((always_inline)) inline Quat SlerpInlineLast(const Quat& a, const 
 
 }  // namespace
 
-// 0x710028523c
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) Quat Quat::Squad(const Quat& a, const Quat& b, const Quat& c, const Quat& d, f32 t) {
     f32 t2 = 2.0f * t * (1.0f - t);
@@ -163,7 +161,6 @@ __attribute__((noinline)) Quat Quat::Squad(const Quat& a, const Quat& b, const Q
     return SlerpInlineLast(outer, inner, t2);
 }
 
-// 0x71002838f8
 Vec3 Quat::ToAxisAngle() const {
     f32 x = get_x();
     f32 y = get_y();
@@ -188,7 +185,6 @@ Vec3 Quat::ToAxisAngle() const {
     return Vec3(vx, vy, vz);
 }
 
-// 0x71002864b0
 Quat Quat::SetRotationArc(const Vec3& from, const Vec3& to) {
     return Quat(nn::util::neon::QuaternionMakeVectorRotation(from._v, to._v));
 }

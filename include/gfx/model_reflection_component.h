@@ -18,8 +18,10 @@ namespace models {
 class DefaultObj;
 }
 
-// The screen rectangle a reflection is fitted to by default (only its scale and offset are
-// mapped; the owner's object, from wld::fld::party::Party::init and player::Player::init).
+/**
+ * The screen rectangle a reflection is fitted to by default (only its scale and offset are mapped; the
+ * owner's object, from wld::fld::party::Party::init and player::Player::init).
+ */
 struct ModelReflectionRect {
     u8 pad_00[0x38];
     f32 m_Scale[2];   // 0x38
@@ -48,9 +50,9 @@ public:
     }
     ~ModelReflectionCtrl() { m_Finalizer.finalize(); }
 
-    // What ModelReflectionComponent::attach is given (only the source is read).
+    /** What ModelReflectionComponent::attach is given (only the source is read). */
     struct InitArg {
-        // Not read by attach; Party::init passes 1, 1, 1.0, 1.0 and null (names provisional).
+        // Not read by attach; Party::init passes 1, 1, 1.0, 1.0 and null.
         s32 m_Counts[2];  // 0x00
         f32 m_Scale[2];   // 0x08
         void* m_Target;   // 0x10
@@ -62,11 +64,11 @@ public:
     // 0 fits the rectangle to the model's bounds every frame.
     s32 m_FitMode = 1;                                // 0x20
     u8 pad_24[0x30 - 0x24];
-    // The model's world matrix in the screen rectangle (calc).
+    /** The model's world matrix in the screen rectangle (calc). */
     alignas(16) f32 m_ScreenMatrix[4][4];  // 0x30
     s32 m_UpdatedFrame = 0;                           // 0x70: the frame counter of the last calc
-    s32 m_Reserved74 = 0;                             // 0x74: cleared by the constructor, not used
-    s32 m_Reserved78 = 0;                             // 0x78
+    s32 reserved_74 = 0;                             // 0x74: cleared by the constructor, not used
+    s32 reserved_78 = 0;                             // 0x78
     u8 pad_7c[0x80 - 0x7c];
     util::TextureSet m_Target;                        // 0x80
     bool m_Enable = false;                            // 0x118
@@ -79,16 +81,18 @@ class ModelReflectionComponent : public ModelComponent {
 public:
     static const u16 KIND = 8;
 
-    // FAKE: defaulted out of line in src/gfx/model_reflection_component.cpp: an implicit inline
-    // constructor gives Party::init's unit an available_externally vtable.
+    // FAKE: defaulted out of line in src/gfx/model_reflection_component.cpp: an implicit inline constructor
+    // gives Party::init's unit an available_externally vtable.
     ModelReflectionComponent();
-    ~ModelReflectionComponent() override;  // 0x7100a8aa10
+    ~ModelReflectionComponent() override;
 
-    // Binds the component to `model`, sharing `source`'s settings or making new ones from `arg`
-    // (0x7100a8ad30; Party::init and Player::init).
+    /**
+     * Binds the component to `model`, sharing `source`'s settings or making new ones from `arg` (Party::init
+     * and Player::init).
+     */
     void attach(models::DefaultObj* model, const ModelReflectionComponent* source,
                 const ModelReflectionCtrl::InitArg& arg);
-    // Fits the screen matrix to the model once a frame (slot 2, 0x7100a8aea8).
+    /** Fits the screen matrix to the model once a frame. */
     void calc() override;
 
     Finalizer m_Finalizer;                        // 0x08

@@ -12,13 +12,10 @@ class ElfFile;
 }  // namespace fs
 
 namespace wld {
+namespace cam {
+class RoadData;
+}  // namespace cam
 namespace map {
-
-// The road camera table of a map ("data::fld::roadcam::data" in its .cam module; 0x140 bytes).
-struct RoadCameraData {
-    u8 pad_0[0x140];
-};
-static_assert(sizeof(RoadCameraData) == 0x140, "wld::map::RoadCameraData layout");
 
 // The map's road camera: its .cam module and a copy of the table it holds (the object at
 // MapBase + 0xf30).
@@ -28,8 +25,8 @@ struct RoadCamera {
     ~RoadCamera();
 
     bool m_Loaded;                  // 0x00
-    const RoadCameraData* m_Data;   // 0x08: in the module
-    RoadCameraData* m_Copy;         // 0x10
+    const cam::RoadData* m_Data;    // 0x08: "data::fld::roadcam::data" in the module
+    cam::RoadData* m_Copy;          // 0x10
     fs::ElfFile* m_File;            // 0x18
 
     RoadCamera() : m_Loaded(false), m_Data(nullptr), m_Copy(nullptr), m_File(nullptr) {}

@@ -8,8 +8,8 @@
 
 namespace gfx {
 
-// FAKE: noinline: keeps ThinLTO from importing it, so that callers do not see `arg` as only read
-// and reload its fields after the call, as main does.
+// FAKE: noinline: keeps ThinLTO from importing it, so that callers do not see `arg` as only read and reload
+// its fields after the call, as the original does.
 __attribute__((noinline))
 void Texture::initialize(const TextureInitArg& arg) {
     std::memset(m_DebugLabel, 0, sizeof(m_DebugLabel));
@@ -55,12 +55,13 @@ void Texture::initialize(const TextureInitArg& arg, GpuMemory* memory) {
     m_GpuOffset = create(~0ull);
 }
 
-// 0x710024f058
+/**
+ * Creates the nn::gfx texture and its views in the texture's GPU memory at `offset` (a new block for ~0) and
+ * registers their descriptor slots; returns the offset.
+ */
 u64 Texture::create(u64 offset) {
     nn::gfx::Device* device = &m_Manager->m_Device;
     s32 arrayLength = m_Info->GetArrayLength();
-    // TODO: the low bits of the word at TextureInfo + 0xc pick whether the texture has the
-    // second set of views (m_ArrayViews); which field it is is not settled.
     bool hasArrayViews = (m_Info->GetImageFormat() & 7) != 0;
     s32 targetCount = arrayLength > 1 ? arrayLength + 1 : 1;
     m_Texture.reset(new nn::gfx::Texture());
@@ -140,8 +141,10 @@ u64 Texture::create(u64 offset) {
     return offset;
 }
 
-// Takes the image slot of `slot` back: its index is read from the pool under the descriptor lock,
-// and the slot's bit cleared under it again. Only Texture::finalize uses it (inlined there).
+/**
+ * Takes the image slot of `slot` back: its index is read from the pool under the descriptor lock, and the
+ * slot's bit cleared under it again. Only Texture::finalize uses it.
+ */
 inline void Manager::unregisterImage(const nn::gfx::DescriptorSlot& slot) {
     std::lock_guard<nn::os::Mutex> lock(m_DescriptorMutex);
     s32 index = m_TexturePool.GetDescriptorSlotIndex(slot);
@@ -149,7 +152,7 @@ inline void Manager::unregisterImage(const nn::gfx::DescriptorSlot& slot) {
     m_TextureSlotBits.release(index - m_TextureSlotBase);
 }
 
-// 0x710024f6e0
+/** Destroys the views and the texture; with `withTargets`, the render target views too. */
 void Texture::finalize(bool withTargets) {
     nn::gfx::Device* device = &m_Manager->m_Device;
     if (m_HasImageSlots) {

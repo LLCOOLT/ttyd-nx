@@ -22,7 +22,7 @@ namespace gfx {
 
 namespace {
 
-// m_Uniforms[0]: what the resolve and the translucent draw read (slot 0xb).
+/** m_Uniforms[0]: what the resolve and the translucent draw read (slot 0xb). */
 struct ScreenParams {
     f32 m_Alpha;               // 0x00: the opacity with every modifier
     f32 m_Opaque;              // 0x04: 1 when the model is drawn opaque
@@ -33,14 +33,14 @@ struct ScreenParams {
     nn::util::FloatColumnMajor4x3 m_ScreenMatrix;  // 0x30: the model's world matrix in the screen rectangle
 };
 
-// m_Uniforms[1]: what the model's own shapes read (beginShape).
+/** m_Uniforms[1]: what the model's own shapes read (beginShape). */
 struct AlphaParams {
     f32 m_Alpha;   // 0x00
     f32 m_Opaque;  // 0x04
     f32 pad_08[2];
 };
 
-// nn::util::neon::MatrixInverse4x3 with its steps in the order calc's inlined copy has them.
+/** nn::util::neon::MatrixInverse4x3 with its steps in another order. */
 static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
         m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
@@ -111,15 +111,15 @@ static_assert(offsetof(ModelTranslucentCtrl, m_Target) == 0x1a0, "");
 static_assert(offsetof(ModelTranslucentCtrl, m_Memory) == 0x248, "");
 static_assert(offsetof(ModelTranslucentCtrl, m_AlphaModifiers) == 0x258, "");
 
-// 0x7100a891b8
 ModelTranslucentCtrl::ModelTranslucentCtrl()
     : m_BlendColor(nn::util::Vector3f::ConstantOne), m_AlphaBlendColor(nn::util::Vector3f::ConstantZero) {
     m_Renderer = g_Manager->m_Renderer->find<ModelTranslucentRenderer>("ModelTranslucentRenderer");
 }
 
-// Creates what a see-through model needs: two constant buffers and a 512x512 texture with its own memory that the
-// model is drawn into first.
-// 0x7100a89304
+/**
+ * Creates what a see-through model needs: two constant buffers and a 512x512 texture with its own memory that
+ * the model is drawn into first.
+ */
 void ModelTranslucentCtrl::initialize(models::DefaultObj* model) {
     MemoryPoolSet* bufferMemory = model->m_BufferMemory;
     m_Uniforms[0].initialize(bufferMemory, sizeof(ScreenParams));
@@ -150,7 +150,7 @@ void ModelTranslucentCtrl::initialize(models::DefaultObj* model) {
         }
         GpuMemory::InitArg memoryArg;
         memoryArg.m_Name = "ModelTranslucent";
-        memoryArg.m_Property = 0xa1;
+        memoryArg.m_PoolProperty = 0xa1;
         memoryArg.m_Size = size;
         Manager* manager = g_Manager;
         memory = new GpuMemory(manager, memoryArg);
@@ -171,12 +171,12 @@ void ModelTranslucentCtrl::initialize(models::DefaultObj* model) {
     m_Finalizer += &m_Target;
 }
 
-// 0x7100a89598
+/** Adds a function that may change the opacity. */
 void ModelTranslucentCtrl::addAlphaModifier(const std::function<void(f32*)>& modifier) {
     m_AlphaModifiers.emplace_back(modifier);
 }
 
-// 0x7100a89b38
+/** The same, sharing `source`'s settings when there is one. */
 void ModelTranslucentComponent::attach(models::DefaultObj* model, const ModelTranslucentComponent* source,
                                        const ModelTranslucentCtrl::InitArg&) {
     if (m_Model != nullptr) {
@@ -191,7 +191,7 @@ void ModelTranslucentComponent::attach(models::DefaultObj* model, const ModelTra
     m_Model = model;
 }
 
-// 0x7100a89c58
+/** Whether the model is drawn translucent this frame. */
 bool ModelTranslucentComponent::isTranslucent() const {
     const ModelTranslucentCtrl* ctrl = m_Ctrl.get();
     if (ctrl->m_UsesAlpha && !ctrl->m_IsOpaque && ctrl->calcAlpha() < 1.0f) {
@@ -219,11 +219,12 @@ ModelTranslucentComponent::~ModelTranslucentComponent() {
     }
 }
 
-// The screen rectangle is the model's box seen from the camera of the renderer, in the model's
-// space: the eight corners are projected from the eye onto the plane z = 0 and the rectangle is
-// their extent, widened by 1.01 (and by 1.5 for a model with an active tessellation component whose
-// yflip bit 4 is set or that is not batched).
-// 0x7100a8a6f8
+/**
+ * The screen rectangle is the model's box seen from the camera of the renderer, in the model's space: the
+ * eight corners are projected from the eye onto the plane z = 0 and the rectangle is their extent, widened by
+ * 1.01 (and by 1.5 for a model with an active tessellation component whose yflip bit 4 is set or that is not
+ * batched).
+ */
 void ModelTranslucentComponent::calc() {
     models::DefaultObj* model = m_Model;
     if (model->isHidden()) {
@@ -257,13 +258,13 @@ void ModelTranslucentComponent::calc() {
                 offsetX = 0.0f;
                 offsetY = 0.0f;
             } else {
-                // Each corner's offset from the eye, scaled by D.z / -E.z (the original divides in
-                // this order) and added to the eye.
+                // Each corner's offset from the eye, scaled by D.z / -E.z and added to the
+                // eye.
                 math::Vec3 min;
                 math::Vec3 max;
                 // A copy: both corners are loaded before the loop.
                 const nn::g3d::Aabb box = bounds.m_ShapeBox;
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma unroll
                 for (s32 i = 0; i < 8; i++) {
                     const nn::util::Vector3fType& cx = (i & 1) != 0 ? box.max : box.min;
@@ -302,8 +303,8 @@ void ModelTranslucentComponent::calc() {
     }
 
     f32 alpha = 1.0f;
-    // FAKE: FAKE_VALUE_FP, FAKE_VALUE and FAKE_NEW_BLOCK: main sets the default and loads the flag
-    // in a block of its own, scheduled apart from the world matrix's loads.
+    // FAKE: FAKE_VALUE_FP, FAKE_VALUE and FAKE_NEW_BLOCK: the original sets the default and loads the flag in
+    // a block of its own, scheduled apart from the world matrix's loads.
     FAKE_VALUE_FP(alpha);
     s32 isOpaque = ctrl->m_IsOpaque;
     FAKE_VALUE(isOpaque);
@@ -334,7 +335,7 @@ void ModelTranslucentComponent::calc() {
     ctrl->m_Uniforms[1].unmap();
 }
 
-// 0x7100a8a3cc
+/** Binds the opacity buffer for the shader variants 0xb and 0xc. */
 void ModelTranslucentComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType,
                                            s32 shapeIndex) {
     if (!isTranslucent()) {
@@ -349,7 +350,7 @@ void ModelTranslucentComponent::beginShape(CommandBuffer& buffer, u64 shaderType
     buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, uniform.m_Size);
 }
 
-// 0x7100a8a4f0
+/** Binds the screen rectangle buffer to slot 0xb of the vertex and pixel stages. */
 void ModelTranslucentComponent::bindUniforms(CommandBuffer& buffer) {
     const UniformBuffer& uniform = m_Ctrl->m_Uniforms[0];
     nn::gfx::GpuAddress address;
@@ -358,7 +359,7 @@ void ModelTranslucentComponent::bindUniforms(CommandBuffer& buffer) {
     buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, uniform.m_Size);
 }
 
-// 0x7100a8a588
+/** Draws the model's translucent pass (the element DefaultObj::collect adds as "modelTranslucent"). */
 void ModelTranslucentComponent::drawTranslucent(CommandBuffer& buffer) {
     m_Renderer->m_Shaders[2]->m_Program->Load(&buffer.current());
     bindUniforms(buffer);
@@ -367,7 +368,7 @@ void ModelTranslucentComponent::drawTranslucent(CommandBuffer& buffer) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLE_STRIP, 0, 4);
 }
 
-// 0x7100a8a684
+/** Makes the viewport the size of the texture the model is drawn into. */
 void ModelTranslucentComponent::setTargetViewport(CommandBuffer& buffer) {
     const ModelTranslucentCtrl* ctrl = m_Ctrl.get();
     g_Manager->setViewport(buffer, static_cast<f32>(ctrl->m_TargetWidth), static_cast<f32>(ctrl->m_TargetHeight));

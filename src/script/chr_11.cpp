@@ -45,7 +45,7 @@ static const s32 UpdateOptimizeMode_Disable = 0;
 static const s32 UpdateOptimizeMode_Enable_MdlSrt_BV = 1;
 static const s32 UpdateOptimizeMode_Enable_MdlSrt_BV_Lct_WldSrt = 2;
 
-// The object a handle points at, or null once it is gone.
+/** The object a handle points at, or null once it is gone. */
 // FAKE: wld::Handle::get() and util::HandleBase::get() with the handle's serial read into a local:
 // the natives of this file load it before the slot's.
 template <class T>
@@ -61,7 +61,7 @@ static T* GetObject(const util::Handle<T>& handle) {
     return slot.serial == serial ? static_cast<T*>(slot.object) : nullptr;
 }
 
-// The object a handle points at, for a handle that is known to be set.
+/** The object a handle points at, for a handle that is known to be set. */
 // FAKE: wld::Handle::operator->() with the handle's serial read first, as the translucent blend
 // colour natives load it.
 template <class T>
@@ -72,12 +72,12 @@ static T* GetObjectUnchecked(const util::Handle<T>& handle) {
     return slot.serial == serial ? object : nullptr;
 }
 
-// The resource model of a render object.
+/** The resource model of a render object. */
 static const nn::g3d::ResModel* GetResModel(DefaultObj* model) {
     return static_cast<const nn::g3d::ResModel*>(model->getResFile());
 }
 
-// Whether bone `bone` is bone `ancestor` or one of its descendants.
+/** Whether bone `bone` is bone `ancestor` or one of its descendants. */
 static bool IsBoneUnder(const nn::g3d::ResSkeleton* skeleton, s32 bone, s32 ancestor) {
     while (bone != nn::g3d::ResBone::InvalidIndex) {
         if (bone == ancestor) {
@@ -92,14 +92,12 @@ static bool IsBoneUnder(const nn::g3d::ResSkeleton* skeleton, s32 bone, s32 ance
     return false;
 }
 
-// Calls `func` with each of the character's render objects.
+/** Calls `func` with each of the character's render objects. */
 static void ForEachModel(ChrHandle handle, const std::function<void(DefaultObj*)>& func) {
     wld::chr::ForEachModel(GetObject(handle), func);
 }
 
-// Sets the colour drawn over the character's current render object, or over all of them.
-// 0x71005c9840 (main keeps the copy for the current object; the one for all of them is inlined
-// into SetAllModel_AlbedoAndEmission).
+/** Sets the colour drawn over the character's current render object, or over all of them. */
 static void ForCurrentModel(ChrHandle handle, const std::function<void(DefaultObj*)>& func) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -114,15 +112,15 @@ bool IsAlbedoPrelinkGuard();
 }  // namespace chr
 }  // namespace wld
 
-// Draws a character in a plain colour: `alpha` is how strongly, `emission` how bright. With
-// `all_model` this also covers the models that are not shown now.
+/**
+ * Draws a character in a plain colour: `alpha` is how strongly, `emission` how bright. With `all_model` this
+ * also covers the models that are not shown now.
+ */
 void SetAlbedoAndEmission_Internal(ChrHandle handle, bool all_model, math::Vec3& albedo, f32 alpha, f32 emission,
                                    f32 emission_alpha) {
     u64 serial = handle.m_Serial;
     u64 index = handle.m_Index;
     u64 type = handle.m_Type;
-    // The lambda
-    // 0x71005d14bc
     auto func = [&albedo, &alpha, &emission, &emission_alpha](DefaultObj* model) {
         gfx::OverWriteColorComponent* color = model->getComponent<gfx::OverWriteColorComponent>();
         color->m_Enable = true;
@@ -161,10 +159,8 @@ void SetAlbedoAndEmission_Internal(ChrHandle handle, bool all_model, math::Vec3&
     }
 }
 
-// Removes that colour again.
+/** Removes that colour again. */
 void SetDisableAlbedoAndEmission_Internal(ChrHandle handle, bool all_model) {
-    // The lambda
-    // 0x71005d1800
     std::function<void(DefaultObj*)> func = [](DefaultObj* model) {
         gfx::OverWriteColorComponent* color = model->getComponent<gfx::OverWriteColorComponent>();
         color->m_Enable = false;
@@ -179,28 +175,28 @@ void SetDisableAlbedoAndEmission_Internal(ChrHandle handle, bool all_model) {
     }
 }
 
-// Changes the picture on the main surface of a character's model.
+/** Changes the picture on the main surface of a character's model. */
 static void SetMainAlbedoTexture(ChrHandle handle, const as::string& color) {
     GetObject(GetObject(handle)->m_ModelLoads.m_Model)->replaceTexture("Main_Albedo", color.c_str());
     as::Context::current()->done();
 }
 
-// Exchanges one picture of a character's model for another.
+/** Exchanges one picture of a character's model for another. */
 static void ReplaceTexture(ChrHandle handle, as::string base_name, as::string sub_name) {
     as::Context::current()->done();
     GetObject(GetObject(handle)->m_ModelLoads.m_Model)->replaceTexture(base_name.c_str(), sub_name.c_str());
 }
 
-// Whether a locator sits on `bone` (a function object, not a lambda: the file's lambdas keep
-// their numbers).
+/** Whether a locator sits on `bone`. */
 struct OnBone {
     s32 bone;
     bool operator()(const gfx::lct::Locator& locator) const { return locator.m_BoneIndex == bone; }
 };
 
-// The locator on the bone called `name` of the character's current render object, created if
-// there is none yet, and enabled; null without a render object or such a bone.
-// 0x71005cd9d0
+/**
+ * The locator on the bone called `name` of the character's current render object, created if there is none
+ * yet, and enabled; null without a render object or such a bone.
+ */
 static gfx::lct::Locator* FindLocator(const ChrHandle& handle, const as::string& name) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -222,7 +218,7 @@ static gfx::lct::Locator* FindLocator(const ChrHandle& handle, const as::string&
     return nullptr;
 }
 
-// Tells the character's current render object that one of its locators changed.
+/** Tells the character's current render object that one of its locators changed. */
 static void NotifyLocatorChanged(const ChrHandle& handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -231,8 +227,7 @@ static void NotifyLocatorChanged(const ChrHandle& handle) {
     }
 }
 
-// Shows or hides the bone of `locator` and the locator.
-// 0x71005cdd10
+/** Shows or hides the bone of `locator` and the locator. */
 static void SetLocatorVisible(const ChrHandle& handle, gfx::lct::Locator* locator, bool visible) {
     if (locator == nullptr) {
         return;
@@ -246,7 +241,6 @@ static void SetLocatorVisible(const ChrHandle& handle, gfx::lct::Locator* locato
         static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->SetBoneVisibility(locator->m_BoneIndex, visible);
     }
     if (visible) {
-        // The visible test outside the model test: main reuses this read when nothing was stored.
         if (!locator->m_IsVisible) {
             if (model != nullptr) {
                 model->m_LocatorChanged = true;
@@ -266,7 +260,7 @@ static void SetLocatorVisible(const ChrHandle& handle, gfx::lct::Locator* locato
     }
 }
 
-// Where the point `lct_name` of a character's model is, or zero when it has none.
+/** Where the point `lct_name` of a character's model is, or zero when it has none. */
 static math::Vec3 GetLctPos(ChrHandle handle, const as::string& lct_name) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -282,13 +276,12 @@ static math::Vec3 GetLctPos(ChrHandle handle, const as::string& lct_name) {
     return math::Vec3Static::Zero();
 }
 
-// The origin returned when a locator is missing.
+/** The origin returned when a locator is missing. */
 static const math::Vec3& ZeroVec() {
     return math::Vec3Static::Zero();
 }
 
-// The rotation of the locator's bone in the world, as Euler angles.
-// 0x71005bee60
+/** The rotation of the locator's bone in the world, as Euler angles. */
 static math::Vec3 GetLctRot(ChrHandle handle, const as::string& lct_name) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -308,7 +301,7 @@ static math::Vec3 GetLctRot(ChrHandle handle, const as::string& lct_name) {
     return ZeroVec();
 }
 
-// The position, rotation and size of the point `lct_name` of a character's model, as a matrix.
+/** The position, rotation and size of the point `lct_name` of a character's model, as a matrix. */
 static math::Mtx43 GetLctMtx(ChrHandle handle, const as::string& lct_name) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -326,7 +319,7 @@ static math::Mtx43 GetLctMtx(ChrHandle handle, const as::string& lct_name) {
     return math::Mtx43::Zero();
 }
 
-// Changes the position, rotation and size of the point `lct_name` within a character's model.
+/** Changes the position, rotation and size of the point `lct_name` within a character's model. */
 static void EditLctLocal(ChrHandle handle, const as::string& lct_name, const math::Mtx43& local) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -344,8 +337,7 @@ static void EditLctLocal(ChrHandle handle, const as::string& lct_name, const mat
     as::Context::current()->done();
 }
 
-// The name of point number `index` of a character's model.
-// 0x71005bf7d0
+/** The name of point number `index` of a character's model. */
 static as::string GetLctName(ChrHandle handle, s32 index) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -357,8 +349,7 @@ static as::string GetLctName(ChrHandle handle, s32 index) {
     return as::string("");
 }
 
-// Whether a character's model has the point `lct_name`.
-// 0x71005bf940
+/** Whether a character's model has the point `lct_name`. */
 static bool IsValidLct(ChrHandle handle, const as::string& lct_name) {
     bool valid;
     Chr* chr = GetObject(handle);
@@ -373,8 +364,10 @@ static bool IsValidLct(ChrHandle handle, const as::string& lct_name) {
     return valid;
 }
 
-// Whether the part `bone_name` of a character's model is shown. With `recursive` the parts it hangs
-// on count too.
+/**
+ * Whether the part `bone_name` of a character's model is shown. With `recursive` the parts it hangs on count
+ * too.
+ */
 static bool IsLctVisible(ChrHandle handle, const as::string& bone_name, bool recursive) {
     as::Context::current()->done();
     if (Chr* chr = GetObject(handle)) {
@@ -389,7 +382,7 @@ static bool IsLctVisible(ChrHandle handle, const as::string& bone_name, bool rec
     return false;
 }
 
-// Shows or hides the part `bone_name` of a character's model, if it has one.
+/** Shows or hides the part `bone_name` of a character's model, if it has one. */
 static void TrySetLctVisible(ChrHandle handle, const as::string& bone_name, bool visible) {
     if (gfx::lct::Locator* locator = FindLocator(handle, bone_name.c_str())) {
         SetLocatorVisible(handle, locator, visible);
@@ -397,7 +390,7 @@ static void TrySetLctVisible(ChrHandle handle, const as::string& bone_name, bool
     as::Context::current()->done();
 }
 
-// Shows or hides the part `bone_name` of a character's model.
+/** Shows or hides the part `bone_name` of a character's model. */
 static void SetLctVisible(ChrHandle handle, const as::string& bone_name, bool visible) {
     if (gfx::lct::Locator* locator = FindLocator(handle, bone_name.c_str())) {
         SetLocatorVisible(handle, locator, visible);
@@ -405,7 +398,7 @@ static void SetLctVisible(ChrHandle handle, const as::string& bone_name, bool vi
     as::Context::current()->done();
 }
 
-// Sets the position of the part `bone_name` of a character's model.
+/** Sets the position of the part `bone_name` of a character's model. */
 static void SetLctPosition(ChrHandle handle, const as::string& bone_name, math::Vec3 pos) {
     if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
         gfx::SrtOrderVec3* order = locator->m_Translate;
@@ -415,7 +408,7 @@ static void SetLctPosition(ChrHandle handle, const as::string& bone_name, math::
     as::Context::current()->done();
 }
 
-// Sets the x position of the part `bone_name` of a character's model.
+/** Sets the x position of the part `bone_name` of a character's model. */
 static void SetLctPositionX(ChrHandle handle, const as::string& bone_name, f32 x) {
     if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
         locator->m_Translate->setX(x);
@@ -424,7 +417,7 @@ static void SetLctPositionX(ChrHandle handle, const as::string& bone_name, f32 x
     as::Context::current()->done();
 }
 
-// Sets the y position of the part `bone_name` of a character's model.
+/** Sets the y position of the part `bone_name` of a character's model. */
 static void SetLctPositionY(ChrHandle handle, const as::string& bone_name, f32 y) {
     if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
         locator->m_Translate->setY(y);
@@ -433,7 +426,7 @@ static void SetLctPositionY(ChrHandle handle, const as::string& bone_name, f32 y
     as::Context::current()->done();
 }
 
-// Sets the z position of the part `bone_name` of a character's model.
+/** Sets the z position of the part `bone_name` of a character's model. */
 static void SetLctPositionZ(ChrHandle handle, const as::string& bone_name, f32 z) {
     if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
         locator->m_Translate->setZ(z);
@@ -442,7 +435,7 @@ static void SetLctPositionZ(ChrHandle handle, const as::string& bone_name, f32 z
     as::Context::current()->done();
 }
 
-// Sets the size of the part `bone_name` of a character's model.
+/** Sets the size of the part `bone_name` of a character's model. */
 static void SetLctScale(ChrHandle handle, const as::string& bone_name, math::Vec3 scale) {
     if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
         gfx::SrtOrderVec3* order = locator->m_Scale;
@@ -452,7 +445,7 @@ static void SetLctScale(ChrHandle handle, const as::string& bone_name, math::Vec
     as::Context::current()->done();
 }
 
-// Sets the size of the part `bone_name` along the x axis.
+/** Sets the size of the part `bone_name` along the x axis. */
 static void SetLctScaleX(ChrHandle handle, const as::string& bone_name, f32 x) {
     if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
         locator->m_Scale->setX(x);
@@ -461,7 +454,7 @@ static void SetLctScaleX(ChrHandle handle, const as::string& bone_name, f32 x) {
     as::Context::current()->done();
 }
 
-// Sets the size of the part `bone_name` along the y axis.
+/** Sets the size of the part `bone_name` along the y axis. */
 static void SetLctScaleY(ChrHandle handle, const as::string& bone_name, f32 y) {
     if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
         locator->m_Scale->setY(y);
@@ -470,7 +463,7 @@ static void SetLctScaleY(ChrHandle handle, const as::string& bone_name, f32 y) {
     as::Context::current()->done();
 }
 
-// Sets the size of the part `bone_name` along the z axis.
+/** Sets the size of the part `bone_name` along the z axis. */
 static void SetLctScaleZ(ChrHandle handle, const as::string& bone_name, f32 z) {
     if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
         locator->m_Scale->setZ(z);
@@ -479,7 +472,7 @@ static void SetLctScaleZ(ChrHandle handle, const as::string& bone_name, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets the rotation of the part `bone_name` of a character's model, in degrees.
+/** Sets the rotation of the part `bone_name` of a character's model, in degrees. */
 static void SetLctRot(ChrHandle handle, const as::string& bone_name, math::Vec3 deg) {
     if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
         gfx::SrtOrderVec3* order = locator->m_Rotate;
@@ -489,7 +482,7 @@ static void SetLctRot(ChrHandle handle, const as::string& bone_name, math::Vec3 
     as::Context::current()->done();
 }
 
-// Sets the rotation of the part `bone_name` about the x axis, in degrees.
+/** Sets the rotation of the part `bone_name` about the x axis, in degrees. */
 static void SetLctRotX(ChrHandle handle, const as::string& bone_name, f32 x) {
     if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
         locator->m_Rotate->setX(x);
@@ -498,7 +491,7 @@ static void SetLctRotX(ChrHandle handle, const as::string& bone_name, f32 x) {
     as::Context::current()->done();
 }
 
-// Sets the rotation of the part `bone_name` about the y axis, in degrees.
+/** Sets the rotation of the part `bone_name` about the y axis, in degrees. */
 static void SetLctRotY(ChrHandle handle, const as::string& bone_name, f32 y) {
     if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
         locator->m_Rotate->setY(y);
@@ -507,7 +500,7 @@ static void SetLctRotY(ChrHandle handle, const as::string& bone_name, f32 y) {
     as::Context::current()->done();
 }
 
-// Sets the rotation of the part `bone_name` about the z axis, in degrees.
+/** Sets the rotation of the part `bone_name` about the z axis, in degrees. */
 static void SetLctRotZ(ChrHandle handle, const as::string& bone_name, f32 z) {
     if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
         locator->m_Rotate->setZ(z);
@@ -516,8 +509,7 @@ static void SetLctRotZ(ChrHandle handle, const as::string& bone_name, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets the place of the part `bone_name` of a character's model in the world, by a matrix.
-// 0x71005c1140
+/** Sets the place of the part `bone_name` of a character's model in the world, by a matrix. */
 static void SetLctMatrix(ChrHandle handle, const as::string& bone_name, const math::Mtx43& mtx) {
     if (gfx::lct::Locator* locator = FindLocator(handle, bone_name)) {
         locator->setWorldMatrix(mtx);
@@ -526,7 +518,7 @@ static void SetLctMatrix(ChrHandle handle, const as::string& bone_name, const ma
     as::Context::current()->done();
 }
 
-// Chooses whether a character casts a shadow.
+/** Chooses whether a character casts a shadow. */
 static void SetCastShadowEnable(ChrHandle handle, bool enable) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -536,7 +528,7 @@ static void SetCastShadowEnable(ChrHandle handle, bool enable) {
     as::Context::current()->done();
 }
 
-// Sets the length of the simple shadow (a box, circle or ellipse) under a character.
+/** Sets the length of the simple shadow (a box, circle or ellipse) under a character. */
 static void SetStencilShadowLength(ChrHandle handle, f32 length) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -548,7 +540,7 @@ static void SetStencilShadowLength(ChrHandle handle, f32 length) {
     as::Context::current()->done();
 }
 
-// Sets how dark the simple shadow under a character is.
+/** Sets how dark the simple shadow under a character is. */
 static void SetStencilShadowDarkness(ChrHandle handle, f32 darkness) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -560,7 +552,7 @@ static void SetStencilShadowDarkness(ChrHandle handle, f32 darkness) {
     as::Context::current()->done();
 }
 
-// Sets how blurred the edge of the simple shadow under a character is.
+/** Sets how blurred the edge of the simple shadow under a character is. */
 static void SetStencilShadowBlur(ChrHandle handle, f32 blur) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -572,7 +564,7 @@ static void SetStencilShadowBlur(ChrHandle handle, f32 blur) {
     as::Context::current()->done();
 }
 
-// Sets the radius of the simple shadow under a character. Only the box shape with a radius uses it.
+/** Sets the radius of the simple shadow under a character. Only the box shape with a radius uses it. */
 static void SetStencilShadowRadius(ChrHandle handle, f32 radius) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -584,7 +576,7 @@ static void SetStencilShadowRadius(ChrHandle handle, f32 radius) {
     as::Context::current()->done();
 }
 
-// Chooses whether a character casts a shadow from the sun.
+/** Chooses whether a character casts a shadow from the sun. */
 static void SetCastSunShadowEnable(ChrHandle handle, bool enable) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -594,7 +586,7 @@ static void SetCastSunShadowEnable(ChrHandle handle, bool enable) {
     as::Context::current()->done();
 }
 
-// Chooses whether a character casts a shadow from lamps.
+/** Chooses whether a character casts a shadow from lamps. */
 static void SetCastOmniShadowEnable(ChrHandle handle, bool enable) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -604,7 +596,7 @@ static void SetCastOmniShadowEnable(ChrHandle handle, bool enable) {
     as::Context::current()->done();
 }
 
-// Chooses whether a character has a simple shadow under it.
+/** Chooses whether a character has a simple shadow under it. */
 static void SetCastStencilShadowEnable(ChrHandle handle, bool enable) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -614,7 +606,7 @@ static void SetCastStencilShadowEnable(ChrHandle handle, bool enable) {
     as::Context::current()->done();
 }
 
-// Chooses whether the simple shadows of others fall on a character.
+/** Chooses whether the simple shadows of others fall on a character. */
 static void SetReceiveStencilShadowEnable(ChrHandle handle, bool enable) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -624,12 +616,12 @@ static void SetReceiveStencilShadowEnable(ChrHandle handle, bool enable) {
     as::Context::current()->done();
 }
 
-// Does nothing in this version.
+/** Does nothing in this version. */
 static void SetForceCalcBounding(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Draws a character in the layer pass, apart from the other models.
+/** Draws a character in the layer pass, apart from the other models. */
 static void ChangeLayer(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -639,7 +631,7 @@ static void ChangeLayer(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Draws a character together with the other models again.
+/** Draws a character together with the other models again. */
 static void ResetChangeLayer(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -649,7 +641,7 @@ static void ResetChangeLayer(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Draws a character over the flat pictures of the screen.
+/** Draws a character over the flat pictures of the screen. */
 static void RenderPassAfter2D(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -659,8 +651,10 @@ static void RenderPassAfter2D(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Sets how the materials of a character that belong to the layer pass are drawn: solid, translucent
-// and so on.
+/**
+ * Sets how the materials of a character that belong to the layer pass are drawn: solid, translucent and so
+ * on.
+ */
 static void SetDrawType(ChrHandle handle, s32 drawType) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -678,7 +672,7 @@ static void SetDrawType(ChrHandle handle, s32 drawType) {
     as::Context::current()->done();
 }
 
-// Ends SetDrawType: the same materials are drawn as the model file says again.
+/** Ends SetDrawType: the same materials are drawn as the model file says again. */
 static void SetDefaultDrawType(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -696,7 +690,7 @@ static void SetDefaultDrawType(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Draws a character as a silhouette where something hides it, as is done for Mario.
+/** Draws a character as a silhouette where something hides it, as is done for Mario. */
 static void UsePlayerSilhouette(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -706,7 +700,7 @@ static void UsePlayerSilhouette(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Draws no silhouette of a character where something hides it.
+/** Draws no silhouette of a character where something hides it. */
 static void NoUsePlayerSilhouette(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -716,7 +710,7 @@ static void NoUsePlayerSilhouette(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Chooses whether a light that belongs to a character casts shadows.
+/** Chooses whether a light that belongs to a character casts shadows. */
 static void SetLightCastShadowEnable(ChrHandle handle, const as::string& light_name, bool enable_cast_shadow) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -731,7 +725,7 @@ static void SetLightCastShadowEnable(ChrHandle handle, const as::string& light_n
     as::Context::current()->done();
 }
 
-// Chooses whether a light that belongs to a character also lights surfaces from behind.
+/** Chooses whether a light that belongs to a character also lights surfaces from behind. */
 static void SetLightApplyBackSurface(ChrHandle handle, const as::string& light_name, bool apply_back_surface) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -746,7 +740,7 @@ static void SetLightApplyBackSurface(ChrHandle handle, const as::string& light_n
     as::Context::current()->done();
 }
 
-// Fades in a light that belongs to a character over `frame` frames.
+/** Fades in a light that belongs to a character over `frame` frames. */
 static void FadeInLight(ChrHandle handle, const as::string& light_name, s32 frame) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -769,7 +763,7 @@ static void FadeInLight(ChrHandle handle, const as::string& light_name, s32 fram
     as::Context::current()->done();
 }
 
-// Fades out a light that belongs to a character over `frame` frames.
+/** Fades out a light that belongs to a character over `frame` frames. */
 static void FadeOutLight(ChrHandle handle, const as::string& light_name, s32 frame) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -792,7 +786,7 @@ static void FadeOutLight(ChrHandle handle, const as::string& light_name, s32 fra
     as::Context::current()->done();
 }
 
-// Turns a light that belongs to a character on or off.
+/** Turns a light that belongs to a character on or off. */
 static void SetLightVisible(ChrHandle handle, const as::string& light_name, bool visible) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -807,12 +801,11 @@ static void SetLightVisible(ChrHandle handle, const as::string& light_name, bool
     as::Context::current()->done();
 }
 
-// Turns all lights that belong to a character on or off.
+/** Turns all lights that belong to a character on or off. */
 static void SetLightVisibleAll(ChrHandle handle, bool visible) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             // The lambda
-            // 0x71005ce5e0
             // FAKE: main converts the captured flag to bool again inside the lambda; a byte capture
             // gives the conversion.
             model->forEachLight([shown = static_cast<u8>(visible)](const std::string& light, gfx::LightInfo& info) {
@@ -823,7 +816,7 @@ static void SetLightVisibleAll(ChrHandle handle, bool visible) {
     as::Context::current()->done();
 }
 
-// Sets the factor for the brightness of a light that belongs to a character.
+/** Sets the factor for the brightness of a light that belongs to a character. */
 static void SetLightIntensitySubMul(ChrHandle handle, const as::string& light_name, f32 intensity) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -838,7 +831,7 @@ static void SetLightIntensitySubMul(ChrHandle handle, const as::string& light_na
     as::Context::current()->done();
 }
 
-// Sets the factor for the brightness of all lights that belong to a character.
+/** Sets the factor for the brightness of all lights that belong to a character. */
 static void SetLightIntensitySubMulAll(ChrHandle handle, f32 intensity) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -849,7 +842,7 @@ static void SetLightIntensitySubMulAll(ChrHandle handle, f32 intensity) {
     as::Context::current()->done();
 }
 
-// Lets the reach of a character's lights grow and shrink with its size.
+/** Lets the reach of a character's lights grow and shrink with its size. */
 static void EnableLightRadiusScale(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -859,19 +852,19 @@ static void EnableLightRadiusScale(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Keeps picture filters from changing a character.
+/** Keeps picture filters from changing a character. */
 static void MaskFromGfxFilter(ChrHandle handle) {
     ForEachModel(handle, [](DefaultObj* model) { model->m_MaskFromGfxFilter = true; });
     as::Context::current()->done();
 }
 
-// Lets picture filters change a character again.
+/** Lets picture filters change a character again. */
 static void UnmaskFromGfxFilter(ChrHandle handle) {
     ForEachModel(handle, [](DefaultObj* model) { model->m_MaskFromGfxFilter = false; });
     as::Context::current()->done();
 }
 
-// Keeps picture filters from changing the part `node_name` of a character's model.
+/** Keeps picture filters from changing the part `node_name` of a character's model. */
 static void MaskFromGfxFilter_Node(ChrHandle handle, const as::string& node_name) {
     ForEachModel(handle, [&node_name](DefaultObj* model) {
         const as::basic_string& name = node_name;
@@ -880,7 +873,7 @@ static void MaskFromGfxFilter_Node(ChrHandle handle, const as::string& node_name
     as::Context::current()->done();
 }
 
-// Lets picture filters change the part `node_name` of a character's model again.
+/** Lets picture filters change the part `node_name` of a character's model again. */
 static void UnmaskFromGfxFilter_Node(ChrHandle handle, const as::string& node_name) {
     ForEachModel(handle, [&node_name](DefaultObj* model) {
         const as::basic_string& name = node_name;
@@ -889,8 +882,10 @@ static void UnmaskFromGfxFilter_Node(ChrHandle handle, const as::string& node_na
     as::Context::current()->done();
 }
 
-// Keeps the part `node_name` of a character's model out of what is drawn after the user interface.
-// Guess: from the name.
+/**
+ * Keeps the part `node_name` of a character's model out of what is drawn after the user interface. Guess:
+ * from the name.
+ */
 static void MaskFromAfterUI_Node(ChrHandle handle, const as::string& node_name) {
     ForEachModel(handle, [&node_name](DefaultObj* model) {
         const as::basic_string& name = node_name;
@@ -899,9 +894,10 @@ static void MaskFromAfterUI_Node(ChrHandle handle, const as::string& node_name) 
     as::Context::current()->done();
 }
 
-// Chooses whether the long reflection rays can meet the part `node_name` of a character's model, so
-// that reflections show it from further away.
-// 0x71005c41b0
+/**
+ * Chooses whether the long reflection rays can meet the part `node_name` of a character's model, so that
+ * reflections show it from further away.
+ */
 static void SetLongSsrTarget(ChrHandle handle, const as::string& node_name, bool enable) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -922,14 +918,16 @@ static void SetLongSsrTarget(ChrHandle handle, const as::string& node_name, bool
     }
     as::Context::current()->done();
 }
-// The current render object of the character, or null.
+/** The current render object of the character, or null. */
 static DefaultObj* GetCurrentObj(ChrHandle handle) {
     Chr* chr = GetObject(handle);
     return chr != nullptr ? chr->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
 }
 
-// The component of type T of the character's current render object, or null. The natives look
-// it up on a model they have not tested for null.
+/**
+ * The component of type T of the character's current render object, or null. The natives look it up on a
+ * model they have not tested for null.
+ */
 template <class T>
 static T* FindCurrentComponent(ChrHandle handle) {
     DefaultObj* model = GetCurrentObj(handle);
@@ -937,16 +935,17 @@ static T* FindCurrentComponent(ChrHandle handle) {
     return it != model->m_Components.end() ? static_cast<T*>(it->second) : nullptr;
 }
 
-// The component of type T of a render object that may be null (main does not test it).
+/** The component of type T of a render object that may be null. */
 template <class T>
 static T* FindComponentIn(DefaultObj* model) {
     auto it = model->m_Components.find(T::KIND);
     return it != model->m_Components.end() ? static_cast<T*>(it->second) : nullptr;
 }
 
-// Moves the character into the virtual scene of a monitor, once: the model gets a
-// VirtualRenderComponent, loses its shadow and reflection and keeps its front to the view.
-// 0x71005c4420
+/**
+ * Moves the character into the virtual scene of a monitor, once: the model gets a VirtualRenderComponent,
+ * loses its shadow and reflection and keeps its front to the view.
+ */
 static void EntryVirtualScene(ChrHandle handle, bool isDisableHit, f32 fixFrontDit, bool isVisibleFldScene) {
     DefaultObj* model = GetCurrentObj(handle);
     auto it = model->m_Components.find(gfx::VirtualRenderComponent::KIND);
@@ -960,9 +959,7 @@ static void EntryVirtualScene(ChrHandle handle, bool isDisableHit, f32 fixFrontD
             chr->setCheckToHitMap(false);
         }
         model->m_CastShadow = false;
-        // The reflection is looked up through the handle unchecked (operator->). Through a helper
-        // the current object's null path stays (inline, `current->m_Components.find` let clang
-        // fold getCurrentObj's empty test away).
+        // The reflection's handle is not checked (operator->).
         if (gfx::AfterReflectionComponent* reflection = FindComponentIn<gfx::AfterReflectionComponent>(
                 handle->m_ModelLoads.m_Model->getCurrentObj())) {
             gfx::AfterReflectionSetting* setting = reflection->m_Setting.get();
@@ -984,8 +981,7 @@ static void EntryVirtualScene(ChrHandle handle, bool isDisableHit, f32 fixFrontD
     as::Context::current()->done();
 }
 
-// Sets the monitor in which a character is shown.
-// 0x71005c48b0
+/** Sets the monitor in which a character is shown. */
 static void SetTargetMonitorID(ChrHandle handle, s32 targetMonitorId) {
     if (gfx::VirtualRenderComponent* monitor = FindCurrentComponent<gfx::VirtualRenderComponent>(handle)) {
         monitor->m_TargetMonitorId = targetMonitorId;
@@ -993,37 +989,33 @@ static void SetTargetMonitorID(ChrHandle handle, s32 targetMonitorId) {
     as::Context::current()->done();
 }
 
-// Sets which monitor picture the screen on a character shows.
-// 0x71005c4a40
+/** Sets which monitor picture the screen on a character shows. */
 static void SetMonitorId(ChrHandle handle, s32 monitorId) {
-    if (gfx::MonitorScreenComponent* screen = FindCurrentComponent<gfx::MonitorScreenComponent>(handle)) {
+    if (gfx::MonitorComponent* screen = FindCurrentComponent<gfx::MonitorComponent>(handle)) {
         screen->m_MonitorId = monitorId;
     }
     as::Context::current()->done();
 }
 
-// Turns on the colour filter of the monitor screen on a character.
-// 0x71005c4bd0
+/** Turns on the colour filter of the monitor screen on a character. */
 static void EnableMonitorFilter(ChrHandle handle) {
-    if (gfx::MonitorScreenComponent* screen = FindCurrentComponent<gfx::MonitorScreenComponent>(handle)) {
+    if (gfx::MonitorComponent* screen = FindCurrentComponent<gfx::MonitorComponent>(handle)) {
         screen->m_FilterEnable = true;
     }
     as::Context::current()->done();
 }
 
-// Turns off the colour filter of the monitor screen on a character.
-// 0x71005c4d60
+/** Turns off the colour filter of the monitor screen on a character. */
 static void DisableMonitorFilter(ChrHandle handle) {
-    if (gfx::MonitorScreenComponent* screen = FindCurrentComponent<gfx::MonitorScreenComponent>(handle)) {
+    if (gfx::MonitorComponent* screen = FindCurrentComponent<gfx::MonitorComponent>(handle)) {
         screen->m_FilterEnable = false;
     }
     as::Context::current()->done();
 }
 
-// Sets the colour, its strength and the brightness of the filter on a character's monitor screen.
-// 0x71005c4ef0
+/** Sets the colour, its strength and the brightness of the filter on a character's monitor screen. */
 static void SetMonitorFilterParams(ChrHandle handle, math::Vec3 color, f32 blend, f32 brightness) {
-    if (gfx::MonitorScreenComponent* screen = FindCurrentComponent<gfx::MonitorScreenComponent>(handle)) {
+    if (gfx::MonitorComponent* screen = FindCurrentComponent<gfx::MonitorComponent>(handle)) {
         std::memcpy(&screen->m_FilterColor, &color, sizeof(color));
         screen->m_FilterBlend = blend;
         screen->m_FilterBrightness = brightness;
@@ -1031,7 +1023,7 @@ static void SetMonitorFilterParams(ChrHandle handle, math::Vec3 color, f32 blend
     as::Context::current()->done();
 }
 
-// Draws a character only in photo pictures. Guess: from the name of the display type.
+/** Draws a character only in photo pictures. Guess: from the name of the display type. */
 static void ChangeDisplayTypeToPhoto(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -1041,7 +1033,7 @@ static void ChangeDisplayTypeToPhoto(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Uses a character as a shape that cuts the sea away, so that no water is seen inside it.
+/** Uses a character as a shape that cuts the sea away, so that no water is seen inside it. */
 static void ChangeDisplayTypeToOceanClip(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -1057,8 +1049,7 @@ static void ChangeDisplayTypeToOceanClip(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Uses a character as a shape that cuts the sea away and is filled with `color`.
-// 0x71005c54c0
+/** Uses a character as a shape that cuts the sea away and is filled with `color`. */
 static void ChangeDisplayTypeToOceanClipAsFillColor(ChrHandle handle, math::Vec3 color) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -1078,7 +1069,7 @@ static void ChangeDisplayTypeToOceanClipAsFillColor(ChrHandle handle, math::Vec3
     as::Context::current()->done();
 }
 
-// Ends the cutting of the sea, so that a character is drawn normally again.
+/** Ends the cutting of the sea, so that a character is drawn normally again. */
 static void ChangeDisplayTypeToDefault(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -1089,7 +1080,7 @@ static void ChangeDisplayTypeToDefault(ChrHandle handle) {
     }
     as::Context::current()->done();
 }
-// Sets how much of a character's update is left out while it is hidden (UpdateOptimizeMode_*).
+/** Sets how much of a character's update is left out while it is hidden (UpdateOptimizeMode_*). */
 static void SetUpdateOptimizedMode(ChrHandle handle, s32 mode) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -1099,8 +1090,10 @@ static void SetUpdateOptimizedMode(ChrHandle handle, s32 mode) {
     as::Context::current()->done();
 }
 
-// Cuts a character off at the height `worldY`, so that only one side is drawn. Guess: from the
-// name, the part below stays.
+/**
+ * Cuts a character off at the height `worldY`, so that only one side is drawn. Guess: from the name, the
+ * part below stays.
+ */
 static void SetPlaneClipLessThan(ChrHandle handle, f32 worldY) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -1115,8 +1108,10 @@ static void SetPlaneClipLessThan(ChrHandle handle, f32 worldY) {
     as::Context::current()->done();
 }
 
-// Cuts a character off at the height `worldY`, so that only the other side than with
-// SetPlaneClipLessThan is drawn.
+/**
+ * Cuts a character off at the height `worldY`, so that only the other side than with SetPlaneClipLessThan is
+ * drawn.
+ */
 static void SetPlaneClipGreaterThan(ChrHandle handle, f32 worldY) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -1131,7 +1126,7 @@ static void SetPlaneClipGreaterThan(ChrHandle handle, f32 worldY) {
     as::Context::current()->done();
 }
 
-// Draws the whole character again after SetPlaneClipLessThan or SetPlaneClipGreaterThan.
+/** Draws the whole character again after SetPlaneClipLessThan or SetPlaneClipGreaterThan. */
 static void DisablePlaneClip(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -1142,7 +1137,7 @@ static void DisablePlaneClip(ChrHandle handle) {
     }
     as::Context::current()->done();
 }
-// The component of type `T` of a model, added if it has none.
+/** The component of type `T` of a model, added if it has none. */
 // FAKE: ModelObj::getComponent<T>() with the model passed by reference. Main finds and emplaces
 // through the model it loaded, but re-reads `unit->obj` for the attach after the map's insert (`ldr
 // x8, [x19]`).
@@ -1159,9 +1154,10 @@ static inline T* UnitComponent(gfx::models::DefaultObj*& ref) {
     return component;
 }
 
-// Puts every render object of the character in fade type 4 (the fade keeps the
-// model's own opacity), each with its fade component.
-// 0x71005c6570
+/**
+ * Puts every render object of the character in fade type 4 (the fade keeps the model's own opacity), each
+ * with its fade component.
+ */
 static void EnableModelFade_OriginalOpacity(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
         u32 current = chr->m_ModelLoads.m_Model->m_CurrentObj;
@@ -1198,7 +1194,7 @@ static void EnableModelFade_OriginalOpacity(ChrHandle handle) {
     }
     as::Context::current()->done();
 }
-// Ends a character's fade, so that it is fully there.
+/** Ends a character's fade, so that it is fully there. */
 static void SetModelFadeToDefault(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
         chr->setModelFadeToDefault();
@@ -1206,7 +1202,7 @@ static void SetModelFadeToDefault(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Starts to fade a character in.
+/** Starts to fade a character in. */
 static void StartModelFadeIn(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
         chr->startModelFadeIn();
@@ -1214,7 +1210,7 @@ static void StartModelFadeIn(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Starts to fade a character out.
+/** Starts to fade a character out. */
 static void StartModelFadeOut(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
         chr->startModelFadeOut();
@@ -1222,8 +1218,7 @@ static void StartModelFadeOut(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Whether one of the character's render objects is fading out.
-// 0x71005c6a50
+/** Whether one of the character's render objects is fading out. */
 static inline wld::base::Model* GetModelDup(const gfx::Handle<wld::base::Model>& h) {
     ::util::HandleSlot& slot = ::util::g_HandleSlots[h.m_Type][h.m_Index];
     u64 serial = h.m_Serial;
@@ -1234,12 +1229,12 @@ static inline wld::base::Model* GetModelDup(const gfx::Handle<wld::base::Model>&
     return ptr;
 }
 
-// The model a handle points at, without a test whether it is still there.
+/** The model a handle points at, without a test whether it is still there. */
 static inline wld::base::Model* GetModelSlotObj(const gfx::Handle<wld::base::Model>& h) {
     return static_cast<wld::base::Model*>(::util::g_HandleSlots[h.m_Type][h.m_Index].object);
 }
 
-// Whether a character is being faded out.
+/** Whether a character is being faded out. */
 static bool IsModelFadeOut(ChrHandle handle) {
     s32 fading = 0;
     if (Chr* chr = handle.get()) {
@@ -1288,9 +1283,7 @@ static bool IsModelFadeOut(ChrHandle handle) {
     return fading & 1;
 }
 
-// Gives the model its fade component and blocks the fades (type 3), keeping the
-// type it had.
-// 0x71005c6c50
+/** Gives the model its fade component and blocks the fades (type 3), keeping the type it had. */
 static void LockModelFade(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -1304,8 +1297,7 @@ static void LockModelFade(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Lets the fades run again, from the type the lock kept.
-// 0x71005c6f80
+/** Lets the fades run again, from the type the lock kept. */
 static void UnlockModelFadeOut(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -1319,8 +1311,7 @@ static void UnlockModelFadeOut(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Takes away a character's shadow while it fades.
-// 0x71005c72b0
+/** Takes away a character's shadow while it fades. */
 static void ShadowOffOnModelFade(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -1355,28 +1346,27 @@ static void ShadowOffOnModelFade(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Does nothing in this version.
+/** Does nothing in this version. */
 static void SetRealIceModelMaskEnable(ChrHandle handle, bool enable) {
     as::Context::current()->done();
 }
 
-// Does nothing in this version.
+/** Does nothing in this version. */
 static void SetRealIceDistortionOnMask(ChrHandle handle, f32 distortion) {
     as::Context::current()->done();
 }
 
-// The locator `name` of `model`, or null (the model is read before the name's c_str()).
+/** The locator `name` of `model`, or null (the model is read before the name's c_str()). */
 static inline gfx::lct::Locator* FindLct(DefaultObj* model, const char* name) {
     return model->m_Locators->findLocator(name);
 }
 
-// The locator `name` of `model`, made when it has none.
+/** The locator `name` of `model`, made when it has none. */
 static inline gfx::lct::Locator* MakeLct(DefaultObj* model, const char* name) {
     return model->m_Locators->find(name);
 }
 
-// Samples the model's light probe at the locator `lct_name`.
-// 0x71005c7700
+/** Samples the model's light probe at the locator `lct_name`. */
 static void SetLctForProbe(ChrHandle handle, const as::string& lct_name) {
     if (gfx::ProbeTranslateComponent* probe = FindCurrentComponent<gfx::ProbeTranslateComponent>(handle)) {
         std::string name(lct_name.c_str());
@@ -1404,11 +1394,10 @@ static void SetLctForProbe(ChrHandle handle, const as::string& lct_name) {
     as::Context::current()->done();
 }
 
-// Shows or hides the bones of the shapes the reflection map is drawn on.
-// 0x71005c7d00
+/** Shows or hides the bones of the shapes the reflection map is drawn on. */
 static void SetEnableReflectionMap(ChrHandle handle, bool enable) {
     if (gfx::ReflectionMapComponent* map = FindCurrentComponent<gfx::ReflectionMapComponent>(handle)) {
-        for (const gfx::ReflectionMapComponent::Entry& entry : map->m_Shapes) {
+        for (const gfx::ReflectionMapComponent::Shape& entry : map->m_Shapes) {
             nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(map->m_Model->getG3dModel());
             s32 bone = g3d->GetShape(entry.m_ShapeIndex)->GetResource()->GetBoneIndex();
             static_cast<nn::g3d::ModelObj*>(map->m_Model->getG3dModel())->SetBoneVisibility(bone, enable);
@@ -1417,9 +1406,10 @@ static void SetEnableReflectionMap(ChrHandle handle, bool enable) {
     as::Context::current()->done();
 }
 
-// The box around the character's current render object, from the submesh boxes
-// of its rigid shapes; `pos` gets the box's maximum and `size` its minimum.
-// 0x71005c7f60
+/**
+ * The box around the character's current render object, from the submesh boxes of its rigid shapes; `pos`
+ * gets the box's maximum and `size` its minimum.
+ */
 static void GetBoudingBox(ChrHandle handle, math::Vec3& pos, math::Vec3& size) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -1435,8 +1425,6 @@ static void GetBoudingBox(ChrHandle handle, math::Vec3& pos, math::Vec3& size) {
                         if (shape->IsRigidBody()) {
                             const nn::g3d::Aabb* subs = shape->GetSubMeshBoundingArray();
                             const nn::util::Vector3fType& offset = model->m_Shapes[i]->m_BoundsOffset;
-                            // Each write goes through boxes[i] again (the vector's data is reloaded
-                            // after every store); only the last offset add goes through a reference.
                             boxes[i].min = subs[0].min;
                             boxes[i].max = subs[0].max;
                             boxes[i].min._v = vaddq_f32(offset._v, boxes[i].min._v);
@@ -1460,13 +1448,13 @@ static void GetBoudingBox(ChrHandle handle, math::Vec3& pos, math::Vec3& size) {
     }
     as::Context::current()->done();
 }
-// Sets how solid a character is as a whole, for drawing it translucent.
+/** Sets how solid a character is as a whole, for drawing it translucent. */
 static void SetTranslucentOpacity(ChrHandle handle, f32 opacity) {
     handle->m_ModelLoads.m_Model->getObj()->setTranslucentOpacity(opacity);
     as::Context::current()->done();
 }
 
-// Sets the colour that a character drawn translucent is tinted with.
+/** Sets the colour that a character drawn translucent is tinted with. */
 static void SetTranslucentBlendColor(ChrHandle handle, const math::Vec3& color) {
     DefaultObj* model = GetObjectUnchecked(handle)->m_ModelLoads.m_Model->getObj();
     if (gfx::ModelTranslucentComponent* translucent = gfx::FindComponent<gfx::ModelTranslucentComponent>(model)) {
@@ -1475,7 +1463,7 @@ static void SetTranslucentBlendColor(ChrHandle handle, const math::Vec3& color) 
     as::Context::current()->done();
 }
 
-// Sets the colour mixed into a character drawn translucent, and how strongly.
+/** Sets the colour mixed into a character drawn translucent, and how strongly. */
 static void SetTranslucentBlendColor(ChrHandle handle, const math::Vec3& color, f32 a) {
     DefaultObj* model = GetObjectUnchecked(handle)->m_ModelLoads.m_Model->getObj();
     if (gfx::ModelTranslucentComponent* translucent = gfx::FindComponent<gfx::ModelTranslucentComponent>(model)) {
@@ -1485,7 +1473,7 @@ static void SetTranslucentBlendColor(ChrHandle handle, const math::Vec3& color, 
     }
     as::Context::current()->done();
 }
-// Sets how brightly the material `name` of a character glows.
+/** Sets how brightly the material `name` of a character glows. */
 static void SetEmission(ChrHandle handle, const as::string& name, f32 emission) {
     Chr* chr = GetObject(handle);
     DefaultObj* model = chr != nullptr ? chr->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
@@ -1493,7 +1481,7 @@ static void SetEmission(ChrHandle handle, const as::string& name, f32 emission) 
     as::Context::current()->done();
 }
 
-// Sets how solid the material `name` of a character is.
+/** Sets how solid the material `name` of a character is. */
 static void SetOpacity(ChrHandle handle, const as::string& name, f32 opacity) {
     Chr* chr = GetObject(handle);
     DefaultObj* model = chr != nullptr ? chr->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
@@ -1501,8 +1489,7 @@ static void SetOpacity(ChrHandle handle, const as::string& name, f32 opacity) {
     as::Context::current()->done();
 }
 
-// Fades the baked lighting of a material of a character to its second picture, by a rate from 0 to
-// 1.
+/** Fades the baked lighting of a material of a character to its second picture, by a rate from 0 to 1. */
 static void SetBakeFade(ChrHandle handle, const as::string& name, f32 bake_fade) {
     Chr* chr = GetObject(handle);
     DefaultObj* model = chr != nullptr ? chr->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
@@ -1510,13 +1497,13 @@ static void SetBakeFade(ChrHandle handle, const as::string& name, f32 bake_fade)
     as::Context::current()->done();
 }
 
-// Sets how brightly all materials of all models of a character glow.
+/** Sets how brightly all materials of all models of a character glow. */
 static void SetEmission_AllModel_AllMaterial(ChrHandle handle, f32 emission) {
     ForEachModel(handle, [&emission](DefaultObj* model) { model->setEmissionAllMaterial(emission); });
     as::Context::current()->done();
 }
 
-// Sets how far the brushed-metal highlight of the material `name` of a character has turned.
+/** Sets how far the brushed-metal highlight of the material `name` of a character has turned. */
 static void SetFakeHighlight_AnisoSpin(ChrHandle handle, const as::string& name, f32 fake_highlight_rate) {
     Chr* chr = GetObject(handle);
     DefaultObj* model = chr != nullptr ? chr->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
@@ -1524,10 +1511,8 @@ static void SetFakeHighlight_AnisoSpin(ChrHandle handle, const as::string& name,
     as::Context::current()->done();
 }
 
-// Sets how solid the pictures laid on the part `name` of a character's model are.
+/** Sets how solid the pictures laid on the part `name` of a character's model are. */
 static void SetOpacityToDecal(ChrHandle handle, const as::string& name, f32 opacity) {
-    // The lambda
-    // 0x71005cf8e4
     ForEachModel(handle, [&name, &handle, &opacity](DefaultObj* model) {
         const nn::g3d::ResSkeleton* skeleton = GetResModel(model)->GetSkeleton();
         s32 boneIndex = 0;
@@ -1555,8 +1540,7 @@ static void SetOpacityToDecal(ChrHandle handle, const as::string& name, f32 opac
     as::Context::current()->done();
 }
 
-// Sets the free value 0 of the material `name` of a character. What it does depends on the
-// material.
+/** Sets the free value 0 of the material `name` of a character. What it does depends on the material. */
 static void SetParam0f(ChrHandle handle, const as::string& name, f32 param_0f) {
     Chr* chr = GetObject(handle);
     DefaultObj* model = chr != nullptr ? chr->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
@@ -1564,37 +1548,35 @@ static void SetParam0f(ChrHandle handle, const as::string& name, f32 param_0f) {
     as::Context::current()->done();
 }
 
-// Sets the distance from which a character's first simpler model is used.
+/** Sets the distance from which a character's first simpler model is used. */
 static void SetLOD1(ChrHandle handle, f32 dist) {
     handle->m_LOD1Dist = dist;
     as::Context::current()->done();
 }
 
-// Sets the distance from which a character's second simpler model is used.
+/** Sets the distance from which a character's second simpler model is used. */
 static void SetLOD2(ChrHandle handle, f32 dist) {
     handle->m_LOD2Dist = dist;
     as::Context::current()->done();
 }
 
-// Does nothing in this version.
+/** Does nothing in this version. */
 static void SetStainEffectWrinkleAlpha(ChrHandle handle, f32 alpha) {
     as::Context::current()->done();
 }
 
-// Does nothing in this version.
+/** Does nothing in this version. */
 static void SetStainEffectWhiteAlpha(ChrHandle handle, f32 alpha) {
     as::Context::current()->done();
 }
 
-// Does nothing in this version.
+/** Does nothing in this version. */
 static void SetStainEffectDirtAlpha(ChrHandle handle, f32 alpha) {
     as::Context::current()->done();
 }
 
-// Draws a character as a hologram with the given strength, with or without noise.
+/** Draws a character as a hologram with the given strength, with or without noise. */
 static void SetHologramEffectLevel(ChrHandle handle, s32 level, bool noise) {
-    // The lambda
-    // 0x71005cfb78
     ForEachModel(handle, [level, noise](DefaultObj* model) {
         gfx::HologramComponent* hologram = model->getComponent<gfx::HologramComponent>();
         hologram->m_LevelIndex = level << 1 | noise;
@@ -1602,7 +1584,7 @@ static void SetHologramEffectLevel(ChrHandle handle, s32 level, bool noise) {
     as::Context::current()->done();
 }
 
-// Lets a hologram appear over `msec` milliseconds.
+/** Lets a hologram appear over `msec` milliseconds. */
 static void SetHologramEffectShow(ChrHandle handle, s32 msec) {
     ForEachModel(handle, [msec](DefaultObj* model) {
         // FAKE: the duration read before the lookup, as main loads it.
@@ -1619,7 +1601,7 @@ static void SetHologramEffectShow(ChrHandle handle, s32 msec) {
     as::Context::current()->done();
 }
 
-// Lets a hologram vanish over `msec` milliseconds.
+/** Lets a hologram vanish over `msec` milliseconds. */
 static void SetHologramEffectHide(ChrHandle handle, s32 msec) {
     ForEachModel(handle, [msec](DefaultObj* model) {
         // FAKE: the duration read before the lookup, as main loads it.
@@ -1636,7 +1618,7 @@ static void SetHologramEffectHide(ChrHandle handle, s32 msec) {
     as::Context::current()->done();
 }
 
-// Draws a character even when it seems to be outside the picture.
+/** Draws a character even when it seems to be outside the picture. */
 static void SkipFrustumCulling(ChrHandle handle, bool skip) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -1646,21 +1628,22 @@ static void SkipFrustumCulling(ChrHandle handle, bool skip) {
     as::Context::current()->done();
 }
 
-// Draws a character in a plain colour: `alpha` is how strongly, `emission` how bright.
+/** Draws a character in a plain colour: `alpha` is how strongly, `emission` how bright. */
 static void SetAlbedoAndEmission(ChrHandle handle, math::Vec3& albedo, f32 alpha, f32 emission) {
     SetAlbedoAndEmission_Internal(handle, false, albedo, alpha, emission, 1.0f);
     as::Context::current()->done();
 }
 
-// Draws a character in a plain colour: `alpha` is how strongly, `emission` how bright and
-// `emission_alpha` how strongly it glows.
+/**
+ * Draws a character in a plain colour: `alpha` is how strongly, `emission` how bright and `emission_alpha`
+ * how strongly it glows.
+ */
 static void SetAlbedoAndEmission(ChrHandle handle, math::Vec3& albedo, f32 alpha, f32 emission, f32 emission_alpha) {
     SetAlbedoAndEmission_Internal(handle, false, albedo, alpha, emission, emission_alpha);
     as::Context::current()->done();
 }
 
-// Draws all models of a character in a plain colour; otherwise as SetAlbedoAndEmission.
-// 0x71005c9b50
+/** Draws all models of a character in a plain colour; otherwise as SetAlbedoAndEmission. */
 static void SetAllModel_AlbedoAndEmission(ChrHandle handle, math::Vec3& albedo, f32 alpha, f32 emission,
                                           f32 emission_alpha) {
     // FAKE: inlined here: main keeps only the copy for the current object out of line, which the
@@ -1669,7 +1652,7 @@ static void SetAllModel_AlbedoAndEmission(ChrHandle handle, math::Vec3& albedo, 
     as::Context::current()->done();
 }
 
-// Ends the plain colour over the model of a character that is shown now.
+/** Ends the plain colour over the model of a character that is shown now. */
 // FAKE: external wrapper taking `const ChrHandle&` so SetDisableAlbedoAndEmission does not copy
 // `handle` or inline the `std::function` before `done()` at compile time; ThinLTO internalises and
 // inlines it at link time, keeping the tail call on `done()`'s `m_AbortHandler = nullptr`.
@@ -1677,28 +1660,28 @@ void SetDisableAlbedoAndEmission_Wrap(const ChrHandle& handle) {
     SetDisableAlbedoAndEmission_Internal(handle, false);
 }
 
-// Ends the plain colour that SetAlbedoAndEmission laid over a character.
-// 0x71005c9cd0
+/** Ends the plain colour that SetAlbedoAndEmission laid over a character. */
 static void SetDisableAlbedoAndEmission(ChrHandle handle) {
     SetDisableAlbedoAndEmission_Wrap(handle);
     as::Context::current()->done();
 }
 
-// Ends the plain colour that SetAllModel_AlbedoAndEmission laid over a character.
+/** Ends the plain colour that SetAllModel_AlbedoAndEmission laid over a character. */
 static void SetDisableAllModel_AlbedoAndEmission(ChrHandle handle) {
     SetDisableAlbedoAndEmission_Internal(handle, true);
     as::Context::current()->done();
 }
 
-// The component T of `model`, or null (a call when the natives are simplified, so they keep
-// getCurrentObj's empty test).
+/**
+ * The component T of `model`, or null (a call when the natives are simplified, so they keep getCurrentObj's
+ * empty test).
+ */
 template <class T>
 static T* FindModelComponent(DefaultObj* model) {
     return gfx::FindComponent<T>(model);
 }
 
-// Limits the plain colour over a character to the part `node_name` of its model.
-// 0x71005c9fc0
+/** Limits the plain colour over a character to the part `node_name` of its model. */
 static void AlbedoAndEmissionToTargetNode(ChrHandle handle, const as::string& node_name) {
     ForEachModel(handle, [&node_name](DefaultObj* model) {
         const as::basic_string& name = node_name;
@@ -1712,8 +1695,7 @@ static void AlbedoAndEmissionToTargetNode(ChrHandle handle, const as::string& no
     as::Context::current()->done();
 }
 
-// Sets how the plain colour over a character is mixed with what is there.
-// 0x71005ca1e0
+/** Sets how the plain colour over a character is mixed with what is there. */
 static void SetBlendType_OverWriteColor(ChrHandle handle, s32 blend_type) {
     Chr* chr = GetObject(handle);
     DefaultObj* model = chr != nullptr ? chr->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
@@ -1723,11 +1705,11 @@ static void SetBlendType_OverWriteColor(ChrHandle handle, s32 blend_type) {
     as::Context::current()->done();
 }
 
-// Chooses whether the part `node_name` of a character's model marks the area for a picture that is
-// drawn apart. With `useInverse` everything outside it counts.
+/**
+ * Chooses whether the part `node_name` of a character's model marks the area for a picture that is drawn
+ * apart. With `useInverse` everything outside it counts.
+ */
 static void SetMaskedOffscreenEnable(ChrHandle handle, const as::string& node_name, bool enable, bool useInverse) {
-    // The lambda
-    // 0x71005d02e8
     ForEachModel(handle, [&node_name, &enable, &useInverse](DefaultObj* model) {
         const nn::g3d::ResSkeleton* skeleton = GetResModel(model)->GetSkeleton();
         s32 boneIndex = node_name.empty() ? 0 : skeleton->FindBoneIndex(node_name.c_str());
@@ -1758,8 +1740,7 @@ static void SetMaskedOffscreenEnable(ChrHandle handle, const as::string& node_na
     as::Context::current()->done();
 }
 
-// Chooses whether all parts of a paper character are drawn at one depth.
-// 0x71005ca4c0
+/** Chooses whether all parts of a paper character are drawn at one depth. */
 static void SetFixZEnable(ChrHandle handle, bool enable) {
     if (Chr* chr = handle.get()) {
         wld::chr::pera_model::SetEffectEnable(&chr->m_ModelLoads, gfx::models::PeraChara::EFFECT_TYPE_FIX_Z, enable);
@@ -1767,8 +1748,7 @@ static void SetFixZEnable(ChrHandle handle, bool enable) {
     as::Context::current()->done();
 }
 
-// The grey effect of the paper models, with its brightness when switched on.
-// 0x71005ca620
+/** The grey effect of the paper models, with its brightness when switched on. */
 static void SetEffectGray(ChrHandle handle, bool enable, f32 bright) {
     if (Chr* chr = handle.get()) {
         wld::chr::pera_model::SetEffectEnable(&chr->m_ModelLoads, gfx::models::PeraChara::EFFECT_TYPE_GRAY, enable);
@@ -1778,11 +1758,10 @@ static void SetEffectGray(ChrHandle handle, bool enable, f32 bright) {
     }
     as::Context::current()->done();
 }
-// Draws a character into the picture that reflecting faces show, even while it is outside the view,
-// or not.
+/**
+ * Draws a character into the picture that reflecting faces show, even while it is outside the view, or not.
+ */
 static void SetReflectionFaceTarget(ChrHandle handle, bool enable) {
-    // The lambda
-    // 0x71005d053c
     ForEachModel(handle, [enable](DefaultObj* model) {
         model->m_ReflectionFlags = enable << 4 | (model->m_ReflectionFlags & ~DefaultObj::REFLECTION_FLAG_FACE_TARGET);
         model->m_SkipFrustumCulling = enable;
@@ -1790,14 +1769,13 @@ static void SetReflectionFaceTarget(ChrHandle handle, bool enable) {
     as::Context::current()->done();
 }
 
-// The settings' enable setter, inline in the original: the bool is converted where it is stored.
+/** Turns a set of render settings on or off. */
 template <class T>
 static inline void SetEnableFlag(T* setting, bool enable) {
     setting->m_Enable = enable;
 }
 
-// Shows or hides a character in the reflections around it.
-// 0x71005ca970
+/** Shows or hides a character in the reflections around it. */
 static void SetAfterReflectionEnable(ChrHandle handle, bool enable) {
     DefaultObj* model = handle.get()->m_ModelLoads.m_Model->getCurrentObj();
     if (gfx::AfterReflectionComponent* reflection = FindModelComponent<gfx::AfterReflectionComponent>(model)) {
@@ -1809,9 +1787,10 @@ static void SetAfterReflectionEnable(ChrHandle handle, bool enable) {
     }
     as::Context::current()->done();
 }
-// Shows a character in reflections even while its kind (player, npc or item) is left out of them.
-// `ignore` makes no difference.
-// 0x71005caaf0
+/**
+ * Shows a character in reflections even while its kind (player, npc or item) is left out of them. `ignore`
+ * makes no difference.
+ */
 static void SetAfterReflectionIgnoreCategoryFlag(ChrHandle handle, bool ignore) {
     if (Chr* chr = handle.get()) {
         DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj();
@@ -1822,7 +1801,7 @@ static void SetAfterReflectionIgnoreCategoryFlag(ChrHandle handle, bool ignore) 
     as::Context::current()->done();
 }
 
-// Forgets which parts of a character's model its reflection shows, so that it shows all of them.
+/** Forgets which parts of a character's model its reflection shows, so that it shows all of them. */
 static void ClearAfterReflectionShapeList(ChrHandle handle) {
     if (DefaultObj* model = handle->m_ModelLoads.m_Model->getCurrentObj()) {
         if (gfx::AfterReflectionComponent* reflection = gfx::FindComponent<gfx::AfterReflectionComponent>(model)) {
@@ -1833,7 +1812,7 @@ static void ClearAfterReflectionShapeList(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Adds the part `node_name` of a character's model to those that its reflection shows.
+/** Adds the part `node_name` of a character's model to those that its reflection shows. */
 static void AddAfterReflectionShape(ChrHandle handle, const as::string& node_name) {
     if (DefaultObj* model = handle->m_ModelLoads.m_Model->getCurrentObj()) {
         if (gfx::AfterReflectionComponent* reflection = gfx::FindComponent<gfx::AfterReflectionComponent>(model)) {
@@ -1857,35 +1836,32 @@ static void AddAfterReflectionShape(ChrHandle handle, const as::string& node_nam
     }
     as::Context::current()->done();
 }
-// Gives a character the colours of the L or W Emblem that Mario wears now.
-// 0x71005cb080
+/** Gives a character the colours of the L or W Emblem that Mario wears now. */
 static void SetBadgeColor(ChrHandle handle) {
     wld::chr::color::SetBadgeColor(handle);
     as::Context::current()->done();
 }
 
-// Gives a character the colours of the L or W Emblem `color`.
+/** Gives a character the colours of the L or W Emblem `color`. */
 static void SetBadgeColor(ChrHandle handle, s32 color) {
     wld::chr::color::SetBadgeColor(handle, static_cast<wld::chr::color::Color>(color));
     as::Context::current()->done();
 }
 
-// The colours that Mario's L and W Emblem give him now.
+/** The colours that Mario's L and W Emblem give him now. */
 static s32 GetBadgeColor() {
     as::Context::current()->done();
     return wld::chr::color::GetBadgeColor();
 }
 
-// The gold colour of the paper models while the gold super emblem is equipped.
-// 0x71005cb300
+/** The gold colour of the paper models while the gold super emblem is equipped. */
 static void SetBadgeGold(ChrHandle handle) {
     Chr* chr = GetObject(handle);
     bool gold = pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_SUPER_EMBLEM_GOLD") > 0;
     wld::chr::pera_model::SetEffectEnable(&chr->m_ModelLoads, gfx::models::PeraChara::EFFECT_TYPE_GOLD, gold);
     as::Context::current()->done();
 }
-// Sets how strongly the picture `decal_name` laid on a character shows.
-// 0x71005cb4f0
+/** Sets how strongly the picture `decal_name` laid on a character shows. */
 static void SetDecalIntensity(ChrHandle handle, const as::string& decal_name, f32 intensity) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -1901,7 +1877,7 @@ static void SetDecalIntensity(ChrHandle handle, const as::string& decal_name, f3
     as::Context::current()->done();
 }
 
-// How strongly the picture `decal_name` laid on a character shows, or -1 when there is none.
+/** How strongly the picture `decal_name` laid on a character shows, or -1 when there is none. */
 static f32 GetDecalIntensity(ChrHandle handle, const as::string& decal_name) {
     f32 intensity = -1.0f;
     if (Chr* chr = GetObject(handle)) {
@@ -1917,8 +1893,7 @@ static f32 GetDecalIntensity(ChrHandle handle, const as::string& decal_name) {
     return intensity;
 }
 
-// Shows or hides the picture `decal_name` laid on a character.
-// 0x71005cb9e0
+/** Shows or hides the picture `decal_name` laid on a character. */
 static void SetDecalVisible(ChrHandle handle, const as::string& decal_name, bool visible) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -1934,8 +1909,7 @@ static void SetDecalVisible(ChrHandle handle, const as::string& decal_name, bool
     as::Context::current()->done();
 }
 
-// Registered as returning void; the native returns the decal's hidden flag.
-// 0x71005cbc50
+/** Registered as returning void; the native returns the decal's hidden flag. */
 static bool IsDecalVisible(ChrHandle handle, const as::string& decal_name) {
     bool hidden = false;
     if (Chr* chr = GetObject(handle)) {
@@ -1954,7 +1928,7 @@ static bool IsDecalVisible(ChrHandle handle, const as::string& decal_name) {
     return hidden;
 }
 
-// Sets when the pictures laid on a character are drawn.
+/** Sets when the pictures laid on a character are drawn. */
 static void ChangeDecalPass(ChrHandle handle, const as::string& pass_name) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -1965,7 +1939,7 @@ static void ChangeDecalPass(ChrHandle handle, const as::string& pass_name) {
     }
     as::Context::current()->done();
 }
-// Sets the surroundings that the shiny part `node_name` of a character mirrors.
+/** Sets the surroundings that the shiny part `node_name` of a character mirrors. */
 static void SetSpecularIBL(ChrHandle handle, const as::string& node_name, const as::string& spec_ibl) {
     ForEachModel(handle, [&node_name, &spec_ibl](DefaultObj* model) {
         s32 boneIndex = model->m_Locators->findBoneIndex(node_name.c_str());
@@ -1983,7 +1957,7 @@ static void SetSpecularIBL(ChrHandle handle, const as::string& node_name, const 
     as::Context::current()->done();
 }
 
-// Sets the surroundings that the metal part `node_name` of a character mirrors.
+/** Sets the surroundings that the metal part `node_name` of a character mirrors. */
 static void SetMetalSpecularIBL(ChrHandle handle, const as::string& node_name, const as::string& spec_ibl) {
     ForEachModel(handle, [&node_name, &spec_ibl](DefaultObj* model) {
         s32 boneIndex = model->m_Locators->findBoneIndex(node_name.c_str());
@@ -2001,7 +1975,7 @@ static void SetMetalSpecularIBL(ChrHandle handle, const as::string& node_name, c
     as::Context::current()->done();
 }
 
-// Sets the surroundings that the part `node_name` of a character mirrors and takes its light from.
+/** Sets the surroundings that the part `node_name` of a character mirrors and takes its light from. */
 static void SetupChangeIBL(ChrHandle handle, const as::string& node_name, const as::string& spec_ibl, const as::string& diff_ibl) {
     ForEachModel(handle, [&node_name, &spec_ibl, &diff_ibl](DefaultObj* model) {
         s32 boneIndex = model->m_Locators->findBoneIndex(node_name.c_str());
@@ -2019,7 +1993,7 @@ static void SetupChangeIBL(ChrHandle handle, const as::string& node_name, const 
     as::Context::current()->done();
 }
 
-// Chooses whether a paper character casts its flat shadow.
+/** Chooses whether a paper character casts its flat shadow. */
 static void SetCastPeraShadowEnable(ChrHandle handle, bool enable) {
     ForEachModel(handle, [&enable](DefaultObj* model) {
         if (gfx::PeraShadowComponent* shadow = gfx::FindComponent<gfx::PeraShadowComponent>(model)) {
@@ -2029,7 +2003,7 @@ static void SetCastPeraShadowEnable(ChrHandle handle, bool enable) {
     as::Context::current()->done();
 }
 
-// Sets the channel of a paper character's flat shadow. Unknown: what the channels stand for.
+/** Sets the channel of a paper character's flat shadow. Unknown: what the channels stand for. */
 static void SetChannelPeraShadow(ChrHandle handle, s32 channel) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -2041,8 +2015,7 @@ static void SetChannelPeraShadow(ChrHandle handle, s32 channel) {
     as::Context::current()->done();
 }
 
-// Lets the darkness treat the part `node_name` of a character as far away.
-// 0x71005cc6c0
+/** Lets the darkness treat the part `node_name` of a character as far away. */
 static void SetDarknessFilter_ForceFar(ChrHandle handle, const as::string& node_name) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -2057,8 +2030,7 @@ static void SetDarknessFilter_ForceFar(ChrHandle handle, const as::string& node_
     as::Context::current()->done();
 }
 
-// Lets the part `node_name` of a character take part in the near side of the darkness.
-// 0x71005cca50
+/** Lets the part `node_name` of a character take part in the near side of the darkness. */
 static void SetDarknessFilter_NearFilterReceiver(ChrHandle handle, const as::string& node_name) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -2073,7 +2045,7 @@ static void SetDarknessFilter_NearFilterReceiver(ChrHandle handle, const as::str
     as::Context::current()->done();
 }
 
-// Sets the layer in which event filters change a character.
+/** Sets the layer in which event filters change a character. */
 static void SetEventFilterLayer(ChrHandle handle, s32 layer_id) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -2082,10 +2054,8 @@ static void SetEventFilterLayer(ChrHandle handle, s32 layer_id) {
     }
     as::Context::current()->done();
 }
-// Draws a character's coating in front of everything else, or not.
+/** Draws a character's coating in front of everything else, or not. */
 static void SetForemostDrawCoating(ChrHandle handle, bool enable) {
-    // The lambda
-    // 0x71005d0da8
     ForEachModel(handle, [&enable](DefaultObj* model) {
         s32 count = GetResModel(model)->GetShapeCount();
         for (s32 i = 0; i < count; i++) {
@@ -2105,7 +2075,7 @@ static void SetForemostDrawCoating(ChrHandle handle, bool enable) {
     as::Context::current()->done();
 }
 
-// Sets how the part `node_name` of a character's model uses the depth of the picture.
+/** Sets how the part `node_name` of a character's model uses the depth of the picture. */
 static void SetDepthRWType(ChrHandle handle, const as::string& node_name, s32 depthRWType) {
     Chr* chr = GetObject(handle);
     DefaultObj* model = chr != nullptr ? chr->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
@@ -2113,10 +2083,8 @@ static void SetDepthRWType(ChrHandle handle, const as::string& node_name, s32 de
     as::Context::current()->done();
 }
 
-// Draws a character as one of the hands of the darkness.
+/** Draws a character as one of the hands of the darkness. */
 static void SetupDarknessEvent(ChrHandle handle) {
-    // The lambda
-    // 0x71005d0ff0
     ForEachModel(handle, [](DefaultObj* model) {
         gfx::util::ForEachNodeShape(model, "", [](gfx::Shape* shape) {
             shape->m_RenderCategory = gfx::Shape::RENDER_CATEGORY_DARKNESS_HAND;
@@ -2127,12 +2095,10 @@ static void SetupDarknessEvent(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Sets the additional glow of a character: how strongly its colour is mixed in and how bright it
-// is.
-// 0x71005cd560
+/** Sets the additional glow of a character: how strongly its colour is mixed in and how bright it is. */
 static void SetExEmissionParam(ChrHandle handle, f32 colorBlend, f32 emission) {
     DefaultObj* model = handle.get()->m_ModelLoads.m_Model->getCurrentObj();
-    if (gfx::ExEmissionComponent* ex = FindModelComponent<gfx::ExEmissionComponent>(model)) {
+    if (gfx::ExtraEmissionComponent* ex = FindModelComponent<gfx::ExtraEmissionComponent>(model)) {
         ex->m_Emission = emission;
         ex->m_ColorBlend = colorBlend;
         ex->m_Enable = true;
@@ -2140,8 +2106,7 @@ static void SetExEmissionParam(ChrHandle handle, f32 colorBlend, f32 emission) {
     as::Context::current()->done();
 }
 
-// Sets how solid the parts of a character are that are drawn in two passes.
-// 0x71005cd6d0
+/** Sets how solid the parts of a character are that are drawn in two passes. */
 static void SetAlphaToTargetShapes(ChrHandle handle, f32 alpha) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -2152,7 +2117,7 @@ static void SetAlphaToTargetShapes(ChrHandle handle, f32 alpha) {
     }
     as::Context::current()->done();
 }
-// How much of a character can be seen no longer decides how strongly the silhouette shows.
+/** How much of a character can be seen no longer decides how strongly the silhouette shows. */
 static void ResetSilhouetteVisibilitySource(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
@@ -2161,8 +2126,10 @@ static void ResetSilhouetteVisibilitySource(ChrHandle handle) {
     }
 }
 
-// Lets how much of a character can be seen decide how strongly the silhouette shows. Also notes the
-// size of its body.
+/**
+ * Lets how much of a character can be seen decide how strongly the silhouette shows. Also notes the size of
+ * its body.
+ */
 static void SetSilhouetteVisibilitySource(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {

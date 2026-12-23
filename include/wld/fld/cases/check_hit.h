@@ -15,7 +15,7 @@ namespace cases {
 // FIXME: RelayPoint::m_Shape is typed as a collision::hit::ShapeObj; the cases read it as the
 // character of the contact (its handle, position and map model).
 inline chr::Chr* ContactChr(const collision::hit::RelayPoint* point) {
-    return reinterpret_cast<chr::Chr*>(point->m_Shape);
+    return point->m_Chr;
 }
 
 // The RelayPoint::m_Flags bit a contact needs: staying (RELAY_FLAG_STAY), or with
@@ -25,8 +25,8 @@ inline u32 ContactStayMask(const Obj* obj, const collision::hit::RelayPoint* poi
     if ((obj->m_Flags & Obj::FLAG_MESH_SIDE) == 0) {
         return collision::hit::RELAY_FLAG_STAY;
     }
-    if (point->getPlace() == collision::hit::RELAY_PLACE_MESH_SIDE ||
-        ((1u << (point->m_Info->m_Group & 0x1f)) & 0x32c30000) != 0) {
+    if (point->getObjType() == collision::hit::HITOBJTYPE_AREA ||
+        ((1u << (point->m_Info->m_Place & 0x1f)) & 0x32c30000) != 0) {
         return collision::hit::RELAY_FLAG_STAY;
     }
     return collision::hit::RELAY_FLAG_FIRST_STAY;

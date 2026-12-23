@@ -6,11 +6,13 @@
 #include "pouch/pouch.h"
 #include "snd/snd.h"
 
+/** Loads the sounds of the map `name`. */
 static void SetupGroup(const as::string& name) {
     snd::dispos::SetupGroup(name.c_str());
     as::Context::current()->done();
 }
 
+/** Loads the sounds of the loaded map and waits until they are ready. */
 static void SetupGroup() {
     if (as::Context::running()->isFirstCall()) {
         snd::dispos::SetupGroup(pouch::g_PouchData->mapName.c_str());
@@ -24,76 +26,91 @@ static void SetupGroup() {
     }
 }
 
+/** Plays the music of the map `name`. */
 static void PlayBGM(const as::string& name, f32 fade) {
     snd::dispos::PlayBGM(name.c_str(), fade);
     as::Context::current()->done();
 }
 
+/** Plays the music of the loaded map. */
 static void PlayBGM(f32 fade) {
     snd::dispos::PlayBGM(pouch::g_PouchData->mapName.c_str(), fade);
     as::Context::current()->done();
 }
 
+/** Plays the environment music of the map `name`. */
 static void PlayEnvBGM(const as::string& name) {
     snd::dispos::PlayEnvBGM(name.c_str());
     as::Context::current()->done();
 }
 
+/** Plays the environment music of the loaded map. */
 static void PlayEnvBGM() {
     snd::dispos::PlayEnvBGM(pouch::g_PouchData->mapName.c_str());
     as::Context::current()->done();
 }
 
+/** Plays the environment sound of the map `name`. */
 static void PlayEnv(const as::string& name) {
     snd::dispos::PlayEnv(name.c_str());
     as::Context::current()->done();
 }
 
+/** Plays the environment sound of the loaded map. */
 static void PlayEnv() {
     snd::dispos::PlayEnv(pouch::g_PouchData->mapName.c_str());
     as::Context::current()->done();
 }
 
+/** Plays the wind sound of the map `name`. */
 static void PlayWind(const as::string& name) {
     snd::dispos::PlayWind(name.c_str());
     as::Context::current()->done();
 }
 
+/** Plays the wind sound of the loaded map. */
 static void PlayWind() {
     snd::dispos::PlayWind(pouch::g_PouchData->mapName.c_str());
     as::Context::current()->done();
 }
 
+/** Sets up the sound effects bus of the map `name`. */
 static void SetupEffect(const as::string& name) {
     snd::dispos::SetupEffect(name.c_str());
     as::Context::current()->done();
 }
 
+/** Sets up the sound effects bus of the loaded map. */
 static void SetupEffect() {
     snd::dispos::SetupEffect(pouch::g_PouchData->mapName.c_str());
     as::Context::current()->done();
 }
 
+/** Sets up the effect sends of the map `name`. */
 static void SetupAuxBus(const as::string& name) {
     snd::dispos::SetupAuxBus(name.c_str());
     as::Context::current()->done();
 }
 
+/** Sets up the effect sends of the loaded map. */
 static void SetupAuxBus() {
     snd::dispos::SetupAuxBus(pouch::g_PouchData->mapName.c_str());
     as::Context::current()->done();
 }
 
+/** Sets up the surround sound of the map `name`. */
 static void SetupSurround(const as::string& name) {
     snd::dispos::SetupSurround(name.c_str());
     as::Context::current()->done();
 }
 
+/** Sets up the surround sound of the loaded map. */
 static void SetupSurround() {
     snd::dispos::SetupSurround(pouch::g_PouchData->mapName.c_str());
     as::Context::current()->done();
 }
 
+/** Sets up the sound events of the loaded map. */
 static void SetupEvent() {
     snd::dispos::SetupEvent(pouch::g_PouchData->mapName.c_str());
     as::Context::current()->done();

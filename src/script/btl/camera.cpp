@@ -22,14 +22,15 @@
 
 using namespace wld::btl;
 
-// Sets the lowest priority that may move the battle camera; orders with a lower one are ignored.
+/** Sets the lowest priority that may move the battle camera; orders with a lower one are ignored. */
 static void SetPriLimit(s32 prilimit) {
     g_BattleWork->m_Camera->m_PriLimit = prilimit;
     as::Context::current()->done();
 }
 
-// Sets what the battle camera looks at. Its zoom, speeds, limits and offset go back to their usual
-// values.
+/**
+ * Sets what the battle camera looks at. Its zoom, speeds, limits and offset go back to their usual values.
+ */
 static void SetMode(s32 mode, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -50,7 +51,7 @@ static void SetMode(s32 mode, s32 pri) {
     as::Context::current()->done();
 }
 
-// Sets how fast the battle camera moves and zooms, from 0 to 9. Any other value gives 1.
+/** Sets how fast the battle camera moves and zooms, from 0 to 9. Any other value gives 1. */
 static void SetMoveSpeedLv(s32 lv, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -61,7 +62,7 @@ static void SetMoveSpeedLv(s32 lv, s32 pri) {
     as::Context::current()->done();
 }
 
-// Sets how fast the battle camera zooms, from 0 to 9. Any other value gives 1.
+/** Sets how fast the battle camera zooms, from 0 to 9. Any other value gives 1. */
 static void SetZoomSpeedLv(s32 lv, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -70,7 +71,7 @@ static void SetZoomSpeedLv(s32 lv, s32 pri) {
     as::Context::current()->done();
 }
 
-// Sets the zoom of the battle camera.
+/** Sets the zoom of the battle camera. */
 static void SetZoom(s32 zoom, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -79,7 +80,7 @@ static void SetZoom(s32 zoom, s32 pri) {
     as::Context::current()->done();
 }
 
-// Adds to the zoom of the battle camera.
+/** Adds to the zoom of the battle camera. */
 static void AddZoom(s32 zoom, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -88,7 +89,7 @@ static void AddZoom(s32 zoom, s32 pri) {
     as::Context::current()->done();
 }
 
-// Stops the camera shake.
+/** Stops the camera shake. */
 static void NoShake(s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -97,7 +98,7 @@ static void NoShake(s32 pri) {
     as::Context::current()->done();
 }
 
-// Keeps the battle camera from moving up and down, or lets it again.
+/** Keeps the battle camera from moving up and down, or lets it again. */
 static void NoMoveYOnOff(bool onoff, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -106,7 +107,7 @@ static void NoMoveYOnOff(bool onoff, s32 pri) {
     as::Context::current()->done();
 }
 
-// Keeps the battle camera from moving sideways, or lets it again.
+/** Keeps the battle camera from moving sideways, or lets it again. */
 static void NoMoveXOnOff(bool onoff, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -115,7 +116,7 @@ static void NoMoveXOnOff(bool onoff, s32 pri) {
     as::Context::current()->done();
 }
 
-// Keeps the battle camera from moving in depth, or lets it again.
+/** Keeps the battle camera from moving in depth, or lets it again. */
 static void NoMoveZOnOff(bool onoff, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -124,8 +125,7 @@ static void NoMoveZOnOff(bool onoff, s32 pri) {
     as::Context::current()->done();
 }
 
-// Shifts the battle camera by the given amount until the mode changes or OffPosOffsetManual ends
-// it.
+/** Shifts the battle camera by the given amount until the mode changes or OffPosOffsetManual ends it. */
 static void SetPosOffset(f32 x, f32 y, f32 z, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -135,7 +135,7 @@ static void SetPosOffset(f32 x, f32 y, f32 z, s32 pri) {
     as::Context::current()->done();
 }
 
-// Shifts the point the battle camera stands at.
+/** Shifts the point the battle camera stands at. */
 static void SetCameraOffset(f32 x, f32 y, f32 z, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -144,7 +144,7 @@ static void SetCameraOffset(f32 x, f32 y, f32 z, s32 pri) {
     as::Context::current()->done();
 }
 
-// Shifts the point the battle camera looks at.
+/** Shifts the point the battle camera looks at. */
 static void SetTargetOffset(f32 x, f32 y, f32 z, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -153,7 +153,7 @@ static void SetTargetOffset(f32 x, f32 y, f32 z, s32 pri) {
     as::Context::current()->done();
 }
 
-// Ends the shift that SetPosOffset gave the battle camera.
+/** Ends the shift that SetPosOffset gave the battle camera. */
 static void OffPosOffsetManual(s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -163,7 +163,7 @@ static void OffPosOffsetManual(s32 pri) {
     as::Context::current()->done();
 }
 
-// Keeps the battle camera within its limits.
+/** Keeps the battle camera within its limits. */
 static void EnableLimit(s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -172,26 +172,27 @@ static void EnableLimit(s32 pri) {
     as::Context::current()->done();
 }
 
-// Tilts the picture of the battle camera to the side.
+/** Tilts the picture of the battle camera to the side. */
 static void SetViewR(f32 rot) {
     g_BattleWork->m_Camera->m_ViewR = rot;
     as::Context::current()->done();
 }
 
-// Chooses whether sounds are heard from the point given by SetDirectListenerPos instead of from the
-// camera.
+/**
+ * Chooses whether sounds are heard from the point given by SetDirectListenerPos instead of from the camera.
+ */
 static void SetDirectListener(bool v) {
     g_BattleWork->m_Camera->m_DirectListener = v;
     as::Context::current()->done();
 }
 
-// Sets the point that sounds are heard from while SetDirectListener is on.
+/** Sets the point that sounds are heard from while SetDirectListener is on. */
 static void SetDirectListenerPos(const math::Vec3& pos) {
     g_BattleWork->m_Camera->m_DirectListenerPos = pos;
     as::Context::current()->done();
 }
 
-// The id of the unit's body (its first part with PARTSATTR_Body), or -1.
+/** The id of the unit's body (its first part with PARTSATTR_Body), or -1. */
 static inline s32 GetBodyPartsId(unit::BTLUNIT* unit) {
     for (unit::UNITPARTS* parts = unit->m_Parts; parts != nullptr; parts = parts->m_Next) {
         if (parts->m_Attribute & unit::PARTSATTR_Body) {
@@ -201,11 +202,10 @@ static inline s32 GetBodyPartsId(unit::BTLUNIT* unit) {
     return -1;
 }
 
-// Where a part is hit (the GameCube release's BtlUnit_GetHitPos): the part's position plus its
-// hit offsets scaled by the unit's size, mirrored by its side's facing. The side's facing is read
-// before the part's (main loads it ahead of the PARTSATTR_Independence test), and the base offsets
-// are added before the hit offsets: main adds them in that order, and with each vector's three
-// reads close together VectorCombine splits both into scalar loads as main has them.
+/**
+ * Where a part is hit (the GameCube game's BtlUnit_GetHitPos): the part's position plus its hit offsets
+ * scaled by the unit's size, mirrored by its side's facing.
+ */
 static inline math::Vec3 GetHitPos(unit::BTLUNIT* unit, unit::UNITPARTS* parts) {
     s32 face = g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection;
     f32 x, y, z;
@@ -233,38 +233,37 @@ static inline math::Vec3 GetHitPos(unit::BTLUNIT* unit, unit::UNITPARTS* parts) 
     y += unit->m_StatusMg * parts->m_HitOffset.get_y();
     z += unit->m_StatusMg * parts->m_HitOffset.get_z();
     math::Vec3 out(x, y, z);
-    // FAKE: keeps the VectorSet vector live across set_z so the redundant z and w=0 inserts match main.
+    // FAKE: keeps the vector whole, so that set_z writes z and clears w once more.
     FAKE_VALUE_FP(out._v);
     out.set_z(z);
     return out;
 }
 
-// The unit's home position (the GameCube release's BtlUnit_GetHomePos). Inlined after
-// GetBodyPartsId, its read of the unit is the newest use of the unit pointer and sits past the
-// parts loop, so SimplifyCFG keeps getUnit's null path (main's `mov x8, xzr` before the loop).
+/** The unit's home position (the GameCube game's BtlUnit_GetHomePos). */
 static inline math::Vec3 GetHomePos(unit::BTLUNIT* unit) {
-    // FAKE: keeps getUnit's null path alive past GetBodyPartsId's loop (SimplifyCFG).
+    // FAKE: keeps getUnit's null result apart until after GetBodyPartsId's loop.
     FAKE_VALUE(unit);
     float32x4_t raw = unit->m_HomePosition._v;
     float32x2_t z0 = vset_lane_f32(0.0f, vget_high_f32(raw), 1);
-    // FAKE: keeps z0 in v1 so set_z reads v1.s[0] instead of raw.s[2] and reuses v0.
+    // FAKE: keeps z0 apart from the vector it was read from.
     FAKE_VALUE_FP(z0);
     float32x4_t v = vcombine_f32(vget_low_f32(raw), z0);
-    // FAKE: keeps the VectorClearW vector live across set_z so the redundant z and w=0 inserts match main.
+    // FAKE: keeps the vector whole, so that set_z writes z and clears w once more.
     FAKE_VALUE_FP(v);
     math::Vec3 out(v);
     out.set_z(vget_lane_f32(z0, 0));
     return out;
 }
 
-// The 3D camera's view, which the battle camera moves.
+/** The 3D camera's view, which the battle camera moves. */
 static inline gfx::cam::View* GetView() {
     return g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->m_View;
 }
 
-// Homes on the unit `target1` and, unless `target2` is -1, the hit position of `target2`'s
-// body. The priority is not checked.
-// 0x7100760cf0
+/**
+ * Homes on the unit `target1` and, unless `target2` is -1, the hit position of `target2`'s body. The
+ * priority is not checked.
+ */
 static void SetHomingUnit(s32 target1, s32 target2, s32 pri) {
     as::Context* context = as::Context::current();
     BattleCamera* camera = g_BattleWork->m_Camera;
@@ -290,9 +289,10 @@ static void SetHomingUnit(s32 target1, s32 target2, s32 pri) {
     as::Context::current()->done();
 }
 
-// Homes on the part `target1_2` of the unit `target1_1` and, unless `target2_1` is -1, the hit
-// position of the part `target2_2` of `target2_1`.
-// 0x7100760660
+/**
+ * Homes on the part `target1_2` of the unit `target1_1` and, unless `target2_1` is -1, the hit position of
+ * the part `target2_2` of `target2_1`.
+ */
 static void SetHomingUnitParts(s32 target1_1, s32 target1_2, s32 target2_1, s32 target2_2, s32 pri) {
     as::Context* context = as::Context::current();
     BattleCamera* camera = g_BattleWork->m_Camera;
@@ -304,15 +304,15 @@ static void SetHomingUnitParts(s32 target1_1, s32 target1_2, s32 target2_1, s32 
     camera->m_HomingUnit[0] = index;
     camera->m_HomingParts[0] = target1_2;
     unit::BTLUNIT* unit = g_BattleWork->m_Units[index];
-    // Main looks the part up and drops it.
+    // The part is looked up and not used.
     if (unit != nullptr) {
         unit->getParts(target1_2);
     }
     float32x2_t homeZ = vset_lane_f32(0.0f, vget_high_f32(unit->m_HomePosition._v), 1);
-    // FAKE: as in GetHomePos, keeps homeZ apart so set_z reads its lane 0.
+    // FAKE: as in GetHomePos, keeps homeZ apart from its vector.
     FAKE_VALUE_FP(homeZ);
     math::Vec3 home(vcombine_f32(vget_low_f32(unit->m_HomePosition._v), homeZ));
-    // FAKE: as in GetHomePos, keeps the redundant z and w=0 inserts of set_z.
+    // FAKE: as in GetHomePos, set_z writes z and clears w once more.
     FAKE_VALUE_FP(home._v);
     home.set_z(vget_lane_f32(homeZ, 0));
     camera->m_HomingPos[0] = home;
@@ -327,8 +327,7 @@ static void SetHomingUnitParts(s32 target1_1, s32 target1_2, s32 target2_1, s32 
     as::Context::current()->done();
 }
 
-// Homes on the unit `unit` (its part `parts`) and the audience member `no`.
-// 0x71007609c0
+/** Homes on the unit `unit` (its part `parts`) and the audience member `no`. */
 static void SetHomingUnitAudience(s32 unit, s32 parts, s32 no, s32 pri) {
     as::Context* context = as::Context::current();
     BattleCamera* camera = g_BattleWork->m_Camera;
@@ -350,8 +349,7 @@ static void SetHomingUnitAudience(s32 unit, s32 parts, s32 no, s32 pri) {
     as::Context::current()->done();
 }
 
-// Shakes the camera sideways for `frame` frames, with the strength going from `w0` to `w1`.
-// 0x7100760f60
+/** Shakes the camera sideways for `frame` frames, with the strength going from `w0` to `w1`. */
 static void ShakeW(f32 w0, f32 w1, f32 frame, s32 type, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -362,8 +360,7 @@ static void ShakeW(f32 w0, f32 w1, f32 frame, s32 type, s32 pri) {
         camera->m_ShakeTypeW = type;
         camera->m_Flags = flags | CAMERA_FLAG_SHAKE_W;
         camera->m_ShakeFrameW = count;
-        // FAKE: empty asm barrier; the game converts the stored integer back (scvtf from a w
-        // register), which the optimiser would otherwise turn into an FP-register round trip.
+        // FAKE: keeps the count's way through an integer and back to a float.
         FAKE_VALUE(count);
         camera->m_ShakeCountW = static_cast<f32>(count);
         if (!(flags & CAMERA_FLAG_KEEP_POUCH_SHAKE)) {
@@ -373,8 +370,7 @@ static void ShakeW(f32 w0, f32 w1, f32 frame, s32 type, s32 pri) {
     as::Context::current()->done();
 }
 
-// Shakes the camera up and down for `frame` frames, with the strength going from `h0` to `h1`.
-// 0x7100761070
+/** Shakes the camera up and down for `frame` frames, with the strength going from `h0` to `h1`. */
 static void ShakeH(f32 h0, f32 h1, f32 frame, s32 type, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     if (camera->m_PriLimit <= pri) {
@@ -385,8 +381,7 @@ static void ShakeH(f32 h0, f32 h1, f32 frame, s32 type, s32 pri) {
         camera->m_ShakeTypeH = type;
         camera->m_Flags = flags | CAMERA_FLAG_SHAKE_H;
         camera->m_ShakeFrameH = count;
-        // FAKE: empty asm barrier; the game converts the stored integer back (scvtf from a w
-        // register), which the optimiser would otherwise turn into an FP-register round trip.
+        // FAKE: keeps the count's way through an integer and back to a float.
         FAKE_VALUE(count);
         camera->m_ShakeCountH = static_cast<f32>(count);
         if (!(flags & CAMERA_FLAG_KEEP_POUCH_SHAKE)) {
@@ -396,9 +391,10 @@ static void ShakeH(f32 h0, f32 h1, f32 frame, s32 type, s32 pri) {
     as::Context::current()->done();
 }
 
-// Moves the eye to (x, y, z) and the at to (ax, ay, az) over `frame` frames with interpolation
-// `type`, from where the view is now.
-// 0x7100761260
+/**
+ * Moves the eye to (x, y, z) and the at to (ax, ay, az) over `frame` frames with interpolation `type`, from
+ * where the view is now.
+ */
 static void SetMoveTo(f32 x, f32 y, f32 z, f32 ax, f32 ay, f32 az, f32 frame, s32 type, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
     s32 frames = static_cast<s32>(frame);
@@ -420,8 +416,7 @@ static void SetMoveTo(f32 x, f32 y, f32 z, f32 ax, f32 ay, f32 az, f32 frame, s3
     as::Context::current()->done();
 }
 
-// The eye, unscaled.
-// 0x71007617f0
+/** The eye, unscaled. */
 static void GetCameraPos(f32& x, f32& y, f32& z) {
     gfx::cam::View* view = GetView();
     math::Vec3 pos(view->m_Eye);
@@ -431,8 +426,7 @@ static void GetCameraPos(f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// The at, unscaled.
-// 0x71007618f0
+/** The at, unscaled. */
 static void GetTargetPos(f32& x, f32& y, f32& z) {
     gfx::cam::View* view = GetView();
     math::Vec3 pos(view->m_At);
@@ -442,8 +436,7 @@ static void GetTargetPos(f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Waits until the camera has stopped (its last step 0.2 or less); never ends on the first call.
-// 0x7100761bb0
+/** Waits until the camera has stopped (its last step 0.2 or less); never ends on the first call. */
 static void WaitMoveEnd() {
     if (as::Context::running()->isFirstCall()) {
         as::Context::running()->wait();
@@ -463,23 +456,22 @@ static void WaitMoveEnd() {
     context->wait();
 }
 
-// The direction the camera looks in; the same as GetCamDir.
-// 0x7100761f20
+/** The direction the camera looks in; the same as GetCamDir. */
 static f32 GetcamDir() {
     as::Context::current()->done();
     return wld::GetCamDir();
 }
 
-// The direction the camera looks in.
-// 0x7100761fd0
+/** The direction the camera looks in. */
 static f32 GetCamDir() {
     as::Context::current()->done();
     return wld::GetCamDir();
 }
 
-// Where the battle position (x, y, z) is on the screen, in the UI's units from the centre; zero
-// when it is not in view.
-// 0x7100762310
+/**
+ * Where the battle position (x, y, z) is on the screen, in the UI's units from the centre; zero when it is
+ * not in view.
+ */
 static math::Vec3 WorldToScreenPosition(f32& x, f32& y, f32& z) {
     math::Vec3 screen;
     math::Vec3 world(x, y, z);

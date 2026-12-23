@@ -1,8 +1,5 @@
-// gfx::HouseDoorFilter.
-//
-// Lambda numbers: _writeStencilMask's element filter is $_0 and the constructor's lambdas $_1-$_4
-// so the constructor comes
-// last here.
+// gfx::HouseDoorFilter: shows the captured picture through a house's open door. The functions stand in the
+// order in which the game's lambda types are numbered.
 
 #include "gfx/house_door_filter.h"
 
@@ -32,8 +29,10 @@ static_assert(offsetof(HouseDoorFilter, m_UniformBuffer) == 0x6f8, "");
 static_assert(offsetof(HouseDoorFilter, m_MaskWrite) == 0x7f4, "");
 static_assert(sizeof(HouseDoorFilter) == 0x850, "");
 
-// Writes stencil value 1 where the scene's elements of shader type 13 (the house's door shapes) are
-// seen from m_Camera. Inlined into draw.
+/**
+ * Writes stencil value 1 where the scene's elements of shader type 13 (the house's door shapes) are seen from
+ * m_Camera. Inlined into draw.
+ */
 void HouseDoorFilter::_writeStencilMask(CommandBuffer& buffer) {
     {
         std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
@@ -60,10 +59,11 @@ void HouseDoorFilter::_writeStencilMask(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
 }
 
-// While a fade runs: writes the door mask (unless the mode wants none), then blends the picture of the
-// "CaptureImage" render object (the room seen through the door, captured earlier) over the scene,
-// scaled by the fade's alpha, inside or outside the mask by m_StencilMaskMode.
-// 0x7100a7a00c
+/**
+ * While a fade runs: writes the door mask (unless the mode wants none), then blends the picture of the
+ * "CaptureImage" render object (the room seen through the door, captured earlier) over the scene, scaled by
+ * the fade's alpha, inside or outside the mask by m_StencilMaskMode.
+ */
 void HouseDoorFilter::draw(CommandBuffer& buffer) {
     if (!m_IsFading) {
         return;
@@ -105,7 +105,6 @@ void HouseDoorFilter::draw(CommandBuffer& buffer) {
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, texture, m_Sampler.m_Slot);
     {
         nn::gfx::GpuAddress address;
-        // The current buffer's index is read before the address, the buffer taken after (main).
         s32 index = buffer.m_Current;
         m_UniformBuffer.getGpuAddress(&address);
         nn::gfx::CommandBuffer& current = buffer.m_Buffers[index];
@@ -126,7 +125,7 @@ void HouseDoorFilter::draw(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
 }
 
-// 0x7100a79dc0
+/** Advances the fades and writes the alpha to the constants. */
 void HouseDoorFilter::calc() {
     if (!m_IsFading) {
         return;
@@ -187,7 +186,7 @@ void HouseDoorFilter::calc() {
     }
 }
 
-// 0x7100a79cf4
+/** EVENT_RESET ends the filter at once (without showing the map again). */
 bool HouseDoorFilter::onEvent(s32 event, const void* arg) {
     if (event == EVENT_RESET) {
         m_IsFading = false;
@@ -209,7 +208,7 @@ bool HouseDoorFilter::onEvent(s32 event, const void* arg) {
     return event == EVENT_RESET;
 }
 
-// 0x7100a7a710
+/** Bake-fades the materials of `model` whose shader has "use_bake_blend". */
 void HouseDoorFilter::setBakeFadeModel(models::DefaultObj* model) {
     m_BakeFadeModel = model;
     nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
@@ -223,12 +222,19 @@ void HouseDoorFilter::setBakeFadeModel(models::DefaultObj* model) {
     }
 }
 
+/**
+ * Shows the shapes of the bone `bone` on the map model `mapModel` and then on the door (script
+ * HouseDoorFilterShowMapShape).
+ */
 void HouseDoorFilter::showMapShape(models::DefaultObj* mapModel, const char* bone) {
     showBoneShapes(mapModel, bone);
     showBoneShapes(m_DoorShape, bone);
 }
 
-// 0x7100a7ad9c
+/**
+ * Shows the shapes of `model` bound to the bone `bone` or a bone under it (all of them for the root); nothing
+ * when either is null, and `this` is not read.
+ */
 void HouseDoorFilter::showBoneShapes(models::DefaultObj* model, const char* bone) {
     if (model == nullptr || bone == nullptr) {
         return;
@@ -266,17 +272,17 @@ void HouseDoorFilter::showBoneShapes(models::DefaultObj* model, const char* bone
     }
 }
 
-// The shape count of `model`'s resource model.
+/** The shape count of `model`'s resource model. */
 static s32 GetResShapeCount(models::DefaultObj* model) {
     return static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetShapeCount();
 }
 
-// The render object the field map shows now, or null.
+/** The render object the field map shows now, or null. */
 static models::DefaultObj* GetMapModel() {
     return wld::fld::g_Manager->m_GmapManager->getGmap()->m_ModelLoads.m_Model->getCurrentObj();
 }
 
-// Shows every shape of a model.
+/** Shows every shape of a model. */
 static void ShowAllShapes(models::DefaultObj* model) {
     s32 count = GetResShapeCount(model);
     for (s32 i = 0; i < count; i++) {
@@ -284,7 +290,7 @@ static void ShowAllShapes(models::DefaultObj* model) {
     }
 }
 
-// Hides every shape of a model except those that serve as the filter's mask.
+/** Hides every shape of a model except those that serve as the filter's mask. */
 static void HideShapesNotCaptureMask(models::DefaultObj* model) {
     s32 count = GetResShapeCount(model);
     for (s32 i = 0; i < count; i++) {
@@ -294,6 +300,7 @@ static void HideShapesNotCaptureMask(models::DefaultObj* model) {
     }
 }
 
+/** Ends the filter: the fades are reset, the map shown again and the bake fades of m_BakeFadeModel undone. */
 void HouseDoorFilter::end() {
     m_IsFading = false;
     m_UsesExtAlphaFade = false;
@@ -315,6 +322,7 @@ void HouseDoorFilter::end() {
     m_BakeFadeMaterials.clear();
 }
 
+/** Shows the whole map again. */
 void HouseDoorFilter::showMapAll() {
     if (models::DefaultObj* map = GetMapModel()) {
         ShowAllShapes(map);
@@ -324,6 +332,7 @@ void HouseDoorFilter::showMapAll() {
     }
 }
 
+/** Hides the map shapes outside the capture mask. */
 void HouseDoorFilter::hideMapShapeNotCaptureMask() {
     if (models::DefaultObj* map = GetMapModel()) {
         HideShapesNotCaptureMask(map);
@@ -335,7 +344,7 @@ void HouseDoorFilter::hideMapShapeNotCaptureMask() {
 
 namespace {
 
-// The arguments as main builds them for a stencil-tested filter: cleared as a whole, then set.
+/** The arguments of a stencil-tested filter. */
 ScreenSpaceObj::InitArg MakeStencilInitArg(s32 mode, bool test, u8 ref, u8 readMask, u8 writeMask, bool clears) {
     ScreenSpaceObj::InitArg arg = {};
     arg.m_BlendMode = mode;
@@ -350,8 +359,7 @@ ScreenSpaceObj::InitArg MakeStencilInitArg(s32 mode, bool test, u8 ref, u8 readM
 
 }  // namespace
 
-// Incomplete: the parameters set up before the states are not mapped.
-// 0x7100a794b4
+/** Loads the shader "blend_capture" and makes the sampler, the constants and the stencil states. */
 HouseDoorFilter::HouseDoorFilter(Manager& manager)
     : ScreenSpaceObj(manager, MakeStencilInitArg(3, false, 0, 7, 7, true)) {
     m_Shader = std::make_shared<Shader>("housedoor", "blend_capture");
@@ -419,7 +427,6 @@ HouseDoorFilter::HouseDoorFilter(Manager& manager)
         &m_Finalizer);
 }
 
-// 0x7100a79a48
 HouseDoorFilter::~HouseDoorFilter() {
     util::FinalizeBlendState(&m_Blend);
     m_Sampler.finalize();

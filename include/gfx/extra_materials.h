@@ -2,8 +2,8 @@
 
 // gfx::ExtraMaterials (the name is the one of its constructor's lambda): the material constants the
 // scenes' pixel shaders read from a storage buffer (slot 3). The renderer keeps one
-// (Renderer::m_ExtraMaterials) and updates it every frame; gfx::models::ModelMaterial registers its
-// material with add. Member names are invented (NAME_PROVENANCE.md).
+// (Renderer::m_ExtraMaterials) and updates it every frame; gfx::models::ModelMaterial registers its material
+// with add. Member names are invented.
 
 #include <string>
 
@@ -28,7 +28,7 @@ public:
     static const size_t LIGHT_SIZE = 0x80;
     size_t getSize() const { return m_Count * LIGHT_SIZE + HEADER_SIZE; }
 
-    // A material as the model gives it (0x110 bytes; ModelMaterial keeps one at 0x2d0).
+    /** A material as the model gives it (0x110 bytes; ModelMaterial keeps one at 0x2d0). */
     struct Entry {
         const void* m_Key = nullptr;    // 0x00: what an added slot is found again by
         // A row of its own (use_extra 2 or 3, or a SpecularIBL user data; ModelMaterial):
@@ -46,7 +46,7 @@ public:
         f32 m_Alpha = 1.0f;             // 0x1c: ModelMaterial gives it ext_transFSPow as well
         f32 m_Scale = 1.0f;             // 0x20
         // The "_bs" variation's m_Front (ext_transHDR_back, ext_transAmb_back,
-        // ext_transFSPow_back). FIXME: main's Entry leaves m_Back[0] uninitialized.
+        // ext_transFSPow_back).
         f32 m_Back[3] = {0.0f, 0.0f, 1.0f};  // 0x24
         // Placed at the character slot m_CharaSlot (ext_auto_translucent n >= 1: slot n - 1)
         bool m_HasCharaSlot = false;    // 0x30
@@ -60,12 +60,12 @@ public:
         bool m_HasEmission = false;     // 0x70
         u8 pad_71[0x80 - 0x71];
         nn::util::Vector3fType m_Emission = {{1.0f, 1.0f, 1.0f, 0.0f}};  // 0x80
-        f32 m_Roughness = 0.0f;         // 0x90: ext_specularMaskByAlbedo
-        // ext_bloomMask; 1 with m_IsMetal (FIXME: the bloom mask, the name is the first guess)
-        f32 m_Metalness = 0.0f;         // 0x94
+        f32 m_SpecularMaskByAlbedo = 0.0f;         // 0x90: ext_specularMaskByAlbedo
+        // ext_bloomMask; 1 with m_HasNoBloom
+        f32 m_BloomMask = 0.0f;         // 0x94
         // The type's third slot: set by the render info apply_bloom 0 (no bloom), which also
-        // makes m_Metalness 1 (FIXME: the name is the first guess)
-        bool m_IsMetal = false;         // 0x98
+        // makes the bloom mask 1
+        bool m_HasNoBloom = false;         // 0x98
         u8 pad_99[0x9c - 0x99];
         f32 m_Specular = 1.0f;          // 0x9c
         f32 m_Direction = -1.0f;        // 0xa0
@@ -86,11 +86,11 @@ public:
         std::string m_Name;             // 0xf8
     };
 
-    // What update writes for each slot (0x80 bytes).
+    /** What update writes for each slot (0x80 bytes). */
     struct GpuEntry {
         f32 m_IsVariation;   // 0x00
         f32 m_FacesFront;    // 0x04
-        f32 m_Metalness;     // 0x08
+        f32 m_BloomMask;     // 0x08
         f32 m_Layer;         // 0x0c
         f32 m_Front[2];      // 0x10: swapped
         f32 m_FrontZ;        // 0x18
@@ -103,7 +103,7 @@ public:
         f32 m_Specular;      // 0x3c
         f32 m_Mode;          // 0x40
         f32 m_Value;         // 0x44
-        f32 m_Roughness;     // 0x48
+        f32 m_SpecularMaskByAlbedo;     // 0x48
         f32 m_IsLit;         // 0x4c
         f32 m_Softness;      // 0x50
         u8 pad_54[0x58 - 0x54];
@@ -115,12 +115,12 @@ public:
         u64 m_MaskTextureHandle;  // 0x78
     };
 
-    ExtraMaterials(Manager& manager, Renderer& renderer);  // 0x71003816dc
-    ~ExtraMaterials();                                     // 0x7100381a38
+    ExtraMaterials(Manager& manager, Renderer& renderer);
+    ~ExtraMaterials();
 
-    // Writes every slot in use into the buffer for this frame (0x7100381b68).
+    /** Writes every slot in use into the buffer for this frame. */
     void update();
-    // Puts `entry` in its slot and returns the slot (0x7100381e9c).
+    /** Puts `entry` in its slot and returns the slot. */
     s32 add(const Entry& entry);
 
     Manager* m_Manager;                  // 0x00
@@ -135,7 +135,7 @@ static_assert(sizeof(ExtraMaterials) == 0x11140, "ExtraMaterials layout");
 static_assert(offsetof(ExtraMaterials, m_Sampler) == 0x110b8, "ExtraMaterials layout");
 static_assert(sizeof(ExtraMaterials::Entry) == 0x110, "ExtraMaterials::Entry layout");
 static_assert(offsetof(ExtraMaterials::Entry, m_Alpha) == 0x1c, "ExtraMaterials::Entry layout");
-static_assert(offsetof(ExtraMaterials::Entry, m_Roughness) == 0x90, "ExtraMaterials::Entry layout");
+static_assert(offsetof(ExtraMaterials::Entry, m_SpecularMaskByAlbedo) == 0x90, "ExtraMaterials::Entry layout");
 static_assert(offsetof(ExtraMaterials::Entry, m_Intensity) == 0xb0, "ExtraMaterials::Entry layout");
 static_assert(offsetof(ExtraMaterials::Entry, m_Name) == 0xf8, "ExtraMaterials::Entry layout");
 static_assert(sizeof(ExtraMaterials::GpuEntry) == 0x80, "ExtraMaterials::GpuEntry layout");

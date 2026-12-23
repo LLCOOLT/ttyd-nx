@@ -54,7 +54,7 @@ ShapeObjManager::~ShapeObjManager() {
     m_ObjAlloc.Finalize();
 }
 
-// A character without a collision shape.
+/** A character without a collision shape. */
 void NoShapeCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {}
 
 void NoShapeCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
@@ -67,7 +67,7 @@ void NoShapeCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {}
 
 void NoShapeCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {}
 
-// The controller of the shape kinds without one of their own.
+/** The controller of the shape kinds without one of their own. */
 void UndefinedCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {}
 
 void UndefinedCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
@@ -81,9 +81,8 @@ void UndefinedCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {}
 void UndefinedCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {}
 
 
-// 0x71002277d0
-u32 GetRelayMeshAttribute(u32 group) {
-    RelayPoint* point = GetRelayTable().findKind(group, RELAY_PLACE_MESH);
+u32 GetRelayMeshAttribute(u32 place) {
+    RelayPoint* point = GetRelayTable().findObjType(place, HITOBJTYPE_MAP);
     if (point == nullptr) {
         return 0;
     }
@@ -91,20 +90,19 @@ u32 GetRelayMeshAttribute(u32 group) {
     return mesh != nullptr ? mesh->attribute : 0;
 }
 
-// 0x71002279d0
-bool ForEachRelayPoint(u32 groupMask, const wld::chr::Chr* chr, std::function<void(RelayPoint*)> func) {
+bool ForEachRelayPoint(u32 placeMask, const wld::chr::Chr* chr, std::function<void(RelayPoint*)> func) {
     RelayTable& table = GetRelayTable();
     std::function<void(RelayPoint*)> call(func);
     bool found = false;
-    for (u32 group = 0; group < RelayTable::GROUP_MAX; group++) {
-        if (((groupMask >> group) & 1) == 0) {
+    for (u32 place = 0; place < RelayTable::PLACE_MAX; place++) {
+        if (((placeMask >> place) & 1) == 0) {
             continue;
         }
-        RelayPoint* point = table.m_Lists[group];
+        RelayPoint* point = table.m_Lists[place];
         while (point != nullptr) {
             RelayPoint* last = nullptr;
             for (; point != nullptr; point = point->m_Next) {
-                if (point->m_Info->m_Group == group) {
+                if (point->m_Info->m_Place == place) {
                     last = point;
                     if ((point->m_Flags & RELAY_FLAG_STAY) != 0) {
                         break;
@@ -122,7 +120,6 @@ bool ForEachRelayPoint(u32 groupMask, const wld::chr::Chr* chr, std::function<vo
     return found;
 }
 
-// 0x71002278a0
 bool CheckBranch(wld::chr::Chr* chr, const char* branch, const char* node) {
     if (chr == nullptr) {
         return false;
@@ -131,12 +128,13 @@ bool CheckBranch(wld::chr::Chr* chr, const char* branch, const char* node) {
         return false;
     }
     std::shared_ptr<mesh::MeshData> data = chr->m_MapMesh;
-    return IsInCollisionGroup(branch, node, reinterpret_cast<const CCollisionSceneWiiU*>(data->m_Scene.get()));
+    return IsInCollisionGroup(branch, node, static_cast<const CCollisionSceneWiiU*>(data->m_Scene.get()));
 }
 
 // ---- the objects -------------------------------------------------------------------------------
 
 namespace {
+/** Makes a collision object in the pool's memory `mem`. */
 inline object::ObjRoot* CreateObjRoot(void* mem) {
     object::ObjRoot* obj = static_cast<object::ObjRoot*>(mem);
     std::memset(mem, 0, 56);
@@ -158,14 +156,12 @@ inline object::ObjRoot* CreateObjRoot(void* mem) {
 }
 }  // namespace
 
-// 0x7100226d08
 object::ObjRoot* ShapeObjManager::createObj() {
     object::ObjRoot* obj = CreateObjRoot(m_ObjAlloc.Alloc());
     m_ActiveObjects.push_back(obj);
     return obj;
 }
 
-// 0x7100226f48
 void ShapeObjManager::removeObj(object::ObjRoot* obj) {
     if (obj == nullptr) {
         return;
@@ -178,11 +174,10 @@ void ShapeObjManager::removeObj(object::ObjRoot* obj) {
     if (it != m_ActiveObjects.end()) {
         m_ActiveObjects.erase(it);
     }
-    obj->m_User = nullptr;
+    obj->m_Chr = nullptr;
     m_RemovedObjects.push_back(obj);
 }
 
-// 0x7100227110
 void ShapeObjManager::cleanup() {
     for (object::ObjRoot* obj : m_RemovedObjects) {
         if (obj != nullptr) {
@@ -203,7 +198,6 @@ void ShapeObjManager::cleanup() {
 
 namespace object {
 
-// 0x710022767c
 // FAKE: noinline: main calls it out of line from ShapeObjManager::cleanup.
 __attribute__((noinline)) ObjRoot::~ObjRoot() {}
 

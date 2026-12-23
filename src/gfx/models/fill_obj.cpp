@@ -8,7 +8,6 @@
 namespace gfx {
 namespace models {
 
-// 0x7100271ccc
 FillObj::~FillObj() {
     Manager* manager = g_Manager;
     m_VertexState.m_State.Finalize(&manager->m_Device);
@@ -24,8 +23,7 @@ FillObj::~FillObj() {
     m_Memory->destroy();
 }
 
-// Adds the fill to `manager` as a single element. Returns true.
-// 0x7100272080
+/** Adds the fill to `manager` as a single element. Returns true. */
 bool FillObj::collect(element::Manager& manager, CollectType type) const {
     element::DrawFunc draw = [this](CommandBuffer& buffer, ModelShaderType shaderType) {
         const_cast<FillObj*>(this)->draw(buffer);
@@ -39,7 +37,7 @@ bool FillObj::collect(element::Manager& manager, CollectType type) const {
     return true;
 }
 
-// Inlined into the constructor.
+/** Inlined into the constructor. */
 inline void FillObj::initializeStates() {
     {
         nn::gfx::BlendStateInfo info = {};
@@ -86,8 +84,8 @@ inline void FillObj::initializeStates() {
         size_t align = nn::gfx::Buffer::GetBufferAlignment(device, info);
         ptrdiff_t offset = memory->allocate(align, 0x10);
         m_IndexBuffer.Initialize(device, info, &memory->m_Pool, offset, info.GetSize());
-        static const u32 kIndices[4] = {0, 1, 2, 3};
-        memcpy(m_IndexBuffer.Map(), kIndices, sizeof(kIndices));
+        static const u32 INDICES[4] = {0, 1, 2, 3};
+        memcpy(m_IndexBuffer.Map(), INDICES, sizeof(INDICES));
         m_IndexBuffer.Unmap();
     }
     {
@@ -115,9 +113,8 @@ inline void FillObj::initializeStates() {
     }
 }
 
-// 0x7100271618
 FillObj::FillObj(Manager* manager, SceneObj* scene, const char* const& name)
-    : ModelObj(*manager, scene, reinterpret_cast<const ModelObj::InitArg&>(name)), m_ConstantBuffer(), m_Unk7c0(0) {
+    : ModelObj(*manager, scene, reinterpret_cast<const ModelObj::InitArg&>(name)), m_ConstantBuffer(), reserved_7c0(0) {
     m_Color = nn::util::Color4f::ConstantBlack;
 
     GpuMemory::InitArg memoryArg;
@@ -134,7 +131,7 @@ FillObj::FillObj(Manager* manager, SceneObj* scene, const char* const& name)
     m_Shader->selectProgram();
 }
 
-// 0x7100271eb8
+/** Draws the full-screen quad in the fill colour. */
 void FillObj::draw(CommandBuffer& buffer) {
     buffer.current().SetVertexState(&m_VertexState.m_State);
     auto* program = m_Shader->m_Program;
@@ -144,14 +141,14 @@ void FillObj::draw(CommandBuffer& buffer) {
         f32 m_Pos[3];
         f32 m_Color[4];
     };
-    static const Vertex kVertices[4] = {
+    static const Vertex VERTICES[4] = {
         {{-1.0f, 1.0f, 0.0f}, {}},
         {{-1.0f, -1.0f, 0.0f}, {}},
         {{1.0f, 1.0f, 0.0f}, {}},
         {{1.0f, -1.0f, 0.0f}, {}},
     };
     Vertex* vertices = m_ConstantBuffer.map<Vertex>();
-    memcpy(vertices, kVertices, sizeof(kVertices));
+    memcpy(vertices, VERTICES, sizeof(VERTICES));
     for (s32 i = 0; i < 4; i++) {
         vertices[i].m_Color[0] = m_Color.v[0];
         vertices[i].m_Color[1] = m_Color.v[1];

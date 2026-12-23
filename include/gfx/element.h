@@ -1,9 +1,8 @@
 #pragma once
 
-// gfx::element: the draw elements that models collect each frame (ModelObj::collect) and that
-// the render objects pick and sort with std::function<bool(const gfx::element::Element*)>
-// filters (main's RTTI), and the lists the scenes pick them into. Only the parts the decompiled
-// code reads are mapped; the names are invented (NAME_PROVENANCE.md).
+// gfx::element: the draw elements that models collect each frame (ModelObj::collect) and that the render
+// objects pick and sort with std::function<bool(const gfx::element::Element*)> filters, and the lists the
+// scenes pick them into.
 
 #include <algorithm>
 #include <array>
@@ -29,18 +28,20 @@ namespace gfx {
 class CommandBuffer;
 enum ModelShaderType : u64;
 
-// A step of a render pass (RTTI names the type in element::Manager's draw hook and depth-stencil setup). Only the value
-// the hooks compare is named; its name is provisional.
+/**
+ * A step of a render pass (RTTI names the type in element::Manager's draw hook and depth-stencil setup). Only
+ * the value the hooks compare is named;
+ */
 enum SubRenderPass : s32 {
     SUB_RENDER_PASS_DEPTH = 1,
 };
 
 namespace element {
 
-// A pointer to the object that made an element, with the object's type.
+/** A pointer to the object that made an element, with the object's type. */
 class Owner {
 public:
-    // The object, if it is a T.
+    /** The object, if it is a T. */
     template <class T>
     T* get() const {
         return m_Type == &typeid(T) ? static_cast<T*>(m_Object) : nullptr;
@@ -52,21 +53,22 @@ public:
 static_assert(sizeof(Owner) == 0x10, "Owner layout");
 static_assert(offsetof(Owner, m_Type) == 0x8, "Owner layout");
 
-// Draws an element's model.
+/** Draws an element's model. */
 typedef std::function<void(CommandBuffer&, ModelShaderType)> DrawFunc;
 
 class Element {
 public:
-    // Where the element goes in the scenes' draw order: 0 for the opaque ones, 1 and 2 for the
-    // blended ones by blend type, last (0xff) the elements with other render flags. Only inlined
-    // copies exist (ThinLTO imports it into the scenes' sort functions).
+    /**
+     * Where the element goes in the scenes' draw order: 0 for the opaque ones, 1 and 2 for the blended ones
+     * by blend type, last (0xff) the elements with other render flags.
+     */
     u32 getBlendRank() const;
 
     // m_Flags: the element is drawn into gfx::post::Bloom's mask.
     static const u8 FLAG_BLOOM_MASK = 1 << 5;
     // m_FilterFlags: the element is drawn into gfx::GlowFilter's stencil mask.
     static const u8 FILTER_FLAG_GLOW = 1 << 6;
-    // m_FilterFlags: the element takes no sun shadow (gfx::ShadowReceiver's mask; provisional name).
+    // m_FilterFlags: the element takes no sun shadow (gfx::ShadowReceiver's mask).
     static const u8 FILTER_FLAG_NO_SUN_SHADOW = 1 << 7;
 
     const char* m_Name = nullptr;  // 0x00: the model's render object name, or null
@@ -110,8 +112,10 @@ static_assert(offsetof(Element, m_Owner) == 0x68, "Element layout");
 typedef std::function<bool(const Element*)> Filter;
 typedef std::function<bool(const Element*, const Element*)> Compare;
 
-// The first part of an ElementArg: the element's name and how it is drawn (0x28 bytes).
-// ElementArg's constructor value-initialises it (one 0x28-byte zeroing before the fields are set).
+/**
+ * The first part of an ElementArg: the element's name and how it is drawn (0x28 bytes). ElementArg's
+ * constructor value-initialises it (one 0x28-byte zeroing before the fields are set).
+ */
 struct ElementArgHead {
     const char* m_Name;   // 0x00: the model's render object name; Element 0x00
     s32 m_CollectType;    // 0x08: Element::m_CollectType
@@ -126,8 +130,10 @@ struct ElementArgHead {
 static_assert(sizeof(ElementArgHead) == 0x28, "ElementArgHead layout");
 static_assert(offsetof(ElementArgHead, m_Flags) == 0x20, "ElementArgHead layout");
 
-// The second part of an ElementArg: where the element sorts (0x10 bytes, its padding a member so
-// the value-initialisation zeroes all 16 bytes).
+/**
+ * The second part of an ElementArg: where the element sorts (0x10 bytes, its padding a member so the
+ * value-initialisation zeroes all 16 bytes).
+ */
 struct ElementArgDepth {
     const math::Vec3* m_Position;  // 0x00: the point the depth is measured to, if any
     f32 m_Depth;                   // 0x08: the depth without a position
@@ -137,10 +143,10 @@ struct ElementArgDepth {
 static_assert(sizeof(ElementArgDepth) == 0x10, "ElementArgDepth layout");
 static_assert(offsetof(ElementArgDepth, m_IsSorted) == 0xc, "ElementArgDepth layout");
 
-// What a model's collect gives Manager::add for one element (0x50 bytes; copied into the
-// Element, where the offsets differ). The constructor is out of line (element_manager.cpp): main
-// zeroes both parts, then stores every default after them, the zero ones included; inlined only
-// at the link, the stores keep MemCpyOpt from folding the zeroing into one block
+/**
+ * What a model's collect gives Manager::add for one element (0x50 bytes; copied into the Element, where the
+ * offsets differ).
+ */
 struct ElementArg : ElementArgHead, ElementArgDepth {
     ElementArg();
 
@@ -156,9 +162,9 @@ static_assert(sizeof(ElementArg) == 0x50, "ElementArg layout");
 
 // FAKE: a filter or compare lambda turned into its std::function by a function template with a
 // deduced return type, which clang instantiates (and mangles with the lambda's type) while the
-// caller is parsed. Main numbers such lambdas before the file's other lambdas, the order this
-// gives. The filter is taken by value: a filter lambda with padding (VirtualScene::draw's [this,
-// i]) built in a loop otherwise keeps the previous iteration's padding bits.
+// caller is parsed. The original numbers such lambdas before the file's other lambdas, the order this
+// gives. The filter is taken by value: a filter lambda with padding (VirtualScene::draw's [this, i]) built in a loop otherwise keeps the
+// previous iteration's padding bits.
 template <class F>
 auto MakeFilter(F filter) {
     return Filter(static_cast<F&&>(filter));
@@ -172,48 +178,49 @@ class List;
 
 class Manager {
 public:
-    // Adds an element drawn by `draw` (0x71002439f8).
+    /** Adds an element drawn by `draw`. */
     void add(DrawFunc&& draw, const ElementArg& arg);
-    // How a manager is built (passed to the constructor).
+    /** How a manager is built (passed to the constructor). */
     struct InitArg {
-        bool m_Flag;                // 0x00: kept at 0x8a0; its use is not traced
+        bool m_Flag;                // 0x00: kept at 0x8a0; its use is unknown
         s32 m_FrontFace;            // 0x04: of the rasterizer states
         bool m_DisablesDepthClip;   // 0x08
         s32 m_Capacity;             // 0x0c: the number of elements
         const char* m_Name;         // 0x10
     };
 
-    explicit Manager(const InitArg& arg);  // 0x7100241624
-    ~Manager();                            // 0x7100241f84
+    explicit Manager(const InitArg& arg);
+    ~Manager();
 
-    // Gathers the elements `filter` accepts into the picked list and returns their number
-    // (0x7100242e98).
+    /** Gathers the elements `filter` accepts into the picked list and returns their number. */
     s32 pickup(const Filter& filter, s32 mode);
-    // The same, then sorts the picked list with `compare` (0x7100243054).
+    /** The same, then sorts the picked list with `compare`. */
     s32 pickup(const Filter& filter, const Compare& compare);
-    // Picks every element, sorted with `compare`, and returns their number (0x7100243224).
+    /** Picks every element, sorted with `compare`, and returns their number. */
     s32 pickupAll(const Compare& compare);
-    // Gathers the elements `filter` accepts into `list`, sorts them with `compare` and returns
-    // their number (0x71002433b4).
+    /**
+     * Gathers the elements `filter` accepts into `list`, sorts them with `compare` and returns their number.
+     */
     s32 pickup(List* list, const Filter& filter, const Compare& compare) const;
-    // The same, sorted farthest first. Only inlined copies exist: every caller imports it at
-    // link time, and its sort (0x7100244040) is local to element_manager.cpp.
+    /** The same, sorted farthest first. */
     s32 pickup(List* list, const Filter& filter) const;
-    // The same without a sort: `list` keeps the manager's order. Only inlined copies exist.
+    /** The same without a sort: `list` keeps the manager's order. */
     s32 pickupUnsorted(List* list, const Filter& filter) const;
-    // Draws the picked elements with model shader `shaderType`; returns how many were drawn
-    // (0x7100243498).
+    /** Draws the picked elements with model shader `shaderType`; returns how many were drawn. */
     s32 drawPicked(CommandBuffer& buffer, s32 shaderType, u64 flags);
-    // The same on the worker pool when the manager is parallel (0x71002436b8; provisional name).
+    /** The same on the worker pool when the manager is parallel. */
     void drawPickedParallel(CommandBuffer& buffer, s32 shaderType, u64 flags);
-    // The body of the two worker threads of a parallel manager: each draws its half of the
-    // picked elements into its own command buffer when drawPickedParallel starts it
-    // (0x71002437b4; the argument is a TaskArg).
+    /**
+     * The body of the two worker threads of a parallel manager: each draws its half of the picked elements
+     * into its own command buffer when drawPickedParallel starts it (the argument is a TaskArg).
+     */
     static void drawTask(void* arg);
     void setDrawStep(s32 step) { m_DrawStep = step; }
-    // Sets the blend, rasterizer and depth-stencil states `element` needs after `previous` (null
-    // for the first element drawn); `stateMask` bits 0-2 skip one of the three (0x71002411f0).
-    // Sets the blend state of `element` in state set `variant` (inlined into applyStates).
+    /**
+     * Sets the blend, rasterizer and depth-stencil states `element` needs after `previous` (null for the
+     * first element drawn); `stateMask` bits 0-2 skip one of the three. Sets the blend state of `element` in
+     * state set `variant`.
+     */
     // FAKE: always_inline, and the index read before the choice.
     __attribute__((always_inline)) inline void setBlendState(CommandBuffer& buffer, const Element* element,
                                                              s32 variant) const;
@@ -235,19 +242,17 @@ public:
     static const s32 VARIANT_COUNT = 3;
     static const s32 BLEND_STATE_COUNT = 15;
     static const s32 BLEND_STATE_OPAQUE = 0;
-    // Main builds and destroys each row through std::array's constructor and destructor
-    // (0x7100243ef8, 0x7100243f84), so the rows are likely std::array in the original.
     mutable std::array<nn::gfx::BlendState, BLEND_STATE_COUNT> m_BlendStates[VARIANT_COUNT];  // 0x90
     // Changed in place for each element: the cull mode, the depth and stencil tests.
     mutable nn::gfx::RasterizerState m_RasterizerStates[VARIANT_COUNT];      // 0x798
     mutable nn::gfx::DepthStencilState m_DepthStencilStates[VARIANT_COUNT];  // 0x828
     // How the elements are viewed: 0 with the camera's matrices, 1 from the camera's eye, 2 for an
-    // orthographic scene (set by the scenes' calc; provisional name).
+    // orthographic scene (set by the scenes' calc).
     s32 m_ViewMode;  // 0x87c
     // The camera's eye, for view mode 1 (set by SceneObj::_update).
     nn::util::Vector3fType m_Eye;  // 0x880
-    // The step of the scene's drawing in progress (SceneObj::drawMain sets 1, then 2); copied
-    // into the lists picked from the manager (provisional name).
+    // The step of the scene's drawing in progress (SceneObj::drawMain sets 1, then 2); copied into the lists
+    // picked from the manager.
     s32 m_DrawStep;  // 0x890
     // What drawPickedParallel hands the worker threads: the state mask and the model shader.
     s32 m_TaskStateMask;   // 0x894
@@ -256,7 +261,7 @@ public:
     // The command buffers the worker threads record into ("element_%d").
     static const s32 TASK_COUNT = 2;
     CommandBuffer* m_TaskBuffers[TASK_COUNT];  // 0x8a8
-    // A worker thread's argument.
+    /** A worker thread's argument. */
     struct TaskArg {
         s32 m_Index;         // 0x00
         Manager* m_Manager;  // 0x08
@@ -273,14 +278,13 @@ public:
     s32 m_FrontFace;   // 0xca0: InitArg::m_FrontFace
     bool m_DepthTest;  // 0xca4: the elements are depth tested
     u8 pad_ca5[0xcb0 - 0xca5];
-    // Sets up the depth-stencil state of an element instead of the manager's own rules, when set.
+    /** Sets up the depth-stencil state of an element instead of the manager's own rules, when set. */
     std::function<void(SubRenderPass, nn::gfx::DepthStencilState&, const Element*, const Element*, bool)>
         m_DepthStencilSetup;  // 0xcb0
     // The state the setup function is given, instead of the variant's.
     nn::gfx::DepthStencilState* m_DepthStencilOverride;  // 0xce0
     u8 pad_ce8[0xcf0 - 0xce8];
-    // Called for each element drawn (wld::GfxObj sets one on the field's 2D scene; provisional
-    // name).
+    /** Called for each element drawn (wld::GfxObj sets one on the field's 2D scene). */
     std::function<void(CommandBuffer&, const Element*, SubRenderPass)> m_DrawHook;  // 0xcf0
 };
 static_assert(offsetof(Manager, m_Threads) == 0x8e8, "element::Manager layout");
@@ -291,17 +295,19 @@ static_assert(offsetof(Manager::InitArg, m_Name) == 0x10, "Manager::InitArg layo
 static_assert(sizeof(Manager::TaskArg) == 0x10, "Manager::TaskArg layout");
 static_assert(offsetof(Manager::TaskArg, m_Manager) == 0x8, "Manager::TaskArg layout");
 
-// The elements a scene picked from a manager, in draw order.
+/** The elements a scene picked from a manager, in draw order. */
 class List {
 public:
-    // Appends `element` (0x7100240f74).
+    /** Appends `element`. */
     void add(const Element* element);
-    // Draws the elements with the manager's state set `variant` and model shader `shaderType`;
-    // returns how many were drawn (0x710024109c).
+    /**
+     * Draws the elements with the manager's state set `variant` and model shader `shaderType`; returns how
+     * many were drawn.
+     */
     s32 draw(CommandBuffer& buffer, s32 variant, s32 stateMask, u64 shaderType) const;
     void setDrawStep(s32 step) { m_DrawStep = step; }
 
-    // FAKE: the global operator new's body as a class one (see eft::Emitter::operator new): main
+    // FAKE: the global operator new's body as a class one (see eft::Emitter::operator new): the original
     // still tests the owning pointer it has just cleared after allocating the list
     // (SceneObjOrthoClipZ's constructor), which the builtin `new` lets the optimiser skip.
     static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
@@ -309,7 +315,7 @@ public:
     std::vector<const Element*> m_Elements;  // 0x00
     const Manager* m_Manager = nullptr;  // 0x18: the manager the elements were picked from
     s32 m_DrawStep = 0;                  // 0x20: the manager's when they were picked
-    bool m_IsDrawn = false;              // 0x24: cleared by each pickup (provisional name)
+    bool m_IsDrawn = false;  // 0x24: cleared by each pickup
 };
 static_assert(sizeof(List) == 0x28, "List layout");
 static_assert(offsetof(List, m_IsDrawn) == 0x24, "List layout");

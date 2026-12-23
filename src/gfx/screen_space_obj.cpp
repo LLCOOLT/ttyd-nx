@@ -45,11 +45,13 @@ ScreenSpaceObj::~ScreenSpaceObj() {
     util::FinalizeBlendState(&m_Blend);
 }
 
+/** Hands the object to the manager's delayed deletion. */
 bool ScreenSpaceObj::destroy() {
     m_Manager->delayDelete(this);
     return false;
 }
 
+/** Follows the manager's screen size. */
 void ScreenSpaceObj::calc() {
     s32 width = g_Manager->m_Width;
     s32 height = g_Manager->m_Height;
@@ -59,7 +61,7 @@ void ScreenSpaceObj::calc() {
     }
 }
 
-// Covers the screen with one triangle, using the pass's states and whatever shader is loaded.
+/** Covers the screen with one triangle, using the pass's states and whatever shader is loaded. */
 void ScreenSpaceObj::draw(CommandBuffer& buffer) {
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetDepthStencilState(&m_DepthStencil);

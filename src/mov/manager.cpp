@@ -22,7 +22,7 @@
 
 namespace mov {
 
-// A plane or colour texture of `width` x `height` in `format`.
+/** A plane or colour texture of `width` x `height` in `format`. */
 static nn::gfx::TextureInfo MovieTextureInfo(s32 width, s32 height, nn::gfx::ImageFormat format) {
     nn::gfx::TextureInfo info = {};
     info.SetDefault();
@@ -33,6 +33,7 @@ static nn::gfx::TextureInfo MovieTextureInfo(s32 width, s32 height, nn::gfx::Ima
     return info;
 }
 
+/** `offset` aligned for a texture of `width` x `height` in `format`, plus the memory it needs. */
 size_t AddTextureSize(size_t offset, s32 width, s32 height, nn::gfx::ImageFormat format) {
     size_t size;
     size_t alignment;
@@ -41,7 +42,7 @@ size_t AddTextureSize(size_t offset, s32 width, s32 height, nn::gfx::ImageFormat
     return size + ((offset + alignment - 1) & -alignment);
 }
 
-// The heap the movie library allocates from.
+/** The heap the movie library allocates from. */
 static const s32 MOVIE_HEAP = 1;
 
 Manager::Manager() {
@@ -49,12 +50,14 @@ Manager::Manager() {
     movie::SetCoreMask(nn::os::GetThreadAvailableCoreMask());
 }
 
-// 0x7100847a44
 Manager::~Manager() {
     stopForExit();
 }
 
-// 0x7100847bf0
+/**
+ * Stops the movies before the application exits: stops and deletes the movies, releases the preloaded files
+ * and forgets the targets.
+ */
 void Manager::stopForExit() {
     for (std::unique_ptr<Movie>& movie : m_Movies) {
         movie->stop();
@@ -71,7 +74,7 @@ void Manager::stopForExit() {
     m_TargetTexture = "";
 }
 
-// 0x7100847da8
+/** Restarts the looping movies that have ended. */
 bool Manager::exec() {
     for (std::unique_ptr<Movie>& entry : m_Movies) {
         Movie* movie = entry.get();
@@ -83,7 +86,7 @@ bool Manager::exec() {
     return true;
 }
 
-// 0x7100847e0c
+/** Plays the movie at `path`, without its sound when `disableAudio` is set. */
 void Manager::playback(const char* path, bool disableAudio) {
     std::unique_ptr<Movie> movie(new Movie());
     PlayParam param;
@@ -96,14 +99,14 @@ void Manager::playback(const char* path, bool disableAudio) {
     m_Movies.push_back(std::move(movie));
 }
 
-// 0x7100848164
+/** Creates a movie and plays the movie at `path` with `param`. */
 void Manager::prepare(const char* path, const PlayParam& param) {
     std::unique_ptr<Movie> movie(new Movie());
     movie->play(path, param);
     m_Movies.push_back(std::move(movie));
 }
 
-// 0x710084821c
+/** Stops and releases the movie at `path`. */
 void Manager::stop(const char* path) {
     for (std::unique_ptr<Movie>& movie : m_Movies) {
         if (movie->m_Path.compare(path) == 0) {
@@ -114,7 +117,10 @@ void Manager::stop(const char* path) {
     }
 }
 
-// 0x7100848410
+/**
+ * Loads the movie at `path` ahead; isReadyPreload tells whether it is loaded, isReadyPreloadAll whether every
+ * one is.
+ */
 void Manager::preload(const char* path) {
     const std::map<std::string, fs::File*>& preloads = m_Preloads;
     if (preloads.find(path) != preloads.end()) {
@@ -124,7 +130,7 @@ void Manager::preload(const char* path) {
     m_Preloads[path] = file;
 }
 
-// 0x7100848824
+/** Whether the file `path`, loaded ahead, is ready. */
 bool Manager::isReadyPreload(const char* path) {
     std::map<std::string, fs::File*>::iterator it = m_Preloads.find(path);
     if (it == m_Preloads.end()) {
@@ -133,7 +139,7 @@ bool Manager::isReadyPreload(const char* path) {
     return it->second->isFlag(fs::File::FLAG_READY);
 }
 
-// 0x7100848940
+/** Whether every file loaded ahead is ready. */
 bool Manager::isReadyPreloadAll() {
     for (std::map<std::string, fs::File*>::iterator it = m_Preloads.begin(); it != m_Preloads.end();
          ++it) {
@@ -145,7 +151,7 @@ bool Manager::isReadyPreloadAll() {
     return true;
 }
 
-// 0x7100848a2c
+/** Draws the movie `texture` on the character, or stops it. */
 void Manager::addRenderingTarget(wld::chr::ChrHandle handle, const char* texture) {
     if (std::find_if(m_RenderingTargets.begin(), m_RenderingTargets.end(),
                      [handle, texture](const RenderingTarget& target) {
@@ -155,13 +161,14 @@ void Manager::addRenderingTarget(wld::chr::ChrHandle handle, const char* texture
         m_RenderingTargets.emplace_back(wld::chr::ChrHandle(handle), texture);
     }
     for (std::unique_ptr<Movie>& movie : m_Movies) {
-        if (&movie->m_Param.m_RenderingTargets != &m_RenderingTargets) {
-            movie->m_Param.m_RenderingTargets.assign(m_RenderingTargets.begin(), m_RenderingTargets.end());
-        }
+        movie->m_Param.m_RenderingTargets = m_RenderingTargets;
     }
 }
 
-// 0x7100848ec0
+/**
+ * Gives the materials of the character `handle` that show the movie in place of `texture` their own texture
+ * back.
+ */
 void Manager::removeRenderingTarget(wld::chr::ChrHandle handle, const char* texture) {
     wld::chr::Chr* chr = handle.get();
     if (chr != nullptr) {
@@ -187,25 +194,23 @@ void Manager::removeRenderingTarget(wld::chr::ChrHandle handle, const char* text
                        }),
         m_RenderingTargets.end());
     for (std::unique_ptr<Movie>& movie : m_Movies) {
-        if (&movie->m_Param.m_RenderingTargets != &m_RenderingTargets) {
-            movie->m_Param.m_RenderingTargets.assign(m_RenderingTargets.begin(), m_RenderingTargets.end());
-        }
+        movie->m_Param.m_RenderingTargets = m_RenderingTargets;
     }
 }
 
-// 0x71008494d8
+/** Allocates a block for the movie library. */
 void* MovieAllocate(size_t size, size_t alignment, void* userData) {
     return mem::g_Manager->Alloc(size, alignment, MOVIE_HEAP);
 }
 
-// 0x71008494f4
+/** Frees a block of the movie library. */
 void MovieFree(void* p, void* userData) {
     if (p != nullptr) {
         mem::g_Manager->GetAllocator(MOVIE_HEAP)->Free(p);
     }
 }
 
-// 0x7100849524
+/** Changes the size of a block of the movie library. */
 void* MovieReallocate(void* p, size_t size, void* userData) {
     if (p == nullptr) {
         return mem::g_Manager->Alloc(size, 0x10, 0);

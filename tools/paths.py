@@ -10,8 +10,8 @@ _MAIN = []
 
 
 def _main_checkout():
-    """The main checkout (the directory holding the common .git), from .git / gitdir / commondir without
-    running git (3 git calls took ~2 s per tool start under load)."""
+    """The main checkout (the directory holding the common .git), read from .git / gitdir / commondir: starting
+    git for it takes longer."""
     if _MAIN:
         return _MAIN[0]
     res = None
@@ -47,8 +47,8 @@ def shared(*parts):
     return os.path.join(_main_checkout(), *parts)
 
 
-# Target version (docs/TOOLCHAIN.md, "Versions"): 1.0.1 is the gated target; 1.0.0 is an informational
-# build. $TTYD_VERSION wins, then build/version.txt (written by configure.py --version), then 1.0.1.
+# The game version that is built and checked (docs/VERSIONS.md): $TTYD_VERSION, else build/version.txt (written
+# by configure.py --version), else 1.0.1.
 VERSIONS = {"1.0.1": "v101", "1.0.0": "v100"}
 DEFAULT_VERSION = "1.0.1"
 
@@ -89,7 +89,24 @@ def table(name):
     return path
 
 
+def zig_install():
+    """(folder, executable name) of Zig 0.9.1: the Windows release, the Linux/macOS release, or
+    `pip install ziglang==0.9.1`."""
+    for name, exe in (("zig-windows-x86_64-0.9.1", "zig.exe"), ("zig-linux-x86_64-0.9.1", "zig"),
+                      ("zig-macos-x86_64-0.9.1", "zig"), ("zig-macos-aarch64-0.9.1", "zig")):
+        if os.path.exists(os.path.join(COMPILERS, name, exe)):
+            return os.path.join(COMPILERS, name), exe
+    try:
+        import importlib.util
+        spec = importlib.util.find_spec("ziglang")
+        if spec and spec.origin:
+            return os.path.dirname(spec.origin), "zig"
+    except (ImportError, ValueError):
+        pass
+    return os.path.join(COMPILERS, "zig-windows-x86_64-0.9.1"), "zig.exe"
+
+
 MAIN_CHECKOUT = _main_checkout()
-# Ghidra project and decompiler drafts (tools/draft.py), shared by all worktrees.
+# Ghidra project and decompiler drafts (tools/draft.py), one copy for all worktrees.
 GHIDRA_WORK = os.path.join(MAIN_CHECKOUT, "build", "ghidra")
 DRAFTS = os.path.join(MAIN_CHECKOUT, "build", "drafts")

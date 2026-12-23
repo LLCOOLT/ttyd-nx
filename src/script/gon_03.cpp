@@ -24,7 +24,7 @@
 
 namespace gon_03 {
 
-// The state of the senkaron (the fight with a thousand Dull Bones, "honenoko") the event sets up.
+/** The state of the senkaron (the fight with a thousand Dull Bones, "honenoko") the event sets up. */
 struct Senkaron {
     bool m_AttackStart;   // senkaronAttackStart
     bool m_ToEscape;      // senkaronToEscape
@@ -39,11 +39,11 @@ struct Senkaron {
     bool m_HammerHit;     // 0x1c: the hammer has hit; m_HammerHitX to Z keep where
 };
 
-// The crowd's set-up and update.
+/** The crowd's set-up and update. */
 void initSenkaron();
 void updateSenkaron();
 
-// One Dull Bones of the crowd (0x18 bytes; one per NPC, 0x7102609a50).
+/** One Dull Bones of the crowd (0x18 bytes; one per NPC). */
 struct Karon {
     s8 state;    // 0x00: KARON_STATE_*
     f32 wait;    // 0x04: frames before it drops in, or before it turns
@@ -59,45 +59,45 @@ const s8 KARON_STATE_LEAVE = 'b';  // running off
 const s8 KARON_STATE_GONE = 'c';
 const u32 KARON_FLAG_BACKWARD = 1;  // faces away from where it walks
 
-// The Karons' states and the event's. Defined here, as in main, so the link internalises them and
-// the update keeps them in registers across its stores (it reloads them only after calls).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
-__attribute__((visibility("hidden"))) Karon* g_Karons = nullptr;       // 0x7102609a50
-__attribute__((visibility("hidden"))) Senkaron* g_Senkaron = nullptr;  // 0x7102609a58
+// The Karons' states and the event's.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its
+// own file.
+__attribute__((visibility("hidden"))) Karon* g_Karons = nullptr;
+__attribute__((visibility("hidden"))) Senkaron* g_Senkaron = nullptr;
 
 }  // namespace gon_03
 
-// A position the natives place things from (the map's base point).
-// FAKE: `used` makes its address taken, so the update reads it again after its stores through the
-// NPCs' table, as main does.
+// The place the update measures from.
+// FAKE: `used` makes the update read it again after its stores.
 __attribute__((used)) static math::Vec3 s_BasePos(35.0f, 0.0f, 0.0f);
 
-// A random value from 0 to 1 in 32767ths.
+/** A random value from 0 to 1 in 32767ths. */
 static inline f32 Rand01() { return static_cast<f32>(math::Randi(0x7fff)) / 32767.0f; }
 
-// A random value from `min` to `max` in 32767ths of the range.
+/** A random value from `min` to `max` in 32767ths of the range. */
 static inline f32 RandRange(f32 min, f32 max) { return min + (max - min) * Rand01(); }
 
-// The length of `v` in the XZ plane.
+/** The length of `v` on the XZ plane. */
 static inline f32 XZLength(const math::Vec3& v) { return std::sqrt(v.get_x() * v.get_x() + v.get_z() * v.get_z()); }
 
-// Whether the collision object is switched on.
+/** Whether the collision object is switched on. */
 static inline bool IsRootOn(const collision::object::ObjRoot& root) { return root.m_Enabled && root.m_Active; }
 
-// Whether the shape is switched on, with its owner.
+/** Whether the shape is switched on, with its owner. */
 static inline bool IsShapeOn(const collision::hit::ShapeObj* shape) {
     return (shape->m_Owner == nullptr || IsRootOn(*shape->m_Owner)) && shape->m_Enabled && shape->m_Active;
 }
 
-// Mario's hammer hits with its impact shape: the shape is out and Mario is swinging.
+/** Mario's hammer hits with its impact shape: the shape is out and Mario is swinging. */
 static inline bool IsHammerImpact(wld::fld::player::Player* mario) {
-    return IsShapeOn(reinterpret_cast<collision::object::ObjRoot*>(mario->m_HitShape)->FindShape("hammer_impact")) &&
+    return IsShapeOn(GetHitRoot(mario->m_HitShape)->FindShape("hammer_impact")) &&
            (mario->m_Flags->action & 2) != 0;
 }
 
-// Sets up the crowd: the state and the Karons, each hidden above the arena at a random place,
-// waiting a random time to drop in.
-// 0x7100a32f00
+/**
+ * Sets up the crowd: the state and the Karons, each hidden above the arena at a random place, waiting a
+ * random time to drop in.
+ */
 void gon_03::initSenkaron() {
     wld::fld::nannpc::MassNpc* pose = wld::fld::nannpc::GetMassWork().table.get();
     g_Senkaron = static_cast<Senkaron*>(g_ScriptAllocator.Allocate(sizeof(Senkaron), 0x20));
@@ -132,8 +132,10 @@ void gon_03::initSenkaron() {
     senkaron->m_HammerHitCnt = 0;
 }
 
-// Whether Mario's hammer or his partner (Koops's shell) hits the Karon `pose`; `push` is how the
-// partner sends it sideways. Without a partner the hammer does not hit either.
+/**
+ * Whether Mario's hammer or his partner (Koops's shell) hits the Karon `pose`; `push` is how the partner
+ * sends it sideways. Without a partner the hammer does not hit either.
+ */
 static inline bool IsHit(const wld::fld::nannpc::MassNpc& pose, f32& push, bool& hitByParty) {
     wld::fld::party::Party* party = wld::fld::g_Manager->m_PartyManager->m_Following;
     if (party == nullptr) {
@@ -158,10 +160,11 @@ static inline bool IsHit(const wld::fld::nannpc::MassNpc& pose, f32& push, bool&
     return false;
 }
 
-// The crowd's frame: the Karons drop in, chase and push Mario, are knocked flying by his hammer
-// (counted, and the first hit sounds) or by Koops's shell, and run off once the event lets them;
-// Mario is pushed towards the base point.
-// 0x7100a33210
+/**
+ * The crowd's frame: the Karons drop in, chase and push Mario, are knocked flying by his hammer (counted,
+ * and the first hit sounds) or by Koops's shell, and run off once the event lets them; Mario is pushed
+ * towards the base point.
+ */
 void gon_03::updateSenkaron() {
     wld::fld::nannpc::MassNpc* pose = wld::fld::nannpc::GetMassWork().table.get();
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
@@ -169,7 +172,7 @@ void gon_03::updateSenkaron() {
     g_Senkaron->m_MarioPushed = false;
     // Where the first Karon the hammer sent flying this frame was (y -1000: none).
     snd::fnd::Vec3 hitPos(-1000.0f, -1000.0f, -1000.0f);
-    if (IsShapeOn(reinterpret_cast<collision::object::ObjRoot*>(mario->m_HitShape)->FindShape("hammer_impact"))) {
+    if (IsShapeOn(GetHitRoot(mario->m_HitShape)->FindShape("hammer_impact"))) {
         math::Vec3 head = mario->m_SystemCtrl->hammerHeadPos;
         if ((mario->m_Flags->action & 2) != 0) {
             g_Senkaron->m_HammerHitX = head.get_x();
@@ -406,7 +409,7 @@ void gon_03::updateSenkaron() {
     mario->m_Position = pos;
 }
 
-// The thousand Dull Bones of the senkaron.
+/** The thousand Dull Bones of the senkaron. */
 static const wld::fld::nannpc::Entry s_Entries[] = {
     {"ホネノコ1000体", "N_RunA1", 0.0f},
     {"ホネノコ1000体", "N_RunA1", 2.0f},
@@ -424,56 +427,57 @@ static const wld::fld::nannpc::Entry s_Entries[] = {
     {nullptr, nullptr, 0.0f},
 };
 
+/** Puts the thousand Dull Bones on the map for a scene. */
 static void senkaron_entry_event() {
     wld::fld::nannpc::SetupWithCount(1000, s_Entries, gon_03::initSenkaron, gon_03::updateSenkaron, nullptr);
     as::Context::current()->done();
 }
 
-// Lets the thousand Dull Bones run off.
+/** Lets the thousand Dull Bones run off. */
 static void senkaronToEscape() {
     gon_03::g_Senkaron->m_ToEscape = true;
     as::Context::current()->done();
 }
 
-// Lets the Dull Bones stand still while a message is shown.
+/** Lets the Dull Bones stand still while a message is shown. */
 static void senkaronFlagOnMesPushing() {
     gon_03::g_Senkaron->m_MesPushing = true;
     as::Context::current()->done();
 }
 
-// Lets the Dull Bones move again after a message.
+/** Lets the Dull Bones move again after a message. */
 static void senkaronFlagOffMesPushing() {
     gon_03::g_Senkaron->m_MesPushing = false;
     as::Context::current()->done();
 }
 
-// Lets the thousand Dull Bones attack.
+/** Lets the thousand Dull Bones attack. */
 static void senkaronAttackStart() {
     gon_03::g_Senkaron->m_AttackStart = true;
     as::Context::current()->done();
 }
 
-// Whether the Dull Bones have pushed Mario.
+/** Whether the Dull Bones have pushed Mario. */
 static void senkaronGetMarioPushedFlag(bool& bFlag) {
     bFlag = gon_03::g_Senkaron->m_MarioPushed;
     as::Context::current()->done();
 }
 
-// How many Dull Bones Mario has hit with his hammer, and where he last hit one.
+/** How many Dull Bones Mario has hit with his hammer, and where he last hit one. */
 static s32 senkaronGetHammerHitCnt(math::Vec3& pos) {
     pos = math::Vec3(gon_03::g_Senkaron->m_HammerHitX, gon_03::g_Senkaron->m_HammerHitY, gon_03::g_Senkaron->m_HammerHitZ);
     as::Context::current()->done();
     return gon_03::g_Senkaron->m_HammerHitCnt;
 }
 
-// How many Dull Bones are near the place where Mario last hit one with his hammer.
+/** How many Dull Bones are near the place where Mario last hit one with his hammer. */
 static s32 senkaronGetIntoBasePoint() {
     as::Context::current()->done();
     return gon_03::g_Senkaron->m_IntoBasePoint;
 }
 
 
-// The script API of namespace `gon_03`.
+/** The script API of namespace `gon_03`. */
 static as::RegisterGlobalFunction s_senkaron_entry_event("gon_03", asFUNCTION(senkaron_entry_event), "void senkaron_entry_event()");
 static as::RegisterGlobalFunction s_senkaronToEscape("gon_03", asFUNCTION(senkaronToEscape), "void senkaronToEscape()");
 static as::RegisterGlobalFunction s_senkaronFlagOnMesPushing("gon_03", asFUNCTION(senkaronFlagOnMesPushing), "void senkaronFlagOnMesPushing()");

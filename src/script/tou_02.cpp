@@ -38,8 +38,7 @@
 
 namespace tou_02 {
 
-// One fan of the crowd (0x80 bytes), with the large crowd's pose of the same index
-// (nannpc::MassNpc).
+/** One fan of the crowd (0x80 bytes), with the large crowd's pose of the same index (nannpc::MassNpc). */
 struct Fan {
     u16 flags;         // 0x00: FAN_FLAG_*
     s16 state;         // 0x02: 0 walking about
@@ -50,7 +49,7 @@ struct Fan {
     u8 pad_30[0x40 - 0x30];
     // 0x40: where a thrown fan (state 10) flies to; a blown fan's (20) offset so far.
     math::Vec3 target;
-    // 0x50: a thrown fan's rise, speed along the ground and fall; a blown fan's step of the offset.
+    /** 0x50: a thrown fan's rise, speed along the ground and fall; a blown fan's step of the offset. */
     union {
         struct {
             f32 rise;
@@ -73,8 +72,7 @@ struct Fan {
 // hidden and not counted.
 const u16 FAN_FLAG_STAND_IN = 1;
 
-// One motion of the crowd's entries (0x38 bytes): its character and motion, and the entries it
-// spans.
+/** One motion of the crowd's entries (0x38 bytes): its character and motion, and the entries it spans. */
 struct FanAnim {
     char name[0x18];
     char anim[0x18];
@@ -82,7 +80,7 @@ struct FanAnim {
     s32 end;    // 0x34: the last entry
 };
 
-// The crowd's work (0x488 bytes).
+/** The crowd's work (0x488 bytes). */
 struct FanWork {
     s32 num;             // 0x000: the number of fans
     Fan* fans;           // 0x008
@@ -93,38 +91,35 @@ struct FanWork {
     u8 pad_47c[0x488 - 0x47c];
 };
 
-// 0x710260a488.
 FanWork* g_FanWork;
 
-// The fans that are left (0x710260a480).
+// The fans that are left.
 s32 g_EndCount;
-// evt_ext_entry's flag: the crowd without the champion's stand-in (0x710260a484).
+// evt_ext_entry's flag: the crowd without the champion's stand-in.
 bool g_EntryFlag;
-// Frames of the fans' touch vibration still due, two per touch (0x710260a4a0).
+// Frames of the fans' touch vibration still due, two per touch.
 s32 g_TouchVib;
 
-// The range the fans stand in (0x710260a490 to 0x710260a49c).
+// The range the fans stand in.
 f32 g_FanMinX;
 f32 g_FanMaxX;
 f32 g_FanMinZ;
 f32 g_FanMaxZ;
 
-// The large crowd's init and main hooks.
+/** The large crowd's init and main hooks. */
 void ext_fan_init();
 void ext_fan_main();
-// The parts of the main hook main has no copy of: the link inlines them into ext_fan_main (names
-// invented). They are functions of their own up to the link: their calls keep the pre-link
-// optimiser from carrying g_FanWork and its count across them.
+/** The parts of the main hook. */
 void ext_fan_gather(const math::Vec3& center);
 void ext_fan_separate(s32 marioIdx, f32 touchDepth);
 void ext_fan_turn(const math::Vec3& center);
 
 }  // namespace tou_02
 
-// A position the natives place things from (the map's base point).
+/** A position the natives place things from (the map's base point). */
 static math::Vec3 s_BasePos(0.0f, 0.0f, -14.5f);
 
-// The crowd's models: the frames of each character's walk, from the front and from the back.
+/** The crowd's models: the frames of each character's walk, from the front and from the back. */
 static wld::fld::nannpc::Entry s_Entries[] = {
     {"キノピオ", "N_WalkA1", 2.0f},
     {"キノピオ", "N_WalkA1", 6.0f},
@@ -185,16 +180,16 @@ static wld::fld::nannpc::Entry s_Entries[] = {
     {nullptr, nullptr, 0.0f},
 };
 
-// A random value from `min` to `max`, as the GameCube's rand() / 32767 gave it.
+/** A random value from `min` to `max`, as the GameCube's rand() / 32767 gave it. */
 static inline f32 RandRange(f32 min, f32 max) {
     s32 r = std::uniform_int_distribution<s32>(0, 0x7ffe)(math::g_RandomEngine);
     return static_cast<f32>(r) / 32767.0f * (max - min) + min;
 }
 
-// Switches the fan `index` to the motion `anim` of the character `name` (unless it has that motion
-// already) and returns that motion, so the caller draws
-// its random frame; nullptr when nothing changed. Returning the entry leaves its start/end reads after
-// the switch, on the entry pointer (main keeps it in a register) rather than folded onto the loop.
+/**
+ * Switches the fan `index` to the motion `anim` of the character `name` (unless it has that motion already)
+ * and returns that motion, so the caller draws its random frame; nullptr when nothing changed.
+ */
 static inline const tou_02::FanAnim* FindPose(s32 index, const char* name, const char* anim) {
     tou_02::FanWork* work = tou_02::g_FanWork;
     const tou_02::FanAnim* a = work->anim;
@@ -214,9 +209,10 @@ static inline const tou_02::FanAnim* FindPose(s32 index, const char* name, const
     return nullptr;
 }
 
-// Sets up the crowd: the motions found in s_Entries, then each fan walking about near the base
-// point, facing a random way, as a toad, a toadette or a lakitu.
-// 0x7100a397e0
+/**
+ * Sets up the crowd: the motions found in s_Entries, then each fan walking about near the base point, facing
+ * a random way, as a toad, a toadette or a lakitu.
+ */
 void tou_02::ext_fan_init() {
     FanWork* work = static_cast<FanWork*>(g_ScriptAllocator.Allocate(sizeof(FanWork), 0x20));
     g_FanWork = work;
@@ -297,40 +293,40 @@ void tou_02::ext_fan_init() {
     g_TouchVib = 0;
 }
 
-// `deg` in radians.
+/** `deg` in radians. */
 static inline f32 DegToRad(f32 deg) { return deg * 6.2831855f / 360.0f; }
 
-// The voice of a fan by its motion (0 a toad, 1 a toadette, 2 a lakitu).
+/** The voice of a fan by its motion (0 a toad, 1 a toadette, 2 a lakitu). */
 static inline const char* AudienceSe(s16 animIdx, const char* knp, const char* knpk, const char* jgm) {
     const char* se = animIdx == 1 ? knpk : jgm;
     return animIdx == 0 ? knp : se;
 }
 
-// The vibration of a fan touching Mario at `pos`.
+/** The vibration of a fan touching Mario at `pos`. */
 static inline void PlayTouch(const math::Vec3& pos) {
     snd::se::PlayPos("", "VIB_NPC_tou_Touch", snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()),
                      snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
-// Whether the shape of a hit object takes part in the hits.
+/** Whether the shape of a hit object takes part in the hits. */
 static inline bool IsShapeOn(const collision::hit::ShapeObj* shape) {
     return (shape->m_Owner == nullptr || reinterpret_cast<const wld::chr::HitShape*>(shape->m_Owner)->isEnabled()) &&
            shape->m_Enabled && shape->m_Active;
 }
 
-// The bits of Flags::action the fans react to: Mario's hammer swinging, and the partner's
-// attack (provisional names).
+// The bits of Flags::action the fans react to: Mario's hammer swinging, and the partner's attack.
+// Guess: the names.
 static const u32 ACTION_HAMMER_SWING = 0x2;
 static const u32 ACTION_PARTY_HITTING = 0x2800;
 
-// Two more frames of the touch vibration, up to two touches.
+/** Two more frames of the touch vibration, up to two touches. */
 static inline void AddTouch() {
     if (tou_02::g_TouchVib < 4) {
         tou_02::g_TouchVib += 2;
     }
 }
 
-// The walking fans drift towards `center`, the stand-in of the champion.
+/** The walking fans drift towards `center`, the stand-in of the champion. */
 void tou_02::ext_fan_gather(const math::Vec3& center) {
     // FAKE: spare vector locals: `toward` out here, and `dir` and `step` set after their
     // declarations.
@@ -354,8 +350,10 @@ void tou_02::ext_fan_gather(const math::Vec3& center) {
     }
 }
 
-// Two walking fans closer than 3 push each other apart. Mario (the fan `marioIdx`) feels it when they
-// touch within `touchDepth` in depth.
+/**
+ * Two walking fans closer than 3 push each other apart. Mario (the fan `marioIdx`) feels it when they touch
+ * within `touchDepth` in depth.
+ */
 void tou_02::ext_fan_separate(s32 marioIdx, f32 touchDepth) {
     FanWork* work = g_FanWork;
     Fan* nextFan = work->fans;
@@ -393,7 +391,7 @@ void tou_02::ext_fan_separate(s32 marioIdx, f32 touchDepth) {
     }
 }
 
-// The fans past `center` in depth show their backs.
+/** The fans past `center` in depth show their backs. */
 void tou_02::ext_fan_turn(const math::Vec3& center) {
     Fan* next = g_FanWork->fans;
     for (s32 i = 0; i < g_FanWork->num; i++, next++) {
@@ -439,16 +437,17 @@ void tou_02::ext_fan_turn(const math::Vec3& center) {
     }
 }
 
-// `pos` at the height `y`.
+/** `pos` at the height `y`. */
 static inline math::Vec3 AtHeight(const math::Vec3& pos, f32 y) {
     math::Vec3 result(pos.get_x(), pos.get_y(), pos.get_z());
     result.set_y(y);
     return result;
 }
 
-// The crowd's frame: the stand-ins follow Mario and the NPCs, the fans walk, flee Mario and his
-// hammer and are knocked about, and the range they stand in is kept.
-// 0x7100a39db0
+/**
+ * The crowd's frame: the stand-ins follow Mario and the NPCs, the fans walk, flee Mario and his hammer and
+ * are knocked about, and the range they stand in is kept.
+ */
 void tou_02::ext_fan_main() {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     if ((mario->getStateManager()->m_Player->m_StopWait->flags & 0x400) == 0 &&
@@ -548,7 +547,7 @@ stand_in_done:
             f32 height = p->m_Position.get_y();
             if (height <= 0.99f) {
                 collision::hit::ShapeObj* impact =
-                    reinterpret_cast<collision::object::ObjRoot*>(p->m_HitShape)->FindShape("hammer_impact");
+                    GetHitRoot(p->m_HitShape)->FindShape("hammer_impact");
                 if (IsShapeOn(impact) && (p->m_Flags->action & ACTION_HAMMER_SWING) != 0) {
                     f32 dx = p->m_SystemCtrl->hammerHeadPos.get_x() - fan.pos.get_x();
                     f32 dz = p->m_SystemCtrl->hammerHeadPos.get_z() - fan.pos.get_z();
@@ -561,7 +560,7 @@ stand_in_done:
             // The height is tested again for the spin, read anew when the swing was looked at and missed.
             if (!flung && height <= 0.99f) {
                 collision::hit::ShapeObj* kaiten =
-                    reinterpret_cast<collision::object::ObjRoot*>(p->m_HitShape)->FindShape("hammer_kaiten");
+                    GetHitRoot(p->m_HitShape)->FindShape("hammer_kaiten");
                 if (IsShapeOn(kaiten)) {
                     math::Vec3 at = fan.pos;
                     f32 dx = p->m_Position.get_x() - at.get_x();
@@ -580,7 +579,7 @@ stand_in_done:
                         }
                     } else if (party->m_PartyMemberType == 5) {
                         collision::hit::ShapeObj* wind =
-                            reinterpret_cast<collision::object::ObjRoot*>(party->m_HitShape)->FindShape("wind_hit");
+                            GetHitRoot(party->m_HitShape)->FindShape("wind_hit");
                         if (IsShapeOn(wind)) {
                             // The wind reaches as far across as the fan lies along the line it
                             // blows, within 3 of the partner's depth.
@@ -611,7 +610,7 @@ stand_in_done:
                 wld::fld::party::Party* party = wld::fld::g_Manager->m_PartyManager->m_Following;
                 if (party != nullptr && party->m_PartyMemberType == 3) {
                     collision::hit::ShapeObj* blast =
-                        reinterpret_cast<collision::object::ObjRoot*>(party->m_HitShape)->FindShape("blast_hit");
+                        GetHitRoot(party->m_HitShape)->FindShape("blast_hit");
                     if (IsShapeOn(blast)) {
                         flung = math::Vec3Static::Distance(
                                     party->m_Position,
@@ -857,7 +856,7 @@ stand_in_done:
     }
     if ((g_TouchVib & 1) == 0) {
         wld::fld::player::Player* p = wld::fld::g_Manager->m_PlayerManager->find("mario");
-        auto* obj = reinterpret_cast<collision::object::ObjRoot*>(p->m_HitShape);
+        auto* obj = GetHitRoot(p->m_HitShape);
         if (obj->FindShape(".")->m_Group != 4) {
             PlayTouch(p->m_Position);
         }
@@ -865,8 +864,7 @@ stand_in_done:
     g_TouchVib = g_TouchVib > 0 ? g_TouchVib - 1 : 0;
 }
 
-// Sets the crowd of `pose_num` fans up; `flag` leaves the champion's stand-in out.
-// 0x7100a394a0
+/** Sets the crowd of `pose_num` fans up; `flag` leaves the champion's stand-in out. */
 static void evt_ext_entry(s32 pose_num, s32 flag) {
     wld::fld::nannpc::SetupWithCount(pose_num, s_Entries, tou_02::ext_fan_init, tou_02::ext_fan_main, nullptr);
     std::map<std::string, gfx::models::ExtObj*>& models = wld::fld::nannpc::GetMassWork().models;
@@ -882,16 +880,19 @@ static void evt_ext_entry(s32 pose_num, s32 flag) {
     as::Context::current()->done();
 }
 
+/** Clears the count of the fans in the lobby. */
 static void evt_ext_init() {
     tou_02::g_EndCount = 0;
     as::Context::current()->done();
 }
 
+/** How many fans are still in the lobby. */
 static s32 evt_end_count() {
     as::Context::current()->done();
     return tou_02::g_EndCount;
 }
 
+/** The area the fans stand in. */
 static void get_fan_pos_range(f32& min_x, f32& max_x, f32& min_z, f32& max_z) {
     min_x = tou_02::g_FanMinX;
     max_x = tou_02::g_FanMaxX;
@@ -901,7 +902,7 @@ static void get_fan_pos_range(f32& min_x, f32& max_x, f32& min_z, f32& max_z) {
 }
 
 
-// The script API of namespace `tou_02`.
+/** The script API of namespace `tou_02`. */
 static as::RegisterGlobalFunction s_evt_ext_init("tou_02", asFUNCTION(evt_ext_init), "void evt_ext_init()");
 static as::RegisterGlobalFunction s_evt_ext_entry("tou_02", asFUNCTION(evt_ext_entry), "void evt_ext_entry(int pose_num, int flag)");
 static as::RegisterGlobalFunction s_evt_end_count("tou_02", asFUNCTION(evt_end_count), "as_s32 evt_end_count()");

@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "gfx/grass/grass_model.h"
 #include "gfx/models/batch_obj.h"
 #include "nn/util/util_Vector.h"
 #include "pouch/pouch.h"
@@ -28,11 +29,6 @@ static inline bool IsFieldQuiet() {
 static inline f32 DistanceXZ(const math::Vec3& a, const math::Vec3& b) {
     f32 distance = (math::Vec3(a.get_x(), 0.0f, a.get_z()) - math::Vec3(b.get_x(), 0.0f, b.get_z())).Length();
     return isnan(distance) ? 0.0f : distance;
-}
-
-/** The batched model of a group entry; gfx::GobjManager::ModelEntry holds it as a DefaultObj. */
-static inline gfx::models::BatchObj* GetBatch(gfx::GobjManager::ModelEntry* model) {
-    return reinterpret_cast<gfx::models::BatchObj*>(model->m_Model);
 }
 
 /** Where instance `index` of `batch` is in the world. */
@@ -115,10 +111,10 @@ void Gobj::Update() {
             continue;
         }
         gfx::GobjManager::ModelEntry* model = entry->m_Model;
-        gfx::GobjGroup* data = model->m_Owner->m_Groups[model->m_GroupIndex].m_Data.get();
+        gfx::grass::GrassModel* data = model->m_Owner->m_Groups[model->m_GroupIndex].m_Data.get();
         s32 slot;
         if (data == nullptr || (slot = model->m_StateSlots[entry->m_Instance]) < 0 || !entry->m_Crushed ||
-            data->m_InstanceStates[slot] != gfx::GobjGroup::INSTANCE_STATE_GROWN) {
+            data->m_InstanceStates[slot] != gfx::grass::GrassModel::STATE_RETURNING) {
             ++it;
             continue;
         }
@@ -159,7 +155,7 @@ void Gobj::Prepare() {
     gfx::GobjManager* gobj = gfx::g_Manager->m_GobjManager;
     for (gfx::GobjManager::ModelEntry& model : gobj->m_Models) {
         gfx::GobjManager::Group& group = model.m_Owner->m_Groups[model.m_GroupIndex];
-        gfx::GobjGroup* data = group.m_Data.get();
+        gfx::grass::GrassModel* data = group.m_Data.get();
         if (data == nullptr) {
             continue;
         }
@@ -175,14 +171,14 @@ void Gobj::Prepare() {
         // One radius for every instance: the shape's, or half the bounding box's diagonal.
         if (data->m_HasBoundingBox) {
             // The box flattened to XZ: subtracting the flattened corners keeps the lanes scalar.
-            f32 radius = (math::Vec3(data->m_BoundingMax.get_x(), 0.0f, data->m_BoundingMax.get_z()) -
-                          math::Vec3(data->m_BoundingMin.get_x(), 0.0f, data->m_BoundingMin.get_z())).Length();
+            f32 radius = (math::Vec3(nn::util::VectorGetX(data->m_BoundingMin), 0.0f, nn::util::VectorGetZ(data->m_BoundingMin)) -
+                          math::Vec3(nn::util::VectorGetX(data->m_BoundingMax), 0.0f, nn::util::VectorGetZ(data->m_BoundingMax))).Length();
             if (isnan(radius)) {
                 radius = 0.0f;
             }
             radius *= 0.5f;
-            for (s32 i = 0; i < static_cast<s32>(GetBatch(&model)->m_Instances.size()); i++) {
-                math::Vec3 pos = GetInstancePosition(GetBatch(&model), i);
+            for (s32 i = 0; i < static_cast<s32>(model.getBatch()->m_Instances.size()); i++) {
+                math::Vec3 pos = GetInstancePosition(model.getBatch(), i);
                 Cell* cell = getCell(pos.get_x(), pos.get_z());
                 if (cell == nullptr) {
                     continue;
@@ -198,9 +194,9 @@ void Gobj::Prepare() {
                 cell->m_Entries.push_back(entry);
             }
         } else {
-            f32 radius = data->m_Shape->m_Radius;
-            for (s32 i = 0; i < static_cast<s32>(GetBatch(&model)->m_Instances.size()); i++) {
-                math::Vec3 pos = GetInstancePosition(GetBatch(&model), i);
+            f32 radius = data->m_G3dModel.GetBounding()->radius;
+            for (s32 i = 0; i < static_cast<s32>(model.getBatch()->m_Instances.size()); i++) {
+                math::Vec3 pos = GetInstancePosition(model.getBatch(), i);
                 Cell* cell = getCell(pos.get_x(), pos.get_z());
                 if (cell == nullptr) {
                     continue;
@@ -235,7 +231,7 @@ void Gobj::Crush(gfx::GobjManager::ModelEntry* model, s32 instance) {
     if (model->m_Owner->m_Groups[model->m_GroupIndex].m_Data == nullptr || !IsFieldQuiet()) {
         return;
     }
-    math::Vec3 pos = GetInstancePosition(GetBatch(model), instance);
+    math::Vec3 pos = GetInstancePosition(model->getBatch(), instance);
     Cell* cell = getCell(pos.get_x(), pos.get_z());
     if (cell == nullptr) {
         return;

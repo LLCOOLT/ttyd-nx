@@ -1,9 +1,9 @@
 #pragma once
 
-// The world's handles. RTTI: wld::HandlePtr derives from util::HandlePtr and is the base of every
-// world object a handle can name (wld::Object, the battle UI, the field's cases and map links);
-// wld::Handle<T> derives from util::Handle<T> and is the base of the script-visible handle types
-// (wld::chr::ChrHandle, wld::fld::npc::NpcHandle, ...).
+// The world's handles: wld::HandlePtr derives from util::HandlePtr and is the base of every world object a
+// handle can name (wld::Object, the battle UI, the field's cases and map links); wld::Handle<T> derives from
+// util::Handle<T> and is the base of the script-visible handle types (wld::chr::ChrHandle,
+// wld::fld::npc::NpcHandle, ...).
 
 #include "types.h"
 #include "util/handle.h"
@@ -19,7 +19,7 @@ public:
     explicit HandlePtr(u32 type) : util::HandlePtr(type) {}
 };
 
-// A world object that characters and the field's other objects are built on.
+/** A world object that characters and the field's other objects are built on. */
 class Object : public HandlePtr {};
 
 template <class T>
@@ -31,11 +31,13 @@ public:
     Handle(T* object, typename util::Handle<T>::DeferredTag tag) : util::Handle<T>(object, tag) {}
     Handle(T* object, typename util::Handle<T>::SetTag tag) : util::Handle<T>(object, tag) {}
 
-    // Two handles are equal when they name the same live object.
+    /** Two handles are equal when they name the same live object. */
     bool operator==(const Handle& h) const { return get() == h.get(); }
 
-    // The object, or null when the handle names none or its slot was reused. Every script native
-    // that takes a handle starts with this lookup.
+    /**
+     * The object, or null when the handle names none or its slot was reused. Every script native
+     * that takes a handle starts with this lookup.
+     */
     T* get() const {
         if (this->m_Index == util::HANDLE_INDEX_NONE) {
             return nullptr;
@@ -47,8 +49,10 @@ public:
         return slot.serial == this->m_Serial ? static_cast<T*>(slot.object) : nullptr;
     }
 
-    // The same as operator->, reading the serial number first (the order of the character
-    // natives that store through the object: chr::FixAnime, DisableChrPush, ...).
+    /**
+     * The same as operator->, reading the serial number first (the order of the character
+     * natives that store through the object: chr::FixAnime, DisableChrPush, ...).
+     */
     T* unchecked() const {
         u64 serial = this->m_Serial;
         u32 index = this->m_Index;
@@ -58,7 +62,7 @@ public:
         return slot.serial == serial ? object : nullptr;
     }
 
-    // The same without testing for an empty handle or slot.
+    /** The same without testing for an empty handle or slot. */
     T* operator->() const {
         u32 index = this->m_Index;
         util::HandleSlot* slots = util::g_HandleSlots[this->m_Type];

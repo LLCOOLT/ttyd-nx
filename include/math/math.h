@@ -10,7 +10,7 @@ namespace math {
 // The largest finite f32 (script property `f32 F32_MAX`).
 const f32 F32_MAX = 3.4028235e38f;
 
-// Trigonometry in degrees and radians (nn::util estimates).
+/** Trigonometry in degrees and radians (nn::util estimates). */
 f32 SinDeg(f32 degree);
 f32 CosDeg(f32 degree);
 f32 TanDeg(f32 degree);
@@ -28,7 +28,7 @@ f32 Atan2Rad(f32 y, f32 x);
 f32 AsinRad(f32 x);
 f32 AcosRad(f32 x);
 
-// Wrappers around the C library.
+/** Wrappers around the C library. */
 f32 Sinh(f32 x);
 f32 Cosh(f32 x);
 f32 Tanh(f32 x);
@@ -67,7 +67,7 @@ f32 Fmod(f32 x, f32 y);
 f32 Remainder(f32 x, f32 y);
 f32 Remquo(f32 x, f32 y, s32& i);
 f32 Copysign(f32 x, f32 y);
-// The quiet NaN of `std::nanf` for the tag `x`.
+/** The quiet NaN of `std::nanf` for the tag `x`. */
 f32 Nan(as::string x);
 f32 Nextafter(f32 x, f32 y);
 f32 Min(f32 v1, f32 v2);
@@ -81,7 +81,7 @@ f32 Y0(f32 x);
 f32 Y1(f32 x);
 f32 Yn(s32 i, f32 x);
 
-// Classification and comparison.
+/** Classification and comparison. */
 s32 Fpclassify(f32 x);
 bool IsFinite(f32 x);
 bool IsInf(f32 x);

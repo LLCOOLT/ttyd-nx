@@ -1,8 +1,5 @@
-// gfx::DarknessFilter.
-//
-// Lambda numbers: main numbers the element filters of _writeStencilMask and _drawDarknessModel
-// $_0-$_2, then three lambdas that left no code ($_3-$_5: here the constant buffers' fills and a
-// spare one), and the constructor's state lambdas $_6-$_14, so the constructor comes last here.
+// gfx::DarknessFilter: the dark of the unlit rooms, the light around the player and the filter shadows. The
+// constructor comes last because the game's lambda types are numbered in that order.
 
 #include "gfx/darkness_filter.h"
 
@@ -53,7 +50,7 @@ static_assert(sizeof(DarknessFilter::ModelBlock) == 0x124, "");
 
 namespace {
 
-// Lets `setup` write both buffers of `buffer` (inlined: main has no std::function here).
+/** Lets `setup` write both buffers of `buffer`. */
 template <class Setup>
 void FillBuffers(UniformBuffer& buffer, Setup setup) {
     for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
@@ -63,15 +60,15 @@ void FillBuffers(UniformBuffer& buffer, Setup setup) {
     }
 }
 
-// The draw element's shape mask type, if it has one.
+/** The draw element's shape mask type, if it has one. */
 const DarknessEventComponent::MaskType* GetMaskType(const element::Element* e) {
     return e->m_Owner.get<DarknessEventComponent::MaskType>();
 }
 
-// The two rows of the 2D rotation of a filter shadow's texture: half a turn for type 1, none
-// otherwise (main builds them with its vectorised sine and cosine).
-// The SDK's VectorSinCosEst with its coefficient vectors and polynomial steps in an order that gives
-// main's operand order in the rotation (as Mtx43::SetRotate's copy in src/math/matrix.cpp).
+/**
+ * The SDK's VectorSinCosEst with its polynomial steps in another order, which gives the order of the operands
+ * below.
+ */
 inline void VectorSinCosEstLocal(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
@@ -111,8 +108,7 @@ inline void VectorSinCosEstLocal(float32x4_t* pOutSin, float32x4_t* pOutCos, flo
     *pOutCos = c;
 }
 
-// A rotation about x, then y, then z, from angles in radians.
-// 0x71003b3fe0
+/** A rotation about x, then y, then z, from angles in radians. */
 inline void MatrixSetRotateXyz(math::Mtx43& mtx, const math::Vec3& v) {
     float32x4_t s, c;
     VectorSinCosEstLocal(&s, &c, v._v);
@@ -138,11 +134,11 @@ inline void MatrixSetRotateXyz(math::Mtx43& mtx, const math::Vec3& v) {
     mtx._m.val[2] = row2;
 }
 
-// The same rotation as calc() has it.
+/** The same rotation as calc() has it. */
 // FAKE: the statement order. The whole sine comes first, then the cosine, each step a value of its own (their
-// order decides the order of main's constants and products). Each lane of the cosine comes before the sine's, the
-// second row pair's zip and x lanes come after the first product, and each zip is one shuffle of the two vectors,
-// so that main's operand order comes out in all three copies.
+// order decides the order of the original's constants and products). Each lane of the cosine comes before the
+// sine's, the second row pair's zip and x lanes come after the first product, and each zip is one shuffle of
+// the two vectors, so that the original's operand order comes out in all three copies.
 inline void MatrixSetRotateXyzCalc(math::Mtx43& mtx, const math::Vec3& v) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(v._v, Float1Divided2Pi);
@@ -208,9 +204,10 @@ inline void MatrixSetRotateXyzCalc(math::Mtx43& mtx, const math::Vec3& v) {
     mtx._m.val[2] = row2;
 }
 
-// The SDK's MatrixLookAtRightHanded.
-// FAKE: the statement order. The eye is negated once, before the last axis (which gives main's registers to the
-// long-lived constants), and each dot product goes into its axis before the next one is taken.
+/** The SDK's MatrixLookAtRightHanded. */
+// FAKE: the statement order. The eye is negated once, before the last axis (which gives the original's
+// registers to the long-lived constants), and each dot product goes into its axis before the next one is
+// taken.
 inline void LookAtCalc(float32x4x4_t* pOut, float32x4_t eye, float32x4_t target, float32x4_t up) {
     using namespace ::nn::util::neon;
     float lengthSquared;
@@ -224,8 +221,11 @@ inline void LookAtCalc(float32x4x4_t* pOut, float32x4_t eye, float32x4_t target,
     MatrixTranspose4x3(pOut, axisX, axisY, axisZ);
 }
 
-// The two rows of the matrix that turns a filter shadow's texture: half a turn for type 1, none for the others.
-// FAKE: noinline, so that it stays a call, as in main.
+/**
+ * The two rows of the matrix that turns a filter shadow's texture: half a turn for type 1, none for the
+ * others.
+ */
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) void MakeShadowTexRotate(f32* row0, f32* row1, s32 type) {
     math::Mtx43 mtx;
     f32 angle = type == 1 ? nn::util::FloatPi : 0.0f;
@@ -245,7 +245,6 @@ __attribute__((noinline)) void MakeShadowTexRotate(f32* row0, f32* row1, s32 typ
 
 }  // namespace
 
-// 0x71003b27fc (the deleting destructor is 0x71003b2dc4)
 DarknessFilter::~DarknessFilter() {
     util::FinalizeBlendState(&m_Blend);
     m_DepthTest.Finalize(&g_Manager->m_Device);
@@ -256,9 +255,7 @@ DarknessFilter::~DarknessFilter() {
     m_ParamBuffer.finalize();
 }
 
-// The name of the sub render params an event changes to: "C" and the id, "default" without one.
-// (Not static: an internal function's result pointer loses its size, and main's build of the name
-// inside the result needs it.)
+/** The name of the sub render params an event changes to: "C" and the id, "default" without one. */
 inline std::string MakeSubRenderParamsName(s32 id) {
     std::string name = "default";
     if (id > 0) {
@@ -267,12 +264,12 @@ inline std::string MakeSubRenderParamsName(s32 id) {
     return name;
 }
 
-// Plays the events of the filter's "darkness_event" list one frame at a time. The five values an
-// event animates are named in its m_Params; `state` receives the filter shadows' and the decal
-// shadows' progress with the line each one follows, and the frame of the texture animation;
-// `params` supplies the texture animation's length. Called with nulls to skip ahead
-// (SetFillMode_DarknssFilter).
-// 0x71003b0990
+/**
+ * Plays the events of the filter's "darkness_event" list one frame at a time. The five values an event
+ * animates are named in its m_Params; `state` receives the filter shadows' and the decal shadows' progress
+ * with the line each one follows, and the frame of the texture animation; `params` supplies the texture
+ * animation's length. Called with nulls to skip ahead (SetFillMode_DarknssFilter).
+ */
 void DarknessFilter::EventPlayer::play(Params* params, EventState* state) {
     if (m_IsPreviewing && !m_IsEnded) {
         m_IsPreviewing = false;
@@ -295,7 +292,6 @@ void DarknessFilter::EventPlayer::play(Params* params, EventState* state) {
             s32 end = static_cast<s32>(event.m_EndTime);
             s32 elapsed = m_Frame - begin;
             if (m_Frame >= begin && m_Frame <= end) {
-                // A reference in main: the assignments below write the copy's first entry.
                 EventParam& param = event.m_Params["filterShadow0_Progress"];
                 if (state != nullptr) {
                     if (!param.m_UseLock) {
@@ -340,7 +336,7 @@ void DarknessFilter::EventPlayer::play(Params* params, EventState* state) {
     finishFrame(params, state);
 }
 
-// The end of play: reports the frame, then steps it.
+/** The end of play: reports the frame, then steps it. */
 void DarknessFilter::EventPlayer::finishFrame(Params* params, EventState* state) {
     if (params != nullptr) {
         state->m_TexFrame = m_Frame % params->m_TexAnimCount;
@@ -356,11 +352,13 @@ void DarknessFilter::EventPlayer::finishFrame(Params* params, EventState* state)
 
 namespace {
 
-// A switch as the shader reads it: 1 or 0.
+/** A switch as the shader reads it: 1 or 0. */
 f32 Flag(bool value) { return value ? 1.0f : 0.0f; }
 
-// The orthographic projection the decal shadows use: a square one unit wide, from 0.1 to 100 in
-// front of the view (the SDK's MatrixOrthographicOffCenterRightHanded of constant arguments).
+/**
+ * The orthographic projection the decal shadows use: a square one unit wide, from 0.1 to 100 in front of the
+ * view (the SDK's MatrixOrthographicOffCenterRightHanded of constant arguments).
+ */
 math::Mtx44 DecalShadowProjection() {
     const f32 nearClip = 0.1f;
     const f32 farClip = 100.0f;
@@ -368,15 +366,16 @@ math::Mtx44 DecalShadowProjection() {
                        -0.0f, -0.0f, -nearClip / (farClip - nearClip), 1.0f);
 }
 
-// Stores the matrix transposed, as the shaders read it (four columns of four).
+/** Stores the matrix transposed, as the shaders read it (four columns of four). */
 void StoreTransposed(f32* out, const math::Mtx44& matrix) { vst4q_f32(out, matrix._m); }
 
 }  // namespace
 
-// Once a frame: reads the textures of the loaded file when it is ready, steps the events, follows
-// the camera and the screen, and fills the two constant buffers the darkness shaders read: the
-// parameters (with the two decal shadows' view and projection matrices) and the lit circles.
-// 0x71003b2e08
+/**
+ * Once a frame: reads the textures of the loaded file when it is ready, steps the events, follows the camera
+ * and the screen, and fills the two constant buffers the darkness shaders read: the parameters (with the two
+ * decal shadows' view and projection matrices) and the lit circles.
+ */
 void DarknessFilter::calc() {
     LoadedFile* loaded = m_LoadedFile.get();
     if (!loaded->m_IsSetUp && loaded->m_File != nullptr && loaded->m_File->isFlag(fs::File::FLAG_READY)) {
@@ -490,7 +489,7 @@ void DarknessFilter::calc() {
         params->m_FilterShadowWaveParam[0] = applied.m_FilterShadowWaveParam[0];
         params->m_FilterShadowWaveParam[1] = applied.m_FilterShadowWaveParam[1];
         params->m_FilterShadowWaveParam[2] = applied.m_FilterShadowWaveParam[2];
-        params->pad_16c = 0.0f;
+        params->reserved_16c = 0.0f;
         params->m_FilterLayer0Offset = applied.m_FilterLayers[1].m_Offset;
         params->m_FilterLayer0UseMirror = Flag(applied.m_FilterLayers[1].m_UseMirror);
         params->m_FilterLayer1Offset = applied.m_FilterLayers[2].m_Offset;
@@ -575,10 +574,10 @@ void DarknessFilter::calc() {
             const std::shared_ptr<LightInfo>& light = group->m_Lights[j];
             bool lit = light->m_Visible && light->m_Intensity > 0.0f && light->m_AnimIntensity > 0.0f &&
                        light->m_IntensitySubMul > 0.0f;
-            if (!lit && light->m_ParamD8 != 0) {
+            if (!lit && light->m_UsesAltFalloff != 0) {
                 continue;
             }
-            if (light->m_Type != LightInfo::TYPE_POINT || light->m_ParamD8 == 0) {
+            if (light->m_Type != LightInfo::TYPE_POINT || light->m_UsesAltFalloff == 0) {
                 continue;
             }
             m_Lights[lightCount].m_Position = light->m_Position;
@@ -623,12 +622,12 @@ void DarknessFilter::calc() {
     model->m_EnableSpecialLightIntensity = specialEnable;
     model->m_SpecialMaterialId = specialMaterialId;
     model->m_SpecialLightIntensity = specialIntensity;
-    model->pad_11c = 0.0f;
+    model->reserved_11c = 0.0f;
     model->m_LightCount = lightCount;
     m_ModelBuffer.unmap();
 }
 
-// Releases the filter's file and queues the filter for deletion.
+/** Releases the filter's file and queues the filter for deletion. */
 bool DarknessFilter::destroy() {
     LoadedFile* loaded = m_LoadedFile.get();
     if (loaded->m_File != nullptr) {
@@ -639,7 +638,7 @@ bool DarknessFilter::destroy() {
     return false;
 }
 
-// Clears the darkness events when a map resets (1) and at start-up (9).
+/** Clears the darkness events when a map resets (1) and at start-up (9). */
 bool DarknessFilter::onEvent(s32 event, const void* arg) {
     if (event == 1 || event == 9) {
         _resetEvents();
@@ -648,8 +647,10 @@ bool DarknessFilter::onEvent(s32 event, const void* arg) {
     return false;
 }
 
-// Reads or writes the "darkness_filter" parameters of a render parameter file: the look of the darkness, its layers
-// and the timed events that change it.
+/**
+ * Reads or writes the "darkness_filter" parameters of a render parameter file: the look of the darkness, its
+ * layers and the timed events that change it.
+ */
 void DarknessFilter::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix("darkness_filter");
     if (!exchangeVisible(archive)) {
@@ -901,27 +902,26 @@ void DarknessFilter::exchangeParams(ParamArchive& archive) {
 
 namespace {
 
-// The renderer's view of the pass the filter's masks and models are culled against.
+/** The renderer's view of the pass the filter's masks and models are culled against. */
 const s32 DARKNESS_VIEW_PASS = 11;
-// The constant buffer slots of the camera and of the filter's parameters.
+/** The constant buffer slots of the camera and of the filter's parameters. */
 const s32 CAMERA_SLOT = 2;
 const s32 PARAM_SLOT = 4;
 const s32 MODEL_SLOT = 0xb;
 
-// Draws the full-screen triangle.
+/** Draws the full-screen triangle. */
 void DrawTriangle(CommandBuffer& buffer) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
-// Binds `uniforms` as constant buffer `slot` of the pixel stage.
+/** Binds `uniforms` as constant buffer `slot` of the pixel stage. */
 inline void SetPixelConstants(CommandBuffer& buffer, s32 slot, const UniformBuffer& uniforms) {
-    // Main reads the index before the address and takes the buffer after it.
     s32 current = buffer.m_Current;
     nn::gfx::GpuAddress address = uniforms.gpuAddress();
     buffer.m_Buffers[current].SetConstantBuffer(slot, nn::gfx::ShaderStage_Pixel, address, uniforms.m_Size);
 }
 
-// Binds `texture` with `sampler` as texture `slot` of the pixel stage.
+/** Binds `texture` with `sampler` as texture `slot` of the pixel stage. */
 inline void SetPixelTexture(CommandBuffer& buffer, s32 slot, const Texture& texture,
                             const nn::gfx::DescriptorSlot& sampler) {
     s32 current = buffer.m_Current;
@@ -929,19 +929,19 @@ inline void SetPixelTexture(CommandBuffer& buffer, s32 slot, const Texture& text
     buffer.m_Buffers[current].SetTextureAndSampler(slot, nn::gfx::ShaderStage_Pixel, textureSlot, sampler);
 }
 
-// Whether the events have left both decal shadows unlocked.
+/** Whether the events have left both decal shadows unlocked. */
 inline bool UnlocksBothDecals(const DarknessFilter::EventPlayer& player) {
     bool horizontal = player.m_UnlocksDecalH;
     bool vertical = player.m_UnlocksDecalV;
     return horizontal && vertical;
 }
 
-// Hands the view of `camera` to the renderer for the elements the filter picks up.
+/** Hands the view of `camera` to the renderer for the elements the filter picks up. */
 inline void SetDarknessView(Renderer& renderer, const Camera& camera) {
     renderer.m_Views[DARKNESS_VIEW_PASS] = camera.m_RenderView;
 }
 
-// Draws into every channel of the first target but alpha, when `masksAlpha`, or into all again.
+/** Draws into every channel of the first target but alpha, when `masksAlpha`, or into all again. */
 inline void SetAlphaMask(CommandBuffer& buffer, bool masksAlpha) {
     NVNchannelMaskState mask;
     nvnChannelMaskStateSetDefaults(&mask);
@@ -953,10 +953,11 @@ inline void SetAlphaMask(CommandBuffer& buffer, bool masksAlpha) {
 
 }  // namespace
 
-// Writes the stencil marks the darkness passes test: 1 for the shapes that ForceFar marks and, when
-// the parameters ask for it, 2 for the near filter receivers. A full-screen pass with the first
-// shader (the sphere cut out of the mask) runs first, into a depth-only target. Inlined into
-// draw.
+/**
+ * Writes the stencil marks the darkness passes test: 1 for the shapes that ForceFar marks and, when the
+ * parameters ask for it, 2 for the near filter receivers. A full-screen pass with the first shader (the
+ * sphere cut out of the mask) runs first, into a depth-only target. Inlined into draw.
+ */
 void DarknessFilter::_writeStencilMask(CommandBuffer& buffer) {
     {
         std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
@@ -1006,8 +1007,10 @@ void DarknessFilter::_writeStencilMask(CommandBuffer& buffer) {
     }
 }
 
-// Draws the shapes of shader type 0x2c (the darkness models: the hands and what the events place)
-// into the colour buffer, with their alpha left alone. Inlined into draw.
+/**
+ * Draws the shapes of shader type 0x2c (the darkness models: the hands and what the events place) into the
+ * colour buffer, with their alpha left alone. Inlined into draw.
+ */
 void DarknessFilter::_drawDarknessModel(CommandBuffer& buffer) {
     s32 count = m_Scene->m_ElementManager->pickup(
         [](const element::Element* e) { return e->m_ShaderType == 0x2c; }, 0);
@@ -1031,7 +1034,7 @@ void DarknessFilter::_drawDarknessModel(CommandBuffer& buffer) {
     SetAlphaMask(buffer, false);
 }
 
-// Draws the animated shadow layers over a copy of the colour buffer. Inlined into draw.
+/** Draws the animated shadow layers over a copy of the colour buffer. Inlined into draw. */
 void DarknessFilter::_drawShadowLayers(CommandBuffer& buffer) {
     nn::gfx::TextureSubresource subresource;
     subresource.SetDefault();
@@ -1053,8 +1056,8 @@ void DarknessFilter::_drawShadowLayers(CommandBuffer& buffer) {
     buffer.current().SetRasterizerState(&m_Rasterizer);
 
     if (masksNearReceivers) {
-        // The depth, colour buffer 1 of the G-buffer and the textures of the file, from slot 2 on
-        // and clamped vertically (both arms have them, as main does).
+        // The depth, colour buffer 1 of the G-buffer and the textures of the file, from slot 2 on and clamped
+        // vertically.
         nn::gfx::DescriptorSlot depth = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthSlot();
         buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, depth, m_LinearSampler.m_Slot);
         nn::gfx::DescriptorSlot color = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorTextureSlot(1);
@@ -1102,8 +1105,8 @@ void DarknessFilter::_drawShadowLayers(CommandBuffer& buffer) {
             DrawTriangle(buffer);
         }
     } else {
-        // The depth, colour buffer 1 of the G-buffer and the textures of the file, from slot 2 on
-        // and clamped vertically (both arms have them, as main does).
+        // The depth, colour buffer 1 of the G-buffer and the textures of the file, from slot 2 on and clamped
+        // vertically.
         nn::gfx::DescriptorSlot depth = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthSlot();
         buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, depth, m_LinearSampler.m_Slot);
         nn::gfx::DescriptorSlot color = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorTextureSlot(1);
@@ -1128,16 +1131,17 @@ void DarknessFilter::_drawShadowLayers(CommandBuffer& buffer) {
     }
 }
 
-// The darkness passes. Every pass is a full-screen triangle with one of the ten shaders ("darkness"
-// with "mode" 0 to 9) and a stencil state that picks the pixels: the shapes marked ForceFar (stencil
-// 1) and the near receivers (stencil 2). First the masks are written; then
-// - with mode 7 (SetFillMode) the picture is painted straight onto the frame buffer: shader 8 where
-//   the stencil is 1, shader 7 elsewhere (the lit circles);
-// - otherwise the darkness models are drawn into the "full_r8g8b8a8" buffer; when every texture of the
-//   loaded file is ready that buffer is copied to "full_r10g10b10a2" and the animated shadow layers
-//   are drawn over the pixels the events leave unlocked (shaders 1 to 6, the filter shadows, the
-//   decal shadows and the near receivers); shader 9 composites the buffer onto the frame buffer.
-// 0x71003b4324
+/**
+ * The darkness passes. Every pass is a full-screen triangle with one of the ten shaders ("darkness"
+ * with "mode" 0 to 9) and a stencil state that picks the pixels: the shapes marked ForceFar (stencil
+ * 1) and the near receivers (stencil 2). First the masks are written; then
+ * - with mode 7 (SetFillMode) the picture is painted straight onto the frame buffer: shader 8 where
+ *   the stencil is 1, shader 7 elsewhere (the lit circles);
+ * - otherwise the darkness models are drawn into the "full_r8g8b8a8" buffer; when every texture of the
+ *   loaded file is ready that buffer is copied to "full_r10g10b10a2" and the animated shadow layers
+ *   are drawn over the pixels the events leave unlocked (shaders 1 to 6, the filter shadows, the
+ *   decal shadows and the near receivers); shader 9 composites the buffer onto the frame buffer.
+ */
 void DarknessFilter::draw(CommandBuffer& buffer) {
     s32 mode = m_Applied.m_Mode;
     _writeStencilMask(buffer);
@@ -1203,17 +1207,17 @@ void DarknessFilter::draw(CommandBuffer& buffer) {
     }
 }
 
-// Makes the filter with its parameters at their defaults, the ten "darkness" shaders, an event player
-// that waits paused and the file of darkness textures (loaded later), then the constant buffers,
-// samplers, depth-stencil and blend states and the two colour buffers the passes use. It starts
-// hidden.
-// 0x71003b1884
+/**
+ * Makes the filter with its parameters at their defaults, the ten "darkness" shaders, an event player that
+ * waits paused and the file of darkness textures (loaded later), then the constant buffers, samplers,
+ * depth-stencil and blend states and the two colour buffers the passes use. It starts hidden.
+ */
 DarknessFilter::DarknessFilter(Manager& manager)
     : ScreenSpaceObj(manager, InitArg(3)), m_CustomFadeEnable(false), m_FadeWidth(0.0f), m_FadeExp(1.0f),
       m_LightIntensity(1.0f), m_EnableSpecialLightIntensity(false), m_SpecialMaterialId(-1),
       m_SpecialLightIntensity(1.0f), m_IsStarted(false), m_EventPlayer(new EventPlayer) {
-    // FAKE: main numbers one more lambda before the samplers' and none of its code is left; this
-    // one, called in place, takes its number ($_3).
+    // FAKE: the original numbers one more lambda before the samplers' and none of its code is left; this one,
+    // called in place, takes its number ($_3).
     [] {}();
     m_IsEventReady = true;
     m_ChecksUnlocked = true;

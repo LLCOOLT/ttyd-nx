@@ -10,7 +10,7 @@
 namespace nn {
 namespace g3d {
 
-// Main's inlined lookup of this unit: a missing name is the index -1.
+/** The SDK's lookup: a missing name is the index -1. */
 inline const ResUserData* ResBone::FindUserDataInline(const char* name) const {
     if (m_pUserDataDic == nullptr) {
         return nullptr;
@@ -29,7 +29,7 @@ namespace gfx {
 
 SparklyCoatingComponent::~SparklyCoatingComponent() {}
 
-// Sets the effect parameters of shape `shapeIndex` of `model` from the vector `v`.
+/** Sets the effect parameters of shape `shapeIndex` of `model` from the vector `v`. */
 static inline void SetShapeEffectParams(models::DefaultObj* model, size_t shapeIndex, float32x4_t v) {
     models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
     draw->m_Params->m_EffectParams[0] = vgetq_lane_f32(v, 0);
@@ -38,7 +38,7 @@ static inline void SetShapeEffectParams(models::DefaultObj* model, size_t shapeI
     draw->m_ParamsWriteCount = 2;
 }
 
-// Sets the clip parameters of shape `shapeIndex` of `model` from the vector `v`, with w 0.
+/** Sets the clip parameters of shape `shapeIndex` of `model` from the vector `v`, with w 0. */
 static inline void SetShapeClipParams(models::DefaultObj* model, size_t shapeIndex, float32x4_t v) {
     models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
     draw->m_Params->m_ClipParams[0] = vgetq_lane_f32(v, 0);
@@ -48,7 +48,7 @@ static inline void SetShapeClipParams(models::DefaultObj* model, size_t shapeInd
     draw->m_ParamsWriteCount = 2;
 }
 
-// Hands the two ends of the coating's gradient to every sparkly shape of the model.
+/** Hands the two ends of the coating's gradient to every sparkly shape of the model. */
 void SparklyCoatingComponent::calc() {
     for (size_t i = 0; i < static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetShapeCount(); i++) {
         if (m_Model->m_Shapes[i]->m_RenderCategory == RENDER_CATEGORY) {
@@ -60,7 +60,10 @@ void SparklyCoatingComponent::calc() {
     }
 }
 
-// 0x71003ae738
+/**
+ * Binds the component to `model` and reads the gradient from the translations of the bones whose "Coating"
+ * user data is "GradBegin" or "GradEnd".
+ */
 void SparklyCoatingComponent::initialize(models::DefaultObj* model) {
     m_Model = model;
     const nn::g3d::ResModel* res = static_cast<const nn::g3d::ResModel*>(model->getResFile());

@@ -3,7 +3,7 @@
 
   python tools/progress.py [--json]
 
-Code bytes are the primary measure; function counts are shown but small accessors inflate them.
+Code bytes are the main measure: many functions are tiny, so a count of functions says less.
 """
 import argparse
 import csv
@@ -12,12 +12,12 @@ import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LABELS = {"O": "matching", "m": "minor non-match", "M": "major non-match (equivalent)",
-          "W": "work in progress", "U": "not matching yet", "L": "library (not counted)"}
+          "U": "not matching", "L": "library (not counted)"}
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--json", action="store_true")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--json", action="store_true", help="print the figures as JSON")
     a = ap.parse_args()
     with open(os.path.join(ROOT, "data", "functions.csv"), newline="") as f:
         rows = list(csv.reader(f))[1:]

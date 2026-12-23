@@ -28,16 +28,16 @@
 
 namespace gor_00 {
 
-// The minions' behaviour while they run to their places (0x71006717d0).
+/** The minions' behaviour while they run to their places. */
 void updateGundanGatherNpc(wld::fld::nannpc::NanNpc* npc);
 
-// The behaviours of the charging minions and of the sailors walking away.
+/** The behaviours of the charging minions and of the sailors walking away. */
 void updateGundanNpc(wld::fld::nannpc::NanNpc* npc);
 void updateSuifuAwayNpc(wld::fld::nannpc::NanNpc* npc);
 
 }  // namespace gor_00
 
-// The crowd of minions (0x7100edb1c0) and of sailors (0x7100edb508).
+/** The crowd of minions and of sailors. */
 static const wld::fld::nannpc::Entry s_GundanEntries[] = {
     {"軍団ザコ敵", "N_WaitA1", 0.0f},
     {"軍団ザコ敵", "N_WaitA1", 2.0f},
@@ -139,11 +139,10 @@ static const wld::fld::nannpc::Entry s_SuifuEntries[] = {
     {nullptr, nullptr, 0.0f},
 };
 
-// Where the sailors stand (0x71025ad860); the minions' circle and the push area are placed from
-// it too.
+/** Where the sailors stand; the minions' circle and the push area are placed from it too. */
 static math::Vec3 s_SuifuBasePos(0.0f, -1.5f, -22.5f);
 
-// Waypoints for the sailors walking away (0x71025ad560, 0x71025ad5a0).
+/** Waypoints for the sailors walking away. */
 static math::Vec3 s_SuifuAwayPos0[4] = {
     math::Vec3(309.0f, 15.0f, -375.0f),
     math::Vec3(322.0f, 15.0f, -397.0f),
@@ -157,13 +156,13 @@ static math::Vec3 s_SuifuAwayPos1[4] = {
     math::Vec3(201.0f, 115.0f, -562.0f),
 };
 
-// The motions of the minions running (0x7100edb090): two NPCs each.
+/** The motions of the minions running: two NPCs each. */
 static s16 s_GundanRunAnime[] = {
     20, 20, 21, 21, 22, 22, 23, 23, 24, 24, 25, 25, 26, 26, 27, 27,
     28, 28, 29, 29, 30, 30, 31, 31, 32, 32, 33, 33, -1,
 };
 
-// The motions of the minions waiting (0x7100edb0ca): four NPCs each.
+/** The motions of the minions waiting: four NPCs each. */
 static s16 s_GundanWaitAnime[] = {
     0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3,
     4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7,
@@ -173,8 +172,10 @@ static s16 s_GundanWaitAnime[] = {
     -1,
 };
 
-// A minion's run to its place: one step along its direction, then, once its frames are over, its
-// place and the wait motions.
+/**
+ * A minion's run to its place: one step along its direction, then, once its frames are over, its place and
+ * the wait motions.
+ */
 // FAKE: a helper of ours: inlined, its x and z come before the function's own 8-byte temporaries in
 // the frame, so z takes the slot next to fp and x shares the lower one, as main.
 static inline void RunGundanNpc(wld::fld::nannpc::NanNpc* npc) {
@@ -196,10 +197,11 @@ static inline void RunGundanNpc(wld::fld::nannpc::NanNpc* npc) {
     npc->mode++;
 }
 
-// The minions' behaviour while they run to their places (gundan1000tai_init installs it): a
-// wait of 0 to 0.5 s more per sixth of the crowd, then a run to NanNpc::hpos at a random speed
-// with the run motions, then the wait motions.
-// 0x71006717d0
+/**
+ * The minions' behaviour while they run to their places (gundan1000tai_init installs it): a wait of 0 to 0.5
+ * s more per sixth of the crowd, then a run to NanNpc::hpos at a random speed with the run motions, then the
+ * wait motions.
+ */
 void gor_00::updateGundanGatherNpc(wld::fld::nannpc::NanNpc* npc) {
     switch (npc->mode) {
     case 0: {
@@ -240,8 +242,10 @@ void gor_00::updateGundanGatherNpc(wld::fld::nannpc::NanNpc* npc) {
     }
 }
 
-// Pushes `a` and `b` apart when one stands on top of the other: of two closer than 2.5 across
-// and 0.1 in depth, the one with the smaller z moves 0.15 further along -z.
+/**
+ * Pushes `a` and `b` apart when one stands on top of the other: of two closer than 2.5 across and 0.1 in
+ * depth, the one with the smaller z moves 0.15 further along -z.
+ */
 static inline void PushApart(math::Vec3& a, math::Vec3& b) {
     if (std::fabs((a - b).get_x()) >= 2.5f || std::fabs(a.get_z() - b.get_z()) > 0.1f) {
         return;
@@ -253,7 +257,7 @@ static inline void PushApart(math::Vec3& a, math::Vec3& b) {
     }
 }
 
-// Pushes `npc` apart from all the others.
+/** Pushes `npc` apart from all the others. */
 static inline void PushApartFromAll(wld::fld::nannpc::NanNpc* npc) {
     s32 slot = npc->slot;
     for (s32 j = 0; j < wld::fld::nannpc::g_Work.tableSize; j++) {
@@ -264,19 +268,20 @@ static inline void PushApartFromAll(wld::fld::nannpc::NanNpc* npc) {
     }
 }
 
-// The end (-1) of the motion ids at `table`, looked for in at most 256 of them.
+/** The end (-1) of the motion ids at `table`, looked for in at most 256 of them. */
 static inline const s16* FindAnimeEnd(const s16* table) {
     const s16* end = table;
     for (s32 i = 0; i < 256 && *end != -1; ++i, ++end) {}
     return end;
 }
 
-// The minions' behaviour during the charge (gundan1000tai_totsugeki installs it): each waits a
-// random time, jumps to a random place near the circle, then runs back to its own place when
-// gundan1000tai_totsuend sets work[1] (the GameCube release's gundan1000tai_seq01).
-// 0x7100671d90
+/**
+ * The minions' behaviour during the charge (gundan1000tai_totsugeki installs it): each waits a random time,
+ * jumps to a random place near the circle, then runs back to its own place when gundan1000tai_totsuend sets
+ * work[1] (the GameCube release's gundan1000tai_seq01).
+ */
 void gor_00::updateGundanNpc(wld::fld::nannpc::NanNpc* npc) {
-    // The position the step of state 101 works on (declared here for main's stack slots).
+    // The position the step of state 101 works on.
     f32 x;
     f32 z;
     switch (npc->mode) {
@@ -332,7 +337,7 @@ void gor_00::updateGundanNpc(wld::fld::nannpc::NanNpc* npc) {
         npc->jumpB = (npc->moveStart.get_y() - npc->hpos.get_y()) - jumpA;
         npc->subMode = std::uniform_int_distribution<s32>(0, 499)(math::g_RandomEngine) + 1200;
         if (npc->mode == 10) {
-            npc->frameNum = 21;  // the mode after the jump (main keeps it at +0x90)
+            npc->frameNum = 21;  // the mode after the jump
             if (npc->hpos.get_x() < npc->moveStart.get_x()) {
                 npc->dir = 90.0f;
             } else {
@@ -391,7 +396,7 @@ void gor_00::updateGundanNpc(wld::fld::nannpc::NanNpc* npc) {
         npc->jumpA = x + 1.5f;
         npc->jumpB = x + -1.5f;
         s32 dirFlag = std::uniform_int_distribution<s32>(0, 0)(math::g_RandomEngine);
-        // The walk's speed is kept in NanNpc::frame (main stores it at +0xa0).
+        // The walk's speed is kept in NanNpc::frame.
         if (dirFlag != 0) {
             npc->frame = 0.1f;
             npc->dir = 90.0f;
@@ -452,7 +457,7 @@ void gor_00::updateGundanNpc(wld::fld::nannpc::NanNpc* npc) {
         npc->mode = 101;
     }
     case 101: {
-        // The out-of-line getter: npc->speed is read again after it until the link inlines it.
+        //
         f32 step = wld::btl::ac::GetFrameStep();
         f32 move = step * npc->speed;
         f32 dir = npc->moveDir;
@@ -482,7 +487,7 @@ void gor_00::updateGundanNpc(wld::fld::nannpc::NanNpc* npc) {
     }
 }
 
-// The motions of the sailors walking away (0x7100edb16c, 0x7100edb196).
+/** The motions of the sailors walking away. */
 static s16 s_SuifuAwayRunAnime[] = {
     20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, -1,
 };
@@ -490,10 +495,11 @@ static s16 s_SuifuAwayWaitAnime[] = {
     40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, -1,
 };
 
-// The sailors' behaviour as they walk away (suifu100taikikan_away installs it): a chain of
-// walks to the next point (state 100 walks to NanNpc::hpos, then goes to the next state), down
-// and up the stairs, then out of sight (the GameCube release's suifu100taikikan_seq01).
-// 0x7100672e00
+/**
+ * The sailors' behaviour as they walk away (suifu100taikikan_away installs it): a chain of walks to the next
+ * point (state 100 walks to NanNpc::hpos, then goes to the next state), down and up the stairs, then out of
+ * sight (the GameCube release's suifu100taikikan_seq01).
+ */
 void gor_00::updateSuifuAwayNpc(wld::fld::nannpc::NanNpc* npc) {
     math::Vec3 delta;
     switch (npc->mode) {
@@ -577,7 +583,7 @@ void gor_00::updateSuifuAwayNpc(wld::fld::nannpc::NanNpc* npc) {
         delta = npc->hpos - npc->prevPos;
         f32 dist = math::Vec3Static::Distance(math::Vec3::Zero(), delta);
         f32 duration = dist * 1000.0f / npc->speed;
-        // Truncated first, so this conversion stays apart from the one below (main converts twice).
+        // Truncated to whole frames.
         s32 dur = static_cast<s32>(std::trunc(duration));
         nn::os::Tick tick = {static_cast<int64_t>(pouch::g_PouchData->fieldTime - npc->startTime)};
         s32 elapsed = nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
@@ -595,9 +601,7 @@ void gor_00::updateSuifuAwayNpc(wld::fld::nannpc::NanNpc* npc) {
     }
 }
 
-// A random point on the minions' circle around the base position (the source of their
-// sounds).
-// 0x7100673780
+/** A random point on the minions' circle around the base position (the source of their sounds). */
 static void gundan1000tai_circle_pos_func(math::Vec3& pos) {
     f32 radius = static_cast<f32>(math::Randi(0, 179) + 120) * 0.1f;
     f32 angle = static_cast<f32>(math::Randi(0, 359)) * 6.2831855f / 360.0f;
@@ -608,7 +612,7 @@ static void gundan1000tai_circle_pos_func(math::Vec3& pos) {
     as::Context::current()->done();
 }
 
-// Sets up the 400 minions of the army on the plaza.
+/** Sets up the 400 minions of the army on the plaza. */
 static void gundan1000tai_nannpc_init() {
     wld::fld::nannpc::Setup(s_GundanEntries, nullptr, nullptr, nullptr, 400);
     wld::fld::nannpc::g_Work.mainFunc = wld::fld::nannpc::UpdateWithAnime;
@@ -616,7 +620,7 @@ static void gundan1000tai_nannpc_init() {
 }
 
 
-// Places the 400 minions.
+/** Places the 400 minions. */
 static s32 gundan1000tai_setup() {
     for (s64 i = 0; i < 400; i++) {
         wld::fld::nannpc::Id add = {wld::fld::nannpc::ID_INDEX, {i}};
@@ -632,11 +636,11 @@ static s32 gundan1000tai_setup() {
     return 400;
 }
 
-// Gives every minion a random place on the circle around the base position (NanNpc::hpos) and
-// a start beside the screen, on the left for a place left of the middle and on the right
-// otherwise, and starts their run (updateGundanGatherNpc). Places on top of each other are then
-// pushed apart as gundan1000tai_hosei does.
-// 0x7100673ca0
+/**
+ * Gives every minion a random place on the circle around the base position (NanNpc::hpos) and a start beside
+ * the screen, on the left for a place left of the middle and on the right otherwise, and starts their run
+ * (updateGundanGatherNpc). Places on top of each other are then pushed apart as gundan1000tai_hosei does.
+ */
 static void gundan1000tai_init() {
     for (s64 i = 0; i < wld::fld::nannpc::g_Work.tableSize; i++) {
         wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
@@ -681,7 +685,7 @@ static void gundan1000tai_init() {
     as::Context::current()->done();
 }
 
-// Lets the army charge.
+/** Lets the army charge. */
 static void gundan1000tai_totsugeki() {
     for (s32 i = 0; i < wld::fld::nannpc::g_Work.tableSize; i++) {
         wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
@@ -691,8 +695,10 @@ static void gundan1000tai_totsugeki() {
     as::Context::current()->done();
 }
 
-// How far the minions' charge pushes a character at `pos` along x this frame: more the nearer
-// it stands to the left and to the front of the push area, nothing above it.
+/**
+ * How far the minions' charge pushes a character at `pos` along x this frame: more the nearer it stands to
+ * the left and to the front of the push area, nothing above it.
+ */
 static inline f32 AreaPush(const math::Vec3& pos) {
     f32 baseX = s_SuifuBasePos.get_x();
     if (pos.get_y() > s_SuifuBasePos.get_y() + 7.0f) {
@@ -715,8 +721,7 @@ static inline f32 AreaPush(const math::Vec3& pos) {
     return static_cast<f32>(area) * 0.1f;
 }
 
-// How far the minions' charge pushes Mario and the partner this frame.
-// 0x7100674430
+/** How far the minions' charge pushes Mario and the partner this frame. */
 static void gundan1000tai_areacheck(f32& mario_x, f32& party_x) {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     wld::fld::party::Party* party = wld::fld::party::GetFirstActiveParty();
@@ -729,7 +734,7 @@ static void gundan1000tai_areacheck(f32& mario_x, f32& party_x) {
     as::Context::current()->done();
 }
 
-// Ends the charge: the minions go back to their places.
+/** Ends the charge: the minions go back to their places. */
 static void gundan1000tai_totsuend() {
     for (s32 i = 0; i < wld::fld::nannpc::g_Work.tableSize; i++) {
         wld::fld::nannpc::g_Work.table[i].work[1] = 1;
@@ -737,8 +742,10 @@ static void gundan1000tai_totsuend() {
     as::Context::current()->done();
 }
 
-// Pushes apart the minions that stand on top of each other: of two closer than 2.5 across and
-// 0.1 in depth, the one with the smaller z moves 0.15 further along -z.
+/**
+ * Pushes apart the minions that stand on top of each other: of two closer than 2.5 across and 0.1 in depth,
+ * the one with the smaller z moves 0.15 further along -z.
+ */
 static void gundan1000tai_hosei() {
     for (s32 i = 0; i < wld::fld::nannpc::g_Work.tableSize; i++) {
         wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
@@ -761,19 +768,19 @@ static void gundan1000tai_hosei() {
     as::Context::current()->done();
 }
 
-// The motions of the sailors waiting (0x7100edbac0): two NPCs each.
+/** The motions of the sailors waiting: two NPCs each. */
 static const s16 s_SuifuWaitAnime[] = {
     0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9,
     10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15, 16, 16, 17, 17, 18, 18, 19, 19,
     -1,
 };
 
-// The sailors' behaviour while they wait (0x7100672df0).
+/** The sailors' behaviour while they wait. */
 static void updateSuifuWaitNpc(wld::fld::nannpc::NanNpc* npc) {
     npc->mode = 0;
 }
 
-// Places the 100 sailors at random behind the base position.
+/** Places the 100 sailors at random behind the base position. */
 static void suifu100taikikan_init() {
     wld::fld::nannpc::Setup(s_SuifuEntries, nullptr, nullptr, nullptr, 100);
     wld::fld::nannpc::g_Work.mainFunc = wld::fld::nannpc::UpdateWithAnime;
@@ -795,7 +802,7 @@ static void suifu100taikikan_init() {
     as::Context::current()->done();
 }
 
-// Lets the sailors walk away.
+/** Lets the sailors walk away. */
 static void suifu100taikikan_away() {
     for (s32 i = 0; i < wld::fld::nannpc::g_Work.tableSize; i++) {
         wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
@@ -806,7 +813,7 @@ static void suifu100taikikan_away() {
     as::Context::current()->done();
 }
 
-// The script API of namespace `gor_00`.
+/** The script API of namespace `gor_00`. */
 static as::RegisterGlobalFunction s_gundan1000tai_circle_pos_func("gor_00", asFUNCTION(gundan1000tai_circle_pos_func), "void gundan1000tai_circle_pos_func(math::Vec3& pos)");
 static as::RegisterGlobalFunction s_gundan1000tai_nannpc_init("gor_00", asFUNCTION(gundan1000tai_nannpc_init), "void gundan1000tai_nannpc_init()");
 static as::RegisterGlobalFunction s_gundan1000tai_setup("gor_00", asFUNCTION(gundan1000tai_setup), "int gundan1000tai_setup()");

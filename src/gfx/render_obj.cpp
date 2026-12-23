@@ -17,8 +17,10 @@ RenderObj::~RenderObj() {
     }
 }
 
-// Starts the object's update as a worker task, in the way m_UpdateMode says. An object without an update task starts
-// none.
+/**
+ * Starts the object's update as a worker task, in the way m_UpdateMode says. An object without an update task
+ * starts none.
+ */
 void RenderObj::makeUpdateTask() {
     Task& task = m_Tasks[0];
     m_TaskCount = 0;
@@ -32,6 +34,7 @@ void RenderObj::makeUpdateTask() {
     startTasks();
 }
 
+/** Records drawMain into the next of the object's command buffers, as a task. */
 void RenderObj::makeDrawTask() {
     CommandBuffer* buffer = m_CommandBuffer;
     m_IsDrawn = false;
@@ -47,6 +50,7 @@ void RenderObj::makeDrawTask() {
     startTasks();
 }
 
+/** Waits for the update tasks. */
 void RenderObj::waitUpdateTask() {
     for (s32 i = 0; i < m_TaskCount; i++) {
         m_Tasks[i].wait();

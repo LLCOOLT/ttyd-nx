@@ -1,5 +1,4 @@
-// wld::chr::PrBase::entry and calc: their own unit in main (0x71008df8ec-0x71008e1228, between the
-// StyleChange state's unit, ended by its throw stub, and the throw stubs before HipAttack).
+// wld::chr::PrBase::entry and calc.
 
 #include <algorithm>
 #include <cmath>
@@ -22,13 +21,13 @@
 namespace wld {
 namespace chr {
 
+/** A bone of no model, with nothing to follow. */
 static inline PrBase::Bone makeEmptyBone() {
     return {
         nullptr, nullptr, 0, {}, nullptr, {}, nullptr, math::Mtx43::Identity(), math::Mtx43::Identity(),
     };
 }
 
-// 0x71008e02dc
 void PrBase::entry(Chr* chr) {
     gfx::models::DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj();
     if (model == nullptr) {
@@ -90,16 +89,15 @@ void PrBase::entry(Chr* chr) {
             gfx::lct::Locator* targetLocator = bone.targetLocator;
             const nn::util::MatrixRowMajor4x3fType* targetArray = targetLocator->m_Skeleton->GetWorldMtxArray();
             gfx::lct::Locator* locator = bone.locator;
-            math::Mtx43 baseMtx = *reinterpret_cast<const math::Mtx43*>(&targetArray[targetLocator->m_BoneIndex]);
+            math::Mtx43 baseMtx = *static_cast<const math::Mtx43*>(&targetArray[targetLocator->m_BoneIndex]);
             const nn::util::MatrixRowMajor4x3fType* ownArray = locator->m_Skeleton->GetWorldMtxArray();
-            math::Mtx43 ownMtx = *reinterpret_cast<const math::Mtx43*>(&ownArray[locator->m_BoneIndex]);
+            math::Mtx43 ownMtx = *static_cast<const math::Mtx43*>(&ownArray[locator->m_BoneIndex]);
             bone.baseMtx = baseMtx;
             bone.ownMtx = ownMtx;
         }
     }
 }
 
-// 0x71008e095c
 void PrBase::calc(Chr* chr) {
     gfx::models::DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj();
     s64 delta = nn::os::ConvertToTimeSpan(sys::time::g_TimeManager->m_Timers[1].m_DeltaTicks).m_NanoSeconds / 1000;
@@ -161,7 +159,7 @@ void PrBase::calc(Chr* chr) {
             target->update();
             // The swing the target added since entry, carried over to this bone.
             math::Mtx43 invBase = bone.baseMtx;
-            math::Mtx43 targetMtx = reinterpret_cast<const math::Mtx43*>(
+            math::Mtx43 targetMtx = static_cast<const math::Mtx43*>(
                 target->m_Skeleton->GetWorldMtxArray())[target->m_BoneIndex];
             invBase.Inverse();
             math::Mtx43 rel = bone.ownMtx * invBase;
@@ -170,8 +168,6 @@ void PrBase::calc(Chr* chr) {
             math::Mtx43 relTarget = targetMtx * invBase;
             math::Mtx43 moved = rel * relTarget;
             math::Mtx43 finalMtx = moved * invRel;
-            // Inline Srt::setWorldMatrix's natural struct copy (Srt::setWorldMatrix uses a
-            // word-copy fake for its out-of-line match).
             locator->m_IsDirty = true;
             locator->m_IsMatrixSet = true;
             locator->m_WorldMatrix = finalMtx;

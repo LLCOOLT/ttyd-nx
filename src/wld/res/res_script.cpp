@@ -1,4 +1,4 @@
-// wld::res::ResScript (0x71003fa458) and the field's common resources (wld::res::Manager::loadCommon).
+// wld::res::ResScript and the field's common resources (wld::res::Manager::loadCommon).
 
 #include "wld/res/res_script.h"
 
@@ -51,8 +51,7 @@ bool ResScript::isLoaded() const {
 
 namespace btl {
 namespace data {
-// Loads the battle data modules (0x71004db670) and the resources of a group of the battle
-// resource table (0x71004e25f0).
+/** Loads the battle data modules and the resources of a group of the battle resource table. */
 void LoadData();
 void LoadResources(const char* group);
 }  // namespace data

@@ -14,15 +14,17 @@ namespace gfx {
 
 namespace {
 
-// The matrix that translates by `v`.
+/** The matrix that translates by `v`. */
 inline nn::util::MatrixRowMajor4x3fType MakeTranslate(float32x4_t v) {
     nn::util::MatrixRowMajor4x3fType m = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
     m._m.val[3] = v;
     return m;
 }
 
-// The matrix that rotates by `degree` about the X, Y or Z axis (the sine and cosine of the SDK's
-// estimate), applied after `matrix`; nothing for 0.
+/**
+ * The matrix that rotates by `degree` about the X, Y or Z axis (the sine and cosine of the SDK's estimate),
+ * applied after `matrix`; nothing for 0.
+ */
 template <s32 Axis>
 inline void MulRotate(SrtOrder* order, f32 degree) {
     if (degree != 0.0f) {
@@ -57,7 +59,7 @@ inline void MulRotate(SrtOrder* order, f32 degree) {
     }
 }
 
-// Builds an order of type T for `owner`, in `buffer` if there is one.
+/** Builds an order of type T for `owner`, in `buffer` if there is one. */
 template <class T, class... Args>
 T* NewOrder(void* buffer, Srt* owner, Args... args) {
     T* order;
@@ -73,7 +75,7 @@ T* NewOrder(void* buffer, Srt* owner, Args... args) {
 
 }  // namespace
 
-// m_KeepMatrix cleared after m_IsDirty is set (wld::base::Srt inlines this constructor).
+/** m_KeepMatrix cleared after m_IsDirty is set. */
 Srt::Srt() {
     m_IsDirty = true;
     m_KeepMatrix = false;
@@ -86,6 +88,7 @@ Srt::Srt() {
 
 Srt::~Srt() { clearOrders(); }
 
+/** Factories: each order is appended to the list. With a buffer, the order is built in it. */
 SrtOrderVec3* Srt::createSrtOrder_SetTranslateVec3() {
     class SrtOrderSetTranslateVec3 : public SrtOrderVec3 {
     public:
@@ -94,13 +97,12 @@ SrtOrderVec3* Srt::createSrtOrder_SetTranslateVec3() {
             m_Name = "SetTranslateVec3";
             m_Vec = vdupq_n_f32(0.0f);
         }
-        // 0x710024d9ec
         void apply() override { m_Matrix->_m.val[3] = m_Vec; }
     };
     return NewOrder<SrtOrderSetTranslateVec3>(nullptr, this);
 }
 
-// Adds a step to the transform that moves it by a vector.
+/** Adds a step to the transform that moves it by a vector. */
 SrtOrderVec3* Srt::createSrtOrder_MulTranslateVec3(void* buffer) {
     class SrtOrderMulTranslateVec3 : public SrtOrderVec3 {
     public:
@@ -116,13 +118,12 @@ SrtOrderVec3* Srt::createSrtOrder_MulTranslateVec3(void* buffer) {
     return NewOrder<SrtOrderMulTranslateVec3>(buffer, this);
 }
 
-// Adds a step that undoes the move of the step `translate`, for turning about a point.
+/** Adds a step that undoes the move of the step `translate`, for turning about a point. */
 SrtOrder* Srt::createSrtOrder_MulTranslateVec3Inverse(const SrtOrderVec3* translate) {
     class SrtOrderMulTranslateVec3Inverse : public SrtOrderVec3Ref {
     public:
         SrtOrderMulTranslateVec3Inverse(Srt* owner, const SrtOrderVec3* ref)
             : SrtOrderVec3Ref(owner, ref) { m_Name = "MulTranslateVec3Inverse"; }
-        // 0x710024daac
         void apply() override {
             nn::util::MatrixRowMajor4x3fType m = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
             float32x4_t v = vdupq_n_f32(0.0f);
@@ -136,7 +137,7 @@ SrtOrder* Srt::createSrtOrder_MulTranslateVec3Inverse(const SrtOrderVec3* transl
     return NewOrder<SrtOrderMulTranslateVec3Inverse>(nullptr, this, translate);
 }
 
-// Adds a step that replaces the transform by a matrix.
+/** Adds a step that replaces the transform by a matrix. */
 SrtOrderMtx43* Srt::createSrtOrder_SetMtx43() {
     class SrtOrderSetMtx43 : public SrtOrderMtx43 {
     public:
@@ -144,13 +145,12 @@ SrtOrderMtx43* Srt::createSrtOrder_SetMtx43() {
             m_Name = "SetMtx43";
             m_Mtx = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
         }
-        // 0x710024db58
         void apply() override { *m_Matrix = m_Mtx; }
     };
     return NewOrder<SrtOrderSetMtx43>(nullptr, this);
 }
 
-// Adds a step that multiplies the transform by a matrix.
+/** Adds a step that multiplies the transform by a matrix. */
 SrtOrderMtx43* Srt::createSrtOrder_MulMtx43(void* buffer) {
     class SrtOrderMulMtx43 : public SrtOrderMtx43 {
     public:
@@ -158,13 +158,12 @@ SrtOrderMtx43* Srt::createSrtOrder_MulMtx43(void* buffer) {
             m_Name = "MulMtx43";
             m_Mtx = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
         }
-        // 0x710024dba8
         void apply() override { m_Matrix->_m = nn::util::neon::MatrixMultiply4x3(m_Mtx._m, m_Matrix->_m); }
     };
     return NewOrder<SrtOrderMulMtx43>(buffer, this);
 }
 
-// Adds a step that scales the transform by a vector.
+/** Adds a step that scales the transform by a vector. */
 SrtOrderVec3* Srt::createSrtOrder_MulScaleVec3(void* buffer) {
     class SrtOrderMulScaleVec3 : public SrtOrderVec3 {
     public:
@@ -191,9 +190,10 @@ SrtOrderVec3* Srt::createSrtOrder_MulScaleVec3(void* buffer) {
     return NewOrder<SrtOrderMulScaleVec3>(buffer, this);
 }
 
-// Adds a step that turns the transform by angles in degrees. `axisOrder` says in which order the axes are turned
-// about.
-// 0x710024d4dc
+/**
+ * Adds a step that turns the transform by angles in degrees. `axisOrder` says in which order the axes are
+ * turned about.
+ */
 SrtOrderRotateVec3* Srt::createSrtOrder_MulRotateVec3(s32 axisOrder, void* buffer) {
     class SrtOrderMulRotateVec3 : public SrtOrderRotateVec3 {
     public:
@@ -203,7 +203,6 @@ SrtOrderRotateVec3* Srt::createSrtOrder_MulRotateVec3(s32 axisOrder, void* buffe
             m_Vec = vdupq_n_f32(0.0f);
         }
         // The rotation in degrees about each axis, in the order m_AxisOrder picks.
-        // 0x710024dce8
         void apply() override {
             float32x4_t vec;
             switch (m_AxisOrder) {
@@ -245,8 +244,7 @@ SrtOrderRotateVec3* Srt::createSrtOrder_MulRotateVec3(s32 axisOrder, void* buffe
     return NewOrder<SrtOrderMulRotateVec3>(buffer, this, axisOrder);
 }
 
-// 0x710024d6bc
-// The rotation about Y that turns a billboard towards the camera's view direction on the XZ plane.
+/** The rotation about Y that turns a billboard towards the camera's view direction on the XZ plane. */
 static inline float32x4x4_t BillboardY(const cam::Viewproj* camera) {
     f32 vx = camera->m_ViewMtx._m.val[0][0];
     f32 vz = camera->m_ViewMtx._m.val[2][0];
@@ -264,7 +262,7 @@ static inline float32x4x4_t BillboardY(const cam::Viewproj* camera) {
     return r;
 }
 
-// (x, y, z, 0) from a row's first three lanes.
+/** (x, y, z, 0) from a row's first three lanes. */
 static inline float32x4_t LoadVector3(float32x4_t v) {
     f32 z = v[2];
     u32 bits;
@@ -272,7 +270,7 @@ static inline float32x4_t LoadVector3(float32x4_t v) {
     return vcombine_f32(vget_low_f32(v), vcreate_f32(bits));
 }
 
-// The rows of `m` read as 3-vectors (w 0); its first three rows turned by those of `rotate`.
+/** The rows of `m` read as 3-vectors (w 0); its first three rows turned by those of `rotate`. */
 static inline void RotateRows(float32x4x4_t* out, float32x4x4_t m, f32 z, float32x4x4_t rotate) {
     float32x4x4_t rows;
     for (int i = 0; i < 3; i++) {
@@ -288,6 +286,7 @@ static inline void RotateRows(float32x4x4_t* out, float32x4x4_t m, f32 z, float3
     out->val[3] = vcombine_f32(vget_low_f32(m.val[3]), z0);
 }
 
+/** Rebuilds the world matrix if an order changed; true when it did. */
 bool Srt::update() {
     if (!m_IsDirty) {
         return false;
@@ -324,13 +323,13 @@ bool Srt::update() {
     return true;
 }
 
-// 0x710024d5d4
+/** Sets the world matrix directly; update() then keeps it (once, or for good with m_KeepMatrix). */
 void Srt::setWorldMatrix(const nn::util::MatrixRowMajor4x3fType& matrix) {
     m_IsDirty = true;
     m_IsMatrixSet = true;
-    // FAKE: the matrix copied as 8-byte words, two loads then two stores per group (high halves of
-    // rows 2/3, of rows 0/1, then the low halves of rows 0/1 and 2/3). A struct copy or memcpy is
-    // paired into ldp/stp; main has these unpaired ldr x/str x in this order.
+    // FAKE: the matrix copied as 8-byte words, two loads then two stores per group (high halves of rows 2/3,
+    // of rows 0/1, then the low halves of rows 0/1 and 2/3). A struct copy or memcpy is paired into ldp/stp;
+    // the original has these unpaired ldr x/str x in this order.
     const u64* src = reinterpret_cast<const u64*>(&matrix);
     u64* dst = reinterpret_cast<u64*>(&m_WorldMatrix);
     u64 first;

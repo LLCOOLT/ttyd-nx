@@ -6,6 +6,7 @@
 
 namespace gfx {
 
+/** One color view of every layer, then one per layer. */
 void ColorBuffer::createTargets(s32 arrayLength, nn::gfx::ImageFormat format) {
     nn::gfx::Device* device = &m_Manager->m_Device;
     m_Targets.reset(new nn::gfx::ColorTargetView[m_TargetCount]);
@@ -29,6 +30,7 @@ void ColorBuffer::createTargets(s32 arrayLength, nn::gfx::ImageFormat format) {
     }
 }
 
+/** Destroys the views and the texture. */
 void ColorBuffer::finalize() {
     nn::gfx::Device* device = &m_Manager->m_Device;
     for (s32 i = 0; i < m_TargetCount; i++) {
@@ -38,7 +40,7 @@ void ColorBuffer::finalize() {
     Texture::finalize(true);
 }
 
-// Releases the render target views of the buffer.
+/** Releases the render target views of the buffer. */
 void ColorBuffer::finalizeTargets() {
     nn::gfx::Device* device = &m_Manager->m_Device;
     for (s32 i = 0; i < m_TargetCount; i++) {

@@ -20,23 +20,21 @@
 
 namespace gor_Irai {
 
-// FAKE: `used` keeps its loads (0x710260cf20): the chosen request's title.
+// FAKE: `used` keeps its loads: the chosen request's title.
 __attribute__((used)) const char* g_Wrk12;
-extern __attribute__((visibility("hidden"))) s32 g_Wrk11;      // 0x710260cf28
+extern __attribute__((visibility("hidden"))) s32 g_Wrk11;
 
-// Starts the board (0x7100a4ea90), works out the hint level of the request in progress
-// (0x7100a4e590) and returns it (0x7100a4e6c0).
+/** Starts the board, works out the hint level of the request in progress and returns it. */
 void StartIrai();
 void PrepareHintLevel();
 s32 GetProgressHintLevel();
-// The client message of request `no` (from 1), and the hint message of the request in progress.
+/** The client message of request `no` (from 1), and the hint message of the request in progress. */
 const char* GetIraiClient(s32 no);
 const char* GetHintMsg();
 
 }  // namespace gor_Irai
 
-// The message labels of each request's client, contents and title (0x710260c630, 0x710260c810,
-// 0x710260c9f0; the static initialiser fills them).
+/** The message labels of each request's client, contents and title (the static initialiser fills them). */
 static const wld::btl::unit::UnitWork s_IraiClients[gor_Irai::IRAI_MAX] = {
     "irai_client_01", "irai_client_02", "irai_client_03", "irai_client_04", "irai_client_05",
     "irai_client_06", "irai_client_07", "irai_client_08", "irai_client_09", "irai_client_10",
@@ -45,7 +43,7 @@ static const wld::btl::unit::UnitWork s_IraiClients[gor_Irai::IRAI_MAX] = {
     "irai_client_21", "irai_client_22", "irai_client_23", "irai_client_24", "irai_client_25",
     "irai_client_26", "irai_client_27", "irai_client_28", "irai_client_29", "irai_client_30",
 };
-// Read by the select window (ui::hud::SelectWindow::drawRow).
+/** Read by the select window (ui::hud::SelectWindow::drawRow). */
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) extern const wld::btl::unit::UnitWork s_IraiContents[gor_Irai::IRAI_MAX] = {
     "irai_contents_01", "irai_contents_02", "irai_contents_03", "irai_contents_04", "irai_contents_05",
@@ -62,10 +60,10 @@ static const wld::btl::unit::UnitWork s_IraiTitles[gor_Irai::IRAI_MAX] = {
     "irai_67", "irai_68", "irai_69", "irai_70", "irai_71", "irai_72",
 };
 
-// The text of the last message read, as UTF-8 (0x7102604890).
+/** The text of the last message read, as UTF-8. */
 extern __attribute__((visibility("hidden"))) char g_HelpText[0xa00];
 
-// The key items each request gives Mario, taken back when it is cancelled (0x7100f00c68).
+/** The key items each request gives Mario, taken back when it is cancelled. */
 static const char* const s_ItemsNone[] = {""};
 static const char* const s_ItemsHouseKey[] = {"ITEM_KEY_IRAI_HOUSE_KEY", ""};
 static const char* const s_ItemsButsu[] = {"ITEM_KEY_IRAI_BUTSU", ""};
@@ -85,12 +83,13 @@ static const char* const* const s_IraiItems[gor_Irai::IRAI_MAX] = {
     s_ItemsNone,     s_ItemsNone,     s_ItemsNone,     s_ItemsPresent,  s_ItemsNone,
 };
 
+/** The text a script value holds, or null. */
 static inline const char* GetIraiStr(const wld::btl::unit::UnitWork& w) {
     if (w.m_Type == wld::btl::unit::UNITWORK_STRING) {
         return w.m_Value.str;
     }
     if (w.m_Type == wld::btl::unit::UNITWORK_POINTER) {
-        return reinterpret_cast<const char*>(w.m_Value.pointer);
+        return static_cast<const char*>(w.m_Value.pointer);
     }
     if (w.m_Type == wld::btl::unit::UNITWORK_INT) {
         return reinterpret_cast<const char*>(w.m_Value.i);
@@ -98,7 +97,7 @@ static inline const char* GetIraiStr(const wld::btl::unit::UnitWork& w) {
     return nullptr;
 }
 
-// 0x7100a4ccf0
+/** The message label of the client of request `no` (from 1). */
 const char* gor_Irai::GetIraiClient(s32 no) {
     return GetIraiStr(s_IraiClients[no - 1]);
 }
@@ -141,7 +140,7 @@ const char* const g_HintTips[IRAI_MAX + 1][7] = {
 
 }  // namespace gor_Irai
 
-// The hint message of each request at each hint level from 1, as the scripts read it.
+/** The hint message of each request at each hint level from 1, as the scripts read it. */
 static const char* const s_HintMsg[31][7] = {
     {"", "", "", "", "", "", ""},  // 0
     {"", "irai_hint_012", "", "", "", "", ""},  // 1
@@ -176,7 +175,7 @@ static const char* const s_HintMsg[31][7] = {
     {"", "irai_hint_054", "", "", "", "", ""},  // 30
 };
 
-// 0x7100a4cd50
+/** The label of the current hint for the running request, or "" when there is none. */
 const char* gor_Irai::GetHintMsg() {
     PrepareHintLevel();
     s32 num = pouch::g_Switch->getGsw("GSW_IRI_NUM");
@@ -184,13 +183,13 @@ const char* gor_Irai::GetHintMsg() {
     return level > 0 ? g_HintTips[num][level - 1] : "";
 }
 
+/** Starts the work of the request board. */
 static void irai_start_func() {
     gor_Irai::StartIrai();
     as::Context::current()->done();
 }
 
-// Cancels request `num`: the board is started over and the key items it gave are taken back.
-// 0x7100a4ce80
+/** Cancels request `num`: the board is started over and the key items it gave are taken back. */
 static void irai_cancel_func(s32 num) {
     gor_Irai::StartIrai();
     const char* const* items = s_IraiItems[num - 1];
@@ -204,7 +203,7 @@ static void irai_cancel_func(s32 num) {
     as::Context::current()->done();
 }
 
-// The text of message `label` (a string value, or none) as UTF-8, in g_HelpText.
+/** The text of message `label` (a string value, or none) as UTF-8, in g_HelpText. */
 static const char* LoadIraiText(const wld::btl::unit::UnitWork& label) {
     const char* name;
     switch (label.m_Type) {
@@ -231,8 +230,7 @@ static const char* LoadIraiText(const wld::btl::unit::UnitWork& label) {
     return g_HelpText;
 }
 
-// Makes the board: the requests open by the story's progress, and the texts of all of them.
-// 0x7100a4cfb0
+/** Makes the board: the requests open by the story's progress, and the texts of all of them. */
 static void irai_init_func() {
     gor_Irai::g_Work = nullptr;
     gor_Irai::g_Wrk00 = 0;
@@ -322,8 +320,7 @@ static void irai_init_func() {
     as::Context::current()->done();
 }
 
-// Takes the chosen request's title for the script.
-// 0x7100a4dc30
+/** Takes the chosen request's title for the script. */
 static void irai_check_func() {
     if (gor_Irai::g_Wrk00 == -1) {
         gor_Irai::g_Wrk12 = nullptr;
@@ -334,11 +331,16 @@ static void irai_check_func() {
     as::Context::current()->done();
 }
 
+/** Frees the work of the request board. */
 static void irai_end_func() {
     g_ScriptAllocator.Free(gor_Irai::g_Work);
     as::Context::current()->done();
 }
 
+/**
+ * For request 29, sets the flag of the hint on what present to buy: it depends on the present asked for and
+ * on request 18.
+ */
 static void set_buy_hint_flag() {
     if (pouch::g_Switch->getGsw("GSW_IRI_NUM") == 29 && !pouch::g_Switch->getGswf("GSWF_IRI_29_NARIKINMAMA") &&
         pouch::g_PouchData->checkItem("ITEM_KEY_PRESENT") == 0 && pouch::g_Switch->getGswf("GSWF_IRI_29_KONARIKIN")) {
@@ -364,17 +366,20 @@ static void set_buy_hint_flag() {
     as::Context::current()->done();
 }
 
+/** How many hints the progress of the running request opens. */
 static s32 get_progress_hint_level() {
     s32 level = gor_Irai::GetProgressHintLevel();
     as::Context::current()->done();
     return level;
 }
 
+/** Sets the hint level of the running request for GetHintMsg. */
 static void prepare_hint_level() {
     gor_Irai::PrepareHintLevel();
     as::Context::current()->done();
 }
 
+/** The label of the hint that fits the running request's progress, or "". */
 static as::string get_progress_irai_hint_msg() {
     s32 num = pouch::g_Switch->getGsw("GSW_IRI_NUM");
     s32 level = gor_Irai::GetProgressHintLevel();
@@ -383,6 +388,7 @@ static as::string get_progress_irai_hint_msg() {
     return msg;
 }
 
+/** The label of the hint at the level kept in GSW_IRI_HINT_LEVEL, or "". */
 static as::string get_irai_hint_msg() {
     s32 num = pouch::g_Switch->getGsw("GSW_IRI_NUM");
     s32 level = pouch::g_Switch->getGsw("GSW_IRI_HINT_LEVEL");
@@ -391,11 +397,13 @@ static as::string get_irai_hint_msg() {
     return msg;
 }
 
+/** The request chosen on the board. */
 static s32 get_irai_wrk00() {
     as::Context::current()->done();
     return gor_Irai::g_Wrk00;
 }
 
+/** The title of the request chosen on the board, or "". */
 static as::string get_irai_wrk12() {
     as::Context::current()->done();
     if (gor_Irai::g_Wrk12 == nullptr) {
@@ -404,14 +412,16 @@ static as::string get_irai_wrk12() {
     return gor_Irai::g_Wrk12;
 }
 
+/** The number of the request chosen on the board. */
 static s32 get_irai_wrk11() {
     as::Context::current()->done();
     return gor_Irai::g_Wrk11;
 }
 
-// For request 29, raises the hint level to the present Mario has to buy once its hint flag is
-// set (2 to 5), or puts it back to 1.
-// 0x7100a4e590
+/**
+ * For request 29, raises the hint level to the present Mario has to buy once its hint flag is set (2 to 5),
+ * or puts it back to 1.
+ */
 void gor_Irai::PrepareHintLevel() {
     if (pouch::g_Switch->getGsw("GSW_IRI_NUM") != 29) {
         return;
@@ -458,9 +468,10 @@ void gor_Irai::PrepareHintLevel() {
     pouch::g_Switch->setGsw("GSW_IRI_HINT_LEVEL", bought ? present : 1);
 }
 
-// The hint level the request in progress has reached by its flags and items: 1 at its start, -1
-// once it is done (no hint), 0 for none.
-// 0x7100a4e6c0
+/**
+ * The hint level the request in progress has reached by its flags and items: 1 at its start, -1 once it is
+ * done (no hint), 0 for none.
+ */
 s32 gor_Irai::GetProgressHintLevel() {
     switch (pouch::g_Switch->getGsw("GSW_IRI_NUM")) {
     case 1:
@@ -588,8 +599,7 @@ s32 gor_Irai::GetProgressHintLevel() {
     return 1;
 }
 
-// Clears every request's flags and values, for a new request.
-// 0x7100a4ea90
+/** Clears every request's flags and values, for a new request. */
 void gor_Irai::StartIrai() {
     pouch::g_Switch->setGswf("GSWF_IRI_ITEM_01_HOUSE_KEY", false);
     pouch::g_Switch->setGswf("GSWF_IRI_FLAG_01_00", false);
@@ -676,7 +686,7 @@ void gor_Irai::StartIrai() {
 }
 
 
-// The script API of namespace `gor_Irai`.
+/** The script API of namespace `gor_Irai`. */
 static as::RegisterGlobalFunction s_irai_start_func("gor_Irai", asFUNCTION(irai_start_func), "void irai_start_func()");
 static as::RegisterGlobalFunction s_irai_cancel_func("gor_Irai", asFUNCTION(irai_cancel_func), "void irai_cancel_func(as_s32 num)");
 static as::RegisterGlobalFunction s_irai_init_func("gor_Irai", asFUNCTION(irai_init_func), "void irai_init_func()");

@@ -1,4 +1,4 @@
-// wld::res::ResElf (0x71003f9f98).
+// wld::res::ResElf.
 
 #include <string.h>
 

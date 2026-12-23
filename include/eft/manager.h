@@ -1,9 +1,8 @@
 #pragma once
 
-// The effect manager: the vfx system, the effect categories (loaded groups of effect data) and
-// the pool of eft::Effect objects. The class name comes from the RTTI of the std::function that
-// start-up binds to it (std::__bind<void (eft::Manager::*)(), eft::Manager*>); method and member
-// names are invented (NAME_PROVENANCE.md).
+// The effect manager: the vfx system, the effect categories (loaded groups of effect data) and the pool of
+// eft::Effect objects. The class name comes from the RTTI of the std::function that start-up binds to it
+// (std::__bind<void (eft::Manager::*)(), eft::Manager*>); method and member names are invented.
 
 #include <memory>
 #include <string>
@@ -37,24 +36,28 @@ typedef nn::util::IntrusiveList<Effect, nn::util::IntrusiveListBaseNodeTraits<Ef
 typedef nn::util::IntrusiveList<Emitter, nn::util::IntrusiveListBaseNodeTraits<Emitter> >
     EmitterList;
 
-// One loaded group of effect data, with the effects and emitters created from it.
-// While a newer category is pushed, the older one is suspended with its effects and emitters.
+/**
+ * One loaded group of effect data, with the effects and emitters created from it. While a newer category is
+ * pushed, the older one is suspended with its effects and emitters.
+ */
 struct Category {
     Category(void* drawObj0, void* drawObj1, void* drawObj2)
         : m_IsSuspended(false), m_DrawObjs{drawObj0, drawObj1, drawObj2} {}
     ~Category();
 
-    // Destroys every effect and emitter of the category.
+    /** Destroys every effect and emitter of the category. */
     // FAKE: noinline: ResourceManager::loadStartup calls it out of line.
     __attribute__((noinline)) void clear();
-    // Resumes a suspended category, destroying the emitters created since, or destroys
-    // everything in an active one (0x71009380b8).
+    /**
+     * Resumes a suspended category, destroying the emitters created since, or destroys everything in an
+     * active one.
+     */
     void reset();
-    // Kills the effects marked to be skipped (0x71009383c8; the script's eft::KillSkip).
+    /** Kills the effects marked to be skipped (the script's eft::KillSkip). */
     void killSkip();
-    // Destroys what uses vfx resource `index`, before it is released (0x7100938240).
+    /** Destroys what uses vfx resource `index`, before it is released. */
     void killResource(s32 index);
-    // Suspends the category, its effects and their emitters.
+    /** Suspends the category, its effects and their emitters. */
     void suspend() {
         m_IsSuspended = true;
         for (Effect& effect : m_Effects) {
@@ -79,39 +82,42 @@ static_assert(offsetof(Category, m_Emitters) == 0x30, "Category layout");
 
 class Manager {
 public:
-    // Starts the effect `label` (0x710022c978), or at `pos`, rotated by `rot` (0x710022ccc4); an
-    // empty handle when every effect is in use.
+    /**
+     * Starts the effect `label`, or at `pos`, rotated by `rot`; an empty handle when every effect is in use.
+     */
     Handle entry(const char* label);
     Handle entry(const char* label, const nn::util::Vector3fType& pos,
                  const nn::util::Vector3fType& rot, f32 scale, bool flag);
-    // entry() with the variant of `label` for the current map (label_<map>) or course
-    // (label_<course>) when the data has one (0x710022d27c; the script's EntryByMap).
+    /**
+     * entry() with the variant of `label` for the current map (label_<map>) or course (label_<course>) when
+     * the data has one (the script's EntryByMap).
+     */
     Handle entryByMap(const char* label, const nn::util::Vector3fType& pos,
                       const nn::util::Vector3fType& rot, f32 scale, bool flag);
-    // Starts the effect `label` on the bone `bone` of a model (0x710022d0a0) or of a character's
-    // model (0x710022cec0), offset by `offset`.
+    /**
+     * Starts the effect `label` on the bone `bone` of a model or of a character's model, offset by `offset`.
+     */
     Handle entry(const char* label, const gfx::Handle<gfx::models::DefaultObj>& model,
                  const char* bone, const nn::util::Vector3fType& offset, f32 scale);
     Handle entry(const char* label, const wld::chr::ChrHandle& chr, const char* bone,
                  const nn::util::Vector3fType& offset, f32 scale);
-    // Detaches the effect's emitters and lets them fade out, then frees the effect (0x710022d540).
+    /** Detaches the effect's emitters and lets them fade out, then frees the effect. */
     void fadeEffect(Effect* effect);
-    // Destroys the effect's emitters at once, then frees the effect (0x710022d650).
+    /** Destroys the effect's emitters at once, then frees the effect. */
     void killEffect(Effect* effect);
-    // Suspends the last category and adds a new one drawn with the given draw objects
-    // (0x710022c3f4).
+    /** Suspends the last category and adds a new one drawn with the given draw objects. */
     void pushCategory(void* drawObj0, void* drawObj1, void* drawObj2);
-    // Resets the last two categories and removes the last one (0x710022c694).
+    /** Resets the last two categories and removes the last one. */
     void popCategory();
-    // Hands the effects the camera: view and projection matrices, the view, and the near and far
-    // planes (0x710022c268).
+    /** Hands the effects the camera: view and projection matrices, the view, and the near and far planes. */
     void setCamera(const nn::util::MatrixRowMajor4x3fType& viewMtx, const nn::util::MatrixRowMajor4x4fType& projMtx,
                    const gfx::cam::View* view, f32 near, f32 far);
-    // Draws the emitters of the draw paths in `drawPathFlag` into `cmd`, `drawObj` being the
-    // render object they are drawn for (0x710022c0a4).
+    /**
+     * Draws the emitters of the draw paths in `drawPathFlag` into `cmd`, `drawObj` being the render object
+     * they are drawn for.
+     */
     bool draw(nn::gfx::CommandBuffer* cmd, u64 drawPathFlag, bool flag, gfx::RenderObj* drawObj);
-    // Show or hide every effect of the group `groupId`, or every effect of the other groups
-    // (0x710022d7dc, 0x710022d968, 0x710022dae8, 0x710022dc74).
+    /** Show or hide every effect of the group `groupId`, or every effect of the other groups. */
     void showGroup(const std::string& groupId);
     void hideGroup(const std::string& groupId);
     void showOtherGroup(const std::string& groupId);
@@ -119,13 +125,13 @@ public:
 
     static const s32 EFFECT_COUNT = 0x200;
 
-    // Builds the pool of effects, all of them free (0x710022b688).
+    /** Builds the pool of effects, all of them free. */
     Manager();
-    // Creates the vfx system, the data table and the resource manager; effects run on the
-    // timers of `time` (0x710022b844).
+    /**
+     * Creates the vfx system, the data table and the resource manager; effects run on the timers of `time`.
+     */
     void initialize(sys::time::Manager* time);
-    // Once a frame: kills the empty effects, steps the emitters and the vfx system
-    // (0x710022bdd8).
+    /** Once a frame: kills the empty effects, steps the emitters and the vfx system. */
     void main();
 
     s32 m_EffectCount;  // 0x00: EFFECT_COUNT
@@ -171,25 +177,27 @@ static_assert(offsetof(Manager, m_DrawUserParam0) == 0xe0, "Manager layout");
 static_assert(offsetof(Manager, m_FinalizesEmitters) == 0x120, "Manager layout");
 static_assert(offsetof(Manager, m_EffectSignal) == 0x128, "Manager layout");
 
-// Register the callbacks the vfx system calls for the game's custom shaders (the draw paths and
-// the custom field), then for its custom actions (the lights of emitters and particles); defined
-// with them in emitter.cpp.
+/**
+ * Register the callbacks the vfx system calls for the game's custom shaders (the draw paths and the custom
+ * field), then for its custom actions (the lights of emitters and particles); defined with them in
+ * emitter.cpp.
+ */
 void SetUpDrawPathCallbacks(nn::vfx::System& system);
 void SetUpLightCallbacks(nn::vfx::System& system);
 
-// Requests the resource files the effect `label` needs, unless they are all loaded already
-// (0x710022cb40).
+/** Requests the resource files the effect `label` needs, unless they are all loaded already. */
 void RequestResources(const char* label);
 
-// What the script's natives call on a handle's effect: the frame of the animation `index` of its
-// model emitters (0x710022acf0), whether that animation ended (0x710022ab80), detaching it from what
-// it follows (0x710022ae00) and its sound signal (0x710022af70).
+/**
+ * What the script's natives call on a handle's effect: the frame of the animation `index` of its model
+ * emitters, whether that animation ended, detaching it from what it follows and its sound signal.
+ */
 void SetAnimeFrame(const Handle& handle, f32 frame, s32 index);
 bool IsAnimeEnd(const Handle& handle, s32 index);
 void ClearBind(const Handle& handle, bool replace);
 void SetSoundSignal(const Handle& handle, bool enable);
 
-// The manager in use (0x7102525070).
+/** The manager in use. */
 extern Manager* g_Manager;
 
 }  // namespace eft

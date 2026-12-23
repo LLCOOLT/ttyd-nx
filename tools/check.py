@@ -7,7 +7,7 @@
   python tools/check.py --promote-addr 0x7100... [...]  # the same, for these rows only
                                         # (a 1.0.0 address is translated to 1.0.1, with a warning)
   python tools/check.py -f <name|addr>  # show a side-by-side diff for one function
-  python tools/check.py --similarity    # also score drafted U functions (build/check_report.json)
+  python tools/check.py --similarity    # also score U functions that do not match (build/check_report.json)
 
 A function passes when every instruction is identical and every relocation resolves
 to the same place as in the original:
@@ -159,8 +159,8 @@ def object_paths():
 
 
 def _cache_dir():
-    """Parsed objects, keyed by content hash, shared by every worktree of the repository (build/ in the
-    main checkout). An LTO unit that did not change gives the same bytes, so it is parsed only once."""
+    """Parsed objects, keyed by content hash, in build/ of the main checkout, so that git worktrees share
+    them. An LTO unit that did not change gives the same bytes, so it is parsed only once."""
     from paths import MAIN_CHECKOUT
     return os.path.join(MAIN_CHECKOUT, "build", "check_cache")
 
@@ -169,7 +169,7 @@ CACHE_VERSION = 1
 
 
 def _cache_store(key, parsed, pickle):
-    """Best-effort write of one cache entry. several builds run at once and write the same key; on
+    """Best-effort write of one cache entry. Another process can write the same key at the same time, and on
     Windows os.replace fails with PermissionError while another process has the target open. The entry
     is content-addressed, so if it cannot be written (or another process already wrote it) skip it."""
     import time
@@ -237,55 +237,54 @@ def _parse_object(blob):
     """[(name, size, word bytes, relocs)] for every sized function of one object file."""
     import io
     out = []
-    if True:
-        with io.BytesIO(blob) as f:
-            e = ELFFile(f)
-            symtab = e.get_section_by_name(".symtab")
-            syms = list(symtab.iter_symbols())
-            sec_relocs, sections = {}, {}
-            for s in e.iter_sections():
-                if isinstance(s, RelocationSection):
-                    sec_relocs.setdefault(s["sh_info"], []).extend(
-                        (r["r_offset"], r["r_info_type"], r["r_info_sym"], r["r_addend"]) for r in s.iter_relocations())
-            for idx in range(e.num_sections()):
+    with io.BytesIO(blob) as f:
+        e = ELFFile(f)
+        symtab = e.get_section_by_name(".symtab")
+        syms = list(symtab.iter_symbols())
+        sec_relocs, sections = {}, {}
+        for s in e.iter_sections():
+            if isinstance(s, RelocationSection):
+                sec_relocs.setdefault(s["sh_info"], []).extend(
+                    (r["r_offset"], r["r_info_type"], r["r_info_sym"], r["r_addend"]) for r in s.iter_relocations())
+        for idx in range(e.num_sections()):
+            s = e.get_section(idx)
+            sections[idx] = (s.name, s["sh_type"])
+        secdata = {}
+
+        def sec_bytes(idx):
+            if idx not in secdata:
                 s = e.get_section(idx)
-                sections[idx] = (s.name, s["sh_type"])
-            secdata = {}
+                secdata[idx] = s.data() if s["sh_type"] != "SHT_NOBITS" else None
+            return secdata[idx]
 
-            def sec_bytes(idx):
-                if idx not in secdata:
-                    s = e.get_section(idx)
-                    secdata[idx] = s.data() if s["sh_type"] != "SHT_NOBITS" else None
-                return secdata[idx]
+        # Calls to an internal function (the LTO object has many) are relocated against its section.
+        func_at = {(sym["st_shndx"], sym["st_value"]): i for i, sym in enumerate(syms)
+                   if sym["st_info"]["type"] == "STT_FUNC" and isinstance(sym["st_shndx"], int)}
 
-            # Calls to an internal function (the LTO object has many) are relocated against its section.
-            func_at = {(sym["st_shndx"], sym["st_value"]): i for i, sym in enumerate(syms)
-                       if sym["st_info"]["type"] == "STT_FUNC" and isinstance(sym["st_shndx"], int)}
-
-            for sym in syms:
-                if sym["st_info"]["type"] != "STT_FUNC" or not isinstance(sym["st_shndx"], int) or not sym["st_size"]:
-                    continue
-                shndx, start, size = sym["st_shndx"], sym["st_value"], sym["st_size"]
-                body = sec_bytes(shndx)[start:start + size]
-                relocs = []
-                for off, typ, symi, add in sorted(sec_relocs.get(shndx, [])):
-                    if start <= off < start + size:
-                        rs = syms[symi]
-                        if rs["st_info"]["type"] == "STT_SECTION" and (rs["st_shndx"], rs["st_value"] + add) in func_at:
-                            rs, add = syms[func_at[(rs["st_shndx"], rs["st_value"] + add)]], 0
-                            via_section = True
-                        else:
-                            via_section = False
-                        target = {"name": symbol_name(rs), "type": rs["st_info"]["type"], "shndx": rs["st_shndx"],
-                                  "value": rs["st_value"], "via_section": via_section}
-                        if isinstance(rs["st_shndx"], int) and rs["st_shndx"] > 0:
-                            tname, ttype = sections[rs["st_shndx"]]
-                            target["section"] = tname
-                            target["has_relocs"] = rs["st_shndx"] in sec_relocs
-                            if tname.startswith(".rodata") and ttype != "SHT_NOBITS":
-                                target["data"] = sec_bytes(rs["st_shndx"])
-                        relocs.append(((off - start) // 4, typ, target, add))
-                out.append((symbol_name(sym), size, bytes(body[: size // 4 * 4]), relocs))
+        for sym in syms:
+            if sym["st_info"]["type"] != "STT_FUNC" or not isinstance(sym["st_shndx"], int) or not sym["st_size"]:
+                continue
+            shndx, start, size = sym["st_shndx"], sym["st_value"], sym["st_size"]
+            body = sec_bytes(shndx)[start:start + size]
+            relocs = []
+            for off, typ, symi, add in sorted(sec_relocs.get(shndx, [])):
+                if start <= off < start + size:
+                    rs = syms[symi]
+                    if rs["st_info"]["type"] == "STT_SECTION" and (rs["st_shndx"], rs["st_value"] + add) in func_at:
+                        rs, add = syms[func_at[(rs["st_shndx"], rs["st_value"] + add)]], 0
+                        via_section = True
+                    else:
+                        via_section = False
+                    target = {"name": symbol_name(rs), "type": rs["st_info"]["type"], "shndx": rs["st_shndx"],
+                              "value": rs["st_value"], "via_section": via_section}
+                    if isinstance(rs["st_shndx"], int) and rs["st_shndx"] > 0:
+                        tname, ttype = sections[rs["st_shndx"]]
+                        target["section"] = tname
+                        target["has_relocs"] = rs["st_shndx"] in sec_relocs
+                        if tname.startswith(".rodata") and ttype != "SHT_NOBITS":
+                            target["data"] = sec_bytes(rs["st_shndx"])
+                    relocs.append(((off - start) // 4, typ, target, add))
+            out.append((symbol_name(sym), size, bytes(body[: size // 4 * 4]), relocs))
     return out
 
 
@@ -380,7 +379,7 @@ def similarity(orig, addr, size, fn):
     """Share of the original's instructions that the compiled function reproduces (0..1).
 
     Relocated immediates are ignored. Equal sizes compare word by word; otherwise the longest
-    matching runs are counted, so a draft one instruction short still scores high.
+    matching runs are counted, so a function that is one instruction short still scores high.
     """
     mask = {}
     for k, typ, _, _ in fn.relocs:
@@ -431,7 +430,7 @@ def write_csv(header, rows, before=None):
         w = csv.writer(f, lineterminator="\n")
         w.writerow(header)
         w.writerows(rows)
-    # Mirror 1.0.1 promotions into the 1.0.0 file (the informational --version 1.0.0 build), except for
+    # Mirror 1.0.1 promotions into the 1.0.0 file (configure.py --version 1.0.0), except for
     # the functions whose code differs between the versions.
     if VERSION != "1.0.1" or before is None or not os.path.exists(CSV_100):
         return
@@ -458,7 +457,7 @@ def write_csv(header, rows, before=None):
 
 
 def translate_100(keys, rows):
-    """Addresses given as 1.0.0 ones (old lists, drafts): add their 1.0.1 address, with a warning.
+    """Addresses given as 1.0.0 ones (old lists and notes): add their 1.0.1 address, with a warning.
     An address that is a 1.0.1 function start is kept as well (promotion still needs a pass)."""
     if VERSION != "1.0.1" or not os.path.exists(CSV_100):
         return keys
@@ -475,7 +474,7 @@ def translate_100(keys, rows):
                 both = a in starts101
                 print(f"warning: {a:#x} is a 1.0.0 address -> 1.0.1 {t:#x}"
                       + (" (also a 1.0.1 function start: both tried)" if both else "")
-                      + "; data/functions.csv is keyed by 1.0.1 since the switch", file=sys.stderr)
+                      + "; data/functions.csv holds 1.0.1 addresses", file=sys.stderr)
                 out.add(t)
                 if not both:
                     continue
@@ -500,14 +499,14 @@ def show_diff(orig, addr, fn):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--gate", action="store_true")
-    ap.add_argument("--promote", action="store_true")
+    ap.add_argument("--gate", action="store_true", help="check the O, m and M rows and print one result line")
+    ap.add_argument("--promote", action="store_true", help="mark the U rows that pass as O in data/functions.csv")
     ap.add_argument("--promote-addr", nargs="+", metavar="ADDR",
                     help="promote only these rows (for names that several rows share)")
-    ap.add_argument("-f", "--function")
-    ap.add_argument("-v", "--verbose", action="store_true")
+    ap.add_argument("-f", "--function", metavar="NAME|ADDR", help="show one function beside the original")
+    ap.add_argument("-v", "--verbose", action="store_true", help="also list every function that is not fully verified")
     ap.add_argument("--similarity", action="store_true",
-                    help="score drafted U functions against the original (written to the report)")
+                    help="score U functions that do not match against the original (written to the report)")
     a = ap.parse_args()
 
     header, rows = read_csv()
@@ -564,7 +563,7 @@ def main():
     if a.gate and any(x >= y for x, y in zip(addrs, addrs[1:])):
         bad = next(f"{x:#x}" for x, y in zip(addrs, addrs[1:]) if x >= y)
         print(f"GATE FAIL ({os.path.basename(CSV_PATH)} rows not in strictly increasing address order at {bad}:"
-              f" a merge left duplicate or 1.0.0 rows?)")
+              f" duplicate rows, or rows with 1.0.0 addresses?)")
         sys.exit(1)
     name_rows = {}
     for r in rows:
@@ -608,7 +607,7 @@ def main():
     if a.promote or promote_only is not None:
         write_csv(header, rows, before)
     if shared:
-        print(f"not promoted, name shared by several rows (use --promote-addr for the ones you wrote):")
+        print("not promoted, name shared by several rows (use --promote-addr for the ones you wrote):")
         for x in shared:
             print("  " + x)
 

@@ -11,14 +11,14 @@
 namespace gfx {
 namespace cam {
 
-// A rotation from degrees to radians and back, component by component.
+/** A rotation from degrees to radians and back, component by component. */
 static math::Vec3 DegreeToRadian(const nn::util::Vector3f& deg) {
     math::Vec3 v(deg);
     return math::Vec3(nn::util::DegreeToRadian(v.get_x()), nn::util::DegreeToRadian(v.get_y()),
                       nn::util::DegreeToRadian(v.get_z()));
 }
 
-// The three angles of a vector, in degrees instead of radians.
+/** The three angles of a vector, in degrees instead of radians. */
 static math::Vec3 RadianToDegree(const nn::util::Vector3f& rad) {
     math::Vec3 v(rad);
     return math::Vec3(nn::util::RadianToDegree(v.get_x()), nn::util::RadianToDegree(v.get_y()),
@@ -58,8 +58,10 @@ Projection::Projection(const math::Mtx43* viewMtx, const math::Mtx43* invViewMtx
     setTypeToPerspective(false);
 }
 
-// The SDK's MatrixOrthographicOffCenterRightHanded and MatrixMultiply (4x3 by 4x4), as the
-// projection uses them.
+/**
+ * The SDK's MatrixOrthographicOffCenterRightHanded and MatrixMultiply (4x3 by 4x4), as the projection uses
+ * them.
+ */
 static void OrthoMtx(nn::util::MatrixRowMajor4x4fType* out, f32 left, f32 right, f32 bottom, f32 top, f32 nearClip, f32 farClip) {
     f32 rcpWidth = 1.0f / (right - left);
     f32 rcpHeight = 1.0f / (top - bottom);
@@ -73,8 +75,9 @@ static void OrthoMtx(nn::util::MatrixRowMajor4x4fType* out, f32 left, f32 right,
     out->_m = m;
 }
 
-// view * projection: the 4x3 matrix's first three rows taken as four-component rows, then its
-// translation.
+/**
+ * view * projection: the 4x3 matrix's first three rows taken as four-component rows, then its translation.
+ */
 static void ViewProjMtx(nn::util::MatrixRowMajor4x4fType* out, float32x4x4_t view, float32x4x4_t projection) {
     float32x4x4_t r;
     for (s32 i = 0; i < 3; i++) {
@@ -84,14 +87,16 @@ static void ViewProjMtx(nn::util::MatrixRowMajor4x4fType* out, float32x4x4_t vie
     out->_m = r;
 }
 
-// Narrows the projection's window to the screen zoom, blended in by m_ZoomAlpha. With m_ZoomClipping the zoomed part
-// is kept inside the screen. m_ZoomResult keeps the zoom's centre and half size.
-// FAKE: noinline: main calls it out of line; with the zoom built lane by lane it becomes cheap enough for
-// setTypeToOrtho to inline.
+/**
+ * Narrows the projection's window to the screen zoom, blended in by m_ZoomAlpha. With m_ZoomClipping the
+ * zoomed part is kept inside the screen. m_ZoomResult keeps the zoom's centre and half size.
+ */
+// FAKE: noinline: the original calls it out of line; with the zoom built lane by lane it becomes cheap enough
+// for setTypeToOrtho to inline.
 __attribute__((noinline)) void Projection::calcZoom(f32* left, f32* right, f32* bottom, f32* top) {
     if (m_ZoomAlpha == 0.0f || (m_ZoomCenterX == 0.0f && m_ZoomCenterY == 0.0f && m_ZoomScale == 1.0f)) {
         m_ZoomResult = math::Vec3(0.0f, 0.0f, 1.0f);
-        // FAKE: FAKE_BARRIER: main stores the no-zoom result in its own block.
+        // FAKE: FAKE_BARRIER: the original stores the no-zoom result in its own block.
         FAKE_BARRIER();
         return;
     }
@@ -143,6 +148,7 @@ __attribute__((noinline)) void Projection::calcZoom(f32* left, f32* right, f32* 
     m_ZoomResult._v = nn::util::neon::VectorSetLanes(zoom.get_x(), zoom.get_y(), half);
 }
 
+/** Makes it an orthographic projection. Its callers pass an argument it never reads (the natives true). */
 void Projection::setTypeToOrtho(bool ignored) {
     m_IsPerspective = false;
     OrthoMtx(&m_BaseProjMtx, m_OrthoLeft, m_OrthoRight, m_OrthoBottom, m_OrthoTop, m_Near, m_Far);
@@ -177,6 +183,7 @@ View::View(math::Mtx43* viewMtx, math::Mtx43* invViewMtx, const math::Mtx44* pro
     calcLookAt(false);
 }
 
+/** Sets eye and the rotation in radians, then calcRotCam. */
 void View::setRotCamRad(const math::Vec3& eye, const math::Vec3& rotRad) {
     m_Eye = eye;
     m_RotRad = rotRad;
@@ -184,6 +191,7 @@ void View::setRotCamRad(const math::Vec3& eye, const math::Vec3& rotRad) {
     calcRotCam(false);
 }
 
+/** m_TargetRotRad from m_TargetRotDeg, then calcTarget. */
 void View::calcTargetDeg(bool ignored) {
     m_TargetRotRad._v = nn::util::neon::VectorSetLanes(nn::util::DegreeToRadian(m_TargetRotDeg.GetX()),
                                                        nn::util::DegreeToRadian(m_TargetRotDeg.GetY()),
@@ -191,6 +199,7 @@ void View::calcTargetDeg(bool ignored) {
     calcTarget(false);
 }
 
+/** Copies the view and projection of `source` into this one. */
 void Viewproj::copyTo(Viewproj* source) {
     m_View->setExtTargetDistanceScale(source->m_View->m_ExtTargetDistanceScale);
     m_View->setExtTargetRotDegOffset(source->m_View->m_ExtTargetRotDegOffset);
@@ -213,8 +222,10 @@ void Viewproj::copyTo(Viewproj* source) {
     }
 }
 
-// `world` through the view matrix and `projMtx` to the screen, divided by w; false when it is
-// outside the near and far planes or w is 0.
+/**
+ * `world` through the view matrix and `projMtx` to the screen, divided by w; false when it is outside the
+ * near and far planes or w is 0.
+ */
 inline bool CalcScreenPos(math::Vec3* screen, const math::Vec3& world, const math::Mtx43& viewMtx,
                           const math::Mtx44& projMtx, Projection* const& projection) {
     f32 x = world.get_x();
@@ -252,12 +263,15 @@ inline bool CalcScreenPos(math::Vec3* screen, const math::Vec3& world, const mat
     return w != 0.0f;
 }
 
-// 0x71002403bc
+/**
+ * The screen position of `world` (-1 to 1 across the screen), with and without the effect offsets; false when
+ * it is behind the camera.
+ */
 bool Viewproj::calcScreenPos(math::Vec3* screen, const math::Vec3& world) {
     return CalcScreenPos(screen, world, m_ViewMtx, m_ProjMtx, m_Projection);
 }
 
-// 0x71002404ec
+/** The place of `world` on the screen without the camera effects (shake). */
 bool Viewproj::calcScreenPosNoEft(math::Vec3* screen, const math::Vec3& world) {
     return CalcScreenPos(screen, world, m_ViewMtx, m_Projection->m_BaseProjMtx, m_Projection);
 }
@@ -275,14 +289,16 @@ Viewproj::~Viewproj() {
     delete m_Projection;
 }
 
-// `v` scaled to a length of 1 (left as it is when it is zero).
+/** `v` scaled to a length of 1 (left as it is when it is zero). */
 static math::Vec3 Normalized(math::Vec3 v) {
     v.Normalize();
     return v;
 }
 
-// A frustum from its sides at the near plane (the SDK's MatrixPerspectiveOffCenterRightHanded,
-// as the projection uses it).
+/**
+ * A frustum from its sides at the near plane (the SDK's MatrixPerspectiveOffCenterRightHanded, as the
+ * projection uses it).
+ */
 static void FrustumMtx(nn::util::MatrixRowMajor4x4fType* out, f32 left, f32 right, f32 bottom, f32 top, f32 nearClip,
                        f32 farClip) {
     f32 rcpWidth = 1.0f / (right - left);
@@ -297,7 +313,10 @@ static void FrustumMtx(nn::util::MatrixRowMajor4x4fType* out, f32 left, f32 righ
     out->_m = m;
 }
 
-// 0x710023c304
+/**
+ * Makes it a perspective projection from m_FovyRad and m_Aspect; the argument is not read either (the natives
+ * pass false).
+ */
 void Projection::setTypeToPerspective(bool ignored) {
     m_IsPerspective = true;
     f32 top = m_Near * nn::util::TanEst(m_FovyRad * m_FovyScale * 0.5f);
@@ -312,7 +331,7 @@ void Projection::setTypeToPerspective(bool ignored) {
     m_RenderView->SetFrustum(top, bottom, left, right, m_Near, m_Far, viewToWorld);
 }
 
-// 0x710023c614
+/** Steps the channels by `step` frames and works out m_Offset. */
 void Shake::calc(f32 step) {
     if (m_Blurring || step == 0.0f) {
         return;
@@ -321,7 +340,7 @@ void Shake::calc(f32 step) {
     f32 height = 0.0f;
     f32 width = 0.0f;
     f32 maxHeight = 0.0f;
-    // FAKE: unroll(disable): main keeps the loop over the channels rolled.
+    // FAKE: unroll(disable): the original keeps the loop over the channels rolled.
     // FAKE: iterate via Channel* p alongside s32 i so IndVarSimplify does not widen i to i64
     // (keeping LSR's cmp w8, #0x60), and use congruent IV j on m_Time so FE LICM/LoopUnswitch
     // sees MayAlias on g_SystemFlags while SCEV/IndVarSimplify folds j - i -> 0 for BE LICM.
@@ -409,7 +428,10 @@ void Shake::calc(f32 step) {
     }
 }
 
-// 0x710023c944
+/**
+ * The eye, up and at moved by the Ext offsets; false (and nothing written) when the offsets are all zero and
+ * the distance scale is 1.
+ */
 bool View::getExtLookAt(math::Vec3* eye, math::Vec3* up, math::Vec3* at) const {
     if (m_ExtPosOffset.get_x() == 0.0f && m_ExtPosOffset.get_y() == 0.0f && m_ExtPosOffset.get_z() == 0.0f &&
         m_ExtTargetRotDegOffset.get_x() == 0.0f && m_ExtTargetRotDegOffset.get_y() == 0.0f &&
@@ -446,9 +468,7 @@ bool View::getExtLookAt(math::Vec3* eye, math::Vec3* up, math::Vec3* at) const {
     return true;
 }
 
-// The translation row of nn::util::neon::MatrixInverse4x3(m), written out: main builds r2's two
-// swizzles from four halves and combines them only after r1's (as sync_bones.cpp/locator.cpp
-// write their own copies).
+/** The translation row of the inverse of `m` (nn::util::neon::MatrixInverse4x3 written out). */
 static inline float32x4_t InverseTranslation(float32x4x4_t m) {
     using namespace nn::util::neon;
     using namespace nn::util::neon::detail;
@@ -461,9 +481,9 @@ static inline float32x4_t InverseTranslation(float32x4x4_t m) {
     float32x4_t r2_zxyw = vcombine_f32(r2_zx, r2_yw);
     float32x4_t r2_yzxw = vcombine_f32(r2_yz, r2_xw);
     float32x4_t p0 = vmulq_f32(vmulq_f32(m.val[0], r1_yzxw), r2_zxyw);
-    // FAKE: __builtin_annotation: rank r0 after r1_zxyw and r2_yzxw after (r1_zxyw * r0) so
-    // Reassociate keeps (r1_zxyw * r0) * r2_yzxw without INLINEASM scheduling effects (as
-    // MatrixInverse4x3 does).
+    // FAKE: __builtin_annotation: rank r0 after r1_zxyw and r2_yzxw after
+    // (r1_zxyw * r0) so Reassociate keeps (r1_zxyw * r0) * r2_yzxw without INLINEASM
+    // scheduling effects (as MatrixInverse4x3 does).
     uint64x2_t m0u = vreinterpretq_u64_f32(m.val[0]);
     uint64x2_t m0u_ann = {__builtin_annotation(vgetq_lane_u64(m0u, 0), "fake"),
                           __builtin_annotation(vgetq_lane_u64(m0u, 1), "fake")};
@@ -507,7 +527,10 @@ static inline float32x4_t InverseTranslation(float32x4x4_t m) {
     return vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row3), isZero));
 }
 
-// 0x710023cdd0
+/**
+ * The eye in the world (through the inverse of the look-at matrix with the shake) and the direction it looks
+ * in.
+ */
 void View::getEyeAndDir(math::Vec3* eye, math::Vec3* dir) const {
     // Left uninitialized and copied whole (lane 3 too) when there is no extra look-at.
     nn::util::Vector3f lookEye;
@@ -545,14 +568,14 @@ void View::getEyeAndDir(math::Vec3* eye, math::Vec3* dir) const {
     dir->_v = Normalized(math::Vec3(lookAt) - math::Vec3(lookEye))._v;
 }
 
-// The direction the camera looks in.
+/** The direction the camera looks in. */
 nn::util::Vector3fType View::getDir() const {
     nn::util::Vector3fType eyeAndDir[2];
     getEyeAndDir(static_cast<math::Vec3*>(&eyeAndDir[0]), static_cast<math::Vec3*>(&eyeAndDir[1]));
     return eyeAndDir[1];
 }
 
-// The inverse of a 4x3 matrix, all zero for a singular one.
+/** The inverse of a 4x3 matrix, all zero for a singular one. */
 static inline float32x4x4_t InvLocal(float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
         m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
@@ -616,9 +639,10 @@ static inline float32x4x4_t InvLocal(float32x4x4_t m) {
     return inverse;
 }
 
-// The SDK's MatrixLookAtRightHanded as math::Mtx43::LookAtRightHanded has it: one negated eye, and all three dot
-// products before the lane inserts.
-// `back` is the vector from the target to the eye.
+/**
+ * The SDK's MatrixLookAtRightHanded as math::Mtx43::LookAtRightHanded has it: one negated eye, and all three
+ * dot products before the lane inserts. `back` is the vector from the target to the eye.
+ */
 static inline void LookAlong(float32x4x4_t* out, float32x4_t eye, float32x4_t back, float32x4_t up) {
     using namespace nn::util::neon;
     f32 lengthSquared;
@@ -635,12 +659,13 @@ static inline void LookAlong(float32x4x4_t* out, float32x4_t eye, float32x4_t ba
     MatrixTranspose4x3(out, axisX, axisY, axisZ);
 }
 
-// The view matrix of a camera at `eye` that looks at `target`.
+/** The view matrix of a camera at `eye` that looks at `target`. */
 static inline void LookAt(float32x4x4_t* out, float32x4_t eye, float32x4_t target, float32x4_t up) {
     LookAlong(out, eye, vsubq_f32(eye, target), up);
 }
 
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Writes the matrices and the render view from the look-at that the calc* members set up. */
+// FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) void View::updateMatrices() {
     if (m_ShakeOffset != nullptr) {
         m_ViewMtx->set_axis_w(m_ViewMtx->get_axis_w() + *m_ShakeOffset);
@@ -660,13 +685,13 @@ __attribute__((always_inline)) void View::updateMatrices() {
     }
 }
 
-// Three angles in degrees as a vector in radians.
+/** Three angles in degrees as a vector in radians. */
 static inline float32x4_t DegreeToRadianLanes(f32 x, f32 y, f32 z) {
     return nn::util::neon::VectorSetLanes(nn::util::DegreeToRadian(x), nn::util::DegreeToRadian(y),
                                           nn::util::DegreeToRadian(z));
 }
 
-// 0x710023d100
+/** From at, the target rotation and the target distance. */
 void View::calcTarget(bool ignored) {
     f32 distance = m_TargetDistance;
     if (distance == 0.0f) {
@@ -716,7 +741,7 @@ void View::calcTarget(bool ignored) {
     updateMatrices();
 }
 
-// The SDK's AtanEst polynomial for |x| <= 1.
+/** The SDK's AtanEst polynomial for |x| <= 1. */
 static inline float Poly(float x) {
     using namespace nn::util::detail;
     float x2 = x * x;
@@ -732,7 +757,7 @@ static inline float Poly(float x) {
     return x * y;
 }
 
-// nn::util::Atan2Est with the polynomial written out in each octant.
+/** nn::util::Atan2Est with the polynomial written out in each octant. */
 // FAKE: always_inline, as for AtanEst: eight polynomial copies.
 __attribute__((always_inline)) static inline float Atan2L(float y, float x) {
     if (x == 0.0f && y == 0.0f) {
@@ -765,7 +790,7 @@ __attribute__((always_inline)) static inline float Atan2L(float y, float x) {
     { float offset = -nn::util::detail::FloatPiDivided2; return offset - Poly(x / y); }
 }
 
-// 0x710023da6c
+/** From eye, at and up. */
 void View::calcLookAt(bool ignored) {
     f32 distance = (math::Vec3(m_At) - math::Vec3(m_Eye)).Length();
     m_TargetDistance = distance;
@@ -796,7 +821,7 @@ void View::calcLookAt(bool ignored) {
     updateMatrices();
 }
 
-// 0x710023e80c
+/** From eye, at and the twist. */
 void View::calcAim(bool ignored) {
     f32 distance = (math::Vec3(m_At) - math::Vec3(m_Eye)).Length();
     m_TargetDistance = distance;
@@ -826,8 +851,7 @@ void View::calcAim(bool ignored) {
     updateMatrices();
 }
 
-// The SDK's MatrixSetRotateXyz (angles in radians about x, then y, then z), as calcRotCam has it
-// inlined three times: the (cos(y), 0) pair is multiplied by (1, 0) as well.
+/** The SDK's MatrixSetRotateXyz: the rotation by angles in radians about x, then y, then z. */
 static inline float32x4x4_t RotateXyz(float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
@@ -885,7 +909,7 @@ static inline float32x4x4_t RotateXyz(float32x4_t radian) {
     return m;
 }
 
-// 0x710023f490
+/** From eye and the rotation. */
 void View::calcRotCam(bool ignored) {
     math::Vec3 rot(m_RotDeg);
     f32 sinPitch, cosPitch;
@@ -913,8 +937,10 @@ void View::calcRotCam(bool ignored) {
     updateMatrices();
 }
 
-// `world` through the view matrix and `projMtx` to the screen, divided by w; false (nothing
-// stored) when it is outside the near and far planes or w is 0.
+/**
+ * `world` through the view matrix and `projMtx` to the screen, divided by w; false (nothing stored) when it
+ * is outside the near and far planes or w is 0.
+ */
 static inline bool CalcScreenPosIfVisible(math::Vec3* screen, const math::Vec3& world, const Viewproj& viewproj) {
     f32 x = world.get_x();
     f32 y = world.get_y();
@@ -944,7 +970,10 @@ static inline bool CalcScreenPosIfVisible(math::Vec3* screen, const math::Vec3& 
     return true;
 }
 
-// 0x710024061c
+/**
+ * The screen position the message windows place themselves by (only msg calls it): a point behind the near
+ * plane is first moved onto it along the line to the view's target.
+ */
 bool Viewproj::calcScreenPosForMessage(math::Vec3* screen, const math::Vec3& world) {
     if (CalcScreenPosIfVisible(screen, world, *this)) {
         return true;
@@ -959,10 +988,11 @@ bool Viewproj::calcScreenPosForMessage(math::Vec3* screen, const math::Vec3& wor
     return CalcScreenPosIfVisible(screen, point + dir, *this);
 }
 
-// The point in the world behind a position on the screen, `depth` being 0 to 1 between the near and the far plane.
-// Always returns true.
-// 0x71002408ec
-// FAKE: noinline: main calls it out of line from GetScreenToWorldPos and ScissorOffscreen.
+/**
+ * The point in the world behind a position on the screen, `depth` being 0 to 1 between the near and the far
+ * plane. Always returns true.
+ */
+// FAKE: noinline: the original calls it out of line from GetScreenToWorldPos and ScissorOffscreen.
 __attribute__((noinline)) bool Viewproj::calcWorldPos(math::Vec3* world, const math::Vec3& screen, f32 depth) {
     // Through the inverse of view * projection, divided by w.
     math::Mtx44 viewProj;
@@ -972,13 +1002,12 @@ __attribute__((noinline)) bool Viewproj::calcWorldPos(math::Vec3* world, const m
     float32x4_t clip = nn::util::neon::VectorSet(screen.get_x(), screen.get_y(), depth + depth - 1.0f, 0.0f);
     float32x4_t point = nn::util::neon::VectorTransform(clip, invViewProj);
     f32 inv = 1.0f / vgetq_lane_f32(point, 3);
-    static const uint32x4_t kKeepXyz = {0xffffffffu, 0xffffffffu, 0xffffffffu, 0u};
-    world->_v = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(vmulq_n_f32(point, inv)), kKeepXyz));
+    static const uint32x4_t KEEP_XYZ = {0xffffffffu, 0xffffffffu, 0xffffffffu, 0u};
+    world->_v = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(vmulq_n_f32(point, inv)), KEEP_XYZ));
     return true;
 }
 
-// Each angle of `to` moved by whole turns to within half a turn of the same angle of `from`
-// (main adjusts the vector's lanes in place; set_z clears w again).
+/** Each angle of `to` moved by whole turns to within half a turn of the same angle of `from`. */
 static math::Vec3 NearestAngle(const math::Vec3& from, const nn::util::Vector3f& toDeg) {
     math::Vec3 to(toDeg);
     while (to.get_x() < from.get_x() - 180.0f) {
@@ -1002,21 +1031,23 @@ static math::Vec3 NearestAngle(const math::Vec3& from, const nn::util::Vector3f&
     return to;
 }
 
-// The vector between `from` and `to` at `rate` (0 to 1).
+/** The vector between `from` and `to` at `rate` (0 to 1). */
 static math::Vec3 Lerp(const nn::util::Vector3f& from, const nn::util::Vector3f& to, f32 rate) {
     return math::Vec3(vfmaq_f32(from._v, vdupq_n_f32(rate), vsubq_f32(to._v, from._v)));
 }
 
-// The number between `from` and `to` at `rate` (0 to 1).
+/** The number between `from` and `to` at `rate` (0 to 1). */
 static f32 Lerp(f32 from, f32 to, f32 rate) {
     return (1.0f - rate) * from + to * rate;
 }
 
-// 0x7100240b30
+/**
+ * Blends the views and projections of `from` and `to` by `rate` (`zoomRate` for the zoom when `separateZoom`)
+ * into this one.
+ */
 void Viewproj::lerp(const Viewproj* from, const Viewproj* to, f32 rate, f32 zoomRate, bool separateZoom) {
     const View* fromView = from->m_View;
     const View* toView = to->m_View;
-    // Both projections are read before the view is recalculated (main keeps them across the calls).
     const Projection* fromProjection = from->m_Projection;
     const Projection* toProjection = to->m_Projection;
     f32 fromDistance = fromView->m_TargetDistance;
@@ -1055,7 +1086,6 @@ void Viewproj::lerp(const Viewproj* from, const Viewproj* to, f32 rate, f32 zoom
 
     // The projection: the zoom, the field of view and the volume.
     math::Vec3 zoom = Lerp(fromProjection->m_ZoomResult, toProjection->m_ZoomResult, rate);
-    // One read of the projection for the zoom (main stores it all through one pointer).
     Projection* projection = m_Projection;
     projection->m_ZoomCenterX = zoom.get_x();
     projection->m_ZoomCenterY = zoom.get_y();

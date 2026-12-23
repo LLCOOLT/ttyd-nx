@@ -1,9 +1,8 @@
 #pragma once
 
-// gfx::ParamArchive: what a render object's exchangeParams (RenderObj slot 14) reads its
-// parameters from or writes them to: a property set of an archive (fs::ArchiveProperties, keys
-// below a directory prefix) or a table of values by hashed name. No RTTI names either class;
-// the names are invented (NAME_PROVENANCE.md).
+// gfx::ParamArchive: what a render object's exchangeParams (RenderObj slot 14) reads its parameters from or
+// writes them to: a property set of an archive (fs::ArchiveProperties, keys below a directory prefix) or a
+// table of values by hashed name. No RTTI names either class; the names are invented.
 
 #include <string>
 
@@ -15,8 +14,10 @@
 
 namespace gfx {
 
-// Values by the hash of their name: up to 320 floats (bools and ints are stored as floats), 32
-// 3-vectors and 8 4-vectors, and the directory prefix of the names.
+/**
+ * Values by the hash of their name: up to 320 floats (bools and ints are stored as floats), 32 3-vectors and
+ * 8 4-vectors, and the directory prefix of the names.
+ */
 class ParamTable {
 public:
     struct Entry {
@@ -37,18 +38,20 @@ public:
     static const s32 VECTOR4_ENTRY_COUNT = 8;
     static const s32 STRING_ENTRY_COUNT = 8;
 
-    // A text of up to 31 characters by the hash of its name.
+    /** A text of up to 31 characters by the hash of its name. */
     struct StringEntry {
         u32 m_Hash;
         char m_Value[0x20];
     };
 
-    // The CRC-32 of the prefix followed by `name` (0x7100967788).
+    /** The CRC-32 of the prefix followed by `name`. */
     u32 getHash(const char* name) const;
-    // The 3-vector entry of `hash`, or null (0x7100967508).
+    /** The 3-vector entry of `hash`, or null. */
     Vector3Entry* findVector3(u32 hash);
-    // Sets the text of `name` to `value`, adding an entry while there is room (0x71009678ec).
-    // The callers pass the size of their buffer, which the copy does not use.
+    /**
+     * Sets the text of `name` to `value`, adding an entry while there is room. The callers pass the size of
+     * their buffer, which the copy does not use.
+     */
     void setString(const char* name, const char* value, size_t size);
 
     Entry* find(u32 hash) {
@@ -91,8 +94,8 @@ static_assert(offsetof(ParamTable, m_Prefix) == 0xe00, "ParamTable layout");
 
 class ParamArchive {
 public:
-    // FAKE: the push and pop read m_Property afresh each time. With a plain load the optimiser
-    // reuses the value one pop read in the next pop or push, where main loads it again.
+    // FAKE: the push and pop read m_Property afresh each time. With a plain load the optimiser reuses the
+    // value one pop read in the next pop or push, where the original loads it again.
     fs::ArchiveProperties::Property* loadProperty() const {
         return *const_cast<fs::ArchiveProperties::Property* const volatile*>(&m_Property);
     }
@@ -100,7 +103,7 @@ public:
         return *const_cast<ParamTable* const volatile*>(&m_Table);
     }
 
-    // Enters directory `name` for the names that follow.
+    /** Enters directory `name` for the names that follow. */
     void pushPrefix(const char* name) {
         fs::ArchiveProperties::Property* property = loadProperty();
         if (property != nullptr) {
@@ -112,10 +115,10 @@ public:
         }
     }
 
-    // The same, for the numbered directories of a list ("eventData0").
-    // FAKE: a second copy of pushPrefix that reads m_Property plainly. The volatile load of the
-    // other is scheduled after the name's c_str() in DarknessFilter::exchangeParams, where main
-    // loads the property first.
+    /** The same, for the numbered directories of a list ("eventData0"). */
+    // FAKE: a second copy of pushPrefix that reads m_Property plainly. The volatile load of the other is
+    // scheduled after the name's c_str() in DarknessFilter::exchangeParams, where the original loads the
+    // property first.
     void pushItemPrefix(const char* name) {
         fs::ArchiveProperties::Property* property = m_Property;
         if (property != nullptr) {
@@ -127,7 +130,7 @@ public:
         }
     }
 
-    // Leaves the directory entered last.
+    /** Leaves the directory entered last. */
     void popPrefix() {
         fs::ArchiveProperties::Property* property = loadProperty();
         if (property != nullptr) {
@@ -145,17 +148,18 @@ public:
         }
     }
 
-    // Reads `*value` (keeping it when the name is missing) or writes it; `defaultValue` is what a
-    // table write stores.
-    void exchange(const char* name, f32* value, f32 defaultValue);                  // 0x710032e96c
-    void exchange(const char* name, nn::util::Vector3fType* value, nn::util::Vector3fType defaultValue);  // 0x710032eb34
-    void exchange(const char* name, bool* value, bool defaultValue);                // 0x710032ecec
-    void exchange(const char* name, s32* value, s32 defaultValue);                  // 0x710032eeb8
+    /**
+     * Reads `*value` (keeping it when the name is missing) or writes it; `defaultValue` is what a table write
+     * stores.
+     */
+    void exchange(const char* name, f32* value, f32 defaultValue);
+    void exchange(const char* name, nn::util::Vector3fType* value, nn::util::Vector3fType defaultValue);
+    void exchange(const char* name, bool* value, bool defaultValue);
+    void exchange(const char* name, s32* value, s32 defaultValue);
     inline void exchange(const char* name, u32* value, u32 defaultValue);
-    void exchange(const char* name, nn::util::Vector4fType* value, nn::util::Vector4fType defaultValue);  // 0x710032f05c
+    void exchange(const char* name, nn::util::Vector4fType* value, nn::util::Vector4fType defaultValue);
 
-    // Reads `*value` from the text of `entry` (keeping `defaultValue` without one) or writes it
-    // there. Only inlined copies exist.
+    /** Reads `*value` from the text of `entry` (keeping `defaultValue` without one) or writes it there. */
     void exchangeText(fs::ArchiveProperties::Value* entry, f32* value, f32 defaultValue);
     void exchangeText(fs::ArchiveProperties::Value* entry, nn::util::Vector3fType* value,
                       nn::util::Vector3fType defaultValue);
@@ -172,10 +176,10 @@ public:
 static_assert(sizeof(ParamArchive) == 0x18, "ParamArchive layout");
 static_assert(offsetof(ParamArchive, m_IsReading) == 0x10, "ParamArchive layout");
 
-// An archive over one set of the start-up data (TileBasedObj's dark flame, the renderer's
-// optimization set), filled in by a look-up after it is made. Its push and pop read the
-// property plainly (main reuses the property a pop read in the next push and skips a known-null
-// table's push), the table as ParamArchive does.
+/**
+ * An archive over one set of the start-up data (TileBasedObj's dark flame, the renderer's optimization set),
+ * filled in by a look-up after it is made.
+ */
 class StartupParamArchive : public ParamArchive {
 public:
     void pushPrefix(const char* name) {

@@ -1,10 +1,9 @@
 #pragma once
 
-// gfx::TileBasedObj (RTTI names): the tile-based deferred lighting ("lighting"/"tile_based" and
-// its after-reflection and dark flame variations), with the caustics under the sea and the dark
-// flame's colour. The parameter names come from its property sets ("caustics", the startup data's
-// "dark_flame"); the other member names are invented (NAME_PROVENANCE.md). Layout from the
-// constructor (0x710037a6a0).
+// gfx::TileBasedObj (RTTI names): the tile-based deferred lighting ("lighting"/"tile_based" and its
+// after-reflection and dark flame variations), with the caustics under the sea and the dark flame's colour.
+// The parameter names come from its property sets ("caustics", the startup data's "dark_flame"); the other
+// member names are invented. Layout from the constructor.
 
 #include <algorithm>
 #include <cstring>
@@ -28,29 +27,30 @@ namespace gfx {
 
 class Camera;
 
-// A shading model whose program is picked per draw from static option values (0x38 bytes;
-// 0x7100a8c310 looks the model up, 0x7100a8c794 picks; names invented).
+/** A shading model whose program is picked per draw from static option values. */
 class ShaderSelector {
 public:
-    // An option value select is given (0x18 bytes).
+    /** An option value select is given (0x18 bytes). */
     struct OptionValue {
         const char* m_Name;  // 0x00
         size_t m_Length;     // 0x08: 0 skips the entry
         s32 m_Value;         // 0x10: negative values pick 0
     };
 
-    // Builds the programs of every combination of the static options of shading model `name` of
-    // `archive` (0x7100a8c310).
+    /**
+     * Builds the programs of every combination of the static options of shading model `name` of `archive`.
+     */
     void initialize(const char* archive, size_t archiveLength, const char* name, size_t nameLength);
     void initialize(const char* archive, size_t archiveLength, const char* name) {
         initialize(archive, archiveLength, name, std::strlen(name));
     }
-    // The program for the option values `values` (options not among them take 0).
+    /** The program for the option values `values` (options not among them take 0). */
     const std::shared_ptr<Shader>& select(const OptionValue* values, size_t count) const;
     void setOption(const char* name, s32 value);
-    // The program of the option values `values` (one per option, in the options' order): the
-    // programs are stored by the values as digits of the options' counts. Only inlined copies
-    // exist (gfx::OffScreenShadowObj::draw; provisional name).
+    /**
+     * The program of the option values `values` (one per option, in the options' order): the programs are
+     * stored by the values as digits of the options' counts.
+     */
     const Shader* find(const s32* values, size_t count) const;
 
     // The programs of every combination of option values (filled by initialize).
@@ -65,23 +65,25 @@ static_assert(offsetof(ShaderSelector::OptionValue, m_Value) == 0x10, "ShaderSel
 
 class TileBasedObj : public RenderObj, private UtilMixin {
 public:
-    explicit TileBasedObj(Manager& manager);  // 0x710037a6a0
-    ~TileBasedObj() override;                 // 0x710037b764
+    explicit TileBasedObj(Manager& manager);
+    ~TileBasedObj() override;
 
-    // Hands the object to the manager's delayed deletion (0x710037bf14).
+    /** Hands the object to the manager's delayed deletion. */
     bool destroy() override;
-    // Finds the caustics texture and writes the caustics constants (0x710037bfdc).
+    /** Finds the caustics texture and writes the caustics constants. */
     void calc() override;
-    // Writes the lights' constants and the light primitives (slot 4, 0x710037c1fc).
+    /** Writes the lights' constants and the light primitives. */
     void calcPost() override;
-    void draw(CommandBuffer& buffer) override;  // 0x710037d374
-    // Event 0 resizes the tile texture; 11 and 15 set flags for the next draw; 12 binds the light
-    // buffers for a scene (0x710037e4c8).
+    void draw(CommandBuffer& buffer) override;
+    /**
+     * Event 0 resizes the tile texture; 11 and 15 set flags for the next draw; 12 binds the light buffers for
+     * a scene.
+     */
     bool onEvent(s32 event, const void* arg) override;
-    // The "caustics" parameters, and on reading the startup data's "dark_flame" (0x710037e6c0).
+    /** The "caustics" parameters, and on reading the startup data's "dark_flame". */
     void exchangeParams(ParamArchive& archive) override;
 
-    // Draws the deferred shading (0x710037d37c; provisional name, the flag is not traced).
+    /** Draws the deferred shading: before the reflections, or after them for the after-reflection scene. */
     void drawEx(CommandBuffer& buffer, bool afterReflection);
 
     // The lamp list holds at most 512 lamps (spots first, then point lamps); at most 32 spot
@@ -91,10 +93,9 @@ public:
     static const s32 TILE_SIZE = 16;
 
 private:
-    // The cone, its buffers and the tile texture the cones are rasterised into, with their
-    // states (inline in the constructor).
+    /** The cone, its buffers and the tile texture the cones are rasterised into, with their states. */
     void _initializeLightPrimitive();
-    // The state the cones are drawn with after the reflection.
+    /** The state the cones are drawn with after the reflection. */
     void _initializeAfterReflection();
 
 public:
@@ -116,15 +117,14 @@ public:
     // only fills it with 0xff at start).
     UniformBuffer m_LightIndexBuffer;   // 0x878: 0xff0000 bytes
     s32 m_LightCount = 0;               // 0x918: lamps in m_LightListBuffer this frame
-    // Set by calcPost (provisional names): a spot lamp is in the list, a lamp with
-    // LightInfo::m_UsesAltFalloff, one without it.
+    // Set by calcPost: a spot lamp is in the list, a lamp with LightInfo::m_UsesAltFalloff, one without it.
     bool m_HasSpotLights = false;       // 0x91c
     bool m_HasAltFalloffLights = false;  // 0x91d
     bool m_HasPlainFalloffLights = false;  // 0x91e
     u8 pad_91f[0x920 - 0x91f];
     // Lamps with LightInfo::m_ApplyBackSurface ("apply_back_shading").
     s32 m_BackShadingLightCount = 0;    // 0x920
-    u8 pad_924[0x926 - 0x924] = {0, 1};  // main sets the second byte (not traced)
+    u8 pad_924[0x926 - 0x924] = {0, 1};  // Unknown: why the second byte is set
     bool m_DrawsDepthFirst = false;     // 0x926: "light_culling_check_depth"
     // A lamp with its own matrix is in the list ("use_texture_based_light").
     bool m_UsesTextureBasedLight = false;  // 0x927
@@ -135,7 +135,7 @@ public:
     bool m_HasAsymmetricFrustum = false;  // 0x92c: the projection is off centre
     // The spot lamps' cones are rasterised into m_TileTexture first ("use_light_primitive").
     bool m_UsesLightPrimitive = false;  // 0x92d (the constructor sets it)
-    bool m_PrimitiveFlag0 = false;  // 0x92e: the cone draw's depth bounds (not traced)
+    bool m_PrimitiveFlag0 = false;  // 0x92e: the cone draw's depth bounds (use unknown)
     bool m_PrimitiveFlag1 = false;  // 0x92f
     // The startup data's "dark_flame": its colour, and per channel the weights of "weight/org" and
     // "weight/spc" (the third of each is not read).

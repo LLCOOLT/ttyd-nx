@@ -228,6 +228,8 @@ def strtab(data):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) != 2 or sys.argv[1].startswith("-"):
+        sys.exit(__doc__.strip())
     with open(sys.argv[1], "rb") as f:
         sig = signature(f.read())
     if sig is None:

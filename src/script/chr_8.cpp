@@ -19,19 +19,23 @@ using wld::chr::ChrHandle;
 
 namespace wld {
 namespace chr {
-// Makes `chr` follow `target` with a FollowParam of these fields (src/wld/chr/chr.cpp; declared
-// here because wld/chr/chr.h is wide).
+/**
+ * Makes `chr` follow `target` with a FollowParam of these fields (src/wld/chr/chr.cpp; declared here because
+ * wld/chr/chr.h is wide).
+ */
 void FollowChr(Chr* chr, const ChrHandle& target, const char* locator, bool keepRelative, bool ignoreHit);
 }  // namespace chr
 }  // namespace wld
 
-// The origin the locator positions start from when a bone is missing.
+/** The origin the locator positions start from when a bone is missing. */
 static inline const math::Vec3& ZeroPos() {
     return math::Vec3Static::Zero();
 }
 
-// The world position of the bone `name` of the model `chr` shows, in `pos`; false when the
-// skeleton has no such bone.
+/**
+ * The world position of the bone `name` of the model `chr` shows, in `pos`; false when the skeleton has no
+ * such bone.
+ */
 static inline bool GetBonePos(Chr* chr, const char* name, math::Vec3* pos) {
     gfx::lct::Manager* locators = chr->m_ModelLoads.m_Model->getObj()->m_Locators;
     s32 boneIndex = locators->findBoneIndex(name);
@@ -67,25 +71,26 @@ static inline bool GetBonePos(Chr* chr, const char* name, math::Vec3* pos) {
         self->m_Position = goal - offset;                               \
     } while (0)
 
-// Makes a character follow the point `lct_name` of another one. It keeps its distance with
-// `keep_relative`, and does not turn with it with `only_translate`.
-// 0x71005b9520
+/**
+ * Makes a character follow the point `lct_name` of another one. It keeps its distance with `keep_relative`,
+ * and does not turn with it with `only_translate`.
+ */
 static void SetFollow(ChrHandle handle, ChrHandle target, const as::string& lct_name, bool keep_relative,
                       bool only_translate) {
     wld::chr::FollowChr(handle.get(), target, lct_name.c_str(), keep_relative, only_translate);
     as::Context::current()->done();
 }
 
-// Makes a character follow another one, keeping its distance if `keep_relative` is set.
-// 0x71005b9670
+/** Makes a character follow another one, keeping its distance if `keep_relative` is set. */
 static void SetFollow(ChrHandle handle, ChrHandle target, bool keep_relative) {
     wld::chr::FollowChr(handle.unchecked(), target, nullptr, keep_relative, false);
     as::Context::current()->done();
 }
 
-// Moves the character so its locator `my_lct` meets the target's `target_lct`
-// first, then follows that locator.
-// 0x71005b9770
+/**
+ * Moves the character so its locator `my_lct` meets the target's `target_lct` first, then follows that
+ * locator.
+ */
 static void SetFollow(ChrHandle handle, const as::string& my_lct, ChrHandle target, const as::string& target_lct,
                       bool only_translate) {
     handle.unchecked()->updateAttached();
@@ -100,8 +105,7 @@ static void SetFollow(ChrHandle handle, const as::string& my_lct, ChrHandle targ
     as::Context::current()->done();
 }
 
-// The same with the field's map as the target.
-// 0x71005b9c30
+/** The same with the field's map as the target. */
 static void SetFollow(ChrHandle handle, const as::string& my_lct, const as::string& target_lct, bool keep_relative,
                       bool only_translate) {
     handle.unchecked()->updateAttached();
@@ -132,31 +136,27 @@ static void SetFollow(ChrHandle handle, const as::string& my_lct, const as::stri
     as::Context::current()->done();
 }
 
-// Gives the character's model its fade component, so a followed character's fade
-// reaches it.
-// 0x71005ba250
+/** Gives the character's model its fade component, so a followed character's fade reaches it. */
 static void ForceEnableFollowFade(ChrHandle handle) {
     gfx::models::DefaultObj* model = handle->m_ModelLoads.m_Model->getCurrentObj();
     model->addComponent<gfx::ModelFadeComponent>()->attach(model);
     as::Context::current()->done();
 }
 
-// Puts a following character exactly on what it follows, without any distance or turn of its own.
+/** Puts a following character exactly on what it follows, without any distance or turn of its own. */
 static void ClearRelativeFollowMtx(ChrHandle handle) {
     wld::chr::Ride* ride = handle->m_Ride;
     ride->relativeMtx = math::Mtx43::Identity();
     as::Context::current()->done();
 }
 
-// Puts a following character at the point of what it follows, but keeps the way it is turned.
+/** Puts a following character at the point of what it follows, but keeps the way it is turned. */
 static void ClearRelativeFollowTranslate(ChrHandle handle) {
     handle->m_Ride->relativeMtx.SetTranslate(math::Vec3Static::Zero());
     as::Context::current()->done();
 }
 
-// Lets the character go of what it follows and drops the matrix its model was
-// given.
-// 0x71005ba7a0
+/** Lets the character go of what it follows and drops the matrix its model was given. */
 static void ClearFollow(ChrHandle handle) {
     Chr* chr = handle.operator->();
     if (chr->m_Ride != nullptr) {
@@ -171,13 +171,15 @@ static void ClearFollow(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// Makes a character follow another one so that its own point `my_lct` sits on it. With
-// `only_translate` it does not turn with it.
+/**
+ * Makes a character follow another one so that its own point `my_lct` sits on it. With `only_translate` it
+ * does not turn with it.
+ */
 static void SetFollow(ChrHandle handle, const as::string& my_lct, ChrHandle target, bool only_translate) {
     SetFollow(handle, my_lct, target, as::string(""), only_translate);
 }
 
-// Lets a following character stay visible while the one it follows is hidden, or not.
+/** Lets a following character stay visible while the one it follows is hidden, or not. */
 static void SetIgnoreVisibleOfFollow(ChrHandle handle, bool ignore) {
     if (wld::chr::Ride* follow = handle->m_Ride) {
         follow->ignoreVisible = ignore;
@@ -185,7 +187,7 @@ static void SetIgnoreVisibleOfFollow(ChrHandle handle, bool ignore) {
     as::Context::current()->done();
 }
 
-// Lets a following character still collide with the map, or not.
+/** Lets a following character still collide with the map, or not. */
 static void SetIgnoreHitOfFollow(ChrHandle handle, bool ignore) {
     if (wld::chr::Ride* follow = handle->m_Ride) {
         follow->keepHitMap = ignore;

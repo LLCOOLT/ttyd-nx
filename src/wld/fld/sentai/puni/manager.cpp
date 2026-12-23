@@ -47,7 +47,7 @@ inline s32 GetHitKind(const CollisionResult& result) {
     if (attribute & 8) {
         return mri::PUNI_HIT_FLOOR;
     }
-    if (static_cast<char>(result.m_Hit.m_Word28) == 'c') {
+    if (static_cast<char>(result.m_Hit.m_PartWord) == 'c') {
         return mri::PUNI_HIT_WATER;
     }
     return static_cast<s32>(attribute) >= 0 ? mri::PUNI_HIT_OTHER : mri::PUNI_HIT_UPDRAFT;

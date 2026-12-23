@@ -1,6 +1,4 @@
-// Chr::playMaterialEffect and playMaterialSE (with their lambdas): their own unit in main (0x710041e480-
-// 0x710041fb74; Chr's unit ends with its throw stubs and deferred templates at 0x710041e480, this one with
-// its basic_string stub and lambdas).
+// Chr::playMaterialEffect and playMaterialSE: the effects and sounds of the ground a character steps on.
 
 #include "wld/chr/kind_cast.h"
 #include "wld/chr/chr.h"
@@ -72,10 +70,11 @@
 namespace wld {
 namespace chr {
 
-// The names of the floor materials (Chr::m_SurfaceMaterial; "Plain" past the table).
+/** The names of the floor materials (Chr::m_SurfaceMaterial; "Plain" past the table). */
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const char* const g_MaterialNames[MATERIAL_NAME_COUNT];
 
+/** The name of a ground material ("Plain" beyond the table). */
 static const char* GetMaterialName(u32 material) {
     return material < MATERIAL_NAME_COUNT ? g_MaterialNames[material] : "Plain";
 }
@@ -111,14 +110,14 @@ static const char* GetMaterialName(u32 material) {
                       pouch::g_PouchData->courseName.c_str(), s_Name, s_Try)                   \
     TRY_MATERIAL_NAME(play, chr, IsNamed(pouch::g_PouchData->stageName.c_str()),               \
                       pouch::g_PouchData->stageName.c_str(), s_Name, s_Try)                    \
-    /* FAKE: a check that is folded only after the last value numbering (docs/FAKES.md), so */ \
+    /* FAKE: a check that is folded only after the last value numbering, so */ \
     /* the last lookup takes `play` afresh as in main. */                                      \
     if (!__builtin_constant_p(material)) {                                                     \
         bool walk = chr->isWalkSpeed();                                                        \
         s_Try = base;                                                                          \
         if (walk) {                                                                            \
             s_Try += "_Walk_";                                                                 \
-            /* FAKE: keeps the two appends apart, as in main (docs/FAKES.md). */               \
+            /* FAKE: keeps the two appends apart, as in main. */               \
             __builtin_assume(material <= 0xffff);                                              \
         } else {                                                                               \
             s_Try += "_Run_";                                                                  \
@@ -130,17 +129,22 @@ static const char* GetMaterialName(u32 material) {
     }                                                                                          \
     return play(chr, s_Name);
 
-// The player's variant, or null without one.
+/** The player's variant, or null without one. */
 static inline const char* GetSEVariant(const std::string& variant) {
     bool empty = variant.empty();
     const char* name = variant.c_str();
     return empty ? nullptr : name;
 }
 
+/** Whether `name` is not empty. */
 static inline bool IsNamed(const char* name) {
     return name != nullptr && *name != '\0';
 }
 
+/**
+ * Plays the sound or effect `base` for the material: with `suffix` first, then without it, then for material 0, else
+ * the one called `name`.
+ */
 template <class F, class P>
 static inline void TryMaterialNames(const F& names, const P& play, Chr* chr, const char* name,
                                     const char* suffix, u32 material, const std::string& base) {
@@ -163,7 +167,7 @@ static inline void TryMaterialNames(const F& names, const P& play, Chr* chr, con
     play(chr, label);
 }
 
-// The entry called `name` among `range` of `table` (a binary search), or null.
+/** The entry called `name` among `range` of `table` (a binary search), or null. */
 static inline const eft::EffectData*
 SearchRange(const eft::DataTable* table, const char* name,
             std::pair<const eft::EffectData*, const eft::EffectData*> range) {
@@ -190,7 +194,6 @@ SearchRange(const eft::DataTable* table, const char* name,
     return nullptr;
 }
 
-// 0x710041e480
 eft::Handle Chr::playMaterialEffect(const char* name, const char* suffix, u32 material,
                                     const math::Mtx43* mtx, const char* attribute, const char* style,
                                     bool follow) {
@@ -250,7 +253,6 @@ eft::Handle Chr::playMaterialEffect(const char* name, const char* suffix, u32 ma
     return result;
 }
 
-// 0x710041e890
 snd::VoiceHandle Chr::playMaterialSE(const char* name, const char* suffix, u32 material, bool ray,
                                      f32 vol, f32 lpf) {
     snd::VoiceHandle result;
@@ -260,7 +262,6 @@ snd::VoiceHandle Chr::playMaterialSE(const char* name, const char* suffix, u32 m
     const char* attribute = nullptr;
     const char* style = nullptr;
     // Plays `label` when the sound data has it.
-    // 0x710041f938
     auto play = [vol, lpf, ray, &result](Chr* chr, const std::string& label) -> bool {
         u32 id = snd::g_Manager->FindData(label.c_str());
         if (id != 0xffffffff) {
@@ -280,7 +281,6 @@ snd::VoiceHandle Chr::playMaterialSE(const char* name, const char* suffix, u32 m
     static std::string s_Try;
     static std::string s_Name;
     s_Base = name;
-    // 0x710041f53c
     TryMaterialNames(
         [chr = this, attribute, style, play](const std::string& base, u32 material) -> bool {
             TRY_MATERIAL_NAMES(play, chr, attribute, style, base, material, s_Name, s_Try)

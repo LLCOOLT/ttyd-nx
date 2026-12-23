@@ -30,42 +30,42 @@
 #include <random>
 #include <string>
 
-// The update of a sailor (0x7100a45df0).
+/** The update of a sailor. */
 static void suifu_update(wld::fld::nannpc::NanNpc* npc);
 
 namespace muj_00 {
 
 // The state of the crowd of NPCs on the ship deck.
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
-extern __attribute__((visibility("hidden"))) s32 g_ActionMode;     // 0x710260b480
-extern __attribute__((visibility("hidden"))) s32 g_Dai3Anime;      // 0x710260b908: 0 afford, 1 fighting, 2 loser
+extern __attribute__((visibility("hidden"))) s32 g_ActionMode;
+extern __attribute__((visibility("hidden"))) s32 g_Dai3Anime;      // 0 afford, 1 fighting, 2 loser
 // The motion sequences that replace the minions' and the sailors' own (null: their default), as
 // set over the last frames: nannpc_main_func shifts each list by one every frame, [0] the newest.
 const s32 OVERRIDE_HISTORY = 12;
-extern __attribute__((visibility("hidden"))) const u16* g_Dai3AnimeOverride[OVERRIDE_HISTORY];   // 0x710260b8a8
-extern __attribute__((visibility("hidden"))) const u16* g_SuifuAnimeOverride[OVERRIDE_HISTORY];  // 0x710260b848
-extern __attribute__((visibility("hidden"))) bool g_AvoidCamera;   // 0x710260b44c
-extern __attribute__((visibility("hidden"))) f32 g_AvoidRadius;    // 0x710260b448
-// The point the sailors' places are measured from (0x710260b120), built by the static initialiser.
+extern __attribute__((visibility("hidden"))) const u16* g_Dai3AnimeOverride[OVERRIDE_HISTORY];
+extern __attribute__((visibility("hidden"))) const u16* g_SuifuAnimeOverride[OVERRIDE_HISTORY];
+extern __attribute__((visibility("hidden"))) bool g_AvoidCamera;
+extern __attribute__((visibility("hidden"))) f32 g_AvoidRadius;
+// The point the sailors' places are measured from, built by the static initialiser.
 // FAKE: `used` keeps the reads in muj_00_suifu_random_sub: link-time optimisation would fold its value into them.
 __attribute__((visibility("hidden"), used)) math::Vec3 g_SuifuOrigin(-141.0f, -3.5f, 0.0f);
-// The camera's eye and line of sight that the flying NPCs keep clear of (0x710260b920, 0x710260b930).
+// The camera's eye and line of sight that the flying NPCs keep clear of.
 math::Vec3 g_AvoidEye;
 math::Vec3 g_AvoidDir;
-// The adjustment rates of the five crowds of Elmos' followers.
-extern __attribute__((visibility("hidden"))) f32 g_AdjustRates[5];  // 0x710260b130
-// The update of a sailor that starts its motion after its lag.
+/** The adjustment rates of the five crowds of Elmos' followers. */
+extern __attribute__((visibility("hidden"))) f32 g_AdjustRates[5];
+/** The update of a sailor that starts its motion after its lag. */
 void suifu_lag_update(wld::fld::nannpc::NanNpc* npc);
 
 }  // namespace muj_00
 
-// The motion sequences of the sailors' modes 1 to 3: motion ids, ended by 0xffff.
+/** The motion sequences of the sailors' modes 1 to 3: motion ids, ended by 0xffff. */
 static s16 s_SuifuAnime1[] = {0x0, 0x0, 0x0, 0x1, 0x1, 0x1, 0x2, 0x2, 0x2, 0x3, 0x3, 0x3, 0x4, 0x4, 0x4, 0x5, 0x5, 0x5, 0x6, 0x6, 0x6, 0x7, 0x7, 0x7, 0x8, 0x8, 0x8, 0x9, 0x9, 0x9, 0xa, 0xa, 0xa, 0xb, 0xb, 0xb, 0xc, 0xc, 0xc, 0xd, -1};
 static s16 s_SuifuAnime2[] = {0xb0, 0xb0, 0xb1, 0xb1, 0xb2, 0xb2, 0xb3, 0xb3, -1};
 static s16 s_SuifuAnime3[] = {0xb4, 0xb4, 0xb5, 0xb5, 0xb6, 0xb6, 0xb7, 0xb7, 0xb8, 0xb8,
                               0xb9, 0xb9, 0xba, 0xba, 0xbb, 0xbb, 0xbc, 0xbc, 0xbd, 0xbd, -1};
 
-// Counts the lag down; then the sailor starts the motion sequence of its mode at a random step.
+/** Counts the lag down; then the sailor starts the motion sequence of its mode at a random step. */
 void muj_00::suifu_lag_update(wld::fld::nannpc::NanNpc* npc) {
     npc->lag = npc->lag - pouch::g_PouchData->fieldTimeStep;
     if (npc->lag <= 0.0f) {
@@ -104,9 +104,10 @@ void muj_00::suifu_lag_update(wld::fld::nannpc::NanNpc* npc) {
 
 static void SetRandomStep(wld::fld::nannpc::NanNpc* npc, const s16* table);
 
-// Starts the sailors (the crowd's NPCs 10 to 104) at once in the motion sequence `anime` (1 to 3),
-// each at a random step; any other value only stops their own behaviour.
-// 0x7100a40010
+/**
+ * Starts the sailors (the crowd's NPCs 10 to 104) at once in the motion sequence `anime` (1 to 3), each at a
+ * random step; any other value only stops their own behaviour.
+ */
 static void suifu_set_anime(s32 anime) {
     switch (anime) {
     case 1:
@@ -144,8 +145,10 @@ static void suifu_set_anime(s32 anime) {
     as::Context::current()->done();
 }
 
-// Sets the sailors (the crowd's NPCs 10 to 104) to the motion `anime`, each after a random lag of
-// up to `lag` * 0.06 seconds.
+/**
+ * Sets the sailors (the crowd's NPCs 10 to 104) to the motion `anime`, each after a random lag of up to
+ * `lag` * 0.06 seconds.
+ */
 static void suifu_set_anime_lag(s32 lag, s32 anime) {
     for (s32 i = 10; i < 105; i++) {
         wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
@@ -157,27 +160,28 @@ static void suifu_set_anime_lag(s32 lag, s32 anime) {
     as::Context::current()->done();
 }
 
-// Sets what the crowd on the ships does.
+/** Sets what the crowd on the ships does. */
 static void nannpc_set_action_mode(s32 action_mode) { muj_00::g_ActionMode = action_mode; }
 
-// What the crowd on the ships does.
+/** What the crowd on the ships does. */
 static s32 nannpc_get_action_mode() { return muj_00::g_ActionMode; }
 
-// Gives the minions the animation in which they take it easy.
+/** Gives the minions the animation in which they take it easy. */
 static void nannpc_set_dai3_anime_afford() { muj_00::g_Dai3Anime = 0; }
 
-// Gives the minions the animation in which they fight.
+/** Gives the minions the animation in which they fight. */
 static void nannpc_set_dai3_anime_fighting() { muj_00::g_Dai3Anime = 1; }
 
-// Gives the minions the animation in which they have lost.
+/** Gives the minions the animation in which they have lost. */
 static void nannpc_set_dai3_anime_loser() { muj_00::g_Dai3Anime = 2; }
 
-// Motion sequences (pairs of motion ids, ended by 0xffff) for the minions' fall and the sailors'
-// gladness.
+/**
+ * Motion sequences (pairs of motion ids, ended by 0xffff) for the minions' fall and the sailors' gladness.
+ */
 static const u16 s_Dai3FallAnime[] = {0x91, 0x91, 0x92, 0x92, 0x93, 0x93, 0x94, 0x94, 0x95, 0x95, 0xffff};
 static const u16 s_SuifuGladAnime[] = {0xab, 0xab, 0xac, 0xac, 0xad, 0xad, 0xae, 0xae, 0xaf, 0xaf, 0xffff};
 
-// Lets the minions fall over, when `phase` is 1.
+/** Lets the minions fall over, when `phase` is 1. */
 static void nannpc_change_anime_dai3_fall(s32 phase) {
     if (phase == 1) {
         muj_00::g_Dai3AnimeOverride[0] = s_Dai3FallAnime;
@@ -185,7 +189,7 @@ static void nannpc_change_anime_dai3_fall(s32 phase) {
     as::Context::current()->done();
 }
 
-// Lets the sailors be glad, when `phase` is 1.
+/** Lets the sailors be glad, when `phase` is 1. */
 static void nannpc_change_anime_suifu_glad(s32 phase) {
     if (phase == 1) {
         muj_00::g_SuifuAnimeOverride[0] = s_SuifuGladAnime;
@@ -193,7 +197,7 @@ static void nannpc_change_anime_suifu_glad(s32 phase) {
     as::Context::current()->done();
 }
 
-// Sends the sailors (the crowd's NPCs 10 to 104) running about in the motion `anime`.
+/** Sends the sailors (the crowd's NPCs 10 to 104) running about in the motion `anime`. */
 static void suifu_kyorokyoro_start(s32 anime) {
     for (s32 i = 10; i < 105; i++) {
         wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
@@ -203,7 +207,7 @@ static void suifu_kyorokyoro_start(s32 anime) {
     as::Context::current()->done();
 }
 
-// Gives the minions their usual animations again, when `phase` is 1.
+/** Gives the minions their usual animations again, when `phase` is 1. */
 static void nannpc_change_anime_dai3_default(s32 phase) {
     if (phase == 1) {
         muj_00::g_Dai3AnimeOverride[0] = nullptr;
@@ -211,7 +215,7 @@ static void nannpc_change_anime_dai3_default(s32 phase) {
     as::Context::current()->done();
 }
 
-// Gives the sailors their usual animations again, when `phase` is 1.
+/** Gives the sailors their usual animations again, when `phase` is 1. */
 static void nannpc_change_anime_suifu_default(s32 phase) {
     if (phase == 1) {
         muj_00::g_SuifuAnimeOverride[0] = nullptr;
@@ -221,8 +225,10 @@ static void nannpc_change_anime_suifu_default(s32 phase) {
 
 namespace {
 
-// The places of the sailors (the crowd's NPCs 10 to 104), in tenths from muj_00::g_SuifuOrigin,
-// and their directions.
+/**
+ * The places of the sailors (the crowd's NPCs 10 to 104), in tenths from muj_00::g_SuifuOrigin, and their
+ * directions.
+ */
 struct SuifuPlace {
     f32 x, y, z;
     f32 dir;
@@ -328,7 +334,7 @@ static const SuifuPlace s_SuifuPlaces[95] = {
     {1356.0f, 35.0f, -338.0f, 270.0f},
 };
 
-// The crowd NPC named by `index` ("%06x"), searched in the table without an end check.
+/** The crowd NPC named by `index` ("%06x"), searched in the table without an end check. */
 static wld::fld::nannpc::NanNpc* FindSuifu(s64 index) {
     wld::fld::nannpc::NanNpc* table;
     s64 i = 0;
@@ -339,9 +345,7 @@ static wld::fld::nannpc::NanNpc* FindSuifu(s64 index) {
     return &table[i - 1];
 }
 
-// Places the sailors on the deck, pushing each other apart, and sizes them and Mario's double
-// (NPC 0).
-// 0x7100a3f4f0
+/** Places the sailors on the deck, pushing each other apart, and sizes them and Mario's double (NPC 0). */
 static void muj_00_suifu_random_sub() {
     wld::fld::nannpc::Id flag;
     wld::fld::nannpc::Id separate;
@@ -387,7 +391,7 @@ static void muj_00_suifu_random_sub() {
     as::Context::current()->done();
 }
 
-// Keeps the first member of the crowd at Mario's place. It never ends by itself.
+/** Keeps the first member of the crowd at Mario's place. It never ends by itself. */
 static void muj_00_suifu_random_loop() {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     wld::fld::nannpc::NanNpc* npc = wld::fld::nannpc::g_Work.table;
@@ -405,14 +409,14 @@ static void muj_00_suifu_random_loop() {
     as::Context::running()->wait();
 }
 
-// Sets how strongly each of the five groups of Embers is moved to its place. Guess: from the name.
+/** Sets how strongly each of the five groups of Embers is moved to its place. Guess: from the name. */
 static void nannpc_adjus_elmost_init(f32 adjustRate) {
     for (s32 i = 0; i < 5; i++) {
         muj_00::g_AdjustRates[i] = adjustRate;
     }
 }
 
-// Lets those that leap to the other ship keep clear of the camera's view, within `radius`.
+/** Lets those that leap to the other ship keep clear of the camera's view, within `radius`. */
 static void tobikakaru_avoid_camera_on(const math::Vec3& eye, const math::Vec3& at, const f32 radius) {
     if (!(eye == at)) {
         math::Vec3 dir = at - eye;
@@ -425,19 +429,18 @@ static void tobikakaru_avoid_camera_on(const math::Vec3& eye, const math::Vec3& 
     }
 }
 
-// Ends tobikakaru_avoid_camera_on.
+/** Ends tobikakaru_avoid_camera_on. */
 static void tobikakaru_avoid_camera_off() { muj_00::g_AvoidCamera = false; }
 
 namespace muj_00 {
 
-// One cell of a ship (0x40 bytes): the matrix of one of its locators (CollectShipCells).
+/** One cell of a ship (0x40 bytes): the matrix of one of its locators (CollectShipCells). */
 struct ShipCell {
     ShipCell() {}
     math::Mtx43 mtx;
 };
 
-// The layout of a ship's cells (0xc bytes): rows of `layers` x `columns` cells (0x710260b450, by
-// ship kind).
+/** The layout of a ship's cells (0xc bytes): rows of `layers` x `columns` cells (by ship kind). */
 struct ShipGrid {
     ShipGrid(s32 c, s32 l, s32 r) : columns(c), layers(l), rows(r) {}
     s32 columns;
@@ -446,20 +449,24 @@ struct ShipGrid {
 };
 extern __attribute__((visibility("hidden"))) ShipGrid g_ShipGrids[4];
 
-// Collects the cells of ship `ship` (2: Cortez's, 3: the Pirate King's), and places the crowd's
-// NPCs `first` to `first + count - 1` from `array` (`len` floats per NPC) clear of the ships, with
-// the motion tables and the override history.
+/**
+ * Collects the cells of ship `ship` (2: Cortez's, 3: the Pirate King's), and places the crowd's NPCs `first`
+ * to `first + count - 1` from `array` (`len` floats per NPC) clear of the ships, with the motion tables and
+ * the override history.
+ */
 void CollectShipCells(wld::fld::mobj::MobjHandle ship, s32 kind, std::vector<ShipCell>* cells);
 static void PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cells, std::vector<ShipCell>* others,
                 s32 first, s32 count, const s16* anime, const s16* anime2, const u16** override);
-// A crowd NPC's place from its array values (PlaceCrowd), and a flying NPC's place along its arc.
+/** A crowd NPC's place from its array values (PlaceCrowd), and a flying NPC's place along its arc. */
 s32 GetCrowdPos(f32 u, f32 v, f32 h, s32 cell, std::vector<ShipCell>* cells, std::vector<ShipCell>* others,
                 math::Vec3* pos, f32* dir, f32* rate);
 math::Vec3 GetJumpPos(f32 t, wld::fld::nannpc::NanNpc* npc, const s16* anime);
 
-// The work of one NPC flying at the ship (tobikakaru_init; 0x60 bytes): it waits at its place
-// (TOBI_WAIT), crosses to its seat on the other ship (TOBI_GO), waits there (TOBI_SEAT_WAIT) and
-// comes back (TOBI_BACK), by PlaceCrowd.
+/**
+ * The work of one NPC flying at the ship (tobikakaru_init; 0x60 bytes): it waits at its place (TOBI_WAIT),
+ * crosses to its seat on the other ship (TOBI_GO), waits there (TOBI_SEAT_WAIT) and comes back (TOBI_BACK),
+ * by PlaceCrowd.
+ */
 enum TobiState {
     TOBI_START = 0,
     TOBI_WAIT = 1,
@@ -486,13 +493,12 @@ struct TobiWork {
 };
 static_assert(sizeof(TobiWork) == 0x60, "TobiWork layout");
 
-// The flying NPCs' works (0x710260b910; 305 of them from the script allocator).
+// The flying NPCs' works (305 of them from the script allocator).
 extern __attribute__((visibility("hidden"))) TobiWork* g_TobiWork;
 
 }  // namespace muj_00
 
-// The motions of the second crowd (NPCs 105 to 204) and of the minions (205 to 304) by
-// g_Dai3Anime (0x7100f00022, 0x7100f00170, 0x7100f001f8).
+/** The motions of the second crowd (NPCs 105 to 204) and of the minions (205 to 304) by g_Dai3Anime. */
 static const s16 s_Crowd2Anime[] = {24, 24, 25, 25, 26, 26, 27, 27, 28, 28, 29, 29, 30, 30, 31, 31, 32, 32, 33, 33, -1};
 static s16 s_Dai3AnimeAfford[] = {34, 34, 34, 35, 35, 35, 36, 36, 36, 37, 37, 37, 38, 38,
                                         38, 39, 39, 39, 40, 40, 40, 41, 41, 41, 42, 42, 42, 43,
@@ -510,7 +516,7 @@ static const s16* const s_Dai3Animes[3] = {s_Dai3AnimeAfford, s_Dai3AnimeFightin
 // FAKE: `used` and non-const pointer elements keep s_Dai3Animes2 as an 8-byte pointer table in .data.rel.ro rather than 32-bit offsets.
 static __attribute__((used)) const s16* s_Dai3Animes2[3] = {s_Dai3Anime2Afford, s_Dai3Anime2Afford, s_Dai3Anime2Loser};
 
-// Gives `npc` a random step of `table` (ids ended by -1), or none for an empty table.
+/** Gives `npc` a random step of `table` (ids ended by -1), or none for an empty table. */
 static void SetRandomStep(wld::fld::nannpc::NanNpc* npc, const s16* table) {
     s32 count = -1;
     const s16* step = table;
@@ -525,12 +531,11 @@ static void SetRandomStep(wld::fld::nannpc::NanNpc* npc, const s16* table) {
         f32 fcount = static_cast<f32>(count);
         table += static_cast<s32>(math::Randf(1.0f) * fcount);
     }
-    // Stored through a reference to the field (main's register choice in suifu_kyorokyoro_end).
     const s16*& stepTable = npc->animeTable;
     stepTable = table;
 }
 
-// The crowd's models: the sailors', Elmos' and the minions' motions (0x7100efede8).
+/** The crowd's models: the sailors', Elmos' and the minions' motions. */
 static const wld::fld::nannpc::Entry s_Entries[] = {
     {"ボロ水夫", "N_WaitA1", 0.0f},
     {"ボロ水夫", "N_WaitA1", 11.0f},
@@ -725,58 +730,59 @@ static const wld::fld::nannpc::Entry s_Entries[] = {
     {nullptr, nullptr, 0.0f},
 };
 
-// Sets up the crowd of 305: Mario's double (0) and nine more (1 to 9), the sailors (10 to 104)
-// in the sailors' motion, the second crowd (105 to 204) and the minions (205 to 304), all hidden
-// at first, without their own behaviour; the motion overrides are cleared.
-// 0x7100a3eb00
+/**
+ * Sets up the crowd of 305: Mario's double (0) and nine more (1 to 9), the sailors (10 to 104) in the
+ * sailors' motion, the second crowd (105 to 204) and the minions (205 to 304), all hidden at first, without
+ * their own behaviour; the motion overrides are cleared.
+ */
 static void nannpc_mode_setup() {
     wld::fld::nannpc::Setup(s_Entries, nullptr, nullptr, nullptr, 305);
     wld::fld::nannpc::g_Work.mainFunc = wld::fld::nannpc::UpdateWithAnime;
     // FAKE: main unrolls the first ten (Mario's double and his nine) and loops over the rest.
     // Each group keeps its own three ids: they live to the end of the function.
-    wld::fld::nannpc::Id id0, animId0, flag0;
+    wld::fld::nannpc::Id suifuId, suifuAnimeId, suifuFlagId;
 #pragma clang loop unroll(full)
     for (s64 i = 0; i < 10; i++) {
-        id0 = {wld::fld::nannpc::ID_INDEX, {i}};
-        wld::fld::nannpc::AddNpc(id0);
-        animId0 = {wld::fld::nannpc::ID_INDEX, {i}};
+        suifuId = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::AddNpc(suifuId);
+        suifuAnimeId = {wld::fld::nannpc::ID_INDEX, {i}};
         wld::fld::nannpc::g_Work.table[i].update = nullptr;
-        wld::fld::nannpc::SetAnimeTable(animId0, s_SuifuAnime1, -1.0f);
-        flag0 = {wld::fld::nannpc::ID_INDEX, {i}};
-        wld::fld::nannpc::SetNFlag(flag0, 0, 2);
+        wld::fld::nannpc::SetAnimeTable(suifuAnimeId, s_SuifuAnime1, -1.0f);
+        suifuFlagId = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::SetNFlag(suifuFlagId, 0, 2);
         FindSuifu(i)->paper->flags &= ~1;
     }
-    wld::fld::nannpc::Id id1, animId1, flag1;
+    wld::fld::nannpc::Id crowdId, crowdAnimeId, crowdFlagId;
     for (s64 i = 10; i < 105; i++) {
-        id1 = {wld::fld::nannpc::ID_INDEX, {i}};
-        wld::fld::nannpc::AddNpc(id1);
-        animId1 = {wld::fld::nannpc::ID_INDEX, {i}};
+        crowdId = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::AddNpc(crowdId);
+        crowdAnimeId = {wld::fld::nannpc::ID_INDEX, {i}};
         wld::fld::nannpc::g_Work.table[i].update = nullptr;
-        wld::fld::nannpc::SetAnimeTable(animId1, s_SuifuAnime1, -1.0f);
-        flag1 = {wld::fld::nannpc::ID_INDEX, {i}};
-        wld::fld::nannpc::SetNFlag(flag1, 0, 2);
+        wld::fld::nannpc::SetAnimeTable(crowdAnimeId, s_SuifuAnime1, -1.0f);
+        crowdFlagId = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::SetNFlag(crowdFlagId, 0, 2);
         FindSuifu(i)->paper->flags &= ~1;
     }
-    wld::fld::nannpc::Id id2, animId2, flag2;
+    wld::fld::nannpc::Id crowd2Id, crowd2AnimeId, crowd2FlagId;
     for (s64 i = 105; i < 205; i++) {
-        id2 = {wld::fld::nannpc::ID_INDEX, {i}};
-        wld::fld::nannpc::AddNpc(id2);
-        animId2 = {wld::fld::nannpc::ID_INDEX, {i}};
+        crowd2Id = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::AddNpc(crowd2Id);
+        crowd2AnimeId = {wld::fld::nannpc::ID_INDEX, {i}};
         wld::fld::nannpc::g_Work.table[i].update = nullptr;
-        wld::fld::nannpc::SetAnimeTable(animId2, s_Crowd2Anime, -1.0f);
-        flag2 = {wld::fld::nannpc::ID_INDEX, {i}};
-        wld::fld::nannpc::SetNFlag(flag2, 0, 2);
+        wld::fld::nannpc::SetAnimeTable(crowd2AnimeId, s_Crowd2Anime, -1.0f);
+        crowd2FlagId = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::SetNFlag(crowd2FlagId, 0, 2);
         FindSuifu(i)->paper->flags &= ~1;
     }
-    wld::fld::nannpc::Id id3, animId3, flag3;
+    wld::fld::nannpc::Id dai3Id, dai3AnimeId, dai3FlagId;
     for (s64 i = 205; i < 305; i++) {
-        id3 = {wld::fld::nannpc::ID_INDEX, {i}};
-        wld::fld::nannpc::AddNpc(id3);
-        animId3 = {wld::fld::nannpc::ID_INDEX, {i}};
+        dai3Id = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::AddNpc(dai3Id);
+        dai3AnimeId = {wld::fld::nannpc::ID_INDEX, {i}};
         wld::fld::nannpc::g_Work.table[i].update = nullptr;
-        wld::fld::nannpc::SetAnimeTable(animId3, s_Dai3AnimeAfford, -1.0f);
-        flag3 = {wld::fld::nannpc::ID_INDEX, {i}};
-        wld::fld::nannpc::SetNFlag(flag3, 0, 2);
+        wld::fld::nannpc::SetAnimeTable(dai3AnimeId, s_Dai3AnimeAfford, -1.0f);
+        dai3FlagId = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::SetNFlag(dai3FlagId, 0, 2);
         FindSuifu(i)->paper->flags &= ~1;
     }
     for (s32 i = 0; i < muj_00::OVERRIDE_HISTORY; i++) {
@@ -789,9 +795,10 @@ static void nannpc_mode_setup() {
     as::Context::current()->done();
 }
 
-// The sailors (10 to 104) stop looking about and go back to their motion at a random step:
-// facing the front (1), the back (2), a random way (3), or as they were (any other `nCode`).
-// 0x7100a3f9c0
+/**
+ * The sailors (10 to 104) stop looking about and go back to their motion at a random step: facing the front
+ * (1), the back (2), a random way (3), or as they were (any other `nCode`).
+ */
 static void suifu_kyorokyoro_end(s32 nCode) {
     if (nCode == 1) {
         for (s32 i = 10; i < 105; i++) {
@@ -824,7 +831,7 @@ static void suifu_kyorokyoro_end(s32 nCode) {
     as::Context::current()->done();
 }
 
-// The matrix of the bone `name` of the ship's model in `cell`; false when there is none.
+/** The matrix of the bone `name` of the ship's model in `cell`; false when there is none. */
 static inline bool FindShipCell(wld::fld::mobj::Mobj* ship, const char* name, muj_00::ShipCell* cell) {
     wld::base::Model* model = ship->m_ModelLoads.m_Model.get();
     gfx::lct::Manager* locators = model->m_Objs.data()[model->m_CurrentObj]->obj->m_Locators.get();
@@ -841,15 +848,16 @@ static inline bool FindShipCell(wld::fld::mobj::Mobj* ship, const char* name, mu
     return false;
 }
 
-// The name of the ship's locator of row `row` (A, B, C...) and column `column`: "Lct_Sail<letter><n>".
+/** The name of the ship's locator of row `row` (A, B, C...) and column `column`: "Lct_Sail<letter><n>". */
 static inline std::string GetSailName(s32 row, s32 column) {
     return "Lct_Sail" + std::string("ABC").substr(row, 1) + std::to_string(column);
 }
 
-// Collects the cells of ship `ship` (2: Cortez's, 3: the Pirate King's): the matrices of its
-// locators "Lct_CharacterEvnt" (cell 0) and then, row by row, "Lct_Sail<letter><n>" for the ship's
-// rows A, B, C... of columns 1 to n; a missing one is the identity.
-// 0x7100a406e0
+/**
+ * Collects the cells of ship `ship` (2: Cortez's, 3: the Pirate King's): the matrices of its locators
+ * "Lct_CharacterEvnt" (cell 0) and then, row by row, "Lct_Sail<letter><n>" for the ship's rows A, B, C... of
+ * columns 1 to n; a missing one is the identity.
+ */
 void muj_00::CollectShipCells(wld::fld::mobj::MobjHandle ship, s32 kind, std::vector<ShipCell>* cells) {
     const ShipGrid& grid = g_ShipGrids[static_cast<u32>(kind)];
     cells->resize(grid.columns * grid.layers * grid.rows + 1);
@@ -873,10 +881,10 @@ void muj_00::CollectShipCells(wld::fld::mobj::MobjHandle ship, s32 kind, std::ve
     }
 }
 
-// The table the field's octant arctangent scales by (0x7100d18094).
+// The table the field's octant arctangent scales by.
 extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
 
-// The angle (0 to 360 degrees) of the direction (dx, dz), by the field's octant approximation.
+/** The angle (0 to 360 degrees) of the direction (dx, dz), by the field's octant approximation. */
 // FAKE: the `goto`s put the arm for dx >= 0 (dz >= 0 in the second half) between the rounding of the
 // table index and its use, so the two stay separate blocks until registers are given out.
 static inline f32 GetAngleXZ(f32 dx, f32 dz) {
@@ -940,8 +948,10 @@ scale_along:
     return 360.0f - angle;
 }
 
-// The index in the cells of the first (or, with `third`, the third) corner of the triangle `cell` of the
-// ship `grid`.
+/**
+ * The index in the cells of the first (or, with `third`, the third) corner of the triangle `cell` of the
+ * ship `grid`.
+ */
 static inline s32 GetCellCorner(const muj_00::ShipGrid& grid, s32 cell, bool third) {
     s32 c = (cell >> 1) & 0x3f;
     s32 side = cell & 1;
@@ -958,10 +968,11 @@ static inline s32 GetCellCorner(const muj_00::ShipGrid& grid, s32 cell, bool thi
     return base + col + (side ? 2 : 1);
 }
 
-// Where the crowd NPC of the array values `u`, `v`, `h` and `cell` stands (`pos`), facing
-// (`dir`) and how far it has come (`rate`); with the ships of `cells` and `others` by the action
-// mode (g_ActionMode). Returns the cell it stands in, or -1.
-// 0x7100a40d80
+/**
+ * Where the crowd NPC of the array values `u`, `v`, `h` and `cell` stands (`pos`), facing (`dir`) and how
+ * far it has come (`rate`); with the ships of `cells` and `others` by the action mode (g_ActionMode).
+ * Returns the cell it stands in, or -1.
+ */
 s32 muj_00::GetCrowdPos(f32 u, f32 v, f32 h, s32 cell, std::vector<ShipCell>* cells, std::vector<ShipCell>* others,
                         math::Vec3* pos, f32* dir, f32* rate) {
     if (cell < 0 || u < 0.0f || v < 0.0f || h < 0.0f) {
@@ -1038,10 +1049,11 @@ s32 muj_00::GetCrowdPos(f32 u, f32 v, f32 h, s32 cell, std::vector<ShipCell>* ce
     return 3;
 }
 
-// The position at `t` (0 to 1) of the leap of `npc` (its TobiWork: from m_From to m_To, up to
-// m_Height at m_Peak), on the rising and the falling eased curves; past the peak the NPC takes
-// a random step of `anime` (once).
-// 0x7100a417b0
+/**
+ * The position at `t` (0 to 1) of the leap of `npc` (its TobiWork: from m_From to m_To, up to m_Height at
+ * m_Peak), on the rising and the falling eased curves; past the peak the NPC takes a random step of `anime`
+ * (once).
+ */
 math::Vec3 muj_00::GetJumpPos(f32 t, wld::fld::nannpc::NanNpc* npc, const s16* anime) {
     TobiWork* tobi = static_cast<TobiWork*>(npc->userWork);
     f32 peak = tobi->m_Peak;
@@ -1086,9 +1098,10 @@ math::Vec3 muj_00::GetJumpPos(f32 t, wld::fld::nannpc::NanNpc* npc, const s16* a
                       (1.0f - t) * tobi->m_From.get_z() + t * tobi->m_To.get_z());
 }
 
-// The flying NPCs' motions by TobiWork::m_Group (the sailors, Elmos and the minions): attacking and
-// hurt while they wait (0x7100efecd0, 0x7100efed58), leaping off (0x7100efedd0) and landing
-// (0x7100efedb8, GetJumpPos); Elmos walk across in both.
+/**
+ * The flying NPCs' motions by TobiWork::m_Group (the sailors, Elmos and the minions): attacking and hurt
+ * while they wait, leaping off and landing (GetJumpPos); Elmos walk across in both.
+ */
 static s16 s_TobiSuifuAttack[] = {98, 98, 99, 99, 100, 100, 101, 101, 102, 102, 103, 103, 104, 104, 105, 105, 106, 106, 107, 107, -1};
 static s16 s_TobiElmosAttack[] = {114, 114, 114, 114, 115, 115, 115, 115, 116, 116, 116, 116, 117, 117, 117, 117, -1};
 static s16 s_TobiZakoAttack[] = {76, 76, 77, 77, 78, 78, 79, 79, 80, 80, 81, 81, 82, 82, 83, 83, 84, 84, 85, 85, 86, 86, 87, 87, 88, 88, -1};
@@ -1106,29 +1119,31 @@ static s16 s_TobiZakoLand[] = {97, 97, -1};
 static const s16* s_TobiLandAnimes[3] = {s_TobiSuifuLand, s_TobiElmosWalk, s_TobiZakoLand};
 static const s16* s_TobiLeapAnimes[3] = {s_TobiSuifuLeap, s_TobiElmosWalk, s_TobiZakoLeap};
 
-// The end (-1) of the motion ids at `table`, looked for in at most 256 of them.
+/** The end (-1) of the motion ids at `table`, looked for in at most 256 of them. */
 static inline const s16* FindAnimeEnd(const s16* table) {
     const s16* end = table;
     for (s32 i = 0; i < 256 && *end != -1; ++i, ++end) {}
     return end;
 }
 
-// Gives `npc` a random step of `table` unless it already steps through that sequence.
+/** Gives `npc` a random step of `table` unless it already steps through that sequence. */
 static inline void ChangeAnime(wld::fld::nannpc::NanNpc* npc, const s16* table) {
     if (FindAnimeEnd(npc->animeTable) != FindAnimeEnd(table)) {
         SetRandomStep(npc, table);
     }
 }
 
-// The frames of game time per frame of the running script's timer (as in the global natives).
+/** The frames of game time per frame of the running script's timer (as in the global natives). */
 static inline f32 GetFrameRate() {
     as::Context* context = as::Context::running();
     return context->m_Timer != nullptr ? context->m_Timer->m_Rate
                                        : sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate;
 }
 
-// True when the camera avoidance is on (tobikakaru_avoid_camera_on) and `pos` is in front of the
-// eye within its radius of the line of sight.
+/**
+ * True when the camera avoidance is on (tobikakaru_avoid_camera_on) and `pos` is in front of the eye within
+ * its radius of the line of sight.
+ */
 static inline bool IsInCameraWay(const math::Vec3& pos) {
     if (muj_00::g_AvoidCamera != true) {
         return false;
@@ -1145,19 +1160,19 @@ static inline bool IsInCameraWay(const math::Vec3& pos) {
     return offset.LengthSquared() <= radius * radius;
 }
 
-// Sets the hurt flag of `tobi` once it has been at it 72 frames.
+/** Sets the hurt flag of `tobi` once it has been at it 72 frames. */
 static inline void UpdateHurt(muj_00::TobiWork* tobi) {
     if (!tobi->m_Hurt) {
         tobi->m_Hurt = sys::g_Counter - tobi->m_StartFrame > 71;
     }
 }
 
-// The motions of a waiting NPC in the leap: attacking or hurt, half and half.
+/** The motions of a waiting NPC in the leap: attacking or hurt, half and half. */
 static inline const s16* PickLeapWaitAnime(const muj_00::TobiWork* tobi) {
     return math::Randf(1.0f) < 0.5f ? s_TobiAttackAnimes[tobi->m_Group] : s_TobiDamageAnimes[tobi->m_Group];
 }
 
-// The motions of a waiting NPC in the walk: hurt half the time, once it may be.
+/** The motions of a waiting NPC in the walk: hurt half the time, once it may be. */
 static inline const s16* PickWalkWaitAnime(const muj_00::TobiWork* tobi) {
     const s16** tables;
     if (math::Randf(1.0f) < 0.5f) {
@@ -1168,7 +1183,7 @@ static inline const s16* PickWalkWaitAnime(const muj_00::TobiWork* tobi) {
     return tables[tobi->m_Group];
 }
 
-// Puts the paper of `npc` upright again.
+/** Puts the paper of `npc` upright again. */
 static inline void ResetTilt(wld::fld::nannpc::NanNpc* npc) {
     npc->paper->rotX = 0.0f;
     npc->paper->rotZ = 0.0f;
@@ -1178,7 +1193,7 @@ static inline void ResetTilt(wld::fld::nannpc::NanNpc* npc) {
     npc->paper->basePosY = 0.0f;
 }
 
-// Starts the walk of `npc` (the array index `i`) from `from` to `to`: 2 frames per unit.
+/** Starts the walk of `npc` (the array index `i`) from `from` to `to`: 2 frames per unit. */
 static inline void StartWalk(wld::fld::nannpc::NanNpc* npc, u32 i, const math::Vec3& from, const math::Vec3& to) {
     muj_00::TobiWork* work = static_cast<muj_00::TobiWork*>(npc->userWork);
     work->m_From = from;
@@ -1189,7 +1204,7 @@ static inline void StartWalk(wld::fld::nannpc::NanNpc* npc, u32 i, const math::V
     work->m_Duration = (work->m_To - work->m_From).Length() * 2.0f;
 }
 
-// The height (0 to 1 and back) of a wave of `period` frames at `phase`.
+/** The height (0 to 1 and back) of a wave of `period` frames at `phase`. */
 static inline f32 GetWave(f32 phase, f32 period) {
     math::bezier::EasingParam ease(math::bezier::CurveType_Sine, math::bezier::EaseType_EaseInOut);
     f32 x = 0.0f;
@@ -1203,8 +1218,10 @@ static inline f32 GetWave(f32 phase, f32 period) {
     return top - math::bezier::Evaluate<f32>(x - 0.5f, 0.5f, ease);
 }
 
-// The position at `t` (0 to 1) of the walk of `npc`: along the line from m_From to m_To, hopping
-// (faded in and out over 4 frames) unless the walk takes less than 8 frames.
+/**
+ * The position at `t` (0 to 1) of the walk of `npc`: along the line from m_From to m_To, hopping (faded in
+ * and out over 4 frames) unless the walk takes less than 8 frames.
+ */
 static inline math::Vec3 GetWalkPos(f32 t, wld::fld::nannpc::NanNpc* npc) {
     muj_00::TobiWork* work = static_cast<muj_00::TobiWork*>(npc->userWork);
     f32 hop = 0.0f;
@@ -1226,8 +1243,10 @@ static inline math::Vec3 GetWalkPos(f32 t, wld::fld::nannpc::NanNpc* npc) {
     return math::Vec3(0.0f, hop, 0.0f) + (work->m_From * (1.0f - t) + work->m_To * t);
 }
 
-// Starts the leap of `npc` from `from` to `to`: its top is 15 above the higher end, and nearer the
-// end the more the leap climbs; 0.7 units per frame.
+/**
+ * Starts the leap of `npc` from `from` to `to`: its top is 15 above the higher end, and nearer the end the
+ * more the leap climbs; 0.7 units per frame.
+ */
 static inline void StartLeap(wld::fld::nannpc::NanNpc* npc, const math::Vec3& from, const math::Vec3& to) {
     muj_00::TobiWork* work = static_cast<muj_00::TobiWork*>(npc->userWork);
     work->m_From = from;
@@ -1256,11 +1275,11 @@ static inline void StartLeap(wld::fld::nannpc::NanNpc* npc, const math::Vec3& fr
     work->m_Peak = rise / total;
 }
 
-// Places the crowd's NPCs `first` to `first + count - 1` from `array` (`len` floats per NPC):
-// standing on or between the ships of `cells` and `others` (GetCrowdPos), flying over in arcs
-// (GetJumpPos) with the motions `anime` and `anime2`, and the motion override history
-// `override`.
-// 0x7100a42540 (1.0.0: 0x7100a41b50)
+/**
+ * Places the crowd's NPCs `first` to `first + count - 1` from `array` (`len` floats per NPC): standing on or
+ * between the ships of `cells` and `others` (GetCrowdPos), flying over in arcs (GetJumpPos) with the motions
+ * `anime` and `anime2`, and the motion override history `override`.
+ */
 void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cells, std::vector<ShipCell>* others,
                         s32 first, s32 count, const s16* anime, const s16* anime2, const u16** override) {
     s64 begin = first;  // FAKE: widened ahead of the rates' test
@@ -1372,7 +1391,7 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
                             t = duration;
                         }
                         t /= duration;
-                        // Two calls: main has the arc of each way apart.
+                        // The arc of each way.
                         const f32* facing;
                         if (state == muj_00::TOBI_BACK) {
                             math::Vec3 next = muj_00::GetJumpPos(t, npc, s_TobiLandAnimes[tobi->m_Group]);
@@ -1498,7 +1517,7 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
                             t = duration;
                         }
                         t /= duration;
-                        // Two calls: main has the arc of each way apart.
+                        // The arc of each way.
                         const f32* facing;
                         if (state == muj_00::TOBI_BACK) {
                             math::Vec3 next = GetWalkPos(t, npc);
@@ -1561,9 +1580,10 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
     }
 }
 
-    // The crowd's frame: the three crowds placed clear of the two ships, and the override and
-    // adjustment histories moved on by one frame.
-    // 0x7100a45510
+    /**
+     * The crowd's frame: the three crowds placed clear of the two ships, and the override and adjustment
+     * histories moved on by one frame.
+     */
     static void nannpc_main_func(CScriptArray& nannpc_array, s32 nannpc_array_len) {
         std::vector<muj_00::ShipCell> crtz;
         bool noCrtz = true;
@@ -1605,9 +1625,10 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
         }
     }
 
-    // Gives each NPC of the three crowds its flying work, with four values per NPC from
-    // `nannpc_array2` (`nannpc_array_len` floats per NPC): its wait and three parameters.
-    // 0x7100a45890
+    /**
+     * Gives each NPC of the three crowds its flying work, with four values per NPC from `nannpc_array2`
+     * (`nannpc_array_len` floats per NPC): its wait and three parameters.
+     */
     static void tobikakaru_init(CScriptArray& nannpc_array2, s32 nannpc_array_len) {
         muj_00::TobiWork* tobi = static_cast<muj_00::TobiWork*>(g_ScriptAllocator.Allocate(0x7260, 0x20));
         muj_00::g_TobiWork = tobi;
@@ -1632,9 +1653,10 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
         initGroup(2, 205, 100, nannpc_array_len * 195);
     }
 
-    // The crowds land: the sailors and the minions stop flying and take a random step of their
-    // motions, the second crowd only stops.
-    // 0x7100a45aa0
+    /**
+     * The crowds land: the sailors and the minions stop flying and take a random step of their motions, the
+     * second crowd only stops.
+     */
     static void tobikakaru_end() {
         for (s32 i = 0; i < 95; i++) {
             wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[10 + i];
@@ -1651,9 +1673,10 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
         }
     }
 
-    // A sailor looking about: in mode 1 or 2 it takes a random step of that motion, then (mode 101)
-    // it turns round every 21 to 42 frames.
-    // 0x7100a45df0
+    /**
+     * A sailor looking about: in mode 1 or 2 it takes a random step of that motion, then (mode 101) it turns
+     * round every 21 to 42 frames.
+     */
     static void suifu_update(wld::fld::nannpc::NanNpc* npc) {
         switch (npc->mode) {
         case 0:
@@ -1684,18 +1707,18 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
         }
     }
 
-    const s32 NanNpcActionMode_Default = 0;  // 0x7100d4fd94
-    const s32 NanNpcActionMode_LookShip = 1;  // 0x7100d4fd98
-    const s32 NanNpcActionMode_Attack = 2;  // 0x7100d4fd9c
-    const s32 NanNpcActionMode_Event = 3;  // 0x7100d4fda0
-    const s32 NanNpcActionMode_num = 4;  // 0x7100d4fda4
-    const s32 NanNpcPhase_None = 0;  // 0x7100d4fda8
-    const s32 NanNpcPhase_Ground = 1;  // 0x7100d4fdac
-    const s32 NanNpcPhase_Floating = 2;  // 0x7100d4fdb0
-    const s32 NanNpcPhase_Sail = 3;  // 0x7100d4fdb4
-    const s32 NanNpcPhase_num = 4;  // 0x7100d4fdb8
+    const s32 NanNpcActionMode_Default = 0;
+    const s32 NanNpcActionMode_LookShip = 1;
+    const s32 NanNpcActionMode_Attack = 2;
+    const s32 NanNpcActionMode_Event = 3;
+    const s32 NanNpcActionMode_num = 4;
+    const s32 NanNpcPhase_None = 0;
+    const s32 NanNpcPhase_Ground = 1;
+    const s32 NanNpcPhase_Floating = 2;
+    const s32 NanNpcPhase_Sail = 3;
+    const s32 NanNpcPhase_num = 4;
 
-    // The script API of namespace `muj_00`.
+    /** The script API of namespace `muj_00`. */
     static as::RegisterGlobalProperty s_NanNpcActionMode_Default("muj_00", "const as_s32 NanNpcActionMode_Default", &NanNpcActionMode_Default);
     static as::RegisterGlobalProperty s_NanNpcActionMode_LookShip("muj_00", "const as_s32 NanNpcActionMode_LookShip", &NanNpcActionMode_LookShip);
     static as::RegisterGlobalProperty s_NanNpcActionMode_Attack("muj_00", "const as_s32 NanNpcActionMode_Attack", &NanNpcActionMode_Attack);
@@ -1713,7 +1736,7 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
     static as::RegisterGlobalFunction s_suifu_kyorokyoro_end("muj_00", asFUNCTION(suifu_kyorokyoro_end), "void suifu_kyorokyoro_end(int nCode)");
     static as::RegisterGlobalFunction s_suifu_set_anime("muj_00", asFUNCTION(suifu_set_anime), "void suifu_set_anime(int nAnime)");
     static as::RegisterGlobalFunction s_suifu_set_anime_lag("muj_00", asFUNCTION(suifu_set_anime_lag), "void suifu_set_anime_lag(int nLag, int nAnime)");
-    // The kinds 0 and 1 have no cells. Defined here: main's .bss has it after s_suifu_set_anime_lag.
+    // The kinds 0 and 1 have no cells.
     namespace muj_00 {
     __attribute__((visibility("hidden"))) ShipGrid g_ShipGrids[4] = {ShipGrid(0, 0, 0), ShipGrid(0, 0, 0), ShipGrid(4, 9, 2),
                                                                      ShipGrid(5, 2, 3)};

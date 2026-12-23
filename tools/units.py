@@ -4,7 +4,7 @@
   python tools/units.py [--out data/units.csv]
 
 The linker placed code object by object, so each source file is one contiguous address range.
-See docs/TOOLCHAIN.md ("Units") for the evidence, the confidence levels and the naming rule.
+docs/TOOLCHAIN.md describes the evidence, the confidence levels and the naming rule.
 """
 import argparse
 import bisect

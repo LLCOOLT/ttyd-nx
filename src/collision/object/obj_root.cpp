@@ -1,5 +1,4 @@
-// collision::object::ObjRoot: the shape list of a collision object and its bounding spheres
-// (0x71008cb710-0x71008cc134).
+// collision::object::ObjRoot: the shape list of a collision object and its bounding spheres.
 
 #include "collision/object/obj_root.h"
 
@@ -10,19 +9,20 @@
 namespace collision {
 namespace object {
 
-// The entry the searches return when there is no shape of the name: m_Active is false.
+/** The entry the searches return when there is no shape of the name: m_Active is false. */
 static hit::ShapeObj MakeEmptyShape() {
     hit::ShapeObj empty;
     empty.m_Active = false;
     return empty;
 }
 
+/** The shape given for a name the object does not have. */
 static hit::ShapeObj& EmptyShape() {
     static hit::ShapeObj s_Empty = MakeEmptyShape();
     return s_Empty;
 }
 
-// The entry of the list called `name`.
+/** The entry of the list called `name`. */
 template <class Iterator>
 static Iterator FindByName(Iterator begin, Iterator end, std::string_view name) {
     for (Iterator it = begin; it != end; ++it) {
@@ -33,7 +33,6 @@ static Iterator FindByName(Iterator begin, Iterator end, std::string_view name) 
     return end;
 }
 
-// 0x71008cb710
 hit::ShapeObj* ObjRoot::FindShape(std::string_view name) {
     auto it = FindByName(m_Shapes.begin(), m_Shapes.end(), name);
     if (it != m_Shapes.end() && *it != nullptr) {
@@ -42,7 +41,6 @@ hit::ShapeObj* ObjRoot::FindShape(std::string_view name) {
     return &EmptyShape();
 }
 
-// 0x71008cb85c
 const hit::ShapeObj* ObjRoot::FindShape(std::string_view name) const {
     auto it = FindByName(m_Shapes.begin(), m_Shapes.end(), name);
     if (it != m_Shapes.end() && *it != nullptr) {
@@ -51,19 +49,19 @@ const hit::ShapeObj* ObjRoot::FindShape(std::string_view name) const {
     return &EmptyShape();
 }
 
-// Whether the object is switched on (a reference, so both flags are read: `cmp`/`ccmp` in main).
+/** Whether the object is switched on. */
 static inline bool IsObjOn(const ObjRoot& obj) { return obj.m_Enabled && obj.m_Active; }
 
-// The bounding sphere of every shape (its own, or the object's when the object's are fixed);
-// then the groups of the object when a shape joined or changed group, and, when a shape changed,
-// the sphere around all the enabled shapes and that sphere in the world.
-// 0x71008cc398
+/**
+ * The bounding sphere of every shape (its own, or the object's when the object's are fixed); then the groups
+ * of the object when a shape joined or changed group, and, when a shape changed, the sphere around all the
+ * enabled shapes and that sphere in the world.
+ */
 void ObjRoot::updateBounds() {
     for (auto& entry : m_Shapes) {
         hit::ShapeObj* shape = entry.get();
         ObjRoot* owner = shape->m_Owner;
         if (owner == nullptr || !owner->m_FixedBounds) {
-            // The shape's address before the context store (main adds 0x30 first, so `kind` reuses x8).
             u8* body = shape->m_Shape;
             hit::ShapeObj* context = shape;
             COLLISION_VISIT_SHAPE(hit::CalcShapeBounds, shape->m_ShapeKind, body, &context);
@@ -99,7 +97,7 @@ void ObjRoot::updateBounds() {
             f32 other = shape->m_HitDistance;
             if (radius != 0.0f && other != 0.0f) {
                 f32 gap = radius - other;
-                f32 gapSquared = gap * gap;  // squared before the dot product, as main
+                f32 gapSquared = gap * gap;
                 f32 distanceSquared = d.LengthSquared();
                 if (!(distanceSquared < gapSquared)) {
                     // Neither sphere holds the other: the sphere around both.
@@ -133,13 +131,11 @@ void ObjRoot::updateBounds() {
     m_PrevBoundsRadius = m_BoundsRadius * scale;
 }
 
-// 0x71008cbc90
 hit::ShapeObj* ShapeList::AddShape(std::unique_ptr<hit::ShapeObj>&& shape) {
     m_Items.push_back(std::move(shape));
     return m_Items.back().get();
 }
 
-// 0x71008cbe5c
 // FAKE: noinline: main calls it out of line from its cross-TU callers.
 __attribute__((noinline)) hit::ShapeObj* ShapeList::GetShape(std::string_view name) {
     auto it = FindByName(m_Items.begin(), m_Items.end(), name);
@@ -149,7 +145,6 @@ __attribute__((noinline)) hit::ShapeObj* ShapeList::GetShape(std::string_view na
     return it->get();
 }
 
-// 0x71008cbf20
 bool ShapeList::RemoveShape(std::string_view name) {
     auto it = FindByName(m_Items.begin(), m_Items.end(), name);
     if (it == m_Items.end()) {

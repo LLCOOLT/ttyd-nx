@@ -1,5 +1,4 @@
-// gfx::TransferObj, and the shader variation helpers main has after it (gfx::ShaderVariations;
-// gfx::ShaderSelector follows in src/gfx/shader_selector.cpp).
+// gfx::TransferObj, and the shader variation helpers (gfx::ShaderVariations).
 
 #include "gfx/transfer_obj.h"
 
@@ -13,45 +12,41 @@
 
 namespace gfx {
 
-// The object starts paused (inlined into wld::GfxObj::initialize).
+/** The object starts paused. */
 TransferObj::TransferObj(Manager& manager) : RenderObj(manager) {
     m_IsPaused = true;
 }
 
-// The std::function members destroy themselves.
-// 0x7100a8bb4c
+/** The std::function members destroy themselves. */
 TransferObj::~TransferObj() {}
 
+/** Nothing to wait for: the caller may delete the object at once. */
 bool TransferObj::destroy() {
     return true;
 }
 
-// Runs the owner's update function, if it set one.
-// 0x7100a8bdd4
+/** Runs the owner's update function, if it set one. */
 void TransferObj::calc() {
     if (m_Calc) {
         m_Calc();
     }
 }
 
-// Runs the owner's draw function, if it set one.
-// 0x7100a8bdec
+/** Runs the owner's draw function, if it set one. */
 void TransferObj::draw(CommandBuffer& buffer) {
     if (m_Draw) {
         m_Draw(buffer);
     }
 }
 
-// Runs the owner's function for the time before the drawing, if it set one.
-// 0x7100a8be04
+/** Runs the owner's function for the time before the drawing, if it set one. */
 void TransferObj::prepareDraw() {
     if (m_PrepareDraw) {
         m_PrepareDraw();
     }
 }
 
-// Runs the owner's draw task function. True when there is none.
-// 0x7100a8be1c
+/** Runs the owner's draw task function. True when there is none. */
 bool TransferObj::drawMain(CommandBuffer& buffer, int taskIndex) {
     if (!m_DrawMain) {
         return true;
@@ -59,19 +54,17 @@ bool TransferObj::drawMain(CommandBuffer& buffer, int taskIndex) {
     return m_DrawMain(buffer, taskIndex);
 }
 
-// Runs the owner's function for the time after the drawing, if it set one.
-// 0x7100a8be5c
+/** Runs the owner's function for the time after the drawing, if it set one. */
 void TransferObj::drawPost(CommandBuffer& buffer) {
     if (m_DrawPost) {
         m_DrawPost(buffer);
     }
 }
 
-// Adds a shader option with `count` possible values, which multiplies the number of variations.
-// 0x7100a8be74
+/** Adds a shader option with `count` possible values, which multiplies the number of variations. */
 void ShaderVariations::addOption(const char* name, size_t length, s32 count) {
     // FAKE: mirror std::vector fast path and extend name/length liveness so RegAllocGreedy assigns
-    // x22=length, x23=name, x24=old_size_bytes as in main.
+    // x22=length, x23=name, x24=old_size_bytes as in the original.
     Option** vec = reinterpret_cast<Option**>(&m_Options);
     if (vec[1] < vec[2]) {
         Option* end = vec[1];
@@ -86,7 +79,7 @@ void ShaderVariations::addOption(const char* name, size_t length, s32 count) {
     m_Count *= count;
 }
 
-// 0x7100a8bfd0
+/** Makes a shader of shading model `name` of `archive` for every combination, with its program picked. */
 std::vector<std::shared_ptr<Shader>>& ShaderVariations::build(Manager* manager, const char* archive,
                                                                  size_t archiveLength, const char* name,
                                                                  size_t nameLength) {
@@ -100,7 +93,10 @@ std::vector<std::shared_ptr<Shader>>& ShaderVariations::build(Manager* manager, 
     return m_Shaders;
 }
 
-// 0x7100a8c1b0
+/**
+ * Gives every shader of the combinations from option `level` on its option values; at level 0 also picks the
+ * programs.
+ */
 void ShaderVariations::setOptions(const Combination& combination, s32 level) {
     if (static_cast<size_t>(level) >= m_Options.size()) {
         // Every option has its value: give them to the combination's shader.

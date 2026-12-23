@@ -1,7 +1,4 @@
-// gfx::post::Dof, gfx::post::EventDof.
-//
-// Lambda numbers: main's constructor lambdas are $_0 (the constant buffer's fill, which left no
-// code) and the depth-stencil states' $_1-$_2.
+// gfx::post::Dof, gfx::post::EventDof: the depth of field.
 
 #include "gfx/post/dof.h"
 
@@ -30,19 +27,16 @@ static_assert(sizeof(EventDof) == 0x8f0, "");
 
 namespace {
 
-// Not const: main keeps it in .data, so the optimiser can't treat it as constant memory and the copy
-// below loads each 32-byte group before storing it. `used` stands in for whatever kept the original
-// writable.
-// FAKE: `used` on a plain table.
+// FAKE: `used` and not const: the table stays writable data, so the copy below reads it in blocks.
 __attribute__((used)) nn::util::Float3 BOX_VERTICES[8] = {
     {-0.5f, 0.5f, -0.5f},  {-0.5f, 0.5f, 0.5f},  {0.5f, 0.5f, -0.5f},  {0.5f, 0.5f, 0.5f},
     {-0.5f, -0.5f, -0.5f}, {-0.5f, -0.5f, 0.5f}, {0.5f, -0.5f, -0.5f}, {0.5f, -0.5f, 0.5f},
 };
 
-// FAKE: Dof's parameter block, written through its own pointer. main stores m_OnlyFarOptimization
-// through `this + 0x8b8` (the DAG keeps that base for an i8 store because an i64 store already uses
-// it), and only when the flag's address exists before the float stores and the flag is written after
-// them.
+// FAKE: Dof's parameter block, written through its own pointer. the original stores m_OnlyFarOptimization
+// through `this + 0x8b8` (the DAG keeps that base for an i8 store because an i64 store already uses it,
+// as in the original), and only when the flag's address exists before the float stores and the flag is
+// written after them.
 struct DofSettings {
     DofSettings() {
         bool& onlyFar = m_OnlyFarOptimization;
@@ -66,7 +60,7 @@ const u32 BOX_INDICES[36] = {
     0, 4, 1, 1, 4, 5, 2, 6, 4, 2, 4, 0, 5, 4, 6, 5, 6, 7,
 };
 
-// Lets `setup` write both buffers of `buffer` (a template: the lambda is called directly).
+/** Lets `setup` write both buffers of `buffer` (a template: the lambda is called directly). */
 template <class Setup>
 void FillBuffers(UniformBuffer& buffer, Setup setup) {
     for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
@@ -76,9 +70,7 @@ void FillBuffers(UniformBuffer& buffer, Setup setup) {
     }
 }
 
-// Creates `buffer` in `memory` and copies `data` into it. The copy has to sit inside the helper: the
-// BufferInfo's lifetime then ends after the copy, which lets the copy's loads take the call's chain the
-// way main's do.
+/** Creates `buffer` in `memory` and copies `data` into it. */
 void InitializeStaticBuffer(nn::gfx::Buffer* buffer, nn::gfx::Device* device, GpuMemory* memory, const void* data,
                             size_t size, s32 gpuAccessFlags) {
     nn::gfx::BufferInfo info = {};
@@ -92,8 +84,8 @@ void InitializeStaticBuffer(nn::gfx::Buffer* buffer, nn::gfx::Device* device, Gp
     buffer->Unmap();
 }
 
-// The NVN state of the object's depth-stencil state.
-// FAKE: reached by byte offset. main forms the address again in Dof::draw's last block instead of
+/** The NVN state of the object's depth-stencil state. */
+// FAKE: reached by byte offset. the original forms the address again in Dof::draw's last block instead of
 // keeping the one it bound earlier; `&m_DepthStencil` is folded into that one.
 NVNdepthStencilState* GetNvnState(ScreenSpaceObj* object) {
     return reinterpret_cast<NVNdepthStencilState*>(reinterpret_cast<u8*>(object) +
@@ -102,8 +94,7 @@ NVNdepthStencilState* GetNvnState(ScreenSpaceObj* object) {
 
 }  // namespace
 
-// The CoC target, at the 1600x900 the scene is drawn at, and the scene's colour copy for the
-// first blur.
+/** The CoC target, at the 1600x900 the scene is drawn at, and the scene's colour copy for the first blur. */
 DofBuffer::DofBuffer(Manager* manager) : m_Manager(manager), m_Blur1(nullptr) {
     ColorBuffer* coc = new ColorBuffer(m_Manager);
     m_Coc.reset(coc);
@@ -122,12 +113,9 @@ DofBuffer::DofBuffer(Manager* manager) : m_Manager(manager), m_Blur1(nullptr) {
     m_Blur1 = m_Manager->findColorBuffer("full_r11g11b10");
 }
 
-// 0x7100912390
 Dof::Dof(Manager& manager)
     : ScreenSpaceObj(manager, InitArg(true, 1, 7, 7, nn::gfx::ComparisonFunction_Equal)),
       m_Camera(nullptr) {
-    // main reads the manager once here for the sampler and the static buffers' device; the buffer
-    // memory and the sampler's registration read it again, the mask rasterizer uses g_Manager's.
     new (&m_NearStart) DofSettings;
     Manager* owner = m_Manager;
     for (s32 i = 0; i < SHADER_COUNT; i++) {
@@ -139,7 +127,6 @@ Dof::Dof(Manager& manager)
     GpuMemory* memory = m_Manager->m_BufferMemory;
     m_ParamBuffer.initialize(memory, 0x20);
     FillBuffers(m_ParamBuffer, [](void* data, size_t size) { std::memset(data, 0, size); });
-    // At function scope: main keeps its own stack slot (not shared with the later infos).
     nn::gfx::SamplerInfo samplerInfo = {};
     samplerInfo.SetDefault();
     m_Sampler.m_Sampler.Initialize(&owner->m_Device, samplerInfo);
@@ -181,9 +168,7 @@ Dof::Dof(Manager& manager)
     m_VertexLayout.initialize(0xc);
 }
 
-// Stays U: identical but for the register of the flushed buffer (x20 here, x19 in main), as
-// Tonemap::calc.
-// 0x7100912be4
+/** Writes the constant buffer. */
 void Dof::calc() {
     ScreenSpaceObj::calc();
     Params* params = m_ParamBuffer.map<Params>();
@@ -205,6 +190,7 @@ void Dof::calc() {
     }
 }
 
+/** The "dof" parameters. */
 void Dof::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         m_NearStart = 0.0f;
@@ -226,10 +212,10 @@ void Dof::exchangeParams(ParamArchive& archive) {
     archive.popPrefix();
 }
 
-// Has no parameters in the render parameter files: events set it.
+/** Has no parameters in the render parameter files: events set it. */
 void EventDof::exchangeParams(ParamArchive& archive) {}
 
-// 0x71009135dc
+/** Event 0 (the screen size changed): resizes the blur buffer. */
 bool Dof::onEvent(s32 event, const void* arg) {
     if (event == 0) {
         const nn::util::Float2* size = static_cast<const nn::util::Float2*>(arg);
@@ -240,7 +226,7 @@ bool Dof::onEvent(s32 event, const void* arg) {
     return event == 0;
 }
 
-// 0x71009138b8
+/** Event 1 hides the object as the scripts' Disable does. */
 bool EventDof::onEvent(s32 event, const void*) {
     if (event == 1) {
         m_HideFlags |= HIDE_BY_SCRIPT;
@@ -248,7 +234,7 @@ bool EventDof::onEvent(s32 event, const void*) {
     return event == 1;
 }
 
-// 0x71009138dc
+/** Draws unless the translucent models are to be left sharp. */
 void EventDof::draw(CommandBuffer& buffer) {
     if (m_IgnoresTranslucent) {
         return;
@@ -256,7 +242,6 @@ void EventDof::draw(CommandBuffer& buffer) {
     Dof::draw(buffer);
 }
 
-// 0x71009138ec
 Dof::~Dof() {
     Manager* manager = m_Manager;
     nn::gfx::Device* first = &g_Manager->m_Device;
@@ -278,9 +263,10 @@ Dof::~Dof() {
     m_MaskRasterizer.Finalize(&g_Manager->m_Device);
 }
 
-// 0x7100912d04
-// Draws the depth of field: the coc target, two blurs by it and the write into the frame, and
-// with the far-only optimization a box masks the stencil first so that only the far pixels are blurred.
+/**
+ * Draws the depth of field: the coc target, two blurs by it and the write into the frame, and with the
+ * far-only optimization a box masks the stencil first so that only the far pixels are blurred.
+ */
 void Dof::draw(CommandBuffer& buffer) {
     nn::gfx::DescriptorSlot sceneSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getColorSlot(0);
     nn::gfx::DescriptorSlot depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthSlot();

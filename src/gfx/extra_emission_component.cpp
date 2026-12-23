@@ -9,7 +9,10 @@ namespace gfx {
 
 ExtraEmissionComponent::~ExtraEmissionComponent() {}
 
-// 0x71009dec60
+/**
+ * While enabled, writes the emission to every shape's effect parameters and to each shape's material
+ * "emission" parameter.
+ */
 void ExtraEmissionComponent::calc() {
     if (!m_Enable) {
         return;
@@ -27,7 +30,10 @@ void ExtraEmissionComponent::calc() {
 
 namespace util {
 
-// 0x71009ded58
+/**
+ * Writes `value` to shader parameter `param` of material `material` of `model`; false when the model has no
+ * such material or parameter (ExtraEmissionComponent's and MapOpenComponent's calc).
+ */
 bool SetMaterialParam(models::DefaultObj* model, const char* material, const char* param,
                       nn::util::Vector3fType value) {
     const nn::g3d::ResDic* materials = model->m_G3dModel.GetResource()->GetMaterialDic();

@@ -1,10 +1,8 @@
 #pragma once
 
-// wld::GfxObj (RTTI name, 0x550 bytes): the world's graphics, which creates the render objects of
-// the field and battle scenes and keeps the ones the scripts drive (GfxObj::initialize,
-// 0x710035960c, names the cameras and scenes "camera3d", "camera3dOrtho", "fldScene3d",
-// "btlCamera3d", ...). Only the members the cam and gfx natives use are mapped; their names are
-// invented (NAME_PROVENANCE.md).
+// wld::GfxObj: the world's graphics, which creates the render objects of the field and battle scenes and
+// keeps the ones the scripts drive (GfxObj::initialize names the cameras and scenes "camera3d",
+// "camera3dOrtho", "fldScene3d", "btlCamera3d", ...). The member names are invented.
 
 #include <cstddef>
 #include <cstring>
@@ -75,7 +73,7 @@ namespace wld {
 
 class GfxObj {
 public:
-    // What the world keeps for each of its two scenes, the field's (0) and a battle's (1).
+    /** What the world keeps for each of its two scenes, the field's (0) and a battle's (1). */
     struct Scene {
         gfx::Camera* m_Camera3d;    // 0x00
         gfx::SceneObj* m_SceneObj;  // 0x08: the scene object the models are drawn by ("fldScene3d")
@@ -99,42 +97,38 @@ public:
         gfx::Camera* m_OffscreenOrthoCamera;  // 0x98
     };
 
-    // Which scene a memory pool set serves.
+    /** Which scene a memory pool set serves. */
     enum Category : s32 {
         CATEGORY_FLD = 0,
         CATEGORY_BTL = 1,
     };
 
-    // Inlined in wld::Manager::initialize (0x550 bytes). Out of line here: an inline constructor
-    // makes every constructing unit emit a copy of the vtable, which then loses dso_local and
-    // the destructor reaches it through the GOT.
     GfxObj();
-    virtual ~GfxObj();  // 0x7100359358
+    virtual ~GfxObj();
 
-    // Creates the cameras, scenes and render objects of the world and the shared colour buffers
-    // (0x710035960c).
+    /** Creates the cameras, scenes and render objects of the world and the shared colour buffers. */
     void initialize();
-    // Undoes what a game set up in the graphics (0x71003626a4; not decompiled yet).
+    /** Undoes what a game set up in the graphics. */
     void finalize();
-    // Replaces the memory pool set of `category` with a new one and hands it to the category's
-    // scenes (0x7100363cb0).
+    /** Replaces the memory pool set of `category` with a new one and hands it to the category's scenes. */
     void createMemoryPoolSet(Category category);
-    // What the capture buffers' copy function does (initialize's colour buffers): mode 0 copies
-    // `buffer` into "full_r10g10b10a2" (true), 2 the other way (false), 1 resizes `buffer` (true)
-    // (0x7100363f38).
+    /**
+     * What the capture buffers' copy function does (initialize's colour buffers): mode 0 copies `buffer` into
+     * "full_r10g10b10a2" (true), 2 the other way (false), 1 resizes `buffer` (true).
+     */
     static bool copyCapture(gfx::ColorBuffer* buffer, s32 width, s32 height, gfx::CommandBuffer& cmd,
                             s32 mode);
 
     // The scene the lights are added to (0 or 1; which one is current is m_SceneIndex).
     static const s32 SCENE_COUNT = 2;
 
-    // Run `func` on the event filter if the world has one; the gfx natives change the filters this
-    // way. Defined in src/wld/gfx_obj.cpp: link-time optimisation inlines them into the natives
-    // after those were optimised, which leaves the std::function's destroy call in place.
+    /** Run `func` on the event filter if the world has one; the gfx natives change the filters this way. */
     void applyEventFog(const std::function<void(gfx::EventFog&)>& func);
     void applyEventDof(const std::function<void(gfx::post::EventDof&)>& func);
-    // The renderer's stop-blur events (the gfx natives RequestStopBlurFilter, ReleaseStopBlurFilter) and
-    // the static object shadows' update, out of line for the same reason.
+    /**
+     * The renderer's stop-blur events (the gfx natives RequestStopBlurFilter, ReleaseStopBlurFilter) and the
+     * static object shadows' update.
+     */
     void requestStopBlur(s32 blurLevel, s32 frame, bool enableFade, f32 alphaTo);
     void releaseStopBlur();
     void updateStaticObjShadow();
@@ -144,42 +138,44 @@ public:
     void applyMonitorFilter(const std::function<void(gfx::EventMonitorFilter&)>& func);
     void applyGlowFilter(const std::function<void(gfx::GlowFilter&)>& func);
 
-    // The light group of the current scene.
+    /** The light group of the current scene. */
     gfx::LightGroup* getLightGroup() const { return m_LightGroups[m_SceneIndex].get(); }
 
-    // Loads the render parameters `id` ahead of their use (0x7100363368).
+    /** Loads the render parameters `id` ahead of their use. */
     void preLoadRenderParams(const char* id);
-    // Switches to the render parameters `id` (0x7100363504).
+    /** Switches to the render parameters `id`. */
     void changeRenderParams(const char* id, bool inheritProbe);
-    // Starts using the render parameters `id` until EndOtherRenderParams (0x7100363638).
+    /** Starts using the render parameters `id` until EndOtherRenderParams. */
     void beginOtherRenderParams(const char* id, bool inheritProbe);
-    // Loads the render settings `id` into scene `scene` (gmap::LoadSettings; 0x7100363754).
+    /** Loads the render settings `id` into scene `scene` (gmap::LoadSettings). */
     u32 loadSettings(s32 scene, const char* id, const void* data, bool keep);
 
-    // Ends the event filter (0x7100362bd0).
+    /** Ends the event filter. */
     void endFilter();
 
-    // Switches the graphics to the battle scene, keeping what the filters showed (0x7100362cdc).
+    /** Switches the graphics to the battle scene, keeping what the filters showed. */
     void beginBattle();
-    // Switches back to the field scene and restores the filters (0x7100362de0).
+    /** Switches back to the field scene and restores the filters. */
     void endBattle();
-    // Shows the render objects of the scene in use and hides the other's (0x7100361ccc).
+    /** Shows the render objects of the scene in use and hides the other's. */
     void _refreshScene();
-    // Gives the dynamic object shadow the box its casters are gathered in for `category`: the
-    // map's collision box in the field, a fixed box in a battle (inlined into _refreshScene;
-    // main names its lambdas).
+    /**
+     * Gives the dynamic object shadow the box its casters are gathered in for `category`: the map's collision
+     * box in the field, a fixed box in a battle.
+     */
     void _refreshShadowVolume(Category category);
-    // Names `category`'s scene after `label` and loads the character, item and effect
-    // parameters `params` (`label` when null), trying `preferred` first (0x7100362f84).
+    /**
+     * Names `category`'s scene after `label` and loads the character, item and effect parameters `params`
+     * (`label` when null), trying `preferred` first.
+     */
     void setupMapGfx(Category category, const char* label, const char* params, const char* preferred);
-    // Resets part `what` of `category`'s scene: 0 clears the lights, 1 hides the map
-    // (0x7100363b8c).
+    /** Resets part `what` of `category`'s scene: 0 clears the lights, 1 hides the map. */
     void resetScene(Category category, s32 what);
 
-    // The scene object of the scene in use.
+    /** The scene object of the scene in use. */
     gfx::SceneObj* getSceneObj() const { return m_SceneIndex ? m_Scenes[1].m_SceneObj : m_Scenes[0].m_SceneObj; }
 
-    // The 3D camera of the scene in use (the cam natives select it rather than index).
+    /** The 3D camera of the scene in use (the cam natives select it rather than index). */
     gfx::Camera* getCamera3d() const { return m_SceneIndex ? m_Scenes[1].m_Camera3d : m_Scenes[0].m_Camera3d; }
 
     gfx::Camera* m_Camera3d;       // 0x008: "camera3d", also m_Scenes[0].m_Camera3d
@@ -205,7 +201,7 @@ public:
     gfx::EffectDrawObj* m_Eft2dEarly;                    // 0x200
     gfx::EffectDrawObj* m_Eft2d;                         // 0x208
     gfx::EffectDrawObjFakeShadow* m_EftFakeShadow;       // 0x210
-    // Never created in main (null); _refreshShadowVolume gives it the cast box.
+    // Never created (null); _refreshShadowVolume would give it the cast box.
     gfx::CastBoxShadowObj* m_CastBoxShadow;              // 0x218
     gfx::DepthShadowObj* m_DynamicObjShadow;             // 0x220
     u8 pad_228[0x230 - 0x228];
@@ -244,8 +240,7 @@ public:
     gfx::ModelFadeRenderer* m_ModelFadeRenderer;         // 0x328
     gfx::ModelTranslucentRenderer* m_ModelTranslucentRenderer;  // 0x330
     gfx::TwoPassTransparent* m_TwoPassTransparent;       // 0x338
-    // FIXME: the monitor's scene ("monitorScene", a gfx::MonitorScene), hidden by resetScene;
-    // the name is a first guess kept for its users.
+    // The monitor's scene ("monitorScene", a gfx::MonitorScene), hidden by resetScene.
     gfx::RenderObj* m_MapObj;                            // 0x340
     gfx::VirtualScene* m_VirtualScene;                   // 0x348
     // m_CombineAlbedoScene again, the one "CombineAlbedo_Shading" shades.
@@ -286,7 +281,7 @@ public:
     std::shared_ptr<gfx::LightGroup> m_LightGroups[SCENE_COUNT];  // 0x460
     bool m_SceneIndex;                                   // 0x480: 1 in a battle
     u8 pad_481[0x488 - 0x481];
-    // The render parameters each scene uses (changeRenderParams).
+    /** The render parameters each scene uses (changeRenderParams). */
     std::string m_RenderParamsIds[SCENE_COUNT];          // 0x488
     // Whether the event fog, event depth of field and distortion filter were shown when the
     // battle began (beginBattle).
@@ -301,7 +296,7 @@ public:
     bool m_UsesDynamicPeraMask;                          // 0x4c6: FilterDynamicPeraMaskFlag
     bool m_PushedEftCategory;                            // 0x4c7: endFilter pops it
     u8 pad_4c8[0x4d0 - 0x4c8];
-    // The GPU memory of each scene's render objects (createMemoryPoolSet, 0x7100363cb0).
+    /** The GPU memory of each scene's render objects (createMemoryPoolSet). */
     std::unique_ptr<gfx::MemoryPoolSet, std::function<void(gfx::MemoryPoolSet*)>>
         m_MemoryPoolSets[SCENE_COUNT];  // 0x4d0
 };

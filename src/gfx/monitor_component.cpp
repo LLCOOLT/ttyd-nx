@@ -12,7 +12,7 @@
 
 namespace gfx {
 
-// Converts an sRGB channel to linear.
+/** Converts an sRGB channel to linear. */
 static inline f32 SrgbToLinear(f32 value) {
     if (value <= 0.04045f) {
         return value / 12.92f;
@@ -22,12 +22,11 @@ static inline f32 SrgbToLinear(f32 value) {
 
 MonitorComponent::MonitorComponent() = default;
 
-// 0x71009de304
 MonitorComponent::~MonitorComponent() {
     m_Constants.finalize();
 }
 
-// 0x71009de464
+/** Writes the filter to shape m_ShapeIndex's parameters and m_ScreenParams to the constants. */
 void MonitorComponent::calc() {
     f32 r = SrgbToLinear(m_FilterColor.GetX());
     f32 g = SrgbToLinear(m_FilterColor.GetY());
@@ -41,7 +40,10 @@ void MonitorComponent::calc() {
     m_Constants.unmap();
 }
 
-// 0x71009de670
+/**
+ * Loads the shader for the filter and the target, and binds the constants to slot 11 of the vertex and pixel
+ * stages, for shape m_ShapeIndex.
+ */
 void MonitorComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (m_ShapeIndex != shapeIndex) {
         return;
@@ -59,7 +61,7 @@ void MonitorComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelSh
     cmd.SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, 0x10);
 }
 
-// A "forward"/"monitor" shader with the static options of `assign`.
+/** A "forward"/"monitor" shader with the static options of `assign`. */
 static std::shared_ptr<Shader> CreateMonitorShader(const nn::g3d::ResShaderAssign* assign) {
     std::shared_ptr<Shader> shader = std::make_shared<Shader>("forward", "monitor");
     for (s32 i = 0; i < assign->GetShaderOptionCount(); i++) {
@@ -68,7 +70,10 @@ static std::shared_ptr<Shader> CreateMonitorShader(const nn::g3d::ResShaderAssig
     return shader;
 }
 
-// 0x71009de750
+/**
+ * Binds the component to shape `shapeIndex` of `model` and creates its shaders from the options of the
+ * shape's material (DefaultObj::_createComponents).
+ */
 void MonitorComponent::initialize(models::DefaultObj* model, s32 shapeIndex) {
     m_Model = model;
     m_ShapeIndex = shapeIndex;

@@ -1,6 +1,7 @@
 #pragma once
 
-// A file of the world kept whole, without parsing (RTTI wld::res::ResFile): its plain fs::File is opened with the default file memory.
+// A file of the world kept whole, without parsing (wld::res::ResFile): its plain fs::File is opened with the
+// default file memory.
 
 #include <stddef.h>
 
@@ -15,7 +16,7 @@ public:
     ResFile() : m_File(nullptr) {}
     ~ResFile() override;
 
-    const ResType* getType() const override;  // 0x71003fafd8
+    const ResType* getType() const override;
     // FAKE: noinline (main calls these from Manager::load/loadNow<ResFile>; see res_light.h).
     __attribute__((noinline)) void load(const char* path) override;
     __attribute__((noinline)) void loadNow(const char* path) override;

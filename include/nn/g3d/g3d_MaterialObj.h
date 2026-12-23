@@ -216,7 +216,12 @@ public:
     const nn::gfx::Buffer* GetMaterialBlockArray() const { return m_pMaterialBlockArray; }
     const nn::gfx::Buffer* GetMaterialBlock(int bufferIndex) const { return &m_pMaterialBlockArray[bufferIndex]; }
     size_t GetMaterialBlockSize() const { return m_MaterialBlockSize; }
-    /** The alignment of the uniform blocks. */
+    void SetUserPtr(void* pUserPtr) { m_pUserPtr = pUserPtr; }
+    void* GetUserPtr() const { return m_pUserPtr; }
+    void SetTextureChangeCallback(void (*pCallback)(MaterialObj* material, int textureIndex)) {
+        m_pTextureChangeCallback = pCallback;
+    }
+    // The alignment of the uniform blocks (0x71001eace4).
     size_t GetBlockBufferAlignment(nn::gfx::Device* device) const;
 
 private:
@@ -244,8 +249,9 @@ private:
     const nn::gfx::TextureView** m_pTextureArray;     // 0x50
     nn::gfx::DescriptorSlot* m_pTextureSlotArray;     // 0x58
     size_t m_MaterialBlockSize;  // 0x60
-    u8 pad_68[0x78 - 0x68];
-    /** Called when a texture binding changes. */
+    void* m_pUserPtr;  // 0x68
+    u8 pad_70[0x78 - 0x70];
+    // Called when a texture binding changes.
     void (*m_pTextureChangeCallback)(MaterialObj* material, int textureIndex);  // 0x78
 };
 static_assert(sizeof(MaterialObj) == 0x80, "MaterialObj size");

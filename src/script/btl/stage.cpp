@@ -41,62 +41,62 @@
 
 using namespace wld::btl;
 
-// The width of the stage.
+/** The width of the stage. */
 static f32 GetWidth() {
     StageData* stage = g_BattleWork->m_StageData;
     as::Context::current()->done();
     return stage->m_Width;
 }
 
-// The height of the stage.
+/** The height of the stage. */
 static f32 GetHeight() {
     StageData* stage = g_BattleWork->m_StageData;
     as::Context::current()->done();
     return stage->m_Height;
 }
 
-// The depth of the stage.
+/** The depth of the stage. */
 static f32 GetDepth() {
     StageData* stage = g_BattleWork->m_StageData;
     as::Context::current()->done();
     return stage->m_Depth;
 }
 
-// The width of the audience's area.
+/** The width of the audience's area. */
 static f32 GetAudienceAreaWidth() {
     StageData* stage = g_BattleWork->m_StageData;
     as::Context::current()->done();
     return stage->m_AudienceAreaWidth;
 }
 
-// The height of the audience's area.
+/** The height of the audience's area. */
 static f32 GetAudienceAreaHeight() {
     StageData* stage = g_BattleWork->m_StageData;
     as::Context::current()->done();
     return stage->m_AudienceAreaHeight;
 }
 
-// The depth of the audience's area.
+/** The depth of the audience's area. */
 static f32 GetAudienceAreaDepth() {
     StageData* stage = g_BattleWork->m_StageData;
     as::Context::current()->done();
     return stage->m_AudienceAreaDepth;
 }
 
-// The direction that stage nozzle `no` points in (NOZZLE_DIR_*).
+/** The direction that stage nozzle `no` points in (NOZZLE_DIR_*). */
 static s32 GetNozzleDir(s32 no) {
     StageWork* stage = g_BattleWork->m_StageWork;
     as::Context::current()->done();
     return stage->m_NozzleDir[no];
 }
 
-// Sets the direction that stage nozzle `no` points in (NOZZLE_DIR_*).
+/** Sets the direction that stage nozzle `no` points in (NOZZLE_DIR_*). */
 static void SetNozzleDir(s32 no, s32 dir) {
     g_BattleWork->m_StageWork->m_NozzleDir[no] = dir;
     as::Context::current()->done();
 }
 
-// Forgets the script that turns stage nozzle `no`.
+/** Forgets the script that turns stage nozzle `no`. */
 static void ClearNozzleTurnEvent(s32 no) {
     as::ContextHandle& handle = g_BattleWork->m_StageWork->m_NozzleTurnEvent[no];
     handle.m_Index = as::HandlePtr::INVALID_INDEX;
@@ -105,21 +105,21 @@ static void ClearNozzleTurnEvent(s32 no) {
     as::Context::current()->done();
 }
 
-// What the stage's nozzles blow out.
+/** What the stage's nozzles blow out. */
 static s32 GetNozzleType() {
     StageWork* stage = g_BattleWork->m_StageWork;
     as::Context::current()->done();
     return stage->m_NozzleType;
 }
 
-// Counts a nozzle whose script has finished.
+/** Counts a nozzle whose script has finished. */
 static void NozzleDoneCountUp() {
     g_BattleWork->m_StageWork->m_NozzleDoneCount++;
     as::Context::current()->done();
 }
 
 
-// Hides the falling frame of the stage and forgets its script.
+/** Hides the falling frame of the stage and forgets its script. */
 static void _fall_frame_clear() {
     StageWork* stage = g_BattleWork->m_StageWork;
     StageObject* object = stage->m_Objects;
@@ -131,81 +131,81 @@ static void _fall_frame_clear() {
     as::Context::current()->done();
 }
 
-// The kind of fog on the stage.
+/** The kind of fog on the stage. */
 static s32 GetFogType() {
     StageWork* stage = g_BattleWork->m_StageWork;
     as::Context::current()->done();
     return stage->m_FogType;
 }
 
-// For how many more turns the fog lies over the player's side.
+/** For how many more turns the fog lies over the player's side. */
 static s32 GetFogTurnCountP() {
     StageWork* stage = g_BattleWork->m_StageWork;
     as::Context::current()->done();
     return stage->m_FogTurnCountP;
 }
 
-// For how many more turns the fog lies over the enemy side.
+/** For how many more turns the fog lies over the enemy side. */
 static s32 GetFogTurnCountE() {
     StageWork* stage = g_BattleWork->m_StageWork;
     as::Context::current()->done();
     return stage->m_FogTurnCountE;
 }
 
-// Sets for how many turns the fog lies over the player's side.
+/** Sets for how many turns the fog lies over the player's side. */
 static void SetFogTurnCountP(s32 turn) {
     g_BattleWork->m_StageWork->m_FogTurnCountP = turn;
     as::Context::current()->done();
 }
 
-// Sets for how many turns the fog lies over the enemy side.
+/** Sets for how many turns the fog lies over the enemy side. */
 static void SetFogTurnCountE(s32 turn) {
     g_BattleWork->m_StageWork->m_FogTurnCountE = turn;
     as::Context::current()->done();
 }
 
-// Does nothing in this version.
+/** Does nothing in this version. */
 static void _object_fall_count(s32 targetType) {
     as::Context::current()->done();
 }
 
 
-// Whether this battle changes how the washtub falls onto the stage. Guess: from the flag's name.
+/** Whether this battle changes how the washtub falls onto the stage. Guess: from the flag's name. */
 static bool _object_fall_tub_undefault() {
     u32 flags = g_BattleWork->m_FieldBattleInfo->m_SetData->m_Flags;
     as::Context::current()->done();
     return (flags & BATTLESET_FLAG_OBJECT_FALL_TUB_UNDEFAULT) != 0;
 }
 
-// Whether there is a stage object with the number `index`.
+/** Whether there is a stage object with the number `index`. */
 static bool CheckObject(s32 index) {
     s32 id = g_BattleWork->m_StageWork->m_Objects[index].m_Id;
     as::Context::current()->done();
     return id > 0;
 }
 
-// The id of a stage object; it is above 0 while the object is there.
+/** The id of a stage object; it is above 0 while the object is there. */
 static s32 GetObjectID(s32 index) {
     s32 id = g_BattleWork->m_StageWork->m_Objects[index].m_Id;
     as::Context::current()->done();
     return id;
 }
 
-// The part of the stage set that a stage object belongs to (BTLBGSETBELONG_*).
+/** The part of the stage set that a stage object belongs to (BTLBGSETBELONG_*). */
 static s32 GetObjectBelong(s32 index) {
     s32 belong = g_BattleWork->m_StageWork->m_Objects[index].m_Belong;
     as::Context::current()->done();
     return belong;
 }
 
-// How far a stage object is shown from its position.
+/** How far a stage object is shown from its position. */
 static math::Vec3 GetObjectOffsetPosition(s32 index) {
     math::Vec3 v = g_BattleWork->m_StageWork->m_Objects[index].m_OffsetPosition;
     as::Context::current()->done();
     return v;
 }
 
-// How far a stage object is shown from its position.
+/** How far a stage object is shown from its position. */
 static void GetObjectOffsetPosition(s32 index, f32& x, f32& y, f32& z) {
     math::Vec3 v = g_BattleWork->m_StageWork->m_Objects[index].m_OffsetPosition;
     x = v.get_x();
@@ -214,26 +214,26 @@ static void GetObjectOffsetPosition(s32 index, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Sets how far a stage object is shown from its position.
+/** Sets how far a stage object is shown from its position. */
 static void SetObjectOffsetPosition(s32 index, const math::Vec3& pos) {
     g_BattleWork->m_StageWork->m_Objects[index].m_OffsetPosition = pos;
     as::Context::current()->done();
 }
 
-// Sets how far a stage object is shown from its position.
+/** Sets how far a stage object is shown from its position. */
 static void SetObjectOffsetPosition(s32 index, f32 x, f32 y, f32 z) {
     g_BattleWork->m_StageWork->m_Objects[index].m_OffsetPosition = math::Vec3(x, y, z);
     as::Context::current()->done();
 }
 
-// The position of a stage object.
+/** The position of a stage object. */
 static math::Vec3 GetObjectPosition(s32 index) {
     math::Vec3 v = g_BattleWork->m_StageWork->m_Objects[index].m_Position;
     as::Context::current()->done();
     return v;
 }
 
-// The position of a stage object.
+/** The position of a stage object. */
 static void GetObjectPosition(s32 index, f32& x, f32& y, f32& z) {
     StageObject& object = g_BattleWork->m_StageWork->m_Objects[index];
     x = object.m_Position.get_x();
@@ -242,26 +242,26 @@ static void GetObjectPosition(s32 index, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Sets the position of a stage object.
+/** Sets the position of a stage object. */
 static void SetObjectPosition(s32 index, const math::Vec3& pos) {
     g_BattleWork->m_StageWork->m_Objects[index].m_Position = pos;
     as::Context::current()->done();
 }
 
-// Sets the position of a stage object.
+/** Sets the position of a stage object. */
 static void SetObjectPosition(s32 index, f32 x, f32 y, f32 z) {
     g_BattleWork->m_StageWork->m_Objects[index].m_Position = math::Vec3(x, y, z);
     as::Context::current()->done();
 }
 
-// The size of a stage object.
+/** The size of a stage object. */
 static math::Vec3 GetObjectScale(s32 index) {
     math::Vec3 v = g_BattleWork->m_StageWork->m_Objects[index].m_Scale;
     as::Context::current()->done();
     return v;
 }
 
-// The size of a stage object.
+/** The size of a stage object. */
 static void GetObjectScale(s32 index, f32& x, f32& y, f32& z) {
     StageObject& object = g_BattleWork->m_StageWork->m_Objects[index];
     x = object.m_Scale.get_x();
@@ -270,88 +270,90 @@ static void GetObjectScale(s32 index, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Sets the size of a stage object.
+/** Sets the size of a stage object. */
 static void SetObjectScale(s32 index, const math::Vec3& scale) {
     g_BattleWork->m_StageWork->m_Objects[index].m_Scale = scale;
     as::Context::current()->done();
 }
 
-// Sets the size of a stage object.
+/** Sets the size of a stage object. */
 static void SetObjectScale(s32 index, f32 x, f32 y, f32 z) {
     g_BattleWork->m_StageWork->m_Objects[index].m_Scale = math::Vec3(x, y, z);
     as::Context::current()->done();
 }
 
-// Sets how long a stage object waits before it turns.
+/** Sets how long a stage object waits before it turns. */
 static void SetObjectTurnDelay(s32 index, f32 dly) {
     g_BattleWork->m_StageWork->m_Objects[index].m_TurnDelay = dly;
     as::Context::current()->done();
 }
 
-// How long a stage object waits before it turns.
+/** How long a stage object waits before it turns. */
 static f32 GetObjectTurnDelay(s32 index) {
     StageWork* stage = g_BattleWork->m_StageWork;
     as::Context::current()->done();
     return stage->m_Objects[index].m_TurnDelay;
 }
 
-// Sets the timer of a stage object's turn.
+/** Sets the timer of a stage object's turn. */
 static void SetObjectTurnCount(s32 index, f32 count) {
     g_BattleWork->m_StageWork->m_Objects[index].m_TurnCount = count;
     as::Context::current()->done();
 }
 
-// The timer of a stage object's turn.
+/** The timer of a stage object's turn. */
 static f32 GetObjectTurnCount(s32 index) {
     StageWork* stage = g_BattleWork->m_StageWork;
     as::Context::current()->done();
     return stage->m_Objects[index].m_TurnCount;
 }
 
-// How long a stage object waits before it comes in, from the stage's data.
+/** How long a stage object waits before it comes in, from the stage's data. */
 static f32 GetObjectFixDataOpenDelay(s32 index) {
     StageWork* stage = g_BattleWork->m_StageWork;
     as::Context::current()->done();
     return stage->m_Objects[index].m_FixData->m_OpenDelay;
 }
 
-// How long a stage object waits before it is taken down, from the stage's data.
+/** How long a stage object waits before it is taken down, from the stage's data. */
 static f32 GetObjectFixDataDestroyDelay(s32 index) {
     StageWork* stage = g_BattleWork->m_StageWork;
     as::Context::current()->done();
     return stage->m_Objects[index].m_FixData->m_DestroyDelay;
 }
 
-// How long a stage object stays, from the stage's data.
+/** How long a stage object stays, from the stage's data. */
 static f32 GetObjectFixDataStayDelay(s32 index) {
     StageWork* stage = g_BattleWork->m_StageWork;
     as::Context::current()->done();
     return stage->m_Objects[index].m_FixData->m_StayDelay;
 }
 
-// Whether a stage object slides upwards, from the stage's data.
+/** Whether a stage object slides upwards, from the stage's data. */
 static bool GetObjectFixDataSlideUp(s32 index) {
     StageWork* stage = g_BattleWork->m_StageWork;
     as::Context::current()->done();
     return stage->m_Objects[index].m_FixData->m_SlideUp;
 }
 
-// Whether an object of the first backdrop opens with the curtain, from the stage's data. Guess:
-// from the field's name.
+/**
+ * Whether an object of the first backdrop opens with the curtain, from the stage's data. Guess: from the
+ * field's name.
+ */
 static bool GetObjectFixDataA1OpenCurtain(s32 index) {
     StageWork* stage = g_BattleWork->m_StageWork;
     as::Context::current()->done();
     return stage->m_Objects[index].m_FixData->m_A1OpenCurtain;
 }
 
-// Whether a stage object is mirrored for the other side, from the stage's data.
+/** Whether a stage object is mirrored for the other side, from the stage's data. */
 static bool GetObjectFixDataFlipSide(s32 index) {
     StageWork* stage = g_BattleWork->m_StageWork;
     as::Context::current()->done();
     return stage->m_Objects[index].m_FixData->m_FlipSide;
 }
 
-// Whether a stage object does without sliding, from the stage's data.
+/** Whether a stage object does without sliding, from the stage's data. */
 static bool GetObjectFixDataNoSlide(s32 index) {
     StageWork* stage = g_BattleWork->m_StageWork;
     as::Context::current()->done();
@@ -359,37 +361,37 @@ static bool GetObjectFixDataNoSlide(s32 index) {
 }
 
 
-// Does nothing in this version.
+/** Does nothing in this version. */
 static void SetObjectAlpha(s32 index, f32 alpha) {
     as::Context::current()->done();
 }
 
-// Shows a stage object.
+/** Shows a stage object. */
 static void ShowObject(s32 index) {
     g_BattleWork->m_StageWork->m_Objects[index].m_Flags &= ~STAGE_OBJECT_FLAG_HIDE;
     as::Context::current()->done();
 }
 
-// Hides a stage object.
+/** Hides a stage object. */
 static void HideObject(s32 index) {
     g_BattleWork->m_StageWork->m_Objects[index].m_Flags |= STAGE_OBJECT_FLAG_HIDE;
     as::Context::current()->done();
 }
 
-// Whether a stage object is shown.
+/** Whether a stage object is shown. */
 static bool IsShowObject(s32 index) {
     u32 flags = g_BattleWork->m_StageWork->m_Objects[index].m_Flags;
     as::Context::current()->done();
     return !(flags & STAGE_OBJECT_FLAG_HIDE);
 }
 
-// Whether the iron frame above the stage is in use.
+/** Whether the iron frame above the stage is in use. */
 static bool CheckIronFrame() {
     as::Context::current()->done();
     return !(g_BattleWork->m_StageWork->m_Flags & STAGE_FLAG_IRON_FRAME_OFF);
 }
 
-// Takes the iron frame above the stage out of use (`flag` true) or puts it back.
+/** Takes the iron frame above the stage out of use (`flag` true) or puts it back. */
 static void SetFlagIronFrame(bool flag) {
     StageWork* stage = g_BattleWork->m_StageWork;
     stage->m_Flags = (stage->m_Flags & ~STAGE_FLAG_IRON_FRAME_OFF) | (flag ? STAGE_FLAG_IRON_FRAME_OFF : 0);
@@ -397,8 +399,10 @@ static void SetFlagIronFrame(bool flag) {
 }
 
 
-// Turns the stage's nozzles if the stage has them, and returns the turning script to wait for.
-// `nozzle` is 0 or 1 for one of them and 2 for both.
+/**
+ * Turns the stage's nozzles if the stage has them, and returns the turning script to wait for. `nozzle` is 0
+ * or 1 for one of them and 2 for both.
+ */
 static as::ContextHandle NozzleDirTurnCheck(s32 nozzle) {
     // The nozzles turn only on stages that have them, and not in the audience area or the
     // action-command master mode.
@@ -421,7 +425,7 @@ static as::ContextHandle NozzleDirTurnCheck(s32 nozzle) {
     return as::ContextHandle(g_BattleWork->m_StageWork->m_NozzleTurnEvent[2].get());
 }
 
-// Whether the stage's nozzle points up. `nozzle` is 0 or 1 for one of them and 2 for both.
+/** Whether the stage's nozzle points up. `nozzle` is 0 or 1 for one of them and 2 for both. */
 static bool IsNozzleDirTopCheck(s32 nozzle) {
     BattleWork* wp = g_BattleWork;
     bool top;
@@ -447,22 +451,24 @@ static bool IsNozzleDirTopCheck(s32 nozzle) {
     return top;
 }
 
-// Drops something onto the stage if it is time for that, and returns the script to wait for.
+/** Drops something onto the stage if it is time for that, and returns the script to wait for. */
 static as::ContextHandle ObjectFallCheck() {
     as::ContextHandle handle = g_BattleWork->m_StageWork->objectFallCheck();
     as::Context::current()->done();
     return as::ContextHandle(handle.get());
 }
 
-// Sets `y` to the height of the floor at that depth: the stage, or the lower floor of the audience
-// in front of it.
+/**
+ * Sets `y` to the height of the floor at that depth: the stage, or the lower floor of the audience in front
+ * of it.
+ */
 static void GetFloorPosition(f32& x, f32& y, f32& z) {
     StageData* stage = g_BattleWork->m_StageData;
     y = stage->m_Depth >= z ? 0.0f : stage->m_AudienceAreaHeight;
     as::Context::current()->done();
 }
 
-// The height of the floor at a point: the stage, or the lower floor of the audience in front of it.
+/** The height of the floor at a point: the stage, or the lower floor of the audience in front of it. */
 static f32 GetFloorHeight(f32 x, f32 y, f32 z) {
     StageData* stage = g_BattleWork->m_StageData;
     f32 height = stage->m_Depth >= z ? 0.0f : stage->m_AudienceAreaHeight;
@@ -470,7 +476,7 @@ static f32 GetFloorHeight(f32 x, f32 y, f32 z) {
     return height;
 }
 
-// The weapon of the attack from stage nozzle `index`, empty when there is none.
+/** The weapon of the attack from stage nozzle `index`, empty when there is none. */
 static as::string _nozzle_work_get_weapon_address(s32 index) {
     StageWork* stage = g_BattleWork->m_StageWork;
     as::Context::current()->done();
@@ -478,21 +484,21 @@ static as::string _nozzle_work_get_weapon_address(s32 index) {
     return as::string(weapon != nullptr ? weapon->m_Name : "");
 }
 
-// The number of the nozzle that the running script belongs to.
+/** The number of the nozzle that the running script belongs to. */
 static s32 GetNozzleNo() {
     s32 no = as::Context::current()->m_BattleUnitId;
     as::Context::current()->done();
     return no;
 }
 
-// The weapon with which the falling frame hits.
+/** The weapon with which the falling frame hits. */
 static as::string _fall_frame_get_weapon() {
     StageWork* stage = g_BattleWork->m_StageWork;
     as::Context::current()->done();
     return as::string(stage->m_FallData->m_FrameWeapon);
 }
 
-// The weapon with which the stage's fog works, empty when there is none.
+/** The weapon with which the stage's fog works, empty when there is none. */
 static as::string _fog_work_get_weapon_address() {
     StageWork* stage = g_BattleWork->m_StageWork;
     as::Context::current()->done();
@@ -500,20 +506,20 @@ static as::string _fog_work_get_weapon_address() {
     return as::string(weapon != nullptr ? weapon->m_Name : "");
 }
 
-// Blows the stage's fog away from an explosion at `pos`.
+/** Blows the stage's fog away from an explosion at `pos`. */
 static void DispellFogFromBomb(const math::Vec3& pos) {
     g_BattleWork->m_StageWork->dispellFogFromBomb(pos);
     as::Context::current()->done();
 }
 
-// Blows the stage's fog away from an explosion at a point.
+/** Blows the stage's fog away from an explosion at a point. */
 static void DispellFogFromBomb(f32 x, f32 y, f32 z) {
     math::Vec3 pos(x, y, z);
     g_BattleWork->m_StageWork->dispellFogFromBomb(pos);
     as::Context::current()->done();
 }
 
-// The index of the stage object named `name`, or -1.
+/** The index of the stage object named `name`, or -1. */
 static inline s32 FindObject(const as::string& name) {
     StageObject* objects = g_BattleWork->m_StageWork->m_Objects;
     const char* str = name.c_str();
@@ -527,15 +533,17 @@ static inline s32 FindObject(const as::string& name) {
     return index;
 }
 
-// Whether there is a stage object called `name`.
+/** Whether there is a stage object called `name`. */
 static bool CheckObject(const as::string& name) {
     s32 index = FindObject(name);
     as::Context::current()->done();
     return index >= 0;
 }
 
-// Whether an object of belonging `objectBelong` belongs to `belong`: a belonging that covers
-// both sides also takes each side.
+/**
+ * Whether an object of belonging `objectBelong` belongs to `belong`: a belonging that covers both sides also
+ * takes each side.
+ */
 static inline bool IsSameBelong(s32 objectBelong, s32 belong) {
     using namespace wld::btl::stage;
     if (objectBelong == belong) {
@@ -584,22 +592,21 @@ static inline bool IsSameBelong(s32 objectBelong, s32 belong) {
     return true;
 }
 
-// Whether a stage object belongs to the part `belong` of the stage set.
-// 0x7100755010
+/** Whether a stage object belongs to the part `belong` of the stage set. */
 static bool CheckSameBelong(s32 index, s32 belong) {
     bool same = IsSameBelong(g_BattleWork->m_StageWork->m_Objects[index].m_Belong, belong);
     as::Context::current()->done();
     return same;
 }
 
-// The number of the stage object called `name`, or -1.
+/** The number of the stage object called `name`, or -1. */
 static s32 GetObjectIndex(const as::string& name) {
     s32 index = FindObject(name);
     as::Context::current()->done();
     return index;
 }
 
-// The iron frame (the stage object "if_body", which the iron frame stages always have).
+/** The iron frame (the stage object "if_body", which the iron frame stages always have). */
 static inline StageObject* FindIronFrame() {
     StageObject* object = g_BattleWork->m_StageWork->m_Objects;
     while (object->m_Id == 0 || strcmp(object->m_FixData->m_Name, "if_body") != 0) {
@@ -608,7 +615,7 @@ static inline StageObject* FindIronFrame() {
     return object;
 }
 
-// The position of the iron frame above the stage.
+/** The position of the iron frame above the stage. */
 static void GetPositionIronFrame(f32& x, f32& y, f32& z) {
     StageObject* object = FindIronFrame();
     x = object->m_Position.get_x();
@@ -617,14 +624,14 @@ static void GetPositionIronFrame(f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Sets the position of the iron frame above the stage.
+/** Sets the position of the iron frame above the stage. */
 static void SetPositionIronFrame(f32 x, f32 y, f32 z) {
     StageObject* object = FindIronFrame();
     object->m_Position = math::Vec3(x, y, z);
     as::Context::current()->done();
 }
 
-// The wire moves with the frame: the same position.
+/** The wire moves with the frame: the same position. */
 static void GetPositionIronFrameWire(f32& x, f32& y, f32& z) {
     StageObject* object = FindIronFrame();
     x = object->m_Position.get_x();
@@ -633,52 +640,51 @@ static void GetPositionIronFrameWire(f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Sets the position of the iron frame above the stage; the same as SetPositionIronFrame.
+/** Sets the position of the iron frame above the stage; the same as SetPositionIronFrame. */
 static void SetPositionIronFrameWire(f32 x, f32 y, f32 z) {
     StageObject* object = FindIronFrame();
     object->m_Position = math::Vec3(x, y, z);
     as::Context::current()->done();
 }
 
-// The map object that a stage object is shown with.
-// 0x7100759dc0
+/** The map object that a stage object is shown with. */
 static mobj::MobjHandle GetObjectMobj(s32 index) {
     StageObject* objects = g_BattleWork->m_StageWork->m_Objects;
     as::Context* context = as::Context::current();
     s64 i = index;
-    // FAKE: keeps main's sxtw of the index before done()'s call (ours sinks it after); no code.
+    // FAKE: the index is widened before the call of done(); no code.
     FAKE_VALUE(i);
     context->done();
     return objects[i].m_Mobj;
 }
 
-// Changes the light and picture settings of the stage to the set `id` over `msec` milliseconds.
+/** Changes the light and picture settings of the stage to the set `id` over `msec` milliseconds. */
 static void ChangeSubRenderParams(const as::string& id, f32 msec) {
     g_BattleWork->m_StageData->changeSubRenderParams(id.c_str(), msec);
     as::Context::current()->done();
 }
 
-// The set of light and picture settings the stage had before the present one.
+/** The set of light and picture settings the stage had before the present one. */
 static as::string GetPrevSubRenderParams() {
     as::Context::current()->done();
     return as::string(g_BattleWork->m_StageData->m_PrevSubRenderParams);
 }
 
-// Turns on the filter that distorts the picture.
+/** Turns on the filter that distorts the picture. */
 static void EnableDistortionFilter() {
     g_Wld->m_GfxObj->applyDistortionFilter(
         [](gfx::EventDistortionFilter& filter) { filter.m_HideFlags &= ~gfx::RenderObj::HIDE_BY_PARAMS; });
     as::Context::current()->done();
 }
 
-// Turns off the filter that distorts the picture.
+/** Turns off the filter that distorts the picture. */
 static void DisableDistortionFilter() {
     g_Wld->m_GfxObj->applyDistortionFilter(
         [](gfx::EventDistortionFilter& filter) { filter.m_HideFlags |= gfx::RenderObj::HIDE_BY_PARAMS; });
     as::Context::current()->done();
 }
 
-// Copies the weapon called `name` into `weapon` (the weapon is taken to exist).
+/** Copies the weapon called `name` into `weapon` (the weapon is taken to exist). */
 static inline void CopyWeapon(data::WEAPON* weapon, const char* name) {
     u32 hash = snd::fnd::CalcCrc32(name, 0);
     snd::fnd::StringFind<data::WEAPON>& table = data::g_WeaponTable;
@@ -686,8 +692,7 @@ static inline void CopyWeapon(data::WEAPON* weapon, const char* name) {
            sizeof(*weapon));
 }
 
-// Sets up the weapons of the stage's two nozzles for what they blow out.
-// 0x710074e970
+/** Sets up the weapons of the stage's two nozzles for what they blow out. */
 static void _nozzle_work_attack_set() {
     StageWork* stage = g_BattleWork->m_StageWork;
     const data::WEAPON** weapons = stage->m_Weapons;
@@ -699,8 +704,7 @@ static void _nozzle_work_attack_set() {
     CopyWeapon(right, stage->m_AttackData->m_WeaponNames[stage->m_NozzleType + 1]);
     // A nozzle turned away from the top attacks.
     if (g_BattleWork->m_StageWork->m_NozzleDir[0] != wld::btl::stage::NOZZLE_DIR_TOP && weapons[0] == nullptr) {
-        // The first weapon is found from the pointer array (it follows the two pointers), not
-        // from `left`, which main does not keep past the copy.
+        /** The first weapon stands after the two pointers. */
         weapons[0] = reinterpret_cast<const data::WEAPON*>(weapons + 2);
     }
     if (g_BattleWork->m_StageWork->m_NozzleDir[1] != wld::btl::stage::NOZZLE_DIR_TOP && weapons[1] == nullptr) {
@@ -709,7 +713,7 @@ static void _nozzle_work_attack_set() {
     as::Context::current()->done();
 }
 
-// Sets up the weapon of the stage's fog for its kind.
+/** Sets up the weapon of the stage's fog for its kind. */
 static void _fog_work_attack_set() {
     StageWork* stage = g_BattleWork->m_StageWork;
     data::WEAPON* weapon = &stage->m_WeaponData[0];
@@ -719,7 +723,7 @@ static void _fog_work_attack_set() {
     as::Context::current()->done();
 }
 
-// The weapon with which a part of the stage set hits when it falls over.
+/** The weapon with which a part of the stage set hits when it falls over. */
 static as::string _get_bgset_attack_data(s32 belong) {
     using namespace wld::btl::stage;
     const char* name = nullptr;
@@ -755,19 +759,19 @@ static as::string _get_bgset_attack_data(s32 belong) {
     return result;
 }
 
-// The weapon with which a falling object of kind `kind` hits.
+/** The weapon with which a falling object of kind `kind` hits. */
 static as::string _object_fall_get_weapon(s32 kind) {
     as::string weapon(g_BattleWork->m_StageWork->m_FallData->m_ObjectWeapons[kind]);
     as::Context::current()->done();
     return weapon;
 }
 
-/// The map object of stage object `index`, or null when it is gone.
+/** The map object of stage object `index`, or null when it is gone. */
 static inline mobj::Mobj* GetMobj(s32 index) {
     return g_BattleWork->m_StageWork->m_Objects[index].m_Mobj.get();
 }
 
-// The animation on channel `index` of the map object's model, or null.
+/** The animation on channel `index` of the map object's model, or null. */
 static inline gfx::ModelAnim* GetMobjAnime(mobj::Mobj* object, s32 index) {
     return object->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
 }
@@ -786,8 +790,7 @@ __attribute__((always_inline)) static inline void ChangeMobjAnime(s32 index, con
     as::Context::current()->done();
 }
 
-// Whether a stage object's model has the animation `name`.
-// 0x71007567e0
+/** Whether a stage object's model has the animation `name`. */
 static bool CheckObjectHasAnime(s32 index, const as::string& name) {
     mobj::Mobj* object = GetMobj(index);
     bool has = false;
@@ -799,8 +802,7 @@ static bool CheckObjectHasAnime(s32 index, const as::string& name) {
     return has;
 }
 
-// The model animation the motion's animation `name` plays, or "".
-// 0x7100756910
+/** The model animation the motion's animation `name` plays, or "". */
 static as::string CheckObjectFindMayaAnime(s32 index, const as::string& name) {
     StageObject& obj = g_BattleWork->m_StageWork->m_Objects[index];
     as::string anime("");
@@ -816,45 +818,40 @@ static as::string CheckObjectFindMayaAnime(s32 index, const as::string& name) {
     return anime;
 }
 
-// Plays an animation of a stage object, unless it is playing already.
-// 0x7100756ae0
+/** Plays an animation of a stage object, unless it is playing already. */
 static void ChangeObjectAnime(s32 index, const as::string& name) {
     ChangeMobjAnime(index, name, 0.0f, 0, false);
 }
 
-// Plays an animation of a stage object, blending into it over `blend`.
-// 0x7100756c90
+/** Plays an animation of a stage object, blending into it over `blend`. */
 static void ChangeObjectAnimeBlend(s32 index, const as::string& name, f32 blend) {
     ChangeMobjAnime(index, name, blend, 0, false);
 }
 
-// Plays an animation of a stage object on channel `ch`, unless it is playing already.
-// 0x7100756e50
+/** Plays an animation of a stage object on channel `ch`, unless it is playing already. */
 static void ChangeObjectAnime(s32 index, const as::string& name, s32 ch) {
     ChangeMobjAnime(index, name, 0.0f, ch, false);
 }
 
-// Plays an animation of a stage object from the start, even if it is playing already.
-// 0x7100757010
+/** Plays an animation of a stage object from the start, even if it is playing already. */
 static void ChangeObjectAnimeForce(s32 index, const as::string& name) {
     ChangeMobjAnime(index, name, 0.0f, 0, true);
 }
 
-// Plays an animation of a stage object from the start, blending into it over `blend`.
-// 0x71007571c0
+/** Plays an animation of a stage object from the start, blending into it over `blend`. */
 static void ChangeObjectAnimeForce(s32 index, const as::string& name, f32 blend) {
     ChangeMobjAnime(index, name, blend, 0, true);
 }
 
-// Plays an animation of a stage object on channel `ch` from the start.
-// 0x7100757380
+/** Plays an animation of a stage object on channel `ch` from the start. */
 static void ChangeObjectAnimeForce(s32 index, const as::string& name, s32 ch) {
     ChangeMobjAnime(index, name, 0.0f, ch, true);
 }
 
-// Waits while the animation on channel 0 of stage object `index` plays (one that does not loop
-// and has frames).
-// 0x7100757540
+/**
+ * Waits while the animation on channel 0 of stage object `index` plays (one that does not loop and has
+ * frames).
+ */
 static void WaitObjectAnime(s32 index) {
     mobj::Mobj* object = GetMobj(index);
     if (object != nullptr) {
@@ -868,8 +865,7 @@ static void WaitObjectAnime(s32 index) {
     as::Context::current()->done();
 }
 
-// The same for channel `ch`.
-// 0x7100757700
+/** The same for channel `ch`. */
 static void WaitObjectAnime(s32 index, s32 ch) {
     mobj::Mobj* object = GetMobj(index);
     if (object != nullptr) {
@@ -883,8 +879,7 @@ static void WaitObjectAnime(s32 index, s32 ch) {
     as::Context::current()->done();
 }
 
-// Ends the animation of a stage object.
-// 0x71007578c0
+/** Ends the animation of a stage object. */
 static void DestroyObjectAnime(s32 index) {
     mobj::Mobj* object = GetMobj(index);
     if (object != nullptr) {
@@ -897,8 +892,7 @@ static void DestroyObjectAnime(s32 index) {
     as::Context::current()->done();
 }
 
-// Ends the animation of a stage object on channel `ch`.
-// 0x7100757a20
+/** Ends the animation of a stage object on channel `ch`. */
 static void DestroyObjectAnime(s32 index, s32 ch) {
     mobj::Mobj* object = GetMobj(index);
     if (object != nullptr) {
@@ -911,8 +905,7 @@ static void DestroyObjectAnime(s32 index, s32 ch) {
     as::Context::current()->done();
 }
 
-// The frame a stage object's animation is at.
-// 0x7100757b90
+/** The frame a stage object's animation is at. */
 static f32 GetObjectAnimeFrame(s32 index) {
     f32 frame = 0.0f;
     mobj::Mobj* object = GetMobj(index);
@@ -926,8 +919,7 @@ static f32 GetObjectAnimeFrame(s32 index) {
     return frame;
 }
 
-// The last frame of a stage object's animation.
-// 0x7100757cf0
+/** The last frame of a stage object's animation. */
 static f32 GetObjectAnimeEndFrame(s32 index) {
     f32 frame = 0.0f;
     mobj::Mobj* object = GetMobj(index);
@@ -941,8 +933,7 @@ static f32 GetObjectAnimeEndFrame(s32 index) {
     return frame;
 }
 
-// The speed of a stage object's animation: 1 when none plays, 0 when the object has no model.
-// 0x7100757e50
+/** The speed of a stage object's animation: 1 when none plays, 0 when the object has no model. */
 static f32 GetObjectAnimeSpeed(s32 index) {
     f32 speed = 0.0f;
     mobj::Mobj* object = GetMobj(index);
@@ -954,8 +945,7 @@ static f32 GetObjectAnimeSpeed(s32 index) {
     return speed;
 }
 
-// Sets the speed of a stage object's animation.
-// 0x7100757fb0
+/** Sets the speed of a stage object's animation. */
 static void SetObjectAnimeSpeed(s32 index, f32 speed) {
     mobj::Mobj* object = GetMobj(index);
     if (object != nullptr) {
@@ -967,8 +957,7 @@ static void SetObjectAnimeSpeed(s32 index, f32 speed) {
     as::Context::current()->done();
 }
 
-// Sets the frame of a stage object's animation.
-// 0x7100758100
+/** Sets the frame of a stage object's animation. */
 static void SetObjectAnimeFrame(s32 index, f32 frame) {
     mobj::Mobj* object = GetMobj(index);
     if (object != nullptr) {
@@ -977,13 +966,11 @@ static void SetObjectAnimeFrame(s32 index, f32 frame) {
     as::Context::current()->done();
 }
 
-// The name of the animation of a stage object on channel `ch`.
-// 0x7100758230
+/** The name of the animation of a stage object on channel `ch`. */
 static as::string GetObjectAnimeName(s32 index, s32 ch) {
     StageObject* objects = g_BattleWork->m_StageWork->m_Objects;
     s64 i = index;
-    // FAKE: main reads the objects and extends the index before the string's constructor call (ours
-    // after it); no code.
+    // FAKE: the objects are read and the index widened before the string is made; no code.
     FAKE_VALUE2(objects, i);
     as::string name("");
     mobj::Mobj* object = objects[i].m_Mobj.get();
@@ -994,8 +981,7 @@ static as::string GetObjectAnimeName(s32 index, s32 ch) {
     return name;
 }
 
-// Plays an animation of the light on a stage object.
-// 0x7100758380
+/** Plays an animation of the light on a stage object. */
 static void ChangeObjectLightAnime(s32 index, const as::string& name) {
     mobj::Mobj* object = GetMobj(index);
     if (object != nullptr) {
@@ -1006,14 +992,12 @@ static void ChangeObjectLightAnime(s32 index, const as::string& name) {
     as::Context::current()->done();
 }
 
-// A light animation that plays and has not looped yet. (Taking the animation by reference
-// lets main read both flags before it tests either.)
+/** A light animation that plays and has not looped yet. */
 static inline bool IsLightAnimRunning(const gfx::LightAnim& anim) {
     return anim.m_IsPlaying && !anim.m_IsLooped;
 }
 
-// Waits until the light animation of stage object `index` has looped once.
-// 0x71007584e0
+/** Waits until the light animation of stage object `index` has looped once. */
 static void WaitObjectLoopedLightAnime(s32 index) {
     mobj::Mobj* object = GetMobj(index);
     if (object != nullptr) {
@@ -1026,8 +1010,7 @@ static void WaitObjectLoopedLightAnime(s32 index) {
     as::Context::current()->done();
 }
 
-// Waits until the map object of stage object `index` is set up.
-// 0x7100758690
+/** Waits until the map object of stage object `index` is set up. */
 static void WaitReadyObject(s32 index) {
     mobj::Mobj* object = GetMobj(index);
     if (object != nullptr && !object->m_StateReady) {
@@ -1037,9 +1020,7 @@ static void WaitReadyObject(s32 index) {
     as::Context::current()->done();
 }
 
-// Fades the baked lighting of a material of a stage object to its second picture, by `rate` from 0
-// to 1.
-// 0x71007588a0
+/** Fades the baked lighting of a material of a stage object to its second picture, by `rate` from 0 to 1. */
 static void SetBakeFade(s32 index, const as::string& name, f32 rate) {
     mobj::Mobj* object = GetMobj(index);
     if (object != nullptr) {
@@ -1052,8 +1033,7 @@ static void SetBakeFade(s32 index, const as::string& name, f32 rate) {
     as::Context::current()->done();
 }
 
-// Prepares a point of a stage object's model for use, by its name.
-// 0x7100758ca0
+/** Prepares a point of a stage object's model for use, by its name. */
 static void CreateLocatorObject(s32 index, const as::string& name) {
     mobj::Mobj* object = GetMobj(index);
     if (object != nullptr) {
@@ -1066,9 +1046,10 @@ static void CreateLocatorObject(s32 index, const as::string& name) {
     as::Context::current()->done();
 }
 
-// Draws the layer materials of stage object `index` (every material, when the whole model is a
-// layer of pass 2) translucent with depth writes.
-// 0x7100759a90
+/**
+ * Draws the layer materials of stage object `index` (every material, when the whole model is a layer of pass
+ * 2) translucent with depth writes.
+ */
 static void SetObjectDrawTranslucent(s32 index) {
     mobj::Mobj* object = GetMobj(index);
     gfx::models::DefaultObj* obj = object != nullptr ? object->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
@@ -1085,9 +1066,10 @@ static void SetObjectDrawTranslucent(s32 index) {
     as::Context::current()->done();
 }
 
-// Makes a stage object fade from the opacity its materials have, instead of from fully solid, and
-// takes away its shadow.
-// 0x7100759c30
+/**
+ * Makes a stage object fade from the opacity its materials have, instead of from fully solid, and takes away
+ * its shadow.
+ */
 static void SetObjectModelFadeModeToOriginalOpacity(s32 index) {
     StageObject& stageObject = g_BattleWork->m_StageWork->m_Objects[index];
     mobj::Mobj* object = stageObject.m_Mobj.get();
@@ -1103,22 +1085,22 @@ static void SetObjectModelFadeModeToOriginalOpacity(s32 index) {
 
 namespace {
 
-// An order of a map object's transform that keeps the emitters of the effect `m_Id` at
-// `m_Offset` (moved by (4, 4, -8.5)) and kills the effect once the battle ends (RTTI
-// (anonymous namespace)::SortOrderCameraBind; SunlightSetup).
+/**
+ * An order of a map object's transform that keeps the emitters of the effect `m_Id` at `m_Offset` (moved by
+ * (4, 4, -8.5)) and kills the effect once the battle ends (SunlightSetup).
+ */
 class SortOrderCameraBind : public gfx::SrtOrder {
 public:
     explicit SortOrderCameraBind(gfx::Srt* owner) : gfx::SrtOrder(owner, "<?>"), m_Dist(0.0f), m_LimitZ(0.0f) {}
-    // 0x710075a4e0
     ~SortOrderCameraBind() override {
         if (m_Effect.isValid()) {
             eft::g_Manager->killEffect(m_Effect.m_Effect);
         }
     }
 
-    // Keeps the parts of the effect at their place each frame, and ends the effect once the battle
-    // is over.
-    // 0x710075a5dc
+    /**
+     * Keeps the parts of the effect at their place each frame, and ends the effect once the battle is over.
+     */
     void apply() override {
         if (!m_Effect.isValid()) {
             return;
@@ -1149,8 +1131,7 @@ public:
 
 }  // namespace
 
-// Binds the sunlight effect `id` to the transform of `handle`'s model, at `offset`.
-// 0x7100759ec0
+/** Binds the sunlight effect `id` to the transform of `handle`'s model, at `offset`. */
 static void SunlightSetup(mobj::MobjHandle handle, const as::string& id, f32 dist, f32 limitZ,
                           const math::Vec3& offset) {
     wld::base::Model* model = handle.get()->m_ModelLoads.m_Model.get();
@@ -1169,7 +1150,7 @@ static void SunlightSetup(mobj::MobjHandle handle, const as::string& id, f32 dis
     for (u64 i = 0; i < mgr->m_Categories.size(); i++) {
         eft::Category* category = mgr->m_Categories[i].get();
         for (eft::Effect& effect : category->m_Effects) {
-            // FAKE: keeps `name` in a register across the loop body.
+            // FAKE: keeps `name` in a register across the loop.
             FAKE_VALUE(name);
             if (effect.m_Name[0] != '\0' && strcmp(effect.m_Name, name) == 0) {
                 found = eft::Handle(&effect, effect.m_Id);
@@ -1182,8 +1163,10 @@ done:
     as::Context::current()->done();
 }
 
-// Whether the script `handle` names still runs; the handle of a running context that is no
-// longer registered is emptied.
+/**
+ * Whether the script `handle` names still runs; the handle of a running context that is no longer registered
+ * is emptied.
+ */
 static inline bool CheckEventRunning(as::ContextHandle& handle) {
     as::Context* context = handle.get();
     if (context == nullptr || context->m_State != as::Context::STATE_RUNNING) {
@@ -1192,13 +1175,11 @@ static inline bool CheckEventRunning(as::ContextHandle& handle) {
     if (context->m_HandleIndex != as::HandlePtr::INVALID_INDEX && as::g_HandleTable[context->m_HandleIndex].ptr == context) {
         return true;
     }
-    // Assigned an empty handle (the out-of-line assignment, inlined at link time): the calls after
-    // it are not tail calls.
     handle = as::ContextHandle();
     return false;
 }
 
-// Whether the script `handle` names runs and is still registered (the handle is left as it is).
+/** Whether the script `handle` names runs and is still registered (the handle is left as it is). */
 static inline bool IsEventRunning(const as::ContextHandle& handle) {
     as::Context* context = handle.get();
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING &&
@@ -1206,8 +1187,10 @@ static inline bool IsEventRunning(const as::ContextHandle& handle) {
            as::g_HandleTable[context->m_HandleIndex].ptr == context;
 }
 
-// Whether every enemy has acted: outside the enemies' phase, or when no enemy that is not dead
-// has moves left (the wait natives hold until then).
+/**
+ * Whether every enemy has acted: outside the enemies' phase, or when no enemy that is not dead has moves
+ * left (the wait natives hold until then).
+ */
 static inline bool AllEnemiesActed() {
     BattleWork* wp = g_BattleWork;
     if (wp->m_Phase != seq::BTLSEQ_PHASE_MONSTER) {
@@ -1232,9 +1215,9 @@ static inline bool AllEnemiesActed() {
     return i >= UNIT_MAX;
 }
 
-// AllEnemiesActed with the death test through IsUnitDead (the fog and falling-object waits). The
-// status call's out-parameters live in IsUnitDead, which is inlined only at link time, so the
-// waits' last calls stay tail calls.
+/**
+ * AllEnemiesActed with the death test through IsUnitDead (for the waits on the fog and the falling objects).
+ */
 static inline bool EnemiesDoneActing() {
     BattleWork* wp = g_BattleWork;
     if (wp->m_Phase != seq::BTLSEQ_PHASE_MONSTER) {
@@ -1256,14 +1239,15 @@ static inline bool EnemiesDoneActing() {
     return i >= UNIT_MAX;
 }
 
-// Whether the units' events and the status messages are done.
+/** Whether the units' events and the status messages are done. */
 static inline bool AreUnitEventsDone() {
     return g_BattleWork->m_Command->waitAllActiveEvtEndEx(false, true) && !BattleStatusChangeMsgCheck();
 }
 
-// Waits until the enemies have acted and the stage's scripts (the fog, the third nozzle, the
-// falling frame) end.
-// 0x710074def0
+/**
+ * Waits until the enemies have acted and the stage's scripts (the fog, the third nozzle, the falling frame)
+ * end.
+ */
 static void _set_mobj_shake_wait() {
     StageWork* stage = g_BattleWork->m_StageWork;
     if (!AllEnemiesActed()) {
@@ -1280,11 +1264,10 @@ static void _set_mobj_shake_wait() {
     as::Context::current()->done();
 }
 
-// The audience grows by a twentieth of its base count.
-// 0x710074e1f0
+/** The audience grows by a twentieth of its base count. */
 static void _bgset_audience_bgset_access() {
     AudienceWork* audience = g_BattleWork->m_Audience;
-    // FIXME: AudienceWork::addTargetNum(m_BaseNum * 0.05f, 0.0f) inlined up to its steps.
+    // AudienceWork::addTargetNum(m_BaseNum * 0.05f, 0.0f), written out.
     f32 num = audience->m_BaseNum * (5.0f * 0.01f);
     f32 extra = audience->m_TargetExtraNum + 0.0f;
     audience->m_TargetExtraNum = extra;
@@ -1319,13 +1302,10 @@ static void _bgset_audience_bgset_access() {
     as::Context::current()->done();
 }
 
-// Marks the map objects of belonging `belong` (BTLBGSETBELONG_*) destroyed.
-// 0x710074e5d0
+/** Marks the map objects of belonging `belong` (BTLBGSETBELONG_*) destroyed. */
 static void _mobj_destroy(s32 belong) {
     using namespace wld::btl::stage;
-    // Kept (possibly original): every case but A2P is [[likely]]. Main's back end sees the A2P case as slightly less
-    // likely than the other one-flag cases (it is placed last, falling into the shared OR); equal weights place it
-    // in case-value order.
+    // FAKE: every case but A2P is [[likely]]; equal weights would put that case in another place.
     switch (belong) {
     [[likely]] case BTLBGSETBELONG_A1:
     [[likely]] case BTLBGSETBELONG_A1PE:
@@ -1384,9 +1364,10 @@ static void _mobj_destroy(s32 belong) {
     as::Context::current()->done();
 }
 
-// Waits until the units' events, the fog, the enemies' moves and the first two nozzles' scripts
-// are done (`arg` is not read).
-// 0x710074eb70
+/**
+ * Waits until the units' events, the fog, the enemies' moves and the first two nozzles' scripts are done
+ * (`arg` is not read).
+ */
 static void _nozzle_work_wait(bool arg) {
     StageWork* stage = g_BattleWork->m_StageWork;
     (void)arg;
@@ -1407,9 +1388,10 @@ static void _nozzle_work_wait(bool arg) {
     as::Context::current()->done();
 }
 
-// Waits until the units' events, the fog and the enemies' moves are done; at once when the
-// battle is decided or the turn was reset.
-// 0x710074f400
+/**
+ * Waits until the units' events, the fog and the enemies' moves are done; at once when the battle is decided
+ * or the turn was reset.
+ */
 static void _nozzle_turn_wait() {
     StageWork* stage = g_BattleWork->m_StageWork;
     if (!g_BattleWork->m_Command->waitAllActiveEvtEndEx(false, true)) {
@@ -1433,9 +1415,9 @@ static void _nozzle_turn_wait() {
     as::Context::current()->done();
 }
 
-// Waits until the units' events, the fog and the third nozzle's script are done, then suspends
-// the script.
-// 0x710074f760
+/**
+ * Waits until the units' events, the fog and the third nozzle's script are done, then suspends the script.
+ */
 static void _fall_frame_wait() {
     StageWork* stage = g_BattleWork->m_StageWork;
     if (!AreUnitEventsDone() || CheckEventRunning(stage->m_FogEvent) ||
@@ -1446,9 +1428,10 @@ static void _fall_frame_wait() {
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
-// On the first call, starts the ceiling fall event of every unit that has one and is not dead;
-// then waits until those events end.
-// 0x710074f970
+/**
+ * On the first call, starts the ceiling fall event of every unit that has one and is not dead; then waits
+ * until those events end.
+ */
 static void _fall_frame_wait_unit_ready() {
     if (as::Context::running()->isFirstCall()) {
         for (s32 i = 0; i < UNIT_MAX; i++) {
@@ -1456,8 +1439,6 @@ static void _fall_frame_wait_unit_ready() {
             if (unit == nullptr || (unit->m_UnitFlags & 0x80000000) != 0) {
                 continue;
             }
-            // The death test through IsUnitDead (inlined at the link): its out-parameters end
-            // before the event's handle, so the turn shares the handle's stack slot as in main.
             if (wld::btl::IsUnitDead(unit)) {
                 continue;
             }
@@ -1465,8 +1446,7 @@ static void _fall_frame_wait_unit_ready() {
             if (func.getInt() == 0) {
                 continue;
             }
-            // getEventFunc written out with a case body per tag: main tests POINTER, INT, STRING
-            // as three branches; the inline's merged test became one ccmp chain.
+            // getEventFunc written out, with one case for each type.
             s64 event;
             switch (func.m_Type) {
             case unit::UNITWORK_STRING:
@@ -1494,9 +1474,7 @@ static void _fall_frame_wait_unit_ready() {
         if (unit == nullptr || (unit->m_UnitFlags & 0x80000000) != 0) {
             continue;
         }
-        // A running context that lost its registration empties the handle (the field stores in
-        // reset()'s order); then the busy test, inlined only at the link, loads the handle again
-        // as main does.
+        // A running context that lost its registration empties the handle; then the busy test.
         as::ContextHandle& handle = unit->m_CeilFallEventContext;
         as::Context* context = handle.get();
         if (context != nullptr && context->m_State == as::Context::STATE_RUNNING &&
@@ -1512,9 +1490,10 @@ static void _fall_frame_wait_unit_ready() {
     as::Context::current()->done();
 }
 
-// Waits until the units' events, the status messages and the fog, the enemies' moves and the
-// first nozzle are done.
-// 0x71007504e0
+/**
+ * Waits until the units' events, the status messages and the fog, the enemies' moves and the first nozzle
+ * are done.
+ */
 static void _fog_work_wait() {
     StageWork* stage = g_BattleWork->m_StageWork;
     if (!AreUnitEventsDone()) {
@@ -1530,9 +1509,10 @@ static void _fog_work_wait() {
     as::Context::current()->done();
 }
 
-// Waits until the enemies have acted, the units' events are done and the fog, the third
-// nozzle, the falling frame and the first stage script end.
-// 0x71007506e0
+/**
+ * Waits until the enemies have acted, the units' events are done and the fog, the third nozzle, the falling
+ * frame and the first stage script end.
+ */
 static void _object_fall_wait() {
     StageWork* stage = g_BattleWork->m_StageWork;
     if (!EnemiesDoneActing()) {
@@ -1553,7 +1533,7 @@ static void _object_fall_wait() {
     as::Context::current()->done();
 }
 
-// A random number from 0 to |max| - 1 (0 for 0), as GameCube TTYD's irand.
+/** A random number from 0 to |max| - 1 (0 for 0), as GameCube TTYD's irand. */
 static inline s32 StageRand(s32 max) {
     if (max == 0) {
         return 0;
@@ -1563,10 +1543,11 @@ static inline s32 StageRand(s32 max) {
     return dist(math::g_RandomEngine);
 }
 
-// Picks the kind of the falling object (BTLFALLOBJECT_KIND_*) by the stage's weights: the
-// statue only off the audience's area, and neither it nor the meteorite when the battle's set
-// rules them out (1000 tries, then the water).
-// 0x7100750ad0
+/**
+ * Picks the kind of the falling object (BTLFALLOBJECT_KIND_*) by the stage's weights: the statue only off
+ * the audience's area, and neither it nor the meteorite when the battle's set rules them out (1000 tries,
+ * then the water).
+ */
 static s32 _object_fall_lots_type() {
     const StageFallData* fall = g_BattleWork->m_StageWork->m_FallData;
     const BattleSetData* set = g_BattleWork->m_FieldBattleInfo->m_SetData;
@@ -1611,11 +1592,11 @@ static s32 _object_fall_lots_type() {
     return kind;
 }
 
-// Picks what the falling object of kind `kind` falls on (`type`, BTLFALLOBJ_TARGETTYPE_*) by
-// the stage's weights; for the audience (once a crystal star is held, the audience can be
-// hit and the kind is not the statue or the meteorite), also the seat `member` it falls on
-// (`unit` -1). True for the audience.
-// 0x7100750d00
+/**
+ * Picks what the falling object of kind `kind` falls on (`type`, BTLFALLOBJ_TARGETTYPE_*) by the stage's
+ * weights; for the audience (once a crystal star is held, the audience can be hit and the kind is not the
+ * statue or the meteorite), also the seat `member` it falls on (`unit` -1). True for the audience.
+ */
 static bool _object_fall_choice_targe(s32 kind, s32& type, s32& unit, s32& member) {
     using namespace wld::btl::stage;
     const StageFallData* fall = g_BattleWork->m_StageWork->m_FallData;
@@ -1662,7 +1643,7 @@ static bool _object_fall_choice_targe(s32 kind, s32& type, s32& unit, s32& membe
     return audience;
 }
 
-// The system NPC unit (the falling objects' attacker), or null.
+/** The system NPC unit (the falling objects' attacker), or null. */
 static inline unit::BTLUNIT* FindSystemUnit() {
     for (s32 i = 0; i < UNIT_MAX; i++) {
         unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
@@ -1673,10 +1654,11 @@ static inline unit::BTLUNIT* FindSystemUnit() {
     return nullptr;
 }
 
-// Whether the falling object's weapon `weapon` would hit part `partsId` of unit `unitId`
-// (BattlePreCheckDamage from the system unit; 0 against the audience). `ignoreGuard` and
-// `pierce` add the check flags 0x100 and 0x100000.
-// 0x71007519b0
+/**
+ * Whether the falling object's weapon `weapon` would hit part `partsId` of unit `unitId`
+ * (BattlePreCheckDamage from the system unit; 0 against the audience). `ignoreGuard` and `pierce` add the
+ * check flags 0x100 and 0x100000.
+ */
 static s32 _object_fall_precheck(const as::string& weapon, s32 targetType, bool ignoreGuard, bool pierce,
                                  s32 unitId, s32 partsId) {
     data::WEAPON* data = data::g_WeaponTable.Find(weapon.c_str());
@@ -1700,38 +1682,35 @@ static s32 _object_fall_precheck(const as::string& weapon, s32 targetType, bool 
     return result;
 }
 
-// Ends the fog of both sides at once.
-// 0x7100754b20
+/** Ends the fog of both sides at once. */
 static void DispellFog() {
-    // FIXME: main inlines StageWork::endFog here.
     g_BattleWork->m_StageWork->endFog();
     as::Context::current()->done();
 }
 
 namespace wld {
 namespace btl {
-// Fill `work` with the targets of its weapon (0x71004558c0), and pick one of them by `flags`
-// (WEAPON::m_ChoiceFlags; 0x71004567f0). Not decompiled yet.
+/** Fill `work` with the targets of its weapon, and pick one of them by `flags` (WEAPON::m_ChoiceFlags). */
 void SamplingEnemy(WeaponTargetWork* work);
 void ChoiceSamplingEnemy(WeaponTargetWork* work, u32 flags, s32* unit, s32* parts);
-// Checks the guard of `unit`'s action command against `weapon` (0x7100723bd8).
+/** Checks the guard of `unit`'s action command against `weapon`. */
 s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPON* weapon);
 }  // namespace btl
 }  // namespace wld
 
-// A roll from 0 to 99.
+/** A roll from 0 to 99. */
 static inline s32 StageRandom() {
     std::uniform_int_distribution<s32> dist(0, 99);
     return dist(math::g_RandomEngine);
 }
 
-// Whether `chance` (in hundredths) comes up.
+/** Whether `chance` (in hundredths) comes up. */
 static inline bool StageChance(s32 chance) {
     std::uniform_int_distribution<s32> dist(0, 99);
     return dist(math::g_RandomEngine) < chance;
 }
 
-// Whether `unit` has turns left of `status`.
+/** Whether `unit` has turns left of `status`. */
 static inline bool HasStatusTurns(unit::BTLUNIT* unit, s32 status) {
     s32 turn;
     s32 power;
@@ -1739,10 +1718,11 @@ static inline bool HasStatusTurns(unit::BTLUNIT* unit, s32 status) {
     return turn != 0;
 }
 
-// Makes the falling object of kind `kind` easier on Mario: a fork while he sleeps, water while
-// another status troubles him, and coins while his HP is low, each by the chances of the
-// battle's parameters. Any other unit `unitId` keeps `kind`.
-// 0x7100750f60
+/**
+ * Makes the falling object of kind `kind` easier on Mario: a fork while he sleeps, water while another
+ * status troubles him, and coins while his HP is low, each by the chances of the battle's parameters. Any
+ * other unit `unitId` keeps `kind`.
+ */
 static s32 _object_fall_check_easy(s32 kind, s32 targetType, s32& unitId) {
     using namespace wld::btl::stage;
     (void)targetType;
@@ -1750,7 +1730,6 @@ static s32 _object_fall_check_easy(s32 kind, s32 targetType, s32& unitId) {
     if (g_BattleWork->m_Units[static_cast<u32>(unitId)]->m_KindId == unit::KIND_ID_MARIO) {
         unit::BTLUNIT* mario = g_BattleWork->getMario();
         if (HasStatusTurns(mario, STATUS_SLEEP)) {
-            // FIXME: main searches the parameter table inline (wld::btl::data::s_Data).
             s32 chance = static_cast<s32>(data::GetParamData("ADJUST_SLEEP_STATUS_FALL_FORK", 0)->m_Value);
             result = StageChance(chance) ? BTLFALLOBJECT_KIND_FORK : kind;
         } else {
@@ -1803,10 +1782,11 @@ static s32 _object_fall_check_easy(s32 kind, s32 targetType, s32& unitId) {
     return result;
 }
 
-// Picks the target of the falling object's weapon `name` among `side`'s targets (0: Mario's
-// side, as Mario; 1: as the system unit), into `unitId` and `partsId`; false when there is
-// none. Every kind but the meteorite also aims at 0x200 of the target flags.
-// 0x71007515d0
+/**
+ * Picks the target of the falling object's weapon `name` among `side`'s targets (0: Mario's side, as Mario;
+ * 1: as the system unit), into `unitId` and `partsId`; false when there is none. Every kind but the
+ * meteorite also aims at 0x200 of the target flags.
+ */
 static bool _object_fall_setup_weapon(const as::string& name, s32 kind, s32 side, s32& unitId, s32& partsId) {
     data::WEAPON* weapon = data::g_WeaponTable.Find(name.c_str());
     u32 flags = weapon->m_TargetFlags & ~0x300u;
@@ -1839,7 +1819,6 @@ static bool _object_fall_setup_weapon(const as::string& name, s32 kind, s32 side
             }
             SamplingEnemy(&work);
             if (work.m_TargetCount <= 0) {
-                // Main has one copy of the failing end, shared by both sides.
                 goto fail;
             }
             s32 unit;
@@ -1886,7 +1865,7 @@ static bool _object_fall_setup_weapon(const as::string& name, s32 kind, s32 side
     return true;
 }
 
-// The part `partsId` of the unit `unitId`, or null when either is gone.
+/** The part `partsId` of the unit `unitId`, or null when either is gone. */
 static inline unit::UNITPARTS* FindParts(s32 unitId, s32 partsId) {
     unit::BTLUNIT* unit = g_BattleWork->getUnit(unitId);
     if (unit == nullptr) {
@@ -1895,7 +1874,7 @@ static inline unit::UNITPARTS* FindParts(s32 unitId, s32 partsId) {
     return unit->getParts(partsId);
 }
 
-// The script a handle points at, or null once it is gone.
+/** The script a handle points at, or null once it is gone. */
 // FAKE: ContextHandle::get() with the handle's serial read into a local after the slot test.
 static inline as::Context* FindContext(const as::ContextHandle& handle) {
     if (handle.m_Index == as::HandlePtr::INVALID_INDEX) {
@@ -1909,9 +1888,10 @@ static inline as::Context* FindContext(const as::ContextHandle& handle) {
     return entry.serial == serial ? static_cast<as::Context*>(entry.ptr) : nullptr;
 }
 
-// The falling object's attack with weapon `name` on part `partsId` of unit `unitId` (or the
-// audience for `targetType` BTLFALLOBJ_TARGETTYPE_AUDIENCE), from the system unit.
-// 0x7100751c00
+/**
+ * The falling object's attack with weapon `name` on part `partsId` of unit `unitId` (or the audience for
+ * `targetType` BTLFALLOBJ_TARGETTYPE_AUDIENCE), from the system unit.
+ */
 static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s32 partsId, bool ignoreGuard,
                                 s32 targetType) {
     data::WEAPON* weapon = data::g_WeaponTable.Find(name.c_str());
@@ -1922,7 +1902,7 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
     }
 
     // The enemies' reaction to a hit Mario or partner.
-    // FAKE: always_inline (both of this and the next one): main has a copy at each use.
+    // FAKE: always_inline, on this and the next one.
     auto triggerReactions = [](unit::BTLUNIT* hitTarget) __attribute__((always_inline)) {
         if (static_cast<u32>(hitTarget->m_KindId - 4) >= 3) {
             return;
@@ -2078,9 +2058,8 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
     as::Context::current()->done();
 }
 
-// The script a handle points at, or null once it is gone.
-// FAKE: FindContext with the handle table's address taken before the slot test, through an annotation, so
-// that the address is hoisted out of the loop before the UnitWork type tags.
+/** The script a handle points at, or null once it is gone. */
+// FAKE: FindContext with the handle table's address made opaque, so that it is set up before the loop.
 static inline as::Context* FindRunningContext(const as::ContextHandle& handle) {
     auto* table = reinterpret_cast<as::HandleEntry*>(
         __builtin_annotation(reinterpret_cast<uintptr_t>(as::g_HandleTable), "fake"));
@@ -2095,9 +2074,9 @@ static inline as::Context* FindRunningContext(const as::ContextHandle& handle) {
     return as::g_HandleTable[handle.m_Index].serial == serial ? static_cast<as::Context*>(ptr) : nullptr;
 }
 
-// The function kept in a unit's work value, or 0 when it holds something else.
-// FAKE: UnitWork::getEventFunc with the string tag through an annotation, so that this tag is hoisted out of the
-// loop before the pointer tag, although it is tested last.
+/** The function kept in a unit's work value, or 0 when it holds something else. */
+// FAKE: UnitWork::getEventFunc with the string tag made opaque, so that it is set up before the
+// pointer tag.
 static inline s64 GetReactionFunc(const unit::UnitWork& data) {
     s32 stringType = __builtin_annotation(unit::UNITWORK_STRING, "fake");
     if (data.m_Type == unit::UNITWORK_POINTER || data.m_Type == unit::UNITWORK_INT || data.m_Type == stringType) {
@@ -2106,9 +2085,9 @@ static inline s64 GetReactionFunc(const unit::UnitWork& data) {
     return 0;
 }
 
-// A unit's work value as an integer, whatever it holds.
-// FAKE: UnitWork::getInt that writes the int and float tags back from two annotated values, so that these tags are
-// hoisted out of the loop before the pointer tag. The value does not change.
+/** A unit's work value as an integer, whatever it holds. */
+// FAKE: UnitWork::getInt that writes the integer and float tags back from two opaque values, so that
+// they are set up before the loop. The value does not change.
 static inline s32 GetReactionInt(unit::UnitWork& data, s32 intType, s32 floatType) {
     switch (data.m_Type) {
     case unit::UNITWORK_STRING:
@@ -2126,9 +2105,10 @@ static inline s32 GetReactionInt(unit::UnitWork& data, s32 intType, s32 floatTyp
     }
 }
 
-// The falling statue's attack with weapon `name` (sampled over every target unless
-// `single`), from the system unit; misses play SE_BTL_CMN_Miss.
-// 0x7100752c80
+/**
+ * The falling statue's attack with weapon `name` (sampled over every target unless `single`), from the
+ * system unit; misses play SE_BTL_CMN_Miss.
+ */
 static void _object_fall_attack_statue(const as::string& name, s32 unitId, bool single, bool ignoreGuard,
                                        s32 targetType) {
     (void)unitId;
@@ -2139,7 +2119,7 @@ static void _object_fall_attack_statue(const as::string& name, s32 unitId, bool 
     f32* posX;
     f32* stepX;
     if (!(weapon->m_TargetFlags & 0x1000000)) {
-        // FAKE: the work is zeroed by a constructor under a guard, as main does (memset of 0xf30 bytes).
+        // FAKE: the work is cleared by a constructor.
         struct ZeroedWork : WeaponTargetWork {
             ZeroedWork() { std::memset(this, 0, sizeof(*this)); }
         };
@@ -2196,7 +2176,6 @@ static void _object_fall_attack_statue(const as::string& name, s32 unitId, bool 
             }
         }
         if (s_Work.m_TargetCount <= 0) {
-        // Main has one copy of the end, laid out here and shared by the other ends.
         end:
             as::Context::current()->done();
             return;
@@ -2338,9 +2317,10 @@ static void _object_fall_attack_statue(const as::string& name, s32 unitId, bool 
     }
 }
 
-// The falling meteorite's attack with weapon `name` on every target of its side, from the
-// system unit; misses play SE_BTL_CMN_Miss.
-// 0x7100753bd0
+/**
+ * The falling meteorite's attack with weapon `name` on every target of its side, from the system unit;
+ * misses play SE_BTL_CMN_Miss.
+ */
 static void _object_fall_attack_meteo(const as::string& name, s32 unitId, bool ignoreGuard, s32 targetType) {
     (void)unitId;
     (void)ignoreGuard;
@@ -2350,7 +2330,7 @@ static void _object_fall_attack_meteo(const as::string& name, s32 unitId, bool i
     f32* posX;
     f32* stepX;
     if (!(weapon->m_TargetFlags & 0x1000000)) {
-        // FAKE: the work is zeroed by a constructor under a guard, as main does (memset of 0xf30 bytes).
+        // FAKE: the work is cleared by a constructor.
         struct ZeroedWork : WeaponTargetWork {
             ZeroedWork() { std::memset(this, 0, sizeof(*this)); }
         };
@@ -2382,7 +2362,6 @@ static void _object_fall_attack_meteo(const as::string& name, s32 unitId, bool i
             *stepX = -13.5f;
         }
         if (s_Work.m_TargetCount <= 0) {
-        // Main has one copy of the end, laid out here and shared by the other ends.
         end:
             as::Context::current()->done();
             return;

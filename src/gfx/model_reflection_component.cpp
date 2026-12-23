@@ -30,7 +30,10 @@ ModelReflectionComponent::~ModelReflectionComponent() {
     m_Ctrl->m_Finalizer.finalize();
 }
 
-// 0x7100a8ad30
+/**
+ * Binds the component to `model`, sharing `source`'s settings or making new ones from `arg` (Party::init and
+ * Player::init).
+ */
 void ModelReflectionComponent::attach(models::DefaultObj* model, const ModelReflectionComponent* source,
                                       const ModelReflectionCtrl::InitArg& arg) {
     if (m_Model != nullptr) {
@@ -46,7 +49,7 @@ void ModelReflectionComponent::attach(models::DefaultObj* model, const ModelRefl
     m_Model = model;
 }
 
-// 0x7100a8aea8
+/** Fits the screen matrix to the model once a frame. */
 void ModelReflectionComponent::calc() {
     models::DefaultObj* model = m_Model;
     if (model->isHidden()) {
@@ -83,7 +86,7 @@ void ModelReflectionComponent::calc() {
 
 namespace util {
 
-// The box around the sphere of `radius` at `center`.
+/** The box around the sphere of `radius` at `center`. */
 inline nn::g3d::Aabb SphereBox(const nn::util::Vector3fType& center, f32 radius) {
     float32x4_t extent = vsetq_lane_f32(0.0f, vdupq_n_f32(radius), 3);
     nn::g3d::Aabb box;
@@ -92,13 +95,13 @@ inline nn::g3d::Aabb SphereBox(const nn::util::Vector3fType& center, f32 radius)
     return box;
 }
 
-// Grows `box` to hold `other`.
+/** Grows `box` to hold `other`. */
 inline void ExpandBox(nn::g3d::Aabb* box, const nn::g3d::Aabb& other) {
     box->min._v = math::Vec3Static::Minimize(math::Vec3(box->min._v), math::Vec3(other.min._v))._v;
     box->max._v = math::Vec3Static::Maximize(math::Vec3(box->max._v), math::Vec3(other.max._v))._v;
 }
 
-// Grows `box` to hold `other`, or makes it `other` when nothing is in it yet (`first`).
+/** Grows `box` to hold `other`, or makes it `other` when nothing is in it yet (`first`). */
 // FAKE: `first` is a u32 of which bit 0 is tested, not a bool.
 inline void AddBox(nn::g3d::Aabb* box, const nn::g3d::Aabb& other, u32* first) {
     if ((*first & 1) != 0) {
@@ -110,14 +113,14 @@ inline void AddBox(nn::g3d::Aabb* box, const nn::g3d::Aabb& other, u32* first) {
     }
 }
 
-// Sets `box` to the box around `sphere`.
+/** Sets `box` to the box around `sphere`. */
 inline void SetSphereBox(nn::g3d::Aabb* box, const nn::g3d::Sphere& sphere) {
     float32x4_t extent = vsetq_lane_f32(0.0f, vdupq_n_f32(sphere.radius), 3);
     box->min._v = vsubq_f32(sphere.center._v, extent);
     box->max._v = vaddq_f32(sphere.center._v, extent);
 }
 
-// The box of the world space sphere `sphere` in the space of `worldInv`, its radius times `scale`.
+/** The box of the world space sphere `sphere` in the space of `worldInv`, its radius times `scale`. */
 inline nn::g3d::Aabb TransformSphereBox(const math::Mtx43& worldInv, const nn::g3d::Sphere& sphere,
                                         f32 scale) {
     math::Vec3 center(sphere.center._v);
@@ -128,8 +131,7 @@ inline nn::g3d::Aabb TransformSphereBox(const math::Mtx43& worldInv, const nn::g
     return SphereBox(local, radius);
 }
 
-// The bounds of the shapes of a model whose bones are visible. One object: main's stack has the
-// members in this order from sp + 0xb0.
+/** The bounds of the shapes of a model whose bones are visible. */
 struct ShapeBounds {
     // FAKE: the empty vector written pointer by pointer, the capacity through an annotated `this`.
     ShapeBounds() {
@@ -157,7 +159,7 @@ struct ShapeBounds {
 static_assert(sizeof(std::vector<nn::g3d::Sphere>) == sizeof(nn::g3d::Sphere*[3]));
 static_assert(offsetof(ShapeBounds, m_HasRigid) == 0x98);
 
-// Grows `total` to hold `box`, or makes it `box` when it has none yet.
+/** Grows `total` to hold `box`, or makes it `box` when it has none yet. */
 inline void MergeOrSet(nn::g3d::Aabb* total, const nn::g3d::Aabb& box, bool hasBox) {
     if (hasBox) {
         total->Merge(*total, box);
@@ -166,8 +168,10 @@ inline void MergeOrSet(nn::g3d::Aabb* total, const nn::g3d::Aabb& box, bool hasB
     }
 }
 
-// Adds the box of a shape without skinning: its submeshes' boxes, of which only the first is
-// moved by the shape's offset.
+/**
+ * Adds the box of a shape without skinning: its submeshes' boxes, of which only the first is moved by the
+ * shape's offset.
+ */
 inline void AddRigidShape(nn::g3d::Aabb* total, const nn::g3d::ShapeObj& shape,
                           const nn::util::Vector3fType& boundsOffset, bool hasBox) {
     const nn::g3d::Aabb* subMeshes = shape.GetSubMeshBoundingArray();
@@ -182,14 +186,14 @@ inline void AddRigidShape(nn::g3d::Aabb* total, const nn::g3d::ShapeObj& shape,
     MergeOrSet(total, box, hasBox);
 }
 
-// Adds the box around the sphere of a skinned shape.
+/** Adds the box around the sphere of a skinned shape. */
 inline void AddSkinnedShape(nn::g3d::Aabb* total, const nn::g3d::ShapeObj& shape, bool hasBox) {
     nn::g3d::Aabb box;
     SetSphereBox(&box, *shape.GetBounding());
     MergeOrSet(total, box, hasBox);
 }
 
-// nn::util::neon::MatrixInverse4x3 with its steps in the order CalcModelBounds's inlined copy has them.
+/** nn::util::neon::MatrixInverse4x3 with its steps in another order. */
 static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
         m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
@@ -253,8 +257,7 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     return inverse;
 }
 
-// The point `v` transformed by `m`: Mtx43::Transform with whole-vector multiplies, which gives main's
-// operand order.
+/** The point `v` transformed by `m`: Mtx43::Transform with whole-vector multiplies. */
 inline math::Vec3 TransformPoint(const math::Mtx43& m, const math::Vec3& v) {
     float32x4_t r = vmulq_laneq_f32(m._m.val[0], v._v, 0);
     r = vfmaq_f32(r, m._m.val[1], vdupq_laneq_f32(v._v, 1));
@@ -262,8 +265,10 @@ inline math::Vec3 TransformPoint(const math::Mtx43& m, const math::Vec3& v) {
     return math::Vec3(vaddq_f32(m._m.val[3], r));
 }
 
-// Adds the boxes of the spheres in `list`, taken into the space of `inverse`, to `total`, the first in
-// place of what it holds. False once there was one.
+/**
+ * Adds the boxes of the spheres in `list`, taken into the space of `inverse`, to `total`, the first in place
+ * of what it holds. False once there was one.
+ */
 inline bool AddSpheres(nn::g3d::Aabb* total, const math::Mtx43& inverse,
                        const std::vector<nn::g3d::Sphere>& list) {
     u32 first = 1;
@@ -278,7 +283,11 @@ inline bool AddSpheres(nn::g3d::Aabb* total, const math::Mtx43& inverse,
     return (first & 1) != 0;
 }
 
-// 0x7100a8b148
+/**
+ * The bounds of the shapes of `model` whose bones are visible, with `fromBones` from the bones' matrices
+ * instead of the skinned ones; false when there are none (ModelTranslucentComponent and
+ * ModelReflectionComponent fit their screen rectangles with it).
+ */
 bool CalcModelBounds(ModelBounds* bounds, models::DefaultObj* model, bool fromBones) {
     math::Mtx43 worldInv(model->m_Srt->m_WorldMatrix._m);
     bounds->m_Box.min = {};
@@ -367,7 +376,7 @@ bool CalcModelBounds(ModelBounds* bounds, models::DefaultObj* model, bool fromBo
             }
             // The rigid shapes' box, corner by corner. A copy: both corners are loaded before the loop.
             const nn::g3d::Aabb box = shapes.m_RigidBox;
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma unroll
             for (s32 i = 0; i < 8; i++) {
                 const nn::util::Vector3fType& cx = (i & 1) != 0 ? box.max : box.min;

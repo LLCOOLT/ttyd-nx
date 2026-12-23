@@ -1,9 +1,9 @@
 #pragma once
 
-// gfx::grass::GrassModel (RTTI; derived from gfx::models::DefaultObj): a model of the map's
-// graphics objects (gobj) that sways. Each of its animation sets runs the shared "C1" animation
-// at a frame offset, and the bones' matrices of every set (and of the frame before) go to the
-// vertex shader in one uniform buffer. Member names are invented (NAME_PROVENANCE.md).
+// gfx::grass::GrassModel (RTTI; derived from gfx::models::DefaultObj): a model of the map's graphics objects
+// (gobj) that sways. Each of its animation sets runs the shared "C1" animation at a frame offset, and the
+// bones' matrices of every set (and of the frame before) go to the vertex shader in one uniform buffer.
+// Member names are invented.
 
 #include <memory>
 #include <vector>
@@ -32,7 +32,7 @@ public:
     static const s32 ANIM_SET_COUNT = 12;
     static const s32 ANIMATED_SET_COUNT = 4;
     static const s32 SLOT_COUNT = 7;
-    // The states of a slot (GobjGroup::INSTANCE_STATE_*).
+    /** The states of a slot. */
     enum SlotState {
         STATE_CRUSHED = 1,     // the crush animation is playing
         STATE_CRUSH_OVER = 2,  // the crushed pose is held
@@ -47,15 +47,17 @@ public:
     // frame before.
     static const s32 BONE_MATRIX_COUNT = 0xc0;
 
-    // The texture a material ("Mt_<name>") takes from the texture file setMaterialTextures was
-    // given (0x10 bytes).
+    /**
+     * The texture a material ("Mt_<name>") takes from the texture file setMaterialTextures was given (0x10
+     * bytes).
+     */
     struct MaterialParam {
         nn::gfx::DescriptorSlot m_Texture;  // 0x00: -1 for none
-        u32 m_Format;                       // 0x08: of the texture (provisional)
+        u32 m_Format;  // 0x08: of the texture
         u8 pad_0c[0x10 - 0x0c];
     };
 
-    // What the vertex shader reads at slot 5 (0x3000 bytes).
+    /** What the vertex shader reads at slot 5 (0x3000 bytes). */
     struct BonesBlock {
         struct Bone {
             nn::util::FloatColumnMajor4x3 m_Matrix;  // 0x00
@@ -64,26 +66,27 @@ public:
         Bone m_Bones[BONE_MATRIX_COUNT];
     };
 
-    GrassModel(Manager& manager, SceneObj* scene, const models::DefaultObj::CreateArg& arg);  // 0x710038a93c
-    ~GrassModel() override;  // 0x710038be8c
+    GrassModel(Manager& manager, SceneObj* scene, const models::DefaultObj::CreateArg& arg);
+    ~GrassModel() override;
 
-    // Steps the animation sets and works out each set's bone matrices (slot 18; thunk slot 3,
-    // 0x710038d5e4).
-    void calc() override;  // 0x710038c6e4
-    // The materials of the g3d model, then the bone matrices into the uniform buffer (slot 4).
-    void calcWorld() override;  // 0x710038d5ec
-    // Draws every shape the graphics-object manager's visibility set shows, with the grass
-    // program its material picks (slot 5).
-    void drawShapes(CommandBuffer& buffer, s32 count) override;  // 0x710038d6e8
-    // DefaultObj's, then the material's texture and the "detail" texture (slot 23).
-    void bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeIndex) override;  // 0x710038dbc0
+    /** Steps the animation sets and works out each set's bone matrices. */
+    void calc() override;
+    /** The materials of the g3d model, then the bone matrices into the uniform buffer. */
+    void calcWorld() override;
+    /**
+     * Draws every shape the graphics-object manager's visibility set shows, with the grass program its
+     * material picks.
+     */
+    void drawShapes(CommandBuffer& buffer, s32 count) override;
+    /** DefaultObj's, then the material's texture and the "detail" texture. */
+    void bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeIndex) override;
 
-    // Gives each material whose name the texture file has ("Mt_" names) that texture
-    // (0x710038dcac; called by the gobj set-up 0x71003ed570).
+    /** Gives each material whose name the texture file has ("Mt_" names) that texture. */
     void setMaterialTextures(const void* textureFile);
 
     std::unique_ptr<ModelAnimSet> m_AnimSets[ANIM_SET_COUNT];  // 0x938
-    // The slots' states and weights (GobjGroup's), cleared by the constructor.
+    // The state of each crush slot (GobjManager::ModelEntry::m_StateSlots names one per instance) and how
+    // strongly its pose counts; the last of each is the held pose's. Cleared by the constructor.
     s32 m_InstanceStates[SLOT_COUNT + 1];  // 0x998
     f32 m_SlotWeights[SLOT_COUNT + 1];     // 0x9b8
     s32 m_NextSlot;   // 0x9d8: the slot the next crush takes
@@ -111,8 +114,8 @@ public:
     std::vector<bool> m_FitJoints;        // 0xae0
     u8 pad_af8[0xb00 - 0xaf8];
     // The "BoundingBox" user data of the first bone that has one.
-    nn::util::Float4 m_BoundingMin;       // 0xb00 (provisional layout: two Float3 and padding)
-    nn::util::Float4 m_BoundingMax;       // 0xb10
+    nn::util::Vector3f m_BoundingMin;     // 0xb00
+    nn::util::Vector3f m_BoundingMax;     // 0xb10
     bool m_HasBoundingBox;                // 0xb20
     u8 pad_b21[0xb30 - 0xb21];
     // "GobjRotationFlag": two switches and a bend strength (the third value / 100, only when the

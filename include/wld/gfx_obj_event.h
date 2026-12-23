@@ -1,8 +1,6 @@
 #pragma once
 
-// The argument of wld::GfxObj's requests to the renderer's events, and the static object
-// shadow request, defined inline: its native (src/script/gfx.cpp) has the argument on its own
-// stack, where the stop blur requests are calls into src/wld/gfx_obj.cpp.
+// The argument of wld::GfxObj's requests to the renderer's events, and the static object shadow request.
 
 #include <stddef.h>
 #include <string>
@@ -13,8 +11,10 @@
 namespace wld {
 namespace gfx_obj_event {
 
-// The argument of the renderer's events 4 (the static object shadows) and 0xe (the stop blur);
-// 0x50 bytes, only the stop blur's members are named.
+/**
+ * The argument of the renderer's events 4 (the static object shadows) and 0xe (the stop blur);
+ * 0x50 bytes, only the stop blur's members are named.
+ */
 struct RenderEventArg {
     f32 m_Rate = 0.0f;       // 0x00
     f32 m_BlurLevel = 0.0f;  // 0x04
@@ -30,9 +30,10 @@ struct RenderEventArg {
 static_assert(sizeof(RenderEventArg) == 0x50, "RenderEventArg layout");
 static_assert(offsetof(RenderEventArg, m_Name) == 0x38, "RenderEventArg layout");
 
-// The argument of the stop blur event (0xe): the same 0x50 bytes as RenderEventArg, but its
-// tail (8 unknown bytes and a name) is built by its own constructor; main clears that 0x20
-// block before the members in front of it.
+/**
+ * The argument of the stop blur event (0xe): the same 0x50 bytes as RenderEventArg, but its tail (8 unknown
+ * bytes and a name) is built by its own constructor.
+ */
 struct StopBlurEventName {
     u8 pad_00[8] = {};    // 0x00
     std::string m_Name;   // 0x08

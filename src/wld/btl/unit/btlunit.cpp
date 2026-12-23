@@ -3074,7 +3074,7 @@ static inline void EnableDecalLocator(Model* model, const char* name) {
     if (!locator->m_IsEnabled) {
         locator->m_IsEnabled = true;
     }
-    locator->m_HidesByScale = false;
+    locator->m_IsShownByScale = false;
 }
 
 // 0x7100720c08

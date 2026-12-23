@@ -1,7 +1,7 @@
 #pragma once
 
-// eft::Srt, the transform under every emitter, and eft::SrtBind, the order that binds it to a
-// model bone. Class names come from the RTTI; member names are invented (NAME_PROVENANCE.md).
+// eft::Srt, the transform under every emitter, and eft::SrtBind, the order that binds it to a model bone.
+// Class names come from the RTTI; member names are invented.
 
 #include <arm_neon.h>
 
@@ -20,18 +20,18 @@ class Srt;
 
 class SrtBind : public gfx::SrtOrderModelObjBind {
 public:
-    // Inlined into eft::Srt's bind functions.
+    /** Inlined into eft::Srt's bind functions. */
     explicit SrtBind(Srt* owner);
-    ~SrtBind() override;  // 0x710093261c
-    void apply() override;  // 0x7100931da8
-    // Follows the bound model or character; false once it is gone (0x7100931a14).
+    ~SrtBind() override;
+    void apply() override;
+    /** Follows the bound model or character; false once it is gone. */
     bool update();
-    virtual void finalize();  // 0x7100932618
+    virtual void finalize();
 
-    // Follows the bone `bone` of the model a character shows (0x7100931690).
+    /** Follows the bone `bone` of the model a character shows. */
     void bind(const wld::chr::ChrHandle& chr, const char* bone);
 
-    // The model or character is gone: the order follows nothing from now on.
+    /** The model or character is gone: the order follows nothing from now on. */
     bool lose() {
         m_IsUpdated = true;
         m_Model.m_Index = util::HANDLE_INDEX_NONE;
@@ -42,7 +42,7 @@ public:
         return false;
     }
 
-    // Forgets the model and bone this order follows.
+    /** Forgets the model and bone this order follows. */
     void unbind() {
         m_IsBound = m_IsUpdated = false;
         m_Model = gfx::Handle<gfx::ModelObj>();
@@ -66,8 +66,10 @@ static_assert(sizeof(SrtBind) == 0x170, "SrtBind layout");
 static_assert(offsetof(SrtBind, m_Chr) == 0x70, "SrtBind layout");
 static_assert(offsetof(SrtBind, m_KeepsMatrix) == 0x161, "SrtBind layout");
 
-// Set one component of an order's vector (a translation, a scale); the owner is marked dirty only
-// when the value changes.
+/**
+ * Set one component of an order's vector (a translation, a scale); the owner is marked dirty only when the
+ * value changes.
+ */
 inline void SetOrderX(gfx::SrtOrderVec3* order, f32 x) {
     if (order->m_Vec[0] != x) {
         order->m_Vec[0] = x;
@@ -101,20 +103,23 @@ public:
     static const size_t MATRIX_OFFSET = BIND_OFFSET + sizeof(SrtBind);
     static const size_t ORDERS_OFFSET = MATRIX_OFFSET + sizeof(gfx::SrtOrderMtx43);
 
-    // Inlined into the emitter constructors (0x710092eb68, 0x710092f698).
+    /** Inlined into the emitter constructors. */
     Srt();
-    ~Srt() override;  // 0x7100931304
-    // Sets the translation, rotation (degrees) and scale, through a matrix order made on first
-    // use; nothing is made for the identity (0x7100930b34).
+    ~Srt() override;
+    /**
+     * Sets the translation, rotation (degrees) and scale, through a matrix order made on first use; nothing
+     * is made for the identity.
+     */
     void setTransform(const nn::util::Vector3fType& translate,
                       const nn::util::Vector3fType& rotate, const nn::util::Vector3fType& scale);
-    virtual void updateBind() {}  // 0x7100931588
-    // Makes the transform follow a bone of a character's model (0x710093158c) or of a model
-    // (0x7100931814); `flags` are the bind order's.
+    virtual void updateBind() {}
+    /**
+     * Makes the transform follow a bone of a character's model or of a model; `flags` are the bind order's.
+     */
     void bind(const wld::chr::ChrHandle& chr, const char* bone, u8 flags);
     void bind(const gfx::Handle<gfx::models::DefaultObj>& model, const char* bone, u8 flags);
 
-    // Builds the bind order in m_BindWork the first time the transform is bound.
+    /** Builds the bind order in m_BindWork the first time the transform is bound. */
     void createBind() {
         if (m_Bind == nullptr) {
             m_Bind = new (m_BindWork) SrtBind(this);

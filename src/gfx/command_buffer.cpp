@@ -11,13 +11,12 @@
 
 namespace gfx {
 
-// Copies `name` (or "<noname>") into `dest`, cut to its size.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Copies `name` (or "<noname>") into `dest`, cut to its size. */
+// FAKE: always_inline, so that it is inlined at every use.
 static inline __attribute__((always_inline)) void CopyName(char* dest, size_t size, const char* name) {
     nn::util::Strlcpy(dest, name ? name : "<noname>", static_cast<int>(size));
 }
 
-// 0x7100248ed0
 CommandBuffer::CommandBuffer(Manager* manager, const InitArg& arg)
     : m_Manager(manager),
       m_Name(),
@@ -44,12 +43,12 @@ CommandBuffer::CommandBuffer(Manager* manager, const InitArg& arg)
 
         GpuMemory::InitArg memoryArg;
         memoryArg.m_Name = nullptr;
-        memoryArg.m_Property = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
+        memoryArg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
         memoryArg.m_Size = 0;
         char name[0x20];
         snprintf(name, sizeof(name), "CmdBuf_%s%d", m_Name, i);
         memoryArg.m_Name = name;
-        memoryArg.m_Property = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
+        memoryArg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
         memoryArg.m_Size = m_CommandSize;
         Manager* owner = m_Manager;
         GpuMemory* command = new GpuMemory(owner, memoryArg);
@@ -73,7 +72,6 @@ CommandBuffer::CommandBuffer(Manager* manager, const InitArg& arg)
     }
 }
 
-// 0x7100249aec
 CommandBuffer::~CommandBuffer() {
     Manager* manager = m_Manager;
     for (s32 i = 0; i < BUFFER_COUNT; i++) {
@@ -91,14 +89,15 @@ CommandBuffer::~CommandBuffer() {
     }
 }
 
-// The CommandBuffer a buffer's callbacks belong to (its user pointer).
+/** The CommandBuffer a buffer's callbacks belong to (its user pointer). */
 static CommandBuffer* GetOwner(nn::gfx::CommandBuffer* buffer) {
     return static_cast<CommandBuffer*>(buffer->GetUserPtr());
 }
 
-// Called by the graphics library when the frame's command memory is used up: hands it the next block, allocated on
-// first use and kept for later frames.
-// 0x71002496e0
+/**
+ * Called by the graphics library when the frame's command memory is used up: hands it the next block,
+ * allocated on first use and kept for later frames.
+ */
 void CommandBuffer::outOfCommandMemory(nn::gfx::CommandBuffer* buffer, const nn::gfx::OutOfMemoryEventArg& arg) {
     CommandBuffer* self = GetOwner(buffer);
     s32 current = self->m_Current;
@@ -107,12 +106,12 @@ void CommandBuffer::outOfCommandMemory(nn::gfx::CommandBuffer* buffer, const nn:
     if (memory.m_Commands.size() <= index) {
         GpuMemory::InitArg memoryArg;
         memoryArg.m_Name = nullptr;
-        memoryArg.m_Property = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
+        memoryArg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
         memoryArg.m_Size = 0;
         char name[0x20];
         snprintf(name, sizeof(name), "CmdBuf_%s%d_%zd", self->m_Name, current, index);
         memoryArg.m_Name = name;
-        memoryArg.m_Property = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
+        memoryArg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
         memoryArg.m_Size = self->m_CommandSize;
         Manager* manager = self->m_Manager;
         GpuMemory* command = new GpuMemory(manager, memoryArg);
@@ -126,8 +125,7 @@ void CommandBuffer::outOfCommandMemory(nn::gfx::CommandBuffer* buffer, const nn:
     self->m_Buffers[self->m_Current].AddCommandMemory(&block->m_Pool, offset, size);
 }
 
-// The same for the control memory.
-// 0x7100249900
+/** The same for the control memory. */
 void CommandBuffer::outOfControlMemory(nn::gfx::CommandBuffer* buffer, const nn::gfx::OutOfMemoryEventArg& arg) {
     CommandBuffer* self = GetOwner(buffer);
     Memory& memory = self->m_Memory[self->m_Current];
@@ -141,7 +139,7 @@ void CommandBuffer::outOfControlMemory(nn::gfx::CommandBuffer* buffer, const nn:
     self->m_Buffers[current].AddControlMemory(control, self->m_ControlSize);
 }
 
-// 0x7100249db8
+/** Removes the buffer from the manager and frees it. */
 void CommandBuffer::destroy() {
     m_Manager->destroyCommandBuffer(this);
 }

@@ -30,15 +30,18 @@ namespace chr {
 // The name ModelCtrl::changeAnime falls back to when a model has no animation.
 static const char* const s_RestAnime = "静止";
 
-// 0x7100f04540
+/** The animations each mode stands for. */
+static const std::string_view s_SlitAnimes[] = {"Slit", "Slit_Twist", "SlitV", "Slit_R", "Slit_Twist_R", "SlitV_R"};
+static const std::string_view s_BellowsAnimes[] = {"MAR_Bellows"};
+static const std::string_view s_PartyChangeAnimes[] = {"PartyChange"};
+static const std::string_view s_PartyRollAnimes[] = {"PartyRoll", "PartyRollV"};
+
 // A std::array: indexing a plain array lets InstCombine fold update's test of backAlbedo to `mode == 1`.
 const std::array<SlitModelCtrl::ModeParam, 4> SlitModelCtrl::s_ModeParams = {{
-    // FIXME: the item arrays at 0x7100f044a0, 0x7100f04500, 0x7100f04510 and 0x7100f04520 are
-    // not traced.
-    {nullptr, 0, "静止", 5.0f, 5.8f},
-    {nullptr, 0, "ジャバラジャンプ構え", 4.25f, 4.25f, true},
-    {nullptr, 0, "停止", 5.0f, 5.382f},
-    {nullptr, 0, "停止", 5.0f, 5.382f},
+    {s_SlitAnimes, std::size(s_SlitAnimes), "静止", 5.0f, 5.8f},
+    {s_BellowsAnimes, std::size(s_BellowsAnimes), "ジャバラジャンプ構え", 4.25f, 4.25f, true},
+    {s_PartyChangeAnimes, std::size(s_PartyChangeAnimes), "停止", 5.0f, 5.382f},
+    {s_PartyRollAnimes, std::size(s_PartyRollAnimes), "停止", 5.0f, 5.382f},
 }};
 
 // FAKE: `dst = gfx::Handle<base::Model>(created)` with the handle's serial, index and type copied as one
@@ -51,7 +54,7 @@ static inline void SetModelHandle(gfx::Handle<base::Model>& dst, base::Model* cr
     dst.m_Object = handle.m_Object;
 }
 
-// Names a render object: at most 63 characters of `name`, "<noname>" for null.
+/** Names a render object: at most 63 characters of `name`, "<noname>" for null. */
 static inline void SetObjName(gfx::models::DefaultObj* obj, const char* name) {
     nn::util::Strlcpy(obj->m_Name, name != nullptr ? name : "<noname>", static_cast<int>(sizeof(obj->m_Name)));
 }
@@ -65,12 +68,10 @@ static inline s32 RawCount(const std::vector<T>& v) {
                             sizeof(T));
 }
 
-// 0x7100a84dac
 SlitModelCtrl::SlitModelCtrl()
     : m_Loads(nullptr), m_Loads2(nullptr), m_Loads3(nullptr), m_Mode(MODE_SLIT), m_NoBackModel(false),
       m_DotMode(false), m_AnimeChannels(1), m_Loads4(nullptr), m_ReflectionAlbedo(nullptr) {
     // The models are made on the scene that combines their albedo; without it they have none.
-    // Written out per model: main stores the first model's scene before its scene test.
     gfx::CombineAlbedoScene* scene =
         gfx::g_Manager->m_Renderer->find<gfx::CombineAlbedoScene>("combineAlbedoScene");
     m_Loads.m_Scene = scene;
@@ -99,7 +100,6 @@ SlitModelCtrl::SlitModelCtrl()
     }
 }
 
-// 0x7100a85580
 void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name) {
     m_NoBackModel = false;
     m_DotMode = false;
@@ -225,7 +225,6 @@ void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name
     m_Loads4.resizeCh(2);
 }
 
-// 0x7100a86638
 void SlitModelCtrl::setAnime(std::string_view name, bool restart) {
     // `restart` is not read.
     (void)restart;
@@ -236,8 +235,7 @@ void SlitModelCtrl::setAnime(std::string_view name, bool restart) {
         name == "仲間チェンジ入る" || name == "仲間チェンジ出る") {
         return;
     }
-    // The front and back play unless only the dot model draws (main reads m_DotMode again for
-    // each model, and tests it against zero for the dot one).
+    // The front and back play unless only the dot model draws.
     for (s32 i = 0; i < 3; i++) {
         if (i == 2 ? !m_DotMode : m_DotMode) {
             continue;
@@ -253,10 +251,9 @@ void SlitModelCtrl::setAnime(std::string_view name, bool restart) {
     }
 }
 
-// The combined albedo of every render object of `model` takes the mode's volume (inlined three
-// times into setMode).
+/** The combined albedo of every render object of `model` takes the mode's volume. */
 static inline void SetAlbedoVolume(SlitModelCtrl::Model& model, f32 width, f32 height) {
-    f32 half = height * 0.5f;  // main reads the mode's sizes and halves the height before the model
+    f32 half = height * 0.5f;
     base::Model* built = model.m_Model.get();
     for (s64 i = 0; i < RawCount(built->m_Objs); i++) {
         // FAKE: the annotation hides the value from the optimiser.
@@ -277,7 +274,6 @@ static inline void SetAlbedoVolume(SlitModelCtrl::Model& model, f32 width, f32 h
     }
 }
 
-// 0x7100a86a78
 void SlitModelCtrl::setMode(s32 mode) {
     if (m_Mode == mode) {
         return;
@@ -290,9 +286,8 @@ void SlitModelCtrl::setMode(s32 mode) {
     SetAlbedoVolume(m_Loads3, param.width, param.height);
 }
 
-// 0x7100a86d18
 bool SlitModelCtrl::hasAnime(std::string_view name) {
-    s32 current = m_Mode;  // main reads the mode first, before the name tests
+    s32 current = m_Mode;
     s32 mode;
     if (name == "Slit" || name == "SlitV" || name == "Slit_R" || name == "SlitV_R" || name == "Slit_Twist") {
         mode = MODE_SLIT;
@@ -303,8 +298,6 @@ bool SlitModelCtrl::hasAnime(std::string_view name) {
     } else if (name == "PartyRoll" || name == "PartyRollV") {
         mode = MODE_PARTY_ROLL;
     } else if (name == "Slit_Twist_R") {
-        // Tested last: main's last edge into the mode merge is a slit one, so the slit edges
-        // share one "mode = 0" block before the shared mode test.
         mode = MODE_SLIT;
     } else {
         return false;
@@ -316,16 +309,19 @@ bool SlitModelCtrl::hasAnime(std::string_view name) {
     return true;
 }
 
-// The combined albedo of `model` is drawn or not, the model shown with it, and its animation
-// paused while hidden (inlined three times into setAnimeEnabled).
+/**
+ * The combined albedo of `model` is drawn or not, the model shown with it, and its animation paused while
+ * hidden.
+ */
 // FAKE: __builtin_annotation on slot.serial and enabled keeps main's repeated m_Model serial check
 // + m_Objs load after the size test and the per-model m_Visible zext.
 static inline __attribute__((always_inline)) base::Model* ResolveModelAgain(const gfx::Handle<base::Model>& handle) {
     ::util::HandleSlot& slot = ::util::g_HandleSlots[handle.m_Type][handle.m_Index];
-    base::Model* object = reinterpret_cast<base::Model*>(slot.object);
+    base::Model* object = static_cast<base::Model*>(slot.object);
     return __builtin_annotation(slot.serial, "fake") == handle.m_Serial ? object : nullptr;
 }
 
+/** Shows or hides the render objects of `model` and pauses their animations. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) void EnableModel(SlitModelCtrl::Model& model, bool enabled, bool paused) {
     for (s32 i = 0; i < static_cast<s32>(model.m_Model->m_Objs.size()); i++) {
@@ -350,7 +346,6 @@ static inline __attribute__((always_inline)) void EnableModel(SlitModelCtrl::Mod
     }
 }
 
-// 0x7100a86190
 void SlitModelCtrl::setAnimeEnabled(bool enabled) {
     bool paused = !enabled;
     EnableModel(m_Loads, enabled, paused);
@@ -358,16 +353,14 @@ void SlitModelCtrl::setAnimeEnabled(bool enabled) {
     EnableModel(m_Loads3, enabled, paused);
 }
 
-// 0x7100a864a8
-// replaceName with the names passed by value: the two string temporaries get no lifetime markers,
-// so they keep stack slots of their own (useDotTexture's first call; main's frame 0x90).
+/** replaceName with the names passed by value. */
 static inline void ReplaceNameBy(gfx::UseCombineAlbedoComponent* component, std::string from, std::string to) {
     component->replaceName(from, to);
 }
 
 void SlitModelCtrl::useDotTexture(const ModelCtrl& owner) {
     m_DotMode = true;
-    // FIXME: owner's m_Model (0x90) is read as SlitModelCtrl::Model's; ModelCtrl maps 0x18 bytes.
+    // The owner's m_Model (0x90) is read as SlitModelCtrl::Model's.
     const Model& loads = static_cast<const Model&>(owner);
     gfx::models::DefaultObj* obj = loads.m_Model.get()->getObj();
     gfx::UseCombineAlbedoComponent* component = gfx::FindComponent<gfx::UseCombineAlbedoComponent>(obj);
@@ -378,7 +371,6 @@ void SlitModelCtrl::useDotTexture(const ModelCtrl& owner) {
     component->replaceName("_back", "_dot");
 }
 
-// 0x7100a869a8
 void SlitModelCtrl::replayAnime() {
     if (!m_DotMode) {
         m_Loads.changeAnime(m_Loads.m_AnimeNames[0].c_str(), 0, true, 0);
@@ -580,7 +572,7 @@ static const ReflectionEntry s_ReflectionTable[] = {
     {"VVA", s_ReflVva, 2},
 };
 
-// What the reflection of the model `modelName` plays for its animation `animeName`, or null.
+/** What the reflection of the model `modelName` plays for its animation `animeName`, or null. */
 const ReflectionAnim* FindReflection(std::string_view modelName, std::string_view animeName) {
     for (ReflectionEntry re : s_ReflectionTable) {
         if (re.model != modelName) {
@@ -595,7 +587,7 @@ const ReflectionAnim* FindReflection(std::string_view modelName, std::string_vie
     return nullptr;
 }
 
-// The locator of `obj` on the bone called `name`, or null.
+/** The locator of `obj` on the bone called `name`, or null. */
 inline gfx::lct::Locator* FindLocator(gfx::models::DefaultObj* obj, const char* name) {
     s32 index = obj->m_Locators->findBoneIndex(name);
     if (index == -1) {
@@ -604,7 +596,7 @@ inline gfx::lct::Locator* FindLocator(gfx::models::DefaultObj* obj, const char* 
     return obj->m_Locators->findLocator(index);
 }
 
-// The same, made when there is none yet.
+/** The same, made when there is none yet. */
 inline gfx::lct::Locator* GetLocator(gfx::models::DefaultObj* obj, const char* name) {
     s32 index = obj->m_Locators->findBoneIndex(name);
     if (index == -1) {
@@ -614,7 +606,7 @@ inline gfx::lct::Locator* GetLocator(gfx::models::DefaultObj* obj, const char* n
     return locator != nullptr ? locator : obj->m_Locators->find(index);
 }
 
-// Gives the locator `name` of `dst`'s render object the rotation of `src`'s.
+/** Gives the locator `name` of `dst`'s render object the rotation of `src`'s. */
 // FAKE: always_inline: main has both copies inline; clang's cost is 585 against 569.
 __attribute__((always_inline)) inline void CopyLocatorRot(ModelCtrl& dst, const ModelCtrl& src, const char* name) {
     gfx::lct::Locator* srcLct = FindLocator(src.m_Model->getCurrentObj(), name);
@@ -629,7 +621,7 @@ __attribute__((always_inline)) inline void CopyLocatorRot(ModelCtrl& dst, const 
     dstLct->m_Rotate->set(*reinterpret_cast<const nn::util::Vector3fType*>(&srcLct->m_Rotate->m_Vec));
 }
 
-// The style seen from the other side.
+/** The style seen from the other side. */
 inline s32 GetReflectionStyle(s32 style) {
     switch (style) {
     case 0: return 1;
@@ -642,7 +634,7 @@ inline s32 GetReflectionStyle(s32 style) {
     }
 }
 
-// The model's render object when it is a PeraChara, or null.
+/** The model's render object when it is a PeraChara, or null. */
 inline gfx::models::PeraChara* GetPera(const base::ModelUnit* unit) {
     bool isPera = typeid(gfx::models::PeraChara) == *reinterpret_cast<const std::type_info*>(unit->m_TypeInfo);
     gfx::models::DefaultObj* obj = unit->obj;
@@ -651,7 +643,6 @@ inline gfx::models::PeraChara* GetPera(const base::ModelUnit* unit) {
 
 }  // namespace
 
-// 0x7100a86f38
 void SlitModelCtrl::update(const ModelCtrl& owner, bool slitMode) {
     gfx::ReflectionObj* scene = gfx::g_Manager->m_Renderer->find<gfx::ReflectionObj>("ReflectionObj");
     bool reflects = scene != nullptr && scene->m_IsModelReflectionEnabled;

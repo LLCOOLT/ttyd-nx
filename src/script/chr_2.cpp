@@ -28,11 +28,13 @@ static const s32 AccessDirType_Front_OmoteOK = 0xf;
 static const s32 AccessDirType_FrontLeftRight = 0xb;
 static const s32 AccessDirType_NpcLike = 0xc;
 
+/** Makes a character one that Mario can talk to or look at. */
 static void CreateAccess(ChrHandle handle) {
     handle->createAccess();
     as::Context::current()->done();
 }
 
+/** Lets Mario access the character. */
 static void EnableAccess(ChrHandle handle) {
     if (wld::chr::Access* access = handle->m_Access) {
         access->state = 0;
@@ -40,6 +42,7 @@ static void EnableAccess(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+/** Keeps Mario from accessing the character. */
 static void DisableAccess(ChrHandle handle) {
     if (wld::chr::Access* access = handle->m_Access) {
         access->state = -1;
@@ -47,21 +50,25 @@ static void DisableAccess(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+/** Sets the balloon that shows when Mario can access the character, and what the access does. */
 static void SetAccessBalloonType(ChrHandle handle, s32 balloonType, s32 actionType) {
     handle->setAccessBalloonType(balloonType, actionType);
     as::Context::current()->done();
 }
 
+/** Sets the height of the balloon as a share of the character's height. */
 static void SetAccessBalloonOffsRate(ChrHandle handle, f32 rate) {
     handle->setAccessBalloonOffsRate(rate);
     as::Context::current()->done();
 }
 
+/** Sets how far above the character the balloon is. */
 static void SetAccessBalloonOffsHeight(ChrHandle handle, f32 height) {
     handle->setAccessBalloonOffsHeight(height);
     as::Context::current()->done();
 }
 
+/** Sets the side the balloon is on. */
 static void SetAccessBalloonDir(ChrHandle handle, s32 dir) {
     if (wld::chr::Access* access = handle->m_Access) {
         access->balloonDir = dir;
@@ -69,57 +76,65 @@ static void SetAccessBalloonDir(ChrHandle handle, s32 dir) {
     as::Context::current()->done();
 }
 
+/** Limits the access to directions within `range` of `dir`. */
 static void SetAccessLimit(ChrHandle handle, f32 dir, f32 range) {
     handle->setAccessLimit(dir, range);
     as::Context::current()->done();
 }
 
+/** Sets how the direction of the access is taken. */
 static void SetAccessDirType(ChrHandle handle, s32 type) {
     handle->m_AccessDirType = type;
     as::Context::current()->done();
 }
 
+/** Makes the reach of the access larger. */
 static void SetAccessRangePlus(ChrHandle handle, f32 plus) {
     handle->m_AccessRangePlus = plus;
     as::Context::current()->done();
 }
 
-// 0x710058a8f0
+/** Turns the shape on that Mario must touch to access the character. */
 static void EnableAccessRange(ChrHandle handle) {
     wld::chr::FindPart(handle.unchecked()->m_HitShape, "access")->enabled = true;
     as::Context::current()->done();
 }
 
-// 0x710058a9e0
+/** Turns the shape off that Mario must touch to access the character. */
 static void DisableAccessRange(ChrHandle handle) {
     wld::chr::FindPart(handle.unchecked()->m_HitShape, "access")->enabled = false;
     as::Context::current()->done();
 }
 
+/** Where the access shape is, from the character. */
 static math::Vec3 GetAccessOffsetPos(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_AccessOffsetPos;
 }
 
+/** The x of GetAccessOffsetPos. */
 static f32 GetAccessOffsetPosX(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_AccessOffsetPos.get_x();
 }
 
+/** The y of GetAccessOffsetPos. */
 static f32 GetAccessOffsetPosY(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_AccessOffsetPos.get_y();
 }
 
+/** The z of GetAccessOffsetPos. */
 static f32 GetAccessOffsetPosZ(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_AccessOffsetPos.get_z();
 }
 
+/** Moves the access shape against the character. */
 static void SetAccessOffsetPos(ChrHandle handle, math::Vec3 v) {
     Chr* chr = handle.operator->();
     chr->m_AccessOffsetPos = v;
@@ -127,35 +142,41 @@ static void SetAccessOffsetPos(ChrHandle handle, math::Vec3 v) {
     as::Context::current()->done();
 }
 
+/** Sets the angle of the access. */
 static void SetAccessAngle(ChrHandle handle, f32 angle) {
     handle->m_AccessAngle = angle;
     as::Context::current()->done();
 }
 
+/** The width of the access shape. */
 static f32 GetAccessWidth(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_AccessSize.get_x();
 }
 
+/** The height of the access shape. */
 static f32 GetAccessHeight(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_AccessSize.get_y();
 }
 
+/** The depth of the access shape. */
 static f32 GetAccessDepth(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_AccessSize.get_z();
 }
 
+/** The size of the access shape. */
 static math::Vec3 GetAccessSize(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_AccessSize;
 }
 
+/** Sets the size of the access shape. */
 static void SetAccessSize(ChrHandle handle, math::Vec3 v) {
     Chr* chr = handle.operator->();
     chr->m_AccessSize = v;

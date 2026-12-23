@@ -19,16 +19,16 @@ namespace gfx {
 
 namespace {
 
-// The constant buffer slot the fog parameters are bound to, and the size bound there.
+/** The constant buffer slot the fog parameters are bound to, and the size bound there. */
 const s32 PARAMS_SLOT = 6;
 const size_t PARAMS_BOUND_SIZE = 0x70;
 
-// The fog's own constants and the camera's, as the fog's pixel shader reads them.
+/** The fog's own constants and the camera's, as the fog's pixel shader reads them. */
 const s32 BLOCK_SLOT = 4;
 const s32 CAMERA_SLOT = 2;
 const size_t CAMERA_BLOCK_SIZE = 0x1f0;
 
-// 1 / (end - start), or 1 for a range shorter than 1.
+/** 1 / (end - start), or 1 for a range shorter than 1. */
 f32 InverseRange(f32 start, f32 end) {
     if (std::fabs(end - start) < 1.0f) {
         return 1.0f;
@@ -36,12 +36,12 @@ f32 InverseRange(f32 start, f32 end) {
     return 1.0f / (end - start);
 }
 
-// The row's four floats, to be stored one at a time.
+/** The row's four floats, to be stored one at a time. */
 f32* Lane(float32x4_t& row) {
     return reinterpret_cast<f32*>(&row);
 }
 
-// Copies a row as two 8-byte halves, the high half first, as the parameter object takes them.
+/** Copies a row as two 8-byte halves, the high half first, as the parameter object takes them. */
 void CopyRow(float32x4_t& to, const float32x4_t& from) {
     u64* destination = reinterpret_cast<u64*>(&to);
     const u64* source = reinterpret_cast<const u64*>(&from);
@@ -49,7 +49,7 @@ void CopyRow(float32x4_t& to, const float32x4_t& from) {
     destination[0] = source[0];
 }
 
-// The same with both halves loaded first.
+/** The same with both halves loaded first. */
 void CopyRowLoadedFirst(float32x4_t& to, const float32x4_t& from) {
     u64* destination = reinterpret_cast<u64*>(&to);
     const u64* source = reinterpret_cast<const u64*>(&from);
@@ -59,14 +59,13 @@ void CopyRowLoadedFirst(float32x4_t& to, const float32x4_t& from) {
     destination[0] = low;
 }
 
-// Four lanes picked by byte index (0-15 from `a`, 16-31 from `b`), two lanes per half.
+/** Four lanes picked by byte index (0-15 from `a`, 16-31 from `b`), two lanes per half. */
 float32x4_t Lookup(float32x4_t a, float32x4_t b, uint8x8_t low, uint8x8_t high) {
     uint8x16x2_t table = {{vreinterpretq_u8_f32(a), vreinterpretq_u8_f32(b)}};
     return vcombine_f32(vreinterpret_f32_u8(vqtbl2_u8(table, low)), vreinterpret_f32_u8(vqtbl2_u8(table, high)));
 }
 
-// The rotation matrix of a unit quaternion as three rows, built with whole-vector operations
-// (the vectorised form of nn::util::neon::MatrixFromQuaternion that main's fog code has inlined).
+/** The rotation matrix of a unit quaternion as three rows, built with whole-vector operations. */
 void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& row1, float32x4_t& row2) {
     using namespace nn::util::neon;
     const uint32x4_t xyzMask = {0xffffffffu, 0xffffffffu, 0xffffffffu, 0u};
@@ -109,7 +108,7 @@ void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& row1, float32x4
     row2 = Lookup(diagonal, last, row2Low, row2High);
 }
 
-// Initializes `sampler` with the default info `setup` changes, and registers it.
+/** Initializes `sampler` with the default info `setup` changes, and registers it. */
 inline nn::gfx::DescriptorSlot InitializeSampler(nn::gfx::Sampler* sampler,
                                            const std::function<void(nn::gfx::SamplerInfo&)>& setup) {
     nn::gfx::SamplerInfo info = {};
@@ -123,7 +122,6 @@ inline nn::gfx::DescriptorSlot InitializeSampler(nn::gfx::Sampler* sampler,
 
 }  // namespace
 
-// 0x710038719c
 ExponentialFog::ExponentialFog(Manager& manager)
     : ScreenSpaceObj(manager, InitArg(2)),
       m_Params{
@@ -164,14 +162,13 @@ ExponentialFog::ExponentialFog(Manager& manager)
     m_HeightFogEnable = false;
 }
 
-// 0x71003887ec
 ExponentialFog::~ExponentialFog() {
     util::FinalizeBlendState(&m_BlendState);
     m_Sampler.Finalize(&g_Manager->m_Device);
     m_Uniform.finalize();
 }
 
-// 0x71003877dc
+/** Follows the screen size and writes the fog constants. */
 void ExponentialFog::calc() {
     ScreenSpaceObj::calc();
 
@@ -223,7 +220,7 @@ void ExponentialFog::calc() {
     m_Uniform.unmap();
 }
 
-// 0x7100387d78
+/** Draws the fog over the frame buffer with the shader its two switches pick. */
 void ExponentialFog::draw(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->setRenderTarget(buffer, 0);
@@ -258,11 +255,12 @@ void ExponentialFog::draw(CommandBuffer& buffer) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
-// 0x7100387ed8
+/** Handles no event. */
 bool ExponentialFog::onEvent(s32 event, const void* arg) {
     return false;
 }
 
+/** The "expfog" parameters; with "visible" off the others are left alone. */
 void ExponentialFog::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix("expfog");
     if (exchangeVisible(archive)) {
@@ -286,8 +284,7 @@ void ExponentialFog::exchangeParams(ParamArchive& archive) {
     archive.popPrefix();
 }
 
-// Writes the four rows into the parameter object's first set, with the clip row's three switches.
-// 0x7100388218
+/** Writes the four rows into the parameter object's first set, with the clip row's three switches. */
 void ExponentialFog::writeParams(const float32x4_t& dist, const float32x4_t& height, const float32x4_t& clip,
                                  const float32x4_t& color) {
     ExponentialFogParamsObj* obj = m_ParamsObj;
@@ -306,7 +303,7 @@ void ExponentialFog::writeParams(const float32x4_t& dist, const float32x4_t& hei
 
 EventFog::~EventFog() {}
 
-// 0x71003882a4
+/** Event 1 hides the fog as a script would. */
 bool EventFog::onEvent(s32 event, const void* arg) {
     if (event == 1) {
         m_HideFlags |= HIDE_BY_SCRIPT;
@@ -314,10 +311,10 @@ bool EventFog::onEvent(s32 event, const void* arg) {
     return event == 1;
 }
 
-// Has no parameters of its own in the render parameter files.
+/** Has no parameters of its own in the render parameter files. */
 void EventFog::exchangeParams(ParamArchive& archive) {}
 
-// 0x71003882c8
+/** The same as the base's, into the second four rows and the second flag. */
 void EventFog::writeParams(const float32x4_t& dist, const float32x4_t& height, const float32x4_t& clip,
                            const float32x4_t& color) {
     ExponentialFogParamsObj* obj = m_ParamsObj;
@@ -334,7 +331,6 @@ void EventFog::writeParams(const float32x4_t& dist, const float32x4_t& height, c
     CopyRowLoadedFirst(obj->m_Params[7], color);
 }
 
-// 0x7100388354
 ExponentialFogParamsObj::ExponentialFogParamsObj(Manager& manager) : RenderObj(manager) {
     m_Uniform.initialize(m_Manager->m_BufferMemory, sizeof(Block));
     m_Uniform.clear<Block>();
@@ -342,11 +338,13 @@ ExponentialFogParamsObj::ExponentialFogParamsObj(Manager& manager) : RenderObj(m
 
 ExponentialFogParamsObj::~ExponentialFogParamsObj() {}
 
+/** Finalizes the uniform buffer. */
 bool ExponentialFogParamsObj::destroy() {
     m_Uniform.finalize();
     return true;
 }
 
+/** Writes the parameters and the two flags into the next uniform buffer, then clears the flags. */
 void ExponentialFogParamsObj::calc() {
     Block* block = m_Uniform.map<Block>();
     for (s32 i = 0; i < PARAM_COUNT; i++) {
@@ -358,6 +356,7 @@ void ExponentialFogParamsObj::calc() {
     m_Pulse1 = false;
 }
 
+/** Binds the uniform buffer to the pixel shaders' slot 6. */
 void ExponentialFogParamsObj::draw(CommandBuffer& buffer) {
     nn::gfx::GpuAddress address;
     m_Uniform.getGpuAddress(&address);

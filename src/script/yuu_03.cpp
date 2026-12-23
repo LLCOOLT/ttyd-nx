@@ -50,8 +50,10 @@ const s32 RUNNER_N = 4;     // ノコリン
 const s32 RUNNER_J = 5;     // 情報屋
 const s32 RUNNER_KIND_NUM = 6;
 
-// The parameters of one kind of runner (data::minigame::paper::s_data of the data module
-// "Runner", 0x28 bytes). Only what the race reads is mapped.
+/**
+ * The parameters of one kind of runner (data::minigame::paper::s_data of the data module "Runner", 0x28
+ * bytes). Only what the race reads is mapped.
+ */
 struct RunnerData {
     const char* m_Id;  // 0x00: the kind's name (キノピオ, ...)
     f32 m_JumpAhead;   // 0x08: how far ahead a step up makes the runner jump
@@ -64,8 +66,10 @@ struct RunnerData {
     u8 pad_24[0x28 - 0x24];
 };
 
-// One AI pattern of the runners (data::minigame::paper::s_data of the data module "RunnerAI",
-// 0x58 bytes): its name and how many moves it has.
+/**
+ * One AI pattern of the runners (data::minigame::paper::s_data of the data module "RunnerAI", 0x58 bytes):
+ * its name and how many moves it has.
+ */
 struct RunnerAIData {
     const char* m_Id;      // 0x00
     s32 m_Num;             // 0x08: setupRunner draws a move from 0 to m_Num
@@ -84,7 +88,7 @@ struct RunnerAIData {
     u8 pad_54[0x58 - 0x54];
 };
 
-// One runner of the race (0x80 bytes; Race::m_Runners holds SENSYU_NUM of them).
+/** One runner of the race (0x80 bytes; Race::m_Runners holds SENSYU_NUM of them). */
 struct Runner {
     s32 m_Index;          // 0x00: the runner's place in the crowd ("sensyu%d")
     s32 m_Kind;           // 0x04: RUNNER_*
@@ -117,8 +121,10 @@ const s32 RUNNER_STATE_FALL = 3;
 const s32 RUNNER_STATE_FALLEN = 4;  // into a hole
 const s32 RUNNER_STATE_GOAL = 5;
 
-// The share of each AI pattern of the crowd (the data module "AIper"; g_AIPattern names the
-// entry): the per cent and the number of runners of each of the four (0x7102608b38).
+/**
+ * The share of each AI pattern of the crowd (the data module "AIper"; g_AIPattern names the entry): the per
+ * cent and the number of runners of each of the four.
+ */
 struct AIShare {
     const char* m_Id;  // 0x00
     struct {
@@ -127,13 +133,13 @@ struct AIShare {
     } m_Shares[4];  // 0x08: 25 each by default
 };
 
-// The state the race keeps of one fan (g_Fans, 0x90 bytes).
+/** The state the race keeps of one fan (g_Fans, 0x90 bytes). */
 struct Fan {
     Fan() {}
     // The box of the map's shape, and its rotation turned back (the box's local axes as rows).
     Fan(const collision::shape::OBB& box, const math::Mtx43& local) : m_Box(box), m_Local(local) {}
 
-    // Whether `pos` is inside the box.
+    /** Whether `pos` is inside the box. */
     bool contains(const math::Vec3& pos) const {
         math::Vec3 local(nn::util::neon::VectorTransformNormal((pos - m_Box.GetCenter())._v, m_Local._m));
         return -m_Box.extent.get_x() < local.get_x() && local.get_x() < m_Box.extent.get_x() &&
@@ -145,12 +151,11 @@ struct Fan {
     math::Mtx43 m_Local;          // 0x50
 };
 
-// Whether the race runs (setPlaying; 0x7102608720) and whether it has ended (setFinish;
-// 0x7102608721): two globals of their own, stored one at a time (restart).
+// Whether the race runs (setPlaying) and whether it has ended (setFinish).
 extern HIDDEN bool g_RacePlaying;
 extern HIDDEN u8 g_RaceFinished;
 
-// The race (0x7102608728).
+/** The race. */
 struct Race {
     Runner* m_Runners;  // 0x00: GetMassWork().num of them (initRace)
     s32 m_Ranking;     // the final place (getRanking): m_MarioPlace when Mario passes x 302
@@ -160,10 +165,10 @@ struct Race {
 
 static Race g_Race;
 
-// The "Runner" data of each kind (resetRace; 0x7102608740).
+/** The "Runner" data of each kind (resetRace). */
 extern HIDDEN const RunnerData* g_RunnerData[RUNNER_KIND_NUM];
 
-// How many runners of each kind run (0x7102608770).
+/** How many runners of each kind run. */
 struct Runners {
     s32 m_Kino;
     s32 m_Chu;
@@ -177,16 +182,20 @@ struct Runners {
 };
 
 extern HIDDEN Runners g_Runners;
-// The course: six lanes of 78 heights the runners follow (0x710260878c; initRace fills them from
-// s_Course, -50 where the course has a hole 'X').
+/**
+ * The course: six lanes of 78 heights the runners follow (initRace fills them from s_Course, -50 where the
+ * course has a hole 'X').
+ */
 extern HIDDEN s16 g_Course[6][78];
-// Pending controller shakes of runners brushing past Mario (0x7102608788; two per brush, one
+// Pending controller shakes of runners brushing past Mario (two per brush, one
 // played every other frame).
 extern HIDDEN s32 g_TouchCount;
-// The race's draw of the crowd's AI patterns (0x7102608b38).
+// The race's draw of the crowd's AI patterns.
 static AIShare g_AIShare;
-// The course map (0x7100ccb67c): the tiles of the 78 columns as two digits each (updateRace),
-// their heights as two digits each (initRace), then the six lanes, 'X' where the lane has a hole.
+/**
+ * The course map: the tiles of the 78 columns as two digits each (updateRace), their heights as two digits
+ * each (initRace), then the six lanes, 'X' where the lane has a hole.
+ */
 static const char s_Course[] =
     "000000000000000000000000000000001617181929121314152922232902030405112907080910000000000000290000242526272828282828000000000000000000000000000000000000000000"
     "000000000000000000000000000000000000000000000000000000000000000000000000000000747474747474744949242400000000000000000000000000000000000000000000000000000000"
@@ -197,13 +206,11 @@ static const char s_Course[] =
     "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOXXOOOOOOOOXXOOOOOOOOOOOOOOXXXXOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO"
     "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOXXOOOOOOOOXXOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO";
 
-// 0x7100a2c6c0: the file's globals (the static initialiser, _GLOBAL__sub_I_yuu_03.cpp).
-// The loops of the crowd (0x7102608230), then the voices of the special runners (RUNNER_L, N, J;
-// 0x7102608270, RACE_VOICE), brought back to full volume when the race starts; their actors
-// follow (0x71026082a0).
-// FAKE: each element built by the null-pointer constructor (not constexpr), as main constructs
-// them in the static initialiser rather than in .data; one array, as main addresses the voices
-// from the loops' base there.
+// The loops of the crowd, then the voices of the special runners (RUNNER_L, N, J) from RACE_VOICE on,
+// brought back to full volume when the race starts; their actors follow.
+// FAKE: each element built by the null-pointer constructor (not constexpr), as main constructs them in
+// the static initialiser rather than in .data; one array, as main addresses the voices from the loops'
+// base there.
 const s32 RACE_VOICE = 4;
 snd::Handle g_RunnerSe[7] = {
     snd::Handle(static_cast<const snd::HandlePtr*>(nullptr)),
@@ -219,19 +226,19 @@ snd::Handle g_RaceActors[3] = {
     snd::Handle(static_cast<const snd::HandlePtr*>(nullptr)),
     snd::Handle(static_cast<const snd::HandlePtr*>(nullptr)),
 };
-// The power of each fan by name (setFanName, setFanPow; 0x71026082d0).
+// The power of each fan by name (setFanName, setFanPow).
 std::unordered_map<std::string, f32> g_FanPow;
-// The AI patterns of the "RunnerAI" data by name (0x71026082f8).
+// The AI patterns of the "RunnerAI" data by name.
 std::unordered_map<std::string, const RunnerAIData*> g_AIPatterns;
-// The name of the "AIper" entry the crowd's patterns are drawn by (setAIpattern; 0x7102608320).
+// The name of the "AIper" entry the crowd's patterns are drawn by (setAIpattern).
 std::string g_AIPattern = "デフォルト";
-// The state of each fan (0x7102608338).
+// The state of each fan.
 std::unordered_map<std::string, Fan> g_Fans;
 
 }  // namespace yuu_03
 
-const s32 SENSYU_NUM = 700;  // 0x7100d4fcd8
-const s32 EXT_NUM = 700;  // 0x7100d4fcdc
+const s32 SENSYU_NUM = 700;
+const s32 EXT_NUM = 700;
 
 namespace yuu_03 {
 
@@ -243,7 +250,7 @@ void setupRunner(wld::fld::nannpc::MassNpc* npc, Runner* runner, s32 kind, const
 
 }  // namespace yuu_03
 
-// The runners and the fans of the race (0x7100efb9d0), the entries of the crowd.
+/** The runners and the fans of the race, the entries of the crowd. */
 static const wld::fld::nannpc::Entry s_RaceEntries[] = {
     {"キノピオ", "N_WaitA1", 0.0f},
     {"キノピオ", "N_WaitA1", 4.0f},
@@ -338,7 +345,6 @@ static const wld::fld::nannpc::Entry s_RaceEntries[] = {
 };
 
 // FAKE: main has the field manager's getElf here, among the race's code.
-// 0x7100a2a884
 fs::ElfFile* wld::fld::Manager::getElf(const char* name) {
     if (m_FieldDataElf == nullptr) {
         return nullptr;
@@ -352,9 +358,10 @@ fs::ElfFile* wld::fld::Manager::getElf(const char* name) {
 
 namespace yuu_03 {
 
-// 0x7100a23f60
-// Plays the loop `name` at the actor of `runner` ("sensyu%d") silent; the special runners keep
-// the voice and its actor (g_RunnerSe from RACE_VOICE, g_RaceActors) for setPlaying.
+/**
+ * Plays the loop `name` at the actor of `runner` ("sensyu%d") silent; the special runners keep the voice and
+ * its actor (g_RunnerSe from RACE_VOICE, g_RaceActors) for setPlaying.
+ */
 void playRunnerSe(const Runner& runner, const std::string& name) {
     snd::Handle actor;
     snd::Handle voice;
@@ -375,8 +382,7 @@ void playRunnerSe(const Runner& runner, const std::string& name) {
     }
 }
 
-// 0x7100a252d0
-// The crowd's init hook: the runners' table, the race reset and the six lanes of the course.
+/** The crowd's init hook: the runners' table, the race reset and the six lanes of the course. */
 void initRace() {
     g_RacePlaying = false;
     g_RaceFinished = false;
@@ -400,9 +406,10 @@ void initRace() {
     }
 }
 
-// 0x7100a2aa70
-// Starts `runner` as a runner of `kind` with the AI pattern `pattern` at the pose `npc`: its
-// stamina, a move of the pattern, a free start place in its row and its motion.
+/**
+ * Starts `runner` as a runner of `kind` with the AI pattern `pattern` at the pose `npc`: its stamina, a move
+ * of the pattern, a free start place in its row and its motion.
+ */
 void setupRunner(wld::fld::nannpc::MassNpc* npc, Runner* runner, s32 kind, const std::string& pattern) {
     runner->m_Kind = kind;
     f32 stamina = g_RunnerData[static_cast<u32>(kind)]->m_Stamina +
@@ -419,7 +426,7 @@ void setupRunner(wld::fld::nannpc::MassNpc* npc, Runner* runner, s32 kind, const
     npc->pos.set_x(x);
     npc->pos.set_y(0.0f);
     // Draws a z in the row until no runner before stands within 3 in x and 0.14 in z (at most 100
-    // draws). A do-while walking the table by pointer: main keeps the overlap flag to the loop's end.
+    // draws).
     s32 tries = 0;
     bool overlap;
     do {
@@ -470,13 +477,13 @@ void setupRunner(wld::fld::nannpc::MassNpc* npc, Runner* runner, s32 kind, const
     npc->texId = texId;
 }
 
-// The vibration of a runner touching Mario at `pos`.
+/** The vibration of a runner touching Mario at `pos`. */
 static void PlayTouch(const math::Vec3& pos) {
     snd::se::PlayPos("", "VIB_NPC_tou_Touch", snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()),
                      snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
-// Plays the crowd loop `se` silent into `handle` (resetRace).
+/** Plays the crowd loop `se` silent into `handle` (resetRace). */
 static inline void PlayCrowdLoop(snd::Handle& handle, const std::string& se) {
     if (!se.empty()) {
         handle = snd::se::Play("", se.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
@@ -484,25 +491,27 @@ static inline void PlayCrowdLoop(snd::Handle& handle, const std::string& se) {
     }
 }
 
-// Sets up a plain runner with the AI pattern `pattern`; `name` (its audience loop) is not used.
+/** Sets up a plain runner with the AI pattern `pattern`; `name` (its audience loop) is not used. */
 static inline void SetupCrowdRunner(wld::fld::nannpc::MassNpc* npc, Runner* runner, s32 kind, std::string name,
                                     std::string pattern) {
     setupRunner(npc, runner, kind, pattern);
 }
 
+/** setupRunner, for a special runner. */
 static inline void SetupSpecialRunner(wld::fld::nannpc::MassNpc* npc, Runner* runner, s32 kind, std::string pattern) {
     setupRunner(npc, runner, kind, pattern);
 }
 
-// One entry of the data module "AIper": the share of each AI pattern, in per cent.
+/** One entry of the data module "AIper": the share of each AI pattern, in per cent. */
 struct AIPerData {
     const char* m_Id;
     f32 m_Per[4];
 };
 
-// 0x7100a29130
-// Puts the race back to its start: the runners' data and AI patterns from the map's data
-// modules, the crowd's kinds and patterns drawn, every loop stopped and the runners set up again.
+/**
+ * Puts the race back to its start: the runners' data and AI patterns from the map's data modules, the
+ * crowd's kinds and patterns drawn, every loop stopped and the runners set up again.
+ */
 void resetRace() {
     g_Race.m_Ranking = 0;
     g_Race.m_NowRanking = 1;
@@ -768,8 +777,7 @@ void resetRace() {
     g_TouchCount = 0;
 }
 
-// The height of the course at (x, z): g_Course's cell, in tenths, or -50 off the course and in
-// its holes.
+/** The height of the course at (x, z): g_Course's cell, in tenths, or -50 off the course and in its holes. */
 static inline f32 GetCourseHeight(f32 x, f32 z) {
     if (x < -43.0f || x >= 347.0f || z < -15.0f || z >= 15.0f) {
         return -50.0f;
@@ -782,7 +790,7 @@ static inline f32 GetCourseHeight(f32 x, f32 z) {
     return height * 0.1f;
 }
 
-// The course's tile (the two digits of s_Course) under x, or 0 past the goal.
+/** The course's tile (the two digits of s_Course) under x, or 0 past the goal. */
 static inline u32 GetCourseTile(f32 x) {
     u32 tile = 0;
     if (!(x > 302.0f)) {
@@ -792,7 +800,7 @@ static inline u32 GetCourseTile(f32 x) {
     return tile;
 }
 
-// A random motion of the running entries of the runner's kind (the special runners have one).
+/** A random motion of the running entries of the runner's kind (the special runners have one). */
 static inline void SetRunAnime(wld::fld::nannpc::MassNpc* npc, s32 kind) {
     s32 anime = 40;
     switch (kind) {
@@ -819,7 +827,7 @@ static inline void SetRunAnime(wld::fld::nannpc::MassNpc* npc, s32 kind) {
     npc->texId = anime;
 }
 
-// A random motion of the waiting entries of the runner's kind.
+/** A random motion of the waiting entries of the runner's kind. */
 static inline void SetWaitAnime(wld::fld::nannpc::MassNpc* npc, s32 kind) {
     s32 anime = 39;
     switch (kind) {
@@ -846,7 +854,7 @@ static inline void SetWaitAnime(wld::fld::nannpc::MassNpc* npc, s32 kind) {
     npc->texId = anime;
 }
 
-// A random motion of the excited entries of the runner's kind.
+/** A random motion of the excited entries of the runner's kind. */
 static inline void SetExciteAnime(wld::fld::nannpc::MassNpc* npc, s32 kind) {
     s32 anime = 83;
     switch (kind) {
@@ -873,9 +881,10 @@ static inline void SetExciteAnime(wld::fld::nannpc::MassNpc* npc, s32 kind) {
     npc->texId = anime;
 }
 
-// The runner starts (`on`) or stops cheering: the motion of the pose `pose` (0 to 3, the start
-// and goal entries' lowest frame) for the plain kinds, the special runners' own motion from its
-// start.
+/**
+ * The runner starts (`on`) or stops cheering: the motion of the pose `pose` (0 to 3, the start and goal
+ * entries' lowest frame) for the plain kinds, the special runners' own motion from its start.
+ */
 static inline void SetCheerAnime(wld::fld::nannpc::MassNpc* npc, s32 kind, s32 pose, bool on) {
     switch (kind) {
     case RUNNER_KINO:
@@ -902,13 +911,13 @@ static inline void SetCheerAnime(wld::fld::nannpc::MassNpc* npc, s32 kind, s32 p
     }
 }
 
-// Whether `value` is 0, but for the rounding.
+/** Whether `value` is 0, but for the rounding. */
 static inline bool IsZero(f32 value) {
     f32 abs = __builtin_fabsf(value);
     return abs <= FLT_EPSILON || abs <= abs * FLT_EPSILON;
 }
 
-// The power (per frame) of the last fan whose box holds `pos`; `any` also takes negative powers.
+/** The power (per frame) of the last fan whose box holds `pos`; `any` also takes negative powers. */
 static inline f32 GetFanPower(const math::Vec3& pos, bool any) {
     const std::unordered_map<std::string, Fan>& fans = g_Fans;
     f32 power = 0.0f;
@@ -926,7 +935,7 @@ static inline f32 GetFanPower(const math::Vec3& pos, bool any) {
     return power;
 }
 
-// The direction from `pos` to 5 ahead at the side `side`, its side part scaled by `stamina`.
+/** The direction from `pos` to 5 ahead at the side `side`, its side part scaled by `stamina`. */
 static inline math::Vec3 GetSteer(const math::Vec3& pos, f32 side, f32 stamina) {
     math::Vec3 dir = math::Vec3(pos.get_x() + 5.0f, pos.get_y(), side) - pos;
     dir.Normalize();
@@ -935,7 +944,7 @@ static inline math::Vec3 GetSteer(const math::Vec3& pos, f32 side, f32 stamina) 
     return dir;
 }
 
-// The runner jumps.
+/** The runner jumps. */
 static inline void StartJump(Runner* runner) {
     const RunnerData* data = g_RunnerData[static_cast<u32>(runner->m_Kind)];
     runner->m_State = RUNNER_STATE_JUMP;
@@ -944,16 +953,17 @@ static inline void StartJump(Runner* runner) {
     runner->m_SpeedY = data->m_JumpSpeedY;
 }
 
-// The frames of the field timer this frame, in milliseconds.
+/** The frames of the field timer this frame, in milliseconds. */
 static inline f32 FieldStepMsec() {
     return sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * -16.666666f;
 }
 
-// 0x7100a25f10
-// The crowd's main hook, each frame of the race: Mario's place (the final one once he passes x
-// 302), the motion frames of the start and goal poses (entries 45-48), the fans' boxes (g_Fans,
-// rebuilt from g_FanPow and the map's shapes), each runner's run along its lane of g_Course by its
-// AI pattern, and the loops' volume and pitch.
+/**
+ * The crowd's main hook, each frame of the race: Mario's place (the final one once he passes x 302), the
+ * motion frames of the start and goal poses (entries 45-48), the fans' boxes (g_Fans, rebuilt from g_FanPow
+ * and the map's shapes), each runner's run along its lane of g_Course by its AI pattern, and the loops'
+ * volume and pitch.
+ */
 void updateRace() {
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     Runner* runner = g_Race.m_Runners;
@@ -962,8 +972,10 @@ void updateRace() {
     if (g_Race.m_Ranking == 0 && marioPos.get_x() >= 302.0f) {
         g_Race.m_Ranking = g_Race.m_MarioPlace;
     }
-    // By group (0 every running plain runner, 1 to 3 the plain kinds): the nearest distance to
-    // Mario and the farthest and nearest x.
+    /**
+     * By group (0 every running plain runner, 1 to 3 the plain kinds): the nearest distance to Mario and the
+     * farthest and nearest x.
+     */
     f32 nearest[4];
     f32 maxX[4];
     f32 minX[4];
@@ -1000,7 +1012,7 @@ void updateRace() {
         if (gmap == nullptr || gmap->m_HitShape == nullptr) {
             continue;
         }
-        collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape);
+        collision::object::ObjRoot* root = GetHitRoot(gmap->m_HitShape);
         for (auto& shape : root->m_Shapes) {
             std::string_view name = entry.first;
             auto* obj = shape.get();
@@ -1510,20 +1522,19 @@ void updateRace() {
 
 }  // namespace yuu_03
 
+/** Puts the runners and the crowd of the race on the map. */
 static void evt_ext_entry() {
     wld::fld::nannpc::SetupWithCount(EXT_NUM, s_RaceEntries, yuu_03::initRace, yuu_03::updateRace, nullptr);
     as::Context::current()->done();
 }
 
-// 0x7100a24b30
-// Adds the fan `fanName`, with no power yet.
+/** Adds the fan `fanName`, with no power yet. */
 static void setFanName(const as::string& fanName) {
     as::Context::current()->done();
     yuu_03::g_FanPow[std::string(fanName.c_str())] = 0.0f;
 }
 
-// 0x7100a24cc0
-// Sets the power of the fan `fanName`, if it was added.
+/** Sets the power of the fan `fanName`, if it was added. */
 static void setFanPow(const as::string& fanName, f32 v) {
     as::Context::current()->done();
     const std::unordered_map<std::string, f32>& fanPow = yuu_03::g_FanPow;
@@ -1533,14 +1544,14 @@ static void setFanPow(const as::string& fanName, f32 v) {
     yuu_03::g_FanPow[std::string(fanName.c_str())] = v;
 }
 
+/** Sets the pattern the runners run by. */
 static void setAIpattern(const as::string& pattern) {
     as::Context::current()->done();
     const as::basic_string& text = pattern;
     yuu_03::g_AIPattern.assign(text.data(), text.size());
 }
 
-// 0x7100a24950
-// Starts the race again: the fans cleared, the race stopped and reset.
+/** Starts the race again: the fans cleared, the race stopped and reset. */
 static void restart() {
     yuu_03::g_FanPow.clear();
     yuu_03::g_RacePlaying = false;
@@ -1549,6 +1560,7 @@ static void restart() {
     as::Context::current()->done();
 }
 
+/** Sets how many runners of each kind run. */
 static void setRunner(s32 kino, s32 chu, s32 bom, s32 l, s32 n, s32 j) {
     as::Context::current()->done();
     yuu_03::g_Runners.m_Kino = kino;
@@ -1559,6 +1571,7 @@ static void setRunner(s32 kino, s32 chu, s32 bom, s32 l, s32 n, s32 j) {
     yuu_03::g_Runners.m_J = j;
 }
 
+/** Sets the voices of the three special runners to full volume. */
 void SetRaceVoicesFullVolume() {
     for (s32 i = 0; i < 3; i++) {
         if (yuu_03::g_RunnerSe[yuu_03::RACE_VOICE + i].isValid()) {
@@ -1567,7 +1580,7 @@ void SetRaceVoicesFullVolume() {
     }
 }
 
-// 0x7100a24710
+/** Starts or stops the race. */
 static void setPlaying(bool playing) {
     yuu_03::g_RacePlaying = playing;
     if (playing) {
@@ -1576,16 +1589,19 @@ static void setPlaying(bool playing) {
     as::Context::current()->done();
 }
 
+/** How often the race was played. */
 static s32 getPlayCount() {
     as::Context::current()->done();
     return g_PouchData->yuugijouWork.yuu03PlayCount;
 }
 
+/** Sets how often the race was played. */
 static void setPlayCount(s32 v) {
     g_PouchData->yuugijouWork.yuu03PlayCount = v;
     as::Context::current()->done();
 }
 
+/** Entry `idx` of the race's ranking: rank, record, casino medals and the date. */
 static void getRanking(s32 idx, s32& rank, f32& record, s32& monte, as::string& date) {
     as::Context::current()->done();
     rank = g_PouchData->yuugijouWork.yuu03Ranking[idx].rank;
@@ -1596,6 +1612,7 @@ static void getRanking(s32 idx, s32& rank, f32& record, s32& monte, as::string& 
 
 static s32 getRanking() { return yuu_03::g_Race.m_Ranking; }
 
+/** Writes entry `idx` of the race's ranking. */
 static void setRanking(s32 idx, s32 rank, f32 record, s32 monte, as::string date) {
     g_PouchData->yuugijouWork.yuu03Ranking[idx].rank = rank;
     g_PouchData->yuugijouWork.yuu03Ranking[idx].record = record;
@@ -1606,13 +1623,14 @@ static void setRanking(s32 idx, s32 rank, f32 record, s32 monte, as::string date
 
 static s32 getNowRanking() { return yuu_03::g_Race.m_NowRanking; }
 
+/** Ends the race. */
 static void setFinish() {
     yuu_03::g_RaceFinished = true;
     as::Context::current()->done();
 }
 
 
-// The script API of namespace `yuu_03`.
+/** The script API of namespace `yuu_03`. */
 static as::RegisterGlobalProperty s_SENSYU_NUM("yuu_03", "as_s32 SENSYU_NUM", &SENSYU_NUM);
 static as::RegisterGlobalProperty s_EXT_NUM("yuu_03", "as_s32 EXT_NUM", &EXT_NUM);
 static as::RegisterGlobalFunction s_evt_ext_entry("yuu_03", asFUNCTION(evt_ext_entry), "void evt_ext_entry()");

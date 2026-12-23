@@ -6,7 +6,7 @@
 
 Branch and call targets are annotated with their function names; adrp/add and adrp/ldr pairs
 are resolved to the address they form, with the C string found there (if any) and, for a GOT
-slot, the symbol or address its dynamic relocation fills in. A light alternative to Ghidra drafts.
+slot, the symbol or address its dynamic relocation fills in. Lighter than tools/draft.py, which needs Ghidra.
 """
 import argparse
 import csv
@@ -72,10 +72,12 @@ class Image:
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("targets", nargs="*")
-    ap.add_argument("--range", nargs=2)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("targets", nargs="*", metavar="name|address")
+    ap.add_argument("--range", nargs=2, metavar=("START", "END"), help="disassemble this address range")
     a = ap.parse_args()
+    if not a.targets and not a.range:
+        ap.error("give a function or --range")
     rows = load_csv()
     by_addr = {r[0]: r for r in rows}
     by_name = {}

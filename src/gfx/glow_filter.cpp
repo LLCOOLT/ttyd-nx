@@ -1,7 +1,5 @@
-// gfx::GlowFilter.
-//
-// Lambda numbers: main numbers the element filters of _applyStencilMask $_0-$_1 and the
-// constructor's state lambdas $_2-$_5, so the constructor comes after _applyStencilMask here.
+// gfx::GlowFilter: the glow of the event scripts. The constructor comes after _applyStencilMask because the
+// game's lambda types are numbered in that order.
 
 #include <cmath>
 
@@ -23,8 +21,10 @@ static_assert(offsetof(GlowFilter, m_Elements) == 0x1320, "");
 
 namespace {
 
-// Writes the buffer to fill next with the 9-tap Gaussian of blur size `level` (the deviation
-// doubles with each size) and the tap step, and moves to the other buffer.
+/**
+ * Writes the buffer to fill next with the 9-tap Gaussian of blur size `level` (the deviation doubles with
+ * each size) and the tap step, and moves to the other buffer.
+ */
 void WriteBlurParams(UniformBuffer& buffer, s32 level, bool horizontal, f32 stepX, f32 stepY) {
     GlowFilter::BlurParams* params = static_cast<GlowFilter::BlurParams*>(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map());
     if (horizontal) {
@@ -56,8 +56,10 @@ void WriteBlurParams(UniformBuffer& buffer, s32 level, bool horizontal, f32 step
     buffer.m_Current ^= 1;
 }
 
-// Hands `camera`'s view to `manager`: its view and projection matrices (mode 0), or its eye
-// (mode 1). The scenes do the same (src/gfx/scene_obj.cpp).
+/**
+ * Hands `camera`'s view to `manager`: its view and projection matrices (mode 0), or its eye (mode 1). The
+ * scenes do the same (src/gfx/scene_obj.cpp).
+ */
 void SetElementView(element::Manager* manager, const Camera* camera, bool usesMatrices) {
     if (usesMatrices) {
         manager->m_ViewMode = 0;
@@ -73,15 +75,14 @@ void SetElementView(element::Manager* manager, const Camera* camera, bool usesMa
     }
 }
 
-// Clears a colour buffer to transparent black.
+/** Clears a colour buffer to transparent black. */
 inline void ClearTransparent(CommandBuffer& buffer, const util::TextureSet& target) {
     s32 current = buffer.m_Current;
     nn::gfx::ColorTargetView* view = target.m_Texture->m_Targets.get();
     buffer.m_Buffers[current].ClearColor(view, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
 }
 
-// Sets a texture of the pixel stage and its sampler in the buffer `current` of `buffer`. Main reads
-// the index first and takes the buffer after the slots.
+/** Sets a texture of the pixel stage and its sampler in the buffer `current` of `buffer`. */
 inline void BindTexture(CommandBuffer& buffer, s32 current, s32 index, const nn::gfx::DescriptorSlot& texture,
                         const nn::gfx::DescriptorSlot& sampler) {
     buffer.m_Buffers[current].SetTextureAndSampler(index, nn::gfx::ShaderStage_Pixel, texture, sampler);
@@ -89,10 +90,12 @@ inline void BindTexture(CommandBuffer& buffer, s32 current, s32 index, const nn:
 
 }  // namespace
 
-// Draws the glowing shapes of both scenes (the elements whose shapes carry the glow bit of the
-// special mask, gfx::util::SetSpecialMaskBit 0x4000) into the mask target, each with its camera's
-// constants: the "glow_mask" pass writes white with the shape's texture alpha times its opacity
-// and sets the stencil to 1 where it draws (m_StencilWrite). Inlined into draw.
+/**
+ * Draws the glowing shapes of both scenes (the elements whose shapes carry the glow bit of the special mask,
+ * gfx::util::SetSpecialMaskBit 0x4000) into the mask target, each with its camera's constants: the
+ * "glow_mask" pass writes white with the shape's texture alpha times its opacity and sets the stencil to 1
+ * where it draws (m_StencilWrite). Inlined into draw.
+ */
 void GlowFilter::_applyStencilMask(CommandBuffer& buffer) {
     if (m_MasksScene) {
         SceneObj* scene = m_Scene;
@@ -151,8 +154,10 @@ void GlowFilter::_applyStencilMask(CommandBuffer& buffer) {
     }
 }
 
-// Draws the glow source ("glow"): the frame's colour times the mask's alpha where the stencil is 1,
-// into the HDR buffer. Inlined into draw at link time (the name is invented).
+/**
+ * Draws the glow source ("glow"): the frame's colour times the mask's alpha where the stencil is 1, into the
+ * HDR buffer.
+ */
 void GlowFilter::_drawGlowSource(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     nn::gfx::DescriptorSlot frame = std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->getColorSlot(0);
@@ -172,7 +177,6 @@ void GlowFilter::_drawGlowSource(CommandBuffer& buffer) {
     buffer.current().SetDepthStencilState(&m_DepthStencil);
 }
 
-// 0x71009f3f58
 GlowFilter::GlowFilter(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
     for (s32 i = 0; i < 10; i++) {
@@ -200,7 +204,6 @@ GlowFilter::GlowFilter(Manager& manager)
         for (s32 dir = 0; dir < 2; dir++) {
             UniformBuffer& buffer = m_BlurBuffers[level][dir];
             buffer.initialize(memory, sizeof(BlurParams));
-            // One write per buffer: main picks the step after the first Map, not before a loop.
             WriteBlurParams(buffer, level, dir == 0, stepX, stepY);
             WriteBlurParams(buffer, level, dir == 0, stepX, stepY);
         }
@@ -211,7 +214,7 @@ GlowFilter::GlowFilter(Manager& manager)
     m_LinearSampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear); });
     for (s32 i = 0; i < 4; i++) {
-        // FAKE: byte addresses keep main's per-call add (no CSE with the array constructor's begin).
+        // FAKE: byte addresses keep the original's per-call add (no CSE with the array constructor's begin).
         util::TextureSet* blur = reinterpret_cast<util::TextureSet*>(
             reinterpret_cast<uintptr_t>(this) + offsetof(GlowFilter, m_BlurTargets) + i * sizeof(util::TextureSet));
         blur->initialize(800 >> i, 450 >> i, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr, nullptr);
@@ -273,7 +276,6 @@ GlowFilter::GlowFilter(Manager& manager)
     m_Quality = 1;
 }
 
-// 0x71009f4fc0
 GlowFilter::~GlowFilter() {
     m_PointSampler.finalize();
     util::FinalizeBlendState(&m_GlowBlend);
@@ -292,11 +294,12 @@ GlowFilter::~GlowFilter() {
     m_Finalizer.finalize();
 }
 
-// 0x71009f5ac8
-// The glow: the frame's colour under the glowing shapes' mask, blurred at each blur size from
-// m_Quality to the smallest, combined back up keeping the larger of each pair of sizes, and added
-// over the shared frame buffer. It runs after the post processing, on the LDR colours. The
-// passes are gfx::post::Bloom's with the bright pass replaced by the mask.
+/**
+ * The glow: the frame's colour under the glowing shapes' mask, blurred at each blur size from m_Quality to
+ * the smallest, combined back up keeping the larger of each pair of sizes, and added over the shared frame
+ * buffer. It runs after the post processing, on the LDR colours. The passes are gfx::post::Bloom's with the
+ * bright pass replaced by the mask.
+ */
 void GlowFilter::draw(CommandBuffer& buffer) {
     const int barrier = NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT;
     // Clears the glow source and every blur target.
@@ -405,7 +408,10 @@ void GlowFilter::draw(CommandBuffer& buffer) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
-// Resizes the blur targets when the screen size changes (event 0, with the new size). True for that event only.
+/**
+ * Resizes the blur targets when the screen size changes (event 0, with the new size). True for that event
+ * only.
+ */
 bool GlowFilter::onEvent(s32 event, const void* arg) {
     if (event == 0) {
         const nn::util::Float2* size = static_cast<const nn::util::Float2*>(arg);
@@ -421,7 +427,7 @@ bool GlowFilter::onEvent(s32 event, const void* arg) {
     return event == 0;
 }
 
-// Writes the frame's constants: the glow's strength and the blur steps of the four sizes.
+/** Writes the frame's constants: the glow's strength and the blur steps of the four sizes. */
 void GlowFilter::calc() {
     ScreenSpaceObj::calc();
     SetElementView(m_Elements[0].get(), m_CharaCamera, true);
@@ -455,7 +461,7 @@ void GlowFilter::calc() {
     }
 }
 
-// Has no parameters in the render parameter files.
+/** Has no parameters in the render parameter files. */
 void GlowFilter::exchangeParams(ParamArchive& archive) {}
 
 }  // namespace gfx

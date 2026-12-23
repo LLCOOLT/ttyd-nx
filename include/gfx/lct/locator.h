@@ -1,8 +1,7 @@
 #pragma once
 
 // gfx::lct: locators, transforms bound to a bone of a model, and the manager that keeps a model's
-// locators (RTTI gfx::lct::Locator, gfx::lct::Manager::WorldCallback). Member names are invented
-// (NAME_PROVENANCE.md).
+// locators (RTTI gfx::lct::Locator, gfx::lct::Manager::WorldCallback). Member names are invented.
 
 #include <algorithm>
 #include "gfx/srt.h"
@@ -18,24 +17,30 @@ namespace lct {
 
 class Manager;
 
-// A transform that follows a bone of the manager's model, or overrides it. The list node is the first
-// base (the constructor sets its self links before the Srt is built), while Srt, being dynamic, is
-// still the primary base at offset 0 and the node sits at 0x78.
+/**
+ * A transform that follows a bone of the manager's model, or overrides it. The list node is the first base
+ * (the constructor sets its self links before the Srt is built), while Srt, being dynamic, is still the
+ * primary base at offset 0 and the node sits at 0x78.
+ */
 class Locator : public nn::util::IntrusiveListBaseNode<Locator>, public Srt {
 public:
-    // A locator on bone `boneIndex` of the manager's model (0x7100254354).
+    /** A locator on bone `boneIndex` of the manager's model. */
     Locator(Manager* manager, s32 boneIndex);
-    ~Locator() override;  // 0x7100254718
+    ~Locator() override;
 
-    // Before the skeleton is calculated: saves the bone's local transform and replaces it by the
-    // locator's (or hides the bone), once per calculation (0x710025485c; DefaultObj::calcAnim).
+    /**
+     * Before the skeleton is calculated: saves the bone's local transform and replaces it by the locator's
+     * (or hides the bone), once per calculation (DefaultObj::calcAnim).
+     */
     void applyToBone();
-    // After it: reads back the bone's positions, restores the saved local transform and, with
-    // m_KeepsBounds, keeps the bone's shape bounds (0x7100254a84).
+    /**
+     * After it: reads back the bone's positions, restores the saved local transform and, with m_KeepsBounds,
+     * keeps the bone's shape bounds.
+     */
     void updateFromBone();
-    // The box around the bounding boxes of the bone's shape (0x7100254c64).
+    /** The box around the bounding boxes of the bone's shape. */
     void getShapeBounds(nn::util::Vector3fType* min, nn::util::Vector3fType* max) const;
-    // FAKE: the same, for TextPane::draw, which main inlines it into at the link.
+    // FAKE: the same, for TextPane::draw, which the original inlines it into at the link.
     void getShapeBoundsLate(nn::util::Vector3fType* min, nn::util::Vector3fType* max) const;
 
     Manager* m_Manager;  // 0x88
@@ -46,7 +51,7 @@ public:
     const nn::g3d::SkeletonObj* m_Skeleton;  // 0x98: the model's
     const char* m_Name;  // 0xa0: the bone's name (ui::Layer finds its part models by it)
     // The holders of the locator (ui::UI nodes release theirs and delete it at 0).
-    s32 m_RefCount;      // 0xa8: 0 from the constructor (0x7100254354)
+    s32 m_RefCount;  // 0xa8: 0 from the constructor
     u8 pad_ac[0xb0 - 0xac];
     SrtOrderVec3* m_Translate;  // 0xb0
     SrtOrderVec3* m_Scale;      // 0xb8
@@ -57,8 +62,8 @@ public:
     // The same in the space of the bone's parent (its local transform).
     nn::util::Vector3fType m_LocalPos;  // 0xe0
     bool m_IsVisible;          // 0xf0: ui::model::Show and Hide with a node set it
-    // A hidden locator zeroes its bone's scale instead of hiding the bone.
-    u8 m_HidesByScale;         // 0xf1
+    // Cleared to hide the bone without the locator's own visibility.
+    u8 m_IsShownByScale;         // 0xf1
     bool m_IsBoneVisible;      // 0xf2: the bone's visibility when the locator was made
     bool m_IsApplied;          // 0xf3: applyToBone replaced the bone's transform
     bool m_IsEnabled;          // 0xf4
@@ -81,31 +86,31 @@ static_assert(offsetof(Locator, m_BoundsMax) == 0x170, "Locator layout");
 typedef nn::util::IntrusiveList<Locator, nn::util::IntrusiveListBaseNodeTraits<Locator> >
     LocatorList;
 
-// The index of the bone called `name` in `skeleton`, or -1 (0x7100254e40).
+/** The index of the bone called `name` in `skeleton`, or -1. */
 s32 FindBoneIndex(const nn::g3d::SkeletonObj* skeleton, const char* name);
 
-// The locators of one model.
+/** The locators of one model. */
 class Manager {
 public:
-    // Hands each bone a locator overrides to it.
+    /** Hands each bone a locator overrides to it. */
     class WorldCallback : public nn::g3d::ICalculateWorldCallback {
     public:
         explicit WorldCallback(Manager* manager) : m_Manager(manager) {}
-        ~WorldCallback() override;  // 0x7100254d5c
-        void Exec(nn::g3d::CalculateWorldCallbackArg& arg, nn::g3d::WorldMtxManip& manip) override;  // 0x710025500c
+        ~WorldCallback() override;
+        void Exec(nn::g3d::CalculateWorldCallbackArg& arg, nn::g3d::WorldMtxManip& manip) override;
 
         Manager* m_Manager;  // 0x08
     };
 
-    // The locators of `model`, whose skeleton is `skeleton` (inlined into DefaultObj's
-    // constructor).
+    /** The locators of `model`, whose skeleton is `skeleton`. */
     Manager(ModelObj* model, const nn::g3d::SkeletonObj* skeleton)
         : m_Model(model), m_Skeleton(skeleton), m_Callback(this) {}
-    // The same, taking the skeleton of the model's g3d model (defined with DefaultObj's
-    // constructor, which inlines it).
+    /**
+     * The same, taking the skeleton of the model's g3d model (defined with DefaultObj's constructor, which
+     * inlines it).
+     */
     explicit Manager(ModelObj* model);
-    // Releases every locator's references until each is deleted (inlined into DefaultObj's
-    // constructor and destructor).
+    /** Releases every locator's references until each is deleted. */
     ~Manager() {
         while (!m_Locators.empty()) {
             Locator& locator = m_Locators.back();
@@ -121,25 +126,26 @@ public:
         }
     }
 
-    // The locator on the bone called `name`, created if there is none yet, with its reference
-    // count raised; null if the skeleton has no such bone (0x7100254d60).
+    /**
+     * The locator on the bone called `name`, created if there is none yet, with its reference count raised;
+     * null if the skeleton has no such bone.
+     */
     Locator* find(const char* name);
-    // The locator on bone `boneIndex`, created if there is none yet, with its reference count
-    // raised (0x7100254f40).
+    /** The locator on bone `boneIndex`, created if there is none yet, with its reference count raised. */
     Locator* find(s32 boneIndex);
-    // Whether bone `boneIndex` is shown (and, with `recursive`, every bone above it;
-    // 0x7100255314).
+    /** Whether bone `boneIndex` is shown (and, with `recursive`, every bone above it). */
     bool isBoneVisible(s32 boneIndex, bool recursive);
-    // The world matrix of bone `boneIndex` in the space of its parent bone, in `out`; `out`
-    // (0x710025514c).
+    /** The world matrix of bone `boneIndex` in the space of its parent bone, in `out`; `out`. */
     nn::util::MatrixRowMajor4x3fType* getBoneLocalMatrix(nn::util::MatrixRowMajor4x3fType* out,
                                                          s32 boneIndex) const;
 
-    // The index of the bone called `name`, or -1.
+    /** The index of the bone called `name`, or -1. */
     s32 findBoneIndex(const char* name) const { return FindBoneIndex(m_Skeleton, name); }
 
-    // The locator on bone `boneIndex`, created and added if there is none yet, with its reference
-    // count raised (inlined into find and DefaultObj::addLocator).
+    /**
+     * The locator on bone `boneIndex`, created and added if there is none yet, with its reference count
+     * raised.
+     */
     Locator* add(s32 boneIndex) {
         Locator* locator = findLocator(boneIndex);
         if (locator != nullptr) {
@@ -152,20 +158,20 @@ public:
         return locator;
     }
 
-    // The locator on bone `boneIndex`, or null.
+    /** The locator on bone `boneIndex`, or null. */
     Locator* findLocator(s32 boneIndex) {
         LocatorList::iterator it = std::find_if(m_Locators.begin(), m_Locators.end(), [boneIndex](
             const Locator& locator) { return locator.m_BoneIndex == boneIndex; });
         return it == m_Locators.end() ? nullptr : &*it;
     }
-    // The locator on the bone called `name`, or null.
+    /** The locator on the bone called `name`, or null. */
     Locator* findLocator(const char* name) {
         s32 boneIndex = FindBoneIndex(m_Skeleton, name);
         LocatorList::iterator it = std::find_if(m_Locators.begin(), m_Locators.end(), [boneIndex](
             const Locator& locator) { return locator.m_BoneIndex == boneIndex; });
         return it == m_Locators.end() ? nullptr : &*it;
     }
-    // A locator on the bone called `name` (find), enabled.
+    /** A locator on the bone called `name` (find), enabled. */
     Locator* createLocator(const char* name) {
         Locator* locator = find(name);
         if (locator != nullptr) {
@@ -184,12 +190,13 @@ static_assert(offsetof(Manager, m_Locators) == 0x20, "Manager layout");
 static_assert(sizeof(Manager::WorldCallback) == 0x10, "Manager::WorldCallback layout");
 static_assert(offsetof(Manager::WorldCallback, m_Manager) == 0x8, "Manager::WorldCallback layout");
 
-// The locator on bone `boneIndex` of `manager`, or null (Manager::findLocator out of line;
-// gfx/lct/locator.cpp).
+/** The locator on bone `boneIndex` of `manager`, or null. */
 Locator* FindLocator(Manager* manager, s32 boneIndex);
 
-// The locator on bone `boneIndex` of `manager`, created if there is none yet, with its reference
-// count raised (Manager::add out of line; gfx/lct/locator.cpp).
+/**
+ * The locator on bone `boneIndex` of `manager`, created if there is none yet, with its reference count
+ * raised.
+ */
 Locator* AddLocator(Manager* manager, s32 boneIndex);
 
 }  // namespace lct

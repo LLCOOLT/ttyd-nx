@@ -1,7 +1,6 @@
 #pragma once
 
-// gfx::LodChangeComponent (RTTI name): fades a model between two levels of detail. Member names
-// are invented (NAME_PROVENANCE.md).
+// gfx::LodChangeComponent (RTTI name): fades a model between two levels of detail. Member names are invented.
 
 #include <vector>
 
@@ -23,7 +22,7 @@ public:
     static const s32 SHADER_TYPE = 0x15;
     static const s32 SECOND_SHADER_TYPE = 0x12;
 
-    // What both constant buffers hold: the fade and its complement, and 1 in the second buffer.
+    /** What both constant buffers hold: the fade and its complement, and 1 in the second buffer. */
     struct Constants {
         f32 m_Rate;
         f32 m_InverseRate;
@@ -32,17 +31,23 @@ public:
     };
 
     LodChangeComponent();
-    ~LodChangeComponent() override;  // 0x7100965b60
-    // Takes the model, sets up both constant buffers and lists the materials that have a shader
-    // of SHADER_TYPE (0x7100965de0).
+    ~LodChangeComponent() override;
+    /**
+     * Takes the model, sets up both constant buffers and lists the materials that have a shader of
+     * SHADER_TYPE.
+     */
     void attach(models::DefaultObj* model);
-    // Advances m_Time by the frame time and writes the fade to both constant buffers; at the end
-    // clears m_Enable (0x710096613c).
+    /**
+     * Advances m_Time by the frame time and writes the fade to both constant buffers; at the end clears
+     * m_Enable.
+     */
     void calc() override;
-    // Binds m_SecondConstants for type 0x12 and m_Constants for the others, for the draws with
-    // variant 0x15 while m_Enable is set (0x7100965d58).
+    /**
+     * Binds m_SecondConstants for type 0x12 and m_Constants for the others, for the draws with variant 0x15
+     * while m_Enable is set.
+     */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
-    // Whether the material of shape `shapeIndex` is one that fades (0x71009660c0).
+    /** Whether the material of shape `shapeIndex` is one that fades. */
     bool isChanging(s32 shapeIndex) const;
 
     models::DefaultObj* m_Model;       // 0x08

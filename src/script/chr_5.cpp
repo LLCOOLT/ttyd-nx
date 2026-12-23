@@ -18,11 +18,10 @@
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
 
-// The cores behind the ChangeAnime natives (a plain change, a cross-fade and a forced one; the
-// flags suppress the sound and effect signals of the motion). Names invented.
+// The cores behind the ChangeAnime natives (a plain change, a cross-fade and a forced one; the flags
+// suppress the sound and effect signals of the motion).
 
-// Creates the model's sound and effect signals, or releases the ones the flags suppress
-// (inlined into each core).
+/** Creates the model's sound and effect signals, or releases the ones the flags suppress. */
 static inline void SetAnimeSignals(Chr* chr, bool noSoundSignal, bool noEffectSignal) {
     wld::base::Model* model = chr->m_ModelLoads.m_Model.get();
     if (!noSoundSignal && !noEffectSignal) {
@@ -34,7 +33,6 @@ static inline void SetAnimeSignals(Chr* chr, bool noSoundSignal, bool noEffectSi
 
 // Plays an animation of a character on channel `index`, unless it is playing already. The flags
 // leave out its sounds or its effects.
-// 0x71005af700
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void ChangeAnimeCore(ChrHandle handle, const as::string& anime, s32 index, bool noSoundSignal,
                             bool noEffectSignal) {
@@ -48,7 +46,6 @@ __attribute__((noinline)) static void ChangeAnimeCore(ChrHandle handle, const as
 
 // Plays an animation of a character on channel `index`, blending into it over `fadeFrame` frames.
 // The flags leave out its sounds or its effects.
-// 0x71005af8a0
 // FAKE: noinline: main calls it out of line; inlined, Context::current() is inlined late and its
 // null tests are dropped.
 __attribute__((noinline)) static void ChangeAnimeXFadeCore(ChrHandle handle, const as::string& anime, s32 index, bool noSoundSignal,
@@ -62,7 +59,6 @@ __attribute__((noinline)) static void ChangeAnimeXFadeCore(ChrHandle handle, con
 
 // Plays an animation of a character on channel `index` from the start, even if it is playing
 // already. The flags leave out its sounds or its effects.
-// 0x71005afa60
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void ChangeAnimeForceCore(ChrHandle handle, const as::string& anime, s32 index, bool noSoundSignal,
                                  bool noEffectSignal) {
@@ -73,59 +69,73 @@ __attribute__((noinline)) static void ChangeAnimeForceCore(ChrHandle handle, con
     as::Context::current()->done();
 }
 
-// Plays an animation of a character, unless it is playing already. With `no_signal` it plays
-// without its sounds and effects.
+/**
+ * Plays an animation of a character, unless it is playing already. With `no_signal` it plays without its
+ * sounds and effects.
+ */
 static void ChangeAnime(ChrHandle handle, const as::string& anime, s32 anime_index, bool no_signal) {
     ChangeAnimeCore(handle, anime, anime_index, no_signal, no_signal);
 }
 
-// Plays an animation of a character, unless it is playing already. The flags leave out its sounds
-// or its effects.
+/**
+ * Plays an animation of a character, unless it is playing already. The flags leave out its sounds or its
+ * effects.
+ */
 static void ChangeAnime(ChrHandle handle, const as::string& anime, s32 anime_index, bool no_sound_signal,
                         bool no_effect_signal) {
     ChangeAnimeCore(handle, anime, anime_index, no_sound_signal, no_effect_signal);
 }
 
-// Plays an animation of a character, blending into it over `fadeFrame` frames. With `no_signal` it
-// plays without its sounds and effects.
+/**
+ * Plays an animation of a character, blending into it over `fadeFrame` frames. With `no_signal` it plays
+ * without its sounds and effects.
+ */
 static void ChangeAnimeXFade(ChrHandle handle, const as::string& anime, s32 anime_index, bool no_signal,
                              f32 fadeFrame) {
     ChangeAnimeXFadeCore(handle, anime, anime_index, no_signal, no_signal, fadeFrame);
 }
 
-// Plays an animation of a character, blending into it over `fadeFrame` frames. The flags leave out
-// its sounds or its effects.
+/**
+ * Plays an animation of a character, blending into it over `fadeFrame` frames. The flags leave out its
+ * sounds or its effects.
+ */
 static void ChangeAnimeXFade(ChrHandle handle, const as::string& anime, s32 anime_index,
                              bool no_sound_signal, bool no_effect_signal, f32 fadeFrame) {
     ChangeAnimeXFadeCore(handle, anime, anime_index, no_sound_signal, no_effect_signal, fadeFrame);
 }
 
-// Plays an animation of a character, blending into it over the 4 frames that are usual for
-// characters. The flags leave out its sounds or its effects.
+/**
+ * Plays an animation of a character, blending into it over the 4 frames that are usual for characters. The
+ * flags leave out its sounds or its effects.
+ */
 static void ChangeAnimeCharaXFade(ChrHandle handle, const as::string& anime, s32 anime_index,
                                   bool no_sound_signal, bool no_effect_signal) {
     ChangeAnimeXFadeCore(handle, anime, anime_index, no_sound_signal, no_effect_signal, 4.0f);
 }
 
-// Plays an animation of a character without its sounds and effects.
+/** Plays an animation of a character without its sounds and effects. */
 static void ChangeAnimeNoSignal(ChrHandle handle, const as::string& anime, s32 anime_index) {
     ChangeAnimeCore(handle, anime, anime_index, true, true);
 }
 
-// Plays an animation of a character from the start, even if it is playing already. With `no_signal`
-// it plays without its sounds and effects.
+/**
+ * Plays an animation of a character from the start, even if it is playing already. With `no_signal` it plays
+ * without its sounds and effects.
+ */
 static void ChangeAnimeForce(ChrHandle handle, const as::string& anime, s32 anime_index, bool no_signal) {
     ChangeAnimeForceCore(handle, anime, anime_index, no_signal, no_signal);
 }
 
-// Plays an animation of a character from the start, even if it is playing already. The flags leave
-// out its sounds or its effects.
+/**
+ * Plays an animation of a character from the start, even if it is playing already. The flags leave out its
+ * sounds or its effects.
+ */
 static void ChangeAnimeForce(ChrHandle handle, const as::string& anime, s32 anime_index,
                              bool no_sound_signal, bool no_effect_signal) {
     ChangeAnimeForceCore(handle, anime, anime_index, no_sound_signal, no_effect_signal);
 }
 
-// Sets how strongly the animation of channel `anime_index` counts when several are blended.
+/** Sets how strongly the animation of channel `anime_index` counts when several are blended. */
 static void SetBlendAnime(ChrHandle handle, s32 anime_index, f32 alpha) {
     gfx::ModelAnimSet* set = handle->m_ModelLoads.m_Model->getObj()->m_AnimSet;
     if (set->m_Anims[anime_index] != nullptr) {
@@ -134,9 +144,10 @@ static void SetBlendAnime(ChrHandle handle, s32 anime_index, f32 alpha) {
     as::Context::current()->done();
 }
 
-// Waits until a character's animation has played through once. An animation of a single picture
-// counts as ended.
-// 0x71005affb0
+/**
+ * Waits until a character's animation has played through once. An animation of a single picture counts as
+ * ended.
+ */
 static void WaitAnimeEnd(ChrHandle handle, s32 index) {
     gfx::ModelAnim* anim = handle.unchecked()->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim == nullptr || anim->m_FrameCtrl == nullptr || anim->m_FrameCtrl->m_EndFrame == 0.0f) {
@@ -152,31 +163,29 @@ static void WaitAnimeEnd(ChrHandle handle, s32 index) {
     context->done();
 }
 
-// Main keeps the lookup's null path in front of the first access: the lookup and the slot's
-// destruction are out of line in other units, so they are inlined only at the link.
-// 0x71005b02d0
+/** Ends the animation in slot `index` of a character. */
 static void DestroyAnime(ChrHandle handle, s32 index) {
     as::Context::current()->done();
     Chr* chr = static_cast<Chr*>(util::GetHandleObject(handle));
     wld::chr::DestroyModelAnime(chr->m_ModelLoads, index);
 }
 
-// `other` is not read; the talk animations are always searched.
-// 0x71005b0430
+/** `other` is not read; the talk animations are always searched. */
 static bool HasAnime(ChrHandle handle, const as::string& anime, bool other) {
     Chr* chr = handle.get();
     return chr->m_ModelLoads.hasAnime(anime.c_str(), chr->m_ModelLoads.m_ModelStyle, true);
 }
 
-// The name of a character's animation on channel `index`.
+/** The name of a character's animation on channel `index`. */
 static as::string GetAnimeName(ChrHandle handle, s32 index) {
     as::Context::current()->done();
     return as::string(handle->m_ModelLoads.m_AnimeNames[index].c_str());
 }
 
-// The resource name behind the animation playing on channel `index`, or the
-// animation's own name when the model set has none.
-// 0x71005b0620
+/**
+ * The resource name behind the animation playing on channel `index`, or the animation's own name when the
+ * model set has none.
+ */
 static as::string GetAnimeMayaName(ChrHandle handle, s32 index) {
     as::Context::current()->done();
     Chr* chr = handle.unchecked();
@@ -190,15 +199,13 @@ static as::string GetAnimeMayaName(ChrHandle handle, s32 index) {
     return as::string(name);
 }
 
-// Sets the frame of a character's animation.
+/** Sets the frame of a character's animation. */
 static void SetAnimeFrame(ChrHandle handle, f32 frame, s32 index) {
     handle.unchecked()->m_ModelLoads.m_Model->setAnimeFrame(frame, index);
     as::Context::current()->done();
 }
 
-// Sets the frame through the animation's play policy without the model's
-// sound signals.
-// 0x71005b0ec0
+/** Sets the frame through the animation's play policy without the model's sound signals. */
 static void SetAnimeFrameNoSetSoundSignal(ChrHandle handle, f32 frame, s32 index) {
     gfx::ModelAnim* anim = handle.unchecked()->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr) {
@@ -212,8 +219,10 @@ static void SetAnimeFrameNoSetSoundSignal(ChrHandle handle, f32 frame, s32 index
     as::Context::current()->done();
 }
 
-// A random whole frame between `start_frame` and `end_frame`, both clamped to the
-// animation; an `end_frame` of 0 or less means the animation's end.
+/**
+ * A random whole frame between `start_frame` and `end_frame`, both clamped to the animation; an `end_frame`
+ * of 0 or less means the animation's end.
+ */
 static void SetAnimeRandFrameOf(Chr* chr, f32 start_frame, f32 end_frame, s32 index) {
     f32 total = 0.0f;
     gfx::ModelAnim* anim = chr->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
@@ -227,15 +236,15 @@ static void SetAnimeRandFrameOf(Chr* chr, f32 start_frame, f32 end_frame, s32 in
     as::Context::current()->done();
 }
 
-// Sets a character's animation to a random frame between the two given ones, so that characters
-// side by side don't move alike.
-// 0x71005b1000
+/**
+ * Sets a character's animation to a random frame between the two given ones, so that characters side by side
+ * don't move alike.
+ */
 static void SetAnimeRandFrame(ChrHandle handle, f32 start_frame, f32 end_frame, s32 index) {
     SetAnimeRandFrameOf(handle.get(), start_frame, end_frame, index);
 }
 
-// Changes the motion the animations follow and takes its animations again.
-// 0x71005b1380
+/** Changes the motion the animations follow and takes its animations again. */
 static void SetAnimeState(ChrHandle handle, const as::string& state) {
     Chr* chr = handle.get();
     const char* name = state.c_str();
@@ -246,20 +255,19 @@ static void SetAnimeState(ChrHandle handle, const as::string& state) {
     as::Context::current()->done();
 }
 
-// The name of the motion a character is in, such as standing or walking.
+/** The name of the motion a character is in, such as standing or walking. */
 static as::string GetAnimeState(ChrHandle handle) {
     as::Context::current()->done();
     return as::string(handle->getMotionName());
 }
 
-// Sets how many animations a character can play at once.
-// 0x71005b17a0
+/** Sets how many animations a character can play at once. */
 static void ResizeCh(ChrHandle handle, s32 num) {
     handle.get()->m_ModelLoads.resizeCh(num);
     as::Context::current()->done();
 }
 
-// Plays an animation of the light on a character.
+/** Plays an animation of the light on a character. */
 static void ChangeLightAnime(ChrHandle handle, const as::string& light_anime, s32 light_index) {
     Chr* chr = handle.get();
     const char* name = light_anime.c_str();
@@ -268,8 +276,7 @@ static void ChangeLightAnime(ChrHandle handle, const as::string& light_anime, s3
     as::Context::current()->done();
 }
 
-// Waits until the animation of the light on a character has ended.
-// 0x71005b1c90
+/** Waits until the animation of the light on a character has ended. */
 static void WaitLightAnimeEnd(ChrHandle handle, s32 light_index) {
     gfx::LightAnimSet* lights = handle->m_ModelLoads.m_Model->getObj()->m_LightAnim;
     bool end = true;
@@ -288,8 +295,9 @@ static void WaitLightAnimeEnd(ChrHandle handle, s32 light_index) {
 }
 
 
-// Whether a character's animation has played through once. An animation of a single picture counts
-// as ended.
+/**
+ * Whether a character's animation has played through once. An animation of a single picture counts as ended.
+ */
 static bool IsAnimeEnd(ChrHandle handle, s32 index) {
     Chr* chr = handle.get();
     as::Context::current()->done();
@@ -306,12 +314,12 @@ static bool IsAnimeEnd(ChrHandle handle, s32 index) {
     return true;
 }
 
-// Whether a character has an animation on channel `anime_index`.
+/** Whether a character has an animation on channel `anime_index`. */
 static bool IsPlayingAnimeAny(ChrHandle handle, s32 anime_index) {
     return handle->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[anime_index] != nullptr;
 }
 
-// The speed of a character's animation, 1 when none plays.
+/** The speed of a character's animation, 1 when none plays. */
 static f32 GetAnimeSpeed(ChrHandle handle, s32 index) {
     Chr* chr = handle.get();
     as::Context::current()->done();
@@ -319,7 +327,7 @@ static f32 GetAnimeSpeed(ChrHandle handle, s32 index) {
     return anim != nullptr ? anim->m_Speed : 1.0f;
 }
 
-// Sets the speed of a character's animation.
+/** Sets the speed of a character's animation. */
 static void SetAnimeSpeed(ChrHandle handle, f32 step, s32 index) {
     gfx::ModelAnim* anim = handle.unchecked()->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr) {
@@ -328,7 +336,7 @@ static void SetAnimeSpeed(ChrHandle handle, f32 step, s32 index) {
     as::Context::current()->done();
 }
 
-// Sets the speed of a character's animation back to 1.
+/** Sets the speed of a character's animation back to 1. */
 static void ResetAnimeSpeed(ChrHandle handle, s32 index) {
     gfx::ModelAnim* anim = handle.unchecked()->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr) {
@@ -337,7 +345,7 @@ static void ResetAnimeSpeed(ChrHandle handle, s32 index) {
     as::Context::current()->done();
 }
 
-// The last frame of a character's animation.
+/** The last frame of a character's animation. */
 static f32 GetTotalFrame(ChrHandle handle, s32 index) {
     Chr* chr = handle.get();
     as::Context::current()->done();
@@ -349,7 +357,7 @@ static f32 GetTotalFrame(ChrHandle handle, s32 index) {
     return total;
 }
 
-// The frame a character's animation is at.
+/** The frame a character's animation is at. */
 static f32 GetAnimeFrame(ChrHandle handle, s32 index) {
     Chr* chr = handle.get();
     as::Context::current()->done();
@@ -361,7 +369,7 @@ static f32 GetAnimeFrame(ChrHandle handle, s32 index) {
     return frame;
 }
 
-// Sets how strongly the animation of channel `index` counts when several are blended.
+/** Sets how strongly the animation of channel `index` counts when several are blended. */
 static void SetAnimeAlpha(ChrHandle handle, f32 alpha, s32 index) {
     gfx::ModelAnimSet* set = handle->m_ModelLoads.m_Model->getObj()->m_AnimSet;
     if (set->m_Anims[index] != nullptr) {
@@ -370,7 +378,7 @@ static void SetAnimeAlpha(ChrHandle handle, f32 alpha, s32 index) {
     as::Context::current()->done();
 }
 
-// Sets the speed of the animation of the light on a character.
+/** Sets the speed of the animation of the light on a character. */
 static void SetLightAnimeSpeed(ChrHandle handle, f32 light_speed, s32 light_index) {
     gfx::LightAnimSet* lights = handle->m_ModelLoads.m_Model->getObj()->m_LightAnim;
     if (lights != nullptr && lights->m_Anims[light_index].m_IsPlaying) {
@@ -379,38 +387,36 @@ static void SetLightAnimeSpeed(ChrHandle handle, f32 light_speed, s32 light_inde
     as::Context::current()->done();
 }
 
-// The channel that a character's animations are blended on.
+/** The channel that a character's animations are blended on. */
 static s32 GetBlendCh(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_BlendCh;
 }
 
-// Sets the channel that a character's animations are blended on.
+/** Sets the channel that a character's animations are blended on. */
 static void SetBlendCh(ChrHandle handle, s32 index) {
     handle->m_BlendCh = index;
     as::Context::current()->done();
 }
 
-// Sets during which pauses of the game (system flags) a character's animation stands still.
+/** Sets during which pauses of the game (system flags) a character's animation stands still. */
 static void SetAnimeStopSystemFlag(ChrHandle handle, u32 sys_flag) {
     handle->m_SystemFlag = sys_flag;
     as::Context::current()->done();
 }
 
-// The flag's setter, inline in the original: the bool is converted where it is stored, after the
-// object is loaded.
+/** Sets whether a character's animation is held fixed. */
 static inline void SetFixAnime(Chr* chr, bool fix) {
     chr->m_FixAnime = fix;
 }
 
-// Keeps a character in its present animation, or lets it change again.
-// 0x71005b1980
+/** Keeps a character in its present animation, or lets it change again. */
 static void FixAnime(ChrHandle handle, bool is_fix) {
     SetFixAnime(handle.unchecked(), is_fix);
     as::Context::current()->done();
 }
 
-// Whether a character is kept in its present animation.
+/** Whether a character is kept in its present animation. */
 static bool IsFixAnime(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_FixAnime;

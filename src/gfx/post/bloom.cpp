@@ -1,9 +1,5 @@
-// gfx::post::Bloom.
-//
-// Lambda numbers: main numbers the element filter of _writeBloomMask $_0, then one lambda that
-// left no code ($_1, taken here by the parameter buffer's fill), and the constructor's state
-// lambdas $_2-$_7, so the
-// constructor comes after _writeBloomMask here.
+// gfx::post::Bloom: the bloom of bright areas. The constructor comes after _writeBloomMask because the game's
+// lambda types are numbered in that order.
 
 #include "gfx/post/bloom.h"
 
@@ -27,8 +23,10 @@ static_assert(offsetof(Bloom, m_DepthTest) == 0x130c, "");
 
 namespace {
 
-// Writes the buffer to fill next with the 9-tap Gaussian of blur size `level` (the deviation
-// doubles with each size) and the tap step, and moves to the other buffer.
+/**
+ * Writes the buffer to fill next with the 9-tap Gaussian of blur size `level` (the deviation doubles with
+ * each size) and the tap step, and moves to the other buffer.
+ */
 void WriteBlurParams(UniformBuffer& buffer, s32 level, bool horizontal, f32 stepX, f32 stepY) {
     Bloom::BlurParams* params = static_cast<Bloom::BlurParams*>(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map());
     if (horizontal) {
@@ -62,6 +60,7 @@ void WriteBlurParams(UniformBuffer& buffer, s32 level, bool horizontal, f32 step
 
 }  // namespace
 
+/** Draws the elements that mask the bloom ("meshBloomMask"); whether any were drawn. */
 bool Bloom::_writeBloomMask(CommandBuffer& buffer) {
     m_DrawsMeshBloomMask = m_UsesMeshBloomMask;
     if (!m_UsesMeshBloomMask) {
@@ -110,12 +109,13 @@ bool Bloom::_writeBloomMask(CommandBuffer& buffer) {
     return false;
 }
 
-// FAKE: the second half of a blur level's vertical pass, out of line in dof.cpp, and AddBlurLevel below. Both are
-// inlined only at the link, so their uses of the level come after the loop's own test in its use list and loop
-// strength reduction steps the target offsets before it computes `level + 1` for the test, as in main.
+// FAKE: the second half of a blur level's vertical pass, out of line in dof.cpp, and AddBlurLevel below. Both
+// are inlined only at the link, so their uses of the level come after the loop's own test in its use list and
+// loop strength reduction steps the target offsets before it computes `level + 1` for the test, as in the
+// original.
 void BlurLevelVertical(Bloom& self, CommandBuffer& buffer, s64 level);
 
-// Adds the blurred level into the next larger one.
+/** Adds the blurred level into the next larger one. */
 inline void AddBlurLevel(Bloom& self, CommandBuffer& buffer, s64 level) {
     nvnCommandBufferBarrier(buffer.currentNvn(),
                             NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
@@ -132,8 +132,10 @@ inline void AddBlurLevel(Bloom& self, CommandBuffer& buffer, s64 level) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
-// Draws the bloom: picks out the bright parts of the frame, blurs them in up to four sizes and binds the result for
-// the tone mapping.
+/**
+ * Draws the bloom: picks out the bright parts of the frame, blurs them in up to four sizes and binds the
+ * result for the tone mapping.
+ */
 void Bloom::draw(CommandBuffer& buffer) {
     {
         s32 current = buffer.m_Current;
@@ -166,7 +168,7 @@ void Bloom::draw(CommandBuffer& buffer) {
                             NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
 
     ColorBuffer* brightTarget = m_HdrBuffer;
-    // Main copies the frame buffer (and reads m_HdrBuffer before it) whether or not the mask is used.
+    // The frame buffer is copied whether or not the mask is used.
     DepthBuffer* depthBuffer = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthBuffer();
     if (m_Settings.m_EnablesFastMode) {
         brightTarget = m_BlurTargets[m_Quality].m_Texture.get();
@@ -213,8 +215,7 @@ void Bloom::draw(CommandBuffer& buffer) {
     buffer.current().SetDepthStencilState(&m_DepthStencil);
     s32 first = m_Quality + (m_Settings.m_EnablesFastMode ? 1 : 0);
     m_BloomShaders[m_Settings.m_EnablesSmoothFilter ? 7 : 6]->m_Program->Load(&buffer.current());
-    // Downsample the bright pass through the blur sizes. Main peels the first size (its `level ==
-    // first` source) and counts the rest from first - 3 up to 0.
+    // Downsample the bright pass through the blur sizes.
     for (s32 level = first; level <= 3; level++) {
         nvnCommandBufferBarrier(buffer.currentNvn(),
                                 NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
@@ -237,9 +238,7 @@ void Bloom::draw(CommandBuffer& buffer) {
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     }
 
-    // Blur each size (horizontal into the work target, vertical back), then add it into the next
-    // larger size. The blur's render-target pointers live across the constant-buffer addresses
-    // (they take a stack slot of their own in main); the block ends before the break.
+    // Blur each size (horizontal into the work target, vertical back), then add it into the next larger size.
     for (s32 level = 3; level >= m_Quality; level--) {
         {
             m_Manager->setViewport(buffer, m_BlurTargets[level].m_Width, m_BlurTargets[level].m_Height);
@@ -294,7 +293,10 @@ void Bloom::draw(CommandBuffer& buffer) {
     }
 }
 
-// Resizes the blur targets when the screen size changes (event 0, with the new size). True for that event only.
+/**
+ * Resizes the blur targets when the screen size changes (event 0, with the new size). True for that event
+ * only.
+ */
 bool Bloom::onEvent(s32 event, const void* arg) {
     if (event == 0) {
         const nn::util::Float2* size = static_cast<const nn::util::Float2*>(arg);
@@ -310,7 +312,7 @@ bool Bloom::onEvent(s32 event, const void* arg) {
     return event == 0;
 }
 
-// Writes the frame's constants: the bloom's settings and the blur steps of the four sizes.
+/** Writes the frame's constants: the bloom's settings and the blur steps of the four sizes. */
 void Bloom::calc() {
     ScreenSpaceObj::calc();
     m_ParamBuffer.m_Current ^= 1;
@@ -345,7 +347,6 @@ void Bloom::calc() {
     }
 }
 
-// 0x710090e618
 Bloom::Bloom(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
     for (s32 i = 0; i < 10; i++) {
@@ -363,7 +364,7 @@ Bloom::Bloom(Manager& manager)
 
     GpuMemory* memory = m_Manager->m_BufferMemory;
     m_ParamBuffer.initialize(memory, sizeof(Params));
-    // The lambda leaves no code but takes main's $_1 (header comment).
+    // FAKE: a lambda that only takes the number the game's lambda types leave out here.
     auto setup = [](void* params) { new (params) Params; };
     for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
         setup(m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].m_Buffer.Map());
@@ -379,7 +380,6 @@ Bloom::Bloom(Manager& manager)
         for (s32 dir = 0; dir < 2; dir++) {
             UniformBuffer& buffer = m_BlurBuffers[level][dir];
             buffer.initialize(memory, sizeof(BlurParams));
-            // One write per buffer: main picks the step after the first Map, not before a loop.
             WriteBlurParams(buffer, level, dir == 0, stepX, stepY);
             WriteBlurParams(buffer, level, dir == 0, stepX, stepY);
         }
@@ -391,7 +391,7 @@ Bloom::Bloom(Manager& manager)
     for (s32 i = 0; i < 4; i++) {
         s32 width = (800u >> i) & ~1u;
         s32 height = (450u >> i) & ~1u;
-        // FAKE: byte addresses keep main's per-call add (no CSE with the array constructor's begin).
+        // FAKE: byte addresses keep the original's per-call add (no CSE with the array constructor's begin).
         util::TextureSet* blur = reinterpret_cast<util::TextureSet*>(
             reinterpret_cast<uintptr_t>(this) + offsetof(Bloom, m_BlurTargets) + i * sizeof(util::TextureSet));
         blur->initialize(width, height, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr, {});
@@ -478,7 +478,6 @@ Bloom::Bloom(Manager& manager)
     m_Quality = QUALITY_CHEAP;
 }
 
-// 0x710090f854
 Bloom::~Bloom() {
     m_PointSampler.finalize();
     util::FinalizeBlendState(&m_CopyBlend);
@@ -498,6 +497,7 @@ Bloom::~Bloom() {
     m_Finalizer.finalize();
 }
 
+/** The "bloom" parameters. */
 void Bloom::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         m_Settings.m_Threshold = 1.0f;

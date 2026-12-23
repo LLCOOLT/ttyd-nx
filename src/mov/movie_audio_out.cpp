@@ -1,6 +1,5 @@
-// mov::MovieAudioOut, the audio output of the movie player: an nn::audio audio output, its buffers
-// and an optional resampler. A unit of its own: the handler's thread calls appendBuffer out of
-// line. The file's name is not known (invented).
+// mov::MovieAudioOut, the audio output of the movie player: an nn::audio audio output, its buffers and an
+// optional resampler. The game does not show the file's name.
 
 #include <string.h>
 
@@ -9,10 +8,13 @@
 
 namespace mov {
 
-// The output rate of the audio output.
+/** The output rate of the audio output. */
 static const s32 OUTPUT_SAMPLE_RATE = 48000;
 
-// 0x7100845320
+/**
+ * Opens the default audio output for `sampleRate` and `channelCount` (and a resampler when the output's rate
+ * differs) and queues its silent buffers, each `chunkSize` bytes of input.
+ */
 MovieStatus MovieAudioOut::open(s32 sampleRate, s32 channelCount, bool* resample, s32 chunkSize) {
     if (resample == nullptr) {
         return MOVIE_STATUS_NULL_POINTER;
@@ -79,7 +81,7 @@ MovieStatus MovieAudioOut::open(s32 sampleRate, s32 channelCount, bool* resample
             }
             memset(resampled, 0, resampledSize);
             // FAKE: the first buffer divides by the byte size read for frameBytes, the others
-            // reread m_SampleByteSize (main reuses the first read only on the peeled first pass).
+            // reread m_SampleByteSize (the original reuses the first read only on the peeled first pass).
             s32 inCount = dataSize / (i == 0 ? sampleByteSize : (s32)m_SampleByteSize);
             nn::audio::ProcessResamplerBuffer(&m_Resampler, &outCount, (int16_t*)resampled, resampledSize,
                                               (const int16_t*)data, inCount);
@@ -90,13 +92,12 @@ MovieStatus MovieAudioOut::open(s32 sampleRate, s32 channelCount, bool* resample
         }
         nn::audio::AppendAudioOutBuffer(&m_AudioOut, &m_Buffers[i]);
     }
-    // TODO: the tail after the last buffer (m_Opened is set and *resample reports m_Resample).
     *resample = m_Resample;
     m_Opened = true;
     return MOVIE_STATUS_OK;
 }
 
-// 0x710084584c
+/** Queues `buffer` with `data` and sets the volume from the master and movie volumes. */
 MovieStatus MovieAudioOut::appendBuffer(nn::audio::AudioOutBuffer* buffer, void* data,
                                         size_t bufferSize, size_t dataSize) {
     if (buffer != nullptr && data != nullptr && bufferSize != 0) {
@@ -107,7 +108,7 @@ MovieStatus MovieAudioOut::appendBuffer(nn::audio::AudioOutBuffer* buffer, void*
     return MOVIE_STATUS_OK;
 }
 
-// 0x7100845908
+/** Closes the audio output and frees the buffers. */
 MovieStatus MovieAudioOut::close() {
     if (m_Opened) {
         nn::audio::CloseAudioOut(&m_AudioOut);

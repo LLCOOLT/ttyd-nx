@@ -18,8 +18,10 @@ using wld::fld::nannpc::NanNpc;
 // The script's default index (the first crowd NPC).
 static const s32 INDEX_DEFAULT = -250000000;
 
-// The crowd NPC of a script index as the crowd's functions name it: the default index is passed
-// on as it is, with index 0.
+/**
+ * The crowd NPC of a script index as the crowd's functions name it: the default index is passed on as it is,
+ * with index 0.
+ */
 static inline void MakeId(wld::fld::nannpc::Id& id, s32 index) {
     if (index == INDEX_DEFAULT) {
         id.kind = INDEX_DEFAULT;
@@ -30,8 +32,10 @@ static inline void MakeId(wld::fld::nannpc::Id& id, s32 index) {
     }
 }
 
-// MakeId, also returning the table key Find looks for (0 for the default index): the flag-and-size
-// entries build the id and the key in one test.
+/**
+ * MakeId, also returning the table key Find looks for (0 for the default index): the flag-and-size entries
+ * build the id and the key in one test.
+ */
 static inline s32 MakeIdAndKey(wld::fld::nannpc::Id& id, s32 index) {
     s32 key;
     if (index == INDEX_DEFAULT) {
@@ -46,7 +50,7 @@ static inline s32 MakeIdAndKey(wld::fld::nannpc::Id& id, s32 index) {
     return key;
 }
 
-// The crowd NPC of a script index, which must exist.
+/** The crowd NPC of a script index, which must exist. */
 static NanNpc* Find(s32 index) {
     if (index == INDEX_DEFAULT) {
         index = 0;
@@ -60,7 +64,7 @@ static NanNpc* Find(s32 index) {
     return &table[i - 1];
 }
 
-// The sailors of the crowd (0x7100f00228): the 101 NPCs of both set-ups.
+/** The sailors of the crowd: the 101 NPCs of both set-ups. */
 static const wld::fld::nannpc::Entry s_SuifuEntries[] = {
     {"ボロ水夫", "N_WaitA1", 0.0f},
 
@@ -127,7 +131,7 @@ static const wld::fld::nannpc::Entry s_SuifuEntries[] = {
     {nullptr, nullptr, 0.0f},
 };
 
-// The sailors' motions (0x7100f00528, 0x7100f0057a, 0x7100f005a4).
+/** The sailors' motions. */
 static const s16 s_SuifuAnime0[] = {
     0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9,
     10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15, 16, 16, 17, 17, 18, 18, 19, 19,
@@ -139,14 +143,14 @@ static const s16 s_SuifuAnime1[] = {
 };
 static const s16 s_SuifuAnime2[] = {30, -1};
 
+/** Puts the sailors that are left behind on the map as a crowd. */
 static void TorinokoSuifu_nannpc_init() {
     wld::fld::nannpc::Setup(s_SuifuEntries, nullptr, nullptr, nullptr, 101);
     wld::fld::nannpc::g_Work.mainFunc = wld::fld::nannpc::UpdateWithAnime;
     as::Context::current()->done();
 }
 
-// Makes sailor `index` of those left behind part of the crowd.
-// 0x7100a47480
+/** Makes sailor `index` of those left behind part of the crowd. */
 static void TorinokoSuifu_nannpc_entry(s32 index) {
     wld::fld::nannpc::Id id;
     MakeId(id, index);
@@ -154,16 +158,15 @@ static void TorinokoSuifu_nannpc_entry(s32 index) {
     as::Context::current()->done();
 }
 
-// Stops sailor `index` of those left behind from moving by itself.
+/** Stops sailor `index` of those left behind from moving by itself. */
 static void TorinokoSuifu_nannpc_set_func_null(s32 index) {
     wld::fld::nannpc::g_Work.table[index].update = nullptr;
     as::Context::current()->done();
 }
 
-// Gives sailor `index` of those left behind one of three sets of animations.
-// 0x7100a47650
+/** Gives sailor `index` of those left behind one of three sets of animations. */
 static void TorinokoSuifu_nannpc_animtbl(s32 index, s32 number) {
-    // The cases jump past the declarations: the three ids keep their own stack slots, as in main.
+    // The cases jump past the declarations.
     switch (number) {
     case 0:
         wld::fld::nannpc::Id id0;
@@ -184,9 +187,10 @@ static void TorinokoSuifu_nannpc_animtbl(s32 index, s32 number) {
     as::Context::current()->done();
 }
 
-// Makes sailor `index` of those left behind part of the crowd, without a shadow of the crowd's own,
-// and sets its size. Guess: the shadow.
-// 0x7100a477d0
+/**
+ * Makes sailor `index` of those left behind part of the crowd, without a shadow of the crowd's own, and sets
+ * its size. Guess: the shadow.
+ */
 static void TorinokoSuifu_nannpc_entry_flag_size(s32 index) {
     wld::fld::nannpc::Id id0;
     MakeId(id0, index);
@@ -201,7 +205,7 @@ static void TorinokoSuifu_nannpc_entry_flag_size(s32 index) {
     as::Context::current()->done();
 }
 
-// Sets up the crowd of 101 sailors that cross over.
+/** Sets up the crowd of 101 sailors that cross over. */
 static void WatarikiriSuifu_nannpc_init() {
     wld::fld::nannpc::Setup(s_SuifuEntries, nullptr, nullptr, nullptr, 101);
     wld::fld::nannpc::g_Work.mainFunc = wld::fld::nannpc::UpdateWithAnime;
@@ -209,8 +213,7 @@ static void WatarikiriSuifu_nannpc_init() {
     as::Context::current()->done();
 }
 
-// Makes sailor `index` of those that cross over part of the crowd, standing still.
-// 0x7100a47ab0
+/** Makes sailor `index` of those that cross over part of the crowd, standing still. */
 static void WatarikiriSuifu_nannpc_entry(s32 index) {
     wld::fld::nannpc::Id id0;
     MakeId(id0, index);
@@ -223,8 +226,7 @@ static void WatarikiriSuifu_nannpc_entry(s32 index) {
     as::Context::current()->done();
 }
 
-// Sets the flags and the size of sailor `index` of those that cross over.
-// 0x7100a47bf0
+/** Sets the flags and the size of sailor `index` of those that cross over. */
 static void WatarikiriSuifu_nannpc_flag_size(s32 index) {
     wld::fld::nannpc::Id id0;
     MakeId(id0, index);
@@ -235,8 +237,7 @@ static void WatarikiriSuifu_nannpc_flag_size(s32 index) {
     as::Context::current()->done();
 }
 
-// Makes sailor `index` of those that cross over part of the crowd, and sets its flags and size.
-// 0x7100a47d40
+/** Makes sailor `index` of those that cross over part of the crowd, and sets its flags and size. */
 static void WatarikiriSuifu_nannpc_entry_flag_size(s32 index) {
     wld::fld::nannpc::Id id0;
     MakeId(id0, index);
@@ -251,9 +252,7 @@ static void WatarikiriSuifu_nannpc_entry_flag_size(s32 index) {
     as::Context::current()->done();
 }
 
-// Lets the sailors on the floating island keep apart from each other, and sets their flags and
-// sizes.
-// 0x7100a47f30
+/** Lets the sailors on the floating island keep apart from each other, and sets their flags and sizes. */
 static void Ukishima_nannpc_subfunc_flag_size() {
     wld::fld::nannpc::g_Work.subFunc = wld::fld::nannpc::Separate;
     for (s64 i = 0; i < 94; i++) {
@@ -265,17 +264,17 @@ static void Ukishima_nannpc_subfunc_flag_size() {
     as::Context::current()->done();
 }
 
-// Stops the sailors from keeping apart from each other, once the wall is blown up.
+/** Stops the sailors from keeping apart from each other, once the wall is blown up. */
 static void Bombwall_after_nannpc_set_subfunc() {
     wld::fld::nannpc::g_Work.subFunc = nullptr;
     as::Context::current()->done();
 }
 
-// A position the natives place things from (the map's base point).
-// FAKE: `used` keeps the store in the initialiser.
+// Nothing reads this position. Guess: the map's base point.
+// FAKE: `used` keeps its store in the static initialiser.
 __attribute__((used)) static math::Vec3 s_BasePos(-40.0f, -1.5f, 0.0f);
 
-// The script API of namespace `dou_11`.
+/** The script API of namespace `dou_11`. */
 static as::RegisterGlobalFunction s_TorinokoSuifu_nannpc_init("dou_11", asFUNCTION(TorinokoSuifu_nannpc_init), "void TorinokoSuifu_nannpc_init()");
 static as::RegisterGlobalFunction s_TorinokoSuifu_nannpc_entry("dou_11", asFUNCTION(TorinokoSuifu_nannpc_entry), "void TorinokoSuifu_nannpc_entry(as_s32 index)");
 static as::RegisterGlobalFunction s_TorinokoSuifu_nannpc_set_func_null("dou_11", asFUNCTION(TorinokoSuifu_nannpc_set_func_null), "void TorinokoSuifu_nannpc_set_func_null(as_s32 index)");

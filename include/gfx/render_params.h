@@ -1,11 +1,11 @@
 #pragma once
 
 // gfx::RenderParams: the render parameters a place's "fld_..." archive sets, which
-// gfx::Renderer::loadRenderParams reads and its apply functions hand to the scenes, with the
-// category entries the renderer keeps them in and the blend between two of them. No RTTI names
-// them; the names are invented (NAME_PROVENANCE.md). The members are named after their keys in
-// the archive. RenderParams has a constructor, so its derived structs place their members in its
-// tail padding (its data ends at 0x46d, which is all its assignment copies).
+// gfx::Renderer::loadRenderParams reads and its apply functions hand to the scenes, with the category entries
+// the renderer keeps them in and the blend between two of them. No RTTI names them; the names are invented.
+// The members are named after their keys in the archive. RenderParams has a constructor, so its derived
+// structs place their members in its tail padding (its data ends at 0x46d, which is all its assignment
+// copies).
 
 #include <cstring>
 
@@ -15,8 +15,7 @@
 namespace gfx {
 
 struct RenderParams {
-    // The defaults (inlined into RenderParamsEntry's constructor, 0x71003532c4, and
-    // RenderParamsBlend's constructor).
+    /** The defaults. */
     RenderParams() {}
     void init();
 
@@ -333,11 +332,12 @@ inline void RenderParams::init() {
     std::memset(m_IblNameMetal, 0, sizeof(m_IblNameMetal));
 }
 
-// The parameters of one category of the archive (0x480 bytes): "default" and the others the
-// renderer's vectors of twelve hold. Assigning one keeps its category.
+/**
+ * The parameters of one category of the archive (0x480 bytes): "default" and the others the renderer's
+ * vectors of twelve hold. Assigning one keeps its category.
+ */
 struct RenderParamsEntry : public RenderParams {
-    // Value-initialises the entry and sets the defaults (0x71003532c4; inline: main builds the
-    // entries in Renderer::initialize in place).
+    /** Clears the entry and sets the defaults. */
     inline RenderParamsEntry() {
         std::memset(this, 0, sizeof(*this));
         init();
@@ -355,14 +355,16 @@ struct RenderParamsEntry : public RenderParams {
 static_assert(sizeof(RenderParamsEntry) == 0x480, "RenderParamsEntry size");
 static_assert(offsetof(RenderParamsEntry, m_Category) == 0x46d, "RenderParamsEntry m_Category offset");
 
-// A blend of two parameter sets: calc writes the parameters `m_Rate` of the way from `m_From`
-// to `m_To` into the base and returns it.
+/**
+ * A blend of two parameter sets: calc writes the parameters `m_Rate` of the way from `m_From` to `m_To` into
+ * the base and returns it.
+ */
 struct RenderParamsBlend : public RenderParams {
     RenderParamsBlend() {
         std::memset(static_cast<RenderParams*>(this), 0, sizeof(RenderParams));
         init();
     }
-    // 0x710034bda4. `snap` is not traced yet.
+    /** Unknown: what `snap` does. */
     const RenderParams* calc(bool snap);
 
     const RenderParams* m_From;  // 0x470

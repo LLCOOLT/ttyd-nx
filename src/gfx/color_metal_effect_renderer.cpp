@@ -1,8 +1,5 @@
-// gfx::ColorMetalEffectRenderer.
-//
-// Lambda numbers: draw's filter and sort function are $_0-$_1 and the constructor's samplers
-// $_2-$_3, so the constructor
-// comes after draw here.
+// gfx::ColorMetalEffectRenderer: the metal effect of coloured shapes. The functions stand in the order in
+// which the game's lambda types are numbered.
 
 #include "gfx/color_metal_effect_renderer.h"
 
@@ -21,7 +18,7 @@ static_assert(offsetof(ColorMetalEffectRenderer, m_LutSampler) == 0x5b0, "");
 static_assert(offsetof(ColorMetalEffectRenderer, m_Constants) == 0x6b8, "");
 static_assert(offsetof(ColorMetalEffectRenderer, m_FrameRate) == 0x760, "");
 
-// 0x71003aac34
+/** Looks the textures up until they are found and advances the scroll. */
 void ColorMetalEffectRenderer::calc() {
     if (!m_RainbowLut.IsValid()) {
         m_RainbowLut = m_Manager->m_TextureLibrary->findTexture(0, "Cmn_Lut_Rainbow");
@@ -42,9 +39,10 @@ void ColorMetalEffectRenderer::calc() {
     m_Constants.unmap();
 }
 
-// Draws the scene's colour-metal elements into the frame buffer, nearest first, with the rainbow and metallic
-// textures. Nothing is drawn until both textures are loaded.
-// 0x71003aad58
+/**
+ * Draws the scene's colour-metal elements into the frame buffer, nearest first, with the rainbow and metallic
+ * textures. Nothing is drawn until both textures are loaded.
+ */
 void ColorMetalEffectRenderer::draw(CommandBuffer& buffer) {
     if (!m_RainbowLut.IsValid() || !m_MetallicNormal.IsValid()) {
         return;
@@ -78,7 +76,6 @@ void ColorMetalEffectRenderer::draw(CommandBuffer& buffer) {
     m_Scene->m_ElementManager->drawPicked(buffer, 0, 0xf);
 }
 
-// 0x71003aa730
 ColorMetalEffectRenderer::ColorMetalEffectRenderer(Manager& manager) : RenderObj(manager) {
     m_LutSampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear); });
@@ -91,13 +88,13 @@ ColorMetalEffectRenderer::ColorMetalEffectRenderer(Manager& manager) : RenderObj
     m_Constants.zero();
 }
 
-// 0x71003aaa54 (the deleting destructor is 0x71003aab30)
 ColorMetalEffectRenderer::~ColorMetalEffectRenderer() {
     m_Constants.finalize();
     m_LutSampler.finalize();
     m_NormalSampler.finalize();
 }
 
+/** Nothing to wait for: the caller may delete the object at once. */
 bool ColorMetalEffectRenderer::destroy() {
     return true;
 }

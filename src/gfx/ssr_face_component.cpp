@@ -15,13 +15,13 @@ namespace gfx {
 
 SsrFaceComponent::~SsrFaceComponent() {}
 
-// Whether shader option `name` of `assign` is set and not "0".
+/** Whether shader option `name` of `assign` is set and not "0". */
 static inline bool ReadFlagOption(const nn::g3d::ResShaderAssign* assign, const char* name) {
     const char* value = assign->FindShaderOption(name);
     return value != nullptr && std::atoi(value) != 0;
 }
 
-// 0x7100a7d27c
+/** Adds shape `shapeIndex` with the options of its material. */
 void SsrFaceComponent::addShape(s32 shapeIndex) {
     nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
     u16 materialIndex = g3d->GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
@@ -31,7 +31,7 @@ void SsrFaceComponent::addShape(s32 shapeIndex) {
         {shapeIndex, ReadFlagOption(assign, "apply_reflection_face"), ReadFlagOption(assign, "apply_ssr_texture")});
 }
 
-// 0x7100a7d464
+/** Binds the reflection's constants of the shape's kind. */
 void SsrFaceComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     for (const Shape& shape : m_Shapes) {
         if (shape.m_ShapeIndex != shapeIndex) {
@@ -41,7 +41,6 @@ void SsrFaceComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelSh
         if (reflection == nullptr) {
             return;
         }
-        // The first two arms read the uniform buffer's index before the address is declared (main's load order).
         if (shape.m_ApplyReflectionFace) {
             s32 current = buffer.m_Current;
             const UniformBuffer& uniforms = reflection->m_ModelUniforms;

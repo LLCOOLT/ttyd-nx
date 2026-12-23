@@ -1890,7 +1890,7 @@ void winMain() {
     if ((wp->flags & WIN_OPEN_DISABLED) != 0 || wld::GetSeq() != 2) {
         return;
     }
-    if (wld::fld::g_Manager->pad_1cd[0] != 0 || wld::fld::g_Manager->m_BattleStarting ||
+    if (wld::fld::g_Manager->m_NoMenu || wld::fld::g_Manager->m_BattleStarting ||
         wld::fld::g_Manager->m_RequestGameOver) {
         return;
     }

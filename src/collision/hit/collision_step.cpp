@@ -1,5 +1,5 @@
-// collision::hit::CollisionStep: one frame of the collision between the collision objects
-// (0x71008d7c0c-0x71008db2b4), and the filing of a shape in the map's cell grid.
+// collision::hit::CollisionStep: one frame of the collision between the collision objects, and the filing of
+// a shape in the map's cell grid.
 
 #include "collision/hit/collision_step.h"
 
@@ -27,12 +27,7 @@
 #include "wld/fld/player/player.h"
 #include "script/game.h"
 
-// The movement against the map of a character (0x7100214700, in math/vec3.cpp): whether its upper and
-// lower sides and its sides are tested, `mask` the mask of what it hits.
-void MoveOnCollision(wld::chr::Chr* chr, bool upper, bool lower, bool side, u64 mask, bool flag5,
-                     bool flag6, bool flag7, bool flag8, bool flag9, bool flag10,
-                     std::vector<collision::result::ResultPair>& results);
-// The area hits of the player in the map's scene and tree (0x7100217e40).
+/** The area hits of the player in the map's scene and tree. */
 void EntryPlayerAreaHit(wld::fld::player::Player* player, CCollisionScene* scene, CTreeWiiU* tree);
 
 namespace {
@@ -40,16 +35,16 @@ namespace {
 using collision::hit::ShapeObj;
 using collision::object::ObjRoot;
 
-// An object takes part in the tests while it is enabled and active (no object: always).
+/** An object takes part in the tests while it is enabled and active (no object: always). */
 inline bool IsOwnerActive(const ObjRoot& obj) { return obj.m_Enabled && obj.m_Active; }
 inline bool IsActive(const ObjRoot* obj) { return obj == nullptr || IsOwnerActive(*obj); }
 
-// A shape takes part while it and its object are enabled and active.
+/** A shape takes part while it and its object are enabled and active. */
 inline bool IsActive(const ShapeObj* shape) {
     return IsActive(shape->m_Owner) && shape->m_Enabled && shape->m_Active;
 }
 
-// Whether `a` reacts to `b` (as HitShapeObj and EntryHit test it).
+/** Whether `a` reacts to `b` (as HitShapeObj and EntryHit test it). */
 inline bool CanHit(const ShapeObj& a, const ShapeObj& b) {
     bool groups = a.m_Owner == nullptr || b.m_Owner == nullptr || (a.m_Owner->m_CollideMask & b.m_Owner->m_Group) != 0;
     bool active = (a.m_Owner == nullptr || IsOwnerActive(*a.m_Owner)) && a.m_Enabled && a.m_Active &&
@@ -58,7 +53,7 @@ inline bool CanHit(const ShapeObj& a, const ShapeObj& b) {
     return groups && (active ? mask : false);
 }
 
-// ResultPair::m_Pos holds the hit position the pair tests give, as a math::Vec3's bytes.
+/** ResultPair::m_Pos holds the hit position the pair tests give, as a math::Vec3's bytes. */
 inline math::Vec3 PairPos(const collision::result::ResultPair& pair) {
     math::Vec3 pos;
     std::memcpy(&pos, &pair.m_Pos, sizeof(pos));
@@ -68,19 +63,23 @@ inline void SetPairPos(collision::result::ResultPair& pair, const math::Vec3& po
     std::memcpy(&pair.m_Pos, &pos, sizeof(pos));
 }
 
-// The character is moved and reacts this frame: it neither follows its hit shape nor is moved by
-// its owner, and no battle runs.
-// FIXME: the pouch's byte 0x49a5 is the one mapped as gameoverNoCheck.
+/**
+ * The character is moved and reacts this frame: it neither follows its hit shape nor is moved by
+ * its owner, and no battle runs.
+ * FIXME: the pouch's byte 0x49a5 is the one mapped as gameoverNoCheck.
+ */
 inline bool IsMovable(const wld::chr::Chr* chr) {
     return chr != nullptr && !chr->m_FollowsHit && !chr->m_MoveByOwner && !wld::fld::g_Manager->m_InBattle &&
            !pouch::g_PouchData->gameoverNoCheck;
 }
 
-// The index of the first cell of `level` in the grid's cell list (1 + 4 + 16 + ... before it).
+/** The index of the first cell of `level` in the grid's cell list (1 + 4 + 16 + ... before it). */
 inline s32 LevelStart(s32 level) { return ~(-1 << (level * 2)) / 3; }
 
-// The cells of the box from `min` to `max` in `grid`, packed as GetCell takes them (the high and the
-// low one along the first axis, then along the second): the form of CCollisionScene::BuildFaceLists' copy.
+/**
+ * The cells of the box from `min` to `max` in `grid`, packed as GetCell takes them (the high and the
+ * low one along the first axis, then along the second): the form of CCollisionScene::BuildFaceLists' copy.
+ */
 inline u32 CalcBoxCode(const CollisionMap::ObjTree& grid, const math::Vec3& min, const math::Vec3& max) {
     math::Vec3 hi = max - grid.m_Min;
     math::Vec3 lo = min - grid.m_Min;
@@ -128,26 +127,30 @@ inline u32 CalcBoxCode(const CollisionMap::ObjTree& grid, const math::Vec3& min,
     return codeMinB << 24 | codeMaxB << 16 | codeMinA << 8 | codeMaxA;
 }
 
-// FIXME: CollisionMap::ObjTree has CCollisionScene::FaceLists's layout, and main looks its cells
-// up with FaceLists's own functions; the two are probably one class.
+/**
+ * The grid as FaceLists, whose functions look its cells up: ObjTree has the same layout. Guess: the two are
+ * one class.
+ */
 inline const CCollisionScene::FaceLists& AsFaceLists(const CollisionMap::ObjTree& grid) {
     return reinterpret_cast<const CCollisionScene::FaceLists&>(grid);
 }
 
-// The smallest cell of `grid` the box from `min` to `max` is in.
+/** The smallest cell of `grid` the box from `min` to `max` is in. */
 inline CCollisionScene::FaceLists::Cell FindCell(const CollisionMap::ObjTree& grid, const math::Vec3& min,
                                                  const math::Vec3& max) {
     u32 code = CalcBoxCode(grid, min, max);
     return AsFaceLists(grid).GetCell(reinterpret_cast<const u8*>(&code));
 }
 
-// Whether `chr` is set up and not being removed.
+/** Whether `chr` is set up and not being removed. */
 inline bool IsSetUp(const wld::chr::Chr& chr) {
     return chr.m_ExistState != wld::chr::EXIST_STATE_REMOVED && chr.m_StateReady;
 }
 
-// The characters of `manager` that are set up and not being removed, as `T`s (null for another
-// class).
+/**
+ * The characters of `manager` that are set up and not being removed, as `T`s (null for another
+ * class).
+ */
 template <class T>
 std::list<T*> ActiveCharacters(wld::chr::Manager* manager) {
     std::list<T*> list;
@@ -159,13 +162,12 @@ std::list<T*> ActiveCharacters(wld::chr::Manager* manager) {
     return list;
 }
 
-// Whether the character is tested against the map: it checks it, or is in or on water.
+/** Whether the character is tested against the map: it checks it, or is in or on water. */
 inline bool TestsMap(wld::chr::Chr* chr) { return chr->isCheckToHitMap() || chr->m_SurfaceFound || chr->m_OnSurface; }
 
 }  // namespace
 
-// Not a function of its own in main: the number of cells of a map grid with `depth` levels below the whole map.
-// Inlined at link time into CollisionMap::setTree (src/math/vec3.cpp), its only caller.
+/** The number of cells of a map grid with `depth` levels below the whole map (CollisionMap::setTree). */
 // FAKE: defined in this file so that setTree's count is a constant only after the first value-range pass.
 u32 CountGridCells(u32 depth) {
     u32 count = 0;
@@ -177,7 +179,6 @@ u32 CountGridCells(u32 depth) {
     return count;
 }
 
-// 0x71008db944
 void CollisionMap::ObjTree::entry(const math::Vec3& min, const math::Vec3& max, collision::hit::ShapeObj* shape) {
     s32 index = AsFaceLists(*this).GetCellIndex(min, max);
     m_Cells[index].push_back(shape);
@@ -186,30 +187,29 @@ void CollisionMap::ObjTree::entry(const math::Vec3& min, const math::Vec3& max, 
 namespace collision {
 namespace hit {
 
-// The positions are updated by follow depth, so that a character is moved after what it rides.
-// 0x71008d7c0c
+/** The positions are updated by follow depth, so that a character is moved after what it rides. */
 void CollisionStep::updatePositions() {
     if (dbg::g_DebugFlag.m_NoUpdatePosition) {
         return;
     }
     std::vector<std::pair<u32, object::ObjRoot*>> order;
     for (object::ObjRoot* obj : m_Objects) {
-        if (obj == nullptr || obj->m_User == nullptr) {
+        if (obj == nullptr || obj->m_Chr == nullptr) {
             order.emplace_back(0u, obj);
         } else {
-            order.emplace_back(static_cast<wld::chr::Chr*>(obj->m_User)->getFollowDepth(0), obj);
+            order.emplace_back(obj->m_Chr->getFollowDepth(0), obj);
         }
     }
     std::sort(order.begin(), order.end());
     for (const auto& entry : order) {
-        wld::chr::Chr* chr = static_cast<wld::chr::Chr*>(entry.second->m_User);
+        wld::chr::Chr* chr = entry.second->m_Chr;
         if (chr != nullptr) {
             chr->updatePosition(entry.second);
         }
     }
 }
 
-// Every pair of shapes, or the grid's.
+/** Every pair of shapes, or the grid's. */
 static void CheckAllShapes(CollisionStep* step, u32 flags, u32 gridFlags) {
     if (!dbg::g_DebugFlag.m_UseShapeGrid || step->m_Grid == nullptr) {
         VisitShapePairs(step, flags);
@@ -218,7 +218,7 @@ static void CheckAllShapes(CollisionStep* step, u32 flags, u32 gridFlags) {
     }
 }
 
-// Files the active shapes in the emptied grid by their bounding spheres in the world.
+/** Files the active shapes in the emptied grid by their bounding spheres in the world. */
 static void EntryGrid(CollisionStep* step) {
     if (step->m_Grid == nullptr) {
         return;
@@ -237,7 +237,7 @@ static void EntryGrid(CollisionStep* step) {
     }
 }
 
-// entryResults(false), which main inlines into run: the characters are moved out of what they hit.
+/** entryResults(false): the characters are moved out of what they hit. */
 inline void EntryPositionResults(CollisionStep* step) {
     for (result::ResultPair& pair : step->m_Results) {
         ShapeObj* self = pair.m_Self;
@@ -245,10 +245,10 @@ inline void EntryPositionResults(CollisionStep* step) {
         if ((self->m_Owner->m_CollideMask & other->m_Owner->m_Group) == 0) {
             continue;
         }
-        wld::chr::Chr* chr = static_cast<wld::chr::Chr*>(self->m_Owner->m_User);
+        wld::chr::Chr* chr = self->m_Owner->m_Chr;
         if (IsMovable(chr) && (chr->m_HitShape->group & 1) != 0) {
             math::Vec3 push = PairPos(pair);
-            const wld::chr::Chr* otherChr = static_cast<const wld::chr::Chr*>(other->m_Owner->m_User);
+            const wld::chr::Chr* otherChr = static_cast<const wld::chr::Chr*>(other->m_Owner->m_Chr);
             if (otherChr != nullptr && otherChr->m_HitCorrect == 0) {
                 push = math::Vec3();
             }
@@ -259,7 +259,7 @@ inline void EntryPositionResults(CollisionStep* step) {
     step->m_Results.clear();
 }
 
-// Empties the step's lists.
+/** Empties the step's lists. */
 inline void ClearLists(CollisionStep* step) {
     step->m_Meshes.clear();
     step->m_Shapes.clear();
@@ -267,7 +267,7 @@ inline void ClearLists(CollisionStep* step) {
     step->m_Results.clear();
 }
 
-// Every shape of the step's objects.
+/** Every shape of the step's objects. */
 inline void CollectAllShapes(CollisionStep::ShapeList& all, const CollisionStep* step) {
     for (object::ObjRoot* obj : step->m_Objects) {
         for (auto& shape : obj->m_Shapes) {
@@ -276,7 +276,6 @@ inline void CollectAllShapes(CollisionStep::ShapeList& all, const CollisionStep*
     }
 }
 
-// 0x71008d7ed8
 void CollisionStep::run() {
     ClearLists(this);
     if (!m_Objects.empty()) {
@@ -289,7 +288,7 @@ void CollisionStep::run() {
             u8 category = SHAPE_CATEGORY_NONE;
             u8* out = &category;
             COLLISION_VISIT_SHAPE(GetShapeCategory, shape->m_ShapeKind, shape->m_Shape, &out);
-            // A shape of no category goes with the plain ones (main tests for each of the three).
+            // A shape of no category goes with the plain ones.
             if (category == SHAPE_CATEGORY_MESH) {
                 m_Meshes.push_back(shape);
             } else if (category == SHAPE_CATEGORY_SHAPE) {
@@ -375,7 +374,7 @@ void CollisionStep::run() {
     checkMeshes(CHECK_FLAG_POSITION);
     if (!dbg::g_DebugFlag.m_NoUpdatePosition) {
         for (object::ObjRoot* obj : m_Objects) {
-            wld::chr::Chr* chr = static_cast<wld::chr::Chr*>(obj->m_User);
+            wld::chr::Chr* chr = obj->m_Chr;
             if (IsMovable(chr)) {
                 chr->updateHitAfter();
             }
@@ -400,7 +399,7 @@ void CollisionStep::run() {
 
 static bool CanObjectsMeet(const ShapeObj* a, const ShapeObj* b);
 
-// The shapes in the cells of `grid` the box from `min` to `max` is in.
+/** The shapes in the cells of `grid` the box from `min` to `max` is in. */
 static void CollectShapes(CollisionStep::ShapeList& candidates, const CollisionMap::ObjTree& grid,
                           const math::Vec3& min, const math::Vec3& max) {
     CCollisionScene::FaceLists::Cell cell = FindCell(grid, min, max);
@@ -438,7 +437,6 @@ static void CollectShapes(CollisionStep::ShapeList& candidates, const CollisionM
     }
 }
 
-// 0x71008d9338
 void CollisionStep::checkMeshes(u32 flags) {
     if (dbg::g_DebugFlag.m_NoShapeHit) {
         return;
@@ -497,9 +495,11 @@ void CollisionStep::checkMeshes(u32 flags) {
     entryResults(second);
 }
 
-// The shapes of the grid's cells from the root to the cell being visited, by group: the shapes
-// whose mask has the group, and the shapes whose highest group bit it is. The lists start with
-// a null entry; m_*Start is where the cell being visited began adding.
+/**
+ * The shapes of the grid's cells from the root to the cell being visited, by group: the shapes
+ * whose mask has the group, and the shapes whose highest group bit it is. The lists start with
+ * a null entry; m_*Start is where the cell being visited began adding.
+ */
 struct GroupLists {
     CollisionStep::ShapeList m_Masked;
     size_t m_MaskedStart;
@@ -507,7 +507,7 @@ struct GroupLists {
     size_t m_GroupedStart;
 };
 
-// The lists of every group (a constructor of its own: main clears them as one block).
+/** The lists of every group. */
 struct AllGroupLists {
     GroupLists m_Groups[32];
     AllGroupLists() : m_Groups() {}
@@ -515,8 +515,10 @@ struct AllGroupLists {
 
 static inline bool IsObjOn(const object::ObjRoot& obj) { return obj.m_Enabled && obj.m_Active; }
 
-// Whether the objects of `a` and `b` can meet: two different enabled objects with shapes whose
-// world spheres (one unit apart at most) overlap, `b`'s groups in `a`'s mask.
+/**
+ * Whether the objects of `a` and `b` can meet: two different enabled objects with shapes whose
+ * world spheres (one unit apart at most) overlap, `b`'s groups in `a`'s mask.
+ */
 static bool CanObjectsMeet(const ShapeObj* a, const ShapeObj* b) {
     const object::ObjRoot* oa = a->m_Owner;
     const object::ObjRoot* ob = b->m_Owner;
@@ -542,7 +544,7 @@ static bool CanObjectsMeet(const ShapeObj* a, const ShapeObj* b) {
     return d.LengthSquared() < reach * reach && hit != 0;
 }
 
-// The zero bits above the highest set bit of `v`: 32 for 0.
+/** The zero bits above the highest set bit of `v`: 32 for 0. */
 static inline s32 CountLeadingZeros(u32 v) {
     if (v == 0) {
         return 32;
@@ -570,9 +572,10 @@ static inline s32 CountLeadingZeros(u32 v) {
     return zeros;
 }
 
-// A depth-first walk of the grid's cells; each cell's shapes are tested against those of the
-// cell and of the cells above it.
-// 0x71008da048
+/**
+ * A depth-first walk of the grid's cells; each cell's shapes are tested against those of the cell and of the
+ * cells above it.
+ */
 void CollisionStep::checkShapes(u32 flags) {
     const u32 GROUPS = 32;
     AllGroupLists all;
@@ -665,7 +668,6 @@ void CollisionStep::checkShapes(u32 flags) {
     }
 }
 
-// 0x71008db668
 void CollisionStep::entryResults(bool both) {
     for (result::ResultPair& pair : m_Results) {
         ShapeObj* self = pair.m_Self;
@@ -686,10 +688,10 @@ void CollisionStep::entryResults(bool both) {
         }
         // The character of `self` is pushed out of `other` by the hit position, unless the
         // character of `other` has no correction.
-        wld::chr::Chr* chr = static_cast<wld::chr::Chr*>(self->m_Owner->m_User);
+        wld::chr::Chr* chr = self->m_Owner->m_Chr;
         if (IsMovable(chr) && (chr->m_HitShape->group & 1) != 0) {
             math::Vec3 push = PairPos(pair);
-            const wld::chr::Chr* otherChr = static_cast<const wld::chr::Chr*>(other->m_Owner->m_User);
+            const wld::chr::Chr* otherChr = static_cast<const wld::chr::Chr*>(other->m_Owner->m_Chr);
             if (otherChr != nullptr && otherChr->m_HitCorrect == 0) {
                 push = math::Vec3();
             }
@@ -701,7 +703,6 @@ void CollisionStep::entryResults(bool both) {
     m_Results.clear();
 }
 
-// 0x71008db1d8
 void CollisionStep::checkPair(ShapeObj* a, ShapeObj* b, u32 flags) {
     if ((flags & CHECK_FLAG_TEST) == 0) {
         return;
@@ -757,8 +758,6 @@ void CollisionStep::checkPair(ShapeObj* a, ShapeObj* b, u32 flags) {
         pair.m_Other = b;
         m_Results.push_back(pair);
     }
-    // Two push_back calls (SimplifyCFG merges them afterwards): with one, the unit's only use gets the
-    // inliner's single-use bonus and push_back is inlined; main calls its copy.
 }
 
 }  // namespace hit

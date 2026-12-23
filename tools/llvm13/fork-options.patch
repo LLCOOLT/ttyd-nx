@@ -1,3 +1,8 @@
+Options for known differences of the clang that built the game. None changes anything
+unless it is passed (configure.py does).
+Changes parts of LLVM 13.0.1, which is under the Apache License v2.0 with LLVM Exceptions
+(docs/THIRD_PARTY.md). tools/llvm13/build.sh and build.bat apply it.
+
 diff --git a/clang/lib/CodeGen/CGCall.cpp b/clang/lib/CodeGen/CGCall.cpp
 index 47a4ed35b..dcc6b808c 100644
 --- a/clang/lib/CodeGen/CGCall.cpp

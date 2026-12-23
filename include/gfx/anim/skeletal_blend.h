@@ -1,9 +1,7 @@
 #pragma once
 
 // gfx::anim::SkeletalBlend: the skeletal animation step of a model's animation set
-// (ModelAnimSet::m_SkeletalBlend), run by gfx::models::DefaultObj::calcAnim. No RTTI names it;
-// the names are invented (NAME_PROVENANCE.md). Its code is in src/gfx/final_obj.cpp, the unit
-// main places it in.
+// (ModelAnimSet::m_SkeletalBlend), run by gfx::models::DefaultObj::calcAnim.
 
 #include "gfx/anim/anim_set.h"
 #include "mem/manager.h"
@@ -15,26 +13,24 @@ namespace anim {
 
 class SkeletalBlend {
 public:
-    // Sets the blender up over the skeleton of `animSet`'s model: a result buffer of 0x50 bytes a
-    // bone from heap 3, cleared. Defined in src/gfx/final_obj.cpp, so only ThinLTO inlines it
-    // into ModelAnimSet's constructor (main reloads the blender's fields after each virtual call).
+    /**
+     * Sets the blender up over the skeleton of `animSet`'s model: a result buffer of 0x50 bytes a bone from
+     * heap 3, cleared.
+     */
     explicit SkeletalBlend(ModelAnimSet* animSet);
-    // Frees the blender's work buffer, allocated from heap 3 (inlined into ~ModelAnimSet,
-    // 0x7100239ebc).
+    /** Frees the blender's work buffer, allocated from heap 3. */
     ~SkeletalBlend() {
         if (void* buffer = m_Blender.m_pBufferPtr) {
             mem::g_Manager->GetAllocator(3)->Free(buffer);
         }
     }
 
-    // Evaluates the active skeletal animations: the only one directly, several blended by their
-    // alphas (0x7100358f04).
+    /** Evaluates the active skeletal animations: the only one directly, several blended by their alphas. */
     void calculate();
-    // Writes the result into the model's skeleton and applies the bone visibility animations
-    // (0x710035910c).
+    /** Writes the result into the model's skeleton and applies the bone visibility animations. */
     void applyTo();
 
-    // The number of animations with a skeletal resource.
+    /** The number of animations with a skeletal resource. */
     s32 countActive() const {
         s32 count = 0;
         s32 n = static_cast<s32>(m_AnimSet->m_Anims.size());

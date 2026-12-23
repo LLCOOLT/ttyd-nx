@@ -22,7 +22,7 @@
 #include "wld/fld/npc/npc.h"
 #include "wld/res/res.h"
 
-// What the script says about a fighter (0x40 bytes).
+/** What the script says about a fighter (0x40 bytes). */
 struct FighterData {
     u32 flags;
     const char* name;       // 0x08 (evt_tou_get_fighter_info)
@@ -34,7 +34,7 @@ struct FighterData {
     s16 value;              // 0x38 (a halfword: rankingInit reads it with ldrh)
 };
 
-// The fighters before the event STG3_34 (0x7100efc3d8) and from it on (0x7100efc9d8).
+/** The fighters before the event STG3_34 and from it on. */
 static const FighterData s_Fighters[24] = {
     {0x4, "stg3_tou_sensyu_00", "stg3_tou_sensyu2_00", "tou_champ", "stg3_tou_400_02", "stg3_tou_400_03", "Wdw_Select_Arena_Member_Type00", 250},
     {0x1001, "stg3_tou_sensyu_01", "stg3_tou_sensyu2_01", "tou_rank_1", "stg3_tou_118_00", "stg3_tou_118_01", "Wdw_Select_Arena_Member_Type01", 200},
@@ -88,8 +88,10 @@ static const FighterData s_FightersLater[24] = {
     {0x2000, "stg3_tou_re_359", "stg3_tou_re_360", "tou_exhibition", "stg3_tou_princemush_14", "stg3_tou_princemush_09", "Wdw_Select_Arena_Member_Type23", 300},
 };
 
-// A match rule (0x40 bytes): its id and two parameters, and its explanation and help messages in
-// the minor league, the major league and after the event STG3_34.
+/**
+ * A match rule (0x40 bytes): its id and two parameters, and its explanation and help messages in the minor
+ * league, the major league and after the event STG3_34.
+ */
 struct Rule {
     s32 ruleId;
     s32 p0;
@@ -97,9 +99,7 @@ struct Rule {
     const char* msg[3][2];
 };
 
-// The rules (0x7100efcfd8). Not static or const: main's evt_tou_get_rule_msg2 tests the entries
-// one by one in order, so the table was only known in the link (a constant table here turns the
-// unrolled search into a jump table on the rule id).
+/** The rules. Neither static nor const: the original searches the table at run time. */
 Rule s_Rules[19] = {
     {18, 3, 3, {{"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}, {"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}, {"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}}},
     {18, 5, 5, {{"stg3_tou_107_01", "stg3_tou_cp_010_gba"}, {"stg3_tou_107_01", "stg3_tou_cp_010_gba"}, {"stg3_tou_re_362", "stg3_tou_cp_040_gba"}}},
@@ -122,7 +122,7 @@ Rule s_Rules[19] = {
     {0, 1, 1, {{"stg3_tou_107_22", "stg3_tou_cp_103_gba"}, {"stg3_tou_107_22", "stg3_tou_cp_103_gba"}, {"stg3_tou_re_378", "stg3_tou_cp_104_gba"}}},
 };
 
-// The fighter table for the story so far.
+/** The fighter table for the story so far. */
 static inline const FighterData* GetFighters() {
     // FAKE: CompareNo never reads its object and main passes none (as in ui/hud.cpp's
     // CompareEvent): an object that is never set gives that.
@@ -133,9 +133,11 @@ static inline const FighterData* GetFighters() {
     return s_FightersLater;
 }
 
-// Whether the fighter is in the member selection list: the exhibition list has the exhibition
-// fighters and the winners still counted; the other has the fighters counted, and the ones out of
-// the ranking once the arena's story allows them back.
+/**
+ * Whether the fighter is in the member selection list: the exhibition list has the exhibition fighters and
+ * the winners still counted; the other has the fighters counted, and the ones out of the ranking once the
+ * arena's story allows them back.
+ */
 static inline bool IsListed(const tou_main::Fighter& fighter, bool exhibition) {
     if (exhibition) {
         return !fighter.inactive && (fighter.exhibition || (fighter.won && !fighter.excluded));
@@ -156,7 +158,7 @@ static inline bool IsListed(const tou_main::Fighter& fighter, bool exhibition) {
     }
 }
 
-// 0x7100a34920
+/** The name of fighter `index` of the ranking's list, or "". */
 const char* tou_main::GetListFighterName(s32 index, bool exhibition) {
     s32 n = 0;
     // FAKE: a 64-bit counter and a 32-bit index for the found entry (as in GetListFighterSelectMsg).
@@ -171,7 +173,7 @@ const char* tou_main::GetListFighterName(s32 index, bool exhibition) {
     return "";
 }
 
-// 0x7100a34ab0
+/** The message for choosing fighter `index` of the ranking's list, or "". */
 const char* tou_main::GetListFighterSelectMsg(s32 index, bool exhibition) {
     s32 n = 0;
     // FAKE: a 64-bit counter and a 32-bit index for the found entry. Main zero-extends the index
@@ -188,6 +190,7 @@ const char* tou_main::GetListFighterSelectMsg(s32 index, bool exhibition) {
     return "";
 }
 
+/** How many fighters the ranking's list has. */
 s32 tou_main::GetListFighterCount(bool exhibition) {
     s32 count = 0;
     for (s32 i = 0; i < g_Ranking.count; i++) {
@@ -198,6 +201,7 @@ s32 tou_main::GetListFighterCount(bool exhibition) {
     return count;
 }
 
+/** Whether fighter `index` of the ranking's list is not open yet. */
 bool tou_main::IsListFighterInactive(s32 index) {
     s32 n = 0;
     for (s32 i = 0; i < g_Ranking.count; i++) {
@@ -211,7 +215,7 @@ bool tou_main::IsListFighterInactive(s32 index) {
     return false;
 }
 
-// 0x7100a34c40
+/** The player's rank: how many fighters stand above the first one that is not open. */
 s32 tou_main::GetPlayerRank() {
     s32 rank = 0;
     for (s32 i = 0; i < g_Ranking.count; i++) {
@@ -229,7 +233,7 @@ s32 tou_main::GetPlayerRank() {
 // The number of fighters of the tables.
 static const s32 FIGHTER_NUM = 24;
 
-// 0x7100a34c90
+/** The number in the fighter table of fighter `index` of the exhibition list, or -1. */
 s32 tou_main::GetListFighterNo(s32 index) {
     std::string name = GetListFighterName(index, true);
     // The table is chosen once without its result being used.
@@ -242,7 +246,7 @@ s32 tou_main::GetListFighterNo(s32 index) {
     return -1;
 }
 
-// 0x7100a37b70
+/** How far the story of the arena is, 0 to 4. */
 u32 tou_main::GetArenaPhase() {
     if (pouch::g_Switch->getGswf("GSWF_TOU_05_RE_REENTRY")) {
         return 4;
@@ -259,7 +263,7 @@ u32 tou_main::GetArenaPhase() {
     return static_cast<u32>(cmp) < 2;
 }
 
-// Marks the points as set up and who joins the ranking at this point of the story.
+/** Marks the points as set up and who joins the ranking at this point of the story. */
 // FAKE: inline helper: inlined, its blocks follow the arena phase test in order, so the early-phase
 // joins fall through after `cmp #2; b.hi` as in main; written in rankingInit they come after the
 // loop's exit block and the branch is reversed (`cmp #3; b.hs`).
@@ -295,9 +299,10 @@ static inline void JoinLaterFighters() {
     }
 }
 
-// Fills the ranking from the save: each fighter's last result and points, and who takes part
-// at this point of the story.
-// 0x7100a35880
+/**
+ * Fills the ranking from the save: each fighter's last result and points, and who takes part at this point
+ * of the story.
+ */
 static void rankingInit() {
     tou_main::g_Ranking = tou_main::Ranking();
     // The table is chosen once without its result being used.
@@ -337,8 +342,7 @@ static void rankingInit() {
     tou_main::UpdateRanking();
 }
 
-// Writes the ranking back to the save and frees it. The log line it builds is not printed.
-// 0x7100a35220
+/** Writes the ranking back to the save and frees it. The log line it builds is not printed. */
 static void rankingExit() {
     char name[128];
     char line[512];
@@ -373,7 +377,7 @@ static void rankingExit() {
 // The ranking's lists: fighter indices, by group.
 static const s32 RANKING_LIST_SIZE = 32;
 
-// Moves the entry at `from` to `to`, shifting the ones between.
+/** Moves the entry at `from` to `to`, shifting the ones between. */
 static inline void MoveEntry(s32* list, s32 from, s32 to) {
     if (from < to) {
         s32 entry = list[from];
@@ -390,7 +394,7 @@ static inline void MoveEntry(s32* list, s32 from, s32 to) {
     }
 }
 
-// The first entry with one of `flags`, or `count`.
+/** The first entry with one of `flags`, or `count`. */
 static inline s32 FindEntry(const s32* list, s32 count, u32 flags) {
     const FighterData* fighters = GetFighters();
     for (s32 i = 0; i < count; i++) {
@@ -401,7 +405,7 @@ static inline s32 FindEntry(const s32* list, s32 count, u32 flags) {
     return count;
 }
 
-// Puts the entry with `flags` at `to`.
+/** Puts the entry with `flags` at `to`. */
 static inline void PlaceEntry(s32* list, s32 count, u32 flags, s32 to) {
     s32 from = FindEntry(list, count, flags);
     if (from < count) {
@@ -409,14 +413,14 @@ static inline void PlaceEntry(s32* list, s32 count, u32 flags, s32 to) {
     }
 }
 
-// Puts the entry with `flags` at `to`, if the list is that long.
+/** Puts the entry with `flags` at `to`, if the list is that long. */
 static inline void PlaceEntryAt(s32* list, s32 count, u32 flags, s32 to) {
     if (to < count) {
         PlaceEntry(list, count, flags, to);
     }
 }
 
-// 0x7100a37c60
+/** Sorts the ranking again after a match. */
 void tou_main::UpdateRanking() {
     s32 exhibition[RANKING_LIST_SIZE];
     s32 others[RANKING_LIST_SIZE];
@@ -573,15 +577,17 @@ void tou_main::UpdateRanking() {
     pouch::g_Switch->setGsw("GSW_TOU_MARIO_RANK", rank);
 }
 
+/** Makes the ranking anew. */
 static void evt_rankingReInit() {
     rankingExit();
     rankingInit();
     as::Context::current()->done();
 }
 
-// Starts the tournament over: the belt taken back, every result and story flag of the ranking
-// cleared, and the ranking filled again.
-// 0x7100a354c0
+/**
+ * Starts the tournament over: the belt taken back, every result and story flag of the ranking cleared, and
+ * the ranking filled again.
+ */
 static void evt_rankingReset() {
     rankingExit();
     pouch::g_PouchData->removeItem("ITEM_KEY_CHAMPION_BELT");
@@ -616,16 +622,17 @@ __attribute__((always_inline)) static inline const wld::btl::data::BattleGroupDa
     return group;
 }
 
-// 0x7100a35f90
+/** How many units the team of fighter `idx` has. */
 static s32 evt_tou_get_fighter_num(s32 idx) {
     s32 num = FindFighterGroup(idx)->unitNum;
     as::Context::current()->done();
     return num;
 }
 
-// The kind (tribe) of the unit `num` of the fighter `idx`'s battle group: most kinds go by their
-// own name, a few battle-only kinds by their field NPC's, and an unknown one stays a goomba.
-// 0x7100a36130
+/**
+ * The kind (tribe) of the unit `num` of the fighter `idx`'s battle group: most kinds go by their own name, a
+ * few battle-only kinds by their field NPC's, and an unknown one stays a goomba.
+ */
 static void evt_tou_get_fighter_tribe(s32 idx, s32 num, as::string& tribe) {
     const char* kind = FindFighterGroup(idx)->units[num].kindName;
     tribe = "クリボー";
@@ -708,8 +715,7 @@ static void evt_tou_get_fighter_tribe(s32 idx, s32 num, as::string& tribe) {
     as::Context::current()->done();
 }
 
-// The team name of the fighter `index`, the key of the rule weights.
-// The team names by fighter index (a lookup by unsigned index: main extends it with uxtw).
+/** The team name of the fighter `index`, the key of the rule weights. */
 static const char* const s_TeamNames[23] = {
     "ゴールド・ホーク",
     "トゲノコエース",
@@ -735,22 +741,24 @@ static const char* const s_TeamNames[23] = {
     "ナイトウイングス",
     "ヒンニャーハンニャー",
 };
+/** The Japanese name of team `index`, "？？" past the last one. */
 static inline const char* GetTeamName(u32 index) {
     return index < 23 ? s_TeamNames[index] : "？？";
 }
 
-// The leagues the rule weights are given for: the minor league, the major league and after the
-// event STG3_34 (0x7100efd498).
+/**
+ * The leagues the rule weights are given for: the minor league, the major league and after the event
+ * STG3_34.
+ */
 static const char* const s_Leagues[3] = {"二部リーグ", "一部リーグ", "クリア後"};
 
-// The weights of the rules (s_Rules) a team draws from in a league (0x7100efd4b0, 0x60 bytes).
+/** The weights of the rules (s_Rules) a team draws from in a league (0x60 bytes). */
 struct RuleWeights {
     const char* team;
     const char* league;
     s32 weights[19];
 };
-// Not const (and not static) in main: before the link its loads may alias what the draw writes,
-// so they stay in the draw loop; after the link the never-written table folds.
+/** Neither static nor const: the original reads the weights in the draw's loop. */
 RuleWeights s_RuleWeights[43] = {
     {"ゴールド・ホーク", "一部リーグ", {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10}},
     {"トゲノコエース", "一部リーグ", {0, 0, 10, 0, 0, 10, 10, 10, 10, 10, 0, 10, 0, 0, 0, 0, 0, 10, 0}},
@@ -802,7 +810,7 @@ static const s32 RULE_EXHIBITION = 18;
 // The rules remembered (GSW_TOU_RULE_HISTORY_%02d), the last one drawn first.
 static const s32 RULE_HISTORY_NUM = 20;
 
-// The sum of a team's 19 rule weights.
+/** The sum of a team's 19 rule weights. */
 // FAKE: not a function of main (no symbol in either; always inlined into evt_tou_get_rule_info). A
 // function of its own so that its loop is unrolled before it is inlined: the caller's Reassociate
 // then rewrites the whole chain (main's `add total, total, weight`).
@@ -814,10 +822,11 @@ static inline s32 GetRuleWeightTotal(const s32* weights) {
     return total;
 }
 
-// Draws the rule of the next match against the team `index` by the team's weights in the
-// league, drawing again (up to 100 times) a rule drawn lately with a chance that is the smaller
-// the more recently it was drawn. Gives the rule's explanation message, id and parameters.
-// 0x7100a366f0
+/**
+ * Draws the rule of the next match against the team `index` by the team's weights in the league, drawing
+ * again (up to 100 times) a rule drawn lately with a chance that is the smaller the more recently it was
+ * drawn. Gives the rule's explanation message, id and parameters.
+ */
 static void evt_tou_get_rule_info(s32 index, as::string& msg, s32& rule_id, s32& p0, s32& p1) {
     s32 league;
     // FAKE: CompareNo never reads its object and main passes none, so `event` is never set.
@@ -936,6 +945,7 @@ static void evt_tou_get_rule_info(s32 index, as::string& msg, s32& rule_id, s32&
     as::Context::current()->done();
 }
 
+/** The player's rank. */
 static s32 evt_tou_get_ranking() {
     as::Context::current()->done();
     s32 rank = 0;
@@ -951,7 +961,7 @@ static s32 evt_tou_get_ranking() {
     return rank;
 }
 
-// 0x7100a359a0
+/** The number of the fighter the next match is against. */
 static s32 evt_tou_get_next_match() {
     s32 ids[32];
     s32 n = 0;
@@ -981,6 +991,7 @@ static s32 evt_tou_get_next_match() {
     return next;
 }
 
+/** The name and the battle of fighter `index`. */
 static void evt_tou_get_fighter_info(s32 index, as::string& name, as::string& btlID) {
     const FighterData& fighter = GetFighters()[index];
     name = fighter.name;
@@ -988,12 +999,14 @@ static void evt_tou_get_fighter_info(s32 index, as::string& name, as::string& bt
     as::Context::current()->done();
 }
 
+/** The second name of fighter `index`. */
 static as::string evt_tou_get_fighter_name2(s32 index) {
     as::string name = GetFighters()[index].name2;
     as::Context::current()->done();
     return name;
 }
 
+/** The two messages fighter `index` says at a match. */
 static void evt_tou_get_fighter_battle_msg(s32 index, as::string& msg1, as::string& msg2) {
     const FighterData& fighter = GetFighters()[index];
     msg1 = fighter.msg1;
@@ -1001,7 +1014,7 @@ static void evt_tou_get_fighter_battle_msg(s32 index, as::string& msg1, as::stri
     as::Context::current()->done();
 }
 
-// 0x7100a37370
+/** The message that tells the rule `rule_id` with its two numbers. */
 static as::string evt_tou_get_rule_msg2(s32 rule_id, s32 p0, s32 p1) {
     s32 index;
     for (index = 0; index < 19; index++) {
@@ -1017,7 +1030,7 @@ static as::string evt_tou_get_rule_msg2(s32 rule_id, s32 p0, s32 p1) {
     const pouch::GswEvent* event;
     if (event->CompareNo(as::string("STG3_34").c_str()) != -1) {
         msg = s_Rules[index].msg[2][1];
-    } else if (!(tou_main::GetPlayerRank() < 11)) {  // written negated: main's compare is `cmp #11; b.ge`
+    } else if (!(tou_main::GetPlayerRank() < 11)) {
         msg = s_Rules[index].msg[0][1];
     } else {
         msg = s_Rules[index].msg[1][1];
@@ -1026,6 +1039,7 @@ static as::string evt_tou_get_rule_msg2(s32 rule_id, s32 p0, s32 p1) {
     return msg;
 }
 
+/** The rank of fighter `index`. */
 static s32 evt_tou_get_fighter_rank(s32 index) {
     s32 rank = 0;
     for (s32 i = 0; i < tou_main::g_Ranking.count; i++) {
@@ -1042,7 +1056,7 @@ static s32 evt_tou_get_fighter_rank(s32 index) {
     return rank;
 }
 
-// 0x7100a37760
+/** Notes how the match against fighter `idx` ended; `flg` 0 is a win. */
 static void evt_tou_set_ranking_win_lose(s32 flg, s32 idx) {
     if (pouch::g_Switch->getGswf("GSWF_TOU_EXHIBITION_MATCH")) {
         pouch::g_Switch->setGswf("GSWF_TOU_CHECK_WIN", flg == 0);
@@ -1072,6 +1086,7 @@ static void evt_tou_set_ranking_win_lose(s32 flg, s32 idx) {
     as::Context::current()->done();
 }
 
+/** Notes whether the rule of the match was kept. Exhibition matches have none. */
 static void evt_tou_set_rule_result(s32 result) {
     if (!pouch::g_Switch->getGswf("GSWF_TOU_EXHIBITION_MATCH")) {
         pouch::g_Switch->setGswf("GSWF_TOU_CHECK_RULE_OK", (result >> 2) & 1);
@@ -1083,6 +1098,7 @@ static void evt_tou_set_ranking_win(s32 idx) { evt_tou_set_ranking_win_lose(0, i
 
 static void evt_tou_set_ranking_lose(s32 idx) { evt_tou_set_ranking_win_lose(1, idx); }
 
+/** How many fighters can be met in an exhibition match. */
 static s32 evt_tou_get_exhibition_list_size() {
     as::Context::current()->done();
     s32 size = 0;
@@ -1101,7 +1117,7 @@ static s32 evt_tou_get_exhibition_list_size() {
 }
 
 
-// The script API of namespace `tou_main`.
+/** The script API of namespace `tou_main`. */
 static as::RegisterGlobalFunction s_rankingInit("tou_main", asFUNCTION(rankingInit), "void rankingInit()");
 static as::RegisterGlobalFunction s_rankingExit("tou_main", asFUNCTION(rankingExit), "void rankingExit()");
 static as::RegisterGlobalFunction s_evt_rankingReInit("tou_main", asFUNCTION(evt_rankingReInit), "void evt_rankingReInit()");

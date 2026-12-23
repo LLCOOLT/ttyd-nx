@@ -9,29 +9,34 @@
 #include "snd/handle_ptr.h"
 #include "snd/snd.h"
 
+/** Loads the sound `flag_name` under the name `name`, which Start then starts. The fade is a time. */
 static snd::VoiceHandle Prepare(const as::string& name, const as::string& flag_name, f32 fade, f32 dly, f32 vol) {
     as::Context::current()->done();
     return snd::se::Prepare(name.c_str(), flag_name.c_str(), snd::Fade(fade), dly, vol);
 }
 
+/** The same with the name of a fade setting. */
 static snd::VoiceHandle Prepare(const as::string& name, const as::string& flag_name, const as::string& fade, f32 dly,
                                f32 vol) {
     as::Context::current()->done();
     return snd::se::Prepare(name.c_str(), flag_name.c_str(), snd::Fade(fade.c_str()), dly, vol);
 }
 
+/** Prepare for a sound that is heard from a point. */
 static snd::VoiceHandle PreparePos(const as::string& name, const as::string& flag_name, f32 x, f32 y, f32 z, f32 fade,
                                   f32 dly, f32 vol) {
     as::Context::current()->done();
     return snd::se::PreparePos(name.c_str(), flag_name.c_str(), x, y, z, snd::Fade(fade), dly, vol);
 }
 
+/** The same with the name of a fade setting. */
 static snd::VoiceHandle PreparePos(const as::string& name, const as::string& flag_name, f32 x, f32 y, f32 z,
                                   const as::string& fade, f32 dly, f32 vol) {
     as::Context::current()->done();
     return snd::se::PreparePos(name.c_str(), flag_name.c_str(), x, y, z, snd::Fade(fade.c_str()), dly, vol);
 }
 
+/** The same with the point as a vector. */
 static snd::VoiceHandle PreparePos(const as::string& name, const as::string& flag_name, const math::Vec3& pos, f32 fade,
                                   f32 dly, f32 vol) {
     as::Context::current()->done();
@@ -39,6 +44,7 @@ static snd::VoiceHandle PreparePos(const as::string& name, const as::string& fla
                               dly, vol);
 }
 
+/** The same with the point as a vector and the name of a fade setting. */
 static snd::VoiceHandle PreparePos(const as::string& name, const as::string& flag_name, const math::Vec3& pos,
                                   const as::string& fade, f32 dly, f32 vol) {
     as::Context::current()->done();
@@ -46,29 +52,34 @@ static snd::VoiceHandle PreparePos(const as::string& name, const as::string& fla
                               snd::Fade(fade.c_str()), dly, vol);
 }
 
+/** Plays the sound `flag_name` under the name `name`. The fade is a time. */
 static snd::VoiceHandle Play(const as::string& name, const as::string& flag_name, f32 fade, f32 dly, f32 vol) {
     as::Context::current()->done();
     return snd::se::Play(name.c_str(), flag_name.c_str(), snd::Fade(fade), dly, vol);
 }
 
+/** The same with the name of a fade setting. */
 static snd::VoiceHandle Play(const as::string& name, const as::string& flag_name, const as::string& fade, f32 dly,
                                f32 vol) {
     as::Context::current()->done();
     return snd::se::Play(name.c_str(), flag_name.c_str(), snd::Fade(fade.c_str()), dly, vol);
 }
 
+/** Plays a sound that is heard from a point. */
 static snd::VoiceHandle PlayPos(const as::string& name, const as::string& flag_name, f32 x, f32 y, f32 z, f32 fade,
                                   f32 dly, f32 vol) {
     as::Context::current()->done();
     return snd::se::PlayPos(name.c_str(), flag_name.c_str(), x, y, z, snd::Fade(fade), dly, vol);
 }
 
+/** The same with the name of a fade setting. */
 static snd::VoiceHandle PlayPos(const as::string& name, const as::string& flag_name, f32 x, f32 y, f32 z,
                                   const as::string& fade, f32 dly, f32 vol) {
     as::Context::current()->done();
     return snd::se::PlayPos(name.c_str(), flag_name.c_str(), x, y, z, snd::Fade(fade.c_str()), dly, vol);
 }
 
+/** The same with the point as a vector. */
 static snd::VoiceHandle PlayPos(const as::string& name, const as::string& flag_name, const math::Vec3& pos, f32 fade,
                                   f32 dly, f32 vol) {
     as::Context::current()->done();
@@ -76,6 +87,7 @@ static snd::VoiceHandle PlayPos(const as::string& name, const as::string& flag_n
                               dly, vol);
 }
 
+/** The same with the point as a vector and the name of a fade setting. */
 static snd::VoiceHandle PlayPos(const as::string& name, const as::string& flag_name, const math::Vec3& pos,
                                   const as::string& fade, f32 dly, f32 vol) {
     as::Context::current()->done();
@@ -83,16 +95,19 @@ static snd::VoiceHandle PlayPos(const as::string& name, const as::string& flag_n
                               snd::Fade(fade.c_str()), dly, vol);
 }
 
+/** Starts a prepared sound. */
 static void Start(snd::VoiceHandle& handle) {
     snd::se::Start(handle);
     as::Context::current()->done();
 }
 
+/** Whether a prepared sound can start. */
 static bool IsPrepared(snd::VoiceHandle& handle) {
     as::Context::current()->done();
     return snd::se::IsPrepared(handle);
 }
 
+/** Waits until a prepared sound can start. */
 static void WaitPrepared(snd::VoiceHandle& handle) {
     bool finished = snd::se::IsPrepared(handle);
     as::Context* context = as::Context::current();
@@ -103,126 +118,151 @@ static void WaitPrepared(snd::VoiceHandle& handle) {
     }
 }
 
+/** Stops a sound; the fade is a time. */
 static void Stop(snd::VoiceHandle& handle, f32 fade) {
     snd::se::Stop(handle, snd::Fade(fade));
     as::Context::current()->done();
 }
 
+/** The same with the name of a fade setting. */
 static void Stop(snd::VoiceHandle& handle, const as::string& fade) {
     snd::se::Stop(handle, snd::Fade(fade.c_str()));
     as::Context::current()->done();
 }
 
+/** Stops a sound without the release that belongs to it. */
 static void StopNoRelease(snd::VoiceHandle& handle, f32 fade) {
     snd::se::StopNoRelease(handle, snd::Fade(fade));
     as::Context::current()->done();
 }
 
+/** The same with the name of a fade setting. */
 static void StopNoRelease(snd::VoiceHandle& handle, const as::string& fade) {
     snd::se::StopNoRelease(handle, snd::Fade(fade.c_str()));
     as::Context::current()->done();
 }
 
+/** Ends a sound at once. */
 static void Kill(snd::VoiceHandle& handle) {
     snd::se::Kill(handle);
     as::Context::current()->done();
 }
 
+/** Stops every sound; the fade is a time. */
 static void StopAll(f32 fade) {
     snd::se::StopAll(snd::Fade(fade));
     as::Context::current()->done();
 }
 
+/** The same with the name of a fade setting. */
 static void StopAll(const as::string& fade) {
     snd::se::StopAll(snd::Fade(fade.c_str()));
     as::Context::current()->done();
 }
 
+/** Ends every sound at once. */
 static void Kill() {
     snd::se::KillAll();
     as::Context::current()->done();
 }
 
+/** Turns a sound down to `rate` of its volume. */
 static void Silent(snd::VoiceHandle& handle, f32 rate, f32 fade) {
     snd::se::Silent(handle, rate, snd::Fade(fade));
     as::Context::current()->done();
 }
 
+/** The same with the name of a fade setting. */
 static void Silent(snd::VoiceHandle& handle, f32 rate, const as::string& fade) {
     snd::se::Silent(handle, rate, snd::Fade(fade.c_str()));
     as::Context::current()->done();
 }
 
+/** Sets the volume of a sound. */
 static void SetVolume(snd::VoiceHandle& handle, f32 vol, f32 fade) {
     snd::se::SetVolume(handle, vol, snd::Fade(fade));
     as::Context::current()->done();
 }
 
+/** The same with the name of a fade setting. */
 static void SetVolume(snd::VoiceHandle& handle, f32 vol, const as::string& fade) {
     snd::se::SetVolume(handle, vol, snd::Fade(fade.c_str()));
     as::Context::current()->done();
 }
 
+/** The volume of a sound. */
 static f32 GetVolume(snd::VoiceHandle& handle) {
     as::Context::current()->done();
     return snd::se::GetVolume(handle);
 }
 
+/** Sets the pitch of a sound. */
 static void SetPitch(snd::VoiceHandle& handle, f32 pitch, f32 fade) {
     snd::se::SetPitch(handle, pitch, snd::Fade(fade));
     as::Context::current()->done();
 }
 
+/** Sets how far left or right a sound is heard. */
 static void SetPan(snd::VoiceHandle& handle, f32 pan, f32 fade) {
     snd::se::SetPan(handle, pan, fade);
     as::Context::current()->done();
 }
 
+/** Sets how far to the front or back a sound is heard. */
 static void SetSpan(snd::VoiceHandle& handle, f32 pan, f32 fade) {
     snd::se::SetSpan(handle, pan, fade);
     as::Context::current()->done();
 }
 
+/** Whether a sound is playing. */
 static bool IsActive(snd::VoiceHandle& handle) {
     as::Context::current()->done();
     return snd::se::IsActive(handle);
 }
 
+/** Mutes a sound. */
 static void Mute(snd::VoiceHandle& handle, f32 fade) {
     snd::se::Mute(handle, fade);
     as::Context::current()->done();
 }
 
+/** Ends the muting of a sound. */
 static void ResumeMute(snd::VoiceHandle& handle, f32 fade) {
     snd::se::ResumeMute(handle, fade);
     as::Context::current()->done();
 }
 
+/** Pauses a sound. */
 static void Pause(snd::VoiceHandle& handle, f32 fade) {
     snd::se::Pause(handle, fade);
     as::Context::current()->done();
 }
 
+/** Goes on with a paused sound. */
 static void ResumePause(snd::VoiceHandle& handle, f32 fade) {
     snd::se::ResumePause(handle, fade);
     as::Context::current()->done();
 }
 
+/** Sets how strong the filter of a sound is. */
 static void SetBiquad(snd::VoiceHandle& handle, f32 pow, f32 fade) {
     snd::se::SetBiquad(handle, pow, fade);
     as::Context::current()->done();
 }
 
+/** Sets the low-pass filter of a sound. */
 static void SetLpf(snd::VoiceHandle& handle, f32 pow, f32 fade) {
     snd::se::SetLpf(handle, pow, fade);
     as::Context::current()->done();
 }
 
+/** Moves the point a sound is heard from. */
 static void SetPos(snd::VoiceHandle& handle, const math::Vec3& pos) {
     snd::se::SetPos(handle, snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()));
     as::Context::current()->done();
 }
 
+/** The point a sound is heard from. */
 static void GetPos(snd::VoiceHandle& handle, math::Vec3& pos) {
     snd::fnd::Vec3 v;
     snd::se::GetPos(handle, v);
@@ -230,6 +270,7 @@ static void GetPos(snd::VoiceHandle& handle, math::Vec3& pos) {
     as::Context::current()->done();
 }
 
+/** How long a sound has played. */
 static f32 GetPlayTime(snd::VoiceHandle& handle) {
     as::Context::current()->done();
     return snd::se::GetPlayTime(handle);

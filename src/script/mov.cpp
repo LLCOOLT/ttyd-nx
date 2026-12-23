@@ -13,16 +13,17 @@
 #include "mov/movie_draw_obj.h"
 #include "script/game.h"
 
+/** Does nothing in this version. */
 static void Setup() {
     as::Context::current()->done();
 }
 
-// Does nothing in this version.
+/** Does nothing in this version. */
 static void Unset() {
     as::Context::current()->done();
 }
 
-// Plays a movie. Returns false when there is no such file.
+/** Plays a movie. Returns false when there is no such file. */
 static bool Playback(const as::string& webm, bool disableAudio) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
     bool exists = fs::g_Manager->exists(path.c_str());
@@ -33,8 +34,7 @@ static bool Playback(const as::string& webm, bool disableAudio) {
     return exists;
 }
 
-// Whether a movie is playing.
-// 0x7100869750
+/** Whether a movie is playing. */
 static bool IsPlaying() {
     std::vector<std::unique_ptr<mov::Movie>>& movies = mov::g_Manager->m_Movies;
     bool playing = std::any_of(movies.begin(), movies.end(),
@@ -43,7 +43,7 @@ static bool IsPlaying() {
     return playing;
 }
 
-// Stops all movies.
+/** Stops all movies. */
 static void Stop() {
     mov::Manager* manager = mov::g_Manager;
     for (std::unique_ptr<mov::Movie>& movie : manager->m_Movies) {
@@ -53,26 +53,25 @@ static void Stop() {
     as::Context::current()->done();
 }
 
-// Lets the movies be drawn into the picture `textureName`.
+/** Lets the movies be drawn into the picture `textureName`. */
 static void SetTarget(u64& work, const as::string& textureName) {
     mov::g_Manager->setTarget(work, textureName.c_str());
     as::Context::current()->done();
 }
 
-// Shows the movies on a character, in place of its picture `textureName`.
+/** Shows the movies on a character, in place of its picture `textureName`. */
 static void AddRenderingTarget(wld::chr::ChrHandle handle, const as::string& textureName) {
     mov::g_Manager->addRenderingTarget(handle, textureName.c_str());
     as::Context::current()->done();
 }
 
-// Ends showing the movies on a character.
+/** Ends showing the movies on a character. */
 static void RemoveRenderingTarget(wld::chr::ChrHandle handle, const as::string& textureName) {
     mov::g_Manager->removeRenderingTarget(handle, textureName.c_str());
     as::Context::current()->done();
 }
 
-// Gets a movie ready to be started later. With `chromakeyMask` one colour of it is left out.
-// 0x7100869c80
+/** Gets a movie ready to be started later. With `chromakeyMask` one colour of it is left out. */
 static void Prepare(const as::string& webm, bool chromakeyMask) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
     mov::PlayParam param;
@@ -82,8 +81,7 @@ static void Prepare(const as::string& webm, bool chromakeyMask) {
     as::Context::current()->done();
 }
 
-// Gets a movie ready to be started later as a background.
-// 0x7100869fa0
+/** Gets a movie ready to be started later as a background. */
 static void PrepareBackground(const as::string& webm) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
     mov::PlayParam param;
@@ -94,8 +92,7 @@ static void PrepareBackground(const as::string& webm) {
     as::Context::current()->done();
 }
 
-// Starts a movie that is ready.
-// 0x710086a2b0
+/** Starts a movie that is ready. */
 static void Start(const as::string& webm) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
     mov::Manager* manager = mov::g_Manager;
@@ -108,15 +105,14 @@ static void Start(const as::string& webm) {
     as::Context::current()->done();
 }
 
-// Stops a movie.
+/** Stops a movie. */
 static void Stop(const as::string& webm) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
     mov::g_Manager->stop(path.c_str());
     as::Context::current()->done();
 }
 
-// Starts a movie that is ready, but pauses it at once.
-// 0x710086a760
+/** Starts a movie that is ready, but pauses it at once. */
 static void StartAndPause(const as::string& webm) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
     mov::Manager* manager = mov::g_Manager;
@@ -131,8 +127,7 @@ static void StartAndPause(const as::string& webm) {
     as::Context::current()->done();
 }
 
-// Lets a paused movie go on.
-// 0x710086a9e0
+/** Lets a paused movie go on. */
 static void Restart(const as::string& webm) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
     mov::Manager* manager = mov::g_Manager;
@@ -145,8 +140,7 @@ static void Restart(const as::string& webm) {
     as::Context::current()->done();
 }
 
-// Whether a movie has a picture to show.
-// 0x710086ac50
+/** Whether a movie has a picture to show. */
 static bool CanStartRendering(const as::string& webm) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
     mov::Manager* manager = mov::g_Manager;
@@ -165,15 +159,14 @@ static bool CanStartRendering(const as::string& webm) {
     return can;
 }
 
-// Loads the file of a movie ahead of time.
+/** Loads the file of a movie ahead of time. */
 static void Preload(const as::string& webm) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
     mov::g_Manager->preload(path.c_str());
     as::Context::current()->done();
 }
 
-// Whether the file of a movie has been loaded ahead of time.
-// 0x710086b110
+/** Whether the file of a movie has been loaded ahead of time. */
 static bool isReadyPreload(const as::string& webm) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
     bool ready = mov::g_Manager->isReadyPreload(path.c_str());
@@ -181,14 +174,14 @@ static bool isReadyPreload(const as::string& webm) {
     return ready;
 }
 
-// Whether all movie files asked for have been loaded ahead of time.
+/** Whether all movie files asked for have been loaded ahead of time. */
 static bool isReadyPreloadAll() {
     bool ready = mov::g_Manager->isReadyPreloadAll();
     as::Context::current()->done();
     return ready;
 }
 
-// Sets the volume of all movies.
+/** Sets the volume of all movies. */
 static void SetVolume(f32 vol) {
     for (std::unique_ptr<mov::Movie>& movie : mov::g_Manager->m_Movies) {
         movie->m_Volume = std::fmax(vol, 0.0f);
@@ -196,7 +189,7 @@ static void SetVolume(f32 vol) {
     as::Context::current()->done();
 }
 
-// The script API.
+/** The script API. */
 static as::RegisterGlobalFunction s_Setup("mov", asFUNCTION(Setup), "void Setup()");
 static as::RegisterGlobalFunction s_Unset("mov", asFUNCTION(Unset), "void Unset()");
 static as::RegisterGlobalFunction s_Playback("mov", asFUNCTION(Playback), "bool Playback(const string &webm, bool disable_audio)");

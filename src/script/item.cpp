@@ -31,8 +31,10 @@
 namespace wld {
 namespace fld {
 namespace item {
-// Kills the item's stay effect and enters effect `name` at the origin (src/wld/fld/item/item.cpp,
-// declared here because wld/fld/item/item.h is wide).
+/**
+ * Kills the item's stay effect and enters effect `name` at the origin (src/wld/fld/item/item.cpp, declared
+ * here because wld/fld/item/item.h is wide).
+ */
 void EnterStayEffect(Item* item, const char* name);
 }  // namespace item
 }  // namespace fld
@@ -42,26 +44,26 @@ using wld::fld::item::Item;
 using wld::fld::item::ItemHandle;
 
 // Script constants (registered by address).
-static const s32 ITEM_FLG_WALL_CHECK = 1;
-static const s32 ITEM_FLG_FIX_DROP_POS = 2;
-static const s32 ITEM_FLG_FALL_RANDOM = 4;
-static const s32 ITEM_FLG_ADD_POUCH = 8;
-static const s32 ITEM_FLG_DISP_UI = 16;
-static const s32 ITEM_FLG_EFFECT = 32;
-static const s32 ITEM_FLG_NO_GET = 64;
-static const s32 ITEM_FLG_SET_HIRAHIRA = 128;
-static const s32 ITEM_FLG_NO_GET_COUNTER_ZERO = 256;
+static const s32 ITEM_FLG_WALL_CHECK = 1 << 0;
+static const s32 ITEM_FLG_FIX_DROP_POS = 1 << 1;
+static const s32 ITEM_FLG_FALL_RANDOM = 1 << 2;
+static const s32 ITEM_FLG_ADD_POUCH = 1 << 3;
+static const s32 ITEM_FLG_DISP_UI = 1 << 4;
+static const s32 ITEM_FLG_EFFECT = 1 << 5;
+static const s32 ITEM_FLG_NO_GET = 1 << 6;
+static const s32 ITEM_FLG_SET_HIRAHIRA = 1 << 7;
+static const s32 ITEM_FLG_NO_GET_COUNTER_ZERO = 1 << 8;
 // The bit of Chr::m_StatusFlags an item keeps while its no-get counter runs.
 static const u32 ITEM_STATUS_NO_GET = 0x10000;
-static const s32 ITEM_FLG_GET_SEQUENCE = 512;
-static const s32 ITEM_FLG_SEAL_NO_BACK = 1024;
-static const s32 ITEM_FLG_NO_SYSTEM_FLAG = 2048;
-static const s32 ITEM_FLG_EFF_HIDE = 4096;
-static const s32 ITEM_FLG_NO_RELATE_EFFECT = 8192;
-static const s32 ITEM_FLG_DYNAMIC = 16384;
-static const s32 ITEM_FLG_EFFECT_POST_UPDATE = 32768;
-static const s32 ITEM_FLG_NO_AUTO_COLLECT = 131072;
-static const s32 ITEM_FLG_FORCE_TOUCH_GET = 262144;
+static const s32 ITEM_FLG_GET_SEQUENCE = 1 << 9;
+static const s32 ITEM_FLG_SEAL_NO_BACK = 1 << 10;
+static const s32 ITEM_FLG_NO_SYSTEM_FLAG = 1 << 11;
+static const s32 ITEM_FLG_EFF_HIDE = 1 << 12;
+static const s32 ITEM_FLG_NO_RELATE_EFFECT = 1 << 13;
+static const s32 ITEM_FLG_DYNAMIC = 1 << 14;
+static const s32 ITEM_FLG_EFFECT_POST_UPDATE = 1 << 15;
+static const s32 ITEM_FLG_NO_AUTO_COLLECT = 1 << 17;
+static const s32 ITEM_FLG_FORCE_TOUCH_GET = 1 << 18;
 static const s32 FromType_Default = 0;
 static const s32 FromType_Stay = 1;
 static const s32 FromType_Enemy = 3;
@@ -101,7 +103,7 @@ static const s32 ItemType_Trash = 6;
 static const s32 ITEM_DELETE_SOFT = 0;
 static const s32 ITEM_DELETE_DIRECT = 1;
 
-// The ItemType_* of an item of kind ITEM_KIND_*.
+/** The ItemType_* of an item of kind ITEM_KIND_*. */
 static s32 KindToType(s32 kind) {
     switch (kind) {
     case ITEM_KIND_KEY_NORMAL:
@@ -135,33 +137,32 @@ static s32 KindToType(s32 kind) {
     }
 }
 
-// The item data at `index` of the item table, or null when the table is not loaded.
+/** The item data at `index` of the item table, or null when the table is not loaded. */
 static const wld::fld::item::ItemData* GetDataByIndex(s32 index) {
     const wld::fld::item::ItemData* table = static_cast<const wld::fld::item::ItemData*>(
         g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
     return table != nullptr ? &table[index] : nullptr;
 }
 
-// Ends Display, so that Mario can take the item by touching it again.
+/** Ends Display, so that Mario can take the item by touching it again. */
 static void Undisplay(ItemHandle handle) {
     handle->m_ItemFlags &= ~wld::fld::item::ITEM_FLAG_DISPLAY;
     as::Context::current()->done();
 }
 
-// Whether an item is only on display (see Display).
+/** Whether an item is only on display (see Display). */
 static bool isDisplay(ItemHandle handle) {
     as::Context::current()->done();
     return (handle->m_ItemFlags & wld::fld::item::ITEM_FLAG_DISPLAY) != 0;
 }
 
-// Sets after how many milliseconds an item vanishes.
+/** Sets after how many milliseconds an item vanishes. */
 static void SetVanishMsec(ItemHandle handle, f32 msec) {
     handle->m_VanishFrames = msec * 30.0f / 1000.0f;
     as::Context::current()->done();
 }
 
-// Keeps an item from vanishing after a while.
-// 0x7100604e40
+/** Keeps an item from vanishing after a while. */
 static void DisableVanish(ItemHandle handle) {
     Item* item = handle.operator->();
     item->m_VanishState = 0;
@@ -173,33 +174,31 @@ static void DisableVanish(ItemHandle handle) {
     as::Context::current()->done();
 }
 
-// Whether Mario has got an item.
+/** Whether Mario has got an item. */
 static bool IsGetItem(ItemHandle handle) {
     as::Context::current()->done();
     return handle->m_GetItem;
 }
 
-// Sets or clears flags of an item (ITEM_FLG_*).
+/** Sets or clears flags of an item (ITEM_FLG_*). */
 static void SetItemFlgs(ItemHandle handle, u32 flgs, bool set) {
     Item* item = handle.operator->();
     item->m_ItemFlags = !set ? item->m_ItemFlags & ~flgs : item->m_ItemFlags | flgs;
     as::Context::current()->done();
 }
 
-// The flag's setter, inline in the original: the bool is converted where it is stored, after the
-// object is loaded.
+/** Sets the flag of the function below. */
 static inline void SetVanishCount(wld::fld::item::Manager* manager, bool flag) {
     manager->m_VanishCount = flag;
 }
 
-// Lets the time run after which dropped items vanish, or stops it. Guess: from the name.
-// 0x7100608390
+/** Lets the time run after which dropped items vanish, or stops it. Guess: from the name. */
 static void SetVanishCountFlag(bool flag) {
     SetVanishCount(wld::fld::item::g_Manager, flag);
     as::Context::current()->done();
 }
 
-// Takes away all items that were dropped, but not those that belong to the map.
+/** Takes away all items that were dropped, but not those that belong to the map. */
 static void DeleteAllDropItem() {
     auto& list = wld::fld::item::g_Manager->m_ChrList;
     for (auto it = list.begin(); it != list.end(); ++it) {
@@ -211,32 +210,30 @@ static void DeleteAllDropItem() {
     as::Context::current()->done();
 }
 
-// Keeps items from being dropped.
+/** Keeps items from being dropped. */
 static void DisableDropItem() {
     wld::fld::item::g_Manager->m_DropDisabled = true;
     as::Context::current()->done();
 }
 
-// Lets items be dropped again.
+/** Lets items be dropped again. */
 static void EnableDropItem() {
     wld::fld::item::g_Manager->m_DropDisabled = false;
     as::Context::current()->done();
 }
 
-// The flag's setter, inline in the original: the bool is converted where it is stored, after the
-// object is loaded.
+/** Sets the flag of the function below. */
 static inline void SetCommonEventDisabled(wld::fld::item::Manager* manager, bool disable) {
     manager->m_CommonEventDisabled = disable;
 }
 
-// Leaves out the usual scene when Mario gets an item, or not. Guess: from the name.
-// 0x71006086c0
+/** Leaves out the usual scene when Mario gets an item, or not. Guess: from the name. */
 static void DisableCommonEvent(bool disable) {
     SetCommonEventDisabled(wld::fld::item::g_Manager, disable);
     as::Context::current()->done();
 }
 
-// Sets how many dropped items and how many items of the map there may be at a time.
+/** Sets how many dropped items and how many items of the map there may be at a time. */
 static void SetItemMax(s32 drop_item_num, s32 dispos_item_num) {
     wld::fld::item::Manager* manager = wld::fld::item::g_Manager;
     manager->m_DropItemMax = drop_item_num;
@@ -244,48 +241,48 @@ static void SetItemMax(s32 drop_item_num, s32 dispos_item_num) {
     as::Context::current()->done();
 }
 
-// The price of an item, or -1 for an unknown one.
+/** The price of an item, or -1 for an unknown one. */
 static s32 GetPrice(const as::string& item_id) {
     const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
     as::Context::current()->done();
     return data != nullptr ? data->price : -1;
 }
 
-// Two thirds of the price of an item, rounded up. -1 for an unknown item.
+/** Two thirds of the price of an item, rounded up. -1 for an unknown item. */
 static s32 GetMontePrice(const as::string& item_id) {
     const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
     as::Context::current()->done();
     return data != nullptr ? (data->price * 2 + 2) / 3 : -1;
 }
 
-// How many BP a badge needs.
+/** How many BP a badge needs. */
 static s32 GetNeedBP(const as::string& item_id) {
     const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
     as::Context::current()->done();
     return data != nullptr ? data->needBp : 0;
 }
 
-// The label of the message with the name of an item.
+/** The label of the message with the name of an item. */
 static as::string GetLabelName(const as::string& item_id) {
     const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
     as::Context::current()->done();
     return as::string(data != nullptr ? data->labelName : nullptr);
 }
 
-// Lets an item wait to be checked until it has fallen to the ground. Guess: from the name.
+/** Lets an item wait to be checked until it has fallen to the ground. Guess: from the name. */
 static void SetCheckWaitFall(ItemHandle handle) {
     handle->m_CheckWaitFall = true;
     as::Context::current()->done();
 }
 
-// Whether an item can be used on the field.
+/** Whether an item can be used on the field. */
 static bool IsStatField(const as::string& item_id) {
     const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
     as::Context::current()->done();
     return data->statField;
 }
 
-// Gives Mario an item as if he had touched it.
+/** Gives Mario an item as if he had touched it. */
 static void GetItemManual(ItemHandle handle) {
     handle->getItemManual();
     as::Context::current()->done();
@@ -339,7 +336,7 @@ __attribute__((always_inline)) static inline ItemHandle WaitItemEntry() {
     return CopyEnteredReady(handle);
 }
 
-// The position at which a new item starts out.
+/** The position at which a new item starts out. */
 // FAKE: wld::fld::item::SetupParam with the position's address taken ahead of SetupZeroPos's guard,
 // which main's EntryDropRecycle and EntryDropDiscard compute before the guard and keep in a
 // register. Same layout; handed to the manager as a SetupParam.
@@ -356,7 +353,7 @@ struct RecycleSetupParam {
     f32 dir = 0.0f;
     union {
         f32 moveSpeed = 0.0f;
-        f32 unk34;
+        f32 reserved_34;
     };
     f32 speed = 1.0f;
     u8 pad_3c[0x40 - 0x3c];
@@ -371,7 +368,7 @@ struct RecycleSetupParam {
     bool noHitBox = false;
     u8 pad_5c[0x60 - 0x5c];
     void* dispos = nullptr;
-    f32 unk_68 = 0.0f;
+    f32 reserved_68 = 0.0f;
     bool outSideControl = false;
     bool gallery = false;
     u8 pad_6e[0x70 - 0x6e];
@@ -387,12 +384,12 @@ __attribute__((always_inline)) static inline bool IsNoEntryItem(const as::string
     return item_id.substr(0, 2) == "KP";
 }
 
-// Places an item on the field, which vanishes after a while. The result is empty for the items of
-// kind "KP".
-// 0x7100601a80
+/**
+ * Places an item on the field, which vanishes after a while. The result is empty for the items of kind "KP".
+ */
 static ItemHandle Entry(const as::string& name, const as::string& id, const math::Vec3& pos) {
     if (IsNoEntryItem(id)) {
-        // The "KP" items: an empty handle, and the native is not done (main has no done() here).
+        // The "KP" items get an empty handle, and the native does not end its call.
         return ItemHandle();
     }
     if (as::Context::running()->isFirstCall()) {
@@ -411,11 +408,10 @@ static ItemHandle Entry(const as::string& name, const as::string& id, const math
     return WaitItemEntry();
 }
 
-// Places an item as Entry does, but as one of a gallery.
-// 0x71006020a0
+/** Places an item as Entry does, but as one of a gallery. */
 static ItemHandle EntryGallery(const as::string& name, const as::string& id, const math::Vec3& pos) {
     if (IsNoEntryItem(id)) {
-        // The "KP" items: an empty handle, and the native is not done (main has no done() here).
+        // The "KP" items get an empty handle, and the native does not end its call.
         return ItemHandle();
     }
     if (as::Context::running()->isFirstCall()) {
@@ -435,11 +431,10 @@ static ItemHandle EntryGallery(const as::string& name, const as::string& id, con
     return WaitItemEntry();
 }
 
-// Places an item for an event. It does not vanish.
-// 0x71006026c0
+/** Places an item for an event. It does not vanish. */
 static ItemHandle EntryForEvent(const as::string& name, const as::string& id, const math::Vec3& pos) {
     if (IsNoEntryItem(id)) {
-        // The "KP" items: an empty handle, and the native is not done (main has no done() here).
+        // The "KP" items get an empty handle, and the native does not end its call.
         return ItemHandle();
     }
     if (as::Context::running()->isFirstCall()) {
@@ -459,11 +454,10 @@ static ItemHandle EntryForEvent(const as::string& name, const as::string& id, co
     return WaitItemEntry();
 }
 
-// Drops an item, which vanishes after a while.
-// 0x7100602ce0
+/** Drops an item, which vanishes after a while. */
 static ItemHandle EntryDrop(const as::string& name, const as::string& id, const math::Vec3& pos) {
     if (IsNoEntryItem(id)) {
-        // The "KP" items: an empty handle, and the native is not done (main has no done() here).
+        // The "KP" items get an empty handle, and the native does not end its call.
         return ItemHandle();
     }
     if (as::Context::running()->isFirstCall()) {
@@ -482,11 +476,10 @@ static ItemHandle EntryDrop(const as::string& name, const as::string& id, const 
     return WaitItemEntry();
 }
 
-// Drops an item as an enemy does; it vanishes after a while.
-// 0x7100603300
+/** Drops an item as an enemy does; it vanishes after a while. */
 static ItemHandle EntryDropDiscard(const as::string& name, const as::string& id, const math::Vec3& pos) {
     if (IsNoEntryItem(id)) {
-        // The "KP" items: an empty handle, and the native is not done (main has no done() here).
+        // The "KP" items get an empty handle, and the native does not end its call.
         return ItemHandle();
     }
     if (as::Context::running()->isFirstCall()) {
@@ -506,8 +499,7 @@ static ItemHandle EntryDropDiscard(const as::string& name, const as::string& id,
     return WaitItemEntry();
 }
 
-// Drops an item out of a map object such as a block; it vanishes after a while.
-// 0x7100603920
+/** Drops an item out of a map object such as a block; it vanishes after a while. */
 static ItemHandle EntryDropForMobj(const as::string& name, const as::string& id, const math::Vec3& pos,
                                    wld::fld::mobj::MobjHandle mobj) {
     ItemHandle ret;
@@ -559,7 +551,6 @@ static ItemHandle EntryDropForMobj(const as::string& name, const as::string& id,
     return ret;
 }
 
-// 0x7100603e30
 // The item `handle` names, or null; the empty-handle test left out (EntryDropRecycle).
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline Item* GetSlotItem(const ItemHandle& handle) {
@@ -571,7 +562,7 @@ __attribute__((always_inline)) static inline Item* GetSlotItem(const ItemHandle&
     return slot.serial == handle.m_Serial ? object : nullptr;
 }
 
-// Drops a new item in place of `source`, with the same name and origin.
+/** Drops a new item in place of `source`, with the same name and origin. */
 static ItemHandle EntryDropRecycle(ItemHandle source, const math::Vec3& pos) {
     ItemHandle handle;
     if (as::Context::running()->isFirstCall()) {
@@ -622,8 +613,7 @@ static ItemHandle EntryDropRecycle(ItemHandle source, const math::Vec3& pos) {
     return handle;
 }
 
-// Waits until an item is ready.
-// 0x7100604390
+/** Waits until an item is ready. */
 static void WaitIsReady(ItemHandle handle) {
     Item* item = handle.get();
     if (item == nullptr) {
@@ -638,7 +628,7 @@ static void WaitIsReady(ItemHandle handle) {
     }
     context->done();
 }
-// Puts an item on display: it stands still, and Mario does not take it by touching it.
+/** Puts an item on display: it stands still, and Mario does not take it by touching it. */
 static void Display(ItemHandle handle) {
     Item* item = handle.operator->();
     item->m_StateManager->change(wld::fld::item::ITEM_STATE_WAIT);
@@ -646,18 +636,17 @@ static void Display(ItemHandle handle) {
     item->m_ItemFlags |= ITEM_FLG_NO_GET;
     as::Context::current()->done();
 }
-// Always 0 in this version.
+/** Always 0 in this version. */
 static s32 GetNumDispos(const as::string& name) {
     as::Context::current()->done();
     return 0;
 }
-// Always empty in this version.
+/** Always empty in this version. */
 static as::string GetNameDispos(s32 index, const as::string& name) {
     as::string none("");
     return as::string(none);
 }
-// The item of the map number `index`. It is always empty in this version.
-// 0x7100604940
+/** The item of the map number `index`. It is always empty in this version. */
 static ItemHandle GetHandleDispos(s32 index, const as::string& name) {
     // The placements are not looked up any more: the name is always empty.
     ItemHandle handle;
@@ -677,8 +666,7 @@ static ItemHandle GetHandleDispos(s32 index, const as::string& name) {
     return handle;
 }
 
-// Takes an item away, either by its own way of ending or at once.
-// 0x7100604ab0
+/** Takes an item away, either by its own way of ending or at once. */
 static void Delete(ItemHandle handle, s32 type) {
     Item* item = handle.get();
     if (type == ITEM_DELETE_SOFT) {
@@ -688,8 +676,7 @@ static void Delete(ItemHandle handle, s32 type) {
     }
     as::Context::current()->done();
 }
-// Lets an item vanish after a while.
-// 0x7100604d20
+/** Lets an item vanish after a while. */
 static void EnableVanish(ItemHandle handle) {
     Item* item = handle.operator->();
     f32 frames = item->m_VanishFrames;
@@ -704,17 +691,17 @@ static void EnableVanish(ItemHandle handle) {
     item->m_HouseOut = true;
     as::Context::current()->done();
 }
-// Shows the effect and plays the sound of getting an item.
+/** Shows the effect and plays the sound of getting an item. */
 static void PlayGetEffect(ItemHandle handle, bool use_effect, bool use_se) {
     handle->playGetEffect(use_effect, use_se);
     as::Context::current()->done();
 }
-// Stops an item, so that only the script moves it.
+/** Stops an item, so that only the script moves it. */
 static void Stop(ItemHandle handle) {
     handle->m_StateManager->change(wld::fld::item::ITEM_STATE_OUT_SIDE_CONTROL);
     as::Context::current()->done();
 }
-// The item lot `name`, or null.
+/** The item lot `name`, or null. */
 static const wld::fld::item::ItemLotData* FindItemLot(const char* name) {
     const wld::fld::item::ItemLotData* lot = static_cast<const wld::fld::item::ItemLotData*>(
         g_Wld->m_FldData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_data"));
@@ -727,14 +714,13 @@ static const wld::fld::item::ItemLotData* FindItemLot(const char* name) {
     }
     return nullptr;
 }
-// How many different items the list for random items `name` has.
+/** How many different items the list for random items `name` has. */
 static s32 GetItemLotCount(const as::string& name) {
     as::Context::current()->done();
     const wld::fld::item::ItemLotData* lot = FindItemLot(name.c_str());
     return lot != nullptr ? lot->count : 0;
 }
-// An item of the list for random items `name` and how likely it is. Returns whether there is one.
-// 0x7100605270
+/** An item of the list for random items `name` and how likely it is. Returns whether there is one. */
 static bool GetItemTable(const as::string& name, s32 index, as::string& item_id, f32& rate) {
     // Built but never used: a missing entry gives an empty id.
     as::string none("no_item");
@@ -787,8 +773,7 @@ static bool GetItemTable(const as::string& name, s32 index, as::string& item_id,
     return found;
 }
 
-// Whether the list for random items `name` gives something that there is only once, such as a key.
-// 0x71006054b0
+/** Whether the list for random items `name` gives something that there is only once, such as a key. */
 static bool IsItemSetOnceItem(const as::string& name) {
     as::Context::current()->done();
     const wld::fld::item::ItemLotData* lot = FindItemLot(name.c_str());
@@ -804,8 +789,7 @@ static bool IsItemSetOnceItem(const as::string& name) {
     return kind >= ITEM_KIND_KEY_NORMAL && kind <= ITEM_KIND_KEY_STARSTONE;
 }
 
-// Whether Mario has an item.
-// 0x7100605650
+/** Whether Mario has an item. */
 static bool CheckPouch(const as::string& item_id) {
     const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
     s32 type = KindToType(data->kind);
@@ -815,8 +799,7 @@ static bool CheckPouch(const as::string& item_id) {
     return held;
 }
 
-// Whether Mario has the same kind of item as this one.
-// 0x7100605750
+/** Whether Mario has the same kind of item as this one. */
 static bool CheckPouch(ItemHandle handle) {
     const wld::fld::item::ItemData* data = handle->m_Data;
     s32 type = KindToType(data->kind);
@@ -826,8 +809,7 @@ static bool CheckPouch(ItemHandle handle) {
     return held;
 }
 
-// Whether Mario has room for an item. Nothing is put in the pouch here.
-// 0x7100605950
+/** Whether Mario has room for an item. Nothing is put in the pouch here. */
 static bool TryAddPouch(ItemHandle handle, bool get_quick) {
     Item* item = handle.operator->();
     const wld::fld::item::ItemData* data = item->m_Data;
@@ -848,8 +830,7 @@ static bool TryAddPouch(ItemHandle handle, bool get_quick) {
     return added;
 }
 
-// Whether Mario has room for an item. Nothing is put in the pouch here.
-// 0x7100605ad0
+/** Whether Mario has room for an item. Nothing is put in the pouch here. */
 static bool TryAddPouch(const as::string& item_id, bool get_quick) {
     const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
     s32 type = KindToType(data->kind);
@@ -859,7 +840,7 @@ static bool TryAddPouch(const as::string& item_id, bool get_quick) {
     as::Context::current()->done();
     return added;
 }
-// Takes an item away from Mario. Returns whether he had it.
+/** Takes an item away from Mario. Returns whether he had it. */
 static bool RemovePouch(const as::string& item_id) {
     as::Context::current()->done();
     const char* id = item_id.c_str();
@@ -870,40 +851,39 @@ static bool RemovePouch(const as::string& item_id) {
     }
     return removed;
 }
-// Whether an item is an important one, such as a key or a Crystal Star.
+/** Whether an item is an important one, such as a key or a Crystal Star. */
 static bool IsStatKeyItem(ItemHandle handle) {
     as::Context::current()->done();
     s32 kind = handle->m_Data->kind;
     return kind >= ITEM_KIND_KEY_NORMAL && kind <= ITEM_KIND_KEY_STARSTONE;
 }
-// Whether an item can be used on the field.
+/** Whether an item can be used on the field. */
 static bool IsStatField(ItemHandle handle) {
     as::Context::current()->done();
     return handle->m_Data->statField;
 }
-// Whether an item can be used in battle.
+/** Whether an item can be used in battle. */
 static bool IsStatBattle(ItemHandle handle) {
     as::Context::current()->done();
     return handle->m_Data->statBattle;
 }
-// Uses an item of the pouch.
-// 0x7100606060
+/** Uses an item of the pouch. */
 static void UsePouchItem(ItemHandle handle, const as::string& item_id) {
     as::Context::current()->done();
     wld::fld::item::UseItem(ItemHandle(handle.get()), std::string(item_id.c_str()));
 }
-// Whether Mario has ever had an item.
+/** Whether Mario has ever had an item. */
 static bool IsCollected(const as::string& item_id) {
     as::Context::current()->done();
     std::string flag = wld::fld::item::GetCollectedFlag(item_id);
     return pouch::g_Switch->getGswf(flag.c_str());
 }
-// Notes that Mario has had an item.
+/** Notes that Mario has had an item. */
 static void Collected(const as::string& item_id) {
     as::Context::current()->done();
     wld::fld::item::SetCollected(item_id);
 }
-// Sets the script function that runs when Mario uses an item. There is room for two such items.
+/** Sets the script function that runs when Mario uses an item. There is room for two such items. */
 static void SetUseEvent(const as::string& item_id, const as::string& func_name) {
     as::Context::current()->done();
     wld::fld::item::Manager* manager = wld::fld::item::g_Manager;
@@ -915,13 +895,12 @@ static void SetUseEvent(const as::string& item_id, const as::string& func_name) 
         }
     }
 }
-// Lets the usual thing happen again when Mario uses an item. Guess: from the name.
+/** Lets the usual thing happen again when Mario uses an item. Guess: from the name. */
 static void SetUseEvent(const as::string& item_id) {
     as::Context::current()->done();
     wld::fld::item::g_Manager->setUseEvent(item_id);
 }
-// Lets an item jump out in the direction `dir` with a given speed.
-// 0x7100606680
+/** Lets an item jump out in the direction `dir` with a given speed. */
 static void GotoEntryState(ItemHandle handle, f32 dir, f32 speed) {
     if (Item* item = handle.get()) {
         item->m_Dir = dir;
@@ -940,25 +919,24 @@ static void GotoEntryState(ItemHandle handle, f32 dir, f32 speed) {
     }
     as::Context::current()->done();
 }
-// Lets an item stand still until Mario takes it.
+/** Lets an item stand still until Mario takes it. */
 static void GotoWaitState(ItemHandle handle) {
     Item* item = handle.operator->();
     item->m_StateManager->change(wld::fld::item::ITEM_STATE_WAIT);
     item->m_StatusFlags &= ~ITEM_STATUS_NO_GET;
     as::Context::current()->done();
 }
-// Lets an item fall.
+/** Lets an item fall. */
 static void GotoFallState(ItemHandle handle, bool) {
     handle->m_StateManager->change(wld::fld::item::ITEM_STATE_FALL);
     as::Context::current()->done();
 }
-// Lets an item hop away.
+/** Lets an item hop away. */
 static void GotoEscapeState(ItemHandle handle) {
     handle->m_StateManager->change(wld::fld::item::ITEM_STATE_ESCAPE_BOUND);
     as::Context::current()->done();
 }
-// Sets for how many frames Mario cannot take an item; less than 0 stands for the usual 30.
-// 0x7100606e00
+/** Sets for how many frames Mario cannot take an item; less than 0 stands for the usual 30. */
 static void SetNoGetCounter(ItemHandle handle, s32 count) {
     Item* item = handle.get();
     bool zero = (item->m_ItemFlags & ITEM_FLG_NO_GET_COUNTER_ZERO) != 0;
@@ -978,9 +956,10 @@ static void SetNoGetCounter(ItemHandle handle, s32 count) {
     item->m_NoGetCounter = count;
     as::Context::current()->done();
 }
-// Gives Mario an item of the field, unless he is down, the status display is opening or another
-// item is just being taken.
-// 0x7100606e00
+/**
+ * Gives Mario an item of the field, unless he is down, the status display is opening or another item is just
+ * being taken.
+ */
 static void GetFieldItem(ItemHandle handle) {
     Item* item = handle.operator->();
     // Not while another get event runs, with Mario down, or while the status window opens.
@@ -1001,8 +980,7 @@ static void GetFieldItem(ItemHandle handle) {
     as::Context::current()->done();
 }
 
-// Waits until the event that runs when Mario gets an item is over.
-// 0x7100606f90
+/** Waits until the event that runs when Mario gets an item is over. */
 static void WaitEvent(ItemHandle handle) {
     if (Item* item = handle.get()) {
         as::Context* event = item->m_GetEvent.get();
@@ -1018,19 +996,19 @@ static void WaitEvent(ItemHandle handle) {
     }
     as::Context::current()->done();
 }
-// Whether an item stands still and waits to be taken.
+/** Whether an item stands still and waits to be taken. */
 static bool IsWait(ItemHandle handle) {
     as::Context::current()->done();
     wld::base::State<Item>* state = handle->m_StateManager->m_Current;
     return state != nullptr && state->m_Id == wld::fld::item::ITEM_STATE_WAIT;
 }
-// Whether an item is just jumping out.
+/** Whether an item is just jumping out. */
 static bool IsEntryState(ItemHandle handle) {
     as::Context::current()->done();
     wld::base::State<Item>* state = handle->m_StateManager->m_Current;
     return state != nullptr && state->m_Id == wld::fld::item::ITEM_STATE_ENTRY;
 }
-// Notes that an item has been taken, or that it has not, in the saved flags.
+/** Notes that an item has been taken, or that it has not, in the saved flags. */
 static void SetItemGetFlag(ItemHandle handle, bool set) {
     Item* item = handle.get();
     if (!item->m_GetFlag.empty()) {
@@ -1046,7 +1024,8 @@ __attribute__((weak)) const wld::fld::item::DisposData* GetDisposItem(const fs::
     return table != nullptr ? &table[index] : nullptr;
 }
 
-// The body of wld::fld::item::MakeDisposGetFlag, which main inlines into ResetFlagAll at the link.
+// The name of the flag that an item placed on a map was taken: the same as
+// wld::fld::item::MakeDisposGetFlag.
 // FAKE: `weak`, as GetDisposItem: `upper`'s address is hoisted out of the loop after the flag's.
 __attribute__((weak)) std::string MakePlacedItemFlag(const std::string& map, const std::string& name) {
     std::string upper(map);
@@ -1054,8 +1033,7 @@ __attribute__((weak)) std::string MakePlacedItemFlag(const std::string& map, con
     return "GSWF_" + upper + "_$$ITEM_" + name;
 }
 
-// Puts all items of the map back, by clearing the flags that they have been taken.
-// 0x7100607560
+/** Puts all items of the map back, by clearing the flags that they have been taken. */
 static void ResetFlagAll(const as::string& map) {
     // Every placed item loses its get flag: "GSWF_", the record's map name in capitals,
     // "_$$ITEM_" and its item name; `map` is not used.
@@ -1072,30 +1050,30 @@ static void ResetFlagAll(const as::string& map) {
     }
     as::Context::current()->done();
 }
-// The label of the message that describes an item.
+/** The label of the message that describes an item. */
 static as::string GetContentsLabel(const as::string& item_id) {
     const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
     as::Context::current()->done();
     return as::string(data->contentsLabel);
 }
-// The label of the message with the name of an item.
+/** The label of the message with the name of an item. */
 static as::string GetLabel(const as::string& item_id) {
     const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
     as::Context::current()->done();
     return as::string(data->labelName);
 }
-// The label of the message with what Goombella says about an item. Guess: from the name.
+/** The label of the message with what Goombella says about an item. Guess: from the name. */
 static as::string GetMonosiriLabel(const as::string& item_id) {
     const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
     as::Context::current()->done();
     return as::string(data->monosiriLabel);
 }
-// The name of the event that runs when Mario gets an item.
+/** The name of the event that runs when Mario gets an item. */
 static as::string GetItemGetEvent(ItemHandle handle) {
     as::Context::current()->done();
     return as::string(handle->m_GetEventName.c_str());
 }
-// Sets the event that runs when Mario gets an item.
+/** Sets the event that runs when Mario gets an item. */
 static void SetItemGetEvent(ItemHandle handle, const as::string& func_name) {
     Item* item = handle.get();
     const char* name = func_name.c_str();
@@ -1105,14 +1083,14 @@ static void SetItemGetEvent(ItemHandle handle, const as::string& func_name) {
     }
     as::Context::current()->done();
 }
-// Sets the script function that runs when Mario gets an item.
+/** Sets the script function that runs when Mario gets an item. */
 static void SetItemGetFunc(ItemHandle handle, const as::string& func_name) {
     Item* item = handle.get();
     const char* name = func_name.c_str();
     item->m_GetFunc = name != nullptr ? name : "";
     as::Context::current()->done();
 }
-// Sets the sound an item makes when it bounces.
+/** Sets the sound an item makes when it bounces. */
 static void SetBoundSE(ItemHandle handle, const as::string& label) {
     Item* item = handle.get();
     if (const char* name = label.c_str()) {
@@ -1120,14 +1098,13 @@ static void SetBoundSE(ItemHandle handle, const as::string& label) {
     }
     as::Context::current()->done();
 }
-// Sets the effect shown on an item as long as it is there.
-// 0x71006080b0
+/** Sets the effect shown on an item as long as it is there. */
 static void SetStayEffect(ItemHandle handle, const as::string& label) {
     Item* item = handle.get();
     wld::fld::item::EnterStayEffect(item, label.c_str());
     as::Context::current()->done();
 }
-// Sets the effect shown on an item once it can be taken.
+/** Sets the effect shown on an item once it can be taken. */
 static void SetGettableEffect(ItemHandle handle, const as::string& label) {
     Item* item = handle.get();
     if (const char* name = label.c_str()) {
@@ -1137,46 +1114,45 @@ static void SetGettableEffect(ItemHandle handle, const as::string& label) {
     }
     as::Context::current()->done();
 }
-// The price of item number `itemIndex` of the item table, or -1 when there is none.
+/** The price of item number `itemIndex` of the item table, or -1 when there is none. */
 static s32 GetPrice(s32 itemIndex) {
     const wld::fld::item::ItemData* data = GetDataByIndex(itemIndex);
     as::Context::current()->done();
     return data != nullptr ? data->price : -1;
 }
-// The label of the name of item number `itemIndex` of the item table.
+/** The label of the name of item number `itemIndex` of the item table. */
 static as::string GetLabelName(s32 itemIndex) {
     const wld::fld::item::ItemData* data = GetDataByIndex(itemIndex);
     as::Context::current()->done();
     return as::string(data != nullptr ? data->labelName : nullptr);
 }
-// The id of item number `itemIndex` of the item table.
+/** The id of item number `itemIndex` of the item table. */
 static as::string GetId(s32 itemIndex) {
     const wld::fld::item::ItemData* data = GetDataByIndex(itemIndex);
     as::Context::current()->done();
     return as::string(data != nullptr ? data->id : nullptr);
 }
-// The exact kind of an item (ITEM_KIND_*).
+/** The exact kind of an item (ITEM_KIND_*). */
 static s32 GetItemKind(as::string item_id) {
     const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
     s32 kind = data != nullptr ? data->kind : ITEM_KIND_NONE;
     as::Context::current()->done();
     return kind;
 }
-// The rough kind of an item (ItemType_*).
+/** The rough kind of an item (ItemType_*). */
 static s32 GetItemType(as::string item_id) {
     const wld::fld::item::ItemData* data = wld::fld::item::GetData(item_id.c_str());
     s32 type = data != nullptr ? KindToType(data->kind) : ItemType_None;
     as::Context::current()->done();
     return type;
 }
-// The icon of an item.
-// 0x7100609070
+/** The icon of an item. */
 static as::string GetItemIconId(as::string item_id) {
     const wld::fld::item::ItemData* data = wld::fld::data::GetItemData(item_id.c_str());
     as::Context::current()->done();
     return as::string(data->icon);
 }
-// Whether there are any dropped items on the field.
+/** Whether there are any dropped items on the field. */
 static bool IsExistDropItem() {
     as::Context::current()->done();
     auto& list = wld::fld::item::g_Manager->m_ChrList;
@@ -1188,24 +1164,24 @@ static bool IsExistDropItem() {
     }
     return false;
 }
-// Runs the script function for getting an item, for a map object that gave it.
+/** Runs the script function for getting an item, for a map object that gave it. */
 static void RunGetFuncForMobj(ItemHandle handle) {
     handle->runGetFuncForMobj();
     as::Context::current()->done();
 }
-// Notes that an item of the map has been collected.
+/** Notes that an item of the map has been collected. */
 static void CollectForDispos(ItemHandle handle) {
     if (const void* dispos = handle->m_Dispos) {
         dbg::mobj::g_CollectedManager->collect(static_cast<const dbg::mobj::CollectKey*>(dispos));
     }
     as::Context::current()->done();
 }
-// Whether an item is hidden when the map starts.
+/** Whether an item is hidden when the map starts. */
 static bool IsFirstInvisible(ItemHandle handle) {
     as::Context::current()->done();
     return handle->m_FirstInvisible;
 }
-// Whether an item of the map is hidden when the map starts, by the map's data.
+/** Whether an item of the map is hidden when the map starts, by the map's data. */
 static bool IsDisposFirstInvisible(ItemHandle handle) {
     as::Context::current()->done();
     const dbg::mobj::CollectKey* dispos = static_cast<const dbg::mobj::CollectKey*>(handle->m_Dispos);

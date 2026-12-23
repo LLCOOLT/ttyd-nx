@@ -1,8 +1,7 @@
 #pragma once
 
-// gfx::AuroraFilmRenderer (RTTI names): the aurora film, waterfall, pond and bubble blower
-// surfaces. Only the slot 2 override and the parameters are decompiled so far; their names come
-// from the property set ("aurora_film"), the rest of the members are not mapped yet.
+// gfx::AuroraFilmRenderer (RTTI names): the aurora film, waterfall, pond and bubble blower surfaces. The
+// parameter names come from the property set ("aurora_film").
 
 #include <stddef.h>
 #include <memory>
@@ -22,7 +21,7 @@ class SceneObj;
 
 class AuroraFilmRenderer : public RenderObj, private UtilMixin {
 public:
-    // The "aurora_film" parameters.
+    /** The "aurora_film" parameters. */
     struct Params {
         nn::util::Vector3fType m_DiffuseColor = {{0.0f, 0.0f, 0.0f, 0.0f}};   // 0x00
         nn::util::Vector3fType m_DirLightColor = {{1.0f, 1.0f, 1.0f, 0.0f}};  // 0x10
@@ -40,19 +39,21 @@ public:
         f32 m_BubbleBlowerPondStartScrollOffset = 0.0f;  // 0x50
         f32 m_BubbleBlowerColorNoise[2] = {1.0f, 1.0f};  // 0x54
         f32 m_BubbleBlowerShapeNoise[3] = {0.0f, 0.0f, 1.0f};  // 0x5c
-        // Constants word 0x27; not a property, not written outside the constructor.
+        // Constants word 0x27. Only the constructor sets it.
         f32 m_ExtraParam = 0.0f;                   // 0x68
         f32 m_BubbleBlowerAnmScale = 1.0f;         // 0x6c
         f32 m_BubbleBlowerRepeat = 1.0f;           // 0x70
-        // Constants words 0x11 and 0x28 as 1 or 0; not properties (provisional names).
+        // Constants words 0x11 and 0x28 as 1 or 0; not properties.
         bool m_ExtraFlag = false;                  // 0x74
         bool m_ExtraFlag2 = false;                 // 0x75
-        // Constants words 0x29-0x2b; not properties (provisional names).
+        // Constants words 0x29-0x2b; not properties.
         f32 m_ExtraValues[3] = {1.0f, 0.5f, 0.04f};  // 0x78
     };
 
-    // What m_Constants holds (0xb0 bytes, slot 12 of the vertex and pixel stages, bound by
-    // AuroraFilmComponent::beginShape). The layout is read off calc's stores.
+    /**
+     * What m_Constants holds (0xb0 bytes, slot 12 of the vertex and pixel stages, bound by
+     * AuroraFilmComponent::beginShape). The layout is read off calc's stores.
+     */
     struct Constants {
         nn::util::Float4 m_DiffuseColor;        // 0x00: w is the specular IBL intensity
         nn::util::Float4 m_DirLightDirection;   // 0x10: w is 0
@@ -70,19 +71,18 @@ public:
         nn::util::Float4 m_Extra;               // 0xa0: m_ExtraFlag2 as 1 or 0, m_ExtraValues 0, 2, 1
     };
 
-    explicit AuroraFilmRenderer(Manager& manager);  // 0x71009d544c
-    ~AuroraFilmRenderer() override;                 // 0x71009d5850
-    // Refills the constants and gives them to the aurora film component of every shown model
-    // of m_Scene (0x71009d5a00).
+    explicit AuroraFilmRenderer(Manager& manager);
+    ~AuroraFilmRenderer() override;
+    /** Refills the constants and gives them to the aurora film component of every shown model of m_Scene. */
     void calc() override;
-    // Draws the elements of model shader 0x23 (0x71009d5dd0).
+    /** Draws the elements of model shader 0x23. */
     void draw(CommandBuffer& buffer) override;
 
-    // Nothing to wait for: the caller may delete the object at once (0x71009d6458).
+    /** Nothing to wait for: the caller may delete the object at once. */
     bool destroy() override;
-    // Handles no event (0x71009d6054).
+    /** Handles no event. */
     bool onEvent(s32 event, const void* arg) override;
-    // The "aurora_film" parameters (0x71009d605c).
+    /** The "aurora_film" parameters. */
     void exchangeParams(ParamArchive& archive) override;
 
     SceneObj* m_Scene = nullptr;    // 0x5b0: set by wld::GfxObj::initialize

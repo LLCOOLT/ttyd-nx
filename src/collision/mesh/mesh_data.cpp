@@ -5,11 +5,10 @@
 namespace collision {
 namespace mesh {
 
-// The scene is read from the mesh file; the octree only when the scene has faces and the tree
-// file is there, and its work area is made in any case then.
-// make_unique, not `new`: inlined, its return slot (the member) is a noalias parameter, so main sinks the new
-// objects' vptr stores below the member stores.
-// 0x71008c63ec
+/**
+ * The scene is read from the mesh file; the octree only when the scene has faces and the tree file is there,
+ * and its work area is made in any case then.
+ */
 MeshData::MeshData(const fs::File& mesh, const fs::File& tree)
     : m_Scene(std::make_unique<CCollisionSceneWiiU>()), m_Tree(std::make_unique<CTreeWiiU>()) {
     CCollisionSceneWiiU* scene = m_Scene.get();
@@ -29,7 +28,6 @@ MeshData::MeshData(const fs::File& mesh, const fs::File& tree)
     }
 }
 
-// 0x71008c6a08
 MeshData::~MeshData() {}
 
 std::shared_ptr<MeshData> MeshData::Create(const fs::File& mesh, const fs::File& tree, const char* name) {
@@ -47,9 +45,7 @@ std::shared_ptr<MeshData> MeshData::Create(const fs::File& mesh, const fs::File&
     return nullptr;
 }
 
-// The mesh of one file, named `name` (or after `mesh` when `name` is null); null when empty
-// (Mobj::init).
-// 0x71008c6748
+/** The mesh of one file, named `name` (or after `mesh` when `name` is null); null when empty (Mobj::init). */
 std::shared_ptr<MeshData> MeshData::Create(const fs::File& mesh, const char* name) {
     if (mesh.getSize() != 0) {
         std::shared_ptr<MeshData> data = std::make_shared<MeshData>(mesh);

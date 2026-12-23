@@ -1,10 +1,8 @@
 #pragma once
 
 // The swing of a character's "Lct_PrBase_<axis>_<bone>_..." bones (the object at Chr + 0x928).
-// The class and its members are named here (NAME_PROVENANCE.md): Chr::updateBefore calls entry
-// before the base update and calc after it.
-// FIXME: Chr maps the words from 0x958 on as its own (m_BounceTime ... m_BounceEnabled); they are
-// m_Time ... m_Flags here.
+// Chr::updateBefore calls entry before the base update and calc after it. The names are invented. Chr maps
+// the words from 0x958 on as its own (m_BounceTime ... m_BounceEnabled); they are m_Time ... m_Flags here.
 
 #include <string>
 #include <vector>
@@ -28,7 +26,7 @@ class Chr;
 
 class PrBase {
 public:
-    // A "Lct_PrBase" bone of one of the models (0xe0 bytes).
+    /** A "Lct_PrBase" bone of one of the models (0xe0 bytes). */
     struct Bone {
         gfx::models::DefaultObj* model;  // 0x00
         const void* resBone;             // 0x08: the bone's resource entry
@@ -41,11 +39,15 @@ public:
         math::Mtx43 ownMtx;              // 0xa0: the bone's own
     };
 
-    // 0x71008df8ec: takes in the character's model the first time it is seen: a Bone for each of
-    // its "Lct_PrBase" bones, then each bone's target among the others.
+    /**
+     * Takes in the character's model the first time it is seen: a Bone for each of its "Lct_PrBase" bones,
+     * then each bone's target among the others.
+     */
     void entry(Chr* chr);
-    // 0x71008e095c: one frame of the swing: the time by the frame time, the strength from the
-    // curve over the duration, a sine of the speed turning each bone of the current model.
+    /**
+     * One frame of the swing: the time by the frame time, the strength from the curve over the duration, a
+     * sine of the speed turning each bone of the current model.
+     */
     void calc(Chr* chr);
 
     std::vector<gfx::models::DefaultObj*> m_Models;  // 0x00: the models taken in

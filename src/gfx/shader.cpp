@@ -1,5 +1,4 @@
-// gfx::Shader's members: their own unit in main (0x7100367774-0x7100368318, ended by its throw stubs before
-// gfx::filters::Silhouette's constructor).
+// gfx::Shader: one shader variation of an archive, picked by its options.
 
 #include <cmath>
 #include <cstring>
@@ -17,7 +16,6 @@
 
 namespace gfx {
 
-// 0x7100367774
 Shader::Shader(const char* archive, const char* name) {
     m_IsFresh = true;
     m_IgnoresMaterialOptions = false;
@@ -25,7 +23,7 @@ Shader::Shader(const char* archive, const char* name) {
     nn::util::Strlcpy(m_ModelName, name, sizeof(m_ModelName));
     m_ShadingModel = nullptr;
     m_Program = nullptr;
-    nn::g3d::ResShaderArchive* resArchive = g_Manager->m_ShaderArchives->find(m_ArchiveName);
+    nn::g3d::ResShaderArchive* resArchive = g_Manager->m_ShaderLibrary->find(m_ArchiveName);
     if (resArchive == nullptr) {
         return;
     }
@@ -37,13 +35,13 @@ Shader::Shader(const char* archive, const char* name) {
     m_Options.reserve(16);
 }
 
-// 0x7100367d3c
+/** Adds a static option value for the variation lookup. */
 Shader* Shader::addOption(const char* name, s32 value) {
     m_Options.emplace_back(name, value);
     return this;
 }
 
-// Writes the default choice of every static option, then the choices addOption recorded.
+/** Writes the default choice of every static option, then the choices addOption recorded. */
 static void WriteKey(const Shader& shader, s32* key) {
     for (s32 i = 0; i < shader.m_ShadingModel->GetStaticOptionCount(); i++) {
         const nn::g3d::ResShaderOption* option = shader.m_ShadingModel->GetStaticOption(i);
@@ -56,13 +54,13 @@ static void WriteKey(const Shader& shader, s32* key) {
     }
 }
 
-// 0x7100367fc8
+/** Picks the program for the options; false when the archive has none for them. */
 bool Shader::selectProgram() {
     WriteKey(*this, m_Key);
     s32 index = m_ShadingModel->FindProgramIndex(m_Key);
     s32 picked = index;
     if (index < 0) {
-        // The lookups are repeated without effect (an inlined debug report).
+        // A loop without effect, probably what is left of a debug report.
         for (const Option& entry : m_Options) {
             m_ShadingModel->FindStaticOption(entry.first.c_str());
         }
@@ -74,7 +72,7 @@ bool Shader::selectProgram() {
     return index >= 0;
 }
 
-// 0x7100368210
+/** Whether the archive has a program for the options. */
 bool Shader::hasProgram() const {
     s32 key[KEY_LENGTH_MAX];
     std::memset(key, 0, m_ShadingModel->GetStaticKeyLength() * sizeof(s32));

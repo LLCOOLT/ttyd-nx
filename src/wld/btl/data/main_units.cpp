@@ -1,6 +1,7 @@
 // The battle unit data that main defines itself, added to the battle data module before the
 // unit ELFs load (wld::btl::data::AddMainUnitData, called once the ELFs are read).
 
+#include "wld/btl/battle.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/unit/unit_fix_data.h"
 
@@ -36,7 +37,7 @@ extern data::ENTRYUNIT entry_majolyne;
 extern data::ENTRYUNIT entry_sambo;
 extern data::ENTRYUNIT entry_sambo_mummy;
 extern data::ENTRYUNIT entry_togezo_hyper;
-extern data::BATTLEDATA bomhei_data_table_spark[];
+extern __attribute__((visibility("hidden"))) data::BATTLEDATA bomhei_data_table_spark[];  // enemy/bomhei.cpp
 extern data::BATTLEDATA kamecRed_data_table_sky_bunsin[];
 extern data::ENTRYUNIT kamecRed_entry_kamec;
 extern data::BATTLEDATA kamecWhite_data_table_sky_bunsin[];
@@ -118,11 +119,10 @@ extern data::BATTLEDATA kamecWhite_data_table_bunsin[];
 extern data::BATTLEDATA kamecGreen_data_table_bunsin[];
 extern data::BATTLEDATA togenokoAce_data_table_turn[];
 extern data::BATTLEDATA togenokoAce_data_table_guard[];
-namespace enemy {
-// christine, yoshi and vivian entries are every other element of one table
-extern data::ENTRYUNIT entry_party_christine[];
-}  // namespace enemy
 }  // namespace unit
+
+/** The partners' entries, by TransPartyId (see src/wld/fld/mobj/mobj.cpp). */
+extern data::ENTRYUNIT g_PartyEntryUnits[PARTY_KEEP_MAX];
 
 namespace data {
 
@@ -162,8 +162,8 @@ void AddMainUnitData() {
     AddEntryUnit("entry_togezo", &unit::entry_togezo);
     AddEntryUnit("entry_togezo_hyper", &unit::entry_togezo_hyper);
     AddBattleData("bomhei_data_table_spark", unit::bomhei_data_table_spark);
-    AddEntryUnit("entry_party_christine", unit::enemy::entry_party_christine);
-    AddEntryUnit("entry_party_yoshi", &unit::enemy::entry_party_christine[2]);
+    AddEntryUnit("entry_party_christine", &g_PartyEntryUnits[0]);
+    AddEntryUnit("entry_party_yoshi", &g_PartyEntryUnits[2]);
     AddBattleData("met_data_table", unit::met_data_table);
     AddBattleData("met_data_table_ceil", unit::met_data_table_ceil);
     AddBattleData("togemet_data_table", unit::togemet_data_table);
@@ -197,7 +197,7 @@ void AddMainUnitData() {
     AddEntryUnit("entry_gullible_nokotarou", &unit::entry_gullible_nokotarou);
     AddEntryUnit("entry_gullible_clauda", &unit::entry_gullible_clauda);
     AddEntryUnit("entry_gullible_yoshi", &unit::entry_gullible_yoshi);
-    AddEntryUnit("entry_party_vivian", &unit::enemy::entry_party_christine[4]);
+    AddEntryUnit("entry_party_vivian", &g_PartyEntryUnits[4]);
     AddBattleData("bossRampell_data_table_fmario", unit::bossRampell_data_table_fmario);
     unit::boss::bossRampellLasAddData();
     AddEntryUnit("entry_bubble", &unit::entry_bubble);

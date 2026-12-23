@@ -1,15 +1,14 @@
 #pragma once
 
-// What turns the controller into a character's keys (RTTI wld::chr::KeyControl, abstract, and
-// wld::chr::KeyField, the field's). The key bits and the state's members are invented after
-// KeyField::update (NAME_PROVENANCE.md).
+// What turns the controller into a character's keys (wld::chr::KeyControl, abstract, and wld::chr::KeyField,
+// the field's). The names of the key bits and members are invented after KeyField::update.
 
 #include "types.h"
 
 namespace wld {
 namespace chr {
 
-// The keys of one character (the class name is not known).
+/** The keys of one character (the class name is not known). */
 struct KeyState {
     u32 hold;      // 0x00: held, after the mask
     u32 trigger;   // 0x04: pressed this frame
@@ -33,15 +32,15 @@ const u32 KEY_STICK = 0x10;
 
 class KeyControl {
 public:
-    // Reads this frame's keys into `state` (slot 0).
+    /** Reads this frame's keys into `state` (slot 0). */
     virtual void update(KeyState* state) = 0;
-    virtual ~KeyControl();  // 0x710041fd18
+    virtual ~KeyControl();
 };
 
-// The field's keys: the joy pad of hid::Manager.
+/** The field's keys: the joy pad of hid::Manager. */
 class KeyField : public KeyControl {
 public:
-    void update(KeyState* state) override;  // 0x710041fb74
+    void update(KeyState* state) override;
 };
 
 // The holder of the field keys every player shares (wld::fld::player::Player's constructor

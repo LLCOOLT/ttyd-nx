@@ -28,13 +28,13 @@
 #include <cstring>
 #include <string_view>
 
-// The file's own functions and state that are not static: the compiler leaves them alone before the
-// link, and the link inlines or internalises them.
+// Kept (possibly original): hidden visibility. The functions and variables of this file that are not
+// static.
 #define HIDDEN __attribute__((visibility("hidden")))
 
 namespace las_05 {
 
-// The state of the senkaron fight the event sets up.
+/** The state of the senkaron fight the event sets up. */
 struct Senkaron {
     bool m_AttackStart;  // senkaronAttackStart
     bool m_ToEscape;     // senkaronToEscape
@@ -48,7 +48,7 @@ struct Senkaron {
 };
 static_assert(sizeof(Senkaron) == 0x14, "Senkaron layout");
 
-// The state of one Karon of the crowd (0x1c bytes).
+/** The state of one Karon of the crowd (0x1c bytes). */
 struct Karon {
     s8 m_State;        // 0x00: KARON_STATE_*
     u8 pad_1[0x4 - 0x1];
@@ -68,37 +68,35 @@ const u32 KARON_FLAG_BACKWARD = 1;  // faces away from where it walks
 const u32 KARON_FLAG_CROWDED = 2;   // another Karon of its square is nearer Mario
 static_assert(sizeof(Karon) == 0x1c, "Karon layout");
 
-// The Karons' states, one for each NPC of the crowd (at most 1000). Defined here, as in main, so the
-// link internalises it and the update's loops keep it in a register across their stores.
-HIDDEN Karon* g_Karons = nullptr;  // 0x7102610e40
+// The Karons' states, one for each NPC of the crowd (at most 1000).
+HIDDEN Karon* g_Karons = nullptr;
 
-// 0x7102610e38
 HIDDEN Senkaron* g_Senkaron = nullptr;
 
 // Where the hammer last hit the crowd, how many it hit and how far it got into the base
-// (0x7102610e20 to 0x7102610e30).
 HIDDEN f32 g_HammerHitZ = 0;
 HIDDEN f32 g_HammerHitX = 0;
 HIDDEN f32 g_HammerHitY = 0;
 HIDDEN s32 g_IntoBasePoint = 0;
 HIDDEN s32 g_HammerHitCnt = 0;
 
-// The crowd's set-up (0x7100a75060) and update (0x7100a75360).
+/** The crowd's set-up and update. */
 void initSenkaron();
 void updateSenkaron();
 
-// The sound of a Karon the hammer sends flying at `pos`, louder the more it has hit
-// (0x7100a76cf0; called by updateSenkaron).
+/**
+ * The sound of a Karon the hammer sends flying at `pos`, louder the more it has hit (called by
+ * updateSenkaron).
+ */
 HIDDEN void PlayFlyOffSe(math::Vec3 pos);
 
-// Two steps of the update, not static so that only the link inlines them: main's code for both has
-// the shapes that gives.
+/** Two steps of the update. */
 HIDDEN void CheckCrowded(s32 first, s32 end);
 HIDDEN void PushMario(wld::fld::player::Player* mario);
 
 }  // namespace las_05
 
-// The skeletal Karons of the senkaron.
+/** The skeletal Karons of the senkaron. */
 static const wld::fld::nannpc::Entry s_Entries[] = {
     {"カロン", "N_RunA1", 0.0f},
     {"カロン", "N_RunA1", 2.0f},
@@ -116,6 +114,7 @@ static const wld::fld::nannpc::Entry s_Entries[] = {
     {nullptr, nullptr, 0.0f},
 };
 
+/** The sound of the karons flying off at `pos`; it changes with the number of hammer hits so far. */
 void las_05::PlayFlyOffSe(math::Vec3 pos) {
     if (las_05::g_HammerHitCnt < 2) {
         snd::se::PlayPos("", "SE_EVT_las_KRNG_Damage_FlyOff_1", snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()),
@@ -138,10 +137,10 @@ void las_05::PlayFlyOffSe(math::Vec3 pos) {
     }
 }
 
-// A random number from 0 to 1 in steps of 1/32767.
+/** A random number from 0 to 1 in steps of 1/32767. */
 static inline f32 RandUnit() { return static_cast<f32>(math::Randi(0x7fff)) / 32767.0f; }
 
-// 0x7100a75060
+/** Sets up the crowd of karons and the work of their fight. */
 void las_05::initSenkaron() {
     wld::fld::nannpc::MassWork& work = wld::fld::nannpc::GetMassWork();
     wld::fld::nannpc::MassNpc* npc = work.table.get();
@@ -175,36 +174,39 @@ void las_05::initSenkaron() {
     senkaron->m_Word10 = 0;
 }
 
-// Whether the collision object is switched on.
+/** Whether the collision object is switched on. */
 static inline bool IsRootOn(const collision::object::ObjRoot& root) { return root.m_Enabled && root.m_Active; }
 
-// Whether the shape is switched on, with its owner.
+/** Whether the shape is switched on, with its owner. */
 static inline bool IsShapeOn(const collision::hit::ShapeObj* shape) {
     return (shape->m_Owner == nullptr || IsRootOn(*shape->m_Owner)) && shape->m_Enabled && shape->m_Active;
 }
 
-// Whether Mario's or a partner's hit shape `name` is switched on.
+/** Whether Mario's or a partner's hit shape `name` is switched on. */
 static inline bool IsChrShape(wld::chr::Chr* chr, std::string_view name) {
-    return IsShapeOn(reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->FindShape(name));
+    return IsShapeOn(GetHitRoot(chr->m_HitShape)->FindShape(name));
 }
 
-// The ends of the groups whose squares are worked out one a frame, indexed by the frame modulo 20
-// (0x7100d507f0). A group starts one after the end before it, so the Karon at each end but the last
-// is in none.
+/**
+ * The ends of the groups whose squares are worked out one a frame, indexed by the frame modulo 20. A group
+ * starts one after the end before it, so the Karon at each end but the last is in none.
+ */
 static const s32 s_GroupEnds[20] = {25,  52,  79,  107, 136, 166, 197, 229, 263, 298,
                                     335, 374, 416, 461, 510, 565, 628, 703, 806, 1000};
 
-// Whether the first hammer hit of the frame has sounded (0x7102610e48).
+// Whether the first hammer hit of the frame has sounded.
 static bool s_HitSounded;
 
-// The length of `v` in the XZ plane.
+/** The length of `v` on the XZ plane. */
 static inline f32 XZLength(const math::Vec3& v) { return std::sqrt(v.get_x() * v.get_x() + v.get_z() * v.get_z()); }
 
-// A random number from `min` to `max` in steps of 1/32767 of the range.
+/** A random number from `min` to `max` in steps of 1/32767 of the range. */
 static inline f32 RandRange(f32 min, f32 max) { return min + (max - min) * RandUnit(); }
 
-// The Karons `first` to `end`: each one's square, then of two chasing Karons of one square the one
-// farther from Mario is crowded out (the first, when they are about as far).
+/**
+ * The Karons `first` to `end`: each one's square, then of two chasing Karons of one square the one farther
+ * from Mario is crowded out (the first, when they are about as far).
+ */
 void las_05::CheckCrowded(s32 first, s32 end) {
     Karon* karon = &g_Karons[first];
     wld::fld::nannpc::MassNpc* npc = &wld::fld::nannpc::GetMassWork().table.get()[first];
@@ -248,14 +250,14 @@ void las_05::CheckCrowded(s32 first, s32 end) {
     }
 }
 
-// Whether `pos` is in the gust of Flurrie, at the height of 1.
+/** Whether `pos` is in the gust of Flurrie, at the height of 1. */
 static inline bool IsInCloudWind(const math::Vec3& pos) {
     math::Vec3 at = pos.XZ();
     at.set_y(1.0f);
     return wld::fld::party::g_Manager->isInCloudWind(at);
 }
 
-// How far Flurrie's gust reaches at `pos`: the more, the straighter it lies before Mario; 0 outside it.
+/** How far Flurrie's gust reaches at `pos`: the more, the straighter it lies before Mario; 0 outside it. */
 static inline f32 GetWindDist(const math::Vec3& pos) {
     f32 dist = 0.0f;
     wld::fld::player::Player* mario = wld::fld::player::GetMario();
@@ -268,9 +270,11 @@ static inline f32 GetWindDist(const math::Vec3& pos) {
     return dist;
 }
 
-// Whether Mario's hammer (its impact or its spin) or his partner (Koops's shell, Flurrie's wind, Bobbery's
-// blast) hits the Karon `npc`; `push` is how the partner sends it sideways. Without a partner the hammer
-// does not hit either.
+/**
+ * Whether Mario's hammer (its impact or its spin) or his partner (Koops's shell, Flurrie's wind, Bobbery's
+ * blast) hits the Karon `npc`; `push` is how the partner sends it sideways. Without a partner the hammer
+ * does not hit either.
+ */
 static inline bool IsHit(const wld::fld::nannpc::MassNpc& npc, f32& push) {
     wld::fld::player::Player* player = wld::fld::g_Manager->m_PlayerManager->find("mario");
     wld::fld::party::Party* party = wld::fld::g_Manager->m_PartyManager->m_Following;
@@ -279,7 +283,7 @@ static inline bool IsHit(const wld::fld::nannpc::MassNpc& npc, f32& push) {
     }
     math::Vec3 pos = npc.pos;
     math::Vec3 partyPos = party->m_Position;
-    // FIXME: the direction is asked for and not used.
+    // The direction is asked for and not used.
     party->m_Direction.isLeft();
     bool hit = false;
     if (IsChrShape(player, "hammer_impact") && (player->m_Flags->action & 2)) {
@@ -338,11 +342,11 @@ static inline bool IsHit(const wld::fld::nannpc::MassNpc& npc, f32& push) {
     return false;
 }
 
-// The crowd's frame: the Karons drop onto the base, chase Mario (one group a frame marks those
-// crowded out by a nearer one of their square), are knocked flying by the hammer, the spin and
-// the partners, and run off once the event lets them; Mario is pushed back to the middle of the
-// base while they crowd him.
-// 0x7100a75360
+/**
+ * The crowd's frame: the Karons drop onto the base, chase Mario (one group a frame marks those crowded out
+ * by a nearer one of their square), are knocked flying by the hammer, the spin and the partners, and run off
+ * once the event lets them; Mario is pushed back to the middle of the base while they crowd him.
+ */
 void las_05::updateSenkaron() {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     g_Senkaron->m_PushFlags = 0;
@@ -371,7 +375,7 @@ void las_05::updateSenkaron() {
     CheckCrowded(first, end);
     g_Senkaron->m_Frame++;
 
-    // The count is declared before the NPC: the order of the two loop variables shows in main.
+    //
     s32 i = wld::fld::nannpc::GetMassWork().num;
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     for (; i > 0; i--, npc++) {
@@ -562,13 +566,13 @@ void las_05::updateSenkaron() {
     PushMario(mario);
 }
 
-// Moves Mario by `power` this frame, in the paper mode's games too.
+/** Moves Mario by `power` this frame, in the paper mode's games too. */
 static inline void SetMovePower(wld::fld::player::Player* mario, const math::Vec3& power) {
     mario->m_MovePower._v = power._v;
     mario->m_MovePowerForPaperModeGame = false;
 }
 
-// Crowded from one side, Mario is pushed back to the middle of the base.
+/** Crowded from one side, Mario is pushed back to the middle of the base. */
 void las_05::PushMario(wld::fld::player::Player* mario) {
     u32 pushFlags = g_Senkaron->m_PushFlags;
     if (((pushFlags & 1) && mario->m_Position.get_x() > 54.0f) ||
@@ -620,6 +624,7 @@ void las_05::PushMario(wld::fld::player::Player* mario) {
     }
 }
 
+/** Puts the crowd of 1000 karons on the map. */
 static void senkaron_entry_event() {
     las_05::g_HammerHitZ = 0.0f;
     las_05::g_HammerHitX = 0.0f;
@@ -630,43 +635,43 @@ static void senkaron_entry_event() {
     as::Context::current()->done();
 }
 
-// Lets the crowd of Dry Bones run off.
+/** Lets the crowd of Dry Bones run off. */
 static void senkaronToEscape() {
     las_05::g_Senkaron->m_ToEscape = true;
     as::Context::current()->done();
 }
 
-// Lets the Dry Bones stand still while a message is shown.
+/** Lets the Dry Bones stand still while a message is shown. */
 static void senkaronFlagOnMesPushing() {
     las_05::g_Senkaron->m_MesPushing = true;
     as::Context::current()->done();
 }
 
-// Lets the Dry Bones move again after a message.
+/** Lets the Dry Bones move again after a message. */
 static void senkaronFlagOffMesPushing() {
     las_05::g_Senkaron->m_MesPushing = false;
     as::Context::current()->done();
 }
 
-// Lets the crowd of Dry Bones attack.
+/** Lets the crowd of Dry Bones attack. */
 static void senkaronAttackStart() {
     las_05::g_Senkaron->m_AttackStart = true;
     as::Context::current()->done();
 }
 
-// Whether the Dry Bones have pushed Mario.
+/** Whether the Dry Bones have pushed Mario. */
 static void senkaronGetMarioPushedFlag(bool& bFlag) {
     bFlag = (las_05::g_Senkaron->m_PushFlags & ~4u) != 0;
     as::Context::current()->done();
 }
 
-// How many Dry Bones are near the place where Mario last hit one with his hammer.
+/** How many Dry Bones are near the place where Mario last hit one with his hammer. */
 static s32 senkaronGetIntoBasePoint() {
     as::Context::current()->done();
     return las_05::g_IntoBasePoint;
 }
 
-// How many Dry Bones Mario has hit with his hammer, and where he last hit one.
+/** How many Dry Bones Mario has hit with his hammer, and where he last hit one. */
 static s32 senkaronGetHammerHitCnt(math::Vec3& pos) {
     pos = math::Vec3(las_05::g_HammerHitX, las_05::g_HammerHitY, las_05::g_HammerHitZ);
     as::Context::current()->done();
@@ -674,11 +679,11 @@ static s32 senkaronGetHammerHitCnt(math::Vec3& pos) {
 }
 
 
-// A position the natives place things from (the map's base point).
-// FAKE: `used` keeps the store in the initialiser: nothing in the file reads it.
+// Nothing reads this position. Guess: the map's base point.
+// FAKE: `used` keeps its store in the static initialiser.
 __attribute__((used)) static math::Vec3 s_BasePos(54.0f, 0.0f, 0.0f);
 
-// The script API of namespace `las_05`.
+/** The script API of namespace `las_05`. */
 static as::RegisterGlobalFunction s_senkaron_entry_event("las_05", asFUNCTION(senkaron_entry_event), "void senkaron_entry_event()");
 static as::RegisterGlobalFunction s_senkaronToEscape("las_05", asFUNCTION(senkaronToEscape), "void senkaronToEscape()");
 static as::RegisterGlobalFunction s_senkaronFlagOnMesPushing("las_05", asFUNCTION(senkaronFlagOnMesPushing), "void senkaronFlagOnMesPushing()");

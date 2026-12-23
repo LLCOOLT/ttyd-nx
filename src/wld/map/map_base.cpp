@@ -14,6 +14,7 @@
 #include "fs/memory.h"
 #include "mem/manager.h"
 #include "script/game.h"
+#include "wld/cam/road_data.h"
 #include "wld/chr/sync_bones.h"
 #include "wld/fld/manager.h"
 
@@ -21,13 +22,13 @@ namespace wld {
 namespace map {
 
 inline void RoadCamera::setup() {
-    const RoadCameraData* data = static_cast<const RoadCameraData*>(m_File->getSymbol("data::fld::roadcam::data"));
+    const cam::RoadData* data = static_cast<const cam::RoadData*>(m_File->getSymbol("data::fld::roadcam::data"));
     m_Data = data;
     m_Loaded = true;
-    RoadCameraData* copy = static_cast<RoadCameraData*>(mem::g_Manager->Alloc(sizeof(RoadCameraData), 0x10, 0));
-    std::memset(copy, 0, sizeof(RoadCameraData));
+    cam::RoadData* copy = static_cast<cam::RoadData*>(mem::g_Manager->Alloc(sizeof(cam::RoadData), 0x10, 0));
+    std::memset(copy, 0, sizeof(cam::RoadData));
     m_Copy = copy;
-    std::memcpy(copy, data, sizeof(RoadCameraData));
+    std::memcpy(copy, data, sizeof(cam::RoadData));
 }
 
 inline RoadCamera::~RoadCamera() {
@@ -176,14 +177,14 @@ bool MapBase::updateLoad() {
         return false;
     }
     if (!camera->m_Loaded && camera->m_File->getData() != nullptr) {
-        const RoadCameraData* data =
-            static_cast<const RoadCameraData*>(camera->m_File->getSymbol("data::fld::roadcam::data"));
+        const cam::RoadData* data =
+            static_cast<const cam::RoadData*>(camera->m_File->getSymbol("data::fld::roadcam::data"));
         camera->m_Data = data;
         camera->m_Loaded = true;
-        RoadCameraData* copy = static_cast<RoadCameraData*>(mem::g_Manager->Alloc(sizeof(RoadCameraData), 0x10, 0));
-        std::memset(copy, 0, sizeof(RoadCameraData));
+        cam::RoadData* copy = static_cast<cam::RoadData*>(mem::g_Manager->Alloc(sizeof(cam::RoadData), 0x10, 0));
+        std::memset(copy, 0, sizeof(cam::RoadData));
         camera->m_Copy = copy;
-        std::memcpy(copy, data, sizeof(RoadCameraData));
+        std::memcpy(copy, data, sizeof(cam::RoadData));
     }
     const char* name = m_Name;
     m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), name, 0);

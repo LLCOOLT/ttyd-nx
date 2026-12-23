@@ -1,7 +1,7 @@
 #pragma once
 
-// gfx::DecalShieldComponent (RTTI name): the shapes of a model that keep the decals off; its
-// virtual slots are the base's. Member names are invented (NAME_PROVENANCE.md).
+// gfx::DecalShieldComponent (RTTI name): the shapes of a model that keep the decals off; its virtual slots
+// are the base's. Member names are invented.
 
 #include <string>
 #include <vector>
@@ -15,9 +15,9 @@ class DecalShieldComponent : public ModelComponent {
 public:
     // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
     static const u16 KIND = 0x39;
-    // One entry of m_Entries (0x28 bytes): a shape that shields from the decals.
+    /** One entry of m_Entries (0x28 bytes): a shape that shields from the decals. */
     struct Entry {
-        // The "Type" values of the bone's "DecalShield" data.
+        /** The "Type" values of the bone's "DecalShield" data. */
         enum Type : s32 {
             TYPE_PLANE = 0,  // "Plane", the only one
         };
@@ -29,12 +29,14 @@ public:
     };
 
     DecalShieldComponent();
-    ~DecalShieldComponent() override;  // 0x71009f0d68
-    // Adds shape `shapeIndex` of `model` with the tags of its bone (0x71009f1004; name invented,
-    // called by DefaultObj::_createComponents).
+    ~DecalShieldComponent() override;
+    /**
+     * Adds shape `shapeIndex` of `model` with the tags of its bone (called by DefaultObj::_createComponents).
+     */
     void addShape(models::DefaultObj* model, s32 shapeIndex);
-    // The "opacity" shader parameter of the entry's material, 1 without one (0x71009f1e2c; name
-    // invented, called by DecalRenderer::calc).
+    /**
+     * The "opacity" shader parameter of the entry's material, 1 without one (called by DecalRenderer::calc).
+     */
     f32 getOpacity(const Entry& entry) const;
 
     models::DefaultObj* m_Model = nullptr;  // 0x08

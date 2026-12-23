@@ -1,7 +1,5 @@
-// gfx::StencilShadowObj, the stencil shadows of the map.
-//
-// Lambda numbers: the constructor's skeleton fills are $_0-$_3 and _initializeVolumePrimitive's
-// state lambdas $_6-$_13 ($_4 and $_5 are the local lambdas of calc and draw, so those come first).
+// gfx::StencilShadowObj: the stencil shadows of the map. The functions stand in the order in which the game's
+// lambda types are numbered.
 
 #include <algorithm>
 #include <cfloat>
@@ -23,7 +21,8 @@
 
 extern "C" {
 extern void (*pfnc_nvnCommandBufferBindPolygonState)(NVNcommandBuffer* commandBuffer,
-                                                     const NVNpolygonState* state);  // 0x7102501f18
+                                                     const NVNpolygonState* state);
+/** Calls the NVN function through its pointer. */
 inline void nvnCommandBufferBindPolygonState(NVNcommandBuffer* commandBuffer, const NVNpolygonState* state) {
     pfnc_nvnCommandBufferBindPolygonState(commandBuffer, state);
 }
@@ -33,7 +32,7 @@ namespace gfx {
 
 namespace {
 
-// The per-instance constants of the box casters: a 3x4 matrix and a vector per instance.
+/** The per-instance constants of the box casters: a 3x4 matrix and a vector per instance. */
 struct BoxSkeletonBlock {
     static const s32 BONE_COUNT = 0x400;
     nn::util::FloatColumnMajor4x3 m_Matrices[BONE_COUNT];  // 0x0000
@@ -41,9 +40,11 @@ struct BoxSkeletonBlock {
 };
 static_assert(sizeof(BoxSkeletonBlock) == StencilShadowObj::BOX_SKELETON_SIZE, "BoxSkeletonBlock size");
 
-// The per-instance constants of the circle, ellipse and richbox casters: a 3x4 matrix and three
-// vectors per instance (the footprint, then darkness and length, then the soft edge and the top
-// offset; calc writes them).
+/**
+ * The per-instance constants of the circle, ellipse and richbox casters: a 3x4 matrix and three vectors per
+ * instance (the footprint, then darkness and length, then the soft edge and the top offset; calc writes
+ * them).
+ */
 struct RichShapeSkeletonBlock {
     static const s32 BONE_COUNT = 0x200;
     nn::util::FloatColumnMajor4x3 m_Matrices[BONE_COUNT];  // 0x0000
@@ -53,33 +54,33 @@ struct RichShapeSkeletonBlock {
 };
 static_assert(sizeof(RichShapeSkeletonBlock) == StencilShadowObj::RICH_SKELETON_SIZE, "RichShapeSkeletonBlock size");
 
-// The constants of draw's slot 4: the shadow colour and its darkness (calc writes them).
+/** The constants of draw's slot 4: the shadow colour and its darkness (calc writes them). */
 struct ShadowParams {
     f32 m_Color[3];
     f32 m_Darkness;
 };
 
-// The camera's eye and the direction it looks in.
+/** The camera's eye and the direction it looks in. */
 struct EyeAndDir {
     nn::util::Vector3fType m_Eye;
     nn::util::Vector3fType m_Dir;
 };
 
-// The camera's position and the direction it looks in, together.
+/** The camera's position and the direction it looks in, together. */
 inline EyeAndDir GetEyeAndDir(const cam::View* view) {
     EyeAndDir result;
     view->getEyeAndDir(static_cast<math::Vec3*>(&result.m_Eye), static_cast<math::Vec3*>(&result.m_Dir));
     return result;
 }
 
-// The point in front of the camera's eye on its near plane.
+/** The point in front of the camera's eye on its near plane. */
 inline math::Vec3 GetNearEye(const StencilShadowObj* obj) {
     EyeAndDir eyeAndDir = GetEyeAndDir(obj->m_Camera->m_View);
     return static_cast<const math::Vec3&>(eyeAndDir.m_Eye) +
            static_cast<const math::Vec3&>(eyeAndDir.m_Dir) * obj->m_Camera->m_Projection->m_Near;
 }
 
-// Identity matrices and zero vectors (the constructor's fills leave m_Params3 alone).
+/** Identity matrices and zero vectors (the constructor's fills leave m_Params3 alone). */
 void ResetBlock(BoxSkeletonBlock* block) {
     for (s32 i = 0; i < BoxSkeletonBlock::BONE_COUNT; i++) {
         nn::util::MatrixStore(&block->m_Matrices[i], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
@@ -87,7 +88,7 @@ void ResetBlock(BoxSkeletonBlock* block) {
     }
 }
 
-// Clears the bones of a shadow shape: no movement and no parameters.
+/** Clears the bones of a shadow shape: no movement and no parameters. */
 void ResetBlock(RichShapeSkeletonBlock* block) {
     for (s32 i = 0; i < RichShapeSkeletonBlock::BONE_COUNT; i++) {
         nn::util::MatrixStore(&block->m_Matrices[i], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
@@ -98,7 +99,7 @@ void ResetBlock(RichShapeSkeletonBlock* block) {
 
 }  // namespace
 
-// The shadow volume: a unit cube, four vertices per face (position, face normal), 0x7100d20240.
+/** The shadow volume: a unit cube, four vertices per face (position, face normal). */
 struct VolumeVertex {
     f32 m_Position[4];
     f32 m_Normal[3];
@@ -132,7 +133,7 @@ static const VolumeVertex s_VolumeVertices[24] = {
     {{0.5f, -0.5f, 0.5f, 1.0f}, {0.0f, -1.0f, 0.0f}},
 };
 
-// Its triangle list (0x7100d204e0).
+/** Its triangle list. */
 static const u32 s_VolumeIndices[0x6c] = {
     0, 1, 2, 1, 3, 2, 4, 5, 6, 5, 7, 6,
     8, 9, 10, 9, 11, 10, 12, 13, 14, 13, 15, 14,
@@ -145,7 +146,7 @@ static const u32 s_VolumeIndices[0x6c] = {
     10, 11, 23, 11, 22, 23, 11, 9, 14, 9, 12, 14,
 };
 
-// The stencil settings are cleared as a whole (padding included), then set.
+/** The stencil settings are cleared as a whole (padding included), then set. */
 static ScreenSpaceObj::InitArg MakeVolumeInitArg() {
     ScreenSpaceObj::InitArg arg(1);
     arg.m_Stencil.m_StencilTest = true;
@@ -157,7 +158,6 @@ static ScreenSpaceObj::InitArg MakeVolumeInitArg() {
     return arg;
 }
 
-// 0x710036a85c
 StencilShadowObj::StencilShadowObj(Manager& manager) : ScreenSpaceObj(manager, MakeVolumeInitArg()) {
     m_BoxStencilShader = std::make_shared<Shader>("shadow", "stencil_box");
     m_BoxStencilShader->addOption("shader_pass", 0);
@@ -194,18 +194,14 @@ StencilShadowObj::StencilShadowObj(Manager& manager) : ScreenSpaceObj(manager, M
 
     GpuMemory* memory = m_Manager->m_BufferMemory;
     m_Box.m_Skeleton.initialize(memory, sizeof(BoxSkeletonBlock));
-    // 0x710036edd8
     m_Box.m_Skeleton.fill<BoxSkeletonBlock>([](BoxSkeletonBlock* block) { ResetBlock(block); });
     m_Circle.m_Skeleton.initialize(memory, sizeof(RichShapeSkeletonBlock));
-    // 0x710036ef0c
     m_Circle.m_Skeleton.fill<RichShapeSkeletonBlock>(
         [](RichShapeSkeletonBlock* block) { ResetBlock(block); });
     m_Ellipse.m_Skeleton.initialize(memory, sizeof(RichShapeSkeletonBlock));
-    // 0x710036f050
     m_Ellipse.m_Skeleton.fill<RichShapeSkeletonBlock>(
         [](RichShapeSkeletonBlock* block) { ResetBlock(block); });
     m_RichBox.m_Skeleton.initialize(memory, sizeof(RichShapeSkeletonBlock));
-    // 0x710036f190
     m_RichBox.m_Skeleton.fill<RichShapeSkeletonBlock>(
         [](RichShapeSkeletonBlock* block) { ResetBlock(block); });
 
@@ -247,7 +243,6 @@ StencilShadowObj::StencilShadowObj(Manager& manager) : ScreenSpaceObj(manager, M
     m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
-// 0x710036bfc8
 StencilShadowObj::~StencilShadowObj() {
     nn::gfx::Device* managerDevice = &m_Manager->m_Device;
     util::FinalizeBlendState(&m_VolumeBlendState);
@@ -278,8 +273,11 @@ StencilShadowObj::~StencilShadowObj() {
     m_ParamBuffer.finalize();
 }
 
-// Collects the shadow shapes of all visible models of `scene` into `arg`. `type` says which kind is asked for.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/**
+ * Collects the shadow shapes of all visible models of `scene` into `arg`. `type` says which kind is asked
+ * for.
+ */
+// FAKE: always_inline, so that it is inlined at every use.
 static inline __attribute__((always_inline)) void GatherStencilCasters(SceneObj* scene, models::CalcViewArg* arg,
                                                                       models::CalcViewArg::Type type) {
     arg->m_Type = type;
@@ -301,7 +299,7 @@ static inline __attribute__((always_inline)) void GatherStencilCasters(SceneObj*
     }
 }
 
-// The box of `min` and `max`, extended down by the shadow's length.
+/** The box of `min` and `max`, extended down by the shadow's length. */
 static inline nn::g3d::Aabb MakeCasterAabb(const math::Vec3& min, const math::Vec3& max, const f32& length) {
     math::Vec3 lower;
     lower.set_x(min.get_x());
@@ -315,8 +313,8 @@ static inline nn::g3d::Aabb MakeCasterAabb(const math::Vec3& min, const math::Ve
     return aabb;
 }
 
-// The world bounds of a caster's unit box.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** The world bounds of a caster's unit box. */
+// FAKE: always_inline, so that it is inlined at every use.
 static inline __attribute__((always_inline)) void ComputeCasterBounds(math::Vec3* min, math::Vec3* max,
                                                                       const nn::util::MatrixRowMajor4x3fType& mtx) {
     float32x4_t minV = {FLT_MAX, FLT_MAX, FLT_MAX, 0.0f};
@@ -338,8 +336,8 @@ static inline __attribute__((always_inline)) void ComputeCasterBounds(math::Vec3
     max->_v = maxV;
 }
 
-// Stores a matrix column by column, as the shaders read it.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Stores a matrix column by column, as the shaders read it. */
+// FAKE: always_inline, so that it is inlined at every use.
 static inline __attribute__((always_inline)) void StoreColumnMajor4x3(
     nn::util::FloatColumnMajor4x3* pOutValue, const nn::util::MatrixRowMajor4x3fType& source) {
     float32x4_t r0 = source._m.val[0];
@@ -355,8 +353,8 @@ static inline __attribute__((always_inline)) void StoreColumnMajor4x3(
     vst1q_f32(pOutValue->m[2], col23.val[0]);
 }
 
-// How far `p` is from `aabb` on each axis (0 inside).
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** How far `p` is from `aabb` on each axis (0 inside). */
+// FAKE: always_inline, so that it is inlined at every use.
 static inline __attribute__((always_inline)) void OffsetPointAabb(f32 (&d)[3], const math::Vec3& p,
                                                                   const nn::g3d::Aabb& aabb) {
     f32 dx = 0.0f;
@@ -382,8 +380,8 @@ static inline __attribute__((always_inline)) void OffsetPointAabb(f32 (&d)[3], c
     d[2] = dz;
 }
 
-// The squared distance from `p` to `aabb` (0 inside).
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** The squared distance from `p` to `aabb` (0 inside). */
+// FAKE: always_inline, so that it is inlined at every use.
 static inline __attribute__((always_inline)) f32 DistanceSqPointAabb(const math::Vec3& p, const nn::g3d::Aabb& aabb) {
     f32 d[3];
     OffsetPointAabb(d, p, aabb);
@@ -394,7 +392,7 @@ static inline __attribute__((always_inline)) f32 DistanceSqPointAabb(const math:
     return distSq;
 }
 
-// 0x710036ca14
+/** Gathers the shadow casters and fills the skeleton blocks. */
 void StencilShadowObj::calc() {
     ScreenSpaceObj::calc();
 
@@ -420,7 +418,7 @@ void StencilShadowObj::calc() {
     m_Camera->calcWorldPos(&nearCorner, math::Vec3(1.0f, -1.0f, 0.0f), 0.0f);
     f32 nearDist = (nearCorner - nearEye).Length();
 
-    // FAKE: always_inline, so that it is inlined at every use, as in main.
+    // FAKE: always_inline, so that it is inlined at every use, as in the original.
     auto fillRichKind = [&](VolumeInstances& vk, models::CalcViewArg* arg, bool isRichBox) __attribute__((always_inline)) {
         vk.m_Count = 0;
         void* blockRaw = vk.m_Skeleton.m_Buffers[vk.m_Skeleton.m_Current].m_Buffer.Map();
@@ -490,8 +488,8 @@ void StencilShadowObj::calc() {
                 f32 blurRad = blur * minR;
                 nn::util::Float4* params3 = &static_cast<nn::util::Float4*>(blockRaw)[vk.m_Count];
                 params3 += 0xa00;
-                // FAKE: FAKE_VALUE: keeps +0xa000 as add x8, x8, #0xa, lsl #12 instead of folding into str q2, [x8,
-                // #0xa000].
+                // FAKE: FAKE_VALUE: keeps +0xa000 as add x8, x8, #0xa, lsl #12 instead of folding into str
+                // q2, [x8, #0xa000].
                 FAKE_VALUE(params3);
                 if (blurRad > 0.0f) {
                     nn::util::VectorStore(params3, math::Vec4(blurRad, 1.0f / blurRad, minR, topOffset));
@@ -568,7 +566,7 @@ void StencilShadowObj::calc() {
                 continue;
             }
             f32 topY = casterMax.get_y();
-            // The squared distance again, but with the three squares taken before the sum (main's order here).
+            // The squared distance again.
             f32 d[3];
             OffsetPointAabb(d, nearEye, aabb);
             for (f32& v : d) {
@@ -615,9 +613,10 @@ void StencilShadowObj::calc() {
     }
 }
 
-// Draws the simple box, circle and ellipse shadows of the map into the shadow texture, and that texture into the
-// scene. Nothing is drawn when no model has any.
-// 0x710036de50
+/**
+ * Draws the simple box, circle and ellipse shadows of the map into the shadow texture, and that texture into
+ * the scene. Nothing is drawn when no model has any.
+ */
 void StencilShadowObj::draw(CommandBuffer& buffer) {
     if (m_Box.m_Count + m_Circle.m_Count + m_Ellipse.m_Count + m_RichBox.m_Count == 0) {
         return;
@@ -669,7 +668,6 @@ void StencilShadowObj::draw(CommandBuffer& buffer) {
         nvnCommandBufferBarrier(buffer.currentNvn(), 1);
         buffer.current().SetDepthStencilState(&m_VolumeStates[1]);
         nvnPolygonStateSetCullFace(m_Rasterizer.GetNvnPolygonState(), NVN_FACE_FRONT);
-        // Main takes the NVN buffer out of the command buffer here, not from the parallel array.
         nvnCommandBufferBindPolygonState(buffer.current().GetNvnCommandBuffer(), m_Rasterizer.GetNvnPolygonState());
         buffer.current().DrawIndexed(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32, idxAddr,
                                      m_IndexCount, 0, box.m_Count, 0);
@@ -683,7 +681,7 @@ void StencilShadowObj::draw(CommandBuffer& buffer) {
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     }
 
-    // FAKE: always_inline, so that it is inlined at every use, as in main.
+    // FAKE: always_inline, so that it is inlined at every use, as in the original.
     auto drawRichPass = [&](const std::shared_ptr<Shader>& stencilShader, const std::shared_ptr<Shader>& shadeShader,
                             const VolumeInstances& kind) __attribute__((always_inline)) {
         if (kind.m_Count < 1) {
@@ -752,6 +750,7 @@ void StencilShadowObj::draw(CommandBuffer& buffer) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
+/** Builds the states the shadow volumes are drawn with. */
 void StencilShadowObj::_initializeVolumePrimitive() {
     nn::gfx::Device* device = &m_Manager->m_Device;
     m_VertexLayout.addAttribute(0, nn::gfx::AttributeFormat_32_32_32_32_Float);
@@ -787,12 +786,10 @@ void StencilShadowObj::_initializeVolumePrimitive() {
     util::InitializeBlendState(&m_VolumeBlendState, 0, 1, 0xf, false);
 
     util::InitializeRasterizerState(&m_Rasterizer, nullptr);
-    // 0x710036f2d0
     util::InitializeRasterizerState(&m_VolumeRasterizer, [](nn::gfx::RasterizerStateInfo& info) {
         info.SetCullMode(nn::gfx::CullMode_Back);
         info.SetDepthClipEnabled(true);
     });
-    // 0x710036f3b0
     // VS0: front faces in front of the surface count up (z-pass), only where (s & 0x17) < 7.
     util::InitializeDepthStencilState(&m_VolumeStates[0], [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthTestEnabled(true);
@@ -806,7 +803,6 @@ void StencilShadowObj::_initializeVolumePrimitive() {
         front.SetComparisonFunction(nn::gfx::ComparisonFunction_Greater);
         front.SetStencilRef(7);
     });
-    // 0x710036f4ac
     // VS1: back faces in front of the surface count down.
     util::InitializeDepthStencilState(&m_VolumeStates[1], [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetStencilWriteMask(7);
@@ -820,7 +816,6 @@ void StencilShadowObj::_initializeVolumePrimitive() {
         back.SetDepthPassOperation(nn::gfx::StencilOperation_DecrementClamp);
         back.SetComparisonFunction(nn::gfx::ComparisonFunction_Less);
     });
-    // 0x710036f5a8
     // Built but never bound.
     util::InitializeDepthStencilState(&m_VolumeStates[2], [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetStencilWriteMask(0x17);
@@ -834,7 +829,6 @@ void StencilShadowObj::_initializeVolumePrimitive() {
         back.SetComparisonFunction(nn::gfx::ComparisonFunction_Greater);
         back.SetStencilRef(7);
     });
-    // 0x710036f6a0
     // RS0: marks 1 where a front face lies in front of the surface and (s & 0x17) == 0.
     util::InitializeDepthStencilState(&m_VolumeStates2[0], [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetStencilWriteMask(7);
@@ -848,7 +842,6 @@ void StencilShadowObj::_initializeVolumePrimitive() {
         front.SetComparisonFunction(nn::gfx::ComparisonFunction_Greater);
         front.SetStencilRef(1);
     });
-    // 0x710036f798
     // RS1: back faces behind the surface on marked pixels.
     util::InitializeDepthStencilState(&m_VolumeStates2[1], [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthTestEnabled(true);
@@ -861,7 +854,6 @@ void StencilShadowObj::_initializeVolumePrimitive() {
         back.SetComparisonFunction(nn::gfx::ComparisonFunction_Less);
         back.SetStencilRef(0);
     });
-    // 0x710036f88c
     // Built but never bound.
     util::InitializeDepthStencilState(&m_VolumeStates2[2], [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetStencilWriteMask(7);
@@ -875,7 +867,6 @@ void StencilShadowObj::_initializeVolumePrimitive() {
         back.SetComparisonFunction(nn::gfx::ComparisonFunction_Greater);
         back.SetStencilRef(1);
     });
-    // 0x710036f988
     // Clears the counts: stencil test only, no depth test.
     util::InitializeDepthStencilState(&m_ClearState, [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthTestEnabled(false);
@@ -889,7 +880,7 @@ void StencilShadowObj::_initializeVolumePrimitive() {
     });
 }
 
-// 0x710036ed1c
+/** Handles event 0 only. */
 bool StencilShadowObj::onEvent(s32 event, const void* arg) {
     return event == 0;
 }

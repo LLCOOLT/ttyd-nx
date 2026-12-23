@@ -4,7 +4,7 @@
 // two shadow-casting lights of the renderer's light groups, nearest first, renders their depth
 // into the layers of one shadow map with a PointLightShadowRenderer (two faces) or a
 // SpotLightShadowRenderer, and blurs the layers. Parameter names come from its property set
-// ("omni_shadow"); the other names are invented (NAME_PROVENANCE.md).
+// ("omni_shadow"); the other names are invented.
 
 #include <functional>
 #include <memory>
@@ -29,7 +29,7 @@ namespace element {
 class Manager;
 }
 
-// What a shadow renderer is set up from for one light (built on the stack by OmniShadow::calc).
+/** What a shadow renderer is set up from for one light (built on the stack by OmniShadow::calc). */
 struct ShadowLightInfo {
     s32 m_Type;                         // 0x00: LightInfo::Type (1 point, 2 spot)
     u8 pad_04[0x10 - 0x04];
@@ -45,19 +45,19 @@ struct ShadowLightInfo {
 static_assert(sizeof(ShadowLightInfo) == 0x50, "ShadowLightInfo layout");
 static_assert(offsetof(ShadowLightInfo, m_ClipDistance) == 0x40, "ShadowLightInfo layout");
 
-// The base of the shadow renderers (vtable: calc, draw, blur, deactivate).
+/** The base of the shadow renderers (vtable: calc, draw, blur, deactivate). */
 class OmniShadowRendererBase {
 public:
-    virtual ~OmniShadowRendererBase();  // 0x710039248c
-    // Writes the constants for a shadow map of `width` x `height` (slot 2).
+    virtual ~OmniShadowRendererBase();
+    /** Writes the constants for a shadow map of `width` x `height`. */
     virtual void calc(s32 width, s32 height) = 0;
-    // Draws the depth of the scene's models into the light's layers of `target` (slot 3).
+    /** Draws the depth of the scene's models into the light's layers of `target`. */
     virtual s32 draw(Manager& manager, Renderer& renderer, CommandBuffer& buffer, SceneObj* scene,
                      FrameBuffer* target) = 0;
-    // Blurs the light's layers of `source` through `work` (slot 4).
+    /** Blurs the light's layers of `source` through `work`. */
     virtual void blur(CommandBuffer& buffer, FrameBuffer& source, FrameBuffer& work, const util::Sampler& sampler) = 0;
-    // Takes the renderer out of use (slot 5).
-    virtual void deactivate();  // 0x7100392484
+    /** Takes the renderer out of use. */
+    virtual void deactivate();
 
     bool m_IsActive = false;  // 0x08: set by setLight
     u8 pad_09[0x10 - 0x09];
@@ -77,29 +77,28 @@ static_assert(offsetof(OmniShadowRendererBase, m_ViewMatrix) == 0x40, "OmniShado
 
 class PointLightShadowRenderer : public OmniShadowRendererBase {
 public:
-    // What the vertex and geometry shaders read at slot 11 for one face (0x3c bytes).
+    /** What the vertex and geometry shaders read at slot 11 for one face (0x3c bytes). */
     struct ShadowBlock {
         nn::util::FloatColumnMajor4x3 m_ViewMatrix;  // 0x00
         f32 m_Near;                                  // 0x30
         f32 m_InverseDepthRange;                     // 0x34: 1 / (far - near)
         f32 m_Layer;                                 // 0x38
     };
-    // What the blur reads at slot 4: the step across or down, and the layer (0xc bytes).
+    /** What the blur reads at slot 4: the step across or down, and the layer (0xc bytes). */
     struct BlurBlock {
         f32 m_Step[2];  // 0x00
         f32 m_Layer;    // 0x08
     };
 
-    explicit PointLightShadowRenderer(Manager& manager);  // 0x710038e350
-    ~PointLightShadowRenderer() override;                  // 0x710038eb88
+    explicit PointLightShadowRenderer(Manager& manager);
+    ~PointLightShadowRenderer() override;
 
-    void calc(s32 width, s32 height) override;  // 0x710038edd8
+    void calc(s32 width, s32 height) override;
     s32 draw(Manager& manager, Renderer& renderer, CommandBuffer& buffer, SceneObj* scene,
-             FrameBuffer* target) override;  // 0x710038f460
+             FrameBuffer* target) override;
     void blur(CommandBuffer& buffer, FrameBuffer& source, FrameBuffer& work,
-              const util::Sampler& sampler) override;  // 0x710038f890
-    // Takes the light: the two faces look along the info's direction and away from it
-    // (0x710038f104).
+              const util::Sampler& sampler) override;
+    /** Takes the light: the two faces look along the info's direction and away from it. */
     void setLight(const ShadowLightInfo& info);
 
     // The second face's view matrix.
@@ -123,22 +122,22 @@ static_assert(offsetof(PointLightShadowRenderer::BlurBlock, m_Layer) == 0x8,
 
 class SpotLightShadowRenderer : public OmniShadowRendererBase {
 public:
-    // What the vertex shader reads at slot 11 (0x44 bytes).
+    /** What the vertex shader reads at slot 11 (0x44 bytes). */
     struct ShadowBlock {
         nn::util::FloatColumnMajor4x3 m_ViewMatrix;  // 0x00
         nn::util::Float4 m_Projection;               // 0x30: SpotLightShadowRenderer::m_Projection
         f32 m_Layer;                                 // 0x40
     };
 
-    explicit SpotLightShadowRenderer(Manager& manager);  // 0x710038f900
-    ~SpotLightShadowRenderer() override;                  // 0x710038fdc8
+    explicit SpotLightShadowRenderer(Manager& manager);
+    ~SpotLightShadowRenderer() override;
 
-    void calc(s32 width, s32 height) override;  // 0x71003902a4
+    void calc(s32 width, s32 height) override;
     s32 draw(Manager& manager, Renderer& renderer, CommandBuffer& buffer, SceneObj* scene,
-             FrameBuffer* target) override;  // 0x710039043c
+             FrameBuffer* target) override;
     void blur(CommandBuffer& buffer, FrameBuffer& source, FrameBuffer& work,
-              const util::Sampler& sampler) override;  // 0x71003906b0
-    // Takes the light: looks from its position along its azimuth and altitude (0x710038ff58).
+              const util::Sampler& sampler) override;
+    /** Takes the light: looks from its position along its azimuth and altitude. */
     void setLight(const ShadowLightInfo& info);
 
     UniformBuffer m_Shadow;    // 0x80: a ShadowBlock
@@ -155,7 +154,7 @@ static_assert(sizeof(SpotLightShadowRenderer::ShadowBlock) == 0x44, "SpotLightSh
 static_assert(offsetof(SpotLightShadowRenderer::ShadowBlock, m_Layer) == 0x40,
               "SpotLightShadowRenderer::ShadowBlock layout");
 
-// The lights whose depth is drawn this frame (0xd0 bytes).
+/** The lights whose depth is drawn this frame (0xd0 bytes). */
 class OmniShadowCasters {
 public:
     struct Entry {
@@ -168,11 +167,10 @@ public:
         s32 m_Index;  // 0x5c: among the entries of its kind
     };
 
-    // Adds `renderer` if `mode` takes lights of its type (0 points, 2 spots, 1 one of each;
-    // 0x7100391e74).
+    /** Adds `renderer` if `mode` takes lights of its type (0 points, 2 spots, 1 one of each). */
     void add(OmniShadowRendererBase* renderer, s32 mode);
 
-    // Every entry empty (inlined into OmniShadow's constructor).
+    /** Every entry empty. */
     OmniShadowCasters() {
         for (Entry& entry : m_Entries) {
             entry.m_Near = 0.99f;
@@ -199,13 +197,13 @@ static_assert(offsetof(OmniShadowCasters::Entry, m_Index) == 0x5c, "OmniShadowCa
 
 class OmniShadow : public RenderObj, private UtilMixin {
 public:
-    // A shadow-casting light of the renderer's light groups (0xc bytes).
+    /** A shadow-casting light of the renderer's light groups (0xc bytes). */
     struct Candidate {
         s32 m_Group;        // 0x00
         s32 m_Light;        // 0x04
         f32 m_DistanceSq;   // 0x08: from the camera
     };
-    // A light picked this frame (0x10 bytes).
+    /** A light picked this frame (0x10 bytes). */
     struct Caster {
         s32 m_Group = -1;  // 0x00: -1 for none
         s32 m_Light = -1;  // 0x04
@@ -213,16 +211,16 @@ public:
         s32 m_Type = 0;    // 0x0c: LightInfo::Type
     };
 
-    explicit OmniShadow(Manager& manager);  // 0x71003906d0
-    ~OmniShadow() override;                 // 0x7100390e38
-    // Hands the object to the manager's delayed deletion (0x7100392238).
+    explicit OmniShadow(Manager& manager);
+    ~OmniShadow() override;
+    /** Hands the object to the manager's delayed deletion. */
     bool destroy() override;
-    // Picks the lights and sets up their renderers (slot 3).
-    void calc() override;  // 0x71003911f4
-    // Draws and blurs the shadow map (slot 7).
-    void draw(CommandBuffer& buffer) override;  // 0x7100391fd8
-    bool onEvent(s32 event, const void* arg) override;  // 0x7100392230
-    // The "omni_shadow" parameters (0x7100392300).
+    /** Picks the lights and sets up their renderers. */
+    void calc() override;
+    /** Draws and blurs the shadow map. */
+    void draw(CommandBuffer& buffer) override;
+    bool onEvent(s32 event, const void* arg) override;
+    /** The "omni_shadow" parameters. */
     void exchangeParams(ParamArchive& archive) override;
 
     Renderer* m_Renderer;  // 0x5b0: the manager's
@@ -230,8 +228,10 @@ public:
     Camera* m_Camera = nullptr;   // 0x5c0
     nn::gfx::BlendState m_BlendState;                // 0x5c8
     nn::gfx::DepthStencilState m_DepthWriteState;    // 0x5f0: depth test and write
-    // 0x610: three functions the constructor leaves empty and the destructor destroys; nothing
-    // traced calls them (signature not known).
+    /**
+     * 0x610: three functions the constructor leaves empty and the destructor destroys; nothing traced calls
+     * them (signature not known).
+     */
     std::function<void()> m_Callbacks[3];
     util::Sampler m_Sampler;  // 0x6a0: linear, clamped to the border
     std::unique_ptr<PointLightShadowRenderer> m_PointRenderers[2];  // 0x720

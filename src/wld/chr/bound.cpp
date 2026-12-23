@@ -1,6 +1,4 @@
-// wld::chr::Bound, StyleMode::update and Wind: the unit after chr::Manager's in main (0x7100421288-
-// 0x710042216c, between the two units' basic_string throw stubs; the wind tables' initialiser with it).
-//
+// wld::chr::Bound, StyleMode::update and Wind.
 
 #include <math.h>
 #include <list>
@@ -28,7 +26,6 @@
 namespace wld {
 namespace chr {
 
-// 0x7100421288
 void Bound::update() {
     // One step per frame the owner's clock advanced; the last step is the fraction left.
     f32 frames = chr->m_Owner->m_Clock->m_Frames;
@@ -71,14 +68,12 @@ void Bound::update() {
     }
 }
 
-// Whether `pos` lies in a hit shape whose name contains `keyword` (the keyword's string is built
-// inside the helper: its stack slot is above the caller's copy of the position, as in main).
+/** Whether `pos` lies in a hit shape whose name contains `keyword`. */
 static inline bool IsInHitShape(const char* keyword, const math::Vec3& pos) {
     return !fld::col::FindHitShape(keyword, pos, 0.0f).empty();
 }
 
-// Each STYLE_* mode bit and the mode it selects; the duct mode wins over them.
-// 0x71004215f8
+/** Each STYLE_* mode bit and the mode it selects; the duct mode wins over them. */
 void StyleMode::update() {
     static const u32 MODE_BITS[] = {0x100, 0x200, 0x400, 0x800, 0x1000, 0x2000, 0x4000};
     math::Vec3 pos = m_Chr->m_Position;
@@ -113,7 +108,6 @@ void StyleMode::update() {
     }
 }
 
-// 0x7100421488
 void Bound::start(f32 speed, f32 dir, f32 angle) {
     f32 s = speed / chr->m_Weight;
     f32 rad = nn::util::DegreeToRadian(angle);
@@ -123,8 +117,10 @@ void Bound::start(f32 speed, f32 dir, f32 angle) {
     chr->m_StatusFlags |= STATUS_JUMP;
 }
 
-// The offset tables of the wind's rotation types (dynamically initialised: Vec3 has no constexpr
-// constructor). Provisional names.
+/**
+ * The offset tables of the wind's rotation types (dynamically initialised: Vec3 has no constexpr
+ * constructor). Provisional names.
+ */
 static math::Vec3 s_WindNone[] = {
     math::Vec3(0.0f, 0.0f, 0.0f),
 };
@@ -258,7 +254,6 @@ static math::Vec3 s_WindRotX[] = {
     math::Vec3(20.0f, 0.0f, 0.0f),
 };
 
-// 0x7100422770 (the unit's initialiser; 1.0.0 0x7100422560)
 static std::unordered_map<std::string, WindTable> s_WindTables = {
     {"None", WindTable(s_WindNone, sizeof(s_WindNone) / sizeof(s_WindNone[0]))},
     {"Chara", WindTable(s_WindChara, sizeof(s_WindChara) / sizeof(s_WindChara[0]))},
@@ -266,7 +261,6 @@ static std::unordered_map<std::string, WindTable> s_WindTables = {
     {"RotX", WindTable(s_WindRotX, sizeof(s_WindRotX) / sizeof(s_WindRotX[0]))},
 };
 
-// 0x71004219b0
 void Wind::setRotType(const char* rotType) {
     m_Table = s_WindTables[std::string(rotType)];
     if (m_Table.size == 0) {
@@ -278,7 +272,6 @@ void Wind::setRotType(const char* rotType) {
     updateOffset();
 }
 
-// 0x7100421b38
 void Wind::update() {
     if (!m_Enabled) {
         return;

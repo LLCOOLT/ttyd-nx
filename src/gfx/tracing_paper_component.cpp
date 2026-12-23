@@ -15,8 +15,10 @@ namespace gfx {
 
 TracingPaperComponent::~TracingPaperComponent() {}
 
-// The bounding box of `shape`: the box around its submeshes, or around its bounding sphere for a
-// skinned shape.
+/**
+ * The bounding box of `shape`: the box around its submeshes, or around its bounding sphere for a skinned
+ * shape.
+ */
 static nn::g3d::Aabb GetShapeBounds(const nn::g3d::ShapeObj* shape) {
     nn::g3d::Aabb box;
     if (shape->IsRigidBody()) {
@@ -38,7 +40,7 @@ static nn::g3d::Aabb GetShapeBounds(const nn::g3d::ShapeObj* shape) {
     return box;
 }
 
-// 0x71009d3f30
+/** Adds the bounding box of every visible layer shape to `arg` (called by TracingPaperObj::calc). */
 void TracingPaperComponent::addLayerBounds(models::CalcViewArg* arg) {
     size_t count = m_LayerShapes.size();
     nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
@@ -55,9 +57,10 @@ void TracingPaperComponent::addLayerBounds(models::CalcViewArg* arg) {
     }
 }
 
-// Has nothing to update.
+/** Has nothing to update. */
 void TracingPaperComponent::calc() {}
 
+/** Loads m_Shader, or in mode 1 the layer shader of shape `shapeIndex`. */
 void TracingPaperComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     Shader* shader = m_Shader.get();
     if (shader == nullptr) {
@@ -72,6 +75,7 @@ void TracingPaperComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Mo
     shader->m_Program->Load(&buffer.current());
 }
 
+/** Gives each layer shape of `model` its shader (called once by the model's component factory). */
 void TracingPaperComponent::initialize(models::DefaultObj* model) {
     m_Model = model;
     nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
@@ -98,7 +102,6 @@ void TracingPaperComponent::initialize(models::DefaultObj* model) {
     }
 }
 
-// 0x71009d3db4
 ExtraSampler::ExtraSampler(const char* label, size_t labelLength, Manager* manager,
                            const nn::gfx::Sampler* sampler, s32 index, const char* name, size_t nameLength)
     : m_Label(label, labelLength), m_Index(index), m_DefaultIndex(index) {
@@ -143,7 +146,7 @@ ExtraSampler::ExtraSampler(const char* label, size_t labelLength, Manager* manag
             nvnSamplerGetBorderColor(source, borderColor);
             nvnSamplerBuilderSetBorderColor(&builder, borderColor);
         }
-        // Main reads the source's anisotropy and drops it: each copy gets its own level.
+        // The source's anisotropy is read and dropped: each copy gets its own level.
         nvnSamplerGetMaxAnisotropy(source);
         nvnSamplerBuilderSetMaxAnisotropy(&builder, static_cast<float>(level + 1));
         nvnSamplerBuilderSetReductionFilter(&builder, nvnSamplerGetReductionFilter(source));

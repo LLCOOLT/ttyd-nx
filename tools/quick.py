@@ -21,7 +21,7 @@ Limits:
     they export to it) is only seen after a full build: quick.py warns when ninja would rebuild
     other units. What other units inline from this one is not checked here.
   * Do not run it while ninja builds in the same tree.
-  * Always land through a full build and the gate (bash tools/gate.sh): quick.py is for iteration.
+  * A change is only proven by the full build and check (bash tools/gate.sh); quick.py is for trying things.
 """
 import argparse
 import csv
@@ -41,7 +41,7 @@ import lto  # noqa: E402
 from paths import COMPILERS  # noqa: E402
 
 ROOT = check.ROOT
-QDIR = os.environ.get("QUICK_QDIR", "build/quick")  # one per concurrent run (tools/stmtmove.py)
+QDIR = os.environ.get("QUICK_QDIR", "build/quick")  # one per concurrent run
 LTO_OUT = "build/lto/game.elf"
 
 
@@ -125,7 +125,7 @@ def to_funcs(parsed, rel):
 def objects_defining(name):
     """Built objects (relative paths) whose symbol table holds `name`, found by a byte search.
     Results are kept per object (mtime, size) in build/quick_symidx/: only objects that changed since
-    the last query for this name are read again (the full search reads every object, ~15 s under load)."""
+    the last query for this name are read again, since the full search reads every object."""
     # The string table shares a symbol's name with the tail of its section's (.text.<name>).
     pat = re.compile(b"(\0|\\.text\\.)" + re.escape(name.encode()) + b"(\0|\\.llvm\\.)")
     idx_path = os.path.join(ROOT, "build", "quick_symidx", hashlib.sha1(name.encode()).hexdigest() + ".pkl")
@@ -165,7 +165,7 @@ def objects_defining(name):
 
 def run(cmd, cwd=ROOT, what=""):
     r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
-    if os.environ.get("QUICK_LOG"):  # keep every step's stderr (remarks: tools/inlinewhy.py)
+    if os.environ.get("QUICK_LOG"):  # keep every step's stderr (compiler remarks)
         with open(os.environ["QUICK_LOG"], "a", encoding="utf-8") as lf:
             lf.write(f"#### {what}\n" + r.stderr)
     err = "\n".join(l for l in (r.stdout + r.stderr).splitlines()
@@ -289,20 +289,19 @@ def _pch_fresh(pch):
 def g0_on():
     """QUICK_G0=1 scores with -g0 (opt-in, NOT exact): compile ~1.4x and back end ~1.5x faster, but the
     build's -g is part of the match: debug intrinsics change scheduling/register allocation in some functions
-    (wld::chr::Direction::calcSide: 2 of 30 valset control units differ in one function). Off while QUICK_LOG
-    collects remarks (they need debug locations)."""
+    (wld::chr::Direction::calcSide is one). Off while QUICK_LOG collects remarks (they need debug
+    locations)."""
     return os.environ.get("QUICK_G0", "0") == "1" and not os.environ.get("QUICK_LOG")
 
 
 def compile_bc(cc, flags, unit, data, out, mirror, pch=None):
     """Compile `data` (the unit's source text, bytes) as `unit` to `out` (absolute path) with cwd=`mirror`;
-    `flags` must hold absolute include paths and -iquote <unit dir> (irsearch.Pipeline's flags).
+    `flags` must hold absolute include paths and -iquote <unit dir> (abs_flags).
     With the precompiled prefix (default; QUICK_PCH=0 off) the source's leading #include block is compiled
     once into build/quick_pch/<key>.pch (key: the block's text, compiler and flags) and the unit is compiled
-    with -include-pch and those lines blanked, so line numbers stay. Checked exact: the
-    bitcode differs only in debug metadata, every function's code in the unit's ThinLTO object is
-    identical. A stale PCH (clang checks every header's mtime and size) is rebuilt; any PCH failure falls
-    back to the plain compile. Returns (returncode, stderr text, used_pch)."""
+    with -include-pch and those lines blanked, so line numbers stay. The bitcode then differs only
+    in debug metadata, not in any function's code. A stale PCH (clang checks every header's mtime and size)
+    is rebuilt; any PCH failure falls back to the plain compile. Returns (returncode, stderr text, used_pch)."""
     if pch is None:
         pch = pch_on()
     if g0_on():
@@ -355,8 +354,8 @@ LR_DIR = "build/quick_lr"
 
 def build_mllvm():
     """The -mllvm options build.ninja passes (configure.py DEFAULT_MLLVM + --mllvm), as back-end flags.
-    The real ThinLTO back end gets them from the link; without them quick.py's code generation differed
-    from the gate's (e.g. -aarch64-compress-jt-empty-asm: jump tables of functions with a FAKE)."""
+    The real ThinLTO back end gets them from the link, and without them the code can differ (e.g.
+    -aarch64-compress-jt-empty-asm: jump tables of functions with a FAKE)."""
     opts = []
     try:
         with open(os.path.join(ROOT, "build.ninja")) as f:
@@ -430,7 +429,7 @@ class LinkReuse:
     and refs inside the unit) from a function another unit names (its strtab) or from a local that link
     promoted (name.llvm.N in its object). Instruction counts only steer importing; the back end does not
     read them. The module hash in a reused index is the earlier bitcode's, which changes only the
-    .llvm.<hash> suffix of promoted names (check.py strips it). Checked against the full link.
+    .llvm.<hash> suffix of promoted names (check.py strips it).
     Entries: build/quick_lr/<module path hash>/ (6 newest per module path)."""
 
     def __init__(self, qout, inputs, out, extra=b""):
@@ -546,7 +545,7 @@ def dedupe_on():
     return os.environ.get("QUICK_DEDUPE", "1") != "0"
 
 
-OPT = os.path.join(COMPILERS, "llvm-13-build", "bin", "opt.exe")
+OPT = os.path.join(COMPILERS, "llvm-13-build", "bin", "opt.exe" if os.name == "nt" else "opt")  # optional
 _LINECOL = re.compile(rb"\b(line|column|scopeLine): \d+")
 _ANONLOC = re.compile(rb"(\((?:lambda|unnamed \w+|anonymous \w+) at [^()\"]*?):\d+:\d+\)")
 
@@ -572,16 +571,14 @@ def line_key(bc):
 
 
 class Dedupe:
-    """Skip the thin link and the back end when the unit's new bitcode equals an earlier variant's.
+    """Skip the thin link and the back end when the unit's new bitcode equals that of an earlier run.
 
     Key: the bitcode's line-insensitive IR (line_key; QUICK_DEDUPE=bytes: its exact bytes), the other link
-    inputs (path, mtime, size), the link arguments and the back end command; the scratch directory (QDIR, slot) is
-    masked, so slots, runs and tools share entries. With the same bytes the object is the same by construction
-    (deterministic link and back end; also byte-identical across scratch dirs). The line-insensitive
-    key also equates bitcode that differs only in debug line/column numbers: checked on the 30 valset control units
-    (every function of the object the same with all lines shifted); -g itself must
-    stay (QUICK_G0). In an irsearch run 68% of the compiled variants had the same IR as an earlier one.
-    Entries: build/quick_dd/<key>.o (+ .txt for a caller's extra output, e.g. irsearch's printed IR), newest 400."""
+    inputs (path, mtime, size), the link arguments and the back end command; the scratch directory (QDIR) is
+    masked, so all runs share entries. With the same bytes the object is the same by construction (deterministic link
+    and back end). The line-insensitive key also equates bitcode that differs only in debug line/column numbers,
+    which changed no function in 30 units that were tried; -g itself must stay (QUICK_G0).
+    Entries: build/quick_dd/<key>.o (+ .txt for a caller's extra output), newest 400."""
 
     def __init__(self, qdir, inputs, out, extra=b""):
         def others():
@@ -646,8 +643,8 @@ class Dedupe:
 
 
 # ------------------------------------------------------------------ in-process use
-# A long-lived caller (mutate.py, answer2src.py) runs main() in its own process through run_inproc(): no
-# interpreter start and imports (~1-2 s a variant), and the tables below are read once (memoised on the files'
+# A long-lived caller can run main() in its own process through run_inproc(): no interpreter start and
+# imports for every variant, and the tables below are read once (memoised on the files'
 # mtime and size) instead of per variant.
 
 _MEMO = {}
@@ -971,9 +968,9 @@ def run_quick(a, qdir):
         print(f"  last full build: size {old_obj.size} -> {ost}{' (same code)' if same else ''}")
         if stale_note and row[1] == "O" and st == "mismatch" and ost != "mismatch":
             # Units built with two versions of a shared header do not share its types at the link, and code of
-            # functions that never use them can change (seqEnd after player.h, hammer.h and ac.h changed).
+            # functions that never use them can change.
             print("  maybe a false alarm: it passed in the last full build and other units are older than your headers; "
-                  "only a full build tells. Do not report it as broken on main from this")
+                  "only a full build tells")
 
     # Other O rows of this unit that the new object breaks: compared with the original itself, since the last full
     # build may already hold the broken version (ninja before quick.py). A file-local name can sit on the rows of

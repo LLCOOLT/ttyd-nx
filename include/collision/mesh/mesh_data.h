@@ -1,7 +1,7 @@
 #pragma once
 
-// The collision mesh of a map (RTTI: collision::mesh::MeshData): the scene and octree read from
-// the map's collision files, shared through std::shared_ptr.
+// The collision mesh of a map: the scene and octree read from the map's collision files, shared through
+// std::shared_ptr.
 
 #include <memory>
 #include <string>
@@ -25,9 +25,9 @@ inline std::unique_ptr<T> NewUnique() {
 
 class MeshData {
 public:
-    // Reads the scene from `mesh` and the octree from `tree` (0x71008c63ec).
+    /** Reads the scene from `mesh` and the octree from `tree`. */
     MeshData(const fs::File& mesh, const fs::File& tree);
-    // Reads the scene from `mesh` alone (inlined in the one-file Create).
+    /** Reads the scene from `mesh` alone. */
     // FAKE: NewUnique, not make_unique. A new-expression's builtin allocation lets clang promote
     // make_shared's file reference to the data pointer, read before the allocations; main reads it
     // after them.
@@ -39,18 +39,19 @@ public:
     }
     virtual ~MeshData();
 
-    // The mesh of the one file `mesh`, named `name` (or after `mesh` when `name` is null); null
-    // when the file is empty (0x71008c6748; Mobj::init).
+    /**
+     * The mesh of the one file `mesh`, named `name` (or after `mesh` when `name` is null); null when the file
+     * is empty (Mobj::init).
+     */
     static std::shared_ptr<MeshData> Create(const fs::File& mesh, const char* name);
 
-    // A mesh named `name`, or after the mesh file when `name` is null; null when the mesh file
-    // is empty (0x71008c665c).
+    /** A mesh named `name`, or after the mesh file when `name` is null; null when the mesh file is empty. */
     static std::shared_ptr<MeshData> Create(const fs::File& mesh, const fs::File& tree, const char* name);
-    // An empty mesh for a map without collision files (0x710093b0c0).
+    /** An empty mesh for a map without collision files. */
     static std::shared_ptr<MeshData> CreateEmpty();
 
 protected:
-    // For a derived mesh that sets the scene and tree itself (collision::hit::CheckNwMesh).
+    /** For a derived mesh that sets the scene and tree itself (collision::hit::CheckNwMesh). */
     MeshData() {}
 
 public:

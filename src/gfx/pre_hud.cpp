@@ -15,23 +15,21 @@ namespace gfx {
 
 namespace {
 
-// The shader made at `shader`, with its program picked (the constructor's inline copies).
+/** Makes the shader `name` of `archive` in `shader`, with its program picked. */
 void CreateShader(std::shared_ptr<Shader>* shader, const char* archive, const char* name) {
     *shader = std::make_shared<Shader>(archive, name);
     (*shader)->selectProgram();
 }
 
-// True on a 3840x2160 screen.
+/** True on a 3840x2160 screen. */
 bool Is4K(const Manager* manager) {
     return manager->m_Width == 3840 && manager->m_Height == 2160;
 }
 
 }  // namespace
 
-// 0x7100385a9c
 SharpenShaders::~SharpenShaders() = default;
 
-// 0x7100384984
 PreHUD::PreHUD(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
     m_SkipsHidden = false;
@@ -75,7 +73,6 @@ PreHUD::PreHUD(Manager& manager)
     m_ClearsBlur = true;
 }
 
-// 0x7100385728
 PreHUD::~PreHUD() {
     m_BlurTextures[0].finalize();
     m_BlurTextures[1].finalize();
@@ -87,7 +84,7 @@ PreHUD::~PreHUD() {
     util::FinalizeBlendState(&m_FillBlend);
 }
 
-// 0x7100385c34
+/** Writes the constants and advances the transition. */
 void PreHUD::calc() {
     ScreenSpaceObj::calc();
     m_Manager->m_HasScreenCapture = true;
@@ -182,7 +179,7 @@ void PreHUD::calc() {
     m_Step = step + add;
 }
 
-// 0x7100386040
+/** Draws the pass, and every step of a transition at once when m_DrawsAllSteps. */
 void PreHUD::draw(CommandBuffer& buffer) {
     drawFilter(buffer);
     if (m_DrawsAllSteps) {
@@ -196,7 +193,7 @@ void PreHUD::draw(CommandBuffer& buffer) {
     }
 }
 
-// 0x71003860c0
+/** One pass of draw. */
 void PreHUD::drawFilter(CommandBuffer& buffer) {
     if (m_ClearsBlur) {
         s32 current = buffer.m_Current;
@@ -208,7 +205,7 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
         m_ClearsBlur = false;
     }
     const int barrier = NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT;
-    // Kept (possibly original): the branch weights on the transition's state and on m_HasBrightness.
+    // FAKE: the branch weights on the transition's state and on m_HasBrightness.
     if (!m_IsTransitioning || __builtin_expect(m_TransitionState < 2, 1)) {
         // The correction of the frame.
         nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
@@ -350,12 +347,15 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
     }
 }
 
-// 0x7100386b3c
+/** Clears the scene's colours while hidden. */
 void PreHUD::drawHidden(CommandBuffer& buffer) {
     std::shared_ptr<FrameBuffer>(m_Manager->m_SceneFrameBuffer)->clearColors(buffer);
 }
 
-// 0x7100386cc8
+/**
+ * Event 0 resizes the blur textures; 1 clears the SetSharpFilterExMode switch; 7 sets the fill and
+ * brightness; 14 starts or ends a transition.
+ */
 bool PreHUD::onEvent(s32 event, const void* arg) {
     const f32* args = static_cast<const f32*>(arg);
     switch (event) {
@@ -412,6 +412,7 @@ bool PreHUD::onEvent(s32 event, const void* arg) {
     return false;
 }
 
+/** The "sharpen" parameters; the limit is only written when it is not 1. */
 void PreHUD::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         m_SharpenStrength = 3.0f;

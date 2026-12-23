@@ -87,14 +87,14 @@ void AirUp::postCollision(Player* player) {
     math::Vec3 grabPos(0.0f, 0.0f, 0.0f);
     collision::hit::RelayPoint* found1 = nullptr;
     for (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().m_Lists[1]; point != nullptr; point = point->m_Next) {
-        if (point->m_Info->m_Group == 1) {
+        if (point->m_Info->m_Place == 1) {
             found1 = point;
             if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
                 break;
             }
         }
     }
-    if (found1 != nullptr && !(player->isJumpStandData() && found1->getPlace() == 6)) {
+    if (found1 != nullptr && !(player->isJumpStandData() && found1->getObjType() == 6)) {
         g_MoveWork.waterRange = 0.0f;
         if (!col::FindHitShape("BB_HIT_FALL", math::Vec3(player->m_Position), 0.0f).empty()) {
             std::memcpy(player->m_Jump.params, player->m_Jump.data->fallParams,
@@ -107,7 +107,7 @@ void AirUp::postCollision(Player* player) {
             }
         }
     }
-    if (!player->isAnime("下から叩く") && collision::hit::GetRelayTable().findKind(1, 0) != nullptr) {
+    if (!player->isAnime("下から叩く") && collision::hit::GetRelayTable().findObjType(1, 0) != nullptr) {
         if (!player->changeAnime("下から叩く", 0, 0.0f, false, false)) {
             player->m_ModelLoads.m_Model->setAnimeFrame(0.0f, 0);
             player->m_StatusFlags |= chr::STATUS_NO_HIP_ATTACK;
@@ -116,7 +116,7 @@ void AirUp::postCollision(Player* player) {
     if (player->m_Koopa2D) {
         collision::hit::RelayPoint* found11 = nullptr;
         for (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().m_Lists[11]; point != nullptr; point = point->m_Next) {
-            if (point->m_Info->m_Group == 11) {
+            if (point->m_Info->m_Place == 11) {
                 found11 = point;
                 if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
                     break;
@@ -132,7 +132,7 @@ void AirUp::postCollision(Player* player) {
     }
     collision::hit::RelayPoint* found9 = nullptr;
     for (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().m_Lists[9]; point != nullptr; point = point->m_Next) {
-        if (point->m_Info->m_Group == 9) {
+        if (point->m_Info->m_Place == 9) {
             found9 = point;
             if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
                 break;
@@ -146,7 +146,7 @@ void AirUp::postCollision(Player* player) {
         collision::hit::RelayPoint* point9 = nullptr;
         for (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().m_Lists[9]; point != nullptr;
              point = point->m_Next) {
-            if (point->m_Info->m_Group == 9) {
+            if (point->m_Info->m_Place == 9) {
                 point9 = point;
                 if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
                     break;

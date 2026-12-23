@@ -23,7 +23,7 @@ namespace uranaisi {
 
 Data g_Data;
 
-// The GSWF flags of the star pieces (0x7100f02d58) and the shine sprites (0x7100f03080) the
+// The GSWF flags of the star pieces and the shine sprites the
 // fortune teller can tell of.
 const s32 STARPIECE_FLAG_NUM = 100;
 const s32 SHINE_FLAG_NUM = 42;
@@ -61,12 +61,12 @@ const char* const g_ShineFlags[SHINE_FLAG_NUM] = {
     "GSWF_SHINE_40", "GSWF_SHINE_41",
 };
 
-// The index of `flag` in `flags`, or -1.
+/** The index of `flag` in `flags`, or -1. */
 inline s32 FindFlag(const char* flag, const char* const* flags, s32 num) {
     s32 i = 0;
     const char* f = flags[0];
     while (std::strcmp(flag, f) != 0) {
-        // Like main, this reads flags[num] before the bound test (the arrays are followed by more data).
+        // The entry after the last is read once, before the bound test.
         f = flags[++i];
         // FAKE: keeps the next name a latch load, so the first stays a constant
         FAKE_VALUE(f);
@@ -77,7 +77,7 @@ inline s32 FindFlag(const char* flag, const char* const* flags, s32 num) {
     return i;
 }
 
-// A table of data_ui.elf, or null.
+/** A table of data_ui.elf, or null. */
 inline const void* GetUiTable(const char* name) {
     fs::ElfFile* file = ::g_Wld->m_UiData.getAs<wld::res::ResElf>()->m_File;
     if (file != nullptr) {
@@ -87,25 +87,30 @@ inline const void* GetUiTable(const char* name) {
     }
     return nullptr;
 }
+/** The table of hints on where to go next. */
 inline const wld::fld::data::UIUranaisiNextData* GetNextTable() {
     return static_cast<const wld::fld::data::UIUranaisiNextData*>(
         GetUiTable("wld::fld::data::s_UIUranaisiNextData"));
 }
+/** The table of star piece hints. */
 inline const wld::fld::data::UICollectData* GetStarpieceTable() {
     return static_cast<const wld::fld::data::UICollectData*>(
         GetUiTable("wld::fld::data::s_UIStarpieceData"));
 }
+/** The table of shine sprite hints. */
 inline const wld::fld::data::UICollectData* GetShineTable() {
     return static_cast<const wld::fld::data::UICollectData*>(GetUiTable("wld::fld::data::s_UIShineData"));
 }
 
-// The star pieces (MakeStarpieceTable) or shine sprites (MakeSupercoinTable) not found yet whose
-// story event is reached and whose flag is one the current mode tells of; with `fill`, also
-// writes them to g_Data.m_Entries. Returns their number.
+/**
+ * The star pieces (MakeStarpieceTable) or shine sprites (MakeSupercoinTable) not found yet whose story event
+ * is reached and whose flag is one the current mode tells of; with `fill`, also writes them to
+ * g_Data.m_Entries. Returns their number.
+ */
 s32 MakeStarpieceTable(bool fill);
 s32 MakeSupercoinTable(bool fill);
 
-// 0x7100a77360
+/** Collects what the fortune teller can tell in `mode`; `meshead` starts the message labels. */
 void DataAlloc(s32 mode, as::string& meshead) {
     Data& data = g_Data;
     data.m_Mode = mode;
@@ -178,7 +183,7 @@ void DataAlloc(s32 mode, as::string& meshead) {
     }
 }
 
-// 0x7100a776b0
+/** How many hints on where to go next are left. */
 s32 GetNextCountRemain() {
     pouch::GswEvent event;
     s32 now = event.get_no();
@@ -197,7 +202,7 @@ s32 GetNextCountRemain() {
             ::g_Wld->m_UiData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_UIUranaisiNextData"))[i];
         s32 no = pouch::GetGswEventNo(next.event, 0);
         if (no == now) {
-            // Told at the current event: left while its message is unread.
+            /** Told at the current event: left while its message is unread. */
             char label[128];
             sprintf(label, "%s_%04d", g_Data.m_Prefix, next.no);
             count += !msg::GetReadFlag(label);
@@ -209,15 +214,17 @@ s32 GetNextCountRemain() {
     return count;
 }
 
-// Whether the fortune message <prefix>_<index> has been read.
+/** Whether the fortune message <prefix>_<index> has been read. */
 inline bool IsFortuneRead(const char* prefix, u32 index) {
     char label[128];
     sprintf(label, "%s_%04d", prefix, index);
     return msg::GetReadFlag(label);
 }
 
-// The fortunes of a collection table left to tell: those not found yet whose story event is
-// still to come or whose message (<prefix>_<index>) is unread.
+/**
+ * The fortunes of a collection table left to tell: those not found yet whose story event is still to come or
+ * whose message (<prefix>_<index>) is unread.
+ */
 inline s32 GetCollectCountRemain(const wld::fld::data::UICollectData* (*getTable)(), const char* prefix) {
     pouch::GswEvent event;
     s32 now = event.get_no();
@@ -230,8 +237,7 @@ inline s32 GetCollectCountRemain(const wld::fld::data::UICollectData* (*getTable
         num++;
     }
     s32 count = 0;
-    // The loop counts up to zero (`left`) beside the entry index `i`: LSR then keeps the 32-bit message
-    // index, the entry offset and the zero-test counter as three induction variables (main's three).
+    // The loop counts up to zero (`left`) beside the entry index `i`.
     s64 i = 0;
     for (s64 left = -num; left != 0; left++, i++) {
         u32 index = static_cast<u32>(i);
@@ -250,14 +256,14 @@ inline s32 GetCollectCountRemain(const wld::fld::data::UICollectData* (*getTable
     return count;
 }
 
-// 0x7100a77820
 s32 GetStarpieceCountRemain() { return GetCollectCountRemain(GetStarpieceTable, "un_starpiece"); }
 
-// 0x7100a779c0
 s32 GetSupercoinCountRemain() { return GetCollectCountRemain(GetShineTable, "un_supercoin"); }
 
-// The label of the `speakNo`th fortune of the visit whose message (<prefix>_<no>) is unread
-// (`read` false; it becomes the one being told) or read (`read` true), or "".
+/**
+ * The label of the `speakNo`th fortune of the visit whose message (<prefix>_<no>) is unread (`read` false;
+ * it becomes the one being told) or read (`read` true), or "".
+ */
 inline as::string GetCollectLabel(s32 speakNo, bool read, const char* prefix,
                                   const wld::fld::data::UICollectData* (*getTable)()) {
     Data& data = g_Data;
@@ -292,28 +298,30 @@ inline as::string GetCollectLabel(s32 speakNo, bool read, const char* prefix,
     return as::string(text);
 }
 
-// 0x7100a77b60
+/** The message of star piece hint `speakNo`. */
 as::string GetStarpieceLabel(s32 speakNo) {
     return GetCollectLabel(speakNo, false, "un_starpiece", GetStarpieceTable);
 }
 
-// The label of the `speakNo`th star piece fortune already told (not registered).
-// 0x7100a77ca0
+/** The label of the `speakNo`th star piece fortune already told (not registered). */
 as::string GetStarpieceReadLabel(s32 speakNo) {
     return GetCollectLabel(speakNo, true, "un_starpiece", GetStarpieceTable);
 }
 
-// 0x7100a77dc0
+/** The message of shine sprite hint `speakNo`. */
 as::string GetSupercoinLabel(s32 speakNo) {
     return GetCollectLabel(speakNo, false, "un_supercoin", GetShineTable);
 }
 
-// The same for the shine sprites (not registered).
-// 0x7100a77f00
+/** The same for the shine sprites (not registered). */
 as::string GetSupercoinReadLabel(s32 speakNo) {
     return GetCollectLabel(speakNo, true, "un_supercoin", GetShineTable);
 }
 
+/**
+ * Counts the hints of a table that fit the story and were not collected; `fill` also writes them to the
+ * list.
+ */
 inline s32 MakeCollectTable(bool fill, const wld::fld::data::UICollectData* (*getTable)()) {
     pouch::GswEvent event;
     s32 now = event.get_no();
@@ -355,10 +363,8 @@ inline s32 MakeCollectTable(bool fill, const wld::fld::data::UICollectData* (*ge
     }
 }
 
-// 0x7100a78020
 s32 MakeStarpieceTable(bool fill) { return MakeCollectTable(fill, GetStarpieceTable); }
 
-// 0x7100a78260
 s32 MakeSupercoinTable(bool fill) { return MakeCollectTable(fill, GetShineTable); }
 
 }  // namespace uranaisi

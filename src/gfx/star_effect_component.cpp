@@ -14,7 +14,10 @@ namespace gfx {
 
 StarEffectComponent::~StarEffectComponent() {}
 
-// 0x7100965a30
+/**
+ * Advances the effect and writes its cosine pulse to the first clip parameter of every shape; at the end
+ * stops. Member names are invented.
+ */
 void StarEffectComponent::calc() {
     if (m_State == STATE_NONE) {
         return;

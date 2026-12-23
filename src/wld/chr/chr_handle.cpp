@@ -7,7 +7,6 @@ template class util::Handle<wld::chr::Chr>;
 namespace wld {
 namespace chr {
 
-// 0x7100227bd0
 ChrHandle::~ChrHandle() {}
 
 // Kept (possibly original): this file holds the node (see StaticChrType).

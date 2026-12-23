@@ -1,9 +1,9 @@
 #pragma once
 
-// Game code outside the script natives that the natives call. None of it is decompiled yet, and
-// its areas have no headers of their own: these declarations move there when they are written.
-// Addresses are given for each; invented names are recorded in docs/NAME_PROVENANCE.md. Globals
-// that main reaches directly from other units are declared hidden.
+// Game code outside the script natives that the natives call, and that has no header of its own: the
+// start-up globals, the input manager, the map links, the map's collision, the cases of the event
+// handler and the HUD's select and counter windows. Invented names are recorded in
+// docs/NAME_PROVENANCE.md.
 
 #include <arm_neon.h>
 #include <string.h>
@@ -14,6 +14,7 @@
 
 #include "as/handle.h"
 #include "as/string.h"
+#include "global/collision_result.h"
 #include "hid/base_pad.h"
 #include "math/matrix.h"
 #include "math/vector.h"
@@ -34,19 +35,20 @@
 
 namespace sys {
 
-// The game's language (0x710251c740) and its IETF tag, as last made by sys::GetLanguageIETF
-// (0x710251c748).
+// The game's language and its IETF tag, as last made by sys::GetLanguageIETF.
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) nn::settings::Language g_Language;
 extern __attribute__((visibility("hidden"))) nn::settings::LanguageCode g_LanguageCode;
 
-// Sets or clears system flags (0x71003298a0): setting one also takes it out of
-// g_SystemFlagsIgnored and updates the script contexts' flags; clearing one ignores it.
+/**
+ * Sets or clears system flags: setting one also takes it out of g_SystemFlagsIgnored and updates the script
+ * contexts' flags; clearing one ignores it.
+ */
 void SetSystemFlag(u32 flags, bool on);
 
 namespace time {
 
-// The time manager, as kept with the other start-up objects (0x7102525028; g_Manager holds it too).
+// The time manager, as kept with the other start-up objects (g_Manager holds it too).
 extern Manager* g_TimeManager;
 
 }  // namespace time
@@ -109,18 +111,18 @@ const u32 PAD_RS_LEFT = 1u << 25;
 const u32 PAD_RS_RIGHT = 1u << 26;
 
 
-// One bit per button (the game's own order, not nn::hid's).
+/** One bit per button (the game's own order, not nn::hid's). */
 struct Buttons {
     u32 a : 1;
     u32 b : 1;
     u32 x : 1;
     u32 y : 1;
-    u32 pad_4 : 6;
+    u32 : 6;
     u32 zL : 1;
     u32 zR : 1;
     u32 l : 1;
     u32 r : 1;
-    u32 pad_14 : 1;
+    u32 : 1;
     u32 up : 1;
     u32 down : 1;
     u32 left : 1;
@@ -133,21 +135,24 @@ struct Buttons {
     u32 rsDown : 1;
     u32 rsLeft : 1;
     u32 rsRight : 1;
-    u32 pad_27 : 5;
+    u32 : 5;
 };
 
-// The input manager (RTTI hid::Manager; 0x4a0 bytes, constructed at start-up by 0x7100311c18).
+/** The input manager (0x4a0 bytes, made at start-up). */
 class Manager {
 public:
     // Builds the pads, reads which controllers are connected and the operation mode
-    // (0x7100311e28).
     Manager();
-    // Updates the three pads and copies the joy pad's buttons and sticks to m_PadHold onward;
-    // then follows the controllers being connected and the operation mode (0x7100311ed4).
+    /**
+     * Updates the three pads and copies the joy pad's buttons and sticks to m_PadHold onward; then follows
+     * the controllers being connected and the operation mode.
+     */
     bool main();
 
-    // The pads the manager owns, built in place: a hid::DebugPad at 0 (the manager's own button
-    // masks are its BasePad fields), a hid::JoyPad at 0x1b0 and a hid::DebugInput at 0x2e0.
+    /**
+     * The pads the manager owns, built in place: a hid::DebugPad at 0 (the manager's own button masks are
+     * its BasePad fields), a hid::JoyPad at 0x1b0 and a hid::DebugInput at 0x2e0.
+     */
     struct Pads {
         Pads() {}
         DebugPad m_DebugPad;      // 0x000
@@ -157,7 +162,7 @@ public:
     };
     union {
         Pads m_Pads;
-        // The fields of the pads that the rest of the game reads, by offset.
+        /** The fields of the pads that the rest of the game reads, by offset. */
         struct {
             u8 pad_0[0x8];
             Buttons m_Hold;     // held this frame
@@ -165,7 +170,7 @@ public:
             Buttons m_Trigger;  // pressed this frame
             Buttons m_Release;  // released this frame
             u8 pad_18[0x2b8 - 0x18];
-            // The controller vibration (snd::TargetVibration makes its players on its motors).
+            /** The controller vibration (snd::TargetVibration makes its players on its motors). */
             class JoyVibration* m_JoyVibration;  // 0x2b8
             u8 pad_2c0[0x2c1 - 0x2c0];
             // maps: the console is in handheld mode.
@@ -204,7 +209,6 @@ static_assert(offsetof(Manager, m_OperationMode) == 0x494, "Manager layout");
 static_assert(sizeof(Manager::Pads) == 0x3f0, "Manager::Pads layout");
 static_assert(offsetof(Manager::Pads, m_DebugInput) == 0x2e0, "Manager::Pads layout");
 
-// 0x7102525058.
 extern Manager* g_Manager;
 
 }  // namespace hid
@@ -215,26 +219,29 @@ extern Manager* g_Manager;
 
 // ---- maps: classes of other areas that the map and miscellaneous natives use ----------------
 
-// The allocator the map scripts' natives take their work from (0x710254cb90). Hidden: main reaches
-// it directly from the natives.
+// The allocator the map scripts' natives take their work from.
+// Kept (possibly original): hidden visibility, the original reaches it directly.
 extern __attribute__((visibility("hidden"))) nn::mem::StandardAllocator g_ScriptAllocator;
 
-// The value from `start` to `end` at `time` of `duration` on curve `type` (0 is linear), looping
-// when `loop` is set (0x71003fdf70).
+/**
+ * The value from `start` to `end` at `time` of `duration` on curve `type` (0 is linear), looping when `loop`
+ * is set.
+ */
 f32 IntplValue(f32 start, f32 end, s32 type, s32 time, s32 duration, bool loop);
 
 namespace fs {
 class ElfFile;
 }
 
-// The field's map links (RTTI wld::fld::maplink::Manager, wld::fld::maplink::LinkNode): the doors,
-// pipes and exits of the map. Only what the natives use is mapped.
+// The field's map links: the doors, pipes and exits of the map. Only what the natives use is mapped.
 namespace wld {
 namespace fld {
 namespace maplink {
 
-// One link of a map's link table (wld::fld::data::maplink::s_mapLink in the map's data module;
-// 0xc8 bytes). A null string leaves the link's setting empty.
+/**
+ * One link of a map's link table (wld::fld::data::maplink::s_mapLink in the map's data module; 0xc8 bytes).
+ * A null string leaves the link's setting empty.
+ */
 struct LinkData {
     const char* m_Map;
     const char* m_Name;
@@ -269,43 +276,42 @@ struct LinkData {
 };
 static_assert(sizeof(LinkData) == 0xc8, "wld::fld::maplink::LinkData layout");
 
-// The links of one map; the table ends with a null map name.
+/** The links of one map; the table ends with a null map name. */
 struct MapLinkData {
     const char* m_Map;
     u32 m_Count;
     const LinkData* m_Links;
 };
 
-// The links of the map called `map` in the data module `file`, or null (0x7100567bb0).
+/** The links of the map called `map` in the data module `file`, or null. */
 const MapLinkData* FindMapLinks(fs::ElfFile* file, const char* map);
 
 class LinkNode : public HandlePtr {
 public:
-    // An empty link (inline: main builds the manager's links in place, 0x710055ee84).
+    // An empty link.
     LinkNode() : HandlePtr(HANDLE_TYPE_WORLD) { clear(); }
-    // A link with the settings of `data` (0x710055e3a8).
+    /** A link with the settings of `data`. */
     explicit LinkNode(const LinkData& data);
-    // Inline: the vtable has no key function, so the two units that use it both reach it through
-    // the GOT, as in main (0x710055e958).
+    // Inline: the class has no key function, so each unit that uses it makes its own vtable.
     ~LinkNode() override { clear(); }
 
-    // The link's name, or null when it has none.
+    /** The link's name, or null when it has none. */
     const char* nameOrNull() const {
         const char* name = m_Name.c_str();
         return *name != 0 ? name : nullptr;
     }
-    // gmap: the same for the map the link leads to.
+    /** gmap: the same for the map the link leads to. */
     const char* nextNameOrNull() const {
         const char* name = m_NextName.c_str();
         return *name != 0 ? name : nullptr;
     }
-    // gmap: the same for the link's locator.
+    /** gmap: the same for the link's locator. */
     const char* locateOrNull() const {
         const char* name = m_Locate.c_str();
         return *name != 0 ? name : nullptr;
     }
 
-    // gmap: the direction the link faces, in degrees (0x710055ed28).
+    /** gmap: the direction the link faces, in degrees. */
     f32 getDirection();
 
     std::string m_Name;
@@ -342,8 +348,10 @@ public:
     // default of the link's type runs (gmap::LinkGetFuncEnterName, LinkGetFuncExitName).
     std::string m_EnterFunc;  // 0x168
     std::string m_ExitFunc;   // 0x180
-    // gmap::LinkCheckWalk: whether the player walks through the link, while the player's event
-    // flag 1 or 2 is set.
+    /**
+     * gmap::LinkCheckWalk: whether the player walks through the link, while the player's event flag 1 or 2
+     * is set.
+     */
     bool m_Walk[2];  // 0x198
     u8 pad_19a[0x19c - 0x19a];
     // The link's LINK_TYPE_*, worked out from m_Kind when first needed (-1 until then).
@@ -353,35 +361,37 @@ public:
     std::string m_NextFadeIn;   // 0x1b8
     bool m_Option;              // 0x1d0
 
-    // The same for the locator of the point the player walks to.
+    /** The same for the locator of the point the player walks to. */
     const char* goalLocateOrNull() const {
         const char* name = m_GoalLocate.c_str();
         return *name != 0 ? name : nullptr;
     }
-    // gmap: the same for the link's entry locator.
+    /** gmap: the same for the link's entry locator. */
     const char* enterLocateOrNull() const {
         const char* name = m_EnterLocate.c_str();
         return *name != 0 ? name : nullptr;
     }
-    // The same for the map the link leads to.
+    /** The same for the map the link leads to. */
     const char* nextMapOrNull() const {
         const char* name = m_NextMap.c_str();
         return *name != 0 ? name : nullptr;
     }
 
-    // Copies every setting of `link` (0x7100560154).
+    /** Copies every setting of `link`. */
     void copy(const LinkNode& link);
-    // Empties every setting (0x710055e71c).
+    /** Empties every setting. */
     void clear();
 
-    // The link's LINK_TYPE_*.
+    /** The link's LINK_TYPE_*. */
     s32 getType();
-    // The same, out of line (0x710055ee34).
+    /** The same as getType. */
     s32 getTypeOutOfLine();
-    // getEnterFunc with getType out of line.
+    /** The same as getEnterFunc. */
     const char* getEnterFuncOutOfLine();
-    // The script functions run when the player enters and leaves by the link: its own, else the
-    // default of its type.
+    /**
+     * The script functions run when the player enters and leaves by the link: its own, else the default of
+     * its type.
+     */
     const char* getEnterFunc();
     const char* getExitFunc();
 };
@@ -391,8 +401,7 @@ static_assert(offsetof(LinkNode, m_DirSub) == 0xf8, "LinkNode layout");
 static_assert(offsetof(LinkNode, m_DokanAnimIndex) == 0x160, "LinkNode layout");
 static_assert(offsetof(LinkNode, m_Option) == 0x1d0, "LinkNode layout");
 
-// The kinds of link (the script's gmap::LinkType_* constants, and the default enter and exit
-// functions).
+/** The kinds of link (the script's gmap::LinkType_* constants, and the default enter and exit functions). */
 enum LinkType : s32 {
     LINK_TYPE_BERO = 0,
     LINK_TYPE_BERO_BG = 1,
@@ -411,8 +420,10 @@ enum LinkType : s32 {
 
 namespace ctrl {
 
-// What the links of one type do (RTTI wld::fld::maplink::ctrl::CtrlBase; LinkBero, LinkDokan,
-// LinkDoor, ... derive from it).
+/**
+ * What the links of one type do (RTTI wld::fld::maplink::ctrl::CtrlBase; LinkBero, LinkDokan, LinkDoor, ...
+ * derive from it).
+ */
 class CtrlBase {
 public:
     // FAKE: inline, with a body that is not empty: the vtable store stays in the D2 but dies in the
@@ -421,29 +432,26 @@ public:
     virtual ~CtrlBase() {
         ;
     }
-    // Sets up the event cases of `link` when the map's links are loaded.
+    /** Sets up the event cases of `link` when the map's links are loaded. */
     virtual void entry(LinkNode* link) = 0;
-    // Slots 3 and 4: hand `link` to the script thread `context` that runs the link's enter or
-    // exit function (0x7100579488, 0x71005795d0 by default).
+    /** Hand `link` to the script thread `context` that runs the link's enter or exit function. */
     virtual void setupEnter(as::ContextHandle context, LinkNode* link);
     virtual void setupExit(as::ContextHandle context, LinkNode* link);
 };
 
-// The callback of the cases the links set up: leaves the map by the link the case is named after,
-// with the script thread that ran the case (0x7100579718).
+/**
+ * The callback of the cases the links set up: leaves the map by the link the case is named after, with the
+ * script thread that ran the case.
+ */
 void ExitByCase(cases::Obj* obj);
 
 }  // namespace ctrl
 
 class Manager;
 
-// The map link manager, as the field keeps it next to its other managers (0x7102579b00; the
+// The map link manager, as the field keeps it next to its other managers (the
 // field's initialisation sets it).
 extern __attribute__((visibility("hidden"))) Manager* g_Instance;
-
-namespace ctrl {
-
-}  // namespace ctrl
 
 class Manager {
 public:
@@ -463,14 +471,14 @@ public:
     // The number of link types (LINK_TYPE_*).
     static const s32 LINK_TYPE_COUNT = 13;
 
-    // gmap: the link the player is leaving by, or null when there is none.
+    /** gmap: the link the player is leaving by, or null when there is none. */
     LinkNode* getExitLink() { return m_ExitLink.nameOrNull() != nullptr ? &m_ExitLink : nullptr; }
 
-    // gmap: the index of the link called `name`, or -1.
+    /** gmap: the index of the link called `name`, or -1. */
     s32 findIndex(const char* name) {
         s32 index = -1;
-        // An s32 counter (widened by IndVars): main keeps the -1 in the result's register across the loop
-        // and copies i into it only when found (LinkGetPos, LinkGetGoalPos, placePlayer).
+        // A signed counter: with u32 the result is kept in another way in LinkGetPos, LinkGetGoalPos
+        // and placePlayer.
         for (s32 i = 0; i < m_Count; i++) {
             if (strcmp(name, m_Links[i]->nameOrNull()) == 0) {
                 index = i;
@@ -479,7 +487,7 @@ public:
         }
         return index;
     }
-    // gmap: the link called `name`, or null.
+    /** gmap: the link called `name`, or null. */
     LinkNode* find(const char* name) {
         u32 index = findIndex(name);
         if (index >= m_Count) {
@@ -488,39 +496,43 @@ public:
         return util::GetRegistered(m_Links[index]);
     }
 
-    // The link `index`, or null. Out of line (maplink/manager.cpp; main inlines it everywhere): ThinLTO
-    // inlines it into other units only at the link, so their callers keep its null paths in front of
-    // the first access (mri::CountMapLinks reads the name of a link that may be null).
+    /**
+     * The link `index`, or null. Defined in src/wld/fld/maplink/manager.cpp.
+     */
+    // FAKE: not inline, so that other files inline it only at the link and keep its null test
+    // (mri::CountMapLinks reads the name of a link that may be null).
     LinkNode* get(u32 index);
 
-    // gmap: where the link `index` puts the player, on the ground when `checkGround` is set
-    // (0x7100560298), and the point it walks to (0x7100560a0c; false when there is none).
+    /**
+     * gmap: where the link `index` puts the player, on the ground when `checkGround` is set, and the point
+     * it walks to (false when there is none).
+     */
     bool getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround);
     bool getGoalPos(s32 index, f32& x, f32& y, f32& z, bool checkGround);
-    // Places the player and the partners at the link they enter by (fld::Manager::disposMap;
-    // 0x7100561918).
+    /** Places the player and the partners at the link they enter by (fld::Manager::disposMap). */
     void disposPlayer();
-    // Makes the link called `name` of the map `map` the one the player enters by (0x7100560da8).
-    // Without such a link the player arrives at no link; a name "*x,y,z,angle" gives the place.
+    /**
+     * Makes the link called `name` of the map `map` the one the player enters by. Without such a link the
+     * player arrives at no link; a name "*x,y,z,angle" gives the place.
+     */
     void setEnterLink(const char* map, const char* name);
-    // Builds the links of the map `map` from the data module `file` and a save link, and sets
-    // each one up (0x7100561320).
+    /**
+     * Builds the links of the map `map` from the data module `file` and a save link, and sets each one up.
+     */
     void load(fs::ElfFile* file, const char* map);
-    // Brings the player into the map: loads the links' script, picks the link the player enters
-    // by and, unless `keepLinks`, builds the links of `file` (the map `m_EnterName`) and the common
-    // ones of `commonFile`. `name` is not read (0x710056113c).
+    /**
+     * Brings the player into the map: loads the links' script, picks the link the player enters by and,
+     * unless `keepLinks`, builds the links of `file` (the map `m_EnterName`) and the common ones of
+     * `commonFile`. `name` is not read.
+     */
     void start(fs::ElfFile* file, fs::ElfFile* commonFile, const char* name, bool keepLinks);
-    // Hands the link the player leaves by to the script thread `context` that runs its exit
-    // function (0x7100563954).
+    /** Hands the link the player leaves by to the script thread `context` that runs its exit function. */
     void startExit(const as::ContextHandle* context, LinkNode* link);
-    // Puts the player at the link it enters by (m_EntryBeroName), in the map's entry form
-    // (0x71005617e0).
+    /** Puts the player at the link it enters by (m_EntryBeroName), in the map's entry form. */
     void placePlayer();
-    // Adds the links every map has (the table "cmn" of the data module `file`) and sets them up
-    // (0x7100561620).
+    /** Adds the links every map has (the table "cmn" of the data module `file`) and sets them up. */
     void loadCommon(fs::ElfFile* file);
-    // Adds a link with the settings of `data`.
-    // Deletes the links.
+    /** Deletes the links. */
     void clearLinks() {
         for (size_t i = 0; i < m_Count; i++) {
             if (m_Links[i] != nullptr) {
@@ -538,6 +550,7 @@ public:
         m_DownDokanCount = 0;
         m_Step = 0;
     }
+    /** Adds what one part of the map does as the house opens. */
     void addLink(const LinkData& data) {
         LinkNode* link = new LinkNode(data);
         m_Links[m_Count] = link;
@@ -547,39 +560,41 @@ public:
         }
         m_Count++;
     }
-    // The LINK_TYPE_* of a link of kind `kind` (0x7100561ee0).
+    /** The LINK_TYPE_* of a link of kind `kind`. */
     s32 getLinkType(const char* kind);
     // The priority of the script context ExitEvent starts.
     static const s32 EXIT_EVENT_PRIORITY = 0x10;
 
-    // Leaves the map by the link called `name`, starting the map change when `start` is set
-    // (gmap::Exit; 0x7100562de4).
-    // Forgets the map's links, enter and exit, and stops the link scripts (0x7100562c10).
+    /** Forgets the map's links, enter and exit, and stops the link scripts. */
     void reset();
-    // Runs a step of the sequences that bring the player in and take the player out by a link
-    // (0x710055fc88; the field's update calls it every frame).
+    /**
+     * Runs a step of the sequences that bring the player in and take the player out by a link (the field's
+     * update calls it every frame).
+     */
     void update();
-    // Loads and builds the script of the links' default functions (0x710055fb74).
+    /** Loads and builds the script of the links' default functions. */
     void loadScript();
+    /** Leaves the map by the link called `name`, starting the map change when `start` is set (gmap::Exit). */
     void exit(const char* name, bool start);
-    // The same, then runs the link's exit function as a script of `owner` (gmap::ExitEvent;
-    // 0x7100563180).
+    /** The same, then runs the link's exit function as a script of `owner` (gmap::ExitEvent). */
     void exitEvent(gmap::Gmap* gmap, const char* name, s32 priority);
-    // Brings the player in by the link m_EntryBeroName: stops the player and runs the link's enter
-    // function (0x7100562094).
+    /**
+     * Brings the player in by the link m_EntryBeroName: stops the player and runs the link's enter function.
+     */
     void enterEvent();
     // The priority of the script context enterEvent starts.
     static const s32 ENTER_EVENT_PRIORITY = 1;
-    // Selects the links that share the locator of the link called `name` (0x7100563aa4).
+    /** Selects the links that share the locator of the link called `name`. */
     void selectSameLocateLink(const char* name);
-    // The fades of the map change by the link called `name`, or null (0x7100563d6c, 0x7100563e64).
+    /** The fades of the map change by the link called `name`, or null. */
     const char* getExitFadeOut(const char* name);
     const char* getNextFadeIn(const char* name);
 
-    // Builds the links' controls and empties the links (0x710055ee84).
+    // Builds the links' controls and empties the links.
     Manager();
-    virtual ~Manager();  // 0x710055f7f0
+    virtual ~Manager();
 
+    /** Clears the list. */
     void initialize() {
         if (!m_OwnsScript) {
             m_OwnsScript = true;
@@ -616,16 +631,16 @@ public:
     as::ContextHandle m_ExitEventContext;  // 0x860
     // A data module of the links, freed with them.
     res::ResElf m_Elf;  // 0x878
-    // Where the player arrives without a link: x, y, z and the angle.
+    /** Where the player arrives without a link: x, y, z and the angle. */
     f32 m_ArrivePos[4];  // 0x9a8
     ctrl::CtrlBase* m_Ctrls[LINK_TYPE_COUNT];  // 0x9b8
-    // The links of kind "土管：下" (a pipe that leads down).
+    /** The links of kind "土管：下" (a pipe that leads down). */
     LinkNode* m_DownDokans[0x80];  // 0xa20
     size_t m_DownDokanCount;       // 0xe20
-    // Cleared by reset and with m_Ready; nothing in main sets it.
+    // Cleared by reset and with m_Ready. Nothing sets it.
     bool m_Started;  // 0xe28
     bool m_CourseCaption;  // 0xe29: gmap::EnableCourseCaption, DisableCourseCaption
-    // The links of the map have been set up (0x710056113c); the field clears it on leaving.
+    // The links of the map have been set up; the field clears it on leaving.
     bool m_Ready;  // 0xe2a
     u8 pad_e2b[0xe30 - 0xe2b];
     // gmap: where the player came from (GetLastStageId, GetLastCourseId, GetLastMapId) and the
@@ -651,7 +666,7 @@ inline s32 LinkNode::getType() {
     return m_LinkType;
 }
 
-// The function run by default when the player enters by a link of type `type`.
+/** The function run by default when the player enters by a link of type `type`. */
 inline const char* GetDefaultEnterFunc(s32 type) {
     switch (type) {
     case LINK_TYPE_BERO_DOOR_BG:
@@ -677,7 +692,7 @@ inline const char* GetDefaultEnterFunc(s32 type) {
     }
 }
 
-// The function run by default when the player leaves by a link of type `type`.
+/** The function run by default when the player leaves by a link of type `type`. */
 inline const char* GetDefaultExitFunc(s32 type) {
     switch (type) {
     case LINK_TYPE_BERO_DOOR_BG:
@@ -731,59 +746,8 @@ inline const char* LinkNode::getExitFunc() {
 
 // The field's collision (wld::fld::col::Manager) is in wld/fld/col/manager.h.
 
-namespace maplink {
-
-}  // namespace maplink
 }  // namespace fld
 }  // namespace wld
-
-
-// What a hit face carries besides its geometry, as CFaceHitQuery::FaceInfo (0x18 bytes):
-// checkSegmentScene copies the face's info into it whole.
-struct CollisionHitInfo {
-    u64 m_Attribute;             // 0x00
-    u32 m_Word28;                // 0x08
-    u32 m_Face;                  // 0x0c
-    u16 m_Material;              // 0x10: the mesh hit (SegmentHit::m_Mesh); CollisionHit sets it
-    u8 pad_12[0x18 - 0x12];
-};
-static_assert(sizeof(CollisionHitInfo) == 0x18, "CollisionHitInfo layout");
-static_assert(offsetof(CollisionHitInfo, m_Material) == 0x10, "CollisionHitInfo layout");
-
-// The hit of a CollisionResult: the face's info as a base (main copies it apart from the
-// distance after it), then where the segment met the face.
-struct CollisionHit : CollisionHitInfo {
-    // The "no mesh" material is set after the vectors are zeroed.
-    CollisionHit() { m_Material = 0xfffe; }
-
-    f32 m_HitDistance;           // 0x18
-    math::Vec3 m_Normal;         // 0x20
-    math::Vec3 m_Pos;            // 0x30
-    math::Vec3 m_Contact;        // 0x40
-};
-static_assert(sizeof(CollisionHit) == 0x50, "CollisionHit layout");
-static_assert(offsetof(CollisionHit, m_HitDistance) == 0x18, "CollisionHit layout");
-static_assert(offsetof(CollisionHit, m_Contact) == 0x40, "CollisionHit layout");
-
-// The collision test of a segment against the field's collision (0x7100212f34, beside the
-// CCollisionScene code). Only what the natives use is mapped.
-struct CollisionResult {
-    const void* m_Object = nullptr;
-    f32 m_Distance = __FLT_MAX__;
-    u8 pad_c[0x10 - 0xc];
-    const char* m_Shape = nullptr;  // 0x10: the name of the part or mesh hit
-    // 0x18-0x20 is an alignment hole: main's copies skip it.
-    alignas(16) CollisionHit m_Hit;  // 0x20
-};
-static_assert(sizeof(CollisionResult) == 0x70, "CollisionResult");
-
-struct CollisionSegment {
-    CollisionSegment() {}
-    CollisionSegment(const math::Vec3& start, const math::Vec3& end) : m_Start(start), m_End(end) {}
-
-    math::Vec3 m_Start;
-    math::Vec3 m_End;
-};
 
 // A non-virtual wrapper around the field's collision. The class has no RTTI of its own; its name is in
 // the type of the std::bind that StartGame makes of its main (0x7100ec0958).
@@ -793,31 +757,34 @@ struct FaceHitListDeleter;
 namespace collision {
 class Manager {
 public:
-    // True when `segment` hits something of the kinds in `mask`; `result` gets the nearest hit.
-    bool checkSegment(CollisionResult* result, const CollisionSegment& segment, const void* ignore, u64 mask);
-    // The same against the floor kinds (0x7100212e6c).
+    /**
+     * True when `segment` hits a face; `result` gets the nearest hit. Faces of the kinds in `exclude` and those
+     * `filter` is true for are skipped.
+     */
+    bool checkSegment(CollisionResult* result, const CollisionSegment& segment, FaceFilter filter, u64 exclude);
+    /** The same against every face; `result` may be null. */
     bool checkFloor(const CollisionSegment& segment, CollisionResult* result);
-    // Drops the map's collision data (0x710021203c).
+    /** Drops the map's collision data. */
     void unload();
-    // Makes `mesh` the map's collision: a new CheckCTree for the scene (main only has it inlined in
-    // MapBase::load; the name is invented).
+    /** Makes `mesh` the map's collision: a new CheckCTree for the scene (the name is invented). */
     void setMesh(const std::shared_ptr<collision::mesh::MeshData>& mesh);
-    // The same as checkSegment without a mask (0x7100213068).
-    bool checkSegment(CollisionResult* result, const CollisionSegment& segment, const void* ignore);
+    /** The same as checkSegment with no excluded kinds. */
+    bool checkSegment(CollisionResult* result, const CollisionSegment& segment, FaceFilter filter);
     // The frame task of the collision (empty; "g_Collision->main", 0x71002122b8).
     void main();
-    // Refills the map's safety zones around `pos` (0x7100213524; script SearchSafetyZone).
+    /** Refills the map's safety zones around `pos` (script SearchSafetyZone). */
     s32 searchSafetyZone(math::Vec3& out, const math::Vec3& pos, f32 width, f32 height, f32 depth,
                          const math::Vec3& dir, u64 mask, u32 flags);
-    // The shape test of the shapes `a` and `b` (holders with their std::type_info at 0x08) on the
-    // data `dataA` and `dataB`; with `pos`, the test that also gives the hit position (0x710021400c).
+    /**
+     * The shape test of the shapes `a` and `b` (holders with their std::type_info at 0x08) on the data
+     * `dataA` and `dataB`; with `pos`, the test that also gives the hit position.
+     */
     bool checkShapes(const void* a, const void* b, const void* dataA, const void* dataB, math::Vec3* pos);
-    // The collision step of the frame for the characters `chrs` (0x71002142a4).
+    /** The collision step of the frame for the characters `chrs`. */
     void update(const std::vector<wld::chr::Chr*>& chrs);
-    // The faces of kinds `mask` the segment from `start` to `end` meets, at most `max`; null when
-    // there are none (0x710021f664).
-    std::unique_ptr<FaceHitList, FaceHitListDeleter> collectFaces(const math::Vec3& start, const math::Vec3& end,
-                                                                   u64 mask, u32 max);
+    /** The faces that touch the box around `center`, half size `half` (CheckCTree::collectFaces). */
+    std::unique_ptr<FaceHitList, FaceHitListDeleter> collectFaces(const math::Vec3& center, const math::Vec3& half,
+                                                                   u64 exclude, u32 max);
 
     CollisionMap* m_Scene;       // 0x00
     wld::chr::HitShape* m_MapHitShape;  // 0x08
@@ -831,7 +798,7 @@ typedef collision::Manager CollisionWorld;
 // The collision kinds the field's floor tests use.
 const u64 COLLISION_MASK_FLOOR = 0x0210b6c004318b15;
 
-// The field's collision (0x7102525078).
+// The field's collision.
 extern CollisionWorld* g_CollisionScene;
 // btl: classes of other areas that the battle natives use.
 #include "wld/handle.h"
@@ -860,13 +827,13 @@ class Handle;
 
 // ---- field states: sound functions the field's states call ----------------------------------
 namespace snd {
-// Whether the sound groups pushed last are loaded (0x7100089810).
+/** Whether the sound groups pushed last are loaded. */
 bool IsGroupLoaded();
 }  // namespace snd
 
 // ---- maps (end_00, gor_*, ...): declarations of other areas the map natives use --------------
 namespace as {
-// The script engine the manager creates at start-up (0x7102502488); end_00's dictionaries look
+// The script engine the manager creates at start-up; end_00's dictionaries look
 // their key array type up in it.
 extern asIScriptEngine* g_ScriptEngine;
 }  // namespace as
@@ -875,13 +842,27 @@ extern asIScriptEngine* g_ScriptEngine;
 // A sound actor: what voices play from.
 #include "snd/actor.h"
 
+namespace collision {
+namespace object {
+class ObjRoot;
+}  // namespace object
+}  // namespace collision
+
+/**
+ * The hit shapes of a character as the collision code's own type. wld::chr::HitShape describes the same object
+ * under another name, which is why this cast is needed. The function's name is invented.
+ */
+inline collision::object::ObjRoot* GetHitRoot(wld::chr::HitShape* shape) {
+    return reinterpret_cast<collision::object::ObjRoot*>(shape);
+}
+
 // ---- cases: the checks of the field's event cases (wld::fld::cases::Check_*) -----------------
 // A check holds no state: the cases natives share one instance of each (instance()).
 namespace wld {
 namespace fld {
 namespace cases {
 
-// A case that runs when the script asks (cases::DbgEntryTest).
+/** A case that runs when the script asks (cases::DbgEntryTest). */
 class Check_DbgTest : public ObjCheck {
 public:
     bool check(Obj* obj, chr::Chr* chr) override;
@@ -891,12 +872,12 @@ public:
     }
 };
 
-// A character touches a hit object.
+/** A character touches a hit object. */
 class Check_HitObjTrigger : public ObjCheck {
 public:
     struct Param {
         Param() : m_Flags(0) {}
-        // Cleared as one halfword by the constructor.
+        /** Cleared as one halfword by the constructor. */
         union {
             u16 m_Flags;
             struct {
@@ -906,8 +887,8 @@ public:
         };
     };
 
-    bool check(Obj* obj, chr::Chr* chr) override;  // 0x7100571640
-    void run(Obj* obj, chr::Chr* chr) override;    // 0x71005717e4
+    bool check(Obj* obj, chr::Chr* chr) override;
+    void run(Obj* obj, chr::Chr* chr) override;
     static Check_HitObjTrigger* instance() {
         static Check_HitObjTrigger s_Instance;
         return &s_Instance;
@@ -916,7 +897,7 @@ public:
 static_assert(sizeof(Check_HitObjTrigger::Param) == 0x2, "Check_HitObjTrigger::Param layout");
 static_assert(offsetof(Check_HitObjTrigger::Param, m_Pending) == 0x1, "Check_HitObjTrigger::Param layout");
 
-// A character crosses the centre of a hit object along X.
+/** A character crosses the centre of a hit object along X. */
 class Check_CrossObjCenterX : public ObjCheck {
 public:
     struct Param {
@@ -926,8 +907,8 @@ public:
         u8 m_Side;     // 0x2
     };
 
-    bool check(Obj* obj, chr::Chr* chr) override;  // 0x71008b7088
-    void run(Obj* obj, chr::Chr* chr) override;    // 0x71008b7b5c
+    bool check(Obj* obj, chr::Chr* chr) override;
+    void run(Obj* obj, chr::Chr* chr) override;
     static Check_CrossObjCenterX* instance() {
         static Check_CrossObjCenterX s_Instance;
         return &s_Instance;
@@ -936,12 +917,12 @@ public:
 static_assert(sizeof(Check_CrossObjCenterX::Param) == 0x3, "Check_CrossObjCenterX::Param layout");
 static_assert(offsetof(Check_CrossObjCenterX::Param, m_Side) == 0x2, "Check_CrossObjCenterX::Param layout");
 
-// A character leaves a hit object.
+/** A character leaves a hit object. */
 class Check_HitObjRelease : public ObjCheck {
 public:
     struct Param {
         Param() : m_Flags(0) {}
-        // Cleared as one halfword by the constructor.
+        /** Cleared as one halfword by the constructor. */
         union {
             u16 m_Flags;
             struct {
@@ -951,8 +932,8 @@ public:
         };
     };
 
-    bool check(Obj* obj, chr::Chr* chr) override;  // 0x710057146c
-    void run(Obj* obj, chr::Chr* chr) override;    // 0x71005715d4
+    bool check(Obj* obj, chr::Chr* chr) override;
+    void run(Obj* obj, chr::Chr* chr) override;
     static Check_HitObjRelease* instance() {
         static Check_HitObjRelease s_Instance;
         return &s_Instance;
@@ -961,7 +942,7 @@ public:
 static_assert(sizeof(Check_HitObjRelease::Param) == 0x2, "Check_HitObjRelease::Param layout");
 static_assert(offsetof(Check_HitObjRelease::Param, m_Pending) == 0x1, "Check_HitObjRelease::Param layout");
 
-// A character pushes against a hit object for a time.
+/** A character pushes against a hit object for a time. */
 class Check_HitObjPushMsec : public ObjCheck {
 public:
     struct Work {
@@ -977,7 +958,7 @@ public:
     }
 };
 
-// The script opens the pause menu.
+/** The script opens the pause menu. */
 class Check_CallMenu : public ObjCheck {
 public:
     bool check(Obj* obj, chr::Chr* chr) override;
@@ -987,7 +968,7 @@ public:
     }
 };
 
-// The player calls the partner.
+/** The player calls the partner. */
 class Check_CallParty : public ObjCheck {
 public:
     bool check(Obj* obj, chr::Chr* chr) override;
@@ -997,8 +978,10 @@ public:
     }
 };
 
-// The areas of the area checks (names provisional; what sets them is not known): a box turned
-// by a matrix, given by its half sizes, its centre and the matrix's rows, and a sphere.
+/**
+ * The areas of the area checks (names provisional; what sets them is not known): a box turned by a matrix,
+ * given by its half sizes, its centre and the matrix's rows, and a sphere.
+ */
 struct AreaBox {
     f32 m_HalfSize[3];
     u8 pad_c[0x10 - 0xc];
@@ -1013,11 +996,10 @@ struct AreaSphere {
 static_assert(sizeof(AreaSphere) == 0x20, "AreaSphere layout");
 static_assert(offsetof(AreaSphere, m_Radius) == 0x10, "AreaSphere layout");
 
-// A character enters the area of a hit object.
+/** A character enters the area of a hit object. */
 class Check_HitObjAreaIn : public ObjCheck {
 public:
-    // FIXME: the layout was a math::Vec3, a character and the flag; the checks (0x7100570c84,
-    // 0x71005710a8) read a pointer at 0, the box at 8, the sphere at 0x10 and the flag at 0x18.
+    /** The hit object's area: a box or a sphere, the other one null. */
     struct Param {
         Param() : m_Hit(nullptr), m_Box(nullptr), m_Sphere(nullptr), m_Inside(false) {}
         void* m_Hit;                 // 0x00: cleared when the case is set up
@@ -1026,8 +1008,8 @@ public:
         bool m_Inside;               // 0x18: inside last frame
     };
 
-    void onEntry(Obj* obj) override;               // 0x7100570c0c
-    bool check(Obj* obj, chr::Chr* chr) override;  // 0x7100570c84
+    void onEntry(Obj* obj) override;
+    bool check(Obj* obj, chr::Chr* chr) override;
     static Check_HitObjAreaIn* instance() {
         static Check_HitObjAreaIn s_Instance;
         return &s_Instance;
@@ -1036,10 +1018,10 @@ public:
 static_assert(sizeof(Check_HitObjAreaIn::Param) == 0x20, "Check_HitObjAreaIn::Param layout");
 static_assert(offsetof(Check_HitObjAreaIn::Param, m_Inside) == 0x18, "Check_HitObjAreaIn::Param layout");
 
-// A character leaves the area of a hit object.
+/** A character leaves the area of a hit object. */
 class Check_HitObjAreaOut : public ObjCheck {
 public:
-    // The same layout as Check_HitObjAreaIn::Param (see its FIXME).
+    /** The same layout as Check_HitObjAreaIn::Param. */
     struct Param {
         Param() : m_Hit(nullptr), m_Box(nullptr), m_Sphere(nullptr), m_Inside(false) {}
         void* m_Hit;
@@ -1048,15 +1030,15 @@ public:
         bool m_Inside;
     };
 
-    void onEntry(Obj* obj) override;               // 0x7100571030
-    bool check(Obj* obj, chr::Chr* chr) override;  // 0x71005710a8
+    void onEntry(Obj* obj) override;
+    bool check(Obj* obj, chr::Chr* chr) override;
     static Check_HitObjAreaOut* instance() {
         static Check_HitObjAreaOut s_Instance;
         return &s_Instance;
     }
 };
 
-// A script value becomes true: a bool, an as::Variable or what a script function returns.
+/** A script value becomes true: a bool, an as::Variable or what a script function returns. */
 class Check_VariableIsTrue : public ObjCheck {
 public:
     class Param {
@@ -1078,7 +1060,7 @@ public:
             delete[] m_GetterContext;
         }
 
-        // Reads the value from what `getter` returns, run in the calling script (0x7100571a84).
+        /** Reads the value from what `getter` returns, run in the calling script. */
         void setGetter(asIScriptFunction* getter);
 
         as::Variable* m_Variable;      // 0x8
@@ -1093,8 +1075,8 @@ public:
         bool m_Done;  // 0x5a
     };
 
-    bool check(Obj* obj, chr::Chr* chr) override;  // 0x7100571c94
-    void run(Obj* obj, chr::Chr* chr) override;    // 0x7100571eb8
+    bool check(Obj* obj, chr::Chr* chr) override;
+    void run(Obj* obj, chr::Chr* chr) override;
     static Check_VariableIsTrue* instance() {
         static Check_VariableIsTrue s_Instance;
         return &s_Instance;
@@ -1103,7 +1085,7 @@ public:
 static_assert(sizeof(Check_VariableIsTrue::Param) == 0x60, "Check_VariableIsTrue::Param layout");
 static_assert(offsetof(Check_VariableIsTrue::Param, m_Done) == 0x5a, "Check_VariableIsTrue::Param layout");
 
-// The player talks to a character: the access balloon shows over it.
+/** The player talks to a character: the access balloon shows over it. */
 class Check_Access : public ObjCheck {
 public:
     struct Param {
@@ -1111,14 +1093,16 @@ public:
         s32 m_BalloonType;  // the balloon shown (script chr::BalloonType_*)
     };
 
-    void onEntry(Obj* obj) override;                 // 0x710056fa04
-    bool check(Obj* obj, chr::Chr* chr) override;    // 0x710056fb00
-    void onCancel(Obj* obj) override;                // 0x710056fc78
-    void onUncancel(Obj* obj) override;              // 0x710056fcc8
-    // Shows the balloon of `obj` over the character its locator names (0x710056fa20).
+    void onEntry(Obj* obj) override;
+    bool check(Obj* obj, chr::Chr* chr) override;
+    void onCancel(Obj* obj) override;
+    void onUncancel(Obj* obj) override;
+    /** Shows the balloon of `obj` over the character its locator names. */
     static void ShowBalloon(Obj* obj);
-    // Out of line (check_access.cpp): EntryAccessCore and shop's Setup_core reach the instance's
-    // guard directly, as a static promoted by the link-time import.
+    /**
+     * Out of line (check_access.cpp): EntryAccessCore and shop's Setup_core reach the instance's guard
+     * directly, as a static promoted by the link-time import.
+     */
     static Check_Access* instance();
 };
 
@@ -1137,8 +1121,10 @@ const s32 COUNTER_COIN = 0;
 const s32 COUNTER_SHINE = 1;       // shine sprites (pouch superCoin)
 const s32 COUNTER_STAR_PIECE = 2;
 
-// The counter the window natives open (0x7102604840): which entry of g_CounterEntries shows it,
-// and the value it shows, which runs towards the pouch's.
+/**
+ * The counter the window natives open: which entry of g_CounterEntries shows it, and the value it shows,
+ * which runs towards the pouch's.
+ */
 struct CounterWork {
     s32 entry;
     s32 value;
@@ -1148,7 +1134,7 @@ struct CounterWork {
 static_assert(sizeof(CounterWork) == 0x10, "CounterWork layout");
 static_assert(offsetof(CounterWork, frame) == 0x8, "CounterWork layout");
 
-// One counter window of the HUD (0x68 bytes).
+/** One counter window of the HUD (0x68 bytes). */
 struct CounterDesc;
 struct CounterEntry {
     u32 flags;  // COUNTER_ENTRY_*
@@ -1175,7 +1161,7 @@ struct CounterEntry {
 static_assert(sizeof(CounterEntry) == 0x68, "CounterEntry layout");
 static_assert(offsetof(CounterEntry, desc) == 0x28, "CounterEntry layout");
 static_assert(offsetof(CounterEntry, lines) == 0x5c, "CounterEntry layout");
-// What kind of window an entry is (GC WinMgrDesc; 0x7100ef2d00 for the counters).
+/** What kind of window an entry is (the GameCube game's WinMgrDesc). */
 struct CounterDesc {
     s32 openStyle;  // 0x00: 0 slides, 1 fades, 2 appears at once
     s32 type;       // 0x04: window border style
@@ -1195,27 +1181,34 @@ const u32 COUNTER_ENTRY_CLOSING = 0x8;
 const s32 COUNTER_STATE_OPEN = 1;
 const s32 COUNTER_STATE_CLOSE = 2;
 
-// The HUD's counter windows (0x7102604888). Hidden: main reaches it directly from the natives.
+// The HUD's counter windows.
+// Kept (possibly original): hidden visibility, the original reaches it directly.
 extern __attribute__((visibility("hidden"))) CounterEntry* g_CounterEntries;
 
-// Opens the counter of `kind` and gives its work (0x71009710d0).
+/** Opens the counter of `kind` and gives its work. */
 void OpenCounter(s32 kind, CounterWork** work);
-// Opens the select window of `kind` and gives its work (0x7100971d10).
-// Runs the item select window over the items `items` (indices into the item table, -1 ends the
-// list), creating it first when `create`; true once an item is chosen, given in `item` and `cursor`
-// (0x7100970980).
+/**
+ * Runs the item select window over the items `items` (indices into the item table, -1 ends the list),
+ * creating it first when `create`; true once an item is chosen, given in `item` and `cursor`.
+ */
 s32 RunItemSelectWindow(bool create, void** work, const s32* items, s32* item, s32* cursor, std::string title);
 SelectWork* OpenSelectWindow(const SelectValue& kind, s32 addItem, s32 useAddItem, bool allowCancel, bool restoreCursor);
-// Opens the item select window over `items` (indices into the item table, -1 ends the list),
-// with `addItem` listed first when not empty (0x7100970770).
+/**
+ * Opens the item select window over `items` (indices into the item table, -1 ends the list), with `addItem`
+ * listed first when not empty.
+ */
 void OpenItemSelectWindow(const s32* items, std::string addItem);
-// Opens the item select window of kind `type`, with `addItem` listed first when not empty, and
-// gives its work (0x7100970860).
+/**
+ * Opens the item select window of kind `type`, with `addItem` listed first when not empty, and gives its
+ * work.
+ */
 void OpenItemSelectIndexWindow(void** work, s32 type, std::string addItem);
-// Runs the select window of kind `type`, opening it first when `create`; true once a row is
-// chosen, given in `index` and its label in `label` (0x7100970b10).
+/**
+ * Runs the select window of kind `type`, opening it first when `create`; true once a row is chosen, given in
+ * `index` and its label in `label`.
+ */
 s32 RunSelectWindow(bool create, void** work, s32 type, s32* index, std::string* label, bool restoreCursor);
-// The same for a window SelectIndex_Create opened (0x7100970de0).
+/** The same for a window SelectIndex_Create opened. */
 s32 RunOpenedSelectWindow(bool create, void** work, s32* index, std::string* label);
 
 }  // namespace hud

@@ -1,9 +1,8 @@
 #pragma once
 
-// gfx::SharpenShaders (the name is invented): five shaders kept together, the "filter" copy shader
-// and the four "correct" shaders of the sharpen variations (PreHUD keeps one at 0x630,
-// gfx::OffscreenComponent one at 0x1b0, with its own five). Its destructor is the only code of
-// its own (0x7100385a9c).
+// gfx::SharpenShaders: five shaders kept together, the "filter" copy shader and the four "correct" shaders of
+// the sharpen variations (PreHUD keeps one at 0x630, gfx::OffscreenComponent one at 0x1b0, with its own
+// five). Its destructor is the only code of its own.
 
 #include <memory>
 

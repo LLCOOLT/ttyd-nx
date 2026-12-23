@@ -47,10 +47,11 @@ PeraChara::PeraChara(Manager& manager, SceneObj* scene, const CreateArg& arg) : 
 
 PeraChara::~PeraChara() {}
 
-// The frame update of a paper character: its animation, what is attached to it, and the shader parameters of its
-// materials (the paper effects, the white-back value, the size). Its shapes get its position as their effect
-// parameters.
-// 0x710036ff40
+/**
+ * The frame update of a paper character: its animation, what is attached to it, and the shader parameters of
+ * its materials (the paper effects, the white-back value, the size). Its shapes get its position as their
+ * effect parameters.
+ */
 void PeraChara::calc() {
     m_CollectCount = 0;
     if (!m_SkipsAnim) {
@@ -116,15 +117,17 @@ void PeraChara::calc() {
 
     // Every shape's effect parameters are the model's position.
     float32x4_t position = m_Srt->m_WorldMatrix._m.val[3];
-    // FAKE: keeps main's ldr q + lane moves.
+    // FAKE: keeps the original's ldr q + lane moves.
     FAKE_KEEP_VECTOR(position);
     for (s32 i = 0; i < m_G3dModel.GetShapeCount(); i++) {
         setShapeEffectParams(i, vgetq_lane_f32(position, 0), vgetq_lane_f32(position, 1), vgetq_lane_f32(position, 2));
     }
 }
 
-// Whether every start-up archive is loaded (and there is one): the flag of the first archive
-// not loaded ends the walk.
+/**
+ * Whether every start-up archive is loaded (and there is one): the flag of the first archive not loaded ends
+ * the walk.
+ */
 static bool IsStartupLoaded(const TextureLibrary& library) {
     if (library.m_Entries.empty()) {
         return false;
@@ -139,8 +142,10 @@ static bool IsStartupLoaded(const TextureLibrary& library) {
     return loaded;
 }
 
-// The first texture of the default archive (group 8) once the start-up archives are loaded, else
-// an invalid slot.
+/**
+ * The first texture of the default archive (group 8) once the start-up archives are loaded, else an invalid
+ * slot.
+ */
 static nn::gfx::DescriptorSlot DefaultTextureSlot(const TextureLibrary* library) {
     if (!IsStartupLoaded(*library)) {
         return nn::gfx::DescriptorSlot();
@@ -154,8 +159,7 @@ static nn::gfx::DescriptorSlot DefaultTextureSlot(const TextureLibrary* library)
     return defaults->m_Archive->GetResTexture(0)->GetUserDescriptorSlot();
 }
 
-// Binds the textures of the shape's material, and the rainbow and gold textures the paper effects need.
-// 0x71003704f8
+/** Binds the textures of the shape's material, and the rainbow and gold textures the paper effects need. */
 void PeraChara::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeIndex) {
     s32 materialIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
     nn::g3d::MaterialObj* materialObj = m_G3dModel.GetMaterial(materialIndex);
@@ -179,8 +183,8 @@ void PeraChara::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeI
             continue;
         }
         const char* name = shadingModel->GetSamplerDic() != nullptr ? shadingModel->GetSamplerName(i) : nullptr;
-        // FAKE: main keeps the null name of a missing dictionary into strcmp; the libcall's nonnull
-        // arguments let SimplifyCFG drop that path in ours (as VatComponent::bindTextures).
+        // FAKE: the original keeps the null name of a missing dictionary into strcmp; the libcall's nonnull
+        // arguments let SimplifyCFG drop that path here (as VatComponent::bindTextures).
         FAKE_VALUE(name);
         nn::g3d::TextureRef texture = materialObj->GetTexture(slot);
         nn::gfx::DescriptorSlot textureSlot = texture.descriptorSlot;
@@ -192,7 +196,7 @@ void PeraChara::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeI
             }
         } else {
             // The front texture with the rainbow sampler, and the texture "<name>_Back" for the
-            // back side (slot 7).
+            // back side.
             buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, nn::gfx::DescriptorSlot(textureSlot),
                                                   rainbowSampler);
             if (m_TextureFiles[0] != nullptr || m_TextureFiles[1] != nullptr || m_TextureFiles[2] != nullptr ||
@@ -226,8 +230,8 @@ void PeraChara::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeI
         }
     }
 
-    // FAKE: the flag is written again in both arms: main keeps the null test of the first condition apart
-    // and carries its result into the second one, where a plain `env != nullptr` is shared.
+    // FAKE: the flag is written again in both arms: the original keeps the null test of the first condition
+    // apart and carries its result into the second one, where a plain `env != nullptr` is shared.
     bool hasEnv = env != nullptr;
     if (m_YFlipBits[2]) {
         if (env != nullptr) {
@@ -246,6 +250,10 @@ void PeraChara::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeI
     }
 }
 
+/**
+ * Once the model's components are added: its translucent pass, if any, draws it at half opacity while it is
+ * shown with yflip bit 5 set.
+ */
 void PeraChara::postAddComponent() {
     auto it = m_Components.find(ModelTranslucentComponent::KIND);
     if (it != m_Components.end() && it->second != nullptr) {

@@ -1,8 +1,6 @@
 #pragma once
 
-// gfx::Shape (RTTI name): one shape of a model, as the draw elements point to it. Only the
-// fields the decompiled element filters read are mapped; the names are invented
-// (NAME_PROVENANCE.md).
+// gfx::Shape (RTTI name): one shape of a model, as the draw elements point to it.
 
 #include "gfx/handle.h"
 #include "nn/gfx/gfx_GpuAddress.h"
@@ -29,15 +27,17 @@ class DefaultObj;
 
 class Shape;
 
-// Something that draws a shape in place of its own draw (DefaultObj::drawShape calls slot 4 of
-// each; Shape's destructor deletes them). The class and its list node base are named by the RTTI.
+/**
+ * Something that draws a shape in place of its own draw (DefaultObj::drawShape calls slot 4 of each; Shape's
+ * destructor deletes them). The class and its list node base are named by the RTTI.
+ */
 class ShapeObj : public nn::util::IntrusiveListBaseNode<ShapeObj>,  // 0x10
                  public HandlePtr {                                 // 0x00
 public:
     ShapeObj(Shape* shape, models::DefaultObj* model) : HandlePtr(0), m_Shape(shape), m_Model(model) {}
     virtual ~ShapeObj() = default;
     virtual void update() {}
-    // Draws the shape into `buffer` (slot 4).
+    /** Draws the shape into `buffer`. */
     virtual void draw(class CommandBuffer& buffer) {}
 
     Shape* m_Shape;               // 0x20: the shape of the model it is drawn on
@@ -51,9 +51,10 @@ using ShapeObjList = nn::util::IntrusiveList<ShapeObj, nn::util::IntrusiveListBa
 
 class Shape {
 public:
-    // What a shape is built from (the model's setup builds it on the stack).
-    // DefaultObj's constructor fills it: m_ShaderAssign from the shape's material, m_ShadingModel from
-    // the material's main shader.
+    /**
+     * What a shape is built from (the model's setup builds it on the stack). DefaultObj's constructor fills
+     * it: m_ShaderAssign from the shape's material, m_ShadingModel from the material's main shader.
+     */
     struct CreateArg {
         s32 m_Index;             // 0x00: the shape's index in the model
         u8 pad_4[0x8 - 0x4];
@@ -63,21 +64,23 @@ public:
         const nn::g3d::ResShadingModel* m_ShadingModel = nullptr;  // 0x20
     };
 
-    // Builds the shape of `model` (0x7100273484).
+    /** Builds the shape of `model`. */
     Shape(models::DefaultObj* model, const CreateArg& arg);
-    // Deletes the drawers and finalizes the vertex state (0x7100274904).
+    /** Deletes the drawers and finalizes the vertex state. */
     ~Shape();
 
-    // The last two steps of the constructor, inlined into it by the link: the vertex attributes and buffers,
-    // and the vertex state made from them.
+    /**
+     * The last two steps of the constructor: the vertex attributes and buffers, and the vertex state made
+     * from them.
+     */
     void _collectVertexBuffers();
     void _initializeVertexState();
 
     // A m_SpecialMask bit: the shape is drawn by the model's DepthWriteTranslucentComponent.
     static const u32 SPECIAL_MASK_DEPTH_WRITE_TRANSLUCENT = 0x200;
 
-    // What the shape belongs to; the forward scenes order the shapes of one owner by their
-    // element flags (provisional name, the type is not traced).
+    // What the shape belongs to; the forward scenes order the shapes of one owner by their element flags.
+    // Unknown: its type.
     const void* m_Model;  // 0x000
     const nn::g3d::ResShape* m_Res;                  // 0x008
     const nn::g3d::ResShaderAssign* m_ShaderAssign;  // 0x010
@@ -108,17 +111,15 @@ public:
     // Cleared to hide the shape (HouseDoorFilter shows and hides a map's shapes with it).
     bool m_Visible;  // 0x689
     u8 pad_68a[0x68c - 0x68a];
-    // The kind of pass the shape draws in, as gfx::grass::GrassModel::drawShapes tests it
-    // (bits 1, 7, 8 and 9 for the shadow pass, 2-7 and 9-11 not for the main pass; provisional
-    // name).
+    // The kind of pass the shape draws in, as gfx::grass::GrassModel::drawShapes tests it (bits 1, 7, 8 and 9
+    // for the shadow pass, 2-7 and 9-11 not for the main pass).
     u32 m_DrawPass;  // 0x68c
     // The bone's "ShadowType" (or "shadow"), which m_DrawPass starts as.
     s32 m_ShadowType;  // 0x690
-    // Negative for a shape that casts no pera shadow (gfx::PeraShadowComponent; provisional name).
+    // Negative for a shape that casts no pera shadow (gfx::PeraShadowComponent).
     s32 m_ShadowBoneIndex;  // 0x694
     // The second value of the bone's "ShadowSettings" is 1: a "StaticShadow" shape of a model
-    // that keeps its static shadows (DefaultObj::m_IsOpaque) still casts into the cascades
-    // (provisional name).
+    // that keeps its static shadows (DefaultObj::m_IsOpaque) still casts into the cascades.
     bool m_CastsDynamicShadow;  // 0x698
     // Drawn as translucent (cleared for every shape by wld::btl::ui::UIModel::setOpaque).
     bool m_StaticShadow;  // 0x699
@@ -126,8 +127,8 @@ public:
     // hidden shapes too), or casts it in the second pass.
     bool m_HidesDepthShadow;     // 0x69a
     bool m_CastsLateDepthShadow;  // 0x69b
-    // The bone's "OmniShadowSettings" is 1 (DefaultObj::collect then leaves out the omni-shadow
-    // render flag of the shape; provisional name).
+    // The bone's "OmniShadowSettings" is 1 (DefaultObj::collect then leaves out the omni-shadow render flag
+    // of the shape).
     bool m_OmniShadowSetting;  // 0x69c
     u8 pad_69d[0x6a0 - 0x69d];
     // The pass the shape is drawn in (RENDER_CATEGORY_*; set by the chr decal, masked-offscreen
@@ -135,15 +136,15 @@ public:
     s32 m_RenderCategory;  // 0x6a0
     // The render category of the shape's node (a models::NodeCategory; DefaultObj::setNodeCategory).
     u32 m_Category;  // 0x6a4
-    // Bits that select the shape for special passes (set by gfx::util::SetSpecialMaskBit,
-    // 0x7100252670); gfx::ReflectionObj's filters test bits 0-3, 7 and 8, and
-    // DefaultObj::setDepthWriteTranslucentOpacity sets SPECIAL_MASK_DEPTH_WRITE_TRANSLUCENT.
+    // Bits that select the shape for special passes (set by gfx::util::SetSpecialMaskBit);
+    // gfx::ReflectionObj's filters test bits 0-3, 7 and 8, and DefaultObj::setDepthWriteTranslucentOpacity
+    // sets SPECIAL_MASK_DEPTH_WRITE_TRANSLUCENT.
     u32 m_SpecialMask;           // 0x6a8
     // The shape takes shader type 0x12 in a scene of draw step 2 (DefaultObj::resolveShaderType).
     bool m_UsesSceneShader;  // 0x6ac
     u8 pad_6ad[0x6b0 - 0x6ad];
     s32 m_PlaneReflectionCount;  // 0x6b0: positive for a shape drawn into the plane reflection
-    // The layer gfx::TracingPaperObj draws the shape in, -1 for none (provisional name).
+    // The layer gfx::TracingPaperObj draws the shape in, -1 for none.
     s32 m_TracingPaperGroup;     // 0x6b4
     // A bone of the shape's bone chain has "PivotSort": the shape's elements are sorted by that
     // bone's position (m_PivotSortBone, -1 without one).

@@ -20,15 +20,15 @@
 
 namespace sunlight {
 
-// An order of a character's transform that keeps the emitters of the effect `m_Id` between the
-// camera and the character: `m_Dist` along the camera's sight from its eye, moved by `m_Offset`,
-// and no lower than `m_LimitZ` (RTTI sunlight::SunlightObj, 0x70 bytes).
+/**
+ * An order of a character's transform that keeps the emitters of the effect `m_Id` between the camera and
+ * the character: `m_Dist` along the camera's sight from its eye, moved by `m_Offset`, and no lower than
+ * `m_LimitZ`.
+ */
 class SunlightObj : public gfx::SrtOrder {
 public:
     explicit SunlightObj(gfx::Srt* owner)
         : gfx::SrtOrder(owner, "<?>"), m_Dist(0.0f), m_LimitZ(0.0f), m_Offset() {}
-    // The deleting destructor is 0x7100aa65ec.
-    // 0x7100aa65c0
     ~SunlightObj() override {}
     void apply() override;
 
@@ -38,7 +38,9 @@ public:
     math::Vec3 m_Offset;  // 0x60
 };
 
-// 0x7100aa6650
+/**
+ * Keeps the effect called `m_Id` at the distance `m_Dist` in front of the camera, no nearer than `m_LimitZ`.
+ */
 void SunlightObj::apply() {
     eft::Manager* manager = eft::g_Manager;
     const char* name = m_Id.c_str();
@@ -76,8 +78,7 @@ void SunlightObj::apply() {
 
 }  // namespace sunlight
 
-// Binds the sunlight effect `id` to the transform of `handle`'s model.
-// 0x7100aa63b0
+/** Binds the sunlight effect `id` to the transform of `handle`'s model. */
 static void Setup(wld::chr::ChrHandle handle, const as::string& id, f32 dist, f32 limit_z, const math::Vec3& offset) {
     wld::base::Model* model = handle.get()->m_ModelLoads.m_Model.get();
     gfx::Srt* srt = &model->getSrt();
@@ -94,5 +95,5 @@ static void Setup(wld::chr::ChrHandle handle, const as::string& id, f32 dist, f3
 }
 
 
-// The script API of namespace `sunlight`.
+/** The script API of namespace `sunlight`. */
 static as::RegisterGlobalFunction s_Setup("sunlight", asFUNCTION(Setup), "void Setup(chr::Handle handle, const string& id, float dist, float limit_z, const math::Vec3& offset)");

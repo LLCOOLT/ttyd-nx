@@ -20,9 +20,11 @@ class ObjRoot;
 
 namespace hit {
 
-// The index of each shape type in ShapeObj::m_ShapeKind, in the per-kind function tables (the
-// type_info table at 0x7100eea588 gives the order) and in the shape manager's controllers (the
-// controllers are indexed one lower: the mesh has none, nor do the point and the spinning hammer).
+/**
+ * The index of each shape type in ShapeObj::m_ShapeKind, in the per-kind function tables (the type_info table
+ * gives the order) and in the shape manager's controllers (the controllers are indexed one lower: the mesh
+ * has none, nor do the point and the spinning hammer).
+ */
 enum ShapeKind {
     SHAPE_KIND_NONE = -1,
     SHAPE_KIND_SMESH = 0,
@@ -37,6 +39,24 @@ enum ShapeKind {
     SHAPE_KIND_HAMMER = 9,
     SHAPE_KIND_HAMMER_KAITEN = 10,
     SHAPE_KIND_COUNT = 11,
+};
+
+/** The groups of the shapes, as bits: a shape collides with the groups of its m_CollideMask. */
+enum ShapeGroup {
+    SHAPE_GROUP_PLAYER = 1 << 0,
+    SHAPE_GROUP_NPC = 1 << 1,
+    SHAPE_GROUP_MOBJ_MESH = 1 << 3,  // the mesh of a map object
+    SHAPE_GROUP_ITEM = 1 << 4,
+    SHAPE_GROUP_HAMMER = 1 << 5,
+    SHAPE_GROUP_PARTY = 1 << 6,
+    SHAPE_GROUP_MAP = 1 << 8,  // the mesh of the map
+    SHAPE_GROUP_AREA = 1 << 9,
+    SHAPE_GROUP_EX_PARTY = 1 << 10,
+    SHAPE_GROUP_MOBJ = 1 << 11,
+    SHAPE_GROUP_NPC_ATTACK = 1 << 14,
+    SHAPE_GROUP_NPC_HAMMER_HIT = 1 << 15,
+    SHAPE_GROUP_ATTACK = 1 << 16,       // Bowser's breath, the partners' shell, wind and blast
+    SHAPE_GROUP_PARTY_HAMMER_HIT = 1 << 18,  // a partner's "thin_hammerhit"
 };
 
 template <class T>
@@ -79,30 +99,29 @@ struct ShapeObj {
         : m_Name(), m_Owner(nullptr), m_Enabled(true), m_Active(true), m_ShapeKind(SHAPE_KIND_NONE),
           m_ShapeFuncs(nullptr), m_Group(0), m_CollideMask(0), m_HitIndices{-1, -1, -1, -1}, m_HitPos(),
           m_HitDistance(__builtin_inff()) {}
-    // An entry of the group `group` that collides with the groups of `mask`.
+    /** An entry of the group `group` that collides with the groups of `mask`. */
     ShapeObj(u32 group, u32 mask)
         : m_Name(), m_Owner(nullptr), m_Enabled(true), m_Active(true), m_ShapeKind(SHAPE_KIND_NONE),
           m_ShapeFuncs(nullptr), m_Group(group), m_CollideMask(mask), m_HitIndices{-1, -1, -1, -1}, m_HitPos(),
           m_HitDistance(__builtin_inff()) {}
-    ~ShapeObj();  // 0x71008c72a8 (src/collision/hit/shape_visit.cpp)
+    ~ShapeObj();  // src/collision/hit/shape_visit.cpp
 
-    // Destroys the shape held.
+    /** Destroys the shape held. */
     void ClearShape();  // src/collision/hit/shape_visit.cpp
 
-    // The owner's flag that the shape changed (read back by the shape manager).
+    /** The owner's flag that the shape changed (read back by the shape manager). */
     void MarkChanged();
-    // The group; changing it marks the owner for registering again.
+    /** The group; changing it marks the owner for registering again. */
     void SetGroup(u32 group);
 
-    // Replaces the shape with a default T.
+    /** Replaces the shape with a default T. */
     template <class T>
     void ReplaceShape() {
         T* shape = reinterpret_cast<T*>(m_Shape);
         MarkChanged();
         ClearShape();
         T* created = new (shape) T;
-        // AACylinder has no default member initialisers (its plain locals keep only the centre's
-        // zero store, as main); a new shape's radius and height start at 0 as before.
+        // AACylinder has no default member initialisers.
         if constexpr (std::is_same_v<T, shape::AACylinder>) {
             created->radius = 0.0f;
             created->height = 0.0f;
@@ -111,7 +130,7 @@ struct ShapeObj {
         m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<T>::s_Instance;
     }
 
-    // Makes the shape a default T unless it already is one, then marks it changed.
+    /** Makes the shape a default T unless it already is one, then marks it changed. */
     template <class T>
     T& SetShape() {
         if (m_ShapeKind != ShapeKindOf<T>::value) {
@@ -121,7 +140,7 @@ struct ShapeObj {
         return GetShape<T>();
     }
 
-    // Makes the shape a copy of `value`.
+    /** Makes the shape a copy of `value`. */
     template <class T>
     T& SetShape(const T& value) {
         MarkChanged();
@@ -146,7 +165,7 @@ struct ShapeObj {
     alignas(16) u8 m_Shape[0x50];                              // 0x30
     s32 m_ShapeKind;                                           // 0x80: ShapeKind
     const util::type_traits::SpecialFunctions* m_ShapeFuncs;  // 0x88
-    u32 m_Group;                                               // 0x90
+    u32 m_Group;                                               // 0x90: ShapeGroup
     u32 m_CollideMask;                                         // 0x94: the groups it collides with
     s32 m_HitIndices[4];                                       // 0x98: -1 until hit; the last is the reaction
     u8 pad_a8[0xb0 - 0xa8];

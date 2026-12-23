@@ -1,7 +1,7 @@
 #pragma once
 
-// A script function a character runs for one of its actions (0x70 bytes; the class has no RTTI).
-// The NPC keeps one per action type; the npc Switch* natives replace them.
+// A script function a character runs for one of its actions. The NPC keeps one per action type; the npc
+// Switch* natives replace them. The names are invented.
 
 #include <cstddef>
 #include <cstring>
@@ -24,9 +24,7 @@ class Chr;
 
 class ScriptFunc {
 public:
-    // The function name is cleared again after its construction, then the other members are reset
-    // (main's constructors of the owners store the name's first two bytes between the names'
-    // zeroing and the argument's; the handles' own constructor stores are dead).
+    /** The function name is cleared again after its construction, then the other members are reset. */
     ScriptFunc() {
         m_FuncName.clear();
         m_Arg = nullptr;
@@ -45,10 +43,11 @@ public:
         m_Started = false;
     }
 
-    // Sets the function `funcName` of `script` ("void <funcName>(void)", or taking `arg`'s type
-    // when `arg` is given). Without `replace` a slot that has a function keeps it; with `check`
-    // a function the script lacks clears the script handle. `category` names the slot in messages
-    // (0x710050eb48).
+    /**
+     * Sets the function `funcName` of `script` ("void <funcName>(void)", or taking `arg`'s type when `arg` is
+     * given). Without `replace` a slot that has a function keeps it; with `check` a function the script lacks
+     * clears the script handle. `category` names the slot in messages.
+     */
     void set(const char* category, const char* funcName, const as::ScriptHandle& script, bool replace,
              bool check, CScriptAny* arg);
 
@@ -65,22 +64,23 @@ static_assert(offsetof(ScriptFunc, m_Started) == 0x68, "ScriptFunc layout");
 
 static_assert(offsetof(ScriptFunc, m_Context) == 0x50, "ScriptFunc layout");
 
-// The script functions of a character's actions and the contexts running them (the object at
-// Chr + 0xb18, 0x140 bytes; the class has no RTTI).
+/** The script functions of a character's actions and the contexts running them (the object at Chr + 0xb18). */
 class ActionScripts {
 public:
-    // Stops the running actions, then runs the function of action `type` (0x710050ff38).
+    /** Stops the running actions, then runs the function of action `type`. */
     void run(u32 type, s32 stopMode);
-    // Stops every running action (0x7100510164).
+    /** Stops every running action. */
     void stop(s32 mode);
-    // Stops the actions and forgets what ran (0x71005102ac; npc::ChangeStateEventWait).
+    /** Stops the actions and forgets what ran (npc::ChangeStateEventWait). */
     void reset();
 
-    // Drops the contexts of the actions that have ended (0x710050f0a0); `mode` is passed on to
-    // what follows each ended action.
+    /**
+     * Drops the contexts of the actions that have ended; `mode` is passed on to what follows each ended
+     * action.
+     */
     void releaseEnded(s32 mode);
 
-    // Whether the action `type` is running.
+    /** Whether the action `type` is running. */
     bool isRunning(u32 type) const {
         if (m_Funcs[type].m_Started) {
             as::Context* context = m_Funcs[type].m_Context.get();
@@ -91,7 +91,7 @@ public:
         return m_Last == &m_Funcs[type];
     }
 
-    // Whether a started action is still running.
+    /** Whether a started action is still running. */
     bool isBusy() const {
         for (u32 i = 0; i < m_Num; i++) {
             if (m_Funcs[i].m_Started) {
@@ -107,17 +107,20 @@ public:
         return false;
     }
 
-    // Makes action `type` the pending one with its three arguments, unless one is pending and
-    // `force` is clear (0x710050fbcc).
+    /**
+     * Makes action `type` the pending one with its three arguments, unless one is pending and `force` is
+     * clear.
+     */
     void request(u32 type, bool force, const as::Variable& arg0, const as::Variable& arg1,
                  const as::Variable& arg2);
-    // Creates the context of the pending action ("void <chr>_<func>(void)" in the action's
-    // script, else the function itself) and runs it (0x710050f208).
+    /**
+     * Creates the context of the pending action ("void <chr>_<func>(void)" in the action's script, else the
+     * function itself) and runs it.
+     */
     void start(s32 mode);
-    // Releases the arguments after stopping the actions (0x710050ef0c).
+    /** Releases the arguments after stopping the actions. */
     ~ActionScripts();
-    // The handles are cleared again after their construction (main's constructors of the owners
-    // store their fields after the arguments'); the pending context is left as it is.
+    /** The handles are cleared again after their construction; the pending context is left as it is. */
     ActionScripts() {
         m_Owner.reset();
         m_Funcs = nullptr;
@@ -132,9 +135,11 @@ public:
     ChrHandle m_Owner;            // 0x00: the character
     as::ContextHandle m_Stopped;  // 0x20: the context of the action stopped last
     ScriptFunc* m_Funcs;  // 0x38: by action type
-    // FIXME: one table mapped twice. stop, releaseEnded and request keep the flag of action `type`
-    // as bit (type & 7) of word (type >> 3) of m_RunWords; m_RunFlags is its first word, which
-    // is all the flags of the first eight types.
+    /**
+     * One table seen two ways: stop, releaseEnded and request keep the flag of action `type` as bit (type &
+     * 7) of word (type >> 3) of m_RunWords; m_RunFlags is its first word, which is all the flags of the first
+     * eight types.
+     */
     union {
         u32 m_RunFlags;       // 0x40: bit (1 << type) while the action of the type runs
         u32 m_RunWords[16];   // 0x40

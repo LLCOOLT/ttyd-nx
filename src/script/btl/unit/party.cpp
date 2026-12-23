@@ -23,7 +23,7 @@
 namespace wld {
 namespace btl {
 namespace unit {
-// Defined in src/wld/btl/unit/btlunit.cpp (inlined at the link).
+/** Defined in src/wld/btl/unit/btlunit.cpp. */
 void RunUnitOwnEvent(BTLUNIT* unit, const char* event, const char* func);
 }  // namespace unit
 }  // namespace btl
@@ -33,24 +33,21 @@ using namespace wld::btl;
 using namespace wld::btl::unit;
 using namespace wld::btl::unit::party;
 
-// The tattle message of the unit `unit_id`; the part is not used.
-// 0x71007eeb70
+/** The tattle message of the unit `unit_id`; the part is not used. */
 static as::string btlevtcmd_get_monosiri_msg_no(s32 unit_id, s32 parts_id) {
     u32 id = BattleTransID(as::Context::current(), unit_id);
     as::Context::current()->done();
     return ChristineGetTattle(id, parts_id);
 }
 
-// Marks the unit's kind as tattled in the tattle log.
-// 0x71007eec80
+/** Marks the unit's kind as tattled in the tattle log. */
 static void _monosiri_flag_on(s32 unit_id) {
     u32 id = BattleTransID(as::Context::current(), unit_id);
     ChristineSetTattleFlag(id);
     as::Context::current()->done();
 }
 
-// Goombella tattles the unit `targetId`; the part is handed on, but the step does not read it.
-// 0x71007eee00
+/** Goombella tattles the unit `targetId`; the part is handed on, but the step does not read it. */
 static void _dictionary(s32 targetId, s32 targetPartsId) {
     as::Context* context = as::Context::running();
     u32 self = context->m_BattleUnitId;
@@ -58,9 +55,10 @@ static void _dictionary(s32 targetId, s32 targetPartsId) {
     as::Context::current()->done();
 }
 
-// Goombella's kiss: the unit may move once more this turn, or, if it still has a move, it gets
-// the hustle status for its next turn.
-// 0x71007eef20
+/**
+ * Goombella's kiss: the unit may move once more this turn, or, if it still has a move, it gets the hustle
+ * status for its next turn.
+ */
 static void _set_hustle(s32 unit_id) {
     s32 id = BattleTransID(as::Context::current(), unit_id);
     BTLUNIT* unit = g_BattleWork->getUnit(id);
@@ -82,8 +80,7 @@ static void _set_hustle(s32 unit_id) {
     as::Context::current()->done();
 }
 
-// Works out the speed and the time of Yoshi's wobbling jump to a point.
-// 0x71007ef0c0
+/** Works out the speed and the time of Yoshi's wobbling jump to a point. */
 static void btl_yoshi_yoroyoro_jump_calc_param(s32 id, f32 ex, f32 ey, f32 ez, f32& speed_reg,
                                                f32& move_count_reg) {
     u32 unit = BattleTransID(as::Context::current(), id);
@@ -96,8 +93,7 @@ static void btl_yoshi_yoroyoro_jump_calc_param(s32 id, f32 ex, f32 ey, f32 ez, f
     context->done();
 }
 
-// Moves Yoshi in his wobbling jump to a point and waits until he is there.
-// 0x71007ef230
+/** Moves Yoshi in his wobbling jump to a point and waits until he is there. */
 static void btl_yoshi_yoroyoro_jump_move(s32 id, f32 ex, f32 ey, f32 ez, f32 spd, f32 move_count) {
     u32 unit = BattleTransID(as::Context::current(), id);
     s32 result =
@@ -110,23 +106,22 @@ static void btl_yoshi_yoroyoro_jump_move(s32 id, f32 ex, f32 ey, f32 ez, f32 spd
     context->done();
 }
 
-// Ends Vivian's hiding in the shadows.
-// 0x71007ef3f0
+/** Ends Vivian's hiding in the shadows. */
 static void vivian_hide_end() {
     VivianHideEnd();
     as::Context::current()->done();
 }
 
-// Lets Vivian hide in the shadows.
-// 0x71007ef4b0
+/** Lets Vivian hide in the shadows. */
 static void vivian_hide_start() {
     VivianHideStart();
     as::Context::current()->done();
 }
 
-// Moves Bobbery along his shot at the given angle and power, and waits until it is over. The
-// reference parameters get his position and speed.
-// 0x71007ef570
+/**
+ * Moves Bobbery along his shot at the given angle and power, and waits until it is over. The reference
+ * parameters get his position and speed.
+ */
 static void _shot_move(s32 id, s32 angle, s32 power, f32& x, f32& y, f32& z, f32& spd) {
     u32 unit = BattleTransID(as::Context::current(), id);
     s32 result = ShotMove(as::Context::running()->isFirstCall(), unit, angle, power, &x, &y, &z, &spd);
@@ -138,8 +133,7 @@ static void _shot_move(s32 id, s32 angle, s32 power, f32& x, f32& y, f32& z, f32
     context->done();
 }
 
-// Bobbery's bomb-shaped decoy goes off: its fake explosion event runs on it.
-// 0x71007ef730
+/** Bobbery's bomb-shaped decoy goes off: its fake explosion event runs on it. */
 static void _bomzou_explosion(s32 bomzou_id) {
     s32 index = BattleTransID(as::Context::current(), bomzou_id);
     BTLUNIT* unit = g_BattleWork->getUnit(index);
@@ -149,16 +143,13 @@ static void _bomzou_explosion(s32 bomzou_id) {
     as::Context::current()->done();
 }
 
-// Takes the picture that Ms. Mowz's monochrome effect uses.
-// 0x71007ef8b0
+/** Takes the picture that Ms. Mowz's monochrome effect uses. */
 static void mono_capture_event() {
     ChuchurinaMonoCaptureEvent(as::Context::running()->m_BattleUnitId);
     as::Context::current()->done();
 }
 
-// The event filter's first layer draws the scene in monochrome at the current strength; never
-// ends.
-// 0x71007ef9a0
+/** The event filter's first layer draws the scene in monochrome at the current strength; never ends. */
 static void mono_main() {
     as::Context::current();
     gfx::EventFilter::Layer& layer = g_Wld->m_GfxObj->m_EventFilter->m_Layers[0];
@@ -169,9 +160,7 @@ static void mono_main() {
     as::Context::running()->wait();
 }
 
-// The monochrome fades in on the field clock (10 a frame, from 0 on the first call), until it is
-// full.
-// 0x71007efa90
+/** The monochrome fades in on the field clock (10 a frame, from 0 on the first call), until it is full. */
 static void mono_on() {
     f32 alpha = 0.0f;
     if (!as::Context::running()->isFirstCall()) {
@@ -187,8 +176,7 @@ static void mono_on() {
     context->wait();
 }
 
-// Ends Ms. Mowz's monochrome effect and waits until it is gone.
-// 0x71007efc00
+/** Ends Ms. Mowz's monochrome effect and waits until it is gone. */
 static void mono_off() {
     s32 result = ChuchurinaMonoOff(as::Context::running()->m_BattleUnitId);
     as::Context* context = as::Context::current();

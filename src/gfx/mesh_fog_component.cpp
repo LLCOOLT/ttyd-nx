@@ -11,17 +11,17 @@
 
 namespace gfx {
 
-// The g3d model behind a model object.
+/** The g3d model behind a model object. */
 static nn::g3d::ModelObj* GetG3dModel(models::DefaultObj* model) {
     return static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
 }
 
-// FAKE: defined here and not in the header: inlined into
-// DefaultObj::_createComponents at link time.
+// FAKE: defined here and not in the header: inlined into DefaultObj::_createComponents at link time.
 MeshFogComponent::MeshFogComponent() = default;
 
 MeshFogComponent::~MeshFogComponent() {}
 
+/** Writes each listed shape's range. */
 void MeshFogComponent::calc() {
     for (size_t i = 0; i < GetG3dModel(m_Model)->GetShapeCount(); i++) {
         std::vector<ShapeFog>::iterator it = std::find_if(m_ShapeFogs.begin(), m_ShapeFogs.end(),
@@ -38,9 +38,10 @@ void MeshFogComponent::calc() {
     }
 }
 
-// Adds the fog range of shape `shapeIndex` of `model` from the user data of its shape's bone
-// "MeshFogParams" (start, end); the first call binds the component to the model.
-// 0x7100949174
+/**
+ * Adds the fog range of shape `shapeIndex` of `model` from the user data of its shape's bone "MeshFogParams"
+ * (start, end); the first call binds the component to the model.
+ */
 void MeshFogComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     if (m_Model == nullptr) {
         m_Model = model;

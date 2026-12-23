@@ -20,12 +20,10 @@ static_assert(offsetof(DecalComponent::Decal, m_Tags) == 0x98, "");
 static_assert(offsetof(DecalComponent::Decal, m_Samplers) == 0x68, "");
 static_assert(offsetof(DecalComponent::Decal, m_LightParam) == 0x80, "");
 
-// 0x71003a7b28
 DecalComponent::DecalComponent() = default;
 DecalComponent::~DecalComponent() {}
 
-// ResBone::FindUserData as main inlines it here. A free function: with a member's `this`, which is known to be
-// dereferenceable, the load of the array moves above the test of the index (name invented).
+/** The user data `name` of `bone`, or null (the SDK's ResBone::FindUserData). */
 static inline const nn::g3d::ResUserData* FindBoneUserData(const nn::g3d::ResBone* bone, const char* name) {
     if (bone->GetUserDataDic() == nullptr) {
         return nullptr;
@@ -34,8 +32,8 @@ static inline const nn::g3d::ResUserData* FindBoneUserData(const nn::g3d::ResBon
     return index == -1 ? nullptr : bone->GetUserData(index);
 }
 
-// An integer user data of the bone, 0 without one.
-// FAKE: always_inline; main inlines all six calls, this build calls the function.
+/** An integer user data of the bone, 0 without one. */
+// FAKE: always_inline, so that all six calls are inlined.
 static inline __attribute__((always_inline)) s32 FindFlag(const nn::g3d::ResBone* bone, const char* name) {
     const nn::g3d::ResUserData* data = FindBoneUserData(bone, name);
     if (data == nullptr) {
@@ -48,7 +46,10 @@ static inline __attribute__((always_inline)) s32 FindFlag(const nn::g3d::ResBone
     return data->GetInt()[0];
 }
 
-// The kind name of a decal: the shading model of the shape's material resource, empty without an alpha sampler.
+/**
+ * The kind name of a decal: the shading model of the shape's material resource, empty without an alpha
+ * sampler.
+ */
 static inline std::string GetKindName(const DecalComponent* component, const DecalComponent::Decal& decal) {
     std::string name;
     if (decal.m_Samplers[DecalComponent::Decal::SAMPLER_ALPHA] >= 0) {
@@ -64,13 +65,16 @@ static inline std::string GetKindName(const DecalComponent* component, const Dec
     return name;
 }
 
-// The name of a sampler of the material, null without names.
+/** The name of a sampler of the material, null without names. */
 static inline const char* GetSamplerName(const nn::g3d::MaterialObj* material, s32 index) {
     const nn::g3d::ResMaterial* resource = material->GetResource();
     return resource->GetSamplerDic() != nullptr ? resource->GetSamplerName(index) : nullptr;
 }
 
-// 0x71003a7c8c
+/**
+ * Adds the decals of shape `shapeIndex` of `model`, from its material's user data; the first call binds the
+ * component to the model.
+ */
 void DecalComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     if (m_Model == nullptr) {
         m_Model = model;
@@ -135,8 +139,8 @@ void DecalComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
         }
     }
     const nn::g3d::ResUserData* shields = bone->FindUserData("Decal_Shield");
-    // Kept (possibly original): the branch hint only orders the blocks: main lays out the blocks of reserve() before
-    // the read of "Decal_DrawPass".
+    // FAKE: the branch hint only orders the blocks: the original lays out the blocks of reserve() before the
+    // read of "Decal_DrawPass".
     if (shields != nullptr && shields->GetType() == 2 && __builtin_expect(shields->GetCount() > 0, 1)) {
         s32 count = shields->GetCount();
         decal.m_Shields.reserve(count);
@@ -201,7 +205,10 @@ void DecalComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     m_Decals.emplace_back(decal);
 }
 
-// 0x71003a93f4
+/**
+ * Sets how much of `index` applies to the decals tagged `tag`; `filter`, if set, picks the decal kinds the
+ * rate is for.
+ */
 void DecalComponent::setApplyRateWithTag(s32 index, std::string tag, std::function<bool(const std::string&)> filter,
                                          f32 rate) {
     for (Decal& decal : m_Decals) {
@@ -216,11 +223,12 @@ void DecalComponent::setApplyRateWithTag(s32 index, std::string tag, std::functi
     }
 }
 
-// 0x71003a95e4
+/** Moves the decals to the pass called `pass` (chr::ChangeDecalPass). */
 void DecalComponent::changePass(std::string_view pass) {
     s32 value = Decal::PASS_DEFAULT;
-    // TODO: main also compares the name with "éå¸¸" (the Japanese for "normal",
-    // the default pass) with the same result as no match; written out, the compare is dropped.
+    // "通常" (normal) is the default pass, as is every name that is not known.
+    // FAKE: the lengths are tested first and the results annotated, so that the compare with that name is
+    // kept.
     size_t len = pass.size();
     // FAKE: the annotation hides `len` from the optimiser.
     size_t cmpLen = __builtin_annotation(len, "fake");

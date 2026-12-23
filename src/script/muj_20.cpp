@@ -83,21 +83,20 @@ u32 std::uniform_int_distribution<u32>::operator()(_URNG& __g, const param_type&
 
 namespace muj_20 {
 
-// The NPCs' behaviour.
+/** The NPCs' behaviour. */
 void updateNpc(wld::fld::nannpc::NanNpc* npc);
 
 // The body attack's counters: the NPCs that have leapt off (g_BodyAttackHits) of those the
 // attack hit (g_BodyAttackCount); how far the leaving NPCs go.
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
-extern __attribute__((visibility("hidden"))) s32 g_BodyAttackHits;    // 0x710260ae88
-extern __attribute__((visibility("hidden"))) s32 g_BodyAttackCount;   // 0x710260ae8c
-extern __attribute__((visibility("hidden"))) f32 g_LeaveDistance;     // 0x710260ae90
+extern __attribute__((visibility("hidden"))) s32 g_BodyAttackHits;
+extern __attribute__((visibility("hidden"))) s32 g_BodyAttackCount;
+extern __attribute__((visibility("hidden"))) f32 g_LeaveDistance;
 
-// A vector the unit zeroes at start-up (0x710260a4b0) that no code of the game reads.
+// A vector the unit zeroes at start-up that no code of the game reads.
 __attribute__((visibility("hidden"))) math::Vec3 g_UnreadVec;
 
 // The crowd's own generator, seeded by the script so the crowd stands the same each time
-// (0x710260a4c0).
 __attribute__((visibility("hidden"))) std::mt19937 g_Random(1);
 
 // NanNpc::mode of the crowd: fading in after a lag, waiting (3), hit by the body attack (4),
@@ -117,7 +116,7 @@ const s32 MODE_LEAVE_END = 203;
 
 }  // namespace muj_20
 
-// The thousand Elmoses' crowd: the frames of their wait.
+/** The thousand Elmoses' crowd: the frames of their wait. */
 static const wld::fld::nannpc::Entry s_Entries[] = {
     {"エルモス", "N_WaitB1", 0.0f},  {"エルモス", "N_WaitB1", 1.0f},  {"エルモス", "N_WaitB1", 2.0f},
     {"エルモス", "N_WaitB1", 3.0f},  {"エルモス", "N_WaitB1", 4.0f},  {"エルモス", "N_WaitB1", 5.0f},
@@ -127,17 +126,16 @@ static const wld::fld::nannpc::Entry s_Entries[] = {
     {"エルモス", "N_WaitB1", 15.0f}, {"エルモス", "N_WaitB1", 16.0f}, {"エルモス", "N_WaitB1", 17.0f},
     {"エルモス", "N_WaitB1", 18.0f}, {"エルモス", "N_WaitB1", 19.0f}, {nullptr, nullptr, 0.0f},
 };
-// The motion of the wait: the entries in turn (0x7100efec20).
+/** The motion of the wait: the entries in turn. */
 static const s16 s_WaitAnime[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, -1};
 
-// The milliseconds of os ticks `ticks`.
+/** The milliseconds of os ticks `ticks`. */
 static inline s32 TicksToMsec(s64 ticks) {
     nn::os::Tick tick = {static_cast<int64_t>(ticks)};
     return nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
 }
 
-// The point the leaving NPCs run away from (built where it is used: main's static initialiser
-// stores no global vector for it).
+/** The point the leaving NPCs run away from. */
 static inline math::Vec3 LeaveCenter() {
     return math::Vec3(0.0f, 0.0f, -10.0f);
 }
@@ -145,7 +143,7 @@ static inline math::Vec3 LeaveCenter() {
 // The ms the leap's hop takes to rise and fall again.
 const f32 HOP_PERIOD = 500.0f;
 
-// The point (x, y, z), its z written again.
+/** The point (x, y, z), its z written again. */
 // FAKE: the barrier keeps the set vector, so set_z's z and w inserts stay as in main.
 static inline math::Vec3 MakePos(f32 x, f32 y, f32 z) {
     math::Vec3 pos(x, y, z);
@@ -154,8 +152,10 @@ static inline math::Vec3 MakePos(f32 x, f32 y, f32 z) {
     return pos;
 }
 
-// The NPC's position on its way from moveStart to moveEnd after `elapsed` ms of its subMode, by the
-// easing `type`.
+/**
+ * The NPC's position on its way from moveStart to moveEnd after `elapsed` ms of its subMode, by the easing
+ * `type`.
+ */
 static inline math::Vec3 LeavePos(const wld::fld::nannpc::NanNpc* npc, s32 type, s32 elapsed) {
     f32 now = static_cast<f32>(elapsed);
     f32 end = static_cast<f32>(npc->subMode);
@@ -166,17 +166,17 @@ static inline math::Vec3 LeavePos(const wld::fld::nannpc::NanNpc* npc, s32 type,
     return math::Vec3(x, y, z);
 }
 
-// `near` for a `rate` of 0, `far` for 1.
+/** `near` for a `rate` of 0, `far` for 1. */
 static inline f32 Mix(f32 rate, f32 near, f32 far) {
     return (1.0f - rate) * near + rate * far;
 }
 
-// The horizontal distance of two points, between 12.5 and 50.
+/** The horizontal distance of two points, between 12.5 and 50. */
 static inline f32 LeapDistance(const math::Vec3& a, const math::Vec3& b) {
     return std::fmin(std::fmax((a - b).XZ_Length(), 12.5f), 50.0f);
 }
 
-// 0x7100a3c1a0
+/** One frame of a member of the crowd: turns it to the middle and starts its motion after a random wait. */
 void muj_20::updateNpc(wld::fld::nannpc::NanNpc* npc) {
     // The NPC faces the middle.
     npc->dir = npc->pos.get_x() < 0.0f ? 90.0f : 270.0f;
@@ -391,10 +391,11 @@ void muj_20::updateNpc(wld::fld::nannpc::NanNpc* npc) {
     }
 }
 
-// Places the crowd (500 NPCs): from the generator seeded with `initFixedSeed`, each at a random
-// angle around the ship, at a random distance between the inner and the outer ring (farther
-// behind), facing the middle, hidden until its lag is over.
-// 0x7100a3d050
+/**
+ * Places the crowd (500 NPCs): from the generator seeded with `initFixedSeed`, each at a random angle around
+ * the ship, at a random distance between the inner and the outer ring (farther behind), facing the middle,
+ * hidden until its lag is over.
+ */
 static void elmos1000tai_nannpc_mode_setup(u32 initFixedSeed) {
     muj_20::g_Random.seed(initFixedSeed);
     wld::fld::nannpc::Setup(s_Entries, nullptr, nullptr, nullptr, 500);
@@ -449,7 +450,7 @@ static void elmos1000tai_nannpc_mode_setup(u32 initFixedSeed) {
     as::Context::current()->done();
 }
 
-// Lets the crowd of Embers appear.
+/** Lets the crowd of Embers appear. */
 static void elmos1000tai_start() {
     for (s32 i = 0; i < wld::fld::nannpc::g_Work.tableSize; i++) {
         wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
@@ -461,7 +462,7 @@ static void elmos1000tai_start() {
     as::Context::current()->done();
 }
 
-// Waits until all Embers have appeared.
+/** Waits until all Embers have appeared. */
 static void elmos1000tai_wait_start() {
     // FAKE: the guard keeps the table's load out of the size's block, so the two are addressed
     // separately as in main
@@ -477,11 +478,12 @@ static void elmos1000tai_wait_start() {
     as::Context::current()->done();
 }
 
-// Elmos' body attack: from `hit_pos` along `hit_normal` (on the ground), the waiting NPCs in a
-// cone ahead are knocked to leap off, the more of them the harder the hit (`hit_power`, 0 to 1).
-// The cone is 60 degrees to each side; its reach is the farthest waiting NPC within 10 degrees, up
-// to 50 (the distances are squared).
-// 0x7100a3d9e0
+/**
+ * Elmos' body attack: from `hit_pos` along `hit_normal` (on the ground), the waiting NPCs in a cone ahead
+ * are knocked to leap off, the more of them the harder the hit (`hit_power`, 0 to 1). The cone is 60 degrees
+ * to each side; its reach is the farthest waiting NPC within 10 degrees, up to 50 (the distances are
+ * squared).
+ */
 static void elmos1000tai_body_attack(const math::Vec3& hit_pos, const math::Vec3& hit_normal, f32 hit_power) {
     f32 power = std::fmin(std::fmax(hit_power, 0.0f), 1.0f);
     math::Vec3 dir(hit_normal.get_x(), 0.0f, hit_normal.get_z());
@@ -578,7 +580,7 @@ static void elmos1000tai_body_attack(const math::Vec3& hit_pos, const math::Vec3
     as::Context::current()->done();
 }
 
-// How far the Embers' leap at the ship is: 0 before it, 1 before the first has leapt off, then 2.
+/** How far the Embers' leap at the ship is: 0 before it, 1 before the first has leapt off, then 2. */
 static s32 elmos1000tai_get_body_attack_phase() {
     as::Context::current()->done();
     if (muj_20::g_BodyAttackCount == 0) {
@@ -587,7 +589,7 @@ static s32 elmos1000tai_get_body_attack_phase() {
     return muj_20::g_BodyAttackHits != 0 ? 2 : 1;
 }
 
-// Which part of the leaping Embers has leapt off, from 0 to 1.
+/** Which part of the leaping Embers has leapt off, from 0 to 1. */
 static f32 elmos1000tai_get_body_attack_hit_rate() {
     as::Context::current()->done();
     as::Context::current()->done();
@@ -598,7 +600,7 @@ static f32 elmos1000tai_get_body_attack_hit_rate() {
     return std::fmin(std::fmax(rate, 0.0f), 1.0f);
 }
 
-// Lets the waiting Embers leave, as far as `nDistance`.
+/** Lets the waiting Embers leave, as far as `nDistance`. */
 static void elmos1000tai_leave_start(f32 nDistance) {
     muj_20::g_LeaveDistance = nDistance;
     // FAKE: the count kept in a local and reread after the store gives main's reload order
@@ -613,7 +615,7 @@ static void elmos1000tai_leave_start(f32 nDistance) {
     as::Context::current()->done();
 }
 
-// Whether all Embers are leaving or gone.
+/** Whether all Embers are leaving or gone. */
 static bool elmos1000tai_is_all_leave() {
     as::Context::current()->done();
     s32 leaving = 0;
@@ -629,12 +631,12 @@ static bool elmos1000tai_is_all_leave() {
     return leaving == wld::fld::nannpc::g_Work.tableSize;
 }
 
-const s32 Elmos1000TaiPhase_Stay = 0;  // 0x7100d4fd70
-const s32 Elmos1000TaiPhase_Start = 1;  // 0x7100d4fd74
-const s32 Elmos1000TaiPhase_Hit = 2;  // 0x7100d4fd78
-const s32 Elmos1000TaiPhase_num = 3;  // 0x7100d4fd7c
+const s32 Elmos1000TaiPhase_Stay = 0;
+const s32 Elmos1000TaiPhase_Start = 1;
+const s32 Elmos1000TaiPhase_Hit = 2;
+const s32 Elmos1000TaiPhase_num = 3;
 
-// The script API of namespace `muj_20`.
+/** The script API of namespace `muj_20`. */
 static as::RegisterGlobalProperty s_Elmos1000TaiPhase_Stay("muj_20", "const as_s32 Elmos1000TaiPhase_Stay", &Elmos1000TaiPhase_Stay);
 static as::RegisterGlobalProperty s_Elmos1000TaiPhase_Start("muj_20", "const as_s32 Elmos1000TaiPhase_Start", &Elmos1000TaiPhase_Start);
 static as::RegisterGlobalProperty s_Elmos1000TaiPhase_Hit("muj_20", "const as_s32 Elmos1000TaiPhase_Hit", &Elmos1000TaiPhase_Hit);

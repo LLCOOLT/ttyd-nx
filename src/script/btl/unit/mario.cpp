@@ -23,7 +23,7 @@ using namespace wld::btl::unit::mario;
 // A coordinate the script leaves as it is.
 static const f32 KEEP_F = -250000000.0f;
 
-// Sets the components of `v` that are not KEEP_F.
+/** Sets the components of `v` that are not KEEP_F. */
 static inline void SetKeep(math::Vec3& v, f32 x, f32 y, f32 z) {
     if (x != KEEP_F) {
         v.set_x(x);
@@ -36,7 +36,7 @@ static inline void SetKeep(math::Vec3& v, f32 x, f32 y, f32 z) {
     }
 }
 
-// Builds the vector from its lanes and stores it whole (Vec3::operator= would clear w again).
+/** Sets `dst` to (x, y, z). */
 static inline void SetVec(math::Vec3& dst, f32 x, f32 y, f32 z) {
     math::Vec3 v;
     v.set_x(x);
@@ -45,14 +45,15 @@ static inline void SetVec(math::Vec3& dst, f32 x, f32 y, f32 z) {
     dst._v = v._v;
 }
 
-// Converts degrees to radians.
+/** Converts degrees to radians. */
 static inline f32 DegToRad(f32 deg) {
     return deg * 6.2831855f / 360.0f;
 }
 
-// The frames a jump of the unit `id` to (x, y, z) takes: `count` if given and longer, else the
-// distance at the unit's move speed, plus 0.15 frames a unit past 60.
-// 0x7100764810
+/**
+ * The frames a jump of the unit `id` to (x, y, z) takes: `count` if given and longer, else the distance at
+ * the unit's move speed, plus 0.15 frames a unit past 60.
+ */
 static void JumpParam(s32 id, f32 x, f32 y, f32 z, f32& count) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -71,14 +72,14 @@ static void JumpParam(s32 id, f32 x, f32 y, f32 z, f32& count) {
     as::Context::current()->done();
 }
 
-// Mario's arched jump to (ex, ey, ez) in `count` frames (0: at his move speed). `mode` is a
-// BATTLE_MARIO_JUMP_MODE_*: STEP bounces off the enemy he stands on, HIGH and VERTICAL_HIGH jump
-// higher, the vertical modes arch more.
-// 0x71007649f0
+/**
+ * Mario's arched jump to (ex, ey, ez) in `count` frames (0: at his move speed). `mode` is a
+ * BATTLE_MARIO_JUMP_MODE_*: STEP bounces off the enemy he stands on, HIGH and VERTICAL_HIGH jump higher, the
+ * vertical modes arch more.
+ */
 static void JumpPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s32 se_mode) {
     BTLUNIT* unit = GetUnit(id);
     as::Context* context = as::Context::current();
-    // The null unit's done() is written last, so it isn't tail-merged with the others.
     if (unit != nullptr) {
         if (context->isFirstCall()) {
             unit->m_MoveMode = MOVEMODE_MOVE;
@@ -160,7 +161,7 @@ static void JumpPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
                         SetVec(unit->m_Position, x, y, z);
                     }
                     unit->m_JumpY = y;
-                    // The arch's second wave changes how fast the phase runs. Written out per mode, as in main.
+                    // The arch's second wave changes how fast the phase runs.
                     f32 rad = DegToRad(unit->m_JumpAngle);
                     f32 wave = mode < BATTLE_MARIO_JUMP_MODE_VERTICAL ? 0.53f * math::SinRad(rad) + 1.0f
                                                                       : 0.8f * math::SinRad(rad) + 1.0f;
@@ -238,8 +239,7 @@ static void JumpPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
     context->done();
 }
 
-// Mario tattles the unit `targetId`; the part is handed on, but the step does not read it.
-// 0x71007657d0
+/** Mario tattles the unit `targetId`; the part is handed on, but the step does not read it. */
 static void _dictionary(s32 targetId, s32 targetPartsId) {
     as::Context* context = as::Context::running();
     u32 self = context->m_BattleUnitId;

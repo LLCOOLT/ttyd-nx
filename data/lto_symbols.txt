@@ -2085,12 +2085,12 @@ local _ZNSt3__110unique_ptrIN3gfx11FrameBufferENS_14default_deleteIS2_EEE5resetE
 # (0x7100470510, not decompiled yet) reaches: kept from being dropped.
 extern _ZN3wld3btl4unit4boss22bossKanbu3_data_table2E
 extern _ZN3wld3btl4unit4boss29bossRampell_data_table_fmarioE
+extern _ZN3wld3btl4unit23bomhei_data_table_sparkE
 extern _ZN3wld3btl4unit5enemy18mahorn_data_table2E
 extern _ZN3wld3btl4unit5enemy19met_data_table_ceilE
 extern _ZN3wld3btl4unit5enemy20patakuri_data_table1E
 extern _ZN3wld3btl4unit5enemy20patapata_data_table1E
 extern _ZN3wld3btl4unit5enemy20ura_pata_data_table1E
-extern _ZN3wld3btl4unit5enemy21entry_party_christineE
 extern _ZN3wld3btl4unit5enemy21yami_pata_data_table1E
 extern _ZN3wld3btl4unit5enemy22togezo_data_table_turnE
 extern _ZN3wld3btl4unit5enemy23kamecRed_data_table_skyE
@@ -2186,7 +2186,6 @@ direct _ZN6muj_0010g_TobiWorkE
 direct _ZN6yuu_038g_CourseE
 direct _ZN6yuu_039g_AIShareE
 direct g_BlendMMDataRes
-direct g_SinTableDeg
 # The colour copy for one model: main keeps no all_model argument (the all-models copy is inlined into SetAllModel_AlbedoAndEmission).
 local _Z29SetAlbedoAndEmission_InternalN3wld3chr9ChrHandleEbRN4math4Vec3Efff
 # DirectEmotionBalloonCtrl: main drops its view argument (the three Direct*Wait natives pass the same one).
@@ -2226,7 +2225,6 @@ direct _ZN3wld3btl4unit14entry_majolyneE
 direct _ZN3wld3btl4unit11entry_samboE
 direct _ZN3wld3btl4unit17entry_sambo_mummyE
 direct _ZN3wld3btl4unit18entry_togezo_hyperE
-direct _ZN3wld3btl4unit23bomhei_data_table_sparkE
 direct _ZN3wld3btl4unit30kamecRed_data_table_sky_bunsinE
 direct _ZN3wld3btl4unit20kamecRed_entry_kamecE
 direct _ZN3wld3btl4unit32kamecWhite_data_table_sky_bunsinE

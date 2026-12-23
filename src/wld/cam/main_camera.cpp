@@ -19,7 +19,7 @@
 namespace wld {
 namespace cam {
 
-// The defaults of a new state's shifts (writable globals of the cam unit; not mapped yet).
+// The defaults of a new state's shifts.
 extern bool g_DefaultDisableShiftX;
 extern f32 g_DefaultShiftXRate;
 extern f32 g_DefaultShiftXViewRate;
@@ -29,14 +29,13 @@ extern f32 g_DefaultShiftMaxAccel;
 extern bool g_DefaultDisableShiftY;
 extern f32 g_DefaultShiftYRate;
 extern f32 g_DefaultShiftYViewRate;
-// Set, the X and Y shifts do not move the view in a room without a road (cam unit globals; not
-// mapped yet).
+// Set, the X and Y shifts do not move the view in a room without a road.
 extern bool g_NoRoadShiftXOff;
 extern bool g_NoRoadShiftYOff;
 
 namespace {
 
-// Sets the speed limits of `shift` and starts it over, as MainCamera::reset does.
+/** Sets the speed limits of `shift` and starts it over, as MainCamera::reset does. */
 inline void ResetShift(Shift& shift, f32 reserveCount, f32 maxSpeed, f32 maxAccel) {
     shift.Shift::reset();
     shift.m_ReserveCount = reserveCount;
@@ -44,24 +43,22 @@ inline void ResetShift(Shift& shift, f32 reserveCount, f32 maxSpeed, f32 maxAcce
     shift.m_Accel = maxAccel;
 }
 
-// The view of a camera animation that MainCamera::update reads. Main reaches it through an
-// animation slot of the model (gfx::anim::Anim): at 0x2c0 its g3d camera animation objects, at
-// 0x2d8 the scene animation resource that names them, at 0x2e0 their count. anim_set.h maps
-// 0x2c0 and 0x2e0 as the material shader-parameter animations; the camera reading is the one
-// the result layout below fits (nn::g3d::CameraAnimResult), so the slot is read through these
-// views. Names invented (NAME_PROVENANCE.md).
+/**
+ * The camera animations of a model, as MainCamera::update reads them: the result of one of its g3d camera
+ * animations (nn::g3d::CameraAnimResult). Names invented.
+ */
 struct CameraAnimResult {
     f32 m_Near;
     f32 m_Far;
     f32 m_Aspect;
     f32 m_FovyRad;
     f32 m_Pos[3];
-    // An aim camera's look-at, or a rotate camera's rotation (radians).
+    /** An aim camera's look-at, or a rotate camera's rotation (radians). */
     f32 m_AimOrRotate[3];
     f32 m_TwistRad;
 };
 
-// A user data entry of an animation resource (0x40 bytes).
+/** A user data entry of an animation resource (0x40 bytes). */
 struct AnimUserData {
     const char* m_Name;    // 0x00
     const s32* m_Values;   // 0x08
@@ -70,7 +67,7 @@ struct AnimUserData {
     u8 pad_15[0x40 - 0x15];
 };
 
-// A g3d camera animation resource: bit 8 of its flags makes it a rotate camera.
+/** A g3d camera animation resource: bit 8 of its flags makes it a rotate camera. */
 struct CameraAnimRes {
     u8 pad_0[4];
     u16 m_Flags;  // 0x04
@@ -79,7 +76,7 @@ struct CameraAnimRes {
     const nn::g3d::ResDic* m_UserDataDic;  // 0x28
 };
 
-// A g3d camera animation object (0x68 bytes).
+/** A g3d camera animation object (0x68 bytes). */
 struct CameraAnimObj {
     u8 pad_0[0x48];
     const CameraAnimResult* m_Result;  // 0x48
@@ -105,29 +102,22 @@ const u16 CAMERA_ANIM_ROTATE = 1 << 8;
 
 }  // namespace
 
-// 0x71003ccad4
 nn::util::Vector3f StaticTarget::getPos() { return m_Pos; }
 
-// 0x71003ccadc
 nn::util::Vector3f StaticTarget::getRaisedPos() {
     nn::util::Vector3f pos;
     pos._v = nn::util::neon::VectorSet(m_Pos._v[0], m_Pos._v[1] + 0.1f, m_Pos._v[2]);
     return pos;
 }
 
-// 0x71003ccb0c
 f32 StaticTarget::getOffsetY() { return 0.0f; }
 
-// 0x71003ccb14
 f32 StaticTarget::getOffsetZ() { return 0.0f; }
 
-// 0x71003ccb1c
 chr::Chr* StaticTarget::getChr() { return nullptr; }
 
-// 0x71003ccb24
 TargetHandle::~TargetHandle() {}
 
-// 0x71003ca1f8
 void Listener::update(const gfx::cam::View* view) {
     if (m_Disable) {
         return;
@@ -264,7 +254,6 @@ void Listener::update(const gfx::cam::View* view) {
     m_Pos._v = newPos;
 }
 
-// 0x71003ca6ec
 MainCamera::MainCamera(gfx::CameraController* controller)
     : m_Name(),
       m_UseRoad(true),
@@ -303,13 +292,10 @@ MainCamera::MainCamera(gfx::CameraController* controller)
     m_AnimName[0] = '\0';
 }
 
-// 0x71003cab9c
-// 0x71003cad54
 MainCamera::~MainCamera() {
     delete m_Road;
 }
 
-// 0x71003cad98
 void MainCamera::reset(s32 option) {
     if ((option >> 1) & 1) {
         m_ShiftTranslateX.Shift::reset();
@@ -362,7 +348,6 @@ struct ListenerPrefix {
 };
 }  // namespace
 
-// 0x71003caf08
 void MainCamera::copyState(const MainCamera& source) {
     // The view (eye, target, up, angles, offsets) and the projection.
     static_cast<nn::util::MatrixRowMajor4x3fType&>(m_ViewMtx) = source.m_ViewMtx;
@@ -404,13 +389,15 @@ void MainCamera::copyState(const MainCamera& source) {
     m_ViewAngleY = source.m_ViewAngleY;
 }
 
-// The index of the camera animation called `name`, or a negative number.
+/** The index of the camera animation called `name`, or a negative number. */
 static s32 FindCameraAnimIndex(const nn::g3d::ResDic* dic, const char* name) {
     return dic->FindIndex(name);
 }
 
-// Places the view (and the projection) of `camera` from the sampled camera animation, in the
-// frame of the animated model turned by m_AnimRotateY and moved by m_AnimOffset.
+/**
+ * Places the view (and the projection) of `camera` from the sampled camera animation, in the
+ * frame of the animated model turned by m_AnimRotateY and moved by m_AnimOffset.
+ */
 static void ApplyCameraAnim(MainCamera* camera, const CameraAnimResult* result, f32 px,
                             f32 py, f32 pz, u16 flags, bool keepNearFar) {
     gfx::models::DefaultObj* model = static_cast<gfx::models::DefaultObj*>(camera->m_AnimTarget.get());
@@ -482,10 +469,9 @@ static void ApplyCameraAnim(MainCamera* camera, const CameraAnimResult* result, 
     }
 }
 
-// The three ways a state runs. Not static: the link inlines them into update, after its call of
-// Listener::update was made a tail call (their locals would forbid that).
+// The three ways a state runs.
 
-// The view from a camera animation.
+/** The view from a camera animation. */
 void UpdateAnim(MainCamera* camera) {
     util::HandlePtr* handle = camera->m_AnimTarget.get();
     if (handle != nullptr && camera->m_AnimFrame <= 15) {
@@ -532,7 +518,7 @@ void UpdateAnim(MainCamera* camera) {
     }
 }
 
-// The view from the road camera.
+/** The view from the road camera. */
 void UpdateRoad(MainCamera* camera, Target* target, f32 step, f32 viewAngleY,
                 gfx::Camera* cam) {
     // On a road: the X shift may move the view as far as the current curve allows.
@@ -653,7 +639,7 @@ void UpdateRoad(MainCamera* camera, Target* target, f32 step, f32 viewAngleY,
     camera->m_View->calcLookAt(true);
 }
 
-// The view without a road.
+/** The view without a road. */
 void UpdateNoRoad(MainCamera* camera, Target* target, f32 step, f32 viewAngleY,
                   gfx::Camera* cam) {
     // No road in this room: the shifts follow the target, and the view is placed from the
@@ -712,7 +698,6 @@ void UpdateNoRoad(MainCamera* camera, Target* target, f32 step, f32 viewAngleY,
     view->calcTarget();
 }
 
-// 0x71003cb6ec
 void MainCamera::update(f32 step) {
     // A state runs in one of three ways: a camera animation (m_UseAnim, Manager::playAnim), the
     // road camera (m_UseRoad, with the shifts), or neither, which leaves the view as the
@@ -760,10 +745,8 @@ void MainCamera::update(f32 step) {
 }
 
 
-// 0x71003cca3c
 void MainCamera::beginAnim() {}
 
-// 0x71003cca40
 void MainCamera::endAnim() {}
 
 }  // namespace cam

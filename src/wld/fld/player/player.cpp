@@ -20,6 +20,7 @@
 #include "collision/hit/relay_point.h"
 #include "collision/hit/result_area_hit.h"
 #include "gfx/combine_albedo_scene.h"
+#include "gfx/grass/grass_model.h"
 #include "gfx/model_reflection_component.h"
 #include "gfx/model_translucent_renderer.h"
 #include "gfx/models/pera_chara.h"
@@ -1011,11 +1012,11 @@ static inline bool CanCrushGobjInstance(const gfx::GobjManager::ModelEntry& entr
     if (batchGroup.m_Flag) {
         return false;
     }
-    const gfx::GobjGroup* groupData = entry.m_Owner->m_Groups[entry.m_GroupIndex].m_Data.get();
+    const gfx::grass::GrassModel* groupData = entry.m_Owner->m_Groups[entry.m_GroupIndex].m_Data.get();
     if (groupData == nullptr) {
         return false;
     }
-    return (*reinterpret_cast<const u8*>(reinterpret_cast<const u8*>(groupData) + 0xc48) & 1) == 0;
+    return (groupData->m_Behavior & 1) == 0;
 }
 
 // Computes the world-space position of `inst` using its source model's shape matrix when present.
@@ -1687,7 +1688,7 @@ bool IsBadRecoverPos(const math::Vec3& pos, math::Vec3* ground) {
         std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
         std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
         tree->checkSegmentScene(
-            segment, &result, reinterpret_cast<const u64*>(&filter), nullptr, RECOVER_COLLISION_MASK, 0);
+            segment, &result, ListOf(filter), nullptr, RECOVER_COLLISION_MASK, 0);
     }
     if (result.m_Object == nullptr) {
         return true;
@@ -1713,7 +1714,7 @@ bool IsBadRecoverPos(const math::Vec3& pos, math::Vec3* ground) {
         return true;
     }
     // The floor types 0x18, 0x1c, 0x29 and 0x41 (not named).
-    switch (static_cast<u8>(result.m_Hit.m_Word28)) {
+    switch (static_cast<u8>(result.m_Hit.m_PartWord)) {
     case 0x18:
     case 0x1c:
     case 0x29:
@@ -2738,9 +2739,9 @@ void Player::init(const char* id, const char* model) {
         m_LoopSELabel = "SE_MAR_Loop";
     }
     std::strcpy(m_HammerEffectLabel, "MAR_FLD_Walk");
-    m_Unk4fc = 1.0f;
+    reserved_4fc = 1.0f;
     std::strcpy(m_LandingEffectLabel, "Eff_MAR_FLD_Landing");
-    m_Unk560 = 1.0f;
+    reserved_560 = 1.0f;
     std::strcpy(m_HammerHitEffectLabel, "Eff_MAR_FLD_Hummer_Smoke");
     std::strcpy(m_HammerHitEffectLabel2, "Eff_MAR_FLD_Hummer_Wall");
     m_InEffectLabel = "Eff_MAR_FLD_Ingress_In";
@@ -2951,13 +2952,13 @@ static void UpdateSlitDepth(Player* player) {
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
             tree->checkSegmentScene(
-                seg0, &res0, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
+                seg0, &res0, ListOf(filter), nullptr, 0, 0x2000000);
         }
         {
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
             tree->checkSegmentScene(
-                seg1, &res1, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
+                seg1, &res1, ListOf(filter), nullptr, 0, 0x2000000);
         }
         front = res0.m_Object != nullptr || res1.m_Object != nullptr;
         frontPos = std::fmin(res0.m_Distance, res1.m_Distance) / segLen * 2.0f - 1.0f;
@@ -2974,13 +2975,13 @@ static void UpdateSlitDepth(Player* player) {
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
             tree->checkSegmentScene(
-                seg2, &res2, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
+                seg2, &res2, ListOf(filter), nullptr, 0, 0x2000000);
         }
         {
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
             tree->checkSegmentScene(
-                seg3, &res3, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
+                seg3, &res3, ListOf(filter), nullptr, 0, 0x2000000);
         }
         back = res2.m_Object != nullptr || res3.m_Object != nullptr;
         backPos = std::fmin(res2.m_Distance, res3.m_Distance) / segLen * 2.0f - 1.0f;
@@ -3436,7 +3437,7 @@ blink_done:
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
             hit = tree->checkSegmentScene(
-                seg, &result, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
+                seg, &result, ListOf(filter), nullptr, 0, 0x2000000);
         }
         g_MoveWork.heightDamping = hit ? (1.0f - result.m_Distance / halfHeight) : 0.0f;
     } else {
@@ -3592,7 +3593,7 @@ blink_done:
                     f32 dropHeight = g_MoveWork.edgeDropHeight;
                     bool dropTooFar = !hitFloor || (floorSeg.m_Start.get_y() - floor.m_Hit.m_Pos.get_y() > dropHeight);
                     bool attrEdge = hitFloor && static_cast<s32>(floor.m_Hit.m_Attribute) < 0 &&
-                                    floor.m_Hit.m_Word28 == 99;
+                                    floor.m_Hit.m_PartWord == 99;
                     bool edge = attrEdge || (dropHeight > 0.0f && dropTooFar);
                     bool reach = noEdge | (open && edge);
                     bool canEdge = probing && reach;
@@ -3940,7 +3941,7 @@ static inline collision::hit::RelayPoint* NextRelayPoint(collision::hit::RelayTa
     collision::hit::RelayPoint* const* first = prev != nullptr ? &prev->m_Next : &table.m_Lists[group];
     collision::hit::RelayPoint* found = nullptr;
     for (collision::hit::RelayPoint* point = *first; point != nullptr; point = point->m_Next) {
-        if (point->m_Info->m_Group == group) {
+        if (point->m_Info->m_Place == group) {
             found = point;
             if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
                 break;

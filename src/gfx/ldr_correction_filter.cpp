@@ -17,8 +17,9 @@ static_assert(offsetof(LdrCorrectionFilter, m_GradationPos) == 0x708, "");
 
 namespace {
 
-// What calc tells the render objects (event 7; the layout of the renderer's events, see
-// SceneObj::drawMain).
+/**
+ * What calc tells the render objects (event 7; the layout of the renderer's events, see SceneObj::drawMain).
+ */
 struct LdrCorrectionEvent {
     f32 m_Enable = 0.0f;    // 0x00: 1 while the correction is on
     f32 m_Strength = 0.0f;  // 0x04
@@ -40,9 +41,10 @@ struct LdrCorrectionEvent {
 
 }  // namespace
 
-// Sets the viewport and scissor to the rectangle at `pos` of `size`, scaled from 1920x1080 to the
-// screen.
-// Not in the anonymous namespace: ArgumentPromotion would load pos and size at the call sites.
+/**
+ * Sets the viewport and scissor to the rectangle at `pos` of `size`, scaled from 1920x1080 to the screen. Not
+ * in the anonymous namespace: ArgumentPromotion would load pos and size at the call sites.
+ */
 inline void SetViewportRect(Manager* manager, CommandBuffer& buffer, const math::Vec2& pos, const math::Vec2& size) {
     f32 fx = pos.x / 1920.0f;
     f32 fy = pos.y / 1080.0f;
@@ -69,7 +71,6 @@ inline void SetViewportRect(Manager* manager, CommandBuffer& buffer, const math:
     buffer.current().SetViewportScissorState(&state);
 }
 
-// 0x71003aebc8
 LdrCorrectionFilter::LdrCorrectionFilter(Manager& manager)
     : ScreenSpaceObj(manager, InitArg(1)) {
     m_PreHud = m_Manager->findColorBuffer("pre_hud");
@@ -81,12 +82,14 @@ LdrCorrectionFilter::LdrCorrectionFilter(Manager& manager)
     m_Constants.zero();
 }
 
-// 0x71003aeef8 (the deleting destructor is 0x71003aefdc)
 LdrCorrectionFilter::~LdrCorrectionFilter() {
     m_Constants.finalize();
 }
 
-// 0x71003af020
+/**
+ * Follows the screen size, works out m_Strength from m_Level, writes it to the constants and tells the render
+ * objects (event 7).
+ */
 void LdrCorrectionFilter::calc() {
     s32 width = g_Manager->m_Width;
     s32 height = g_Manager->m_Height;
@@ -106,8 +109,10 @@ void LdrCorrectionFilter::calc() {
     m_Manager->m_Renderer->sendEvent(7, &event);
 }
 
-// Draws the colour correction over its rectangle of the screen and, when asked for, the preview of its gradation.
-// 0x71003af1d4
+/**
+ * Draws the colour correction over its rectangle of the screen and, when asked for, the preview of its
+ * gradation.
+ */
 void LdrCorrectionFilter::draw(CommandBuffer& buffer) {
     if (!m_Enable && !m_ShowsGradation) {
         return;

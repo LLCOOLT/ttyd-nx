@@ -1,11 +1,10 @@
 #pragma once
 
 // gfx::cam::Viewproj (RTTI name): a view and a projection, the base of the renderer's cameras
-// (gfx::Camera) and of the field camera's states (wld::cam::MainCamera, wld::cam::Manager). Its
-// parts are separate objects without RTTI; their member names, and the class names Projection,
-// View and Shake, are invented from what the cam script natives and the Viewproj constructor do
-// with them (NAME_PROVENANCE.md). The parts write the Viewproj's matrices through pointers
-// to them.
+// (gfx::Camera) and of the field camera's states (wld::cam::MainCamera, wld::cam::Manager). Its parts are
+// separate objects without RTTI; their member names, and the class names Projection, View and Shake, are
+// invented from what the cam script natives and the Viewproj constructor do with them. The parts write the
+// Viewproj's matrices through pointers to them.
 
 #include "math/matrix.h"
 #include "nn/g3d/g3d_ViewVolume.h"
@@ -17,28 +16,34 @@
 namespace gfx {
 namespace cam {
 
-// What a scene hands the renderer for each of its passes (0xf0 bytes, copied whole): the
-// camera's g3d view volume, which the projection sets.
+/**
+ * What a scene hands the renderer for each of its passes (0xf0 bytes, copied whole): the camera's g3d view
+ * volume, which the projection sets.
+ */
 struct RenderView : public nn::g3d::ViewVolume {};
 static_assert(sizeof(RenderView) == 0xf0, "RenderView layout");
 
-// The projection (0xd0 bytes). Each setType* call writes the projection matrix, the
-// view-projection product (view * projection) and the render view's volume.
+/**
+ * The projection (0xd0 bytes). Each setType* call writes the projection matrix, the view-projection product
+ * (view * projection) and the render view's volume.
+ */
 class Projection {
 public:
     Projection(const math::Mtx43* viewMtx, const math::Mtx43* invViewMtx, math::Mtx44* projMtx,
                math::Mtx44* viewProjMtx, RenderView* renderView);
 
-    // Applies the zoom to the volume (0x710023c17c): works out m_ZoomResult and moves the four
-    // sides.
+    /** Applies the zoom to the volume: works out m_ZoomResult and moves the four sides. */
     void calcZoom(f32* left, f32* right, f32* bottom, f32* top);
-    // Makes it an orthographic projection (0x710023bf84). Its callers pass an argument it never
-    // reads (the natives true).
+    /**
+     * Makes it an orthographic projection. Its callers pass an argument it never reads (the natives true).
+     */
     void setTypeToOrtho(bool ignored);
-    // Makes it a perspective projection from m_FovyRad and m_Aspect (0x710023c304); the argument
-    // is not read either (the natives pass false).
+    /**
+     * Makes it a perspective projection from m_FovyRad and m_Aspect; the argument is not read either (the
+     * natives pass false).
+     */
     void setTypeToPerspective(bool ignored);
-    // Zooms into part of the screen.
+    /** Zooms into part of the screen. */
     void setZoom(f32 centerX, f32 centerY, f32 scale, f32 alpha, bool clipping) {
         m_ZoomCenterX = centerX;
         m_ZoomCenterY = centerY;
@@ -47,7 +52,7 @@ public:
         m_ZoomClipping = clipping;
     }
     void setFovyScale(f32 scale) { m_FovyScale = scale; }
-    // A perspective projection.
+    /** A perspective projection. */
     void setPerspective(f32 fovyDeg, f32 aspect, f32 near, f32 far) {
         m_Near = near;
         m_Far = far;
@@ -56,7 +61,7 @@ public:
         m_FovyRad = nn::util::DegreeToRadian(fovyDeg);
         setTypeToPerspective(false);
     }
-    // An orthographic projection.
+    /** An orthographic projection. */
     void setOrtho(f32 left, f32 right, f32 bottom, f32 top, f32 near, f32 far) {
         m_OrthoLeft = left;
         m_OrthoRight = right;
@@ -66,7 +71,7 @@ public:
         m_Far = far;
         setTypeToOrtho(false);
     }
-    // No zoom.
+    /** No zoom. */
     void clearZoom() {
         m_ZoomCenterX = 0.0f;
         m_ZoomCenterY = 0.0f;
@@ -113,42 +118,46 @@ public:
 };
 static_assert(sizeof(Projection) == 0xd0, "Projection layout");
 
-// The view (0xf0 bytes): set by any of its parametrisations, after which one of the calc*
-// members works out the others and the matrices. Their callers pass a second argument that
-// they never read.
+/**
+ * The view (0xf0 bytes): set by any of its parametrisations, after which one of the calc* members works out
+ * the others and the matrices. Their callers pass a second argument that they never read.
+ */
 class View {
 public:
     View(math::Mtx43* viewMtx, math::Mtx43* invViewMtx, const math::Mtx44* projMtx,
          math::Mtx44* viewProjMtx, RenderView* renderView, Projection* projection);
 
-    // From eye, at and up (0x710023da6c).
+    /** From eye, at and up. */
     void calcLookAt(bool ignored = false);
-    // From eye, at and the twist (0x710023e80c).
+    /** From eye, at and the twist. */
     void calcAim(bool ignored = false);
-    // From eye and the rotation (0x710023f490).
+    /** From eye and the rotation. */
     void calcRotCam(bool ignored = false);
-    // From at, the target rotation and the target distance (0x710023d100).
+    /** From at, the target rotation and the target distance. */
     void calcTarget(bool ignored = false);
-    // Sets eye and the rotation in radians, then calcRotCam (0x710023f42c).
+    /** Sets eye and the rotation in radians, then calcRotCam. */
     void setRotCamRad(const math::Vec3& eye, const math::Vec3& rotRad);
-    // m_TargetRotRad from m_TargetRotDeg, then calcTarget (0x710023c8f8).
+    /** m_TargetRotRad from m_TargetRotDeg, then calcTarget. */
     void calcTargetDeg(bool ignored = false);
-    // The eye, up and at moved by the Ext offsets; false (and nothing written) when the offsets
-    // are all zero and the distance scale is 1 (0x710023c944).
+    /**
+     * The eye, up and at moved by the Ext offsets; false (and nothing written) when the offsets are all zero
+     * and the distance scale is 1.
+     */
     bool getExtLookAt(math::Vec3* eye, math::Vec3* up, math::Vec3* at) const;
-    // The eye in the world (through the inverse of the look-at matrix with the shake) and the
-    // direction it looks in (0x710023cdd0).
+    /**
+     * The eye in the world (through the inverse of the look-at matrix with the shake) and the direction it
+     * looks in.
+     */
     void getEyeAndDir(math::Vec3* eye, math::Vec3* dir) const;
-    // The direction alone. Only copies inlined at link time exist (the name is invented).
+    /** The direction alone. */
     nn::util::Vector3fType getDir() const;
-    // Writes the matrices and the render view from the look-at the calc* members set up (their
-    // shared tail; main inlines it into each).
+    /** Writes the matrices and the render view from the look-at that the calc* members set up. */
     inline void updateMatrices();
-    // The offsets applied on top of the view.
+    /** The offsets applied on top of the view. */
     void setExtPosOffset(const nn::util::Vector3f& offset) { m_ExtPosOffset._v = offset._v; }
     void setExtTargetRotDegOffset(const nn::util::Vector3f& offset) { m_ExtTargetRotDegOffset._v = offset._v; }
     void setExtTargetDistanceScale(f32 scale) { m_ExtTargetDistanceScale = scale; }
-    // Sets at, the target rotation in degrees and the target distance, then calcTarget.
+    /** Sets at, the target rotation in degrees and the target distance, then calcTarget. */
     void setTargetDeg(const nn::util::Vector3f& at, const nn::util::Vector3f& targetRotDeg, f32 targetDistance) {
         m_At = at;
         m_TargetRotDeg = targetRotDeg;
@@ -185,7 +194,7 @@ public:
 };
 static_assert(sizeof(View) == 0xf0, "View layout");
 
-// The screen shakes (0x90 bytes): four channels.
+/** The screen shakes (0x90 bytes): four channels. */
 class Shake {
 public:
     enum Type {
@@ -199,7 +208,7 @@ public:
 
     Shake();
 
-    // Steps the channels by `step` frames and works out m_Offset (0x710023c614).
+    /** Steps the channels by `step` frames and works out m_Offset. */
     void calc(f32 step);
 
     struct Channel {
@@ -226,24 +235,28 @@ static_assert(sizeof(Shake) == 0x90, "Shake layout");
 
 class Viewproj {
 public:
-    Viewproj();           // 0x710023fef8
-    virtual ~Viewproj();  // 0x7100240110
+    Viewproj();
+    virtual ~Viewproj();
 
-    // The screen position of `world` (-1 to 1 across the screen), with and without the effect
-    // offsets; false when it is behind the camera (0x71002403bc, 0x71002404ec).
+    /**
+     * The screen position of `world` (-1 to 1 across the screen), with and without the effect offsets; false
+     * when it is behind the camera.
+     */
     bool calcScreenPos(math::Vec3* screen, const math::Vec3& world);
     bool calcScreenPosNoEft(math::Vec3* screen, const math::Vec3& world);
-    // The screen position the message windows place themselves by (0x710024061c; only msg
-    // calls it): a point behind the near plane is first moved onto it along the line to the
-    // view's target.
+    /**
+     * The screen position the message windows place themselves by (only msg calls it): a point behind the
+     * near plane is first moved onto it along the line to the view's target.
+     */
     bool calcScreenPosForMessage(math::Vec3* screen, const math::Vec3& world);
-    // The world position of screen point `screen` (x and y, -1 to 1) at depth `depth` (0 to 1)
-    // (0x71002408ec).
+    /** The world position of screen point `screen` (x and y, -1 to 1) at depth `depth` (0 to 1). */
     bool calcWorldPos(math::Vec3* world, const math::Vec3& screen, f32 depth);
-    // Blends the views and projections of `from` and `to` by `rate` (`zoomRate` for the zoom
-    // when `separateZoom`) into this one (0x7100240b30).
+    /**
+     * Blends the views and projections of `from` and `to` by `rate` (`zoomRate` for the zoom when
+     * `separateZoom`) into this one.
+     */
     void lerp(const Viewproj* from, const Viewproj* to, f32 rate, f32 zoomRate, bool separateZoom);
-    // Copies the view and projection of `source` into this one (0x710024026c).
+    /** Copies the view and projection of `source` into this one. */
     void copyTo(Viewproj* source);
 
     u8 pad_8[0x10 - 0x8];

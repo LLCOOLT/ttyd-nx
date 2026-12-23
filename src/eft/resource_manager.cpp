@@ -26,7 +26,7 @@
 
 namespace eft {
 
-// Defined with the manager (0x710022b380, 0x710022b3c0).
+/** Defined with the manager. */
 bool RegisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view,
                          void* userData);
 void UnregisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view,
@@ -37,12 +37,12 @@ void UnregisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextur
 
 namespace {
 
-// The names of the effect data's categories (the resource files, by index).
+/** The names of the effect data's categories (the resource files, by index). */
 inline const char* GetCategoryName(const DataTable* table, s32 index) {
     return static_cast<const char* const*>(table->m_Categories)[index];
 }
 
-// Whether the start-up textures and the effect data are there, which a resource needs to load.
+/** Whether the start-up textures and the effect data are there, which a resource needs to load. */
 inline bool CanLoadResources() {
     gfx::TextureLibrary* library = gfx::g_Manager->m_TextureLibrary;
     if (library->m_Entries.empty()) {
@@ -55,7 +55,7 @@ inline bool CanLoadResources() {
     return g_Manager->m_DataTable->m_Data != nullptr;
 }
 
-// Drops the files of a resource whose data did not come, once both are done.
+/** Drops the files of a resource whose data did not come, once both are done. */
 inline bool FinishLoad(Resource* resource) {
     if ((resource->m_Files[0] != nullptr && !resource->m_Files[0]->isFlag(fs::File::FLAG_READY)) ||
         (resource->m_Files[1] != nullptr && !resource->m_Files[1]->isFlag(fs::File::FLAG_READY))) {
@@ -75,6 +75,7 @@ inline bool FinishLoad(Resource* resource) {
 
 }  // namespace
 
+/** Registers a loaded resource with the vfx system. */
 inline void ResourceManager::registerResource(Resource* resource) {
     m_RegisteredResources[resource->m_Index >> 6] |= 1ull << (resource->m_Index & 63);
     if (resource->m_Files[0] != nullptr && resource->m_Files[0]->getData() != nullptr) {
@@ -85,7 +86,7 @@ inline void ResourceManager::registerResource(Resource* resource) {
     }
 }
 
-// FAKE: always_inline forces inlining into clear/load/updateReload/request, matching main.
+// FAKE: always_inline forces inlining into clear/load/updateReload/request, matching the original.
 __attribute__((always_inline)) inline void ResourceManager::releaseResource(Resource* resource) {
     if (resource->m_Files[0] != nullptr && resource->m_Files[0]->getData() != nullptr) {
         Manager* mgr = m_Manager;
@@ -105,7 +106,7 @@ __attribute__((always_inline)) inline void ResourceManager::releaseResource(Reso
     delete resource;
 }
 
-// FAKE: always_inline forces inlining into load/request, matching main.
+// FAKE: always_inline forces inlining into load/request, matching the original.
 __attribute__((always_inline)) inline bool ResourceManager::releaseOthers(s32 index) {
     bool result = true;
     for (ResourceList::iterator it = m_Resources.begin(); it != m_Resources.end();) {
@@ -122,7 +123,6 @@ __attribute__((always_inline)) inline bool ResourceManager::releaseOthers(s32 in
     return result;
 }
 
-// 0x7100932658
 // FAKE: noinline matches orig call from eft::Manager::initialize
 __attribute__((noinline)) void ResourceManager::clear() {
     if (!m_Pending.empty()) {
@@ -147,7 +147,10 @@ __attribute__((noinline)) void ResourceManager::clear() {
     }
 }
 
-// 0x710093287c
+/**
+ * Once a frame: requests the start-up categories once the data is there, registers the pending resources that
+ * have loaded and steps a reload.
+ */
 void ResourceManager::update() {
     if (!m_StartupRequested && m_Manager->m_DataTable->m_Data != nullptr) {
         load("CMN");
@@ -167,14 +170,17 @@ void ResourceManager::update() {
     updateReload();
 }
 
-// 0x71009333fc
+/**
+ * Queues the category `name` for loading, unless it is pending already; a loaded one is kept, and the
+ * releasable others are released (the script's eft::LoadCategory).
+ */
 void ResourceManager::load(const char* name) {
     const DataTable* table = m_Manager->m_DataTable;
     s32 index = -1;
     for (s32 i = 0; i < static_cast<s32>(table->m_CategoryCount); i++) {
         if (strcmp(GetCategoryName(table, i), name) == 0) {
             index = i;
-            // FAKE: hides that a found index is never negative, so the `index < 0` test stays (main
+            // FAKE: hides that a found index is never negative, so the `index < 0` test stays (the original
             // keeps a tbnz on it after the search).
             FAKE_VALUE(index);
             break;
@@ -195,7 +201,7 @@ void ResourceManager::load(const char* name) {
     m_Pending.push_back(*new Resource(index));
 }
 
-// 0x7100932c34
+/** Steps the reload of the effect data and the resources. */
 void ResourceManager::updateReload() {
     switch (m_ReloadState) {
     case RELOAD_START:
@@ -252,7 +258,7 @@ void ResourceManager::updateReload() {
     }
 }
 
-// 0x7100932f70
+/** Makes resource `index` loaded and kept, and releases the releasable others. */
 void ResourceManager::request(s32 index) {
     for (ResourceList::iterator it = m_Pending.begin(); it != m_Pending.end();) {
         Resource& resource = *it++;
@@ -277,8 +283,7 @@ void ResourceManager::request(s32 index) {
     }
 }
 
-// 0x7100933208
-// FAKE: noinline: main calls it out of line from A_Boot::exec, its only caller.
+// FAKE: noinline: the original calls it out of line from A_Boot::exec, its only caller.
 __attribute__((noinline)) void ResourceManager::loadStartup() {
     if (!m_Pending.empty() || m_ReloadState != RELOAD_NONE) {
         return;
@@ -289,7 +294,10 @@ __attribute__((noinline)) void ResourceManager::loadStartup() {
     m_ReloadState = RELOAD_START;
 }
 
-// 0x710093326c
+/**
+ * The file of the first needed resource that has a model called `data->m_ModelName`, or null (also when a
+ * needed resource is about to be released).
+ */
 fs::File* ResourceManager::findModelFile(const EffectData* data) {
     for (Resource& resource : m_Resources) {
         if (!data->needsResource(resource.m_Index)) {
@@ -308,7 +316,11 @@ fs::File* ResourceManager::findModelFile(const EffectData* data) {
     return nullptr;
 }
 
-// 0x71009333e0
+/**
+ * Opens the particle file (.ptcl) and the model file (.bfres) of the resource once the start-up textures and
+ * the effect data are there, then waits for both; true once they are loaded (a file whose data did not come
+ * is dropped). loadAsync queues the files for the loading thread, loadNow reads them on the calling thread.
+ */
 bool Resource::loadAsync() {
     if (m_IsLoaded || !CanLoadResources()) {
         return false;
@@ -326,7 +338,10 @@ bool Resource::loadAsync() {
     return FinishLoad(this);
 }
 
-// 0x7100933754
+/**
+ * Loads the category's particle and model files at once, without waiting for the file threads. False when
+ * they are loaded already or can't be now.
+ */
 bool Resource::loadNow() {
     if (m_IsLoaded || !CanLoadResources()) {
         return false;

@@ -19,6 +19,7 @@
 #include "global/c_b_shape_data.h"
 #include "global/c_mesh_wii_u.h"
 #include "global/c_model.h"
+#include "global/collision_result.h"
 #include "math/matrix.h"
 #include "math/vector.h"
 #include "mem/manager.h"
@@ -401,7 +402,7 @@ public:
     const std::vector<wld::chr::Chr*>* m_Chrs;                        // 0x30
     std::unique_ptr<ObjTree> m_ObjTree;                               // 0x38
     // The result of the last CheckSegmentFiltered hit (0x70 bytes).
-    u8 m_LastResult[0xb0 - 0x40];                                     // 0x40
+    CollisionResult m_LastResult;                                     // 0x40
     std::deque<math::Vec3> m_SafetyZones;  // 0xb0
     std::unique_ptr<CMeshWiiU> m_YLimit;                              // 0xe0
     // The shape tests of CollisionWorld::checkShapes, with and without a hit position.
@@ -414,8 +415,8 @@ static_assert(offsetof(CollisionMap, m_Tasks) == 0x148, "CollisionMap layout");
 static_assert(sizeof(CollisionMap::ObjTree) == 0x60, "CollisionMap::ObjTree layout");
 static_assert(offsetof(CollisionMap::ObjTree, m_Cells) == 0x48, "CollisionMap::ObjTree layout");
 
-// A face filter of the segment checks: true for faces to skip.
-typedef bool (*FaceFilter)(const math::Vec3& normal);
+static_assert(offsetof(CCollisionScene, m_FaceWork) == 0x2e0, "CCollisionScene layout");
+
 bool IsNotFloorFace(const math::Vec3& normal);
 bool IsUpwardFace(const math::Vec3& normal);
 bool IsNotWallFace(const math::Vec3& normal);
@@ -623,16 +624,22 @@ struct FaceHitListDeleter {
     }
 };
 
-/**
- * What the segment test of CollisionWorld::checkSegmentScene finds (0x50 bytes; copied to
- * CollisionResult + 0x20).
- */
+/** The faces a segment test is limited to (CheckCTree::collectFaces); null for the whole map. */
+using SegmentFaces = std::unique_ptr<FaceHitList, FaceHitListDeleter>;
+
+/** `faces` as CheckCTree::checkSegmentScene takes it: the address of the pointer to the list. */
+inline const FaceHitList* const* ListOf(const SegmentFaces& faces) {
+    return reinterpret_cast<const FaceHitList* const*>(&faces);
+}
+
+// What the segment test of CollisionWorld::checkSegmentScene finds (0x50 bytes; copied to
+// CollisionResult + 0x20).
 struct SegmentHit {
     /** The "no mesh" mark is set after the vectors are zeroed. */
     SegmentHit() { m_Mesh = -2; }
 
     u64 m_Attribute;       // 0x00
-    u32 m_Word08;          // 0x08
+    u32 m_PartWord;        // 0x08: the low byte is the material (COL_MATERIAL_*)
     u32 m_Face;            // 0x0c: in the scene's mesh
     s16 m_Mesh;            // 0x10: the model's mesh, -1 for the scene's mesh, below -1 for none
     u8 pad_12[0x18 - 0x12];

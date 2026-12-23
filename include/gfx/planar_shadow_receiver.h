@@ -1,7 +1,7 @@
 #pragma once
 
-// gfx::PlanarShadowReceiver (RTTI names): draws the planar shadows of the casters onto the
-// receivers. Member names are invented (NAME_PROVENANCE.md).
+// gfx::PlanarShadowReceiver (RTTI names): draws the planar shadows of the casters onto the receivers. Member
+// names are invented.
 
 #include <stddef.h>
 #include <memory>
@@ -23,19 +23,19 @@ class Manager;
 
 class PlanarShadowReceiver : public ScreenSpaceObj, private UtilMixin {
 public:
-    explicit PlanarShadowReceiver(Manager& manager);  // 0x71009f765c
-    ~PlanarShadowReceiver() override;                 // 0x71009f7a30
-    // Hands the object to the manager's delayed deletion (0x71009f8118).
+    explicit PlanarShadowReceiver(Manager& manager);
+    ~PlanarShadowReceiver() override;
+    /** Hands the object to the manager's delayed deletion. */
     bool destroy() override;
-    // Collects the scene's models into m_Elements as collect type 0x17 (0x71009f7bd0).
+    /** Collects the scene's models into m_Elements as collect type 0x17. */
     void calc() override;
-    // Nothing: drawEx draws the receivers (0x71009f7c10).
+    /** Nothing: drawEx draws the receivers. */
     void draw(CommandBuffer& buffer) override;
-    // Handles event 0 only (0x71009f810c).
+    /** Handles event 0 only. */
     bool onEvent(s32 event, const void* arg) override;
-    // The parameters, under the object's name (0x71009f81e0).
+    /** The parameters, under the object's name. */
     void exchangeParams(ParamArchive& archive) override;
-    // Draws the receivers (0x71009f7c14; name from its lambda).
+    /** Draws the receivers (name from its lambda). */
     void drawEx(CommandBuffer& buffer);
 
     Renderer* m_Renderer;               // 0x630
@@ -48,8 +48,8 @@ public:
     util::Sampler m_Sampler;            // 0x6c8
     std::unique_ptr<element::Manager> m_Elements;  // 0x748
     SceneObj* m_Scene;                  // 0x750: whose models are collected
-    // Cleared by the constructor and never read (provisional name).
-    void* m_Reserved;                   // 0x758
+    // Cleared by the constructor and never read.
+    void* reserved_758;                   // 0x758
     bool m_ReceivesShadowOnBackground;  // 0x760: "useReceiveShadowToBackGround"
 };
 static_assert(sizeof(PlanarShadowReceiver) == 0x770, "PlanarShadowReceiver layout");

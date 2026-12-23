@@ -11,17 +11,15 @@ namespace gfx {
 
 namespace {
 
-// Every slot of the buffer (0x8000 bytes, cleared with one memset of that size).
+/** Every slot of the buffer (0x8000 bytes, cleared with one memset of that size). */
 struct GpuEntries {
     ExtraMaterials::GpuEntry entries[ExtraMaterials::ENTRY_COUNT];
 };
 
 }  // namespace
 
-// 0x71003816dc
 ExtraMaterials::ExtraMaterials(Manager& manager, Renderer& renderer) : m_Manager(&manager), m_Renderer(&renderer) {
-    // A storage buffer: 0x40 is the unordered access flag (the inline copy of the overload at
-    // 0x710024fb1c).
+    // A storage buffer: 0x40 is the unordered access flag.
     m_Buffer.initialize(m_Manager->m_BufferMemory, 0x8000, 0x40);
     m_Buffer.clear<GpuEntries>();
     for (s32 i = 0; i < FIXED_COUNT; i++) {
@@ -30,11 +28,11 @@ ExtraMaterials::ExtraMaterials(Manager& manager, Renderer& renderer) : m_Manager
         if (variation == 1) {
             entry.m_IsVariation = true;
         } else if (variation == 2) {
-            entry.m_Metalness = 1.0f;
+            entry.m_BloomMask = 1.0f;
         }
         entry.m_Type = static_cast<u8>(i) / 3;
-        // FAKE: the dead store keeps the type's reload below past the loop's index simplification,
-        // so the type test stays on the 8-bit index as in main.
+        // FAKE: the dead store keeps the type's reload below past the loop's index simplification, so the
+        // type test stays on the 8-bit index as in the original.
         entry.m_Front[0] = 0.0f;
         // The last three slots are the custom ones.
         if (i >= 27) {
@@ -49,13 +47,12 @@ ExtraMaterials::ExtraMaterials(Manager& manager, Renderer& renderer) : m_Manager
     m_Count = 0;
 }
 
-// 0x7100381a38
 ExtraMaterials::~ExtraMaterials() {
     m_Sampler.finalize();
     m_Buffer.finalize();
 }
 
-// 0x7100381b68
+/** Writes every slot in use into the buffer for this frame. */
 void ExtraMaterials::update() {
     Manager* manager = m_Manager;
     TextureLibrary* library = manager->m_TextureLibrary;
@@ -67,9 +64,10 @@ void ExtraMaterials::update() {
         out->m_FrontZ = entry.m_Front[2];
         out->m_Alpha = entry.m_Alpha;
         out->m_Scale = entry.m_Scale;
-        // FAKE: the sum is taken before the test, as main does (it would otherwise be done only when the direction is negative).
+        // FAKE: the sum is taken before the test, as the original does (it would otherwise be done only when
+        // the direction is negative).
         f32 frontSum = entry.m_Front[0] + entry.m_Front[1];
-        out->m_Metalness = entry.m_Metalness;
+        out->m_BloomMask = entry.m_BloomMask;
         out->m_IsVariation = entry.m_IsVariation ? 1.0f : 0.0f;
         out->m_FacesFront = (entry.m_Direction < 0.0f) & (frontSum > 0.0f) ? 0.0f : 1.0f;
         out->m_Intensity = entry.m_Intensity;
@@ -97,11 +95,11 @@ void ExtraMaterials::update() {
             nn::util::VectorStore(&out->m_Color, c);
             value = 0.0f;
             if (type < 4) {
-                value = m_Renderer->m_MaterialTypeValues[type];
+                value = m_Renderer->m_SpecularGroupToGray[type];
             }
         }
         out->m_Value = value;
-        out->m_Roughness = entry.m_Roughness;
+        out->m_SpecularMaskByAlbedo = entry.m_SpecularMaskByAlbedo;
         out->m_Exposure = exp2f(entry.m_Exposure);
         f32 lit = entry.m_NoLighting ? 0.0f : 1.0f;
         out->m_IsLit = lit;
@@ -134,7 +132,7 @@ void ExtraMaterials::update() {
     m_Buffer.unmap();
 }
 
-// 0x7100381e9c
+/** Puts `entry` in its slot and returns the slot. */
 s32 ExtraMaterials::add(const Entry& entry) {
     s32 slot = entry.m_Slot;
     bool found = true;
@@ -143,14 +141,13 @@ s32 ExtraMaterials::add(const Entry& entry) {
             return entry.m_IsVariation ? 28 : 27;
         }
         if (!entry.m_IsChara) {
-            s32 variation = entry.m_IsVariation ? 1 : (entry.m_IsMetal ? 2 : 0);
+            s32 variation = entry.m_IsVariation ? 1 : (entry.m_HasNoBloom ? 2 : 0);
             slot = variation + entry.m_Type * 3;
         } else if (entry.m_HasCharaSlot) {
             slot = entry.m_CharaSlot * 2 + 21;
         } else {
             // A slot after the fixed ones: the one this key had, else the next one.
             found = false;
-            // An unsigned counter tested signed, the element indexed 64-bit: main's pointer walk.
             for (u32 i = 0; static_cast<s32>(i) < m_Count; i++) {
                 if (m_Entries[FIXED_COUNT + static_cast<u64>(i)].m_Key == entry.m_Key) {
                     slot = FIXED_COUNT + i;

@@ -1,8 +1,7 @@
 #pragma once
 
 // gfx::VatComponent: plays a vertex animation texture on one shape of a model (RTTI name; the
-// shape's "TotalFrame" user data gives the length). Member names are invented
-// (NAME_PROVENANCE.md).
+// shape's "TotalFrame" user data gives the length). Member names are invented.
 
 #include "gfx/model_component.h"
 #include "gfx/util/sampler.h"
@@ -16,18 +15,22 @@ public:
     // The key of the component in gfx::ModelObj::m_Components.
     static const u16 KIND = 0x32;
 
-    VatComponent();            // 0x71009ed214
-    ~VatComponent() override;  // 0x71009ed328
+    VatComponent();
+    ~VatComponent() override;
 
-    // Advances the frame while playing and writes the speed, the frame count and the frame to
-    // the effect parameters of every shape (0x71009ed4e8).
+    /**
+     * Advances the frame while playing and writes the speed, the frame count and the frame to the effect
+     * parameters of every shape.
+     */
     void calc() override;
-    // Binds the sampler to the "_vp0"/"_vr0" textures of the shape's material (0x71009ed63c).
+    /** Binds the sampler to the "_vp0"/"_vr0" textures of the shape's material. */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
-    // Attaches the component to shape `shapeIndex` of `model` and reads the "TotalFrame" user
-    // data of its material (0x71009ed78c; name invented).
+    /**
+     * Attaches the component to shape `shapeIndex` of `model` and reads the "TotalFrame" user data of its
+     * material.
+     */
     void attach(models::DefaultObj* model, s32 shapeIndex);
-    // Whether the animation has reached its end in the direction it plays (name invented).
+    /** Whether the animation has reached its end in the direction it plays. */
     bool isEnd() const { return m_Speed < 0.0f ? m_Frame <= 0.0f : m_Frame >= m_LastFrame; }
 
     models::DefaultObj* m_Model = nullptr;  // 0x20

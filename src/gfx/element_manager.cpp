@@ -14,17 +14,21 @@
 namespace gfx {
 namespace element {
 
-// Marks the commands that draw `element` with its name.
+/** Marks the commands that draw `element` with its name. */
 static inline void InsertDebugMarker(CommandBuffer& buffer, const Element* element) {
     nvnCommandBufferInsertDebugMarker(buffer.current().GetNvnCommandBuffer(),
                                       element->m_Name ? element->m_Name : "(unknown)");
 }
 
-// Adds an element to the list.
+/** Adds an element to the list. */
 void List::add(const Element* element) {
     m_Elements.emplace_back(element);
 }
 
+/**
+ * Draws the elements with the manager's state set `variant` and model shader `shaderType`; returns how many
+ * were drawn.
+ */
 s32 List::draw(CommandBuffer& buffer, s32 variant, s32 stateMask, u64 shaderType) const {
     s32 count = 0;
     const Element* previous = nullptr;
@@ -50,6 +54,7 @@ s32 List::draw(CommandBuffer& buffer, s32 variant, s32 stateMask, u64 shaderType
     return count;
 }
 
+/** Gathers the elements `filter` accepts into the picked list and returns their number. */
 s32 Manager::pickup(const Filter& filter, s32 mode) {
     m_DrawsAll = false;
     m_Picked.clear();
@@ -68,6 +73,7 @@ s32 Manager::pickup(const Filter& filter, s32 mode) {
     return count;
 }
 
+/** The same, then sorts the picked list with `compare`. */
 s32 Manager::pickup(const Filter& filter, const Compare& compare) {
     m_DrawsAll = false;
     m_Picked.clear();
@@ -84,6 +90,7 @@ s32 Manager::pickup(const Filter& filter, const Compare& compare) {
     return count;
 }
 
+/** Picks every element, sorted with `compare`, and returns their number. */
 s32 Manager::pickupAll(const Compare& compare) {
     m_DrawsAll = false;
     m_Picked.clear();
@@ -97,6 +104,7 @@ s32 Manager::pickupAll(const Compare& compare) {
     return count;
 }
 
+/** Gathers the elements `filter` accepts into `list`, sorts them with `compare` and returns their number. */
 s32 Manager::pickup(List* list, const Filter& filter, const Compare& compare) const {
     list->m_Elements.clear();
     list->m_Manager = this;
@@ -113,6 +121,7 @@ s32 Manager::pickup(List* list, const Filter& filter, const Compare& compare) co
     return list->m_Elements.size();
 }
 
+/** The same, sorted farthest first. */
 s32 Manager::pickup(List* list, const Filter& filter) const {
     list->m_Elements.clear();
     list->m_Manager = this;
@@ -129,6 +138,7 @@ s32 Manager::pickup(List* list, const Filter& filter) const {
     return list->m_Elements.size();
 }
 
+/** The same without a sort: `list` keeps the manager's order. */
 s32 Manager::pickupUnsorted(List* list, const Filter& filter) const {
     list->m_Elements.clear();
     list->m_Manager = this;
@@ -143,6 +153,7 @@ s32 Manager::pickupUnsorted(List* list, const Filter& filter) const {
     return list->m_Elements.size();
 }
 
+/** Draws the picked elements with model shader `shaderType`; returns how many were drawn. */
 s32 Manager::drawPicked(CommandBuffer& buffer, s32 stateMask, u64 shaderType) {
     const Element* previous = nullptr;
     s32 count = 0;
@@ -177,7 +188,6 @@ s32 Manager::drawPicked(CommandBuffer& buffer, s32 stateMask, u64 shaderType) {
     return count;
 }
 
-// Inlined into every collect at the link (no copy of its own in main).
 ElementArg::ElementArg() : ElementArgHead(), ElementArgDepth() {
     m_CollectType = 1;
     m_SubType = 0;
@@ -193,6 +203,7 @@ ElementArg::ElementArg() : ElementArgHead(), ElementArgDepth() {
     m_Owner = {};
 }
 
+/** Adds an element drawn by `draw`. */
 void Manager::add(DrawFunc&& draw, const ElementArg& arg) {
     if (m_ElementCount >= m_Capacity) {
         return;
@@ -245,7 +256,7 @@ void Manager::add(DrawFunc&& draw, const ElementArg& arg) {
 namespace gfx {
 namespace element {
 
-// Sets the depth and stencil tests of `state` for `element` drawn in `drawStep` (0x7100243c68).
+/** Sets the depth and stencil tests of `state` for `element` drawn in `drawStep`. */
 void SetupDepthStencilState(s32 drawStep, nn::gfx::DepthStencilState* state, const Element* element, bool depthTest) {
     bool depthWrite;
     if (element->m_BlendType == 6) {
@@ -304,6 +315,7 @@ void SetupDepthStencilState(s32 drawStep, nn::gfx::DepthStencilState* state, con
     }
 }
 
+/** Sets the blend state `element` needs, for its kind of pass and blend type, from state set `variant`. */
 void Manager::setBlendState(CommandBuffer& buffer, const Element* element, s32 variant) const {
     s32 current = buffer.m_Current;
     const nn::gfx::BlendState* state;
@@ -344,9 +356,10 @@ set:
     buffer.m_Buffers[current].SetBlendState(state);
 }
 
-// Sets the blend, rasterizer and depth-stencil states an element needs, only those that differ from the element
-// drawn before it. `stateMask` names states to leave alone (1 blend, 2 rasterizer, 4 depth-stencil).
-// 0x71002411f0
+/**
+ * Sets the blend, rasterizer and depth-stencil states an element needs, only those that differ from the
+ * element drawn before it. `stateMask` names states to leave alone (1 blend, 2 rasterizer, 4 depth-stencil).
+ */
 void Manager::applyStates(CommandBuffer& buffer, const Element* element, const Element* previous, s32 stateMask,
                           s32 drawStep, s32 variant) const {
     if (previous == nullptr) {
@@ -401,8 +414,8 @@ void Manager::applyStates(CommandBuffer& buffer, const Element* element, const E
 namespace gfx {
 namespace element {
 
-// 0x7100241624
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it out of line; clang would inline it.
+// (smaller than the original, or another shape).
 __attribute__((noinline)) Manager::Manager(const InitArg& arg)
     : m_Capacity(arg.m_Capacity),
       m_Name(arg.m_Name ? arg.m_Name : ""),
@@ -417,11 +430,11 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
       m_TaskStateMask(0),
       m_TaskShaderType(0x25),
       m_IsParallel(arg.m_Flag),
-      // FAKE: the stacks cleared explicitly, so their null stores' address is an inbounds field
-      // address and the scheduler moves mem::g_Manager's load above them as in main.
+      // FAKE: the stacks cleared explicitly, so their null stores' address is an inbounds field address and
+      // the scheduler moves mem::g_Manager's load above them as in the original.
       m_TaskStacks{nullptr, nullptr},
-      // FAKE: the assume (no code) ends MemCpyOpt's scan after the stacks' clears, so their memset
-      // stays ahead of this store as in main instead of being placed after it.
+      // FAKE: the assume (no code) ends MemCpyOpt's scan after the stacks' clears, so their memset stays
+      // ahead of this store as in the original instead of being placed after it.
       m_IsRunning((__builtin_assume(arg.m_FrontFace != -1), false)),
       m_FrontFace(arg.m_FrontFace),
       m_DepthTest(true),
@@ -482,8 +495,8 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
         return;
     }
     // Two worker threads, each recording into its own command buffer.
-    // FAKE: a lambda called in place: its locals are placed first in the frame, so the name buffer
-    // gets main's slot at the top (fp-0x20) apart from the state infos.
+    // FAKE: a lambda called in place: its locals are placed first in the frame, so the name buffer gets the
+    // original's slot at the top (fp-0x20) apart from the state infos.
     [this] {
     CommandBuffer::InitArg bufferArg;
     bufferArg.m_Name = nullptr;
@@ -508,8 +521,8 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
         taskArg->m_Index = i;
         taskArg->m_Manager = this;
         m_TaskStacks[i].reset(static_cast<u8*>(mem::g_Manager->Alloc(0x100000, 0x1000, 0)));
-        // FAKE: the stack read back through the address one past the task arguments, so GVN does
-        // not share the clear's address with it (spilled otherwise).
+        // FAKE: the stack read back through the address one past the task arguments, so GVN does not share
+        // the clear's address with it (spilled otherwise).
         nn::os::CreateThread(thread, drawTask, &m_TaskArgs[i], reinterpret_cast<std::unique_ptr<u8[]>*>(&m_TaskArgs[TASK_COUNT])[i].get(), 0x100000, 0x10);
         nn::os::SetThreadCoreMask(thread, i, 1 << i);
         char name[0x20];
@@ -526,8 +539,8 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
     nn::os::StartThread(&m_Threads[1]);
 }
 
-// 0x7100241f84
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it out of line; clang would inline it.
+// (smaller than the original, or another shape).
 __attribute__((noinline)) Manager::~Manager() {
     if (m_IsParallel) {
         m_IsRunning = false;
@@ -563,7 +576,7 @@ __attribute__((noinline)) Manager::~Manager() {
     m_Elements.reset();
 }
 
-// 0x71002436b8
+/** The same on the worker pool when the manager is parallel. */
 void Manager::drawPickedParallel(CommandBuffer& buffer, s32 stateMask, u64 shaderType) {
     if (!m_IsParallel) {
         drawPicked(buffer, stateMask, shaderType);
@@ -595,7 +608,10 @@ void Manager::drawPickedParallel(CommandBuffer& buffer, s32 stateMask, u64 shade
     m_TaskShaderType = 0x25;
 }
 
-// 0x71002437b4
+/**
+ * The body of the two worker threads of a parallel manager: each draws its half of the picked elements into
+ * its own command buffer when drawPickedParallel starts it (the argument is a TaskArg).
+ */
 void Manager::drawTask(void* arg) {
     TaskArg* task = static_cast<TaskArg*>(arg);
     Manager* manager = task->m_Manager;
@@ -642,7 +658,7 @@ void Manager::drawTask(void* arg) {
 
 namespace models {
 
-// Whether the debug element is drawn: never in this version.
+/** Whether the debug element is drawn: never in this version. */
 bool IsDebugElementShown() {
     return false;
 }

@@ -600,9 +600,9 @@ void puniMapCheck(Puni* puni) {
     const math::Vec3& pos = puni->m_Pos;  // read again at each use
     switch (g_PuniSystem->m_YMode) {
     case PUNI_YMODE_MRI_02: {
-        puni->m_Pos.set_y(s_Position2.get_y() + 0.0f);
-        if (IsInSquare(4.9f, s_Position2.get_x() + 0.0f, s_Position2.get_z() - 2.0f, pos.get_x(), pos.get_z())) {
-            puni->m_Pos.set_y(s_Position2.get_y() - g_SwitchWork->m_Depth);
+        puni->m_Pos.set_y(s_Position1.get_y() + 0.0f);
+        if (IsInSquare(4.9f, s_Position1.get_x() + 0.0f, s_Position1.get_z() - 2.0f, pos.get_x(), pos.get_z())) {
+            puni->m_Pos.set_y(s_Position1.get_y() - g_SwitchWork->m_Depth);
         }
         break;
     }
@@ -623,7 +623,7 @@ void puniMapCheck(Puni* puni) {
                 puni->m_Pos.set_y(std::fmax(pos.get_y() - 1.0f, -10.0f));
             }
         } else if (pos.get_x() < 60.0f && pos.get_y() >= -10.0f && pos.get_y() <= 0.0f) {
-            math::Vec3 base = s_Position6;
+            math::Vec3 base = s_Position5;
             f32 z6 = base.get_z();
             f32 z = pos.get_z();
             if (z <= z6 - 5.5f) {
@@ -657,12 +657,12 @@ void puniMapCheck(Puni* puni) {
             puni->m_Pos.set_y(0.0f);
         }
         if (!pouch::g_Switch->getGswf("GSWF_MRI_09_YUKA00")) {
-            if (IsInSquare(3.5f, s_Position6.get_x() + 0.0f, s_Position6.get_z() + 7.5f, pos.get_x(),
+            if (IsInSquare(3.5f, s_Position5.get_x() + 0.0f, s_Position5.get_z() + 7.5f, pos.get_x(),
                            pos.get_z())) {
-                puni->m_Pos.set_y(s_Position6.get_y() + 0.6f);
-            } else if (IsInSquare(4.5f, s_Position6.get_x() + 0.0f, s_Position6.get_z() + 8.5f,
+                puni->m_Pos.set_y(s_Position5.get_y() + 0.6f);
+            } else if (IsInSquare(4.5f, s_Position5.get_x() + 0.0f, s_Position5.get_z() + 8.5f,
                                   pos.get_x(), pos.get_z())) {
-                puni->m_Pos.set_y(s_Position6.get_y() + 0.0f);
+                puni->m_Pos.set_y(s_Position5.get_y() + 0.0f);
             }
         }
         break;
@@ -670,9 +670,9 @@ void puniMapCheck(Puni* puni) {
     case PUNI_YMODE_MRI_12: {
         puni->m_Pos.set_y(0.0f);
         if (!pouch::g_Switch->getGswf("GSWF_MRI_12_YUKA00")) {
-            if (IsInSquare(3.5f, s_Position7.get_x() - 4.5f, s_Position7.get_z() - 6.4f, pos.get_x(),
+            if (IsInSquare(3.5f, s_Position6.get_x() - 4.5f, s_Position6.get_z() - 6.4f, pos.get_x(),
                            pos.get_z())) {
-                puni->m_Pos.set_y(s_Position7.get_y() + 0.6f);
+                puni->m_Pos.set_y(s_Position6.get_y() + 0.6f);
             }
         }
         break;
@@ -693,11 +693,11 @@ void puniMapCheck(Puni* puni) {
     case PUNI_YMODE_MRI_16_00: {
         u32 oldFlags2 = puni->m_Flags2;
         puni->m_Flags2 &= ~PUNI_FLAG2_KAIDANHOSEI;
-        if (pos.get_y() <= s_Position9.get_y() - 20.0f && pos.get_y() >= s_Position9.get_y() - 40.0f) {
-            if (pos.get_x() <= s_Position9.get_x() + 4.0f && pos.get_x() >= s_Position9.get_x() - 21.0f &&
-                pos.get_z() <= s_Position9.get_z() - 7.646314f && pos.get_z() >= s_Position9.get_z() - 20.0f) {
-                f32 x9 = s_Position9.get_x();
-                f32 y9 = s_Position9.get_y();
+        if (pos.get_y() <= s_Position8.get_y() - 20.0f && pos.get_y() >= s_Position8.get_y() - 40.0f) {
+            if (pos.get_x() <= s_Position8.get_x() + 4.0f && pos.get_x() >= s_Position8.get_x() - 21.0f &&
+                pos.get_z() <= s_Position8.get_z() - 7.646314f && pos.get_z() >= s_Position8.get_z() - 20.0f) {
+                f32 x9 = s_Position8.get_x();
+                f32 y9 = s_Position8.get_y();
                 f32 x = pos.get_x();
                 f32 y;
                 if (x <= x9 - 19.0f) {
@@ -722,19 +722,19 @@ void puniMapCheck(Puni* puni) {
                     y = y9 - 40.0f;
                 }
                 puni->m_Pos.set_y(y);
-                if (y < s_Position9.get_y() - 32.0f && y > s_Position9.get_y() - 40.0f) {
+                if (y < s_Position8.get_y() - 32.0f && y > s_Position8.get_y() - 40.0f) {
                     puni->m_Flags2 |= PUNI_FLAG2_KAIDANHOSEI;
                 }
             }
-            if (pos.get_x() <= s_Position9.get_x() + 4.0f && pos.get_x() >= s_Position9.get_x() - 20.0f &&
-                pos.get_z() > s_Position9.get_z() - 7.646314f && pos.get_z() < s_Position9.get_z() + 20.0f) {
-                puni->m_Pos.set_y(s_Position9.get_y() - 40.0f);
+            if (pos.get_x() <= s_Position8.get_x() + 4.0f && pos.get_x() >= s_Position8.get_x() - 20.0f &&
+                pos.get_z() > s_Position8.get_z() - 7.646314f && pos.get_z() < s_Position8.get_z() + 20.0f) {
+                puni->m_Pos.set_y(s_Position8.get_y() - 40.0f);
             }
         }
         if (!(puni->m_Flags2 & (PUNI_FLAG2_ENEMY_HIT | PUNI_FLAG2_KAIDANHOSEI)) &&
             (oldFlags2 & PUNI_FLAG2_KAIDANHOSEI)) {
-            if (pos.get_z() > s_Position9.get_z() - 7.646314f &&
-                puni->m_PrevPos.get_z() <= s_Position9.get_z() - 7.646314f) {
+            if (pos.get_z() > s_Position8.get_z() - 7.646314f &&
+                puni->m_PrevPos.get_z() <= s_Position8.get_z() - 7.646314f) {
                 puni->m_Pos = puni->m_PrevPos;
                 puni->m_Pos.set_z(pos.get_z() - 2e-5f);
             }
@@ -744,15 +744,15 @@ void puniMapCheck(Puni* puni) {
     case PUNI_YMODE_MRI_16_01: {
         u32 oldFlags2 = puni->m_Flags2;
         puni->m_Flags2 &= ~PUNI_FLAG2_KAIDANHOSEI;
-        if (pos.get_y() <= s_Position9.get_y() + 10.0f && pos.get_y() >= s_Position9.get_y() - 0.001f) {
-            if (pos.get_x() <= s_Position9.get_x() + 4.0f && pos.get_x() >= s_Position9.get_x() - 20.0f &&
-                pos.get_z() > s_Position9.get_z() - 20.0f && pos.get_z() < s_Position9.get_z() + 20.0f) {
-                puni->m_Pos.set_y(s_Position9.get_y() + 0.0f);
+        if (pos.get_y() <= s_Position8.get_y() + 10.0f && pos.get_y() >= s_Position8.get_y() - 0.001f) {
+            if (pos.get_x() <= s_Position8.get_x() + 4.0f && pos.get_x() >= s_Position8.get_x() - 20.0f &&
+                pos.get_z() > s_Position8.get_z() - 20.0f && pos.get_z() < s_Position8.get_z() + 20.0f) {
+                puni->m_Pos.set_y(s_Position8.get_y() + 0.0f);
             }
-            if (pos.get_x() <= s_Position9.get_x() + 4.0f && pos.get_x() >= s_Position9.get_x() - 21.0f &&
-                pos.get_z() <= s_Position9.get_z() + 6.000006f && pos.get_z() >= s_Position9.get_z() - 1.000012f) {
-                f32 x9 = s_Position9.get_x();
-                f32 y9 = s_Position9.get_y();
+            if (pos.get_x() <= s_Position8.get_x() + 4.0f && pos.get_x() >= s_Position8.get_x() - 21.0f &&
+                pos.get_z() <= s_Position8.get_z() + 6.000006f && pos.get_z() >= s_Position8.get_z() - 1.000012f) {
+                f32 x9 = s_Position8.get_x();
+                f32 y9 = s_Position8.get_y();
                 f32 x = pos.get_x();
                 f32 y;
                 if (x <= x9 - 19.0f) {
@@ -777,20 +777,20 @@ void puniMapCheck(Puni* puni) {
                     y = y9 + 0.0f;
                 }
                 puni->m_Pos.set_y(y);
-                if (y < s_Position9.get_y() + 8.0f && y > s_Position9.get_y() - 0.001f) {
+                if (y < s_Position8.get_y() + 8.0f && y > s_Position8.get_y() - 0.001f) {
                     puni->m_Flags2 |= PUNI_FLAG2_KAIDANHOSEI;
                 }
             }
         }
         if (!(puni->m_Flags2 & (PUNI_FLAG2_ENEMY_HIT | PUNI_FLAG2_KAIDANHOSEI)) &&
             (oldFlags2 & PUNI_FLAG2_KAIDANHOSEI)) {
-            if (pos.get_z() > s_Position9.get_z() + 6.000006f &&
-                puni->m_PrevPos.get_z() <= s_Position9.get_z() + 6.000006f) {
+            if (pos.get_z() > s_Position8.get_z() + 6.000006f &&
+                puni->m_PrevPos.get_z() <= s_Position8.get_z() + 6.000006f) {
                 puni->m_Pos = puni->m_PrevPos;
                 puni->m_Pos.set_z(pos.get_z() - 2e-5f);
             }
-            if (pos.get_z() < s_Position9.get_z() - 1.000012f &&
-                puni->m_PrevPos.get_z() >= s_Position9.get_z() - 1.000012f) {
+            if (pos.get_z() < s_Position8.get_z() - 1.000012f &&
+                puni->m_PrevPos.get_z() >= s_Position8.get_z() - 1.000012f) {
                 puni->m_Pos = puni->m_PrevPos;
                 puni->m_Pos.set_z(pos.get_z() + 2e-5f);
             }
@@ -1530,7 +1530,7 @@ void InitPuniCallback() {
             param.words[1] = -1;
             param.kind = "Mobj_BubbleSoap";
             param.extra = 0;
-            param.pad_40 = false;
+            param.reserved_40 = false;
             param.dispos = nullptr;
             param.isAobj = false;
             param.name = "Mobj_BubbleSoap";

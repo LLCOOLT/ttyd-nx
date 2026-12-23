@@ -1,10 +1,7 @@
 #pragma once
 
-// Render objects that the gfx natives look up by name in the renderer (gfx::Renderer::find) and
-// set directly. The class names and bases are RTTI's; only the members the natives use are mapped,
-// and their names follow the natives (NAME_PROVENANCE.md). Each class declares its destructor out
-// of line: the classes are defined in units not decompiled yet, which hold their vtables and
-// typeinfo.
+// Render objects that the gfx script functions look up by name in the renderer (gfx::Renderer::find) and set
+// directly. The members are named after the script functions that use them.
 
 #include <cstddef>
 #include <functional>
@@ -37,15 +34,15 @@ enum SpecialMaskFlag : s32;
 enum CollectType : u64;
 class Camera;
 
-// "EventFilter": the event scripts' full-screen filter (fills, masks and the dark frame).
+/** "EventFilter": the event scripts' full-screen filter (fills, masks and the dark frame). */
 class EventFilter : public ScreenSpaceObj {
 public:
-    // A lit circle in the dark frame.
+    /** A lit circle in the dark frame. */
     struct DarkFrame {
         nn::util::Float3 m_Position;  // 0x00
         f32 m_Radius;                 // 0x0c
     };
-    // How a layer fills the screen.
+    /** How a layer fills the screen. */
     enum FillType {
         FILL_NONE = 0,
         FILL_COLOR = 1,
@@ -53,7 +50,7 @@ public:
         // The scene in monochrome at m_FillStrength (Ms. Mowz's mono_main).
         FILL_MONO = 3,
     };
-    // One of the two layers of the filter.
+    /** One of the two layers of the filter. */
     struct Layer {
         f32 m_Brightness = 0.0f;          // 0x00
         u8 pad_04[0x10 - 0x04];
@@ -68,16 +65,15 @@ public:
     static const s32 LAYER_COUNT = 2;
     static const s32 DARK_FRAME_MAX = 256;
 
-    explicit EventFilter(Manager& manager);  // 0x7100396d30
-    ~EventFilter() override;                 // 0x7100397c78
-    // Writes the layers' and the dark frame's constant buffers (0x710039813c).
+    explicit EventFilter(Manager& manager);
+    ~EventFilter() override;
+    /** Writes the layers' and the dark frame's constant buffers. */
     void calc() override;
-    // Draws the filter in its own place unless the pass mode draws it elsewhere (0x71003989e8).
+    /** Draws the filter in its own place unless the pass mode draws it elsewhere. */
     void draw(CommandBuffer& buffer) override;
-    // Event 1 resets the filter and hides it (0x7100399d94).
+    /** Event 1 resets the filter and hides it. */
     bool onEvent(s32 event, const void* arg) override;
-    // Clears the layers, the masks and the dark frames (inlined into onEvent's event 1, the
-    // BeginFilter natives and ChuchurinaMonoCaptureEvent).
+    /** Clears the layers, the masks and the dark frames. */
     void reset() {
         for (Layer& layer : m_Layers) {
             layer.m_Brightness = 0.0f;
@@ -93,29 +89,28 @@ public:
         m_LayerCount = 1;
         m_UsesSpecialDarkFrame = false;
         // FAKE: __builtin_annotation(m_DarkFrames): keeps &m_DarkFrames[0] materialized before
-        // m_SpecialDarkColor so GreedyRA assigns m_EventFilter and ConstantZero to main's registers
+        // m_SpecialDarkColor so GreedyRA assigns m_EventFilter and ConstantZero to the original's registers
         // and PostGenericScheduler keeps add before str.
         DarkFrame* dark = reinterpret_cast<DarkFrame*>(
             __builtin_annotation(reinterpret_cast<uintptr_t>(m_DarkFrames), "fake"));
         m_SpecialDarkColor = nn::util::Vector3f::ConstantZero;
         m_SpecialDarkAlpha = 1.0f;
         m_DarkFrameCount = -1;
-        // Kept (possibly original): unroll_count(4): main's loop is unrolled by 4 from the first frame's
-        // address; the default unroll forms the addresses from the last one.
+        // FAKE: unroll_count(4): the original's loop is unrolled by 4 from the first frame's address; the
+        // default unroll forms the addresses from the last one.
 #pragma clang loop unroll_count(4)
         for (s32 i = 0; i < DARK_FRAME_MAX; i++) {
-            // The position and the radius are stored as one vector (as AddDarkFrameData).
+            /** The position and the radius are stored as one vector (as AddDarkFrameData). */
             nn::util::VectorStore(reinterpret_cast<nn::util::Float4*>(&dark[i]),
                                   math::Vec4(0.0f, 0.0f, 0.0f, -1.0f));
         }
         m_NoDepthTestWhenMask = false;
     }
-    // Draws the filter in the stage m_DrawStage names (0x7100398a08; name from its lambdas).
+    /** Draws the filter in the stage m_DrawStage names (name from its lambdas). */
     void drawCore(CommandBuffer& buffer);
-    // Marks the stencil where the masking elements are; returns whether there are any (inlined into drawCore;
-    // RTTI names it).
+    /** Marks the stencil where the masking elements are; returns whether there are any. */
     bool _writeStencilOnDrawMask(CommandBuffer& buffer);
-    // Marks the stencil where the elements of layer `layer` are (inlined into drawCore).
+    /** Marks the stencil where the elements of layer `layer` are. */
     void _writeStencilOnLayerMask(CommandBuffer& buffer, s32 layer);
 
     // The size of the constant buffers.
@@ -176,22 +171,22 @@ static_assert(offsetof(EventFilter::DarkFrame, m_Radius) == 0xc, "EventFilter::D
 static_assert(sizeof(EventFilter::Layer) == 0x30, "EventFilter::Layer layout");
 static_assert(offsetof(EventFilter::Layer, m_FillTypeChanged) == 0x2c, "EventFilter::Layer layout");
 
-// The stencil shadows of the map (the world's graphics object keeps one).
+/** The stencil shadows of the map (the world's graphics object keeps one). */
 class StencilShadowObj : public ScreenSpaceObj {
 public:
-    explicit StencilShadowObj(Manager& manager);  // 0x710036a85c
-    ~StencilShadowObj() override;  // 0x710036bfc8
-    // Gathers the shadow casters and fills the skeleton blocks (0x710036ca14).
+    explicit StencilShadowObj(Manager& manager);
+    ~StencilShadowObj() override;
+    /** Gathers the shadow casters and fills the skeleton blocks. */
     void calc() override;
-    void draw(CommandBuffer& buffer) override;          // 0x710036de50
-    // Handles event 0 only (0x710036ed1c).
+    void draw(CommandBuffer& buffer) override;
+    /** Handles event 0 only. */
     bool onEvent(s32 event, const void* arg) override;
-    // Builds the states the shadow volumes are drawn with (inlined into the constructor; main
-    // names its lambdas).
+    /** Builds the states the shadow volumes are drawn with. */
     void _initializeVolumePrimitive();
 
-    // The caster kinds (bone user data ShadowType 3, 4, 2 and 5). draw goes box, ellipse, circle,
-    // richbox.
+    /**
+     * The caster kinds (bone user data ShadowType 3, 4, 2 and 5). draw goes box, ellipse, circle, richbox.
+     */
     enum Kind {
         KIND_BOX = 0,
         KIND_CIRCLE = 1,
@@ -203,7 +198,7 @@ public:
     static const s32 BOX_SKELETON_SIZE = 0x10000;
     static const s32 RICH_SKELETON_SIZE = 0xc000;
 
-    // The casters of one kind: their per-instance constants and their count.
+    /** The casters of one kind: their per-instance constants and their count. */
     struct VolumeInstances {
         UniformBuffer m_Skeleton;  // 0x00
         s32 m_Count = 0;           // 0xa0
@@ -262,7 +257,7 @@ static_assert(offsetof(StencilShadowObj, m_VolumeStates2) == 0xf80, "StencilShad
 static_assert(offsetof(StencilShadowObj, m_ClearState) == 0x1028, "StencilShadowObj layout");
 static_assert(sizeof(StencilShadowObj) == 0x1050, "StencilShadowObj layout");
 
-// "OceanFog": a fog shaped by a mesh.
+/** "OceanFog": a fog shaped by a mesh. */
 class ShapedFog : public ScreenSpaceObj {
 public:
     // The fog's modes; the alphas are set only in MODE_ALPHA.
@@ -283,36 +278,37 @@ static_assert(sizeof(ShapedFog) == 0xdb0, "ShapedFog layout");
 static_assert(offsetof(ShapedFog, m_Mode) == 0xc80, "ShapedFog layout");
 static_assert(offsetof(ShapedFog, m_HeightAlphaBase) == 0xdac, "ShapedFog layout");
 
-// "CaptureImage": copies the scene into an image that a model's material can show.
+/** "CaptureImage": copies the scene into an image that a model's material can show. */
 class CaptureImage : public ScreenSpaceObj, private UtilMixin {
 public:
-    // What m_CopyType picks: the copy inside the stencil mask, outside it, or the whole screen.
+    /** What m_CopyType picks: the copy inside the stencil mask, outside it, or the whole screen. */
     enum {
         COPY_TYPE_MASKED,
         COPY_TYPE_UNMASKED,
         COPY_TYPE_FULL,
     };
 
-    // A capture's texture view and its descriptor slot.
+    /** A capture's texture view and its descriptor slot. */
     struct StackTexture {
         const nn::gfx::TextureView* m_View = nullptr;  // 0x00
         nn::gfx::DescriptorSlot m_Slot;      // 0x08
     };
 
-    explicit CaptureImage(Manager& manager);  // 0x71009cc56c
-    ~CaptureImage() override;                 // 0x71009ccfb4
-    // Starts a requested capture while m_HoldsCapture is set, follows the screen size and gives
-    // the monitor components of the scene's models the viewport (0x71009cd21c).
+    explicit CaptureImage(Manager& manager);
+    ~CaptureImage() override;
+    /**
+     * Starts a requested capture while m_HoldsCapture is set, follows the screen size and gives the monitor
+     * components of the scene's models the viewport.
+     */
     void calc() override;
-    // Clears the captures when asked, then copies the frame into the capture (0x71009cd484).
+    /** Clears the captures when asked, then copies the frame into the capture. */
     void draw(CommandBuffer& buffer) override;
-    // Event 1 ends the viewport (0x71009ce278).
+    /** Event 1 ends the viewport. */
     bool onEvent(s32 event, const void* arg) override;
-    // Writes the stencil mask of the scene's elements of model shader 0xd (0x71009cdbc0; name
-    // from its lambda's RTTI).
+    /** Writes the stencil mask of the scene's elements of model shader 0xd (name from its lambda's RTTI). */
     void _writeStencilMask(CommandBuffer& buffer);
 
-    // Captures the scene at the next frame, `copyType` choosing what is copied.
+    /** Captures the scene at the next frame, `copyType` choosing what is copied. */
     void requestCapture(s32 copyType) {
         m_CopyType = copyType;
         if (!m_IsCaptureRequested) {
@@ -326,12 +322,13 @@ public:
         }
     }
 
-    // Shows the captured image on material `material` (all of them when null) of model `model`
-    // in scene `scene` (0x71009cdeac).
+    /**
+     * Shows the captured image on material `material` (all of them when null) of model `model` in scene
+     * `scene`.
+     */
     void setToModel(const char* model, const char* scene, const char* material, const char* suffix,
                     bool useStackTex);
-    // Draws the captured image over the scene, inside the stencil mask when `masked` is set
-    // (0x71009ce29c; provisional name).
+    /** Draws the captured image over the scene, inside the stencil mask when `masked` is set. */
     void drawBlend(CommandBuffer& buffer, bool masked);
 
     SceneObj* m_Scene = nullptr;    // 0x630: whose models and elements the capture uses
@@ -342,12 +339,12 @@ public:
     // Copy inside and outside the stencil mask (COPY_TYPE_MASKED and COPY_TYPE_UNMASKED).
     nn::gfx::DepthStencilState m_InsideMaskDepthStencil;   // 0x678
     nn::gfx::DepthStencilState m_OutsideMaskDepthStencil;  // 0x694
-    // Destroyed with the object; nothing in the unit sets them (types not traced).
+    /** Destroyed with the object; nothing in the unit sets them (types unknown). */
     std::function<void()> m_Callback;   // 0x6b0
     std::function<void()> m_Callback2;  // 0x6e0
     // "filter"/"copy", by m_FlipType: v_flip 0 and 1.
     std::shared_ptr<Shader> m_CopyShaders[2];  // 0x710
-    // The two captures (m_StackIndex picks the newest; provisional name).
+    // The two captures (m_StackIndex picks the newest).
     ColorBuffer* m_StackBuffers[2];  // 0x730: "capture_r10g10b10a2" and "capture_r10g10b10a2-1"
     StackTexture m_StackTextures[2];  // 0x740: the captures' first views
     util::Sampler m_LinearSampler;    // 0x760
@@ -360,8 +357,7 @@ public:
     s32 m_CaptureIndex;         // 0x874
     bool m_IsCaptureRequested;  // 0x878
     bool m_IsCaptured;          // 0x879
-    // Cleared when a model fade with a filter animation ends (fade::FadeSubModel::exec;
-    // provisional name).
+    // Cleared when a model fade with a filter animation ends (fade::FadeSubModel::exec).
     bool m_HoldsCapture;        // 0x87a
     u8 pad_87b[0x880 - 0x87b];
     // A plain vector: the constructor does not clear it before setting it.
@@ -376,7 +372,7 @@ public:
     UniformBuffer m_BlendConstants;         // 0x960: 8 bytes, zero, slot 4 of drawBlend's stages
     // The alpha-only blend the masked capture's second copy is drawn with.
     nn::gfx::BlendState m_AlphaBlend;       // 0xa00
-    // _writeStencilMask draws the mask only while it is set (provisional name).
+    // _writeStencilMask draws the mask only while it is set.
     bool m_WritesStencilMask;   // 0xa28
     bool m_UsesViewport;        // 0xa29
 };
@@ -389,20 +385,19 @@ static_assert(offsetof(CaptureImage, m_UsesViewport) == 0xa29, "CaptureImage lay
 static_assert(sizeof(CaptureImage::StackTexture) == 0x10, "CaptureImage::StackTexture layout");
 static_assert(offsetof(CaptureImage::StackTexture, m_Slot) == 0x8, "CaptureImage::StackTexture layout");
 
-// "CaptureImageUI": the capture of the 2D layer (src/gfx/capture_image_ui.cpp).
+/** "CaptureImageUI": the capture of the 2D layer (src/gfx/capture_image_ui.cpp). */
 class CaptureImageUI : public ScreenSpaceObj, private UtilMixin {
 public:
-    // Inlined into wld::GfxObj::initialize ("CaptureImageUI").
+    /** Inlined into wld::GfxObj::initialize ("CaptureImageUI"). */
     CaptureImageUI(Manager& manager, const InitArg& arg)
         : ScreenSpaceObj(manager, arg),
           m_Scene(nullptr),
           m_Camera(nullptr),
           m_IsCaptureRequested(false),
           m_IsCaptureKept(false) {}
-    ~CaptureImageUI() override;                 // 0x710094cf28
-    void calc() override;                       // 0x710094d0d8
-    // Draws the scene's elements collected with flag 0x80 into the "CaptureImage" target
-    // (0x710094d110).
+    ~CaptureImageUI() override;
+    void calc() override;
+    /** Draws the scene's elements collected with flag 0x80 into the "CaptureImage" target. */
     void draw(CommandBuffer& buffer) override;
 
     SceneObj* m_Scene;          // 0x630: the 2D layer's scene
@@ -414,24 +409,26 @@ static_assert(sizeof(CaptureImageUI) == 0x650, "CaptureImageUI layout");
 static_assert(offsetof(CaptureImageUI, m_Scene) == 0x630, "CaptureImageUI layout");
 static_assert(offsetof(CaptureImageUI, m_IsCaptureKept) == 0x641, "CaptureImageUI layout");
 
-// "OverWriteColor": paints the scene over with a colour that blends in along a direction.
+/** "OverWriteColor": paints the scene over with a colour that blends in along a direction. */
 class OverWriteColor : public ScreenSpaceObj, private UtilMixin {
 public:
-    explicit OverWriteColor(Manager& manager);  // 0x71009ea934
-    ~OverWriteColor() override;                 // 0x71009eb0a4
-    // Follows the screen size and writes the parameters to m_UniformBuffer (0x71009eb314).
+    explicit OverWriteColor(Manager& manager);
+    ~OverWriteColor() override;
+    /** Follows the screen size and writes the parameters to m_UniformBuffer. */
     void calc() override;
-    // Paints the scene over, then, with m_EnablesBlendEX, blends the "owc_mask" decals and the
-    // blend-type 1 and 2 elements in (0x71009eb430).
+    /**
+     * Paints the scene over, then, with m_EnablesBlendEX, blends the "owc_mask" decals and the blend-type 1
+     * and 2 elements in.
+     */
     void draw(CommandBuffer& buffer) override;
-    // Event 1 puts back the default parameters (0x71009ebbe0).
+    /** Event 1 puts back the default parameters. */
     bool onEvent(s32 event, const void* arg) override;
-    // Paints the scene over (0x71009eb8ec; name from its lambda, the flag is not traced).
+    /** Paints the scene over (name from its lambda's type). */
     void _drawCore(CommandBuffer& buffer, bool afterReflection);
-    // The blend pass of draw (name from its lambdas; inlined into draw).
+    /** The blend pass of draw (name from its lambdas). */
     void _drawCoreExBlend(CommandBuffer& buffer, bool afterReflection);
 
-    // The constants of constant buffer slot 12 (0x40 bytes).
+    /** The constants of constant buffer slot 12 (0x40 bytes). */
     struct Params {
         nn::util::Float3 m_Position;   // 0x00: m_Position + m_SeedOffset
         f32 m_BlendWidth;              // 0x0c
@@ -443,7 +440,7 @@ public:
         f32 m_PositionOffset;          // 0x2c
         f32 m_AxisZBlend;              // 0x30: 1 or 0
         f32 m_FillMode;                // 0x34: 1 or 0
-        u32 m_Reserved[2];             // 0x38
+        u32 reserved_38[2];             // 0x38
     };
 
     SceneObj* m_Scene;                          // 0x630: whose elements are painted
@@ -493,24 +490,24 @@ static_assert(sizeof(OverWriteColor::Settings) == 0x50, "OverWriteColor::Setting
 static_assert(offsetof(OverWriteColor::Settings, m_WaveFrequency) == 0x20, "OverWriteColor::Settings layout");
 static_assert(offsetof(OverWriteColor::Settings, m_EnablesAxisZBlend) == 0x44, "OverWriteColor::Settings layout");
 
-// "EventFeedbackBlurFilter": the blur the envBlur natives switch on for a time.
+/** "EventFeedbackBlurFilter": the blur the envBlur natives switch on for a time. */
 class EventFeedbackBlurFilter : public ScreenSpaceObj {
 public:
     // How long the blur lasts.
     static const s32 MODE_CONTINUOUS = 0;
     static const s32 MODE_ONCE = 1;
 
-    explicit EventFeedbackBlurFilter(Manager& manager);  // 0x7100950924
-    ~EventFeedbackBlurFilter() override;  // 0x7100950bdc
-    // Follows the screen size and, while the blur runs, writes its strength (0x7100950cf0).
+    explicit EventFeedbackBlurFilter(Manager& manager);
+    ~EventFeedbackBlurFilter() override;
+    /** Follows the screen size and, while the blur runs, writes its strength. */
     void calc() override;
-    // Blends the last capture over the frame, then captures the frame (0x7100950e44).
+    /** Blends the last capture over the frame, then captures the frame. */
     void draw(CommandBuffer& buffer) override;
-    bool onEvent(s32 event, const void* arg) override;  // 0x710095125c: handles none
-    // Stops the blur and hides the filter when reading (0x7100951264).
+    bool onEvent(s32 event, const void* arg) override;  // handles none
+    /** Stops the blur and hides the filter when reading. */
     void exchangeParams(ParamArchive& archive) override;
 
-    // The strength of the blend of the last capture.
+    /** The strength of the blend of the last capture. */
     struct Params {
         f32 m_Rate;  // 0x00
     };
@@ -541,18 +538,19 @@ static_assert(sizeof(EventFeedbackBlurFilter::Params) == 0x4, "EventFeedbackBlur
 namespace filters {
 class Silhouette : public ScreenSpaceObj {
 public:
-    // Draws the elements collected as `collectType` whose mask flag is `maskFlag` as a silhouette
-    // where they are behind the map; `stencilMask` picks the stencil bits tested (0 for none)
-    // (0x7100368318; the parameter names are invented).
+    /**
+     * Draws the elements collected as `collectType` whose mask flag is `maskFlag` as a silhouette where they
+     * are behind the map; `stencilMask` picks the stencil bits tested (0 for none).
+     */
     Silhouette(Manager& manager, CollectType collectType, SpecialMaskFlag maskFlag,
                SpecialMaskFlag hiddenMaskFlag, s32 stencilMask, bool drawsFill);
-    ~Silhouette() override;  // 0x7100368be8
-    // Follows the screen size and runs the fade (0x7100368efc).
+    ~Silhouette() override;
+    /** Follows the screen size and runs the fade. */
     void calc() override;
-    void draw(CommandBuffer& buffer) override;          // 0x71003692dc
-    // Event 1 (a scene change) releases the fix and resets the threshold (0x710036a090).
+    void draw(CommandBuffer& buffer) override;
+    /** Event 1 (a scene change) releases the fix and resets the threshold. */
     bool onEvent(s32 event, const void* arg) override;
-    // Adds a mask id to the ones draw lets through (0x7100369f68).
+    /** Adds a mask id to the ones draw lets through. */
     void addMaskId(s32 id);
 
     // The fix modes of FixPlayerSilhouette.
@@ -595,13 +593,12 @@ public:
     nn::gfx::DepthStencilState m_MaskTest;            // 0x7b4
     nn::gfx::DepthStencilState m_StencilTest;         // 0x7d0
     u8 pad_7ec[0x7f0 - 0x7ec];
-    // Called before the silhouette is drawn (wld::GfxObj draws the deferred effects with it; the
-    // name is provisional).
+    /** Called before the silhouette is drawn (wld::GfxObj draws the deferred effects with it). */
     std::function<void(CommandBuffer&)> m_PreDraw;  // 0x7f0
     UniformBuffer m_FillUniform;                      // 0x820: 4 bytes
     std::vector<s32> m_MaskIds;                       // 0x8c0: addMaskId
     u8 pad_8d8[0x8e0 - 0x8d8];
-    // Gives the screen position the silhouette is centred on (provisional name).
+    /** Gives the screen position the silhouette is centred on. */
     std::function<void(s32&, s32&)> m_GetScreenPos;  // 0x8e0
     nn::gfx::Sampler m_Sampler;                       // 0x910
     nn::gfx::DescriptorSlot m_SamplerSlot;            // 0x988
@@ -623,22 +620,22 @@ static_assert(offsetof(Silhouette, m_FillBlendTargetMemory) == 0x768, "Silhouett
 static_assert(offsetof(Silhouette, m_GetScreenPos) == 0x8e0, "Silhouette layout");
 static_assert(offsetof(Silhouette, m_SavedThresholdEnd) == 0x9ac, "Silhouette layout");
 
-// "FXAA": the anti-aliasing pass, which also applies the sepia filter.
+/** "FXAA": the anti-aliasing pass, which also applies the sepia filter. */
 class Fxaa : public ScreenSpaceObj {
 public:
-    // Builds both passes' shaders, the constants and the sampler (0x7100255490).
+    /** Builds both passes' shaders, the constants and the sampler. */
     explicit Fxaa(Manager& manager);
-    ~Fxaa() override;  // 0x710025595c
-    // Writes the next constant buffer: the texel size of the screen, the luma weights and the
-    // sepia colour (0x7100255ab4).
+    ~Fxaa() override;
+    /**
+     * Writes the next constant buffer: the texel size of the screen, the luma weights and the sepia colour.
+     */
     void calc() override;
-    void draw(CommandBuffer& buffer) override;  // 0x7100255c70
+    void draw(CommandBuffer& buffer) override;
 
     u8 pad_614[0x618 - 0x614];
     // The pass without and with the sepia filter (picked by m_SepiaAlpha != 0).
     std::shared_ptr<Shader> m_Shaders[2];  // 0x618
     UniformBuffer m_Uniform;               // 0x638: the pass's constants
-    // Main sets these by member initialisers: the scale is stored before the sampler's constructor.
     f32 m_TexelScaleX = 1.0f;              // 0x6d8: times the texel width of the screen
     f32 m_TexelScaleY = 1.0f;              // 0x6dc
     nn::gfx::DescriptorSlot m_SamplerSlot;  // 0x6e0
@@ -655,20 +652,20 @@ static_assert(offsetof(Fxaa, m_Shaders) == 0x618, "Fxaa layout");
 static_assert(offsetof(Fxaa, m_SepiaAlpha) == 0x780, "Fxaa layout");
 }  // namespace filters
 
-// "fldForwardDefault": the field's forward-rendered scene.
+/** "fldForwardDefault": the field's forward-rendered scene. */
 class SceneObjForwardDefault : public SceneObj {
 public:
-    explicit SceneObjForwardDefault(Manager& manager);          // 0x7100331a18
-    ~SceneObjForwardDefault() override;                         // 0x7100331c14
-    void draw(CommandBuffer& buffer) override;                  // 0x7100331d9c
-    s32 _pickupCore(const element::Manager* manager) override;  // 0x7100331cd4
-    // Draws the post-draw elements (shader 13) after the scene (inlined into draw).
+    explicit SceneObjForwardDefault(Manager& manager);
+    ~SceneObjForwardDefault() override;
+    void draw(CommandBuffer& buffer) override;
+    s32 _pickupCore(const element::Manager* manager) override;
+    /** Draws the post-draw elements (shader 13) after the scene. */
     void _postDraw(CommandBuffer& buffer, int taskIndex);
 
     // In the tail padding of SceneObj.
-    bool m_DrawsScene = true;           // 0x6e5: set by the constructor (provisional name)
+    bool m_DrawsScene = true;  // 0x6e5: set by the constructor
     bool m_EnablesPostDraw = false;     // 0x6e6: the SetEnablePostDraw_ForwardDefault native
-    // The scene picks the elements whose flag 0x10000 equals this (provisional name).
+    // The scene picks the elements whose flag 0x10000 equals this.
     bool m_PicksLateElements = false;   // 0x6e7
     nn::gfx::DepthStencilState m_DepthStencil;  // 0x6e8
 };

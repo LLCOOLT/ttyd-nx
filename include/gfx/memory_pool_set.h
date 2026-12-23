@@ -2,8 +2,7 @@
 
 // gfx::MemoryPoolSet (named by the RTTI of wld::GfxObj::createMemoryPoolSet's deleter lambda and
 // of `gfx::Manager::delayDelete<gfx::MemoryPoolSet>`): GPU memory pools a scene's render objects
-// take their memory from, grown one pool at a time. Member names are invented
-// (NAME_PROVENANCE.md).
+// take their memory from, grown one pool at a time. Member names are invented.
 
 #include <string>
 #include <vector>
@@ -20,31 +19,33 @@ struct GpuMemory;
 class MemoryPoolSet {
 public:
     explicit MemoryPoolSet(Manager* manager) : m_Manager(manager) {}
-    // Gives each pool back to its manager (inlined into Manager::delayDelete's DelayT::exec).
+    /** Gives each pool back to its manager. */
     ~MemoryPoolSet() {
         for (GpuMemory* pool : m_Pools) {
             pool->m_Manager->removeGpuMemory(pool);
         }
     }
 
-    // Where allocate placed a block.
+    /** Where allocate placed a block. */
     struct Allocation {
         bool m_IsValid;                 // 0x00
         nn::gfx::MemoryPool* m_Pool;    // 0x08
         ptrdiff_t m_Offset;             // 0x10
     };
 
-    // Adds a pool of `size` bytes, named after the set and the pool's index (0x71003af8b0).
+    /** Adds a pool of `size` bytes, named after the set and the pool's index. */
     void addPool(size_t size);
-    // Adds the one pool of `arg` and names the set after it (mode 1; 0x71003af750).
+    /** Adds the one pool of `arg` and names the set after it (mode 1). */
     void addPool(const GpuMemory::InitArg& arg);
-    // Takes `size` bytes aligned to `alignment`: from the one pool in mode 1, else from the first
-    // pool with room, adding 32 MiB pools while none has (0x71003afad0).
+    /**
+     * Takes `size` bytes aligned to `alignment`: from the one pool in mode 1, else from the first pool with
+     * room, adding 32 MiB pools while none has.
+     */
     Allocation allocate(size_t size, size_t alignment);
 
     Manager* m_Manager;                // 0x00
     std::vector<GpuMemory*> m_Pools;  // 0x08
-    // Set to 2 once the first pool is added (createMemoryPoolSet); not traced further.
+    // Set to 2 once the first pool is added (createMemoryPoolSet);; use unknown.
     s32 m_Mode = 0;                    // 0x20
     std::string m_Name;                // 0x28: "fld" or "btl"
 };

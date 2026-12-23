@@ -34,7 +34,7 @@
 #include "wld/manager.h"
 #include "wld/res/res.h"
 
-// The script type msg::MessageHandle: its construct and destruct behaviours and opAssign.
+/** The script type msg::MessageHandle: its construct and destruct behaviours and opAssign. */
 static void ConstructMessageHandle(msg::Handle<msg::Message>* self) {
     new (self) msg::Handle<msg::Message>();
 }
@@ -93,12 +93,7 @@ const s32 DOWN = -300;
 }  // namespace y
 }  // namespace msg
 
-// Opens the message `label` for `chr` (none: no speaker), with or without the balloon's tail, and
-// keeps it in the context's native work (0x7100611200); then waits for it to close and returns
-// the choice, or -1 (0x7100611670). Not decompiled yet.
-// 0x7100610ff0
-// Gives `handle`'s message the voice of the speaker `chr`, an NPC or else a partner of that name:
-// "Enable" and "Disable" switch the voice on and off, any other label is the voice.
+/** The character a handle points at, or null. Most handles are set. */
 static inline wld::chr::Chr* GetChrLikely(const wld::chr::ChrHandle& h) {
     // Kept (possibly original): branch hint.
     if (__builtin_expect(h.m_Index == util::HANDLE_INDEX_NONE, 0)) {
@@ -111,7 +106,7 @@ static inline wld::chr::Chr* GetChrLikely(const wld::chr::ChrHandle& h) {
     return slot.serial == h.m_Serial ? static_cast<wld::chr::Chr*>(slot.object) : nullptr;
 }
 
-// Gives a message the voice of a partner or another character. Without either it keeps its own.
+/** Gives a message the voice of a partner or another character. Without either it keeps its own. */
 static void SetChrVoice(msg::Handle<msg::Message> handle, wld::chr::ChrHandle chr) {
     wld::fld::npc::NpcHandle npc = wld::fld::npc::GetHandle(GetChrLikely(chr)->m_Name, wld::fld::npc::NpcHandle());
     wld::fld::party::PartyHandle party = wld::fld::party::GetHandle(chr.get()->m_Name, wld::fld::party::PartyHandle());
@@ -123,7 +118,7 @@ static void SetChrVoice(msg::Handle<msg::Message> handle, wld::chr::ChrHandle ch
         }
     }
     msg::Message* message = handle.get();
-    // FIXME: the voice comes from Chr's virtual slot 80 (declared as getKeyControl).
+    // What getKeyControl returns is used as the character's voice.
     const char* voice = static_cast<const char*>(speaker->getKeyControl());
     if (voice == nullptr) {
         return;
@@ -137,8 +132,7 @@ static void SetChrVoice(msg::Handle<msg::Message> handle, wld::chr::ChrHandle ch
     }
 }
 
-// Makes a message window from `param`, links it into the manager's open windows and gives its
-// handle.
+/** Makes a message window from `param`, links it into the manager's open windows and gives its handle. */
 static msg::Handle<msg::Message> OpenMessage(const msg::MessageParam& param) {
     msg::Manager* manager = msg::g_Manager;
     msg::Message* message = new msg::Message(manager, param);
@@ -146,8 +140,7 @@ static msg::Handle<msg::Message> OpenMessage(const msg::MessageParam& param) {
     return msg::Handle<msg::Message>(message);
 }
 
-// The voice attribute of the window's label decides the voice: "Enable", "Disable" or a voice
-// label.
+/** The voice attribute of the window's label decides the voice: "Enable", "Disable" or a voice label. */
 static void SetLabelVoice(msg::Message* message) {
     const char* voice = msg::g_Manager->getVoice(message->m_Label);
     if (voice == nullptr) {
@@ -162,7 +155,7 @@ static void SetLabelVoice(msg::Message* message) {
     }
 }
 
-// The character `chr` names, with the serial number compared in the order main loads it.
+/** The character `chr` names. */
 static wld::chr::Chr* SpeakerOf(const wld::chr::ChrHandle& chr) {
     if (chr.m_Index == util::HANDLE_INDEX_NONE) {
         return nullptr;
@@ -175,8 +168,7 @@ static wld::chr::Chr* SpeakerOf(const wld::chr::ChrHandle& chr) {
     return slot.serial == serial ? static_cast<wld::chr::Chr*>(slot.object) : nullptr;
 }
 
-// Opens a message window for Print. `toge` says whether it has a tail that points at the speaker.
-// 0x7100611430
+/** Opens a message window for Print. `toge` says whether it has a tail that points at the speaker. */
 void PrintStart(wld::chr::ChrHandle chr, const as::string& label, bool toge) {
     msg::MessageParam param = {};
     param.clipScroll = true;
@@ -201,9 +193,7 @@ void PrintStart(wld::chr::ChrHandle chr, const as::string& label, bool toge) {
     as::Context::current()->wait();
 }
 
-// Waits until the message of Print has been read and its window is closed. Returns the choice made
-// in it.
-// 0x7100611670
+/** Waits until the message of Print has been read and its window is closed. Returns the choice made in it. */
 s32 PrintWait() {
     msg::Message* message = static_cast<msg::Message*>(as::Context::running()->m_NativeWork.getPointer());
     msg::Handle<msg::Message> handle(message);
@@ -211,10 +201,8 @@ s32 PrintWait() {
         as::Context::current()->done();
         return -1;
     }
-    // FIXME: the window states (Message::m_State) are not named: 0x11 waits to open and goes on
-    // to 5.
-    if (handle->m_State == 0x11) {
-        handle->m_State = 5;
+    if (handle->m_State == msg::Message::STATE_IDLE) {
+        handle->m_State = msg::Message::STATE_PRINT;
     }
     // At the end of the text the window is told to close, and the native waits for it.
     bool end = handle->isTextEnd();
@@ -253,8 +241,7 @@ s32 PrintWait() {
     return result;
 }
 
-// Shows a message without a speaker and waits until it has been read. Returns the choice made in
-// it.
+/** Shows a message without a speaker and waits until it has been read. Returns the choice made in it. */
 static s32 Print(const as::string& label) {
     if (as::Context::running()->isFirstCall()) {
         PrintStart(wld::chr::ChrHandle(), label, true);
@@ -263,8 +250,7 @@ static s32 Print(const as::string& label) {
     return PrintWait();
 }
 
-// Shows a message that a character says and waits until it has been read. Returns the choice made
-// in it.
+/** Shows a message that a character says and waits until it has been read. Returns the choice made in it. */
 static s32 Print(wld::chr::ChrHandle handle, const as::string& label) {
     if (as::Context::running()->isFirstCall()) {
         PrintStart(handle, label, true);
@@ -273,8 +259,10 @@ static s32 Print(wld::chr::ChrHandle handle, const as::string& label) {
     return PrintWait();
 }
 
-// Shows a message that a character says, without the window's tail, and waits until it has been
-// read. Returns the choice made in it.
+/**
+ * Shows a message that a character says, without the window's tail, and waits until it has been read.
+ * Returns the choice made in it.
+ */
 static s32 PrintHideToge(wld::chr::ChrHandle handle, const as::string& label) {
     if (as::Context::running()->isFirstCall()) {
         PrintStart(handle, label, false);
@@ -283,8 +271,7 @@ static s32 PrintHideToge(wld::chr::ChrHandle handle, const as::string& label) {
     return PrintWait();
 }
 
-// The partners by their character names (UTF-8) and the speaker names of their messages.
-// FIXME: the character names are the Japanese ones, not checked against main's strings.
+/** The partners by their character names and the speaker names of their messages. */
 static const char* const s_PartyHelpNames[][2] = {
     {"\xe3\x82\xaf\xe3\x83\xaa\xe3\x82\xb9\xe3\x83\x81\xe3\x83\xbc\xe3\x83\x8c", "Christine"},  // クリスチーヌ
     {"\xe3\x83\x8e\xe3\x82\xb3\xe3\x82\xbf\xe3\x83\xad\xe3\x82\xa6", "Nokotaro"},  // ノコタロウ
@@ -295,15 +282,15 @@ static const char* const s_PartyHelpNames[][2] = {
     {"\xe3\x83\x81\xe3\x83\xa5\xe3\x83\x81\xe3\x83\xa5\xe3\x83\xaa\xe3\x83\xbc\xe3\x83\x8a", "Chuchulina"},  // チュチュリーナ
 };
 
-// The handle is passed by value: its copy keeps a stack slot of its own. The manager is read
-// before the copy is made.
+/** Whether the balloon's tail would point past its limit for `chr`. */
 static inline bool IsTogeOverLimit(msg::Manager* manager, wld::chr::ChrHandle chr) {
     return manager->isTogeOverLimit(chr);
 }
 
-// Shows the help that a partner gives and waits until it has been read. It is told by the partner
-// only when the message is its own and it can be seen on the field.
-// 0x7100611bc0
+/**
+ * Shows the help that a partner gives and waits until it has been read. It is told by the partner only when
+ * the message is its own and it can be seen on the field.
+ */
 static s32 PrintPartyHelp(wld::chr::ChrHandle handle, const as::string& label) {
     // A partner's help message is spoken by the partner only when the message's holder is that
     // partner; else it prints as a plain message.
@@ -373,8 +360,7 @@ static s32 PrintPartyHelp(wld::chr::ChrHandle handle, const as::string& label) {
     return -1;
 }
 
-// Makes the message window for what a character says, without opening it.
-// 0x7100612290
+/** Makes the message window for what a character says, without opening it. */
 static msg::Handle<msg::Message> Create(wld::chr::ChrHandle chr, const as::string& label) {
     msg::MessageParam param = {};
     param.clipScroll = true;
@@ -392,8 +378,7 @@ static msg::Handle<msg::Message> Create(wld::chr::ChrHandle chr, const as::strin
     return handle;
 }
 
-// Makes a message window without a speaker, without opening it.
-// 0x7100612620
+/** Makes a message window without a speaker, without opening it. */
 static msg::Handle<msg::Message> Create(const as::string& label) {
     msg::MessageParam param = {};
     param.clipScroll = true;
@@ -405,8 +390,7 @@ static msg::Handle<msg::Message> Create(const as::string& label) {
     return handle;
 }
 
-// Makes a message window that is shown over a fade, without opening it.
-// 0x7100612960
+/** Makes a message window that is shown over a fade, without opening it. */
 static msg::Handle<msg::Message> CreateFade(const as::string& label) {
     msg::MessageParam param = {};
     param.clipScroll = true;
@@ -418,8 +402,7 @@ static msg::Handle<msg::Message> CreateFade(const as::string& label) {
     return handle;
 }
 
-// Makes a message window that stands in the world, without opening it.
-// 0x7100612c90
+/** Makes a message window that stands in the world, without opening it. */
 static msg::Handle<msg::Message> Create3D(const as::string& label) {
     msg::MessageParam param = {};
     param.clipScroll = true;
@@ -431,8 +414,7 @@ static msg::Handle<msg::Message> Create3D(const as::string& label) {
     return handle;
 }
 
-// Adds another text to a message.
-// 0x7100612fd0
+/** Adds another text to a message. */
 static void Add(msg::Handle<msg::Message> handle, const as::string& label) {
     if (handle.get() != nullptr) {
         msg::MessageParam param = {};
@@ -443,7 +425,7 @@ static void Add(msg::Handle<msg::Message> handle, const as::string& label) {
     as::Context::current()->done();
 }
 
-// Where the window for a message would be if its speaker were at `pos`.
+/** Where the window for a message would be if its speaker were at `pos`. */
 static math::Vec2 CalcWindowPos(math::Vec3 pos, const as::string& label) {
     as::Context::current()->done();
     math::Vec2 windowPos;
@@ -452,7 +434,7 @@ static math::Vec2 CalcWindowPos(math::Vec3 pos, const as::string& label) {
     return windowPos;
 }
 
-// How large the window for a message would be.
+/** How large the window for a message would be. */
 static math::Vec2 CalcWindowSize(const as::string& label) {
     as::Context::current()->done();
     math::Vec2 windowPos;
@@ -461,7 +443,7 @@ static math::Vec2 CalcWindowSize(const as::string& label) {
     return windowSize;
 }
 
-// Where a message window is.
+/** Where a message window is. */
 static math::Vec3 GetPos(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
     msg::Message* message = handle.get();
@@ -471,7 +453,7 @@ static math::Vec3 GetPos(msg::Handle<msg::Message> handle) {
     return math::Vec3Static::Zero();
 }
 
-// Centres the text of a message from top to bottom, or not.
+/** Centres the text of a message from top to bottom, or not. */
 static void SetCenteringY(msg::Handle<msg::Message> handle, bool flag) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -480,7 +462,7 @@ static void SetCenteringY(msg::Handle<msg::Message> handle, bool flag) {
     as::Context::current()->done();
 }
 
-// Sets the point in the world that a message window points at.
+/** Sets the point in the world that a message window points at. */
 static void SetTarget(msg::Handle<msg::Message> handle, f32 x, f32 y, f32 z) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -489,7 +471,7 @@ static void SetTarget(msg::Handle<msg::Message> handle, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets the point in the world that a message window points at.
+/** Sets the point in the world that a message window points at. */
 static void SetTarget(msg::Handle<msg::Message> handle, const math::Vec3& pos) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -498,7 +480,7 @@ static void SetTarget(msg::Handle<msg::Message> handle, const math::Vec3& pos) {
     as::Context::current()->done();
 }
 
-// Shifts the point that a message window points at.
+/** Shifts the point that a message window points at. */
 static void SetTargetOffset(msg::Handle<msg::Message> handle, const math::Vec3& offsetPos) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -507,7 +489,7 @@ static void SetTargetOffset(msg::Handle<msg::Message> handle, const math::Vec3& 
     as::Context::current()->done();
 }
 
-// Draws a message window in front of others.
+/** Draws a message window in front of others. */
 static void SetPriority(msg::Handle<msg::Message> handle) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -516,15 +498,17 @@ static void SetPriority(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
 }
 
-// The window positions SetPosIndex chooses from (0x7100d18698): the centre, a 3 x 3 grid, below
-// the status bar, in the action command monitor, the tutorial mail.
+/**
+ * The window positions SetPosIndex chooses from: the centre, a 3 x 3 grid, below the status bar, in the
+ * action command monitor, the tutorial mail.
+ */
 static const f32 s_IndexPos[][2] = {
     {0.0f, 0.0f},      {-350.0f, -300.0f}, {0.0f, -300.0f}, {350.0f, -300.0f}, {-350.0f, 0.0f},
     {0.0f, 0.0f},      {350.0f, 0.0f},     {-350.0f, 350.0f}, {0.0f, 350.0f},  {350.0f, 350.0f},
     {0.0f, 250.0f},    {0.0f, 242.0f},     {-100.0f, 350.0f},
 };
 
-// Puts a message window at one of the fixed places on the screen.
+/** Puts a message window at one of the fixed places on the screen. */
 static void SetPosIndex(msg::Handle<msg::Message> handle, s32 dex) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -533,7 +517,7 @@ static void SetPosIndex(msg::Handle<msg::Message> handle, s32 dex) {
     as::Context::current()->done();
 }
 
-// Lets a message window find its place on the screen by itself.
+/** Lets a message window find its place on the screen by itself. */
 static void SetPosAuto(msg::Handle<msg::Message> handle) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -542,7 +526,7 @@ static void SetPosAuto(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
 }
 
-// Sets the position of a message window.
+/** Sets the position of a message window. */
 static void SetPos(msg::Handle<msg::Message> handle, f32 x, f32 y, f32 z) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -551,7 +535,7 @@ static void SetPos(msg::Handle<msg::Message> handle, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets the position of a message window on the screen.
+/** Sets the position of a message window on the screen. */
 static void SetPos(msg::Handle<msg::Message> handle, f32 x, f32 y) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -560,7 +544,7 @@ static void SetPos(msg::Handle<msg::Message> handle, f32 x, f32 y) {
     as::Context::current()->done();
 }
 
-// Sets the position of a message window on the screen.
+/** Sets the position of a message window on the screen. */
 static void SetPos(msg::Handle<msg::Message> handle, math::Vec2& pos) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -569,7 +553,7 @@ static void SetPos(msg::Handle<msg::Message> handle, math::Vec2& pos) {
     as::Context::current()->done();
 }
 
-// Sets how far in front a message window is drawn.
+/** Sets how far in front a message window is drawn. */
 static void SetPosZ(msg::Handle<msg::Message> handle, f32 z) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -579,7 +563,7 @@ static void SetPosZ(msg::Handle<msg::Message> handle, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets the number that is filled in at place `no` of a message.
+/** Sets the number that is filled in at place `no` of a message. */
 static void SetValue(msg::Handle<msg::Message> handle, s32 no, s32 value) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -588,7 +572,7 @@ static void SetValue(msg::Handle<msg::Message> handle, s32 no, s32 value) {
     as::Context::current()->done();
 }
 
-// Sets the text that is filled in at place `no` of a message, by its label.
+/** Sets the text that is filled in at place `no` of a message, by its label. */
 static void SetValue(msg::Handle<msg::Message> handle, s32 no, const as::string& label) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -597,7 +581,7 @@ static void SetValue(msg::Handle<msg::Message> handle, s32 no, const as::string&
     as::Context::current()->done();
 }
 
-// Sets for how many frames a choice cannot be made yet.
+/** Sets for how many frames a choice cannot be made yet. */
 static void SetSelectWaitFrame(msg::Handle<msg::Message> handle, s32 frame) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -606,7 +590,7 @@ static void SetSelectWaitFrame(msg::Handle<msg::Message> handle, s32 frame) {
     as::Context::current()->done();
 }
 
-// Sets which choice the cursor stands on at first.
+/** Sets which choice the cursor stands on at first. */
 static void SetSelectDefaultCursor(msg::Handle<msg::Message> handle, s32 cursorPos) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -616,7 +600,7 @@ static void SetSelectDefaultCursor(msg::Handle<msg::Message> handle, s32 cursorP
     as::Context::current()->done();
 }
 
-// Chooses which of the choices of a message are offered, one bit each.
+/** Chooses which of the choices of a message are offered, one bit each. */
 static void SetSelectFilter(msg::Handle<msg::Message> handle, u32 flag) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -625,7 +609,7 @@ static void SetSelectFilter(msg::Handle<msg::Message> handle, u32 flag) {
     as::Context::current()->done();
 }
 
-// Chooses which of the choices of a message are offered, one value each.
+/** Chooses which of the choices of a message are offered, one value each. */
 static void SetSelectFilter(msg::Handle<msg::Message> handle, bool b0, bool b1, bool b2, bool b3, bool b4, bool b5,
                             bool b6, bool b7, bool b8, bool b9, bool b10, bool b11) {
     msg::Message* message = handle.get();
@@ -637,7 +621,7 @@ static void SetSelectFilter(msg::Handle<msg::Message> handle, bool b0, bool b1, 
     as::Context::current()->done();
 }
 
-// Sets in how many frames the text scrolls to the next page.
+/** Sets in how many frames the text scrolls to the next page. */
 static void SetScrollFrameNum(msg::Handle<msg::Message> handle, s32 frame) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -646,7 +630,7 @@ static void SetScrollFrameNum(msg::Handle<msg::Message> handle, s32 frame) {
     as::Context::current()->done();
 }
 
-// Gives a message window a long tail of fixed length, or not. Guess: from the name.
+/** Gives a message window a long tail of fixed length, or not. Guess: from the name. */
 static void SetTogeFixLong(msg::Handle<msg::Message> handle, bool flag) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -655,7 +639,7 @@ static void SetTogeFixLong(msg::Handle<msg::Message> handle, bool flag) {
     as::Context::current()->done();
 }
 
-// Draws the tail of a message window in the fourth form. Guess: from the name.
+/** Draws the tail of a message window in the fourth form. Guess: from the name. */
 static void SetToge4(msg::Handle<msg::Message> handle, bool flag) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -664,7 +648,7 @@ static void SetToge4(msg::Handle<msg::Message> handle, bool flag) {
     as::Context::current()->done();
 }
 
-// Sets on which side of a message window its tail is.
+/** Sets on which side of a message window its tail is. */
 static void SetTogeDir(msg::Handle<msg::Message> handle, s32 dir) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -681,7 +665,7 @@ static void SetTogeDir(msg::Handle<msg::Message> handle, s32 dir) {
     as::Context::current()->done();
 }
 
-// Fixes the tail of a message window to one side.
+/** Fixes the tail of a message window to one side. */
 static void SetTogeFix(msg::Handle<msg::Message> handle, s32 dir) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -690,7 +674,7 @@ static void SetTogeFix(msg::Handle<msg::Message> handle, s32 dir) {
     as::Context::current()->done();
 }
 
-// Fixes the tail of a message window to one side and turns it by `deg` degrees.
+/** Fixes the tail of a message window to one side and turns it by `deg` degrees. */
 static void SetTogeFixRotate(msg::Handle<msg::Message> handle, s32 dir, f32 deg) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -702,7 +686,7 @@ static void SetTogeFixRotate(msg::Handle<msg::Message> handle, s32 dir, f32 deg)
     as::Context::current()->done();
 }
 
-// Shows the tail of a message window.
+/** Shows the tail of a message window. */
 static void ShowToge(msg::Handle<msg::Message> handle) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -711,7 +695,7 @@ static void ShowToge(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
 }
 
-// Hides the tail of a message window.
+/** Hides the tail of a message window. */
 static void HideToge(msg::Handle<msg::Message> handle) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -720,7 +704,7 @@ static void HideToge(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
 }
 
-// Lets the tail of a message window find its side by itself, or not.
+/** Lets the tail of a message window find its side by itself, or not. */
 static void AutoToge(msg::Handle<msg::Message> handle, bool enable) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -729,7 +713,7 @@ static void AutoToge(msg::Handle<msg::Message> handle, bool enable) {
     as::Context::current()->done();
 }
 
-// Lets a message window follow the speaker, or not. It then also stays on the screen.
+/** Lets a message window follow the speaker, or not. It then also stays on the screen. */
 static void SetFollow(msg::Handle<msg::Message> handle, bool flag) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -742,7 +726,7 @@ static void SetFollow(msg::Handle<msg::Message> handle, bool flag) {
     as::Context::current()->done();
 }
 
-// Shifts a message window that follows the speaker.
+/** Shifts a message window that follows the speaker. */
 static void SetFollowOffset(msg::Handle<msg::Message> handle, const math::Vec3& offsetPos) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -753,7 +737,7 @@ static void SetFollowOffset(msg::Handle<msg::Message> handle, const math::Vec3& 
     as::Context::current()->done();
 }
 
-// Keeps a message window that follows the speaker on the screen, or not.
+/** Keeps a message window that follows the speaker on the screen, or not. */
 static void SetFollowClamp(msg::Handle<msg::Message> handle, bool flag) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -762,7 +746,7 @@ static void SetFollowClamp(msg::Handle<msg::Message> handle, bool flag) {
     as::Context::current()->done();
 }
 
-// Turns a message window in the world towards the camera.
+/** Turns a message window in the world towards the camera. */
 static void SetBillboard(msg::Handle<msg::Message> handle) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -771,7 +755,7 @@ static void SetBillboard(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
 }
 
-// Sets the size of a message window.
+/** Sets the size of a message window. */
 static void SetScale(msg::Handle<msg::Message> handle, const math::Vec3& scale) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -780,7 +764,7 @@ static void SetScale(msg::Handle<msg::Message> handle, const math::Vec3& scale) 
     as::Context::current()->done();
 }
 
-// Shows the speaker's face at the left of a message window.
+/** Shows the speaker's face at the left of a message window. */
 static void EnableFaceLeft(msg::Handle<msg::Message> handle) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -794,7 +778,7 @@ static void EnableFaceLeft(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
 }
 
-// Shows the speaker's face at the right of a message window.
+/** Shows the speaker's face at the right of a message window. */
 static void EnableFaceRight(msg::Handle<msg::Message> handle) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -808,7 +792,7 @@ static void EnableFaceRight(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
 }
 
-// Sets the look on the speaker's face in a message window.
+/** Sets the look on the speaker's face in a message window. */
 static void SetFaceState(msg::Handle<msg::Message> handle, const as::string& state) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -817,7 +801,7 @@ static void SetFaceState(msg::Handle<msg::Message> handle, const as::string& sta
     as::Context::current()->done();
 }
 
-// Sets the voice of a message. An empty label gives it the voice its text usually has.
+/** Sets the voice of a message. An empty label gives it the voice its text usually has. */
 static void SetVoice(msg::Handle<msg::Message> handle, const as::string& label) {
     if (handle.get() != nullptr) {
         bool empty = label.empty();
@@ -837,7 +821,7 @@ static void SetVoice(msg::Handle<msg::Message> handle, const as::string& label) 
     as::Context::current()->done();
 }
 
-// Plays the voice of small talk without regard to where the speaker is, or not.
+/** Plays the voice of small talk without regard to where the speaker is, or not. */
 static void SetSmallVoice2DMode(msg::Handle<msg::Message> handle, bool flag) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -846,7 +830,7 @@ static void SetSmallVoice2DMode(msg::Handle<msg::Message> handle, bool flag) {
     as::Context::current()->done();
 }
 
-// Plays a voice for small talk too.
+/** Plays a voice for small talk too. */
 static void EnableSmallVoice(msg::Handle<msg::Message> handle) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -855,7 +839,7 @@ static void EnableSmallVoice(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
 }
 
-// Shows a message without a voice.
+/** Shows a message without a voice. */
 static void DisableVoice(msg::Handle<msg::Message> handle) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -864,7 +848,7 @@ static void DisableVoice(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
 }
 
-// Shows a message with a voice again.
+/** Shows a message with a voice again. */
 static void EnableVoice(msg::Handle<msg::Message> handle) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -873,7 +857,7 @@ static void EnableVoice(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
 }
 
-// Lets the speaker of small talk move its mouth for a short time.
+/** Lets the speaker of small talk move its mouth for a short time. */
 static void EnableSmallTalkAnime(msg::Handle<msg::Message> handle) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -882,7 +866,7 @@ static void EnableSmallTalkAnime(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
 }
 
-// Sets the sound with which a message window opens.
+/** Sets the sound with which a message window opens. */
 static void SetOpenSE(msg::Handle<msg::Message> handle, const as::string& openSE) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -891,7 +875,7 @@ static void SetOpenSE(msg::Handle<msg::Message> handle, const as::string& openSE
     as::Context::current()->done();
 }
 
-// Sets the sound with which a message window closes.
+/** Sets the sound with which a message window closes. */
 static void SetCloseSE(msg::Handle<msg::Message> handle, const as::string& closeSE) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -900,7 +884,7 @@ static void SetCloseSE(msg::Handle<msg::Message> handle, const as::string& close
     as::Context::current()->done();
 }
 
-// Sets the sound with which the text scrolls.
+/** Sets the sound with which the text scrolls. */
 static void SetScrollSE(msg::Handle<msg::Message> handle, const as::string& scrollSE) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -909,7 +893,7 @@ static void SetScrollSE(msg::Handle<msg::Message> handle, const as::string& scro
     as::Context::current()->done();
 }
 
-// Sets the sound with which the last page is closed.
+/** Sets the sound with which the last page is closed. */
 static void SetPageLastSE(msg::Handle<msg::Message> handle, const as::string& pageLastSE) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -918,13 +902,13 @@ static void SetPageLastSE(msg::Handle<msg::Message> handle, const as::string& pa
     as::Context::current()->done();
 }
 
-// How many pages a message has.
+/** How many pages a message has. */
 static s32 GetPageNum(const as::string& label) {
     as::Context::current()->done();
     return msg::GetPageNum(label.c_str());
 }
 
-// Sets the page of a message that is shown.
+/** Sets the page of a message that is shown. */
 static void SetPage(msg::Handle<msg::Message> handle, s32 page) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -933,7 +917,7 @@ static void SetPage(msg::Handle<msg::Message> handle, s32 page) {
     as::Context::current()->done();
 }
 
-// Marks a message as a hint. Nothing differs in this version: the same buttons move it on.
+/** Marks a message as a hint. Nothing differs in this version: the same buttons move it on. */
 static void EnableHintMode(msg::Handle<msg::Message> handle) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -942,7 +926,7 @@ static void EnableHintMode(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
 }
 
-// Shows only the text of a message, without a window.
+/** Shows only the text of a message, without a window. */
 static void SetTextOnly(msg::Handle<msg::Message> handle) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -951,7 +935,7 @@ static void SetTextOnly(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
 }
 
-// Lets small talk vanish while the menu is open, or not.
+/** Lets small talk vanish while the menu is open, or not. */
 static void SetAutoHide(msg::Handle<msg::Message> handle, bool flag) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -960,7 +944,7 @@ static void SetAutoHide(msg::Handle<msg::Message> handle, bool flag) {
     as::Context::current()->done();
 }
 
-// Opens a message window that has been made with Create.
+/** Opens a message window that has been made with Create. */
 static void Open(msg::Handle<msg::Message> handle) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -969,7 +953,7 @@ static void Open(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
 }
 
-// After how many milliseconds a page of a message ends by itself, or 0.
+/** After how many milliseconds a page of a message ends by itself, or 0. */
 static s32 GetLifeTime(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
     msg::Message* message = handle.get();
@@ -979,7 +963,7 @@ static s32 GetLifeTime(msg::Handle<msg::Message> handle) {
     return 0;
 }
 
-// Waits until a message has been shown for as long as it is meant to be.
+/** Waits until a message has been shown for as long as it is meant to be. */
 static void WaitLife(msg::Handle<msg::Message> handle) {
     if (handle.get() == nullptr) {
         as::Context::current()->done();
@@ -1005,7 +989,7 @@ static void WaitLife(msg::Handle<msg::Message> handle) {
     as::Context::running()->wait();
 }
 
-// Removes all message windows at once.
+/** Removes all message windows at once. */
 static void CloseAll() {
     msg::Manager* manager = msg::g_Manager;
     while (!manager->m_Messages.empty()) {
@@ -1018,7 +1002,7 @@ static void CloseAll() {
     as::Context::current()->done();
 }
 
-// Closes a message window, waits until it is closed and removes it.
+/** Closes a message window, waits until it is closed and removes it. */
 static void Close(msg::Handle<msg::Message> handle) {
     if (handle.get() != nullptr) {
         if (as::Context::running()->isFirstCall()) {
@@ -1039,7 +1023,7 @@ static void Close(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
 }
 
-// Sets the animations of the speaker while it talks and while it is silent.
+/** Sets the animations of the speaker while it talks and while it is silent. */
 static void SetChrAnime(msg::Handle<msg::Message> handle, const as::string& talkAnime, const as::string& stayAnime) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -1048,7 +1032,7 @@ static void SetChrAnime(msg::Handle<msg::Message> handle, const as::string& talk
     as::Context::current()->done();
 }
 
-// Closes a message window without waiting for it.
+/** Closes a message window without waiting for it. */
 static void CloseQuick(msg::Handle<msg::Message> handle) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -1058,13 +1042,13 @@ static void CloseQuick(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
 }
 
-// Whether a message window still exists.
+/** Whether a message window still exists. */
 static bool IsValid(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
     return handle.get() != nullptr;
 }
 
-// Whether a message has stopped and waits for the script to go on.
+/** Whether a message has stopped and waits for the script to go on. */
 static bool IsOnceStop(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
     msg::Message* message = handle.get();
@@ -1074,7 +1058,7 @@ static bool IsOnceStop(msg::Handle<msg::Message> handle) {
     return false;
 }
 
-// Lets a message go on that has stopped for the script.
+/** Lets a message go on that has stopped for the script. */
 static void Restart(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
     msg::Message* message = handle.get();
@@ -1083,7 +1067,7 @@ static void Restart(msg::Handle<msg::Message> handle) {
     }
 }
 
-// Whether the whole text of a message has been shown and read.
+/** Whether the whole text of a message has been shown and read. */
 static bool IsTextEnd(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
     msg::Message* message = handle.get();
@@ -1093,7 +1077,7 @@ static bool IsTextEnd(msg::Handle<msg::Message> handle) {
     return true;
 }
 
-// Whether a message window is closed.
+/** Whether a message window is closed. */
 static bool IsFinish(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
     msg::Message* message = handle.get();
@@ -1103,9 +1087,10 @@ static bool IsFinish(msg::Handle<msg::Message> handle) {
     return true;
 }
 
-// Waits for the window to finish, playing the speaker's talk and stay animations or running the
-// talk and stay scripts while it prints; a positive `msec` ends each page after that time.
-// 0x7100617f10
+/**
+ * Waits for the window to finish, playing the speaker's talk and stay animations or running the talk and
+ * stay scripts while it prints; a positive `msec` ends each page after that time.
+ */
 s32 WaitMessage(msg::Handle<msg::Message> handle, const as::string& talkAnime, const as::string& stayAnime,
                 const as::string& talkScript, const as::string& stayScript, f32 msec) {
     if (handle.get() == nullptr) {
@@ -1129,8 +1114,8 @@ s32 WaitMessage(msg::Handle<msg::Message> handle, const as::string& talkAnime, c
         as::Context::current()->m_NativeWork.setFloat(0.0f);
     }
     if (msec == 0.0f) {
-        // FIXME: the window states (Message::m_State) are not named; state 0x11 also ends the wait.
-        if (handle->m_State == 0x11 || handle->isTextEnd()) {
+        // An idle window also ends the wait.
+        if (handle->m_State == msg::Message::STATE_IDLE || handle->isTextEnd()) {
             // FAKE: getSetWord: main reads the object from the slot again here.
             s32 result = handle.getSetWord()->m_SelectResult;
             as::Context::current()->done();
@@ -1152,20 +1137,23 @@ s32 WaitMessage(msg::Handle<msg::Message> handle, const as::string& talkAnime, c
     return -1;
 }
 
-// Waits until a message has been read, without animations of the speaker. Returns the choice made
-// in it.
+/** Waits until a message has been read, without animations of the speaker. Returns the choice made in it. */
 static s32 WaitNoAnime(msg::Handle<msg::Message> handle) {
     return WaitMessage(handle, as::string(""), as::string(""), as::string(""), as::string(""), 0.0f);
 }
 
-// Waits until a message has been read, while the speaker plays the given animations. Returns the
-// choice made in it.
+/**
+ * Waits until a message has been read, while the speaker plays the given animations. Returns the choice made
+ * in it.
+ */
 static s32 Wait(msg::Handle<msg::Message> handle, const as::string& talkAnime, const as::string& stayAnime) {
     return WaitMessage(handle, talkAnime, stayAnime, as::string(""), as::string(""), 0.0f);
 }
 
-// Waits until a message has been shown for `waitMsec` milliseconds, without a button press. Returns
-// the choice made in it.
+/**
+ * Waits until a message has been shown for `waitMsec` milliseconds, without a button press. Returns the
+ * choice made in it.
+ */
 static s32 WaitMsec(msg::Handle<msg::Message> handle, f32 waitMsec, const as::string& talkAnime,
                     const as::string& stayAnime) {
     msg::Message* message = handle.get();
@@ -1175,13 +1163,15 @@ static s32 WaitMsec(msg::Handle<msg::Message> handle, f32 waitMsec, const as::st
     return WaitMessage(handle, talkAnime, stayAnime, as::string(""), as::string(""), waitMsec);
 }
 
-// Waits until a message has been read, while the script functions given for talking and for silence
-// run. Returns the choice made in it.
+/**
+ * Waits until a message has been read, while the script functions given for talking and for silence run.
+ * Returns the choice made in it.
+ */
 static s32 WaitScript(msg::Handle<msg::Message> handle, const as::string& talkScript, const as::string& stayScript) {
     return WaitMessage(handle, as::string(""), as::string(""), talkScript, stayScript, 0.0f);
 }
 
-// Lets a message go on without a button press.
+/** Lets a message go on without a button press. */
 static void DisableKeyWait(msg::Handle<msg::Message> handle) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -1190,8 +1180,7 @@ static void DisableKeyWait(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
 }
 
-// The id of the item chosen in a message, empty for none.
-// 0x71006188c0
+/** The id of the item chosen in a message, empty for none. */
 static as::string GetSelectItem(msg::Handle<msg::Message> handle) {
     const char* id = nullptr;
     if (msg::Message* message = handle.get()) {
@@ -1213,7 +1202,7 @@ static as::string GetSelectItem(msg::Handle<msg::Message> handle) {
     return as::string(id);
 }
 
-// Whether a message window is open. Small talk does not count.
+/** Whether a message window is open. Small talk does not count. */
 static bool IsOpenWindow() {
     as::Context::current()->done();
     for (msg::Message& message : msg::g_Manager->m_Messages) {
@@ -1224,31 +1213,31 @@ static bool IsOpenWindow() {
     return false;
 }
 
-// Notes that a message has been read.
+/** Notes that a message has been read. */
 static void SetReadFlag(const as::string& msgLabel) {
     msg::SetReadFlag(msgLabel.c_str());
     as::Context::current()->done();
 }
 
-// Whether a message has been read before.
+/** Whether a message has been read before. */
 static bool GetReadFlag(const as::string& msgLabel) {
     as::Context::current()->done();
     return msg::GetReadFlag(msgLabel.c_str());
 }
 
-// Forgets that a message has been read.
+/** Forgets that a message has been read. */
 static void ClearReadFlag(const as::string& msgLabel) {
     msg::ClearReadFlag(msgLabel.c_str());
     as::Context::current()->done();
 }
 
-// Forgets that a message may be skipped.
+/** Forgets that a message may be skipped. */
 static void ClearSkipFlag(const as::string& msgLabel) {
     msg::ClearSkipFlag(msgLabel.c_str());
     as::Context::current()->done();
 }
 
-// Keeps the player from skipping a message.
+/** Keeps the player from skipping a message. */
 static void SetNoSkip(msg::Handle<msg::Message> handle) {
     msg::Message* message = handle.get();
     if (message != nullptr) {
@@ -1257,7 +1246,7 @@ static void SetNoSkip(msg::Handle<msg::Message> handle) {
     as::Context::current()->done();
 }
 
-// Shakes a message window `count` times and waits until it is still.
+/** Shakes a message window `count` times and waits until it is still. */
 static void Shake(msg::Handle<msg::Message> handle, s32 count, f32 ampX, f32 ampY) {
     if (handle.get() != nullptr) {
         bool first = as::Context::running()->isFirstCall();
@@ -1281,13 +1270,13 @@ static void Shake(msg::Handle<msg::Message> handle, s32 count, f32 ampX, f32 amp
     as::Context::current()->done();
 }
 
-// Loads the messages of a map.
+/** Loads the messages of a map. */
 static void LoadMapSlot(const as::string& fileName) {
     msg::g_Manager->loadMapSlot(fileName.c_str());
     as::Context::current()->done();
 }
 
-// The text of a message, cut off after 255 bytes.
+/** The text of a message, cut off after 255 bytes. */
 static as::string GetText(const as::string& label) {
     char text[0x100] = {};
     const u16* source = msg::g_Manager->getText(label.c_str());
@@ -1297,7 +1286,7 @@ static as::string GetText(const as::string& label) {
     return as::string(text);
 }
 
-// How many characters a message has, line breaks left out.
+/** How many characters a message has, line breaks left out. */
 static s32 GetTextCharNum(const as::string& label) {
     as::Context::current()->done();
     const char* name = label.c_str();
@@ -1317,21 +1306,22 @@ static s32 GetTextCharNum(const as::string& label) {
     return count;
 }
 
-// Whether character number `count` of a message is a space. Line breaks are not counted.
+/** Whether character number `count` of a message is a space. Line breaks are not counted. */
 static bool IsSpace(const as::string& label, s32 count) {
     as::Context::current()->done();
     return msg::IsSpace(label.c_str(), count);
 }
 
-// Stores a flag (converted where it is stored, as main).
+/** Sets `flag` to `value`. */
 static inline void SetFlag(bool& flag, bool value) {
     flag = value;
 }
 
-// Opens a ui::hud::NotificationItem with the message `baseMsg` about `itemMsg`, the sound `se`,
-// drawn into `scene` (null: the default layer), and keeps it in the context's native work
-// (0x7100619b40); then waits until it is closed (0x7100619f10). Not decompiled yet.
-// 0x7100619b40
+/**
+ * Opens a ui::hud::NotificationItem with the message `baseMsg` about `itemMsg`, the sound `se`, drawn into
+ * `scene` (null: the default layer), and keeps it in the context's native work; then waits until it is
+ * closed.
+ */
 void OpenNotification(const as::string& baseMsg, const as::string& itemMsg, const as::string& se,
                       gfx::SceneObj* scene, bool quick, bool isFull, bool isTransparent, f32 offsetPosY) {
     const wld::fld::item::ItemData* data = wld::fld::data::GetItemData(itemMsg.c_str());
@@ -1369,8 +1359,7 @@ void OpenNotification(const as::string& baseMsg, const as::string& itemMsg, cons
     as::Context::current()->m_NativeWorks[0].setInt(0);
 }
 
-// Waits until the notice of an item is closed: first until it is open, then for a button press.
-// 0x7100619f10
+/** Waits until the notice of an item is closed: first until it is open, then for a button press. */
 void WaitNotification() {
     ui::hud::NotificationItem* item =
         static_cast<ui::hud::NotificationItem*>(as::Context::current()->m_NativeWork.getPointer());
@@ -1414,8 +1403,7 @@ void WaitNotification() {
     as::Context::running()->wait();
 }
 
-// The jingle of getting the item `itemId`: "FF_Item_Get", "FF_Badge_Get", "FF_KeyItem_Get", ...
-// 0x71006196f0
+/** The jingle of getting the item `itemId`: "FF_Item_Get", "FF_Badge_Get", "FF_KeyItem_Get", ... */
 const char* GetItemJingle(const as::string& itemId) {
     const wld::fld::item::ItemData* data = wld::fld::item::GetData(itemId.c_str());
     if (data != nullptr) {
@@ -1453,8 +1441,7 @@ const char* GetItemJingle(const as::string& itemId) {
     return "FF_Item_Get";
 }
 
-// Shows the notice that Mario got `coinNum` coins and waits until it is closed.
-// 0x710061a3a0
+/** Shows the notice that Mario got `coinNum` coins and waits until it is closed. */
 static void GetEvtCoin(s32 coinNum, wld::chr::ChrHandle chr) {
     if (as::Context::running()->isFirstCall()) {
         {
@@ -1479,15 +1466,15 @@ static void GetEvtCoin(s32 coinNum, wld::chr::ChrHandle chr) {
     WaitNotification();
 }
 
-// The notification the native opened (kept in its native work by OpenNotification).
+/** The notification the native opened (kept in its native work by OpenNotification). */
 static inline ui::hud::NotificationItem* GetOpenedNotification() {
     return static_cast<ui::hud::NotificationItem*>(as::Context::running()->m_NativeWork.getPointer());
 }
 
-// Shows the notice that Mario got an item and waits until it is closed. With `isTransparent` it
-// stays solid even when the item is behind it. With `quick` it waits a shorter
-// time; `isFull` changes nothing.
-// 0x710061a7d0
+/**
+ * Shows the notice that Mario got an item and waits until it is closed. With `isTransparent` it stays solid
+ * even when the item is behind it. With `quick` it waits a shorter time; `isFull` changes nothing.
+ */
 static void GetEvt(wld::fld::item::ItemHandle handle, bool quick, bool isFull, bool isTransparent) {
     s32 borderY = static_cast<s32>(GetParameter("UI_PARAM_NOTIFICATION_BORDER_Y", 0)->m_Float);
     if (as::Context::running()->isFirstCall()) {
@@ -1513,8 +1500,7 @@ static void GetEvt(wld::fld::item::ItemHandle handle, bool quick, bool isFull, b
     WaitNotification();
 }
 
-// Shows the notice `baseMsg` about an item over a character and waits until it is closed.
-// 0x710061aaa0
+/** Shows the notice `baseMsg` about an item over a character and waits until it is closed. */
 static void GetEvt(const as::string& baseMsg, const as::string& itemID, wld::chr::ChrHandle chr) {
     if (as::Context::running()->isFirstCall()) {
         const char* jingle = GetItemJingle(itemID);
@@ -1528,8 +1514,7 @@ static void GetEvt(const as::string& baseMsg, const as::string& itemID, wld::chr
     WaitNotification();
 }
 
-// Shows the notice `baseMsg` about an item over a character and waits until it is closed.
-// 0x710061ac30
+/** Shows the notice `baseMsg` about an item over a character and waits until it is closed. */
 static void GetEvt(const as::string& baseMsg, wld::fld::item::ItemHandle handle, wld::chr::ChrHandle chr) {
     if (as::Context::running()->isFirstCall()) {
         const char* jingle = GetItemJingle(as::string(handle->m_Data->id));
@@ -1544,8 +1529,7 @@ static void GetEvt(const as::string& baseMsg, wld::fld::item::ItemHandle handle,
     WaitNotification();
 }
 
-// Shows the notice that a character got an item and waits until it is closed.
-// 0x710061ae60
+/** Shows the notice that a character got an item and waits until it is closed. */
 static void GetEvt(const as::string& msg, wld::chr::ChrHandle chr) {
     if (as::Context::running()->isFirstCall()) {
         const char* jingle = GetItemJingle(msg);
@@ -1559,7 +1543,7 @@ static void GetEvt(const as::string& msg, wld::chr::ChrHandle chr) {
     WaitNotification();
 }
 
-// Shows the notice about an item at the point `pos` and waits until it is closed.
+/** Shows the notice about an item at the point `pos` and waits until it is closed. */
 static void GetEvt(const as::string& msg, const math::Vec3& pos) {
     if (as::Context::running()->isFirstCall()) {
         const char* jingle = GetItemJingle(msg);
@@ -1572,8 +1556,7 @@ static void GetEvt(const as::string& msg, const math::Vec3& pos) {
     WaitNotification();
 }
 
-// Shows the notice about an item at the point `pos`, over a fade, and waits until it is closed.
-// 0x710061b180
+/** Shows the notice about an item at the point `pos`, over a fade, and waits until it is closed. */
 static void GetEvtFade(const as::string& msg, const math::Vec3& pos) {
     if (as::Context::running()->isFirstCall()) {
         const char* jingle = GetItemJingle(msg);
@@ -1587,9 +1570,10 @@ static void GetEvtFade(const as::string& msg, const math::Vec3& pos) {
     WaitNotification();
 }
 
-// Shows the notice that an item cannot be used and waits until it is closed. Guess: from its sound,
-// that of a refusal.
-// 0x710061b360
+/**
+ * Shows the notice that an item cannot be used and waits until it is closed. Guess: from its sound, that of
+ * a refusal.
+ */
 static void GetEvt2(wld::fld::item::ItemHandle handle) {
     if (as::Context::running()->isFirstCall()) {
         OpenNotification(as::string("Notification_UseItem_00"), as::string(handle->m_Data->labelName),
@@ -1598,8 +1582,10 @@ static void GetEvt2(wld::fld::item::ItemHandle handle) {
     WaitNotification();
 }
 
-// Shows the notice that an item cannot be used and waits until it is closed. Guess: from its sound,
-// that of a refusal.
+/**
+ * Shows the notice that an item cannot be used and waits until it is closed. Guess: from its sound, that of
+ * a refusal.
+ */
 static void GetEvt2(const as::string& msg) {
     if (as::Context::running()->isFirstCall()) {
         OpenNotification(as::string("Notification_UseItem_00"), msg, as::string("FF_SYS_NG"), nullptr, false, false,
@@ -1608,8 +1594,7 @@ static void GetEvt2(const as::string& msg) {
     WaitNotification();
 }
 
-// Shows the notice that an item is used and waits until it is closed.
-// 0x710061b5a0
+/** Shows the notice that an item is used and waits until it is closed. */
 static void UseEvt(wld::fld::item::ItemHandle handle) {
     if (as::Context::running()->isFirstCall()) {
         OpenNotification(as::string("Notification_UseItem"), as::string(handle->m_Data->labelName),
@@ -1619,7 +1604,7 @@ static void UseEvt(wld::fld::item::ItemHandle handle) {
     WaitNotification();
 }
 
-// Shows the notice that an item is used and waits until it is closed.
+/** Shows the notice that an item is used and waits until it is closed. */
 static void UseEvt(const as::string& msg) {
     if (as::Context::running()->isFirstCall()) {
         OpenNotification(as::string("Notification_UseItem"), msg, as::string("SE_SYS_Decide_Normal"), nullptr, false,
@@ -1629,8 +1614,9 @@ static void UseEvt(const as::string& msg) {
     WaitNotification();
 }
 
-// Shows the notice `baseMsg` about an item that is used, with the sound `se`, and waits until it is
-// closed.
+/**
+ * Shows the notice `baseMsg` about an item that is used, with the sound `se`, and waits until it is closed.
+ */
 static void UseEvt(const as::string& baseMsg, const as::string& itemMsg, const as::string& se, f32 offsetPosY) {
     if (as::Context::running()->isFirstCall()) {
         OpenNotification(baseMsg, itemMsg, se, nullptr, false, false, false, offsetPosY);
@@ -1639,8 +1625,7 @@ static void UseEvt(const as::string& baseMsg, const as::string& itemMsg, const a
     WaitNotification();
 }
 
-// Shows only the name of an item that is used and waits until it is closed.
-// 0x710061b950
+/** Shows only the name of an item that is used and waits until it is closed. */
 static void UseEvtSimple(wld::fld::item::ItemHandle handle) {
     if (as::Context::running()->isFirstCall()) {
         OpenNotification(as::string("Notification_Item"), as::string(handle->m_Data->labelName),
@@ -1650,7 +1635,7 @@ static void UseEvtSimple(wld::fld::item::ItemHandle handle) {
     WaitNotification();
 }
 
-// Shows only the name of an item that is used and waits until it is closed.
+/** Shows only the name of an item that is used and waits until it is closed. */
 static void UseEvtSimple(const as::string& msg) {
     if (as::Context::running()->isFirstCall()) {
         OpenNotification(as::string("Notification_Item"), msg, as::string("SE_SYS_Decide_Normal"), nullptr, false,
@@ -1660,7 +1645,7 @@ static void UseEvtSimple(const as::string& msg) {
     WaitNotification();
 }
 
-// The script API.
+/** The script API. */
 static as::RegisterObjectType s_MessageHandle("msg", "MessageHandle", sizeof(msg::Handle<msg::Message>), asOBJ_VALUE | asOBJ_APP_CLASS_CDAK);
 static as::RegisterObjectBehaviour s_MessageHandle_construct("msg", "MessageHandle", asFUNCTION(ConstructMessageHandle), "void f()", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
 static as::RegisterObjectBehaviour s_MessageHandle_destruct("msg", "MessageHandle", asFUNCTION(DestructMessageHandle), "void f()", asBEHAVE_DESTRUCT, asCALL_CDECL_OBJLAST);

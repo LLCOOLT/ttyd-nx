@@ -1,9 +1,7 @@
 #pragma once
 
-// gfx::EffectDrawObj, gfx::EffectDrawObjFakeShadow (RTTI names): the render objects the effects
-// (nn::vfx) are drawn by. The draws and EffectDrawObj's constructor are not decompiled yet; the
-// members are mapped from the destructors, constructors and state functions and named after what
-// they do (NAME_PROVENANCE.md).
+// gfx::EffectDrawObj, gfx::EffectDrawObjFakeShadow (RTTI names): the render objects the effects (nn::vfx) are
+// drawn by.
 
 #include <stddef.h>
 #include <memory>
@@ -20,36 +18,39 @@ class Camera;
 class FrameBuffer;
 class SceneObj;
 
-// What an EffectDrawObj masks the effects with: the model shader type of the elements it draws
-// into the stencil (0 for none). No values are named yet.
+/**
+ * What an EffectDrawObj masks the effects with: the model shader type of the elements it draws into the
+ * stencil (0 for none). No values are named yet.
+ */
 enum SpecialMaskFlag : s32;
 
 class EffectDrawObj : public RenderObj, private UtilMixin {
 public:
-    // An object drawing the effects of the draw paths in `drawFlags` (0x7100256214).
+    /** An object drawing the effects of the draw paths in `drawFlags`. */
     EffectDrawObj(Manager& manager, u32 drawFlags);
-    ~EffectDrawObj() override;  // 0x7100256aa8
-    // Hands the object to the manager's delayed deletion (0x7100256c24).
+    ~EffectDrawObj() override;
+    /** Hands the object to the manager's delayed deletion. */
     bool destroy() override;
-    void calc() override;                          // 0x7100256cec (empty)
-    void draw(CommandBuffer& buffer) override;     // 0x7100256cf0
-    void drawHidden(CommandBuffer& buffer) override;  // 0x71002577d0
-    // Handles event 0 only (0x7100257a44).
+    void calc() override;  // (empty)
+    void draw(CommandBuffer& buffer) override;
+    void drawHidden(CommandBuffer& buffer) override;
+    /** Handles event 0 only. */
     bool onEvent(s32 event, const void* arg) override;
 
-    // Builds the mask states for the elements of shader type `flag` (0x7100257820).
+    /** Builds the mask states for the elements of shader type `flag`. */
     void setupMeshMask(SpecialMaskFlag flag);
-    // Builds the depth-stencil states the effects are drawn with (0x71002567e8).
+    /** Builds the depth-stencil states the effects are drawn with. */
     void _createDepthStencilStates();
 
-    // The vfx render-state callbacks wld::GfxObj registers for the objects' draw paths, given
-    // the object as user data: the depth-stencil state, both, and the blend state alone
-    // (0x7100256000, 0x7100256060, 0x7100256150).
+    /**
+     * The vfx render-state callbacks wld::GfxObj registers for the objects' draw paths, given the object as
+     * user data: the depth-stencil state, both, and the blend state alone.
+     */
     static void SetDepthStencilStateCallback(nn::vfx::RenderStateSetArg& arg);
     static void SetRenderStateCallback(nn::vfx::RenderStateSetArg& arg);
     static void SetBlendStateCallback(nn::vfx::RenderStateSetArg& arg);
 
-    // The depth-stencil state the effects are drawn with now.
+    /** The depth-stencil state the effects are drawn with now. */
     const nn::gfx::DepthStencilState* getDrawDepthStencilState() const {
         if (m_DrawsFromHook) {
             return &m_DepthFailState;
@@ -106,13 +107,13 @@ static_assert(offsetof(EffectDrawObj, m_IsMeshMaskEmpty) == 0x6e2, "EffectDrawOb
 
 class EffectDrawObjFakeShadow : public RenderObj, private UtilMixin {
 public:
-    explicit EffectDrawObjFakeShadow(Manager& manager);  // 0x7100257a50
-    ~EffectDrawObjFakeShadow() override;  // 0x7100257e40
-    // Hands the object to the manager's delayed deletion (0x7100258090).
+    explicit EffectDrawObjFakeShadow(Manager& manager);
+    ~EffectDrawObjFakeShadow() override;
+    /** Hands the object to the manager's delayed deletion. */
     bool destroy() override;
-    void calc() override;                          // 0x7100258158 (empty)
-    void draw(CommandBuffer& buffer) override;     // 0x710025815c
-    void drawHidden(CommandBuffer& buffer) override;  // 0x7100258790
+    void calc() override;  // (empty)
+    void draw(CommandBuffer& buffer) override;
+    void drawHidden(CommandBuffer& buffer) override;
 
     Camera* m_Camera = nullptr;   // 0x5b0: the view the effects are drawn from
     SceneObj* m_Scene = nullptr;  // 0x5b8: whose elements draw picks for the shadow's mask
@@ -129,8 +130,7 @@ static_assert(sizeof(EffectDrawObjFakeShadow) == 0x660, "EffectDrawObjFakeShadow
 static_assert(offsetof(EffectDrawObjFakeShadow, m_Camera) == 0x5b0, "EffectDrawObjFakeShadow layout");
 static_assert(offsetof(EffectDrawObjFakeShadow, m_BlendState) == 0x630, "EffectDrawObjFakeShadow layout");
 
-// Draws the effects of draw path 1 into `buffer` (0x71002587e0; wld::GfxObj keeps it as a draw
-// function).
+/** Draws the effects of draw path 1 into `buffer` (wld::GfxObj keeps it as a draw function). */
 bool DrawEffectsOfPath1(CommandBuffer& buffer);
 
 }  // namespace gfx

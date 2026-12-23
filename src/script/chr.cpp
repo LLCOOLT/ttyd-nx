@@ -81,7 +81,6 @@ static void DestructChrHandle(ChrHandle* self) {
 static void ConstructPlayerHandle(PlayerHandle* self) {
     new (self) PlayerHandle();
 }
-// 0x71005833a0
 static void ConstructPlayerHandleFromChr(const ChrHandle& h, PlayerHandle* self) {
     new (self) PlayerHandle(h);
 }
@@ -94,7 +93,6 @@ static void DestructPlayerHandle(PlayerHandle* self) {
 static void ConstructNpcHandle(NpcHandle* self) {
     new (self) NpcHandle();
 }
-// 0x7100583700
 static void ConstructNpcHandleFromChr(const ChrHandle& h, NpcHandle* self) {
     new (self) NpcHandle(h);
 }
@@ -107,7 +105,6 @@ static void DestructNpcHandle(NpcHandle* self) {
 static void ConstructPartyHandle(PartyHandle* self) {
     new (self) PartyHandle();
 }
-// 0x7100583a60
 static void ConstructPartyHandleFromChr(const ChrHandle& h, PartyHandle* self) {
     new (self) PartyHandle(h);
 }
@@ -132,7 +129,6 @@ static void DestructItemHandle(ItemHandle* self) {
 static void ConstructGmapHandle(GmapHandle* self) {
     new (self) GmapHandle();
 }
-// 0x7100584050
 static void ConstructGmapHandleFromChr(const ChrHandle& h, GmapHandle* self) {
     new (self) GmapHandle(h);
 }
@@ -154,14 +150,17 @@ static void CopyConstructMobjHandle(const MobjHandle& h, MobjHandle* self) {
 static void DestructMobjHandle(MobjHandle* self) {
     self->~MobjHandle();
 }
+/** The character called `name`. */
 static ChrHandle GetChrHandle(const as::string& name) {
     return wld::chr::GetHandle(name.c_str(), ChrHandle());
 }
 
+/** Mario, or the character played in his place. */
 static PlayerHandle GetPlayerHandle() {
     return PlayerHandle(wld::fld::player::GetMario());
 }
 
+/** The NPC called `name`; the script's own NPC for an empty name. */
 static NpcHandle GetNpcHandle(const as::string& name) {
     const char* id = name.c_str();
     as::Context* context = as::Context::current();
@@ -173,12 +172,14 @@ static void ConstructNpcHandleIterator(npc::HandleIterator* self) {
 static void DestructNpcHandleIterator(npc::HandleIterator* self) {
     self->~HandleIterator();
 }
+/** The list of all NPCs, without the first two of the manager's. */
 static npc::HandleList* CreateNpcHandleList() {
     std::list<Chr*> list = wld::fld::g_Manager->m_NpcManager->getChrList();
     list.pop_front();
     list.pop_front();
     return new npc::HandleList(list);
 }
+/** The partner called `name`; the script's own partner for an empty name. */
 static PartyHandle GetPartyHandle(const as::string& name) {
     const char* id = name.c_str();
     as::Context* context = as::Context::current();
@@ -190,9 +191,11 @@ static void ConstructPartyHandleIterator(party::HandleIterator* self) {
 static void DestructPartyHandleIterator(party::HandleIterator* self) {
     self->~HandleIterator();
 }
+/** The list of all partners. */
 static party::HandleList* CreatePartyHandleList() {
     return new party::HandleList(wld::fld::g_Manager->m_PartyManager->getChrList());
 }
+/** The item called `name`; the script's own item for an empty name. */
 static ItemHandle GetItemHandle(const as::string& name) {
     const char* id = name.c_str();
     as::Context* context = as::Context::current();
@@ -204,12 +207,15 @@ static void ConstructItemHandleIterator(item::HandleIterator* self) {
 static void DestructItemHandleIterator(item::HandleIterator* self) {
     self->~HandleIterator();
 }
+/** The list of all items on the map. */
 static item::HandleList* CreateItemHandleList() {
     return new item::HandleList(wld::fld::g_Manager->m_ItemManager->getChrList());
 }
+/** The loaded map. */
 static GmapHandle GetGmapHandle() {
     return GmapHandle(wld::fld::gmap::g_Manager->getGmap());
 }
+/** The map object called `name`; the script's own map object for an empty name. */
 static MobjHandle GetMobjHandle(const as::string& name) {
     const char* id = name.c_str();
     as::Context* context = as::Context::current();
@@ -221,6 +227,7 @@ static void ConstructMobjHandleIterator(mobj::HandleIterator* self) {
 static void DestructMobjHandleIterator(mobj::HandleIterator* self) {
     self->~HandleIterator();
 }
+/** The list of all map objects. */
 static mobj::HandleList* CreateMobjHandleList() {
     return new mobj::HandleList(wld::fld::g_Manager->m_MobjManager->getChrList());
 }
@@ -359,7 +366,7 @@ static const s32 PullDir_Side = 0;
 static const s32 PullDir_Down = 1;
 static const s32 PullDir_Up = 2;
 
-// 0x7100585ab0
+/** Lets the wind blow on a character, faded in over `fadeMsec` milliseconds. */
 static void EnableWind(ChrHandle handle, f32 fadeMsec) {
     wld::chr::Wind* wind = handle.get()->getWind();
     if (!wind->m_Enabled) {
@@ -377,6 +384,7 @@ static void EnableWind(ChrHandle handle, f32 fadeMsec) {
     as::Context::current()->done();
 }
 
+/** Ends the wind on a character, faded out over `fadeMsec` milliseconds. */
 static void DisableWind(ChrHandle handle, f32 fadeMsec) {
     wld::chr::Wind* wind = handle.get()->getWind();
     if (wind->m_Enabled) {
@@ -396,33 +404,38 @@ static void DisableWind(ChrHandle handle, f32 fadeMsec) {
     as::Context::current()->done();
 }
 
+/** Sets how the wind sways the character. */
 static void SetWindRotType(ChrHandle handle, const as::string& rotType) {
     handle.get()->getWind()->setRotType(rotType.c_str());
     as::Context::current()->done();
 }
 
+/** Sets how fast the wind sways the character. */
 static void SetWindRotSpeed(ChrHandle handle, f32 speed) {
     handle.get()->getWind()->m_RotSpeed = speed;
     as::Context::current()->done();
 }
 
+/** Sets how far the wind sways the character. */
 static void SetWindRotScale(ChrHandle handle, f32 scale) {
     handle.get()->getWind()->m_RotScale = scale;
     as::Context::current()->done();
 }
 
+/** Sets the character's system flags. */
 static void SetSystemFlag(ChrHandle handle, s32 flag) {
     handle->m_SystemFlag = flag;
     as::Context::current()->done();
 }
 
+/** Whether the character is a map object. */
 static bool IsMobj(ChrHandle handle) {
     Mobj* mobj = wld::chr::DynamicCast<Mobj>(handle.get());
     as::Context::current()->done();
     return mobj != nullptr;
 }
 
-// Whether `chr` is a T (wld::chr::DynamicCast's test).
+/** Whether `chr` is a T (wld::chr::DynamicCast's test). */
 template <class T>
 static bool IsKindOf(Chr* chr) {
     if (chr == nullptr) {
@@ -441,20 +454,21 @@ static bool IsKindOf(Chr* chr) {
     return true;
 }
 
-// 0x71005865d0
+/** Whether the character is the player. */
 static bool IsPlayer(ChrHandle handle) {
     bool isPlayer = IsKindOf<Player>(handle.get());
     as::Context::current()->done();
     return isPlayer;
 }
 
-// 0x7100586780
+/** Whether the character is an NPC. */
 static bool IsNpc(ChrHandle handle) {
     bool isNpc = IsKindOf<Npc>(handle.get());
     as::Context::current()->done();
     return isNpc;
 }
 
+/** Whether the character is an item. */
 static bool IsItem(ChrHandle handle) {
     Item* item = wld::chr::DynamicCast<Item>(handle.get());
     as::Context::current()->done();

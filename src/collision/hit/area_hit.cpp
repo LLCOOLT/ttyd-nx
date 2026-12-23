@@ -1,4 +1,4 @@
-// The area hits of the collision checks. Not decompiled yet.
+// Type information of the area hits and a call of the relay table's destructor.
 
 #include <typeinfo>
 

@@ -9,8 +9,10 @@
 
 namespace gfx {
 
-// nn::util::neon::MatrixInverse4x3 with its steps in the order calc has them (the copy in gfx/env_obj.cpp, but
-// for the transpose's row 0).
+/**
+ * nn::util::neon::MatrixInverse4x3 with its steps in the order calc has them (the copy in gfx/env_obj.cpp,
+ * but for the transpose's row 0).
+ */
 static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     using namespace nn::util::neon;
     float32x4_t r1_yzxw = VectorSwizzle(m.val[1], detail::SwizzleYZ, detail::SwizzleXW);
@@ -19,8 +21,8 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x4_t p0 = vmulq_f32(r0_r1, r2_zxyw);
     float32x4_t r1_zxyw = VectorSwizzle(m.val[1], detail::SwizzleZX, detail::SwizzleYW);
     float32x4_t r2_yzxw = VectorSwizzle(m.val[2], detail::SwizzleYZ, detail::SwizzleXW);
-    // FAKE: __builtin_annotation: rank r0 and r2_yzxw late so Reassociate keeps (r1_zxyw * r0) *
-    // r2_yzxw, without an asm that would hold back the transpose's zips.
+    // FAKE: __builtin_annotation: rank r0 and r2_yzxw late so Reassociate keeps
+    // (r1_zxyw * r0) * r2_yzxw, without an asm that would hold back the transpose's zips.
     uint64x2_t r0Bits = vreinterpretq_u64_f32(m.val[0]);
     uint64x2_t r0Ranked = {__builtin_annotation(vgetq_lane_u64(r0Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r0Bits, 1), "fake")};
@@ -73,15 +75,14 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     return inverse;
 }
 
-// The sub-pixel offsets of the jittered projection: the Halton sequence of bases 2 and 3.
+/** The sub-pixel offsets of the jittered projection: the Halton sequence of bases 2 and 3. */
 static const nn::util::Float2 s_JitterSamples[8] = {
     {0.5f, 1.0f / 3.0f},   {0.25f, 2.0f / 3.0f},  {0.75f, 1.0f / 9.0f},  {0.125f, 4.0f / 9.0f},
     {0.625f, 7.0f / 9.0f}, {0.375f, 2.0f / 9.0f}, {0.875f, 5.0f / 9.0f}, {0.0625f, 8.0f / 9.0f},
 };
 
-// 0x7100247c4c
 Camera::Camera(Manager* manager, const InitArg& arg)
-    : cam::Viewproj(), DelayDelete(), m_Manager(manager), m_Uniform(), m_IsOrtho(arg.m_IsOrtho), m_Unk2c(arg.m_Unk2c),
+    : cam::Viewproj(), DelayDelete(), m_Manager(manager), m_Uniform(), m_IsOrtho(arg.m_IsOrtho), reserved_2ec(arg.reserved_2c),
       m_Scale(arg.m_Scale), m_Clock(&sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE],
                                     sys::SYSTEM_FLAG_PAUSE | sys::SYSTEM_FLAG_DEBUG_PAUSE),
       m_Jitters(false), m_JitterIndex(0), m_JitterScale(1.0f), m_IsCalcedByOwner(false) {
@@ -89,7 +90,6 @@ Camera::Camera(Manager* manager, const InitArg& arg)
     nn::util::Strlcpy(m_Name, name, static_cast<int>(sizeof(m_Name)));
 
     if (arg.m_Memory == nullptr) {
-        // The manager's buffer memory (UniformBuffer::initialize, inlined).
         GpuMemory* memory = m_Manager->m_BufferMemory;
         m_Uniform.m_Size = sizeof(Uniform);
         nn::gfx::BufferInfo info = {};
@@ -129,7 +129,6 @@ Camera::Camera(Manager* manager, const InitArg& arg)
                                  0.0f, 1.0f);
 }
 
-// 0x710024832c
 Camera::~Camera() {
     if (m_Controller != nullptr) {
         delete m_Controller;
@@ -138,7 +137,7 @@ Camera::~Camera() {
     m_Uniform.finalize();
 }
 
-// 0x71002485f4
+/** Steps the shake and the controller once per frame and fills the uniform buffer. */
 void Camera::calc() {
     m_Uniform.m_Current ^= 1;
     // The step follows the base timer, unless one of the stop flags is in effect.
@@ -181,7 +180,7 @@ void Camera::calc() {
     math::Mtx44 viewProj(nn::util::neon::MatrixMultiply4x3(view, proj));
 
     Uniform* uniform = static_cast<Uniform*>(m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.Map());
-    // The shake view gets the plain view matrix too: main reads 0x10..0x40 for it.
+    // The shake view gets the plain view matrix too.
     math::Mtx44 invProj(m_ProjMtx);
     invProj.Inverse();
     math::Mtx43 invView(MatrixInverse4x3Local(m_ViewMtx._m));
@@ -206,7 +205,10 @@ void Camera::calc() {
     m_PrevViewProj = viewProj;
 }
 
-// 0x7100248ddc
+/**
+ * Binds the uniform buffer as constant buffer 2 of the vertex, pixel, geometry and compute stages the flags
+ * pick.
+ */
 void Camera::setConstantBuffer(CommandBuffer& buffer, bool vertex, bool pixel, bool geometry, bool compute) const {
     nn::gfx::GpuAddress address;
     m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.GetGpuAddress(&address);

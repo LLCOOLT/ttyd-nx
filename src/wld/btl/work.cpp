@@ -5126,12 +5126,12 @@ void AudienceWork::fallObject(s32 no, s32 type) {
         // The eight seats around the one hit run away.
         HitByFall(this, no);
         s32 column = no % AUDIENCE_COLUMNS;
-        static const s32 kAround[8][2] = {
+        static const s32 AROUND[8][2] = {
             {-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1},
         };
         for (s32 i = 0; i < 8; i++) {
-            s32 step = kAround[i][0];
-            s32 row = kAround[i][1];
+            s32 step = AROUND[i][0];
+            s32 row = AROUND[i][1];
             if (static_cast<u32>(column + step) >= AUDIENCE_COLUMNS) {
                 continue;
             }
@@ -6318,8 +6318,8 @@ void AudienceWork::mainMember() {
                     for (s64 k = 0; k < AUDIENCE_ITEM_MAX; k++, other++) {
                         const s32& seq = other->m_Seq;
                         if (other->m_Flags & BATTLE_AUDIENCEITEM_FLAG_ENABLE) {
-                            const char* kId = fld::data::GetItemData(other->m_ItemNo)->id;
-                            if (std::strcmp(kId, "ITEM_TRASH_BRICK") == 0 && seq < 5) {
+                            const char* itemId = fld::data::GetItemData(other->m_ItemNo)->id;
+                            if (std::strcmp(itemId, "ITEM_TRASH_BRICK") == 0 && seq < 5) {
                                 flyingCount++;
                             }
                         }

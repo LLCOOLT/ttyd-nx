@@ -1,8 +1,7 @@
 #pragma once
 
-// gfx::post::Bloom (RTTI: `gfx::post::Bloom : gfx::ScreenSpaceObj, private gfx::UtilMixin`), the
-// bloom pass. The parameter names come from the property set ("bloom"); the other member names
-// are invented (NAME_PROVENANCE.md).
+// gfx::post::Bloom (RTTI: `gfx::post::Bloom : gfx::ScreenSpaceObj, private gfx::UtilMixin`), the bloom pass.
+// The parameter names come from the property set ("bloom"); the other member names are invented.
 
 #include <stddef.h>
 #include <array>
@@ -27,13 +26,13 @@ namespace post {
 
 class Bloom : public ScreenSpaceObj, private UtilMixin {
 public:
-    // How the blur is computed: "expensiveOption" is the expensive quality.
+    /** How the blur is computed: "expensiveOption" is the expensive quality. */
     enum Quality {
         QUALITY_EXPENSIVE = 0,
         QUALITY_CHEAP = 1,
     };
 
-    // The constant buffer of the bloom shader (only the values the constructor writes are mapped).
+    /** The constant buffer of the bloom shader (only the values the constructor writes are mapped). */
     struct Params {
         Params() : m_Threshold{3.5f, 1.0f, 3.5f, 1.0f}, m_Blend{0.2f, 1.0f, 0.0f, 0.0f} {}
 
@@ -41,24 +40,25 @@ public:
         nn::util::Float4 m_Blend;      // 0x10: the blend factor, 1 when the bloom is enabled
         nn::util::Float4 m_Unused;     // 0x20: zeros (written by calc only)
     };
-    // The constant buffer of one blur pass: a 9-tap Gaussian (the outer weights first, the
-    // centre weight twice) and the step between the taps.
+    /**
+     * The constant buffer of one blur pass: a 9-tap Gaussian (the outer weights first, the centre weight
+     * twice) and the step between the taps.
+     */
     struct BlurParams {
         f32 m_Weights[6];    // 0x00
         f32 m_TexelStep[2];  // 0x18
     };
 
-    explicit Bloom(Manager& manager);  // 0x710090e618
-    ~Bloom() override;                 // 0x710090f854
+    explicit Bloom(Manager& manager);
+    ~Bloom() override;
 
-    void calc() override;                               // 0x710090ffa4
-    void draw(CommandBuffer& buffer) override;          // 0x71009101e4
-    bool onEvent(s32 event, const void* arg) override;  // 0x71009114f4
-    // The "bloom" parameters (0x7100911a04).
+    void calc() override;
+    void draw(CommandBuffer& buffer) override;
+    bool onEvent(s32 event, const void* arg) override;
+    /** The "bloom" parameters. */
     void exchangeParams(ParamArchive& archive) override;
 
-    // Draws the elements that mask the bloom ("meshBloomMask"; inlined into draw); whether any were
-    // drawn.
+    /** Draws the elements that mask the bloom ("meshBloomMask"); whether any were drawn. */
     bool _writeBloomMask(CommandBuffer& buffer);
 
     std::array<std::shared_ptr<Shader>, 10> m_BloomShaders;  // 0x630: "shader_pass" 0 to 9
@@ -75,7 +75,7 @@ public:
     nn::gfx::BlendState m_CopyBlend;            // 0x11e0: blend mode 11, max (combines a size into the next larger)
     nn::gfx::BlendState m_BloomBlend;           // 0x1208: blend mode 2, additive (composites the bloom into the frame)
     nn::gfx::BlendState m_MaskBlend;            // 0x1230: blend mode 5
-    // The "bloom" settings the constant buffer is filled from.
+    /** The "bloom" settings the constant buffer is filled from. */
     struct Settings {
         f32 m_Threshold = 1.0f;              // 0x00
         f32 m_Power = 1.0f;                  // 0x04

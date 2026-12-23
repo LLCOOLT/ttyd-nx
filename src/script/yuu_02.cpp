@@ -15,9 +15,10 @@
 
 using pouch::g_PouchData;
 
-// 0x7100a2db90
-// Drops the item `handle` onto the floor below it: steps of 0.1 down (or to the floor hit) while
-// it stays above 0.
+/**
+ * Drops the item `handle` onto the floor below it: steps of 0.1 down (or to the floor hit) while it stays
+ * above 0.
+ */
 static void putFloor(wld::fld::item::ItemHandle handle) {
     math::Vec3 pos = handle.get()->m_Position;
     wld::fld::g_Manager->m_GmapManager->getGmap();
@@ -59,16 +60,19 @@ static void putFloor(wld::fld::item::ItemHandle handle) {
     as::Context::current()->done();
 }
 
+/** How often the casino game yuu_02 was played. */
 static s32 getPlayCount() {
     as::Context::current()->done();
     return g_PouchData->yuugijouWork.yuu02PlayCount;
 }
 
+/** Sets how often the casino game yuu_02 was played. */
 static void setPlayCount(s32 v) {
     g_PouchData->yuugijouWork.yuu02PlayCount = v;
     as::Context::current()->done();
 }
 
+/** Entry `idx` of the game's ranking: rank, record, casino medals and the date. */
 static void getRanking(s32 idx, s32& rank, f32& record, s32& monte, as::string& date) {
     as::Context::current()->done();
     rank = g_PouchData->yuugijouWork.yuu02Ranking[idx].rank;
@@ -77,6 +81,7 @@ static void getRanking(s32 idx, s32& rank, f32& record, s32& monte, as::string& 
     date = as::string(g_PouchData->yuugijouWork.yuu02Ranking[idx].date.c_str());
 }
 
+/** Writes entry `idx` of the game's ranking. */
 static void setRanking(s32 idx, s32 rank, f32 record, s32 monte, as::string date) {
     g_PouchData->yuugijouWork.yuu02Ranking[idx].rank = rank;
     g_PouchData->yuugijouWork.yuu02Ranking[idx].record = record;
@@ -86,7 +91,7 @@ static void setRanking(s32 idx, s32 rank, f32 record, s32 monte, as::string date
 }
 
 
-// The script API of namespace `yuu_02`.
+/** The script API of namespace `yuu_02`. */
 static as::RegisterGlobalFunction s_getPlayCount("yuu_02", asFUNCTION(getPlayCount), "int getPlayCount()");
 static as::RegisterGlobalFunction s_setPlayCount("yuu_02", asFUNCTION(setPlayCount), "void setPlayCount(int v)");
 static as::RegisterGlobalFunction s_getRanking("yuu_02", asFUNCTION(getRanking), "void getRanking(int idx, int& rank, float& record, int& monte, as::string& date)");

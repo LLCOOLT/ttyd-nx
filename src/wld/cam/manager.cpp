@@ -15,8 +15,6 @@
 namespace wld {
 namespace cam {
 
-// 0x71003ccd60
-// 0x71003ccfac
 Manager::~Manager() {
     if (m_States != nullptr) {
         for (s32 i = 0; i < m_StateCapacity; i++) {
@@ -27,7 +25,6 @@ Manager::~Manager() {
     delete m_CharacterBlend;
 }
 
-// 0x71003cdee0
 void Manager::reset(s32 option) {
     if (m_States != nullptr) {
         current()->reset(option);
@@ -438,7 +435,6 @@ void Manager::periodState(f32 frames, f32 pow, math::bezier::EasingParam& easing
     popTo(frames, easing, easingRot);
 }
 
-// 0x71003ccc20
 Manager::Manager(gfx::CameraController* controller)
     : m_Controller(controller), m_Camera(controller->m_Camera), m_CharacterBlend(nullptr),
       m_RoadData(nullptr), m_StateCapacity(16), m_ChangeFrames(0.0f), m_UseMoveRot(false),
@@ -448,7 +444,7 @@ Manager::Manager(gfx::CameraController* controller)
     for (s32 i = 0; i < m_StateCapacity; i++) {
         m_States[i] = new MainCamera(controller);
     }
-    m_CharacterBlend = new CharacterBlend;  // 0x710056b4c8
+    m_CharacterBlend = new CharacterBlend;
     // The listener starts far below the field.
     m_ListenerPos._v = nn::util::neon::VectorSet(0.0f, -100000.0f, 0.0f);
 }
@@ -458,8 +454,10 @@ const u32 MOVE_TYPE_SWING = 0x1011;
 
 static f32 CalcSwingRate(f32 count, f32 frames);
 
-// Starts `road` on `data` from nothing: every layer off, the default tuning, no search (inlined
-// in main; the GameCube game's camRoadInit).
+/**
+ * Starts `road` on `data` from nothing: every layer off, the default tuning, no search (the GameCube game's
+ * camRoadInit).
+ */
 static inline void StartRoad(RoadCamera* road, RoadData* data) {
     road->m_Data = data;
     RoadPlay* play = road->m_Play;
@@ -476,7 +474,7 @@ static inline void StartRoad(RoadCamera* road, RoadData* data) {
     play->m_MoveFactorLast = 0.0f;
     play->m_LimitRateA = 1.0f;
     play->m_LimitRateB = 1.0f;
-    play->unk_120 = 0;
+    play->reserved_120 = 0;
     play->m_From = nullptr;
     road->m_Top = 0;
     road->m_Snap = true;
@@ -500,7 +498,6 @@ static inline void StartRoad(RoadCamera* road, RoadData* data) {
     hidden[3] = 0;
 }
 
-// 0x71003ccff0
 void Manager::update(f32 step) {
     // The camera stands still while the menu is open.
     if (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) {
@@ -648,10 +645,8 @@ void Manager::update(f32 step) {
     m_ListenerPos = listener;
 }
 
-// 0x71003d0868
 void Manager::updateAnim() {}
 
-// 0x71003d086c
 void Manager::playAnim(util::HandlePtr* target, u32 frame, const char* name, f32 frames) {
     // Back to the bottom state at once, then a copy of it on top, also at once.
     if (m_Level != 0) {
@@ -706,7 +701,6 @@ void Manager::playAnim(util::HandlePtr* target, u32 frame, const char* name, f32
     }
 }
 
-// 0x71003d0ab4
 void Manager::checkAnim() {
     // Ends a camera animation that is still playing: back to the bottom state at once.
     if (current()->m_AnimTarget.get() != nullptr && m_Level != 0) {
@@ -714,7 +708,7 @@ void Manager::checkAnim() {
     }
 }
 
-// nn::util::CosEst, with the sign on the right of the last product.
+/** nn::util::CosEst, with the sign on the right of the last product. */
 // FAKE: the constant_p test is always false and folds only in the link's LowerConstantIntrinsics; until then it keeps
 // Reassociate from putting the sign first.
 static inline f32 CalcSwingCosRad(f32 radian) {
@@ -731,8 +725,7 @@ static inline f32 CalcSwingCosRad(f32 radian) {
     return y * (__builtin_constant_p(y) ? y : sign);
 }
 
-// The rate of a swinging change of rotation at `count` of `frames`.
-// 0x71003d0b18
+/** The rate of a swinging change of rotation at `count` of `frames`. */
 static f32 CalcSwingRate(f32 count, f32 frames) {
     f32 angle = ((((count * count) / frames) * 3.141592f * 4.0f) / ((frames * 15.0f) / 100.0f)) * 0.3f;
     f32 cosine = CalcSwingCosRad(angle);
@@ -752,9 +745,6 @@ void SetListenerPos(wld::Manager* world, s32 level, f32 x, f32 y, f32 z) {
 namespace math {
 namespace bezier {
 
-// Out of line here as in main (after CalcSwingRate, in the camera manager's unit), so the
-// vtable store goes through the GOT.
-// 0x71003d0c5c
 EasingParam::EasingParam(const EasingParam& other) {
     m_Values = nullptr;
     m_CurveType = other.m_CurveType;

@@ -1,10 +1,9 @@
 #pragma once
 
-// gfx::ShadowReceiver (RTTI: `gfx::ShadowReceiver : gfx::ScreenSpaceObj, private
-// gfx::UtilMixin`): applies the shadows to the scene with the "receive_shadow"/"receive_shadows"
-// shader, one variation per combination of its eleven options. The parameter names come from the
-// property set ("receiveShadow"); `_writeDisableSunShadowMask` from a lambda's RTTI; the other
-// member names are invented (NAME_PROVENANCE.md).
+// gfx::ShadowReceiver (RTTI: `gfx::ShadowReceiver : gfx::ScreenSpaceObj, private gfx::UtilMixin`): applies
+// the shadows to the scene with the "receive_shadow"/"receive_shadows" shader, one variation per combination
+// of its eleven options. The parameter names come from the property set ("receiveShadow");
+// `_writeDisableSunShadowMask` from a lambda's RTTI; the other member names are invented.
 
 #include <stddef.h>
 #include <memory>
@@ -31,7 +30,7 @@ public:
     static const s32 OPTION_COUNT = 11;
     static const s32 SHADER_COUNT = 1 << OPTION_COUNT;
 
-    // What the constant buffer holds (0x3c bytes; names invented).
+    /** What the constant buffer holds (0x3c bytes). */
     struct Constants {
         // The visible point lights' positions by slot, w 1 (zero when none).
         nn::util::Float4 m_PointLights[2];  // 0x00
@@ -43,29 +42,29 @@ public:
         f32 m_OmniShadowBias;    // 0x38
     };
 
-    explicit ShadowReceiver(Manager& manager);  // 0x7100961068
-    ~ShadowReceiver() override;                 // 0x71009620c8
+    explicit ShadowReceiver(Manager& manager);
+    ~ShadowReceiver() override;
 
-    // Finds the visible local lights and writes the constants (0x71009623e0).
+    /** Finds the visible local lights and writes the constants. */
     void calc() override;
-    void draw(CommandBuffer& buffer) override;                    // 0x71009627dc
-    bool drawMain(CommandBuffer& buffer, int taskIndex) override;  // 0x71009627e8
-    // Empty (0x7100962808, 0x7100962804).
+    void draw(CommandBuffer& buffer) override;
+    bool drawMain(CommandBuffer& buffer, int taskIndex) override;
+    /** Empty. */
     void prepareDraw() override;
     void drawPost(CommandBuffer& buffer) override;
-    // Event 10 marks the next draw as the one after the reflection (0x7100963a58).
+    /** Event 10 marks the next draw as the one after the reflection. */
     bool onEvent(s32 event, const void* arg) override;
-    // The "receiveShadow" parameters (0x7100963a78). Three of them are the renderer's.
+    /** The "receiveShadow" parameters. Three of them are the renderer's. */
     void exchangeParams(ParamArchive& archive) override;
-    // Draws the receivers' shadows; draw passes -1 and false, drawMain its task index and false,
-    // the after-reflection copy -1 and true (0x710096280c; provisional name).
+    /**
+     * Draws the receivers' shadows; draw passes -1 and false, drawMain its task index and false, the
+     * after-reflection copy -1 and true.
+     */
     void drawEx(CommandBuffer& buffer, s32 taskIndex, bool afterReflection);
-    // Loads the variation for the lights and settings in use (0x7100963984; provisional name and
-    // parameter names).
+    /** Loads the variation for the lights and settings in use. */
     void loadShader(CommandBuffer& buffer, bool sunStatic, bool sunDynamic, bool localLights, s32 omniMode,
                     bool usesSsao);
-    // Draws the stencil mask of the elements that take no sun shadow; returns whether any were
-    // drawn (only inlined copies exist).
+    /** Draws the stencil mask of the elements that take no sun shadow; returns whether any were drawn. */
     bool _writeDisableSunShadowMask(CommandBuffer& buffer, int taskIndex, bool afterReflection) const;
 
     const Camera* m_Camera = nullptr;                   // 0x630: whose view the lights are tested against

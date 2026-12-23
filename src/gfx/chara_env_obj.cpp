@@ -27,18 +27,20 @@ CharaEnvObj::~CharaEnvObj() {
     m_Finalizer.finalize();
 }
 
+/** Hands the object to the manager's delayed deletion. */
 bool CharaEnvObj::destroy() {
     m_Manager->delayDelete(this);
     return false;
 }
 
+/** Looks the two textures up again. */
 void CharaEnvObj::calc() {
     TextureLibrary* library = m_Manager->m_TextureLibrary;
     m_RainbowTexture = library->findTexture(0, "Cmn_CharacterRainbow");
     m_GoldTexture = library->findTexture(0, "Cmn_MAR_gold");
 }
 
-// Draws nothing: the object only holds what the paper characters' shaders read.
+/** Draws nothing: the object only holds what the paper characters' shaders read. */
 void CharaEnvObj::draw(CommandBuffer& buffer) {}
 
 }  // namespace gfx

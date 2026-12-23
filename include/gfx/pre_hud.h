@@ -3,8 +3,7 @@
 // gfx::PreHUD (RTTI name): the screen pass drawn before the HUD (its parameter set is "sharpen").
 // It corrects the frame ("filter"/"correct", by sharpen variation and gamma type) and, while a
 // transition runs (event 14), blurs a copy of it ("pre_hud") step by step and draws it over the
-// screen. The parameter names come from the property set; the others are invented
-// (NAME_PROVENANCE.md).
+// screen. The parameter names come from the property set; the others are invented.
 
 #include <cstring>
 #include <memory>
@@ -22,39 +21,41 @@ namespace gfx {
 
 class ColorBuffer;
 
-// The static options of a shading model and the values each takes; build makes one shader per
-// combination, the first option varying fastest (0x7100a8be74, 0x7100a8bfd0; names invented).
+/**
+ * The static options of a shading model and the values each takes; build makes one shader per combination,
+ * the first option varying fastest.
+ */
 class ShaderVariations {
 public:
-    // A static option and the number of values it takes (0x18 bytes).
+    /** A static option and the number of values it takes (0x18 bytes). */
     struct Option {
         const char* m_Name;  // 0x00
         size_t m_Length;     // 0x08
         s32 m_Count;         // 0x10
     };
-    // The option values of one combination while build walks them (0x8c bytes).
+    /** The option values of one combination while build walks them (0x8c bytes). */
     struct Combination {
         s32 m_Index = 0;       // 0x00: of the shader in m_Shaders
         s32 m_Stride = 1;      // 0x04: the product of the counts of the options before
         s32 m_Depth = 0;       // 0x08: the number of values set
         s32 m_Values[32] = {};  // 0x0c
 
-        // Gives the next option, which takes `count` values, the value `value`. Only inlined
-        // copies exist: transfer_obj.cpp defines it, so a caller inlines it at the link.
+        /** Gives the next option, which takes `count` values, the value `value`. */
         void add(s32 value, s32 count);
     };
 
     void addOption(const char* name, size_t length, s32 count);
-    // Makes a shader of shading model `name` of `archive` for every combination, with its program
-    // picked (0x7100a8bfd0).
+    /** Makes a shader of shading model `name` of `archive` for every combination, with its program picked. */
     std::vector<std::shared_ptr<Shader>>& build(Manager* manager, const char* archive, size_t archiveLength,
                                                 const char* name, size_t nameLength);
     std::vector<std::shared_ptr<Shader>>& build(Manager* manager, const char* archive, size_t archiveLength,
                                                 const char* name) {
         return build(manager, archive, archiveLength, name, std::strlen(name));
     }
-    // Gives every shader of the combinations from option `level` on its option values; at level 0
-    // also picks the programs (0x7100a8c1b0).
+    /**
+     * Gives every shader of the combinations from option `level` on its option values; at level 0 also picks
+     * the programs.
+     */
     void setOptions(const Combination& combination, s32 level);
 
     std::vector<Option> m_Options;                   // 0x00
@@ -70,7 +71,7 @@ static_assert(offsetof(ShaderVariations::Combination, m_Values) == 0xc, "ShaderV
 
 class PreHUD : public ScreenSpaceObj {
 public:
-    // The correction's constants (0x20 bytes).
+    /** The correction's constants (0x20 bytes). */
     struct Params {
         f32 m_Brightness;       // 0x00
         f32 m_RoundColorLimit;  // 0x04
@@ -81,28 +82,30 @@ public:
         f32 m_Sharpen;          // 0x18
         f32 m_SharpenQuarter;   // 0x1c: (sharpen - 1) / 4
     };
-    // A step of the blur (8 bytes): one of the two is the texel size.
+    /** A step of the blur (8 bytes): one of the two is the texel size. */
     struct BlurStep {
         f32 m_X;  // 0x00
         f32 m_Y;  // 0x04
     };
 
-    explicit PreHUD(Manager& manager);  // 0x7100384984
-    ~PreHUD() override;                 // 0x7100385728
+    explicit PreHUD(Manager& manager);
+    ~PreHUD() override;
 
-    // Writes the constants and advances the transition (0x7100385c34).
+    /** Writes the constants and advances the transition. */
     void calc() override;
-    // Draws the pass, and every step of a transition at once when m_DrawsAllSteps (0x7100386040).
+    /** Draws the pass, and every step of a transition at once when m_DrawsAllSteps. */
     void draw(CommandBuffer& buffer) override;
-    // Clears the scene's colours while hidden (0x7100386b3c).
+    /** Clears the scene's colours while hidden. */
     void drawHidden(CommandBuffer& buffer) override;
-    // Event 0 resizes the blur textures; 1 clears the SetSharpFilterExMode switch; 7 sets the fill
-    // and brightness; 14 starts or ends a transition (0x7100386cc8).
+    /**
+     * Event 0 resizes the blur textures; 1 clears the SetSharpFilterExMode switch; 7 sets the fill and
+     * brightness; 14 starts or ends a transition.
+     */
     bool onEvent(s32 event, const void* arg) override;
-    // The "sharpen" parameters (0x7100386f58); the limit is only written when it is not 1.
+    /** The "sharpen" parameters; the limit is only written when it is not 1. */
     void exchangeParams(ParamArchive& archive) override;
 
-    // One pass of draw (0x71003860c0).
+    /** One pass of draw. */
     void drawFilter(CommandBuffer& buffer);
 
     u8 pad_614[0x618 - 0x614];

@@ -12,8 +12,10 @@ ChangeIblComponent::ChangeIblComponent() {}
 
 ChangeIblComponent::~ChangeIblComponent() {}
 
-// Binds the texture `name` of the environment's manager at `slot` of the pixel and compute
-// stages, with the environment's sampler (inlined into beginShape).
+/**
+ * Binds the texture `name` of the environment's manager at `slot` of the pixel and compute stages, with the
+ * environment's sampler.
+ */
 static inline void BindIblTexture(CommandBuffer& buffer, EnvObj* env, s32 slot, const char* name) {
     if (name == nullptr || name[0] == '\0') {
         return;
@@ -27,7 +29,7 @@ static inline void BindIblTexture(CommandBuffer& buffer, EnvObj* env, s32 slot, 
     buffer.current().SetTextureAndSampler(slot, nn::gfx::ShaderStage_Compute, texture, sampler);
 }
 
-// 0x7100a7d85c
+/** Binds the shape's textures in place of the environment's, and the environment's again after it. */
 void ChangeIblComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (m_IsDisabled || m_Environment == nullptr) {
         return;
@@ -43,8 +45,7 @@ void ChangeIblComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
     }
 }
 
-// After the shape: binds the environment's own textures again.
-// 0x7100a7da64
+/** After the shape: binds the environment's own textures again. */
 void ChangeIblComponent::endShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (m_IsDisabled) {
         return;
@@ -54,7 +55,7 @@ void ChangeIblComponent::endShape(CommandBuffer& buffer, u64 shaderType, ModelSh
     }
 }
 
-// 0x7100a7da7c
+/** Gives shape `shapeIndex` the three textures, an empty name for each null one. */
 void ChangeIblComponent::addShape(s32 shapeIndex, const char* specular, const char* diffuse,
                                   const char* metalSpecular) {
     for (Shape& shape : m_Shapes) {

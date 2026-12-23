@@ -60,7 +60,7 @@ using shop::ObjInfo;
 using shop::ShopperInfo;
 using shop::TradeGoodsInfo;
 
-// The data of the item called `id` (through the item table's index).
+/** The data of the item called `id` (through the item table's index). */
 static inline const wld::fld::item::ItemData* FindItemData(const char* id) {
     u32 hash = snd::fnd::CalcCrc32(id, 0);
     return (*wld::fld::data::g_ItemFind.Search(wld::fld::data::g_ItemFind.m_Sorted,
@@ -70,22 +70,20 @@ static inline const wld::fld::item::ItemData* FindItemData(const char* id) {
 
 namespace ui {
 namespace hud {
-// Hidden: main reaches it directly (adrp/ldrb), as from its own unit.
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) bool g_CounterReady;
 }  // namespace hud
 }  // namespace ui
 
-// The windows' handlers (defined with the natives below).
-static void NameWinDisp(shop::WinEntry* win);
-static void ListWinMain(shop::WinEntry* win);
-static void ListWinDisp(shop::WinEntry* win);
-static void PointWinDisp(shop::WinEntry* win);
+/** The windows' handlers (defined with the natives below). */
+static void NameWinDisp(ui::hud::CounterEntry* win);
+static void ListWinMain(ui::hud::CounterEntry* win);
+static void ListWinDisp(ui::hud::CounterEntry* win);
+static void PointWinDisp(ui::hud::CounterEntry* win);
 
 namespace shop {
 
-// Shows or hides the price of the goods (the layers Unit_Price0 to Unit_Price9).
-// 0x7100683f10
+/** Shows or hides the price of the goods (the layers Unit_Price0 to Unit_Price9). */
 void DispUnitPrice(bool show) {
     for (s32 i = 0; i < 10; i++) {
         std::string name = std::move(std::to_string(i).insert(0, "Unit_Price"));
@@ -100,9 +98,10 @@ void DispUnitPrice(bool show) {
         }
     }
 }
-// Update the shop's three info panels: the goods and its stock (Lct_Info_Shop_01; 0x7100682810),
-// the items carried (Lct_Info_Shop_02; 0x7100681250) and the deposit (Lct_Info_Shop_03;
-// 0x7100683c10).
+/**
+ * Update the shop's three info panels: the goods and its stock (Lct_Info_Shop_01), the items carried
+ * (Lct_Info_Shop_02) and the deposit (Lct_Info_Shop_03).
+ */
 void UpdateShopInfo1();
 void UpdateShopInfo2();
 HIDDEN void UpdateShopInfo3();
@@ -132,9 +131,10 @@ ShopPointItem g_ShopPointItems[SHOP_POINT_ITEM_MAX] = {
 
 namespace shop {
 
-// The items-carried panel (Lct_Info_Shop_02): the items carried and the room for more (20
-// slots with the key item ITEM_KEY_POUCH, 15 without).
-// 0x7100681250
+/**
+ * The items-carried panel (Lct_Info_Shop_02): the items carried and the room for more (20 slots with the key
+ * item ITEM_KEY_POUCH, 15 without).
+ */
 void UpdateShopInfo2() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 have = 0;
@@ -167,9 +167,10 @@ void UpdateShopInfo2() {
     }
 }
 
-// The deposit panel (Lct_Info_Shop_03): the items kept at the shop and the room for them (the
-// 32 keep slots).
-// 0x7100683c10
+/**
+ * The deposit panel (Lct_Info_Shop_03): the items kept at the shop and the room for them (the 32 keep
+ * slots).
+ */
 void UpdateShopInfo3() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 kept = 0;
@@ -201,9 +202,10 @@ void UpdateShopInfo3() {
     }
 }
 
-// The goods panel (Lct_Info_Shop_01): the shop points ("Info_Shop_Type_Point") and whether the
-// goods the cursor is on is in stock ("Info_Shop_Stock_Present" or "_None").
-// 0x7100682810
+/**
+ * The goods panel (Lct_Info_Shop_01): the shop points ("Info_Shop_Type_Point") and whether the goods the
+ * cursor is on is in stock ("Info_Shop_Stock_Present" or "_None").
+ */
 void UpdateShopInfo1() {
     s16 point = pouch::g_PouchData->shopPoint;
     ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
@@ -235,7 +237,7 @@ void UpdateShopInfo1() {
 
 }  // namespace shop
 
-// Opens a window of `desc` in the first free counter entry: its index.
+/** Opens a window of `desc` in the first free counter entry: its index. */
 static s32 OpenWindow(const ui::hud::CounterDesc* desc) {
     // FAKE: the flag read as a byte compared with 1 (main's cmp #1), as OpenCounter.
     ui::hud::CounterEntry* entry = ui::hud::g_CounterEntries;
@@ -265,8 +267,10 @@ static s32 OpenWindow(const ui::hud::CounterDesc* desc) {
 
 namespace {
 
-// The first row of the shop `shop` in data_ui.elf's shop table through `items`, and the number of its
-// rows; null and 0 without the table (as src/script/muj_10.cpp's).
+/**
+ * The first row of the shop `shop` in data_ui.elf's shop table through `items`, and the number of its rows;
+ * null and 0 without the table (as src/script/muj_10.cpp's).
+ */
 inline s32 FindShopCount(const char* shop, const wld::fld::data::UIShopData** items) {
     wld::res::ResElf* elf = ::g_Wld->m_UiData.getAs<wld::res::ResElf>();
     *items = nullptr;
@@ -290,7 +294,7 @@ inline s32 FindShopCount(const char* shop, const wld::fld::data::UIShopData** it
     return n;
 }
 
-// The map object `name` of `manager`, or null.
+/** The map object `name` of `manager`, or null. */
 inline wld::fld::mobj::Mobj* FindMobj(wld::fld::mobj::Manager* manager, const char* name) {
     for (auto it = manager->m_ChrList.begin(); it != manager->m_ChrList.end(); ++it) {
         if (std::strcmp(it->m_Name, name) == 0) {
@@ -300,23 +304,23 @@ inline wld::fld::mobj::Mobj* FindMobj(wld::fld::mobj::Manager* manager, const ch
     return nullptr;
 }
 
-// The render object the model of `chr` shows now, or null.
+/** The render object the model of `chr` shows now, or null. */
 inline gfx::models::DefaultObj* ShownObj(wld::chr::Chr* chr) {
     return chr->m_ModelLoads.m_Model->getCurrentObj();
 }
 
-// Gives `npc` the talk event `name` of `script` (by value: the handle keeps a stack slot of its own).
+/** Gives `npc` the talk event `name` of `script`. */
 inline void SetTalkEvent(wld::fld::npc::Npc* npc, const char* name, as::ScriptHandle script) {
     npc->setTalkEvent(name, script);
 }
 
-// A function-local copy of the identity matrix, set up on first use.
+/** A function-local copy of the identity matrix, set up on first use. */
 inline const math::Mtx43& IdentityMatrix() {
     static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
     return s_Identity;
 }
 
-// Whether a renderer entry is called `name`.
+/** Whether a renderer entry is called `name`. */
 struct IsNamed {
     const char* name;
     bool operator()(const gfx::Renderer::Entry& entry) const { return std::strcmp(entry.m_Name, name) == 0; }
@@ -324,10 +328,10 @@ struct IsNamed {
 
 }  // namespace
 
-// Sets up the shop: its map objects `objList`, the goods (the list "goodsList" of the shop's
-// data), the shopkeeper, the trade goods and the house's map object; Mri07Setup's (`mri07`) has
-// its own goods lists.
-// 0x710067c500
+/**
+ * Sets up the shop: its map objects `objList`, the goods (the list "goodsList" of the shop's data), the
+ * shopkeeper, the trade goods and the house's map object; Mri07Setup's (`mri07`) has its own goods lists.
+ */
 void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::ShopperInfo* shopper,
                 const as::string& tradeList, const as::string& houseMobjId, bool mri07) {
     shop::ShopWork& work = shop::g_ShopWork;
@@ -390,7 +394,7 @@ void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::Shoppe
         char name[0x20];
         std::sprintf(name, "shp%d", i);
         wld::fld::item::SetupParam param;
-        // Main stores `gmap` in the first field of SetupParam (unmapped: pad_0), as badgeshop's Setup.
+        // The first field of SetupParam holds the map; it has no name yet.
         std::memcpy(param.pad_0, &gmap, sizeof(gmap));
         param.entryKind = 1;
         param.name = name;
@@ -465,15 +469,18 @@ void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::Shoppe
     work.m_MainEvt = as::g_Manager->createNamedContext(
         "shop_main", as::Context::current()->m_Script, "void shop::main_evt()", 0, 0x8000, 2);
 
-    // Not const: main loads each window's rectangle from the table (a const one is folded).
+    /**
+     * The shop's three windows: name, list and points. Not const: the original reads the rectangles from the
+     * table at run time.
+     */
     static ui::hud::CounterDesc s_WindowDescs[3] = {
         {2, 0, 8, {-150, 120, 300, 50}, 0xffffa42b, nullptr,
-         reinterpret_cast<void (*)(ui::hud::CounterEntry*)>(NameWinDisp)},
+         NameWinDisp},
         {2, 0, 8, {-240, -130, 500, 80}, 0xfff0f0f0,
-         reinterpret_cast<void (*)(ui::hud::CounterEntry*)>(ListWinMain),
-         reinterpret_cast<void (*)(ui::hud::CounterEntry*)>(ListWinDisp)},
+         ListWinMain,
+         ListWinDisp},
         {2, 0, 8, {-250, -130, 150, 45}, 0xfff0f0f0, nullptr,
-         reinterpret_cast<void (*)(ui::hud::CounterEntry*)>(PointWinDisp)},
+         PointWinDisp},
     };
     for (s32 w = 0; w < 3; w++) {
         work.m_Windows[w] = OpenWindow(&s_WindowDescs[w]);
@@ -491,7 +498,9 @@ void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::Shoppe
         data.m_Name = caseName.c_str();
         data.m_Locate = "map/a_shop_keihin";
         data.m_Func = work.m_Mri07 ? "mri_07::custom_shop::evt_shoplist" : "shop::evt_shoplist";
-        data.m_Check = wld::fld::cases::Check_Access::instance();
+        // The shop has a check object of its own, as a bero door does (link_bero_door.cpp).
+        static wld::fld::cases::Check_Access s_Check;
+        data.m_Check = &s_Check;
         typedef wld::fld::cases::Check_Access::Param Param;
         typedef wld::fld::cases::any_unique::any_ptr<Param> ParamHolder;
         // The check's own parameters (no balloon) are put in first, then replaced by the shop's.
@@ -525,7 +534,6 @@ void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::Shoppe
     }
     layer->setup("Shop_Normal", root, scene);
     layer->setOnLoaded([layer]() {
-        // 0x7100684240
         if (layer->m_Model != nullptr) {
             float32x4_t pos = {0.0f, 0.0f, -210.0f, 0.0f};
             layer->m_Model->m_Translate = pos;
@@ -545,12 +553,14 @@ void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::Shoppe
     as::Context::current()->done();
 }
 
+/** An empty shopkeeper's record for the script. */
 static ShopperInfo* CreateShopperInfo() {
     ShopperInfo* info = new ShopperInfo();
     info->AddRef();
     return info;
 }
 
+/** A shopkeeper's record with the name, the event functions and the messages. */
 static ShopperInfo* CreateShopperInfo(as::string name, as::string fook_evt, as::string buy_evt, CScriptArray* msg_label) {
     ShopperInfo* info = new ShopperInfo();
     info->m_Name = name;
@@ -571,12 +581,14 @@ static ShopperInfo* CreateShopperInfo(as::string name, as::string fook_evt, as::
     return info;
 }
 
+/** An empty record of a place for goods. */
 static ObjInfo* CreateObjInfo() {
     ObjInfo* info = new ObjInfo();
     info->AddRef();
     return info;
 }
 
+/** The record of the place for goods at `mapobj`. */
 static ObjInfo* CreateObjInfo(as::string mapobj) {
     ObjInfo* info = new ObjInfo();
     info->m_MapObj = mapobj;
@@ -584,12 +596,14 @@ static ObjInfo* CreateObjInfo(as::string mapobj) {
     return info;
 }
 
+/** An empty record of goods. */
 static GoodsInfo* CreateGoodsInfo() {
     GoodsInfo* info = new GoodsInfo();
     info->AddRef();
     return info;
 }
 
+/** The record of goods: the item, its price and whether it is sold out. */
 static GoodsInfo* CreateGoodsInfo(as::string item_no, s32 sell_price, bool sold_out) {
     GoodsInfo* info = new GoodsInfo();
     info->m_ItemNo = item_no;
@@ -599,12 +613,14 @@ static GoodsInfo* CreateGoodsInfo(as::string item_no, s32 sell_price, bool sold_
     return info;
 }
 
+/** An empty record of goods for shop points. */
 static TradeGoodsInfo* CreateTradeGoodsInfo() {
     TradeGoodsInfo* info = new TradeGoodsInfo();
     info->AddRef();
     return info;
 }
 
+/** The record of goods for shop points: the item, its price and its price before a discount. */
 static TradeGoodsInfo* CreateTradeGoodsInfo(as::string item_no, s32 trade_price, s32 original_trade_price) {
     TradeGoodsInfo* info = new TradeGoodsInfo();
     info->m_ItemNo = item_no;
@@ -614,38 +630,43 @@ static TradeGoodsInfo* CreateTradeGoodsInfo(as::string item_no, s32 trade_price,
     return info;
 }
 
+/** Opens a shop. */
 static void Setup(CScriptArray* obj_list, const as::string& goods_list, ShopperInfo* shopper,
                   const as::string& trade_list, const as::string& house_mobj_id) {
     Setup_core(obj_list, goods_list, shopper, trade_list, house_mobj_id, false);
 }
 
+/** Opens the shop in the Great Tree (mri_07). */
 static void Mri07Setup(CScriptArray* obj_list, const as::string& goods_list, ShopperInfo* shopper,
                        const as::string& trade_list, const as::string& house_mobj_id) {
     Setup_core(obj_list, goods_list, shopper, trade_list, house_mobj_id, true);
 }
 
+/** Hides the shop's windows. */
 static void DisplayOff() {
     shop::g_ShopWork.m_Flags &= ~shop::SHOP_FLAG_DISPLAY;
     as::Context::current()->done();
 }
 
+/** Shows the shop's selection message. */
 static void DisplayOnSelectMsg() {
     shop::g_ShopWork.m_Flags |= shop::SHOP_FLAG_SELECT_MSG;
     as::Context::current()->done();
 }
 
+/** Hides the shop's selection message. */
 static void DisplayOffSelectMsg() {
     shop::g_ShopWork.m_Flags &= ~shop::SHOP_FLAG_SELECT_MSG;
     as::Context::current()->done();
 }
 
+/** The name of the shopkeeper. */
 static as::string GetShopperName() {
     as::Context::current()->done();
     return shop::g_ShopWork.m_Shopper->m_Name;
 }
 
-// The name label, id and price of the goods the cursor is on.
-// 0x710067dbd0
+/** The name label, id and price of the goods the cursor is on. */
 static void GetValue(as::string& namemsglabel, as::string& item_no, s32& sell_price) {
     namemsglabel = FindItemData(shop::g_ShopWork.m_Goods[shop::g_ShopWork.m_CurrentGoods].m_ItemNo.c_str())->labelName;
     item_no = shop::g_ShopWork.m_Goods[shop::g_ShopWork.m_CurrentGoods].m_ItemNo;
@@ -653,33 +674,37 @@ static void GetValue(as::string& namemsglabel, as::string& item_no, s32& sell_pr
     as::Context::current()->done();
 }
 
+/** The shopkeeper's message of kind `kind`. */
 static as::string GetShopMessage(s32 kind) {
     as::Context::current()->done();
     return *static_cast<as::string*>(shop::g_ShopWork.m_Shopper->m_MsgLabel->At(kind));
 }
 
+/** Sets the item being bought. */
 static void SetBuyItem(const as::string& item_id) {
     shop::g_ShopWork.m_BuyItem = item_id;
     as::Context::current()->done();
 }
 
+/** Sets the script function the shop calls first. */
 static void SetFookEventFunc(const as::string& func) {
     shop::g_ShopWork.m_Shopper->m_FookEvt = func;
     as::Context::current()->done();
 }
 
+/** The script function the shop calls first. */
 static as::string GetFookEventFunc() {
     as::Context::current()->done();
     return shop::g_ShopWork.m_Shopper->m_FookEvt;
 }
 
+/** The script function the shop calls for a purchase. */
 static as::string GetBuyEventFunc() {
     as::Context::current()->done();
     return shop::g_ShopWork.m_Shopper->m_BuyEvt;
 }
 
-// The shop points the reward `item_id` takes, or -1.
-// 0x710067e130
+/** The shop points the reward `item_id` takes, or -1. */
 static s32 FindShopPoint(as::string& item_id) {
     as::Context::current()->done();
     for (shop::ShopPointItem* item = shop::g_ShopPointItems; item->m_Point != -1; item++) {
@@ -690,9 +715,10 @@ static s32 FindShopPoint(as::string& item_id) {
     return -1;
 }
 
-// The first reward the shop points reach that is not taken yet: its id and name label; false
-// (and both empty) when there is none.
-// 0x710067e2b0
+/**
+ * The first reward the shop points reach that is not taken yet: its id and name label; false (and both
+ * empty) when there is none.
+ */
 static bool CheckShopPoint(as::string& item_id, as::string& item_name) {
     as::Context::current()->done();
     std::string id;
@@ -714,8 +740,7 @@ static bool CheckShopPoint(as::string& item_id, as::string& item_name) {
     return found;
 }
 
-// The id and name label of the reward for `point` shop points (both empty when none).
-// 0x710067e500
+/** The id and name label of the reward for `point` shop points (both empty when none). */
 static void ShopPointItem(s32 point, as::string& item_id, as::string& item_name) {
     item_id = "ITEM_NONE";
     item_name = "";
@@ -729,6 +754,7 @@ static void ShopPointItem(s32 point, as::string& item_id, as::string& item_name)
     as::Context::current()->done();
 }
 
+/** Gives the rewards the shop points have reached, once each. */
 static void ExchangeShopPoint() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 i = 0;
@@ -741,6 +767,7 @@ static void ExchangeShopPoint() {
     as::Context::current()->done();
 }
 
+/** The shop points. */
 static s32 GetShopPoint() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     as::Context::current()->done();
@@ -750,9 +777,10 @@ static s32 GetShopPoint() {
 // The time limit of the time-service mails, in milliseconds: buying within it doubles the points.
 static const s64 TIME_SERVICE_MSEC = 900000;
 
-// Adds `point` shop points (at most SHOP_POINT_MAX), doubled in a shop whose time-service mail
-// was read and whose time (time_mri_07, time_usu_01, time_rsh_03) is under the limit.
-// 0x710067e860
+/**
+ * Adds `point` shop points (at most SHOP_POINT_MAX), doubled in a shop whose time-service mail was read and
+ * whose time (time_mri_07, time_usu_01, time_rsh_03) is under the limit.
+ */
 static void AddShopPoint(s32 point, s64 time_mri_07, s64 time_usu_01, s64 time_rsh_03) {
     pouch::PouchData* pouch = pouch::g_PouchData;
     if (std::strcmp(pouch::g_PouchData->mapName.c_str(), "mri_07") == 0) {
@@ -775,6 +803,7 @@ static void AddShopPoint(s32 point, s64 time_mri_07, s64 time_usu_01, s64 time_r
     as::Context::current()->done();
 }
 
+/** Sets the shop points to 0 and opens their rewards again. */
 static void ResetShopPoint() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     pouch->shopPoint = 0;
@@ -782,9 +811,10 @@ static void ResetShopPoint() {
     as::Context::current()->done();
 }
 
-// Gives the item table the trade prices of the shop's trade goods, keeping the table's own in
-// m_OriginalTradePrice for RestoreDatabase.
-// 0x710067eb90
+/**
+ * Gives the item table the trade prices of the shop's trade goods, keeping the table's own in
+ * m_OriginalTradePrice for RestoreDatabase.
+ */
 static void ArrangeDatabase() {
     std::vector<shop::TradeGoodsInfo>& goods = shop::g_ShopWork.m_TradeGoods;
     shop::TradeGoodsInfo* trade = goods.data();
@@ -799,8 +829,7 @@ static void ArrangeDatabase() {
     as::Context::current()->done();
 }
 
-// Puts the item table's own trade prices back.
-// 0x710067ed20
+/** Puts the item table's own trade prices back. */
 static void RestoreDatabase() {
     std::vector<shop::TradeGoodsInfo>& goods = shop::g_ShopWork.m_TradeGoods;
     shop::TradeGoodsInfo* trade = goods.data();
@@ -815,8 +844,7 @@ static void RestoreDatabase() {
     as::Context::current()->done();
 }
 
-// The name label, prices and BP of the item `item_id`.
-// 0x710067ee70
+/** The name label, prices and BP of the item `item_id`. */
 static void GetNamePrice(const as::string& item_id, as::string& namemsglabel, s32& sell_price, s32& trade_price,
                          s32& need_bp) {
     namemsglabel = FindItemData(item_id.c_str())->labelName;
@@ -826,8 +854,7 @@ static void GetNamePrice(const as::string& item_id, as::string& namemsglabel, s3
     as::Context::current()->done();
 }
 
-// The name label, star piece price and BP of the item `item_id`.
-// 0x710067f060
+/** The name label, star piece price and BP of the item `item_id`. */
 static void GetNamePricestarBp(const as::string& item_id, as::string& namemsglabel, s32& trade_price,
                                s32& batch_point) {
     namemsglabel = FindItemData(item_id.c_str())->labelName;
@@ -840,9 +867,10 @@ static void GetNamePricestarBp(const as::string& item_id, as::string& namemsglab
 static const s32 CLOSE_START = 0;
 static const s32 CLOSE_WAIT = 1;
 
-// Closes the shop: when its goods "shp0" is there, marks the shop closing and waits 30 frames
-// of the field clock (the frames left kept in m_NativeWork2).
-// 0x710067f210
+/**
+ * Closes the shop: when its goods "shp0" is there, marks the shop closing and waits 30 frames of the field
+ * clock (the frames left kept in m_NativeWork2).
+ */
 static void Close() {
     s32& step = as::Context::current()->m_NativeWork.refInt();
     f32& timer = as::Context::current()->m_NativeWork2.refFloat();
@@ -874,7 +902,7 @@ namespace shop {
 
 static void SetPriceText(ui::Layer* layer, s32 price);
 
-// The item `handle` names, or null.
+/** The item `handle` names, or null. */
 // FAKE: the index is tested here and the slot by the out-of-line GetHandleObject, inlined only at the link:
 // main keeps the missing index on an edge of its own and lets the other failed tests share one.
 static inline wld::fld::item::Item* FindItem(const wld::fld::item::ItemHandle& handle) {
@@ -886,7 +914,6 @@ static inline wld::fld::item::Item* FindItem(const wld::fld::item::ItemHandle& h
 
 // Shows the price unit "Unit_Price<i>" over each goods, bound to its item "shp<i>": a unit not
 // bound yet is set up in the scene "fldScene3d" under "root" and shown once it is built ($_1).
-// 0x7100680bc0
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void name_disp_all() {
     for (s32 i = 0; i < g_ShopWork.m_GoodsCount; i++) {
@@ -937,7 +964,6 @@ __attribute__((noinline)) static void name_disp_all() {
         layer->setup("Unit_Price", root, scene);
         // Draws the unit in the field's layer pass, turned to the camera, over its item.
         std::function<void()> onLoaded = [layer, screen, price, item, i, show]() {
-            // 0x71006839fc
             for (const std::unique_ptr<ui::BindModel>& part : layer->m_Parts) {
                 part->m_Obj->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
             }
@@ -982,14 +1008,14 @@ static void SetupShopPointWindow(ui::Layer* layer);
 
 // Opens (on the first call) and then holds the shop point window "Wdw_ShopPoint" until the
 // decide button, then closes it.
-// 0x710067f570
 #if TTYD_VERSION >= 101
-// Whether a channel's animation has ended, true when there is none.
+/** Whether a channel's animation has ended, true when there is none. */
 static inline bool IsAnimEnd(const gfx::ModelAnim* anim) {
     return anim == nullptr || anim->isEnd();
 }
 #endif
 
+/** Shows the shop point window and waits until it closes. */
 static void ShopList() {
     if (as::Context::running()->isFirstCall()) {
         ui::Layer* layer = ui::g_Manager->findBind("Wdw_ShopPoint");
@@ -1003,7 +1029,6 @@ static void ShopList() {
             gfx::SceneObj* scene = dynamic_cast<gfx::SceneObj*>(gfx::g_Manager->m_Renderer->findObj("fldScene2d"));
             layer->setup("Wdw_ShopPoint", root, scene);
             std::function<void()> onBuilt = [layer]() {
-                // 0x71006834dc
                 SetupShopPointWindow(layer);
             };
             layer->setOnLoaded(onBuilt);
@@ -1014,7 +1039,6 @@ static void ShopList() {
             as::Context* context = as::Context::current();
             // The context's exit hook $_3 closes the window if the script is stopped.
             std::function<void()> onExit = []() {
-                // 0x71006835b8
                 ui::Layer* window = ui::g_Manager->findBind("Wdw_ShopPoint");
                 window->playAnim("Wdw_ShopPoint_Out", 0, false, false, false);
                 snd::se::Play("", "SE_SYS_Window_ShopGift_Close", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -1045,9 +1069,9 @@ static void ShopList() {
     as::Context::current()->done();
 }
 
-// The goods' price units: each goods "shp%d" shown on its map object's locator (the process
-// "ItemLctMain").
-// 0x710067f9d0
+/**
+ * The goods' price units: each goods "shp%d" shown on its map object's locator (the process "ItemLctMain").
+ */
 static void ItemLctMain() {
     for (s32 i = 0; i < shop::g_ShopWork.m_GoodsCount; i++) {
         char name[0x20];
@@ -1075,7 +1099,7 @@ static void ItemLctMain() {
     }
 }
 
-// Opens or closes one of the HUD's counter windows, if it is in use (as src/ui/hud/win_item.cpp).
+/** Opens or closes one of the HUD's counter windows, if it is in use (as src/ui/hud/win_item.cpp). */
 static inline void OpenCounterEntry(s32 index) {
     ui::hud::CounterEntry& entry = ui::hud::g_CounterEntries[index];
     if (entry.flags & ui::hud::COUNTER_ENTRY_ACTIVE) {
@@ -1086,6 +1110,7 @@ static inline void OpenCounterEntry(s32 index) {
     }
 }
 
+/** Lets counter window `index` close. */
 static inline void CloseCounterEntry(s32 index) {
     ui::hud::CounterEntry& entry = ui::hud::g_CounterEntries[index];
     if (entry.flags & ui::hud::COUNTER_ENTRY_ACTIVE) {
@@ -1094,9 +1119,10 @@ static inline void CloseCounterEntry(s32 index) {
     }
 }
 
-// The balloon over the goods `index` (an item "shp%d"), with the cursor's sound. In a function of
-// its own (inlined), as badgeshop's: the default owner handle and the Fade are by-value arguments,
-// which share stack slots with ShopMain's locals only through the inliner's lifetime markers.
+/**
+ * The balloon over the goods `index` (an item "shp%d"), with the cursor's sound. A function of its own, as
+ * badgeshop's.
+ */
 static void OpenItemBalloon(s32 index) {
     math::Vec3 pos = math::Vec3Static::Zero();
     char name[0x20];
@@ -1105,7 +1131,6 @@ static void OpenItemBalloon(s32 index) {
         pos = p->m_Position;
     }
     pos.set_y(pos.get_y() + 3.6f);
-    // The two positions are temporaries of the call (made after the balloon is read, as in main).
     ui::g_Manager->m_Balloon->open("Balloon_A", "ActionBalloon_buy",
                                    &static_cast<const math::Vec3&>(math::Vec3(0.0f, 0.0f, 0.0f)),
                                    &static_cast<const math::Vec3&>(math::Vec3(0.0f, 0.0f, 0.0f)));
@@ -1115,7 +1140,7 @@ static void OpenItemBalloon(s32 index) {
     snd::se::Play("", "SE_SYS_Shop_Info_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
 }
 
-// The same over the sold-out goods (the first), without the sound.
+/** The same over the sold-out goods (the first), without the sound. */
 static void OpenSoldOutBalloon() {
     math::Vec3 pos = math::Vec3Static::Zero();
     char name[0x20];
@@ -1124,7 +1149,6 @@ static void OpenSoldOutBalloon() {
         pos = p->m_Position;
     }
     pos.set_y(pos.get_y() + 3.6f);
-    // The two positions are temporaries of the call (made after the balloon is read, as in main).
     ui::g_Manager->m_Balloon->open("Balloon_A", "ActionBalloon_access",
                                    &static_cast<const math::Vec3&>(math::Vec3(0.0f, 0.0f, 0.0f)),
                                    &static_cast<const math::Vec3&>(math::Vec3(0.0f, 0.0f, 0.0f)));
@@ -1133,8 +1157,7 @@ static void OpenSoldOutBalloon() {
     balloon->m_Pos1 = pos;
 }
 
-// The shop's process while its layout is open (the process "ShopMain").
-// 0x710067fb90
+/** The shop's process while its layout is open (the process "ShopMain"). */
 static void ShopMain() {
     using namespace shop;
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
@@ -1314,7 +1337,6 @@ static void ShopMain() {
 
 // Starts the shop's layout: the info panels, the price units and the processes "ShopMain" and,
 // for a shop with goods on map objects (`usu` false), "ItemLctMain".
-// 0x7100681570
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void UIStartLayout(bool usu) {
     if (pouch::g_PouchData->side == 0) {
@@ -1363,8 +1385,7 @@ static inline sys::proc::Proc* FindProcNoCse(sys::proc::Manager* mgr, const char
     return nullptr;
 }
 
-// Ends the shop's layout and its processes.
-// 0x71006819b0
+/** Ends the shop's layout and its processes. */
 void UIEndLayout(bool usu) {
     if (pouch::g_PouchData->side == 0) {
         ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & ~0x404) | 0x8;
@@ -1396,9 +1417,8 @@ void UIEndLayout(bool usu) {
     }
 }
 
-// The name window: the name of the goods the cursor is on.
-// 0x7100682360
-static void NameWinDisp(shop::WinEntry* win) {
+/** The name window: the name of the goods the cursor is on. */
+static void NameWinDisp(ui::hud::CounterEntry* win) {
     shop::UpdateShopInfo1();
     shop::UpdateShopInfo2();
     shop::GoodsInfo& goods = shop::g_ShopWork.m_Goods[shop::g_ShopWork.m_CurrentGoods];
@@ -1409,50 +1429,48 @@ static void NameWinDisp(shop::WinEntry* win) {
     }
 }
 
-// The list window: the page keys move its first row by two (as badgeshop's).
-// 0x7100682420
-static void ListWinMain(shop::WinEntry* win) {
-    if ((win->flags & shop::WIN_ENTRY_CLOSING) != 0) {
+/** The list window: the page keys move its first row by two (as badgeshop's). */
+static void ListWinMain(ui::hud::CounterEntry* win) {
+    if ((win->flags & ui::hud::COUNTER_ENTRY_ANIMATING) != 0) {
         return;
     }
-    if (win->help.empty()) {
-        win->count = 1;
+    if (win->text.empty()) {
+        win->lines = 1;
         return;
     }
-    if (win->count <= 2) {
+    if (win->lines <= 2) {
         return;
     }
     u32 trigger = pouch::g_PouchData->stickTrigger;
     s32 cursor;
     if ((trigger & 0x100000) != 0) {
-        cursor = win->cursor - 2 < 0 ? 0 : win->cursor - 2;
+        cursor = win->scroll - 2 < 0 ? 0 : win->scroll - 2;
     } else if ((trigger & 0x200000) != 0) {
-        if (static_cast<s32>((win->count + 1u) / 2 - 1) <= (win->cursor + 1) / 2) {
+        if (static_cast<s32>((win->lines + 1u) / 2 - 1) <= (win->scroll + 1) / 2) {
             return;
         }
-        cursor = win->cursor + 2;
+        cursor = win->scroll + 2;
     } else {
         return;
     }
-    win->cursor = cursor;
+    win->scroll = cursor;
 }
 
-// The help text, as UTF-8 (0x7102604890).
+/** The help text, as UTF-8. */
 extern __attribute__((visibility("hidden"))) char g_HelpText[0xa00];
 namespace msg {
 namespace pm2 {
-// Puts message `label` as UTF-8 into g_HelpText, or empties it for none (src/unknown/710096db60.cpp).
+/** Puts message `label` as UTF-8 into g_HelpText, or empties it for none. */
 void SetHelpText(const char* label);
 }  // namespace pm2
 }  // namespace msg
 
-// The list window's display: the help of the goods, and the explanation window with its BP.
-// 0x71006824c0
-static void ListWinDisp(shop::WinEntry* win) {
+/** The list window's display: the help of the goods, and the explanation window with its BP. */
+static void ListWinDisp(ui::hud::CounterEntry* win) {
     shop::GoodsInfo& goods = shop::g_ShopWork.m_Goods[shop::g_ShopWork.m_CurrentGoods];
     const wld::fld::item::ItemData* data = wld::fld::data::GetItemData(goods.m_ItemNo.c_str());
     msg::pm2::SetHelpText(data->contentsLabel);
-    win->help.assign(g_HelpText);
+    win->text.assign(g_HelpText);
     ui::hud::Explain* explain = ui::g_Manager->m_Explain;
     if (explain != nullptr && !explain->m_Ending) {
         explain->m_NeedBp = static_cast<u32>(data->kind - 13) < 6 ? data->needBp : -1;
@@ -1463,15 +1481,13 @@ static void ListWinDisp(shop::WinEntry* win) {
     }
 }
 
-// The point window: the shop points shown run to the pouch's (as badgeshop's).
-// 0x7100682640
-static void PointWinDisp(shop::WinEntry* win) {
-    if ((win->flags & shop::WIN_ENTRY_CLOSING) != 0) {
+/** The point window: the shop points shown run to the pouch's (as badgeshop's). */
+static void PointWinDisp(ui::hud::CounterEntry* win) {
+    if ((win->flags & ui::hud::COUNTER_ENTRY_ANIMATING) != 0) {
         return;
     }
     pouch::PouchData* pouch = pouch::g_PouchData;
-    // The identity matrix's function-local static is set up at each of three places in main
-    // (unused here).
+    // The three matrices are not used; the calls only set up the static they return.
     IdentityMatrix();
     IdentityMatrix();
     IdentityMatrix();
@@ -1490,10 +1506,11 @@ namespace shop {
 inline void PrintPriceText(msg::TextWriter* writer, const char16_t* text, s32 length);
 }  // namespace shop
 
-// Fills the shop point window: the rewards (Unit_ShopPoint_Done, _Yet, _Default by whether
-// they are taken or reached), their names ("Txt_Name") and points ("Txt_Point"), the windows
-// "Wdw_ShopPoint_01"/"_02", then plays "Wdw_ShopPoint_In".
-// 0x7100682cb0
+/**
+ * Fills the shop point window: the rewards (Unit_ShopPoint_Done, _Yet, _Default by whether they are taken or
+ * reached), their names ("Txt_Name") and points ("Txt_Point"), the windows "Wdw_ShopPoint_01"/"_02", then
+ * plays "Wdw_ShopPoint_In".
+ */
 static void SetupShopPointWindow(ui::Layer* layer) {
     for (s32 i = 0; i < 10; i++) {
         std::string part("Lct_");
@@ -1548,16 +1565,14 @@ static void SetupShopPointWindow(ui::Layer* layer) {
 
 namespace shop {
 
-// Prints `length` units of `text` from the writer's cursor, through a copy of its base writer.
+/** Prints `length` units of `text` from the writer's cursor, through a copy of its base writer. */
 inline void PrintPriceText(msg::TextWriter* writer, const char16_t* text, s32 length) {
     nn::font::TextWriterBase<u16> printer(*writer);
     printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
     writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
 }
 
-// Writes `price` with the message "Shop_00" into the "Txt_Price" pane of `layer` (as
-// badgeshop's).
-// 0x7100683670
+/** Writes `price` with the message "Shop_00" into the "Txt_Price" pane of `layer` (as badgeshop's). */
 static void SetPriceText(ui::Layer* layer, s32 price) {
     msg::pm2::InsertValues values;
     values.values[0] = price;
@@ -1574,7 +1589,7 @@ static void SetPriceText(ui::Layer* layer, s32 price) {
 
 }  // namespace shop
 
-// Runs `layout` for the item "shp0" if it is there, then ends the native.
+/** Runs `layout` for the item "shp0" if it is there, then ends the native. */
 static void UIStart() {
     if (wld::fld::item::GetHandle("shp0", wld::fld::item::ItemHandle()).get() != nullptr) {
         UIStartLayout(false);
@@ -1582,6 +1597,7 @@ static void UIStart() {
     as::Context::current()->done();
 }
 
+/** Shows the shop's display, for the map group usu. */
 static void UIStart_usu() {
     if (wld::fld::item::GetHandle("shp0", wld::fld::item::ItemHandle()).get() != nullptr) {
         UIStartLayout(true);
@@ -1589,6 +1605,7 @@ static void UIStart_usu() {
     as::Context::current()->done();
 }
 
+/** Hides the shop's display. */
 static void UIEnd() {
     if (wld::fld::item::GetHandle("shp0", wld::fld::item::ItemHandle()).get() != nullptr) {
         UIEndLayout(false);
@@ -1596,6 +1613,7 @@ static void UIEnd() {
     as::Context::current()->done();
 }
 
+/** Hides the shop's display, for the map group usu. */
 static void UIEnd_usu() {
     if (wld::fld::item::GetHandle("shp0", wld::fld::item::ItemHandle()).get() != nullptr) {
         UIEndLayout(true);
@@ -1603,6 +1621,7 @@ static void UIEnd_usu() {
     as::Context::current()->done();
 }
 
+/** Shows or hides the display's part for left items. */
 static void UIDepositMode(bool flag) {
     ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
     if (layer != nullptr) {
@@ -1611,18 +1630,21 @@ static void UIDepositMode(bool flag) {
     as::Context::current()->done();
 }
 
+/** Writes the three parts of the shop's display again. */
 static void UIUpdate() {
     shop::UpdateShopInfo1();
     shop::UpdateShopInfo2();
     shop::UpdateShopInfo3();
 }
 
+/** Hides the prices on the goods. */
 static void UIHidePrice() {
     shop::g_ShopWork.m_PriceVisible = false;
     shop::DispUnitPrice(false);
     as::Context::current()->done();
 }
 
+/** Shows the prices on the goods. */
 static void UIShowPrice() {
     shop::g_ShopWork.m_PriceVisible = true;
     shop::DispUnitPrice(true);

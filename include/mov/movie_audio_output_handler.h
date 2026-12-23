@@ -1,10 +1,9 @@
 #pragma once
 
 // The audio side of the movie player: MovieAudioOutputHandler takes the decoded audio of a movie
-// (movie::Decoder output buffers), packs it into chunks and feeds an nn::audio audio output from
-// its own thread (MovieAudioOutputHandlerThread); MovieAudioOut owns the audio output, its
-// buffers and an optional resampler. The class names other than the thread's and every member
-// name are invented (NAME_PROVENANCE.md).
+// (movie::Decoder output buffers), packs it into chunks and feeds an nn::audio audio output from its own
+// thread (MovieAudioOutputHandlerThread); MovieAudioOut owns the audio output, its buffers and an optional
+// resampler. The class names other than the thread's and every member name are invented.
 
 #include <stddef.h>
 
@@ -19,7 +18,7 @@
 
 namespace mov {
 
-// The results the movie code returns (movie::Status values).
+/** The results the movie code returns (movie::Status values). */
 enum MovieStatus : s32 {
     MOVIE_STATUS_OK = 0,
     MOVIE_STATUS_ERROR = 0x1000,
@@ -27,9 +26,9 @@ enum MovieStatus : s32 {
     MOVIE_STATUS_NULL_POINTER = 0x100b,
 };
 
-// The clock the audio drives: the media time at a system time (microseconds), under a mutex.
+/** The clock the audio drives: the media time at a system time (microseconds), under a mutex. */
 struct MovieClock {
-    // Inlined into mov::Movie::play and its destructor.
+    /** Inlined into mov::Movie::play and its destructor. */
     MovieClock() {
         nn::os::InitializeMutex(&m_Mutex, false, 0);
         m_MediaTime = -1;
@@ -38,7 +37,7 @@ struct MovieClock {
         m_StartPts = -1;
     }
     ~MovieClock() { nn::os::FinalizeMutex(&m_Mutex); }
-    // Forgets the times (inlined into mov::Movie::play, stop and restart).
+    /** Forgets the times. */
     void reset() {
         nn::os::LockMutex(&m_Mutex);
         m_MediaTime = -1;
@@ -55,13 +54,13 @@ struct MovieClock {
 static_assert(sizeof(MovieClock) == 0x40, "MovieClock layout");
 static_assert(offsetof(MovieClock, m_StartPts) == 0x38, "MovieClock layout");
 
-// The number of buffers the audio output cycles through.
+/** The number of buffers the audio output cycles through. */
 const s32 MOVIE_AUDIO_OUT_BUFFER_COUNT = 4;
 
-// The audio output (0x2c0 bytes).
+/** The audio output (0x2c0 bytes). */
 class MovieAudioOut {
 public:
-    // Inlined into MovieAudioOutputHandler::initialize.
+    /** Inlined into MovieAudioOutputHandler::initialize. */
     MovieAudioOut()
         : m_ChannelCount(-1), m_SampleRate(-1), m_InputChannelCount(-1), m_FrameSize(0),
           m_Started(false), m_Opened(false), m_Position(0), m_SampleByteSize(0),
@@ -69,15 +68,15 @@ public:
           m_ResampledData(), m_Resample(false), m_InputSampleRate(48000), m_InputChannels(2),
           m_ResampledSize(0) {}
 
-    // Opens the default audio output for `sampleRate` and `channelCount` (and a resampler when
-    // the output's rate differs) and queues its silent buffers, each `chunkSize` bytes of input
-    // (0x7100845320).
+    /**
+     * Opens the default audio output for `sampleRate` and `channelCount` (and a resampler when the output's
+     * rate differs) and queues its silent buffers, each `chunkSize` bytes of input.
+     */
     MovieStatus open(s32 sampleRate, s32 channelCount, bool* resample, s32 chunkSize);
-    // Queues `buffer` with `data` and sets the volume from the master and movie volumes
-    // (0x710084584c).
+    /** Queues `buffer` with `data` and sets the volume from the master and movie volumes. */
     MovieStatus appendBuffer(nn::audio::AudioOutBuffer* buffer, void* data, size_t bufferSize,
                              size_t dataSize);
-    // Closes the audio output and frees the buffers (0x7100845908).
+    /** Closes the audio output and frees the buffers. */
     MovieStatus close();
 
     s32 m_ChannelCount;        // 0x00: the output's
@@ -113,7 +112,7 @@ static_assert(offsetof(MovieAudioOut, m_Position) == 0x18, "MovieAudioOut layout
 static_assert(offsetof(MovieAudioOut, m_Data) == 0x260, "MovieAudioOut layout");
 static_assert(offsetof(MovieAudioOut, m_ResampledSize) == 0x2b8, "MovieAudioOut layout");
 
-// One decoded output buffer the decoder announced: its index, presentation time and flags.
+/** One decoded output buffer the decoder announced: its index, presentation time and flags. */
 struct MovieAudioOutputBuffer {
     s32 m_Index;
     s64 m_PresentationTime;
@@ -122,32 +121,32 @@ struct MovieAudioOutputBuffer {
 
 class MovieAudioOutputHandler {
 public:
-    // Inlined into Movie::play, its only user. User-provided: `new MovieAudioOutputHandler()` must
-    // not zero the whole object first. The chunk memory's size is set in the body: main keeps its
-    // store out of the merged stores of the chunk count and capacity.
     MovieAudioOutputHandler() { m_ChunkMemorySize = m_ChunkCount * m_ChunkCapacity; }
-    // Frees the buffer lists (0x7100845aac; the movie's destructor runs it).
+    /** Frees the buffer lists (the movie's destructor runs it). */
     ~MovieAudioOutputHandler();
-    // Sets the handler up for `clock`, signalling `endEvent` at the end of the stream, and
-    // creates its thread (0x7100845bcc).
+    /**
+     * Sets the handler up for `clock`, signalling `endEvent` at the end of the stream, and creates its
+     * thread.
+     */
     MovieStatus initialize(MovieClock* clock, nn::os::EventType* endEvent);
-    // Stops and destroys the thread and frees the audio output (0x7100846a6c).
+    /** Stops and destroys the thread and frees the audio output. */
     MovieStatus finalize();
-    // Takes the audio of `decoder` (`sampleRate`, `channelCount`; bit 0 of `flags` asks for 48
-    // chunks) and opens the audio output (0x7100846b7c).
+    /**
+     * Takes the audio of `decoder` (`sampleRate`, `channelCount`; bit 0 of `flags` asks for 48 chunks) and
+     * opens the audio output.
+     */
     MovieStatus open(movie::Decoder* decoder, s32 sampleRate, s32 channelCount, u32 flags,
                      s32 channelLayout);
-    // Starts the audio output and the thread (0x7100846f78), stops it (0x7100847674) and closes
-    // it (0x7100847758).
+    /** Starts the audio output and the thread, stops it and closes it. */
     MovieStatus start();
     void stop();
     void close();
-    // Moves the decoded audio into the chunks (0x7100847098).
+    /** Moves the decoded audio into the chunks. */
     void processOutput();
-    // The decoder has the output buffer `index` ready (0x71008478ac).
+    /** The decoder has the output buffer `index` ready. */
     void onOutputBufferAvailable(s32 index, s64 presentationTime, u32 flags);
 
-    // The thread: feeds the audio output with the filled chunks (0x7100845fc0).
+    /** The thread: feeds the audio output with the filled chunks. */
     static void ThreadFunc(void* arg);
 
     nn::os::EventType* m_EndEvent;          // 0x00

@@ -85,8 +85,6 @@ namespace wld {
 namespace fld {
 namespace npc {
 
-static res::ResHandle s_BattleDataRes;
-
 void Npc::setEnemyItem(bool set) {
     m_IsEnemyItem = set;
 }
@@ -584,14 +582,14 @@ static inline void StartModelFade(gfx::models::DefaultObj* obj, bool hide, s32 t
     }
     obj->m_PrevFadeType = prev;
     obj->m_FadeType = type;
-    fade->m_Step = step;
+    fade->m_Length = step;
     if (!hide) {
         if (prev == 0) {
-            fade->m_Rate = 0.0f;
+            fade->m_Time = 0.0f;
         }
     } else if (prev == 0) {
         NotifyFadeOutStart(fade);
-        fade->m_Rate = fade->m_Step;
+        fade->m_Time = fade->m_Length;
         fade->m_Model->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE;
     }
 }
@@ -652,7 +650,7 @@ after_house_check:
             gfx::ModelFadeComponent* parentFade =
                 gfx::FindComponent<gfx::ModelFadeComponent>(parentMobj->m_ModelLoads.m_Model->getObj());
             if (parentFade != nullptr) {
-                step = parentFade->m_Step;
+                step = parentFade->m_Length;
             }
             StartModelFade(npc->m_ModelLoads.m_Model->getObj(), hide, type, step);
         }
@@ -1080,7 +1078,7 @@ void Npc::entry(const EntryData* data) {
                 selectBattleSet();
             } else {
                 fs::ElfFile* file =
-                    s_BattleDataRes.get() != nullptr ? s_BattleDataRes.getAs<res::ResElf>()->m_File : nullptr;
+                    btl::data::g_DisposRes.get() != nullptr ? btl::data::g_DisposRes.getAs<res::ResElf>()->m_File : nullptr;
                 const btl::data::BattleGroupData* group =
                     static_cast<const btl::data::BattleGroupData*>(
                         file->getSymbol("wld::btl::data::btlgrp_tbl"));
@@ -1328,7 +1326,7 @@ void Npc::entry(const EntryData* data) {
     m_Gmap = static_cast<gmap::Gmap*>(data->script);
     bool enemy = dispos->enemy;
     m_DeleteOnEscaped = true;
-    m_UnkCAC = false;
+    m_ScreenCull = false;
     m_IsEnemy = enemy;
     if ((dispos->mapCheck & MAP_CHECK_LOWER) != 0) {
         m_MapCheckFlags |= MAP_CHECK_LOWER;
@@ -1666,7 +1664,7 @@ void Npc::setBattleGroup(const btl::data::BattleGroupData* group) {
     std::strcpy(m_BattleSetData.m_Name, group->name);
     const char* setupName = group->setupName;
     fs::ElfFile* file =
-        s_BattleDataRes.get() != nullptr ? s_BattleDataRes.getAs<res::ResElf>()->m_File : nullptr;
+        btl::data::g_DisposRes.get() != nullptr ? btl::data::g_DisposRes.getAs<res::ResElf>()->m_File : nullptr;
     struct BattleSetupData {
         const char* name;
         const char* audienceSetting;
@@ -2169,11 +2167,11 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
         bool match = info.m_Other != nullptr && info.m_Other->m_Owner != nullptr &&
                      (*reinterpret_cast<const u8*>(&info.m_Other->m_Owner->m_Group) & 1) != 0;
         asm volatile("" ::: "memory");  // FAKE: keeps the flag/group loads after the owner checks
-        bool hit = ((flags >> info.m_Group) & 1) != 0;
+        bool hit = ((flags >> info.m_Place) & 1) != 0;
         return hit & match;
     });
     const collision::hit::HitInfo* hit2 = reinterpret_cast<const collision::object::ObjRoot*>(m_HitShape)->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
-        u32 group = info.m_Group;
+        u32 group = info.m_Place;
         bool match = info.m_Other != nullptr && info.m_Other->m_Group == 0x10000;
         bool hit = ((flags >> group) & 1) != 0;
         return hit && match;
@@ -2183,7 +2181,7 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
             if (info.m_Other == nullptr) {
                 return false;
             }
-            u32 group = info.m_Group;
+            u32 group = info.m_Place;
             u32 kind = info.m_Other->m_Group;
             u32 hit = flags & (1u << group);
             if (kind == 0x40 && hit != 0) {

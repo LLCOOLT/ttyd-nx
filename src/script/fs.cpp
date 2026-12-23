@@ -19,50 +19,52 @@
 #include "script/game.h"
 #include "wld/fld/manager.h"
 
-// The field leaves the CPU boost off.
+/** The field leaves the CPU boost off. */
 static void DisableCpuBoost() {
     wld::fld::g_Manager->m_DisableCpuBoost = true;
     as::Context::current()->done();
 }
 
-// The maps linked to the current one are no longer loaded ahead.
+/** The maps linked to the current one are no longer loaded ahead. */
 static void DisableAutoPreLoad() {
     fs::g_Manager->m_AutoPreLoad = false;
     as::Context::current()->done();
 }
 
-// Lets the game load the maps that this map's exits lead to ahead of time by itself.
+/** Lets the game load the maps that this map's exits lead to ahead of time by itself. */
 static void EnableAutoPreLoad() {
     fs::g_Manager->m_AutoPreLoad = true;
     as::Context::current()->done();
 }
 
-// Loads the files of the map `mapId` ahead of use, with its object placements.
+/** Loads the files of the map `mapId` ahead of use, with its object placements. */
 static void PreLoad(const as::string& mapId) {
     fs::g_Manager->preLoad(mapId.c_str(), true, false, false);
     as::Context::current()->done();
 }
 
-// Loads the files of a map ahead of time. The flags choose whether its placement data and scripts
-// are included and whether the files are unpacked at once.
+/**
+ * Loads the files of a map ahead of time. The flags choose whether its placement data and scripts are
+ * included and whether the files are unpacked at once.
+ */
 static void PreLoadDetail(const as::string& mapId, bool cludeDispos, bool cludeScript, bool decomped) {
     fs::g_Manager->preLoad(mapId.c_str(), cludeDispos, cludeScript, decomped);
     as::Context::current()->done();
 }
 
-// Loads the file `path` ahead of use.
+/** Loads the file `path` ahead of use. */
 static void PreLoadFile(const as::string& path) {
     fs::g_Manager->preLoadFile(path.c_str(), std::function<void(fs::CacheFile*)>(), &fs::g_Memory);
     as::Context::current()->done();
 }
 
-// Loads one file ahead of time and unpacks it.
+/** Loads one file ahead of time and unpacks it. */
 static void PreLoadFileDecomped(const as::string& path) {
     fs::g_Manager->preLoadFileDecomped(path.c_str(), std::function<void(fs::CacheFile*)>(), &fs::g_Memory);
     as::Context::current()->done();
 }
 
-// Turns the file cache off or on; the cache starts over either way.
+/** Turns the file cache off or on; the cache starts over either way. */
 static void DisableCache() {
     {
         fs::Manager* manager = fs::g_Manager;
@@ -73,7 +75,7 @@ static void DisableCache() {
     as::Context::current()->done();
 }
 
-// Keeps loaded files in memory for later use, starting with nothing kept.
+/** Keeps loaded files in memory for later use, starting with nothing kept. */
 static void EnableCache() {
     {
         fs::Manager* manager = fs::g_Manager;
@@ -84,7 +86,7 @@ static void EnableCache() {
     as::Context::current()->done();
 }
 
-// The script API.
+/** The script API. */
 static as::RegisterNamespace s_Namespace("fs");
 static as::RegisterGlobalFunction s_DisableCpuBoost("fs", asFUNCTION(DisableCpuBoost), "void DisableCpuBoost()");
 static as::RegisterGlobalFunction s_DisableAutoPreLoad("fs", asFUNCTION(DisableAutoPreLoad), "void DisableAutoPreLoad()");
@@ -96,7 +98,7 @@ static as::RegisterGlobalFunction s_PreLoadFileDecomped("fs", asFUNCTION(PreLoad
 static as::RegisterGlobalFunction s_DisableCache("fs", asFUNCTION(DisableCache), "void DisableCache()");
 static as::RegisterGlobalFunction s_EnableCache("fs", asFUNCTION(EnableCache), "void EnableCache()");
 
-// The settings file (save::data::Config). Main places these functions in this unit.
+// The settings file (save::data::Config).
 namespace save {
 namespace data {
 
@@ -104,8 +106,7 @@ namespace {
 
 const size_t CONFIG_BUFFER_SIZE = 0x100000;
 
-// The settings record of PouchData (PouchData::SaveConfig, 0x4960) with the keys of the save
-// archives.
+/** The settings record of PouchData (PouchData::SaveConfig, 0x4960) with the keys of the save archives. */
 struct ConfigRecord {
     s32 loadSlot;
     s32 saveSlot;
@@ -117,7 +118,7 @@ struct ConfigRecord {
     s32 configLuigiStory;
     s32 configYoshiColor;
 
-    // The names and values that are written to the settings file and read from it.
+    /** The names and values that are written to the settings file and read from it. */
     template <class Archive>
     void serialize(Archive& archive) {
         archive & NameValue<s32>("m_lastSaveSlot", saveSlot) & NameValue<s32>("m_rumbleLevel", configVibe) &
@@ -133,12 +134,12 @@ static_assert(sizeof(ConfigRecord) == sizeof(pouch::PouchData::SaveConfig), "Con
 static_assert(offsetof(ConfigRecord, configYoshiColor) == offsetof(pouch::PouchData::SaveConfig, configYoshiColor),
               "ConfigRecord layout");
 
-// The settings record of `data`.
+/** The settings record of `data`. */
 inline ConfigRecord& GetConfigRecord(pouch::PouchData* data) {
     return *reinterpret_cast<ConfigRecord*>(&data->config);
 }
 
-// The settings of a new game. Only inlined copies exist.
+/** The settings of a new game. */
 inline void ResetConfig(pouch::PouchData* data) {
     data->config.loadSlot = 0;
     data->config.saveSlot = 0;
@@ -153,7 +154,6 @@ inline void ResetConfig(pouch::PouchData* data) {
 
 }  // namespace
 
-// 0x7100959444
 JsonReader::JsonReader(nn::nlib::InputStream* stream) : m_Parser(), m_Root(), m_Stack() {
     m_Parser.reset(new nn::nlib::msgpack::JsonStreamParser());
     nn::nlib::msgpack::JsonStreamParserSettings settings;
@@ -169,7 +169,7 @@ JsonReader::JsonReader(nn::nlib::InputStream* stream) : m_Parser(), m_Root(), m_
     m_Stack.push(m_Root.get());
 }
 
-// 0x710095894c
+/** Reads the settings file (`path`, or the usual one) and puts its values into the pouch. */
 void Config::load(const char* path) {
     char defaultPath[0x100];
     std::strcpy(defaultPath, "save:/cf.bin");
@@ -189,7 +189,7 @@ void Config::load(const char* path) {
         JsonReader reader(&stream);
         pouch::PouchData* data = pouch::g_PouchData;
         reader.readRoot(GetConfigRecord(data));
-        // FIXME: the parser's word at +8 (read as version) set means the file did not parse.
+        // Unknown: what the word called `version` really is; when it is not 0 the file did not parse.
         if (reader.version() != 0) {
             ResetConfig(pouch::g_PouchData);
         }
@@ -197,7 +197,7 @@ void Config::load(const char* path) {
     delete[] buffer;
 }
 
-// Gives `writer` a generator writing into `stream`.
+/** Gives `writer` a generator writing into `stream`. */
 static inline void OpenWriter(JsonWriter& writer, nn::nlib::OutputStream* stream) {
     writer.m_Generator = new JsonWriter::Generator();
     nn::nlib::msgpack::JsonStreamGeneratorSettings settings = {0x100};
@@ -205,7 +205,7 @@ static inline void OpenWriter(JsonWriter& writer, nn::nlib::OutputStream* stream
     writer.m_Generator->Open(stream);
 }
 
-// 0x71009595c0
+/** Writes the settings of the pouch to the settings file. */
 void Config::save() {
     char file[0x100];
     std::strcpy(file, "save:/cf.bin");
@@ -224,10 +224,9 @@ void Config::save() {
     delete[] buffer;
 }
 
-// 0x7100959f70
 JsonWriter::~JsonWriter() { m_Generator->Close(); }
 
-// 0x710095a158
+/** Deletes the settings file and sets the pouch's settings back to those of a new game. */
 void Config::remove() {
     char file[0x100];
     std::strcpy(file, "save:/cf.bin");
@@ -235,13 +234,14 @@ void Config::remove() {
     ResetConfig(pouch::g_PouchData);
 }
 
+/** Asks the storage's thread to load the settings file. */
 void Config::requestLoad(const char* path) {
     g_Manager->m_Storage->post(std::bind(&Config::load, this, path), false);
 }
 
-// Inlined into their callers (Pouch::save, the settings windows, C_Load).
+/** Inlined into their callers (Pouch::save, the settings windows, C_Load). */
 void Config::requestSave() { g_Manager->m_Storage->post(std::bind(&Config::save, this), false); }
-// Deletes the settings file in the background.
+/** Deletes the settings file in the background. */
 void Config::requestRemove() { g_Manager->m_Storage->post(std::bind(&Config::remove, this), false); }
 
 }  // namespace data

@@ -1,11 +1,9 @@
 #pragma once
 
-// The field camera. wld::cam::Manager (RTTI name, 0x320 bytes) drives the field's 3D camera
-// (gfx::Camera, through its controller) from a stack of camera states, each a
-// wld::cam::MainCamera (RTTI name, 0x630 bytes); the cam script natives read and write the
-// current one. Both derive from gfx::cam::CameraState (RTTI name), which adds nothing to
-// gfx::cam::Viewproj. Member names are invented from what the natives do with them
-// (NAME_PROVENANCE.md); only the members the natives use are spelled out.
+// The field camera. wld::cam::Manager drives the field's 3D camera (gfx::Camera, through its controller) from
+// a stack of camera states, each a wld::cam::MainCamera; the cam script natives read and write the current
+// one. Both derive from gfx::cam::CameraState, which adds nothing to gfx::cam::Viewproj. The class names are
+// the game's; member names are invented from what the natives do with them.
 
 #include <list>
 
@@ -32,10 +30,12 @@ namespace cam {
 
 class CameraState : public Viewproj {
 public:
-    // Slot 2: the per-frame update, by `step` frames (the natives pass 0).
+    /** Slot 2: the per-frame update, by `step` frames (the natives pass 0). */
     virtual void update(f32 step) = 0;
-    // Slot 3: MainCamera and Manager each restart their state (gfx::cam::CameraController::setMode
-    // passes 0).
+    /**
+     * Slot 3: MainCamera and Manager each restart their state (gfx::cam::CameraController::setMode
+     * passes 0).
+     */
     virtual void reset(s32 option) = 0;
 };
 
@@ -47,12 +47,10 @@ namespace cam {
 
 class RoadData;
 
-// A horizontal or vertical camera shift (RTTI wld::cam::Shift, 0x60 bytes; no virtual
-// destructor).
+/** A horizontal or vertical camera shift (wld::cam::Shift, 0x60 bytes; no virtual destructor). */
 class Shift {
 public:
-    // A new state's shift: in use, still, with the state's limits (inlined in MainCamera's
-    // constructor).
+    /** A new state's shift: in use, still, with the state's limits (MainCamera's constructor). */
     Shift(bool inverted, f32 reserveCount, f32 maxSpeed, f32 maxAccel) {
         m_Inverted = inverted;
         m_Use = true;
@@ -70,14 +68,16 @@ public:
         m_Velocity._v = vsetq_lane_f32(0.0f, m_Velocity._v, 1);
         m_AutoCentering = false;
     }
-    // Slot 0: back to no shift (0x71003d723c).
+    /** Slot 0: back to no shift. */
     virtual void reset();
-    // Slot 1: moves the shift towards where `target` goes, seen through `viewMtx`, by at most
-    // `maxSpeed` times `rate` a frame over `step` frames; `reset` starts it over (0x71003d7264).
+    /**
+     * Slot 1: moves the shift towards where `target` goes, seen through `viewMtx`, by at most `maxSpeed`
+     * times `rate` a frame over `step` frames; `reset` starts it over.
+     */
     virtual f32 update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool reset, const math::Mtx43* viewMtx);
-    // Slot 2: the current shift (0x71003d7828).
+    /** Slot 2: the current shift. */
     virtual f32 getValue();
-    // Slot 3: nothing (0x71003d7824).
+    /** Slot 3: nothing. */
     virtual void calc();
 
     bool m_Inverted;   // 0x08: the target's two offsets are read the other way round
@@ -96,8 +96,7 @@ public:
     nn::util::Vector3f m_Velocity;  // 0x40: the smoothed move of the target on the ground (x, z)
     bool m_AutoCentering;  // 0x50
     u8 pad_51[0x54 - 0x51];
-    // FIXME: PartyShift's members, in the tail padding of Shift (main lays PartyShift's first
-    // members out from 0x54): a factor that decays by m_DampRate a frame from m_DampStart.
+    // Used by PartyShift only: a factor that decays by m_DampRate a frame from m_DampStart.
     f32 m_Damp;       // 0x54
     f32 m_DampStart;  // 0x58
     f32 m_DampRate;   // 0x5c
@@ -106,22 +105,22 @@ static_assert(sizeof(Shift) == 0x60, "Shift layout");
 static_assert(offsetof(Shift, m_Velocity) == 0x40, "Shift layout");
 static_assert(offsetof(Shift, m_DampRate) == 0x5c, "Shift layout");
 
-// The shift that follows the party (RTTI wld::cam::PartyShift).
+/** The shift that follows the party (wld::cam::PartyShift). */
 class PartyShift : public Shift {
 public:
-    // Not inverted, damped from 20 by 0.96 a frame.
+    /** Not inverted, damped from 20 by 0.96 a frame. */
     PartyShift(f32 reserveCount, f32 maxSpeed, f32 maxAccel) : Shift(false, reserveCount, maxSpeed, maxAccel) {
         m_DampStart = 20.0f;
         m_DampRate = 0.96f;
         reset();
     }
-    // Slot 0: Shift's reset, and the party's own state (0x71008682a4).
+    /** Slot 0: Shift's reset, and the party's own state. */
     void reset() override;
-    // Slot 1: follows the target as Shift does, damped; the last value while paused (0x71008682d8).
+    /** Slot 1: follows the target as Shift does, damped; the last value while paused. */
     f32 update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool reset, const math::Mtx43* viewMtx) override;
-    // Slot 2: the shift, the other way round (0x7100868984).
+    /** Slot 2: the shift, the other way round. */
     f32 getValue() override;
-    // Slot 3: nothing (0x7100868980).
+    /** Slot 3: nothing. */
     void calc() override;
 
     f32 m_LastValue;  // 0x60: what update returned last
@@ -130,7 +129,7 @@ public:
 static_assert(offsetof(PartyShift, m_LastValue) == 0x60, "PartyShift layout");
 static_assert(offsetof(PartyShift, m_Paused) == 0x64, "PartyShift layout");
 
-// The listener modes (Listener::m_Mode).
+/** The listener modes (Listener::m_Mode). */
 enum ListenerMode {
     LISTENER_MODE_DEFAULT = 0,
     LISTENER_MODE_SCALE = 1,
@@ -142,7 +141,7 @@ enum ListenerMode {
 // An entry of Listener::m_History (16 bytes, copied whole): a position the view looked at.
 using MainCameraHistoryEntry = nn::util::Vector3f;
 
-// Where a state puts the sound listener (0x40 bytes).
+/** Where a state puts the sound listener (0x40 bytes). */
 struct Listener {
     s32 m_Mode;
     f32 m_Param[3];
@@ -157,8 +156,9 @@ struct Listener {
     // The recent points the view looked at, newest first (MainCamera + 0x618).
     std::list<MainCameraHistoryEntry> m_History;  // 0x28
 
-    // The default mode, disabled, with three zero points of history (inlined in MainCamera's
-    // constructor; m_AlwaysHomingPlayer is left as it is).
+    /**
+     * The default mode, disabled, with three zero points of history (m_AlwaysHomingPlayer is left as it is).
+     */
     Listener() {
         m_Mode = LISTENER_MODE_DEFAULT;
         m_Param[0] = 0.0f;
@@ -175,7 +175,7 @@ struct Listener {
         m_History.push_back(zero);
     }
 
-    // Follows the view `view` as m_Mode says, keeping the recent positions (0x71003ca1f8).
+    /** Follows the view `view` as m_Mode says, keeping the recent positions. */
     void update(const gfx::cam::View* view);
 };
 static_assert(sizeof(Listener) == 0x40, "Listener layout");
@@ -183,19 +183,19 @@ static_assert(offsetof(Listener, m_History) == 0x28, "Listener layout");
 
 class MainCamera : public gfx::cam::CameraState {
 public:
-    // Deletes the road camera (0x71003cab9c; deleting 0x71003cad54).
+    /** Deletes the road camera. */
     ~MainCamera() override;
-    void update(f32 step) override;  // 0x71003cb4dc
-    // Slot 3: back to the state's defaults; the natives pass -1 (0x71003cad98).
+    void update(f32 step) override;
+    /** Slot 3: back to the state's defaults; the natives pass -1. */
     virtual void reset(s32 option);
-    // Slots 4 and 5: nothing for a state (0x71003cca3c, 0x71003cca40).
+    /** Slots 4 and 5: nothing for a state. */
     virtual void beginAnim();
     virtual void endAnim();
 
-    // The defaults of a state, following the camera of `controller` (0x71003ca6ec).
+    /** The defaults of a state, following the camera of `controller`. */
     explicit MainCamera(gfx::CameraController* controller);
 
-    // Takes every setting of `source` (0x71003caf08; called when a state is pushed).
+    /** Takes every setting of `source` (called when a state is pushed). */
     void copyState(const MainCamera& source);
 
     char m_Name[0x80];
@@ -260,13 +260,15 @@ static_assert(offsetof(MainCamera, m_AnimOffset) == 0x4f0, "MainCamera layout");
 static_assert(offsetof(MainCamera, m_Target) == 0x508, "MainCamera layout");
 static_assert(offsetof(MainCamera, m_Controller) == 0x5e8, "MainCamera layout");
 
-// A cubic Hermite curve between two (value, slope) pairs, with the last value it gave. The slopes
-// are per unit of `span`, the length of the curve in the units its t runs over.
+/**
+ * A cubic Hermite curve between two (value, slope) pairs, with the last value it gave. The slopes
+ * are per unit of `span`, the length of the curve in the units its t runs over.
+ */
 struct HermiteSpan {
     nn::util::Float2 m_From;  // the value and slope at t = 0 (x and y)
     nn::util::Float2 m_To;    // the value and slope at t = 1
     nn::util::Float2 m_Out;   // the value and slope (per unit) at the last t
-    // Works m_Out out at `t` (0 to 1).
+    /** Works m_Out out at `t` (0 to 1). */
     void eval(f32 t, f32 span) {
         f32 to = m_To.x;
         f32 slopeFrom = span * m_From.y;
@@ -313,18 +315,18 @@ struct HermiteSpan {
 };
 static_assert(sizeof(HermiteSpan) == 0x18, "HermiteSpan layout");
 
-// The screen zoom that follows a character (0x180 bytes, no RTTI; built by 0x710056b4c8).
-// Manager::update runs it on the bottom state and copies its zoom centre, scale and alpha
-// (0x20-0x2c) into that state's Projection zoom: the character's screen position is the centre,
-// and the scale and alpha ease in (a cubic over a time in milliseconds, a distance walked or the
-// farthest distance from the start, by its mode at 0xc8) and can fade out after a hold
-// (0xe4: after 10000 ms, over 3000 ms, double-sine). cam::SetCharacterBlendPhase names the
-// character.
+/**
+ * The screen zoom that follows a character. Manager::update runs it on the bottom state and copies its zoom
+ * centre, scale and alpha into that state's Projection zoom: the character's screen position is
+ * the centre, and the scale and alpha ease in (a cubic over a time in milliseconds, a distance walked or the
+ * farthest distance from the start, by its mode) and can fade out after a hold (after 10000 ms, over 3000 ms,
+ * double-sine). cam::SetCharacterBlendPhase names the character.
+ */
 class CharacterBlend {
 public:
-    // Clears the phase and sets the follow parameters to their defaults (0x710056b4c8).
+    /** Clears the phase and sets the follow parameters to their defaults. */
     CharacterBlend();
-    // Moves the blend by `step` frames and follows the camera state `camera` (0x710056b988).
+    /** Moves the blend by `step` frames and follows the camera state `camera`. */
     void update(f32 step, MainCamera* camera);
 
     chr::ChrHandle m_Chr;
@@ -334,7 +336,7 @@ public:
     f32 m_ZoomCenterY;  // 0x24: the head's height on the screen, smoothed
     f32 m_ZoomScale;    // 0x28: m_ScaleMax
     f32 m_ZoomAlpha;    // 0x2c: the zoom of the height curve, times m_ScaleBlend
-    // Written (0, 0, 1, 0) every frame; nothing reads them in the camera code (names not known).
+    /** Written (0, 0, 1, 0) every frame; nothing reads them in the camera code (names not known). */
     f32 m_ZoomSpare[4];  // 0x30
     f32 m_ScaleMax;      // 0x40: 2.0
     // How far above Mario's head the smoothed height aims, and the smoothed value; a move of the
@@ -401,16 +403,20 @@ public:
     f32 m_HalfHeight;       // 0x13c: half Mario's height on the screen
     f32 m_HeightZoom;       // 0x140: the zoom the height curve gives
     u8 pad_144[0x150 - 0x144];
-    // The curve from the height on the screen to the zoom: (height, zoom, slope angle in
-    // degrees) at three points kept at least 0.01 apart in height.
+    /**
+     * The curve from the height on the screen to the zoom: (height, zoom, slope angle in
+     * degrees) at three points kept at least 0.01 apart in height.
+     */
     nn::util::Vector4fType m_Points[3];  // 0x150
 };
 static_assert(offsetof(CharacterBlend, m_Follow) == 0x10c && offsetof(CharacterBlend, m_Points) == 0x150 &&
                   sizeof(CharacterBlend) == 0x180,
               "CharacterBlend layout");
 
-// How a change between two states moves (0x40 bytes, no RTTI): a move type and its power, an
-// easing curve, a script array of easing curves or a spline.
+/**
+ * How a change between two states moves: a move type and its power, an easing curve, a script array of easing
+ * curves or a spline.
+ */
 class ChangeMove {
 public:
     enum Kind {
@@ -424,7 +430,7 @@ public:
     ChangeMove() : m_Kind(KIND_NONE) {}
     ~ChangeMove() { clear(); }
 
-    // Lets go of what it holds.
+    /** Lets go of what it holds. */
     void destroy() {
         switch (m_Kind) {
         case KIND_EASING_ARRAY:
@@ -442,7 +448,7 @@ public:
         destroy();
         m_Kind = KIND_NONE;
     }
-    // The move, over what it held (construct expects it destroyed).
+    /** The move, over what it held (construct expects it destroyed). */
     void construct(u32 moveType, f32 pow) {
         m_Kind = KIND_MOVE_TYPE;
         m_MoveType = moveType;
@@ -482,39 +488,43 @@ static_assert(sizeof(ChangeMove) == 0x40, "ChangeMove layout");
 
 class Manager : public gfx::cam::CameraState {
 public:
-    // The field camera of the controller `controller` (0x71003ccc20; wld::Manager::startGame).
+    /** The field camera of the controller `controller` (wld::Manager::startGame). */
     explicit Manager(gfx::CameraController* controller);
-    // Deletes the states (0x71003ccd60).
+    /** Deletes the states. */
     ~Manager() override;
-    // Slot 2: moves the camera by the current state and the change in progress (0x71003ccff0).
+    /** Slot 2: moves the camera by the current state and the change in progress. */
     void update(f32 step) override;
-    // Slot 3: resets the current state (0x71003cdee0).
+    /** Slot 3: resets the current state. */
     virtual void reset(s32 option);
-    // Slot 4: drops back to the bottom state, pushes one at once and starts a camera animation
-    // in it over `frames` frames, following `target` (0x71003d086c).
+    /**
+     * Slot 4: drops back to the bottom state, pushes one at once and starts a camera animation in it over
+     * `frames` frames, following `target`.
+     */
     virtual void playAnim(util::HandlePtr* target, u32 frame, const char* name, f32 frames);
-    // Slot 5: drops back to the bottom state once the animation's target is gone (0x71003d0ab4).
+    /** Slot 5: drops back to the bottom state once the animation's target is gone. */
     virtual void checkAnim();
-    // Slot 6: nothing (0x71003d0868).
+    /** Slot 6: nothing. */
     virtual void updateAnim();
 
-    // The state the natives work on.
+    /** The state the natives work on. */
     MainCamera* current() const { return m_States[m_Level]; }
-    // True while the camera changes from the previous state to the current one.
+    /** True while the camera changes from the previous state to the current one. */
     bool isChanging() const { return m_ChangeCount < m_ChangeFrames; }
 
-    // Pushes a copy of the current state and changes to it over `frames` frames, the move given
-    // as a type and power (math::MOVE_TYPE_*), a spline or easing curves; the curve overloads do
-    // not read `pow` (the natives pass 0).
-    void pushState(f32 frames, f32 pow, u32 moveType);  // 0x71003cf174
-    void pushState(f32 frames, f32 pow, u32 moveType, u32 moveTypeRot);  // 0x71003cf24c
-    void pushState(f32 frames, f32 pow, math::RoundedNonuniformSpline& rns);  // 0x71003cf324
-    void pushState(f32 frames, f32 pow, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot);  // 0x71003cf3fc
-    void pushState(f32 frames, f32 pow, CScriptArray& easing);  // 0x71003cf4d4
-    void pushState(f32 frames, f32 pow, CScriptArray& easing, CScriptArray& easingRot);  // 0x71003cf5ac
-    void pushState(f32 frames, f32 pow, math::bezier::EasingParam& easing);  // 0x71003cf684
-    void pushState(f32 frames, f32 pow, math::bezier::EasingParam& easing, math::bezier::EasingParam& easingRot);  // 0x71003cf75c
-    // Pops the current state and changes back to the one below.
+    /**
+     * Pushes a copy of the current state and changes to it over `frames` frames, the move given
+     * as a type and power (math::MOVE_TYPE_*), a spline or easing curves; the curve overloads do
+     * not read `pow` (the natives pass 0).
+     */
+    void pushState(f32 frames, f32 pow, u32 moveType);
+    void pushState(f32 frames, f32 pow, u32 moveType, u32 moveTypeRot);
+    void pushState(f32 frames, f32 pow, math::RoundedNonuniformSpline& rns);
+    void pushState(f32 frames, f32 pow, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot);
+    void pushState(f32 frames, f32 pow, CScriptArray& easing);
+    void pushState(f32 frames, f32 pow, CScriptArray& easing, CScriptArray& easingRot);
+    void pushState(f32 frames, f32 pow, math::bezier::EasingParam& easing);
+    void pushState(f32 frames, f32 pow, math::bezier::EasingParam& easing, math::bezier::EasingParam& easingRot);
+    /** Pops the current state and changes back to the one below. */
     // FAKE: noinline keeps popState and the two-curve revertState forms calls in the cam
     // natives, as in main (which inlines popState only into periodState, through popTo).
     __attribute__((noinline)) void popState(f32 frames, f32 pow, u32 moveType);  // 0x71003cf834
@@ -541,17 +551,19 @@ public:
         current()->m_Active = true;
         endChange(wasChanging, frames);
     }
-    // Pushes a state and starts a change to it that goes back and forth (the Period natives).
-    void periodState(f32 frames, f32 pow, u32 moveType);  // 0x71003d0544
-    void periodState(f32 frames, f32 pow, u32 moveType, u32 moveTypeRot);  // 0x71003d06d0
-    void periodState(f32 frames, f32 pow, math::RoundedNonuniformSpline& rns);  // 0x71003d0ef4
-    void periodState(f32 frames, f32 pow, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot);  // 0x71003d1070
-    void periodState(f32 frames, f32 pow, CScriptArray& easing);  // 0x71003d11f4
-    void periodState(f32 frames, f32 pow, CScriptArray& easing, CScriptArray& easingRot);  // 0x71003d1370
-    void periodState(f32 frames, f32 pow, math::bezier::EasingParam& easing);  // 0x71003d14f4
-    void periodState(f32 frames, f32 pow, math::bezier::EasingParam& easing, math::bezier::EasingParam& easingRot);  // 0x71003d1670
-    // After a change has started: a change still running before it leaves the previous state as
-    // it was shown, and a change of no frames happens at once.
+    /** Pushes a state and starts a change to it that goes back and forth (the Period natives). */
+    void periodState(f32 frames, f32 pow, u32 moveType);
+    void periodState(f32 frames, f32 pow, u32 moveType, u32 moveTypeRot);
+    void periodState(f32 frames, f32 pow, math::RoundedNonuniformSpline& rns);
+    void periodState(f32 frames, f32 pow, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot);
+    void periodState(f32 frames, f32 pow, CScriptArray& easing);
+    void periodState(f32 frames, f32 pow, CScriptArray& easing, CScriptArray& easingRot);
+    void periodState(f32 frames, f32 pow, math::bezier::EasingParam& easing);
+    void periodState(f32 frames, f32 pow, math::bezier::EasingParam& easing, math::bezier::EasingParam& easingRot);
+    /**
+     * After a change has started: a change still running before it leaves the previous state as
+     * it was shown, and a change of no frames happens at once.
+     */
     void endChange(bool wasChanging, f32 frames) {
         if (wasChanging) {
             m_States[m_PrevLevel]->m_Active = false;
@@ -562,8 +574,10 @@ public:
             m_ChangeAtOnce = true;
         }
     }
-    // The move of the change about to start, over `frames` frames: none when it has no frames.
-    // The forms with two curves give the rotation its own (0x71003cdf00 to 0x71003ceefc).
+    /**
+     * The move of the change about to start, over `frames` frames: none when it has no frames. The forms with
+     * two curves give the rotation its own.
+     */
     void setChangeMove(f32 frames, f32 pow, u32 moveType);
     void setChangeMove(f32 frames, math::RoundedNonuniformSpline& rns);
     void setChangeMove(f32 frames, CScriptArray& easing);
@@ -615,15 +629,15 @@ static_assert(sizeof(Manager) == 0x320, "Manager layout");
 static_assert(offsetof(Manager, m_RoadData) == 0x230, "Manager layout");
 static_assert(offsetof(Manager, m_Handle) == 0x2f8, "Manager layout");
 
-// The direction to the right of the field camera, on the ground (0x71002b7d20).
+/** The direction to the right of the field camera, on the ground. */
 math::Vec3 GetDirRight();
 
-// The field's 3D camera.
+/** The field's 3D camera. */
 inline gfx::Camera* GetCamera() {
     return ::g_Wld->m_GfxObj->getCamera3d();
 }
 
-// Its manager (set once the field has started).
+/** Its manager (set once the field has started). */
 inline Manager* GetManager() {
     return static_cast<Manager*>(GetCamera()->m_Controller->m_State);
 }

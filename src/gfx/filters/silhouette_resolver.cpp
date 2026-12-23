@@ -1,5 +1,4 @@
-// gfx::filters::SilhouetteResolver. main has it at the start of the status bar's address range
-// (ui/hud_4) but in a unit of its own: its sampler lambda is $_0, as is ui::hud::Initialize's.
+// gfx::filters::SilhouetteResolver.
 
 #include <cmath>
 #include <memory>
@@ -15,7 +14,6 @@
 namespace gfx {
 namespace filters {
 
-// 0x71009679fc
 SilhouetteResolver::SilhouetteResolver(Manager& manager)
     : ScreenSpaceObj(manager, InitArg(1)),
       m_Target(nullptr),
@@ -26,13 +24,12 @@ SilhouetteResolver::SilhouetteResolver(Manager& manager)
     m_Shader = std::make_shared<Shader>("filter", "silhouette_resolver");
     m_Shader->selectProgram();
     // The lambda's call operator:
-    // 0x71009683bc
     m_Sampler.initialize([](nn::gfx::SamplerInfo& info) {
         info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
     });
-    // FAKE: __builtin_annotation: computes &m_Color[2] as a single GEP from `this` before
-    // m_Color[0..1] without folding into 0x754 + 8 or losing BasicAA noalias with BufferInfo, so
-    // `add x8, x19, #0x75c` gets x8 and precedes `mov x0, sp`.
+    // FAKE: __builtin_annotation: computes &m_Color[2] as a single GEP from `this` before m_Color[0..1]
+    // without folding into 0x754 + 8 or losing BasicAA noalias with BufferInfo, so `add x8, x19, #0x75c` gets
+    // x8 and precedes `mov x0, sp`.
     s32* p2 = reinterpret_cast<s32*>(
         reinterpret_cast<char*>(this) +
         __builtin_annotation(offsetof(SilhouetteResolver, m_Color[2]), "fake"));
@@ -44,7 +41,6 @@ SilhouetteResolver::SilhouetteResolver(Manager& manager)
     m_Constants.clear<Constants>();
 }
 
-// 0x7100967d1c
 SilhouetteResolver::~SilhouetteResolver() {
     m_Sampler.finalize();
     m_Constants.finalize();
@@ -52,7 +48,7 @@ SilhouetteResolver::~SilhouetteResolver() {
 
 namespace {
 
-// The linear-light value of the sRGB channel `value` (0-255).
+/** The linear-light value of the sRGB channel `value` (0-255). */
 inline f32 SrgbToLinear(s32 value) {
     f32 c = value / 255.0f;
     if (c <= 0.04045f) {
@@ -63,7 +59,7 @@ inline f32 SrgbToLinear(s32 value) {
 
 }  // namespace
 
-// 0x7100967e2c
+/** Converts the colour from sRGB and writes the constants. */
 void SilhouetteResolver::calc() {
     ScreenSpaceObj::calc();
     Constants* constants = m_Constants.map<Constants>();
@@ -77,7 +73,7 @@ void SilhouetteResolver::calc() {
     m_Constants.unmap();
 }
 
-// 0x7100968030
+/** Clears the silhouette target once, then draws it over the current target. */
 void SilhouetteResolver::draw(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
     if (!m_IsTargetCleared) {
@@ -108,7 +104,7 @@ void SilhouetteResolver::draw(CommandBuffer& buffer) {
     m_IsTargetCleared = false;
 }
 
-// 0x7100968300
+/** EVENT_HIDE sets the first hide flag. */
 bool SilhouetteResolver::onEvent(s32 event, const void* arg) {
     if (event == EVENT_HIDE) {
         m_HideFlags |= 1;

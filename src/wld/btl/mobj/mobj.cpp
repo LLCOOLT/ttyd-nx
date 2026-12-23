@@ -199,7 +199,7 @@ void Mobj::setModelFadeModeToOriginalOpacity() {
         // link, it keeps the empty-list test that main has.
         obj->addComponent<gfx::ModelFadeComponent>()->attach(chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->()));
     }
-    GetObj(this)->m_FadeMode = 4;
+    GetObj(this)->m_FadeType = 4;
 }
 
 // 0x710079f494

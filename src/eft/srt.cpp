@@ -32,12 +32,14 @@ Srt::~Srt() {
     operator delete(m_BindWork);
 }
 
+/** Makes the transform follow a bone of a character's model or of a model; `flags` are the bind order's. */
 void Srt::bind(const wld::chr::ChrHandle& chr, const char* bone, u8 flags) {
     createBind();
     m_Bind->bind(chr, bone);
     m_Bind->m_BindFlags = flags;
 }
 
+/** Follows the bone `bone` of the model a character shows. */
 void SrtBind::bind(const wld::chr::ChrHandle& chr, const char* bone) {
     m_IsBound = true;
     m_FollowsChr = true;
@@ -57,9 +59,7 @@ void SrtBind::bind(const wld::chr::ChrHandle& chr, const char* bone) {
     }
 }
 
-// Makes an order follow the bone `bone` of a model. A function of its own with internal linkage:
-// as an inline member it is imported by the units that call eft::Srt::bind and stops being inlined
-// here.
+/** Makes an order follow the bone `bone` of a model. */
 static void BindModel(SrtBind* bind, const gfx::Handle<gfx::models::DefaultObj>& model,
                       const char* bone) {
     bind->m_FollowsChr = false;
@@ -70,12 +70,14 @@ static void BindModel(SrtBind* bind, const gfx::Handle<gfx::models::DefaultObj>&
         obj != nullptr && bone != nullptr ? obj->m_Locators->findBoneIndex(bone) : -1;
 }
 
+/** Makes the transform follow the bone `bone` of `model`; `flags` tells which parts it takes. */
 void Srt::bind(const gfx::Handle<gfx::models::DefaultObj>& model, const char* bone, u8 flags) {
     createBind();
     BindModel(m_Bind, model, bone);
     m_Bind->m_BindFlags = flags;
 }
 
+/** Follows the bound model or character; false once it is gone. */
 bool SrtBind::update() {
     if (!m_IsBound || m_IsUpdated) {
         return false;
@@ -152,7 +154,7 @@ bool SrtBind::update() {
 
 namespace {
 
-// One over the length of an axis (0 for a zero axis).
+/** One over the length of an axis (0 for a zero axis). */
 inline f32 InverseLength(f32 x, f32 y, f32 z) {
     f32 length = x * x + y * y + z * z;
     if (length != 0.0f) {
@@ -161,12 +163,13 @@ inline f32 InverseLength(f32 x, f32 y, f32 z) {
     return length;
 }
 
-// One over the length of each axis of the bone matrix: its columns (x, y, z of the three rows).
+/** One over the length of each axis of the bone matrix: its columns (x, y, z of the three rows). */
 struct AxisScales {
     f32 x;
     f32 y;
     f32 z;
 };
+/** One over the length of each column of the 3x3 matrix with the rows r0, r1 and r2. */
 inline AxisScales InverseAxisLengths(const nn::util::Float3& r0, const nn::util::Float3& r1,
                                      const nn::util::Float3& r2) {
     AxisScales s;
@@ -176,44 +179,47 @@ inline AxisScales InverseAxisLengths(const nn::util::Float3& r0, const nn::util:
     return s;
 }
 
-// The row as a vector (w 0).
+/** The row as a vector (w 0). */
 inline float32x4_t LoadRow(const nn::util::Float3& row) {
     float32x2_t xy = vld1_f32(&row.x);
     float32x2_t z = vcreate_f32(*reinterpret_cast<const u32*>(&row.z));
     return vcombine_f32(xy, z);
 }
 
-// The x and y of a row as one word, y in the high half.
+/** The x and y of a row as one word, y in the high half. */
 inline u64 LoadXy(const nn::util::Float3& row) {
     u64 xy;
     memcpy(&xy, &row, sizeof(xy));
     return xy;
 }
+/** The x and y of `row` as one 64-bit value. */
 inline u64 GetXy(float32x4_t row) {
     return vget_lane_u64(vreinterpret_u64_f32(vget_low_f32(row)), 0);
 }
 
+/** Stores the bits of a float in the y of `row`. */
 inline void SetYBits(nn::util::Float3* row, u32 bits) {
     reinterpret_cast<u32*>(row)[1] = bits;
 }
 
 }  // namespace
 
-// Multiplies the owner's world matrix by the parts of the bone matrix m_BindFlags picks: bit 0
-// the translation, bit 1 the rotation, bit 2 the scale. The scale parts are one over each
-// axis' length (the axes are the columns of the 3x3 part).
-// 0x7100931da8
+/**
+ * Multiplies the owner's world matrix by the parts of the bone matrix m_BindFlags picks: bit 0 the
+ * translation, bit 1 the rotation, bit 2 the scale. The scale parts are one over each axis' length (the axes
+ * are the columns of the 3x3 part).
+ */
 void SrtBind::apply() {
     if (!m_IsBound) {
         return;
     }
-    // FAKE: the whole byte m_BindFlags is in, not the 3-bit field: main masks it at each use.
+    // FAKE: the whole byte m_BindFlags is in, not the 3-bit field: the original masks it at each use.
     u8 flags = *(reinterpret_cast<const u8*>(&m_IsBound) - 1);
     *m_OwnerDirty = true;
     if ((m_BindFlags & 7) == 0) {
         return;
     }
-    // FAKE: alignas(8) on two of the rows puts the four where main has them on the stack.
+    // FAKE: alignas(8) on two of the rows puts the four where the original has them on the stack.
     alignas(8) nn::util::Float3 boneX;
     nn::util::Float3 boneY;
     alignas(8) nn::util::Float3 boneZ;
@@ -234,7 +240,7 @@ void SrtBind::apply() {
     nn::util::Float3 y;
     nn::util::Float3 z;
     nn::util::Float3 w;
-    // FAKE: the annotation (no code) keeps the test on the inverted flags, as main's mvn + tst;
+    // FAKE: the annotation (no code) keeps the test on the inverted flags, as the original's mvn + tst;
     // otherwise it becomes a compare of the switch's value with 7.
     s32 missing = __builtin_annotation(~static_cast<s32>(flags), "fake");
     if ((missing & 7) != 0) {
@@ -242,7 +248,7 @@ void SrtBind::apply() {
         case 0:
             return;
         case 1: {  // translation
-            // FAKE: w's y comes from the row's vector here and from the stored row in case 5: main
+            // FAKE: w's y comes from the row's vector here and from the stored row in case 5: the original
             // moves the pair to a general register once more in this case.
             u64 xy = GetXy(row3);
             x.x = 1.0f;
@@ -308,7 +314,7 @@ void SrtBind::apply() {
         case 5: {  // scale and translation
             AxisScales scales;
             scales.x = InverseLength(boneX.x, boneY.x, boneZ.x);
-            // FAKE: read between the lengths, where main has the shift.
+            // FAKE: read between the lengths, where the original has the shift.
             u32 wy = static_cast<u32>(LoadXy(boneW) >> 32);
             scales.y = InverseLength(boneX.y, boneY.y, boneZ.y);
             scales.z = InverseLength(boneX.z, boneY.z, boneZ.z);
@@ -346,11 +352,10 @@ void SrtBind::apply() {
     m_Matrix->_m = nn::util::neon::MatrixMultiply4x3(m_Matrix->_m, bind);
 }
 
-// FAKE: the bodies of ~ChrHandle (src/wld/chr/chr_handle.cpp) and ~SrtOrderModelObjBind
-// (src/gfx/srt.cpp, 0x710024eeb8) under their own symbols, only for inlining (gnu_inline: never
-// emitted here). With them the deleting destructor drops both vptr stores before the builtin
-// delete, as main's does. Inline destructors in the classes would also move the vtables into this
-// unit, and main reaches SrtOrderModelObjBind's through the GOT.
+// FAKE: the bodies of ~ChrHandle (src/wld/chr/chr_handle.cpp) and ~SrtOrderModelObjBind (src/gfx/srt.cpp)
+// under their own symbols, only for inlining (gnu_inline: never emitted here). With them the deleting
+// destructor drops both vptr stores before the builtin delete. Inline destructors in the classes would also
+// move the vtables into this file.
 extern "C" const void* const SrtOrderModelObjBind_Vtable[]
     __asm__("_ZTVN3gfx20SrtOrderModelObjBindE");
 extern "C" void SrtOrderModelObjBind_Destruct(const void** self) noexcept
@@ -364,6 +369,7 @@ extern "C" inline __attribute__((gnu_inline)) void ChrHandle_Destruct(void*) noe
 
 SrtBind::~SrtBind() {}
 
+/** Nothing to give back. */
 void SrtBind::finalize() {}
 
 }  // namespace eft

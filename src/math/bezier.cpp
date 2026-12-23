@@ -10,17 +10,20 @@
 #include "math/interp.h"
 #include "math/rounded_nonuniform_spline.h"
 
-// Natives of math::RoundedNonuniformSpline (asCALL_CDECL_OBJLAST: the object comes last).
+/** Natives of math::RoundedNonuniformSpline (asCALL_CDECL_OBJLAST: the object comes last). */
 static void ConstructRoundedNonuniformSpline(math::RoundedNonuniformSpline* self) {
     new (self) math::RoundedNonuniformSpline();
 }
 
+/** The destructor for the scripts. */
 static void DestructRoundedNonuniformSpline(math::RoundedNonuniformSpline* self) {
     self->~RoundedNonuniformSpline();
 }
 
-// Script `addNode(const array<math::Vec3>& node_array, as_s32 pos = 0, as_s32 n = -1)`: the `n`
-// nodes from `pos` on (all the rest when `n` is negative).
+/**
+ * Script `addNode(const array<math::Vec3>& node_array, as_s32 pos = 0, as_s32 n = -1)`: the `n`
+ * nodes from `pos` on (all the rest when `n` is negative).
+ */
 static void AddNodeArray(const CScriptArray& nodeArray, s32 pos, s32 n, math::RoundedNonuniformSpline* self) {
     if (n == 0) {
         return;
@@ -40,7 +43,7 @@ namespace math {
 
 namespace {
 
-// The straight line from `value1` to `value2`.
+/** The straight line from `value1` to `value2`. */
 inline f32 LinearValue(f32 value1, f32 value2, f32 time, f32 time_s) {
     if (time_s == 0.0f || time_s <= time) {
         return value2;
@@ -50,7 +53,6 @@ inline f32 LinearValue(f32 value1, f32 value2, f32 time, f32 time_s) {
 
 }  // namespace
 
-// 0x7100277d10
 f32 intplGetValue(s32 type, f32 value1, f32 value2, f32 time, f32 time_s) {
     return ::intplGetValue(type, value1, value2, time, time_s);
 }
@@ -115,7 +117,6 @@ using namespace math::bezier;
 namespace math {
 namespace bezier {
 
-// 0x71002d45ac
 EasingParam& EasingParam::operator=(const EasingParam& other) {
     if (other.m_Storage == STORAGE_VECTOR) {
         switch (other.m_Dimension) {
@@ -137,7 +138,7 @@ EasingParam& EasingParam::operator=(const EasingParam& other) {
     return *this;
 }
 
-// The control values from the script array or the owned vector.
+/** The control values from the script array or the owned vector. */
 template <typename T>
 static const T& StoredValue(const EasingParam::Storage storage, const void* values, u32 index) {
     if (storage == EasingParam::STORAGE_VECTOR) {
@@ -146,7 +147,6 @@ static const T& StoredValue(const EasingParam::Storage storage, const void* valu
     return *static_cast<const T*>(static_cast<const CScriptArray*>(values)->At(index));
 }
 
-// 0x71002dbf8c
 void EasingParam::UpdateLength() {
     f32 length = 1.0f;
     if (m_Values != nullptr) {
@@ -224,7 +224,6 @@ void EasingParam::UpdateLength() {
     m_Length = length;
 }
 
-// 0x71002dc26c
 void EasingParam::Clear() {
     if (m_Values == nullptr) {
         return;
@@ -309,29 +308,36 @@ void EasingParam::SetVec3Param(s32 curveType, s32 easingType, f32 timeRate, cons
 }  // namespace bezier
 }  // namespace math
 
-// Natives of the script constructors and destructors (asCALL_CDECL_OBJLAST: the object comes last).
-// The Vec2EasingParam and Vec3EasingParam ones differ only in the dimension they pass.
+/**
+ * Natives of the script constructors and destructors (asCALL_CDECL_OBJLAST: the object comes last).
+ * The Vec2EasingParam and Vec3EasingParam ones differ only in the dimension they pass.
+ */
 static void ConstructEasingParam(EasingParam* self) { new (self) EasingParam(); }
 
+/** The script's constructor of EasingParam without values. */
 static void ConstructEasingParamCurve(s32 curveType, s32 easingType, EasingParam* self) {
     new (self) EasingParam(curveType, easingType);
 }
 
+/** The script's constructor of EasingParam with its values. */
 static void ConstructEasingParamValues(s32 curveType, s32 easingType, const CScriptArray* values, EasingParam* self) {
     new (self) EasingParam(curveType, easingType, values, 1);
 }
 
+/** The script's constructor of EasingParam with its values and a time rate. */
 static void ConstructEasingParamTimeRate(s32 curveType, s32 easingType, f32 timeRate, const CScriptArray* values,
                                          EasingParam* self) {
     new (self) EasingParam(curveType, easingType, values, 1);
     self->EnableTimeRate(timeRate);
 }
 
+/** The script's constructor of EasingParam with its values and the curve's extra value. */
 static void ConstructEasingParamExt(s32 curveType, s32 easingType, const CScriptArray* values, f32 extParam,
                                     EasingParam* self) {
     new (self) EasingParam(curveType, easingType, values, extParam, 1);
 }
 
+/** The script's constructor of EasingParam with its values, a time rate and the curve's extra value. */
 static void ConstructEasingParamTimeRateExt(s32 curveType, s32 easingType, f32 timeRate, const CScriptArray* values,
                                             f32 extParam, EasingParam* self) {
     new (self) EasingParam(curveType, easingType, values, extParam, 1);
@@ -342,27 +348,30 @@ static void DestructEasingParam(EasingParam* self) { self->~EasingParam(); }
 
 static void ConstructVec2EasingParam(EasingParam* self) { new (self) EasingParam(); }
 
+/** The script's constructor of Vec2EasingParam without values. */
 static void ConstructVec2EasingParamCurve(s32 curveType, s32 easingType, EasingParam* self) {
     new (self) EasingParam(curveType, easingType);
 }
 
+/** The script's constructor of Vec2EasingParam with its values. */
 static void ConstructVec2EasingParamValues(s32 curveType, s32 easingType, const CScriptArray* values,
                                            EasingParam* self) {
     new (self) EasingParam(curveType, easingType, values, 2);
 }
 
-// The Vec2 versions ignore the time rate.
+/** The Vec2 versions ignore the time rate. */
 static void ConstructVec2EasingParamTimeRate(s32 curveType, s32 easingType, f32 timeRate, const CScriptArray* values,
                                              EasingParam* self) {
     new (self) EasingParam(curveType, easingType, values, 2);
 }
 
+/** The script's constructor of Vec2EasingParam with its values and the curve's extra value. */
 static void ConstructVec2EasingParamExt(s32 curveType, s32 easingType, const CScriptArray* values, f32 extParam,
                                         EasingParam* self) {
     new (self) EasingParam(curveType, easingType, values, extParam, 2);
 }
 
-// The Vec2 versions ignore the time rate.
+/** The Vec2 versions ignore the time rate. */
 static void ConstructVec2EasingParamTimeRateExt(s32 curveType, s32 easingType, f32 timeRate,
                                                 const CScriptArray* values, f32 extParam, EasingParam* self) {
     new (self) EasingParam(curveType, easingType, values, extParam, 2);
@@ -372,27 +381,30 @@ static void DestructVec2EasingParam(EasingParam* self) { self->~EasingParam(); }
 
 static void ConstructVec3EasingParam(EasingParam* self) { new (self) EasingParam(); }
 
+/** The script's constructor of Vec3EasingParam without values. */
 static void ConstructVec3EasingParamCurve(s32 curveType, s32 easingType, EasingParam* self) {
     new (self) EasingParam(curveType, easingType);
 }
 
+/** The script's constructor of Vec3EasingParam with its values. */
 static void ConstructVec3EasingParamValues(s32 curveType, s32 easingType, const CScriptArray* values,
                                            EasingParam* self) {
     new (self) EasingParam(curveType, easingType, values, 3);
 }
 
-// The Vec3 versions ignore the time rate.
+/** The Vec3 versions ignore the time rate. */
 static void ConstructVec3EasingParamTimeRate(s32 curveType, s32 easingType, f32 timeRate, const CScriptArray* values,
                                              EasingParam* self) {
     new (self) EasingParam(curveType, easingType, values, 3);
 }
 
+/** The script's constructor of Vec3EasingParam with its values and the curve's extra value. */
 static void ConstructVec3EasingParamExt(s32 curveType, s32 easingType, const CScriptArray* values, f32 extParam,
                                         EasingParam* self) {
     new (self) EasingParam(curveType, easingType, values, extParam, 3);
 }
 
-// The Vec3 versions ignore the time rate.
+/** The Vec3 versions ignore the time rate. */
 static void ConstructVec3EasingParamTimeRateExt(s32 curveType, s32 easingType, f32 timeRate,
                                                 const CScriptArray* values, f32 extParam, EasingParam* self) {
     new (self) EasingParam(curveType, easingType, values, extParam, 3);
@@ -400,9 +412,11 @@ static void ConstructVec3EasingParamTimeRateExt(s32 curveType, s32 easingType, f
 
 static void DestructVec3EasingParam(EasingParam* self) { self->~EasingParam(); }
 
-// Script `Curve`, `CurveLoop`, `CurveLength` and `CurveLoopLength`, for one curve or an array of
-// them. The Vec2 and Vec3 length natives are registered as returning a vector but return the
-// float.
+/**
+ * Script `Curve`, `CurveLoop`, `CurveLength` and `CurveLoopLength`, for one curve or an array of
+ * them. The Vec2 and Vec3 length natives are registered as returning a vector but return the
+ * float.
+ */
 static f32 Curve(f32 time, f32 time_s, const EasingParam& p) { return bezier::Curve(time, time_s, p); }
 static f32 Curve(f32 time, f32 time_s, const CScriptArray& list) { return bezier::Curve(time, time_s, list); }
 static f32 CurveLoop(f32 time, f32 time_s, const EasingParam& p) { return bezier::CurveLoop(time, time_s, p); }
@@ -420,6 +434,7 @@ static f32 CurveLength(const CScriptArray& list) {
 
 static f32 CurveLoopLength(const EasingParam& p) { return p.GetLength() * 2.0f; }
 
+/** The length of a closed curve through the values of `list`. */
 static f32 CurveLoopLength(const CScriptArray& list) {
     f32 length = 0.0f;
     u32 count = list.GetSize();
@@ -433,12 +448,14 @@ static Vec2 Vec2Curve(f32 time, f32 time_s, const EasingParam& p) { return bezie
 static Vec2 Vec2Curve(f32 time, f32 time_s, const CScriptArray& list) { return bezier::Vec2Curve(time, time_s, list); }
 static Vec2 Vec2CurveLoop(f32 time, f32 time_s, const EasingParam& p) { return bezier::Vec2CurveLoop(time, time_s, p); }
 
+/** The point at `time` of `time_s` seconds on a closed curve through the points of `list`. */
 static Vec2 Vec2CurveLoop(f32 time, f32 time_s, const CScriptArray& list) {
     return bezier::Vec2CurveLoop(time, time_s, list);
 }
 
 static f32 Vec2CurveLength(const EasingParam& p) { return p.GetLength(); }
 
+/** The length of a curve through the points of `list`. */
 static f32 Vec2CurveLength(const CScriptArray& list) {
     f32 length = 0.0f;
     u32 count = list.GetSize();
@@ -450,6 +467,7 @@ static f32 Vec2CurveLength(const CScriptArray& list) {
 
 static f32 Vec2CurveLoopLength(const EasingParam& p) { return p.GetLength() * 2.0f; }
 
+/** The length of a closed curve through the points of `list`. */
 static f32 Vec2CurveLoopLength(const CScriptArray& list) {
     f32 length = 0.0f;
     u32 count = list.GetSize();
@@ -463,12 +481,14 @@ static Vec3 Vec3Curve(f32 time, f32 time_s, const EasingParam& p) { return bezie
 static Vec3 Vec3Curve(f32 time, f32 time_s, const CScriptArray& list) { return bezier::Vec3Curve(time, time_s, list); }
 static Vec3 Vec3CurveLoop(f32 time, f32 time_s, const EasingParam& p) { return bezier::Vec3CurveLoop(time, time_s, p); }
 
+/** The point at `time` of `time_s` seconds on a closed curve through the points of `list`. */
 static Vec3 Vec3CurveLoop(f32 time, f32 time_s, const CScriptArray& list) {
     return bezier::Vec3CurveLoop(time, time_s, list);
 }
 
 static f32 Vec3CurveLength(const EasingParam& p) { return p.GetLength(); }
 
+/** The length of a curve through the points of `list`. */
 static f32 Vec3CurveLength(const CScriptArray& list) {
     f32 length = 0.0f;
     u32 count = list.GetSize();
@@ -480,6 +500,7 @@ static f32 Vec3CurveLength(const CScriptArray& list) {
 
 static f32 Vec3CurveLoopLength(const EasingParam& p) { return p.GetLength() * 2.0f; }
 
+/** The length of a closed curve through the points of `list`. */
 static f32 Vec3CurveLoopLength(const CScriptArray& list) {
     f32 length = 0.0f;
     u32 count = list.GetSize();
@@ -495,6 +516,7 @@ static f32 Linear(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Linear, EaseType_Custom, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a straight line, there and back. */
 static f32 LoopLinear(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::CurveLoop(time, time_s, EasingParam(CurveType_Linear, EaseType_Custom, &arg, 1));
 }
@@ -503,78 +525,109 @@ static f32 Quadratic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Quadratic, EaseType_Custom, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a square curve, starting slowly. */
 static f32 EaseInQuadratic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Quadratic, EaseType_EaseIn, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a square curve, ending slowly. */
 static f32 EaseOutQuadratic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Quadratic, EaseType_EaseOut, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a square curve, starting and ending slowly. */
 static f32 EaseInOutQuadratic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Quadratic, EaseType_EaseInOut, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a square curve, there and back. */
 static f32 EaseInOutLoopQuadratic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::CurveLoop(time, time_s, EasingParam(CurveType_Quadratic, EaseType_EaseInOut, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a cubic curve. */
 static f32 Cubic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Cubic, EaseType_Custom, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a cubic curve, starting slowly. */
 static f32 EaseInCubic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Cubic, EaseType_EaseIn, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a cubic curve, ending slowly. */
 static f32 EaseOutCubic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Cubic, EaseType_EaseOut, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a cubic curve, starting and ending slowly. */
 static f32 EaseInOutCubic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Cubic, EaseType_EaseInOut, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a cubic curve, there and back. */
 static f32 EaseInOutLoopCubic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::CurveLoop(time, time_s, EasingParam(CurveType_Cubic, EaseType_EaseInOut, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fourth power. */
 static f32 Quartic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Quartic, EaseType_Custom, &arg, 1));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fourth power, starting slowly.
+ */
 static f32 EaseInQuartic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Quartic, EaseType_EaseIn, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fourth power, ending slowly. */
 static f32 EaseOutQuartic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Quartic, EaseType_EaseOut, &arg, 1));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fourth power, starting and
+ * ending slowly.
+ */
 static f32 EaseInOutQuartic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Quartic, EaseType_EaseInOut, &arg, 1));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fourth power, there and back.
+ */
 static f32 EaseInOutLoopQuartic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::CurveLoop(time, time_s, EasingParam(CurveType_Quartic, EaseType_EaseInOut, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fifth power. */
 static f32 Quintic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Quintic, EaseType_Custom, &arg, 1));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fifth power, starting slowly.
+ */
 static f32 EaseInQuintic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Quintic, EaseType_EaseIn, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fifth power, ending slowly. */
 static f32 EaseOutQuintic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Quintic, EaseType_EaseOut, &arg, 1));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fifth power, starting and
+ * ending slowly.
+ */
 static f32 EaseInOutQuintic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Quintic, EaseType_EaseInOut, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fifth power, there and back. */
 static f32 EaseInOutLoopQuintic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::CurveLoop(time, time_s, EasingParam(CurveType_Quintic, EaseType_EaseInOut, &arg, 1));
 }
@@ -583,58 +636,78 @@ static f32 Sine(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Sine, EaseType_Custom, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a sine curve, starting slowly. */
 static f32 EaseInSine(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Sine, EaseType_EaseIn, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a sine curve, ending slowly. */
 static f32 EaseOutSine(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Sine, EaseType_EaseOut, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a sine curve, starting and ending slowly. */
 static f32 EaseInOutSine(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Sine, EaseType_EaseInOut, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a sine curve, there and back. */
 static f32 EaseInOutLoopSine(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::CurveLoop(time, time_s, EasingParam(CurveType_Sine, EaseType_EaseInOut, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an exponential curve. */
 static f32 Exponential(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Exponential, EaseType_Custom, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an exponential curve, starting slowly. */
 static f32 EaseInExponential(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Exponential, EaseType_EaseIn, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an exponential curve, ending slowly. */
 static f32 EaseOutExponential(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Exponential, EaseType_EaseOut, &arg, 1));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along an exponential curve, starting and ending
+ * slowly.
+ */
 static f32 EaseInOutExponential(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Exponential, EaseType_EaseInOut, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an exponential curve, there and back. */
 static f32 EaseInOutLoopExponential(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::CurveLoop(time, time_s, EasingParam(CurveType_Exponential, EaseType_EaseInOut, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an arc of a circle. */
 static f32 Circular(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Circular, EaseType_Custom, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an arc of a circle, starting slowly. */
 static f32 EaseInCircular(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Circular, EaseType_EaseIn, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an arc of a circle, ending slowly. */
 static f32 EaseOutCircular(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Circular, EaseType_EaseOut, &arg, 1));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along an arc of a circle, starting and ending
+ * slowly.
+ */
 static f32 EaseInOutCircular(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Circular, EaseType_EaseInOut, &arg, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an arc of a circle, there and back. */
 static f32 EaseInOutLoopCircular(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::CurveLoop(time, time_s, EasingParam(CurveType_Circular, EaseType_EaseInOut, &arg, 1));
 }
@@ -643,18 +716,25 @@ static f32 Back(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Back, EaseType_Custom, &arg, back_ratio, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that overshoots, starting slowly. */
 static f32 EaseInBack(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Back, EaseType_EaseIn, &arg, back_ratio, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that overshoots, ending slowly. */
 static f32 EaseOutBack(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Back, EaseType_EaseOut, &arg, back_ratio, 1));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve that overshoots, starting and ending
+ * slowly.
+ */
 static f32 EaseInOutBack(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Back, EaseType_EaseInOut, &arg, back_ratio, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that overshoots, there and back. */
 static f32 EaseInOutLoopBack(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::CurveLoop(time, time_s, EasingParam(CurveType_Back, EaseType_EaseInOut, &arg, back_ratio, 1));
 }
@@ -663,462 +743,661 @@ static f32 Elastic(f32 time, f32 time_s, const CScriptArray& arg, f32 elastic_ra
     return bezier::Curve(time, time_s, EasingParam(CurveType_Elastic, EaseType_Custom, &arg, elastic_ratio, 1));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve that swings like a spring, starting
+ * slowly.
+ */
 static f32 EaseInElastic(f32 time, f32 time_s, const CScriptArray& arg, f32 elastic_ratio) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Elastic, EaseType_EaseIn, &arg, elastic_ratio, 1));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve that swings like a spring, ending
+ * slowly.
+ */
 static f32 EaseOutElastic(f32 time, f32 time_s, const CScriptArray& arg, f32 elastic_ratio) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Elastic, EaseType_EaseOut, &arg, elastic_ratio, 1));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve that swings like a spring, starting
+ * and ending slowly.
+ */
 static f32 EaseInOutElastic(f32 time, f32 time_s, const CScriptArray& arg, f32 elastic_ratio) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Elastic, EaseType_EaseInOut, &arg, elastic_ratio, 1));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve that swings like a spring, there and
+ * back.
+ */
 static f32 EaseInOutLoopElastic(f32 time, f32 time_s, const CScriptArray& arg, f32 elastic_ratio) {
     return bezier::CurveLoop(time, time_s, EasingParam(CurveType_Elastic, EaseType_EaseInOut, &arg, elastic_ratio, 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that bounces. */
 static f32 Bounce(f32 time, f32 time_s, const CScriptArray& arg, s32 bounce_num) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Bounce, EaseType_Custom, &arg, static_cast<f32>(bounce_num), 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that bounces, starting slowly. */
 static f32 EaseInBounce(f32 time, f32 time_s, const CScriptArray& arg, s32 bounce_num) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Bounce, EaseType_EaseIn, &arg, static_cast<f32>(bounce_num), 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that bounces, ending slowly. */
 static f32 EaseOutBounce(f32 time, f32 time_s, const CScriptArray& arg, s32 bounce_num) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Bounce, EaseType_EaseOut, &arg, static_cast<f32>(bounce_num), 1));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve that bounces, starting and ending
+ * slowly.
+ */
 static f32 EaseInOutBounce(f32 time, f32 time_s, const CScriptArray& arg, s32 bounce_num) {
     return bezier::Curve(time, time_s, EasingParam(CurveType_Bounce, EaseType_EaseInOut, &arg, static_cast<f32>(bounce_num), 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that bounces, there and back. */
 static f32 EaseInOutLoopBounce(f32 time, f32 time_s, const CScriptArray& arg, s32 bounce_num) {
     return bezier::CurveLoop(time, time_s, EasingParam(CurveType_Bounce, EaseType_EaseInOut, &arg, static_cast<f32>(bounce_num), 1));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a straight line. */
 static Vec2 Vec2Linear(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Linear, EaseType_Custom, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a straight line, there and back. */
 static Vec2 Vec2LoopLinear(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2CurveLoop(time, time_s, EasingParam(CurveType_Linear, EaseType_Custom, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a square curve. */
 static Vec2 Vec2Quadratic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Quadratic, EaseType_Custom, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a square curve, starting slowly. */
 static Vec2 Vec2EaseInQuadratic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Quadratic, EaseType_EaseIn, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a square curve, ending slowly. */
 static Vec2 Vec2EaseOutQuadratic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Quadratic, EaseType_EaseOut, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a square curve, starting and ending slowly. */
 static Vec2 Vec2EaseInOutQuadratic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Quadratic, EaseType_EaseInOut, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a square curve, there and back. */
 static Vec2 Vec2EaseInOutLoopQuadratic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2CurveLoop(time, time_s, EasingParam(CurveType_Quadratic, EaseType_EaseInOut, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a cubic curve. */
 static Vec2 Vec2Cubic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Cubic, EaseType_Custom, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a cubic curve, starting slowly. */
 static Vec2 Vec2EaseInCubic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Cubic, EaseType_EaseIn, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a cubic curve, ending slowly. */
 static Vec2 Vec2EaseOutCubic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Cubic, EaseType_EaseOut, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a cubic curve, starting and ending slowly. */
 static Vec2 Vec2EaseInOutCubic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Cubic, EaseType_EaseInOut, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a cubic curve, there and back. */
 static Vec2 Vec2EaseInOutLoopCubic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2CurveLoop(time, time_s, EasingParam(CurveType_Cubic, EaseType_EaseInOut, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fourth power. */
 static Vec2 Vec2Quartic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Quartic, EaseType_Custom, &arg, 2));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fourth power, starting slowly.
+ */
 static Vec2 Vec2EaseInQuartic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Quartic, EaseType_EaseIn, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fourth power, ending slowly. */
 static Vec2 Vec2EaseOutQuartic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Quartic, EaseType_EaseOut, &arg, 2));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fourth power, starting and
+ * ending slowly.
+ */
 static Vec2 Vec2EaseInOutQuartic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Quartic, EaseType_EaseInOut, &arg, 2));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fourth power, there and back.
+ */
 static Vec2 Vec2EaseInOutLoopQuartic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2CurveLoop(time, time_s, EasingParam(CurveType_Quartic, EaseType_EaseInOut, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fifth power. */
 static Vec2 Vec2Quintic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Quintic, EaseType_Custom, &arg, 2));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fifth power, starting slowly.
+ */
 static Vec2 Vec2EaseInQuintic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Quintic, EaseType_EaseIn, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fifth power, ending slowly. */
 static Vec2 Vec2EaseOutQuintic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Quintic, EaseType_EaseOut, &arg, 2));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fifth power, starting and
+ * ending slowly.
+ */
 static Vec2 Vec2EaseInOutQuintic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Quintic, EaseType_EaseInOut, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fifth power, there and back. */
 static Vec2 Vec2EaseInOutLoopQuintic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2CurveLoop(time, time_s, EasingParam(CurveType_Quintic, EaseType_EaseInOut, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a sine curve. */
 static Vec2 Vec2Sine(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Sine, EaseType_Custom, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a sine curve, starting slowly. */
 static Vec2 Vec2EaseInSine(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Sine, EaseType_EaseIn, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a sine curve, ending slowly. */
 static Vec2 Vec2EaseOutSine(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Sine, EaseType_EaseOut, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a sine curve, starting and ending slowly. */
 static Vec2 Vec2EaseInOutSine(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Sine, EaseType_EaseInOut, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a sine curve, there and back. */
 static Vec2 Vec2EaseInOutLoopSine(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2CurveLoop(time, time_s, EasingParam(CurveType_Sine, EaseType_EaseInOut, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an exponential curve. */
 static Vec2 Vec2Exponential(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Exponential, EaseType_Custom, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an exponential curve, starting slowly. */
 static Vec2 Vec2EaseInExponential(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Exponential, EaseType_EaseIn, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an exponential curve, ending slowly. */
 static Vec2 Vec2EaseOutExponential(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Exponential, EaseType_EaseOut, &arg, 2));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along an exponential curve, starting and ending
+ * slowly.
+ */
 static Vec2 Vec2EaseInOutExponential(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Exponential, EaseType_EaseInOut, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an exponential curve, there and back. */
 static Vec2 Vec2EaseInOutLoopExponential(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2CurveLoop(time, time_s, EasingParam(CurveType_Exponential, EaseType_EaseInOut, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an arc of a circle. */
 static Vec2 Vec2Circular(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Circular, EaseType_Custom, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an arc of a circle, starting slowly. */
 static Vec2 Vec2EaseInCircular(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Circular, EaseType_EaseIn, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an arc of a circle, ending slowly. */
 static Vec2 Vec2EaseOutCircular(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Circular, EaseType_EaseOut, &arg, 2));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along an arc of a circle, starting and ending
+ * slowly.
+ */
 static Vec2 Vec2EaseInOutCircular(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Circular, EaseType_EaseInOut, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an arc of a circle, there and back. */
 static Vec2 Vec2EaseInOutLoopCircular(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec2CurveLoop(time, time_s, EasingParam(CurveType_Circular, EaseType_EaseInOut, &arg, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that overshoots. */
 static Vec2 Vec2Back(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Back, EaseType_Custom, &arg, back_ratio, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that overshoots, starting slowly. */
 static Vec2 Vec2EaseInBack(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Back, EaseType_EaseIn, &arg, back_ratio, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that overshoots, ending slowly. */
 static Vec2 Vec2EaseOutBack(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Back, EaseType_EaseOut, &arg, back_ratio, 2));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve that overshoots, starting and ending
+ * slowly.
+ */
 static Vec2 Vec2EaseInOutBack(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Back, EaseType_EaseInOut, &arg, back_ratio, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that overshoots, there and back. */
 static Vec2 Vec2EaseInOutLoopBack(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Vec2CurveLoop(time, time_s, EasingParam(CurveType_Back, EaseType_EaseInOut, &arg, back_ratio, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that swings like a spring. */
 static Vec2 Vec2Elastic(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Elastic, EaseType_Custom, &arg, back_ratio, 2));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve that swings like a spring, starting
+ * slowly.
+ */
 static Vec2 Vec2EaseInElastic(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Elastic, EaseType_EaseIn, &arg, back_ratio, 2));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve that swings like a spring, ending
+ * slowly.
+ */
 static Vec2 Vec2EaseOutElastic(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Elastic, EaseType_EaseOut, &arg, back_ratio, 2));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve that swings like a spring, starting
+ * and ending slowly.
+ */
 static Vec2 Vec2EaseInOutElastic(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Elastic, EaseType_EaseInOut, &arg, back_ratio, 2));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve that swings like a spring, there and
+ * back.
+ */
 static Vec2 Vec2EaseInOutLoopElastic(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Vec2CurveLoop(time, time_s, EasingParam(CurveType_Elastic, EaseType_EaseInOut, &arg, back_ratio, 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that bounces. */
 static Vec2 Vec2Bounce(f32 time, f32 time_s, const CScriptArray& arg, s32 bounce_num) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Bounce, EaseType_Custom, &arg, static_cast<f32>(bounce_num), 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that bounces, starting slowly. */
 static Vec2 Vec2EaseInBounce(f32 time, f32 time_s, const CScriptArray& arg, s32 bounce_num) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Bounce, EaseType_EaseIn, &arg, static_cast<f32>(bounce_num), 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that bounces, ending slowly. */
 static Vec2 Vec2EaseOutBounce(f32 time, f32 time_s, const CScriptArray& arg, s32 bounce_num) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Bounce, EaseType_EaseOut, &arg, static_cast<f32>(bounce_num), 2));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve that bounces, starting and ending
+ * slowly.
+ */
 static Vec2 Vec2EaseInOutBounce(f32 time, f32 time_s, const CScriptArray& arg, s32 bounce_num) {
     return bezier::Vec2Curve(time, time_s, EasingParam(CurveType_Bounce, EaseType_EaseInOut, &arg, static_cast<f32>(bounce_num), 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that bounces, there and back. */
 static Vec2 Vec2EaseInOutLoopBounce(f32 time, f32 time_s, const CScriptArray& arg, s32 bounce_num) {
     return bezier::Vec2CurveLoop(time, time_s, EasingParam(CurveType_Bounce, EaseType_EaseInOut, &arg, static_cast<f32>(bounce_num), 2));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a straight line. */
 static Vec3 Vec3Linear(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Linear, EaseType_Custom, &arg, 3));
 }
 
-// Unlike LoopLinear and Vec2LoopLinear, with EaseType_EaseInOut.
+/** Unlike LoopLinear and Vec2LoopLinear, with EaseType_EaseInOut. */
 static Vec3 Vec3LoopLinear(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3CurveLoop(time, time_s, EasingParam(CurveType_Linear, EaseType_EaseInOut, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a square curve. */
 static Vec3 Vec3Quadratic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Quadratic, EaseType_Custom, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a square curve, starting slowly. */
 static Vec3 Vec3EaseInQuadratic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Quadratic, EaseType_EaseIn, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a square curve, ending slowly. */
 static Vec3 Vec3EaseOutQuadratic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Quadratic, EaseType_EaseOut, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a square curve, starting and ending slowly. */
 static Vec3 Vec3EaseInOutQuadratic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Quadratic, EaseType_EaseInOut, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a square curve, there and back. */
 static Vec3 Vec3EaseInOutLoopQuadratic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3CurveLoop(time, time_s, EasingParam(CurveType_Quadratic, EaseType_EaseInOut, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a cubic curve. */
 static Vec3 Vec3Cubic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Cubic, EaseType_Custom, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a cubic curve, starting slowly. */
 static Vec3 Vec3EaseInCubic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Cubic, EaseType_EaseIn, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a cubic curve, ending slowly. */
 static Vec3 Vec3EaseOutCubic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Cubic, EaseType_EaseOut, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a cubic curve, starting and ending slowly. */
 static Vec3 Vec3EaseInOutCubic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Cubic, EaseType_EaseInOut, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a cubic curve, there and back. */
 static Vec3 Vec3EaseInOutLoopCubic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3CurveLoop(time, time_s, EasingParam(CurveType_Cubic, EaseType_EaseInOut, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fourth power. */
 static Vec3 Vec3Quartic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Quartic, EaseType_Custom, &arg, 3));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fourth power, starting slowly.
+ */
 static Vec3 Vec3EaseInQuartic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Quartic, EaseType_EaseIn, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fourth power, ending slowly. */
 static Vec3 Vec3EaseOutQuartic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Quartic, EaseType_EaseOut, &arg, 3));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fourth power, starting and
+ * ending slowly.
+ */
 static Vec3 Vec3EaseInOutQuartic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Quartic, EaseType_EaseInOut, &arg, 3));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fourth power, there and back.
+ */
 static Vec3 Vec3EaseInOutLoopQuartic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3CurveLoop(time, time_s, EasingParam(CurveType_Quartic, EaseType_EaseInOut, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fifth power. */
 static Vec3 Vec3Quintic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Quintic, EaseType_Custom, &arg, 3));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fifth power, starting slowly.
+ */
 static Vec3 Vec3EaseInQuintic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Quintic, EaseType_EaseIn, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fifth power, ending slowly. */
 static Vec3 Vec3EaseOutQuintic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Quintic, EaseType_EaseOut, &arg, 3));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fifth power, starting and
+ * ending slowly.
+ */
 static Vec3 Vec3EaseInOutQuintic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Quintic, EaseType_EaseInOut, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve of the fifth power, there and back. */
 static Vec3 Vec3EaseInOutLoopQuintic(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3CurveLoop(time, time_s, EasingParam(CurveType_Quintic, EaseType_EaseInOut, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a sine curve. */
 static Vec3 Vec3Sine(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Sine, EaseType_Custom, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a sine curve, starting slowly. */
 static Vec3 Vec3EaseInSine(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Sine, EaseType_EaseIn, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a sine curve, ending slowly. */
 static Vec3 Vec3EaseOutSine(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Sine, EaseType_EaseOut, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a sine curve, starting and ending slowly. */
 static Vec3 Vec3EaseInOutSine(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Sine, EaseType_EaseInOut, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a sine curve, there and back. */
 static Vec3 Vec3EaseInOutLoopSine(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3CurveLoop(time, time_s, EasingParam(CurveType_Sine, EaseType_EaseInOut, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an exponential curve. */
 static Vec3 Vec3Exponential(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Exponential, EaseType_Custom, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an exponential curve, starting slowly. */
 static Vec3 Vec3EaseInExponential(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Exponential, EaseType_EaseIn, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an exponential curve, ending slowly. */
 static Vec3 Vec3EaseOutExponential(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Exponential, EaseType_EaseOut, &arg, 3));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along an exponential curve, starting and ending
+ * slowly.
+ */
 static Vec3 Vec3EaseInOutExponential(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Exponential, EaseType_EaseInOut, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an exponential curve, there and back. */
 static Vec3 Vec3EaseInOutLoopExponential(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3CurveLoop(time, time_s, EasingParam(CurveType_Exponential, EaseType_EaseInOut, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an arc of a circle. */
 static Vec3 Vec3Circular(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Circular, EaseType_Custom, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an arc of a circle, starting slowly. */
 static Vec3 Vec3EaseInCircular(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Circular, EaseType_EaseIn, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an arc of a circle, ending slowly. */
 static Vec3 Vec3EaseOutCircular(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Circular, EaseType_EaseOut, &arg, 3));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along an arc of a circle, starting and ending
+ * slowly.
+ */
 static Vec3 Vec3EaseInOutCircular(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Circular, EaseType_EaseInOut, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along an arc of a circle, there and back. */
 static Vec3 Vec3EaseInOutLoopCircular(f32 time, f32 time_s, const CScriptArray& arg) {
     return bezier::Vec3CurveLoop(time, time_s, EasingParam(CurveType_Circular, EaseType_EaseInOut, &arg, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that overshoots. */
 static Vec3 Vec3Back(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Back, EaseType_Custom, &arg, back_ratio, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that overshoots, starting slowly. */
 static Vec3 Vec3EaseInBack(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Back, EaseType_EaseIn, &arg, back_ratio, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that overshoots, ending slowly. */
 static Vec3 Vec3EaseOutBack(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Back, EaseType_EaseOut, &arg, back_ratio, 3));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve that overshoots, starting and ending
+ * slowly.
+ */
 static Vec3 Vec3EaseInOutBack(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Back, EaseType_EaseInOut, &arg, back_ratio, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that overshoots, there and back. */
 static Vec3 Vec3EaseInOutLoopBack(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Vec3CurveLoop(time, time_s, EasingParam(CurveType_Back, EaseType_EaseInOut, &arg, back_ratio, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that swings like a spring. */
 static Vec3 Vec3Elastic(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Elastic, EaseType_Custom, &arg, back_ratio, 3));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve that swings like a spring, starting
+ * slowly.
+ */
 static Vec3 Vec3EaseInElastic(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Elastic, EaseType_EaseIn, &arg, back_ratio, 3));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve that swings like a spring, ending
+ * slowly.
+ */
 static Vec3 Vec3EaseOutElastic(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Elastic, EaseType_EaseOut, &arg, back_ratio, 3));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve that swings like a spring, starting
+ * and ending slowly.
+ */
 static Vec3 Vec3EaseInOutElastic(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Elastic, EaseType_EaseInOut, &arg, back_ratio, 3));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve that swings like a spring, there and
+ * back.
+ */
 static Vec3 Vec3EaseInOutLoopElastic(f32 time, f32 time_s, const CScriptArray& arg, f32 back_ratio) {
     return bezier::Vec3CurveLoop(time, time_s, EasingParam(CurveType_Elastic, EaseType_EaseInOut, &arg, back_ratio, 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that bounces. */
 static Vec3 Vec3Bounce(f32 time, f32 time_s, const CScriptArray& arg, s32 bounce_num) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Bounce, EaseType_Custom, &arg, static_cast<f32>(bounce_num), 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that bounces, starting slowly. */
 static Vec3 Vec3EaseInBounce(f32 time, f32 time_s, const CScriptArray& arg, s32 bounce_num) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Bounce, EaseType_EaseIn, &arg, static_cast<f32>(bounce_num), 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that bounces, ending slowly. */
 static Vec3 Vec3EaseOutBounce(f32 time, f32 time_s, const CScriptArray& arg, s32 bounce_num) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Bounce, EaseType_EaseOut, &arg, static_cast<f32>(bounce_num), 3));
 }
 
+/**
+ * The value at `time` of `time_s` seconds between those of `arg`, along a curve that bounces, starting and ending
+ * slowly.
+ */
 static Vec3 Vec3EaseInOutBounce(f32 time, f32 time_s, const CScriptArray& arg, s32 bounce_num) {
     return bezier::Vec3Curve(time, time_s, EasingParam(CurveType_Bounce, EaseType_EaseInOut, &arg, static_cast<f32>(bounce_num), 3));
 }
 
+/** The value at `time` of `time_s` seconds between those of `arg`, along a curve that bounces, there and back. */
 static Vec3 Vec3EaseInOutLoopBounce(f32 time, f32 time_s, const CScriptArray& arg, s32 bounce_num) {
     return bezier::Vec3CurveLoop(time, time_s, EasingParam(CurveType_Bounce, EaseType_EaseInOut, &arg, static_cast<f32>(bounce_num), 3));
 }
 
 using math::RoundedNonuniformSpline;
 
-// The script API.
+/** The script API. */
 static as::RegisterObjectType s_TypeRoundedNonuniformSpline("math", "RoundedNonuniformSpline", sizeof(RoundedNonuniformSpline), asOBJ_VALUE | asOBJ_APP_CLASS_CDAK);
 static as::RegisterObjectBehaviour s_RoundedNonuniformSplineConstruct("math", "RoundedNonuniformSpline", asFUNCTION(ConstructRoundedNonuniformSpline), "void f()", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
 static as::RegisterObjectBehaviour s_RoundedNonuniformSplineDestruct("math", "RoundedNonuniformSpline", asFUNCTION(DestructRoundedNonuniformSpline), "void f()", asBEHAVE_DESTRUCT, asCALL_CDECL_OBJLAST);

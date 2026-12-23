@@ -18,7 +18,7 @@ namespace gfx {
 
 UseCombineAlbedoComponent::~UseCombineAlbedoComponent() {}
 
-// 0x7100a8440c
+/** Follows the combined albedo named by each shape. */
 void UseCombineAlbedoComponent::calc() {
     if (m_Model->isHidden()) {
         return;
@@ -56,7 +56,7 @@ void UseCombineAlbedoComponent::calc() {
     }
 }
 
-// 0x7100a846dc
+/** Binds the combined texture of the shape's name at slot 7 of the pixel stage. */
 void UseCombineAlbedoComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType,
                                            s32 shapeIndex) {
     if (shaderType != 0) {
@@ -93,9 +93,9 @@ void UseCombineAlbedoComponent::beginShape(CommandBuffer& buffer, u64 shaderType
             CombineAlbedoCore* core = component->m_Core.get();
             u32 drawn = core->m_IsDrawn;
             u32 shading = core->m_IsDrawnShading;
-            // FAKE: empty asm: Reassociate puts the later of two equal-rank operands first, so the
-            // or would read (shading, drawn) whichever flag is loaded first; the asm results take
-            // the loads' places and drawn's comes later.
+            // FAKE: empty asm: Reassociate puts the later of two equal-rank operands first, so the or would
+            // read (shading, drawn) whichever flag is loaded first; the asm results take the loads' places
+            // and drawn's comes later.
             FAKE_VALUE(shading);
             FAKE_VALUE(drawn);
             if (!(drawn | shading)) {
@@ -114,7 +114,10 @@ void UseCombineAlbedoComponent::beginShape(CommandBuffer& buffer, u64 shaderType
     }
 }
 
-// 0x7100a84934
+/**
+ * Binds the component to `model` and adds the shape `shapeIndex` combining the albedo `name`
+ * (DefaultObj::_createComponents, from the material's options).
+ */
 void UseCombineAlbedoComponent::addShape(models::DefaultObj* model, s32 shapeIndex, std::string_view name,
                                          std::string_view sub) {
     m_Model = model;
@@ -125,7 +128,7 @@ void UseCombineAlbedoComponent::addShape(models::DefaultObj* model, s32 shapeInd
     m_Shapes.emplace_back(shape);
 }
 
-// 0x7100a84c2c
+/** Replaces the first `from` in each shape's first name by `to` (wld::chr::SlitModelCtrl::useDotTexture). */
 void UseCombineAlbedoComponent::replaceName(const std::string& from, const std::string& to) {
     for (Shape& shape : m_Shapes) {
         std::string& name = shape.m_Name;

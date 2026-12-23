@@ -14,9 +14,7 @@
 #include <cmath>
 
 
-
-
-// A random number from 0 to |max| - 1.
+/** A random number from 0 to |max| - 1. */
 static s32 Randi(s32 max) {
     as::Context::current()->done();
     if (max == 0) {
@@ -26,22 +24,25 @@ static s32 Randi(s32 max) {
     return dist(math::g_RandomEngine);
 }
 
+/** The sine of `rad`, estimated. */
 static f32 Sinf(f32 rad) {
     as::Context::current()->done();
     return nn::util::SinEst(rad);
 }
 
+/** The cosine of `rad`, estimated. */
 static f32 Cosf(f32 rad) {
     as::Context::current()->done();
     return nn::util::CosEst(rad);
 }
 
+/** Degrees to radians. */
 static f32 Ang2Rad(f32 deg) {
     as::Context::current()->done();
     return deg * 6.2831855f / 360.0f;
 }
 
-// `deg` brought into [0, 360).
+/** `deg` brought into [0, 360). */
 static f32 ReviseAngle(f32 deg) {
     as::Context::current()->done();
     f32 angle = std::fmod(deg, 360.0f);
@@ -57,44 +58,48 @@ static f32 ReviseAngle(f32 deg) {
     return angle;
 }
 
+/** How many frames the field moves on in this step. */
 static f32 GetFrameCount() {
     as::Context::current()->done();
     return pouch::g_PouchData->fieldTimeStep;
 }
 
+/** The direction from (`x1`, `y1`) to (`x2`, `y2`). */
 static f32 AngleABf(f32 x1, f32 y1, f32 x2, f32 y2) {
     as::Context::current()->done();
     return wld::AngleABf(x1, y1, x2, y2);
 }
 
+/** The value between `s` and `e` at time `t` of `tm`, on curve `type`. */
 static f32 IntplGetValue(s32 type, f32 s, f32 e, s32 t, s32 tm) {
     as::Context::current()->done();
     return IntplValue(s, e, type, t, tm, false);
 }
 
+/** The same, with the time looping. */
 static f32 IntplGetValueCompatible(s32 type, f32 s, f32 e, s32 t, s32 tm) {
     as::Context::current()->done();
     return IntplValue(s, e, type, t, tm, true);
 }
 
-const s32 MOVE_TYPE_LINEAR = 0;  // 0x7100d30dc8
-const s32 MOVE_TYPE_ACCEL = 1;  // 0x7100d30dcc
-const s32 MOVE_TYPE_DOUBLE_ACCEL = 2;  // 0x7100d30dd0
-const s32 MOVE_TYPE_TRIPLE_ACCEL = 3;  // 0x7100d30dd4
-const s32 MOVE_TYPE_DECEL = 4;  // 0x7100d30dd8
-const s32 MOVE_TYPE_DOUBLE_DECEL = 5;  // 0x7100d30ddc
-const s32 MOVE_TYPE_TRIPLE_DECEL = 6;  // 0x7100d30de0
-const s32 MOVE_TYPE_GEMINI = 7;  // 0x7100d30de4
-const s32 MOVE_TYPE_BURURUN = 8;  // 0x7100d30de8
-const s32 MOVE_TYPE_BURURUN_DECEL = 9;  // 0x7100d30dec
-const s32 MOVE_TYPE_BOUND = 10;  // 0x7100d30df0
-const s32 MOVE_TYPE_SIN = 11;  // 0x7100d30df4
-const s32 MOVE_TYPE_SIN_SIN = 12;  // 0x7100d30df8
-const s32 MOVE_TYPE_SIN_ACCEL = 13;  // 0x7100d30dfc
-const s32 MOVE_TYPE_SIN_DECEL = 14;  // 0x7100d30e00
-const s32 MOVE_TYPEMAX = 15;  // 0x7100d30e04
+const s32 MOVE_TYPE_LINEAR = 0;
+const s32 MOVE_TYPE_ACCEL = 1;
+const s32 MOVE_TYPE_DOUBLE_ACCEL = 2;
+const s32 MOVE_TYPE_TRIPLE_ACCEL = 3;
+const s32 MOVE_TYPE_DECEL = 4;
+const s32 MOVE_TYPE_DOUBLE_DECEL = 5;
+const s32 MOVE_TYPE_TRIPLE_DECEL = 6;
+const s32 MOVE_TYPE_GEMINI = 7;
+const s32 MOVE_TYPE_BURURUN = 8;
+const s32 MOVE_TYPE_BURURUN_DECEL = 9;
+const s32 MOVE_TYPE_BOUND = 10;
+const s32 MOVE_TYPE_SIN = 11;
+const s32 MOVE_TYPE_SIN_SIN = 12;
+const s32 MOVE_TYPE_SIN_ACCEL = 13;
+const s32 MOVE_TYPE_SIN_DECEL = 14;
+const s32 MOVE_TYPEMAX = 15;
 
-// The script API of namespace `util`.
+/** The script API of namespace `util`. */
 static as::RegisterGlobalProperty s_MOVE_TYPE_LINEAR("util", "const as_s32 MOVE_TYPE_LINEAR", &MOVE_TYPE_LINEAR);
 static as::RegisterGlobalProperty s_MOVE_TYPE_ACCEL("util", "const as_s32 MOVE_TYPE_ACCEL", &MOVE_TYPE_ACCEL);
 static as::RegisterGlobalProperty s_MOVE_TYPE_DOUBLE_ACCEL("util", "const as_s32 MOVE_TYPE_DOUBLE_ACCEL", &MOVE_TYPE_DOUBLE_ACCEL);

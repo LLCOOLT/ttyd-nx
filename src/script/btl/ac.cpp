@@ -45,53 +45,53 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-// The displays of the action commands, defined with their commands.
+/** The displays of the action commands, defined with their commands. */
 template <>
-UITimingA* Manager::getUI<UITimingA>();  // at 0x7100460ddc
+UITimingA* Manager::getUI<UITimingA>();
 template <>
-UITimingWide* Manager::getUI<UITimingWide>();  // at 0x71004c0ad0
+UITimingWide* Manager::getUI<UITimingWide>();
 template <>
-UIKeepLeft* Manager::getUI<UIKeepLeft>();  // at 0x710047108c
+UIKeepLeft* Manager::getUI<UIKeepLeft>();
 template <>
-UIRepeatDly* Manager::getUI<UIRepeatDly>();  // at 0x710046e030
+UIRepeatDly* Manager::getUI<UIRepeatDly>();
 template <>
-UIRepeatDlyLv* Manager::getUI<UIRepeatDlyLv>();  // at 0x7100471bec
+UIRepeatDlyLv* Manager::getUI<UIRepeatDlyLv>();
 template <>
-UIGaugeTiming* Manager::getUI<UIGaugeTiming>();  // at 0x7100472710
+UIGaugeTiming* Manager::getUI<UIGaugeTiming>();
 template <>
-UIGaugeTiming2* Manager::getUI<UIGaugeTiming2>();  // at 0x71004c0554
+UIGaugeTiming2* Manager::getUI<UIGaugeTiming2>();
 template <>
-UIPendulumCraneTiming* Manager::getUI<UIPendulumCraneTiming>();  // at 0x7100473364
+UIPendulumCraneTiming* Manager::getUI<UIPendulumCraneTiming>();
 template <>
-UIAirGauge* Manager::getUI<UIAirGauge>();  // at 0x71004739e4
+UIAirGauge* Manager::getUI<UIAirGauge>();
 template <>
-UIButtonDown* Manager::getUI<UIButtonDown>();  // at 0x7100474384
+UIButtonDown* Manager::getUI<UIButtonDown>();
 template <>
-UIPowerGauge* Manager::getUI<UIPowerGauge>();  // at 0x7100475064
+UIPowerGauge* Manager::getUI<UIPowerGauge>();
 template <>
-UIPowerGaugeLv2* Manager::getUI<UIPowerGaugeLv2>();  // at 0x71004749f0
+UIPowerGaugeLv2* Manager::getUI<UIPowerGaugeLv2>();
 template <>
-UISignalTiming* Manager::getUI<UISignalTiming>();  // at 0x7100475984
+UISignalTiming* Manager::getUI<UISignalTiming>();
 template <>
-UIShot* Manager::getUI<UIShot>();  // at 0x7100476530
+UIShot* Manager::getUI<UIShot>();
 template <>
-UIShotTarget* Manager::getUI<UIShotTarget>();  // at 0x71004bfee4
+UIShotTarget* Manager::getUI<UIShotTarget>();
 template <>
-UIMonosiriTarget* Manager::getUI<UIMonosiriTarget>();  // at 0x71004c0fe0
+UIMonosiriTarget* Manager::getUI<UIMonosiriTarget>();
 template <>
-UIBakugame* Manager::getUI<UIBakugame>();  // at 0x71004c5a2c
+UIBakugame* Manager::getUI<UIBakugame>();
 template <>
-UIDeka* Manager::getUI<UIDeka>();  // at 0x71004caf9c
+UIDeka* Manager::getUI<UIDeka>();
 template <>
-UIGenki* Manager::getUI<UIGenki>();  // at 0x71004d0160
+UIGenki* Manager::getUI<UIGenki>();
 template <>
-UIMuki* Manager::getUI<UIMuki>();  // at 0x71004d35f8
+UIMuki* Manager::getUI<UIMuki>();
 template <>
-UIScissor* Manager::getUI<UIScissor>();  // at 0x71004d43e0
+UIScissor* Manager::getUI<UIScissor>();
 template <>
-UISuki* Manager::getUI<UISuki>();  // at 0x71004d8600
+UISuki* Manager::getUI<UISuki>();
 template <>
-UIZubastar* Manager::getUI<UIZubastar>();  // at 0x71004da778
+UIZubastar* Manager::getUI<UIZubastar>();
 
 }  // namespace ui
 }  // namespace btl
@@ -99,38 +99,38 @@ UIZubastar* Manager::getUI<UIZubastar>();  // at 0x71004da778
 
 using namespace wld::btl;
 
-// The difficulty of the current action command.
+/** The difficulty of the current action command. */
 static s32 GetDifficulty() {
     s32 value = g_BattleWork->m_AC->m_Difficulty;
     as::Context::current()->done();
     return value;
 }
 
-// Sets flags of the timing command.
+/** Sets flags of the timing command. */
 static void TimingFlagOn(s32 flag) {
     g_BattleWork->m_AC->m_TimingFlags |= flag;
     as::Context::current()->done();
 }
 
-// Clears flags of the timing command.
+/** Clears flags of the timing command. */
 static void TimingFlagOff(s32 flag) {
     g_BattleWork->m_AC->m_TimingFlags &= ~flag;
     as::Context::current()->done();
 }
 
-// Sets flags of the guard.
+/** Sets flags of the guard. */
 static void GuardFlagOn(s32 flag) {
     g_BattleWork->m_AC->m_GuardFlags |= flag;
     as::Context::current()->done();
 }
 
-// Clears flags of the guard.
+/** Clears flags of the guard. */
 static void GuardFlagOff(s32 flag) {
     g_BattleWork->m_AC->m_GuardFlags &= ~flag;
     as::Context::current()->done();
 }
 
-// Opens the help text of the action command.
+/** Opens the help text of the action command. */
 static void HelpDispOn() {
     if (g_ACHelpDisp.m_State != ACHELP_STATE_SHOWN) {
         g_ACHelpDisp.m_Closing = false;
@@ -141,7 +141,7 @@ static void HelpDispOn() {
 }
 
 
-// Hides the help text of the action command.
+/** Hides the help text of the action command. */
 static void HelpDispOff() {
     if (g_ACHelpDisp.m_State != ACHELP_STATE_HIDDEN) {
         g_ACHelpDisp.m_State = ACHELP_STATE_HIDDEN;
@@ -151,119 +151,120 @@ static void HelpDispOff() {
     as::Context::current()->done();
 }
 
-// Starts the action command without its help text.
+/** Starts the action command without its help text. */
 static void Start2() {
     g_BattleWork->m_AC->m_Timer = 100;
     as::Context::current()->done();
 }
 
-// Whether the action command's display is turned off.
+/** Whether the action command's display is turned off. */
 static bool CheckDispOff() {
     u32 flags = g_BattleWork->m_AC->m_DispFlags;
     as::Context::current()->done();
     return (flags & AC_DISP_FLAG_OFF) != 0;
 }
 
-// The result of the action command; the same as GetResult, in spite of the name.
+/** The result of the action command; the same as GetResult, in spite of the name. */
 static s32 ResultDefence() {
     as::Context::current()->done();
     return g_BattleWork->m_AC->m_Result;
 }
 
-// Turns the guard's tutorial mode on or off.
+/** Turns the guard's tutorial mode on or off. */
 static void SetGuardLectureMode(bool flag) {
     as::Context::current()->done();
     g_BattleWork->m_AC->m_GuardLectureMode = flag;
 }
 
-// Turns the superguard's tutorial mode on or off.
+/** Turns the superguard's tutorial mode on or off. */
 static void SetCounLectureMode(bool flag) {
     as::Context::current()->done();
     g_BattleWork->m_AC->m_CounterLectureMode = flag;
 }
 
-// Chooses whether the button for the guard is shown while an enemy attacks.
+/** Chooses whether the button for the guard is shown while an enemy attacks. */
 static void SetGuardButtonMode(bool flag) {
     as::Context::current()->done();
     g_BattleWork->m_AC->m_GuardButtonMode = flag;
 }
 
-// Chooses whether the button for the superguard is shown while an enemy attacks.
+/** Chooses whether the button for the superguard is shown while an enemy attacks. */
 static void SetCounterButtonMode(bool flag) {
     as::Context::current()->done();
     g_BattleWork->m_AC->m_CounterButtonMode = flag;
 }
 
-// The result of the action command that is running or was last run (AC_RESULT_*).
+/** The result of the action command that is running or was last run (AC_RESULT_*). */
 static s32 GetResult() {
     as::Context::current()->done();
     return g_BattleWork->m_AC->m_Result;
 }
 
-// The result of the attack's action command, as kept for the attack script.
+/** The result of the attack's action command, as kept for the attack script. */
 static s32 GetResultAC() {
     s32 value = g_BattleWork->m_AC->m_ResultAC;
     as::Context::current()->done();
     return value;
 }
 
-// Sets the result kept for the attack script.
+/** Sets the result kept for the attack script. */
 static void SetResultAC(s32 result) {
     g_BattleWork->m_AC->m_ResultAC = result;
     as::Context::current()->done();
 }
 
-// Clears the result kept for the attack script.
+/** Clears the result kept for the attack script. */
 static void ResetResultAC() {
     g_BattleWork->m_AC->m_ResultAC = 0;
     as::Context::current()->done();
 }
 
-// How the player's last guard went: no press, guarded, superguarded and so on.
+/** How the player's last guard went: no press, guarded, superguarded and so on. */
 static s32 GetResultACDefence() {
     s32 value = g_BattleWork->m_AC->m_ResultACDefence;
     as::Context::current()->done();
     return value;
 }
 
+/** The count the action command gave as its result. */
 static s32 GetResultCountAC() {
     s32 value = g_BattleWork->m_AC->m_ResultCountAC;
     as::Context::current()->done();
     return value;
 }
 
-// The kind of action command the attack uses.
+/** The kind of action command the attack uses. */
 static s32 GetAttackAC() {
     s32 value = g_BattleWork->m_AC->m_AttackAC;
     as::Context::current()->done();
     return value;
 }
 
-// Sets the kind of action command the attack uses.
+/** Sets the kind of action command the attack uses. */
 static void SetAttackAC(s32 kind) {
     g_BattleWork->m_AC->m_AttackAC = kind;
     as::Context::current()->done();
 }
 
-// Clears the kind of action command the attack uses.
+/** Clears the kind of action command the attack uses. */
 static void ResetAttackAC() {
     g_BattleWork->m_AC->m_AttackAC = 0;
     as::Context::current()->done();
 }
 
-// Sets one input number of the action command. What it means depends on the command.
+/** Sets one input number of the action command. What it means depends on the command. */
 static void SetParam(s32 index, s32 param) {
     g_BattleWork->m_AC->m_Params[index] = param;
     as::Context::current()->done();
 }
 
-// Sets the flags of the action command.
+/** Sets the flags of the action command. */
 static void SetFlag(s32 flg) {
     g_BattleWork->m_AC->m_Flag = flg;
     as::Context::current()->done();
 }
 
-// Sets the four numbers of the action command's gauge.
+/** Sets the four numbers of the action command's gauge. */
 static void SetGaugeParam(s32 p0, s32 p1, s32 p2, s32 p3) {
     ACWork* ac = g_BattleWork->m_AC;
     ac->m_GaugeParams[0] = p0;
@@ -273,45 +274,45 @@ static void SetGaugeParam(s32 p0, s32 p1, s32 p2, s32 p3) {
     as::Context::current()->done();
 }
 
-// One input number of the action command.
+/** One input number of the action command. */
 static s32 GetParam(s32 index) {
     s32 param = g_BattleWork->m_AC->m_Params[index];
     as::Context::current()->done();
     return param;
 }
 
-// One output number of the action command, such as a count or a gauge value.
+/** One output number of the action command, such as a count or a gauge value. */
 static s32 GetOutputParam(s32 index) {
     s32 param = g_BattleWork->m_AC->m_OutputParams[index];
     as::Context::current()->done();
     return param;
 }
 
-// Sets one output number of the action command.
+/** Sets one output number of the action command. */
 static void SetOutputParam(s32 index, s32 param) {
     g_BattleWork->m_AC->m_OutputParams[index] = param;
     as::Context::current()->done();
 }
 
-// Always false in this version.
+/** Always false in this version. */
 static bool CheckEnableTatujin() {
     as::Context::current()->done();
     return false;
 }
 
-// Makes the action command count as succeeded.
+/** Makes the action command count as succeeded. */
 static void OnSuccesStatus() {
     g_BattleWork->m_AC->m_Result = AC_RESULT_SUCCESS;
     as::Context::current()->done();
 }
 
-// Makes the action command count as failed.
+/** Makes the action command count as failed. */
 static void OnMissStatus() {
     g_BattleWork->m_AC->m_Result = AC_RESULT_MISS;
     as::Context::current()->done();
 }
 
-// Shows the action command again. Nothing changes for a confused unit.
+/** Shows the action command again. Nothing changes for a confused unit. */
 static void DispOn() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
@@ -320,7 +321,7 @@ static void DispOn() {
     as::Context::current()->done();
 }
 
-// Hides the action command. Nothing changes for a confused unit.
+/** Hides the action command. Nothing changes for a confused unit. */
 static void DispOff() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
@@ -329,7 +330,7 @@ static void DispOff() {
     as::Context::current()->done();
 }
 
-// Forgets the result of the last guard and the presses that led to it.
+/** Forgets the result of the last guard and the presses that led to it. */
 static void ResetResultACDefence() {
     ACWork* ac = g_BattleWork->m_AC;
     ac->m_ResultACDefence = 0;
@@ -342,7 +343,7 @@ static void ResetResultACDefence() {
 // The value of SetParamAll's parameters that leave the parameter as it is.
 static const s32 PARAM_KEEP = -250000000;
 
-// Sets all ten input numbers of the action command; those given as PARAM_KEEP stay as they are.
+/** Sets all ten input numbers of the action command; those given as PARAM_KEEP stay as they are. */
 static void SetParamAll(s32 p0, s32 p1, s32 p2, s32 p3, s32 p4, s32 p5, s32 p6, s32 p7, s32 p8, s32 p9) {
     ACWork* ac = g_BattleWork->m_AC;
     if (p0 != PARAM_KEEP) {
@@ -378,7 +379,7 @@ static void SetParamAll(s32 p0, s32 p1, s32 p2, s32 p3, s32 p4, s32 p5, s32 p6, 
     as::Context::current()->done();
 }
 
-// Sets the one point of the stage that the action command aims at.
+/** Sets the one point of the stage that the action command aims at. */
 static void TargetPosition(f32 x, f32 y, f32 z) {
     ACWork* ac = g_BattleWork->m_AC;
     ac->m_TargetPositionSet = true;
@@ -387,8 +388,10 @@ static void TargetPosition(f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets point `no` that the action command aims at. The points are given in order, the last one sets
-// their number.
+/**
+ * Sets point `no` that the action command aims at. The points are given in order, the last one sets their
+ * number.
+ */
 static void TargetPosition(s32 no, f32 x, f32 y, f32 z) {
     ACWork* ac = g_BattleWork->m_AC;
     ac->m_TargetPositions[no] = math::Vec4(x, y, z, 0.0f);
@@ -397,7 +400,7 @@ static void TargetPosition(s32 no, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Decides the guard's result from the script, as if the player had pressed `key`.
+/** Decides the guard's result from the script, as if the player had pressed `key`. */
 static void OverrideDefenseCommand(s32 result, s32 key) {
     ACWork* ac = g_BattleWork->m_AC;
     ac->m_ResultACDefence = result;
@@ -408,8 +411,10 @@ static void OverrideDefenseCommand(s32 result, s32 key) {
     as::Context::current()->done();
 }
 
-// Not matched: the registers differ (the original shifts a bit table by the zero-extended type).
-// 0x710077c650
+/**
+ * Sets the kind of the action command's help window; kinds 0, 2 and 4 to 6 close it. Guess: the names of the
+ * window's fields.
+ */
 static void ACHelpSetDispType(s32 type) {
     if (g_ACHelpDisp.m_State != type) {
         g_ACHelpDisp.m_State = type;
@@ -430,7 +435,7 @@ static void ACHelpSetDispType(s32 type) {
     as::Context::current()->done();
 }
 
-// Starts the action command. With `help` its help text is opened too, but not for a confused unit.
+/** Starts the action command. With `help` its help text is opened too, but not for a confused unit. */
 static void Start(bool help) {
     ACWork* ac = g_BattleWork->m_AC;
     ac->m_Timer = 100;
@@ -443,7 +448,7 @@ static void Start(bool help) {
     as::Context::current()->done();
 }
 
-// Stops the action command and its help text.
+/** Stops the action command and its help text. */
 static void Stop() {
     ACWork* ac = g_BattleWork->m_AC;
     if (ac->m_StopFunc != nullptr) {
@@ -457,9 +462,7 @@ static void Stop() {
     as::Context::current()->done();
 }
 
-// Doubles the frames left of the open windows of the guard of unit `id` (Mario's or the
-// partner's).
-// 0x71007792b0
+/** Doubles the frames left of the open windows of the guard of unit `id` (Mario's or the partner's). */
 static void ExtentionGuard(s32 id) {
     unit::BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -486,7 +489,7 @@ static void ExtentionGuard(s32 id) {
 // The highest action command difficulty (ACWork::m_Difficulty and the prize levels).
 static const s32 AC_DIFFICULTY_MAX = 6;
 
-// Keeps an action command's difficulty between 0 and the highest one.
+/** Keeps an action command's difficulty between 0 and the highest one. */
 static inline s32 ClampDifficulty(s32 lv) {
     if (lv < 0) {
         lv = 0;
@@ -497,9 +500,10 @@ static inline s32 ClampDifficulty(s32 lv) {
     return lv;
 }
 
-// Sets the difficulty of the command unit `id` performs: `lv`, made easier and harder by the
-// unit's Simplifier and Unsimplifier badges.
-// 0x7100779450
+/**
+ * Sets the difficulty of the command unit `id` performs: `lv`, made easier and harder by the unit's
+ * Simplifier and Unsimplifier badges.
+ */
 static void SetDifficulty(s32 id, s32 lv) {
     unit::BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -514,8 +518,7 @@ static void SetDifficulty(s32 id, s32 lv) {
 static const u32 SUCCESS_EFFECT_TEXT_MAX = 8;
 static const s32 SUCCESS_EFFECT_TEXT_EXTRA = 9;
 
-// Shows success text `type` at (x, y, z).
-// 0x7100779670
+/** Shows success text `type` at (x, y, z). */
 static void SuccessEffect(s32 type, f32 x, f32 y, f32 z) {
     if (static_cast<u32>(type) < SUCCESS_EFFECT_TEXT_MAX || type == SUCCESS_EFFECT_TEXT_EXTRA) {
         g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(type, x, y, z);
@@ -528,8 +531,7 @@ static void SuccessEffect(s32 type, f32 x, f32 y, f32 z) {
 // The input effects InputSuccessEffect plays.
 static const u32 INPUT_EFFECT_MAX = 7;
 
-// Plays input effect `type`.
-// 0x7100779810
+/** Plays input effect `type`. */
 static void InputSuccessEffect(s32 type) {
     if (static_cast<u32>(type) < INPUT_EFFECT_MAX) {
         g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIACEffect>()->playInput(type);
@@ -542,8 +544,10 @@ static void InputSuccessEffect(s32 type) {
 // The bounce count past which TimingA's window steps no longer apply.
 static const s32 TIMING_COUNT_MAX = 100000;
 
-// The entry of `table` for the bounces counted so far, or null past TIMING_COUNT_MAX (the first
-// entry unless the window varies with the count).
+/**
+ * The entry of `table` for the bounces counted so far, or null past TIMING_COUNT_MAX (the first entry unless
+ * the window varies with the count).
+ */
 static inline TimingAEntry* TimingEntry(ACWork* ac, TimingAEntry* table) {
     while (ac->m_ResultCountAC > table->count) {
         table++;
@@ -551,8 +555,7 @@ static inline TimingAEntry* TimingEntry(ACWork* ac, TimingAEntry* table) {
     return table;
 }
 
-// The length of TimingA's window at the command's difficulty.
-// 0x7100779b20
+/** The length of TimingA's window at the command's difficulty. */
 static s32 TimingGetSuccessFrame() {
     ACWork* ac = g_BattleWork->m_AC;
     TimingAEntry* table = g_TimingATables[ac->m_Difficulty];
@@ -568,8 +571,7 @@ static s32 TimingGetSuccessFrame() {
     return frames;
 }
 
-// WeaponAC parameter 1 of TimingA's window (the level-0 table, read directly).
-// 0x7100779c30
+/** WeaponAC parameter 1 of TimingA's window (the level-0 table, read directly). */
 static s32 TimingGetDispFrameOffset() {
     ACWork* ac = g_BattleWork->m_AC;
     TimingAEntry* table = g_TimingATableData[0];
@@ -585,8 +587,7 @@ static s32 TimingGetDispFrameOffset() {
     return offset;
 }
 
-// WeaponAC parameter 2 of TimingA's window (the level-0 table, as above).
-// 0x7100779d40
+/** WeaponAC parameter 2 of TimingA's window (the level-0 table, as above). */
 static s32 TimingGetStampFrame() {
     ACWork* ac = g_BattleWork->m_AC;
     TimingAEntry* table = g_TimingATableData[0];
@@ -607,9 +608,9 @@ static const s32 WEAPON_AC_LEVEL_MAX = 7;
 // The level of Mario's guard without badges.
 static const s32 GUARD_LEVEL_BASE = 3;
 
-// The window of `name`'s WeaponAC row at the level Mario's badges give (0 without Mario; the
-// native is then left without done()).
-// FAKE: always_inline; main inlines it into both GetGuardSuccessFrame and GetCounterSuccessFrame.
+// The window of `name`'s WeaponAC row at the level Mario's badges give (0 without Mario; the native is
+// then left without done()).
+// FAKE: always_inline.
 __attribute__((always_inline)) static inline f32 GetMarioGuardFrame(const char* name) {
     data::WeaponAC* weaponAC = (*data::g_WeaponACTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0)))->m_Data;
     s32 frames[WEAPON_AC_LEVEL_MAX];
@@ -628,20 +629,17 @@ __attribute__((always_inline)) static inline f32 GetMarioGuardFrame(const char* 
     return frame;
 }
 
-// How many frames Mario's guard window is open, with his badges.
-// 0x7100779ff0
+/** How many frames Mario's guard window is open, with his badges. */
 static f32 GetGuardSuccessFrame() {
     return GetMarioGuardFrame("MARIO_WEAPON_DEFENCE");
 }
 
-// How many frames Mario's superguard window is open, with his badges.
-// 0x710077a180
+/** How many frames Mario's superguard window is open, with his badges. */
 static f32 GetCounterSuccessFrame() {
     return GetMarioGuardFrame("MARIO_WEAPON_COUNTER");
 }
 
-// Shows the help display with the action command help of weapon `weapon`.
-// 0x710077a310
+/** Shows the help display with the action command help of weapon `weapon`. */
 static void HelpSet(const as::string& weapon) {
     const char* name = weapon.c_str();
     g_ACHelpDisp.m_Message = (*data::g_WeaponTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0)))->m_Data->m_MsgAc;
@@ -653,8 +651,7 @@ static void HelpSet(const as::string& weapon) {
     as::Context::current()->done();
 }
 
-// Clears the help message and hides the display.
-// 0x710077a440
+/** Clears the help message and hides the display. */
 static void HelpClear() {
     g_ACHelpDisp.m_Message = nullptr;
     if (g_ACHelpDisp.m_State != ACHELP_STATE_HIDDEN) {
@@ -665,9 +662,10 @@ static void HelpClear() {
     as::Context::current()->done();
 }
 
-// Readies action command `type` for unit `id` with weapon `weapon`: the work is reset, the
-// command's functions are copied from the action command table and its setup is run.
-// 0x710077a6e0
+/**
+ * Readies action command `type` for unit `id` with weapon `weapon`: the work is reset, the command's
+ * functions are copied from the action command table and its setup is run.
+ */
 static void Setup(s32 id, s32 type, s32 flags, f32 delay, const as::string& weapon) {
     ACWork* work = g_BattleWork->m_AC;
     unit::BTLUNIT* unit = GetUnit(id);
@@ -710,9 +708,10 @@ static void Setup(s32 id, s32 type, s32 flags, f32 delay, const as::string& weap
     as::Context::current()->done();
 }
 
-// Judges the command: its result function runs, and the native waits while the result is
-// still ACSTATUS_WAIT; then the help display closes.
-// 0x710077aec0
+/**
+ * Judges the command: its result function runs, and the native waits while the result is still
+ * ACSTATUS_WAIT; then the help display closes.
+ */
 static void Result() {
     ACWork* ac = g_BattleWork->m_AC;
     if (ac->m_ResultFunc != nullptr) {
@@ -730,8 +729,7 @@ static void Result() {
     as::Context::current()->done();
 }
 
-// Judges unit `id`'s guard against weapon `weapon`.
-// 0x710077b020
+/** Judges unit `id`'s guard against weapon `weapon`. */
 static void ResultDefence(s32 id, const as::string& weapon) {
     unit::BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -744,10 +742,10 @@ static void ResultDefence(s32 id, const as::string& weapon) {
 // The damage code of a unit that takes no damage (no prize level).
 static const u8 DAMAGE_CODE_NO_DAMAGE = 0x20;
 
-// The prize level (BTL_PRIZELV_*) of a success at level `offset`: the level plus the command's
-// difficulty, less one; -1 when unit `id` takes no damage. The ids BTLID_INVALID and
-// BTLID_SYSTEM mean no unit.
-// 0x710077b680
+/**
+ * The prize level (BTL_PRIZELV_*) of a success at level `offset`: the level plus the command's difficulty,
+ * less one; -1 when unit `id` takes no damage. The ids BTLID_INVALID and BTLID_SYSTEM mean no unit.
+ */
 static s32 GetResultPrizeLv(s32 id, s32 offset) {
     as::Context* context = as::Context::current();
     unit::BTLUNIT* unit = nullptr;
@@ -762,14 +760,13 @@ static s32 GetResultPrizeLv(s32 id, s32 offset) {
     return ClampDifficulty(offset + (ac->m_Difficulty - 1));
 }
 
-// Sets the help display's message.
-// 0x710077c590
+/** Sets the help display's message. */
 static void ACHelpSetHelp(const as::string& msg) {
     g_ACHelpDisp.m_Message = msg.c_str();
     as::Context::current()->done();
 }
 
-// The display object of action command `type` (ACTYPE_*), or null.
+/** The display object of action command `type` (ACTYPE_*), or null. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) wld::btl::ui::UIBase* GetACUI(s32 type) {
     switch (type) {
@@ -833,8 +830,7 @@ static inline __attribute__((always_inline)) wld::btl::ui::UIBase* GetACUI(s32 t
         g_BattleWork->m_UIManager->getUI<wld::btl::ui::uitype>()->method(); \
         break
 
-// Enters the display of action command `type`; the script is suspended after the call.
-// 0x710077cc60
+/** Enters the display of action command `type`; the script is suspended after the call. */
 static void SetupUI(s32 type) {
     switch (type) {
     CASE_UI_CALL(ACTYPE_TIMING_A, UITimingA, entry);
@@ -868,8 +864,7 @@ static void SetupUI(s32 type) {
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
-// Releases the display of action command `type`.
-// 0x710077cfa0
+/** Releases the display of action command `type`. */
 static void UnsetUI(s32 type) {
     switch (type) {
     CASE_UI_CALL(ACTYPE_TIMING_A, UITimingA, release);
@@ -903,9 +898,7 @@ static void UnsetUI(s32 type) {
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
-// Asks the display of action command `type` to delete itself, except TimingA's and the held
-// stick's.
-// 0x710077d2e0
+/** Asks the display of action command `type` to delete itself, except TimingA's and the held stick's. */
 static void AutoUnsetUI(s32 type) {
     if (type != ac::ACTYPE_TIMING_A && type != ac::ACTYPE_STICK_KEEP_LEFT) {
         switch (type) {
@@ -945,8 +938,7 @@ static void AutoUnsetUI(s32 type) {
         ready = g_BattleWork->m_UIManager->getUI<wld::btl::ui::uitype>()->isReady(); \
         break
 
-// Waits until the display of action command `type` is ready.
-// 0x710077d5e0
+/** Waits until the display of action command `type` is ready. */
 static void WaitReadyUI(s32 type) {
     bool ready = true;
     switch (type) {

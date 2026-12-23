@@ -1,9 +1,8 @@
 #pragma once
 
-// gfx::ReflectionObj (RTTI: gfx::ScreenSpaceObj, private gfx::UtilMixin at 0x618): the screen-space
-// and planar reflections ("reflection" shaders "ssr_main", "ssr_raytrace", "ssr_blend", ...) and
-// the reflection coating of shapes. Function names come from main's lambda names; the member
-// names are invented (NAME_PROVENANCE.md). Only the members that decompiled code uses are mapped.
+// gfx::ReflectionObj (RTTI name): the screen-space and planar reflections ("reflection" shaders "ssr_main",
+// "ssr_raytrace", "ssr_blend", ...) and the reflection coating of shapes. The functions are named after their
+// lambdas' types.
 
 #include <array>
 #include <memory>
@@ -30,34 +29,36 @@ class ReflectionObj : public ScreenSpaceObj, private UtilMixin {
 public:
     static const s32 STENCIL_STATE_COUNT = 20;
 
-    explicit ReflectionObj(Manager& manager);  // 0x71009bc2cc
-    ~ReflectionObj() override;                 // 0x71009bf274
+    explicit ReflectionObj(Manager& manager);
+    ~ReflectionObj() override;
 
-    void draw(CommandBuffer& buffer) override;  // 0x71009c2c74
-    void exchangeParams(ParamArchive& archive) override;  // 0x71009c7014
-    bool destroy() override;                              // 0x71009bf828
-    void calc() override;                                 // 0x71009bf924
-    bool onEvent(s32 event, const void* arg) override;    // 0x71009c6d5c
+    void draw(CommandBuffer& buffer) override;
+    void exchangeParams(ParamArchive& archive) override;
+    bool destroy() override;
+    void calc() override;
+    bool onEvent(s32 event, const void* arg) override;
 
-    // Draws the filter shader over the screen into the stencil (0x71009c6200; name invented).
+    /** Draws the filter shader over the screen into the stencil. */
     void _drawStencilFilter(CommandBuffer& buffer);
 
-    // Gives the debug parameters their default values (0x71009bf000).
+    /** Gives the debug parameters their default values. */
     void resetParams();
 
-    // Draws the reflection coating of the shapes that have it into `color` and `color2`
-    // (0x71009c5e3c); false when there is nothing to draw.
+    /**
+     * Draws the reflection coating of the shapes that have it into `color` and `color2`; false when there is
+     * nothing to draw.
+     */
     bool _drawReflectionCoating(CommandBuffer& buffer, ColorBuffer* color, ColorBuffer* color2);
-    // The reflections of the shapes that reflect for real (0x71009c63dc).
+    /** The reflections of the shapes that reflect for real. */
     bool _drawRealReflection(CommandBuffer& buffer);
-    // The depth of the shapes drawn into the plane reflection (inlined into draw).
+    /** The depth of the shapes drawn into the plane reflection. */
     void _drawPlaneReflectionDepth(CommandBuffer& buffer);
-    // Picks the shapes reflected in the forward pass, sorted by depth (inlined into draw).
+    /** Picks the shapes reflected in the forward pass, sorted by depth. */
     s32 _pickupForForward() const;
-    // True when a forward-drawn face reflects (inlined into draw).
+    /** True when a forward-drawn face reflects. */
     bool _isExistForwardReflectionFace() const;
 
-    // The face target and the real target of the model reflections are drawn.
+    /** The face target and the real target of the model reflections are drawn. */
     bool isFaceTargetEnabled() const { return m_IsModelReflectionEnabled && m_IsFaceTargetEnabled; }
     bool isRealTargetEnabled() const { return m_IsModelReflectionEnabled && m_IsRealTargetEnabled; }
 
@@ -150,7 +151,7 @@ public:
     // Counts calc takes from the scene for draw and the constants.
     s32 m_CoatingShapeCount;  // 0xddc: shapes with a reflection_cube/plane coating
     // The reflection-map shapes (ReflectionMapComponent) the rays use: images (the "SSR_Image"
-    // targets) and the two kinds that stop a ray ("SSR_Stop", "SSR_End"; order not checked).
+    // targets) and the two kinds that stop a ray ("SSR_Stop" and "SSR_End"; unknown: in which order).
     // They pick the "use_rmap_image" and "use_rmap_stop" variants of "ssr_raytrace".
     s32 m_RmapImageCount;     // 0xde0
     s32 m_RmapStopCounts[2];  // 0xde4

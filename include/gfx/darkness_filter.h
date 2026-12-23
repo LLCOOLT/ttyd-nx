@@ -1,9 +1,9 @@
 #pragma once
 
-// gfx::DarknessFilter (RTTI: `gfx::DarknessFilter : gfx::ScreenSpaceObj, private
-// gfx::UtilMixin`): darkens the screen around a point for the darkness events, masking the shapes
-// gfx::DarknessEventComponent marks. The states, samplers, mask passes and parameters are mapped;
-// the rest is not yet. Member names are invented (NAME_PROVENANCE.md).
+// gfx::DarknessFilter (RTTI: `gfx::DarknessFilter : gfx::ScreenSpaceObj, private gfx::UtilMixin`): darkens
+// the screen around a point for the darkness events, masking the shapes gfx::DarknessEventComponent marks.
+// The states, samplers, mask passes and parameters are mapped; the rest is not yet. Member names are
+// invented.
 
 #include <algorithm>
 #include <array>
@@ -34,21 +34,21 @@ class Camera;
 
 class DarknessFilter : public ScreenSpaceObj, private UtilMixin {
 public:
-    // A scrolling shadow layer of the filter or of the decal ("filterLayer_*", "decalLayer0_*").
+    /** A scrolling shadow layer of the filter or of the decal ("filterLayer_*", "decalLayer0_*"). */
     struct Layer {
         f32 m_Offset = 0.0f;       // 0x00
         f32 m_OffsetV = 0.0f;      // 0x04
         bool m_UseMirror = false;  // 0x08
     };
 
-    // One of the two filter shadows ("filterShadow0_*").
+    /** One of the two filter shadows ("filterShadow0_*"). */
     struct FilterShadow {
         s32 m_Type = 0;          // 0x00
         f32 m_TexScaleX = 4.0f;  // 0x04
         f32 m_TexScaleY = 2.5f;  // 0x08
     };
 
-    // The wave of the filter or of the decal ("filterWave_*").
+    /** The wave of the filter or of the decal ("filterWave_*"). */
     struct Wave {
         f32 m_Offset = 0.5f;        // 0x00
         f32 m_Frequency = 1.0f;     // 0x04
@@ -59,7 +59,7 @@ public:
         bool m_Enable = true;       // 0x18
     };
 
-    // The range of a velocity factor ("filterMinMulVelocity", "filterMaxMulVelocity").
+    /** The range of a velocity factor ("filterMinMulVelocity", "filterMaxMulVelocity"). */
     struct MulVelocity {
         f32 m_Max = 1.0f;  // 0x00
         f32 m_Min = 1.0f;  // 0x04
@@ -68,9 +68,12 @@ public:
     static const s32 LAYER_COUNT = 3;
     static const s32 FILTER_SHADOW_COUNT = 2;
 
-    // The filter's settings; the constructor fills two copies, the requested and the applied ones.
-    // The members are named after the "darkness_filter" parameters exchangeParams reads them from.
-    // Three components as a vector (main builds the default colours as constants).
+    /**
+     * The filter's settings; the constructor fills two copies, the requested and the applied ones. The
+     * members are named after the "darkness_filter" parameters exchangeParams reads them from.
+     *
+     * Three components as a vector.
+     */
     static nn::util::Vector3fType MakeColor(f32 r, f32 g, f32 b) {
         nn::util::Vector3fType color;
         color._v = nn::util::neon::VectorSet(r, g, b);
@@ -112,10 +115,10 @@ public:
         Wave m_DecalWave;                             // 0x154
         MulVelocity m_FilterMulVelocity;              // 0x170
         MulVelocity m_DecalMulVelocity;               // 0x178
-        s32 m_ShadowCount = 2;                        // 0x180: 2 (provisional name)
+        s32 m_ShadowCount = 2;  // 0x180: 2
     };
 
-    // A value an event animates between two times ("<name>_useLock", "_s", "_e", "_id").
+    /** A value an event animates between two times ("<name>_useLock", "_s", "_e", "_id"). */
     struct EventParam {
         bool m_UseLock = true;  // 0x00
         f32 m_Start = 0.0f;     // 0x04
@@ -123,21 +126,23 @@ public:
         s32 m_Id = 0;           // 0x0c: only "subRenderParamsChange" has one
     };
 
-    // A darkness event ("eventData<n>"): the values it animates, by parameter name.
+    /** A darkness event ("eventData<n>"): the values it animates, by parameter name. */
     struct Event {
         f32 m_BeginTime = 0.0f;                       // 0x00
         f32 m_EndTime = 0.0f;                         // 0x04
         std::map<std::string, EventParam> m_Params;   // 0x08
     };
 
-    // How far one animated value has come: the frames since its event began, the change per
-    // frame and the value it started from.
+    /**
+     * How far one animated value has come: the frames since its event began, the change per frame and the
+     * value it started from.
+     */
     struct EventTrack {
         f32 m_Elapsed = 0.0f;  // 0x00
         f32 m_Slope = 0.0f;    // 0x04
         f32 m_Start = 0.0f;    // 0x08
 
-        // The line from `start` at `begin` to `end` at `endTime`, seen at `frame`.
+        /** The line from `start` at `begin` to `end` at `endTime`, seen at `frame`. */
         void set(f32 frame, f32 begin, f32 endTime, f32 start, f32 end) {
             m_Start = start;
             m_Elapsed = std::max(frame - begin, 0.0f);
@@ -145,7 +150,7 @@ public:
         }
     };
 
-    // What the event player reports each frame (0x48 bytes).
+    /** What the event player reports each frame (0x48 bytes). */
     struct EventState {
         s32 m_TexFrame = 0;                           // 0x00: the frame within the texture animation
         f32 m_Frame = 0.0f;                           // 0x04: the player's frame
@@ -157,14 +162,14 @@ public:
         EventTrack m_DecalVTrack;                     // 0x3c
     };
 
-    // The events and their playback (0x58 bytes).
+    /** The events and their playback (0x58 bytes). */
     struct EventPlayer {
         std::vector<Event> m_Events;  // 0x00
         // The sub render params the events last switched to, and the value that blended them.
         std::string m_SubRenderName;  // 0x18
         f32 m_SubRenderValue = 0.0f;  // 0x30
         u8 pad_34[0x38 - 0x34];
-        // Per animated value: an event has left it unlocked this frame (provisional names).
+        // Per animated value: an event has left it unlocked this frame.
         bool m_UnlocksFilterShadow0 = false;  // 0x38
         bool m_UnlocksFilterShadow1 = false;  // 0x39
         bool m_UnlocksDecalH = false;         // 0x3a
@@ -172,18 +177,18 @@ public:
         s32 m_Frame = 0;                      // 0x3c
         s32 m_StartFrame = 0;                 // 0x40
         s32 m_EndFrame = 1000;                // 0x44
-        s32 m_RestartFrame = 0;               // 0x48 (provisional name)
+        s32 m_RestartFrame = 0;  // 0x48
         bool m_IsPlaying = false;             // 0x4c
         bool m_IsPaused;                      // 0x4d
         bool m_IsEnded = false;               // 0x4e
-        bool m_IsPreviewing = false;          // 0x4f (provisional name)
-        bool m_Loops = false;                 // 0x50 (provisional name)
+        bool m_IsPreviewing = false;  // 0x4f
+        bool m_Loops = false;  // 0x50
         u8 pad_51[0x58 - 0x51];
 
-        // Waits paused; stored last, main's order in DarknessFilter's constructor depends on it.
+        /** Waits paused. */
         EventPlayer() { m_IsPaused = true; }
 
-        // Plays the events again from m_StartFrame (inlined into StartDarknessFilter).
+        /** Plays the events again from m_StartFrame. */
         void restart() {
             m_IsEnded = false;
             m_Frame = m_StartFrame;
@@ -191,21 +196,25 @@ public:
             m_IsPaused = false;
         }
 
-        // Steps the events and writes the values they animate into `state`; the texture animation
-        // length comes from `params` (0x71003b0990; called with nulls to skip ahead).
+        /**
+         * Steps the events and writes the values they animate into `state`; the texture animation length
+         * comes from `params` (called with nulls to skip ahead).
+         */
         void play(Params* params, EventState* state);
-        // The end of play: reports the frame and steps it (inlined into play).
+        /** The end of play: reports the frame and steps it. */
         void finishFrame(Params* params, EventState* state);
     };
 
-    // The texture file the filter loads (the darkness hand textures) and the descriptor slots of
-    // its textures once it is ready (0x28 bytes).
+    /**
+     * The texture file the filter loads (the darkness hand textures) and the descriptor slots of its textures
+     * once it is ready (0x28 bytes).
+     */
     struct LoadedFile {
         fs::File* m_File = nullptr;  // 0x00: released by destroy
-        bool m_IsSetUp = false;      // 0x08: m_Contents was filled (provisional name)
+        bool m_IsSetUp = false;  // 0x08: m_Contents was filled
         std::vector<nn::gfx::DescriptorSlot> m_Contents;  // 0x10: bound from slot 2 on
 
-        // Whether every texture has its descriptor slot (not without any texture).
+        /** Whether every texture has its descriptor slot (not without any texture). */
         bool isReady() const {
             bool ready = false;
             for (const nn::gfx::DescriptorSlot& slot : m_Contents) {
@@ -216,16 +225,17 @@ public:
             }
             return ready;
         }
-        // Whether `index` lies within `count` textures (main's bound lets the count itself through). Only
-        // copies inlined at link time exist: compiled together with the loop the test would be folded.
+        /** Whether `index` lies within `count` textures. The count itself passes too. */
         static bool isInRange(size_t count, size_t index);
     };
 
 
-    // What the darkness shaders read from m_ParamBuffer (slot 4, 0x260 bytes), named after the
-    // "darkness_filter" parameters they come from.
+    /**
+     * What the darkness shaders read from m_ParamBuffer (slot 4, 0x260 bytes), named after the
+     * "darkness_filter" parameters they come from.
+     */
     struct ParamBlock {
-        // A rotation of a filter shadow's texture: two rows of four.
+        /** A rotation of a filter shadow's texture: two rows of four. */
         struct TexRotate {
             f32 m_Row0[4];
             f32 m_Row1[4];
@@ -259,7 +269,7 @@ public:
         f32 m_TexValueMin;                  // 0x158
         f32 m_NormalCorrectDarknessExp;     // 0x15c
         f32 m_FilterShadowWaveParam[3];     // 0x160
-        f32 pad_16c;                        // 0x16c
+        f32 reserved_16c;                        // 0x16c
         f32 m_FilterLayer0Offset;           // 0x170
         f32 m_FilterLayer0UseMirror;        // 0x174
         f32 m_FilterLayer1Offset;           // 0x178
@@ -322,7 +332,7 @@ public:
         f32 m_DecalLayer2OffsetV;           // 0x25c
     };
 
-    // A lit circle: a dark flame's position and radius, as the shaders read it.
+    /** A lit circle: a dark flame's position and radius, as the shaders read it. */
     struct Light {
         nn::util::Vector3fType m_Position;  // 0x00
         f32 m_Radius;                       // 0x10
@@ -330,7 +340,7 @@ public:
     };
     static const s32 LIGHT_COUNT = 16;
 
-    // What the darkness shaders read from m_ModelBuffer (slot 0xb, 0x124 bytes).
+    /** What the darkness shaders read from m_ModelBuffer (slot 0xb, 0x124 bytes). */
     struct ModelBlock {
         f32 m_Lights[LIGHT_COUNT][4];      // 0x00: position and radius
         f32 m_CustomFadeEnable;            // 0x100
@@ -340,22 +350,22 @@ public:
         f32 m_EnableSpecialLightIntensity;  // 0x110
         f32 m_SpecialMaterialId;           // 0x114
         f32 m_SpecialLightIntensity;       // 0x118
-        f32 pad_11c;                       // 0x11c
+        f32 reserved_11c;                       // 0x11c
         s32 m_LightCount;                  // 0x120
     };
 
-    explicit DarknessFilter(Manager& manager);  // 0x71003b1884
-    ~DarknessFilter() override;                 // 0x71003b27fc
+    explicit DarknessFilter(Manager& manager);
+    ~DarknessFilter() override;
 
-    bool destroy() override;                            // 0x71003b5be8
-    void calc() override;                               // 0x71003b2e08
-    void draw(CommandBuffer& buffer) override;          // 0x71003b4324
-    bool onEvent(s32 event, const void* arg) override;  // 0x71003b5cc8
-    void exchangeParams(ParamArchive& archive) override;  // 0x71003b5d48
+    bool destroy() override;
+    void calc() override;
+    void draw(CommandBuffer& buffer) override;
+    bool onEvent(s32 event, const void* arg) override;
+    void exchangeParams(ParamArchive& archive) override;
 
-    // Writes the stencil mask of the marked shapes (inlined into draw).
+    /** Writes the stencil mask of the marked shapes. */
     void _writeStencilMask(CommandBuffer& buffer);
-    // Forgets the events (inlined into onEvent and exchangeParams).
+    /** Forgets the events. */
     void _resetEvents() {
         std::vector<Event>& events = m_EventPlayer->m_Events;
         m_IsEventReady = false;
@@ -363,13 +373,13 @@ public:
         m_KeepsMode = false;
         m_LightIntensity = 1.0f;
     }
-    // Draws the darkness models (inlined into draw).
+    /** Draws the darkness models. */
     void _drawDarknessModel(CommandBuffer& buffer);
-    // Draws the shadow layers over a copy of the colour buffer (inlined into draw).
+    /** Draws the shadow layers over a copy of the colour buffer. */
     void _drawShadowLayers(CommandBuffer& buffer);
 
     Params m_Params;                                     // 0x630
-    EventState m_RequestedState;                         // 0x7c0 (provisional name)
+    EventState m_RequestedState;  // 0x7c0
     std::array<std::shared_ptr<Shader>, 10> m_Shaders;   // 0x808: "darkness" with "mode" 0 to 9
     nn::gfx::DepthStencilState m_ForceFarMask;           // 0x8a8: writes 1 where the far shapes are
     nn::gfx::DepthStencilState m_ForceFarTest;           // 0x8c4: passes where the stencil is not 1
@@ -405,19 +415,18 @@ public:
     bool m_EnableSpecialLightIntensity;                  // 0xe30
     s32 m_SpecialMaterialId;                             // 0xe34
     f32 m_SpecialLightIntensity;                         // 0xe38
-    bool m_IsStarted;                                    // 0xe3c: set by StartDarknessFilter (provisional name)
+    bool m_IsStarted;  // 0xe3c: set by StartDarknessFilter
     std::unique_ptr<EventPlayer> m_EventPlayer;          // 0xe40
     std::unique_ptr<LoadedFile> m_LoadedFile;            // 0xe48
-    bool m_IsEventReady;                                 // 0xe50: cleared with the events (provisional name)
-    // Draw only the passes whose values an event has unlocked (true after construction; provisional
-    // name).
+    bool m_IsEventReady;  // 0xe50: cleared with the events
+    // Draw only the passes whose values an event has unlocked (true after construction).
     bool m_ChecksUnlocked;                               // 0xe51
     u8 pad_e52[0xe60 - 0xe52];
     // The lit circles: calc clears them and fills them with the dark flames of the light groups.
     // The first one is what SetLightnessPosition_DarknssFilter and SetLightnessRadius_DarknssFilter
     // write.
     Light m_Lights[LIGHT_COUNT];                         // 0xe60
-    bool m_KeepsMode;                                    // 0x1060: "mode" is not written (provisional name)
+    bool m_KeepsMode;  // 0x1060: "mode" is not written
     u8 pad_1061[0x1068 - 0x1061];
 };
 static_assert(sizeof(DarknessFilter) == 0x1070, "DarknessFilter layout");

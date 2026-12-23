@@ -314,8 +314,8 @@ bool Gmap::isHideNode(const char* name) {
     nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(
         static_cast<gfx::models::DefaultObj*>(locator->m_Manager->m_Model)->getG3dModel());
     bool visible = model->IsBoneVisible(locator->m_BoneIndex);
-    bool hidesByScale = locator->m_HidesByScale;
-    return !visible || !hidesByScale;
+    bool shownByScale = locator->m_IsShownByScale;
+    return !visible || !shownByScale;
 }
 
 // 0x7100514e20
@@ -329,8 +329,8 @@ bool Gmap::isShowNode(const char* name) {
     nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(
         static_cast<gfx::models::DefaultObj*>(locator->m_Manager->m_Model)->getG3dModel());
     bool visible = model->IsBoneVisible(locator->m_BoneIndex);
-    bool hidesByScale = locator->m_HidesByScale;
-    return visible && hidesByScale;
+    bool shownByScale = locator->m_IsShownByScale;
+    return visible && shownByScale;
 }
 
 // 0x7100514f28

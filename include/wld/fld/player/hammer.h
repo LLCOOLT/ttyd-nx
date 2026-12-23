@@ -42,7 +42,7 @@ struct hammerHitResult {
     math::Vec3 from;    // 0x20
     math::Vec3 to;      // 0x30
     f32 frame;      // 0x40: the swing frame of the hit
-    u8 pad_44;
+    u8 reserved_44;
     bool isDamage;  // 0x45
     bool isShake;   // 0x46
     bool passes;    // 0x47: the shape does not stop the swing

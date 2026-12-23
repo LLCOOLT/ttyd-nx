@@ -12,7 +12,7 @@
 namespace nn {
 namespace g3d {
 
-// Main's inlined lookup of this unit: a missing name is the index -1.
+/** The SDK's lookup: a missing name is the index -1. */
 inline const ResUserData* ResBone::FindUserDataInline(const char* name) const {
     if (m_pUserDataDic == nullptr) {
         return nullptr;
@@ -31,7 +31,10 @@ namespace gfx {
 
 HighlightCoatingComponent::~HighlightCoatingComponent() {}
 
-// 0x71003ae928
+/**
+ * Writes m_BasePos, moved by the model's world matrix, to the effect parameters of the shapes of render
+ * category RENDER_CATEGORY.
+ */
 void HighlightCoatingComponent::calc() {
     float32x4_t base = m_BasePos._v;
     float32x4x4_t world = m_Model->m_Srt->m_WorldMatrix._m;
@@ -43,8 +46,7 @@ void HighlightCoatingComponent::calc() {
     }
 }
 
-// 0x71003aea34
-// FAKE: noinline: main calls it out of line from DefaultObj::_createComponents, where the link-time
+// FAKE: noinline: the original calls it out of line from DefaultObj::_createComponents, where the link-time
 // inliner would fold it in.
 __attribute__((noinline)) void HighlightCoatingComponent::initialize(models::DefaultObj* model) {
     m_Model = model;

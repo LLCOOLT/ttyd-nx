@@ -51,6 +51,7 @@ using wld::btl::unit::BTLUNIT;
 static const f32 MOVE_COLOR_LV_FULL = 255.0f;
 static const f32 MOVE_COLOR_LV_DIM = 96.0f;
 
+/** Whether the last battle's rule was kept. */
 static s32 GetBattleRuleKeepResult() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     as::Context::current()->done();
@@ -58,6 +59,7 @@ static s32 GetBattleRuleKeepResult() {
 }
 
 
+/** How the last battle began. */
 static s32 GetEncountType() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     as::Context::current()->done();
@@ -65,19 +67,23 @@ static s32 GetEncountType() {
 }
 
 
+/** Keeps Merlee's charm from giving more coins after the next battle. */
 static void DisableMajinaiCoinUp() {
     pouch::g_PouchData->encount.flags.majinaiCoinUpDisabled = true;
     as::Context::current()->done();
 }
 
+/** Does nothing in this version. */
 static void GuardMoveEnd() {
     as::Context::current()->done();
 }
 
+/** Does nothing in this version. */
 static void WaitGuardMove() {
     as::Context::current()->done();
 }
 
+/** Waits until the attack in progress has ended. */
 static void WaitAttackEnd() {
     BTLUNIT* unit = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
     if (unit != nullptr) {
@@ -92,6 +98,7 @@ static void WaitAttackEnd() {
 }
 
 
+/** Whether the attack in progress has ended. */
 static bool WaitAttackEndCheck() {
     BTLUNIT* unit = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
     bool ended = true;
@@ -107,38 +114,45 @@ static bool WaitAttackEndCheck() {
     return ended;
 }
 
+/** The unit that attacks, or BTLID_INVALID. */
 static s32 GetAttackUnit() {
     s32 id = g_BattleWork->m_AttackUnitId;
     as::Context::current()->done();
     return g_BattleWork->getUnit(id) != nullptr ? id : unit::BTLID_INVALID;
 }
 
+/** The unit that gives the lecture. */
 static s32 GetLectureUnit() {
     s32 id = g_BattleWork->m_LectureUnitId;
     as::Context::current()->done();
     return id;
 }
 
+/** Frames as whole milliseconds. */
 static f32 FtoMsec(f32 frame) {
     as::Context::current()->done();
     return static_cast<s32>(frame * 1000.0f / 60.0f);
 }
 
+/** The same as FtoMsec. */
 static f32 FrameToMsec(f32 frame) {
     as::Context::current()->done();
     return static_cast<s32>(frame * 1000.0f / 60.0f);
 }
 
+/** Milliseconds as frames. */
 static f32 MsecToFrame(f32 msec) {
     as::Context::current()->done();
     return msec / (1000.0f / 60.0f);
 }
 
+/** Frames rounded to whole milliseconds and back. */
 static f32 FtoF(f32 frame) {
     as::Context::current()->done();
     return static_cast<s32>(frame * 1000.0f / 60.0f) * 60 / 1000;
 }
 
+/** Takes all HP and conditions from unit `id`. */
 static void KillUnit(s32 id, s32 flag) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -156,57 +170,68 @@ static void KillUnit(s32 id, s32 flag) {
     as::Context::current()->done();
 }
 
+/** Adds to the coins won in this battle. */
 static void StoreCoin(s32 coin) {
     g_BattleWork->m_FieldBattleInfo->m_StoredCoin += coin;
     as::Context::current()->done();
 }
 
+/** Adds to the Star Points won in this battle. */
 static void StoreExp(s32 exp) {
     g_BattleWork->m_StoredExp += exp;
     as::Context::current()->done();
 }
 
+/** Whether one of the battle flags `flag` is set. */
 static bool CheckBattleFlag(s32 flag) {
     u32 flags = g_BattleWork->m_BattleFlags;
     as::Context::current()->done();
     return (flags & flag) != 0;
 }
 
+/** Sets the battle flags `flag`. */
 static void OnBattleFlag(s32 flag) {
     g_BattleWork->m_BattleFlags |= flag;
     as::Context::current()->done();
 }
 
+/** Clears the battle flags `flag`. */
 static void OffBattleFlag(s32 flag) {
     g_BattleWork->m_BattleFlags &= ~flag;
     as::Context::current()->done();
 }
 
+/** Sorts the order in which the units act. */
 static void SortPhaseMoveTable() {
     g_BattleWork->m_Command->sortPhaseMoveTable(-1);
     as::Context::current()->done();
 }
 
+/** The number of the turn. */
 static s32 GetTurn() {
     as::Context::current()->done();
     return g_BattleWork->m_Turn;
 }
 
+/** Asks for the turn to start again. */
 static void ResetTurn() {
     g_BattleWork->m_BattleFlags |= BATTLEFLAG_TURN_RESET;
     as::Context::current()->done();
 }
 
+/** Whether the turn was asked to start again. */
 static bool IsResetTurn() {
     as::Context::current()->done();
     return (g_BattleWork->m_BattleFlags & BATTLEFLAG_TURN_RESET) != 0;
 }
 
+/** Asks for the enemy to be chosen again. */
 static void RestartEnemySelect() {
     g_BattleWork->m_BattleFlags |= 0x1000;
     as::Context::current()->done();
 }
 
+/** Gives every unit its full brightness. */
 static void ResetMoveColorLvAll() {
     for (s32 i = 0; i < UNIT_MAX; i++) {
         BTLUNIT* unit = g_BattleWork->m_Units[i];
@@ -218,6 +243,7 @@ static void ResetMoveColorLvAll() {
 }
 
 
+/** Changes the partner and gives the new unit, or BTLID_INVALID. */
 static s32 ChangeParty() {
     BTLUNIT* party = g_BattleWork->changeParty();
     s32 id;
@@ -230,8 +256,10 @@ static s32 ChangeParty() {
     return id;
 }
 
-// True when the unit the script runs for keeps its stay pose: never Mario; the others always
-// unless the battle's pose flag is set, and then only after acting in confusion.
+/**
+ * True when the unit the script runs for keeps its stay pose: never Mario; the others always unless the
+ * battle's pose flag is set, and then only after acting in confusion.
+ */
 static bool _check_pose_stay() {
     u32 id = as::Context::running()->m_BattleUnitId;
     unit::BTLUNIT* u = g_BattleWork->m_Units[id];
@@ -247,6 +275,7 @@ static bool _check_pose_stay() {
     return stay;
 }
 
+/** Gives Mario and the partner their full brightness, after the escape. */
 static void _btl_escape_reset_move_color_lv_player_unit_all() {
     BattleWork* wp = g_BattleWork;
     BTLUNIT* mario = wp->getMario();
@@ -261,6 +290,7 @@ static void _btl_escape_reset_move_color_lv_player_unit_all() {
 }
 
 
+/** Darkens Mario and the partner, for Goombella's Tattle. */
 static void _btl_monosiri_set_move_color_lv_player_unit_all() {
     BattleWork* wp = g_BattleWork;
     BTLUNIT* mario = wp->getMario();
@@ -275,6 +305,7 @@ static void _btl_monosiri_set_move_color_lv_player_unit_all() {
 }
 
 
+/** Gives Mario and the partner their full brightness, after Tattle. */
 static void _btl_monosiri_reset_move_color_lv_player_unit_all() {
     BattleWork* wp = g_BattleWork;
     BTLUNIT* mario = wp->getMario();
@@ -289,6 +320,7 @@ static void _btl_monosiri_reset_move_color_lv_player_unit_all() {
 }
 
 
+/** Darkens whichever of Mario and the partner has acted while the other has not. */
 static void _btl_reset_move_color_lv_player_unit_all() {
     BattleWork* wp = g_BattleWork;
     BTLUNIT* mario = wp->getMario();
@@ -313,43 +345,48 @@ static void _btl_reset_move_color_lv_player_unit_all() {
     as::Context::current()->done();
 }
 
+/** Sets the unit that gives the lecture. */
 static void SetLectureUnitId(s32 id) {
     g_BattleWork->m_LectureUnitId = id;
     as::Context::current()->done();
 }
 
-// Does nothing in this version.
+/** Does nothing in this version. */
 static void PadAutoPlaySetButton(s32 key) {
     as::Context::current()->done();
 }
 
 
-// Does nothing in this version.
+/** Does nothing in this version. */
 static void PadAutoPlaySetStickX(s32 val) {
     as::Context::current()->done();
 }
 
 
-// Does nothing in this version.
+/** Does nothing in this version. */
 static void PadAutoPlaySetStickY(s32 val) {
     as::Context::current()->done();
 }
 
+/** The battle setting `id` as a whole number. */
 static s32 GetParameterInt(const as::string& id, s32 offset) {
     as::Context::current()->done();
     return data::GetParamData(id.c_str(), offset)->m_Value;
 }
 
+/** The battle setting `id` as a number. */
 static f32 GetParameterFloat(const as::string& id, s32 offset) {
     as::Context::current()->done();
     return data::GetParamData(id.c_str(), offset)->m_Value;
 }
 
+/** The battle setting `id` as a text. */
 static as::string GetParameterString(const as::string& id, s32 offset) {
     as::Context::current()->done();
     return as::string(data::GetParamData(id.c_str(), offset)->m_String);
 }
 
+/** Lets the player guard, and clears the last guard. */
 static void GuardOn() {
     BattleWork* wp = g_BattleWork;
     wp->m_BattleFlags |= BATTLE_FLAG_GUARD;
@@ -362,6 +399,7 @@ static void GuardOn() {
 }
 
 
+/** Keeps the player from guarding, and clears the last guard. */
 static void GuardOff() {
     BattleWork* wp = g_BattleWork;
     wp->m_BattleFlags &= ~BATTLE_FLAG_GUARD;
@@ -373,12 +411,14 @@ static void GuardOff() {
     as::Context::current()->done();
 }
 
+/** Whether the battle began with a first strike. */
 static bool IsFirstAttack() {
     s32 first = g_BattleWork->m_FieldBattleInfo->m_FirstAttack;
     as::Context::current()->done();
     return first != 0;
 }
 
+/** Whether every action command works by itself. */
 static bool IsACMasterMode() {
     u32 flags = g_BattleWork->m_BattleFlags;
     as::Context::current()->done();
@@ -386,6 +426,7 @@ static bool IsACMasterMode() {
 }
 
 
+/** Whether this is a battle against a boss. */
 static bool IsBossBattle() {
     u32 flags = g_BattleWork->m_FieldBattleInfo->m_SetData->m_Flags;
     as::Context::current()->done();
@@ -393,39 +434,46 @@ static bool IsBossBattle() {
 }
 
 
+/** Whether items are used from a place of their own in this battle. */
 static bool IsUseItemOffsetPosition() {
     u32 flags = g_BattleWork->m_FieldBattleInfo->m_SetData->m_Flags;
     as::Context::current()->done();
     return (flags & BATTLESET_FLAG_USE_ITEM_OFFSET_POSITION) != 0;
 }
 
+/** The speed of the battle. */
 static f32 GetGameSpeed() {
     as::Context::current()->done();
     return g_BattleWork->m_GameSpeed;
 }
 
+/** Sets the speed of the battle. */
 static void SetGameSpeed(f32 speed) {
     g_BattleWork->m_GameSpeed = speed;
     as::Context::current()->done();
 }
 
+/** Whether the stage's floor shakes; never in this version. */
 static bool IsStageQuakeFloot() {
     as::Context::current()->done();
     return false;
 }
 
+/** The level of the hammer. */
 static s32 GetHammerLv() {
     as::Context::current()->done();
     return pouch::g_PouchData->getHammerLv();
 }
 
 
+/** The level of the boots. */
 static s32 GetBootsLv() {
     as::Context::current()->done();
     return pouch::g_PouchData->getBootsLv();
 }
 
 
+/** Whether Merlee's charm makes this attack stronger. */
 static bool MajinaiPowerupCheck() {
     bool powerup;
     if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) {
@@ -437,62 +485,73 @@ static bool MajinaiPowerupCheck() {
     return powerup;
 }
 
+/** How many action commands worked in this battle. */
 static s32 GetSuccessCountAC() {
     BattleWork* wp = g_BattleWork;
     as::Context::current()->done();
     return wp->m_SuccessCountAC;
 }
 
+/** How many action commands failed in this battle. */
 static s32 GetFailedCountAC() {
     BattleWork* wp = g_BattleWork;
     as::Context::current()->done();
     return wp->m_FailedCountAC;
 }
 
+/** How often Mario used an item that attacks. */
 static u32 GetMarioAtItemUseCount() {
     BattleWork* wp = g_BattleWork;
     as::Context::current()->done();
     return wp->m_MarioAtItemUseCount;
 }
 
+/** How often Mario used a special item. */
 static u32 GetMarioSpItemUseCount() {
     BattleWork* wp = g_BattleWork;
     as::Context::current()->done();
     return wp->m_MarioSpItemUseCount;
 }
 
+/** Sets how often Mario used an item that attacks. */
 static void SetMarioAtItemUseCount(u32 count) {
     g_BattleWork->m_MarioAtItemUseCount = count;
     as::Context::current()->done();
 }
 
+/** Sets how often Mario used a special item. */
 static void SetMarioSpItemUseCount(u32 count) {
     g_BattleWork->m_MarioSpItemUseCount = count;
     as::Context::current()->done();
 }
 
+/** How often the partner used an item that attacks. */
 static u32 GetPartyAtItemUseCount() {
     BattleWork* wp = g_BattleWork;
     as::Context::current()->done();
     return wp->m_PartyAtItemUseCount;
 }
 
+/** How often the partner used a special item. */
 static u32 GetPartySpItemUseCount() {
     BattleWork* wp = g_BattleWork;
     as::Context::current()->done();
     return wp->m_PartySpItemUseCount;
 }
 
+/** Sets how often the partner used an item that attacks. */
 static void SetPartyAtItemUseCount(u32 count) {
     g_BattleWork->m_PartyAtItemUseCount = count;
     as::Context::current()->done();
 }
 
+/** Sets how often the partner used a special item. */
 static void SetPartySpItemUseCount(u32 count) {
     g_BattleWork->m_PartySpItemUseCount = count;
     as::Context::current()->done();
 }
 
+/** Takes away the item enemy `party_no` carries and the one it has stolen. */
 static void ClearPossessionItemAndStolenItem(s32 party_no) {
     BattleSetData* data = g_BattleWork->m_FieldBattleInfo->m_SetData;
     data->m_PossessionItem[party_no] = "ITEM_NULL";
@@ -501,33 +560,39 @@ static void ClearPossessionItemAndStolenItem(s32 party_no) {
 }
 
 
+/** Takes away the item enemy `party_no` carries. */
 static void ClearPossessionItem(s32 party_no) {
     g_BattleWork->m_FieldBattleInfo->m_SetData->m_PossessionItem[party_no] = "ITEM_NULL";
     as::Context::current()->done();
 }
 
+/** Sets the lecture flags `flag`. */
 static void OnLectureFlag(s32 flag) {
     g_BattleWork->m_LectureFlags |= flag;
     as::Context::current()->done();
 }
 
+/** Clears the lecture flags `flag`. */
 static void OffLectureFlag(s32 flag) {
     g_BattleWork->m_LectureFlags &= ~flag;
     as::Context::current()->done();
 }
 
 
+/** Whether the field's music goes on in the battle. */
 static bool IsContinueFieldBGM() {
     as::Context::current()->done();
     return g_BattleWork->m_ContinueFieldBGM;
 }
 
 
+/** Sets whether the field's music goes on in the battle. */
 static void SetContinueFieldBGM(bool v) {
     g_BattleWork->m_ContinueFieldBGM = v;
     as::Context::current()->done();
 }
 
+/** Lets the battle be broken off again. */
 static void DisableBattleNoInterrupt() {
     g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_NO_INTERRUPT;
     as::Context::current()->done();
@@ -543,13 +608,16 @@ inline effect::EffectHandle::EffectHandle(effect::Effect* object) : Handle<effec
 }  // namespace btl
 }  // namespace wld
 
-// The set-up object of class T called `name` among the characters of `manager` that are not
-// being removed, or null (the name constructors of ItemHandle and MobjHandle).
+/**
+ * The set-up object of class T called `name` among the characters of `manager` that are not being removed,
+ * or null (the name constructors of ItemHandle and MobjHandle).
+ */
 template <class T>
 static bool IsLive(const T& object) {
     return object.m_ExistState != wld::chr::EXIST_STATE_REMOVED && object.m_StateReady;
 }
 
+/** The character of kind T called `name`, or null. */
 template <class T>
 static T* FindNamedChr(wld::chr::Manager* manager, const char* name) {
     for (wld::chr::Chr& chr : manager->m_ChrList) {
@@ -562,93 +630,76 @@ static T* FindNamedChr(wld::chr::Manager* manager, const char* name) {
     return nullptr;
 }
 
-// 0x7100659c00
 static void ConstructItemHandle(item::ItemHandle* self) {
     new (self) item::ItemHandle();
 }
 
-// 0x7100659c20
 static void CopyConstructItemHandle(const item::ItemHandle& other, item::ItemHandle* self) {
     new (self) item::ItemHandle(other);
 }
 
-// 0x7100659c80
 static void ConstructItemHandle(const as::string& name, item::ItemHandle* self) {
     item::Item* found = FindNamedChr<item::Item>(g_BattleWork->m_ItemManager, name.c_str());
     new (self) item::ItemHandle(found);
 }
 
-// 0x7100659d90
 static void DestructItemHandle(item::ItemHandle* self) {
     self->~ItemHandle();
 }
 
-// 0x7100659dc0
 static void ConstructMobjHandle(mobj::MobjHandle* self) {
     new (self) mobj::MobjHandle();
 }
 
-// 0x7100659de0
 static void CopyConstructMobjHandle(const mobj::MobjHandle& other, mobj::MobjHandle* self) {
     new (self) mobj::MobjHandle(other);
 }
 
-// 0x7100659e40
 static void ConstructMobjHandle(const as::string& name, mobj::MobjHandle* self) {
     mobj::Mobj* found = FindNamedChr<mobj::Mobj>(g_BattleWork->m_MobjManager, name.c_str());
     new (self) mobj::MobjHandle(found);
 }
 
-// 0x7100659f50
 static void DestructMobjHandle(mobj::MobjHandle* self) {
     self->~MobjHandle();
 }
 
-// 0x7100659f80
 static void ConstructEffectHandle(effect::EffectHandle* self) {
     new (self) effect::EffectHandle();
 }
 
-// 0x7100659fa0
 static void CopyConstructEffectHandle(const effect::EffectHandle& other, effect::EffectHandle* self) {
     new (self) effect::EffectHandle(other);
 }
 
-// 0x710065a000
 static void ConstructEffectHandle(const as::string& name, effect::EffectHandle* self) {
     effect::EffectManager* effects = g_BattleWork->m_EffectManager;
     effect::Effect* found = effects->find(name.c_str());
     new (self) effect::EffectHandle(found);
 }
 
-// 0x710065a170
 static void DestructEffectHandle(effect::EffectHandle* self) {
     self->~EffectHandle();
 }
 
-// 0x710065a1a0
 static void ConstructModelHandle(unit::ModelHandle* self) {
     new (self) unit::ModelHandle();
 }
 
-// 0x710065a1c0
 static void CopyConstructModelHandle(const unit::ModelHandle& other, unit::ModelHandle* self) {
     new (self) unit::ModelHandle(other);
 }
 
-// 0x710065a220
 static void ConstructModelHandle(const as::string& name, unit::ModelHandle* self) {
     unit::ModelManager* manager = g_BattleWork->m_UnitModelManager;
     unit::Model* found = manager->find(name.c_str());
     new (self) unit::ModelHandle(found);
 }
 
-// 0x710065a2d0
 static void DestructModelHandle(unit::ModelHandle* self) {
     self->~ModelHandle();
 }
 
-// 0x710065a2dc
 wld::btl::unit::ModelHandle& wld::btl::unit::ModelHandle::operator=(const ModelHandle& other) {
     m_Serial = other.m_Serial;
     m_Index = other.m_Index;
@@ -657,17 +708,14 @@ wld::btl::unit::ModelHandle& wld::btl::unit::ModelHandle::operator=(const ModelH
     return *this;
 }
 
-// 0x710065a300
 static void ConstructUIHandle(wld::btl::ui::UIHandle* self) {
     new (self) wld::btl::ui::UIHandle();
 }
 
-// 0x710065a320
 static void CopyConstructUIHandle(const wld::btl::ui::UIHandle& other, wld::btl::ui::UIHandle* self) {
     new (self) wld::btl::ui::UIHandle(other);
 }
 
-// 0x710065a370
 static void DestructUIHandle(wld::btl::ui::UIHandle* self) {
     self->~UIHandle();
 }
@@ -676,17 +724,19 @@ using wld::fld::npc::Npc;
 using wld::fld::npc::NpcHandle;
 using wld::fld::party::PartyHandle;
 
-// 0x710065a3a0
-static void SetBattleRule(NpcHandle handle, s32 type, s32 param0, s32 param1) {
+/** Sets the special rule of the battle with an NPC and its two numbers. */
+static void SetBattleRule(NpcHandle handle, s32 type, s32 value, s32 value2) {
     Npc* npc = handle.operator->();
     npc->m_BattleSetData.m_RuleType = type;
-    npc->m_BattleSetData.m_RuleParam0 = param0;
-    npc->m_BattleSetData.m_RuleParam1 = param1;
+    npc->m_BattleSetData.m_RuleParam0 = value;
+    npc->m_BattleSetData.m_RuleParam1 = value2;
     as::Context::current()->done();
 }
 
-// The battle of `npc` declared to the field: the NPC manager and the pouch keep the NPC. The
-// handle was just looked up by the caller, so its slot still holds the NPC.
+/**
+ * The battle of `npc` declared to the field: the NPC manager and the pouch keep the NPC. The handle was just
+ * looked up by the caller, so its slot still holds the NPC.
+ */
 static void SetBattleNpc(const NpcHandle& handle) {
     wld::fld::npc::Manager* npcs = wld::fld::g_Manager->m_NpcManager;
     Npc* npc = static_cast<Npc*>(util::g_HandleSlots[handle.m_Type][handle.m_Index].object);
@@ -694,12 +744,11 @@ static void SetBattleNpc(const NpcHandle& handle) {
     FAKE_ASSUME_NOT_NULL(npc);
     npcs->m_BattleNpc = NpcHandle(npc);
     npc->m_BattleStarted = true;
-    // Read after the flag store: main loads the pouch between the manager handle's fields.
     pouch::PouchData* pouch = pouch::g_PouchData;
     pouch->encount.entry.handle = NpcHandle(npc);
 }
 
-// 0x710065a540
+/** Starts the battle with an NPC. */
 static void Start(NpcHandle handle, bool is_dead, bool disable_majina_coin_up) {
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 mode = is_dead ? 0 : 2;
@@ -712,7 +761,7 @@ static void Start(NpcHandle handle, bool is_dead, bool disable_majina_coin_up) {
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
-// 0x710065a770
+/** The same with the way it begins. */
 static void StartEx(NpcHandle handle, bool is_dead, s32 encount_type, s32 attack_mode, s32 attack_flag,
                     bool disable_majina_coin_up) {
     pouch::PouchData* pouch = pouch::g_PouchData;
@@ -735,7 +784,7 @@ static void StartEx(NpcHandle handle, bool is_dead, s32 encount_type, s32 attack
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
-// 0x710065a9e0
+/** Waits until the battle is over and gives the partner that follows then. */
 static void Wait(PartyHandle& handle) {
     if (wld::fld::g_Manager->isBattle()) {
         as::Context::running()->wait();
@@ -745,14 +794,16 @@ static void Wait(PartyHandle& handle) {
     as::Context::current()->done();
 }
 
-// 0x710065ab90
+/** Whether a battle runs. */
 static bool IsBattleNow() {
     as::Context::current()->done();
     return wld::fld::g_Manager->isBattle();
 }
 
-// Whether `encount_type` is one of the encounters a first-strike badge wins at once (the
-// jumps, hammers and the like that start the battle on Mario's side).
+/**
+ * Whether `encount_type` is one of the encounters a first-strike badge wins at once (the jumps, hammers and
+ * the like that start the battle on Mario's side).
+ */
 static bool IsFirstStrikeEncount(s32 encount_type) {
     switch (encount_type) {
     case 0x1000:
@@ -773,7 +824,10 @@ static bool IsFirstStrikeEncount(s32 encount_type) {
     }
 }
 
-// 0x710065ac90
+/**
+ * Starts the battle with an NPC. True when a badge beats the NPC without a battle, because Mario's level is
+ * high enough.
+ */
 static bool CallBattle(NpcHandle handle, s32 encount_type, s32 attack_type, s32 encount_flag) {
     bool won = false;
     Npc* npc = handle.operator->();
@@ -786,12 +840,8 @@ static bool CallBattle(NpcHandle handle, s32 encount_type, s32 attack_type, s32 
         won = true;
     } else {
         Npc* target = handle.get();
-        // As in the zombie state: the entry is read through the out-of-line GetHandleObject (inlined
-        // only at link time), and the index is bumped before the match test, so the loop is not
-        // rotated and the found exit carries index - 1 into the after-loop test.
         // FAKE: the index lives beside an empty handle passed to GetHandleObject, so it stays in
-        // memory until the link inlines that call; the loop bound max(count, 0) is then made after
-        // at()'s size, as in main.
+        // memory until the link inlines that call. It is raised before the match test.
         struct {
             NpcHandle none;
             s64 index;
@@ -813,8 +863,7 @@ static bool CallBattle(NpcHandle handle, s32 encount_type, s32 attack_type, s32 
         }
         if (search.index >= count) {
             wld::fld::g_Manager->m_NpcManager->entryBattle(handle.get(), encount_type, attack_type, encount_flag);
-            // SetBattleNpc written out: main reads the NPC manager before the handle's fields here,
-            // where the shared helper's promoted reference argument puts them first.
+            // SetBattleNpc written out.
             wld::fld::npc::Manager* npcs = wld::fld::g_Manager->m_NpcManager;
             u32 index = handle.m_Index;
             Npc* npc = static_cast<Npc*>(util::g_HandleSlots[handle.m_Type][index].object);
@@ -830,15 +879,16 @@ static bool CallBattle(NpcHandle handle, s32 encount_type, s32 attack_type, s32 
     return won;
 }
 
-// 0x710065b210
+/** Takes an NPC away that CallBattle beat. */
 static void ExitCallBattle(NpcHandle handle) {
     handle.operator->()->changeStateExit(3);
     as::Context::current()->done();
 }
 
-// 0x710065b2f0
-// The drops of the battle with `handle`'s NPC. After a won battle under the coin-up charm, the
-// charm's event runs first (m_NativeWork counts the steps, m_NativeWork2 holds the event).
+/**
+ * The drops of the battle with `handle`'s NPC. After a won battle under the coin-up charm, the charm's event
+ * runs first (m_NativeWork counts the steps, m_NativeWork2 holds the event).
+ */
 static void Drop(NpcHandle handle) {
     as::Context* context = as::Context::current();
     s32& step = context->m_NativeWork.refInt();
@@ -887,43 +937,51 @@ wait:
     as::Context::running()->wait();
 }
 
+/** Mario's level. */
 static s32 GetMarioLv() {
     as::Context::current()->done();
     return pouch::g_PouchData->level;
 }
 
+/** The number of screen refreshes counted so far. */
 static u32 GetVCount() {
     as::Context::current()->done();
     return pouch::g_PouchData->vCount;
 }
 
+/** Whether the usual battle music plays. */
 static bool IsNormalBGM() {
     as::Context::current()->done();
     return snd::g_GogoS->m_Battle->m_NormalBGM;
 }
 
+/** Sets the volume of the battle music. */
 static void SetVolumeBGM(f32 vol, f32 fade) {
     snd::g_GogoS->m_Battle->SetVolume(vol, fade);
     as::Context::current()->done();
 }
 
+/** Stops the battle music. */
 static void StopBGM(f32 fade) {
     snd::g_GogoS->m_Battle->Stop(fade);
     as::Context::current()->done();
 }
 
+/** The group of enemies in this battle. */
 static as::string GetBattleSetGroupId() {
     BattleSetData* set = g_BattleWork->m_FieldBattleInfo->m_SetData;
     as::Context::current()->done();
     return as::string(set->m_Group->m_Id);
 }
 
+/** The stage of this battle. */
 static as::string GetBattleSetStageName() {
     BattleSetData* set = g_BattleWork->m_FieldBattleInfo->m_SetData;
     as::Context::current()->done();
     return as::string(set->m_BgSetAttack->m_StageName);
 }
 
+/** Keeps the battle from being broken off. */
 static void EnableBattleNoInterrupt() {
     u32 flags = g_BattleWork->m_BattleFlags;
     if (!(flags & BATTLE_FLAG_UNINTERRUPTIBLE)) {
@@ -934,6 +992,7 @@ static void EnableBattleNoInterrupt() {
     as::Context::running()->wait();
 }
 
+/** Notes the most jumps in a row, for this battle and for the pouch. */
 static void RecordRenzokuJumpCount(s32 count) {
     BattleWork* work = g_BattleWork;
     if (work->m_RenzokuJumpCount < (u32)count) {
@@ -948,6 +1007,7 @@ static void RecordRenzokuJumpCount(s32 count) {
     as::Context::current()->done();
 }
 
+/** Sets the low-pass filter of the battle music. */
 static void SetLpfBGM(f32 lpf, f32 fade) {
     snd::Battle* battle = snd::g_GogoS->m_Battle;
     if (battle->m_Voice.isValid()) {
@@ -959,6 +1019,7 @@ static void SetLpfBGM(f32 lpf, f32 fade) {
     as::Context::current()->done();
 }
 
+/** Plays the sound `flag` at a point of the stage. */
 static snd::VoiceHandle PlaySE(const as::string& flag, f32 x, f32 y, f32 z) {
     snd::VoiceHandle handle;
     handle = snd::se::PlayPos("", flag.c_str(), x, y, z, snd::Fade(0.0f), 0.0f, 1.0f);
@@ -966,6 +1027,7 @@ static snd::VoiceHandle PlaySE(const as::string& flag, f32 x, f32 y, f32 z) {
     return handle;
 }
 
+/** Plays the sound `flag`. */
 static snd::VoiceHandle PlaySE(const as::string& flag) {
     snd::VoiceHandle handle;
     handle = snd::se::Play("", flag.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
@@ -973,12 +1035,14 @@ static snd::VoiceHandle PlaySE(const as::string& flag) {
     return handle;
 }
 
+/** How the last battle ended. */
 static s32 GetResult() {
     s32 result = pouch::g_PouchData->encount.battleInfo.m_Result;
     as::Context::current()->done();
     return result;
 }
 
+/** Breaks the battle off: 0 as an escape, 1 as an interruption. */
 static void InterruptStop(s32 kind) {
     if (as::Context::running()->isFirstCall()) {
         if (kind == 0) {
@@ -990,7 +1054,7 @@ static void InterruptStop(s32 kind) {
     as::Context::current()->done();
 }
 
-// 0x710065c8e0
+/** Lets the last attack bring in an audience, and clears its report. */
 static void InviteApInfoReport() {
     AudienceWork* audience = g_BattleWork->m_Audience;
     audience->inviteApInfoReport(&audience->m_ApInfoReport);
@@ -1005,7 +1069,7 @@ static void InviteApInfoReport() {
     as::Context::current()->done();
 }
 
-// 0x710065c9c0
+/** The unit and part that the first strike hits, -1 for none. */
 static void GetFirstAttackTarget(s32& unit_id, s32& parts_id) {
     unit_id = -1;
     parts_id = -1;
@@ -1026,7 +1090,7 @@ static void GetFirstAttackTarget(s32& unit_id, s32& parts_id) {
     as::Context::current()->done();
 }
 
-// 0x710065cae0
+/** The HP, FP and Star Power that `item` gives back. */
 static void GetItemRecoverParam(const as::string& item, s32& hp, s32& fp, s32& sp) {
     const char* id = item.c_str();
     u32 hash = snd::fnd::CalcCrc32(id, 0);
@@ -1040,8 +1104,7 @@ static void GetItemRecoverParam(const as::string& item, s32& hp, s32& fp, s32& s
     as::Context::current()->done();
 }
 
-// 0x710065d030
-// The index of one of the lots p0 to p6, drawn by weight (a negative weight leaves its lot out).
+/** The index of one of the lots p0 to p6, drawn by weight (a negative weight leaves its lot out). */
 static s32 DrawLots(s32 num, s32 p0, s32 p1, s32 p2, s32 p3, s32 p4, s32 p5, s32 p6) {
     s32* lots = static_cast<s32*>(g_BattleAllocator.Allocate(num * sizeof(s32), 0x20));
     s32 total = 0;
@@ -1074,7 +1137,7 @@ static s32 DrawLots(s32 num, s32 p0, s32 p1, s32 p2, s32 p3, s32 p4, s32 p5, s32
     return result;
 }
 
-// 0x710065d300
+/** Gives unit `id` its badges again. */
 static void UpdateBadgeParty(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
@@ -1084,14 +1147,14 @@ static void UpdateBadgeParty(s32 id) {
     as::Context::current()->done();
 }
 
-// Whether `pos` (truncated to whole units) is nearer than `range` to `value`.
+/** Whether `pos` (truncated to whole units) is nearer than `range` to `value`. */
 static inline bool IsNear(f32 pos, f32 value, f32 range) {
     return std::fabs(static_cast<f32>(static_cast<s32>(pos)) - value) < range;
 }
 
-// 0x710065dc60
-// The first enemy unit within the given distances of (x, y, z), or -1; a zero distance leaves
-// its axis out.
+/**
+ * The first enemy unit within the given distances of (x, y, z), or -1; a zero distance leaves its axis out.
+ */
 static s32 CheckSpace(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, s32 unused) {
     (void)unused;
     s32 found = -1;
@@ -1101,7 +1164,7 @@ static s32 CheckSpace(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, s32 unused) {
             if (unit == nullptr || unit->m_Belong != unit::BTL_BELONG_MONSTER) {
                 continue;
             }
-            // FAKE: prevent SimpleLoopUnswitch on ry != 0.0f and rz != 0.0f
+            // FAKE: keep the tests of ry and rz inside the loop.
             FAKE_VALUE_FP(ry);
             FAKE_VALUE_FP(rz);
             const math::Vec3& pos = unit->m_HomePosition;
@@ -1111,7 +1174,7 @@ static s32 CheckSpace(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, s32 unused) {
             {
                 bool nearX = IsNear(pos.get_x(), x, rx);
                 if (rz != 0.0f) {
-                    // FAKE: force fcvtzs w10, s6; scvtf s6, w10 instead of NEON fcvtzs s6, s6
+                    // FAKE: the rounding goes through an integer register.
                     s32 pz = static_cast<s32>(pos.get_z());
                     FAKE_VALUE(pz);
                     if (std::fabs(static_cast<f32>(pz) - z) < rz) {
@@ -1126,7 +1189,7 @@ static s32 CheckSpace(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, s32 unused) {
             }
             continue;
         found_rx:
-            // FAKE: keep loop-exit assignment merged so rx keeps x19 and done() follows rx
+            // FAKE: keeps one copy of this assignment for all exits.
             found = __builtin_annotation(i, "fake");
             break;
         }
@@ -1138,7 +1201,7 @@ static s32 CheckSpace(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, s32 unused) {
             }
             const math::Vec3& pos = unit->m_HomePosition;
             bool nearY = IsNear(pos.get_y(), y, ry);
-            // FAKE: prevent SimpleLoopUnswitch on rz != 0.0f
+            // FAKE: keeps the test of rz inside the loop.
             FAKE_VALUE_FP(rz);
             if (rz != 0.0f) {
                 if (IsNear(pos.get_z(), z, rz) | nearY) {
@@ -1164,9 +1227,10 @@ static s32 CheckSpace(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, s32 unused) {
     return found;
 }
 
-// 0x710065deb0
-// Enters the unit `kind` (an entry of data::g_EntryUnitTable); with bit 1 of `flags` it moves
-// first in the phase order, with bit 0 last. The unit's index, or -1.
+/**
+ * Enters the unit `kind` (an entry of data::g_EntryUnitTable); with bit 1 of `flags` it moves first in the
+ * phase order, with bit 0 last. The unit's index, or -1.
+ */
 static s32 SpawnUnit(const as::string& kind, s32 flags) {
     const data::ENTRYUNIT* entry = data::g_EntryUnitTable.Find(kind.c_str());
     BTLUNIT* unit = unit::BattleUnitEntry(const_cast<data::ENTRYUNIT*>(entry));
@@ -1202,27 +1266,26 @@ static s32 SpawnUnit(const as::string& kind, s32 flags) {
         }
     }
     as::Context::current()->done();
-    // FAKE: a value barrier on unit: main tests it again after done() instead of jump-threading the
-    // null path through a copy of done().
+    // FAKE: a value barrier, so that unit is tested again after done().
     FAKE_VALUE(unit);
     return unit != nullptr ? unit->m_Id : -1;
 }
 
-// 0x710065e130
+/** Whether one of the buttons `key` was just pressed. */
 static bool PadCHeckTrigger(s32 pad, s32 key) {
     u32 keys = g_BtlPads[pad].m_Trigger[0];
     as::Context::current()->done();
     return (keys & key) != 0;
 }
 
-// 0x710065e200
+/** Whether one of the buttons `key` is held. */
 static bool PadCHeckNow(s32 pad, s32 key) {
     u32 keys = g_BtlPads[pad].m_Hold[0];
     as::Context::current()->done();
     return (keys & key) != 0;
 }
 
-// The unit data of the battle group's first unit, whose escape rate the escape natives use.
+/** The unit data of the battle group's first unit, whose escape rate the escape natives use. */
 static inline const data::UNITDATA* GetEscapeUnitData() {
     const char* kind = g_BattleWork->m_FieldBattleInfo->m_SetData->m_Group->m_Units->m_Kind;
     const data::UNITFIXDATA* fix =
@@ -1231,8 +1294,7 @@ static inline const data::UNITDATA* GetEscapeUnitData() {
     return (*data::g_UnitDataTable.SearchHash(param, snd::fnd::CalcCrc32(param, 0)))->m_Data;
 }
 
-// 0x710065e940
-// The escape rate, halved (rounding up) for each escape in a row (pouch::PouchData::escapeRate below 0).
+/** The escape rate, halved (rounding up) for each escape in a row (pouch::PouchData::escapeRate below 0). */
 static s32 _get_escape_rate() {
     s32 rate = GetEscapeUnitData()->m_EscapeRate;
     if (rate < 100) {
@@ -1244,7 +1306,7 @@ static s32 _get_escape_rate() {
     return rate;
 }
 
-// 0x710065eb10
+/** Makes the next escape easier after one that failed. */
 static void MissEscape() {
     if (GetEscapeUnitData()->m_EscapeRate < 100) {
         pouch::PouchData* pouch = pouch::g_PouchData;
@@ -1254,7 +1316,7 @@ static void MissEscape() {
     as::Context::current()->done();
 }
 
-// 0x710065ec80
+/** Makes the next escape harder again after one that worked. */
 static void SuccessEscape() {
     if (GetEscapeUnitData()->m_EscapeRate < 100) {
         s32 max = static_cast<s32>(sac::GetParam("ESCAPE_RATE_HALF_MAX_COUNT"));
@@ -1266,7 +1328,7 @@ static void SuccessEscape() {
     as::Context::current()->done();
 }
 
-// FAKE: always_inline; main inlines BTLUNIT::findBodyParts here.
+// FAKE: always_inline; a copy of BTLUNIT::findBodyParts, which is inlined here.
 __attribute__((always_inline)) static inline unit::UNITPARTS* FindBodyPartsInline(BTLUNIT* unit) {
     s32 id = -1;
     for (unit::UNITPARTS* parts = unit->m_Parts; parts != nullptr; parts = parts->m_Next) {
@@ -1287,10 +1349,12 @@ __attribute__((always_inline)) static inline unit::UNITPARTS* FindBodyPartsInlin
     return nullptr;
 }
 
-// The charm's attack on Mario from the system unit with the weapon `weapon`; then one use of
-// the charm is gone (MajinaiPowerupDone, MajinaiDefenseupDone).
-// FAKE: always_inline; main inlines MajinaiDone into both wrappers. The battle's system unit
-// (UNITKIND_NPC_SYSTEM), or null.
+/**
+ * The charm's attack on Mario from the system unit with the weapon `weapon`; then one use of the charm is
+ * gone (MajinaiPowerupDone, MajinaiDefenseupDone).
+ */
+// The battle's system unit (UNITKIND_NPC_SYSTEM), or null.
+// FAKE: always_inline on MajinaiDone, which both natives below contain.
 static inline BTLUNIT* FindSystemUnit() {
     for (s32 i = 0; i < UNIT_MAX; i++) {
         BTLUNIT* unit = g_BattleWork->m_Units[i];
@@ -1323,17 +1387,17 @@ __attribute__((always_inline)) static inline void MajinaiDone(s32 done, const ch
     as::Context::current()->done();
 }
 
-// 0x710065f8b0
+/** Uses up Merlee's charm for a stronger attack. */
 static void MajinaiPowerupDone() {
     MajinaiDone(1, "OTHER_WEAPON_MAJINAI_POWERUP");
 }
 
-// 0x710065fb30
+/** Uses up Merlee's charm for a stronger defence. */
 static void MajinaiDefenseupDone() {
     MajinaiDone(2, "OTHER_WEAPON_MAJINAI_DEFENSEUP");
 }
 
-// 0x7100660530
+/** Puts the item `id` into the pouch; false when there is no room. */
 static bool GetItem(const as::string& id) {
     as::Context::current()->done();
     bool got = pouch::g_PouchData->getItem(id.c_str());
@@ -1343,7 +1407,7 @@ static bool GetItem(const as::string& id) {
     return got;
 }
 
-// 0x7100661180
+/** The area and the stage of this battle as one name. */
 static as::string GetBattleSetStageID() {
     BattleSetData* set = g_BattleWork->m_FieldBattleInfo->m_SetData;
     as::Context::current()->done();
@@ -1351,10 +1415,11 @@ static as::string GetBattleSetStageID() {
                       as::string(set->m_BgSetAttack->m_StageName));
 }
 
-// 0x7100661360
-// Drops `coin` coins around (x, y, z) as field items, one each call; the coins that no longer
-// fit among the field's items go into the pouch at once. m_NativeWork counts the coins dropped,
-// m_NativeWork2 is the angle of the next and m_NativeWorks[0] the room left.
+/**
+ * Drops `coin` coins around (x, y, z) as field items, one each call; the coins that no longer fit among the
+ * field's items go into the pouch at once. m_NativeWork counts the coins dropped, m_NativeWork2 is the angle
+ * of the next and m_NativeWorks[0] the room left.
+ */
 static void DropCoin(s32 coin, f32 x, f32 y, f32 z) {
     as::Context* context = as::Context::current();
     s32& dropped = context->m_NativeWork.refInt();
@@ -1412,7 +1477,7 @@ static void DropCoin(s32 coin, f32 x, f32 y, f32 z) {
     }
 }
 
-// 0x7100661b10
+/** Plays the sound `flag` for unit `id`, at a point of the stage. */
 static snd::VoiceHandle PlaySE(s32 id, const as::string& flag, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     snd::VoiceHandle handle;
@@ -1424,7 +1489,7 @@ static snd::VoiceHandle PlaySE(s32 id, const as::string& flag, f32 x, f32 y, f32
     return handle;
 }
 
-// 0x7100661d40
+/** Plays the sound `flag` at unit `id`. */
 static snd::VoiceHandle PlaySE(s32 id, const as::string& flag) {
     BTLUNIT* unit = GetUnit(id);
     snd::VoiceHandle handle;
@@ -1436,14 +1501,14 @@ static snd::VoiceHandle PlaySE(s32 id, const as::string& flag) {
     return handle;
 }
 
-// 0x7100661f20
+/** Plays the sound `flag` at a part of unit `id`. */
 static snd::VoiceHandle PlaySE(s32 id, s32 parts_id, const as::string& flag) {
     BTLUNIT* unit = GetUnit(id);
     unit::UNITPARTS* parts = unit != nullptr ? unit->getParts(parts_id) : nullptr;
     snd::VoiceHandle handle;
     if (parts != nullptr) {
-        // FAKE: the handle's address escapes here, so the zero serial stored before the sound
-        // starts stays on this path (main stores it on every path, as in the other PlaySE forms).
+        // FAKE: the handle's address escapes here, so that the zero stored in its serial before the
+        // sound starts stays, as in the other PlaySE forms.
         FAKE_USE_VOLATILE(&handle);
         handle = parts->playSePos(flag.c_str(), 0.0f, 1.0f, 0.0f);
     }

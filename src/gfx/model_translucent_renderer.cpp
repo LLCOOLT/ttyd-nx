@@ -1,8 +1,5 @@
-// gfx::ModelTranslucentRenderer.
-//
-// Lambda numbers: draw's element filter is $_0 and the constructor's lambdas $_1-$_4
-// so the constructor comes
-// last here.
+// gfx::ModelTranslucentRenderer: the models that are translucent as a whole. The functions stand in the order
+// in which the game's lambda types are numbered.
 
 #include "gfx/model_translucent_renderer.h"
 
@@ -23,19 +20,20 @@ static_assert(offsetof(ModelTranslucentRenderer, m_Blend) == 0x6e8, "");
 static_assert(offsetof(ModelTranslucentRenderer, m_Sampler) == 0x720, "");
 static_assert(offsetof(ModelTranslucentRenderer, m_Scene) == 0x7a8, "");
 
-// Has nothing to update.
+/** Has nothing to update. */
 void ModelTranslucentRenderer::calc() {}
 
-// 0x7100a88468
+/** Finalizes the states and hands the object to the manager's delayed deletion. */
 bool ModelTranslucentRenderer::destroy() {
     m_Finalizer.finalize();
     return ScreenSpaceObj::destroy();
 }
 
-// Draws each translucent model in three passes: its elements into the colour target (phase 0, over
-// a cleared depth), the depth again (phase 1 shader binding), then the result resolved onto the
-// model's own texture (phase 1), which ModelTranslucentComponent::drawTranslucent later blends in.
-// 0x7100a885c0
+/**
+ * Draws each translucent model in three passes: its elements into the colour target (phase 0, over a cleared
+ * depth), the depth again (phase 1 shader binding), then the result resolved onto the model's own texture
+ * (phase 1), which ModelTranslucentComponent::drawTranslucent later blends in.
+ */
 void ModelTranslucentRenderer::draw(CommandBuffer& buffer) {
     SceneObj* scene = m_Scene;
     element::Manager* elements = scene->m_ElementManager.get();
@@ -50,7 +48,6 @@ void ModelTranslucentRenderer::draw(CommandBuffer& buffer) {
         if (component == nullptr || !component->isTranslucent()) {
             continue;
         }
-        // 0x7100a89138
         s32 count = elements->pickup(
             [component](const element::Element* e) {
                 const ModelTranslucentComponent* owner = e->m_Owner.get<ModelTranslucentComponent>();
@@ -119,9 +116,10 @@ void ModelTranslucentRenderer::draw(CommandBuffer& buffer) {
     m_Renderer->clearDrawCache();
 }
 
-// Lambda numbers: draw's element filter is $_0, the constructor's sampler setup $_1 and its depth
-// states $_2-$_4.
-// 0x7100a87e40
+/**
+ * Lambda numbers: draw's element filter is $_0, the constructor's sampler setup $_1 and its depth states
+ * $_2-$_4.
+ */
 ModelTranslucentRenderer::ModelTranslucentRenderer(Manager& manager)
     : ScreenSpaceObj(manager, InitArg(1)),
       m_Renderer(m_Manager->m_Renderer) {
@@ -142,7 +140,6 @@ ModelTranslucentRenderer::ModelTranslucentRenderer(Manager& manager)
         m_Rasterizer.Initialize(&g_Manager->m_Device, info);
         m_Finalizer += &m_Rasterizer;
     }
-    // 0x7100a88d50
     m_Sampler.initialize(
         [](nn::gfx::SamplerInfo& info) {
             info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
@@ -181,10 +178,10 @@ ModelTranslucentRenderer::ModelTranslucentRenderer(Manager& manager)
     util::InitializeBlendState(&m_Blend, 0, 1, 0xf, false, &m_Finalizer);
 }
 
-// The finalizer's own destructor finalizes what the constructor handed it.
+/** The finalizer's own destructor finalizes what the constructor handed it. */
 ModelTranslucentRenderer::~ModelTranslucentRenderer() {}
 
-// Takes no events.
+/** Takes no events. */
 bool ModelTranslucentRenderer::onEvent(s32 event, const void* arg) {
     return false;
 }

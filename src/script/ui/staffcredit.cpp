@@ -21,7 +21,7 @@
 
 using ui::staffcredit::Manager;
 
-// The staff credits' process, while it runs.
+/** The staff credits' process, while it runs. */
 static Manager* FindManager() {
     return static_cast<Manager*>(sys::proc::g_Manager->find(Manager::NAME));
 }
@@ -52,8 +52,7 @@ const s32 REGION_AMERICA = 2;
 const s32 REGION_EUROPE = 4;
 const s32 REGION_ASIA = 8;
 
-// The column of a credits line that holds the value for `region` (the table at 0x7100d3d2d8;
-// Japan's is the default).
+/** The column of a credits line that holds the value for `region` (the table; Japan's is the default). */
 static s32 RegionColumn(s32 region) {
     switch (region) {
     case REGION_AMERICA:
@@ -67,7 +66,7 @@ static s32 RegionColumn(s32 region) {
     }
 }
 
-// The entry that ends the credits, at the end of the staff credit time.
+/** The entry that ends the credits, at the end of the staff credit time. */
 static inline void InsertEnd(Manager* manager) {
     f32 startTime = manager->m_Time * 60.0f;
     Credit end;
@@ -94,7 +93,6 @@ static inline void InsertEnd(Manager* manager) {
     manager->insert(end);
 }
 
-// 0x71008bad0c
 // FAKE: noinline: main's Create() calls it; with sys::proc::Manager::find a call at compile time
 // Create is small enough for clang to inline it.
 __attribute__((noinline)) void StartProcess() {
@@ -110,7 +108,6 @@ __attribute__((noinline)) void StartProcess() {
     procs->m_Lists[1].push_back(*manager);
 }
 
-// 0x71008bae0c
 Manager::Manager()
     : m_Loaded(false), m_Phase(0), m_PlayTime(0.0f), m_CurrentId(0), m_LoadTime(0.0f), m_PairCount(0),
       m_LastPairCount(0), m_Region(REGION_JAPAN), m_Credits(), m_ScrollSpeed(0.0f),
@@ -122,8 +119,7 @@ Manager::Manager()
     if (m_UseDebugRegion) {
         m_Region = m_DebugRegion;
     } else {
-        // The region of each language of the console (nn::settings::Language order); a switch,
-        // as main's lookup table indexes the language sign-extended.
+        // The region of each language of the console (nn::settings::Language order).
         switch (sys::g_Language) {
         case 0:
             m_Region = REGION_JAPAN;
@@ -183,7 +179,6 @@ Manager::Manager()
     InsertEnd(this);
 }
 
-// 0x71008baf94
 Manager::~Manager() {
     if (!m_CreditVisible) {
         gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
@@ -201,8 +196,6 @@ Manager::~Manager() {
 }
 
 // The layout scenes of the field's 2D and of the fade, which the credits hide.
-// 0x71008bb204
-// Inline hint: main inlines it into the destructor.
 // FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) void Manager::setCreditVisible(bool visible) {
     gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
@@ -217,8 +210,7 @@ __attribute__((noinline)) void Manager::setCreditVisible(bool visible) {
     m_CreditVisible = visible;
 }
 
-// The first frame marks the credits loaded; Begin's phase 2 restarts them from the top.
-// 0x71008bb358
+/** The first frame marks the credits loaded; Begin's phase 2 restarts them from the top. */
 bool Manager::exec() {
     switch (m_Phase) {
     case 0:
@@ -236,7 +228,6 @@ bool Manager::exec() {
     return true;
 }
 
-// 0x71008bb394
 // FAKE: noinline, so that it stays a call, as in main.
 __attribute__((noinline)) void Manager::reload() {
     m_LoadTime = 0.0f;
@@ -244,7 +235,7 @@ __attribute__((noinline)) void Manager::reload() {
     InsertEnd(this);
 }
 
-// 0x71008bb468
+/** Reads the table of the credits and works out when each one shows. */
 void Manager::load() {
     m_Credits.clear();
     nn::fs::FileHandle file;
@@ -370,9 +361,10 @@ void Manager::load() {
     }
 }
 
-// The time an entry of `type` takes before the next, and where its name goes: a pair of names
-// (TWOPERSONS) shares one line, the left name first.
-// 0x71008bc7ac
+/**
+ * The time an entry of `type` takes before the next, and where its name goes: a pair of names (TWOPERSONS)
+ * shares one line, the left name first.
+ */
 void Manager::addCredit(s32 type, const char* label, f32 scale, u32 channel, f32 scaleRegion1, f32 baseX) {
     Credit credit;
     if (m_PairCount == 1 && channel == 0) {
@@ -431,7 +423,7 @@ void Manager::addCredit(s32 type, const char* label, f32 scale, u32 channel, f32
     m_LastPairCount = m_PairCount;
 }
 
-// 0x71008bcc00
+/** Moves the time of the next credit on by `frames`; a lone name of a pair first gets its own interval. */
 void Manager::advance(f32 frames) {
     if (m_PairCount == 1) {
         m_PairCount = 0;
@@ -440,7 +432,7 @@ void Manager::advance(f32 frames) {
     m_LoadTime += frames;
 }
 
-// 0x71008bcc50
+/** Puts `credit` into the list, which is sorted by start time. */
 void Manager::insert(const Credit& credit) {
     for (std::vector<Credit>::iterator it = m_Credits.begin(); it != m_Credits.end(); ++it) {
         if (credit.startTime <= it->startTime) {
@@ -454,6 +446,7 @@ void Manager::insert(const Credit& credit) {
 }  // namespace staffcredit
 }  // namespace ui
 
+/** Starts the staff credits and waits until their table is loaded. */
 static void Create() {
     if (as::Context::running()->isFirstCall()) {
         ui::staffcredit::StartProcess();
@@ -466,6 +459,7 @@ static void Create() {
     as::Context::current()->done();
 }
 
+/** The kind of the credit that shows now. */
 static s32 GetCurrentCreditType() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -475,6 +469,7 @@ static s32 GetCurrentCreditType() {
     return manager->m_Current->type;
 }
 
+/** The message label of the current credit. */
 static as::string GetCurrentCreditLabel() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -484,6 +479,7 @@ static as::string GetCurrentCreditLabel() {
     return as::string(manager->m_Current->label.c_str());
 }
 
+/** The same as GetCurrentCreditLabel, for a name. */
 static as::string GetCurrentCreditNameLabel() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -493,6 +489,7 @@ static as::string GetCurrentCreditNameLabel() {
     return as::string(manager->m_Current->label.c_str());
 }
 
+/** The same as GetCurrentCreditLabel, for a credit that names an animation. */
 static as::string GetCurrentCreditAnime() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -502,6 +499,7 @@ static as::string GetCurrentCreditAnime() {
     return as::string(manager->m_Current->label.c_str());
 }
 
+/** Where on the screen the current credit belongs. */
 static s32 GetCurrentCreditLocation() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -511,6 +509,7 @@ static s32 GetCurrentCreditLocation() {
     return manager->m_Current->location;
 }
 
+/** When the current credit appears. */
 static f32 GetCurrentCreditStartTime() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -520,6 +519,7 @@ static f32 GetCurrentCreditStartTime() {
     return manager->m_Current->startTime;
 }
 
+/** Where the current credit starts to move. */
 static math::Vec2 GetCurrentCreditStart() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -529,6 +529,7 @@ static math::Vec2 GetCurrentCreditStart() {
     return manager->m_Current->start;
 }
 
+/** Where the current credit moves to. */
 static math::Vec2 GetCurrentCreditEnd() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -538,6 +539,7 @@ static math::Vec2 GetCurrentCreditEnd() {
     return manager->m_Current->end;
 }
 
+/** How long the current credit shows. */
 static f32 GetCurrentCreditLifeTime() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -547,6 +549,7 @@ static f32 GetCurrentCreditLifeTime() {
     return manager->m_Current->lifeTime;
 }
 
+/** The speed of the current credit. */
 static f32 GetCurrentCreditSpeed() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -556,6 +559,7 @@ static f32 GetCurrentCreditSpeed() {
     return manager->m_Current->speed;
 }
 
+/** How far the current credit is turned. */
 static f32 GetCurrentCreditRotZ() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -565,6 +569,7 @@ static f32 GetCurrentCreditRotZ() {
     return manager->m_Current->rotZ;
 }
 
+/** The size of the current credit; region 1 has a size of its own. */
 static f32 GetCurrentCreditScale() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -574,6 +579,7 @@ static f32 GetCurrentCreditScale() {
     return manager->m_Region == 1 ? manager->m_Current->scaleRegion1 : manager->m_Current->scale;
 }
 
+/** The appear rate of the current credit, kept in its start position's x. */
 static f32 GetCurrentCreditAppearRate() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -583,6 +589,7 @@ static f32 GetCurrentCreditAppearRate() {
     return manager->m_Current->start.x;
 }
 
+/** The x the current credit is lined up with. */
 static f32 GetCurrentCreditBaseX() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -592,6 +599,7 @@ static f32 GetCurrentCreditBaseX() {
     return manager->m_Current->baseX;
 }
 
+/** Whether the current credit is lined up left, right or in the middle. */
 static s32 GetCurrentCreditAlign() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -601,6 +609,7 @@ static s32 GetCurrentCreditAlign() {
     return manager->m_Current->align;
 }
 
+/** How the current credit moves. */
 static s32 GetCurrentCreditMoveType() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -610,6 +619,7 @@ static s32 GetCurrentCreditMoveType() {
     return manager->m_Current->moveType;
 }
 
+/** The animation channel of the current credit. */
 static s32 GetCurrentCreditAnimeChannel() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -619,6 +629,7 @@ static s32 GetCurrentCreditAnimeChannel() {
     return manager->m_Current->animeChannel;
 }
 
+/** The index of the current credit, -1 without credits. */
 static s32 GetCurrentCreditId() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -628,6 +639,7 @@ static s32 GetCurrentCreditId() {
     return manager->m_CurrentId;
 }
 
+/** The start frame of the current credit, kept in its start position's x. */
 static f32 GetCurrentCreditStartFrame() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -637,6 +649,7 @@ static f32 GetCurrentCreditStartFrame() {
     return manager->m_Current->start.x;
 }
 
+/** Goes back to the first credit. */
 static void CorrectCurrentCredit() {
     Manager* manager = FindManager();
     if (manager != nullptr) {
@@ -646,7 +659,7 @@ static void CorrectCurrentCredit() {
     as::Context::current()->done();
 }
 
-// 0x71008bf380
+/** Waits for the time of the next credit and goes to it; false for the entry that ends the list. */
 static bool Next() {
     Manager* manager = FindManager();
     if (manager == nullptr) {
@@ -692,6 +705,7 @@ static bool Next() {
     return more;
 }
 
+/** How fast the credits scroll. */
 static f32 GetScrollSpeed() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -701,6 +715,7 @@ static f32 GetScrollSpeed() {
     return manager->m_ScrollSpeed;
 }
 
+/** The space between the two columns of the credits. */
 static f32 GetCenterSpace() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -710,6 +725,7 @@ static f32 GetCenterSpace() {
     return manager->m_CenterSpace;
 }
 
+/** The time of the credits. */
 static f32 GetStaffCreditTime() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -719,6 +735,7 @@ static f32 GetStaffCreditTime() {
     return manager->m_Time;
 }
 
+/** Sets the time the credits are to be at, in frames. */
 static void SetPlayTimeFrame(f32 frame) {
     Manager* manager = FindManager();
     if (manager != nullptr) {
@@ -728,6 +745,7 @@ static void SetPlayTimeFrame(f32 frame) {
     as::Context::current()->done();
 }
 
+/** Starts the credits, once they are ready. */
 static void Begin() {
     Manager* manager = FindManager();
     if (manager != nullptr) {
@@ -739,6 +757,7 @@ static void Begin() {
     as::Context::current()->done();
 }
 
+/** Stops the credits; Begin can start them again. */
 static void End() {
     Manager* manager = FindManager();
     if (manager != nullptr) {
@@ -748,6 +767,7 @@ static void End() {
     as::Context::current()->done();
 }
 
+/** Reads the table of the credits again. */
 static void Reload() {
     Manager* manager = FindManager();
     if (manager != nullptr) {
@@ -757,6 +777,7 @@ static void Reload() {
     as::Context::current()->done();
 }
 
+/** Sets the region the credits are shown for, while the debug region is in use. */
 static void ChangeDebugRegion(s32 region) {
     Manager* manager = FindManager();
     if (manager != nullptr) {
@@ -769,6 +790,7 @@ static void ChangeDebugRegion(s32 region) {
     as::Context::current()->done();
 }
 
+/** The region the credits are shown for. */
 static s32 GetRegion() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -778,7 +800,7 @@ static s32 GetRegion() {
     return manager->m_Region;
 }
 
-// 0x71008c05f0
+/** Picks between the debug region and the one of the console's language. */
 static void SetUseDebugRegion(bool f) {
     Manager* manager = FindManager();
     if (manager != nullptr) {
@@ -819,6 +841,7 @@ static void SetUseDebugRegion(bool f) {
     as::Context::current()->done();
 }
 
+/** Whether the debug region is in use. */
 static bool GetUseDebugRegion() {
     Manager* manager = FindManager();
     as::Context::current()->done();
@@ -828,6 +851,7 @@ static bool GetUseDebugRegion() {
     return manager->m_UseDebugRegion;
 }
 
+/** Shows or hides the credits. */
 static void DebugCreditVisible(bool f) {
     Manager* manager = FindManager();
     if (manager != nullptr) {
@@ -837,7 +861,7 @@ static void DebugCreditVisible(bool f) {
     as::Context::current()->done();
 }
 
-// The script API.
+/** The script API. */
 static as::RegisterNamespace s_Namespace("ui::staffcredit");
 static as::RegisterGlobalProperty s_CREDIT_NONE("ui::staffcredit", "const as_s32 CREDIT_NONE", &ui::staffcredit::CREDIT_NONE);
 static as::RegisterGlobalProperty s_CREDIT_PART("ui::staffcredit", "const as_s32 CREDIT_PART", &ui::staffcredit::CREDIT_PART);

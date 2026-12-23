@@ -25,7 +25,7 @@ static_assert(offsetof(PrimObj, m_Vertices) == 0x780, "");
 static_assert(offsetof(PrimObj, m_Mask) == 0x7c8, "");
 static_assert(offsetof(PrimMaskObj, m_Owner) == 0x700, "");
 
-// One vertex attribute of buffer 0.
+/** One vertex attribute of buffer 0. */
 static void SetAttribute(nn::gfx::VertexAttributeStateInfo* attribute, s32 slot, nn::gfx::AttributeFormat format,
                          s32 offset) {
     attribute->SetDefault();
@@ -35,9 +35,9 @@ static void SetAttribute(nn::gfx::VertexAttributeStateInfo* attribute, s32 slot,
     attribute->SetBufferIndex(0);
 }
 
-// Inlined into PrimObj's constructor.
-// FAKE: always_inline forces PrimMaskObj::PrimMaskObj to inline into PrimObj's constructor as in
-// main (plain `inline` stays out of line at ThinLTO --lto-O2).
+/** Inlined into PrimObj's constructor. */
+// FAKE: always_inline forces PrimMaskObj::PrimMaskObj to inline into PrimObj's constructor as in the original
+// (plain `inline` stays out of line at ThinLTO --lto-O2).
 __attribute__((always_inline)) inline PrimMaskObj::PrimMaskObj(Manager* manager, SceneObj* scene, const char* name,
                                                                s32 vertexCount, PrimObj* owner)
     : ModelObj(manager, scene, name), m_VertexBuffer() {
@@ -73,10 +73,9 @@ __attribute__((always_inline)) inline PrimMaskObj::PrimMaskObj(Manager* manager,
     m_Shader->selectProgram();
 }
 
-// Inlined into PrimObj::PrimObj (same pattern as FillObj::initializeStates).
-// FAKE: always_inline ensures this helper inlines before PrimMaskObj::PrimMaskObj so InlineFunction
-// prepends PrimMaskObj's allocas above initializeStates()'s, matching main's stack layout
-// (sp+0x40..x29-0x20).
+/** Inlined into PrimObj::PrimObj (same pattern as FillObj::initializeStates). */
+// FAKE: always_inline ensures this helper inlines before PrimMaskObj::PrimMaskObj so InlineFunction prepends
+// PrimMaskObj's allocas above initializeStates()'s, matching the original's stack layout (sp+0x40..x29-0x20).
 __attribute__((always_inline)) inline void PrimObj::initializeStates() {
     // Position, texture coordinate and colour (0x24 bytes a vertex).
     m_VertexBuffer.initialize(m_Memory, m_VertexCount * 0x24, nn::gfx::GpuAccess_VertexBuffer);
@@ -98,7 +97,6 @@ __attribute__((always_inline)) inline void PrimObj::initializeStates() {
     }
 }
 
-// 0x710094d570
 PrimObj::PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
     : ModelObj(manager, scene, arg), m_VertexBuffer(), m_VertexCount(arg.m_VertexCount),
       m_LineWidth(arg.m_LineWidth), m_IsRainbow(arg.m_IsRainbow), m_PrimitiveTopology(arg.m_PrimitiveTopology),
@@ -126,8 +124,8 @@ PrimObj::PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
     m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
     m_Vertices.reserve(m_VertexCount);
 
-    // Kept (possibly original): with the plain test's odds the cost of keeping the handle counter's address
-    // in a register ties with loading it again, and the allocator then does not keep it as main does.
+    // FAKE: with the plain test's odds the cost of keeping the handle counter's address in a register ties
+    // with loading it again, and the allocator then does not keep it as the original does.
     if (__builtin_expect(arg.m_HasMask, 1)) {
         s32 vertexCount = m_VertexCount;
         SceneObj* uiScene = ::g_Wld->m_GfxObj->getSceneObj();
@@ -137,7 +135,6 @@ PrimObj::PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
     }
 }
 
-// 0x710094e120
 PrimObj::~PrimObj() {
     nn::gfx::Device* globalDevice = &g_Manager->m_Device;
     nn::gfx::Device* device = &m_Manager->m_Device;
@@ -147,6 +144,7 @@ PrimObj::~PrimObj() {
     m_Sampler.Finalize(device);
 }
 
+/** Destroys the mask with the model. */
 bool PrimObj::destroy() {
     if (m_Mask != nullptr) {
         m_Mask->destroy();
@@ -154,7 +152,7 @@ bool PrimObj::destroy() {
     return ModelObj::destroy();
 }
 
-// 0x710094e6e4
+/** Adds one element that draws the model. */
 bool PrimObj::collect(element::Manager& manager, CollectType type) const {
     element::DrawFunc draw = [this](CommandBuffer& buffer, ModelShaderType shaderType) {
         const_cast<PrimObj*>(this)->draw(buffer);
@@ -168,9 +166,7 @@ bool PrimObj::collect(element::Manager& manager, CollectType type) const {
     return true;
 }
 
-// The colour of a vertex in rainbow mode: a hue that moves with the frame counter.
-// FIXME: main picks the channels of the six sectors through a byte table (0x7100d45719); the
-// order below is the plain HSV one.
+/** The colour of a vertex in rainbow mode: a hue that moves with the frame counter. */
 static nn::util::Vector4fType RainbowColor(u32 counter) {
     f32 hue = static_cast<f32>((counter % 127) * 2) / 255.0f * 360.0f / 60.0f;
     s32 sector = static_cast<s32>(std::floor(hue));
@@ -218,20 +214,20 @@ static nn::util::Vector4fType RainbowColor(u32 counter) {
     return color;
 }
 
-// The vertices drawn: at most m_VertexCount of m_Vertices.
+/** The vertices drawn: at most m_VertexCount of m_Vertices. */
 static s32 GetDrawnVertexCount(const PrimObj* obj) {
     s32 size = static_cast<s32>(obj->m_Vertices.size());
     return obj->m_VertexCount < size ? obj->m_VertexCount : size;
 }
 
-// One vertex as the vertex buffer holds it (0x24 bytes).
+/** One vertex as the vertex buffer holds it (0x24 bytes). */
 struct PrimVertex {
     nn::util::Float3 m_Position;  // 0x00
     nn::util::Float2 m_TexCoord;  // 0x0c
     nn::util::Float4 m_Color;     // 0x14
 };
 
-// 0x710094e374
+/** Writes the vertices to the vertex buffer. */
 void PrimObj::calcWorld() {
     s32 count = GetDrawnVertexCount(this);
     PrimVertex* out = m_VertexBuffer.map<PrimVertex>();
@@ -253,7 +249,7 @@ void PrimObj::calcWorld() {
     m_VertexBuffer.m_Buffers[m_VertexBuffer.m_Current].m_Buffer.Unmap();
 }
 
-// 0x710094e58c
+/** Draws the vertices with the topology and line width set. */
 void PrimObj::draw(CommandBuffer& buffer) {
     if (m_Vertices.empty()) {
         return;
@@ -273,7 +269,7 @@ void PrimObj::draw(CommandBuffer& buffer) {
     buffer.current().Draw(static_cast<nn::gfx::PrimitiveTopology>(m_PrimitiveTopology), count, 0);
 }
 
-// 0x710094f190
+/** Adds a white vertex at `position` to m_Vertices. */
 void PrimObj::addVertex(nn::util::Vector3fType position) {
     Vertex vertex;
     vertex.m_Position = position;
@@ -282,8 +278,10 @@ void PrimObj::addVertex(nn::util::Vector3fType position) {
     m_Vertices.emplace_back(vertex);
 }
 
-// Whether `point` is inside the triangle `a`, `b`, `c` with the edges `ab`, `bc`, `ca`: the three cross
-// products have one sign (inlined into updateMask).
+/**
+ * Whether `point` is inside the triangle `a`, `b`, `c` with the edges `ab`, `bc`, `ca`: the three cross
+ * products have one sign.
+ */
 static bool IsInsideTriangle(float32x4_t point, float32x4_t a, float32x4_t b, float32x4_t c, float32x4_t ab,
                              float32x4_t bc, float32x4_t ca) {
     float32x4_t ap = vsubq_f32(point, a);
@@ -295,9 +293,10 @@ static bool IsInsideTriangle(float32x4_t point, float32x4_t a, float32x4_t b, fl
     return (abZ > 0.0f && bcZ > 0.0f && caZ > 0.0f) || (abZ < 0.0f && bcZ < 0.0f && caZ < 0.0f);
 }
 
-// 0x710094e940
-// Ear clipping: the vertices' positions without the first (the closing copy of the loop) are cut
-// into triangles, starting at the vertex farthest from the origin.
+/**
+ * Ear clipping: the vertices' positions without the first (the closing copy of the loop) are cut into
+ * triangles, starting at the vertex farthest from the origin.
+ */
 void PrimObj::updateMask() {
     m_MaskTriangles.clear();
     std::vector<nn::util::Vector3fType> points;
@@ -382,14 +381,13 @@ void PrimObj::updateMask() {
     }
 }
 
-// 0x710094f068
 PrimMaskObj::~PrimMaskObj() {
     m_VertexBuffer.finalize();
     m_VertexState.m_State.Finalize(&g_Manager->m_Device);
     m_Memory->destroy();
 }
 
-// 0x710094f1e0
+/** Writes the owner's mask triangles to the vertex buffer. */
 void PrimMaskObj::calcWorld() {
     PrimObj* owner = m_Owner;
     if (owner->m_MaskTriangles.empty()) {
@@ -412,8 +410,7 @@ void PrimMaskObj::calcWorld() {
     m_VertexBuffer.m_Buffers[m_VertexBuffer.m_Current].m_Buffer.Unmap();
 }
 
-// Draws the triangles that the owner has collected for its mask.
-// 0x710094f2c0
+/** Draws the triangles that the owner has collected for its mask. */
 void PrimMaskObj::draw(CommandBuffer& buffer) {
     auto* owner = m_Owner;
     if (owner->m_MaskTriangles.empty()) {
@@ -431,7 +428,7 @@ void PrimMaskObj::draw(CommandBuffer& buffer) {
     buffer.current().Draw(nn::gfx::PrimitiveTopology_TriangleList, count, 0);
 }
 
-// 0x710094f3ac
+/** Adds one stencil element of shader type 13 for collect type 9. */
 bool PrimMaskObj::collect(element::Manager& manager, CollectType type) const {
     if (type == 9) {
         element::DrawFunc draw = [this](CommandBuffer& buffer, ModelShaderType shaderType) {

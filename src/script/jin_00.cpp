@@ -35,7 +35,7 @@
 
 namespace jin_00 {
 
-// One of the event's sequences (0x70 bytes), one per Boo.
+/** One of the event's sequences (0x70 bytes), one per Boo. */
 struct Seq {
     math::Vec3 m_Vel;     // 0x0: the speed it flies off at (Huttobu)
     f32 m_Angle;          // 0x10: its angle round the centre, in radians
@@ -54,41 +54,41 @@ struct Seq {
 };
 static_assert(sizeof(Seq) == 0x70, "Seq layout");
 
-// The Boos' states, defined here (as in main) so the link internalises it: then GlobalsAA lets GVN
-// PRE its load out of Huttobu's loop the way main does.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
-__attribute__((visibility("hidden"))) Seq* g_Seqs = nullptr;  // 0x71026101c0
-// The rest of the event's state. Hidden: the event, not decompiled yet, is in this file in main.
-__attribute__((visibility("hidden"))) s32 g_EndProcNum = 0;       // 0x71026101c8
-__attribute__((visibility("hidden"))) s32 g_HaritukiNum = 0;      // 0x71026101cc
-__attribute__((visibility("hidden"))) s32 g_HuttobiNum = 0;       // 0x71026101d0
-__attribute__((visibility("hidden"))) bool g_EventFlag = false;       // 0x71026101ec
-// The frames since Mario began to walk (the centre follows him after twelve), the Boos in orbit that have
-// been called out (one flag per sound slot), the rate the centre follows at, whether Mario has walked, and
-// whether the hammer's sound has played (0x71026101d4-0x71026101e9; initTeresa clears the first four).
+// The Boos' states.
+// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its
+// own file.
+__attribute__((visibility("hidden"))) Seq* g_Seqs = nullptr;
+// The rest of the event's state.
+__attribute__((visibility("hidden"))) s32 g_EndProcNum = 0;
+__attribute__((visibility("hidden"))) s32 g_HaritukiNum = 0;
+__attribute__((visibility("hidden"))) s32 g_HuttobiNum = 0;
+__attribute__((visibility("hidden"))) bool g_EventFlag = false;
+// The frames since Mario began to walk (the centre follows him after twelve), the Boos in orbit that
+// have been called out (one flag per sound slot), the rate the centre follows at, whether Mario has
+// walked, and whether the hammer's sound has played (initTeresa clears the first four).
 __attribute__((visibility("hidden"))) f32 g_MoveTime = 0;
 __attribute__((visibility("hidden"))) bool g_UsedSlots[10] = { 0 };
 __attribute__((visibility("hidden"))) f32 g_FollowRate = 0;
 __attribute__((visibility("hidden"))) bool g_Moving = false;
 __attribute__((visibility("hidden"))) bool g_HammerSePlayed = false;
-// FAKE: `used` keeps its loads (0x71026101f0).
+// FAKE: `used` keeps its loads.
 __attribute__((used)) math::Vec3 g_RotCenter;
 
-// The crowd's set-up and update (0x7100a59ee0, 0x7100a5a700).
+/** The crowd's set-up and update. */
 void initTeresa();
 void updateTeresa();
 
 }  // namespace jin_00
 
-// A position the natives place things from (the map's base point).
-// FAKE: `used` keeps the store in the initialiser.
+// Nothing reads this position. Guess: the map's base point.
+// FAKE: `used` keeps its store in the static initialiser.
 __attribute__((used)) static math::Vec3 s_BasePos(53.5f, 0.0f, 0.0f);
 
-// Mario's rumble while the Boos hold on to him (0x710260fd50).
+/** Mario's rumble while the Boos hold on to him. */
 // FAKE: built by the non-constexpr constructor, so the unit's initialiser stores it, as main does.
 static snd::Handle s_AdhereVoice(static_cast<const snd::HandlePtr*>(nullptr));
 
-// The Boos of the crowd.
+/** The Boos of the crowd. */
 static const wld::fld::nannpc::Entry s_Entries[] = {
     {"テレサ", "N_WaitA1", 0.0f},
     {"テレサ", "N_WaitA1", 5.0f},
@@ -128,14 +128,15 @@ static const wld::fld::nannpc::Entry s_Entries[] = {
     {nullptr, nullptr, 0.0f},
 };
 
-// A random number from `min` to `min + range` in 32768 steps.
+/** A random number from `min` to `min + range` in 32768 steps. */
 static inline f32 RandStep(f32 min, f32 range) {
     return (math::Randi(0, 0x7fff) / 32767.0f) * range + min;
 }
 
-// The Boos gather round the centre Boo: each moves from where it is to a random point within a
-// ball round it, after a wait of its own.
-// 0x7100a58b50
+/**
+ * The Boos gather round the centre Boo: each moves from where it is to a random point within a ball round
+ * it, after a wait of its own.
+ */
 static void Syugo() {
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     wld::fld::npc::Npc* center = wld::fld::npc::GetHandle("中央テレサ", wld::fld::npc::NpcHandle()).get();
@@ -144,16 +145,16 @@ static void Syugo() {
     jin_00::g_HaritukiNum = 0;
     for (s32 i = 0; i < num; i++, npc++) {
         jin_00::g_Seqs[i].m_From = npc->pos;
-        f32 a1 = RandStep(0.0f, 6.2831f);
-        f32 a2 = RandStep(0.0f, 6.2831f);
-        f32 r1 = std::sqrt(RandStep(0.0f, 3.5f));
-        f32 r2 = std::sqrt(RandStep(0.0f, 3.5f));
+        f32 angleXY = RandStep(0.0f, 6.2831f);
+        f32 angleZ = RandStep(0.0f, 6.2831f);
+        f32 radiusXY = std::sqrt(RandStep(0.0f, 3.5f));
+        f32 radiusZ = std::sqrt(RandStep(0.0f, 3.5f));
         {
             jin_00::Seq& seq = jin_00::g_Seqs[i];
             const math::Vec3& pos = center->m_Position;
-            seq.m_To.set_x(pos.get_x() + r1 * math::CosRad(a1));
-            seq.m_To.set_y(pos.get_y() + r1 * math::SinRad(a1));
-            seq.m_To.set_z(pos.get_z() + r2 * math::CosRad(a2));
+            seq.m_To.set_x(pos.get_x() + radiusXY * math::CosRad(angleXY));
+            seq.m_To.set_y(pos.get_y() + radiusXY * math::SinRad(angleXY));
+            seq.m_To.set_z(pos.get_z() + radiusZ * math::CosRad(angleZ));
             seq.m_Rate = 0.0f;
         }
         s32 step = math::Randi(0, 9);
@@ -166,9 +167,10 @@ static void Syugo() {
     as::Context::current()->done();
 }
 
-// The Boos are blown off the atomic Boo: each flies out at its angle and falls, every second one
-// with a sound.
-// 0x7100a59260
+/**
+ * The Boos are blown off the atomic Boo: each flies out at its angle and falls, every second one with a
+ * sound.
+ */
 static void Huttobu() {
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     wld::fld::npc::Npc* atomic = wld::fld::npc::GetHandle("アトミックテレサ", wld::fld::npc::NpcHandle()).get();
@@ -202,8 +204,7 @@ static void Huttobu() {
     as::Context::current()->done();
 }
 
-// Each Boo starts at a random place round Mario, facing him, and comes in after its wait.
-// 0x7100a59ee0
+/** Each Boo starts at a random place round Mario, facing him, and comes in after its wait. */
 void jin_00::initTeresa() {
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
@@ -265,7 +266,7 @@ void jin_00::initTeresa() {
     }
 }
 
-// 90 - `heading`, wrapped into [0, 360): the direction the Boos' turn (MassNpc::angle) is made in.
+/** 90 - `heading`, wrapped into [0, 360): the direction the Boos' turn (MassNpc::angle) is made in. */
 static inline f32 TurnFromHeading(f32 heading) {
     if (heading >= 0.0f && heading < 90.0f) {
         return 90.0f - heading;
@@ -278,24 +279,26 @@ static inline f32 TurnFromHeading(f32 heading) {
     }
 }
 
-// Whether the shape's owner is switched on.
+/** Whether the shape's owner is switched on. */
 static inline bool IsRootOn(const collision::object::ObjRoot& root) { return root.m_Enabled && root.m_Active; }
 
-// Whether the Boos advance their sequence (when the event flag is on or no system stop is set).
+/** Whether the Boos advance their sequence (when the event flag is on or no system stop is set). */
 static inline bool IsRunning() {
     return jin_00::g_EventFlag || !(sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_STOP);
 }
 
-// The turn of a Boo at pos towards Mario.
+/** The turn of a Boo at pos towards Mario. */
 inline f32 TurnToMario(const math::Vec3& pos, const wld::fld::player::Player* mario) {
     math::Vec3 center = mario->m_Position;
     math::Vec3 d = pos - center;
     return TurnFromHeading(wld::AngleABf(0.0f, 0.0f, d.get_x(), d.get_z()));
 }
 
-// Moves the Boo's alpha towards the one (128 to 254) it shows for its turn, by 256 over fifteen frames at most:
-// the less it faces away from the way Mario looks, the fainter. True when the turn lies between a quarter and
-// three quarters round.
+/**
+ * Moves the Boo's alpha towards the one (128 to 254) it shows for its turn, by 256 over fifteen frames at
+ * most: the less it faces away from the way Mario looks, the fainter. True when the turn lies between a
+ * quarter and three quarters round.
+ */
 inline bool UpdateAlpha(jin_00::Seq& seq, f32 turn, const wld::fld::player::Player* mario) {
     bool full = false;
     f32 diff = std::fabs((math::CorrectDeg((360.0f - mario->m_Dir) + 90.0f) + 0.0f) - turn);
@@ -317,16 +320,16 @@ inline bool UpdateAlpha(jin_00::Seq& seq, f32 turn, const wld::fld::player::Play
     return full;
 }
 
-// The length of `v` as the crowd measures it.
+/** The length of `v` as the crowd measures it. */
 static inline f32 LengthOf(const math::Vec3& v) { return math::Vec3Static::Distance(math::Vec3Static::Zero(), v); }
 
-// `v` as the sound library's vector.
+/** `v` as the sound library's vector. */
 static inline snd::fnd::Vec3 ToSnd(const math::Vec3& v) {
     math::Vec3 pos = v;
     return snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
 }
 
-// `v` made unit length (zero stays zero).
+/** `v` made unit length (zero stays zero). */
 static inline math::Vec3 Unit(math::Vec3 v) {
     v.Normalize();
     math::Vec3 res;
@@ -334,7 +337,7 @@ static inline math::Vec3 Unit(math::Vec3 v) {
     return res;
 }
 
-// The Boo's offset after the turn by its angle (the trail round Mario).
+/** The Boo's offset after the turn by its angle (the trail round Mario). */
 static inline math::Vec3 TurnedOffset(const jin_00::Seq& seq) {
     math::Vec3 offset(seq.m_Offset.get_x(), 0.0f, seq.m_Offset.get_z());
     math::Mtx43 rot;
@@ -342,13 +345,13 @@ static inline math::Vec3 TurnedOffset(const jin_00::Seq& seq) {
     return rot.Transform(offset);
 }
 
-// `x` in degrees as a sine, by the estimate.
+/** `x` in degrees as a sine, by the estimate. */
 static inline f32 SinDeg(f32 degree) { return nn::util::SinEst(nn::util::DegreeToRadian(degree)); }
 
-// The motion the Boo shows while it is held on Mario or flies: (vCount + i * i) % 5 | 0x10.
+/** The motion the Boo shows while it is held on Mario or flies: (vCount + i * i) % 5 | 0x10. */
 static inline s32 HeldTex(s32 i) { return static_cast<u32>(pouch::g_PouchData->vCount + i * i) % 5 | 0x10; }
 
-// Whether the sprite of the partner in the command state is out (the Boos stop sticking then).
+/** Whether the sprite of the partner in the command state is out (the Boos stop sticking then). */
 static inline bool IsPartnerCommand() {
     if (static_cast<s32>(wld::fld::party::g_Manager->getPartyList().size()) < 1) {
         return false;
@@ -363,9 +366,10 @@ static inline bool IsPartnerCommand() {
     return state != nullptr && state->m_Id == wld::fld::party::STATE_COMMAND;
 }
 
-// The Boo's place on the orbit round the centre, shared by the three sequences that gather it: it is
-// shown at the angle it holds; false while a stop keeps it still (hidden once it is past the screen's
-// edge).
+/**
+ * The Boo's place on the orbit round the centre, shared by the three sequences that gather it: it is shown
+ * at the angle it holds; false while a stop keeps it still (hidden once it is past the screen's edge).
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) bool OrbitPlace(wld::fld::nannpc::MassNpc* npc, s32 i,
                                                              wld::fld::player::Player* mario, math::Vec3& pos) {
@@ -385,7 +389,7 @@ static inline __attribute__((always_inline)) bool OrbitPlace(wld::fld::nannpc::M
     return true;
 }
 
-// The first free sound slot, or -1.
+/** The first free sound slot, or -1. */
 static inline s32 FindFreeSlot() {
     for (s32 i = 0; i < 10; i++) {
         if (!jin_00::g_UsedSlots[i]) {
@@ -395,11 +399,12 @@ static inline s32 FindFreeSlot() {
     return -1;
 }
 
-// The Boos' frame: each Boo's sequence (Seq::m_Seq) brings it in round Mario (1 to 3), holds it in
-// orbit (4, 5, 9), sticks it to Mario (6, 7; g_HaritukiNum, 20 to hold him), throws it off when his
-// hammer spins (0xb), or gathers it (0x14 to 0x16, Syugo's 20) and blows it away (0x1e, Huttobu's 30);
-// 0x50 and 0x51 follow Mario at the end. The centre of the orbit follows Mario once he has moved.
-// 0x7100a5a700
+/**
+ * The Boos' frame: each Boo's sequence (Seq::m_Seq) brings it in round Mario (1 to 3), holds it in orbit (4,
+ * 5, 9), sticks it to Mario (6, 7; g_HaritukiNum, 20 to hold him), throws it off when his hammer spins
+ * (0xb), or gathers it (0x14 to 0x16, Syugo's 20) and blows it away (0x1e, Huttobu's 30); 0x50 and 0x51
+ * follow Mario at the end. The centre of the orbit follows Mario once he has moved.
+ */
 void jin_00::updateTeresa() {
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
@@ -407,7 +412,7 @@ void jin_00::updateTeresa() {
     f32 step = pouch::g_PouchData->fieldTimeStep;
     (void)step;
 
-    auto* hitRoot = reinterpret_cast<collision::object::ObjRoot*>(mario->m_HitShape);
+    auto* hitRoot = GetHitRoot(mario->m_HitShape);
     const collision::hit::ShapeObj* kaiten = hitRoot->FindShape("hammer_kaiten");
     bool kaitenOn = (kaiten->m_Owner == nullptr || IsRootOn(*kaiten->m_Owner)) && kaiten->m_Enabled && kaiten->m_Active;
     if (kaitenOn) {
@@ -471,8 +476,9 @@ void jin_00::updateTeresa() {
     // FAKE: `i` is declared before the loop, which places its zero after stickBits.
     s32 i;
     for (i = 0; i < num; i++, npc++) {
-        // Shared by the cases. `turn` is only set in case 5 while the Boo is more than 2 away; main reads it
-        // undefined otherwise.
+        // Shared by the cases.
+        // BUG: `turn` is only set in case 5 while the Boo is more than 2 away, and is read without a
+        // value otherwise.
         math::Vec3 place;
         math::Vec3 diff;
         f32 dist;
@@ -907,19 +913,19 @@ void jin_00::updateTeresa() {
     }
 }
 
-// Sets up the crowd of 200 Boos that come at Mario.
+/** Sets up the crowd of 200 Boos that come at Mario. */
 static void ExtEntry() {
     wld::fld::nannpc::SetupWithCount(200, s_Entries, jin_00::initTeresa, jin_00::updateTeresa, nullptr);
     as::Context::current()->done();
 }
 
-// Lets the Boos go on moving during an event, or not.
+/** Lets the Boos go on moving during an event, or not. */
 static void SetEventFlag(bool flag) {
     jin_00::g_EventFlag = flag;
     as::Context::current()->done();
 }
 
-// Stops the Boos that are not flying off.
+/** Stops the Boos that are not flying off. */
 static void TikadukuStop() {
     s32 num = wld::fld::nannpc::GetMassWork().num;
     jin_00::Seq* seqs = jin_00::g_Seqs;
@@ -933,7 +939,7 @@ static void TikadukuStop() {
     as::Context::current()->done();
 }
 
-// Hides all Boos of the crowd.
+/** Hides all Boos of the crowd. */
 static void DispOff() {
     s32 num = wld::fld::nannpc::GetMassWork().num;
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
@@ -943,8 +949,7 @@ static void DispOff() {
     as::Context::current()->done();
 }
 
-// Lets the Boos that hold on to Mario lift him, and lets the others hold still. Guess: from the
-// name.
+/** Lets the Boos that hold on to Mario lift him, and lets the others hold still. Guess: from the name. */
 static void Turiageru() {
     s32 num = wld::fld::nannpc::GetMassWork().num;
     jin_00::g_EndProcNum = 0;
@@ -962,37 +967,37 @@ static void Turiageru() {
     as::Context::current()->done();
 }
 
-// Ends the crowd of Boos.
+/** Ends the crowd of Boos. */
 static void End() {
     wld::fld::nannpc::ReleaseWithCount();
     as::Context::current()->done();
 }
 
-// What the Boo `index` is doing, as a step of its sequence.
+/** What the Boo `index` is doing, as a step of its sequence. */
 static s32 GetSeq(s32 index) {
     as::Context::current()->done();
     return jin_00::g_Seqs[index].m_Seq;
 }
 
-// How many Boos have finished their part of the scene.
+/** How many Boos have finished their part of the scene. */
 static s32 GetEndProcNum() {
     as::Context::current()->done();
     return jin_00::g_EndProcNum;
 }
 
-// How many Boos hold on to Mario.
+/** How many Boos hold on to Mario. */
 static s32 GetHaritukiNum() {
     as::Context::current()->done();
     return jin_00::g_HaritukiNum;
 }
 
-// How many Boos have been thrown off.
+/** How many Boos have been thrown off. */
 static s32 GetHuttobiNum() {
     as::Context::current()->done();
     return jin_00::g_HuttobiNum;
 }
 
-// Waits until all 200 have finished.
+/** Waits until all 200 have finished. */
 static void WaitEndSeq() {
     s32 num = jin_00::g_EndProcNum;
     as::Context* context = as::Context::current();
@@ -1003,7 +1008,7 @@ static void WaitEndSeq() {
     }
 }
 
-// The point around which the Boos circle.
+/** The point around which the Boos circle. */
 static math::Vec3 GetRotCenter() {
     math::Vec3 center;
     center = jin_00::g_RotCenter;
@@ -1011,23 +1016,23 @@ static math::Vec3 GetRotCenter() {
     return center;
 }
 
-// Slows Mario down by the number of Boos that hold on to him; with 20 of them he cannot move.
+/** Slows Mario down by the number of Boos that hold on to him; with 20 of them he cannot move. */
 static void MarioSpd() {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     mario->m_StickMoveScale = (f32)std::min(jin_00::g_HaritukiNum, 20) / -20.0f + 1.0f;
     as::Context::current()->done();
 }
 
-// Does nothing in this version.
+/** Does nothing in this version. */
 static void Effect(const math::Vec3& pos) {
     as::Context::current()->done();
 }
 
-const s32 NUM_TERESA = 200;  // 0x7100d50580
-const s32 HARITUKI_MAX = 20;  // 0x7100d50584
-const s32 HUTTOBASU_MAX = 20;  // 0x7100d50588
+const s32 NUM_TERESA = 200;
+const s32 HARITUKI_MAX = 20;
+const s32 HUTTOBASU_MAX = 20;
 
-// The script API of namespace `jin_00`.
+/** The script API of namespace `jin_00`. */
 static as::RegisterGlobalProperty s_NUM_TERESA("jin_00", "as_s32 NUM_TERESA", &NUM_TERESA);
 static as::RegisterGlobalProperty s_HARITUKI_MAX("jin_00", "as_s32 HARITUKI_MAX", &HARITUKI_MAX);
 static as::RegisterGlobalProperty s_HUTTOBASU_MAX("jin_00", "as_s32 HUTTOBASU_MAX", &HUTTOBASU_MAX);

@@ -14,18 +14,16 @@
 #include "nn/settings/settings_Language.h"
 
 namespace sys {
-// include/script/game.h.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/** include/script/game.h. */
 extern __attribute__((visibility("hidden"))) nn::settings::Language g_Language;
 extern __attribute__((visibility("hidden"))) nn::settings::LanguageCode g_LanguageCode;
 }  // namespace sys
 
-// NintendoWare g3d's external file lookup, which main has out of line here.
+// NintendoWare g3d's external file lookup.
 namespace nn {
 namespace g3d {
 
-// The file embedded in the resource under `name`, null when there is none.
-// 0x71002508c4
+/** The file embedded in the resource under `name`, null when there is none. */
 ResExternalFile* ResFile::FindExternalFile(const char* name) {
     int index;
     if (m_pExternalFileDic == nullptr) {
@@ -46,7 +44,7 @@ namespace util {
 
 namespace {
 
-// The texture `name` of `file`, or a null reference when the file has none.
+/** The texture `name` of `file`, or a null reference when the file has none. */
 inline bool FindFileTexture(nn::g3d::TextureRef* ref, nn::gfx::ResTextureFile* file, const char* name) {
     if (file == nullptr) {
         return false;
@@ -61,9 +59,10 @@ inline bool FindFileTexture(nn::g3d::TextureRef* ref, nn::gfx::ResTextureFile* f
     return true;
 }
 
-// The bind callback of a model file with one texture file (`userData`, or null): its texture, or
-// the texture library's.
-// 0x710024fee0
+/**
+ * The bind callback of a model file with one texture file (`userData`, or null): its texture, or the texture
+ * library's.
+ */
 nn::g3d::TextureRef FindTextureRef(const char* name, void* userData) {
     nn::gfx::ResTextureFile* file = static_cast<nn::gfx::ResTextureFile*>(userData);
     if (file == nullptr) {
@@ -80,8 +79,7 @@ nn::g3d::TextureRef FindTextureRef(const char* name, void* userData) {
     return g_Manager->m_TextureLibrary->findTextureOrDefault(0, name);
 }
 
-// The same with the model file's texture file and its language's (`userData` holds both).
-// 0x7100250020
+/** The same with the model file's texture file and its language's (`userData` holds both). */
 nn::g3d::TextureRef FindLocalizedTextureRef(const char* name, void* userData) {
     nn::gfx::ResTextureFile** files = static_cast<nn::gfx::ResTextureFile**>(userData);
     if (files == nullptr) {
@@ -110,35 +108,35 @@ nn::g3d::TextureRef FindLocalizedTextureRef(const char* name, void* userData) {
 
 }  // namespace
 
-// Makes a loaded texture file ready for use and registers its textures.
-// 0x7100250240
+/** Makes a loaded texture file ready for use and registers its textures. */
 void InitializeTextureFile(nn::gfx::ResTextureFile* file) {
     file->Initialize(&g_Manager->m_Device);
     g_Manager->registerTextureFile(file);
 }
 
-// Takes back what InitializeTextureFile did, before the file is freed.
-// 0x71002509e0
+/** Takes back what InitializeTextureFile did, before the file is freed. */
 void FinalizeTextureFile(nn::gfx::ResTextureFile* file) {
     file->FinalizeEachPass(&g_Manager->m_Device);
     g_Manager->unregisterTextureFile(file);
 }
 
-// A bone's name, read the way the SDK's BinPtr reads it: the pointer word loaded as an integer and
-// cast.
-// FAKE: ResBone::GetName() reads the field as a pointer, and LLVM then folds the bone's address into
-// a fresh one in the name's block; main keeps the bone pointer it computed for the parent check.
+/** A bone's name. */
+// FAKE: the pointer is read as an integer and cast, as the SDK's BinPtr does: ResBone::GetName() reads a
+// pointer, and its address is then formed a second time.
 static inline const char* GetBoneName(const nn::g3d::ResBone* bone) {
     const uintptr_t name = *reinterpret_cast<const uintptr_t*>(bone);
     return reinterpret_cast<const nn::util::BinString*>(name)->chars;
 }
 
-// Whether a bone name starts with "LANG" (the parent of the per-language bones).
+/** Whether a bone name starts with "LANG" (the parent of the per-language bones). */
 static inline bool IsLangBone(const char* name) {
     return name[0] == 'L' && name[1] == 'A' && name[2] == 'N' && name[3] == 'G';
 }
 
-// 0x7100250380
+/**
+ * Sets up the texture files embedded in a model file ("<name>.bntx" and the language's "<name>.<lang>.bntx")
+ * and binds the materials' textures to them, the texture library standing in for the names they lack.
+ */
 void InitializeResFileTextures(nn::g3d::ResFile* file) {
     char name[0x40] = {};
     char localizedName[0x40] = {};
@@ -203,7 +201,7 @@ void InitializeResFileTextures(nn::g3d::ResFile* file) {
     }
 }
 
-// 0x7100250a80
+/** Finalizes those texture files (fs::ResFile's destructor). */
 void FinalizeResFileTextures(nn::g3d::ResFile* file) {
     char name[0x40];
     std::sprintf(name, "%s.bntx", file->GetName());
@@ -217,7 +215,10 @@ void FinalizeResFileTextures(nn::g3d::ResFile* file) {
     }
 }
 
-// 0x7100250be0
+/**
+ * Copies the image of each texture of `src` into the texture of `dst` with its name, format and size, on a
+ * command buffer of its own.
+ */
 void CopyTextureMemory(nn::gfx::ResTextureFile* dst, nn::gfx::ResTextureFile* src) {
     nn::gfx::Queue& queue = g_Manager->m_Queue;
     queue.Sync();
@@ -274,7 +275,7 @@ void CopyTextureMemory(nn::gfx::ResTextureFile* dst, nn::gfx::ResTextureFile* sr
     g_Manager->destroyCommandBuffer(buffer);
 }
 
-// 0x7100251620
+/** Binds `texture` and `sampler` at every stage the program samples sampler `samplerIndex` in. */
 void SetTextureAndSampler(nn::gfx::CommandBuffer* buffer, const nn::gfx::DescriptorSlot& texture,
                           const nn::gfx::DescriptorSlot& sampler, const nn::g3d::ResShaderProgram* program,
                           int samplerIndex) {
@@ -296,7 +297,10 @@ void SetTextureAndSampler(nn::gfx::CommandBuffer* buffer, const nn::gfx::Descrip
     }
 }
 
-// 0x7100251db0
+/**
+ * Makes `color` and `depth` (either may be null) the render targets; with `setViewport`, the viewport takes
+ * the size of the first.
+ */
 void SetRenderTargets(CommandBuffer& buffer, ColorBuffer* color, DepthBuffer* depth, bool setViewport) {
     if (color == nullptr && depth == nullptr) {
         return;
@@ -308,7 +312,6 @@ void SetRenderTargets(CommandBuffer& buffer, ColorBuffer* color, DepthBuffer* de
     nn::gfx::CommandBuffer& cmd = buffer.current();
     cmd.SetRenderTargets(count, views, depthView);
     if (setViewport) {
-        // A hinted branch, not a select: early if-conversion makes main's `cmp; csel color, depth, ne`.
         Texture* target = color;
         // Kept (possibly original): branch hint.
         if (__builtin_expect(color == nullptr, 0)) {
@@ -320,7 +323,10 @@ void SetRenderTargets(CommandBuffer& buffer, ColorBuffer* color, DepthBuffer* de
     }
 }
 
-// 0x7100251f00
+/**
+ * Draws a screen-filling triangle into `target`: `setup` gets the target's view first, then `source` is bound
+ * with `sampler` at pixel slot 0.
+ */
 void DrawFullScreen(CommandBuffer& buffer, Texture* source, ColorBuffer* target, const Sampler& sampler,
                     std::function<void(CommandBuffer&, nn::gfx::ColorTargetView*)> setup) {
     nvnCommandBufferBarrier(buffer.currentNvn(),

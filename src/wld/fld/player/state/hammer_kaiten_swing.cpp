@@ -1023,7 +1023,7 @@ static inline ShapeObj* FindHitMesh(const HammerKaitenHitCheck& check, const cha
 static inline hammerHitResult MakeMeshResult() {
     hammerHitResult result = {};
     result.isDamage = true;
-    result.pad_44 = 0;
+    result.reserved_44 = 0;
     return result;
 }
 
@@ -1095,7 +1095,7 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
     // Each test takes its own reference to the map's octree.
     auto checkSegment = [&](const CollisionSegment& segment, CollisionResult* result) {
         std::shared_ptr<collision::hit::CheckCTree> tree = collision::hit::GetMapTree();
-        return tree->checkSegmentScene(segment, result, reinterpret_cast<const u64*>(&m_Faces), nullptr, faceMask,
+        return tree->checkSegmentScene(segment, result, ListOf(m_Faces), nullptr, faceMask,
                                        excludeMask);
     };
     f32 len = fromHead.Length();
@@ -1133,7 +1133,7 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
                 best.m_Hit.m_Pos = result.m_Hit.m_Pos;
                 best.m_Hit.m_Normal = result.m_Hit.m_Normal;
                 best.m_Hit.m_Attribute = result.m_Hit.m_Attribute;
-                best.m_Hit.m_Word28 = result.m_Hit.m_Word28;
+                best.m_Hit.m_PartWord = result.m_Hit.m_PartWord;
             }
         }
     }
@@ -1156,7 +1156,7 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
         {
             std::shared_ptr<collision::hit::CheckCTree> tree = collision::hit::GetMapTree();
             hitAhead = tree->checkSegmentScene(CollisionSegment(start, best.m_Hit.m_Pos), &result,
-                                               reinterpret_cast<const u64*>(&m_Faces), nullptr, faceMask, excludeMask);
+                                               ListOf(m_Faces), nullptr, faceMask, excludeMask);
         }
         math::Vec3 a;
         if (hitAhead) {
@@ -1180,7 +1180,7 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
         {
             std::shared_ptr<collision::hit::CheckCTree> tree = collision::hit::GetMapTree();
             hitBehind = tree->checkSegmentScene(CollisionSegment(behind, target), &result,
-                                                reinterpret_cast<const u64*>(&m_Faces), nullptr, faceMask, excludeMask);
+                                                ListOf(m_Faces), nullptr, faceMask, excludeMask);
         }
         math::Vec3 b;
         if (hitBehind) {
@@ -1217,7 +1217,7 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
         best.m_Hit.m_Pos = narrow.m_Hit.m_Pos;
         best.m_Hit.m_Normal = narrow.m_Hit.m_Normal;
         best.m_Hit.m_Attribute = narrow.m_Hit.m_Attribute;
-        best.m_Hit.m_Word28 = narrow.m_Hit.m_Word28;
+        best.m_Hit.m_PartWord = narrow.m_Hit.m_PartWord;
     }
 
     if (sceneOnly) {
@@ -1233,7 +1233,7 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
                 (bestSegment.m_End - bestSegment.m_Start).Length();
     EntryKaitenMeshHit(*this, mesh, std::max(fromRest + (toRest - fromRest) * ratio - adjust, 0.0f),
                        best.m_Hit.m_Pos, best.m_Hit.m_Normal, bestShape, best.m_Hit.m_Attribute,
-                       best.m_Hit.m_Word28);
+                       best.m_Hit.m_PartWord);
     return true;
 }
 

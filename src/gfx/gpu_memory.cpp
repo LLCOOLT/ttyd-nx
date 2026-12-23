@@ -1,7 +1,4 @@
-// gfx::GpuMemory: a block of GPU memory carved from a memory pool (its own file in main: its
-// functions follow command_buffer's template instantiations, and the command buffer's
-// constructor keeps the stores of the InitArg it passes, so the constructor's reference
-// parameter was not known to the caller).
+// gfx::GpuMemory: a block of GPU memory carved from a memory pool.
 
 #include "gfx/command_buffer.h"
 
@@ -15,7 +12,7 @@ namespace gfx {
 
 namespace {
 
-// The test the list removals pass to std::remove_if: whether an entry is `target`.
+/** The test the list removals pass to std::remove_if: whether an entry is `target`. */
 template <class T>
 struct Is {
     T* target;
@@ -24,17 +21,16 @@ struct Is {
 
 }  // namespace
 
-// Copies `name` (or "<noname>") into `dest`, cut to its size.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Copies `name` (or "<noname>") into `dest`, cut to its size. */
+// FAKE: always_inline, so that it is inlined at every use.
 static inline __attribute__((always_inline)) void CopyName(char* dest, size_t size, const char* name) {
     nn::util::Strlcpy(dest, name ? name : "<noname>", static_cast<int>(size));
 }
 
-// 0x710024a1bc
 GpuMemory::GpuMemory(Manager* manager, const InitArg& arg)
     : m_Manager(manager),
       m_Name(),
-      m_Property(arg.m_Property),
+      m_Property(arg.m_PoolProperty),
       m_Size(arg.m_Size),
       m_Pool(),
       m_Memory(),
@@ -52,7 +48,6 @@ GpuMemory::GpuMemory(Manager* manager, const InitArg& arg)
     m_Pool.Initialize(device, info);
 }
 
-// 0x710024a5f4
 GpuMemory::~GpuMemory() {
     m_Pool.Finalize(&m_Manager->m_Device);
     if (m_Memory) {
@@ -61,7 +56,7 @@ GpuMemory::~GpuMemory() {
     m_Memory.release();
 }
 
-// 0x710024a7fc
+/** Removes the memory from the manager's list and frees it. */
 void GpuMemory::destroy() {
     std::vector<GpuMemory*>& memories = m_Manager->m_GpuMemories;
     memories.erase(std::remove_if(memories.begin(), memories.end(), Is<GpuMemory>{this}), memories.end());

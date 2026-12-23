@@ -1,7 +1,6 @@
-// The large crowd (the GameCube release's ext driver, extdrv.c): many poses of a few characters,
-// each character one gfx::models::ExtObj drawn as instances. The natives reach it through
-// wld::fld::nannpc (SetupWithCount, ReleaseWithCount); its frame is wld::base::extMain, the name
-// the RTTI of its job lambda gives.
+// The large crowd (the GameCube release's ext driver, extdrv.c): many poses of a few characters, each
+// character one gfx::models::ExtObj drawn as instances. The natives reach it through wld::fld::nannpc
+// (SetupWithCount, ReleaseWithCount); its frame is wld::base::extMain.
 
 #include <atomic>
 #include <cmath>
@@ -37,24 +36,23 @@ namespace wld {
 namespace fld {
 namespace nannpc {
 
-// Whether entries `a` and `b` show the same thing: they share one instance set.
+/** Whether entries `a` and `b` show the same thing: they share one instance set. */
 static inline bool IsSameEntry(const Entry& a, const Entry& b) {
     return strcmp(a.chr, b.chr) == 0 && strcmp(a.anime, b.anime) == 0 && a.frame == b.frame;
 }
 
-// The model of the large crowd's entry `index`.
+/** The model of the large crowd's entry `index`. */
 static inline gfx::models::ExtObj* GetEntryModel(MassWork& work, s32 index) {
     auto it = work.models.find(std::string(work.entries[index].chr));
     return it->second;
 }
 
-// The first animation of the instance set entry `index` is drawn with.
+/** The first animation of the instance set entry `index` is drawn with. */
 static inline gfx::ModelAnim* GetEntryAnime(MassWork& work, s32 index) {
     gfx::models::ExtObj* model = GetEntryModel(work, index);
     return model->m_InstanceSets[work.entrySets[index]].m_AnimSet->m_Anims[0].get();
 }
 
-// 0x710045d620
 void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main)(), void (*main2)()) {
     MassWork& work = GetMassWork();
 
@@ -134,9 +132,8 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
         work.files.emplace_back(file);
     }
 
-    // The instance set of each entry: each new entry plays its motion at its frame in the next
-    // set of its character's model.
-    // The entries are counted again (main's own loop).
+    // The instance set of each entry: each new entry plays its motion at its frame in the next set of its
+    // character's model.
     s32 entryNum = 0;
     for (const Entry* entry = entries; entry->chr != nullptr; entry++) {
         entryNum++;
@@ -153,7 +150,7 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
             bool repeat = false;
             for (s32 j = 0; j < i; j++) {
                 if (IsSameEntry(entries[i], entries[j])) {
-                    // As in main: the earlier entry's index, not its set.
+                    // The earlier entry's index, not its set.
                     work.entrySets[i] = j;
                     repeat = true;
                     break;
@@ -188,7 +185,6 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
     }
 }
 
-// 0x710045e6c0
 void ReleaseWithCount() {
     MassWork& work = GetMassWork();
     for (auto it = work.models.begin(); it != work.models.end(); ++it) {
@@ -206,7 +202,6 @@ void ReleaseWithCount() {
     work.entrySets.reset();
 }
 
-// 0x710045ee30
 f32 GetEntryAnimeFrame(s32 index) {
     gfx::ModelAnim* anime = GetEntryAnime(GetMassWork(), index);
     if (anime == nullptr || anime->m_FrameCtrl == nullptr) {
@@ -215,7 +210,6 @@ f32 GetEntryAnimeFrame(s32 index) {
     return anime->m_FrameCtrl->m_Frame;
 }
 
-// 0x710045efc0
 void ResetEntryAnime(s32 index) {
     gfx::ModelAnim* anime = GetEntryAnime(GetMassWork(), index);
     if (anime != nullptr && anime->m_FrameCtrl != nullptr) {
@@ -223,12 +217,11 @@ void ResetEntryAnime(s32 index) {
     }
 }
 
-// Inline in the original: the bool is converted where it is stored, after the set is found.
+/** Has the instances play their animation or stand still. */
 static inline void SetPlayAnime(gfx::models::ExtObj::InstanceSet* set, bool play) {
     set->m_PlayAnime = play;
 }
 
-// 0x710045f170
 void SetEntryAnimePlay(s32 index, bool play) {
     MassWork& work = GetMassWork();
     SetPlayAnime(&GetEntryModel(work, index)->m_InstanceSets[work.entrySets[index]], play);
@@ -242,8 +235,10 @@ namespace base {
 using fld::nannpc::MassNpc;
 using fld::nannpc::MassWork;
 
-// The SDK's MatrixSetRotateXyz (angles in radians about x, then y, then z) as main has it inlined: the whole
-// sine before the cosine, and the (cy, 0) pair multiplied by (1, 0) as well.
+/**
+ * The SDK's MatrixSetRotateXyz (angles in radians about x, then y, then z), with the sines worked out before
+ * the cosines.
+ */
 static inline float32x4x4_t RotateXyz(float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
@@ -301,13 +296,14 @@ static inline float32x4x4_t RotateXyz(float32x4_t radian) {
     return m;
 }
 
-// Mtx43::MakeRotation with no translation.
+/** Mtx43::MakeRotation with no translation. */
 static inline math::Mtx43 MakeTurn(const math::Vec3& v) {
     math::Mtx43 m;
     m._m = RotateXyz(v._v);
     return m;
 }
 
+/** The angle brought into 0 to 360. */
 static inline f32 Wrap360(f32 deg) {
     while (deg < 0.0f) {
         deg += 360.0f;
@@ -318,7 +314,7 @@ static inline f32 Wrap360(f32 deg) {
     return deg;
 }
 
-// Within a turn either way.
+/** Within a turn either way. */
 static inline f32 WrapTurn(f32 deg) {
     while (deg < -360.0f) {
         deg += 360.0f;
@@ -329,12 +325,13 @@ static inline f32 WrapTurn(f32 deg) {
     return deg;
 }
 
-// `value` wrapped into [min, max).
+/** `value` wrapped into [min, max). */
 static inline f32 WrapRange(f32 value, f32 min, f32 max) {
     f32 range = max - min;
     return min + std::fmod(std::fmod(value - min, range) + range, range);
 }
 
+/** The angle brought into 0 to 360, for the camera. */
 static inline f32 WrapCameraRy(f32 deg) {
     while (deg >= 360.0f) {
         deg -= 360.0f;
@@ -345,6 +342,7 @@ static inline f32 WrapCameraRy(f32 deg) {
     return deg;
 }
 
+/** The direction the 3D camera looks in, in degrees. */
 static inline f32 GetCameraRy() {
     gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d();
     const gfx::cam::View* view = camera->m_View;
@@ -353,9 +351,10 @@ static inline f32 GetCameraRy() {
     return WrapCameraRy(Atan2(-dx, -dz) * 57.29579f);
 }
 
-// The battle rotation about x, in radians: turned the other way when the pose is seen from the same side by both
-// tests. A function of its own: main has the two factors of each case's product in that case's order (the angle
-// first where it is negated), which clang keeps only when it optimises the cases before they are inlined.
+/**
+ * The battle rotation about x, in radians: turned the other way when the pose is seen from the same side by
+ * both tests.
+ */
 static inline f32 GetTurnX(const MassNpc* pose, bool back1, bool back2) {
     if (back1) {
         if (back2) {
@@ -372,7 +371,6 @@ static inline f32 GetTurnX(const MassNpc* pose, bool back1, bool back2) {
     }
 }
 
-// 0x710045e910
 void extMain() {
     MassWork* work = &fld::nannpc::GetMassWork();
     void* cameraRx;
@@ -394,7 +392,6 @@ void extMain() {
     } camInfo = {&cameraRy, &cameraRx, &cameraBack};
 
     if (work->num >= 1) {
-        // 0x710045f798
         // Each worker takes the poses by the counter and builds their matrices.
         std::atomic<int> counter(0);
         gfx::WorkerFunction function([&work, &camInfo](std::atomic<int>* counter) {
@@ -411,8 +408,7 @@ void extMain() {
                     bool turning = pose->flagA8 && !pose->flagA9;
                     f32 cameraRy = *info.ry;
                     f32 offset = pose->flagAA ? -180.0f : 0.0f;
-                    // Which side of the camera the pose looks to; within a turn either way. main wraps it
-                    // a second time below without using the result.
+                    // Which side of the camera the pose looks to; within a turn either way.
                     f32 diff = WrapTurn(cameraRy - pose->dir + 90.0f);
                     f32 target;
                     if ((diff > 90.0f && diff <= 270.0f) || (diff < -90.0f && diff >= -270.0f)) {

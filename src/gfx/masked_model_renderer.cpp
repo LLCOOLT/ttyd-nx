@@ -1,8 +1,5 @@
-// gfx::MaskedModelRenderer.
-//
-// Lambda numbers: draw's filters and sort functions are $_0-$_3 and the constructor's lambdas
-// $_4-$_6, so the constructor
-// comes after draw here.
+// gfx::MaskedModelRenderer: draws models where others have set a mask. The functions stand in the order in
+// which the game's lambda types are numbered.
 
 #include "gfx/masked_model_renderer.h"
 
@@ -20,7 +17,7 @@ static_assert(offsetof(MaskedModelRenderer, m_Scene) == 0x5b0, "");
 static_assert(offsetof(MaskedModelRenderer, m_MaskWrite) == 0x5c0, "");
 static_assert(offsetof(MaskedModelRenderer, m_MaskClear) == 0x5f8, "");
 
-// Binds the camera's constants to slot 2 of the vertex and pixel stages.
+/** Binds the camera's constants to slot 2 of the vertex and pixel stages. */
 static void BindCamera(CommandBuffer& buffer, Camera* camera) {
     nn::gfx::GpuAddress address;
     camera->m_Uniform.getGpuAddress(&address);
@@ -29,15 +26,16 @@ static void BindCamera(CommandBuffer& buffer, Camera* camera) {
     cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
 }
 
-// Forgets what the draw thread bound last, so that the next draws bind their states again.
+/** Forgets what the draw thread bound last, so that the next draws bind their states again. */
 static void ResetDrawCache(Manager* manager) {
     Renderer* renderer = manager->m_Renderer;
     renderer->m_DrawCaches[renderer->m_Manager->getDrawThreadIndex()] = {};
 }
 
-// 0x710094fab0
-// The models of shader type 0x10 mark the stencil, those of type 0x27 draw where it is marked,
-// and the mask is cleared again.
+/**
+ * The models of shader type 0x10 mark the stencil, those of type 0x27 draw where it is marked, and the mask
+ * is cleared again.
+ */
 void MaskedModelRenderer::draw(CommandBuffer& buffer) {
     element::Manager* elements = m_Scene->m_ElementManager.get();
     s32 maskCount = elements->pickup([](const element::Element* e) { return e->m_ShaderType == 0x10; },
@@ -123,7 +121,6 @@ MaskedModelRenderer::MaskedModelRenderer(Manager& manager) : RenderObj(manager) 
     });
 }
 
-// 0x710094f924
 MaskedModelRenderer::~MaskedModelRenderer() {
     Manager* manager = g_Manager;
     m_MaskWrite.Finalize(&manager->m_Device);
@@ -133,9 +130,10 @@ MaskedModelRenderer::~MaskedModelRenderer() {
     m_MaskClear.Finalize(&manager->m_Device);
 }
 
-// Has nothing to update.
+/** Has nothing to update. */
 void MaskedModelRenderer::calc() {}
 
+/** Nothing to wait for: the caller may delete the object at once. */
 bool MaskedModelRenderer::destroy() {
     return true;
 }

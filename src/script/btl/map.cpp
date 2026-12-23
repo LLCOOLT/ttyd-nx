@@ -19,12 +19,12 @@ using namespace wld::btl;
 // The number of objects of the stage.
 static const s32 STAGE_OBJECT_NUM = 32;
 
-// The battle map.
+/** The battle map. */
 static inline map::Map* GetMap() {
     return g_BattleWork->m_MapManager->m_Main;
 }
 
-// The locator of group `name` of the map's model, or null.
+/** The locator of group `name` of the map's model, or null. */
 static inline gfx::lct::Locator* FindGroup(map::Map* map, const char* name) {
     gfx::models::DefaultObj* obj = map->m_ModelLoads.m_Model->getCurrentObj();
     if (obj == nullptr) {
@@ -33,8 +33,7 @@ static inline gfx::lct::Locator* FindGroup(map::Map* map, const char* name) {
     return obj->m_Locators->findLocator(name);
 }
 
-// Sets the position of the stage's floor boards.
-// 0x7100844880
+/** Sets the position of the stage's floor boards. */
 static void SetFloorBoardPosition(f32 x, f32 y, f32 z) {
     s32 idx = g_BattleWork->m_StageWork->findObject("floor");
     if (idx >= 0) {
@@ -43,8 +42,7 @@ static void SetFloorBoardPosition(f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets the rotation of a group of the battle map's model.
-// 0x71008449f0
+/** Sets the rotation of a group of the battle map's model. */
 static void SetGrpRotate(const as::string& name, f32 x, f32 y, f32 z) {
     map::Map* map = GetMap();
     if (gfx::lct::Locator* locator = FindGroup(map, name.c_str())) {
@@ -56,8 +54,7 @@ static void SetGrpRotate(const as::string& name, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Sets the size of a group of the battle map's model.
-// 0x7100844be0
+/** Sets the size of a group of the battle map's model. */
 static void SetGrpScale(const as::string& name, f32 x, f32 y, f32 z) {
     map::Map* map = GetMap();
     if (gfx::lct::Locator* locator = FindGroup(map, name.c_str())) {
@@ -69,23 +66,19 @@ static void SetGrpScale(const as::string& name, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// Shows a group of the battle map's model.
-// 0x7100844dd0
+/** Shows a group of the battle map's model. */
 static void ShowGrp(const as::string& name) {
     GetMap()->showGrp(name.c_str());
     as::Context::current()->done();
 }
 
-// Hides a group of the battle map's model.
-// 0x7100844eb0
+/** Hides a group of the battle map's model. */
 static void HideGrp(const as::string& name) {
     GetMap()->hideGrp(name.c_str());
     as::Context::current()->done();
 }
 
-// Fades the baked lighting of a material of the battle map to its second picture, by `rate` from 0
-// to 1.
-// 0x7100844f90
+/** Fades the baked lighting of a material of the battle map to its second picture, by `rate` from 0 to 1. */
 static void SetBakeFade(const as::string& name, f32 rate) {
     map::Map* map = GetMap();
     const char* str = name.c_str();
@@ -95,8 +88,7 @@ static void SetBakeFade(const as::string& name, f32 rate) {
     as::Context::current()->done();
 }
 
-// Plays an animation of the battle map's model.
-// 0x71008450c0
+/** Plays an animation of the battle map's model. */
 static void ChangeAnime(const as::string& name) {
     GetMap()->changeAnime(name.c_str(), 0, 0.0f, false, false);
     as::Context::current()->done();

@@ -1,5 +1,4 @@
-// wld::chr::KeyField::update and KeyControl's destructor: their own unit in main (0x710041fb74-0x710041fd2c,
-// after the material unit's deferred functions, before chr::Manager's unit).
+// wld::chr::KeyField::update and KeyControl's destructor.
 
 #include "wld/chr/kind_cast.h"
 #include "wld/chr/chr.h"
@@ -70,15 +69,13 @@
 namespace wld {
 namespace chr {
 
-// 0x710041fd18
 // FAKE: the empty statement makes the body non-trivial, so clang keeps the vtable store the
 // original has (as FxBase's destructor).
 KeyControl::~KeyControl() { ; }
 
-// 0x7102554d88: no function of this file reads it; the player makes it on first use.
+// No function of this file reads it; the player makes it on first use.
 KeyField** g_KeyFieldHolder;
 
-// 0x710041fb74
 void KeyField::update(KeyState* state) {
     u32 pad = hid::g_Manager->m_PadHold;
     f32 stickX = hid::g_Manager->m_Sticks[0];

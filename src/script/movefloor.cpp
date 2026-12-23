@@ -10,6 +10,7 @@
 #include "as/string.h"
 #include "as/variable.h"
 #include "math/random.h"
+#include "math/sin_table.h"
 #include "math/vector.h"
 #include "nn/os/os_Tick.h"
 #include "pouch/pouch.h"
@@ -32,8 +33,10 @@ static const s32 MOVE_FLOOR_KIND_YUKA = 0;
 static const s32 MOVE_FLOOR_KIND_TARU = 1;
 static const s32 MOVE_FLOOR_KIND_UZU = 2;
 
-// Starts the script of the moving floor `mapobj` ("MoveFloor_<mapobj>", running
-// movefloor::moving_floor), handing it its values in the local work variables.
+/**
+ * Starts the script of the moving floor `mapobj` ("MoveFloor_<mapobj>", running movefloor::moving_floor),
+ * handing it its values in the local work variables.
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 static inline __attribute__((always_inline)) as::Context* StartFloorScript(const as::string& mapobj, const as::string& hitobj) {
     as::Context* context = as::g_Manager
@@ -47,9 +50,10 @@ static inline __attribute__((always_inline)) as::Context* StartFloorScript(const
     return context;
 }
 
-// 0x710069ea80
-// The moving floor's script: lw2-lw6 the move, lw8 the quake time, lw11 no turn, lw12 a plain
-// floor, lw13-lw16 the sounds.
+/**
+ * The moving floor's script: lw2-lw6 the move, lw8 the quake time, lw11 no turn, lw12 a plain floor,
+ * lw13-lw16 the sounds.
+ */
 static as::Context* Setup(const as::string& mapobj, const as::string& hitobj, f32 start, f32 end, s32 mvmsec,
                           s32 stmsec, s32 mode, const as::string& seid_move, const as::string& seid_stop,
                           const as::string& seid_up, const as::string& seid_down, f32 qkmsec) {
@@ -61,7 +65,6 @@ static as::Context* Setup(const as::string& mapobj, const as::string& hitobj, f3
         lw[4].refInt() = mvmsec;
         lw[5].refInt() = stmsec;
         lw[6].refInt() = mode;
-        // FIXME: the string lw7 is given is not identified (a literal shared with another string).
         lw[7].refString() = "";
         lw[8].refInt() = (s32)qkmsec;
         lw[11].refFloat() = 0.0f;
@@ -74,6 +77,7 @@ static as::Context* Setup(const as::string& mapobj, const as::string& hitobj, f3
     return context;
 }
 
+/** Makes a floor that goes from side to side between `start` and `end`. */
 static as::ContextHandle SetupYoko(const as::string& mapobj, const as::string& hitobj, f32 start, f32 end,
                                    s32 mvmsec, s32 stmsec) {
     as::Context* context = Setup(mapobj, hitobj, start, end, mvmsec, stmsec, MOVE_FLOOR_MODE_YOKO,
@@ -81,6 +85,7 @@ static as::ContextHandle SetupYoko(const as::string& mapobj, const as::string& h
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
+/** The same; the floor shakes for `qkmsec` before it goes. */
 static as::ContextHandle SetupYoko(const as::string& mapobj, const as::string& hitobj, f32 start, f32 end,
                                    s32 mvmsec, s32 stmsec, s32 qkmsec) {
     as::Context* context = Setup(mapobj, hitobj, start, end, mvmsec, stmsec, MOVE_FLOOR_MODE_YOKO,
@@ -88,6 +93,7 @@ static as::ContextHandle SetupYoko(const as::string& mapobj, const as::string& h
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
+/** The same for the map object `mobjname`, with sounds for moving and stopping. */
 static as::ContextHandle SetupYoko(const as::string& mobjname, f32 start, f32 end, s32 mvmsec, s32 stmsec,
                                    const as::string& seid_move, const as::string& seid_stop) {
     as::Context* context = Setup(mobjname, as::string("None"), start, end, mvmsec, stmsec, MOVE_FLOOR_MODE_YOKO,
@@ -95,6 +101,7 @@ static as::ContextHandle SetupYoko(const as::string& mobjname, f32 start, f32 en
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
+/** Makes a floor that goes up and down between `start` and `end`. */
 static as::ContextHandle SetupTate(const as::string& mapobj, const as::string& hitobj, f32 start, f32 end,
                                    s32 mvmsec, s32 stmsec) {
     as::Context* context = Setup(mapobj, hitobj, start, end, mvmsec, stmsec, MOVE_FLOOR_MODE_TATE,
@@ -102,6 +109,7 @@ static as::ContextHandle SetupTate(const as::string& mapobj, const as::string& h
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
+/** The same for the map object `mobjname`, with its sounds. */
 static as::ContextHandle SetupTate(const as::string& mobjname, f32 start, f32 end, s32 mvmsec, s32 stmsec,
                                    const as::string& seid_move, const as::string& seid_stop,
                                    const as::string& seid_up, const as::string& seid_down) {
@@ -110,9 +118,10 @@ static as::ContextHandle SetupTate(const as::string& mobjname, f32 start, f32 en
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
-// 0x710069bc50
-// Starts the script of a floor that sinks while ridden ("MoveFloor_<mobjname>"), handing it its
-// values in the local work variables.
+/**
+ * Starts the script of a floor that sinks while ridden ("MoveFloor_<mobjname>"), handing it its values in
+ * the local work variables.
+ */
 static as::ContextHandle SetupRidedown(const as::string& mobjname, f32 start, f32 end, f32 speed, s32 kind,
                                        const as::string& seid_stop, const as::string& seid_up,
                                        const as::string& seid_down, CScriptAny* shareValue) {
@@ -135,8 +144,7 @@ static as::ContextHandle SetupRidedown(const as::string& mobjname, f32 start, f3
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
-// 0x710069f250
-// The whirlpool's script: as Setup, with the turn speed and a second axis (lw8-lw10).
+/** The whirlpool's script: as Setup, with the turn speed and a second axis (lw8-lw10). */
 static as::Context* SetupUzu(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start, f32 end,
                              f32 start2, f32 end2, s32 mvmsec, s32 mvmsec2, s32 stmsec, s32 mode) {
     as::Context* context = StartFloorScript(mapobj, hitobj);
@@ -147,7 +155,7 @@ static as::Context* SetupUzu(const as::string& mapobj, const as::string& hitobj,
         lw[4].refInt() = mvmsec;
         lw[5].refInt() = stmsec;
         lw[6].refInt() = mode;
-        lw[7].refString() = "";  // FIXME: as in Setup.
+        lw[7].refString() = "";
         lw[8].refFloat() = start2;
         lw[9].refFloat() = end2;
         lw[10].refInt() = mvmsec2;
@@ -157,8 +165,7 @@ static as::Context* SetupUzu(const as::string& mapobj, const as::string& hitobj,
     return context;
 }
 
-// 0x710069f950
-// The barrel's script: as Setup, with the turn speed and no second axis.
+/** The barrel's script: as Setup, with the turn speed and no second axis. */
 static as::Context* SetupTaru(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start, f32 end,
                               s32 mvmsec, s32 stmsec, s32 mode) {
     as::Context* context = StartFloorScript(mapobj, hitobj);
@@ -169,7 +176,7 @@ static as::Context* SetupTaru(const as::string& mapobj, const as::string& hitobj
         lw[4].refInt() = mvmsec;
         lw[5].refInt() = stmsec;
         lw[6].refInt() = mode;
-        lw[7].refString() = "";  // FIXME: as in Setup.
+        lw[7].refString() = "";
         lw[8].refFloat() = 0.0f;
         lw[9].refFloat() = 0.0f;
         lw[10].refInt() = 0;
@@ -179,6 +186,7 @@ static as::Context* SetupTaru(const as::string& mapobj, const as::string& hitobj
     return context;
 }
 
+/** Makes a turning floor that goes from side to side. */
 static as::ContextHandle SetupUzuYoko(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start,
                                       f32 end, s32 mvmsec, s32 stmsec) {
     as::Context* context =
@@ -186,6 +194,7 @@ static as::ContextHandle SetupUzuYoko(const as::string& mapobj, const as::string
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
+/** Makes a turning floor that goes to the back and the front. */
 static as::ContextHandle SetupUzuOkutemae(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start,
                                           f32 end, s32 mvmsec, s32 stmsec) {
     as::Context* context =
@@ -193,6 +202,7 @@ static as::ContextHandle SetupUzuOkutemae(const as::string& mapobj, const as::st
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
+/** Makes a turning floor that goes round: two ways, each with its own time. */
 static as::ContextHandle SetupUzuKaiten(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start,
                                         f32 end, s32 mvmsec, f32 start2, f32 end2, s32 mvmsec2, s32 stmsec) {
     as::Context* context =
@@ -200,12 +210,14 @@ static as::ContextHandle SetupUzuKaiten(const as::string& mapobj, const as::stri
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
+/** Makes a rolling barrel that goes from side to side. */
 static as::ContextHandle SetupTaruYoko(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start,
                                        f32 end, s32 mvmsec, s32 stmsec) {
     as::Context* context = SetupTaru(mapobj, hitobj, turn, start, end, mvmsec, stmsec, MOVE_FLOOR_MODE_YOKO);
     as::Context::current()->done();
     return as::ContextHandle(context);
 }
+/** Makes a rolling barrel that goes to the back and the front. */
 static as::ContextHandle SetupTaruOkutemae(const as::string& mapobj, const as::string& hitobj, f32 turn, f32 start,
                                            f32 end, s32 mvmsec, s32 stmsec) {
     as::Context* context = SetupTaru(mapobj, hitobj, turn, start, end, mvmsec, stmsec, MOVE_FLOOR_MODE_OKUTEMAE);
@@ -215,10 +227,7 @@ static as::ContextHandle SetupTaruOkutemae(const as::string& mapobj, const as::s
 using wld::fld::movefloor::Work;
 using pouch::g_PouchData;
 
-// FIXME: a table of sines of whole degrees (0x7100d31f58); its owner is not known.
-extern HIDDEN const f32 g_SinTableDeg[];
-
-// The barrel's bob: 3 units along a sine of a random phase; none for another kind of floor.
+/** The barrel's bob: 3 units along a sine of a random phase; none for another kind of floor. */
 static f32 BarrelBob(const Work* w) {
     if (w->kind != MOVE_FLOOR_KIND_TARU) {
         return 0.0f;
@@ -226,14 +235,15 @@ static f32 BarrelBob(const Work* w) {
     s32 vCount = g_PouchData->vCount;
     std::uniform_int_distribution<s32> dist(0, 0x7fff);
     u32 phase = (dist(math::g_RandomEngine) + vCount) & 0x3f;
-    return g_SinTableDeg[(s32)((f32)phase * 5.625f)] * 3.0f;
+    return s_SinTableDeg[(s32)((f32)phase * 5.625f)] * 3.0f;
 }
 
-// 0x710069c810
-// Makes the work of the floor whose script calls it, from the script's local work variables:
-// lw2-lw4 the start, end and milliseconds of the first axis's move, lw5 the stop time, lw6 the
-// mode, lw11 the turn speed, lw8 the quake time (the second axis's start for the cross and turning
-// modes, with lw9 and lw10 its end and milliseconds), lw12 the kind.
+/**
+ * Makes the work of the floor whose script calls it, from the script's local work variables: lw2-lw4 the
+ * start, end and milliseconds of the first axis's move, lw5 the stop time, lw6 the mode, lw11 the turn
+ * speed, lw8 the quake time (the second axis's start for the cross and turning modes, with lw9 and lw10 its
+ * end and milliseconds), lw12 the kind.
+ */
 static as::Variable Alloc() {
     Work* w = static_cast<Work*>(g_ScriptAllocator.Allocate(sizeof(Work), 0x20));
     *w = Work();
@@ -320,7 +330,7 @@ times:
     return as::Variable(static_cast<void*>(w));
 }
 
-// 0x710069d970
+/** Frees the work of a moving floor. */
 static void Free(as::Variable& work) {
     void* w = work.getPointer();
     if (w != nullptr) {
@@ -330,12 +340,13 @@ static void Free(as::Variable& work) {
     as::Context::current()->done();
 }
 
-// 0x710069e390
-// Starts the next move of the floor's sequence: from start to end, or back when `reverse`,
-// beginning `phase` of the way along.
+/**
+ * Starts the next move of the floor's sequence: from start to end, or back when `reverse`, beginning `phase`
+ * of the way along.
+ */
 static void Initialize(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
-    // Left unset on the paths that do not use them (main reads whatever the registers hold).
+    // Left unset on the paths that do not use them.
     f32 phase;
     s32 reverse;
     // FAKE: branch weight: lowers the default arm frequency slightly below KAITEN and TEISI (0.0904 vs
@@ -480,8 +491,7 @@ static void Initialize(as::Variable& work) {
     as::Context::current()->done();
 }
 
-// 0x710069ddd0
-// Moves the floor by the time since Main2 and gives its place, with the barrel's bob.
+/** Moves the floor by the time since Main2 and gives its place, with the barrel's bob. */
 static math::Vec3 Main(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
     as::Context* context = as::Context::running();
@@ -491,7 +501,6 @@ static math::Vec3 Main(as::Variable& work) {
     f32 prevElapsed = w->elapsed;
     f32 elapsed = prevElapsed + (f32)us / 1000.0f;
     w->elapsed = elapsed;
-    // main truncates the elapsed time before it loads the move's length.
     s32 elapsedMsec = (s32)elapsed;
     f32 duration = (f32)w->moveMsec[w->stage] * w->speed;
     if (elapsedMsec >= (s32)duration) {
@@ -519,34 +528,35 @@ static math::Vec3 Main(as::Variable& work) {
     return math::Vec3(x, y + bob, z);
 }
 
-// 0x710069e050
-// Starts timing the move from the context's clock.
+/** Starts timing the move from the context's clock. */
 static void Main2(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
     w->startTick = as::Context::running()->m_InheritData;
     as::Context::current()->done();
 }
 
+/** The way a floor moves (MOVE_FLOOR_MODE_*). */
 static s32 GetMode(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
     as::Context::current()->done();
     return w->mode;
 }
 
+/** The kind of a moving floor. */
 static s32 GetKind(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
     as::Context::current()->done();
     return w->kind;
 }
 
+/** Whether the floor is paused. */
 static bool IsPause(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
     as::Context::current()->done();
     return (w->flags & wld::fld::movefloor::FLAG_PAUSE) != 0;
 }
 
-// 0x710069e360
-// The floor's place with a new bob for the barrel.
+/** The floor's place with a new bob for the barrel. */
 static math::Vec3 GetPos(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
     w->prevBob = w->bob;
@@ -559,6 +569,7 @@ static math::Vec3 GetPos(as::Variable& work) {
     return math::Vec3(x, y + bob, z);
 }
 
+/** Turns the floor on by one step and gives its angle. */
 static f32 UpdateTurn(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
     f32 turn = w->turnSpeed + w->turn;
@@ -573,8 +584,7 @@ static f32 UpdateTurn(as::Variable& work) {
     return w->turn;
 }
 
-// 0x710069e5c0
-// How far the floor moved this frame, its bob included.
+/** How far the floor moved this frame, its bob included. */
 static math::Vec3 GetNowBPoint(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
     f32 pos0 = w->pos[0];
@@ -592,13 +602,14 @@ static math::Vec3 GetNowBPoint(as::Variable& work) {
     return math::Vec3(x, y, z);
 }
 
-// 0x710069e6d0
+/** Whether the floor has reached the end of its way. */
 static bool IsEnd(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
     as::Context::current()->done();
     return (s32)w->elapsed >= (s32)(w->moveMsec[w->stage] * w->speed);
 }
 
+/** How many frames the floor stops at each end. */
 static f32 GetStopFrame(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
     as::Context::current()->done();
@@ -608,6 +619,7 @@ static f32 GetStopFrame(as::Variable& work) {
     return (f32)(w->stopMsec * 60 / 1000);
 }
 
+/** How many frames the floor shakes before it goes. */
 static f32 GetQuakeFrame(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
     as::Context::current()->done();
@@ -617,8 +629,7 @@ static f32 GetQuakeFrame(as::Variable& work) {
     return (f32)(w->quakeMsec * 60 / 1000);
 }
 
-// 0x710069e970
-// Stops the floor's script and frees its work.
+/** Stops the floor's script and frees its work. */
 static void Delete(as::ContextHandle handle) {
     as::Context* context = handle.get();
     if (context != nullptr) {

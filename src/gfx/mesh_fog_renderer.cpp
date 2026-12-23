@@ -1,8 +1,5 @@
-// gfx::MeshFogRenderer.
-//
-// Lambda numbers: draw's element filter is $_0 and the constructor's lambdas $_1-$_2
-// so the constructor comes
-// after draw here.
+// gfx::MeshFogRenderer: the fog meshes. The functions stand in the order in which the game's lambda types are
+// numbered.
 
 #include "gfx/mesh_fog_renderer.h"
 
@@ -21,11 +18,10 @@ static_assert(offsetof(MeshFogRenderer, m_Camera) == 0x5b8, "");
 static_assert(offsetof(MeshFogRenderer, m_Sampler) == 0x5c0, "");
 static_assert(offsetof(MeshFogRenderer, m_DepthTest) == 0x668, "");
 
-// Draws the soft fog cards (elements of shader type 0x26) over the lit scene, after the opaque
-// forward objects: each card fades where it meets the depth buffer.
-// TODO: the stack frame differs (main overlaps the element filter, the camera's address and the
-// depth slot in one 0x28-byte area; 0x70 against 0x60 here).
-// 0x7100946894
+/**
+ * Draws the soft fog cards (elements of shader type 0x26) over the lit scene, after the opaque forward
+ * objects: each card fades where it meets the depth buffer.
+ */
 void MeshFogRenderer::draw(CommandBuffer& buffer) {
     s32 count = m_Scene->m_ElementManager->pickup(
         [](const element::Element* e) { return e->m_ShaderType == 0x26; }, 0);
@@ -71,9 +67,10 @@ MeshFogRenderer::~MeshFogRenderer() {
     m_Finalizer.finalize();
 }
 
-// Has nothing to update.
+/** Has nothing to update. */
 void MeshFogRenderer::calc() {}
 
+/** Nothing to wait for: the caller may delete the object at once. */
 bool MeshFogRenderer::destroy() {
     return true;
 }

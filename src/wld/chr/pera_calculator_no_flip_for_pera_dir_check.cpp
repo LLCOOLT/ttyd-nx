@@ -1,6 +1,6 @@
-// The characters' action scripts (wld::chr::ScriptFunc, ActionScripts), the character lookups by
-// name, the model helpers the setups share and the map objects' base (wld::mobj::MobjBase).
-// They follow wld::chr::PeraCalculator_NoFlip_ForPeraDirCheck in the game (0x710050eb48-0x710051371c).
+// The characters' action scripts (wld::chr::ScriptFunc, ActionScripts), the character lookups by name, the
+// model helpers the setups share and the map objects' base (wld::mobj::MobjBase). They follow
+// wld::chr::PeraCalculator_NoFlip_ForPeraDirCheck in the game.
 
 #include <cstdio>
 #include <cstring>
@@ -41,23 +41,24 @@
 namespace wld {
 namespace chr {
 
-// 0x71005103e8
-// `a` + "_" + `b`: the name of a character's own copy of an action function.
+/** `a` + "_" + `b`: the name of a character's own copy of an action function. */
 std::string JoinName(const std::string& a, const std::string& b) {
     return a + "_" + b;
 }
 
 namespace {
 
-// The component of type T of `obj` (T::KIND), or null; unlike getComponent, none is made.
+/** The component of type T of `obj` (T::KIND), or null; unlike getComponent, none is made. */
 template <class T>
 T* FindComponent(gfx::models::DefaultObj* obj) {
     auto it = obj->m_Components.find(T::KIND);
     return it != obj->m_Components.end() ? static_cast<T*>(it->second) : nullptr;
 }
 
-// The first character of `manager` called `name`, as a handle (empty when there is none, or
-// when that character no longer owns its handle slot).
+/**
+ * The first character of `manager` called `name`, as a handle (empty when there is none, or
+ * when that character no longer owns its handle slot).
+ */
 template <class M>
 ChrHandle FindHandleByName(M* manager, const char* name) {
     for (Chr& chr : manager->m_ChrList) {
@@ -68,7 +69,7 @@ ChrHandle FindHandleByName(M* manager, const char* name) {
     return ChrHandle();
 }
 
-// The character of `manager` called `name` that still owns its handle slot, or null.
+/** The character of `manager` called `name` that still owns its handle slot, or null. */
 template <class M>
 Chr* FindByName(M* manager, const char* name) {
     for (Chr& chr : manager->m_ChrList) {
@@ -79,7 +80,7 @@ Chr* FindByName(M* manager, const char* name) {
     return nullptr;
 }
 
-// The action flag of action `type` (ActionScripts::m_RunWords).
+/** The action flag of action `type` (ActionScripts::m_RunWords). */
 inline void SetRunFlag(ActionScripts& scripts, u32 type) {
     auto& word = scripts.m_RunWords[type >> 3];
     word |= 1u << (type & 7);
@@ -88,13 +89,13 @@ inline void ClearRunFlag(ActionScripts& scripts, u32 type) {
     scripts.m_RunWords[type >> 3] &= ~(1u << (type & 7));
 }
 
-// The context of `func` is running.
+/** The context of `func` is running. */
 inline bool IsFuncRunning(const ScriptFunc& func) {
     as::Context* context = func.m_Context.get();
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
-// The declaration `void <funcName>(void)` of a script function.
+/** The declaration `void <funcName>(void)` of a script function. */
 inline std::string MakeVoidDecl(const char* funcName) {
     char decl[0x100];
     std::sprintf(decl, "void %s(void)", funcName);
@@ -103,7 +104,6 @@ inline std::string MakeVoidDecl(const char* funcName) {
 
 }  // namespace
 
-// 0x710050eb48
 void ScriptFunc::set(const char* category, const char* funcName, const as::ScriptHandle& script, bool replace,
                      bool check, CScriptAny* arg) {
     if (funcName == nullptr) {
@@ -119,7 +119,7 @@ void ScriptFunc::set(const char* category, const char* funcName, const as::Scrip
             asIScriptFunction* func =
                 as::g_Manager->findMethod(script, nullptr, nullptr, MakeVoidDecl(funcName).c_str());
             if (func == nullptr) {
-                // FIXME: main clears the caller's handle here although it is passed as const.
+                // The caller's handle is cleared here although it is passed as const.
                 const_cast<as::ScriptHandle&>(script) = as::ScriptHandle();
             }
         }
@@ -166,14 +166,12 @@ bool IsActionPaused(const ActionScripts* actions) {
     return false;
 }
 
-// 0x710050ef0c
 ActionScripts::~ActionScripts() {
     m_Last = nullptr;
     stop(0);
     // m_Args are destroyed here (their strings and any objects released).
 }
 
-// 0x710050f0a0
 void ActionScripts::releaseEnded(s32 mode) {
     m_Stopped.reset();
     s32 first = 0;
@@ -199,27 +197,25 @@ void ActionScripts::releaseEnded(s32 mode) {
     }
 }
 
-// The declaration "void <func>(void)" (moved out through a local, so the joining temporary is gone
-// before the declaration is stored, as in main).
+/** The declaration "void <func>(void)". */
 static std::string JoinDecl(const std::string& func) {
     std::string decl = "void " + func + "(void)";
     return std::move(decl);
 }
 
-// The declaration of `func`, empty without a name.
+/** The declaration of `func`, empty without a name. */
 static std::string MakeDecl(const std::string& func) {
     return func.empty() ? std::string() : JoinDecl(func);
 }
 
-// 0x710050f208
 void ActionScripts::start(s32 mode) {
     if (m_Last == nullptr) {
         return;
     }
     if (!m_Last->m_FuncName.empty()) {
         const char* chrName = m_Owner.get() != nullptr ? m_Owner.get()->m_Name : "noname";
-        // FIXME: m_Pending is read as the object, namespace and type of a method call (request
-        // keeps the object in its first word and clears the rest).
+        // m_Pending is read as the object, namespace and type of a method call (request keeps the object in
+        // its first word and clears the rest).
         void** words = reinterpret_cast<void**>(&m_Pending);
         if (words[0] != nullptr) {
             m_Last->m_Context = as::g_Manager->createNamedMethodContext(
@@ -255,14 +251,14 @@ void ActionScripts::start(s32 mode) {
     m_Last = nullptr;
 }
 
-// The copies are by-value arguments: such temporaries get no lifetime markers, so main keeps the stores of
-// their destructors' clear().
+/** The copies are by-value arguments. */
 static as::Variable CopyVariable(const as::Variable& variable) {
     as::Variable copy;
     copy.setVariable(variable);
     return copy;
 }
 
+/** Asks for the script function of action `type` with three arguments. */
 static void RequestWithArgs(ActionScripts& scripts, u32 type, bool force, void* obj, as::Variable var0,
                             as::Variable var1, as::Variable var2) {
     if (scripts.m_Last == nullptr || force) {
@@ -285,7 +281,6 @@ static void RequestWithArgs(ActionScripts& scripts, u32 type, bool force, void* 
     FAKE_USE_VOLATILE(type);  // FAKE: bump type regalloc priority above arg2
 }
 
-// 0x710050fbcc
 void ActionScripts::request(u32 type, bool force, const as::Variable& arg0, const as::Variable& arg1,
                             const as::Variable& arg2) {
     ScriptFunc* target = nullptr;
@@ -321,20 +316,17 @@ void ActionScripts::request(u32 type, bool force, const as::Variable& arg0, cons
     }
 }
 
-// The empty variables are by-value arguments of a helper: such temporaries get no lifetime markers, so
-// main keeps the stores of their inlined reset().
+/** The empty variables are by-value arguments of a helper. */
 static void RequestNoArgs(ActionScripts& scripts, u32 type, as::Variable arg0, as::Variable arg1, as::Variable arg2) {
     scripts.request(type, true, arg0, arg1, arg2);
 }
 
-// 0x710050ff38
 void ActionScripts::run(u32 type, s32 stopMode) {
     RequestNoArgs(*this, type, as::Variable(), as::Variable(), as::Variable());
     stop(stopMode);
     m_Current = m_Funcs[type].m_Context;
 }
 
-// 0x7100510164
 void ActionScripts::stop(s32 mode) {
     for (u32 i = 0; i < m_Num; i++) {
         if (IsFuncRunning(m_Funcs[i])) {
@@ -352,7 +344,6 @@ void ActionScripts::stop(s32 mode) {
     start(mode);
 }
 
-// 0x71005102ac
 void ActionScripts::reset() {
     for (u32 i = 0; i < m_Num; i++) {
         if (IsFuncRunning(m_Funcs[i])) {
@@ -369,7 +360,6 @@ void ActionScripts::reset() {
     }
 }
 
-// 0x7100510690
 ChrHandle GetFieldHandle(const char* name, ChrHandle owner) {
     if (name == nullptr) {
         return ChrHandle();
@@ -402,9 +392,11 @@ ChrHandle GetFieldHandle(const char* name, ChrHandle owner) {
     return result;
 }
 
-// FindHandleByName with the search ending at the first match and the handle built after the
-// loop: the found path then comes after the loop in block order, which keeps the empty handle's
-// stale path from tail-merging with the not-found path (see GetManagerHandle).
+/**
+ * FindHandleByName with the search ending at the first match and the handle built after the
+ * loop: the found path then comes after the loop in block order, which keeps the empty handle's
+ * stale path from tail-merging with the not-found path (see GetManagerHandle).
+ */
 template <class M>
 ChrHandle FindManagerHandleByName(M* manager, const char* name) {
     Chr* found = nullptr;
@@ -420,7 +412,6 @@ ChrHandle FindManagerHandleByName(M* manager, const char* name) {
     return ChrHandle(found);
 }
 
-// 0x7100510b60
 ChrHandle GetManagerHandle(const char* name, ChrHandle owner) {
     if (name == nullptr) {
         return ChrHandle();
@@ -428,9 +419,7 @@ ChrHandle GetManagerHandle(const char* name, ChrHandle owner) {
     if (owner.get() != nullptr && std::strcmp(name, "me") == 0) {
         return owner;
     }
-    // Each manager in turn, until one has a character of that name. The handles are copied with
-    // HandleBase's assignment: ChrHandle's own looks the object up again (assign(get())), which
-    // main does not do here.
+    // Each manager in turn, until one has a character of that name.
     fld::Manager* field = fld::g_Manager;
     ChrHandle chr = FindManagerHandleByName(field->m_PlayerManager, name);
     if (chr.m_Index == util::HANDLE_INDEX_NONE) {
@@ -448,8 +437,6 @@ ChrHandle GetManagerHandle(const char* name, ChrHandle owner) {
     if (chr.m_Index == util::HANDLE_INDEX_NONE) {
         static_cast<util::HandleBase&>(chr) = FindManagerHandleByName(field->m_GmapManager, name);
     }
-    // The copy order sets the order of GVN's phis, and so main's constant moves on the empty
-    // handle's paths (type before index).
     ChrHandle result;
     result.m_Object = chr.m_Object;
     result.m_Serial = chr.m_Serial;
@@ -458,7 +445,6 @@ ChrHandle GetManagerHandle(const char* name, ChrHandle owner) {
     return result;
 }
 
-// 0x71005109f0
 math::Vec3 Param::getDirVec() const {
     f32 angle = nn::util::DegreeToRadian(m_Dir);
     math::Vec3 dir(0.0f, 0.0f, 0.0f);
@@ -467,6 +453,10 @@ math::Vec3 Param::getDirVec() const {
     return dir;
 }
 
+/**
+ * Element count taken from the raw byte span. The shift is then not known to be exact, so the loop guard
+ * compares the shifted span with 0x100000000. See docs/
+ */
 // FAKE: the element count taken from the raw byte span. The shift is then not known to be exact, so the
 // loop guard compares the shifted span with 0x100000000 as in main.
 template <typename T>
@@ -476,11 +466,10 @@ static inline s32 RawCount(const std::vector<T>& v) {
                             sizeof(T));
 }
 
-// Defined in chr.cpp and inlined at link time (see the note there).
+/** Defined in chr.cpp. */
 base::Model* ForEachModelGetModel(Chr* chr);
 gfx::models::DefaultObj* ForEachModelGetObj(base::Model* model);
 
-// 0x71005110f0. The index is size_t so the bound test is the 32-bit `cmp w22, w10` of main.
 void ForEachModel(Chr* chr, const std::function<void(gfx::models::DefaultObj*)>& func) {
     if (chr == nullptr) {
         return;
@@ -497,10 +486,9 @@ void ForEachModel(Chr* chr, const std::function<void(gfx::models::DefaultObj*)>&
     model->m_CurrentObj = current;
 }
 
-// 0x71005111e0
 static gfx::models::DefaultObj* GetShownObj(base::Model* model);
 
-// Defined in chr.cpp and inlined at link time (see the note there).
+/** Defined in chr.cpp. */
 const char* SetupAfterReflectionGetName(Chr* chr);
 
 void SetupAfterReflection(Chr* chr, const char* kind, size_t category, s32 priority, s32 flags) {
@@ -521,8 +509,8 @@ void SetupAfterReflection(Chr* chr, const char* kind, size_t category, s32 prior
             continue;
         }
 
-        // The map is named before each component is made (main reads unit->obj ahead of the
-        // allocation), so the component is created inside the emplace's argument list.
+        // The map is named before each component is made, so the component is created inside the emplace's
+        // argument list.
         gfx::AfterReflectionComponent* reflect;
         unit->obj->m_Components.emplace(
             gfx::AfterReflectionComponent::KIND,
@@ -544,7 +532,7 @@ void SetupAfterReflection(Chr* chr, const char* kind, size_t category, s32 prior
             combineArg.m_FitBounds = true;
             combineArg.m_Flip = true;
             combineArg.m_FollowModel = true;
-            combineArg.m_Unk2f = true;
+            combineArg.m_ForAfterReflection = true;
             combine->setup(unit->obj, firstCombine, combineArg);
             if (firstCombine == nullptr) {
                 firstCombine = combine;
@@ -570,7 +558,6 @@ void SetupAfterReflection(Chr* chr, const char* kind, size_t category, s32 prior
     }
 }
 
-// 0x71005114e0
 void SetupItemAfterReflection(Chr* chr) {
     SetupAfterReflection(chr, "item", 4, 0, 0x14);
     gfx::models::DefaultObj* obj = chr->m_ModelLoads.m_Model->getCurrentObj();
@@ -585,11 +572,11 @@ void SetupItemAfterReflection(Chr* chr) {
     }
 }
 
-// 0x71005115c0
-// Gives every model of the character a field-kind pera shadow on channel 1, unless the first one
-// has one already. `castShadow` turns on the darkness-fade variant of its receive draw
-// (PeraShadowComponent::m_UsesDarknessFade).
-// The render object `model` shows now.
+/**
+ * Gives every model of the character a field-kind pera shadow on channel 1, unless the first one has one
+ * already. `castShadow` turns on the darkness-fade variant of its receive draw
+ * (PeraShadowComponent::m_UsesDarknessFade). The render object `model` shows now.
+ */
 static gfx::models::DefaultObj* GetShownObj(base::Model* model) {
     base::ModelUnit* const* objs = model->m_Objs.data();
     base::ModelUnit* unit = objs[model->m_CurrentObj];
@@ -620,13 +607,12 @@ void EnablePeraShadow(Chr* chr, bool castShadow) {
         component->m_Model = owner;
         component->m_Disabled = 2;
         component->m_FitsCircle = false;
-        component->m_Flag75 = true;
+        component->m_CastsAfterReflection = true;
     }
 }
 
-static void ReplaceMapTexture(void* material, u32 index);
+static void ReplaceMapTexture(nn::g3d::MaterialObj* mat, int index);
 
-// 0x7100511820
 void SetupMapTextures(Chr* chr) {
     gfx::models::DefaultObj* obj = chr->m_ModelLoads.m_Model.get()->getObj();
     nn::g3d::ModelObj* modelObj = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel());
@@ -690,18 +676,16 @@ void SetupMapTextures(Chr* chr) {
                 }
             }
             if (replaced) {
-                reinterpret_cast<void**>(mat)[0x68 / sizeof(void*)] = chr;
-                reinterpret_cast<void (**)(nn::g3d::MaterialObj*, int)>(mat)[0x78 / sizeof(void*)] =
-                    reinterpret_cast<void (*)(nn::g3d::MaterialObj*, int)>(ReplaceMapTexture);
+                mat->SetUserPtr(chr);
+                mat->SetTextureChangeCallback(ReplaceMapTexture);
             }
         }
     }
 }
 
-// 0x7100512e50
-static void ReplaceMapTexture(void* material, u32 index) {
-    nn::g3d::MaterialObj* mat = static_cast<nn::g3d::MaterialObj*>(material);
-    Chr* chr = reinterpret_cast<Chr**>(mat)[0x68 / sizeof(Chr*)];
+/** Gives a character's material the map's own texture when the map has one for it. */
+static void ReplaceMapTexture(nn::g3d::MaterialObj* mat, int index) {
+    Chr* chr = static_cast<Chr*>(mat->GetUserPtr());
     std::string chrName(chr->m_Name);
     std::string mapName(fld::g_Manager->m_MapData->m_ModelName);
     std::string base = mapName + "_" + chrName + "_" + mat->GetResource()->GetName();
@@ -718,19 +702,17 @@ static void ReplaceMapTexture(void* material, u32 index) {
         gfx::g_Manager->m_TextureLibrary->findTexture(4, base, std::string("_MM"));
     if (foundMm.pTextureView != nullptr && foundMm.descriptorSlot.IsValid()) {
         nn::g3d::TextureRef texRef = {foundMm.pTextureView, foundMm.descriptorSlot};
-        reinterpret_cast<void (**)(nn::g3d::MaterialObj*, int)>(mat)[0x78 / sizeof(void*)] = nullptr;
+        mat->SetTextureChangeCallback(nullptr);
         mat->SetTexture(index, texRef);
-        reinterpret_cast<void (**)(nn::g3d::MaterialObj*, int)>(mat)[0x78 / sizeof(void*)] =
-            reinterpret_cast<void (*)(nn::g3d::MaterialObj*, int)>(ReplaceMapTexture);
+        mat->SetTextureChangeCallback(ReplaceMapTexture);
     }
     nn::g3d::TextureRef foundDm =
         gfx::g_Manager->m_TextureLibrary->findTexture(5, base, std::string("_DM"));
     if (foundDm.pTextureView != nullptr && foundDm.descriptorSlot.IsValid()) {
         nn::g3d::TextureRef texRefDm = {foundDm.pTextureView, foundDm.descriptorSlot};
-        reinterpret_cast<void (**)(nn::g3d::MaterialObj*, int)>(mat)[0x78 / sizeof(void*)] = nullptr;
+        mat->SetTextureChangeCallback(nullptr);
         mat->SetTexture(index, texRefDm);
-        reinterpret_cast<void (**)(nn::g3d::MaterialObj*, int)>(mat)[0x78 / sizeof(void*)] =
-            reinterpret_cast<void (*)(nn::g3d::MaterialObj*, int)>(ReplaceMapTexture);
+        mat->SetTextureChangeCallback(ReplaceMapTexture);
     }
 }
 
@@ -745,28 +727,24 @@ bool IsAlbedoPrelinkGuard() {
 
 namespace mobj {
 
-// 0x71005135dc
 void MobjBase::updateChildren() {
     if (m_UpdateEnabled) {
         Chr::updateChildren();
     }
 }
 
-// 0x71005135ec
 void MobjBase::updateMove() {
     if (m_UpdateEnabled) {
         Chr::updateMove();
     }
 }
 
-// 0x71005135fc
 void MobjBase::updateHit() {
     if (m_UpdateEnabled) {
         Chr::updateHit();
     }
 }
 
-// 0x710051360c
 void MobjBase::setupModel(const char* name, const char* group, const char* modelId, bool isAobj) {
     if (m_UpdateEnabled) {
         return;

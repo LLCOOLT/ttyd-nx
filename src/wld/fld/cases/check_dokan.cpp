@@ -37,7 +37,7 @@ bool Check_Dokan::check(Obj* obj, chr::Chr* chr) {
     const char* kind = param->m_Kind;
     if (strcmp(kind, "土管：上") == 0) {
         if (collision::hit::RelayPoint* point = _isHit(obj, player)) {
-            point->getPlace();
+            point->getObjType();
         }
         return false;
     }

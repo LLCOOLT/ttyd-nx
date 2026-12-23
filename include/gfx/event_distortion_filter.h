@@ -1,8 +1,8 @@
 #pragma once
 
-// gfx::EventDistortionFilter (RTTI name): a screen distortion around a point that the events
-// place. Only the parameters are decompiled so far; their names come from the property set
-// ("distortionFilter"), the others are invented (NAME_PROVENANCE.md).
+// gfx::EventDistortionFilter (RTTI name): a screen distortion around a point that the events place. The
+// parameter names come from the property set
+// ("distortionFilter"), the others are invented.
 
 #include <stddef.h>
 #include <memory>
@@ -23,7 +23,7 @@ class ColorBuffer;
 
 class EventDistortionFilter : public ScreenSpaceObj {
 public:
-    // What the constant buffer holds (0x40 bytes).
+    /** What the constant buffer holds (0x40 bytes). */
     struct Constants {
         f32 m_CenterX;      // -1 when the radius is not used
         f32 m_CenterY;
@@ -43,19 +43,24 @@ public:
         f32 m_ViewportScaleY;
     };
 
-    // Builds the three shaders ("filter"/"distortion" without and with clip_yz, "filter"/"copy"),
-    // the samplers, the screen copy target and the constants (0x7100966308).
+    /**
+     * Builds the three shaders ("filter"/"distortion" without and with clip_yz, "filter"/"copy"), the
+     * samplers, the screen copy target and the constants.
+     */
     explicit EventDistortionFilter(Manager& manager);
-    ~EventDistortionFilter() override;  // 0x71009667b4
-    // Projects m_Center onto the screen and writes the constants (0x7100966968).
+    ~EventDistortionFilter() override;
+    /** Projects m_Center onto the screen and writes the constants. */
     void calc() override;
-    // Copies the screen and draws the distortion over it while the filter is shown and the
-    // amplitude is not zero (0x7100966c44).
+    /**
+     * Copies the screen and draws the distortion over it while the filter is shown and the amplitude is not
+     * zero.
+     */
     void draw(CommandBuffer& buffer) override;
-    // Takes no event (0x7100967500).
+    /** Takes no event. */
     bool onEvent(s32 event, const void* arg) override;
-    // The "distortionFilter" parameters (0x71009671a4); they are exchanged when the filter is
-    // visible or kept for an event.
+    /**
+     * The "distortionFilter" parameters; they are exchanged when the filter is visible or kept for an event.
+     */
     void exchangeParams(ParamArchive& archive) override;
 
     void setHorizontalDistortionCycle(f32 u, f32 v) {

@@ -1073,8 +1073,8 @@ bool UIModel::isLocatorVisible(const char* name) {
         return false;
     }
     bool boneVisible = G3dModelOf(locator)->IsBoneVisible(locator->m_BoneIndex);
-    bool hidesByScale = locator->m_HidesByScale != 0;
-    return boneVisible & hidesByScale;
+    bool shownByScale = locator->m_IsShownByScale != 0;
+    return boneVisible & shownByScale;
 }
 
 /** Shows the part of the model on bone `name`. */

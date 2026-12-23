@@ -10,12 +10,12 @@ namespace lct {
 
 namespace {
 
-// The g3d model of the model whose bones `manager`'s locators follow.
+/** The g3d model of the model whose bones `manager`'s locators follow. */
 inline nn::g3d::ModelObj* G3dModelOf(const Manager* manager) {
     return static_cast<nn::g3d::ModelObj*>(manager->m_Model->getG3dModel());
 }
 
-// The box around the submesh boxes of `shape`; nothing for a shape without submeshes.
+/** The box around the submesh boxes of `shape`; nothing for a shape without submeshes. */
 inline void CalcShapeBounds(const nn::g3d::ShapeObj* shape, nn::util::Vector3fType* min,
                             nn::util::Vector3fType* max) {
     const nn::g3d::Aabb* boxes = shape->GetSubMeshBoundingArray();
@@ -35,7 +35,6 @@ inline void CalcShapeBounds(const nn::g3d::ShapeObj* shape, nn::util::Vector3fTy
 
 }  // namespace
 
-// 0x7100254354
 Locator::Locator(Manager* manager, s32 boneIndex)
     : m_Manager(manager), m_BoneIndex(boneIndex), m_ShapeIndex(-1) {
     nn::g3d::ModelObj* model = G3dModelOf(manager);
@@ -47,7 +46,7 @@ Locator::Locator(Manager* manager, s32 boneIndex)
     m_Scale = nullptr;
     m_Rotate = nullptr;
     m_IsVisible = true;
-    m_HidesByScale = true;
+    m_IsShownByScale = true;
     m_IsBoneVisible = true;
     m_IsApplied = false;
     m_IsEnabled = false;
@@ -81,14 +80,17 @@ Locator::Locator(Manager* manager, s32 boneIndex)
 
 Locator::~Locator() {}
 
-// 0x710025485c
+/**
+ * Before the skeleton is calculated: saves the bone's local transform and replaces it by the locator's (or
+ * hides the bone), once per calculation (DefaultObj::calcAnim).
+ */
 void Locator::applyToBone() {
     if (!m_IsEnabled || m_IsApplied) {
         return;
     }
     nn::g3d::LocalMtx& local = m_Skeleton->GetLocalMtxArray()[m_BoneIndex];
     m_SavedLocal = local;
-    if (m_IsVisible && m_IsBoneVisible && m_HidesByScale) {
+    if (m_IsVisible && m_IsBoneVisible && m_IsShownByScale) {
         G3dModelOf(m_Manager)->SetBoneVisibility(m_BoneIndex, true);
         update();
         if (!m_SetsWorldMatrix && !m_AddsTranslation) {
@@ -98,7 +100,7 @@ void Locator::applyToBone() {
             if (m_ReplacesLocal) {
                 local.mtx = m_WorldMatrix;
             } else {
-                // Expanded to avoid the cold-site threshold keeping MatrixMultiply4x3 out of line.
+                // MatrixMultiply4x3 written out.
                 float32x4x4_t a = m_WorldMatrix._m;
                 float32x4x4_t b = m_SavedLocal.mtx._m;
                 float32x4x4_t r;
@@ -109,7 +111,7 @@ void Locator::applyToBone() {
                 local.mtx._m = r;
             }
         }
-    } else if (!m_HidesByScale) {
+    } else if (!m_IsShownByScale) {
         G3dModelOf(m_Manager)->SetBoneVisibility(m_BoneIndex, false);
     } else {
         local.scale._v = vdupq_n_f32(0.0f);
@@ -118,7 +120,10 @@ void Locator::applyToBone() {
     m_IsApplied = true;
 }
 
-// 0x7100254a84
+/**
+ * After it: reads back the bone's positions, restores the saved local transform and, with m_KeepsBounds,
+ * keeps the bone's shape bounds.
+ */
 void Locator::updateFromBone() {
     nn::g3d::LocalMtx& local = m_Skeleton->GetLocalMtxArray()[m_BoneIndex];
     const nn::util::MatrixRowMajor4x3fType& world = m_Skeleton->GetWorldMtxArray()[m_BoneIndex];
@@ -139,9 +144,8 @@ void Locator::updateFromBone() {
     }
 }
 
-// 0x7100254c64
-// FAKE: noinline: main calls it out of line from msg::Message::addText and statePrint, which clang
-// would inline it into.
+// FAKE: noinline: the original calls it out of line from msg::Message::addText and statePrint, which would
+// inline it otherwise.
 __attribute__((noinline)) void Locator::getShapeBounds(nn::util::Vector3fType* min,
                                                        nn::util::Vector3fType* max) const {
     if (!m_KeepsBounds) {
@@ -164,7 +168,10 @@ void Locator::getShapeBoundsLate(nn::util::Vector3fType* min, nn::util::Vector3f
 
 Manager::WorldCallback::~WorldCallback() {}
 
-// 0x7100254d60
+/**
+ * The locator on the bone called `name`, created if there is none yet, with its reference count raised; null
+ * if the skeleton has no such bone.
+ */
 Locator* Manager::find(const char* name) {
     s32 boneIndex = FindBoneIndex(m_Skeleton, name);
     if (boneIndex < 0) {
@@ -173,8 +180,8 @@ Locator* Manager::find(const char* name) {
     return add(boneIndex);
 }
 
-// 0x7100254e40
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: the original calls it out of line; clang would inline it.
+// (smaller than the original, or another shape).
 __attribute__((noinline)) s32 FindBoneIndex(const nn::g3d::SkeletonObj* skeleton, const char* name) {
     const nn::g3d::ResDic* dic = skeleton->GetResource()->GetBoneDic();
     if (dic == nullptr) {
@@ -183,15 +190,15 @@ __attribute__((noinline)) s32 FindBoneIndex(const nn::g3d::SkeletonObj* skeleton
     return dic->FindIndex(name);
 }
 
-// 0x7100254f40
-// FAKE: noinline: main calls it out of line from FindLocator.
+// FAKE: noinline: the original calls it out of line from FindLocator.
 __attribute__((noinline)) Locator* Manager::find(s32 boneIndex) {
     return add(boneIndex);
 }
 
-// The locator on bone `boneIndex` of `manager`, with its reference count raised, created if there is
-// none yet: Manager::add with the creating arm first, called from another unit, so that ThinLTO inlines
-// it only at the link (DefaultObj's constructor).
+/**
+ * The locator on bone `boneIndex` of `manager`, with its reference count raised, created if there is none
+ * yet.
+ */
 Locator* AddLocator(Manager* manager, s32 boneIndex) {
     Locator* locator = manager->findLocator(boneIndex);
     if (locator == nullptr) {
@@ -204,13 +211,12 @@ Locator* AddLocator(Manager* manager, s32 boneIndex) {
     return locator;
 }
 
-// The locator on bone `boneIndex` of `manager`, or null: Manager::findLocator called from another
-// unit, so that ThinLTO inlines it only at the link (wld::btl::unit::Model::updateVisibility).
+/** The locator on bone `boneIndex` of `manager`, or null. */
 Locator* FindLocator(Manager* manager, s32 boneIndex) {
     return manager->findLocator(boneIndex);
 }
 
-// 0x7100255314
+/** Whether bone `boneIndex` is shown (and, with `recursive`, every bone above it). */
 bool Manager::isBoneVisible(s32 boneIndex, bool recursive) {
     s32 count = m_Skeleton->GetBoneCount();
     if (boneIndex >= count) {
@@ -239,6 +245,7 @@ bool Manager::isBoneVisible(s32 boneIndex, bool recursive) {
     return false;
 }
 
+/** nn::util::neon::MatrixInverse4x3 with its steps in another order. */
 static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
         m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
@@ -302,7 +309,7 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     return inverse;
 }
 
-// 0x710025514c
+/** The world matrix of bone `boneIndex` in the space of its parent bone, in `out`; `out`. */
 nn::util::MatrixRowMajor4x3fType* Manager::getBoneLocalMatrix(nn::util::MatrixRowMajor4x3fType* out,
                                                               s32 boneIndex) const {
     if (boneIndex >= m_Skeleton->GetBoneCount()) {
@@ -315,10 +322,13 @@ nn::util::MatrixRowMajor4x3fType* Manager::getBoneLocalMatrix(nn::util::MatrixRo
     return out;
 }
 
-// 0x710025500c
+/**
+ * Run for every bone while the skeleton's world matrices are calculated: a locator that sets its bone's
+ * matrix does so here.
+ */
 void Manager::WorldCallback::Exec(nn::g3d::CalculateWorldCallbackArg& arg,
                                   nn::g3d::WorldMtxManip& manip) {
-    // findLocator written out: main runs the matrix update from inside the search loop.
+    // findLocator written out, with the matrix update inside the search loop.
     LocatorList& locators = m_Manager->m_Locators;
     for (LocatorList::iterator it = locators.begin(); it != locators.end(); ++it) {
         if (it->m_BoneIndex != arg.GetBoneIndex()) {
@@ -331,7 +341,7 @@ void Manager::WorldCallback::Exec(nn::g3d::CalculateWorldCallbackArg& arg,
         if (locator->m_SetsWorldMatrix) {
             *manip.EditMtx() = locator->m_WorldMatrix;
         } else if (locator->m_SetsTranslation || locator->m_AddsTranslation) {
-            // FAKE: main reads m_SetsTranslation again for the inner test.
+            // FAKE: the original reads m_SetsTranslation again for the inner test.
             FAKE_VALUE(locator);
             if (locator->m_SetsTranslation) {
                 nn::util::MatrixRowMajor4x3fType* mtx = manip.EditMtx();

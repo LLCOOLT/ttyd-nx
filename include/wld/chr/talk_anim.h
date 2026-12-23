@@ -20,16 +20,18 @@ public:
         TYPE_ALPHA_WAIT = 2,
     };
 
-    // Starts the animation `name` on `chr` (0x7100502158) or its looping form (0x7100502238).
+    /** Starts the animation `name` on `chr` or its looping form. */
     void start(Chr* chr, const char* name);
     void startLoop(Chr* chr, const char* name);
 
-    // Stops the talk animation of `chr` (0x71005023a4).
+    /** Stops the talk animation of `chr`. */
     void cancel(Chr* chr);
-    // One frame of `step` frames: the fades of the alpha types and the change back to the loop
-    // animation once the talk animation ends (0x7100501c40; Npc::updateVisibility).
+    /**
+     * One frame of `step` frames: the fades of the alpha types and the change back to the loop animation once
+     * the talk animation ends (Npc::updateVisibility).
+     */
     void update(f32 step, Chr* chr);
-    // The fade-in part of update.
+    /** The fade-in part of update. */
     void fadeIn(f32 step, Chr* chr);
 
     s32 m_Type = TYPE_WAIT;  // 0x0

@@ -11,6 +11,10 @@ namespace gfx {
 
 TwoPassTransparentComponent::~TwoPassTransparentComponent() {}
 
+/**
+ * Collects the shapes of `model` in RENDER_CATEGORY and makes them opaque (called once by the model's
+ * component factory).
+ */
 void TwoPassTransparentComponent::initialize(models::DefaultObj* model) {
     m_Model = model;
     size_t count = static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetShapeCount();
@@ -23,6 +27,10 @@ void TwoPassTransparentComponent::initialize(models::DefaultObj* model) {
     setOpacity(1.0f);
 }
 
+/**
+ * Sets the opacity of the shapes, limited to 0..1: below 1 they are drawn in RENDER_CATEGORY with 1 - opacity
+ * in their clip parameters.
+ */
 void TwoPassTransparentComponent::setOpacity(f32 opacity) {
     f32 clamped = std::min(std::max(opacity, 0.0f), 1.0f);
     m_Opacity = clamped;

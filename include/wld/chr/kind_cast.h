@@ -10,6 +10,7 @@
 namespace wld {
 namespace chr {
 
+/** `chr` as a T when its class is T or derives from it, else null. */
 template <class T>
 inline T* KindCast(Chr* chr) {
     if (chr != nullptr) {

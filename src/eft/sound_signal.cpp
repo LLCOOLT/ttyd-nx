@@ -14,6 +14,7 @@
 
 namespace eft {
 
+/** How many particles the first child emitter has. */
 s32 SoundSignalEffectEmitter::getChildParticleCount() {
     if (m_Emitter != nullptr && m_Emitter->m_pChildHead != nullptr) {
         return m_Emitter->m_pChildHead->GetParticleCount();
@@ -21,6 +22,7 @@ s32 SoundSignalEffectEmitter::getChildParticleCount() {
     return 0;
 }
 
+/** How many particles the emitter has. */
 s32 SoundSignalEffectEmitter::getParticleCount() {
     if (m_Emitter != nullptr) {
         return m_Emitter->GetParticleCount();
@@ -28,6 +30,7 @@ s32 SoundSignalEffectEmitter::getParticleCount() {
     return 0;
 }
 
+/** Where the first child emitter's set is, or the last known place. */
 snd::fnd::Vec3 SoundSignalEffectEmitter::getChildPosition() {
     if (m_Emitter != nullptr && m_Emitter->m_pChildHead != nullptr) {
         float32x4_t pos = m_Emitter->m_pChildHead->m_pEmitterSet->m_Position;
@@ -38,6 +41,7 @@ snd::fnd::Vec3 SoundSignalEffectEmitter::getChildPosition() {
     return m_Position;
 }
 
+/** Where the emitter is, or the last known place. */
 snd::fnd::Vec3 SoundSignalEffectEmitter::getPosition() {
     if (m_Emitter != nullptr) {
         float32x4_t pos = m_Emitter->m_WorldPosition;
@@ -57,8 +61,10 @@ SoundSignalTarget::~SoundSignalTarget() {
     snd::SoundSignal::Destroy(GetSoundSignal(m_Signal));
 }
 
+/** Whether the effect is still in use. */
 bool SoundSignalTarget::isAlive() { return m_Effect->m_Id != 0; }
 
+/** True while the effect or its group is visible and m_IsFinished is set in all its emitters. */
 bool SoundSignalTarget::isDisp() {
     Effect* effect = m_Effect;
     if (!effect->m_IsVisible && !effect->m_IsGroupVisible) {
@@ -73,6 +79,10 @@ bool SoundSignalTarget::isDisp() {
     return true;
 }
 
+/**
+ * Where the effect is heard: at the bone its first emitter follows, or at that emitter; the last known place
+ * while it is not active.
+ */
 snd::fnd::Vec3 SoundSignalTarget::getPosition() {
     if (m_IsActive) {
         Effect* effect = m_Effect;
@@ -108,8 +118,10 @@ snd::fnd::Vec3 SoundSignalTarget::getPosition() {
     return m_Position;
 }
 
+/** An effect has no bones: its own place. */
 snd::fnd::Vec3 SoundSignalTarget::getBonePosition(const char* bone) { return getPosition(); }
 
+/** A sound emitter for the vfx emitter called `name` of the first emitter set, or null. */
 snd::SoundSignalEffectEmitter* SoundSignalTarget::createEffectEmitter(const char* name) {
     nn::vfx::Emitter* found = nullptr;
     Effect* effect = m_Effect;
@@ -131,6 +143,7 @@ snd::SoundSignalEffectEmitter* SoundSignalTarget::createEffectEmitter(const char
         SoundSignalEffectEmitter(found);
 }
 
+/** Deletes a sound emitter of createEffectEmitter. */
 void SoundSignalTarget::destroyEffectEmitter(snd::SoundSignalEffectEmitter* emitter) {
     emitter->~SoundSignalEffectEmitter();
     snd::Free(emitter);
@@ -138,41 +151,47 @@ void SoundSignalTarget::destroyEffectEmitter(snd::SoundSignalEffectEmitter* emit
 
 bool SoundSignalTarget::isEffect() { return true; }
 
+/** An effect has no animation frame. */
 f32 SoundSignalTarget::getAnimeFrame(s32 index) { return 0.0f; }
 
+/** An effect has no animation. */
 f32 SoundSignalTarget::getAnimeEndFrame(s32 index) { return 0.0f; }
 
+/** An effect has no animation to loop. */
 bool SoundSignalTarget::isAnimeLooped(s32 index) { return false; }
 
+/** An effect has no name. */
 const char* SoundSignalTarget::getName() { return ""; }
 
+/** An effect has no animation name. */
 const char* SoundSignalTarget::getAnimeName() { return ""; }
 
+/** An effect has no bones. */
 void SoundSignalTarget::updateBones() {}
 
+/** Nothing to update. */
 void SoundSignalTarget::update() {}
 
-// 0x71003bb7d8
 EffectTarget::~EffectTarget() {}
 
-// 0x71003bb498
+/** Whether the effect still runs. */
 bool EffectTarget::isAlive() { return m_Handle.isValid(); }
 
-// 0x71003bb4bc
+/** Lets the effect fade out. */
 void EffectTarget::fade() {
     if (m_Handle.isValid()) {
         m_Manager->fadeEffect(m_Handle.m_Effect);
     }
 }
 
-// 0x71003bb4e0
+/** Ends the effect at once. */
 void EffectTarget::kill() {
     if (m_Handle.isValid()) {
         m_Manager->killEffect(m_Handle.m_Effect);
     }
 }
 
-// 0x71003bb504
+/** Moves every emitter of the effect to `pos`. */
 void EffectTarget::setPosition(const snd::fnd::Vec3& pos) {
     Effect* effect = m_Handle.m_Effect;
     nn::util::Vector3fType v;
@@ -185,21 +204,25 @@ void EffectTarget::setPosition(const snd::fnd::Vec3& pos) {
     }
 }
 
+/** Moves every emitter of the effect to (x, y, z). */
 void EffectTarget::setPosition(f32 x, f32 y, f32 z) { setPosition(snd::fnd::Vec3(x, y, z)); }
 
 EffectSignal::~EffectSignal() {}
 
-// 0x71003bb5c4
+/** Starts the effect `label` at (x, y, z). `animeName` is not used. */
 snd::EffectTarget* EffectSignal::create(const char* animeName, const char* label, f32 x, f32 y,
                                         f32 z) {
     EffectTarget* target = new EffectTarget(m_Manager);
-    // FAKE: copied in two pieces (Handle::assignInPieces) for main's ascending copy.
+    // FAKE: copied in two pieces (Handle::assignInPieces) for the original's ascending copy.
     target->m_Handle.assignInPieces(m_Manager->entry(label, nn::util::Vector3fType{{x, y, z}},
                                                      nn::util::Vector3f::ConstantZero, 1.0f, false));
     return target;
 }
 
-// 0x71003bb894
+/**
+ * Starts the effect `label` on the bone `bone` of the model `owner` (a wld::base::SoundSignalTarget) follows.
+ * `animeName` is not used.
+ */
 snd::EffectTarget* EffectSignal::create(const char* animeName, const char* label, const char* bone,
                                         snd::SoundSignalTarget* owner) {
     EffectTarget* target = new EffectTarget(m_Manager);
@@ -210,7 +233,7 @@ snd::EffectTarget* EffectSignal::create(const char* animeName, const char* label
     return target;
 }
 
-// 0x71003bb7c0
+/** Deletes a target of create. */
 void EffectSignal::destroy(snd::EffectTarget* target) {
     if (target != nullptr) {
         delete target;

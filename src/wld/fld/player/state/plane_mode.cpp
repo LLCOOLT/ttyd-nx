@@ -865,7 +865,7 @@ void PlaneMode::postCollision(Player* player) {
         // against a "Bero" (house door) part.
         f32 limit = nn::util::CosEst(s_Params.m_WallAngle * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180));
         bool facing = false;
-        if (info->m_Group == 8) {
+        if (info->m_Place == 8) {
             const collision::result::ResultMeshHit* mesh = info->GetResult<collision::result::ResultMeshHit>();
             math::Vec3 normal = mesh != nullptr ? mesh->normal : math::Vec3(0.0f, 0.0f, 0.0f);
             math::Vec3 dir = player->getDirVec();

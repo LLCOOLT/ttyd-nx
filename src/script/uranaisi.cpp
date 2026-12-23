@@ -19,11 +19,13 @@
 #include "wld/res/res.h"
 #include "script/uranaisi.h"
 
+/** Collects what the fortune teller can tell in `mode`; `meshead` starts the message labels. */
 static void DataAlloc(s32 mode, as::string& meshead) {
     as::Context::current()->done();
     uranaisi::DataAlloc(mode, meshead);
 }
 
+/** Frees what DataAlloc collected. */
 static void DataFree() {
     as::Context::current()->done();
     uranaisi::Data& data = uranaisi::g_Data;
@@ -38,23 +40,26 @@ static void DataFree() {
 }
 
 
-// 0x7100a78640
+/** Clears the flags of the star pieces and shine sprites already told. */
 static void TableClear() {
     as::Context::current()->done();
     wld::fld::data::ClearStarpieceFlags();
     wld::fld::data::ClearShineFlags();
 }
 
+/** How many hints on where to go next are left. */
 static s32 GetNextCountRemain() {
     as::Context::current()->done();
     return uranaisi::GetNextCountRemain();
 }
 
+/** How many hints on where to go next there are. */
 static s32 GetNextCount() {
     as::Context::current()->done();
     return uranaisi::g_Data.m_Count;
 }
 
+/** The message of hint `speakNo` on where to go next; the switch GSW_URANAI_NEXT_NUM keeps its number. */
 static as::string GetNextLabel(s32 speakNo) {
     as::Context::current()->done();
     uranaisi::Data& data = uranaisi::g_Data;
@@ -63,6 +68,7 @@ static as::string GetNextLabel(s32 speakNo) {
     return data.m_Label;
 }
 
+/** How many of the collected star piece hints were not read yet. */
 static s32 GetStarpieceCount() {
     as::Context::current()->done();
     uranaisi::Data& data = uranaisi::g_Data;
@@ -77,16 +83,19 @@ static s32 GetStarpieceCount() {
     return count;
 }
 
+/** How many star piece hints are left. */
 static s32 GetStarpieceCountRemain() {
     as::Context::current()->done();
     return uranaisi::GetStarpieceCountRemain();
 }
 
+/** The message of star piece hint `speakNo`. */
 static as::string GetStarpieceLabel(s32 speakNo) {
     as::Context::current()->done();
     return uranaisi::GetStarpieceLabel(speakNo);
 }
 
+/** Marks the star piece hint just told as read. */
 static void SetStarpieceReadFlag() {
     as::Context::current()->done();
     s32 index = uranaisi::g_Data.m_Index;
@@ -95,11 +104,13 @@ static void SetStarpieceReadFlag() {
     msg::SetReadFlag(label);
 }
 
+/** How many shine sprite hints are left. */
 static s32 GetSupercoinCountRemain() {
     as::Context::current()->done();
     return uranaisi::GetSupercoinCountRemain();
 }
 
+/** How many of the collected shine sprite hints were not read yet. */
 static s32 GetSupercoinCount() {
     as::Context::current()->done();
     uranaisi::Data& data = uranaisi::g_Data;
@@ -114,11 +125,13 @@ static s32 GetSupercoinCount() {
     return count;
 }
 
+/** The message of shine sprite hint `speakNo`. */
 static as::string GetSupercoinLabel(s32 speakNo) {
     as::Context::current()->done();
     return uranaisi::GetSupercoinLabel(speakNo);
 }
 
+/** Marks the shine sprite hint just told as read. */
 static void SetSupercoinReadFlag() {
     as::Context::current()->done();
     s32 index = uranaisi::g_Data.m_Index;
@@ -127,6 +140,7 @@ static void SetSupercoinReadFlag() {
     msg::SetReadFlag(label);
 }
 
+/** The price of a reading of kind `mode`; kind 0 costs twice Mario's level. */
 static s32 GetPrice(s32 mode) {
     as::Context::current()->done();
     if (mode == 0) {
@@ -135,7 +149,7 @@ static s32 GetPrice(s32 mode) {
     return uranaisi::g_Prices[mode];
 }
 
-// The script API of namespace `uranaisi`.
+/** The script API of namespace `uranaisi`. */
 static as::RegisterGlobalProperty s_MODE_NEXT("uranaisi", "const as_s32 MODE_NEXT", &MODE_NEXT);
 static as::RegisterGlobalProperty s_MODE_STARPIECE("uranaisi", "const as_s32 MODE_STARPIECE", &MODE_STARPIECE);
 static as::RegisterGlobalProperty s_MODE_SUPERCOIN("uranaisi", "const as_s32 MODE_SUPERCOIN", &MODE_SUPERCOIN);

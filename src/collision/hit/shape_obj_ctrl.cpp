@@ -14,10 +14,10 @@
 namespace collision {
 namespace hit {
 
-// The name of the entry each controller keeps its shape in.
+/** The name of the entry each controller keeps its shape in. */
 static const char sShapeName[] = ".";
 
-// Gives `obj` an entry "." holding a default T, or turns its entry into one.
+/** Gives `obj` an entry "." holding a default T, or turns its entry into one. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 template <class T>
 __attribute__((always_inline)) void PrepareShapeBody(object::ObjRoot* obj) {
@@ -38,11 +38,13 @@ __attribute__((always_inline)) void PrepareShapeBody(object::ObjRoot* obj) {
     }
 }
 
+/** Gives `obj` a shape of the kind T, once. */
 template <class T>
 void PrepareShapeLocal(object::ObjRoot* obj) {
     PrepareShapeBody<T>(obj);
 }
 
+/** The same for the 32-byte shapes. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 template <class T>
 __attribute__((always_inline)) void PrepareShapeLocal32(object::ObjRoot* obj) {
@@ -84,11 +86,13 @@ __attribute__((always_inline)) void PrepareShapeLocal32(object::ObjRoot* obj) {
     }
 }
 
+/** Gives `obj` a shape of the kind T, once. */
 template <>
 void PrepareShapeLocal<shape::Segment>(object::ObjRoot* obj) {
     PrepareShapeLocal32<shape::Segment>(obj);
 }
 
+/** Gives `obj` a shape of the kind T, once. */
 template <>
 void PrepareShapeLocal<shape::AABB>(object::ObjRoot* obj) {
     PrepareShapeLocal32<shape::AABB>(obj);
@@ -101,14 +105,12 @@ void SegmentCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
 }
 
-// 0x7100223e20
 void SegmentCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                          f32 offsetZ) {
     PrepareShapeLocal<shape::Segment>(obj);
     Resize(obj->FindShape(sShapeName), width, height, depth, offsetX, offsetY, offsetZ);
 }
 
-// 0x71002240dc
 void SegmentCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                          f32 offsetZ) {
     shape::Segment& segment = shape->SetShape<shape::Segment>();
@@ -124,7 +126,6 @@ void SegmentCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 
     segment.end = end;
 }
 
-// 0x7100224198
 void SegmentCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
     ShapeObj* shape = obj->FindShape(sShapeName);
     shape->MarkChanged();
@@ -156,14 +157,12 @@ void SphereCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
 }
 
-// 0x710022426c
 void SphereCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                         f32 offsetZ) {
     PrepareShapeLocal<shape::Sphere>(obj);
     Resize(obj->FindShape(sShapeName), width, height, depth, offsetX, offsetY, offsetZ);
 }
 
-// 0x7100224520
 void SphereCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                         f32 offsetZ) {
     shape::Sphere& sphere = shape->SetShape<shape::Sphere>();
@@ -171,14 +170,12 @@ void SphereCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 o
     sphere.center = math::Vec3(offsetX, offsetY, offsetZ);
 }
 
-// 0x71002245d8
 void SphereCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
     ShapeObj* shape = obj->FindShape(sShapeName);
     shape->MarkChanged();
     shape->GetShape<shape::Sphere>().center = math::Vec3(x, y, z);
 }
 
-// 0x7100224648
 void SphereCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     obj->FindShape(sShapeName)->MarkChanged();
     // FAKE: the assume keeps the vector load and its lane extracts (the offset is not NaN; an
@@ -195,14 +192,12 @@ void AABBCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
 }
 
-// 0x71002246d8
 void AABBCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                       f32 offsetZ) {
     PrepareShapeLocal<shape::AABB>(obj);
     Resize(obj->FindShape(sShapeName), width, height, depth, offsetX, offsetY, offsetZ);
 }
 
-// 0x7100224998
 void AABBCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                       f32 offsetZ) {
     shape::AABB& box = shape->SetShape<shape::AABB>();
@@ -210,7 +205,6 @@ void AABBCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 off
     box.center = math::Vec3(offsetX, height * 0.5f + offsetY, offsetZ);
 }
 
-// 0x7100224a74
 void AABBCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
     ShapeObj* shape = obj->FindShape(sShapeName);
     shape->MarkChanged();
@@ -232,14 +226,12 @@ void AACylinderCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
 }
 
-// 0x7100224b2c
 void AACylinderCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                             f32 offsetZ) {
     PrepareShapeLocal<shape::AACylinder>(obj);
     Resize(obj->FindShape(sShapeName), width, height, depth, offsetX, offsetY, offsetZ);
 }
 
-// 0x7100224de0
 void AACylinderCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                             f32 offsetZ) {
     shape::AACylinder& cylinder = shape->SetShape<shape::AACylinder>();
@@ -248,7 +240,6 @@ void AACylinderCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f
     cylinder.radius = width * 0.5f;
 }
 
-// 0x7100224ea0
 void AACylinderCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
     ShapeObj* shape = obj->FindShape(sShapeName);
     shape->MarkChanged();
@@ -262,7 +253,6 @@ void AACylinderCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     Move(obj, off[0], off[1], off[2]);
 }
 
-// 0x7100224f28
 void YAOBBCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     m_Initialized = true;
     Create(obj);
@@ -280,19 +270,16 @@ void YAOBBCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     box.matrix.SetTranslate(math::Vec3(offset[0], offset[1] + box.extent.get_y(), offset[2]));
 }
 
-// 0x710022505c
 void YAOBBCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                        f32 offsetZ) {
     Create(obj);
     Resize(obj->FindShape(sShapeName), width, height, depth, offsetX, offsetY, offsetZ);
 }
 
-// 0x71002250f0
 void YAOBBCtrl::Create(object::ObjRoot* obj) {
     PrepareShapeBody<shape::YAOBB>(obj);
 }
 
-// 0x7100225328
 void YAOBBCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                        f32 offsetZ) {
     shape::YAOBB& box = shape->SetShape<shape::YAOBB>();
@@ -301,7 +288,6 @@ void YAOBBCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 of
     box.matrix.SetTranslate(math::Vec3(offsetX, box.extent.get_y() + offsetY, offsetZ));
 }
 
-// 0x710022549c
 void YAOBBCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
     ShapeObj* shape = obj->FindShape(sShapeName);
     shape->MarkChanged();
@@ -324,14 +310,12 @@ void OBBCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
 }
 
-// 0x710022555c
 void OBBCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                      f32 offsetZ) {
     PrepareShapeLocal<shape::OBB>(obj);
     Resize(obj->FindShape(sShapeName), width, height, depth, offsetX, offsetY, offsetZ);
 }
 
-// 0x7100225808
 void OBBCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                      f32 offsetZ) {
     shape::OBB& box = shape->SetShape<shape::OBB>();
@@ -342,7 +326,6 @@ void OBBCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offs
     box.matrix.SetTranslate(translate);
 }
 
-// 0x7100225984
 void OBBCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
     ShapeObj* shape = obj->FindShape(sShapeName);
     shape->MarkChanged();
@@ -365,14 +348,12 @@ void AAEllipseCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
 }
 
-// 0x7100225a44
 void AAEllipseCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                            f32 offsetZ) {
     PrepareShapeLocal<shape::Ellipse>(obj);
     Resize(obj->FindShape(sShapeName), width, height, depth, offsetX, offsetY, offsetZ);
 }
 
-// 0x7100225cf4
 void AAEllipseCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                            f32 offsetZ) {
     shape::Ellipse& ellipse = shape->SetShape<shape::Ellipse>();
@@ -383,7 +364,6 @@ void AAEllipseCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f3
     ellipse.matrix.SetTranslate(math::Vec3(offsetX, offsetY, offsetZ));
 }
 
-// 0x7100225e5c
 void AAEllipseCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
     ShapeObj* shape = obj->FindShape(sShapeName);
     shape->MarkChanged();
@@ -399,7 +379,7 @@ void AAEllipseCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     Move(obj, off[0], off[1], off[2]);
 }
 
-// The hammer's shape is made elsewhere; only its position follows the character.
+/** The hammer's shape is made elsewhere; only its position follows the character. */
 void HammerCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     // FAKE: the assume keeps the vector load and its lane extracts.
     float32x4_t off = chr.m_HitOffsetPos._v;

@@ -1,7 +1,7 @@
 #pragma once
 
-// The manager of the characters' collision objects (RTTI: collision::hit::ShapeObjManager): a
-// pool of objects and one shape controller per shape kind.
+// The manager of the characters' collision objects: a pool of objects and one shape controller per shape
+// kind.
 
 #include <vector>
 
@@ -23,14 +23,14 @@ public:
 
     // FAKE: noinline (main calls it from wld::Manager::initialize): otherwise ThinLTO imports it
     // into that unit, the pool's Initialize is exported with it and no longer inlined here.
-    __attribute__((noinline)) ShapeObjManager();  // 0x71002266a0
+    __attribute__((noinline)) ShapeObjManager();
     virtual ~ShapeObjManager();
 
-    // Takes an object from the pool; it joins m_Objects at the next cleanup (0x7100226d08).
+    /** Takes an object from the pool; it joins m_Objects at the next cleanup. */
     object::ObjRoot* createObj();
-    // Takes `obj` out of the lists; cleanup gives it back to the pool (0x7100226f48).
+    /** Takes `obj` out of the lists; cleanup gives it back to the pool. */
     void removeObj(object::ObjRoot* obj);
-    // Destroys the removed objects and moves the new ones to m_Objects (0x7100227110).
+    /** Destroys the removed objects and moves the new ones to m_Objects. */
     void cleanup();
 
     util::FastAllocLite<object::ObjRoot, 0> m_ObjAlloc;

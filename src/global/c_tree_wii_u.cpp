@@ -332,10 +332,7 @@ __attribute__((always_inline)) static inline f32 DebugCosEst(f32 radian) {
     return sign * y;
 }
 
-/**
- * The static initialiser constructs it. The body writes many settings again with their default values,
- * in two runs around the cosines.
- */
+/** The body writes many settings again with their default values, in two runs around the cosines. */
 collision::dbg::DebugFlag::DebugFlag() {
     m_StepGrowTime = 4.0f;
     m_StepScaleMin = 0.3f;

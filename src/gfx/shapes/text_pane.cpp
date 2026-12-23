@@ -34,11 +34,13 @@ namespace shapes {
 
 namespace {
 
-// Each character takes 0x120 bytes of vertices and as many of indices.
+/** Each character takes 0x120 bytes of vertices and as many of indices. */
 const size_t CHAR_BUFFER_SIZE = 0x120;
 
-// The constants the constructor stores into m_ShaderParams (0x350 ... 0x3d0): sixteen 2D
-// directions of about unit length (a sampling pattern).
+/**
+ * The constants the constructor stores into m_ShaderParams (0x350 ... 0x3d0): sixteen 2D directions of about
+ * unit length (a sampling pattern).
+ */
 const f32 SHADER_PARAMS[0x20] = {
     -0.204906f, -0.314239f, 0.622509f,  0.874008f,  -0.632071f, 0.684859f,  -0.452685f, -0.911474f,
     -0.197121f, -0.067316f, 0.958105f,  -0.985369f, 0.420201f,  -0.682914f, 0.246397f,  0.485023f,
@@ -47,8 +49,8 @@ const f32 SHADER_PARAMS[0x20] = {
 };
 
 // FAKE: the SDK's 4x3 inverse in the statement order of gfx/lct/locator.cpp's copy, cut before the
-// translation row: the scaled cofactor rows go to `pOutRows`, the return value is a mask of ones
-// for a regular matrix.
+// translation row: the scaled cofactor rows go to `pOutRows`, the return value is a mask of ones for a
+// regular matrix.
 static inline uint32x4_t MatrixInverseRows(float32x4x4_t* pOutRows, float* pOutDeterminant, float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
         m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
@@ -106,7 +108,7 @@ static inline uint32x4_t MatrixInverseRows(float32x4x4_t* pOutRows, float* pOutD
     return vmvnq_u32(isZero);
 }
 
-// The rest of the inverse, in the arm that uses it: main masks the four rows there.
+/** The rest of the inverse: the rows, or zero where the matrix has none. */
 static inline float32x4x4_t MatrixInverseFromRows(float32x4x4_t rows, uint32x4_t isRegular, float32x4_t tr) {
     float32x4_t row3 = vmulq_laneq_f32(vnegq_f32(rows.val[0]), tr, 0);
     row3 = vfmsq_laneq_f32(row3, rows.val[1], tr, 1);
@@ -119,7 +121,7 @@ static inline float32x4x4_t MatrixInverseFromRows(float32x4x4_t rows, uint32x4_t
     return inverse;
 }
 
-// The colour of the message project's label `label`.
+/** The colour of the message project's label `label`. */
 static inline nn::util::Color4u8 GetProjectColor(const msg::Manager* manager, const char* label) {
     LMS_Color color;
     LMS_GetColorByLabel(manager->m_Project->m_Binary, label, &color);
@@ -131,7 +133,7 @@ static inline nn::util::Color4u8 GetProjectColor(const msg::Manager* manager, co
     return result;
 }
 
-// Sets the pane's vertex state up for the characters' vertices (0x48 bytes each).
+/** Sets the pane's vertex state up for the characters' vertices (0x48 bytes each). */
 inline void InitVertexState(TextPane* pane, nn::gfx::Device* device) {
     nn::gfx::VertexStateInfo vsInfo = {};
     vsInfo.SetDefault();
@@ -185,21 +187,20 @@ inline void InitVertexState(TextPane* pane, nn::gfx::Device* device) {
 
 }  // namespace
 
-// 0x7100274c30
 TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32 charMax)
     : ShapeObj(shape, model),
       m_Locator(locator),
       m_CharMax(charMax),
       m_Writer(new msg::TextWriter()),
       m_Pool(nullptr),
-      m_SamplerSlot(-1),
+      m_SamplerSlot(),
       m_DrawParam(new msg::TagProcessor()),
       m_Clip(false),
       m_ClipSet(false),
       m_ClipMin(nn::util::Vector3f::ConstantZero),
       m_ClipMax(nn::util::Vector3f::ConstantZero),
       m_UniformBuffer(),
-      m_ShadowSamplerSlot(-1),
+      m_ShadowSamplerSlot(),
       m_NarrowStyle(false),
       m_CharCount(0) {
     nn::font::DispStringBuffer* dispString = &m_DispString;
@@ -220,16 +221,14 @@ TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32
         samplerInfo.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);
         samplerInfo.SetBorderColorType(nn::gfx::TextureBorderColorType_White);
         m_Sampler.Initialize(&g_Manager->m_Device, samplerInfo);
-        nn::gfx::DescriptorSlot slot = g_Manager->registerSampler(&m_Sampler);
-        std::memcpy(&m_SamplerSlot, &slot, sizeof(m_SamplerSlot));
+        m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
 
         samplerInfo.SetDefault();
         samplerInfo.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
         samplerInfo.SetAddressU(nn::gfx::TextureAddressMode_Repeat);
         samplerInfo.SetAddressV(nn::gfx::TextureAddressMode_Repeat);
         m_ShadowSampler.Initialize(&g_Manager->m_Device, samplerInfo);
-        nn::gfx::DescriptorSlot shadowSlot = g_Manager->registerSampler(&m_ShadowSampler);
-        std::memcpy(&m_ShadowSamplerSlot, &shadowSlot, sizeof(m_ShadowSamplerSlot));
+        m_ShadowSamplerSlot = g_Manager->registerSampler(&m_ShadowSampler);
     }
 
     {
@@ -291,7 +290,6 @@ TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32
     m_CharCount = 0;
 }
 
-// 0x71002753a8 (the deleting destructor 0x7100275558 frees the pane after it)
 TextPane::~TextPane() {
     nn::gfx::Device* device = &g_Manager->m_Device;
     m_VertexState.Finalize(device);
@@ -308,11 +306,10 @@ TextPane::~TextPane() {
     dispString->Finalize(&g_Manager->m_Device);
 }
 
-// Has nothing to update.
-// 0x710027679c
+/** Has nothing to update. */
 void TextPane::update() {}
 
-// The two triangles of each of 0x1000 quads.
+/** The two triangles of each of 0x1000 quads. */
 inline TextPane::QuadBuffer::QuadBuffer() {
     GpuMemory::InitArg arg;
     arg.m_Name = "TextIndexPool";
@@ -348,10 +345,9 @@ inline TextPane::QuadBuffer::QuadBuffer() {
     }
 }
 
-// Draws the text of the pane, one rectangle for each character, clipped to the pane's scissor rectangle.
-// 0x710027559c
+/** Draws the text of the pane, one rectangle for each character, clipped to the pane's scissor rectangle. */
 void TextPane::draw(CommandBuffer& cmd) {
-    // The font texture a character is drawn from (provisional names).
+    // The font texture a character is drawn from.
     struct CharTexture {
         bool isRegistered() const { return m_Slot.IsValid(); }
 
@@ -408,7 +404,7 @@ void TextPane::draw(CommandBuffer& cmd) {
     m_CharCount += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
     m_Locator->update();
 
-    if (*reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(&m_DispString) + 0x9c) == 0) {
+    if (m_DispCharCount == 0) {
         return;
     }
 
@@ -476,7 +472,7 @@ void TextPane::draw(CommandBuffer& cmd) {
     TextVertex* vertices = static_cast<TextVertex*>(vtxBuf->Map());
     TextVertex* curVtx = vertices;
 
-    s32 charCount = *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(&m_DispString) + 0x9c);
+    s32 charCount = m_DispCharCount;
     if (charCount > 0) {
         const CharEntry* entries = static_cast<const CharEntry*>(m_DispStringWork);
         f32 invMinX = vgetq_lane_f32(invMin._v, 0);
@@ -694,7 +690,7 @@ void TextPane::draw(CommandBuffer& cmd) {
         float32x4_t textMax = {FLT_MIN, FLT_MIN, 0.0f, 0.0f};
         for (size_t i = 0; i != vertexCount; i++) {
             float32x2_t xy = vld1_f32(&vertices[i].m_X);
-            // FAKE: z loaded as a word: main widens it to the vector's high half.
+            // FAKE: z loaded as a word: the original widens it to the vector's high half.
             float32x2_t z = vcreate_f32(*reinterpret_cast<const u32*>(&vertices[i].m_Z));
             float32x4_t position = vcombine_f32(xy, z);
             textMin = vminq_f32(textMin, position);
@@ -732,9 +728,7 @@ void TextPane::draw(CommandBuffer& cmd) {
         nn::gfx::GpuAddress vtxAddr;
         m_UniformBuffer.m_Buffers[m_UniformBuffer.m_Current].m_Buffer.GetGpuAddress(&vtxAddr);
         s32 current = cmd.m_Current;
-        size_t size = static_cast<size_t>(*reinterpret_cast<const s32*>(
-                          reinterpret_cast<const u8*>(&m_DispString) + 0x9c)) *
-                      CHAR_BUFFER_SIZE;
+        size_t size = static_cast<size_t>(m_DispCharCount) * CHAR_BUFFER_SIZE;
         cmd.m_Buffers[current].SetVertexBuffer(0, vtxAddr, sizeof(TextVertex), size);
     }
 
@@ -748,8 +742,8 @@ void TextPane::draw(CommandBuffer& cmd) {
     s_QuadBuffer->m_Buffer.GetGpuAddress(&idxAddr);
 
     // The characters are drawn in runs of one texture.
-    for (s32 i = 0; i < *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(&m_DispString) + 0x9c);) {
-        s32 count = *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(&m_DispString) + 0x9c);
+    for (s32 i = 0; i < m_DispCharCount;) {
+        s32 count = m_DispCharCount;
         s32 run = 0;
         for (s32 j = i; j < count; j++) {
             if (entries[i].getTexture() != entries[j].getTexture()) {
@@ -762,7 +756,7 @@ void TextPane::draw(CommandBuffer& cmd) {
             if (texture->isRegistered()) {
                 cmd.current().SetTextureAndSampler(
                     1, nn::gfx::ShaderStage_Pixel, texture->m_Slot,
-                    *reinterpret_cast<const nn::gfx::DescriptorSlot*>(&m_SamplerSlot));
+                    m_SamplerSlot);
             }
             s32 current = cmd.m_Current;
             s32 indexCount = run * 6;
@@ -786,7 +780,6 @@ void TextPane::draw(CommandBuffer& cmd) {
     }
 }
 
-// The destructor of draw's static quad buffer (0x71002767a0 is its unique_ptr's).
 TextPane::QuadBuffer::~QuadBuffer() {
     m_Buffer.Finalize(&g_Manager->m_Device);
     m_Memory->destroy();

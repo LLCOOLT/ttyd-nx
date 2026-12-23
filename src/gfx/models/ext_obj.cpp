@@ -18,6 +18,7 @@
 #include "gfx/scene_obj.h"
 #include "gfx/srt.h"
 #include "gfx/uniform_buffer.h"
+#include "gfx/util/shader_param.h"
 #include "gfx/util/texture.h"
 #include "mem/manager.h"
 #include "nn/gfx/gfx_Nvn.h"
@@ -27,7 +28,8 @@
 
 extern "C" {
 extern void (*pfnc_nvnCommandBufferBindVertexBuffer)(NVNcommandBuffer* commandBuffer, int index,
-                                                     NVNbufferAddress buffer, unsigned long size);  // 0x7102501f40
+                                                     NVNbufferAddress buffer, unsigned long size);
+/** Calls the NVN function through its pointer. */
 inline void nvnCommandBufferBindVertexBuffer(NVNcommandBuffer* commandBuffer, int index, NVNbufferAddress buffer,
                                              unsigned long size) {
     pfnc_nvnCommandBufferBindVertexBuffer(commandBuffer, index, buffer, size);
@@ -39,7 +41,7 @@ namespace models {
 
 static_assert(offsetof(ExtObj, m_InstanceSets) == 0xa28, "");
 
-// Whether a shape of draw pass `drawPass` (Shape::m_DrawPass) is left to a pass of its own.
+/** Whether a shape of draw pass `drawPass` (Shape::m_DrawPass) is left to a pass of its own. */
 static bool IsExtraDrawPass(u32 drawPass) {
     switch (drawPass) {
     case 2: case 3: case 4: case 5: case 6: case 7: case 9: case 10: case 11:
@@ -49,7 +51,7 @@ static bool IsExtraDrawPass(u32 drawPass) {
     }
 }
 
-// Whether a shape of draw pass `drawPass` casts a shadow.
+/** Whether a shape of draw pass `drawPass` casts a shadow. */
 static bool IsShadowDrawPass(u32 drawPass) {
     switch (drawPass) {
     case 1: case 7: case 8: case 9:
@@ -59,8 +61,10 @@ static bool IsShadowDrawPass(u32 drawPass) {
     }
 }
 
-// The point `v` transformed by the rows of `m` (nn::util::neon::VectorTransform with whole-vector
-// multiplies, which gives main's operand order).
+/**
+ * The point `v` transformed by the rows of `m` (nn::util::neon::VectorTransform with whole-vector
+ * multiplies).
+ */
 static inline float32x4_t TransformPoint(float32x4_t v, const float32x4x4_t& m) {
     float32x4_t r = vmulq_f32(vdupq_laneq_f32(v, 0), m.val[0]);
     r = vfmaq_f32(r, m.val[1], vdupq_laneq_f32(v, 1));
@@ -68,7 +72,10 @@ static inline float32x4_t TransformPoint(float32x4_t v, const float32x4x4_t& m) 
     return vaddq_f32(m.val[3], r);
 }
 
-// 0x7100941844
+/**
+ * Adds the model's elements: the normal draw, one element per visible instance and shape, and the extra
+ * passes.
+ */
 bool ExtObj::collect(element::Manager& manager, CollectType type) const {
     if (type <= COLLECT_TYPE_SHADOW_CASCADE_2 && castsPeraShadow() && g_Manager->m_Renderer->m_HasPeraShadow) {
         return true;
@@ -97,8 +104,8 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
             arg.m_Depth = m_ElementDepth;
             manager.add(std::move(draw), arg);
         }
-        // FAKE: the two loops build their elements' arguments in one buffer, and the two addresses are
-        // formed ahead of the loops (the assumptions are no code): main keeps them in registers over both.
+        // FAKE: the two loops build their elements' arguments in one buffer, and the two addresses are formed
+        // ahead of the loops (the assumptions are no code): the original keeps them in registers over both.
         alignas(element::ElementArg) u8 argBuffer[sizeof(element::ElementArg)];
         element::ElementArg* instanceArg = reinterpret_cast<element::ElementArg*>(argBuffer);
         auto setIt = m_InstanceSets.begin();
@@ -116,8 +123,8 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
             if (matrices == nullptr) {
                 continue;
             }
-            // FAKE: two empty asms, no code: they make the manager's live range in the register allocator just
-            // long enough to be the one that gives up its register, as in main.
+            // FAKE: two empty asms, no code: they make the manager's live range in the register allocator
+            // just long enough to be the one that gives up its register, as in the original.
             FAKE_BARRIER();
             FAKE_BARRIER();
             s32 shapeCount = m_G3dModel.GetShapeCount();
@@ -145,7 +152,8 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
                     const std::unique_ptr<ModelMaterial>& material = m_Materials.begin()[materialIndex];
                     element::DrawFunc draw = [this, type, shapeIndex, instances, index](CommandBuffer& buffer,
                                                                                        ModelShaderType shaderType) {
-                        // FAKE: the copy loads the set's capture before the shape index, as main does.
+                        // FAKE: the copy loads the set's capture before the shape index, as the original
+                        // does.
                         const InstanceSet* set = instances;
                         drawInstance(buffer, shapeIndex, set, index);
                     };
@@ -161,7 +169,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
             }
         }
         // FAKE: a no-code assumption that makes the test before the second loop too long for jump
-        // threading: main still tests the second loop when there is no set for the first.
+        // threading: the original still tests the second loop when there is no set for the first.
         const InstanceSet* firstSet = m_InstanceSets.data();
         const InstanceSet* endSet = firstSet + m_InstanceSets.size();
         __builtin_assume(firstSet <= endSet);
@@ -244,7 +252,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
     }
     return true;
 }
-// 0x7100940828
+/** Marks the decals to be placed again. */
 void ExtObj::calc() {
     DecalComponent* decal = FindComponent<DecalComponent>(this);
     if (decal != nullptr) {
@@ -252,7 +260,7 @@ void ExtObj::calc() {
     }
 }
 
-// 0x7100941fd4
+/** Adds the boxes of the visible instances to a bounds query. */
 void ExtObj::calcView(const void* view) {
     const CalcViewArg* arg = static_cast<const CalcViewArg*>(view);
     s32 type = arg->m_Type;
@@ -296,29 +304,30 @@ void ExtObj::calcView(const void* view) {
     }
 }
 
-// 0x7100943414
+/** The instances are drawn with their own shape setup and materials: nothing here. */
 void ExtObj::setupShape(CommandBuffer& buffer, CollectType type, s32 shapeIndex) {}
 
-// 0x7100943418
+/** Nothing to bind: draw binds each instance set's own materials. */
 void ExtObj::bindMaterial(CommandBuffer& buffer, CollectType type, s32 shapeIndex) {}
 
-// `size` rounded up to a multiple of `alignment`.
+/** `size` rounded up to a multiple of `alignment`. */
 static inline size_t AlignUp(size_t size, size_t alignment) { return (size + alignment - 1) & -alignment; }
 
-// Names a model as RenderObj's constructor does ("<noname>" for none).
+/** Names a model as RenderObj's constructor does ("<noname>" for none). */
 static inline void SetName(ExtObj* model, const char* name) {
     nn::util::Strlcpy(model->m_Name, name != nullptr ? name : "<noname>", static_cast<int>(sizeof(model->m_Name)));
 }
 
-// Whether the extra shaders' archive has shading model `name`.
+/** Whether the extra shaders' archive has shading model `name`. */
 static inline bool HasExtShadingModel(const char* name) {
     nn::g3d::ResShaderArchive* archive = g_Manager->m_ShaderLibrary->find("ext");
     return archive != nullptr && archive->FindShadingModel(name) != nullptr;
 }
 
-// Takes the model's file, makes the instance sets with their matrix buffers and animations, and
-// the rasterizer states of the extra passes.
-// 0x710093df7c
+/**
+ * Takes the model's file, makes the instance sets with their matrix buffers and animations, and the
+ * rasterizer states of the extra passes.
+ */
 ExtObj::ExtObj(void* sceneData, SceneObj* scene, const InitArg& arg)
     : DefaultObj(*static_cast<Manager*>(sceneData), scene, reinterpret_cast<const DefaultObj::CreateArg&>(arg)),
       m_InstanceMax(arg.m_InstanceMax),
@@ -436,7 +445,7 @@ ExtObj::ExtObj(void* sceneData, SceneObj* scene, const InitArg& arg)
     Manager* manager = m_Manager;
     GpuMemory::InitArg memoryArg;
     memoryArg.m_Name = nullptr;
-    memoryArg.m_Property = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
+    memoryArg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
     memoryArg.m_Size = AlignUp(memorySize, 0x100) * 2 * m_SetCount;
     GpuMemory* memory = new GpuMemory(manager, memoryArg);
     manager->addGpuMemory(memory);
@@ -465,8 +474,8 @@ ExtObj::ExtObj(void* sceneData, SceneObj* scene, const InitArg& arg)
             set.m_MaterialBlocks[j].initialize(m_InstanceMemory, m_G3dModel.GetMaterial(j)->GetMaterialBlockSize());
         }
         set.m_ShapeVisible.reset(new bool[m_G3dModel.GetShapeCount()]());
-        // FAKE: an assumption without code: the heap manager is read before the materials are
-        // counted, as in main.
+        // FAKE: an assumption without code: the heap manager is read before the materials are counted, as in
+        // the original.
         __builtin_assume(mem::g_Manager != nullptr);
         set.m_Textures.reset(new std::vector<nn::g3d::TextureRef>[m_G3dModel.GetMaterialCount()]());
         set.m_Samplers.reset(new std::vector<InstanceSet::SamplerRef>[m_G3dModel.GetMaterialCount()]());
@@ -478,12 +487,9 @@ ExtObj::ExtObj(void* sceneData, SceneObj* scene, const InitArg& arg)
     }
 }
 
-// Defined here and not in the class: main keeps the set's members in registers over the calls of the
-// constructor's loop, so its compiler knew that the destructor does not keep the set's address.
 ExtObj::InstanceSet::~InstanceSet() = default;
 
-// Finalizes the rasterizer states and buffers, frees the instances and the sets.
-// 0x7100940260
+/** Finalizes the rasterizer states and buffers, frees the instances and the sets. */
 ExtObj::~ExtObj() {
     for (InstanceSet& set : m_InstanceSets) {
         set.m_Matrices->finalize();
@@ -504,19 +510,19 @@ ExtObj::~ExtObj() {
     m_CullNoneRasterizer.Finalize(&manager->m_Device);
 }
 
-// Starts an animation that ended again.
+/** Starts an animation that ended again. */
 static inline void RewindAnim(ModelAnim* anim) {
     if (anim->m_FrameCtrl != nullptr) {
         anim->setFrame(0.0f);
     }
 }
 
-// Maps the buffer in use of `block`.
+/** Maps the buffer in use of `block`. */
 static inline void* MapCurrent(UniformBuffer& block) {
     return block.m_Buffers[block.m_Current].m_Buffer.Map();
 }
 
-// Sampler `samplerIndex` of `material` with its descriptor slot.
+/** Sampler `samplerIndex` of `material` with its descriptor slot. */
 static inline ExtObj::InstanceSet::SamplerRef GetSampler(const nn::g3d::ResMaterial* material, s32 samplerIndex) {
     ExtObj::InstanceSet::SamplerRef ref;
     ref.m_Slot = material->GetSamplerSlot(samplerIndex);
@@ -524,7 +530,7 @@ static inline ExtObj::InstanceSet::SamplerRef GetSampler(const nn::g3d::ResMater
     return ref;
 }
 
-// Flushes and unmaps the buffer in use of `block`.
+/** Flushes and unmaps the buffer in use of `block`. */
 static inline void UnmapCurrent(UniformBuffer& block) {
     s32 current = block.m_Current;
     size_t size = block.m_Size;
@@ -533,12 +539,12 @@ static inline void UnmapCurrent(UniformBuffer& block) {
     buffer.Unmap();
 }
 
-// The material block of calculation buffer `bufferIndex`, or null without one.
+/** The material block of calculation buffer `bufferIndex`, or null without one. */
 static inline const nn::gfx::Buffer* GetMaterialBlock(const nn::g3d::MaterialObj* material, s32 bufferIndex) {
     return material->GetMaterialBlockArray() != nullptr ? material->GetMaterialBlock(bufferIndex) : nullptr;
 }
 
-// 0x71009408c8
+/** Places the instances of every set and updates their animations and matrices. */
 void ExtObj::calcWorld() {
     m_Srt->update();
     m_CalcBufferIndex = 1 - m_CalcBufferIndex;
@@ -593,8 +599,8 @@ void ExtObj::calcWorld() {
 
         if (!set.m_PlayAnime) {
             ModelAnim* anim = set.m_AnimSet->m_Anims[0].get();
-            // FAKE: the constant_p test (always true) goes away only in the link; until then
-            // RewindAnim's null test is not folded with isEnd()'s.
+            // FAKE: the constant_p test (always true) goes away only in the link; until then RewindAnim's
+            // null test is not folded with isEnd()'s.
             if (anim != nullptr && anim->isEnd() &&
                 !__builtin_constant_p(reinterpret_cast<uintptr_t>(anim->m_FrameCtrl))) {
                 RewindAnim(anim);
@@ -611,8 +617,7 @@ void ExtObj::calcWorld() {
             if (paramIdx < 0) {
                 continue;
             }
-            const nn::g3d::ResShaderParam* param = mat->GetResource()->GetShaderParam(paramIdx);
-            nn::util::Float3 val = *reinterpret_cast<const nn::util::Float3*>(static_cast<const u8*>(mat->GetSrcParam()) + param->GetSrcOffset());
+            nn::util::Float3 val = util::GetSourceParam<nn::util::Float3>(mat, paramIdx);
             val.x *= m_EmissionScale;
             *static_cast<nn::util::Float3*>(mat->EditShaderParam(paramIdx)) = val;
         }
@@ -738,6 +743,7 @@ void ExtObj::calcWorld() {
 
 namespace {
 
+/** Sets the depth test's function: in the state's own bits, or through the driver. */
 inline void setDepthFunc(NVNdepthStencilState* state, NVNdepthFunc func) {
     if (nvnPrivate0) {
         u32* data = reinterpret_cast<u32*>(state);
@@ -747,6 +753,7 @@ inline void setDepthFunc(NVNdepthStencilState* state, NVNdepthFunc func) {
     }
 }
 
+/** Turns the depth writes on or off: in the state's own bits, or through the driver. */
 inline void setDepthWriteEnable(NVNdepthStencilState* state, NVNboolean enable) {
     if (nvnPrivate0) {
         u32* data = reinterpret_cast<u32*>(state);
@@ -760,6 +767,7 @@ inline void setDepthWriteEnable(NVNdepthStencilState* state, NVNboolean enable) 
     }
 }
 
+/** Turns the depth test on or off: in the state's own bits, or through the driver. */
 inline void setDepthTestEnable(NVNdepthStencilState* state, NVNboolean enable) {
     if (nvnPrivate0) {
         u32* data = reinterpret_cast<u32*>(state);
@@ -775,7 +783,7 @@ inline void setDepthTestEnable(NVNdepthStencilState* state, NVNboolean enable) {
 
 }  // namespace
 
-// 0x710094216c
+/** Draws the instances; a lot of them is drawn in two passes, the depth first. */
 void ExtObj::draw(CommandBuffer& buffer) {
     if (!m_IsLot) {
         drawInstances(buffer, 0);
@@ -822,7 +830,7 @@ void ExtObj::draw(CommandBuffer& buffer) {
     nvnCommandBufferBindDepthStencilState(buffer.current().GetNvnCommandBuffer(), &dsState);
 }
 
-// 0x710094265c
+/** Draws every visible instance with shader `shaderType`. */
 void ExtObj::drawInstances(CommandBuffer& buffer, u32 shaderType) {
     buffer.current().SetRasterizerState(&m_CullNoneRasterizer);
     s32 prevMatIndex = -1;
@@ -858,13 +866,13 @@ void ExtObj::drawInstances(CommandBuffer& buffer, u32 shaderType) {
             }
             if (prevMatIndex != matIndex) {
                 // FAKE: opaque copies of shaderType and the first member pointer keep the select in the loop
-                // (LICM hoists it otherwise) and the alt offset's mov before the test; main selects the field
+                // (LICM hoists it otherwise) and the alt offset's mov before the test; the original selects the field
                 // offset here, not the address.
                 std::vector<std::shared_ptr<Shader>> ExtObj::*altShaders = &ExtObj::m_AltShaders;
                 u32 type = shaderType;
                 FAKE_VALUE2_VOLATILE(type, altShaders);
                 bool alt = (type & 1) != 0;
-                // FAKE: a second (no-code) use of the condition, so InstCombine keeps main's csel ne
+                // FAKE: a second (no-code) use of the condition, so InstCombine keeps the original's csel ne
                 // (it flips a one-use icmp ne to eq).
                 __builtin_assume(alt || (shaderType & 1) == 0);
                 std::vector<std::shared_ptr<Shader>> ExtObj::*shaders =
@@ -909,13 +917,12 @@ void ExtObj::drawInstances(CommandBuffer& buffer, u32 shaderType) {
     buffer.current().SetRasterizerState(&m_CullNoneRasterizer);
 }
 
-// 0x7100942ab4
-// FAKE: noinline, so that it stays a call, as in main.
+/** Binds the textures and samplers of shape `shapeIndex`'s material that `set` replaces. */
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) void ExtObj::bindInstanceTextures(CommandBuffer& buffer, s32 shapeIndex,
                                                             const InstanceSet* set) const {
     const nn::g3d::ResShape* resShape = m_G3dModel.GetShape(shapeIndex)->GetResource();
     u16 matIndex = resShape->GetMaterialIndex();
-    // The element itself, by reference: main reads the material out of it again on each pass.
     const std::unique_ptr<ModelMaterial>& mat =
         m_Materials.std::vector<std::unique_ptr<ModelMaterial>>::operator[](matIndex);
     const Shader* shader = mat->m_Shaders[0].get();
@@ -934,12 +941,12 @@ __attribute__((noinline)) void ExtObj::bindInstanceTextures(CommandBuffer& buffe
             const ExtraSampler* entry = found->second.get();
             samplerSlot.ToData()->value = static_cast<u64>(entry->m_Slots[entry->m_LevelSlots[entry->m_DefaultIndex]]);
         }
-        // The texture goes in as a fresh copy (main's slot below the sampler's, stored at the call).
+        // FAKE: the texture goes in as a fresh copy, stored at the call.
         util::SetTextureAndSampler(&buffer.current(), nn::gfx::DescriptorSlot(textureSlot), samplerSlot, program, i);
     }
 }
 
-// 0x7100942cc4
+/** Draws every shape with shader `shaderType`. */
 void ExtObj::drawShapes(CommandBuffer& buffer, ModelShaderType shaderType) const {
     (shaderType != 0x17 ? m_ShadowShader : m_PeraShadowShader)->m_Program->Load(&buffer.current());
     for (const InstanceSet& set : m_InstanceSets) {
@@ -996,7 +1003,7 @@ void ExtObj::drawShapes(CommandBuffer& buffer, ModelShaderType shaderType) const
     }
 }
 
-// 0x7100943074
+/** Draws shape `shapeIndex` of instance `index` of `set`. */
 void ExtObj::drawInstance(CommandBuffer& buffer, s32 shapeIndex, const InstanceSet* set, s32 index) const {
     m_Manager->m_Renderer->clearDrawCache();
 

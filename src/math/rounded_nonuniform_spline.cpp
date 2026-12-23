@@ -10,15 +10,14 @@ namespace math {
 
 namespace {
 
-// The velocity of the first node, from the second node's.
+/** The velocity of the first node, from the second node's. */
 Vec3 GetStartVelocity(const std::vector<RoundedNonuniformSpline::Node>& nodes, s32 index) {
     Vec3 temp = 3.0f * (Vec3(nodes[index + 1].position) - nodes[index].position) / nodes[index].length;
     return (temp - nodes[index + 1].tangent) * 0.5f;
 }
 
-// The velocity of the last node, from the one before.
+/** The velocity of the last node, from the one before. */
 Vec3 GetEndVelocity(const std::vector<RoundedNonuniformSpline::Node>& nodes, s32 index) {
-    // Both nodes taken first, the last one before its predecessor.
     const RoundedNonuniformSpline::Node& cur = nodes[index];
     const RoundedNonuniformSpline::Node& prev = nodes[index - 1];
     Vec3 temp = 3.0f * (Vec3(cur.position) - prev.position) / prev.length;
@@ -29,10 +28,10 @@ Vec4 ToVec4(const nn::util::Vector3f& v) { return Vec4(v.GetX(), v.GetY(), v.Get
 
 }  // namespace
 
-// The Hermite blend of the two end points and velocities, with the weights `basis` applies to
-// (t^3, t^2, t, 1). The positions are the nodes' own, read here after the weights (in the
-// callers' inlined copies too): the function has external linkage (inline), so its reference
-// parameters are not promoted to values loaded at the call.
+/**
+ * The Hermite blend of the two end points and velocities, with the weights `basis` applies to (t^3, t^2, t,
+ * 1).
+ */
 inline Vec3 GetOnCubic(const Mtx44& basis, const nn::util::Vector3f& startPos, const Vec3& startVel,
                 const nn::util::Vector3f& endPos, const Vec3& endVel, f32 time) {
     f32 time2 = time * time;
@@ -57,7 +56,6 @@ void RoundedNonuniformSpline::addNode(const Vec3& pos) {
     m_Nodes->push_back(Node(pos));
 }
 
-// 0x7100277524
 void RoundedNonuniformSpline::build() {
     s32 count = m_Nodes->size();
     for (s32 i = 1; i < count - 1; i++) {
@@ -129,7 +127,6 @@ Vec3 RoundedNonuniformSpline::getVelocity(f32 time) {
     return GetOnCubic(hermite, nodes[i].position, startVel, nodes[i + 1].position, endVel, t);
 }
 
-// 0x7100277a90
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) f32 RoundedNonuniformSpline::getLength(s32 division) {
     size_t count = m_Nodes->size();

@@ -1,7 +1,7 @@
 #pragma once
 
-// gfx::TwoPassTransparentComponent (RTTI name): fades the shapes of a model that are drawn in the
-// two-pass transparent category. Member names are invented (NAME_PROVENANCE.md).
+// gfx::TwoPassTransparentComponent (RTTI name): fades the shapes of a model that are drawn in the two-pass
+// transparent category. Member names are invented.
 
 #include <vector>
 
@@ -18,13 +18,17 @@ public:
     // drawn opaque is put back in category 0.
     static const s32 RENDER_CATEGORY = 0x17;
 
-    ~TwoPassTransparentComponent() override;  // 0x71003ae28c
+    ~TwoPassTransparentComponent() override;
 
-    // Collects the shapes of `model` in RENDER_CATEGORY and makes them opaque (0x71003ae340;
-    // called once by the model's component factory).
+    /**
+     * Collects the shapes of `model` in RENDER_CATEGORY and makes them opaque (called once by the model's
+     * component factory).
+     */
     void initialize(models::DefaultObj* model);
-    // Sets the opacity of the shapes, limited to 0..1: below 1 they are drawn in RENDER_CATEGORY
-    // with 1 - opacity in their clip parameters (0x71003ae544).
+    /**
+     * Sets the opacity of the shapes, limited to 0..1: below 1 they are drawn in RENDER_CATEGORY with 1 -
+     * opacity in their clip parameters.
+     */
     void setOpacity(f32 opacity);
 
     models::DefaultObj* m_Model = nullptr;  // 0x08

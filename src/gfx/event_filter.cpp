@@ -1,8 +1,5 @@
-// gfx::EventFilter: the event scripts' full-screen filter (fills, masks and the dark frame).
-//
-// Lambda numbers: main numbers drawCore's element filter $_0, _writeStencilOnDrawMask's $_1,
-// _writeStencilOnLayerMask's $_2, the constructor's state and sampler lambdas $_3-$_7, and the
-// depth-stencil setup at namespace scope $_8. $_8 is a namespace-scope constant (its type name is gfx::(anonymous)::$_8).
+// gfx::EventFilter: the event scripts' full-screen filter (fills, masks and the dark frame). The functions
+// stand in the order in which the game's lambda types are numbered.
 
 #include <cmath>
 #include <cstring>
@@ -29,8 +26,10 @@ static_assert(offsetof(EventFilter, m_Sampler) == 0x1cc0, "");
 
 namespace {
 
-// The layer of an element's model: its EventFilterComponent's, doubled into the stencil bits
-// 1-2, or 0 without one.
+/**
+ * The layer of an element's model: its EventFilterComponent's, doubled into the stencil bits 1-2, or 0
+ * without one.
+ */
 s32 FindStencilLayer(const element::Element* e) {
     Shape* shape = e->m_Owner.get<Shape>();
     if (shape == nullptr) {
@@ -46,8 +45,7 @@ s32 FindStencilLayer(const element::Element* e) {
     return static_cast<EventFilterComponent*>(it->second)->m_LayerId << 1;
 }
 
-// The frame buffer the filter draws into: the shared one in pass mode 2, else the scene's. The shared
-// pointer is a temporary, released before the frame buffer is used (main does both atomics at every use).
+/** The frame buffer the filter draws into: the shared one in pass mode 2, else the scene's. */
 inline FrameBuffer* GetTarget(const EventFilter& filter) {
     if (filter.m_PassMode == 2) {
         return std::shared_ptr<FrameBuffer>(filter.m_Manager->m_SharedFrameBuffer).get();
@@ -55,7 +53,7 @@ inline FrameBuffer* GetTarget(const EventFilter& filter) {
     return std::shared_ptr<FrameBuffer>(filter.m_Manager->m_FrameBuffer).get();
 }
 
-// Binds the buffer of `constants` in use. The command buffer is chosen before the address is taken.
+/** Binds the buffer of `constants` in use. The command buffer is chosen before the address is taken. */
 inline void BindConstants(CommandBuffer& buffer, s32 slot, nn::gfx::ShaderStage stage,
                           const UniformBuffer& constants) {
     s32 current = buffer.m_Current;
@@ -63,8 +61,10 @@ inline void BindConstants(CommandBuffer& buffer, s32 slot, nn::gfx::ShaderStage 
     buffer.m_Buffers[current].SetConstantBuffer(slot, stage, address, constants.m_Size);
 }
 
-// Sets the depth-stencil state and setup that drawPicked applies to `elements` (as
-// MaskedOffscreenRenderer::draw does).
+/**
+ * Sets the depth-stencil state and setup that drawPicked applies to `elements` (as
+ * MaskedOffscreenRenderer::draw does).
+ */
 inline void SetDepthStencil(element::Manager* elements, nn::gfx::DepthStencilState* state,
                             decltype(elements->m_DepthStencilSetup) setup) {
     elements->m_DepthStencilOverride = state;
@@ -73,7 +73,7 @@ inline void SetDepthStencil(element::Manager* elements, nn::gfx::DepthStencilSta
 
 }  // namespace
 
-// 0x7100398a08
+/** Draws the filter in the stage m_DrawStage names (name from its lambdas). */
 void EventFilter::drawCore(CommandBuffer& buffer) {
     s32 layerCount = m_LayerCount;
     // The masks bind only the lit buffer's depth-stencil target.
@@ -170,7 +170,7 @@ void EventFilter::drawCore(CommandBuffer& buffer) {
             if (count > 0) {
                 BindConstants(buffer, 2, nn::gfx::ShaderStage_Vertex, m_LayerExtras[i]);
                 BindConstants(buffer, 2, nn::gfx::ShaderStage_Pixel, m_LayerExtras[i]);
-                // Main binds this state whatever the layer count.
+                // Bound whatever the layer count is.
                 buffer.current().SetDepthStencilState(&m_DepthStencil);
                 BindConstants(buffer, 11, nn::gfx::ShaderStage_Pixel, m_LayerAlphas[i]);
                 m_Manager->m_Renderer->clearDrawCache();
@@ -202,7 +202,7 @@ void EventFilter::drawCore(CommandBuffer& buffer) {
             break;
         }
         default:
-            // Main draws with whatever program is bound.
+            // Draws with whatever program is bound.
             break;
         }
         {
@@ -218,7 +218,7 @@ void EventFilter::drawCore(CommandBuffer& buffer) {
     }
 }
 
-// Inlined into drawCore.
+/** Inlined into drawCore. */
 bool EventFilter::_writeStencilOnDrawMask(CommandBuffer& buffer) {
     s32 count = m_Scene->m_ElementManager->pickup(
         element::MakeFilter([this](const element::Element* e) {
@@ -249,7 +249,7 @@ bool EventFilter::_writeStencilOnDrawMask(CommandBuffer& buffer) {
 
 namespace {
 
-// The arguments as main builds them for a stencil-tested filter: cleared as a whole, then set.
+/** The arguments of a stencil-tested filter. */
 ScreenSpaceObj::InitArg MakeStencilInitArg(s32 mode, bool test, u8 ref, u8 readMask, u8 writeMask, bool clears) {
     ScreenSpaceObj::InitArg arg = {};
     arg.m_BlendMode = mode;
@@ -262,7 +262,9 @@ ScreenSpaceObj::InitArg MakeStencilInitArg(s32 mode, bool test, u8 ref, u8 readM
     return arg;
 }
 
-// The element manager's depth-stencil setup while the layer masks are drawn: each element writes its layer.
+/**
+ * The element manager's depth-stencil setup while the layer masks are drawn: each element writes its layer.
+ */
 const auto LayerStencilSetup = [](SubRenderPass pass, nn::gfx::DepthStencilState& state, const element::Element* e,
                                   const element::Element* previous, bool first) {
     s32 layer = FindStencilLayer(e);
@@ -272,8 +274,7 @@ const auto LayerStencilSetup = [](SubRenderPass pass, nn::gfx::DepthStencilState
 
 }  // namespace
 
-// The members' defaults are those onEvent(1) resets (the layers through their member initializers).
-// 0x7100396d30
+/** The members' defaults are those onEvent(1) resets (the layers through their member initializers). */
 EventFilter::EventFilter(Manager& manager)
     : ScreenSpaceObj(manager, MakeStencilInitArg(3, true, 0, 7, 7, true)), m_Scene(nullptr),
       m_Camera(nullptr), m_DarkFrameCount(-1), m_MaskMode(0), m_PassMode(0), m_DrawStage(0),
@@ -367,16 +368,16 @@ EventFilter::EventFilter(Manager& manager)
         m_Sampler.Initialize(&g_Manager->m_Device, info);
         m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
     }
-    // FAKE: __builtin_annotation(m_DarkFrames): keeps &m_DarkFrames[0] materialized before the
-    // special dark frame's stores so the loop's base and constant are set up before the flag store
-    // as in main (as in EventFilter::reset()).
+    // FAKE: __builtin_annotation(m_DarkFrames): keeps &m_DarkFrames[0] materialized before the special dark
+    // frame's stores so the loop's base and constant are set up before the flag store as in the original (as
+    // in EventFilter::reset()).
     DarkFrame* dark = reinterpret_cast<DarkFrame*>(
         __builtin_annotation(reinterpret_cast<uintptr_t>(m_DarkFrames), "fake"));
     m_SpecialDarkColor = {nn::util::neon::VectorZero()};
     m_SpecialDarkAlpha = 1.0f;
     m_UsesSpecialDarkFrame = false;
-    // Kept (possibly original): unroll_count(4): main's loop is unrolled by 4 from the first frame's
-    // address; the default unroll forms the addresses from the last one.
+    // FAKE: unroll_count(4): the original's loop is unrolled by 4 from the first frame's address; the default
+    // unroll forms the addresses from the last one.
 #pragma clang loop unroll_count(4)
     for (s32 i = 0; i < DARK_FRAME_MAX; i++) {
         // The position and the radius are stored as one vector (as AddDarkFrameData).
@@ -385,7 +386,6 @@ EventFilter::EventFilter(Manager& manager)
     }
 }
 
-// 0x7100397c78
 EventFilter::~EventFilter() {
     m_Sampler.Finalize(&g_Manager->m_Device);
     util::FinalizeBlendState(&m_Blend);
@@ -400,23 +400,23 @@ EventFilter::~EventFilter() {
         m_LayerExtras[i].finalize();
     }
     m_DarkFrameBuffer.finalize();
-    // Then the members' destructors: the two std::function members (not mapped), the states,
-    // the buffers and the shaders.
+    // Then the members' destructors: the two std::function members, the states, the buffers and the shaders.
 }
 
-// The dark frame shader's constants (names invented).
+/** The dark frame shader's constants. */
 struct DarkFrameConstants {
     nn::util::Float4 m_Color;       // 0x000: rgb and the alpha
     nn::util::Float4 m_Frames[64];  // 0x010: the positions and radii
     s32 m_FrameCount;               // 0x410
 };
 
-// Maps the buffer the CPU writes this frame (calc has switched the buffers already).
+/** Maps the buffer the CPU writes this frame (calc has switched the buffers already). */
 template <class T>
 static inline T* MapCurrent(UniformBuffer& buffer) {
     return static_cast<T*>(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map());
 }
 
+/** An sRGB colour value as a linear one. */
 static inline f32 SrgbToLinear(f32 c) {
     if (c <= 0.04045f) {
         return c / 12.92f;
@@ -424,8 +424,10 @@ static inline f32 SrgbToLinear(f32 c) {
     return std::pow((c + 0.055f) / 1.055f, 2.4f);
 }
 
-// Inlined into drawCore.
-// The layer argument is not used: the pick takes every element whose model has an EventFilterComponent.
+/**
+ * Inlined into drawCore. The layer argument is not used: the pick takes every element whose model has an
+ * EventFilterComponent.
+ */
 void EventFilter::_writeStencilOnLayerMask(CommandBuffer& buffer, s32 layer) {
     s32 count = m_Scene->m_ElementManager->pickup(
         element::MakeFilter([](const element::Element* e) {
@@ -466,9 +468,9 @@ void EventFilter::_writeStencilOnLayerMask(CommandBuffer& buffer, s32 layer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
 }
 
-// nn::util's MatrixStore (the transpose) for the inverse view of calc.
-// FAKE: the last row before the middle one, and FAKE_BARRIER after the first row and at the end: two more scheduling
-// nodes give main's order of the two inverses and of these stores.
+/** nn::util's MatrixStore (the transpose) for the inverse view of calc. */
+// FAKE: the last row before the middle one, and FAKE_BARRIER after the first row and at the end : two more
+// scheduling nodes give the original's order of the two inverses and of these stores.
 static inline void StoreInverseView(nn::util::FloatColumnMajor4x3* out,
                                     const nn::util::MatrixRowMajor4x3fType& source) {
     float32x4x2_t xz = vzipq_f32(source._m.val[0], source._m.val[2]);
@@ -483,7 +485,7 @@ static inline void StoreInverseView(nn::util::FloatColumnMajor4x3* out,
     FAKE_BARRIER();
 }
 
-// 0x710039813c
+/** Writes the layers' and the dark frame's constant buffers. */
 void EventFilter::calc() {
     ScreenSpaceObj::calc();
     for (s32 i = 0; i < m_LayerCount; i++) {
@@ -561,7 +563,7 @@ void EventFilter::calc() {
     }
 }
 
-// 0x71003989e8
+/** Draws the filter in its own place unless the pass mode draws it elsewhere. */
 void EventFilter::draw(CommandBuffer& buffer) {
     // Pass modes 2 and 3 draw the filter from the scenes (drawCore with another stage).
     if ((m_PassMode & ~1) == 2) {
@@ -571,7 +573,7 @@ void EventFilter::draw(CommandBuffer& buffer) {
     drawCore(buffer);
 }
 
-// 0x7100399d94
+/** Event 1 resets the filter and hides it. */
 bool EventFilter::onEvent(s32 event, const void* arg) {
     if (event != 1) {
         return false;

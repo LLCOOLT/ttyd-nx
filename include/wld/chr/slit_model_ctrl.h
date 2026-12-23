@@ -1,9 +1,8 @@
 #pragma once
 
-// wld::chr::SlitModelCtrl (RTTI names its initialize's lambda): the models Mario and the partner
-// show beside their own in the slit mode ("_slit_front", "_slit_back", "_slit_dot") and the
-// reflection model. Player::m_SubModel (0x1340) and party::Party::m_SlitModel (0x2750) point at
-// one (0x598 bytes). Member names are invented (NAME_PROVENANCE.md).
+// wld::chr::SlitModelCtrl: the models Mario and the partner show beside their own in the slit mode
+// ("_slit_front", "_slit_back", "_slit_dot") and the reflection model. Player::m_SubModel and
+// party::Party::m_SlitModel point at one. Member names are invented.
 
 #include <array>
 #include <map>
@@ -32,13 +31,15 @@ struct ModelData;
 
 namespace chr {
 
-// The index of the model called `name` in `data`, or -1 (inlined into SlitModelCtrl::update).
+/** The index of the model called `name` in `data`, or -1 (SlitModelCtrl::update). */
 s32 FindModelIndex(const ModelData* data, std::string_view name);
 
 class SlitModelCtrl {
 public:
-    // The slit modes: which animation the models play and the size of their combined albedo
-    // (an entry of the table at 0x7100f04540, 0x30 bytes).
+    /**
+     * The slit modes: which animation the models play and the size of their combined albedo (an entry of the
+     * table, 0x30 bytes).
+     */
     enum Mode {
         MODE_SLIT = 0,          // "Slit", "SlitV", "Slit_R", "SlitV_R", "Slit_Twist", "Slit_Twist_R"
         MODE_BELLOWS = 1,       // "MAR_Bellows"
@@ -46,7 +47,7 @@ public:
         MODE_PARTY_ROLL = 3,    // "PartyRoll", "PartyRollV"
     };
     struct ModeParam {
-        // FIXME: an array of 0x10-byte entries and its count; not traced.
+        // Unknown: an array of 0x10-byte entries and its count.
         const void* items;       // 0x00
         u64 itemCount;           // 0x08
         std::string_view anime;  // 0x10: what setMode plays ("静止", "ジャバラジャンプ構え", "停止")
@@ -55,43 +56,53 @@ public:
         bool backAlbedo;         // 0x28: update renames the albedo's "_front" textures "_back"
         u8 pad_29[0x30 - 0x29];
     };
-    static const std::array<ModeParam, 4> s_ModeParams;  // 0x7100f04540
+    static const std::array<ModeParam, 4> s_ModeParams;
 
     // One of the models: a character's model loads (0x160 bytes; its scene is
     // "combineAlbedoScene").
     typedef ModelCtrl Model;
 
-    // The four models and their scene "combineAlbedoScene" (0x7100a84dac).
+    /** The four models and their scene "combineAlbedoScene". */
     SlitModelCtrl();
 
-    // Loads the models of `set` into the four models, the front, back and dot ones from their
-    // files (a file kind each; the dot one by a name ending in "_Dot") with a CombineAlbedo-
-    // Component called "<name>-_slit_front" and so on, and the reflection model from all of them
-    // (0x7100a85580; Player::init and party::Party::init). FIXME: RTTI names the set's type
-    // wld::fld::data::ModelSet; this decomp calls it fld::data::ModelData.
+    /**
+     * Loads the models of `set` into the four models, the front, back and dot ones from their files (a file
+     * kind each; the dot one by a name ending in "_Dot") with a CombineAlbedoComponent called
+     * "<name>-_slit_front" and so on, and the reflection model from all of them (Player::init and
+     * party::Party::init).
+     */
     void initialize(const fld::data::ModelData* set, const char* name);
-    // Plays `name` on the front and back models, or on the dot one only in the dot mode (the
-    // warp, partner change and pipe animations are not played; 0x7100a86638).
+    /**
+     * Plays `name` on the front and back models, or on the dot one only in the dot mode (the warp, partner
+     * change and pipe animations are not played).
+     */
     void setAnime(std::string_view name, bool restart = false);
-    // Changes to the mode `mode` (MODE_*): its animation and its combined albedo size
-    // (0x7100a86a78).
+    /** Changes to the mode `mode` (MODE_*): its animation and its combined albedo size. */
     void setMode(s32 mode);
-    // Whether the owner's animation `name` is one of the slit animations, changing to its mode
-    // when it is (0x7100a86d18; the owners' updateBefore).
+    /**
+     * Whether the owner's animation `name` is one of the slit animations, changing to its mode when it is
+     * (the owners' updateBefore).
+     */
     bool hasAnime(std::string_view name);
-    // Shows the slit models' combined albedo, or hides it and pauses their animations
-    // (0x7100a86190; with hasAnime's result).
+    /**
+     * Shows the slit models' combined albedo, or hides it and pauses their animations (with hasAnime's
+     * result).
+     */
     void setAnimeEnabled(bool enabled);
-    // Draws only the dot model: the owner's shapes that combine the front or back albedo take
-    // the dot one (0x7100a864a8; the partner's updateBefore in its dot style).
+    /**
+     * Draws only the dot model: the owner's shapes that combine the front or back albedo take the dot one
+     * (the partner's updateBefore in its dot style).
+     */
     void useDotTexture(const ModelCtrl& owner);
-    // Plays the animations of channel 0 again (0x7100a869a8; on chr::color::OnSetBadgeColor).
+    /** Plays the animations of channel 0 again (on chr::color::OnSetBadgeColor). */
     void replayAnime();
-    // Follows the owner `owner` once per frame: the reflection model takes its motion and
-    // animations while the scene "ReflectionObj" reflects (0x7100a86f38).
+    /**
+     * Follows the owner `owner` once per frame: the reflection model takes its motion and animations while
+     * the scene "ReflectionObj" reflects.
+     */
     void update(const ModelCtrl& owner, bool slitMode);
 
-    // Inlined into the members above: the model `index` (0 to 2) of the slit.
+    /** The model `index` (0 to 2) of the slit. */
     Model& getSlitModel(s32 index) {
         return index == 0 ? m_Loads : index == 1 ? m_Loads2 : m_Loads3;
     }

@@ -7,7 +7,7 @@
 #include "math/matrix.h"
 #include "math/quat.h"
 
-// Natives of the script constructors and destructors (asCALL_CDECL_OBJLAST: the object comes last).
+/** Natives of the script constructors and destructors (asCALL_CDECL_OBJLAST: the object comes last). */
 static void ConstructVec2(math::Vec2* self) { new (self) math::Vec2(); }
 static void ConstructVec2FromArray(const f32& pv, math::Vec2* self) { new (self) math::Vec2(&pv); }
 static void ConstructVec2FromXY(f32 x, f32 y, math::Vec2* self) { new (self) math::Vec2(x, y); }
@@ -39,10 +39,12 @@ Vec2 Vec2Static::Normalize(const Vec2& value) {
     return value / value.Length();
 }
 
+/** The larger x and the larger y of two vectors. */
 Vec2 Vec2Static::Maximize(const Vec2& a, const Vec2& b) {
     return Vec2(a.x > b.x ? a.x : b.x, a.y > b.y ? a.y : b.y);
 }
 
+/** The smaller x and the smaller y of two vectors. */
 Vec2 Vec2Static::Minimize(const Vec2& a, const Vec2& b) {
     return Vec2(a.x > b.x ? b.x : a.x, a.y > b.y ? b.y : a.y);
 }
@@ -79,7 +81,7 @@ const Vec2& Vec2Static::UnitY() {
 
 namespace {
 
-// The 3D distance functions answer 0 rather than NaN.
+/** The 3D distance functions answer 0 rather than NaN. */
 inline f32 NotNan(f32 value) { return std::isnan(value) ? 0.0f : value; }
 
 }  // namespace
@@ -104,11 +106,7 @@ Vec3 Vec3Static::Rotate(const Vec3& value, const Quat& rotation) {
     return Vec3(nn::util::neon::VectorRotate(value._v, rotation._v));
 }
 
-// 0x7100872d20
 Vec3 Vec3Static::Rotate(const Vec3& value, const Vec3& rotation) {
-    // The rotation first: main reads `value` after the sine and cosine calls. The body of puni's
-    // Manager::RotateEuler: only cYcR, cYsR and sYcR are named (a named sinYaw * sinRoll puts a
-    // debug value between the products and changes the schedule).
     f32 yaw = rotation.get_z(), pitch = rotation.get_y(), roll = rotation.get_x();
     f64 cosYaw = std::cos(yaw * 0.5);
     f64 sinYaw = std::sin(yaw * 0.5);
@@ -143,9 +141,11 @@ Vec3 Vec3Static::XZ_Maximize(const Vec3& a, const Vec3& b) { return Maximize(a.X
 Vec3 Vec3Static::XZ_Minimize(const Vec3& a, const Vec3& b) { return Minimize(a.XZ(), b.XZ()); }
 Vec3 Vec3Static::XZ_Lerp(const Vec3& a, const Vec3& b, f32 t) { return Lerp(a.XZ(), b.XZ(), t); }
 Vec3 Vec3Static::XZ_Transform(const Vec3& value, const Mtx43& transform) { return Transform(value.XZ(), transform); }
+/** `value` with y set to 0, turned by `transform` without its translation. */
 Vec3 Vec3Static::XZ_TransformNormal(const Vec3& value, const Mtx43& transform) {
     return TransformNormal(value.XZ(), transform);
 }
+/** `value` with y set to 0 as a point through `transform`, divided by w. */
 Vec3 Vec3Static::XZ_TransformCoord(const Vec3& value, const Mtx44& transform) {
     return TransformCoord(value.XZ(), transform);
 }
@@ -161,9 +161,11 @@ Vec3 Vec3Static::XY_Maximize(const Vec3& a, const Vec3& b) { return Maximize(a.X
 Vec3 Vec3Static::XY_Minimize(const Vec3& a, const Vec3& b) { return Minimize(a.XY(), b.XY()); }
 Vec3 Vec3Static::XY_Lerp(const Vec3& a, const Vec3& b, f32 t) { return Lerp(a.XY(), b.XY(), t); }
 Vec3 Vec3Static::XY_Transform(const Vec3& value, const Mtx43& transform) { return Transform(value.XY(), transform); }
+/** `value` with z set to 0, turned by `transform` without its translation. */
 Vec3 Vec3Static::XY_TransformNormal(const Vec3& value, const Mtx43& transform) {
     return TransformNormal(value.XY(), transform);
 }
+/** `value` with z set to 0 as a point through `transform`, divided by w. */
 Vec3 Vec3Static::XY_TransformCoord(const Vec3& value, const Mtx44& transform) {
     return TransformCoord(value.XY(), transform);
 }
@@ -179,9 +181,11 @@ Vec3 Vec3Static::YZ_Maximize(const Vec3& a, const Vec3& b) { return Maximize(a.Y
 Vec3 Vec3Static::YZ_Minimize(const Vec3& a, const Vec3& b) { return Minimize(a.YZ(), b.YZ()); }
 Vec3 Vec3Static::YZ_Lerp(const Vec3& a, const Vec3& b, f32 t) { return Lerp(a.YZ(), b.YZ(), t); }
 Vec3 Vec3Static::YZ_Transform(const Vec3& value, const Mtx43& transform) { return Transform(value.YZ(), transform); }
+/** `value` with x set to 0, turned by `transform` without its translation. */
 Vec3 Vec3Static::YZ_TransformNormal(const Vec3& value, const Mtx43& transform) {
     return TransformNormal(value.YZ(), transform);
 }
+/** `value` with x set to 0 as a point through `transform`, divided by w. */
 Vec3 Vec3Static::YZ_TransformCoord(const Vec3& value, const Mtx44& transform) {
     return TransformCoord(value.YZ(), transform);
 }
@@ -266,8 +270,10 @@ using math::Vec2;
 using math::Vec3;
 using math::Vec4;
 
-// The script API of the value types math::Vec2, Vec3, Vec4 and their namespaces math::Vec2Static,
-// Vec3Static and Vec4Static.
+/**
+ * The script API of the value types math::Vec2, Vec3, Vec4 and their namespaces math::Vec2Static,
+ * Vec3Static and Vec4Static.
+ */
 static as::RegisterObjectType s_TypeVec2("math", "Vec2", sizeof(Vec2), asOBJ_VALUE | asOBJ_APP_CLASS_CDAK);
 static as::RegisterObjectBehaviour s_Vec2Construct("math", "Vec2", asFUNCTION(ConstructVec2), "void f()", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);
 static as::RegisterObjectBehaviour s_Vec2Construct2("math", "Vec2", asFUNCTION(ConstructVec2FromArray), "void f(const f32& pv)", asBEHAVE_CONSTRUCT, asCALL_CDECL_OBJLAST);

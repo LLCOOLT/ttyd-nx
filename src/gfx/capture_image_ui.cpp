@@ -17,12 +17,12 @@ CaptureImageUI::~CaptureImageUI() {
     m_Finalizer.finalize();
 }
 
-// Updates the screen pass.
+/** Updates the screen pass. */
 void CaptureImageUI::calc() {
     ScreenSpaceObj::calc();
 }
 
-// Binds the camera's constants to slot 2 of the vertex and pixel stages.
+/** Binds the camera's constants to slot 2 of the vertex and pixel stages. */
 static void BindCamera(CommandBuffer& buffer, Camera* camera) {
     nn::gfx::GpuAddress address;
     camera->m_Uniform.getGpuAddress(&address);
@@ -31,22 +31,23 @@ static void BindCamera(CommandBuffer& buffer, Camera* camera) {
     command.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, sizeof(Camera::Uniform));
 }
 
-// Forgets what the draw thread bound last, so that the next draws bind their states again.
+/** Forgets what the draw thread bound last, so that the next draws bind their states again. */
 static void ResetDrawCache(Manager* manager) {
     Renderer* renderer = manager->m_Renderer;
     renderer->m_DrawCaches[renderer->m_Manager->getDrawThreadIndex()] = {};
 }
 
-// Clears `target` and draws into it (inlined into draw).
+/** Clears `target` and draws into it. */
 static void BeginCapture(CommandBuffer& buffer, ColorBuffer* target) {
     buffer.current().ClearColor(target->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     util::SetRenderTargets(buffer, target, nullptr, true);
 }
 
-// 0x710094d110
-// The scene's elements collected with flag 0x80 are drawn opaque into the newest capture of
-// "CaptureImage", at its size, then blended into the other capture.
+/**
+ * The scene's elements collected with flag 0x80 are drawn opaque into the newest capture of "CaptureImage",
+ * at its size, then blended into the other capture.
+ */
 void CaptureImageUI::draw(CommandBuffer& buffer) {
     if (!m_IsCaptureRequested && !m_IsCaptureKept) {
         return;

@@ -7,22 +7,26 @@
 #include "snd/gogo_s.h"
 #include "snd/snd.h"
 
+/** Sets the return gain of the first effect. */
 static void SetReturnGain(f32 gain) {
     snd::effect::SetParam(0, snd::effect::PARAM_RETURN_GAIN, gain, 0.0f);
     as::Context::current()->done();
 }
 
+/** Changes the first effect to the settings called `id`. */
 static void Change(const as::string& id) {
     snd::effect::Change(id.c_str(), 0);
     as::Context::current()->done();
 }
 
+/** Changes the equalizer to the settings called `id`. */
 static void ChangeFxEQ(const as::string& id) {
     snd::GogoS* gogo = snd::g_GogoS;
     gogo->ChangeFxEQ(id.c_str());
     as::Context::current()->done();
 }
 
+/** Sets up the effects of the entry called `id`. */
 static void Setup(const as::string& id) {
     snd::GogoS* gogo = snd::g_GogoS;
     gogo->SetupEffect(id.c_str());
@@ -31,12 +35,12 @@ static void Setup(const as::string& id) {
 
 namespace snd {
 namespace fx {
-// The mono effect a handle names, or null (src/snd/fx/fx_sample.cpp).
+/** The mono effect a handle names, or null (src/snd/fx/fx_sample.cpp). */
 FxSample* GetMonoEffect(Handle& handle);
 }  // namespace fx
 }  // namespace snd
 
-// 0x71007e3f80
+/** Sets how far all sound is mixed down to mono, and the low-pass filter that goes with it. */
 static void SetMonoEffectParam(f32 rate, f32 lpf_max) {
     snd::GogoS* gogo = snd::g_GogoS;
     gogo->m_Mono.m_Value = rate;
@@ -49,7 +53,7 @@ static void SetMonoEffectParam(f32 rate, f32 lpf_max) {
     as::Context::current()->done();
 }
 
-// 0x71007e40a0
+/** The same, reached over `fade`. */
 static void SetMonoEffectParam(f32 rate, f32 lpf_max, f32 fade) {
     snd::GogoS* gogo = snd::g_GogoS;
     snd::fx::FxSample* fx;
@@ -73,19 +77,22 @@ static void SetMonoEffectParam(f32 rate, f32 lpf_max, f32 fade) {
     as::Context::current()->done();
 }
 
+/** Sets how far the music is mixed down to mono, and the low-pass filter that goes with it. */
 static void SetMonoBgmEffectParam(f32 rate, f32 lpf_max) {
     snd::g_GogoS->SetMonoBgmEffectParam(rate, lpf_max, 0.0f);
     as::Context::current()->done();
 }
 
+/** The same, reached over `fade`. */
 static void SetMonoBgmEffectParam(f32 rate, f32 lpf_max, f32 fade) {
     snd::g_GogoS->SetMonoBgmEffectParam(rate, lpf_max, fade);
     as::Context::current()->done();
 }
 
-// 0x71007e43a0
-// The level of the speaker meter's filter `band` on channel `ch` in decibels, or -100 when the
-// meter is missing.
+/**
+ * The level of the speaker meter's filter `band` on channel `ch` in decibels, or -100 when the meter is
+ * missing.
+ */
 static s32 GetFxSpeakerRMS(s32 band, s32 ch) {
     s32 level;
     if (!snd::Handle(snd::g_GogoS->m_FxSpeaker).isValid()) {

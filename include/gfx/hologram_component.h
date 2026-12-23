@@ -2,8 +2,7 @@
 
 // gfx::HologramComponent (RTTI name): draws a model as a hologram, with the "chara"/"hologram"
 // shader, at one of six levels with or without noise, and fades it in and out
-// (chr::SetHologramEffectLevel, SetHologramEffectShow, SetHologramEffectHide). Member names are
-// invented (NAME_PROVENANCE.md).
+// (chr::SetHologramEffectLevel, SetHologramEffectShow, SetHologramEffectHide). Member names are invented.
 
 #include <memory>
 
@@ -24,35 +23,37 @@ public:
     // The size of the constants of the hologram's draw.
     static const size_t CONSTANTS_SIZE = 0x34;
 
-    // The first eight shader constants of a level (copied whole; calc replaces the last with the
-    // hide rate).
+    /**
+     * The first eight shader constants of a level (copied whole; calc replaces the last with the hide rate).
+     */
     struct ShaderParams {
         f32 m_Values[8];
     };
 
-    // The look of one level, without or with noise (0x28 bytes).
+    /** The look of one level, without or with noise (0x28 bytes). */
     struct Level {
         f32 m_Values[2];          // 0x00: the constants after the position
         ShaderParams m_Shader;    // 0x08
     };
 
-    // The constants of the hologram's draw (CONSTANTS_SIZE bytes).
+    /** The constants of the hologram's draw (CONSTANTS_SIZE bytes). */
     struct Constants {
         ShaderParams m_Shader;  // 0x00: the level's, the last value replaced by the hide rate
         f32 m_Position[3];      // 0x20: the model's translation
         f32 m_Values[2];        // 0x2c: the level's
     };
 
-    HologramComponent();            // 0x7100951280
-    ~HologramComponent() override;  // 0x71009514e0
-    // Finds the "hologram" texture, advances the fade and writes the constants (0x710095163c).
+    HologramComponent();
+    ~HologramComponent() override;
+    /** Finds the "hologram" texture, advances the fade and writes the constants. */
     void calc() override;
-    // Binds the shader, the texture and the constants for the draws of type 9 and 11
-    // (0x7100951794).
+    /** Binds the shader, the texture and the constants for the draws of type 9 and 11. */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
-    // Binds the component to `model` and gives it its constants; the model casts no shadow while
-    // it is a hologram (inlined into DefaultObj::getComponent).
+    /**
+     * Binds the component to `model` and gives it its constants; the model casts no shadow while it is a
+     * hologram.
+     */
     inline void attach(models::DefaultObj* model);
 
     models::DefaultObj* m_Model = nullptr;      // 0x008

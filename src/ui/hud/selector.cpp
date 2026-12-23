@@ -1118,8 +1118,8 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 addItem, s32 useAddIte
         for (s64 i = 0; i != 0x200; i++) {
             s32 count = GetBadgeKind(g_PouchData->badgeShopWork.badgeTableThrow, i);
             s32 bargainCount = 0;
-            for (s32 j = 0; j < badgeshop::g_Data->bargainKindNum; j++) {
-                if (badgeshop::g_Data->bargainItems[badgeshop::g_Data->bargainKindNum + j].itemNo == static_cast<s32>(i)) {
+            for (s32 j = 0; j < badgeshop::g_Data->badgeSpecialSu; j++) {
+                if (badgeshop::g_Data->badgeTableBargain[badgeshop::g_Data->badgeSpecialSu + j].itemNo == static_cast<s32>(i)) {
                     bargainCount++;
                 }
             }

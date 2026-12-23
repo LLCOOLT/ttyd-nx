@@ -11,7 +11,7 @@
 namespace wld {
 namespace chr {
 
-// The offsets of one rotation type (the values of the unit's table map).
+/** The offsets of one rotation type (the values of the unit's table map). */
 struct WindTable {
     WindTable() : table(nullptr), size(0) {}
     WindTable(const math::Vec3* table_, s32 size_) : table(table_), size(size_) {}
@@ -39,17 +39,15 @@ public:
         setRotType(rotType);
     }
 
-    // Selects the offset table by name ("Chara", ...; 0x71004219b0).
+    /** Selects the offset table by name ("Chara", ...). */
     void setRotType(const char* rotType);
-    // Once a frame (Chr::updateBefore): advances the fade and the phase, then the offset
-    // (0x7100421b38).
+    /** Once a frame (Chr::updateBefore): advances the fade and the phase, then the offset. */
     void update();
 
-    // Zeroes the offset as a plain 16-byte value (two zero stores; Vec3's assignment would go
-    // lane by lane).
+    /** Zeroes the offset. */
     void clearOffset() { static_cast<nn::util::Vector3fType&>(m_Offset) = nn::util::Vector3fType(); }
 
-    // The offset of the current phase, scaled by the fade.
+    /** The offset of the current phase, scaled by the fade. */
     void updateOffset() {
         bool enabled = m_Enabled;
         u32 size = m_Table.size;

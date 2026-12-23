@@ -28,20 +28,18 @@ typedef bool (*RegisterTextureViewSlot)(gfx::DescriptorSlot* slot,
 typedef void (*UnregisterTextureViewSlot)(gfx::DescriptorSlot* slot,
                                            const gfx::TTextureView<gfx::DefaultApi>& view, void* userData);
 
-// The SDK classes the font files hold (statically linked, not decompiled). Only the calls the
-// files make are declared.
+/** The SDK's font classes that the font files hold. Only the calls the files make are declared. */
 class ResFontBase : public Font {
 public:
     NN_FONT_RUNTIME_TYPEINFO(Font)
-    int GetLineFeed() const override;     // 0x71001bab48
-    int GetBaselinePos() const override;  // 0x71001baadc
-    // Whether the font is a border (outlined) font: its info's type is 2 (slot 33, 0x710023367c,
-    // emitted with font::_ResFont's vtable).
+    int GetLineFeed() const override;
+    int GetBaselinePos() const override;
+    /** Whether the font is a border (outlined) font: its info's type is 2. */
     bool IsBorderEffectEnabled() const override { return m_pFontInfo->fontType == 2; }
-    void RegisterTextureViewToDescriptorPool(RegisterTextureViewSlot callback, void* userData);  // 0x71001baa68
-    void UnregisterTextureViewFromDescriptorPool(UnregisterTextureViewSlot callback, void* userData);  // 0x71001baa8c
+    void RegisterTextureViewToDescriptorPool(RegisterTextureViewSlot callback, void* userData);
+    void UnregisterTextureViewFromDescriptorPool(UnregisterTextureViewSlot callback, void* userData);
 
-    // The resource's font information block; only its first byte (the font type) is read here.
+    /** The resource's font information block; only its first byte (the font type) is read here. */
     struct FontInformation {
         u8 fontType;  // 0x0
     };
@@ -53,24 +51,24 @@ static_assert(offsetof(ResFontBase, m_pFontInfo) == 0x20, "ResFontBase layout");
 
 class ResFont : public ResFontBase {
 public:
-    NN_FONT_RUNTIME_TYPEINFO(ResFontBase)  // 0x7100233538 (emitted with font::_ResFont's vtable)
-    ResFont();             // 0x71001ba5b8
-    virtual ~ResFont();    // 0x71001ba5e8
+    NN_FONT_RUNTIME_TYPEINFO(ResFontBase)  // (emitted with font::_ResFont's vtable)
+    ResFont();
+    virtual ~ResFont();
     bool SetResource(gfx::TDevice<gfx::DefaultApi>* device, void* resource,
                      gfx::TMemoryPool<gfx::DefaultApi>* memoryPool, ptrdiff_t offset,
-                     size_t size);  // 0x71001ba6a4
-    void* RemoveResource(gfx::TDevice<gfx::DefaultApi>* device);  // 0x71001ba668
-    void Finalize(gfx::TDevice<gfx::DefaultApi>* device);         // 0x71001ba630
-    void GetGlyphInfo(s32 code, void* glyph, void* info) const;   // 0x71001bb174
+                     size_t size);
+    void* RemoveResource(gfx::TDevice<gfx::DefaultApi>* device);
+    void Finalize(gfx::TDevice<gfx::DefaultApi>* device);
+    void GetGlyphInfo(s32 code, void* glyph, void* info) const;
 
     u8 pad_028[0x104 - 0x28];
 };
 
 class TextureCache {
 public:
-    // What the cache is created from (0x172e0 bytes, built by InitArg::SetDefault).
+    /** What the cache is created from (0x172e0 bytes, built by InitArg::SetDefault). */
     struct InitArg {
-        void SetDefault();  // 0x71001bc6e4
+        void SetDefault();
 
         u8 pad_0[0x8];
         void* (*allocate)(size_t size, size_t alignment, void* userData);  // 0x00008
@@ -87,19 +85,19 @@ public:
         u8 pad_172c0[0x172e0 - 0x172c0];
     };
 
-    TextureCache();   // 0x71001bc924
-    ~TextureCache();  // 0x71001bcaa8
+    TextureCache();
+    ~TextureCache();
     bool Initialize(gfx::TDevice<gfx::DefaultApi>* device, const InitArg* arg, void* memoryPool, ptrdiff_t offset,
-                    size_t size);  // 0x71001bcbd0
+                    size_t size);
     void Finalize(gfx::TDevice<gfx::DefaultApi>* device, void (*free)(void* ptr, void* userData),
-                  void* userData);  // 0x71001bdaac
-    void RegisterTextureViewToDescriptorPool(RegisterTextureViewSlot callback, void* userData);  // 0x71001bdf34
-    void UnregisterTextureViewFromDescriptorPool(UnregisterTextureViewSlot callback, void* userData);  // 0x71001bdf50
-    // Queues the glyphs of `text` for rendering; the count queued (0x71001be290).
+                  void* userData);
+    void RegisterTextureViewToDescriptorPool(RegisterTextureViewSlot callback, void* userData);
+    void UnregisterTextureViewFromDescriptorPool(UnregisterTextureViewSlot callback, void* userData);
+    /** Queues the glyphs of `text` for rendering; the count queued. */
     s32 RegisterGlyphsWithLength(const char* text, s32 length, u32 fontFace, u16 lockGroup, u32 flags,
                                  bool noPlot);
-    void UpdateTextureCache();   // 0x71001be358
-    void CompleteTextureCache();  // 0x71001bed00
+    void UpdateTextureCache();
+    void CompleteTextureCache();
 
     u8 pad_0000[0x1ed0];
 };
@@ -109,15 +107,15 @@ static_assert(offsetof(TextureCache::InitArg, threadCount) == 0x172bc, "TextureC
 class ScalableFont : public Font {
 public:
     struct alignas(16) InitializeArg {
-        void SetDefault();  // 0x71001bb65c
+        void SetDefault();
         TextureCache* textureCache;
         s32 fontSize;
         u8 pad_0c[0x18 - 0xc];
     };
 
-    ScalableFont();   // 0x71001bb674
-    ~ScalableFont();  // 0x71001bb6d8
-    void Initialize(const InitializeArg& arg);  // 0x71001bb700
+    ScalableFont();
+    ~ScalableFont();
+    void Initialize(const InitializeArg& arg);
 };
 
 }  // namespace font
@@ -125,15 +123,14 @@ public:
 
 namespace font {
 
-// The bitmap font's nn::font::ResFont, with a baseline position the manager can set.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+/** The bitmap font's nn::font::ResFont, with a baseline position the manager can set. */
 class __attribute__((visibility("hidden"))) _ResFont : public nn::font::ResFont {
 public:
-    ~_ResFont() override {}  // deleting: 0x7100233608
-    // Its own baseline position when one was set, the resource's otherwise (0x7100233664).
+    ~_ResFont() override {}  // deleting:
+    /** Its own baseline position when one was set, the resource's otherwise. */
     __attribute__((visibility("default"))) int GetBaselinePos() const override;
 
-    s32 m_BaselinePos = 0;  // 0x104 (FontFile::setParameter)
+    s32 m_BaselinePos = 0;  // 0x104 (FontFile::setBaselinePos)
 };
 static_assert(sizeof(_ResFont) == 0x108, "_ResFont layout");
 static_assert(offsetof(_ResFont, m_BaselinePos) == 0x104, "_ResFont layout");
@@ -142,15 +139,15 @@ class __attribute__((visibility("hidden"))) BitmapFontFile : public FontFile {
 public:
     BitmapFontFile(fs::Manager* manager, const char* name, nn::MemoryResource* memory)
         : FontFile(manager, name, memory) {}
-    ~BitmapFontFile() override;  // 0x71002332cc
+    ~BitmapFontFile() override;
 
-    void _setupTask() override;  // 0x7100233404
-    bool _isGpuResource() override;  // 0x71002334bc
-    bool _needsSetup() override;     // 0x71002334c4
-    void setParameter(s32 value) override;  // 0x71002334cc
-    nn::font::Font* getFont() override;     // 0x71002334d4
-    void getGlyph(s32 code, void* glyph, void* info) override;  // 0x71002334dc
-    void registerText(const char* text, s32 length) override;   // 0x7100233520
+    void _setupTask() override;
+    bool _isGpuResource() override;
+    bool _needsSetup() override;
+    void setBaselinePos(s32 value) override;
+    nn::font::Font* getFont() override;
+    void getGlyph(s32 code, void* glyph, void* info) override;
+    void registerText(const char* text, s32 length) override;
 
     _ResFont m_Font;  // 0x3d8
 };
@@ -161,15 +158,15 @@ class __attribute__((visibility("hidden"))) ScalableFontFile : public FontFile {
 public:
     ScalableFontFile(fs::Manager* manager, const char* name, nn::MemoryResource* memory)
         : FontFile(manager, name, memory) {}
-    ~ScalableFontFile() override;  // 0x7100233828
+    ~ScalableFontFile() override;
 
-    void _setupTask() override;  // 0x7100233938
-    bool _isGpuResource() override;  // 0x7100233c20
-    bool _needsSetup() override;     // 0x7100233c28
-    void setParameter(s32 value) override;  // 0x7100233c30
-    nn::font::Font* getFont() override;     // 0x7100233c38
-    void getGlyph(s32 code, void* glyph, void* info) override;  // 0x7100233534
-    void registerText(const char* text, s32 length) override;   // 0x7100233c44
+    void _setupTask() override;
+    bool _isGpuResource() override;
+    bool _needsSetup() override;
+    void setBaselinePos(s32 value) override;
+    nn::font::Font* getFont() override;
+    void getGlyph(s32 code, void* glyph, void* info) override;
+    void registerText(const char* text, s32 length) override;
 
     nn::font::TextureCache m_TextureCache;  // 0x3d8
     nn::font::ScalableFont m_Font;          // 0x22a8
@@ -179,7 +176,7 @@ public:
     nn::font::TextureCache* m_GlyphCache;  // 0x22b8: what registerText fills
     u32 m_FontFace;                        // 0x22c0
     u8 pad_22c4[0x22cc - 0x22c4];
-    s32 m_Parameter;                       // 0x22cc
+    s32 m_BaselinePos;                     // 0x22cc: kept by setBaselinePos and never read
     u8 pad_22d0[0x22d8 - 0x22d0];
     bool m_NoPlot;                         // 0x22d8
     u8 pad_22d9;

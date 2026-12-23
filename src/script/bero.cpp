@@ -11,19 +11,19 @@
 #include "wld/fld/cases/manager.h"
 #include "wld/fld/manager.h"
 
-const f32 BERO_SINGLE_DEGREE = 8e+01f;  // 0x7100d315c0
-const f32 BERO_DOUBLE_DEGREE = 7e+01f;  // 0x7100d315c4
-const f32 BERO_OUT_SPEED = 1.5e+02f;  // 0x7100d315c8
-const f32 BERO_IN_SPEED = 1.5e+02f;  // 0x7100d315cc
+const f32 BERO_SINGLE_DEGREE = 8e+01f;
+const f32 BERO_DOUBLE_DEGREE = 7e+01f;
+const f32 BERO_OUT_SPEED = 1.5e+02f;
+const f32 BERO_IN_SPEED = 1.5e+02f;
 
-// Sets the script functions the link `id` runs when the player enters and leaves by it (an empty
-// name keeps the link's own). A new exit function is also given to the link's case, the one
-// called `id` at the link's locator.
-// 0x7100671330
+/**
+ * Sets the script functions the link `id` runs when the player enters and leaves by it (an empty name keeps
+ * the link's own). A new exit function is also given to the link's case, the one called `id` at the link's
+ * locator.
+ */
 static void UpdateMapLink(const as::string& id, const as::string& enterEvt, const as::string& exitEvt) {
     wld::fld::maplink::LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(id.c_str());
     if (link != nullptr) {
-        // The size tests are basic_string's, inline.
         const as::basic_string& enter = enterEvt;
         const as::basic_string& exit = exitEvt;
         if (!enter.empty()) {
@@ -63,7 +63,7 @@ static void UpdateMapLink(const as::string& id, const as::string& enterEvt, cons
     as::Context::current()->done();
 }
 
-// The script API of namespace `bero`.
+/** The script API of namespace `bero`. */
 static as::RegisterGlobalProperty s_BERO_SINGLE_DEGREE("bero", "const float BERO_SINGLE_DEGREE", &BERO_SINGLE_DEGREE);
 static as::RegisterGlobalProperty s_BERO_DOUBLE_DEGREE("bero", "const float BERO_DOUBLE_DEGREE", &BERO_DOUBLE_DEGREE);
 static as::RegisterGlobalProperty s_BERO_OUT_SPEED("bero", "const float BERO_OUT_SPEED", &BERO_OUT_SPEED);

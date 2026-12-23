@@ -1,4 +1,4 @@
-// wld::res::ResFile (0x71003f98e4).
+// wld::res::ResFile.
 
 #include "wld/res/res_file.h"
 

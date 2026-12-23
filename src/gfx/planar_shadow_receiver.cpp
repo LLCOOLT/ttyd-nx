@@ -1,8 +1,5 @@
-// gfx::PlanarShadowReceiver.
-//
-// Lambda numbers: drawEx's filter and sort function are $_0-$_1 and the constructor's sampler and
-// depth state $_4-$_5, so
-// drawEx comes before the constructor here; $_2-$_3 are not found.
+// gfx::PlanarShadowReceiver: the shadows on flat ground. The functions stand in the order in which the game's
+// lambda types are numbered.
 
 #include "gfx/planar_shadow_receiver.h"
 
@@ -23,7 +20,7 @@ static_assert(offsetof(PlanarShadowReceiver, m_Sampler) == 0x6c8, "");
 static_assert(offsetof(PlanarShadowReceiver, m_Elements) == 0x748, "");
 static_assert(offsetof(PlanarShadowReceiver, m_ReceivesShadowOnBackground) == 0x760, "");
 
-// 0x71009f7c14
+/** Draws the receivers (name from its lambda). */
 void PlanarShadowReceiver::drawEx(CommandBuffer& buffer) {
     if ((m_HideFlags & 2) != 0) {
         return;
@@ -89,7 +86,6 @@ void PlanarShadowReceiver::drawEx(CommandBuffer& buffer) {
         } else {
             continue;
         }
-        // FIXME: the command buffer function of GOT entry 0x7100f0afe8, read as the NVN barrier.
         nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
     }
     m_FrameBuffer->setRenderTargets(buffer);
@@ -109,14 +105,13 @@ void PlanarShadowReceiver::drawEx(CommandBuffer& buffer) {
     m_Manager->m_Renderer->clearDrawCache();
 }
 
-// 0x71009f765c
 PlanarShadowReceiver::PlanarShadowReceiver(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}),
       m_Renderer(m_Manager->m_Renderer),
       m_Target(nullptr),
       m_FrameBuffer(nullptr),
       m_Scene(nullptr),
-      m_Reserved(nullptr),
+      reserved_758(nullptr),
       m_ReceivesShadowOnBackground(false) {
     m_Shader = std::make_shared<Shader>("receive_shadow", "receive_planar_shadow");
     m_Shader->selectProgram();
@@ -145,31 +140,32 @@ PlanarShadowReceiver::PlanarShadowReceiver(Manager& manager)
     util::InitializeBlendState(&m_ReceiverBlend, 3, 1, 0xf, false, &m_Finalizer);
 }
 
-// 0x71009f7a30
 PlanarShadowReceiver::~PlanarShadowReceiver() {
     m_Finalizer.finalize();
 }
 
-// 0x71009f7bd0
+/** Collects the scene's models into m_Elements as collect type 0x17. */
 void PlanarShadowReceiver::calc() {
     SceneObj* scene = m_Scene;
     scene->waitUpdateTask();
     util::Collect(scene->m_Models, m_Elements.get(), static_cast<CollectType>(0x17), true);
 }
 
-// 0x71009f7c10
+/** Nothing: drawEx draws the receivers. */
 void PlanarShadowReceiver::draw(CommandBuffer& buffer) {}
 
-// 0x71009f810c
+/** Handles event 0 only. */
 bool PlanarShadowReceiver::onEvent(s32 event, const void* arg) {
     return event == 0;
 }
 
+/** Hands the object to the manager's delayed deletion. */
 bool PlanarShadowReceiver::destroy() {
     m_Manager->delayDelete(this);
     return false;
 }
 
+/** The parameters, under the object's name. */
 void PlanarShadowReceiver::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix(m_Name);
     archive.exchange("useReceiveShadowToBackGround", &m_ReceivesShadowOnBackground, false);

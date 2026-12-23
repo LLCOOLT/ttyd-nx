@@ -37,10 +37,14 @@ DepthWriteTranslucentComponent::~DepthWriteTranslucentComponent() {
     m_LessState.Finalize(&g_Manager->m_Device);
 }
 
-// Has nothing to update.
+/** Has nothing to update. */
 void DepthWriteTranslucentComponent::calc() {}
 
-// 0x710095d778
+/**
+ * Shader type 9 (translucent): the depth-tested states for the shapes marked
+ * SPECIAL_MASK_DEPTH_WRITE_TRANSLUCENT; 0x18: depth writes into the frame buffer's depth target alone, then
+ * its colour targets back (variant 0 only).
+ */
 void DepthWriteTranslucentComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType,
                                                 s32 shapeIndex) {
     if (shaderType != 0) {
@@ -59,9 +63,10 @@ void DepthWriteTranslucentComponent::beginShape(CommandBuffer& buffer, u64 shade
     }
 }
 
-// After the shape: puts back the depth-stencil state and, after the depth pass (collect type 0x18), the frame
-// buffer's colour targets.
-// 0x710095d900
+/**
+ * After the shape: puts back the depth-stencil state and, after the depth pass (collect type 0x18), the frame
+ * buffer's colour targets.
+ */
 void DepthWriteTranslucentComponent::endShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType,
                                               s32 shapeIndex) {
     if (shaderType != 0) {

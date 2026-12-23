@@ -1,9 +1,9 @@
 #pragma once
 
-// The emitters an eft::Effect is made of. eft::Emitter is the common base, a transform (eft::Srt)
-// kept in the manager's list of emitters. eft::EffectEmitter plays a vfx emitter set; NormalEmitter
-// is its only concrete form. eft::ModelEmitter shows a model instead. Class names come from the
-// RTTI; method and member names are invented (NAME_PROVENANCE.md).
+// The emitters an eft::Effect is made of. eft::Emitter is the common base, a transform (eft::Srt) kept in the
+// manager's list of emitters. eft::EffectEmitter plays a vfx emitter set; NormalEmitter is its only concrete
+// form. eft::ModelEmitter shows a model instead. Class names come from the RTTI; method and member names are
+// invented.
 
 #include <string>
 #include <vector>
@@ -36,18 +36,22 @@ namespace eft {
 
 class Effect;
 
-// A light an emitter has made in its scene's light group (0x60 bytes): a point light and a spot
-// light handle, an id and a name.
+/**
+ * A light an emitter has made in its scene's light group (0x60 bytes): a point light and a spot light handle,
+ * an id and a name.
+ */
 struct EmitterLight {
     gfx::PointLight m_PointLight;  // 0x00
     gfx::SpotLight m_SpotLight;    // 0x20
     u64 m_Id;                      // 0x40: the emitter's m_LightCount when it was made (from 1)
     std::string m_Name;            // 0x48
 
-    // Defaulted: `EmitterLight()` (value-initialised) is all zeroes but the handles' vtables, while
-    // a default-initialised light leaves the id for its maker to set.
+    /**
+     * Defaulted: `EmitterLight()` (value-initialised) is all zeroes but the handles' vtables, while a
+     * default-initialised light leaves the id for its maker to set.
+     */
     EmitterLight() = default;
-    // FAKE: copies with the handles' copies inlined in this file, as main's vector growth has them.
+    // FAKE: copies with the handles' copies inlined in this file, as the original's vector growth has them.
     EmitterLight(const EmitterLight& other)
         : m_PointLight(other.m_PointLight, gfx::PointLight::InlineCopy()),
           m_SpotLight(other.m_SpotLight, gfx::SpotLight::InlineCopy()), m_Id(other.m_Id),
@@ -62,10 +66,12 @@ struct EmitterLight {
 static_assert(sizeof(EmitterLight) == 0x60, "EmitterLight layout");
 static_assert(offsetof(EmitterLight, m_Name) == 0x48, "EmitterLight layout");
 
-// The custom action parameters of an emitter that makes a light (type 100: a point light, 101:
-// a spot light); read by eft's light callbacks. The names are provisional.
+/**
+ * The custom action parameters of an emitter that makes a light (type 100: a point light, 101: a spot light);
+ * read by eft's light callbacks.
+ */
 struct EmitterLightParam {
-    // The bits of m_Flags.
+    /** The bits of m_Flags. */
     enum Flag {
         FLAG_SCALE_RADII = 1 << 0,        // the radii (and a spot's cone angles) follow the emitter's scale
         FLAG_PARTICLE_COLOR = 1 << 1,     // a particle's light takes the particle's colour
@@ -87,14 +93,16 @@ struct EmitterLightParam {
 static_assert(sizeof(EmitterLightParam) == 0x34, "EmitterLightParam layout");
 static_assert(offsetof(EmitterLightParam, m_TargetRotation) == 0x28, "EmitterLightParam layout");
 
-// An emitter's own clock under a sys::time timer, worked out the way sys::time::Timer is: the
-// system flags that stop it, the frame its rate was last worked out on, its scale and its rate.
+/**
+ * An emitter's own clock under a sys::time timer, worked out the way sys::time::Timer is: the system flags
+ * that stop it, the frame its rate was last worked out on, its scale and its rate.
+ */
 struct EmitterTimer {
     explicit EmitterTimer(sys::time::Timer* parent)
         : m_StopFlags(0), m_PendingStopFlags(0), m_Frame(0), m_Scale(1.0f), m_Rate(1.0f),
           m_Parent(parent) {}
 
-    // Once a frame: works out this frame's rate; the rate, or 0 when it was worked out already.
+    /** Once a frame: works out this frame's rate; the rate, or 0 when it was worked out already. */
     f32 update() {
         f32 rate = 0.0f;
         if (m_Frame != sys::g_Counter) {
@@ -126,7 +134,7 @@ static_assert(offsetof(EmitterTimer, m_Parent) == 0x18, "EmitterTimer layout");
 
 class Emitter : public Srt, public nn::util::IntrusiveListBaseNode<Emitter> {
 public:
-    // FAKE: always_inline: main inlines it into both EffectEmitter and ModelEmitter's constructors;
+    // FAKE: always_inline: the original inlines it into both EffectEmitter and ModelEmitter's constructors;
     // clang outlines it once there are two callers.
     __attribute__((always_inline))
     Emitter(u32 category, gfx::SceneObj* scene, const char* name, const EffectData* data)
@@ -141,26 +149,26 @@ public:
           m_CullsNear(data->m_CullDepth != 0.0f), m_CullDepth(data->m_CullDepth) {
         setBillboard(scene->m_Camera);
     }
-    // FAKE: the global operator new's body as a class one. Main reloads the effect's data after
+    // FAKE: the global operator new's body as a class one. The original reloads the effect's data after
     // allocating an emitter, which only a non-builtin allocation function gives.
     static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
-    ~Emitter() override;                          // 0x710092dec8
-    void updateBind() override;                   // 0x710092eb60
+    ~Emitter() override;
+    void updateBind() override;
     virtual bool calc() = 0;
     virtual void kill() = 0;
     virtual void pause() = 0;
     virtual void resume() = 0;
-    virtual bool isLoop();                        // 0x7100930a3c
-    virtual void setVisible(bool visible);        // 0x7100930a44
-    virtual bool isVisible();                     // 0x7100930a48
-    virtual void setStopCalc(bool stop);          // 0x7100930a50
-    virtual void setEmissionRatioScale(f32 scale);     // 0x7100930a54
-    virtual void setEmissionIntervalScale(f32 scale);  // 0x7100930a58
-    virtual void setParticleLifeScale(f32 scale);      // 0x7100930a5c
-    virtual void setColor0(const float32x4_t* color);  // 0x7100930a60
-    virtual void setColor1(const float32x4_t* color);  // 0x7100930a64
-    virtual void draw();                          // 0x710092eb5c
-    virtual void finalize();                      // 0x710092eb64
+    virtual bool isLoop();
+    virtual void setVisible(bool visible);
+    virtual bool isVisible();
+    virtual void setStopCalc(bool stop);
+    virtual void setEmissionRatioScale(f32 scale);
+    virtual void setEmissionIntervalScale(f32 scale);
+    virtual void setParticleLifeScale(f32 scale);
+    virtual void setColor0(const float32x4_t* color);
+    virtual void setColor1(const float32x4_t* color);
+    virtual void draw();
+    virtual void finalize();
 
     // 0xa8: the node in the manager's list of emitters
     Effect* m_Effect;  // 0xb8
@@ -189,9 +197,9 @@ public:
     u8 pad_13c[0x140 - 0x13c];
     std::vector<EmitterLight> m_Lights;  // 0x140
 
-    // Destroys the light with id `id` and drops it from m_Lights (0x710092e8ac).
+    /** Destroys the light with id `id` and drops it from m_Lights. */
     void destroyLight(u64 id);
-    // A copy of the spot light called `name`, or an empty entry (0x710092e138).
+    /** A copy of the spot light called `name`, or an empty entry. */
     EmitterLight findSpotLight(const std::string& name) const;
     bool m_CullsNear;  // 0x158
     f32 m_CullDepth;  // 0x15c: EffectData::m_CullDepth
@@ -202,21 +210,22 @@ static_assert(offsetof(Emitter, m_ScreenViewproj) == 0xf0, "Emitter layout");
 static_assert(offsetof(Emitter, m_ScreenPosToggle) == 0x130, "Emitter layout");
 static_assert(offsetof(Emitter, m_CullDepth) == 0x15c, "Emitter layout");
 
-// A copy of the emitter's light `id`, or an empty light (inlined in its callers, the light
-// callbacks of emitter.cpp).
+/** A copy of the emitter's light `id`, or an empty light. */
 EmitterLight FindLight(const Emitter* emitter, u64 id);
 
 class EffectEmitter : public Emitter {
 public:
-    // Creates the emitter set `name` of vfx resource `resourceId` (0xff for none; the set
-    // "Unknown" of resource 0 stands in) in `scene` (0x710092eb68).
+    /**
+     * Creates the emitter set `name` of vfx resource `resourceId` (0xff for none; the set "Unknown" of
+     * resource 0 stands in) in `scene`.
+     */
     EffectEmitter(u32 category, gfx::SceneObj* scene, s32 resourceId, const char* name,
                   const EffectData* data);
-    ~EffectEmitter() override;                    // 0x71009308a0
-    void kill() override;                         // 0x710092f12c
-    void draw() override;                         // 0x710092f184
-    void updateBind() override;                   // 0x710092f188
-    void finalize() override;                     // 0x710092f18c
+    ~EffectEmitter() override;
+    void kill() override;
+    void draw() override;
+    void updateBind() override;
+    void finalize() override;
 
     nn::vfx::Handle m_Handle;  // 0x160
     // One of the set's emitters has a custom shader: the set is calculated while hidden.
@@ -226,8 +235,10 @@ static_assert(sizeof(EffectEmitter) == 0x180, "EffectEmitter layout");
 static_assert(offsetof(EffectEmitter, m_Handle) == 0x160, "EffectEmitter layout");
 static_assert(offsetof(EffectEmitter, m_HasCustomShader) == 0x170, "EffectEmitter layout");
 
-// The work buffer a vfx emitter of calculation type 7 gets (nn::vfx::Emitter::m_pUserData; read
-// by the custom field callback, 0x710092bf10). Only its size is known here.
+/**
+ * The work buffer a vfx emitter of calculation type 7 gets (nn::vfx::Emitter::m_pUserData; read by the custom
+ * field callback). Only its size is known here.
+ */
 struct EmitterWork {
     f32 m_Wrap[6];
     u8 pad_18[0x20 - 0x18];
@@ -243,20 +254,20 @@ public:
                   const EffectData* data)
         : EffectEmitter(category, scene, resourceId, name, data), m_IsVisible(true),
           m_IsStopCalc(false) {}
-    bool calc() override;                         // 0x710092f190
-    void pause() override;                        // 0x710092f4b8
-    void resume() override;                       // 0x710092f50c
-    bool isLoop() override;                       // 0x710092f564
-    void setVisible(bool visible) override;       // 0x7100930a1c
-    bool isVisible() override;                    // 0x7100930a28
-    void setStopCalc(bool stop) override;         // 0x7100930a30
-    void setEmissionRatioScale(f32 scale) override;     // 0x710092f5c8
-    void setEmissionIntervalScale(f32 scale) override;  // 0x710092f5f0
-    void setParticleLifeScale(f32 scale) override;      // 0x710092f618
-    void setColor0(const float32x4_t* color) override;  // 0x710092f640
-    void setColor1(const float32x4_t* color) override;  // 0x710092f668
-    void draw() override;                         // 0x710092f690
-    void updateBind() override;                   // 0x710092f694
+    bool calc() override;
+    void pause() override;
+    void resume() override;
+    bool isLoop() override;
+    void setVisible(bool visible) override;
+    bool isVisible() override;
+    void setStopCalc(bool stop) override;
+    void setEmissionRatioScale(f32 scale) override;
+    void setEmissionIntervalScale(f32 scale) override;
+    void setParticleLifeScale(f32 scale) override;
+    void setColor0(const float32x4_t* color) override;
+    void setColor1(const float32x4_t* color) override;
+    void draw() override;
+    void updateBind() override;
 
     bool m_IsVisible;   // 0x171
     bool m_IsStopCalc;  // 0x172
@@ -268,19 +279,19 @@ static_assert(offsetof(NormalEmitter, m_IsStopCalc) == 0x172, "NormalEmitter lay
 
 class ModelEmitter : public Emitter {
 public:
-    // Shows the model `name` of the resource file `file` (0x710092f698).
+    /** Shows the model `name` of the resource file `file`. */
     ModelEmitter(u32 category, gfx::SceneObj* scene, const char* name, fs::File* file,
                  const EffectData* data);
-    ~ModelEmitter() override;                     // 0x71009302dc
-    bool calc() override;                         // 0x710093038c
-    void kill() override;                         // 0x7100930a68
-    void pause() override;                        // 0x7100930794
-    void resume() override;                       // 0x71009307f4
-    bool isLoop() override;                       // 0x7100930850
-    void draw() override;                         // 0x7100930898
-    void updateBind() override;                   // 0x710093089c
+    ~ModelEmitter() override;
+    bool calc() override;
+    void kill() override;
+    void pause() override;
+    void resume() override;
+    bool isLoop() override;
+    void draw() override;
+    void updateBind() override;
 
-    // The part of calc that moves and places the model once its delay is over.
+    /** The part of calc that moves and places the model once its delay is over. */
     inline void updateTransform();
 
     bool m_IsKilled;  // 0x160

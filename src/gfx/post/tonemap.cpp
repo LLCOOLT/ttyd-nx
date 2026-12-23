@@ -13,12 +13,11 @@
 namespace gfx {
 namespace post {
 
-// 0x7100913ddc
 Tonemap::Tonemap(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
     nn::gfx::Device* device = &m_Manager->m_Device;
     // One shader per vignette variant, without and with the exponent curve.
-    // Kept (possibly original): the loop stays rolled, as in main.
+    // Kept (possibly original): the loop stays rolled, as in the original.
     #pragma clang loop unroll(disable)
     for (s32 i = 0; i < VARIANT_COUNT; i++) {
         m_LinearShaders[i] = std::make_shared<Shader>("tonemap", "tonemap");
@@ -47,15 +46,13 @@ Tonemap::Tonemap(Manager& manager)
     m_Vignette.m_IsEllipse = true;
 }
 
-// 0x7100914228
 Tonemap::~Tonemap() {
     nn::gfx::Device* device = &m_Manager->m_Device;
     m_ParamBuffer.finalize();
     m_Sampler.Finalize(device);
 }
 
-// Stays U: identical but for the register of the flushed buffer (x20 here, x19 in main).
-// 0x710091447c
+/** Writes the constant buffer. */
 void Tonemap::calc() {
     ScreenSpaceObj::calc();
     Params* params = m_ParamBuffer.map<Params>();
@@ -85,9 +82,10 @@ void Tonemap::calc() {
     m_ParamBuffer.unmap();
 }
 
-// Turns the bright scene colours into those of the display and darkens the edges of the picture when the vignette is
-// on.
-// 0x71009145ac
+/**
+ * Turns the bright scene colours into those of the display and darkens the edges of the picture when the
+ * vignette is on.
+ */
 void Tonemap::draw(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     buffer.current().SetBlendState(&m_Blend);
@@ -110,8 +108,10 @@ void Tonemap::draw(CommandBuffer& buffer) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
-// Reads or writes the "tonemap" and "vignette" parameters of a render parameter file. Values the file leaves out get
-// their defaults.
+/**
+ * Reads or writes the "tonemap" and "vignette" parameters of a render parameter file. Values the file leaves
+ * out get their defaults.
+ */
 void Tonemap::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         m_Curve.m_MaxBrightness = 1.0f;
@@ -150,22 +150,23 @@ void Tonemap::exchangeParams(ParamArchive& archive) {
 }  // namespace post
 }  // namespace gfx
 
-// The cell lookups of CCollisionScene's face grid sit here in main, after Tonemap's methods.
+// The cell lookups of CCollisionScene's face grid. They belong to the collision code; the game has them after
+// Tonemap's functions.
 namespace {
 
-// Spreads the bits of `v` to the even bits of the result.
+/** Spreads the bits of `v` to the even bits of the result. */
 inline u32 SpreadBits(u8 v) {
     u32 x = (v | (v << 4)) & 0x0f0f;
     x = (x | (x << 2)) & 0x3333;
     return (x | (x << 1)) & 0x5555;
 }
 
-// The Morton code of the cell (`a`, `b`).
+/** The Morton code of the cell (`a`, `b`). */
 inline u32 MortonCode(u8 a, u8 b) {
     return SpreadBits(a) | (SpreadBits(b) << 1);
 }
 
-// The number of leading zero bits of `x`, by successive halving.
+/** The number of leading zero bits of `x`, by successive halving. */
 inline u32 LeadingZeros(u32 x) {
     u32 n = 0;
     if (x <= 0xffff) {
@@ -192,7 +193,7 @@ inline u32 LeadingZeros(u32 x) {
 
 }  // namespace
 
-// 0x7100914c9c
+/** The number of the cell that holds both corners of the box `code` (two corners in Morton order). */
 s32 CCollisionScene::FaceLists::GetCellIndex(const u8* code) const {
     u32 low = MortonCode(code[0], code[2]);
     u32 high = MortonCode(code[1], code[3]);
@@ -210,9 +211,12 @@ s32 CCollisionScene::FaceLists::GetCellIndex(const u8* code) const {
     return index + static_cast<s32>(mask) / 3;
 }
 
-// The cell of the collision grid's tree that holds a box: the smallest one that contains both corners in `code`.
-// 0x7100914e04
-// FAKE: noinline: main calls it out of line from CollisionStep::checkMeshes and FaceLists::GetEntries.
+/**
+ * The cell of the collision grid's tree that holds a box: the smallest one that contains both corners in
+ * `code`.
+ */
+// FAKE: noinline: the original calls it out of line from CollisionStep::checkMeshes and
+// FaceLists::GetEntries.
 __attribute__((noinline)) CCollisionScene::FaceLists::Cell CCollisionScene::FaceLists::GetCell(const u8* code) const {
     u32 low = MortonCode(code[0], code[2]);
     u32 high = MortonCode(code[1], code[3]);

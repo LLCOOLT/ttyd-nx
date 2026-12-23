@@ -12,10 +12,10 @@ How the game registers its script API:
 This tool emulates every static constructor (constant propagation over adrp/add/mov/movk/ldr/str,
 with .bss starting zeroed), follows each list from its head, and separately scans for direct
 engine calls through the asIScriptEngine vtable. It writes build/tables/script_api.csv (never
-committed; tools/setup.py --tables makes it), one row per registration,
-and with --apply puts a mangled C++ name on each native whose name can be derived without guessing (see derive_name). --verify compiles every derived name with clang and compares.
+committed; tools/setup.py --tables makes it), one row per registration. With --apply it puts a mangled
+C++ name on each native whose name can be derived without guessing (see derive_name). --verify
+compiles every derived name with clang and compares.
 
-Usage:
   python tools/name_registrations.py [--apply] [--verify]
   python tools/name_registrations.py --show <call site>
 """
@@ -636,8 +636,7 @@ PRIMS = {"void": "v", "bool": "b", "int8": "a", "int16": "s", "int": "i", "int32
          "uint8": "h", "uint16": "t", "uint": "j", "uint32": "j", "uint64": "m", "float": "f", "double": "d"}
 STRINGS = {"string", "::string"}  # C++ class as::string (N2as6stringE in RTTI strings), not std::string
 # Registered script value types whose C++ class is known, keyed by the qualified script name.
-# Evidence: natives whose exact C++ signature is spelled out by a lambda typeinfo string
-# (tools/name_lambdas.py), e.g. `void chr::SetLightVisibleAll(Handle handle, bool visible)` is
+# Evidence: natives whose exact C++ signature is spelled out by a lambda's type name in main, e.g. `void chr::SetLightVisibleAll(Handle handle, bool visible)` is
 # `SetLightVisibleAll(wld::chr::ChrHandle, bool)`. See docs/NAME_PROVENANCE.md.
 TYPE_MAP = {
     "chr::Handle": ("wld", "chr", "ChrHandle"),
@@ -824,8 +823,7 @@ def derive_name(r, decl, ns, obj, typedefs, objtypes=(), local=False):
 
 # AngelScript itself and its add-ons; natives here belong to the library and are not named here.
 LIBRARY_RANGE = (0xB0000, 0x190000)
-# Script namespaces whose natives are named while they are decompiled in src/; unnamed rows
-# there are left for that work.
+# Script namespaces whose natives are named by hand.
 HAND_NAMED_NS = ("math",)
 API_CSV = os.path.join(paths.TABLES, "script_api.csv")
 API_HEADER = ["Address", "Kind", "Namespace", "ObjectType", "Declaration", "CallConv", "CallSite",
@@ -1128,7 +1126,7 @@ def show_site(img, site, before=12, after=4):
 def main():
     import argparse
     from collections import Counter
-    ap = argparse.ArgumentParser(description=__doc__)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--apply", action="store_true", help="write the derived names into data/functions.csv")
     ap.add_argument("--show", metavar="CALLSITE", help="disassemble around one call site")
     ap.add_argument("--verify", action="store_true", help="check the mangled names against clang")

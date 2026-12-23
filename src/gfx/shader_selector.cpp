@@ -1,6 +1,5 @@
-// gfx::ShaderSelector: the programs of every static option combination of a shading model, and
-// the one for a set of option values. Its own file: main passes ShaderVariations::build the
-// lengths it does not read (a call into another unit).
+// gfx::ShaderSelector: the programs of every static option combination of a shading model, and the one for a
+// set of option values.
 
 #include <cstring>
 
@@ -13,7 +12,7 @@
 
 namespace gfx {
 
-// 0x7100a8c310
+/** Builds the programs of every combination of the static options of shading model `name` of `archive`. */
 void ShaderSelector::initialize(const char* archive, size_t archiveLength, const char* name, size_t nameLength) {
     ShaderVariations variations;
     variations.m_Options.reserve(16);
@@ -31,7 +30,7 @@ void ShaderSelector::initialize(const char* archive, size_t archiveLength, const
     m_ShadingModel = model;
 }
 
-// 0x7100a8c794
+/** The program for the option values `values` (options not among them take 0). */
 const std::shared_ptr<Shader>& ShaderSelector::select(const OptionValue* values, size_t count) const {
     const nn::g3d::ResShadingModel* model = m_Programs[0]->m_ShadingModel;
     ShaderVariations::Combination combination;

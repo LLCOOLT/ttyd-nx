@@ -9,7 +9,7 @@
 
 namespace gfx {
 
-// The texture `name` of the archive of `entry`, or null.
+/** The texture `name` of the archive of `entry`, or null. */
 static nn::gfx::ResTexture* FindInEntry(const TextureLibrary::Entry& entry, const char* name) {
     s32 index = entry.m_Archive->GetTextureDic()->FindIndex(name);
     if (index == -1) {
@@ -18,12 +18,12 @@ static nn::gfx::ResTexture* FindInEntry(const TextureLibrary::Entry& entry, cons
     return entry.m_Archive->GetResTexture(index);
 }
 
-// The descriptor slot of `texture`, invalid for none.
+/** The descriptor slot of `texture`, invalid for none. */
 static nn::gfx::DescriptorSlot SlotOf(const nn::gfx::ResTexture* texture) {
     return texture != nullptr ? texture->GetUserDescriptorSlot() : nn::gfx::DescriptorSlot();
 }
 
-// The view and descriptor slot of `texture`.
+/** The view and descriptor slot of `texture`. */
 static nn::g3d::TextureRef RefOf(const nn::gfx::ResTexture* texture) {
     nn::g3d::TextureRef ref;
     ref.pTextureView = texture->GetTextureView();
@@ -31,8 +31,10 @@ static nn::g3d::TextureRef RefOf(const nn::gfx::ResTexture* texture) {
     return ref;
 }
 
-// Whether every start-up archive is loaded (and there is one): the flag of the first archive
-// not loaded ends the walk.
+/**
+ * Whether every start-up archive is loaded (and there is one): the flag of the first archive not loaded ends
+ * the walk.
+ */
 static bool IsStartupLoaded(const TextureLibrary& library) {
     if (library.m_Entries.empty()) {
         return false;
@@ -47,7 +49,7 @@ static bool IsStartupLoaded(const TextureLibrary& library) {
     return loaded;
 }
 
-// 0x710024a9f0
+/** Loads the start-up textures. */
 void TextureLibrary::loadStartup() {
     static const struct {
         const char* m_Path;
@@ -69,7 +71,10 @@ void TextureLibrary::loadStartup() {
     }
 }
 
-// 0x710024b104
+/**
+ * Opens the archive `path` into group `group` of the map's or the display positions' textures unless it is
+ * there already.
+ */
 void TextureLibrary::loadMap(s32 group, const char* path) {
     if (!fs::g_Manager->exists(path)) {
         return;
@@ -87,9 +92,10 @@ void TextureLibrary::loadMap(s32 group, const char* path) {
     m_MapEntries.emplace_back(entry);
 }
 
-// Starts loading the texture file of a display position set for `group`. A file that is missing or already in that
-// group is skipped.
-// 0x710024b4a8
+/**
+ * Starts loading the texture file of a display position set for `group`. A file that is missing or already in
+ * that group is skipped.
+ */
 void TextureLibrary::loadDispos(s32 group, const char* path) {
     if (!fs::g_Manager->exists(path)) {
         return;
@@ -107,7 +113,7 @@ void TextureLibrary::loadDispos(s32 group, const char* path) {
     m_DisposEntries.emplace_back(entry);
 }
 
-// 0x710024a8f4
+/** Takes the archive of each entry whose file has become ready. */
 void TextureLibrary::update() {
     std::vector<Entry>* lists[] = {&m_Entries, &m_MapEntries, &m_DisposEntries};
     for (std::vector<Entry>* list : lists) {
@@ -120,11 +126,10 @@ void TextureLibrary::update() {
     }
 }
 
-// 0x710024bf2c
+/** The descriptor slot of texture `name` in group `group`, invalid if none. */
 nn::gfx::DescriptorSlot TextureLibrary::findTexture(s32 group, const char* name) {
-    // The three searches share one return: main merges them on the archive and on the index.
     nn::gfx::ResTextureFile* archive;
-    s64 index;  // FAKE: FindIndex returns an int; the wide local gives main's -1 test and merged index
+    s64 index;  // FAKE: FindIndex returns an int; the wide local gives the original's -1 test and merged index
     if (IsStartupLoaded(*this)) {
         for (const Entry& entry : m_Entries) {
             if (entry.m_Group == group) {
@@ -159,7 +164,7 @@ found:
     return SlotOf(archive->GetResTexture(index));
 }
 
-// 0x710024b5f0
+/** The same, or the first default texture (group 8) when there is none. */
 nn::g3d::TextureRef TextureLibrary::findTextureOrDefault(s32 group, const char* name) {
     nn::g3d::TextureRef ref = {};
     if (!IsStartupLoaded(*this)) {
@@ -201,7 +206,7 @@ nn::g3d::TextureRef TextureLibrary::findTextureOrDefault(s32 group, const char* 
     return RefOf(fallback);
 }
 
-// 0x710024ba40
+/** The texture `arg` asks for among the loaded entries of [begin, end), or null. */
 nn::gfx::ResTexture* TextureLibrary::find(const FindArg& arg, const Entry* begin, const Entry* end) {
     nn::gfx::ResTexture* result;
     for (const Entry* entry = begin; entry != end; ++entry) {
@@ -252,7 +257,7 @@ done:
     return result;
 }
 
-// 0x710024b9a4
+/** Texture `prefix + name` of group `group`, or no texture. */
 nn::g3d::TextureRef TextureLibrary::findTexture(s32 group, const std::string& prefix, const std::string& name) {
     nn::g3d::TextureRef ref = {};
     if (!IsStartupLoaded(*this)) {
@@ -273,6 +278,7 @@ nn::g3d::TextureRef TextureLibrary::findTexture(s32 group, const std::string& pr
     return ref;
 }
 
+/** Whether `index` lies within `count` textures. The count itself passes too. */
 bool DarknessFilter::LoadedFile::isInRange(size_t count, size_t index) { return count >= index; }
 
 }  // namespace gfx

@@ -22,18 +22,13 @@
 // Kept (possibly original): hidden visibility: main reaches these directly, as from the file that defines them.
 #define HIDDEN __attribute__((visibility("hidden")))
 
-namespace rsh_00_native {
-}  // namespace rsh_00_native
-
-using namespace rsh_00_native;
-
 namespace rsh_00 {
 
-// The moamoas' hooks of the crowd (hidden: they are in this file in main).
-HIDDEN void initMoamoa();    // 0x7100a5f7d0
-HIDDEN void updateMoamoa();  // 0x7100a60220
+/** The moamoas' hooks of the crowd. */
+HIDDEN void initMoamoa();
+HIDDEN void updateMoamoa();
 
-// A moamoa of the crowd (0x40 bytes).
+/** A moamoa of the crowd (0x40 bytes). */
 struct Moamoa {
     u16 m_Flags;      // MOAMOA_FLAG_*
     s16 m_Seq;        // its step, MOAMOA_SEQ_* (evt_moamoa_set_seq_all)
@@ -58,8 +53,7 @@ const s16 MOAMOA_SEQ_PAUSE = 2;   // waits it out and picks a direction
 const s16 MOAMOA_SEQ_APPEAR = 3;  // pops out of its place (40 frames)
 const s16 MOAMOA_SEQ_STAY = 4;    // sits at its place
 
-// An animation of the crowd's entries (0x30 bytes): the run of entries with one character and
-// animation.
+/** An animation of the crowd's entries (0x30 bytes): the run of entries with one character and animation. */
 struct MoamoaAnim {
     char m_Chr[16];   // 0x00
     char m_Anim[16];  // 0x10
@@ -70,8 +64,7 @@ struct MoamoaAnim {
     s32 m_Num;        // 0x2c: the number of entries
 };
 
-// The moamoas (0x618 bytes; 0x7102610460; the crowd's hooks allocate them). Hidden: they are in
-// this file in main.
+/** The moamoas; the crowd's hooks allocate them. */
 struct MoamoaWork {
     u8 pad_0[0x4];
     s32 m_Count;
@@ -84,7 +77,7 @@ extern __attribute__((visibility("hidden"))) MoamoaWork* g_MoamoaWork;
 
 }  // namespace rsh_00
 
-// The moamoas of the crowd (0x7100f01e58; in .data in main, so initMoamoa walks it to the null entry).
+/** The moamoas of the crowd, ended by a null entry. */
 static wld::fld::nannpc::Entry s_Entries[] = {
     {"モアモア", "N_WaitC1", 0.0f},
     {"モアモア", "N_WaitC1", 2.0f},
@@ -109,7 +102,7 @@ static wld::fld::nannpc::Entry s_Entries[] = {
     {nullptr, nullptr, 0.0f},
 };
 
-// Sets up the moamoa crowd of the map, sized after the map.
+/** Sets up the moamoa crowd of the map, sized after the map. */
 static void ExtEntry() {
     s32 num;
     const char* map = pouch::g_PouchData->mapName.c_str();
@@ -130,9 +123,10 @@ static void ExtEntry() {
     as::Context::current()->done();
 }
 
-// Makes moamoa `no` appear at `pos` (step 3), with its sound; the first time, its crowd NPC is
-// turned to -45 degrees.
-// 0x7100a5f520
+/**
+ * Makes moamoa `no` appear at `pos` (step 3), with its sound; the first time, its crowd NPC is turned to -45
+ * degrees.
+ */
 static void evt_moamoa_set_one(s32 no, math::Vec3& pos) {
     rsh_00::Moamoa* moamoas = rsh_00::g_MoamoaWork->m_Moamoas;
     rsh_00::Moamoa* moamoa = &moamoas[no];
@@ -152,7 +146,7 @@ static void evt_moamoa_set_one(s32 no, math::Vec3& pos) {
     as::Context::current()->done();
 }
 
-// Brings every moamoa at least to step `seq`.
+/** Brings every moamoa at least to step `seq`. */
 static void evt_moamoa_set_seq_all(s32 seq) {
     rsh_00::MoamoaWork* work = rsh_00::g_MoamoaWork;
     rsh_00::Moamoa* moamoa = work->m_Moamoas;
@@ -164,13 +158,13 @@ static void evt_moamoa_set_seq_all(s32 seq) {
     as::Context::current()->done();
 }
 
-// A random number from `min` to `max`.
+/** A random number from `min` to `max`. */
 static inline f32 RandRange(f32 min, f32 max) {
     std::uniform_int_distribution<s32> dist(0, 0x7fff);
     return min + (max - min) * (dist(math::g_RandomEngine) / 32767.0f);
 }
 
-// Gives `moamoa` the animation `anim` of `chr`, restarting it if it changes.
+/** Gives `moamoa` the animation `anim` of `chr`, restarting it if it changes. */
 static inline void SetMoamoaAnim(rsh_00::Moamoa* moamoa, const char* chr, const char* anim) {
     rsh_00::MoamoaWork* work = rsh_00::g_MoamoaWork;
     rsh_00::MoamoaAnim* a = work->m_Anims;
@@ -186,7 +180,7 @@ static inline void SetMoamoaAnim(rsh_00::Moamoa* moamoa, const char* chr, const 
     }
 }
 
-// Hides crowd NPC `npc` under the map and sets moamoa `moamoa` waiting with its animation.
+/** Hides crowd NPC `npc` under the map and sets moamoa `moamoa` waiting with its animation. */
 static inline void ResetMoamoa(wld::fld::nannpc::MassNpc* npc, rsh_00::Moamoa* moamoa) {
     npc->mtx = math::Mtx43::Identity();
     npc->flags |= 5;
@@ -197,10 +191,7 @@ static inline void ResetMoamoa(wld::fld::nannpc::MassNpc* npc, rsh_00::Moamoa* m
     SetMoamoaAnim(moamoa, "モアモア", "N_WaitC1");
 }
 
-// Runs `f` with two name buffers: a character's and an animation's. Main keeps the buffers above
-// the crowd's places in the frame (an inlined callee's locals come first), the character's sharing
-// its slot with RandRange's distribution; inside `f` they are plain pointers, so the loop reloads
-// the animation's first char as main does.
+/** Runs `f` with two name buffers: a character's and an animation's. */
 template <typename F>
 static inline void WithAnimNames(F f) {
     char chr[32];
@@ -208,9 +199,10 @@ static inline void WithAnimNames(F f) {
     f(chr, anim);
 }
 
-// Sets up the moamoas: groups of 80 in blocks at the map's places (the first 35 of each in a
-// 7-wide grid), and on rsh_00 the rest on the slope past x 37.5, already turned.
-// 0x7100a5f7d0
+/**
+ * Sets up the moamoas: groups of 80 in blocks at the map's places (the first 35 of each in a 7-wide grid),
+ * and on rsh_00 the rest on the slope past x 37.5, already turned.
+ */
 void rsh_00::initMoamoa() {
     math::Vec3 bases[4] = {};
     s32 groups;
@@ -338,16 +330,15 @@ void rsh_00::initMoamoa() {
     }
 }
 
-// Moves the moamoas through their steps (a delay, a pause, a pop out of their place over 40
-// frames), then picks each changed animation's pose.
-// 0x7100a60220
+/**
+ * Moves the moamoas through their steps (a delay, a pause, a pop out of their place over 40 frames), then
+ * picks each changed animation's pose.
+ */
 void rsh_00::updateMoamoa() {
     MoamoaWork* work = g_MoamoaWork;
     if (work->m_Count <= 0) {
         return;
     }
-    // The counter is declared first: its loop phi then comes first, and LSR keeps `i` itself as the
-    // induction variable (main's `sub w8, w24, #9` in the delay step) rather than `i - 9`.
     s32 i = 0;
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table.get();
     Moamoa* moamoa = work->m_Moamoas;
@@ -379,11 +370,7 @@ void rsh_00::updateMoamoa() {
                 if (moamoa->m_Se.isValid()) {
                     snd::se::SetPos(moamoa->m_Se, snd::fnd::Vec3(moamoa->m_Pos.get_x(), moamoa->m_Pos.get_y(), moamoa->m_Pos.get_z()));
                 }
-                // Main reads the flags before the IntplValue call (`ldurh w23` kept across it): the
-                // call is written in each branch and hoisted above the test. The position is written
-                // one component at a time (a lane insert per component), and the sine and cosine come
-                // from math::SinRad/CosRad, inlined only at the link (their reductions keep
-                // `radian * Float1Divided2Pi`, as main's `fmul s4, s1, s9`).
+                // The position is written one component at a time.
                 if (moamoa->m_Flags & MOAMOA_FLAG_APPEARED) {
                     f32 dist = IntplValue(5.0f, 0.0f, 2, static_cast<s32>(moamoa->m_SeqTimer), 40, false);
                     npc->pos.set_x(moamoa->m_Pos.get_x());
@@ -406,7 +393,6 @@ void rsh_00::updateMoamoa() {
         }
     }
 
-    // Fresh variables, the moamoa first: main steps the moamoa before the NPC in this loop's latch.
     Moamoa* animMoamoa = g_MoamoaWork->m_Moamoas;
     wld::fld::nannpc::MassNpc* animNpc = wld::fld::nannpc::GetMassWork().table.get();
     for (s32 i = 0; i < g_MoamoaWork->m_Count; i++, animMoamoa++, animNpc++) {
@@ -423,14 +409,14 @@ void rsh_00::updateMoamoa() {
             moamoa->m_AnimStart = pouch::g_PouchData->fieldTime;
         }
         if (moamoa->m_Anim == 0) {
-            // Main passes m_Num - 1 as the upper bound (`sub w8, w8, #1`), not m_First + m_Num - 1.
+            // The upper bound is m_Num - 1, not m_First + m_Num - 1.
             std::uniform_int_distribution<s32> dist(anim->m_First, anim->m_Num - 1);
             npc->texId = dist(math::g_RandomEngine);
         }
     }
 }
 
-// The script API of namespace `rsh_00`.
+/** The script API of namespace `rsh_00`. */
 static as::RegisterGlobalFunction s_ExtEntry("rsh_00", asFUNCTION(ExtEntry), "void ExtEntry(void)");
 static as::RegisterGlobalFunction s_evt_moamoa_set_one("rsh_00", asFUNCTION(evt_moamoa_set_one), "void evt_moamoa_set_one(int no, math::Vec3& pos)");
 static as::RegisterGlobalFunction s_evt_moamoa_set_seq_all("rsh_00", asFUNCTION(evt_moamoa_set_seq_all), "void evt_moamoa_set_seq_all(int seq)");

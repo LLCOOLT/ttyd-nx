@@ -1,8 +1,7 @@
 #pragma once
 
-// gfx::DecalRendererOnOcclusion (RTTI names). Only the slot 2 override and the parameters are
-// decompiled so far; their names come from the property sets ("occlusiondecal",
-// "occlusiondecal_postlighting"), the rest of the members are not mapped yet.
+// gfx::DecalRendererOnOcclusion (RTTI names). The parameter names come from the property sets
+// ("occlusiondecal", "occlusiondecal_postlighting").
 
 #include <stddef.h>
 #include <memory>
@@ -25,30 +24,34 @@ class Shader;
 
 class DecalRendererOnOcclusion : public RenderObj {
 public:
-    // How the decals blend (RTTI names the type; the values are named after the blend each
-    // picks, and are also the Pass values: the mode is stored in m_Pass).
+    /**
+     * How the decals blend (RTTI names the type; the values are named after the blend each picks, and are
+     * also the Pass values: the mode is stored in m_Pass).
+     */
     enum BlendMode : s32 {
         BLEND_MODE_MIN_ALPHA = 1,  // the smaller alpha, colour kept (the occlusion pass)
         BLEND_MODE_MULTIPLY = 2,   // the colour multiplied (the post-lighting pass)
     };
 
-    // Draws the decals of `renderer` (0x71003a457c).
+    /** Draws the decals of `renderer`. */
     DecalRendererOnOcclusion(Manager& manager, ::util::PtrHolder<DecalRenderer> renderer, BlendMode mode);
-    ~DecalRendererOnOcclusion() override;  // 0x71003a4bc4
-    // Writes the opacity (the source's, if any) into the constant buffer (0x71003a4e54).
+    ~DecalRendererOnOcclusion() override;
+    /** Writes the opacity (the source's, if any) into the constant buffer. */
     void calc() override;
-    void draw(CommandBuffer& buffer) override;  // 0x71003a4ee0
+    void draw(CommandBuffer& buffer) override;
 
-    // When the decals are drawn; picks the property set of the "visible" parameter.
+    /** When the decals are drawn; picks the property set of the "visible" parameter. */
     enum Pass {
         PASS_OCCLUSION = 1,     // "occlusiondecal"
         PASS_POST_LIGHTING = 2, // "occlusiondecal_postlighting"
     };
 
-    // Nothing to wait for: the caller may delete the object at once (0x71003a57dc).
+    /** Nothing to wait for: the caller may delete the object at once. */
     bool destroy() override;
-    // "visible" in the property set of the pass, and the shared "occlusiondecal/opacity", which
-    // a renderer drawing with another's opacity does not write (0x71003a54cc).
+    /**
+     * "visible" in the property set of the pass, and the shared "occlusiondecal/opacity", which a renderer
+     * drawing with another's opacity does not write.
+     */
     void exchangeParams(ParamArchive& archive) override;
 
     DecalRenderer* m_Renderer;  // 0x598: whose decals are drawn
@@ -61,10 +64,9 @@ public:
     nn::gfx::DepthStencilState m_DepthTest;     // 0x618
     nn::gfx::DepthStencilState m_DepthTestOff;  // 0x634
     s32 m_Pass;      // 0x650: a Pass (the constructor's BlendMode)
-    // The shader variations and the number of values of each option, which give a variation's
-    // index (provisional names).
+    // The shader variations and the number of values of each option, which give a variation's index.
     DecalShader m_Shader;  // 0x658
-    // The depth texture's sampler (the first) and an unused one, both default (provisional name).
+    // The depth texture's sampler (the first) and an unused one, both default.
     util::Sampler m_Samplers[2];                     // 0x688
     UniformBuffer m_Uniform;  // 0x788: an OcclusionBlock
     f32 m_Opacity;   // 0x828

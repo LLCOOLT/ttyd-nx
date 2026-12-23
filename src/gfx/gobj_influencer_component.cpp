@@ -10,14 +10,12 @@
 
 namespace gfx {
 
-// FAKE: defined here and not in the header: inlined into
-// DefaultObj::_createComponents at link time.
+// FAKE: defined here and not in the header: inlined into DefaultObj::_createComponents at link time.
 GobjInfluencerComponent::GobjInfluencerComponent() = default;
 
 GobjInfluencerComponent::~GobjInfluencerComponent() {}
 
-// Inlined into its one caller, DefaultObj::_createComponents; the two vector assignments stay
-// here (0x71003a9c78, 0x71003a9dfc).
+/** Inlined into its one caller, DefaultObj::_createComponents; the two vector assignments stay here. */
 void GobjInfluencerComponent::initialize(models::DefaultObj* model, const std::vector<s32>& bones,
                                          const std::vector<f32>& radii) {
     m_Model = model;
@@ -25,7 +23,7 @@ void GobjInfluencerComponent::initialize(models::DefaultObj* model, const std::v
     m_Radii = radii;
 }
 
-// 0x71003a9b04
+/** Hands the position of each visible bone of m_Bones, with its radius, to the grass. */
 void GobjInfluencerComponent::calc() {
     const nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
     const nn::util::MatrixRowMajor4x3fType* world = model->GetSkeleton()->GetWorldMtxArray();
@@ -40,7 +38,7 @@ void GobjInfluencerComponent::calc() {
             u64 hi;
         };
         const U64Pair* zero = reinterpret_cast<const U64Pair*>(&nn::util::Vector3f::Zero());
-        // FAKE: `lo` is bound to x9, the register it has in main.
+        // FAKE: `lo` is bound to x9, the register it has in the original.
         register u64 lo asm("x9") = zero->lo;
         register u64 hi asm("x10") = zero->hi;
         s32 b = bone;

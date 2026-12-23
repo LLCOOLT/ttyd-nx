@@ -222,7 +222,7 @@ static bool OnTrapFloor(const math::Vec3& pos) {
     if (result.m_Hit.m_Attribute & 8) {
         return false;
     }
-    if (static_cast<char>(result.m_Hit.m_Word28) == 'c') {
+    if (static_cast<char>(result.m_Hit.m_PartWord) == 'c') {
         return false;
     }
     return (result.m_Hit.m_Attribute & 0x80000000) != 0;

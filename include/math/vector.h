@@ -1,18 +1,11 @@
 #pragma once
 
-// The script value types math::Vec2, math::Vec3 and math::Vec4 (registered sizes 8, 16 and 16).
-//
-// Vec3 and Vec4 extend the SDK's nn::util::Vector3f / Vector4f: one float32x4_t, operated on with
-// NEON. A Vec3 keeps 0 in w, which set_z and the operations that could disturb it restore. Vec2
-// is two plain floats.
-//
-// Vec3 has a user-provided copy constructor (a copy of the base) and Vec4 a user-declared
-// destructor, so both are returned through memory (x8) even though they are copied like plain
-// data. Vec3 has no destructor: arrays of records holding a Vec3 are allocated without a new[]
-// cookie (CTreeWiiU::Load, 0x710021e384).
-//
-// Every member is inline: the game inlines them everywhere, and the out-of-line copies in `main`
-// are the ones the script registration (src/math/vector.cpp) takes the address of.
+// The script value types math::Vec2, math::Vec3 and math::Vec4 (registered sizes 8, 16 and 16). Vec3 and Vec4
+// extend the SDK's nn::util::Vector3f / Vector4f: one float32x4_t, operated on with NEON. A Vec3 keeps 0 in
+// w, which set_z and the operations that could disturb it restore. Vec2 is two plain floats.
+// Vec3 has a user-provided copy constructor (a copy of the base) and Vec4 a user-declared destructor, so both
+// are returned through memory even though they are copied like plain data. Vec3 has no destructor: arrays of
+// records holding a Vec3 are allocated without a new[] cookie (CTreeWiiU::Load).
 
 #include <cmath>
 
@@ -81,7 +74,7 @@ public:
     f32 LengthSquared() const { return x * x + y * y; }
     f32 Length() const { return std::sqrt(LengthSquared()); }
 
-    // Scales to length 1; false (and unchanged) for the zero vector.
+    /** Scales to length 1; false (and unchanged) for the zero vector. */
     bool Normalize() {
         bool isZero = x == 0.0f && y == 0.0f;
         if (!isZero) {
@@ -92,7 +85,7 @@ public:
         return !isZero;
     }
 
-    // The angle between the two vectors in radians, 0 if either is zero.
+    /** The angle between the two vectors in radians, 0 if either is zero. */
     f32 Angle(const Vec2& v) const;
 
     f32 x;
@@ -101,8 +94,7 @@ public:
 
 class Vec3 : public nn::util::Vector3f {
 public:
-    // The zero vector, kept in a function-local static (0x7100312ee8; a copy of
-    // Vec3Static::Zero's; provisional name).
+    /** The zero vector, kept in a function-local static (a copy of Vec3Static::Zero's; provisional name). */
     static const Vec3& Zero();
 
     Vec3() { _v = nn::util::neon::VectorZero(); }
@@ -121,6 +113,7 @@ public:
     f32 get_z() const { return vgetq_lane_f32(_v, 2); }
     void set_x(f32 v) { _v = vsetq_lane_f32(v, _v, 0); }
     void set_y(f32 v) { _v = vsetq_lane_f32(v, _v, 1); }
+    /** Sets z and clears the unused fourth lane. */
     void set_z(f32 v) {
         _v = vsetq_lane_f32(v, _v, 2);
         _v = vsetq_lane_f32(0.0f, _v, 3);
@@ -170,14 +163,14 @@ public:
     f32 Length() const { return nn::util::neon::VectorLength(_v); }
     f32 LengthSquared() const { return nn::util::neon::VectorLengthSquared(_v); }
 
-    // Scales to length 1; false for the zero vector, which stays zero.
+    /** Scales to length 1; false for the zero vector, which stays zero. */
     bool Normalize() {
         f32 lengthSquared;
         _v = nn::util::neon::VectorNormalize(&lengthSquared, _v);
         return lengthSquared != 0.0f;
     }
 
-    // The angle between the two vectors in radians, 0 if either is zero.
+    /** The angle between the two vectors in radians, 0 if either is zero. */
     f32 Angle(const Vec3& v) const {
         f32 length = Length();
         if (length <= 0.0f) {
@@ -191,12 +184,12 @@ public:
         return nn::util::AcosEst(std::fmin(std::fmax(cos, -1.0f), 1.0f));
     }
 
-    // The vector projected onto a coordinate plane (the other component 0).
+    /** The vector projected onto a coordinate plane (the other component 0). */
     Vec3 XZ() const { return Vec3(get_x(), 0.0f, get_z()); }
     Vec3 XY() const { return Vec3(get_x(), get_y(), 0.0f); }
     Vec3 YZ() const { return Vec3(0.0f, get_y(), get_z()); }
 
-    // The operations above in one coordinate plane.
+    /** The operations above in one coordinate plane. */
     bool XZ_Normalize() {
         set_y(0.0f);
         return Normalize();
@@ -207,6 +200,7 @@ public:
     f32 XZ_LengthSquared() const { return XZ().LengthSquared(); }
     f32 XZ_Angle(const Vec3& v) const { return XZ().Angle(v.XZ()); }
 
+    /** Normalize() after z is set to 0. */
     bool XY_Normalize() {
         set_z(0.0f);
         return Normalize();
@@ -217,6 +211,7 @@ public:
     f32 XY_LengthSquared() const { return XY().LengthSquared(); }
     f32 XY_Angle(const Vec3& v) const { return XY().Angle(v.XY()); }
 
+    /** Normalize() after x is set to 0. */
     bool YZ_Normalize() {
         set_x(0.0f);
         return Normalize();
@@ -328,10 +323,10 @@ inline f32 Vec2::Angle(const Vec2& v) const {
     return nn::util::AcosEst(std::fmin(std::fmax(cos, -1.0f), 1.0f));
 }
 
-// `value` scaled to length 1 into `out`, with w 0; a zero vector stays zero (0x71003132b0).
+/** `value` scaled to length 1 into `out`, with w 0; a zero vector stays zero. */
 void Normalize(const Vec3& value, Vec3* out);
 
-// A scale applied from the left.
+/** A scale applied from the left. */
 inline Vec2 operator*(f32 f, const Vec2& v) { return v * f; }
 inline Vec3 operator*(f32 f, const Vec3& v) { return v * f; }
 

@@ -1,4 +1,4 @@
-// wld::res::ResTexture (0x71003f9d5c).
+// wld::res::ResTexture.
 
 #include "wld/res/res_texture.h"
 

@@ -36,7 +36,6 @@ template class util::FastAllocMini<collision::hit::HitInfoUnit, 0>;
 namespace collision {
 namespace hit {
 
-// 0x7100221af0
 HitInfoList::~HitInfoList() {
     for (std::vector<HitInfoUnit*>::iterator it = m_Units.begin(), end = m_Units.end(); it != end; ++it) {
         HitInfoUnit* unit = *it;
@@ -46,13 +45,11 @@ HitInfoList::~HitInfoList() {
     m_Units.clear();
 }
 
-// A record made from `contact` in a slot of `alloc` (main copies the contact before taking the
-// slot).
+/** A record made from `contact` in a slot of `alloc`. The contact is copied before the slot is taken. */
 static inline HitInfoUnit* NewUnit(util::FastAllocMini<HitInfoUnit, 0>& alloc, HitContact contact) {
     return new (alloc.Alloc()) HitInfoUnit(contact);
 }
 
-// 0x7100221c50
 void HitInfoList::entry(const HitContact& info) {
     std::vector<HitInfoUnit*>::iterator it =
         std::find_if(m_Units.begin(), m_Units.end(), [&](const HitInfoUnit* unit) { return unit->IsSame(info); });
@@ -71,10 +68,9 @@ void HitInfoList::entry(const HitContact& info) {
     dbg::g_DebugFlag.m_HitInfoCount = m_Alloc.m_Pool.m_Used;
 }
 
-// The state a record moves to when it was not entered again (from HIT_STATE_ENTER, STAY, LEAVE).
+/** The state a record moves to when it was not entered again (from HIT_STATE_ENTER, STAY, LEAVE). */
 static const s32 sNextStateUnhit[] = {HIT_STATE_LEAVE, HIT_STATE_LEAVE, HIT_STATE_DEAD};
 
-// 0x7100221f60
 void HitInfoList::update() {
     for (std::vector<HitInfoUnit*>::iterator it = m_Units.begin(), end = m_Units.end(); it != end; ++it) {
         HitInfoUnit* unit = *it;
@@ -113,7 +109,6 @@ void HitInfoList::update() {
     }
 }
 
-// 0x7100222110
 const HitInfo* HitInfoList::find(std::function<bool(const HitInfo&)> pred) const {
     std::vector<HitInfoUnit*>::const_iterator it =
         std::find_if(m_Units.begin(), m_Units.end(), [pred](const HitInfoUnit* unit) { return pred(*unit); });

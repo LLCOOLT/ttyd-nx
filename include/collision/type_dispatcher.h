@@ -1,9 +1,8 @@
 #pragma once
 
-// util::TypeDispatcher<R, Args...>: a table of functions on pairs of types, filled with
-// addfunc_both/addfunc_single and looked up by the std::type_info of both arguments. The RTTI of
-// the std::function targets names the class and both member templates; every instance in main
-// belongs to the collision shapes, so the template lives with them.
+// util::TypeDispatcher<R, Args...>: a table of functions on pairs of types, filled with addfunc_both and
+// addfunc_single and looked up by the std::type_info of both arguments. The names are the game's. Every
+// instance belongs to the collision shapes, so the template lives with them.
 
 #include <algorithm>
 #include <functional>
@@ -21,7 +20,7 @@ public:
 
     static const u16 INVALID_INDEX = 0xFFFF;
 
-    // Registers `func` for (T, U) and, with the arguments swapped, for (U, T).
+    /** Registers `func` for (T, U) and, with the arguments swapped, for (U, T). */
     template <class T, class U, class... Ts>
     void addfunc_both(R (*func)(const T&, const U&, Ts...)) {
         addtype(typeid(T));
@@ -38,7 +37,7 @@ public:
         }
     }
 
-    // Registers `func` for (T, U) only.
+    /** Registers `func` for (T, U) only. */
     template <class T, class U, class... Ts>
     void addfunc_single(R (*func)(const T&, const U&, Ts...)) {
         addtype(typeid(T));
@@ -48,7 +47,7 @@ public:
         };
     }
 
-    // The function for (a, b), or null (inlined in CollisionWorld::checkShapes).
+    /** The function for (a, b), or null. */
     const Function* find(const std::type_info& a, const std::type_info& b) const {
         u16 index = getindex(a, b);
         if (index == INVALID_INDEX || !m_Functions[index]) {
@@ -58,7 +57,7 @@ public:
     }
 
 private:
-    // Adds a type to the list and grows the table to hold every ordered pair of types.
+    /** Adds a type to the list and grows the table to hold every ordered pair of types. */
     void addtype(const std::type_info& type) {
         if (findtype(type) != m_Types.end()) {
             return;
@@ -67,6 +66,7 @@ private:
         m_Functions.resize(m_Types.size() * m_Types.size(), Function());
     }
 
+    /** Where `type` stands in the list of types; the end when it is not in it. */
     typename std::vector<const std::type_info*>::const_iterator findtype(const std::type_info& type) const {
         typename std::vector<const std::type_info*>::const_iterator it = m_Types.begin();
         for (; it != m_Types.end(); ++it) {
@@ -77,7 +77,7 @@ private:
         return it;
     }
 
-    // The table slot of the pair (a, b): every pair of the first n types lies below n * n.
+    /** The table slot of the pair (a, b): every pair of the first n types lies below n * n. */
     u16 getindex(const std::type_info& a, const std::type_info& b) const {
         typename std::vector<const std::type_info*>::const_iterator ia = findtype(a);
         typename std::vector<const std::type_info*>::const_iterator ib = findtype(b);

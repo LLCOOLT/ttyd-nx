@@ -15,7 +15,7 @@ MapOpenComponent::~MapOpenComponent() {}
 
 namespace {
 
-// An sRGB channel made linear.
+/** An sRGB channel made linear. */
 inline f32 ToLinear(f32 value) {
     if (value <= 0.04045f) {
         return value / 12.92f;
@@ -23,7 +23,7 @@ inline f32 ToLinear(f32 value) {
     return std::pow((value + 0.055f) / 1.055f, 2.4f);
 }
 
-// Gives the effect parameters of one shape, sent to the GPU for the next two frames.
+/** Gives the effect parameters of one shape, sent to the GPU for the next two frames. */
 inline void SetShapeEffectParams64(models::DefaultObj* model, f32 x, s64 shapeIndex, f32 y, f32 z) {
     models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
     draw->m_Params->m_EffectParams[0] = x;
@@ -32,7 +32,7 @@ inline void SetShapeEffectParams64(models::DefaultObj* model, f32 x, s64 shapeIn
     draw->m_ParamsWriteCount = 2;
 }
 
-// Gives the clip parameters of one shape, sent to the GPU for the next two frames.
+/** Gives the clip parameters of one shape, sent to the GPU for the next two frames. */
 inline void SetShapeClipParams64(models::DefaultObj* model, s64 shapeIndex, f32 x, f32 y, f32 z, f32 w) {
     models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
     draw->m_Params->m_ClipParams[0] = x;
@@ -44,7 +44,10 @@ inline void SetShapeClipParams64(models::DefaultObj* model, s64 shapeIndex, f32 
 
 }  // namespace
 
-// 0x71009f0a84
+/**
+ * Writes the effect parameters and the linear colour of every shape and, while enabled, the materials'
+ * "emission".
+ */
 void MapOpenComponent::calc() {
     s32 shapeCount = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetShapeCount();
     for (s32 i = 0; i < shapeCount; i++) {
@@ -58,7 +61,7 @@ void MapOpenComponent::calc() {
             s32 param = material->FindShaderParamIndex("emission");
             f32 base = 0.0f;
             if (param >= 0) {
-                // FAKE: `res` is bound to x8, the register it has in main.
+                // FAKE: `res` is bound to x8, the register it has in the original.
                 register const nn::g3d::ResMaterial* res asm("x8") = material->GetResource();
                 register const u8* src asm("x10") = static_cast<const u8*>(material->GetSrcParam());
                 FAKE_VALUE2(res, src);
@@ -95,7 +98,7 @@ void MapOpenComponent::calc() {
     }
 }
 
-// The same helper again for the functions below.
+/** The same helper again for the functions below. */
 inline void SetShapeEffectParams64(models::DefaultObj* model, f32 x, s64 shapeIndex, f32 y, f32 z) {
     models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
     draw->m_Params->m_EffectParams[0] = x;
@@ -104,7 +107,7 @@ inline void SetShapeEffectParams64(models::DefaultObj* model, f32 x, s64 shapeIn
     draw->m_ParamsWriteCount = 2;
 }
 
-// The same helper again for the functions below.
+/** The same helper again for the functions below. */
 inline void SetShapeClipParams64(models::DefaultObj* model, s64 shapeIndex, f32 x, f32 y, f32 z, f32 w) {
     models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
     draw->m_Params->m_ClipParams[0] = x;

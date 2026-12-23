@@ -4,8 +4,7 @@
 
 #include "types.h"
 
-// Value between `value1` and `value2` at `time` of `time_s` along the curve `type` (a MOVE_TYPE_*).
-// Not decompiled yet (0x7100277d10).
+/** Value between `value1` and `value2` at `time` of `time_s` along the curve `type` (a MOVE_TYPE_*). */
 f32 intplGetValue(s32 type, f32 value1, f32 value2, f32 time, f32 time_s);
 
 namespace math {
@@ -32,12 +31,12 @@ const s32 MOVE_TYPEMAX = 17;
 
 f32 intplGetValue(s32 type, f32 value1, f32 value2, f32 time, f32 time_s);
 
-// Blends the curve with a straight line: `pow` 1 is the pure curve, 0 the pure line.
+/** Blends the curve with a straight line: `pow` 1 is the pure curve, 0 the pure line. */
 f32 intplGetValue(s32 type, f32 value1, f32 value2, f32 time, f32 time_s, f32 pow);
 
 namespace interp {
 
-// Curve values from 0 to 1.
+/** Curve values from 0 to 1. */
 f32 Linear(f32 time, f32 time_s, f32 pow);
 f32 Accel(f32 time, f32 time_s, f32 pow);
 f32 DoubleAccel(f32 time, f32 time_s, f32 pow);

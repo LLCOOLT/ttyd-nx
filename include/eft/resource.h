@@ -1,7 +1,7 @@
 #pragma once
 
-// The effect resource files the manager has loaded (the object at eft::Manager + 0x70). The class
-// has no RTTI; its name and member names are invented (NAME_PROVENANCE.md).
+// The effect resource files the manager has loaded (the object at eft::Manager + 0x70). The class has no
+// RTTI; its name and member names are invented.
 
 #include "mem/manager.h"
 #include "nn/util/util_IntrusiveList.h"
@@ -16,22 +16,24 @@ namespace eft {
 class Manager;
 struct EffectData;
 
-// One loaded resource file (by index in the effect data).
+/** One loaded resource file (by index in the effect data). */
 struct Resource : public nn::util::IntrusiveListBaseNode<Resource> {
-    // A pending resource (on its own until it is linked into a list).
+    /** A pending resource (on its own until it is linked into a list). */
     explicit Resource(s32 index) : m_Index(index), m_Files{nullptr, nullptr} {
         m_IsLoaded = false;
         m_IsReleasable = false;
         m_IsOpened = false;
     }
-    // FAKE: the global operator new's body as a class one (see eft::Emitter::operator new): main
+    // FAKE: the global operator new's body as a class one (see eft::Emitter::operator new): the original
     // reloads the pending list's tail after each new resource's node is set up.
     static void* operator new(size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
 
-    // Opens the particle file (.ptcl) and the model file (.bfres) of the resource once the
-    // start-up textures and the effect data are there, then waits for both; true once they are
-    // loaded (a file whose data did not come is dropped). loadAsync queues the files for the
-    // loading thread (0x71009333e0), loadNow reads them on the calling thread (0x7100933754).
+    /**
+     * Opens the particle file (.ptcl) and the model file (.bfres) of the resource once the start-up textures
+     * and the effect data are there, then waits for both; true once they are loaded (a file whose data did
+     * not come is dropped). loadAsync queues the files for the loading thread, loadNow reads them on the
+     * calling thread.
+     */
     bool loadAsync();
     bool loadNow();
 
@@ -53,12 +55,12 @@ typedef nn::util::IntrusiveList<Resource, nn::util::IntrusiveListBaseNodeTraits<
 
 class ResourceManager {
 public:
-    // Makes resource `index` loaded and kept, and releases the releasable others (0x7100932f70).
+    /** Makes resource `index` loaded and kept, and releases the releasable others. */
     void request(s32 index);
-    // Loads the start-up effect resources (0x7100933208; provisional name).
+    /** Loads the start-up effect resources. */
     void loadStartup();
 
-    // The loaded resource `index`, or null.
+    /** The loaded resource `index`, or null. */
     Resource* find(s32 index) {
         for (Resource& resource : m_Resources) {
             if (resource.m_Index == index) {
@@ -68,13 +70,15 @@ public:
         return nullptr;
     }
 
-    // The file of the first needed resource that has a model called `data->m_ModelName`, or
-    // null (also when a needed resource is about to be released) (0x710093326c).
+    /**
+     * The file of the first needed resource that has a model called `data->m_ModelName`, or null (also when a
+     * needed resource is about to be released).
+     */
     fs::File* findModelFile(const EffectData* data);
 
     static const s32 RESIDENT_MAX = 64;
 
-    // Inlined into eft::Manager::initialize.
+    /** Inlined into eft::Manager::initialize. */
     explicit ResourceManager(Manager* manager)
         : m_Manager(manager), m_RegisteredResources{}, m_StartupRequested(false),
           m_ReloadState(RELOAD_NONE), m_ReloadCount(0), m_ReloadIndices(nullptr) {
@@ -89,27 +93,32 @@ public:
         delete[] indices;
     }
 
-    // Releases every loaded resource once nothing is pending, after killing what uses each
-    // (0x7100932658).
+    /** Releases every loaded resource once nothing is pending, after killing what uses each. */
     void clear();
-    // Once a frame: requests the start-up categories once the data is there, registers the
-    // pending resources that have loaded and steps a reload (0x710093287c).
+    /**
+     * Once a frame: requests the start-up categories once the data is there, registers the pending resources
+     * that have loaded and steps a reload.
+     */
     void update();
-    // Queues the category `name` for loading, unless it is pending already; a loaded one is kept,
-    // and the releasable others are released (0x7100932a0c; the script's eft::LoadCategory).
+    /**
+     * Queues the category `name` for loading, unless it is pending already; a loaded one is kept, and the
+     * releasable others are released (the script's eft::LoadCategory).
+     */
     void load(const char* name);
-    // Steps the reload of the effect data and the resources (0x7100932c34).
+    /** Steps the reload of the effect data and the resources. */
     void updateReload();
 
-    // Registers a loaded resource with the vfx system.
+    /** Registers a loaded resource with the vfx system. */
     void registerResource(Resource* resource);
-    // Unregisters a resource from the vfx system, unlinks it, releases its files and frees it.
+    /** Unregisters a resource from the vfx system, unlinks it, releases its files and frees it. */
     void releaseResource(Resource* resource);
-    // Releases the releasable resources; false (and nothing more to do) once resource `index`
-    // is found loaded, which is kept then.
+    /**
+     * Releases the releasable resources; false (and nothing more to do) once resource `index` is found
+     * loaded, which is kept then.
+     */
     bool releaseOthers(s32 index);
 
-    // The steps of a reload (m_ReloadState): loadStartup starts it.
+    /** The steps of a reload (m_ReloadState): loadStartup starts it. */
     enum ReloadState {
         RELOAD_NONE = 0,
         RELOAD_START = 1,

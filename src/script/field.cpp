@@ -16,23 +16,23 @@
 #include "wld/res/manager.h"
 #include "wld/res/res.h"
 
-// An entry of the table's index by id (wld::fld::data::s_sorted_id_list), sorted by m_Id.
+/** An entry of the table's index by id (wld::fld::data::s_sorted_id_list), sorted by m_Id. */
 struct FieldDataId {
     const char* m_Id;
     s32 m_Index;
 };
 
-// The object `name` of the field data module.
+/** The object `name` of the field data module. */
 static inline void* GetFieldSymbol(const char* name) {
     return g_Wld->m_FieldData.getAs<wld::res::ResElf>()->getSymbol(name);
 }
 
-// Compares two rows of the field parameter table by id, for the search.
+/** Compares two rows of the field parameter table by id, for the search. */
 static int CompareFieldDataId(const void* a, const void* b) {
     return strcmp(static_cast<const FieldDataId*>(a)->m_Id, static_cast<const FieldDataId*>(b)->m_Id);
 }
 
-// The entry `offset` places after the one named `id` (null when there is none).
+/** The entry `offset` places after the one named `id` (null when there is none). */
 const FieldData* GetParameter(const char* id, s32 offset) {
     const FieldData* data = static_cast<const FieldData*>(GetFieldSymbol("wld::fld::data::s_data"));
     s32 num = *static_cast<const s32*>(GetFieldSymbol("wld::fld::data::s_data_num"));
@@ -50,16 +50,20 @@ const FieldData* GetParameter(const char* id, s32 offset) {
     return nullptr;
 }
 
-// A number of the field parameter table, 0 when it is missing. `offset` picks a row after the one
-// called `id`.
+/**
+ * A number of the field parameter table, 0 when it is missing. `offset` picks a row after the one called
+ * `id`.
+ */
 static f32 GetFloatParameter(const as::string& id, s32 offset) {
     const FieldData* data = GetParameter(id.c_str(), offset);
     as::Context::current()->done();
     return data != nullptr ? data->m_Float : 0.0f;
 }
 
-// A text of the field parameter table, empty when it is missing. `offset` picks a row after the one
-// called `id`.
+/**
+ * A text of the field parameter table, empty when it is missing. `offset` picks a row after the one called
+ * `id`.
+ */
 static as::string GetStringParameter(const as::string& id, s32 offset) {
     const FieldData* data = GetParameter(id.c_str(), offset);
     as::Context::current()->done();
@@ -69,26 +73,26 @@ static as::string GetStringParameter(const as::string& id, s32 offset) {
     return as::string("");
 }
 
-// Keeps the files of the map `mapId` in the field's cache.
+/** Keeps the files of the map `mapId` in the field's cache. */
 static void CacheLoad(const as::string& mapId) {
     wld::fld::g_Manager->cacheLoad(mapId.c_str());
     as::Context::current()->done();
 }
 
-// Drops the cached maps (resource category 10).
+/** Drops the cached maps (resource category 10). */
 static void CacheUnload() {
     wld::res::g_ResManager->unloadCategory(10, false);
     as::Context::current()->done();
 }
 
-// Whether a script function the field started is still running.
+/** Whether a script function the field started is still running. */
 static bool IsBusySystemEvent() {
     bool busy = wld::fld::g_Manager->m_SystemEvent->isRunning();
     as::Context::current()->done();
     return busy;
 }
 
-// The script API of namespace `field`.
+/** The script API of namespace `field`. */
 static as::RegisterGlobalFunction s_GetFloatParameter("field", asFUNCTION(GetFloatParameter), "f32 GetFloatParameter(const string& id, int offset = 0)");
 static as::RegisterGlobalFunction s_GetStringParameter("field", asFUNCTION(GetStringParameter), "string GetStringParameter(const string& id, int offset = 0)");
 static as::RegisterGlobalFunction s_CacheLoad("field", asFUNCTION(CacheLoad), "void CacheLoad(const string& map_id)");

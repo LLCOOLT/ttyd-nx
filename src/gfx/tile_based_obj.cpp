@@ -20,22 +20,21 @@
 
 extern "C" {
 extern void (*pfnc_nvnCommandBufferSetConservativeRasterEnable)(NVNcommandBuffer* commandBuffer,
-                                                                 NVNboolean enable);  // 0x7102502158
+                                                                 NVNboolean enable);
 extern void (*pfnc_nvnCommandBufferSetConservativeRasterDilate)(NVNcommandBuffer* commandBuffer,
-                                                                 float dilate);       // 0x7102502160
+                                                                 float dilate);
 }
 
-// Inline wrappers, like those of nn/gfx/gfx_Nvn.h.
+/** Inline wrappers, like those of nn/gfx/gfx_Nvn.h. */
 static inline void nvnCommandBufferSetConservativeRasterEnable(NVNcommandBuffer* commandBuffer, NVNboolean enable) {
     pfnc_nvnCommandBufferSetConservativeRasterEnable(commandBuffer, enable);
 }
-// Widens the triangles for conservative rasterization (the graphics library's function pointer).
+/** Widens the triangles for conservative rasterization (the graphics library's function pointer). */
 static inline void nvnCommandBufferSetConservativeRasterDilate(NVNcommandBuffer* commandBuffer, float dilate) {
     pfnc_nvnCommandBufferSetConservativeRasterDilate(commandBuffer, dilate);
 }
 
-// math::Vec3's comparison with the zero vector, x and y tested for a difference first (Vec3::operator== gives
-// other branches than main has in drawEx).
+/** Whether `v` is the zero vector. */
 static inline bool IsZero(const math::Vec3& v) {
     const math::Vec3 zero(nn::util::Vector3f::ConstantZero);
     if (v.get_x() != zero.get_x() || v.get_y() != zero.get_y()) {
@@ -46,7 +45,10 @@ static inline bool IsZero(const math::Vec3& v) {
 
 namespace gfx {
 
-// Not a function of its own in main (inlined at link time).
+/**
+ * The program of the option values `values` (one per option, in the options' order): the programs are stored
+ * by the values as digits of the options' counts.
+ */
 const Shader* ShaderSelector::find(const s32* values, size_t count) const {
     struct Combination {
         s32 m_Index = 0;
@@ -72,8 +74,10 @@ const Shader* ShaderSelector::find(const s32* values, size_t count) const {
 
 namespace {
 
-// m_ParamBuffer ("LmtxCaustics", the type its fill lambda takes): the matrices of the lamps that
-// carry their own (3x4, transposed; LightRecord::m_MatrixSlot 1-4), then the caustics.
+/**
+ * m_ParamBuffer ("LmtxCaustics", the type its fill lambda takes): the matrices of the lamps that carry their
+ * own (3x4, transposed; LightRecord::m_MatrixSlot 1-4), then the caustics.
+ */
 struct CausticsParams {
     f32 m_SeaY;               // 0xc0
     f32 m_InvTenthLightDist;  // 0xc4
@@ -82,29 +86,33 @@ struct CausticsParams {
     nn::util::Float3 m_Direction;  // 0xd0
     f32 m_LightDist;          // 0xdc
     f32 m_TimeScale;          // 0xe0
-    f32 m_Reserved[3];        // 0xe4
+    f32 reserved_e4[3];        // 0xe4
 };
 struct LmtxCaustics {
-    nn::util::Float4 m_LightMatrices[4][3];  // 0x00
+    nn::util::FloatColumnMajor4x3 m_LightMatrices[4];  // 0x00
     CausticsParams m_Caustics;               // 0xc0
 };
 static_assert(sizeof(LmtxCaustics) == 0xf0, "LmtxCaustics layout");
 typedef LmtxCaustics TileParams;
 
-// The per-tile light index lists (m_LightIndexBuffer, the type its fill lambda takes): the
-// shader writes them, 0xff is empty.
+/**
+ * The per-tile light index lists (m_LightIndexBuffer, the type its fill lambda takes): the shader writes
+ * them, 0xff is empty.
+ */
 struct OutLightIndices {
     u8 m_Data[0x10];
 };
 const size_t LIGHT_INDEX_BYTES = 0xff0000;  // the tiles' lists (m_LightIndexBuffer)
 
-// The SDK's logic operation that ors the source into the target; the image format of one 32-bit
-// unsigned integer per tile (the enums of gfx_Enum.h lack both).
+/**
+ * The SDK's logic operation that ors the source into the target; the image format of one 32-bit unsigned
+ * integer per tile (the enums of gfx_Enum.h lack both).
+ */
 const s32 LogicOperation_Or = 7;
 const s32 GpuAccess_UnorderedAccessBuffer = 1 << 6;  // the storage buffers' access flag
 const nn::gfx::ImageFormat ImageFormat_R32_Uint = static_cast<nn::gfx::ImageFormat>(0x1403);
 
-// One lamp of m_LightListBuffer (0x70 bytes), as calcPost writes it.
+/** One lamp of m_LightListBuffer (0x70 bytes), as calcPost writes it. */
 struct LightRecord {
     // Position, and 1 / the inner radius (the one the shader's fall-off starts at; both radii are
     // times the radius scale when LightInfo::m_RadiusScale is set; the outer is clamped to 0.02-200
@@ -115,39 +123,39 @@ struct LightRecord {
     // Points: the inner radius and a 1 / (1 + (outer/inner)^2) style fall-off term; spots: the
     // cone terms from half the outer and inner cone angles (cos, sin), the radii.
     nn::util::Float4 m_Falloff;       // 0x20
-    // Colour x m_Intensity x m_IntensitySubMul x the +0x5c factor x pi (x the probe header's
-    // light scale / reference for lamps in scene units), zero when +0xd5 is set; w the outer
+    // Colour x m_Intensity x m_IntensitySubMul x m_AnimIntensity x pi (x the probe header's
+    // light scale / reference for lamps in scene units), zero when m_DiffuseOff is set; w the outer
     // radius.
     nn::util::Float4 m_Color;         // 0x30
-    // The same colour where the lamp lights back surfaces (m_ApplyBackSurface), else 0; w the
-    // +0xd4 flag.
+    // The same colour where the lamp lights back surfaces (m_ApplyBackSurface), else 0; w is
+    // m_BackFlag.
     nn::util::Float4 m_BackColor;     // 0x40
-    // The shadow the lamp takes: LightInfo +0xc0 (m_BoneIndex in the header) + 1 for 0 and 1, else
+    // The shadow the lamp takes: LightInfo::m_ShadowSlot + 1 for 0 and 1, else
     // 3 (including -1, no shadow); the shader reads 1 and 2 as shadow results, 3 as unshadowed.
     s32 m_ShadowType;    // 0x50
     s32 m_MatrixSlot;    // 0x54: 1-4 for a lamp with its own matrix (LmtxCaustics), else 0
-    s32 m_ParamC8;       // 0x58: LightInfo +0xc8 (not traced)
-    s32 m_ParamD6;       // 0x5c: LightInfo +0xd6 (not traced)
-    nn::util::Float4 m_Extra;  // 0x60: LightInfo +0x68, +0x6c, the +0xd8 flag, 0
+    s32 m_ShaderParamTenths;  // 0x58: LightInfo::m_ShaderParamTenths
+    s32 m_ShaderFlag;         // 0x5c: LightInfo::m_ShaderFlag
+    nn::util::Float4 m_Extra;  // 0x60: LightInfo::m_ShaderParams, m_UsesAltFalloff, 0
 };
 static_assert(sizeof(LightRecord) == 0x70, "LightRecord layout");
 
-// m_LightListBuffer (0xe000 bytes, storage buffer 0).
+/** m_LightListBuffer (0xe000 bytes, storage buffer 0). */
 struct LightList {
     LightRecord m_Lights[TileBasedObj::MAX_LIGHTS];
 };
 
-// m_PrimitiveBuffer (0x600 bytes): the 3x4 instance matrices of the spot cones.
+/** m_PrimitiveBuffer (0x600 bytes): the 3x4 instance matrices of the spot cones. */
 struct PrimitiveMatrices {
-    nn::util::Float4 m_Matrices[TileBasedObj::MAX_PRIMITIVES][3];
+    nn::util::FloatColumnMajor4x3 m_Matrices[TileBasedObj::MAX_PRIMITIVES];
 };
 static_assert(sizeof(LightList) == 0xe000 && sizeof(PrimitiveMatrices) == 0x600, "buffer layouts");
 
-// m_LightBuffer (0xa0 bytes, constant slot 4 of the tile pass).
+/** m_LightBuffer (0xa0 bytes, constant slot 4 of the tile pass). */
 struct TileConstants {
     s32 m_LightCount;           // 0x00
     u8 pad_04[0x0c - 0x04];
-    s32 m_Reserved0c;           // 0x0c: 0
+    s32 reserved_c;           // 0x0c: 0
     // The dark flame (startup data "dark_flame"): its HSV and RGB.
     nn::util::Float4 m_DarkFlameHSV;  // 0x10
     nn::util::Float4 m_DarkFlameRGB;  // 0x20
@@ -161,7 +169,6 @@ static_assert(sizeof(TileConstants) == 0xa0, "TileConstants layout");
 
 }  // namespace
 
-// 0x710037a6a0
 TileBasedObj::TileBasedObj(Manager& manager) : RenderObj(manager) {
     m_Shader.initialize("lighting", 8, "tile_based");
     m_AfterReflectionShader.initialize("lighting", 8, "tile_based_after_reflection");
@@ -174,7 +181,7 @@ TileBasedObj::TileBasedObj(Manager& manager) : RenderObj(manager) {
     m_ParamBuffer.initialize(memory, sizeof(LmtxCaustics));
     m_ParamBuffer.fill<LmtxCaustics>([](LmtxCaustics* params) {
         for (s32 i = 0; i < 4; i++) {
-            nn::util::MatrixStore(reinterpret_cast<nn::util::FloatColumnMajor4x3*>(&params->m_LightMatrices[i]),
+            nn::util::MatrixStore(&params->m_LightMatrices[i],
                                   nn::util::MatrixRowMajor4x3f::ConstantIdentity);
         }
         params->m_Caustics.m_SeaY = 0.0f;
@@ -236,6 +243,7 @@ TileBasedObj::TileBasedObj(Manager& manager) : RenderObj(manager) {
     _initializeAfterReflection();
 }
 
+/** The cone, its buffers and the tile texture the cones are rasterised into, with their states. */
 void TileBasedObj::_initializeLightPrimitive() {
     nn::gfx::Device* device = &m_Manager->m_Device;
     m_PrimitiveCount = 0;
@@ -312,6 +320,7 @@ void TileBasedObj::_initializeLightPrimitive() {
     }
 }
 
+/** The state the cones are drawn with after the reflection. */
 void TileBasedObj::_initializeAfterReflection() {
     // FAKE: the state is built inside the right operand, so the finalizer's address is taken after it.
     m_Finalizer += (util::InitializeBlendState(&m_PrimitiveBlend, 0, 1, 0xf, false), &m_PrimitiveBlend);
@@ -355,7 +364,6 @@ void TileBasedObj::_initializeAfterReflection() {
         &m_Finalizer);
 }
 
-// 0x710037b764
 TileBasedObj::~TileBasedObj() {
     m_LightBuffer.finalize();
     m_LightListBuffer.finalize();
@@ -384,12 +392,13 @@ TileBasedObj::~TileBasedObj() {
     m_Finalizer.finalize();
 }
 
+/** Hands the object to the manager's delayed deletion. */
 bool TileBasedObj::destroy() {
     m_Manager->delayDelete(this);
     return false;
 }
 
-// 0x710037bfdc
+/** Finds the caustics texture and writes the caustics constants. */
 void TileBasedObj::calc() {
     if (!m_CausticsSlot.IsValid()) {
         TextureLibrary* library = m_Manager->m_TextureLibrary;
@@ -436,19 +445,19 @@ void TileBasedObj::calc() {
     nn::util::VectorStore(&caustics->m_Direction, dir);
     caustics->m_LightDist = lightDist;
     caustics->m_TimeScale = m_CausticsTimeScale;
-    caustics->m_Reserved[0] = 0.0f;
-    caustics->m_Reserved[1] = 0.0f;
-    caustics->m_Reserved[2] = 0.0f;
+    caustics->reserved_e4[0] = 0.0f;
+    caustics->reserved_e4[1] = 0.0f;
+    caustics->reserved_e4[2] = 0.0f;
     m_ParamBuffer.unmap();
 }
 
-// Whether a lamp is lit at all.
+/** Whether a lamp is lit at all. */
 static inline bool IsLit(const LightInfo& light) {
     return light.m_Visible && light.m_Intensity > 0.0f && light.m_AnimIntensity > 0.0f &&
            light.m_IntensitySubMul > 0.0f;
 }
 
-// A lamp's outer radius; one that follows its bone's scale is kept within a range.
+/** A lamp's outer radius; one that follows its bone's scale is kept within a range. */
 static inline f32 GetOuterRadius(const LightInfo& light) {
     if (!light.m_RadiusScale) {
         return light.m_OuterRadius;
@@ -458,7 +467,7 @@ static inline f32 GetOuterRadius(const LightInfo& light) {
     return radius > limit ? limit : radius;
 }
 
-// A lamp's inner radius, kept inside the outer one in the same case.
+/** A lamp's inner radius, kept inside the outer one in the same case. */
 static inline f32 GetInnerRadius(const LightInfo& light) {
     f32 radius = light.m_InnerRadius;
     if (!light.m_RadiusScale) {
@@ -470,26 +479,26 @@ static inline f32 GetInnerRadius(const LightInfo& light) {
     return radius > limit ? limit : radius;
 }
 
-// 1 / the inner radius, 1 for a radius of 0.
+/** 1 / the inner radius, 1 for a radius of 0. */
 static inline f32 GetInverseRadius(f32 radius) {
     return radius > 0.0f ? 1.0f / radius : 1.0f;
 }
 
-// `v` with its w set to `w`, stored.
+/** `v` with its w set to `w`, stored. */
 static inline void StoreWithW(nn::util::Float4* out, float32x4_t v, f32 w) {
     nn::util::Vector4fType value;
     value._v = nn::util::neon::VectorSet(vgetq_lane_f32(v, 0), vgetq_lane_f32(v, 1), vgetq_lane_f32(v, 2), w);
     nn::util::VectorStore(out, value);
 }
 
-// What of the lamp's colour lights back surfaces, with the +0xd4 flag in w.
+/** What of the lamp's colour lights back surfaces, with m_BackFlag in w. */
 static inline void StoreBackColor(nn::util::Float4* out, const std::shared_ptr<LightInfo>& light,
                                   float32x4_t scaled) {
     f32 back = light->m_ApplyBackSurface ? 1.0f : 0.0f;
     StoreWithW(out, vmulq_n_f32(scaled, back), light->m_BackFlag ? 1.0f : 0.0f);
 }
 
-// The first two of `weights` over their sum (half each without one) and the third over the same sum.
+/** The first two of `weights` over their sum (half each without one) and the third over the same sum. */
 static inline nn::util::Float4 NormalizeWeights(const s32* weights) {
     f32 original = 0.5f;
     f32 rest = 0.0f;
@@ -504,15 +513,16 @@ static inline nn::util::Float4 NormalizeWeights(const s32* weights) {
     return {original, special, rest, 0.0f};
 }
 
-// Four lanes picked by byte index (0-15 from `a`, 16-31 from `b`), two lanes per half.
+/** Four lanes picked by byte index (0-15 from `a`, 16-31 from `b`), two lanes per half. */
 static inline float32x4_t Lookup(float32x4_t a, float32x4_t b, uint8x8_t low, uint8x8_t high) {
     uint8x16x2_t table = {{vreinterpretq_u8_f32(a), vreinterpretq_u8_f32(b)}};
     return vcombine_f32(vreinterpret_f32_u8(vqtbl2_u8(table, low)), vreinterpret_f32_u8(vqtbl2_u8(table, high)));
 }
 
-// The rotation matrix of a unit quaternion as three rows, built with whole-vector operations
-// (the vectorised form of nn::util::neon::MatrixFromQuaternion that main has inlined here). The
-// same as ExponentialFog::calc's and BatchObj's, whose statement orders differ: no order gives all three.
+/**
+ * The rotation matrix of a unit quaternion as three rows, built with whole-vector operations;
+ * ExponentialFog::calc and BatchObj have the same steps in other orders.
+ */
 static inline void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& row1, float32x4_t& row2) {
     using namespace nn::util::neon;
     const uint32x4_t xyzMask = {0xffffffffu, 0xffffffffu, 0xffffffffu, 0u};
@@ -555,7 +565,7 @@ static inline void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& r
     row2 = Lookup(diagonal, last, row2Low, row2High);
 }
 
-// 0x710037c40c
+/** Writes the lights' constants and the light primitives. */
 void TileBasedObj::calcPost() {
     m_LightCount = 0;
     m_BackShadingLightCount = 0;
@@ -565,7 +575,6 @@ void TileBasedObj::calcPost() {
 
     f32 lightScale = 1.0f;
     f32 lightReference = 160.0f;
-    // One out-of-line call (inlined at link time): main has its body once per case of the null control block.
     bool hasProbes =
         std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes)->getLightScale(lightScale, lightReference);
 
@@ -592,7 +601,7 @@ void TileBasedObj::calcPost() {
                         continue;
                     }
                     LightRecord& record = records[m_LightCount];
-                    record.m_ShadowType = static_cast<u32>(light->m_BoneIndex) < 2 ? light->m_BoneIndex + 1 : 3;
+                    record.m_ShadowType = static_cast<u32>(light->m_ShadowSlot) < 2 ? light->m_ShadowSlot + 1 : 3;
                     record.m_MatrixSlot = 0;
                     if (light->m_UsesMatrix != 0) {
                         m_UsesTextureBasedLight = true;
@@ -606,17 +615,17 @@ void TileBasedObj::calcPost() {
                         nn::util::neon::MatrixTranspose4x3(&matrix._m, light->m_Matrix._m.val[0],
                                                            light->m_Matrix._m.val[1], light->m_Matrix._m.val[2]);
                         nn::util::MatrixStore(
-                            reinterpret_cast<nn::util::FloatColumnMajor4x3*>(matrices->m_LightMatrices[matrixSlot - 1]),
+                            &matrices->m_LightMatrices[matrixSlot - 1],
                             matrix);
                     }
-                    record.m_ParamC8 = light->m_Param5Tenths;
-                    record.m_ParamD6 = light->m_ParamD6;
+                    record.m_ShaderParamTenths = light->m_ShaderParamTenths;
+                    record.m_ShaderFlag = light->m_ShaderFlag;
                     float32x4_t color = light->m_Color._v;
                     if ((hasProbes || light->m_ScaleWithoutProbes) && light->m_ScalesWithProbes) {
                         color = vmulq_n_f32(nn::util::neon::VectorMaskW(vmulq_n_f32(color, invReference)), lightScale);
                     }
                     f32 altMode;
-                    if (light->m_ParamD8 != 0) {
+                    if (light->m_UsesAltFalloff != 0) {
                         m_HasAltFalloffLights = true;
                         altMode = 1.0f;
                     } else {
@@ -687,7 +696,6 @@ void TileBasedObj::calcPost() {
         }
         m_ParamBuffer.unmap();
         {
-            // UniformBuffer::unmap, with the index read before the size as main has it here.
             s32 current = m_LightListBuffer.m_Current;
             size_t size = m_LightListBuffer.m_Size;
             nn::gfx::Buffer& buffer = m_LightListBuffer.m_Buffers[current].m_Buffer;
@@ -699,7 +707,7 @@ void TileBasedObj::calcPost() {
     // The pass's constants: the lamp count and the dark flame's colour.
     TileConstants* constants = static_cast<TileConstants*>(m_LightBuffer.m_Buffers[m_LightBuffer.m_Current].m_Buffer.Map());
     constants->m_LightCount = m_LightCount;
-    constants->m_Reserved0c = 0;
+    constants->reserved_c = 0;
     constants->m_DarkFlameHSV = *reinterpret_cast<const nn::util::Float4*>(m_DarkFlameHSV);
     constants->m_DarkFlameRGB = *reinterpret_cast<const nn::util::Float4*>(m_DarkFlameRGB);
     constants->m_Weights[0] = NormalizeWeights(m_WeightH);
@@ -742,8 +750,7 @@ void TileBasedObj::calcPost() {
                         math::Mtx43 matrix = scale * rotation;
                         matrix._m.val[3] =
                             vaddq_f32(vmulq_n_f32(light->m_Direction._v, length), light->m_Position._v);
-                        nn::util::MatrixStore(reinterpret_cast<nn::util::FloatColumnMajor4x3*>(
-                                                  primitives->m_Matrices[m_PrimitiveCount]),
+                        nn::util::MatrixStore(&primitives->m_Matrices[m_PrimitiveCount],
                                               matrix);
                     }
                     m_PrimitiveCount++;
@@ -757,14 +764,13 @@ void TileBasedObj::calcPost() {
     }
 }
 
-// Lights the main scene.
-// 0x710037d374
+/** Lights the main scene. */
 void TileBasedObj::draw(CommandBuffer& buffer) {
     drawEx(buffer, false);
 }
 
-// 0x710037d58c
-// FAKE: noinline, so that it stays a call, as in main.
+/** Draws the deferred shading: before the reflections, or after them for the after-reflection scene. */
+// FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
     nn::gfx::ShaderStage stage = afterReflection ? nn::gfx::ShaderStage_Pixel : nn::gfx::ShaderStage_Compute;
     Renderer* renderer = m_Manager->m_Renderer;
@@ -802,7 +808,6 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
 
         if (m_PrimitiveCount > 0) {
             m_PrimitiveShader->m_Program->Load(&buffer.current());
-            // One address for both buffers: main clears it only once.
             nn::gfx::GpuAddress address;
             m_VertexBuffer.GetGpuAddress(&address);
             {
@@ -1027,7 +1032,10 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
     }
 }
 
-// 0x710037e4c8
+/**
+ * Event 0 resizes the tile texture; 11 and 15 set flags for the next draw; 12 binds the light buffers for a
+ * scene.
+ */
 bool TileBasedObj::onEvent(s32 event, const void* arg) {
     bool ret = false;
     switch (event) {
@@ -1070,9 +1078,9 @@ bool TileBasedObj::onEvent(s32 event, const void* arg) {
     return ret;
 }
 
-// FAKE: the dark flame's archive made in a helper (no symbol): its three members are stored one by
-// one, then the property and the name's 32 bytes as one block (main's order; an `{}` initialiser
-// zeroes the archive's padding with them in one run).
+// FAKE: the dark flame's archive made in a helper (no symbol): its three members are stored one by one, then
+// the property and the name's 32 bytes as one block (the original's order; an `{}` initialiser zeroes the
+// archive's padding with them in one run).
 static inline StartupParamArchive MakeArchive() {
     StartupParamArchive archive;
     archive.m_Property = nullptr;
@@ -1081,7 +1089,7 @@ static inline StartupParamArchive MakeArchive() {
     return archive;
 }
 
-// 0x710037e6c0
+/** The "caustics" parameters, and on reading the startup data's "dark_flame". */
 void TileBasedObj::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         m_AppliesCaustics = false;
@@ -1119,7 +1127,7 @@ void TileBasedObj::exchangeParams(ParamArchive& archive) {
         std::string name;
     } scope = {scene::StartupData::KIND_OTHER, MakeArchive(), nullptr, std::string()};
     StartupParamArchive& flame = scope.archive;
-    // The look-up in a lambda of its own: main keeps its result above the scope on the stack.
+    // Looks the parameters up in the start-up data.
     [&] {
         scene::StartupData::PropertyRef ref = scene::g_StartupData->getProperty(scope.kind, "dark_flame", 10, true);
         scope.property = ref.m_Property;
@@ -1148,8 +1156,7 @@ void TileBasedObj::exchangeParams(ParamArchive& archive) {
     flame.pushPrefix("weight");
     static const char* const GROUPS[2] = {"org", "spc"};
     for (s32 i = 0; i < 2; i++) {
-        // The groups' push and pop, and the last pop, written out with plain reads of the table (main
-        // skips the next push or pop after a pop that found no table; StartupParamArchive's reread it).
+        // The groups' push and pop, written out.
         if (fs::ArchiveProperties::Property* property = flame.m_Property) {
             property->pushPrefix(GROUPS[i]);
         } else if (ParamTable* table = flame.m_Table) {

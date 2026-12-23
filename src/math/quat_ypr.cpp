@@ -9,7 +9,6 @@
 
 namespace math {
 
-// 0x71002861b4
 // FAKE: nn::util::SinCosEst with the cosine's first step loading its second coefficient before the
 // product (main's order here; the SDK inline gives the product first).
 static inline void SinCosEstQuat(f32* outSin, f32* outCos, f32 radian) {

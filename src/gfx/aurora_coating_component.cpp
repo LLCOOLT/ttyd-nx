@@ -14,14 +14,13 @@
 
 namespace gfx {
 
-// 0x71009ec9cc
 AuroraCoatingComponent::AuroraCoatingComponent() : m_Model(nullptr), m_Shapes(1) {
     m_Shader = std::make_shared<Shader>("aurora_sheet", "aurora_coating");
 }
 
 AuroraCoatingComponent::~AuroraCoatingComponent() {}
 
-// Sets the effect parameters of shape `shapeIndex` of `model`.
+/** Sets the effect parameters of shape `shapeIndex` of `model`. */
 static inline void SetShapeEffectParams(models::DefaultObj* model, size_t shapeIndex, f32 x, f32 y, f32 z) {
     models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
     draw->m_Params->m_EffectParams[0] = x;
@@ -30,7 +29,7 @@ static inline void SetShapeEffectParams(models::DefaultObj* model, size_t shapeI
     draw->m_ParamsWriteCount = 2;
 }
 
-// Sets the clip parameters of shape `shapeIndex` of `model`.
+/** Sets the clip parameters of shape `shapeIndex` of `model`. */
 static inline void SetShapeClipParams(models::DefaultObj* model, size_t shapeIndex, f32 x, f32 y, f32 z, f32 w) {
     models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
     draw->m_Params->m_ClipParams[0] = x;
@@ -40,6 +39,7 @@ static inline void SetShapeClipParams(models::DefaultObj* model, size_t shapeInd
     draw->m_ParamsWriteCount = 2;
 }
 
+/** Writes the settings to the parameters of every shape of m_Shapes. */
 void AuroraCoatingComponent::calc() {
     f32 effectX = m_EffectX;
     f32 effectY = m_EffectY ? 1.0f : 0.0f;
@@ -56,13 +56,17 @@ void AuroraCoatingComponent::calc() {
     }
 }
 
+/** Loads m_Shader for the shapes of m_Shapes drawn with variant 0. */
 void AuroraCoatingComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (m_Shapes[shapeIndex] && shaderType == 0) {
         m_Shader->m_Program->Load(&buffer.current());
     }
 }
 
-// 0x71009ecd84
+/**
+ * Takes the settings from the user data of shape `shapeIndex`'s material and the shader options from its
+ * shader assignment.
+ */
 void AuroraCoatingComponent::initialize(models::DefaultObj* model, s32 shapeIndex) {
     m_Model = model;
     size_t count = static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetShapeCount();
@@ -92,7 +96,7 @@ void AuroraCoatingComponent::initialize(models::DefaultObj* model, s32 shapeInde
     m_Shader->selectProgram();
 }
 
-// The scope's property and name from the startup data; the archive reads or writes it.
+/** The scope's property and name from the startup data; the archive reads or writes it. */
 template <typename Scope>
 static inline void FindEffect(Scope& scope, const char* id, size_t length, bool immediate) {
     std::string& name = scope.name;
@@ -106,13 +110,13 @@ static inline void FindEffect(Scope& scope, const char* id, size_t length, bool 
     }
 }
 
-// 0x71009ecf0c
+/** Switches to the effect parameters `id`. */
 bool EffectParamsSet::change(const char* id, size_t length, bool immediate, bool tryOther) {
     if (tryOther && !scene::g_StartupData->hasProperty(scene::StartupData::KIND_EFFECT, id, length)) {
         return false;
     }
     if (immediate) {
-        std::memset(pad_0, 0, sizeof(pad_0));
+        std::memset(reserved_0, 0, sizeof(reserved_0));
         m_MetalIBLIntensity._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
         m_NonMetalBeautyLightingRatio = 100;
         m_NonMetalExposureOnUnlit = 0.0f;
@@ -120,9 +124,6 @@ bool EffectParamsSet::change(const char* id, size_t length, bool immediate, bool
         m_ReduceSceneEV = false;
         m_Id.clear();
     }
-    // Main keeps the kind, the archive, the property and the name in one block at the bottom of the
-    // frame, with the property ref above it (the ref lives in the inline FindEffect).
-    // TODO: main loads the GOT entry of the string deallocation once for both destructor sites (8 bytes over).
 
     struct {
         s32 kind = scene::StartupData::KIND_EFFECT;
@@ -147,6 +148,7 @@ bool EffectParamsSet::change(const char* id, size_t length, bool immediate, bool
     return true;
 }
 
+/** Marks shape `shapeIndex` as drawn with the coating. */
 void AuroraCoatingComponent::addShape(s32 shapeIndex) {
     m_Shapes[shapeIndex] = true;
 }

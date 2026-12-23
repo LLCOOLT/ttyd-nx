@@ -11,7 +11,7 @@
 #include "save/manager.h"
 #include "script/game.h"
 
-// Saves the game in the current slot; the call ends when the save thread is done.
+/** Saves the game in the current slot; the call ends when the save thread is done. */
 static void Save() {
     if (as::Context::running()->isFirstCall()) {
         save::g_Manager->m_Pouch->save(save::data::Pouch::SLOT_CURRENT, nullptr);
@@ -25,7 +25,7 @@ static void Save() {
     }
 }
 
-// The steps of SaveByGameover, kept in the native's work variable.
+/** The steps of SaveByGameover, kept in the native's work variable. */
 enum SaveByGameoverStep {
     SAVE_BY_GAMEOVER_WAIT_TEMP = 0,  // the pouch is being kept in the temporary slot
     SAVE_BY_GAMEOVER_SAVE = 1,       // save the last slot read, with the flags carried over
@@ -33,13 +33,14 @@ enum SaveByGameoverStep {
     SAVE_BY_GAMEOVER_DONE = 3,
 };
 
-// Whether the save thread has a free slot for each step.
+/** Whether the save thread has a free slot for each step. */
 static inline bool IsStorageIdle() { return save::g_Manager->m_Storage->m_Tasks->isIdle(); }
 
-// Saves the slot last read after a game over, keeping the flags named in `gsFlags` and `gfFlags`
-// from the current game; with `revert` the pouch of the moment is kept in the temporary slot and
-// taken back afterwards. The play time is kept.
-// 0x710093ca20
+/**
+ * Saves the slot last read after a game over, keeping the flags named in `gsFlags` and `gfFlags` from the
+ * current game; with `revert` the pouch of the moment is kept in the temporary slot and taken back
+ * afterwards. The play time is kept.
+ */
 static void SaveByGameover(CScriptArray& gsFlags, CScriptArray& gfFlags, bool revert) {
     as::Context* context = as::Context::current();
     s32& step = context->m_NativeWork.refInt();
@@ -98,13 +99,13 @@ static void SaveByGameover(CScriptArray& gsFlags, CScriptArray& gfFlags, bool re
     as::Context::running()->wait();
 }
 
-// Takes the pouch back to what the last save read.
+/** Takes the pouch back to what the last save read. */
 static void Revert() {
     save::g_Manager->m_Pouch->revert();
     as::Context::current()->done();
 }
 
-// The script API.
+/** The script API. */
 static as::RegisterNamespace s_Namespace("save");
 static as::RegisterGlobalFunction s_Save("save", asFUNCTION(Save), "void Save()");
 static as::RegisterGlobalFunction s_SaveByGameover("save", asFUNCTION(SaveByGameover), "void SaveByGameover(array<string>& gs_flags, array<string>& gf_flags, bool revert)");

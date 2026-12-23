@@ -1,10 +1,9 @@
 #pragma once
 
-// gfx::DeferredCoating (RTTI names): draws the coating passes of the scene's elements after the
-// deferred lighting: the rainbow coatings (shader types 0x11 and 0x12, nearest first) with the
-// "Cmn_Lut_Rainbow2" lookup texture, and the elements of shader type 0x29. Member names are
-// invented (NAME_PROVENANCE.md); the parameters have no names in main (exchangeParams only
-// resets them), so theirs are provisional.
+// gfx::DeferredCoating (RTTI name): draws the coating passes of the scene's elements after the deferred
+// lighting: the rainbow coatings (shader types 0x11 and 0x12, nearest first) with the "Cmn_Lut_Rainbow2"
+// lookup texture, and the elements of shader type 0x29. The game shows no names for the parameters:
+// exchangeParams only resets them.
 
 #include <string>
 
@@ -25,7 +24,7 @@ class SceneObj;
 
 class DeferredCoating : public RenderObj {
 public:
-    // The constants (0x40 bytes, slot 0xc of the pixel stage), filled by calc.
+    /** The constants (0x40 bytes, slot 0xc of the pixel stage), filled by calc. */
     struct Constants {
         f32 m_Time;              // 0x00
         f32 m_RainbowScale;      // 0x04
@@ -42,21 +41,19 @@ public:
         f32 m_FresnelBias;       // 0x3c
     };
 
-    explicit DeferredCoating(Manager& manager);  // 0x71003ab3f0
-    ~DeferredCoating() override;                 // 0x71003aba14
+    explicit DeferredCoating(Manager& manager);
+    ~DeferredCoating() override;
 
-    // Nothing to wait for: the caller may delete the object at once (0x71003acaa8).
+    /** Nothing to wait for: the caller may delete the object at once. */
     bool destroy() override;
-    // Looks the lookup texture up until it is found, advances the time and writes the constants
-    // (0x71003abcac).
+    /** Looks the lookup texture up until it is found, advances the time and writes the constants. */
     void calc() override;
-    void draw(CommandBuffer& buffer) override;          // 0x71003abe20
-    bool onEvent(s32 event, const void* arg) override;  // 0x71003aca0c: false
-    // Puts the parameters back to their defaults when the archive is read (0x71003aca14).
+    void draw(CommandBuffer& buffer) override;
+    bool onEvent(s32 event, const void* arg) override;  // false
+    /** Puts the parameters back to their defaults when the archive is read. */
     void exchangeParams(ParamArchive& archive) override;
 
-    // Puts the parameters (except the time) back to their defaults (inlined into the constructor
-    // and exchangeParams).
+    /** Puts the parameters (except the time) back to their defaults. */
     void _resetParams();
     void foremostCoating(CommandBuffer& buffer);
 
@@ -90,9 +87,11 @@ public:
     s32 m_Saturation = 0;                      // 0x840: a percentage
     bool m_UsesRainbow = false;                // 0x844
     u8 pad_845[3];
-    // The fresnel settings grouped: the constructor stores the factors and the zeroed bias and
-    // string (0x854-0x870) each addressed from the object, which a flat member list gives as
-    // stores off one base (paired).
+    /**
+     * The fresnel settings grouped: the constructor stores the factors and the zeroed bias and string
+     * (0x854-0x870) each addressed from the object, which a flat member list gives as stores off one base
+     * (paired).
+     */
     struct {
         bool m_UsesFresnel = false;       // 0x848
         f32 m_Fresnel[2] = {0.7f, 0.8f};  // 0x84c

@@ -1,8 +1,5 @@
-// gfx::DeferredCoating.
-//
-// Lambda numbers: draw's filters and sort functions are $_0-$_5 in main's numbering of what is
-// left ($_0-$_3 are the first two passes'), four lambdas left no code ($_4-$_7), and the
-// constructor's are $_8-$_11, so the constructor comes after draw here. The third pass (foremostCoating) is written.
+// gfx::DeferredCoating: the coatings drawn after the deferred lighting. The constructor comes after draw
+// because the game's lambda types are numbered in that order.
 
 #include "gfx/deferred_coating.h"
 
@@ -28,6 +25,7 @@ static_assert(offsetof(DeferredCoating, m_DepthEqual) == 0x770, "");
 static_assert(offsetof(DeferredCoating, m_Time) == 0x7a8, "");
 static_assert(offsetof(DeferredCoating, m_EnvTexture) == 0x858, "");
 
+/** Puts the parameters (except the time) back to their defaults. */
 void DeferredCoating::_resetParams() {
     m_RainbowScale = 0.3f;
     m_SpecularPower = 0.04f;
@@ -44,13 +42,11 @@ void DeferredCoating::_resetParams() {
     m_EnvTexture.clear();
 }
 
-// 0x71003abcac
+/** Looks the lookup texture up until it is found, advances the time and writes the constants. */
 void DeferredCoating::calc() {
     if (!m_RainbowLut.IsValid()) {
         m_RainbowLut = m_Manager->m_TextureLibrary->findTexture(0, "Cmn_Lut_Rainbow2");
     }
-    // The f32 at +0x68 of the time manager: the rate of the timer under the root (to check
-    // against the Timer layout).
     f32 time = m_Time + sys::time::g_TimeManager->m_Timers[1].m_Rate * 0.0166667f;
     if (time >= 60.0f) {
         time -= 60.0f;
@@ -84,9 +80,10 @@ void DeferredCoating::calc() {
     m_Constants.unmap();
 }
 
-// Draws the coatings after the deferred lighting: the rainbow coatings first, nearest first, then the coatings of
-// shader type 0x29, and the foremost coating last.
-// 0x71003abe20
+/**
+ * Draws the coatings after the deferred lighting: the rainbow coatings first, nearest first, then the
+ * coatings of shader type 0x29, and the foremost coating last.
+ */
 void DeferredCoating::draw(CommandBuffer& buffer) {
 
     // The rainbow coatings of the opaque and translucent collects.
@@ -129,7 +126,7 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
         }
 
         EnvObj* env = m_Manager->m_Renderer->find<EnvObj>("Environment");
-        // FAKE: branch weight on the no-env test; main lays the no-env tail out before the env tail
+        // FAKE: branch weight on the no-env test; the original lays the no-env tail out before the env tail
         if (__builtin_expect_with_probability(m_EnvTexture.empty() || env == nullptr, 1, 0.6)) {
             buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, m_RainbowLut, m_Sampler.m_Slot);
             m_Manager->m_Renderer->clearDrawCache();
@@ -194,8 +191,10 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
     foremostCoating(buffer);
 }
 
-// Draws the elements whose shape has special mask bit 0x2000 into the frame, nearest first, with a depth buffer of
-// their own. Guess: this keeps only the coating nearest to the camera.
+/**
+ * Draws the elements whose shape has special mask bit 0x2000 into the frame, nearest first, with a depth
+ * buffer of their own. Guess: this keeps only the coating nearest to the camera.
+ */
 void DeferredCoating::foremostCoating(CommandBuffer& buffer) {
     s32 count = m_Scene->m_ElementManager->pickup(
         [](const element::Element* e) {
@@ -234,7 +233,6 @@ void DeferredCoating::foremostCoating(CommandBuffer& buffer) {
     }
 }
 
-// 0x71003ab3f0
 DeferredCoating::DeferredCoating(Manager& manager) : RenderObj(manager) {
     util::InitializeBlendState(&m_Opaque, 0, 1, 0xf, false);
     util::InitializeBlendState(&m_Add, 2, 1, 0xf, false);
@@ -265,7 +263,6 @@ DeferredCoating::DeferredCoating(Manager& manager) : RenderObj(manager) {
     _resetParams();
 }
 
-// 0x71003aba14 (the deleting destructor is 0x71003abc68)
 DeferredCoating::~DeferredCoating() {
     m_Sampler.finalize();
     m_Constants.finalize();
@@ -279,19 +276,19 @@ DeferredCoating::~DeferredCoating() {
     m_DepthLessEqual.Finalize(&manager->m_Device);
 }
 
-// Takes no events.
-// 0x71003aca0c
+/** Takes no events. */
 bool DeferredCoating::onEvent(s32 event, const void* arg) {
     return false;
 }
 
-// 0x71003aca14
+/** Puts the parameters back to their defaults when the archive is read. */
 void DeferredCoating::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         _resetParams();
     }
 }
 
+/** Nothing to wait for: the caller may delete the object at once. */
 bool DeferredCoating::destroy() {
     return true;
 }

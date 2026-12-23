@@ -14,7 +14,7 @@ namespace gfx {
 
 namespace {
 
-// No depth test; the stencil test passes where the masked stencil equals `ref` (both faces).
+/** No depth test; the stencil test passes where the masked stencil equals `ref` (both faces). */
 void SetStencilEqual(nn::gfx::DepthStencilStateInfo& info, u8 readMask, u8 writeMask, u8 ref) {
     info.SetDepthTestEnabled(false);
     info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
@@ -38,7 +38,6 @@ void SetStencilEqual(nn::gfx::DepthStencilStateInfo& info, u8 readMask, u8 write
 
 }  // namespace
 
-// 0x710037fbcc
 SsaoObj::SsaoObj(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
     m_Shader = std::make_shared<Shader>("posteft", "ssao");
@@ -86,9 +85,10 @@ SsaoObj::~SsaoObj() {
     m_Finalizer.finalize();
 }
 
-// Writes the frame's constants: the screen size, what turns a depth back into a position, and the strength of the
-// occlusion.
-// 0x710038062c
+/**
+ * Writes the frame's constants: the screen size, what turns a depth back into a position, and the strength of
+ * the occlusion.
+ */
 void SsaoObj::calc() {
     ScreenSpaceObj::calc();
     Params* params = m_UniformBuffer.map<Params>();
@@ -112,13 +112,12 @@ void SsaoObj::calc() {
     m_UniformBuffer.unmap();
 }
 
-// Draws the darkening of corners and creases for the main scene.
-// 0x7100380770
+/** Draws the darkening of corners and creases for the main scene. */
 void SsaoObj::draw(CommandBuffer& buffer) {
     drawEx(buffer, false);
 }
 
-// 0x7100380988
+/** Draws the pass: before the reflections, or after them for the after-reflection scene. */
 void SsaoObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
     if (!afterReflection) {
         s32 index = buffer.m_Current;
@@ -205,6 +204,10 @@ void SsaoObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
                                           m_Occlusion.m_SamplerSlot);
 }
 
+/**
+ * Event 0 resizes the occlusion texture to the screen size in `arg` (two floats); event 1 resets the
+ * intensity.
+ */
 bool SsaoObj::onEvent(s32 event, const void* arg) {
     switch (event) {
     case 0: {
@@ -230,6 +233,7 @@ bool SsaoObj::onEvent(s32 event, const void* arg) {
     return false;
 }
 
+/** The "ssao" parameters. */
 void SsaoObj::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         m_Radius = 2.0f;

@@ -29,114 +29,135 @@
 using wld::chr::Chr;
 using wld::chr::ChrHandle;
 
+/** The width of the character's hit shape. */
 static f32 GetHitWidth(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_HitWidth;
 }
 
+/** The height of the character's hit shape. */
 static f32 GetHitHeight(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_HitHeight;
 }
 
+/** The depth of the character's hit shape. */
 static f32 GetHitDepth(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_HitDepth;
 }
 
+/** Sets the size of the character's hit shape. */
 static void SetHitSize(ChrHandle handle, math::Vec3 v) {
     handle.unchecked()->setHitSize(v);
     as::Context::current()->done();
 }
 
+/** Sets how the character is pushed out of what it hits. */
 static void SetHitCorrect(ChrHandle handle, s32 correct) {
     handle->m_HitCorrect = correct;
     as::Context::current()->done();
 }
 
+/** How the character is pushed out of what it hits. */
 static s32 GetHitCorrect(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_HitCorrect;
 }
 
+/** Turns on the hit tests `flg`. */
 static void HitcheckFlgOn(ChrHandle handle, u32 flg) {
     handle->m_HitCheckFlags |= flg;
     as::Context::current()->done();
 }
 
+/** Turns off the hit tests `flg`. */
 static void HitcheckFlgOff(ChrHandle handle, u32 flg) {
     handle->m_HitCheckFlags &= ~flg;
     as::Context::current()->done();
 }
 
+/** Whether any of the hit tests `flg` is on. */
 static bool HitcheckFlgCheck(ChrHandle handle, u32 flg) {
     as::Context::current()->done();
     return (handle->m_HitCheckFlags & flg) != 0;
 }
 
+/** Whether the last move had one of the results `flag`. */
 static bool CheckHits(ChrHandle handle, s32 flag) {
     as::Context::current()->done();
     return (handle->m_HitResultFlags & flag) != 0;
 }
 
+/** The direction of the wall the character touched last. */
 static const math::Vec3& GetHitMapSideNormal(ChrHandle handle) {
     as::Context::current()->done();
     return handle.get()->m_HitMapSideNormal;
 }
 
+/** Where the character touched a wall last. */
 static const math::Vec3& GetHitMapSidePos(ChrHandle handle) {
     as::Context::current()->done();
     return handle.get()->m_HitMapSidePos;
 }
 
+/** The material of the wall the character touched last. */
 static u32 GetHitMapSideMaterial(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_HitMapSideMaterial;
 }
 
+/** The flags of the map mesh the character touched. */
 static u64 GetHitMapFlag(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_HitMapFlag;
 }
 
+/** The flags of the ground under the character. */
 static u64 GetHitFootFlag(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_HitFootFlag;
 }
 
+/** Where the hit shape is, from the character. */
 static math::Vec3 GetHitOffsetPos(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_HitOffsetPos;
 }
 
+/** The x of GetHitOffsetPos. */
 static f32 GetHitOffsetPosX(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_HitOffsetPos.get_x();
 }
 
+/** The y of GetHitOffsetPos. */
 static f32 GetHitOffsetPosY(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_HitOffsetPos.get_y();
 }
 
+/** The z of GetHitOffsetPos. */
 static f32 GetHitOffsetPosZ(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_HitOffsetPos.get_z();
 }
 
+/** Sets how the character reacts when it is moved into something. */
 static void SetHitMoveReaction(ChrHandle handle, s32 flag) {
     handle->m_HitMoveReaction = flag;
     as::Context::current()->done();
 }
 
+/** Turns the character's hits with others and with the map on. */
 static void EnableHit(ChrHandle handle) {
     Chr* chr = handle.operator->();
     chr->m_HitShape->enabled = true;
@@ -144,6 +165,7 @@ static void EnableHit(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+/** Turns the character's hits with others and with the map off. */
 static void DisableHit(ChrHandle handle) {
     Chr* chr = handle.operator->();
     chr->m_HitShape->enabled = false;
@@ -151,41 +173,49 @@ static void DisableHit(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+/** Marks the character's material as set by the script. */
 static void OverrideMaterialSet(ChrHandle handle) {
     handle->m_OverrideMaterialSet = true;
     as::Context::current()->done();
 }
 
+/** Sets whether the character looks for a water surface. */
 static void SetCheckMapWaterSurface(ChrHandle handle, bool enable) {
     handle->setCheckMapWaterSurface(enable);
     as::Context::current()->done();
 }
 
+/** Sets whether the character sticks to the ground. */
 static void SetCheckMapAdhere(ChrHandle handle, bool enable) {
     handle->setCheckMapAdhere(enable);
     as::Context::current()->done();
 }
 
+/** The height of the water surface at the character. */
 static f32 GetSurfaceHeight(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_SurfaceHeight;
 }
 
+/** Whether the surface at the character is water. */
 static bool IsInWaterSurface_Water(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_SurfaceMaterial == wld::chr::SURFACE_WATER;
 }
 
+/** Whether the surface at the character is the second kind of water. */
 static bool IsInWaterSurface_WaterSorp(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_SurfaceMaterial == wld::chr::SURFACE_WATER_SORP;
 }
 
+/** The material of the ground under the character. */
 static u32 GetFootCollisionMaterial(ChrHandle handle) {
     as::Context::current()->done();
     return handle.operator->()->getFootMaterial();
 }
 
+/** Whether the character is at a water surface of either kind. */
 static bool IsInWaterSurface(ChrHandle handle) {
     as::Context::current()->done();
     Chr* chr = handle.operator->();
@@ -196,23 +226,26 @@ static bool IsInWaterSurface(ChrHandle handle) {
     return material == wld::chr::SURFACE_WATER || material == wld::chr::SURFACE_WATER_SORP;
 }
 
+/** The size of the character's hit shape. */
 static math::Vec3 GetHitSize(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return math::Vec3(chr->m_HitWidth, chr->m_HitHeight, chr->m_HitDepth);
 }
 
+/** Lets the player hit the character's own shape. */
 static void EnableHitShapeForPlayer(ChrHandle handle) {
     wld::chr::FindPart(handle.unchecked()->m_HitShape, ".")->setPlayerHit(true);
     as::Context::current()->done();
 }
 
+/** Keeps the player from hitting the character's own shape. */
 static void DisableHitShapeForPlayer(ChrHandle handle) {
     wld::chr::FindPart(handle.unchecked()->m_HitShape, ".")->setPlayerHit(false);
     as::Context::current()->done();
 }
 
-// 0x71005bcab0
+/** Lets the character stop Mario's hammer. */
 static void EnableStopHammer(ChrHandle handle) {
     Chr* chr = handle.unchecked();
     if (chr->isSeparateHammerHit()) {
@@ -223,7 +256,7 @@ static void EnableStopHammer(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// 0x71005bcbd0
+/** Lets Mario's hammer go through the character. */
 static void DisableStopHammer(ChrHandle handle) {
     Chr* chr = handle.unchecked();
     if (chr->isSeparateHammerHit()) {
@@ -234,6 +267,7 @@ static void DisableStopHammer(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+/** Keeps the character from pushing others away. */
 static void DisableChrPush(ChrHandle handle) {
     as::Context::current()->done();
     wld::chr::HitShape::Part* part = wld::chr::FindPart(handle.unchecked()->m_HitShape, ".");
@@ -242,23 +276,27 @@ static void DisableChrPush(ChrHandle handle) {
     }
 }
 
+/** Whether the character does not push others away. */
 static bool IsDisableChrPush(ChrHandle handle) {
     as::Context::current()->done();
     wld::chr::HitShape::Part* part = wld::chr::FindPart(handle.unchecked()->m_HitShape, ".");
     return part->isPushDisabled();
 }
 
+/** Whether the character's hit shape is on. */
 static bool IsEnabledHit(ChrHandle handle) {
     as::Context::current()->done();
     wld::chr::HitShape* shape = handle->m_HitShape;
     return shape->isEnabled();
 }
 
+/** Looks for the ground under the character at once. */
 static void ForceHitMapFoot(ChrHandle handle) {
     handle.unchecked()->forceHitMapFoot(false);
     as::Context::current()->done();
 }
 
+/** Whether `contact` is a touch of `target` at `place` that still lasts. */
 static bool IsTouchingContact(wld::chr::HitShape::Contact* contact, s32 place, Chr* target) {
     if (contact->place != place || contact->state == wld::chr::HitShape::Contact::STATE_END ||
         contact->other == nullptr) {
@@ -268,7 +306,7 @@ static bool IsTouchingContact(wld::chr::HitShape::Contact* contact, s32 place, C
     return other != nullptr && other->owner == target;
 }
 
-// Whether a part of `shape` touches a part of `target` at hit place `place` this frame.
+/** Whether a part of `shape` touches a part of `target` at hit place `place` this frame. */
 static bool IsTouching(wld::chr::HitShape* shape, s32 place, Chr* target) {
     auto it = shape->contacts.begin();
     auto end = shape->contacts.end();
@@ -292,9 +330,7 @@ static bool IsTouching(wld::chr::HitShape* shape, s32 place, Chr* target) {
 const s32 HIT_PLACE_PARTY_FIRST = 0x1a;
 const s32 HIT_PLACE_PLAYER_FIRST = 0x1e;
 
-// Whether the character was hit at place `place` this frame (by the player, the
-// partner or the map).
-// 0x71005baae0
+/** Whether the character was hit at place `place` this frame (by the player, the partner or the map). */
 static bool CheckHitPlaceFlgs(ChrHandle handle, s32 place) {
     Chr* toucher = wld::fld::g_Manager->m_PlayerManager->find("mario");
     Chr* chr = handle.get();
@@ -310,8 +346,7 @@ static bool CheckHitPlaceFlgs(ChrHandle handle, s32 place) {
     return (chr->m_DrawFlags >> (place & 0x1f)) & 1;
 }
 
-// Whether `b` touches `a` at hit place `place` this frame.
-// 0x71005bacb0
+/** Whether `b` touches `a` at hit place `place` this frame. */
 static bool CheckHitPlaceFlgsAtoB(ChrHandle a, ChrHandle b, s32 place) {
     Chr* chrA = a.get();
     Chr* chrB = b.get();
@@ -319,16 +354,14 @@ static bool CheckHitPlaceFlgsAtoB(ChrHandle a, ChrHandle b, s32 place) {
     return IsTouching(chrB->m_HitShape, place, chrA);
 }
 
-// Gives the character the shape controller of kind `kind` (-1: none) and builds its
-// hit shape again.
-// 0x71005bb330
+/** Gives the character the shape controller of kind `kind` (-1: none) and builds its hit shape again. */
 static void SetHitShape(ChrHandle handle, s32 kind) {
     if (Chr* chr = handle.get()) {
         chr->m_HitShapeKind = kind;
         collision::hit::ShapeObjManager* shapes = g_Wld->m_ShapeObjManager;
         collision::hit::ShapeObjCtrl* ctrl =
             kind != -1 ? shapes->m_Ctrls[static_cast<u32>(kind)] : shapes->m_NoShapeCtrl;
-        // FIXME: HitObject is the shape controller (collision::hit::ShapeObjCtrl).
+        // wld::chr::HitObject describes the same object as collision::hit::ShapeObjCtrl.
         chr->m_HitObject = reinterpret_cast<wld::chr::HitObject*>(ctrl);
         chr->m_HitObject->setupShape(chr->m_HitShape, chr);
         chr->refreshHitShape();
@@ -336,10 +369,10 @@ static void SetHitShape(ChrHandle handle, s32 kind) {
     as::Context::current()->done();
 }
 
-// The height of the floor under (x, z), searched from one unit above `y` down for
-// `length` units; `y` when there is none.
-// The collision of the map's own mesh: main tests segments on the object at 0x20 of the field's
-// CollisionMap (its octree, m_Tree).
+/**
+ * The height of the floor under (x, z), searched from one unit above `y` down for `length` units; `y` when
+ * there is none. The collision of the map's own mesh only (CollisionMap::m_Tree).
+ */
 inline f32 MapMeshHitY(CollisionWorld* world, const CollisionSegment& segment, f32 fallbackY) {
     struct RawResult {
         const void* m_Object;
@@ -348,9 +381,9 @@ inline f32 MapMeshHitY(CollisionWorld* world, const CollisionSegment& segment, f
         const char* m_Shape;
         alignas(16) struct {
             u64 m_Attribute;
-            u32 m_Word28;
+            u32 m_PartWord;
             u32 m_Face;
-            u16 m_Material;
+            u16 m_Mesh;
             u8 pad_12[0x18 - 0x12];
             f32 m_HitDistance;
             float32x4_t m_Normal;
@@ -363,14 +396,14 @@ inline f32 MapMeshHitY(CollisionWorld* world, const CollisionSegment& segment, f
     result.m_Shape = nullptr;
     result.m_Hit.m_Normal = vdupq_n_f32(0.0f);
     result.m_Hit.m_Pos = vdupq_n_f32(0.0f);
-    result.m_Hit.m_Material = 0xfffe;
+    result.m_Hit.m_Mesh = 0xfffe;
     CollisionMap* map = world->m_Scene;
     // FAKE: FAKE_VALUE: keeps `world->m_Scene` loaded before `m_Contact` zeroing (`stp [sp, #0xa0]`).
     FAKE_VALUE(map);
     result.m_Hit.m_Contact = vdupq_n_f32(0.0f);
     const collision::hit::CheckCTree* tree = map->m_Tree.get();
     if (tree != nullptr) {
-        u64 filter = 0;
+        const FaceHitList* filter = nullptr;
         tree->checkSegmentScene(segment, reinterpret_cast<CollisionResult*>(&result), &filter, nullptr, 0, 0);
         if (result.m_Object != nullptr) {
             return vgetq_lane_f32(result.m_Hit.m_Pos, 1);
@@ -379,7 +412,7 @@ inline f32 MapMeshHitY(CollisionWorld* world, const CollisionSegment& segment, f
     return fallbackY;
 }
 
-// 0x71005bb640
+/** The height of the ground under a point, looked for `length` far down. */
 static f32 GetFloorHeight(f32 x, f32 y, f32 z, f32 length) {
     float32x4_t startV = vdupq_n_f32(0.0f);
     startV = vsetq_lane_f32(x, startV, 0);
@@ -399,14 +432,15 @@ static f32 GetFloorHeight(f32 x, f32 y, f32 z, f32 length) {
     return MapMeshHitY(g_CollisionScene, *reinterpret_cast<const CollisionSegment*>(&segment), y);
 }
 
-// The placement of a character's collision object: wld::chr::HitShape is the unmapped view of a
-// collision::object::ObjRoot.
+/**
+ * The placement of a character's collision object: wld::chr::HitShape is the unmapped view of a
+ * collision::object::ObjRoot.
+ */
 static const math::Mtx43& ShapeMatrix(wld::chr::HitShape* shape) {
-    return reinterpret_cast<collision::object::ObjRoot*>(shape)->m_Matrix;
+    return GetHitRoot(shape)->m_Matrix;
 }
 
-// Whether the main parts of the two characters overlap.
-// 0x71005bbac0
+/** Whether the main parts of the two characters overlap. */
 static bool HitCheck(ChrHandle a, ChrHandle b) {
     as::Context::current()->done();
     wld::chr::HitShape* shapeA = a->m_HitShape;
@@ -416,7 +450,7 @@ static bool HitCheck(ChrHandle a, ChrHandle b) {
     return partA->isHitting(partB, ShapeMatrix(shapeA), ShapeMatrix(shapeB));
 }
 
-// 0x71005bc680
+/** Moves the hit shape against the character. */
 static void SetHitOffsetPos(ChrHandle handle, math::Vec3 pos) {
     Chr* chr = handle.unchecked();
     chr->setHammerHitOffsetPos(pos);
@@ -426,11 +460,10 @@ static void SetHitOffsetPos(ChrHandle handle, math::Vec3 pos) {
     as::Context::current()->done();
 }
 
-// Lets the character be pushed again (partners keep their own push).
-// 0x71005bcde0
+/** Lets the character be pushed again (partners keep their own push). */
 static void EnableChrPush(ChrHandle handle) {
     as::Context::current()->done();
-    // The slot's object without the serial test (main's lookup here).
+    // The slot's object; the serial number is not compared.
     u32 index = handle.m_Index;
     util::HandleSlot* slots = util::g_HandleSlots[handle.m_Type];
     Chr* chr = static_cast<Chr*>(slots[index].object);
@@ -443,8 +476,7 @@ static void EnableChrPush(ChrHandle handle) {
     }
 }
 
-// Whether the character stands in the node `node` of the relay branch `branch`.
-// 0x71005bd370
+/** Whether the character stands in the node `node` of the relay branch `branch`. */
 static bool IsInBranch(ChrHandle handle, as::string& branch, as::string& node) {
     Chr* chr = handle.get();
     bool in = collision::hit::CheckBranch(chr, branch.c_str(), node.c_str());
@@ -452,8 +484,7 @@ static bool IsInBranch(ChrHandle handle, as::string& branch, as::string& node) {
     return in;
 }
 
-// Whether the character hit last is a player.
-// 0x71005bdb00
+/** Whether the character hit last is a player. */
 static bool IsHitChrPlayer(ChrHandle handle) {
     Chr* chr = handle.get();
     if (Chr* hit = chr->m_HitChr.get()) {
@@ -465,8 +496,7 @@ static bool IsHitChrPlayer(ChrHandle handle) {
     return false;
 }
 
-// The character hit last, or an empty handle.
-// 0x71005bdcf0
+/** The character hit last, or an empty handle. */
 static ChrHandle GetHitChr(ChrHandle handle) {
     Chr* chr = handle.get();
     if (Chr* hit = chr->m_HitChr.get()) {

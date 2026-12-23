@@ -47,7 +47,7 @@ namespace btl {
 
 namespace {
 
-// The value of the battle parameter `name` (the entries of "wld::btl::data::s_Data").
+/** The value of the battle parameter `name` (the entries of "wld::btl::data::s_Data"). */
 inline f32 FindParamValue(const char* name) {
     const data::ParamData* param = static_cast<const data::ParamData*>(
         data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
@@ -58,7 +58,7 @@ inline f32 FindParamValue(const char* name) {
     return param->m_Value;
 }
 
-// A random number below |`n`| (0 for 0).
+/** A random number below |`n`| (0 for 0). */
 inline s32 RandBelow(s32 n) {
     if (n == 0) {
         return 0;
@@ -67,15 +67,15 @@ inline s32 RandBelow(s32 n) {
     return dist(math::g_RandomEngine);
 }
 
-// A random percentage (0 to 99).
+/** A random percentage (0 to 99). */
 inline s32 RandPercent() {
     std::uniform_int_distribution<s32> dist(0, 99);
     return dist(math::g_RandomEngine);
 }
 
-// Makes the reel stop on `item` next: its index goes to just before the item's card
-// (item_appear_force in the GameCube game).
-// FAKE: always_inline, as the game has it inlined at its call.
+// Makes the reel stop on `item` next: its index goes to just before the item's card (item_appear_force
+// in the GameCube game).
+// FAKE: always_inline.
 __attribute__((always_inline)) inline void ItemAppearForce(BreakSlotReel* reel, s32 item) {
     for (s32 i = 0; i < reel->m_CardNum; i++) {
         if (reel->m_Cards[i] == item) {
@@ -87,7 +87,7 @@ __attribute__((always_inline)) inline void ItemAppearForce(BreakSlotReel* reel, 
     }
 }
 
-// How many reels are in state `state`.
+/** How many reels are in state `state`. */
 inline s32 CountReels(s32 state) {
     s32 count = 0;
     for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++) {
@@ -98,37 +98,37 @@ inline s32 CountReels(s32 state) {
     return count;
 }
 
-// A copy of the event `handle`.
+/** A copy of the event `handle`. */
 inline as::ContextHandle CopyEvent(const as::ContextHandle& handle) {
     as::ContextHandle copy;
     copy = handle;
     return copy;
 }
 
-// Whether the event `handle` still runs.
+/** Whether the event `handle` still runs. */
 inline bool IsEventRunning(as::ContextHandle handle) {
     return unit::IsRunningEvent(handle);
 }
 
-// Goes to the step `phase` of the slot's sequence, its timer from the start.
+/** Goes to the step `phase` of the slot's sequence, its timer from the start. */
 inline void StartPhase(s32 phase) {
     g_BreakSlotWork.m_Phase = phase;
     g_BreakSlotWork.m_PhaseTimer = 0.0f;
 }
 
-// Puts `reel` in the state `state`, its frame count from the start.
+/** Puts `reel` in the state `state`, its frame count from the start. */
 inline void StartReelState(BreakSlotReel* reel, s32 state) {
     reel->m_State = state;
     reel->m_Count = 0.0f;
 }
 
-// How many neighbouring reels show the same item (2: a BINGO).
+/** How many neighbouring reels show the same item (2: a BINGO). */
 inline s32 CountMatches() {
     BreakSlotReel* reels = g_BreakSlotWork.m_Reels;
     return (reels[0].m_Item == reels[1].m_Item) + (reels[1].m_Item == reels[2].m_Item);
 }
 
-// The slot's window opens for the spin.
+/** The slot's window opens for the spin. */
 inline void StartSpinUI(wld::btl::ui::UIBreakSlot* slotUI) {
     if (slotUI->m_State == 2) {
         return;
@@ -157,8 +157,8 @@ inline void StartSpinUI(wld::btl::ui::UIBreakSlot* slotUI) {
 }
 
 // The camera back to its default mode.
-// FAKE: BattleCamera::setMode(0, 0) written out and always inlined, as the game has it inlined at
-// this call (as CameraSetMode0Inline in seq_phase.cpp).
+// FAKE: BattleCamera::setMode(0, 0) written out and always inlined, as CameraSetMode0Inline in
+// seq_phase.cpp.
 __attribute__((always_inline)) inline void ResetCamera(BattleCamera* camera) {
     if (camera->m_PriLimit > 0) {
         return;
@@ -178,14 +178,14 @@ __attribute__((always_inline)) inline void ResetCamera(BattleCamera* camera) {
 // The key of the pad that stops a reel (the A button).
 const u32 BREAKSLOT_STOP_KEY = 0x100;
 
-// The audience the BINGO brings in or sends away (0x71025d7188; `updown` in the GameCube game).
+// The audience the BINGO brings in or sends away (`updown` in the GameCube game).
 f32 s_UpDown;
 
 }  // namespace
 
-// The key is pressed to stop a reel.
-// FAKE: external linkage, so that it is inlined only in the link: its Fade is not yet part of
-// BattleBreakSlot_Main when the calls there are marked as tail calls.
+/** The key is pressed to stop a reel. */
+// FAKE: not static, so that it is inlined only at the link and its Fade does not affect the calls in
+// BattleBreakSlot_Main before.
 void PushKeyUI(wld::btl::ui::UIBreakSlot* slotUI, BreakSlotReel* reel) {
     slotUI->m_Key->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
     slotUI->m_Key->changeAnime("AC_Parts_Key_Glow", 5, 0, 0.0f);
@@ -195,7 +195,7 @@ void PushKeyUI(wld::btl::ui::UIBreakSlot* slotUI, BreakSlotReel* reel) {
     reel->m_SpinAccel = -1.0f;
 }
 
-// Clears the reels of `work` (inlined into BattleBreakSlot_Init).
+/** Clears the reels of `work`. */
 static void ResetReels(BreakSlotWork* work) {
 // Kept (possibly original): the loop is unrolled as in main.
 #pragma clang loop unroll(full)
@@ -220,7 +220,7 @@ static void ResetReels(BreakSlotWork* work) {
     }
 }
 
-// 0x71007923e8
+/** Clears the bingo slot. */
 void BattleBreakSlot_Init(BreakSlotWork* work) {
     work->m_Flags = 0;
     work->m_Phase = 0;
@@ -235,7 +235,7 @@ void BattleBreakSlot_Init(BreakSlotWork* work) {
     work->m_BingoIn = 0;
 }
 
-// 0x7100793560
+/** One frame of the bingo slot: the reels, a bingo or a miss. */
 void BattleBreakSlot_Main() {
     BreakSlotWork& work = g_BreakSlotWork;
     BreakSlotReel* reels = work.m_Reels;
@@ -476,7 +476,7 @@ void BattleBreakSlot_Main() {
                 audience->soundBingoStop();
                 work.m_BingoIn = 0;
             } else {
-                // FAKE: main tests the same condition (one bit) again here.
+                // FAKE: keeps the same condition tested again here.
                 FAKE_VALUE(off);
                 if (!(off & 1)) {
                     s32 seated = 0;
@@ -550,7 +550,7 @@ void BattleBreakSlot_Main() {
     }
 }
 
-// 0x7100794190
+/** Shows the bingo. */
 void wld::btl::ui::UIBreakSlot::startBingo() {
     m_Slot->changeAnime("Slot_Layout_BINGO_In", 1, 0, 0.0f);
     m_Slot->changeAnime("Slot_Layout_Base_Glow", 4, 0, 0.0f);
@@ -567,7 +567,7 @@ void wld::btl::ui::UIBreakSlot::startBingo() {
     }
 }
 
-// 0x7100794310
+/** Shows that the reels missed. */
 void wld::btl::ui::UIBreakSlot::startMiss() {
     m_Slot->changeAnime("Slot_Layout_Base_Out", 3, 0, 0.0f);
     m_Slot->changeAnime("Slot_Layout_Start_Out", 6, 0, 0.0f);
@@ -575,7 +575,7 @@ void wld::btl::ui::UIBreakSlot::startMiss() {
     m_KeyBase->hide();
 }
 
-// 0x7100794390
+/** Frees the bingo slot and its script. */
 void BattleBreakSlot_End() {
     for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++) {
         if (g_BreakSlotWork.m_Reels[i].m_Cards != nullptr) {
@@ -586,7 +586,7 @@ void BattleBreakSlot_End() {
     as::g_Manager->stopScript(script->getScript(), true);
 }
 
-// 0x71007944a0
+/** Spins the next reel after a well-timed attack, once Mario has a Crystal Star. */
 void BattleBreakSlot_PointInc() {
     BattleWork* battle = g_BattleWork;
     unit::BTLUNIT* mario = battle->getMario();
@@ -766,7 +766,7 @@ void BattleBreakSlot_PointInc() {
     }
 }
 
-// 0x71007952d0
+/** Starts the slot once all its reels are filled; whether the bingo slot is at work. */
 bool BattleBreakSlot_CheckReaction() {
     BreakSlotWork& work = g_BreakSlotWork;
     AudienceSound* sound = g_BattleWork->m_Audience->m_Sound;
@@ -819,7 +819,7 @@ bool BattleBreakSlot_CheckReaction() {
     return false;
 }
 
-// 0x7100795530
+/** One turn less of the bingo's effect; at the end the audience calms down. */
 void BattleBreakSlot_DecBreakTurn() {
     BreakSlotWork& work = g_BreakSlotWork;
     AudienceWork* audience = g_BattleWork->m_Audience;
@@ -833,12 +833,10 @@ void BattleBreakSlot_DecBreakTurn() {
 
 namespace ui {
 
-// 0x7100795600
 UIBreakSlot::UIBreakSlot(Manager* manager)
     : UIBase(manager), m_Layout(nullptr), m_Slot(nullptr) {
-    // FAKE: part 0's scale is set once more before the loop. Without a non-zero store right after
-    // the parts' default constructors, MemCpyOpt folds part 0's m_Pos into its default-constructor
-    // memset, which main keeps a q store.
+    // FAKE: part 0's scale is set once more before the loop. Without the store the compiler joins the
+    // clearing of part 0's m_Pos with its default constructor's.
     m_MiniSlots[0].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
     for (s32 i = 0; i < MINISLOT_NUM; i++) {
         m_MiniSlots[i].m_Layer = nullptr;
@@ -856,11 +854,9 @@ UIBreakSlot::UIBreakSlot(Manager* manager)
     m_State = 0;
 }
 
-// 0x71007956f8
 UIBreakSlot::~UIBreakSlot() {}
 
-// Loads the layouts of the bingo slots: the frame, the small slot, the icons and the button.
-// 0x7100795740
+/** Loads the layouts of the bingo slots: the frame, the small slot, the icons and the button. */
 void UIBreakSlot::entry() {
     m_State = 0;
     BattleBreakSlot_Init(&g_BreakSlotWork);
@@ -895,8 +891,7 @@ void UIBreakSlot::entry() {
     UIBase::entry();
 }
 
-// Frees the layouts of the bingo slots.
-// 0x7100797234
+/** Frees the layouts of the bingo slots. */
 void UIBreakSlot::release() {
     UIBase::release();
     for (s32 i = 0; i < MINISLOT_NUM; i++) {
@@ -911,8 +906,7 @@ void UIBreakSlot::release() {
     m_Slot = nullptr;
 }
 
-// Moves the reels and the button of the bingo slots for this frame.
-// 0x7100797330
+/** Moves the reels and the button of the bingo slots for this frame. */
 void UIBreakSlot::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -926,7 +920,7 @@ void UIBreakSlot::update() {
         math::Vec3 slot1 = lct1;
         math::Vec3 slot2 = lct2;
         f32 slotY = slot1.get_y();
-        // FAKE: read here, or IndVarSimplify sinks the lane extract below the parameter search loop.
+        // FAKE: read here; otherwise the compiler moves the read below the search for the parameter.
         FAKE_USE_FP_VOLATILE(slotY);
         f32 rate = data::GetParamData("BINGO_SLOT_3RD_REAL_SPEED", 0)->m_Value / 100.0f;
         f32 top = slotY + 96.0f;
@@ -947,8 +941,7 @@ void UIBreakSlot::update() {
                 reel->m_Count += GetFieldTimeStep();
                 s32 frame = static_cast<s32>(reel->m_Count);
                 s32 type = 0;
-                // FAKE: `type` gets a register of its own, so `mov w0, wzr` comes before `mov v1` in
-                // the first call's arguments.
+                // FAKE: `type` gets a register of its own, which orders the first call's arguments.
                 FAKE_VALUE(type);
                 f32 y;
                 if (reel->m_Count <= 5.0f) {
@@ -1189,7 +1182,7 @@ void UIBreakSlot::update() {
     }
 }
 
-// The depth in the picture of a point `z` of a scissor area.
+/** The depth in the picture of a point `z` of a scissor area. */
 static inline f32 CalcBreakSlotScissorDepth(gfx::models::ScissorObj* scissor, f32 z) {
     const gfx::Camera* camera = scissor->m_Scene->m_Camera;
     math::Mtx44 viewProj = camera->m_ViewMtx * camera->m_ProjMtx;
@@ -1198,8 +1191,10 @@ static inline f32 CalcBreakSlotScissorDepth(gfx::models::ScissorObj* scissor, f3
     return m.val[3][2] + depth;
 }
 
-// Clips `layer` to the rectangle (x, y, w, h) around the screen's middle, from depth z (as
-// btl::ui::SetScissorOnAreaUI).
+/**
+ * Clips `layer` to the rectangle (x, y, w, h) around the screen's middle, from depth z (as
+ * btl::ui::SetScissorOnAreaUI).
+ */
 static inline void SetScissorOnArea(UILayer* layer, f32 x, f32 y, f32 w, f32 h, f32 z) {
     if (layer->m_Scissor != nullptr) {
         s32& left = layer->m_Scissor->m_Scissor[0];
@@ -1215,14 +1210,14 @@ static inline void SetScissorOnArea(UILayer* layer, f32 x, f32 y, f32 w, f32 h, 
     }
 }
 
-// Ends the clipping of `layer` at depth z.
+/** Ends the clipping of `layer` at depth z. */
 static inline void SetScissorOffArea(UILayer* layer, f32 z) {
     if (layer->m_ScissorOff != nullptr) {
         layer->m_ScissorOff->m_ElementDepth = CalcBreakSlotScissorDepth(layer->m_ScissorOff, z);
     }
 }
 
-// Turns the clipping of `layer` on or off.
+/** Turns the clipping of `layer` on or off. */
 static inline void SetScissorVisible(UILayer* layer, bool visible) {
     if (layer->m_Scissor != nullptr) {
         layer->m_Scissor->setHiddenByScript(!visible);
@@ -1234,7 +1229,7 @@ static inline void SetScissorVisible(UILayer* layer, bool visible) {
 
 static const f32 s_BreakSlotIconFrames[] = {1.0f, 0.0f, 3.0f, 4.0f, 2.0f};
 
-// Shows a part of the slot at a position with one frame of its icon animation.
+/** Shows a part of the slot at a position with one frame of its icon animation. */
 static inline void SetPart(UIBreakSlot::Part& part, const char* anime, f32 x, f32 y, f32 z, f32 frame) {
     part.m_Layer->m_Position._v = nn::util::neon::VectorSetLanes(x, y, z);
     part.m_Layer->changeAnime(anime, 0, 0, 0.0f);
@@ -1243,8 +1238,7 @@ static inline void SetPart(UIBreakSlot::Part& part, const char* anime, f32 x, f3
     part.m_Layer->show();
 }
 
-// The big slot while its reels spin. No copy in main: a function of its own, as the stack slots of the two states
-// are in the order an inlined call gives (its slotPos above the locals of the mini slots).
+/** The big slot while its reels spin. */
 static void DrawReels(UIBreakSlot* ui) {
     math::Vec3 slotPos[BREAKSLOT_REEL_NUM];
     slotPos[0] = ui->m_Slot->getLocatorWorldPos("Lct_Slot1");
@@ -1280,7 +1274,7 @@ static void DrawReels(UIBreakSlot* ui) {
         f32 iconFrame = s_BreakSlotIconFrames[item];
         math::Vec3 drawPos(0.0f, 0.0f, -40.0f);
         drawPos.set_x(iconPos.get_x());
-        // FAKE: the vector is read between the two lanes, or they become one shuffle.
+        // FAKE: the vector is read between the two components, or they are written as one.
         FAKE_VALUE_FP(drawPos._v);
         drawPos.set_y(iconPos.get_y());
         ui->m_Icons[part].m_Layer->m_Position._v = drawPos._v;
@@ -1313,8 +1307,7 @@ static void DrawReels(UIBreakSlot* ui) {
     }
 }
 
-// Draws the reels, the icons and the button as the slots' state asks.
-// 0x71007989c8
+/** Draws the reels, the icons and the button as the slots' state asks. */
 void UIBreakSlot::draw() {
     switch (m_State) {
     case 1:
@@ -1398,15 +1391,13 @@ void UIBreakSlot::draw() {
     UIBase::draw();
 }
 
-// Shows the bingo slots.
-// 0x710079906c
+/** Shows the bingo slots. */
 void UIBreakSlot::show() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Layout->show();
 }
 
-// Hides the bingo slots and moves them out of view.
-// 0x7100799080
+/** Hides the bingo slots and moves them out of view. */
 void UIBreakSlot::hide() {
     m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     m_Layout->hide();
@@ -1418,7 +1409,7 @@ void UIBreakSlot::hide() {
     m_KeyBase->hide();
 }
 
-// 0x71007991dc
+/** Sets the slot's parts up once all their layouts are loaded. */
 void UIBreakSlot::setup() {
     if (!m_Layout->isReady() || !m_Slot->isReady()) {
         return;
@@ -1467,7 +1458,7 @@ void UIBreakSlot::setup() {
     m_Ready = true;
 }
 
-// 0x71007996c8
+/** The class of this part of the interface. */
 const UIType* UIBreakSlot::getType() {
     return GetStaticType();
 }
@@ -1478,9 +1469,10 @@ const UIType* UIBreakSlot::getType() {
 
 using namespace wld::btl;
 
-// Watches for the button press of a stylish move and waits until it is decided. It counts from
-// `start` to `end`, within `frame` frames; a press before that and up to `ngframe` fails.
-// 0x7100799760
+/**
+ * Watches for the button press of a stylish move and waits until it is decided. It counts from `start` to
+ * `end`, within `frame` frames; a press before that and up to `ngframe` fails.
+ */
 static void Start(s32 id, f32 start, f32 end, f32 frame, f32 ngframe) {
     if (as::Context::running()->isFirstCall()) {
         s32 unit = BattleTransID(as::Context::current(), id);
@@ -1507,9 +1499,7 @@ static void Start(s32 id, f32 start, f32 end, f32 frame, f32 ngframe) {
     }
 }
 
-// The result of the stylish move, once it is known. `progress` gets the frame at which it was
-// decided.
-// 0x71007999d0
+/** The result of the stylish move, once it is known. `progress` gets the frame at which it was decided. */
 static s32 GetResult(s32& progress) {
     ACWork* ac = g_BattleWork->m_AC;
     if (ac->m_AcrobatActive) {
@@ -1522,24 +1512,21 @@ static s32 GetResult(s32& progress) {
     return result;
 }
 
-// Whether the stylish move succeeded, as the audience counts it.
-// 0x7100799b10
+/** Whether the stylish move succeeded, as the audience counts it. */
 static bool IsResultAcrobatSuccess() {
     ACWork* ac = g_BattleWork->m_AC;
     as::Context::current()->done();
     return ac->m_AcrobatResultAcrobat == acrobat::ACROBAT_SUCCESS;
 }
 
-// The stylish move's result as the audience counts it (ACROBAT_*).
-// 0x7100799be0
+/** The stylish move's result as the audience counts it (ACROBAT_*). */
 static s32 GetResultAcrobat() {
     ACWork* ac = g_BattleWork->m_AC;
     as::Context::current()->done();
     return ac->m_AcrobatResultAcrobat;
 }
 
-// Forgets the stylish move's result.
-// 0x7100799ca0
+/** Forgets the stylish move's result. */
 static void ResetResultAcrobat() {
     g_BattleWork->m_AC->m_AcrobatResultAcrobat = 0;
     as::Context::current()->done();

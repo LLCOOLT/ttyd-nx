@@ -21,20 +21,20 @@ using wld::chr::ChrHandle;
 
 namespace kpa {
 
-// An order of a character model's transform that scrolls a background with the field's camera:
-// the character follows the camera along X (with m_IsFollowX), and its model's animation frame
-// is the camera's X times m_AnimSpeed, wrapped to the animation's length (RTTI
-// kpa::SortOrderCameraBind; SetupScrollBg).
+/**
+ * An order of a character model's transform that scrolls a background with the field's camera: the character
+ * follows the camera along X (with m_IsFollowX), and its model's animation frame is the camera's X times
+ * m_AnimSpeed, wrapped to the animation's length (RTTI kpa::SortOrderCameraBind; SetupScrollBg).
+ */
 class SortOrderCameraBind : public gfx::SrtOrder {
 public:
     explicit SortOrderCameraBind(gfx::Srt* owner) : gfx::SrtOrder(owner, "<?>") {}
     ~SortOrderCameraBind() override;
 
-    // Through a setter: the bool is widened at the store, not at entry.
+    /** Through a setter: the bool is widened at the store, not at entry. */
     void setFollowX(bool isFollowX) { m_IsFollowX = isFollowX; }
 
-    // Moves the background along with the camera, each frame.
-    // 0x7100ab7630
+    /** Moves the background along with the camera, each frame. */
     void apply() override {
         wld::chr::Chr* chr = m_Chr->get();
         if (chr == nullptr) {
@@ -69,13 +69,11 @@ public:
     bool m_IsFollowX;  // 0x64
 };
 
-// 0x7100ab7604
 SortOrderCameraBind::~SortOrderCameraBind() {}
 
 }  // namespace kpa
 
-// Binds the scrolling background order to `handle`'s model.
-// 0x7100ab7370
+/** Binds the scrolling background order to `handle`'s model. */
 static void SetupScrollBg(ChrHandle handle, f32 animSpeed, bool isFollowX) {
     wld::base::Model* model = handle.get()->m_ModelLoads.m_Model.get();
     gfx::Srt* srt = &model->getSrt();
@@ -88,5 +86,5 @@ static void SetupScrollBg(ChrHandle handle, f32 animSpeed, bool isFollowX) {
 }
 
 
-// The script API of namespace `kpa`.
+/** The script API of namespace `kpa`. */
 static as::RegisterGlobalFunction s_SetupScrollBg("kpa", asFUNCTION(SetupScrollBg), "void SetupScrollBg(chr::Handle handle, float animSpeed, bool isFollowX)");

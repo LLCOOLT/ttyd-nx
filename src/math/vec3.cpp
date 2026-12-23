@@ -1,5 +1,5 @@
-// The field's collision world and map (CollisionWorld, CollisionMap; 0x710021203c-0x710021c044),
-// with the character collision step and the containers its code instantiates.
+// The field's collision world and map (CollisionWorld, CollisionMap), with the character collision step and
+// the containers its code instantiates.
 
 #include <string.h>
 
@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "fake.h"
+#include "collision/dbg/debug_flag.h"
 #include "collision/hit/check_c_tree.h"
 #include "collision/hit/collision_step.h"
 #include "collision/hit/hit_info.h"
@@ -39,15 +40,10 @@
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
-// The faces a segment test collects (the filter of collision::hit::CheckCTree::checkSegmentScene); freed by the
-// caller.
-using SegmentFaces = std::unique_ptr<FaceHitList, FaceHitListDeleter>;
-
 CCollisionSceneWiiU* CollisionMap::getScene() const {
     return m_Tree->m_MeshData->m_Scene.get();
 }
 
-// 0x710021203c
 void CollisionWorld::unload() {
     m_Scene->m_Tree.reset();
     m_Scene->m_ObjTree.reset();
@@ -55,21 +51,21 @@ void CollisionWorld::unload() {
     m_Scene->m_Meshes.shrink_to_fit();
 }
 
-// Inlined in MapBase::load, its only caller; std::__shared_ptr_emplace<CheckCTree>'s members (0x71002195b0) are in this
-// unit because of it.
+/** Makes the map's collision tree (MapBase::load is its only caller). */
 void CollisionWorld::setMesh(const std::shared_ptr<collision::mesh::MeshData>& mesh) {
     std::shared_ptr<collision::hit::CheckCTree> tree = std::make_shared<collision::hit::CheckCTree>(mesh);
     m_Scene->setTree(tree);
 }
 
-// 0x71002122b8
 void CollisionWorld::main() {}
 
-// The number of cells of a map grid with `depth` levels below the whole map (src/collision/hit/collision_step.cpp,
-// inlined at the link).
+/**
+ * The number of cells of a map grid with `depth` levels below the whole map
+ * (src/collision/hit/collision_step.cpp).
+ */
 u32 CountGridCells(u32 depth);
 
-// Lays `grid` over the box from `min` to `max` with `depth` levels of cells, all empty.
+/** Lays `grid` over the box from `min` to `max` with `depth` levels of cells, all empty. */
 inline void SetupGrid(CollisionMap::ObjTree* grid, const math::Vec3& max, const math::Vec3& min, u32 dimension,
                       u32 depth) {
     grid->m_Max = max;
@@ -86,7 +82,6 @@ inline void SetupGrid(CollisionMap::ObjTree* grid, const math::Vec3& max, const 
     }
 }
 
-// 0x71002122bc
 void CollisionMap::setTree(const std::shared_ptr<collision::hit::CheckCTree>& tree) {
     m_Tree = tree;
     m_ObjTree.reset(new (mem::g_Manager->Alloc(sizeof(ObjTree), 0x10, 0)) ObjTree());
@@ -95,24 +90,22 @@ void CollisionMap::setTree(const std::shared_ptr<collision::hit::CheckCTree>& tr
     CCollisionSceneWiiU* scene = getScene();
     SetupGrid(grid, scene->m_Mesh.m_Max, scene->m_Mesh.m_Min, dimension, 4);
     if (collision::dbg::g_DebugFlag.m_UseMeshGrid) {
-        // 0x710021c5b0: the scene's face lists for drawing (CCollisionScene, not named yet).
+        // The scene's face lists for drawing (CCollisionScene, not named yet).
         getScene()->CreateFaceLists(dimension);
     }
 }
 
-// 0x7100212784
 void CollisionMap::addMesh(const std::shared_ptr<collision::mesh::MeshData>& mesh) {
     CCollisionSceneWiiU* added = mesh->m_Scene.get();
     CModel* addedModel = &added->m_Model;
     // FAKE: FAKE_VALUE: main keeps the added model's address in its own register.
     FAKE_VALUE(addedModel);
     for (u32 i = 0; i < added->m_Model.m_MeshCount; i++) {
-        // The mesh array is read before the name, as main does.
         auto* meshes = added->m_Model.m_Meshes;
-        *reinterpret_cast<std::string*>(reinterpret_cast<u8*>(&meshes[i]) + 0x1b0) = mesh->m_Name.c_str();
+        meshes[i].m_ObjectName = mesh->m_Name.c_str();
     }
     CModel* sceneModel = &getScene()->m_Model;
-    // Compared as addresses: the integer compare keeps main's operand order.
+    // FAKE: the integers compared: keeps the order of the two sides.
     if (reinterpret_cast<uintptr_t>(sceneModel) != reinterpret_cast<uintptr_t>(addedModel)) {
         for (u32 i = 0; i < added->m_Model.m_MeshCount; i++) {
             CMeshWiiU& part = added->m_Model.m_Meshes[i];
@@ -137,7 +130,6 @@ void CollisionMap::addMesh(const std::shared_ptr<collision::mesh::MeshData>& mes
     m_Meshes.emplace_back(mesh);
 }
 
-// 0x7100212c20
 void CollisionMap::removeMesh(const std::shared_ptr<collision::mesh::MeshData>& mesh) {
     // The meshes and shapes are replaced with the defaults, so the indices of the others stay.
     CCollisionSceneWiiU* added = mesh->m_Scene.get();
@@ -156,7 +148,6 @@ void CollisionMap::removeMesh(const std::shared_ptr<collision::mesh::MeshData>& 
     CBShapeData& shapes = mesh->m_Scene.get()->m_ShapeData;
     if (shapes.m_Aabbs.m_Count + shapes.m_Obbs.m_Count + shapes.m_Hulls.m_Count != 0) {
         CBShapeData& data = getScene()->m_ShapeData;
-        // The end is read once, before the search (main skips the search's result test when empty).
         std::vector<CBShapeData*>::iterator end = data.m_Children.end();
         std::vector<CBShapeData*>::iterator it = std::find(data.m_Children.begin(), end, &shapes);
         if (it != end) {
@@ -173,15 +164,14 @@ void CollisionMap::removeMesh(const std::shared_ptr<collision::mesh::MeshData>& 
     }
 }
 
-// 0x7100212e6c
 bool CollisionWorld::checkFloor(const CollisionSegment& segment, CollisionResult* result) {
-    u64 faces;
+    const FaceHitList* faces;
     CollisionResult hit;
     if (m_Scene->m_Tree == nullptr) {
         return false;
     }
     // No face list: the scene's mesh is tested.
-    faces = 0;
+    faces = nullptr;
     m_Scene->m_Tree->checkSegmentScene(segment, &hit, &faces, nullptr, 0, 0);
     bool found = hit.m_Object != nullptr;
     if (!found || result == nullptr) {
@@ -191,9 +181,8 @@ bool CollisionWorld::checkFloor(const CollisionSegment& segment, CollisionResult
     return found;
 }
 
-// 0x7100212f34
-bool CollisionWorld::checkSegment(CollisionResult* result, const CollisionSegment& segment, const void* ignore,
-                                  u64 mask) {
+bool CollisionWorld::checkSegment(CollisionResult* result, const CollisionSegment& segment, FaceFilter filter,
+                                  u64 exclude) {
     CollisionResult hit;
     if (m_Scene->m_Tree == nullptr) {
         return false;
@@ -201,7 +190,7 @@ bool CollisionWorld::checkSegment(CollisionResult* result, const CollisionSegmen
     {
         SegmentFaces work;
         m_Scene->m_Tree->checkSegmentScene(segment, &hit,
-            reinterpret_cast<const u64*>(&work), ignore, mask, 0);
+            ListOf(work), filter, exclude, 0);
     }
     if (hit.m_Object == nullptr) {
         return false;
@@ -210,8 +199,7 @@ bool CollisionWorld::checkSegment(CollisionResult* result, const CollisionSegmen
     return true;
 }
 
-// 0x7100213068
-bool CollisionWorld::checkSegment(CollisionResult* result, const CollisionSegment& segment, const void* ignore) {
+bool CollisionWorld::checkSegment(CollisionResult* result, const CollisionSegment& segment, FaceFilter filter) {
     CollisionResult hit;
     if (m_Scene->m_Tree == nullptr) {
         return false;
@@ -219,7 +207,7 @@ bool CollisionWorld::checkSegment(CollisionResult* result, const CollisionSegmen
     {
         SegmentFaces work;
         m_Scene->m_Tree->checkSegmentScene(segment, &hit,
-            reinterpret_cast<const u64*>(&work), ignore, 0, 0);
+            ListOf(work), filter, 0, 0);
     }
     if (hit.m_Object == nullptr) {
         return false;
@@ -228,7 +216,6 @@ bool CollisionWorld::checkSegment(CollisionResult* result, const CollisionSegmen
     return true;
 }
 
-// 0x710021319c
 void CollisionMap::createYLimit() {
     m_YLimit.reset(new CMeshWiiU());
     CMeshWiiU* mesh = m_YLimit.get();
@@ -260,8 +247,7 @@ void CollisionMap::createYLimit() {
     getScene()->m_Model.m_ExtraMeshes.push_back(mesh);
 }
 
-// Normalises `v`, or sets it to `fallback` when it has no length.
-// 0x7100213f90
+/** Normalises `v`, or sets it to `fallback` when it has no length. */
 static void SafeNormalize(math::Vec3& v, const math::Vec3& fallback) {
     f32 lengthSquared;
     v._v = nn::util::neon::VectorNormalize(&lengthSquared, v._v);
@@ -274,12 +260,11 @@ static void SafeNormalize(math::Vec3& v, const math::Vec3& fallback) {
     v._v = vsetq_lane_f32(0.0f, v._v, 3);
 }
 
-// The kind of floor a face is, in the low byte of its word.
+/** The kind of floor a face is, in the low byte of its word. */
 static inline u32 GetFaceKind(const CollisionHitInfo& info) {
-    return info.m_Word28 & 0xff;
+    return info.m_PartWord & 0xff;
 }
 
-// 0x7100213524
 s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, f32 width, f32 height,
                                      f32 depth, const math::Vec3& dir, u64 mask, u32 flags) {
     m_Scene->m_SafetyZones.clear();
@@ -346,7 +331,7 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, f32
             floorSeg.m_Start = cand + floorStartOff;
             floorSeg.m_End = cand + floorEndOff;
             m_Scene->m_Tree->checkSegmentScene(floorSeg, &res,
-                reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
+                ListOf(faces), nullptr, 0, 0);
             f32 ny = res.m_Hit.m_Normal.get_y();
             if (res.m_Object == nullptr || collision::dbg::g_DebugFlag.m_FloorNormalY >= ny) {
                 break;
@@ -365,7 +350,7 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, f32
             wallSeg.m_Start = raisedPos;
             wallSeg.m_End = cand + upOffset;
             m_Scene->m_Tree->checkSegmentScene(wallSeg, &wallRes,
-                reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
+                ListOf(faces), nullptr, 0, 0);
             if (wallRes.m_Object != nullptr) {
                 break;
             }
@@ -374,7 +359,7 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, f32
             upSeg.m_Start = res.m_Hit.m_Pos + minStepUp;
             upSeg.m_End = res.m_Hit.m_Pos + fullUp;
             m_Scene->m_Tree->checkSegmentScene(upSeg, &upRes,
-                reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
+                ListOf(faces), nullptr, 0, 0);
             if (upRes.m_Object != nullptr) {
                 break;
             }
@@ -383,7 +368,7 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, f32
             downSeg.m_Start = res.m_Hit.m_Pos + fullUp;
             downSeg.m_End = res.m_Hit.m_Pos + minStepUp;
             m_Scene->m_Tree->checkSegmentScene(downSeg, &downRes,
-                reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
+                ListOf(faces), nullptr, 0, 0);
             if (downRes.m_Object != nullptr) {
                 break;
             }
@@ -409,13 +394,12 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, f32
     return m_Scene->m_SafetyZones.size();
 }
 
-// A shape as the shape tests take it: its data and the type that picks the test.
+/** A shape as the shape tests take it: its data and the type that picks the test. */
 struct TypedShape {
     const void* m_Data;
     const std::type_info* m_Type;  // 0x08
 };
 
-// 0x710021400c
 bool CollisionWorld::checkShapes(const void* a, const void* b, const void* dataA, const void* dataB,
                                  math::Vec3* pos) {
     CollisionMap* scene = m_Scene;
@@ -459,8 +443,7 @@ void CollisionWorld::update(const std::vector<wld::chr::Chr*>& chrs) {
                 tree->m_MeshData->m_Scene->DeleteFaceLists();
             }
         } else {
-            // 0x710021c820 draws the face lists (CCollisionScene, not named yet). Built in both
-            // branches: main reaches the call with the scene it already holds when the lists exist.
+            // The octree's face lists are kept up to date while they are drawn.
             if (tree->m_MeshData->m_Scene->m_FaceLists != nullptr) {
                 tree->m_MeshData->m_Scene->BuildFaceLists();
             } else {
@@ -479,7 +462,7 @@ void CollisionWorld::update(const std::vector<wld::chr::Chr*>& chrs) {
     collision::hit::GetRelayTable().update();
     if (!ReadDebugFlag<bool>(offsetof(DebugFlag, m_NoUpdatePosition))) {
         for (collision::object::ObjRoot* obj : step.m_Objects) {
-            wld::chr::Chr* chr = static_cast<wld::chr::Chr*>(obj->m_User);
+            wld::chr::Chr* chr = obj->m_Chr;
             if (chr != nullptr) {
                 chr->updateHitChr(obj);
             }
@@ -502,7 +485,7 @@ void CollisionWorld::update(const std::vector<wld::chr::Chr*>& chrs) {
 static bool CheckSegmentFiltered(const math::Vec3& start, const math::Vec3& end, math::Vec3* pos, math::Vec3* normal,
                                  const u64* mask, FaceFilter filter);
 
-// The ceiling test of MoveOnCollision: the same check against upward faces, without the normal.
+/** The ceiling test of MoveOnCollision: the same check against upward faces, without the normal. */
 static bool CheckCeilingSegment(const math::Vec3& start, const math::Vec3& end, math::Vec3* pos, const u64* mask) {
     math::Vec3 hitPos;
     bool found;
@@ -514,9 +497,9 @@ static bool CheckCeilingSegment(const math::Vec3& start, const math::Vec3& end, 
         CollisionResult hit;
         std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
         found = tree->checkSegmentScene(segment, &hit,
-            reinterpret_cast<const u64*>(&work), reinterpret_cast<const void*>(IsUpwardFace), *mask, 0);
+            ListOf(work), IsUpwardFace, *mask, 0);
         if (found) {
-            CollisionResult* last = reinterpret_cast<CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult);
+            CollisionResult* last = &g_CollisionScene->m_Scene->m_LastResult;
             *last = hit;
             hitPos = last->m_Hit.m_Pos;
         }
@@ -525,6 +508,7 @@ static bool CheckCeilingSegment(const math::Vec3& start, const math::Vec3& end, 
     return found;
 }
 
+/** The offset `offsetX` to the side, turned as the 3D camera looks. */
 // FAKE: always_inline matches main inlining every call site.
 __attribute__((always_inline)) static inline math::Vec3 CameraSideOffset(f32 offsetX) {
     math::Vec3 offset(offsetX, 0.0f, 0.0f);
@@ -538,6 +522,7 @@ __attribute__((always_inline)) static inline math::Vec3 CameraSideOffset(f32 off
     return offset;
 }
 
+/** Sets the ground bits of the hit results: on the ground now, landed this frame or left it this frame. */
 static inline void UpdateGroundFlags(wld::chr::Chr* chr, bool landed) {
     u32 flags = chr->m_HitResultFlags;
     if (landed) {
@@ -547,15 +532,18 @@ static inline void UpdateGroundFlags(wld::chr::Chr* chr, bool landed) {
     }
 }
 
+/** The SDK's quick tangent. */
 // FAKE: flatten forces SinCosEst inline into s_Tan45 guard as in main.
 __attribute__((always_inline, flatten)) static inline f32 TanEstFlat(f32 radian) {
     return nn::util::TanEst(radian);
 }
 
-// A contact as searchAndEntryMeshHit takes it (collision::walker::HitContactData), filled with the face of the map's
-// last hit.
+/**
+ * A contact as searchAndEntryMeshHit takes it (collision::walker::HitContactData), filled with the face of the map's
+ * last hit.
+ */
 struct LastContact {
-    LastContact() { m_Info.m_Material = 0xfffe; }
+    LastContact() { m_Info.m_Mesh = 0xfffe; }
     const collision::walker::HitContactData& get() const {
         return reinterpret_cast<const collision::walker::HitContactData&>(*this);
     }
@@ -566,7 +554,7 @@ struct LastContact {
 };
 static_assert(sizeof(LastContact) == sizeof(collision::walker::HitContactData), "LastContact layout");
 
-// A copy of a shape of the map's collision data.
+/** A copy of a shape of the map's collision data. */
 // FAKE: stands for CBShapeData::Shape's copy constructor: main copies every member but the index,
 // which the implicit copy does not do.
 struct ShapeCopy {
@@ -586,7 +574,7 @@ static inline ShapeCopy GetAabb(const CBShapeData& shapes, u64 i) {
     const CBShapeData::Shape& s = shapes.GetAabb(i);
     return s;
 }
-// The index of the box `name` of `shapes` (not of its children), or -1.
+/** The index of the box `name` of `shapes` (not of its children), or -1. */
 static inline s32 FindBox(const CBShapeData& shapes, const char* name) {
     if (shapes.m_NameOffsets != nullptr) {
         for (u32 i = 0; i < shapes.m_Aabbs.m_Count; i++) {
@@ -598,9 +586,10 @@ static inline s32 FindBox(const CBShapeData& shapes, const char* name) {
     return -1;
 }
 
-// Whether `pos` is in the area box of one of the map's down pipes: 1 within 1.5 units of the centre of one (at -2 to +1
-// units of its height), 2 when it is in none.
-// Not static: main inlines it into MoveOnCollision at the link only (its shape has the first stack slot).
+/**
+ * Whether `pos` is in the area box of one of the map's down pipes: 1 within 1.5 units of the centre of one
+ * (at -2 to +1 units of its height), 2 when it is in none.
+ */
 s32 SearchDownDokan(math::Vec3 pos) {
     std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
     CBShapeData& shapes = tree->m_MeshData->m_Scene->m_ShapeData;
@@ -657,11 +646,10 @@ s32 SearchDownDokan(math::Vec3 pos) {
     return 2;
 }
 
-// Whether the wall rays start under the ceiling above the old position (name invented; a function of
-// its own, as main has both tests in one block until instruction selection).
-static inline bool IsWallRayFromCeiling(bool enabled) { return enabled && (ReadDebugFlag<u8>(offsetof(DebugFlag, m_WallRayFromCeiling)) & 1); }
+/** Whether the wall rays start under the ceiling above the old position. */
+static inline bool IsWallRayFromCeiling(bool isPartner) { return isPartner && (ReadDebugFlag<u8>(offsetof(DebugFlag, m_WallRayFromCeiling)) & 1); }
 
-// As in src/collision/hit/collision_step.cpp.
+/** As in src/collision/hit/collision_step.cpp. */
 static inline bool IsOwnerActive(const collision::object::ObjRoot& obj) { return obj.m_Enabled && obj.m_Active; }
 
 // FAKE: `v` stays in memory until this call is inlined and the assume is folded: no code.
@@ -669,19 +657,18 @@ static inline void PromoteLate(const void* v) {
     FAKE_CAPTURE_ALIGNED16(v);
 }
 
-// 0x7100214700
-void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool flag, u64 mask, bool flag5,
-                     bool flag6, bool flag7, bool flag8, bool flag9, bool flag10,
+void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool checkSide, u64 mask, bool isPartner,
+                     bool snapToGround, bool isItem, bool wideRays, bool checkWaterSurface, bool noStep,
                      std::vector<collision::result::ResultPair>& results) {
-    bool isKpa = flag5 && std::strcmp(chr->m_Name, "P_KPA") == 0;
+    bool isKpa = isPartner && std::strcmp(chr->m_Name, "P_KPA") == 0;
     static const f32 s_Tan45 = TanEstFlat(nn::util::DegreeToRadian(45.0f));
     f32 stepHeight = isKpa ? 2.2f : 1.2f;
-    f32 probeOffsetY = flag10 ? 0.1f : stepHeight;
+    f32 probeOffsetY = noStep ? 0.1f : stepHeight;
     if (chr == nullptr) {
         return;
     }
 
-    bool wideFloorRays = flag8 || (ReadDebugFlag<u8>(offsetof(DebugFlag, m_WideFloorRays)) & 1);
+    bool wideFloorRays = wideRays || (ReadDebugFlag<u8>(offsetof(DebugFlag, m_WideFloorRays)) & 1);
     u8 noMapHit = ReadDebugFlag<u8>(offsetof(DebugFlag, m_NoMapHit));
     chr->m_HitResultFlags &= ~0x180000u;
     u32 hitCheckFlags = chr->m_HitCheckFlags;
@@ -689,7 +676,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
     wld::fld::party::Party* party = wld::chr::DynamicCast<wld::fld::party::Party>(chr);
     bool hasAction = (hitCheckFlags & 0x800000u) != 0;
     bool isParty = party != nullptr;
-    bool isPartyMode = isParty && flag5;
+    bool isPartyMode = isParty && isPartner;
     bool isYoshi = isPartyMode && party->m_PartyMemberType == 3 && hasAction;
     bool isKoops = isPartyMode && party->m_PartyMemberType == 2 && hasAction;
     bool isKoopsShellMoving = false;
@@ -704,7 +691,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
 
     // FAKE: keeps the bit test as a value of its own for all later tests, as in main.
     bool grounded = __builtin_annotation(((chr->m_HitResultFlags >> 16) & 1) != 0, "fake");
-    if (!checkUpper && !checkLower && !flag && !flag9) {
+    if (!checkUpper && !checkLower && !checkSide && !checkWaterSurface) {
         UpdateGroundFlags(chr, false);
         return;
     }
@@ -718,19 +705,19 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
     math::Vec3 curPos = footPos;
     math::Vec3 prevFootPos = chr->m_SetPos - footOffset;
 
-    bool partyFloat = ReadDebugFlag<bool>(offsetof(DebugFlag, m_PartyFloat));
+    bool floatHeightTest = ReadDebugFlag<bool>(offsetof(DebugFlag, m_PartyFloat));
     bool hitFloatGround = false;
-    bool canFloat = isParty && partyFloat;
+    bool canFloat = isParty && floatHeightTest;
     if (!canFloat) {
         FAKE_BARRIER();  // FAKE: keeps this empty arm in front of the other one
     } else if (party->m_FloatState != nullptr && party->m_FloatState->floating && checkLower) {
         f32 groundY = 0.0f;
         if (chr->m_GroundInfo != nullptr && ReadDebugFlag<bool>(offsetof(DebugFlag, m_FollowMovingGround)) && chr->m_GroundInfo->moving) {
-            groundY = *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(chr->m_GroundInfo) + 0x24) + 0.0f;
+            groundY = reinterpret_cast<const f32*>(&chr->m_GroundInfo->move)[1] + 0.0f;
         }
         f32 topY = prevFootPos.get_y() + groundY + chr->m_RiseHeight;
         f32 maxY = (footPos.get_y() < topY ? topY : footPos.get_y()) + probeOffsetY;
-        f32 sideOffset = (wideFloorRays & !flag6) ? halfWidth : halfWidth * 0.5f;
+        f32 sideOffset = (wideFloorRays & !snapToGround) ? halfWidth : halfWidth * 0.5f;
         f32 sideOffsets[3] = {0.0f, sideOffset, -sideOffset};
 
         math::Vec3 start;
@@ -774,7 +761,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         if (footPos.get_y() < bestY) {
             hitFloatGround = true;
             footPos.set_y(bestY - 0.1f);
-            curPos._v = footPos._v;  // the whole vector, as main stores it
+            curPos._v = footPos._v;
             grounded = true;
         }
     }
@@ -797,7 +784,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
     bool movedXZ = (curPos.get_x() != prevFootPos.get_x()) || (curPos.get_z() != prevFootPos.get_z());
     bool still = ReadDebugFlag<bool>(offsetof(DebugFlag, m_SkipStanding)) && !movedXZ;
     bool standing = still && grounded;
-    if (standing && !flag5 && !flag6 && !flag7 &&
+    if (standing && !isPartner && !snapToGround && !isItem &&
         (chr->m_HitResultFlags & 0x01000000u) != 0) {
         wld::fld::npc::Npc* npc = wld::chr::DynamicCast<wld::fld::npc::Npc>(chr);
         if (npc == nullptr || npc->m_FallSpeed == 0.0f) {
@@ -808,8 +795,8 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         }
     }
 
-    // FAKE: keeps the inverted flag as a value of its own for all later tests, as in main.
-    bool notFlag6 = __builtin_annotation(!flag6, "fake");
+    // FAKE: keeps the inverted checkSide as a value of its own for all later tests, as in main.
+    bool notSnap = __builtin_annotation(!snapToGround, "fake");
     math::Vec3 hitOffset = chr->m_HitOffsetPos;
     math::Vec3 move = footPos - prevFootPos;
     curPos += hitOffset;
@@ -832,17 +819,17 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
     bool hitWall2 = false;
     bool hitWall = false;
 
-    if (flag) {
+    if (checkSide) {
         u64 wallFlag = 0;
         u32 wallMat = 0;
         bool wallHit = false;
         bool sideHit = false;
-        bool notFlag5 = !flag5;
+        bool notPartner = !isPartner;
         f32 dy = curPos.get_y() - prevPos.get_y();
         s32 wallRayCount = ReadDebugFlag<s32>(offsetof(DebugFlag, m_WallRayCount));
         f32 yRangeMin;
         if ((hitCheckFlags & 0x300000u) == 0) {
-            if (notFlag5 || grounded != 0 || isKoops || isYoshi ||
+            if (notPartner || grounded != 0 || isKoops || isYoshi ||
                 (party->m_FloatState != nullptr && party->m_FloatState->floating)) {
                 yRangeMin = probeOffsetY;
                 FAKE_VALUE_FP(yRangeMin);  // FAKE: keeps this arm a block, as in main
@@ -868,7 +855,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         math::Vec3 wallStart;
         math::Vec3 wallRayEnd;
         wallStart = prevPos;
-        if (IsWallRayFromCeiling(flag5)) {
+        if (IsWallRayFromCeiling(isPartner)) {
             wallStart.set_y(curPos.get_y() + wallBottomY);
             rayStart._v = wallStart._v;
             math::Vec3 upStart = math::Vec3(rayStart);
@@ -902,7 +889,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
 
         s32 wallHitCount = 0;
         if (moveDeltaXZ.get_x() * moveDeltaXZ.get_x() + moveDeltaXZ.get_z() * moveDeltaXZ.get_z() > 1e-6f) {
-            if (notFlag6 & notFlag5) {
+            if (notSnap & notPartner) {
                 math::Vec3 segStart = math::Vec3(rayStart);
                 math::Vec3 segEnd = math::Vec3(rayEnd);
                 f32 endX = segEnd.get_x();
@@ -916,9 +903,9 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                     if (CheckSegmentFiltered(segStart, segEnd, &hitPos, &hNorm, &wallMask, IsNotWallFace)) {
                         chr->m_HitResultFlags |= 0x100000u;
                         const CollisionResult& last =
-                            *reinterpret_cast<const CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult);
+                            g_CollisionScene->m_Scene->m_LastResult;
                         wallFlag = last.m_Hit.m_Attribute;
-                        wallMat = static_cast<u8>(last.m_Hit.m_Word28);
+                        wallMat = static_cast<u8>(last.m_Hit.m_PartWord);
                         math::Vec3 stopPos;
                         stopPos = math::Vec3(hitPos.get_x(), curPos.get_y(), hitPos.get_z());
                         // FAKE: w 0 set as an integer, with an assume: main builds the vector lane by lane.
@@ -1004,13 +991,13 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                         FAKE_BARRIER_VOLATILE(); FAKE_BARRIER_VOLATILE(); FAKE_BARRIER_VOLATILE();
                         chr->m_HitResultFlags |= 0x100000u;
                         const CollisionResult& last =
-                            *reinterpret_cast<const CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult);
+                            g_CollisionScene->m_Scene->m_LastResult;
                         wallFlag = last.m_Hit.m_Attribute;
-                        wallMat = static_cast<u8>(last.m_Hit.m_Word28);
+                        wallMat = static_cast<u8>(last.m_Hit.m_PartWord);
                         if (isKoopsShellMoving) {
                             wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
                             LastContact contact;
-                            contact.m_Info = reinterpret_cast<const CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult)->m_Hit;
+                            contact.m_Info = g_CollisionScene->m_Scene->m_LastResult.m_Hit;
                             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
                             tree->searchAndEntryMeshHit(mario, contact.get(), static_cast<collision::hit::HitPlace>(0x1a),
                                                         results);
@@ -1019,7 +1006,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                             wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
                             if ((mario->m_Flags->action & 0x2800u) != 0) {
                                 LastContact contact;
-                                contact.m_Info = reinterpret_cast<const CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult)->m_Hit;
+                                contact.m_Info = g_CollisionScene->m_Scene->m_LastResult.m_Hit;
                                 std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
                                 tree->searchAndEntryMeshHit(
                                     mario, contact.get(), static_cast<collision::hit::HitPlace>(0x1b), results);
@@ -1097,13 +1084,13 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
             inDownDokan = SearchDownDokan(resultPos) != 2;
         }
 
-        // The second wall pass: rays all round the character.
+        // The second round of rays, out of the walls around the character.
         if (ReadDebugFlag<bool>(offsetof(DebugFlag, m_WallRingTest))) {
             FAKE_BARRIER();  // FAKE: keeps the test of the two flags in a block of its own, as in main
-            if (!(notFlag6 & notFlag5) && !inDownDokan) {
+            if (!(notSnap & notPartner) && !inDownDokan) {
                 math::Vec3 segStart = math::Vec3(rayEnd);
                 f32 totalH = chrHeight - wallBottomY;
-                s32 vSteps = flag5 ? static_cast<s32>(std::ceil(totalH / wallStepY) + 1.0f) : 1;
+                s32 vSteps = isPartner ? static_cast<s32>(std::ceil(totalH / wallStepY) + 1.0f) : 1;
                 s32 total = vSteps * wallRayCount;
                 f32 bestDistSq = __FLT_MAX__;
                 math::Vec3 pushedPos = curPos;  // FAKE: stored back once, after the loop
@@ -1131,9 +1118,9 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                             math::Vec3 pushVec = hitPos - segEnd;
                             pushVec.set_y(0.0f);
                             const CollisionResult& last =
-                                *reinterpret_cast<const CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult);
+                                g_CollisionScene->m_Scene->m_LastResult;
                             wallFlag = last.m_Hit.m_Attribute;
-                            wallMat = static_cast<u8>(last.m_Hit.m_Word28);
+                            wallMat = static_cast<u8>(last.m_Hit.m_PartWord);
                             math::Vec3 nudgeStart = math::Vec3(segStart);
                             math::Vec3 nudgeEnd = segEnd;
                             f32 pushLen = pushVec.Length();
@@ -1197,7 +1184,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         }
         f32 groundY = 0.0f;
         if (chr->m_GroundInfo != nullptr && ReadDebugFlag<bool>(offsetof(DebugFlag, m_FollowMovingGround)) && chr->m_GroundInfo->moving) {
-            groundY = *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(chr->m_GroundInfo) + 0x24) + 0.0f;
+            groundY = reinterpret_cast<const f32*>(&chr->m_GroundInfo->move)[1] + 0.0f;
         }
         f32 riseTopY = chr->m_RiseHeight + (prevPos.get_y() + groundY);
         f32 curY = curPos.get_y();
@@ -1256,8 +1243,8 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
             rayEnd.set_y(lowY);
             rayEnd.set_z(probeZ);
             rayStart._v = probeStart._v;
-            f32 sideOff = (wideFloorRays && !flag6) ? halfWidth : halfSide;
-            FaceFilter filter = flag5 ? IsNotFloorFace : nullptr;
+            f32 sideOff = (wideFloorRays && !snapToGround) ? halfWidth : halfSide;
+            FaceFilter filter = isPartner ? IsNotFloorFace : nullptr;
             {
                 math::Vec3 hNorm(0.0f, 0.0f, 0.0f);
                 hit = CheckSegmentFiltered(rayStart, rayEnd, &hitPos, &hNorm, &wallMask, filter);
@@ -1276,7 +1263,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         }
 
             f32 halfProbe = probeOffsetY * 0.5f;
-        bool mayStayInAir = ReadDebugFlag<u8>(offsetof(DebugFlag, m_AlwaysTestFloor)) == 0 && notFlag6;
+        bool mayStayInAir = ReadDebugFlag<u8>(offsetof(DebugFlag, m_AlwaysTestFloor)) == 0 && notSnap;
         const bool bit20 = (hitCheckFlags & 0x100000u) != 0;
         const bool bit21 = (hitCheckFlags & 0x200000u) != 0;
         if (!(mayStayInAir && !(riseTopY >= curY) &&
@@ -1301,7 +1288,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                 } else if (grounded == 0 && (prevHitResultFlags & 0x01000000u) == 0) {
                     rayStart.set_y(startY + probeOffsetY);
                     rayEnd.set_y(endY - probeOffsetY);
-                } else if (flag5) {
+                } else if (isPartner) {
                     f32 upY = startY + probeOffsetY;
                     bool high = !(std::fabs(startY - endY) < 0.1f) || grounded;
                     rayStart.set_y(upY);
@@ -1317,7 +1304,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                 f32 scale = checkUpper ? 0.5f : 0.95f;
                 rayStart.set_y(startY + scale * chrHeight);
             }
-            f32 sideW = (wideFloorRays && notFlag6) ? halfWidth : halfWidth * 0.5f;
+            f32 sideW = (wideFloorRays && notSnap) ? halfWidth : halfWidth * 0.5f;
             struct GroundProbe {
                 f32 offsetX;
                 s32 tag;
@@ -1329,8 +1316,8 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                 {-sideW, 2, -65536.0f},
             };
             s32 maxProbes = (hitCheckFlags & 0x300000u) ? 1 : 3;
-            s32 startProbe = (((hitCheckFlags & 0x300000u) != 0) | airborne | flag5) ? 0 : 1;
-            FaceFilter floorFilter = flag5 ? IsNotFloorFace : nullptr;
+            s32 startProbe = (((hitCheckFlags & 0x300000u) != 0) | airborne | isPartner) ? 0 : 1;
+            FaceFilter floorFilter = isPartner ? IsNotFloorFace : nullptr;
 
             bool movedX = curPos.get_x() != prevPos.get_x();
             bool movedZ = curPos.get_z() != prevPos.get_z();
@@ -1360,8 +1347,8 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
 
                 if (isKoops && chr->m_GroundInfo != nullptr) {
                     const CollisionResult& last =
-                        *reinterpret_cast<const CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult);
-                    if (static_cast<s16>(last.m_Hit.m_Material) < 0 || (!(hNorm.get_y() >= 0.99f) && !(*reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(chr->m_GroundInfo) + 0x24) > 0.0f))) {
+                        g_CollisionScene->m_Scene->m_LastResult;
+                    if (static_cast<s16>(last.m_Hit.m_Mesh) < 0 || (!(hNorm.get_y() >= 0.99f) && !(reinterpret_cast<const f32*>(&chr->m_GroundInfo->move)[1] > 0.0f))) {
                         f32 truncY = math::TruncateToPow2(hitPos.get_y(), -16);
                         if (truncY < chr->m_Position.get_y() || !hit) {
                             hit = false;
@@ -1460,11 +1447,11 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                 secondMaxGroundY = maxGroundY;
                 maxGroundY = truncHitY;
                 const CollisionResult& last =
-                    *reinterpret_cast<const CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult);
-                s16 mat = static_cast<s16>(last.m_Hit.m_Material);
-                bestGroundPart = (mat < 0) ? -1 : static_cast<s32>(last.m_Hit.m_Material);
+                    g_CollisionScene->m_Scene->m_LastResult;
+                s16 mat = static_cast<s16>(last.m_Hit.m_Mesh);
+                bestGroundPart = (mat < 0) ? -1 : static_cast<s32>(last.m_Hit.m_Mesh);
                 bestGroundFlag = last.m_Hit.m_Attribute;
-                bestGroundMat = static_cast<u8>(last.m_Hit.m_Word28);
+                bestGroundMat = static_cast<u8>(last.m_Hit.m_PartWord);
                 groundHit = true;
                 goto probeDone;
             }
@@ -1494,7 +1481,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                 }
                 if (!keep) {
                     isKoops = false;
-                    if (chr->m_UseFootNormal || !(flag6 || isKpa || movedXZ)) {
+                    if (chr->m_UseFootNormal || !(snapToGround || isKpa || movedXZ)) {
                         maxGroundY = (secondMaxGroundY + maxGroundY) * 0.5f;
                     }
                 }
@@ -1513,7 +1500,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
 
                 {
                     LastContact contact;
-                    contact.m_Info = reinterpret_cast<const CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult)->m_Hit;
+                    contact.m_Info = g_CollisionScene->m_Scene->m_LastResult.m_Hit;
                     std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
                     tree->searchAndEntryMeshHit(chr, contact.get(), static_cast<collision::hit::HitPlace>(0), results);
                 }
@@ -1521,7 +1508,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                 f32 spare;
                 FAKE_VALUE_FP(spare);
                 FAKE_USE_FP_VOLATILE(spare);
-                FAKE_USE_FP_VOLATILE(spare);  // twice: main's registers in the wall loop
+                FAKE_USE_FP_VOLATILE(spare);
             }
             resultPos.set_y(maxGroundY);
         }
@@ -1534,7 +1521,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         math::Vec3 botPos = (resultPos.get_y() < chr->m_SetPos.get_y()) ? math::Vec3(resultPos) : math::Vec3(*(&chr->m_SetPosPrev - 1));
         std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
         SegmentHit query;
-        if (flag9) {
+        if (checkWaterSurface) {
             u64 meshMask = mask & ~0x80000000ULL;
             HitSegmentMeshes(&topPos, &botPos, reinterpret_cast<CFaceHitQuery*>(&query), tree->m_MeshData->m_Tree.get(),
                              tree->m_MeshData->m_Scene.get(), false, meshMask, 0x80000000ULL, nullptr,
@@ -1565,7 +1552,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                 }
                 if (writeSurface) {
                     chr->m_SurfaceHeight = depth;
-                    chr->m_SurfaceMaterial = static_cast<u8>(query.m_Word08);
+                    chr->m_SurfaceMaterial = static_cast<u8>(query.m_PartWord);
                     chr->m_SurfaceMove = move;
                 }
             } else {
@@ -1620,9 +1607,10 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
     UpdateGroundFlags(chr, groundHit);
 }
 
-// The face check of the field's map along start-end with `filter`; `pos` and `normal` get the
-// hit (zero when there is none), and the map keeps the whole result.
-// 0x7100217bf0
+/**
+ * The face check of the field's map along start-end with `filter`; `pos` and `normal` get the hit (zero when
+ * there is none), and the map keeps the whole result.
+ */
 // FAKE: noinline: main calls it at every site.
 __attribute__((noinline)) static bool CheckSegmentFiltered(const math::Vec3& start, const math::Vec3& end, math::Vec3* pos, math::Vec3* normal,
                                  const u64* mask, FaceFilter filter) {
@@ -1637,9 +1625,9 @@ __attribute__((noinline)) static bool CheckSegmentFiltered(const math::Vec3& sta
         CollisionResult hit;
         std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
         found = tree->checkSegmentScene(segment, &hit,
-            reinterpret_cast<const u64*>(&work), reinterpret_cast<const void*>(filter), *mask, 0);
+            ListOf(work), filter, *mask, 0);
         if (found) {
-            CollisionResult* last = reinterpret_cast<CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult);
+            CollisionResult* last = &g_CollisionScene->m_Scene->m_LastResult;
             *last = hit;
             hitPos = last->m_Hit.m_Pos;
             hitNormal = last->m_Hit.m_Normal;
@@ -1652,54 +1640,37 @@ __attribute__((noinline)) static bool CheckSegmentFiltered(const math::Vec3& sta
     return found;
 }
 
-// The groups of the contacts the player's areas are entered in (HitContact::m_Group), and the two groups of the
-// player's own contacts that tell whether it touches something above or below.
-enum PlayerAreaGroup {
-    AREA_GROUP_FEET = 0x0,
-    AREA_GROUP_HEAD = 0x1,
-    AREA_GROUP_FRONT = 0x2,
-    AREA_GROUP_BACK = 0x3,
-    AREA_GROUP_GROUND = 0x7,        // with AREA_GROUP_FEET, while the player touches something below
-    AREA_GROUP_CEILING = 0x9,
-    AREA_GROUP_BALLOON = 0xd,       // an area with an action balloon, whatever probe found it
-    AREA_GROUP_HAMMER = 0xf,        // where the hammer hit the map
-    AREA_GROUP_HAMMER_STATE = 0x12, // the same, while the hammer state asks for it
-    AREA_GROUP_HIP_ATTACK = 0x15,   // with AREA_GROUP_FEET, during the hip attack
-    AREA_GROUP_JABARA_JUMP = 0x18,  // with AREA_GROUP_HEAD, when the jabara jump meets something above
-};
-
 // Bit of Flags::action while the hammer is swung (the script's player::ACTION_HAMMER).
 const u32 ACTION_HAMMER = 0x2;
 
-// ResultAreaHit::m_Type of these hits (HitInfo::getType gives it for a contact with an area).
-const s32 HIT_TYPE_AREA = 3;
-
-// What an area hit of the player is entered with: the hit records of the player's shapes and the player.
+/** What an area hit of the player is entered with: the hit records of the player's shapes and the player. */
 struct PlayerAreaContext {
     collision::hit::HitInfoList* m_HitInfos;
     wld::fld::player::Player* m_Player;
 };
 
-// 0x7100218f7c
-static void EntryAreaHit(PlayerAreaContext* context, s32 group, const std::string& name) {
+/** Enters a hit of the player at `place` with the area `name`, and a second one when the area has an action balloon. */
+static void EntryAreaHit(PlayerAreaContext* context, s32 place, const std::string& name) {
     collision::hit::ResultAreaHit area;
     area.m_Name = name;
-    area.m_Type = HIT_TYPE_AREA;
+    area.m_Type = collision::hit::HIT_TYPE_AREA;
     wld::fld::player::Player* player = context->m_Player;
     collision::hit::HitContact contact;
     contact.m_Self = reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->FindShape(".");
-    contact.m_Group = group;
+    contact.m_Place = place;
     contact.m_Result = std::unique_ptr<util::DynamicTuple::DynamicTupleBase>(
         new util::DynamicTuple::DynamicTupleCore<collision::hit::ResultAreaHit>(area));
     context->m_HitInfos->entry(contact);
     if (wld::fld::player::g_Manager->m_Param->isActionBalloon(contact.getName().c_str())) {
-        contact.m_Group = AREA_GROUP_BALLOON;
+        contact.m_Place = collision::hit::HIT_PLACE_BUTTON;
         context->m_HitInfos->entry(contact);
     }
 }
 
-// The number of field maps (the SDK's IntrusiveList::size, a walk of the list; as in
-// gmap::Manager::getGmap).
+/**
+ * The number of field maps (the SDK's IntrusiveList::size, a walk of the list; as in
+ * gmap::Manager::getGmap).
+ */
 static inline s32 GmapCount(wld::fld::gmap::Manager* manager) {
     s32 count = 0;
     for (auto it = manager->m_ChrList.begin(); it != manager->m_ChrList.end(); ++it) {
@@ -1708,7 +1679,7 @@ static inline s32 GmapCount(wld::fld::gmap::Manager* manager) {
     return count;
 }
 
-// The collision object of the field's map, or null.
+/** The collision object of the field's map, or null. */
 static inline collision::object::ObjRoot* GetGmapObj() {
     wld::fld::gmap::Manager* manager = wld::fld::g_Manager->m_GmapManager;
     if (GmapCount(manager) != 0) {
@@ -1720,7 +1691,7 @@ static inline collision::object::ObjRoot* GetGmapObj() {
     return nullptr;
 }
 
-// HitInfo::getType, inline (as in relay_table.cpp).
+/** HitInfo::getType, inline. */
 static inline s32 GetHitType(const collision::hit::HitInfo* info) {
     const collision::hit::ResultAreaHit* area = info->GetResult<collision::hit::ResultAreaHit>();
     if (area != nullptr) {
@@ -1730,21 +1701,21 @@ static inline s32 GetHitType(const collision::hit::HitInfo* info) {
                                                                           : collision::hit::HIT_TYPE_SHAPE;
 }
 
-// Whether a contact of this frame in `group` is with something else than an area.
+/** Whether a contact of this frame in `group` is with something else than an area. */
 static inline bool IsOnNonArea(const collision::hit::HitInfoList& infos, u32 group) {
     return std::find_if(infos.m_Units.begin(), infos.m_Units.end(), [group](const collision::hit::HitInfoUnit* info) {
-               return info->m_Updated && info->m_Group == group && GetHitType(info) != HIT_TYPE_AREA;
+               return info->m_Updated && info->m_Place == group && GetHitType(info) != collision::hit::HIT_TYPE_AREA;
            }) != infos.m_Units.end();
 }
 
-// A shape entry with the point `point` that meets the map's areas.
+/** A shape entry with the point `point` that meets the map's areas. */
 static inline collision::hit::ShapeObj MakeAreaProbe(const collision::shape::Point& point) {
     collision::hit::ShapeObj probe(1, 0x8d5a);
     probe.SetShape(point);
     return probe;
 }
 
-// Whether `shape` is an area of the map that holds `probe`.
+/** Whether `shape` is an area of the map that holds `probe`. */
 static inline bool HitArea(const collision::hit::ShapeObj& probe, const collision::hit::ShapeObj* shape) {
     if (shape->m_Group != 0x200) {
         return false;
@@ -1753,10 +1724,11 @@ static inline bool HitArea(const collision::hit::ShapeObj& probe, const collisio
     return collision::hit::HitShapeObj(probe, *shape, math::Mtx43::Identity(), owner->m_Matrix, nullptr);
 }
 
-// 0x7100217e40
-// The area hits of the player (CollisionStep::run calls it for "mario" with the map's scene): at each probe point (the
-// feet, the head, the front, the back and where the hammer hit the map) the map's bounding shapes, then the areas added
-// to the field map's collision object, are entered in the player's hit records.
+/**
+ * The area hits of the player (CollisionStep::run calls it for "mario" with the map's scene): at each probe
+ * point (the feet, the head, the front, the back and where the hammer hit the map) the map's bounding shapes,
+ * then the areas added to the field map's collision object, are entered in the player's hit records.
+ */
 void EntryPlayerAreaHit(wld::fld::player::Player* player, CCollisionScene* scene, CTreeWiiU*) {
     collision::object::ObjRoot* map = GetGmapObj();
     math::Vec3 sum = player->m_Position + player->m_HitOffsetPos;
@@ -1767,19 +1739,19 @@ void EntryPlayerAreaHit(wld::fld::player::Player* player, CCollisionScene* scene
     PlayerAreaContext context = {&root->m_HitInfos, player};
 
     {
-        bool onGround = IsOnNonArea(root->m_HitInfos, AREA_GROUP_GROUND);
+        bool onGround = IsOnNonArea(root->m_HitInfos, collision::hit::HIT_PLACE_ONGROUND);
         hit = ShapeHit();
         math::Vec3 at = pos;
         u32 count = FindShapesAt(at, scene, hits, 8);
         for (u32 i = 0; i < count; i++) {
             hit = hits[i];
-            EntryAreaHit(&context, AREA_GROUP_FEET, scene->GetShapeName(hit.m_Ref));
+            EntryAreaHit(&context, collision::hit::HIT_PLACE_FOOT, scene->GetShapeName(hit.m_Ref));
             if (onGround) {
-                EntryAreaHit(&context, AREA_GROUP_GROUND, scene->GetShapeName(hit.m_Ref));
+                EntryAreaHit(&context, collision::hit::HIT_PLACE_ONGROUND, scene->GetShapeName(hit.m_Ref));
             }
             if (player->m_StateManager->m_Current != nullptr &&
                 player->m_StateManager->m_Current->m_Id == wld::fld::player::STATE_HIP_ATTACK) {
-                EntryAreaHit(&context, AREA_GROUP_HIP_ATTACK, scene->GetShapeName(hit.m_Ref));
+                EntryAreaHit(&context, collision::hit::HIT_PLACE_HIPATTACK, scene->GetShapeName(hit.m_Ref));
             }
         }
         collision::hit::ShapeObj probe = MakeAreaProbe({at});
@@ -1788,28 +1760,28 @@ void EntryPlayerAreaHit(wld::fld::player::Player* player, CCollisionScene* scene
             if (!HitArea(probe, shape)) {
                 continue;
             }
-            EntryAreaHit(&context, AREA_GROUP_FEET, std::string(shape->m_Name));
+            EntryAreaHit(&context, collision::hit::HIT_PLACE_FOOT, std::string(shape->m_Name));
             if (onGround) {
-                EntryAreaHit(&context, AREA_GROUP_GROUND, std::string(shape->m_Name));
+                EntryAreaHit(&context, collision::hit::HIT_PLACE_ONGROUND, std::string(shape->m_Name));
             }
             if (player->m_StateManager->m_Current != nullptr &&
                 player->m_StateManager->m_Current->m_Id == wld::fld::player::STATE_HIP_ATTACK) {
-                EntryAreaHit(&context, AREA_GROUP_HIP_ATTACK, std::string(shape->m_Name));
+                EntryAreaHit(&context, collision::hit::HIT_PLACE_HIPATTACK, std::string(shape->m_Name));
             }
         }
     }
     f32 y = sum.get_y();
     {
-        bool onCeiling = IsOnNonArea(root->m_HitInfos, AREA_GROUP_CEILING);
+        bool onCeiling = IsOnNonArea(root->m_HitInfos, collision::hit::HIT_PLACE_ONCEIL);
         hit = ShapeHit();
         math::Vec3 at = pos;
         at.set_y(y + player->m_HitHeight);
         u32 count = FindShapesAt(at, scene, hits, 8);
         for (u32 i = 0; i < count; i++) {
             hit = hits[i];
-            EntryAreaHit(&context, AREA_GROUP_HEAD, scene->GetShapeName(hit.m_Ref));
+            EntryAreaHit(&context, collision::hit::HIT_PLACE_HEAD, scene->GetShapeName(hit.m_Ref));
             if (onCeiling && player->isJabaraJumpData()) {
-                EntryAreaHit(&context, AREA_GROUP_JABARA_JUMP, scene->GetShapeName(hit.m_Ref));
+                EntryAreaHit(&context, collision::hit::HIT_PLACE_JABARAJUMP_HEAD, scene->GetShapeName(hit.m_Ref));
             }
         }
         collision::hit::ShapeObj probe = MakeAreaProbe({at});
@@ -1818,9 +1790,9 @@ void EntryPlayerAreaHit(wld::fld::player::Player* player, CCollisionScene* scene
             if (!HitArea(probe, shape)) {
                 continue;
             }
-            EntryAreaHit(&context, AREA_GROUP_HEAD, std::string(shape->m_Name));
+            EntryAreaHit(&context, collision::hit::HIT_PLACE_HEAD, std::string(shape->m_Name));
             if (onCeiling && player->isJabaraJumpData()) {
-                EntryAreaHit(&context, AREA_GROUP_JABARA_JUMP, std::string(shape->m_Name));
+                EntryAreaHit(&context, collision::hit::HIT_PLACE_JABARAJUMP_HEAD, std::string(shape->m_Name));
             }
         }
     }
@@ -1836,13 +1808,13 @@ void EntryPlayerAreaHit(wld::fld::player::Player* player, CCollisionScene* scene
         u32 count = FindShapesAt(at, scene, hits, 8);
         for (u32 i = 0; i < count; i++) {
             hit = hits[i];
-            EntryAreaHit(&context, AREA_GROUP_FRONT, scene->GetShapeName(hit.m_Ref));
+            EntryAreaHit(&context, collision::hit::HIT_PLACE_FRONT, scene->GetShapeName(hit.m_Ref));
         }
         collision::hit::ShapeObj probe = MakeAreaProbe({at});
         for (const std::unique_ptr<collision::hit::ShapeObj>& it : map->m_Shapes) {
             const collision::hit::ShapeObj* shape = it.get();
             if (HitArea(probe, shape)) {
-                EntryAreaHit(&context, AREA_GROUP_FRONT, std::string(shape->m_Name));
+                EntryAreaHit(&context, collision::hit::HIT_PLACE_FRONT, std::string(shape->m_Name));
             }
         }
     }
@@ -1858,13 +1830,13 @@ void EntryPlayerAreaHit(wld::fld::player::Player* player, CCollisionScene* scene
         u32 count = FindShapesAt(at, scene, hits, 8);
         for (u32 i = 0; i < count; i++) {
             hit = hits[i];
-            EntryAreaHit(&context, AREA_GROUP_BACK, scene->GetShapeName(hit.m_Ref));
+            EntryAreaHit(&context, collision::hit::HIT_PLACE_BACK, scene->GetShapeName(hit.m_Ref));
         }
         collision::hit::ShapeObj probe = MakeAreaProbe({at});
         for (const std::unique_ptr<collision::hit::ShapeObj>& it : map->m_Shapes) {
             const collision::hit::ShapeObj* shape = it.get();
             if (HitArea(probe, shape)) {
-                EntryAreaHit(&context, AREA_GROUP_BACK, std::string(shape->m_Name));
+                EntryAreaHit(&context, collision::hit::HIT_PLACE_BACK, std::string(shape->m_Name));
             }
         }
     }
@@ -1878,9 +1850,9 @@ void EntryPlayerAreaHit(wld::fld::player::Player* player, CCollisionScene* scene
         u32 count = FindShapesAt(at, scene, hits, 8);
         for (u32 i = 0; i < count; i++) {
             hit = hits[i];
-            EntryAreaHit(&context, AREA_GROUP_HAMMER, scene->GetShapeName(hit.m_Ref));
+            EntryAreaHit(&context, collision::hit::HIT_PLACE_HAMMER, scene->GetShapeName(hit.m_Ref));
             if (state->m_EntersMapHit) {
-                EntryAreaHit(&context, AREA_GROUP_HAMMER_STATE, scene->GetShapeName(hit.m_Ref));
+                EntryAreaHit(&context, collision::hit::HIT_PLACE_HAMMER_KAITEN, scene->GetShapeName(hit.m_Ref));
             }
         }
         collision::hit::ShapeObj probe = MakeAreaProbe({at});
@@ -1889,17 +1861,16 @@ void EntryPlayerAreaHit(wld::fld::player::Player* player, CCollisionScene* scene
             if (!HitArea(probe, shape)) {
                 continue;
             }
-            EntryAreaHit(&context, AREA_GROUP_HAMMER, std::string(shape->m_Name));
+            EntryAreaHit(&context, collision::hit::HIT_PLACE_HAMMER, std::string(shape->m_Name));
             if (state->m_EntersMapHit) {
-                EntryAreaHit(&context, AREA_GROUP_HAMMER_STATE, std::string(shape->m_Name));
+                EntryAreaHit(&context, collision::hit::HIT_PLACE_HAMMER_KAITEN, std::string(shape->m_Name));
             }
         }
     }
 }
 
-// Intersection tests of segments, rays, spheres, capsules and boxes with triangles and planes
-// (0x7100219f94-0x710021c044). The segment-triangle tests are the scalar triple product test of
-// Ericson's Real-Time Collision Detection.
+// Intersection tests of segments, rays, spheres, capsules and boxes with triangles and planes. The
+// segment-triangle tests are the scalar triple product test of Ericson's Real-Time Collision Detection.
 
 #include "math/vec3.h"
 
@@ -1912,17 +1883,14 @@ static inline math::Vec3 Load(const nn::util::Vector3fType* v) {
     return math::Vec3(v->_v);
 }
 
-// a x b with w cleared (`mov v.s[3], wzr` after the fmls).
+/** a x b with w cleared (`mov v.s[3], wzr` after the fmls). */
 static inline math::Vec3 Cross(const math::Vec3& a, const math::Vec3& b) {
     return math::Vec3(vsetq_lane_f32(0.0f, nn::util::neon::VectorCross(a._v, b._v), 3));
 }
 
-// 0x710021b670
 bool IntersectSegmentTriangle(const nn::util::Vector3fType* p, const nn::util::Vector3fType* q,
                               const nn::util::Vector3fType* a, const nn::util::Vector3fType* b,
                               const nn::util::Vector3fType* c, f32* t) {
-    // The edges are taken before the segment test (main loads b, then a, then c here and keeps
-    // them across the call); after it the corners are read again through the pointers.
     math::Vec3 ab = Load(b) - Load(a);
     math::Vec3 ac = Load(c) - Load(a);
     math::Vec3 qp = Load(p) - Load(q);
@@ -1949,7 +1917,6 @@ bool IntersectSegmentTriangle(const nn::util::Vector3fType* p, const nn::util::V
     return true;
 }
 
-// 0x710021ba60
 bool IntersectSegmentTriangle(const nn::util::Vector3fType* p, const nn::util::Vector3fType* q,
                               const nn::util::Vector3fType* a, const nn::util::Vector3fType* b,
                               const nn::util::Vector3fType* c, const nn::util::Vector3fType* normal, f32* t) {
@@ -1979,7 +1946,7 @@ bool IntersectSegmentTriangle(const nn::util::Vector3fType* p, const nn::util::V
     return true;
 }
 
-// The slab of one axis: narrows [tmin, tmax] to where the ray is between min and max.
+/** The slab of one axis: narrows [tmin, tmax] to where the ray is between min and max. */
 static inline bool ClipSlab(f32 origin, f32 dir, f32 min, f32 max, f32* tmin, f32* tmax) {
     if (std::fabs(dir) < 0.0001f) {
         return min <= origin && origin <= max;
@@ -2001,7 +1968,7 @@ static inline bool ClipSlab(f32 origin, f32 dir, f32 min, f32 max, f32* tmin, f3
     return *tmin <= *tmax;
 }
 
-// The point `t` along the ray from `p` in `dir`, written lane by lane.
+/** The point `t` along the ray from `p` in `dir`. */
 static inline void SetRayPoint(nn::util::Vector3fType* hit, const nn::util::Vector3fType* p,
                                const nn::util::Vector3fType* dir, f32 t) {
     math::Vec3* out = static_cast<math::Vec3*>(hit);
@@ -2010,7 +1977,6 @@ static inline void SetRayPoint(nn::util::Vector3fType* hit, const nn::util::Vect
     out->set_z(p->_v[2] + t * dir->_v[2]);
 }
 
-// 0x710021b7e0
 bool IntersectRayAABB(const nn::util::Vector3fType* p, const nn::util::Vector3fType* dir,
                       const nn::util::Vector3fType* center, const nn::util::Vector3fType* extent,
                       nn::util::Vector3fType* hit) {
@@ -2052,7 +2018,6 @@ bool IntersectRayAABB(const nn::util::Vector3fType* p, const nn::util::Vector3fT
     return true;
 }
 
-// 0x710021bbd0
 bool TestAABBPlane(f32 distance, const nn::util::Vector3fType* extent, const nn::util::Vector3fType* center,
                    const nn::util::Vector3fType* normal, f32* depth) {
     float32x4_t n = normal->_v;
@@ -2078,8 +2043,10 @@ bool TestAABBPlane(f32 distance, const nn::util::Vector3fType* extent, const nn:
     return std::fabs(s) <= r;
 }
 
-// Whether the projections pa and pb of a triangle lie outside the box's projected radius, the sum of
-// two edge components times half extents. main adds the two products in the other order for edge 0.
+/**
+ * Whether the projections pa and pb of a triangle lie outside the box's projected radius, the sum of two edge
+ * components times half extents.
+ */
 template <bool SecondFirst>
 static inline bool IsSeparated(f32 pa, f32 pb, f32 fa, f32 halfA, f32 fb, f32 halfB) {
     f32 min;
@@ -2100,10 +2067,11 @@ static inline bool IsSeparated(f32 pa, f32 pb, f32 fa, f32 halfA, f32 fb, f32 ha
     return min > r || max < -r;
 }
 
-// 0x710021bc50
-// Tomas Moller's triBoxOverlap (tribox3.c) with its tests in another order: the box's three axes, the
-// nine edge cross products, then the triangle's plane. The vertices of each product test and the order
-// of its compare (AXISTEST_Z12 tests p2 < p1) follow the macros there.
+/**
+ * Tomas Moller's triBoxOverlap (tribox3.c) with its tests in another order: the box's three axes, the nine
+ * edge cross products, then the triangle's plane. The vertices of each product test and the order of its
+ * compare (AXISTEST_Z12 tests p2 < p1) follow the macros there.
+ */
 bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, const nn::util::Vector3fType* a,
                       const nn::util::Vector3fType* b, const nn::util::Vector3fType* c, f32* depth, f32* axis) {
     float32x4_t va = a->_v;
@@ -2134,7 +2102,6 @@ bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, c
         v1x = vgetq_lane_f32(d1, 0);
         v1y = vgetq_lane_f32(d1, 1);
         v1z = vgetq_lane_f32(d1, 2);
-        // y before x: main reads v2y in each arm and v2z after them.
         float32x4_t d2 = c->_v;
         v2y = vgetq_lane_f32(d2, 1);
         v2x = vgetq_lane_f32(d2, 0);
@@ -2253,9 +2220,7 @@ bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, c
     return TestAABBPlane(d, center, reinterpret_cast<const nn::util::Vector3fType*>(extent), normal, axis);
 }
 
-// `v` projected onto `onto`; `v` itself when `onto` is zero. Writing through `out` keeps each
-// branch's Vec3::operator= on the caller's zeroed vector until the branches meet, so the zero case
-// builds x and y on zero lanes and the z and w stores are shared after the merge, as main has it.
+/** `v` projected onto `onto`; `v` itself when `onto` is zero. */
 static void ProjectOnto(math::Vec3& out, const math::Vec3& v, const math::Vec3& onto) {
     f32 ontoLenSq = onto.Dot(onto);
     if (ontoLenSq == 0.0f) {
@@ -2265,7 +2230,6 @@ static void ProjectOnto(math::Vec3& out, const math::Vec3& v, const math::Vec3& 
     }
 }
 
-// 0x710021a6ec
 bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vector3fType* velocity,
                        const nn::util::Vector3fType* a, const nn::util::Vector3fType* b,
                        const nn::util::Vector3fType* c, const nn::util::Vector3fType* normal,
@@ -2318,8 +2282,7 @@ bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vect
     math::Vec3 db = vb - vel;
     math::Vec3 dc = vc - vel;
     math::Vec3 bc = Load(c) - Load(b);
-    // Each crossing point starts from a fresh read of its corner (main reloads b and c after the
-    // stores of the edge before); the third is taken back from c along ac.
+    // The third point is taken back from c along ac.
 
     f32 rSq = radius * radius;
     bool found = false;
@@ -2370,6 +2333,10 @@ bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vect
     return hit->m_Hit;
 }
 
+/**
+ * Where the segment from `p` crosses the triangle at `a` with the edges `ab` and `ac` and the normal `n`; `t` gets
+ * the distance along the normal, up to `d`.
+ */
 static inline bool IntersectSegmentTriangleWithNormal(const nn::util::Vector3fType* p,
                                                    const nn::util::Vector3fType* a, const math::Vec3& ab,
                                                    const math::Vec3& ac, const math::Vec3& qp, const math::Vec3& n,
@@ -2392,7 +2359,6 @@ static inline bool IntersectSegmentTriangleWithNormal(const nn::util::Vector3fTy
     return true;
 }
 
-// 0x710021aa80
 // FAKE: noinline keeps HitSphereTriangle from inlining it as in main.
 __attribute__((noinline)) bool IntersectSegmentTriangleTwoSided(const nn::util::Vector3fType* p,
                                                                 const nn::util::Vector3fType* q,
@@ -2414,10 +2380,9 @@ __attribute__((noinline)) bool IntersectSegmentTriangleTwoSided(const nn::util::
     return IntersectSegmentTriangleWithNormal(p, a, ab, ac, qp, n, d, t);
 }
 
-// The vectors of a CapsuleTriangleHit as math::Vec3, whose assignment clears w.
-static inline math::Vec3& AsVec3(nn::util::Vector3fType& v) { return reinterpret_cast<math::Vec3&>(v); }
+/** The vectors of a CapsuleTriangleHit as math::Vec3, whose assignment clears w. */
+static inline math::Vec3& AsVec3(nn::util::Vector3fType& v) { return static_cast<math::Vec3&>(v); }
 
-// 0x710021ac14
 bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit, const nn::util::Vector3fType* velocity,
                         const nn::util::Vector3fType* a, const nn::util::Vector3fType* b,
                         const nn::util::Vector3fType* c, const nn::util::Vector3fType* normal,
@@ -2429,11 +2394,11 @@ bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit, const n
     hit->m_Hit = false;
     hit->m_Time = 0.0f;
 
-    const math::Vec3& p = *reinterpret_cast<const math::Vec3*>(velocity);
+    const math::Vec3& p = *static_cast<const math::Vec3*>(velocity);
     f32 baseY = p.get_y();
     math::Vec3 va = Load(a);
-    const math::Vec3* pb = reinterpret_cast<const math::Vec3*>(b);
-    const math::Vec3* pc = reinterpret_cast<const math::Vec3*>(c);
+    const math::Vec3* pb = static_cast<const math::Vec3*>(b);
+    const math::Vec3* pc = static_cast<const math::Vec3*>(c);
 
     if (va.get_y() < baseY && pb->get_y() < baseY && pc->get_y() < baseY) {
         return false;
@@ -2461,8 +2426,8 @@ bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit, const n
     if (__builtin_expect_with_probability(sloped, 0, 0.55)) {
         f32 t = 0.0f;
         if (IntersectSegmentTriangleTwoSided(velocity, &topPos, a, b, c, &t)) {
-            const math::Vec3* vel = reinterpret_cast<const math::Vec3*>(velocity);
-            math::Vec3* pos = reinterpret_cast<math::Vec3*>(&hit->m_Pos);
+            const math::Vec3* vel = static_cast<const math::Vec3*>(velocity);
+            math::Vec3* pos = static_cast<math::Vec3*>(&hit->m_Pos);
             pos->set_x(vel->get_x());
             pos->set_y(vel->get_y());
             pos->set_z(vel->get_z());
@@ -2517,7 +2482,7 @@ bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit, const n
 
             f32 distSq = (s0.get_x() - pos.get_x()) * (s0.get_x() - pos.get_x()) +
                          (s0.get_z() - pos.get_z()) * (s0.get_z() - pos.get_z());
-            f32 endZ = s1.get_z();  // read ahead of dx: the order main has
+            f32 endZ = s1.get_z();
             f32 dx = s1.get_x() - s0.get_x();
             f32 dz = endZ - s0.get_z();
             math::Vec3 best;
@@ -2587,7 +2552,6 @@ bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit, const n
         math::Vec3 nXZ = Load(normal);
         nXZ.set_y(0.0f);
         SafeNormalize(nXZ, math::Vec3::Zero());
-        // The radius is spread before the start is loaded (main's registers follow from it).
         float32x4_t reach = vdupq_n_f32(radius);
         math::Vec3 from = Load(velocity);
         math::Vec3 to = from - math::Vec3(vmulq_f32(nXZ._v, reach));

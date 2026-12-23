@@ -26,7 +26,7 @@ ReflectionCoatingComponent::~ReflectionCoatingComponent() {
 }
 
 // FAKE: unit-local ResMaterial::FindUserData without the m_pUserDataArray null check in
-// ResMaterial::FindUserDataInline (include/nn/g3d/g3d_MaterialObj.h), which main's inlined
+// ResMaterial::FindUserDataInline (include/nn/g3d/g3d_MaterialObj.h), which the original's inlined
 // FindUserData omits.
 static inline const nn::g3d::ResUserData* FindMaterialUserData(const nn::g3d::ResMaterial* mat, const char* name) {
     const auto* dic = *reinterpret_cast<const nn::g3d::ResDic* const*>(reinterpret_cast<const u8*>(mat) + 0x70);
@@ -41,7 +41,7 @@ static inline const nn::g3d::ResUserData* FindMaterialUserData(const nn::g3d::Re
     return &arr[index];
 }
 
-// Splits a "key=value" text at the equals sign.
+/** Splits a "key=value" text at the equals sign. */
 static inline void SplitValue(const std::string& entry, std::string& key, std::string& value) {
     std::string* part = &key;
     size_t size = entry.size();
@@ -56,7 +56,9 @@ static inline void SplitValue(const std::string& entry, std::string& key, std::s
     }
 }
 
-// 0x7100a7f7fc
+/**
+ * Adds a coating for shape `shapeIndex` of `model` with the "DM" texture of its material's "Coating" value.
+ */
 void ReflectionCoatingComponent::addCoating(models::DefaultObj* model, s32 shapeIndex, s32 subIndex) {
     if (m_Model == nullptr) {
         m_Model = model;
@@ -84,7 +86,7 @@ void ReflectionCoatingComponent::addCoating(models::DefaultObj* model, s32 shape
     m_Coatings.emplace_back(coating);
 }
 
-// 0x7100a7fca4
+/** Binds the shape's coating texture at slot 2 of the pixel stage. */
 void ReflectionCoatingComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType,
                                             s32 shapeIndex) {
     if (shaderType != 0x10) {

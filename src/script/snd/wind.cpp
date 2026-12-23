@@ -5,16 +5,19 @@
 #include "as/string.h"
 #include "snd/snd.h"
 
+/** Starts the wind sound `name`. */
 static void Play(const as::string& name) {
     snd::wind::Play(name.c_str());
     as::Context::current()->done();
 }
 
+/** Stops the wind sound over `fade`. */
 static void Stop(f32 fade) {
     snd::wind::Stop(fade);
     as::Context::current()->done();
 }
 
+/** Goes on with the stopped wind sound. */
 static void Resume() {
     snd::wind::Resume();
     as::Context::current()->done();

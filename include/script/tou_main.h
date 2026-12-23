@@ -6,7 +6,7 @@
 
 namespace tou_main {
 
-// One fighter of the tournament (0xc bytes).
+/** One fighter of the tournament (0xc bytes). */
 struct Fighter {
     u16 won : 1;         // 0: the last match was won
     u16 excluded : 1;    // 1: not counted in the ranking
@@ -30,25 +30,30 @@ struct Ranking {
 static_assert(sizeof(Ranking) == 0x10, "Ranking layout");
 static_assert(offsetof(Ranking, fighters) == 0x8, "Ranking layout");
 
-// The fighters. Hidden: main reaches them directly.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
-extern __attribute__((visibility("hidden"))) Ranking g_Ranking;  // 0x710260a360
+// The fighters.
+// Kept (possibly original): hidden visibility, the original reaches it directly.
+extern __attribute__((visibility("hidden"))) Ranking g_Ranking;
 
-// Brings the ranking up to date after a match (0x7100a37c60).
+/** Brings the ranking up to date after a match. */
 void UpdateRanking();
 
-// The rank of the player: the fighters ranked above the first one out of the ranking.
+/** The rank of the player: the fighters ranked above the first one out of the ranking. */
 s32 GetPlayerRank();
-// How far the story of the arena is: 4 after the reentry of chapter 5, 3 after the return from
-// Glitzville's end, 2 from the event STG3_32 on, 1 from STG3_04 on, else 0.
+/**
+ * How far the story of the arena is: 4 after the reentry of chapter 5, 3 after the return from Glitzville's
+ * end, 2 from the event STG3_32 on, 1 from STG3_04 on, else 0.
+ */
 u32 GetArenaPhase();
-// The fighter `index` of the member selection list (`exhibition`: the exhibition list) and its
-// name, its name in the window, and its index in the fighter table (-1: none).
+/**
+ * The fighter `index` of the member selection list (`exhibition`: the exhibition list) and its name, its
+ * name in the window, and its index in the fighter table (-1: none).
+ */
 const char* GetListFighterName(s32 index, bool exhibition);
 const char* GetListFighterSelectMsg(s32 index, bool exhibition);
 s32 GetListFighterNo(s32 index);
-// How many fighters the list has, and whether its fighter `index` is out of the ranking (the
-// player's row). Only copies inlined at the link exist (TouRanking::update).
+/**
+ * How many fighters the list has, and whether its fighter `index` is out of the ranking (the player's row).
+ */
 s32 GetListFighterCount(bool exhibition);
 bool IsListFighterInactive(s32 index);
 

@@ -9,8 +9,7 @@
 
 using mri::Puni;
 
-// The state function of a jabbi in a line: keep close to the one in front.
-// 0x7100a50bf0
+/** The state function of a jabbi in a line: keep close to the one in front. */
 static void FollowLeader(Puni* puni) {
     math::Vec3 diff;
     diff = puni->m_Leader->m_Pos - puni->m_Pos;
@@ -24,16 +23,15 @@ static void FollowLeader(Puni* puni) {
         flat.set_y(0.0f);
         math::Vec3 step;
         step = flat * 0.1f;
-        puni->m_Speed = 0.3f;   // set after the step
+        puni->m_Speed = 0.3f;
         puni->m_Velocity = puni->m_Velocity + step;
     }
 }
 
-// The move function of a jabbi in a line.
+/** The move function of a jabbi in a line. */
 static void TurnInLine(Puni* puni) { wld::fld::g_Manager->m_PuniManager->turn(puni); }
 
-// The state function of a puni that jumps for joy (PuniWinAttack).
-// 0x7100a50d80
+/** The state function of a puni that jumps for joy (PuniWinAttack). */
 static void WinJump(Puni* puni) {
     if (puni->m_SubMode == 0) {
         u64 now = pouch::g_PouchData->fieldTime;
@@ -66,8 +64,7 @@ static void WinJump(Puni* puni) {
     puni->m_Pos.set_y(puni->m_JumpBaseY);
 }
 
-// Hides every jabbi that is out.
-// 0x7100a50ea0
+/** Hides every jabbi that is out. */
 static void TogeEnterInit() {
     s64 i;
     size_t offset = sizeof(Puni) * mri::TEKI_NUM;
@@ -86,8 +83,7 @@ static void TogeEnterInit() {
     as::Context::current()->done();
 }
 
-// Lines the jabbis child_start to child_end up behind the jabbi `parent`, at `pos`.
-// 0x7100a50fb0
+/** Lines the jabbis child_start to child_end up behind the jabbi `parent`, at `pos`. */
 static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s32 child_end) {
     math::Vec3 at = pos;
     s16 parentIndex = parent;
@@ -138,7 +134,7 @@ static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s3
     as::Context::current()->done();
 }
 
-// Breaks up the line of `parent` and its children.
+/** Breaks up the line of `parent` and its children. */
 static void TogeRetsuStop(s32 parent, s32 child_start, s32 child_end) {
     Puni& leader = mri::g_Punis[parent];
     leader.m_Anim = 0;
@@ -155,8 +151,7 @@ static void TogeRetsuStop(s32 parent, s32 child_start, s32 child_end) {
     as::Context::current()->done();
 }
 
-// Heals the punis; those still standing take the victory pose.
-// 0x7100a512d0
+/** Heals the punis; those still standing take the victory pose. */
 static void PuniWinInit() {
     size_t offset = sizeof(Puni) * mri::MIKATA_NUM;
     s64 i = 0;
@@ -180,12 +175,11 @@ static void PuniWinInit() {
     as::Context::current()->done();
 }
 
-// The punis rush from `start` to `end`; the jumpers jump.
-// 0x7100a51420
+/** The punis rush from `start` to `end`; the jumpers jump. */
 static void PuniWinAttack(const math::Vec3& start, const math::Vec3& end) {
     mri::PuniSystem* system = mri::g_PuniSystem;
     system->m_WinState = 2;
-    // Copied lane by lane as math::Vec3 (the start may be the system's own vector).
+    // The start may be the system's own vector.
     static_cast<math::Vec3&>(system->m_WinStart) = start;
     system->m_WinStartSpeed = 0.1f;
     static_cast<math::Vec3&>(system->m_WinEnd) = end;
@@ -213,8 +207,7 @@ static void PuniWinAttack(const math::Vec3& start, const math::Vec3& end) {
     as::Context::current()->done();
 }
 
-// The punis gather around `start` and set off for `end`.
-// 0x7100a51610
+/** The punis gather around `start` and set off for `end`. */
 static void PuniWinEnd(const math::Vec3& start, const math::Vec3& end) {
     mri::g_PuniSystem->m_Attack = 0;
     size_t offset = sizeof(Puni) * mri::MIKATA_NUM;
@@ -249,7 +242,7 @@ static void PuniWinEnd(const math::Vec3& start, const math::Vec3& end) {
     as::Context::current()->done();
 }
 
-// The script API of namespace `mri`.
+/** The script API of namespace `mri`. */
 static as::RegisterGlobalFunction s_TogeEnterInit("mri", asFUNCTION(TogeEnterInit), "void TogeEnterInit(void)");
 static as::RegisterGlobalFunction s_TogeMakeRetsu("mri", asFUNCTION(TogeMakeRetsu), "void TogeMakeRetsu(const math::Vec3& pos, int parent, int child_start, int child_end)");
 static as::RegisterGlobalFunction s_TogeRetsuStop("mri", asFUNCTION(TogeRetsuStop), "void TogeRetsuStop(int parent, int child_start, int child_end)");

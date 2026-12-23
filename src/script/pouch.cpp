@@ -12,42 +12,50 @@
 
 using pouch::g_PouchData;
 
+/** The name of the chapter. */
 static as::string GetStageName() {
     as::Context::current()->done();
     return as::string(g_PouchData->stageName.c_str());
 }
 
+/** The name of the map group. */
 static as::string GetCourseName() {
     as::Context::current()->done();
     return as::string(g_PouchData->courseName.c_str());
 }
 
+/** The name of the map. */
 static as::string GetMapName() {
     as::Context::current()->done();
     return as::string(g_PouchData->mapName.c_str());
 }
 
+/** Sets the entrance Mario came in by. */
 static void SetBeroName(as::string name) {
     pouch::PouchData* pouch = g_PouchData;
     pouch->beroName = name.c_str();
     as::Context::current()->done();
 }
 
+/** The entrance Mario came in by. */
 static as::string GetBeroName() {
     as::Context::current()->done();
     return as::string(g_PouchData->beroName.c_str());
 }
 
+/** Mario's most HP without badges. */
 static s32 GetMaxHPBase() {
     as::Context::current()->done();
     return g_PouchData->maxHpBase;
 }
 
+/** Mario's most HP. */
 static s32 GetMaxHP() {
     as::Context::current()->done();
     return g_PouchData->maxHp;
 }
 
+/** Mario's HP. */
 static s32 GetHP() {
     as::Context::current()->done();
     return g_PouchData->hp;
@@ -55,6 +63,7 @@ static s32 GetHP() {
 
 // Sets Mario's HP. When it drops to zero, records which way he faced for the game over scene.
 
+/** Sets Mario's HP; at 0 the game over starts. */
 static void SetMarioHP(pouch::PouchData* pouch, s16 hp) {
     s16 old = pouch->hp;
     pouch->hp = std::min(hp, pouch->maxHp);
@@ -69,46 +78,55 @@ static void SetMarioHP(pouch::PouchData* pouch, s16 hp) {
     }
 }
 
+/** Sets Mario's HP. */
 static void SetHP(s32 hp) {
     SetMarioHP(g_PouchData, hp);
     as::Context::current()->done();
 }
 
+/** Mario's most FP without badges. */
 static s32 GetMaxFPBase() {
     as::Context::current()->done();
     return g_PouchData->maxFpBase;
 }
 
+/** Mario's most FP. */
 static s32 GetMaxFP() {
     as::Context::current()->done();
     return g_PouchData->maxFp;
 }
 
+/** Mario's FP. */
 static s32 GetFP() {
     as::Context::current()->done();
     return g_PouchData->fp;
 }
 
+/** Sets Mario's FP. */
 static void SetFP(s32 fp) {
     g_PouchData->fp = std::min<s16>(fp, g_PouchData->maxFp);
     as::Context::current()->done();
 }
 
+/** Mario's BP. */
 static s32 GetMaxBP() {
     as::Context::current()->done();
     return g_PouchData->maxBp;
 }
 
+/** The most Star Power. */
 static s32 GetMaxAP() {
     as::Context::current()->done();
     return g_PouchData->maxAp;
 }
 
+/** The Star Power. */
 static s32 GetAP() {
     as::Context::current()->done();
     return g_PouchData->ap;
 }
 
+/** Sets the Star Power. */
 static void SetAP(s32 ap) {
     s16 value = ap;
     if (value < 0) {
@@ -118,48 +136,57 @@ static void SetAP(s32 ap) {
     as::Context::current()->done();
 }
 
+/** The level of the hammer. */
 static s32 GetHammerLv() {
     as::Context::current()->done();
     return g_PouchData->getHammerLv();
 }
 
+/** The level of the boots. */
 static s32 GetBootsLv() {
     as::Context::current()->done();
     return g_PouchData->getBootsLv();
 }
 
+/** The HP of partner `id`. */
 static s32 GetPartyHP(s32 id) {
     as::Context::current()->done();
     return g_PouchData->party[id].hp;
 }
 
+/** The most HP of partner `id`. */
 static s32 GetPartyMaxHP(s32 id) {
     as::Context::current()->done();
     return g_PouchData->party[id].maxHp;
 }
 
+/** Sets the HP of partner `id`. */
 static void SetPartyHP(s32 id, s32 hp) {
     pouch::PouchParty& party = g_PouchData->party[id];
     party.hp = std::min<s16>(hp, party.maxHp);
     as::Context::current()->done();
 }
 
+/** The rank of partner `id`. */
 static s32 GetPartyLv(s32 id) {
     as::Context::current()->done();
     return g_PouchData->party[id].lv;
 }
 
+/** Sets the rank of partner `id`, 0 to 2. */
 static void SetPartyLv(s32 id, s32 lv) {
     pouch::PouchData* pouch = g_PouchData;
     pouch->party[id].lv = std::max(std::min(lv, 2), 0);
     as::Context::current()->done();
 }
 
+/** Mario's coins. */
 static s32 GetCoin() {
     as::Context::current()->done();
     return g_PouchData->coin;
 }
 
+/** Sets Mario's coins. */
 static void SetCoin(s32 coin) {
     pouch::PouchData* pouch = g_PouchData;
     s16 value = coin;
@@ -173,6 +200,7 @@ static void SetCoin(s32 coin) {
     as::Context::current()->done();
 }
 
+/** Gives or takes coins; notes when there is no room for more. */
 static void AddCoin(s32 coin) {
     pouch::PouchData* pouch = g_PouchData;
     if (pouch->coin == pouch::COIN_MAX && coin > 0) {
@@ -189,62 +217,74 @@ static void AddCoin(s32 coin) {
     as::Context::current()->done();
 }
 
+/** Mario's shine sprites. */
 static s32 GetSuperCoin() {
 
     as::Context::current()->done();
     return g_PouchData->superCoin;
 }
 
+/** Sets Mario's shine sprites. */
 static void SetSuperCoin(s32 coin) {
     g_PouchData->superCoin = coin;
     as::Context::current()->done();
 }
 
+/** Gives or takes shine sprites. */
 static void AddSuperCoin(s32 coin) {
     g_PouchData->superCoin += coin;
     as::Context::current()->done();
 }
 
+/** Mario's star pieces. */
 static s32 GetStarPiece() {
     as::Context::current()->done();
     return g_PouchData->starPiece;
 }
 
+/** Sets Mario's star pieces. */
 static void SetStarPiece(s32 num) {
     g_PouchData->starPiece = num;
     as::Context::current()->done();
 }
 
+/** Gives or takes star pieces. */
 static void AddStarPiece(s32 num) {
     g_PouchData->starPiece += num;
     as::Context::current()->done();
 }
 
+/** Mario's casino medals. */
 static s32 GetMonte() {
     as::Context::current()->done();
     return g_PouchData->yuugijouWork.monte;
 }
 
+/** Sets Mario's casino medals. */
 static void SetMonte(s32 num) {
     g_PouchData->yuugijouWork.monte = std::min(std::max(num, 0), pouch::COIN_MAX);
     as::Context::current()->done();
 }
 
+/** Gives or takes casino medals. */
 static void AddMonte(s32 num) {
     g_PouchData->yuugijouWork.monte = std::min(std::max(g_PouchData->yuugijouWork.monte + num, 0), pouch::COIN_MAX);
     as::Context::current()->done();
 }
 
+/** The casino medals left at the counter. */
 static s32 GetMonteKeep() {
     as::Context::current()->done();
     return g_PouchData->yuugijouWork.monteKeep;
 }
 
+/** Sets the casino medals left at the counter. */
 static void SetMonteKeep(s32 num) {
     g_PouchData->yuugijouWork.monteKeep = std::min(std::max(num, 0), pouch::COIN_MAX);
     as::Context::current()->done();
 }
 
+/** Gives Mario Crystal Star `no`, with its Star Power; the first one also brings an audience. */
 static void GetStarStone(s32 no) {
     pouch::PouchData* pouch = g_PouchData;
     if (pouch->starStones == 0) {
@@ -264,41 +304,49 @@ static void GetStarStone(s32 no) {
     as::Context::current()->done();
 }
 
+/** Saves where the area `shapeName` of the map `mapName` is. */
 static bool SetBoundingShapePosition(as::string mapName, as::string shapeName, const math::Vec3& pos) {
     as::Context::current()->done();
     return g_PouchData->boundingShapes.set(mapName.c_str(), shapeName.c_str(), pos);
 }
 
+/** Forgets the saved place of the area `shapeName`. */
 static bool UnsetBoundingShapePosition(as::string mapName, as::string shapeName) {
     as::Context::current()->done();
     return g_PouchData->boundingShapes.unset(mapName.c_str(), shapeName.c_str());
 }
 
+/** Lets partner `id` join. */
 static void JoinParty(s32 id) {
     as::Context::current()->done();
     g_PouchData->party[id].joined = true;
 }
 
+/** Takes partner `id` out of the team. */
 static void RemoveParty(s32 id) {
     as::Context::current()->done();
     g_PouchData->party[id].joined = false;
 }
 
+/** Marks partner `id` as away for a time. */
 static void SetPartyAway(s32 id) {
     as::Context::current()->done();
     g_PouchData->party[id].away = true;
 }
 
+/** Ends SetPartyAway. */
 static void UnsetPartyAway(s32 id) {
     as::Context::current()->done();
     g_PouchData->party[id].away = false;
 }
 
+/** Whether partner `id` has joined. */
 static bool IsPartyAdded(s32 id) {
     as::Context::current()->done();
     return g_PouchData->party[id].joined;
 }
 
+/** Lets partner `id` follow Mario, if none does. */
 static void SetPartyFollowing(s32 id) {
     as::Context::current()->done();
     pouch::PouchData* pouch = g_PouchData;
@@ -308,6 +356,7 @@ static void SetPartyFollowing(s32 id) {
     }
 }
 
+/** Makes `id` the extra partner, if there is none. */
 static void SetExPartyFromEventList(s32 id) {
     as::Context::current()->done();
     if (g_PouchData->exParty == 0) {
@@ -315,6 +364,7 @@ static void SetExPartyFromEventList(s32 id) {
     }
 }
 
+/** Ends the extra partner `id`. */
 static void RemoveExPartyFromEventList(s32 id) {
     as::Context::current()->done();
     if (g_PouchData->exParty == id) {
@@ -322,36 +372,43 @@ static void RemoveExPartyFromEventList(s32 id) {
     }
 }
 
+/** Ends the extra partner. */
 static void RemoveAllExParty() {
     as::Context::current()->done();
     g_PouchData->exParty = 0;
 }
 
+/** The partner that followed Mario last. */
 static s32 GetFollowerPartyID() {
     as::Context::current()->done();
     return g_PouchData->followerPartyId;
 }
 
+/** Keeps a copy of the pouch. */
 static void Push() {
     pouch::g_PushedPouch = *g_PouchData;
     as::Context::current()->done();
 }
 
+/** Takes the copy of the pouch back. */
 static void Pop() {
     *g_PouchData = pouch::g_PushedPouch;
     as::Context::current()->done();
 }
 
+/** Works out Mario's values again from his badges. */
 static void ReviseMarioParam() {
     g_PouchData->reviseMarioParam();
     as::Context::current()->done();
 }
 
+/** Works out the partners' values again from the badges. */
 static void RevisePartyParam() {
     g_PouchData->revisePartyParam();
     as::Context::current()->done();
 }
 
+/** How many key items Mario has. */
 static s32 GetKeyItemCount() {
     as::Context::current()->done();
     pouch::PouchData* pouch = g_PouchData;
@@ -364,6 +421,7 @@ static s32 GetKeyItemCount() {
     return count;
 }
 
+/** The ids of Mario's key items. */
 static void GetKeyItemList(CScriptArray* list) {
     list->Resize(0);
     for (s32 i = 0; i < pouch::KEY_ITEM_COUNT; i++) {
@@ -377,6 +435,7 @@ static void GetKeyItemList(CScriptArray* list) {
     as::Context::current()->done();
 }
 
+/** How many items Mario carries. */
 static s32 GetHaveItemCount() {
     as::Context::current()->done();
     pouch::PouchData* pouch = g_PouchData;
@@ -389,6 +448,7 @@ static s32 GetHaveItemCount() {
     return count;
 }
 
+/** The ids of the items Mario carries. */
 static void GetHaveItemList(CScriptArray* list) {
     list->Resize(0);
     for (s32 i = 0; i < pouch::HAVE_ITEM_COUNT; i++) {
@@ -402,6 +462,7 @@ static void GetHaveItemList(CScriptArray* list) {
     as::Context::current()->done();
 }
 
+/** How many more items Mario can carry. */
 static s32 GetEmptyHaveItemCount() {
     as::Context::current()->done();
     pouch::PouchData* pouch = g_PouchData;
@@ -415,6 +476,7 @@ static s32 GetEmptyHaveItemCount() {
     return count;
 }
 
+/** How many items are in storage. */
 static s32 GetKeepItemCount() {
     as::Context::current()->done();
     pouch::PouchData* pouch = g_PouchData;
@@ -427,6 +489,7 @@ static s32 GetKeepItemCount() {
     return count;
 }
 
+/** How many more items fit into storage. */
 static s32 GetEmptyKeepItemCount() {
     as::Context::current()->done();
     pouch::PouchData* pouch = g_PouchData;
@@ -439,6 +502,7 @@ static s32 GetEmptyKeepItemCount() {
     return count;
 }
 
+/** How many badges Mario has. */
 static s32 GetHaveBadgeCount() {
     as::Context::current()->done();
     pouch::PouchData* pouch = g_PouchData;
@@ -451,6 +515,7 @@ static s32 GetHaveBadgeCount() {
     return count;
 }
 
+/** How many badges Mario wears. */
 static s32 GetEquipBadgeCount() {
     as::Context::current()->done();
     pouch::PouchData* pouch = g_PouchData;
@@ -463,6 +528,7 @@ static s32 GetEquipBadgeCount() {
     return count;
 }
 
+/** Whether there is no room for another badge. */
 static bool IsFullHaveBadge() {
     as::Context::current()->done();
     pouch::PouchData* pouch = g_PouchData;
@@ -475,6 +541,7 @@ static bool IsFullHaveBadge() {
     return count >= pouch::BADGE_COUNT;
 }
 
+/** Takes away one `id` that is not worn; false when there is none. */
 static bool RemoveItemNoEq(as::string id) {
     as::Context::current()->done();
     bool removed = g_PouchData->removeItemNoEq(id.c_str());
@@ -485,6 +552,7 @@ static bool RemoveItemNoEq(as::string id) {
     return removed;
 }
 
+/** Takes away the item `id` at `index`; false when it is not there. */
 static bool RemoveItemIndex(as::string id, s32 index) {
     as::Context::current()->done();
     bool removed = g_PouchData->removeItemIndex(id.c_str(), index);
@@ -495,6 +563,7 @@ static bool RemoveItemIndex(as::string id, s32 index) {
     return removed;
 }
 
+/** Takes away one `id`; false when there is none. */
 static bool RemoveItem(as::string id) {
     as::Context::current()->done();
     bool removed = g_PouchData->removeItem(id.c_str());
@@ -505,26 +574,31 @@ static bool RemoveItem(as::string id) {
     return removed;
 }
 
+/** Puts `id` into storage; false when it is full. */
 static bool AddKeepItem(as::string id) {
     as::Context::current()->done();
     return g_PouchData->addKeepItem(id.c_str());
 }
 
+/** Takes the item `id` at `index` out of storage. */
 static bool RemoveKeepItemIndex(as::string id, s32 index) {
     as::Context::current()->done();
     return g_PouchData->removeKeepItemIndex(id.c_str(), index);
 }
 
+/** Takes one `id` out of storage. */
 static bool RemoveKeepItem(as::string id) {
     as::Context::current()->done();
     return g_PouchData->removeKeepItem(id.c_str());
 }
 
+/** How many of `id` Mario has. */
 static s32 CheckItem(as::string id) {
     as::Context::current()->done();
     return g_PouchData->checkItem(id.c_str());
 }
 
+/** Fills Mario's HP and FP, and his Star Power unless `noAP`. */
 static void RecoveryMario(bool noAP) {
     SetMarioHP(g_PouchData, g_PouchData->maxHp);
     pouch::PouchData* pouch = g_PouchData;
@@ -535,6 +609,7 @@ static void RecoveryMario(bool noAP) {
     as::Context::current()->done();
 }
 
+/** Fills the HP of every partner. */
 static void RecoveryPartyAll() {
     pouch::PouchData* pouch = g_PouchData;
     for (s32 i = 0; i < pouch::PARTY_COUNT; i++) {
@@ -543,6 +618,7 @@ static void RecoveryPartyAll() {
     as::Context::current()->done();
 }
 
+/** Brings the mail `id` and shows the notice. */
 static void ReceiveMail(as::string id) {
     g_PouchData->receiveMail(id.c_str());
     ui::hud::Incoming* notice = ui::g_Manager->m_MailNotice;
@@ -552,46 +628,55 @@ static void ReceiveMail(as::string id) {
     as::Context::current()->done();
 }
 
+/** Marks the mail `id` as read. */
 static void OpenMail(as::string id) {
     g_PouchData->openMail(id.c_str());
     as::Context::current()->done();
 }
 
+/** Whether the mail `id` was read. */
 static bool IsOpenMail(as::string id) {
     as::Context::current()->done();
     return g_PouchData->getMailState(id.c_str()) == pouch::MAIL_OPENED;
 }
 
+/** Whether the mail `id` has come. */
 static bool IsHaveMail(as::string id) {
     as::Context::current()->done();
     return g_PouchData->getMailState(id.c_str()) != pouch::MAIL_NONE;
 }
 
+/** Puts the badge `id` on. */
 static void EquipBadgeId(as::string id) {
     g_PouchData->equipBadge(id.c_str());
     as::Context::current()->done();
 }
 
+/** Takes the badge `id` off. */
 static void UnEquipBadgeId(as::string id) {
     g_PouchData->unequipBadge(id.c_str());
     as::Context::current()->done();
 }
 
+/** Sets the colour of partner `id`. */
 static void SetPartyColor(s32 id, s32 color) {
     g_PouchData->party[id].color = color;
     as::Context::current()->done();
 }
 
+/** The colour of partner `id`. */
 static s32 GetPartyColor(s32 id) {
     as::Context::current()->done();
     return g_PouchData->party[id].color;
 }
 
+/** The name of the Yoshi partner. */
 static as::string GetYoshiName() {
     as::Context::current()->done();
     return as::string(g_PouchData->getYoshiName());
 }
 
+/** Names the Yoshi partner and notes the language of the name. */
 static void SetYoshiName(const as::string& name) {
     s32 language = sys::g_Language;
     pouch::g_Switch->setGsw("GSW_YOSHI_NAME_LANGUAGE", language);
@@ -600,26 +685,31 @@ static void SetYoshiName(const as::string& name) {
     as::Context::current()->done();
 }
 
+/** Turns Mario into his shadow self. */
 static void SetKagemarioMode() {
     g_PouchData->kagemarioMode = true;
     as::Context::current()->done();
 }
 
+/** Turns Mario back from his shadow self. */
 static void UnsetKagemarioMode() {
     g_PouchData->kagemarioMode = false;
     as::Context::current()->done();
 }
 
+/** Whether Mario is his shadow self. */
 static bool IsKagemarioMode() {
     as::Context::current()->done();
     return g_PouchData->kagemarioMode;
 }
 
+/** The set of battle stages in use. */
 static s32 GetBatStageSet() {
     as::Context::current()->done();
     return g_PouchData->batStageSet;
 }
 
+/** How many of the badge `id` Mario wears. */
 static s32 EquipCheckBadge(const as::string& id) {
     as::Context::current()->done();
     pouch::PouchData* pouch = g_PouchData;
@@ -633,26 +723,31 @@ static s32 EquipCheckBadge(const as::string& id) {
     return count;
 }
 
+/** Whether there is a badge in slot `index` of those worn. */
 static bool EquipCheckBadgeIndex(s32 index) {
     as::Context::current()->done();
     return g_PouchData->equipBadges[index] != pouch::ITEM_NULL;
 }
 
+/** The badge in slot `index`. */
 static as::string GetHaveBadgeName(s32 index) {
     as::Context::current()->done();
     return as::string(g_PouchData->haveBadges[index].c_str());
 }
 
+/** The item in slot `index`. */
 static as::string GetHaveItemName(s32 index) {
     as::Context::current()->done();
     return as::string(g_PouchData->haveItems[index].c_str());
 }
 
+/** How often Merlee's charm still works. */
 static s32 GetMajinaiCount() {
     as::Context::current()->done();
     return g_PouchData->majinaiCount;
 }
 
+/** Gives Merlee's charm `count` uses, if fewer are left. */
 static void SetMajinaiInit(s32 count) {
     pouch::PouchData* pouch = g_PouchData;
     if (pouch->majinaiCount < count) {
@@ -663,62 +758,74 @@ static void SetMajinaiInit(s32 count) {
     as::Context::current()->done();
 }
 
+/** The step the title screen is at. */
 static s32 GetTitleSeq() {
     as::Context::current()->done();
     return g_PouchData->titleSeq;
 }
 
+/** Sets the step the title screen is at. */
 static void SetTitleSeq(s32 seq) {
     g_PouchData->titleSeq = seq;
     as::Context::current()->done();
 }
 
+/** The story event of the last save, as the settings file keeps it. */
 static as::string GetConfigGswEvent() {
     as::Context::current()->done();
     std::string event = g_PouchData->config.configGswEvent;
     return as::string(event.c_str());
 }
 
+/** Whether Ms. Mowz has joined, as the settings file keeps it. */
 static bool GetConfigJoinChuchurina() {
     as::Context::current()->done();
     return g_PouchData->config.configJoinChuchurina;
 }
 
+/** Whether Yoshi has joined, as the settings file keeps it. */
 static bool GetConfigJoinYoshi() {
     as::Context::current()->done();
     return g_PouchData->config.configJoinYoshi;
 }
 
+/** How far Luigi's story is, as the settings file keeps it. */
 static s32 GetConfigLuigiStory() {
     as::Context::current()->done();
     return g_PouchData->config.configLuigiStory;
 }
 
+/** Yoshi's colour, as the settings file keeps it. */
 static s32 GetConfigYoshiColor() {
     as::Context::current()->done();
     return g_PouchData->config.configYoshiColor;
 }
 
+/** Whether Mario fell to the left at the game over. */
 static bool GameoverIsLeft() {
     as::Context::current()->done();
     return g_PouchData->gameoverIsLeft;
 }
 
+/** Whether the game over scene is skipped. */
 static bool GameoverIsSkip() {
     as::Context::current()->done();
     return g_PouchData->gameoverIsSkip;
 }
 
+/** Shows the game over scene. */
 static void GameoverClearSkip() {
     as::Context::current()->done();
     g_PouchData->gameoverIsSkip = false;
 }
 
+/** Skips the game over scene. */
 static void GameoverEnableSkip() {
     as::Context::current()->done();
     g_PouchData->gameoverIsSkip = true;
 }
 
+/** Sends Mario back to Rogueport (gor_00). */
 static void LastSetting() {
     g_PouchData->stageName = "STG0";
     g_PouchData->courseName = "gor";
@@ -727,27 +834,31 @@ static void LastSetting() {
     as::Context::current()->done();
 }
 
+/** Whether a new game was started. */
 static bool IsStartNewGame() {
     as::Context::current()->done();
     return g_PouchData->startMode == pouch::START_NEW_GAME;
 }
 
+/** Whether a saved game was loaded. */
 static bool IsStartLoadGame() {
     as::Context::current()->done();
     return g_PouchData->startMode == pouch::START_LOAD_GAME;
 }
 
+/** Whether an automatic save was loaded. */
 static bool IsStartAutoSave() {
     as::Context::current()->done();
     return g_PouchData->startMode == pouch::START_AUTO_SAVE;
 }
 
+/** Notes that a saved game was loaded. */
 static void SetStartLoadGame() {
     g_PouchData->startMode = pouch::START_LOAD_GAME;
     as::Context::current()->done();
 }
 
-// The script API of namespace `pouch`.
+/** The script API of namespace `pouch`. */
 static as::RegisterNamespace s_Namespace("pouch");
 static as::RegisterGlobalProperty s_STARSTONE_1("pouch", "const as_s32 STARSTONE_1", &pouch::STARSTONE_1);
 static as::RegisterGlobalProperty s_STARSTONE_2("pouch", "const as_s32 STARSTONE_2", &pouch::STARSTONE_2);

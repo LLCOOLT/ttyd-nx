@@ -1,4 +1,4 @@
-// gfx::FinalObj, and gfx::anim::SkeletalBlend which main places in the same unit.
+// gfx::FinalObj, and gfx::anim::SkeletalBlend.
 
 #include "gfx/final_obj.h"
 
@@ -13,7 +13,6 @@
 
 namespace gfx {
 
-// 0x7100358a58
 FinalObj::FinalObj(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
     m_Shader = std::make_shared<Shader>("final", "final");
@@ -24,17 +23,14 @@ FinalObj::FinalObj(Manager& manager)
     m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
 }
 
-// 0x7100358b8c
 FinalObj::~FinalObj() {
     m_Sampler.Finalize(&m_Manager->m_Device);
 }
 
-// Has nothing to update.
-// 0x7100358cac
+/** Has nothing to update. */
 void FinalObj::calc() {}
 
-// Copies the finished scene into the picture that goes to the display.
-// 0x7100358cb0
+/** Copies the finished scene into the picture that goes to the display. */
 void FinalObj::draw(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     Manager* manager = m_Manager;
@@ -50,8 +46,7 @@ void FinalObj::draw(CommandBuffer& buffer) {
     ScreenSpaceObj::draw(buffer);
 }
 
-// Takes no events.
-// 0x7100358efc
+/** Takes no events. */
 bool FinalObj::onEvent(s32 event, const void* arg) {
     return false;
 }
@@ -61,9 +56,8 @@ namespace anim {
 namespace {
 
 // FAKE: SkeletalAnimBlender::ApplyTo with its member function pointer called as the raw {function,
-// adjustment} pair. Main has no virtual-bit test on the call (`ldp x8, x9; add x0, x19, x9, asr #1;
-// blr x8`): its LTO module sees the SDK's s_pFuncApplyTo entries and folds the test; ours only
-// declares the table.
+// adjustment} pair, without the test for a virtual function: the table's entries are only declared here, so
+// the compiler can't leave that test out by itself.
 inline void ApplyBlended(const nn::g3d::SkeletalAnimBlender& blender, nn::g3d::SkeletonObj* skeleton) {
     struct RawMemberFunction {
         void (*function)(const void* object, nn::g3d::SkeletonObj* skeleton);
@@ -75,7 +69,7 @@ inline void ApplyBlended(const nn::g3d::SkeletalAnimBlender& blender, nn::g3d::S
     blender.m_Flag |= 4;
 }
 
-// Adds one animation to a blend with `weight`. Without an animation the bind pose is added.
+/** Adds one animation to a blend with `weight`. Without an animation the bind pose is added. */
 inline void BlendAnim(nn::g3d::SkeletalAnimBlender& blender, nn::g3d::SkeletalAnimObj* anim, f32 weight) {
     blender.m_Flag &= ~4;
     u32 resFlag = anim != nullptr ? anim->m_pRes->m_Flag
@@ -87,7 +81,7 @@ inline void BlendAnim(nn::g3d::SkeletalAnimBlender& blender, nn::g3d::SkeletalAn
     (blender.*nn::g3d::SkeletalAnimBlender::s_pFuncBlend[idx])(anim, weight);
 }
 
-// Starts a blend over from the bind pose.
+/** Starts a blend over from the bind pose. */
 inline void ClearBlenderResult(nn::g3d::SkeletalAnimBlender& blender) {
     blender.m_Flag |= 0xc;
     std::memset(blender.m_pResultBuffer, 0, sizeof(u8) * 0x50 * blender.m_BoneCount);
@@ -96,7 +90,7 @@ inline void ClearBlenderResult(nn::g3d::SkeletalAnimBlender& blender) {
 
 }  // namespace
 
-// Inlined into ModelAnimSet::ModelAnimSet (0x7100239b40).
+/** Inlined into ModelAnimSet::ModelAnimSet. */
 SkeletalBlend::SkeletalBlend(ModelAnimSet* animSet) : m_AnimSet(animSet) {
     nn::g3d::SkeletonObj* skeleton = static_cast<nn::g3d::ModelObj*>(animSet->m_Model->getG3dModel())->GetSkeleton();
     m_Blender.m_pBufferPtr = nullptr;
@@ -109,7 +103,6 @@ SkeletalBlend::SkeletalBlend(ModelAnimSet* animSet) : m_AnimSet(animSet) {
                                         ->GetBoneCount());
     size_t resultSize = static_cast<size_t>(maxBones) * 0x50;
     ptrdiff_t resultOffset = resultSize != 0 ? 0 : -1;
-    // Main tests the bone count again for the allocation (a 32-bit compare beside the 64-bit one).
     void* buffer = mem::g_Manager->Alloc(maxBones != 0 ? resultSize : 0, 0x10, 3);
     m_Blender.m_pBufferPtr = buffer;
     m_Blender.m_MaxBoneCount = maxBones;
@@ -124,7 +117,7 @@ SkeletalBlend::SkeletalBlend(ModelAnimSet* animSet) : m_AnimSet(animSet) {
     std::memset(m_Blender.m_pResultBuffer, 0, boneCount * 0x50);
 }
 
-// 0x7100358f04
+/** Evaluates the active skeletal animations: the only one directly, several blended by their alphas. */
 void SkeletalBlend::calculate() {
     s32 active = countActive();
     if (active == 0) {
@@ -152,7 +145,7 @@ void SkeletalBlend::calculate() {
         f32 weight = m_AnimSet->getAnime(i) != nullptr ? m_AnimSet->m_Alphas[i] : 0.0f;
         m_Blender.m_Flag &= ~4;
         // FAKE: FAKE_VALUE: keeps `anim` from folding `skel->m_pRes` with `HasResource()` across
-        // `Calculate()`, matching main's pre-index `[x20, #0x88]!` and `[x20, #0x68]` without
+        // `Calculate()`, matching the original's pre-index `[x20, #0x88]!` and `[x20, #0x68]` without
         // spilling `x24`.
         FAKE_VALUE(anim);
         nn::g3d::SkeletalAnimObj* skel = &anim->m_SkeletalAnim;
@@ -166,7 +159,7 @@ void SkeletalBlend::calculate() {
     }
 }
 
-// 0x710035910c
+/** Writes the result into the model's skeleton and applies the bone visibility animations. */
 void SkeletalBlend::applyTo() {
     bool appliedVisibility = false;
     if (m_AnimSet->m_Model->m_VisibilityAnimToScale) {

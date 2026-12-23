@@ -702,13 +702,13 @@ __attribute__((noinline)) static void MakeDamageSoundName(std::string* out, unit
         const char* suffix;
         switch (pouch::g_PouchData->party[id].lv) {
         case 0:
-            suffix = "_Lv1";
+            suffix = "_Party_Lv1";
             break;
         case 1:
-            suffix = "_Lv2";
+            suffix = "_Party_Lv2";
             break;
         case 2:
-            suffix = "_Lv3";
+            suffix = "_Party_Lv3";
             break;
         default:
             goto ice;

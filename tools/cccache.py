@@ -1,4 +1,4 @@
-"""Shared compile cache for worktrees of this repository (opt-in, see configure.py --cc-cache).
+"""A compile cache that several checkouts can share (off by default, see configure.py --cc-cache).
 
     python -I tools/cccache.py CACHE_DIR <compiler command ... -MMD -MF DEP -c SRC -o OUT>
 
@@ -8,7 +8,7 @@ an earlier compile with the same hash stored. A miss compiles normally and store
 
 Every input of a compile is in that hash: the preprocessed text holds every header, and every path
 in the command is relative to the tree or names the shared Zig install, so the same source in two
-worktrees gives the same key and, the compiler being deterministic, the same bytes.
+checkouts gives the same key and, the compiler being deterministic, the same bytes.
 
 Direct mode skips the preprocessor on a repeat compile. A manifest, keyed on the command, the
 compiler, the tree's own system-header directories and the source's contents, lists the headers
@@ -42,6 +42,8 @@ LIMIT = int(os.environ.get("CCCACHE_LIMIT_MB", "8192")) << 20  # pruned to this 
 
 
 def main():
+    if len(sys.argv) < 3 or sys.argv[1].startswith("-"):
+        sys.exit(__doc__.strip())
     cache, cmd = sys.argv[1], sys.argv[2:]
     out = cmd[cmd.index("-o") + 1]
     dep = cmd[cmd.index("-MF") + 1]

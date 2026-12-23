@@ -1,8 +1,7 @@
 #pragma once
 
-// gfx::SsrFaceComponent (RTTI name): the shapes of a model whose material asks for the
-// screen-space reflection ("apply_reflection_face", "apply_ssr_texture" in its user data).
-// Member names are invented (NAME_PROVENANCE.md).
+// gfx::SsrFaceComponent (RTTI name): the shapes of a model whose material asks for the screen-space
+// reflection ("apply_reflection_face", "apply_ssr_texture" in its user data). Member names are invented.
 
 #include <vector>
 
@@ -17,18 +16,18 @@ class SsrFaceComponent : public ModelComponent {
 public:
     // Its key in ModelObj::m_Components (DefaultObj::_createComponents).
     static const u16 KIND = 0x1f;
-    // One shape's settings (8 bytes).
+    /** One shape's settings (8 bytes). */
     struct Shape {
         s32 m_ShapeIndex;            // 0x0
         bool m_ApplyReflectionFace;  // 0x4
         bool m_ApplySsrTexture;      // 0x5
     };
 
-    ~SsrFaceComponent() override;  // 0x7100a7d1c8
+    ~SsrFaceComponent() override;
 
-    // Binds the reflection's constants of the shape's kind (0x7100a7d464).
+    /** Binds the reflection's constants of the shape's kind. */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
-    // Adds shape `shapeIndex` with the options of its material (0x7100a7d27c).
+    /** Adds shape `shapeIndex` with the options of its material. */
     void addShape(s32 shapeIndex);
 
     ReflectionObj* m_Renderer = nullptr;    // 0x08: the reflection whose constants beginShape binds

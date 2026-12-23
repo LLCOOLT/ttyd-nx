@@ -1,8 +1,7 @@
 #pragma once
 
-// gfx::AuroraSheetComponent (RTTI name): sets the constants of the shapes of a model whose
-// material uses the "aurora_sheet" shader archive. The model's component factory (0x7100260558)
-// makes it. Member names are invented (NAME_PROVENANCE.md).
+// gfx::AuroraSheetComponent (RTTI name): sets the constants of the shapes of a model whose material uses the
+// "aurora_sheet" shader archive. The model's component factory makes it. Member names are invented.
 
 #include <string>
 
@@ -15,14 +14,11 @@ class AuroraSheetComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x1e;
 
-    // Only inlined in main (DefaultObj::_createComponents builds it); declared so that the
-    // vtable stays its own unit's.
     AuroraSheetComponent();
-    ~AuroraSheetComponent() override;  // 0x71009cec3c
-    // Writes the settings to the clip and effect parameters of every "aurora_sheet" shape
-    // (0x71009cecf8).
+    ~AuroraSheetComponent() override;
+    /** Writes the settings to the clip and effect parameters of every "aurora_sheet" shape. */
     void calc() override;
-    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;  // 0x71009cef24 (empty)
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;  // (empty)
 
     std::string m_Name;                     // 0x08: not read by the component's functions
     s32 m_Index[2] = {-1, -1};              // 0x20: not read by the component's functions

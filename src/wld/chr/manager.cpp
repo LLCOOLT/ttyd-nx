@@ -45,10 +45,8 @@ __attribute__((noinline)) std::list<Chr*> Manager::getChrList() {
     return list;
 }
 
-// 0x710041fd2c
 Manager::~Manager() {}
 
-// 0x710041fd58
 void Manager::update() {
     if (m_Stopped) {
         return;
@@ -60,7 +58,6 @@ void Manager::update() {
     drawDebugState();
 }
 
-// 0x710041fddc
 void Manager::updateBefore() {
     if (m_Stopped) {
         return;
@@ -80,15 +77,12 @@ void Manager::updateBefore() {
     }
 }
 
-// 0x710041fe7c
 void Manager::remove(Chr* chr) {
-    // The node is taken in place: passing `chr` to a reference parameter (erase(T&), iterator_to)
-    // marks it non-null, and the delete below loses the null test main keeps.
+    // The node is taken in place.
     m_ChrList.erase(decltype(m_ChrList)::iterator(&static_cast<nn::util::IntrusiveListNode&>(*chr)));
     delete chr;
 }
 
-// 0x710041fec4
 bool Manager::isDebugDrawRange(const math::Vec3& pos) {
     if (fld::g_Manager == nullptr || !fld::g_Manager->m_DebugDrawNearOnly) {
         return true;
@@ -98,7 +92,6 @@ bool Manager::isDebugDrawRange(const math::Vec3& pos) {
     return d.Dot(d) <= 18.0f * 18.0f;
 }
 
-// 0x710041ff40
 bool Manager::isDebugDrawTarget(Chr* chr) {
     if (fld::g_Manager == nullptr || !fld::g_Manager->m_DebugDrawVisibleOnly || chr == nullptr) {
         return true;
@@ -106,7 +99,6 @@ bool Manager::isDebugDrawTarget(Chr* chr) {
     return chr->m_ModelLoads.m_Model->m_Visible;
 }
 
-// 0x710041ffa0
 void Manager::drawDebugName() {
     if (m_DrawDebugName <= 0) {
         return;
@@ -142,13 +134,13 @@ void Manager::drawDebugName() {
     for (std::list<Chr*>& group : groups) {
         // The group's screen position (the text drawn at it is left out of the release build).
         {
-            nn::util::Vector3f screen;  // not zeroed (main stores nothing to it before the call)
+            nn::util::Vector3f screen;  // not zeroed
             math::Vec3 world = group.front()->m_Position;
             group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(static_cast<math::Vec3*>(&screen), world);
         }
         for (Chr*& chr : group) {
-            // The text: the name, the script id in brackets and the state (the state string's scope
-            // ends before the text's, as main frees it first). The release build draws nothing with it.
+            // The text: the name, the script id in brackets and the state. The release build draws nothing
+            // with it.
             std::string text;
             {
                 std::string state = "";
@@ -166,7 +158,6 @@ void Manager::drawDebugName() {
     }
 }
 
-// 0x7100420968
 void Manager::drawDebugState() {
     if (!m_DrawDebugState) {
         return;
@@ -202,7 +193,7 @@ void Manager::drawDebugState() {
     for (std::list<Chr*>& group : groups) {
         // The group's screen position (the text drawn at it is left out of the release build).
         {
-            nn::util::Vector3f screen;  // not zeroed (main stores nothing to it before the call)
+            nn::util::Vector3f screen;  // not zeroed
             math::Vec3 world = group.front()->m_Position;
             group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(static_cast<math::Vec3*>(&screen), world);
         }

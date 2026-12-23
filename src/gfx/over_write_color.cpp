@@ -1,9 +1,7 @@
-// gfx::OverWriteColor.
-//
-// Lambda numbers (main's, from its typeinfo names): the element filters and compares are made at parse
-// time through element::MakeFilter/MakeCompare: _drawCore $_0-$_1, _drawCoreExBlend $_2-$_3 and two more
-// ($_4-$_5, PickupHidden below). Then the std::function lambdas in function order: the constructor
-// $_6-$_11 (so it is defined first), then _drawCoreExBlend's decal filter $_12.
+// gfx::OverWriteColor: paints models over with one colour. The constructor is defined first because the
+// game's lambda types are numbered in that order.
+// FAKE: the element filters and compares are made through element::MakeFilter and MakeCompare, which number
+// their lambdas before the std::function ones; PickupHidden below only keeps two more numbers.
 
 #include "nn/util/util_VectorApi.h"
 #include <string>
@@ -29,7 +27,7 @@ static_assert(offsetof(OverWriteColor, m_LinearSampler) == 0x860, "");
 
 namespace {
 
-// The arguments as main builds them for a stencil-tested filter: cleared as a whole, then set.
+/** The arguments of a stencil-tested filter. */
 ScreenSpaceObj::InitArg MakeStencilInitArg(s32 mode, bool test, u8 ref, u8 readMask, u8 writeMask, bool clears) {
     ScreenSpaceObj::InitArg arg = {};
     arg.m_BlendMode = mode;
@@ -44,7 +42,6 @@ ScreenSpaceObj::InitArg MakeStencilInitArg(s32 mode, bool test, u8 ref, u8 readM
 
 }  // namespace
 
-// 0x71009ea934
 OverWriteColor::OverWriteColor(Manager& manager)
     : ScreenSpaceObj(manager, MakeStencilInitArg(3, true, 0, 7, 7, true)),
       m_Scene(nullptr),
@@ -126,7 +123,7 @@ OverWriteColor::OverWriteColor(Manager& manager)
         &m_Finalizer);
 }
 
-// 0x71009eb8ec
+/** Paints the scene over (name from its lambda's type). */
 void OverWriteColor::_drawCore(CommandBuffer& buffer, bool afterReflection) {
     auto* mgr = m_Scene->m_ElementManager.get();
     s32 collectType = afterReflection ? 0x100 : 1;
@@ -142,7 +139,6 @@ void OverWriteColor::_drawCore(CommandBuffer& buffer, bool afterReflection) {
     if (count == 0) {
         return;
     }
-    // FIXME: the command buffer function of GOT entry 0x7100f0afe8, read as the NVN barrier.
     nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
     m_Manager->m_Renderer->clearDrawCache();
     {
@@ -161,7 +157,7 @@ void OverWriteColor::_drawCore(CommandBuffer& buffer, bool afterReflection) {
     nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
 }
 
-// Inlined into draw.
+/** Inlined into draw. */
 void OverWriteColor::_drawCoreExBlend(CommandBuffer& buffer, bool afterReflection) {
     s32 collectType = afterReflection ? 0x100 : 1;
     element::List list;
@@ -185,14 +181,13 @@ void OverWriteColor::_drawCoreExBlend(CommandBuffer& buffer, bool afterReflectio
         return;
     }
     {
-        // Main reads the target before the buffer index.
         auto* target = &m_LdrBuffer->m_Targets[0];
         buffer.current().ClearColor(target, 1.0f, 1.0f, 1.0f, 0.0f, nullptr);
     }
     if (!m_IsFillMode && m_EnablesBlendTexture) {
         DecalRenderer* decal = dynamic_cast<DecalRenderer*>(m_Manager->m_Renderer->findObj("DeferredDecal"));
-        // FAKE: the decal renderer always exists here; marks the cast result non-null so that its
-        // null test goes (main has none) while the hide test stays after the filter's construction.
+        // FAKE: the decal renderer always exists here; marks the cast result non-null so that its null test
+        // goes (the original has none) while the hide test stays after the filter's construction.
         __builtin_assume(decal != nullptr);
         // The decals whose kinds include "owc_mask".
         decal->drawOverriddenIfShown(buffer, static_cast<DecalRenderer::DrawPass>(7), m_LdrBuffer, &m_DecalBlend, [](const DecalRenderer::LocalData& data) {
@@ -232,13 +227,12 @@ void OverWriteColor::_drawCoreExBlend(CommandBuffer& buffer, bool afterReflectio
     list.draw(buffer, 0, 5, 0x19);
 }
 
-// 0x71009eb0a4
 OverWriteColor::~OverWriteColor() {
     m_Finalizer.finalize();
     m_UniformBuffer.finalize();
 }
 
-// 0x71009eb314
+/** Follows the screen size and writes the parameters to m_UniformBuffer. */
 void OverWriteColor::calc() {
     ScreenSpaceObj::calc();
     Params* params = m_UniformBuffer.map<Params>();
@@ -261,14 +255,14 @@ void OverWriteColor::calc() {
     params->m_PositionOffset = positionOffset;
     f32 axisZBlend = m_Settings.m_EnablesAxisZBlend ? 1.0f : 0.0f;
     f32 fillMode = m_IsFillMode ? 1.0f : 0.0f;
-    params->m_Reserved[0] = 0;
-    params->m_Reserved[1] = 0;
+    params->reserved_38[0] = 0;
+    params->reserved_38[1] = 0;
     params->m_AxisZBlend = axisZBlend;
     params->m_FillMode = fillMode;
     m_UniformBuffer.unmap();
 }
 
-// FAKE: main numbers two more parse-time element lambdas ($_4-$_5, a filter and a compare) here, in a
+// FAKE: the original numbers two more parse-time element lambdas ($_4-$_5, a filter and a compare) here, in a
 // function that LTO dropped; what it is is unknown. Nothing calls this.
 [[maybe_unused]] static s32 PickupHidden(element::Manager* elements, element::List* list) {
     return elements->pickup(
@@ -276,7 +270,10 @@ void OverWriteColor::calc() {
         element::MakeCompare([](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; }));
 }
 
-// 0x71009eb430
+/**
+ * Paints the scene over, then, with m_EnablesBlendEX, blends the "owc_mask" decals and the blend-type 1 and 2
+ * elements in.
+ */
 void OverWriteColor::draw(CommandBuffer& buffer) {
     _drawCore(buffer, false);
     if (m_EnablesBlendEX) {
@@ -284,7 +281,7 @@ void OverWriteColor::draw(CommandBuffer& buffer) {
     }
 }
 
-// 0x71009ebbe0
+/** Event 1 puts back the default parameters. */
 bool OverWriteColor::onEvent(s32 event, const void* arg) {
     if (event == 1) {
         m_Settings = Settings();

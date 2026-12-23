@@ -6,7 +6,10 @@
 namespace wld {
 namespace cam {
 
-// 0x71003d6ac0
+/**
+ * Calls `func` with false for the curves called `name` (or whose name starts with it), and with `exclusive` with true
+ * for all the others.
+ */
 bool RoadData::forEachCurve(const char* name, const std::function<void(CRCurve*, bool)>& func, bool startWith,
                             bool exclusive) const {
     CRCurve* curve = m_Curves;
@@ -30,7 +33,6 @@ bool RoadData::forEachCurve(const char* name, const std::function<void(CRCurve*,
     return count != 0;
 }
 
-// 0x71003d6d00
 bool RoadData::forEachPlayModel(const char* name, const std::function<void(int, bool)>& func, bool startWith,
                                 bool exclusive) const {
     size_t length;
@@ -69,7 +71,7 @@ void RoadData::CurveOn(const char* name, bool startWith, bool exclusive) {
     forEachCurve(name, [](CRCurve* curve, bool other) { curve->m_IsOff = other; }, startWith, exclusive);
 }
 
-// Inlined into RoadPlayModelOff/On.
+/** Finds the play model called `name` and calls `func` with it (RoadPlayModelOff and RoadPlayModelOn). */
 void RoadPlayModelControl::OnOff(const RoadData* data, const char* name, bool on, bool startWith, bool exclusive) {
     if (data == nullptr) {
         return;

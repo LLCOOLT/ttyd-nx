@@ -47,11 +47,11 @@ std::mt19937 moamoa_random_engine(moamoa_random_device());
 ExtMoamoaWork* moamoa_work;
 
 // The models and motions of the moamoa types (the GameCube release's group_tbl, 0x7100edf460).
-// FIXME: the entries are the GameCube release's; not checked against the Switch data.
 static const char* const s_MoamoaGroups[][2] = {
-    {"c_n_moa_a", "S_1"}, {"c_n_moa_b", "S_1"}, {"c_kinodebu", "G_1"}, {"c_puku_c", "U_1"},
-    {"c_powan", "R_2"},   {"c_smoko", "G_1"},   {"c_rose", "G_1"},     {"c_papab", "G_1"},
-    {"c_mamab", "G_1"},   {"c_konari", "G_1"},  {"c_n_moa_a", "S_2"},
+    {"MOA", "N_WaitA1"}, {"MOAB", "N_WaitA1"}, {"c_kinodebu", "N_PanicA1"},
+    {"c_puku_c", "N_SurpriseA1"}, {"c_powan", "N_RunB1"}, {"c_smoko", "N_WaitC1"},
+    {"c_rose", "N_PanicA1"}, {"c_papab", "N_RunB1"}, {"c_mamab", "N_RunB1"},
+    {"c_konari", "N_RunC1"}, {"MOA", "N_WaitB1"},
 };
 
 // The large crowd's entries of the swarm (the GameCube release's ext_moamoa_data, 0x7100edec08).
@@ -727,7 +727,7 @@ void MoamoaOn(s32 unitId) {
         component->m_Disabled = 2;
         component->m_FitsCircle = false;
         component->m_Channel = 1;
-        component->m_Flag75 = false;
+        component->m_CastsAfterReflection = false;
         component->m_UsesDarknessFade = true;
     }
 }

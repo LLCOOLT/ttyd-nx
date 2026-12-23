@@ -1,5 +1,5 @@
 @echo off
-rem Build the patched clang 13 (docs/TOOLCHAIN.md, "Patched clang 13") into compilers\llvm-13-patched\bin.
+rem Build the patched clang 13 (docs/TOOLCHAIN.md) into compilers\llvm-13-patched\bin.
 rem
 rem   tools\llvm13\build.bat            (NJ=8 by default: set NJ=4 to build with fewer jobs)
 rem
@@ -14,7 +14,7 @@ set ROOT=%~dp0..\..
 pushd "%ROOT%" || exit /b 1
 set ROOT=%CD%
 popd
-rem Worktrees share the main checkout's compilers directory.
+rem In a git worktree: use the main checkout's compilers directory.
 for /f "delims=" %%d in ('git -C "%ROOT%" rev-parse --path-format=absolute --git-common-dir') do set COMMON=%%d
 for %%d in ("%COMMON%\..") do set MAIN=%%~fd
 set C=%MAIN%\compilers

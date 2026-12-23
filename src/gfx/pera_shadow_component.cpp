@@ -20,8 +20,8 @@ namespace {
 const f32 RAD_TO_DEG = 57.29578f;
 const f32 DEG_TO_RAD = 0.017453292f;
 
-// The cross product of two vectors.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** The cross product of two vectors. */
+// FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) inline float32x4_t VectorCrossZxyFirst(float32x4_t a, float32x4_t b) {
     using namespace nn::util::neon::detail;
     float32x2_t aZxyLo = vreinterpret_f32_u8(vqtbl1_u8(vreinterpretq_u8_f32(a), SwizzleZX));
@@ -40,20 +40,19 @@ __attribute__((always_inline)) inline float32x4_t VectorCrossZxyFirst(float32x4_
     return vfmaq_f32(product, bYzx, vnegq_f32(aZxy));
 }
 
-// A skinned shape's sphere becomes a cube of this half size per unit of radius (a double
-// constant in main, close to sqrt(1/2)).
+/** A skinned shape's sphere becomes a cube of this half size per unit of radius (close to sqrt(1/2)). */
 const f64 SKINNED_HALF_SIZE = 0.7071067932881648;
-// The half size of a circle-fitted box per unit of its corner radius.
+/** The half size of a circle-fitted box per unit of its corner radius. */
 const f32 CIRCLE_SCALE = 0.8f;
 
-// `point` through `mtx` (the SDK's fused form), divided by w.
+/** `point` through `mtx` (the SDK's fused form), divided by w. */
 inline nn::util::Vector3fType TransformCoordFma(const nn::util::MatrixRowMajor4x4fType& mtx, float32x4_t point) {
     nn::util::Vector3fType result;
     result._v = nn::util::neon::VectorTransformCoord(point, mtx._m);
     return result;
 }
 
-// Corner `index` of `box`: bits 0-2 pick the maximum of x, y and z.
+/** Corner `index` of `box`: bits 0-2 pick the maximum of x, y and z. */
 inline float32x4_t BoxCorner(const nn::g3d::Aabb& box, s32 index) {
     return float32x4_t{vgetq_lane_f32((index & 1) ? box.max._v : box.min._v, 0),
                        vgetq_lane_f32((index & 2) ? box.max._v : box.min._v, 1),
@@ -64,10 +63,13 @@ inline float32x4_t BoxCorner(const nn::g3d::Aabb& box, s32 index) {
 
 PeraShadowComponent::~PeraShadowComponent() {}
 
-// Has nothing to update.
+/** Has nothing to update. */
 void PeraShadowComponent::calc() {}
 
-// 0x71009eda10
+/**
+ * PeraObjShadow's light direction, turned about Y toward `reference` so that the two are at most `maxAngle`
+ * degrees apart.
+ */
 nn::util::Vector3fType PeraShadowComponent::clampLightDirection(f32 maxAngle, const nn::util::Vector3fType& direction,
                                                                 const nn::util::Vector3fType& reference) const {
     nn::util::Vector3fType result = direction;
@@ -122,10 +124,15 @@ nn::util::Vector3fType PeraShadowComponent::clampLightDirection(f32 maxAngle, co
     return result;
 }
 
-// Has nothing to bind before a shape is drawn.
+/** Has nothing to bind before a shape is drawn. */
 void PeraShadowComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {}
 
-// 0x71009ede04
+/**
+ * The view and projection of the model's shadow along `lightDir`, fitted to the light-space box of the shapes
+ * that cast it (`lightRotation` is PeraObjShadow::calc's light frame, a pure rotation: world p goes to (p.x,
+ * p.y, p.lightDir)). The near plane is `offset` before the box, the far plane `depth` past it. *outHasShapes
+ * is cleared when no shape casts. Returns whether a skinned (non-rigid) shape contributed.
+ */
 bool PeraShadowComponent::calcShadowMtxs(bool* outHasShapes, nn::util::MatrixRowMajor4x3fType* outView,
                                          nn::util::MatrixRowMajor4x4fType* outProj,
                                          const nn::util::MatrixRowMajor4x4fType& lightRotation,
@@ -183,8 +190,7 @@ bool PeraShadowComponent::calcShadowMtxs(bool* outHasShapes, nn::util::MatrixRow
             const nn::g3d::Sphere* sphere = shapeObj->GetBounding();
             nn::util::Vector3fType center = TransformCoordFma(rotation, sphere->center._v);
             f32 half = static_cast<f32>(sphere->radius * SKINNED_HALF_SIZE);
-            // The lanes are set one by one in the uninitialized box: w is never written (main even loads the
-            // old one of box.max).
+            // The lanes are set one by one; w is never written.
             box.min._v = vsetq_lane_f32(vgetq_lane_f32(center._v, 0) - half, box.min._v, 0);
             box.min._v = vsetq_lane_f32(vgetq_lane_f32(center._v, 1) - half, box.min._v, 1);
             box.min._v = vsetq_lane_f32(vgetq_lane_f32(center._v, 2) - half, box.min._v, 2);
@@ -216,7 +222,6 @@ bool PeraShadowComponent::calcShadowMtxs(bool* outHasShapes, nn::util::MatrixRow
                 lightRotation, vmulq_n_f32(vaddq_f32(rigidBounds.max._v, rigidBounds.min._v), 0.5f));
             for (s32 i = 0; i < 8; i++) {
                 nn::util::Vector3fType p = TransformCoordFma(lightRotation, BoxCorner(rigidBounds, i));
-                // Two ifs: main takes only the first out of the loop.
                 if (rigidOnly) {
                     if (m_FitsCircle) {
                         float32x4_t offsetXY = vsubq_f32(p._v, center._v);
@@ -262,9 +267,8 @@ bool PeraShadowComponent::calcShadowMtxs(bool* outHasShapes, nn::util::MatrixRow
             nn::util::Vector3fType origin =
                 TransformCoordFma(lightRotation, vsubq_f32(rayPoint, vmulq_n_f32(axisX, 1000.0f)));
             nn::util::Vector3fType direction = TransformCoordFma(lightRotation, axisX);
-            // The slab test, axis by axis: an axis the line runs along (|d| < FLT_EPSILON) only tests that the
-            // origin is inside the slab. (Written out here as in main: its loop is still one when clang decides
-            // which of this function's loops to unswitch.)
+            // The slab test, axis by axis: an axis the line runs along (|d| < FLT_EPSILON) only tests that
+            // the origin is inside the slab.
             f32 tMin = -FLT_MAX;
             f32 tMax = FLT_MAX;
             bool hits = true;
@@ -295,7 +299,6 @@ bool PeraShadowComponent::calcShadowMtxs(bool* outHasShapes, nn::util::MatrixRow
                 f32 zAtMax = vgetq_lane_f32(origin._v, 2) + vgetq_lane_f32(direction._v, 2) * tMax;
                 f32 zAtMin = vgetq_lane_f32(origin._v, 2) + vgetq_lane_f32(direction._v, 2) * tMin;
                 farLocal = vsetq_lane_f32(0.0f, farLocal, 3);
-                // Two stores of the lane under a branch in main, not a select of the value.
                 if (zAtMax > zAtMin) {
                     farLocal = vsetq_lane_f32(zAtMin, farLocal, 2);
                 } else {
@@ -344,7 +347,7 @@ bool PeraShadowComponent::calcShadowMtxs(bool* outHasShapes, nn::util::MatrixRow
     return result;
 }
 
-// 0x71009eeaf0
+/** The same, fitted to the box between `corner0` and `corner1` (written in part). */
 bool PeraShadowComponent::calcShadowMtxsFromBounds(f32 offset, f32 depth, nn::util::MatrixRowMajor4x3fType* outView,
                                                    nn::util::MatrixRowMajor4x4fType* outProj,
                                                    const nn::util::Vector3fType& corner0,

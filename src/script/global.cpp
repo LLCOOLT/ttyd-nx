@@ -21,14 +21,16 @@ static const s32 BASE_TIMER = 1;
 static const s32 FIELD_TIMER = 2;
 static const s32 BATTLE_TIMER = 3;
 
-// The frames of game time per frame of the timer a context's frame waits and frame counts run on:
-// its own, or the base timer.
+/**
+ * The frames of game time per frame of the timer a context's frame waits and frame counts run on: its own,
+ * or the base timer.
+ */
 static f32 GetFrameRate(as::Context* context) {
     return context->m_Timer != nullptr ? context->m_Timer->m_Rate
                                        : sys::time::g_TimeManager->m_Timers[BASE_TIMER].m_Rate;
 }
 
-// Waits for the next frame; a stopped timer (no time passes) keeps the script waiting.
+/** Waits for the next frame; a stopped timer (no time passes) keeps the script waiting. */
 static void next_frame() {
     f32 rate = GetFrameRate(as::Context::running());
     as::Context* context = as::Context::running();
@@ -52,9 +54,10 @@ static const s32 WAIT_RUNNING = 2;
 static const s32 WAIT_STATE_MASK = 3;
 static const s32 WAIT_FIRST = 4;
 
-// Waits `frame` frames of the context's timer; the frames left are kept in m_NativeWork. A timer
-// that stops right after the first call restarts the wait.
-// 0x7100316200
+/**
+ * Waits `frame` frames of the context's timer; the frames left are kept in m_NativeWork. A timer that stops
+ * right after the first call restarts the wait.
+ */
 static void wait_frame(f32 frame) {
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setFloat(frame);
@@ -90,29 +93,31 @@ static void wait_frame(f32 frame) {
     context->wait();
 }
 
-// Waits `msec` milliseconds of 60 frames a second.
+/** Waits `msec` milliseconds of 60 frames a second. */
 static void wait_msec(f32 msec) { wait_frame(msec * 60.0f / 1000.0f); }
 
-// The number of frames since the game started.
+/** The number of frames since the game started. */
 static u32 get_tick_count() {
     as::Context::current()->done();
     return sys::g_Counter;
 }
 
-// How much time this frame stands for, in frames of a sixtieth of a second.
+/** How much time this frame stands for, in frames of a sixtieth of a second. */
 static f32 get_base_frame_count() {
     as::Context::current()->done();
     return sys::time::g_TimeManager->m_Timers[BASE_TIMER].m_Rate;
 }
 
-// How much time this frame stands for, in milliseconds.
+/** How much time this frame stands for, in milliseconds. */
 static f32 get_base_msec_count() {
     as::Context::current()->done();
     return sys::time::g_TimeManager->m_Timers[BASE_TIMER].m_Rate * (1000.0f / 60.0f);
 }
 
-// How much time passes on the field in this frame, in frames. A script with a clock of its own gets
-// that one.
+/**
+ * How much time passes on the field in this frame, in frames. A script with a clock of its own gets that
+ * one.
+ */
 static f32 get_field_frame_count() {
     as::Context::current()->done();
     if (as::Context::running()->m_Timer == nullptr) {
@@ -121,8 +126,10 @@ static f32 get_field_frame_count() {
     return GetFrameRate(as::Context::running());
 }
 
-// How much time passes on the field in this frame, in milliseconds. A script with a clock of its
-// own gets that one.
+/**
+ * How much time passes on the field in this frame, in milliseconds. A script with a clock of its own gets
+ * that one.
+ */
 static f32 get_field_msec_count() {
     as::Context::current()->done();
     if (as::Context::running()->m_Timer == nullptr) {
@@ -131,8 +138,9 @@ static f32 get_field_msec_count() {
     return GetFrameRate(as::Context::running()) * (1000.0f / 60.0f);
 }
 
-// How much time passes in battle in this frame, in frames. A script with a clock of its own gets
-// that one.
+/**
+ * How much time passes in battle in this frame, in frames. A script with a clock of its own gets that one.
+ */
 static f32 get_battle_frame_count() {
     as::Context::current()->done();
     if (as::Context::running()->m_Timer == nullptr) {
@@ -141,8 +149,10 @@ static f32 get_battle_frame_count() {
     return GetFrameRate(as::Context::running());
 }
 
-// How much time passes in battle in this frame, in milliseconds. A script with a clock of its own
-// gets that one.
+/**
+ * How much time passes in battle in this frame, in milliseconds. A script with a clock of its own gets that
+ * one.
+ */
 static f32 get_battle_msec_count() {
     as::Context::current()->done();
     if (as::Context::running()->m_Timer == nullptr) {
@@ -151,50 +161,48 @@ static f32 get_battle_msec_count() {
     return GetFrameRate(as::Context::running()) * (1000.0f / 60.0f);
 }
 
-// How much time passes for the script in this frame, in frames.
+/** How much time passes for the script in this frame, in frames. */
 static f32 get_frame_count() {
     as::Context::current()->done();
     return GetFrameRate(as::Context::running());
 }
 
-// How much time passes for the script in this frame, in milliseconds.
+/** How much time passes for the script in this frame, in milliseconds. */
 static f32 get_msec_count() {
     as::Context::current()->done();
     return GetFrameRate(as::Context::running()) * (1000.0f / 60.0f);
 }
 
-// The debug output natives print nothing in the release build.
+/** The debug output natives print nothing in the release build. */
 static void put_msg(const as::string& str) {}
 
-// Does nothing in this version; it was for debug output.
+/** Does nothing in this version; it was for debug output. */
 static void put_val(s32 val) {}
 
-// Does nothing in this version; it was for debug output.
+/** Does nothing in this version; it was for debug output. */
 static void put_val(u32 val) {}
 
-// Does nothing in this version; it was for debug output.
+/** Does nothing in this version; it was for debug output. */
 static void put_val(u64 val) {}
 
-// Does nothing in this version; it was for debug output.
+/** Does nothing in this version; it was for debug output. */
 static void put_val(f32 val) {}
 
-// Does nothing in this version; it was for debug output.
+/** Does nothing in this version; it was for debug output. */
 static void put_val(bool val) {}
 
-// Does nothing in this version; it was for debug output.
+/** Does nothing in this version; it was for debug output. */
 static void put_val(const as::string& val) {}
 
 char s_FormatSpec[0x100];
 char s_Format[0x100];
 char s_FormatArgs[10][0x100];
 
-// Copies `fmt` into `format` with each conversion replaced by %s, and prints argument n with the
-// n-th conversion into args[n]: the argument's text is read back with sscanf as the conversion's
-// type first. `spec` holds one conversion at a time.
-// 0x7100317620
-// Shape from main: c is a byte (and #0xff switch), text++ is the outer loop's one latch, the
-// conversion walks its own pointer p (main reads (text + i)[1] with no hoisted text + 1), the
-// 'l' checks go through spec + i, and 's' is the first case (main sign-extends n there with no copy).
+/**
+ * Copies `fmt` into `format` with each conversion replaced by %s, and prints argument n with the n-th
+ * conversion into args[n]: the argument's text is read back with sscanf as the conversion's type first.
+ * `spec` holds one conversion at a time.
+ */
 void FormatArgs(char* spec, char* format, char (*args)[0x100], const as::string& fmt,
                 const as::string& p0, const as::string& p1, const as::string& p2,
                 const as::string& p3, const as::string& p4, const as::string& p5,
@@ -258,7 +266,7 @@ void FormatArgs(char* spec, char* format, char (*args)[0x100], const as::string&
                     sprintf(args[n], spec, s_Float);
                     break;
                 case 'l': {
-                    // The length modifier is read from `spec`, not from the format (as in main).
+                    // The length modifier is read from `spec`, not from the format.
                     char* s = spec + i;
                     if (s[1] == 'l') {
                         if (s[2] == 'x') {
@@ -303,13 +311,15 @@ void FormatArgs(char* spec, char* format, char (*args)[0x100], const as::string&
     *format = '\0';
 }
 
-// Puts a debug message together, but prints nothing in this version.
+/** Puts a debug message together, but prints nothing in this version. */
 static void print(const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9) {
     FormatArgs(s_FormatSpec, s_Format, s_FormatArgs, fmt, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9);
 }
 
-// Writes a text with up to ten values filled in. `fmt` is written as for the C function printf.
-// Returns the length.
+/**
+ * Writes a text with up to ten values filled in. `fmt` is written as for the C function printf. Returns the
+ * length.
+ */
 static s32 sprint(as::string& str, const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9) {
     FormatArgs(s_FormatSpec, s_Format, s_FormatArgs, fmt, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9);
     s32 length = sprintf(s_FormatSpec, s_Format, s_FormatArgs[0], s_FormatArgs[1], s_FormatArgs[2], s_FormatArgs[3],
@@ -319,120 +329,120 @@ static s32 sprint(as::string& str, const as::string& fmt, as::string p0, as::str
     return length;
 }
 
-// Puts a warning together when `exp` is false, but prints nothing in this version.
+/** Puts a warning together when `exp` is false, but prints nothing in this version. */
 static void warning(bool exp, const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9) {
     if (!exp) {
         FormatArgs(s_FormatSpec, s_Format, s_FormatArgs, fmt, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9);
     }
 }
 
-// Does nothing in this version; it was a check for debugging.
+/** Does nothing in this version; it was a check for debugging. */
 static void assert(bool exp) {}
 
-// Puts a message together when `exp` is false, but prints nothing in this version.
+/** Puts a message together when `exp` is false, but prints nothing in this version. */
 static void assertmsg(bool exp, const as::string& fmt, as::string p0, as::string p1, as::string p2, as::string p3, as::string p4, as::string p5, as::string p6, as::string p7, as::string p8, as::string p9) {
     if (!exp) {
         FormatArgs(s_FormatSpec, s_Format, s_FormatArgs, fmt, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9);
     }
 }
 
-// Local work variable `no` of the script.
+/** Local work variable `no` of the script. */
 static as::Variable& lw(s32 no) {
     as::Context::current()->done();
     return as::Context::current()->m_LocalWork[no];
 }
 
-// Local work variable `no` of the script, as a whole number.
+/** Local work variable `no` of the script, as a whole number. */
 static s32& lw_int(s32 no) {
     as::Context::current()->done();
     return as::Context::current()->m_LocalWork[no].refInt();
 }
 
-// Local work variable `no` of the script, as a number without sign.
+/** Local work variable `no` of the script, as a number without sign. */
 static u32& lw_hex(s32 no) {
     as::Context::current()->done();
     return as::Context::current()->m_LocalWork[no].refHex();
 }
 
-// Local work variable `no` of the script, as a number with fractions.
+/** Local work variable `no` of the script, as a number with fractions. */
 static f32& lw_float(s32 no) {
     as::Context::current()->done();
     return as::Context::current()->m_LocalWork[no].refFloat();
 }
 
-// Local work variable `no` of the script, as a text.
+/** Local work variable `no` of the script, as a text. */
 static as::string& lw_string(s32 no) {
     as::Context::current()->done();
     return as::Context::current()->m_LocalWork[no].refString();
 }
 
-// Sets local work variable `no` of the script to a text.
+/** Sets local work variable `no` of the script to a text. */
 static void lw_string_set(s32 no, const as::string& str) {
     as::Context::current()->done();
     as::Context::current()->m_LocalWork[no].refString() = str;
 }
 
-// Local work variable `no` of the script, as true or false.
+/** Local work variable `no` of the script, as true or false. */
 static bool& lw_bool(s32 no) {
     as::Context::current()->done();
     return as::Context::current()->m_LocalWork[no].refBool();
 }
 
-// Local work variable `no` of the script, as an object of any type.
+/** Local work variable `no` of the script, as an object of any type. */
 static CScriptAny* lw_any(s32 no) {
     as::Context::current()->done();
     return as::Context::current()->m_LocalWork[no].refAny();
 }
 
-// Work variable `no` that all functions of the script file share.
+/** Work variable `no` that all functions of the script file share. */
 static as::Variable& slw(s32 no) {
     as::Context::current()->done();
     return as::Context::current()->m_Script.get()->m_SharedWork[no];
 }
 
-// Work variable `no` that all functions of the script file share, as a whole number.
+/** Work variable `no` that all functions of the script file share, as a whole number. */
 static s32& slw_int(s32 no) {
     as::Context::current()->done();
     return as::Context::current()->m_Script.get()->m_SharedWork[no].refInt();
 }
 
-// Work variable `no` that all functions of the script file share, as a number without sign.
+/** Work variable `no` that all functions of the script file share, as a number without sign. */
 static u32& slw_hex(s32 no) {
     as::Context::current()->done();
     return as::Context::current()->m_Script.get()->m_SharedWork[no].refHex();
 }
 
-// Work variable `no` that all functions of the script file share, as a number with fractions.
+/** Work variable `no` that all functions of the script file share, as a number with fractions. */
 static f32& slw_float(s32 no) {
     as::Context::current()->done();
     return as::Context::current()->m_Script.get()->m_SharedWork[no].refFloat();
 }
 
-// Work variable `no` that all functions of the script file share, as a text.
+/** Work variable `no` that all functions of the script file share, as a text. */
 static as::string& slw_string(s32 no) {
     as::Context::current()->done();
     return as::Context::current()->m_Script.get()->m_SharedWork[no].refString();
 }
 
-// Sets work variable `no` that all functions of the script file share to a text.
+/** Sets work variable `no` that all functions of the script file share to a text. */
 static void slw_string_set(s32 no, const as::string& str) {
     as::Context::current()->done();
     as::Context::current()->m_Script.get()->m_SharedWork[no].refString() = str;
 }
 
-// Work variable `no` that all functions of the script file share, as true or false.
+/** Work variable `no` that all functions of the script file share, as true or false. */
 static bool& slw_bool(s32 no) {
     as::Context::current()->done();
     return as::Context::current()->m_Script.get()->m_SharedWork[no].refBool();
 }
 
-// Stops a running script function.
+/** Stops a running script function. */
 static void stop(as::ContextHandle handle) {
     as::g_Manager->stopContext(handle, true);
     as::Context::current()->done();
 }
 
-// Pauses a running script function. It goes on after as many calls of resume.
+/** Pauses a running script function. It goes on after as many calls of resume. */
 static void pause(as::ContextHandle handle) {
     as::Context* context = handle.operator->();
     if (context->m_State == as::Context::STATE_RUNNING) {
@@ -441,7 +451,7 @@ static void pause(as::ContextHandle handle) {
     as::Context::current()->done();
 }
 
-// Lets a paused script function go on.
+/** Lets a paused script function go on. */
 static void resume(as::ContextHandle handle) {
     as::Context* context = handle.operator->();
     if (context->m_State == as::Context::STATE_RUNNING && context->m_PauseCount != 0) {
@@ -450,19 +460,19 @@ static void resume(as::ContextHandle handle) {
     as::Context::current()->done();
 }
 
-// Stops a running script function and all that it has started.
+/** Stops a running script function and all that it has started. */
 static void stop_with_all_child(as::ContextHandle handle) {
     as::g_Manager->stopContextTree(handle, true);
     as::Context::current()->done();
 }
 
-// Stops all script functions that this one has started.
+/** Stops all script functions that this one has started. */
 static void stop_my_all_child() {
     as::g_Manager->stopChildren(as::ContextHandle(as::Context::current()), true);
     as::Context::current()->done();
 }
 
-// Waits until another script function has ended.
+/** Waits until another script function has ended. */
 static void wait(as::ContextHandle handle) {
     as::Context* context = handle.get();
     bool running = context != nullptr && context->m_State == as::Context::STATE_RUNNING;
@@ -474,7 +484,7 @@ static void wait(as::ContextHandle handle) {
     }
 }
 
-// Whether a script function is still running.
+/** Whether a script function is still running. */
 static bool busy(as::ContextHandle handle) {
     as::Context* context = handle.get();
     bool running = context != nullptr && context->m_State == as::Context::STATE_RUNNING;
@@ -482,14 +492,16 @@ static bool busy(as::ContextHandle handle) {
     return running;
 }
 
-// Cuts the script function loose from the one that started it, so that it goes on when that one is
-// stopped. Guess: the effect.
+/**
+ * Cuts the script function loose from the one that started it, so that it goes on when that one is stopped.
+ * Guess: the effect.
+ */
 static void clear_my_parent() {
     as::Context::running()->m_Parent.reset();
     as::Context::current()->done();
 }
 
-// Cuts a script function loose from the one that started it.
+/** Cuts a script function loose from the one that started it. */
 static void clear_parent(as::ContextHandle handle) {
     as::Context* context = handle.get();
     if (context != nullptr && context->m_Parent.get() != nullptr) {
@@ -498,13 +510,15 @@ static void clear_parent(as::ContextHandle handle) {
     as::Context::current()->done();
 }
 
-// The script of the function the calling context runs.
+/** The script of the function the calling context runs. */
 static as::Script* CallerScript(as::Manager* manager) {
     return static_cast<as::Script*>(manager->getRunningContext()->m_Module->GetCustomPointer());
 }
 
-// Whether a function `void func(void)` exists: in the calling function's script first, then in
-// every loaded script.
+/**
+ * Whether a function `void func(void)` exists: in the calling function's script first, then in every loaded
+ * script.
+ */
 static bool search_function(const as::string& func) {
     const char* name = as::Context::running()->m_ScriptContext->GetFunction()->GetModuleName();
     as::ScriptHandle script = as::g_Manager->findScript(name);
@@ -526,7 +540,7 @@ static bool search_function(const as::string& func) {
     return false;
 }
 
-// The object `handle` names, as the table's HandlePtr (as::Handle<T>::get() before its cast).
+/** The object `handle` names, as the table's HandlePtr (as::Handle<T>::get() before its cast). */
 // FAKE: stands in for an untyped accessor of as::Handle (include/as/handle.h is wide): the null
 // result typed as HandlePtr keeps main's null test before the m_Parent store. Not static: that
 // changes run_brother's register allocation.
@@ -541,34 +555,34 @@ inline as::HandlePtr* GetHandlePtr(const as::ContextHandle& handle) {
     return entry.serial == handle.m_Serial ? entry.ptr : nullptr;
 }
 
-// The new context becomes a child of the starting one. Not always_inline like the helpers around
-// it: it must be inlined after SetBrother (the order of the temporaries decides run_brother's
-// registers), and called by InheritWork's callers rather than by InheritWork.
+/** The new context becomes a child of the starting one. */
 static inline void SetParent(as::ContextHandle& handle) {
     as::ContextHandle parent(as::Context::current());
     static_cast<as::Context*>(GetHandlePtr(handle))->m_Parent = parent;
 }
 
-// The brother forms: stopping the starting context stops the new one too.
+/** The brother forms: stopping the starting context stops the new one too. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) static void SetBrother(as::ContextHandle& handle) {
     handle.get()->m_Brother = as::ContextHandle(as::Context::current());
 }
 
-// Marks a new script function as started by another one.
+/** Marks a new script function as started by another one. */
 inline __attribute__((always_inline)) static void MarkChild(as::ContextHandle& handle) {
     handle->m_Flags |= as::Context::FLAG_CHILD;
     handle->m_Flags |= as::Context::FLAG_INHERITED;
 }
 
-// The context `handle` names, or null, read from its table entry `entry`: operator->() with the
-// entry already found. Not static: argument promotion would load the serial first.
+/**
+ * The context `handle` names, or null, read from its table entry `entry`: operator->() with the entry
+ * already found. Not static: argument promotion would load the serial first.
+ */
 inline as::Context* GetEntryContext(const as::HandleEntry& entry, const as::ContextHandle& handle) {
     as::Context* ptr = static_cast<as::Context*>(entry.ptr);
     return entry.serial == handle.m_Serial ? ptr : nullptr;
 }
 
-// MarkChild() with the handle's table entry looked up once.
+/** MarkChild() with the handle's table entry looked up once. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) static void MarkChildEntry(as::ContextHandle& handle) {
     const as::HandleEntry& entry = as::g_HandleTable[handle.m_Index];
@@ -576,15 +590,17 @@ inline __attribute__((always_inline)) static void MarkChildEntry(as::ContextHand
     GetEntryContext(entry, handle)->m_Flags |= as::Context::FLAG_INHERITED;
 }
 
-// Passes `arg` to the function the new context runs.
+/** Passes `arg` to the function the new context runs. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) static void SetArg(as::ContextHandle& handle, CScriptAny* arg) {
     handle.get()->m_ScriptContext->SetArgObject(0, arg);
 }
 
-// A context started by run(), post_run() or their brother forms takes over the starting
-// context's characters, its inherited values and its local work variables, is passed `arg`
-// first when `passArg` is set; the caller then makes it a child of the starting context (SetParent).
+/**
+ * A context started by run(), post_run() or their brother forms takes over the starting context's
+ * characters, its inherited values and its local work variables, is passed `arg` first when `passArg` is
+ * set; the caller then makes it a child of the starting context (SetParent).
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) static void InheritWork(as::ContextHandle& handle, CScriptAny* arg = nullptr,
                                                               bool passArg = false) {
@@ -610,7 +626,7 @@ inline __attribute__((always_inline)) static void InheritWork(as::ContextHandle&
     }
 }
 
-// Makes a new script function the child of the running one, with its characters and work variables.
+/** Makes a new script function the child of the running one, with its characters and work variables. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) static void InheritContext(as::ContextHandle& handle) {
     InheritWork(handle);
@@ -618,16 +634,20 @@ inline __attribute__((always_inline)) static void InheritContext(as::ContextHand
     MarkChild(handle);
 }
 
-// The script of the function the running context runs: where a function the script asked for
-// does not have is looked up.
+/**
+ * The script of the function the running context runs: where a function the script asked for does not have
+ * is looked up.
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) static as::ScriptHandle RunningFunctionScript() {
     const char* name = as::Context::running()->m_ScriptContext->GetFunction()->GetModuleName();
     return as::g_Manager->findScript(name);
 }
 
-// Looks `decl` up in `target` (the caller then falls back to the running function's script,
-// RunningFunctionScript, when it is not there). Returns the function found, or null.
+/**
+ * Looks `decl` up in `target` (the caller then falls back to the running function's script,
+ * RunningFunctionScript, when it is not there). Returns the function found, or null.
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) static asIScriptFunction* FindTarget(const as::ScriptHandle& target,
                                                                            const char* decl) {
@@ -636,7 +656,7 @@ inline __attribute__((always_inline)) static asIScriptFunction* FindTarget(const
     return manager->findFunction(target.get(), decl, caller, false);
 }
 
-// Looks the method `decl` of the class `type` up in `target`.
+/** Looks the method `decl` of the class `type` up in `target`. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) static asIScriptFunction* FindMethod(const as::ScriptHandle& target,
                                                                            asITypeInfo* type, const char* decl) {
@@ -646,7 +666,7 @@ inline __attribute__((always_inline)) static asIScriptFunction* FindMethod(const
     return manager->findMethod(target.get(), nameSpace, name, decl);
 }
 
-// Starts `decl` of `target` with the running context's priority and run control.
+/** Starts `decl` of `target` with the running context's priority and run control. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) static as::ContextHandle CreateContext(const as::ScriptHandle& target,
                                                                              const char* decl, u64 flags) {
@@ -655,8 +675,10 @@ inline __attribute__((always_inline)) static as::ContextHandle CreateContext(con
                                         as::Context::current()->m_RunCtrl, flags);
 }
 
-// The module that declares the class `type`, as run() finds it: the class's own module, or the
-// module findClassModule finds for `decl` (null if there is none).
+/**
+ * The module that declares the class `type`, as run() finds it: the class's own module, or the module
+ * findClassModule finds for `decl` (null if there is none).
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) static asIScriptModule* FindClassModule(asITypeInfo* type,
                                                                               const as::ScriptHandle& target,
@@ -670,7 +692,7 @@ inline __attribute__((always_inline)) static asIScriptModule* FindClassModule(as
     return manager->findClassModule(target.get(), nameSpace, name, decl);
 }
 
-// Starts the method `decl` of the class `type` on the object `classObj` holds.
+/** Starts the method `decl` of the class `type` on the object `classObj` holds. */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) static as::ContextHandle CreateMethodContext(const as::ScriptHandle& target,
                                                                                    const CScriptAny& classObj,
@@ -683,8 +705,7 @@ inline __attribute__((always_inline)) static as::ContextHandle CreateMethodConte
                                               as::Context::current()->m_RunCtrl, flags);
 }
 
-// Starts the function `func` of a given script file beside the running one.
-// 0x710031b1b0
+/** Starts the function `func` of a given script file beside the running one. */
 static as::ContextHandle run(const as::ScriptHandle& script, const as::string& func) {
     as::ScriptHandle target(script.get());
     as::ContextHandle handle;
@@ -705,8 +726,7 @@ static as::ContextHandle run(const as::ScriptHandle& script, const as::string& f
     return handle;
 }
 
-// Starts the function `func` of a given script file beside the running one and hands it `arg`.
-// 0x710031bef0
+/** Starts the function `func` of a given script file beside the running one and hands it `arg`. */
 static as::ContextHandle run(const as::ScriptHandle& script, const as::string& func, CScriptAny* arg) {
     as::ScriptHandle target(script.get());
     as::ContextHandle handle;
@@ -728,7 +748,7 @@ static as::ContextHandle run(const as::ScriptHandle& script, const as::string& f
     return handle;
 }
 
-// How RunFunction finds the script of a class object's class.
+/** How RunFunction finds the script of a class object's class. */
 enum ClassLookup {
     // The class's module, or the one findClassModule finds (run).
     LOOKUP_MODULE,
@@ -736,8 +756,10 @@ enum ClassLookup {
     LOOKUP_METHOD,
 };
 
-// Starts `func` of the running context's script, or, given a class object, the method `func` of
-// its class on the object. `flags` 3 puts the new context in the late list (the post_ forms).
+/**
+ * Starts `func` of the running context's script, or, given a class object, the method `func` of its class on
+ * the object. `flags` 3 puts the new context in the late list (the post_ forms).
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) static as::ContextHandle RunFunction(
     const CScriptAny* classObj, const as::string& func, u64 flags, ClassLookup lookup) {
@@ -790,21 +812,21 @@ inline __attribute__((always_inline)) static as::ContextHandle RunFunction(
 }
 
 // Starts the method `func` of a script object beside the running function.
-// 0x710031cc60
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) static as::ContextHandle run(const CScriptAny* classObj, const as::string& func) {
     return RunFunction(classObj, func, 2, LOOKUP_MODULE);
 }
 
-// Without a class object (null): the callee looks in the calling script.
+/** Without a class object (null): the callee looks in the calling script. */
 static as::ContextHandle run(const as::string& func) {
     return run(nullptr, func);
 }
 
-// Starts `func(arg)` of the running context's script; `flags` as for RunFunction, `brother` makes the
-// running context also the new one's brother.
-// run_brother passes the function it found on to createContext and the argument after the
-// links; the other forms look the function up again and pass the argument first.
+/**
+ * Starts `func(arg)` of the running context's script; `flags` as for RunFunction, `brother` makes the
+ * running context also the new one's brother. run_brother passes the function it found on to createContext
+ * and the argument after the links; the other forms look the function up again and pass the argument first.
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in main.
 inline __attribute__((always_inline)) static as::ContextHandle RunFunctionArg(
     const as::string& func, CScriptAny* arg, u64 flags, bool brother, bool withFunction) {
@@ -845,35 +867,30 @@ inline __attribute__((always_inline)) static as::ContextHandle RunFunctionArg(
     return handle;
 }
 
-// Starts the function `func` beside the running one and hands it `arg`.
-// 0x710031dd80
+/** Starts the function `func` beside the running one and hands it `arg`. */
 static as::ContextHandle run(const as::string& func, CScriptAny* arg) {
     return RunFunctionArg(func, arg, 2, false, false);
 }
 
 // Starts the method `func` of a script object, to run each frame after the ordinary script
 // functions.
-// 0x710031eb30
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) static as::ContextHandle post_run(const CScriptAny* classObj, const as::string& func) {
     return RunFunction(classObj, func, 3, LOOKUP_METHOD);
 }
 
-// Without a class object (null): the callee looks in the calling script.
+/** Without a class object (null): the callee looks in the calling script. */
 static as::ContextHandle post_run(const as::string& func) {
     return post_run(nullptr, func);
 }
 
-// Starts the function `func`, to run each frame after the ordinary script functions, and hands it
-// `arg`.
-// 0x710031fba0
+/** Starts the function `func`, to run each frame after the ordinary script functions, and hands it `arg`. */
 static as::ContextHandle post_run(const as::string& func, CScriptAny* arg) {
     return RunFunctionArg(func, arg, 3, false, false);
 }
 
 // Starts the method `func` of a script object as a brother: it is stopped together with the running
 // function.
-// 0x7100320950
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) static as::ContextHandle run_brother(const CScriptAny* classObj, const as::string& func) {
     as::ScriptHandle target(as::Context::current()->m_Script.get());
@@ -913,20 +930,20 @@ __attribute__((noinline)) static as::ContextHandle run_brother(const CScriptAny*
     return handle;
 }
 
-// Without a class object (null): the callee looks in the calling script.
+/** Without a class object (null): the callee looks in the calling script. */
 static as::ContextHandle run_brother(const as::string& func) {
     return run_brother(nullptr, func);
 }
 
-// Starts the function `func` as a brother, which is stopped together with the running function, and
-// hands it `arg`.
-// 0x71003223c0
+/**
+ * Starts the function `func` as a brother, which is stopped together with the running function, and hands it
+ * `arg`.
+ */
 static as::ContextHandle run_brother(const as::string& func, CScriptAny* arg) {
     return RunFunctionArg(func, arg, 2, true, true);
 }
 
-// Starts the function `func` as a brother that runs each frame after the ordinary script functions.
-// 0x7100323220
+/** Starts the function `func` as a brother that runs each frame after the ordinary script functions. */
 static as::ContextHandle post_run_brother(const as::string& func) {
     as::ScriptHandle target(as::Context::current()->m_Script.get());
     as::ContextHandle handle;
@@ -948,14 +965,15 @@ static as::ContextHandle post_run_brother(const as::string& func) {
     return handle;
 }
 
-// Starts the function `func` as a brother that runs each frame after the ordinary script functions,
-// and hands it `arg`.
-// 0x7100324040
+/**
+ * Starts the function `func` as a brother that runs each frame after the ordinary script functions, and
+ * hands it `arg`.
+ */
 static as::ContextHandle post_run_brother(const as::string& func, CScriptAny* arg) {
     return RunFunctionArg(func, arg, 3, true, false);
 }
 
-// Sets the function the context runs when it is stopped; the first one set stays.
+/** Sets the function the context runs when it is stopped; the first one set stays. */
 static void exit(const as::string& func) {
     char decl[256];
     sprintf(decl, "void %s(void)", func.c_str());
@@ -966,8 +984,10 @@ static void exit(const as::string& func) {
     as::Context::current()->done();
 }
 
-// Chooses the function `func` to run with `arg` when this script function is stopped. Only the
-// first choice counts.
+/**
+ * Chooses the function `func` to run with `arg` when this script function is stopped. Only the first choice
+ * counts.
+ */
 static void exit(const as::string& func, CScriptAny* arg) {
     char decl[256];
     sprintf(decl, "void %s(any@ arg)", func.c_str());
@@ -980,117 +1000,130 @@ static void exit(const as::string& func, CScriptAny* arg) {
     as::Context::current()->done();
 }
 
-// Lets the function chosen with exit run when this script function is stopped.
+/** Lets the function chosen with exit run when this script function is stopped. */
 static void exit_on() {
     as::Context::running()->m_Flags |= as::Context::FLAG_EXIT;
     as::Context::current()->done();
 }
 
-// Keeps the function chosen with exit from running.
+/** Keeps the function chosen with exit from running. */
 static void exit_off() {
     as::Context::current()->m_Flags &= ~as::Context::FLAG_EXIT;
     as::Context::current()->done();
 }
 
-// Does nothing by itself: it marks where a block of the script starts that runs beside the rest.
+/** Does nothing by itself: it marks where a block of the script starts that runs beside the rest. */
 static void inline_start(as::ContextHandle& handle) {
     as::Context::current()->done();
 }
 
-// Does nothing by itself: it marks where a block of the script starts that runs beside the rest.
+/** Does nothing by itself: it marks where a block of the script starts that runs beside the rest. */
 static void inline_start(as::Variable& handle) {
     as::Context::current()->done();
 }
 
-// Does nothing by itself: it marks where a block of the script starts that runs beside the rest.
+/** Does nothing by itself: it marks where a block of the script starts that runs beside the rest. */
 static void inline_start() {
     as::Context::current()->done();
 }
 
-// Ends the block that inline_start began.
+/** Ends the block that inline_start began. */
 static void inline_end() {
     as::Context::current()->abort();
 }
 
-// Does nothing by itself: it marks where a block of the script starts that runs beside the rest and
-// shares its variables.
+/**
+ * Does nothing by itself: it marks where a block of the script starts that runs beside the rest and shares
+ * its variables.
+ */
 static void shared_inline_start(as::ContextHandle& handle) {
     as::Context::current()->done();
 }
 
-// Does nothing by itself: it marks where a block of the script starts that runs beside the rest and
-// shares its variables.
+/**
+ * Does nothing by itself: it marks where a block of the script starts that runs beside the rest and shares
+ * its variables.
+ */
 static void shared_inline_start(as::Variable& handle) {
     as::Context::current()->done();
 }
 
-// Does nothing by itself: it marks where a block of the script starts that runs beside the rest and
-// shares its variables.
+/**
+ * Does nothing by itself: it marks where a block of the script starts that runs beside the rest and shares
+ * its variables.
+ */
 static void shared_inline_start() {
     as::Context::current()->done();
 }
 
-// Ends the block that shared_inline_start began.
+/** Ends the block that shared_inline_start began. */
 static void shared_inline_end() {
     as::Context::current()->abort();
 }
 
-// Does nothing by itself: it marks where a block of the script starts that runs as a brother.
+/** Does nothing by itself: it marks where a block of the script starts that runs as a brother. */
 static void brother_start(as::ContextHandle& handle) {
     as::Context::current()->done();
 }
 
-// Does nothing by itself: it marks where a block of the script starts that runs as a brother.
+/** Does nothing by itself: it marks where a block of the script starts that runs as a brother. */
 static void brother_start(as::Variable& handle) {
     as::Context::current()->done();
 }
 
-// Does nothing by itself: it marks where a block of the script starts that runs as a brother.
+/** Does nothing by itself: it marks where a block of the script starts that runs as a brother. */
 static void brother_start() {
     as::Context::current()->done();
 }
 
-// Ends the block that brother_start began.
+/** Ends the block that brother_start began. */
 static void brother_end() {
     as::Context::current()->abort();
 }
 
-// Does nothing by itself: it marks where a block of the script starts that runs as a brother and
-// shares the variables.
+/**
+ * Does nothing by itself: it marks where a block of the script starts that runs as a brother and shares the
+ * variables.
+ */
 static void shared_brother_start(as::ContextHandle& handle) {
     as::Context::current()->done();
 }
 
-// Does nothing by itself: it marks where a block of the script starts that runs as a brother and
-// shares the variables.
+/**
+ * Does nothing by itself: it marks where a block of the script starts that runs as a brother and shares the
+ * variables.
+ */
 static void shared_brother_start(as::Variable& handle) {
     as::Context::current()->done();
 }
 
-// Does nothing by itself: it marks where a block of the script starts that runs as a brother and
-// shares the variables.
+/**
+ * Does nothing by itself: it marks where a block of the script starts that runs as a brother and shares the
+ * variables.
+ */
 static void shared_brother_start() {
     as::Context::current()->done();
 }
 
-// Ends the block that shared_brother_start began.
+/** Ends the block that shared_brother_start began. */
 static void shared_brother_end() {
     as::Context::current()->abort();
 }
 
-// Does nothing by itself: it marks where the block starts that runs when the script function is
-// stopped.
+/** Does nothing by itself: it marks where the block starts that runs when the script function is stopped. */
 static void exit_start() {
     as::Context::current()->done();
 }
 
-// Ends the block that exit_start began.
+/** Ends the block that exit_start began. */
 static void exit_end() {
     as::Context::current()->abort();
 }
 
-// Sets in which states of the game the script function runs, and returns the old setting. It stays
-// as it is after fixed_run_ctrl.
+/**
+ * Sets in which states of the game the script function runs, and returns the old setting. It stays as it is
+ * after fixed_run_ctrl.
+ */
 static s32 run_ctrl(s32 flg) {
     s32 old = as::Context::current()->m_RunCtrl;
     as::Context* context = as::Context::current();
@@ -1101,25 +1134,25 @@ static s32 run_ctrl(s32 flg) {
     return old;
 }
 
-// Takes over the present states of the game for deciding whether the script function runs.
+/** Takes over the present states of the game for deciding whether the script function runs. */
 static void update_run_ctrl() {
     as::Context::current()->m_FrameRunCtrl = as::g_Manager->m_FrameRunCtrl;
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
-// Keeps run_ctrl from changing anything from now on.
+/** Keeps run_ctrl from changing anything from now on. */
 static void fixed_run_ctrl() {
     as::Context::current()->m_Flags |= as::Context::FLAG_FIXED_RUN_CTRL;
     as::Context::current()->done();
 }
 
-// Starts a countdown of `msec` milliseconds for wait_timer.
+/** Starts a countdown of `msec` milliseconds for wait_timer. */
 static void start_timer(f32 msec) {
     as::Context::current()->m_TimerWork.setFloat(msec);
     as::Context::current()->done();
 }
 
-// Waits until the countdown of start_timer has run out.
+/** Waits until the countdown of start_timer has run out. */
 static bool wait_timer() {
     f32 rate = GetFrameRate(as::Context::running());
     as::Context::current()->m_TimerWork.refFloat() -= rate * (1000.0f / 60.0f);
@@ -1133,8 +1166,10 @@ static bool wait_timer() {
     return !(left <= 0.0f);
 }
 
-// Building scripts on their own thread can only be switched while no build runs; the natives
-// wait until then.
+/**
+ * Building scripts on their own thread can only be switched while no build runs; the natives wait until
+ * then.
+ */
 static void enable_thread_build() {
     as::Manager* manager = as::g_Manager;
     bool ok = true;
@@ -1153,7 +1188,7 @@ static void enable_thread_build() {
     }
 }
 
-// Keeps scripts from being built in the background from now on; waits while one is being built.
+/** Keeps scripts from being built in the background from now on; waits while one is being built. */
 static void disable_thread_build() {
     as::Manager* manager = as::g_Manager;
     bool ok = true;
@@ -1172,66 +1207,70 @@ static void disable_thread_build() {
     }
 }
 
-// Lets the script function run only in the frames whose number, limited to the bits of `mask`,
-// equals `counter`.
+/**
+ * Lets the script function run only in the frames whose number, limited to the bits of `mask`, equals
+ * `counter`.
+ */
 static void set_skip_counter(u32 mask, u32 counter) {
     as::g_Manager->getCurrentContext()->m_SkipMask = mask;
     as::Context::current()->m_SkipCounter = counter;
     as::Context::current()->done();
 }
 
-// Whether the menu is open.
+/** Whether the menu is open. */
 static bool is_system_flag_menu() {
     as::Context::current()->done();
     return (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) != 0;
 }
 
-// Whether the sign for a found item is being shown.
+/** Whether the sign for a found item is being shown. */
 static bool is_system_flag_itemget() {
     as::Context::current()->done();
     return (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_ITEMGET) != 0;
 }
 
-// The present time of the system clock.
+/** The present time of the system clock. */
 static s64 get_current_tick() {
     s64 tick = as::g_Proxy->GetTick();
     as::Context::current()->done();
     return tick;
 }
 
-// Converts a time of the system clock to milliseconds.
+/** Converts a time of the system clock to milliseconds. */
 static s32 convert_tick_to_msec(s64 tick) {
     s32 msec = as::g_Proxy->GetMilliSeconds(tick);
     as::Context::current()->done();
     return msec;
 }
 
-// Lets the script function run at the same time as others.
+/** Lets the script function run at the same time as others. */
 static void enable_multi_thread() {
     as::Context::current()->m_Flags |= as::Context::FLAG_MULTI_THREAD;
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
-// Keeps the script function from running at the same time as others.
+/** Keeps the script function from running at the same time as others. */
 static void disable_multi_thread() {
     as::Context::current()->m_Flags &= ~as::Context::FLAG_MULTI_THREAD;
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
-// Turns on the debugging of single lines for the script function.
+/** Turns on the debugging of single lines for the script function. */
 static void enable_line_debug() {
     as::Context::current()->m_Flags |= as::Context::FLAG_LINE_DEBUG;
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
-// Turns off the debugging of single lines for the script function.
+/** Turns off the debugging of single lines for the script function. */
 static void disable_line_debug() {
     as::Context::current()->m_Flags &= ~as::Context::FLAG_LINE_DEBUG;
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
-// The script passes its variable by reference (`halt(bool& value)`), which AngelScript hands over
-// as a pointer: the native only tests that one was given, so the script stays here for good.
+/**
+ * The script passes its variable by reference (`halt(bool& value)`), which AngelScript hands over as a
+ * pointer: the native only tests that one was given, so the script stays here for good.
+ */
 static void halt(bool* value) {
     as::Context* context = as::Context::current();
     if (value != nullptr) {
@@ -1241,7 +1280,7 @@ static void halt(bool* value) {
     }
 }
 
-// Stops the script here for good, unless `value` is null.
+/** Stops the script here for good, unless `value` is null. */
 static void halt(s32* value) {
     as::Context* context = as::Context::current();
     if (value != nullptr) {
@@ -1251,7 +1290,7 @@ static void halt(s32* value) {
     }
 }
 
-// Lets this script file's functions be found from every other script file.
+/** Lets this script file's functions be found from every other script file. */
 static void global_search_on() {
     as::Manager* manager = as::g_Manager;
     as::Context* context = manager->getCurrentContext();
@@ -1262,7 +1301,7 @@ static void global_search_on() {
     as::Context::current()->done();
 }
 
-// Lets this script file's functions no longer be found from other script files.
+/** Lets this script file's functions no longer be found from other script files. */
 static void global_search_off() {
     as::Manager* manager = as::g_Manager;
     as::Context* context = manager->getCurrentContext();
@@ -1273,7 +1312,7 @@ static void global_search_off() {
     as::Context::current()->done();
 }
 
-// The script API.
+/** The script API. */
 static as::RegisterGlobalFunction s_next_frame("", asFUNCTION(next_frame), "void next_frame()");
 static as::RegisterGlobalFunction s_wait_frame("", asFUNCTION(wait_frame), "void wait_frame(as_f32 frame)");
 static as::RegisterGlobalFunction s_wait_msec("", asFUNCTION(wait_msec), "void wait_msec(as_f32 msec)");

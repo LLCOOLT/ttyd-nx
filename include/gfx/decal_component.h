@@ -1,8 +1,7 @@
 #pragma once
 
-// gfx::DecalComponent (RTTI name, derived from gfx::ModelComponent): the model component that
-// receives the decals. Only what the gfx natives call is declared; the names are invented
-// (NAME_PROVENANCE.md).
+// gfx::DecalComponent (RTTI name, derived from gfx::ModelComponent): the model component that receives the
+// decals. Only what the gfx natives call is declared.
 
 #include <functional>
 #include <map>
@@ -18,11 +17,12 @@ namespace gfx {
 
 class DecalComponent : public ModelComponent {
 public:
-    // One decal of the model (0xe0 bytes), read by addShape from the "DecalParams" and "Decal_*" user data of the
-    // shape's bone and its material's shader (the names follow the user data; NAME_PROVENANCE.md). Its copy
-    // constructor (0x71003a9888) and destructor (0x71003a96fc) are the implicit ones.
+    /**
+     * One decal of the model (0xe0 bytes), read by addShape from the "DecalParams" and "Decal_*" user data of
+     * the shape's bone and its material's shader; the names follow the user data.
+     */
     struct Decal {
-        // The "Decal_DrawPass" values (DecalComponent::changePass).
+        /** The "Decal_DrawPass" values (DecalComponent::changePass). */
         enum Pass : s32 {
             PASS_DEFAULT = 0,
             PASS_AFTER_GRASS = 1,
@@ -31,7 +31,7 @@ public:
         // The DecalParams kind whose decals read the exclusion flags.
         static const s32 KIND_EXCLUSIVE = 5;
 
-        // The samplers addShape looks the material up for, by name (m_Samplers).
+        /** The samplers addShape looks the material up for, by name (m_Samplers). */
         enum Sampler : s32 {
             SAMPLER_ALPHA = 0,     // "_a0"
             SAMPLER_NORMAL = 1,    // "_n0"
@@ -80,24 +80,27 @@ public:
     static const u16 KIND = 2;
 
     DecalComponent();
-    ~DecalComponent() override;  // 0x71003a7b28
+    ~DecalComponent() override;
 
-    // Adds the decals of shape `shapeIndex` of `model`, from its material's user data; the first
-    // call binds the component to the model (0x71003a7c8c).
+    /**
+     * Adds the decals of shape `shapeIndex` of `model`, from its material's user data; the first call binds
+     * the component to the model.
+     */
     void addShape(models::DefaultObj* model, s32 shapeIndex);
 
-    // Sets how much of `index` applies to the decals tagged `tag`; `filter`, if set, picks the
-    // decal kinds the rate is for (0x71003a93f4).
+    /**
+     * Sets how much of `index` applies to the decals tagged `tag`; `filter`, if set, picks the decal kinds
+     * the rate is for.
+     */
     void setApplyRateWithTag(s32 index, std::string tag, std::function<bool(const std::string&)> filter,
                              f32 rate);
-    // Moves the decals to the pass called `pass` (0x71003a95e4; chr::ChangeDecalPass).
+    /** Moves the decals to the pass called `pass` (chr::ChangeDecalPass). */
     void changePass(std::string_view pass);
 
     models::DefaultObj* m_Model = nullptr;  // 0x08
     std::vector<Decal> m_Decals;                   // 0x10
     std::map<std::string, s32> m_DecalIndices;     // 0x28: m_Decals' index of each decal name (its bone's)
-    // The decals are placed again on the next update (set by gfx::models::ExtObj::calc;
-    // provisional name).
+    // The decals are placed again on the next update (set by gfx::models::ExtObj::calc).
     bool m_NeedsUpdate = false;  // 0x40
 };
 static_assert(sizeof(DecalComponent) == 0x48, "DecalComponent layout");

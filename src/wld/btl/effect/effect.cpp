@@ -222,7 +222,7 @@ inline bool __attribute__((always_inline)) IsLocatorVisible(const gfx::lct::Loca
     const nn::g3d::ModelObj* g3dModel =
         static_cast<const nn::g3d::ModelObj*>(locator->m_Manager->m_Model->getG3dModel());
     bool boneVisible = g3dModel->IsBoneVisible(locator->m_BoneIndex);
-    bool shownByScale = locator->m_HidesByScale;
+    bool shownByScale = locator->m_IsShownByScale;
     return boneVisible && shownByScale;
 }
 

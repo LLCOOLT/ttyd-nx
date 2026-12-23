@@ -16,7 +16,6 @@
 
 namespace gfx {
 
-// 0x71009ed214
 VatComponent::VatComponent() {
     m_Sampler.initialize(
         [](nn::gfx::SamplerInfo& info) {
@@ -31,7 +30,10 @@ VatComponent::~VatComponent() {
     m_Finalizer.finalize();
 }
 
-// 0x71009ed4e8
+/**
+ * Advances the frame while playing and writes the speed, the frame count and the frame to the effect
+ * parameters of every shape.
+ */
 void VatComponent::calc() {
     f32 last;
     f32 speed;
@@ -58,8 +60,8 @@ void VatComponent::calc() {
         bool atStart = frame <= 0.0f;
         bool atEnd = frame >= last;
         s32 ended = speed < 0.0f ? atStart : atEnd;
-        // FAKE: main tests the selected flag with `cmp w8, #1`, which a bool test folds to `tbnz`
-        // (as VAT_WaitAnimeEnd).
+        // FAKE: the original tests the selected flag with `cmp w8, #1`, which a bool test folds to `tbnz` (as
+        // VAT_WaitAnimeEnd).
         FAKE_VALUE(ended);
         if (ended == 1) {
             m_Frame = end;
@@ -73,7 +75,7 @@ void VatComponent::calc() {
     }
 }
 
-// 0x71009ed63c
+/** Binds the sampler to the "_vp0"/"_vr0" textures of the shape's material. */
 void VatComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
     s32 materialIndex = g3dModel->GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
@@ -89,19 +91,22 @@ void VatComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShader
             continue;
         }
         const char* name = shadingModel->GetSamplerDic() != nullptr ? shadingModel->GetSamplerName(i) : nullptr;
-        // FAKE: main keeps the null name of a missing dictionary into strcmp; the libcall's nonnull
-        // arguments let SimplifyCFG drop that path in ours (as snd::FileStreamManager::AddFile).
+        // FAKE: the original keeps the null name of a missing dictionary into strcmp; the libcall's nonnull
+        // arguments let SimplifyCFG drop that path here (as snd::FileStreamManager::AddFile).
         FAKE_VALUE(name);
         nn::gfx::DescriptorSlot texture = materialObj->GetTexture(slot).descriptorSlot;
         if (std::strcmp(name, "_vp0") == 0 || std::strcmp(name, "_vr0") == 0) {
-            // A copy at the call: main keeps the slot in a register over the compares and stores it here.
+            // FAKE: a copy at the call, which keeps the slot in a register over the compares.
             util::SetTextureAndSampler(&buffer.current(), nn::gfx::DescriptorSlot(texture), m_Sampler.m_Slot, program,
                                        i);
         }
     }
 }
 
-// 0x71009ed78c
+/**
+ * Attaches the component to shape `shapeIndex` of `model` and reads the "TotalFrame" user data of its
+ * material.
+ */
 void VatComponent::attach(models::DefaultObj* model, s32 shapeIndex) {
     m_ShapeIndex = shapeIndex;
     m_Model = model;

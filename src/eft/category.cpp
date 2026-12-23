@@ -8,8 +8,8 @@ namespace eft {
 
 namespace {
 
-// FAKE: always_inline: ~Category and reset inline clear(), while Category::clear itself stays
-// noinline so ResourceManager::loadStartup calls it out of line.
+// FAKE: always_inline: ~Category and reset inline clear(), while Category::clear itself stays noinline so
+// ResourceManager::loadStartup calls it out of line.
 __attribute__((always_inline)) static inline void ClearCategory(Category& category) {
     while (!category.m_Effects.empty()) {
         g_Manager->killEffect(&category.m_Effects.front());
@@ -23,12 +23,15 @@ __attribute__((always_inline)) static inline void ClearCategory(Category& catego
 
 }  // namespace
 
-// 0x7100937ff4
+/** Destroys every effect of the category. */
 void Category::clear() { ClearCategory(*this); }
 
 Category::~Category() { ClearCategory(*this); }
 
-// 0x71009380b8
+/**
+ * Resumes a suspended category, destroying the emitters created since, or destroys everything in an active
+ * one.
+ */
 void Category::reset() {
     if (!m_IsSuspended) {
         ClearCategory(*this);
@@ -37,8 +40,6 @@ void Category::reset() {
     m_IsSuspended = false;
     for (Effect& effect : m_Effects) {
         effect.m_IsSuspended = false;
-        // The count is read again only after a non-null emitter (main skips the reload on the
-        // null path).
         u32 count = effect.m_EmitterCount;
         for (size_t i = 0; i < count; i++) {
             Emitter* emitter = effect.m_Emitters[i];
@@ -56,9 +57,10 @@ void Category::reset() {
     }
 }
 
-// Destroys the emitter sets made from vfx resource `index` and the emitters and effects whose
-// data needs that resource, before it is released.
-// 0x7100938240
+/**
+ * Destroys the emitter sets made from vfx resource `index` and the emitters and effects whose data needs that
+ * resource, before it is released.
+ */
 void Category::killResource(s32 index) {
     for (EmitterList::iterator it = m_Emitters.begin(); it != m_Emitters.end();) {
         Emitter& emitter = *it++;
@@ -84,7 +86,7 @@ void Category::killResource(s32 index) {
     }
 }
 
-// 0x71009383c8
+/** Kills the effects marked to be skipped (the script's eft::KillSkip). */
 void Category::killSkip() {
     for (EmitterList::iterator it = m_Emitters.begin(); it != m_Emitters.end();) {
         Emitter& emitter = *it++;

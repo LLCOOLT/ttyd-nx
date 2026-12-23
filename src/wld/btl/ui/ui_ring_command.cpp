@@ -25,8 +25,8 @@ namespace btl {
 namespace ui {
 
 /** The half axes of the ring's ellipse (RING_COMMAND_WIDTH, _HEIGHT of the battle data; entry reads them). */
-static f32 s_RingWidth;
-static f32 s_RingHeight;
+static f32 s_RingWidth = 180.0f;
+static f32 s_RingHeight = 101.25f;
 
 /** The angle of each place on the ring of 3, 4 and 5 buttons (degrees from the front, the front last). */
 static const f32 s_RingAngles[3][RING_COMMAND_BUTTON_MAX] = {

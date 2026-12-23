@@ -22,7 +22,7 @@
 
 extern void (*pfnc_nvnCommandBufferBindVertexBuffer)(NVNcommandBuffer* commandBuffer, int index,
                                                      NVNbufferAddress buffer, size_t size);
-// Binds a vertex buffer (the graphics library's function pointer).
+/** Binds a vertex buffer (the graphics library's function pointer). */
 inline void nvnCommandBufferBindVertexBuffer(NVNcommandBuffer* commandBuffer, int index, NVNbufferAddress buffer,
                                              size_t size) {
     pfnc_nvnCommandBufferBindVertexBuffer(commandBuffer, index, buffer, size);
@@ -33,20 +33,22 @@ namespace grass {
 
 namespace {
 
-// Whether shader option `name` of `material` is "1".
+/** Whether shader option `name` of `material` is "1". */
 s32 ReadSwitchOption(const models::ModelMaterial* material, const char* name) {
     const char* value = material->m_ShaderAssign->FindShaderOption(name);
     return value != nullptr && value[0] == '1' ? 1 : 0;
 }
 
-// The first int of user data `name` of `bone`, or `fallback` without one.
+/** The first int of user data `name` of `bone`, or `fallback` without one. */
 s32 ReadIntUserData(const nn::g3d::ResBone* bone, const char* name, s32 fallback) {
     const nn::g3d::ResUserData* data = bone->FindUserData(name);
     return data != nullptr ? data->GetInt()[0] : fallback;
 }
 
-// util::InitializeRasterizerState with the setup called directly rather than through a
-// std::function: main inlines the lambda and keeps no function object for it.
+/**
+ * Builds a rasterizer state from the default description changed by `setup` (util::InitializeRasterizerState
+ * without the std::function).
+ */
 template <typename Setup>
 inline void InitializeRasterizerState(nn::gfx::RasterizerState* state, Setup setup) {
     nn::gfx::RasterizerStateInfo info = {};
@@ -57,12 +59,8 @@ inline void InitializeRasterizerState(nn::gfx::RasterizerState* state, Setup set
 
 }  // namespace
 
-// 0x710038a93c
 GrassModel::GrassModel(Manager& manager, SceneObj* scene, const models::DefaultObj::CreateArg& arg)
     : models::DefaultObj(manager, scene, arg), m_AnimSets{nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr}, m_NextSlot(0), m_HitSlot(-1), m_ReturnSlot(-1),
-      // The bounding box (min, max and the flag, 33 bytes) is cleared by one memset of its own
-      // ahead of the texture file and vectors: main keeps it in place, before the 0x110-byte
-      // clear MemCpyOpt makes of the vectors at the end of its scan.
       m_TextureFile((std::memset(&m_BoundingMin, 0, 33), nullptr)),
       m_RotationFlags(), m_BendStrength(1.0f), m_Memory(nullptr), m_Behavior(0), m_FitShader(0) {
     m_AnimSet->m_Timer = static_cast<const sys::time::Timer*>(manager.m_GobjManager->m_AnimClock);
@@ -96,7 +94,7 @@ GrassModel::GrassModel(Manager& manager, SceneObj* scene, const models::DefaultO
 
     m_BoneMatrices.resize(BONE_MATRIX_COUNT);
     for (nn::util::MatrixRowMajor4x4f& matrix : m_BoneMatrices) {
-        matrix._m = nn::util::MatrixRowMajor4x3f::ConstantIdentity._m;  // main reads the 4x3 identity
+        matrix._m = nn::util::MatrixRowMajor4x3f::ConstantIdentity._m;
     }
     m_BoneColors.resize(BONE_MATRIX_COUNT);
     for (nn::util::Vector4f& color : m_BoneColors) {
@@ -112,7 +110,7 @@ GrassModel::GrassModel(Manager& manager, SceneObj* scene, const models::DefaultO
     {
         GpuMemory::InitArg memoryArg;
         memoryArg.m_Name = "Pool_GrassModel";
-        memoryArg.m_Property = 0x22;
+        memoryArg.m_PoolProperty = 0x22;
         memoryArg.m_Size = 0x6000;
         Manager* gfxManager = m_Manager;
         memory = new GpuMemory(gfxManager, memoryArg);
@@ -165,10 +163,10 @@ GrassModel::GrassModel(Manager& manager, SceneObj* scene, const models::DefaultO
             const nn::g3d::ResUserData* box = bone->FindUserData("BoundingBox");
             if (box != nullptr) {
                 m_HasBoundingBox = true;
-                vst1q_f32(&m_BoundingMin.x, nn::util::neon::VectorSet(box->GetFloat()[0], box->GetFloat()[1],
-                                                                      box->GetFloat()[2]));
-                vst1q_f32(&m_BoundingMax.x, nn::util::neon::VectorSet(box->GetFloat()[3], box->GetFloat()[4],
-                                                                      box->GetFloat()[5]));
+                m_BoundingMin._v = nn::util::neon::VectorSet(box->GetFloat()[0], box->GetFloat()[1],
+                                                                      box->GetFloat()[2]);
+                m_BoundingMax._v = nn::util::neon::VectorSet(box->GetFloat()[3], box->GetFloat()[4],
+                                                                      box->GetFloat()[5]);
             }
         }
         const nn::g3d::ResUserData* rotation = bone->FindUserData("GobjRotationFlag");
@@ -196,7 +194,6 @@ GrassModel::GrassModel(Manager& manager, SceneObj* scene, const models::DefaultO
     m_LocatorChanged = true;
 }
 
-// 0x710038be8c
 GrassModel::~GrassModel() {
     Manager* manager = g_Manager;
     m_CullRasterizer.Finalize(&manager->m_Device);
@@ -209,7 +206,7 @@ GrassModel::~GrassModel() {
     m_Memory->destroy();
 }
 
-// 0x710038c6e4
+/** Steps the animation sets and works out each set's bone matrices. */
 void GrassModel::calc() {
     m_Srt->update();
 
@@ -300,8 +297,6 @@ void GrassModel::calc() {
     // then holds the crushed pose ("C2") at full weight; a slot that grows back
     // ("C2_H_Return_C1") fades out as its animation runs, and is done at its end.
     for (s32 slot = 0; slot <= SLOT_COUNT; slot++) {
-        // The addresses are taken ahead of the last slot's test: main keeps them stepped with the
-        // loop there too.
         std::unique_ptr<ModelAnimSet>& anims = m_AnimSets[ANIMATED_SET_COUNT + slot];
         s32& state = m_InstanceStates[slot];
         f32& weight = m_SlotWeights[slot];
@@ -370,7 +365,7 @@ void GrassModel::calc() {
     m_ReturnSlot = -1;
 }
 
-// 0x710038d5ec
+/** The materials of the g3d model, then the bone matrices into the uniform buffer. */
 void GrassModel::calcWorld() {
     m_CalcBufferIndex = 1 - m_CalcBufferIndex;
     m_G3dModel.CalculateMaterial(m_CalcBufferIndex);
@@ -378,8 +373,7 @@ void GrassModel::calcWorld() {
     BonesBlock* block = m_Bones.map<BonesBlock>();
     if (block != nullptr) {
         for (s32 i = 0; i < BONE_MATRIX_COUNT; i++) {
-            // The 4x4 matrix's rows taken as a 4x3 one, stored by columns.
-            // FAKE: the cast to a matrix of another type.
+            // The first three columns of the 4x4 matrix, stored by columns.
             nn::util::MatrixStore(&block->m_Bones[i].m_Matrix, reinterpret_cast<const nn::util::MatrixRowMajor4x3fType&>(m_BoneMatrices[i]));
             nn::util::VectorStore(&block->m_Bones[i].m_Color, m_BoneColors[i]);
         }
@@ -387,7 +381,7 @@ void GrassModel::calcWorld() {
     }
 }
 
-// The shape's parameter block, to both stages' constant buffer 3.
+/** The shape's parameter block, to both stages' constant buffer 3. */
 static void BindShapeParams(CommandBuffer& buffer, models::ShapeDraw* draw) {
     nn::gfx::GpuAddress params;
     draw->m_ParamBuffer.getGpuAddress(&params);
@@ -395,9 +389,10 @@ static void BindShapeParams(CommandBuffer& buffer, models::ShapeDraw* draw) {
     buffer.current().SetConstantBuffer(3, nn::gfx::ShaderStage_Vertex, params, draw->m_ParamBuffer.m_Size);
 }
 
-// Draws `count` instances of shape `shapeIndex` in the colour pass, with the grass program its
-// material picks. Not static: main has only an inlined copy, taken in at the link (it widens the
-// index again for each use).
+/**
+ * Draws `count` instances of shape `shapeIndex` in the colour pass, with the grass program its material
+ * picks.
+ */
 void DrawGrassShape(GrassModel* model, CommandBuffer& buffer, s32 count, s32 shapeIndex) {
     u32 kind = model->m_Shapes[shapeIndex]->m_DrawPass;
     // Not the shapes of these kinds.
@@ -460,7 +455,10 @@ void DrawGrassShape(GrassModel* model, CommandBuffer& buffer, s32 count, s32 sha
     mesh->Draw(&buffer.current(), 0, mesh->GetSubMeshCount(), count);
 }
 
-// 0x710038d6e8
+/**
+ * Draws every shape the graphics-object manager's visibility set shows, with the grass program its material
+ * picks.
+ */
 void GrassModel::drawShapes(CommandBuffer& buffer, s32 count) {
     nn::gfx::GpuAddress bones;
     m_Bones.getGpuAddress(&bones);
@@ -468,7 +466,7 @@ void GrassModel::drawShapes(CommandBuffer& buffer, s32 count) {
 
     GobjManager* gobj = m_Manager->m_GobjManager;
     s32 pass = gobj->m_DrawPass;
-    const std::vector<s32>& visible = m_ShapeVisibility[gobj->pad_3a4];
+    const std::vector<s32>& visible = m_ShapeVisibility[gobj->m_VisibilitySet];
     s32 shapeCount = m_G3dModel.GetShapeCount();
     for (s32 i = 0; i < shapeCount; i++) {
         if (visible[i] == 0 || m_G3dModel.GetShape(i)->GetResource()->GetVtxSkinCount() == 0) {
@@ -512,13 +510,12 @@ void GrassModel::drawShapes(CommandBuffer& buffer, s32 count) {
     }
 }
 
-// 0x710038dbc0
+/** DefaultObj's, then the material's texture and the "detail" texture. */
 void GrassModel::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeIndex) {
     models::DefaultObj::bindTextures(buffer, type, shapeIndex);
     s32 materialIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
     // Both textures take the sampler of the material's first sampler.
-    // FAKE: each call takes a copy of it (main keeps the slot in a register and stores it for each
-    // call).
+    // FAKE: each call takes a copy of it, which keeps the slot in a register.
     nn::gfx::DescriptorSlot sampler = m_G3dModel.GetMaterial(materialIndex)->GetResource()->GetSamplerSlot(0);
     const MaterialParam& param = m_MaterialParams[materialIndex];
     if (param.m_Texture.IsValid()) {
@@ -531,7 +528,7 @@ void GrassModel::bindTextures(CommandBuffer& buffer, CollectType type, s32 shape
     }
 }
 
-// 0x710038dcac
+/** Gives each material whose name the texture file has ("Mt_" names) that texture. */
 void GrassModel::setMaterialTextures(const void* textureFile) {
     m_TextureFile = textureFile;
     for (s32 i = 0; i < static_cast<const nn::gfx::ResTextureFile*>(m_TextureFile)->GetTextureCount(); i++) {
@@ -549,11 +546,10 @@ void GrassModel::setMaterialTextures(const void* textureFile) {
         if (matIndex == -1) {
             continue;
         }
-        // Main reads the array length before it stores the slot.
         nn::gfx::DescriptorSlot slot = texture->GetUserDescriptorSlot();
         s32 format = texture->GetTextureInfo().GetArrayLength();
         m_MaterialParams[matIndex].m_Texture = slot;
-        // FAKE: memory clobber between the two element stores (gives main's x20/x21 allocation).
+        // FAKE: memory clobber between the two element stores (gives the original's x20/x21 allocation).
         FAKE_CLOBBER();
         m_MaterialParams[matIndex].m_Format = format;
     }

@@ -21,36 +21,17 @@ namespace gfx {
 
 namespace {
 
-// The batched model of a group entry.
-// FIXME: GobjManager::ModelEntry types it as a DefaultObj.
-inline models::BatchObj* GetBatch(GobjManager::ModelEntry* entry) {
-    return reinterpret_cast<models::BatchObj*>(entry->m_Model);
-}
-
-// The model a group's data is.
-// FIXME: GobjGroup is the start of the grass::GrassModel (they share the layout past 0x998).
-inline grass::GrassModel* GetModel(GobjGroup* data) {
-    return reinterpret_cast<grass::GrassModel*>(data);
-}
-
-// The states a crush slot's animation reaches when it has played (GrassModel::calc steps the
-// states ahead from the ones GobjManager starts them in).
-const s32 INSTANCE_STATE_CRUSH_OVER = 2;
-const s32 INSTANCE_STATE_RETURN_OVER = 4;
-
-// Every group's model steps its animation sets and works out its bone matrices (inlined into calc; as a
-// loop of calc's own it changes the order of the constants of the loop after it).
+/** Every group's model steps its animation sets and works out its bone matrices. */
 void CalcGroupModels(GobjManager* gobj) {
     for (GobjManager::Group& group : gobj->m_Groups) {
         if (group.m_Data != nullptr) {
-            GetModel(group.m_Data.get())->calc();
-            GetModel(group.m_Data.get())->calcWorld();
+            group.m_Data->calc();
+            group.m_Data->calcWorld();
         }
     }
 }
 
-// Sets the viewport and the scissor rectangle to `x`, `y`, `width`, `height` (Manager::setViewport
-// at an origin; inlined).
+/** Sets the viewport and the scissor rectangle to `x`, `y`, `width`, `height`. */
 void SetViewport(Manager* manager, CommandBuffer& buffer, f32 x, f32 y, f32 width, f32 height) {
     nn::gfx::ViewportScissorState& state = manager->m_ViewportStates[manager->getDrawThreadIndex()].m_State;
     nn::gfx::ViewportScissorState::Data* data = state.ToData();
@@ -67,8 +48,7 @@ void SetViewport(Manager* manager, CommandBuffer& buffer, f32 x, f32 y, f32 widt
     buffer.current().SetViewportScissorState(&state);
 }
 
-// Builds `state` for one render target that adds with the given factors (main inlines this where
-// it is used).
+/** Builds `state` for one render target that adds with the given factors. */
 void InitializeBlendTarget(const RenderObj* obj, nn::gfx::BlendState* state, nn::gfx::BlendFactor sourceColor,
                            nn::gfx::BlendFactor destinationColor, nn::gfx::BlendFactor sourceAlpha,
                            nn::gfx::BlendFactor destinationAlpha) {
@@ -92,7 +72,6 @@ void InitializeBlendTarget(const RenderObj* obj, nn::gfx::BlendState* state, nn:
 
 }  // namespace
 
-// 0x7100376674
 GrassDrawObj::GrassDrawObj(Manager& manager) : RenderObj(manager), m_CurrentMap(0) {
     m_SkipsHidden = false;
 
@@ -171,7 +150,6 @@ GrassDrawObj::GrassDrawObj(Manager& manager) : RenderObj(manager), m_CurrentMap(
     m_Manager->m_GobjManager->m_DrawsModel = true;
 }
 
-// 0x71003772b4
 GrassDrawObj::~GrassDrawObj() {
     m_InfluenceMaps[0].finalize();
     m_InfluenceMaps[1].finalize();
@@ -190,14 +168,14 @@ GrassDrawObj::~GrassDrawObj() {
     util::FinalizeBlendState(&m_InfluenceStampBlendState);
 }
 
-// 0x71003788ac: the deleting destructor (operator delete through mem::Manager).
+// the deleting destructor (operator delete through mem::Manager).
 
+/** Nothing to wait for: the caller may delete the object at once. */
 bool GrassDrawObj::destroy() {
     return true;
 }
 
-// 0x71003788f0
-// The influence map, the crushed grass and the batched models of every group for this frame.
+/** The influence map, the crushed grass and the batched models of every group for this frame. */
 void GrassDrawObj::calc() {
     // The influence map is a window of 128 world units around the player: its corner is the
     // player's x and z less 64, truncated to whole units.
@@ -219,17 +197,17 @@ void GrassDrawObj::calc() {
     // (state SLOT_COUNT) for m_RestoreFrames of game time, then the grow-back animation starts;
     // when that is over the instance goes back to its idle sway.
     for (GobjManager::ModelEntry& entry : gobj->m_Models) {
-        GobjGroup* group = gobj->m_Groups[entry.m_GroupIndex].m_Data.get();
+        grass::GrassModel* group = gobj->m_Groups[entry.m_GroupIndex].m_Data.get();
         if (group == nullptr) {
             continue;
         }
-        s32 count = static_cast<s32>(GetBatch(&entry)->m_Instances.size());
+        s32 count = static_cast<s32>(entry.getBatch()->m_Instances.size());
         for (s32 i = 0; i < count; i++) {
             if (entry.getStateSlot(i) >= 0) {
-                if (entry.isInstanceState(i, INSTANCE_STATE_CRUSH_OVER)) {
-                    entry.m_StateSlots[i] = GobjGroup::SLOT_COUNT;
+                if (entry.isInstanceState(i, grass::GrassModel::STATE_CRUSH_OVER)) {
+                    entry.m_StateSlots[i] = grass::GrassModel::SLOT_COUNT;
                     entry.m_Timers[i] = 0;
-                } else if (entry.m_StateSlots[i] == GobjGroup::SLOT_COUNT) {
+                } else if (entry.m_StateSlots[i] == grass::GrassModel::SLOT_COUNT) {
                     // Game time: nothing passes while the animations are paused.
                     GobjManager* manager = m_Manager->m_GobjManager;
                     f32 step = 0.0f;
@@ -241,7 +219,7 @@ void GrassDrawObj::calc() {
                     if (m_Manager->m_GobjManager->m_RestoreFrames <= static_cast<s32>(entry.m_Timers[i])) {
                         entry.restoreInstance(i);
                     }
-                } else if (group->m_InstanceStates[entry.m_StateSlots[i]] == INSTANCE_STATE_RETURN_OVER) {
+                } else if (group->m_InstanceStates[entry.m_StateSlots[i]] == grass::GrassModel::STATE_RETURNED) {
                     entry.m_StateSlots[i] = -1;
                 }
             }
@@ -253,14 +231,13 @@ void GrassDrawObj::calc() {
     // What each instance hands the grass shader (the instance's material rows): which bone
     // matrices to take, how its model rotates and bends, its albedo layer and tint.
     for (GobjManager::ModelEntry& entry : gobj->m_Models) {
-        GobjGroup* data = gobj->m_Groups[entry.m_GroupIndex].m_Data.get();
-        if (data == nullptr) {
+        grass::GrassModel* group = gobj->m_Groups[entry.m_GroupIndex].m_Data.get();
+        if (group == nullptr) {
             continue;
         }
-        grass::GrassModel* group = GetModel(data);
-        s32 count = static_cast<s32>(GetBatch(&entry)->m_Instances.size());
+        s32 count = static_cast<s32>(entry.getBatch()->m_Instances.size());
         for (s32 i = 0; i < count; i++) {
-            models::BatchObj* batch = GetBatch(&entry);
+            models::BatchObj* batch = entry.getBatch();
             models::BatchObj::Instance& instance = batch->getInstance(i);
             // m_UserData: x the variant (the albedo texture-array layer; option bit 2
             // "albedo_pattern" means a pattern array is bound), y the sway phase, z a
@@ -276,15 +253,15 @@ void GrassDrawObj::calc() {
             // modulo 4.
             f32 bank = static_cast<f32>(slot >= 0 ? slot + 0x10 : (i & 3) | (phase % 4) * 4);
 
-            // FAKE: main defines the 0 of this value before the 1.
+            // FAKE: the original defines the 0 of this value before the 1.
             f32 off = 0.0f;
             FAKE_USE_FP_VOLATILE(off);
             f32 pattern = (group->m_Behavior & 4) != 0 ? 1.0f : off;
             f32 height;
             if (group->m_HasBoundingBox) {
-                height = group->m_BoundingMax.y - group->m_BoundingMin.y;
+                height = nn::util::VectorGetY(group->m_BoundingMax) - nn::util::VectorGetY(group->m_BoundingMin);
             } else {
-                height = data->m_Shape->m_Radius * 2.0f;
+                height = group->m_G3dModel.GetBounding()->radius * 2.0f;
             }
             f32 rotationY = static_cast<f32>(group->m_RotationFlags[1]);
             f32 rotationX = static_cast<f32>(group->m_RotationFlags[0]);
@@ -312,17 +289,17 @@ void GrassDrawObj::calc() {
                 tintX, tintY, tintZ,
                 static_cast<f32>(detail),
             };
-            GetBatch(&entry)->setInstanceMaterial(i, material);
+            entry.getBatch()->setInstanceMaterial(i, material);
         }
     }
 
     // The batched models take the sway settings, then update.
     for (GobjManager::ModelEntry& entry : gobj->m_Models) {
-        models::BatchObj* batch = GetBatch(&entry);
+        models::BatchObj* batch = entry.getBatch();
         batch->m_TiltsBySway = gobj->m_TiltsBySway;
-        GetBatch(&entry)->m_SwayScale = gobj->m_SwayScale;
-        GetBatch(&entry)->calc();
-        GetBatch(&entry)->calcWorld();
+        entry.getBatch()->m_SwayScale = gobj->m_SwayScale;
+        entry.getBatch()->calc();
+        entry.getBatch()->calcWorld();
     }
 
     // The influence pass's constants: the fill value, twice.
@@ -355,7 +332,7 @@ void GrassDrawObj::calc() {
     }
 }
 
-// 0x710037948c
+/** Draws the deferred grass (written in part). */
 void GrassDrawObj::draw(CommandBuffer& buffer) {
     // The influence maps. Event 1 (or a pass that does not keep the maps) clears both of them.
     if (m_EventFlag || !m_UpdatesInfluence) {
@@ -462,7 +439,7 @@ void GrassDrawObj::draw(CommandBuffer& buffer) {
             }
         }
     }
-    // What was drawn is read by the grass vertex shader (slot 7), from the map drawn last.
+    // What was drawn is read by the grass vertex shader, from the map drawn last.
     nvnCommandBufferBarrier(buffer.currentNvn(),
                             NVN_BARRIER_INVALIDATE_TEXTURE_BIT | NVN_BARRIER_ORDER_PRIMITIVES_BIT |
                                 NVN_BARRIER_ORDER_FRAGMENTS_BIT);
@@ -491,7 +468,10 @@ void GrassDrawObj::draw(CommandBuffer& buffer) {
                         m_Influencers.end());
 }
 
-// 0x7100379cb8
+/**
+ * Binds the camera, the render states of `pass` and the grass constants, then draws the grass models of this
+ * scene whose group is drawn in `pass`.
+ */
 void GrassDrawObj::drawGrass(CommandBuffer& buffer, s32 pass) {
     {
         nn::gfx::GpuAddress cameraAddress;
@@ -521,17 +501,17 @@ void GrassDrawObj::drawGrass(CommandBuffer& buffer, s32 pass) {
         if (entry.m_Model->isHidden() || entry.m_Model->m_Scene != m_Scene) {
             continue;
         }
-        GobjGroup* group = gobj->m_Groups[entry.m_GroupIndex].m_Data.get();
-        if (group == nullptr || group->m_GrassPass != pass) {
+        grass::GrassModel* group = gobj->m_Groups[entry.m_GroupIndex].m_Data.get();
+        if (group == nullptr || group->m_FitShader != pass) {
             continue;
         }
-        gobj->pad_3a4 = 0;
-        entry.m_Model->m_GobjGroup = group;
-        entry.m_Model->draw(buffer);
+        gobj->m_VisibilitySet = 0;
+        entry.getBatch()->m_Model = group;
+        entry.getBatch()->draw(buffer);
     }
 }
 
-// 0x7100379f04
+/** Ages the influencers by a frame and drops the spent ones. */
 void GrassDrawObj::drawHidden(CommandBuffer& buffer) {
     for (Influencer& influencer : m_Influencers) {
         influencer.m_Frames--;
@@ -541,7 +521,7 @@ void GrassDrawObj::drawHidden(CommandBuffer& buffer) {
                         m_Influencers.end());
 }
 
-// 0x710037a008
+/** Draws the grass into a shadow map; true when something was drawn. */
 bool GrassDrawObj::drawShadowCaster(CommandBuffer& buffer, s32 shadowMap) {
     if (!m_Manager->m_GobjManager->m_DrawsModel || !m_CastsShadow[shadowMap]) {
         return false;
@@ -557,17 +537,17 @@ bool GrassDrawObj::drawShadowCaster(CommandBuffer& buffer, s32 shadowMap) {
             continue;
         }
         s32 groupIndex = entry.m_GroupIndex;
-        gobj->pad_3a4 = 0;
-        entry.m_Model->m_GobjGroup = gobj->m_Groups[groupIndex].m_Data.get();
-        entry.m_Model->draw(buffer);
+        gobj->m_VisibilitySet = 0;
+        entry.getBatch()->m_Model = gobj->m_Groups[groupIndex].m_Data.get();
+        entry.getBatch()->draw(buffer);
         drawn = true;
     }
     return drawn;
 }
 
-// 0x710037a13c
-// FAKE: noinline keeps ThinLTO from importing the body (71 instructions before the link, limit 100). Its callers
-// would then know that the position does not escape, and HammerKaitenSwing::postCollision differs from main.
+// FAKE: noinline keeps ThinLTO from importing the body (71 instructions before the link, limit 100). Its
+// callers would then know that the position does not escape, and HammerKaitenSwing::postCollision differs
+// from the original.
 __attribute__((noinline))
 void GrassDrawObj::addInfluencer(const nn::util::Float3& position, f32 radius, s32 frames) {
     if (m_Influencers.size() >= INFLUENCER_COUNT) {
@@ -579,7 +559,7 @@ void GrassDrawObj::addInfluencer(const nn::util::Float3& position, f32 radius, s
     m_Influencers.emplace_back(influencer);
 }
 
-// 0x710037a298
+/** Event 1 sets m_EventFlag; true when handled. */
 bool GrassDrawObj::onEvent(s32 event, const void* arg) {
     if (event == 1) {
         m_EventFlag = true;
@@ -587,25 +567,23 @@ bool GrassDrawObj::onEvent(s32 event, const void* arg) {
     return event == 1;
 }
 
-// 0x710037a2b8 (complete), 0x710037a2fc (deleting): GrassDrawObjOnForward's destructors are
-// RenderObj's.
 
 GrassDrawObjOnForward::~GrassDrawObjOnForward() = default;
 
+/** Nothing to wait for: the caller may delete the object at once. */
 bool GrassDrawObjOnForward::destroy() {
     return true;
 }
 
-// 0x710037a368
+/** Nothing to update. */
 void GrassDrawObjOnForward::calc() {}
 
-// 0x710037a36c
+/** Draws the owner's forward grass. */
 void GrassDrawObjOnForward::draw(CommandBuffer& buffer) {
     GrassDrawObj* owner = m_Owner;
     if (owner->isHidden() || !owner->m_Manager->m_GobjManager->m_DrawsModel) {
         return;
     }
-    // FIXME: the command buffer function of GOT entry 0x7100f0afe8, read as the NVN barrier.
     nvnCommandBufferBarrier(buffer.currentNvn(), 1);
     {
         // The grass is drawn into the scene's frame buffer.

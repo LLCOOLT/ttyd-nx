@@ -1,6 +1,7 @@
 #pragma once
 
-// A model file (.bfres) of the world (RTTI wld::res::ResModel): its fs::ResFile is opened with the default file memory.
+// A model file (.bfres) of the world (wld::res::ResModel): its fs::ResFile is opened with the default file
+// memory.
 
 #include <stddef.h>
 
@@ -15,7 +16,7 @@ public:
     ResModel() : m_File(nullptr) {}
     ~ResModel() override;
 
-    const ResType* getType() const override;  // 0x71003fb070
+    const ResType* getType() const override;
     // FAKE: noinline (main calls these from Manager::load/loadNow<ResModel>; see res_light.h).
     __attribute__((noinline)) void load(const char* path) override;
     __attribute__((noinline)) void loadNow(const char* path) override;

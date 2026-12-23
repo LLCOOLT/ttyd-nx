@@ -1,9 +1,8 @@
 #pragma once
 
-// The effect data tables: each effect's entry (eft::data::s_data in the effect data file, found by
-// symbol name with s_dataCount, s_category and s_categoryCount) and the table object the manager
-// reads them through. The symbol names are from the data file; the struct and member names are
-// invented (NAME_PROVENANCE.md).
+// The effect data tables: each effect's entry (eft::data::s_data in the effect data file, found by symbol
+// name with s_dataCount, s_category and s_categoryCount) and the table object the manager reads them through.
+// The symbol names are from the data file; the struct and member names are invented.
 
 #include <stddef.h>
 #include <string.h>
@@ -21,9 +20,9 @@ class ElfFile;
 
 namespace eft {
 
-// One effect's entry in eft::data::s_data, sorted by name (0x98 bytes).
+/** One effect's entry in eft::data::s_data, sorted by name (0x98 bytes). */
 struct EffectData {
-    // The kinds of draw object an effect is drawn with (m_DrawType).
+    /** The kinds of draw object an effect is drawn with (m_DrawType). */
     enum DrawType : u8 {
         DRAW_TYPE_0,
         DRAW_TYPE_1,
@@ -45,7 +44,7 @@ struct EffectData {
     // Each animation starts at a random whole frame (one pick shared by the channels).
     bool m_RandomStartFrame;  // 0x41
     u8 pad_42[0x48 - 0x42];
-    // Whether the effect needs resource file `index`.
+    /** Whether the effect needs resource file `index`. */
     bool needsResource(s32 index) const { return (m_Resources[index >> 6] >> (index & 63)) & 1; }
 
     u64 m_Resources[4];  // 0x48: the resource files it needs, one bit per index
@@ -60,7 +59,7 @@ struct EffectData {
     nn::util::Float3 m_Rotate;     // 0x84
     // Frames the emitters wait before they start.
     f32 m_Delay;  // 0x90
-    // When not 0, the particles nearer the camera than this are culled (0x710022b410).
+    // When not 0, the particles nearer the camera than this are culled.
     f32 m_CullDepth;  // 0x94
 };
 
@@ -68,25 +67,27 @@ static_assert(offsetof(EffectData, m_AnimCount) == 0x40, "");
 static_assert(offsetof(EffectData, m_Resources) == 0x48, "");
 static_assert(sizeof(EffectData) == 0x98, "");
 
-// The entry used for a label the table does not have (0x7100eee9c8).
+/** The entry used for a label the table does not have. */
 extern EffectData g_DefaultEffectData;
 
-// The tables of the loaded effect data file (the object at eft::Manager + 0x78).
+/** The tables of the loaded effect data file (the object at eft::Manager + 0x78). */
 class DataTable {
 public:
-    // Reads the tables from the data file once it is ready; true when it did (0x7100928da0).
+    /** Reads the tables from the data file once it is ready; true when it did. */
     bool load();
-    // Releases the data file (0x7100928ccc).
+    /** Releases the data file. */
     ~DataTable();
-    // The entry range called `name` through m_Cache, or g_DefaultEffectData (with `orDefault`) or
-    // null (0x7100927e84; wld::chr::Chr::playMaterialEffect).
+    /**
+     * The entry range called `name` through m_Cache, or g_DefaultEffectData (with `orDefault`) or null
+     * (wld::chr::Chr::playMaterialEffect).
+     */
     std::pair<const EffectData*, const EffectData*> findCached(const char* name, bool orDefault);
 
-    // The entry called `name`, or `notFound` (a binary search: the table is sorted by name).
+    /** The entry called `name`, or `notFound` (a binary search: the table is sorted by name). */
     const EffectData* search(const char* name, const EffectData* notFound) const;
-    // The entry called `name`, or null.
+    /** The entry called `name`, or null. */
     const EffectData* find(const char* name) const { return search(name, nullptr); }
-    // The entry called `name`, or g_DefaultEffectData.
+    /** The entry called `name`, or g_DefaultEffectData. */
     const EffectData* get(const char* name) const { return search(name, &g_DefaultEffectData); }
 
     fs::ElfFile* m_File = nullptr;        // 0x00: the effect data file

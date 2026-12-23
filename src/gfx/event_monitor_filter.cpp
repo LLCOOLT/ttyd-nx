@@ -1,8 +1,5 @@
-// gfx::EventMonitorFilter.
-//
-// Lambda numbers: main numbers _drawStencil's element filter $_0 and the constructor's state
-// lambdas $_1-$_3, so the
-// constructor comes after _drawStencil here.
+// gfx::EventMonitorFilter: the picture on the monitors. The constructor comes after _drawStencil because the
+// game's lambda types are numbered in that order.
 
 #include "gfx/event_filters.h"
 
@@ -30,7 +27,7 @@ static_assert(offsetof(EventMonitorFilter, m_StencilClear) == 0x8e0, "");
 
 namespace {
 
-// Makes the viewport and the scissor rectangle cover the whole of `target`.
+/** Makes the viewport and the scissor rectangle cover the whole of `target`. */
 inline void SetTargetViewport(Manager* manager, CommandBuffer& buffer, ColorBuffer* target) {
     f32 w = static_cast<f32>(target->m_Info->GetWidth());
     f32 h = static_cast<f32>(target->m_Info->GetHeight());
@@ -49,7 +46,7 @@ inline void SetTargetViewport(Manager* manager, CommandBuffer& buffer, ColorBuff
     buffer.current().SetViewportScissorState(&state);
 }
 
-// A slot the constructor leaves alone: DescriptorSlot's own would store its invalid value first.
+/** A slot the constructor leaves alone: DescriptorSlot's own would store its invalid value first. */
 struct RawSlot {
     RawSlot() {}
     union {
@@ -57,10 +54,10 @@ struct RawSlot {
     };
 };
 
-// Writes the slot of the frame buffer's first colour buffer, read through a copy of the pointer.
+/** Writes the slot of the frame buffer's first colour buffer, read through a copy of the pointer. */
 // FAKE: the test for a control block: both arms do what the plain
 // `std::shared_ptr<FrameBuffer>(f)->getColorTextureSlot(0)` does, but the copy without a control block then
-// comes last in the function's block order, as in main.
+// comes last in the function's block order, as in the original.
 inline void LoadFrameSlot(const std::shared_ptr<FrameBuffer>& f, nn::gfx::DescriptorSlot* slot) {
     FrameBuffer* buffers = f.get();
     if (std::shared_ptr<FrameBuffer>().owner_before(f)) {
@@ -72,7 +69,10 @@ inline void LoadFrameSlot(const std::shared_ptr<FrameBuffer>& f, nn::gfx::Descri
 
 }  // namespace
 
-// 0x7100947bf0
+/**
+ * Marks the stencil where the scene's elements of shader type 13 are, with its camera; false when none is
+ * picked.
+ */
 bool EventMonitorFilter::_drawStencil(CommandBuffer& buffer) {
     s32 count =
         m_Scene->m_ElementManager->pickup([](const element::Element* e) { return e->m_ShaderType == 13; }, 0);
@@ -98,9 +98,10 @@ bool EventMonitorFilter::_drawStencil(CommandBuffer& buffer) {
     return true;
 }
 
-// Copies the frame aside and draws it back with the monitor effect. Nothing is drawn until the start-up has got far
-// enough.
-// 0x7100947bf0
+/**
+ * Copies the frame aside and draws it back with the monitor effect. Nothing is drawn until the start-up has
+ * got far enough.
+ */
 void EventMonitorFilter::draw(CommandBuffer& buffer) {
     if ((m_Manager->m_StartupMask & 8) == 0) {
         return;
@@ -212,7 +213,6 @@ void EventMonitorFilter::draw(CommandBuffer& buffer) {
     m_HasMotionBlurHistory = true;
 }
 
-// 0x7100947170
 EventMonitorFilter::EventMonitorFilter(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
     nn::gfx::Device* device = &m_Manager->m_Device;
@@ -291,7 +291,6 @@ EventMonitorFilter::EventMonitorFilter(Manager& manager)
     util::InitializeBlendState(&m_CopyBlend, 0, 1, 0xf, false);
 }
 
-// 0x71009477dc
 EventMonitorFilter::~EventMonitorFilter() {
     m_Sampler.Finalize(&m_Manager->m_Device);
     m_UniformBuffer.finalize();
@@ -304,7 +303,7 @@ EventMonitorFilter::~EventMonitorFilter() {
     m_StencilWrite.Finalize(&manager->m_Device);
 }
 
-// 0x71009479f0
+/** Follows the screen size and writes the constant buffer. */
 void EventMonitorFilter::calc() {
     ScreenSpaceObj::calc();
     Params* params = m_UniformBuffer.map<Params>();
@@ -355,11 +354,12 @@ void EventMonitorFilter::calc() {
     m_UniformBuffer.unmap();
 }
 
-// Takes no events.
+/** Takes no events. */
 bool EventMonitorFilter::onEvent(s32 event, const void* arg) {
     return false;
 }
 
+/** Resets the parameters and hides the filter when reading; nothing is exchanged. */
 void EventMonitorFilter::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         setHiddenByParams(true);

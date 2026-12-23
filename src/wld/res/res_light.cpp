@@ -1,4 +1,4 @@
-// wld::res::ResLight (0x71003fa8f0).
+// wld::res::ResLight.
 
 #include "wld/res/res_light.h"
 #include "get_as.h"
@@ -36,7 +36,7 @@ void ResLight::unload() {
 
 bool ResLight::isLoaded() const { return m_File->isFlag(fs::File::FLAG_READY); }
 
-// The classes' nodes in the type tree, and the handle's typed lookup for them.
+/** The classes' nodes in the type tree, and the handle's typed lookup for them. */
 const ResType* ResFile::getType() const { return GetResType<ResFile>(); }
 const ResType* ResModel::getType() const { return GetResType<ResModel>(); }
 const ResType* ResTexture::getType() const { return GetResType<ResTexture>(); }

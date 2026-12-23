@@ -9,13 +9,12 @@
 
 namespace gfx {
 
-// FAKE: defined here and not in the header: inlined into
-// DefaultObj::_createComponents at link time.
+// FAKE: defined here and not in the header: inlined into DefaultObj::_createComponents at link time.
 AuroraSheetComponent::AuroraSheetComponent() = default;
 
 AuroraSheetComponent::~AuroraSheetComponent() {}
 
-// Sets the clip parameters of shape `shapeIndex` of `model`.
+/** Sets the clip parameters of shape `shapeIndex` of `model`. */
 static inline void SetShapeClipParams(models::DefaultObj* model, size_t shapeIndex, f32 x, f32 y, f32 z, f32 w) {
     models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
     draw->m_Params->m_ClipParams[0] = x;
@@ -25,7 +24,7 @@ static inline void SetShapeClipParams(models::DefaultObj* model, size_t shapeInd
     draw->m_ParamsWriteCount = 2;
 }
 
-// Sets the effect parameters of shape `shapeIndex` of `model`.
+/** Sets the effect parameters of shape `shapeIndex` of `model`. */
 static inline void SetShapeEffectParams(models::DefaultObj* model, size_t shapeIndex, f32 x, f32 y, f32 z) {
     models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
     draw->m_Params->m_EffectParams[0] = x;
@@ -34,7 +33,7 @@ static inline void SetShapeEffectParams(models::DefaultObj* model, size_t shapeI
     draw->m_ParamsWriteCount = 2;
 }
 
-// 0x71009cecf8
+/** Writes the settings to the clip and effect parameters of every "aurora_sheet" shape. */
 void AuroraSheetComponent::calc() {
     for (size_t i = 0; i < static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetShapeCount(); i++) {
         nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
@@ -52,7 +51,7 @@ void AuroraSheetComponent::calc() {
     }
 }
 
-// Has nothing to bind before a shape is drawn.
+/** Has nothing to bind before a shape is drawn. */
 void AuroraSheetComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {}
 
 }  // namespace gfx

@@ -13,11 +13,16 @@ data::BATTLEDATA bomhei_data_table[] = {
     {0, 0},
 };
 
-data::BATTLEDATA entry_party_christine[] = {
+}  // namespace enemy
+
+/** The table of the bob-ombs whose fuse is lit, registered by data::AddMainUnitData. */
+__attribute__((visibility("hidden"))) data::BATTLEDATA bomhei_data_table_spark[] = {
     {62, "btldefaultevt_Reaction_Bomhei"},
     {50, "btldefaultevt_Dummy"},
     {0, 0},
 };
+
+namespace enemy {
 
 data::UNITFIXDATA unit_bomhei("ENEMY_BOMHEI_BASIC_PARAM", 0, "ENEMY_BOMHEI_REGIST_STATUS", 1, "bomhei_parts",
                               "bomhei_init_event", bomhei_data_table);

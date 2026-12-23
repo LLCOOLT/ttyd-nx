@@ -1,7 +1,5 @@
-// gfx::cam::Shake. Its constructor is in a unit of its own: Viewproj's constructor inlines it at
-// link time, after operator new has been inlined, and so reloads Viewproj::m_View after the
-// stores to the new object (a constructor in viewproj.cpp is inlined before, and the reload
-// goes).
+// gfx::cam::Shake: the shake of the camera's view. Its constructor has a file of its own, which decides when
+// it is inlined into Viewproj's.
 
 #include "gfx/cam/viewproj.h"
 

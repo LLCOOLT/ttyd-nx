@@ -53,10 +53,8 @@ void SetXAtLink(math::Vec3& vec, f32 x) { vec.set_x(x); }
 void ClearBitsAtLink(u16& flags, u32 bits) { flags &= ~bits; }
 void SetBitsAtLink(u16& flags, u32 bits) { flags |= bits; }
 
-// 0x71002d00c0
 f32 TanDeg(f32 degree) { return nn::util::TanEst(nn::util::DegreeToRadian(degree)); }
 
-// 0x71002d01f0
 void TanDeg(f32& pOutSin, f32& pOutCos, f32 degree) {
     nn::util::SinCosEst(&pOutSin, &pOutCos, nn::util::DegreeToRadian(degree));
 }
@@ -91,12 +89,10 @@ f32 CosRad(f32 radian) {
     y = x2 * y + 1.0f;
     return sign * y;
 }
-// 0x71002d10a0
 // The inline hint lets link-time optimisation inline it as main does (calcCamRoad).
 // FAKE: `used`, so that the optimiser keeps it as it is.
 __attribute__((used)) inline f32 TanRad(f32 radian) { return nn::util::TanEst(radian); }
 
-// 0x71002d11c0
 void TanRad(f32& pOutSin, f32& pOutCos, f32 radian) { nn::util::SinCosEst(&pOutSin, &pOutCos, radian); }
 
 f32 AtanRad(f32 x) { return nn::util::AtanEst(x); }
@@ -179,6 +175,7 @@ f32 Rsqrt(f32 x) { return 1.0f / std::sqrt(x); }
 
 bool AreEqualAbs(f32 x, f32 y, f32 absError) { return std::fabs(x - y) <= absError; }
 
+/** Whether two numbers differ by no more than `relativeError` of the larger one. */
 bool AreEqualRelative(f32 x, f32 y, f32 relativeError) {
     return std::fabs(x - y) <= std::max(std::fabs(x), std::fabs(y)) * relativeError;
 }
@@ -189,7 +186,7 @@ f32 Clamp(f32 v, f32 min, f32 max) { return std::fmin(std::fmax(v, min), max); }
 
 }  // namespace math
 
-// The script API of the scalar functions (namespace `math`).
+/** The script API of the scalar functions (namespace `math`). */
 static as::RegisterGlobalProperty s_F32_MAX("math", "f32 F32_MAX", &math::F32_MAX);
 static as::RegisterGlobalFunction s_SinDeg("math", asFUNCTION(math::SinDeg), "f32 SinDeg(f32 degree)");
 static as::RegisterGlobalFunction s_CosDeg("math", asFUNCTION(math::CosDeg), "f32 CosDeg(f32 degree)");

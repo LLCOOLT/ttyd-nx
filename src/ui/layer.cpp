@@ -1431,7 +1431,7 @@ void Layer::update() {
             bool visible =
                 static_cast<nn::g3d::ModelObj*>(boneLocator->m_Manager->m_Model->getG3dModel())
                     ->IsBoneVisible(boneLocator->m_BoneIndex) &
-                (boneLocator->m_HidesByScale != 0);
+                (boneLocator->m_IsShownByScale != 0);
             if (visible) {
                 entry.second->m_Obj->setHiddenByParams(false);
             } else {

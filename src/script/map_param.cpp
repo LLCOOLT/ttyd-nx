@@ -13,7 +13,7 @@
 
 namespace {
 
-// An entry of a fan table (data::minigame::paper::s_data of a fan map's module).
+/** An entry of a fan table (data::minigame::paper::s_data of a fan map's module). */
 struct PaperFanData {
     const char* m_Id;
     f32 m_AreaW;
@@ -24,7 +24,7 @@ struct PaperFanData {
     f32 m_OffsetZ;
 };
 
-// An entry of an Aiper table (data::minigame::paper::s_data of an Aiper map's module).
+/** An entry of an Aiper table (data::minigame::paper::s_data of an Aiper map's module). */
 struct PaperAiperData {
     const char* m_Id;
     f32 m_PerA;
@@ -33,14 +33,14 @@ struct PaperAiperData {
     f32 m_PerD;
 };
 
-// The object `name` of the data module `elfId`.
+/** The object `name` of the data module `elfId`. */
 inline void* GetSymbol(fs::ElfFile* elf, const char* name) {
     return static_cast<fs::Elf*>(elf)->getSymbol(name);
 }
 
 }  // namespace
 
-// The fan `dataId` of the module `elfId`; it must be in the table.
+/** The fan `dataId` of the module `elfId`; it must be in the table. */
 static void GetDataMinigame_Paper_Fan(const as::string& elfId, const as::string& dataId, f32& areaW, f32& areaH,
                                       f32& areaD, f32& offsetX, f32& offsetY, f32& offsetZ) {
     as::Context::current()->done();
@@ -58,6 +58,7 @@ static void GetDataMinigame_Paper_Fan(const as::string& elfId, const as::string&
     offsetZ = data->m_OffsetZ;
 }
 
+/** The fan `idx` of the module `elfId`. */
 static void GetDataMinigame_Paper_Fan(const as::string& elfId, s32 idx, f32& areaW, f32& areaH, f32& areaD,
                                       f32& offsetX, f32& offsetY, f32& offsetZ) {
     as::Context::current()->done();
@@ -72,7 +73,7 @@ static void GetDataMinigame_Paper_Fan(const as::string& elfId, s32 idx, f32& are
     offsetZ = data->m_OffsetZ;
 }
 
-// The number of fans of the module `elfId` (0 without a table).
+/** The number of fans of the module `elfId` (0 without a table). */
 static s32 GetDataMinigame_Paper_FanNum(const as::string& elfId) {
     as::Context::current()->done();
     const s32* num = static_cast<const s32*>(
@@ -80,8 +81,10 @@ static s32 GetDataMinigame_Paper_FanNum(const as::string& elfId) {
     return num != nullptr ? *num : 0;
 }
 
-// The four chances of the paper airplane game for the entry `dataId` of a map's data. Guess: that
-// they are chances, from their names.
+/**
+ * The four chances of the paper airplane game for the entry `dataId` of a map's data. Guess: that they are
+ * chances, from their names.
+ */
 static void GetDataMinigame_Paper_Aiper(const as::string& elfId, const as::string& dataId, f32& perA, f32& perB,
                                         f32& perC, f32& perD) {
     as::Context::current()->done();
@@ -97,8 +100,10 @@ static void GetDataMinigame_Paper_Aiper(const as::string& elfId, const as::strin
     perD = data->m_PerD;
 }
 
-// The four chances of the paper airplane game for entry number `idx` of a map's data. Guess: that
-// they are chances, from their names.
+/**
+ * The four chances of the paper airplane game for entry number `idx` of a map's data. Guess: that they are
+ * chances, from their names.
+ */
 static void GetDataMinigame_Paper_Aiper(const as::string& elfId, s32 idx, f32& perA, f32& perB, f32& perC,
                                         f32& perD) {
     as::Context::current()->done();
@@ -111,7 +116,7 @@ static void GetDataMinigame_Paper_Aiper(const as::string& elfId, s32 idx, f32& p
     perD = data->m_PerD;
 }
 
-// How many entries a map's data has for the paper airplane game.
+/** How many entries a map's data has for the paper airplane game. */
 static s32 GetDataMinigame_Paper_AiperNum(const as::string& elfId) {
     as::Context::current()->done();
     const s32* num = static_cast<const s32*>(
@@ -119,7 +124,7 @@ static s32 GetDataMinigame_Paper_AiperNum(const as::string& elfId) {
     return num != nullptr ? *num : 0;
 }
 
-// The script API of namespace `map_param`.
+/** The script API of namespace `map_param`. */
 static as::RegisterGlobalFunction s_GetDataMinigame_Paper_Fan("map_param", asFUNCTIONPR(GetDataMinigame_Paper_Fan, (const as::string&, const as::string&, f32&, f32&, f32&, f32&, f32&, f32&), void), "void GetDataMinigame_Paper_Fan(const as::string& elf_id, const as::string& data_id, float& m_area_w, float& m_area_h, float& m_area_d, float& m_offset_x, float& m_offset_y, float& m_offset_z)");
 static as::RegisterGlobalFunction s_GetDataMinigame_Paper_Fan2("map_param", asFUNCTIONPR(GetDataMinigame_Paper_Fan, (const as::string&, s32, f32&, f32&, f32&, f32&, f32&, f32&), void), "void GetDataMinigame_Paper_Fan(const as::string& elf_id, const int idx, float& m_area_w, float& m_area_h, float& m_area_d, float& m_offset_x, float& m_offset_y, float& m_offset_z)");
 static as::RegisterGlobalFunction s_GetDataMinigame_Paper_FanNum("map_param", asFUNCTION(GetDataMinigame_Paper_FanNum), "int GetDataMinigame_Paper_FanNum(const as::string& elf_id)");

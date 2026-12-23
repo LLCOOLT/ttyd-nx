@@ -1,8 +1,5 @@
-// gfx::TwoPassTransparent.
-//
-// Lambda numbers: draw's filter and sort function are $_0-$_1 and the constructor's states
-// $_2-$_3, so the constructor
-// comes after draw here.
+// gfx::TwoPassTransparent: transparent shapes drawn depth first. The functions stand in the order in which
+// the game's lambda types are numbered.
 
 #include "gfx/two_pass_transparent.h"
 
@@ -22,14 +19,13 @@ static_assert(offsetof(TwoPassTransparent, m_DepthPassBlend) == 0x5a8, "");
 static_assert(offsetof(TwoPassTransparent, m_DepthWrite) == 0x5f8, "");
 static_assert(offsetof(TwoPassTransparent, m_Constants) == 0x630, "");
 
-// 0x71003ad998
+/** Clears the constants. */
 void TwoPassTransparent::calc() {
     std::memset(m_Constants.map<void>(), 0, m_Constants.m_Size);
     m_Constants.m_Buffers[m_Constants.m_Current].m_Buffer.Unmap();
 }
 
-// Draws the two-pass transparent models: their depth first, then their colour where they are the nearest.
-// 0x71003ad9ec
+/** Draws the two-pass transparent models: their depth first, then their colour where they are the nearest. */
 void TwoPassTransparent::draw(CommandBuffer& buffer) {
     m_Manager->setScreenViewport(buffer);
     {
@@ -82,7 +78,6 @@ void TwoPassTransparent::draw(CommandBuffer& buffer) {
     m_Scene->m_ElementManager->drawPicked(buffer, 5, 7);
 }
 
-// 0x71003ad40c
 TwoPassTransparent::TwoPassTransparent(Manager& manager) : RenderObj(manager) {
     util::InitializeBlendState(&m_DepthPassBlend, 0, 1, 0xf, false);
     util::InitializeBlendState(&m_ColorPassBlend, 1, 1, 0xf, false);
@@ -100,7 +95,6 @@ TwoPassTransparent::TwoPassTransparent(Manager& manager) : RenderObj(manager) {
     m_Constants.zero();
 }
 
-// 0x71003ad7e4 (the deleting destructor is 0x71003ad954)
 TwoPassTransparent::~TwoPassTransparent() {
     m_Constants.finalize();
     util::FinalizeBlendState(&m_DepthPassBlend);
@@ -111,12 +105,12 @@ TwoPassTransparent::~TwoPassTransparent() {
     m_DepthEqual.Finalize(&manager->m_Device);
 }
 
-// Takes no events.
-// 0x71003adefc
+/** Takes no events. */
 bool TwoPassTransparent::onEvent(s32 event, const void* arg) {
     return false;
 }
 
+/** Nothing to wait for: the caller may delete the object at once. */
 bool TwoPassTransparent::destroy() {
     return true;
 }

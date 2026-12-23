@@ -1,9 +1,8 @@
 #pragma once
 
-// gfx::LasStarPlaneComponent (RTTI name): the star planes of a model playing animation "C1".
-// initialize samples the "emission" of each plane's material over every frame of the animation
-// into a table the shader reads with the frame; the planes draw the "Cmn_las_StarTileA1_FM"
-// texture. Member names are invented (NAME_PROVENANCE.md).
+// gfx::LasStarPlaneComponent (RTTI name): the star planes of a model playing animation "C1". initialize
+// samples the "emission" of each plane's material over every frame of the animation into a table the shader
+// reads with the frame; the planes draw the "Cmn_las_StarTileA1_FM" texture. Member names are invented.
 
 #include <array>
 #include <map>
@@ -25,7 +24,7 @@ public:
     static const s32 PLANE_COUNT = 8;
     static const s32 FRAME_COUNT = 256;
 
-    // A plane: its emission by frame (-1 past the animation), its texture and its constants.
+    /** A plane: its emission by frame (-1 past the animation), its texture and its constants. */
     struct Plane {
         Plane() : m_UniformIndex(-1) {}
         f32 m_Emission[FRAME_COUNT];          // 0x000
@@ -33,7 +32,7 @@ public:
         s32 m_UniformIndex;                   // 0x408: of m_Uniforms
     };
 
-    // The constants of a plane (0x414 bytes, constant buffer slot 11).
+    /** The constants of a plane (0x414 bytes, constant buffer slot 11). */
     struct Constants {
         f32 m_Emission[FRAME_COUNT / 4][4];  // 0x000: a float4 per four frames
         f32 m_Frame;                  // 0x400
@@ -43,17 +42,18 @@ public:
         f32 m_IsEnabled;              // 0x410: 1 or 0
     };
 
-    LasStarPlaneComponent();             // 0x71009f1fd4
-    ~LasStarPlaneComponent() override;   // 0x71009f21c0
-    // Writes the emission table and the frame of every plane while "C1" plays (0x71009f23a0).
+    LasStarPlaneComponent();
+    ~LasStarPlaneComponent() override;
+    /** Writes the emission table and the frame of every plane while "C1" plays. */
     void calc() override;
-    // Binds the plane's texture and constants for variant 0 (0x71009f2a14).
+    /** Binds the plane's texture and constants for variant 0. */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
-    // Plays "C1" and samples the planes' emission over its frames (0x71009f2b34; name invented,
-    // called by DefaultObj::_createComponents).
+    /**
+     * Plays "C1" and samples the planes' emission over its frames (called by DefaultObj::_createComponents).
+     */
     void initialize(models::DefaultObj* model);
-    // Adds shape `shapeIndex` as a plane (0x71009f365c; name invented).
+    /** Adds shape `shapeIndex` as a plane. */
     void addShape(s32 shapeIndex);
 
     std::vector<s32> m_Shapes;            // 0x08

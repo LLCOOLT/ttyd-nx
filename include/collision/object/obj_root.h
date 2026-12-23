@@ -1,8 +1,7 @@
 #pragma once
 
-// A collision object (RTTI: collision::object::ObjRoot): the shapes and hit records of one
-// character, kept in the shape manager's pool (0x110 bytes per object). The same object is
-// wld::chr::HitShape seen from the field's side (Chr::m_HitShape).
+// A collision object: the shapes and hit records of one character, kept in the shape manager's pool (0x110
+// bytes per object). The same object is wld::chr::HitShape seen from the field's side (Chr::m_HitShape).
 
 #include <memory>
 #include <string>
@@ -15,20 +14,25 @@
 #include "math/vector.h"
 #include "types.h"
 
+namespace wld {
+namespace chr {
+class Chr;
+}  // namespace chr
+}  // namespace wld
+
 namespace collision {
 namespace object {
 
-// The shapes of an object (ObjRoot::m_Shapes, 0x18 bytes). main calls AddShape, GetShape and
-// RemoveShape with the list itself, which starts with the vector.
+/** The shapes of an object (ObjRoot::m_Shapes). */
 class ShapeList {
 public:
     using Container = std::vector<std::unique_ptr<hit::ShapeObj>>;
 
-    // Appends `shape` and returns it (0x71008cbc90).
+    /** Appends `shape` and returns it. */
     hit::ShapeObj* AddShape(std::unique_ptr<hit::ShapeObj>&& shape);
-    // The shape called `name`, or null (0x71008cbe5c).
+    /** The shape called `name`, or null. */
     hit::ShapeObj* GetShape(std::string_view name);
-    // Deletes the shape called `name`; false when there is none (0x71008cbf20).
+    /** Deletes the shape called `name`; false when there is none. */
     bool RemoveShape(std::string_view name);
 
     Container::iterator begin() { return m_Items.begin(); }
@@ -45,22 +49,25 @@ static_assert(sizeof(ShapeList) == 0x18, "ShapeList layout");
 class ObjRoot {
 public:
     ObjRoot()
-        : m_Name(), m_User(nullptr), m_Shapes(), m_HitInfos(), m_Matrix(math::Mtx43::Identity()), m_BoundsCenter(),
+        : m_Name(), m_Chr(nullptr), m_Shapes(), m_HitInfos(), m_Matrix(math::Mtx43::Identity()), m_BoundsCenter(),
           m_BoundsRadius(__builtin_inff()), m_PrevBoundsCenter(), m_PrevBoundsRadius(__builtin_inff()), m_Group(0),
           m_CollideMask(0), m_Enabled(true), m_FixedBounds(false), m_Dirty(false), m_Changed(false), m_Active(true) {}
-    ~ObjRoot();  // 0x710022767c
+    ~ObjRoot();
 
-    // The shape called `name`, or an empty entry whose m_Active is false (0x71008cb710;
-    // wld::chr::FindPart from the character's side).
+    /**
+     * The shape called `name`, or an empty entry whose m_Active is false (wld::chr::FindPart from the character's side).
+     */
     hit::ShapeObj* FindShape(std::string_view name);
-    // The same search for a const object (0x71008cb85c).
+    /** The same search for a const object. */
     const hit::ShapeObj* FindShape(std::string_view name) const;
-    // The bounding spheres of the shapes and of the object, in its space and in the world
-    // (0x71008cb9a8; wld::chr::Chr::updateHitShapeMtx).
+    /**
+     * The bounding spheres of the shapes and of the object, in its space and in the world
+     * (wld::chr::Chr::updateHitShapeMtx).
+     */
     void updateBounds();
 
     std::string m_Name;  // 0x00
-    void* m_User;  // 0x18: cleared when the object is removed (ShapeObjManager::removeObj)
+    wld::chr::Chr* m_Chr;  // 0x18: cleared when the object is removed (ShapeObjManager::removeObj)
     ShapeList m_Shapes;  // 0x20
     hit::HitInfoList m_HitInfos;                            // 0x38
     u8 pad_78[0x80 - 0x78];

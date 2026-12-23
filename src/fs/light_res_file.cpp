@@ -94,19 +94,19 @@ void LightResFile::_setupTask() {
                     }
                     if (count >= 6) {
                         info.m_UsesMatrix = static_cast<s32>(p[4]);
-                        info.m_Param5Tenths = static_cast<s32>(p[5] * 10.0f);
+                        info.m_ShaderParamTenths = static_cast<s32>(p[5] * 10.0f);
                     }
                     if (count >= 7) {
                         info.m_ScalesWithProbes = static_cast<s32>(p[6]) > 0;
                     }
                     if (count >= 8) {
-                        info.m_ParamD8 = static_cast<s32>(p[7]);
+                        info.m_UsesAltFalloff = static_cast<s32>(p[7]);
                     }
                     if (count >= 9) {
                         info.m_DiffuseOff = static_cast<s32>(p[8]) != 0;
                     }
                     if (count >= 10) {
-                        info.m_ParamD6 = static_cast<s32>(p[9]) != 0;
+                        info.m_ShaderFlag = static_cast<s32>(p[9]) != 0;
                     }
                     if (count >= 11) {
                         info.m_ShaderParams[0] = p[10];
@@ -138,7 +138,7 @@ void LightResFile::_setupTask() {
                         info.m_ScalesWithProbes = static_cast<s32>(p[7]) > 0;
                     }
                     if (count >= 9) {
-                        info.m_ParamD6 = static_cast<s32>(p[8]) != 0;
+                        info.m_ShaderFlag = static_cast<s32>(p[8]) != 0;
                     }
                     if (count >= 10) {
                         info.m_ShaderParams[0] = p[9];

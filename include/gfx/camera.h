@@ -3,9 +3,9 @@
 #include <string>
 
 // gfx::Camera (RTTI: gfx::cam::Viewproj at 0, gfx::DelayDelete at 0x218), the renderer's camera
-// (0x370 bytes). Its controller (no RTTI, 0x48 bytes) holds the camera state that drives it: the
-// field camera's wld::cam::Manager for the 3D cameras. The controller's class and member names are
-// invented (NAME_PROVENANCE.md); only the members the cam script natives use are spelled out.
+// (0x370 bytes). Its controller (no RTTI, 0x48 bytes) holds the camera state that drives it: the field
+// camera's wld::cam::Manager for the 3D cameras. The controller's class and member names are invented; only
+// the members the cam script natives use are spelled out.
 
 #include "gfx/cam/viewproj.h"
 #include "gfx/render_obj.h"
@@ -23,11 +23,13 @@ class Camera;
 class Manager;
 class MemoryPoolSet;
 
-// The object at Camera::m_Controller (0x48 bytes).
+/** The object at Camera::m_Controller (0x48 bytes). */
 class CameraController {
 public:
-    // What the camera state hands the controller while it is driven by hand (the free camera;
-    // 0x100 bytes, only the members the controller reads are spelled out).
+    /**
+     * What the camera state hands the controller while it is driven by hand (the free camera; 0x100 bytes,
+     * only the members the controller reads are spelled out).
+     */
     struct Input {
         enum Flags {
             FLAG_FAST = 0x1,          // moves three times as fast
@@ -46,22 +48,24 @@ public:
                       offsetof(Input, m_Look) == 0xf8,
                   "Input layout");
 
-    // A vector the camera's view takes: the state sets the target, input moves the offset, and
-    // the value (target + offset + extra) goes back to the view.
+    /**
+     * A vector the camera's view takes: the state sets the target, input moves the offset, and the value
+     * (target + offset + extra) goes back to the view.
+     */
     struct VectorBlend {
         explicit VectorBlend(const f32* speed)
             : m_Target(), m_Offset(), m_Extra(), m_Value(), m_Speed(speed), m_Blending(false) {
             m_Hold = false;
         }
 
-        // Takes `view` as the new target when the view moved on its own.
+        /** Takes `view` as the new target when the view moved on its own. */
         void follow(const nn::util::Vector3f& view) {
             if (view._v[0] != m_Value._v[0] || view._v[1] != m_Value._v[1] || view._v[2] != m_Value._v[2]) {
                 std::memcpy(&m_Target, &view, sizeof(m_Target));
                 reset();
             }
         }
-        // The value is the target, with no offset (or the offset a held value starts from).
+        /** The value is the target, with no offset (or the offset a held value starts from). */
         void reset() {
             bool hold = m_Hold;
             float32x4_t target = m_Target._v;
@@ -71,9 +75,9 @@ public:
             m_Offset._v = hold ? nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f) : vdupq_n_f32(0.0f);
             m_Value._v = value;
         }
-        // The value from the target, offset and extra.
+        /** The value from the target, offset and extra. */
         void compose() { m_Value._v = vaddq_f32(vaddq_f32(m_Target._v, m_Offset._v), m_Extra._v); }
-        // Whether the value is not at the target.
+        /** Whether the value is not at the target. */
         bool moved() const {
             float32x4_t d = vsubq_f32(m_Target._v, m_Value._v);
             d = vmulq_f32(d, d);
@@ -94,12 +98,14 @@ public:
                       offsetof(VectorBlend, m_Speed) == 0x48 && offsetof(VectorBlend, m_Blending) == 0x50,
                   "VectorBlend layout");
 
-    // A number the camera's view or projection takes. Like VectorBlend, except the adjustment
-    // is added to the target (m_Hold false) or multiplies it (m_Hold true).
+    /**
+     * A number the camera's view or projection takes. Like VectorBlend, except the adjustment is added to the
+     * target (m_Hold false) or multiplies it (m_Hold true).
+     */
     struct ScalarBlend {
         explicit ScalarBlend(const f32* speed)
             : m_Target(0.0f), m_Adjust(0.0f), m_Value(0.0f), m_Hold(false), m_Speed(speed), m_Blending(false) {}
-        // Starts at `value`.
+        /** Starts at `value`. */
         ScalarBlend(const f32* speed, f32 value, bool hold) : m_Speed(speed), m_Blending(false) {
             m_Target = value;
             m_Adjust = value;
@@ -136,9 +142,11 @@ public:
                       offsetof(ScalarBlend, m_Blending) == 0x18,
                   "ScalarBlend layout");
 
-    // The values the controller blends (0x200 bytes): the view's look-at point, target rotation
-    // and distance, its rotation, and the projection's fovy, near and far. Their speeds point at
-    // m_MoveSpeed, m_TurnSpeed and m_ZoomSpeed of the controller.
+    /**
+     * The values the controller blends (0x200 bytes): the view's look-at point, target rotation and distance,
+     * its rotation, and the projection's fovy, near and far. Their speeds point at m_MoveSpeed, m_TurnSpeed
+     * and m_ZoomSpeed of the controller.
+     */
     struct Blend {
         Blend(const f32* moveSpeed, const f32* turnSpeed, const f32* zoomSpeed)
             : m_At(moveSpeed), m_Aim(moveSpeed), m_TargetRot(turnSpeed), m_Distance(zoomSpeed, 1.0f, true),
@@ -158,17 +166,19 @@ public:
                       offsetof(Blend, m_Fovy) == 0x1a0 && offsetof(Blend, m_Far) == 0x1e0 && sizeof(Blend) == 0x200,
                   "Blend layout");
 
-    // Made by the Camera constructor (only inlined copies exist).
+    /** Made by the Camera constructor. */
     explicit CameraController(Camera* camera) : m_Camera(camera) {
         m_Blend = new Blend(&m_MoveSpeed, &m_TurnSpeed, &m_ZoomSpeed);
     }
     ~CameraController() { delete m_Blend; }
 
-    // Moves the camera to its state, by `step` frames (0x710023af60).
+    /** Moves the camera to its state, by `step` frames. */
     void update(f32 step);
     void updateFromState(f32 step, f32 frameStep);
-    // Called with 2 when the field camera takes the controller (0x710023ad80): mode 2 blends
-    // toward the state, 0, 1 and 3 jump to it.
+    /**
+     * Called with 2 when the field camera takes the controller: mode 2 blends toward the state, 0, 1 and 3
+     * jump to it.
+     */
     void setMode(u32 mode);
 
     cam::CameraState* m_State = nullptr;  // 0x00
@@ -189,8 +199,7 @@ static_assert(sizeof(CameraController) == 0x48, "CameraController layout");
 
 class Camera : public cam::Viewproj, public DelayDelete {
 public:
-    // What a camera is created from (wld::GfxObj::initialize fills one per camera). The member
-    // names are invented.
+    /** What a camera is created from (wld::GfxObj::initialize fills one per camera). */
     struct InitArg {
         const char* m_Name;  // 0x00: "camera3d", "camera3dOrtho", ...; "<noname>" when null
         bool m_IsOrtho;      // 0x08
@@ -202,14 +211,16 @@ public:
         f32 m_Right;         // 0x20
         f32 m_Bottom;        // 0x24
         f32 m_Top;           // 0x28
-        f32 m_Unk2c;         // 0x2c: kept at 0x2ec; its use is not traced
+        f32 reserved_2c;         // 0x2c: kept at 0x2ec; its use is unknown
         f32 m_Scale;         // 0x30: kept at 0x2f0
         // The memory of the uniform buffer, or null for the manager's buffer memory.
         MemoryPoolSet* m_Memory;  // 0x38: the pools of the camera's constants, else the manager's memory
     };
 
-    // What the camera's uniform buffer holds (0x1f0 bytes; slot 2 of the scenes' shaders). The
-    // layout is read off calc's stores; the member names are invented.
+    /**
+     * What the camera's uniform buffer holds (0x1f0 bytes; slot 2 of the scenes' shaders). The layout is read
+     * off calc's stores;
+     */
     struct Uniform {
         // Stored transposed (MatrixStore of the row-major matrices).
         nn::util::FloatColumnMajor4x3 m_View;       // 0x000
@@ -225,8 +236,7 @@ public:
         nn::util::Float4 m_Clip;                    // 0x1e0: near, far, 0, 0
     };
 
-    // The camera's own clock under a sys::time timer (laid out like eft::EmitterTimer; the name is
-    // invented).
+    /** The camera's own clock under a sys::time timer (laid out like eft::EmitterTimer). */
     struct Clock {
         Clock(const sys::time::Timer* parent, u32 stopFlags)
             : m_StopFlags(stopFlags), m_PendingStopFlags(0), m_LastCounter(0), m_Speed(1.0f), m_Step(1.0f),
@@ -243,21 +253,22 @@ public:
         const sys::time::Timer* m_ParentTimer;  // 0x18
     };
 
-    Camera(Manager* manager, const InitArg& arg);  // 0x7100247c4c
-    ~Camera() override;  // 0x710024832c
+    Camera(Manager* manager, const InitArg& arg);
+    ~Camera() override;
 
-    // Steps the shake and the controller once per frame and fills the uniform buffer
-    // (0x71002485f4).
+    /** Steps the shake and the controller once per frame and fills the uniform buffer. */
     void calc();
-    // Binds the uniform buffer as constant buffer 2 of the vertex, pixel, geometry and compute
-    // stages the flags pick (0x7100248ddc).
+    /**
+     * Binds the uniform buffer as constant buffer 2 of the vertex, pixel, geometry and compute stages the
+     * flags pick.
+     */
     void setConstantBuffer(CommandBuffer& buffer, bool vertex, bool pixel, bool geometry, bool compute) const;
 
     Manager* m_Manager;  // 0x220: the manager whose camera list holds it
     UniformBuffer m_Uniform;  // 0x228: the view's constants (slot 2 of the scenes' shaders)
     char m_Name[0x20];  // 0x2c8: "camera3d", "btlCamera3d", ...
     bool m_IsOrtho;     // 0x2e8: InitArg::m_IsOrtho
-    f32 m_Unk2c;        // 0x2ec: InitArg::m_Unk2c
+    f32 reserved_2ec;   // 0x2ec: InitArg::reserved_2c, never read
     f32 m_Scale;        // 0x2f0: InitArg::m_Scale
     CameraController* m_Controller;  // 0x2f8
     // The view-projection of the frame before (Uniform::m_PrevViewProj).

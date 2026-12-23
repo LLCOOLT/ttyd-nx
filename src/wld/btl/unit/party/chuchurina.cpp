@@ -17,11 +17,10 @@ namespace btl {
 namespace unit {
 namespace party {
 
-// The partner's moves (0x7100edf910; TODO: the first slot's name is not traced, the first move
-// is named directly).
+/** The partner's moves. */
 // FAKE: `used`, so that the optimiser keeps it as it is.
 __attribute__((used)) const char* partyChuchurina_weapons[] = {
-    nullptr,
+    "PARTY_WEAPON_PCR_NORMAL_L",
     "PARTY_WEAPON_PCR_MADOWASE",
     "PARTY_WEAPON_PCR_STEAL",
     "PARTY_WEAPON_PCR_KISS",

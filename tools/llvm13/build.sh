@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the patched clang 13 (docs/TOOLCHAIN.md, "Patched clang 13") into compilers/llvm-13-patched/bin
+# Build the patched clang 13 (docs/TOOLCHAIN.md) into compilers/llvm-13-patched/bin
 # on Linux or macOS. On Windows use tools/llvm13/build.bat (MSVC 14.29).
 #
 #   tools/llvm13/build.sh            (NJ=8 by default)
@@ -9,7 +9,7 @@
 set -eu
 NJ="${NJ:-8}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-# Worktrees share the main checkout's compilers directory.
+# In a git worktree: use the main checkout's compilers directory.
 MAIN="$(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)")"
 C="$MAIN/compilers"
 SRC="$C/llvm-13-src" BLD="$C/llvm-13-build" OUT="$C/llvm-13-patched/bin"

@@ -8,20 +8,20 @@
 
 namespace gfx {
 
-// 0x7100964fa4 (the deleting destructor is 0x7100964fe8)
 EffectDistributor::~EffectDistributor() {}
 
 namespace {
 
-// True when `emitter` goes back to the distributed view without a new request. Through the reference both
-// members are read before the test, as in main.
+/** True when `emitter` goes back to the distributed view without a new request. */
 inline bool IsRestored(const EffectDistributor* distributor, const nn::vfx::Emitter& emitter) {
     return distributor->m_RestorePending || emitter.m_DrawViewFlag == 10;
 }
 
-// Moves `emitter` into its draw view if it is of the distributed kind: DRAW_VIEW_FIXED when
-// `fix` (the renderer's setting) or the distributor forces it, else DRAW_VIEW_DISTRIBUTED when
-// there was a request, a pending restore, or the emitter is in view 10.
+/**
+ * Moves `emitter` into its draw view if it is of the distributed kind: DRAW_VIEW_FIXED when `fix` (the
+ * renderer's setting) or the distributor forces it, else DRAW_VIEW_DISTRIBUTED when there was a request, a
+ * pending restore, or the emitter is in view 10.
+ */
 inline void DistributeEmitter(const EffectDistributor* distributor, nn::vfx::Emitter* emitter, bool fix) {
     if (emitter->m_pEmitterResource->m_DrawPath != EffectDistributor::DISTRIBUTED_DRAW_PATH) {
         return;
@@ -37,11 +37,12 @@ inline void DistributeEmitter(const EffectDistributor* distributor, nn::vfx::Emi
 
 }  // namespace
 
+/** Nothing to wait for: the caller may delete the object at once. */
 bool EffectDistributor::destroy() {
     return true;
 }
 
-// 0x7100965054
+/** Sets the draw view of every distributable emitter of every effect, newest category first. */
 void EffectDistributor::calc() {
     bool fix = g_Manager->m_Renderer->m_DistributeEffectFixPreModel;
     bool isActive = m_DistributeRequested || fix || m_ForcesPreModel || m_RestorePending;
@@ -53,7 +54,7 @@ void EffectDistributor::calc() {
         std::vector<std::unique_ptr<eft::Category> >& categories = eft::g_Manager->m_Categories;
         for (s32 c = static_cast<s32>(categories.size()) - 1; c >= 0; c--) {
             for (eft::Effect& effect : categories[c]->m_Effects) {
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma unroll
                 for (s32 i = 0; i < eft::Effect::EMITTER_MAX; i++) {
                     if (i >= effect.m_EmitterCount) {
@@ -101,11 +102,10 @@ void EffectDistributor::calc() {
     }
 }
 
-// Draws nothing itself: it only hands effects out.
-// 0x710096594c
+/** Draws nothing itself: it only hands effects out. */
 void EffectDistributor::draw(CommandBuffer& buffer) {}
 
-// 0x7100965950
+/** EVENT_DISTRIBUTE sets m_DistributeRequested. */
 bool EffectDistributor::onEvent(s32 event, const void* arg) {
     if (event == EVENT_DISTRIBUTE) {
         m_DistributeRequested = true;

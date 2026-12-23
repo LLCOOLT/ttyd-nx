@@ -1,5 +1,5 @@
-// The unit after gfx::OceanClipComponent's destructor: gfx::MemoryPoolSet's pools and the
-// start-up data (scene::StartupData), with the unit's static initialiser (0x71003b0730).
+// The unit after gfx::OceanClipComponent's destructor: gfx::MemoryPoolSet's pools and the start-up data
+// (scene::StartupData), with the unit's static initialiser.
 
 #include <cstring>
 #include <string>
@@ -15,8 +15,7 @@
 
 
 namespace fs {
-// 0x71003b03f0. Main's copy ignores its memory argument and allocates from fs::g_Memory (its only
-// caller, StartupData::load, passes nothing in x2 either), so the generic template is specialised here.
+/** The start-up data's file list: this copy ignores its memory argument and allocates from fs::g_Memory. */
 template <>
 ArchivePropertyFile* Manager::open<ArchivePropertyFile>(const char* name, nn::MemoryResource*) {
     nn::MemoryResource* memory = &g_Memory;
@@ -40,7 +39,7 @@ ArchivePropertyFile* Manager::open<ArchivePropertyFile>(const char* name, nn::Me
 
 namespace gfx {
 
-// 0x71003af750
+/** Adds the one pool of `arg` and names the set after it (mode 1). */
 void MemoryPoolSet::addPool(const GpuMemory::InitArg& arg) {
     Manager* manager = m_Manager;
     GpuMemory* memory = new GpuMemory(manager, arg);
@@ -50,12 +49,12 @@ void MemoryPoolSet::addPool(const GpuMemory::InitArg& arg) {
     m_Mode = 1;
 }
 
-// 0x71003af8b0
+/** Adds a pool of `size` bytes, named after the set and the pool's index. */
 void MemoryPoolSet::addPool(size_t size) {
     std::string name = m_Name + std::to_string(m_Pools.size());
     GpuMemory::InitArg arg;
     arg.m_Name = name.c_str();
-    arg.m_Property = 0x22;
+    arg.m_PoolProperty = 0x22;
     arg.m_Size = size;
     Manager* manager = m_Manager;
     GpuMemory* memory = new GpuMemory(manager, arg);
@@ -63,8 +62,7 @@ void MemoryPoolSet::addPool(size_t size) {
     m_Pools.push_back(memory);
 }
 
-// 0x71003afad0
-// FAKE: noinline: main calls it out of line from UniformBuffer::initialize and DefaultObj::C2.
+// FAKE: noinline: the original calls it out of line from UniformBuffer::initialize and DefaultObj::C2.
 __attribute__((noinline)) MemoryPoolSet::Allocation MemoryPoolSet::allocate(size_t size, size_t alignment) {
     Allocation result;
     result.m_IsValid = false;
@@ -89,7 +87,7 @@ __attribute__((noinline)) MemoryPoolSet::Allocation MemoryPoolSet::allocate(size
             memory = m_Pools[i];
             offset = (alignment - 1 + memory->m_Offset) & -alignment;
             result.m_IsValid = static_cast<size_t>(offset + size) <= memory->m_Size;
-            // FAKE: branch weight: main falls through to the latch, the fit's tail out of line.
+            // FAKE: branch weight: the original falls through to the latch, the fit's tail out of line.
             if (__builtin_expect_with_probability(result.m_IsValid, 0, 0.9)) {
                 break;
             }
@@ -109,17 +107,15 @@ __attribute__((noinline)) MemoryPoolSet::Allocation MemoryPoolSet::allocate(size
 
 namespace scene {
 
-// g_StartupData is reached through the GOT from this unit, so it lives in another TU.
-// Kept (possibly original): hidden: the boot scene reaches it directly in main.
+// FAKE: hidden: the boot scene reaches the variable directly, this file through a pointer.
 __attribute__((visibility("hidden"))) StartupData g_StartupDataInstance;
 
-// 0x71003afc0c
 StartupData::~StartupData() {
     release();
     g_StartupData = nullptr;
 }
 
-// 0x71003afc2c
+/** Releases the setting files. */
 void StartupData::release() {
     for (s32 i = 0; i < KIND_COUNT; i++) {
         if (m_Files[i] != nullptr) {
@@ -129,7 +125,7 @@ void StartupData::release() {
     }
 }
 
-// How the names of each kind are looked up (0x7100ec9b40).
+/** How the names of each kind are looked up. */
 const StartupData::Kind StartupData::s_Kinds[KIND_COUNT] = {
     {"contents:/graphics/settings/render_params.data", "contents:/graphics/settings/render_params/%s.set", nullptr,
      nullptr, nullptr},
@@ -146,7 +142,7 @@ const StartupData::Kind StartupData::s_Kinds[KIND_COUNT] = {
      nullptr},
 };
 
-// 0x71003afce8 (unrolled in main)
+/** Asks for the setting files, after releasing the old ones. */
 void StartupData::load() {
     static const char* const s_Paths[KIND_COUNT] = {
         "contents:/graphics/settings/render_params.data",
@@ -166,7 +162,7 @@ void StartupData::load() {
     }
 }
 
-// 0x71003b0640 (unrolled in main)
+/** Whether every setting file is loaded. */
 bool StartupData::IsLoaded() {
     // Written out one file at a time: each failing test returns on its own.
     StartupData& data = g_StartupDataInstance;
@@ -199,7 +195,7 @@ bool StartupData::IsLoaded() {
 
 namespace {
 
-// The name of a set of `kind`: the name with the kind's prefix (kind 2) or suffix (kind 1).
+/** The name of a set of `kind`: the name with the kind's prefix (kind 2) or suffix (kind 1). */
 std::string MakeSetName(s32 kind, const char* name, size_t length) {
     std::string key;
     if (kind == 2) {
@@ -214,7 +210,7 @@ std::string MakeSetName(s32 kind, const char* name, size_t length) {
     return key;
 }
 
-// The set of `file` whose key is the CRC-32 of `key`, or null.
+/** The set of `file` whose key is the CRC-32 of `key`, or null. */
 fs::ArchiveProperties::Property* FindSet(fs::ArchivePropertyFile* file, const char* key) {
     if (file == nullptr) {
         return nullptr;
@@ -229,7 +225,10 @@ fs::ArchiveProperties::Property* FindSet(fs::ArchivePropertyFile* file, const ch
 
 }  // namespace
 
-// 0x71003afe90
+/**
+ * The property set `name` of the settings of `kind`; for the characters and items, with `withDefault`, the
+ * default set when there is none.
+ */
 StartupData::PropertyRef StartupData::getProperty(s32 kind, const char* name, size_t length,
                                                   bool withDefault) const {
     PropertyRef ref;
@@ -281,7 +280,7 @@ StartupData::PropertyRef StartupData::getProperty(s32 kind, const char* name, si
     return ref;
 }
 
-// 0x71003b0254
+/** Whether the settings of `kind` have a property set `name`. */
 bool StartupData::hasProperty(s32 kind, const char* name, size_t length) const {
     const char* keyPtr = name;
     std::string key;

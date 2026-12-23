@@ -277,14 +277,14 @@ static void StartFade(gfx::models::DefaultObj* obj, s32 type, f32 step) {
     gfx::ModelFadeComponent* fade = static_cast<gfx::ModelFadeComponent*>(it->second);
     obj->m_PrevFadeType = prev;
     obj->m_FadeType = type;
-    fade->m_Step = step;
+    fade->m_Length = step;
     if (type == 1) {
         if (prev == 0) {
-            fade->m_Rate = 0.0f;
+            fade->m_Time = 0.0f;
         }
     } else if (prev == 0) {
         NotifyFadeOutStart(fade);
-        fade->m_Rate = fade->m_Step;
+        fade->m_Time = fade->m_Length;
         fade->m_Model->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE;
     }
 }
@@ -337,7 +337,7 @@ static void UpdateDistErase(Mobj* mobj) {
             gfx::models::DefaultObj* parentObj = parent->m_ModelLoads.m_Model->getObj();
             auto parentIt = parentObj->m_Components.find(gfx::ModelFadeComponent::KIND);
             if (parentIt != parentObj->m_Components.end() && parentIt->second != nullptr) {
-                step = static_cast<gfx::ModelFadeComponent*>(parentIt->second)->m_Step;
+                step = static_cast<gfx::ModelFadeComponent*>(parentIt->second)->m_Length;
             }
             StartFade(mobj->m_ModelLoads.m_Model->getObj(), fadeType, step);
         }
@@ -1170,7 +1170,7 @@ void Mobj::init(const EntryParam& param) {
             setCheckToHitMap(false);
         }
         if (m_Dispos->screenCull != nullptr) {
-            m_UnkCAC = true;
+            m_ScreenCull = true;
         }
     }
     if (!m_Data->noSoundActor) {

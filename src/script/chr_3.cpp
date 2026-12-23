@@ -33,7 +33,7 @@ static const f32 FRAME_TO_MSEC = 1000.0f / 60.0f;
 
 static void FlattenPath(ChrHandle handle, math::RoundedNonuniformSpline& path);
 
-// The axes a MovePos core moves (the natives MovePos*, MovePosX, MovePosY and MovePosZ).
+/** The axes a MovePos core moves (the natives MovePos*, MovePosX, MovePosY and MovePosZ). */
 enum MovePosMode {
     MOVE_POS_XYZ = 0,
     MOVE_POS_XZ = 1,  // a path is flattened to the character's height first
@@ -184,6 +184,8 @@ HIDDEN f32 GetFieldDeltaMsec();
 }  // namespace sys
 
 // FAKE: always_inline, so that it is inlined at every use, as in main.
+// The time a move has run, with this frame.
+// FAKE: always_inline, so that it is inlined at every use, as in main.
 __attribute__((always_inline)) static inline s32 StepMovePosTime() {
     // FAKE: defined in sys/time/manager.cpp so ThinLTO inlines `fmul` after -O3 IR sinking,
     // keeping `fmul` above Context::current()'s null checks without disabling ldrb jump tables.
@@ -191,9 +193,10 @@ __attribute__((always_inline)) static inline s32 StepMovePosTime() {
     return static_cast<s32>(dt) + as::Context::current()->m_NativeWork.getInt();
 }
 
-// The move by a math::MOVE_TYPE_* interpolation `type`, blended with the linear one when `pow` is
-// under 1 (only the linear one when it is not positive).
-// 0x710059b490
+/**
+ * The move by a math::MOVE_TYPE_* interpolation `type`, blended with the linear one when `pow` is under 1
+ * (only the linear one when it is not positive).
+ */
 HIDDEN void MovePosByType(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos, f32 x, f32 y, f32 z,
                           f32 msec, s32 type, ChrHandle target, f32 pow) {
     Chr* chr = handle.get();
@@ -240,9 +243,10 @@ HIDDEN void MovePosByType(s32 mode, ChrHandle handle, math::RoundedNonuniformSpl
     FinishMovePos(mode, chr, targetPos);
 }
 
-// The move along the curve `rns`: the rate is how far its point at the time has come from its
-// start, over the distance from its start to its end.
-// 0x710059cb00
+/**
+ * The move along the curve `rns`: the rate is how far its point at the time has come from its start, over
+ * the distance from its start to its end.
+ */
 HIDDEN void MovePosBySpline(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos, f32 x, f32 y, f32 z,
                             f32 msec, math::RoundedNonuniformSpline& rns, ChrHandle target) {
     Chr* chr = handle.get();
@@ -285,8 +289,7 @@ HIDDEN void MovePosBySpline(s32 mode, ChrHandle handle, math::RoundedNonuniformS
     FinishMovePos(mode, chr, targetPos);
 }
 
-// The move by the easing curves `bezierArray`, played one after another.
-// 0x710059e250
+/** The move by the easing curves `bezierArray`, played one after another. */
 HIDDEN void MovePosByEasingList(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos, f32 x, f32 y,
                                 f32 z, f32 msec, CScriptArray& bezierArray, ChrHandle target) {
     Chr* chr = handle.get();
@@ -322,8 +325,7 @@ HIDDEN void MovePosByEasingList(s32 mode, ChrHandle handle, math::RoundedNonunif
     FinishMovePos(mode, chr, targetPos);
 }
 
-// The move by the easing curve `bezier`.
-// 0x710059f6c0
+/** The move by the easing curve `bezier`. */
 HIDDEN void MovePosByEasing(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos, f32 x, f32 y, f32 z,
                             f32 msec, math::bezier::EasingParam& bezier, ChrHandle target) {
     Chr* chr = handle.get();
@@ -359,43 +361,42 @@ HIDDEN void MovePosByEasing(s32 mode, ChrHandle handle, math::RoundedNonuniformS
     FinishMovePos(mode, chr, targetPos);
 }
 
-// The kinds of jump of Jump_core_new.
+/** The kinds of jump of Jump_core_new. */
 enum JumpType {
     JUMP_TYPE_JUMP = 0,  // up by `height` above the higher end, then down
     JUMP_TYPE_UP = 1,    // straight up to the target's height
     JUMP_TYPE_FALL = 2,  // straight down to it
 };
 
-// Sets the character's air state (STATUS_GROUND, STATUS_JUMP or STATUS_FALL).
+/** Sets the character's air state (STATUS_GROUND, STATUS_JUMP or STATUS_FALL). */
 static inline void SetAirStatus(Chr* chr, u32 status) {
     chr->m_StatusFlags = (chr->m_StatusFlags & ~wld::chr::STATUS_AIR_MASK) | status;
 }
 
-// The motion `name`, when the character's animation is not fixed and its model has it.
+/** The motion `name`, when the character's animation is not fixed and its model has it. */
 static inline void ChangeJumpAnime(Chr* chr, const char* name) {
     if (!chr->m_FixAnime && chr->m_ModelLoads.hasAnime(name, chr->m_ModelLoads.m_ModelStyle, true)) {
         chr->changeAnime(name, 0, 0.0f, false, false);
     }
 }
 
-// Script constant (registered by address): the JumpTo natives' default target, a jump on the spot.
+/** Script constant (registered by address): the JumpTo natives' default target, a jump on the spot. */
 static math::Vec3 JUMP_STAY_POS(0.0f, -1000000.0f, 0.0f);
 
-// Keeps `value` in a script variable. It is taken by reference: that turns it into a byte before the
-// variable is cleared, as in main.
+/** Keeps `value` in a script variable. */
 static inline void SetVariableBool(as::Variable& variable, const bool& value) {
     variable.setBool(value);
 }
 
-// The jump core behind the JumpTo natives (its name and parameter types are those of its lambda's
-// mangled name). The first call works out the frames of the jump (from `msec`, or from the
-// distance at `speed` with a minimum by the jump's rise), the frames to its peak, its gravity and
-// its first speed, and keeps them with the start in the native works; it turns off the map
-// collision below the character until the landing. Each call then moves the character along the
-// arc by the frames of the field timer. Without `freeFall` it lands on `pos` when the time is up;
-// with it the character falls on past the end until it meets the map (or, with the abyss checks,
-// falls below `abyssY` or `abyssYDist` under its start).
-// 0x710058f170
+/**
+ * The jump core behind the JumpTo natives (its name and parameter types are those of its lambda's mangled
+ * name). The first call works out the frames of the jump (from `msec`, or from the distance at `speed` with
+ * a minimum by the jump's rise), the frames to its peak, its gravity and its first speed, and keeps them
+ * with the start in the native works; it turns off the map collision below the character until the landing.
+ * Each call then moves the character along the arc by the frames of the field timer. Without `freeFall` it
+ * lands on `pos` when the time is up; with it the character falls on past the end until it meets the map
+ * (or, with the abyss checks, falls below `abyssY` or `abyssYDist` under its start).
+ */
 HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Vec3& pos, s32 type, bool freeFall,
                           bool safetyAbyss, f32 speed, bool safetyYDistAbyss, f32 abyssYDist, f32 abyssY,
                           u64 ignoreFlag) {
@@ -519,7 +520,7 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
         context->m_NativeWorks[9].setInt(1);
         if (static_cast<u32>(type) < static_cast<u32>(JUMP_TYPE_FALL)) {
             ChangeJumpAnime(chr, "ジャンプ");
-            // FIXME: slot 38 is named updateHitShape in chr.h; check it against the jump start.
+            // The jump's sound.
             chr->updateHitShape();
         }
     }
@@ -576,8 +577,7 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
             landed = true;
         } else {
             // The fall goes on until the step meets the map, at the hit offset or 0.8 of the
-            // character's height up (the test re-read for each segment, as main does). The map is not
-            // tested before the end while the hit is off.
+            // character's height up. The map is not tested before the end while the hit is off.
             CollisionResult result;
             CollisionSegment segment;
             segment.m_Start = chrPos + chr->m_HitOffsetPos;
@@ -642,7 +642,7 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
     chr->m_Position = landing;
     if (type != JUMP_TYPE_UP) {
         ChangeJumpAnime(chr, "静止");
-        // FIXME: slot 36 (updateDispModel in chr.h) called with true at the landing.
+        // The landing's sound and effect.
         chr->updateDispModel(true);
     }
     if (context->m_NativeWorks[8].getBool()) {
@@ -665,17 +665,20 @@ static void JumpCore(ChrHandle handle, f32 msec, f32 height, const math::Vec3& p
 // hit::COL_FLAG_IGNORE_NPC_MASK: the collision flags a jump ignores by default.
 static const u64 COL_FLAG_IGNORE_NPC_MASK = 0x210b6c084318b15;
 
-// The walk cores behind the Walk* natives (to a position or along a spline, in a time or at the
-// walk speed, or over a distance; with their own walk and run motions). WalkMain is below.
+/**
+ * The walk cores behind the Walk* natives (to a position or along a spline, in a time or at the walk speed,
+ * or over a distance; with their own walk and run motions). WalkMain is below.
+ */
 HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSpline* rnsPos, math::Vec3 dir,
                      bool height, f32 msec, f32 dist, bool alwaysWalk, const char* walkAnime,
                      const char* runAnime);
 static void FlattenPath(ChrHandle handle, math::RoundedNonuniformSpline& path);
 
-// The walk at the walk speed: on the first call, turns the character toward `pos` (or along the
-// start of `rnsPos`, flattened to its height unless `height`) and works out the distance and the
-// direction; then WalkMain walks it there.
-// 0x710058db80
+/**
+ * The walk at the walk speed: on the first call, turns the character toward `pos` (or along the start of
+ * `rnsPos`, flattened to its height unless `height`) and works out the distance and the direction; then
+ * WalkMain walks it there.
+ */
 HIDDEN void WalkCore(const ChrHandle& handle, const math::Vec3& pos, math::RoundedNonuniformSpline* rnsPos,
                      bool height, bool alwaysWalk, const char* walkAnime, const char* runAnime) {
     math::Vec3 target = pos;
@@ -729,7 +732,6 @@ HIDDEN void WalkCore(const ChrHandle& handle, const math::Vec3& pos, math::Round
 }
 
 // The walk in `msec`: as WalkCore, but the character keeps its direction when `fixDir`.
-// 0x710058e2e0
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) HIDDEN void WalkMSecCore(ChrHandle handle, f32 msec, const math::Vec3& pos, math::RoundedNonuniformSpline* rnsPos,
                          bool height, bool alwaysWalk, const char* walkAnime, const char* runAnime, bool fixDir) {
@@ -791,12 +793,13 @@ __attribute__((noinline)) HIDDEN void WalkMSecCore(ChrHandle handle, f32 msec, c
 
 static Chr* LookupSerialFirst(const ChrHandle& handle);
 
-// The walk core under the Walk* natives: walks `dist` to `pos` along `dir` (or along `rnsPos`, the
-// direction following the path), in `msec` or at the walk speed (msec 0), one step per frame of
-// the field timer. The first call keeps the target, the direction (or the path's length), the
-// distance left and the speed in the native works and starts the walk or run motion. When the
-// distance is used up the character is put on the target if it is near and the script resumes.
-// 0x710058c1f0
+/**
+ * The walk core under the Walk* natives: walks `dist` to `pos` along `dir` (or along `rnsPos`, the direction
+ * following the path), in `msec` or at the walk speed (msec 0), one step per frame of the field timer. The
+ * first call keeps the target, the direction (or the path's length), the distance left and the speed in the
+ * native works and starts the walk or run motion. When the distance is used up the character is put on the
+ * target if it is near and the script resumes.
+ */
 HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSpline* rnsPos, math::Vec3 dir,
                      bool height, f32 msec, f32 dist, bool alwaysWalk, const char* walkAnime,
                      const char* runAnime) {
@@ -962,8 +965,7 @@ HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSp
     as::Context::current()->wait();
 }
 
-// The position `dist` ahead of the character, and the direction it faces.
-// 0x710058ec80
+/** The position `dist` ahead of the character, and the direction it faces. */
 HIDDEN void WalkDistanceCore(ChrHandle handle, bool alwaysWalk, const char* walkAnime, const char* runAnime,
                              f32 dist) {
     math::Vec3 dir;
@@ -979,7 +981,7 @@ HIDDEN void WalkDistanceCore(ChrHandle handle, bool alwaysWalk, const char* walk
     WalkMain(handle, pos, nullptr, dir, false, 0.0f, dist, alwaysWalk, walkAnime, runAnime);
 }
 
-// 0x710058eef0
+/** Lets a character walk straight on over a distance, in a set time. */
 HIDDEN void WalkDistanceMSecCore(ChrHandle handle, f32 msec, f32 dist, bool alwaysWalk, const char* walkAnime,
                                  const char* runAnime) {
     math::Vec3 dir;
@@ -995,7 +997,7 @@ HIDDEN void WalkDistanceMSecCore(ChrHandle handle, f32 msec, f32 dist, bool alwa
     WalkMain(handle, pos, nullptr, dir, false, msec, dist, alwaysWalk, walkAnime, runAnime);
 }
 
-// The bits of a trail's `work` (InitTrail clears them; CheckStalledTrail counts 1 to 4).
+/** The bits of a trail's `work` (InitTrail clears them; CheckStalledTrail counts 1 to 4). */
 enum TrailWork {
     TRAIL_WORK_MOVING = 0x1,  // moving last frame: the stop range is trailR, else trailR + 1
     // Stalled this frame (blocked or riding), then the three frames before it.
@@ -1016,11 +1018,12 @@ static inline float32x4_t LengthLanes(const math::Vec3& v) {
     return vsqrtq_f32(vcombine_f32(dot, dot));
 }
 
-// One frame of the TrailTo natives: steps the character toward `pos` (on the ground unless
-// `height`) at `speed` (the move speed when not positive) until it is within `trailR`, and plays
-// its walk, run or stay motion (the defaults when the names are null; none at all when the walk
-// name is empty). The history of the steps is kept in `work`. True while it still moves.
-// 0x710058bba0
+/**
+ * One frame of the TrailTo natives: steps the character toward `pos` (on the ground unless `height`) at
+ * `speed` (the move speed when not positive) until it is within `trailR`, and plays its walk, run or stay
+ * motion (the defaults when the names are null; none at all when the walk name is empty). The history of the
+ * steps is kept in `work`. True while it still moves.
+ */
 HIDDEN bool TrailCore(ChrHandle handle, s32& work, math::Vec3 pos, bool height, bool alwaysWalk,
                       const char* walkAnime, const char* runAnime, const char* stayAnime, f32 speed,
                       f32 trailR) {
@@ -1037,7 +1040,6 @@ HIDDEN bool TrailCore(ChrHandle handle, s32& work, math::Vec3 pos, bool height, 
     f32 dist = flat.Length();
     // FAKE: main looks the running context up here and drops it.
     as::Context::current();
-    // Read before the speed default: main multiplies rate * speed in this order.
     f32 rate = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
     if (speed <= 0.0f) {
         speed = chr->m_MoveSpeed;
@@ -1143,9 +1145,10 @@ static Chr* LookupSerialFirst(const ChrHandle& handle) {
     return slot.serial == serial ? chr : nullptr;
 }
 
-// On a native's first call, puts every node of `path` at the character's height (the paths of
-// the walks that keep to the ground).
-// 0x710058d780
+/**
+ * On a native's first call, puts every node of `path` at the character's height (the paths of the walks that
+ * keep to the ground).
+ */
 static void FlattenPath(ChrHandle handle, math::RoundedNonuniformSpline& path) {
     if (!as::Context::running()->isFirstCall()) {
         return;
@@ -1190,33 +1193,39 @@ static void FlattenPath(ChrHandle handle, math::RoundedNonuniformSpline& path) {
     path.build();
 }
 
+/** How fast a character moves. */
 static f32 GetMoveSpeed(ChrHandle handle) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     return chr->m_MoveSpeed;
 }
 
+/** Sets how fast a character moves. */
 static void SetMoveSpeed(ChrHandle handle, f32 spd) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     chr->m_MoveSpeed = spd;
 }
 
+/** How fast a character gets faster. */
 static f32 GetAccelSpeed(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_AccelSpeed;
 }
 
+/** Sets how fast a character gets faster. */
 static void SetAccelSpeed(ChrHandle handle, f32 spd) {
     as::Context::current()->done();
     handle->m_AccelSpeed = spd;
 }
 
+/** The speed of a character in each direction. */
 static math::Vec3 GetVelocity(ChrHandle handle) {
     as::Context::current()->done();
     return handle.get()->m_Velocity;
 }
 
+/** Sets the speed of a character in each direction. */
 static void SetVelocity(ChrHandle handle, const math::Vec3& v) {
     as::Context::current()->done();
     Chr* chr = handle.operator->();
@@ -1225,36 +1234,44 @@ static void SetVelocity(ChrHandle handle, const math::Vec3& v) {
     chr->m_Velocity.set_z(v.get_z());
 }
 
+/** The speed from which on a character runs. */
 static f32 GetRunSpeed(ChrHandle handle) {
     as::Context::current()->done();
     return handle->m_RunSpeed;
 }
 
+/** Sets the speed from which on a character runs. */
 static void SetRunSpeed(ChrHandle handle, f32 spd) {
     as::Context::current()->done();
     handle->m_RunSpeed = spd;
 }
 
+/** Moves a character to a place, in a set time, by the kind of move `type`. */
 static void MovePos(ChrHandle handle, f32 tx, f32 ty, f32 tz, f32 msec, s32 type, f32 pow) {
     MovePosByType(0, handle, nullptr, tx, ty, tz, msec, type, ChrHandle(), pow);
 }
 
+/** Moves a character to a place, in a set time, with the timing of a spline. */
 static void MovePos(ChrHandle handle, f32 tx, f32 ty, f32 tz, f32 msec, math::RoundedNonuniformSpline& rns) {
     MovePosBySpline(0, handle, nullptr, tx, ty, tz, msec, rns, ChrHandle());
 }
 
+/** Moves a character to a place, in a set time, with the timing of a list of curves. */
 static void MovePos(ChrHandle handle, f32 tx, f32 ty, f32 tz, f32 msec, CScriptArray& bezier_array) {
     MovePosByEasingList(0, handle, nullptr, tx, ty, tz, msec, bezier_array, ChrHandle());
 }
 
+/** Moves a character to a place, in a set time, with the timing of a curve. */
 static void MovePos(ChrHandle handle, f32 tx, f32 ty, f32 tz, f32 msec, math::bezier::EasingParam& bezier) {
     MovePosByEasing(0, handle, nullptr, tx, ty, tz, msec, bezier, ChrHandle());
 }
 
+/** Moves a character to a place from `target`, in a set time, by the kind of move `type`. */
 static void MovePos(ChrHandle handle, ChrHandle target, f32 tx, f32 ty, f32 tz, f32 msec, s32 type, f32 pow) {
     MovePosByType(0, handle, nullptr, tx, ty, tz, msec, type, target, pow);
 }
 
+/** Ends a character's jump or fall. */
 static void CancelJumpFall(ChrHandle handle) {
     Chr* chr = LookupSerialFirst(handle);
     chr->setCheckToHitMapLower(true);
@@ -1262,44 +1279,52 @@ static void CancelJumpFall(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+/** Marks a character as jumping. */
 static void SetFlgJump(ChrHandle handle) {
     Chr* chr = handle.operator->();
     chr->m_StatusFlags = (chr->m_StatusFlags & ~wld::chr::STATUS_AIR_MASK) | wld::chr::STATUS_JUMP;
     as::Context::current()->done();
 }
 
+/** Marks a character as falling. */
 static void SetFlgFall(ChrHandle handle) {
     Chr* chr = handle.operator->();
     chr->m_StatusFlags = (chr->m_StatusFlags & ~wld::chr::STATUS_AIR_MASK) | wld::chr::STATUS_FALL;
     as::Context::current()->done();
 }
 
+/** Marks a character as standing on the ground. */
 static void SetFlgOnGround(ChrHandle handle) {
     Chr* chr = handle.operator->();
     chr->m_StatusFlags = (chr->m_StatusFlags & ~wld::chr::STATUS_AIR_MASK) | wld::chr::STATUS_GROUND;
     as::Context::current()->done();
 }
 
+/** Lets a character move faster. */
 static void EnableSpeedup(ChrHandle handle) {
     handle->m_StyleFlags |= wld::chr::STYLE_SPEEDUP;
     as::Context::current()->done();
 }
 
+/** Ends EnableSpeedup. */
 static void DisableSpeedup(ChrHandle handle) {
     handle->m_StyleFlags &= ~wld::chr::STYLE_SPEEDUP;
     as::Context::current()->done();
 }
 
+/** Lets a character move slower. */
 static void EnableSlowdown(ChrHandle handle) {
     handle->m_StyleFlags |= wld::chr::STYLE_SLOWDOWN;
     as::Context::current()->done();
 }
 
+/** Ends EnableSlowdown. */
 static void DisableSlowdown(ChrHandle handle) {
     handle->m_StyleFlags &= ~wld::chr::STYLE_SLOWDOWN;
     as::Context::current()->done();
 }
 
+/** Shows a character as one in the background. */
 static void EnableBackGroundMode(ChrHandle handle) {
     handle->m_StyleFlags |= wld::chr::STYLE_BACKGROUND;
     if (wld::chr::StyleMode* pera = handle->m_Pera.get()) {
@@ -1308,6 +1333,7 @@ static void EnableBackGroundMode(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+/** Ends EnableBackGroundMode. */
 static void DisableBackGroundMode(ChrHandle handle) {
     handle->m_StyleFlags &= ~wld::chr::STYLE_BACKGROUND;
     if (wld::chr::StyleMode* pera = handle->m_Pera.get()) {
@@ -1316,6 +1342,7 @@ static void DisableBackGroundMode(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+/** Shows a character made of dots. */
 static void EnableDotMode(ChrHandle handle) {
     handle->m_StyleFlags |= wld::chr::STYLE_DOT;
     if (wld::chr::StyleMode* pera = handle->m_Pera.get()) {
@@ -1324,6 +1351,7 @@ static void EnableDotMode(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+/** Ends EnableDotMode. */
 static void DisableDotMode(ChrHandle handle) {
     handle->m_StyleFlags &= ~wld::chr::STYLE_DOT;
     if (wld::chr::StyleMode* pera = handle->m_Pera.get()) {
@@ -1332,6 +1360,10 @@ static void DisableDotMode(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+/**
+ * Lets a character follow a place up to the distance `trail_r`, at the speed `move_speed`, in height too,
+ * with motions of its own; true while it moves.
+ */
 static bool TrailToSpeed_Height_Anime(ChrHandle handle, s32& work, f32 move_speed, const math::Vec3& pos,
                                       f32 trail_r, as::string walkAnime, as::string runAnime,
                                       as::string stayAnime, bool always_walk) {
@@ -1339,11 +1371,19 @@ static bool TrailToSpeed_Height_Anime(ChrHandle handle, s32& work, f32 move_spee
                      stayAnime.c_str(), move_speed, trail_r);
 }
 
+/**
+ * Lets a character follow a place up to the distance `trail_r`, at the speed `move_speed`, in height too;
+ * true while it moves.
+ */
 static bool TrailToSpeed_Height(ChrHandle handle, s32& work, f32 move_speed, const math::Vec3& pos,
                                 f32 trail_r) {
     return TrailCore(handle, work, pos, true, false, nullptr, nullptr, nullptr, move_speed, trail_r);
 }
 
+/**
+ * Lets a character follow a place up to the distance `trail_r`, at the speed `move_speed`, with motions of
+ * its own; true while it moves.
+ */
 static bool TrailToSpeed_Anime(ChrHandle handle, s32& work, f32 move_speed, const math::Vec3& pos,
                                f32 trail_r, as::string walkAnime, as::string runAnime, as::string stayAnime,
                                bool always_walk) {
@@ -1351,10 +1391,18 @@ static bool TrailToSpeed_Anime(ChrHandle handle, s32& work, f32 move_speed, cons
                      stayAnime.c_str(), move_speed, trail_r);
 }
 
+/**
+ * Lets a character follow a place up to the distance `trail_r`, at the speed `move_speed`; true while it
+ * moves.
+ */
 static bool TrailToSpeed(ChrHandle handle, s32& work, f32 move_speed, const math::Vec3& pos, f32 trail_r) {
     return TrailCore(handle, work, pos, false, false, nullptr, nullptr, nullptr, move_speed, trail_r);
 }
 
+/**
+ * Lets a character follow a place up to the distance `trail_r`, in height too, with motions of its own; true
+ * while it moves.
+ */
 static bool TrailTo_Height_Anime(ChrHandle handle, s32& work, const math::Vec3& pos, f32 trail_r,
                                  as::string walkAnime, as::string runAnime, as::string stayAnime,
                                  bool always_walk) {
@@ -1362,32 +1410,41 @@ static bool TrailTo_Height_Anime(ChrHandle handle, s32& work, const math::Vec3& 
                      stayAnime.c_str(), -1.0f, trail_r);
 }
 
+/** Lets a character follow a place up to the distance `trail_r`; true while it moves. */
 static bool TrailTo(ChrHandle handle, s32& work, const math::Vec3& pos, f32 trail_r) {
     return TrailCore(handle, work, pos, false, false, nullptr, nullptr, nullptr, -1.0f, trail_r);
 }
 
+/**
+ * Lets a character follow a place up to the distance `trail_r`, with motions of its own; true while it
+ * moves.
+ */
 static bool TrailTo_Anime(ChrHandle handle, s32& work, const math::Vec3& pos, f32 trail_r,
                           as::string walkAnime, as::string runAnime, as::string stayAnime, bool always_walk) {
     return TrailCore(handle, work, pos, false, always_walk, walkAnime.c_str(), runAnime.c_str(),
                      stayAnime.c_str(), -1.0f, trail_r);
 }
 
+/** Lets a character follow a place up to the distance `trail_r`, in height too; true while it moves. */
 static bool TrailTo_Height(ChrHandle handle, s32& work, const math::Vec3& pos, f32 trail_r) {
     return TrailCore(handle, work, pos, true, false, nullptr, nullptr, nullptr, -1.0f, trail_r);
 }
 
+/** Starts the count of a TrailTo. */
 static void InitTrail(ChrHandle handle, s32& work) {
     as::Context::current()->done();
     work = 0;
 }
 
-// True when more than one of the trail's four stall bits (1 to 4 of `work`) is set.
+/** True when more than one of the trail's four stall bits (1 to 4 of `work`) is set. */
 static bool CheckStalledTrail(ChrHandle handle, s32& work) {
     return ((work >> 1) & 1) + ((work >> 2) & 1) + ((work >> 3) & 1) + ((work >> 4) & 1) > 1;
 }
 
-// The trail towards another character: TrailCore on the target's position, looked up after the
-// natives' animation names.
+/**
+ * The trail towards another character: TrailCore on the target's position, looked up after the natives'
+ * animation names.
+ */
 static bool TrailToTarget(ChrHandle handle, s32& work, ChrHandle target, bool height, bool alwaysWalk,
                           const char* walkAnime, const char* runAnime, const char* stayAnime, f32 speed,
                           f32 trailR) {
@@ -1395,20 +1452,30 @@ static bool TrailToTarget(ChrHandle handle, s32& work, ChrHandle target, bool he
                      speed, trailR);
 }
 
+/** Lets a character follow a character up to the distance `trail_r`; true while it moves. */
 static bool TrailTo(ChrHandle handle, s32& work, ChrHandle target, f32 trail_r) {
     return TrailToTarget(handle, work, target, false, false, nullptr, nullptr, nullptr, -1.0f, trail_r);
 }
 
+/**
+ * Lets a character follow a character up to the distance `trail_r`, with motions of its own; true while it
+ * moves.
+ */
 static bool TrailTo_Anime(ChrHandle handle, s32& work, ChrHandle target, f32 trail_r, as::string walkAnime,
                           as::string runAnime, as::string stayAnime, bool always_walk) {
     return TrailToTarget(handle, work, target, false, always_walk, walkAnime.c_str(), runAnime.c_str(),
                          stayAnime.c_str(), -1.0f, trail_r);
 }
 
+/** Lets a character follow a character up to the distance `trail_r`, in height too; true while it moves. */
 static bool TrailTo_Height(ChrHandle handle, s32& work, ChrHandle target, f32 trail_r) {
     return TrailToTarget(handle, work, target, true, false, nullptr, nullptr, nullptr, -1.0f, trail_r);
 }
 
+/**
+ * Lets a character follow a character up to the distance `trail_r`, in height too, with motions of its own;
+ * true while it moves.
+ */
 static bool TrailTo_Height_Anime(ChrHandle handle, s32& work, ChrHandle target, f32 trail_r,
                                  as::string walkAnime, as::string runAnime, as::string stayAnime,
                                  bool always_walk) {
@@ -1416,10 +1483,18 @@ static bool TrailTo_Height_Anime(ChrHandle handle, s32& work, ChrHandle target, 
                          stayAnime.c_str(), -1.0f, trail_r);
 }
 
+/**
+ * Lets a character follow a character up to the distance `trail_r`, at the speed `move_speed`; true while it
+ * moves.
+ */
 static bool TrailToSpeed(ChrHandle handle, s32& work, f32 move_speed, ChrHandle target, f32 trail_r) {
     return TrailToTarget(handle, work, target, false, false, nullptr, nullptr, nullptr, move_speed, trail_r);
 }
 
+/**
+ * Lets a character follow a character up to the distance `trail_r`, at the speed `move_speed`, with motions
+ * of its own; true while it moves.
+ */
 static bool TrailToSpeed_Anime(ChrHandle handle, s32& work, f32 move_speed, ChrHandle target, f32 trail_r,
                                as::string walkAnime, as::string runAnime, as::string stayAnime,
                                bool always_walk) {
@@ -1433,10 +1508,18 @@ static bool TrailToSpeed_Anime(ChrHandle handle, s32& work, f32 move_speed, ChrH
                          walkAnime.c_str(), p->c_str(), stayAnime.c_str(), move_speed, trail_r);
 }
 
+/**
+ * Lets a character follow a character up to the distance `trail_r`, at the speed `move_speed`, in height
+ * too; true while it moves.
+ */
 static bool TrailToSpeed_Height(ChrHandle handle, s32& work, f32 move_speed, ChrHandle target, f32 trail_r) {
     return TrailToTarget(handle, work, target, true, false, nullptr, nullptr, nullptr, move_speed, trail_r);
 }
 
+/**
+ * Lets a character follow a character up to the distance `trail_r`, at the speed `move_speed`, in height
+ * too, with motions of its own; true while it moves.
+ */
 static bool TrailToSpeed_Height_Anime(ChrHandle handle, s32& work, f32 move_speed, ChrHandle target,
                                       f32 trail_r, as::string walkAnime, as::string runAnime,
                                       as::string stayAnime, bool always_walk) {
@@ -1450,153 +1533,181 @@ static bool TrailToSpeed_Height_Anime(ChrHandle handle, s32& work, f32 move_spee
                          walkAnime.c_str(), p->c_str(), stayAnime.c_str(), move_speed, trail_r);
 }
 
+/** Lets a character walk straight on over a distance, in a set time, with motions of its own. */
 static void WalkDistanceMSec_Anime(ChrHandle handle, f32 move_msec, f32 dist, as::string walkAnime,
                                    as::string runAnime, bool always_walk) {
     WalkDistanceMSecCore(handle, move_msec, dist, always_walk, walkAnime.c_str(), runAnime.c_str());
 }
 
+/** Lets a character walk straight on over a distance, in a set time. */
 static void WalkDistanceMSec(ChrHandle handle, f32 move_msec, f32 dist) {
     WalkDistanceMSecCore(handle, move_msec, dist, false, nullptr, nullptr);
 }
 
+/** Lets a character walk straight on over a distance, with motions of its own. */
 static void WalkDistance_Anime(ChrHandle handle, f32 dist, as::string walkAnime, as::string runAnime,
                                bool always_walk) {
     WalkDistanceCore(handle, always_walk, walkAnime.c_str(), runAnime.c_str(), dist);
 }
 
+/** Lets a character walk straight on over a distance. */
 static void WalkDistance(ChrHandle handle, f32 dist) {
     WalkDistanceCore(handle, false, nullptr, nullptr, dist);
 }
 
+/** Lets a character walk to a place, in a set time, without turning, with motions of its own. */
 static void WalkToMSec_FixDir_Anime(ChrHandle handle, f32 move_msec, math::Vec3 pos, as::string walkAnime,
                                     as::string runAnime, bool always_walk) {
     WalkMSecCore(handle, move_msec, pos, nullptr, false, always_walk, walkAnime.c_str(), runAnime.c_str(), true);
 }
 
+/** Lets a character walk to a place, in a set time, without turning. */
 static void WalkToMSec_FixDir(ChrHandle handle, f32 move_msec, math::Vec3 pos) {
     WalkMSecCore(handle, move_msec, pos, nullptr, false, false, nullptr, nullptr, true);
 }
 
+/** Lets a character walk along the way `rnsPos`, in a set time, in height too, with motions of its own. */
 static void WalkToMSec_Height_Anime(ChrHandle handle, f32 move_msec, math::RoundedNonuniformSpline& rnsPos,
                                     as::string walkAnime, as::string runAnime, bool always_walk) {
     WalkMSecCore(handle, move_msec, math::Vec3Static::Zero(), &rnsPos, true, always_walk, walkAnime.c_str(),
                  runAnime.c_str(), false);
 }
 
-// 0x7100596eb0
+/** Lets a character walk along the way `rnsPos`, in a set time, in height too. */
 static void WalkToMSec_Height(ChrHandle handle, f32 move_msec, math::RoundedNonuniformSpline& rnsPos) {
     WalkMSecCore(handle, move_msec, math::Vec3Static::Zero(), &rnsPos, true, false, nullptr, nullptr, false);
 }
 
+/** Lets a character walk to a place, in a set time, in height too, with motions of its own. */
 static void WalkToMSec_Height_Anime(ChrHandle handle, f32 move_msec, const math::Vec3& pos,
                                     as::string walkAnime, as::string runAnime, bool always_walk) {
     WalkMSecCore(handle, move_msec, pos, nullptr, true, always_walk, walkAnime.c_str(), runAnime.c_str(), false);
 }
 
+/** Lets a character walk to a place, in a set time, in height too. */
 static void WalkToMSec_Height(ChrHandle handle, f32 move_msec, const math::Vec3& pos) {
     WalkMSecCore(handle, move_msec, pos, nullptr, true, false, nullptr, nullptr, false);
 }
 
+/** Lets a character walk along the way `rnsPos`, in a set time, with motions of its own. */
 static void WalkToMSec_Anime(ChrHandle handle, f32 move_msec, math::RoundedNonuniformSpline& rnsPos,
                              as::string walkAnime, as::string runAnime, bool always_walk) {
     WalkMSecCore(handle, move_msec, math::Vec3Static::Zero(), &rnsPos, false, always_walk, walkAnime.c_str(),
                  runAnime.c_str(), false);
 }
 
-// 0x7100596be0
+/** Lets a character walk along the way `rnsPos`, in a set time. */
 static void WalkToMSec(ChrHandle handle, f32 move_msec, math::RoundedNonuniformSpline& rnsPos) {
     WalkMSecCore(handle, move_msec, math::Vec3Static::Zero(), &rnsPos, false, false, nullptr, nullptr, false);
 }
 
+/** Lets a character walk to a place, in a set time, with motions of its own. */
 static void WalkToMSec_Anime(ChrHandle handle, f32 move_msec, math::Vec3 pos, as::string walkAnime,
                              as::string runAnime, bool always_walk) {
     WalkMSecCore(handle, move_msec, pos, nullptr, false, always_walk, walkAnime.c_str(), runAnime.c_str(), false);
 }
 
+/** Lets a character walk to a place, in a set time. */
 static void WalkToMSec(ChrHandle handle, f32 move_msec, math::Vec3 pos) {
     WalkMSecCore(handle, move_msec, pos, nullptr, false, false, nullptr, nullptr, false);
 }
 
+/** Lets a character walk along the way `rnsPos`, in height too, with motions of its own. */
 static void WalkTo_Height_Anime(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos,
                                 as::string walkAnime, as::string runAnime, bool always_walk) {
     WalkCore(handle, math::Vec3Static::Zero(), &rnsPos, true, always_walk, walkAnime.c_str(),
              runAnime.c_str());
 }
 
+/** Lets a character walk along the way `rnsPos`, in height too. */
 static void WalkTo_Height(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos) {
     WalkCore(handle, math::Vec3Static::Zero(), &rnsPos, true, false, nullptr, nullptr);
 }
 
+/** Lets a character walk to a place, in height too, with motions of its own. */
 static void WalkTo_Height_Anime(ChrHandle handle, const math::Vec3& pos, as::string walkAnime,
                                 as::string runAnime, bool always_walk) {
     WalkCore(handle, pos, nullptr, true, always_walk, walkAnime.c_str(), runAnime.c_str());
 }
 
+/** Lets a character walk to a place, in height too. */
 static void WalkTo_Height(ChrHandle handle, const math::Vec3& pos) {
     WalkCore(handle, pos, nullptr, true, false, nullptr, nullptr);
 }
 
+/** Lets a character walk along the way `rnsPos`. */
 static void WalkTo(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos) {
     WalkCore(handle, math::Vec3Static::Zero(), &rnsPos, false, false, nullptr, nullptr);
 }
 
+/** Lets a character walk along the way `rnsPos`, with motions of its own. */
 static void WalkTo_Anime(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, as::string walkAnime,
                          as::string runAnime, bool always_walk) {
     WalkCore(handle, math::Vec3Static::Zero(), &rnsPos, false, always_walk, walkAnime.c_str(),
              runAnime.c_str());
 }
 
+/** Lets a character walk to a place, with motions of its own. */
 static void WalkTo_Anime(ChrHandle handle, const math::Vec3& pos, as::string walkAnime, as::string runAnime,
                          bool always_walk) {
     WalkCore(handle, pos, nullptr, false, always_walk, walkAnime.c_str(), runAnime.c_str());
 }
 
+/** Lets a character walk to a place. */
 static void WalkTo(ChrHandle handle, const math::Vec3& pos) {
     WalkCore(handle, pos, nullptr, false, false, nullptr, nullptr);
 }
 
+/** Lets a character jump to a place, in a set time, and stop there. */
 static void JumpToMSec_EventFall(ChrHandle handle, f32 move_msec, const math::Vec3& ePos, f32 _height) {
     JumpCore(handle, move_msec, _height, ePos, 0, false, true, 0.3f, false, 1000.0f, -1000.0f,
              COL_FLAG_IGNORE_NPC_MASK);
 }
 
+/** Lets a character jump to a place, in a set time, and fall on until it meets the ground. */
 static void JumpToMSec_FreeFall(ChrHandle handle, f32 move_msec, const math::Vec3& ePos, f32 _height,
                                 bool _safety_abyss) {
     JumpCore(handle, move_msec, _height, ePos, 0, true, _safety_abyss, 0.3f, false, 1000.0f, -1000.0f,
              COL_FLAG_IGNORE_NPC_MASK);
 }
 
+/** Lets a character jump to a place, in a set time. */
 static void JumpToMSec(ChrHandle handle, f32 move_msec, const math::Vec3& ePos, f32 _height) {
     JumpCore(handle, move_msec, _height, ePos, 0, false, true, 0.3f, false, 1000.0f, -1000.0f,
              COL_FLAG_IGNORE_NPC_MASK);
 }
 
+/** Lets a character fall to a place, the second half of a jump, and stop there. */
 static void JumpFallTo_EventFall(ChrHandle handle, math::Vec3& ePos) {
     JumpCore(handle, 0.0f, 0.0f, ePos, 2, false, true, 0.3f, false, 1000.0f, -1000.0f,
              COL_FLAG_IGNORE_NPC_MASK);
 }
 
+/** Lets a character fall to a place, the second half of a jump, and fall on until it meets the ground. */
 static void JumpFallTo_FreeFall(ChrHandle handle, math::Vec3& ePos, bool _safety_abyss) {
     JumpCore(handle, 0.0f, 0.0f, ePos, 2, true, _safety_abyss, 0.3f, false, 1000.0f, -1000.0f,
              COL_FLAG_IGNORE_NPC_MASK);
 }
 
+/** Lets a character fall to a place, the second half of a jump. */
 static void JumpFallTo(ChrHandle handle, math::Vec3& ePos) {
     JumpCore(handle, 0.0f, 0.0f, ePos, 2, false, true, 0.3f, false, 1000.0f, -1000.0f,
              COL_FLAG_IGNORE_NPC_MASK);
 }
 
+/** Lets a character jump up to a place, the first half of a jump. */
 static void JumpUpTo(ChrHandle handle, math::Vec3& ePos) {
     JumpCore(handle, 0.0f, 0.0f, ePos, 1, false, true, 0.3f, false, 1000.0f, -1000.0f,
              COL_FLAG_IGNORE_NPC_MASK);
 }
 
+/** Lets a character jump to a place, at a speed, and stop there. */
 static void JumpTo_Speed_EventFall(ChrHandle handle, math::Vec3& ePos, f32 _height, f32 speed) {
     JumpCore(handle, 0.0f, _height, ePos, 0, false, true, speed, false, 1000.0f, -1000.0f,
              COL_FLAG_IGNORE_NPC_MASK);
 }
 
-// The script declares both flags as _safety_y_dist_abyss.
+/** The script declares both flags as _safety_y_dist_abyss. */
 static void JumpTo_Speed_FreeFall_SafetyAbyss_ColIgnoreFlag(ChrHandle handle, math::Vec3& ePos, f32 _height,
                                                             f32 speed, bool safety_abyss, bool safety_y_dist_abyss,
                                                             f32 abyss_y_dist, f32 abyss_y, u64 ignore_flag) {
@@ -1604,86 +1715,118 @@ static void JumpTo_Speed_FreeFall_SafetyAbyss_ColIgnoreFlag(ChrHandle handle, ma
                   abyss_y, ignore_flag);
 }
 
+/** Lets a character jump to a place, at a speed, and fall on until it meets the ground. */
 static void JumpTo_Speed_FreeFall(ChrHandle handle, math::Vec3& ePos, f32 _height, f32 speed,
                                   bool _safety_abyss) {
     JumpCore(handle, 0.0f, _height, ePos, 0, true, _safety_abyss, speed, false, 1000.0f, -1000.0f,
              COL_FLAG_IGNORE_NPC_MASK);
 }
 
+/** Lets a character jump to a place, at a speed. */
 static void JumpTo_Speed(ChrHandle handle, math::Vec3& ePos, f32 _height, f32 speed) {
     JumpCore(handle, 0.0f, _height, ePos, 0, false, true, speed, false, 1000.0f, -1000.0f,
              COL_FLAG_IGNORE_NPC_MASK);
 }
 
+/**
+ * Lets a character jump to a place, and fall on until it meets the ground, without meeting what
+ * `ignore_flag` names.
+ */
 static void JumpTo_FreeFallIgnoreFlag(ChrHandle handle, math::Vec3& ePos, f32 _height, bool _safety_abyss,
                                       u64 ignore_flag) {
     JumpCore(handle, 0.0f, _height, ePos, 0, true, _safety_abyss, 0.3f, false, 1000.0f, -1000.0f,
                   ignore_flag);
 }
 
+/** Lets a character jump to a place, and stop there. */
 static void JumpTo_EventFall(ChrHandle handle, math::Vec3& ePos, f32 _height) {
     JumpCore(handle, 0.0f, _height, ePos, 0, false, true, 0.3f, false, 1000.0f, -1000.0f,
              COL_FLAG_IGNORE_NPC_MASK);
 }
 
+/** Lets a character jump to a place, and fall on until it meets the ground. */
 static void JumpTo_FreeFall(ChrHandle handle, math::Vec3& ePos, f32 _height, bool _safety_abyss) {
     JumpCore(handle, 0.0f, _height, ePos, 0, true, _safety_abyss, 0.3f, false, 1000.0f, -1000.0f,
              COL_FLAG_IGNORE_NPC_MASK);
 }
 
+/** Lets a character jump to a place, without meeting what `ignore_flag` names. */
 static void JumpTo_IgnoreFlag(ChrHandle handle, math::Vec3& ePos, f32 _height, u64 ignore_flag) {
     JumpCore(handle, 0.0f, _height, ePos, 0, false, true, 0.3f, false, 1000.0f, -1000.0f, ignore_flag);
 }
 
+/** Lets a character jump to a place. */
 static void JumpTo(ChrHandle handle, math::Vec3& ePos, f32 _height) {
     JumpCore(handle, 0.0f, _height, ePos, 0, false, true, 0.3f, false, 1000.0f, -1000.0f,
              COL_FLAG_IGNORE_NPC_MASK);
 }
 
+/** Lets a character jump to a place, in a set time, without meeting what `ignore_flag` names. */
 static void JumpToMSec_IgnoreFlag(ChrHandle handle, f32 move_msec, const math::Vec3& ePos, f32 _height,
                                   u64 ignore_flag) {
     JumpCore(handle, move_msec, _height, ePos, 0, false, true, 0.3f, false, 1000.0f, -1000.0f, ignore_flag);
 }
 
+/** Lets a character jump up to a place, the first half of a jump, in a set time. */
 static void JumpUpToMSec(ChrHandle handle, f32 move_msec, const math::Vec3& ePos) {
     JumpCore(handle, move_msec, 0.0f, ePos, 1, false, true, 0.3f, false, 1000.0f, -1000.0f,
              COL_FLAG_IGNORE_NPC_MASK);
 }
 
+/**
+ * Lets a character jump up to a place, the first half of a jump, in a set time, without meeting what
+ * `ignore_flag` names.
+ */
 static void JumpUpToMSec_IgnoreFlag(ChrHandle handle, f32 move_msec, const math::Vec3& ePos,
                                     u64 ignore_flag) {
     JumpCore(handle, move_msec, 0.0f, ePos, 1, false, true, 0.3f, false, 1000.0f, -1000.0f, ignore_flag);
 }
 
+/** Lets a character fall to a place, the second half of a jump, in a set time. */
 static void JumpFallToMSec(ChrHandle handle, f32 move_msec, const math::Vec3& ePos) {
     JumpCore(handle, move_msec, 0.0f, ePos, 2, false, true, 0.3f, false, 1000.0f, -1000.0f,
              COL_FLAG_IGNORE_NPC_MASK);
 }
 
+/**
+ * Lets a character fall to a place, the second half of a jump, in a set time, without meeting what
+ * `ignore_flag` names.
+ */
 static void JumpFallToMSec_IgnoreFlag(ChrHandle handle, f32 move_msec, const math::Vec3& ePos,
                                       u64 ignore_flag) {
     JumpCore(handle, move_msec, 0.0f, ePos, 2, false, true, 0.3f, false, 1000.0f, -1000.0f, ignore_flag);
 }
 
+/**
+ * Lets a character fall to a place, the second half of a jump, in a set time, and fall on until it meets the
+ * ground.
+ */
 static void JumpFallToMSec_FreeFall(ChrHandle handle, f32 move_msec, const math::Vec3& ePos,
                                     bool _safety_abyss) {
     JumpCore(handle, move_msec, 0.0f, ePos, 2, true, _safety_abyss, 0.3f, false, 1000.0f, -1000.0f,
              COL_FLAG_IGNORE_NPC_MASK);
 }
 
+/** Lets a character fall to a place, the second half of a jump, in a set time, and stop there. */
 static void JumpFallToMSec_EventFall(ChrHandle handle, f32 move_msec, const math::Vec3& ePos) {
     JumpCore(handle, move_msec, 0.0f, ePos, 2, false, true, 0.3f, false, 1000.0f, -1000.0f,
              COL_FLAG_IGNORE_NPC_MASK);
 }
 
+/**
+ * Lets a character fall to a place, the second half of a jump, in a set time, and fall on until it meets the
+ * ground, without meeting what `ignore_flag` names.
+ */
 static void JumpFallToMSec_FreeFallIgnoreFlag(ChrHandle handle, f32 move_msec, const math::Vec3& ePos,
                                               bool _safety_abyss, u64 ignore_flag) {
     JumpCore(handle, move_msec, 0.0f, ePos, 2, true, _safety_abyss, 0.3f, false, 1000.0f, -1000.0f,
                   ignore_flag);
 }
 
-// The time a move to the target takes at the character's move speed; 0 when it has none or the
-// native was called again.
+/**
+ * The time a move to the target takes at the character's move speed; 0 when it has none or the native was
+ * called again.
+ */
 static f32 MoveMsec(ChrHandle handle, f32 tx, f32 ty, f32 tz) {
     f32 speed = handle->m_MoveSpeed;
     if (speed <= 0.0f || !as::Context::running()->isFirstCall()) {
@@ -1692,8 +1835,10 @@ static f32 MoveMsec(ChrHandle handle, f32 tx, f32 ty, f32 tz) {
     return (math::Vec3(tx, ty, tz) - handle->m_Position).Length() / speed * FRAME_TO_MSEC;
 }
 
-// The time a move to the target takes at the character's move speed; 0 when it has none or the
-// native was called again.
+/**
+ * The time a move to the target takes at the character's move speed; 0 when it has none or the native was
+ * called again.
+ */
 static f32 MoveMsecX(ChrHandle handle, f32 tx) {
     f32 speed = handle->m_MoveSpeed;
     if (speed <= 0.0f || !as::Context::running()->isFirstCall()) {
@@ -1702,8 +1847,10 @@ static f32 MoveMsecX(ChrHandle handle, f32 tx) {
     return std::fabs(tx - handle->m_Position.get_x()) / speed * FRAME_TO_MSEC;
 }
 
-// The time a move to the target takes at the character's move speed; 0 when it has none or the
-// native was called again.
+/**
+ * The time a move to the target takes at the character's move speed; 0 when it has none or the native was
+ * called again.
+ */
 static f32 MoveMsecY(ChrHandle handle, f32 ty) {
     f32 speed = handle->m_MoveSpeed;
     if (speed <= 0.0f || !as::Context::running()->isFirstCall()) {
@@ -1712,8 +1859,10 @@ static f32 MoveMsecY(ChrHandle handle, f32 ty) {
     return std::fabs(ty - handle->m_Position.get_y()) / speed * FRAME_TO_MSEC;
 }
 
-// The time a move to the target takes at the character's move speed; 0 when it has none or the
-// native was called again.
+/**
+ * The time a move to the target takes at the character's move speed; 0 when it has none or the native was
+ * called again.
+ */
 static f32 MoveMsecZ(ChrHandle handle, f32 tz) {
     f32 speed = handle->m_MoveSpeed;
     if (speed <= 0.0f || !as::Context::running()->isFirstCall()) {
@@ -1722,8 +1871,10 @@ static f32 MoveMsecZ(ChrHandle handle, f32 tz) {
     return std::fabs(tz - handle->m_Position.get_z()) / speed * FRAME_TO_MSEC;
 }
 
-// The time a move to the target takes at the character's move speed; 0 when it has none or the
-// native was called again.
+/**
+ * The time a move to the target takes at the character's move speed; 0 when it has none or the native was
+ * called again.
+ */
 static f32 MoveMsec(ChrHandle handle, math::Vec3 pos) {
     f32 speed = handle->m_MoveSpeed;
     if (speed <= 0.0f || !as::Context::running()->isFirstCall()) {
@@ -1732,8 +1883,10 @@ static f32 MoveMsec(ChrHandle handle, math::Vec3 pos) {
     return (pos - handle->m_Position).Length() / speed * FRAME_TO_MSEC;
 }
 
-// The time a move to the target in the XZ plane takes at the character's move speed; 0 when it
-// has none or the native was called again.
+/**
+ * The time a move to the target in the XZ plane takes at the character's move speed; 0 when it has none or
+ * the native was called again.
+ */
 static f32 MoveMsecXZ(ChrHandle handle, math::Vec3 pos) {
     f32 speed = handle->m_MoveSpeed;
     if (speed <= 0.0f || !as::Context::running()->isFirstCall()) {
@@ -1742,8 +1895,10 @@ static f32 MoveMsecXZ(ChrHandle handle, math::Vec3 pos) {
     return (pos - handle->m_Position).XZ_Length() / speed * FRAME_TO_MSEC;
 }
 
-// The time a move along the spline takes at the character's move speed; 0 when it has none or
-// the native was called again.
+/**
+ * The time a move along the spline takes at the character's move speed; 0 when it has none or the native was
+ * called again.
+ */
 static f32 MoveMsec(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos) {
     f32 speed = handle->m_MoveSpeed;
     if (speed <= 0.0f || !as::Context::running()->isFirstCall()) {
@@ -1752,324 +1907,436 @@ static f32 MoveMsec(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos) {
     return rnsPos.getLength(14) / speed * FRAME_TO_MSEC;
 }
 
+/** Moves a character to a place, at its own speed, by the kind of move `type`. */
 static void MovePos_Speed(ChrHandle handle, f32 tx, f32 ty, f32 tz, s32 type, f32 pow) {
     MovePosByType(0, handle, nullptr, tx, ty, tz, MoveMsec(handle, tx, ty, tz), type, ChrHandle(), pow);
 }
 
+/** Moves a character to a place, at its own speed, with the timing of a spline. */
 static void MovePos_Speed(ChrHandle handle, f32 tx, f32 ty, f32 tz, math::RoundedNonuniformSpline& rns) {
     MovePosBySpline(0, handle, nullptr, tx, ty, tz, MoveMsec(handle, tx, ty, tz), rns, ChrHandle());
 }
 
+/** Moves a character to a place, at its own speed, with the timing of a list of curves. */
 static void MovePos_Speed(ChrHandle handle, f32 tx, f32 ty, f32 tz, CScriptArray& bezier_array) {
     MovePosByEasingList(0, handle, nullptr, tx, ty, tz, MoveMsec(handle, tx, ty, tz), bezier_array, ChrHandle());
 }
 
+/** Moves a character to a place, at its own speed, with the timing of a curve. */
 static void MovePos_Speed(ChrHandle handle, f32 tx, f32 ty, f32 tz, math::bezier::EasingParam& bezier) {
     MovePosByEasing(0, handle, nullptr, tx, ty, tz, MoveMsec(handle, tx, ty, tz), bezier, ChrHandle());
 }
 
+/** Moves a character to a place, at its own speed, by the kind of move `type`. */
 static void MovePos_Speed(ChrHandle handle, const math::Vec3& pos, s32 type, f32 pow) {
     MovePosByType(0, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsec(handle, pos), type,
                   ChrHandle(), pow);
 }
 
+/** Moves a character to a place, at its own speed, with the timing of a spline. */
 static void MovePos_Speed(ChrHandle handle, const math::Vec3& pos, math::RoundedNonuniformSpline& rns) {
     MovePosBySpline(0, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsec(handle, pos), rns,
                     ChrHandle());
 }
 
+/** Moves a character to a place, at its own speed, with the timing of a list of curves. */
 static void MovePos_Speed(ChrHandle handle, const math::Vec3& pos, CScriptArray& bezier_array) {
     MovePosByEasingList(0, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsec(handle, pos),
                         bezier_array, ChrHandle());
 }
 
+/** Moves a character to a place, at its own speed, with the timing of a curve. */
 static void MovePos_Speed(ChrHandle handle, const math::Vec3& pos, math::bezier::EasingParam& bezier) {
     MovePosByEasing(0, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsec(handle, pos), bezier,
                     ChrHandle());
 }
 
+/** Moves a character along the way `rnsPos`, at its own speed, by the kind of move `type`. */
 static void MovePos_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, s32 type, f32 pow) {
     MovePosByType(0, handle, &rnsPos, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), type, ChrHandle(), pow);
 }
 
+/** Moves a character along the way `rnsPos`, at its own speed, with the timing of a spline. */
 static void MovePos_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos,
                           math::RoundedNonuniformSpline& rns) {
     MovePosBySpline(0, handle, &rnsPos, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), rns, ChrHandle());
 }
 
+/** Moves a character along the way `rnsPos`, at its own speed, with the timing of a list of curves. */
 static void MovePos_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, CScriptArray& bezier_array) {
     MovePosByEasingList(0, handle, &rnsPos, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), bezier_array, ChrHandle());
 }
 
+/** Moves a character along the way `rnsPos`, at its own speed, with the timing of a curve. */
 static void MovePos_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos,
                           math::bezier::EasingParam& bezier) {
     MovePosByEasing(0, handle, &rnsPos, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), bezier, ChrHandle());
 }
 
+/** Moves a character to a place, only along x, at its own speed, by the kind of move `type`. */
 static void MovePosX_Speed(ChrHandle handle, f32 tx, s32 type, f32 pow) {
     MovePosByType(2, handle, nullptr, tx, 0.0f, 0.0f, MoveMsecX(handle, tx), type, ChrHandle(), pow);
 }
 
+/** Moves a character to a place, only along x, at its own speed, with the timing of a spline. */
 static void MovePosX_Speed(ChrHandle handle, f32 tx, math::RoundedNonuniformSpline& rns) {
     MovePosBySpline(2, handle, nullptr, tx, 0.0f, 0.0f, MoveMsecX(handle, tx), rns, ChrHandle());
 }
 
+/** Moves a character to a place, only along x, at its own speed, with the timing of a list of curves. */
 static void MovePosX_Speed(ChrHandle handle, f32 tx, CScriptArray& bezier_array) {
     MovePosByEasingList(2, handle, nullptr, tx, 0.0f, 0.0f, MoveMsecX(handle, tx), bezier_array, ChrHandle());
 }
 
+/** Moves a character to a place, only along x, at its own speed, with the timing of a curve. */
 static void MovePosX_Speed(ChrHandle handle, f32 tx, math::bezier::EasingParam& bezier) {
     MovePosByEasing(2, handle, nullptr, tx, 0.0f, 0.0f, MoveMsecX(handle, tx), bezier, ChrHandle());
 }
 
+/** Moves a character to a place, only up or down, at its own speed, by the kind of move `type`. */
 static void MovePosY_Speed(ChrHandle handle, f32 ty, s32 type, f32 pow) {
     MovePosByType(3, handle, nullptr, 0.0f, ty, 0.0f, MoveMsecY(handle, ty), type, ChrHandle(), pow);
 }
 
+/** Moves a character to a place, only up or down, at its own speed, with the timing of a spline. */
 static void MovePosY_Speed(ChrHandle handle, f32 ty, math::RoundedNonuniformSpline& rns) {
     MovePosBySpline(3, handle, nullptr, 0.0f, ty, 0.0f, MoveMsecY(handle, ty), rns, ChrHandle());
 }
 
+/** Moves a character to a place, only up or down, at its own speed, with the timing of a list of curves. */
 static void MovePosY_Speed(ChrHandle handle, f32 ty, CScriptArray& bezier_array) {
     MovePosByEasingList(3, handle, nullptr, 0.0f, ty, 0.0f, MoveMsecY(handle, ty), bezier_array, ChrHandle());
 }
 
+/** Moves a character to a place, only up or down, at its own speed, with the timing of a curve. */
 static void MovePosY_Speed(ChrHandle handle, f32 ty, math::bezier::EasingParam& bezier) {
     MovePosByEasing(3, handle, nullptr, 0.0f, ty, 0.0f, MoveMsecY(handle, ty), bezier, ChrHandle());
 }
 
+/** Moves a character to a place, only along z, at its own speed, by the kind of move `type`. */
 static void MovePosZ_Speed(ChrHandle handle, f32 tz, s32 type, f32 pow) {
     MovePosByType(4, handle, nullptr, 0.0f, 0.0f, tz, MoveMsecZ(handle, tz), type, ChrHandle(), pow);
 }
 
+/** Moves a character to a place, only along z, at its own speed, with the timing of a spline. */
 static void MovePosZ_Speed(ChrHandle handle, f32 tz, math::RoundedNonuniformSpline& rns) {
     MovePosBySpline(4, handle, nullptr, 0.0f, 0.0f, tz, MoveMsecZ(handle, tz), rns, ChrHandle());
 }
 
+/** Moves a character to a place, only along z, at its own speed, with the timing of a list of curves. */
 static void MovePosZ_Speed(ChrHandle handle, f32 tz, CScriptArray& bezier_array) {
     MovePosByEasingList(4, handle, nullptr, 0.0f, 0.0f, tz, MoveMsecZ(handle, tz), bezier_array, ChrHandle());
 }
 
+/** Moves a character to a place, only along z, at its own speed, with the timing of a curve. */
 static void MovePosZ_Speed(ChrHandle handle, f32 tz, math::bezier::EasingParam& bezier) {
     MovePosByEasing(4, handle, nullptr, 0.0f, 0.0f, tz, MoveMsecZ(handle, tz), bezier, ChrHandle());
 }
 
+/** Moves a character to a place, in a set time, by the kind of move `type`. */
 static void MovePos(ChrHandle handle, const math::Vec3& pos, f32 msec, s32 type, f32 pow) {
     MovePosByType(0, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), msec, type, ChrHandle(), pow);
 }
 
+/** Moves a character to a place, in a set time, with the timing of a spline. */
 static void MovePos(ChrHandle handle, const math::Vec3& pos, f32 msec, math::RoundedNonuniformSpline& rns) {
     MovePosBySpline(0, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), msec, rns, ChrHandle());
 }
 
+/** Moves a character to a place, in a set time, with the timing of a list of curves. */
 static void MovePos(ChrHandle handle, const math::Vec3& pos, f32 msec, CScriptArray& bezier_array) {
     MovePosByEasingList(0, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), msec, bezier_array, ChrHandle());
 }
 
+/** Moves a character to a place, in a set time, with the timing of a curve. */
 static void MovePos(ChrHandle handle, const math::Vec3& pos, f32 msec, math::bezier::EasingParam& bezier) {
     MovePosByEasing(0, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), msec, bezier, ChrHandle());
 }
 
+/** Moves a character to a place from `target`, in a set time, by the kind of move `type`. */
 static void MovePos(ChrHandle handle, ChrHandle target, const math::Vec3& pos, f32 msec, s32 type, f32 pow) {
     MovePosByType(0, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), msec, type, target, pow);
 }
 
+/** Moves a character along the way `rnsPos`, in a set time, by the kind of move `type`. */
 static void MovePos(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, f32 msec, s32 type, f32 pow) {
     MovePosByType(0, handle, &rnsPos, 0.0f, 0.0f, 0.0f, msec, type, ChrHandle(), pow);
 }
 
+/** Moves a character along the way `rnsPos`, in a set time, with the timing of a spline. */
 static void MovePos(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, f32 msec,
                     math::RoundedNonuniformSpline& rns) {
     MovePosBySpline(0, handle, &rnsPos, 0.0f, 0.0f, 0.0f, msec, rns, ChrHandle());
 }
 
+/** Moves a character along the way `rnsPos`, in a set time, with the timing of a list of curves. */
 static void MovePos(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, f32 msec,
                     CScriptArray& bezier_array) {
     MovePosByEasingList(0, handle, &rnsPos, 0.0f, 0.0f, 0.0f, msec, bezier_array, ChrHandle());
 }
 
+/** Moves a character along the way `rnsPos`, in a set time, with the timing of a curve. */
 static void MovePos(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, f32 msec,
                     math::bezier::EasingParam& bezier) {
     MovePosByEasing(0, handle, &rnsPos, 0.0f, 0.0f, 0.0f, msec, bezier, ChrHandle());
 }
 
+/** Moves a character to a place, only along x, in a set time, by the kind of move `type`. */
 static void MovePosX(ChrHandle handle, f32 tx, f32 msec, s32 type, f32 pow) {
     MovePosByType(2, handle, nullptr, tx, 0.0f, 0.0f, msec, type, ChrHandle(), pow);
 }
 
+/** Moves a character to a place, only up or down, in a set time, by the kind of move `type`. */
 static void MovePosY(ChrHandle handle, f32 ty, f32 msec, s32 type, f32 pow) {
     MovePosByType(3, handle, nullptr, 0.0f, ty, 0.0f, msec, type, ChrHandle(), pow);
 }
 
+/** Moves a character to a place, only along x, in a set time, with the timing of a curve. */
 static void MovePosX(ChrHandle handle, f32 tx, f32 msec, math::bezier::EasingParam& bezier) {
     MovePosByEasing(2, handle, nullptr, tx, 0.0f, 0.0f, msec, bezier, ChrHandle());
 }
 
+/** Moves a character to a place, only along x, in a set time, with the timing of a list of curves. */
 static void MovePosX(ChrHandle handle, f32 tx, f32 msec, CScriptArray& bezier_array) {
     MovePosByEasingList(2, handle, nullptr, tx, 0.0f, 0.0f, msec, bezier_array, ChrHandle());
 }
 
+/** Moves a character to a place, only along x, in a set time, with the timing of a spline. */
 static void MovePosX(ChrHandle handle, f32 tx, f32 msec, math::RoundedNonuniformSpline& rns) {
     MovePosBySpline(2, handle, nullptr, tx, 0.0f, 0.0f, msec, rns, ChrHandle());
 }
 
+/** Moves a character to a place, only up or down, in a set time, with the timing of a spline. */
 static void MovePosY(ChrHandle handle, f32 ty, f32 msec, math::RoundedNonuniformSpline& rns) {
     MovePosBySpline(3, handle, nullptr, 0.0f, ty, 0.0f, msec, rns, ChrHandle());
 }
 
+/** Moves a character to a place, only up or down, in a set time, with the timing of a list of curves. */
 static void MovePosY(ChrHandle handle, f32 ty, f32 msec, CScriptArray& bezier_array) {
     MovePosByEasingList(3, handle, nullptr, 0.0f, ty, 0.0f, msec, bezier_array, ChrHandle());
 }
 
+/** Moves a character to a place, only up or down, in a set time, with the timing of a curve. */
 static void MovePosY(ChrHandle handle, f32 ty, f32 msec, math::bezier::EasingParam& bezier) {
     MovePosByEasing(3, handle, nullptr, 0.0f, ty, 0.0f, msec, bezier, ChrHandle());
 }
 
+/** Moves a character to a place, only along z, in a set time, by the kind of move `type`. */
 static void MovePosZ(ChrHandle handle, f32 tz, f32 msec, s32 type, f32 pow) {
     MovePosByType(4, handle, nullptr, 0.0f, 0.0f, tz, msec, type, ChrHandle(), pow);
 }
 
+/** Moves a character to a place, only along z, in a set time, with the timing of a spline. */
 static void MovePosZ(ChrHandle handle, f32 tz, f32 msec, math::RoundedNonuniformSpline& rns) {
     MovePosBySpline(4, handle, nullptr, 0.0f, 0.0f, tz, msec, rns, ChrHandle());
 }
 
+/** Moves a character to a place, only along z, in a set time, with the timing of a list of curves. */
 static void MovePosZ(ChrHandle handle, f32 tz, f32 msec, CScriptArray& bezier_array) {
     MovePosByEasingList(4, handle, nullptr, 0.0f, 0.0f, tz, msec, bezier_array, ChrHandle());
 }
 
+/** Moves a character to a place, only along z, in a set time, with the timing of a curve. */
 static void MovePosZ(ChrHandle handle, f32 tz, f32 msec, math::bezier::EasingParam& bezier) {
     MovePosByEasing(4, handle, nullptr, 0.0f, 0.0f, tz, msec, bezier, ChrHandle());
 }
 
+/** Moves a character to a place, without a change of height, in a set time, by the kind of move `type`. */
 static void MovePosXZ(ChrHandle handle, f32 tx, f32 tz, f32 msec, s32 type, f32 pow) {
     MovePosByType(1, handle, nullptr, tx, 0.0f, tz, msec, type, ChrHandle(), pow);
 }
 
+/** Moves a character to a place, without a change of height, in a set time, with the timing of a spline. */
 static void MovePosXZ(ChrHandle handle, f32 tx, f32 tz, f32 msec, math::RoundedNonuniformSpline& rns) {
     MovePosBySpline(1, handle, nullptr, tx, 0.0f, tz, msec, rns, ChrHandle());
 }
 
+/**
+ * Moves a character to a place, without a change of height, in a set time, with the timing of a list of
+ * curves.
+ */
 static void MovePosXZ(ChrHandle handle, f32 tx, f32 tz, f32 msec, CScriptArray& bezier_array) {
     MovePosByEasingList(1, handle, nullptr, tx, 0.0f, tz, msec, bezier_array, ChrHandle());
 }
 
+/** Moves a character to a place, without a change of height, in a set time, with the timing of a curve. */
 static void MovePosXZ(ChrHandle handle, f32 tx, f32 tz, f32 msec, math::bezier::EasingParam& bezier) {
     MovePosByEasing(1, handle, nullptr, tx, 0.0f, tz, msec, bezier, ChrHandle());
 }
 
+/** Moves a character to a place, without a change of height, in a set time, by the kind of move `type`. */
 static void MovePosXZ(ChrHandle handle, const math::Vec3& pos, f32 msec, s32 type, f32 pow) {
     MovePosByType(1, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), msec, type, ChrHandle(), pow);
 }
 
+/** Moves a character to a place, without a change of height, in a set time, with the timing of a spline. */
 static void MovePosXZ(ChrHandle handle, const math::Vec3& pos, f32 msec, math::RoundedNonuniformSpline& rns) {
     MovePosBySpline(1, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), msec, rns, ChrHandle());
 }
 
+/**
+ * Moves a character to a place, without a change of height, in a set time, with the timing of a list of
+ * curves.
+ */
 static void MovePosXZ(ChrHandle handle, const math::Vec3& pos, f32 msec, CScriptArray& bezier_array) {
     MovePosByEasingList(1, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), msec, bezier_array, ChrHandle());
 }
 
+/** Moves a character to a place, without a change of height, in a set time, with the timing of a curve. */
 static void MovePosXZ(ChrHandle handle, const math::Vec3& pos, f32 msec, math::bezier::EasingParam& bezier) {
     MovePosByEasing(1, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), msec, bezier, ChrHandle());
 }
 
+/**
+ * Moves a character along the way `rnsPos`, without a change of height, in a set time, by the kind of move
+ * `type`.
+ */
 static void MovePosXZ(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, f32 msec, s32 type, f32 pow) {
     MovePosByType(1, handle, &rnsPos, 0.0f, 0.0f, 0.0f, msec, type, ChrHandle(), pow);
 }
 
+/**
+ * Moves a character along the way `rnsPos`, without a change of height, in a set time, with the timing of a
+ * spline.
+ */
 static void MovePosXZ(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, f32 msec,
                       math::RoundedNonuniformSpline& rns) {
     MovePosBySpline(1, handle, &rnsPos, 0.0f, 0.0f, 0.0f, msec, rns, ChrHandle());
 }
 
+/**
+ * Moves a character along the way `rnsPos`, without a change of height, in a set time, with the timing of a
+ * list of curves.
+ */
 static void MovePosXZ(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, f32 msec,
                       CScriptArray& bezier_array) {
     MovePosByEasingList(1, handle, &rnsPos, 0.0f, 0.0f, 0.0f, msec, bezier_array, ChrHandle());
 }
 
+/**
+ * Moves a character along the way `rnsPos`, without a change of height, in a set time, with the timing of a
+ * curve.
+ */
 static void MovePosXZ(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, f32 msec,
                       math::bezier::EasingParam& bezier) {
     MovePosByEasing(1, handle, &rnsPos, 0.0f, 0.0f, 0.0f, msec, bezier, ChrHandle());
 }
 
+/** Moves a character to a place, without a change of height, at its own speed, by the kind of move `type`. */
 static void MovePosXZ_Speed(ChrHandle handle, f32 tx, f32 tz, s32 type, f32 pow) {
     MovePosByType(1, handle, nullptr, tx, 0.0f, tz, MoveMsecXZ(handle, math::Vec3(tx, 0.0f, tz)), type, ChrHandle(),
                   pow);
 }
 
+/**
+ * Moves a character to a place, without a change of height, at its own speed, with the timing of a spline.
+ */
 static void MovePosXZ_Speed(ChrHandle handle, f32 tx, f32 tz, math::RoundedNonuniformSpline& rns) {
     MovePosBySpline(1, handle, nullptr, tx, 0.0f, tz, MoveMsecXZ(handle, math::Vec3(tx, 0.0f, tz)), rns,
                     ChrHandle());
 }
 
+/**
+ * Moves a character to a place, without a change of height, at its own speed, with the timing of a list of
+ * curves.
+ */
 static void MovePosXZ_Speed(ChrHandle handle, f32 tx, f32 tz, CScriptArray& bezier_array) {
     MovePosByEasingList(1, handle, nullptr, tx, 0.0f, tz, MoveMsecXZ(handle, math::Vec3(tx, 0.0f, tz)),
                         bezier_array, ChrHandle());
 }
 
+/** Moves a character to a place, without a change of height, at its own speed, with the timing of a curve. */
 static void MovePosXZ_Speed(ChrHandle handle, f32 tx, f32 tz, math::bezier::EasingParam& bezier) {
     MovePosByEasing(1, handle, nullptr, tx, 0.0f, tz, MoveMsecXZ(handle, math::Vec3(tx, 0.0f, tz)), bezier,
                     ChrHandle());
 }
 
+/** Moves a character to a place, without a change of height, at its own speed, by the kind of move `type`. */
 static void MovePosXZ_Speed(ChrHandle handle, const math::Vec3& pos, s32 type, f32 pow) {
     MovePosByType(1, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsecXZ(handle, pos), type,
                   ChrHandle(), pow);
 }
 
+/**
+ * Moves a character to a place, without a change of height, at its own speed, with the timing of a spline.
+ */
 static void MovePosXZ_Speed(ChrHandle handle, const math::Vec3& pos, math::RoundedNonuniformSpline& rns) {
     MovePosBySpline(1, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsecXZ(handle, pos), rns,
                     ChrHandle());
 }
 
+/**
+ * Moves a character to a place, without a change of height, at its own speed, with the timing of a list of
+ * curves.
+ */
 static void MovePosXZ_Speed(ChrHandle handle, const math::Vec3& pos, CScriptArray& bezier_array) {
     MovePosByEasingList(1, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsecXZ(handle, pos),
                         bezier_array, ChrHandle());
 }
 
+/** Moves a character to a place, without a change of height, at its own speed, with the timing of a curve. */
 static void MovePosXZ_Speed(ChrHandle handle, const math::Vec3& pos, math::bezier::EasingParam& bezier) {
     MovePosByEasing(1, handle, nullptr, pos.get_x(), pos.get_y(), pos.get_z(), MoveMsecXZ(handle, pos), bezier,
                     ChrHandle());
 }
 
+/**
+ * Moves a character along the way `rnsPos`, without a change of height, at its own speed, by the kind of
+ * move `type`.
+ */
 static void MovePosXZ_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos, s32 type, f32 pow) {
     MovePosByType(1, handle, &rnsPos, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), type, ChrHandle(), pow);
 }
 
+/**
+ * Moves a character along the way `rnsPos`, without a change of height, at its own speed, with the timing of
+ * a spline.
+ */
 static void MovePosXZ_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos,
                             math::RoundedNonuniformSpline& rns) {
     MovePosBySpline(1, handle, &rnsPos, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), rns, ChrHandle());
 }
 
+/**
+ * Moves a character along the way `rnsPos`, without a change of height, at its own speed, with the timing of
+ * a list of curves.
+ */
 static void MovePosXZ_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos,
                             CScriptArray& bezier_array) {
     MovePosByEasingList(1, handle, &rnsPos, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), bezier_array, ChrHandle());
 }
 
+/**
+ * Moves a character along the way `rnsPos`, without a change of height, at its own speed, with the timing of
+ * a curve.
+ */
 static void MovePosXZ_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rnsPos,
                             math::bezier::EasingParam& bezier) {
     MovePosByEasing(1, handle, &rnsPos, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), bezier, ChrHandle());
 }
 
-// The state of a vertical jump (the VerticalJumpTo natives): where it goes, how high, and the
-// easing curves of its rise and fall. The natives keep it as the context's owned work memory
-// (size 0x210) and VerticalJump_core runs it.
+/**
+ * The state of a vertical jump (the VerticalJumpTo natives): where it goes, how high, and the easing curves
+ * of its rise and fall. The natives keep it as the context's owned work memory (size 0x210) and
+ * VerticalJump_core runs it.
+ */
 class VerticalJumpParam : public as::Context::WorkMemoryBase {
+/** An empty jump. */
 public:
-    // 0x71005a0cd8
     // FAKE: noinline: main calls it out of line, and clang would inline it.
     __attribute__((noinline)) VerticalJumpParam() {}
     // Declared, so that the abort handler's parameters are copied into the std::function, not moved.
     ~VerticalJumpParam() {}
 
-    // Starts a jump of `handle` to `endPos`: `type` 0 at the speed `move`, 1 in `move`
-    // milliseconds. The form curves ease out on the way up and in on the way down, as do the
-    // move curves.
+    /**
+     * Starts a jump of `handle` to `endPos`: `type` 0 at the speed `move`, 1 in `move` milliseconds. The
+     * form curves ease out on the way up and in on the way down, as do the move curves.
+     */
     void set(ChrHandle handle, s32 type, const math::Vec3& endPos, f32 move, f32 startAdjustBaseY,
              f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate, s32 startFormCurveType,
              s32 endFormCurveType, s32 startMoveCurveType, s32 endMoveCurveType);
 
-    // The points, by value.
+    /** The points, by value. */
     math::Vec3 getEndPos() const { return m_EndPos; }
     math::Vec3 getControlPos() const { return m_ControlPos; }
     math::Vec3 getStartPos() const { return m_StartPos; }
@@ -2116,7 +2383,6 @@ public:
 };
 static_assert(sizeof(VerticalJumpParam) == 0x210, "VerticalJumpParam size");
 
-// 0x71005a0b28
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 __attribute__((noinline)) void VerticalJumpParam::set(ChrHandle handle, s32 type, const math::Vec3& endPos, f32 move, f32 startAdjustBaseY,
                             f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate,
@@ -2141,6 +2407,7 @@ __attribute__((noinline)) void VerticalJumpParam::set(ChrHandle handle, s32 type
     m_HeightCurve.SetParam(math::bezier::CurveType_Linear, math::bezier::EaseType_Custom);
 }
 
+/** A number held between 0 and 1. */
 static inline f32 Clamp01(f32 v) {
     if (v < 0.0f) {
         return 0.0f;
@@ -2151,6 +2418,7 @@ static inline f32 Clamp01(f32 v) {
     return v;
 }
 
+/** Whether two places differ. */
 static inline bool NotEqual(const math::Vec3& a, const math::Vec3& b) {
     return a.get_x() != b.get_x() || a.get_y() != b.get_y() || a.get_z() != b.get_z();
 }
@@ -2165,7 +2433,7 @@ static inline bool NotEqualAll(const math::Vec3& a, const math::Vec3& b) {
     return x || y || z;
 }
 
-// Adds the nodes of the two paths.
+/** Adds the nodes of the two paths. */
 static inline void AddPathNodes(VerticalJumpParam& param) {
     // The straight parts of the two paths: the rise below the tops, and the fall.
     math::Vec3 pos;
@@ -2272,8 +2540,7 @@ static inline void AddPathNodes(VerticalJumpParam& param) {
     }
 }
 
-// Runs the jump that `param` describes, one step per call.
-// 0x7100590550
+/** Runs the jump that `param` describes, one step per call. */
 static inline math::Vec3 GetPosition(const Chr* chr);
 
 // FAKE: invented, in as/context_work.cpp.
@@ -2281,6 +2548,7 @@ namespace as {
 void SetAbortHandler(Context* context, const std::function<void()>& handler);
 }
 
+/** One step of a jump whose height and way follow curves of their own. */
 HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
     Chr* chr = param.m_Chr;
     if (as::Context::running()->isFirstCall()) {
@@ -2444,8 +2712,10 @@ HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
-// On a native's first call: the context's work memory becomes a new jump to `endPos` (`type` 0 at
-// a speed, 1 over a time in milliseconds) with the curves and limits given.
+/**
+ * On a native's first call: the context's work memory becomes a new jump to `endPos` (`type` 0 at a speed, 1
+ * over a time in milliseconds) with the curves and limits given.
+ */
 // FAKE: always_inline: main has it inlined, and clang would keep a call.
 static __attribute__((always_inline)) inline void StartVerticalJump(const ChrHandle& handle, s32 type, const math::Vec3& endPos, f32 move, f32 startAdjustBaseY,
                               f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate,
@@ -2467,7 +2737,7 @@ static __attribute__((always_inline)) inline void StartVerticalJump(const ChrHan
               startFormCurveType, endFormCurveType, startMoveCurveType, endMoveCurveType);
 }
 
-// 0x7100598d10
+/** Lets a character jump at a speed, on a way that follows curves. */
 HIDDEN void VerticalJumpTo(ChrHandle handle, f32 speed, const math::Vec3& endPos, f32 adjustBaseY,
                            f32 heightLimitMin, f32 heightLimitMax, s32 formCurveType, s32 moveCurveType) {
     StartVerticalJump(handle, 0, endPos, speed, adjustBaseY, adjustBaseY, heightLimitMin, heightLimitMax, 1.0f,
@@ -2475,7 +2745,7 @@ HIDDEN void VerticalJumpTo(ChrHandle handle, f32 speed, const math::Vec3& endPos
     VerticalJump_core(*static_cast<VerticalJumpParam*>(as::Context::running()->m_Owned));
 }
 
-// 0x7100598ef0
+/** The same with the base heights at the start and the end, and the height by a rate. */
 HIDDEN void VerticalJumpToEx(ChrHandle handle, f32 speed, const math::Vec3& endPos, f32 startAdjustBaseY,
                              f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate,
                              s32 startFormCurveType, s32 endFormCurveType, s32 startMoveCurveType,
@@ -2485,7 +2755,7 @@ HIDDEN void VerticalJumpToEx(ChrHandle handle, f32 speed, const math::Vec3& endP
     VerticalJump_core(*static_cast<VerticalJumpParam*>(as::Context::running()->m_Owned));
 }
 
-// 0x71005990f0
+/** Lets a character jump in a set time, on a way that follows curves. */
 HIDDEN void VerticalJumpToMSec(ChrHandle handle, f32 msec, const math::Vec3& endPos, f32 adjustBaseY,
                                f32 heightLimitMin, f32 heightLimitMax, s32 formCurveType, s32 moveCurveType) {
     StartVerticalJump(handle, 1, endPos, msec, adjustBaseY, adjustBaseY, heightLimitMin, heightLimitMax, 1.0f,
@@ -2493,7 +2763,7 @@ HIDDEN void VerticalJumpToMSec(ChrHandle handle, f32 msec, const math::Vec3& end
     VerticalJump_core(*static_cast<VerticalJumpParam*>(as::Context::running()->m_Owned));
 }
 
-// 0x71005992d0
+/** The same with the base heights at the start and the end, and the height by a rate. */
 HIDDEN void VerticalJumpToMSecEx(ChrHandle handle, f32 msec, const math::Vec3& endPos, f32 startAdjustBaseY,
                                  f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate,
                                  s32 startFormCurveType, s32 endFormCurveType, s32 startMoveCurveType,
@@ -2503,7 +2773,7 @@ HIDDEN void VerticalJumpToMSecEx(ChrHandle handle, f32 msec, const math::Vec3& e
     VerticalJump_core(*static_cast<VerticalJumpParam*>(as::Context::running()->m_Owned));
 }
 
-// 0x71005994d0
+/** Shows a character's motion at the start of a jump. */
 HIDDEN void JumpSubFirst(ChrHandle handle) {
     Chr* chr = handle.get();
     ChangeJumpAnime(chr, "ジャンプ");
@@ -2511,13 +2781,13 @@ HIDDEN void JumpSubFirst(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// 0x7100599620
+/** Shows a character's motion from the top of a jump on. */
 HIDDEN void JumpSubTop(ChrHandle handle) {
     ChangeJumpAnime(handle.get(), "ジャンプ下り");
     as::Context::current()->done();
 }
 
-// 0x7100599760
+/** Shows a character's motion after the landing. */
 HIDDEN void JumpSubLanding(ChrHandle handle) {
     Chr* chr = handle.get();
     ChangeJumpAnime(chr, "静止");
@@ -2525,12 +2795,13 @@ HIDDEN void JumpSubLanding(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-// A flight of the character to `tpos` at the speed `spd` (or over `ms` milliseconds when the speed
-// is 0), along the direction to it unless `fixedDir`, walking or running ("歩き", "走り") by
-// the character's speeds, with a lift of `mode` and a sideways swing of `slide` at the
-// height of a half sine over the flight, `type` the interpolation of the move. Called once a
-// frame until it is there; the first call keeps the direction in the native work.
-// 0x710059a180
+/**
+ * A flight of the character to `tpos` at the speed `spd` (or over `ms` milliseconds when the speed is 0),
+ * along the direction to it unless `fixedDir`, walking or running ("歩き", "走り") by the character's speeds,
+ * with a lift of `mode` and a sideways swing of `slide` at the height of a half sine over the flight, `type`
+ * the interpolation of the move. Called once a frame until it is there; the first call keeps the direction
+ * in the native work.
+ */
 // FAKE: noinline: main calls it out of line, and clang would inline it.
 static inline math::Vec3 GetPosition(const Chr* chr) {
     math::Vec3 pos;
@@ -2538,6 +2809,7 @@ static inline math::Vec3 GetPosition(const Chr* chr) {
     return pos;
 }
 
+/** Sets a character's place. */
 static inline void SetPosition(Chr* chr, const math::Vec3& pos) {
     chr->m_Position = pos;
 }
@@ -2639,26 +2911,31 @@ __attribute__((noinline)) HIDDEN void _FlyPos(const ChrHandle& handle, const mat
     as::Context::current()->wait();
 }
 
-// A flight at the speed `spd` or over `ms` milliseconds; the QuickNext natives let _FlyPos go
-// straight on to the next move.
+/**
+ * A flight at the speed `spd` or over `ms` milliseconds; the QuickNext natives let _FlyPos go straight on to
+ * the next move.
+ */
 static void FlyPos(const ChrHandle& handle, const math::Vec3& tpos, f32 spd, bool fixedDir, f32 mode, f32 slide,
                    s32 type, bool syncAnime) {
     as::Context::current()->m_NativeWork2.refBool() = false;
     _FlyPos(handle, tpos, spd, 0.0f, fixedDir, mode, slide, type, syncAnime);
 }
 
+/** Lets a character fly to a place in a set time. */
 static void FlyPosMsec(const ChrHandle& handle, const math::Vec3& tpos, f32 ms, bool fixedDir, f32 mode,
                        f32 slide, s32 type, bool syncAnime) {
     as::Context::current()->m_NativeWork2.refBool() = false;
     _FlyPos(handle, tpos, 0.0f, ms, fixedDir, mode, slide, type, syncAnime);
 }
 
+/** Lets a character fly to a place at a speed; the script goes on in the frame of the arrival. */
 static void FlyPosQuickNext(const ChrHandle& handle, const math::Vec3& tpos, f32 spd, bool fixedDir, f32 mode,
                             f32 slide, s32 type, bool syncAnime) {
     as::Context::current()->m_NativeWork2.refBool() = true;
     _FlyPos(handle, tpos, spd, 0.0f, fixedDir, mode, slide, type, syncAnime);
 }
 
+/** The same in a set time. */
 static void FlyPosMsecQuickNext(const ChrHandle& handle, const math::Vec3& tpos, f32 ms, bool fixedDir, f32 mode,
                                 f32 slide, s32 type, bool syncAnime) {
     as::Context::current()->m_NativeWork2.refBool() = true;

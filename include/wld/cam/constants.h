@@ -1,6 +1,6 @@
 #pragma once
 
-// The constants registered in script namespace cam, in the order main stores them (.rodata).
+// The constants of the script namespace `cam`.
 
 #include "types.h"
 

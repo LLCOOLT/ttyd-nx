@@ -25,7 +25,7 @@ CombineAlbedoComponent::CombineAlbedoComponent() : m_Model(nullptr) {}
 
 CombineAlbedoComponent::~CombineAlbedoComponent() {}
 
-// 0x7100a83454
+/** Places the core's camera on the model and updates it. */
 void CombineAlbedoComponent::calc() {
     models::DefaultObj* model = static_cast<models::DefaultObj*>(m_Model);
     if (model->isHidden()) {
@@ -145,7 +145,10 @@ void CombineAlbedoComponent::calc() {
     }
 }
 
-// 0x7100a838d0
+/**
+ * Gives the component its core: `share`'s when given, else a new one set up from `arg`; then the model and
+ * the name.
+ */
 void CombineAlbedoComponent::setup(models::DefaultObj* model, const CombineAlbedoComponent* share,
                                    const CombineAlbedoCore::InitArg& arg) {
     if (m_Model != nullptr) {
@@ -161,16 +164,18 @@ void CombineAlbedoComponent::setup(models::DefaultObj* model, const CombineAlbed
     m_Name.assign(arg.m_Name);
 }
 
-// Creates what the model's combined albedo needs: a texture with its own memory, and an orthographic camera that the
-// model is drawn into it with. `arg` gives its size, centre and category.
+/**
+ * Creates what the model's combined albedo needs: a texture with its own memory, and an orthographic camera
+ * that the model is drawn into it with. `arg` gives its size, centre and category.
+ */
 void CombineAlbedoCore::setup(::util::PtrHolder<models::DefaultObj> model, const InitArg& arg) {
-    // FAKE: a lambda that takes the number $_0 of main's first one, which is gone after inlining.
+    // FAKE: a lambda that takes the number $_0 of the original's first one, which is gone after inlining.
     StandIn([] {});
     m_Flip = arg.m_Flip;
     f32 offsetX = m_Flip ? -0.02f : 0.0f;
     f32 offsetY = m_Flip ? -0.2f : 0.0f;
     m_FollowModel = arg.m_FollowModel;
-    m_Unk1a = arg.m_Unk2f;
+    m_ForAfterReflection = arg.m_ForAfterReflection;
     m_FitBounds = arg.m_FitBounds;
     m_Category = arg.m_Category;
     m_Flags = arg.m_Flags;
@@ -209,7 +214,7 @@ void CombineAlbedoCore::setup(::util::PtrHolder<models::DefaultObj> model, const
     {
     GpuMemory::InitArg memoryArg;
     memoryArg.m_Name = arg.m_Name;
-    memoryArg.m_Property = 0xa1;
+    memoryArg.m_PoolProperty = 0xa1;
     memoryArg.m_Size = size;
     Manager* manager = g_Manager;
     memory = new GpuMemory(manager, memoryArg);
@@ -242,7 +247,7 @@ void CombineAlbedoCore::setup(::util::PtrHolder<models::DefaultObj> model, const
     cameraArg.m_Right = volumeCenter.x + halfWidth;
     cameraArg.m_Bottom = volumeCenter.y - halfHeight;
     cameraArg.m_Top = halfHeight + volumeCenter.y;
-    cameraArg.m_Unk2c = 0.0f;
+    cameraArg.reserved_2c = 0.0f;
     cameraArg.m_Scale = 1.0f;
     cameraArg.m_Near = 1.0f;
     cameraArg.m_Far = 200.0f;
@@ -262,7 +267,10 @@ void CombineAlbedoCore::setup(::util::PtrHolder<models::DefaultObj> model, const
     m_Camera = camera;
 }
 
-// 0x7100a83e14
+/**
+ * Binds the core's shader constants at slot 2, and of the domain stage too when `model` has an enabled
+ * component 0x34.
+ */
 void CombineAlbedoComponent::bindConstants(CommandBuffer& buffer, models::DefaultObj* model) const {
     Camera* camera = m_Core->m_Camera;
     {
@@ -287,11 +295,12 @@ void CombineAlbedoComponent::bindConstants(CommandBuffer& buffer, models::Defaul
     }
 }
 
+/** Whether m_IsSuppressed is set. */
 bool CombineAlbedoCore::isSuppressed() const {
     return m_IsSuppressed;
 }
 
-// 0x7100a83200
+/** Copies the combined albedo into the manager's shared frame buffer. */
 void CombineAlbedoCore::copyResult(CommandBuffer& buffer) const {
     Manager* mgr = g_Manager;
     nn::gfx::TextureSubresource dstSubresource;

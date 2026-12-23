@@ -11,10 +11,9 @@ output, one object per unit (build/lto/game.elf<N>.lto.o), holds its functions. 
 then checks the functions one by one against the original main (build/check_objects.txt lists
 the objects). It also writes compile_commands.json, so that editors with clangd know each file's flags.
 
---version picks the target (default 1.0.1, the gated one; 1.0.0 is informational): remembered in
-build/version.txt, read by tools/paths.py (main.elf, functions.csv). The 1.0.0 build adds
--DTTYD_VERSION=100 to the game code; 1.0.1's command lines carry no define (include/version.h
-defaults to 101), so they did not change with the switch.
+--version picks the game version to build (default 1.0.1). It is remembered in build/version.txt, which
+tools/paths.py reads to choose main.elf and functions.csv. The 1.0.0 build adds -DTTYD_VERSION=100 to
+the game code; without it include/version.h chooses 1.0.1.
 """
 import argparse
 import glob
@@ -27,31 +26,14 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "too
 import ninja_syntax  # noqa: E402
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-from paths import COMPILERS, MAIN_CHECKOUT, VERSIONS  # noqa: E402
+from paths import COMPILERS, MAIN_CHECKOUT, VERSIONS, zig_install  # noqa: E402
 
-
-def _default_zig():
-    """The Zig 0.9.1 install: the Windows release, the Linux/macOS release, or `pip install ziglang==0.9.1`."""
-    for name, exe in (("zig-windows-x86_64-0.9.1", "zig.exe"), ("zig-linux-x86_64-0.9.1", "zig"),
-                      ("zig-macos-x86_64-0.9.1", "zig"), ("zig-macos-aarch64-0.9.1", "zig")):
-        if os.path.exists(os.path.join(COMPILERS, name, exe)):
-            return os.path.join(COMPILERS, name), exe
-    try:
-        import importlib.util
-        spec = importlib.util.find_spec("ziglang")
-        if spec and spec.origin:
-            return os.path.dirname(spec.origin), "zig"
-    except (ImportError, ValueError):
-        pass
-    return os.path.join(COMPILERS, "zig-windows-x86_64-0.9.1"), "zig.exe"
-
-
-DEFAULT_ZIG, DEFAULT_ZIG_EXE = _default_zig()
+DEFAULT_ZIG = zig_install()[0]
 
 
 def _default_clang():
-    """The patched clang 13 (tools/llvm13/build.bat, docs/TOOLCHAIN.md "Patched clang 13"): this
-    checkout's compilers/, then the main checkout's, so every worktree finds the shared build."""
+    """The patched clang 13 (built by tools/llvm13/build.sh or build.bat): in this checkout's compilers/,
+    else in the main checkout's, so that git worktrees share one build."""
     exe = "clang.exe" if os.name == "nt" else "clang"
     for base in (COMPILERS, os.path.join(MAIN_CHECKOUT, "compilers")):
         path = os.path.join(base, "llvm-13-patched", "bin", exe)
@@ -62,7 +44,8 @@ def _default_clang():
 
 DEFAULT_CLANG = _default_clang()
 # Back-end options always passed to the patched clang and the ThinLTO link (docs/TOOLCHAIN.md):
-# the SDK fork's trap word 0xe7ffdefe for llvm.trap instead of brk #1.
+# the trap word 0xe7ffdefe of the SDK's clang for llvm.trap instead of brk #1, and empty asm statements
+# (include/fake.h) counted as no code where jump tables are compressed.
 DEFAULT_MLLVM = ["-aarch64-trap-a32-udf", "-aarch64-compress-jt-empty-asm"]
 
 # Code generation flags shared by every unit (measured, docs/TOOLCHAIN.md).
@@ -97,8 +80,8 @@ SND_GAME = ["battle", "battle_data", "custom_bgm", "custom_ff", "fnd/vec3", "fx/
             "target_sound3_d_engine", "target_vibration"]
 
 # Per-area settings: (glob, header set, extra flags, LTO). The first match wins.
-# Header sets (docs/TOOLCHAIN.md, "System headers"):
-#   stubs  - tools/stubsys: minimal hand-written C headers, no C++ standard library.
+# Header sets (docs/TOOLCHAIN.md):
+#   stubs  - tools/stubsys: small hand-written C headers, almost nothing of the C++ standard library.
 #   libcxx - libc++ 13 + musl C headers from the Zig install, configured by tools/libcxx/__config_site.
 ARGTEMP_UNITS = ["ui_bakugame", "ui_power_gauge_lv2", "ui_deka", "ui_button_down", "ui_signal_timing",
                  "ui_repeat_dly_lv", "ui_ring_command"]
@@ -130,16 +113,16 @@ AREAS = [
     # (0x7100302a8c) that fs::File's unit uses.
     ("src/fs/cache_file.cpp", "libcxx", [f if f != "-std=gnu++17" else "-std=gnu++14" for f in GAME_FLAGS], True),
     # Units whose main frames show every snd::Fade temporary (by-value argument or bound to a
-    # reference) with a lifetime start and no end: the patched
-    # clang's -clang-argtemp-lifetime=9 (tools/llvm13/fork-options.patch, CGCall.cpp/CGExpr.cpp).
+    # reference) with a lifetime start and no end: the patched clang's -clang-argtemp-lifetime=9
+    # (tools/llvm13/fork-options.patch, CGCall.cpp/CGExpr.cpp).
     *[(f"src/wld/btl/ui/{name}.cpp", "libcxx", GAME_FLAGS + ARGTEMP_START_ONLY, True) for name in ARGTEMP_UNITS],
     ("src/**/*.cpp", "libcxx", GAME_FLAGS, True),
 ]
 
-# The ThinLTO link: a position-independent
-# executable like main, code-generated per unit at lld's default level. The version script keeps
-# the functions main has (--export-dynamic), code not decompiled yet stays undefined, and
-# --save-temps keeps each unit's code-generation output (.lto.o).
+# The ThinLTO link (docs/COMPILER.md): a position-independent executable like main, code-generated
+# per unit at lld's default level. The version script keeps the functions main has
+# (--export-dynamic), what the game takes from the SDK stays undefined, and --save-temps keeps each
+# unit's code-generation output (.lto.o).
 LTO_FLAG = "-flto=thin"
 LTO_LINK = ["-m", "aarch64linux", "-pie", "--export-dynamic", "--unresolved-symbols=ignore-all",
             "--lto-O2", "--save-temps"]
@@ -147,15 +130,15 @@ LTO_OUT = "build/lto/game.elf"
 
 
 def lto_jobs():
-    """--thinlto-jobs=$TTYD_LTO_JOBS, or nothing (lld's default, one thread per core). A cap of 4
-    made a private link up to 3x slower on a quiet machine, so it is opt-in. The code generated
-    does not depend on it (each unit is code-generated alone; the outputs keep their unit order)."""
+    """--thinlto-jobs=$TTYD_LTO_JOBS, or nothing (lld's default, one thread per core): a cap for a machine
+    that has other work to do. The code generated does not depend on it (each unit is code-generated alone;
+    the outputs keep their unit order)."""
     v = os.environ.get("TTYD_LTO_JOBS", "").strip()
     return [f"--thinlto-jobs={int(v)}"] if v.isdigit() and int(v) > 0 else []
 
 
-# The ThinLTO cache: code generation is skipped for every unit
-# whose bitcode, imports and link options are unchanged since some earlier link, in any worktree.
+# The ThinLTO cache: code generation is skipped for every unit whose bitcode, imports and link options
+# are the same as in an earlier link. The git worktrees of a repository share one cache.
 # Only with an ld.lld that keeps --save-temps' .lto.o for cached units (tools/llvm13/lld-cache.patch,
 # marked by ld.lld.features beside it): stock lld 13 writes them empty, and check.py reads them.
 LTO_CACHE_FEATURE = "save-temps-cache"
@@ -167,10 +150,9 @@ def lto_cache(ld_exe, mllvm):
 
     $TTYD_LTO_CACHE: a directory (default: the main checkout's build/lto-cache), or off/0 for none.
     lld's cache keys hold the bitcode, imports and LTO options but not -mllvm options or the linker
-    binary, so those pick a subdirectory: a build trying a back-end option never shares objects with
-    the default build. Subdirectories unused for a week are removed."""
+    binary, so those pick a subdirectory: a build that tries a back-end option never shares objects
+    with the default build. Subdirectories unused for a week are removed."""
     import hashlib
-    import shutil
     import time
     v = os.environ.get("TTYD_LTO_CACHE", "").strip()
     if v.lower() in ("off", "0", "no", "none"):
@@ -193,19 +175,20 @@ def lto_cache(ld_exe, mllvm):
         pass
     return posix(os.path.join(base, tag))
 
-# Debug information. main was compiled with -g, so every unit is: the
-# DBG_VALUEs of named locals end the multiply chains of the A57 FP load-balancing pass, which decides
-# some float registers, and where the scheduler moves an instruction of another (inlined) scope into
-# a block, the debug values re-emitted after it do the same. TTYD_DEBUG_FLAGS replaces the flags for
-# experiments (e.g. "-gline-tables-only").
+
+# Debug information. main was compiled with -g, and so is every unit: the DBG_VALUEs of named locals end
+# the multiply chains of the A57 FP load-balancing pass, which decides some float registers, and where the
+# scheduler moves an instruction of another (inlined) scope into a block, the debug values re-emitted after
+# it do the same (docs/COMPILER.md). TTYD_DEBUG_FLAGS replaces the flags for experiments (e.g.
+# "-gline-tables-only").
 DEBUG_FLAGS = os.environ.get("TTYD_DEBUG_FLAGS", "-g").split()
 
-# Units still built without -g: matched before the switch, and not yet rematched under it (their
-# functions' named locals do not follow main's yet). Remove a unit once its rows pass with -g.
+# Units built without -g. The function named here only matches without it: its named locals are not main's,
+# so with -g their debug values change the code. Remove a unit once its functions match with -g.
 NO_DEBUG_INFO = [
-    "src/snd/coef/low_shelf.cpp",  # LowShelf::Calc (stale DBG_VALUE of y)
-    "src/math/quat_ypr.cpp",  # Quat::FromYawPitchRoll (SinCosEstQuat FAKE, cosine steps 2/3)
-    "src/wld/fld/party/state/end_slit_mode.cpp",  # EndSlitMode::update (depth product rename)
+    "src/snd/coef/low_shelf.cpp",  # LowShelf::Calc (the debug value of y)
+    "src/math/quat_ypr.cpp",  # Quat::FromYawPitchRoll (cosine steps 2 and 3 of SinCosEstQuat, a FAKE)
+    "src/wld/fld/party/state/end_slit_mode.cpp",  # EndSlitMode::update (the register of the depth product)
 ]
 
 
@@ -217,10 +200,6 @@ OPT_LEVEL = {"src/wld/curve_editor.cpp": ["-O1"]}
 
 def debug_flags(src):
     return [] if src in NO_DEBUG_INFO else DEBUG_FLAGS
-
-
-# Units that are not built yet.
-DISABLED = []
 
 
 def read_link_order(sources):
@@ -274,7 +253,7 @@ def main():
                          "(default: $TTYD_COMPILER, else the patched clang 13 in compilers/llvm-13-patched/bin)")
     ap.add_argument("--mllvm", action="append", default=None,
                     help="an -mllvm option for both clang and the LTO link, for the patched clang 13 "
-                         "(docs/TOOLCHAIN.md, \"Patched clang 13\"); repeatable. Default: $TTYD_MLLVM, space-separated")
+                         "(docs/TOOLCHAIN.md); repeatable. Default: $TTYD_MLLVM, space-separated")
     ap.add_argument("--mllvm-cc", action="append", default=None,
                     help="an -mllvm option for clang only (a front-end option that ld.lld does not know, "
                          "e.g. -clang-this-attrs=0); repeatable. Default: $TTYD_MLLVM_CC, space-separated")
@@ -286,13 +265,13 @@ def main():
                     help="a complete libc++ include directory (already configured) used instead of "
                          "tools/libcxx + the Zig install's libc++ 13; for libc++ version experiments")
     ap.add_argument("--cc-cache", default=None,
-                    help="directory of a compile cache shared by worktrees (tools/cccache.py); '' turns it off. "
+                    help="directory of a compile cache (tools/cccache.py), which several checkouts can share; '' turns it off. "
                          "Remembered in build/cc_cache.txt, so later runs without the option keep it")
     ap.add_argument("--no-matching", action="store_true",
-                    help="build with -DMATCHING=0: the inline-asm FAKE macros (include/fake.h) expand to nothing "
+                    help="build with -DMATCHING=0: the FAKE macros (include/fake.h) expand to nothing "
                          "(compile check for ports; the result does not match the original)")
     ap.add_argument("--version", choices=sorted(VERSIONS), default=None,
-                    help="target version (default: build/version.txt, else 1.0.1); 1.0.0 builds with -DTTYD_VERSION=100")
+                    help="game version (default: the one of the last run, else 1.0.1)")
     a = ap.parse_args()
     version_file = os.path.join(ROOT, "build", "version.txt")
     if a.version is None:
@@ -306,12 +285,13 @@ def main():
     if a.mllvm_cc is None:
         a.mllvm_cc = os.environ.get("TTYD_MLLVM_CC", "").split()
     if a.compiler is None:
-        sys.exit("patched clang 13 not found: compilers/llvm-13-patched/bin/clang.exe (this checkout or the main one).\n"
-                 "Build it once with tools/llvm13/build.bat (docs/TOOLCHAIN.md, \"Patched clang 13\").\n"
-                 "Zig's clang is not used by default: it lacks -aarch64-trap-a32-udf and loses the abstract-class D0Ev rows.\n"
+        sys.exit("patched clang 13 not found: compilers/llvm-13-patched/bin (this checkout or the main one).\n"
+                 "Build it once with tools/llvm13/build.sh, on Windows tools\\llvm13\\build.bat (docs/BUILDING.md).\n"
+                 "Zig's clang is not used by default: it lacks -aarch64-trap-a32-udf, so the deleting destructors of\n"
+                 "abstract classes don't match.\n"
                  "To build with another compiler anyway, pass --compiler or set $TTYD_COMPILER.")
     is_zig = os.path.basename(a.compiler).lower().startswith("zig")
-    # The fork options exist only in the patched clang; Zig (an explicit override) would reject them.
+    # These options exist only in the patched clang; Zig's would reject them.
     all_mllvm = ([] if is_zig else [o for o in DEFAULT_MLLVM if o not in a.mllvm]) + a.mllvm
     mllvm = [x for o in all_mllvm for x in ("-mllvm", o)]
     mllvm_cc = mllvm + [x for o in a.mllvm_cc for x in ("-mllvm", o)]
@@ -342,12 +322,11 @@ def main():
         if not os.path.isdir(d):
             sys.exit(f"header directory not found: {d}\nSee docs/TOOLCHAIN.md.")
 
-    disabled = {posix(p) for pat in DISABLED for p in glob.glob(pat, recursive=True)}
     units = []
     for pat, hdrs, extra, lto in AREAS:
         for src in sorted(glob.glob(pat, recursive=True)):
             src = posix(src)
-            if src in disabled or any(u[0] == src for u in units):
+            if any(u[0] == src for u in units):
                 continue
             hdr = headers[hdrs]
             ver = version_flags if src.startswith("src/") else []
@@ -371,8 +350,8 @@ def main():
         cache_dir = None if is_zig else lto_cache(ld, mllvm)
         lto_cache_opts = [f"--thinlto-cache-dir={cache_dir}",
                           f"--thinlto-cache-policy={LTO_CACHE_POLICY}"] if cache_dir else []
-        # Worktrees that link the same version at the same time would each optimise every module: queue them, so the
-        # first fills the cache and the others reuse it.
+        # Worktrees that link at the same time would each optimise every module: queue them, so that the first
+        # fills the cache and the others reuse it.
         queue = f"flock {cache_dir}/link.lock " if cache_dir and shutil.which("flock") else ""
         n.rule("lto_link", f"{queue}{ld} {' '.join(LTO_LINK + mllvm + lto_cache_opts + lto_jobs())} --version-script $map -o $out @$out.rsp",
                rspfile="$out.rsp", rspfile_content="$in", description="LTO $out")
@@ -381,6 +360,7 @@ def main():
                             + (f" --libcxx-include {posix(a.libcxx_include)}" if a.libcxx_include else "")
                             + "".join(f" --mllvm={o}" for o in a.mllvm)
                             + "".join(f" --mllvm-cc={o}" for o in a.mllvm_cc)
+                            + (" --no-matching" if a.no_matching else "")
                             + f" --version {a.version}",
                generator=True, description="CONFIGURE")
         n.newline()
@@ -424,7 +404,7 @@ def main():
     os.makedirs(os.path.join(ROOT, "build"), exist_ok=True)
     with open(os.path.join(ROOT, "build", "check_objects.txt"), "w", newline="\n") as f:
         f.write("".join(p + "\n" for p in checked))
-    print(f"build.ninja: {len(units)} units, {len(bitcode)} of them LTO ({len(disabled)} disabled), version {a.version}")
+    print(f"build.ninja: {len(units)} units, {len(bitcode)} of them LTO, version {a.version}")
 
 
 if __name__ == "__main__":

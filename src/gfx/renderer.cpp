@@ -35,15 +35,15 @@
 
 namespace gfx {
 
-// Defined beside GridLightProbe::load (src/unknown/71003b9134.cpp).
+/** Loads the light probes `name`; see GridLightProbe::load. */
 bool LoadGridLightProbe(GridLightProbe& probes, bool keepLevels, const char* name);
-// Whether the header of the probes `name` exists in one of the search paths.
-// FAKE: defined in the probes' unit, as UnloadProbes is, so that calc inlines it at the link only.
+/** Whether the header of the probes `name` exists in one of the search paths. */
+// FAKE: defined in the probes' file, as UnloadProbes is, so that calc inlines it late.
 bool HasProbeHeader(const GridLightProbe& probes, const char* name);
 
 namespace {
 
-// The extra material slots Renderer::calc fills (ExtraMaterials::m_Entries; provisional names).
+/** The extra material slots Renderer::calc fills (ExtraMaterials::m_Entries). */
 const s32 EXTRA_SLOT_ITEM_NON_METAL = 6;
 const s32 EXTRA_SLOT_ITEM_METAL = 7;
 const s32 EXTRA_SLOT_ITEM_COAT = 8;
@@ -58,16 +58,18 @@ const s32 EXTRA_SLOT_EFFECT_OTHER = 20;
 
 namespace {
 
-// FAKE: hands the compare lambda back through a deduced return type, so that clang numbers it while
-// the file is parsed: main numbers both sorts' lambdas ($_0, $_1) before add's deleter ($_2), as
-// for element::MakeCompare.
+// FAKE: hands the compare lambda back through a deduced return type, so that clang numbers it while the file
+// is parsed: the original numbers both sorts' lambdas ($_0, $_1) before add's deleter
+// ($_2), as for element::MakeCompare.
 template <class F>
 auto MakeCompare(F&& compare) {
     return static_cast<F&&>(compare);
 }
 
-// The argument of EVENT_LIGHT_PROBES_LOADED when loadRenderParams sends it: the name of the
-// set just loaded (the rest is zero; not traced further).
+/**
+ * The argument of EVENT_LIGHT_PROBES_LOADED when loadRenderParams sends it: the name of the set just loaded;
+ * the rest is zero.
+ */
 struct LightProbesLoadedArg {
     u8 pad_00[0x28] = {};
     s32 pad_28 = 0;
@@ -75,15 +77,15 @@ struct LightProbesLoadedArg {
     std::string m_Name;  // 0x38
 };
 
-// The blends of RenderParamsBlend::calc, by member type (inlined).
+/** The blends of RenderParamsBlend::calc, by member type. */
 f32 Lerp(f32 from, f32 to, f32 rate) {
     return from + rate * (to - from);
 }
-// A vector the same way, lane by lane.
+/** A vector the same way, lane by lane. */
 float32x4_t VectorLerp(float32x4_t from, float32x4_t to, f32 rate) {
     return vaddq_f32(from, vmulq_n_f32(vsubq_f32(to, from), rate));
 }
-// An angle in degrees, the short way round (unless the blend is done).
+/** An angle in degrees, the short way round (unless the blend is done). */
 f32 LerpAngle(f32 from, f32 to, f32 rate) {
     if (rate == 1.0f) {
         return to;
@@ -97,13 +99,15 @@ f32 LerpAngle(f32 from, f32 to, f32 rate) {
     }
     return Lerp(from, from + delta, rate);
 }
+/** A whole number between `from` and `to`, rounded towards zero. */
 s32 LerpInt(s32 from, s32 to, f32 rate) {
     return static_cast<s32>(static_cast<f32>(from) + rate * static_cast<f32>(to - from));
 }
+/** True unless the blend of the two values, as 0 and 1, is exactly 0. */
 bool LerpBool(bool from, bool to, f32 rate) {
     return static_cast<f32>(from) + rate * static_cast<f32>(to - from) != 0.0f;
 }
-// Down to a fifth of `from` by half way, then up to `to`.
+/** Down to a fifth of `from` by half way, then up to `to`. */
 f32 DipLerp(f32 from, f32 to, f32 rate) {
     if (rate < 0.5f) {
         return (rate * 2.0f * -0.8f + 1.0f) * from;
@@ -111,9 +115,10 @@ f32 DipLerp(f32 from, f32 to, f32 rate) {
     return ((rate - 0.5f) * 2.0f * 0.8f + 0.2f) * to;
 }
 
-// Copies `value` into `target`, or with `fetch` `target` into `value` (applyRenderParams, for
-// each member it shares with an object). The two assignments are sunk into one load and one store, whose
-// addresses are picked, as main has them.
+/**
+ * Copies `value` into `target`, or with `fetch` `target` into `value` (applyRenderParams, for each member it
+ * shares with an object).
+ */
 template <class T>
 void Sync(bool fetch, T& value, T& target) {
     if (fetch) {
@@ -123,23 +128,22 @@ void Sync(bool fetch, T& value, T& target) {
     }
 }
 
-// Copies the text `name` into the fixed-size string `value`, cut to fit.
+/** Copies the text `name` into the fixed-size string `value`, cut to fit. */
 template <size_t N>
 void CopyName(char (&value)[N], const char* name) {
     strncpy(value, name, N);
     value[N - 1] = '\0';
 }
 
-// Reads or writes the fixed-size string `value` as `name` (inlined into loadRenderParams for each
-// string member). A missing name reads as empty.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Reads or writes the fixed-size string `value` as `name`. A missing name reads as empty. */
+// FAKE: always_inline, so that it is inlined at every use.
 template <size_t size>
 __attribute__((always_inline)) inline void ExchangeString(ParamArchive& archive, const char* name,
                                                           char (&value)[size]) {
     if (fs::ArchiveProperties::Property* property = archive.m_Property) {
         fs::ArchiveProperties::Value* entry = property->get(name, true, false);
         if (!archive.m_IsReading) {
-            // The text is passed as the format, as the original does.
+            // The text itself is passed as the format.
             entry->set(value);
         } else if (entry->m_Text.get() != nullptr) {
             strncpy(value, entry->m_Text.get(), size);
@@ -162,7 +166,7 @@ __attribute__((always_inline)) inline void ExchangeString(ParamArchive& archive,
     }
 }
 
-// FAKE: ParamArchive::popPrefix with plain loads (invented helper), false without a property or a table. Main skips the
+// FAKE: ParamArchive::popPrefix with plain loads (invented helper), false without a property or a table. The original skips the
 // pop's tests where the string exchange before it has just read both as null, and skips the push that follows a pop
 // that found neither (the push reads the table again after every other pop).
 inline bool PopLastPrefix(ParamArchive& archive) {
@@ -184,8 +188,10 @@ inline bool PopLastPrefix(ParamArchive& archive) {
     return true;
 }
 
-// The members of one category, as loadRenderParams exchanges them (inlined). Writing skips the
-// groups the renderer or the category has turned off.
+/**
+ * The members of one category, as loadRenderParams exchanges them. Writing skips the groups the renderer or
+ * the category has turned off.
+ */
 void ExchangeRenderParams(ParamArchive& archive, RenderParamsEntry& params, const Renderer& renderer) {
     archive.exchange("globalLightAzimuth", &params.m_GlobalLightAzimuth, params.m_GlobalLightAzimuth);
     archive.exchange("globalLightAltitude", &params.m_GlobalLightAltitude, params.m_GlobalLightAltitude);
@@ -388,6 +394,10 @@ void ExchangeRenderParams(ParamArchive& archive, RenderParamsEntry& params, cons
 
 }  // namespace
 
+/**
+ * Adds `obj` to the objects the renderer draws, as `name`, at draw priority `priority` (named by its
+ * deleter's lambda). The renderer destroys the object when the entry goes.
+ */
 void Renderer::_addImpl(RenderObj* obj, const char* name, s32 priority) {
     Entry entry(name, priority, obj, [](RenderObj* obj) {
         if (obj->destroy()) {
@@ -401,6 +411,7 @@ void Renderer::_addImpl(RenderObj* obj, const char* name, s32 priority) {
                      }));
 }
 
+/** The render object called `name`, or null. */
 RenderObj* Renderer::findObj(const char* name) {
     std::vector<Entry>::iterator it = m_Entries.begin();
     std::vector<Entry>::iterator end = m_Entries.end();
@@ -415,6 +426,7 @@ RenderObj* Renderer::findObj(const char* name) {
     return it->m_Obj.get();
 }
 
+/** Moves the render object called `name` to `priority`. */
 void Renderer::setDrawPriority(const char* name, s32 priority) {
     std::vector<Entry>::iterator it = m_Entries.begin();
     std::vector<Entry>::iterator end = m_Entries.end();
@@ -432,14 +444,14 @@ void Renderer::setDrawPriority(const char* name, s32 priority) {
                      }));
 }
 
-// 0x7100349ee4
+/** Removes the render object called `name`. */
 void Renderer::remove(const char* name) {
     m_Entries.erase(std::remove_if(m_Entries.begin(), m_Entries.end(),
                                    [name](const Entry& entry) { return strcmp(entry.m_Name, name) == 0; }),
                     m_Entries.end());
 }
 
-// 0x710034a38c
+/** Loads the light probe of `params` (or the default one). */
 void Renderer::applyLightProbe(const RenderParamsEntry& params) {
     const char* name;
     if (params.m_Place[0] != '\0') {
@@ -461,7 +473,7 @@ void Renderer::applyLightProbe(const RenderParamsEntry& params) {
     m_LightProbeName.assign(name);
 }
 
-// 0x710034a498
+/** Gives the "Environment" object the cube maps of `params`. */
 void Renderer::applyIblTextures(const RenderParams& params) {
     EnvObj* env = find<EnvObj>("Environment");
     if (env == nullptr) {
@@ -478,7 +490,7 @@ void Renderer::applyIblTextures(const RenderParams& params) {
     }
 }
 
-// 0x710034d214
+/** Passes `event` with `arg` to every render object. */
 void Renderer::sendEvent(s32 event, const void* arg) {
     bool sendToTarget = false;
     switch (event) {
@@ -525,14 +537,14 @@ void Renderer::sendEvent(s32 event, const void* arg) {
     }
 }
 
-// 0x710034d528
+/** A new light group called `name`, which the renderer keeps until destroyLightGroup. */
 std::shared_ptr<LightGroup> Renderer::createLightGroup(const char* name) {
     std::shared_ptr<LightGroup> group = std::make_shared<LightGroup>(name);
     m_LightGroups.emplace_back(group);
     return group;
 }
 
-// 0x710034d720
+/** Takes a light group off the renderer. */
 void Renderer::destroyLightGroup(const std::shared_ptr<LightGroup>& group) {
     struct IsGroup {
         const std::shared_ptr<LightGroup>& group;
@@ -542,7 +554,7 @@ void Renderer::destroyLightGroup(const std::shared_ptr<LightGroup>& group) {
                         m_LightGroups.end());
 }
 
-// 0x710034d8d4
+/** Whether `sphere` (and `aabb`) can be seen from pass `pass`. */
 bool Renderer::isVisible(u64 pass, const nn::g3d::Sphere& sphere) const {
     if (pass == PASS_CULL_SPHERE) {
         f32 radius = sphere.radius + m_CullSphere.radius;
@@ -552,7 +564,7 @@ bool Renderer::isVisible(u64 pass, const nn::g3d::Sphere& sphere) const {
     return m_Views[pass].TestIntersection(sphere);
 }
 
-// 0x710034d928
+/** Whether a box is in the view of `pass`; for the cull sphere's pass, whether the sphere touches it. */
 bool Renderer::isVisible(u64 pass, const nn::g3d::Aabb& aabb, const nn::g3d::Sphere& sphere) const {
     if (pass == PASS_CULL_SPHERE) {
         f32 radius = sphere.radius + m_CullSphere.radius;
@@ -562,12 +574,12 @@ bool Renderer::isVisible(u64 pass, const nn::g3d::Aabb& aabb, const nn::g3d::Sph
     return m_Views[pass].TestIntersection(aabb);
 }
 
-// 0x710034db8c
+/** Forgets what the calling draw thread bound last, so that the next element drawn binds everything again. */
 void Renderer::clearDrawCache() {
     m_DrawCaches[m_Manager->getDrawThreadIndex()] = {};
 }
 
-// 0x710034d9f8
+/** Binds the uniform block of `material` unless the draw thread bound it last. */
 void Renderer::bindMaterialBlock(CommandBuffer& buffer, const nn::g3d::MaterialObj& material, s32 bufferIndex) {
     bool valid = material.IsBlockBufferValid();
     const nn::gfx::Buffer* block =
@@ -598,8 +610,10 @@ void Renderer::bindMaterialBlock(CommandBuffer& buffer, const nn::g3d::MaterialO
     }
 }
 
-// Only inlined copies exist in main (gfx::models::ExtObj's instanced draws). The material's block
-// size is read after the block's buffer index, as in main.
+/**
+ * Binds `block`, a model instance set's own copy of the uniform block of `material`, as the material block of
+ * the vertex and pixel stages.
+ */
 void Renderer::bindMaterialBlock(CommandBuffer& buffer, const nn::g3d::MaterialObj& material, const UniformBuffer& block) {
     s32 current = buffer.m_Current;
     const UniformBuffer::Slot& written = block.m_Buffers[block.m_Current];
@@ -611,7 +625,7 @@ void Renderer::bindMaterialBlock(CommandBuffer& buffer, const nn::g3d::MaterialO
     commands.SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, size);
 }
 
-// 0x710034db24
+/** Reads the depth prepass flags of `id` from the "optimization" archive. */
 void Renderer::loadOptimization(const std::string& id) {
     m_OptimizationId = id;
     if (m_OptimizationId.empty()) {
@@ -661,7 +675,7 @@ void Renderer::loadOptimization(const std::string& id) {
 
 void UnloadProbes(GridLightProbe* probes);
 
-// 0x710034ddf0
+/** What the boot scene calls once the start-up data is loaded. */
 void Renderer::startup() {
     {
         std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
@@ -688,7 +702,7 @@ void Renderer::startup() {
     resetItemSettings();
 }
 
-// 0x710034e04c
+/** Drops what the last parameters loaded and loads `id` again; whether it loaded. */
 bool Renderer::reloadRenderParams(const std::string& id, bool apply, bool resetEnv) {
     for (fs::File* file : m_ParamsFiles[m_ParamsFileIndex]) {
         file->m_Manager->release(file);
@@ -705,7 +719,7 @@ bool Renderer::reloadRenderParams(const std::string& id, bool apply, bool resetE
     return m_HasRenderParams = loadRenderParams(id, apply, false);
 }
 
-// 0x7100351e3c
+/** Sets the state of the sub settings of `place`. */
 void Renderer::setSubSettingPlaceState(std::string place, s32 state) {
     if (m_SubSettingPlaceStates.find(place) != m_SubSettingPlaceStates.end()) {
         m_SubSettingPlaceStates[place] = state;
@@ -714,7 +728,7 @@ void Renderer::setSubSettingPlaceState(std::string place, s32 state) {
     }
 }
 
-// The scope's property and name from the startup data; the archive reads or writes it.
+/** The scope's property and name from the startup data; the archive reads or writes it. */
 template <typename Scope>
 static inline void FindProperty(Scope& scope, const char* id, size_t length, bool immediate) {
     std::string& name = scope.name;
@@ -728,7 +742,10 @@ static inline void FindProperty(Scope& scope, const char* id, size_t length, boo
     }
 }
 
-// 0x7100350c78
+/**
+ * Switches to the character, item and other render parameters `id`. They return false when `tryOther` is set
+ * and the archive has no such parameters.
+ */
 bool Renderer::changeCharaParams(const char* id, size_t length, bool reset, bool tryOther) {
     if (tryOther && !scene::g_StartupData->hasProperty(scene::StartupData::KIND_CHARA, id, length)) {
         return false;
@@ -772,7 +789,10 @@ bool Renderer::changeCharaParams(const char* id, size_t length, bool reset, bool
     return true;
 }
 
-// 0x7100350f40
+/**
+ * Takes the item settings `id` from the start-up data. With `reset` the defaults come first; with `tryOther`
+ * nothing happens when there is no such set.
+ */
 bool Renderer::changeItemParams(const char* id, size_t length, bool reset, bool other, bool tryOther) {
     if (tryOther && !scene::g_StartupData->hasProperty(scene::StartupData::KIND_ITEM, id, length)) {
         return false;
@@ -784,8 +804,8 @@ bool Renderer::changeItemParams(const char* id, size_t length, bool reset, bool 
         m_ItemSubSettingApplied = applied;
         m_ItemParamsId.clear();
     }
-    // FAKE: a local archive type with a constructor. Main zeroes the archive in a constructor of its
-    // own and the scope's other fields in place, with &scope.name between the two.
+    // FAKE: a local archive type with a constructor. The original zeroes the archive in a constructor of its own and
+    // the scope's other fields in place, with &scope.name between the two.
     struct EmptyArchive : ParamArchive {
         EmptyArchive() {
             m_Property = nullptr;
@@ -824,7 +844,7 @@ bool Renderer::changeItemParams(const char* id, size_t length, bool reset, bool 
         } else {
             useSubSettingRef = useSubSetting;
         }
-        // FAKE: archive.popPrefix() with a plain load of m_Property: main loads it before the flag
+        // FAKE: archive.popPrefix() with a plain load of m_Property: the original loads it before the flag
         // store, which the header's volatile load keeps after it.
         {
             fs::ArchiveProperties::Property* property = archive.m_Property;
@@ -852,8 +872,9 @@ bool Renderer::changeItemParams(const char* id, size_t length, bool reset, bool 
     return true;
 }
 
-// The render parameters of `category`, or the current ones (Renderer::findParams with the name
-// copied into the search's predicate: main reads the list's bounds before the copy).
+/**
+ * The render parameters of `category`, or the current ones (Renderer::findParams with a copy of the name).
+ */
 static inline const RenderParamsEntry* FindParams(const Renderer* renderer, const std::string& category) {
     std::vector<RenderParamsEntry>::const_iterator it =
         std::find_if(renderer->m_Params.begin(), renderer->m_Params.end(), [category](const RenderParamsEntry& entry) {
@@ -862,7 +883,10 @@ static inline const RenderParamsEntry* FindParams(const Renderer* renderer, cons
     return it != renderer->m_Params.end() ? &*it : renderer->m_CurrentParams.get();
 }
 
-// 0x710035133c
+/**
+ * Blends towards the sub render parameters `id` over `sec` seconds, by place, or sets the blend rate
+ * directly. They return whether render parameters are loaded.
+ */
 bool Renderer::changeSubRenderParams(std::string id, f32 sec, s32 mode, s32 ease) {
     bool loaded = m_HasRenderParams;
     if (!loaded) {
@@ -904,6 +928,7 @@ bool Renderer::changeSubRenderParams(std::string id, f32 sec, s32 mode, s32 ease
     return loaded;
 }
 
+/** The name of the sub render parameters in use, "Undefined" before any. */
 std::string Renderer::getSubRenderParamsName() const {
     const RenderParamsEntry* current = m_SubParamsTo;
     if (current != nullptr) {
@@ -912,7 +937,7 @@ std::string Renderer::getSubRenderParamsName() const {
     return "Undefined";
 }
 
-// 0x710035181c
+/** Sets how far the sub render parameters `id` are blended in. */
 bool Renderer::changeSubRenderParamsDirect(const std::string& id, f32 rate, bool noFinish) {
     bool loaded = m_HasRenderParams;
     if (loaded) {
@@ -936,7 +961,10 @@ bool Renderer::changeSubRenderParamsDirect(const std::string& id, f32 rate, bool
     return loaded;
 }
 
-// 0x7100351be0
+/**
+ * Blends over `sec` seconds towards the sub render parameters of `place` that its present state asks for.
+ * False without render parameters.
+ */
 bool Renderer::changeSubRenderParamsByPlace(std::string place, f32 sec) {
     if (!m_HasRenderParams) {
         return false;
@@ -949,7 +977,7 @@ bool Renderer::changeSubRenderParamsByPlace(std::string place, f32 sec) {
     for (size_t i = 0; m_Params.size() > i; i++) {
         if (key == m_Params[i].m_Place) {
             if (count == wanted) {
-                // Main re-reads the vector and tests its base before taking the entry again.
+                // The original re-reads the vector and tests its base before taking the entry again.
                 const RenderParamsEntry* base = m_Params.data();
                 if (base == nullptr) {
                     return false;
@@ -962,7 +990,7 @@ bool Renderer::changeSubRenderParamsByPlace(std::string place, f32 sec) {
     return false;
 }
 
-// 0x7100351fa8
+/** Switches the grid light probe to `id`. */
 void Renderer::changeGridLightProbe(const char* id, size_t length) {
     if (!m_HasRenderParams) {
         return;
@@ -988,7 +1016,7 @@ void Renderer::changeGridLightProbe(const char* id, size_t length) {
     m_BakeSunLight.m_Handle.setColor(color);
 }
 
-// 0x710035226c
+/** Drops the parameters a "begin other render params" set. */
 void Renderer::clearOtherRenderParams() {
     if (!m_HasRenderParams) {
         return;
@@ -1002,7 +1030,7 @@ void Renderer::clearOtherRenderParams() {
     m_SavedLightProbeName = m_LightProbeName;
     m_SavedDefaultLightProbeName = m_DefaultLightProbeName;
     fs::ArchiveProperties::Property* params = new fs::ArchiveProperties::Property();
-    // FAKE: the Property constructor alone stores 1 here where main stores 0.
+    // FAKE: the Property constructor alone stores 1 here where the original stores 0.
     params->m_HashedKeys = false;
     m_SavedEnvParams.reset(params);
     exchangeEnvParams(m_SavedEnvParams.get(), false);
@@ -1015,14 +1043,13 @@ void Renderer::clearOtherRenderParams() {
     probes->m_Depth = std::min(probes->m_Depth + 1, 1);
 }
 
-// A call of changeSubRenderParams from an inlined helper: its string argument then gets lifetime
-// markers and shares its stack slot.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** A call of changeSubRenderParams. */
+// FAKE: an inlined helper, so that each call's string argument shares one stack slot.
 __attribute__((always_inline)) static inline void ChangeSubParams(Renderer* renderer, const char* category) {
     renderer->changeSubRenderParams(std::string(category), 0.0f, 1, 0);
 }
 
-// 0x71003524dc
+/** Ends BeginOtherRenderParams. */
 void Renderer::endOtherRenderParams() {
     if (!m_HasRenderParams || m_SavedOptimizationId.empty()) {
         return;
@@ -1063,7 +1090,6 @@ void Renderer::endOtherRenderParams() {
         }
     }
     std::sort(m_SubProbeNames.begin(), m_SubProbeNames.end());
-    // On pointers, as below: main calls std::unique<std::string*>.
     std::string* last = std::unique(m_SubProbeNames.data(), m_SubProbeNames.data() + m_SubProbeNames.size());
     std::vector<std::string>::iterator first = m_SubProbeNames.begin() + (last - m_SubProbeNames.data());
     // FAKE: keeps end - first computed before erase's first != last test (subs), as in the other two places.
@@ -1095,8 +1121,10 @@ void Renderer::endOtherRenderParams() {
     m_SavedDefaultLightProbeName.clear();
 }
 
-// Whether the render object of `entry` takes part in this frame's draw at its priority:
-// it is not hidden and its range of priorities is enabled (inlined into each loop of draw).
+/**
+ * Whether the render object of `entry` takes part in this frame's draw at its priority: it is not hidden and
+ * its range of priorities is enabled.
+ */
 u8 Renderer::isDrawnAt(const Entry& entry) const {
     u8 drawn = !entry.m_Obj->isHidden();
     s32 mask = m_Manager->m_StartupMask;
@@ -1125,13 +1153,13 @@ u8 Renderer::isDrawnAt(const Entry& entry) const {
     return drawn;
 }
 
-// 0x710034909c
+/** Draws the render objects in the order of their priorities. */
 void Renderer::draw(CommandBuffer& buffer) {
     s32 current = buffer.m_Current;
     m_HasDepthShadow = false;
     m_HasDepthShadowNonBase = false;
-    m_DrawFlags[0] = false;
-    m_DrawFlags[1] = false;
+    m_HasSsao = false;
+    m_HasSsaoCharaOnly = false;
     {
         nn::gfx::GpuAddress address;
         m_Constants.getGpuAddress(&address);
@@ -1206,7 +1234,8 @@ void Renderer::draw(CommandBuffer& buffer) {
         u8 drawn = isDrawnAt(entry);
         bool isPastFirst = entry.m_Priority >= m_FirstDrawPriority;
         bool visible = (entry.m_Obj->m_IsShown && isPastFirst) & drawn;
-        // FAKE: read as a byte: from the bool, `!skipsHidden` becomes an `eor #1` (main compares with zero).
+        // FAKE: read as a byte: from the bool, `!skipsHidden` becomes an `eor #1` (the original compares with
+        // zero).
         const u8 skipsHidden = *reinterpret_cast<const u8*>(&entry.m_Obj->m_SkipsHidden);
         if (!reachedFilters) {
             if (entry.m_Priority < 0xe8) {
@@ -1236,7 +1265,10 @@ void Renderer::draw(CommandBuffer& buffer) {
     }
 }
 
-// 0x71003503d0
+/**
+ * Reads or writes the renderer's own "after_ref", "env", "event" and "etc" settings; `reset` puts the
+ * defaults back first.
+ */
 void Renderer::exchangeEnvParams(fs::ArchiveProperties::Property* property, bool reset) {
     ParamArchive archive;
     archive.m_Property = nullptr;
@@ -1264,7 +1296,7 @@ void Renderer::exchangeEnvParams(fs::ArchiveProperties::Property* property, bool
             m_DisablePlayerSil = false;
             m_DistributeEffectFixPreModel = false;
             for (s32 i = 0; i < 4; i++) {
-                m_MaterialTypeValues[i] = 0.0f;
+                m_SpecularGroupToGray[i] = 0.0f;
             }
             m_EventShadowLightEnable = false;
             m_BakeSunIntensityMultiplier._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
@@ -1348,9 +1380,10 @@ void Renderer::exchangeEnvParams(fs::ArchiveProperties::Property* property, bool
     archive.popPrefix();
 }
 
-// One member of RenderParamsBlend::calc, as a function object on the blend. Each reads m_From, m_To and m_Rate itself, as main does: with a
-// field address per inlined copy, MemorySSA gives up on a read that has more than 100 stores above it
-// so main reads the three again at m_SsrColorIntensityLinearRatio.
+/**
+ * One member of RenderParamsBlend::calc, as a function object on the blend. Each reads m_From, m_To and
+ * m_Rate itself.
+ */
 struct Blend {
     void operator()(f32 RenderParams::*m) const {
         m_Blend->*m = Lerp(m_Blend->m_From->*m, m_Blend->m_To->*m, m_Blend->m_Rate);
@@ -1383,7 +1416,7 @@ struct BlendVector {
     RenderParamsBlend* m_Blend;
 };
 // FAKE: stores a vector member's own value back (calc reads it at the call). The store is removed, but it
-// counts as one of the 100 stores above: main has two more per vector member, and one more, than the
+// counts as one of the 100 stores above: the original has two more per vector member, and one more, than the
 // blends give.
 struct Restore {
     template <class T>
@@ -1393,9 +1426,7 @@ struct Restore {
     RenderParamsBlend* m_Blend;
 };
 
-// 0x710034bda4
-// The members are blended in main's order (not the layout's); the bloom and fog flags are the
-// end's.
+/** The members are not blended in the layout's order; the bloom and fog flags are the end's. */
 const RenderParams* RenderParamsBlend::calc(bool dipIndirect) {
     Blend blend{this};
     BlendAngle blendAngle{this};
@@ -1574,12 +1605,13 @@ const RenderParams* RenderParamsBlend::calc(bool dipIndirect) {
     return this;
 }
 
-// 0x710034e1f0
-// The room's set: render_params.data's set `id` holds the renderer's own settings
-// (exchangeEnvParams), and sub_render_params.data's set "<id>_Sub" the categories C1..C12, each
-// in its directory ("C3/indirectIntensity"). Every category, and the "default" parameters, start
-// as a snapshot of what the renderer and its objects hold now (applyRenderParams with `fetch`),
-// so a category only overrides the keys it names. The blend then starts at "default".
+/**
+ * The room's set: render_params.data's set `id` holds the renderer's own settings (exchangeEnvParams), and
+ * sub_render_params.data's set "<id>_Sub" the categories C1..C12, each in its directory
+ * ("C3/indirectIntensity"). Every category, and the "default" parameters, start as a snapshot of what the
+ * renderer and its objects hold now (applyRenderParams with `fetch`), so a category only overrides the keys
+ * it names. The blend then starts at "default".
+ */
 bool Renderer::loadRenderParams(const std::string& id, bool withOptimization, bool inheritProbe) {
     if (id.empty()) {
         return false;
@@ -1640,11 +1672,10 @@ bool Renderer::loadRenderParams(const std::string& id, bool withOptimization, bo
         const char* name = id.c_str();
         if (m_SavedOptimizationId.empty()) {
             std::sort(m_SubProbeNames.begin(), m_SubProbeNames.end());
-            // On pointers, as in fs::Manager's preload: main calls std::unique<std::string*>.
             std::string* last = std::unique(m_SubProbeNames.data(), m_SubProbeNames.data() + m_SubProbeNames.size());
             std::vector<std::string>::iterator first = m_SubProbeNames.begin() + (last - m_SubProbeNames.data());
-            // FAKE: keeps end - first computed before erase's first != last test, where main has it (subs), as
-            // in fs::Manager's SortUnique.
+            // FAKE: keeps end - first computed before erase's first != last test, where the original has it
+            // (subs), as in fs::Manager's SortUnique.
             ptrdiff_t n = m_SubProbeNames.end() - first;
             FAKE_ASSUME_NONNEG(n);
             m_SubProbeNames.erase(first, m_SubProbeNames.end());
@@ -1681,22 +1712,22 @@ bool Renderer::loadRenderParams(const std::string& id, bool withOptimization, bo
     return true;
 }
 
-// An object found by name whose type is not told (never defined).
+/** An object found by name whose type is not told (never defined). */
 struct FoundObj;
 
-// 0x710034a574
-// The parameters' consumers: the renderer's own lights and settings, "Environment" (exposure,
-// IBL, shadow correction), "ExponentialFog", "Tonemap", "ReflectionObj" (the screen-space
-// reflections and the model, face and real reflection targets), "PeraObjShadow" (the paper
-// characters' shadow), "Bloom", "EventDistortionFilter" and "ShadowReceiver". ssr_baseBlurMin is
-// read and blended but used nowhere here.
+/**
+ * The parameters' consumers: the renderer's own lights and settings, "Environment" (exposure, IBL, shadow
+ * correction), "ExponentialFog", "Tonemap", "ReflectionObj" (the screen-space reflections and the model, face
+ * and real reflection targets), "PeraObjShadow" (the paper characters' shadow), "Bloom",
+ * "EventDistortionFilter" and "ShadowReceiver". ssr_baseBlurMin is read and blended but used nowhere here.
+ */
 void Renderer::applyRenderParams(const RenderParams& params, bool fetch, bool clearProbes) {
     // With `fetch` the function writes into `params` (see the declaration).
     RenderParams& values = const_cast<RenderParams&>(params);
     EnvObj* env = find<EnvObj>("Environment");
     ShadowReceiver* shadowReceiver = find<ShadowReceiver>("ShadowReceiver");
-    // FAKE: FAKE_VALUE on a pointer of an unknown type: the members are then reached through a cast,
-    // which CodeGenPrepare does not split into a base past 0xfff and small offsets.
+    // FAKE: FAKE_VALUE on a pointer of an unknown type: the members are then reached through a cast, which
+    // CodeGenPrepare does not split into a base past 0xfff and small offsets.
     FoundObj* reflectionObj = reinterpret_cast<FoundObj*>(find<ReflectionObj>("ReflectionObj"));
     FAKE_VALUE(reflectionObj);
     ReflectionObj* reflection = reinterpret_cast<ReflectionObj*>(reflectionObj);
@@ -1991,9 +2022,8 @@ void Renderer::applyRenderParams(const RenderParams& params, bool fetch, bool cl
     }
 }
 
-// Reads the scene's exposure bias when there is an environment.
-// FAKE: `hasEnv` repeats `env`. The caller's `env != nullptr` stays a flag of its own in main (1 with
-// an environment, tested with cbz), which the test written in calc does not give.
+/** Reads the scene's exposure bias when there is an environment. */
+// FAKE: `hasEnv` repeats `env`: the caller's null test stays a flag of its own.
 static inline f32 ReadExposureBias(f32 bias, const EnvObj* env, bool hasEnv) {
     if (hasEnv) {
         bias = env->m_AppliedExposureBias;
@@ -2001,7 +2031,7 @@ static inline f32 ReadExposureBias(f32 bias, const EnvObj* env, bool hasEnv) {
     return bias;
 }
 
-// 0x71003483c4
+/** Runs the render objects' calc and blends the render parameters. */
 void Renderer::calc() {
     m_SilhouetteDrawPass = 0;
     m_EnablesDepthPrepass = true;
@@ -2177,14 +2207,14 @@ void Renderer::calc() {
         ExtraMaterials::Entry& nonMetal = m_ExtraMaterials->m_Entries[EXTRA_SLOT_ITEM_NON_METAL];
         nonMetal.m_Intensity = Lerp(1.0f, m_ItemNonMetalBeautyLightingRatio * 0.01f, sunShare);
         nonMetal.m_Exposure = Lerp(0.0f, m_ItemNonMetalExposureOnUnlit - sceneExposureBias, sunShare);
-        nonMetal.m_Metalness = 1.0f;
+        nonMetal.m_BloomMask = 1.0f;
     }
     {
         ExtraMaterials::Entry& metal = m_ExtraMaterials->m_Entries[EXTRA_SLOT_ITEM_METAL];
         metal.m_HasColor = true;
         metal.m_Color._v = nn::util::neon::VectorMaskW(vmulq_n_f32(m_ItemMetalIBLIntensity._v, inverseExposure));
         metal.m_Value = m_ItemMetalIBLToGray * 0.01f;
-        metal.m_Metalness = 1.0f;
+        metal.m_BloomMask = 1.0f;
         if (metal.m_Texture.empty()) {
             metal.m_Texture = "Env0_Specular-CC";
         }
@@ -2194,7 +2224,7 @@ void Renderer::calc() {
         coat.m_HasColor = true;
         coat.m_Color._v = nn::util::neon::VectorMaskW(vmulq_n_f32(m_ItemCoatIBLIntensity._v, inverseExposure));
         coat.m_Value = m_ItemCoatIBLToGray * 0.01f;
-        coat.m_Metalness = 1.0f;
+        coat.m_BloomMask = 1.0f;
         if (coat.m_Texture.empty()) {
             coat.m_Texture = "Env0_Specular-CC";
         }
@@ -2205,7 +2235,7 @@ void Renderer::calc() {
         starstone.m_Color._v =
             nn::util::neon::VectorMaskW(vmulq_n_f32(nn::util::Vector3f::One()._v, inverseExposure));
         starstone.m_Value = 0.0f;
-        starstone.m_Metalness = 1.0f;
+        starstone.m_BloomMask = 1.0f;
         if (starstone.m_Texture.empty()) {
             starstone.m_Texture = "StarStone_Metal_Specular-CC";
         }
@@ -2217,7 +2247,7 @@ void Renderer::calc() {
         starstone.m_Color._v =
             nn::util::neon::VectorMaskW(vmulq_n_f32(m_ItemStarstoneIBLIntensity._v, inverseExposure));
         starstone.m_Value = 0.0f;
-        starstone.m_Metalness = 1.0f;
+        starstone.m_BloomMask = 1.0f;
         if (starstone.m_Texture.empty()) {
             starstone.m_Texture = "StarStone_Metal_Specular-CC";
         }

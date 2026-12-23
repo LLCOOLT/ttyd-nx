@@ -2,8 +2,7 @@
 
 // gfx::SsaoObj, the screen-space ambient occlusion pass (RTTI: gfx::ScreenSpaceObj, private
 // gfx::UtilMixin at 0x618). Parameter names come from its property set ("ssao": "radius",
-// "bias", "power_exponent", "applyOnlyChara", "applyOnlyAR"); the other member names are invented
-// (NAME_PROVENANCE.md).
+// "bias", "power_exponent", "applyOnlyChara", "applyOnlyAR"); the other member names are invented.
 
 #include <memory>
 
@@ -21,7 +20,7 @@ class Camera;
 
 class SsaoObj : public ScreenSpaceObj, private UtilMixin {
 public:
-    // The constant buffer of the shaders.
+    /** The constant buffer of the shaders. */
     struct Params {
         f32 m_ScreenSize[2];      // 0x00
         f32 m_DepthScale[2];      // 0x08: from the camera's near and far planes
@@ -33,18 +32,19 @@ public:
         f32 m_Intensity;          // 0x2c
     };
 
-    explicit SsaoObj(Manager& manager);  // 0x710037fbcc
-    ~SsaoObj() override;                 // 0x7100380410
+    explicit SsaoObj(Manager& manager);
+    ~SsaoObj() override;
 
-    void calc() override;                       // 0x710038062c
-    void draw(CommandBuffer& buffer) override;  // 0x7100380770
-    // Draws the pass; draw passes false, the after-reflection copy true (0x7100380778; provisional
-    // name, the flag is not traced).
+    void calc() override;
+    void draw(CommandBuffer& buffer) override;
+    /** Draws the pass: before the reflections, or after them for the after-reflection scene. */
     void drawEx(CommandBuffer& buffer, bool afterReflection);
-    // Event 0 resizes the occlusion texture to the screen size in `arg` (two floats); event 1
-    // resets the intensity (0x7100380f20).
+    /**
+     * Event 0 resizes the occlusion texture to the screen size in `arg` (two floats); event 1 resets the
+     * intensity.
+     */
     bool onEvent(s32 event, const void* arg) override;
-    // The "ssao" parameters (0x7100380ffc).
+    /** The "ssao" parameters. */
     void exchangeParams(ParamArchive& archive) override;
 
     void* pad_630 = nullptr;          // 0x630: zeroed, not read by the object's functions

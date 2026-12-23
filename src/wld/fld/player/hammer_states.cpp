@@ -21,6 +21,7 @@
 #include "collision/hit/relay_point.h"
 #include "collision/hit/result_area_hit.h"
 #include "gfx/combine_albedo_scene.h"
+#include "gfx/grass/grass_model.h"
 #include "gfx/model_reflection_component.h"
 #include "gfx/model_translucent_renderer.h"
 #include "gfx/models/pera_chara.h"
@@ -89,6 +90,7 @@
 #include "snd/voice.h"
 #include "player_local.h"
 #include "global/c_collision_scene.h"
+#include "global/c_model_wii_u.h"
 #include "dbg/draw_manager.h"
 #include "gfx/cam/viewproj.h"
 #include "gfx/grass_draw_obj.h"
@@ -157,37 +159,32 @@ collision::result::ResultMeshHit* GetMeshHit(::util::DynamicTuple::DynamicTupleB
     return static_cast<::collision::result::ResultMeshHit*>(results->Get(typeid(::collision::result::ResultMeshHit)));
 }
 
-// The batch drawing the objects of `entry`.
-static inline const gfx::models::BatchObj* GetGobjBatch(const gfx::GobjManager::ModelEntry& entry) {
-    return reinterpret_cast<const gfx::models::BatchObj*>(entry.m_Model);
-}
-
 // Whether instance `idx` of `entry` is visible and not marked uncrushable (+0xc48 bit 0).
 static inline bool CanCrushGobjInstance(const gfx::GobjManager::ModelEntry& entry, s32 idx) {
-    if (GetGobjBatch(entry)->isHidden()) {
+    if (entry.getBatch()->isHidden()) {
         return false;
     }
-    gfx::ModelObj* source = GetGobjBatch(entry)->m_Source;
+    gfx::ModelObj* source = entry.getBatch()->m_Source;
     if (source == nullptr || source->isHidden()) {
         return false;
     }
     if (!source->isShapeVisible(
-            GetGobjBatch(entry)->m_Groups[GetGobjBatch(entry)->m_Instances[idx].m_Group].m_Shape)) {
+            entry.getBatch()->m_Groups[entry.getBatch()->m_Instances[idx].m_Group].m_Shape)) {
         return false;
     }
-    if (GetGobjBatch(entry)->m_Groups[GetGobjBatch(entry)->m_Instances[idx].m_Group].m_Flag) {
+    if (entry.getBatch()->m_Groups[entry.getBatch()->m_Instances[idx].m_Group].m_Flag) {
         return false;
     }
-    const gfx::GobjGroup* groupData = entry.m_Owner->m_Groups[entry.m_GroupIndex].m_Data.get();
+    const gfx::grass::GrassModel* groupData = entry.m_Owner->m_Groups[entry.m_GroupIndex].m_Data.get();
     if (groupData == nullptr) {
         return false;
     }
-    return (*reinterpret_cast<const u8*>(reinterpret_cast<const u8*>(groupData) + 0xc48) & 1) == 0;
+    return (groupData->m_Behavior & 1) == 0;
 }
 
 // Computes the world-space position of instance `idx` using its source model's shape matrix when present.
 static inline math::Vec3 GetBatchInstanceWorldPos(const gfx::GobjManager::ModelEntry& entry, s32 idx) {
-    const gfx::models::BatchObj* batch = GetGobjBatch(entry);
+    const gfx::models::BatchObj* batch = entry.getBatch();
     const gfx::models::BatchObj::Instance& inst = batch->m_Instances[idx];
     float32x4x4_t bone = batch->m_Source != nullptr
                              ? batch->m_Source->getShapeMatrix(batch->m_Groups[inst.m_Group].m_Shape)._m
@@ -344,7 +341,7 @@ void Fall::enter(Player* player) {
             for (collision::hit::RelayPoint* point = table.m_Lists[1]; point != nullptr;
                  point = point->m_Next) {
                 // The last point of the group, or the first one that stays (as in AirUp).
-                if (point->m_Info->m_Group == 1) {
+                if (point->m_Info->m_Place == 1) {
                     found = point;
                     if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
                         break;
@@ -713,8 +710,8 @@ void Hammer::update(Player* player) {
     shape->MarkChanged();
     user::HammerShape& hammerShape = shape->GetShape<user::HammerShape>();
     hammerShape.m_EndFrame = hammer->m_Frame;
-    if (hammerShape.pad_28 != 0) {
-        hammerShape.pad_28 = 0;
+    if (hammerShape.m_Passed) {
+        hammerShape.m_Passed = false;
     } else {
         hammerShape.m_StartFrame = hammer->m_PrevFrame;
     }
@@ -1015,7 +1012,7 @@ void Player::updateHammerHit() {
             }
             f32 horiz = std::sqrt(hammer->m_HitNormal.get_x() * hammer->m_HitNormal.get_x() +
                                   hammer->m_HitNormal.get_z() * hammer->m_HitNormal.get_z());
-            f32 slope = StickAngle(horiz, -hammer->m_HitNormal.get_y());
+            f32 slope = angleABf(0.0f, 0.0f, horiz, -hammer->m_HitNormal.get_y());
             bool onSlope = slope >= collision::dbg::g_DebugFlag.m_SlopeAngleMin && slope <= collision::dbg::g_DebugFlag.m_SlopeAngleMax;
             if (!onSlope && (m_SystemCtrl->hammerHitAttribute == 10 || m_SystemCtrl->hammerHitAttribute == 102 ||
                              m_SystemCtrl->hammerHitAttribute == 99)) {
@@ -1086,17 +1083,16 @@ void Player::updateHammerHit() {
             }
 
             for (gfx::GobjManager::ModelEntry& entry : gfx::g_Manager->m_GobjManager->m_Models) {
-                gfx::GobjGroup* group = entry.m_Owner->m_Groups[entry.m_GroupIndex].m_Data.get();
+                gfx::grass::GrassModel* group = entry.m_Owner->m_Groups[entry.m_GroupIndex].m_Data.get();
                 if (group == nullptr) {
                     continue;
                 }
                 if (group->m_HasBoundingBox) {
-                    // GobjGroup's two names look swapped: the extent is the +0xb10 vector minus the +0xb00 one.
-                    math::Vec3 boxMin = group->m_BoundingMax;
-                    math::Vec3 boxMax = group->m_BoundingMin;
+                    math::Vec3 boxMin = group->m_BoundingMin;
+                    math::Vec3 boxMax = group->m_BoundingMax;
                     math::Vec3 extent = (boxMax - boxMin) / 2.0f;
                     math::Vec3 center = (boxMin + boxMax) / 2.0f;
-                    for (s32 i = 0; i < static_cast<s32>(GetGobjBatch(entry)->m_Instances.size()); i++) {
+                    for (s32 i = 0; i < static_cast<s32>(entry.getBatch()->m_Instances.size()); i++) {
                         if (!CanCrushGobjInstance(entry, i)) {
                             continue;
                         }
@@ -1112,8 +1108,8 @@ void Player::updateHammerHit() {
                         }
                     }
                 } else {
-                    f32 shapeRadius = group->m_Shape->m_Radius;
-                    for (s32 i = 0; i < static_cast<s32>(GetGobjBatch(entry)->m_Instances.size()); i++) {
+                    f32 shapeRadius = group->m_G3dModel.GetBounding()->radius;
+                    for (s32 i = 0; i < static_cast<s32>(entry.getBatch()->m_Instances.size()); i++) {
                         if (!CanCrushGobjInstance(entry, i)) {
                             continue;
                         }

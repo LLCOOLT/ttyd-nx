@@ -164,8 +164,8 @@ public:
     void UpdateBounds();
 
     void* m_Work = nullptr;
-    std::string m_Str;  // 0x1b0: assigned "" in CModelWiiU::GetMesh's dummy mesh
+    std::string m_ObjectName;  // 0x1b0: of the collision object the mesh belongs to, or empty
     u8 pad_1c8[0x8];
 };
 static_assert(sizeof(CMeshWiiU) == 0x1d0, "CMeshWiiU layout");
-static_assert(offsetof(CMeshWiiU, m_Str) == 0x1b0, "CMeshWiiU layout");
+static_assert(offsetof(CMeshWiiU, m_ObjectName) == 0x1b0, "CMeshWiiU layout");

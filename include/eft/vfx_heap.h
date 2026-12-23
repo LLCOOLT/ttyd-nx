@@ -11,9 +11,9 @@ namespace eft {
 
 class VfxHeap : public nn::vfx::Heap {
 public:
-    ~VfxHeap() override;                                  // 0x710022de84
-    void* Alloc(size_t size, size_t alignment) override;  // 0x710022de44
-    void Free(void* ptr) override;                        // 0x710022de58
+    ~VfxHeap() override;
+    void* Alloc(size_t size, size_t alignment) override;
+    void Free(void* ptr) override;
 };
 
 }  // namespace eft

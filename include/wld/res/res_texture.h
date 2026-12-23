@@ -1,6 +1,7 @@
 #pragma once
 
-// A texture file (.bntx) of the world (RTTI wld::res::ResTexture): its fs::BntxFile is opened with the default file memory.
+// A texture file (.bntx) of the world (wld::res::ResTexture): its fs::BntxFile is opened with the default
+// file memory.
 
 #include <stddef.h>
 
@@ -15,7 +16,7 @@ public:
     ResTexture() : m_File(nullptr) {}
     ~ResTexture() override;
 
-    const ResType* getType() const override;  // 0x71003fb108
+    const ResType* getType() const override;
     // FAKE: noinline (main calls these from Manager::load/loadNow<ResTexture>; see res_light.h).
     __attribute__((noinline)) void load(const char* path) override;
     __attribute__((noinline)) void loadNow(const char* path) override;

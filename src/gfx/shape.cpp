@@ -17,14 +17,16 @@
 
 namespace gfx {
 
-// The bone the shape is on.
+/** The bone the shape is on. */
 inline const nn::g3d::ResBone* ShapeBone(const Shape::CreateArg& arg) {
     const s32 boneIndex = arg.m_Res->GetBoneIndex();
     return arg.m_Model->GetSkeleton()->GetBone(boneIndex);
 }
 
-// The user data `name` of the shape's bone or of the nearest bone above it that has it, or null; the bone goes
-// to `boneIndex`.
+/**
+ * The user data `name` of the shape's bone or of the nearest bone above it that has it, or null; the bone
+ * goes to `boneIndex`.
+ */
 static inline const nn::g3d::ResUserData* FindBoneUserData(const Shape::CreateArg& arg, const char* name, u32* boneIndex) {
     const u32 boneCount = arg.m_Model->GetSkeleton()->GetBoneCount();
     for (u32 b = arg.m_Res->GetBoneIndex(); b < boneCount;) {
@@ -38,7 +40,6 @@ static inline const nn::g3d::ResUserData* FindBoneUserData(const Shape::CreateAr
     return nullptr;
 }
 
-// 0x7100273484
 Shape::Shape(models::DefaultObj* model, const CreateArg& arg)
     : m_Model(model),
       m_Res(arg.m_Res),
@@ -291,6 +292,10 @@ Shape::Shape(models::DefaultObj* model, const CreateArg& arg)
     _initializeVertexState();
 }
 
+/**
+ * The last two steps of the constructor: the vertex attributes and buffers, and the vertex state made from
+ * them.
+ */
 void Shape::_collectVertexBuffers() {
     // The vertex attribute of the resource for each attribute of the shader, and the buffers they use.
     const nn::g3d::ResVertex* vertex = m_Res->GetVertex();
@@ -332,7 +337,7 @@ void Shape::_collectVertexBuffers() {
 
 }
 
-// Describes the shape's vertex data to the GPU: which buffer and format each input of its shader reads.
+/** Describes the shape's vertex data to the GPU: which buffer and format each input of its shader reads. */
 void Shape::_initializeVertexState() {
     m_VertexStateInfo.SetDefault();
     const s32 activeCount = 16 - std::count(m_VertexAttrs, m_VertexAttrs + 16, nullptr);
@@ -371,7 +376,6 @@ void Shape::_initializeVertexState() {
     m_VertexState.Initialize(&g_Manager->m_Device, m_VertexStateInfo, nullptr);
 }
 
-// 0x7100274904
 Shape::~Shape() {
     while (!m_Drawers.empty()) {
         ShapeObj& drawer = m_Drawers.front();
@@ -387,17 +391,16 @@ Shape::~Shape() {
 
 namespace models {
 
-// 0x71002749b8
 ShapeDraw::~ShapeDraw() {}
 
-// 0x7100274b44
+/** Allocates the constants and gives them a 0x20-byte double buffer of `memory`, cleared. */
 void ShapeDraw::initializeParams(MemoryPoolSet* memory) {
     m_Params.reset(new ShapeParams());
     m_ParamBuffer.initialize(memory, 0x20);
     m_ParamBuffer.clear<ShapeParamBlock>();
 }
 
-// 0x7100274a3c
+/** Sets up the shape's sample-count buffers in `memory`. */
 void ShapeDraw::initializeQuery(MemoryPoolSet* memory) {
     if (m_CountsSamples) {
         return;
@@ -410,12 +413,10 @@ void ShapeDraw::initializeQuery(MemoryPoolSet* memory) {
     m_CountsSamples = true;
 }
 
-// ModelMaterial's destructor and draw type are in this unit in main (DefaultObj::_createMaterials
-// calls the destructor where a definition in its own unit would be inlined).
-// 0x7100273088
+/** ModelMaterial's destructor and draw type. */
 ModelMaterial::~ModelMaterial() {}
 
-// 0x71002731cc
+/** The translucency class of the draw type: 0 opaque, 1-6 the translucent kinds. */
 s32 ModelMaterial::getDrawType() const {
     s32 type = m_DrawType;
     if (type == DRAW_TYPE_DEFAULT) {
@@ -443,13 +444,12 @@ s32 ModelMaterial::getDrawType() const {
     return type;
 }
 
-// Inlined into its callers at link time (DefaultObj::_createComponents, whose copies call this
-// unit's string length-error function, 0x7100273478).
+/** The name of the material's shading model. */
 std::string ModelMaterial::getShadingModelName() const {
     return m_ShaderAssign->GetShadingModelName();
 }
 
-// The same for ExtObj's constructor.
+/** The same for ExtObj's constructor. */
 std::string ModelMaterial::getShaderArchiveName() const {
     return m_ShaderAssign->GetShaderArchiveName();
 }

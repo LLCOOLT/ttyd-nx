@@ -1662,7 +1662,7 @@ void PlayerStateManager::updateGroundMove() {
     }
     SystemCtrl* ctrl = m_Player->m_SystemCtrl.get();
     // The mesh of relay group 7 the player stands on, if any.
-    collision::hit::RelayPoint* relay = collision::hit::GetRelayTable().findKind(7, collision::hit::RELAY_PLACE_MESH);
+    collision::hit::RelayPoint* relay = collision::hit::GetRelayTable().findObjType(7, collision::hit::HITOBJTYPE_MAP);
     math::Vec3 normal;
     if (relay != nullptr) {
         const collision::result::ResultMeshHit* hit = relay->m_Info->GetResult<collision::result::ResultMeshHit>();
@@ -1920,7 +1920,7 @@ void PlayerStateManager::postCollisionCommon() {
     math::Vec3 stick(y, 0.0f, x);
     NormalizeOrZero(stick);
     for (const collision::hit::HitInfoUnit* info : player->m_HitShape->hitInfos().m_Units) {
-        if (info->m_Group != 2) {
+        if (info->m_Place != 2) {
             continue;
         }
         const collision::hit::ResultAreaHit* area = info->GetResult<collision::hit::ResultAreaHit>();

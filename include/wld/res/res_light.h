@@ -1,7 +1,7 @@
 #pragma once
 
-// A light setting archive of the world (RTTI wld::res::ResLight): its fs::LightResFile is opened
-// with the default file memory.
+// A light setting archive of the world (wld::res::ResLight): its fs::LightResFile is opened with the default
+// file memory.
 
 #include <stddef.h>
 
@@ -16,7 +16,7 @@ public:
     ResLight() : m_File(nullptr) {}
     ~ResLight() override;
 
-    const ResType* getType() const override;  // 0x71003fb2d0
+    const ResType* getType() const override;
     // FAKE: noinline (main calls it from Manager::load<ResLight>): otherwise ThinLTO imports the
     // small body into the units that load lights, fs::Manager::open<LightResFile> is exported with
     // it and stays a call here.

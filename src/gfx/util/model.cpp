@@ -18,12 +18,11 @@
 #include "wld/btl/battle.h"
 #include "wld/btl/battle_set_data.h"
 
-// NintendoWare g3d's bone lookup, which main has out of line in this unit.
+// NintendoWare g3d's bone lookup.
 namespace nn {
 namespace g3d {
 
-// The index of the bone called `name`, -1 when the skeleton has none.
-// 0x7100252280
+/** The index of the bone called `name`, -1 when the skeleton has none. */
 int ResSkeleton::FindBoneIndex(const char* name) const {
     const ResDic* dic = GetBoneDic();
     if (dic == nullptr) {
@@ -32,8 +31,7 @@ int ResSkeleton::FindBoneIndex(const char* name) const {
     return dic->FindIndex(name);
 }
 
-// The material called `name`, null when the model has none.
-// 0x7100253390
+/** The material called `name`, null when the model has none. */
 MaterialObj* ModelObj::FindMaterial(const char* name) {
     const ResDic* dic = m_pRes->GetMaterialDic();
     int index;
@@ -53,16 +51,13 @@ MaterialObj* ModelObj::FindMaterial(const char* name) {
 namespace gfx {
 namespace util {
 
-// 0x71002514e0
-// FAKE: empty asm: lifts the inline cost at PeraObjShadow::prepareDraw's call from 220 to the 225
-// threshold, so it stays a call there while remaining importable.
+// FAKE: empty asm: lifts the inline cost at PeraObjShadow::prepareDraw's call from 220 to the 225 threshold,
+// so it stays a call there while remaining importable.
 void Collect(const std::vector<ModelObj*>& models, element::Manager* manager, CollectType type, bool clear) {
-    __asm__ volatile("");
+    FAKE_BARRIER_VOLATILE();
     if (clear) {
         manager->m_ElementCount = 0;
     }
-    // The model is read again at each use: the iterator, not a copy (main reloads it after each
-    // call).
     for (std::vector<ModelObj*>::const_iterator it = models.begin(), end = models.end(); it != end; ++it) {
         if ((*it)->isHidden()) {
             continue;
@@ -79,8 +74,7 @@ void Collect(const std::vector<ModelObj*>& models, element::Manager* manager, Co
     }
 }
 
-// Whether a shape on bone `bone` follows node `nodeIndex`: the bone is the node or one of its
-// children.
+/** Whether a shape on bone `bone` follows node `nodeIndex`: the bone is the node or one of its children. */
 static inline bool FollowsNode(const nn::g3d::ResSkeleton* skeleton, u16 bone, s32 nodeIndex) {
     while (bone != nn::g3d::ResBone::InvalidIndex) {
         if (bone == nodeIndex) {
@@ -95,6 +89,10 @@ static inline bool FollowsNode(const nn::g3d::ResSkeleton* skeleton, u16 bone, s
     return false;
 }
 
+/**
+ * Calls `func` with each shape of `model` that follows the node called `name` (every shape for an empty name
+ * or the root).
+ */
 void ForEachNodeShape(models::DefaultObj* model, const std::string& name, const std::function<void(Shape*)>& func) {
     if (model == nullptr) {
         return;
@@ -120,6 +118,7 @@ void ForEachNodeShape(models::DefaultObj* model, const std::string& name, const 
     }
 }
 
+/** Calls `func` with `model` and the index of each of those shapes. */
 void ForEachNodeShapeIndex(models::DefaultObj* model, const std::string& name,
                            const std::function<void(models::DefaultObj*, s32)>& func) {
     if (model == nullptr) {
@@ -146,7 +145,7 @@ void ForEachNodeShapeIndex(models::DefaultObj* model, const std::string& name,
     }
 }
 
-// 0x71002527d0
+/** The index of the first of those shapes, or -1. */
 s32 FindNodeShapeIndex(models::DefaultObj* model, const std::string& name) {
     if (model == nullptr) {
         return -1;
@@ -167,7 +166,7 @@ s32 FindNodeShapeIndex(models::DefaultObj* model, const std::string& name) {
         static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetShape(0);
         return 0;
     }
-    // FAKE: FAKE_VALUE + FAKE_BARRIER: keeps main's loop-carried `i < shapeCount` flag (`cset w25,
+    // FAKE: FAKE_VALUE + FAKE_BARRIER: keeps the original's loop-carried `i < shapeCount` flag (`cset w25,
     // lo`) and `tbnz w25, #0` return guard instead of folding it to true on break.
     s32 valid = 1;
     for (s32 i = 0; i < shapeCount; i++) {
@@ -188,6 +187,9 @@ s32 FindNodeShapeIndex(models::DefaultObj* model, const std::string& name) {
     return -1;
 }
 
+/**
+ * Sets (`enable`) or clears `mask` in the special mask of those shapes that `filter`, when given, accepts.
+ */
 void SetSpecialMaskBit(models::DefaultObj* model, const std::string& name, u32 mask, bool enable,
                        std::function<bool(Shape*)> filter) {
     ForEachNodeShape(model, name, [enable, mask, filter](Shape* shape) {
@@ -207,6 +209,11 @@ void SetSpecialMaskBit(models::DefaultObj* model, const std::string& name, u32 m
     });
 }
 
+/**
+ * Puts the shapes of `model` that follow the node called `name` (all of them for an empty name or the root)
+ * in render category `category` (a models::NodeCategory). Does nothing without a model or when the model has
+ * no such node.
+ */
 void SetNodeCategory(models::DefaultObj* model, const std::string& name, u32 category) {
     if (model == nullptr) {
         return;
@@ -232,7 +239,7 @@ void SetNodeCategory(models::DefaultObj* model, const std::string& name, u32 cat
     }
 }
 
-// 0x7100253990
+/** Gives `model` a new ChargeComponent (btl::unit::Model::setup). */
 void AddChargeComponent(models::DefaultObj* model) {
     ChargeComponent* component = new ChargeComponent();
     model->m_Components.emplace(ChargeComponent::KIND, component);
@@ -241,26 +248,25 @@ void AddChargeComponent(models::DefaultObj* model) {
 
 namespace {
 
-// Library texture `prefix + name` of group `group` as g3d binds it.
+/** Library texture `prefix + name` of group `group` as g3d binds it. */
 inline nn::g3d::TextureRef FindLibraryTexture(TextureLibrary* library, s32 group, const std::string& prefix,
                                               const std::string& name) {
     return library->findTexture(group, prefix, name);
 }
 
-// Whether `ref` names a bound texture.
+/** Whether `ref` names a bound texture. */
 inline bool IsBound(const nn::g3d::TextureRef& ref) {
     return ref.pTextureView != nullptr && ref.descriptorSlot.IsValid();
 }
 
-// Whether `name` ends in `suffix`.
+/** Whether `name` ends in `suffix`. */
 inline bool EndsWith(const char* name, const char* suffix) {
     size_t length = std::strlen(name);
     size_t suffixLength = std::strlen(suffix);
     return length >= suffixLength && std::memcmp(name + length - suffixLength, suffix, suffixLength) == 0;
 }
 
-// Binds library texture `texture` to the textures of material `material` whose names end in
-// `suffix`.
+/** Binds library texture `texture` to the textures of material `material` whose names end in `suffix`. */
 // FAKE: always_inline: clang keeps it a call when shared by three callers.
 __attribute__((always_inline)) inline void SetSuffixedTexture(ModelObj* model, const std::string& material,
                                                               const std::string& texture, const char* suffix,
@@ -287,7 +293,10 @@ __attribute__((always_inline)) inline void SetSuffixedTexture(ModelObj* model, c
 
 }  // namespace
 
-// 0x7100252920
+/**
+ * Binds the battle stage's bake-fade and detail textures to every material of `model` (mobj::Mobj::setup and
+ * the battle map's Init).
+ */
 void SetupBattleStageTextures(ModelObj* model, bool flag) {
     if (model == nullptr) {
         return;
@@ -359,34 +368,35 @@ void SetupBattleStageTextures(ModelObj* model, bool flag) {
     }
 }
 
-// 0x71002531f0
+/**
+ * Binds library texture `texture` (group 6) to the textures of material `material` whose names end in "_MM"
+ * (the bake fade's source), "_MM2" (its destination) or "_DM" (the detail map) (btl::unit::Model's setters).
+ */
 void SetBakeFadeSrcTexture(ModelObj* model, const std::string& material, const std::string& texture) {
     SetSuffixedTexture(model, material, texture, "_MM", 6);
 }
 
-// Replaces the texture that a material's baked texture fades to (sampler suffix "_MM2").
-// 0x71002534b0
+/** Replaces the texture that a material's baked texture fades to (sampler suffix "_MM2"). */
 void SetBakeFadeDstTexture(ModelObj* model, const std::string& material, const std::string& texture) {
     SetSuffixedTexture(model, material, texture, "_MM2", 6);
 }
 
-// Replaces a material's detail texture (sampler suffix "_DM").
-// 0x7100253640
+/** Replaces a material's detail texture (sampler suffix "_DM"). */
 void SetDetailTexture(ModelObj* model, const std::string& material, const std::string& texture) {
     SetSuffixedTexture(model, material, texture, "_DM", 7);
 }
 
-// 0x71002537e0
+/** The opacity the model is drawn with: its fade (component 6) times its translucency (component 7). */
 f32 CalcModelAlpha(ModelObj* model) {
     f32 alpha = 1.0f;
     ModelFadeComponent* fade = FindComponent<ModelFadeComponent>(model);
     if (fade != nullptr) {
-        s32 mode = fade->m_Model->m_FadeMode;
+        s32 mode = fade->m_Model->m_FadeType;
         if (mode == 0) {
             alpha = fade->m_Model->m_DisplayType == models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE ? 0.0f : 1.0f;
         } else {
-            if (fade->m_FadeLength > 1.1920929e-07f) {
-                alpha = std::min(std::max(fade->m_FadeFrame / fade->m_FadeLength, 0.0f), 1.0f);
+            if (fade->m_Length > 1.1920929e-07f) {
+                alpha = std::min(std::max(fade->m_Time / fade->m_Length, 0.0f), 1.0f);
             } else {
                 alpha = 1.0f;
             }
@@ -400,7 +410,7 @@ f32 CalcModelAlpha(ModelObj* model) {
         ModelTranslucentCtrl* ctrl = translucent->m_Ctrl.get();
         f32 opacity;
         if (!ctrl->m_IsOpaque) {
-            opacity = ctrl->m_Alpha;
+            opacity = ctrl->m_Opacity;
             for (const std::function<void(f32*)>& modifier : ctrl->m_AlphaModifiers) {
                 modifier(&opacity);
             }

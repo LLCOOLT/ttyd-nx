@@ -19,7 +19,7 @@
 using pouch::g_PouchData;
 
 
-// A random number from 0 to `max`.
+/** A random number from 0 to `max`. */
 static s32 Rnd(s32 max) {
     as::Context::current()->done();
     std::uniform_int_distribution<s32> dist(0, 0x7fff);
@@ -29,9 +29,10 @@ static s32 Rnd(s32 max) {
 // The longest time LoadProgressTime gives: a day, in milliseconds.
 static const s32 PROGRESS_TIME_MAX = 86400000;
 
-// The milliseconds of play time since SaveProgressTime saved it in the global words `flag`_H
-// (the low word) and `flag`_L (the high word), at most a day.
-// 0x710066f2d0
+/**
+ * The milliseconds of play time since SaveProgressTime saved it in the global words `flag`_H (the low word)
+ * and `flag`_L (the high word), at most a day.
+ */
 static s64 LoadProgressTime(as::string flag) {
     u32 low = pouch::g_Switch->getGsw((flag + "_H").c_str());
     u32 high = pouch::g_Switch->getGsw((flag + "_L").c_str());
@@ -47,8 +48,7 @@ static s64 LoadProgressTime(as::string flag) {
     return msec < PROGRESS_TIME_MAX ? msec : PROGRESS_TIME_MAX;
 }
 
-// Saves the play time in the global words `flag`_H (the low word) and `flag`_L (the high word).
-// 0x710066f810
+/** Saves the play time in the global words `flag`_H (the low word) and `flag`_L (the high word). */
 static void SaveProgressTime(as::string flag) {
     s32 low = static_cast<s32>(g_PouchData->playTime);
     s32 high = static_cast<s32>(g_PouchData->playTime >> 32);
@@ -57,11 +57,10 @@ static void SaveProgressTime(as::string flag) {
     as::Context::current()->done();
 }
 
-// Does nothing in this release (not even end the native call).
-// 0x710066fd20
+/** Does nothing in this release (not even end the native call). */
 static void SetProgressTime(as::string flag, s32 msec) {}
 
-// Starts a count-down of `msec` milliseconds.
+/** Starts a count-down of `msec` milliseconds. */
 static void StartCountDown(s32 msec, s32 msec2) {
     pouch::CountDown& countDown = g_PouchData->countDown;
     countDown.msec = msec;
@@ -79,6 +78,7 @@ static void StartCountDown(s32 msec, s32 msec2) {
     as::Context::current()->done();
 }
 
+/** Ends the countdown, if one runs. */
 static void EndCountDown() {
     if (g_PouchData->countDown.flags & pouch::COUNTDOWN_RUNNING) {
         g_PouchData->countDown.state = 2;
@@ -86,14 +86,14 @@ static void EndCountDown() {
     as::Context::current()->done();
 }
 
-// Stops the count-down's clock and its ticking sound.
-// 0x710066ff00
+/** Stops the count-down's clock and its ticking sound. */
 static void StopCountDown() {
     g_PouchData->countDown.flags |= pouch::COUNTDOWN_STOPPED;
     wld::StopCountDownSe();
     as::Context::current()->done();
 }
 
+/** Stops the countdown for a while. */
 static void PauseCountDown() {
     u16 flags = g_PouchData->countDown.flags;
     if (flags & pouch::COUNTDOWN_RUNNING) {
@@ -102,6 +102,7 @@ static void PauseCountDown() {
     as::Context::current()->done();
 }
 
+/** Lets the paused countdown go on. */
 static void RestartCountDown() {
     u16 flags = g_PouchData->countDown.flags;
     if (flags & pouch::COUNTDOWN_RUNNING) {
@@ -110,7 +111,7 @@ static void RestartCountDown() {
     as::Context::current()->done();
 }
 
-// -1 when no count-down runs, 1 when it has ended, 0 while it counts.
+/** -1 when no count-down runs, 1 when it has ended, 0 while it counts. */
 static s32 GetStatusCountDown() {
     u16 flags = g_PouchData->countDown.flags;
     as::Context::current()->done();
@@ -120,7 +121,7 @@ static s32 GetStatusCountDown() {
     return (flags & pouch::COUNTDOWN_ENDED) != 0;
 }
 
-// The milliseconds left.
+/** The milliseconds left. */
 static s32 GetCountDownMsec() {
     pouch::CountDown& countDown = g_PouchData->countDown;
     s32 msec = countDown.msec;
@@ -132,26 +133,28 @@ static s32 GetCountDownMsec() {
     return (flags & pouch::COUNTDOWN_ENDED) ? 0 : left;
 }
 
+/** Sets the flags `flag` of the countdown (COUNTDOWN_*). */
 static void SetCountDonwFlagOn(u16 flag) {
     g_PouchData->countDown.flags |= flag;
     as::Context::current()->done();
 }
 
+/** Clears the flags `flag` of the countdown (COUNTDOWN_*). */
 static void SetCountDonwFlagOff(u16 flag) {
     g_PouchData->countDown.flags &= ~flag;
     as::Context::current()->done();
 }
 
-// Shows the count-down's timer at its place for events.
+/** Shows the count-down's timer at its place for events. */
 static void SetCountDownEvent(bool flag) {
     ui::g_Manager->m_Timer->m_EventPos = flag;
     as::Context::current()->done();
 }
 
-// Starts an interpolation from `start` to `end` over `frame` frames of the field clock with
-// curve `movetype`; IntplFrameGetFloat steps it. The state is kept in the context's native
-// work variables.
-// 0x7100670610
+/**
+ * Starts an interpolation from `start` to `end` over `frame` frames of the field clock with curve
+ * `movetype`; IntplFrameGetFloat steps it. The state is kept in the context's native work variables.
+ */
 static void IntplFrameInitFloat(s32 movetype, f32 start, f32 end, f32 frame) {
     as::Context* context = as::Context::current();
     context->m_NativeWork2.setInt(movetype);
@@ -162,9 +165,10 @@ static void IntplFrameInitFloat(s32 movetype, f32 start, f32 end, f32 frame) {
     as::Context::current()->done();
 }
 
-// The value of the interpolation IntplFrameInitFloat started, into `val`, then a frame step;
-// true once it has reached the end.
-// 0x7100670980
+/**
+ * The value of the interpolation IntplFrameInitFloat started, into `val`, then a frame step; true once it
+ * has reached the end.
+ */
 static bool IntplFrameGetFloat(f32& val) {
     as::Context* context = as::Context::current();
     f32 start = context->m_NativeWorks[10].getFloat();
@@ -186,7 +190,7 @@ static bool IntplFrameGetFloat(f32& val) {
     return last >= total;
 }
 
-// 0x7100670db0
+/** The sine and the cosine of `deg` degrees. */
 static void GetSinCos(f32 deg, f32& sin, f32& cos) {
     f32 rad = deg * 3.141592f / 180.0f;
     sin = nn::util::SinEst(rad);
@@ -194,9 +198,9 @@ static void GetSinCos(f32 deg, f32& sin, f32& cos) {
     as::Context::current()->done();
 }
 
-const s32 COUNTDOWN_FLAG_DispOff = 4;  // 0x7100d315bc
+const s32 COUNTDOWN_FLAG_DispOff = 4;
 
-// The script API of namespace `sub`.
+/** The script API of namespace `sub`. */
 static as::RegisterGlobalProperty s_COUNTDOWN_FLAG_DispOff("sub", "as_u16 COUNTDOWN_FLAG_DispOff", &COUNTDOWN_FLAG_DispOff);
 static as::RegisterGlobalFunction s_Rnd("sub", asFUNCTION(Rnd), "as_s32 Rnd(as_s32 max)");
 static as::RegisterGlobalFunction s_LoadProgressTime("sub", asFUNCTION(LoadProgressTime), "as_s64 LoadProgressTime(string flag)");

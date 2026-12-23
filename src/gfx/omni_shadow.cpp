@@ -29,16 +29,16 @@ namespace gfx {
 
 namespace {
 
-// The collect types the renderers gather the scene's models for.
+/** The collect types the renderers gather the scene's models for. */
 const CollectType COLLECT_POINT_SHADOW = static_cast<CollectType>(7);
 const CollectType COLLECT_SPOT_SHADOW = static_cast<CollectType>(8);
-// The model shader type and draw flags the depth is drawn with.
+/** The model shader type and draw flags the depth is drawn with. */
 const s32 SHADOW_SHADER_TYPE = 5;
 const u64 SHADOW_DRAW_FLAGS = 0x25;
-// The Manager::m_UpdateFlags bit the spot renderer clears while it picks its elements.
+/** The Manager::m_UpdateFlags bit the spot renderer clears while it picks its elements. */
 const u64 UPDATE_FLAG_SPOT_PICKUP = 0x200;
 
-// The near end the renderers take for a range: just before it, at most 0.99.
+/** The near end the renderers take for a range: just before it, at most 0.99. */
 f32 NearOfRange(f32 range) {
     if (!(range >= 1.0f)) {
         return range - 0.01f;
@@ -46,11 +46,11 @@ f32 NearOfRange(f32 range) {
     return 0.99f;
 }
 
-// Layer `layer` of the first colour buffer of `frameBuffer` and of its depth buffer.
+/** Layer `layer` of the first colour buffer of `frameBuffer` and of its depth buffer. */
 const nn::gfx::ColorTargetView* LayerColorTarget(const FrameBuffer& frameBuffer, s32 layer) {
     return &frameBuffer.m_Colors[0]->m_Targets[layer + 1];
 }
-// The depth target of one layer of the shadow map.
+/** The depth target of one layer of the shadow map. */
 nn::gfx::DepthStencilView* LayerDepthTarget(const FrameBuffer& frameBuffer, s32 layer) {
     nn::gfx::DepthStencilView* target =
         frameBuffer.m_Depth ? &frameBuffer.m_Depth->m_Targets[layer + 1] : nullptr;
@@ -60,7 +60,7 @@ nn::gfx::DepthStencilView* LayerDepthTarget(const FrameBuffer& frameBuffer, s32 
     return target;
 }
 
-// Writes `matrix`, the near end, the depth range and `layer` into a point face's constants.
+/** Writes `matrix`, the near end, the depth range and `layer` into a point face's constants. */
 void WriteShadowBlock(UniformBuffer& uniform, const nn::util::MatrixRowMajor4x3fType& matrix, const f32& nearZ,
                       const f32& farZ, const s32& layer) {
     PointLightShadowRenderer::ShadowBlock* block =
@@ -75,7 +75,7 @@ void WriteShadowBlock(UniformBuffer& uniform, const nn::util::MatrixRowMajor4x3f
     uniform.unmap();
 }
 
-// Writes a blur step on `layer`.
+/** Writes a blur step on `layer`. */
 template <bool IsY>
 void WriteBlurBlock(UniformBuffer& uniform, s32 size, const s32& layer) {
     PointLightShadowRenderer::BlurBlock* block =
@@ -94,15 +94,17 @@ void WriteBlurBlock(UniformBuffer& uniform, s32 size, const s32& layer) {
     uniform.unmap();
 }
 
-// The buffer's current GPU address, returned by value.
+/** The buffer's current GPU address, returned by value. */
 nn::gfx::GpuAddress GpuAddressOf(const UniformBuffer& buffer) {
     nn::gfx::GpuAddress address;
     buffer.getGpuAddress(&address);
     return address;
 }
 
-// Binds `blur`'s constants to the pixel and geometry shaders (the buffer index read before the
-// address, which is fetched for each) and draws the full-screen triangle.
+/**
+ * Binds `blur`'s constants to the pixel and geometry shaders (the buffer index read before the address, which
+ * is fetched for each) and draws the full-screen triangle.
+ */
 void DrawBlurPass(CommandBuffer& buffer, const UniformBuffer& blur) {
     {
         s32 current = buffer.m_Current;
@@ -117,8 +119,7 @@ void DrawBlurPass(CommandBuffer& buffer, const UniformBuffer& blur) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
-// 0x710038e1c4
-// Blurs layer `layer` of `source`: across into `work`, then down back into the layer.
+/** Blurs layer `layer` of `source`: across into `work`, then down back into the layer. */
 void BlurShadowMap(CommandBuffer& buffer, const UniformBuffer* blurs, s32 layer, FrameBuffer& source,
                    FrameBuffer& work, const util::Sampler& sampler) {
     work.clearColors(buffer);
@@ -147,8 +148,10 @@ void BlurShadowMap(CommandBuffer& buffer, const UniformBuffer* blurs, s32 layer,
     DrawBlurPass(buffer, blurs[1]);
 }
 
-// Clears layer `layer` of `target`'s depth and makes the layer the render target.
-// The layer is read again after the clear.
+/**
+ * Clears layer `layer` of `target`'s depth and makes the layer the render target. The layer is read again
+ * after the clear.
+ */
 inline void BeginLayer(CommandBuffer& buffer, FrameBuffer& target, const s32& layer) {
     nn::gfx::DepthStencilView* clear = LayerDepthTarget(target, layer);
     if (clear != nullptr) {
@@ -161,13 +164,11 @@ inline void BeginLayer(CommandBuffer& buffer, FrameBuffer& target, const s32& la
 
 }  // namespace
 
-// 0x710039248c
 OmniShadowRendererBase::~OmniShadowRendererBase() = default;
 
-// 0x7100392484
+/** Takes the renderer out of use. */
 void OmniShadowRendererBase::deactivate() { m_IsActive = false; }
 
-// 0x710038e350
 PointLightShadowRenderer::PointLightShadowRenderer(Manager& manager) {
     element::Manager::InitArg arg;
     arg.m_Flag = false;
@@ -201,7 +202,6 @@ PointLightShadowRenderer::PointLightShadowRenderer(Manager& manager) {
     m_BackViewMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
 }
 
-// 0x710038eb88
 PointLightShadowRenderer::~PointLightShadowRenderer() {
     for (UniformBuffer& shadow : m_Shadows) {
         shadow.finalize();
@@ -214,8 +214,10 @@ PointLightShadowRenderer::~PointLightShadowRenderer() {
     }
 }
 
-// Writes the constants of the two shadow maps of a point light, the front half and the back half, and of their blur.
-// 0x710038edd8
+/**
+ * Writes the constants of the two shadow maps of a point light, the front half and the back half, and of
+ * their blur.
+ */
 void PointLightShadowRenderer::calc(s32 width, s32 height) {
     element::Manager* elements = m_Elements.get();
     elements->m_ViewMode = 1;
@@ -230,7 +232,7 @@ void PointLightShadowRenderer::calc(s32 width, s32 height) {
     WriteBlurBlock<true>(m_BackBlurs[1], height, m_FaceLayers[1]);
 }
 
-// 0x710038f104
+/** Takes the light: the two faces look along the info's direction and away from it. */
 void PointLightShadowRenderer::setLight(const ShadowLightInfo& info) {
     m_IsActive = true;
     m_Type = info.m_Type;
@@ -248,8 +250,10 @@ void PointLightShadowRenderer::setLight(const ShadowLightInfo& info) {
     nn::util::neon::MatrixLookAtRightHanded(&m_BackViewMatrix._m, eye, vsubq_f32(eye, dir), up);
 }
 
-// Draws what is around the light into its two shadow maps. Returns the number of elements drawn into the back one.
-// 0x710038f460
+/**
+ * Draws what is around the light into its two shadow maps. Returns the number of elements drawn into the back
+ * one.
+ */
 s32 PointLightShadowRenderer::draw(Manager& manager, Renderer& renderer, CommandBuffer& buffer, SceneObj* scene,
                                    FrameBuffer* target) {
     // What isVisible tests the elements against: a sphere around the light.
@@ -260,7 +264,7 @@ s32 PointLightShadowRenderer::draw(Manager& manager, Renderer& renderer, Command
     cull->m_CullSphere.radius = far;
     scene->waitUpdateTask();
     util::Collect(scene->m_Models, m_Elements.get(), COLLECT_POINT_SHADOW, true);
-    // 0x71003925b0: the elements at least the clip distance away.
+    // the elements at least the clip distance away.
     m_Elements->pickup(
         [this](const element::Element* element) { return m_ClipDistance * m_ClipDistance <= element->m_Depth; }, 0);
 
@@ -283,15 +287,13 @@ s32 PointLightShadowRenderer::draw(Manager& manager, Renderer& renderer, Command
     return drawn;
 }
 
-// Blurs both shadow maps of the light.
-// 0x710038f890
+/** Blurs both shadow maps of the light. */
 void PointLightShadowRenderer::blur(CommandBuffer& buffer, FrameBuffer& source, FrameBuffer& work,
                                     const util::Sampler& sampler) {
     BlurShadowMap(buffer, m_FrontBlurs, m_FaceLayers[0], source, work, sampler);
     BlurShadowMap(buffer, m_BackBlurs, m_FaceLayers[1], source, work, sampler);
 }
 
-// 0x710038f900
 SpotLightShadowRenderer::SpotLightShadowRenderer(Manager& manager) {
     element::Manager::InitArg arg;
     arg.m_Flag = false;
@@ -320,7 +322,6 @@ SpotLightShadowRenderer::SpotLightShadowRenderer(Manager& manager) {
     m_ViewMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
 }
 
-// 0x710038fdc8
 SpotLightShadowRenderer::~SpotLightShadowRenderer() {
     m_Shadow.finalize();
     for (UniformBuffer& blur : m_Blurs) {
@@ -328,7 +329,7 @@ SpotLightShadowRenderer::~SpotLightShadowRenderer() {
     }
 }
 
-// 0x710038ff58
+/** Takes the light: looks from its position along its azimuth and altitude. */
 void SpotLightShadowRenderer::setLight(const ShadowLightInfo& info) {
     m_IsActive = true;
     m_Type = info.m_Type;
@@ -360,8 +361,7 @@ void SpotLightShadowRenderer::setLight(const ShadowLightInfo& info) {
     m_Projection._v = vsetq_lane_f32(1.0f / std::cos(nn::util::DegreeToRadian(90.0f - m_Cones[1] * 0.5f)), m_Projection._v, 3);
 }
 
-// Writes the constants of the spot light's shadow map and of its blur.
-// 0x71003902a4
+/** Writes the constants of the spot light's shadow map and of its blur. */
 void SpotLightShadowRenderer::calc(s32 width, s32 height) {
     ShadowBlock* block = m_Shadow.map<ShadowBlock>();
     if (block != nullptr) {
@@ -374,15 +374,16 @@ void SpotLightShadowRenderer::calc(s32 width, s32 height) {
     WriteBlurBlock<true>(m_Blurs[1], height, m_Layer);
 }
 
-// Draws what the spot light sees into its shadow map, nearest first. Returns the number of elements drawn.
-// 0x710039043c
+/**
+ * Draws what the spot light sees into its shadow map, nearest first. Returns the number of elements drawn.
+ */
 s32 SpotLightShadowRenderer::draw(Manager& manager, Renderer& renderer, CommandBuffer& buffer, SceneObj* scene,
                                   FrameBuffer* target) {
     scene->waitUpdateTask();
     util::Collect(scene->m_Models, m_Elements.get(), COLLECT_SPOT_SHADOW, true);
     u64 flags = manager.m_UpdateFlags;
     manager.m_UpdateFlags = flags & ~UPDATE_FLAG_SPOT_PICKUP;
-    // 0x71003926ac: nearest first.
+    // nearest first.
     m_Elements->pickupAll(
         [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
     renderer.clearDrawCache();
@@ -396,14 +397,13 @@ s32 SpotLightShadowRenderer::draw(Manager& manager, Renderer& renderer, CommandB
     return drawn;
 }
 
-// Blurs the light's shadow map.
-// 0x71003906b0
+/** Blurs the light's shadow map. */
 void SpotLightShadowRenderer::blur(CommandBuffer& buffer, FrameBuffer& source, FrameBuffer& work,
                                    const util::Sampler& sampler) {
     BlurShadowMap(buffer, m_Blurs, m_Layer, source, work, sampler);
 }
 
-// 0x7100391e74
+/** Adds `renderer` if `mode` takes lights of its type (0 points, 2 spots, 1 one of each). */
 void OmniShadowCasters::add(OmniShadowRendererBase* renderer, s32 mode) {
     auto push = [this, renderer](s32 kind, s32 index) {
         float32x4_t row0 = renderer->m_ViewMatrix._m.val[0];
@@ -424,7 +424,7 @@ void OmniShadowCasters::add(OmniShadowRendererBase* renderer, s32 mode) {
         entry.m_Index = index;
     };
     // Mode 1 takes both kinds (a spot one numbered from 1), mode 0 the point lights and any other mode the
-    // spot lights. A switch with case 1 first gives main's block order and its shared return.
+    // spot lights.
     switch (mode) {
     case 1:
         if (renderer->m_Type == LightInfo::TYPE_POINT) {
@@ -453,8 +453,10 @@ void OmniShadowCasters::add(OmniShadowRendererBase* renderer, s32 mode) {
 
 namespace {
 
-// util::InitializeRasterizerState with the setup called directly rather than through a
-// std::function: main inlines the lambda and keeps no function object for it.
+/**
+ * Builds a rasterizer state from the default description changed by `setup` (util::InitializeRasterizerState
+ * without the std::function).
+ */
 template <typename Setup>
 inline void InitializeRasterizerState(nn::gfx::RasterizerState* state, Setup setup, Finalizer* finalizer) {
     nn::gfx::RasterizerStateInfo info = {};
@@ -469,15 +471,14 @@ inline void InitializeRasterizerState(nn::gfx::RasterizerState* state, Setup set
 static_assert(offsetof(OmniShadow, m_Sampler) == 0x6a0, "");
 static_assert(offsetof(OmniShadow, m_Casters) == 0x760, "");
 
-// A frame buffer of `manager` (inlined into OmniShadow's constructor; the name is invented).
+/** A frame buffer of `manager`. */
 // FAKE: constructed in memory from mem::g_Manager->Alloc, the global operator new's body, instead of
-// std::make_unique: the constructor's load of g_Manager is then visible before the link and moves above
-// the stores into the frame buffer's description, as in main.
+// std::make_unique: the constructor's load of g_Manager is then visible before the link and moves above the
+// stores into the frame buffer's description, as in the original.
 static inline std::unique_ptr<FrameBuffer> NewFrameBuffer(Manager* manager) {
     return std::unique_ptr<FrameBuffer>(new (mem::g_Manager->Alloc(sizeof(FrameBuffer), 0x10, 0)) FrameBuffer(manager));
 }
 
-// 0x71003906d0
 OmniShadow::OmniShadow(Manager& manager)
     : RenderObj(manager), m_Renderer(m_Manager->m_Renderer), m_PointCount(0), m_SpotCount(0) {
     m_Sampler.initialize(
@@ -548,20 +549,19 @@ OmniShadow::OmniShadow(Manager& manager)
     }
 }
 
-// 0x7100390e38
 OmniShadow::~OmniShadow() {
     m_BlurMap->finalize();
     m_ShadowMap->finalize();
     m_Finalizer.finalize();
 }
 
-// 0x7100392238
+/** Hands the object to the manager's delayed deletion. */
 bool OmniShadow::destroy() {
     m_Manager->delayDelete(this);
     return false;
 }
 
-// Whether a mix of `points` and `spots` lights fills `mode` (inlined into calc; the name is invented).
+/** Whether a mix of `points` and `spots` lights fills `mode`. */
 static inline bool IsMixComplete(s32 mode, s32 points, s32 spots) {
     switch (mode) {
     case 2:
@@ -574,7 +574,7 @@ static inline bool IsMixComplete(s32 mode, s32 points, s32 spots) {
     return false;
 }
 
-// Takes every caster's renderer out of use and empties the entries (inlined into calc; the name is invented).
+/** Takes every caster's renderer out of use and empties the entries. */
 static inline void ResetCasters(OmniShadowCasters& casters) {
     for (OmniShadowCasters::Entry& entry : casters.m_Entries) {
         entry.m_Near = 0.99f;
@@ -592,13 +592,13 @@ static inline void ResetCasters(OmniShadowCasters& casters) {
     casters.m_SpotCount = 0;
 }
 
-// `row` with its last lane replaced by lane LANE of `half` (inlined into calc; the name is invented).
+/** `row` with its last lane replaced by lane LANE of `half`. */
 template <int LANE>
 static inline float32x4_t ReplaceW(float32x4_t row, float32x2_t half) {
     return vcombine_f32(vget_low_f32(row), vset_lane_f32(vget_lane_f32(half, LANE), vget_high_f32(row), 1));
 }
 
-// The renderer constants of point light renderer `i` (inlined into calc; the name is invented).
+/** The renderer constants of point light renderer `i`. */
 static inline void StorePointConstants(const OmniShadow& shadow, Renderer& target, s32 i) {
     if (shadow.m_PointRenderers[i]->m_IsActive) {
         nn::util::MatrixStore(&target.m_OmniPoints.m_ViewMatrices[i], shadow.m_PointRenderers[i]->m_ViewMatrix);
@@ -608,7 +608,7 @@ static inline void StorePointConstants(const OmniShadow& shadow, Renderer& targe
     }
 }
 
-// 0x71003911f4
+/** Picks the lights and sets up their renderers. */
 void OmniShadow::calc() {
     m_PointCount = 0;
     m_SpotCount = 0;
@@ -632,8 +632,7 @@ void OmniShadow::calc() {
                 size_t count = group->m_Lights.size();
                 for (size_t l = 0; l < count; l++) {
                     std::shared_ptr<LightInfo>& light = group->m_Lights[l];
-                    light->m_BoneIndex = -1;  // FIXME: used here as the light's shadow slot
-                    // Read before the tests: main's copy was moved down to the branch that uses it.
+                    light->m_ShadowSlot = -1;
                     float32x4_t targetPos = m_Manager->m_Renderer->m_PlayerPosition._v;
                     if (!light->m_Visible || !(light->m_Intensity > 0.0f) || !(light->m_AnimIntensity > 0.0f) ||
                         !(light->m_IntensitySubMul > 0.0f) || !light->m_CastShadow) {
@@ -644,14 +643,14 @@ void OmniShadow::calc() {
                     }
                     float32x4_t offset = vsubq_f32(targetPos, light->m_Position._v);
                     // FAKE: two empty barriers. They lengthen the live ranges of this loop by two
-                    // instructions, so the register allocator takes them before `lights` below, as main's did.
+                    // instructions, so the register allocator takes them before `lights` below, as the
+                    // original's did.
                     FAKE_BARRIER();
                     FAKE_BARRIER();
                     candidates.push_back({static_cast<s32>(g), static_cast<s32>(l),
                                           nn::util::neon::VectorLengthSquared(offset)});
                 }
             }
-            // 0x71003929e0 (std::__sort of $_4)
             std::sort(candidates.begin(), candidates.end(),
                       [](const Candidate& a, const Candidate& b) { return a.m_DistanceSq < b.m_DistanceSq; });
 
@@ -689,14 +688,13 @@ void OmniShadow::calc() {
                     break;
                 }
             }
-            // 0x7100393a30 (std::__sort of $_5)
             std::sort(std::begin(m_Picked), std::end(m_Picked),
                       [](const Caster& a, const Caster& b) { return a.m_Type < b.m_Type; });
 
             s32 picked = 0;
             for (const Caster& caster : m_Picked) {
                 if (caster.m_Group != -1) {
-                    groups[caster.m_Group]->m_Lights[caster.m_Light]->m_BoneIndex = picked++;  // FIXME: as above
+                    groups[caster.m_Group]->m_Lights[caster.m_Light]->m_ShadowSlot = picked++;
                 }
             }
             hasShadow = picked > 0;
@@ -707,7 +705,7 @@ void OmniShadow::calc() {
                 if (group->m_IsEnabled) {
                     size_t count = group->m_Lights.size();
                     for (size_t i = 0; i < count; i++) {
-                        group->m_Lights[i]->m_BoneIndex = -1;  // FIXME: as above
+                        group->m_Lights[i]->m_ShadowSlot = -1;
                     }
                 }
             }
@@ -808,7 +806,7 @@ void OmniShadow::calc() {
     target->m_DropShadowAmount = 1.0f - m_SpotLightShadowDarkness * 0.01f;
 }
 
-// 0x7100391fd8
+/** Draws and blurs the shadow map. */
 void OmniShadow::draw(CommandBuffer& buffer) {
     if (!m_HasShadow) {
         return;
@@ -837,11 +835,10 @@ void OmniShadow::draw(CommandBuffer& buffer) {
     buffer.current().SetTextureAndSampler(0x17, nn::gfx::ShaderStage_Compute, shadowMap, m_Sampler.m_Slot);
 }
 
-// Takes no events.
-// 0x7100392230
+/** Takes no events. */
 bool OmniShadow::onEvent(s32 event, const void* arg) { return false; }
 
-// 0x7100392300
+/** The "omni_shadow" parameters. */
 void OmniShadow::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix("omni_shadow");
     archive.exchange("spotLightShdowDarkness", &m_SpotLightShadowDarkness, m_SpotLightShadowDarkness);
@@ -851,19 +848,16 @@ void OmniShadow::exchangeParams(ParamArchive& archive) {
     archive.popPrefix();
 }
 
-// The defaults of a light. Out of line in a unit that never makes a light: main's link inlines it
-// into std::make_shared<LightInfo> (0x7100347da4) and LightGroup::createPointLight/createSpotLight
-// only after their own units are optimised, which leaves the m_Type zero store where main has it.
-// Its real file is not known (no out-of-line copy survives); this unit stands in for it.
+/** The defaults of a light. The light files make the lights; this file only holds the constructor. */
 LightInfo::LightInfo()
     : m_Type(0), m_Direction{nn::util::neon::VectorSet(0.0f, -1.0f, 0.0f, 0.0f)},
       m_Color{nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f)}, m_Position{nn::util::neon::VectorZero()},
       m_OuterConeAngle(80.0f), m_InnerConeAngle(20.0f), m_OuterRadius(5.0f), m_InnerRadius(1.0f),
       m_Visible(true), m_Azimuth(0.0f), m_Altitude(90.0f), m_AnimIntensity(1.0f), m_IntensitySubMul(1.0f),
       m_Intensity(1.0f), m_ShaderParams{1.0f, 1.0f}, m_RadiusScale(false), m_RadiusScaleFactor(1.0f),
-      m_Matrix(nn::util::MatrixRowMajor4x3f::ConstantIdentity), m_BoneIndex(-1), m_UsesMatrix(0),
-      m_Param5Tenths(0), m_CastShadow(false), m_DefaultCastShadow(false), m_ScaleWithoutProbes(false),
-      m_ModelControlled(true), pad_d0(false), m_Animated(true), m_ScalesWithProbes(true), m_ApplyBackSurface(true),
-      m_BackFlag(false), m_DiffuseOff(false), m_ParamD6(0), m_ParamD8(0), m_Name() {}
+      m_Matrix(nn::util::MatrixRowMajor4x3f::ConstantIdentity), m_ShadowSlot(-1), m_UsesMatrix(0),
+      m_ShaderParamTenths(0), m_CastShadow(false), m_DefaultCastShadow(false), m_ScaleWithoutProbes(false),
+      m_ModelControlled(true), reserved_d0(false), m_Animated(true), m_ScalesWithProbes(true), m_ApplyBackSurface(true),
+      m_BackFlag(false), m_DiffuseOff(false), m_ShaderFlag(0), m_UsesAltFalloff(0), m_Name() {}
 
 }  // namespace gfx

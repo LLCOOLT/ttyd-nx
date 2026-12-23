@@ -33,7 +33,7 @@
 using wld::btl::mobj::Mobj;
 using wld::btl::mobj::MobjHandle;
 
-// The frame of the animation on channel 0 of `mobj`'s model (0 without one).
+/** The frame of the animation on channel 0 of `mobj`'s model (0 without one). */
 static inline f32 GetMobjAnimeFrame(Mobj* mobj) {
     gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
@@ -42,13 +42,15 @@ static inline f32 GetMobjAnimeFrame(Mobj* mobj) {
     return 0.0f;
 }
 
-// The model object of `mobj`, or null while it has none.
+/** The model object of `mobj`, or null while it has none. */
 static inline gfx::models::DefaultObj* GetMobjObj(Mobj* mobj) {
     return mobj->m_ModelLoads.m_Model->getCurrentObj();
 }
 
-// Applies step `step` of a bake fade to `mobj` at the fade's `rate` (0 to 1).
-// (Not static, like GetBlendMMRate: with internal linkage the step's fields are read before the call.)
+/**
+ * Applies step `step` of a bake fade to `mobj` at the fade's `rate` (0 to 1). (Not static, like
+ * GetBlendMMRate: with internal linkage the step's fields are read before the call.)
+ */
 template <bool fromRes>
 inline void ApplyBlendMMStep(Mobj* mobj, const BlendMMStep& step, f32 rate) {
     if (fromRes) {
@@ -61,16 +63,18 @@ inline void ApplyBlendMMStep(Mobj* mobj, const BlendMMStep& step, f32 rate) {
     mobj->setBakeFade(step.material, rate);
 }
 
-// The rate of `step` at `frame`.
+/** The rate of `step` at `frame`. */
 inline f32 GetBlendMMRate(const BlendMMStep& step, f32 frame) {
     return IntplValue(0.0f, 1.0f, 0, static_cast<s32>(frame - step.start), static_cast<s32>(step.end - step.start),
                       false);
 }
 
-// The bake fade `id_name` of "wld::btl::data::s_blendMMData" on `handle`, step by step as its
-// animation plays; the native waits until the last step is done. The work variables: the step's
-// state, the entry, the step, whether it waits for no animation, the frame and the frames waited.
-// The texture-from-resource variant (MineResBlendMM) is the same with the *FromRes setters.
+/**
+ * The bake fade `id_name` of "wld::btl::data::s_blendMMData" on `handle`, step by step as its animation
+ * plays; the native waits until the last step is done. The work variables: the step's state, the entry, the
+ * step, whether it waits for no animation, the frame and the frames waited. The texture-from-resource
+ * variant (MineResBlendMM) is the same with the *FromRes setters.
+ */
 template <bool fromRes>
 static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_name) {
     as::Context* context = as::Context::current();
@@ -109,7 +113,7 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
         frame = 0.0f;
         noAnime = false;
         waited = 0.0f;
-        // FAKE: __builtin_expect_with_probability: 0.38 against the default 0.375 keeps this done() apart.
+        // FAKE: a probability of 0.38, just above the default 0.375, keeps this done() apart.
         if (__builtin_expect_with_probability(found->count == 0, 1, 0.38)) {
             as::Context::current()->done();
             return;
@@ -196,21 +200,17 @@ none:
     current->done();
 }
 
-// Plays the lighting change `id_name` along with the object's animation, and waits until it is
-// done.
-// 0x7100820210
+/** Plays the lighting change `id_name` along with the object's animation, and waits until it is done. */
 static void BlendMM(const MobjHandle& handle, const as::string& id_name) {
     RunBlendMM<false>(handle, id_name);
 }
 
-// The same as BlendMM, with the pictures taken from the object's own files.
-// 0x7100820b90
+/** The same as BlendMM, with the pictures taken from the object's own files. */
 static void MineResBlendMM(const MobjHandle& handle, const as::string& id_name) {
     RunBlendMM<true>(handle, id_name);
 }
 
-// Makes a map object on the battle stage. `name` is what scripts find it by, `id` is its kind.
-// 0x7100821510
+/** Makes a map object on the battle stage. `name` is what scripts find it by, `id` is its kind. */
 static MobjHandle Entry(const as::string& name, const as::string& id) {
     wld::btl::mobj::Manager* manager = static_cast<wld::btl::mobj::Manager*>(wld::btl::g_BattleWork->m_MobjManager);
     MobjHandle handle = manager->entry(name.c_str(), id.c_str());
@@ -218,8 +218,7 @@ static MobjHandle Entry(const as::string& name, const as::string& id) {
     return handle;
 }
 
-// Waits until a map object has loaded.
-// 0x7100821610
+/** Waits until a map object has loaded. */
 static void WaitEntry(const MobjHandle& handle) {
     Mobj* mobj = handle.get();
     if (mobj != nullptr && !mobj->m_StateReady) {
@@ -229,8 +228,7 @@ static void WaitEntry(const MobjHandle& handle) {
     as::Context::current()->done();
 }
 
-// Removes a map object from the battle stage.
-// 0x7100821760
+/** Removes a map object from the battle stage. */
 static void Delete(const MobjHandle& handle) {
     if (Mobj* mobj = handle.get()) {
         // Slot 2: hands the object back to its manager.
@@ -239,22 +237,20 @@ static void Delete(const MobjHandle& handle) {
     as::Context::current()->done();
 }
 
-// Whether a map object still exists.
-// 0x7100821860
+/** Whether a map object still exists. */
 static bool IsAlive(const MobjHandle& handle) {
     Mobj* mobj = handle.get();
     as::Context::current()->done();
     return mobj != nullptr;
 }
 
-// The model id of a map object, empty when it has none.
-// 0x7100821960
+/** The model id of a map object, empty when it has none. */
 static as::string GetModelID(const MobjHandle& handle) {
     Mobj* mobj = handle.get();
     as::Context::current()->done();
     const char* id = "";
     if (mobj == nullptr) {
-        // FAKE: keeps the null object's "" in its own block (main has one per null test); no code.
+        // FAKE: keeps the null object's "" in a block of its own; no code.
         FAKE_VALUE(id);
     } else if (mobj->m_ModelData != nullptr) {
         id = mobj->m_ModelData->id;
@@ -262,8 +258,7 @@ static as::string GetModelID(const MobjHandle& handle) {
     return as::string(id);
 }
 
-// Sets the position of a map object.
-// 0x7100821a90
+/** Sets the position of a map object. */
 static void SetPosition(const MobjHandle& handle, f32 x, f32 y, f32 z) {
     if (Mobj* mobj = handle.get()) {
         mobj->m_Position = math::Vec3(x, y, z);
@@ -271,8 +266,7 @@ static void SetPosition(const MobjHandle& handle, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// The position of a map object. Nothing is written when the object is gone.
-// 0x7100821b90
+/** The position of a map object. Nothing is written when the object is gone. */
 static void GetPosition(const MobjHandle& handle, f32& x, f32& y, f32& z) {
     if (Mobj* mobj = handle.get()) {
         x = mobj->m_Position.get_x();
@@ -282,8 +276,7 @@ static void GetPosition(const MobjHandle& handle, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Sets the size of a map object.
-// 0x7100821ca0
+/** Sets the size of a map object. */
 static void SetScale(const MobjHandle& handle, f32 x, f32 y, f32 z) {
     if (Mobj* mobj = handle.get()) {
         mobj->m_Scale = math::Vec3(x, y, z);
@@ -291,8 +284,7 @@ static void SetScale(const MobjHandle& handle, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// The size of a map object. Nothing is written when the object is gone.
-// 0x7100821da0
+/** The size of a map object. Nothing is written when the object is gone. */
 static void GetScale(const MobjHandle& handle, f32& x, f32& y, f32& z) {
     if (Mobj* mobj = handle.get()) {
         x = mobj->m_Scale.get_x();
@@ -302,8 +294,7 @@ static void GetScale(const MobjHandle& handle, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Sets the rotation of a map object.
-// 0x7100821eb0
+/** Sets the rotation of a map object. */
 static void SetRotate(const MobjHandle& handle, f32 x, f32 y, f32 z) {
     if (Mobj* mobj = handle.get()) {
         mobj->m_Rot = math::Vec3(x, y, z);
@@ -311,8 +302,7 @@ static void SetRotate(const MobjHandle& handle, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-// The rotation of a map object. Nothing is written when the object is gone.
-// 0x7100821fb0
+/** The rotation of a map object. Nothing is written when the object is gone. */
 static void GetRotate(const MobjHandle& handle, f32& x, f32& y, f32& z) {
     if (Mobj* mobj = handle.get()) {
         x = mobj->m_Rot.get_x();
@@ -322,8 +312,7 @@ static void GetRotate(const MobjHandle& handle, f32& x, f32& y, f32& z) {
     as::Context::current()->done();
 }
 
-// Shows a map object.
-// 0x71008220c0
+/** Shows a map object. */
 static void Show(const MobjHandle& handle) {
     if (Mobj* mobj = handle.get()) {
         mobj->show();
@@ -331,8 +320,7 @@ static void Show(const MobjHandle& handle) {
     as::Context::current()->done();
 }
 
-// Hides a map object.
-// 0x71008221c0
+/** Hides a map object. */
 static void Hide(const MobjHandle& handle) {
     if (Mobj* mobj = handle.get()) {
         mobj->hide();
@@ -340,8 +328,7 @@ static void Hide(const MobjHandle& handle) {
     as::Context::current()->done();
 }
 
-// Chooses whether a map object casts a shadow from the sun.
-// 0x71008222c0
+/** Chooses whether a map object casts a shadow from the sun. */
 static void SetCastSunShadowEnable(const MobjHandle& handle, bool v) {
     if (Mobj* mobj = handle.get()) {
         if (wld::base::Model* model = mobj->m_ModelLoads.m_Model.get()) {
@@ -351,8 +338,7 @@ static void SetCastSunShadowEnable(const MobjHandle& handle, bool v) {
     as::Context::current()->done();
 }
 
-// Whether a map object's model has the animation `anime`.
-// 0x7100822400
+/** Whether a map object's model has the animation `anime`. */
 static bool HasAnime(const MobjHandle& handle, const as::string& anime) {
     bool has = false;
     if (Mobj* mobj = handle.get()) {
@@ -363,8 +349,7 @@ static bool HasAnime(const MobjHandle& handle, const as::string& anime) {
     return has;
 }
 
-// Plays an animation of a map object, unless it is playing already.
-// 0x7100822510
+/** Plays an animation of a map object, unless it is playing already. */
 static void ChangeAnime(const MobjHandle& handle, const as::string& anime) {
     if (Mobj* mobj = handle.get()) {
         mobj->changeAnime(anime.c_str(), 0, 0.0f, false, false);
@@ -372,8 +357,7 @@ static void ChangeAnime(const MobjHandle& handle, const as::string& anime) {
     as::Context::current()->done();
 }
 
-// Plays an animation of a map object on channel `ch`, unless it is playing already.
-// 0x7100822620
+/** Plays an animation of a map object on channel `ch`, unless it is playing already. */
 static void ChangeAnime(const MobjHandle& handle, const as::string& anime, s32 ch) {
     if (Mobj* mobj = handle.get()) {
         mobj->changeAnime(anime.c_str(), ch, 0.0f, false, false);
@@ -381,8 +365,7 @@ static void ChangeAnime(const MobjHandle& handle, const as::string& anime, s32 c
     as::Context::current()->done();
 }
 
-// Plays an animation of a map object from the start, even if it is playing already.
-// 0x7100822740
+/** Plays an animation of a map object from the start, even if it is playing already. */
 static void ChangeAnimeForce(const MobjHandle& handle, const as::string& anime) {
     if (Mobj* mobj = handle.get()) {
         mobj->changeAnime(anime.c_str(), 0, 0.0f, true, false);
@@ -390,8 +373,7 @@ static void ChangeAnimeForce(const MobjHandle& handle, const as::string& anime) 
     as::Context::current()->done();
 }
 
-// Waits until a map object's animation has ended.
-// 0x7100822850
+/** Waits until a map object's animation has ended. */
 static void WaitAnime(const MobjHandle& handle) {
     if (Mobj* mobj = handle.get()) {
         gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
@@ -403,8 +385,7 @@ static void WaitAnime(const MobjHandle& handle) {
     as::Context::current()->done();
 }
 
-// Sets the speed of a map object's animation on channel `ch`.
-// 0x71008229f0
+/** Sets the speed of a map object's animation on channel `ch`. */
 static void SetSpeedAnime(const MobjHandle& handle, f32 speed, s32 ch) {
     if (Mobj* mobj = handle.get()) {
         gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[ch].get();
@@ -415,8 +396,7 @@ static void SetSpeedAnime(const MobjHandle& handle, f32 speed, s32 ch) {
     as::Context::current()->done();
 }
 
-// Sets the frame of a map object's animation on channel `ch`.
-// 0x7100822b20
+/** Sets the frame of a map object's animation on channel `ch`. */
 static void SetFrameAnime(const MobjHandle& handle, f32 frame, s32 ch) {
     if (Mobj* mobj = handle.get()) {
         mobj->m_ModelLoads.m_Model->setAnimeFrame(frame, ch);
@@ -424,8 +404,7 @@ static void SetFrameAnime(const MobjHandle& handle, f32 frame, s32 ch) {
     as::Context::current()->done();
 }
 
-// Plays an animation of the light on a map object.
-// 0x7100822c30
+/** Plays an animation of the light on a map object. */
 static void ChangeLightAnime(const MobjHandle& handle, const as::string& anime) {
     if (Mobj* mobj = handle.get()) {
         const char* name = anime.c_str();
@@ -435,14 +414,12 @@ static void ChangeLightAnime(const MobjHandle& handle, const as::string& anime) 
     as::Context::current()->done();
 }
 
-// A light animation that plays and has not looped yet. (Taking the animation by reference
-// lets main read both flags before it tests either.)
+/** A light animation that plays and has not looped yet. */
 static inline bool IsLightAnimRunning(const gfx::LightAnim& anim) {
     return anim.m_IsPlaying && !anim.m_IsLooped;
 }
 
-// Waits until the animation of the light on a map object has ended.
-// 0x7100822d70
+/** Waits until the animation of the light on a map object has ended. */
 static void WaitLightAnime(const MobjHandle& handle) {
     if (Mobj* mobj = handle.get()) {
         gfx::LightAnimSet* light = mobj->m_ModelLoads.m_Model->getObj()->m_LightAnim;
@@ -454,8 +431,7 @@ static void WaitLightAnime(const MobjHandle& handle) {
     as::Context::current()->done();
 }
 
-// Draws the parts of a map object that lie in the layer pass as translucent ones instead.
-// 0x7100822f00
+/** Draws the parts of a map object that lie in the layer pass as translucent ones instead. */
 static void ChangeDrawTranslucent(const MobjHandle& handle) {
     if (Mobj* mobj = handle.get()) {
         if (gfx::models::DefaultObj* obj = GetMobjObj(mobj)) {
@@ -473,8 +449,7 @@ static void ChangeDrawTranslucent(const MobjHandle& handle) {
     as::Context::current()->done();
 }
 
-// Makes a map object fade from the opacity its materials have, instead of from fully solid.
-// 0x7100823080
+/** Makes a map object fade from the opacity its materials have, instead of from fully solid. */
 static void SetModelFadeModeToOriginalOpacity(const MobjHandle& handle) {
     if (Mobj* mobj = handle.get()) {
         mobj->setModelFadeModeToOriginalOpacity();
@@ -482,8 +457,7 @@ static void SetModelFadeModeToOriginalOpacity(const MobjHandle& handle) {
     as::Context::current()->done();
 }
 
-// The frame a map object's animation is at.
-// 0x7100823180
+/** The frame a map object's animation is at. */
 static f32 GetFrameAnime(const MobjHandle& handle) {
     f32 frame = 0.0f;
     if (Mobj* mobj = handle.get()) {
@@ -493,8 +467,7 @@ static f32 GetFrameAnime(const MobjHandle& handle) {
     return frame;
 }
 
-// The last frame of a map object's animation.
-// 0x71008232c0
+/** The last frame of a map object's animation. */
 static f32 GetEndFrameAnime(const MobjHandle& handle) {
     f32 end = 0.0f;
     if (Mobj* mobj = handle.get()) {
@@ -507,8 +480,7 @@ static f32 GetEndFrameAnime(const MobjHandle& handle) {
     return end;
 }
 
-// The speed of a map object's animation: 1 when none plays, 0 when the object is gone.
-// 0x7100823400
+/** The speed of a map object's animation: 1 when none plays, 0 when the object is gone. */
 static f32 GetSpeedAnime(const MobjHandle& handle) {
     f32 speed = 0.0f;
     if (Mobj* mobj = handle.get()) {
@@ -519,8 +491,7 @@ static f32 GetSpeedAnime(const MobjHandle& handle) {
     return speed;
 }
 
-// Prepares a point of a map object's model for use, by its name.
-// 0x7100823540
+/** Prepares a point of a map object's model for use, by its name. */
 static void CreateLocator(const MobjHandle& handle, const as::string& node) {
     if (Mobj* mobj = handle.get()) {
         const char* name = node.c_str();
@@ -531,8 +502,7 @@ static void CreateLocator(const MobjHandle& handle, const as::string& node) {
     as::Context::current()->done();
 }
 
-// Where the point `node` of a map object is, or zero when the object is gone.
-// 0x7100823680
+/** Where the point `node` of a map object is, or zero when the object is gone. */
 static math::Vec3 GetLocatorWorldPos(const MobjHandle& handle, const as::string& node) {
     math::Vec3 pos;
     if (Mobj* mobj = handle.get()) {
@@ -544,8 +514,7 @@ static math::Vec3 GetLocatorWorldPos(const MobjHandle& handle, const as::string&
     return pos;
 }
 
-// Plays a sound at a map object.
-// 0x71008237b0
+/** Plays a sound at a map object. */
 static snd::VoiceHandle PlaySE(const MobjHandle& handle, const as::string& se) {
     Mobj* mobj = handle.get();
     snd::VoiceHandle voice;
@@ -556,9 +525,7 @@ static snd::VoiceHandle PlaySE(const MobjHandle& handle, const as::string& se) {
     return voice;
 }
 
-// Fades the baked lighting of a material of a map object to its second picture, by `rate` from 0 to
-// 1.
-// 0x7100823930
+/** Fades the baked lighting of a material of a map object to its second picture, by `rate` from 0 to 1. */
 static void SetBakeFade(const MobjHandle& handle, const as::string& name, f32 rate) {
     if (Mobj* mobj = handle.get()) {
         const char* material = name.c_str();
@@ -569,8 +536,7 @@ static void SetBakeFade(const MobjHandle& handle, const as::string& name, f32 ra
     as::Context::current()->done();
 }
 
-// Sets how fast a map object moves along the ground.
-// 0x7100823a80
+/** Sets how fast a map object moves along the ground. */
 static void SetMoveSpeed(const MobjHandle& handle, f32 spd) {
     if (Mobj* mobj = handle.get()) {
         mobj->m_MoveSpeed = spd;
@@ -578,8 +544,7 @@ static void SetMoveSpeed(const MobjHandle& handle, f32 spd) {
     as::Context::current()->done();
 }
 
-// Sets the upward speed of a map object.
-// 0x7100823b70
+/** Sets the upward speed of a map object. */
 static void SetJumpSpeed(const MobjHandle& handle, f32 spd) {
     if (Mobj* mobj = handle.get()) {
         mobj->m_JumpSpeed = spd;
@@ -587,8 +552,7 @@ static void SetJumpSpeed(const MobjHandle& handle, f32 spd) {
     as::Context::current()->done();
 }
 
-// Sets how fast a map object speeds up while falling.
-// 0x7100823c60
+/** Sets how fast a map object speeds up while falling. */
 static void SetFallAccel(const MobjHandle& handle, f32 spd) {
     if (Mobj* mobj = handle.get()) {
         mobj->m_FallAccel = spd;
@@ -596,9 +560,10 @@ static void SetFallAccel(const MobjHandle& handle, f32 spd) {
     as::Context::current()->done();
 }
 
-// Makes a map object jump to a point and waits until it lands. `count` is the time in frames; with
-// 0 it follows from the object's moving speed.
-// 0x7100823d50
+/**
+ * Makes a map object jump to a point and waits until it lands. `count` is the time in frames; with 0 it
+ * follows from the object's moving speed.
+ */
 static void JumpPosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
     Mobj* mobj = handle.get();
     as::Context* context = as::Context::current();
@@ -678,9 +643,7 @@ static void JumpPosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
     context->done();
 }
 
-// Lets a map object fly on with the speed it has after a jump, and waits until it reaches the
-// ground.
-// 0x71008242d0
+/** Lets a map object fly on with the speed it has after a jump, and waits until it reaches the ground. */
 static void JumpContinue(const MobjHandle& handle) {
     Mobj* mobj = handle.get();
     as::Context* context = as::Context::current();
@@ -725,9 +688,10 @@ static void JumpContinue(const MobjHandle& handle) {
     as::Context::running()->wait();
 }
 
-// Lets a map object fall to a point, without a jump first, and waits until it is there. `count` is
-// the time in frames; with 0 it follows from the object's moving speed.
-// 0x7100824600
+/**
+ * Lets a map object fall to a point, without a jump first, and waits until it is there. `count` is the time
+ * in frames; with 0 it follows from the object's moving speed.
+ */
 static void FallPosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
     Mobj* mobj = handle.get();
     as::Context* context = as::Context::current();
@@ -753,7 +717,6 @@ static void FallPosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
             mobj->m_MoveSide = -1;
         }
         f32 frames = mobj->m_MoveCount;
-        // The speed arm comes last (main's block order): `!(frames != 0)`, not `frames == 0`.
         if (!(frames != 0.0f)) {
             if (mobj->m_MoveSpeed == 0.0f) {
                 mobj->m_MoveSpeed = 1.0f;
@@ -800,9 +763,10 @@ static void FallPosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
     as::Context::running()->wait();
 }
 
-// Moves a map object to a point in a straight line and waits until it is there. `count` is the time
-// in frames; with 0 it follows from the object's moving speed.
-// 0x7100824b10
+/**
+ * Moves a map object to a point in a straight line and waits until it is there. `count` is the time in
+ * frames; with 0 it follows from the object's moving speed.
+ */
 static void MovePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
     Mobj* mobj = handle.get();
     as::Context* context = as::Context::current();
@@ -861,8 +825,9 @@ static void MovePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
     as::Context::running()->wait();
 }
 
-// The phase of the dive's arch (radians, 0 to pi) for `rest` units still to go; a zero distance
-// counts as 1.
+/**
+ * The phase of the dive's arch (radians, 0 to pi) for `rest` units still to go; a zero distance counts as 1.
+ */
 static inline f32 DivePhase(Mobj* mobj, f32 rest) {
     if (rest == 0.0f) {
         rest = 1.0f;
@@ -873,9 +838,10 @@ static inline f32 DivePhase(Mobj* mobj, f32 rest) {
     return nn::util::DegreeToRadian((1.0f - rest / mobj->m_MoveDistance) * 180.0f);
 }
 
-// A move along IntplSub's curve `type` (from 100 on, stopping at the
-// floor), bowed by a half sine of height `mode`: upward, or across the line when `linetype` is set.
-// 0x7100824fa0
+/**
+ * A move along IntplSub's curve `type` (from 100 on, stopping at the floor), bowed by a half sine of height
+ * `mode`: upward, or across the line when `linetype` is set.
+ */
 static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s32 type,
                          s32 linetype) {
     Mobj* mobj = handle.get();
@@ -951,8 +917,7 @@ static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                 f32 rest = std::sqrt(rz * rz + (rx * rx + ry * ry));
                 float32x4_t pos;
                 f32 x;
-                // FAKE: the two terms of the new y, crossed between the arms (position + offset here,
-                // offset + position there): main's operand order and registers in the shared add.
+                // FAKE: the two terms of the new y are crossed between the arms, as in btl::effect.
                 f32 y1;
                 f32 y0;
                 if (linetype != 0) {
@@ -1014,7 +979,6 @@ static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
     as::Context::current()->done();
 }
 
-// 0x7100825940: the registrations (the unit's static initialiser).
 static as::RegisterNamespace s_Namespace("btl::mobj");
 static as::RegisterGlobalFunction s_BlendMM("btl::mobj", asFUNCTION(BlendMM), "void BlendMM(const MobjHandle& handle, const string& id_name)");
 static as::RegisterGlobalFunction s_MineResBlendMM("btl::mobj", asFUNCTION(MineResBlendMM), "void MineResBlendMM(const MobjHandle& handle, const string& id_name)");

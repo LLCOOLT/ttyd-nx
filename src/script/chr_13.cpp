@@ -20,10 +20,10 @@ using wld::chr::ChrHandle;
 // The screen extent the test allows past the edges (-1 to 1 across the screen).
 static const f32 SCREEN_MARGIN = 1.05f;
 
-// Whether the character's hit box, grown by `expand_w` and `expand_h`, shows on
-// the 3D camera. The box is taken across the view: from its foot on one side to above its head
-// on the other.
-// 0x71005d87e0
+/**
+ * Whether the character's hit box, grown by `expand_w` and `expand_h`, shows on the 3D camera. The box is
+ * taken across the view: from its foot on one side to above its head on the other.
+ */
 bool IsInScreen(ChrHandle handle, f32 expand_w, f32 expand_h) {
     gfx::Camera* camera = ::g_Wld->m_GfxObj->getCamera3d();
     const gfx::cam::View* view = camera->m_View;
@@ -49,10 +49,8 @@ bool IsInScreen(ChrHandle handle, f32 expand_w, f32 expand_h) {
     bool upperRight = screenLower.get_x() < screenUpper.get_x();
     f32 minX = upperRight ? screenLower.get_x() : screenUpper.get_x();
     f32 maxX = upperRight ? screenUpper.get_x() : screenLower.get_x();
-    // The y bounds taken as values (main reads them out of the pair before the x tests).
     f32 hiY = maxY, loY = minY;
     bool out = (maxX < -SCREEN_MARGIN) | (minX > SCREEN_MARGIN);
-    // Each y test joins as its own select (main keeps the earlier result as the first operand).
     out = out ? true : hiY < -SCREEN_MARGIN;
     out = out ? true : loY > SCREEN_MARGIN;
     if (!out) {
@@ -61,7 +59,7 @@ bool IsInScreen(ChrHandle handle, f32 expand_w, f32 expand_h) {
     return !out;
 }
 
-// Whether a character is within the picture.
+/** Whether a character is within the picture. */
 static bool IsInScreen(ChrHandle handle) {
     return IsInScreen(handle, 0.0f, 0.0f);
 }

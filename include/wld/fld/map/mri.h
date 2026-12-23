@@ -870,8 +870,6 @@ void puniModeBubbleFloat(Puni* puni);
 void puniModeBubbleDrift(Puni* puni);
 void puniModeBubble(Puni* puni);
 void puniModeBubbleNpc(Puni* puni);
-/** Whether the player is near enough for `puni` to join it. */
-bool searchMario(Puni* puni);
 
 /**
  * The maze of the puni maps: a grid of cells, each the distance to the exit (low byte, 0 for none), the

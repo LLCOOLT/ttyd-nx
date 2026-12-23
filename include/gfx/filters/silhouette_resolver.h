@@ -1,9 +1,8 @@
 #pragma once
 
-// gfx::filters::SilhouetteResolver (RTTI name): draws the silhouettes collected in
-// "full_r8g8b8a8" over the screen in one colour (wld::GfxObj::m_SilhouetteResolver; the
-// SetSilhouetteResolverVisibility native shows and hides it). Its code opens the unit of the HUD's
-// status bar. Member names are invented (NAME_PROVENANCE.md).
+// gfx::filters::SilhouetteResolver (RTTI name): draws the silhouettes collected in "full_r8g8b8a8" over the
+// screen in one colour (wld::GfxObj::m_SilhouetteResolver; the SetSilhouetteResolverVisibility native shows
+// and hides it). Its code opens the unit of the HUD's status bar. Member names are invented.
 
 #include <stddef.h>
 #include <memory>
@@ -24,19 +23,19 @@ public:
     // The event that hides the resolver (onEvent).
     static const s32 EVENT_HIDE = 1;
 
-    // The constants: the colour in linear light and its opacity.
+    /** The constants: the colour in linear light and its opacity. */
     struct Constants {
         f32 m_Color[3];
         f32 m_Alpha;
     };
 
-    explicit SilhouetteResolver(Manager& manager);  // 0x71009679fc
-    ~SilhouetteResolver() override;                  // 0x7100967d1c
-    // Converts the colour from sRGB and writes the constants (0x7100967e2c).
+    explicit SilhouetteResolver(Manager& manager);
+    ~SilhouetteResolver() override;
+    /** Converts the colour from sRGB and writes the constants. */
     void calc() override;
-    // Clears the silhouette target once, then draws it over the current target (0x7100968030).
+    /** Clears the silhouette target once, then draws it over the current target. */
     void draw(CommandBuffer& buffer) override;
-    // EVENT_HIDE sets the first hide flag (0x7100968300).
+    /** EVENT_HIDE sets the first hide flag. */
     bool onEvent(s32 event, const void* arg) override;
 
     ColorBuffer* m_Target;           // 0x618: "full_r8g8b8a8"
