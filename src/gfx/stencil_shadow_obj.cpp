@@ -279,13 +279,13 @@ StencilShadowObj::~StencilShadowObj() {
 static inline __attribute__((always_inline)) void GatherStencilCasters(SceneObj* scene, models::CalcViewArg* arg,
                                                                       models::CalcViewArg::Type type) {
     arg->m_Type = type;
-    arg->m_HasBounds = false;
     arg->m_Boxes.clear();
     arg->m_BoxMtxs.clear();
     arg->m_BoxShapes.clear();
     arg->m_BoxDarkness.clear();
     arg->m_BoxBlurs.clear();
     arg->m_BoxRadii.clear();
+    arg->m_HasBounds = false;
     arg->m_Count = 0;
     arg->m_Bounds.min = {{FLT_MAX, FLT_MAX, FLT_MAX, 0.0f}};
     arg->m_Bounds.max = {{-FLT_MAX, -FLT_MAX, -FLT_MAX, 0.0f}};
@@ -348,7 +348,9 @@ static inline __attribute__((always_inline)) void StoreColumnMajor4x3(
     vst1q_f32(pOutValue->m[2], col23.val[0]);
 }
 
-static inline __attribute__((always_inline)) f32 DistanceSqPointAabb(const math::Vec3& p, const nn::g3d::Aabb& aabb) {
+// How far `p` is from `aabb` on each axis (0 inside).
+static inline __attribute__((always_inline)) void OffsetPointAabb(f32 (&d)[3], const math::Vec3& p,
+                                                                  const nn::g3d::Aabb& aabb) {
     f32 dx = 0.0f;
     if (p.get_x() > aabb.max._v[0]) {
         dx = p.get_x() - aabb.max._v[0];
@@ -367,7 +369,15 @@ static inline __attribute__((always_inline)) f32 DistanceSqPointAabb(const math:
     } else if (p.get_z() < aabb.min._v[2]) {
         dz = aabb.min._v[2] - p.get_z();
     }
-    f32 d[3] = {dx, dy, dz};
+    d[0] = dx;
+    d[1] = dy;
+    d[2] = dz;
+}
+
+// The squared distance from `p` to `aabb` (0 inside).
+static inline __attribute__((always_inline)) f32 DistanceSqPointAabb(const math::Vec3& p, const nn::g3d::Aabb& aabb) {
+    f32 d[3];
+    OffsetPointAabb(d, p, aabb);
     f32 distSq = 0.0f;
     for (f32 v : d) {
         distSq += v * v;
@@ -440,19 +450,17 @@ void StencilShadowObj::calc() {
             f32 lenX = axX.Length();
             f32 lenY = axY.Length();
             f32 lenZ = axZ.Length();
-            const math::Vec3* major = &axX;
+            math::Vec3 majorDir;
+            majorDir._v = axX._v;
             f32 majorLen = lenX;
             if (majorLen < lenY) {
-                major = &axY;
                 majorLen = lenY;
+                majorDir._v = axY._v;
             }
-            math::Vec3 majorDir = *major;
             if (majorLen < lenZ) {
-                majorDir._v = axZ._v;
                 majorLen = lenZ;
+                majorDir._v = axZ._v;
             }
-            // FAKE: FAKE_VALUE_FP (docs/FAKES.md): keeps bsl/dup allocated before fcsel s17/s16 in fillRichKind.
-            FAKE_VALUE_FP(majorDir._v);
             majorDir.Normalize();
             math::Vec3 perp(majorDir.get_z(), 0.0f, -majorDir.get_x());
             f32 e0 = std::fabs(axX.Dot(perp));
@@ -514,9 +522,13 @@ void StencilShadowObj::calc() {
             if (!m_Camera->m_RenderView.TestIntersection(aabb)) {
                 continue;
             }
+            f32 topY = casterMax.get_y();
             f32 distSq = DistanceSqPointAabb(nearEye, aabb);
             f32 nearY = nearCorner.get_y();
-            f32 topOffset = distSq <= nearDist * nearDist ? casterMax.get_y() - nearY : 0.0f;
+            f32 topOffset = topY - nearY;
+            if (!(distSq <= nearDist * nearDist)) {
+                topOffset = 0.0f;
+            }
             StoreColumnMajor4x3(&static_cast<nn::util::FloatColumnMajor4x3*>(blockRaw)[vk.m_Count], mtx);
             nn::util::VectorStore(&static_cast<nn::util::Float4*>(blockRaw)[0xc00 + vk.m_Count],
                                   math::Vec4(length, topOffset, 0.0f, 1.0f));
@@ -544,15 +556,28 @@ void StencilShadowObj::calc() {
             if (!m_Camera->m_RenderView.TestIntersection(aabb)) {
                 continue;
             }
-            f32 distSq = DistanceSqPointAabb(nearEye, aabb);
+            f32 topY = casterMax.get_y();
+            // The squared distance again, but with the three squares taken before the sum (main's order here).
+            f32 d[3];
+            OffsetPointAabb(d, nearEye, aabb);
+            for (f32& v : d) {
+                v *= v;
+            }
+            f32 distSq = 0.0f;
+            for (f32 v : d) {
+                distSq += v;
+            }
             f32 nearY = nearCorner.get_y();
-            f32 topOffset = distSq <= nearDist * nearDist ? casterMax.get_y() - nearY : 0.0f;
+            f32 topOffset = topY - nearY;
             math::Vec3 pos;
             nn::util::MatrixGetAxisW(&pos, mtx);
             StoreColumnMajor4x3(&static_cast<nn::util::FloatColumnMajor4x3*>(blockRaw)[vk.m_Count], mtx);
 
             math::Vec3 pX, pZ;
             nn::util::VectorTransform(&pX, math::Vec3(1.0f, 0.0f, 0.0f), mtx);
+            if (!(distSq <= nearDist * nearDist)) {
+                topOffset = 0.0f;
+            }
             f32 lenX = (pX - pos).Length();
             nn::util::VectorTransform(&pZ, math::Vec3(0.0f, 0.0f, 1.0f), mtx);
             f32 lenZ = (pZ - pos).Length();

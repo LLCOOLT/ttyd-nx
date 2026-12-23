@@ -8,148 +8,14 @@
 #include <utility>
 
 #include "mem/manager.h"
-#include "mov/manager.h"
 #include "mov/movie_audio_output_handler.h"
+#include "mov/movie_audio_util.h"
 #include "nn/oe/oe_PerformanceApi.h"
-#include "snd/target/audio_system.h"
 
 namespace mov {
 
 // The output rate of the audio output.
 static const s32 OUTPUT_SAMPLE_RATE = 48000;
-
-// The volume of the movies' sound: the master volume times the first movie's volume.
-static inline f32 GetMovieVolume() {
-    f32 master = snd::target::AudioSystem::GetInstance()->GetMasterVolume();
-    std::vector<std::unique_ptr<Movie>>& movies = g_Manager->m_Movies;
-    f32 volume = movies.empty() ? 0.0f : movies.front()->m_Volume;
-    return master * volume;
-}
-
-// A block of `size` bytes, 0x1000-aligned, cleared.
-static inline void* AllocCleared(size_t size) {
-    void* p = mem::g_Manager->Alloc(size, 0x1000, 0);
-    if (p != nullptr) {
-        memset(p, 0, size);
-    }
-    return p;
-}
-
-static inline void FreeAndClear(void*& p) {
-    if (p != nullptr) {
-        mem::g_Manager->Free(p);
-        p = nullptr;
-    }
-}
-
-// 0x7100845320
-MovieStatus MovieAudioOut::open(s32 sampleRate, s32 channelCount, bool* resample, s32 chunkSize) {
-    if (resample == nullptr) {
-        return MOVIE_STATUS_NULL_POINTER;
-    }
-    m_SampleRate = sampleRate;
-    m_InputChannelCount = channelCount;
-    m_InputSampleRate = sampleRate;
-    m_InputChannels = channelCount;
-    m_FrameSize = m_ChannelCount << 1;
-    if (m_ChannelCount < channelCount) {
-        m_ChannelCount = channelCount;
-    }
-
-    nn::audio::AudioOutParameter parameter = {};
-    nn::audio::InitializeAudioOutParameter(&parameter);
-    parameter.sampleRate = OUTPUT_SAMPLE_RATE;
-    parameter.channelCount = m_ChannelCount;
-    if (nn::audio::OpenDefaultAudioOut(&m_AudioOut, parameter).IsSuccess()) {
-        m_ChannelCount = nn::audio::GetAudioOutChannelCount(&m_AudioOut);
-    }
-    m_SampleFormat = nn::audio::GetAudioOutSampleFormat(&m_AudioOut);
-    m_SampleByteSize = nn::audio::GetSampleByteSize(m_SampleFormat);
-
-    size_t resampledSize = 0;
-    s32 outputRate = nn::audio::GetAudioOutSampleRate(&m_AudioOut);
-    if (m_SampleRate != outputRate) {
-        size_t workSize = nn::audio::GetRequiredBufferSizeForResampler(m_InputChannels);
-        void* work = mem::g_Manager->Alloc(workSize, 0x1000, 0);
-        m_ResamplerWork = work;
-        if (work == nullptr) {
-            return MOVIE_STATUS_OUT_OF_MEMORY;
-        }
-        memset(work, 0, workSize);
-        nn::audio::InitializeResampler(&m_Resampler, work, workSize, m_SampleRate, OUTPUT_SAMPLE_RATE,
-                                       m_InputChannels);
-        m_Resample = true;
-    }
-    if (m_Resample) {
-        s32 samples = (size_t)(s64)chunkSize / m_SampleByteSize;
-        samples = nn::audio::GetResamplerOutputSampleCount(&m_Resampler, samples);
-        resampledSize = ((s64)samples * m_ChannelCount * 2 + 0xfff) & ~(size_t)0xfff;
-        m_ResampledSize = resampledSize;
-    }
-
-    // Each buffer starts silent; with the resampler its data goes through it first.
-    s32 inputChannels = m_InputChannels;
-    s32 sampleByteSize = (s32)m_SampleByteSize;
-    s32 frameBytes = inputChannels * sampleByteSize * 16;
-    s32 dataSize = (size_t)(s64)frameBytes <= m_BufferSize ? frameBytes : (s32)m_BufferSize;
-    s32 outCount = 0;
-    for (s32 i = 0; i < MOVIE_AUDIO_OUT_BUFFER_COUNT; i++) {
-        size_t bufferSize = m_BufferSize;
-        void* data = mem::g_Manager->Alloc(bufferSize, 0x1000, 0);
-        m_Data[i] = data;
-        if (data == nullptr) {
-            return MOVIE_STATUS_OUT_OF_MEMORY;
-        }
-        memset(data, 0, bufferSize);
-        if (m_Resample) {
-            void* resampled = mem::g_Manager->Alloc(resampledSize, 0x1000, 0);
-            m_ResampledData[i] = resampled;
-            if (resampled == nullptr) {
-                return MOVIE_STATUS_OUT_OF_MEMORY;
-            }
-            memset(resampled, 0, resampledSize);
-            // FAKE: the first buffer divides by the byte size read for frameBytes, the others
-            // reread m_SampleByteSize (main reuses the first read only on the peeled first pass).
-            s32 inCount = dataSize / (i == 0 ? sampleByteSize : (s32)m_SampleByteSize);
-            nn::audio::ProcessResamplerBuffer(&m_Resampler, &outCount, (int16_t*)resampled, resampledSize,
-                                              (const int16_t*)data, inCount);
-            s32 size = outCount * channelCount * (s32)nn::audio::GetSampleByteSize(m_SampleFormat);
-            nn::audio::SetAudioOutBufferInfo(&m_Buffers[i], m_ResampledData[i], resampledSize, size);
-        } else {
-            nn::audio::SetAudioOutBufferInfo(&m_Buffers[i], data, bufferSize, dataSize);
-        }
-        nn::audio::AppendAudioOutBuffer(&m_AudioOut, &m_Buffers[i]);
-    }
-    // TODO: the tail after the last buffer (m_Opened is set and *resample reports m_Resample).
-    *resample = m_Resample;
-    m_Opened = true;
-    return MOVIE_STATUS_OK;
-}
-
-// 0x710084584c
-MovieStatus MovieAudioOut::appendBuffer(nn::audio::AudioOutBuffer* buffer, void* data,
-                                        size_t bufferSize, size_t dataSize) {
-    if (buffer != nullptr && data != nullptr && bufferSize != 0) {
-        nn::audio::SetAudioOutBufferInfo(buffer, data, bufferSize, dataSize);
-        nn::audio::AppendAudioOutBuffer(&m_AudioOut, buffer);
-        nn::audio::SetAudioOutVolume(&m_AudioOut, GetMovieVolume());
-    }
-    return MOVIE_STATUS_OK;
-}
-
-// 0x7100845908
-MovieStatus MovieAudioOut::close() {
-    if (m_Opened) {
-        nn::audio::CloseAudioOut(&m_AudioOut);
-        m_Opened = false;
-    }
-    FreeAndClear(m_ResamplerWork);
-    for (s32 i = 0; i < MOVIE_AUDIO_OUT_BUFFER_COUNT; i++) {
-        FreeAndClear(m_Data[i]);
-        FreeAndClear(m_ResampledData[i]);
-    }
-    return MOVIE_STATUS_OK;
-}
 
 // 0x7100845aac
 MovieAudioOutputHandler::~MovieAudioOutputHandler() {
@@ -209,223 +75,231 @@ MovieStatus MovieAudioOutputHandler::initialize(MovieClock* clock, nn::os::Event
     return MOVIE_STATUS_OK;
 }
 
+// The highest channel count the audio output plays.
+static const s32 MOVIE_AUDIO_CHANNEL_MAX = 6;
+
+// The active time of the program in microseconds.
+static inline s64 GetActiveTimeUs() {
+    return nn::oe::GetProgramTotalActiveTime().GetNanoSeconds() / 1000;
+}
+
+// Tells the clock where the stream starts.
+static inline void SetStartPts(MovieClock* clock, s64 pts) {
+    nn::os::LockMutex(&clock->m_Mutex);
+    clock->m_StartPts = pts;
+    nn::os::UnlockMutex(&clock->m_Mutex);
+}
+
+// Sets the clock to `mediaTime` at `systemTime`, moved on by the time the lock took.
+static inline void UpdateClock(MovieClock* clock, s64 mediaTime, s64 systemTime, s64 pts) {
+    if (mediaTime < 0 || systemTime < 0) {
+        return;
+    }
+    nn::os::LockMutex(&clock->m_Mutex);
+    s64 now = GetActiveTimeUs();
+    s64 media = now - systemTime + mediaTime;
+    if (media >= 0) {
+        clock->m_MediaTime = media;
+        clock->m_SystemTime = now;
+        clock->m_LastPts = pts;
+    }
+    nn::os::UnlockMutex(&clock->m_Mutex);
+}
+
+// Copies the 16-bit samples of `src` to `dst` (the same block for a change in place), in the
+// order of the audio output when the layout asks for it.
+static inline void ReorderChannels(MovieAudioOutputHandler* self, void* dst, const void* src,
+                                   s32 channelCount, s32 sampleCount) {
+    if (channelCount < 1 || channelCount > MOVIE_AUDIO_CHANNEL_MAX || dst == nullptr || src == nullptr ||
+        (channelCount >= 3 && channelCount <= 5)) {
+        return;
+    }
+    // The load before the test (inferred from the match) keeps the two early-out conditions apart in main.
+    s32 layout = self->m_ChannelLayout;
+    if (channelCount < 3 || (layout == 4 && channelCount == 6)) {
+        if (src != dst) {
+            memcpy(dst, src, sampleCount * sizeof(s16));
+        }
+        return;
+    }
+    s16* out = static_cast<s16*>(dst);
+    const s16* in = static_cast<const s16*>(src);
+    s16 frame[MOVIE_AUDIO_CHANNEL_MAX];
+    for (s32 i = 0; i < sampleCount; i += channelCount) {
+        if (src != dst) {
+            if (layout == 5) {
+                for (s32 c = 0; c < channelCount; c++) {
+                    s32 pos = i + self->m_ChannelMap[c];
+                    out[pos] = in[i + c];
+                }
+            } else {
+                for (s32 c = 0; c < channelCount; c++) {
+                    out[i + c] = in[i + c];
+                }
+            }
+        } else {
+            memcpy(frame, &in[i], sizeof(frame));
+            if (layout == 5) {
+                for (s32 c = 0; c < channelCount; c++) {
+                    s32 pos = i + self->m_ChannelMap[c];
+                    out[pos] = frame[c];
+                }
+            } else {
+                for (s32 c = 0; c < channelCount; c++) {
+                    out[i + c] = frame[c];
+                }
+            }
+        }
+    }
+}
+
+// Plays the mono samples of `src` on every channel; into the resampler's input when the movie is
+// resampled, else into `dst`.
+static inline void Upmix(MovieAudioOutputHandler* self, void*& dst, const void* src, size_t dataSize) {
+    s32 sampleCount = static_cast<s32>(dataSize) / 2;
+    if (sampleCount > 0 && self->m_ChannelCount > 0) {
+        s16* out = static_cast<s16*>(self->m_Resample ? self->m_UpmixBuffer : dst);
+        const s16* in = static_cast<const s16*>(src);
+        for (s32 i = 0; i < sampleCount; i++) {
+            for (s32 c = 0; c < self->m_ChannelCount; c++) {
+                out[c] = in[i];
+            }
+            out += self->m_ChannelCount;
+        }
+    }
+}
+
+// Resamples `size` bytes of `src` into `dst`; the size of the result, 0 without a resampler.
+static inline size_t Resample(MovieAudioOut* out, void* dst, const s16* src, size_t size) {
+    if (src == nullptr) {
+        return 0;
+    }
+    s32 outCount = 0;
+    if (!out->m_Resample) {
+        return 0;
+    }
+    nn::audio::ProcessResamplerBuffer(&out->m_Resampler, &outCount, static_cast<s16*>(dst),
+                                      out->m_ResampledSize, src,
+                                      size / (out->m_InputChannels * sizeof(s16)));
+    s32 sampleCount = outCount * out->m_InputChannels;
+    return sampleCount * static_cast<s32>(nn::audio::GetSampleByteSize(out->m_SampleFormat));
+}
+
+// Writes `dataSize` bytes of samples from `src` to the output's buffer `dst` as the output plays them
+// (`src` becomes the upmixed samples of a mono movie). The size of what was written; `bufferSize` is
+// set to the size of the output's buffer.
+static inline size_t ConvertChunk(MovieAudioOutputHandler* self, void*& dst, void*& src,
+                                  size_t dataSize, size_t& bufferSize) {
+    bool upmix = self->m_Upmix;
+    if (upmix) {
+        Upmix(self, dst, src, dataSize);
+        dataSize *= self->m_ChannelCount;
+        src = self->m_UpmixBuffer;
+    }
+
+    bool resample = self->m_Resample;
+    bufferSize = self->m_AudioBufferSize;
+    if (resample) {
+        ReorderChannels(self, src, src, self->m_ChannelCount, dataSize / sizeof(s16));
+        dataSize = Resample(self->m_AudioOut, dst, static_cast<const s16*>(src), dataSize);
+        if (self->m_AudioOut->m_Resample) {
+            bufferSize = self->m_AudioOut->m_ResampledSize;
+        }
+    } else if (!upmix) {
+        ReorderChannels(self, dst, src, self->m_ChannelCount, static_cast<s32>(dataSize) >> 1);
+    }
+    return dataSize;
+}
+
 // 0x7100845fc0
 void MovieAudioOutputHandler::ThreadFunc(void* arg) {
     MovieAudioOutputHandler* self = static_cast<MovieAudioOutputHandler*>(arg);
-    if (self == nullptr || self->m_Quit) {
+    if (self == nullptr) {
         return;
     }
-    do {
+    while (!self->m_Quit) {
         if (self->m_Started && !self->m_Paused && self->m_Opened) {
             self->processOutput();
             nn::os::LockMutex(&self->m_Mutex);
-            MovieAudioOut* out = self->m_AudioOut;
-            if (out != nullptr && out->m_Started && !self->m_FilledChunks.empty()) {
+            if (self->m_AudioOut != nullptr && self->m_AudioOut->m_Started &&
+                self->m_FilledChunks.size() != 0) {
                 movie::Buffer& chunk = self->m_FilledChunks.front();
                 void* src = chunk.Base();
-                s32 size = chunk.Size();
+                size_t size = chunk.Size();
                 u32 flags = chunk.GetUint32Data();
                 s64 pts = chunk.GetInt64Data();
-                if (src == nullptr || size == 0) {
-                    if (flags == movie::BufferFlag_EndOfStream) {
-                        self->m_EndOfStream = true;
-                        if (self->m_EndEvent != nullptr) {
-                            nn::os::SignalEvent(self->m_EndEvent);
+                void* base = chunk.Base();
+                size_t capacity = chunk.Capacity();
+                if (src != nullptr && size != 0) {
+                    nn::audio::AudioOutBuffer* buffer =
+                        nn::audio::GetReleasedAudioOutBuffer(&self->m_AudioOut->m_AudioOut);
+                    void* dst;
+                    if (buffer != nullptr) {
+                        dst = nn::audio::GetAudioOutBufferDataPointer(buffer);
+                        size_t dstSize = nn::audio::GetAudioOutBufferDataSize(buffer);
+                        if (dst != nullptr && dstSize != 0) {
+                            // Keep the clock on the audio.
+                            self->m_PresentationTime = pts;
+                            if (self->m_StartPts == -1) {
+                                SetStartPts(self->m_Clock, pts);
+                                self->m_StartPts = self->m_PresentationTime;
+                            }
+                            if (self->m_StartPts >= 0 && self->m_Clock != nullptr) {
+                                s64 now = GetActiveTimeUs();
+                                if (self->m_StartTime == -1) {
+                                    self->m_StartTime = now;
+                                }
+                                s64 mediaTime = self->m_StartPts;
+                                s64 elapsed = now - self->m_StartTime;
+                                s64 played = self->m_PlayedSamples * 1000000 / self->m_OutputSampleRate;
+                                mediaTime += elapsed > played ? played : elapsed;
+                                UpdateClock(self->m_Clock, mediaTime, now, self->m_PresentationTime);
+                                if (self->m_StartTime == -1) {
+                                    self->m_StartTime = GetActiveTimeUs();
+                                    SetStartPts(self->m_Clock, self->m_StartPts);
+                                }
+                            }
+
+                            size_t bufferSize;
+                            size = ConvertChunk(self, dst, src, size, bufferSize);
+
+                            // The time the chunk lasts sets how long the thread sleeps.
+                            s32 duration = size * 1000 / self->m_FrameSize / self->m_OutputSampleRate;
+                            s32 steps = static_cast<s32>(std::ceil(duration / 8.3333));
+                            if (steps == 0) {
+                                steps = 1;
+                            }
+                            self->m_PlayedSamples += size / self->m_FrameSize;
+                            self->m_SleepTime = duration * 1000 / steps / 2;
+                            self->m_LastPts = self->m_PresentationTime;
+                            self->m_AudioOut->appendBuffer(buffer, dst, bufferSize, size);
+                            if (flags == movie::BufferFlag_EndOfStream) {
+                                self->m_EndOfStream = true;
+                                if (self->m_EndEvent != nullptr) {
+                                    nn::os::SignalEvent(self->m_EndEvent);
+                                }
+                            }
+                            movie::Buffer freeChunk(base, capacity);
+                            freeChunk.SetInt64Data(-1);
+                            freeChunk.SetInt32Data(-1);
+                            freeChunk.SetUint32Data(0);
+                            freeChunk.SetRange(0, 0);
+                            self->m_FreeChunks.push_back(freeChunk);
+                            self->m_FilledChunks.erase(self->m_FilledChunks.begin());
                         }
                     }
-                } else if (nn::audio::AudioOutBuffer* buffer =
-                               nn::audio::GetReleasedAudioOutBuffer(&out->m_AudioOut)) {
-                    void* dst = nn::audio::GetAudioOutBufferDataPointer(buffer);
-                    if (dst != nullptr && nn::audio::GetAudioOutBufferDataSize(buffer) != 0) {
-                        // Keep the clock on the audio.
-                        self->m_PresentationTime = pts;
-                        if (self->m_StartPts == -1) {
-                            MovieClock* clock = self->m_Clock;
-                            nn::os::LockMutex(&clock->m_Mutex);
-                            clock->m_StartPts = pts;
-                            nn::os::UnlockMutex(&clock->m_Mutex);
-                            self->m_StartPts = self->m_PresentationTime;
-                        }
-                        if (self->m_StartPts >= 0 && self->m_Clock != nullptr) {
-                            s64 nowNs = nn::oe::GetProgramTotalActiveTime().GetNanoSeconds();
-                            s64 now = nowNs / 1000;
-                            if (self->m_StartTime == -1) {
-                                self->m_StartTime = now;
-                            }
-                            s64 played = self->m_OutputSampleRate != 0
-                                             ? self->m_PlayedSamples * 1000000 / self->m_OutputSampleRate
-                                             : 0;
-                            if (now - self->m_StartTime <= played) {
-                                played = now - self->m_StartTime;
-                            }
-                            s64 startPts = self->m_StartPts;
-                            if (played + startPts >= 0 && nowNs > -1000) {
-                                MovieClock* clock = self->m_Clock;
-                                s64 last = self->m_PresentationTime;
-                                nn::os::LockMutex(&clock->m_Mutex);
-                                s64 now2 = nn::oe::GetProgramTotalActiveTime().GetNanoSeconds() / 1000;
-                                s64 media = now2 - now + played + startPts;
-                                if (media >= 0) {
-                                    clock->m_MediaTime = media;
-                                    clock->m_SystemTime = now2;
-                                    clock->m_LastPts = last;
-                                }
-                                nn::os::UnlockMutex(&clock->m_Mutex);
-                            }
-                            if (self->m_StartTime == -1) {
-                                MovieClock* clock = self->m_Clock;
-                                self->m_StartTime =
-                                    nn::oe::GetProgramTotalActiveTime().GetNanoSeconds() / 1000;
-                                nn::os::LockMutex(&clock->m_Mutex);
-                                clock->m_StartPts = self->m_StartPts;
-                                nn::os::UnlockMutex(&clock->m_Mutex);
-                            }
-                        }
-
-                        size_t dataSize = size;
-                        size_t bufferSize = self->m_AudioBufferSize;
-                        if (self->m_Upmix) {
-                            s32 samples = size / 2;
-                            if (samples > 0 && self->m_ChannelCount > 0) {
-                                int16_t* out16 = static_cast<int16_t*>(
-                                    self->m_Resample ? self->m_UpmixBuffer : dst);
-                                const int16_t* in16 = static_cast<const int16_t*>(src);
-                                for (s32 i = 0; i < samples; i++) {
-                                    for (s32 ch = 0; ch < self->m_ChannelCount; ch++) {
-                                        *out16++ = in16[i];
-                                    }
-                                }
-                            }
-                            dataSize = static_cast<size_t>(self->m_ChannelCount) *
-                                       static_cast<size_t>(size);
-                        }
-
-                        s32 chCount = self->m_ChannelCount;
-                        if (!self->m_Resample) {
-                            if (chCount >= 1 && chCount <= 6 && (chCount < 3 || chCount > 5)) {
-                                if (chCount < 3 || (self->m_ChannelLayout == 4 && chCount == 6)) {
-                                    if (src != dst) {
-                                        s32 frames = static_cast<s32>(dataSize) >> 1;
-                                        memcpy(dst, src, static_cast<size_t>(frames) * 2);
-                                    }
-                                } else if (static_cast<s32>(dataSize) >= 2) {
-                                    s32 sampleCount = static_cast<s32>(dataSize) >> 1;
-                                    if (src != dst) {
-                                        int16_t* dst16 = static_cast<int16_t*>(dst);
-                                        const int16_t* src16 = static_cast<const int16_t*>(src);
-                                        if (self->m_ChannelLayout == 5) {
-                                            for (s32 i = 0; i < sampleCount; i += chCount) {
-                                                for (s32 c = 0; c < chCount; c++) {
-                                                    dst16[i + self->m_ChannelMap[c]] = src16[i + c];
-                                                }
-                                            }
-                                        } else {
-                                            for (s32 i = 0; i < sampleCount; i += chCount) {
-                                                for (s32 c = 0; c < chCount; c++) {
-                                                    dst16[i + c] = src16[i + c];
-                                                }
-                                            }
-                                        }
-                                    } else {
-                                        int16_t* buf16 = static_cast<int16_t*>(dst);
-                                        if (self->m_ChannelLayout == 5) {
-                                            for (s32 i = 0; i < sampleCount; i += chCount) {
-                                                int16_t tmp[6];
-                                                memcpy(tmp, &buf16[i], sizeof(tmp));
-                                                for (s32 c = 0; c < chCount; c++) {
-                                                    buf16[i + self->m_ChannelMap[c]] = tmp[c];
-                                                }
-                                            }
-                                        } else {
-                                            for (s32 i = 0; i < sampleCount; i += chCount) {
-                                                int16_t tmp[6];
-                                                memcpy(tmp, &buf16[i], sizeof(tmp));
-                                                memcpy(&buf16[i], tmp, static_cast<size_t>(chCount) * 2);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            void* upmixBuf = self->m_UpmixBuffer;
-                            if (chCount >= 1 && chCount <= 6 && upmixBuf != nullptr &&
-                                (chCount < 3 || chCount > 5) &&
-                                (chCount < 3 || self->m_ChannelLayout != 4 || chCount != 6)) {
-                                s32 sampleCount = static_cast<s32>(dataSize) >> 1;
-                                if (sampleCount > 0) {
-                                    int16_t* buf16 = static_cast<int16_t*>(upmixBuf);
-                                    if (self->m_ChannelLayout == 5) {
-                                        for (s32 i = 0; i < sampleCount; i += chCount) {
-                                            int16_t tmp[6];
-                                            memcpy(tmp, &buf16[i], sizeof(tmp));
-                                            for (s32 c = 0; c < chCount; c++) {
-                                                buf16[i + self->m_ChannelMap[c]] = tmp[c];
-                                            }
-                                        }
-                                    } else {
-                                        for (s32 i = 0; i < sampleCount; i += chCount) {
-                                            int16_t tmp[6];
-                                            memcpy(tmp, &buf16[i], sizeof(tmp));
-                                            memcpy(&buf16[i], tmp, static_cast<size_t>(chCount) * 2);
-                                        }
-                                    }
-                                }
-                            }
-                            if (upmixBuf != nullptr && out->m_Resample) {
-                                s32 outCount = 0;
-                                s32 inCount = static_cast<s32>(
-                                    dataSize / (static_cast<size_t>(out->m_InputChannels) * 2));
-                                nn::audio::ProcessResamplerBuffer(
-                                    &out->m_Resampler, &outCount, static_cast<int16_t*>(dst),
-                                    out->m_ResampledSize, static_cast<const int16_t*>(upmixBuf),
-                                    inCount);
-                                dataSize = outCount * out->m_InputChannels *
-                                           nn::audio::GetSampleByteSize(out->m_SampleFormat);
-                            } else {
-                                dataSize = 0;
-                            }
-                        }
-                        if (out->m_Resample) {
-                            bufferSize = out->m_ResampledSize;
-                        }
-
-                        // The time the chunk lasts sets how long the thread sleeps.
-                        u64 rate = self->m_FrameSize;
-                        u64 ms = rate != 0 ? dataSize * 1000 / rate : 0;
-                        u64 frames = rate != 0 ? dataSize / rate : 0;
-                        s32 duration = self->m_OutputSampleRate != 0
-                                           ? (s32)(ms / (u64)(s64)self->m_OutputSampleRate)
-                                           : 0;
-                        s32 steps = (s32)std::ceil(duration / 8.3333);
-                        if (steps == 0) {
-                            steps = 1;
-                        }
-                        s32 step = steps != 0 ? duration * 1000 / steps : 0;
-                        self->m_PlayedSamples += frames;
-                        self->m_SleepTime = step / 2;
-                        self->m_LastPts = self->m_PresentationTime;
-                        out->appendBuffer(buffer, dst, bufferSize, dataSize);
-                        if (flags == movie::BufferFlag_EndOfStream) {
-                            self->m_EndOfStream = true;
-                            if (self->m_EndEvent != nullptr) {
-                                nn::os::SignalEvent(self->m_EndEvent);
-                            }
-                        }
-                        movie::Buffer freeChunk(chunk.Base(), chunk.Capacity());
-                        freeChunk.SetInt64Data(-1);
-                        freeChunk.SetInt32Data(-1);
-                        freeChunk.SetUint32Data(0);
-                        freeChunk.SetRange(0, 0);
-                        self->m_FreeChunks.push_back(freeChunk);
-                        self->m_FilledChunks.erase(self->m_FilledChunks.begin());
+                } else if (flags == movie::BufferFlag_EndOfStream) {
+                    self->m_EndOfStream = true;
+                    if (self->m_EndEvent != nullptr) {
+                        nn::os::SignalEvent(self->m_EndEvent);
                     }
                 }
             }
             nn::os::UnlockMutex(&self->m_Mutex);
         }
-        s64 sleep = self->m_SleepTime >= 1 ? self->m_SleepTime * 1000 : 16000000;
+        s64 sleep = self->m_SleepTime < 1 ? 16000000 : self->m_SleepTime * 1000;
         nn::os::SleepThread(nn::TimeSpan::FromNanoSeconds(sleep));
-    } while (!self->m_Quit);
+    }
 }
 
 // 0x7100846a6c

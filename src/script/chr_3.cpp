@@ -484,8 +484,8 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
             } else if (target.get_y() > start.get_y()) {
                 f32 rate = std::sqrt((target.get_y() - start.get_y()) / height + 1.0f);
                 f32 downFrames = frames / (rate + 1.0f);
-                upFrames = frames - downFrames;
                 gravity = height * -2.0f / (downFrames * downFrames);
+                upFrames = frames - downFrames;
             } else {
                 f32 rate = std::sqrt((start.get_y() - target.get_y()) / height + 1.0f);
                 upFrames = frames / (rate + 1.0f);
@@ -581,6 +581,8 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
                 landing = result.m_Hit.m_Pos - offset;
                 landed = true;
             } else {
+                // FAKE: one more block for the register allocator, which spills `landing` where main does (docs/FAKES.md).
+                FAKE_NEW_BLOCK();
                 segment.m_Start = chrPos + math::Vec3(0.0f, chr->m_HitHeight * 0.8f, 0.0f);
                 segment.m_End = next + math::Vec3(0.0f, chr->m_HitHeight * 0.8f, 0.0f);
                 if ((rate >= 1.0f || chr->m_HitShape->isEnabled()) &&
@@ -596,8 +598,7 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
                             landing = next;
                             landed = true;
                         }
-                    }
-                    if (stall.m_Type == as::Variable::TYPE_INT) {
+                    } else if (stall.m_Type == as::Variable::TYPE_INT) {
                         s32 count = stall.getInt() - 1;
                         if (count >= 0) {
                             stall.refInt() = count;

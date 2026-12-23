@@ -327,7 +327,9 @@ public:
     u32 m_BattleFlags;
     // More battle flags; DispMain clears bits 16 and 17 every frame.
     u32 m_BattleFlags2;  // 0x544
-    u8 pad_548[0x54c - 0x548];
+    // The frames the running step of the sequence still waits: the curtain and the entries of the
+    // first act (CommandWork::seqFirstAct), the rule message of the Glitz Pit (seqTurn).
+    f32 m_SeqWaitTimer;  // 0x548
     s32 m_StoredExp;
     // The star points the display shows (ui::UIStarPoint counts it toward m_StoredExp) and the
     // time it has counted since.
@@ -418,7 +420,9 @@ public:
     f32 m_PinchSoundTimer;  // 0x2458
     // Set by btl::MajinaiPowerupDone and MajinaiDefenseupDone once the charm has taken effect.
     s32 m_MajinaiDone;  // 0x245c
-    u8 pad_2460[0x24a4 - 0x2460];
+    // The frames since m_NanikaLuckEvent started in the first act, counted up to 300 (seqFirstAct).
+    f32 m_NanikaLuckTimer;  // 0x2460
+    u8 pad_2464[0x24a4 - 0x2464];
     // The turns Mario's jump, hammer and item commands stay disabled (DisableMarioCommand).
     s32 m_MarioJumpDisableTurn;
     s32 m_MarioHammerDisableTurn;
@@ -499,6 +503,8 @@ static_assert(offsetof(BattleWork, m_Audience) == 0x2570, "BattleWork layout");
 static_assert(offsetof(BattleWork, m_AC) == 0x2588, "BattleWork layout");
 // BattleActionCommandCheckDefence (0x7100723bd8) reads both.
 static_assert(offsetof(BattleWork, m_BattleFlags) == 0x540, "BattleWork layout");
+static_assert(offsetof(BattleWork, m_SeqWaitTimer) == 0x548, "BattleWork layout");
+static_assert(offsetof(BattleWork, m_NanikaLuckTimer) == 0x2460, "BattleWork layout");
 static_assert(offsetof(BattleWork, m_ACMasterMode) == 0x2558, "BattleWork layout");
 
 // Sets up, runs each frame and ends the battle system with the field (0x71004451b8,

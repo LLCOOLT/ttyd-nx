@@ -235,8 +235,7 @@ void AirUp::postCollision(Player* player) {
             f32 height = player->m_Style->m_HitSize.get_y() * 2.0f + player->m_Style->m_HitOffsetY;
             player->m_Position = math::Vec3(grabPos.get_x(), boundPos.get_y() - height, boundPos.get_z()) +
                                  math::Vec3(0.0f, -0.5f, 0.0f);
-            // The bar's name: the grab keeps the player inside its shape.
-            static_cast<JabaraGrab*>(player->m_StateManager->m_States[STATE_JABARA_GRAB].get())->m_Anime = bar;
+            static_cast<JabaraGrab*>(player->m_StateManager->m_States[STATE_JABARA_GRAB].get())->m_BarShape = bar;
             player->m_Direction.m_CorrectAngle = 0.0f;
         }
     }

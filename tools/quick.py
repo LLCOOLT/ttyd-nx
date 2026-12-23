@@ -434,7 +434,7 @@ class LinkReuse:
     Entries: build/quick_lr/<module path hash>/ (6 newest per module path)."""
 
     def __init__(self, qout, inputs, out, extra=b""):
-        h = hashlib.sha1(extra + b"\0" + qout.encode())
+        h = hashlib.sha1(b"lr2\0" + extra + b"\0" + qout.encode())
         for p in inputs:
             if p == out:
                 continue
@@ -592,7 +592,7 @@ class Dedupe:
                 st = _mt(os.path.join(ROOT, p))
                 g.update(f"{p}\0{st}\n".encode())
             return g.digest()
-        h = hashlib.sha1(b"dd2\0" + extra.replace(qdir.encode(), b"<Q>"))
+        h = hashlib.sha1(b"dd3\0" + extra.replace(qdir.encode(), b"<Q>"))
         h.update(_memo("ddin:" + out, (_build_sig(), len(inputs)), others))   # stats ~1100 inputs: once per build
         self.state = h.digest()
         self.dir = os.path.join(ROOT, DD_DIR)
@@ -678,6 +678,16 @@ def _build_sig():
     return _mt(os.path.join(ROOT, ".ninja_log")), _mt(check.OBJ_LIST)
 
 
+def _linked_inputs():
+    """The inputs of the last full link, in its order (game.elf<N>.lto.o is the N-th), from lld's resolution file.
+    build.ninja's list differs from it once configure.py has run after a unit was added or removed. None: no file."""
+    try:
+        with open(os.path.join(ROOT, LTO_OUT + ".resolution.txt")) as f:
+            return [ln.strip() for ln in f if not ln.startswith("-r=") and ln.strip()] or None
+    except OSError:
+        return None
+
+
 def _stale_units():
     r = subprocess.run([ninja_exe(), "-n", "-d", "explain"], cwd=ROOT, capture_output=True, text=True)
     return sorted({m.group(1) for m in re.finditer(r"^\[\d+/\d+\] CC (\S+)", r.stdout, re.M)})
@@ -732,16 +742,47 @@ def run_inproc(args, qdir=None):
     return "".join(buf)
 
 
+class QdirLock:
+    """One run at a time per scratch directory. Two runs in one directory overwrite each other's bitcode and object
+    between the compile and Dedupe.put, which stored one variant's object under another variant's key; a later run
+    then got it back as an exact result. A second run waits here (another QUICK_QDIR runs at the same time)."""
+
+    def __init__(self, qd):
+        self.path = os.path.join(ROOT, qd, ".lock")
+
+    def __enter__(self):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        self.f = open(self.path, "a")
+        try:
+            import fcntl
+        except ImportError:      # not on Windows
+            return self
+        fcntl.flock(self.f, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        self.f.close()
+
+
 def main(argv=None, qdir=None):
     """The command line; argv/qdir for in-process use (run_inproc)."""
+    a = parse_args(argv)
+    os.chdir(ROOT)
+    with QdirLock(qdir or QDIR):
+        run_quick(a, qdir)
+
+
+def parse_args(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("function", help="mangled name or 0xaddress (a row of data/functions.csv)")
     ap.add_argument("--src", help="compile this file in place of the unit's source (a variant)")
     ap.add_argument("--unit", help="the unit's source path (src/...cpp), when it cannot be found")
     ap.add_argument("--no-diff", action="store_true", help="only print the result lines")
-    a = ap.parse_args(argv)
+    return ap.parse_args(argv)
+
+
+def run_quick(a, qdir):
     t0 = time.time()
-    os.chdir(ROOT)
     qd = qdir or QDIR
 
     header, rows = _memo("csv", _mt(check.CSV_PATH), check.read_csv)
@@ -763,6 +804,7 @@ def main(argv=None, qdir=None):
             src_of[ins[0]] = out
     link = builds.get(LTO_OUT)
     inputs = link[1] if link else []
+    linked = _memo("linked", _mt(os.path.join(ROOT, LTO_OUT + ".resolution.txt")), _linked_inputs) or inputs
 
     # ---- which unit
     old_obj, unit = None, None
@@ -779,7 +821,8 @@ def main(argv=None, qdir=None):
     def obj_unit(obj):
         m = re.match(re.escape(LTO_OUT) + r"(\d+)\.lto\.o$", obj)
         if m:
-            bc = inputs[int(m.group(1)) - 1]
+            n = int(m.group(1)) - 1
+            bc = linked[n] if n < len(linked) else None
             return next((s for s, o in src_of.items() if o == bc), None)
         return next((s for s, o in src_of.items() if o == obj), None)
 
@@ -888,7 +931,7 @@ def main(argv=None, qdir=None):
                 lr.store(index, obj)
             if dd is not None:
                 dd.put(dkey, obj)
-        old_path = f"{LTO_OUT}{idx + 1}.lto.o"
+        old_path = f"{LTO_OUT}{linked.index(out) + 1}.lto.o" if out in linked else ""
     else:
         t_link, reused, deduped = 0, False, False
         t = time.time()
@@ -926,6 +969,11 @@ def main(argv=None, qdir=None):
         ost = status(old_obj, addr, size)[0]
         same = old_obj.size == fn.size and old_obj.words == fn.words
         print(f"  last full build: size {old_obj.size} -> {ost}{' (same code)' if same else ''}")
+        if stale_note and row[1] == "O" and st == "mismatch" and ost != "mismatch":
+            # Units built with two versions of a shared header do not share its types at the link, and code of
+            # functions that never use them can change (seqEnd after player.h, hammer.h and ac.h changed).
+            print("  maybe a false alarm: it passed in the last full build and other units are older than your headers; "
+                  "only a full build tells. Do not report it as broken on main from this")
 
     # Other O rows of this unit that the new object breaks: compared with the original itself, since the last full
     # build may already hold the broken version (ninja before quick.py). A file-local name can sit on the rows of

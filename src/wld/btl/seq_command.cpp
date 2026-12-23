@@ -151,39 +151,12 @@ static inline const char* GetEquipBootsIcon(s32 lv) {
     return lv == 3 ? "ICON_ID_EQUIP_ULTRA_BOOTS" : lv == 2 ? "ICON_ID_EQUIP_SUPER_BOOTS" : "ICON_ID_EQUIP_BOOTS";
 }
 
-// The cursor of the menu of kind `kind` (ACTCLASS_* or ACTKIND_*), or null.
-static inline CommandCursor* GetMenuCursor(CommandWork* command, BTLUNIT* unit, s32 kind) {
-    switch (kind) {
-    case seq::ACTCLASS_JUMP:
-        return &command->m_Cursors[COMMAND_CURSOR_JUMP];
-    case seq::ACTCLASS_HAMMER:
-        return &command->m_Cursors[COMMAND_CURSOR_HAMMER];
-    case seq::ACTCLASS_ITEM:
-        return &command->m_Cursors[COMMAND_CURSOR_ITEM];
-    case seq::ACTCLASS_MULTI_ITEM:
-        return &command->m_Cursors[COMMAND_CURSOR_MULTI_ITEM];
-    case seq::ACTCLASS_SUPER_ACTION:
-        return &command->m_Cursors[COMMAND_CURSOR_SUPER_ACTION];
-    case seq::ACTCLASS_OPERATION:
-        return unit->m_KindId == unit::KIND_ID_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
-    case seq::ACTCLASS_PARTY_TECH:
-        return &command->m_Cursors[COMMAND_CURSOR_PARTY_TECH];
-    case seq::ACTCLASS_CHANGE_PARTY:
-        return &command->m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
-    case ACTKIND_SPECIAL:
-        return &command->m_Cursors[COMMAND_CURSOR_SPECIAL];
-    case ACTKIND_SELECT_ACT_CLASS:
-        return unit->m_KindId == unit::KIND_ID_MARIO ? &command->m_MarioActClass : &command->m_PartyActClass;
-    }
-    return nullptr;
-}
-
 // 0x71006c6df8
 s32 CommandWork::makeSelectWeaponTable(s32 kind) {
     BTLUNIT* unit = GetActUnit();
     pouch::PouchData* pouch = pouch::g_PouchData;
     // No null test: a kind without a cursor finds no weapons and returns below, as in main.
-    CommandCursor* cursor = GetMenuCursor(this, unit, kind);
+    CommandCursor* cursor = GetMenuCursor(this, kind, unit);
     s32 num = 0;
     if (kind == seq::ACTCLASS_HAMMER) {
         // The hammers of the level reached.
@@ -681,8 +654,8 @@ s32 CommandWork::makePartyTable() {
         }
         num++;
     }
-    m_Cursors[COMMAND_CURSOR_CHANGE_PARTY].m_Num = num;
-    m_Cursors[COMMAND_CURSOR_CHANGE_PARTY].m_Index = select;
+    m_ChangePartyCursor.m_Num = num;
+    m_ChangePartyCursor.m_Index = select;
     return num;
 }
 
@@ -1035,31 +1008,31 @@ static inline CommandCursor* GetCommandCursorForTable(CommandWork* command, BTLU
     default:
         return nullptr;
     case seq::ACTCLASS_JUMP:
-        offset = offsetof(CommandWork, m_Cursors[COMMAND_CURSOR_JUMP]);
+        offset = offsetof(CommandWork, m_JumpCursor);
 #if MATCHING
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
     case seq::ACTCLASS_HAMMER:
-        offset = offsetof(CommandWork, m_Cursors[COMMAND_CURSOR_HAMMER]);
+        offset = offsetof(CommandWork, m_HammerCursor);
 #if MATCHING
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
     case seq::ACTCLASS_ITEM:
-        offset = offsetof(CommandWork, m_Cursors[COMMAND_CURSOR_ITEM]);
+        offset = offsetof(CommandWork, m_ItemCursor);
 #if MATCHING
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
     case seq::ACTCLASS_MULTI_ITEM:
-        offset = offsetof(CommandWork, m_Cursors[COMMAND_CURSOR_MULTI_ITEM]);
+        offset = offsetof(CommandWork, m_MultiItemCursor);
 #if MATCHING
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
     case seq::ACTCLASS_SUPER_ACTION:
-        offset = offsetof(CommandWork, m_Cursors[COMMAND_CURSOR_SUPER_ACTION]);
+        offset = offsetof(CommandWork, m_SuperActionCursor);
 #if MATCHING
         offset = __builtin_annotation(offset, "fake");
 #endif
@@ -1070,19 +1043,19 @@ static inline CommandCursor* GetCommandCursorForTable(CommandWork* command, BTLU
         }
         return &command->m_PartyOperation;
     case seq::ACTCLASS_PARTY_TECH:
-        offset = offsetof(CommandWork, m_Cursors[COMMAND_CURSOR_PARTY_TECH]);
+        offset = offsetof(CommandWork, m_PartyTechCursor);
 #if MATCHING
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
     case seq::ACTCLASS_CHANGE_PARTY:
-        offset = offsetof(CommandWork, m_Cursors[COMMAND_CURSOR_CHANGE_PARTY]);
+        offset = offsetof(CommandWork, m_ChangePartyCursor);
 #if MATCHING
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
     case ACTKIND_SPECIAL:
-        offset = offsetof(CommandWork, m_Cursors[COMMAND_CURSOR_SPECIAL]);
+        offset = offsetof(CommandWork, m_SpecialCursor);
 #if MATCHING
         offset = __builtin_annotation(offset, "fake");
 #endif
@@ -1648,7 +1621,7 @@ void CommandWork::makeMonosiriTable() {
         entry.m_Id = id;
         entry.m_Disable = disable;
     }
-    CommandCursor* cursor = &m_Cursors[COMMAND_CURSOR_SPECIAL];
+    CommandCursor* cursor = &m_SpecialCursor;
     cursor->m_Num = num;
     if (cursor->m_Index >= num) {
         cursor->m_Index = num - 1;

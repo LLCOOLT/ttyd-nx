@@ -225,6 +225,7 @@ void Manager::startStaffCredit() {
 
 // FAKE: see include/wld/res/res.h.
 res::ResHandle::~ResHandle() {}
+res::ResHandle::ResHandle(NoInit fields) : Handle<Res>(fields) {}
 res::ResHandle::ResHandle() {}
 res::ResHandle::ResHandle(Res* res) : Handle<Res>(res) {}
 res::ResHandle::ResHandle(Res* res, util::Handle<Res>::DeferredTag tag) : Handle<Res>(res, tag) {}

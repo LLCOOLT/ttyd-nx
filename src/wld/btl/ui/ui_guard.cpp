@@ -243,7 +243,7 @@ bool CommandWork::mainMonosiriList() {
     if (command->m_EventStarted == 0 && !command->m_RingTurning) {
         return false;
     }
-    CommandCursor* cursor = &m_Cursors[COMMAND_CURSOR_SPECIAL];
+    CommandCursor* cursor = &m_SpecialCursor;
     s32 index = cursor->m_Index;
     if (PadTrigger() & BTLPAD_A) {
         if (m_MonosiriList[index].m_Enable) {

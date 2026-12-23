@@ -423,7 +423,18 @@ struct CollisionParam {
     s32 m_NearFaceLimitBase;  // 0xc0
     u8 pad_c4[0xd9 - 0xc4];
     bool m_DrawTree;  // 0xd9: debug drawing of the octree's face lists
-    u8 pad_da[0x190 - 0xda];
+    u8 pad_da[0xe8 - 0xda];
+    // The hammer's hit (Player::updateHammerHit; names invented): how far from it background objects
+    // are crushed and grass is bent, how long the damage shape stays (in frames) and its width, and
+    // how long before the hit frame a contact already stops the swing (in frames).
+    f32 m_HammerCrushRadius;     // 0xe8
+    f32 m_HammerGrassRadius;     // 0xec
+    u8 pad_f0[0xf4 - 0xf0];
+    s32 m_HammerDamageTime;      // 0xf4
+    f32 m_HammerDamageDiameter;  // 0xf8
+    u8 pad_fc[0x100 - 0xfc];
+    f32 m_HammerEarlyHitFrames;  // 0x100
+    u8 pad_104[0x190 - 0x104];
     // The step pass of the collision object's walls (wld::chr::PushOutOfWalls; names
     // invented): its sphere is the object's radius times a scale that grows from
     // m_StepScaleMin (0.3) to m_StepScaleMax (0.9) over m_StepGrowTime (4) frames of standing
@@ -489,6 +500,7 @@ struct CollisionParam {
     u8 pad_318[0x31a - 0x318];
     bool m_UseWallMinNormalY;  // 0x31a: walls must reach m_WallMinNormalY
 };
+static_assert(offsetof(CollisionParam, m_HammerEarlyHitFrames) == 0x100, "CollisionParam layout");
 static_assert(offsetof(CollisionParam, m_StepBottom) == 0x19c, "CollisionParam layout");
 static_assert(offsetof(CollisionParam, m_ExtraExcludeTime) == 0x278, "CollisionParam layout");
 static_assert(offsetof(CollisionParam, m_HitSortMode) == 0x288, "CollisionParam layout");

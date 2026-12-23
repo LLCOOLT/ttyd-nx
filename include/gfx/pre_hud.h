@@ -38,6 +38,10 @@ public:
         s32 m_Stride = 1;      // 0x04: the product of the counts of the options before
         s32 m_Depth = 0;       // 0x08: the number of values set
         s32 m_Values[32] = {};  // 0x0c
+
+        // Gives the next option, which takes `count` values, the value `value`. Only inlined
+        // copies exist: transfer_obj.cpp defines it, so a caller inlines it at the link.
+        void add(s32 value, s32 count);
     };
 
     void addOption(const char* name, size_t length, s32 count);

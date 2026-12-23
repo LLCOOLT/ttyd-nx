@@ -777,8 +777,8 @@ void HitObj::walk(const CTreeWiiU* tree, const CCollisionSceneWiiU* scene, u64 e
     bool shrunk;  // set by ResolveWalls first thing
     math::Vec3 shrunkSize(0.0f, 0.0f, 0.0f);
     bool moved = moveLength != 0.0f;
-    ResolveWalls(flatLength, dy, fall, floorY, &shrunk, &shrunkSize, this, scene, &passExclude, &ceilingExclude,
-                 &groundExclude, &slopeWall, &wallFaces, &waterOnly, &pushed, &cornered, slopeAttribute, passFrom,
+    ResolveWalls(&shrunk, &shrunkSize, this, scene, &passExclude, &ceilingExclude, &groundExclude, &slopeWall,
+                 &wallFaces, &waterOnly, &pushed, &cornered, slopeAttribute, flatLength, dy, fall, floorY, passFrom,
                  flatMove, moveDir, moved);
     ResolveStep(dy, fall, floorY, this, scene, &wallFaces, &pushed, passExclude, ceilingExclude, groundExclude,
                 waterOnly, passFrom, moved);
@@ -977,6 +977,9 @@ void HitFaceHitList::setBody(f32 sizeX, f32 sizeZ, f32 angle, bool ellipse) {
     m_Ellipse = ellipse;
 }
 
+// FAKE: a function of this file for ResolveWalls (docs/FAKES.md).
+void SetBodyPos(HitObj* obj, const math::Vec3& pos) { obj->pos = pos; }
+
 const HitFaceHit& HitFaceHitList::firstHit() const { return m_Hits[m_First]; }
 
 // The slope of a face in degrees, 0 for a flat floor (GetSlopeAngle of the passes, which main has
@@ -1094,8 +1097,19 @@ void HitFaceHitList::sweepSphere(f32 radius, const math::Vec3& center, bool grou
             math::SetRotateAxisAngle(turn, math::Vec3(0.0f, 1.0f, 0.0f), angle);
             math::Mtx43 turnBack;
             math::SetRotateAxisAngle(turnBack, math::Vec3(0.0f, 1.0f, 0.0f), -angle);
-            math::Mtx43 scale = math::Mtx43::MakeScale(math::Vec3(radius / m_SizeX, 1.0f, radius / m_SizeZ));
-            math::Mtx43 toEllipse = math::Mtx43::MakeTranslation(-start) * turnBack * scale;
+            f32 ratioX = radius / m_SizeX;
+            f32 ratioZ = radius / m_SizeZ;
+            // The scale's vector in halves, as VectorSet builds it.
+            float32x2_t ratioLow = {ratioX, 1.0f};
+            float32x2_t ratioHigh = {ratioZ, 0.0f};
+            // FAKE: (docs/FAKES.md) main keeps the 1.0 of this half in v24 and the zero vector in v25.
+            FAKE_VALUE_FP(ratioLow);
+            math::Mtx43 scale = math::Mtx43::MakeScale(math::Vec3(vcombine_f32(ratioLow, ratioHigh)));
+            math::Mtx43 toEllipse = math::Mtx43::MakeTranslation(-start) * turnBack;
+            // FAKE: (docs/FAKES.md) the two rows' values delay `-start` to its place in main.
+            FAKE_VALUE_FP(scale._m.val[1]);
+            FAKE_VALUE_FP(scale._m.val[2]);
+            toEllipse *= scale;
             math::Vec3 a = toEllipse.Transform(math::Vec3(face.m_Vertices[0]._v));
             math::Vec3 b = toEllipse.Transform(math::Vec3(face.m_Vertices[1]._v));
             math::Vec3 c = toEllipse.Transform(math::Vec3(face.m_Vertices[2]._v));
@@ -1467,26 +1481,62 @@ static inline void CollectFaces(HitFaceCollect* collect, CFaceList* list) {
     HitFaceBounds bounds;
     bounds.m_BoxMin = collect->m_BoxCenter - collect->m_BoxHalf;
     bounds.m_BoxMax = collect->m_BoxCenter + collect->m_BoxHalf;
-    bounds.m_Min = collect->m_BodyMin;
-    bounds.m_Max = collect->m_BodyMax;
     bounds.m_Above = false;
     bounds.m_Below = false;
     bounds.m_Outside = false;
     bounds.m_LeftOut = false;
+    bounds.m_Min = collect->m_BodyMin;
+    bounds.m_Max = collect->m_BodyMax;
     CollectSceneFaces(collect, list, &bounds);
     CollectModelFaces(collect, list, &bounds);
 }
 
-// Gathers the faces `collect` asks for into `list` and marks the end of it (a normal x of 2).
-void GatherFaces(HitFaceCollect* collect, CFaceList* list) {
-    CollectFaces(collect, list);
-    if (collect->m_Count < list->m_Count) {
-        CFaceHitQuery::Face& end = list->m_Faces[static_cast<s32>(collect->m_Count)];
+HitFaceCollect::HitFaceCollect(math::Vec3 queryCenter, math::Vec3 queryHalf, math::Vec3 boxCenter,
+                               math::Vec3 boxHalf) {
+    m_QueryCenter = queryCenter;
+    m_QueryHalf = queryHalf;
+    m_BoxCenter = boxCenter;
+    m_BoxHalf = boxHalf;
+}
+
+void HitFaceCollect::setBody(const math::Vec3& bodyMin, const math::Vec3& bodyMax) {
+    m_BodyMin = bodyMin;
+    m_BodyMax = bodyMax;
+}
+
+// FAKE: TestAABBTriangle called as if its box did not escape, which keeps the box's values over the calls
+// (docs/FAKES.md); CollectModelFaces needs the plain declaration.
+using TestAABBTriangleNoEscape = bool (*)(__attribute__((noescape)) const nn::util::Vector3fType* half, const f32* extent,
+                                          const nn::util::Vector3fType* a, const nn::util::Vector3fType* b,
+                                          const nn::util::Vector3fType* c, f32* normal, f32* depth);
+
+bool TestBoxFace(const HitBox& box, const math::Vec3& center, const CFaceHitQuery::Face& face, math::Vec3* normal) {
+    nn::util::Vector3fType a = math::Vec3(face.m_Vertices[0]._v) - center;
+    nn::util::Vector3fType b = math::Vec3(face.m_Vertices[1]._v) - center;
+    nn::util::Vector3fType c = math::Vec3(face.m_Vertices[2]._v) - center;
+    f32 depth = 0.0f;
+    // FIXME: TestAABBTriangle's sixth argument is the triangle's normal, as here.
+    return reinterpret_cast<TestAABBTriangleNoEscape>(TestAABBTriangle)(&box.m_Half, nullptr, &a, &b, &c,
+                                                                        reinterpret_cast<f32*>(normal), &depth);
+}
+
+void KeepFaces(HitObj* obj, s32 found) {
+    s32 count = std::min(found, static_cast<s32>(obj->faceBuffer.m_Count));
+    obj->faceCount = count;
+    obj->faces.m_Count = std::max(count, 1);
+    obj->faces.m_Faces = obj->faceBuffer.m_Faces;
+}
+
+void GatherFaces(HitFaceCollect* collect, CFaceList list) {
+    collect->m_Count = 0;
+    collect->m_LeftOut = 0;
+    CollectFaces(collect, &list);
+    if (collect->m_Count < list.m_Count) {
+        CFaceHitQuery::Face& end = list.m_Faces[static_cast<s32>(collect->m_Count)];
         end.m_Normal._v = vsetq_lane_f32(2.0f, end.m_Normal._v, 0);
         end.m_Info.m_Mesh = -2;
     }
 }
-
 
 }  // namespace chr
 }  // namespace wld

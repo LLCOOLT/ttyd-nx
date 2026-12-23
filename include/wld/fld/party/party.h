@@ -292,14 +292,9 @@ public:
     // "party_hammer", "party_resetFollow".
     chr::ScriptFunc m_ActionFuncs[3];  // 0xf60
     as::ScriptHandle m_ActionScript;   // 0x10b0: the shared "party_action" script
-    // The partner's own "InitializeParty"; the action scripts' functions run on with the three
-    // after it (m_CommandFunc, m_CancelFunc, m_StayFunc).
-    chr::ScriptFunc m_InitFunc;     // 0x10c8
-    // The script functions of the partner's action: "call_party", "cancel_action" and
-    // "force_cancel_action", "stay_event" (only their scripts are read here).
-    chr::ScriptFunc m_CommandFunc;  // 0x1138
-    chr::ScriptFunc m_CancelFunc;   // 0x11a8
-    chr::ScriptFunc m_StayFunc;     // 0x1218
+    // The functions of the partner's own script: "InitializeParty", "call_party",
+    // "cancel_action" and "force_cancel_action", "stay_event".
+    chr::ScriptFunc m_EventFuncs[4];  // 0x10c8
     // The contexts running them.
     as::ContextHandle m_Command;      // 0x1288: "call_party"
     as::ContextHandle m_SubCommand;   // 0x12a0 (SetSubCommand)

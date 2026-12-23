@@ -289,6 +289,74 @@ inline bool DepthShadowObj::isCascadeDrawn(s32 index) const {
     return m_Renderer->m_EnablesDepthShadow && m_IsEnabled && m_UseCascadeCount > index;
 }
 
+// nn::util::neon::MatrixInverse4x4 with its steps in another order: the products of columns 0 and 1 come between those
+// of columns 2 and 3 and the determinant. It is not main's order yet, but the nearest one found (name invented).
+static inline float32x4x4_t MatrixInverse4x4Local(float* pOutDeterminant, const float32x4x4_t& matrix) {
+    using namespace nn::util::neon;
+    float32x4_t r0 = matrix.val[0];
+    float32x4_t r1 = matrix.val[1];
+    float32x4_t r2 = matrix.val[2];
+    float32x4_t r3 = matrix.val[3];
+    float32x4x2_t xz0 = vzipq_f32(r0, r2);
+    float32x4x2_t yw0 = vzipq_f32(r1, r3);
+    float32x4_t c0 = vzip1q_f32(xz0.val[0], yw0.val[0]);
+    float32x4_t c1 = vzip2q_f32(xz0.val[0], yw0.val[0]);
+    float32x4_t c2 = vzip1q_f32(xz0.val[1], yw0.val[1]);
+    float32x4_t c3 = vzip2q_f32(xz0.val[1], yw0.val[1]);
+    const uint8x8_t SwizzleYX = {4, 5, 6, 7, 0, 1, 2, 3};
+    const uint8x8_t SwizzleXX = {0, 1, 2, 3, 0, 1, 2, 3};
+    const uint8x8_t SwizzleZZ = {8, 9, 10, 11, 8, 9, 10, 11};
+    const uint8x8_t SwizzleWZ = {12, 13, 14, 15, 8, 9, 10, 11};
+    auto shuf1000 = [&](float32x4_t v) { return VectorSwizzle(v, SwizzleYX, SwizzleXX); };
+    auto shuf2211 = [&](float32x4_t v) { return VectorSwizzle(v, SwizzleZZ, detail::SwizzleYY); };
+    auto shuf3332 = [&](float32x4_t v) { return VectorSwizzle(v, detail::SwizzleWW, SwizzleWZ); };
+    const float32x4_t sign0 = {1.0f, -1.0f, 1.0f, -1.0f};
+    const float32x4_t sign1 = {-1.0f, 1.0f, -1.0f, 1.0f};
+    float32x4_t c0_1000 = shuf1000(c0);
+    float32x4_t c0_2211 = shuf2211(c0);
+    float32x4_t c1_1000 = shuf1000(c1);
+    float32x4_t c1_2211 = shuf2211(c1);
+    float32x4_t c1_3332 = shuf3332(c1);
+    float32x4_t c0_3332 = shuf3332(c0);
+    float32x4_t c2_1000 = shuf1000(c2);
+    float32x4_t c2_2211 = shuf2211(c2);
+    float32x4_t c2_3332 = shuf3332(c2);
+    float32x4_t c3_2211 = shuf2211(c3);
+    float32x4_t c3_1000 = shuf1000(c3);
+    float32x4_t c3_3332 = shuf3332(c3);
+    float32x4_t p23_1 = vsubq_f32(vmulq_f32(c2_2211, c3_3332), vmulq_f32(c3_2211, c2_3332));
+    float32x4_t p23_2 = vsubq_f32(vmulq_f32(c2_1000, c3_3332), vmulq_f32(c3_1000, c2_3332));
+    float32x4_t p01_1 = vsubq_f32(vmulq_f32(c0_2211, c1_3332), vmulq_f32(c1_2211, c0_3332));
+    float32x4_t p23_3 = vsubq_f32(vmulq_f32(c2_1000, c3_2211), vmulq_f32(c3_1000, c2_2211));
+    float32x4_t cof0 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c1_1000, p23_1), c1_2211, p23_2), c1_3332, p23_3), sign0);
+    float32x4_t p01_3 = vsubq_f32(vmulq_f32(c0_1000, c1_2211), vmulq_f32(c1_1000, c0_2211));
+    float32x4_t p01_2 = vsubq_f32(vmulq_f32(c0_1000, c1_3332), vmulq_f32(c1_1000, c0_3332));
+    float32x4_t prod = vmulq_f32(c0, cof0);
+    // High half first: the game adds the upper pair to the lower.
+    float32x2_t sum = vadd_f32(vget_high_f32(prod), vget_low_f32(prod));
+    float32x2_t detPair = vpadd_f32(sum, sum);
+    float det = vget_lane_f32(detPair, 0);
+    float32x4_t det4 = vcombine_f32(detPair, detPair);
+    float32x4_t rcp = vrecpeq_f32(det4);
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    uint32x4_t isZero = vceqq_f32(det4, vdupq_n_f32(0.0f));
+    float32x4_t cof1 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c0_1000, p23_1), c0_2211, p23_2), c0_3332, p23_3), sign1);
+    float32x4_t cof2 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c3_1000, p01_1), c3_2211, p01_2), c3_3332, p01_3), sign0);
+    float32x4_t cof3 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c2_1000, p01_1), c2_2211, p01_2), c2_3332, p01_3), sign1);
+    float32x4_t row0 = vmulq_f32(rcp, cof0);
+    float32x4_t row1 = vmulq_f32(rcp, cof1);
+    float32x4_t row2 = vmulq_f32(rcp, cof2);
+    float32x4_t row3 = vmulq_f32(rcp, cof3);
+    float32x4x4_t inv;
+    inv.val[0] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row0), isZero));
+    inv.val[1] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row1), isZero));
+    inv.val[2] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row2), isZero));
+    inv.val[3] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row3), isZero));
+    *pOutDeterminant = det;
+    return inv;
+}
+
 // Hands the receivers their constants through the renderer's constants. The inverses' single-use parts
 // sit after the colour's branch in main: InstCombine sinks them into the block that ends with this
 // function's return, before it is inlined into calc.
@@ -309,8 +377,8 @@ inline void DepthShadowObj::updateReceiverParams(f32 split0, f32 split1, f32 spl
     // The inverses of the cascades' view-projections.
     f32 determinant;
     nn::util::MatrixRowMajor4x4fType inverses[CASCADE_COUNT];
-    inverses[0]._m = math::Mtx44::InverseNeon(&determinant, m_CascadeViewProj[0]._m);
-    inverses[1]._m = math::Mtx44::InverseNeon(&determinant, m_CascadeViewProj[1]._m);
+    inverses[0]._m = MatrixInverse4x4Local(&determinant, m_CascadeViewProj[0]._m);
+    inverses[1]._m = MatrixInverse4x4Local(&determinant, m_CascadeViewProj[1]._m);
 
     // The shadow's colour: the event shadow light's (each channel 0 to 1), else m_ShadowColor.
     Renderer* target = m_Renderer;

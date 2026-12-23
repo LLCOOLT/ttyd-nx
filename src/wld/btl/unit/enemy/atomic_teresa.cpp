@@ -14,6 +14,7 @@
 #include "script/game.h"
 #include "snd/snd.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/event.h"
 #include "wld/btl/sac/sac.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/btlunit.h"
@@ -79,12 +80,6 @@ static inline snd::Handle PlayUnitSePos(BTLUNIT* unit, const char* name, const m
                             snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
-
-// The field clock's step (PouchData::fieldTimeStep), read where it is used.
-static inline f32 FieldStep() {
-    return pouch::g_PouchData->fieldTimeStep;
-}
-
 // A random whole number from 0 to `max` (a fresh distribution each time).
 static inline s32 RandTo(s32 max) {
     return std::uniform_int_distribution<s32>(0, max)(math::g_RandomEngine);
@@ -98,7 +93,7 @@ void TeresaExtMain() {
     fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     BTLUNIT* unit = g_BattleWork->getUnit(atmic_teresa_id);
     BTLUNIT* target = g_BattleWork->getUnit(target_unit_id);
-    teresa_count = FieldStep() + teresa_count;
+    teresa_count = GetFieldTimeStep() + teresa_count;
     if (teresa_count >= 360.0f) {
         teresa_count -= 360.0f;
     }
@@ -113,14 +108,14 @@ void TeresaExtMain() {
         f32 sx = unit->m_Scale.get_x();
         f32 sz = unit->m_Scale.get_z();
         if (sx > scaleTo) {
-            sx -= FieldStep() * 0.005f;
+            sx -= GetFieldTimeStep() * 0.005f;
             if (sx <= scaleTo) {
                 sx = scaleTo;
             }
             SetPositionKeep(unit->m_Scale, sx, sx, sz);
         }
         if (sx < scaleTo) {
-            sx += FieldStep() * 0.005f;
+            sx += GetFieldTimeStep() * 0.005f;
             if (sx >= scaleTo) {
                 sx = scaleTo;
             }
@@ -141,7 +136,7 @@ void TeresaExtMain() {
         AtmTeresa& boo = teresa[i];
         s32 texId;
         if (boo.animType == ATM_TERESA_ANIM_GATHER) {
-            f32 frame = FieldStep() + boo.animFrame;
+            f32 frame = GetFieldTimeStep() + boo.animFrame;
             boo.animFrame = frame;
             if (frame <= 30.0f) {
                 texId = 8;
@@ -151,7 +146,7 @@ void TeresaExtMain() {
                 texId = 15;
             }
         } else {
-            f32 frame = FieldStep() + boo.animFrame;
+            f32 frame = GetFieldTimeStep() + boo.animFrame;
             if (frame >= 24.0f) {
                 frame -= 24.0f;
             }
@@ -161,7 +156,7 @@ void TeresaExtMain() {
         pose->texId = texId;
         math::Vec3 at = pose->pos;
         if (boo.wait > 0.0f) {
-            boo.wait -= FieldStep();
+            boo.wait -= GetFieldTimeStep();
             if (boo.wait < 0.0f) {
                 boo.wait = 0.0f;
             }
@@ -177,34 +172,6 @@ void TeresaExtMain() {
             snd::se::SetPos(boo.se, pose->pos.get_x(), pose->pos.get_y(), pose->pos.get_z());
         }
         switch (boo.state) {
-        case ATM_TERESA_STATE_BREATH_HIT:
-        case ATM_TERESA_STATE_BREATH_MISS: {
-            pose->flags &= ~2;
-            f32 scale = btl::ui::g_DispScale;
-            pose->pos = math::Vec3((x - 15.0f) * scale, (y - 5.0f) * scale, (z + 5.0f) * scale);
-            pose->scale.set_x(0.0f);
-            pose->scale.set_y(0.0f);
-            boo.vel = math::Vec3(0.0f, 0.0f, 0.0f);
-            boo.start = pose->pos;
-            boo.target = math::Vec3((hx + s_BreathOffset[i][0] - 200.0f) * scale,
-                                    (hy + s_BreathOffset[i][1] - 35.0f) * scale,
-                                    (hz - static_cast<f32>(i) * 0.05f) * scale);
-            boo.wait = static_cast<f32>(i) * 3.0f;
-            boo.timer = 0.0f;
-            boo.state = 53;
-            boo.intplMode = s_IntplModes[RandTo(6)];
-            break;
-        }
-        case ATM_TERESA_STATE_SHRINK:
-        case 71: {
-            f32 s = pose->scale.get_x() - FieldStep() * 0.0125f;
-            pose->scale.set_x(s);
-            pose->scale.set_y(s);
-            if (s <= 0.0f) {
-                boo.state = 0;
-            }
-            break;
-        }
         case 0:
             pose->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
             pose->dir = 90.0f;
@@ -218,9 +185,10 @@ void TeresaExtMain() {
             pose->scale.set_x(0.0f);
             pose->scale.set_y(0.0f);
             f32 rad = static_cast<f32>(i) * 0.785398f;
-            f32 sin = math::SinRad(rad);
-            f32 cos = math::CosRad(rad);
-            boo.vel = math::Vec3(scale * (cos * 3.0f), scale * (sin * 3.0f), 0.0f);
+            math::Vec3 dir;
+            dir.set_x(scale * (math::CosRad(rad) * 3.0f));
+            dir.set_y(scale * (math::SinRad(rad) * 3.0f));
+            boo.vel = dir.XY();
             boo.wait = static_cast<f32>(s_WaitTable[i]);
             boo.timer = 50.0f;
             boo.state = 5;
@@ -238,8 +206,8 @@ void TeresaExtMain() {
             break;
         }
         case 5: {
-            boo.timer -= FieldStep();
-            f32 step = FieldStep();
+            boo.timer -= GetFieldTimeStep();
+            f32 step = GetFieldTimeStep();
             if (boo.timer <= 25.0f && boo.timer + step > 25.0f) {
                 atmic_teresa_scale -= 0.05f;
                 if (i == 0) {
@@ -254,8 +222,8 @@ void TeresaExtMain() {
                                       snd::Fade(0.0f), 0.0f, 1.0f);
                 }
             }
-            pose->scale.set_x(pose->scale.get_x() + FieldStep() * 0.02f);
-            pose->scale.set_y(pose->scale.get_y() + FieldStep() * 0.02f);
+            pose->scale.set_x(pose->scale.get_x() + GetFieldTimeStep() * 0.02f);
+            pose->scale.set_y(pose->scale.get_y() + GetFieldTimeStep() * 0.02f);
             if (boo.timer <= 0.0f) {
                 pose->flags |= 2;
                 boo.vel = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -293,7 +261,7 @@ void TeresaExtMain() {
                                       snd::Fade(0.0f), 0.0f, 1.0f);
                 }
             }
-            boo.timer -= FieldStep();
+            boo.timer -= GetFieldTimeStep();
             break;
         }
         case 10: {
@@ -311,7 +279,7 @@ void TeresaExtMain() {
                 boo.vel = math::Vec3(0.0f, 0.0f, 0.0f);
                 boo.state = ATM_TERESA_STATE_BIKKURI_END;
             }
-            boo.timer -= FieldStep();
+            boo.timer -= GetFieldTimeStep();
             break;
         }
         case ATM_TERESA_STATE_BIKKURI_END: {
@@ -376,8 +344,8 @@ void TeresaExtMain() {
         case 20:
             if (boo.animFrame >= 180.0f) {
                 boo.animType = ATM_TERESA_ANIM_FLOAT;
-                boo.state = 23;
                 boo.animFrame = 0.0f;
+                boo.state = 23;
                 boo.timer = 60.0f;
                 boo.wait = static_cast<f32>(s_WaitTable[i]);
                 pose->dir = 90.0f;
@@ -386,6 +354,65 @@ void TeresaExtMain() {
                                       snd::Fade(0.0f), 0.0f, 1.0f);
                 }
             }
+            break;
+        case ATM_TERESA_STATE_BREATH_HIT:
+        case ATM_TERESA_STATE_BREATH_MISS: {
+            pose->flags &= ~2;
+            f32 scale = btl::ui::g_DispScale;
+            pose->pos = math::Vec3((x - 15.0f) * scale, (y - 5.0f) * scale, (z + 5.0f) * scale);
+            pose->scale.set_x(0.0f);
+            pose->scale.set_y(0.0f);
+            boo.vel = math::Vec3(0.0f, 0.0f, 0.0f);
+            boo.start = pose->pos;
+            boo.target = math::Vec3((hx + s_BreathOffset[i][0] - 200.0f) * scale,
+                                    (hy + s_BreathOffset[i][1] - 35.0f) * scale,
+                                    (hz - static_cast<f32>(i) * 0.05f) * scale);
+            boo.wait = static_cast<f32>(i) * 3.0f;
+            boo.timer = 0.0f;
+            boo.state = 53;
+            boo.intplMode = s_IntplModes[RandTo(6)];
+            break;
+        }
+        case 53:
+            atmic_teresa_scale -= 0.015f;
+            boo.state = 55;
+            break;
+        case 55:
+            pose->scale.set_x(pose->scale.get_x() + GetFieldTimeStep() * 0.04f);
+            if (pose->scale.get_x() >= 1.0f) {
+                pose->scale.set_x(1.0f);
+            }
+            pose->scale.set_y(pose->scale.get_x());
+            pose->pos.set_x(IntplValue(boo.start.get_x(), boo.target.get_x(), boo.intplMode,
+                                       static_cast<s32>(std::min(boo.timer, 30.0f)), 30, false));
+            pose->pos.set_y(IntplValue(boo.start.get_y(), boo.target.get_y(), boo.intplMode,
+                                       static_cast<s32>(std::min(boo.timer, 30.0f)), 30, false));
+            pose->pos.set_z(IntplValue(boo.start.get_z(), boo.target.get_z(), boo.intplMode,
+                                       static_cast<s32>(std::min(boo.timer, 30.0f)), 30, false));
+            if (boo.timer >= 30.0f) {
+                boo.state = 60;
+            }
+            boo.timer = GetFieldTimeStep() + boo.timer;
+            break;
+        case 63: {
+            f32 rx = x - 35.0f + static_cast<f32>(RandTo(89));
+            boo.target.set_x(btl::ui::g_DispScale * rx);
+            f32 ry = y - 35.0f + static_cast<f32>(RandTo(89));
+            boo.target.set_y(btl::ui::g_DispScale * ry);
+            boo.target.set_z((z - 30.0f - static_cast<f32>(i) * 0.05f) * btl::ui::g_DispScale);
+            boo.timer = 60.0f;
+            boo.state = 65;
+            break;
+        }
+        case 65:
+            boo.vel.set_x((boo.target.get_x() - pose->pos.get_x()) / 7.5f);
+            boo.vel.set_y((boo.target.get_y() - pose->pos.get_y()) / 7.5f);
+            boo.vel.set_z((boo.target.get_z() - pose->pos.get_z()) / 7.5f);
+            if (boo.timer <= 0.0f) {
+                boo.vel = math::Vec3(0.0f, 0.0f, 0.0f);
+                boo.state = 70;
+            }
+            boo.timer -= GetFieldTimeStep();
             break;
         case 23: {
             f32 rx = x - 35.0f + static_cast<f32>(RandTo(89));
@@ -417,49 +444,28 @@ void TeresaExtMain() {
                                       snd::Fade(0.0f), 0.0f, 1.0f);
                 }
             }
-            boo.timer -= FieldStep();
+            boo.timer -= GetFieldTimeStep();
             break;
-        case 53:
-            atmic_teresa_scale -= 0.015f;
-            boo.state = 55;
-            break;
-        case 55:
-            pose->scale.set_x(pose->scale.get_x() + FieldStep() * 0.04f);
-            if (pose->scale.get_x() >= 1.0f) {
-                pose->scale.set_x(1.0f);
+        case ATM_TERESA_STATE_SHRINK: {
+            f32 s = pose->scale.get_x() - GetFieldTimeStep() * 0.0125f;
+            pose->scale.set_x(s);
+            pose->scale.set_y(s);
+            if (s <= 0.0f) {
+                boo.state = 0;
             }
-            pose->scale.set_y(pose->scale.get_x());
-            pose->pos.set_x(IntplValue(boo.start.get_x(), boo.target.get_x(), boo.intplMode,
-                                       static_cast<s32>(std::min(boo.timer, 30.0f)), 30, false));
-            pose->pos.set_y(IntplValue(boo.start.get_y(), boo.target.get_y(), boo.intplMode,
-                                       static_cast<s32>(std::min(boo.timer, 30.0f)), 30, false));
-            pose->pos.set_z(IntplValue(boo.start.get_z(), boo.target.get_z(), boo.intplMode,
-                                       static_cast<s32>(std::min(boo.timer, 30.0f)), 30, false));
-            if (boo.timer >= 30.0f) {
-                boo.state = 60;
-            }
-            boo.timer = FieldStep() + boo.timer;
-            break;
-        case 63: {
-            f32 rx = x - 35.0f + static_cast<f32>(RandTo(89));
-            boo.target.set_x(btl::ui::g_DispScale * rx);
-            f32 ry = y - 35.0f + static_cast<f32>(RandTo(89));
-            boo.target.set_y(btl::ui::g_DispScale * ry);
-            boo.target.set_z((z - 30.0f - static_cast<f32>(i) * 0.05f) * btl::ui::g_DispScale);
-            boo.timer = 60.0f;
-            boo.state = 65;
             break;
         }
-        case 65:
-            boo.vel.set_x((boo.target.get_x() - pose->pos.get_x()) / 7.5f);
-            boo.vel.set_y((boo.target.get_y() - pose->pos.get_y()) / 7.5f);
-            boo.vel.set_z((boo.target.get_z() - pose->pos.get_z()) / 7.5f);
-            if (boo.timer <= 0.0f) {
-                boo.vel = math::Vec3(0.0f, 0.0f, 0.0f);
-                boo.state = 70;
+        // FAKE: the shrinking after the breath attack repeats the body above; with a shared label the
+        // cases come out in another order (docs/FAKES.md).
+        case 71: {
+            f32 s = pose->scale.get_x() - GetFieldTimeStep() * 0.0125f;
+            pose->scale.set_x(s);
+            pose->scale.set_y(s);
+            if (s <= 0.0f) {
+                boo.state = 0;
             }
-            boo.timer -= FieldStep();
             break;
+        }
         default:
             break;
         }

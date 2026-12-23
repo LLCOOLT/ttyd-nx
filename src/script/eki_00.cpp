@@ -306,10 +306,10 @@ void StartJump(f32 x, f32 y, f32 z, wld::fld::nannpc::MassNpc* npc, MoamoaPart* 
     f32 rise = y - py;
     part->m_JumpFrame = 0;
     part->m_State = PART_STATE_JUMP;
-    part->m_JumpNextState = nextState;
     part->m_JumpFrames = distance / part->m_JumpSpeed;
     f32 fall = part->m_JumpFrames * part->m_JumpGravity;
     part->m_JumpSpeedY = fall * 0.5f + rise / part->m_JumpFrames;
+    part->m_JumpNextState = nextState;
     npc->dir = angle + 180.0f;
     part->m_Flags |= PART_FLAG_JUMP;
     npc->flags = (npc->flags & ~4u) | 0x10;
@@ -757,9 +757,11 @@ void eki_00::updateMoamoa() {
                 running = true;
             }
             bool busy = (wld::fld::player::g_Manager->find("mario")->m_Flags->action & 0xa00) != 0 || running;
-            moamoa = g_Moamoa;
             s32 flag = busy ? MOAMOAWORK_FLAG_PartyBusy : 0;
-            moamoa->m_Flags = (moamoa->m_Flags & ~MOAMOAWORK_FLAG_PartyBusy) | flag;
+            moamoa = g_Moamoa;
+            // FAKE: keeps the masked flags as the or's first operand in Reassociate.
+            moamoa->m_Flags =
+                (moamoa->m_Flags & ~MOAMOAWORK_FLAG_PartyBusy) | __builtin_annotation(flag, "fake");
         }
         moamoa->m_PartnerHit = false;
         moamoa->m_WindDir = -1.0f;

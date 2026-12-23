@@ -3,6 +3,7 @@
 // The battle command menu (no RTTI): the work object behind BattleWork::m_Command that the
 // btl::seq and btl::command natives read. Members are named after those natives.
 
+#include <cstddef>
 #include <string>
 
 #include "as/handle.h"
@@ -40,20 +41,7 @@ const s32 ACTKIND_PRESENT_LOOK = 11;
 const s32 ACTKIND_SPECIAL = 15;
 const s32 ACTKIND_SELECT_ACT_CLASS = 16;
 
-// The cursors of the menus (CommandWork::m_Cursors): the classes' menus (Mario's, the
-// partner's), the weapon menus by ACTCLASS_*, the operation menus, the partner change.
-const s32 COMMAND_CURSOR_MARIO_ACT_CLASS = 0;
-const s32 COMMAND_CURSOR_PARTY_ACT_CLASS = 1;
-const s32 COMMAND_CURSOR_JUMP = 2;
-const s32 COMMAND_CURSOR_HAMMER = 3;
-const s32 COMMAND_CURSOR_PARTY_TECH = 4;
-const s32 COMMAND_CURSOR_SUPER_ACTION = 5;
-const s32 COMMAND_CURSOR_MARIO_OPERATION = 6;
-const s32 COMMAND_CURSOR_PARTY_OPERATION = 7;
-const s32 COMMAND_CURSOR_CHANGE_PARTY = 8;
-const s32 COMMAND_CURSOR_ITEM = 9;
-const s32 COMMAND_CURSOR_MULTI_ITEM = 10;
-const s32 COMMAND_CURSOR_SPECIAL = 12;
+// The cursors of the menus (CommandWork::m_MarioActClass and the ones after it).
 const s32 COMMAND_CURSOR_MAX = 13;
 
 // CommandWork::m_Flags.
@@ -262,9 +250,9 @@ public:
     // The frames of the ring (0x71006cadd4), the partner change's list (0x71006cbcf8), the
     // multi-item list (0x71006cc9b4), a list over the ring (0x71006ccf64) and the operation list
     // (0x71006cdd7c); true (1) once the menu's state moved on.
-    s32 mainRing();
+    bool mainRing();
     bool mainSubList();
-    s32 mainRingList();
+    bool mainRingList();
     bool mainSubListOverRing();
     bool mainOperationList(s32 kind);
     // The frame of the tattle list (COMMAND_STATE_MONOSIRI_SELECT, 0x7100abdf58; name
@@ -327,21 +315,22 @@ public:
     CommandMultiItem m_MultiItems[3];     // 0x1410
     // The tattle list, by the cursor of ACTKIND_SPECIAL (the units of the battle, up to 20).
     CommandMonosiri m_MonosiriList[20];  // 0x1548
-    // The cursors of the menus (COMMAND_CURSOR_*).
-    union {
-        CommandCursor m_Cursors[COMMAND_CURSOR_MAX];
-        struct {
-            CommandCursor m_MarioActClass;
-            CommandCursor m_PartyActClass;
-            u8 pad_1ce0[0x1d10 - 0x1ce0];
-            CommandCursor m_MarioOperation;
-            CommandCursor m_PartyOperation;
-            s32 m_SelectChangePartyIndex;
-            u8 pad_1d2c[0x1d30 - 0x1d2c];
-            s32 m_SelectChangePartyNum;
-            u8 pad_1d34[0x1d64 - 0x1d34];
-        };
-    };
+    // The cursors of the menus: the classes' menus (Mario's, the partner's), the weapon menus by
+    // ACTCLASS_*, the operation menus, the partner change. COMMAND_CURSOR_MAX of them, one after another.
+    CommandCursor m_MarioActClass;      // 0x1cc8
+    CommandCursor m_PartyActClass;
+    CommandCursor m_JumpCursor;         // 0x1ce0
+    CommandCursor m_HammerCursor;
+    CommandCursor m_PartyTechCursor;
+    CommandCursor m_SuperActionCursor;
+    CommandCursor m_MarioOperation;     // 0x1d10
+    CommandCursor m_PartyOperation;
+    CommandCursor m_ChangePartyCursor;
+    CommandCursor m_ItemCursor;
+    CommandCursor m_MultiItemCursor;    // 0x1d40
+    // The cursor of the multi-item question's message (commandInput).
+    CommandCursor m_MultiItemMsgCursor;
+    CommandCursor m_SpecialCursor;
     // The ACTCLASS_* menu open (ACTKIND_SELECT_ACT_CLASS: the menu of the classes).
     s32 m_ActKind;
     // The m_ActKind saved before an audience present interrupts commandInput.
@@ -421,8 +410,14 @@ public:
     f32 m_ChangeTime = 0.0f;  // 0x1f54
     bool m_ChangeRequested = false;  // 0x1f58
     u8 pad_1f59[0x1f5c - 0x1f59];
-    s32 m_Work1F5C = 0;  // 0x1f5c: not traced
+    // The frames since the first act started, and again since its curtain opened (seqFirstAct).
+    f32 m_FirstActTimer = 0.0f;  // 0x1f5c
 };
+static_assert(offsetof(CommandWork, m_MarioActClass) == 0x1cc8, "CommandWork layout");
+static_assert(offsetof(CommandWork, m_SpecialCursor) ==
+                  offsetof(CommandWork, m_MarioActClass) + sizeof(CommandCursor) * (COMMAND_CURSOR_MAX - 1),
+              "CommandWork's cursors follow one another");
+static_assert(offsetof(CommandWork, m_FirstActTimer) == 0x1f5c, "CommandWork layout");
 
 // Whether the menus take input now: the menu's event started, or the ring stands still.
 // FAKE: not in main, which inlines it (src/wld/btl/sub.cpp); see docs/FAKES.md.

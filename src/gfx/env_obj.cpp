@@ -158,9 +158,8 @@ inline nn::gfx::DescriptorSlot FindIblTexture(TextureLibrary* library, const std
 
 // Reads or writes the text `name` of the archive through `text` (64 characters; the original
 // has this inlined at each of its four keys), then calls `read` when reading.
-// FAKE: always_inline to match main's inlining at all four call sites.
 template <typename Read>
-inline __attribute__((always_inline)) void ExchangeText(ParamArchive& archive, const char* name, char (&text)[0x40], Read read) {
+inline void ExchangeText(ParamArchive& archive, const char* name, char (&text)[0x40], Read read) {
     fs::ArchiveProperties::Property* property = archive.m_Property;
     if (property == nullptr) {
         if (ParamTable* table = archive.m_Table) {
@@ -706,8 +705,7 @@ bool EnvObj::onEvent(s32 event, const void* arg) {
 }
 
 // 0x710032d378
-// Still U: same size and code as main but for the order of the default stores and one pair of registers
-// in the light cookie's read. The four text keys are inlined in main (ExchangeText here).
+// The four text keys are inlined in main (ExchangeText here).
 //
 // The "env" lights are not EnvObj's own: reading them sets the renderer's lights ("Sun
 // Directional Light", "Effect Directional Light" and the ambient and IBL multipliers), which
@@ -733,25 +731,26 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
     bool sunShadowEnable = renderer->m_EnablesDepthShadow;
     nn::util::Vector3fType clearColor = m_Manager->m_ClearColor;
     if (archive.m_IsReading) {
-        // The defaults of a set that leaves a key out.
+        // The defaults of a set that leaves a key out. The order of the statements is inferred from the match only: it
+        // is not the order of all the keys below (that one does not match), and a few other orders give the same code.
         azimuth = 135.0f;
         altitude = 50.0f;
-        indirectSaturation = 0.0f;
+        sunColor._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
         indirectIntensity = 1.0f;
+        indirectSaturation = 0.0f;
         probeShadowIntensity = 1.0f;
+        probeShadowAsBright = false;
+        probeShadowLow = 0.0f;
+        probeShadowHigh = 0.0f;
         sunShadowEnable = true;
+        m_DynamicShadowMulBakeShadowRatio = 0.0f;
         m_HighLuminanceIntensity = 0.0f;
         m_HighLuminanceBufferLevel = 128;
         m_DynamicShadowForDiffIbl = 0.0f;
         m_DynamicShadowForDiffIblExponent = 1.0f;
-        probeShadowAsBright = false;
         m_AoMixAlbedo = 0.5f;
-        sunColor._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
-        probeShadowLow = 0.0f;
-        probeShadowHigh = 0.0f;
         effectAzimuth = 180.0f;
         effectAltitude = 0.0f;
-        m_DynamicShadowMulBakeShadowRatio = 0.0f;
         m_GlobalLightAmbient._v = nn::util::neon::VectorZero();
         m_GlobalLightSpecAmbient._v = sunColor._v;
         m_GlobalLightSpecAmbientMetal._v = sunColor._v;

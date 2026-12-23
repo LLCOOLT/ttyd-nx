@@ -9,6 +9,7 @@
 
 #include "global/c_collision_scene.h"
 #include "global/c_tree_wii_u.h"
+#include "math/matrix.h"
 #include "math/vector.h"
 #include "types.h"
 
@@ -97,7 +98,8 @@ struct HitFaceHitList {
                        m_SizeZ(0.0f), m_Angle(0.0f), m_Ellipse(false) {}
 
     // Takes the object's size across (x and z) and the angle and switch of its ellipse (the debug
-    // ellipse test).
+    // ellipse test). FAKE: this and firstHit are in hit_obj.cpp, so that PushOutOfWalls and
+    // ResolveWalls inline them at the link only (docs/FAKES.md).
     void setBody(f32 sizeX, f32 sizeZ, f32 angle, bool ellipse);
     // The hit met first.
     const HitFaceHit& firstHit() const;
@@ -261,26 +263,36 @@ static_assert(offsetof(GroundRing, m_Center) == 0x30, "GroundRing layout");
 static_assert(offsetof(GroundRing, m_Info) == 0x50, "GroundRing layout");
 static_assert(offsetof(GroundRing, m_Work) == 0x90, "GroundRing layout");
 
+// A box of half size `m_Half` in the frame `m_Mtx` (name invented).
+struct HitBox {
+    math::Vec3 m_Half;
+    math::Mtx43 m_Mtx;
+};
+
 // What the face gathering of a move works from and counts (0xa0 bytes on the stack; name
 // invented).
 struct HitFaceCollect {
+    // The two boxes; everything else is cleared, but for the counts (GatherFaces does those).
+    HitFaceCollect(math::Vec3 queryCenter, math::Vec3 queryHalf, math::Vec3 boxCenter, math::Vec3 boxHalf);
+    void setBody(const math::Vec3& bodyMin, const math::Vec3& bodyMax);
+
     math::Vec3 m_QueryCenter;  // 0x00: the box the octree and the faces' boxes are tested with
     math::Vec3 m_QueryHalf;    // 0x10
     math::Vec3 m_BoxCenter;    // 0x20: the move's box
     math::Vec3 m_BoxHalf;      // 0x30
     math::Vec3 m_BodyMin;      // 0x40: the body's feet and top at both ends of the move
     math::Vec3 m_BodyMax;      // 0x50
-    const CTreeWiiU* m_Tree;   // 0x60
-    const CCollisionSceneWiiU* m_Scene;  // 0x68
-    HitObj* m_Obj;             // 0x70
+    const CTreeWiiU* m_Tree = nullptr;             // 0x60
+    const CCollisionSceneWiiU* m_Scene = nullptr;  // 0x68
+    HitObj* m_Obj = nullptr;                       // 0x70
     // A model mesh whose faces are not gathered (CollectModelFaces).
-    const CMeshWiiU* m_SkipMesh;  // 0x78
-    u64 m_Exclude;             // 0x80: faces of these kinds are left out
-    u64 m_Mask;                // 0x88: when not 0, only faces of these kinds
-    bool m_UseBounds;          // 0x90: HitFaceBounds tests each face
-    u8 pad_91[0x93 - 0x91];
-    bool m_NoBoxTest;          // 0x93: the triangle is not tested against the box
-    bool m_SlopeTest;          // 0x94: only slopes between CollisionParam's slope angles
+    const CMeshWiiU* m_SkipMesh = nullptr;  // 0x78
+    u64 m_Exclude = 0;         // 0x80: faces of these kinds are left out
+    u64 m_Mask = 0;            // 0x88: when not 0, only faces of these kinds
+    bool m_UseBounds = false;  // 0x90: HitFaceBounds tests each face
+    bool m_Reserved[2] = {};   // 0x91: cleared, not read
+    bool m_NoBoxTest = false;  // 0x93: the triangle is not tested against the box
+    bool m_SlopeTest = false;  // 0x94: only slopes between CollisionParam's slope angles
     u8 pad_95[0x98 - 0x95];
     u32 m_Count;               // 0x98: the faces found (written while there is room)
     u32 m_LeftOut;             // 0x9c: the faces HitFaceBounds left out
@@ -303,20 +315,32 @@ bool CheckWallSegments(WallSegmentHit* out, HitObj* obj, const CCollisionSceneWi
 // is clear, else the clear height found in four halvings (0x710090264c).
 bool SweepProbes(f32 rise, CeilingHit* out, HitObj* obj, const CCollisionSceneWiiU* scene, u64 exclude,
                  const HitFaceSelection* selection, const math::Vec3& from);
+// Moves only the position of `obj` to `pos`. FAKE: a function of hit_obj.cpp, so that ResolveWalls inlines it at the
+// link only (docs/FAKES.md).
+void SetBodyPos(HitObj* obj, const math::Vec3& pos);
 // The kinds of wall test PushOutOfWalls makes (four-character codes).
 const u32 WALL_PASS_STEP = 0x73746570;   // 'step': a small sphere from 0.45 to the step height
 const u32 WALL_PASS_FRONT = 0x66726e74;  // 'frnt': the body, from the step height up
 bool PushOutOfWalls(HitObj* obj, const math::Vec3& moveDir, const math::Vec3* prevPos,
                     const HitFaceSelection* selection, f32 dy, f32 fall, f32 floorY, const u64& exclude,
-                    math::Vec3* push, bool* blocked, u32 pass);                            // 0x7100903fb0
-void ResolveWalls(f32 moveLength, f32 dy, f32 fall, f32 floorY, bool* shrunk, math::Vec3* shrunkSize, HitObj* obj,
-                  const CCollisionSceneWiiU* scene, u64* passExclude, u64* ceilingExclude, u64* groundExclude,
-                  bool* slopeWall, HitFaceSelection* walls, bool* waterOnly, bool* pushed, bool* cornered,
-                  u64 slopeWallAttribute, math::Vec3 from, math::Vec3 flatMove, math::Vec3 moveDir,
-                  bool moved);                                                              // 0x7100904c90
+                    math::Vec3* push, bool* blocked, u32 pass);                            // 0x71009049a0
+void ResolveWalls(bool* shrunk, math::Vec3* shrunkSize, HitObj* obj, const CCollisionSceneWiiU* scene,
+                  u64* passExclude, u64* ceilingExclude, u64* groundExclude, bool* slopeWall,
+                  HitFaceSelection* walls, bool* waterOnly, bool* pushed, bool* cornered,
+                  u64 slopeWallAttribute, f32 moveLength, f32 dy, f32 fall, f32 floorY, math::Vec3 from,
+                  math::Vec3 flatMove, math::Vec3 moveDir, bool moved);                             // 0x7100905680
 void ResolveStep(f32 dy, f32 fall, f32 floorY, HitObj* obj, const CCollisionSceneWiiU* scene,
                  const HitFaceSelection* walls, bool* pushed, u64 passExclude, u64 ceilingExclude,
                  u64 groundExclude, bool waterOnly, math::Vec3 from, bool moved);           // 0x71009056c0
+// FAKE: the steps of HitObj::collectNearFaces that hit_obj.cpp holds, so that they are inlined only at the link
+// (docs/FAKES.md; HitFaceCollect's constructor and setBody too).
+// Gathers the faces `collect` asks for into the storage of `list` and marks the end of them (a normal x of 2).
+void GatherFaces(HitFaceCollect* collect, CFaceList list);
+// Takes the gathered faces as `obj`'s face list: `found` of them, as far as the storage holds them (at least
+// one, the end mark).
+void KeepFaces(HitObj* obj, s32 found);
+// Whether the triangle of `face` meets the box (its axes are the world's; `center` is its centre).
+bool TestBoxFace(const HitBox& box, const math::Vec3& center, const CFaceHitQuery::Face& face, math::Vec3* normal);
 // The faces of the scene's mesh and of the model's meshes the move's box meets
 // (CollisionWorld::collectFaces uses them too).
 void CollectSceneFaces(HitFaceCollect* collect, CFaceList* out, HitFaceBounds* bounds);  // 0x7100905a78

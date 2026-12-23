@@ -22,6 +22,8 @@ namespace btl {
 
 // The stage's script module (0x7102573b28, defined in data.cpp).
 extern __attribute__((visibility("hidden"))) res::ResHandle g_StageScript;
+// The audience's script module (0x7102573b48, defined in data.cpp).
+extern __attribute__((visibility("hidden"))) res::ResHandle g_AudienceScript;
 namespace data {
 // The auto script module (0x7102573b68, defined in data.cpp).
 extern __attribute__((visibility("hidden"))) res::ResHandle g_AutoScript;
@@ -220,6 +222,19 @@ struct StageFallData {
     u8 pad_e0[0x128 - 0xe0];
 };
 
+// The context of one of the stage's scripts.
+// FAKE (docs/FAKES.md): cleared again member by member, with the pointer's address taken first: it sets where
+// BattleWork::init makes the address of the last event's pointer.
+struct StageEvent : public as::ContextHandle {
+    StageEvent() {
+        as::Context*& context = m_Ptr;
+        m_Index = as::HandlePtr::INVALID_INDEX;
+        m_Serial = 0;
+        context = nullptr;
+    }
+    using as::ContextHandle::operator=;
+};
+
 class StageWork {
 public:
     // Sets the stage up from its set's data: the stage objects and the stage's scripts
@@ -270,7 +285,7 @@ public:
         u32 m_Flags;
         u8 pad_2044[0x2048 - 0x2044];
         // The scripts the stage runs (STAGE_EVENT_MAX of them).
-        as::ContextHandle m_Events[STAGE_EVENT_MAX] = {as::ContextHandle(nullptr), as::ContextHandle(nullptr), as::ContextHandle(nullptr), as::ContextHandle(nullptr), as::ContextHandle(nullptr), as::ContextHandle(nullptr), as::ContextHandle(nullptr), as::ContextHandle(nullptr), as::ContextHandle(nullptr), as::ContextHandle(nullptr), as::ContextHandle(nullptr)};
+        StageEvent m_Events[STAGE_EVENT_MAX];
         const StageAttackData* m_AttackData;
         // The weapons of the falling objects.
         const StageFallData* m_FallData;

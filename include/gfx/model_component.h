@@ -213,9 +213,10 @@ public:
     // rotation: world p goes to (p.x, p.y, p.lightDir)). The near plane is `offset` before the box,
     // the far plane `depth` past it. *outHasShapes is cleared when no shape casts. Returns whether a
     // skinned (non-rigid) shape contributed (0x71009ede04; name invented).
-    bool calcShadowMtxs(f32 offset, f32 depth, f32 rayLength, bool* outHasShapes,
-                        nn::util::MatrixRowMajor4x3fType* outView, nn::util::MatrixRowMajor4x4fType* outProj,
-                        const nn::util::MatrixRowMajor4x4fType& lightRotation, const nn::util::Vector3fType& lightDir);
+    bool calcShadowMtxs(bool* outHasShapes, nn::util::MatrixRowMajor4x3fType* outView,
+                        nn::util::MatrixRowMajor4x4fType* outProj,
+                        const nn::util::MatrixRowMajor4x4fType& lightRotation, const nn::util::Vector3fType& lightDir,
+                        f32 offset, f32 depth, f32 rayLength);
     // The same, fitted to the box between `corner0` and `corner1` (0x71009eeaf0; name invented,
     // written in part).
     bool calcShadowMtxsFromBounds(f32 offset, f32 depth, nn::util::MatrixRowMajor4x3fType* outView,
@@ -404,6 +405,14 @@ public:
 // chr natives that set them (SetAlbedoAndEmission, SetBlendType_OverWriteColor).
 class OverWriteColorComponent : public ModelComponent {
 public:
+    // How the colour is drawn (RTTI gfx::OverWriteColorComponent::BlendType: the model's draw element
+    // points to the value). The names of the values are invented.
+    enum BlendType : s32 {
+        BLEND_TYPE_SHADER_18 = 0,  // with shader type 0x18 only
+        BLEND_TYPE_SHADER_19 = 1,  // with shader type 0x19 only
+        BLEND_TYPE_OPAQUE = 2,     // with every shader type, without the alpha
+    };
+
     static const u16 KIND = 0x2d;
     // The size of the constants of the colour's draw.
     static const size_t CONSTANTS_SIZE = 0x20;
@@ -421,7 +430,7 @@ public:
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     models::DefaultObj* m_Model = nullptr;  // 0x08
-    s32 m_BlendType = 0;                    // 0x10
+    BlendType m_BlendType = BLEND_TYPE_SHADER_18;  // 0x10
     UniformBuffer m_UniformBuffer;          // 0x18
     u8 pad_b8[0xc0 - 0xb8];
     nn::util::Vector3f m_Albedo = {{{1.0f, 1.0f, 1.0f, 0.0f}}};  // 0xc0

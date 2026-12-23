@@ -1699,7 +1699,9 @@ void PlayerStateManager::updateGroundMove() {
     }
     if (len > 0.0f) {
         if (relay != nullptr) {
-            if (normal.get_y() != 0.0f) {
+            // FAKE: the odds (the compiler's own guess is 0.625) only change how the block frequencies are rounded,
+            // which decides a tie between the registers of `halfFrames` and `move` (docs/FAKES.md).
+            if (__builtin_expect_with_probability(normal.get_y() != 0.0f, 1, 0.7)) {
                 // Along the slope: the direction projected onto the mesh's plane.
                 math::MoveDir(vec, 1.0f, m_Player->m_Dir);
                 // FIXME: the first operand is the constant at 0x7100c372c0 (read as the up axis).

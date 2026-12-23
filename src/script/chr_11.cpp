@@ -1599,7 +1599,7 @@ static void SetBlendType_OverWriteColor(ChrHandle handle, s32 blend_type) {
     Chr* chr = GetObject(handle);
     DefaultObj* model = chr != nullptr ? chr->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
     if (gfx::OverWriteColorComponent* color = FindModelComponent<gfx::OverWriteColorComponent>(model)) {
-        color->m_BlendType = blend_type;
+        color->m_BlendType = static_cast<gfx::OverWriteColorComponent::BlendType>(blend_type);
     }
     as::Context::current()->done();
 }
@@ -1760,7 +1760,7 @@ static void SetDecalIntensity(ChrHandle handle, const as::string& decal_name, f3
                 std::string name(decal_name.c_str());
                 auto it = decal->m_DecalIndices.find(name);
                 if (it != decal->m_DecalIndices.end()) {
-                    decal->m_Decals[it->second].m_Intensity = intensity;
+                    decal->m_Decals[it->second].m_ShaderParams._v[0] = intensity;
                 }
             }
         }
@@ -1775,7 +1775,7 @@ static f32 GetDecalIntensity(ChrHandle handle, const as::string& decal_name) {
             if (gfx::DecalComponent* decal = gfx::FindComponent<gfx::DecalComponent>(model)) {
                 std::string name(decal_name.c_str());
                 auto it = decal->m_DecalIndices.find(name);
-                intensity = it != decal->m_DecalIndices.end() ? decal->m_Decals[it->second].m_Intensity : -1.0f;
+                intensity = it != decal->m_DecalIndices.end() ? decal->m_Decals[it->second].m_ShaderParams._v[0] : -1.0f;
             }
         }
     }

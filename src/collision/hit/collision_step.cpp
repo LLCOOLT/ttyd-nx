@@ -575,11 +575,6 @@ static inline s32 CountLeadingZeros(u32 v) {
 // 0x71008da048
 void CollisionStep::checkShapes(u32 flags) {
     const u32 GROUPS = 32;
-    union UninitVec3 {
-        math::Vec3 v;
-        UninitVec3() {}
-    } u;
-    math::Vec3& pos = u.v;
     AllGroupLists all;
     GroupLists (&lists)[GROUPS] = all.m_Groups;
     for (u32 g = 0; g < GROUPS; g++) {
@@ -587,7 +582,6 @@ void CollisionStep::checkShapes(u32 flags) {
         lists[g].m_Grouped.push_back(nullptr);
     }
     bool position = (flags & CHECK_FLAG_POSITION) != 0;
-    math::Vec3* posPtr = position ? &pos : nullptr;
     s32 index = 0;
     s32 level = 0;
     for (;;) {
@@ -597,8 +591,10 @@ void CollisionStep::checkShapes(u32 flags) {
         }
         s32 cellIndex = LevelStart(level) + index;
         const auto& cell = m_Grid->m_Cells[cellIndex];
-        for (auto* obj : cell) {
-            ShapeObj* shape = static_cast<ShapeObj*>(obj);
+        auto it = cell.begin();
+        auto end = cell.end();
+        for (; it != end; ++it) {
+            ShapeObj* shape = static_cast<ShapeObj*>(*it);
             u32 group = shape->m_Group;
             for (u32 g = 0; g < GROUPS; g++) {
                 u32 bit = 1u << g;
@@ -628,48 +624,10 @@ void CollisionStep::checkShapes(u32 flags) {
                     ShapeObj* other = masked[i];
                     for (; j < grouped.size(); j++) {
                         ShapeObj* self = grouped[j];
-                        // FAKE: the probability and FAKE_USE_VOLATILE (docs/FAKES.md): main's allocator counts the
-                        // block of the exact test as more frequent, and keeps the flags in a register there.
-                        if (__builtin_expect_with_probability(!CanObjectsMeet(other, self), 0, 0.65)) {
+                        if (!CanObjectsMeet(other, self)) {
                             continue;
                         }
-                        FAKE_USE_VOLATILE(flags);
-                        pos = math::Vec3();
-                        if (!HitShapeObj(*self, *other, self->m_Owner->m_Matrix, other->m_Owner->m_Matrix, posPtr)) {
-                            continue;
-                        }
-                        if (position) {
-                            if ((self->m_HitIndices[2] & other->m_Group) == 0) {
-                                continue;
-                            }
-                            // FAKE: keeps each mask test an and+cbz.
-                            u32 m2 = static_cast<u32>(other->m_HitIndices[3]) & self->m_Group;
-                            FAKE_VALUE(m2);
-                            if (m2 == 0) {
-                                continue;
-                            }
-                            u32 m3 = static_cast<u32>(other->m_HitIndices[2]) & self->m_Group;
-                            FAKE_VALUE(m3);
-                            if (m3 == 0) {
-                                continue;
-                            }
-                            u32 m4 = static_cast<u32>(self->m_HitIndices[3]) & other->m_Group;
-                            FAKE_VALUE(m4);
-                            if (m4 == 0) {
-                                continue;
-                            }
-                            result::ResultPair pair;
-                            pair.m_Self = self;
-                            pair.m_Other = other;
-                            *reinterpret_cast<float32x4_t*>(&pair.m_Pos) = vsetq_lane_f32(0.0f, pos._v, 3);
-                            m_Results.push_back(pair);
-                        } else {
-                            result::ResultPair pair;
-                            pair.m_Self = self;
-                            pair.m_Other = other;
-                            SetPairPos(pair, math::Vec3());
-                            m_Results.push_back(pair);
-                        }
+                        checkPair(self, other, flags);
                     }
                 }
             }
@@ -756,30 +714,33 @@ void CollisionStep::checkPair(ShapeObj* a, ShapeObj* b, u32 flags) {
     math::Vec3* posPtr = position ? &u.v : nullptr;
     const auto* ownerA = a->m_Owner;
     u.v._v = vdupq_n_f32(0.0f);
-    const auto& matB = b->m_Owner->m_Matrix;
+    const auto* ownerB = b->m_Owner;
     const auto& matA = ownerA->m_Matrix;
+    const auto& matB = ownerB->m_Matrix;
     if (!HitShapeObj(*a, *b, matA, matB, posPtr)) {
         return;
     }
     if (position) {
         // Both must take the other in by their hit indices 2 and 3 (the masks of the position
         // tests).
-        if (__builtin_expect((a->m_HitIndices[2] & b->m_Group) == 0, 0)) {
+        // FAKE: the probabilities, here and below (docs/FAKES.md): 0.83 to 0.87 gives checkShapes, which inlines
+        // this, main's registers and stack slots.
+        if (__builtin_expect_with_probability((a->m_HitIndices[2] & b->m_Group) == 0, 0, 0.85)) {
             return;
         }
         u32 m2 = static_cast<u32>(b->m_HitIndices[3]) & a->m_Group;
         asm("" : "+r"(m2));
-        if (__builtin_expect(m2 == 0, 0)) {
+        if (__builtin_expect_with_probability(m2 == 0, 0, 0.85)) {
             return;
         }
         u32 m3 = static_cast<u32>(b->m_HitIndices[2]) & a->m_Group;
         asm("" : "+r"(m3));
-        if (__builtin_expect(m3 == 0, 0)) {
+        if (__builtin_expect_with_probability(m3 == 0, 0, 0.85)) {
             return;
         }
         u32 m4 = static_cast<u32>(a->m_HitIndices[3]) & b->m_Group;
         asm("" : "+r"(m4));
-        if (__builtin_expect(m4 == 0, 0)) {
+        if (__builtin_expect_with_probability(m4 == 0, 0, 0.85)) {
             return;
         }
         result::ResultPair pair;

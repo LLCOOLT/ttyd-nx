@@ -27,6 +27,7 @@ class Handle : public util::Handle<T> {
 public:
     Handle() {}
     explicit Handle(T* object) : util::Handle<T>(object) {}
+    explicit Handle(util::HandleData::NoInit fields) : util::Handle<T>(fields) {}
     Handle(T* object, typename util::Handle<T>::DeferredTag tag) : util::Handle<T>(object, tag) {}
     Handle(T* object, typename util::Handle<T>::SetTag tag) : util::Handle<T>(object, tag) {}
 

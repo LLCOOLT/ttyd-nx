@@ -112,21 +112,6 @@ static bool s_LvupPartyHpRecovered = false;      // 0x71025b30ec
 static bool s_LvupSpRecovered = false;           // 0x71025b30f0
 static as::ContextHandle s_HaikeiEntryEvent;     // 0x71025b30f8 / 0x7100edcbe8 / 0x71025b3100
 
-// FAKE (docs/FAKES.md): the first act's times (CommandWork 0x1f5c, BattleWork 0x548 and 0x2460), a word and
-// two pads in the headers. The address is taken from the member, so its offset is known not to reach
-// g_BattleWork and the global is not read again after a store.
-inline f32& FirstActTimer(CommandWork* cmd) {
-    return *reinterpret_cast<f32*>(&cmd->m_Work1F5C);
-}
-
-inline f32& FirstActWait(BattleWork* wp) {
-    return *reinterpret_cast<f32*>(wp->pad_548);
-}
-
-inline f32& NanikaLuckTimer(BattleWork* wp) {
-    return *reinterpret_cast<f32*>(wp->pad_2460);
-}
-
 inline void ResetGuardInput(ACWork* ac) {
     ac->m_ResultACDefence = 0;
     ac->m_GuardInputCount = 0;
@@ -135,9 +120,6 @@ inline void ResetGuardInput(ACWork* ac) {
 }
 
 }  // namespace
-
-// The audience's script module (0x7102573b48, data/data.cpp).
-extern __attribute__((visibility("hidden"))) res::ResHandle g_AudienceScript;
 
 static data::WEAPON* GetFirstAttackWeapon(s32 kind);
 
@@ -300,60 +282,46 @@ inline void UpdateRestoreCursor() {
     }
 }
 
-inline CommandCursor* GetMenuCursor(CommandWork* command, BTLUNIT* unit, s32 kind) {
-    switch (kind) {
-    case seq::ACTCLASS_JUMP:
-        return &command->m_Cursors[COMMAND_CURSOR_JUMP];
-    case seq::ACTCLASS_HAMMER:
-        return &command->m_Cursors[COMMAND_CURSOR_HAMMER];
-    case seq::ACTCLASS_ITEM:
-        return &command->m_Cursors[COMMAND_CURSOR_ITEM];
-    case seq::ACTCLASS_MULTI_ITEM:
-        return &command->m_Cursors[COMMAND_CURSOR_MULTI_ITEM];
-    case seq::ACTCLASS_SUPER_ACTION:
-        return &command->m_Cursors[COMMAND_CURSOR_SUPER_ACTION];
-    case seq::ACTCLASS_OPERATION:
-        if (unit->m_KindId == unit::KIND_ID_MARIO) {
-            return &command->m_MarioOperation;
-        }
-        return &command->m_PartyOperation;
-    case seq::ACTCLASS_PARTY_TECH:
-        return &command->m_Cursors[COMMAND_CURSOR_PARTY_TECH];
-    case seq::ACTCLASS_CHANGE_PARTY:
-        return &command->m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
-    case ACTKIND_SPECIAL:
-        return &command->m_Cursors[COMMAND_CURSOR_SPECIAL];
-    case ACTKIND_SELECT_ACT_CLASS:
-        return unit->m_KindId == unit::KIND_ID_MARIO ? &command->m_MarioActClass : &command->m_PartyActClass;
-    }
-    return nullptr;
-}
-
 inline bool IsShortcutActive(s32 actKind) {
-    if (actKind == seq::ACTCLASS_HAMMER) {
-        return (g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND_SHORTCUT_HAMMER) != 0;
-    }
-    if (actKind == seq::ACTCLASS_JUMP) {
-        return (g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND_SHORTCUT_JUMP) != 0;
+    switch (actKind) {
+    case seq::ACTCLASS_JUMP:
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND_SHORTCUT_JUMP) {
+            return true;
+        }
+        break;
+    case seq::ACTCLASS_HAMMER:
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND_SHORTCUT_HAMMER) {
+            return true;
+        }
+        break;
     }
     return false;
 }
 
+inline void SetSelectCost(ui::UICommandList* list, s32 cost) {
+    list->m_SelectCost = cost;
+}
+
+inline void SetSelectCostType(ui::UICommandList* list, s32 type) {
+    list->m_SelectCostType = type;
+}
+
 // FAKE: always_inline helper for shared weapon target selection
-__attribute__((always_inline)) inline void BeginWeaponTargetSelect(CommandWork* command, BTLUNIT* actUnit, bool keepPinch) {
-    CommandCursor* cursor = GetMenuCursor(command, actUnit, command->m_ActKind);
+__attribute__((always_inline)) inline void BeginWeaponTargetSelect(CommandWork* command, bool keepPinch) {
+    CommandCursor* cursor =
+        GetMenuCursor(command, command->m_ActKind, g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId));
     const data::WEAPON* weapon = command->m_Weapons[cursor->m_Index].m_Weapon;
-    g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->m_SelectName = weapon->m_MsgName;
-    g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->m_SelectIcon = weapon->m_Icon;
+    g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->m_SelectName.assign(weapon->m_MsgName);
+    g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->m_SelectIcon.assign(weapon->m_Icon);
     if (weapon->m_SpCost != 0) {
-        g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->m_SelectCost = weapon->m_SpCost;
-        g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->m_SelectCostType = 2;
+        SetSelectCost(g_BattleWork->m_UIManager->getUI<ui::UICommandList>(), weapon->m_SpCost);
+        SetSelectCostType(g_BattleWork->m_UIManager->getUI<ui::UICommandList>(), 2);
     } else if (weapon->m_ItemValue != 0) {
-        g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->m_SelectCost = weapon->m_ItemValue;
-        g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->m_SelectCostType = 1;
+        SetSelectCost(g_BattleWork->m_UIManager->getUI<ui::UICommandList>(), weapon->m_ItemValue);
+        SetSelectCostType(g_BattleWork->m_UIManager->getUI<ui::UICommandList>(), 1);
     } else {
-        g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->m_SelectCost = 0;
-        g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->m_SelectCostType = 3;
+        SetSelectCost(g_BattleWork->m_UIManager->getUI<ui::UICommandList>(), 0);
+        SetSelectCostType(g_BattleWork->m_UIManager->getUI<ui::UICommandList>(), 3);
     }
     command->startTargetSelect();
     command->m_State = 0xc;
@@ -435,13 +403,12 @@ inline void StartEnemyHPGauges() {
     ui::UIEnemyHP* enemyHp = g_BattleWork->m_UIManager->getUI<ui::UIEnemyHP>();
     enemyHp->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     for (s32 i = 0; i < ui::ENEMY_HP_GAUGE_MAX; i++) {
-        ui::UILayer* model = enemyHp->m_Gauges[i].m_Model;
-        model->changeAnime("Gauge_EnemyHP_Decrease", 0, 0, 0.0f);
-        model->setAnimeSpeed(0.0f, 0);
-        model->setAnimeFrame(100.0f, 0);
-        model->changeAnime("Gauge_EnemyHP_Out", 1, 0, 0.0f);
-        model->setAnimeFrame(999.0f, 1);
-        model->hide();
+        enemyHp->m_Gauges[i].m_Model->changeAnime("Gauge_EnemyHP_Decrease", 0, 0, 0.0f);
+        enemyHp->m_Gauges[i].m_Model->setAnimeSpeed(0.0f, 0);
+        enemyHp->m_Gauges[i].m_Model->setAnimeFrame(100.0f, 0);
+        enemyHp->m_Gauges[i].m_Model->changeAnime("Gauge_EnemyHP_Out", 1, 0, 0.0f);
+        enemyHp->m_Gauges[i].m_Model->setAnimeFrame(999.0f, 1);
+        enemyHp->m_Gauges[i].m_Model->hide();
     }
     enemyHp->m_State = 1;
 }
@@ -499,24 +466,22 @@ void CommandWork::startCommandInput() {
 // 0x71006b3194
 bool CommandWork::commandInput() {
     BattleWork* wp = g_BattleWork;
-    BTLUNIT* actUnit = wp->m_Units[wp->m_AttackUnitId];
+    BTLUNIT* actUnit = wp->m_Units[static_cast<u32>(wp->m_AttackUnitId)];
     AudienceWork* audience = wp->m_Audience;
 
     if (audience->m_PresentItem != nullptr && static_cast<u32>(audience->m_PresentTargetId + 1) <= 0x40) {
         const fld::item::ItemData* itemData = fld::data::GetItemData(audience->m_PresentItem);
-        if (itemData != nullptr && itemData->id != nullptr && std::strcmp(itemData->id, "ITEM_NULL") != 0) {
+        if (itemData != nullptr && std::strcmp(itemData->id, "ITEM_NULL") != 0) {
             m_EventStarted = (m_State & ~1) == 0xe ? 2 : 1;
             endCommandInput();
             m_PrevActKind = m_ActKind;
             m_ActKind = ACTKIND_PRESENT_ITEM;
             m_State = 0x24;
             SetACHelpDisp(ACHELP_STATE_HIDDEN, true);
-            wp = g_BattleWork;
-            audience = wp->m_Audience;
         }
     }
 
-    if (audience->m_BaseFlags & AUDIENCE_BASE_FLAG_MULTI_ITEM) {
+    if (g_BattleWork->m_Audience->m_BaseFlags & AUDIENCE_BASE_FLAG_MULTI_ITEM) {
         m_EventStarted = (m_State & ~1) == 0xe ? 2 : 1;
 #if TTYD_VERSION >= 101
         // 1.0.1 clears the one-shot event flag here.
@@ -528,34 +493,34 @@ bool CommandWork::commandInput() {
         m_PrevActKind = m_ActKind;
         m_ActKind = ACTKIND_PRESENT_LOOK;
         m_State = 0x24;
-        wp = g_BattleWork;
     }
 
     UpdateRestoreCursor();
 
-    if (!m_ChangeRequested) {
-        if (g_BtlPads[0].m_Hold[0] & BTLPAD_HOLD_INTERRUPT_WAIT) {
-            m_ChangeRequested = true;
+    if (m_ChangeRequested) {
+        if (m_ChangeTime > 0.0f) {
+            m_ChangeTime -= pouch::g_PouchData->fieldTimeStep;
+            if (m_ChangeTime <= 0.0f) {
+                snd::g_Battle->m_RequestCommand = true;
+                snd::g_Battle->m_RequestMain = false;
+            }
         }
-    }
-    if (m_ChangeRequested && m_ChangeTime > 0.0f) {
-        m_ChangeTime -= pouch::g_PouchData->fieldTimeStep;
-        if (m_ChangeTime <= 0.0f) {
-            snd::g_Battle->m_RequestCommand = true;
-            snd::g_Battle->m_RequestMain = false;
-        }
+    } else if (g_BtlPads[0].m_Hold[0] & BTLPAD_HOLD_INTERRUPT_WAIT) {
+        m_ChangeRequested = true;
     }
 
-    UpdateMarioDangerVoice(wp->getUnit(wp->m_AttackUnitId));
+    UpdateMarioDangerVoice(g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId));
 
-    bool loop = false;
+    // FAKE (docs/FAKES.md): an s32 tested by its low bit; a bool turns the `if (main...())` arms into an `orr`.
+    s32 loop = 0;
+    s32 back;
     while (true) {
         switch (m_State) {
         case 0:
             if (g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND_SHORTCUT_DIRECT) {
                 g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_COMMAND_SHORTCUT_DIRECT;
                 selectWeaponDecide(m_ActKind, 0);
-                BeginWeaponTargetSelect(this, g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId), false);
+                BeginWeaponTargetSelect(this, false);
                 break;
             }
             if (m_EventStarted != 0) {
@@ -567,12 +532,11 @@ bool CommandWork::commandInput() {
                 }
             }
             StartEnemyHPGauges();
-            m_ChangeRequested = false;
+            m_EventEnded = false;
             g_BattleWork->m_BattleFlags2 |= BATTLEFLAG2_STATUS_DISP | BATTLEFLAG2_STATUS_WAIT;
             actUnit->changeDefaultPose();
             if (static_cast<u32>(actUnit->m_MultiItemState - 6) < 5) {
                 m_State = 6;
-                m_Flags |= COMMAND_FLAG_OPENED | COMMAND_FLAG_OPERATION_LIST;
                 break;
             }
             openRing(0);
@@ -589,7 +553,7 @@ bool CommandWork::commandInput() {
 
         case 2:
             if (mainRing()) {
-                loop = true;
+                loop = 1;
             }
             break;
 
@@ -606,10 +570,10 @@ bool CommandWork::commandInput() {
             m_Event = unit::RunEvent("_btl_cmd_error_msg_event", "btl_cmd_error_msg_event", 0);
             // fall through
         case 5:
-            if (!unit::IsRunningEvent(m_Event)) {
-                m_Event = as::ContextHandle();
+            if (!unit::IsRunningEvent(as::ContextHandle(m_Event))) {
+                m_Event.reset();
                 m_State = 1;
-                loop = true;
+                loop = 1;
             }
             break;
 
@@ -618,16 +582,23 @@ bool CommandWork::commandInput() {
             StartKeyAssign(g_BattleWork->m_UIManager->getUI<ui::UIKeyAssign>(), 1);
             if (IsShortcutActive(m_ActKind)) {
                 selectWeaponDecide(m_ActKind, 0);
-                BeginWeaponTargetSelect(this, g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId), true);
+                BeginWeaponTargetSelect(this, true);
                 break;
             }
             if (m_State == 6) {
-                if (m_ActKind == ACTKIND_PRESENT_ITEM && static_cast<u32>(actUnit->m_MultiItemState - 6) <= 4) {
+                BTLUNIT* unit;
+                if (m_ActKind == seq::ACTCLASS_ITEM &&
+                    (actUnit->m_Badge2kaiItem != 0 || actUnit->m_Badge3kaiItem != 0)) {
+                    if (actUnit->m_MultiItemState != 0) {
+                        openWeaponList(seq::ACTCLASS_ITEM, 0);
+                    } else {
+                        openWeaponList(seq::ACTCLASS_ITEM, 1);
+                    }
+                } else if (m_ActKind == ACTKIND_PRESENT_ITEM &&
+                           (unit = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId)) != nullptr &&
+                           static_cast<u32>(unit->m_MultiItemState - 6) <= 4) {
                     m_ActKind = seq::ACTCLASS_ITEM;
                     openWeaponList(seq::ACTCLASS_ITEM, 0);
-                } else if (m_ActKind == seq::ACTCLASS_ITEM &&
-                           (actUnit->m_Badge2kaiItem != 0 || actUnit->m_Badge3kaiItem != 0)) {
-                    openWeaponList(seq::ACTCLASS_ITEM, actUnit->m_MultiItemState != 0 ? 0 : 1);
                 } else {
                     openWeaponList(m_ActKind, 1);
                 }
@@ -646,7 +617,7 @@ bool CommandWork::commandInput() {
 
         case 9:
             if (mainOperationList(m_ActKind)) {
-                loop = true;
+                loop = 1;
             }
             break;
 
@@ -655,15 +626,15 @@ bool CommandWork::commandInput() {
             m_Event = unit::RunEvent("_btl_cmd_error_msg_event", "btl_cmd_error_msg_event", 0);
             // fall through
         case 0xb:
-            if (!unit::IsRunningEvent(m_Event)) {
-                m_Event = as::ContextHandle();
+            if (!unit::IsRunningEvent(as::ContextHandle(m_Event))) {
+                m_Event.reset();
                 m_State = 8;
-                loop = true;
+                loop = 1;
             }
             break;
 
         case 0xc: {
-            CommandCursor* cursor = GetMenuCursor(this, g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId), m_ActKind);
+            CommandCursor* cursor = GetMenuCursor(this, m_ActKind, g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId));
             const data::WEAPON* weapon = m_Weapons[cursor->m_Index].m_Weapon;
             g_ACHelpDisp.m_Message = weapon->m_MsgAc;
             SetACHelpDisp(2, true);
@@ -674,7 +645,7 @@ bool CommandWork::commandInput() {
         case 0xd: {
             s32 actKind = m_ActKind;
             changeFightingPose2();
-            CommandCursor* cursor = GetMenuCursor(this, g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId), actKind);
+            CommandCursor* cursor = GetMenuCursor(this, actKind, g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId));
             ResampleTargetsKeepCurrent();
             const data::WEAPON* weapon = m_Weapons[cursor->m_Index].m_Weapon;
             WeaponTargetWork* work = &g_WeaponTargetWork;
@@ -749,16 +720,16 @@ bool CommandWork::commandInput() {
                     }
                 }
                 SetACHelpDisp(ACHELP_STATE_SHOWN, false);
-                loop = true;
+                loop = 1;
             }
             break;
         }
 
         case 0xe: {
-            m_Cursors[11].m_Index = 0;
-            m_Cursors[11].m_Top = 0;
-            m_Cursors[11].m_Num = 2;
+            m_MultiItemMsgCursor.m_Index = 0;
+            m_MultiItemMsgCursor.m_Top = 0;
             m_State = 0xf;
+            m_MultiItemMsgCursor.m_Num = 2;
             m_Event = unit::RunEvent("select_msg", "btl_multi_item_cmd_msg_event", 0);
             m_Flags &= ~COMMAND_FLAG_OPENED;
             UpdateRestoreCursor();
@@ -777,18 +748,23 @@ bool CommandWork::commandInput() {
 
         case 0xf:
             if (waitCommandEvent()) {
-                loop = true;
+                loop = 1;
             }
             break;
 
         case 0x10:
+            back = 1;
+            goto openMultiItem;
         case 0x11:
+            back = 0;
+        openMultiItem: {
             makeMultiItemTable();
-            g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->openMultiItem(m_State == 0x10);
+            g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->openMultiItem(back);
             m_Flags |= COMMAND_FLAG_RING_LIST;
             m_State = 0x13;
             UpdateRestoreCursor();
             break;
+        }
 
         case 0x12:
             m_State = 0x13;
@@ -797,7 +773,7 @@ bool CommandWork::commandInput() {
 
         case 0x13:
             if (mainRingList()) {
-                loop = true;
+                loop = 1;
             }
             break;
 
@@ -806,10 +782,10 @@ bool CommandWork::commandInput() {
             m_Event = unit::RunEvent("_btl_cmd_error_msg_event", "btl_cmd_error_msg_event", 0);
             // fall through
         case 0x15:
-            if (!unit::IsRunningEvent(m_Event)) {
-                m_Event = as::ContextHandle();
+            if (!unit::IsRunningEvent(as::ContextHandle(m_Event))) {
+                m_Event.reset();
                 m_State = 0x12;
-                loop = true;
+                loop = 1;
             }
             break;
 
@@ -832,7 +808,7 @@ bool CommandWork::commandInput() {
 
         case 0x19:
             if (mainSubListOverRing()) {
-                loop = true;
+                loop = 1;
             }
             break;
 
@@ -841,10 +817,10 @@ bool CommandWork::commandInput() {
             m_Event = unit::RunEvent("_btl_cmd_error_msg_event", "btl_cmd_error_msg_event", 0);
             // fall through
         case 0x1b:
-            if (!unit::IsRunningEvent(m_Event)) {
-                m_Event = as::ContextHandle();
+            if (!unit::IsRunningEvent(as::ContextHandle(m_Event))) {
+                m_Event.reset();
                 m_State = 0x18;
-                loop = true;
+                loop = 1;
             }
             break;
 
@@ -866,7 +842,7 @@ bool CommandWork::commandInput() {
 
         case 0x1e:
             if (mainSubList()) {
-                loop = true;
+                loop = 1;
             }
             break;
 
@@ -878,7 +854,7 @@ bool CommandWork::commandInput() {
             m_Flags |= COMMAND_FLAG_OPENED | COMMAND_FLAG_MONOSIRI_LIST;
             m_State = 0x21;
             UpdateRestoreCursor();
-            break;
+            [[fallthrough]];
         }
 
         case 0x20:
@@ -888,7 +864,7 @@ bool CommandWork::commandInput() {
 
         case 0x21:
             if (mainMonosiriList()) {
-                loop = true;
+                loop = 1;
             }
             break;
 
@@ -897,10 +873,10 @@ bool CommandWork::commandInput() {
             m_Event = unit::RunEvent("_btl_cmd_error_msg_event", "btl_monosiri_cmd_error_msg_event", 0);
             // fall through
         case 0x23:
-            if (!unit::IsRunningEvent(m_Event)) {
-                m_Event = as::ContextHandle();
+            if (!unit::IsRunningEvent(as::ContextHandle(m_Event))) {
+                m_Event.reset();
                 m_State = 0x20;
-                loop = true;
+                loop = 1;
             }
             break;
 
@@ -933,10 +909,10 @@ bool CommandWork::commandInput() {
         }
 
         if (m_EventStarted == 0) {
-            if (!loop) {
+            if (!(loop & 1)) {
                 return false;
             }
-            loop = false;
+            loop = 0;
         } else {
             UpdateRestoreCursor();
         }
@@ -1128,7 +1104,7 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
         // A weapon of the class that hits one target and allows it.
         makeSelectWeaponTable(m_ActKind);
         s32 kind = m_ActKind;
-        CommandCursor* cursor = GetMenuCursor(this, g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId), kind);
+        CommandCursor* cursor = GetMenuCursor(this, kind, g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId));
         num = 0;
         for (s32 i = 0; i < cursor->m_Num; i++) {
             const data::WEAPON* weapon = m_Weapons[i].m_Weapon;
@@ -1159,7 +1135,7 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
     }
     case seq::ACTCLASS_CHANGE_PARTY: {
         // A partner to change to.
-        CommandCursor& cursor = m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
+        CommandCursor& cursor = m_ChangePartyCursor;
         num = 0;
         for (s32 i = 0; i < cursor.m_Num; i++) {
             if (m_ChangeParty[i].m_Enable) {
@@ -1246,7 +1222,7 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit, bool withItems) {
         }
         case 0: {
             // The partner change, as in the menu class above.
-            CommandCursor& party = m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
+            CommandCursor& party = m_ChangePartyCursor;
             num = 0;
             for (s32 i = 0; i < party.m_Num; i++) {
                 if (m_ChangeParty[i].m_Enable) {
@@ -1809,7 +1785,8 @@ inline bool IsFighting(BTLUNIT* unit, s32 belong, bool skipPreDead) {
 // Marks each side that has lost by its loss condition; the battle is over when two sides have,
 // or when it is escaped from or interrupted (GameCube TTYD's BattleCheckConcluded).
 // 0x71006bb524
-// Inline: its callers set x0, which it does not read.
+// FAKE: inline (docs/FAKES.md), though main has it out of line: its callers set x0, which it does not read, and a
+// plain definition loses that argument before the link.
 inline bool CommandWork::checkConcluded(bool all) {
     s32 defeated = 0;
     for (s32 i = 0; i < 3; i++) {
@@ -1982,12 +1959,12 @@ void CommandWork::seqFirstAct() {
     BattleWork* wp = g_BattleWork;
     s32 firstAttack = wp->m_FieldBattleInfo->m_FirstAttack;
     bool noFirstAttack = firstAttack == 0;
-    FirstActTimer(this) += pouch::g_PouchData->fieldTimeStep;
+    m_FirstActTimer += pouch::g_PouchData->fieldTimeStep;
 
     switch (wp->m_SeqFirstAct) {
     case 0x2000000: {
         BattleSetData* setData = wp->m_FieldBattleInfo->m_SetData;
-        FirstActTimer(this) = 0.0f;
+        m_FirstActTimer = 0.0f;
         wp->m_BattleFlags &= ~BATTLE_FLAG_GUARD;
         ResetGuardInput(wp->m_AC);
 
@@ -1996,7 +1973,7 @@ void CommandWork::seqFirstAct() {
         }
 
         if (noFirstAttack) {
-            FirstActWait(g_BattleWork) = 0.0f;
+            g_BattleWork->m_SeqWaitTimer = 0.0f;
             for (s32 i = 0; i < UNIT_MAX; i++) {
                 BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);
                 if (unit == nullptr) {
@@ -2051,7 +2028,7 @@ void CommandWork::seqFirstAct() {
             wait = 0.0f;
             break;
         }
-        FirstActWait(g_BattleWork) = wait;
+        g_BattleWork->m_SeqWaitTimer = wait;
         s_HaikeiEntryEvent = unit::RunEvent(
             g_StageScript.getAs<res::ResScript>(),
             "_first_attack_haikei_set_entry_event", 0,
@@ -2177,14 +2154,14 @@ void CommandWork::seqFirstAct() {
             return;
         }
 
-        FirstActWait(wp) -= pouch::g_PouchData->fieldTimeStep;
-        if (FirstActWait(wp) > 0.0f) {
+        wp->m_SeqWaitTimer -= pouch::g_PouchData->fieldTimeStep;
+        if (wp->m_SeqWaitTimer > 0.0f) {
             return;
         }
 
         switch (firstAttack) {
         case 0:
-            FirstActWait(wp) = 50.0f;
+            wp->m_SeqWaitTimer = 50.0f;
             fade::g_Manager->runOrNext(0, "OFF_d_maku_up", 0, math::Vec3(0.0f, 0.0f, 0.0f));
             switch (pouch::g_PouchData->batStageSet) {
             case 0:
@@ -2202,7 +2179,7 @@ void CommandWork::seqFirstAct() {
             }
             break;
         case 0x13:
-            FirstActWait(wp) = 20.0f;
+            wp->m_SeqWaitTimer = 20.0f;
             RunFade("black_in", 400);
             break;
         default:
@@ -2215,7 +2192,7 @@ void CommandWork::seqFirstAct() {
                     }
                 }
             }
-            FirstActWait(wp) = 20.0f;
+            wp->m_SeqWaitTimer = 20.0f;
             fade::g_Manager->runOrNext(0, "OFF_d_maku_up", 400, math::Vec3(0.0f, 0.0f, 0.0f));
             switch (pouch::g_PouchData->batStageSet) {
             case 0:
@@ -2247,8 +2224,8 @@ void CommandWork::seqFirstAct() {
     case 0x2000002: {
         BattleWork* bw = g_BattleWork;
         BattleSetData* setData = bw->m_FieldBattleInfo->m_SetData;
-        FirstActWait(bw) -= pouch::g_PouchData->fieldTimeStep;
-        if (FirstActWait(bw) > 0.0f) {
+        bw->m_SeqWaitTimer -= pouch::g_PouchData->fieldTimeStep;
+        if (bw->m_SeqWaitTimer > 0.0f) {
             return;
         }
         if (noFirstAttack && !(setData->m_Flags & 0x2000)) {
@@ -2332,7 +2309,7 @@ void CommandWork::seqFirstAct() {
             }
             BattleWork* bw = g_BattleWork;
             bw->m_BattleFlags |= BATTLEFLAG_FIRST_ACT_CURTAIN_OPEN_END;
-            FirstActTimer(this) = 0.0f;
+            m_FirstActTimer = 0.0f;
             bw->m_SeqFirstAct = 0x2000005;
             if (BTLUNIT* u = bw->getUnit(bw->m_AttackUnitId)) {
                 u->m_UnitFlags &= ~unit::UNITFLAG_Act_ItemNoDisp;
@@ -2445,7 +2422,7 @@ void CommandWork::seqFirstAct() {
             bw->m_StatusChangeMsgMask = static_cast<u64>(-1);
             BattleStatusChangeMsgAdjust();
             g_BattleWork->m_SeqFirstAct = 0x200000d;
-            NanikaLuckTimer(g_BattleWork) = 0.0f;
+            g_BattleWork->m_NanikaLuckTimer = 0.0f;
         } else {
             g_BattleWork->m_SeqFirstAct = 0x200000e;
         }
@@ -2453,8 +2430,8 @@ void CommandWork::seqFirstAct() {
     }
 
     case 0x200000d: {
-        if (NanikaLuckTimer(wp) < 300.0f) {
-            NanikaLuckTimer(wp) += pouch::g_PouchData->fieldTimeStep;
+        if (wp->m_NanikaLuckTimer < 300.0f) {
+            wp->m_NanikaLuckTimer += pouch::g_PouchData->fieldTimeStep;
         }
         bool done = !IsEventRunning(wp->m_NanikaLuckEvent);
         bool evtEnd = waitAllActiveEvtEnd(false);
@@ -2481,7 +2458,7 @@ void CommandWork::seqFirstAct() {
         [[fallthrough]];
 
     case 0x2000010:
-        if (FirstActTimer(this) < 30.0f) {
+        if (m_FirstActTimer < 30.0f) {
             return;
         }
         g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_FIRST_ATTACK;
@@ -3833,5 +3810,6 @@ __attribute__((visibility("hidden"))) void ClearACResult(ACWork* ac) {
 __attribute__((visibility("hidden"))) void ClearACTargets(ACWork* ac) {
     std::memset(ac->m_TargetPositions, 0, sizeof(ac->m_TargetPositions));
 }
+SacHeihoVel::SacHeihoVel() {}
 }  // namespace btl
 }  // namespace wld

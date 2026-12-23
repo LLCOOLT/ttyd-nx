@@ -2058,10 +2058,10 @@ static void MovePositionSpeed(s32 no, f32 x, f32 y, f32 z, f32 speed) {
 static inline f32 StartMemberMove(AudienceMember* member, f32 ex, f32 ey, f32 ez) {
     // The copy lane by lane (what operator= does): main's pre-RA order of the lane-3 zero.
     math::Vec3 pos(member->m_Position);
-    member->m_MovePosition.set_x(pos.get_x());
-    member->m_MovePosition.set_y(pos.get_y());
-    member->m_MovePosition.set_z(pos.get_z());
-    member->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
+    member->m_MoveTrack.m_Position.set_x(pos.get_x());
+    member->m_MoveTrack.m_Position.set_y(pos.get_y());
+    member->m_MoveTrack.m_Position.set_z(pos.get_z());
+    member->m_MoveTrack.m_Target = math::Vec3(ex, ey, ez);
     f32 dx = ex - pos.get_x();
     f32 dz = ez - pos.get_z();
     member->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
@@ -2079,9 +2079,9 @@ static void JumpPosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
             member->m_MoveFrame = count;
         }
         math::Vec3 pos = member->m_Position;
-        member->m_MoveStartPosition = pos;
-        member->m_MovePosition = pos;
-        member->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
+        member->m_MoveTrack.m_Start = pos;
+        member->m_MoveTrack.m_Position = pos;
+        member->m_MoveTrack.m_Target = math::Vec3(ex, ey, ez);
         f32 dx = ex - pos.get_x();
         f32 dz = ez - pos.get_z();
         member->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
@@ -2114,7 +2114,7 @@ static void JumpPosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
         member->m_MoveSpeed = speed + rest / frame;
     }
     f32 step = FrameStep();
-    math::Vec3& mpos = member->m_MovePosition;
+    math::Vec3& mpos = member->m_MoveTrack.m_Position;
     if (step > 0.0f) {
         f32 frame;
         do {
@@ -2124,8 +2124,8 @@ static void JumpPosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
             mpos.set_y(y);
             speedY -= t * member->m_FallAccel;
             member->m_JumpSpeed = speedY;
-            if (speedY < 0.0f && y < member->m_MoveTargetPosition.get_y()) {
-                mpos.set_y(member->m_MoveTargetPosition.get_y());
+            if (speedY < 0.0f && y < member->m_MoveTrack.m_Target.get_y()) {
+                mpos.set_y(member->m_MoveTrack.m_Target.get_y());
             }
             f32 x = mpos.get_x();
             f32 z = mpos.get_z();
@@ -2145,7 +2145,7 @@ static void JumpPosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
         as::Context::running()->wait();
         return;
     }
-    member->m_Position = member->m_MoveTargetPosition;
+    member->m_Position = member->m_MoveTrack.m_Target;
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
@@ -2156,41 +2156,41 @@ static void JumpContinue(s32 no) {
     AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
     if (as::Context::running()->isFirstCall()) {
         member->m_MoveMode = unit::MOVEMODE_MOVE;
-        member->m_MovePosition = member->m_Position;
+        member->m_MoveTrack.m_Position = member->m_Position;
     }
     f32 step = FrameStep();
     // The height is read from the position kept from the last step (ranks the jump speed's load
     // first in the step).
-    math::Vec3 pos = member->m_MovePosition;
+    math::Vec3 pos = member->m_MoveTrack.m_Position;
     while (step > 0.0f) {
         while (true) {
             f32 t = std::fmin(step, 1.0f);
             f32 speedY = member->m_JumpSpeed;
-            member->m_MovePosition.set_y(pos.get_y() + speedY * t);
+            member->m_MoveTrack.m_Position.set_y(pos.get_y() + speedY * t);
             member->m_JumpSpeed = speedY - t * member->m_FallAccel;
-            f32 x = member->m_MovePosition.get_x();
-            f32 z = member->m_MovePosition.get_z();
+            f32 x = member->m_MoveTrack.m_Position.get_x();
+            f32 z = member->m_MoveTrack.m_Position.get_z();
             MovePos(t * member->m_MoveSpeed, member->m_MoveAngle, &x, &z);
-            member->m_MovePosition.set_x(x);
-            member->m_MovePosition.set_z(z);
+            member->m_MoveTrack.m_Position.set_x(x);
+            member->m_MoveTrack.m_Position.set_z(z);
             StageData* stage = g_BattleWork->m_StageData;
             f32 floor = stage->m_Depth >= z ? 0.0f : stage->m_AudienceAreaHeight;
-            if (member->m_MovePosition.get_y() < floor) {
-                member->m_MovePosition.set_y(floor);
+            if (member->m_MoveTrack.m_Position.get_y() < floor) {
+                member->m_MoveTrack.m_Position.set_y(floor);
                 // FAKE: copied as a vector and z set again; operator= is rebuilt from the scalars
-                member->m_Position._v = member->m_MovePosition._v;
+                member->m_Position._v = member->m_MoveTrack.m_Position._v;
                 member->m_Position.set_z(z);
                 as::Context::current()->end(as::NATIVE_SUSPEND);
                 return;
             }
-            pos = member->m_MovePosition;
+            pos = member->m_MoveTrack.m_Position;
             step -= t;
             if (!(step > 0.0f)) {
                 break;
             }
         }
     }
-    member->m_Position = member->m_MovePosition;
+    member->m_Position = member->m_MoveTrack.m_Position;
     as::Context::running()->wait();
 }
 
@@ -2204,8 +2204,8 @@ static void MovePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
         // StartMemberMove written out: with its own dx beside this one, the two values get
         // split registers and a copy around sqrtf's cold call; one dx stays in s8.
         math::Vec3 pos = member->m_Position;
-        member->m_MovePosition = pos;
-        member->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
+        member->m_MoveTrack.m_Position = pos;
+        member->m_MoveTrack.m_Target = math::Vec3(ex, ey, ez);
         f32 dx = ex - pos.get_x();
         f32 dz = ez - pos.get_z();
         member->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
@@ -2230,10 +2230,10 @@ static void MovePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
     if (step > 0.0f) {
         do {
             f32 t = std::fmin(step, 1.0f);
-            f32 x = member->m_MovePosition.get_x();
-            f32 z = member->m_MovePosition.get_z();
+            f32 x = member->m_MoveTrack.m_Position.get_x();
+            f32 z = member->m_MoveTrack.m_Position.get_z();
             MovePos(t * member->m_MoveSpeed, member->m_MoveAngle, &x, &z);
-            math::Vec3 pos = member->m_MovePosition;
+            math::Vec3 pos = member->m_MoveTrack.m_Position;
             member->m_MoveFrame -= t;
             bool more = !(member->m_MoveFrame <= 0.0f);
             if (more) {
@@ -2241,15 +2241,15 @@ static void MovePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
             }
             pos.set_x(x);
             pos.set_z(z);
-            member->m_MovePosition = pos;
+            member->m_MoveTrack.m_Position = pos;
             if (!more) {
                 break;
             }
         } while (step > 0.0f);
     }
-    member->m_Position = member->m_MovePosition;
+    member->m_Position = member->m_MoveTrack.m_Position;
     if (member->m_MoveFrame <= 0.0f) {
-        member->m_Position = member->m_MoveTargetPosition;
+        member->m_Position = member->m_MoveTrack.m_Target;
         as::Context::current()->end(as::NATIVE_SUSPEND);
         return;
     }
@@ -2471,7 +2471,7 @@ static void FallPosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
         member->m_FallAccel = (dy / member->m_MoveFrame) / (member->m_MoveFrame * -0.5f);
     }
     f32 step = FrameStep();
-    math::Vec3& position = member->m_MovePosition;
+    math::Vec3& position = member->m_MoveTrack.m_Position;
     while (step > 0.0f) {
         f32 t = std::fmin(step, 1.0f);
         f32 speedY = member->m_JumpSpeed;
@@ -2494,7 +2494,7 @@ static void FallPosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
         as::Context::running()->wait();
         return;
     }
-    member->m_Position = member->m_MoveTargetPosition;
+    member->m_Position = member->m_MoveTrack.m_Target;
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
@@ -2520,9 +2520,9 @@ static void DivePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
         f32 px = pos.get_x();
         f32 py = pos.get_y();
         f32 pz = pos.get_z();
-        member->m_MoveStartPosition = pos;
-        member->m_MovePosition = pos;
-        member->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
+        member->m_MoveTrack.m_Start = pos;
+        member->m_MoveTrack.m_Position = pos;
+        member->m_MoveTrack.m_Target = math::Vec3(ex, ey, ez);
         f32 dx = px - ex;
         f32 dy = py - ey;
         f32 dz = pz - ez;
@@ -2549,14 +2549,14 @@ static void DivePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
     }
     f32 step = FrameStep();
     while (step > 0.0f) {
-        const math::Vec3& start = member->m_MoveStartPosition;
-        member->m_MovePosition.set_x(IntplSub(curve, start.get_x(), member->m_MoveTargetPosition.get_x(),
+        const math::Vec3& start = member->m_MoveTrack.m_Start;
+        member->m_MoveTrack.m_Position.set_x(IntplSub(curve, start.get_x(), member->m_MoveTrack.m_Target.get_x(),
                                               static_cast<s32>(member->m_DiveDepth), static_cast<s32>(member->m_MoveFrame)));
-        member->m_MovePosition.set_y(IntplSub(curve, start.get_y(), member->m_MoveTargetPosition.get_y(),
+        member->m_MoveTrack.m_Position.set_y(IntplSub(curve, start.get_y(), member->m_MoveTrack.m_Target.get_y(),
                                               static_cast<s32>(member->m_DiveDepth), static_cast<s32>(member->m_MoveFrame)));
-        member->m_MovePosition.set_z(IntplSub(curve, start.get_z(), member->m_MoveTargetPosition.get_z(),
+        member->m_MoveTrack.m_Position.set_z(IntplSub(curve, start.get_z(), member->m_MoveTrack.m_Target.get_z(),
                                               static_cast<s32>(member->m_DiveDepth), static_cast<s32>(member->m_MoveFrame)));
-        math::Vec3 curPos = member->m_MovePosition;
+        math::Vec3 curPos = member->m_MoveTrack.m_Position;
         f32 height = static_cast<f32>(mode);
         f32 depth = static_cast<f32>(-mode);
         if (type >= 100) {
@@ -2564,17 +2564,17 @@ static void DivePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
             f32 floor = stage->m_Depth >= curPos.get_z() ? 0.0f : stage->m_AudienceAreaHeight;
             if (curPos.get_y() < floor) {
                 member->m_DiveDepth = member->m_MoveFrame;
-                member->m_MoveTargetPosition = math::Vec3(curPos.get_x(), floor, curPos.get_z());
+                member->m_MoveTrack.m_Target = math::Vec3(curPos.get_x(), floor, curPos.get_z());
             }
         }
         f32 t = std::fmin(step, 1.0f);
         member->m_DiveDepth += t;
         if (member->m_DiveDepth > member->m_MoveFrame) {
-            member->m_Position = member->m_MoveTargetPosition;
+            member->m_Position = member->m_MoveTrack.m_Target;
             as::Context::current()->done();
             return;
         }
-        const math::Vec3& target = member->m_MoveTargetPosition;
+        const math::Vec3& target = member->m_MoveTrack.m_Target;
         f32 rx = target.get_x() - curPos.get_x();
         f32 ry = target.get_y() - curPos.get_y();
         f32 rz = target.get_z() - curPos.get_z();
@@ -2608,7 +2608,7 @@ static void DivePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
                 offsetY = waveY * height;
             }
             step -= t;
-            math::Vec3 p = member->m_MovePosition;
+            math::Vec3 p = member->m_MoveTrack.m_Position;
             member->m_Position = math::Vec3(p.get_x() + offsetX, p.get_y() + offsetY, p.get_z());
         } else {
             if (rest == 0.0f) {
@@ -2623,7 +2623,7 @@ static void DivePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
                 offsetY = offsetY * height;
             }
             step -= t;
-            math::Vec3 p = member->m_MovePosition;
+            math::Vec3 p = member->m_MoveTrack.m_Position;
             p.set_y(p.get_y() + offsetY);
             member->m_Position = p;
         }

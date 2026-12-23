@@ -1793,10 +1793,6 @@ direct _ZN15gor_Irai_native18prepare_hint_levelEv
 direct _ZN15gor_Irai_native14get_irai_wrk00Ev
 direct _ZN15gor_Irai_native14get_irai_wrk12Ev
 direct _ZN15gor_Irai_native14get_irai_wrk11Ev
-# src/script/hei_10.cpp: natives not decompiled yet, reached directly by the registration records.
-direct _ZN13hei_10_native13evt_ext_entryEv
-direct _ZN13hei_10_native19evt_chorobon_escapeEv
-direct _ZN13hei_10_native17evt_chorobon_waitEv
 # src/script/usu_00.cpp: natives not decompiled yet, reached directly by the registration records.
 direct _ZN13usu_00_native8ExtEntryEv
 direct _ZN13usu_00_native15KpaSenZakoSyugoEv
@@ -1863,7 +1859,6 @@ direct _ZN11util_native23IntplGetValueCompatibleEv
 direct _ZN3mri20g_PuniDispInfoFreezeE
 direct _ZN3mri15g_PuniGroupNameE
 direct _ZN6yuu_036g_RaceE
-direct _ZN6las_0510g_SenkaronE
 direct _ZN6muj_0012g_ActionModeE
 direct _ZN6muj_0011g_Dai3AnimeE
 direct _ZN6muj_0019g_Dai3AnimeOverrideE
@@ -2046,12 +2041,6 @@ extern _ZNSt3__16vectorIiNS_9allocatorIiEEE8__appendEmRKi
 extern _ZNSt3__16vectorINS0_IiNS_9allocatorIiEEEENS1_IS3_EEE8__appendEm
 direct _ZN2ui3hud13g_StatusShownE
 extern _ZN3wld3fld7maplink7Manager10enterEventEv
-# src/script/las_05.cpp: the crowd's set-up, update and state, not decompiled yet.
-direct _ZN6las_0512g_HammerHitZE
-direct _ZN6las_0512g_HammerHitXE
-direct _ZN6las_0512g_HammerHitYE
-direct _ZN6las_0515g_IntoBasePointE
-direct _ZN6las_0514g_HammerHitCntE
 # src/script/eft.cpp: natives not decompiled yet, reached directly by the registration records.
 direct _Z12LoadCategoryRKN2as6stringE
 direct _Z14UnloadCategoryi
@@ -2070,8 +2059,6 @@ extern _ZNK11CBShapeData7GetAabbEm
 extern _ZNK11CBShapeData6GetObbEm
 extern _ZNK11CBShapeData7GetHullEm
 extern _ZNK11CBShapeData9CountObbsEv
-# The chorobon crowd of hei_10, defined with its hooks (not decompiled yet).
-direct _ZN6hei_1014g_ChorobonWorkE
 # The crowd hooks of rsh_05, defined in its file (not decompiled yet).
 # The crowd hooks of rsh_06, defined in its file (not decompiled yet).
 direct _ZN6rsh_0012g_MoamoaWorkE
@@ -2082,8 +2069,6 @@ direct _ZN4font15g_LanguageFontsE
 # src/script/jin_07.cpp: the crowd's set-up and update, not decompiled yet.
 # The work of the large crowd of wld::fld::nannpc::SetupWithCount, defined with its code (not decompiled yet).
 # src/script/eki_00.cpp: the crowd's set-up and update, not decompiled yet.
-# src/script/las_05.cpp: called only by the crowd's update, not decompiled yet.
-extern _ZN6las_0512PlayFlyOffSeERKN4math4Vec3E
 direct _ZN2ui3hud16g_CounterEntriesE
 # src/ui/hud/selector.cpp: the counter windows' globals, defined with its code in main.
 direct _ZN2ui3hud14g_CounterReadyE
@@ -2176,7 +2161,6 @@ direct _ZN3mri12g_PuniPathsBE
 direct _ZN3mri13g_PuniJoinFarE
 direct _ZN3mri15g_PuniStarDisp1E
 direct _ZN3mri15g_PuniStarDisp2E
-direct _ZN3mri16g_PuniFallCheckCE
 direct _ZN3mri16g_PuniMaze09WallE
 direct _ZN3mri16g_PuniStairCheckE
 direct _ZN3mri16g_PuniTexEntriesE

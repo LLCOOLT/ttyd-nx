@@ -122,11 +122,11 @@ nn::util::Vector3fType PeraShadowComponent::clampLightDirection(f32 maxAngle, co
 void PeraShadowComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {}
 
 // 0x71009ede04
-bool PeraShadowComponent::calcShadowMtxs(f32 offset, f32 depth, f32 rayLength, bool* outHasShapes,
-                                         nn::util::MatrixRowMajor4x3fType* outView,
+bool PeraShadowComponent::calcShadowMtxs(bool* outHasShapes, nn::util::MatrixRowMajor4x3fType* outView,
                                          nn::util::MatrixRowMajor4x4fType* outProj,
                                          const nn::util::MatrixRowMajor4x4fType& lightRotation,
-                                         const nn::util::Vector3fType& lightDir) {
+                                         const nn::util::Vector3fType& lightDir, f32 offset, f32 depth,
+                                         f32 rayLength) {
     *outHasShapes = true;
     const nn::g3d::ModelObj* g3dModel = static_cast<const nn::g3d::ModelObj*>(m_Model->getG3dModel());
     s32 shapeCount = g3dModel->GetShapeCount();
@@ -159,9 +159,9 @@ bool PeraShadowComponent::calcShadowMtxs(f32 offset, f32 depth, f32 rayLength, b
         if (shape->m_ShadowBoneIndex < 0) {
             continue;
         }
+        nn::g3d::Aabb box;
         if (shapeObj->IsRigidBody()) {
             const nn::g3d::Aabb* boxes = shapeObj->GetSubMeshBoundingArray();
-            nn::g3d::Aabb box;
             box.min = boxes[0].min;
             box.max = boxes[0].max;
             box.min._v = vaddq_f32(shape->m_BoundsOffset._v, box.min._v);
@@ -181,7 +181,6 @@ bool PeraShadowComponent::calcShadowMtxs(f32 offset, f32 depth, f32 rayLength, b
             f32 half = static_cast<f32>(sphere->radius * SKINNED_HALF_SIZE);
             // The lanes are set one by one in the uninitialized box: w is never written (main even loads the
             // old one of box.max).
-            nn::g3d::Aabb box;
             box.min._v = vsetq_lane_f32(vgetq_lane_f32(center._v, 0) - half, box.min._v, 0);
             box.min._v = vsetq_lane_f32(vgetq_lane_f32(center._v, 1) - half, box.min._v, 1);
             box.min._v = vsetq_lane_f32(vgetq_lane_f32(center._v, 2) - half, box.min._v, 2);

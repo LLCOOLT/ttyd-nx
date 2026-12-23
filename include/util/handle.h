@@ -82,6 +82,8 @@ public:
     // default constructor stores them after it, as main does everywhere else. See docs/FAKES.md.
     struct FieldsFirst {};
     explicit HandleBase(FieldsFirst) {}
+    // FAKE: the vptr only, for a caller that has stored the fields itself (docs/FAKES.md).
+    explicit HandleBase(NoInit fields) : HandleData(fields) {}
     // Clears the new handle first, then copies (the script registrations' copy constructors
     // keep both).
     HandleBase(const HandleBase& h) : HandleBase() {
@@ -160,6 +162,7 @@ class Handle : public HandleBase {
 public:
     Handle() {}
     explicit Handle(T* object) { assign(object); }
+    explicit Handle(NoInit fields) : HandleBase(fields) {}
     // FAKE: a handle whose object reaches its HandlePtr base only through a private base (msg::Handle) names it
     // from the base constructor, with the out-of-line setLink(): main stores the vtable after the lookup.
     struct PtrTag {};

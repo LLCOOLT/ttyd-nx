@@ -22,6 +22,8 @@ class BTLUNIT;
 unit::BTLUNIT* BattleGetUnitPtr(BattleWork* work, s32 id);
 // Mario (GameCube TTYD's BattleGetMarioPtr). No copy in main.
 unit::BTLUNIT* BattleGetMarioPtr(BattleWork* work);
+// Whether the unit is dead (its STATUS_DEAD turns are not 0). Name invented. No copy in main.
+bool IsUnitDead(unit::BTLUNIT* unit);
 
 // The battle's sequences (the `type` of BattleGetSeq and BattleSetSeq).
 enum {

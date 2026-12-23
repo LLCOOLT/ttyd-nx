@@ -102,9 +102,6 @@ const char* const s_ArenaRuleMessagesChampion[69] = {
     "a", "a", "a", "stg3_tou_cp_054", "stg3_tou_cp_053", "stg3_tou_cp_052", "a", "a", "stg3_tou_cp_102",
 };
 
-// FAKE: the time the rule message of the Glitz Pit stays up (BattleWork 0x548, a pad in the
-// header).
-inline f32& RuleDispTime(BattleWork* work) { return *reinterpret_cast<f32*>(work->pad_548); }
 // FAKE: the step of the turn's burn check (BattleWork 0x8, a pad in the header).
 inline s32& FireCheckStep(BattleWork* work) { return *reinterpret_cast<s32*>(work->pad_8); }
 
@@ -356,7 +353,7 @@ void CommandWork::seqTurn() {
             }
             if (g_BattleWork->m_FieldBattleInfo->m_ArenaMatch != 0) {
                 // The Glitz Pit shows the match's rule first.
-                RuleDispTime(g_BattleWork) = data::GetParamData("SYS_MSG_RULE_DISP_FRAME", 0)->m_Value;
+                g_BattleWork->m_SeqWaitTimer = data::GetParamData("SYS_MSG_RULE_DISP_FRAME", 0)->m_Value;
                 BattleSetSeq(g_BattleWork, SEQ_TURN, BattleGetSeq(g_BattleWork, SEQ_TURN) + 1);
                 seqTurn();
                 FieldBattleInfo* info = g_BattleWork->m_FieldBattleInfo;
@@ -386,7 +383,7 @@ void CommandWork::seqTurn() {
                 }
                 memset(uiWork.m_Text, 0, sizeof(uiWork.m_Text) + sizeof(f32) * 3);
                 uiWork.m_Place.m_Window = 8;
-                f32 frames = RuleDispTime(g_BattleWork);
+                f32 frames = g_BattleWork->m_SeqWaitTimer;
                 uiWork.m_Values[0].m_Type = unit::UNITWORK_INT;
                 uiWork.m_Values[0].m_Value = param;
                 uiWork.m_Frames = frames;
@@ -398,10 +395,10 @@ void CommandWork::seqTurn() {
             continue;
         case SEQ_TURN_STATE_BASE + 4:
             // The rule message counts down; A or B skips it.
-            if (RuleDispTime(g_BattleWork) != 0.0f) {
-                RuleDispTime(g_BattleWork) -= pouch::g_PouchData->fieldTimeStep;
+            if (g_BattleWork->m_SeqWaitTimer != 0.0f) {
+                g_BattleWork->m_SeqWaitTimer -= pouch::g_PouchData->fieldTimeStep;
             }
-            if (RuleDispTime(g_BattleWork) <= 0.0f || (g_BtlPads[0].m_Trigger[0] & (BTLPAD_A | BTLPAD_B))) {
+            if (g_BattleWork->m_SeqWaitTimer <= 0.0f || (g_BtlPads[0].m_Trigger[0] & (BTLPAD_A | BTLPAD_B))) {
                 BattleSetSeq(g_BattleWork, SEQ_TURN, SEQ_TURN_STATE_BASE + 5);
             }
             return;
@@ -1204,6 +1201,8 @@ __attribute__((noinline)) static bool IsVivian(const std::string& kind) {
     return kind == "UNITKIND_PARTY_VIVIAN";
 }
 
+// FAKE: inline (docs/FAKES.md), though main has it out of line: seqAct sets x0, which it does not read, and a plain
+// definition loses that argument before the link.
 // 0x71006c3f5c
 inline bool CommandWork::isPhaseEnd(bool kindOneOnly) {
     s32 i = 0;
@@ -1318,7 +1317,6 @@ void CommandWork::seqMove() {
             continue;
         }
         case 0x5000003:
-        case 0x5000005:
             if (!waitAllActiveEvtEnd(false)) {
                 return;
             }
@@ -1330,6 +1328,13 @@ void CommandWork::seqMove() {
                 if (unit != nullptr && unit->m_UnisonPhaseEvent.m_Func.getInt() != 0) {
                     unit->startPhaseEvent(true);
                 }
+            }
+            BattleSetSeq(g_BattleWork, SEQ_MOVE, BattleGetSeq(g_BattleWork, SEQ_MOVE) + 1);
+            continue;
+        // FAKE: the body of 0x5000003 written out again instead of a shared label (docs/FAKES.md).
+        case 0x5000005:
+            if (!waitAllActiveEvtEnd(false)) {
+                return;
             }
             BattleSetSeq(g_BattleWork, SEQ_MOVE, BattleGetSeq(g_BattleWork, SEQ_MOVE) + 1);
             continue;
@@ -1390,11 +1395,14 @@ void CommandWork::seqMove() {
             // position (state 1) only loses that state.
             s32 id = -1;
             for (s32 i = 0; i < UNIT_MAX; i++) {
-                id = g_BattleWork->m_UnitOrder[i];
+                BattleWork* wp = g_BattleWork;
+                id = wp->m_UnitOrder[i];
                 if (id == -1) {
                     continue;
                 }
-                BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, id);
+                // FAKE: a direct use of the loop's `wp` (docs/FAKES.md).
+                FAKE_USE_VOLATILE(wp);
+                BTLUNIT* unit = BattleGetUnitPtr(wp, id);
                 if (unit == nullptr || unit->m_MoveCount <= 0) {
                     continue;
                 }
@@ -1402,9 +1410,7 @@ void CommandWork::seqMove() {
                 if (state == UNIT_MOVE_STATE_DONE) {
                     continue;
                 }
-                s32 turn, power;
-                unit->getStatus(STATUS_DEAD, &turn, &power);
-                if (turn == 0 || (unit->m_Attribute & unit::UNITATTR_Undead)) {
+                if (!IsUnitDead(unit) || (unit->m_Attribute & unit::UNITATTR_Undead)) {
                     if (state != UNIT_MOVE_STATE_POSITION_CHANGE) {
                         break;
                     }
@@ -1959,7 +1965,7 @@ void CommandWork::seqAct() {
     case 0x600000c:
         {
             BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
-            // The same wait in both arms: main keeps the tests.
+            // FAKE: the same wait in both arms (docs/FAKES.md): main keeps the tests.
             if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_SAC_END) ||
                 (unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY))) {
                 if (!waitAllActiveEvtEnd(false)) {
@@ -2125,6 +2131,7 @@ void CommandWork::seqAct() {
     case 0x6000014: {
         s32 num = CountLiveMonsters();
         BTLUNIT* unit;
+        // FAKE: the same wait in both arms (docs/FAKES.md): main keeps the tests.
         if (num > 1 && ((unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId)),
                         ((g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_SAC_END) ||
                          (unit != nullptr && (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY))))) {

@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "fake.h"
 #include "gfx/camera.h"
 #include "gfx/lct/locator.h"
 #include "gfx/models/default_obj.h"
@@ -35,6 +36,11 @@
 #include "wld/manager.h"
 
 namespace wld {
+namespace fld {
+// Defined in src/wld/fld/manager.cpp: main inlines it only at the link.
+bool IsGameoverNoCheck();
+}  // namespace fld
+
 namespace chr {
 
 namespace {
@@ -84,19 +90,79 @@ struct GroundInfoEx {
     u8 pad_30[0xa0 - 0x30];
 };
 
-// Mirrors inlined SDK MatrixSetRotateXyz (see Mtx43::SetRotate(const Vec3&) in src/math/matrix.cpp).
-inline void SetRotateXyz(math::Mtx43& m, const math::Vec3& v) {
-    float32x4_t s, c;
-    nn::util::neon::VectorSinCosEst(&s, &c, v._v);
-    f32 sx = vgetq_lane_f32(s, 0);
-    f32 sy = vgetq_lane_f32(s, 1);
-    f32 sz = vgetq_lane_f32(s, 2);
-    f32 cx = vgetq_lane_f32(c, 0);
-    f32 cy = vgetq_lane_f32(c, 1);
-    f32 cz = vgetq_lane_f32(c, 2);
-    m._m.val[0] = nn::util::neon::VectorSet(cy * cz, cy * sz, -sy);
-    m._m.val[1] = nn::util::neon::VectorSet(sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy);
-    m._m.val[2] = nn::util::neon::VectorSet(cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy);
+// gfx::Srt::setWorldMatrix with the matrix copied whole.
+inline void SetWorldMatrix(gfx::lct::Locator* locator, const nn::util::MatrixRowMajor4x3fType& matrix) {
+    locator->m_IsDirty = true;
+    locator->m_IsMatrixSet = true;
+    locator->m_WorldMatrix = matrix;
+    float32x4_t r0 = locator->m_WorldMatrix._m.val[0];
+    float32x4_t r1 = locator->m_WorldMatrix._m.val[1];
+    float32x4_t r2 = locator->m_WorldMatrix._m.val[2];
+    float32x4_t r3 = locator->m_WorldMatrix._m.val[3];
+    FAKE_KEEP_VECTOR(r0);  // FAKE: the rows stay whole loads (docs/FAKES.md)
+    locator->m_IsIdentity = r0[0] == 1.0f && r0[1] == 0.0f && r0[2] == 0.0f &&
+                            r1[0] == 0.0f && r1[1] == 1.0f && r1[2] == 0.0f &&
+                            r2[0] == 0.0f && r2[1] == 0.0f && r2[2] == 1.0f &&
+                            r3[0] == 0.0f && r3[1] == 0.0f && r3[2] == 0.0f;
+}
+
+// The SDK's MatrixSetRotateXyz (angles in radians about x, then y, then z) as main has it inlined: the whole
+// sine before the cosine, and the (cy, 0) pair multiplied by (1, 0) as well.
+inline float32x4x4_t RotateXyz(float32x4_t radian) {
+    using namespace ::nn::util::detail;
+    float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
+    uint32x4_t isNonNeg = vcgeq_f32(turnsFloat, vdupq_n_f32(0.0f));
+    float32x4_t rounding = vbslq_f32(isNonNeg, vdupq_n_f32(0.5f), vdupq_n_f32(-0.5f));
+    int32x4_t turns = vcvtq_s32_f32(vaddq_f32(turnsFloat, rounding));
+    float32x4_t x = vfmsq_f32(radian, vcvtq_f32_s32(turns), vdupq_n_f32(Float2Pi));
+    uint32x4_t gtPi2 = vcgtq_f32(x, vdupq_n_f32(FloatPiDivided2));
+    x = vbslq_f32(gtPi2, vsubq_f32(vdupq_n_f32(FloatPi), x), x);
+    uint32x4_t ltNegPi2 = vcgtq_f32(vdupq_n_f32(-FloatPiDivided2), x);
+    x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-FloatPi), x), x);
+    uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
+    float32x4_t x2 = vmulq_f32(x, x);
+    float32x4_t s = vdupq_n_f32(-SinCoefficients[0]);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[1]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[2]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(SinCoefficients[3]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[4]), s, x2);
+    s = vfmaq_f32(vdupq_n_f32(1.0f), s, x2);
+    s = vmulq_f32(x, s);
+    float32x4_t c = vdupq_n_f32(-CosCoefficients[0]);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[1]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[2]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(CosCoefficients[3]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[4]), c, x2);
+    c = vfmaq_f32(vdupq_n_f32(1.0f), c, x2);
+    c = vbslq_f32(notReflected, c, vnegq_f32(c));
+    float32x4x4_t m;
+    float32x2_t cy = vdup_n_f32(vgetq_lane_f32(c, 1));
+    float32x2_t cy_cy = vset_lane_f32(vgetq_lane_f32(c, 1), cy, 1);
+    float32x2_t c_hi = vget_high_f32(c);
+    float32x2_t czsz = vget_low_f32(vzip2q_f32(c, s));
+    float32x2_t s_hi = vget_high_f32(s);
+    float32x2_t row0_lo = vmul_f32(czsz, cy_cy);
+    float32x2_t sy = vdup_n_f32(vgetq_lane_f32(s, 1));
+    float32x2_t sy_0 = vset_lane_f32(0.0f, sy, 1);
+    float32x2_t cy_0 = vset_lane_f32(0.0f, cy, 1);
+    float32x2_t sy_sy = vset_lane_f32(vgetq_lane_f32(s, 1), sy, 1);
+    float32x2_t row0_hi = vmul_f32(sy_0, float32x2_t{-1.0f, 0.0f});
+    float32x2_t q_lo = vmul_f32(sy_sy, czsz);
+    float32x2_t q_hi = vmul_f32(cy_0, float32x2_t{1.0f, 0.0f});
+    m.val[0] = vcombine_f32(row0_lo, row0_hi);
+    float32x2_t szcz2 = vzip1_f32(s_hi, c_hi);
+    float32x4_t q = vcombine_f32(q_lo, q_hi);
+    float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
+    float32x4_t q_sx = vmulq_laneq_f32(q, s, 0);
+    float32x4_t szcz_cx = vmulq_laneq_f32(szcz, c, 0);
+    float32x4_t szcz_cx_n = vmulq_f32(szcz_cx, float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f});
+    m.val[1] = vaddq_f32(szcz_cx_n, q_sx);
+    float32x4_t szcz_sx = vmulq_laneq_f32(szcz, s, 0);
+    float32x4_t szcz_sx_n = vmulq_f32(szcz_sx, float32x4_t{1.0f, -1.0f, 0.0f, 0.0f});
+    float32x4_t q_cx = vmulq_laneq_f32(q, c, 0);
+    m.val[2] = vaddq_f32(szcz_sx_n, q_cx);
+    m.val[3] = vdupq_n_f32(0.0f);
+    return m;
 }
 
 }  // namespace
@@ -106,129 +172,52 @@ Tail* CreateTail(Chr* chr) {
     return reinterpret_cast<Tail*>(new TailImpl(chr));
 }
 
-// 0x7100943984
-void Tail::update() {
-    TailImpl* self = reinterpret_cast<TailImpl*>(this);
-
-    if (!self->m_CheckedMobjOrItem) {
-        if (DynamicCast<fld::mobj::Mobj>(self->m_Chr) != nullptr ||
-            DynamicCast<fld::item::Item>(self->m_Chr) != nullptr) {
-            self->m_IsMobjOrItem = true;
-        }
-        self->m_CheckedMobjOrItem = true;
-    }
-    if (self->m_IsMobjOrItem) {
-        return;
-    }
-
-    bool modelChanged = false;
-    if (base::Model* model = self->m_Chr->m_ModelLoads.m_Model.get()) {
-        if (gfx::models::DefaultObj* obj = model->getCurrentObj()) {
-            modelChanged = self->m_ModelName.compare(obj->m_G3dFile->GetName()) != 0;
-            self->m_ModelName.assign(obj->m_G3dFile->GetName());
-        }
-    }
-
-    base::Model* model = self->m_Chr->m_ModelLoads.m_Model.get();
+// The model `chr` shows is one that has a tail (inlined in update at the link; provisional name).
+bool HasTailModel(Chr* chr) {
+    base::Model* model = chr->m_ModelLoads.m_Model.get();
     if (model == nullptr || model->getCurrentObj() == nullptr) {
-        self->m_Frame = 0;
-        return;
+        return false;
     }
     const char* name = model->getCurrentObj()->m_G3dFile->GetName();
     if (name[0] == 'V') {
-        if (std::strcmp(name, "VVA") != 0 && std::strcmp(name, "VVA_Back") != 0 &&
-            std::strcmp(name, "VVA_E") != 0) {
-            self->m_Frame = 0;
-            return;
-        }
-    } else if (name[0] == 'M') {
-        if (std::strcmp(name, "MJR") != 0 && std::strcmp(name, "MRR") != 0) {
-            self->m_Frame = 0;
-            return;
-        }
-    } else {
-        self->m_Frame = 0;
-        return;
+        return std::strcmp(name, "VVA") == 0 || std::strcmp(name, "VVA_Back") == 0 || std::strcmp(name, "VVA_E") == 0;
     }
-
-    self->m_Frame++;
-
-    std::vector<gfx::lct::Locator*> locators;
-    {
-        gfx::models::DefaultObj* lctObj = self->m_Chr->m_ModelLoads.m_Model.get()->getCurrentObj();
-        char lctName[0x100];
-        s32 bodyIdx = 1;
-        std::snprintf(lctName, sizeof(lctName), "Lct_Body%d_Jnt", bodyIdx);
-        s32 boneIdx = gfx::lct::FindBoneIndex(lctObj->m_Locators->m_Skeleton, lctName);
-        if (boneIdx >= 0) {
-            bool added = false;
-            do {
-                gfx::lct::Locator* locator = lctObj->m_Locators->findLocator(boneIdx);
-                if (locator == nullptr) {
-                    locator = lctObj->m_Locators->add(boneIdx);
-                    added = true;
-                }
-                locators.push_back(locator);
-                bodyIdx++;
-                std::snprintf(lctName, sizeof(lctName), "Lct_Body%d_Jnt", bodyIdx);
-                boneIdx = gfx::lct::FindBoneIndex(lctObj->m_Locators->m_Skeleton, lctName);
-            } while (boneIdx >= 0);
-            if (added) {
-                return;
-            }
-        }
+    if (name[0] == 'M') {
+        return std::strcmp(name, "MJR") == 0 || std::strcmp(name, "MRR") == 0;
     }
+    return false;
+}
 
-    Chr* chr = self->m_Chr;
-    GroundInfoEx* ground = reinterpret_cast<GroundInfoEx*>(chr->m_GroundInfo);
-    bool hasGround = ground != nullptr && ground->isResolved;
+// (x, y, z, 0) from a row of floats: x and y as one pair (provisional name).
+inline float32x4_t LoadRow(const nn::util::Float3& row) {
+    return vcombine_f32(vld1_f32(&row.x), float32x2_t{row.z, 0.0f});
+}
 
-    base::Srt& srt = self->m_Chr->m_ModelLoads.m_Model.get()->getSrt();
-    math::Vec3 modelPos(srt.m_Pos->m_Vec);
-
-    math::Vec3 botPos(nn::util::Vector3f::ConstantZero._v);
-    math::Vec3 topPos(botPos);
-    if (g_Wld != nullptr && g_Wld->m_GfxObj != nullptr) {
-        if (gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d()) {
-            const nn::g3d::Plane* planes = reinterpret_cast<const nn::g3d::Plane*>(
-                reinterpret_cast<const u8*>(&camera->m_RenderView) + 0x20);
-            const nn::g3d::Plane& topPlane = planes[4];
-            const nn::g3d::Plane& botPlane = planes[5];
-            float32x4_t unitY = nn::util::Vector3f::ConstantUnitY._v;
-
-            f32 denomTop = vget_lane_f32(nn::util::neon::VectorDot(topPlane.normal._v, unitY), 0);
-            f32 numTop = -topPlane.distance -
-                         vget_lane_f32(nn::util::neon::VectorDot(modelPos._v, topPlane.normal._v), 0);
-            topPos._v = vaddq_f32(modelPos._v, vmulq_n_f32(unitY, numTop / denomTop));
-
-            f32 denomBot = vget_lane_f32(nn::util::neon::VectorDot(botPlane.normal._v, vnegq_f32(unitY)), 0);
-            f32 numBot = -botPlane.distance -
-                         vget_lane_f32(nn::util::neon::VectorDot(modelPos._v, botPlane.normal._v), 0);
-            botPos._v = vsubq_f32(modelPos._v, vmulq_n_f32(unitY, numBot / denomBot));
-        }
-    }
-
-    math::Vec3 upNormal(nn::util::Vector3f::ConstantUnitY._v);
-    math::Vec3 targetPos = modelPos;
-    bool resolvedPos = false;
+// Moves `targetPos` (the model's position) and `upNormal` to the ground below the character, or to the position the
+// tail is kept at (inlined in update when it is compiled: TailImpl makes it local to this file; provisional name).
+void CalcGround(TailImpl* self, const math::Vec3& modelPos, const math::Vec3& botPos, const GroundInfoEx* ground,
+                bool hasGround, math::Vec3* targetPos, math::Vec3* upNormal) {
     if (!fld::g_Manager->m_InBattle) {
+        math::Vec3 top(modelPos + math::Vec3(0.0f, 0.5f, 0.0f));
         f32 dist = math::Vec3(modelPos - botPos).Length() + 5.0f;
-        math::Vec3 rayStart = modelPos + math::Vec3(0.0f, 0.5f, 0.0f);
-        math::Vec3 rayEnd(rayStart._v - vmulq_n_f32(upNormal._v, dist));
-        rayEnd._v = vsetq_lane_f32(0.0f, rayEnd._v, 3);
+        math::Vec3 rayStart;
+        math::Vec3 rayEnd;
+        rayStart = top;
+        rayEnd = top - *upNormal * dist;
 
-        if (!pouch::g_PouchData->gameoverNoCheck) {
-            math::Vec3 lateral(chr->m_HitWidth * 0.5f * 0.5f, 0.0f, 0.0f);
+        bool found = false;
+        math::Vec3 bestNormal;
+        math::Vec3 bestPos;
+        if (!fld::IsGameoverNoCheck()) {
+            f32 width = self->m_Chr->m_HitWidth * 0.5f;
+            math::Vec3 lateral(width * 0.5f, 0.0f, 0.0f);
             if (g_Wld != nullptr && g_Wld->m_GfxObj != nullptr) {
                 if (gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d()) {
-                    lateral = camera->m_InvViewMtx.TransformNormal(lateral);
+                    lateral._v = camera->m_InvViewMtx.TransformNormal(lateral)._v;
                 }
             }
 
             f32 bestDist = 3.4028235e+38f;
-            bool found = false;
-            math::Vec3 bestPos(0.0f, 0.0f, 0.0f);
-            math::Vec3 bestNormal(0.0f, 0.0f, 0.0f);
 
             for (s32 i = 0; i < 4; i++) {
                 f32 ratio = static_cast<f32>(i) / -3.0f + 1.0f;
@@ -259,47 +248,219 @@ void Tail::update() {
                 }
             }
 
-            if (found && bestPos.get_y() <= rayStart.get_y()) {
-                if (hasGround) {
-                    bestPos.set_y(bestPos.get_y() + ground->delta.get_y());
-                }
-                targetPos = bestPos;
-                upNormal = bestNormal;
-                resolvedPos = true;
-            }
+            // FAKE: two empty barriers, the registers of `found` and `targetPos` (docs/FAKES.md).
+            FAKE_BARRIER();
+            FAKE_BARRIER();
+            found = !(bestPos.get_y() > top.get_y()) && found;
         }
-
-        if (!resolvedPos && !fld::g_Manager->m_InBattle && !pouch::g_PouchData->gameoverNoCheck) {
+        if (!found && !fld::g_Manager->m_InBattle && !fld::IsGameoverNoCheck()) {
             if (DynamicCast<fld::player::Player>(self->m_Chr) != nullptr) {
-                targetPos = rayEnd;
+                // FAKE: a variable nothing uses, so that this block stays one block (docs/FAKES.md)
+                for (s32 i = 0; i < 2; i++) {
+                    __attribute__((annotate(""))) char unused;
+                }
+                targetPos->_v = rayEnd._v;
             }
-            resolvedPos = true;
+            return;
+        }
+        if (found) {
+            if (hasGround) {
+                bestPos.set_y(bestPos.get_y() + ground->delta.get_y());
+            }
+            targetPos->_v = bestPos._v;
+            upNormal->_v = bestNormal._v;
+            return;
         }
     }
 
-    if (!resolvedPos) {
-        if (self->m_HasPosY) {
-            targetPos.set_y(self->m_PosY);
-            self->m_Points.clear();
-        } else if (self->m_HasFixPos) {
-            targetPos = self->m_FixPos;
-            self->m_Points.clear();
-        } else {
-            targetPos.set_y(modelPos.get_z() > 10.0f ? -5.0f : 0.0f);
+    if (self->m_HasPosY) {
+        targetPos->set_y(self->m_PosY);
+        self->m_Points.clear();
+    } else if (self->m_HasFixPos) {
+        targetPos->_v = self->m_FixPos._v;
+        self->m_Points.clear();
+    } else {
+        targetPos->set_y(modelPos.get_z() > 10.0f ? -5.0f : 0.0f);
+    }
+}
+
+// Moves the tail's joints from where they were towards `targets`, writes them to the locators and keeps them for the
+// next frame (inlined in update at the link; provisional name).
+void PlaceLocators(Tail* tail, std::vector<gfx::lct::Locator*>::iterator locators,
+                   std::vector<gfx::lct::Locator*>::iterator locatorsEnd,
+                   std::vector<nn::util::MatrixRowMajor4x3fType> targets,
+                   const nn::util::Quaternion& targetQuat) {
+    TailImpl* self = reinterpret_cast<TailImpl*>(tail);
+    size_t count = locatorsEnd - locators;
+    size_t lastIdx = count - 1;
+
+    if (self->m_Points.empty()) {
+        for (size_t k = 0; k < count; k++) {
+            self->m_Points.emplace_back(targets[k]);
         }
     }
+
+    for (size_t k = 0; k < count; k++) {
+        const nn::util::MatrixRowMajor4x3fType& target = targets[k];
+        const float32x4_t* in = target._m.val;
+        const float32x4_t prevRow = self->m_Points[k]._m.val[3];
+        FAKE_USE_VOLATILE(in);  // FAKE: the address is formed before the last-row test (docs/FAKES.md)
+        nn::util::Float3 rows[4];
+        // Every joint starts from its target's rows; the last one is turned as well.
+        const float32x4_t row0 = in[0];
+        const float32x4_t row1 = in[1];
+        const float32x4_t row2 = in[2];
+        const float32x4_t row3 = in[3];
+        nn::util::VectorStore(&rows[0], nn::util::Vector3fType{row0});
+        nn::util::VectorStore(&rows[1], nn::util::Vector3fType{row1});
+        nn::util::VectorStore(&rows[2], nn::util::Vector3fType{row2});
+        nn::util::VectorStore(&rows[3], nn::util::Vector3fType{row3});
+        if (k == lastIdx) {
+            self->m_Quat = math::Quat::Lerp(self->m_Quat, targetQuat, 0.5f);
+            math::Mtx43 turn;
+            turn.SetRotate(self->m_Quat);
+            // The rows are read again after m_Quat is stored: the x row through `in`, the others through targets[k]
+            // (FAKE, docs/FAKES.md), whose address main forms before the loop.
+            const float32x4_t* own = targets[k]._m.val;
+            const float32x4_t pos = own[3];
+            float32x4x4_t out = nn::util::neon::MatrixMultiply4x3(float32x4x4_t{in[0], own[1], own[2], pos}, turn._m);
+            nn::util::VectorStore(&rows[0], nn::util::Vector3fType{out.val[0]});
+            nn::util::VectorStore(&rows[1], nn::util::Vector3fType{out.val[1]});
+            nn::util::VectorStore(&rows[2], nn::util::Vector3fType{out.val[2]});
+            nn::util::VectorStore(&rows[3], nn::util::Vector3fType{pos});
+        }
+        nn::util::Float3 prevPos;
+        nn::util::VectorStore(&prevPos, nn::util::Vector3fType{prevRow});
+        f32 camAngle = self->m_Chr->m_ModelLoads.m_Model->getCamAngle();
+        math::Mtx43 camRot(RotateXyz(math::Vec3(0.0f, -nn::util::DegreeToRadian(camAngle), 0.0f)._v));
+        math::Vec3 dirZ = camRot.Transform(math::Vec3(nn::util::Vector3f::ConstantUnitZ));
+        nn::util::Float3 dir;
+        nn::util::VectorStore(&dir, nn::util::Vector3fType{dirZ._v});
+        f32 ax = std::fabs(dir.x);
+        f32 ay = std::fabs(dir.y);
+        f32 az = std::fabs(dir.z);
+
+        f32 step = static_cast<f32>(k + 1);
+        rows[3].x = (rows[3].x - prevPos.x) * (ax + std::pow(0.82f, step) * (1.0f - ax)) + prevPos.x;
+        rows[3].y = (rows[3].y - prevPos.y) * (ay + (1.0f - ay)) + prevPos.y;
+        rows[3].z = (rows[3].z - prevPos.z) * (az + std::pow(0.82f, step) * (1.0f - az)) + prevPos.z;
+
+        nn::util::MatrixRowMajor4x3fType world;
+        world._m.val[0] = LoadRow(rows[0]);
+        world._m.val[1] = LoadRow(rows[1]);
+        world._m.val[2] = LoadRow(rows[2]);
+        world._m.val[3] = LoadRow(rows[3]);
+        SetWorldMatrix(locators[k], world);
+        gfx::lct::Locator* locator = locators[k];
+        locator->m_SetsWorldMatrix = true;
+        locator->m_SetsTranslation = false;
+        locator->m_AddsTranslation = false;
+        locators[k]->m_IsEnabled = true;
+    }
+
+    self->m_Points.clear();
+    for (size_t k = 0; k < count; k++) {
+        self->m_Points.emplace_back(locators[k]->m_WorldMatrix);
+    }
+
+    self->m_IsFront = self->m_Chr->m_Direction.isFrontFace();
+}
+
+// 0x7100943984
+void Tail::update() {
+    TailImpl* self = reinterpret_cast<TailImpl*>(this);
+
+    if (!self->m_CheckedMobjOrItem) {
+        if (DynamicCast<fld::mobj::Mobj>(self->m_Chr) != nullptr ||
+            DynamicCast<fld::item::Item>(self->m_Chr) != nullptr) {
+            self->m_IsMobjOrItem = true;
+        }
+        self->m_CheckedMobjOrItem = true;
+    }
+    if (self->m_IsMobjOrItem) {
+        return;
+    }
+
+    bool modelChanged = false;
+    if (base::Model* model = self->m_Chr->m_ModelLoads.m_Model.get()) {
+        if (gfx::models::DefaultObj* obj = model->getCurrentObj()) {
+            modelChanged = self->m_ModelName.compare(obj->m_G3dFile->GetName()) != 0;
+            self->m_ModelName.assign(obj->m_G3dFile->GetName());
+        }
+    }
+
+    if (!HasTailModel(self->m_Chr)) {
+        self->m_Frame = 0;
+        return;
+    }
+
+    std::vector<gfx::lct::Locator*> locators;
+    {
+        char lctName[0x100];
+        self->m_Frame++;
+        gfx::models::DefaultObj* lctObj = self->m_Chr->m_ModelLoads.m_Model->getCurrentObj();
+        bool added = false;
+        for (s32 i = 1;; i++) {
+            std::snprintf(lctName, sizeof(lctName), "Lct_Body%d_Jnt", i);
+            gfx::lct::Manager* manager = lctObj->m_Locators;
+            s32 boneIdx = gfx::lct::FindBoneIndex(manager->m_Skeleton, lctName);
+            if (boneIdx < 0) {
+                if (added) {
+                    return;
+                }
+                break;
+            }
+            gfx::lct::Locator* locator = manager->findLocator(boneIdx);
+            if (locator == nullptr) {
+                locator = lctObj->m_Locators->add(boneIdx);
+                added = true;
+            }
+            locators.emplace_back(locator);
+        }
+    }
+
+    Chr* chr = self->m_Chr;
+    GroundInfoEx* ground = reinterpret_cast<GroundInfoEx*>(chr->m_GroundInfo);
+    bool hasGround = ground != nullptr && ground->isResolved;
+
+    base::Srt& srt = self->m_Chr->m_ModelLoads.m_Model->getSrt();
+    math::Vec3 modelPos(srt.m_Pos->m_Vec);
+
+    math::Vec3 topPos(nn::util::Vector3f::ConstantZero._v);
+    math::Vec3 botPos(topPos);
+    if (g_Wld != nullptr && g_Wld->m_GfxObj != nullptr) {
+        if (gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d()) {
+            const nn::g3d::Plane* planes = reinterpret_cast<const nn::g3d::Plane*>(
+                reinterpret_cast<const u8*>(&camera->m_RenderView) + 0x20);
+            nn::g3d::Plane topPlane = planes[4];
+            nn::g3d::Plane botPlane = planes[5];
+            float32x4_t unitY = nn::util::Vector3f::ConstantUnitY._v;
+
+            f32 denomTop = vget_lane_f32(nn::util::neon::VectorDot(topPlane.normal._v, unitY), 0);
+            f32 numTop = -topPlane.distance -
+                         vget_lane_f32(nn::util::neon::VectorDot(modelPos._v, topPlane.normal._v), 0);
+            topPos._v = vaddq_f32(modelPos._v, vmulq_n_f32(unitY, numTop / denomTop));
+
+            f32 denomBot = vget_lane_f32(nn::util::neon::VectorDot(botPlane.normal._v, vnegq_f32(unitY)), 0);
+            f32 numBot = -botPlane.distance -
+                         vget_lane_f32(nn::util::neon::VectorDot(modelPos._v, botPlane.normal._v), 0);
+            botPos._v = vsubq_f32(modelPos._v, vmulq_n_f32(unitY, numBot / denomBot));
+        }
+    }
+
+    math::Vec3 upNormal(nn::util::Vector3f::ConstantUnitY._v);
+    math::Vec3 targetPos = modelPos;
+    CalcGround(self, modelPos, botPos, ground, hasGround, &targetPos, &upNormal);
 
     for (size_t k = 0; k < locators.size(); k++) {
         locators[k]->m_IsEnabled = false;
-        locators[k]->setWorldMatrix(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
+        SetWorldMatrix(locators[k], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
     }
 
     bool stopTail = false;
     if (!self->m_Enabled) {
         stopTail = true;
-    } else if (!fld::g_Manager->m_InBattle &&
-               static_cast<s32>(fld::g_Manager->m_NpcManager->m_BattleEntries.size()) <= 0 &&
-               !fld::g_Manager->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck) {
+    } else if (!fld::g_Manager->isBattle()) {
         Ride* ride = self->m_Chr->m_Ride;
         if (ride != nullptr && ride->chr.get() != nullptr) {
             stopTail = true;
@@ -307,6 +468,11 @@ void Tail::update() {
     }
 
     if (stopTail) {
+        // FAKE: 4 empty barriers, the locators' begin is reloaded first after CalcGround (docs/FAKES.md).
+        FAKE_BARRIER();
+        FAKE_BARRIER();
+        FAKE_BARRIER();
+        FAKE_BARRIER();
         self->m_Points.clear();
         return;
     }
@@ -330,121 +496,61 @@ void Tail::update() {
     gfx::lct::Locator* firstLct = locators[0];
     math::Vec3 curBonePos(firstLct->m_Skeleton->GetWorldMtxArray()[firstLct->m_BoneIndex]._m.val[3]);
 
-    f32 moveRate = self->m_Chr->m_MoveSpeed + self->m_Chr->m_MoveSpeed;
-    f32 swayWeight = 1.0f;
-    if (moveRate >= 0.0f) {
-        if (moveRate > 1.0f) {
-            moveRate = 1.0f;
-        }
-        swayWeight = 1.0f - moveRate;
+    if (targetPos.get_y() < topPos.get_y() && topPos.get_y() < curBonePos.get_y()) {
+        curBonePos.set_y(topPos.get_y());
     }
 
     std::vector<nn::util::MatrixRowMajor4x3fType> targets;
-    math::Quat targetQuat(1.0f, 1.0f, 1.0f, 1.0f);
+    nn::util::Quaternion targetQuat;
 
-    if (count != 0) {
-        const auto& bone2 = locators[count - 2]->m_Skeleton->GetWorldMtxArray()[locators[count - 2]->m_BoneIndex];
-        const auto& boneLast = locators[lastIdx]->m_Skeleton->GetWorldMtxArray()[locators[lastIdx]->m_BoneIndex];
-        math::Vec3 basePos(targetPos._v + vsubq_f32(bone2._m.val[3], boneLast._m.val[3]));
+    float32x4_t bone2 = locators[count - 2]->m_Skeleton->GetWorldMtxArray()[locators[count - 2]->m_BoneIndex]._m.val[3];
+    float32x4_t boneLast = locators[lastIdx]->m_Skeleton->GetWorldMtxArray()[locators[lastIdx]->m_BoneIndex]._m.val[3];
+    math::Vec3 basePos(targetPos._v + vsubq_f32(bone2, boneLast));
+    // The third and fourth joints from the end stand between the foot of the tail and the first joint.
+    math::Vec3 joint3 = basePos + (curBonePos - basePos) / 3.0f;
+    math::Vec3 joint4 = basePos + (curBonePos - basePos) * 2.0f / 3.0f;
 
-        if (targetPos.get_y() < topPos.get_y() && topPos.get_y() < curBonePos.get_y()) {
-            curBonePos.set_y(topPos.get_y());
-        }
-        math::Vec3 span = curBonePos - basePos;
-        math::Vec3 third1 = span * (1.0f / 3.0f);
-        math::Vec3 third2 = (span + span) * (1.0f / 3.0f);
+    f32 moveRate = self->m_Chr->m_MoveSpeed * 2.0f;
+    f32 swayWeight = 1.0f - (moveRate < 0.0f ? 0.0f : moveRate > 1.0f ? 1.0f : moveRate);
 
-        for (size_t k = 0; k < count; k++) {
-            const nn::util::MatrixRowMajor4x3fType& wm =
-                locators[k]->m_Skeleton->GetWorldMtxArray()[locators[k]->m_BoneIndex];
-            nn::util::MatrixRowMajor4x3fType m = wm;
+    size_t k = 0;
+    gfx::lct::Locator** locator = locators.data();
+    for (; k < count; k++, locator++) {
+        f32 rate = static_cast<f32>(k) / static_cast<f32>(lastIdx);
+        const nn::util::MatrixRowMajor4x3fType& wm =
+            (*locator)->m_Skeleton->GetWorldMtxArray()[(*locator)->m_BoneIndex];
+        nn::util::MatrixRowMajor4x3fType m = wm;
+        math::Vec3 pt(wm._m.val[3]);
 
-            f32 swayAmt = swayWeight * std::sin(static_cast<f32>(self->m_Frame) * 0.1f) * 0.1f *
-                          std::sin(nn::util::FloatPi * (static_cast<f32>(k) / static_cast<f32>(lastIdx)));
-            math::Vec3 sway(0.0f, 0.0f, 0.0f);
-            if (g_Wld != nullptr && g_Wld->m_GfxObj != nullptr) {
-                if (gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d()) {
-                    sway = camera->m_InvViewMtx.TransformNormal(math::Vec3(swayAmt, 0.0f, 0.0f));
-                }
-            }
-
-            math::Vec3 pt = math::Vec3(wm._m.val[3]);
-            if (k == lastIdx) {
-                targetQuat = math::Quat(nn::util::neon::QuaternionMakeVectorRotation(
-                    nn::util::Vector3f::ConstantUnitY._v, upNormal._v));
-            }
-            if (k == count - 1) {
-                pt = targetPos;
-            }
-            if (k == count - 2) {
-                pt = basePos;
-            }
-            if (k == count - 3) {
-                pt = basePos + third1;
-            }
-            if (k == count - 4) {
-                pt = basePos + third2;
-            }
-
-            m._m.val[3] = vaddq_f32(sway._v, pt._v);
-            targets.push_back(m);
-        }
-
-        if (self->m_Points.empty()) {
-            for (const nn::util::MatrixRowMajor4x3fType& m : targets) {
-                self->m_Points.push_back(m);
+        math::Vec3 sway(swayWeight * (std::sin(static_cast<f32>(self->m_Frame) * 0.1f) * 0.1f *
+                                      std::sin(nn::util::FloatPi * rate)),
+                        0.0f, 0.0f);
+        if (g_Wld != nullptr && g_Wld->m_GfxObj != nullptr) {
+            if (gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d()) {
+                sway._v = camera->m_InvViewMtx.TransformNormal(sway)._v;
             }
         }
+
+        if (k == lastIdx) {
+            pt._v = targetPos._v;
+            targetQuat = math::Quat(nn::util::neon::QuaternionMakeVectorRotation(
+                math::Vec3(0.0f, 1.0f, 0.0f)._v, upNormal._v));
+        }
+        if (k == count - 2) {
+            pt._v = basePos._v;
+        }
+        if (k == count - 3) {
+            pt._v = joint3._v;
+        }
+        if (k == count - 4) {
+            pt._v = joint4._v;
+        }
+
+        m._m.val[3] = vaddq_f32(sway._v, pt._v);
+        targets.emplace_back(m);
     }
 
-    if (count != 0) {
-        for (size_t k = 0; k < count; k++) {
-            nn::util::MatrixRowMajor4x3fType out = targets[k];
-            if (k == lastIdx) {
-                self->m_Quat = math::Quat::Lerp(self->m_Quat, targetQuat, 0.5f);
-                math::Mtx43 qMtx;
-                qMtx.SetRotate(self->m_Quat);
-                out._m = nn::util::neon::MatrixMultiply4x3(targets[k]._m, qMtx._m);
-                out._m.val[3] = targets[k]._m.val[3];
-            }
-
-            base::Model* curModel = self->m_Chr->m_ModelLoads.m_Model.get();
-            f32 camAngle = curModel->getCamAngle();
-
-            math::Mtx43 camRot;
-            SetRotateXyz(camRot, math::Vec3(0.0f, nn::util::DegreeToRadian(-camAngle), 0.0f));
-            math::Vec3 dirZ = camRot.TransformNormal(math::Vec3(nn::util::Vector3f::ConstantUnitZ._v));
-
-            f32 ax = std::fabs(dirZ.get_x());
-            f32 ay = std::fabs(dirZ.get_y());
-            f32 az = std::fabs(dirZ.get_z());
-
-            math::Vec3 prevPos(self->m_Points[k]._m.val[3]);
-            math::Vec3 nextPos(out._m.val[3]);
-            math::Vec3 pos;
-            f32 dampX = std::pow(0.82f, static_cast<f32>(k + 1));
-            pos.set_x(prevPos.get_x() + (nextPos.get_x() - prevPos.get_x()) * (ax + dampX * (1.0f - ax)));
-            pos.set_y(prevPos.get_y() + (nextPos.get_y() - prevPos.get_y()) * (ay + 1.0f * (1.0f - ay)));
-            f32 dampZ = std::pow(0.82f, static_cast<f32>(k + 1));
-            pos.set_z(prevPos.get_z() + (nextPos.get_z() - prevPos.get_z()) * (az + dampZ * (1.0f - az)));
-            out._m.val[3] = pos._v;
-
-            locators[k]->setWorldMatrix(out);
-            locators[k]->m_SetsWorldMatrix = true;
-            locators[k]->m_SetsTranslation = false;
-            locators[k]->m_AddsTranslation = false;
-            locators[k]->m_IsEnabled = true;
-        }
-
-        self->m_Points.clear();
-        for (gfx::lct::Locator* lct : locators) {
-            self->m_Points.push_back(lct->m_WorldMatrix);
-        }
-    } else {
-        self->m_Points.clear();
-    }
-
-    self->m_IsFront = self->m_Chr->m_Direction.isFrontFace();
+    PlaceLocators(this, locators.begin(), locators.end(), std::move(targets), targetQuat);
 }
 
 }  // namespace chr

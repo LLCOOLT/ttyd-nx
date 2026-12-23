@@ -588,7 +588,7 @@ public:
     void postCollision(Player* player) override;  // 0x71008f2968
     void exit(Player* player) override;           // 0x71008f296c
 
-    std::string m_Anime;         // 0x50: the animation update compares and sets
+    std::string m_BarShape;      // 0x50: the bar's "BB_Grab" shape, which update keeps the player inside
     f32 m_Side = 0.0f;           // 0x68: 1 after enter; update tests its sign
     u8 pad_6c[0x70 - 0x6c];
 };

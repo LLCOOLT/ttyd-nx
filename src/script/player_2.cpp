@@ -743,7 +743,7 @@ void RollWork::updateSpeed(Player* player) {
         math::MoveDir(velDir, 1.0f, velAngle);
 
         const collision::hit::HitInfoList& infos = player->m_HitShape->hitInfos();
-        const std::vector<collision::hit::HitInfoUnit*>& units = infos.m_Units;
+        const std::vector<collision::hit::HitInfoUnit*>& units = infos.getUnits();
 
         std::vector<collision::hit::HitInfoUnit*>::const_iterator floorIt =
             std::find_if(units.begin(), units.end(), [](const collision::hit::HitInfoUnit* unit) {
@@ -800,6 +800,7 @@ void RollWork::updateSpeed(Player* player) {
             std::find_if(units.begin(), units.end(), [](const collision::hit::HitInfoUnit* unit) {
                 return unit->m_Group == 9 && unit->getType() == collision::hit::HIT_TYPE_MESH;
             });
+        // FAKE: the end is read again through the accessor (docs/FAKES.md).
         bool ceilFound = ceilIt != infos.getUnits().end();
         if (ceilFound && (player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0) {
             unused3c = true;

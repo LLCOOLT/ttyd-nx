@@ -364,7 +364,7 @@ inline void nvnCommandBufferBindChannelMaskState(NVNcommandBuffer* commandBuffer
 }
 
 // Device and queue set-up (gfx::Manager::initialize). Names are NVN's; the pointers' arguments
-// were read off the call sites.
+// were read off the call sites, their names off the strings main's loader (0x7100200240) looks each pointer up by.
 struct NVNqueue;
 struct NVNqueueBuilder {
     char reserved[0x40];
@@ -374,14 +374,13 @@ extern void (*pfnc_nvnDeviceGetInteger)(const NVNdevice* device, int pname, int*
 extern void (*pfnc_nvnQueueBuilderSetDevice)(NVNqueueBuilder* builder, NVNdevice* device);  // 0x7102501470
 extern void (*pfnc_nvnQueueBuilderSetDefaults)(NVNqueueBuilder* builder);  // 0x7102501478
 extern void (*pfnc_nvnQueueBuilderSetCommandMemorySize)(NVNqueueBuilder* builder, unsigned long size);  // 0x7102501488
-extern void (*pfnc_nvnQueueBuilderSetComputeMemorySize)(NVNqueueBuilder* builder, unsigned long size);  // 0x71025014b0
+extern void (*pfnc_nvnQueueBuilderSetCommandFlushThreshold)(NVNqueueBuilder* builder, unsigned long threshold);  // 0x71025014b0
 extern unsigned long (*pfnc_nvnQueueBuilderGetQueueMemorySize)(const NVNqueueBuilder* builder);  // 0x71025014a0
 extern void (*pfnc_nvnQueueBuilderSetQueueMemory)(NVNqueueBuilder* builder, void* memory, unsigned long size);  // 0x71025014a8
 extern int (*pfnc_nvnQueueInitialize)(NVNqueue* queue, const NVNqueueBuilder* builder);  // 0x7102501508
-// The colours (RGBA) and the depth the device clears a format to by default (provisional names:
-// a format and four floats, and one float).
-extern void (*pfnc_nvnDeviceSetFastClearColor)(NVNdevice* device, const float* color, int format);  // 0x71025013e8
-extern void (*pfnc_nvnDeviceSetFastClearDepth)(NVNdevice* device, float depth);  // 0x7102501400
+// Tell the device a colour (RGBA, with the format it is for) or a depth that clears are to be fast for.
+extern void (*pfnc_nvnDeviceRegisterFastClearColor)(NVNdevice* device, const float* color, int format);  // 0x71025013e8
+extern void (*pfnc_nvnDeviceRegisterFastClearDepth)(NVNdevice* device, float depth);  // 0x7102501400
 
 inline void nvnDeviceSetDepthMode(NVNdevice* device, int mode) { pfnc_nvnDeviceSetDepthMode(device, mode); }
 inline void nvnDeviceGetInteger(const NVNdevice* device, int pname, int* value) {
@@ -394,8 +393,8 @@ inline void nvnQueueBuilderSetDefaults(NVNqueueBuilder* builder) { pfnc_nvnQueue
 inline void nvnQueueBuilderSetCommandMemorySize(NVNqueueBuilder* builder, unsigned long size) {
     pfnc_nvnQueueBuilderSetCommandMemorySize(builder, size);
 }
-inline void nvnQueueBuilderSetComputeMemorySize(NVNqueueBuilder* builder, unsigned long size) {
-    pfnc_nvnQueueBuilderSetComputeMemorySize(builder, size);
+inline void nvnQueueBuilderSetCommandFlushThreshold(NVNqueueBuilder* builder, unsigned long threshold) {
+    pfnc_nvnQueueBuilderSetCommandFlushThreshold(builder, threshold);
 }
 inline unsigned long nvnQueueBuilderGetQueueMemorySize(const NVNqueueBuilder* builder) {
     return pfnc_nvnQueueBuilderGetQueueMemorySize(builder);
@@ -406,10 +405,10 @@ inline void nvnQueueBuilderSetQueueMemory(NVNqueueBuilder* builder, void* memory
 inline int nvnQueueInitialize(NVNqueue* queue, const NVNqueueBuilder* builder) {
     return pfnc_nvnQueueInitialize(queue, builder);
 }
-inline void nvnDeviceSetFastClearColor(NVNdevice* device, const float* color, int format) {
-    pfnc_nvnDeviceSetFastClearColor(device, color, format);
+inline void nvnDeviceRegisterFastClearColor(NVNdevice* device, const float* color, int format) {
+    pfnc_nvnDeviceRegisterFastClearColor(device, color, format);
 }
-inline void nvnDeviceSetFastClearDepth(NVNdevice* device, float depth) { pfnc_nvnDeviceSetFastClearDepth(device, depth); }
+inline void nvnDeviceRegisterFastClearDepth(NVNdevice* device, float depth) { pfnc_nvnDeviceRegisterFastClearDepth(device, depth); }
 
 struct NVNbuffer;
 typedef unsigned long long NVNbufferAddress;

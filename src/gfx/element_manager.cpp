@@ -8,6 +8,7 @@
 #include "gfx/element.h"
 #include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
+#include "gfx/models/debug_element.h"
 #include "gfx/util/state.h"
 
 namespace gfx {
@@ -124,6 +125,20 @@ s32 Manager::pickup(List* list, const Filter& filter) const {
     }
     std::sort(list->m_Elements.begin(), list->m_Elements.end(),
               [](const Element* a, const Element* b) { return a->m_Depth > b->m_Depth; });
+    return list->m_Elements.size();
+}
+
+s32 Manager::pickupUnsorted(List* list, const Filter& filter) const {
+    list->m_Elements.clear();
+    list->m_Manager = this;
+    list->m_DrawStep = m_DrawStep;
+    list->m_IsDrawn = false;
+    for (s32 i = 0; i < m_ElementCount; i++) {
+        const Element* element = &m_Elements[i];
+        if (filter(element)) {
+            list->add(element);
+        }
+    }
     return list->m_Elements.size();
 }
 
@@ -623,4 +638,12 @@ void Manager::drawTask(void* arg) {
 }
 
 }  // namespace element
+
+namespace models {
+
+bool IsDebugElementShown() {
+    return false;
+}
+
+}  // namespace models
 }  // namespace gfx

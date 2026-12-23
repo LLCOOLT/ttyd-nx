@@ -199,7 +199,13 @@ const u32 OUTSIDE_NO_TOUCH_ITEM = 0x100;
 // Constants of the player's actions (0x7100ed3ad0, 0x50 bytes of read-only data that the states
 // and the state manager read; only the members used are named).
 struct ActionParam {
-    u8 pad_0[0x18];
+    u8 pad_0[0x4];
+    // The shapes "hammer_impact" and "hammer_shake" of the hammer's hit (Player::updateHammerHit).
+    f32 hammerImpactHeight;  // 0x4
+    f32 hammerShakeHeight;   // 0x8
+    f32 hammerImpactRadius;  // 0xc
+    f32 hammerShakeRadius;   // 0x10
+    u8 pad_14[0x18 - 0x14];
     u32 hammerEndFrames;  // 0x18
     // 0x1c (1.5f): from where the hammer's swing meets walls when nothing is near (HitHammerMesh; name invented).
     f32 hammerReachFrame;
@@ -263,7 +269,7 @@ struct MoveWork {
     f32 kaitenLv3EndWait = 500.0f;                        // 0x84
     f32 unk_88 = 0.01f;                                   // 0x88
     u32 hammerLevel = 0;  // 0x8c: the hammer's level when set; 0 takes it from the pouch
-    bool unk_90 = true;            // 0x90
+    bool hammerStop25 = true;  // 0x90: the hammer's stop has a step between 2 and 3, "停止25" (name invented)
     f32 unk_94 = 127.0f / 3.0f;    // 0x94
     bool unk_98 = false;           // 0x98
     f32 breathLen = 0.3f;     // 0x9c
@@ -1178,7 +1184,7 @@ public:
     }
 
     struct {
-    // Cleared in one piece, apart from the switches after them.
+    // FAKE: the array clears them in one piece, apart from the switches after them (docs/FAKES.md).
     union {
         bool m_ActionSwitches[0xb] = {};  // 0xf20
         struct {
@@ -1321,7 +1327,7 @@ public:
     bool m_MovePowerForPaperModeGame = false;  // 0x1164
     u8 pad_1165[0x1168 - 0x1165];
     f32 m_StickMoveScale = 1.0f;    // 0x1168
-    // 0x116c: negative, positive. The constructor clears them one by one.
+    // 0x116c: negative, positive. FAKE: the union has them cleared one by one (docs/FAKES.md).
     union {
         bool m_DisableMoveX[2];
         struct {

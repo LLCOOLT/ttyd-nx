@@ -666,8 +666,8 @@ void PeraObjShadow::calc() {
                 component->m_FitsCircle = !m_DisableScaleOffsetVolumeForNpc;
             }
             caster.m_HasSkinnedShape = component->calcShadowMtxs(
-                m_NearOffset, m_FarDepth, m_Channels[caster.m_Channel].m_ThresholdCutY, &hasShapes, &view, &proj,
-                lightRotation, lightDir);
+                &hasShapes, &view, &proj, lightRotation, lightDir, m_NearOffset, m_FarDepth,
+                m_Channels[caster.m_Channel].m_ThresholdCutY);
             if (!hasShapes) {
                 caster.m_Enable = false;
                 continue;

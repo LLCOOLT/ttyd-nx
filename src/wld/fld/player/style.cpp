@@ -14,6 +14,10 @@ namespace player {
 // FAKE: see player.h.
 bool SwitchOff() { return false; }
 
+// FAKE: see player.cpp (Player::updateVisibility).
+void SetSlitDepth(s32 depth) { g_MoveWork.slitDepth = depth; }
+bool IsNot(bool value) { return !value; }
+
 bool Player::isYoshiRide() const {
     return std::string_view(m_Style->m_Name) == "MarioYoshiRide";
 }

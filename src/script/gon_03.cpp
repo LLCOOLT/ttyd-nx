@@ -22,14 +22,9 @@
 
 #include <cmath>
 
-// FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
-// `direct` lines in data/lto_symbols.txt give them stand-ins, so the registration records take
-// their addresses with adrp/add as from the file that defines them.
-#define HIDDEN __attribute__((visibility("hidden")))
-
 namespace gon_03 {
 
-// The state of the senkaron (Sir Swoop's hammer bros. fight) the event sets up.
+// The state of the senkaron (the fight with a thousand Dull Bones, "honenoko") the event sets up.
 struct Senkaron {
     bool m_AttackStart;   // senkaronAttackStart
     bool m_ToEscape;      // senkaronToEscape
@@ -48,7 +43,7 @@ struct Senkaron {
 void initSenkaron();
 void updateSenkaron();
 
-// One bony beetle of the crowd (0x18 bytes; one per NPC, 0x7102609a50).
+// One Dull Bones of the crowd (0x18 bytes; one per NPC, 0x7102609a50).
 struct Karon {
     s8 state;    // 0x00: KARON_STATE_*
     f32 wait;    // 0x04: frames before it drops in, or before it turns
@@ -64,7 +59,7 @@ const s8 KARON_STATE_LEAVE = 'b';  // running off
 const s8 KARON_STATE_GONE = 'c';
 const u32 KARON_FLAG_BACKWARD = 1;  // faces away from where it walks
 
-// The beetles' states and the event's. Defined here, as in main, so the link internalises them and
+// The Karons' states and the event's. Defined here, as in main, so the link internalises them and
 // the update keeps them in registers across its stores (it reloads them only after calls).
 __attribute__((visibility("hidden"))) Karon* g_Karons = nullptr;       // 0x7102609a50
 __attribute__((visibility("hidden"))) Senkaron* g_Senkaron = nullptr;  // 0x7102609a58
@@ -99,7 +94,7 @@ static inline bool IsHammerImpact(wld::fld::player::Player* mario) {
            (mario->m_Flags->action & 2) != 0;
 }
 
-// Sets up the crowd: the state and the beetles, each hidden above the arena at a random place,
+// Sets up the crowd: the state and the Karons, each hidden above the arena at a random place,
 // waiting a random time to drop in.
 // 0x7100a32f00
 void gon_03::initSenkaron() {
@@ -136,7 +131,7 @@ void gon_03::initSenkaron() {
     senkaron->m_HammerHitCnt = 0;
 }
 
-// Whether Mario's hammer or his partner (Koops's shell) hits the beetle `pose`; `push` is how the
+// Whether Mario's hammer or his partner (Koops's shell) hits the Karon `pose`; `push` is how the
 // partner sends it sideways. Without a partner the hammer does not hit either.
 static inline bool IsHit(const wld::fld::nannpc::MassNpc& pose, f32& push, bool& hitByParty) {
     wld::fld::party::Party* party = wld::fld::g_Manager->m_PartyManager->m_Following;
@@ -162,7 +157,7 @@ static inline bool IsHit(const wld::fld::nannpc::MassNpc& pose, f32& push, bool&
     return false;
 }
 
-// The crowd's frame: the beetles drop in, chase and push Mario, are knocked flying by his hammer
+// The crowd's frame: the Karons drop in, chase and push Mario, are knocked flying by his hammer
 // (counted, and the first hit sounds) or by Koops's shell, and run off once the event lets them;
 // Mario is pushed towards the base point.
 // 0x7100a33210
@@ -171,7 +166,7 @@ void gon_03::updateSenkaron() {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     f32 width = mario->m_HitWidth;
     g_Senkaron->m_MarioPushed = false;
-    // Where the first beetle the hammer sent flying this frame was (y -1000: none).
+    // Where the first Karon the hammer sent flying this frame was (y -1000: none).
     snd::fnd::Vec3 hitPos(-1000.0f, -1000.0f, -1000.0f);
     if (IsShapeOn(reinterpret_cast<collision::object::ObjRoot*>(mario->m_HitShape)->FindShape("hammer_impact"))) {
         math::Vec3 head = mario->m_SystemCtrl->hammerHeadPos;
@@ -410,7 +405,7 @@ void gon_03::updateSenkaron() {
     mario->m_Position = pos;
 }
 
-// The thousand bony beetles of the senkaron.
+// The thousand Dull Bones of the senkaron.
 static const wld::fld::nannpc::Entry s_Entries[] = {
     {"ホネノコ1000体", "N_RunA1", 0.0f},
     {"ホネノコ1000体", "N_RunA1", 2.0f},

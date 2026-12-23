@@ -885,7 +885,7 @@ public:
     // (0x710078c3b0).
     void updateIcons(unit::BTLUNIT* unit);
 
-    Balloon m_Balloons[STATUS_ICON_BALLOON_MAX];  // 0x1f0
+    Balloon m_Balloons[STATUS_ICON_BALLOON_MAX] = {};  // 0x1f0
     // Counts the balloons taken (StatusIconDisp::m_Serial).
     u64 m_Serial = 0;  // 0x32650
     // 1 once setup has run; draw places the balloons only then.
@@ -1168,7 +1168,7 @@ public:
         f32 m_AngleSpeed;
         u8 m_Alpha;             // 0x78
         u8 pad_79[0x80 - 0x79];
-        util::Unowned<util::HandleBase> m_Effect;  // 0x80
+        util::Unowned<effect::EffectHandle> m_Effect;  // 0x80
         s32 m_Ap;               // 0xa0
         u8 pad_a4[0xb0 - 0xa4];
     };
@@ -1632,7 +1632,9 @@ const s32 DAMAGE_NUMBER_KIND_HEAL_FP = 5;
 // The numbers that rise from a unit (vtable 0x7100ee4658; src/wld/btl/ui/ui_damage.cpp).
 class UIDamage : public UIBase {
 public:
-    using UIBase::UIBase;
+    // In ui_damage.cpp: Manager::createUIs() (0x71006a605c) has it inlined at the link only, with
+    // the loop over the numbers kept.
+    explicit UIDamage(Manager* manager);
     ~UIDamage() override;
 
     const UIType* getType() override;
@@ -1660,17 +1662,14 @@ public:
     // The layouts of one number.
     struct Number {
         // DAMAGE_NUMBER_KIND_*: 0 while free.
-        s32 m_Kind = 0;           // 0x00
-        u8 pad_4[0x8 - 0x4];
-        UILayer* m_Damage = nullptr;    // Eff_Damage
-        UILayer* m_Recovery = nullptr;  // Eff_Recovery
-        u8 pad_18[0x20 - 0x18];
+        s32 m_Kind = 0;                 // 0x00
+        UILayer* m_Damage = nullptr;    // 0x08: Eff_Damage
+        UILayer* m_Recovery = nullptr;  // 0x10: Eff_Recovery
         // Where the number rises from, in the battle's world.
         math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x20
-        s32 m_Value = 0;            // 0x30
+        s32 m_Value = 0;              // 0x30
         // The number's text, expanded by UILayer::setText (0x100 units).
         char16_t m_Text[0x100] = {};  // 0x34
-        u8 pad_234[0x240 - 0x234];
     };
 
     // The first free number, after moving the depth of the shown ones on (0x710083da34).
@@ -1678,7 +1677,8 @@ public:
     // Shows `num` FP lost (0x710083ded4).
     void damageFP(f32 x, f32 y, f32 z, s32 num, bool isPlayer);
 
-    Number m_Numbers[DAMAGE_NUMBER_MAX];  // 0x1f0
+    // `= {}`: main sets each number's members in this class's constructor.
+    Number m_Numbers[DAMAGE_NUMBER_MAX] = {};  // 0x1f0
     // The depth the next number is drawn at (50 to 80).
     f32 m_Depth = 0.0f;  // 0x49f0
     // 1 once setup() has run.
@@ -1758,7 +1758,6 @@ public:
     // One button of the ring (0x240 bytes).
     struct Button {
         UILayer* m_Layer = nullptr;  // Btn_Main
-        u8 pad_8[0x10 - 0x8];
         math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x10
         math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x20
         // How far back on the ring the button is, 0 (front) to 1 (back).
@@ -1766,12 +1765,11 @@ public:
         char16_t m_Text[0x100] = {};  // 0x34
         // The button's texts are written (draw writes them once).
         bool m_TextSet = false;  // 0x234
-        u8 pad_235[0x240 - 0x235];
     };
 
     UILayer* m_Layout = nullptr;  // 0x1f0: Command_Layout
     u8 pad_1f8[0x200 - 0x1f8];
-    Button m_Buttons[RING_COMMAND_BUTTON_MAX];  // 0x200
+    Button m_Buttons[RING_COMMAND_BUTTON_MAX] = {};  // 0x200
     UILayer* m_ChangeButton = nullptr;  // 0xd40: Action_XY
     // The HP balloons of Mario and the partner (Balloon_CautionHP).
     UILayer* m_PinchPanel = nullptr;       // 0xd48

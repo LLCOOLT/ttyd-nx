@@ -113,6 +113,8 @@ public:
     // unit that builds a handle would emit an available_externally copy of the vtable, which
     // takes dso_local from it, and Manager::loadNow<ResElf> would store it through the GOT.
     ResHandle();
+    // FAKE: the vptr only, for BTLUNIT's constructor, which stores the fields itself (docs/FAKES.md).
+    explicit ResHandle(NoInit fields);
     explicit ResHandle(Res* res);
     // FAKE: tag selecting HandleBase::setLink() for Manager::load/loadNow existing-hit returns.
     ResHandle(Res* res, util::Handle<Res>::DeferredTag tag);

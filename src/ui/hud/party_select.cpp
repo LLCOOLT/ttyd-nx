@@ -373,17 +373,16 @@ void CloseWheel(PartySelect& p) {
 }
 
 
-// The offset at angle `deg` of the wheel, `w` by `h`: the cosine's part, then the sine's. Written out here (and only
-// inlined at the link) the two angle reductions become the one chain of selects main has.
-math::Vec2 WheelPos(f32 deg, s32 w, s32 h);
-math::Vec2 WheelPos(f32 deg, s32 w, s32 h) {
+// The place at angle `deg` of the wheel, `w` by `h` and `h` below the middle, in whole units: the cosine's part, then
+// the sine's.
+static math::Vec2 WheelPos(f32 deg, s32 w, s32 h) {
     f32 rad = nn::util::DegreeToRadian(deg);
     f32 fw = w;
     f32 c = nn::util::CosEst(rad);
-    f32 x = fw * c;
+    s32 x = fw * c;
     f32 fh = h;
-    f32 s = nn::util::SinEst(rad);
-    f32 y = fh * s;
+    s32 y = fh * nn::util::SinEst(rad);
+    y += h;
     return math::Vec2(x, y);
 }
 
@@ -401,13 +400,13 @@ void UpdateWheel(PartySelect& p) {
     s32 ry = static_cast<s32>((top.GetY() - bottom.GetY()) * 0.5f);
     const nn::util::Vector3f& right = LocatorPlace(p.m_Layer, "Lct_Right");
     const nn::util::Vector3f& left = LocatorPlace(p.m_Layer, "Lct_Left");
-    s32 rx = static_cast<s32>((right.GetX() - left.GetX()) * 0.5f);
+    f32 width = (right.GetX() - left.GetX()) * 0.5f;
     if (p.m_Count >= 1) {
         for (s32 i = 0; i < p.m_Count; i++) {
             s32 deg = static_cast<s32>(-90.0f - p.m_Angle + static_cast<f32>((360 * i) / p.m_Count));
-            math::Vec2 q = WheelPos(deg, rx, ry);
-            f32 x = static_cast<s32>(q.x);
-            f32 y = static_cast<s32>(q.y) + ry;
+            math::Vec2 q = WheelPos(deg, static_cast<s32>(width), ry);
+            f32 x = q.x;
+            f32 y = q.y;
             if (!p.m_Layer.m_Parts.empty()) {
                 const char* lct = PARTY_LOCATORS[p.m_Party[i]];
                 gfx::lct::Locator* loc = p.m_Layer.findLocator(lct);

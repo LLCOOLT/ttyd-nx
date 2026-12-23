@@ -456,11 +456,13 @@ inline void MatrixLookAtRightHanded(float32x4x4_t* pOut, float32x4_t eye, float3
     float32x4_t axisZ = VectorNormalize(&lengthSquared, vsubq_f32(eye, target));
     float32x4_t axisX = VectorNormalize(&lengthSquared, VectorCross(up, axisZ));
     float32x4_t axisY = VectorCross(axisZ, axisX);
-    // -eye is negated at the first dot, and the dots run x, z, y (both omni shadow setLight
-    // functions schedule from this order; base_nx's listener matrix is unaffected).
-    axisX = vsetq_lane_f32(vget_lane_f32(VectorDot(axisX, vnegq_f32(eye)), 1), axisX, 3);
-    axisZ = vsetq_lane_f32(vget_lane_f32(VectorDot(axisZ, vnegq_f32(eye)), 1), axisZ, 3);
-    axisY = vsetq_lane_f32(vget_lane_f32(VectorDot(axisY, vnegq_f32(eye)), 1), axisY, 3);
+    float32x4_t negEye = vnegq_f32(eye);
+    float32x2_t dotX = VectorDot(axisX, negEye);
+    float32x2_t dotY = VectorDot(axisY, negEye);
+    float32x2_t dotZ = VectorDot(axisZ, negEye);
+    axisX = vsetq_lane_f32(vget_lane_f32(dotX, 1), axisX, 3);
+    axisY = vsetq_lane_f32(vget_lane_f32(dotY, 1), axisY, 3);
+    axisZ = vsetq_lane_f32(vget_lane_f32(dotZ, 1), axisZ, 3);
     MatrixTranspose4x3(pOut, axisX, axisY, axisZ);
 }
 

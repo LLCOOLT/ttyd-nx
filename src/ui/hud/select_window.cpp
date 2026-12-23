@@ -2153,7 +2153,6 @@ end:
     return 0;
 }
 
-// 0x710099a140
 namespace {
 
 // Hides the scroll arrow on locator `name` until the map can scroll that way.
@@ -2178,6 +2177,7 @@ inline s32 CountEquippedBadges(const char* id) {
 
 }  // namespace
 
+// 0x710099a140
 void winLogMapOpen(WinWork* wp) {
     wp->logSubState = 0;
     wp->logState = 1;

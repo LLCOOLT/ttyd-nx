@@ -168,9 +168,11 @@ bool IsDecalShown(const DecalComponent* component, const DecalComponent::Decal& 
     bool locatorVisible = component->m_Model->m_Locators->isBoneVisible(boneIndex, true);
     nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel());
     const nn::g3d::ResShape* shape = g3dModel->GetShape(decal.m_ShapeIndex)->GetResource();
-    bool matVisible = g3dModel->IsMatVisible(shape->GetMaterialIndex());
+    if (!g3dModel->IsMatVisible(shape->GetMaterialIndex())) {
+        return false;
+    }
     bool boneVisible = g3dModel->IsBoneVisible(shape->GetBoneIndex());
-    return matVisible && locatorVisible && boneVisible && !decal.m_Hidden;
+    return locatorVisible && boneVisible && !decal.m_Hidden;
 }
 
 // Whether a model has decals and their data is up to date. FAKE: the helper is invented (main has
@@ -257,7 +259,20 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     return inverse;
 }
 
+// How the loop over a decal's shield tags goes on (the numbers are main's).
+enum ShieldTagCode : s32 {
+    SHIELD_TAG_LAST = 0x15,  // no room for another shield
+    SHIELD_TAG_NEXT = 0x16,  // no shield has the tag
+};
+
+// The resource of shape `index` of `model` (main has it inlined).
+// FAKE: `index` by reference only orders its load after the shape array's (docs/FAKES.md).
+const nn::g3d::ResShape* GetResShape(const nn::g3d::ModelObj* model, const s32& index) {
+    return model->GetShape(index)->GetResource();
+}
+
 // The world matrix of the bone that holds shape `shapeIndex`, by value (main has it inlined).
+// FAKE: both parameters by reference, which only orders their loads (docs/FAKES.md).
 nn::util::MatrixRowMajor4x3fType GetShapeMatrix(models::DefaultObj* const& model, const s32& shapeIndex) {
     s32 boneIndex =
         static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetShape(shapeIndex)->GetResource()->GetBoneIndex();
@@ -268,21 +283,6 @@ nn::util::MatrixRowMajor4x3fType GetShapeMatrix(models::DefaultObj* const& model
 void HideStorage(std::vector<s32>& values) {
     uintptr_t& begin = *reinterpret_cast<uintptr_t*>(&values);
     begin = __builtin_annotation(begin, "fake");
-}
-
-// Clears the texture handles of a decal's shields. FAKE: the helper is invented, as FlipBuffers (docs/FAKES.md).
-void ClearShields(UniformBlock* block) {
-    for (u64& handle : block->m_ShieldTextureHandles) {
-        handle = 0;
-    }
-}
-
-// Turns every constant buffer to its other half.
-template <size_t N>
-void FlipBuffers(UniformBuffer (&buffers)[N]) {
-    for (UniformBuffer& constants : buffers) {
-        constants.m_Current ^= 1;
-    }
 }
 
 // `v` with 1 in w, rebuilt from its two halves. FAKE: the helper is invented (main has it inlined).
@@ -313,6 +313,16 @@ const KindInfo s_KindInfos[DecalRenderer::KIND_COUNT] = {
     {"shadow", 0x48},        {"occlusion_ex", 0},    {"light", 0x10},
     {"kururin", 0x02},       {"dark_flame", 0x20},
 };
+
+// The kind called `name`; an unknown name counts as "_any" (main has it inlined, the loop unrolled).
+DecalRenderer::Kind FindKind(const char* name) {
+    for (s32 i = 0; i < DecalRenderer::KIND_COUNT; i++) {
+        if (std::strcmp(s_KindInfos[i].m_Name, name) == 0) {
+            return static_cast<DecalRenderer::Kind>(i);
+        }
+    }
+    return DecalRenderer::KIND_ANY;
+}
 
 }  // namespace
 
@@ -818,6 +828,29 @@ void DecalRenderer::drawPassIfShown(CommandBuffer& buffer, DrawPass pass) {
     }
 }
 
+// Whether the camera's near plane may cut the box of `decal`: the eye, in the box's space, is
+// within the box grown by the length of the near distance (moved into the box's space) and half
+// the box. Such a decal is drawn as a triangle over the screen.
+bool IsCameraInBox(const DecalRenderer::LocalData& decal, const Camera* camera) {
+    math::Vec3 eye = camera->m_View->m_Eye;
+    math::Vec3 p;
+    math::Vec3 q;
+    nn::util::VectorTransform(&p, eye, decal.m_InvBox);
+    eye.set_y(eye.get_y() + camera->m_Projection->m_Near * 1.01f);
+    nn::util::VectorTransform(&q, eye, decal.m_InvBox);
+    f32 r = (p - q).Length();
+    p.set_y(p.get_y() + 0.5f);
+    p = math::Vec3(std::fabs(p.get_x()), std::fabs(p.get_y()), std::fabs(p.get_z()));
+    math::Vec3 rest = math::Vec3(vdupq_n_f32(r + 0.5f)) - p;
+    // FAKE: one lane at a time (docs/FAKES.md): a single && of the three compares y and z in the other order.
+    bool inside = !(rest.get_x() < 0.0f);
+    bool insideY = !(rest.get_y() < 0.0f);
+    inside = inside && insideY;
+    bool insideZ = !(rest.get_z() < 0.0f);
+    inside = inside && insideZ;
+    return inside;
+}
+
 namespace {
 
 // The G-buffer or frame buffer targets a decal kind draws into (drawEx switches between them in
@@ -833,68 +866,50 @@ enum DecalTarget : s32 {
 // (8 bytes).
 struct DecalEntry {
     s32 m_Index;
-    bool m_OnForward;      // only on the forward receivers (the forward pass)
-    bool m_ExcludesMap;    // not on the map, the objects, the characters
-    bool m_ExcludesObj;
-    bool m_ExcludesChara;
+    bool m_OnForward = false;      // only on the forward receivers (the forward pass)
+    bool m_ExcludesMap = false;    // not on the map, the objects, the characters
+    bool m_ExcludesObj = false;
+    bool m_ExcludesChara = false;
 };
 
-// Whether the camera's near plane may cut the box of `decal`: the eye, in the box's space, is
-// within the box grown by the length of the near distance (moved into the box's space) and half
-// the box. Such a decal is drawn as a triangle over the screen.
-bool IsCameraInBox(const DecalRenderer::LocalData& decal, const Camera* camera) {
-    const nn::util::Vector3f& eye = camera->m_View->m_Eye;
-    f32 x = eye.GetX();
-    f32 y = eye.GetY();
-    f32 z = eye.GetZ();
-    f32 nearY = y + camera->m_Projection->m_Near * 1.01f;
-    // The inverse box matrix by row (x, y, z, translation).
-    const float32x4_t* m = decal.m_InvBox._m.val;
-    math::Vec4 p = math::Vec4(m[0]) * x + math::Vec4(m[1]) * y + math::Vec4(m[2]) * z + math::Vec4(m[3]);
-    math::Vec4 q = math::Vec4(m[0]) * x + math::Vec4(m[1]) * nearY + math::Vec4(m[2]) * z + math::Vec4(m[3]);
-    f32 reach = (p - q).Length() + 0.5f;
-    return !(reach - std::fabs(p.get_x()) < 0.0f) & !(reach - std::fabs(p.get_y() + 0.5f) < 0.0f) &
-           !(reach - std::fabs(p.get_z()) < 0.0f);
-}
-
-// Binds the camera's constants to slot 2 of the vertex and pixel stages.
-void BindCamera(CommandBuffer& buffer, Camera* camera) {
-    nn::gfx::GpuAddress address;
-    camera->m_Uniform.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, sizeof(Camera::Uniform));
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, sizeof(Camera::Uniform));
-}
-
-// Makes the depth buffer of `frame` the only render target.
-void SetDepthTarget(CommandBuffer& buffer, const FrameBuffer* frame) {
-    nn::gfx::DepthStencilView* depth = FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth);
-    if (depth != nullptr) {
-        nvnCommandBufferSetRenderTargets(buffer.currentNvn(), 0, nullptr, nullptr, depth->ToData()->pNvnTexture,
-                                         depth->ToData()->pNvnTextureView);
-    }
+// Forgets the states set last and takes drawEx's flags.
+void InitDrawCache(DecalRenderer::DrawCache& cache, bool usesReceiveMask, bool testsStencil) {
+    cache.m_Blend = nullptr;
+    cache.m_DepthStencil = nullptr;
+    cache.m_Rasterizer = nullptr;
+    cache.m_Shader = nullptr;
+    cache.m_TestsStencil = testsStencil;
+    cache.m_UsesReceiveMask = usesReceiveMask;
 }
 
 // Sets `state` unless it is the one set last.
 void SetBlend(CommandBuffer& buffer, DecalRenderer::DrawCache& cache, const nn::gfx::BlendState* state) {
     if (cache.m_Blend != state) {
         buffer.current().SetBlendState(state);
-        cache.m_Blend = state;
+        // FAKE: stored through a void pointer (docs/FAKES.md): keeps the stored state apart from the one that is set.
+        *reinterpret_cast<const void**>(&cache.m_Blend) = state;
+    }
+}
+
+void SetDepthStencil(CommandBuffer& buffer, DecalRenderer::DrawCache& cache, const nn::gfx::DepthStencilState* state) {
+    if (cache.m_DepthStencil != state) {
+        buffer.current().SetDepthStencilState(state);
+        cache.m_DepthStencil = state;
+    }
+}
+
+void SetRasterizer(CommandBuffer& buffer, DecalRenderer::DrawCache& cache, const nn::gfx::RasterizerState* state) {
+    if (cache.m_Rasterizer != state) {
+        buffer.current().SetRasterizerState(state);
+        cache.m_Rasterizer = state;
     }
 }
 
 void SetShader(CommandBuffer& buffer, DecalRenderer::DrawCache& cache, const std::shared_ptr<Shader>& shader) {
     if (cache.m_Shader != &shader) {
-        shader->load(buffer.current());
+        shader->m_Program->Load(&buffer.current());
         cache.m_Shader = &shader;
     }
-}
-
-void SetShaderFind(CommandBuffer& buffer, DecalRenderer::DrawCache& cache, const DecalShader& shader,
-                   std::initializer_list<s32> list) {
-    // FAKE: keeps the temporary std::vector<s32> allocation alive across Shader::load as in main (FAKES.md).
-    std::vector<s32> values(list);
-    FAKE_USE_VOLATILE(values.data());
-    SetShader(buffer, cache, shader.find(values));
 }
 
 }  // namespace
@@ -913,20 +928,51 @@ void SetShaderFind(CommandBuffer& buffer, DecalRenderer::DrawCache& cache, const
 //    and, in the G-buffer passes, the targets;
 //  - the stencil state keeps each decal on the receivers it may draw on.
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from draw and drawShadow.
-// Still U: written in full; the register allocation and block order of the 9 KB original are not
-// reproduced.
+// Still U: all blocks and calls are as main's; the registers of the loop over the entries differ.
 // 0x71003a159c
 __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, DrawPass pass, bool usesReceiveMask,
                                                      bool testsStencil, std::function<bool(const LocalData&)> filter) {
     if (m_DecalTableCount == 0) {
         return;
     }
-    m_DrawCache.m_Blend = nullptr;
-    m_DrawCache.m_DepthStencil = nullptr;
-    m_DrawCache.m_Rasterizer = nullptr;
-    m_DrawCache.m_Shader = nullptr;
-    m_DrawCache.m_UsesReceiveMask = usesReceiveMask;
-    m_DrawCache.m_TestsStencil = testsStencil;
+    InitDrawCache(m_DrawCache, usesReceiveMask, testsStencil);
+
+    bool onFrameBuffer = (pass & ~1) == DRAW_PASS_POST_LIGHTING;
+    // Draws a decal of the "shadow" kind: a minimum (forward: the other state) into the shadow target.
+    auto drawShadow = [&](const DecalEntry& entry) {
+        const LocalData& decal = m_Decals[entry.m_Index];
+        bool inside = IsCameraInBox(decal, m_Camera);
+        SetBlend(buffer, m_DrawCache, entry.m_OnForward ? &m_ShadowForwardBlend : &m_ShadowBlend);
+        m_ShadowShader.find(
+            {decal.m_PasteType, inside, entry.m_OnForward, decal.m_UsesDecalShield, decal.m_UsesDistanceAtten})
+            ->m_Program->Load(&buffer.current());
+        if (m_DrawCache.m_UsesReceiveMask) {
+            SetDepthStencil(buffer, m_DrawCache, &m_Kururin.m_MaskWrite);
+        } else {
+            const nn::gfx::DepthStencilState* depthStencil;
+            s32 variant = m_DrawCache.m_TestsStencil ? (inside ? 3 : 2) : inside;
+            if (entry.m_OnForward) {
+                depthStencil = &m_MaskForward[variant];
+            } else {
+                bool chara = entry.m_ExcludesChara;
+                if (entry.m_ExcludesMap) {
+                    if (entry.m_ExcludesObj) {
+                        depthStencil = chara ? &m_MaskAll[variant] : &m_MaskNoMapObj[variant];
+                    } else {
+                        depthStencil = chara ? &m_MaskNoMapChara[variant] : &m_MaskNoMap[variant];
+                    }
+                } else if (entry.m_ExcludesObj) {
+                    depthStencil = chara ? &m_MaskNoObjChara[variant] : &m_MaskNoObj[variant];
+                } else {
+                    depthStencil = chara ? &m_MaskNoChara[variant] : &m_MaskAll[variant];
+                }
+            }
+            SetDepthStencil(buffer, m_DrawCache, depthStencil);
+        }
+        SetRasterizer(buffer, m_DrawCache,
+                      m_DrawCache.m_UsesReceiveMask ? &m_Kururin.m_Rasterizer : &m_CullBackRasterizer);
+        bindTextures(buffer, entry.m_Index, inside);
+    };
 
     // The decals to draw.
     std::vector<DecalEntry> entries;
@@ -942,34 +988,26 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
         // grass is drawn there unless it is one of the later kinds, and one placed after the
         // reflection is drawn there if it is a light.
         u32 passes = s_KindInfos[decal.m_KindId].m_Passes;
-        if (decal.m_Pass == DecalComponent::Decal::PASS_POST_REFLECTION) {
+        if (decal.m_Pass == DecalComponent::Decal::PASS_AFTER_GRASS) {
+            passes = static_cast<u64>(decal.m_KindId) - KIND_SHADOW < 5 ? passes : 1 << DRAW_PASS_AFTER_GRASS;
+        } else if (decal.m_Pass == DecalComponent::Decal::PASS_POST_REFLECTION) {
             passes = decal.m_KindId == KIND_LIGHT ? 1 << DRAW_PASS_POST_REFLECTION : passes;
-        } else if (decal.m_Pass == DecalComponent::Decal::PASS_AFTER_GRASS) {
-            passes = static_cast<u32>(decal.m_KindId - KIND_SHADOW) < 5 ? passes : 1 << DRAW_PASS_AFTER_GRASS;
         }
         DecalEntry entry;
         entry.m_Index = i;
-        if (usesReceiveMask) {
+        if (m_DrawCache.m_UsesReceiveMask) {
             if (!decal.m_TargetsReceiver) {
                 continue;
             }
-            entry.m_OnForward = false;
-            entry.m_ExcludesMap = false;
-            entry.m_ExcludesObj = false;
-            entry.m_ExcludesChara = false;
         } else if (pass == DRAW_PASS_FORWARD) {
             if (!decal.m_TargetsReceiverOnForward) {
                 continue;
             }
             entry.m_OnForward = true;
-            entry.m_ExcludesMap = false;
-            entry.m_ExcludesObj = false;
-            entry.m_ExcludesChara = false;
         } else {
             if (decal.m_ExcludesMap && decal.m_ExcludesObj && decal.m_ExcludesChara) {
                 continue;
             }
-            entry.m_OnForward = false;
             entry.m_ExcludesMap = decal.m_ExcludesMap;
             entry.m_ExcludesObj = decal.m_ExcludesObj;
             entry.m_ExcludesChara = decal.m_ExcludesChara;
@@ -981,47 +1019,77 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
         } else if (((1 << pass) & ((1 << DRAW_PASS_DEFAULT) | (1 << DRAW_PASS_FORWARD))) == 0) {
             continue;
         }
-        entries.push_back(entry);
+        entries.push_back(std::move(entry));
     }
     if (entries.empty()) {
         return;
     }
 
-    // FAKE: main has a lambda without a std::function of its own between the constructor's and
-    // _drawReceiveMask's ($_27); this local one keeps the numbers of the later lambdas (FAKES.md).
-    bool onFrameBuffer = (pass & ~1) == DRAW_PASS_POST_LIGHTING;
-    auto drawReceiveMask = [this, &buffer, onFrameBuffer]() { return _drawReceiveMask(buffer, onFrameBuffer); };
-    if (m_DrawCache.m_UsesReceiveMask && drawReceiveMask() < 1) {
+    if (m_DrawCache.m_UsesReceiveMask && _drawReceiveMask(buffer, onFrameBuffer) < 1) {
         return;
     }
 
     // The targets, and the depth texture the decals place themselves with.
-    nn::gfx::DescriptorSlot depthSlot;
-    if (pass == DRAW_PASS_FORWARD) {
+    if (pass != DRAW_PASS_FORWARD) {
+        if (onFrameBuffer) {
+            nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+            m_Manager->setFrameBufferView(buffer);
+            nn::gfx::DescriptorSlot depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthSlot();
+            s32 current = buffer.m_Current;
+            const nn::gfx::DescriptorSlot& sampler = m_GBufferSampler.m_Slot;
+            buffer.m_Buffers[current].SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, depthSlot, sampler);
+        } else if (pass == DRAW_PASS_SHADOW) {
+            nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+            const nn::gfx::ColorTargetView* color = m_ShadowTarget->m_Targets.get();
+            nn::gfx::DepthStencilView* depth =
+                std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthBuffer()->m_Targets.get();
+            buffer.current().SetRenderTargets(1, &color, depth);
+            m_Manager->setScreenViewport(buffer);
+            nn::gfx::DescriptorSlot depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthSlot();
+            s32 current = buffer.m_Current;
+            const nn::gfx::DescriptorSlot& sampler = m_GBufferSampler.m_Slot;
+            buffer.m_Buffers[current].SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, depthSlot, sampler);
+        } else {
+            nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+            std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setRenderTarget(buffer, 0);
+            m_Manager->setScreenViewport(buffer);
+            nn::gfx::DescriptorSlot depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthSlot();
+            s32 current = buffer.m_Current;
+            const nn::gfx::DescriptorSlot& sampler = m_GBufferSampler.m_Slot;
+            buffer.m_Buffers[current].SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, depthSlot, sampler);
+        }
+    } else {
         // The forward receivers into the stencil of a copy of the frame buffer's depth.
         if (m_Scene->m_ElementManager->pickup(
                 element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 7; }), 0) == 0) {
             return;
         }
-        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
         DepthBuffer* copy = m_Manager->findDepthBuffer("full_d24s8");
         if (copy != nullptr) {
-            nn::gfx::TextureSubresource subresource;
-            subresource.SetDefault();
-            nn::gfx::TextureCopyRegion region;
-            region.SetDefault();
-            region.SetWidth(copy->m_Info->GetWidth());
-            region.SetHeight(copy->m_Info->GetHeight());
-            region.EditSubresource().SetDefault();
-            DepthBuffer* source = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthBuffer();
-            nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
-            buffer.current().CopyImage(copy->m_Texture.get(), subresource, 0, 0, 0, source->m_Texture.get(), region);
+            {
+                nn::gfx::TextureSubresource subresource;
+                subresource.SetDefault();
+                subresource.SetMipLevel(0);
+                subresource.SetArrayIndex(0);
+                nn::gfx::TextureCopyRegion region;
+                region.SetDefault();
+                region.SetWidth(copy->m_Info->GetWidth());
+                region.SetHeight(copy->m_Info->GetHeight());
+                region.EditSubresource().SetDefault();
+                region.SetMipLevel(0);
+                region.SetArrayIndex(0);
+                DepthBuffer* source = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthBuffer();
+                nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+                nn::gfx::Texture* src = source->m_Texture.get();
+                buffer.current().CopyImage(copy->m_Texture.get(), subresource, 0, 0, 0, src, region);
+            }
             const nn::gfx::ColorTargetView* none = nullptr;
             buffer.current().SetRenderTargets(0, &none, copy->m_Targets.get());
         } else {
             std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->setDepthTarget(buffer);
         }
-        BindCamera(buffer, m_Camera);
+        m_Camera->setConstantBuffer(buffer, true, true, false, false);
         buffer.current().SetDepthStencilState(&m_StencilWrite);
         Renderer* renderer = m_Manager->m_Renderer;
         renderer->m_Views[9] = m_Camera->m_RenderView;
@@ -1029,46 +1097,33 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
         m_Scene->m_ElementManager->drawPicked(buffer, 5, 1);
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
         if (copy != nullptr) {
-            std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->setColorTarget(buffer, copy->m_Targets.get());
+            std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->setColorTarget(buffer, 0, copy->m_Targets.get());
         } else {
             m_Manager->setFrameBufferView(buffer);
         }
-        depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthSlot();
+        nn::gfx::DescriptorSlot depthSlot =
+            std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthBuffer()->getSlot();
         if (copy != nullptr) {
             depthSlot = copy->getSlot();
         }
-    } else if (onFrameBuffer) {
-        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-        m_Manager->setFrameBufferView(buffer);
-        depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthSlot();
-    } else {
-        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-        if (pass != DRAW_PASS_SHADOW) {
-            std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setRenderTarget(buffer, 0);
-            m_Manager->setScreenViewport(buffer);
-            depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthSlot();
-        } else {
-            const nn::gfx::ColorTargetView* color = m_ShadowTarget->m_Targets.get();
-            nn::gfx::DepthStencilView* depth =
-                std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthBuffer()->m_Targets.get();
-            buffer.current().SetRenderTargets(1, &color, depth);
-            m_Manager->setScreenViewport(buffer);
-            depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthSlot();
-        }
+        s32 current = buffer.m_Current;
+        const nn::gfx::DescriptorSlot& sampler = m_GBufferSampler.m_Slot;
+        buffer.m_Buffers[current].SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, depthSlot, sampler);
     }
     bindGBuffer(buffer);
     // The forward decals take the forward shadow opacity, the others an opacity of 1.
     bool forward = pass == DRAW_PASS_FORWARD;
     UniformBuffer& extra = forward ? m_ShadowExtra : m_OpaqueExtra;
-    buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, depthSlot, m_GBufferSampler.m_Slot);
-    nn::gfx::GpuAddress address;
-    extra.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Vertex, address, sizeof(ExtraBlock));
-    buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Pixel, address, sizeof(ExtraBlock));
-    BindCamera(buffer, m_Camera);
+    extra.bindVertexPixel(buffer, 11, sizeof(ExtraBlock));
+    m_Camera->setConstantBuffer(buffer, true, true, false, false);
     buffer.current().SetVertexState(&m_BoxLayout.m_State);
-    m_BoxVertices.GetGpuAddress(&address);
-    buffer.current().SetVertexBuffer(0, address, sizeof(nn::util::Float4), m_BoxVertexCount * sizeof(nn::util::Float4));
+    {
+        nn::gfx::GpuAddress address;
+        m_BoxVertices.GetGpuAddress(&address);
+        s32 current = buffer.m_Current;
+        size_t size = m_BoxVertexCount * sizeof(nn::util::Float4);
+        buffer.m_Buffers[current].SetVertexBuffer(0, address, sizeof(nn::util::Float4), size);
+    }
 
     m_DrawCache.m_Blend = nullptr;
     m_DrawCache.m_DepthStencil = nullptr;
@@ -1082,129 +1137,103 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
             continue;
         }
         bool inside = IsCameraInBox(decal, m_Camera);
+        bool usesKind = m_UsesKindShaders;
         s32 paste = decal.m_PasteType;
-        bool isShadow = false;
         DecalTarget target = DECAL_TARGET_ALBEDO;
-        if (m_UsesKindShaders && static_cast<u32>(decal.m_KindId - KIND_OCCLUSION) <= KIND_DARK_FLAME - KIND_OCCLUSION) {
-            switch (decal.m_KindId) {
-            case KIND_OCCLUSION:
-                SetShaderFind(buffer, m_DrawCache, m_OcclusionShader,
-                              {paste, decal.m_UsesDecalShield, decal.m_UsesDistanceAtten});
-                SetBlend(buffer, m_DrawCache, &m_OcclusionBlend);
-                inside = false;
-                break;
-            case KIND_DETAIL: {
-                // Into every G-buffer target; with emission, by the normal option.
-                const DetailOptions& options = m_DetailOptions[index];
-                SetShaderFind(buffer, m_DrawCache, m_DetailShader,
-                              {paste, inside, 0, options.m_UsesAlbedo, options.m_UsesDetail, options.m_UsesNormal,
-                               options.m_AppliesEmission, decal.m_UsesDecalShield, decal.m_UsesDistanceAtten});
-                SetBlend(buffer, m_DrawCache,
-                         !options.m_AppliesEmission
-                             ? &m_GBufferBlend
-                             : (options.m_UsesNormal ? &m_EmissionNormalBlend : &m_EmissionBlend));
-                target = DECAL_TARGET_GBUFFER;
-                break;
-            }
-            case KIND_FAKE_REFLECTION:
-                SetShader(buffer, m_DrawCache, m_ScreenShaders[paste]);
-                SetBlend(buffer, m_DrawCache, &m_BaseBlend);
-                inside = false;
-                break;
-            case KIND_SHADOW:
-                isShadow = true;
-                break;
-            case KIND_OCCLUSION_EX:
-                // Drawn by DecalRendererOnOcclusion.
-                continue;
-            case KIND_LIGHT:
-                // Added to the frame buffer, in the post-lighting passes only.
-                if ((pass & ~1) != DRAW_PASS_POST_LIGHTING) {
-                    continue;
-                }
-                SetShaderFind(buffer, m_DrawCache, m_LightShader,
-                              {paste, inside, forward, decal.m_Params._v[2] > 0.0f, decal.m_Params._v[3] > 0.0f,
-                               decal.m_LightParam, decal.m_UsesDecalShield > 0, decal.m_UsesDistanceAtten});
-                SetBlend(buffer, m_DrawCache, &m_LightBlend);
-                break;
-            case KIND_KURURIN:
-                SetShader(buffer, m_DrawCache, m_KururinShader.m_Variations[paste]);
-                SetBlend(buffer, m_DrawCache, &m_GBufferBlend);
-                target = DECAL_TARGET_FRAME;
-                break;
-            case KIND_DARK_FLAME:
-                SetShader(buffer, m_DrawCache, m_DarkFlameShader.m_Variations[paste]);
-                SetBlend(buffer, m_DrawCache, &m_GBufferBlend);
-                target = DECAL_TARGET_FRAME;
-                break;
-            default: {
-                // "multimap", "multimap_hdr": into every G-buffer target, or the albedo when forward.
-                const DecalShader& kindShader =
-                    decal.m_KindId == KIND_MULTIMAP ? m_MultimapShader : m_MultimapHdrShader;
-                SetShaderFind(buffer, m_DrawCache, kindShader,
-                              {paste, inside, forward, decal.m_UsesDecalShield, decal.m_UsesDistanceAtten});
-                if (forward) {
-                    SetBlend(buffer, m_DrawCache, &m_MultimapForwardBlend);
-                } else {
-                    SetBlend(buffer, m_DrawCache, &m_MultimapBlend);
-                    target = DECAL_TARGET_GBUFFER;
-                }
-                break;
-            }
-            }
-        } else {
+        bool isShadow = false;
+        // Without the kind shaders every decal is a "base" one.
+        switch (usesKind ? decal.m_KindId : KIND_BASE) {
+        default:
             // "base": alpha-blended into the albedo.
-            SetShaderFind(buffer, m_DrawCache, m_DecalShader,
-                          {paste, decal.m_UsesDecalShield, decal.m_UsesDistanceAtten});
+            SetShader(buffer, m_DrawCache,
+                      m_DecalShader.select({paste, decal.m_UsesDecalShield, decal.m_UsesDistanceAtten}));
             SetBlend(buffer, m_DrawCache, &m_BaseBlend);
+            break;
+        case KIND_OCCLUSION:
+            SetShader(buffer, m_DrawCache,
+                      m_OcclusionShader.select({paste, decal.m_UsesDecalShield, decal.m_UsesDistanceAtten}));
+            SetBlend(buffer, m_DrawCache, &m_OcclusionBlend);
+            inside = false;
+            break;
+        case KIND_DETAIL: {
+            // Into every G-buffer target; with emission, by the normal option.
+            const DetailOptions& options = m_DetailOptions[index];
+            SetShader(buffer, m_DrawCache,
+                      m_DetailShader.select({paste, inside, 0, options.m_UsesAlbedo, options.m_UsesDetail,
+                                             options.m_UsesNormal, options.m_AppliesEmission,
+                                             decal.m_UsesDecalShield, decal.m_UsesDistanceAtten}));
+            if (options.m_AppliesEmission) {
+                if (options.m_UsesNormal) {
+                    SetBlend(buffer, m_DrawCache, &m_EmissionNormalBlend);
+                } else {
+                    SetBlend(buffer, m_DrawCache, &m_EmissionBlend);
+                }
+            } else {
+                SetBlend(buffer, m_DrawCache, &m_GBufferBlend);
+            }
+            target = DECAL_TARGET_GBUFFER;
+            break;
+        }
+        case KIND_MULTIMAP:
+        case KIND_MULTIMAP_HDR: {
+            // "multimap", "multimap_hdr": into every G-buffer target, or the albedo when forward.
+            const DecalShader& kindShader =
+                decal.m_KindId == KIND_MULTIMAP ? m_MultimapShader : m_MultimapHdrShader;
+            SetShader(buffer, m_DrawCache,
+                      kindShader.select({paste, inside, forward, decal.m_UsesDecalShield,
+                                         decal.m_UsesDistanceAtten}));
+            if (forward) {
+                SetBlend(buffer, m_DrawCache, &m_MultimapForwardBlend);
+            } else {
+                SetBlend(buffer, m_DrawCache, &m_MultimapBlend);
+                target = DECAL_TARGET_GBUFFER;
+            }
+            break;
+        }
+        case KIND_FAKE_REFLECTION:
+            SetShader(buffer, m_DrawCache, m_ScreenShaders[paste]);
+            SetBlend(buffer, m_DrawCache, &m_BaseBlend);
+            inside = false;
+            break;
+        case KIND_SHADOW:
+            isShadow = true;
+            break;
+        case KIND_OCCLUSION_EX:
+            // Drawn by DecalRendererOnOcclusion.
+            continue;
+        case KIND_LIGHT:
+            // Added to the frame buffer, in the post-lighting passes only.
+            if ((pass & ~1) != DRAW_PASS_POST_LIGHTING) {
+                continue;
+            }
+            SetShader(buffer, m_DrawCache,
+                      m_LightShader.select({paste, inside, forward, decal.m_Params._v[2] > 0.0f,
+                                            decal.m_Params._v[3] > 0.0f, decal.m_LightParam,
+                                            decal.m_UsesDecalShield > 0, decal.m_UsesDistanceAtten}));
+            SetBlend(buffer, m_DrawCache, &m_LightBlend);
+            break;
+        case KIND_KURURIN:
+            SetShader(buffer, m_DrawCache, m_KururinShader.m_Variations[paste]);
+            SetBlend(buffer, m_DrawCache, &m_GBufferBlend);
+            target = DECAL_TARGET_FRAME;
+            break;
+        case KIND_DARK_FLAME:
+            SetShader(buffer, m_DrawCache, m_DarkFlameShader.m_Variations[paste]);
+            SetBlend(buffer, m_DrawCache, &m_GBufferBlend);
+            target = DECAL_TARGET_FRAME;
+            break;
         }
 
-        if (pass == DRAW_PASS_OVERRIDE) {
+        // FAKE: __builtin_annotation (docs/FAKES.md): hides what the kinds' own tests say about `pass`; main tests it
+        // for every kind.
+        if (__builtin_annotation(static_cast<s32>(pass), "fake") == DRAW_PASS_OVERRIDE) {
             target = DECAL_TARGET_OVERRIDE;
             if (m_OverrideBlend != nullptr) {
                 SetBlend(buffer, m_DrawCache, m_OverrideBlend);
             }
         }
         if (isShadow) {
-            // "shadow": a minimum (forward: the other state) into the shadow target.
-            inside = IsCameraInBox(decal, m_Camera);
-            SetBlend(buffer, m_DrawCache, entry.m_OnForward ? &m_ShadowForwardBlend : &m_ShadowBlend);
-            const std::shared_ptr<Shader>& shadow = m_ShadowShader.find(
-                {paste, inside, entry.m_OnForward, decal.m_UsesDecalShield, decal.m_UsesDistanceAtten});
-            shadow->load(buffer.current());
-            const nn::gfx::DepthStencilState* depthStencil;
-            if (m_DrawCache.m_UsesReceiveMask) {
-                depthStencil = &m_Kururin.m_MaskWrite;
-            } else {
-                s32 variant = m_DrawCache.m_TestsStencil ? (inside ? 3 : 2) : inside;
-                if (entry.m_OnForward) {
-                    depthStencil = &m_MaskForward[variant];
-                } else {
-                    bool chara = entry.m_ExcludesChara;
-                    if (!entry.m_ExcludesMap) {
-                        if (!entry.m_ExcludesObj) {
-                            depthStencil = chara ? &m_MaskNoChara[variant] : &m_MaskAll[variant];
-                        } else {
-                            depthStencil = chara ? &m_MaskNoObjChara[variant] : &m_MaskNoObj[variant];
-                        }
-                    } else if (!entry.m_ExcludesObj) {
-                        depthStencil = chara ? &m_MaskNoMapChara[variant] : &m_MaskNoMap[variant];
-                    } else {
-                        depthStencil = chara ? &m_MaskAll[variant] : &m_MaskNoMapObj[variant];
-                    }
-                }
-            }
-            if (m_DrawCache.m_DepthStencil != depthStencil) {
-                buffer.current().SetDepthStencilState(depthStencil);
-                m_DrawCache.m_DepthStencil = depthStencil;
-            }
-            const nn::gfx::RasterizerState* rasterizer =
-                m_DrawCache.m_UsesReceiveMask ? &m_Kururin.m_Rasterizer : &m_CullBackRasterizer;
-            if (m_DrawCache.m_Rasterizer != rasterizer) {
-                buffer.current().SetRasterizerState(rasterizer);
-                m_DrawCache.m_Rasterizer = rasterizer;
-            }
-            bindTextures(buffer, index, inside);
+            drawShadow(entry);
             continue;
         }
         // The G-buffer passes switch the targets the kind draws into.
@@ -1232,10 +1261,10 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
         }
 
         // The stencil keeps the decal on its receivers.
-        const nn::gfx::DepthStencilState* depthStencil;
         if (m_DrawCache.m_UsesReceiveMask) {
-            depthStencil = &m_Kururin.m_MaskWrite;
+            SetDepthStencil(buffer, m_DrawCache, &m_Kururin.m_MaskWrite);
         } else {
+            const nn::gfx::DepthStencilState* depthStencil;
             // Variants: 0 tests the depth (the box from outside), 1 does not (from inside); 2 and 3
             // the same, also testing the stencil bit 8.
             s32 variant = m_DrawCache.m_TestsStencil ? (inside ? 3 : 2) : inside;
@@ -1244,30 +1273,25 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
             } else {
                 // Kept off the map, the objects and the characters as the flags say (all three
                 // are never drawn).
+                bool map = entry.m_ExcludesMap;
+                bool obj = entry.m_ExcludesObj;
                 bool chara = entry.m_ExcludesChara;
-                if (!entry.m_ExcludesMap) {
-                    if (!entry.m_ExcludesObj) {
-                        depthStencil = chara ? &m_MaskNoChara[variant] : &m_MaskAll[variant];
+                if (map) {
+                    if (obj) {
+                        depthStencil = chara ? &m_MaskAll[variant] : &m_MaskNoMapObj[variant];
                     } else {
-                        depthStencil = chara ? &m_MaskNoObjChara[variant] : &m_MaskNoObj[variant];
+                        depthStencil = chara ? &m_MaskNoMapChara[variant] : &m_MaskNoMap[variant];
                     }
-                } else if (!entry.m_ExcludesObj) {
-                    depthStencil = chara ? &m_MaskNoMapChara[variant] : &m_MaskNoMap[variant];
+                } else if (obj) {
+                    depthStencil = chara ? &m_MaskNoObjChara[variant] : &m_MaskNoObj[variant];
                 } else {
-                    depthStencil = chara ? &m_MaskAll[variant] : &m_MaskNoMapObj[variant];
+                    depthStencil = chara ? &m_MaskNoChara[variant] : &m_MaskAll[variant];
                 }
             }
+            SetDepthStencil(buffer, m_DrawCache, depthStencil);
         }
-        if (m_DrawCache.m_DepthStencil != depthStencil) {
-            buffer.current().SetDepthStencilState(depthStencil);
-            m_DrawCache.m_DepthStencil = depthStencil;
-        }
-        const nn::gfx::RasterizerState* rasterizer =
-            m_DrawCache.m_UsesReceiveMask ? &m_Kururin.m_Rasterizer : &m_CullBackRasterizer;
-        if (m_DrawCache.m_Rasterizer != rasterizer) {
-            buffer.current().SetRasterizerState(rasterizer);
-            m_DrawCache.m_Rasterizer = rasterizer;
-        }
+        SetRasterizer(buffer, m_DrawCache,
+                      m_DrawCache.m_UsesReceiveMask ? &m_Kururin.m_Rasterizer : &m_CullBackRasterizer);
         bindTextures(buffer, index, inside);
     }
 
@@ -1280,7 +1304,7 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
             std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setDepthTarget(buffer);
         }
         m_Manager->setScreenViewport(buffer);
-        m_Kururin.m_MaskClearShader->load(buffer.current());
+        m_Kururin.m_MaskClearShader->m_Program->Load(&buffer.current());
         buffer.current().SetBlendState(&m_Kururin.m_Blend);
         buffer.current().SetDepthStencilState(&m_Kururin.m_Draw);
         buffer.current().SetRasterizerState(&m_Kururin.m_DrawRasterizer);
@@ -1318,7 +1342,7 @@ s32 DecalRenderer::_drawReceiveMask(CommandBuffer& buffer, bool onFrameBuffer) {
         std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setDepthTarget(buffer);
     }
     m_Manager->setScreenViewport(buffer);
-    BindCamera(buffer, m_Camera);
+    m_Camera->setConstantBuffer(buffer, true, true, false, false);
     buffer.current().SetDepthStencilState(&m_Kururin.m_MaskTest);
     m_Manager->m_Renderer->clearDrawCache();
     m_Scene->m_ElementManager->drawPicked(buffer, 4, 0x14);
@@ -1511,19 +1535,20 @@ DecalRenderer::~DecalRenderer() {
 // Gathers this frame's decals: flips the decal constant buffers, collects the scene's decal
 // shields by tag, then fills one decal table (and its constant buffer) for each shown decal of
 // the scene's models, up to DECAL_TABLE_COUNT.
-// Still U: main carries the exit code of the shield loop in a register of its own; the registers and
-// spill slots of the two scene loops differ.
 // 0x710039ef84
 void DecalRenderer::calc() {
     m_DecalTableCount = 0;
-    FlipBuffers(m_DecalConstants);
+    for (UniformBuffer& constants : m_DecalConstants) {
+        constants.m_Current ^= 1;
+    }
     if (ExtraBlock* block = m_ShadowExtra.map<ExtraBlock>()) {
         block->m_Opacity = m_OnForwardShadowOpacity;
         m_ShadowExtra.unmap();
     }
 
     // 1. The decal shields of the scene's shown models (their visible shapes), by tag.
-    DecalShields shields(m_Manager, &m_GBufferSampler);
+    Manager* manager = m_Manager;  // FAKE: a spare local, read before the shields' construction starts (docs/FAKES.md)
+    DecalShields shields(manager, &m_GBufferSampler);
     SceneObj* scene = m_Scene;
     scene->waitUpdateTask();
     {
@@ -1556,7 +1581,7 @@ void DecalRenderer::calc() {
                 if (sampler < 0) {
                     continue;
                 }
-                s32 materialIndex = g3dModel->GetShape(entry->m_ShapeIndex)->GetResource()->GetMaterialIndex();
+                s32 materialIndex = GetResShape(g3dModel, entry->m_ShapeIndex)->GetMaterialIndex();
                 nn::gfx::DescriptorSlot texture = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel())
                                                       ->GetMaterial(materialIndex)
                                                       ->GetTexture(sampler)
@@ -1596,7 +1621,7 @@ void DecalRenderer::calc() {
             // The kind: the shading model of the decal's material (one with an alpha sampler).
             {
                 std::string kindName;
-                if (decal.m_Samplers[DecalComponent::DecalData::SAMPLER_ALPHA] >= 0) {
+                if (decal.m_Samplers[DecalComponent::Decal::SAMPLER_ALPHA] >= 0) {
                     s32 materialIndex = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel())
                                             ->GetShape(decal.m_ShapeIndex)
                                             ->GetResource()
@@ -1606,36 +1631,11 @@ void DecalRenderer::calc() {
                                    ->GetShaderAssign()
                                    ->GetShadingModelName();
                 }
-                std::strncpy(table.m_KindName, kindName.c_str(), sizeof(table.m_KindName));
+                const char* name = kindName.c_str();  // FAKE: a spare local (docs/FAKES.md)
+                std::strncpy(table.m_KindName, name, sizeof(table.m_KindName));
                 table.m_KindName[sizeof(table.m_KindName) - 1] = '\0';
             }
-            Kind kind;
-            if (std::strcmp("_any", table.m_KindName) == 0) {
-                kind = KIND_ANY;
-            } else if (std::strcmp("base", table.m_KindName) == 0) {
-                kind = KIND_BASE;
-            } else if (std::strcmp("occlusion", table.m_KindName) == 0) {
-                kind = KIND_OCCLUSION;
-            } else if (std::strcmp("detail", table.m_KindName) == 0) {
-                kind = KIND_DETAIL;
-            } else if (std::strcmp("multimap", table.m_KindName) == 0) {
-                kind = KIND_MULTIMAP;
-            } else if (std::strcmp("multimap_hdr", table.m_KindName) == 0) {
-                kind = KIND_MULTIMAP_HDR;
-            } else if (std::strcmp("fake_reflection", table.m_KindName) == 0) {
-                kind = KIND_FAKE_REFLECTION;
-            } else if (std::strcmp("shadow", table.m_KindName) == 0) {
-                kind = KIND_SHADOW;
-            } else if (std::strcmp("occlusion_ex", table.m_KindName) == 0) {
-                kind = KIND_OCCLUSION_EX;
-            } else if (std::strcmp("light", table.m_KindName) == 0) {
-                kind = KIND_LIGHT;
-            } else if (std::strcmp("kururin", table.m_KindName) == 0) {
-                kind = KIND_KURURIN;
-            } else {
-                kind = std::strcmp("dark_flame", table.m_KindName) == 0 ? KIND_DARK_FLAME : KIND_ANY;
-            }
-
+            Kind kind = FindKind(table.m_KindName);
             table.m_KindId = kind;
 
             // The box: the unit square on the bone's x-z plane with the y axis as its normal,
@@ -1649,7 +1649,7 @@ void DecalRenderer::calc() {
             }
             table.m_Normal._v = ((float32x4_t){0.0f, 1.0f, 0.0f, 0.0f});
             table.m_Tangent._v = ((float32x4_t){1.0f, 0.0f, 0.0f, 0.0f});
-            uint32x4_t scale = vreinterpretq_u32_f32(vld1q_f32(&decal.m_Params[0]));
+            uint32x4_t scale = vreinterpretq_u32_f32(decal.m_Size._v);
             const uint32x4_t maskX = {0xffffffff, 0, 0, 0};
             const uint32x4_t maskY = {0, 0xffffffff, 0, 0};
             const uint32x4_t maskZ = {0, 0, 0xffffffff, 0};
@@ -1671,17 +1671,20 @@ void DecalRenderer::calc() {
             table.m_InvBox = invBox;
 
             // The material's "opacity", "emission" and "texsrt0" shader parameters.
+            // FAKE: MaterialObj::GetShaderParam written out at all three, with a spare `info` (docs/FAKES.md).
             f32 opacity = 1.0f;
             {
                 s32 materialIndex = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel())
                                         ->GetShape(decal.m_ShapeIndex)
                                         ->GetResource()
                                         ->GetMaterialIndex();
-                const nn::g3d::MaterialObj* material =
+                nn::g3d::MaterialObj* material =
                     static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel())->GetMaterial(materialIndex);
                 s32 param = material->FindShaderParamIndex("opacity");
                 if (param >= 0) {
-                    opacity = *static_cast<const f32*>(material->GetShaderParam(param));
+                    const nn::g3d::ResShaderParam* info = material->GetResource()->GetShaderParam(param);
+                    opacity = *reinterpret_cast<const f32*>(static_cast<const u8*>(material->GetSrcParam()) +
+                                                            info->GetSrcOffset());
                 }
             }
             f32 emission = 1.0f;
@@ -1690,26 +1693,31 @@ void DecalRenderer::calc() {
                                         ->GetShape(decal.m_ShapeIndex)
                                         ->GetResource()
                                         ->GetMaterialIndex();
-                const nn::g3d::MaterialObj* material =
+                nn::g3d::MaterialObj* material =
                     static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel())->GetMaterial(materialIndex);
                 s32 param = material->FindShaderParamIndex("emission");
                 if (param >= 0) {
-                    emission = *static_cast<const f32*>(material->GetShaderParam(param));
+                    const nn::g3d::ResShaderParam* info = material->GetResource()->GetShaderParam(param);
+                    emission = *reinterpret_cast<const f32*>(static_cast<const u8*>(material->GetSrcParam()) +
+                                                             info->GetSrcOffset());
                 }
             }
             // As the shader takes it: the first two pairs swapped; the identity without one.
             nn::util::MatrixRowMajor3x2f texSrt;
             {
-                s32 shapeIndex = decal.m_ShapeIndex;
+                s32 shapeIndex = decal.m_ShapeIndex;  // FAKE: a spare local (docs/FAKES.md)
                 s32 materialIndex = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel())
                                         ->GetShape(shapeIndex)
                                         ->GetResource()
                                         ->GetMaterialIndex();
-                const nn::g3d::MaterialObj* material =
+                nn::g3d::MaterialObj* material =
                     static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel())->GetMaterial(materialIndex);
                 s32 param = material->FindShaderParamIndex("texsrt0");
-                if (param >= 0) {
-                    const f32* srt = static_cast<const f32*>(material->GetShaderParam(param));
+                // FAKE: the odds scale the blocks' frequencies, which order three spill slots (docs/FAKES.md).
+                if (__builtin_expect_with_probability(param >= 0, 1, 0.7)) {
+                    const nn::g3d::ResShaderParam* info = material->GetResource()->GetShaderParam(param);
+                    const f32* srt =
+                        reinterpret_cast<const f32*>(static_cast<const u8*>(material->GetSrcParam()) + info->GetSrcOffset());
                     texSrt._m[0] = vrev64_f32(vld1_f32(&srt[0]));
                     texSrt._m[1] = vrev64_f32(vld1_f32(&srt[2]));
                     texSrt._m[2] = vld1_f32(&srt[4]);
@@ -1720,13 +1728,15 @@ void DecalRenderer::calc() {
 
             // The box in world space: its corners as points, its axes as normals (by the inverse
             // transpose), its centre and its height.
+            // FAKE: by index, as the loop that computes the corners (docs/FAKES.md).
+            for (s32 i = 0; i < 4; i++) {
+                table.m_Corners[i]._v = nn::util::neon::VectorTransform(table.m_Corners[i]._v, box._m);
+            }
             float32x4x4_t inverseTranspose;
             nn::util::neon::MatrixTranspose4x3(&inverseTranspose, invBox._m.val[0], invBox._m.val[1], invBox._m.val[2]);
             table.m_Normal._v = nn::util::neon::VectorTransformNormal(table.m_Normal._v, inverseTranspose);
             table.m_Tangent._v = nn::util::neon::VectorTransformNormal(table.m_Tangent._v, inverseTranspose);
-            for (s32 i = 0; i < 4; i++) {
-                table.m_Corners[i]._v = nn::util::neon::VectorTransform(table.m_Corners[i]._v, box._m);
-            }
+            // FAKE: read here instead of where they are used (docs/FAKES.md).
             f32 colorRate = decal.m_ApplyRates[0];
             f32 normalRate = decal.m_ApplyRates[1];
             const float32x4_t up = {0.0f, 1.0f, 0.0f, 0.0f};
@@ -1756,6 +1766,7 @@ void DecalRenderer::calc() {
                 table.m_TargetsReceiver = true;
                 break;
             case 2:
+                // FAKE: this one first, only for the order of the stores (docs/FAKES.md).
                 table.m_TargetsReceiverOnForward = true;
                 table.m_ExcludesMap = true;
                 table.m_ExcludesObj = true;
@@ -1777,8 +1788,8 @@ void DecalRenderer::calc() {
             }
 
             // The intensity and DecalParams 10, 12 and 13.
-            std::memcpy(&table.m_Params, &decal.m_Intensity, sizeof(nn::util::Float4));
-            std::memcpy(&table.m_ParamsOpacity, &decal.m_Intensity, sizeof(nn::util::Float4));
+            std::memcpy(&table.m_Params, &decal.m_ShaderParams, sizeof(nn::util::Float4));
+            std::memcpy(&table.m_ParamsOpacity, &decal.m_ShaderParams, sizeof(nn::util::Float4));
             reinterpret_cast<nn::util::Float4&>(table.m_ParamsOpacity).w = opacity;
             vst1_f32(&table.m_TexSrt[0], texSrt._m[0]);
             vst1_f32(&table.m_TexSrt[2], texSrt._m[1]);
@@ -1794,7 +1805,7 @@ void DecalRenderer::calc() {
             // Culled by the camera's view volume: the box around the square's corners and the
             // corners moved back by the height along the normal.
             if (m_CullsDecals) {
-                f32 height = table.m_Height;
+                f32 height = table.m_Height;  // FAKE: a spare local (docs/FAKES.md)
                 float32x4_t offset = vmulq_n_f32(table.m_Normal._v, height);
                 nn::util::Vector3fType points[8];
                 std::memcpy(&points[0], &table.m_Corners[0], sizeof(nn::util::Float4));
@@ -1828,75 +1839,94 @@ void DecalRenderer::calc() {
                 nn::util::MatrixStore(&block->m_Matrices[1], invBox);
                 vst1q_f32(&block->m_ViewNormal.x, SetPointW(viewNormal));
                 // DecalParams 4-7: the part of the texture used (its size, then its start).
-                float32x4_t texParams = vld1q_f32(&decal.m_Params[4]);
+                float32x4_t texParams = decal.m_TexRange._v;
+                // FAKE: built from halves instead of one list of lanes (docs/FAKES.md).
                 float32x2_t start = vget_low_f32(texParams);
                 float32x2_t end = vget_high_f32(texParams);
                 float32x4_t texRange = vcombine_f32((float32x2_t){end[0] - start[0], end[1] - start[1]}, start);
                 vst1q_f32(&block->m_TexRange.x, texRange);
                 float32x2_t values;
-                bool usesKinds = m_UsesKindShaders;
-                Kind kindId = table.m_KindId;
+                bool usesKinds = m_UsesKindShaders;  // FAKE: a spare local (docs/FAKES.md)
+                Kind kindId = table.m_KindId;  // FAKE: as `usesKinds`
                 if (usesKinds && kindId == KIND_FAKE_REFLECTION) {
-                    float32x4_t params = vld1q_f32(&decal.m_Intensity);
+                    float32x4_t params = decal.m_ShaderParams._v;
                     values = (float32x2_t){params[0] / table.m_Height, params[1] / table.m_Height};
                 } else if (usesKinds && kindId == KIND_KURURIN) {
-                    values = (float32x2_t){m_KururinEdgeColor, decal.m_Params2[0]};
+                    values = (float32x2_t){m_KururinEdgeColor, decal.m_ShaderParams._v[1]};
                 } else {
-                    values = vld1_f32(&decal.m_Intensity);
+                    values = vget_low_f32(decal.m_ShaderParams._v);
                 }
                 vst1q_f32(&block->m_Values.x, vcombine_f32(values, (float32x2_t){0.0f, opacity}));
                 vst1q_f32(&block->m_Normal.x, SetPointW(table.m_Normal._v));
                 vst1q_f32(&block->m_Tangent.x, SetPointW(table.m_Tangent._v));
                 vst1_f32(&block->m_TexSrt[0], texSrt._m[0]);
                 vst1_f32(&block->m_TexSrt[2], texSrt._m[1]);
-                vst1q_f32(&block->m_EmissionRates.x, emissionRates);
                 vst1_f32(block->m_TexSrtRest, texSrt._m[2]);
+                vst1q_f32(&block->m_EmissionRates.x, emissionRates);
                 block->m_TexSrtPad[0] = 0.0f;
                 block->m_TexSrtPad[1] = 0.0f;
-                ClearShields(block);
+                for (u64& handle : block->m_ShieldTextureHandles) {
+                    handle = 0;
+                }
                 // The shields that carry one of the decal's "Decal_Shield" tags, at most
                 // DECAL_SHIELD_COUNT.
                 s32 shieldCount = 0;
                 u8 usesShields = 0;
-                // FAKE: `full` belongs to the outer loop, the inner loop is a lambda and the test comes after the
-                // indices' end of life (docs/FAKES.md): main keeps the flag as a value over the vector's destructor.
-                bool full = false;
+                // FAKE: the exit codes, the flag and the lambda are written out as main keeps them after inlining
+                // (docs/FAKES.md): `exit` and `full` stay values over the indices' destructor, `code` over the tag's.
                 for (const std::string& name : decal.m_Shields) {
-                    std::string tag = name;
-                    if (shields.m_IndicesByTag.find(tag) == shields.m_IndicesByTag.end()) {
-                        continue;
-                    }
+                    s32 code = SHIELD_TAG_NEXT;
+                    // FAKE: both are hoisted out of the loop ahead of the map node's size, which puts that size
+                    // where main has it among the hoisted constants (docs/FAKES.md).
+                    s32 lastCode = __builtin_annotation(static_cast<s32>(SHIELD_TAG_LAST), "fake");
+                    const DecalShields& gathered = *reinterpret_cast<const DecalShields*>(
+                        __builtin_annotation(reinterpret_cast<uintptr_t>(&shields), "fake"));
                     {
-                        const std::vector<s32>& found = shields.m_IndicesByTag[tag];
-                        std::vector<s32> indices(found.data(), found.data() + found.size());
-                        if (indices.empty()) {
-                            continue;
-                        }
-                        [&]() {
-                            for (u32 shield : indices) {
-                                full = shieldCount >= DECAL_SHIELD_COUNT;
-                                if (full) {
-                                    return;
+                        std::string tag = name;
+                        if (shields.m_IndicesByTag.find(tag) != shields.m_IndicesByTag.end()) {
+                            bool full = false;
+                            s32 exit = 0;
+                            {
+                                const std::vector<s32>& found = shields.m_IndicesByTag[tag];
+                                std::vector<s32> indices(found.data(), found.data() + found.size());
+                                if (!indices.empty()) {
+                                    [&]() {
+                                        for (u32 shield : indices) {
+                                            // FAKE: read first, so that its value comes before the count's.
+                                            usesShields |= 0;
+                                            full = shieldCount >= DECAL_SHIELD_COUNT;
+                                            if (full) {
+                                                exit = lastCode;
+                                                return;
+                                            }
+                                            block->m_ShieldTextureHandles[shieldCount] = gathered.m_TextureHandles[shield];
+                                            block->m_ShieldOpacities[shieldCount] = gathered.m_Opacities[shield];
+                                            nn::util::MatrixStore(&block->m_ShieldMatrices[shieldCount],
+                                                                  gathered.m_Matrices[shield]);
+                                            shieldCount++;
+                                            usesShields = 1;
+                                        }
+                                    }();
+                                    HideStorage(indices);
+                                    code = 0;
                                 }
-                                block->m_ShieldTextureHandles[shieldCount] = shields.m_TextureHandles[shield];
-                                block->m_ShieldOpacities[shieldCount] = shields.m_Opacities[shield];
-                                nn::util::MatrixStore(&block->m_ShieldMatrices[shieldCount], shields.m_Matrices[shield]);
-                                shieldCount++;
-                                usesShields = 1;
                             }
-                        }();
-                        HideStorage(indices);
+                            if (code == 0) {
+                                s32 last = __builtin_annotation(exit, "fake");
+                                code = full ? last : 0;
+                            }
+                        }
                     }
-                    if (full) {
+                    if (code != 0 && code != SHIELD_TAG_NEXT) {
                         break;
                     }
                 }
                 table.m_UsesDecalShield = usesShields;
                 // The "_p0" texture, which the shader reads through its handle.
-                s32 sampler = decal.m_Samplers[DecalComponent::DecalData::SAMPLER_P0];
+                s32 sampler = decal.m_Samplers[DecalComponent::Decal::SAMPLER_P0];
                 nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel());
                 if (sampler >= 0) {
-                    s32 materialIndex = g3dModel->GetShape(decal.m_ShapeIndex)->GetResource()->GetMaterialIndex();
+                    s32 materialIndex = GetResShape(g3dModel, decal.m_ShapeIndex)->GetMaterialIndex();
                     nn::gfx::DescriptorSlot texture = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel())
                                                           ->GetMaterial(materialIndex)
                                                           ->GetTexture(sampler)
@@ -1904,7 +1934,12 @@ void DecalRenderer::calc() {
                     block->m_TextureHandle = nvnDeviceGetTextureHandle(m_Manager->m_Device.ToNvnDevice(),
                                                                        texture.GetIndex(), m_GBufferSampler.m_Slot.GetIndex());
                 }
-                constants.unmap();
+                // FAKE: constants.unmap() written out, with the current buffer read before the size (docs/FAKES.md).
+                s32 current = constants.m_Current;
+                size_t size = constants.m_Size;
+                nn::gfx::Buffer& buffer = constants.m_Buffers[current].m_Buffer;
+                buffer.FlushMappedRange(0, size);
+                buffer.Unmap();
             }
 
             // The material's textures for the _a0, _n0, _d0 and _m0 samplers.
@@ -1916,7 +1951,7 @@ void DecalRenderer::calc() {
                     tex = LocalData::TextureSlot();
                     continue;
                 }
-                s32 materialIndex = g3dModel->GetShape(decal.m_ShapeIndex)->GetResource()->GetMaterialIndex();
+                s32 materialIndex = GetResShape(g3dModel, decal.m_ShapeIndex)->GetMaterialIndex();
                 const nn::g3d::MaterialObj* material =
                     static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel())->GetMaterial(materialIndex);
                 tex.m_Texture = material->GetTexture(sampler).descriptorSlot;

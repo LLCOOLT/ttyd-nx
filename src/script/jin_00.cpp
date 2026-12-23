@@ -362,8 +362,8 @@ static inline bool IsPartnerCommand() {
     if (following->m_PartyMemberType != 6) {
         return false;
     }
-    wld::fld::party::Party* partner =
-        static_cast<wld::fld::party::Party*>(util::g_HandleSlots[following->m_Type][following->m_Index].object);
+    u32 index = following->m_Index;
+    wld::fld::party::Party* partner = static_cast<wld::fld::party::Party*>(util::g_HandleSlots[following->m_Type][index].object);
     wld::base::State<wld::fld::party::Party>* state = partner->m_StateManager->m_Current;
     return state != nullptr && state->m_Id == wld::fld::party::STATE_COMMAND;
 }
@@ -382,8 +382,10 @@ static inline __attribute__((always_inline)) bool OrbitPlace(wld::fld::nannpc::M
     npc->flags |= 1;
     npc->texId = (static_cast<u32>(pouch::g_PouchData->vCount) / 5 + i * i) & 0xf;
     npc->dir = mario->m_Position.get_x() < npc->pos.get_x() ? 90.0f : 270.0f;
-    pos = TurnedOffset(jin_00::g_Seqs[i]) + jin_00::g_RotCenter;
-    npc->pos = math::Vec3(pos.get_x(), jin_00::g_Seqs[i].m_Offset.get_y(), pos.get_z());
+    math::Vec3 turned = TurnedOffset(jin_00::g_Seqs[i]);
+    f32 y = jin_00::g_Seqs[i].m_Offset.get_y();
+    pos = turned + jin_00::g_RotCenter;
+    npc->pos = math::Vec3(pos.get_x(), y, pos.get_z());
     return true;
 }
 
@@ -470,7 +472,9 @@ void jin_00::updateTeresa() {
     u32 stickBits = mario->m_Flags->event & 6;
     bool partnerCommand = IsPartnerCommand();
     s32 soundCount = 0;
-    for (s32 i = 0; i < num; i++, npc++) {
+    // FAKE: `i` is declared before the loop, which places its zero after stickBits (docs/FAKES.md).
+    s32 i;
+    for (i = 0; i < num; i++, npc++) {
         // Shared by the cases. `turn` is only set in case 5 while the Boo is more than 2 away; main reads it
         // undefined otherwise.
         math::Vec3 place;
@@ -478,8 +482,22 @@ void jin_00::updateTeresa() {
         f32 dist;
         f32 turn;
         s32 tex;
+        // FAKE: only case 2 uses it; made here it counts in the other cases' if-conversion (docs/FAKES.md).
+        f32 number = static_cast<f32>(i);
         bool full;
         switch (g_Seqs[i].m_Seq) {
+        // FAKE: case 0x16 stands first; the block order steers the register allocator (docs/FAKES.md).
+        case 0x16: {
+            npc->texId = HeldTex(i);
+            f32 time = g_Seqs[i].m_Time;
+            if ((static_cast<s32>(time) & 7U) == 0) {
+                npc->pos.set_x(0.2f + npc->pos.get_x());
+            } else if ((static_cast<s32>(time) & 7U) == 3) {
+                npc->pos.set_x(-0.2f + npc->pos.get_x());
+            }
+            g_Seqs[i].m_Time = g_Seqs[i].m_Time + 1.0f;
+            break;
+        }
         case 0: {
             bool eventFlag = g_EventFlag;
             if (!eventFlag && (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_STOP)) {
@@ -529,7 +547,7 @@ void jin_00::updateTeresa() {
             npc->angle = turn;
             UpdateAlpha(g_Seqs[i], turn, mario);
             if (g_EndProcNum == 200) {
-                g_Seqs[i].m_Time = static_cast<f32>(i) + 1.0f;
+                g_Seqs[i].m_Time = number + 1.0f;
                 g_Seqs[i].m_Seq++;
             }
             break;
@@ -543,8 +561,8 @@ void jin_00::updateTeresa() {
                 npc->flags &= ~2u;
                 f32 base = static_cast<f32>(i * 30);
                 f32 time = static_cast<f32>(math::Randi(0, 0x7fff) % 11 - 5);
-                g_Seqs[i].m_Seq++;
                 g_Seqs[i].m_Time = base + time + 300.0f;
+                g_Seqs[i].m_Seq++;
             }
             break;
         case 4: {
@@ -610,11 +628,12 @@ void jin_00::updateTeresa() {
                 dist = LengthOf(delta);
                 f32 bob = math::intplGetValue(4, 1.5f, 5.0f, dist - 2.0f, 40.0f);
                 delta = Unit(delta) * (pouch::g_PouchData->fieldTimeStep * 0.18f);
-                offset = offset + delta;
+                math::Vec3 moved = offset + delta;
+                offset = moved;
                 g_Seqs[i].m_Offset = offset;
                 if (LengthOf(offset) > 2.0f) {
-                    npc->pos.set_x(offset.get_x());
-                    npc->pos.set_z(offset.get_z());
+                    npc->pos.set_x(moved.get_x());
+                    npc->pos.set_z(moved.get_z());
                 }
                 npc->pos.set_y(bob + (offset.get_y() + bob * SinDeg(g_Seqs[i].m_Rate)));
                 g_Seqs[i].m_Rate = pouch::g_PouchData->fieldTimeStep * 6.0f + g_Seqs[i].m_Rate;
@@ -626,15 +645,16 @@ void jin_00::updateTeresa() {
                         if (partnerCommand) {
                             g_Seqs[i].m_Seq = 6;
                         } else {
-                            g_Seqs[i].m_Offset.set_x(npc->pos.get_x() - mario->m_Position.get_x());
+                            f32 x = npc->pos.get_x() - mario->m_Position.get_x();
+                            g_Seqs[i].m_Offset.set_x(x);
                             g_Seqs[i].m_Offset.set_y(npc->pos.get_y() - mario->m_Position.get_y());
                             g_Seqs[i].m_Offset.set_z((npc->pos.get_z() - mario->m_Position.get_z()) + 0.25f);
                             g_Seqs[i].m_Seq = 7;
                             if (stickBits == 0) {
                                 g_HaritukiNum++;
-                                math::Vec3 pos = mario->m_Position;
                                 if (soundCount < 4) {
                                     soundCount++;
+                                    math::Vec3 pos = mario->m_Position;
                                     snd::se::PlayPos("", "VIB_TRS_jin_Adhere",
                                                      ToSnd(pos),
                                                      snd::Fade(0.0f), 0.0f, 1.0f);
@@ -663,9 +683,9 @@ void jin_00::updateTeresa() {
                 g_Seqs[i].m_Seq = 7;
                 if (stickBits == 0) {
                     g_HaritukiNum++;
-                    math::Vec3 pos = mario->m_Position;
                     if (soundCount < 4) {
                         soundCount++;
+                        math::Vec3 pos = mario->m_Position;
                         snd::se::PlayPos("", "VIB_TRS_jin_Adhere",
                                          ToSnd(pos),
                                          snd::Fade(0.0f), 0.0f, 1.0f);
@@ -821,17 +841,6 @@ void jin_00::updateTeresa() {
                 g_Seqs[i].m_Rate = pouch::g_PouchData->fieldTimeStep * 0.01f + g_Seqs[i].m_Rate;
             }
             break;
-        case 0x16: {
-            npc->texId = HeldTex(i);
-            f32 time = g_Seqs[i].m_Time;
-            if ((static_cast<s32>(time) & 7U) == 0) {
-                npc->pos.set_x(0.2f + npc->pos.get_x());
-            } else if ((static_cast<s32>(time) & 7U) == 3) {
-                npc->pos.set_x(-0.2f + npc->pos.get_x());
-            }
-            g_Seqs[i].m_Time = g_Seqs[i].m_Time + 1.0f;
-            break;
-        }
         case 0x1e: {
             npc->texId = ((pouch::g_PouchData->vCount + i * i) & 3U) + 0x15;
             f32 left = pouch::g_PouchData->fieldTimeStep;

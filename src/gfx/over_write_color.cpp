@@ -14,6 +14,7 @@
 #include "gfx/frame_buffer.h"
 #include "gfx/light_base.h"
 #include "gfx/manager.h"
+#include "gfx/model_component.h"
 #include "gfx/script_targets.h"
 #include "gfx/util/state.h"
 #include "nn/gfx/gfx_Nvn.h"
@@ -131,9 +132,10 @@ void OverWriteColor::_drawCore(CommandBuffer& buffer, bool afterReflection) {
     s32 collectType = afterReflection ? 0x100 : 1;
     s32 count = mgr->pickup(
         element::MakeFilter([collectType](const element::Element* e) {
-            // The owner of an over-written element is its blend type (provisional reading).
+            // The owner of an over-written element is its blend type.
             return e->m_ShaderType == 0x28 && e->m_CollectType == collectType &&
-                   *static_cast<const s32*>(e->m_Owner.m_Object) == 0;
+                   *static_cast<const OverWriteColorComponent::BlendType*>(e->m_Owner.m_Object) ==
+                       OverWriteColorComponent::BLEND_TYPE_SHADER_18;
         }),
         element::MakeCompare(
             [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; }));
@@ -166,7 +168,8 @@ void OverWriteColor::_drawCoreExBlend(CommandBuffer& buffer, bool afterReflectio
     s32 count = m_Scene->m_ElementManager->pickup(
         &list,
         element::MakeFilter([collectType](const element::Element* e) {
-            const s32* blendType = e->m_Owner.get<s32>();
+            const OverWriteColorComponent::BlendType* blendType =
+                e->m_Owner.get<OverWriteColorComponent::BlendType>();
             bool noOwner = blendType == nullptr;
             bool drawn;
             if (!noOwner) {

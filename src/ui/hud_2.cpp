@@ -277,8 +277,9 @@ const char* const s_AcImgTypes[WIN_PARTY_ENTRY_COUNT] = {
     "Wdw_AcImg_Type_VVA",  "Wdw_AcImg_Type_BOMB", "Wdw_AcImg_Type_TYUR",
 };
 
-// The weapon of the party move called `name` (g_WinPartyEntries[entry].skills[skill]). In the
-// unit: party_skill_guide_disp's callback keeps the null test, which the linked-in winGetWeapon loses there.
+// The weapon of the party move called `name` (g_WinPartyEntries[entry].skills[skill]).
+// FAKE: a copy of winGetWeapon in the unit (docs/FAKES.md): party_skill_guide_disp's callback keeps the null test,
+// which the linked-in winGetWeapon loses there.
 inline const wld::btl::data::WEAPON* PartySkillWeapon(const char* name) {
     const snd::fnd::StringFind<wld::btl::data::WEAPON>& table = wld::btl::data::g_WeaponTable;
     u32 hash = snd::fnd::CalcCrc32(name, 0);

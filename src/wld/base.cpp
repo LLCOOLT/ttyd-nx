@@ -274,18 +274,18 @@ static inline float32x4x4_t RotateXyz(float32x4_t radian) {
     float32x4x4_t m;
     float32x2_t cy = vdup_n_f32(vgetq_lane_f32(c, 1));
     float32x2_t cy_cy = vset_lane_f32(vgetq_lane_f32(c, 1), cy, 1);
+    float32x2_t cy_0 = vset_lane_f32(0.0f, cy, 1);
     float32x2_t c_hi = vget_high_f32(c);
     float32x2_t czsz = vget_low_f32(vzip2q_f32(c, s));
     float32x2_t s_hi = vget_high_f32(s);
     float32x2_t row0_lo = vmul_f32(czsz, cy_cy);
     float32x2_t sy = vdup_n_f32(vgetq_lane_f32(s, 1));
     float32x2_t sy_0 = vset_lane_f32(0.0f, sy, 1);
-    float32x2_t cy_0 = vset_lane_f32(0.0f, cy, 1);
     float32x2_t sy_sy = vset_lane_f32(vgetq_lane_f32(s, 1), sy, 1);
     float32x2_t row0_hi = vmul_f32(sy_0, float32x2_t{-1.0f, 0.0f});
+    m.val[0] = vcombine_f32(row0_lo, row0_hi);
     float32x2_t q_lo = vmul_f32(sy_sy, czsz);
     float32x2_t q_hi = vmul_f32(cy_0, float32x2_t{1.0f, 0.0f});
-    m.val[0] = vcombine_f32(row0_lo, row0_hi);
     float32x2_t szcz2 = vzip1_f32(s_hi, c_hi);
     float32x4_t q = vcombine_f32(q_lo, q_hi);
     float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
@@ -293,9 +293,9 @@ static inline float32x4x4_t RotateXyz(float32x4_t radian) {
     float32x4_t szcz_cx = vmulq_laneq_f32(szcz, c, 0);
     float32x4_t szcz_cx_n = vmulq_f32(szcz_cx, float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f});
     m.val[1] = vaddq_f32(szcz_cx_n, q_sx);
+    float32x4_t q_cx = vmulq_laneq_f32(q, c, 0);
     float32x4_t szcz_sx = vmulq_laneq_f32(szcz, s, 0);
     float32x4_t szcz_sx_n = vmulq_f32(szcz_sx, float32x4_t{1.0f, -1.0f, 0.0f, 0.0f});
-    float32x4_t q_cx = vmulq_laneq_f32(q, c, 0);
     m.val[2] = vaddq_f32(szcz_sx_n, q_cx);
     m.val[3] = vdupq_n_f32(0.0f);
     return m;
@@ -405,29 +405,7 @@ void extMain() {
                     continue;
                 }
                 const auto& info = camInfo;
-                if (!(pose->flags & 2)) {
-                    if (pose->setRotate) {
-                        f32 angle = Wrap360(pose->angle);
-                        pose->mtx = math::Mtx43::MakeTranslation(pose->pos);
-                        pose->mtx.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(angle), 0.0f));
-                        f32 rel = Wrap360(angle - *info.ry);
-                        pose->mtx = math::Mtx43::MakeScale(pose->scale) * pose->mtx;
-                        if (rel > 90.0f && rel <= 270.0f) {
-                            pose->mtx = math::Mtx43::MakeScale(math::Vec3(1.0f, 1.0f, -1.0f)) * pose->mtx;
-                        }
-                    } else if (pose->flags & 8) {
-                        pose->mtx = pose->mtx * math::Mtx43::MakeTranslation(pose->pos);
-                    } else {
-                        math::Mtx43 trans = math::Mtx43::MakeTranslation(pose->pos);
-                        math::Vec3 angle(0.0f, 0.0f, nn::util::DegreeToRadian(pose->rotY));
-                        math::Vec3 pivot(pose->pivotX, pose->pivotY, 0.0f);
-                        math::Vec3 offset(pose->offsetX, pose->offsetY, 0.0f);
-                        math::Mtx43 pre = math::Mtx43::MakeTranslation(-pivot);
-                        math::Mtx43 rot = MakeTurn(angle);
-                        math::Mtx43 post = math::Mtx43::MakeTranslation(pivot - offset);
-                        pose->mtx = pre * rot * post * math::Mtx43::MakeScale(pose->scale) * trans;
-                    }
-                } else {
+                if (pose->flags & 2) {
                     bool keep = !pose->flagA8 && pose->flagA9;
                     bool both = pose->flagA8 && pose->flagA9;
                     bool turning = pose->flagA8 && !pose->flagA9;
@@ -457,7 +435,7 @@ void extMain() {
                         pose->ry -= 360.0f;
                     }
                     pose->ry += (target - pose->ry) * 0.1f * pouch::g_PouchData->fieldTimeStep;
-                    
+
                     f32 ry = Wrap360(turning ? turned : pose->ry);
                     pose->mtx = math::Mtx43::MakeTranslation(pose->pos);
                     pose->mtx.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(ry), 0.0f));
@@ -486,13 +464,32 @@ void extMain() {
                     math::Vec3 shift(pose->offsetX, pose->offsetY, 0.0f);
                     math::Vec3 turnX(GetTurnX(pose, back1, back2), 0.0f, 0.0f);
                     math::Vec3 turnZ(0.0f, 0.0f, nn::util::DegreeToRadian(pose->rotY));
-                    math::Mtx43 rotZ = MakeTurn(turnZ);
-                    math::Mtx43 rotX = MakeTurn(turnX);
-                    math::Mtx43 pre = math::Mtx43::MakeTranslation(-pivot);
-                    math::Mtx43 post = math::Mtx43::MakeTranslation(pivot - shift);
-                    pose->mtx = pre * rotZ * rotX * post * math::Mtx43::MakeScale(pose->scale) * pose->mtx;
+                    pose->mtx = math::Mtx43::MakeTranslation(-pivot) * MakeTurn(turnZ) * MakeTurn(turnX) *
+                                math::Mtx43::MakeTranslation(pivot - shift) * math::Mtx43::MakeScale(pose->scale) *
+                                pose->mtx;
                     if (back1) {
                         pose->mtx = math::Mtx43::MakeScale(math::Vec3(1.0f, 1.0f, -1.0f)) * pose->mtx;
+                    }
+                } else {
+                    if (pose->setRotate) {
+                        f32 angle = Wrap360(pose->angle);
+                        pose->mtx = math::Mtx43::MakeTranslation(pose->pos);
+                        pose->mtx.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(angle), 0.0f));
+                        f32 rel = Wrap360(angle - *info.ry);
+                        pose->mtx = math::Mtx43::MakeScale(pose->scale) * pose->mtx;
+                        if (rel > 90.0f && rel <= 270.0f) {
+                            pose->mtx = math::Mtx43::MakeScale(math::Vec3(1.0f, 1.0f, -1.0f)) * pose->mtx;
+                        }
+                    } else if (pose->flags & 8) {
+                        pose->mtx = pose->mtx * math::Mtx43::MakeTranslation(pose->pos);
+                    } else {
+                        pose->mtx = math::Mtx43::MakeTranslation(pose->pos);
+                        math::Vec3 angle(0.0f, 0.0f, nn::util::DegreeToRadian(pose->rotY));
+                        math::Vec3 pivot(pose->pivotX, pose->pivotY, 0.0f);
+                        math::Vec3 offset(pose->offsetX, pose->offsetY, 0.0f);
+                        pose->mtx = math::Mtx43::MakeTranslation(-pivot) * MakeTurn(angle) *
+                                    math::Mtx43::MakeTranslation(pivot - offset) * math::Mtx43::MakeScale(pose->scale) *
+                                    pose->mtx;
                     }
                 }
                 next = (*counter)++;

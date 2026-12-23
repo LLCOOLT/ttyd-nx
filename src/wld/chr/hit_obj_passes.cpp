@@ -69,9 +69,9 @@ struct PointBounds {
 
     void add(const math::Vec3& p) {
         if (!m_Inited) {
-            m_Inited = true;
             m_Low = p;
             m_High = p;
+            m_Inited = true;
         } else {
             m_Low.set_x((m_Low.get_x() > p.get_x() ? p : m_Low).get_x());
             m_Low.set_y((m_Low.get_y() > p.get_y() ? p : m_Low).get_y());
@@ -87,27 +87,12 @@ struct PointBounds {
     bool m_Inited;
 };
 
-// A box of half size `m_Half` in the frame `m_Mtx` (name invented).
-struct HitBox {
-    math::Vec3 m_Half;
-    math::Mtx43 m_Mtx;
-};
-
-// Whether the triangle of `face` meets the box (its axes are the world's).
-static inline bool TestBoxFace(const HitBox& box, const CFaceHitQuery::Face& face, math::Vec3* normal) {
-    nn::util::Vector3fType a = math::Vec3(face.m_Vertices[0]._v) - box.m_Mtx.get_axis_w();
-    nn::util::Vector3fType b = math::Vec3(face.m_Vertices[1]._v) - box.m_Mtx.get_axis_w();
-    nn::util::Vector3fType c = math::Vec3(face.m_Vertices[2]._v) - box.m_Mtx.get_axis_w();
-    f32 depth = 0.0f;
-    // FIXME: TestAABBTriangle's sixth argument is the triangle's normal, as here.
-    return TestAABBTriangle(&box.m_Half, nullptr, &a, &b, &c, reinterpret_cast<f32*>(normal), &depth);
-}
-
 // Notes the faces whose triangle meets the box in `infos` (up to 0x300), but not those of `exclude`;
 // returns how many.
 static inline u32 NoteBoxFaces(const HitBox& box, const CFaceList& faces, u64 exclude,
                                CFaceHitQuery::FaceInfo* infos) {
     u32 noted = 0;
+    math::Vec3 center = box.m_Mtx.get_axis_w();
     math::Vec3 normal(0.0f, 0.0f, 0.0f);
     const CFaceHitQuery::Face* face = faces.m_Faces;
     for (u32 i = faces.m_Count; i != 0; i--, face++) {
@@ -115,7 +100,7 @@ static inline u32 NoteBoxFaces(const HitBox& box, const CFaceList& faces, u64 ex
             continue;
         }
         normal = math::Vec3(face->m_Normal._v);
-        if (!TestBoxFace(box, *face, &normal)) {
+        if (!TestBoxFace(box, center, *face, &normal)) {
             continue;
         }
         infos[static_cast<s32>(noted)] = face->m_Info;
@@ -129,52 +114,49 @@ static inline u32 NoteBoxFaces(const HitBox& box, const CFaceList& faces, u64 ex
 
 }  // namespace
 
-// Gathers the faces `collect` asks for into `list` (hit_obj.cpp: of another file, main inlines it at the link).
-void GatherFaces(HitFaceCollect* collect, CFaceList* list);
-
 // 0x7100902260
 bool HitObj::collectNearFaces(const CTreeWiiU* tree, const CCollisionSceneWiiU* scene, u64 exclude, u64 mask) {
     // The body: across the larger of the size's x and z, up from a step below the feet to a step
     // above the top of the body (in the air from the feet, half a step over the top), at the
     // start (nextPos) and at the end (pos) of the move.
-    math::Vec3 extent = baseSize;
+    math::Vec3 start = nextPos;
     HitBox query;
+    HitBox moveBox;
+    moveBox.m_Mtx = matrix;
+    math::Vec3 extent = baseSize;
     f32 radius = extent.get_x() < extent.get_z() ? extent.get_z() : extent.get_x();
     extent.set_x(radius);
     extent.set_z(radius);
-    HitBox moveBox;
-    moveBox.m_Mtx = matrix;
-    math::Vec3 start = nextPos;
-    f32 step = offsetY;
     // FAKE: branch weight (docs/FAKES.md): main falls into the ground's arm.
-    if (__builtin_expect_with_probability(!(m_Airborne | m_Rising), 1, 0.6)) {
-        extent.set_y(baseSize.get_y() + step);
-        start.set_y(nextPos.get_y() + (extent.get_y() - step));
+    if (__builtin_expect_with_probability(!(m_Airborne || m_Rising), 1, 0.6)) {
+        extent.set_y(offsetY + extent.get_y());
+        start.set_y(start.get_y() + (extent.get_y() - offsetY));
     } else {
-        f32 half = step * 0.5f;
-        extent.set_y(baseSize.get_y() + half);
-        start.set_y(nextPos.get_y() + extent.get_y());
+        f32 half = offsetY * 0.5f;
+        extent.set_y(extent.get_y() + half);
+        start.set_y(start.get_y() + extent.get_y());
     }
+    // FAKE: computed here, not where it is used (docs/FAKES.md): its place in main's order.
+    f32 grownHeight = extent.get_y() * 1.01f;
     math::Vec3 move = pos - nextPos;
 
     // The feet and the top of the body at both ends of the move.
-    f32 top = step + (baseSize.get_y() + baseSize.get_y());
+    f32 top = offsetY + (baseSize.get_y() + baseSize.get_y());
     PointBounds body;
     math::Vec3 point;
     point = nextPos;
     body.add(point);
     point.set_y(nextPos.get_y() + top);
     body.add(point);
-    body.add(pos);
     point = pos;
+    body.add(point);
     point.set_y(pos.get_y() + top);
     body.add(point);
 
     // The move's box: the body's box, a little higher, at both ends.
-    math::Vec3 grown;
-    grown.set_x(extent.get_x());
-    grown.set_y(extent.get_y() * 1.01f);
-    grown.set_z(extent.get_z());
+    math::Vec3 grown = extent;
+    grown.set_y(grownHeight);
+    grown.set_z(extent.get_z());  // FAKE: the copy already has it (docs/FAKES.md)
     math::Vec3 low = start - grown;
     math::Vec3 high = start + grown;
     PointBounds box;
@@ -183,19 +165,19 @@ bool HitObj::collectNearFaces(const CTreeWiiU* tree, const CCollisionSceneWiiU* 
     box.add(move + low);
     box.add(move + high);
     math::Vec3 center = (box.m_High + box.m_Low) * 0.5f;
-    math::Vec3 boxHalf = (box.m_High - box.m_Low) * 0.5f;
+    moveBox.m_Half = (box.m_High - box.m_Low) * 0.5f;
+    math::Vec3 boxHalf = moveBox.m_Half;
 
-    query.m_Mtx = moveBox.m_Mtx;
     // The octree is searched with the box grown by 0.4 of the radius across and its height again.
     query.m_Half.set_x(extent.get_x() * 0.4f + boxHalf.get_x());
     query.m_Half.set_y(grown.get_y() + boxHalf.get_y());
     query.m_Half.set_z(extent.get_z() * 0.4f + boxHalf.get_z());
+    query.m_Mtx = moveBox.m_Mtx;
     query.m_Mtx.set_axis_w(center);
-    moveBox.m_Half = boxHalf;
     moveBox.m_Mtx.set_axis_w(center);
 
     // Not read: main sets it up behind a guard and leaves only the guard.
-    static const math::Vec3 s_Origin(0.0f, 0.0f, 0.0f);
+    static math::Vec3 s_Origin(0.0f, 0.0f, 0.0f);
 
     firstFaceFound = 0;
     firstFaceLeftOut = 0;
@@ -203,53 +185,38 @@ bool HitObj::collectNearFaces(const CTreeWiiU* tree, const CCollisionSceneWiiU* 
     nearInfoList.size = 0;
     g_CollisionParam.m_NearFacesTested = 0;
 
-    // Up to three gatherings: with the grown box, then, when they find more faces than
+    // Up to three gatherings: with the grown box, then, while they find more faces than
     // CollisionParam::m_NearFaceLimit, with the move's box, then with that box halved across.
     s32 found = 0;
-    // FAKE: loop pragma (docs/FAKES.md): main has the three gatherings unrolled.
-#pragma clang loop unroll(full)
     for (s32 pass = 0; pass < 3; pass++) {
-        if (pass == 1) {
-            query = moveBox;
-        } else if (pass == 2) {
-            query.m_Half.set_x(moveBox.m_Half.get_x() * 0.5f);
-            query.m_Half.set_z(moveBox.m_Half.get_z() * 0.5f);
-        }
-        HitFaceCollect collect;
-        collect.m_SkipMesh = nullptr;
-        collect.m_NoBoxTest = false;
-        collect.m_SlopeTest = false;
-        collect.m_Count = 0;
-        collect.m_LeftOut = 0;
-        collect.m_QueryCenter = query.m_Mtx.get_axis_w();
-        collect.m_QueryHalf = query.m_Half;
-        collect.m_BoxCenter = moveBox.m_Mtx.get_axis_w();
-        collect.m_BoxHalf = moveBox.m_Half;
-        collect.m_BodyMin = body.m_Low;
-        collect.m_BodyMax = body.m_High;
+        HitFaceCollect collect(query.m_Mtx.get_axis_w(), query.m_Half, moveBox.m_Mtx.get_axis_w(), moveBox.m_Half);
+        collect.setBody(body.m_Low, body.m_High);
+        collect.m_UseBounds = true;
         collect.m_Tree = tree;
         collect.m_Scene = scene;
         collect.m_Obj = this;
         collect.m_Exclude = exclude;
         collect.m_Mask = mask;
-        collect.m_UseBounds = true;
-        CFaceList list = {faceBuffer.m_Faces, faceBuffer.m_Count};
-        GatherFaces(&collect, &list);
+        GatherFaces(&collect, faceBuffer);
         found = collect.m_Count;
-        s32 count = std::min(found, static_cast<s32>(faceBuffer.m_Count));
         if (pass == 0) {
             firstFaceFound = found;
             firstFaceLeftOut = collect.m_LeftOut;
+            s32 kept = std::max(std::min(static_cast<s32>(faceBuffer.m_Count), found), 0);
             g_CollisionParam.m_NearFacesFound = found;
-            g_CollisionParam.m_NearFacesKept = std::max(count, 0);
-            g_CollisionParam.m_NearFacesDropped = found - std::max(count, 0);
+            g_CollisionParam.m_NearFacesDropped = found - kept;
+            g_CollisionParam.m_NearFacesKept = kept;
         }
-        faceCount = count;
-        faces.m_Count = std::max(count, 1);
+        KeepFaces(this, found);
         faceLeftOut = collect.m_LeftOut;
-        faces.m_Faces = faceBuffer.m_Faces;
         if (found <= g_CollisionParam.m_NearFaceLimit) {
             break;
+        }
+        if (pass == 0) {
+            query = moveBox;
+        } else if (pass == 1) {
+            query.m_Half.set_x(moveBox.m_Half.get_x() * 0.5f);
+            query.m_Half.set_z(moveBox.m_Half.get_z() * 0.5f);
         }
     }
 
@@ -263,8 +230,11 @@ bool HitObj::collectNearFaces(const CTreeWiiU* tree, const CCollisionSceneWiiU* 
         // The faces whose triangle meets the move's box (grown by a tenth of the radius across and
         // a fifth of the grown height) are noted for the debug display.
         prevMoveResult = moveResult;
-        query.m_Half = math::Vec3(extent.get_x() * 0.1f + boxHalf.get_x(), grown.get_y() * 0.2f + boxHalf.get_y(),
-                                  extent.get_z() * 0.1f + boxHalf.get_z());
+        // FAKE: the two lanes read with 64-bit indices (docs/FAKES.md).
+        const u64 laneX = 0;
+        const u64 laneZ = 2;
+        query.m_Half = math::Vec3(extent._v[laneX] * 0.1f + boxHalf.get_x(), grown.get_y() * 0.2f + boxHalf.get_y(),
+                                  extent._v[laneZ] * 0.1f + boxHalf.get_z());
         query.m_Mtx = moveBox.m_Mtx;
         u32 noted = NoteBoxFaces(query, faces, exclude, nearInfos);
         if (noted != 0) {
@@ -877,7 +847,7 @@ inline math::Vec3 Across(const math::Vec3& v) {
     return flat;
 }
 
-// 0x7100903fb0
+// 0x71009049a0
 bool PushOutOfWalls(HitObj* obj, const math::Vec3& moveDir, const math::Vec3* prevPos,
                     const HitFaceSelection* selection, f32 dy, f32 fall, f32 floorY, const u64& exclude,
                     math::Vec3* push, bool* blocked, u32 pass) {
@@ -970,7 +940,8 @@ bool PushOutOfWalls(HitObj* obj, const math::Vec3& moveDir, const math::Vec3* pr
         list.sweepSphere(radius, center, IsGrounded(obj), selection, 0);
         across = false;
         if (!list.m_Hits.empty() && list.m_FirstTime < 1.0f) {
-            // Left by the `break` after a push; every other way out clears `across` again.
+            // Left by the `break` after a push. FAKE: every other way out clears `across` again, which it
+            // already is (docs/FAKES.md).
             do {
                 list.sortHits(moveDir, prevPos == nullptr);
                 AddFirstHit(&obj->walls, list);
@@ -1189,12 +1160,12 @@ inline bool EscapeStuck(HitObj* obj, bool* shrunk, bool* escalated, u64* passExc
     return false;
 }
 
-// 0x7100904c90
-void ResolveWalls(f32 moveLength, f32 dy, f32 fall, f32 floorY, bool* shrunk, math::Vec3* shrunkSize, HitObj* obj,
-                  const CCollisionSceneWiiU* scene, u64* passExclude, u64* ceilingExclude, u64* groundExclude,
-                  bool* slopeWall, HitFaceSelection* walls, bool* waterOnly, bool* pushed, bool* cornered,
-                  u64 slopeWallAttribute, math::Vec3 from, math::Vec3 flatMove, math::Vec3 moveDir,
-                  bool moved) {
+// 0x7100905680
+void ResolveWalls(bool* shrunk, math::Vec3* shrunkSize, HitObj* obj, const CCollisionSceneWiiU* scene,
+                  u64* passExclude, u64* ceilingExclude, u64* groundExclude, bool* slopeWall,
+                  HitFaceSelection* walls, bool* waterOnly, bool* pushed, bool* cornered,
+                  u64 slopeWallAttribute, f32 moveLength, f32 dy, f32 fall, f32 floorY, math::Vec3 from,
+                  math::Vec3 flatMove, math::Vec3 moveDir, bool moved) {
     (void)scene;
     *shrunk = false;
     *shrunkSize = obj->size;
@@ -1221,7 +1192,9 @@ void ResolveWalls(f32 moveLength, f32 dy, f32 fall, f32 floorY, bool* shrunk, ma
                 center.set_y(center.get_y() + offsetY);
                 list.sweepSphere(obj->maxRadius, center, IsGrounded(obj), walls, 0);
                 if (!list.m_Hits.empty() && list.m_FirstTime < 1.0f) {
-                    math::Vec3 none(0.0f, 0.0f, 0.0f);
+                    // FAKE: cleared as bytes, two 8-byte stores where the constructor gives four of 4 (docs/FAKES.md).
+                    math::Vec3 none;
+                    memset(&none, 0, sizeof(none));
                     list.sortHits(none, true);
                     inside = list.m_Inside;
                 }
@@ -1272,104 +1245,104 @@ void ResolveWalls(f32 moveLength, f32 dy, f32 fall, f32 floorY, bool* shrunk, ma
         steps = std::fmin(std::fmax(steps, 1.0f), 8.0f);
         s8 count = static_cast<s8>(steps);
         math::Vec3 step = flatMove / static_cast<f32>(static_cast<s32>(steps));
-        math::Vec3 subStep = step;
+        math::Vec3 subStep = step;  // FAKE: a copy, `step` is not used again (docs/FAKES.md).
         math::Vec3 push(0.0f, 0.0f, 0.0f);
-        if (count >= 0) {
-            bool clearAtStart = false;
-            s32 halvings = 0;
-            s32 i = 0;
-            bool pushedLast = false;
-            s32 extra = 0;
-            do {
-                math::Vec3 prev(0.0f, 0.0f, 0.0f);
-                const math::Vec3* prevPtr = nullptr;
-                if (i == 0) {
-                    bool water = *waterOnly;
-                    if (IsGrounded(obj) && water) {
-                        continue;
-                    }
-                } else {
-                    prev = obj->pos;
-                    prevPtr = &prev;
-                    if (pushedLast && subStep.Dot(push) > 0.0f) {
-                        extra = 1;
-                    } else {
-                        obj->pos += subStep;
-                    }
-                }
-                math::Vec3 before = push;
-                bool pushedBefore = pushedLast;
-                bool blocked = false;
-                if (!PushOutOfWalls(obj, moveDir, prevPtr, walls, dy, fall, floorY, *passExclude, &push, &blocked,
-                                    WALL_PASS_FRONT)) {
-                    pushedLast = false;
-                    continue;
-                }
-                if (!blocked) {
-                    NotePushSide(obj, push);
-                    if (push.get_x() != 0.0f || push.get_y() != 0.0f || push.get_z() != 0.0f) {
-                        pushedLast = true;
-                        obj->pos += push;
-                        *pushed = true;
-                    } else {
-                        pushedLast = false;
-                        clearAtStart |= i == 0;
-                    }
-                    continue;
-                }
-                if (i == 0 && IsGrounded(obj)) {
-                    // Blocked where it stands on the ground: no push.
-                    push = math::Vec3(0.0f, 0.0f, 0.0f);
-                    pushedLast = false;
-                    continue;
-                }
-                // Blocked: back to before the sub-step.
-                pushedLast = false;
-                if (prevPtr != nullptr) {
-                    obj->pos = *prevPtr;
-                    push = math::Vec3(0.0f, 0.0f, 0.0f);
-                }
-                bool slope = *slopeWall;
+        const math::Vec3* prevPtr;  // FAKE: declared outside the loop (docs/FAKES.md).
+        bool clearAtStart = false;
+        s32 halvings = 0;
+        s32 extra = 0;
+        bool pushedLast = false;
+        for (s32 i = 0; i <= extra + count; i++) {
+            math::Vec3 prev(0.0f, 0.0f, 0.0f);
+            prevPtr = nullptr;
+            if (i == 0) {
                 bool water = *waterOnly;
-                bool stuck = slope || i == 0;
-                bool escape = stuck && !water;
-                if (escape) {
-                    // The stuck size, more kinds left out, or the water walls only, and the move
-                    // starts over.
-                    if (EscapeStuck(obj, shrunk, &escalated, passExclude, ceilingExclude, groundExclude, slopeWall,
-                                    slopeWallAttribute, walls, waterOnly)) {
-                        push = before;
-                        pushedLast = pushedBefore;
-                    } else {
-                        obj->stuckKind15 = HasWallOfKinds(walls, 0x8000);
-                        obj->stuckWater = HasWallOfKinds(walls, 0x1000000440ull);
-                        pushedLast = false;
-                    }
-                    if (i > 0) {
-                        pushedLast = false;
-                        i = 0;
-                        clearAtStart = false;
-                        push = math::Vec3(0.0f, 0.0f, 0.0f);
-                        obj->pos = start;
-                    }
-                    i--;
+                if (IsGrounded(obj) && water) {
                     continue;
                 }
-                if (slope) {
-                    *cornered = true;
-                } else if (clearAtStart && i == 1 && halvings == 0) {
-                    // The first sub-step is tried again at half its length.
-                    halvings = 1;
-                    clearAtStart = true;
-                    subStep *= 0.5f;
+            } else {
+                prev = obj->pos;
+                prevPtr = &prev;
+                if (pushedLast && subStep.Dot(push) > 0.0f) {
+                    extra = 1;
+                } else {
+                    obj->pos += subStep;
+                }
+            }
+            math::Vec3 before = push;
+            bool pushedBefore = pushedLast;
+            bool blocked = false;
+            if (!PushOutOfWalls(obj, moveDir, prevPtr, walls, dy, fall, floorY, *passExclude, &push, &blocked,
+                                WALL_PASS_FRONT)) {
+                pushedLast = false;
+                continue;
+            }
+            if (!blocked) {
+                NotePushSide(obj, push);
+                if (push.get_x() != 0.0f || push.get_y() != 0.0f || push.get_z() != 0.0f) {
+                    pushedLast = true;
+                    obj->pos += push;
+                    *pushed = true;
+                } else {
+                    pushedLast = false;
+                    if (i == 0) {
+                        clearAtStart = true;
+                    }
+                }
+                continue;
+            }
+            if (i == 0 && IsGrounded(obj)) {
+                // Blocked where it stands on the ground: no push.
+                push = math::Vec3(0.0f, 0.0f, 0.0f);
+                pushedLast = false;
+                continue;
+            }
+            // Blocked: back to before the sub-step.
+            pushedLast = false;
+            if (prevPtr != nullptr) {
+                obj->pos = *prevPtr;
+                push = math::Vec3(0.0f, 0.0f, 0.0f);
+            }
+            bool slope = *slopeWall;
+            bool water = *waterOnly;
+            bool stuck = slope || i == 0;
+            bool escape = stuck && !water;
+            if (escape) {
+                // The stuck size, more kinds left out, or the water walls only, and the move
+                // starts over.
+                if (EscapeStuck(obj, shrunk, &escalated, passExclude, ceilingExclude, groundExclude, slopeWall,
+                                slopeWallAttribute, walls, waterOnly)) {
                     push = before;
                     pushedLast = pushedBefore;
+                } else {
+                    obj->stuckKind15 = HasWallOfKinds(walls, 0x8000);
+                    obj->stuckWater = HasWallOfKinds(walls, 0x1000000440ull);
+                    pushedLast = false;
+                }
+                if (i > 0) {
+                    pushedLast = false;
                     i = 0;
-                    continue;
+                    clearAtStart = false;
+                    push = math::Vec3(0.0f, 0.0f, 0.0f);
+                    SetBodyPos(obj, start);
+                }
+                i--;
+                continue;
+            }
+            if (!slope && clearAtStart && i == 1 && halvings == 0) {
+                // The first sub-step is tried again at half its length.
+                halvings = 1;
+                subStep *= 0.5f;
+                push = before;
+                pushedLast = pushedBefore;
+                i = 0;
+            } else {
+                if (slope) {
+                    *cornered = true;
                 }
                 *pushed = true;
                 break;
-            } while (i++ < extra + count);
+            }
         }
         math::Vec3 next;
         next = obj->nextPos;
@@ -1654,24 +1627,28 @@ static inline f32 NormalSlope(const math::Vec3& normal) {
 // Whether the triangle a, b, c meets the box `center` +- `half`: its box first.
 static inline bool TestTriangle(const math::Vec3& center, const math::Vec3& a, const math::Vec3& b,
                                 const math::Vec3& c, const nn::util::Vector3fType& half, math::Vec3* normal) {
-    nn::util::Vector3fType ra = a - center;
-    nn::util::Vector3fType rb = b - center;
-    nn::util::Vector3fType rc = c - center;
-    math::Vec3 da(ra._v);
-    math::Vec3 db(rb._v);
-    math::Vec3 dc(rc._v);
+    math::Vec3 da = a - center;
+    math::Vec3 db = b - center;
+    math::Vec3 dc = c - center;
     math::Vec3 limit(half._v);
     if (Min(Min(da.get_x(), db.get_x()), dc.get_x()) > limit.get_x() ||
-        Max(Max(da.get_x(), db.get_x()), dc.get_x()) < -limit.get_x() ||
-        Min(Min(da.get_y(), db.get_y()), dc.get_y()) > limit.get_y() ||
-        Max(Max(da.get_y(), db.get_y()), dc.get_y()) < -limit.get_y() ||
-        Min(Min(da.get_z(), db.get_z()), dc.get_z()) > limit.get_z() ||
-        Max(Max(da.get_z(), db.get_z()), dc.get_z()) < -limit.get_z()) {
+        Max(Max(da.get_x(), db.get_x()), dc.get_x()) < -limit.get_x()) {
+        return false;
+    }
+    if (Min(Min(da.get_y(), db.get_y()), dc.get_y()) > limit.get_y() ||
+        Max(Max(da.get_y(), db.get_y()), dc.get_y()) < -limit.get_y()) {
+        return false;
+    }
+    f32 limitZ = limit.get_z();
+    f32 aZ = da.get_z();
+    f32 bZ = db.get_z();
+    f32 cZ = dc.get_z();
+    if (Min(Min(aZ, bZ), cZ) > limitZ || Max(Max(aZ, bZ), cZ) < -limitZ) {
         return false;
     }
     f32 t;
     // FIXME: TestAABBTriangle's first argument is the half size and its sixth the triangle's normal.
-    return TestAABBTriangle(&half, nullptr, &ra, &rb, &rc, reinterpret_cast<f32*>(normal), &t);
+    return TestAABBTriangle(&half, nullptr, &da, &db, &dc, reinterpret_cast<f32*>(normal), &t);
 }
 
 // Whether the box of half size `half` reaches `mesh`, `offset` from the mesh's centre to the box's.
@@ -1815,12 +1792,12 @@ void CollectModelFaces(HitFaceCollect* collect, CFaceList* out, HitFaceBounds* b
                 continue;
             }
             // The triangle in the world.
+            u64 attribute = mesh->m_Attribute;
+            u32 word = mesh->m_Flags;
             f32 side = (sideFrom - mesh->m_Origin - a).Dot(normal);
             math::Vec3 worldA = a + mesh->m_Origin;
             math::Vec3 worldB = b + mesh->m_Origin;
             math::Vec3 worldC = c + mesh->m_Origin;
-            u64 attribute = mesh->m_Attribute;
-            u32 word = mesh->m_Flags;
             if (useBounds) {
                 PointBounds box;
                 box.add(worldA);
@@ -1835,8 +1812,8 @@ void CollectModelFaces(HitFaceCollect* collect, CFaceList* out, HitFaceBounds* b
                 if (collect->m_Count < out->m_Count) {
                     WriteFaceTriangle(static_cast<s32>(collect->m_Count) + out->m_Faces, normal, worldA, worldB, worldC);
                     CFaceHitQuery::Face* face = static_cast<s32>(collect->m_Count) + out->m_Faces;
-                    face->m_Info.m_Behind = side < 0.0f;
                     face->m_Info.m_Mesh = index;
+                    face->m_Info.m_Behind = side < 0.0f;
                     face->m_Info.m_Reversed = false;
                     face->m_Info.m_Attribute = attribute;
                     face->m_Info.m_PartWord = word;

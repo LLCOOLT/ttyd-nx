@@ -12,42 +12,64 @@
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "nn/util/util_Vector.h"
 
-namespace nn {
-namespace g3d {
-
-inline const ResUserData* ResBone::FindUserDataInline(const char* name) const {
-    if (m_pUserDataDic == nullptr) {
-        return nullptr;
-    }
-    int index = m_pUserDataDic->FindIndex(name);
-    if (index < 0 || m_pUserDataArray == nullptr) {
-        return nullptr;
-    }
-    return &m_pUserDataArray[index];
-}
-
-}  // namespace g3d
-}  // namespace nn
-
 namespace gfx {
 
 static_assert(sizeof(DecalComponent::Decal) == 0xe0, "");
-static_assert(offsetof(DecalComponent::Decal, m_ApplyRates) == 0x88, "");
-static_assert(offsetof(DecalComponent::Decal, m_Name) == 0xc8, "");
+static_assert(offsetof(DecalComponent::Decal, m_ShaderParams) == 0x30, "");
+static_assert(offsetof(DecalComponent::Decal, m_Tags) == 0x98, "");
 static_assert(offsetof(DecalComponent::Decal, m_Samplers) == 0x68, "");
-static_assert(offsetof(DecalComponent::Decal, m_UsesAlbedo) == 0x7c, "");
 static_assert(offsetof(DecalComponent::Decal, m_LightParam) == 0x80, "");
-static_assert(offsetof(DecalComponent::Decal, m_UsesDistanceAtten) == 0x84, "");
 
 // 0x71003a7b28
 DecalComponent::DecalComponent() = default;
 DecalComponent::~DecalComponent() {}
 
-// TODO: stays U. Main inlines ResBone::FindUserData into the six flag lookups (not into the
-// DecalParams, Decal_Tag and Decal_Shield ones), and builds DecalParams 1-7 and 9-13 as three
-// 16-byte vectors (lane inserts into the members at 0x10, 0x20 and 0x30, the last one starting
-// from nn::util::Vector4f::ConstantZero) in a decal that is only partly zeroed (0x04-0x0f and
-// 0x40-0x57 are left as they are: default member initialisers, not `= {}`).
+// ResBone::FindUserData as main inlines it here. A free function: with a member's `this`, which is known to be
+// dereferenceable, the load of the array moves above the test of the index (name invented).
+static inline const nn::g3d::ResUserData* FindBoneUserData(const nn::g3d::ResBone* bone, const char* name) {
+    if (bone->GetUserDataDic() == nullptr) {
+        return nullptr;
+    }
+    int index = bone->GetUserDataDic()->FindIndex(name);
+    return index == -1 ? nullptr : bone->GetUserData(index);
+}
+
+// An integer user data of the bone, 0 without one.
+// FAKE: always_inline; main inlines all six calls, this build calls the function.
+static inline __attribute__((always_inline)) s32 FindFlag(const nn::g3d::ResBone* bone, const char* name) {
+    const nn::g3d::ResUserData* data = FindBoneUserData(bone, name);
+    if (data == nullptr) {
+        return 0;
+    }
+    s32 count = data->GetCount();
+    if (data->GetType() != nn::g3d::ResUserData::Type_Int || count <= 0) {
+        return 0;
+    }
+    return data->GetInt()[0];
+}
+
+// The kind name of a decal: the shading model of the shape's material resource, empty without an alpha sampler.
+static inline std::string GetKindName(const DecalComponent* component, const DecalComponent::Decal& decal) {
+    std::string name;
+    if (decal.m_Samplers[DecalComponent::Decal::SAMPLER_ALPHA] >= 0) {
+        s32 materialIndex = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel())
+                                ->GetShape(decal.m_ShapeIndex)
+                                ->GetResource()
+                                ->GetMaterialIndex();
+        name = static_cast<const nn::g3d::ResModel*>(component->m_Model->getResFile())
+                   ->GetMaterial(materialIndex)
+                   ->GetShaderAssign()
+                   ->GetShadingModelName();
+    }
+    return name;
+}
+
+// The name of a sampler of the material, null without names.
+static inline const char* GetSamplerName(const nn::g3d::MaterialObj* material, s32 index) {
+    const nn::g3d::ResMaterial* resource = material->GetResource();
+    return resource->GetSamplerDic() != nullptr ? resource->GetSamplerName(index) : nullptr;
+}
+
 // 0x71003a7c8c
 void DecalComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     if (m_Model == nullptr) {
@@ -68,60 +90,57 @@ void DecalComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     Decal decal;
     decal.m_ShapeIndex = shapeIndex;
     // The box's size (DecalParams 1-3, the second and third swapped) and DecalParams 4-7.
-    decal.m_Params[0] = params->GetFloat()[1];
-    decal.m_Params[2] = params->GetFloat()[2];
-    decal.m_Params[3] = 0.0f;
-    decal.m_Params[1] = params->GetFloat()[3];
-    decal.m_Params[4] = params->GetFloat()[4];
-    decal.m_Params[5] = params->GetFloat()[5];
-    decal.m_Params[6] = params->GetFloat()[6];
-    decal.m_Params[7] = params->GetFloat()[7];
+    decal.m_Size._v[0] = params->GetFloat()[1];
+    decal.m_Size._v[2] = params->GetFloat()[2];
+    decal.m_Size._v[3] = 0.0f;
+    decal.m_Size._v[1] = params->GetFloat()[3];
+    decal.m_TexRange._v[0] = params->GetFloat()[4];
+    decal.m_TexRange._v[1] = params->GetFloat()[5];
+    decal.m_TexRange._v[2] = params->GetFloat()[6];
+    decal.m_TexRange._v[3] = params->GetFloat()[7];
     if (params->GetCount() > 11) {
         decal.m_Kind = static_cast<s32>(params->GetFloat()[11]);
     }
+    decal.m_ShaderParams = nn::util::Vector4f::ConstantZero;
     if (params->GetCount() >= 11) {
-        decal.m_Intensity = params->GetFloat()[9];
-        decal.m_Params2[0] = params->GetFloat()[10];
+        decal.m_ShaderParams._v[0] = params->GetFloat()[9];
+        decal.m_ShaderParams._v[1] = params->GetFloat()[10];
     }
     if (params->GetCount() >= 9) {
         decal.m_Param8 = static_cast<s32>(params->GetFloat()[8]);
         if (params->GetCount() >= 13) {
-            decal.m_Params2[1] = params->GetFloat()[12];
+            decal.m_ShaderParams._v[2] = params->GetFloat()[12];
             if (params->GetCount() >= 14) {
-                decal.m_Params2[2] = params->GetFloat()[13];
+                decal.m_ShaderParams._v[3] = params->GetFloat()[13];
             }
         }
     }
 
-    // An integer user data of the bone, 0 without one.
-    auto findFlag = [bone](const char* name) {
-        const nn::g3d::ResUserData* data = bone->FindUserDataInline(name);
-        if (data != nullptr && data->GetType() == nn::g3d::ResUserData::Type_Int && data->GetCount() > 0) {
-            return data->GetInt()[0];
-        }
-        return 0;
-    };
     if (decal.m_Kind == Decal::KIND_EXCLUSIVE) {
-        decal.m_ExcludesMap = findFlag("Decal_Exclude_Map") != 0;
-        decal.m_ExcludesObj = findFlag("Decal_Exclude_Obj") != 0;
-        decal.m_ExcludesChara = findFlag("Decal_Exclude_Chara") != 0;
-        decal.m_TargetsReceiver = findFlag("Decal_Target_Receiver") != 0;
-        decal.m_TargetsReceiverOnForward = findFlag("Decal_Target_ReceiverOnForward") != 0;
+        decal.m_ExcludesMap = FindFlag(bone, "Decal_Exclude_Map") != 0;
+        decal.m_ExcludesObj = FindFlag(bone, "Decal_Exclude_Obj") != 0;
+        decal.m_ExcludesChara = FindFlag(bone, "Decal_Exclude_Chara") != 0;
+        decal.m_TargetsReceiver = FindFlag(bone, "Decal_Target_Receiver") != 0;
+        decal.m_TargetsReceiverOnForward = FindFlag(bone, "Decal_Target_ReceiverOnForward") != 0;
     }
-    decal.m_Pass = findFlag("Decal_DrawPass");
+    decal.m_Pass = FindFlag(bone, "Decal_DrawPass");
 
     // The tags and shields are string user data (type 2).
     const nn::g3d::ResUserData* tags = bone->FindUserData("Decal_Tag");
     if (tags != nullptr && tags->GetType() == 2 && tags->GetCount() > 0) {
-        decal.m_Tags.reserve(tags->GetCount());
-        for (s32 i = 0; i < tags->GetCount(); i++) {
+        s32 count = tags->GetCount();
+        decal.m_Tags.reserve(count);
+        for (s32 i = 0; i < count; i++) {
             decal.m_Tags.emplace_back(tags->GetString()[i]->chars);
         }
     }
     const nn::g3d::ResUserData* shields = bone->FindUserData("Decal_Shield");
-    if (shields != nullptr && shields->GetType() == 2 && shields->GetCount() > 0) {
-        decal.m_Shields.reserve(shields->GetCount());
-        for (s32 i = 0; i < shields->GetCount(); i++) {
+    // FAKE: the branch hint only orders the blocks: main lays out the blocks of reserve() before the read of
+    // "Decal_DrawPass".
+    if (shields != nullptr && shields->GetType() == 2 && __builtin_expect(shields->GetCount() > 0, 1)) {
+        s32 count = shields->GetCount();
+        decal.m_Shields.reserve(count);
+        for (s32 i = 0; i < count; i++) {
             decal.m_Shields.emplace_back(shields->GetString()[i]->chars);
         }
     }
@@ -130,24 +149,22 @@ void DecalComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     }
 
     // The material's samplers of the names the decal shaders read.
-    for (s32 i = 0; i < DecalData::SAMPLER_COUNT; i++) {
+    for (s32 i = 0; i < Decal::SAMPLER_COUNT; i++) {
         decal.m_Samplers[i] = -1;
     }
-    const nn::g3d::ResMaterial* material = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())
-                                               ->GetMaterial(shape->GetResource()->GetMaterialIndex())
-                                               ->GetResource();
-    for (s32 i = 0; i < material->GetSamplerCount(); i++) {
-        const char* name = material->GetSamplerDic() != nullptr ? material->GetSamplerName(i) : nullptr;
-        if (std::strcmp(name, "_a0") == 0) {
-            decal.m_Samplers[DecalData::SAMPLER_ALPHA] = i;
-        } else if (std::strcmp(name, "_n0") == 0) {
-            decal.m_Samplers[DecalData::SAMPLER_NORMAL] = i;
-        } else if (std::strcmp(name, "_d0") == 0) {
-            decal.m_Samplers[DecalData::SAMPLER_DETAIL] = i;
-        } else if (std::strcmp(name, "_m0") == 0) {
-            decal.m_Samplers[DecalData::SAMPLER_MATERIAL] = i;
-        } else if (std::strcmp(name, "_p0") == 0) {
-            decal.m_Samplers[DecalData::SAMPLER_P0] = i;
+    const nn::g3d::MaterialObj* material = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())
+                                               ->GetMaterial(shape->GetResource()->GetMaterialIndex());
+    for (s32 i = 0; i < material->GetResource()->GetSamplerCount(); i++) {
+        if (std::strcmp(GetSamplerName(material, i), "_a0") == 0) {
+            decal.m_Samplers[Decal::SAMPLER_ALPHA] = i;
+        } else if (std::strcmp(GetSamplerName(material, i), "_n0") == 0) {
+            decal.m_Samplers[Decal::SAMPLER_NORMAL] = i;
+        } else if (std::strcmp(GetSamplerName(material, i), "_d0") == 0) {
+            decal.m_Samplers[Decal::SAMPLER_DETAIL] = i;
+        } else if (std::strcmp(GetSamplerName(material, i), "_m0") == 0) {
+            decal.m_Samplers[Decal::SAMPLER_MATERIAL] = i;
+        } else if (std::strcmp(GetSamplerName(material, i), "_p0") == 0) {
+            decal.m_Samplers[Decal::SAMPLER_P0] = i;
         }
     }
 
@@ -158,42 +175,30 @@ void DecalComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     };
     if (archiveName == "decal") {
         decal.m_UsesDistanceAtten = hasOption("use_distance_atten");
-        if (modelName == "dark_flame" || modelName == "occlusion" || modelName == "base") {
-            decal.m_Intensity = 1.0f;
+        if (modelName == "base" || modelName == "occlusion" || modelName == "dark_flame") {
+            decal.m_ShaderParams._v[0] = 1.0f;
         }
-        if (modelName == "detail") {
-            decal.m_UsesAlbedo = hasOption("use_albedo");
-            decal.m_UsesNormal = hasOption("use_normal");
-            decal.m_UsesDetail = hasOption("use_detail");
-            decal.m_AppliesEmission = hasOption("apply_emission");
-        }
+    }
+    if (archiveName == "decal" && modelName == "detail") {
+        decal.m_UsesAlbedo = hasOption("use_albedo");
+        decal.m_UsesNormal = hasOption("use_normal");
+        decal.m_UsesDetail = hasOption("use_detail");
+        decal.m_AppliesEmission = hasOption("apply_emission");
     }
     // A light decal reads only the alpha and "_p0" textures.
     if (modelName == "light") {
-        decal.m_Samplers[DecalData::SAMPLER_NORMAL] = -1;
-        decal.m_Samplers[DecalData::SAMPLER_DETAIL] = -1;
-        decal.m_Samplers[DecalData::SAMPLER_MATERIAL] = -1;
+        decal.m_Samplers[Decal::SAMPLER_NORMAL] = -1;
+        decal.m_Samplers[Decal::SAMPLER_DETAIL] = -1;
+        decal.m_Samplers[Decal::SAMPLER_MATERIAL] = -1;
     }
 
-    // The kind name: the shading model of the shape's material resource, when it has an alpha
-    // sampler.
-    std::string kindName;
-    if (decal.m_Samplers[DecalData::SAMPLER_ALPHA] >= 0) {
-        s32 materialIndex = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())
-                                ->GetShape(decal.m_ShapeIndex)
-                                ->GetResource()
-                                ->GetMaterialIndex();
-        kindName = static_cast<const nn::g3d::ResModel*>(m_Model->getResFile())
-                       ->GetMaterial(materialIndex)
-                       ->GetShaderAssign()
-                       ->GetShadingModelName();
-    }
-    decal.m_Name = std::move(kindName);
+    // The kind name.
+    decal.m_Name = GetKindName(this, decal);
 
     // The decal's name is its bone's.
     m_DecalIndices[static_cast<const nn::g3d::ResModel*>(m_Model->getResFile())->GetSkeleton()->GetBone(boneIndex)->GetName()] =
         m_Decals.size();
-    m_Decals.push_back(decal);
+    m_Decals.emplace_back(decal);
 }
 
 // 0x71003a93f4

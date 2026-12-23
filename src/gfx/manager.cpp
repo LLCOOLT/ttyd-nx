@@ -142,6 +142,11 @@ static FrameBuffer::Info MakeFrameBufferInfo(s32 width, s32 height, s32 count, n
     info.m_Width = width;
     info.m_Height = height;
     std::memset(info.m_ColorFormats, 0, sizeof(info.m_ColorFormats));
+    info.m_DepthFormat = depthFormat;
+    info.m_HasColor = true;
+    info.m_HasDepth = hasDepth;
+    std::memset(info.m_MipCounts, 0, sizeof(info.m_MipCounts));
+    info.m_MipCounts[0] = 1;
     info.m_ColorFormats[0] = color0;
     if (count > 1) {
         info.m_ColorFormats[1] = color1;
@@ -149,11 +154,6 @@ static FrameBuffer::Info MakeFrameBufferInfo(s32 width, s32 height, s32 count, n
     if (count > 2) {
         info.m_ColorFormats[2] = color2;
     }
-    info.m_DepthFormat = depthFormat;
-    info.m_HasColor = true;
-    info.m_HasDepth = hasDepth;
-    std::memset(info.m_MipCounts, 0, sizeof(info.m_MipCounts));
-    info.m_MipCounts[0] = 1;
     info.m_ColorCount = count;
     info.m_ViewKind = 1;
     return info;
@@ -203,8 +203,6 @@ void CreateDepthBuffer(Manager* manager, const char* name, s32 width, s32 height
 // Boot-time set-up of the graphics: the device and the display, the GPU memories, the frame's
 // command buffer, the descriptor pools, the four frame buffers every scene draws into, the
 // general buffers, the shader and texture libraries, the renderer and its "Final" pass.
-// Still U: main rebuilds the 1600x900 constant at each use where ours keeps it in x25 (24 bytes); the rest is register
-// choice that follows from it.
 void Manager::initialize() {
     // NVN takes its memory from heap 3: 25 MB to start with.
     nv::SetGraphicsAllocator(NvAllocate, NvFree, NvReallocate, nullptr);
@@ -261,7 +259,7 @@ void Manager::initialize() {
         m_SwapChain.GetScanBufferViews(m_ScanBufferViews, 2);
     }
 
-    // The queue, made by hand: twice the device's minimum command and compute memory.
+    // The queue, made by hand: twice the device's minimum command memory, and the same as the flush threshold.
     nn::gfx::Queue::Data* queue = m_Queue.ToData();
     queue->pDevice = &m_Device;
     queue->pNvnQueue = queue->nvnQueue;
@@ -272,7 +270,7 @@ void Manager::initialize() {
         int minCommandMemory = 0;
         nvnDeviceGetInteger(m_Device.ToNvnDevice(), 0x52, &minCommandMemory);
         nvnQueueBuilderSetCommandMemorySize(&queueBuilder, minCommandMemory * 2L);
-        nvnQueueBuilderSetComputeMemorySize(&queueBuilder, minCommandMemory * 2L);
+        nvnQueueBuilderSetCommandFlushThreshold(&queueBuilder, minCommandMemory * 2L);
         size_t queueMemorySize = nvnQueueBuilderGetQueueMemorySize(&queueBuilder);
         m_QueueMemory = mem::g_Manager->Alloc(queueMemorySize, 0x1000, HEAP);
         nvnQueueBuilderSetQueueMemory(&queueBuilder, m_QueueMemory, queueMemorySize);
@@ -376,26 +374,26 @@ void Manager::initialize() {
         m_SceneFrameBuffer->initialize(info, nullptr);
         SetClearColor(m_SceneFrameBuffer.get(), 0.5f, 0.5f, 0.5f, 1.0f);
     }
-    // What the device clears a format to when a clear asks for the default.
+    // The colours and the depth the device is to clear fast, by format.
     {
         const f32 black0[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-        nvnDeviceSetFastClearColor(m_Device.ToNvnDevice(), black0, 0x29);
+        nvnDeviceRegisterFastClearColor(m_Device.ToNvnDevice(), black0, 0x29);
         const f32 gray0[4] = {0.5f, 0.5f, 0.5f, 1.0f};
-        nvnDeviceSetFastClearColor(m_Device.ToNvnDevice(), gray0, 0x29);
+        nvnDeviceRegisterFastClearColor(m_Device.ToNvnDevice(), gray0, 0x29);
         const f32 white0[4] = {1.0f, 1.0f, 1.0f, 0.0f};
-        nvnDeviceSetFastClearColor(m_Device.ToNvnDevice(), white0, 0x3f);
+        nvnDeviceRegisterFastClearColor(m_Device.ToNvnDevice(), white0, 0x3f);
         const f32 black1[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-        nvnDeviceSetFastClearColor(m_Device.ToNvnDevice(), black1, 0x3f);
+        nvnDeviceRegisterFastClearColor(m_Device.ToNvnDevice(), black1, 0x3f);
         const f32 gray1[4] = {0.5f, 0.5f, 0.5f, 1.0f};
-        nvnDeviceSetFastClearColor(m_Device.ToNvnDevice(), gray1, 0x25);
+        nvnDeviceRegisterFastClearColor(m_Device.ToNvnDevice(), gray1, 0x25);
         const f32 black2[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-        nvnDeviceSetFastClearColor(m_Device.ToNvnDevice(), black2, 0x25);
+        nvnDeviceRegisterFastClearColor(m_Device.ToNvnDevice(), black2, 0x25);
         const f32 yellow0[4] = {0.5f, 0.5f, 0.0f, 1.0f};
-        nvnDeviceSetFastClearColor(m_Device.ToNvnDevice(), yellow0, 0x3d);
+        nvnDeviceRegisterFastClearColor(m_Device.ToNvnDevice(), yellow0, 0x3d);
         const f32 gray2[4] = {0.5f, 0.5f, 0.5f, 1.0f};
-        nvnDeviceSetFastClearColor(m_Device.ToNvnDevice(), gray2, 0x3d);
+        nvnDeviceRegisterFastClearColor(m_Device.ToNvnDevice(), gray2, 0x3d);
     }
-    nvnDeviceSetFastClearDepth(m_Device.ToNvnDevice(), 1.0f);
+    nvnDeviceRegisterFastClearDepth(m_Device.ToNvnDevice(), 1.0f);
 
     _initializeGeneralBuffer();
 
@@ -1034,6 +1032,12 @@ void Manager::setFrameBufferView(CommandBuffer& buffer) {
     FrameBuffer* frameBuffer = m_FrameBuffer.get();
     frameBuffer->setRenderTarget(buffer, 0);
     setViewport(buffer, static_cast<f32>(m_Width), static_cast<f32>(m_Height));
+}
+
+// FAKE: Manager::setViewport for ReflectionObj::draw, where it has to stay a call until the link
+// (docs/FAKES.md). Only inlined copies exist.
+void SetManagerViewport(Manager* manager, CommandBuffer& buffer, f32 width, f32 height) {
+    manager->setViewport(buffer, width, height);
 }
 
 // 0x710030f0c8

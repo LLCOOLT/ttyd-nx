@@ -10,6 +10,7 @@
 #include "collision/hit/shape_obj_manager.h"
 #include "gfx/lct/locator.h"
 #include "gfx/models/default_obj.h"
+#include "gfx/model_translucent_renderer.h"
 #include "gfx/tessellation_component.h"
 #include "gfx/util/model.h"
 #include "pouch/pouch.h"
@@ -60,6 +61,22 @@ const char* const s_FootstepSuffixHigh[] = {
 };
 
 }  // namespace
+
+// Both are inlined at the link in BTLUNIT::disp (0x71007a4694), for the blur models.
+void SetOpacity(Model* model, f32 opacity) {
+    if (model->m_ModelLoads.m_Model.get() != nullptr) {
+        model->m_ModelLoads.m_Model.get()->getObj()->setTranslucentOpacity(opacity);
+    }
+}
+
+void SetBlendColor(Model* model, const math::Vec3& color) {
+    if (model->m_ModelLoads.m_Model.get() != nullptr) {
+        if (gfx::ModelTranslucentComponent* translucent = gfx::FindComponent<gfx::ModelTranslucentComponent>(
+                model->m_ModelLoads.m_Model.get()->getObj())) {
+            translucent->m_Ctrl->m_BlendColor = color;
+        }
+    }
+}
 
 // 0x71007a08d8
 void Model::updateVisibility() {

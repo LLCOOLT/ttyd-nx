@@ -35,6 +35,7 @@
 #include "wld/btl/stage/constants.h"
 #include "wld/base/model.h"
 #include "wld/btl/mobj/mobj.h"
+#include "wld/btl/work.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
@@ -1103,13 +1104,6 @@ static inline bool IsEventRunning(const as::ContextHandle& handle) {
            as::g_HandleTable[context->m_HandleIndex].ptr == context;
 }
 
-namespace wld {
-namespace btl {
-// Whether the unit is dead (src/wld/btl/work.cpp, inlined at link time).
-bool IsUnitDead(unit::BTLUNIT* unit);
-}  // namespace btl
-}  // namespace wld
-
 // Whether every enemy has acted: outside the enemies' phase, or when no enemy that is not dead
 // has moves left (the wait natives hold until then).
 static inline bool AllEnemiesActed() {
@@ -1975,6 +1969,51 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
     as::Context::current()->done();
 }
 
+// FAKE: FindContext with the handle table's address taken before the slot test, through an annotation, so
+// that the address is hoisted out of the loop before the UnitWork type tags (docs/FAKES.md).
+static inline as::Context* FindRunningContext(const as::ContextHandle& handle) {
+    auto* table = reinterpret_cast<as::HandleEntry*>(
+        __builtin_annotation(reinterpret_cast<uintptr_t>(as::g_HandleTable), "fake"));
+    if (handle.m_Index == as::HandlePtr::INVALID_INDEX) {
+        return nullptr;
+    }
+    as::HandlePtr* ptr = table[handle.m_Index].ptr;
+    if (ptr == nullptr) {
+        return nullptr;
+    }
+    u64 serial = handle.m_Serial;
+    return as::g_HandleTable[handle.m_Index].serial == serial ? static_cast<as::Context*>(ptr) : nullptr;
+}
+
+// FAKE: UnitWork::getEventFunc with the string tag through an annotation, so that this tag is hoisted out of the
+// loop before the pointer tag, although it is tested last (docs/FAKES.md).
+static inline s64 GetReactionFunc(const unit::UnitWork& data) {
+    s32 stringType = __builtin_annotation(unit::UNITWORK_STRING, "fake");
+    if (data.m_Type == unit::UNITWORK_POINTER || data.m_Type == unit::UNITWORK_INT || data.m_Type == stringType) {
+        return data.m_Value.i;
+    }
+    return 0;
+}
+
+// FAKE: UnitWork::getInt that writes the int and float tags back from two annotated values, so that these tags are
+// hoisted out of the loop before the pointer tag (docs/FAKES.md). The value does not change.
+static inline s32 GetReactionInt(unit::UnitWork& data, s32 intType, s32 floatType) {
+    switch (data.m_Type) {
+    case unit::UNITWORK_STRING:
+        return reinterpret_cast<s64>(data.m_Value.str);
+    case unit::UNITWORK_POINTER:
+        return reinterpret_cast<s64>(data.m_Value.pointer);
+    case unit::UNITWORK_FLOAT:
+        data.m_Type = floatType;
+        return data.m_Value.f;
+    case unit::UNITWORK_INT:
+        data.m_Type = intType;
+        return data.m_Value.i;
+    default:
+        return 0;
+    }
+}
+
 // The falling statue's attack with weapon `name` (sampled over every target unless
 // `single`), from the system unit; misses play SE_BTL_CMN_Miss.
 // 0x7100752c80
@@ -2039,8 +2078,8 @@ static void _object_fall_attack_statue(const as::string& name, s32 unitId, bool 
                 SamplingEnemy(&s_Work);
                 *posX = -400.0f;
                 *stepX = 5.0f;
-                unit::BTLUNIT* first = g_BattleWork->m_Units[static_cast<u32>(
-                    s_Work.m_Targets[s_Work.m_Order[s_Work.m_Current]].m_UnitId)];
+                WeaponTarget& target = s_Work.m_Targets[s_Work.m_Order[s_Work.m_Current]];
+                unit::BTLUNIT* first = g_BattleWork->m_Units[static_cast<u32>(target.m_UnitId)];
                 *posX = static_cast<f32>(first->m_Height) + *posX;
             }
         }
@@ -2091,12 +2130,12 @@ static void _object_fall_attack_statue(const as::string& name, s32 unitId, bool 
                         }
                         s32 dmgResult = BattleCheckDamage(FindSystemUnit(), target, FindParts(info.m_UnitId, info.m_PartsId), weapon, 0x100);
                         if (dmgResult == 0x13 && static_cast<u32>(target->m_KindId - 4) < 3) {
-                            s32 power;
                             for (s32 i = 0; i < UNIT_MAX; i++) {
                                 unit::BTLUNIT* enemy = g_BattleWork->m_Units[i];
                                 if (enemy == nullptr || enemy->m_KindId != 1) {
                                     continue;
                                 }
+                                s32 power;
                                 // A reaction that is already running is left alone.
                                 {
                                     s32 turn;
@@ -2113,12 +2152,15 @@ static void _object_fall_attack_statue(const as::string& name, s32 unitId, bool 
                                 if (damage != nullptr && damage->m_State == as::Context::STATE_RUNNING) {
                                     continue;
                                 }
+                                // FAKE: see GetReactionInt.
+                                s32 intType = __builtin_annotation(unit::UNITWORK_INT, "fake");
+                                s32 floatType = __builtin_annotation(unit::UNITWORK_FLOAT, "fake");
                                 unit::UnitWork data = unit::FindUnitData(enemy, 0x3e);
-                                if (data.getInt() == 0) {
+                                if (GetReactionInt(data, intType, floatType) == 0) {
                                     continue;
                                 }
                                 wld::res::ResHandle& script = enemy->m_ScriptRes;
-                                s64 reaction = data.getEventFunc();
+                                s64 reaction = GetReactionFunc(data);
                                 as::ContextHandle handle = unit::RunUnitEvent(script, enemy->m_UnitData->m_ScriptName, enemy->m_Id,
                                                                               "enemy_reaction_event",
                                                                               reinterpret_cast<const char*>(reaction), 0);
@@ -2154,14 +2196,16 @@ static void _object_fall_attack_statue(const as::string& name, s32 unitId, bool 
                         g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(
                             10, pos.get_x(), pos.get_y(), pos.get_z());
                         target->m_DamagePattern = 0;
-                        if (target->m_DamageEvent.m_Func.getInt() != 0) {
+                        // FAKE: the event called unlikely (docs/FAKES.md).
+                        if (__builtin_expect(target->m_DamageEvent.m_Func.getInt() != 0, 0)) {
                             target->runDamageEvent(0x128, unit::UnitWork(target->m_DamageEvent.m_Func));
                         }
                         break;
                     }
                     case 6:
                         target->m_DamagePattern = 0;
-                        if (target->m_DamageEvent.m_Func.getInt() != 0) {
+                        // FAKE: the event called unlikely (docs/FAKES.md).
+                        if (__builtin_expect(target->m_DamageEvent.m_Func.getInt() != 0, 0)) {
                             target->runDamageEvent(0x129, unit::UnitWork(target->m_DamageEvent.m_Func));
                         }
                         break;
@@ -2277,12 +2321,12 @@ static void _object_fall_attack_meteo(const as::string& name, s32 unitId, bool i
                         }
                         s32 dmgResult = BattleCheckDamage(FindSystemUnit(), target, FindParts(info.m_UnitId, info.m_PartsId), weapon, 0x100);
                         if (dmgResult == 0x13 && static_cast<u32>(target->m_KindId - 4) < 3) {
-                            s32 power;
                             for (s32 i = 0; i < UNIT_MAX; i++) {
                                 unit::BTLUNIT* enemy = g_BattleWork->m_Units[i];
                                 if (enemy == nullptr || enemy->m_KindId != 1) {
                                     continue;
                                 }
+                                s32 power;
                                 // A reaction that is already running is left alone.
                                 {
                                     s32 turn;
@@ -2291,11 +2335,11 @@ static void _object_fall_attack_meteo(const as::string& name, s32 unitId, bool i
                                         continue;
                                     }
                                 }
-                                as::Context* attack = as::ContextHandle(FindContext(enemy->m_AttackEventContext)).get();
+                                as::Context* attack = as::ContextHandle(FindRunningContext(enemy->m_AttackEventContext)).get();
                                 if (attack != nullptr && attack->m_State == as::Context::STATE_RUNNING) {
                                     continue;
                                 }
-                                as::Context* damage = as::ContextHandle(FindContext(enemy->m_DamageEventContext)).get();
+                                as::Context* damage = as::ContextHandle(FindRunningContext(enemy->m_DamageEventContext)).get();
                                 if (damage != nullptr && damage->m_State == as::Context::STATE_RUNNING) {
                                     continue;
                                 }
@@ -2304,7 +2348,7 @@ static void _object_fall_attack_meteo(const as::string& name, s32 unitId, bool i
                                     continue;
                                 }
                                 wld::res::ResHandle& script = enemy->m_ScriptRes;
-                                s64 reaction = data.getEventFunc();
+                                s64 reaction = GetReactionFunc(data);
                                 as::ContextHandle handle = unit::RunUnitEvent(script, enemy->m_UnitData->m_ScriptName, enemy->m_Id,
                                                                               "enemy_reaction_event",
                                                                               reinterpret_cast<const char*>(reaction), 0);

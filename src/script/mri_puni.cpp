@@ -525,6 +525,12 @@ static inline wld::fld::npc::Npc* ObjectOf(const wld::fld::npc::NpcHandle& handl
     return static_cast<wld::fld::npc::Npc*>(util::GetHandleObject(handle));
 }
 
+// FAKE: (docs/FAKES.md) wld::fld::maplink::Manager::getPos (0x71005604c8) declared again with noescape on
+// `z`, which it does not keep. Main holds z in a register across the calls and stores the pipe's z ahead
+// of the pipe's fields; x and y are read back from the stack.
+bool GetLinkPos(wld::fld::maplink::Manager& links, s32 index, f32& x, f32& y, __attribute__((noescape)) f32& z,
+                bool checkGround) __asm__("_ZN3wld3fld7maplink7Manager6getPosEiRfS3_S3_b");
+
 // Puts the dummy characters at the map's downward pipes.
 static void SetupDokans() {
     wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
@@ -543,7 +549,7 @@ static void SetupDokans() {
             f32 x = dokan.m_Pos.get_x();
             f32 y = dokan.m_Pos.get_y();
             f32 z = dokan.m_Pos.get_z();
-            links->getPos(i, x, y, z, true);
+            GetLinkPos(*links, i, x, y, z, true);
             dokan.m_Pos.Set(x, y, z);
             dokan.m_Pos.set_y(mri::g_PuniSystem->nearestFloor(y));
             dokanIndex++;
@@ -555,7 +561,7 @@ static void SetupDokans() {
 static bool DropToFloor(const math::Vec3& from, math::Vec3& pos) {
     math::Vec3 down(0.0f, -1.0f, 0.0f);
     f32 length = math::Vec3Static::Distance(math::Vec3::Zero(), down);
-    if (length * length != 0.0f) {
+    if (!(length * length == 0.0f)) {
         math::Vec3 start(from.get_x(), from.get_y(), from.get_z());
         math::Vec3 end = start + math::Vec3(0.0f, -10.0f, 0.0f);
         CollisionSegment segment(math::Vec3(nn::util::neon::VectorZeroW(start._v)),
@@ -661,7 +667,8 @@ static void Setup(s32 kind, s32 kind2, s32 dir) {
             s32 lswY;
             s32 lswZ;
             s32 area = GetHagureData(num - 1, lswX, lswY, lswZ);
-            if (area != 0 && mri::g_PuniSystem->m_AreaCode != area) continue;
+            bool stray = area != 0;
+            if (stray && mri::g_PuniSystem->m_AreaCode != area) continue;
             if (IsTrapUsed(num)) continue;
             u32 kindFlag;
             wld::fld::npc::Npc* npc;
@@ -700,15 +707,19 @@ static void Setup(s32 kind, s32 kind2, s32 dir) {
                 break;
             }
             puni->m_Flags |= kindFlag;
-            f32 posZ;
-            if (area == 0) {
+            if (stray) {
+                x = lswX * 0.1f;
+                y = lswY * 0.1f;
+                z = lswZ * 0.1f;
+                puni->m_Mode = mri::PUNI_MODE_PREHAGURE;
+                puni->m_Flags |= mri::PUNI_FLAG_Hagure;
+            } else {
                 if (std::strcmp(links->m_EntryBeroName.c_str_or_null(), "__save") != 0) {
-                    links->getPos(links->findIndex(links->m_EntryBeroName.c_str_or_null()), x, y, z, true);
+                    GetLinkPos(*links, links->findIndex(links->m_EntryBeroName.c_str_or_null()), x, y, z, true);
                     f32 linkY = mri::g_PuniSystem->nearestFloor(y);
                     y = linkY;
                     startX = x;
                     startZ = z;
-                    posZ = z;
                     f32 angle = link->getDirection();
                     if (std::strcmp(link->m_Kind.c_str(), "土管：横") == 0) {
                         angle += 180.0f;
@@ -738,25 +749,20 @@ static void Setup(s32 kind, s32 kind2, s32 dir) {
                     puni->m_MoveStart.set_x(x);
                     puni->m_MoveStart.set_y(pos.get_y());
                     std::uniform_real_distribution<f32> distZ(-0.1f, 0.1f);
-                    posZ = pos.get_z() + distZ(math::g_RandomEngine);
-                    z = posZ;
-                    puni->m_MoveStart.set_z(posZ);
+                    z = pos.get_z() + distZ(math::g_RandomEngine);
+                    puni->m_MoveStart.set_z(z);
                     y = pos.get_y();
                     puni->m_Mode = mri::PUNI_MODE_ENTER;
                 }
-            } else {
-                puni->m_Mode = mri::PUNI_MODE_PREHAGURE;
-                puni->m_Flags |= mri::PUNI_FLAG_Hagure;
-                x = lswX * 0.1f;
-                y = lswY * 0.1f;
-                posZ = lswZ * 0.1f;
-                z = posZ;
             }
+            // FAKE: (docs/FAKES.md) a second use of `stray` keeps the test above as "not zero", which decides the
+            // order of the constants before the loop and with it the registers.
+            __builtin_assume(stray || mri::g_PuniSystem != nullptr);
             puni->m_Anim = 0;
             puni->m_AnimTime = 1000;
             puni->m_SubMode = 0;
-            puni->m_Pos = math::Vec3(x, y, posZ);
-            puni->m_PrevPos = math::Vec3(x, y, posZ);
+            puni->m_Pos = math::Vec3(x, y, z);
+            puni->m_PrevPos = math::Vec3(x, y, z);
             puni->m_Radius = 0.6f;
             puni->m_Height = 0.2f;
             puni->m_Weight = 0.3f;

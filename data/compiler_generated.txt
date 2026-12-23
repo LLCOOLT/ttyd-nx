@@ -2925,7 +2925,6 @@
 0x710091c268  shadow::Shadow D2 (implicit)
 0x710091c708  shadow::Shadow C2 (inline in gfx/shadow/shadow.h)
 0x710091d224  std::function<bool(CommandBuffer&)>::swap
-0x710091e9e4
 0x7100920b90
 0x7100920b9c
 0x7100920ba8

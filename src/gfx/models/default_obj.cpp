@@ -19,6 +19,7 @@ inline void nvnCommandBufferEndQuery(NVNcommandBuffer* commandBuffer, int target
     pfnc_nvnCommandBufferEndQuery(commandBuffer, target, buffer);
 }
 
+#include "gfx/models/debug_element.h"
 #include "gfx/depth_write_translucent_component.h"
 #include "gfx/camera.h"
 #include "gfx/change_ibl_component.h"
@@ -378,6 +379,14 @@ static inline bool IsShadowDrawPass(CollectType type) {
     return type == COLLECT_TYPE_SHADOW_DRAW_PASS_10 || type == COLLECT_TYPE_SHADOW_DRAW_PASS_11;
 }
 
+// Whether a shape is a decal, or mesh fog.
+static inline bool IsDecalShape(const Shape* shape) {
+    return shape->m_RenderCategory == Shape::RENDER_CATEGORY_DECAL;
+}
+static inline bool IsMeshFogShape(const Shape* shape) {
+    return shape->m_RenderCategory == Shape::RENDER_CATEGORY_MESH_FOG;
+}
+
 // Fills in an element of shape `shapeObj` drawn with `material`: its name, blend type, cull mode and
 // the point it is sorted by.
 static inline void SetShapeElement(element::ElementArg& arg, const std::unique_ptr<ModelMaterial>& material,
@@ -392,7 +401,8 @@ static inline void SetShapeElement(element::ElementArg& arg, const std::unique_p
 }
 
 // Fills in what is left of the element of a planar shadow (or its receiver) and adds it, sorted by
-// `sortIndex`: main frees the strings the index is read from only after the add.
+// `sortIndex`. FAKE: a helper (docs/FAKES.md): main frees the strings the index is read from only after
+// the add.
 static inline void AddNumberedElement(element::Manager& manager, element::DrawFunc&& draw, element::ElementArg& arg,
                                       const nn::g3d::ShapeObj* shapeObj, s32 category, const math::Vec3* position,
                                       Shape* shape, s32 sortIndex) {
@@ -405,9 +415,29 @@ static inline void AddNumberedElement(element::Manager& manager, element::DrawFu
     manager.add(std::move(draw), arg);
 }
 
+// FAKE: (docs/FAKES.md) an ElementArg copied field by field, without its padding, as main has $_22's.
+union CopiedElementArg {
+    explicit CopiedElementArg(const element::ElementArg& other) {
+        m_Arg.m_Name = other.m_Name;
+        m_Arg.m_CollectType = other.m_CollectType;
+        m_Arg.m_SubType = other.m_SubType;
+        m_Arg.m_Pass = other.m_Pass;
+        m_Arg.m_Priority = other.m_Priority;
+        m_Arg.m_Group = other.m_Group;
+        m_Arg.m_ShaderType = other.m_ShaderType;
+        m_Arg.m_Flags = other.m_Flags;
+        m_Arg.m_Position = other.m_Position;
+        m_Arg.m_Depth = other.m_Depth;
+        m_Arg.m_IsSorted = other.m_IsSorted;
+        m_Arg.m_SortIndex = other.m_SortIndex;
+        m_Arg.m_SortOffset = other.m_SortOffset;
+        m_Arg.m_Owner = other.m_Owner;
+    }
+    ~CopiedElementArg() {}
+    element::ElementArg m_Arg;
+};
+
 // 0x710026747c
-// TODO: not matched: the code is main's but for three elements' zero stores ($_14, $_22, $_24);
-// the registers differ (main keeps blendType in w27, not collectType).
 bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
     // The frustum test: on with the manager's switch, unless the model skips it, in the passes
     // that take every model (shadow draw passes 10 and 11, the spot shadow, the unsorted scenes,
@@ -486,7 +516,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
 
         // The shape's draw pass picks the passes that draw it.
         u32 drawPass = shape->m_DrawPass;
-        // Read before the shadow test: main does not thread the two tests of the type.
+        // FAKE: read before the shadow test (docs/FAKES.md): main does not thread the two tests of the type.
         bool isScenePass = type == COLLECT_TYPE_DEFAULT || type == COLLECT_TYPE_UNSORTED;
         bool isMainPass = false;
         if (isPhoto) {
@@ -522,6 +552,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
         if (type <= COLLECT_TYPE_SHADOW_CASCADE_2 && isStaticShadow && !castsDynamicShadow) {
             continue;
         }
+        // FAKE: the order of the cases (docs/FAKES.md): main tests the shadow draw passes again behind the switch.
         switch (type) {
         case COLLECT_TYPE_POINT_SHADOW:
             if (!(drawPass >= 6 && drawPass <= 9) || !m_CastOmniShadow) {
@@ -631,8 +662,8 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
             box.max._v = vaddq_f32(local.max._v, shape->m_BoundsOffset._v);
             position._v = vaddq_f32(box.min._v, vmulq_n_f32(vsubq_f32(box.max._v, box.min._v), 0.5f));
             const nn::g3d::Sphere* bounding = shapeObj->GetBounding();
+            nn::g3d::Sphere sphere;
             if (bounding != nullptr) {
-                nn::g3d::Sphere sphere;
                 sphere.center._v = vaddq_f32(shape->m_BoundsOffset._v, bounding->center._v);
                 sphere.radius = bounding->radius;
                 position._v = sphere.center._v;
@@ -643,8 +674,8 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
         } else {
             // A skinned shape: its bounding sphere only.
             const nn::g3d::Sphere* bounding = shapeObj->GetBounding();
+            nn::g3d::Sphere sphere;
             if (bounding != nullptr) {
-                nn::g3d::Sphere sphere;
                 sphere.center._v = vaddq_f32(shape->m_BoundsOffset._v, bounding->center._v);
                 sphere.radius = bounding->radius;
                 position._v = sphere.center._v;
@@ -662,9 +693,11 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
         // drops what the walk gives).
         if ((m_Manager->m_UpdateFlags & (1 << 9)) != 0 && shapeObj->GetResource()->GetMesh(0)->GetSubMeshCount() > 1) {
             nn::g3d::SubMeshRange range;
-            if (m_G3dModel.GetShape(shapeIndex)->MakeSubMeshRange(&range, m_Renderer->m_Views[type], 0)) {
-                while (m_G3dModel.GetShape(shapeIndex)->MakeSubMeshRange(&range, m_Renderer->m_Views[type], 0)) {
-                }
+            const cam::RenderView& first = m_Renderer->m_Views[type];
+            bool more = m_G3dModel.GetShape(shapeIndex)->MakeSubMeshRange(&range, first, 0);
+            while (more) {
+                const cam::RenderView& view = m_Renderer->m_Views[type];
+                more = m_G3dModel.GetShape(shapeIndex)->MakeSubMeshRange(&range, view, 0);
             }
         }
         // An off-screen model draws only the shapes it shows for the pass; its render type 1 puts
@@ -677,11 +710,16 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
             }
             offscreenCategory = offscreen->m_RenderType == 1 ? ELEMENT_CATEGORY_OTHERS_NO_DRAW : ELEMENT_CATEGORY_MODEL;
         }
-        // $_0
-        auto getDrawType = [&]() {
-            return m_Materials[m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex()]->getDrawType();
-        };
-        s32 drawType = getDrawType();
+        // FAKE: (docs/FAKES.md) never shown. Dropping it at the link makes the compiler run its passes over
+        // collect twice, as main's zero stores show; the lambda is the file's $_0.
+        if (IsDebugElementShown()) {
+            element::DrawFunc draw = [this, type, shapeIndex](CommandBuffer& buffer, ModelShaderType shaderType) {
+                const_cast<DefaultObj*>(this)->drawElement(buffer, shaderType, type, shapeIndex);
+            };
+            element::ElementArg arg;
+            manager.add(std::move(draw), arg);
+        }
+        s32 drawType = m_Materials[m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex()]->getDrawType();
 
         if (isMainPass || type == COLLECT_TYPE_REFLECTION || type == COLLECT_TYPE_VIRTUAL ||
             type == COLLECT_TYPE_PLANAR_SHADOW) {
@@ -703,11 +741,11 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                 (hasVisibleStencilShadow() || !m_ReceiveStencilShadow) ? RENDER_FLAG_STENCIL_SHADOW : 0;
             bool castsOmniShadow = m_CastOmniShadow && !m_Shapes[shapeIndex]->m_OmniShadowSetting;
             s32 category = shape->m_RenderCategory;
+            u32 specialMask = shape->m_SpecialMask;
+            u32 reflectionFlags = m_ReflectionFlags;
             if (nodeCategory == NODE_CATEGORY_AFTER_UI) {
                 category = nodeCategory;
             }
-            u32 specialMask = shape->m_SpecialMask;
-            u32 reflectionFlags = m_ReflectionFlags;
             if (material->isLayeredTracingPaper()) {
                 category = ELEMENT_CATEGORY_TRACING_PAPER;
             }
@@ -717,8 +755,9 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
             s32 renderFlags;
             if (category == ELEMENT_CATEGORY_PAPER_WATER_SURFACE) {
                 renderFlags = 0;
-            } else if (category == ELEMENT_CATEGORY_IGNORE_PAPER_WATER_FILTER ||
-                       category == ELEMENT_CATEGORY_AFTER_UI) {
+            } else if (category == ELEMENT_CATEGORY_IGNORE_PAPER_WATER_FILTER) {
+                renderFlags = RENDER_FLAGS_BLEND_LAYER;
+            } else if (category == ELEMENT_CATEGORY_AFTER_UI) {
                 renderFlags = RENDER_FLAGS_BLEND_LAYER;
             } else if (m_IsOpaque) {
                 renderFlags = RENDER_FLAG_STATIC;
@@ -737,7 +776,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
             if (combine != nullptr) {
                 std::shared_ptr<Shader> combineShader =
                     m_Materials[shapeObj->GetResource()->GetMaterialIndex()]->m_Shaders[SHADER_SLOT_COMBINE];
-                if (IsModelCategory(category) && shape->m_RenderCategory != Shape::RENDER_CATEGORY_DECAL &&
+                if (IsModelCategory(category) && !IsDecalShape(shape) &&
                     (collectType == ELEMENT_COLLECT_AFTER_REFLECTION || collectType == ELEMENT_COLLECT_DEFAULT) &&
                     combineShader != nullptr && !combine->m_Model->isHidden() && combine->m_Core->isDrawn()) {
                     // $_1
@@ -761,8 +800,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
 
             if (m_FadeType == 1 || m_FadeType == 2 || m_FadeType == 4) {
                 // A fading model: one fade element per shape, the decals and mesh fog excepted.
-                if (shape->m_RenderCategory != Shape::RENDER_CATEGORY_DECAL &&
-                    shape->m_RenderCategory != Shape::RENDER_CATEGORY_MESH_FOG) {
+                if (!IsDecalShape(shape) && !IsMeshFogShape(shape)) {
                     // $_2
                     {
                         element::DrawFunc draw = [this, type, shapeIndex](CommandBuffer& buffer,
@@ -770,15 +808,19 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                             const_cast<DefaultObj*>(this)->drawElement(buffer, shaderType, type, shapeIndex);
                         };
                         element::ElementArg arg;
+                        arg.m_CollectType = collectType;
+                        arg.m_SubType = blendType;
                         arg.m_Priority = renderFlags;
-                        SetShapeElement(arg, material, shapeObj, &position, collectType, blendType,
-                                        ELEMENT_CATEGORY_FADE);
+                        arg.m_Pass = material->m_CullMode;
+                        arg.m_Name = shapeObj->GetResource()->GetName();
+                        arg.m_Position = &position;
+                        arg.m_ShaderType = ELEMENT_CATEGORY_FADE;
                         manager.add(std::move(draw), arg);
                     }
                     continue;
                 }
             }
-            if (shape->m_RenderCategory != Shape::RENDER_CATEGORY_DECAL) {
+            if (!IsDecalShape(shape)) {
                 // A translucent model: the component's element and a mask element.
                 ModelTranslucentComponent* translucent = FindComponent<ModelTranslucentComponent>(this);
                 if (translucent != nullptr && translucent->isTranslucent()) {
@@ -796,18 +838,26 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                         manager.add(std::move(draw), arg);
                     }
                     translucentPass = translucent;
-                    if (m_MaskFromGfxFilter && shape->m_RenderCategory != Shape::RENDER_CATEGORY_DECAL) {
-                        // $_4
-                        {
-                            element::DrawFunc draw = [this, shapeIndex](CommandBuffer& buffer,
-                                                                        ModelShaderType shaderType) {
-                                const_cast<DefaultObj*>(this)->drawElement(buffer, shaderType,
-                                                                           COLLECT_TYPE_GFX_FILTER_MASK, shapeIndex);
-                            };
-                            element::ElementArg arg;
-                            SetShapeElement(arg, material, shapeObj, &position, ELEMENT_COLLECT_DEFAULT, blendType,
-                                            ELEMENT_CATEGORY_OTHERS_NO_DRAW);
-                            manager.add(std::move(draw), arg);
+                    if (m_MaskFromGfxFilter) {
+                        // FAKE: barriers without code (docs/FAKES.md): they lengthen the live range of the elements'
+                        // group address past that of the fixed box's address, for main's x12 below.
+                        FAKE_BARRIER();
+                        FAKE_BARRIER();
+                        FAKE_BARRIER();
+                        FAKE_BARRIER();
+                        if (!IsDecalShape(shape)) {
+                            // $_4
+                            {
+                                element::DrawFunc draw = [this, shapeIndex](CommandBuffer& buffer,
+                                                                            ModelShaderType shaderType) {
+                                    const_cast<DefaultObj*>(this)->drawElement(buffer, shaderType,
+                                                                               COLLECT_TYPE_GFX_FILTER_MASK, shapeIndex);
+                                };
+                                element::ElementArg arg;
+                                SetShapeElement(arg, material, shapeObj, &position, ELEMENT_COLLECT_DEFAULT, blendType,
+                                                ELEMENT_CATEGORY_OTHERS_NO_DRAW);
+                                manager.add(std::move(draw), arg);
+                            }
                         }
                     }
                     continue;
@@ -827,9 +877,9 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                 arg.m_Priority = renderFlags;
                 arg.m_Flags = flags | 0x400;
                 arg.m_IsSorted = shape->m_UsesSceneShader;
-                arg.m_SortIndex = m_TranslucencyRenderOrder;
                 arg.m_Owner.m_Object = shape;
                 arg.m_Owner.m_Type = &typeid(Shape);
+                arg.m_SortIndex = m_TranslucencyRenderOrder;
                 manager.add(std::move(draw), arg);
             }
             // A hologram draws the shape in place of the model, with its mask.
@@ -846,7 +896,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                                     ELEMENT_CATEGORY_FADE);
                     manager.add(std::move(draw), arg);
                 }
-                if (m_MaskFromGfxFilter && shape->m_RenderCategory != Shape::RENDER_CATEGORY_DECAL) {
+                if (m_MaskFromGfxFilter && !IsDecalShape(shape)) {
                     // $_7
                     {
                         element::DrawFunc draw = [this, shapeIndex](CommandBuffer& buffer, ModelShaderType shaderType) {
@@ -865,10 +915,9 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
             OverWriteColorComponent* overWrite = FindComponent<OverWriteColorComponent>(this);
             if (overWrite != nullptr) {
                 const DefaultObj* model = overWrite->m_Model;
-                bool drawn = overWrite->m_Enable;
                 const Shape* target = model->m_Shapes[shapeIndex];
-                bool isShown = target->m_RenderCategory != Shape::RENDER_CATEGORY_DECAL;
-                drawn = drawn && isShown;
+                s32 targetCategory = target->m_RenderCategory;
+                bool drawn = overWrite->m_Enable && targetCategory != Shape::RENDER_CATEGORY_DECAL;
                 if (overWrite->m_EnableToTargetNode) {
                     bool isTarget = target->m_Category == NODE_CATEGORY_ALBEDO_AND_EMISSION;
                     drawn = drawn && isTarget;
@@ -883,7 +932,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                     SetShapeElement(arg, material, shapeObj, &position, collectType, blendType,
                                     ELEMENT_CATEGORY_OVER_WRITE_COLOR);
                     arg.m_Owner.m_Object = &overWrite->m_BlendType;
-                    arg.m_Owner.m_Type = &typeid(s32);
+                    arg.m_Owner.m_Type = &typeid(OverWriteColorComponent::BlendType);
                     manager.add(std::move(draw), arg);
                 }
             }
@@ -935,7 +984,8 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
             // it stays in the other scenes too.
             VirtualRenderComponent* virtualRender = FindComponent<VirtualRenderComponent>(this);
             if (virtualRender != nullptr) {
-                bool isVirtualOnly = !virtualRender->isInOtherScenes();
+                // FAKE: (docs/FAKES.md) main keeps the inverted flag as a value.
+                bool isVirtualOnly = __builtin_annotation(!virtualRender->isInOtherScenes(), "fake");
                 if (isVirtualOnly && type == COLLECT_TYPE_UNSORTED) {
                     continue;
                 }
@@ -945,9 +995,14 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                     const_cast<DefaultObj*>(this)->drawElement(buffer, shaderType, type, shapeIndex);
                 };
                 element::ElementArg arg;
-                SetShapeElement(arg, material, shapeObj, &position, collectType, blendType, virtualCategory);
-                arg.m_Priority = renderFlags;
+                arg.m_CollectType = collectType;
+                arg.m_SubType = blendType;
+                arg.m_Pass = material->m_CullMode;
+                arg.m_Name = shapeObj->GetResource()->GetName();
                 arg.m_Owner.m_Object = virtualRender;
+                arg.m_Priority = renderFlags;
+                arg.m_ShaderType = virtualCategory;
+                arg.m_Position = &position;
                 arg.m_Owner.m_Type = &typeid(VirtualRenderComponent);
                 manager.add(std::move(draw), arg);
                 continue;
@@ -964,9 +1019,14 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                         const_cast<DefaultObj*>(this)->drawElement(buffer, shaderType, type, shapeIndex);
                     };
                     element::ElementArg arg;
-                    SetShapeElement(arg, material, shapeObj, &position, collectType, blendType, modelCategory);
-                    arg.m_Priority = renderFlags;
+                    arg.m_CollectType = collectType;
+                    arg.m_SubType = blendType;
+                    arg.m_Pass = material->m_CullMode;
+                    arg.m_Name = shapeObj->GetResource()->GetName();
                     arg.m_Owner.m_Object = offscreenModel;
+                    arg.m_Priority = renderFlags;
+                    arg.m_ShaderType = modelCategory;
+                    arg.m_Position = &position;
                     arg.m_Owner.m_Type = &typeid(OffscreenComponent);
                     manager.add(std::move(draw), arg);
                 }
@@ -981,8 +1041,8 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                     const_cast<DefaultObj*>(this)->drawElement(buffer, shaderType, type, shapeIndex);
                 };
                 element::ElementArg arg;
-                arg.m_Owner.m_Object = darkness->getMaskType(shapeIndex);
                 arg.m_CollectType = ELEMENT_COLLECT_COMBINE_ALBEDO;
+                arg.m_Owner.m_Object = darkness->getMaskType(shapeIndex);
                 arg.m_Owner.m_Type = &typeid(DarknessEventComponent::MaskType);
                 manager.add(std::move(draw), arg);
             }
@@ -1075,18 +1135,19 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                 // after the last '_' of the shape's name, before its "__" suffix.
                 std::string name(shapeObj->GetResource()->GetName());
                 name = name.substr(0, name.rfind("__"));
-                size_t separator = name.rfind("_");
+                size_t start = name.rfind("_") + 1;
+                size_t length = name.size();
                 // $_20
                 element::DrawFunc draw = [this, type, shapeIndex](CommandBuffer& buffer, ModelShaderType shaderType) {
                     const_cast<DefaultObj*>(this)->drawElement(buffer, shaderType, type, shapeIndex);
                 };
                 element::ElementArg arg;
                 arg.m_CollectType = collectType;
-                arg.m_SubType = blendType;
                 arg.m_Group = depthMode;
+                arg.m_SubType = blendType;
                 arg.m_Pass = material->m_CullMode;
                 AddNumberedElement(manager, std::move(draw), arg, shapeObj, elementCategory, &position, shape,
-                                   std::stoi(std::string(name.substr(separator + 1, name.size()).c_str())));
+                                   std::stoi(std::string(name.substr(start, length).c_str())));
                 continue;
             }
             if (m_DisplayType == 6 && material->m_Shaders[SHADER_SLOT_COLOR_METAL] != nullptr) {
@@ -1103,28 +1164,30 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
             };
             element::ElementArg arg;
             SetShapeElement(arg, material, shapeObj, &position, collectType, elementBlendType, elementCategory);
-            arg.m_Priority = renderFlags;
-            arg.m_Group = depthMode;
             arg.m_Flags = flags;
             arg.m_IsSorted = shape->m_UsesSceneShader;
             arg.m_Owner.m_Object = shape;
             arg.m_Owner.m_Type = &typeid(Shape);
             arg.m_SortIndex = m_TranslucencyRenderOrder;
+            arg.m_Priority = renderFlags;
+            arg.m_Group = depthMode;
             arg.m_SortOffset = shape->m_SubPriority;
             manager.add(std::move(draw), arg);
             drawType = elementBlendType;
         } else {
             // The other passes (the shadows and the like): one element; a paper shadow's is
             // named after the model.
-            element::ElementArg arg;
-            u32 flags = m_ReflectionFlags | shape->m_SpecialMask;
+            element::ElementArg base;
+            CopiedElementArg copy(base);
+            element::ElementArg& arg = copy.m_Arg;
+            u32 flags = shape->m_SpecialMask | m_ReflectionFlags;
             s32 renderFlags = m_IsOpaque ? RENDER_FLAG_STATIC : m_PlayerSilhouette;
             SetShapeElement(arg, material, shapeObj, &position, ELEMENT_COLLECT_DEFAULT, drawType, offscreenCategory);
-            arg.m_Priority = renderFlags;
-            arg.m_Flags = flags;
-            arg.m_SortOffset = shape->m_SubPriority;
             arg.m_Owner.m_Object = shape;
             arg.m_Owner.m_Type = &typeid(Shape);
+            arg.m_Flags = flags;
+            arg.m_Priority = renderFlags;
+            arg.m_SortOffset = shape->m_SubPriority;
             if (isPeraShadow) {
                 arg.m_Name = m_Name;
             }
@@ -1137,7 +1200,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
         }
         // The mask of a model masked from the filters (or of a mask node), the decals and the
         // reflection maps excepted.
-        if (shape->m_RenderCategory != Shape::RENDER_CATEGORY_DECAL &&
+        if (!IsDecalShape(shape) &&
             shape->m_RenderCategory != Shape::RENDER_CATEGORY_REFLECTION_MAP &&
             (nodeCategory == NODE_CATEGORY_GFX_FILTER_MASK || m_MaskFromGfxFilter)) {
             // $_23
@@ -1159,20 +1222,21 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
     // The model's translucent pass, sorted at the model's position.
     if (translucentPass != nullptr) {
         // $_24
+        // FAKE: as the shapes' position above.
+        math::Vec3 position = reinterpret_cast<const math::Vec3&>(m_Translate->m_Vec);
+        s32 collectType = m_DisplayType == DISPLAY_TYPE_LAYER ? m_RenderPass : ELEMENT_COLLECT_LAYER;
         element::DrawFunc draw = [translucentPass](CommandBuffer& buffer, ModelShaderType shaderType) {
             translucentPass->drawTranslucent(buffer);
         };
         element::ElementArg arg;
-        arg.m_Name = "modelTranslucent";
-        arg.m_CollectType = m_DisplayType == DISPLAY_TYPE_LAYER ? m_RenderPass : ELEMENT_COLLECT_LAYER;
+        arg.m_CollectType = collectType;
         arg.m_SubType = 2;
         arg.m_Pass = 0;
-        arg.m_SortIndex = m_TranslucencyRenderOrder;
         arg.m_Owner.m_Object = translucentPass;
         arg.m_Owner.m_Type = &typeid(ModelTranslucentComponent);
-        // FAKE: as the shapes' position above.
-        math::Vec3 position = reinterpret_cast<const math::Vec3&>(m_Translate->m_Vec);
+        arg.m_Name = "modelTranslucent";
         arg.m_Position = &position;
+        arg.m_SortIndex = m_TranslucencyRenderOrder;
         manager.add(std::move(draw), arg);
     }
     return true;

@@ -380,42 +380,44 @@ inline f32 SideLimit(const RoadData* data, f32 value, s32 anim, s32 useAnim, f32
 // outline pulls a point that is outside it back onto its line.
 // 0x71003d5620
 bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos, RoadHit* out) const {
-    const RoadVertex* points;
-    s32 pointA;
-    f32 limitB;
-    const s32* limitBAnim;
+    // FAKE: the order of these declarations, of the start's and end's below and of footZ gives main's
+    // registers (docs/FAKES.md).
     const RoadVertex* dirs;
+    const RoadVertex* points;
+    f32 limitB;
+    s32 half;
     const s32* limitAAnim;
     f32 limitA;
-    bool noLimits;
     s32 pointB;
-    s32 half;
+    const s32* limitBAnim;
+    bool noLimits;
+    s32 pointA;
     if (mode == 0) {
         const CRCurve* curve = static_cast<const CRCurve*>(line);
         half = curve->m_PointCount / 2;
         s32 offset = curve->m_PointOffset;
-        dirs = reinterpret_cast<const RoadVertex*>(m_CurvePoints) + (offset + half);
-        points = reinterpret_cast<const RoadVertex*>(m_CurvePoints) + offset;
-        noLimits = !curve->m_UseSideLimits;
+        limitA = curve->m_LimitA;
         limitAAnim = &curve->m_LimitAAnim;
         limitB = curve->m_LimitB;
-        limitA = curve->m_LimitA;
         limitBAnim = &curve->m_LimitBAnim;
         pointA = curve->m_PointA;
         pointB = curve->m_PointB;
+        points = reinterpret_cast<const RoadVertex*>(m_CurvePoints) + offset;
+        dirs = reinterpret_cast<const RoadVertex*>(m_CurvePoints) + (offset + half);
+        noLimits = !curve->m_UseSideLimits;
     } else {
         const RoadGroup* area = static_cast<const RoadGroup*>(line);
         half = area->m_StripCount / 2;
         s32 offset = area->m_StripStart;
+        limitB = 0.0f;
         points = reinterpret_cast<const RoadVertex*>(m_CurvePoints) + offset;
         dirs = reinterpret_cast<const RoadVertex*>(m_CurvePoints) + (offset + half);
-        limitA = 0.0f;
-        limitAAnim = nullptr;
         pointA = 0;
-        noLimits = true;
-        limitB = 0.0f;
-        pointB = 1;
+        limitAAnim = nullptr;
         limitBAnim = nullptr;
+        limitA = 0.0f;
+        pointB = 1;
+        noLimits = true;
     }
 
     f32 tA = dirs[pointA].y;
@@ -425,38 +427,38 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
     }
 
     const RoadVertex* dirB = &dirs[pointB];
-    const RoadVertex* dirA = &dirs[pointA];
     const RoadVertex* ptA = &points[pointA];
     const RoadVertex* ptB = &points[pointB];
+    const RoadVertex* dirA = &dirs[pointA];
 
-    f32 best = 1e8f;
     bool hit = false;
+    f32 best = 1e8f;
     for (u32 i = 0; static_cast<s32>(i) < half - 1; i++) {
         f32 t0 = dirs[i].y;
         f32 t1 = dirs[i + 1].y;
         if (t0 == t1) {
             continue;
         }
-        size_t start;
         f32 dir0x;
+        f32 startDirX;
+        bool cornerBefore;
+        size_t start;
         f32 startDirZ;
         f32 dir0z;
-        bool cornerBefore;
-        f32 startDirX;
         if (i != 0 && t0 == dirs[i - 1].y) {
-            cornerBefore = true;
             dir0x = dirs[i].x;
-            start = i - 1;
             dir0z = dirs[i].z;
-            startDirX = dirs[start].x;
-            startDirZ = dirs[start].z;
+            start = i - 1;
+            startDirX = dirs[i - 1].x;
+            startDirZ = dirs[i - 1].z;
+            cornerBefore = true;
         } else {
             dir0z = dirs[i].z;
-            cornerBefore = false;
+            startDirX = dirs[i].x;
+            startDirZ = dirs[i].z;
             start = i;
             dir0x = dirs[i].x;
-            startDirX = dir0x;
-            startDirZ = dir0z;
+            cornerBefore = false;
         }
         f32 px = pos->get_x();
         f32 pz = pos->get_z();
@@ -464,37 +466,41 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
         f32 x0 = pt0->x;
         f32 y0 = pt0->y;
         f32 z0 = pt0->z;
-        f32 dz0 = pz - z0;
         f32 dx0 = px - x0;
+        f32 dz0 = pz - z0;
         if (startDirX * dx0 + startDirZ * dz0 < 0.0f) {
             continue;
         }
+        f32 dir1x;
+        f32 endDirX;
         bool cornerAfter;
         size_t end;
-        f32 endDirX;
-        f32 dir1x;
         f32 endDirZ;
         f32 dir1z;
         if (static_cast<s32>(i) < half - 2 && dirs[i + 2].y == t1) {
-            end = i + 2;
             dir1x = dirs[i + 1].x;
             dir1z = dirs[i + 1].z;
+            endDirX = dirs[i + 2].x;
+            endDirZ = dirs[i + 2].z;
+            end = i + 2;
             cornerAfter = true;
-            endDirX = dirs[end].x;
-            endDirZ = dirs[end].z;
         } else {
             dir1z = dirs[i + 1].z;
-            cornerAfter = false;
-            end = i + 1;
+            endDirZ = dirs[i + 1].z;
             dir1x = dirs[i + 1].x;
-            endDirX = dir1x;
-            endDirZ = dir1z;
+            endDirX = dirs[i + 1].x;
+            end = i + 1;
+            cornerAfter = false;
         }
         f32 x1 = points[end].x;
         f32 z1 = points[end].z;
         f32 dx1 = px - x1;
+        // How far the point lies past the segment's end.
+        // FAKE: the sum in two steps around dz1 gives main's registers (docs/FAKES.md).
+        f32 past1 = endDirX * dx1;
         f32 dz1 = pz - z1;
-        if (endDirX * dx1 + endDirZ * dz1 >= 0.0f) {
+        past1 += endDirZ * dz1;
+        if (past1 >= 0.0f) {
             continue;
         }
 
@@ -506,10 +512,245 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
             side0x = side1x = (side1x - dir0z) * 0.5f;
             side0z = side1z = (dir0x + dir1x) * 0.5f;
         }
-        u32 limitFlags = 0;
         f32 dist;
+        u32 limitFlags = 0;
 
-        if (side0x == side1x && side0z == side1z) {
+        if (side0x != side1x || side0z != side1z) {
+            // Where the two sideways lines meet.
+            f32 s;
+            if (side1x != 0.0f) {
+                f32 den = side0z - side1z * (side0x / side1x);
+                if (den != 0.0f) {
+                    s = (z1 + side1z * ((x0 - x1) / side1x) - z0) / den;
+                } else {
+                    continue;
+                }
+            } else if (side1z != 0.0f) {
+                f32 den = side0x - side1x * (side0z / side1z);
+                if (den != 0.0f) {
+                    s = (x1 + ((z0 - z1) / side1z) * side1x - x0) / den;
+                } else {
+                    continue;
+                }
+            } else {
+                continue;
+            }
+            f32 cx = x0 + side0x * s;
+            f32 cz = z0 + side0z * s;
+            f32 r0x = x0 - cx;
+            f32 r0z = z0 - cz;
+            f32 r0 = LengthXZ(r0x, r0z);
+            f32 rpx = px - cx;
+            f32 rpz = pz - cz;
+            f32 rp = LengthXZ(rpx, rpz);
+            f32 r1x = x1 - cx;
+            f32 r1z = z1 - cz;
+            f32 r1 = LengthXZ(r1x, r1z);
+            f32 turn = -(z1 - z0) * r0x + (x1 - x0) * r0z;
+
+            f32 ratio;
+            f32 baseX;
+            f32 baseZ;
+            f32 offX;
+            f32 offZ;
+            f32 dirX;
+            f32 dirZ;
+            f32 sign;
+            if (cornerBefore && dir0x * dx0 + dir0z * dz0 < 0.0f) {
+                ratio = 0.0f;
+                dirX = dir0x;
+                dirZ = dir0z;
+                baseX = x0;
+                offZ = dz0;
+                offX = dx0;
+                dist = LengthXZ(dx0, dz0);
+                sign = dx0 * r0x + dz0 * r0z > 0.0f ? 1.0f : -1.0f;
+                baseZ = z0;
+            } else if (cornerAfter && dir1x * dx1 + dir1z * dz1 > 0.0f) {
+                baseX = x1;
+                dirZ = dir1z;
+                offX = dx1;
+                ratio = 1.0f;
+                offZ = dz1;
+                dist = LengthXZ(dx1, dz1);
+                baseZ = z1;
+                dirX = dir1x;
+                sign = dx1 * r1x + dz1 * r1z > 0.0f ? 1.0f : -1.0f;
+            } else {
+                f32 c0 = (r0x * rpx + r0z * rpz) / (r0 * rp);
+                if (c0 < -1.0f) {
+                    c0 = -1.0f;
+                } else if (c0 > 1.0f) {
+                    c0 = 1.0f;
+                }
+                f32 c1 = (r1x * rpx + r1z * rpz) / (rp * r1);
+                if (c1 < -1.0f) {
+                    c1 = -1.0f;
+                } else if (c1 > 1.0f) {
+                    c1 = 1.0f;
+                }
+                f32 a0 = acosf(c0);
+                f32 a1 = acosf(c1);
+                ratio = a0 / (a0 + a1);
+                f32 d = (rp - r0) + ((rp - r1) - (rp - r0)) * ratio;
+                sign = d < 0.0f ? -1.0f : 1.0f;
+                f32 r = r0 + (r1 - r0) * ratio;
+                f32 f = r / (r + d);
+                dist = d < 0.0f ? -d : d;
+                baseX = cx + rpx * f;
+                baseZ = cz + rpz * f;
+                offX = px - baseX;
+                offZ = pz - baseZ;
+                if (turn > 0.0f) {
+                    dirX = rpz / rp;
+                    dirZ = -rpx / rp;
+                } else {
+                    dirX = -rpz / rp;
+                    dirZ = rpx / rp;
+                }
+            }
+            if (dist >= best) {
+                continue;
+            }
+            f32 t = t0 + (t1 - t0) * ratio;
+            if (!noLimits) {
+                if (t < tA) {
+                    f32 ptAx = ptA->x;
+                    f32 ptAz = ptA->z;
+                    f32 dirAx = dirA->x;
+                    f32 dirAz = dirA->z;
+                    f32 a = limitAAnim[1] ? getParamValue(tA, &m_AnimCurves[limitAAnim[0]]) : limitA;
+                    f32 b = limitBAnim[1] ? getParamValue(tA, &m_AnimCurves[limitBAnim[0]]) : limitB;
+                    f32 d = dist;
+                    u32 flags = 0;
+                    if (turn > 0.0f) {
+                        if (sign < 0.0f) {
+                            if (d > a) {
+                                d = a;
+                                flags = 2;
+                            }
+                        } else {
+                            if (d > b) {
+                                d = b;
+                                flags = 2;
+                            }
+                            d = -d;
+                        }
+                    } else {
+                        if (sign < 0.0f) {
+                            if (d > b) {
+                                d = b;
+                                flags = 2;
+                            }
+                            d = -d;
+                        } else {
+                            if (d > a) {
+                                d = a;
+                                flags = 2;
+                            }
+                        }
+                    }
+                    out->m_T = tA;
+                    out->m_Pos[0] = ptAx + d * dirAz;
+                    out->m_Pos[1] = ptAz - d * dirAx;
+                    out->m_Normal[0] = dirAx;
+                    out->m_Normal[1] = dirAz;
+                    out->m_Y = y0;
+                    out->m_Segment = pointA;
+                    limitFlags = flags | 1;
+                    goto kept;
+                }
+                if (t > tB) {
+                    f32 ptBx = ptB->x;
+                    f32 ptBz = ptB->z;
+                    f32 dirBx = dirB->x;
+                    f32 dirBz = dirB->z;
+                    f32 a = limitAAnim[1] ? getParamValue(tB, &m_AnimCurves[limitAAnim[0]]) : limitA;
+                    f32 b = limitBAnim[1] ? getParamValue(tB, &m_AnimCurves[limitBAnim[0]]) : limitB;
+                    f32 d = dist;
+                    u32 flags = 0;
+                    if (turn > 0.0f) {
+                        if (sign < 0.0f) {
+                            if (d > a) {
+                                d = a;
+                                flags = 2;
+                            }
+                        } else {
+                            if (d > b) {
+                                d = b;
+                                flags = 2;
+                            }
+                            d = -d;
+                        }
+                    } else {
+                        if (sign < 0.0f) {
+                            if (d > b) {
+                                d = b;
+                                flags = 2;
+                            }
+                            d = -d;
+                        } else {
+                            if (d > a) {
+                                d = a;
+                                flags = 2;
+                            }
+                        }
+                    }
+                    out->m_T = tB;
+                    out->m_Pos[0] = ptBx + d * dirBz;
+                    out->m_Pos[1] = ptBz - d * dirBx;
+                    out->m_Normal[0] = dirBx;
+                    out->m_Normal[1] = dirBz;
+                    out->m_Y = y0;
+                    out->m_Segment = pointB;
+                    limitFlags = flags | 1;
+                    goto kept;
+                }
+                f32 a = limitAAnim[1] ? getParamValue(t, &m_AnimCurves[limitAAnim[0]]) : limitA;
+                f32 b = limitBAnim[1] ? getParamValue(t, &m_AnimCurves[limitBAnim[0]]) : limitB;
+                f32 scale = 1.0f;
+                if (turn > 0.0f) {
+                    if (sign < 0.0f) {
+                        if (dist > a) {
+                            scale = a / dist;
+                            limitFlags = 2;
+                        }
+                    } else {
+                        if (dist > b) {
+                            scale = b / dist;
+                            limitFlags = 2;
+                        }
+                    }
+                } else {
+                    if (sign < 0.0f) {
+                        if (dist > b) {
+                            scale = b / dist;
+                            limitFlags = 2;
+                        }
+                    } else {
+                        if (dist > a) {
+                            scale = a / dist;
+                            limitFlags = 2;
+                        }
+                    }
+                }
+                offX *= scale;
+                offZ *= scale;
+            } else {
+                if (mode != 0 && (turn > 0.0f ? !(sign < 0.0f) : sign < 0.0f) && dist > 0.0f) {
+                    offX = 0.0f;
+                    offZ = 0.0f;
+                    limitFlags = 3;
+                }
+            }
+            out->m_T = t;
+            out->m_Y = y0;
+            out->m_Pos[0] = baseX + offX;
+            out->m_Pos[1] = baseZ + offZ;
+            out->m_Normal[0] = dirX;
+            out->m_Normal[1] = dirZ;
+            out->m_Segment = i;
+        } else {
             f32 s;
             if (side0x != 0.0f) {
                 s = (pz + side0z * ((x0 - px) / side0x) - z0) / (dir0z - side0z * (dir0x / side0x));
@@ -518,11 +759,12 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
             } else {
                 s = 0.0f;
             }
-            f32 u;
+            f32 footZ;
             f32 footX = x0 + dir0x * s;
-            f32 footZ = z0 + dir0z * s;
+            footZ = z0 + dir0z * s;
             f32 segX = x1 - x0;
             f32 segZ = z1 - z0;
+            f32 u;
             if (segX != 0.0f) {
                 u = (footX - x0) / segX;
             } else if (segZ != 0.0f) {
@@ -531,9 +773,9 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
                 u = 0.0f;
             }
             if (u < 0.0f) {
+                u = 0.0f;
                 footX = x0;
                 footZ = z0;
-                u = 0.0f;
             } else if (u > 1.0f) {
                 u = 1.0f;
                 footX = x0 + segX;
@@ -628,241 +870,6 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
             out->m_Normal[0] = dir0x + (dir1x - dir0x) * u;
             out->m_Normal[1] = dir0z + (dir1z - dir0z) * u;
             out->m_Pos[0] = footX + offX;
-            out->m_Segment = i;
-        } else {
-            // Where the two sideways lines meet.
-            f32 s;
-            if (side1x != 0.0f) {
-                f32 den = side0z - side1z * (side0x / side1x);
-                if (den != 0.0f) {
-                    s = (z1 + side1z * ((x0 - x1) / side1x) - z0) / den;
-                } else {
-                    continue;
-                }
-            } else if (side1z != 0.0f) {
-                f32 den = side0x - side1x * (side0z / side1z);
-                if (den != 0.0f) {
-                    s = (x1 + ((z0 - z1) / side1z) * side1x - x0) / den;
-                } else {
-                    continue;
-                }
-            } else {
-                continue;
-            }
-            f32 cx = x0 + side0x * s;
-            f32 cz = z0 + side0z * s;
-            f32 r0x = x0 - cx;
-            f32 r0z = z0 - cz;
-            f32 r0 = LengthXZ(r0x, r0z);
-            f32 rpx = px - cx;
-            f32 rpz = pz - cz;
-            f32 rp = LengthXZ(rpx, rpz);
-            f32 r1x = x1 - cx;
-            f32 r1z = z1 - cz;
-            f32 r1 = LengthXZ(r1x, r1z);
-            f32 turn = -(z1 - z0) * r0x + (x1 - x0) * r0z;
-
-            f32 ratio;
-            f32 baseX;
-            f32 dirX;
-            f32 baseZ;
-            f32 sign;
-            f32 dirZ;
-            f32 offX;
-            f32 offZ;
-            if (cornerBefore && dir0x * dx0 + dir0z * dz0 < 0.0f) {
-                dist = LengthXZ(dx0, dz0);
-                dirZ = dir0z;
-                ratio = 0.0f;
-                sign = dx0 * r0x + dz0 * r0z > 0.0f ? 1.0f : -1.0f;
-                dirX = dir0x;
-                offZ = dz0;
-                baseZ = z0;
-                baseX = x0;
-                offX = dx0;
-            } else if (cornerAfter && dir1x * dx1 + dir1z * dz1 > 0.0f) {
-                dist = LengthXZ(dx1, dz1);
-                dirZ = dir1z;
-                ratio = 1.0f;
-                dirX = dir1x;
-                sign = dx1 * r1x + dz1 * r1z > 0.0f ? 1.0f : -1.0f;
-                baseZ = z1;
-                offZ = dz1;
-                offX = dx1;
-                baseX = x1;
-            } else {
-                f32 c0 = (r0x * rpx + r0z * rpz) / (r0 * rp);
-                if (c0 < -1.0f) {
-                    c0 = -1.0f;
-                } else if (c0 > 1.0f) {
-                    c0 = 1.0f;
-                }
-                f32 c1 = (r1x * rpx + r1z * rpz) / (rp * r1);
-                if (c1 < -1.0f) {
-                    c1 = -1.0f;
-                } else if (c1 > 1.0f) {
-                    c1 = 1.0f;
-                }
-                f32 a0 = acosf(c0);
-                f32 a1 = acosf(c1);
-                ratio = a0 / (a0 + a1);
-                f32 d = (rp - r0) + ((rp - r1) - (rp - r0)) * ratio;
-                sign = d < 0.0f ? -1.0f : 1.0f;
-                f32 r = r0 + (r1 - r0) * ratio;
-                f32 f = r / (r + d);
-                dist = d < 0.0f ? -d : d;
-                baseX = cx + rpx * f;
-                baseZ = cz + rpz * f;
-                offX = px - baseX;
-                offZ = pz - baseZ;
-                if (turn > 0.0f) {
-                    dirZ = -rpx / rp;
-                    dirX = rpz / rp;
-                } else {
-                    dirX = -rpz / rp;
-                    dirZ = rpx / rp;
-                }
-            }
-            if (dist >= best) {
-                continue;
-            }
-            f32 t = t0 + (t1 - t0) * ratio;
-            if (!noLimits) {
-                if (t < tA) {
-                    f32 ptAx = ptA->x;
-                    f32 ptAz = ptA->z;
-                    f32 dirAx = dirA->x;
-                    f32 dirAz = dirA->z;
-                    f32 a = limitAAnim[1] ? getParamValue(tA, &m_AnimCurves[limitAAnim[0]]) : limitA;
-                    f32 b = limitBAnim[1] ? getParamValue(tA, &m_AnimCurves[limitBAnim[0]]) : limitB;
-                    f32 d = dist;
-                    u32 flags = 0;
-                    if (turn > 0.0f) {
-                        if (sign < 0.0f) {
-                            if (d > a) {
-                                d = a;
-                                flags = 2;
-                            }
-                        } else {
-                            if (d > b) {
-                                d = b;
-                                flags = 2;
-                            }
-                            d = -d;
-                        }
-                    } else {
-                        if (sign < 0.0f) {
-                            if (d > b) {
-                                d = b;
-                                flags = 2;
-                            }
-                            d = -d;
-                        } else {
-                            if (d > a) {
-                                d = a;
-                                flags = 2;
-                            }
-                        }
-                    }
-                    out->m_T = tA;
-                    out->m_Normal[1] = dirAz;
-                    out->m_Y = y0;
-                    out->m_Normal[0] = dirAx;
-                    out->m_Pos[1] = ptAz - d * dirAx;
-                    out->m_Pos[0] = ptAx + d * dirAz;
-                    out->m_Segment = pointA;
-                    limitFlags = flags | 1;
-                    goto kept;
-                }
-                if (t > tB) {
-                    f32 dirBz = dirB->z;
-                    f32 ptBz = ptB->z;
-                    f32 dirBx = dirB->x;
-                    f32 ptBx = ptB->x;
-                    f32 a = limitAAnim[1] ? getParamValue(tB, &m_AnimCurves[limitAAnim[0]]) : limitA;
-                    f32 b = limitBAnim[1] ? getParamValue(tB, &m_AnimCurves[limitBAnim[0]]) : limitB;
-                    f32 d = dist;
-                    u32 flags = 0;
-                    if (turn > 0.0f) {
-                        if (sign < 0.0f) {
-                            if (d > a) {
-                                d = a;
-                                flags = 2;
-                            }
-                        } else {
-                            if (d > b) {
-                                d = b;
-                                flags = 2;
-                            }
-                            d = -d;
-                        }
-                    } else {
-                        if (sign < 0.0f) {
-                            if (d > b) {
-                                d = b;
-                                flags = 2;
-                            }
-                            d = -d;
-                        } else {
-                            if (d > a) {
-                                d = a;
-                                flags = 2;
-                            }
-                        }
-                    }
-                    out->m_T = tB;
-                    out->m_Normal[0] = dirBx;
-                    out->m_Normal[1] = dirBz;
-                    out->m_Pos[0] = ptBx + d * dirBz;
-                    out->m_Pos[1] = ptBz - d * dirBx;
-                    out->m_Y = y0;
-                    out->m_Segment = pointB;
-                    limitFlags = flags | 1;
-                    goto kept;
-                }
-                f32 a = limitAAnim[1] ? getParamValue(t, &m_AnimCurves[limitAAnim[0]]) : limitA;
-                f32 b = limitBAnim[1] ? getParamValue(t, &m_AnimCurves[limitBAnim[0]]) : limitB;
-                f32 scale = 1.0f;
-                if (turn > 0.0f) {
-                    if (sign < 0.0f) {
-                        if (dist > a) {
-                            scale = a / dist;
-                            limitFlags = 2;
-                        }
-                    } else {
-                        if (dist > b) {
-                            scale = b / dist;
-                            limitFlags = 2;
-                        }
-                    }
-                } else {
-                    if (sign < 0.0f) {
-                        if (dist > b) {
-                            scale = b / dist;
-                            limitFlags = 2;
-                        }
-                    } else {
-                        if (dist > a) {
-                            scale = a / dist;
-                            limitFlags = 2;
-                        }
-                    }
-                }
-                offX *= scale;
-                offZ *= scale;
-            } else {
-                if (mode != 0 && (turn > 0.0f ? !(sign < 0.0f) : sign < 0.0f) && dist > 0.0f) {
-                    offX = 0.0f;
-                    offZ = 0.0f;
-                    limitFlags = 3;
-                }
-            }
-            out->m_Y = y0;
-            out->m_Normal[0] = dirX;
-            out->m_T = t;
-            out->m_Pos[0] = baseX + offX;
-            out->m_Pos[1] = baseZ + offZ;
-            out->m_Normal[1] = dirZ;
             out->m_Segment = i;
         }
     kept:

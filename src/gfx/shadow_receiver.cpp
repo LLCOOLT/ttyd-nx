@@ -416,39 +416,19 @@ void ShadowReceiver::prepareDraw() {}
 
 // Inlined into drawEx.
 bool ShadowReceiver::_writeDisableSunShadowMask(CommandBuffer& buffer, int taskIndex, bool afterReflection) const {
-    // FIXME: element::Manager::pickup(List*, Filter) without its sort; main sorts nothing here.
-    const element::Manager* manager = m_Scene->m_ElementManager.get();
     element::List list;
-    s32 count;
-    {
-        // 0x7100964f48
-        element::Filter filter = [afterReflection](const element::Element* e) {
-            if (afterReflection) {
-                if (e->m_CollectType != 0x100) {
-                    return false;
-                }
-            } else if (e->m_CollectType != 1) {
+    s32 count = m_Scene->m_ElementManager->pickupUnsorted(&list, [afterReflection](const element::Element* e) {
+        if (afterReflection) {
+            if (e->m_CollectType != 0x100) {
                 return false;
             }
-            return (e->m_Flags & ELEMENT_FLAG_NO_SUN_SHADOW) != 0;
-        };
-        list.m_Manager = manager;
-        list.m_DrawStep = manager->m_DrawStep;
-        list.m_IsDrawn = false;
-        for (s32 i = 0; i < manager->m_ElementCount; i++) {
-            const element::Element* element = &manager->m_Elements[i];
-            if (filter(element)) {
-                list.add(element);
-            }
+        } else if (e->m_CollectType != 1) {
+            return false;
         }
-        count = list.m_Elements.size();
-    }
-    // FAKE: the annotation keeps this comparison before the branch, apart from the branch's own.
-    bool drawn = __builtin_annotation(count > 0, "fake");
-    if (count <= 0) {
-        return drawn;
-    }
-    {
+        return (e->m_Flags & ELEMENT_FLAG_NO_SUN_SHADOW) != 0;
+    });
+    bool drawn = count > 0;
+    if (drawn) {
         {
             std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
             frame->setDepthTarget(buffer);
@@ -510,6 +490,21 @@ inline s32 LocalLightOptions(const ShadowReceiver& receiver, s32 index, bool loc
     return index;
 }
 
+// Binds the maps of the dynamic objects' shadow.
+inline void BindDynamic(CommandBuffer& buffer, const DepthShadowObj* dynamic, bool binds) {
+    if (binds) {
+        dynamic->m_Cascades[0]->bindMap(buffer, !dynamic->m_Cascades[0]->m_IsDone);
+        dynamic->m_Cascades[1]->bindMap(buffer, !dynamic->m_Cascades[1]->m_IsDone);
+    }
+}
+
+// Sets the depth-stencil state of a pass: `states` has one for the screen and one for behind a reflection.
+inline void SetPassState(CommandBuffer& buffer, const nn::gfx::DepthStencilState* states, bool afterReflection) {
+    s32 current = buffer.m_Current;
+    u64 pass = afterReflection;
+    buffer.m_Buffers[current].SetDepthStencilState(&states[pass]);
+}
+
 // The address of a uniform buffer's current copy, by value.
 inline nn::gfx::GpuAddress GetGpuAddress(const UniformBuffer& uniform) {
     nn::gfx::GpuAddress address;
@@ -542,11 +537,18 @@ void ShadowReceiver::drawEx(CommandBuffer& buffer, s32 taskIndex, bool afterRefl
     Renderer* renderer = m_Manager->m_Renderer;
     bool localShadows = false;
     if (m_HasLocalLights && renderer->m_DynamicShadowEnable) {
-        bool spot0 = m_UsesSpotLight[0];
-        bool spot1 = m_UsesSpotLight[1];
-        bool point1 = m_UsesPointLight[1];
-        bool point0 = m_UsesPointLight[0];
-        localShadows = spot0 | spot1 | point1 | point0;
+        if (m_UsesPointLight[0]) {
+            localShadows = true;
+        }
+        if (m_UsesPointLight[1]) {
+            localShadows = true;
+        }
+        if (m_UsesSpotLight[0]) {
+            localShadows = true;
+        }
+        if (m_UsesSpotLight[1]) {
+            localShadows = true;
+        }
     }
     s32 omniMode = renderer->m_StartupMode;
     bool hasDepthShadow = renderer->m_HasDepthShadow;
@@ -626,66 +628,49 @@ void ShadowReceiver::drawEx(CommandBuffer& buffer, s32 taskIndex, bool afterRefl
             if (ssaoCharaOnly && !afterReflection) {
                 buffer.current().SetDepthStencilState(&m_LitStates[0]);
             } else {
-                s32 current = buffer.m_Current;
-                u64 pass = afterReflection;
-                buffer.m_Buffers[current].SetDepthStencilState(&m_SecondBitStates[pass]);
+                SetPassState(buffer, m_SecondBitStates, afterReflection);
             }
         } else {
             DepthShadowObj* dynamic = renderer->find<DepthShadowObj>("DynamicObjShadow");
-            bool bindsDynamic = false;
-            bool drawsCombined = false;
-            if (dynamic != nullptr) {
-                if (dynamic->isFullyDrawn() && !m_IsAfterReflection) {
-                    drawsCombined = true;
-                } else {
-                    bindsDynamic = true;
-                }
-            }
-            if (drawsCombined) {
+            if (dynamic != nullptr && dynamic->isFullyDrawn() && !m_IsAfterReflection) {
                 // The dynamic objects' shadow is in the cascades: one pass for the base.
-                loadShader(buffer, renderer->m_EnablesDepthShadow, sunDynamic, false, -1, hasSsao);
                 if (localShadows) {
-                    buffer.current().SetDepthStencilState(&m_MidRef20States[afterReflection]);
+                    loadShader(buffer, renderer->m_EnablesDepthShadow, sunDynamic, false, -1, hasSsao);
+                    SetPassState(buffer, m_MidRef20States, afterReflection);
                     DrawScreenTriangle(buffer);
                     loadShader(buffer, renderer->m_EnablesDepthShadow, sunDynamic, true, omniMode, hasSsao);
-                    buffer.current().SetDepthStencilState(&m_MidRef00States[afterReflection]);
+                    SetPassState(buffer, m_MidRef00States, afterReflection);
                 } else {
-                    buffer.current().SetDepthStencilState(&m_BaseStates[afterReflection]);
+                    loadShader(buffer, renderer->m_EnablesDepthShadow, sunDynamic, false, -1, hasSsao);
+                    SetPassState(buffer, m_BaseStates, afterReflection);
                 }
             } else {
+                bool bindsDynamic = dynamic != nullptr;
                 if (localShadows || m_IsAfterReflection) {
                     // The base pass, with the local lights.
                     s32 index = SunOptions(renderer, sunDynamic, m_IsAfterReflection, 1);
                     index = LocalLightOptions(*this, index, localShadows, omniMode);
                     LoadPass(*this, buffer, index, noBaseSsao);
-                    buffer.current().SetDepthStencilState(&m_AllRef80States[afterReflection]);
+                    SetPassState(buffer, m_AllRef80States, afterReflection);
                     DrawScreenTriangle(buffer);
-                    if (bindsDynamic) {
-                        dynamic->m_Cascades[0]->bindMap(buffer, !dynamic->m_Cascades[0]->m_IsDone);
-                        dynamic->m_Cascades[1]->bindMap(buffer, !dynamic->m_Cascades[1]->m_IsDone);
-                    }
-                    // FAKE: one more read makes afterReflection's range heavier, main's choice of registers from the entry on.
-                    FAKE_USE_VOLATILE(afterReflection);
+                    BindDynamic(buffer, dynamic, bindsDynamic);
                     // The second pass, without the local lights.
                     LoadPass(*this, buffer, SunOptions(renderer, hasNonBase, m_IsAfterReflection, 0), !hasSsao);
-                    buffer.current().SetDepthStencilState(&m_AllRef20States[afterReflection]);
+                    SetPassState(buffer, m_AllRef20States, afterReflection);
                     DrawScreenTriangle(buffer);
                     // The second pass with the local lights.
                     index = SunOptions(renderer, hasNonBase, m_IsAfterReflection, 0);
                     index = LocalLightOptions(*this, index, localShadows, omniMode);
                     LoadPass(*this, buffer, index, !hasSsao);
-                    buffer.current().SetDepthStencilState(&m_AllRef00States[afterReflection]);
+                    SetPassState(buffer, m_AllRef00States, afterReflection);
                 } else {
                     // The base pass and the second, the sun only.
                     LoadPass(*this, buffer, renderer->m_EnablesDepthShadow && sunDynamic ? 2 : 0, noBaseSsao);
-                    buffer.current().SetDepthStencilState(&m_HighRef80States[afterReflection]);
+                    SetPassState(buffer, m_HighRef80States, afterReflection);
                     DrawScreenTriangle(buffer);
-                    if (bindsDynamic) {
-                        dynamic->m_Cascades[0]->bindMap(buffer, !dynamic->m_Cascades[0]->m_IsDone);
-                        dynamic->m_Cascades[1]->bindMap(buffer, !dynamic->m_Cascades[1]->m_IsDone);
-                    }
+                    BindDynamic(buffer, dynamic, bindsDynamic);
                     LoadPass(*this, buffer, renderer->m_EnablesDepthShadow && hasNonBase ? 2 : 0, !hasSsao);
-                    buffer.current().SetDepthStencilState(&m_HighRef00States[afterReflection]);
+                    SetPassState(buffer, m_HighRef00States, afterReflection);
                 }
             }
         }
@@ -704,9 +689,8 @@ void ShadowReceiver::drawEx(CommandBuffer& buffer, s32 taskIndex, bool afterRefl
 }
 
 // 0x7100963984
-// FAKE: noinline, main calls it out of line in drawEx.
-__attribute__((noinline)) void ShadowReceiver::loadShader(CommandBuffer& buffer, bool sunStatic, bool sunDynamic,
-                                                          bool localLights, s32 omniMode, bool usesSsao) {
+void ShadowReceiver::loadShader(CommandBuffer& buffer, bool sunStatic, bool sunDynamic, bool localLights, s32 omniMode,
+                                bool usesSsao) {
     s32 index = sunStatic && sunDynamic ? 2 : 0;
     if (m_HasLocalLights && localLights) {
         if (m_UsesPointLight[0]) {

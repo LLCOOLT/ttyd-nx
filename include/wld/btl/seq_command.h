@@ -7,7 +7,10 @@
 
 #include "as/handle.h"
 #include "types.h"
+#include "wld/btl/command.h"
+#include "wld/btl/seq/constants.h"
 #include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
 
 namespace wld {
 namespace btl {
@@ -83,6 +86,40 @@ const u32 WEAPON_ATTACK_FLAG_SELECT_OWN_LAST = 0x10000000;
 
 // The fade in msec of the noise loop when a phase starts (0x7100eca828).
 extern s32 g_AudienceNoizeFadeTime;
+
+// The cursor of the menu of class or kind `kind` (ACTCLASS_*, ACTKIND_SPECIAL, ACTKIND_SELECT_ACT_CLASS) for
+// `unit`, or null. The case order is the order main hoists the cursors' addresses in (CommandWork::commandInput).
+inline CommandCursor* GetMenuCursor(CommandWork* command, s32 kind, unit::BTLUNIT* unit) {
+    switch (kind) {
+    case ACTKIND_SELECT_ACT_CLASS:
+        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            return &command->m_MarioActClass;
+        }
+        return &command->m_PartyActClass;
+    case seq::ACTCLASS_JUMP:
+        return &command->m_JumpCursor;
+    case seq::ACTCLASS_HAMMER:
+        return &command->m_HammerCursor;
+    case seq::ACTCLASS_ITEM:
+        return &command->m_ItemCursor;
+    case seq::ACTCLASS_MULTI_ITEM:
+        return &command->m_MultiItemCursor;
+    case seq::ACTCLASS_SUPER_ACTION:
+        return &command->m_SuperActionCursor;
+    case seq::ACTCLASS_OPERATION:
+        if (unit->m_KindId == unit::KIND_ID_MARIO) {
+            return &command->m_MarioOperation;
+        }
+        return &command->m_PartyOperation;
+    case seq::ACTCLASS_PARTY_TECH:
+        return &command->m_PartyTechCursor;
+    case seq::ACTCLASS_CHANGE_PARTY:
+        return &command->m_ChangePartyCursor;
+    case ACTKIND_SPECIAL:
+        return &command->m_SpecialCursor;
+    }
+    return nullptr;
+}
 
 }  // namespace btl
 }  // namespace wld

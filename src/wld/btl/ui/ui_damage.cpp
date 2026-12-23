@@ -111,6 +111,8 @@ static inline void SetNumberText(UILayer* layer, s32 num, char16_t* text) {
     }
 }
 
+UIDamage::UIDamage(Manager* manager) : UIBase(manager) {}
+
 UIDamage::~UIDamage() {}
 
 // 0x710083cb40

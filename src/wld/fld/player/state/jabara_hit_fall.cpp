@@ -93,10 +93,10 @@ void JabaraGrab::update(Player* player) {
         math::MoveDir(step, moveSpeed, moveDir);
         math::MoveDir(hitStep, player->m_Style->m_HitSize.get_x(), moveDir);
     }
-    if (m_Anime != "") {
+    if (m_BarShape != "") {
         f32 yOffset = player->m_Style->m_HitOffsetY + player->m_Style->m_HitSize.get_y() * 2.0f;
         math::Vec3 checkPos = player->m_Position + math::Vec3(0.0f, yOffset, 0.0f) - math::Vec3(0.0f, -0.5f, 0.0f) + step + hitStep;
-        if (!fld::g_Manager->m_ColManager->isContainBoundingBox(m_Anime, checkPos, 0.0f)) {
+        if (!fld::g_Manager->m_ColManager->isContainBoundingBox(m_BarShape, checkPos, 0.0f)) {
             step = math::Vec3Static::Zero();
         }
     }

@@ -38,7 +38,7 @@ void OverWriteColorComponent::calc() {
     constants->m_Albedo.z = albedoZ;
     constants->m_Alpha = alpha;
     f32 emission = m_Emission;
-    bool opaque = m_BlendType == 2;
+    bool opaque = m_BlendType == BLEND_TYPE_OPAQUE;
     f32 emissionAlpha = m_EmissionAlpha;
     f32 usesAlpha = opaque ? 0.0f : 1.0f;
     constants->m_Emission = emission;
@@ -53,7 +53,8 @@ void OverWriteColorComponent::beginShape(CommandBuffer& buffer, u64 shaderType, 
     if (!m_Enable) {
         return;
     }
-    if ((m_BlendType == 0 && shaderType != 0x18) || (m_BlendType == 1 && shaderType != 0x19)) {
+    if ((m_BlendType == BLEND_TYPE_SHADER_18 && shaderType != 0x18) ||
+        (m_BlendType == BLEND_TYPE_SHADER_19 && shaderType != 0x19)) {
         return;
     }
     nn::gfx::GpuAddress address;

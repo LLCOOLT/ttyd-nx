@@ -4,6 +4,7 @@
 
 // For the drafts from 0x710043ffb0.
 #include <cstdio>
+#include <initializer_list>
 #include <cstring>
 #include <functional>
 #include <new>
@@ -2236,7 +2237,19 @@ inline void CommandWork::reset() {
     for (s32 i = 0; i < 20; i++) {
         ClearMonosiri(m_MonosiriList[i]);
     }
-    std::memset(m_Cursors, 0, sizeof(m_Cursors));
+    m_MarioActClass = {};
+    m_PartyActClass = {};
+    m_JumpCursor = {};
+    m_HammerCursor = {};
+    m_PartyTechCursor = {};
+    m_SuperActionCursor = {};
+    m_MarioOperation = {};
+    m_PartyOperation = {};
+    m_ChangePartyCursor = {};
+    m_ItemCursor = {};
+    m_MultiItemCursor = {};
+    m_MultiItemMsgCursor = {};
+    m_SpecialCursor = {};
     m_ActKind = 0;
     m_PrevActKind = 0;
     m_OperationKind = 0;
@@ -2306,7 +2319,7 @@ static inline bool HasStageParam(FieldBattleInfo* info) {
         return false;
     }
     static const char* const s_StagePrefixes[4] = {"bti_01", "bti_02", "bti_03", "bti_04"};
-    char buf[264];
+    char buf[256];
     std::sprintf(buf, "%s_%s", s_StagePrefixes[pouch::g_PouchData->batStageSet], bgEvent);
     std::string name(buf);
     return scene::g_StartupData->hasProperty(0, name.c_str(), name.size());
@@ -2338,11 +2351,12 @@ static inline void ResetStageWork(StageWork* work) {
     work->m_NozzleDir[1] = 0;
     work->m_NozzleTurn[0] = 0;
     work->m_NozzleTurn[1] = 0;
+    work->m_NozzleTurnEvent[0].reset();
+    work->m_NozzleTurnEvent[1].reset();
     work->m_NozzleType = 0;
     work->m_NozzleWorkKind = 0;
-    for (s32 i = 0; i < STAGE_NOZZLE_MAX; i++) {
-        work->m_NozzleTurnEvent[i].reset();
-    }
+    // The nozzles' work event.
+    work->m_NozzleTurnEvent[2].reset();
     work->m_NozzleTurnStarted = false;
     work->m_NozzleWorkStarted = false;
     work->m_NozzleBonusRate = 0;
@@ -2362,13 +2376,39 @@ static inline void ResetStageWork(StageWork* work) {
 __attribute__((visibility("hidden"))) void ClearACResult(ACWork* ac);
 __attribute__((visibility("hidden"))) void ClearACTargets(ACWork* ac);
 
+// Parts of the action command work's reset, each in a function of its own: its memset is made first and stays in
+// its place.
+static inline void ClearACMove(ACWork* ac) {
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8a0) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8a8) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8b0) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8b8) = 0;
+}
+
+static inline void ClearAcrobat(ACWork* ac) {
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a40) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a48) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a50) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a58) = 0;
+    ac->m_AcrobatActive = false;
+}
+
 // The camera's first mode, by who strikes first.
-static inline void SetInitMode(BattleCamera* cam, s64 firstAttack) {
-    static const s32 s_InitModes[10] = {17, 18, 18, 18, 18, 18, 18, 18, 18, 19};
+static inline void SetInitMode(BattleCamera* cam, s32 firstAttack) {
     if (static_cast<u32>(firstAttack) > 9) {
         return;
     }
-    cam->m_Mode = s_InitModes[firstAttack];
+    switch (firstAttack) {
+    case 0:
+        cam->m_Mode = 17;
+        return;
+    case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8:
+        cam->m_Mode = 18;
+        return;
+    case 9:
+        cam->m_Mode = 19;
+        return;
+    }
 }
 
 // 0x7100446024
@@ -2386,7 +2426,7 @@ void BattleWork::init(FieldBattleInfo* info) {
     }
     std::memset(m_Units, 0, sizeof(m_Units) + sizeof(m_UnitOrder) + sizeof(m_PhaseEventTable) +
                               sizeof(m_AttackUnitId) + sizeof(m_LectureUnitId) +
-                              sizeof(m_BattleFlags) + sizeof(m_BattleFlags2) + sizeof(pad_548) +
+                              sizeof(m_BattleFlags) + sizeof(m_BattleFlags2) + sizeof(m_SeqWaitTimer) +
                               sizeof(m_StoredExp) + sizeof(m_ShownExp) + sizeof(m_ExpCountTime) +
                               sizeof(m_SeqInit) + sizeof(m_SeqFirstAct) + sizeof(m_SeqTurn) +
                               sizeof(m_Phase) + sizeof(m_SeqMove) + sizeof(m_SeqAct) +
@@ -2408,7 +2448,8 @@ void BattleWork::init(FieldBattleInfo* info) {
     m_StatusChangeMsgMask = 0;
     m_PinchSoundTimer = 0.0f;
     m_MajinaiDone = 0;
-    std::memset(pad_2460, 0, sizeof(pad_2460));
+    m_NanikaLuckTimer = 0.0f;
+    std::memset(pad_2464, 0, sizeof(pad_2464));
     m_MarioJumpDisableTurn = 0;
     m_MarioHammerDisableTurn = 0;
     m_MarioItemDisableTurn = 0;
@@ -2475,10 +2516,7 @@ void BattleWork::init(FieldBattleInfo* info) {
     ACWork* ac = new ACWork();
     m_AC = ac;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x44) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8a0) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8a8) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8b0) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8b8) = 0;
+    ClearACMove(ac);
     *reinterpret_cast<u32*>(reinterpret_cast<u8*>(ac) + 0x10) = 0;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x00) = 0;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x08) = 0;
@@ -2492,15 +2530,11 @@ void BattleWork::init(FieldBattleInfo* info) {
     *reinterpret_cast<u32*>(reinterpret_cast<u8*>(ac) + 0x8d8) = 0;
     *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8e0) = 0;
     ClearACTargets(ac);
-    ac->m_AcrobatActive = false;
     *reinterpret_cast<u32*>(reinterpret_cast<u8*>(ac) + 0x4c) = 0;
     *reinterpret_cast<u32*>(reinterpret_cast<u8*>(ac) + 0xaf4) = 0;
-    std::memset(reinterpret_cast<u8*>(ac) + 0x4a7c, 0, 0x10);
     *reinterpret_cast<u16*>(reinterpret_cast<u8*>(ac) + 0xaf8) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a40) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a48) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a50) = 0;
-    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a58) = 0;
+    ClearAcrobat(ac);
+    std::memset(reinterpret_cast<u8*>(ac) + 0x4a7c, 0, 0x10);
     ac->m_Effects[0].reset();
     ac->m_Effects[1].reset();
     ac->m_MarioGuardTime = 0.0f;
@@ -2521,12 +2555,12 @@ void BattleWork::init(FieldBattleInfo* info) {
     }
     g_BtlPadStickThreshold = static_cast<s32>(param->m_Value);
 
-    g_ACHelpOpen = false;
     g_ACHelpDisp.m_Message = nullptr;
     g_ACHelpDisp.m_State = 0;
     g_ACHelpDisp.m_Speed = 0.0f;
     g_ACHelpDisp.m_ClosingApplied = true;
     g_ACHelpDisp.m_Closing = true;
+    g_ACHelpOpen = false;
 
     BattleWork* work = g_BattleWork;
     ACWork* guardAc = work->m_AC;
@@ -2711,9 +2745,12 @@ void BattleWork::start() {
     g_BattleWork->m_SeqInit = 0x1000000;
     CommandWork* command = m_Command;
     command->m_Flags = 0;
-    for (s32 i = 0; i < 8; i++) {
-        command->m_Cursors[i].m_Top = 0;
-        command->m_Cursors[i].m_Index = 0;
+    for (CommandCursor* cursor :
+         {&command->m_MarioActClass, &command->m_PartyActClass, &command->m_JumpCursor, &command->m_HammerCursor,
+          &command->m_PartyTechCursor, &command->m_SuperActionCursor, &command->m_MarioOperation,
+          &command->m_PartyOperation}) {
+        cursor->m_Top = 0;
+        cursor->m_Index = 0;
     }
     g_BattleWork->m_Turn = 0;
     for (s32 i = 0; i < 4; i++) {
@@ -3620,9 +3657,9 @@ __attribute__((noinline)) void AudienceMember::clear() {
     m_StatusTimer = 0;
     m_PakkunDstNo = 0;
     m_Event.reset();
-    m_MoveStartPosition = math::Vec3::Zero();
-    m_MovePosition = math::Vec3::Zero();
-    m_MoveTargetPosition = math::Vec3::Zero();
+    m_MoveTrack.m_Start = math::Vec3::Zero();
+    m_MoveTrack.m_Position = math::Vec3::Zero();
+    m_MoveTrack.m_Target = math::Vec3::Zero();
     m_MoveFrame = 0.0f;
     m_MoveSpeed = 0.0f;
     m_FallAccel = 0.0f;

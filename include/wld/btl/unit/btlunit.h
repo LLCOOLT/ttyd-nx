@@ -51,6 +51,10 @@ inline void SetPositionKeep(math::Vec3& pos, f32 x, f32 y, f32 z) {
     }
 }
 
+// The display offset of `unit` into those of `x`, `y`, `z` that are not POSITION_KEEP (so they have
+// to hold a value before); all 0 without a unit.
+void LoadDispOffset(const BTLUNIT* unit, f32* x, f32* y, f32* z);
+
 BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry);
 
 }  // namespace unit

@@ -204,7 +204,7 @@ static inline bool HoldsLifeShroom(unit::BTLUNIT* unit) {
 }
 
 // RunTargetDamageEvent for BattleDamageDirect: the event's handle is declared before its work, as main's slots show.
-static inline __attribute__((always_inline)) void RunDirectDamageEvent(unit::BTLUNIT* target, s32 code) {
+static inline void RunDirectDamageEvent(unit::BTLUNIT* target, s32 code) {
     if (target->m_DamageEvent.m_Func.getInt() != 0) {
         as::ContextHandle handle = target->runDamageEvent(code, unit::UnitWork(target->m_DamageEvent.m_Func));
     }

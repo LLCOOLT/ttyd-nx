@@ -3,10 +3,12 @@
 #include "gfx/decal_shield_component.h"
 
 #include <cstring>
+#include <string>
 
 #include "gfx/models/default_obj.h"
 #include "nn/g3d/g3d_MaterialObj.h"
 #include "nn/g3d/g3d_ModelObj.h"
+#include "nn/g3d/g3d_ResUserData.h"
 #include "nn/g3d/g3d_ShapeObj.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
 
@@ -17,9 +19,31 @@ DecalShieldComponent::DecalShieldComponent() = default;
 // 0x71009f0d68
 DecalShieldComponent::~DecalShieldComponent() {}
 
-// TODO: stays U. Main inlines ResBone::FindUserData (with a 32-bit minimum length in the name
-// compare and a 64-bit trie bit index) where this build calls it; written out locally through new
-// ResBone accessors it inlines, but ResDic::FindIndex's 64-bit string_view compare still differs.
+// ResBone::FindUserData as main inlines it here. A free function: with a member's `this`, which is known to be
+// dereferenceable, the load of the array moves above the test of the index (name invented).
+static inline const nn::g3d::ResUserData* FindBoneUserData(const nn::g3d::ResBone* bone, const char* name) {
+    if (bone->GetUserDataDic() == nullptr) {
+        return nullptr;
+    }
+    int index = bone->GetUserDataDic()->FindIndex(name);
+    return index == -1 ? nullptr : bone->GetUserData(index);
+}
+
+// The value after "key=" in `entry`, split as the bone's "DecalShield" user data values are.
+static inline void SplitValue(const std::string& entry, std::string& key, std::string& value) {
+    std::string* part = &key;
+    size_t length = entry.size();
+    const char* text = entry.data();
+    for (size_t i = 0; i < length; i++) {
+        char c = text[i];
+        if (c == '=') {
+            part = &value;
+        } else {
+            part->push_back(c);
+        }
+    }
+}
+
 // 0x71009f1004
 void DecalShieldComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     if (m_Model == nullptr) {
@@ -31,37 +55,33 @@ void DecalShieldComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
 
     // The bone's "DecalShield" user data (a shield shape always has one): "Type=Plane" and
     // "Tag=<tag>,<tag>,..." entries.
-    const nn::g3d::ResUserData* data = bone->FindUserData("DecalShield");
-    s32 type = Entry::TYPE_PLANE;
-    std::vector<std::string> tags;
+    const nn::g3d::ResUserData* data = FindBoneUserData(bone, "DecalShield");
+    Entry shield;
+    shield.m_ShapeIndex = shapeIndex;
     for (s32 i = 0; i < data->GetCount(); i++) {
-        std::string entry = data->GetString()[i]->chars;
+        std::string entry(data->GetString()[i]->chars);
         std::string key;
         std::string value;
-        std::string* target = &key;
-        for (char c : entry) {
-            if (c == '=') {
-                target = &value;
-            } else {
-                target->push_back(c);
-            }
-        }
+        SplitValue(entry, key, value);
         if (key == "Type") {
             // Plane is the only type.
             if (value == "Plane") {
-                type = Entry::TYPE_PLANE;
+                shield.m_Type = Entry::TYPE_PLANE;
             }
         } else if (key == "Tag") {
             std::string separator = ",";
             size_t start = 0;
-            size_t end;
-            do {
-                end = value.find(separator, start);
-                tags.push_back(value.substr(start, end - start));
+            while (true) {
+                size_t end = value.find(separator, start);
+                if (end == std::string::npos) {
+                    shield.m_Names.push_back(value.substr(start, end - start));
+                    break;
+                }
+                shield.m_Names.emplace_back(value.substr(start, end - start));
                 start = end + 1;
-            } while (end != std::string::npos);
-            if (tags.empty()) {
-                tags.emplace_back();
+            }
+            if (shield.m_Names.empty()) {
+                shield.m_Names.push_back("");
             }
         }
     }
@@ -69,19 +89,13 @@ void DecalShieldComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     // The material's "_a0" sampler (the last one of that name).
     const nn::g3d::ResMaterial* material =
         static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel())->GetMaterial(shape->GetResource()->GetMaterialIndex())->GetResource();
-    s32 alphaSampler = -1;
-    for (s32 i = 0; i < material->GetSamplerCount(); i++) {
+    s32 samplerCount = material->GetSamplerCount();
+    for (s32 i = 0; i < samplerCount; i++) {
         if (std::strcmp(material->GetSamplerName(i), "_a0") == 0) {
-            alphaSampler = i;
+            shield.m_AlphaSampler = i;
         }
     }
-
-    Entry entry;
-    entry.m_ShapeIndex = shapeIndex;
-    entry.m_Type = type;
-    entry.m_AlphaSampler = alphaSampler;
-    entry.m_Names = tags;
-    m_Entries.push_back(entry);
+    m_Entries.emplace_back(shield);
 }
 
 // 0x71009f1e2c

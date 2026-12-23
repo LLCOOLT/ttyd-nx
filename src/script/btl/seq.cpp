@@ -102,19 +102,19 @@ static s32 GetSelectCommandUnit() {
 static s32 GetSelectChangePartyNum() {
     CommandWork* command = g_BattleWork->m_Command;
     as::Context::current()->done();
-    return command->m_SelectChangePartyNum;
+    return command->m_ChangePartyCursor.m_Num;
 }
 
 static s32 GetSelectChangePartyIndex() {
     CommandWork* command = g_BattleWork->m_Command;
     as::Context::current()->done();
-    return command->m_SelectChangePartyIndex;
+    return command->m_ChangePartyCursor.m_Index;
 }
 
 static bool GetSelectChangePartyEnable() {
     CommandWork* command = g_BattleWork->m_Command;
     as::Context::current()->done();
-    return command->m_ChangeParty[command->m_SelectChangePartyIndex].m_Enable;
+    return command->m_ChangeParty[command->m_ChangePartyCursor.m_Index].m_Enable;
 }
 
 static s32 GetSelectRingCommand() {
@@ -190,31 +190,31 @@ static inline CommandCursor* GetActCursor(CommandWork* command, s32 kind) {
     unit::BTLUNIT* unit = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
     switch (kind) {
     case seq::ACTCLASS_JUMP:
-        return &command->m_Cursors[COMMAND_CURSOR_JUMP];
+        return &command->m_JumpCursor;
     case seq::ACTCLASS_HAMMER:
-        return &command->m_Cursors[COMMAND_CURSOR_HAMMER];
+        return &command->m_HammerCursor;
     case seq::ACTCLASS_ITEM:
-        return &command->m_Cursors[COMMAND_CURSOR_ITEM];
+        return &command->m_ItemCursor;
     case seq::ACTCLASS_MULTI_ITEM:
-        return &command->m_Cursors[COMMAND_CURSOR_MULTI_ITEM];
+        return &command->m_MultiItemCursor;
     case seq::ACTCLASS_SUPER_ACTION:
-        return &command->m_Cursors[COMMAND_CURSOR_SUPER_ACTION];
+        return &command->m_SuperActionCursor;
     case seq::ACTCLASS_OPERATION:
         if (unit->m_KindId == unit::KIND_ID_MARIO) {
-            return &command->m_Cursors[COMMAND_CURSOR_MARIO_OPERATION];
+            return &command->m_MarioOperation;
         }
-        return &command->m_Cursors[COMMAND_CURSOR_PARTY_OPERATION];
+        return &command->m_PartyOperation;
     case seq::ACTCLASS_PARTY_TECH:
-        return &command->m_Cursors[COMMAND_CURSOR_PARTY_TECH];
+        return &command->m_PartyTechCursor;
     case seq::ACTCLASS_CHANGE_PARTY:
-        return &command->m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
+        return &command->m_ChangePartyCursor;
     case ACTKIND_SELECT_ACT_CLASS:
         if (unit->m_KindId == unit::KIND_ID_MARIO) {
-            return &command->m_Cursors[COMMAND_CURSOR_MARIO_ACT_CLASS];
+            return &command->m_MarioActClass;
         }
-        return &command->m_Cursors[COMMAND_CURSOR_PARTY_ACT_CLASS];
+        return &command->m_PartyActClass;
     case ACTKIND_SPECIAL:
-        return &command->m_Cursors[COMMAND_CURSOR_SPECIAL];
+        return &command->m_SpecialCursor;
     }
     return nullptr;
 }

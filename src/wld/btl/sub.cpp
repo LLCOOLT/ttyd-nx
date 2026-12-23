@@ -30,9 +30,11 @@
 #include "wld/btl/audience.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/camera.h"
+#include "wld/btl/command.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/sac/sac.h"
+#include "wld/btl/seq/constants.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/target.h"
 #include "wld/btl/ui/btl_pad.h"
@@ -606,11 +608,11 @@ void BattleCamera::setMode(s32 pri, s32 mode) {
     m_Mode = mode;
     m_Zoom = 0.0f;
     m_MoveSpeedLv = 1;
+    m_PosOffset = math::Vec3(0.0f, 0.0f, 0.0f);
     m_ModeCount = 0;
     m_ZoomSpeedLv = 1;
     m_ModeReset = true;
     m_Limit = false;
-    m_PosOffset = math::Vec3(0.0f, 0.0f, 0.0f);
     // A request above the lowest priority keeps the axis locks.
     u32 flags = m_Flags;
     if (!(m_PriLimit > 0)) {

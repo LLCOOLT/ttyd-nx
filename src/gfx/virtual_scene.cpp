@@ -2,6 +2,8 @@
 
 #include "gfx/virtual_scene.h"
 
+#include "fake.h"
+
 #include <cmath>
 #include <cstring>
 
@@ -280,9 +282,15 @@ void VirtualScene::calc() {
                 nn::util::neon::VectorNormalize(&lengthSquared, nn::util::neon::VectorSet(0.0f, 0.0f, 1.0f));
             f32 angle = m_CameraParam.m_Aspect >= 1.0f ? m_CameraParam.m_Fovy
                                                        : m_CameraParam.m_Aspect * m_CameraParam.m_Fovy;
-            f32 distance = length / std::sin(angle);
+            f32 sine = std::sin(angle);
             float32x4_t offset = vmulq_f32(vaddq_f32(m_Bounds.m_Min._v, m_Bounds.m_Max._v), vdupq_n_f32(0.5f));
             float32x4_t extent = vsubq_f32(m_Bounds.m_Max._v, offset);
+            f32 distance = length / sine;
+            // FAKE: emit nothing (docs/FAKES.md): fifteen places in the allocator's numbering between the last use of
+            // `length` and that of `dir`. The longer of the two is spilled first, which decides their stack slots.
+            FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER();
+            FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER();
+            FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER();
             m_CaptureRangeOffset._v = offset;
             m_CameraParam.m_At = {vgetq_lane_f32(center._v, 0), vgetq_lane_f32(center._v, 1),
                                   vgetq_lane_f32(center._v, 2)};

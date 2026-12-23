@@ -127,26 +127,6 @@ static inline void PlaceAt(ZakoGun& zako, const math::Vec3& from) {
     zako.pos._v = __builtin_shufflevector(xyz0, lanes, 0, 5, 6, 3);
 }
 
-// The display offset of `unit` into those of `x`, `y`, `z` that are not POSITION_KEEP; all 0
-// without a unit.
-static inline void GetDispOffset(BTLUNIT* unit, f32& x, f32& y, f32& z) {
-    if (unit == nullptr) {
-        x = 0.0f;
-        y = 0.0f;
-        z = 0.0f;
-        return;
-    }
-    if (x != POSITION_KEEP) {
-        x = unit->m_DispOffset.get_x();
-    }
-    if (y != POSITION_KEEP) {
-        y = unit->m_DispOffset.get_y();
-    }
-    if (z != POSITION_KEEP) {
-        z = unit->m_DispOffset.get_z();
-    }
-}
-
 // The large crowd's frame of the third formation (the GameCube release's zakogun_ext_main3):
 // each of the 500 members through its state (running in, standing in line, gathering into the
 // ball of ZakogunAttack32 and breaking out of it, falling and running off), its pose turned and
@@ -158,8 +138,9 @@ void ZakogunExtMain3() {
     u8 allInLine = 1; // 1 while every member seen so far stands in line (state 15)
     // The display offsets (of a member on the ball, of one off it) are read only into components that are
     // not POSITION_KEEP: as in main, they start unset and keep the previous member's values.
-    // FAKE: the order of this declaration (docs/FAKES.md): it decides the loop's floating-point registers.
-    f32 ballOffsetX, offsetZ, ballOffsetY, offsetY, offsetX, ballOffsetZ;
+    // FAKE: declared z, y, x (docs/FAKES.md), as in the second formation: the order decides the loop's registers.
+    f32 offsetZ, offsetY, offsetX;
+    f32 ballOffsetZ, ballOffsetY, ballOffsetX;
     fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table.get();
     for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM; i++, pose++) {
         ZakoGun& zako = zakogun[i];
@@ -380,7 +361,7 @@ void ZakogunExtMain3() {
             pose->pos.set_z(scale * (i * 0.18f + near));
             rot.SetRotateAxis('z', work->angle);
             pose->mtx = pose->mtx * rot;
-            GetDispOffset(unit, ballOffsetX, ballOffsetY, ballOffsetZ);
+            LoadDispOffset(unit, &ballOffsetX, &ballOffsetY, &ballOffsetZ);
             f32 poseX = pose->pos.get_x();
             math::Vec3 offset(ballOffsetX, ballOffsetY, ballOffsetZ);
             f32 px = offset.get_x() + zakogun_work->pos.get_x();
@@ -400,7 +381,7 @@ void ZakogunExtMain3() {
             pose->mtx = rot * pose->mtx;
             rot.SetRotateAxis('z', zako.rot.z);
             pose->mtx = rot * pose->mtx;
-            GetDispOffset(unit, offsetX, offsetY, offsetZ);
+            LoadDispOffset(unit, &offsetX, &offsetY, &offsetZ);
             math::Vec3 offset(offsetX, offsetY, offsetZ);
             f32 px = offset.get_x() + zako.pos.get_x();
             f32 scale = btl::ui::g_DispScale;

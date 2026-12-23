@@ -107,30 +107,30 @@ static CommandCursor* GetActCursor(CommandWork* command, s32 kind, unit::BTLUNIT
     switch (kind) {
     case ACTKIND_SELECT_ACT_CLASS:
         if (actor->m_KindId == unit::KIND_ID_MARIO) {
-            return &command->m_Cursors[COMMAND_CURSOR_MARIO_ACT_CLASS];
+            return &command->m_MarioActClass;
         }
-        return &command->m_Cursors[COMMAND_CURSOR_PARTY_ACT_CLASS];
+        return &command->m_PartyActClass;
     case 0:
-        return &command->m_Cursors[COMMAND_CURSOR_JUMP];
+        return &command->m_JumpCursor;
     case 1:
-        return &command->m_Cursors[COMMAND_CURSOR_HAMMER];
+        return &command->m_HammerCursor;
     case 2:
-        return &command->m_Cursors[COMMAND_CURSOR_ITEM];
+        return &command->m_ItemCursor;
     case 3:
-        return &command->m_Cursors[COMMAND_CURSOR_MULTI_ITEM];
+        return &command->m_MultiItemCursor;
     case 4:
-        return &command->m_Cursors[COMMAND_CURSOR_SUPER_ACTION];
+        return &command->m_SuperActionCursor;
     case 5:
         if (actor->m_KindId == unit::KIND_ID_MARIO) {
-            return &command->m_Cursors[COMMAND_CURSOR_MARIO_OPERATION];
+            return &command->m_MarioOperation;
         }
-        return &command->m_Cursors[COMMAND_CURSOR_PARTY_OPERATION];
+        return &command->m_PartyOperation;
     case 6:
-        return &command->m_Cursors[COMMAND_CURSOR_PARTY_TECH];
+        return &command->m_PartyTechCursor;
     case 8:
-        return &command->m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
+        return &command->m_ChangePartyCursor;
     case ACTKIND_SPECIAL:
-        return &command->m_Cursors[COMMAND_CURSOR_SPECIAL];
+        return &command->m_SpecialCursor;
     default:
         return nullptr;
     }

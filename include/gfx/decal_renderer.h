@@ -41,9 +41,11 @@ struct DecalShader {
     const std::shared_ptr<Shader>& find(const std::vector<s32>& values) const {
         s32 index = 0;
         s32 stride = 1;
-        for (size_t i = 0; i < values.size(); i++) {
-            index += stride * values[i];
-            stride *= m_OptionCounts[i];
+        s32 option = 0;
+        for (s32 value : values) {
+            index += stride * value;
+            stride *= m_OptionCounts[option];
+            option++;
         }
         return m_Variations[index];
     }

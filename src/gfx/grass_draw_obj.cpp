@@ -427,18 +427,21 @@ void GrassDrawObj::draw(CommandBuffer& buffer) {
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 
         // Then each influencer adds a disc, in a square of 2 * 2 * radius + 1 texels around its
-        // place in the map (half a texel back), drawn by the influencer's own constants.
+        // place in the map, drawn by the influencer's own constants.
         m_ShadowShader->m_Program->Load(&buffer.current());
         buffer.current().SetBlendState(&m_InfluenceStampBlendState);
         const Influencer* first = m_Influencers.data();
         UniformBuffer* nextConstants = m_InfluencerBuffers.data();
         for (const Influencer& influencer : m_Influencers) {
-            UniformBuffer& constants = *nextConstants;
+            UniformBuffer& constants = *nextConstants++;
             f32 mapX = m_MapOrigin[0];
             f32 mapZ = m_MapOrigin[1];
             f32 x = vgetq_lane_f32(influencer.m_PositionRadius._v, 0);
             f32 z = vgetq_lane_f32(influencer.m_PositionRadius._v, 2);
             f32 radius = vgetq_lane_f32(influencer.m_PositionRadius._v, 3);
+            // The place in the map as a texture coordinate, half a texel back.
+            f32 u = (x - mapX) * (1.0f / 128.0f) - 1.0f / 512.0f;
+            f32 v = (z - mapZ) * (1.0f / 128.0f) - 1.0f / 512.0f;
             nn::util::Vector4fType* data = static_cast<nn::util::Vector4fType*>(constants.m_Buffers[constants.m_Current].m_Buffer.Map());
             if (data != nullptr) {
                 data->_v = influencer.m_PositionRadius._v;
@@ -446,20 +449,17 @@ void GrassDrawObj::draw(CommandBuffer& buffer) {
             }
 
             s32 halfSize = static_cast<s32>(radius + radius);
-            s32 left = static_cast<s32>(((x - mapX) * (1.0f / 128.0f) - 1.0f / 512.0f) * 256.0f) - halfSize;
-            s32 top = static_cast<s32>(((z - mapZ) * (1.0f / 128.0f) - 1.0f / 512.0f) * 256.0f) - halfSize;
+            s32 left = static_cast<s32>(u * 256.0f) - halfSize;
+            s32 top = static_cast<s32>(v * 256.0f) - halfSize;
             s32 current = buffer.m_Current;
             const nn::gfx::GpuAddress& address = constants.gpuAddress();
             buffer.m_Buffers[current].SetConstantBuffer(3, nn::gfx::ShaderStage_Pixel, address, constants.m_Size);
             f32 size = static_cast<f32>(halfSize * 2 + 1);
             SetViewport(m_Manager, buffer, static_cast<f32>(left), static_cast<f32>(top), size, size);
-            // FAKE: main's loop has a few more instructions here when registers are given out (docs/FAKES.md).
-            FAKE_NEW_BLOCK();
             nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
-            if (&influencer - first == INFLUENCER_COUNT - 1) {
+            if (&influencer == first + (INFLUENCER_COUNT - 1)) {
                 break;
             }
-            nextConstants++;
         }
     }
     // What was drawn is read by the grass vertex shader (slot 7), from the map drawn last.

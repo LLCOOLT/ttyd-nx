@@ -626,7 +626,7 @@ void UICommandList::openOperation(s32 back) {
 void UICommandList::openChangeParty(s32 back) {
     BattleWork* wp = g_BattleWork;
     CommandWork* command = wp->m_Command;
-    CommandCursor* cursor = &command->m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
+    CommandCursor* cursor = &command->m_ChangePartyCursor;
     StartList(this, command, cursor);
     ReturnRing(wp, back & 1, false);
     ShowList(this, cursor->m_Num, back & 1);
@@ -638,7 +638,7 @@ void UICommandList::openChangeParty(s32 back) {
 void UICommandList::openChangePartyKeep(s32 back) {
     BattleWork* wp = g_BattleWork;
     CommandWork* command = wp->m_Command;
-    CommandCursor* cursor = &command->m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
+    CommandCursor* cursor = &command->m_ChangePartyCursor;
     StartList(this, command, cursor);
     ReturnRing(wp, back & 1, false);
     ShowList(this, cursor->m_Num, false);
@@ -650,7 +650,7 @@ void UICommandList::openChangePartyKeep(s32 back) {
 void UICommandList::openMultiItem(s32 back) {
     BattleWork* wp = g_BattleWork;
     CommandWork* command = wp->m_Command;
-    CommandCursor* cursor = &command->m_Cursors[COMMAND_CURSOR_MULTI_ITEM];
+    CommandCursor* cursor = &command->m_MultiItemCursor;
     StartList(this, command, cursor);
     ReturnRing(wp, back & 1, false);
     ShowList(this, cursor->m_Num, false);
@@ -662,7 +662,7 @@ void UICommandList::openMultiItem(s32 back) {
 void UICommandList::openMonosiri(s32 back) {
     BattleWork* wp = g_BattleWork;
     CommandWork* command = wp->m_Command;
-    CommandCursor* cursor = &command->m_Cursors[COMMAND_CURSOR_SPECIAL];
+    CommandCursor* cursor = &command->m_SpecialCursor;
     StartList(this, command, cursor);
     ReturnRing(wp, back & 1, false);
     ShowList(this, cursor->m_Num, false);

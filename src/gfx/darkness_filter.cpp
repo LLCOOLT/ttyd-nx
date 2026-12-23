@@ -137,8 +137,11 @@ inline void MatrixSetRotateXyz(math::Mtx43& mtx, const math::Vec3& v) {
     mtx._m.val[2] = row2;
 }
 
-// The same rotation as calc() has it: the whole sine first, then the cosine, each step a value of its own
-// (their order decides the order of main's constants and products).
+// The same rotation as calc() has it.
+// FAKE: the statement order. The whole sine comes first, then the cosine, each step a value of its own (their
+// order decides the order of main's constants and products). Each lane of the cosine comes before the sine's, the
+// second row pair's zip and x lanes come after the first product, and each zip is one shuffle of the two vectors,
+// so that main's operand order comes out in all three copies.
 inline void MatrixSetRotateXyzCalc(math::Mtx43& mtx, const math::Vec3& v) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(v._v, Float1Divided2Pi);
@@ -166,7 +169,6 @@ inline void MatrixSetRotateXyzCalc(math::Mtx43& mtx, const math::Vec3& v) {
     float32x4_t cv0 = vdupq_n_f32(-CosCoefficients[0]);
     float32x4_t cv1 = vdupq_n_f32(CosCoefficients[1]);
     float32x4_t c1 = vfmaq_f32(cv1, cv0, x2);
-    f32 sy = vgetq_lane_f32(s, 1);
     float32x4_t cv2 = vdupq_n_f32(-CosCoefficients[2]);
     float32x4_t c2 = vfmaq_f32(cv2, c1, x2);
     float32x4_t cv3 = vdupq_n_f32(CosCoefficients[3]);
@@ -175,47 +177,49 @@ inline void MatrixSetRotateXyzCalc(math::Mtx43& mtx, const math::Vec3& v) {
     float32x4_t c4 = vfmaq_f32(cv4, c3, x2);
     float32x4_t c5 = vfmaq_f32(vdupq_n_f32(1.0f), c4, x2);
     float32x4_t c = vbslq_f32(notReflected, c5, vnegq_f32(c5));
-    f32 sx = vgetq_lane_f32(s, 0);
-    float32x2_t sinYY = {sy, sy};
-    float32x2_t cosZw = vget_high_f32(c);
-    float32x2_t sinZw = vget_high_f32(s);
-    float32x2_t czsz = vzip_f32(cosZw, sinZw).val[0];
     f32 cy = vgetq_lane_f32(c, 1);
-    float32x2_t cosY0 = {cy, 0.0f};
-    float32x2_t qLow = vmul_f32(czsz, sinYY);
-    float32x2_t sinY0 = {sy, 0.0f};
     float32x2_t cosYY = {cy, cy};
-    float32x2_t qHigh = vmul_f32(cosY0, float32x2_t{1.0f, 0.0f});
-    float32x2_t high0 = vmul_f32(sinY0, float32x2_t{-1.0f, 0.0f});
-    float32x2_t szcz2 = vzip_f32(sinZw, cosZw).val[0];
-    float32x4_t q = vcombine_f32(qLow, qHigh);
-    f32 cx = vgetq_lane_f32(c, 0);
-    float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
+    float32x2_t czsz = vget_low_f32(vzip2q_f32(c, s));
+    f32 sy = vgetq_lane_f32(s, 1);
+    float32x2_t sinY0 = {sy, 0.0f};
     float32x2_t low0 = vmul_f32(czsz, cosYY);
-    float32x4_t a1 = vmulq_n_f32(szcz, cx);
+    float32x2_t sinYY = {sy, sy};
+    float32x2_t high0 = vmul_f32(sinY0, float32x2_t{-1.0f, 0.0f});
+    float32x2_t cosY0 = {cy, 0.0f};
     float32x4_t row0 = vcombine_f32(low0, high0);
+    float32x2_t szcz2 = vget_low_f32(vzip2q_f32(s, c));
+    float32x2_t qLow = vmul_f32(czsz, sinYY);
+    f32 cx = vgetq_lane_f32(c, 0);
+    float32x2_t qHigh = vmul_f32(cosY0, float32x2_t{1.0f, 0.0f});
+    float32x4_t q = vcombine_f32(qLow, qHigh);
+    float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
+    f32 sx = vgetq_lane_f32(s, 0);
     float32x4_t d1 = vmulq_n_f32(q, sx);
+    float32x4_t a1 = vmulq_n_f32(szcz, cx);
     float32x4_t b1 = vmulq_f32(float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}, a1);
+    float32x4_t row1 = vaddq_f32(b1, d1);
     float32x4_t d2 = vmulq_n_f32(q, cx);
     float32x4_t a2 = vmulq_n_f32(szcz, sx);
     float32x4_t b2 = vmulq_f32(float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}, a2);
     float32x4_t row2 = vaddq_f32(b2, d2);
-    float32x4_t row1 = vaddq_f32(b1, d1);
     mtx._m.val[0] = row0;
     mtx._m.val[1] = row1;
     mtx._m.val[2] = row2;
 }
 
-// The SDK's MatrixLookAtRightHanded with the three dot products taken x, y, z.
+// The SDK's MatrixLookAtRightHanded.
+// FAKE: the statement order. The eye is negated once, before the last axis (which gives main's registers to the
+// long-lived constants), and each dot product goes into its axis before the next one is taken.
 inline void LookAtCalc(float32x4x4_t* pOut, float32x4_t eye, float32x4_t target, float32x4_t up) {
     using namespace ::nn::util::neon;
     float lengthSquared;
     float32x4_t axisZ = VectorNormalize(&lengthSquared, vsubq_f32(eye, target));
     float32x4_t axisX = VectorNormalize(&lengthSquared, VectorCross(up, axisZ));
+    float32x4_t negEye = vnegq_f32(eye);
     float32x4_t axisY = VectorCross(axisZ, axisX);
-    axisX = vsetq_lane_f32(vget_lane_f32(VectorDot(axisX, vnegq_f32(eye)), 1), axisX, 3);
-    axisY = vsetq_lane_f32(vget_lane_f32(VectorDot(axisY, vnegq_f32(eye)), 1), axisY, 3);
-    axisZ = vsetq_lane_f32(vget_lane_f32(VectorDot(axisZ, vnegq_f32(eye)), 1), axisZ, 3);
+    axisX = vsetq_lane_f32(vget_lane_f32(VectorDot(axisX, negEye), 1), axisX, 3);
+    axisY = vsetq_lane_f32(vget_lane_f32(VectorDot(axisY, negEye), 1), axisY, 3);
+    axisZ = vsetq_lane_f32(vget_lane_f32(VectorDot(axisZ, negEye), 1), axisZ, 3);
     MatrixTranspose4x3(pOut, axisX, axisY, axisZ);
 }
 
@@ -440,11 +444,14 @@ void DarknessFilter::calc() {
             MatrixSetRotateXyzCalc(turn, math::Vec3(0.0f, angle, 0.0f));
             math::Mtx43 lookDown;
             MatrixSetRotateXyzCalc(lookDown, math::Vec3(pitch, angle, 0.0f));
-            math::Vec3 eye = turn.TransformNormal(forward) * m_EventState.m_DecalHProgress;
+            math::Vec3 offset = turn.TransformNormal(forward);
+            const f32 progress = m_EventState.m_DecalHProgress;
             math::Vec3 direction = lookDown.TransformNormal(forward);
+            math::Vec3 eye = offset * progress;
+            math::Vec3 turnedUp = lookDown.TransformNormal(up);
             math::Vec3 target = eye + direction;
             math::Mtx43 view;
-            LookAtCalc(&view._m, eye._v, target._v, lookDown.TransformNormal(up)._v);
+            LookAtCalc(&view._m, eye._v, target._v, turnedUp._v);
             math::Mtx44 viewProj = view * projection;
             StoreTransposed(params->m_DecalHShadowViewProj, viewProj);
         }
@@ -452,7 +459,8 @@ void DarknessFilter::calc() {
             f32 angle = nn::util::DegreeToRadian(applied.m_DecalVShadowAngleDeg);
             math::Mtx43 turn;
             MatrixSetRotateXyzCalc(turn, math::Vec3(0.0f, 0.0f, angle));
-            math::Vec3 eye = turn.TransformNormal(up) * m_EventState.m_DecalVProgress;
+            const f32 progress = m_EventState.m_DecalVProgress;
+            math::Vec3 eye = turn.TransformNormal(up) * progress;
             math::Vec3 target = eye + forward;
             math::Mtx43 view;
             LookAtCalc(&view._m, eye._v, target._v, turn.TransformNormal(up)._v);

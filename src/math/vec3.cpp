@@ -535,6 +535,11 @@ __attribute__((always_inline)) static inline math::Vec3 CameraSideOffset(f32 off
     return offset;
 }
 
+// FAKE: (docs/FAKES.md) `v` read from memory once more, where main does not carry the value over.
+static inline math::Vec3 ReadAgain(const math::Vec3& v) {
+    return math::Vec3(static_cast<float32x4_t>(*reinterpret_cast<const volatile float32x4_t*>(&v._v)));
+}
+
 static inline void UpdateGroundFlags(wld::chr::Chr* chr, bool landed) {
     u32 flags = chr->m_HitResultFlags;
     if (landed) {
@@ -563,6 +568,104 @@ struct LastContact {
 };
 static_assert(sizeof(LastContact) == sizeof(collision::walker::HitContactData), "LastContact layout");
 
+// A copy of a shape of the map's collision data.
+// FAKE: stands for CBShapeData::Shape's copy constructor (docs/FAKES.md): main copies every member
+// but the index, which the implicit copy does not do.
+struct ShapeCopy {
+    ShapeCopy(const CBShapeData::Shape& o)
+        : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute),
+          m_Group(o.m_Group), m_Name(o.m_Name) {}
+    CBShapeData::Aabb* m_Aabb;
+    CBShapeData::Obb* m_Obb;
+    ConvexHull* m_Hull;
+    u32 m_Index;
+    u8* m_Mark;
+    u64* m_Attribute;
+    u16* m_Group;
+    std::string m_Name;
+};
+static inline ShapeCopy GetAabb(const CBShapeData& shapes, u64 i) {
+    const CBShapeData::Shape& s = shapes.GetAabb(i);
+    return s;
+}
+// The index of the box `name` of `shapes` (not of its children), or -1.
+static inline s32 FindBox(const CBShapeData& shapes, const char* name) {
+    if (shapes.m_NameOffsets != nullptr) {
+        for (u32 i = 0; i < shapes.m_Aabbs.m_Count; i++) {
+            if (std::strcmp(shapes.m_NamePool + shapes.m_NameOffsets[i], name) == 0) {
+                return i;
+            }
+        }
+    }
+    return -1;
+}
+
+// Whether `pos` is in the area box of one of the map's down pipes: 1 within 1.5 units of the centre of one (at -2 to +1
+// units of its height), 2 when it is in none.
+// Not static: main inlines it into MoveOnCollision at the link only (its shape has the first stack slot).
+s32 SearchDownDokan(math::Vec3 pos) {
+    std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
+    CBShapeData& shapes = tree->m_MeshData->m_Scene->m_ShapeData;
+    s32 count = wld::fld::g_Manager->m_MaplinkManager->m_DownDokanCount;
+    for (s32 i = 0; i < count; i++) {
+        wld::fld::maplink::Manager* mgr = wld::fld::g_Manager->m_MaplinkManager;
+        wld::fld::maplink::LinkNode* link =
+            (static_cast<size_t>(i) < mgr->m_DownDokanCount) ? mgr->m_DownDokans[i] : nullptr;
+        if (link == nullptr || link->m_Index == util::HANDLE_INDEX_NONE ||
+            util::g_HandleSlots[link->m_Type][link->m_Index].object != link) {
+            continue;
+        }
+        const char* locate = link->locateOrNull();
+        s32 index = -1;
+        if (std::strchr(locate, '/') != nullptr) {
+            bool match = false;
+            for (u64 j = 0; !match && shapes.CountAabbs() > j; j++) {
+                ShapeCopy shape = GetAabb(shapes, j);
+                match = shape.m_Name == locate;
+                if (match) {
+                    index = static_cast<s32>(j);
+                }
+            }
+        } else {
+            index = FindBox(shapes, locate);
+        }
+        if (index != -1) {
+            ShapeCopy shape = GetAabb(shapes, index);
+            const CBShapeData::Aabb* box = shape.m_Aabb;
+            s32 status;
+            if (*shape.m_Mark == 0xff) {
+                math::Vec3 center(box->m_CenterVec._v);
+                f32 minY = center.get_y() - 2.0f;
+                f32 maxY = minY + 3.0f;
+                if (!(pos.get_y() < minY || pos.get_y() > maxY)) {
+                    f32 distSq = (math::Vec3(pos.get_x(), 0.0f, pos.get_z()) -
+                                  math::Vec3(center.get_x(), 0.0f, center.get_z()))
+                                     .LengthSquared();
+                    if (std::isnan(distSq)) {
+                        distSq = 0.0f;
+                    }
+                    status = (distSq > 2.25f) ? 4 : 1;
+                } else {
+                    status = 4;
+                }
+            } else {
+                status = 4;
+            }
+            if (status != 4) {
+                return status;
+            }
+        }
+    }
+    return 2;
+}
+
+// Whether the wall rays start under the ceiling above the old position (name invented; a function of
+// its own, as main has both tests in one block until instruction selection).
+static inline bool IsWallRayFromCeiling(bool enabled) { return enabled && (CollisionParamAt<u8>(0x166) & 1); }
+
+// As in src/collision/hit/collision_step.cpp.
+static inline bool IsOwnerActive(const collision::object::ObjRoot& obj) { return obj.m_Enabled && obj.m_Active; }
+
 // 0x7100214700
 void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool flag, u64 mask, bool flag5,
                      bool flag6, bool flag7, bool flag8, bool flag9, bool flag10,
@@ -581,10 +684,11 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
     u32 hitCheckFlags = chr->m_HitCheckFlags;
 
     wld::fld::party::Party* party = wld::chr::DynamicCast<wld::fld::party::Party>(chr);
+    bool isKoopsShellMoving = false;
     bool isYoshi = false;
     bool isKoops = false;
-    bool isKoopsShellMoving = false;
-    if (party != nullptr && flag5) {
+    bool isParty = party != nullptr;
+    if (isParty && flag5) {
         s32 memberType = party->m_PartyMemberType;
         bool hasAction = (hitCheckFlags & 0x800000u) != 0;
         isYoshi = (memberType == 3) && hasAction;
@@ -593,13 +697,13 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
             collision::hit::ShapeObj* koura =
                 reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->FindShape("koura_hit");
             collision::object::ObjRoot* owner = koura->m_Owner;
-            if (owner == nullptr || (owner->m_Enabled && owner->m_Active)) {
+            if (owner == nullptr || IsOwnerActive(*owner)) {
                 isKoopsShellMoving = koura->m_Enabled && koura->m_Active;
             }
         }
     }
 
-    u32 grounded = (chr->m_HitResultFlags >> 16) & 1;
+    bool grounded = __builtin_annotation(((chr->m_HitResultFlags >> 16) & 1) != 0, "fake");
     if (!checkUpper && !checkLower && !flag && !flag9) {
         UpdateGroundFlags(chr, false);
         return;
@@ -616,8 +720,10 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
 
     bool param319 = CollisionParamAt<bool>(0x319);
     bool hitFloatGround = false;
-    if (((party != nullptr) & param319) &&
-        party->m_FloatState != nullptr && party->m_FloatState->floating && checkLower) {
+    bool canFloat = isParty && param319;
+    if (!canFloat) {
+        FAKE_BARRIER();  // FAKE: (docs/FAKES.md) keeps this empty arm in front of the other one
+    } else if (party->m_FloatState != nullptr && party->m_FloatState->floating && checkLower) {
         f32 groundY = 0.0f;
         if (chr->m_GroundInfo != nullptr && CollisionParamAt<bool>(0x165) && chr->m_GroundInfo->moving) {
             groundY = *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(chr->m_GroundInfo) + 0x24) + 0.0f;
@@ -627,18 +733,20 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         f32 sideOffset = (flag8OrParam13c & !flag6) ? halfWidth : halfWidth * 0.5f;
         f32 sideOffsets[3] = {0.0f, sideOffset, -sideOffset};
 
+        math::Vec3 start;
+        math::Vec3 end;
         math::Vec3 hitPos(0.0f, 0.0f, 0.0f);
         math::Vec3 hitNormal(0.0f, 0.0f, 0.0f);
         u64 floorMask = mask;
         f32 bestY = footPos.get_y();
-        math::Vec3 start;
-        math::Vec3 end;
         {
             math::Vec3 offset = CameraSideOffset(0.0f);
-            start = math::Vec3(footPos.get_x() + offset.get_x(), maxY, footPos.get_z() + offset.get_z());
+            f32 footX = footPos.get_x();
+            f32 footZ = footPos.get_z();
+            start = math::Vec3(footX + offset.get_x(), maxY, footZ + offset.get_z());
             end = footPos;
-            end.set_x(footPos.get_x() + offset.get_x());
-            end.set_z(footPos.get_z() + offset.get_z());
+            end.set_x(footX + offset.get_x());
+            end.set_z(footZ + offset.get_z());
             bool ok1 = CheckSegmentFiltered(start, end, &hitPos, &hitNormal, &floorMask, IsNotFloorFace);
             f32 hy1 = hitPos.get_y();
             bestY = (ok1 && bestY < hy1) ? hy1 : bestY;
@@ -666,8 +774,8 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         if (footPos.get_y() < bestY) {
             hitFloatGround = true;
             footPos.set_y(bestY - 0.1f);
-            curPos.set_y(footPos.get_y());
-            grounded = 1;
+            curPos._v = footPos._v;  // the whole vector, as main stores it
+            grounded = true;
         }
     }
 
@@ -687,9 +795,9 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
     }
 
     bool movedXZ = (curPos.get_x() != prevFootPos.get_x()) || (curPos.get_z() != prevFootPos.get_z());
-    // FAKE: bitwise and (docs/FAKES.md): with && the three flags are folded into the same branch.
-    u32 standing = static_cast<u32>(CollisionParamAt<bool>(0x318)) & static_cast<u32>(!movedXZ) & grounded;
-    if (standing == 1 && !flag5 && !flag6 && !flag7 &&
+    bool still = CollisionParamAt<bool>(0x318) && !movedXZ;
+    bool standing = still && grounded;
+    if (standing && !flag5 && !flag6 && !flag7 &&
         (chr->m_HitResultFlags & 0x01000000u) != 0) {
         wld::fld::npc::Npc* npc = wld::chr::DynamicCast<wld::fld::npc::Npc>(chr);
         if (npc == nullptr || npc->m_FallSpeed == 0.0f) {
@@ -721,9 +829,11 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
     u64 hitWallFlag = 0;
     u32 hitWallMat = 0;
     bool hitWall = false;
-    u32 hitWall2 = false;
+    bool hitWall2 = false;
 
     if (flag) {
+        bool wallHit = false;
+        bool sideHit = false;
         bool notFlag5 = !flag5;
         f32 dy = curPos.get_y() - prevPos.get_y();
         s32 wallRayCount = CollisionParamAt<s32>(0x108);
@@ -739,31 +849,44 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
             yRangeMin = chrHeight * 0.5f;
         }
 
-        f32 minHalfH = std::fmin(chrHeight * 0.5f, 0.2f);
-        bool isBit20 = (hitCheckFlags & 0x100000u) != 0;
-        f32 wallStepY = isBit20 ? 2.4f : CollisionParamAt<f32>(0x10c);
-        f32 wallBottomY = isBit20 ? minHalfH : yRangeMin;
-        f32 remH = isBit20 ? ((chrHeight - 0.4f) - minHalfH) : (chrHeight - yRangeMin);
+        f32 wallBottomY = yRangeMin;
+        f32 wallStepY = CollisionParamAt<f32>(0x10c);
+        f32 remH = chrHeight - yRangeMin;
+        if ((hitCheckFlags & 0x100000u) != 0) {
+            wallBottomY = std::fmin(chrHeight * 0.5f, 0.2f);
+            wallStepY = 2.4f;
+            remH = (chrHeight - 0.4f) - wallBottomY;
+        }
         f32 wallHeight = std::max(-dy, 0.0f) + remH;
 
-        rayStart = prevPos;
-        if (flag5 && (CollisionParamAt<u8>(0x166) & 1)) {
-            math::Vec3 upHitPos(0.0f, 0.0f, 0.0f);
-            math::Vec3 upHitNorm(0.0f, 0.0f, 0.0f);
-            rayStart.set_y(curPos.get_y() + wallBottomY);
+        // FAKE: (docs/FAKES.md) copies of the ray's ends, so that main's values carry over the calls.
+        math::Vec3 wallStart;
+        math::Vec3 wallRayEnd;
+        wallStart = prevPos;
+        if (IsWallRayFromCeiling(flag5)) {
+            wallStart.set_y(curPos.get_y() + wallBottomY);
+            rayStart._v = wallStart._v;
             math::Vec3 upStart = math::Vec3(rayStart);
             math::Vec3 upEnd = math::Vec3(rayStart);
+            math::Vec3 upHitPos(0.0f, 0.0f, 0.0f);
+            math::Vec3 upHitNorm(0.0f, 0.0f, 0.0f);
             upStart.set_y(upStart.get_y() + wallHeight);
             if (CheckSegmentFiltered(upStart, upEnd, &upHitPos, &upHitNorm, &wallMask, IsNotWallFace)) {
-                rayStart.set_y(upHitPos.get_y() + 0.001f);
+                wallStart.set_y(upHitPos.get_y() + 0.001f);
+                rayStart._v = wallStart._v;
             }
+            wallRayEnd._v = curPos._v;
+            wallRayEnd.set_y(wallStart.get_y());
         } else {
-            rayStart.set_y((prevPos.get_y() > curPos.get_y() ? rayStart : curPos).get_y() + wallBottomY);
+            f32 wallY = (prevPos.get_y() > curPos.get_y() ? wallStart : curPos).get_y() + wallBottomY;
+            wallStart.set_y(wallY);
+            rayStart._v = wallStart._v;
+            wallRayEnd._v = curPos._v;
+            wallRayEnd.set_y(wallY);
         }
-        rayEnd = curPos;
-        rayEnd.set_y(rayStart.get_y());
+        rayEnd = wallRayEnd;
 
-        math::Vec3 moveDeltaXZ = rayEnd - rayStart;
+        math::Vec3 moveDeltaXZ = rayEnd - wallStart;
         f32 moveDir = math::CalcDir(moveDeltaXZ.get_x(), moveDeltaXZ.get_z());
         if (moveDeltaXZ.LengthSquared() < 1.1920929e-7f) {
             moveDir = chr->m_Dir;
@@ -788,7 +911,10 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                             *reinterpret_cast<const CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult);
                         hitWallFlag = last.m_Hit.m_Attribute;
                         hitWallMat = static_cast<u8>(last.m_Hit.m_Word28);
-                        curPos = math::Vec3(hitPos.get_x(), curPos.get_y(), hitPos.get_z());
+                        math::Vec3 stopPos;
+                        stopPos = math::Vec3(hitPos.get_x(), curPos.get_y(), hitPos.get_z());
+                        FAKE_VALUE_FP(stopPos._v);  // FAKE: (docs/FAKES.md) main builds the vector before the y is reused
+                        curPos._v = stopPos._v;
                         math::Vec3 pushSeg = hitPos - segStart;
                         pushSeg.set_y(0.0f);
                         if (halfWidth * halfWidth < pushSeg.LengthSquared()) {
@@ -798,13 +924,13 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                             curPos.set_x(nx);
                             curPos.set_z(nz);
                         } else {
-                            curPos = math::Vec3(prevPos.get_x(), curPos.get_y(), prevPos.get_z());
+                            curPos = math::Vec3(prevPos.get_x(), stopPos.get_y(), prevPos.get_z());
                         }
                         resultPos = curPos;
                         wallHitPos = hitPos;
                         avgWallNormal += hNorm;
                         wallHitCount++;
-                        hitWall = true;
+                        wallHit = true;
                         break;
                     }
                     if (!(rem > 0.0f)) {
@@ -817,11 +943,11 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                 }
             } else {
                 f32 countF = static_cast<f32>(wallRayCount);
+                s32 maxTotalIter = static_cast<s32>(countF * 2.5f);
                 f32 maxStepAngle = countF * 0.5f + 0.5f;
                 if (isKoops) {
                     maxStepAngle -= 2.0f;
                 }
-                s32 maxTotalIter = static_cast<s32>(countF * 2.5f);
                 s32 maxStepIdx = static_cast<s32>(maxStepAngle);
                 math::Vec3 moveNorm = move;
                 moveNorm.set_y(0.0f);
@@ -832,23 +958,28 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                 s32 hStep = 0;
                 s32 dirIdx = 0;
                 for (s32 totalIter = 0; totalIter < maxTotalIter; totalIter++) {
-                    f32 offX = 0.0f;
-                    f32 offZ = 0.0f;
                     math::Vec3 segStart = math::Vec3(rayStart);
                     math::Vec3 segEnd = math::Vec3(rayEnd);
+                    f32 offX = 0.0f;
+                    f32 offZ = 0.0f;
                     s32 step = (dirIdx + 1) / 2;
                     s32 sign = (dirIdx & 1) ? 1 : -1;
                     f32 angle = moveDir + static_cast<f32>(step) * 360.0f / countF * static_cast<f32>(sign);
                     math::MoveDir(offX, offZ, halfWidth, angle);
 
                     f32 yOff = std::min(wallStepY * static_cast<f32>(hStep), wallHeight);
-                    segEnd = math::Vec3(segEnd.get_x() + offX, segEnd.get_y() + yOff, segEnd.get_z() + offZ);
+                    segEnd.set_x(offX + segEnd.get_x());
+                    segEnd.set_z(offZ + segEnd.get_z());
                     segStart.set_y(segStart.get_y() + yOff);
+                    segEnd.set_y(segEnd.get_y() + yOff);
                     math::Vec3 hNorm(0.0f, 0.0f, 0.0f);
                     bool rayHit =
                         CheckSegmentFiltered(segStart, segEnd, &hitPos, &hNorm, &wallMask, IsNotWallFace);
                     if (isKoops && rayHit) {
-                        rayHit = !(hNorm.Dot(moveNorm) > -0.06f);
+                        math::Vec3 normal = hNorm;
+                        math::Vec3 against = moveNorm;
+                        FAKE_VALUE_FP(against._v);  // FAKE: operand order of the dot product (docs/FAKES.md)
+                        rayHit = !(normal.Dot(against) > -0.06f);
                     }
                     if (rayHit) {
                         chr->m_HitResultFlags |= 0x100000u;
@@ -880,19 +1011,20 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                         if (nSq != 0.0f) {
                             pen = hNorm * (hNorm.Dot(pen) / nSq);
                         }
-                        math::Vec3 cand = pen + (rayEnd - rayStart);
-                        if (!hitWall || bestMove.LengthSquared() > cand.LengthSquared()) {
+                        wallStart._v = rayStart._v;
+                        math::Vec3 cand = pen + (rayEnd - wallStart);
+                        if (!wallHit || bestMove.LengthSquared() > cand.LengthSquared()) {
                             bestMove = cand;
                         }
                         wallHitCount++;
-                        hitWall = true;
+                        wallHit = true;
                         wallHitPos = hitPos;
                         avgWallNormal += hNorm;
                     }
 
                     if (dirIdx < maxStepIdx) {
                         dirIdx++;
-                    } else if (hitWall) {
+                    } else if (wallHit) {
                         break;
                     } else {
                         hStep++;
@@ -903,28 +1035,32 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                     }
                 }
 
-                if (hitWall) {
-                    math::Vec3 newPos = bestMove - (rayEnd - rayStart) + curPos;
+                // FAKE: branch hint (docs/FAKES.md): main has this arm right behind the loop.
+                if (__builtin_expect_with_probability(wallHit, 1, 0.6)) {
+                    math::Vec3 newPos = bestMove - (rayEnd - wallStart) + curPos;
                     curPos.set_x(newPos.get_x());
                     curPos.set_z(newPos.get_z());
+                    math::Vec3 movedEnd = rayEnd;
                     rayEnd.set_x(newPos.get_x());
                     rayEnd.set_z(newPos.get_z());
-                    resultPos = curPos;
+                    resultPos._v = curPos._v;
 
                     if (isKoops) {
+                        math::Vec3 wallEnd = rayEnd;
                         math::Vec3 hPos = math::Vec3::Zero();
                         math::Vec3 hNorm = math::Vec3::Zero();
-                        math::Vec3 fwd = rayEnd - rayStart;
+                        math::Vec3 fwd = wallEnd - wallStart;
                         fwd.XZ_Normalize();
-                        math::Vec3 segEnd = rayEnd + fwd * halfWidth;
+                        math::Vec3 segEnd = wallEnd + fwd * halfWidth;
                         if (CheckSegmentFiltered(rayStart, segEnd, &hPos, &hNorm, &wallMask, IsNotWallFace)) {
                             f32 hx = hPos.get_x() - fwd.get_x() * halfWidth;
                             f32 hz = hPos.get_z() - fwd.get_z() * halfWidth;
                             curPos.set_x(hx);
                             curPos.set_z(hz);
-                            rayEnd.set_x(hx);
-                            rayEnd.set_z(hz);
-                            resultPos = curPos;
+                            movedEnd.set_x(hx);
+                            movedEnd.set_z(hz);
+                            rayEnd._v = movedEnd._v;
+                            resultPos._v = curPos._v;
                         }
                     }
                 }
@@ -933,81 +1069,31 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
 
         // Section C: Vivian DownDokan check
         bool inDownDokan = false;
-        // FAKE: branch hint (docs/FAKES.md): main has this right after the straight wall test.
-        if (__builtin_expect(party != nullptr && party->m_PartyMemberType == 6, 1)) {
-            std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
-            CBShapeData& shapes = tree->m_MeshData->m_Scene->m_ShapeData;
-            s32 count = wld::fld::g_Manager->m_MaplinkManager->m_DownDokanCount;
-            s32 status = 2;
-            for (s32 i = 0; i < count; i++) {
-                wld::fld::maplink::Manager* mgr = wld::fld::g_Manager->m_MaplinkManager;
-                wld::fld::maplink::LinkNode* link =
-                    (static_cast<size_t>(i) < mgr->m_DownDokanCount) ? mgr->m_DownDokans[i] : nullptr;
-                if (link == nullptr || link->m_Index == util::HANDLE_INDEX_NONE ||
-                    util::g_HandleSlots[link->m_Type][link->m_Index].object != link) {
-                    continue;
-                }
-                const char* locate = link->locateOrNull();
-                s32 index = -1;
-                if (std::strchr(locate, '/') == nullptr) {
-                    index = shapes.FindAabb(locate);
-                } else {
-                    for (u64 j = 0; shapes.CountAabbs() > j; j++) {
-                        CBShapeData::Shape shape = static_cast<const CBShapeData::Shape&>(shapes.GetAabb(j));
-                        if (shape.m_Name == locate) {
-                            index = static_cast<s32>(j);
-                            break;
-                        }
-                    }
-                }
-                if (index != -1) {
-                    CBShapeData::Shape shape = static_cast<const CBShapeData::Shape&>(shapes.GetAabb(index));
-                    const CBShapeData::Aabb* box = shape.m_Aabb;
-                    if (*shape.m_Mark == 0xff) {
-                        math::Vec3 center(box->m_CenterVec._v);
-                        f32 minY = center.get_y() - 2.0f;
-                        f32 maxY = minY + 3.0f;
-                        if (!(resultPos.get_y() < minY || resultPos.get_y() > maxY)) {
-                            f32 distSq = (math::Vec3(resultPos.get_x(), 0.0f, resultPos.get_z()) -
-                                          math::Vec3(center.get_x(), 0.0f, center.get_z()))
-                                             .LengthSquared();
-                            if (std::isnan(distSq)) {
-                                distSq = 0.0f;
-                            }
-                            status = (distSq > 2.25f) ? 4 : 1;
-                        } else {
-                            status = 4;
-                        }
-                    } else {
-                        status = 4;
-                    }
-                    if (status != 4) {
-                        break;
-                    }
-                }
-            }
-            inDownDokan = (status != 2);
+        // FAKE: written as !(party == nullptr) (docs/FAKES.md): main tests the pointer again.
+        if (!(party == nullptr) && party->m_PartyMemberType == 6) {
+            inDownDokan = SearchDownDokan(resultPos) != 2;
         }
 
         // Second radial wall check (CollisionParam+0x104)
-        // FAKE: branch hint (docs/FAKES.md): main has this test behind the start of the ground pass.
-        if (CollisionParamAt<bool>(0x104) && !(notFlag6 & notFlag5) && __builtin_expect_with_probability(!inDownDokan, 0, 0.7)) {
+        if (CollisionParamAt<bool>(0x104) && !(notFlag6 && notFlag5) && !inDownDokan) {
             math::Vec3 segStart = math::Vec3(rayEnd);
             f32 totalH = chrHeight - wallBottomY;
             s32 vSteps = flag5 ? static_cast<s32>(std::ceil(totalH / wallStepY) + 1.0f) : 1;
             s32 total = vSteps * wallRayCount;
             f32 bestDistSq = __FLT_MAX__;
+            math::Vec3 pushedPos = curPos;  // FAKE: (docs/FAKES.md) stored back once, after the loop
             for (s32 i = 0; i < total; i++) {
                 s32 hStep = i / wallRayCount;
                 s32 dStep = i % wallRayCount;
                 f32 yOff = std::min(wallStepY * static_cast<f32>(hStep), totalH);
+                f32 endX = segStart.get_x();
+                f32 endZ = segStart.get_z();
+                math::Vec3 probeFrom = segStart;
+                segStart.set_y(wallStart.get_y() + yOff);
                 s32 step = (dStep + 1) / 2;
                 s32 sign = (dStep & 1) ? 1 : -1;
                 f32 angle = moveDir + static_cast<f32>(step) * 360.0f / static_cast<f32>(wallRayCount) *
                                           static_cast<f32>(sign);
-                f32 endX = segStart.get_x();
-                f32 endZ = segStart.get_z();
-                segStart.set_y(rayStart.get_y() + yOff);
                 math::MoveDir(endX, endZ, halfWidth + CollisionParamAt<f32>(0x110), angle);
                 math::Vec3 segEnd(endX, segStart.get_y(), endZ);
                 math::Vec3 hNorm(0.0f, 0.0f, 0.0f);
@@ -1019,51 +1105,52 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                     if (bestDistSq > distSq) {
                         math::Vec3 pushVec = hitPos - segEnd;
                         pushVec.set_y(0.0f);
-                        f32 margin = CollisionParamAt<f32>(0x114);
                         const CollisionResult& last =
                             *reinterpret_cast<const CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult);
                         hitWallFlag = last.m_Hit.m_Attribute;
                         hitWallMat = static_cast<u8>(last.m_Hit.m_Word28);
-                        math::Vec3 hPos2 = math::Vec3::Zero();
                         math::Vec3 nudgeStart = math::Vec3(segStart);
                         math::Vec3 nudgeEnd = segEnd;
-                        f32 pushLen = pushVec.Length() + margin;
-                        f32 pushLenSq;
-                        pushVec._v = nn::util::neon::VectorNormalize(&pushLenSq, pushVec._v);
-                        math::Vec3 cand = segStart + pushVec * pushLen;
+                        f32 pushLen = pushVec.Length();
+                        pushVec.Normalize();
+                        math::Vec3 cand = probeFrom + pushVec * (pushLen + CollisionParamAt<f32>(0x114));
                         f32 candX = cand.get_x();
                         f32 candZ = cand.get_z();
                         nudgeEnd.set_x(candX);
                         nudgeEnd.set_z(candZ);
                         math::Vec3 nudgeDir = nudgeEnd - nudgeStart;
                         nudgeDir.set_y(0.0f);
+                        math::Vec3 hPos2 = math::Vec3::Zero();
                         math::Vec3 hNorm2 = math::Vec3::Zero();
-                        f32 nudgeLenSq;
-                        nudgeDir._v = nn::util::neon::VectorNormalize(&nudgeLenSq, nudgeDir._v);
+                        nudgeDir.Normalize();
                         math::Vec3 nudgeStop = nudgeEnd + nudgeDir * 0.1f;
                         if (CheckSegmentFiltered(nudgeStart, nudgeStop, &hPos2, &hNorm2, &wallMask, IsNotWallFace)) {
                             candX = segStart.get_x() + ((hPos2.get_x() - nudgeDir.get_x() * 0.1f) - segStart.get_x());
                             candZ = segStart.get_z() + ((hPos2.get_z() - nudgeDir.get_z() * 0.1f) - segStart.get_z());
                         }
+                        pushedPos.set_x(candX);
+                        pushedPos.set_z(candZ);
                         segStart.set_x(candX);
                         segStart.set_z(candZ);
-                        curPos.set_x(candX);
-                        curPos.set_z(candZ);
-                        resultPos = curPos;
+                        resultPos._v = pushedPos._v;
                         avgWallNormal += hNorm;
                         wallHitCount++;
-                        hitWall2 = true;
+                        sideHit = true;
                         bestDistSq = distSq;
                     }
                 }
             }
+            curPos._v = pushedPos._v;
         }
 
+        // FAKE: (docs/FAKES.md) both flags read as bytes, so that main's `and #1` stays here.
+        hitWall = (reinterpret_cast<const u8&>(wallHit) & 1) != 0;
+        hitWall2 = (reinterpret_cast<const u8&>(sideHit) & 1) != 0;
         if (wallHitCount > 0) {
-            math::Vec3 n = avgWallNormal;
-            if (n.LengthSquared() != 0.0f) {
-                f32 avgLenSq;
-                wallNormal._v = nn::util::neon::VectorNormalize(&avgLenSq, n._v);
+            math::Vec3 n;
+            n = avgWallNormal;
+            if (n.Normalize()) {
+                wallNormal._v = n._v;
             }
         }
     }
@@ -1116,33 +1203,35 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         }
 
         bool floatCheckHit = false;
-        if (party != nullptr && party->m_FloatState != nullptr && party->m_FloatState->floating &&
+        // FAKE: written as !(party == nullptr) (docs/FAKES.md), so that it stays a test of its own.
+        if (!(party == nullptr) && party->m_FloatState != nullptr && party->m_FloatState->floating &&
             !(riseTopY >= curY)) {
-            f32 sideOff = (flag8OrParam13c && notFlag6) ? halfWidth : halfWidth * 0.5f;
-            FaceFilter filter = flag5 ? IsNotFloorFace : nullptr;
             math::Vec3 offset = CameraSideOffset(0.0f);
-            rayStart = math::Vec3(curPos.get_x() + offset.get_x(), std::max(curY, riseTopY) + probeOffsetY,
-                                  curPos.get_z() + offset.get_z());
-            rayEnd = math::Vec3(curPos.get_x() + offset.get_x(), curPos.get_y() - 0.1f,
-                                curPos.get_z() + offset.get_z());
+            f32 topY = std::max(curY, riseTopY);
+            // FAKE: (docs/FAKES.md) `center` and `probeStart` are copies that carry over the calls.
+            math::Vec3 center = curPos;
+            rayEnd = curPos;
+            rayEnd.set_x(curPos.get_x() + offset.get_x());
+            rayEnd.set_y(curPos.get_y() - 0.1f);
+            rayEnd.set_z(curPos.get_z() + offset.get_z());
             bool hit;
+            math::Vec3 probeStart;
+            probeStart = curPos;
+            probeStart.set_x(curPos.get_x() + offset.get_x());
+            probeStart.set_y(topY + probeOffsetY);
+            probeStart.set_z(curPos.get_z() + offset.get_z());
+            rayStart._v = probeStart._v;
+            f32 sideOff = (flag8OrParam13c && !flag6) ? halfWidth : halfWidth * 0.5f;
+            FaceFilter filter = flag5 ? IsNotFloorFace : nullptr;
             {
                 math::Vec3 hNorm(0.0f, 0.0f, 0.0f);
                 hit = CheckSegmentFiltered(rayStart, rayEnd, &hitPos, &hNorm, &wallMask, filter);
             }
-            if (!hit) {
-                math::Vec3 p = curPos + CameraSideOffset(sideOff);
-                rayStart.set_x(p.get_x());
-                rayStart.set_z(p.get_z());
-                rayEnd.set_x(p.get_x());
-                rayEnd.set_z(p.get_z());
-                math::Vec3 hNorm(0.0f, 0.0f, 0.0f);
-                hit = CheckSegmentFiltered(rayStart, rayEnd, &hitPos, &hNorm, &wallMask, filter);
-            }
-            if (!hit) {
-                math::Vec3 p = curPos + CameraSideOffset(-sideOff);
-                rayStart.set_x(p.get_x());
-                rayStart.set_z(p.get_z());
+            for (s32 i = 0; i < 2 && !hit; i++) {
+                math::Vec3 p = center + CameraSideOffset(i == 0 ? sideOff : -sideOff);
+                probeStart.set_x(p.get_x());
+                probeStart.set_z(p.get_z());
+                rayStart._v = probeStart._v;
                 rayEnd.set_x(p.get_x());
                 rayEnd.set_z(p.get_z());
                 math::Vec3 hNorm(0.0f, 0.0f, 0.0f);
@@ -1151,38 +1240,44 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
             floatCheckHit = hit;
         }
 
-        // FAKE: (docs/FAKES.md) the two flags are one value in main.
-        u32 mayStayInAir = __builtin_annotation(static_cast<u32>((CollisionParamAt<u8>(0x164) == 0) & notFlag6), "fake");
-        if (!(mayStayInAir == 1 && !(riseTopY >= curY) &&
+        bool mayStayInAir = CollisionParamAt<u8>(0x164) == 0 && notFlag6;
+        if (!(mayStayInAir && !(riseTopY >= curY) &&
               (hitCheckFlags & 0x200000u) == 0 && (hitCheckFlags & 0x100000u) == 0 && !floatCheckHit &&
               !hitFloatGround)) {
-            // FAKE: (docs/FAKES.md) main keeps the inverted flag beside `grounded`.
-            bool airborne = __builtin_annotation(!grounded, "fake");
-            rayStart = math::Vec3(curPos.get_x(), std::max(curY, riseTopY), curPos.get_z());
-            rayEnd = math::Vec3(curPos.get_x(), curPos.get_y(), curPos.get_z());
+            bool airborne = !grounded;
+            rayStart = curPos;
+            rayStart.set_y(std::max(curY, riseTopY));
             if (isKoops && koopsSweepHit) {
                 rayStart.set_y(std::max(rayStart.get_y(), koopsFloorY));
             }
+            rayEnd = math::Vec3(curPos.get_x(), curPos.get_y(), curPos.get_z());
+            f32 probeX = rayStart.get_x();
+            f32 probeZ = rayStart.get_z();
+            f32 startY = rayStart.get_y();
+            f32 endY = curPos.get_y();
             if ((hitCheckFlags & 0x300000u) == 0) {
-                if (std::fabs(rayStart.get_y() - curPos.get_y()) < 0.1f && !airborne) {
+                if (std::fabs(startY - endY) < 0.1f && !airborne) {
                     f32 ext = std::max(chr->m_MoveSpeed * s_Tan45, probeOffsetY);
-                    rayStart.set_y(rayStart.get_y() + ext);
-                    rayEnd.set_y(curPos.get_y() - ext);
+                    rayStart.set_y(startY + ext);
+                    rayEnd.set_y(endY - ext);
                 } else if (grounded == 0 && (prevHitResultFlags & 0x01000000u) == 0) {
-                    rayStart.set_y(rayStart.get_y() + probeOffsetY);
-                    rayEnd.set_y(curPos.get_y() - probeOffsetY);
+                    rayStart.set_y(startY + probeOffsetY);
+                    rayEnd.set_y(endY - probeOffsetY);
                 } else if (flag5) {
-                    bool low = std::fabs(rayStart.get_y() - curPos.get_y()) < 0.1f && airborne;
-                    rayStart.set_y(rayStart.get_y() + probeOffsetY);
-                    if (low || isKoops) {
-                        rayEnd.set_y(curPos.get_y() - 0.1f);
+                    f32 upY = startY + probeOffsetY;
+                    bool high = !(std::fabs(startY - endY) < 0.1f) || grounded;
+                    rayStart.set_y(upY);
+                    if (!high) {
+                        rayEnd.set_y(endY - 0.1f);
+                    } else if (isKoops) {
+                        rayEnd.set_y(endY - 0.1f);
                     }
                 } else {
-                    rayStart.set_y(rayStart.get_y() + 0.1f);
+                    rayStart.set_y(startY + 0.1f);
                 }
             } else {
                 f32 scale = checkUpper ? 0.5f : 0.95f;
-                rayStart.set_y(rayStart.get_y() + scale * chrHeight);
+                rayStart.set_y(startY + scale * chrHeight);
             }
             f32 sideW = (flag8OrParam13c && notFlag6) ? halfWidth : halfWidth * 0.5f;
             struct GroundProbe {
@@ -1199,31 +1294,32 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
             s32 startProbe = (((hitCheckFlags & 0x300000u) != 0) | airborne | flag5) ? 0 : 1;
             FaceFilter floorFilter = flag5 ? IsNotFloorFace : nullptr;
 
+            bool movedX = curPos.get_x() != prevPos.get_x();
+            bool movedZ = curPos.get_z() != prevPos.get_z();
+            bool retryPrev = false;
+            s32 recordedCount = 0;
+            math::Vec3 normals[3] = {};
+            math::Vec3 prevProbeRel(0.0f, 0.0f, 0.0f);
+            math::Vec3 bestProbeRel(0.0f, 0.0f, 0.0f);
+            f32 secondMaxGroundY = -65536.0f;
             f32 maxGroundY = -65536.0f;
+            s32 bestGroundPart = -1;
+            u64 bestGroundFlag = 0;
+            u32 bestGroundMat = 0;
+            f32 halfProbe = probeOffsetY * 0.5f;
             {
-                bool notMovedX = curPos.get_x() == prevPos.get_x();
-                bool notMovedZ = curPos.get_z() == prevPos.get_z();
-                bool retryPrev = false;
-                s32 recordedCount = 0;
-                math::Vec3 normals[3] = {};
-                math::Vec3 bestProbeRel(0.0f, 0.0f, 0.0f);
-                math::Vec3 prevProbeRel(0.0f, 0.0f, 0.0f);
-                f32 secondMaxGroundY = -65536.0f;
-                s32 bestGroundPart = -1;
-                u32 bestGroundMat = 0;
-                u64 bestGroundFlag = 0;
-                f32 probeX = rayStart.get_x();
-                f32 probeZ = rayStart.get_z();
-                f32 halfProbe = probeOffsetY * 0.5f;
 
                 for (s32 i = startProbe; i < maxProbes; i++) {
                     math::Vec3 camOff = CameraSideOffset(probes[i].offsetX);
-                    rayStart.set_x(probeX + camOff.get_x());
-                    rayStart.set_z(probeZ + camOff.get_z());
+                    f32 rayX = probeX + camOff.get_x();
+                    math::Vec3 nextStart = ReadAgain(rayStart);
+                    nextStart.set_x(rayX);
+                    nextStart.set_z(probeZ + camOff.get_z());
+                    rayStart._v = nextStart._v;
                     rayEnd.set_x(probeX + camOff.get_x());
                     rayEnd.set_z(probeZ + camOff.get_z());
                     math::Vec3 hNorm(0.0f, 0.0f, 0.0f);
-                    bool tryCenter = (i == 0 && retryPrev);
+                    bool tryCenter = (retryPrev && i == 0);
                     bool hit = tryCenter
                                    ? CheckSegmentFiltered(prevPos, curPos, &hitPos, &hNorm, &wallMask, floorFilter)
                                    : CheckSegmentFiltered(rayStart, rayEnd, &hitPos, &hNorm, &wallMask, floorFilter);
@@ -1231,10 +1327,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                     if (isKoops && chr->m_GroundInfo != nullptr) {
                         const CollisionResult& last =
                             *reinterpret_cast<const CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult);
-                        bool doTrunc = static_cast<s16>(last.m_Hit.m_Material) < 0 ||
-                                       (!(hNorm.get_y() >= 0.99f) &&
-                                        !(*reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(chr->m_GroundInfo) + 0x24) > 0.0f));
-                        if (doTrunc) {
+                        if (static_cast<s16>(last.m_Hit.m_Material) < 0 || (!(hNorm.get_y() >= 0.99f) && !(*reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(chr->m_GroundInfo) + 0x24) > 0.0f))) {
                             f32 truncY = math::TruncateToPow2(hitPos.get_y(), -16);
                             if (truncY < chr->m_Position.get_y() || !hit) {
                                 hit = false;
@@ -1243,12 +1336,20 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                     }
 
                     if (!hit) {
-                        if (i == 0 && airborne) {
+                        if (airborne && i == 0) {
                             if (isKoops) {
                                 i = 0;
                                 continue;
                             }
-                            if (!retryPrev && (!notMovedX || !notMovedZ)) {
+                            if (retryPrev) {
+                                break;
+                            }
+                            if (movedX) {
+                                retryPrev = true;
+                                i = -1;
+                                continue;
+                            }
+                            if (movedZ) {
                                 retryPrev = true;
                                 i = -1;
                                 continue;
@@ -1262,13 +1363,33 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                         continue;
                     }
                     if (tryCenter) {
-                        rayEnd = math::Vec3(hitPos.get_x(), rayEnd.get_y(), hitPos.get_z());
-                        rayStart = math::Vec3(rayEnd.get_x(),
-                                              std::max(rayStart.get_y(), hitPos.get_y() + probeOffsetY),
-                                              rayEnd.get_z());
+                        // FAKE: (docs/FAKES.md) both ends of the ray and the result move to hitPos's x and z, one lane
+                        // at a time as in main: the barriers keep the lane moves from becoming shuffles.
+                        math::Vec3 centerEnd = rayEnd;
+                        centerEnd.set_x(hitPos.get_x());
+                        FAKE_VALUE_FP(centerEnd._v);
+                        centerEnd._v = vsetq_lane_f32(hitPos.get_z(), centerEnd._v, 2);
+                        FAKE_VALUE_FP(centerEnd._v);
+                        centerEnd._v = vsetq_lane_f32(0.0f, centerEnd._v, 3);
+                        FAKE_VALUE_FP(centerEnd._v);
+                        rayEnd._v = centerEnd._v;
+                        math::Vec3 centerStart = rayStart;
+                        centerStart.set_x(hitPos.get_x());
+                        FAKE_VALUE_FP(centerStart._v);
+                        math::Vec3 centerPos = centerStart;
+                        centerPos.set_y(resultPos.get_y());
+                        centerStart._v = vsetq_lane_f32(centerEnd.get_z(), centerStart._v, 2);
+                        FAKE_VALUE_FP(centerStart._v);
+                        centerStart._v = vsetq_lane_f32(0.0f, centerStart._v, 3);
+                        FAKE_VALUE_FP(centerStart._v);
+                        centerStart.set_y(std::max(rayStart.get_y(), hitPos.get_y() + probeOffsetY));
+                        rayStart._v = centerStart._v;
                         probeX = hitPos.get_x();
                         probeZ = hitPos.get_z();
-                        resultPos = math::Vec3(rayStart.get_x(), resultPos.get_y(), rayStart.get_z());
+                        centerPos._v = vsetq_lane_f32(centerStart.get_z(), centerPos._v, 2);
+                        FAKE_VALUE_FP(centerPos._v);
+                        centerPos._v = vsetq_lane_f32(0.0f, centerPos._v, 3);
+                        resultPos._v = centerPos._v;
                     }
 
                     f32 truncHitY = math::TruncateToPow2(hitPos.get_y(), -16);
@@ -1283,25 +1404,29 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                             recordedCount = 0;
                             bestGroundPart = 0;
                             maxGroundY = -65536.0f;
+                            FAKE_VALUE_FP(maxGroundY);  // FAKE: (docs/FAKES.md) keeps the arm a branch, not three selects
                         }
                     }
                     normals[recordedCount] = hNorm;
                     if (truncHitY > maxGroundY) {
                         prevProbeRel = bestProbeRel;
-                        bestProbeRel = math::Vec3(camOff.get_x(), hitPos.get_y() - rayStart.get_y(), camOff.get_z());
+                        bestProbeRel.Set(camOff.get_x(), hitPos.get_y() - rayStart.get_y(), camOff.get_z());
                         secondMaxGroundY = maxGroundY;
                         maxGroundY = truncHitY;
                         const CollisionResult& last =
                             *reinterpret_cast<const CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult);
                         s16 mat = static_cast<s16>(last.m_Hit.m_Material);
                         bestGroundPart = (mat < 0) ? -1 : static_cast<s32>(last.m_Hit.m_Material);
-                        bestGroundMat = static_cast<u8>(last.m_Hit.m_Word28);
                         bestGroundFlag = last.m_Hit.m_Attribute;
+                        bestGroundMat = static_cast<u8>(last.m_Hit.m_Word28);
+                        recordedCount++;
+                        groundHit = true;
+                        continue;
                     } else {
                         if (secondMaxGroundY < truncHitY) {
                             secondMaxGroundY = truncHitY;
                         }
-                        prevProbeRel = math::Vec3(camOff.get_x(), hitPos.get_y() - rayStart.get_y(), camOff.get_z());
+                        prevProbeRel.Set(camOff.get_x(), hitPos.get_y() - rayStart.get_y(), camOff.get_z());
                     }
                     recordedCount++;
                     groundHit = true;
@@ -1360,23 +1485,25 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
     }
 
     // Section E: Water surface + Head ceiling + Final writeback
-    math::Vec3 topPos = resultPos + math::Vec3(0.0f, chr->m_HitHeight, 0.0f);
-    math::Vec3 botPos = (resultPos.get_y() < chr->m_SetPos.get_y()) ? math::Vec3(resultPos) : math::Vec3(chr->m_SetPos);
     {
+        math::Vec3 topPos = resultPos + math::Vec3(0.0f, chr->m_HitHeight, 0.0f);
+        // FAKE: `*(&chr->m_SetPosPrev - 1)` is m_SetPos (docs/FAKES.md): main has its address anew here.
+        math::Vec3 botPos = (resultPos.get_y() < chr->m_SetPos.get_y()) ? math::Vec3(resultPos) : math::Vec3(*(&chr->m_SetPosPrev - 1));
         std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
-        CFaceHitQuery query;
-        query.m_Info.m_Mesh = -2;
-        if (flag9) {
-            HitSegmentMeshes(&topPos, &botPos, &query, tree->m_MeshData->m_Tree.get(),
-                             tree->m_MeshData->m_Scene.get(), false, mask & ~0x80000000ULL, 0x80000000ULL, nullptr,
+        SegmentHit query;
+        // FAKE: branch hint (docs/FAKES.md): main keeps fewer of the function-wide values in registers here.
+        if (__builtin_expect(flag9, 1)) {
+            u64 meshMask = mask & ~0x80000000ULL;
+            HitSegmentMeshes(&topPos, &botPos, reinterpret_cast<CFaceHitQuery*>(&query), tree->m_MeshData->m_Tree.get(),
+                             tree->m_MeshData->m_Scene.get(), false, meshMask, 0x80000000ULL, nullptr,
                              nullptr);
-            if (query.m_Info.m_Mesh >= -1) {
-                f32 depth = vgetq_lane_f32(query.m_Pos._v, 1) - resultPos.get_y();
+            if (query.m_Mesh >= -1) {
+                f32 depth = query.m_Pos.get_y() - resultPos.get_y();
                 math::Vec3 move(0.0f, 0.0f, 0.0f);
-                if (query.m_Info.m_Mesh != -1) {
-                    CMeshWiiU* mesh = tree->m_MeshData->m_Scene->GetMesh(query.m_Info.m_Mesh);
+                if (query.m_Mesh != -1) {
+                    CMeshWiiU* mesh = tree->m_MeshData->m_Scene->GetMesh(query.m_Mesh);
                     if (const math::Mtx43* motion = static_cast<const math::Mtx43*>(mesh->GetWork())) {
-                        move = tree->m_MeshData->m_Scene->GetMesh(query.m_Info.m_Mesh)->m_Matrix.Transform(motion->get_axis_w());
+                        move = tree->m_MeshData->m_Scene->GetMesh(query.m_Mesh)->m_Matrix.Transform(motion->get_axis_w());
                     }
                 }
                 bool writeSurface = true;
@@ -1395,7 +1522,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                 }
                 if (writeSurface) {
                     chr->m_SurfaceHeight = depth;
-                    chr->m_SurfaceMaterial = static_cast<u8>(query.m_Info.m_PartWord);
+                    chr->m_SurfaceMaterial = static_cast<u8>(query.m_Word08);
                     chr->m_SurfaceMove = move;
                 }
             } else {
@@ -1408,10 +1535,8 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         }
     }
 
-    // FAKE: `!groundHit && checkUpper` as the one bit test main has (docs/FAKES.md).
-    if (!__builtin_annotation(groundHit | !checkUpper, "fake")) {
-        f32 scale = checkLower ? 0.5f : 0.05f;
-        f32 upDist = ((hitCheckFlags & 0x300000u) != 0 || isKoops) ? scale * chrHeight : chrHeight;
+    if (!groundHit && checkUpper) {
+        f32 upDist = ((hitCheckFlags & 0x300000u) != 0 || isKoops) ? (checkLower ? 0.5f : 0.05f) * chrHeight : chrHeight;
         rayStart = curPos;
         rayStart.set_y(prevPos.get_y() + upDist);
         rayEnd = curPos;
@@ -1425,8 +1550,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
         }
     }
 
-    // FAKE: main joins the four flags into one compare; only the ceiling is a test of its own (docs/FAKES.md).
-    if ((hitWall | groundHit | hitWall2 | koopsSweepHit) == 1 || hitCeiling) {
+    if (hitWall || groundHit || hitWall2 || koopsSweepHit || hitCeiling) {
         chr->m_Position = resultPos - hitOffset + footOffset;
         if (isKoops) {
             chr->m_Position.set_y(std::max(chr->m_Position.get_y(), koopsFloorY));
@@ -1938,7 +2062,7 @@ static inline bool IsSeparated(f32 pa, f32 pb, f32 fa, f32 halfA, f32 fb, f32 ha
 // Tomas Moller's triBoxOverlap (tribox3.c) with its tests in another order: the box's three axes, the
 // nine edge cross products, then the triangle's plane. The vertices of each product test and the order
 // of its compare (AXISTEST_Z12 tests p2 < p1) follow the macros there.
-bool TestAABBTriangle(__attribute__((noescape)) const nn::util::Vector3fType* center, const f32* extent, const nn::util::Vector3fType* a,
+bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, const nn::util::Vector3fType* a,
                       const nn::util::Vector3fType* b, const nn::util::Vector3fType* c, f32* depth, f32* axis) {
     float32x4_t va = a->_v;
     f32 v1x, v1y, v1z;

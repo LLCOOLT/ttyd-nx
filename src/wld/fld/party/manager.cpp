@@ -31,6 +31,12 @@ std::list<Party*> GetPartyListCopy(const Manager* manager) {
     return manager->m_PartyList;
 }
 
+// FAKE: the reset of a function's context for Party::init (party.cpp), where main inlines it only at the link
+// (docs/FAKES.md).
+void ResetFuncAtLink(chr::ScriptFunc* func) {
+    func->m_Context.reset();
+}
+
 // The party member type of the partner whose ability is the wind (Party::m_PartyMemberType).
 const s32 PARTY_MEMBER_WIND = 5;
 // The group of the wind's hit part.

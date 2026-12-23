@@ -247,6 +247,17 @@ __attribute__((always_inline)) inline void OpenDeleteMessage(C_Load& self, const
     self.m_Message->m_OpenRequest = true;
 }
 
+// The description of a message, everything but the flag empty.
+// FAKE (docs/FAKES.md): the unit handle's object is cleared once more, after its vtable's store: main schedules
+// MODE_COPY_ASK's stores as in that order. A function of its own, so that the clears of the first values are gone
+// before the link and the parameter's memsets stay in their order.
+inline msg::MessageParam MakeMessageParam() {
+    msg::MessageParam param = {};
+    param.unit.m_Object = nullptr;
+    param.flag = true;
+    return param;
+}
+
 // Closes the message window.
 // FAKE: the handle is looked up here instead of with get(), and m_OpenRequest is stored through a
 // byte pointer: main reaches the three flags from the window's address, each with an offset of its
@@ -299,6 +310,16 @@ inline void SetWindowText(C_Load& self, const std::string& text) {
 }
 
 }  // namespace
+
+// The description of a message with the number of slot `cursor` as its first value, no label yet.
+// Not in the unnamed namespace: there the compiler passes `cursor` by value and reads it before the parameter's
+// stores. A function of its own, so that the value's clear does not hold back the caller's loads.
+inline msg::MessageParam MakeNumberParam(const s32& cursor) {
+    msg::MessageParam param = {};
+    param.flag = true;
+    param.values[0] = cursor + 1;
+    return param;
+}
 
 // 0x7100a21ce8
 Scene* C_Load::Create(Manager* manager, const char* name) {
@@ -723,8 +744,7 @@ void C_Load::updateSelect() {
         m_BaseLayer.playAnim("SaveSlot_Layout_Wdw_Out", 0, false, false, false);
         return;
     case MODE_COPY_ASK: {
-        msg::MessageParam param = {};
-        param.flag = true;
+        msg::MessageParam param = MakeMessageParam();
         param.label = m_SlotHasData[m_Cursor] ? "SaveSlot_Wdw_Decide_Copy" : "SaveSlot_Wdw_Decide_Copy_ToNull";
         param.values[0] = m_Target + 1;
         param.values[1] = m_Cursor + 1;
@@ -751,13 +771,10 @@ void C_Load::updateSelect() {
         return;
     }
     case MODE_DELETE_ASK2: {
-        msg::MessageParam param = {};
-        param.flag = true;
-        param.values[0] = m_Cursor + 1;
-        msg::Message* message = m_Message.get();
+        msg::MessageParam param = MakeNumberParam(m_Cursor);
         param.label = "SaveSlot_Wdw_Decide_Delete2";
         param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
-        message->addText(param);
+        m_Message->addText(param);
         return;
     }
     case MODE_DELETE_DONE: {

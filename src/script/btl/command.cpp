@@ -120,31 +120,31 @@ static inline CommandCursor* GetCursor(CommandWork* command, s32 kind) {
     unit::BTLUNIT* unit = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
     switch (kind) {
     case command::ACTCLASS_JUMP:
-        return &command->m_Cursors[COMMAND_CURSOR_JUMP];
+        return &command->m_JumpCursor;
     case command::ACTCLASS_HAMMER:
-        return &command->m_Cursors[COMMAND_CURSOR_HAMMER];
+        return &command->m_HammerCursor;
     case command::ACTCLASS_ITEM:
-        return &command->m_Cursors[COMMAND_CURSOR_ITEM];
+        return &command->m_ItemCursor;
     case command::ACTCLASS_MULTI_ITEM:
-        return &command->m_Cursors[COMMAND_CURSOR_MULTI_ITEM];
+        return &command->m_MultiItemCursor;
     case command::ACTCLASS_SUPER_ACTION:
-        return &command->m_Cursors[COMMAND_CURSOR_SUPER_ACTION];
+        return &command->m_SuperActionCursor;
     case command::ACTCLASS_OPERATION:
         if (unit->m_KindId == unit::KIND_ID_MARIO) {
-            return &command->m_Cursors[COMMAND_CURSOR_MARIO_OPERATION];
+            return &command->m_MarioOperation;
         }
-        return &command->m_Cursors[COMMAND_CURSOR_PARTY_OPERATION];
+        return &command->m_PartyOperation;
     case command::ACTCLASS_PARTY_TECH:
-        return &command->m_Cursors[COMMAND_CURSOR_PARTY_TECH];
+        return &command->m_PartyTechCursor;
     case command::ACTCLASS_CHANGE_PARTY:
-        return &command->m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
+        return &command->m_ChangePartyCursor;
     case ACTKIND_SELECT_ACT_CLASS:
         if (unit->m_KindId == unit::KIND_ID_MARIO) {
-            return &command->m_Cursors[COMMAND_CURSOR_MARIO_ACT_CLASS];
+            return &command->m_MarioActClass;
         }
-        return &command->m_Cursors[COMMAND_CURSOR_PARTY_ACT_CLASS];
+        return &command->m_PartyActClass;
     case ACTKIND_SPECIAL:
-        return &command->m_Cursors[COMMAND_CURSOR_SPECIAL];
+        return &command->m_SpecialCursor;
     }
     return nullptr;
 }
@@ -302,7 +302,7 @@ static as::string GetFlyItem(s32 id) {
     if (unit != nullptr) {
         if (IsCommandUnit(unit)) {
             CommandWork* command = g_BattleWork->m_Command;
-            item = command->m_Weapons[command->m_Cursors[COMMAND_CURSOR_ITEM].m_Index].m_ItemId;
+            item = command->m_Weapons[command->m_ItemCursor.m_Index].m_ItemId;
         } else {
             item = unit->m_PossessionItem.c_str();
         }
@@ -315,7 +315,7 @@ static as::string GetFlyItem(s32 id) {
 // 0x710075e490
 static as::string GetConsumeItem() {
     CommandWork* command = g_BattleWork->m_Command;
-    s32 index = command->m_Cursors[COMMAND_CURSOR_ITEM].m_Index;
+    s32 index = command->m_ItemCursor.m_Index;
     as::Context::current()->done();
     return as::string(command->m_Weapons[index].m_ItemId);
 }
@@ -411,7 +411,7 @@ static s32 GetMonosiriListId(s32 id) {
     s32 list = 0;
     if (unit != nullptr && IsCommandUnit(unit)) {
         CommandWork* command = g_BattleWork->m_Command;
-        list = command->m_MonosiriList[command->m_Cursors[COMMAND_CURSOR_SPECIAL].m_Index].m_Id;
+        list = command->m_MonosiriList[command->m_SpecialCursor.m_Index].m_Id;
     }
     as::Context::current()->done();
     return list;

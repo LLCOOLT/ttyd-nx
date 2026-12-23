@@ -191,6 +191,8 @@ public:
     // The same, sorted farthest first. Only inlined copies exist: every caller imports it at
     // link time, and its sort (0x7100244040) is local to element_manager.cpp.
     s32 pickup(List* list, const Filter& filter) const;
+    // The same without a sort: `list` keeps the manager's order. Only inlined copies exist.
+    s32 pickupUnsorted(List* list, const Filter& filter) const;
     // Draws the picked elements with model shader `shaderType`; returns how many were drawn
     // (0x7100243498).
     s32 drawPicked(CommandBuffer& buffer, s32 shaderType, u64 flags);

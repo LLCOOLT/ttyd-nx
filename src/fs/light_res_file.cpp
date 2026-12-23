@@ -118,7 +118,10 @@ void LightResFile::_setupTask() {
                     if (count >= 13) {
                         info.m_ApplyBackSurface = p[12] == 0.0f;
                     }
-                } else if (strcmp(anim->GetLightType(), "spot") == 0) {
+                    // FAKE: the odds only steer the register allocator (docs/FAKES.md); the compiler's own
+                    // guess for this test is 0.375.
+                } else if (__builtin_expect_with_probability(strcmp(anim->GetLightType(), "spot") == 0, 1,
+                                                             0.365)) {
                     const f32* p = params->GetFloat();
                     info.m_Type = gfx::LightInfo::TYPE_SPOT;
                     info.m_Intensity = p[0];

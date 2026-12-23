@@ -73,6 +73,8 @@ public:
     int FindUserDataIndex(const char* name) const { return m_pUserDataDic->FindIndex(name); }
     // The same for a name the bone is known to have (no check that it is there).
     int FindUserDataIndexUnverified(const char* name) const { return m_pUserDataDic->FindIndexUnverified(name); }
+    // The names of the user data, or null.
+    const ResDic* GetUserDataDic() const { return m_pUserDataDic; }
     // The user data at `index` (unchecked; defined in g3d_ResUserData.h).
     const class ResUserData* GetUserData(int index) const;
 

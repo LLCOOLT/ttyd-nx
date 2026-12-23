@@ -22,10 +22,9 @@ public:
             TYPE_PLANE = 0,  // "Plane", the only one
         };
 
-        s32 m_ShapeIndex;    // 0x00
-        s32 m_Type;          // 0x04: a Type
-        s32 m_AlphaSampler;  // 0x08: the material's "_a0" sampler, -1 for none
-        u8 pad_0c[0x10 - 0x0c];
+        s32 m_ShapeIndex = 0;      // 0x00
+        s32 m_Type = TYPE_PLANE;   // 0x04: a Type
+        s32 m_AlphaSampler = -1;   // 0x08: the material's "_a0" sampler, -1 for none
         std::vector<std::string> m_Names;  // 0x10: the "Tag" values of the bone's "DecalShield" data
     };
 

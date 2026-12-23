@@ -3993,7 +3993,7 @@ __attribute__((disable_tail_calls)) static void ConsumeItem(s32 id) {
     if (unit != nullptr) {
         if ((unit->m_KindId == KIND_ID_PARTY) | (unit->m_KindId == KIND_ID_MARIO)) {
             CommandWork* command = g_BattleWork->m_Command;
-            CommandWeapon& weapon = command->m_Weapons[command->m_Cursors[COMMAND_CURSOR_ITEM].m_Index];
+            CommandWeapon& weapon = command->m_Weapons[command->m_ItemCursor.m_Index];
             s32 slot = weapon.m_ItemIndex;
             const char* item = weapon.m_ItemId;
             if (wld::fld::data::GetItemData(item)->consumable) {

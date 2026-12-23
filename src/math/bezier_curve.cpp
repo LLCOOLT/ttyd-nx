@@ -376,24 +376,26 @@ template <>
 struct CurveExit<Vec3> {
     static const bool SHARED = true;
     // FAKE: FAKE_USE_FP_VOLATILE (docs/FAKES.md): main reloads the start before the length test of the
-    // curves that called GetValue.
+    // curves that called GetValue, and of the two EaseIn fallbacks below.
     static void KeepStart(const Vec3& start) { FAKE_USE_FP_VOLATILE(start._v); }
 };
 
-// Returns `value` divided by the curve's length, or the start for a length of 0.
-#define CURVE_RESULT(value)       \
-    if (CurveExit<T>::SHARED) {   \
-        if (length == 0.0f) {     \
-            goto zero;            \
-        }                         \
-        result = value / length;  \
-        goto done;                \
-    }                             \
-    result = start;               \
-    if (length != 0.0f) {         \
-        result = value / length;  \
-    }                             \
+// Returns `value` divided by the curve's length, or the start for a length of 0 (the shared exit through
+// the label `zero_exit`).
+#define CURVE_RESULT_EXIT(value, zero_exit) \
+    if (CurveExit<T>::SHARED) {             \
+        if (length == 0.0f) {               \
+            goto zero_exit;                 \
+        }                                   \
+        result = value / length;            \
+        goto done;                          \
+    }                                       \
+    result = start;                         \
+    if (length != 0.0f) {                   \
+        result = value / length;            \
+    }                                       \
     return result
+#define CURVE_RESULT(value) CURVE_RESULT_EXIT(value, zero)
 
 // The same after the control values `value` uses were read.
 #define CURVE_RESULT_READ(value)         \
@@ -401,6 +403,16 @@ struct CurveExit<Vec3> {
         CurveExit<T>::KeepStart(start);  \
     }                                    \
     CURVE_RESULT(value)
+
+// The same for the EaseIn that a Quadratic or Cubic curve falls back to with too few control values.
+// FAKE (docs/FAKES.md): the Vec3 instance leaves these two through a zero exit of their own, `zero_fallback`
+// (merged with `zero` after register allocation): main reloads the end after the length test here, not
+// before it as in the other curves.
+#define CURVE_RESULT_FALLBACK(value)     \
+    if (CurveExit<T>::SHARED) {          \
+        CurveExit<T>::KeepStart(start);  \
+    }                                    \
+    CURVE_RESULT_EXIT(value, zero_fallback)
 
 // Every case reads its control values first, then returns the start itself for a curve of length 0
 // (the curve's value relative to the start, divided by the length, otherwise). The curves with
@@ -446,7 +458,7 @@ T Evaluate(f32 time, f32 time_s, const EasingParam& p) {
             CURVE_RESULT(QuadraticEaseInOut(t, start, end));
         default: {
             if (p.GetCount() < 3) {
-                CURVE_RESULT(QuadraticEaseIn(t, start, end));
+                CURVE_RESULT_FALLBACK(QuadraticEaseIn(t, start, end));
             }
             T c2 = p.GetValue<T>(2);
             CURVE_RESULT_READ(Quadratic(t, start, end, c2));
@@ -462,7 +474,7 @@ T Evaluate(f32 time, f32 time_s, const EasingParam& p) {
             CURVE_RESULT(CubicEaseInOut(t, start, end));
         default: {
             if (p.GetCount() < 4) {
-                CURVE_RESULT(CubicEaseIn(t, start, end));
+                CURVE_RESULT_FALLBACK(CubicEaseIn(t, start, end));
             }
             T c2 = p.GetValue<T>(2);
             T c3 = p.GetValue<T>(3);
@@ -610,14 +622,19 @@ T Evaluate(f32 time, f32 time_s, const EasingParam& p) {
     }
     }
     CURVE_RESULT((end - start) * t);
+zero_fallback:
+    result = start;
+    goto done;
 zero:
     result = start;
 done:
     return result;
 }
 
+#undef CURVE_RESULT_FALLBACK
 #undef CURVE_RESULT_READ
 #undef CURVE_RESULT
+#undef CURVE_RESULT_EXIT
 
 static inline f32 EvaluateListF32(f32 time, f32 time_s, const CScriptArray& list) {
     if (time_s <= 0.0f) {

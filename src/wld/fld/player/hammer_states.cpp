@@ -156,21 +156,6 @@ collision::result::ResultMeshHit* GetMeshHit(::util::DynamicTuple::DynamicTupleB
     return static_cast<::collision::result::ResultMeshHit*>(results->Get(typeid(::collision::result::ResultMeshHit)));
 }
 
-// Reads an unmapped f32 field from `g_CollisionParam` at byte `offset`.
-static inline f32 ReadCollisionParamF32(size_t offset) {
-    return *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(&g_CollisionParam) + offset);
-}
-
-// Reads an unmapped s32 field from `g_CollisionParam` at byte `offset`.
-static inline s32 ReadCollisionParamS32(size_t offset) {
-    return *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(&g_CollisionParam) + offset);
-}
-
-static inline f32 ReadActionParamF32(size_t offset) {
-    return *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(&g_ActionParam) + offset);
-}
-
-
 // The batch drawing the objects of `entry`.
 static inline const gfx::models::BatchObj* GetGobjBatch(const gfx::GobjManager::ModelEntry& entry) {
     return reinterpret_cast<const gfx::models::BatchObj*>(entry.m_Model);
@@ -763,7 +748,7 @@ void Player::updateHammerHit() {
     }
     chr::HitShape::Part* hammerPart = FindPart(m_HitShape, "hammer");
     HitShapeContacts* shape = reinterpret_cast<HitShapeContacts*>(m_HitShape);
-    u32 hit = 0;  // a word, 0 or 1: main keeps it as one through the loop
+    u32 hit = 0;  // FAKE: a word, 0 or 1, tested as `hit & 1`: main keeps it as one through the loop (docs/FAKES.md).
     bool passed = false;
     u8 attribute = 0;
     for (std::vector<HitContact*>::iterator it = shape->contacts.begin(); it != shape->contacts.end(); ++it) {
@@ -806,7 +791,7 @@ void Player::updateHammerHit() {
         u32 reached = 0;
         FAKE_VALUE(reached);  // FAKE: keeps the zero before the tests (docs/FAKES.md).
         if (!(hit & 1) && hammer->m_SwingTime != 0.0f) {
-            reached = (hammer->m_HitFrame - ReadCollisionParamF32(0x100)) <= hammer->m_SwingTime;
+            reached = (hammer->m_HitFrame - g_CollisionParam.m_HammerEarlyHitFrames) <= hammer->m_SwingTime;
         }
         if (!result->passes || reached) {
             hammer->m_HitFlags |= HAMMER_HIT;
@@ -888,7 +873,6 @@ void Player::updateHammerHit() {
         setSlideVec(math::Vec3Static::Zero());
         setSlideVec(math::Vec3Static::Zero());
     }
-    // FAKE: one 0.5 for the swing, the slope and the damage radius (docs/FAKES.md).
     s32 state = hammer->m_State;
     // FAKE: one 0.5 for the swing, the slope and the damage radius (docs/FAKES.md).
     FAKE_USE_FP_VOLATILE(0.5f);
@@ -982,7 +966,7 @@ void Player::updateHammerHit() {
                 }
                 stopAnime.assign(s_StopAnims3[lv - 1].data(), s_StopAnims3[lv - 1].size());
             } else if (hitFrame >= threshMin &&
-                       *reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(moveWork) + 0x90)) {
+                       moveWork->hammerStop25) {
                 s32 lv = moveWork->hammerLevel;
                 if (lv == 0) {
                     lv = GetHammerLvOutOfLine(pouch::g_PouchData);
@@ -1075,29 +1059,29 @@ void Player::updateHammerHit() {
             {
                 collision::shape::AACylinder shake;
                 shake.center = hammer->m_HitFrom - m_Position;
-                shake.radius = ReadActionParamF32(0x10);
-                shake.height = ReadActionParamF32(0x08);
+                shake.radius = g_ActionParam.hammerShakeRadius;
+                shake.height = g_ActionParam.hammerShakeHeight;
                 ActivateHammerShape(this, "hammer_shake", shake, collision::hit::SHAPE_KIND_AACYLINDER, 0x1000);
             }
             {
                 collision::shape::AACylinder impact;
                 math::Vec3 playerPos = m_Position;
                 impact.center = hammer->m_HitFrom - playerPos;
-                impact.radius = ReadActionParamF32(0x0c);
-                impact.height = ReadActionParamF32(0x04);
+                impact.radius = g_ActionParam.hammerImpactRadius;
+                impact.height = g_ActionParam.hammerImpactHeight;
                 ActivateHammerShape(this, "hammer_impact", impact, collision::hit::SHAPE_KIND_AACYLINDER, 0x1000);
             }
             {
                 collision::shape::Sphere damage;
                 damage.center = (hammer->m_HitFrom - m_Position) - (hammer->m_HitTo * 2.0f) / 2.0f;
-                damage.radius = ReadCollisionParamF32(0xf8) * 0.5f;
+                damage.radius = g_CollisionParam.m_HammerDamageDiameter * 0.5f;
                 ActivateHammerShape(this, "hammer_damage", damage, collision::hit::SHAPE_KIND_SPHERE, 0x2000);
             }
 
-            hammer->m_DamageTime = static_cast<f32>(ReadCollisionParamS32(0xf4));
+            hammer->m_DamageTime = static_cast<f32>(g_CollisionParam.m_HammerDamageTime);
 
             gfx::GobjManager* gobjManager = gfx::g_Manager->m_GobjManager;
-            f32 grassRadius = ReadCollisionParamF32(0xec);
+            f32 grassRadius = g_CollisionParam.m_HammerGrassRadius;
             gfx::GrassDrawObj* grass =
                 gobjManager->m_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass");
             if (grass != nullptr) {
@@ -1121,7 +1105,7 @@ void Player::updateHammerHit() {
                             continue;
                         }
                         math::Vec3 hitFrom = hammer->m_HitFrom;
-                        f32 radius = ReadCollisionParamF32(0xe8);
+                        f32 radius = g_CollisionParam.m_HammerCrushRadius;
                         math::Vec3 instPos = GetBatchInstanceWorldPos(entry, i);
                         if (collision::shape::HitSphereAABB(hitFrom, radius, center + instPos, extent)) {
                             if (entry.m_StateSlots[i] < 0) {
@@ -1138,7 +1122,7 @@ void Player::updateHammerHit() {
                             continue;
                         }
                         math::Vec3 hitFrom = hammer->m_HitFrom;
-                        f32 extraRadius = ReadCollisionParamF32(0xe8);
+                        f32 extraRadius = g_CollisionParam.m_HammerCrushRadius;
                         FAKE_VALUE_FP(extraRadius);  // FAKE: lengthens the ranges here (docs/FAKES.md).
                         math::Vec3 instPos = GetBatchInstanceWorldPos(entry, i);
                         if ((instPos - hitFrom).LengthSquared() <

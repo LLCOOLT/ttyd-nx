@@ -1019,7 +1019,7 @@ extern bool g_PuniSpotMap;    // 0x71025e1f74
 extern u32 g_PuniFrame;  // 0x71025e1f78 (defined in 710083ebf0.cpp; other units reach it through the GOT)
 extern bool g_PuniFallCheckB;  // 0x71025e1f88 (defined in 710083ebf0.cpp; other units reach it through the GOT)
 extern bool g_PuniFallCheckA;  // 0x71025e1fa8 (the same)
-extern __attribute__((visibility("hidden"))) bool g_PuniFallCheckC;   // 0x71025e1f30: the wind holds at an edge
+extern bool g_PuniFallCheckC;  // 0x71025e1f30: the wind holds at an edge (the same)
 extern __attribute__((visibility("hidden"))) f32 g_PuniRetraceCount;  // 0x71025e1f48
 // The puni squad manager's tests: whether the characters turn by the camera when Mario plays his
 // "puni_win" motion (0x71025e1fa0, 0x71025e1fa4); the map areas of move (0x71025e1f8c,

@@ -155,10 +155,10 @@ nn::gfx::DescriptorSlot FrameBuffer::getDepthSlot() const {
     return getDepthBuffer()->getSlot();
 }
 
-void FrameBuffer::setColorTarget(CommandBuffer& buffer, const nn::gfx::DepthStencilView* depth) const {
+void FrameBuffer::setColorTarget(CommandBuffer& buffer, s32 index, const nn::gfx::DepthStencilView* depth) const {
     // The current buffer's index is read first, then the target; the buffer is taken last.
     s32 current = buffer.m_Current;
-    const nn::gfx::ColorTargetView* target = m_Colors[0]->m_Targets.get();
+    const nn::gfx::ColorTargetView* target = m_Colors[index]->m_Targets.get();
     s32 count = target != nullptr ? 1 : 0;
     buffer.m_Buffers[current].SetRenderTargets(count, &target, depth);
 }

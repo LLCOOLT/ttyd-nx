@@ -69,6 +69,7 @@ bool g_PuniSpotMap;     // 0x71025e1f74
 u32 g_PuniFrame;        // 0x71025e1f78 (puniModeBubble reads it through the GOT)
 bool g_PuniFallCheckB;  // 0x71025e1f88
 bool g_PuniFallCheckA;  // 0x71025e1fa8
+bool g_PuniFallCheckC;  // 0x71025e1f30
 // Puni turn switches (0x71025e1f4c - 0x71025e1f5c), set each frame by UpdatePuniCallback: defined
 // here, as main's direct stores show.
 bool g_PuniTurnEnabledA;  // 0x71025e1f4c
@@ -972,8 +973,9 @@ static inline math::Vec3 CalcRepelDir(const math::Vec3& from, const math::Vec3& 
         dir.set_x(1.0f);
         dist = 1.0f;
     }
+    dir.Normalize();
     math::Vec3 unit;
-    unit = math::Vec3Static::Normalize(dir);
+    unit = dir;
     return unit;
 }
 
@@ -1019,15 +1021,18 @@ static inline void LimitTerritoryVelocity(Puni* cur) {
 }
 
 // Rebuilds the lines and keeps the characters apart, outside the battle area (110 of them).
-static inline void UpdateTerritory() {
+// External and called once: it is inlined at the link, after the unit's own passes, which decides main's
+// loop pointers and the two copies of g_Punis it keeps.
+void UpdateTerritory() {
     wld::fld::g_Manager->m_PuniManager->buildLines();
     u32 frame = g_PuniFrame;
     s32 puniCount = *reinterpret_cast<s32*>(g_PuniSystem->pad_848);
     s32 maxNow = pouch::g_Switch->getGsw("GSW_MRI_PUNI_MAX_NOW");
     f32 scale = GetTerritoryScale(puniCount, true);
 
+    Puni* cur = g_Punis;
     s32 i = 0;
-    for (Puni* cur = g_Punis; cur <= &g_Punis[109]; cur++, i++) {
+    for (; cur <= &g_Punis[109]; cur++, i++) {
         // Main keeps the scale of 1 for the characters after this one too.
         if (IsPlainTerritoryMode(cur->m_Mode)) {
             scale = 1.0f;
@@ -1050,8 +1055,7 @@ static inline void UpdateTerritory() {
             scale = 1.0f;
         }
         s32 j = 0;
-        Puni* punis = g_Punis;
-        for (Puni* other = punis; other <= &punis[109]; other++, j++) {
+        for (Puni* other = g_Punis; other <= &g_Punis[109]; other++, j++) {
             if ((other->m_Flags & (PUNI_FLAG_Active | PUNI_FLAG_Option)) !=
                     (PUNI_FLAG_Active | PUNI_FLAG_Option) ||
                 other == cur) {
@@ -1072,19 +1076,19 @@ static inline void UpdateTerritory() {
             if (isnan(dist)) {
                 dist = 0.0f;
             }
-            const f32 radius = cur->m_Radius + other->m_Radius;
-            f32 range = scale * radius;
-            math::Vec3 dir;
-            f32 speed;
+            f32 range = cur->m_Weight + (cur->m_Height + scale * (cur->m_Radius + other->m_Radius));
+            f32 near = scale * (cur->m_Radius + other->m_Radius);
             if (other->m_Flags2 & PUNI_FLAG2_Dokan) {
-                if (!(dist < range)) {
+                if (!(dist < near)) {
                     continue;
                 }
-                dir = CalcRepelDir(cur->m_Pos, other->m_Pos, dist);
+                math::Vec3 dir = CalcRepelDir(cur->m_Pos, other->m_Pos, dist);
                 dir.set_y(0.0f);
-                speed = range - dist;
+                f32 speed = near - dist;
+                math::Vec3 push;
+                push = dir * speed;
+                cur->m_Velocity = cur->m_Velocity + push;
             } else {
-                range = cur->m_Weight + (cur->m_Height + scale * (cur->m_Radius + other->m_Radius));
                 if (!(dist <= range)) {
                     continue;
                 }
@@ -1099,13 +1103,13 @@ static inline void UpdateTerritory() {
                 }
                 cur->m_Rolling = false;
                 other->m_Rolling = false;
-                dir = CalcRepelDir(cur->m_Pos, other->m_Pos, dist);
+                math::Vec3 dir = CalcRepelDir(cur->m_Pos, other->m_Pos, dist);
                 dir.set_y(0.0f);
-                speed = HanareSpeed(range, dist);
+                f32 speed = HanareSpeed(range, dist);
+                math::Vec3 push;
+                push = dir * speed;
+                cur->m_Velocity = cur->m_Velocity + push;
             }
-            math::Vec3 push;
-            push = dir * speed;
-            cur->m_Velocity = cur->m_Velocity + push;
         }
     }
 
@@ -1116,7 +1120,7 @@ static inline void UpdateTerritory() {
 
 // The same in the battle area: the punis (the first 110) and the jabbies part among themselves, both
 // of a pair moving.
-static inline void UpdateTerritoryBattle() {
+void UpdateTerritoryBattle() {
     wld::fld::g_Manager->m_PuniManager->buildLines();
     u32 frame = g_PuniFrame;
     s32 puniCount = *reinterpret_cast<s32*>(g_PuniSystem->pad_848);
@@ -1133,8 +1137,8 @@ static inline void UpdateTerritoryBattle() {
             (PUNI_FLAG_Active | PUNI_FLAG_Option)) {
             continue;
         }
-        Puni* rangeStart;
         Puni* rangeEnd;
+        Puni* rangeStart;
         if (cur < &g_Punis[110]) {
             rangeStart = g_Punis;
             rangeEnd = &g_Punis[109];
@@ -1175,17 +1179,16 @@ static inline void UpdateTerritoryBattle() {
             if (isnan(dist)) {
                 dist = 0.0f;
             }
-            const f32 radius = cur->m_Radius + other->m_Radius;
-            f32 range = scale * radius;
+            f32 range = cur->m_Weight + (cur->m_Height + scale * (cur->m_Radius + other->m_Radius));
+            f32 near = scale * (cur->m_Radius + other->m_Radius);
             if (other->m_Flags2 & PUNI_FLAG2_Dokan) {
-                if (dist < range) {
+                if (dist < near) {
                     math::Vec3 dir = CalcRepelDir(cur->m_Pos, other->m_Pos, dist);
                     math::Vec3 push;
-                    push = dir * (range - dist);
+                    push = dir * (near - dist);
                     cur->m_Velocity = cur->m_Velocity + push;
                 }
             } else {
-                range = cur->m_Weight + (cur->m_Height + scale * (cur->m_Radius + other->m_Radius));
                 if (dist <= range) {
                     if (dist < range - cur->m_Height) {
                         cur->m_Flags |= PUNI_FLAG_OptHanareOff;
@@ -1243,10 +1246,10 @@ void UpdatePuniCallback(Puni* puni) {
     (void)puni;
 
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
-    u32 posChangeCount = mario->m_PosChangeCount;
     Puni* first = static_cast<Puni*>(g_PuniSystem->m_KururinFloor);
     math::Vec3 marioPos = mario->m_Position;
     u32 prevPosChangeCount = s_MarioPosChangeCount;
+    u32 posChangeCount = mario->m_PosChangeCount;
     s_MarioPosChangeCount = posChangeCount;
 
     u32 sysFlags = sys::GetActiveSystemFlags();
@@ -1308,8 +1311,8 @@ void UpdatePuniCallback(Puni* puni) {
             cur->m_MoveDistance = SafeLength(moved);
         }
     } else {
-        Puni* punis = &g_Punis[1];
-        for (s32 i = 1; i < 0xd3; i++, punis++) {
+        s32 i = 1;
+        for (Puni* punis = &g_Punis[1]; i < 0xd3; i++, punis++) {
             Puni& cur = *punis;
             math::Vec3 moved;
             moved = cur.m_Pos - cur.m_PrevPos;
@@ -1321,9 +1324,14 @@ void UpdatePuniCallback(Puni* puni) {
             cur.m_Flags &= ~(PUNI_FLAG_SyoriEnd | PUNI_FLAG_SyoriReEntry);
             cur.m_Flags2 &= ~PUNI_FLAG2_ENEMY_HIT;
             s_ActivePuni = &cur;
+            f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
             if (cur.m_Hp > cur.m_Damage && !(cur.m_MoveDistance > 0.000100000005f) &&
-                cur.m_Mode != PUNI_MODE_PIYORI && cur.m_Mode != PUNI_MODE_WIND) {
-                cur.m_HpTimer -= std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
+                cur.m_Mode != PUNI_MODE_WIND) {
+                if (cur.m_Mode == PUNI_MODE_PIYORI) {
+                    cur.m_HpTimer = static_cast<f32>(cur.m_HpCount);
+                    continue;
+                }
+                cur.m_HpTimer -= step;
                 if (cur.m_HpTimer <= 0.0f) {
                     if (cur.m_Hp < cur.m_MaxHp) {
                         s32 oldHp = cur.m_Hp;
@@ -1346,9 +1354,9 @@ void UpdatePuniCallback(Puni* puni) {
     }
 
     if (!(g_PuniSystem->m_MapFlags & PUNIGP_FLAG_BATTLEAREA)) {
-        const math::Vec3& head = mario->m_SystemCtrl->hammerHeadPos;
-        math::Vec3 hammerPos(head.get_x(), head.get_y(), head.get_z());
+        math::Vec3 head = mario->m_SystemCtrl->hammerHeadPos;
         u32 action = mario->m_Flags->action;
+        math::Vec3 hammerPos(head.get_x(), head.get_y(), head.get_z());
         Puni* cur = &g_Punis[1];
         for (s32 i = 1; i < 110; i++, cur++) {
             if (!(cur->m_Flags & PUNI_FLAG_Active)) {
@@ -1370,8 +1378,7 @@ void UpdatePuniCallback(Puni* puni) {
         }
         UpdateTerritory();
     } else {
-        bool attackPass = true;
-        while (true) {
+        for (bool attackPass = true;; attackPass = false) {
             Puni* cur = &g_Punis[1];
             for (s32 i = 1; i < 0xd3; i++, cur++) {
                 if (!(cur->m_Flags & PUNI_FLAG_Active)) {
@@ -1416,14 +1423,17 @@ void UpdatePuniCallback(Puni* puni) {
                     f32 rad = (angle * 6.2831855f) / 360.0f;
                     f32 tx = firstPos.get_x() + 3.5f * nn::util::SinEst(rad);
                     f32 tz = firstPos.get_z() + -3.5f * nn::util::CosEst(rad);
-                    f32 dx = tx - cur->m_Pos.get_x();
-                    f32 dz = tz - cur->m_Pos.get_z();
+                    f32 px = cur->m_Pos.get_x();
+                    f32 pz = cur->m_Pos.get_z();
+                    f32 dx = tx - px;
+                    f32 dz = tz - pz;
                     if (sqrtf(dx * dx + dz * dz) < 3.5f) {
                         cur->m_Mode = PUNI_MODE_PIYORI;
                         cur->m_Roll = 0.0f;
                         cur->m_RollScale = 0.0f;
                         cur->m_RollSpeed = 0.0f;
-                        cur->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
+                        // FAKE: (docs/FAKES.md) the zero velocity stored as two 64-bit halves, for main's registers.
+                        *reinterpret_cast<uint64x2_t*>(&cur->m_Velocity) = vdupq_n_u64(0);
                         cur->m_SubMode = 0;
                         *reinterpret_cast<f32*>(g_PuniSystem->pad_840) = -100.0f;
                     }
@@ -1435,7 +1445,6 @@ void UpdatePuniCallback(Puni* puni) {
             if (!attackPass) {
                 break;
             }
-            attackPass = false;
         }
         UpdateTerritoryBattle();
     }

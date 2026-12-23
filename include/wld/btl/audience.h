@@ -137,6 +137,14 @@ struct AudienceData {
 };
 static_assert(sizeof(AudienceData) == 0x260, "AudienceData layout");
 
+// Where a scripted move of a member started, where it is and where it ends. A struct of its own: its
+// constructor clears it before the members after it (BattleWork::init).
+struct AudienceMoveTrack {
+    math::Vec3 m_Start;     // 0x00
+    math::Vec3 m_Position;  // 0x10
+    math::Vec3 m_Target;    // 0x20
+};
+
 // One audience member.
 struct AudienceMember {
     // Clears every member (out of line in main, 0x710044ea78). The member itself has only its
@@ -232,9 +240,7 @@ struct AudienceMember {
     // the frames left, the speeds, the direction on the XZ plane (degrees) and the length there,
     // the facing, and the kind of move (BTLUNIT::m_MoveMode's values).
     struct {
-        math::Vec3 m_MoveStartPosition;   // 0x200
-        math::Vec3 m_MovePosition;        // 0x210
-        math::Vec3 m_MoveTargetPosition;  // 0x220
+        AudienceMoveTrack m_MoveTrack;    // 0x200
         f32 m_MoveFrame;                  // 0x230
         f32 m_MoveSpeed;
         f32 m_FallAccel;

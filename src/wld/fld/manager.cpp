@@ -483,6 +483,12 @@ bool Manager::isBattle() const {
     return pouch::g_PouchData->gameoverNoCheck;
 }
 
+// The pouch's flag of the same name (chr::Tail::update, which takes it from this unit at the link; provisional
+// name).
+bool IsGameoverNoCheck() {
+    return pouch::g_PouchData->gameoverNoCheck;
+}
+
 }  // namespace fld
 }  // namespace wld
 

@@ -5,12 +5,54 @@
 
 #include "as/register.h"
 #include "as/string.h"
+#include "math/vector.h"
 #include "nn/util/util_MathEst.h"
 
 namespace math {
 
 f32 SinDeg(f32 degree) { return nn::util::SinEst(nn::util::DegreeToRadian(degree)); }
 f32 CosDeg(f32 degree) { return nn::util::CosEst(nn::util::DegreeToRadian(degree)); }
+// FAKE: OUT_OF_LINE_ACCESSOR (docs/FAKES.md): the sine (also returned) and cosine of an angle already reduced to one
+// turn, for bom_01::updateCrowd's tilt; `lower` is the angle reflected if it is below -pi / 2, the last two are the
+// first coefficients. No copy left in main: the link inlines it.
+__attribute__((always_inline)) f32 SinCosReduced(f32* pOutSin, f32* pOutCos, f32 radian, f32 lower, f32 halfPi,
+                                                 f32 sin0, f32 cos0) {
+    const f32 pi = nn::util::detail::FloatPi;
+    const f32 minusHalfPi = -halfPi;
+    const bool above = radian > halfPi;
+    const bool keep = above || !(radian < minusHalfPi);
+    const f32 sign = keep ? (above ? -1.0f : 1.0f) : -1.0f;
+    const f32 reduced = keep ? (above ? pi - radian : radian) : -pi - radian;
+    f32 c = cos0;
+    c = nn::util::detail::CosCoefficients[1] - c * (reduced * reduced);
+    c = reduced * reduced * c - nn::util::detail::CosCoefficients[2];
+    c = reduced * reduced * c + nn::util::detail::CosCoefficients[3];
+    c = reduced * reduced * c - nn::util::detail::CosCoefficients[4];
+    c = reduced * reduced * c + 1.0f;
+    *pOutCos = sign * c;
+    f32 s = sin0;
+    s = nn::util::detail::SinCoefficients[1] - s * (reduced * reduced);
+    s = reduced * reduced * s - nn::util::detail::SinCoefficients[2];
+    s = reduced * reduced * s + nn::util::detail::SinCoefficients[3];
+    s = reduced * reduced * s - nn::util::detail::SinCoefficients[4];
+    s = reduced * reduced * s + 1.0f;
+    *pOutSin = reduced * s;
+    const f32 x2 = radian > halfPi ? (pi - radian) * (pi - radian) : lower * lower;
+    f32 t = sin0;
+    t = nn::util::detail::SinCoefficients[1] - t * x2;
+    t = x2 * t - nn::util::detail::SinCoefficients[2];
+    t = x2 * t + nn::util::detail::SinCoefficients[3];
+    t = x2 * t - nn::util::detail::SinCoefficients[4];
+    t = x2 * t + 1.0f;
+    return reduced * t;
+}
+
+// FAKE: OUT_OF_LINE_ACCESSOR (docs/FAKES.md): Vec3::set_x, `flags &= ~bits` and `flags |= bits` as calls until the
+// link, for rsh_06::updateCrowd. No copy left in main: the link inlines them.
+void SetXAtLink(math::Vec3& vec, f32 x) { vec.set_x(x); }
+void ClearBitsAtLink(u16& flags, u32 bits) { flags &= ~bits; }
+void SetBitsAtLink(u16& flags, u32 bits) { flags |= bits; }
+
 // 0x71002d00c0
 f32 TanDeg(f32 degree) { return nn::util::TanEst(nn::util::DegreeToRadian(degree)); }
 

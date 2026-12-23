@@ -21,6 +21,11 @@
 #include "wld/angle.h"
 #include "wld/fld/nannpc.h"
 
+namespace math {
+// FAKE: OUT_OF_LINE_ACCESSOR (docs/FAKES.md): src/math/math.cpp; bom_01::updateCrowd's tilt.
+f32 SinCosReduced(f32* pOutSin, f32* pOutCos, f32 radian, f32 lower, f32 halfPi, f32 sin0, f32 cos0);
+}  // namespace math
+
 namespace bom_01 {
 
 // The bob-ombs' motions: each distinct motion of the crowd's entries, and the entries that use it.
@@ -450,13 +455,12 @@ static inline f32 JumpDirection(f32 angle) {
                          false) +
               static_cast<f32>(End);
     f32 half = static_cast<f32>(Half);
-    f32 low;
+    f32 low = mid - half;
     f32 high = mid + half;
     f32 gap = Signed180(Turn360(mid - angle));
     if (gap < -half) {
         low = mid;
     } else {
-        low = mid - half;
         if (gap > half) {
             high = mid;
         } else if (gap <= 0.0f) {
@@ -491,10 +495,28 @@ static inline math::Vec3 NearestPointOnLineSegment(f32 x, f32 y, f32 z, const ma
     return math::Vec3(a.get_x() + t * dx, a.get_y() + t * dy, a.get_z() + t * dz);
 }
 
-// 0x7100a49b10
+// 0x7100a4a500
 void bom_01::updateCrowd() {
     BomWork* work = g_Bom->m_Disp;
-    f32 s = math::SinDeg(-40.0f);
+    // FAKE: (docs/FAKES.md) case 3's math::SinDeg(-40.0f) and math::CosDeg(-40.0f) written out: the SDK's constants read
+    // in this order and the angle reduced before the test of m_Num, the rest in the case (math::SinCosReduced).
+    const f32 pi = nn::util::detail::FloatPi;
+    const f32 degree180 = nn::util::detail::FloatDegree180;
+    const f32 minusPi = -pi;
+    const f32 divided2Pi = nn::util::detail::Float1Divided2Pi;
+    const f32 pi2 = nn::util::detail::Float2Pi;
+    const f32 degree = pi / degree180;
+    const f32 halfPi = nn::util::detail::FloatPiDivided2;
+    const f32 minusHalfPi = -halfPi;
+    const f32 radian = degree * -40.0f;
+    const f32 rounding = radian >= 0.0f ? 0.5f : -0.5f;
+    const f32 turned = radian - pi2 * static_cast<f32>(static_cast<s32>(radian * divided2Pi + rounding));
+    const f32 lower = turned < minusHalfPi ? minusPi - turned : turned;
+    const f32 sin0 = nn::util::detail::SinCoefficients[0];
+    const f32 cos0 = nn::util::detail::CosCoefficients[0];
+    if (work->m_Num <= 0) {
+        return;
+    }
     wld::fld::nannpc::MassNpc* npcPtr = wld::fld::nannpc::GetMassWork().table.get();
     for (s32 i = 0; i < work->m_Num; i++, npcPtr++) {
         BomOne& bom = work->m_Boms[i];
@@ -549,12 +571,15 @@ void bom_01::updateCrowd() {
             f32 height = RandStep(36.0f, 37.0f);
             f32 offset = height - 26.0f;
             // The ring of points is tilted 40 degrees.
-            f32 s2 = math::SinDeg(-40.0f);
-            f32 c = math::CosDeg(-40.0f);
+            // FAKE: (docs/FAKES.md) both are math::SinDeg(-40.0f), and c is math::CosDeg(-40.0f).
+            f32 c;
+            f32 s2;
+            const f32 s = math::SinCosReduced(&s2, &c, turned, lower, halfPi, sin0, cos0);
             f32 sinA = math::SinDeg(around);
             f32 cosA = math::CosDeg(around);
             math::Vec3 ring(c * sinA - s2 * 0.0f, c * 0.0f + s * sinA, -cosA);
-            math::Vec3 target = math::Vec3(offset, height, 0.0f) + (s_StayCenter + ring * radius);
+            math::Vec3 onRing = s_StayCenter + ring * radius;
+            math::Vec3 target = math::Vec3(offset, height, 0.0f) + onRing;
             f32 speed = RandStep(0.3f, 0.4f) * 0.7f;
             f32 gravity = RandStep(0.01f, 0.02f);
             JumpTo(target.get_x(), target.get_y(), target.get_z(), speed, gravity, i, 4);
@@ -582,12 +607,14 @@ void bom_01::updateCrowd() {
                     break;
                 }
             }
-            JumpTo(x, y, z, RandStep(3.0f, 3.0f) * 0.1f, RandStep(0.1f, 0.1f) * 0.1f, i, 5);
+            f32 speed = RandStep(3.0f, 3.0f) * 0.1f;
+            f32 gravity = RandStep(0.1f, 0.1f) * 0.1f;
+            JumpTo(x, y, z, speed, gravity, i, 5);
             BomOne& jumping = g_Bom->m_Disp->m_Boms[i];
             wld::fld::nannpc::MassNpc& jumpNpc = wld::fld::nannpc::GetMassWork().table[i];
             jumping.m_Turn = true;
             jumping.m_TurnFrames = jumping.m_Frames;
-            jumping.m_TurnRotY = math::Randf(-180.0f, 180.0f);
+            jumping.m_TurnRotY = math::Randf(360.0f) - 180.0f;
             jumping.m_TurnDir = math::Randf(1000.0f) < 500.0f ? 90.0f : 270.0f;
             jumping.m_TurnFrom = jumpNpc.dir;
             break;
@@ -599,10 +626,14 @@ void bom_01::updateCrowd() {
         case BOM_STATE_JUMP: {
             // One frame of the jump: up and down by gravity, along the ground to the target.
             f32 dt = pouch::g_PouchData->fieldTimeStep;
-            f32 accel = dt * -bom.m_Gravity;
-            npc.pos.set_y(posY + dt * bom.m_SpeedY + (dt * accel) * 0.5f);
+            const f32 fall = -bom.m_Gravity;
+            f32 y = posY + dt * bom.m_SpeedY;
+            f32 accel = dt * fall;
+            npc.pos.set_y((dt * accel) * 0.5f + y);
             bom.m_SpeedY += accel;
-            f32 angle = wld::AngleABf(0.0f, 0.0f, bom.m_Target.get_x() - npc.pos.get_x(), bom.m_Target.get_z() - npc.pos.get_z());
+            const f32 fromX = npc.pos.get_x();
+            const f32 fromZ = npc.pos.get_z();
+            f32 angle = wld::AngleABf(0.0f, 0.0f, bom.m_Target.get_x() - fromX, bom.m_Target.get_z() - fromZ);
             f32 step = dt * bom.m_Speed;
             f32 rad = angle * math::PI / 180.0f;
             npc.pos.set_x(npc.pos.get_x() + step * nn::util::SinEst(rad));

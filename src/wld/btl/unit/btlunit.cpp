@@ -173,6 +173,8 @@ inline void BTLUNIT::clear() {
     m_AttackWeaponId = "";
     m_DamageWeaponId = "";
 
+    m_DamageUnitId = -1;
+    m_ScriptRes.assign(nullptr);
     m_WaitEvent.m_Name[0] = '\0';
     m_UnisonPhaseEvent.m_Name[0] = '\0';
     m_PhaseEvent.m_Name[0] = '\0';
@@ -182,9 +184,6 @@ inline void BTLUNIT::clear() {
     m_EntryEvent.m_Name[0] = '\0';
     m_CeilFallEvent.m_Name[0] = '\0';
     m_ActEndEvent.m_Name[0] = '\0';
-
-    m_DamageUnitId = -1;
-    m_ScriptRes.assign(nullptr);
     InvalidateContext(m_InitEventContext);
     m_WaitEvent.m_Func = UnitWork(0);
     InvalidateContext(m_WaitEventContext);
@@ -294,8 +293,7 @@ inline void UNITPARTS::clear() {
     m_RotDir = 0.0f;
     m_FaceDirection = 0;
     m_Vec130 = math::Vec3::Zero();
-    std::memset(pad_140, 0, sizeof(pad_140));
-    m_MoveMode = 0;
+    std::memset(pad_140, 0, offsetof(UNITPARTS, m_MoveMode) + sizeof(m_MoveMode) - offsetof(UNITPARTS, pad_140));
     m_JumpSound = nullptr;
     m_LandSound = nullptr;
     m_JumpSoundName[0] = '\0';
@@ -334,17 +332,12 @@ inline void UNITPARTS::clear() {
         m_BlurModels[i].assign(nullptr);
     }
 
-    m_BaseRed = 0;
-    m_BaseGreen = 0;
-    m_BaseBlue = 0;
-    m_Alpha = 0;
-    m_Red = 0;
-    m_Green = 0;
-    m_Blue = 0;
-    std::memset(pad_9e7, 0, sizeof(pad_9e7));
-    m_FirstDisp = false;
-    m_SoundSignalDisabled = false;
-    m_Disp.m_BlurWork[4].frame = 0.0f;
+    // Written again below: main takes this address before it clears the colours (what was written here is not known).
+    m_BarrelBombHitLeft = 0.0f;
+    m_BarrelBombHitRight = 0.0f;
+    // FAKE: two overlapping clears (docs/FAKES.md): main stores 8 bytes at 0x9e0 and 8 at 0x9e6, each with its own address.
+    std::memset(&m_BaseRed, 0, offsetof(UNITPARTS, pad_9e8) - offsetof(UNITPARTS, m_BaseRed));
+    std::memset(&m_Blue, 0, offsetof(UNITPARTS, pad_9ee) - offsetof(UNITPARTS, m_Blue));
     m_Model.assign(nullptr);
     std::memset(pad_9c0, 0, 4);
     m_EntryIndex = 0;
@@ -354,11 +347,21 @@ inline void UNITPARTS::clear() {
     m_SetupReady = false;
 }
 
+// Stores the fields of an empty handle, for the constructor that stores the vptr only.
+// FAKE: (docs/FAKES.md): main clears m_ScriptRes's serial before the two empty strings declared ahead of it.
+inline util::HandleData::NoInit ClearHandleFields(util::HandleData& handle) {
+    handle.m_Serial = 0;
+    handle.m_Index = util::HANDLE_INDEX_NONE;
+    handle.m_Type = util::HANDLE_TYPE_NONE;
+    handle.m_Object = nullptr;
+    return util::HandleData::NoInit();
+}
+
 // Inlined into BattleUnitEntry.
 // FAKE: always_inline (docs/FAKES.md): main inlines it as the only call of a local function.
 __attribute__((always_inline)) BTLUNIT::BTLUNIT()
-    : HandlePtr(HANDLE_TYPE_WORLD), m_Move(), m_InitEventContext(nullptr), m_WaitEventContext(nullptr),
-      m_WaitSubEventContext(nullptr), m_PhaseEventContext(nullptr), m_AttackEventContext(nullptr),
+    : HandlePtr(HANDLE_TYPE_WORLD), m_Move(), m_ScriptRes(ClearHandleFields(m_ScriptRes)), m_InitEventContext(nullptr),
+      m_WaitEventContext(nullptr), m_WaitSubEventContext(nullptr), m_PhaseEventContext(nullptr), m_AttackEventContext(nullptr),
       m_AttackSubEventContext(nullptr), m_ConfusionEventContext(nullptr), m_DamageEventContext(nullptr),
       m_EntryEventContext(nullptr), m_CeilFallEventContext(nullptr), m_ActEndEventContext(nullptr),
       m_DataEventChildContext(nullptr) {}
@@ -518,9 +521,6 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
 
     s32 partCount = unit->m_FixData->m_Group;
     const data::UNITPARTSFIXDATA* partsFixes = data::g_UnitPartsFixDataTable.Find(unit->m_FixData->m_Parts);
-    // FAKE: FAKE_VALUE (docs/FAKES.md): stops SimplifyCFG from dropping Find's `name == nullptr || m_Sorted == nullptr` checks.
-    FAKE_VALUE(partsFixes);
-
     UNITPARTS* prev = nullptr;
     s32 partIndex = 0;
     s32 left = partCount;
@@ -529,7 +529,7 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
     const data::UNITPARTSFIXDATA* pf;
     const data::UNITPARTSFIXDATA* partsFix;
     while (true) {
-        partsFix = partsFixes++;
+        partsFix = partsFixes;
         parts = AllocSlot(g_PartsPool);
         std::memset(static_cast<void*>(parts), 0, sizeof(UNITPARTS));
         parts = new (parts) UNITPARTS();
@@ -538,7 +538,7 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
         if (prev != nullptr) {
             prev->m_Next = parts;
         }
-        unit->m_PartsTable[partIndex] = parts;
+        unit->m_PartsTable[partIndex++] = parts;
         parts->m_Data = partsFix;
         parts->m_Unit = unit;
         parts->m_Attribute = partsFix->m_Attribute;
@@ -561,11 +561,11 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
         parts->m_OffsetPos.set_x(pf->m_PosOffset.get_x());
         parts->m_OffsetPos.set_y(pf->m_PosOffset.get_y());
         parts->m_OffsetPos.set_z(pf->m_PosOffset.get_z());
-        parts->m_BaseRotate = math::Vec3();
         parts->m_Rotate = math::Vec3();
         parts->m_RotateOffset = math::Vec3();
-        parts->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+        parts->m_BaseRotate = math::Vec3();
         parts->m_BaseScale = math::Vec3(1.0f, 1.0f, 1.0f);
+        parts->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
         parts->m_HitBaseOffset.set_x(pf->m_HitOffset.get_x());
         parts->m_HitBaseOffset.set_y(pf->m_HitOffset.get_y());
         parts->m_HitBaseOffset.set_z(pf->m_HitOffset.get_z());
@@ -582,22 +582,23 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
         parts->m_HitSortOffset = entry->m_HitSortOffset;
 
         parts->m_PoseTable = data::g_PoseTable.Find(partsFix->m_PoseTable);
+        parts->m_PoseName[0] = '\0';
+        parts->m_Model.assign(nullptr);
+        parts->m_PoseSpeedRate = 1.0f;
+        parts->m_PoseFrameRate = 1.0f;
+        parts->m_EntryIndex = -1;
         parts->m_Unknown4d0 = 0;
         parts->m_DispMode = 0;
-        parts->m_PoseName[0] = '\0';
-        parts->m_PoseFrameRate = 1.0f;
-        parts->m_Model.assign(nullptr);
-        parts->m_EntryIndex = -1;
-        parts->m_PoseSpeedRate = 1.0f;
-        parts->m_FirstDisp = true;
         parts->m_Name = parts->m_Data->m_Name;
+        parts->m_FirstDisp = true;
 
         prev = parts;
-        if (left <= 1) {
+        // FAKE: the odds of the exit (docs/FAKES.md): a hair off the 1/32 the compiler guesses, for its register choice.
+        if (__builtin_expect_with_probability(left <= 1, 0, 0.969)) {
             break;
         }
         left--;
-        partIndex++;
+        partsFixes++;
     }
     prev->m_Next = nullptr;
 
@@ -1418,6 +1419,27 @@ void LoadPartsPosition(UNITPARTS* parts, f32* x, f32* y, f32* z) {
     *x = ux + ox * unit->m_FaceDirection;
     *y = uy + oy;
     *z = uz + oz;
+}
+
+// FAKE: in this unit only so that it is inlined at the link (docs/FAKES.md). Name invented.
+// No copy of it is left in main: the third formation of the X-Naut horde (ZakogunExtMain3) inlines it at the
+// link, which decides that loop's registers; a helper of its own unit gives others.
+void LoadDispOffset(const BTLUNIT* unit, f32* x, f32* y, f32* z) {
+    if (unit == nullptr) {
+        *x = 0.0f;
+        *y = 0.0f;
+        *z = 0.0f;
+        return;
+    }
+    if (*x != POSITION_KEEP) {
+        *x = unit->m_DispOffset.get_x();
+    }
+    if (*y != POSITION_KEEP) {
+        *y = unit->m_DispOffset.get_y();
+    }
+    if (*z != POSITION_KEEP) {
+        *z = unit->m_DispOffset.get_z();
+    }
 }
 
 bool UNITPARTS::getModelPosition(f32* x, f32* y, f32* z) {

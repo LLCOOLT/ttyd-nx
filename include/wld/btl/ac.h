@@ -411,6 +411,14 @@ struct SacZubaStarCut {
 };
 static_assert(sizeof(SacZubaStarCut) == 0x70);
 
+// The speed of the bakugame's Shy Guy.
+// FAKE (docs/FAKES.md): a Vec4 whose constructor is in seq_phase.cpp, so that the vectors before it are cleared
+// together with it only at the link, after the resource handle's serial (BattleWork::init).
+struct SacHeihoVel : public math::Vec4 {
+    __attribute__((visibility("hidden"))) SacHeihoVel();
+    using math::Vec4::operator=;
+};
+
 // The muki game's cursor (its position, the ends of its move and its scale), a struct for the same reason.
 struct SacMukiCursor {
     math::Vec3 m_Pos;    // 0x00
@@ -980,7 +988,7 @@ public:
     math::Vec4 m_BakuHeihoPos;   // 0x2cb0
     math::Vec4 m_BakuHeihoFrom;  // 0x2cc0
     math::Vec4 m_BakuHeihoTo;    // 0x2cd0
-    math::Vec4 m_BakuHeihoVel;   // 0x2ce0
+    SacHeihoVel m_BakuHeihoVel;  // 0x2ce0
     s32 m_BakuHeihoAnime;       // 0x2cf0
     s32 m_BakuHeihoAnimeShown;  // 0x2cf4
     res::ResHandle m_BakuHeihoRes;           // 0x2cf8

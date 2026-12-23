@@ -118,4 +118,11 @@ void ShaderVariations::setOptions(const Combination& combination, s32 level) {
     }
 }
 
+// FAKE: out of line here, so that ReflectionObj::draw inlines it only at the link (docs/FAKES.md).
+void ShaderVariations::Combination::add(s32 value, s32 count) {
+    m_Values[m_Depth++] = value;
+    m_Index += m_Stride * value;
+    m_Stride *= count;
+}
+
 }  // namespace gfx
