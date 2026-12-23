@@ -330,14 +330,10 @@ static math::Vec3 s_BasePos(190.0f, -14.0f, 2.0f);
 // Turns every crowd NPC of the boss back to the front.
 // 0x7100a676a0
 static void MoamoaRYReset() {
-    auto* moamoa = rsh_06::g_Moamoa;
-    if (moamoa->m_PartCount > 0) {
-        wld::fld::nannpc::MassNpc* table = wld::fld::nannpc::GetMassWork().table.get();
-        wld::fld::nannpc::MassNpc* npc = table;
-        for (s32 i = 0; i < moamoa->m_PartCount; i++, npc++) {
-            npc->ry = 0.0f;
-            npc->reqRy = 0.0f;
-        }
+    for (s32 i = 0; i < rsh_06::g_Moamoa->m_PartCount; i++) {
+        wld::fld::nannpc::MassNpc* npc = &wld::fld::nannpc::GetMassWork().table[i];
+        npc->ry = 0.0f;
+        npc->reqRy = 0.0f;
     }
     as::Context::current()->done();
 }

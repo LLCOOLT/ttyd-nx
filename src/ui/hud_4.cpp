@@ -926,8 +926,7 @@ __attribute__((noinline)) void StatusFlashCoin() {
     }
 }
 
-// FAKE: noinline: the script natives of both files call it out of line.
-__attribute__((noinline)) void StatusFlashStarPoint() {
+void StatusFlashStarPoint() {
     if (Layer* status = g_Manager->findBind("Info_Status")) {
         PlayStatusAnim(status, "Info_Status_Change_Sp", 7);
     }
