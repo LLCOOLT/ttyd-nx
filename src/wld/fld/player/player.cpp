@@ -2539,7 +2539,7 @@ static inline void LoadPosition(math::Vec3* out, const math::Vec3& pos) {
 }
 
 /** The number of elements. */
-// FAKE: element count from the raw byte span, as in pera_calculator_no_flip_for_pera_dir_check.cpp: the division is not
+// FAKE: element count from the raw byte span, as in script_func.cpp: the division is not
 // exact, so the loop guard compares with 0x100000000.
 template <typename T>
 static inline s32 RawCount(const std::vector<T>& v) {

@@ -146,7 +146,7 @@ void SetAlbedoAndEmission_Internal(ChrHandle handle, bool all_model, math::Vec3&
             if (slot.object != nullptr && slot.serial == serial) {
                 Chr* chr = static_cast<Chr*>(slot.object);
                 if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
-                    // FAKE: opaque pre-link clobber guard (pera_calculator_no_flip_for_pera_dir_check.cpp);
+                    // FAKE: opaque pre-link clobber guard (script_func.cpp);
                     // prevents pre-link GVN from devirtualizing each(model) while ThinLTO removes the guard
                     // before post-link GVN and PostGenericScheduler.
                     if (wld::chr::IsAlbedoPrelinkGuard()) {

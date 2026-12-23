@@ -124,7 +124,7 @@ Rule s_Rules[19] = {
 
 /** The fighter table for the story so far. */
 static inline const FighterData* GetFighters() {
-    // FAKE: CompareNo never reads its object and main passes none (as in ui/hud.cpp's
+    // FAKE: CompareNo never reads its object and main passes none (as in ui/hud/win_main.cpp's
     // CompareEvent): an object that is never set gives that.
     const pouch::GswEvent* event;
     if (event->CompareNo(as::string("STG3_34").c_str()) == -1) {

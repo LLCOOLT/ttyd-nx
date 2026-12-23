@@ -1,6 +1,6 @@
 #pragma once
 
-// The layouts of the pause menu (built by winModelInit and winOpen in unit ui/hud). Member names follow the
+// The layouts of the pause menu (built by winModelInit and winOpen in src/ui/hud/win_main.cpp). Member names follow the
 // layout each member loads. Which members are arrays
 // shows in the destructor (one base register per array) and in the unit's initialiser, which keeps a loop
 // only for the hundred item units.
@@ -345,7 +345,7 @@ void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 row, s32
                       s32 visible, s32 rows);
 
 
-// ---- The log's lists and memo, the units and the open letter (src/ui/hud.cpp).
+// ---- The log's lists and memo, the units and the open letter (src/ui/hud/win_main.cpp).
 
 /**
  * Shows the units of the badge (`list` 0) or recipe (1) log list from row `top` of `columns`, and the preview

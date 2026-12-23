@@ -1,6 +1,6 @@
 #pragma once
 
-// The HUD's free functions and state (units ui/hud_4 and ui/hud/select_window), named after the ui::hud
+// The HUD's free functions and state (src/ui/hud/status_bar.cpp and select_window.cpp), named after the ui::hud
 // natives that call them.
 
 #include <stddef.h>
@@ -91,7 +91,7 @@ struct MonosiriData;
 
 /** A text of the log. */
 struct WinLogText {
-    s32 page;  // WIN_LOG_PAGE_* (ui/hud/hud_3.h): the page the button opens
+    s32 page;  // WIN_LOG_PAGE_* (ui/hud/win_root.h): the page the button opens
     std::string text;  // 0x8
     bool enabled;  // 0x20: the log's button for it can be chosen (winLogCursorMove)
     u8 pad_21[0x28 - 0x21];
@@ -487,7 +487,7 @@ const s32 STATUS_HP_DEFAULT = 0;
 const s32 STATUS_HP_MARIO = 1;
 const s32 STATUS_HP_PARTY = 2;
 
-/** The status bar's state (unit ui/hud_4). */
+/** The status bar's state (src/ui/hud/status_bar.cpp). */
 struct StatusWork {
     u16 flags;  // STATUS_*
     u8 pad_2[0x4 - 0x2];

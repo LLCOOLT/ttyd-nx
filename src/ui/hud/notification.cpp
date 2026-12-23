@@ -1,4 +1,4 @@
-// The HUD's notifications (inside the code the unit list calls wld/btl/ui/ui_layer).
+// The HUD's notifications (inside the code the unit list calls wld/btl/ui/ui_model).
 
 #include "ui/hud/notification.h"
 

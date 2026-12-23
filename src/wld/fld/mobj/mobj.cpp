@@ -112,7 +112,7 @@ extern template class util::FastAllocLite<wld::btl::effect::Effect, 0>;
 
 namespace ui {
 namespace hud {
-/** Keeps the status bar's flags in `keep` and sets `set` (defined in ui/hud_4.cpp). */
+/** Keeps the status bar's flags in `keep` and sets `set` (defined in ui/hud/status_bar.cpp). */
 void StatusChangeFlags(u16 keep, u16 set);
 }  // namespace hud
 }  // namespace ui

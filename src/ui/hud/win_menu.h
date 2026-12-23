@@ -1,6 +1,6 @@
 #pragma once
 
-// Helpers shared by the pause menu's units (src/ui/hud_3.cpp, src/ui/hud/win_mario.cpp,
+// Helpers shared by the pause menu's units (src/ui/hud/win_root.cpp, src/ui/hud/win_mario.cpp,
 // win_item.cpp, win_log.cpp): file-local in each of main's units.
 
 #include <cstring>
@@ -8,7 +8,7 @@
 #include "msg/manager.h"
 #include "snd/fade.h"
 #include "snd/snd.h"
-#include "ui/hud/hud_3.h"
+#include "ui/hud/win_root.h"
 #include "ui/hud/win_model.h"
 #include "ui/layer.h"
 #include "wld/fld/data/item_data.h"

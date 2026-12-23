@@ -1,4 +1,4 @@
-// The HUD manager's unit (inside the code the unit list calls wld/btl/ui/ui_layer): the base of the HUD items
+// The HUD manager's unit (inside the code the unit list calls wld/btl/ui/ui_model): the base of the HUD items
 // and the HUD manager.
 
 #include "ui/manager.h"

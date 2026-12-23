@@ -2320,8 +2320,8 @@ void SetupMapTextures(Chr* chr);
 // FAKE: helpers with the bodies of the chr/npc natives kept out of line in another unit, so that
 // ThinLTO inlines them only at the link, after the native's handle lookup (its null path stays in
 // front of their accesses). Direction::finishTurn (chr::FinishPera) and the animation slot teardown
-// (chr::DestroyAnime) are in pera_calculator_have_back_model.cpp; the paused-script test
-// (npc::IsPausedAction) in pera_calculator_no_flip_for_pera_dir_check.cpp.
+// (chr::DestroyAnime) are in pera_calculator.cpp; the paused-script test
+// (npc::IsPausedAction) in script_func.cpp.
 void FinishDirectionTurn(Direction& direction);
 void DestroyModelAnime(ModelCtrl& ctrl, s32 index);
 bool IsActionPaused(const ActionScripts* actions);

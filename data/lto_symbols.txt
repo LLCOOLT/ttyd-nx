@@ -85,7 +85,7 @@ extern _ZN4util14TypeDispatcherIbJEE12addfunc_bothIN9collision5shape3OBBENS4_7El
 extern _ZN4util14TypeDispatcherIbJEE12addfunc_bothIN9collision5shape7EllipseES5_JEEEvPFbRKT_RKT0_DpT1_E
 extern _ZTV9CTreeWiiU
 # snd::target::FxBase: main reaches its vtable through the GOT in fx_sample (FxSample ctor, FxBase D2);
-# with src/snd/fx/fx_sample_target_owner.cpp (FAKE copy linked after fx_sample).
+# with src/snd/fx/target_fx_base_copy.cpp (FAKE copy linked after fx_sample).
 extern _ZTVN3snd6target6FxBaseE
 direct _ZN3wld3fld6player9g_ManagerE
 direct _ZN3wld3fld5party9g_ManagerE
@@ -357,7 +357,7 @@ direct _Z11WaitMoveEndv
 direct _Z9GetcamDirv
 direct _Z9GetCamDirv
 direct _Z21WorldToScreenPositionRfS_S_
-# Script functions of script/btl/unit_2 (their registration records take their addresses).
+# Script functions of script/btl/unit_parts (their registration records take their addresses).
 direct _Z7BlendMMiiRKN2as6stringE
 direct _Z18CreateFloatLocatoriiRKN2as6stringE
 direct _Z14OffDecalShadowii
@@ -923,7 +923,7 @@ direct _Z9GetDeadSEN3wld3fld3npc9NpcHandleE
 direct _Z9GetTogeSEN3wld3fld3npc9NpcHandleE
 direct _Z9LoadModelRKN2as6stringE
 direct _Z13IsLoadedModelv
-# Script functions of script/chr_3 (their registration records take their addresses).
+# Script functions of script/chr_move (their registration records take their addresses).
 direct _Z7MovePosN3wld3chr9ChrHandleEffffif
 direct _Z7MovePosN3wld3chr9ChrHandleEffffRN4math23RoundedNonuniformSplineE
 direct _Z7MovePosN3wld3chr9ChrHandleEffffR12CScriptArray
@@ -1035,7 +1035,7 @@ direct _Z14CancelJumpFallN3wld3chr9ChrHandleE
 direct _Z10SetFlgJumpN3wld3chr9ChrHandleE
 direct _Z10SetFlgFallN3wld3chr9ChrHandleE
 direct _Z14SetFlgOnGroundN3wld3chr9ChrHandleE
-# Script functions of script/chr_4 (their registration records take their addresses).
+# Script functions of script/chr_direction (their registration records take their addresses).
 direct _Z10FixPeraDirN3wld3chr9ChrHandleEbb
 direct _Z7SetFlatN3wld3chr9ChrHandleEb
 direct _Z12LookToAroundN3wld3chr9ChrHandleERKN4math4Vec3Eb
@@ -1057,7 +1057,7 @@ direct _Z12ChaseForwardN3wld3chr9ChrHandleES1_ff
 direct _Z11ChaseHeightN3wld3chr9ChrHandleES1_f
 direct _Z7RunAwayN3wld3chr9ChrHandleES1_ii
 direct _Z13ForceFrontDirN3wld3chr9ChrHandleE
-# Script functions of script/chr_7 (their registration records take their addresses).
+# Script functions of script/chr_emotion (their registration records take their addresses).
 direct _Z7BikkuriN3wld3chr9ChrHandleEb
 direct _Z12BikkuriShortN3wld3chr9ChrHandleEb
 direct _Z9BikkuriExN3wld3chr9ChrHandleEfb
@@ -1072,7 +1072,7 @@ direct _Z21HatenaShortUpsideDownN3wld3chr9ChrHandleEb
 direct _Z17DirectBikkuriWaitRKN4math4Vec3Eb
 direct _Z22DirectBikkuriShortWaitRKN4math4Vec3Eb
 direct _Z16DirectHatenaWaitRKN4math4Vec3Eb
-# Script functions of script/chr_9 (their registration records take their addresses).
+# Script functions of script/chr_collision (their registration records take their addresses).
 direct _Z17CheckHitPlaceFlgsN3wld3chr9ChrHandleEi
 direct _Z21CheckHitPlaceFlgsAtoBN3wld3chr9ChrHandleES1_i
 direct _Z10GetHitSizeN3wld3chr9ChrHandleE
@@ -1093,7 +1093,7 @@ direct _Z10IsInBranchN3wld3chr9ChrHandleERN2as6stringES4_
 direct _Z16IsInWaterSurfaceN3wld3chr9ChrHandleE
 direct _Z14IsHitChrPlayerN3wld3chr9ChrHandleE
 direct _Z9GetHitChrN3wld3chr9ChrHandleE
-# Script functions of script/chr_5 (their registration records take their addresses).
+# Script functions of script/chr_motion (their registration records take their addresses).
 direct _Z11ChangeAnimeN3wld3chr9ChrHandleERKN2as6stringEib
 direct _Z11ChangeAnimeN3wld3chr9ChrHandleERKN2as6stringEibb
 direct _Z16ChangeAnimeXFadeN3wld3chr9ChrHandleERKN2as6stringEibf
@@ -1130,7 +1130,7 @@ direct _Z10IsFixAnimeN3wld3chr9ChrHandleE
 direct _Z16ChangeLightAnimeN3wld3chr9ChrHandleERKN2as6stringEi
 direct _Z17WaitLightAnimeEndN3wld3chr9ChrHandleEi
 direct _Z18SetLightAnimeSpeedN3wld3chr9ChrHandleEfi
-# Script functions of script/chr_8 (their registration records take their addresses).
+# Script functions of script/chr_follow (their registration records take their addresses).
 direct _Z9SetFollowN3wld3chr9ChrHandleES1_RKN2as6stringEbb
 direct _Z9SetFollowN3wld3chr9ChrHandleES1_b
 direct _Z9SetFollowN3wld3chr9ChrHandleERKN2as6stringES1_S5_b
@@ -1142,7 +1142,7 @@ direct _Z21ForceEnableFollowFadeN3wld3chr9ChrHandleE
 direct _Z22ClearRelativeFollowMtxN3wld3chr9ChrHandleE
 direct _Z28ClearRelativeFollowTranslateN3wld3chr9ChrHandleE
 direct _Z11ClearFollowN3wld3chr9ChrHandleE
-# Script functions of script/chr_11 (their registration records take their addresses).
+# Script functions of script/chr_model (their registration records take their addresses).
 direct _Z9GetLctRotN3wld3chr9ChrHandleERKN2as6stringE
 direct _Z16SetLongSsrTargetN3wld3chr9ChrHandleERKN2as6stringEb
 direct _Z17EntryVirtualSceneN3wld3chr9ChrHandleEbfb
@@ -1181,9 +1181,9 @@ direct _Z19SetEventFilterLayerN3wld3chr9ChrHandleEi
 direct _Z18SetExEmissionParamN3wld3chr9ChrHandleEff
 direct _Z22SetAlphaToTargetShapesN3wld3chr9ChrHandleEf
 direct _Z29SetSilhouetteVisibilitySourceN3wld3chr9ChrHandleE
-# Script functions of script/chr_13 (their registration records take their addresses).
+# Script functions of script/chr_on_screen (their registration records take their addresses).
 direct _Z10IsInScreenN3wld3chr9ChrHandleE
-# Script functions of script/chr_14 (their registration records take their addresses).
+# Script functions of script/chr_sound (their registration records take their addresses).
 direct _Z6PlaySEN3wld3chr9ChrHandleEN2as6stringEf
 direct _Z6PlaySEN3wld3chr9ChrHandleEN2as6stringES3_f
 direct _Z6PlaySEN3wld3chr9ChrHandleEN2as6stringEff
@@ -1205,7 +1205,7 @@ direct _Z15DisableHidingSEN3wld3chr9ChrHandleE
 direct _Z9StopAllSEN3wld3chr9ChrHandleEf
 direct _Z21SoundTriggerSetStringN3wld3chr9ChrHandleEN2as6stringE
 direct _Z17IsFootstepsTimingN3wld3chr9ChrHandleE
-# Script functions of script/player_2 (their registration records take their addresses).
+# Script functions of script/player_paper_mode (their registration records take their addresses).
 direct _Z13IsSlitModeAllv
 direct _Z14isSlitModeOnlyv
 direct _Z13IsRollModeAllv
@@ -1225,7 +1225,7 @@ direct _Z19IsAccessYShipCancelv
 direct _Z26EraseEffectForShipModeGamev
 direct _Z26DisablePaperModeBgmControlv
 direct _Z25EnablePaperModeBgmControlv
-# Script functions of script/player_3 (their registration records take their addresses).
+# Script functions of script/player_mode_change (their registration records take their addresses).
 direct _Z21BeginPartyAbilityStopv
 direct _Z19EndPartyAbilityStopv
 direct _Z18WaitStartPlaneModev
@@ -1979,7 +1979,7 @@ extern _ZN2as7Manager14executeContextERKNS_13ContextHandleEPN4math4Vec3E
 extern _ZN2as7Manager14executeContextERKNS_13ContextHandleEPPN4math4Vec3E
 extern _ZN2as7Manager14executeContextERKNS_13ContextHandleEPNS_6stringE
 extern _ZN2as7Manager14executeContextERKNS_13ContextHandleEPPNS_6stringE
-# src/ui/hud.cpp: the pause menu layouts, defined with the rest of the unit (its static initialiser).
+# src/ui/hud/win_main.cpp: the pause menu layouts, defined with the rest of the unit (its static initialiser).
 extern _ZN3wld3fld6player5state6HammerD0Ev
 extern _ZN3wld3fld6player5state4StopD0Ev
 extern _ZN3wld3fld6player5state4StopD2Ev
@@ -2261,7 +2261,7 @@ direct _ZN3wld3btl4unit10entry_clawE
 
 direct _ZN3wld3btl4unit21entry_lecture_frankliE
 direct _ZN3wld3btl4unit16act_mario_actorsE
-# The field state machine's exit fiber (src/wld/fld/state_exit_field.cpp): main clears it in the unit's static
+# The field state machine's exit fiber (src/wld/fld/state.cpp): main clears it in the unit's static
 # initializer, a store that link-time optimisation drops from an internalised global.
 extern _ZN3wld3fld11g_ExitFiberE
 direct s_KeyboardLanguage

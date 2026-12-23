@@ -75,9 +75,9 @@ GAME_FLAGS = ["--target=aarch64-linux-musl", "-fsigned-char", "-fno-builtin-bcmp
 # without LTO: it calls operator new/delete instead of inlining them and reaches its own vtables
 # through the GOT. These snd units are the game's own sound code, after the library, built with
 # LTO like the rest of the game.
-SND_GAME = ["battle", "battle_data", "custom_bgm", "custom_ff", "fnd/vec3", "fx/fx_sample", "fx/fx_sample_target_owner", "gobj", "gogo_s", "memory",
-            "proxy_mem_snd", "ray_voice", "sound3_d_engine_gogo_s", "target_elf_file", "target_file",
-            "target_sound3_d_engine", "target_vibration"]
+SND_GAME = ["battle", "battle_data", "custom_bgm", "custom_ff", "fnd/vec3", "fx/fx_sample", "fx/target_fx_base_copy", "gobj", "gogo_s", "memory",
+            "proxy_mem_snd", "ray_voice", "sound_3d_engine_gogo_s", "target_elf_file", "target_file",
+            "target_sound_3d_engine", "target_vibration"]
 
 # Per-area settings: (glob, header set, extra flags, LTO). The first match wins.
 # Header sets (docs/TOOLCHAIN.md):
@@ -101,7 +101,7 @@ AREAS = [
     # The rest of src/as (as::Variable, the script manager) is game code, built with LTO.
     ("src/as/string.cpp", "libcxx", GAME_FLAGS, False),
     # g3d's frame-controller play policies: SDK code linked as is (its -O3 tail duplication shows).
-    ("src/unknown/71001e8b18.cpp", "libcxx", GAME_FLAGS, False),
+    ("src/nn/g3d/play_policy.cpp", "libcxx", GAME_FLAGS, False),
     *[(f"src/snd/{name}.cpp", "libcxx", GAME_FLAGS, True) for name in SND_GAME],
     ("src/snd/**/*.cpp", "libcxx", GAME_FLAGS, False),
     # LibMessageStudio (msg/lms*.cpp): middleware built at -O2, as its label search shows (the

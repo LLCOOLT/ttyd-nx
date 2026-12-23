@@ -18,7 +18,7 @@
 
 namespace mri {
 
-/** The distance from (`x`, `z`) to (`cx`, `cz`), 0 for NaN; the same helper is in 710083ebf0.cpp. */
+/** The distance from (`x`, `z`) to (`cx`, `cz`), 0 for NaN; the same helper is in puni_core.cpp. */
 static inline f32 DistanceXZ(f32 x, f32 z, f32 cx, f32 cz) {
     float32x2_t dx0 = {x - cx, 0.0f};
     float32x2_t dz0 = {z - cz, 0.0f};

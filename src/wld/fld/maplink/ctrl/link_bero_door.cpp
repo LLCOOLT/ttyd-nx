@@ -24,7 +24,7 @@
 #include "snd/snd.h"
 #include "snd/sound_signal.h"
 #include "ui/hud/hud.h"
-#include "ui/hud/hud_3.h"
+#include "ui/hud/win_root.h"
 #include "ui/hud/items.h"
 #include "ui/hud/win_model.h"
 #include "ui/layer.h"

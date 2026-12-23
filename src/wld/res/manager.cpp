@@ -969,7 +969,7 @@ void Manager::loadScripts() {
 // FAKE: always_inline: main has it inline at both calls.
 __attribute__((always_inline)) static inline bool IsMujBeforeStg0_02() {
     // FAKE: CompareNo works on the global pouch and never reads its object; main passes none (as in
-    // src/ui/hud.cpp).
+    // src/ui/hud/win_main.cpp).
     const pouch::GswEvent* progress;
     if (static_cast<u32>(progress->CompareNo(as::string("STG0_02").c_str()) + 1) <= 1 &&
         strcmp(pouch::g_PouchData->courseName.c_str(), "muj") == 0) {

@@ -1788,7 +1788,7 @@
 0x71003f769c
 0x71003f7d20
 0x71003f7ed0
-0x71003fff90  _GLOBAL__sub_I_71003fd520.cpp (static initialiser: the two node-heap StandardAllocators)
+0x71003fff90  _GLOBAL__sub_I_system.cpp (static initialiser: the two node-heap StandardAllocators)
 0x71003ffffc  StringFind<const ItemData>::~StringFind (template)
 0x71004003e8  StringFind<const ItemData> deleting destructor (template)
 0x7100400480  StringFindSearchData<const ItemData>::~StringFindSearchData (template)
@@ -2002,7 +2002,7 @@
 0x71004eb7d0  _ZNSt3__17__sort4IRN3snd3fnd10StringFindIN3wld3btl4data10BATTLEPOSEEvE4LessEPPNS2_20StringFindSearchDataIS7_vEEEEjT0_SF_SF_SF_T_
 0x71004eb8e0  _ZNSt3__17__sort5IRN3snd3fnd10StringFindIN3wld3btl4data10BATTLEPOSEEvE4LessEPPNS2_20StringFindSearchDataIS7_vEEEEjT0_SF_SF_SF_SF_T_
 0x71004eba30  _ZNSt3__127__insertion_sort_incompleteIRN3snd3fnd10StringFindIN3wld3btl4data10BATTLEPOSEEvE4LessEPPNS2_20StringFindSearchDataIS7_vEEEEbT0_SF_T_
-0x71004eeb40  _GLOBAL__sub_I_hud_3.cpp (static initializer)
+0x71004eeb40  _GLOBAL__sub_I_win_root.cpp (static initializer)
 0x71005094d8  ResSlot<ResTexture>::ResSlot(const char*, bool)
 0x71005095f8  ResSlot<ResModel>::~ResSlot
 0x7100509714  ResSlot<ResLight>::~ResSlot
@@ -2572,7 +2572,7 @@
 0x710083b1a0  _GLOBAL__sub_I_ac_master.cpp (static initializer of src/wld/btl/unit/enemy/ac_master.cpp)
 0x710083ba1c  snd::RayVoice deleting destructor
 0x710083f520  _GLOBAL__sub_I_koburon.cpp (static initializer of src/wld/btl/unit/enemy/koburon.cpp)
-0x7100843f50  static initialiser of unknown/710083ebf0 (the name table of wld/fld/map/mri.h)
+0x7100843f50  static initialiser of script/puni/puni_core (the name table of wld/fld/map/mri.h)
 0x7100845ba0
 0x71008477f4
 0x7100848410
@@ -2590,13 +2590,13 @@
 0x710084a624
 0x710084f684
 0x710084f690
-0x71008505e0  _GLOBAL__sub_I_710084f2e0.cpp (static initializer of the mri.h header data)
-0x7100851bb0  _GLOBAL__sub_I_7100850f10.cpp (static initializer of the mri.h header data)
-0x7100853600  _GLOBAL__sub_I_71008524e0.cpp (static initializer of the mri.h header data)
-0x7100854f40  _GLOBAL__sub_I_7100853f30.cpp (static initializer of the mri.h header data)
-0x7100856360  _GLOBAL__sub_I_7100855870.cpp (static initializer of the mri.h header data)
-0x7100857c10  _GLOBAL__sub_I_7100856c90.cpp (static initializer of the mri.h header data)
-0x7100859110  _GLOBAL__sub_I_7100858540.cpp (static initializer of the mri.h header data)
+0x71008505e0  _GLOBAL__sub_I_puni_mode_parent.cpp (static initializer of the mri.h header data)
+0x7100851bb0  _GLOBAL__sub_I_puni_mode_exit.cpp (static initializer of the mri.h header data)
+0x7100853600  _GLOBAL__sub_I_puni_mode_change.cpp (static initializer of the mri.h header data)
+0x7100854f40  _GLOBAL__sub_I_puni_mode_mass.cpp (static initializer of the mri.h header data)
+0x7100856360  _GLOBAL__sub_I_puni_mode_normal.cpp (static initializer of the mri.h header data)
+0x7100857c10  _GLOBAL__sub_I_puni_mode_search.cpp (static initializer of the mri.h header data)
+0x7100859110  _GLOBAL__sub_I_puni_attack.cpp (static initializer of the mri.h header data)
 0x710085b130
 0x710085e0a0
 0x7100860380

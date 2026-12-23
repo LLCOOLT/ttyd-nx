@@ -1,5 +1,6 @@
 // wld::chr::PeraCalculator and its derived classes (how a paper model turns toward the camera),
-// with the members of wld::chr::Direction that use them.
+// with the members of wld::chr::Direction that use them. After them: what the player does as he accesses
+// something (wld::chr::Access) and a character's models (wld::chr::ModelCtrl and ModelSet).
 
 #include "fake.h"
 #include "wld/chr/pera_calculator.h"

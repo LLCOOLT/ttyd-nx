@@ -14,7 +14,7 @@
 #include "sys/time/manager.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/npc/manager.h"
-#include "wld/fld/state_exit_field.h"
+#include "wld/fld/state.h"
 #include "wld/gfx_obj.h"
 #include "wld/cam/manager.h"
 #include "wld/manager.h"

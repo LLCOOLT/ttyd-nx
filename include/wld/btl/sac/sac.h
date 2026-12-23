@@ -24,7 +24,7 @@ class UNITPARTS;
 }  // namespace unit
 
 // The heap the special moves' work buffers come from (also defined as s_NodeAllocator in
-// src/unknown/71003fd520.cpp).
+// src/wld/system.cpp).
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) nn::mem::StandardAllocator g_BattleAllocator;
 

@@ -33,7 +33,7 @@
 #include "snd/sound_signal.h"
 #include "sys/qqsort.h"
 #include "sys/system.h"
-#include "ui/hud/hud_3.h"
+#include "ui/hud/win_root.h"
 #include "ui/hud/items.h"
 #include "ui/hud/monosiri.h"
 #include "ui/hud/win_model.h"
@@ -138,7 +138,7 @@ void winLogListUpdate(WinWork* wp) {
 
 namespace {
 
-/** Where the story stands against the event called `name` (as src/ui/hud.cpp's CompareEvent). */
+/** Where the story stands against the event called `name` (as src/ui/hud/win_main.cpp's CompareEvent). */
 inline s32 CompareLogEvent(const as::string& name) {
     // FAKE: CompareNo works on the global pouch and never reads its object.
     const pouch::GswEvent* event;

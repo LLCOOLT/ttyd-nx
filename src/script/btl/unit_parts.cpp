@@ -1239,7 +1239,7 @@ static void JumpPartsSetting(s32 id, s32 parts, f32 count, f32 speed, f32 fallac
 
 /** The object a handle points at, or null once it is gone. */
 // FAKE: wld::Handle::get() with the handle's serial read into a local: the natives that reach a
-// part's model load it before the slot's, as in script/chr_11.
+// part's model load it before the slot's, as in script/chr_model.
 template <class T>
 static T* GetObject(const util::Handle<T>& handle) {
     if (handle.m_Index == util::HANDLE_INDEX_NONE) {

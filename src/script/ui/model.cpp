@@ -62,10 +62,10 @@ const s32 UseItemResult_Decide = 1;
 const s32 UseItemResult_Cancel = 2;
 const s32 UseItemResult_Menu = 3;
 
-/** The numbers the status bar would show now (src/ui/hud_4.cpp). */
+/** The numbers the status bar would show now (src/ui/hud/status_bar.cpp). */
 void GetStatusValues(StatusValues* values);
 
-/** The index of icon `name` in the HUD's icon archive (src/ui/hud.cpp). */
+/** The index of icon `name` in the HUD's icon archive (src/ui/hud/win_main.cpp). */
 s32 IconGetIndex(const char* name, bool is3d);
 
 /** The scene called `name` of the renderer, or null (src/ui/hud/select_window.cpp). */

@@ -30,7 +30,7 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-/** The battle's icon textures (defined in src/wld/btl/ui/ui_layer.cpp). */
+/** The battle's icon textures (defined in src/wld/btl/ui/ui_model.cpp). */
 extern fs::BntxFile* g_BattleIconFile;
 
 UIEnemyName::UIEnemyName(Manager* manager) : UIBase(manager), m_Names{} {}

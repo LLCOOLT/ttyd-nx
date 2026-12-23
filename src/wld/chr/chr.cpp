@@ -2505,7 +2505,7 @@ void Chr::setFollow(const ChrHandle& target, const FollowParam& param) {
 
 /**
  * Makes `chr` follow `target`'s locator `locator` (ignoreVisible off), for the natives chr::SetFollow
- * (src/script/chr_8.cpp).
+ * (src/script/chr_follow.cpp).
  */
 void FollowChr(Chr* chr, const ChrHandle& target, const char* locator, bool keepRelative, bool ignoreHit) {
     // Cleared up to ignoreHit first (boneLocal is left as is), then filled in.
@@ -4517,8 +4517,8 @@ void Chr::updateHit() {
     }
 }
 
-/** ForEachModel's model and current object (pera_calculator_no_flip_for_pera_dir_check.cpp). */
-// FAKE: ForEachModel's model and current object (pera_calculator_no_flip_for_pera_dir_check.cpp).
+/** ForEachModel's model and current object (script_func.cpp). */
+// FAKE: ForEachModel's model and current object (script_func.cpp).
 // Out of line here so that unit's loop has opaque calls when its own passes run: inline, the
 // per-unit -O3 passes split off an empty-list loop (partial unswitching) and fold the model
 // handle's null paths into a select, which main has neither of. The link (-O2) inlines both.
@@ -4530,8 +4530,8 @@ gfx::models::DefaultObj* ForEachModelGetObj(base::Model* model) {
     return model->getCurrentObj();
 }
 
-/** SetupAfterReflection's texture name (pera_calculator_no_flip_for_pera_dir_check.cpp). */
-// FAKE: SetupAfterReflection's texture name (pera_calculator_no_flip_for_pera_dir_check.cpp). Out of
+/** SetupAfterReflection's texture name (script_func.cpp). */
+// FAKE: SetupAfterReflection's texture name (script_func.cpp). Out of
 // line so the name's address is formed only at the link, after that unit's loop is rotated: its
 // LICM then puts it in the loop preheader as in main, not with the early-hoisted InitArg fields
 // (a register differs).

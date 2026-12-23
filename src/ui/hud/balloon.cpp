@@ -1,4 +1,4 @@
-// The HUD's access balloon (inside the code the unit list calls wld/btl/ui/ui_layer).
+// The HUD's access balloon (inside the code the unit list calls wld/btl/ui/ui_model).
 
 #include "ui/hud/balloon.h"
 

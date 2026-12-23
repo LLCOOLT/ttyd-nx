@@ -19,7 +19,7 @@
 #include "wld/fld/manager.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
-#include "wld/fld/state_exit_field.h"
+#include "wld/fld/state.h"
 #include "wld/manager.h"
 #include "wld/res/manager.h"
 #include "snd/snd.h"

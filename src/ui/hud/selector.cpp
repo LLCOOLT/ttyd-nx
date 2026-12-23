@@ -32,7 +32,7 @@
 #include "script/game.h"
 #include "script/johoya.h"
 #include "ui/hud/hud.h"
-#include "ui/hud/hud_3.h"
+#include "ui/hud/win_root.h"
 #include "ui/hud/select_window.h"
 #include "math/matrix.h"
 #include "math/vector.h"

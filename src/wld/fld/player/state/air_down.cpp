@@ -1,5 +1,5 @@
-// The state of the player falling or in the air (wld::fld::player::state::AirDown). AirUp has a unit of its
-// own (state/air_up.cpp).
+// The state of the player falling or in the air (wld::fld::player::state::AirDown). AirUp is in
+// air_up.cpp.
 #include "wld/chr/kind_cast.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/state.h"

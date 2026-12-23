@@ -136,7 +136,7 @@ const UIType* UICaption::getType() {
 namespace mri {
 
 // The maze of the current map (InitPuniCallback allocates it). Defined with its readers here:
-// the puni core (unknown/710083ebf0) reaches it through the GOT.
+// the puni core (script/puni/puni_core) reaches it through the GOT.
 PuniMaze* g_PuniMaze;
 
 /** The bounds from an origin lie one part in 2^26 beyond the edges of the cells. */

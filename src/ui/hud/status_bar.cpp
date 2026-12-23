@@ -1,4 +1,4 @@
-// The status bar of the HUD ("Info_Status": HP, FP, star power, coins; unit ui/hud_4). The silhouette
+// The status bar of the HUD ("Info_Status": HP, FP, star power, coins). The silhouette
 // resolver before it is gfx code in a unit of its own (src/gfx/filters/silhouette_resolver.cpp).
 
 #include <algorithm>
@@ -823,7 +823,7 @@ after_io_coin:
             }
             status->playAnim(open, 8, false, false, false);
             // FAKE: CompareNo works on the global pouch and never reads its object (as in
-            // ui/hud.cpp's CompareEvent): main passes no GswEvent object.
+            // ui/hud/win_main.cpp's CompareEvent): main passes no GswEvent object.
             const pouch::GswEvent* gsw;
             bool hasParty = static_cast<u32>(gsw->CompareNo(as::string("STG0_07").c_str())) < 2 ||
                             pouch::g_PouchData->party[1].joined;

@@ -716,7 +716,7 @@ static void ReplaceMapTexture(nn::g3d::MaterialObj* mat, int index) {
     }
 }
 
-// FAKE: opaque pre-link guard for SetAlbedoAndEmission_Internal (src/script/chr_11.cpp); ThinLTO
+// FAKE: opaque pre-link guard for SetAlbedoAndEmission_Internal (src/script/chr_model.cpp); ThinLTO
 // folds it to false before post-link GVN/PostGenericScheduler, keeping each(model) virtual via
 // mem::Manager::Alloc non-noalias without leaving an inline asm in bb.9.
 bool IsAlbedoPrelinkGuard() {

@@ -54,7 +54,7 @@ static inline bool IsFightable(const Puni& other) {
 
 /**
  * The nearest of the `count` characters from `first` that `puni` can fight, within reach on the
- * XZ plane, or null (puniModeChangeAttack's search, 71008524e0.cpp).
+ * XZ plane, or null (puniModeChangeAttack's search, puni_mode_change.cpp).
  */
 static inline Puni* SearchBattle(Puni* puni, Puni* first, s32 count) {
     f32 nearest = PUNI_BATTLE_SEARCH_MAX;
@@ -89,7 +89,7 @@ static inline Puni* SearchOpponent(Puni* puni) {
     if (((puni->m_Number ^ static_cast<u32>(g_PuniRetraceCount)) & 3) != 0) {
         return puni->m_Opponent;
     }
-    // The same search as puniModeChangeAttack's (71008524e0.cpp).
+    // The same search as puniModeChangeAttack's (puni_mode_change.cpp).
     Puni* found;
     if (puni->m_Flags & PUNI_FLAG_Mikata) {
         found = SearchBattle(puni, &PuniNo(TEKI_NUM), TEKI_KAZU);

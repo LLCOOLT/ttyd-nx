@@ -3,7 +3,7 @@
 #include "wld/fld/player/state.h"
 
 // The definitions of PlaneMode's statics, included only by the two files that build them (wld/curve_editor and
-// script/player_2).
+// script/player_paper_mode).
 namespace wld {
 namespace fld {
 namespace player {

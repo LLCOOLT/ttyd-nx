@@ -1,4 +1,4 @@
-// The pause menu's main loop, its tabs, sheets and sort window (unit ui/hud_3). The Mario, item, log and
+// The pause menu's main loop, its tabs, sheets and sort window. The Mario, item, log and
 // badge menus are separate units in main (their own throw helpers, lambda numbering and kept arguments):
 // src/ui/hud/win_mario.cpp, win_item.cpp, win_log.cpp. The battle data at the end of the range is in
 // src/wld/btl/data/data.cpp.
@@ -34,7 +34,7 @@
 #include "snd/sound_signal.h"
 #include "sys/qqsort.h"
 #include "sys/system.h"
-#include "ui/hud/hud_3.h"
+#include "ui/hud/win_root.h"
 #include "ui/hud/items.h"
 #include "ui/hud/monosiri.h"
 #include "ui/hud/win_model.h"
@@ -447,7 +447,7 @@ s32 winRootMain(WinWork* wp) {
         wp->tabs[0].msg = s_TabMsgs[WIN_MENU_MARIO];
         wp->tabCount = 1;
 
-        // FAKE: CompareNo never reads its object and main passes none (as in ui/hud.cpp's CompareEvent).
+        // FAKE: CompareNo never reads its object and main passes none (as in ui/hud/win_main.cpp's CompareEvent).
         const pouch::GswEvent* event;
         bool haveBadge =
             static_cast<u32>(event->CompareNo(as::string("STG0_17").c_str())) < 2 || CountBadges() > 0;

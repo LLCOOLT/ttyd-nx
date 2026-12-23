@@ -32,7 +32,7 @@ using wld::fld::party::PartyHandle;
 namespace wld {
 namespace fld {
 namespace party {
-/** The label of the hint the game gives now (src/unknown/7100aa3148.cpp). */
+/** The label of the hint the game gives now (src/wld/fld/party/party_hint.cpp). */
 std::string SelectHint();
 }  // namespace party
 }  // namespace fld

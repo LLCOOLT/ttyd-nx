@@ -219,7 +219,7 @@ public:
 
 private:
     /**
-     * The steps the tables hold (src/unknown/7100370d0c.cpp): blend one animation into the
+     * The steps the tables hold (src/nn/g3d/skeletal_anim_blender.cpp): blend one animation into the
      * result by the rotation mode and slerp/callback bits, and write the result into the local
      * matrices.
      */

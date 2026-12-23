@@ -25,7 +25,7 @@
 namespace wld {
 
 namespace chr {
-// FAKE: always false, seen only at link time (src/wld/chr/pera_calculator_no_flip_for_pera_dir_check.cpp).
+// FAKE: always false, seen only at link time (src/wld/chr/script_func.cpp).
 bool IsAlbedoPrelinkGuard();
 }  // namespace chr
 

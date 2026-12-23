@@ -94,7 +94,7 @@ public:
     hit::ShapeObj* addBox(std::string_view name, const Box& box, u32 group, u32 mask);
     /** The same for a sphere (src/wld/fld/col/manager.cpp). */
     hit::ShapeObj* addSphere(std::string_view name, const shape::Sphere& sphere, u32 group, u32 mask);
-    /** The same for an upright cylinder (hammer_states.cpp). */
+    /** The same for an upright cylinder (hammer.cpp). */
     hit::ShapeObj* addCylinder(std::string_view name, const shape::AACylinder& cylinder, u32 group, u32 mask);
     /** The same for a collision mesh (mobj.cpp). */
     hit::ShapeObj* addMesh(std::string_view name, const MeshDesc& desc, u32 group, u32 mask);

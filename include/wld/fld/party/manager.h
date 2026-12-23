@@ -86,10 +86,10 @@ static_assert(offsetof(Manager, m_CloudWindPowerMax) == 0x80, "Manager layout");
 // Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 
-/** Builds the partners' hint list from the hint table (in src/unknown/7100aa3148.cpp). */
+/** Builds the partners' hint list from the hint table (in src/wld/fld/party/party_hint.cpp). */
 void LoadHintData();
 /**
- * Loads the hints' script, party_hint.bin, in the current resource category (in src/unknown/7100aa3148.cpp,
+ * Loads the hints' script, party_hint.bin, in the current resource category (in src/wld/fld/party/party_hint.cpp,
  * where the handle is).
  */
 void LoadHintScript();

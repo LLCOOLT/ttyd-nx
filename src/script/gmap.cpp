@@ -23,7 +23,7 @@
 #include "wld/fld/gmap/manager.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/player/manager.h"
-#include "wld/fld/state_exit_field.h"
+#include "wld/fld/state.h"
 #include "wld/gfx_obj.h"
 #include "wld/cam/manager.h"
 #include "wld/manager.h"

@@ -1,6 +1,6 @@
 #pragma once
 
-// The pause menu's main loop and its item, badge, log and Mario menus (unit ui/hud_3). Names after the
+// The pause menu's main loop and its item, badge, log and Mario menus. Names after the
 // GameCube release's win_* files and the strings the code uses.
 
 #include <string>
@@ -47,7 +47,7 @@ const s32 WIN_LOG_FOOD = 6;
 /** Opens the tab before or after the open one. */
 void winTabPrev(WinWork* wp);
 void winTabNext(WinWork* wp);
-/** Shows the tabs' buttons with tab `menu` selected (src/ui/hud.cpp). */
+/** Shows the tabs' buttons with tab `menu` selected (src/ui/hud/win_main.cpp). */
 void winTabSelect(WinWork* wp, s32 menu);
 /**
  * The Mario menu's cursor places from the first special move on (WinWork + 0x1dc; one per move, Lct_Sp_Skill1
@@ -67,7 +67,7 @@ void winMarioSkillPush(WinWork* wp, s32 cursor);
 /** Sets up the menu of the open tab. */
 void winTabInit(WinWork* wp);
 /**
- * The party menu (src/ui/hud_2.cpp): its list of partners, made when the pause menu opens; its move buttons
+ * The party menu (src/ui/hud/win_party.cpp): its list of partners, made when the pause menu opens; its move buttons
  * put back and moved; its change buttons; the partners hidden as it closes; the move picture's window out.
  */
 void winPartyListMake(WinWork* wp);
@@ -332,7 +332,7 @@ const s32 WIN_LOG_PAGE_SOUND = 7;
 void winLogExit(WinWork* wp);
 s32 winLogMain(WinWork* wp);
 void winLogMain2(WinWork* wp);
-/** Places the crystal star page's stars turned to `angle`, and scrolls a log list (src/ui/hud.cpp). */
+/** Places the crystal star page's stars turned to `angle`, and scrolls a log list (src/ui/hud/win_main.cpp). */
 void winLogStarStonePlace(WinWork* wp, f32 angle);
 void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 topPrev, s32 cursor, s32 count,
                       s32 visible, s32 columns);

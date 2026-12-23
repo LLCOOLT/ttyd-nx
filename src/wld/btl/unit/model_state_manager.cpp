@@ -48,7 +48,7 @@ ModelStateManager::ModelStateManager(Model* model)
 ModelStateManager::~ModelStateManager() {}
 
 // FAKE: wld::Handle::get() with the handle's serial read into a local, as in the natives of
-// src/script/btl/unit_2.cpp that reach a part's model.
+// src/script/btl/unit_parts.cpp that reach a part's model.
 /** The object `handle` names, or null. */
 template <class T>
 static T* GetObject(const util::Handle<T>& handle) {

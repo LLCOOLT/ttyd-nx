@@ -1,6 +1,6 @@
 #pragma once
 
-// The world's small helpers of unit unknown/71003fd520 (after GameCube TTYD's system.c and
+// The world's small helpers (after GameCube TTYD's system.c and
 // countdown.c): trigonometry in degrees, random numbers, the key state, the sequence number and
 // the count-down's frame. wld::AngleABf is in wld/angle.h, qqsort in sys/qqsort.h.
 

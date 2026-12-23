@@ -41,7 +41,7 @@
 #include "wld/fld/player/player.h"
 #include "wld/handle.h"
 #include "wld/fld/find_function.h"
-#include "wld/fld/state_exit_field.h"
+#include "wld/fld/state.h"
 #include "sys/system.h"
 #include "wld/res/res.h"
 #include "wld/res/res_script.h"

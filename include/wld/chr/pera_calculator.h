@@ -4,7 +4,7 @@
 // Direction::m_PeraType: _Normal, _HaveBackModel, _NoFlip, _PaperMode, _Hammer, _DotMode,
 // _NoFlip_ForPeraDirCheck). Direction::setPeraType makes one (0x28 bytes) and keeps it at Direction + 0x80;
 // the base class is abstract. The turn is described by "side" numbers 0-5, each with an angle (tables in
-// src/wld/chr/pera_calculator_have_back_model.cpp): sides 1 and 2 face left (Direction::isLeft).
+// src/wld/chr/pera_calculator.cpp): sides 1 and 2 face left (Direction::isLeft).
 
 #include <cmath>
 

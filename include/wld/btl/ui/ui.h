@@ -2118,7 +2118,7 @@ static_assert(offsetof(Manager::Work, m_ExpandBuffer) == 0x154, "Manager::Work l
 template <>
 UIScript* Manager::getUI<UIScript>();
 
-/** Defined in src/wld/btl/ui/ui_layer.cpp; that of UIAC in another unit. */
+/** Defined in src/wld/btl/ui/ui_model.cpp; that of UIAC in another unit. */
 template <>
 UIAC* Manager::getUI<UIAC>();
 

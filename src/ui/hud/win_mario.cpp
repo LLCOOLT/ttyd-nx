@@ -1,4 +1,4 @@
-// The pause menu's Mario menu, a unit after src/ui/hud_3.cpp's:
+// The pause menu's Mario menu, a unit after src/ui/hud/win_root.cpp's:
 // winMarioMain's lambdas are $_0 and $_1 in main's RTTI, so the unit starts here.
 
 #include <algorithm>
@@ -31,7 +31,7 @@
 #include "snd/sound_signal.h"
 #include "sys/qqsort.h"
 #include "sys/system.h"
-#include "ui/hud/hud_3.h"
+#include "ui/hud/win_root.h"
 #include "ui/hud/items.h"
 #include "ui/hud/monosiri.h"
 #include "ui/hud/win_model.h"
@@ -74,7 +74,7 @@ __attribute__((weak)) void winMarioSkillPush(WinWork* wp, s32 cursor) {
 
 /**
  * The HUD's 2D scene among the renderer's objects ("fldScene2d"), which the Mario menu's windows are set up
- * in; out of line here, unlike the lookups of src/ui/hud.cpp. It returns the scene in a one-pointer class:
+ * in; out of line here, unlike the lookups of src/ui/hud/win_main.cpp. It returns the scene in a one-pointer class:
  * the value goes back in x0 as an integer, so the __dynamic_cast is a plain call (bl, then the shared
  * epilogue) and not a tail call, and the null object leaves with the pointer just loaded.
  */
@@ -327,7 +327,7 @@ inline s32 CountPresentPartners() {
 
 }  // namespace
 
-// g_MarioSkillWeapons (hud_3.h) is defined in another file, next to the battle weapon names of seq_command.h:
+// g_MarioSkillWeapons (win_root.h) is defined in another file, next to the battle weapon names of seq_command.h:
 // main reaches it through the GOT. Its entries, by
 // WIN_MARIO_CURSOR_SKILL order: "MARIO_WEAPON_GENKI0", "MARIO_WEAPON_DEKA", "MARIO_WEAPON_BAKUGAME",
 // "MARIO_WEAPON_MUKI", "MARIO_WEAPON_SCISSOR", "MARIO_WEAPON_GENKI1", "MARIO_WEAPON_SUKI",

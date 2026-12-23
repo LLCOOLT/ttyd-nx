@@ -37,7 +37,7 @@ namespace btl {
 namespace ui {
 
 // FAKE: a second module that refers to the nodes, so that the natives and the getUI specializations
-// (ui_layer.cpp) reach them through the GOT as in main.
+// (ui_model.cpp) reach them through the GOT as in main.
 __attribute__((used)) static const UIType* (*const s_StaticTypes[])() = {
     UIBase::GetStaticType,
     UIModel::GetStaticType,

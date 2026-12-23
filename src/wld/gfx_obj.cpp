@@ -1938,7 +1938,7 @@ void GfxObj::resetScene(Category category, s32 what) {
 }  // namespace wld
 
 namespace gfx {
-// FAKE: out-of-line helpers in src/unknown/71003b9134.cpp for GfxObj::finalize.
+// FAKE: out-of-line helpers in src/gfx/grid_light_probe.cpp for GfxObj::finalize.
 void ClearProbeSearchPaths(GridLightProbe* probes);
 void UnloadProbes(GridLightProbe* probes);
 }  // namespace gfx

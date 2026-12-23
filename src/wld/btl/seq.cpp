@@ -56,7 +56,7 @@ namespace btl {
 using unit::BTLUNIT;
 
 namespace ui {
-/** Copies `text` into announcement `work` (src/wld/btl/ui/ui_layer.cpp). */
+/** Copies `text` into announcement `work` (src/wld/btl/ui/ui_model.cpp). */
 void SetAnnounceText(Manager::Work& work, const char* text);
 }  // namespace ui
 

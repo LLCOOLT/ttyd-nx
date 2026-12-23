@@ -31,7 +31,7 @@ template class wld::base::StateManager<wld::btl::item::Item, wld::btl::item::Ite
 
 namespace wld {
 namespace chr {
-// FAKE: invented helper of pera_calculator_have_back_model.cpp.
+// FAKE: invented helper of pera_calculator.cpp.
 void BuildModelSet(ModelSet* set, base::Model* model, const char* name, s32 type);
 gfx::models::DefaultObj* ForEachModelGetObj(base::Model* model);
 }  // namespace chr

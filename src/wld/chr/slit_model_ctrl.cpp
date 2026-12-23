@@ -59,7 +59,7 @@ static inline void SetObjName(gfx::models::DefaultObj* obj, const char* name) {
     nn::util::Strlcpy(obj->m_Name, name != nullptr ? name : "<noname>", static_cast<int>(sizeof(obj->m_Name)));
 }
 
-// FAKE: the count from the raw byte span (as in pera_calculator_no_flip_for_pera_dir_check.cpp), so
+// FAKE: the count from the raw byte span (as in script_func.cpp), so
 // the loop guard is main's `cmp x9, x13, lsl #29` against 0x100000000.
 template <typename T>
 static inline s32 RawCount(const std::vector<T>& v) {

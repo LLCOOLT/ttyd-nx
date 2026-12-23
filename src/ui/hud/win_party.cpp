@@ -1,4 +1,4 @@
-// The pause menu's party menu (unit ui/hud_2): the wheel of partners and their moves.
+// The pause menu's party menu: the wheel of partners and their moves.
 
 #include <algorithm>
 #include <cmath>
@@ -21,7 +21,7 @@
 #include "snd/snd.h"
 #include "wld/btl/data/unit_data.h"
 #include "ui/hud/hud.h"
-#include "ui/hud/hud_3.h"
+#include "ui/hud/win_root.h"
 #include "ui/hud/items.h"
 #include "ui/hud/win_model.h"
 #include "ui/layer.h"

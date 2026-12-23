@@ -3680,7 +3680,7 @@ static void GetHitPosition(s32 id, s32 parts, f32& x, f32& y, f32& z) {
 }
 /** The object a handle points at, or null once it is gone. */
 // FAKE: wld::Handle::get() with the handle's serial read into a local, as in
-// src/script/btl/unit_2.cpp: the natives that reach the body's model load it before the slot's.
+// src/script/btl/unit_parts.cpp: the natives that reach the body's model load it before the slot's.
 template <class T>
 static T* GetObject(const util::Handle<T>& handle) {
     if (handle.m_Index == util::HANDLE_INDEX_NONE) {

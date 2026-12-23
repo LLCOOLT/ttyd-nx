@@ -1957,7 +1957,7 @@ static f32 GetProwlIntervalWithRandom(NpcHandle handle) {
     return dist(math::g_RandomEngine) + 1000.0f;
 }
 
-/** The walk core of the chr Walk* natives (src/script/chr_3.cpp). */
+/** The walk core of the chr Walk* natives (src/script/chr_move.cpp). */
 void WalkMain(wld::chr::ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSpline* rnsPos,
               math::Vec3 dir, bool height, f32 msec, f32 dist, bool alwaysWalk, const char* walkAnime,
               const char* runAnime);

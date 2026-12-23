@@ -1,6 +1,6 @@
 #pragma once
 
-// Intersection tests of segments, rays and boxes with triangles and planes (math/vec3, next to the
+// Intersection tests of segments, rays and boxes with triangles and planes (collision/collision_world, next to the
 // capsule-triangle test of global/c_collision_scene.h). The names are invented.
 
 #include "math/vector.h"

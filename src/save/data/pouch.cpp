@@ -298,7 +298,7 @@ const char* Pouch::save(s32 slot, const char* path) {
     if (slot != SLOT_TEMP) {
         // The settings remember the furthest story progress and who has joined.
         pouch::PouchData::SaveConfig& config = pouch::g_PouchData->config;
-        // FAKE: CompareNo never reads its object and main passes none (as in src/ui/hud.cpp).
+        // FAKE: CompareNo never reads its object and main passes none (as in src/ui/hud/win_main.cpp).
         const pouch::GswEvent* gsw;
         bool changed = gsw->CompareNo(as::string(std::string(config.configGswEvent).c_str()).c_str()) == 1;
         if (changed) {

@@ -1,5 +1,5 @@
-// wld::fld::player::state::Damage, Fall and Hammer with Player's hammer members (updateHammerDir,
-// updateHammerHit, endHammer, getMoveStickAngle) and HitShape::addCylinder.
+// The hammer: wld::fld::player::state::Hammer, Fall and Damage, with Player's hammer members (updateHammerDir,
+// updateHammerHit, endHammer, getMoveStickAngle) and collision::object::ObjRoot::addCylinder.
 
 #include "wld/chr/kind_cast.h"
 #include "wld/fld/chr_views.h"

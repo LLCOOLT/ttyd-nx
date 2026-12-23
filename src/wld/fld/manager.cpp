@@ -45,7 +45,7 @@
 #include "wld/fld/party/manager.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/sentai/puni/manager.h"
-#include "wld/fld/state_exit_field.h"
+#include "wld/fld/state.h"
 #include "wld/fld/system_event.h"
 #include "wld/manager.h"
 #include "wld/system.h"
@@ -1006,7 +1006,7 @@ bool IsAcMasterOpen(s32 index) {
     const UIAcMasterData* data = static_cast<const UIAcMasterData*>(entry);
     if (data->event != nullptr) {
         as::string event(data->event);
-        // FAKE: CompareNo never reads its object and main passes none (as in ui/hud.cpp's
+        // FAKE: CompareNo never reads its object and main passes none (as in ui/hud/win_main.cpp's
         // CompareEvent): an object that is never set gives that.
         const pouch::GswEvent* gswEvent;
         s32 order = gswEvent->CompareNo(event.c_str());

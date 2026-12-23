@@ -1,6 +1,6 @@
 // The field's state machine: wld::fld::StateManager and its states.
 
-#include "wld/fld/state_exit_field.h"
+#include "wld/fld/state.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -81,7 +81,7 @@
 #include "wld/system.h"
 
 namespace gfx {
-// FAKE: an out-of-line helper in src/unknown/71003b9134.cpp.
+// FAKE: an out-of-line helper in src/gfx/grid_light_probe.cpp.
 void SetProbeLevelId(GridLightProbe* probes, const char* id);
 }  // namespace gfx
 

@@ -14,13 +14,13 @@ namespace wld {
 namespace fld {
 namespace party {
 
-/** Starts the hint script (src/unknown/7100aa3148.cpp). */
+/** Starts the hint script (src/wld/fld/party/party_hint.cpp). */
 void StartHintCommand();
 // The thread "party_hint_command" of the hint script.
 // Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) as::ContextHandle g_HintContext;
 
-/** Three steps of SelectHint's script condition (src/unknown/7100aa3148.cpp). */
+/** Three steps of SelectHint's script condition (src/wld/fld/party/party_hint.cpp). */
 // FAKE: in this unit because main inlines them only at the link; their unit is not known.
 as::Script* FindHintScript(const as::ScriptHandle& handle);
 as::ScriptHandle GetHintScript(const as::ScriptHandle& handle);

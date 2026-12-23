@@ -715,6 +715,22 @@ def build_units(sg):
     return units
 
 
+def keep_names(ev, units, path):
+    """Units whose name in the present table is a file of src/ keep it: those names were given by hand."""
+    if not os.path.isfile(path):
+        return
+    with open(path, newline="") as f:
+        given = {int(r["Start"], 16): r["Unit"] for r in csv.DictReader(f)}
+    given = {start: name for start, name in given.items() if os.path.isfile(os.path.join(ROOT, "src", name + ".cpp"))}
+    for u in units:
+        u["name"] = given.get(BASE + ev.addrs[u["lo"]], u["name"])
+    seen = collections.Counter()
+    for u in units:
+        seen[u["name"]] += 1
+        if seen[u["name"]] > 1:
+            u["name"] += f"_{seen[u['name']]}"
+
+
 def end_addr(ev, i):
     """Address where function i's unit space ends: the next function's start (padding included)."""
     return ev.addrs[i + 1] if i + 1 < ev.n else len(ev.img.text)
@@ -755,6 +771,7 @@ def main():
     ev = Ev()
     sg = Segmenter(ev)
     units = build_units(sg)
+    keep_names(ev, units, os.path.join(ROOT, "data", "units.csv"))
     write_csv(ev, units, a.out)
     report(ev, units)
 

@@ -15,7 +15,7 @@ Tail* CreateTail(Chr* chr);
 /** The footprints of `chr` (wld/chr/footprints.cpp). */
 Footprints* CreateFootprints(Chr* chr);
 /**
- * Counts the balloon's time and kills its effect once it is up (wld/chr/pera_calculator_have_back_model.cpp).
+ * Counts the balloon's time and kills its effect once it is up (wld/chr/pera_calculator.cpp).
  */
 void UpdateEmotionBalloon(EmotionBalloon* balloon);
 

@@ -40,7 +40,7 @@ inline u64 TextureHandle(Manager* manager, const nn::gfx::DescriptorSlot& textur
 
 /**
  * nn::util::neon::MatrixInverse4x3 with its steps in the order apply has them (the copy in
- * wld/chr/pera_calculator_have_back_model.cpp).
+ * wld/chr/pera_calculator.cpp).
  */
 static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(

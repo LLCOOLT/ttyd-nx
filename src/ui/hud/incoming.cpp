@@ -20,7 +20,7 @@
 #include "wld/fld/manager.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
-#include "wld/fld/state_exit_field.h"
+#include "wld/fld/state.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 #include "gfx/shapes/text_pane.h"

@@ -1,7 +1,7 @@
 // The battle's sequence around the phases (after GameCube TTYD's battle_seq.c): the set-up and
 // the end of the battle, the first process of a phase, the waits for the units' events and the
 // start and the frame of the command input. Inside the code the unit list calls
-// wld/btl/ui/ui_layer.
+// wld/btl/ui/ui_model.
 
 #include <math.h>
 

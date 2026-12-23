@@ -1,6 +1,6 @@
 # The order in which the game's files are linked (configure.py): one file per line, its path below src/
 # without the extension. Every file of the link-time-optimised build must be listed once; configure.py
-# stops otherwise. (The sound library, src/as/string.cpp and src/unknown/71001e8b18.cpp are built
+# stops otherwise. (The sound library, src/as/string.cpp and src/nn/g3d/play_policy.cpp are built
 # without link-time optimisation. Their order means nothing, so they are not here.)
 #
 # The order decides code: the first file that defines a shared inline function or a vtable keeps it,
@@ -62,16 +62,16 @@ snd/custom_bgm
 snd/custom_ff
 snd/fnd/vec3
 snd/fx/fx_sample
-snd/fx/fx_sample_target_owner
+snd/fx/target_fx_base_copy snd/fx/fx_sample_target_owner
 snd/gobj
 snd/gogo_s
 snd/memory
 snd/proxy_mem_snd
 snd/ray_voice
-snd/sound3_d_engine_gogo_s
+snd/sound_3d_engine_gogo_s snd/sound3_d_engine_gogo_s
 snd/target_elf_file
 snd/target_file
-snd/target_sound3_d_engine
+snd/target_sound_3d_engine snd/target_sound3_d_engine
 snd/target_vibration
 msg/lms
 msg/lms_common
@@ -222,13 +222,13 @@ gfx/models/prim_obj
 gfx/models/scissor_obj
 gfx/monitor_component
 gfx/monitor_scene
-gfx/ocean_clip_component
+gfx/memory_pool_set gfx/ocean_clip_component
 gfx/off_screen_shadow_obj
 gfx/offscreen_component
 gfx/omni_shadow
 gfx/over_write_color
 gfx/over_write_color_component
-gfx/param_archive
+gfx/render_obj_exchange gfx/param_archive
 gfx/pera_obj_shadow
 gfx/pera_shadow_component
 gfx/planar_shadow_receiver
@@ -298,7 +298,7 @@ math/quat_ypr
 math/random
 math/random_engine
 math/rounded_nonuniform_spline
-math/vec3
+collision/collision_world
 math/vec4
 math/vector
 math/vector_members
@@ -350,26 +350,26 @@ script/btl/unit/lecture
 script/btl/unit/mario
 script/btl/unit/object
 script/btl/unit/party
-script/btl/unit_2
+script/btl/unit_parts
 script/btl/util
 script/btl/weapon
 script/cam
 script/cases
 script/chr
-script/chr_10
-script/chr_11
-script/chr_12
-script/chr_13
-script/chr_14
-script/chr_15
-script/chr_2
-script/chr_3
-script/chr_4
-script/chr_5
-script/chr_6
-script/chr_7
-script/chr_8
-script/chr_9
+script/chr_matrix
+script/chr_model
+script/chr_param
+script/chr_on_screen
+script/chr_sound
+script/chr_talk
+script/chr_access
+script/chr_move
+script/chr_direction
+script/chr_motion
+script/chr_display
+script/chr_emotion
+script/chr_follow
+script/chr_collision
 script/dbg
 script/dbg/text
 script/dou_10
@@ -423,8 +423,8 @@ script/nannpc
 script/npc
 script/party
 script/player
-script/player_2
-script/player_3
+script/player_paper_mode
+script/player_mode_change
 script/pouch
 script/rsh_00
 script/rsh_05
@@ -467,7 +467,7 @@ sys/fiber/fiber
 sys/proc/proc
 sys/qqsort
 sys/time/manager
-ui/hud
+ui/hud/win_main ui/hud
 ui/hud/balloon
 ui/hud/incoming
 ui/hud/keyboard
@@ -484,44 +484,44 @@ ui/hud/win_gallery
 ui/hud/win_item
 ui/hud/win_log
 ui/hud/win_mario
-ui/hud_2
-ui/hud_3
-ui/hud_4
+ui/hud/win_party
+ui/hud/win_root
+ui/hud/status_bar
 ui/layer
 ui/manager
 ui/software_keyboard
 ui/sound_signal_target
 ui/ui
-unknown/710021f3d8
-unknown/71003012b0
-unknown/71003275e0
-unknown/7100370d0c
-unknown/71003b0770
-unknown/71003b9134
-unknown/71003fd520
-unknown/71005678e0
-unknown/7100791180
-unknown/7100803350
-unknown/710083ebf0
-unknown/7100845320
-unknown/710084f2e0
-unknown/7100850f10
-unknown/71008524e0
-unknown/7100853f30
-unknown/7100855870
-unknown/7100856c90
-unknown/7100858540
-unknown/7100859a40
-unknown/710085ba60
-unknown/710085e9d0
-unknown/7100860cb0
-unknown/7100862450
-unknown/71008644f0
-unknown/71008c6068
-unknown/710090c990
-unknown/710096db60
-unknown/7100a8eadc
-unknown/7100aa3148
+collision/hit/segment_test
+as/number_typedefs
+main_loop unknown/71003275e0
+nn/g3d/skeletal_anim_blender
+gfx/darkness_filter_names
+gfx/grid_light_probe
+wld/system
+wld/fld/data unknown/71005678e0
+wld/btl/battle_drop
+script/puni/puni_util
+script/puni/puni_core
+mov/movie_audio_output_handler
+script/puni/puni_mode_parent
+script/puni/puni_mode_exit
+script/puni/puni_mode_change
+script/puni/puni_mode_mass
+script/puni/puni_mode_normal
+script/puni/puni_mode_search
+script/puni/puni_attack
+script/puni/puni_mode_away
+script/puni/puni_mode_battle
+script/puni/puni_mode_wind
+script/puni/puni_mode_enter
+script/puni/puni_mode_fall
+script/puni/puni_mode_bubble
+pouch/bounding_shape_positions
+wld/col/hammer_sweep
+msg/pm2_core
+script/puni/puni_crowd
+wld/fld/party/party_hint
 util/color
 util/handle
 util/notice/manager
@@ -613,8 +613,8 @@ wld/btl/ui/ui_guard
 wld/btl/ui/ui_help_ac
 wld/btl/ui/ui_keep_left
 wld/btl/ui/ui_key_assign
-wld/btl/ui/ui_layer
-wld/btl/ui/ui_layer_2
+wld/btl/ui/ui_model wld/btl/ui/ui_layer
+wld/btl/ui/ui_layer wld/btl/ui/ui_layer_2
 wld/btl/ui/ui_level_up
 wld/btl/ui/ui_message
 wld/btl/ui/ui_monosiri_target
@@ -846,8 +846,8 @@ wld/chr/hit_obj_passes
 wld/chr/key_control
 wld/chr/manager
 wld/chr/material
-wld/chr/pera_calculator_have_back_model
-wld/chr/pera_calculator_no_flip_for_pera_dir_check
+wld/chr/pera_calculator wld/chr/pera_calculator_have_back_model
+wld/chr/script_func wld/chr/pera_calculator_no_flip_for_pera_dir_check
 wld/chr/pera_model
 wld/chr/pera_model_foreach
 wld/chr/pr_base
@@ -980,8 +980,8 @@ wld/fld/party/state/stay
 wld/fld/party/state/stop
 wld/fld/party/state/walk
 wld/fld/party/trace
-wld/fld/player/air_states
-wld/fld/player/hammer_states
+wld/fld/player/state/air_down wld/fld/player/air_states
+wld/fld/player/state/hammer wld/fld/player/hammer_states
 wld/fld/player/manager
 wld/fld/player/player
 wld/fld/player/state/air_up
@@ -994,8 +994,8 @@ wld/fld/player/state/end_slit_mode
 wld/fld/player/state/hammer_kaiten
 wld/fld/player/state/hammer_kaiten_swing
 wld/fld/player/state/hip_attack
-wld/fld/player/state/jabara_grab
-wld/fld/player/state/jabara_hit_fall
+wld/fld/player/player_param wld/fld/player/state/jabara_grab
+wld/fld/player/state/jabara_grab wld/fld/player/state/jabara_hit_fall
 wld/fld/player/state/jabara_jump
 wld/fld/player/state/koopa_breath
 wld/fld/player/state/party_ability
@@ -1008,7 +1008,7 @@ wld/fld/player/state_manager
 wld/fld/player/states
 wld/fld/player/style
 wld/fld/sentai/puni/manager
-wld/fld/state_exit_field
+wld/fld/state wld/fld/state_exit_field
 wld/fld/system_event
 wld/gfx_obj
 wld/item/item_base

@@ -1,4 +1,4 @@
-// FAKE: this unit is not part of the original. It holds one more copy of snd::target::FxBase's vtable and
+// FAKE: this file is not part of the original. It holds one more copy of snd::target::FxBase's vtable and
 // type identity, linked after the one of fx/fx_sample.cpp, so that fx_sample reaches them through the
 // global offset table, as the original does.
 

@@ -32,7 +32,7 @@
 #include "wld/manager.h"
 #include "wld/res/manager.h"
 #include "ui/hud/hud.h"
-#include "ui/hud/hud_3.h"
+#include "ui/hud/win_root.h"
 #include "ui/hud/win_model.h"
 #include "as/manager.h"
 #include "eft/emitter.h"
@@ -581,7 +581,7 @@ namespace {
 
 }  // namespace
 
-/** Shows the tabs' buttons with tab `menu` selected (src/ui/hud.cpp). */
+/** Shows the tabs' buttons with tab `menu` selected (src/ui/hud/win_main.cpp). */
 void winTabSelect(WinWork* wp, s32 tab) {
     WinModel& model = g_WinModel;
     if (wp->shownMenus[0] != tab) {
@@ -2659,7 +2659,7 @@ void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 row, s32
 // after the layouts they work on (NAME_PROVENANCE.md).
 
 /**
- * The index of the icon called `name` in the HUD's icon archive, of its 3D set with `is3d` (unit ui/hud_4).
+ * The index of the icon called `name` in the HUD's icon archive, of its 3D set with `is3d` (src/ui/hud/status_bar.cpp).
  */
 s32 IconGetIndex(const char* name, bool is3d);
 

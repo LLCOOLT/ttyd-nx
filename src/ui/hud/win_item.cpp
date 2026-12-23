@@ -31,7 +31,7 @@
 #include "snd/sound_signal.h"
 #include "sys/qqsort.h"
 #include "sys/system.h"
-#include "ui/hud/hud_3.h"
+#include "ui/hud/win_root.h"
 #include "ui/hud/items.h"
 #include "ui/hud/monosiri.h"
 #include "ui/hud/win_model.h"

@@ -18,7 +18,7 @@
 
 /**
  * Moves `chr` from where it stood to its new position against the map: out of the walls, under the ceiling and onto
- * the floor, and enters what it hit in `results` (src/math/vec3.cpp; the name is invented).
+ * the floor, and enters what it hit in `results` (src/collision/collision_world.cpp; the name is invented).
  * `checkUpper`, `checkLower` and `checkSide` choose the tests for the ceiling, the floor and the walls, `mask` the
  * kinds of faces that are left out. A partner gets more rays than an NPC or an item. `wideRays`: the floor rays start at the
  * full half width. `noStep`: only floors up to 0.1 units above the feet count. `checkWaterSurface`: also looks for the

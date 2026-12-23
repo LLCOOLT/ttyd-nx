@@ -1,5 +1,5 @@
-// The unit after gfx::OceanClipComponent's destructor: gfx::MemoryPoolSet's pools and the start-up data
-// (scene::StartupData), with the unit's static initialiser.
+// gfx::MemoryPoolSet's pools and the start-up data (scene::StartupData), with the static initialiser that both
+// share.
 
 #include <cstring>
 #include <string>

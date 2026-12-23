@@ -1136,7 +1136,7 @@ HIDDEN bool TrailCore(ChrHandle handle, s32& work, math::Vec3 pos, bool height, 
     return moving;
 }
 
-// FAKE: the unchecked lookup reading the serial first, as some natives' code does (see chr_4.cpp).
+// FAKE: the unchecked lookup reading the serial first, as some natives' code does (see chr_direction.cpp).
 static Chr* LookupSerialFirst(const ChrHandle& handle) {
     u64 serial = handle.m_Serial;
     util::HandleSlot* slots = util::g_HandleSlots[handle.m_Type];

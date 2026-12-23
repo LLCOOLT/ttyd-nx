@@ -120,7 +120,7 @@ inline math::Vec3 EdgeCross(const math::Vec3& a, const math::Vec3& b) {
 namespace wld {
 namespace fld {
 namespace party {
-// The thread "party_hint_command" of the hint script (src/unknown/7100aa3148.cpp).
+// The thread "party_hint_command" of the hint script (src/wld/fld/party/party_hint.cpp).
 // Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) as::ContextHandle g_HintContext;
 }  // namespace party

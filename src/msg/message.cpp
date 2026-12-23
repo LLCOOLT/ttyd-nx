@@ -54,7 +54,7 @@
 #include "wld/fld/npc/npc.h"
 #include "wld/fld/party/party.h"
 #include "wld/fld/player/handle.h"
-#include "ui/hud/hud_3.h"
+#include "ui/hud/win_root.h"
 #include "wld/fld/item/data.h"
 #include "wld/manager.h"
 #include "wld/res/res.h"
