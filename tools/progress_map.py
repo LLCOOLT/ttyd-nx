@@ -326,9 +326,25 @@ def render_svg(p, width=960, height=540):
     return "\n".join(parts)
 
 
+def short_name(name):
+    """Class::function from a mangled name, without the argument types."""
+    m = re.match(r"_ZN?K?", name)
+    parts, s = [], name[m.end():] if m else ""
+    while n := re.match(r"\d+", s):
+        k = len(n.group()) + int(n.group())
+        parts.append(s[len(n.group()):k])
+        s = s[k:]
+        if not name.startswith("_ZN"):
+            break
+    return "::".join(parts) or name
+
+
 def render_html(p):
     with open(os.path.join(ROOT, "tools", "progress_map.html"), encoding="utf-8") as f:
         tpl = f.read()
+    rows, _ = load()
+    cells = [{k: v for k, v in c.items() if k not in ("ev", "cf")} for c in p["cells"]]
+    p = dict(p, cells=cells, todo=[[short_name(name), size] for _, q, size, name in rows if q not in DONE + ("L",)])
     data = json.dumps(p, separators=(",", ":")).replace("</", "<\\/")
     return tpl.replace("__DATA__", data)
 

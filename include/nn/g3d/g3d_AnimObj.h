@@ -78,9 +78,6 @@ public:
     virtual void Reserved1() = 0;
     virtual void Calculate() = 0;
 
-    // Restarts the default frame controller over [0, frameCount] (0x71001e8cf0).
-    void ResetFrameCtrl(int frameCount, bool loop);
-
     // The frame controller in use: its own, or one shared with others.
     ::gfx::AnimFrameCtrl* m_pFrameCtrl;       // 0x08
     ::gfx::AnimFrameCtrl m_DefaultFrameCtrl;  // 0x10
@@ -114,8 +111,6 @@ public:
 class SkeletalAnimObj : public ModelAnimObj {
 public:
     enum BindFlag {
-        BindFlag_Enabled = 0,
-        BindFlag_Disabled = 1,
     };
 
     // What the object is made for, and the work memory it takes.
@@ -154,7 +149,7 @@ public:
     // Plays `pRes` (0x71001f9040).
     void SetResource(const ResSkeletalAnim* pRes);
     bool HasResource() const { return m_pRes != nullptr; }
-    // Forgets the resource; the caller frees the buffer.
+    // Forgets the resource; the caller frees the buffer (inlined in main).
     void ResetResource() {
         m_pRes = nullptr;
         m_Flag &= ~1;
@@ -247,7 +242,7 @@ public:
     // Plays `pRes` (0x71001e8ef4).
     void SetResource(const ResBoneVisibilityAnim* pRes);
     bool HasResource() const { return m_pRes != nullptr; }
-    // Forgets the resource; the caller frees the buffer.
+    // Forgets the resource; the caller frees the buffer (inlined in main).
     void ResetResource() {
         m_pRes = nullptr;
         m_Flag &= ~1;
@@ -294,7 +289,7 @@ public:
     // Plays `pRes` (0x71001e9824).
     void SetResource(const ResMaterialAnim* pRes);
     bool HasResource() const { return m_pRes != nullptr; }
-    // Forgets the resource; the caller frees the buffer.
+    // Forgets the resource; the caller frees the buffer (inlined in main).
     void ResetResource() {
         m_pRes = nullptr;
         m_Flag &= ~1;
@@ -344,7 +339,7 @@ public:
     // Plays `pRes` (0x71001f1f74).
     void SetResource(const ResShapeAnim* pRes);
     bool HasResource() const { return m_pRes != nullptr; }
-    // Forgets the resource; the caller frees the buffer.
+    // Forgets the resource; the caller frees the buffer (inlined in main).
     void ResetResource() {
         m_pRes = nullptr;
         m_Flag &= ~1;

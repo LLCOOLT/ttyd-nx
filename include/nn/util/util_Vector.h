@@ -197,7 +197,7 @@ inline float32x4_t VectorNormalize(float* pOutLengthSquared, float32x4_t v) {
 // a x b: (y, z, x, w) * (z, x, y, w) - (z, x, y, w) * (y, z, x, w), lane by lane.
 // FAKE: always_inline. With plain `inline` clang defers inlining VectorCross into
 // Vec3::Cross when Cross sits at a cold call site (Player::checkEdge), so Cross gets
-// inlined there instead of staying a call. The SDK probably forces it (NN_FORCEINLINE).
+// inlined there instead of staying a call.
 __attribute__((always_inline)) inline float32x4_t VectorCross(float32x4_t a, float32x4_t b) {
     float32x4_t product = vmulq_f32(VectorSwizzle(a, detail::SwizzleYZ, detail::SwizzleXW),
                                     VectorSwizzle(b, detail::SwizzleZX, detail::SwizzleYW));
@@ -353,15 +353,13 @@ inline float32x4_t QuaternionNormalize(float* pOutLengthSquared, float32x4_t q) 
     return vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(vmulq_f32(q, rsqrt)), isSmall));
 }
 
-// `v` rotated by the quaternion: q * v * conjugate(q); w becomes 0. The SDK's VectorRotate takes
+// `v` rotated by the quaternion: q * v * conjugate(q); w becomes 0. It takes
 // the vector first: callers load it before the quaternion.
 inline float32x4_t VectorRotate(float32x4_t v, float32x4_t q) {
     const float32x4_t conjugateSign = {-1.0f, -1.0f, -1.0f, 1.0f};
     float32x4_t conjugate = vmulq_f32(q, conjugateSign);
     return VectorMaskW(QuaternionMultiply(q, QuaternionMultiply(v, conjugate)));
 }
-
-inline float32x4_t QuaternionRotate(float32x4_t q, float32x4_t v) { return VectorRotate(v, q); }
 
 // The rotation that takes the unit vector `from` to the unit vector `to`. When they point in
 // opposite directions (1 + dot at most FloatUlp) the result is (1, 0, 0, 0), a half turn about x.
@@ -607,20 +605,6 @@ inline float32x4x4_t MatrixInverse4x4(float* pOutDeterminant, const float32x4x4_
     inv.val[3] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(vmulq_f32(rcp, cof3)), isZero));
     *pOutDeterminant = det;
     return inv;
-}
-
-// The rotation matrix of a unit quaternion, for row vectors (v * M); the translation is 0.
-inline float32x4x4_t MatrixFromQuaternion(float32x4_t q) {
-    float x = vgetq_lane_f32(q, 0);
-    float y = vgetq_lane_f32(q, 1);
-    float z = vgetq_lane_f32(q, 2);
-    float w = vgetq_lane_f32(q, 3);
-    float32x4x4_t m;
-    m.val[0] = VectorSet(1.0f - 2.0f * (y * y + z * z), 2.0f * (x * y + z * w), 2.0f * (x * z - y * w), 0.0f);
-    m.val[1] = VectorSet(2.0f * (x * y - z * w), 1.0f - 2.0f * (x * x + z * z), 2.0f * (y * z + x * w), 0.0f);
-    m.val[2] = VectorSet(2.0f * (x * z + y * w), 2.0f * (y * z - x * w), 1.0f - 2.0f * (x * x + y * y), 0.0f);
-    m.val[3] = VectorZero();
-    return m;
 }
 
 // (x, y, z, 0) built lane by lane into a zero vector (`movi v.2d, #0; mov v.s[0..2]`), as the

@@ -69,7 +69,6 @@ private:
 };
 
 enum DescriptorPoolType {
-    DescriptorPoolType_BufferView = 0,
     DescriptorPoolType_TextureView = 1,
     DescriptorPoolType_Sampler = 2,
 };

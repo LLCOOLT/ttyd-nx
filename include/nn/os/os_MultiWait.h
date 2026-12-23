@@ -26,7 +26,7 @@ void FinalizeMultiWaitHolder(MultiWaitHolderType* holder);
 void LinkMultiWaitHolder(MultiWaitType* multiWait, MultiWaitHolderType* holder);
 void UnlinkMultiWaitHolder(MultiWaitHolderType* holder);
 
-// The SDK's inline WaitAny(event, event, ...): waits for any of the events with a holder each and
+// An inline WaitAny(event, event, ...): waits for any of the events with a holder each and
 // returns the index of the signalled one (read off mov::Movie::eventThread, which inlines it).
 namespace detail {
 

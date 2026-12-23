@@ -69,8 +69,6 @@ public:
     // (name invented).
     const class ResUserData* FindUserDataInline(const char* name) const;
     const char* GetName() const { return m_pName->chars; }
-    // The index of the user data called `name` in the dictionary (no check that the bone has one).
-    int FindUserDataIndex(const char* name) const { return m_pUserDataDic->FindIndex(name); }
     // The same for a name the bone is known to have (no check that it is there).
     int FindUserDataIndexUnverified(const char* name) const { return m_pUserDataDic->FindIndexUnverified(name); }
     // The names of the user data, or null.

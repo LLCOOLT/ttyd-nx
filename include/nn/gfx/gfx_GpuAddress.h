@@ -9,7 +9,6 @@ namespace gfx {
 
 enum ShaderStage {
     ShaderStage_Vertex = 0,
-    ShaderStage_Hull = 1,
     ShaderStage_Domain = 2,
     ShaderStage_Geometry = 3,
     ShaderStage_Pixel = 4,

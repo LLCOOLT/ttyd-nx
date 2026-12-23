@@ -1,7 +1,7 @@
 #pragma once
 
-// The perspective projection of the NintendoSDK's nn::util matrix math, NEON build. The SDK's
-// version is inline and forced (NN_FORCEINLINE): the game inlines it in every caller, including
+// The perspective projection of the NintendoSDK's nn::util matrix math, NEON build. The
+// game inlines it in every caller, including
 // math::Mtx44::PerspectiveFieldOfViewRightHanded and VirtualScene::calc. The name is ours (see
 // NAME_PROVENANCE.md).
 
@@ -13,7 +13,7 @@ namespace util {
 namespace neon {
 
 // A right-handed perspective projection (row vectors, z in [-1, 0] of w) in `*pOut`.
-// FAKE: always_inline (docs/FAKES.md): stands for the SDK's NN_FORCEINLINE; a plain `inline` is
+// FAKE: always_inline (docs/FAKES.md): main inlines every copy; a plain `inline` is
 // over the inliner's threshold and stays a call in VirtualScene::calc.
 __attribute__((always_inline)) inline void MatrixPerspectiveFieldOfViewRightHanded(float32x4x4_t* pOut, float fovy,
                                                                                   float aspect, float nearZ,

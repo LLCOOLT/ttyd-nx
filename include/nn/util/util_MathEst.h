@@ -1,6 +1,7 @@
 #pragma once
 
-// Fast trigonometric estimates from the NintendoSDK's nn::util. The game has the functions inlined, so only the constant tables they read survive as imports from nnSdk
+// Fast trigonometric estimates from the NintendoSDK's nn::util. The game has them
+// inlined, so only the constant tables they read survive as imports from nnSdk
 // (nn::util::detail::FloatPi, SinCoefficients, ...). Their bodies here are rebuilt from the
 // game's inlined copies; the function names follow the SDK's `...Est` naming (see NAME_PROVENANCE.md).
 
@@ -252,7 +253,7 @@ inline float32x4x4_t MatrixSetRotateXyz(float32x4_t radian) {
 }  // namespace neon
 
 // FAKE: always_inline. The game inlines all four polynomial copies; a plain `inline` is over
-// clang's -O3 threshold and stays a call. The SDK probably forces it (NN_FORCEINLINE).
+// clang's -O3 threshold and stays a call.
 __attribute__((always_inline)) inline float AtanEst(float x) {
     if (x >= 0.0f) {
         if (x > 1.0f) {

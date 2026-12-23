@@ -25,7 +25,7 @@ extern void (*pfnc_nvnCommandBufferSetConservativeRasterDilate)(NVNcommandBuffer
                                                                  float dilate);       // 0x7102502160
 }
 
-// The SDK's inline wrappers, like those of nn/gfx/gfx_Nvn.h.
+// Inline wrappers, like those of nn/gfx/gfx_Nvn.h.
 static inline void nvnCommandBufferSetConservativeRasterEnable(NVNcommandBuffer* commandBuffer, NVNboolean enable) {
     pfnc_nvnCommandBufferSetConservativeRasterEnable(commandBuffer, enable);
 }

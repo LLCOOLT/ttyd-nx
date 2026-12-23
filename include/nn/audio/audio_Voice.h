@@ -21,7 +21,6 @@ struct VoiceType {
     enum PlayState : s32 {
         PlayState_Play = 0,
         PlayState_Stop = 1,
-        PlayState_Pause = 2,
     };
 
     u8 storage[8];

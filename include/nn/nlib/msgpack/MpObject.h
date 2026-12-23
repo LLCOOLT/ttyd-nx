@@ -19,7 +19,6 @@ struct MpObjectKv;
 class MpObject {
 public:
     enum ObjectType {
-        kNil = 0,
         kBoolean = 1,
         kUint64 = 2,
         kInt64 = 3,

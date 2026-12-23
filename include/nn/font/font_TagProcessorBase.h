@@ -16,7 +16,6 @@ class TagProcessorBase {
 public:
     // What the writer does after a tag.
     enum Operation {
-        Operation_Default = 0,
         Operation_NoCharSpace = 1,
         Operation_CharSpace = 2,
         Operation_NextLine = 3,

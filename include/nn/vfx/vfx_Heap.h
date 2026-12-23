@@ -2,7 +2,7 @@
 
 // nn::vfx::Heap from NintendoWare's effect runtime (statically linked into main). The runtime
 // allocates its work memory through this interface; the game passes an eft::VfxHeap. The
-// destructor is inline in the SDK, so each user compiles its own copy.
+// destructor is inlined in main, so each user compiles its own copy.
 
 #include <stddef.h>
 

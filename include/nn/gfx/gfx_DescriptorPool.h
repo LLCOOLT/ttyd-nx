@@ -8,9 +8,6 @@
 #include "nn/gfx/gfx_Variation.h"
 #include "types.h"
 
-struct NVNsamplerPool;
-struct NVNtexturePool;
-
 namespace nn {
 namespace gfx {
 

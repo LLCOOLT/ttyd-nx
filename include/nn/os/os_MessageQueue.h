@@ -14,7 +14,6 @@ struct MessageQueueType {
 } __attribute__((aligned(8)));
 
 void InitializeMessageQueue(MessageQueueType* queue, uintptr_t* buffer, size_t count);
-void FinalizeMessageQueue(MessageQueueType* queue);
 void SendMessageQueue(MessageQueueType* queue, uintptr_t message);
 void ReceiveMessageQueue(uintptr_t* message, MessageQueueType* queue);
 

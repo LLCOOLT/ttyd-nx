@@ -96,7 +96,6 @@ public:
     float GetFontAscent() const;
     float PrintGlyph(const Glyph* glyph);
     void SetFont(const Font* font) { m_pFont = font; }
-    float GetCharSpace() const { return m_CharSpace; }
     void SetCharSpace(float space) { m_CharSpace = space; }
     void SetLineSpace(float space) { m_LineSpace = space; }
     void SetDrawFlag(uint32_t flag) { m_DrawFlag = flag; }

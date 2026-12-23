@@ -21,7 +21,6 @@ enum OpenMode {
 };
 
 enum DirectoryEntryType {
-    DirectoryEntryType_Directory = 0,
     DirectoryEntryType_File = 1,
 };
 

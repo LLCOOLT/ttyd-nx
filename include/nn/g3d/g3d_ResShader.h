@@ -117,8 +117,6 @@ public:
         Stage_Geometry = 1,
         Stage_Pixel = 2,
         Stage_Compute = 3,
-        Stage_Hull = 4,
-        Stage_Domain = 5,
         Stage_End = 6,
     };
 

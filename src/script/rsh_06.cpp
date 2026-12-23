@@ -405,6 +405,7 @@ static inline void SetPartAnim(rsh_06::MoamoaPart* part, const char* chr, const 
 }
 
 // The animation `anim` ("N_WaitA1", "N_WaitC1"), as its kind's once MOAMOA_PART_FLAG_KIND is set.
+// FAKE: always_inline (docs/FAKES.md): main inlines every use in updateCrowd.
 __attribute__((always_inline)) static inline void SetPartKindAnim(rsh_06::MoamoaPart* part, const char* anim) {
     rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
     const char* chr = "モアモア";
@@ -815,33 +816,44 @@ static inline void StartJump(const math::Vec3& goal, f32 speed, f32 gravity, wld
     }
 }
 
-// Starts the jump of `part` (shown by `npc`) to (x, y, z) at `speed` with `gravity`; it goes on to
-// step `next` once landed. The place is first put onto the floor below.
-// Not static: only the link inlines it (the order in which updateCrowd's loop constants are read shows it).
-HIDDEN void StartFloorJump(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld::nannpc::MassNpc* npc,
-                                  rsh_06::MoamoaPart* part, u16 next) {
-    wld::fld::g_Manager->m_GmapManager->getGmap();
-    // Onto the floor below.
-    math::Vec3 up = math::Vec3::Zero() + math::Vec3(0.0f, 1.0f, 0.0f);
+// The height of the floor below (x, y, z) in `floorY`; false without one.
+static inline bool FindFloorY(f32 x, f32 y, f32 z, f32& floorY) {
+    math::Vec3 up = math::Vec3::Zero() - math::Vec3(0.0f, -1.0f, 0.0f);
     f32 length = up.Length();
     if (std::isnan(length)) {
         length = 0.0f;
     }
-    // FAKE: (docs/FAKES.md) main takes the way past the floor test more often than clang guesses (.625).
-    if (__builtin_expect_with_probability(length * length != 0.0f, 1, 0.375)) {
-        math::Vec3 start(x, y + 10.0f, z);
-        math::Vec3 end = start + math::Vec3(0.0f, -1000000.0f, 0.0f);
-        CollisionSegment segment(math::Vec3(nn::util::neon::VectorZeroW(start._v)),
-                                 math::Vec3(nn::util::neon::VectorZeroW(end._v)));
-        // FAKE: (docs/FAKES.md) main clears w of the end point twice.
-        segment.m_End.set_z(segment.m_End.get_z());
-        CollisionResult result;
-        if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
-            f32 dy = y - result.m_Hit.m_Pos.get_y();
-            gravity = std::fabs(dy) > 30.0f ? 0.2f : 0.1f;
-            speed = std::fabs(dy) > 30.0f ? 0.0f : 0.1f;
-            y = result.m_Hit.m_Pos.get_y();
-        }
+    if (length * length == 0.0f) {
+        return false;
+    }
+    math::Vec3 start(x, y + 10.0f, z);
+    math::Vec3 end = start + math::Vec3(0.0f, -1000000.0f, 0.0f);
+    CollisionSegment segment(math::Vec3(nn::util::neon::VectorZeroW(start._v)),
+                             math::Vec3(nn::util::neon::VectorZeroW(end._v)));
+    // FAKE: (docs/FAKES.md) main clears w of the end point twice.
+    segment.m_End.set_z(segment.m_End.get_z());
+    CollisionResult result;
+    if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
+        return false;
+    }
+    floorY = result.m_Hit.m_Pos.get_y();
+    return true;
+}
+
+// Starts the jump of `part` (shown by `npc`) to (x, y, z) at `speed` with `gravity`; it goes on to
+// step `next` once landed. The place is first put onto the floor below.
+// FAKE: not static (docs/FAKES.md): only the link inlines it, as the order in which updateCrowd's loop constants are
+// read in main shows.
+HIDDEN void StartFloorJump(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld::nannpc::MassNpc* npc,
+                                  rsh_06::MoamoaPart* part, u16 next) {
+    wld::fld::g_Manager->m_GmapManager->getGmap();
+    // Onto the floor below.
+    f32 floorY;
+    if (FindFloorY(x, y, z, floorY)) {
+        f32 dy = y - floorY;
+        gravity = std::fabs(dy) > 30.0f ? 0.2f : 0.1f;
+        speed = std::fabs(dy) > 30.0f ? 0.0f : 0.1f;
+        y = floorY;
     }
     part->m_JumpStart = math::Vec3(npc->pos);
     part->m_JumpGoal = math::Vec3(x, y, z);
@@ -1044,9 +1056,11 @@ static inline bool PushMario(wld::fld::player::Player* mario, const math::Vec3& 
         mario->m_MovePowerForPaperModeGame = false;
         mario->m_StickMoveScale = 1.0f;
         f32 power = (1.0f - scale) * -0.25f;
-        math::Vec3 back(power, 0.0f, 0.0f);
-        // FAKE: (docs/FAKES.md) keeps the inserts of y, z and w apart, as SetMovePower's in player.cpp.
+        math::Vec3 back(0.0f, 0.0f, 0.0f);
+        // FAKE: (docs/FAKES.md) keeps the inserts of y, z and w apart; twice here for the place of the fcmp below.
         FAKE_VALUE_FP(back._v);
+        FAKE_VALUE_FP(back._v);
+        back.set_x(power);
         back.set_y(0.0f);
         FAKE_VALUE_FP(back._v);
         back._v = vsetq_lane_f32(0.0f, back._v, 2);

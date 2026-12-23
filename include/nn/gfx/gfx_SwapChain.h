@@ -26,13 +26,9 @@ class FenceInfo;
 class SemaphoreInfo;
 
 enum SyncResult {
-    SyncResult_Success = 0,
-    SyncResult_TimeoutExpired = 1,
 };
 
 enum AcquireScanBufferResult {
-    AcquireScanBufferResult_Success = 0,
-    AcquireScanBufferResult_Failed = 1,
 };
 
 // A fence the GPU signals once it has run what came before it (an NVNsync at 0x08).

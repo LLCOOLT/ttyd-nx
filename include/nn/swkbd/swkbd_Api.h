@@ -18,9 +18,6 @@ enum Preset {
 
 enum KeyboardMode {
     KeyboardMode_Full = 0,
-    KeyboardMode_Numeric = 1,
-    KeyboardMode_ASCII = 2,
-    KeyboardMode_FullLatin = 3,
     KeyboardMode_Alphabet = 4,
     KeyboardMode_SimplifiedChinese = 5,
     KeyboardMode_TraditionalChinese = 6,
@@ -29,8 +26,6 @@ enum KeyboardMode {
 
 // What a text check callback answers.
 enum TextCheckResult {
-    TextCheckResult_Success = 0,
-    TextCheckResult_ShowFailureDialog = 1,
     TextCheckResult_ShowConfirmDialog = 2,
 };
 

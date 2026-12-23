@@ -78,16 +78,11 @@ class TextureSubresource;
 class BufferTextureCopyRegion;
 
 enum DepthStencilClearMode {
-    DepthStencilClearMode_Depth = 1,
-    DepthStencilClearMode_Stencil = 2,
     DepthStencilClearMode_DepthStencil = 3,
 };
 enum MemoryPoolProperty {
     MemoryPoolProperty_CpuInvisible = 1 << 0,
     MemoryPoolProperty_CpuUncached = 1 << 1,
-    MemoryPoolProperty_CpuCached = 1 << 2,
-    MemoryPoolProperty_GpuInvisible = 1 << 3,
-    MemoryPoolProperty_GpuUncached = 1 << 4,
     MemoryPoolProperty_GpuCached = 1 << 5,
 };
 

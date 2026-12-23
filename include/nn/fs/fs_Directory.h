@@ -15,9 +15,7 @@ struct DirectoryHandle {
 };
 
 enum OpenDirectoryMode {
-    OpenDirectoryMode_Directory = 1,
     OpenDirectoryMode_File = 2,
-    OpenDirectoryMode_All = 3,
 };
 
 // One entry of a directory (0x310 bytes).

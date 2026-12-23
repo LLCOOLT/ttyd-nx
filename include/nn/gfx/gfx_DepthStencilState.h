@@ -31,8 +31,6 @@ enum StencilOperation {
     StencilOperation_IncrementClamp = 3,
     StencilOperation_DecrementClamp = 4,
     StencilOperation_Invert = 5,
-    StencilOperation_IncrementWrap = 6,
-    StencilOperation_DecrementWrap = 7,
 };
 
 // One face's stencil test.
@@ -61,7 +59,6 @@ public:
         Flag_DepthTestEnable = 1 << 0,
         Flag_DepthWriteEnable = 1 << 1,
         Flag_StencilTestEnable = 1 << 2,
-        Flag_DepthBoundsTestEnable = 1 << 3,
     };
 
     void SetDefault();  // 0x71001fdd90
@@ -93,7 +90,7 @@ private:
 namespace detail {
 template <class TTarget>
 class DeviceImpl;
-// The implementation class TDepthStencilState derives from in the SDK.
+// The implementation class that TDepthStencilState derives from.
 template <class TTarget>
 class DepthStencilStateImpl {
 public:

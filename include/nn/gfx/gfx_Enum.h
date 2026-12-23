@@ -28,15 +28,11 @@ enum AttributeFormat {
 
 // The SDK's primitive topologies and index formats (the values main passes).
 enum PrimitiveTopology {
-    PrimitiveTopology_PointList = 0,
-    PrimitiveTopology_LineList = 1,
-    PrimitiveTopology_LineStrip = 2,
     PrimitiveTopology_TriangleList = 3,
     PrimitiveTopology_TriangleStrip = 4,
 };
 
 enum IndexFormat {
-    IndexFormat_Uint8 = 0,
     IndexFormat_Uint16 = 1,
     IndexFormat_Uint32 = 2,
 };

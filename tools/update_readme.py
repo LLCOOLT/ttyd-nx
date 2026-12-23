@@ -3,8 +3,6 @@
 
   python tools/update_readme.py
 """
-import csv
-import json
 import os
 import re
 import sys
@@ -16,12 +14,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 README = os.path.join(ROOT, "README.md")
 
 
+def floor2(value):
+    """Two decimals, rounded down, so that 100.00 means all of it."""
+    return int(value * 100 + 1e-9) / 100
+
+
 def badge(label, value):
-    return f"https://img.shields.io/badge/{label}-{value:.2f}%25-blue"
+    return f"https://img.shields.io/badge/{label}-{floor2(value):.2f}%25-blue"
 
 
 def pct(a, b):
-    return 100 * a / b if b else 0.0
+    return floor2(100 * a / b) if b else 0.0
 
 
 def main():
@@ -31,39 +34,17 @@ def main():
     o = p["overall"]
     code, funcs, named = pct(o["o"], o["bytes"]), pct(o["fo"], o["fn"]), pct(o["named"], o["fn"])
 
-    drafted = []
-    # build/drafts.json: written from `tools/check.py --similarity` on a build of the current tip.
-    try:
-        with open(os.path.join(ROOT, "build", "drafts.json"), encoding="utf-8") as f:
-            drafted = json.load(f)
-    except (OSError, ValueError):
-        pass
-
     lines = [
         "| Measure | Value |",
         "|---|---|",
         f"| **Code matching** (by code size) | **{code:.2f}%** ({o['o']:,} / {o['bytes']:,} bytes) |",
         f"| Functions matching | {o['fo']:,} / {o['fn']:,} ({funcs:.2f}%) |",
-        f"| Near-matches (`m`/`M`) | {o['fnear']:,} functions, {o['n']:,} bytes |",
     ]
-    if drafted:
-        # Score only rows that are still U today: a snapshot older than the last promotions would
-        # otherwise count functions that match now (and, across a version switch, stale addresses).
-        unmatched = set()
-        with open(os.path.join(ROOT, "data", "functions.csv"), encoding="utf-8") as f:
-            for row in csv.DictReader(f):
-                if row["Quality"] == "U":
-                    unmatched.add(row["Address"])
-        drafted = [d for d in drafted if d["address"] in unmatched]
-        close = sum(1 for d in drafted if d["similarity"] >= 0.9)
-        lines.append(f"| Written, not matching yet | {len(drafted):,} functions ({close:,} with 90%+ of "
-                     f"instructions equal) |")
-        missing = len(unmatched) - len(drafted)
-        if missing > 0:
-            lines.append(f"| Not yet built by this project | {missing:,} functions |")
+    left = o["fn"] - o["fo"]
+    if left:
+        lines.append(f"| Functions left to match | {left:,} |")
     lines += [
         f"| Functions named | {o['named']:,} / {o['fn']:,} ({named:.2f}%) |",
-        f"| Library code, not counted (`L`) | {o['lib']:,} bytes |",
         "",
         "| Region | Code matching | Bytes | Functions matching | Named |",
         "|---|---|---|---|---|",

@@ -1,7 +1,6 @@
 #pragma once
 
-// The NintendoSDK's printf-style formatting. Only SNPrintf is
-// imported by the game (from nnSdk).
+// nn::util's printf-style formatting. The game imports only SNPrintf (from nnSdk).
 
 #include <cstddef>
 

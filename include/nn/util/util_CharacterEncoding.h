@@ -8,9 +8,6 @@ namespace nn {
 namespace util {
 
 enum CharacterEncodingResult {
-    CharacterEncodingResult_Success = 0,
-    CharacterEncodingResult_BadLength = 1,
-    CharacterEncodingResult_InvalidFormat = 2,
 };
 
 // Converts at most `srcLength` UTF-16 code units (0: up to the terminator) into `dst`.

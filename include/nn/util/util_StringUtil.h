@@ -1,7 +1,7 @@
 #pragma once
 
-// String helpers of the NintendoSDK's nn::util. They are; the bodies
-// here are rebuilt from the game's inlined copies.
+// String helpers of the NintendoSDK's nn::util. The bodies here are
+// rebuilt from the game's inlined copies.
 
 namespace nn {
 namespace util {

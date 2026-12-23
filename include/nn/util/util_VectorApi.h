@@ -1,8 +1,7 @@
 #pragma once
 
-// The NintendoSDK's public nn::util vector and matrix functions,
-// NEON build. They are inline in the SDK and work through pointers to the vector types; each body
-// here is the neon helper of util_Vector.h that rebuilds the same inlined code.
+// nn::util vector and matrix functions, NEON build. They work through pointers to the vector
+// types; each body is the neon helper of util_Vector.h that rebuilds the code main has inlined.
 
 #include <arm_neon.h>
 
@@ -11,7 +10,7 @@
 namespace nn {
 namespace util {
 
-// The SDK's default matrix layouts are the row-major ones.
+// The default matrix layouts here are the row-major ones.
 typedef MatrixRowMajor4x3fType Matrix4x3fType;
 typedef MatrixRowMajor4x4fType Matrix4x4fType;
 
@@ -39,7 +38,6 @@ inline void VectorZero(Vector4fType* pOutValue) { pOutValue->_v = neon::VectorZe
 inline float VectorGetX(const Vector2fType& vector) { return vget_lane_f32(vector._v, 0); }
 inline float VectorGetY(const Vector2fType& vector) { return vget_lane_f32(vector._v, 1); }
 inline void VectorSetX(Vector2fType* pOutValue, float value) { pOutValue->_v = vset_lane_f32(value, pOutValue->_v, 0); }
-inline void VectorSetY(Vector2fType* pOutValue, float value) { pOutValue->_v = vset_lane_f32(value, pOutValue->_v, 1); }
 inline float VectorGetX(const Vector3fType& vector) { return vgetq_lane_f32(vector._v, 0); }
 inline float VectorGetY(const Vector3fType& vector) { return vgetq_lane_f32(vector._v, 1); }
 inline float VectorGetZ(const Vector3fType& vector) { return vgetq_lane_f32(vector._v, 2); }

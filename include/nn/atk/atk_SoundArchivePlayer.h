@@ -4,7 +4,7 @@
 // library's back end (snd::target::BaseNX) holds and calls: the sound archives, their player and
 // data manager, the sound heap, the 3D managers, the sub mixes and the sound system's effect
 // lists. Only what the back end uses is declared; the sizes are the ones BaseNX's layout gives.
-// The SDK names are the toolkit's where the call is plain from its use, otherwise descriptive.
+// For the names see docs/NAME_PROVENANCE.md.
 
 #include <stddef.h>
 #include <stdint.h>
@@ -301,7 +301,7 @@ public:
         util::IntrusiveListMemberNodeTraits<Sound3DListener, &Sound3DListener::m_Link>>
         ListenerList;
 
-    // Links a listener into the manager's list and out of it.
+    // Links a listener into the manager's list and out of it (inlined in main).
     void AddListener(Sound3DListener* listener) { m_ListenerList.push_back(*listener); }
     void RemoveListener(Sound3DListener* listener) { m_ListenerList.erase(*listener); }
 

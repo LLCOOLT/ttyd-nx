@@ -16,10 +16,8 @@ class TDevice;
 
 enum TextureAddressMode {
     TextureAddressMode_Repeat = 0,
-    TextureAddressMode_Mirror = 1,
     TextureAddressMode_ClampToEdge = 2,
     TextureAddressMode_ClampToBorder = 3,
-    TextureAddressMode_MirrorClampToEdge = 4,
 };
 
 // Minification, magnification and mip filters, two bits each (point 1, linear 2).
@@ -48,9 +46,6 @@ public:
     void SetBorderColorType(TextureBorderColorType value) { m_BorderColorType = value; }
     void SetMaxAnisotropy(s32 value) { m_MaxAnisotropy = value; }
     void SetFilterMode(FilterMode value) { m_FilterMode = value; }
-    void SetMinLod(f32 value) { m_MinLod = value; }
-    void SetMaxLod(f32 value) { m_MaxLod = value; }
-    void SetLodBias(f32 value) { m_LodBias = value; }
 
 private:
     u8 m_AddressU;            // 0x00

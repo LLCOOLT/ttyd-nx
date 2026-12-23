@@ -19,15 +19,10 @@ enum PerformanceMode {
 };
 
 enum FocusState {
-    FocusState_InFocus = 1,
-    FocusState_OutOfFocus = 2,
-    FocusState_Background = 3,
 };
 
 enum FocusHandlingMode {
     FocusHandlingMode_Suspend = 0,
-    FocusHandlingMode_Notify = 1,
-    FocusHandlingMode_SuspendAndNotify = 2,
     FocusHandlingMode_InFocusOnly = 3,
 };
 

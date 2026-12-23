@@ -82,7 +82,7 @@ public:
     virtual void vfunc3();
     virtual void vfunc4();
     virtual bool IsPrepared() const;
-    // The sound's id.
+    // The sound's id (the u32 0x110 bytes in; inlined in main).
     uint32_t GetId() const {
         return *reinterpret_cast<const uint32_t*>(reinterpret_cast<const uint8_t*>(this) + 0x110);
     }
@@ -205,7 +205,7 @@ public:
     // (0x7100182484)
     void DetachSound();
     bool IsAttachedSound() const { return m_pSound != nullptr; }
-    // The id of the sound, or 0xffffffff without one.
+    // The id of the sound, or 0xffffffff without one (inlined in main).
     uint32_t GetId() const { return IsAttachedSound() ? m_pSound->GetId() : 0xffffffff; }
     // (0x7100182548)
     void CalculateSoundParamCalculationValues(SoundParamCalculationValues* values) const;

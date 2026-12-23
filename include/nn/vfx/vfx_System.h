@@ -1,7 +1,7 @@
 #pragma once
 
 // nn::vfx::System from NintendoWare's effect runtime (statically linked into main): only the
-// draw-path callbacks the game sets are declared. Names follow the runtime's public API.
+// draw-path callbacks the game sets are declared. For the names see docs/NAME_PROVENANCE.md.
 
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_GpuAddress.h"
@@ -17,15 +17,7 @@ class Handle;
 
 // One of the eight draw-path callback slots.
 enum DrawPathCallbackId {
-    DrawPathCallbackId_1 = 0,
-    DrawPathCallbackId_2 = 1,
-    DrawPathCallbackId_3 = 2,
-    DrawPathCallbackId_4 = 3,
-    DrawPathCallbackId_5 = 4,
-    DrawPathCallbackId_6 = 5,
     DrawPathCallbackId_7 = 6,
-    DrawPathCallbackId_8 = 7,
-    DrawPathCallbackId_MaxCallbackIdCount = 8,
 };
 
 // A mask of draw paths (bit n is draw path n).
@@ -215,6 +207,7 @@ public:
 // The camera the system draws with (built on the stack by eft::Manager::setCamera).
 struct ViewParam {
     // The view, projection and view-projection matrices, the eye and the near and far planes
+    // (inlined in main).
     void Set(const nn::util::MatrixRowMajor4x3fType& viewMatrix, const nn::util::MatrixRowMajor4x4fType& projMatrix,
              const nn::util::Vector3fType& eyePos, f32 nearZ, f32 farZ) {
         float32x4_t r0 = vsetq_lane_f32(0.0f, viewMatrix._m.val[0], 3);
@@ -315,7 +308,6 @@ public:
 
 // Whether Calculate swaps the emitters' GPU buffers (the values are not known).
 enum BufferSwapMode {
-    BufferSwapMode_None = 0,
     BufferSwapMode_Swap = 1,
 };
 
@@ -341,7 +333,7 @@ struct ProcessingFlagList {
 
 class System {
 public:
-    // The system's lifetime and frame (L units; names follow the SDK API).
+    // The system's lifetime and frame (library functions, not counted).
     explicit System(const Config& config);  // 0x71001dd970
     virtual ~System();
     void RegisterTextureViewToDescriptorPool(RegisterTextureViewSlot callback, void* userData);  // 0x71001e0408
@@ -349,7 +341,6 @@ public:
     void SetEmitterCalcLodCallback(EmitterCalcLodCallback callback) { m_EmitterCalcLodCallback = callback; }
     void BeginFrame();                                                   // 0x71001df034
     void Calculate(s32 groupId, f32 frameRate, bool swapBuffer);         // 0x71001df534
-    void EndFrame();                                                     // 0x71001dfccc
     void SetViewParam(s32 processingIndex, const ViewParam* viewParam);  // 0x71001df598
     void Draw(s32 processingIndex, nn::gfx::CommandBuffer* pCommandBuffer, s32 groupId, DrawPathFlag flag,
               bool doComputeShaderProcess, bool doDraw, void* pUserParam);  // 0x71001df63c
@@ -357,7 +348,7 @@ public:
     void DrawSortBuffer(s32 processingIndex, nn::gfx::CommandBuffer* pCommandBuffer, bool doDraw,
                         void* pUserParam);  // 0x71001dfa14
     // Whether an emitter of group `groupId` draws in, uses a custom shader in, or runs a custom
-    // action in a draw path of `flag` (inline in the SDK: a scan of the per-thread flags).
+    // action in a draw path of `flag` (inlined in main: a scan of the per-thread flags).
     bool IsHasRenderingEmitter(s32 groupId, DrawPathFlag flag) const {
         for (s32 i = 0; i < m_ProcessingCount; i++) {
             if (m_pProcessingFlags[i].m_RenderingFlags[groupId] & flag) {
@@ -383,7 +374,7 @@ public:
         return false;
     }
 
-    // Sets the callbacks of slot `id`, with CallbackReturnsTrue as slot 0.
+    // Sets the callbacks of slot `id` (inlined in main), with CallbackReturnsTrue as slot 0.
     void SetCallback(CallbackId id, CallbackSet callbacks) {
         m_IsCallbackSet[id] = true;
         m_CallbackSets[id] = callbacks;
@@ -412,7 +403,7 @@ public:
     // again (0x71001de94c).
     bool EntryResource(Heap* heap, void* binary, s32 resourceId, bool delayCompile, Resource* residentResource);
     void ClearResource(Heap* heap, s32 resourceId);
-    // Resource `resourceId`, or null while it is not set up (inline in the SDK: the resource array
+    // Resource `resourceId`, or null while it is not set up (inlined in main: the resource array
     // at 0x98 and the resource's flag at 0x09).
     Resource* GetResource(s32 resourceId) const {
         Resource* resource = m_pResources[resourceId];
@@ -430,7 +421,7 @@ public:
     // Runs the compute pass of the stream-out emitters (calculation type 2) of the draw paths in
     // `flag`, then invalidates the shader memory (0x71001dfe98; the name is ours, not the SDK's).
     void DispatchStreamOutEmitters(nn::gfx::CommandBuffer* pCommandBuffer, void* pUserParam, DrawPathFlag flag);
-    // The SDK names of 0x71001df534 and 0x71001dfccc (the eft manager's frame).
+    // 0x71001df534 and 0x71001dfccc (the eft manager's frame).
     void Calculate(s32 groupId, f32 frameRate, BufferSwapMode mode);
     void SwapBuffer();
 };

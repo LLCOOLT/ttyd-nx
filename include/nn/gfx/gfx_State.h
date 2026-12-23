@@ -35,7 +35,6 @@ public:
     void SetBufferIndex(int index) { m_BufferIndex = static_cast<u16>(index); }
     void SetOffset(ptrdiff_t offset) { m_Offset = static_cast<u32>(offset); }
     void SetFormat(AttributeFormat format) { m_Format = format; }
-    void SetNamePtr(const char* name) { m_pName = name; }
 
 private:
     u8 m_SemanticIndex;   // 0x00
@@ -54,7 +53,6 @@ class VertexBufferStateInfo {
 public:
     void SetDefault();  // 0x71001fddd8
     void SetStride(ptrdiff_t stride) { m_Stride = static_cast<s32>(stride); }
-    void SetDivisor(int divisor) { m_Divisor = static_cast<u32>(divisor); }
 
 private:
     s32 m_Stride;   // 0x00
@@ -85,13 +83,10 @@ private:
 };
 
 enum FillMode {
-    FillMode_Wireframe = 1,
     FillMode_Solid = 2,
 };
 
 enum FrontFace {
-    FrontFace_Ccw = 0,
-    FrontFace_Cw = 1,
 };
 
 enum CullMode {
@@ -101,8 +96,6 @@ enum CullMode {
 };
 
 enum PrimitiveTopologyType {
-    PrimitiveTopologyType_Point = 1,
-    PrimitiveTopologyType_Line = 2,
     PrimitiveTopologyType_Triangle = 3,
 };
 
@@ -110,19 +103,14 @@ enum BlendFactor {
     BlendFactor_Zero = 0,
     BlendFactor_One = 1,
     BlendFactor_SourceColor = 2,
-    BlendFactor_OneMinusSourceColor = 3,
-    BlendFactor_DestinationColor = 4,
-    BlendFactor_OneMinusDestinationColor = 5,
     BlendFactor_SourceAlpha = 6,
     BlendFactor_OneMinusSourceAlpha = 7,
-    BlendFactor_DestinationAlpha = 8,
     BlendFactor_OneMinusDestinationAlpha = 9,
     BlendFactor_ConstantColor = 10,
 };
 
 enum BlendFunction {
     BlendFunction_Add = 0,
-    BlendFunction_Subtract = 1,
     BlendFunction_ReverseSubtract = 2,
     BlendFunction_Min = 3,
     BlendFunction_Max = 4,
@@ -165,8 +153,6 @@ private:
 class RasterizerStateInfo {
 public:
     enum Flag {
-        Flag_RasterDisable = 1 << 0,
-        Flag_MultisampleEnable = 1 << 1,
         Flag_DepthClipEnable = 1 << 2,
         Flag_ScissorEnable = 1 << 3,
     };
@@ -236,7 +222,7 @@ private:
 namespace detail {
 template <class TTarget>
 class DeviceImpl;
-// The implementation class TBlendState derives from in the SDK.
+// The implementation class that TBlendState derives from.
 template <class TTarget>
 class BlendStateImpl {
 public:
@@ -276,7 +262,7 @@ public:
 };
 
 namespace detail {
-// The implementation class TRasterizerState derives from in the SDK.
+// The implementation class that TRasterizerState derives from.
 template <class TTarget>
 class RasterizerStateImpl {
 public:
@@ -317,7 +303,7 @@ public:
 };
 
 namespace detail {
-// The implementation class TVertexState derives from in the SDK (only what is called by name).
+// The implementation class that TVertexState derives from (only what is called by name).
 template <class TTarget>
 class VertexStateImpl {
 public:
@@ -334,7 +320,7 @@ public:
 
     // The work memory a state described by `info` needs (0x71002060d0).
     static size_t GetRequiredMemorySize(const VertexStateInfo& info);
-    // Gives the state its work memory.
+    // Gives the state its work memory (0x710020615c, VertexStateImpl::SetMemory).
     void SetMemory(void* memory, size_t size) {
         reinterpret_cast<detail::VertexStateImpl<TTarget>*>(this)->SetMemory(memory, size);
     }

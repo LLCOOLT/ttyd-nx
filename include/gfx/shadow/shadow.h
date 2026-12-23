@@ -83,13 +83,15 @@ public:
     // shadow map unless the shadow is number 3), the view-projection into `viewProj`, the
     // corners and planes of the light's volume (m_Vectors, m_RenderView), and writes the
     // matrices to m_Params (0x7100920ac4; the argument names are provisional). What
-    // DepthShadowObj::calc passes, against the types of main's mangled name: the camera's view
-    // and projection matrices, its eye followed by its direction, the light's direction, the
+    // DepthShadowObj::calc passes: the camera's view and projection matrices, its eye followed
+    // by its direction, the light's direction, the
     // distances the cascades cover (see DepthShadowObj::calc), and its CasterVolume.
-    void calcMatrices(const nn::util::Vector3fType& cameraView, const nn::util::Vector3fType& cameraProjection,
-                      const nn::util::Vector3fType& eye, const nn::util::Vector4fType& lightDir,
-                      const nn::util::Vector3fType& range, nn::util::MatrixRowMajor4x4fType* viewProj,
-                      bool flag, const void* volume);
+    // The label is the older, invented name of the row in data/functions.csv.
+    void calcMatrices(const nn::util::MatrixRowMajor4x3fType& cameraView,
+                      const nn::util::MatrixRowMajor4x4fType& cameraProjection, const nn::util::Vector3fType& eye,
+                      const nn::util::Vector4fType& lightDir, const f32* range,
+                      nn::util::MatrixRowMajor4x4fType* viewProj, bool flag, const void* volume)
+        __asm__("_ZN3gfx6shadow6Shadow12calcMatricesERKN2nn4util12Vector3fTypeES6_S6_RKNS3_12Vector4fTypeES6_PNS3_22MatrixRowMajor4x4fTypeEbPKv");
 
     Manager* m_Manager;                         // 0x18
     std::unique_ptr<FrameBuffer> m_FrameBuffer0;  // 0x20

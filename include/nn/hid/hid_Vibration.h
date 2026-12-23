@@ -22,7 +22,6 @@ struct VibrationDeviceInfo {
 };
 
 enum VibrationDevicePosition {
-    VibrationDevicePosition_None = 0,
     VibrationDevicePosition_Left = 1,
     VibrationDevicePosition_Right = 2,
 };

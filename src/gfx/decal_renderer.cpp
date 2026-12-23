@@ -872,12 +872,17 @@ struct DecalEntry {
     bool m_ExcludesChara = false;
 };
 
-// Forgets the states set last and takes drawEx's flags.
-void InitDrawCache(DecalRenderer::DrawCache& cache, bool usesReceiveMask, bool testsStencil) {
+// Forgets the states set last.
+void ClearDrawCache(DecalRenderer::DrawCache& cache) {
     cache.m_Blend = nullptr;
     cache.m_DepthStencil = nullptr;
     cache.m_Rasterizer = nullptr;
     cache.m_Shader = nullptr;
+}
+
+// Forgets the states set last and takes drawEx's flags.
+void InitDrawCache(DecalRenderer::DrawCache& cache, bool usesReceiveMask, bool testsStencil) {
+    ClearDrawCache(cache);
     cache.m_TestsStencil = testsStencil;
     cache.m_UsesReceiveMask = usesReceiveMask;
 }
@@ -928,7 +933,6 @@ void SetShader(CommandBuffer& buffer, DecalRenderer::DrawCache& cache, const std
 //    and, in the G-buffer passes, the targets;
 //  - the stencil state keeps each decal on the receivers it may draw on.
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from draw and drawShadow.
-// Still U: all blocks and calls are as main's; the registers of the loop over the entries differ.
 // 0x71003a159c
 __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, DrawPass pass, bool usesReceiveMask,
                                                      bool testsStencil, std::function<bool(const LocalData&)> filter) {
@@ -1113,6 +1117,7 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
     bindGBuffer(buffer);
     // The forward decals take the forward shadow opacity, the others an opacity of 1.
     bool forward = pass == DRAW_PASS_FORWARD;
+    bool overrides = pass == DRAW_PASS_OVERRIDE;
     UniformBuffer& extra = forward ? m_ShadowExtra : m_OpaqueExtra;
     extra.bindVertexPixel(buffer, 11, sizeof(ExtraBlock));
     m_Camera->setConstantBuffer(buffer, true, true, false, false);
@@ -1125,10 +1130,7 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
         buffer.m_Buffers[current].SetVertexBuffer(0, address, sizeof(nn::util::Float4), size);
     }
 
-    m_DrawCache.m_Blend = nullptr;
-    m_DrawCache.m_DepthStencil = nullptr;
-    m_DrawCache.m_Rasterizer = nullptr;
-    m_DrawCache.m_Shader = nullptr;
+    ClearDrawCache(m_DrawCache);
     DecalTarget currentTarget = DECAL_TARGET_ALBEDO;
     for (const DecalEntry& entry : entries) {
         s32 index = entry.m_Index;
@@ -1141,92 +1143,96 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
         s32 paste = decal.m_PasteType;
         DecalTarget target = DECAL_TARGET_ALBEDO;
         bool isShadow = false;
-        // Without the kind shaders every decal is a "base" one.
-        switch (usesKind ? decal.m_KindId : KIND_BASE) {
-        default:
-            // "base": alpha-blended into the albedo.
+        if (!usesKind) {
+            // Without the kind shaders every decal is a "base" one (as the switch's default).
             SetShader(buffer, m_DrawCache,
                       m_DecalShader.select({paste, decal.m_UsesDecalShield, decal.m_UsesDistanceAtten}));
             SetBlend(buffer, m_DrawCache, &m_BaseBlend);
-            break;
-        case KIND_OCCLUSION:
-            SetShader(buffer, m_DrawCache,
-                      m_OcclusionShader.select({paste, decal.m_UsesDecalShield, decal.m_UsesDistanceAtten}));
-            SetBlend(buffer, m_DrawCache, &m_OcclusionBlend);
-            inside = false;
-            break;
-        case KIND_DETAIL: {
-            // Into every G-buffer target; with emission, by the normal option.
-            const DetailOptions& options = m_DetailOptions[index];
-            SetShader(buffer, m_DrawCache,
-                      m_DetailShader.select({paste, inside, 0, options.m_UsesAlbedo, options.m_UsesDetail,
-                                             options.m_UsesNormal, options.m_AppliesEmission,
-                                             decal.m_UsesDecalShield, decal.m_UsesDistanceAtten}));
-            if (options.m_AppliesEmission) {
-                if (options.m_UsesNormal) {
-                    SetBlend(buffer, m_DrawCache, &m_EmissionNormalBlend);
+        } else {
+            switch (decal.m_KindId) {
+            default:
+                // "base": alpha-blended into the albedo.
+                SetShader(buffer, m_DrawCache,
+                          m_DecalShader.select({paste, decal.m_UsesDecalShield, decal.m_UsesDistanceAtten}));
+                SetBlend(buffer, m_DrawCache, &m_BaseBlend);
+                break;
+            case KIND_OCCLUSION:
+                SetShader(buffer, m_DrawCache,
+                          m_OcclusionShader.select({paste, decal.m_UsesDecalShield, decal.m_UsesDistanceAtten}));
+                SetBlend(buffer, m_DrawCache, &m_OcclusionBlend);
+                inside = false;
+                break;
+            case KIND_DETAIL: {
+                // Into every G-buffer target; with emission, by the normal option.
+                const DetailOptions& options = m_DetailOptions[index];
+                SetShader(buffer, m_DrawCache,
+                          m_DetailShader.select({paste, inside, 0, options.m_UsesAlbedo, options.m_UsesDetail,
+                                                 options.m_UsesNormal, options.m_AppliesEmission,
+                                                 decal.m_UsesDecalShield, decal.m_UsesDistanceAtten}));
+                if (options.m_AppliesEmission) {
+                    if (options.m_UsesNormal) {
+                        SetBlend(buffer, m_DrawCache, &m_EmissionNormalBlend);
+                    } else {
+                        SetBlend(buffer, m_DrawCache, &m_EmissionBlend);
+                    }
                 } else {
-                    SetBlend(buffer, m_DrawCache, &m_EmissionBlend);
+                    SetBlend(buffer, m_DrawCache, &m_GBufferBlend);
                 }
-            } else {
-                SetBlend(buffer, m_DrawCache, &m_GBufferBlend);
-            }
-            target = DECAL_TARGET_GBUFFER;
-            break;
-        }
-        case KIND_MULTIMAP:
-        case KIND_MULTIMAP_HDR: {
-            // "multimap", "multimap_hdr": into every G-buffer target, or the albedo when forward.
-            const DecalShader& kindShader =
-                decal.m_KindId == KIND_MULTIMAP ? m_MultimapShader : m_MultimapHdrShader;
-            SetShader(buffer, m_DrawCache,
-                      kindShader.select({paste, inside, forward, decal.m_UsesDecalShield,
-                                         decal.m_UsesDistanceAtten}));
-            if (forward) {
-                SetBlend(buffer, m_DrawCache, &m_MultimapForwardBlend);
-            } else {
-                SetBlend(buffer, m_DrawCache, &m_MultimapBlend);
                 target = DECAL_TARGET_GBUFFER;
+                break;
             }
-            break;
-        }
-        case KIND_FAKE_REFLECTION:
-            SetShader(buffer, m_DrawCache, m_ScreenShaders[paste]);
-            SetBlend(buffer, m_DrawCache, &m_BaseBlend);
-            inside = false;
-            break;
-        case KIND_SHADOW:
-            isShadow = true;
-            break;
-        case KIND_OCCLUSION_EX:
-            // Drawn by DecalRendererOnOcclusion.
-            continue;
-        case KIND_LIGHT:
-            // Added to the frame buffer, in the post-lighting passes only.
-            if ((pass & ~1) != DRAW_PASS_POST_LIGHTING) {
+            case KIND_MULTIMAP:
+            case KIND_MULTIMAP_HDR: {
+                // "multimap", "multimap_hdr": into every G-buffer target, or the albedo when forward.
+                const DecalShader& kindShader =
+                    decal.m_KindId == KIND_MULTIMAP ? m_MultimapShader : m_MultimapHdrShader;
+                SetShader(buffer, m_DrawCache,
+                          kindShader.select({paste, inside, forward, decal.m_UsesDecalShield,
+                                             decal.m_UsesDistanceAtten}));
+                if (forward) {
+                    SetBlend(buffer, m_DrawCache, &m_MultimapForwardBlend);
+                } else {
+                    SetBlend(buffer, m_DrawCache, &m_MultimapBlend);
+                    target = DECAL_TARGET_GBUFFER;
+                }
+                break;
+            }
+            case KIND_FAKE_REFLECTION:
+                SetShader(buffer, m_DrawCache, m_ScreenShaders[paste]);
+                SetBlend(buffer, m_DrawCache, &m_BaseBlend);
+                inside = false;
+                break;
+            case KIND_SHADOW:
+                isShadow = true;
+                break;
+            case KIND_OCCLUSION_EX:
+                // Drawn by DecalRendererOnOcclusion.
                 continue;
+            case KIND_LIGHT:
+                // Added to the frame buffer, in the post-lighting passes only.
+                if ((pass & ~1) != DRAW_PASS_POST_LIGHTING) {
+                    continue;
+                }
+                SetShader(buffer, m_DrawCache,
+                          m_LightShader.select({paste, inside, forward, decal.m_Params._v[2] > 0.0f,
+                                                decal.m_Params._v[3] > 0.0f, decal.m_LightParam,
+                                                decal.m_UsesDecalShield > 0, decal.m_UsesDistanceAtten}));
+                SetBlend(buffer, m_DrawCache, &m_LightBlend);
+                break;
+            case KIND_KURURIN:
+                SetShader(buffer, m_DrawCache, m_KururinShader.m_Variations[paste]);
+                SetBlend(buffer, m_DrawCache, &m_GBufferBlend);
+                target = DECAL_TARGET_FRAME;
+                break;
+            case KIND_DARK_FLAME:
+                SetShader(buffer, m_DrawCache, m_DarkFlameShader.m_Variations[paste]);
+                SetBlend(buffer, m_DrawCache, &m_GBufferBlend);
+                target = DECAL_TARGET_FRAME;
+                break;
             }
-            SetShader(buffer, m_DrawCache,
-                      m_LightShader.select({paste, inside, forward, decal.m_Params._v[2] > 0.0f,
-                                            decal.m_Params._v[3] > 0.0f, decal.m_LightParam,
-                                            decal.m_UsesDecalShield > 0, decal.m_UsesDistanceAtten}));
-            SetBlend(buffer, m_DrawCache, &m_LightBlend);
-            break;
-        case KIND_KURURIN:
-            SetShader(buffer, m_DrawCache, m_KururinShader.m_Variations[paste]);
-            SetBlend(buffer, m_DrawCache, &m_GBufferBlend);
-            target = DECAL_TARGET_FRAME;
-            break;
-        case KIND_DARK_FLAME:
-            SetShader(buffer, m_DrawCache, m_DarkFlameShader.m_Variations[paste]);
-            SetBlend(buffer, m_DrawCache, &m_GBufferBlend);
-            target = DECAL_TARGET_FRAME;
-            break;
         }
 
-        // FAKE: __builtin_annotation (docs/FAKES.md): hides what the kinds' own tests say about `pass`; main tests it
-        // for every kind.
-        if (__builtin_annotation(static_cast<s32>(pass), "fake") == DRAW_PASS_OVERRIDE) {
+        if (overrides) {
             target = DECAL_TARGET_OVERRIDE;
             if (m_OverrideBlend != nullptr) {
                 SetBlend(buffer, m_DrawCache, m_OverrideBlend);

@@ -531,9 +531,20 @@ inline bool IsSamePoint(float32x4_t a, float32x4_t b) {
 }
 
 // Takes the first edge with an end at `point` out of `edges`, its other end into `*next`.
-inline bool TakeEdgeFrom(nn::util::Vector3fType* next, const nn::util::Vector3fType& point, std::vector<Edge>* edges) {
+inline bool TakeEdgeFrom(nn::util::Vector3fType* next, const nn::util::Vector3fType& point, std::vector<Edge>* edges,
+                         const char* scope = nullptr) {
+    // FAKE: the loop below leaves by itself when there is no edge (docs/FAKES.md). A second way to `false` puts the block
+    // behind `scope`'s end away from the count's test, which then is main's `cmp #1; b.lt`. No code of its own.
+    if (scope != nullptr && edges->empty()) {
+        return false;
+    }
     s32 count = static_cast<s32>(edges->size());
     for (s32 i = 0; i < count; i++) {
+        // FAKE: never entered, `at` below throws in that case (docs/FAKES.md): the one use of ClipBody's `scope`, which
+        // keeps the object until the code generator and has no code.
+        if (static_cast<size_t>(i) >= edges->size()) {
+            __builtin_assume(((reinterpret_cast<uintptr_t>(scope) >> 6) & 1) == 0);
+        }
         const Edge& edge = edges->at(i);
         if (IsSamePoint(edge.m_Points[0]._v, point._v)) {
             *next = edge.m_Points[1];
@@ -607,6 +618,13 @@ __attribute__((noinline)) static void UnprojectCorners(nn::util::Vector3fType* c
 
 namespace {
 
+template <typename T>
+inline std::vector<T> MakeReserved(size_t count) {
+    std::vector<T> list;
+    list.reserve(count);
+    return list;
+}
+
 // Puts the part of `face` on the kept side of `plane` into `clipped`, and adds the points where its
 // edges cross the plane to `crossings`.
 inline void ClipFace(std::vector<nn::util::Vector3fType>& clipped, std::vector<nn::util::Vector3fType>& crossings,
@@ -654,26 +672,37 @@ inline void ClipFace(std::vector<nn::util::Vector3fType>& clipped, std::vector<n
 
 }  // namespace
 
-// 0x710091cf10
+// Both are always false. Linked once, so that the early constant propagation leaves the calls alone.
+inline bool Never() {
+    return false;
+}
+
+inline void StoreFalse(bool* flag) {
+    *flag = false;
+}
+
+// 0x710091d900
 // Cuts the convex `body` by `plane`, keeping the side the normal points away from (OGRE's
 // ConvexBody::clip): each face with at least three points keeps its points on that side (or on
 // the plane) and gains the points where its edges cross the plane; a face left with three
 // points or more stays. The two crossings of a face make one edge, and when three or more were
 // made they are joined into the closing face, wound so that it faces along the plane's normal.
-// Still U: main's register allocation is not reproduced.
 void ClipBody(Body* body, const nn::util::Vector4fType& plane) {
     using namespace nn::util::neon;
-    Body source = std::move(*body);
+    Body source;
+    source.swap(*body);
     body->reserve(source.size());
     std::vector<Edge> edges;
     edges.reserve(32);
-    std::vector<nn::util::Vector3fType> clipped;
-    clipped.reserve(16);
-    std::vector<nn::util::Vector3fType> crossings;
-    crossings.reserve(16);
-    // FAKE: FAKE_USE_VOLATILE (docs/FAKES.md): one more instruction here makes clipped's range longer than
-    // edges', and the allocator takes them in main's order.
-    FAKE_USE_VOLATILE(&plane);
+    std::vector<nn::util::Vector3fType> clipped = MakeReserved<nn::util::Vector3fType>(16);
+    std::vector<nn::util::Vector3fType> crossings = MakeReserved<nn::util::Vector3fType>(16);
+    // FAKE: the read through a choice that is always `crossings` (docs/FAKES.md): SROA then puts crossings' end before its begin
+    // and capacity in mem2reg's list, which gives the loops' phis main's order. No code is left of it.
+    bool pickClipped;
+    StoreFalse(&pickClipped);
+    if (Never() && (pickClipped ? clipped : crossings).capacity() == 0) {
+        return;
+    }
     for (const std::vector<nn::util::Vector3fType>& face : source) {
         if (face.size() < 3) {
             continue;
@@ -690,17 +719,25 @@ void ClipBody(Body* body, const nn::util::Vector4fType& plane) {
         }
         crossings.clear();
     }
-    if (edges.size() < 3) {
-        return;
-    }
 
     // The closing face: the edges chained by their shared points.
-    nn::util::Vector3fType first = edges[0].m_Points[0];
-    nn::util::Vector3fType second = edges[0].m_Points[1];
-    edges.erase(edges.begin());
+    nn::util::Vector3fType first;
+    nn::util::Vector3fType second;
     nn::util::Vector3fType next;
-    if (!TakeEdgeFrom(&next, second, &edges)) {
-        return;
+    {
+        // FAKE: an object nothing is stored in (docs/FAKES.md): the end of its life gives each return below a block of
+        // its own while registers are assigned. No code and no stack slot is left of it.
+        char scope;
+        // FAKE: the odds (docs/FAKES.md) make `edges` weigh more than `source` in the register allocator.
+        if (__builtin_expect_with_probability(edges.size() < 3, 1, .3)) {
+            return;
+        }
+        first = edges[0].m_Points[0];
+        second = edges[0].m_Points[1];
+        edges.erase(edges.begin());
+        if (!TakeEdgeFrom(&next, second, &edges, &scope)) {
+            return;
+        }
     }
     std::vector<nn::util::Vector3fType> closing;
     closing.reserve(16);
@@ -1075,10 +1112,10 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
 }
 
 // 0x7100920ac4
-void Shadow::calcMatrices(const nn::util::Vector3fType& cameraView, const nn::util::Vector3fType& cameraProjection,
-                          const nn::util::Vector3fType& eye, const nn::util::Vector4fType& lightDir,
-                          const nn::util::Vector3fType& range, nn::util::MatrixRowMajor4x4fType* viewProj,
-                          bool flag, const void* volume) {
+void Shadow::calcMatrices(const nn::util::MatrixRowMajor4x3fType& cameraView,
+                          const nn::util::MatrixRowMajor4x4fType& cameraProjection, const nn::util::Vector3fType& eye,
+                          const nn::util::Vector4fType& lightDir, const f32* range,
+                          nn::util::MatrixRowMajor4x4fType* viewProj, bool flag, const void* volume) {
     m_Params.m_Current ^= 1;
     m_SecondParams.m_Current ^= 1;
     m_UsesFilter = true;
@@ -1086,9 +1123,8 @@ void Shadow::calcMatrices(const nn::util::Vector3fType& cameraView, const nn::ut
         LiSPSMState state;
         state.m_UsesPerspective = !m_IsUpdated;
         m_UsesFilter = CalcLiSPSMMatrices(&state, m_Index, &m_View, &m_Projection, &lightDir,
-                                          reinterpret_cast<const nn::util::Vector4fType*>(&range),
-                                          reinterpret_cast<const nn::util::MatrixRowMajor4x3fType*>(&cameraView),
-                                          reinterpret_cast<const nn::util::MatrixRowMajor4x4fType*>(&cameraProjection),
+                                          reinterpret_cast<const nn::util::Vector4fType*>(range),
+                                          &cameraView, &cameraProjection,
                                           reinterpret_cast<const nn::util::Vector4fType*>(&eye), volume);
     }
     viewProj->_m = nn::util::neon::MatrixMultiply4x3(m_View._m, m_Projection._m);

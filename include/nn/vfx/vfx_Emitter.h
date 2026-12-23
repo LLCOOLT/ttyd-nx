@@ -2,8 +2,7 @@
 
 // nn::vfx::Emitter, nn::vfx::EmitterSet and nn::vfx::Handle from NintendoWare's effect runtime
 // (statically linked into main). Only the members the game reads are laid out; the rest of each
-// object is padding. Member names follow the runtime's public API where it has one, otherwise
-// they are invented (NAME_PROVENANCE.md). Vectors are the runtime's 16-byte NEON vectors.
+// object is padding. The member names are not in main (docs/NAME_PROVENANCE.md). Vectors are the runtime's 16-byte NEON vectors.
 
 #include <arm_neon.h>
 
@@ -152,7 +151,7 @@ public:
     void SetMatrix(const nn::util::MatrixRowMajor4x3fType& matrix);
     // Calculates the set `numLoop` frames ahead (0x71001c2cd8).
     void ForceCalc(s32 numLoop);
-    // Inline accessors.
+    // Accessors that main inlines.
     bool IsAlive() const { return m_EmitterCount > 0 && m_IsReady; }
     void SetCalcEnable(bool flag) { m_IsCalc = flag; }
     void SetVisible(bool flag) { m_IsDraw = flag; }

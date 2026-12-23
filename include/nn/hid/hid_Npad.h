@@ -15,7 +15,6 @@ struct NpadStyleTag;
 
 // How a single Joy-Con is held.
 enum NpadJoyHoldType {
-    NpadJoyHoldType_Vertical = 0,
     NpadJoyHoldType_Horizontal = 1,
 };
 // NpadStyleFullKey (bit 0), NpadStyleHandheld (bit 1), NpadStyleJoyDual (bit 2), ...

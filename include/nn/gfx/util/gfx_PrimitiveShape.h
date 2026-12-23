@@ -14,8 +14,6 @@ namespace util {
 // What a vertex of a shape holds, in this order: the position, the normal, the texture coordinates.
 enum PrimitiveShapeFormat {
     PrimitiveShapeFormat_Pos = 1 << 0,     // 12 bytes
-    PrimitiveShapeFormat_Normal = 1 << 1,  // 12 bytes
-    PrimitiveShapeFormat_Uv = 1 << 2,      // 8 bytes
 };
 
 class PrimitiveShape {

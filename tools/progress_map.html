@@ -1,4 +1,8 @@
-<title>TTYD Switch Progress</title>
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TTYD Switch decomp progress</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -15,7 +19,7 @@
 :root[data-theme="dark"] {
   --bg: #121513; --panel: #1a1e1b; --fg: #e7ebe7; --muted: #9aa49c; --line: #2b322d;
   --done: #3fae63; --near: #c99d2e; --track: #262c27; --accent: #5cc77e; color-scheme: dark }
-body { background: var(--bg); color: var(--fg); font-family: var(--sans); }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--sans); }
 .wrap { max-width: 1280px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 40px; display: grid; gap: 20px; }
 header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 20px; }
@@ -51,7 +55,6 @@ h1 small { font-weight: 400; color: var(--muted); font-size: 0.95rem; margin-lef
   border-radius: 4px; padding: 8px 10px; font: 0.8rem var(--mono); box-shadow: 0 6px 18px rgba(0,0,0,0.18); max-width: min(380px, 90vw); }
 #tip b { font-family: var(--sans); font-weight: 600; }
 #tip .own { color: var(--muted); word-break: break-all; }
-#tip .ev { color: var(--muted); font-size: 0.72rem; display: block; margin-top: 4px; }
 .groups { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 th, td { text-align: right; padding: 5px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -65,7 +68,7 @@ td.mini { width: 30%; min-width: 120px; }
 
 <div class="wrap">
   <header>
-    <h1>Paper Mario: The Thousand-Year Door <small>Nintendo Switch · v1.0.0</small></h1>
+    <h1>Paper Mario: The Thousand-Year Door <small>Nintendo Switch · v1.0.1</small></h1>
     <div class="meta">commit <span id="commit"></span> · <span id="gen"></span></div>
   </header>
   <nav class="tabs" id="tabs" aria-label="Area"></nav>
@@ -77,7 +80,8 @@ td.mini { width: 30%; min-width: 120px; }
     <span id="cellnote">Each cell is a 64 KiB slice of main's code; size = code bytes. Hover a cell for details.</span>
   </div>
   <div id="map" role="img" aria-label="Treemap of main's code by match percent"></div>
-  <p class="note">Matching means the function compiles byte for byte to the original instructions and every call and data reference it makes resolves to the same place. Percentages count code bytes, not functions. SDK and C++ library code is excluded.</p>
+  <p class="note">Matching means the function compiles to the same instructions as the original. Not every reference to data is proven yet. Percentages count code bytes, not functions. SDK and C++ library code is excluded. No game files are included. Not affiliated with Nintendo.</p>
+  <p class="note" id="todo"></p>
   <div class="groups"><table id="gt"></table></div>
 </div>
 <div id="tip" hidden></div>
@@ -89,9 +93,10 @@ const pc = (a, b) => b ? 100 * a / b : 0;
 const hex = s => "0x" + (parseInt(s, 16) - 0x7100000000).toString(16).toUpperCase().padStart(6, "0");
 document.getElementById("commit").textContent = P.commit || "—";
 document.getElementById("gen").textContent = P.generated;
+if (P.todo.length) document.getElementById("todo").textContent = "Left to match: " + P.todo.map(t => `${t[0]} (${fmt(t[1])} bytes)`).join(", ") + ".";
 const AREAS = P.areas || P.groups;
 if (P.mode === "units") document.getElementById("cellnote").textContent =
-  "Each cell is one unit (a recovered source file, see data/units.csv), grouped by area; size = code bytes. Hover a cell for details.";
+  "Each cell is one unit (a recovered source file; its borders are estimates), grouped by area; size = code bytes. Hover a cell for details.";
 
 function color(p) {
   if (p >= 100) return "#30a454";
@@ -146,8 +151,7 @@ const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;"
 function showTip(e, c) {
   const title = c.u ? `<b>${esc(c.u)}</b>` : `<b>${esc(c.g)}</b>`;
   tip.innerHTML = `${title} · ${hex(c.a)}–${hex(c.e)}<br>${c.p.toFixed(2)}% matching (${fmt(c.o)} / ${fmt(c.s)} bytes)<br>` +
-    `functions ${c.fo} / ${c.fn} matching · ${c.named} named` + (c.own.length ? `<br><span class="own">${esc(c.own.join(", "))}</span>` : "") +
-    (c.cf ? `<span class="ev">confidence ${esc(c.cf)} · ${esc(c.ev)}</span>` : "");
+    `functions ${c.fo} / ${c.fn} matching · ${c.named} named` + (c.own.length ? `<br><span class="own">${esc(c.own.join(", "))}</span>` : "");
   tip.hidden = false;
   const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8), y = Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 8);
   tip.style.left = x + "px"; tip.style.top = y + "px";

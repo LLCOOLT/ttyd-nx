@@ -29,8 +29,6 @@ enum ImageDimension {
     ImageDimension_1d = 0,
     ImageDimension_2d = 1,
     ImageDimension_3d = 2,
-    ImageDimension_CubeMap = 3,
-    ImageDimension_1dArray = 4,
     ImageDimension_2dArray = 5,
 };
 
@@ -70,17 +68,14 @@ private:
 
 public:
     s32 GetDepth() const { return m_Depth; }
-    s32 GetSwizzle() const { return m_Swizzle; }
     s32 GetMipCount() const { return m_MultisampleCount; }
     // The u16 at 0x04 (gfx::util::CopyTextureMemory compares it; see the FIXME on the names below).
     s32 GetMipCountField() const { return m_MipCount; }
-    ImageFormat GetImageFormatPublic() const { return static_cast<ImageFormat>(m_ImageFormat); }
 };
 
 // What TextureInfo's storage dimension byte holds (gfx::Texture::create reads the byte at 0x01,
 // m_TileMode above, as one of these: FIXME, the TextureInfo member names may be off by one).
 enum ImageStorageDimension {
-    ImageStorageDimension_Undefined = 0,
     ImageStorageDimension_1d = 1,
     ImageStorageDimension_2d = 2,
     ImageStorageDimension_3d = 3,
@@ -89,17 +84,10 @@ enum ImageStorageDimension {
 // The source of each channel a texture view returns (TextureViewInfo::SetDefault: red, green,
 // blue, alpha).
 enum ChannelMapping {
-    ChannelMapping_Zero = 0,
-    ChannelMapping_One = 1,
-    ChannelMapping_Red = 2,
-    ChannelMapping_Green = 3,
-    ChannelMapping_Blue = 4,
-    ChannelMapping_Alpha = 5,
 };
 
 // What a view of a depth-stencil texture samples.
 enum DepthStencilFetchMode {
-    DepthStencilFetchMode_DepthComponent = 0,
     DepthStencilFetchMode_StencilIndex = 1,
 };
 
@@ -304,7 +292,7 @@ public:
                                                  const TextureInfo& info);
 
     // Makes the texture in `size` bytes of `pool` at `offset` (0x7100206e50,
-    // TextureImpl::Initialize in the SDK), and destroys it (0x7100206f20).
+    // TextureImpl::Initialize), and destroys it (0x7100206f20).
     void Initialize(TDevice<TTarget>* device, const TextureInfo& info, TMemoryPool<TTarget>* pool, ptrdiff_t offset,
                     size_t size) {
         reinterpret_cast<detail::TextureImpl<TTarget>*>(this)->Initialize(
@@ -332,7 +320,7 @@ public:
     TTextureView();   // 0x7100206f58
     ~TTextureView();  // 0x7100206f70
 
-    // Makes the view, and destroys it
+    // Makes the view (0x7100206f74, TextureViewImpl::Initialize), and destroys it
     // (0x71002070ac).
     void Initialize(TDevice<TTarget>* device, const TextureViewInfo& info) {
         reinterpret_cast<detail::TextureViewImpl<TTarget>*>(this)->Initialize(

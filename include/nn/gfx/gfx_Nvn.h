@@ -9,10 +9,6 @@ extern "C" {
 struct NVNcommandBuffer;
 
 enum NVNdrawPrimitive {
-    NVN_DRAW_PRIMITIVE_POINTS = 0,
-    NVN_DRAW_PRIMITIVE_LINES = 1,
-    NVN_DRAW_PRIMITIVE_LINE_LOOP = 2,
-    NVN_DRAW_PRIMITIVE_LINE_STRIP = 3,
     NVN_DRAW_PRIMITIVE_TRIANGLES = 4,
     NVN_DRAW_PRIMITIVE_TRIANGLE_STRIP = 5,
 };
@@ -26,8 +22,6 @@ extern PFNNVNCOMMANDBUFFERDRAWARRAYSPROC pfnc_nvnCommandBufferDrawArrays;  // 0x
 enum NVNbarrierBits {
     NVN_BARRIER_ORDER_PRIMITIVES_BIT = 0x1,
     NVN_BARRIER_ORDER_FRAGMENTS_BIT = 0x2,
-    NVN_BARRIER_ORDER_FRAGMENTS_TILED_BIT = 0x4,
-    NVN_BARRIER_ORDER_INDIRECT_DATA_BIT = 0x8,
     NVN_BARRIER_INVALIDATE_TEXTURE_BIT = 0x10,
     NVN_BARRIER_INVALIDATE_SHADER_BIT = 0x20,
 };
@@ -49,7 +43,7 @@ typedef void (*PFNNVNCOMMANDBUFFERSETRENDERTARGETSPROC)(NVNcommandBuffer* comman
 
 extern PFNNVNCOMMANDBUFFERSETRENDERTARGETSPROC pfnc_nvnCommandBufferSetRenderTargets;  // 0x71025021e0
 
-// The SDK's inline wrappers around the pointers.
+// Inline wrappers around the pointers.
 inline void nvnCommandBufferDrawArrays(NVNcommandBuffer* commandBuffer, NVNdrawPrimitive mode, int first, int count) {
     pfnc_nvnCommandBufferDrawArrays(commandBuffer, mode, first, count);
 }
@@ -143,9 +137,6 @@ inline void nvnDepthStencilStateSetStencilOp(NVNdepthStencilState* state, NVNfac
 // 3, equal, or 6, not equal).
 extern void (*pfnc_nvnDepthStencilStateSetStencilFunc)(NVNdepthStencilState* state, NVNface faces,
                                                       int func);  // 0x7102501dd0
-inline void nvnDepthStencilStateSetStencilFunc(NVNdepthStencilState* state, NVNface faces, int func) {
-    pfnc_nvnDepthStencilStateSetStencilFunc(state, faces, func);
-}
 inline void nvnCommandBufferSetRenderTargets(NVNcommandBuffer* commandBuffer, int numColors,
                                             const NVNtexture* const* colors, const NVNtextureView* const* colorViews,
                                             const NVNtexture* depthStencil, const NVNtextureView* depthStencilView) {
@@ -219,7 +210,6 @@ inline void nvnTextureSetDebugLabel(NVNtexture* texture, const char* label) {
 }
 
 enum NVNcopyFlags {
-    NVN_COPY_FLAGS_NONE = 0,
     NVN_COPY_FLAGS_ENGINE_2D_BIT = 8,
 };
 extern void (*pfnc_nvnTextureViewSetDefaults)(NVNtextureView* view);  // 0x7102501938
@@ -251,16 +241,9 @@ struct NVNsamplerBuilder {
 };
 
 enum NVNminFilter {
-    NVN_MIN_FILTER_NEAREST = 0,
     NVN_MIN_FILTER_LINEAR = 1,
-    NVN_MIN_FILTER_NEAREST_MIPMAP_NEAREST = 2,
-    NVN_MIN_FILTER_LINEAR_MIPMAP_NEAREST = 3,
-    NVN_MIN_FILTER_NEAREST_MIPMAP_LINEAR = 4,
-    NVN_MIN_FILTER_LINEAR_MIPMAP_LINEAR = 5,
 };
 enum NVNmagFilter {
-    NVN_MAG_FILTER_NEAREST = 0,
-    NVN_MAG_FILTER_LINEAR = 1,
 };
 // Only passed through from one sampler to another (values not needed).
 enum NVNwrapMode : int {};

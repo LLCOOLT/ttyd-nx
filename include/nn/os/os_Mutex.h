@@ -8,7 +8,8 @@ namespace os {
 
 struct ThreadType;
 
-// The SDK's typed layout; code that only takes its address sees no difference, but a pointer
+// A typed layout (the field names are not from main). Code that only takes its address sees no
+// difference, but a pointer
 // computed into it (a thunk's this - 24 landing on _nestCount) keeps an i32 type, as in main.
 struct MutexType {
     unsigned char _state;
